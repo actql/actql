@@ -215,7 +215,7 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
   let pendingSetup: object | undefined;
   let issuance: ReturnType<typeof startCompleteInferObservation> | undefined;
   let publication: AdmittedPublication | undefined;
-  let holding: ReturnType<typeof preparePrivatePublicationHolding> | undefined;
+  let retainCompletionEvidence: (() => Promise<unknown>) | undefined;
   let sourceContinuation: Continuation | undefined;
   let restoredSource: RestoredCapture | RestoredCapture[] | undefined;
   let preflightCleanup: PreflightCleanup | undefined;
@@ -284,7 +284,9 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
         child.copy = undefined;
       }
     }
-    if (holding !== undefined) {await holding.commit(); holding = undefined;}
+    if (retainCompletionEvidence !== undefined) {
+      await retainCompletionEvidence(); retainCompletionEvidence = undefined;
+    }
     if (publication !== undefined) {
       moon.clientProgramReleaseInferInvocationBinding(publication.binding);
       publication = undefined;
@@ -606,7 +608,9 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
         ...(selectModelJournal === undefined ? {} : {selectModelJournal}),
         ...(child.record?.inventory.scopeCid === existingModel?.inventory.scopeCid ? {claim: modelClaim} : {}),
         ...(sourceContinuation === undefined ? {} : {sourceContinuation: await sourceContinuation.retainAll()})});
-      child.capture.configureModelJournal({observe: child.continuation.observe, entry: child.continuation.entry});
+      child.capture.configureModelJournal({observe: child.continuation.observe, entry: child.continuation.entry,
+        runEvidence: child.continuation.runEvidence,
+        persistOriginalSettlement: child.continuation.persistOriginalSettlement});
       // Restore saved/unknown slots through Core before considering new send
       // permission. The Local component pauses again for any unsent work.
       if (child.record !== undefined && !child.continuation.hasResponseReconciliation) return {action: 'resume'};
@@ -712,15 +716,23 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
     operation: children[0].operation! as unknown as PublicationInputs['operation'], issuance,
     modelEvidence: children.flatMap(child => child.capture!.modelEvidence()!), sourceEvidence,
     authorityScopeCid, namespaceId, storeAuthorityCid, now}) as AdmittedPublication;
-  for (const original of [publication.observation, publication.invocation]) {
-    holding = preparePrivatePublicationHolding(store, {name: original.name, wire: original.wire,
-      semanticCid: original.identity,
-      holdingCid: control.modelPrivateHoldingCid(plan.runDefinition, storeAuthorityCid, original.name, -1)});
-    // Retain the SAME writer before the original fallible async observation.
-    // Cleanup commits this owner; it never constructs or seals another issuer.
-    await faultInjection?.('infer_private_holding_commit', {role: original.name, slot: -1});
+  const modelRunEvidence = children[0].continuation?.runEvidence;
+  if (modelRunEvidence !== undefined) {
+    const {observation, invocation} = publication;
+    retainCompletionEvidence = () => modelRunEvidence.retainCompletion(observation, invocation);
+    await faultInjection?.('infer_private_holding_commit', {role: 'observation_set', slot: -1});
     assertCurrent();
-    await holding.commit(); holding = undefined;
+    await retainCompletionEvidence(); retainCompletionEvidence = undefined;
+  } else {
+    for (const original of [publication.observation, publication.invocation]) {
+      const holding = preparePrivatePublicationHolding(store, {name: original.name, wire: original.wire,
+        semanticCid: original.identity,
+        holdingCid: control.modelPrivateHoldingCid(plan.runDefinition, storeAuthorityCid, original.name, -1)});
+      retainCompletionEvidence = holding.commit;
+      await faultInjection?.('infer_private_holding_commit', {role: original.name, slot: -1});
+      assertCurrent();
+      await retainCompletionEvidence(); retainCompletionEvidence = undefined;
+    }
   }
   // Match the existing single-Model durable capture boundary: every capture
   // and its Observation/Invocation holdings committed before publication.

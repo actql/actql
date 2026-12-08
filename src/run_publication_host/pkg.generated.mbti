@@ -1614,9 +1614,13 @@ pub fn client_model_captured_input_receipt(String, String, Bytes) -> ClientModel
 
 pub fn client_model_captured_input_run_key(ClientLocalNodeValuesFirstWrite) -> ClientJournalPhysicalKey
 
+pub fn client_model_claim_matches_run(ClientLocalNodeValuesFirstWrite, ClientJournalPhysicalRow, (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue]) -> Bool
+
 pub fn client_model_current_state_match_current(@physical_resources.OriginalCurrentStateMatch[ClientModelReadOrigin], @physical_resources.OriginalResourcePark[ClientModelReadOrigin], ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph) -> @physical_resources.OriginalCurrentStateMatch[ClientModelReadOrigin]?
 
 pub fn client_model_current_state_read_bounds(@physical_resources.OriginalResourcePark[ClientModelReadOrigin], ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph) -> Result[@physical_resources.OriginalCurrentStateReadBounds, ClientModelReadPreparationIssue]
+
+pub fn client_model_definition_is_original(ClientLocalNodeValuesFirstWrite, @run_publication.PublicationContract) -> Bool
 
 pub fn client_model_handed_off_preparation_capacity_available(ClientModelReadPreparation, ClientModelReadConsumer, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, Int64, Int64) -> Bool
 
@@ -1679,6 +1683,8 @@ pub fn client_model_resolved_configuration_matches(@run_publication.RunEvidenceV
 pub fn client_model_resource_invalidation_current(@physical_resources.OriginalResourceInvalidationRequest[ClientModelReadOrigin], @physical_resources.OriginalResourcePark[ClientModelReadOrigin], ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph) -> @physical_resources.OriginalResourceInvalidationRequest[ClientModelReadOrigin]?
 
 pub fn client_model_resource_park_current(@physical_resources.OriginalResourcePark[ClientModelReadOrigin], ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph) -> @physical_resources.OriginalResourcePark[ClientModelReadOrigin]?
+
+pub fn client_model_run_evidence_address(ClientLocalNodeValuesFirstWrite, String, Int32) -> String?
 
 pub fn client_model_waiting_checkpoint_projection(ClientCheckpointJournalRecord) -> (String, String, String, String)
 

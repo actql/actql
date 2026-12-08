@@ -27,6 +27,8 @@ import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import type {installHostRunAcceptance} from './client-checkpoints.mjs';
 import type {createLocalAuthorizationGate} from './local-account-config.mjs';
 import type {openNodeInferOperation} from './infer-operation.mjs';
+import type {NodeModelRunEvidence} from './model-entry-journal.mjs';
+import type {PersistOriginalModelSettlement} from './infer-capture-custody.mjs';
 
 type Custody = ReturnType<typeof createInstalledModelContinuationCustody>;
 type CustodyPorts = Parameters<typeof createInstalledModelContinuationCustody>[0];
@@ -106,7 +108,8 @@ type ModelContinuationJournalPort = ModelJournalPort & Pick<Journal, 'admitResum
 type ModelCallJournal = ModelCallEntryJournal & Pick<Journal,
   'registerImmediateModelCallSet' | 'readModelCalls' | 'observeImmediateModelCall' | 'observeResumedCall'>;
 type SelectedModelContinuationJournalPort = ModelContinuationJournalPort &
-  Pick<CheckpointInstallation, 'retainModelInput'> & Readonly<{calls: ModelCallJournal}>;
+  Pick<CheckpointInstallation, 'retainModelInput'> & Readonly<{calls: ModelCallJournal; runEvidence?: NodeModelRunEvidence;
+    persistOriginalSettlement?: PersistOriginalModelSettlement}>;
 export type SelectNodeModelJournal = (original: Readonly<{
   installation: CheckpointInstallation;
   plan: Plan;
@@ -659,6 +662,8 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       attachImmediate: view?.checkpointCid === null,
       ...(selectedJournal === undefined ? {} : {journalPort: selectedJournal})};
     const continuationView = Object.freeze({originals: originals as Originals, inventory, token, scope, preparedCallSet,
+      runEvidence: selectedOriginal?.runEvidence,
+      persistOriginalSettlement: selectedOriginal?.persistOriginalSettlement,
       originalJournalInstallation,
       prepareOriginalResourcesForDispatch() {
         if (!owner.available || checkpoints()!==cp) fail('ModelOriginalCurrentCutUnavailable');

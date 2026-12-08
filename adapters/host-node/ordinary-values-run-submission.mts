@@ -5,7 +5,7 @@ import {bindNodeValuesDispatch, installNodeValuesDispatchReservation, installNod
 import type {NodeValuesPhysicalContinuation, NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
 import {sourceFreePlanExecutionOwner, type sourceFreeValuesPlan} from './local-source-free-plan.mjs';
 import {isBoundNodeModelWaitingCheckpoint} from './model-checkpoint-waiting-journal.mjs';
-import {bindNodeModelCapturedInput, type NodeModelEvidenceLoan} from './model-entry-journal.mjs';
+import {bindNodeModelCapturedInput, bindNodeModelRunEvidence, type NodeModelEvidenceLoan} from './model-entry-journal.mjs';
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {encodeJournalWord64} from '../host-common/runtime-result-delivery-control.mjs';
 import type {NodeValuesSubmissionOriginal} from './client-submission.mjs';
@@ -76,7 +76,7 @@ type PublisherSelection =
 type Installation = Readonly<{
   journal: Journal;
   moon: unknown;
-  control: Parameters<typeof installNodeValuesPlanFirstWrite>[2];
+  control: Parameters<typeof installNodeValuesPlanFirstWrite>[2] & Parameters<typeof bindNodeModelRunEvidence>[4];
   publicationOwner: object;
   namespaceId: string;
   now(): string;
@@ -85,8 +85,9 @@ type Installation = Readonly<{
   stopFacts(ref: Reference, failureObserved: boolean): ReturnType<StopFacts>;
   start: Start;
   withModelEvidenceKey: NodeModelEvidenceLoan;
+  fundModelEvidence(prepared: NodeValuesSubmissionOriginal, bytes: bigint): boolean;
   bindModelJournal?(prepared: NodeValuesSubmissionOriginal, accepted: AcceptedNodeValuesFirstWrite,
-    input: Parameters<SelectModelJournal>[0]): Omit<ReturnType<SelectModelJournal>, 'retainModelInput'>;
+    input: Parameters<SelectModelJournal>[0]): Omit<ReturnType<SelectModelJournal>, 'retainModelInput' | 'runEvidence'>;
   completePublication?(submission: Submission, accepted: AcceptedNodeValuesFirstWrite,
     funding: Pick<NodeValuesSubmissionOriginal, 'current' | 'fundBody'>): Readonly<{
       complete: NonNullable<Parameters<Start>[3]['completePublication']>;
@@ -158,13 +159,16 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
         settle: (stop: NodeValuesSettledStop) => original.settle!(submission, stop),
       }),
     }, failureObserved => stopFacts(ref, failureObserved));
+    const inputRun = {current, fundBody: (bytes: bigint) => fundBody(encodeJournalWord64(bytes, 'i64')), fundRun};
+    const runEvidence = modelJournal === undefined ? undefined :
+      bindNodeModelRunEvidence(moon, journal, accepted, inputRun, control, original.withModelEvidenceKey,
+        bytes => original.fundModelEvidence(prepared, bytes));
     const selectModelJournal: Parameters<Start>[3]['selectModelJournal'] = modelJournal === undefined ? undefined : input => {
       const port = modelJournal(prepared, accepted, input);
       if (!isBoundNodeModelWaitingCheckpoint(port?.modelWaitingCheckpoint, journal.facts)) throw unavailable();
-      const captured = bindNodeModelCapturedInput(moon, journal, accepted, {
-        current, fundBody: bytes => fundBody(encodeJournalWord64(bytes, 'i64')), fundRun,
-      }, original.withModelEvidenceKey, input.coversCapturedInputWorkspace);
-      return Object.freeze({...port, retainModelInput: captured.retainModelInput});
+      const captured = bindNodeModelCapturedInput(moon, journal, accepted, inputRun,
+        original.withModelEvidenceKey, input.coversCapturedInputWorkspace);
+      return Object.freeze({...port, retainModelInput: captured.retainModelInput, runEvidence});
     };
     void start(submission, requested, {ref, runDefinition: definition},
       {plan, managedRun, valuesDispatch, ...sources, ...(selectModelJournal === undefined ? {} : {selectModelJournal}),

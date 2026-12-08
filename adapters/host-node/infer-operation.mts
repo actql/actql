@@ -1577,6 +1577,13 @@ export function openNodeInferOperation({moon, preparedProgram, step, graph,
     adoptReconciledResponse: (token: unknown, response: unknown) => checked(
       moon.clientProgramAdoptReconciledInferResponse(token, response)),
     settlementSlot: (settlement: unknown) => moon.clientProgramInferCallSettlementSlot(settlement),
+    withCurrentModelSettlement<Value>(settlement: unknown, use: (execution: object) => Value): Value {
+      if (reclaimed || typeof active !== 'object' || active === null ||
+          moon.clientProgramInferCallSettlementSlot(settlement) === undefined) {
+        throw new Error('InferSettlementOwnerUnavailable');
+      }
+      return use(active);
+    },
     acknowledgeSettlement: (settlement: unknown) => {
       if (!moon.clientProgramAcknowledgeInferCallSettlement(settlement)) {
         throw new Error('InferSettlementAcknowledgementRejected');

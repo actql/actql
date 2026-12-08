@@ -7,6 +7,7 @@ import {checked} from '../host-common/runtime-result.mjs';
 import {fundInferCaptureInventory, fundedInferCaptureInventoryCount, fundedInferStoppedAttemptCount} from './infer-operation.mjs';
 import type {openNodeComposedInferProvider} from './infer-operation.mjs';
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
+import type {NodeModelRunEvidence} from './model-entry-journal.mjs';
 import {preparePrivatePublicationHolding} from
   '../host-common/private-publication-holding.mjs';
 
@@ -23,7 +24,11 @@ type ModelEntry = Parameters<HoldingControl['modelScopedPrivateHoldingCid']>[2] 
 type EntryObservation = Readonly<{state: string}>;
 type ObserveEntry = (entry: ModelEntry) => Awaitable<EntryObservation | undefined>;
 type ReadEntry = (slot: number) => ModelEntry | undefined;
-type EntryJournal = Readonly<{observe: ObserveEntry; entry: ReadEntry}>;
+export type PersistOriginalModelSettlement = (operation: Operation, entry: ModelEntry, capture: Readonly<{
+  settlement: unknown; exporter: unknown; wire: string;
+}>) => Promise<Readonly<{state: 'SavedSuccess' | 'SavedFailure'}>>;
+type EntryJournal = Readonly<{observe: ObserveEntry; entry: ReadEntry; runEvidence?: NodeModelRunEvidence;
+  persistOriginalSettlement?: PersistOriginalModelSettlement}>;
 type HoldingPhase = 'entered' | 'settled';
 type Settlement = {settlement: unknown; entry: ModelEntry; wire: string; complete: boolean; exporter?: unknown};
 type FaultDetails = Readonly<{role: HoldingName; slot: number} | {complete: boolean} |
@@ -120,6 +125,8 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
   let settling: Settlement | undefined;
   let observeModelEntry: ObserveEntry | undefined;
   let modelEntryFor: ReadEntry | undefined;
+  let runEvidence: NodeModelRunEvidence | undefined;
+  let persistOriginalSettlement: PersistOriginalModelSettlement | undefined;
   let durableSettlements: Map<number, string> | undefined = new Map();
   let cleanupFlight: Promise<boolean> | undefined;
   let publicationCleanupFlight: Promise<boolean> | undefined,
@@ -158,6 +165,8 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
     durableSettlements = undefined;
     observeModelEntry = undefined;
     modelEntryFor = undefined;
+    runEvidence = undefined;
+    persistOriginalSettlement = undefined;
     settling = undefined;
     pendingHolding = undefined;
     sourceEvidence = undefined;
@@ -396,8 +405,11 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
   }
   async function persistSourceObservation() {
     if (sourceStored) return;
-    for (const [slot, evidence] of sourceEvidence!.entries()) {
-      await hold('source_evidence', slot, evidence.wire, evidence.identity);
+    if (runEvidence !== undefined) await runEvidence.retainSources(sourceEvidence!);
+    else {
+      for (const [slot, evidence] of sourceEvidence!.entries()) {
+        await hold('source_evidence', slot, evidence.wire, evidence.identity);
+      }
     }
     sourceStored = true;
   }
@@ -407,40 +419,50 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
     const slot = operation!.settlementSlot(current.settlement);
     if (slot !== current.entry.ordinal) throw new Error('InferSettlementBindingMismatch');
     await persistSourceObservation();
-    const proof = operation!.attemptEvidence(slot);
-    for (const [kind, name] of [
-      ['attempt', 'model_call_attempt'], ['accounting', 'model_attempt_accounting'],
-      ['outcome', 'model_attempt_outcome'], ['authority', 'model_dispatch_authority'],
-    ] as const) {
-      await holdEvidence(name, slot, moon!.clientProgramInferAttemptLeaf(proof, kind), current.entry);
+    if (persistOriginalSettlement === undefined) {
+      const proof = operation!.attemptEvidence(slot);
+      for (const [kind, name] of [
+        ['attempt', 'model_call_attempt'], ['accounting', 'model_attempt_accounting'],
+        ['outcome', 'model_attempt_outcome'], ['authority', 'model_dispatch_authority'],
+      ] as const) {
+        await holdEvidence(name, slot, moon!.clientProgramInferAttemptLeaf(proof, kind), current.entry);
+      }
+      await holdAttachments(slot, current.entry);
+      await holdEvidence('model_slot_capture', slot, operation!.issuedSlotCapture(slot), current.entry);
+      const observation = operation!.invocationEvidenceView(control!, slot);
+      if (observation !== undefined) {
+        await hold('model_invocation_evidence', slot, observation.wire,
+          observation.identity, current.entry);
+      }
     }
-    await holdAttachments(slot, current.entry);
-    await holdEvidence('model_slot_capture', slot, operation!.issuedSlotCapture(slot), current.entry);
-    const observation = operation!.invocationEvidenceView(control!, slot);
-    if (observation !== undefined) {
-      await hold('model_invocation_evidence', slot, observation.wire,
-        observation.identity, current.entry);
-    }
-    current.exporter ??= checked(moon!.clientProgramStartInferCallSettlementExport(
+    const exporter = current.exporter ??= checked(moon!.clientProgramStartInferCallSettlementExport(
       current.settlement, maximumStoredCaptureWire(), 1000000));
     while (!current.complete) {
-      const progress = checked(moon!.clientProgramAdvanceInferCaptureExport(current.exporter, 256));
+      const progress = checked(moon!.clientProgramAdvanceInferCaptureExport(exporter, 256));
       current.wire += runtimeField(progress, 1) as string;
       current.complete = runtimeField(progress, 0) as boolean;
       if (!current.complete) await yieldEventLoop();
     }
-    await hold('model_capture_bundle', slot, current.wire,
-      moon!.clientProgramInferCaptureExportIdentity(current.exporter)!, current.entry);
-    await faultInjection?.('infer_model_response_stored', {slot,
-      scopeCid: current.entry.scopeCid, attemptCid: current.entry.attemptCid});
-    if (typeof observeModelEntry !== 'function') throw new Error('InferSettlementObserverMissing');
-    const observed = await observeModelEntry(current.entry);
+    let observed: EntryObservation | undefined;
+    if (persistOriginalSettlement === undefined) {
+      await hold('model_capture_bundle', slot, current.wire,
+        moon!.clientProgramInferCaptureExportIdentity(exporter)!, current.entry);
+      await faultInjection?.('infer_model_response_stored', {slot,
+        scopeCid: current.entry.scopeCid, attemptCid: current.entry.attemptCid});
+      if (typeof observeModelEntry !== 'function') throw new Error('InferSettlementObserverMissing');
+      observed = await observeModelEntry(current.entry);
+    } else {
+      observed = await persistOriginalSettlement(operation!, current.entry,
+        {settlement: current.settlement, exporter, wire: current.wire});
+      await faultInjection?.('infer_model_response_stored', {slot,
+        scopeCid: current.entry.scopeCid, attemptCid: current.entry.attemptCid});
+    }
     if (!['SavedSuccess', 'SavedFailure'].includes(observed?.state as string)) {
       throw new Error('InferSettlementNotDurable');
     }
     await faultInjection?.('infer_model_settlement_committed', {slot,
       scopeCid: current.entry.scopeCid, attemptCid: current.entry.attemptCid, state: observed!.state});
-    if (!checked(moon!.clientProgramCleanupInferCaptureExport(current.exporter))) throw pending();
+    if (!checked(moon!.clientProgramCleanupInferCaptureExport(exporter))) throw pending();
     operation!.acknowledgeSettlement(current.settlement);
     // Store observation alone is not this same Common settlement ACK.
     // Failed cleanup/ACK must keep the stopped-reader responsibility above.
@@ -603,13 +625,15 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
         ...(usage === undefined ? {} : {usage}),
         calls: Object.freeze(calls)});
     },
-    configureModelJournal({observe, entry}) {
+    configureModelJournal({observe, entry, runEvidence: selectedEvidence, persistOriginalSettlement: selectedSettlement}) {
       if (publicationCleaned || reclaimed || !durableCalls || typeof observe !== 'function' || observeModelEntry !== undefined) {
         throw new TypeError('InvalidInferModelJournal');
       }
       if (typeof entry !== 'function') throw new TypeError('InvalidInferModelEntryReader');
       observeModelEntry = observe;
       modelEntryFor = entry;
+      runEvidence = selectedEvidence;
+      persistOriginalSettlement = selectedSettlement;
       operation!.installSettlementCleanup(async settlement => {
         if (publicationCleaned || reclaimed) throw new Error('ForeignInferSettlement');
         const receipt = entry(operation!.settlementSlot(settlement)!);

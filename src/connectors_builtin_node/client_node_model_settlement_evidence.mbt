@@ -8,6 +8,39 @@ pub(all) struct ClientNodeModelEvidenceStorage {
 }
 
 ///|
+#export_name("clientNodeModelEvidenceWireLimit")
+pub fn client_node_model_evidence_wire_limit(maximum : Int32) -> Int32 {
+  @publication.private_evidence_plaintext_limit(maximum)
+}
+
+///|
+#external
+priv type NodeModelEvidenceDecipher
+
+///|
+#module("node:crypto")
+extern "js" fn node_model_evidence_decipher(
+  algorithm : String,
+  key : Bytes,
+  nonce : Bytes,
+) -> NodeModelEvidenceDecipher = "createDecipheriv"
+
+///|
+extern "js" fn NodeModelEvidenceDecipher::aad(self : Self, aad : Bytes) -> Unit = "(cipher, aad) => { cipher.setAAD(aad); }"
+
+///|
+extern "js" fn NodeModelEvidenceDecipher::tag(self : Self, tag : Bytes) -> Unit = "(cipher, tag) => { cipher.setAuthTag(tag); }"
+
+///|
+extern "js" fn NodeModelEvidenceDecipher::update(
+  self : Self,
+  bytes : Bytes,
+) -> Bytes = "(cipher, bytes) => cipher.update(bytes)"
+
+///|
+extern "js" fn NodeModelEvidenceDecipher::finish(self : Self) -> Bytes = "cipher => cipher.final()"
+
+///|
 #external
 priv type NodeModelEvidenceCipher
 
@@ -78,6 +111,52 @@ let model_evidence_quota = "publication_payload"
 ///|
 fn model_evidence_reservation_key(holding : String) -> String {
   "model-evidence:" + holding
+}
+
+///|
+fn read_node_model_evidence_bytes(
+  rows : @node_journal.ReadRows,
+  key : String,
+  aad : Bytes,
+  storage : ClientNodeModelEvidenceStorage,
+  cover : (Int64) -> Bool,
+  extent~ : @publication.PrivateEvidenceExtent = @publication.EvidenceLeaf,
+) -> Bytes? {
+  let maximum = @publication.private_evidence_record_bytes(
+      extent.limit(),
+      extent~,
+    )
+    .unwrap()
+    .min(storage.max_record_bytes)
+  let read = client_bind_node_publication_read(
+    rows.record_reader(),
+    extent => cover(7L * extent + 512L),
+    None,
+  )
+  guard read.point(model_evidence_namespace, key, maximum.to_int64())
+    is Ok(Some(row)) &&
+    row.revision == 0L &&
+    observe_node_model_scope(rows, {
+      namespace_name: model_evidence_quota,
+      key: model_evidence_reservation_key(key),
+    })
+    is Some(reservation) &&
+    reservation.bytes == row.body.length().to_int64() &&
+    reservation.objects == 1L &&
+    @publication.decode_private_evidence_envelope(row.body, extent~)
+    is Some(encoded) else {
+    return None
+  }
+  let end = encoded.length() - 16
+  let cipher = node_model_evidence_decipher(
+    "aes-256-gcm",
+    storage.key,
+    encoded[0:12].to_owned(),
+  )
+  cipher.aad(aad)
+  cipher.tag(encoded[end:].to_owned())
+  let bytes = cipher.update(encoded[12:end].to_owned())
+  Some(bytes + cipher.finish())
 }
 
 ///|

@@ -1,31 +1,4 @@
 ///|
-#external
-priv type NodeModelInputDecipher
-
-///|
-#module("node:crypto")
-extern "js" fn node_model_input_decipher(
-  algorithm : String,
-  key : Bytes,
-  nonce : Bytes,
-) -> NodeModelInputDecipher = "createDecipheriv"
-
-///|
-extern "js" fn NodeModelInputDecipher::aad(self : Self, aad : Bytes) -> Unit = "(cipher, aad) => { cipher.setAAD(aad); }"
-
-///|
-extern "js" fn NodeModelInputDecipher::tag(self : Self, tag : Bytes) -> Unit = "(cipher, tag) => { cipher.setAuthTag(tag); }"
-
-///|
-extern "js" fn NodeModelInputDecipher::update(
-  self : Self,
-  bytes : Bytes,
-) -> Bytes = "(cipher, bytes) => cipher.update(bytes)"
-
-///|
-extern "js" fn NodeModelInputDecipher::finish(self : Self) -> Bytes = "cipher => cipher.final()"
-
-///|
 type NodeModelInputReceipt = @publication_host.ClientModelCapturedInputReceipt
 
 ///|
@@ -35,12 +8,6 @@ pub(all) struct ClientNodeModelInputRun {
   fund_run : ClientNodeJournalDecodeFunding
   max_reservations : Int64
 }
-
-///|
-let model_captured_input_wire_limit : Int32 = @publication.private_evidence_record_bytes(
-  @publication.PrivateEvidenceExtent::limit(@publication.ModelInput),
-  extent=@publication.ModelInput,
-).unwrap()
 
 ///|
 fn model_captured_input_key(receipt : NodeModelInputReceipt) -> String {
@@ -55,40 +22,17 @@ fn read_node_model_captured_input_original(
   storage : ClientNodeModelEvidenceStorage,
   cover : (Int64) -> Bool,
 ) -> Bytes? {
-  let key = model_captured_input_key(receipt)
-  let maximum = model_captured_input_wire_limit.min(storage.max_record_bytes)
-  let read = client_bind_node_publication_read(
-    rows.record_reader(),
-    extent => cover(7L * extent + 512L),
-    None,
-  )
-  guard read.point(model_evidence_namespace, key, maximum.to_int64())
-    is Ok(Some(row)) &&
-    row.revision == 0L &&
-    observe_node_model_scope(rows, {
-      namespace_name: model_evidence_quota,
-      key: model_evidence_reservation_key(key),
-    })
-    is Some(reservation) &&
-    reservation.bytes == row.body.length().to_int64() &&
-    reservation.objects == 1L &&
-    @publication.decode_private_evidence_envelope(
-      row.body,
+  guard read_node_model_evidence_bytes(
+      rows,
+      model_captured_input_key(receipt),
+      aad,
+      storage,
+      cover,
       extent=@publication.ModelInput,
     )
-    is Some(encoded) else {
+    is Some(body) else {
     return None
   }
-  let end = encoded.length() - 16
-  let cipher = node_model_input_decipher(
-    "aes-256-gcm",
-    storage.key,
-    encoded[0:12].to_owned(),
-  )
-  cipher.aad(aad)
-  cipher.tag(encoded[end:].to_owned())
-  let bytes = cipher.update(encoded[12:end].to_owned())
-  let body = bytes + cipher.finish()
   let original = @publication_host.client_model_captured_input_receipt(
     receipt.run_id,
     receipt.run_definition_cid,

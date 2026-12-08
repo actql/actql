@@ -15,6 +15,7 @@ import type {NodeModelEvidenceLoan} from './model-entry-journal.mjs';
 type State = ReturnType<typeof openOrdinaryValuesState>['publisher'];
 type Physical = ReturnType<State['borrowDatabase']>;
 type ContentRuntime = Readonly<{
+  clientNodeModelEvidenceWireLimit(maximum: number): number;
   clientRecoverNodeGeneratedContent(journal: ScopedFacts, root: string): unknown;
   clientBindNodeGeneratedContentStore(journal: ScopedFacts, root: string, authority: string,
     maxBytes: bigint, maxObjects: bigint, maxReservations: bigint, current: () => undefined): object;
@@ -66,6 +67,10 @@ export async function openOrdinaryValuesPublisher(
     }
     const view = Object.freeze({
       storeAuthorityCid: authorityCid,
+      privateEvidenceWireLimit() {
+        assertOwnerCurrent();
+        return runtime.clientNodeModelEvidenceWireLimit(Math.min(0x7fff_ffff, configuration.maxObjectBytes));
+      },
       publicationCapacitySupports(requirement: unknown) {
         assertOwnerCurrent();
         const requested = originalPublicationCapacity(requirement);

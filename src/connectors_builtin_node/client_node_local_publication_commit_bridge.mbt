@@ -259,8 +259,8 @@ pub fn client_with_node_local_publication_commit(
 }
 
 ///|
-#export_name("clientWithNodeSerializedPublicationCommit")
-pub fn client_with_node_serialized_publication_commit(
+#export_name("clientWithNodeRetainedPublicationCommit")
+pub fn client_with_node_retained_publication_commit(
   validation : ClientStorePublicationValidation,
   first : @publication_host.ClientLocalNodeValuesFirstWrite,
   original_store : @publication_host.ClientLocalPublicationStoreOriginal,

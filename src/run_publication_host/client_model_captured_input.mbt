@@ -34,24 +34,78 @@ pub fn client_model_captured_input_matches_run(
     ClientJournalDecodingIssue,
   ],
 ) -> Bool {
-  let { request, definition, infer_materials, .. } = first.original
-  infer_materials is Some(_) &&
-  row.key == client_request_scope_cid(request) &&
+  let definition = first.original.definition
   @publication.run_definition_run_id(definition) is Ok(actual_id) &&
   actual_id == run_id &&
   @publication.publication_contract_identity(definition) == run_definition_cid &&
-  decode_client_run_journal_row_with_retained_identity(
-    row.body,
-    request,
-    definition,
-    require_retained_identity=true,
-    before_construction=Some(fund),
-  )
-  is Ok((current, _, _)) &&
-  current.publication_binding == Some(first.publication.body) &&
-  current.dispatch_reserved &&
-  current.physical_start_claimed &&
+  client_model_original_claim(first, row, fund) is Some(current) &&
   !current.cancellation_requested()
+}
+
+///|
+/// The same durable physical-start claim owns captured inputs and the
+/// private evidence produced by that Run.
+pub fn client_model_claim_matches_run(
+  first : ClientLocalNodeValuesFirstWrite,
+  row : ClientJournalPhysicalRow,
+  fund : (ClientRunJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ],
+) -> Bool {
+  client_model_original_claim(first, row, fund) is Some(_)
+}
+
+///|
+fn client_model_original_claim(
+  first : ClientLocalNodeValuesFirstWrite,
+  row : ClientJournalPhysicalRow,
+  fund : (ClientRunJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ],
+) -> ClientRunJournalEncoding? {
+  let { request, definition, infer_materials, .. } = first.original
+  guard infer_materials is Some(_) &&
+    row.key == client_request_scope_cid(request) &&
+    decode_client_run_journal_row_with_retained_identity(
+      row.body,
+      request,
+      definition,
+      require_retained_identity=true,
+      before_construction=Some(fund),
+    )
+    is Ok((current, _, _)) &&
+    current.publication_binding == Some(first.publication.body) &&
+    current.dispatch_reserved &&
+    current.physical_start_claimed else {
+    return None
+  }
+  Some(current)
+}
+
+///|
+pub fn client_model_run_evidence_address(
+  first : ClientLocalNodeValuesFirstWrite,
+  role : String,
+  slot : Int32,
+) -> String? {
+  guard first.original.infer_materials is Some(_) else { return None }
+  @publication.model_private_holding_cid(
+    first.original.definition,
+    first.publication.authority_cid,
+    role,
+    slot,
+  )
+}
+
+///|
+pub fn client_model_definition_is_original(
+  first : ClientLocalNodeValuesFirstWrite,
+  definition : @publication.PublicationContract,
+) -> Bool {
+  first.original.infer_materials is Some(_) &&
+  physical_equal(first.original.definition, definition)
 }
 
 ///|

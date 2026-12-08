@@ -1334,6 +1334,14 @@ function publicationControl(moon: RuntimeBindings) {
       }
       return check(requestOriginal, attemptOriginal, indexOriginal);
     },
+    withNodeModelSourceEvidence<Value extends SynchronousRuntimeData>(sources: readonly unknown[],
+      use: (originals: readonly unknown[]) => Value): Value {
+      return use(sources.map(evidenceToken));
+    },
+    withNodeModelCompletionEvidence<Value extends SynchronousRuntimeData>(observation: unknown, invocation: unknown,
+      use: (observation: unknown, invocation: unknown) => Value): Value {
+      return use(evidenceToken(observation), token(invocation));
+    },
     withNodeResultPayloadOriginals<Value extends SynchronousRuntimeData>(
       definition: unknown, invocation: unknown, retention: unknown,
       consume: (definition: object, invocation: object, retention: object) => Value,

@@ -1,6 +1,7 @@
 import {runtimeField, runtimeIsError, runtimeUnboxedReferenceOption}
   from '../host-common/compiler-binding.generated.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
+import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import type {NodeValuesJournal} from './client-values-journal-bootstrap.mjs';
 import {createInferEntryPersistenceGate} from './infer-entry-persistence.mjs';
@@ -30,6 +31,12 @@ type InputReceipt = Readonly<{ownerId: string; cid: string; runId: string; runDe
 type InputOriginal = Readonly<{owner_id: string; cid: string; run_id: string; run_definition_cid: string}>;
 type CapturedInputRun = Pick<Run, 'current' | 'fundBody' | 'fundRun'>;
 type CapturedInputOriginal = Pick<OriginalRun, 'current' | 'fund_body' | 'fund_run' | 'max_reservations'>;
+type EvidenceControl = Pick<ReturnType<typeof runtimeCore>['publicationControl'],
+  'withNodeModelSourceEvidence' | 'withNodeModelCompletionEvidence'>;
+export type NodeModelRunEvidence = Readonly<{
+  retainSources(evidence: readonly unknown[]): Promise<void>;
+  retainCompletion(observation: unknown, invocation: unknown): Promise<void>;
+}>;
 type SavedModelCallEntry = Readonly<{attempt: object; authority: object}>;
 type SettlementCapture = Readonly<{exporter: object; wire: string}>;
 export type NodeModelEvidenceLoan = <Value extends SynchronousRuntimeData>(
@@ -47,6 +54,10 @@ type Runtime = Readonly<{
     evidence: EvidenceStorage, runId: string, definition: string, wire: string): object;
   clientReadNodeModelCapturedInput(journal: Journal['scopedFacts'],
     receipt: InputOriginal, evidence: EvidenceStorage): object;
+  clientRetainNodeModelSourceEvidence(journal: Journal['scopedFacts'], first: object,
+    run: CapturedInputOriginal, storage: EvidenceStorage, evidence: readonly unknown[]): object;
+  clientRetainNodeModelCompletionEvidence(journal: Journal['scopedFacts'], first: object,
+    run: CapturedInputOriginal, storage: EvidenceStorage, observation: unknown, invocation: unknown): object;
 }>;
 
 function receive<Value>(returned: unknown): Value {
@@ -66,11 +77,15 @@ function modelRunOriginal(run: Run): OriginalRun {
     max_scope_bytes: run.maxScopeBytes, max_reservations: BigInt(localSqliteFormat.ordinaryReservationLimit)};
 }
 
+function modelInputOriginal(run: CapturedInputRun): CapturedInputOriginal {
+  return {current: run.current, fund_body: run.fundBody, fund_run: run.fundRun,
+    max_reservations: BigInt(localSqliteFormat.ordinaryReservationLimit)};
+}
+
 export function bindNodeModelCapturedInput(moon: unknown, {scopedFacts}: Journal, first: object, run: CapturedInputRun,
   withEvidence: NodeModelEvidenceLoan, fundEvidence: EvidenceStorage['fund']) {
   const runtime = moon as Runtime;
-  const original = {current: run.current, fund_body: run.fundBody, fund_run: run.fundRun,
-    max_reservations: BigInt(localSqliteFormat.ordinaryReservationLimit)};
+  const original = modelInputOriginal(run);
   return Object.freeze({
     retainModelInput({runId, runDefinitionCid, bodyWire}: Readonly<{
       runId: string; runDefinitionCid: string; bodyWire: string;
@@ -86,6 +101,25 @@ export function bindNodeModelCapturedInput(moon: unknown, {scopedFacts}: Journal
       return withEvidence(evidence => receive<Uint8Array>(runtime.clientReadNodeModelCapturedInput(scopedFacts,
         {owner_id: receipt.ownerId, cid: receipt.cid, run_id: receipt.runId, run_definition_cid: receipt.runDefinitionCid},
         {...evidence, fund: fundEvidence})));
+    },
+  });
+}
+
+export function bindNodeModelRunEvidence(moon: unknown, {scopedFacts}: Journal, first: object, run: CapturedInputRun,
+  control: EvidenceControl, withEvidence: NodeModelEvidenceLoan, fund: EvidenceStorage['fund']): NodeModelRunEvidence {
+  const runtime = moon as Runtime;
+  const original = modelInputOriginal(run);
+  return Object.freeze({
+    retainSources(sources) {
+      return withEvidence(evidence => control.withNodeModelSourceEvidence(sources, values => {
+        receive(runtime.clientRetainNodeModelSourceEvidence(scopedFacts, first, original, {...evidence, fund}, values));
+      }));
+    },
+    retainCompletion(observation, invocation) {
+      return withEvidence(evidence => control.withNodeModelCompletionEvidence(observation, invocation, (observed, invoked) => {
+        receive(runtime.clientRetainNodeModelCompletionEvidence(
+          scopedFacts, first, original, {...evidence, fund}, observed, invoked));
+      }));
     },
   });
 }

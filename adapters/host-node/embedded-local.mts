@@ -4106,7 +4106,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       egressFailure: components.find(component => component.egressFailure !== undefined)?.egressFailure}));
   }
   function prepareInstalledMockInferRun(submission: Readonly<{preparedProgram: object; requestId: string}>,
-      requested: unknown, selection: EmbeddedInferMember) {
+      requested: unknown, selection: EmbeddedInferMember,
+      publicationCapacity = () => preparation.modelPublicationCapacity(submission.preparedProgram)) {
     const prepared = submission.preparedProgram;
     const acquisitions = moon.clientProgramAcquisitionCount(prepared);
     if ((acquisitions !== 0 && acquisitions !== 2) || typeof sourceProfile?.prepareManagedMockModelRun !== 'function') {
@@ -4123,7 +4124,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     return sourceProfile.prepareManagedMockModelRun(prepared, requested, control, early.plan,
       selection as Parameters<NonNullable<InstalledHostSourceProfile['prepareManagedMockModelRun']>>[4],
-      () => preparation.modelPublicationCapacity(prepared));
+      publicationCapacity);
   }
   if (useCanonicalResult) {
     const local = projectCanonicalHost ??= await openCanonicalHost(sourceProfile?.realizationKey ?? REALIZATION_KEY);
@@ -4243,6 +4244,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const submit = installOrdinaryValuesRunSubmission({journal: local.journal, moon, control,
       publisher: local.publisher.view, publicationOwner: local.publisher.owner, namespaceId: scope.namespaceId,
       withModelEvidenceKey: local.publisher.withModelEvidenceKey,
+      fundModelEvidence: (prepared, bytes) => requireSubmissionWork(prepared.request).fund.construction(bytes),
       now, observePublication() {
         throw clientOperationError('ClientNodeValuesPublicationOriginalUnavailable');
       },
@@ -4295,7 +4297,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             }
             assertInstalledModelPreflight(selection);
             const input = {preparedProgram: prepared, requestId: submission.requestId};
-            const managedRun = prepareInstalledMockInferRun(input, requested, selection as EmbeddedInferMember);
+            // The pending admission still owns this prepared Program. The
+            // running Model reserves these immutable bounds on its Run Ledger.
+            const capacity = preparation.modelPublicationCapacity(prepared);
+            const managedRun = prepareInstalledMockInferRun(input, requested, selection as EmbeddedInferMember,
+              () => capacity);
             const plan = earlyMockInferPlans.get(prepared)?.plan;
             if (plan === undefined || typeof plan.originalInferRun !== 'object' || plan.originalInferRun === null ||
                 typeof managedRun !== 'object' || managedRun === null) {

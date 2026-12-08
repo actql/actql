@@ -478,7 +478,7 @@ export function bindNodeValuesPublicationInstallation(
             stage => check(stage, index));
           const originals = sealed.slice();
           const schemaWires = schemas.slice();
-          return control.withNodeValuesCommitValidation(evidence, request, attempt, index, assertCurrent,
+          return control.withNodeValuesCommitValidation(first, evidence, request, attempt, index, assertCurrent,
             validation => same.commit(validation, schemaWires, originals, limits)).then(observed => {
               returned = same;
               return observed;
