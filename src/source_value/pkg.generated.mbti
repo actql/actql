@@ -37,6 +37,8 @@ pub fn json_source_grammar_construction_extent(Int32, Int32, Int32) -> JsonLiter
 
 pub fn json_source_preflight_control_extent() -> JsonSourcePreflightControlExtent
 
+pub fn json_source_preflight_largest_object(JsonSourcePreflight) -> Int32?
+
 pub fn json_tree_retained_construction_extent(Int32, Int32, Int32, Int32, Int64, keep_spans? : Bool) -> JsonLiteralConstructionExtent?
 
 pub fn parse_json(String, ParseLimits, source_path? : String) -> Result[Node, ParseError]
@@ -75,7 +77,7 @@ pub fn start_json_document_parse(@encode_core.EncodedDocument, ParseLimits, sour
 
 pub fn start_json_parse(String, ParseLimits, source_path? : String, data_keys? : Bool) -> Result[JsonParse, ParseError]
 
-pub fn start_json_source_preflight(String, ParseLimits, source_path? : String, data_keys? : Bool) -> Result[JsonSourcePreflight, ParseError]
+pub fn start_json_source_preflight(String, ParseLimits, source_path? : String, data_keys? : Bool, measure_object_width? : Bool) -> Result[JsonSourcePreflight, ParseError]
 
 pub fn start_program_json_source_preflight(String, ParseLimits, source_path? : String) -> Result[JsonSourcePreflight, ParseError]
 

@@ -7,11 +7,44 @@ fn review_original_wire_geometry(
   nodes : Int32,
   depth : Int32,
 ) -> @encode.EncodingConstructionGeometry? {
+  review_original_wire_preflight(wire, bytes, nodes, depth).map(report => {
+    let (value, _) = report
+    review_original_geometry(value, value.fields)
+  })
+}
+
+///|
+fn review_original_geometry(
+  value : @source.JsonSourceGeometry,
+  largest_object : Int32,
+) -> @encode.EncodingConstructionGeometry {
+  {
+    bytes: value.input_bytes,
+    nodes: value.node_upper,
+    depth: value.depth_upper,
+    arrays: value.arrays,
+    objects: value.objects,
+    fields: value.fields,
+    largest_object,
+    strings: Int32::min(value.node_upper, value.quoted_tokens),
+    text_units: value.input_bytes,
+  }
+}
+
+///|
+fn review_original_wire_preflight(
+  wire : String,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  measure_object_width~ : Bool = false,
+) -> (@source.JsonSourceGeometry, Int32?)? {
   let cursor = match
     @source.start_json_source_preflight(
       wire,
       { max_input_bytes: bytes, max_nodes: nodes, max_depth: depth, },
       data_keys=true,
+      measure_object_width~,
     ) {
     Ok(value) => value
     Err(_) => return None
@@ -26,17 +59,9 @@ fn review_original_wire_geometry(
           value.depth_upper > depth {
           return None
         }
-        return Some({
-          bytes: value.input_bytes,
-          nodes: value.node_upper,
-          depth: value.depth_upper,
-          arrays: value.arrays,
-          objects: value.objects,
-          fields: value.fields,
-          largest_object: value.fields,
-          strings: Int32::min(value.node_upper, value.quoted_tokens),
-          text_units: value.input_bytes,
-        })
+        return Some(
+          (value, @source.json_source_preflight_largest_object(cursor)),
+        )
       }
       Ok(@source.JsonSourceContinue(..)) => ()
       _ => return None

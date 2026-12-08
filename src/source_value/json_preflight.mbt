@@ -32,6 +32,8 @@ priv struct JsonGeometryState {
   mut objects : Int32
   mut arrays : Int32
   mut fields : Int32
+  object_fields : FixedArray[Int32]?
+  mut largest_object : Int32
   mut quotes : Int32
   mut quoted_units : Int32
   mut longest_quote : Int32
@@ -65,7 +67,10 @@ pub enum JsonSourcePreflightPoll {
 }
 
 ///|
-fn make_json_source_preflight(cursor : JsonParse) -> JsonSourcePreflight {
+fn make_json_source_preflight(
+  cursor : JsonParse,
+  object_width_limit~ : Int32 = 0,
+) -> JsonSourcePreflight {
   {
     cursor: Some(cursor),
     completed_geometry: None,
@@ -82,6 +87,12 @@ fn make_json_source_preflight(cursor : JsonParse) -> JsonSourcePreflight {
       objects: 0,
       arrays: 0,
       fields: 0,
+      object_fields: if object_width_limit > 0 {
+        Some(FixedArray::make(object_width_limit, 0))
+      } else {
+        None
+      },
+      largest_object: 0,
       quotes: 0,
       quoted_units: 0,
       longest_quote: 0,
@@ -97,10 +108,16 @@ pub fn start_json_source_preflight(
   limits : ParseLimits,
   source_path~ : String = "<memory>",
   data_keys~ : Bool = false,
+  measure_object_width~ : Bool = false,
 ) -> Result[JsonSourcePreflight, ParseError] {
-  start_json_parse(source, limits, source_path~, data_keys~).map(
-    make_json_source_preflight,
-  )
+  start_json_parse(source, limits, source_path~, data_keys~).map(cursor => {
+    let object_width_limit = if measure_object_width {
+      Int32::min(limits.max_depth, limits.max_input_bytes)
+    } else {
+      0
+    }
+    make_json_source_preflight(cursor, object_width_limit~)
+  })
 }
 
 ///|
@@ -177,6 +194,9 @@ fn observe_json_wire_scalar(
     } else {
       state.arrays += 1
     }
+    if state.object_fields is Some(fields) && state.depth < fields.length() {
+      fields[state.depth] = 0
+    }
     state.depth += 1
     state.deepest = Int32::max(state.deepest, state.depth)
     geometry_node(state)
@@ -188,6 +208,13 @@ fn observe_json_wire_scalar(
     state.atom_open = false
     state.current_atom = 0
     state.fields += 1
+    if state.object_fields is Some(fields) &&
+      state.depth > 0 &&
+      state.depth <= fields.length() {
+      let frame = state.depth - 1
+      fields[frame] += 1
+      state.largest_object = Int32::max(state.largest_object, fields[frame])
+    }
     state.node_prefix -= 1
   } else if unit == 0x2c ||
     unit == 0x20 ||
@@ -274,6 +301,20 @@ pub fn advance_json_source_preflight(
 }
 
 ///|
+/// Width observed on this same completed preflight, if its caller funded and
+/// requested the width counters. This carries no syntax or admission verdict.
+pub fn json_source_preflight_largest_object(
+  value : JsonSourcePreflight,
+) -> Int32? {
+  guard value.completed_geometry is Some(report) &&
+    value.geometry.object_fields is Some(fields) &&
+    report.depth_upper <= fields.length() else {
+    return None
+  }
+  Some(value.geometry.largest_object)
+}
+
+///|
 /// The original cursor transfers only after preflight, once. A numerical copy
 /// of the geometry cannot issue this transfer. The next phase's existing
 /// reservation must be admitted BEFORE taking/advancing that parser.
@@ -325,7 +366,9 @@ pub fn json_source_preflight_control_extent() -> JsonSourcePreflightControlExten
 // Installed immutable DATA: reading initial demand must not allocate a new
 // request-owned recipe before its original initial scope has been funded.
 let json_source_preflight_controls : JsonSourcePreflightControlExtent = {
-  record_headers: 17L,
-  reference_slots: 35L,
-  scalar_words: 58L,
+  // The optional width observation needs only a fixed per-depth counter
+  // array (priced by its caller) and these extra state/report carriers.
+  record_headers: 19L,
+  reference_slots: 39L,
+  scalar_words: 62L,
 }
