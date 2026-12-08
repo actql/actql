@@ -157,12 +157,10 @@ test "Native dependent Model reobserves only the original entered Raw payload" {
     quote.workspace.owned_wire_bytes > committed.body.length().to_int64(),
   )
   extent.store
-  .with_publication_read(EnterPublicationStore, fn(read) {
-    read.verify_original(extent, crypto, key)
-  })
+  .with_publication_read(fn(read) { read.verify_original(extent, crypto, key) })
   .unwrap()
   assert_true(
-    extent.store.with_publication_read(EnterPublicationStore, fn(read) {
+    extent.store.with_publication_read(fn(read) {
       read.verify_original(extent, crypto, Bytes::make(32, 0))
     })
     is Err(PrivateEvidence(_)),
@@ -171,7 +169,7 @@ test "Native dependent Model reobserves only the original entered Raw payload" {
     "model-entered-foreign-store", 65536L,
   ).unwrap()
   assert_true(
-    foreign.with_publication_read(EnterPublicationStore, read => {
+    foreign.with_publication_read(read => {
       read.verify_original(extent, crypto, key)
     })
     is Err(InvalidConfiguration),
@@ -194,7 +192,7 @@ test "Native dependent Model reobserves only the original entered Raw payload" {
   assert_eq(reopened.database.insert(table, holding, other).unwrap(), 0L)
   reopened.database.commit().unwrap()
   assert_true(
-    extent.store.with_publication_read(EnterPublicationStore, fn(read) {
+    extent.store.with_publication_read(fn(read) {
       read.verify_original(extent, crypto, key)
     })
     is Err(DigestMismatch),
@@ -213,7 +211,7 @@ test "Native dependent Model reobserves only the original entered Raw payload" {
   )
   reopened.database.commit().unwrap()
   assert_true(
-    extent.store.with_publication_read(EnterPublicationStore, fn(read) {
+    extent.store.with_publication_read(fn(read) {
       read.verify_original(extent, crypto, key)
     })
     is Err(Database(_)),
@@ -283,7 +281,7 @@ test "Native settled Model Raw descriptor reopens the exact bounded cell" {
     .unwrap()
   raw.store.with_write(store_write => raw.persist(store_write)).unwrap()
   assert_true(
-    store.with_publication_read(EnterPublicationStore, fn(read) {
+    store.with_publication_read(fn(read) {
       read.model_settlement_restore_construction(
         definition,
         scope,
@@ -309,7 +307,7 @@ test "Native settled Model Raw descriptor reopens the exact bounded cell" {
   assert_true(store.close().unwrap())
   let reopened = open_store(library, root, authority, 65536L, 8L, 65536L).unwrap()
   let (extent, quote) = reopened
-    .with_publication_read(EnterPublicationStore, fn(read) {
+    .with_publication_read(fn(read) {
       read.model_settlement_restore_construction(
         definition,
         scope,
@@ -324,20 +322,20 @@ test "Native settled Model Raw descriptor reopens the exact bounded cell" {
   assert_true(quote.retained.owned_utf16_units >= wire.length().to_int64())
   assert_eq(
     extent.store
-    .with_publication_read(EnterPublicationStore, fn(read) {
+    .with_publication_read(fn(read) {
       read.read_original_wire(extent, crypto, key)
     })
     .unwrap(),
     wire,
   )
   assert_true(
-    extent.store.with_publication_read(EnterPublicationStore, fn(read) {
+    extent.store.with_publication_read(fn(read) {
       read.read_original_wire(extent, crypto, Bytes::make(32, 0))
     })
     is Err(PrivateEvidence(_)),
   )
   assert_true(
-    reopened.with_publication_read(EnterPublicationStore, fn(read) {
+    reopened.with_publication_read(fn(read) {
       read.model_settlement_restore_construction(
         definition,
         scope,
@@ -350,7 +348,7 @@ test "Native settled Model Raw descriptor reopens the exact bounded cell" {
     is Err(Database(@sqlite.NotFound)),
   )
   let (wrong_cid, _) = reopened
-    .with_publication_read(EnterPublicationStore, fn(read) {
+    .with_publication_read(fn(read) {
       read.model_settlement_restore_construction(
         definition,
         scope,
@@ -362,7 +360,7 @@ test "Native settled Model Raw descriptor reopens the exact bounded cell" {
     })
     .unwrap()
   assert_true(
-    wrong_cid.store.with_publication_read(EnterPublicationStore, fn(read) {
+    wrong_cid.store.with_publication_read(fn(read) {
       read.read_original_wire(wrong_cid, crypto, key)
     })
     is Err(PrivateEvidence(_)),
@@ -375,7 +373,7 @@ test "Native settled Model Raw descriptor reopens the exact bounded cell" {
     .unwrap(),
   }
   assert_true(
-    wrong_role.store.with_publication_read(EnterPublicationStore, fn(read) {
+    wrong_role.store.with_publication_read(fn(read) {
       read.read_original_wire(wrong_role, crypto, key)
     })
     is Err(PrivateEvidence(_)),
@@ -398,7 +396,7 @@ test "Native settled Model Raw descriptor reopens the exact bounded cell" {
     .unwrap(),
   )
   assert_true(
-    extent.store.with_publication_read(EnterPublicationStore, fn(read) {
+    extent.store.with_publication_read(fn(read) {
       read.read_original_wire(extent, crypto, key)
     })
     is Err(Database(_)),
@@ -466,7 +464,7 @@ test "Native Model evidence preserves ciphertext and quota across reopen and fai
   let reopened = open_store(library, root, authority, 65536L, 8L, 65536L).unwrap()
   let semantic_cid = @publication.run_evidence_value_identity(original)
   let (extent, quote) = reopened
-    .with_publication_read(EnterPublicationStore, fn(read) {
+    .with_publication_read(fn(read) {
       read.model_settlement_restore_construction(
         definition,
         scope,
@@ -480,7 +478,7 @@ test "Native Model evidence preserves ciphertext and quota across reopen and fai
   let original_wire = @publication.run_evidence_value_json(original)
   assert_eq(
     extent.store
-    .with_publication_read(EnterPublicationStore, fn(read) {
+    .with_publication_read(fn(read) {
       read.read_original_wire(extent, crypto, key)
     })
     .unwrap(),
@@ -490,7 +488,7 @@ test "Native Model evidence preserves ciphertext and quota across reopen and fai
     quote.retained.owned_utf16_units >= original_wire.length().to_int64(),
   )
   assert_true(
-    reopened.with_publication_read(EnterPublicationStore, fn(read) {
+    reopened.with_publication_read(fn(read) {
       read.model_settlement_restore_construction(
         definition,
         scope,
@@ -563,13 +561,13 @@ test "Native Model evidence preserves ciphertext and quota across reopen and fai
   assert_true(restored.retry_cleanup() is Err(StateCollision))
   assert_true(restored.confirm() is Err(RecoveryRequired))
   assert_true(
-    extent.store.with_publication_read(EnterPublicationStore, fn(read) {
+    extent.store.with_publication_read(fn(read) {
       read.read_original_wire(extent, crypto, key)
     })
     is Err(Database(_)),
   )
   assert_true(
-    reopened.with_publication_read(EnterPublicationStore, fn(read) {
+    reopened.with_publication_read(fn(read) {
       read.model_settlement_restore_construction(
         definition,
         scope,
@@ -597,4 +595,75 @@ test "Native Model evidence preserves ciphertext and quota across reopen and fai
   assert_false(pending.retry_cleanup().unwrap())
   assert_eq(final_store.capacity_usage().unwrap().reserved_bytes, baseline)
   assert_true(final_store.close().unwrap())
+}
+
+///|
+test "Native saved Model settlement opens one Store Read for four original encrypted evidence leaves" {
+  guard @env.get_env_var("ACTQL_TEST_NATIVE_CRYPTO_LIBRARY") is Some(path) &&
+    native_payload_fixture("model-settlement-four-leaves", 65536L)
+    is Some((store, authority, _, _)) else {
+    abort("Native saved Model settlement requires physical Crypto and SQLite")
+  }
+  let crypto = @signature.load_library(path).unwrap()
+  let key = Bytes::makei(32, i => i.to_byte())
+  let definition = native_commit_fixture(
+      store, authority, "model-settlement-four-leaves",
+    ).run_definition
+  let scope = "sha256:" + "a".repeat(64)
+  let slot = "sha256:" + "b".repeat(64)
+  let attempt = "sha256:" + "c".repeat(64)
+  let roles : Array[(ModelSettlementReadRole, String, String)] = [
+    (Accounting, "model_attempt_accounting", "model_attempt_accounting"),
+    (Outcome, "model_attempt_outcome", "model_attempt_outcome"),
+    (Capture, "model_slot_capture", "model_slot_capture"),
+    (RawDescriptor, "model_raw_response", model_raw_descriptor_aad_role),
+  ]
+  // Physical fixture, independent of Journal decoding and Model execution.
+  let leaves = []
+  for (role, identity, aad) in roles {
+    let wire = "{\"fixture\":\"" + identity + "\"}"
+    let plain = @utf8.encode(wire)
+    let cid = "sha256:" + @sha.hex(plain)
+    let holding = @publication.model_scoped_private_holding_cid(
+      definition, authority, scope, slot, attempt, 1, "settled", identity,
+    ).unwrap()
+    let ciphertext = crypto.seal_private_evidence(key, aad, cid, plain).unwrap()
+    store.database
+    .insert("model_evidence_custody", holding, ciphertext)
+    .unwrap()
+    |> ignore
+    leaves.push((role, cid, wire))
+  }
+  let entries = Ref(0)
+  let entry = counted_standalone_publication_read(entries)
+  let (opened, points) = entry
+    .with_read(store, read => {
+      let points = []
+      for (role, cid, wire) in leaves {
+        let (point, layout) = match
+          read.model_settlement_restore_construction(
+            definition, scope, slot, attempt, role, cid,
+          ) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
+        if layout.envelope_bytes <= @utf8.encode(wire).length() {
+          return Err(StateCollision)
+        }
+        match read.read_original_wire(point, crypto, key) {
+          Ok(exact) if exact == wire => points.push(point)
+          Ok(_) => return Err(DigestMismatch)
+          Err(issue) => return Err(issue)
+        }
+      }
+      Ok((read, points))
+    })
+    .unwrap()
+  assert_eq(points.length(), 4)
+  assert_eq(entries.val, 1)
+  assert_true(
+    opened.read_original_wire(points[0], crypto, key)
+    is Err(InvalidConfiguration),
+  )
+  assert_true(store.close().unwrap())
 }

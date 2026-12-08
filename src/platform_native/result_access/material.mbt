@@ -112,7 +112,7 @@ pub fn prepare_native_result_material_receiver(
   // Metadata uses the existing bounded contract envelope. The payload byte
   // ceiling is independent and remains enforced by the frame and sink.
   let resolved = match
-    store.with_publication_read(EnterPublicationStore, fn(read) {
+    store.with_publication_read(fn(read) {
       read.resolve_committed_result(
         request.namespace_id,
         request.authority_scope_cid,

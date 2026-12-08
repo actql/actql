@@ -88,7 +88,7 @@ fn NativeEffectfulRunStateOriginal::prepare_run_state_candidate(
     return Err(Publication(AccessDenied))
   }
   let index = match
-    service.store.with_publication_read(EnterPublicationStore, fn(read) {
+    service.store.with_publication_read(fn(read) {
       read.inspect_committed_publication(
         self.intent.namespace_id,
         self.intent.authority_scope_cid,
@@ -257,7 +257,7 @@ fn NativeEffectfulRunStateOriginal::finish_observed_run_state(
     Err(issue) => return Err(Publication(Store(issue)))
   }
   let current_index = match
-    self.service.store.with_publication_read(EnterPublicationStore, fn(read) {
+    self.service.store.with_publication_read(fn(read) {
       read.inspect_committed_publication(
         self.intent.namespace_id,
         self.intent.authority_scope_cid,

@@ -80,7 +80,7 @@ fn file_receipt_fixture_work(
   let routed = if binding_case == 3 {
     Some({
       ..journal_test_operation_access(original_database, calls),
-      before_construction: Some((_, _, _) => {
+      construction: OriginalConstruction((_, _, _) => {
         calls.push("construct")
         Ok(())
       }),
@@ -94,6 +94,7 @@ fn file_receipt_fixture_work(
     original_database=Some(original_database),
     operations=routed,
   )
+  let access = routed.unwrap_or_else(() => standalone_journal_access(database))
   let limits = native_client_effect_storage_profile.receipt
   let installation = @publication.effect_preview_member_source_binding_cid(
     preview, 0,
@@ -160,7 +161,7 @@ fn file_receipt_fixture_work(
       @publication.effect_preview_run_identity(preview),
     )
     let observed = match
-      journal.record_effect_file_response(
+      journal.record_effect_file_response_with_operations(
         dispatch,
         foreign,
         0,
@@ -172,6 +173,7 @@ fn file_receipt_fixture_work(
         outcome,
         () => true,
         4096,
+        standalone_journal_access(journal.database),
       ) {
       Err(Checkpoint(InvalidMaterial)) => -1
       Err(_) => -2
@@ -204,7 +206,7 @@ fn file_receipt_fixture_work(
         (other_locator, other_key),
       ] {
       assert_true(
-        journal.record_effect_file_response(
+        journal.record_effect_file_response_with_operations(
           dispatch,
           preview,
           0,
@@ -216,6 +218,7 @@ fn file_receipt_fixture_work(
           outcome,
           () => true,
           4096,
+          standalone_journal_access(journal.database),
         )
         is Err(Checkpoint(InvalidMaterial)),
       )
@@ -231,7 +234,7 @@ fn file_receipt_fixture_work(
     }
     // Rejected foreign associations have not poisoned the correct original.
     journal
-    .record_effect_file_response(
+    .record_effect_file_response_with_operations(
       dispatch,
       preview,
       0,
@@ -243,6 +246,7 @@ fn file_receipt_fixture_work(
       outcome,
       () => true,
       4096,
+      standalone_journal_access(journal.database),
     )
     .unwrap()
     assert_true(
@@ -254,7 +258,7 @@ fn file_receipt_fixture_work(
   }
   // Neither a missing current Read nor another Resolution can store this ACK.
   assert_true(
-    journal.record_effect_file_response(
+    journal.record_effect_file_response_with_operations(
       dispatch,
       preview,
       0,
@@ -266,6 +270,7 @@ fn file_receipt_fixture_work(
       outcome,
       () => false,
       4096,
+      standalone_journal_access(journal.database),
     )
     is Err(AuthorizationDenied),
   )
@@ -282,7 +287,7 @@ fn file_receipt_fixture_work(
     file_receipt_original_version,
   ).unwrap()
   assert_true(
-    journal.record_effect_file_response(
+    journal.record_effect_file_response_with_operations(
       dispatch,
       preview,
       0,
@@ -294,6 +299,7 @@ fn file_receipt_fixture_work(
       outcome,
       () => true,
       4096,
+      standalone_journal_access(journal.database),
     )
     is Err(CustodyLost),
   )
@@ -310,7 +316,7 @@ fn file_receipt_fixture_work(
     outcome,
     () => true,
     4096,
-    routed,
+    access,
   )
   .unwrap()
   journal
@@ -326,7 +332,7 @@ fn file_receipt_fixture_work(
     outcome,
     () => true,
     4096,
-    routed,
+    access,
   )
   .unwrap()
   // The HTTP facade cannot invent a status or credential use for this record.
@@ -349,7 +355,7 @@ fn file_receipt_fixture_work(
       "{\"result\":{},\"state\":\"applied\"}",
       () => true,
       4096,
-      routed,
+      access,
     )
     is Err(_),
   )
@@ -365,7 +371,7 @@ fn file_receipt_fixture_work(
       outcome,
       () => true,
       4096,
-      routed,
+      access,
     )
     .unwrap()
   assert_eq(@effect.effect_ledger_entry_state_code(terminal), 2)

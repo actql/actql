@@ -52,7 +52,7 @@ fn NativeLocalRelationOriginalAccess::claim(
         self.base.host.journal,
         self.base.request,
         current,
-        operations=Some(operations),
+        operations~,
       ).map_err(issue => Start(issue))
     },
     source=self.source,

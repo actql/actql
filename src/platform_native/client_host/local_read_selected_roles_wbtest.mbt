@@ -187,7 +187,13 @@ fn check_selected_read_roles(
     .unwrap()
     |> ignore
     let binding = host
-      .bind_result_read_policy_for_run(policy, reference, request, 1003.0)
+      .bind_result_read_policy_for_run_with_capture(
+        policy,
+        reference,
+        request,
+        1003.0,
+        requested_operations=standalone_journal_access(host.database),
+      )
       .unwrap()
     let wrong = host
       .bind_run_policy_profile(
@@ -202,7 +208,13 @@ fn check_selected_read_roles(
       )
       .unwrap()
     assert_true(
-      host.bind_result_read_policy_for_run(wrong, reference, request, 1003.0)
+      host.bind_result_read_policy_for_run_with_capture(
+        wrong,
+        reference,
+        request,
+        1003.0,
+        requested_operations=standalone_journal_access(host.database),
+      )
       is Err(SelectionMismatch),
     )
     let facts : @result_access.NativeResultReadFacts = {
@@ -263,7 +275,13 @@ fn check_selected_read_roles(
       )
       .unwrap()
     let binding = reopened
-      .bind_result_read_policy_for_run(policy, reference, request, 1004.0)
+      .bind_result_read_policy_for_run_with_capture(
+        policy,
+        reference,
+        request,
+        1004.0,
+        requested_operations=standalone_journal_access(reopened.database),
+      )
       .unwrap()
     if accepted_policy {
       let packet = reopened.journal.retained(request).unwrap().unwrap().publication_policy_originals.unwrap()

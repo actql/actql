@@ -32,7 +32,7 @@ pub fn NativeLocalJournalCapture::lookup_submitted_run_for_cancellation_in_origi
         expected_scope,
         true,
         now,
-        operations=Some(operations),
+        operations~,
       ) {
       Ok(Submitted(record)) =>
         match record.run_admission {
@@ -152,13 +152,8 @@ pub fn NativeLocalJournalCapture::cancel_operation_in_original_read(
       }
     }
     let result = host.journal.cancel_operation_with_operations(
-      request,
-      namespace_id,
-      cancel_id,
-      expected_revision,
-      current,
-      publication,
-      operations=Some(operations),
+      request, namespace_id, cancel_id, expected_revision, current, publication,
+      operations,
     )
     match failure.val {
       Some(issue) => Err(issue)

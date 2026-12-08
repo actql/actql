@@ -329,12 +329,16 @@ fn NativeLocalInitialResolutionSigning::with_original_signing_journal(
   signing : Bool,
 ) -> Result[String, NativeLocalInitialResolutionSigningIssue] {
   match self.key.original.original_read {
-    None =>
+    None => {
+      let operations = standalone_journal_access(
+        self.key.original.host.database,
+      )
       if signing {
-        self.sign_original_entered_with_operations(None)
+        self.sign_original_entered_with_operations(operations)
       } else {
-        self.original_wire_with_operations(None)
+        self.original_wire_with_operations(operations)
       }
+    }
     Some((capture, _)) => {
       if self.materials.reviewer.approval_scope is SavedApproval(saved) &&
         !physical_equal(saved.capture, capture) {
@@ -364,9 +368,9 @@ fn NativeLocalInitialResolutionSigning::with_original_signing_journal(
           return Err(CustodyLost)
         }
         let result = if signing {
-          self.sign_original_entered_with_operations(Some(operations))
+          self.sign_original_entered_with_operations(operations)
         } else {
-          self.original_wire_with_operations(Some(operations))
+          self.original_wire_with_operations(operations)
         }
         outcome.val = Some(result)
         match result {
@@ -386,9 +390,9 @@ fn NativeLocalInitialResolutionSigning::with_original_signing_journal(
 ///|
 fn NativeLocalInitialResolutionSigning::sign_original_entered_with_operations(
   self : NativeLocalInitialResolutionSigning,
-  operations : NativeClientJournalOperationAccess?,
+  operations : NativeClientJournalOperationAccess,
 ) -> Result[String, NativeLocalInitialResolutionSigningIssue] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   let current = match self.require_current() {
     Err(issue) => return Err(issue)
     Ok(value) => value
@@ -567,7 +571,7 @@ fn NativeLocalInitialResolutionSigning::original_wire(
 ///|
 fn NativeLocalInitialResolutionSigning::original_wire_with_operations(
   self : NativeLocalInitialResolutionSigning,
-  operations : NativeClientJournalOperationAccess?,
+  operations : NativeClientJournalOperationAccess,
 ) -> Result[String, NativeLocalInitialResolutionSigningIssue] {
   let current = match self.require_current() {
     Err(issue) => return Err(issue)
@@ -580,9 +584,9 @@ fn NativeLocalInitialResolutionSigning::original_wire_with_operations(
 fn NativeLocalInitialResolutionSigning::original_wire_in_current(
   self : NativeLocalInitialResolutionSigning,
   current : NativeLocalInitialSigningCurrent,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[String, NativeLocalInitialResolutionSigningIssue] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   guard self.signature is Some(signature) &&
     self.original_use is Some((original, signing_use)) &&
     original.grant is SigningGrant(grant) else {

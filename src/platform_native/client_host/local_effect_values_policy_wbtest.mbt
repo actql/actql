@@ -567,6 +567,7 @@ test "Effect Values original policy and packet roll back together at terminal cu
       calls.val += 1
       calls.val < 4
     }),
+    operations=standalone_journal_access(host.journal.database),
   )
   let run = host.journal.retained(request).unwrap()
   let submission = host.journal.retained_submission(reference).unwrap().unwrap()

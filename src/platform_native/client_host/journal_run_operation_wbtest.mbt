@@ -59,7 +59,7 @@ test "Run original routing admits one exact Run and observes the same retained a
       "sha256:" + "a".repeat(64),
       true,
       1002.0,
-      operations=Some(access),
+      operations=access,
     )
     .unwrap()
   assert_true(original.run_admission is Some(_))
@@ -93,7 +93,7 @@ test "Run original routing admits one exact Run and observes the same retained a
       "sha256:" + "a".repeat(64),
       true,
       1003.0,
-      operations=Some(access),
+      operations=access,
     )
     .unwrap()
   assert_eq(retained.revision, original.revision)
@@ -165,7 +165,7 @@ test "Run original routing rolls back count Run insert and actual final intent C
       "sha256:" + "a".repeat(64),
       true,
       1002.0,
-      operations=Some(access),
+      operations=access,
     )
     is Err(Physical(@sqlite.Busy)),
   )
@@ -231,7 +231,7 @@ test "Run original routing retains an actual committed admission after a lost re
       "sha256:" + "a".repeat(64),
       true,
       1002.0,
-      operations=Some(access),
+      operations=access,
     )
     is Err(JournalStepFailed(step, None)) &&
     journal_test_original_commit_failure(step, true),
@@ -264,7 +264,7 @@ test "Run original routing retains an actual committed admission after a lost re
       "sha256:" + "a".repeat(64),
       true,
       1003.0,
-      operations=Some(access),
+      operations=access,
     )
     is Err(Epoch(Fenced)),
   )

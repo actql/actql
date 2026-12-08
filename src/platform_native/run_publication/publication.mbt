@@ -199,6 +199,22 @@ struct NativeRunPublicationAuthority {
 }
 
 ///|
+/// Physical commit chosen by the owner of the publication fence.
+struct NativeRunPublicationCommitAccess {
+  apply : (
+    @publication.PublicationContract,
+    @publication.PublicationContract,
+    (@store.NativePublicationWrite) -> Result[
+      @store.NativePublicationCommit,
+      @store.NativePublicationStoreIssue,
+    ],
+  ) -> @publication.PublicationPublisherPhysicalCommit[
+    NativeRunPublicationResult,
+    NativeRunPublicationIssue,
+  ]
+}
+
+///|
 /// Standard native publication service. It contains only common limits and
 /// the physical Store authority; callers cannot replace the portable contract
 /// implementation with environment-specific callbacks.
@@ -211,12 +227,8 @@ struct NativeRunPublicationService {
   client_request : @publication_host.ClientRequestIdentity?
   save_cancellation : (() -> Result[Bool, @store.NativePublicationStoreIssue])?
   store_current : () -> Result[Unit, @store.NativePublicationStoreIssue]
-  committed_context : ((@publication.PublicationContract) -> Result[
-    @publication_host.CommittedReadContext,
-    NativeRunPublicationIssue,
-  ])?
   commit_guard : (
-    (@store.NativePublicationStoreRoute) -> Result[
+    (NativeRunPublicationCommitAccess) -> Result[
       NativeRunPublicationResult,
       NativeRunPublicationIssue,
     ],
@@ -253,18 +265,12 @@ pub fn install_native_run_publication_service(
   client_request~ : @publication_host.ClientRequestIdentity? = None,
   save_cancellation~ : (() -> Result[Bool, @store.NativePublicationStoreIssue])? = None,
   store_current~ : (() -> Result[Unit, @store.NativePublicationStoreIssue])? = None,
-  committed_context~ : ((@publication.PublicationContract) -> Result[
-    @publication_host.CommittedReadContext,
-    NativeRunPublicationIssue,
-  ])? = None,
-  commit_guard~ : (
-    (@store.NativePublicationStoreRoute) -> Result[
+  commit_guard? : (
+    (NativeRunPublicationCommitAccess) -> Result[
       NativeRunPublicationResult,
       NativeRunPublicationIssue,
     ],
-  ) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue] = work => {
-    work(EnterPublicationStore)
-  },
+  ) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue],
 ) -> Result[NativeRunPublicationService, NativeRunPublicationIssue] {
   if max_wire_bytes < 1 || max_nodes < 1 || max_depth < 1 {
     Err(InvalidConfiguration)
@@ -278,8 +284,9 @@ pub fn install_native_run_publication_service(
       client_request,
       save_cancellation,
       store_current: store_current.unwrap_or(() => store.retained_data_current()),
-      committed_context,
-      commit_guard,
+      commit_guard: commit_guard.unwrap_or(work => {
+        work(native_run_publication_store_commit_access(store))
+      }),
     })
   }
 }
@@ -1233,7 +1240,7 @@ fn inspect_existing_commit(
 ] {
   let existing = match
     store_result(
-      service.store.with_publication_read(EnterPublicationStore, fn(read) {
+      service.store.with_publication_read(fn(read) {
         read.inspect_committed_publication(
           intent.namespace_id,
           intent.authority_scope_cid,
@@ -1441,7 +1448,7 @@ fn commit_new_effect_free_run_native(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  (service.commit_guard)(journal_write => {
+  (service.commit_guard)(write_access => {
     port.drive_commit(
       request,
       attempt,
@@ -1449,44 +1456,29 @@ fn commit_new_effect_free_run_native(
       index,
       denied,
       () => {
-        let (route, committed_context) = match
-          service.original_committed_write(request, journal_write) {
-          Ok(value) => value
-          Err(issue) => return @publication.Refused(issue)
-        }
-        let committed = service.store.with_publication_write(
-          route,
-          write => {
-            write.commit_publication(
-              evidence.run_definition,
-              evidence.invocation,
-              evidence.definitions,
-              evidence.artifacts,
-              evidence.derivations,
-              evidence.orderings,
-              evidence.retentions,
-              evidence.bindings,
-              evidence.binding_schema_wires,
-              evidence.manifest,
-              evidence.receipt,
-              evidence.captured_run,
-              request,
-              attempt,
-              index,
-              service.max_wire_bytes,
-              service.max_nodes,
-              service.max_depth,
-              capture~,
-            )
-          },
-          committed_context~,
-        )
-        native_publication_physical_commit(
-          committed,
-          request,
-          attempt,
-          journal_write=committed_context is Some(_),
-        )
+        (write_access.apply)(request, attempt, write => {
+          write.commit_publication(
+            evidence.run_definition,
+            evidence.invocation,
+            evidence.definitions,
+            evidence.artifacts,
+            evidence.derivations,
+            evidence.orderings,
+            evidence.retentions,
+            evidence.bindings,
+            evidence.binding_schema_wires,
+            evidence.manifest,
+            evidence.receipt,
+            evidence.captured_run,
+            request,
+            attempt,
+            index,
+            service.max_wire_bytes,
+            service.max_nodes,
+            service.max_depth,
+            capture~,
+          )
+        })
       },
       () => {
         inspect_existing_commit(service, evidence, intent, request, capture~)
@@ -1496,22 +1488,54 @@ fn commit_new_effect_free_run_native(
 }
 
 ///|
-fn NativeRunPublicationService::original_committed_write(
-  self : NativeRunPublicationService,
-  request : @publication.PublicationContract,
-  route : @store.NativePublicationStoreRoute,
-) -> Result[
-  (@store.NativePublicationStoreRoute, @publication_host.CommittedReadContext?),
-  NativeRunPublicationIssue,
-] {
-  match self.committed_context {
-    None => Ok((EnterPublicationStore, None))
-    Some(bind) => {
-      guard route is BorrowPublicationJournal(_) else {
-        return Err(CommitFenceUnavailable)
+pub fn native_run_publication_store_commit_access(
+  store : @store.Store,
+) -> NativeRunPublicationCommitAccess {
+  {
+    apply: (request, attempt, write) => {
+      native_publication_physical_commit(
+        store.with_publication_write(write),
+        request,
+        attempt,
+      )
+    },
+  }
+}
+
+///|
+/// A refused commit still reaches the publisher's normal reducer and fence.
+pub fn native_run_publication_refused_commit_access(
+  issue : NativeRunPublicationIssue,
+) -> NativeRunPublicationCommitAccess {
+  { apply: (_, _, _) => Refused(issue), }
+}
+
+///|
+pub fn native_run_publication_journal_commit_access(
+  store : @store.Store,
+  journal : @sqlite.NativeStoreWrite,
+  context : (@publication.PublicationContract) -> Result[
+    @publication_host.CommittedReadContext,
+    NativeRunPublicationIssue,
+  ],
+) -> NativeRunPublicationCommitAccess {
+  {
+    apply: (request, attempt, write) => {
+      match context(request) {
+        Ok(context) =>
+          native_publication_physical_commit(
+            store.with_journal_publication_write(
+              journal,
+              write,
+              committed_context=Some(context),
+            ),
+            request,
+            attempt,
+            journal_write=true,
+          )
+        Err(issue) => Refused(issue)
       }
-      bind(request).map(context => (route, Some(context)))
-    }
+    },
   }
 }
 

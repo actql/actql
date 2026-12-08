@@ -16,7 +16,7 @@ test "epoch receipt verification shares the original Journal transaction and nev
       scope,
       true,
       1001.0,
-      Some(operations),
+      operations,
     )
     is Err(CustodyLost),
   )
@@ -32,7 +32,7 @@ test "epoch receipt verification shares the original Journal transaction and nev
           scope,
           true,
           1001.0,
-          Some(operations),
+          operations,
         )
         .map_err(issue => Epoch(issue))
       },
@@ -61,7 +61,7 @@ test "epoch receipt verification shares the original Journal transaction and nev
           scope,
           true,
           1100.0,
-          Some(operations),
+          operations,
         ) {
         Ok(@scope.Expired) => Err(ChangedIntent)
         Ok(_) => Err(CustodyLost)
@@ -80,7 +80,15 @@ test "epoch receipt verification shares the original Journal transaction and nev
   assert_eq(after.body, committed.body)
   // A rolled-back future watermark cannot make the retained epoch expire.
   assert_eq(
-    authority.verify_epoch(reference.epoch, scope, true, 1002.0).unwrap(),
+    authority
+    .verify_epoch_with_operations(
+      reference.epoch,
+      scope,
+      true,
+      1002.0,
+      operations=standalone_journal_access(authority.database),
+    )
+    .unwrap(),
     @scope.Admissible,
   )
   calls.clear()
@@ -94,7 +102,7 @@ test "epoch receipt verification shares the original Journal transaction and nev
           scope,
           false,
           1100.0,
-          Some(operations),
+          operations,
         )
         .map_err(issue => Epoch(issue))
       },
@@ -116,7 +124,7 @@ test "publication epoch refuses an unbound publisher and keeps the original fenc
     "epoch-unbound-publication-publisher", true,
   )
   let publisher = host
-    .bind_run_publisher(
+    .bind_run_publisher_with_operations(
       epoch_test_crypto(),
       "operator",
       "cli",
@@ -124,6 +132,7 @@ test "publication epoch refuses an unbound publisher and keeps the original fenc
       definition,
       "epoch-unbound-publication-publisher.run.json",
       store,
+      operations=standalone_journal_access(host.database),
     )
     .unwrap()
   let (database, journal, authority, reference) = submitted_test_setup(
@@ -144,7 +153,7 @@ test "publication epoch refuses an unbound publisher and keeps the original fenc
           scope,
           true,
           1001.0,
-          Some(operations),
+          operations,
           publication=Some(publisher),
         )
         journal.publication_read_locked = false
@@ -182,7 +191,7 @@ test "epoch receipt lost outer commit leaves no reusable watermark observation" 
       scope,
       true,
       1001.0,
-      None,
+      standalone_journal_access(database),
     )
     .map_err(issue => Epoch(issue))
   })
@@ -199,7 +208,7 @@ test "epoch receipt lost outer commit leaves no reusable watermark observation" 
       scope,
       true,
       1002.0,
-      None,
+      standalone_journal_access(database),
     )
     is Err(CustodyLost),
   )
@@ -223,13 +232,7 @@ test "epoch command reuses its actual custody and authentication without renewin
   for _ in 0..<8 {
     assert_eq(
       authority
-      .verify_epoch_with_operations(
-        epoch,
-        scope,
-        true,
-        1000.0,
-        operations=Some(operations),
-      )
+      .verify_epoch_with_operations(epoch, scope, true, 1000.0, operations~)
       .unwrap(),
       @scope.Admissible,
     )
@@ -253,13 +256,7 @@ test "epoch command reuses its actual custody and authentication without renewin
   // one real CAS, and retains that successor only after actual COMMIT.
   assert_eq(
     authority
-    .verify_epoch_with_operations(
-      epoch,
-      scope,
-      true,
-      1100.0,
-      operations=Some(operations),
-    )
+    .verify_epoch_with_operations(epoch, scope, true, 1100.0, operations~)
     .unwrap(),
     @scope.Expired,
   )
@@ -273,13 +270,7 @@ test "epoch command reuses its actual custody and authentication without renewin
   calls.clear()
   assert_eq(
     authority
-    .verify_epoch_with_operations(
-      epoch,
-      scope,
-      true,
-      1001.0,
-      operations=Some(operations),
-    )
+    .verify_epoch_with_operations(epoch, scope, true, 1001.0, operations~)
     .unwrap(),
     @scope.Expired,
   )
@@ -294,7 +285,7 @@ test "epoch command reuses its actual custody and authentication without renewin
       scope,
       false,
       1001.0,
-      operations=Some(operations),
+      operations~,
     )
     is Err(AuthorizationDenied),
   )
@@ -305,7 +296,7 @@ test "epoch command reuses its actual custody and authentication without renewin
       "sha256:" + "b".repeat(64),
       true,
       1001.0,
-      operations=Some(operations),
+      operations~,
     )
     is Err(ScopeMismatch),
   )
@@ -316,13 +307,7 @@ test "epoch command reuses its actual custody and authentication without renewin
   calls.clear()
   assert_eq(
     authority
-    .verify_epoch_with_operations(
-      epoch,
-      scope,
-      true,
-      1001.0,
-      operations=Some(operations),
-    )
+    .verify_epoch_with_operations(epoch, scope, true, 1001.0, operations~)
     .unwrap(),
     @scope.Expired,
   )
@@ -348,13 +333,28 @@ test "epoch cached authentication refuses actual pending Library close" {
   let child = crypto.sha256_hasher().unwrap()
   authority.begin_operation(false)
   assert_eq(
-    authority.verify_epoch(epoch, scope, true, 1000.0).unwrap(),
+    authority
+    .verify_epoch_with_operations(
+      epoch,
+      scope,
+      true,
+      1000.0,
+      operations=standalone_journal_access(authority.database),
+    )
+    .unwrap(),
     @scope.Admissible,
   )
   assert_eq(authority.authenticated_epochs.length(), 1)
   assert_eq(crypto.close_checked(), Err(@crypto.CleanupPending))
   assert_true(
-    authority.verify_epoch(epoch, scope, true, 1000.0) is Err(Crypto(_)),
+    authority.verify_epoch_with_operations(
+      epoch,
+      scope,
+      true,
+      1000.0,
+      operations=standalone_journal_access(authority.database),
+    )
+    is Err(Crypto(_)),
   )
   assert_true(authority.observed_custody is None)
   assert_eq(authority.authenticated_epochs.length(), 0)
@@ -363,7 +363,14 @@ test "epoch cached authentication refuses actual pending Library close" {
   child.close_checked().unwrap()
   crypto.close_checked().unwrap()
   assert_true(
-    authority.verify_epoch(epoch, scope, true, 1000.0) is Err(Crypto(_)),
+    authority.verify_epoch_with_operations(
+      epoch,
+      scope,
+      true,
+      1000.0,
+      operations=standalone_journal_access(authority.database),
+    )
+    is Err(Crypto(_)),
   )
   authority.end_operation()
   database.close_checked().unwrap()
@@ -394,13 +401,7 @@ test "epoch failed observation cannot revive cached authentication after key mut
   let operations = { ..actual, reads, }
   authority.begin_operation(false)
   authority
-  .verify_epoch_with_operations(
-    epoch,
-    scope,
-    true,
-    1000.0,
-    operations=Some(operations),
-  )
+  .verify_epoch_with_operations(epoch, scope, true, 1000.0, operations~)
   .unwrap()
   |> ignore
   let row = database.read("client_submission_epoch", "authority").unwrap()
@@ -422,7 +423,7 @@ test "epoch failed observation cannot revive cached authentication after key mut
       scope,
       true,
       1000.0,
-      operations=Some(operations),
+      operations~,
     )
     is Err(Physical(@sqlite.Busy)),
   )
@@ -435,7 +436,7 @@ test "epoch failed observation cannot revive cached authentication after key mut
       scope,
       true,
       1000.0,
-      operations=Some(operations),
+      operations~,
     )
     is Err(Physical(@sqlite.Busy)),
   )
@@ -449,7 +450,7 @@ test "epoch failed observation cannot revive cached authentication after key mut
       scope,
       true,
       1000.0,
-      operations=Some(operations),
+      operations~,
     )
     is Err(Unverifiable),
   )
@@ -462,22 +463,11 @@ test "epoch failed observation cannot revive cached authentication after key mut
   // A newly issued original under the actual changed key can be used, but it
   // is still a separate token and carries no Account or replacement-Run right.
   let next = authority
-    .issue_epoch_with_operations(
-      scope,
-      true,
-      1000.0,
-      operations=Some(operations),
-    )
+    .issue_epoch_with_operations(scope, true, 1000.0, operations~)
     .unwrap()
   assert_eq(
     authority
-    .verify_epoch_with_operations(
-      next,
-      scope,
-      true,
-      1000.0,
-      operations=Some(operations),
-    )
+    .verify_epoch_with_operations(next, scope, true, 1000.0, operations~)
     .unwrap(),
     @scope.Admissible,
   )
@@ -512,13 +502,7 @@ test "epoch command retains its actual opening observation and never caches a lo
   authority.begin_operation(true)
   assert_eq(
     authority
-    .verify_epoch_with_operations(
-      epoch,
-      scope,
-      true,
-      1000.0,
-      operations=Some(operations),
-    )
+    .verify_epoch_with_operations(epoch, scope, true, 1000.0, operations~)
     .unwrap(),
     @scope.Admissible,
   )
@@ -532,7 +516,7 @@ test "epoch command retains its actual opening observation and never caches a lo
       scope,
       true,
       1100.0,
-      operations=Some(operations),
+      operations~,
     )
     is Err(JournalStepFailed(step, None)) &&
     journal_test_original_commit_failure(step, true),
@@ -546,13 +530,22 @@ test "epoch command retains its actual opening observation and never caches a lo
       scope,
       true,
       1000.0,
-      operations=Some(operations),
+      operations~,
     )
     is Err(JournalStepFailed(step, None)) &&
     journal_test_original_commit_failure(step, true),
   )
   authority.end_operation()
-  assert_true(authority.verify_epoch(epoch, scope, true, 1000.0) is Err(Fenced))
+  assert_true(
+    authority.verify_epoch_with_operations(
+      epoch,
+      scope,
+      true,
+      1000.0,
+      operations=standalone_journal_access(authority.database),
+    )
+    is Err(Fenced),
+  )
   database.close_checked().unwrap()
   crypto.close_checked().unwrap()
 }

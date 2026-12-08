@@ -251,7 +251,7 @@ pub fn open_native_result_access(
   }
   let resolved = match
     store_result(
-      service.store.with_publication_read(EnterPublicationStore, fn(read) {
+      service.store.with_publication_read(fn(read) {
         read.resolve_committed_result(
           request.namespace_id,
           request.authority_scope_cid,

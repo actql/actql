@@ -569,7 +569,7 @@ fn verify_native_publication_run(
   ).unwrap()
   for name in ["b", "c"] {
     let resolved = reopened
-      .with_publication_read(EnterPublicationStore, fn(read) {
+      .with_publication_read(fn(read) {
         read.resolve_committed_result(
           intent.namespace_id,
           intent.authority_scope_cid,

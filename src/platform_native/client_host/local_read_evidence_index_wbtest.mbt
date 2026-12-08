@@ -24,7 +24,7 @@ test "read evidence schema is observed once in the original Journal snapshot" {
           wire,
           64L,
           65536L,
-          Some(access),
+          access,
         ).map_err(issue => Physical(issue))
       },
       reads=Some(access.reads),
@@ -42,11 +42,11 @@ test "read evidence schema is observed once in the original Journal snapshot" {
   let foreign = epoch_test_database("evidence-index-foreign")
   calls.clear()
   assert_true(
-    read_client_journal_evidence_usage(foreign, wire, 64L, 65536L, Some(access))
+    read_client_journal_evidence_usage(foreign, wire, 64L, 65536L, access)
     is Err(@sqlite.Collision),
   )
   assert_true(
-    install_journal_read_evidence_schema(foreign, 0L, Some(access))
+    install_journal_read_evidence_schema(foreign, 0L, access)
     is Err(@sqlite.Collision),
   )
   assert_eq(calls, [])
@@ -175,9 +175,7 @@ test "evidence migration install refusal and lost commit never publish a format 
       client_test_fail_commit_reply(host.database, 1)
     }
     let result = host.journal.transaction_with_reads(
-      () => {
-        host.migrate_read_evidence_schema_locked(1024L, operations=Some(access))
-      },
+      () => host.migrate_read_evidence_schema_locked(1024L, operations=access),
       reads=Some(access.reads),
     )
     assert_eq(host.journal.observed_evidence_schema, None)

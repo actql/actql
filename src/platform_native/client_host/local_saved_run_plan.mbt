@@ -27,7 +27,7 @@ fn NativeLocalHostConnection::lookup_submitted_run_plan_by_id_with_operations(
   principal : String,
   connection : String,
   run_id : String,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
   capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[NativeClientSavedRunPlan, NativeClientSavedRunStateIssue] {
   let selected = match
@@ -52,7 +52,7 @@ fn NativeLocalHostConnection::lookup_submitted_run_plan_by_id_with_operations(
       capture~,
     )
   }
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   let view = match
     self.journal.transaction_with_reads(
       () => {
@@ -112,7 +112,11 @@ pub fn NativeLocalHostConnection::lookup_submitted_run_plan_by_id(
   run_id : String,
 ) -> Result[NativeClientSavedRunPlan, NativeClientSavedRunStateIssue] {
   self.lookup_submitted_run_plan_by_id_with_operations(
-    crypto, principal, connection, run_id,
+    crypto,
+    principal,
+    connection,
+    run_id,
+    operations=standalone_journal_access(self.database),
   )
 }
 
@@ -139,7 +143,7 @@ pub fn NativeLocalJournalCapture::lookup_submitted_run_plan_by_id_in_original_re
         principal,
         connection,
         run_id,
-        operations=Some(operations),
+        operations~,
         capture=Some(self),
       ),
     )

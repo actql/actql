@@ -71,7 +71,13 @@ pub fn NativeLocalHostConnection::lookup_submitted_checkpoint_metadata(
   NativeClientOriginalCheckpointLookupIssue,
 ] {
   self.lookup_submitted_checkpoint_metadata_with_operations(
-    crypto, principal, connection, reference, request, now,
+    crypto,
+    principal,
+    connection,
+    reference,
+    request,
+    now,
+    operations=standalone_journal_access(self.database),
   )
 }
 
@@ -100,7 +106,7 @@ pub fn NativeLocalJournalCapture::lookup_submitted_checkpoint_metadata_in_origin
           reference,
           request,
           now,
-          operations=Some(operations),
+          operations~,
           capture=Some(self),
         ),
       )
@@ -120,13 +126,13 @@ fn NativeLocalHostConnection::lookup_submitted_checkpoint_metadata_with_operatio
   reference : NativeClientSubmissionReference,
   request : @host.ClientRequestIdentity,
   now : Double,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
   capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[
   NativeClientOriginalCheckpointMetadata?,
   NativeClientOriginalCheckpointLookupIssue,
 ] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   let authority = match
     native_local_policy_authority_for(
       self,
@@ -321,7 +327,7 @@ fn NativeLocalHostConnection::lookup_effect_checkpoint_metadata_in_owned_transac
       authority.scope,
       allowed,
       now,
-      Some(operations),
+      operations,
       publication~,
     ) {
     Ok(_) => ()

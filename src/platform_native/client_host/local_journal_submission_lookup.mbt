@@ -29,7 +29,7 @@ pub fn NativeLocalJournalCapture::lookup_submitted_intent_in_original_read(
         expected_scope,
         true,
         now,
-        operations=Some(operations),
+        operations~,
       ) {
       Ok(value) => value
       Err(issue) => return Err(Journal(issue))
@@ -78,7 +78,7 @@ pub fn NativeLocalJournalCapture::lookup_submitted_intent_by_request_id_in_origi
         connection,
         request_id,
         now,
-        operations=Some(operations),
+        operations~,
         capture=Some(self),
       ) {
       Ok(value) => value

@@ -2,7 +2,7 @@
 // Explicit bounded compatibility collection. No ordinary open/read enters it.
 fn NativeClientRunJournal::collect_legacy_append_usage_locked(
   self : NativeClientRunJournal,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[
   (
     Bytes,
@@ -14,7 +14,7 @@ fn NativeClientRunJournal::collect_legacy_append_usage_locked(
   if !self.transaction_active {
     return Err(CustodyLost)
   }
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   let runs : Map[String, NativeClientRunRecord] = Map([])
   let (run_count, run_revision) = match
     run_journal_custody(

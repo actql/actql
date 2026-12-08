@@ -216,7 +216,7 @@ fn observe_existing_effectful_commit(
 ] {
   let existing = match
     store_result(
-      service.store.with_publication_read(EnterPublicationStore, fn(read) {
+      service.store.with_publication_read(fn(read) {
         read.inspect_committed_publication(
           intent.namespace_id,
           intent.authority_scope_cid,
@@ -381,7 +381,7 @@ fn commit_effectful_index_native(
   ],
   recover_prepared~ : (() -> Bool)? = None,
 ) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue] {
-  (service.commit_guard)(journal_write => {
+  (service.commit_guard)(write_access => {
     let (scope, port) = match bind_in_original_fence() {
       Ok(value) => value
       Err(issue) => return Err(issue)
@@ -393,14 +393,8 @@ fn commit_effectful_index_native(
       index,
       scope.denied,
       () => {
-        let (route, committed_context) = match
-          service.original_committed_write(request, journal_write) {
-          Ok(value) => value
-          Err(issue) => return @publication.Refused(issue)
-        }
-        let committed = service.store.with_publication_write(
-          route,
-          write => {
+        match
+          (write_access.apply)(request, attempt, write => {
             write.commit_publication(
               evidence.run_definition,
               evidence.invocation,
@@ -423,16 +417,7 @@ fn commit_effectful_index_native(
               effectful=Some(evidence.final_evidence),
               recover_prepared~,
             )
-          },
-          committed_context~,
-        )
-        match
-          native_publication_physical_commit(
-            committed,
-            request,
-            attempt,
-            journal_write=committed_context is Some(_),
-          ) {
+          }) {
           // The recovery lease binds this exact prepared occurrence.
           // A different committed index may not replace that occurrence.
           @publication.DefiniteIndexConflict(issue) if recover_prepared

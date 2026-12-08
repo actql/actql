@@ -280,11 +280,23 @@ test "Native Run journal commits exact binding and start claim only once across 
   )
   assert_false(journal.claim_physical_start(request, true).unwrap())
   assert_eq(
-    journal.reserve_dispatch(request, true).unwrap(),
+    journal
+    .reserve_dispatch_with_operations(
+      request,
+      true,
+      operations=standalone_journal_access(journal.database),
+    )
+    .unwrap(),
     @host.ReserveDispatch,
   )
   assert_eq(
-    journal.reserve_dispatch(request, true).unwrap(),
+    journal
+    .reserve_dispatch_with_operations(
+      request,
+      true,
+      operations=standalone_journal_access(journal.database),
+    )
+    .unwrap(),
     @host.ReconcileReservedDispatch,
   )
   database.close_checked().unwrap()
@@ -340,7 +352,12 @@ test "Native Run journal refuses changed intent foreign Run and finite-capacity 
   ).unwrap()
   assert_true(journal.lookup(changed_request, true) is Err(ChangedIntent))
   assert_true(
-    journal.reserve_dispatch(changed_request, true) is Err(ChangedIntent),
+    journal.reserve_dispatch_with_operations(
+      changed_request,
+      true,
+      operations=standalone_journal_access(journal.database),
+    )
+    is Err(ChangedIntent),
   )
   assert_true(
     journal.claim_physical_start(changed_request, true) is Err(ChangedIntent),

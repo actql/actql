@@ -125,7 +125,14 @@ fn local_checkpoint_lookup_fixture(
   }
   let artifact = checkpoint_test_artifact(definition)
   if waiting {
-    host.journal.reserve_dispatch(request, true).unwrap() |> ignore
+    host.journal
+    .reserve_dispatch_with_operations(
+      request,
+      true,
+      operations=standalone_journal_access(host.journal.database),
+    )
+    .unwrap()
+    |> ignore
     assert_true(host.journal.claim_physical_start(request, true).unwrap())
     let before = host.journal.retained(request).unwrap().unwrap()
     host.journal.database
@@ -421,13 +428,14 @@ test "Native saved State reads original Checkpoint lifecycle without a completed
     .unwrap()
   let before = run_record_body(host.journal.retained(request).unwrap().unwrap()).unwrap()
   let state = host
-    .lookup_submitted_run_state(
+    .lookup_submitted_run_state_with_operations(
       epoch_test_crypto(),
       "operator",
       "cli",
       reference,
       request,
       1003.0,
+      operations=standalone_journal_access(host.database),
     )
     .unwrap()
   assert_true(state.original is None)
@@ -462,13 +470,14 @@ test "Native saved State reads original Checkpoint lifecycle without a completed
   host.close().unwrap()
   let cold = checkpoint_lookup_host_fixture(name, existing=true)
   let saved = cold
-    .lookup_submitted_run_state(
+    .lookup_submitted_run_state_with_operations(
       epoch_test_crypto(),
       "operator",
       "cli",
       reference,
       request,
       1004.0,
+      operations=standalone_journal_access(cold.database),
     )
     .unwrap()
   assert_eq(saved.wire(), state.wire())
@@ -501,7 +510,7 @@ test "closed Checkpoint metadata keeps one epoch clock ACK without another metad
         reference,
         request,
         1003.0,
-        operations=Some(operations),
+        operations~,
       )
       .unwrap()
       .unwrap()
@@ -541,7 +550,7 @@ test "invalidated Checkpoint metadata retains actual COMMIT failure and original
     reference,
     request,
     1003.0,
-    operations=Some(operations),
+    operations~,
   )
   .unwrap()
   |> ignore
@@ -568,7 +577,7 @@ test "invalidated Checkpoint metadata retains actual COMMIT failure and original
       reference,
       request,
       1003.0,
-      operations=Some(failed),
+      operations=failed,
     )
     is Err(Journal(JournalStepFailed(step, None))) &&
     journal_test_original_commit_failure(step, false),

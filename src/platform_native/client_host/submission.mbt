@@ -484,7 +484,13 @@ pub fn NativeClientRunJournal::record_submitted_intent(
   now : Double,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
   self.record_submitted_intent_with_operations(
-    authority, reference, intent, authority_scope_cid, current_authorization, now,
+    authority,
+    reference,
+    intent,
+    authority_scope_cid,
+    current_authorization,
+    now,
+    operations=standalone_journal_access(self.database),
   )
 }
 
@@ -497,7 +503,7 @@ fn NativeClientRunJournal::record_submitted_intent_with_operations(
   authority_scope_cid : String,
   current_authorization : Bool,
   now : Double,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
   if !current_authorization {
     return Err(AuthorizationDenied)
@@ -527,7 +533,7 @@ fn NativeClientRunJournal::record_submitted_intent_with_operations(
         operations~,
       )
     },
-    reads=operations.map(original => original.reads),
+    reads=Some(operations.reads),
   )
 }
 
@@ -541,9 +547,9 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
   intent : @host.ClientSubmittedIntent,
   authority_scope_cid : String,
   current_authorization : Bool,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
-  let reads = operations.map(original => original.reads)
+  let reads = Some(operations.reads)
   let validity = match
     self.verify_submission_locked(
       authority,
@@ -701,7 +707,12 @@ pub fn NativeClientRunJournal::lookup_submitted_intent(
   now : Double,
 ) -> Result[NativeClientSubmittedIntentLookup, NativeClientRunJournalIssue] {
   self.lookup_submitted_intent_with_operations(
-    authority, reference, authority_scope_cid, current_authorization, now,
+    authority,
+    reference,
+    authority_scope_cid,
+    current_authorization,
+    now,
+    operations=standalone_journal_access(self.database),
   )
 }
 
@@ -713,7 +724,7 @@ fn NativeClientRunJournal::lookup_submitted_intent_with_operations(
   authority_scope_cid : String,
   current_authorization : Bool,
   now : Double,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[NativeClientSubmittedIntentLookup, NativeClientRunJournalIssue] {
   self.with_submitted_intent_lookup(
     authority,
@@ -750,9 +761,9 @@ fn[T] NativeClientRunJournal::with_submitted_intent_lookup(
     T,
     NativeClientRunJournalIssue,
   ],
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[T, NativeClientRunJournalIssue] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   if !current_authorization {
     return Err(AuthorizationDenied)
   }

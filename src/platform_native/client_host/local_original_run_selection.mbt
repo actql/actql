@@ -39,10 +39,10 @@ fn NativeLocalHostConnection::select_original_run_id(
   principal : String,
   connection : String,
   run_id : String,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
   capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[NativeClientOriginalRunSelection, NativeClientSavedRunStateIssue] {
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   let scope_result = match capture {
     None => self.authority_scope_cid(principal, connection, crypto)
     Some(original) => {
@@ -102,26 +102,13 @@ fn NativeLocalHostConnection::select_original_run_id(
 /// Host's current RunRead. Callers still need their own current operation and
 /// Result policy admission. No caller reference, state wire or current project
 /// file repairs a missing original. The locator validates its exact retained original.
-pub fn NativeLocalHostConnection::lookup_submitted_run_original_by_id(
-  self : NativeLocalHostConnection,
-  crypto : @crypto.Library,
-  principal : String,
-  connection : String,
-  run_id : String,
-) -> Result[NativeClientOriginalRunSelection, NativeClientSavedRunStateIssue] {
-  self.lookup_submitted_run_original_by_id_with_operations(
-    crypto, principal, connection, run_id,
-  )
-}
-
-///|
 fn NativeLocalHostConnection::lookup_submitted_run_original_by_id_with_operations(
   self : NativeLocalHostConnection,
   crypto : @crypto.Library,
   principal : String,
   connection : String,
   run_id : String,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
   capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[NativeClientOriginalRunSelection, NativeClientSavedRunStateIssue] {
   let selected = match

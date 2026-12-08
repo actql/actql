@@ -41,11 +41,27 @@ test "Native epoch authentication and expiry watermark survive SQLite reopen" {
   let epoch = authority.issue_epoch(scope, true, 1000.0).unwrap()
   let wire = native_client_submission_epoch_wire(epoch)
   assert_eq(
-    authority.verify_epoch(epoch, scope, true, 1001.0).unwrap(),
+    authority
+    .verify_epoch_with_operations(
+      epoch,
+      scope,
+      true,
+      1001.0,
+      operations=standalone_journal_access(authority.database),
+    )
+    .unwrap(),
     @scope.Admissible,
   )
   assert_eq(
-    authority.verify_epoch(epoch, scope, true, 1100.0).unwrap(),
+    authority
+    .verify_epoch_with_operations(
+      epoch,
+      scope,
+      true,
+      1100.0,
+      operations=standalone_journal_access(authority.database),
+    )
+    .unwrap(),
     @scope.Expired,
   )
   first.close_checked().unwrap()
@@ -55,7 +71,15 @@ test "Native epoch authentication and expiry watermark survive SQLite reopen" {
   // Wall-clock rollback cannot renew admission. Authenticated lookup may still
   // use the original expired identity without issuing another Submission.
   assert_eq(
-    restored.verify_epoch(epoch, scope, true, 1001.0).unwrap(),
+    restored
+    .verify_epoch_with_operations(
+      epoch,
+      scope,
+      true,
+      1001.0,
+      operations=standalone_journal_access(restored.database),
+    )
+    .unwrap(),
     @scope.Expired,
   )
   assert_true(
@@ -102,15 +126,34 @@ test "Native epoch authentication binds every body field and current authority" 
     ] {
     let altered = admit_native_client_submission_epoch(changed).unwrap()
     assert_true(
-      authority.verify_epoch(altered, scope, true, 1001.0) is Err(Unverifiable),
+      authority.verify_epoch_with_operations(
+        altered,
+        scope,
+        true,
+        1001.0,
+        operations=standalone_journal_access(authority.database),
+      )
+      is Err(Unverifiable),
     )
   }
   assert_true(
-    authority.verify_epoch(epoch, changed_scope, true, 1001.0)
+    authority.verify_epoch_with_operations(
+      epoch,
+      changed_scope,
+      true,
+      1001.0,
+      operations=standalone_journal_access(authority.database),
+    )
     is Err(ScopeMismatch),
   )
   assert_true(
-    authority.verify_epoch(epoch, scope, false, 1001.0)
+    authority.verify_epoch_with_operations(
+      epoch,
+      scope,
+      false,
+      1001.0,
+      operations=standalone_journal_access(authority.database),
+    )
     is Err(AuthorizationDenied),
   )
   assert_true(
@@ -135,10 +178,25 @@ test "Native epoch authentication binds every body field and current authority" 
     wire.replace(old=epoch_hex(epoch.tag), new=changed_tag),
   ).unwrap()
   assert_true(
-    authority.verify_epoch(altered, scope, true, 1200.0) is Err(Unverifiable),
+    authority.verify_epoch_with_operations(
+      altered,
+      scope,
+      true,
+      1200.0,
+      operations=standalone_journal_access(authority.database),
+    )
+    is Err(Unverifiable),
   )
   assert_eq(
-    authority.verify_epoch(epoch, scope, true, 1001.0).unwrap(),
+    authority
+    .verify_epoch_with_operations(
+      epoch,
+      scope,
+      true,
+      1001.0,
+      operations=standalone_journal_access(authority.database),
+    )
+    .unwrap(),
     @scope.Expired,
   )
   database.close_checked().unwrap()
@@ -168,7 +226,14 @@ test "Native epoch custody loss is refused and never creates replacement keys" {
     .unwrap(),
   )
   assert_true(
-    authority.verify_epoch(epoch, scope, true, 1001.0) is Err(CustodyLost),
+    authority.verify_epoch_with_operations(
+      epoch,
+      scope,
+      true,
+      1001.0,
+      operations=standalone_journal_access(authority.database),
+    )
+    is Err(CustodyLost),
   )
   assert_true(
     open_native_client_epoch_authority(database, crypto, 100.0)
@@ -194,13 +259,7 @@ test "epoch verification consumes one custody read and preserves a no-op durable
   let operations = journal_test_operation_access(database, calls)
   assert_eq(
     authority
-    .verify_epoch_with_operations(
-      epoch,
-      scope,
-      true,
-      1000.0,
-      operations=Some(operations),
-    )
+    .verify_epoch_with_operations(epoch, scope, true, 1000.0, operations~)
     .unwrap(),
     @scope.Admissible,
   )
@@ -217,13 +276,7 @@ test "epoch verification consumes one custody read and preserves a no-op durable
   calls.clear()
   assert_eq(
     authority
-    .verify_epoch_with_operations(
-      epoch,
-      scope,
-      true,
-      1100.0,
-      operations=Some(operations),
-    )
+    .verify_epoch_with_operations(epoch, scope, true, 1100.0, operations~)
     .unwrap(),
     @scope.Expired,
   )
@@ -247,13 +300,7 @@ test "epoch verification consumes one custody read and preserves a no-op durable
   // An earlier caller clock cannot renew this already expired original.
   assert_eq(
     authority
-    .verify_epoch_with_operations(
-      epoch,
-      scope,
-      true,
-      1001.0,
-      operations=Some(operations),
-    )
+    .verify_epoch_with_operations(epoch, scope, true, 1001.0, operations~)
     .unwrap(),
     @scope.Expired,
   )
@@ -269,7 +316,7 @@ test "epoch verification consumes one custody read and preserves a no-op durable
       scope,
       false,
       1001.0,
-      operations=Some(operations),
+      operations~,
     )
     is Err(AuthorizationDenied),
   )
@@ -288,7 +335,13 @@ test "no-op watermark commit loss remains Unknown and fences its original handle
   let epoch = authority.issue_epoch(scope, true, 1000.0).unwrap()
   let original = database.read("client_submission_epoch", "authority").unwrap()
   submitted_test_fail_commit_after(database, 0, true)
-  guard authority.verify_epoch(epoch, scope, true, 1000.0)
+  guard authority.verify_epoch_with_operations(
+      epoch,
+      scope,
+      true,
+      1000.0,
+      operations=standalone_journal_access(authority.database),
+    )
     is Err(JournalStepFailed(SqlStep(@sqlite.Commit, observed), None)) &&
     observed.result is Err(failure) else {
     fail("expected the original Epoch COMMIT observation")
@@ -296,7 +349,16 @@ test "no-op watermark commit loss remains Unknown and fences its original handle
   assert_true(failure.reply is @sqlite.SqlReplyLost)
   assert_true(observed.state is Some(Ok(@sqlite.NoActiveSqliteTransaction)))
   assert_true(database.transaction_fenced())
-  assert_true(authority.verify_epoch(epoch, scope, true, 1000.0) is Err(Fenced))
+  assert_true(
+    authority.verify_epoch_with_operations(
+      epoch,
+      scope,
+      true,
+      1000.0,
+      operations=standalone_journal_access(authority.database),
+    )
+    is Err(Fenced),
+  )
   database.close_checked().unwrap()
   let retained = epoch_test_database("epoch-noop-commit-unknown")
   let restored = retained.read("client_submission_epoch", "authority").unwrap()

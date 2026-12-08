@@ -6,7 +6,7 @@ test "publisher current joins only the original publication transaction" {
     "publisher-current-snapshot", true,
   )
   let publisher = host
-    .bind_run_publisher(
+    .bind_run_publisher_with_operations(
       epoch_test_crypto(),
       "operator",
       "cli",
@@ -14,6 +14,7 @@ test "publisher current joins only the original publication transaction" {
       definition,
       "publisher-current-snapshot.run.json",
       store,
+      operations=standalone_journal_access(host.database),
     )
     .unwrap()
   let journal = host.journal
@@ -67,7 +68,7 @@ test "publisher pure command predicates reuse the operation without replacing CA
     "publisher-operation-snapshot", true,
   )
   let publisher = host
-    .bind_run_publisher(
+    .bind_run_publisher_with_operations(
       epoch_test_crypto(),
       "operator",
       "cli",
@@ -75,6 +76,7 @@ test "publisher pure command predicates reuse the operation without replacing CA
       definition,
       "publisher-operation-snapshot.run.json",
       store,
+      operations=standalone_journal_access(host.database),
     )
     .unwrap()
   let journal = host.journal
