@@ -53,8 +53,8 @@ type Runtime = Readonly<{
   clientBindNodeModelSettlementWrite(journal: Journal['scopedFacts'], run: OriginalRun,
     active: object, prepared: object, entry: object, publisher: object,
     exporter: object, wire: string, fund: Run['fundEntry'], evidence: EvidenceStorage): object;
-  clientRetainNodeModelCapturedInput(journal: Journal['scopedFacts'], first: object, run: CapturedInputOriginal,
-    evidence: EvidenceStorage, runId: string, definition: string, wire: string): object;
+  clientRetainNodeModelCapturedInput(journal: Journal['scopedFacts'], first: object, prepared: object,
+    run: CapturedInputOriginal, evidence: EvidenceStorage, runId: string, definition: string, wire: string): object;
   clientReadNodeModelCapturedInput(journal: Journal['scopedFacts'],
     receipt: InputOriginal, evidence: EvidenceStorage): object;
   clientRetainNodeModelSourceEvidence(journal: Journal['scopedFacts'], first: object,
@@ -62,8 +62,6 @@ type Runtime = Readonly<{
   clientRetainNodeModelCompletionEvidence(journal: Journal['scopedFacts'], first: object,
     run: CapturedInputOriginal, storage: EvidenceStorage, observation: unknown, invocation: unknown): object;
   clientNodeModelJournalOriginal(first: object): unknown;
-  clientRegisterNodeModelScope(journal: Journal['scopedFacts'], first: object, run: CapturedInputOriginal,
-    prepared: object, receipt: InputOriginal): object;
   clientReadNodeModelScopes(journal: Journal['scopedFacts'], definitionCid: string, fund: Run['fundBody']): object;
 }>;
 
@@ -103,7 +101,8 @@ function inputOriginal(receipt: InputReceipt): InputOriginal {
   return {owner_id: receipt.ownerId, cid: receipt.cid, run_id: receipt.runId, run_definition_cid: receipt.runDefinitionCid};
 }
 
-export function bindNodeModelCapturedInput(moon: unknown, {scopedFacts}: Journal, first: object, run: CapturedInputRun,
+export function bindNodeModelCapturedInput(moon: unknown, {scopedFacts}: Journal, first: object,
+  prepared: object, run: CapturedInputRun,
   withEvidence: NodeModelEvidenceLoan, fundEvidence: EvidenceStorage['fund']) {
   const runtime = moon as Runtime;
   const original = modelInputOriginal(run);
@@ -112,8 +111,8 @@ export function bindNodeModelCapturedInput(moon: unknown, {scopedFacts}: Journal
       runId: string; runDefinitionCid: string; bodyWire: string;
     }>): Promise<InputReceipt> {
       return withEvidence(evidence => {
-        const receipt = receive<InputOriginal>(runtime.clientRetainNodeModelCapturedInput(scopedFacts, first,
-          original, {...evidence, fund: fundEvidence}, runId, runDefinitionCid, bodyWire));
+        const receipt = receive<InputOriginal>(runtime.clientRetainNodeModelCapturedInput(scopedFacts,
+          first, prepared, original, {...evidence, fund: fundEvidence}, runId, runDefinitionCid, bodyWire));
         return Object.freeze({ownerId: receipt.owner_id, cid: receipt.cid,
           runId: receipt.run_id, runDefinitionCid: receipt.run_definition_cid});
       });
@@ -122,9 +121,6 @@ export function bindNodeModelCapturedInput(moon: unknown, {scopedFacts}: Journal
       return withEvidence(evidence => receive<Uint8Array>(runtime.clientReadNodeModelCapturedInput(scopedFacts,
         inputOriginal(receipt),
         {...evidence, fund: fundEvidence})));
-    },
-    registerScope(prepared: object, receipt: InputReceipt): void {
-      receive(runtime.clientRegisterNodeModelScope(scopedFacts, first, original, prepared, inputOriginal(receipt)));
     },
   });
 }

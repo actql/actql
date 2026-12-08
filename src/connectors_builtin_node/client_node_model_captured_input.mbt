@@ -15,18 +15,6 @@ fn model_captured_input_key(receipt : NodeModelInputReceipt) -> String {
 }
 
 ///|
-fn node_model_has_captured_input(
-  reader : @node_sqlite.SqliteRecordLoan,
-  receipt : NodeModelInputReceipt,
-) -> Bool {
-  !reader.matches(
-    model_evidence_namespace,
-    model_captured_input_key(receipt),
-    None,
-  )
-}
-
-///|
 fn read_node_model_captured_input_original(
   rows : @node_journal.ReadRows,
   receipt : NodeModelInputReceipt,
@@ -62,6 +50,7 @@ fn read_node_model_captured_input_original(
 pub fn client_retain_node_model_captured_input(
   journal : @node_journal.Journal,
   first : @publication_host.ClientLocalNodeValuesFirstWrite,
+  prepared : @model.ModelPreparedCallSet,
   run : ClientNodeModelInputRun,
   storage : ClientNodeModelEvidenceStorage,
   run_id : String,
@@ -69,6 +58,16 @@ pub fn client_retain_node_model_captured_input(
   wire : String,
 ) -> Result[NodeModelInputReceipt, @node_journal.HostError] {
   let invalid = node_publication_coded_error("InvalidModelInputCustody")
+  guard @model.prepared_model_scope(prepared) is Some(scope) else {
+    return Err(invalid)
+  }
+  let (scope_run, scope_definition, _) = @publication.model_invocation_scope_run(
+    scope,
+  )
+  guard scope_run == run_id && scope_definition == run_definition_cid else {
+    return Err(invalid)
+  }
+  let scope_cid = @publication.model_invocation_scope_cid(scope)
   guard @publication_host.client_model_captured_input_extent(wire)
     is Some(bytes) &&
     @publication.private_evidence_record_bytes(
@@ -109,24 +108,39 @@ pub fn client_retain_node_model_captured_input(
           run_definition_cid,
           original,
           value => client_fund_node_run_journal_decode(value, run.fund_run),
-        ) else {
+        ) &&
+        node_model_scope_index_point(reader, run_definition_cid, run.fund_body)
+        is Ok(prior) else {
         @node_journal.abort_write(invalid)
         return None
       }
-      guard reader.matches(model_evidence_namespace, key, None) else {
-        if read_node_model_captured_input_original(
-            delivery_read_loan(rows),
-            receipt,
-            aad,
-            storage,
-            needed => plain + needed <= peak || (storage.fund)(plain + needed),
-          )
-          is None {
-          @node_journal.abort_write(invalid)
+      let index = match
+        @model.prepare_model_scope_index_append(
+          prior.map(row => (row.revision, row.body)),
+          { scope_cid, input_cid: receipt.cid, },
+          run.fund_body,
+        ) {
+        Ok(Some(index)) => index
+        Ok(None) => {
+          if read_node_model_captured_input_original(
+              delivery_read_loan(rows),
+              receipt,
+              aad,
+              storage,
+              needed => plain + needed <= peak || (storage.fund)(plain + needed),
+            )
+            is None {
+            @node_journal.abort_write(invalid)
+          }
+          return None
         }
-        return None
+        Err(_) => {
+          @node_journal.abort_write(invalid)
+          return None
+        }
       }
-      guard reserve_node_model_evidence(
+      guard reader.matches(model_evidence_namespace, key, None) &&
+        reserve_node_model_evidence(
           rows,
           storage,
           (extent, 1L),
@@ -152,7 +166,17 @@ pub fn client_retain_node_model_captured_input(
       )
       Some({
         guards: [],
-        mutations: [{ target, expected_revision: None, body: encrypted, }],
+        mutations: [
+          { target, expected_revision: None, body: encrypted, },
+          {
+            target: {
+              namespace_name: node_model_scope_index_namespace,
+              key: run_definition_cid,
+            },
+            expected_revision: prior.map(row => row.revision),
+            body: index,
+          },
+        ],
         exact_replacement: None,
       })
     },
