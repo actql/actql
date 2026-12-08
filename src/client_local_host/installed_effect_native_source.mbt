@@ -174,6 +174,10 @@ fn prepare_installed_effect_source_inputs(
       continue
     }
     whole_sources.push(None)
+    let duckdb_source_ref = match input {
+      InstalledEffectDuckDBSource(source_ref, _, _, _, _, _) => Some(source_ref)
+      InstalledEffectRowSource(_, _, _) => None
+    }
     let requirement = match
       prepare_local_query_requirement_owned(
         Effect(prepared),
@@ -183,6 +187,7 @@ fn prepare_installed_effect_source_inputs(
         values,
         fragment,
         ordered,
+        duckdb_source_ref~,
         query_time=invocation,
       ) {
       Ok(value) => value

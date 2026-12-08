@@ -323,18 +323,32 @@ fn configure_client_duckdb_native(
 }
 
 ///|
+fn client_duckdb_receipt_nodes() -> Int32 {
+  // Both physical receivers cumulatively charge nodes for every typed cell.
+  // Queries admit a nonempty result schema, so this also bounds row indexes.
+  1000
+}
+
+///|
+fn client_duckdb_received_wire_bytes() -> Int32 {
+  100000
+}
+
+///|
 fn client_duckdb_native_limits() -> @duckdb_host.NativeHostLimits {
+  let receipt_nodes = client_duckdb_receipt_nodes()
+  let received_wire_bytes = client_duckdb_received_wire_bytes()
   let measurement : @execution.FixedInputGuardMeasureLimits = {
     max_work: 100000,
-    max_bytes: 100000,
+    max_bytes: received_wire_bytes,
     max_nodes: 10000,
     max_depth: 100,
   }
   {
     physical: {
-      max_rows: 100,
+      max_rows: receipt_nodes,
       max_cells: 1000,
-      max_nodes: 1000,
+      max_nodes: receipt_nodes,
       max_text_bytes: 10000,
     },
     metadata_work: 10000,
@@ -348,8 +362,8 @@ fn client_duckdb_native_limits() -> @duckdb_host.NativeHostLimits {
         max_nodes: 10000,
         max_depth: 100,
       },
-      max_received_rows: 100,
-      max_received_bytes: 100000,
+      max_received_rows: receipt_nodes,
+      max_received_bytes: received_wire_bytes,
       max_retained_wire_bytes: 100000,
       records: {
         max_work: 1000000,
@@ -367,14 +381,14 @@ fn client_duckdb_native_limits() -> @duckdb_host.NativeHostLimits {
       max_depth: 100,
       max_work: 1000000,
     },
-    output_rows: 100,
+    output_rows: receipt_nodes,
     output_entries: 100,
     output_name_bytes: 10000,
     transport: {
-      max_bytes: 100000,
+      max_bytes: received_wire_bytes,
       max_nodes: 10000,
       max_columns: 10,
-      max_rows: 100,
+      max_rows: receipt_nodes,
       max_text_bytes: 100000,
     },
   }
@@ -461,11 +475,13 @@ fn client_duckdb_broad_limits() -> @duckdb_host.BroadHostLimits {
     max_depth: 100,
     max_work: 1000000,
   }
+  let receipt_nodes = client_duckdb_receipt_nodes()
+  let received_wire_bytes = client_duckdb_received_wire_bytes()
   {
     physical: {
-      max_rows: 100,
+      max_rows: receipt_nodes,
       max_cells: 1000,
-      max_nodes: 1000,
+      max_nodes: receipt_nodes,
       max_text_bytes: 10000,
     },
     metadata_work: 10000,
@@ -473,7 +489,7 @@ fn client_duckdb_broad_limits() -> @duckdb_host.BroadHostLimits {
     completion: {
       execution: {
         rows: {
-          max_rows: 100,
+          max_rows: receipt_nodes,
           metadata_entries: 10000,
           retained_entries: 10000,
           operation_entries: 10000,
@@ -490,7 +506,7 @@ fn client_duckdb_broad_limits() -> @duckdb_host.BroadHostLimits {
         max_depth: 100,
       },
       retention: {
-        received_wire_bytes: 100000,
+        received_wire_bytes,
         retained_wire_bytes: 100000,
         measurement: {
           max_columns: 10,
@@ -511,10 +527,10 @@ fn client_duckdb_broad_limits() -> @duckdb_host.BroadHostLimits {
       capture: { max_bytes: 1000000, max_nodes: 100000, max_depth: 100, },
     },
     transport: {
-      max_bytes: 100000,
+      max_bytes: received_wire_bytes,
       max_nodes: 10000,
       max_columns: 10,
-      max_rows: 100,
+      max_rows: receipt_nodes,
       max_text_bytes: 100000,
     },
   }

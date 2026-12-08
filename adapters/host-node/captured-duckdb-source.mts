@@ -129,7 +129,7 @@ const contractFiles = [
 const preparations = new WeakMap<object, Preparation | RetainedPreparation>();
 const transportLimitKeys = Object.freeze(['maxRows', 'maxCells', 'maxTransportBytes',
   'maxSqlBytes', 'maxParameters', 'maxColumns', 'memoryBytes', 'threads',
-  'cancelWaitMs', 'maxChunkRows', 'maxChunkBytes']);
+  'cancelWaitMs', 'maxChunkRows', 'maxChunkBytes', 'maxContainerBytes']);
 function admittedTransportPolicy(limits: TransportLimits) {
   const validated = validateLimits(limits);
   computePhysicalCapacity(validated);
@@ -210,7 +210,7 @@ export function prepareRetainedCapturedDuckDBSource({moon, preparedProgram, requ
     throw new Error('InstalledSourcePreparationMismatch');
   }
   const requirement = checked(moon.clientProgramPrepareLocalQueryRequirement(preparedProgram,
-    occurrence.stage, occurrence.input, registry, values, fragment, ordered));
+    occurrence.stage, occurrence.input, registry, values, fragment, ordered, sourceAccess.sourceRef));
   const checkedSource = checkedSourceForRequirement(moon, requirement, sourceAccess);
   const admittedLimits = admittedTransportPolicy(transportLimits);
   const planning = acquisitionPlanning === undefined ? undefined
@@ -250,7 +250,7 @@ export async function prepareCapturedDuckDBSource({moon, preparedProgram,
   const checkedOwner = preparedEffect ?? preparedProgram;
   const {requirement} = originalCapture ?? prepareOriginalSourceQuery({moon,
     preparedProgram, preparedEffect, stage: occurrence.stage, input: occurrence.input,
-    registry, values, fragment, ordered, queryTimePreparation, requestIdentity});
+    registry, values, fragment, ordered, queryTimePreparation, requestIdentity, duckdbSourceRef: sourceAccess.sourceRef});
   const checkedSource = checkedSourceForRequirement(moon, requirement, sourceAccess);
   const sourceRef = checkedSource.sourceRef;
   const evidenceContext = checked(

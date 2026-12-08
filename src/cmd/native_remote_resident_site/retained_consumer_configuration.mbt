@@ -8,9 +8,8 @@ fn retained_consumer_configuration(
   values_body : String,
   engine_bytes : Int64,
 ) -> @resident_host.ResidentSourceComputeConfiguration? {
-  guard @output.native_remote_standard_transfer_source_capacity(
-      retained_consumer_input_limits(),
-    )
+  let input_limits = retained_consumer_input_limits()
+  guard @output.native_remote_standard_transfer_source_capacity(input_limits)
     is Some(decoding) &&
     engine_bytes > 0L &&
     engine_bytes < source.ledger.execution_bytes - decoding.execution_bytes &&
@@ -23,6 +22,11 @@ fn retained_consumer_configuration(
     max_depth: 100,
     max_work: 100000,
   }
+  let max_sql_bytes = 10000
+  let transfer_bytes = 100000
+  // One command imports bounded frames. The reserved input wire and decoded
+  // value nodes bound the total rows/cells, while SQL bytes bound marker slots.
+  let transfer_rows = Int32::min(input_limits.max_wire_bytes, values.max_nodes)
   Some({
     source: {
       ..source,
@@ -41,16 +45,20 @@ fn retained_consumer_configuration(
       input_entries: 100,
       input_name_bytes: 10000,
       candidate_work: 100,
-      join_validation: { max_rows: 100, max_work: 1000, max_entries: 1000, },
+      join_validation: {
+        max_rows: transfer_rows,
+        max_work: 1000,
+        max_entries: 1000,
+      },
       capacity: {
         contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
-        max_rows: 100,
+        max_rows: transfer_rows,
         max_value_bytes: 10000,
         common_fragment: None,
       },
       local_execution: {
         rows: {
-          max_rows: 100,
+          max_rows: transfer_rows,
           metadata_entries: 10000,
           retained_entries: 10000,
           operation_entries: 10000,
@@ -91,7 +99,7 @@ fn retained_consumer_configuration(
           max_depth: 20,
         },
         physical: {
-          max_rows: 100,
+          max_rows: transfer_rows,
           max_cells: 1000,
           max_nodes: 1000,
           max_text_bytes: 10000,
@@ -102,11 +110,11 @@ fn retained_consumer_configuration(
         completion_name_bytes: 1000,
       },
       transport: {
-        max_bytes: 100000,
-        max_nodes: 10000,
+        max_bytes: transfer_bytes,
+        max_nodes: values.max_nodes,
         max_columns: 10,
-        max_rows: 100,
-        max_text_bytes: 100000,
+        max_rows: transfer_rows,
+        max_text_bytes: transfer_bytes,
       },
     },
     estimates: [
@@ -131,7 +139,7 @@ fn retained_consumer_configuration(
         ],
         // The chosen envelope includes the engine and bounded decoding scratch.
         native_capacity: {
-          transfer_bytes: 100000L,
+          transfer_bytes: transfer_bytes.to_int64(),
           retained_bytes: source.ledger.retained_bytes - decoding.retained_bytes,
           execution_bytes: source.ledger.execution_bytes -
           decoding.execution_bytes,
@@ -146,13 +154,13 @@ fn retained_consumer_configuration(
       max_revisions: 4,
     },
     imports: {
-      max_rows: 100,
-      max_cells: 40,
-      max_parameters: 8,
-      max_sql_bytes: 10000,
+      max_rows: transfer_rows,
+      max_cells: values.max_nodes,
+      max_parameters: max_sql_bytes,
+      max_sql_bytes,
       max_batch_rows: 2,
     },
-    transfer_bytes: 100000L,
+    transfer_bytes: transfer_bytes.to_int64(),
     execution_bytes: engine_bytes,
     retained: None,
   })
@@ -161,13 +169,14 @@ fn retained_consumer_configuration(
 ///|
 fn retained_consumer_input_limits() -> @output.NativeRemoteStandardTransferSourceLimits {
   let max_wire_bytes = 1000
+  let max_name_bytes = 10000
   {
     // Every row consumes at least one byte of its nonempty wire frame.
     max_rows: max_wire_bytes,
     max_wire_bytes,
     max_read_bytes: 65536,
-    max_entries: 100,
-    max_name_bytes: 10000,
+    max_entries: max_name_bytes,
+    max_name_bytes,
     values: {
       max_nodes: 10000,
       max_text_bytes: 100000,

@@ -181,6 +181,7 @@ type RequirementsInstallation = EmbeddedInstallation & Readonly<{projectRuntime:
 type RequirementsOriginals = HostStartupOriginals & Readonly<{installation: RequirementsInstallation}>;
 type SourceCapacity = Readonly<{capacity?: unknown; transferBytes?: bigint; executionBytes?: bigint; wholeInput?: boolean}>;
 type CaptureAdapter = Readonly<{
+  realizationKey?: string;
   admitsSource(ref: string): boolean;
   managedCaptureCapacity(requirement: unknown): SourceCapacity | undefined;
   managedWholeSourceCapacity?(facts: Readonly<{preparedProgram: object; sourceSelection: unknown;
@@ -1439,8 +1440,9 @@ function retainedManagedCaptureInventory(originals: HostStartupOriginals, run: E
       if (kind !== 'query' && kind !== 'whole-input') {
         throw clientOperationError('InstalledSourcePreparationMismatch');
       }
+      const sourceRef = moon.clientProgramSelectedSourceInputRef(selection)!;
       const adapter = installedSourceFor(run.sourceProfile as Parameters<typeof installedSourceFor<CaptureAdapter>>[0],
-        moon.clientProgramSelectedSourceInputRef(selection)!);
+        sourceRef);
       let requirement, selected;
       if (kind === 'whole-input') {
         if (typeof adapter.managedWholeSourceCapacity !== 'function') {
@@ -1451,13 +1453,14 @@ function retainedManagedCaptureInventory(originals: HostStartupOriginals, run: E
           ...(serialization === undefined ? {} : {serialization})});
         if (selected?.wholeInput !== true) throw clientOperationError('InstalledSourceCapacityUnavailable');
       } else {
+        const duckdbSourceRef = adapter.realizationKey === 'duckdb-acquired' ? sourceRef : undefined;
         requirement = checked(run.queryTimePreparation === undefined
           ? moon.clientProgramPrepareLocalQueryRequirement!(
             checkedPrepared, stage, input, installed.admission,
-            contracts.values, contracts.expression, contracts.ordered)
+            contracts.values, contracts.expression, contracts.ordered, duckdbSourceRef)
           : moon.clientProgramPrepareLocalQueryRequirementAtQueryTime!(
             checkedPrepared, stage, input, run.queryTimePreparation, run.request,
-            installed.admission, contracts.values, contracts.expression, contracts.ordered));
+            installed.admission, contracts.values, contracts.expression, contracts.ordered, duckdbSourceRef));
         selected = adapter.managedCaptureCapacity(requirement);
       }
       if (selected?.capacity === undefined || typeof selected.transferBytes !== 'bigint' ||

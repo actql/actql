@@ -59,6 +59,7 @@ type Runtime = CaptureInput['moon'] & Readonly<{
     maxRows: number, maxBytes: number, maxNodes: number, maxDepth: number, maxPageRows: number): unknown;
   clientProgramWholeSourceCapacityAcquisition(capacity: unknown): unknown;
   clientProgramDuckDBWholeSourceConnector(capacity: unknown): string;
+  clientProgramIdentifyWholeCapturedSourceRelation(source: unknown, capacity: unknown): unknown;
   clientProgramQueryRequirementSourceRef(requirement: unknown): string;
   clientProgramPrepareDuckDBCaptureCapacity: NonNullable<CaptureInput['moon']['clientProgramPrepareDuckDBCaptureCapacity']>;
   clientProgramInstalledPendingDuckDBCaptureCapacity(pending: unknown): unknown;
@@ -178,8 +179,8 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
     if (wholeLimits !== undefined) return wholeLimits;
     wholePhysical = computePhysicalCapacity(profile.transportLimits);
     const maxPageDepth = moon.clientProgramDuckDBWholeSourcePageDepth();
-    const maxPageNodes = profile.transportLimits.maxCells + profile.transportLimits.maxRows +
-      profile.transportLimits.maxColumns + 1;
+    // A frame's JSON node count cannot exceed its encoded byte allowance.
+    const maxPageNodes = profile.transportLimits.maxChunkBytes ?? profile.transportLimits.maxTransportBytes;
     if (!Number.isSafeInteger(maxPageNodes) || maxPageNodes > 2147483647 ||
         !Number.isSafeInteger(maxPageDepth) || maxPageDepth < 1) {
       throw new TypeError('InstalledSourceCapacityUnavailable');
@@ -330,6 +331,7 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
         providerCaptureCapacity: original.capacity}, prepared: options.preparedSource!,
       registry: options.registry, values: options.values, fragment: options.fragment, ordered: options.ordered,
       retainedRelationOutput: options.retainedRelationOutput ?? false, signal: options.signal,
+      identifySource: source => moon.clientProgramIdentifyWholeCapturedSourceRelation(source, original.capacity),
       currentRead: verifyRead, captureOnly: options.captureOnly ?? false});
       // The original dispatch caller immediately retains this same capture.
       // Keep only unreturned/pending children in the Source's fallback bag.
