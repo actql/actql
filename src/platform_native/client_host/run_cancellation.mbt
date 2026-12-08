@@ -253,6 +253,112 @@ pub fn install_native_client_cancellation_publication(
 }
 
 ///|
+/// Select the installed combined Journal for cancellation without borrowing
+/// the publication directory's writer lock or any payload. The actual
+/// index observation is issued only by this Journal's cancellation Write.
+pub fn NativeLocalJournalCapture::combined_cancellation_publication(
+  self : Self,
+  reference : NativeClientSubmissionReference,
+  authority : String,
+  namespace_id : String,
+  max_record_bytes : Int64,
+) -> Result[NativeClientCancellationPublication, NativeLocalAdoptionIssue] {
+  guard self.opening is JournalAcquired(host) &&
+    host.session.canonical_journal is Some(_) &&
+    namespace_id != "" &&
+    max_record_bytes > 0L &&
+    max_record_bytes <= 2147483647L else {
+    return Err(CustodyLost)
+  }
+  let file = match host.observe_database_file_original() {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let binding = match
+    installed_publication_binding(
+      namespace_id,
+      authority,
+      file.device,
+      file.inode,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Journal(issue))
+  }
+  Ok({
+    binding: Some(binding),
+    observe: (run, operations) => {
+      guard operations is Some(access) &&
+        physical_equal(access.reads.database, host.database) &&
+        host.journal.transaction_active &&
+        host.observe_database_file_original() is Ok(current_file) &&
+        current_file.device == file.device &&
+        current_file.inode == file.inode else {
+        return Err(CustodyLost)
+      }
+      observe_combined_original_commit(
+        run,
+        namespace_id,
+        max_record_bytes.to_int(),
+        access.reads,
+      ).bind(committed => {
+        if committed {
+          return Ok(true)
+        }
+        // A finished unpublished Run has its terminal State in the same
+        // original Submission. Refresh it within this cancellation Write.
+        host.journal.invalidate_operation_submission()
+        host.journal
+        .saved_run_state_locked(
+          reference,
+          run.request,
+          reads=Some(access.reads),
+        )
+        .map(pair => {
+          pair.0.restored_state_original is Some(state) &&
+          state.original.is_unpublished_terminal()
+        })
+      })
+    },
+  })
+}
+
+///|
+fn observe_combined_original_commit(
+  run : NativeClientRunRecord,
+  namespace_id : String,
+  max_record_bytes : Int32,
+  reads : NativeClientJournalReadAccess,
+) -> Result[Bool, NativeClientRunJournalIssue] {
+  @host.observe_client_combined_publication_commit(
+    namespace_id,
+    @host.client_request_authority_scope_cid(run.request),
+    @publication.publication_contract_identity(run.definition),
+    { wire_bytes: 65536, nodes: 8192, depth: 64, },
+    max_record_bytes,
+    target => {
+      match
+        (reads.read_bounded)(
+          target.key.namespace_name,
+          target.key.key,
+          target.max_body_bytes,
+        ) {
+        Ok(value) =>
+          Ok(
+            Some({
+              key: target.key.key,
+              revision: value.revision,
+              body: value.body,
+            }),
+          )
+        Err(@sqlite.NotFound) => Ok(None)
+        Err(issue) => Err(NativeClientRunJournalIssue::Physical(issue))
+      }
+    },
+    NativeClientRunJournalIssue::CustodyLost,
+  )
+}
+
+///|
 /// Same retained binding for cancellation and original-Submission reads.
 /// Values are preserved; this is physical custody, not configuration identity.
 fn installed_publication_binding(

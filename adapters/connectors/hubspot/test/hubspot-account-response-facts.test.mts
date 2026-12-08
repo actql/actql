@@ -1,6 +1,7 @@
 // Actual account-read JS with explicit projection, authorization, current,
 // transport and accounting ports. No Common issuer, Account/RowRun, physical
 // HTTPS or ordinary Host qualification is inferred from these interleavings.
+import {fixtureHttpCredential} from '../../../host-common/fixtures/credential-http.fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
@@ -39,7 +40,7 @@ function fixture({accepted, statusCode, accounting}: {
         responseSha256: createHash('sha256').update(body).digest('hex')}});
     }},
     originalPortalId: '7', authorization: {grant, scope, useId: 'same-account-use'},
-    credential: {binding: Object.freeze({componentPort: 'original-binding'})},
+    credential: {...fixtureHttpCredential, binding: Object.freeze({componentPort: 'original-binding'})},
     limits: {maxResponseBytes: 1024, maxNodes: 100, maxDepth: 8},
     async current() {events.push('current');},
     async callResource(input) {

@@ -46,6 +46,8 @@ import {
 options(
   targets: {
     "store_native.mbt": [ "native" ],
+    "store_entrance_native.mbt": [ "native" ],
+    "save_recovery_native.mbt": [ "native" ],
     "delivery_start_native.mbt": [ "native" ],
     "delivery_terminal_native.mbt": [ "native" ],
     "committed_result_stamp_native.mbt": [ "native" ],

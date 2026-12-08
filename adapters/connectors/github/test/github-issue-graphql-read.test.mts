@@ -58,7 +58,7 @@ test('pages are read from the published node ID until the last cursor', async t 
   }
 });
 
-test('page callbacks reuse the original prefix check across pure codec getters', async t => {
+test('page callbacks do not hash the previously received response bodies', async t => {
   const context = await setup(t, world());
   const bodies = new Set<unknown>();
   const prototype = Object.getPrototypeOf(createHash('sha256'));
@@ -503,77 +503,94 @@ test('current authorization after awaited child consumption still fences the nex
 });
 
 
-test('original prefix mutation during awaited accounting or final consumption is sticky and never publishes completion', async t => {
+test('changing a borrowed copy during awaited accounting or consumption leaves the original rows intact', async t => {
   for (const phase of ['charge', 'observation', 'page']) {
     const state = world();
-    state.repositories.get('R_A')!.issues = [{number: 7,
-      labels: Array.from({length: 101}, (_, index) => `label-${index}`)}];
+    const labels = Array.from({length: 101}, (_, index) => `label-${index}`);
+    state.repositories.get('R_A')!.issues = [{number: 7, labels}];
     const context = await setup(t, state);
-    const responses: Response[] = [];
-    let published = 0;
+    let original: Response | undefined, copy: Buffer | undefined;
+    let charged = 0, observed = 0, published = 0, mutated = false;
     const corrupt = async () => {
       await Promise.resolve();
-      responses[0].body[0] ^= 1;
+      assert.ok(original && copy, phase);
+      copy.fill(0);
+      mutated = true;
+      assert.notDeepEqual(copy, original.body, phase);
     };
-    const failure = await stopOf(context.read({
+    const result = await context.read({
       callResource: async (request: Request) => {
         const response = await callHttpsCredentialResource(request);
-        responses.push(response); return response;
+        if (original === undefined) { original = response; copy = response.body; }
+        return response;
       },
       chargePage: async body => {
-        if (phase === 'charge') await corrupt();
+        if (++charged === 1 && phase === 'charge') await corrupt();
         return Object.freeze({body});
       },
-      consumeObservation: async () => { if (phase === 'observation') await corrupt(); },
-      consumePage: async () => {
-        published++;
-        if (phase === 'page') await corrupt();
-      },
-    }));
-    assert.equal(failure.code, 'RemoteCredentialRunResponseChanged', phase);
-    assert.equal(failure.stopped, true, phase);
-    assert.deepEqual(failure.acceptedPages, [], phase);
-    assert.equal(published, phase === 'page' ? 1 : 0, phase);
-    assert.equal(context.fixture.seen().length, phase === 'page' ? 2 : 1, phase);
-    responses[0].body[0] ^= 1;
-    assert.throws(() => withHttpsCredentialRunResponseOriginal(responses[0],
-      context.credential.control, context.journal, () => {}),
-    {code: 'RemoteCredentialRunResponseChanged'}, phase);
+      consumeObservation: async () => { observed++; if (phase === 'observation') await corrupt(); },
+      consumePage: async () => { published++; if (phase === 'page') await corrupt(); },
+    });
+    assert.equal(mutated, true, phase);
+    assert.deepEqual(result.rows, [{...row(7), labels}], phase);
+    assert.deepEqual([charged, observed, published, context.fixture.seen().length], [2, 1, 1, 2], phase);
+    withHttpsCredentialRunResponseOriginal(original!, context.credential.control, context.journal, facts => {
+      assert.equal(facts.response, original, phase);
+      assert.equal(facts.isolatedBody, true, phase);
+    });
     assert.ok(context.journal.recover().every(record => record.outcome === 'succeeded'), phase);
   }
 });
 
-test('a changed accepted page refuses the next request before it is sent or charged', async t => {
-  let original: Response | undefined;
+test('changing an accepted page copy before the next authorization cannot change the retained original', async t => {
+  let original: Response | undefined, copy: Buffer | undefined;
   const context = await setup(t, world(), {beforeAuthorize: index => {
     if (index === 1) {
-      assert.ok(original);
-      original.body[0] ^= 1;
+      assert.ok(original && copy);
+      copy[0] ^= 1;
+      assert.notDeepEqual(copy, original.body);
     }
   }});
-  let charges = 0;
+  let charged = 0;
   const delivered: number[] = [];
-  const failure = await stopOf(context.read({
+  const result = await context.read({
     callResource: async (request: Request) => {
       const response = await callHttpsCredentialResource(request);
-      original ??= response;
+      if (original === undefined) { original = response; copy = response.body; }
       return response;
     },
-    chargePage: () => { charges++; },
+    chargePage: () => { charged++; },
     consumeObservation: () => {},
     consumePage: rows => { delivered.push(rows.length); },
-  }));
-  assert.equal(failure.code, 'RemoteCredentialRunResponseChanged');
-  assert.equal(failure.stopped, true);
-  assert.deepEqual(failure.acceptedPages.map(page => page.rows), [2]);
-  assert.deepEqual(delivered, [2]);
-  assert.equal(context.fixture.seen().length, 1);
-  assert.equal(charges, 1);
-  assert.ok(original);
-  original.body[0] ^= 1;
-  assert.throws(() => withHttpsCredentialRunResponseOriginal(original!,
-    context.credential.control, context.journal, () => {}),
-  {code: 'RemoteCredentialRunResponseChanged'});
+  });
+  assert.deepEqual(result.rows, [1, 2, 3, 4, 5].map(row));
+  assert.deepEqual(delivered, [2, 2, 1]);
+  assert.equal(context.fixture.seen().length, 3);
+  assert.equal(charged, 3);
+  withHttpsCredentialRunResponseOriginal(original!, context.credential.control, context.journal,
+    facts => assert.equal(facts.isolatedBody, true));
+});
+
+test('an exchange that lends the physical original body is refused before charge or disclosure', async t => {
+  for (const changed of [false, true]) {
+    const context = await setup(t, world());
+    let charged = 0, delivered = 0;
+    const failure = await stopOf(context.read({
+      callResource: async (request: Request) => {
+        assert.equal(request.isolateRunResponseBody, true);
+        const response = await callHttpsCredentialResource({...request, isolateRunResponseBody: false});
+        if (changed) response.body[0] ^= 1;
+        return response;
+      },
+      chargePage: () => { charged++; },
+      consumePage: () => { delivered++; },
+    }));
+    assert.equal(failure.code, changed ? 'RemoteCredentialRunResponseChanged' : 'GitHubResponseOriginalChanged');
+    assert.deepEqual(failure.acceptedPages, []);
+    assert.equal(context.fixture.seen().length, 1);
+    assert.equal(charged, 0);
+    assert.equal(delivered, 0);
+  }
 });
 
 test('copied and another read original responses cannot substitute for this request use before charge', async t => {
@@ -603,23 +620,45 @@ test('copied and another read original responses cannot substitute for this requ
   }
 });
 
+test('a physical original for different request text of the same length is refused before charge', async t => {
+  const context = await setup(t, world());
+  let charged = 0;
+  const failure = await stopOf(context.read({
+    callResource: (request: Request) => {
+      const operations = new Map(request.operations as ReadonlyMap<string, {body: string}>);
+      const name = 'github:graphql:read';
+      const operation = operations.get(name)!;
+      const body = operation.body.replace('"first":100', '"first":101');
+      assert.notEqual(body, operation.body);
+      assert.equal(Buffer.byteLength(body), Buffer.byteLength(operation.body));
+      operations.set(name, {...operation, body});
+      return callHttpsCredentialResource({...request, operations});
+    },
+    chargePage: () => { charged++; },
+  }));
+  assert.equal(failure.code, 'GitHubResponseOriginalChanged');
+  assert.equal(charged, 0);
+  assert.deepEqual(failure.acceptedPages, []);
+  assert.equal(context.fixture.seen().length, 1);
+});
+
 for (const boundary of ['transport', 'accounting']) {
-  test(`queued exchange fulfillment mutation refuses before row disclosure: ${boundary}`, async t => {
+  test(`queued mutation of an exchange body copy never reaches row disclosure: ${boundary}`, async t => {
     const state = world();
     state.repositories.get('R_A')!.issues = [{number: 7, title: 'original'}];
     const context = await setup(t, state);
-    let original: Response, offset: number, disclosed = 0;
-    const mutate = () => Buffer.from('modified').copy(original!.body, offset!);
-    const failure = await stopOf(context.read({
+    let original: Response, copy: Buffer, offset: number;
+    const disclosed: unknown[] = [];
+    const mutate = () => Buffer.from('modified').copy(copy, offset);
+    const result = await context.read({
       callResource: (request: Request) => ({then(resolve: (response: Response) => unknown, reject: (error: unknown) => unknown) {
         callHttpsCredentialResource(request).then(response => {
           original = response;
-          const at = response.body.indexOf(Buffer.from('"title":"original"'));
+          copy = response.body;
+          const at = copy.indexOf(Buffer.from('"title":"original"'));
           assert(at >= 0);
           offset = at + Buffer.byteLength('"title":"');
           resolve(response);
-          // Resolve first: the exchange continuation checks the original,
-          // then this queued callback runs before its caller resumes.
           if (boundary === 'transport') queueMicrotask(mutate);
         }).catch(reject);
       }}),
@@ -627,18 +666,14 @@ for (const boundary of ['transport', 'accounting']) {
         resolve(undefined);
         queueMicrotask(mutate);
       }})}),
-      consumePage: () => { disclosed++; },
-    }));
-    assert.equal(failure?.code, 'RemoteCredentialRunResponseChanged');
-    assert.equal(failure.stopped, true);
-    assert.equal(disclosed, 0, 'Do not disclose a row parsed from changed original bytes');
-    assert.deepEqual(failure.acceptedPages, []);
+      consumePage: rows => { disclosed.push(...rows); },
+    });
+    assert.equal(copy!.subarray(offset!, offset! + 8).toString(), 'modified');
+    assert.equal(original!.body.subarray(offset!, offset! + 8).toString(), 'original');
+    assert.deepEqual(result.rows, [{...row(7), title: 'original'}]);
+    assert.deepEqual(disclosed, result.rows);
     assert.equal(context.fixture.seen().length, 1);
     assert.equal(context.journal.recover()[0].outcome, 'succeeded');
-    Buffer.from('original').copy(original!.body, offset!);
-    assert.throws(() => withHttpsCredentialRunResponseOriginal(original!,
-      context.credential.control, context.journal, () => {}),
-    {code: 'RemoteCredentialRunResponseChanged'});
   });
 }
 

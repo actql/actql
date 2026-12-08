@@ -440,6 +440,7 @@ extern "C" fn lock_original_directory_ffi(
   root : Root,
   device : UInt64,
   inode : UInt64,
+  shared : Bool,
 ) -> Bool = "actql_native_filesystem_lock_original_directory"
 
 ///|
@@ -448,8 +449,9 @@ extern "C" fn lock_original_directory_ffi(
 pub fn Root::lock_original_directory(
   self : Root,
   original : NativeFileOwnership,
+  shared~ : Bool = false,
 ) -> Result[Unit, NativeFilesystemIssue] {
-  if lock_original_directory_ffi(self, original.device, original.inode) {
+  if lock_original_directory_ffi(self, original.device, original.inode, shared) {
     Ok(())
   } else {
     Err(Lock(decode_diagnostic_message(root_error_ffi(self))))

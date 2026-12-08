@@ -14,73 +14,82 @@ pub fn NativeLocalJournalCapture::read_saved_submission_original_in_original_rea
     original.scope == authority.scope else {
     return Ok(Err(ForeignRun))
   }
+  if !valid_epoch_clock(now) {
+    return Ok(Err(Epoch(InvalidInput)))
+  }
   self.with_original_journal_queries((host, queries) => {
     let operations = queries.operation_access()
-    let selected = host.journal.with_submitted_intent_lookup(
-      host.epoch,
-      original.reference,
-      authority.scope,
-      true,
-      now,
-      (reads, in_transaction) => {
-        let read = fn() -> Result[
-          @host.ClientSavedSubmissionSnapshot?,
-          NativeClientRunJournalIssue,
-        ] {
-          if !in_transaction {
-            match
-              client_journal_issuance_anchor(
-                host.database,
-                "client_submitted_intent_custody",
-                host.journal.max_records,
-                reads~,
-              ) {
-              Ok(_) => ()
-              Err(issue) => return Err(issue)
-            }
-          }
+    let access = operations.reads
+    let reads = Some(access)
+    let snapshot = queries.with_original_journal_snapshot(access, () => {
+      let selected = host.journal
+        .verify_submission_locked(
+          host.epoch,
+          original.reference,
+          authority.scope,
+          true,
+          reads~,
+        )
+        .bind(_ => {
+          client_journal_issuance_anchor(
+            host.database,
+            "client_submitted_intent_custody",
+            host.journal.max_records,
+            reads~,
+          )
+        })
+        .bind(_ => {
           if host.journal.operation_active {
             native_timing_count(39)
           }
           let selected_run : Ref[NativeClientRunRecord?] = Ref(None)
-          let snapshot = match
+          match
             host.journal.read_saved_submission_snapshot(
               original.reference,
               reads,
               selected_run,
             ) {
-            Ok(Some(value)) => value
-            Ok(None) => return Ok(None)
-            Err(issue) => return Err(issue)
+            Ok(Some(snapshot)) => {
+              guard @host.client_saved_submission_record(snapshot).run_admission
+                is Some(_) else {
+                return Ok(None)
+              }
+              guard selected_run.val is Some(run) &&
+                @host.client_request_identity_relation(
+                  run.request,
+                  original.request,
+                )
+                is @host.SameRequest &&
+                @publication.publication_contract_identity(run.definition) ==
+                @publication.publication_contract_identity(original.definition) else {
+                return Err(ForeignRun)
+              }
+              Ok(Some(snapshot))
+            }
+            other => other
           }
-          guard @host.client_saved_submission_record(snapshot).run_admission
-            is Some(_) else {
-            return Ok(None)
-          }
-          guard selected_run.val is Some(run) &&
-            @host.client_request_identity_relation(
-              run.request,
-              original.request,
-            )
-            is @host.SameRequest &&
-            @publication.publication_contract_identity(run.definition) ==
-            @publication.publication_contract_identity(original.definition) else {
-            return Err(ForeignRun)
-          }
-          Ok(Some(snapshot))
+        })
+      if selected is Err(issue) && issue.requires_transaction_reconciliation() {
+        return Err(Journal(issue))
+      }
+      Ok(selected)
+    })
+    // Own all Submission/Run rows in one SQLite Read. A response still
+    // requires the existing authenticated epoch clock acknowledgement.
+    match snapshot {
+      Ok(Ok(value)) =>
+        match
+          host.epoch.verify_epoch_with_operations(
+            original.reference.epoch,
+            authority.scope,
+            true,
+            now,
+            operations=Some(operations),
+          ) {
+          Ok(_) => Ok(Ok(value))
+          Err(issue) => Ok(Err(Epoch(issue)))
         }
-        if in_transaction {
-          read()
-        } else {
-          host.journal.transaction_with_reads(read, reads~)
-        }
-      },
-      operations=Some(operations),
-    )
-    match selected {
-      Err(issue) if issue.requires_transaction_reconciliation() =>
-        Err(Journal(issue))
-      result => Ok(result)
+      other => other
     }
   })
 }

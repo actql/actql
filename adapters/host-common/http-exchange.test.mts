@@ -1,9 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {runtimePair} from './compiler-binding.generated.mjs';
-import {checkHttpRequestMethodBody, exchangeLimits, observeResponseHeaders, ownHttpRequest, ownHttpByteRequest,
-  ownRequestHeaders, ownResponseHeaderNames, requestTarget} from
-  './http-exchange.mjs';
+import {checkHttpRequestMethodBody, exchangeLimits, ownHttpRequest as admitRequest,
+  ownHttpByteRequest as admitByteRequest, ownRequestHeaders as admitHeaders,
+  ownResponseHeaderNames as admitObservedHeaders, requestTarget} from './http-exchange.mjs';
+import {ownRuntimeRequestValidation} from './node-http-request-validation.mjs';
+import * as commonMoon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+
+const validation = ownRuntimeRequestValidation(commonMoon)!;
+const ownHttpRequest = (input: Parameters<typeof admitRequest>[0], limits?: Parameters<typeof admitRequest>[1]) =>
+  admitRequest(input, limits, validation);
+const ownHttpByteRequest = (input: Parameters<typeof admitByteRequest>[0]) => admitByteRequest(input, validation);
+const ownRequestHeaders = (headers?: unknown) => admitHeaders(headers, validation.headers);
+const ownResponseHeaderNames = (names?: unknown) => admitObservedHeaders(names, validation.responseHeaderNames);
 
 test('request target encodes ordered query pairs onto an exact path', () => {
   assert.equal(requestTarget('/repos/o/r/issues'), '/repos/o/r/issues');
@@ -45,6 +54,19 @@ test('request headers are lowercase, non-secret, bounded and unique', () => {
   }
 });
 
+test('requests assembled without a binding refuse reserved names and oversized lists before reading values', () => {
+  const reserved = Object.defineProperty(['authorization', ''], 1, {
+    get() {assert.fail('read the value of a reserved header');},
+  });
+  assert.throws(() => ownRequestHeaders([reserved, ['malformed']]), {code: 'ReservedHttpRequestHeader'});
+  const oversized = Object.defineProperty(new Array(17), 0, {
+    get() {assert.fail('read a header in an oversized list');},
+  });
+  assert.throws(() => ownRequestHeaders(oversized), {code: 'InvalidHttpRequestHeaders'});
+  assert.throws(() => admitHeaders([['accept', 'application/json']], () => ''),
+    {code: 'InvalidHttpRequestHeaders'});
+});
+
 test('an owned request fixes method, target, headers and body together', () => {
   const request = ownHttpRequest({method: 'POST', path: '/x',
     query: [['a', '1']], headers: [['user-agent', 'u']], body: '{}'});
@@ -65,7 +87,7 @@ test('shared method/body rules preserve legacy shapes and bound new methods', ()
     assert.deepEqual(ownHttpRequest({method, path: '/items/1'}),
       {method, target: '/items/1', headers: []});
     assert.doesNotThrow(() => checkHttpRequestMethodBody(method, undefined,
-      {requireBody: true}));
+      {requireBody: true, validate: validation.body}));
     for (const body of ['', '{}', null, Buffer.from('{}')]) {
       assert.throws(() => ownHttpRequest({method, path: '/items/1', body}),
         {code: 'InvalidHttpRequestBody'});
@@ -76,14 +98,14 @@ test('shared method/body rules preserve legacy shapes and bound new methods', ()
       assert.deepEqual(ownHttpRequest({method, path: '/items/1', body}),
         {method, target: '/items/1', headers: [], body});
       assert.doesNotThrow(() => checkHttpRequestMethodBody(method, body,
-        {requireBody: true}));
+        {requireBody: true, validate: validation.body}));
     }
     for (const body of [null, 0, {}, Buffer.from('{}')]) {
       assert.throws(() => ownHttpRequest({method, path: '/items/1', body}),
         {code: 'InvalidHttpRequestBody'});
     }
     assert.throws(() => checkHttpRequestMethodBody(method, undefined,
-      {requireBody: true}), {code: 'InvalidHttpRequestBody'});
+      {requireBody: true, validate: validation.body}), {code: 'InvalidHttpRequestBody'});
   }
   for (const method of ['POST', 'PATCH']) {
     assert.deepEqual(ownHttpRequest({method, path: '/items/1'}),
@@ -93,7 +115,7 @@ test('shared method/body rules preserve legacy shapes and bound new methods', ()
   assert.throws(() => ownHttpRequest({method: 'PUT', path: '/items/1'}),
     {code: 'InvalidHttpRequestBody'});
   for (const method of ['HEAD', 'OPTIONS', 'TRACE', 'put', 'delete', '', null]) {
-    assert.throws(() => checkHttpRequestMethodBody(method, undefined),
+    assert.throws(() => checkHttpRequestMethodBody(method, undefined, {validate: validation.body}),
       {code: 'InvalidHttpRequestMethod'});
   }
 });
@@ -185,37 +207,16 @@ test('resizable growth after metadata admission refuses rather than changing the
   {code: 'InvalidHttpRequestBody'});
 });
 
-test('response header observation admits only declared names under caps', () => {
-  const received = {link: '<https://api.example/next>; rel="next"',
-    'x-ratelimit-remaining': '0', 'x-secret': 'never', 'set-cookie': ['a=b']};
-  assert.deepEqual(observeResponseHeaders(received,
-    ['link', 'x-ratelimit-remaining', 'retry-after']),
-  [['link', '<https://api.example/next>; rel="next"'],
-    ['x-ratelimit-remaining', '0']]);
-  assert.deepEqual(observeResponseHeaders(received, []), []);
-  assert.deepEqual(observeResponseHeaders(undefined, ['link']), []);
+test('response header declarations accept distinct lowercase non-reserved names', () => {
+  assert.deepEqual(ownResponseHeaderNames(), []);
   assert.deepEqual(ownResponseHeaderNames(['link']), ['link']);
-  // A reserved name is refused as a declaration, before any exchange.
   for (const reserved of ['set-cookie', 'authorization', 'cookie', 'host']) {
     assert.throws(() => ownResponseHeaderNames([reserved]),
       {code: 'InvalidHttpResponseHeaderNames'});
   }
-  assert.throws(() => observeResponseHeaders(received, ['set-cookie']),
-    {code: 'InvalidHttpResponseHeaderNames'});
-  assert.throws(() => observeResponseHeaders(received, ['Link']),
-    {code: 'InvalidHttpResponseHeaderNames'});
-  assert.throws(() => observeResponseHeaders(received, ['link', 'link']),
-    {code: 'InvalidHttpResponseHeaderNames'});
-  assert.throws(() => observeResponseHeaders({link: ['a', 'b']}, ['link']),
-    {code: 'HttpHeaderObservationInvalid'});
-  // Overflow refuses the observation; it never shortens it to "no next page".
-  assert.throws(() => observeResponseHeaders(
-    {link: 'x'.repeat(exchangeLimits.maxHeaderValueBytes + 1)}, ['link']),
-  {code: 'HttpHeaderObservationExceeded'});
-  const wide = Object.fromEntries(Array.from({length: 9}, (_, index) =>
-    [`h${index}`, 'x'.repeat(1000)]));
-  assert.throws(() => observeResponseHeaders(wide, Object.keys(wide)),
-    {code: 'HttpHeaderObservationExceeded'});
+  for (const names of [['Link'], ['link', 'link']]) {
+    assert.throws(() => ownResponseHeaderNames(names), {code: 'InvalidHttpResponseHeaderNames'});
+  }
 });
 
 

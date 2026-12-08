@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readGcsKeyedContent} from '../site/gcs-keyed-content.mjs';
+import {ownRuntimeRequestValidation} from '../../../host-common/node-http-request-validation.mjs';
+import {registerCredentialHttpAdmission} from '../../../host-common/remote-credential-control.mjs';
+import * as commonMoon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import * as providerMoon from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
+import {fixtureHttpControl} from '../../../host-common/fixtures/credential-http.fixture.mjs';
 
 type Options = Parameters<typeof readGcsKeyedContent>[0];
 type Capture = Parameters<Options['captureContent']>[0];
@@ -54,7 +58,7 @@ function fixture(reportedMediaType = 'text/csv') {
   const state: FixtureState = {requests: [], calls: [], charges: [], pages: [], verification: [],
     captures: [], currentChecks: 0, pending: undefined};
   const options: FixtureOptions = {moon: providerMoon, requestWire: JSON.stringify({resource, version: generation}),
-    credential: {journal: {fixture: true}},
+    credential: {control: fixtureHttpControl, journal: {fixture: true}},
     limits: {maxMetadataBytes: 4096, maxContentBytes: 9, maxRequestBytes: 4096,
       maxAttempts: 2, maxTimeMs: 1000},
     resolveResource: async observed => {
@@ -96,7 +100,21 @@ function fixture(reportedMediaType = 'text/csv') {
 
 test('keyed GCS capture sequences actual request observations and consumes metadata/media tickets once', async () => {
   const {options, state} = fixture();
+  const validateBody = ownRuntimeRequestValidation(commonMoon)!.body!;
+  let validated = 0;
+  const control = registerCredentialHttpAdmission({}, {...commonMoon,
+    clientCredentialHttpDraftBody(...args: Parameters<typeof validateBody>) {
+      validated++;
+      return validateBody(...args);
+    },
+  });
+  options.credential = {journal: {fixture: true}, control};
+  const begin = options.beginRequest;
+  const authorizedAt: number[] = [];
+  options.beginRequest = wire => {authorizedAt.push(validated);return begin(wire);};
   await readGcsKeyedContent(options);
+  assert.deepEqual(authorizedAt, [1, 4]);
+  assert.equal(validated, 5);
   assert.equal(state.requests.length, 2); assert.equal(state.calls.length, 2);
   assert.deepEqual(state.pages, [[], [expectedRow()]]);
   assert.equal(state.charges.length, 2); assert.equal(state.pending, undefined);

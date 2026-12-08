@@ -1,3 +1,4 @@
+import {fixtureHttpCredential} from '../../../host-common/fixtures/credential-http.fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
@@ -6,7 +7,7 @@ import {checked} from '../../../host-common/runtime-result.mjs';
 import {ownInvocationContext,ownInvocationAuthorization,invocationBindingsMatch,invokeScopedCredentialOperation}
   from '../../../host-common/owned-invocation-context.mjs';
 import {requestTarget} from '../../../host-common/http-exchange.mjs';
-import {createInstalledCredentialSourceReader} from '../../../host-node/installed-credential-source-reader.mjs';
+import {createInstalledCredentialSourceReader} from '../../../host-node/fixtures/installed-source-reader.fixture.mjs';
 import {prepareNotionUserListPages} from '../site/user-list-read.mjs';
 
 import type {Node as SyntaxNode} from 'acorn';
@@ -24,7 +25,7 @@ type Provider = NotionPropertyFixtureBindings & NotionCatalogBindings &
   NonNullable<Parameters<typeof prepareNotionUserListPages>[0]['moon']>;
 type Family = 'users'|'query';
 type ProbeOptions = Pick<QueryOptions,'chargeResponse'|'consumePage'|'consumeObservation'> & {
-  moon:Provider;names?:readonly string[];credential:{binding:object};
+  moon:Provider;names?:readonly string[];credential:{binding:object;control:object};
   initialAuthorization:unknown;limits:QueryOptions['limits'] & NotionPageLimits;
   current(operation:Parameters<QueryOptions['current']>[0]|typeof usersOperation):unknown;
   authorizationFor(input:{operation:string;index:number}):unknown;
@@ -115,7 +116,7 @@ function fixture(family:Family,{maxTotalRows=3,pages,loseCurrentAfterPage=false,
     managedReaders.add({reader,factory});return reader;
   }:caller('data-source-read.mjs','createNotionDataSourceReader',transport);
   const reader=create({moon:provider,...(family==='users'?{names}:queryOriginals()),
-    initialAuthorization:{grant:{},scope,useId:'original'},credential:{binding:{}},limits:{...bounds,maxTotalRows},
+    initialAuthorization:{grant:{},scope,useId:'original'},credential:{...fixtureHttpCredential,binding:{}},limits:{...bounds,maxTotalRows},
     current:verify,authorizationFor(input){grants.push(input);return{grant:{},scope,useId:'page-'+input.index};},
     chargeResponse(body){assert.equal(body,bodies[requests.length-1]);const charge=Object.freeze({body});charges.push(charge);return charge;},
     consumeObservation(){assert.fail('no property response in scalar fixture');},

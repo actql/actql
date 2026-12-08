@@ -632,6 +632,7 @@ pub fn NativeTerminalSerializationWork::publication_service(
     8192,
     64,
     original_host=Some(access.host),
+    original_operation=Some(access.operation),
     request_authorize=Some((context, facts) => {
       publisher.authorize_request(context, facts)
     }),
