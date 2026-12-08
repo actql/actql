@@ -1,4 +1,8 @@
 ///|
+#borrow(backing)
+extern "C" fn backing_capacity_bytes_ffi(backing : Backing) -> Int64 = "actql_bootstrap_capacity_bytes"
+
+///|
 // Actual Resource reservation -> same-provider mmap/attachment -> original
 // child-first close. The selected runtime-values fixture keeps its test/Common
 // controls in the existing component runtime. Its full private view matches

@@ -34,12 +34,6 @@ UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_bound_working_allocations,
     (actql_owned_capacity *owner, size_t initial, size_t maximum))
 UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_working_request_status,
     (actql_owned_capacity *owner, size_t bytes))
-UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_grow,
-    (actql_owned_capacity *owner, size_t expected, size_t additional, uint64_t *out))
-UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_growth_control_bytes,
-    (actql_owned_capacity *owner, size_t bytes, uint64_t *out))
-UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_growth_for_payload_bytes,
-    (actql_owned_capacity *owner, size_t bytes, uint64_t *out))
 UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_prepare_domain_growth,
     (actql_owned_capacity *owner, actql_owned_extent_view *view))
 UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_quote_domain_growth,

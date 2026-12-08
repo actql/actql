@@ -292,21 +292,6 @@ static bool owned_growth_layout(actql_owned_capacity *lease, size_t bytes,
     return owned_growth_layout_extra(lease, bytes, 0, count, controls);
 }
 
-int actql_native_owned_growth_control_bytes(actql_owned_capacity *lease,
-    size_t bytes, uint64_t *out) {
-    if (lease == NULL || out == NULL || *out != 0) return ACTQL_OWNED_INVALID;
-    if (foreign_domain_process(lease)) return ACTQL_OWNED_BUSY;
-    lock_capacity(lease);
-    size_t count, controls;
-    int status = ACTQL_OWNED_INVALID;
-    if (!foreign_domain_process(lease) && owned_growth_layout(lease, bytes, &count, &controls)) {
-        *out = controls * lease->page_size;
-        status = ACTQL_OWNED_OK;
-    }
-    unlock_capacity(lease);
-    return status;
-}
-
 /* Explicit physical acquisition only. The trusted Resource owner must reserve
  * this exact addition on its existing ledger before calling. No allocator or
  * constructor calls this port implicitly, and no free-memory estimate is used.
