@@ -2584,7 +2584,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const originalSourcePreparation = preparation.sourcePreparation();
   const configuredAccount = authorization?.accountConfig !== undefined || authorization?.accountConfiguration !== undefined
     ? authorization : undefined;
-  const useCanonicalResult = mode === 'local' &&
+  const useCanonicalResult = (mode === 'local' || configuredAccount !== undefined) &&
       originalSourcePreparation === undefined &&
       selectedSourcePaths.length === 0 && selectedEffectPaths.length === 0 &&
       effectInstallation === undefined && modelInstallation === undefined &&
@@ -4087,6 +4087,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       closeRequestJournal: local.journal.close,
       closePublicationStore: local.publisher.view.close,
     };
+    if (mode === 'remote') {
+      return Object.assign(host, lifespan, {
+        hostOperations,
+        async inspectAcquisition() { throw new Error('AcquisitionInspectionDenied'); },
+      });
+    }
     const port = bindInstalledLocalPort(requestPreparation, [{
       ...hostOperations,
       authenticate: () => { current(); return local.principal; },

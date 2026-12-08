@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {readFile} from 'node:fs/promises';
+import {readdir, readFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {createServer as createHttpServer} from 'node:http';
 import {join} from 'node:path';
@@ -19,7 +19,7 @@ type Workspace = 'A' | 'B';
 type WorkspacePorts = {
   directory: string; sdk: Pick<typeof Sdk, 'connect' | 'getSubmissionInput'>;
   node: {connect(connectionString: string): Promise<Client>}; openHost: typeof openInstalledRemoteHttpHost;
-  loopbackHttp?: boolean; address?: string;
+  loopbackHttp?: boolean; address?: string; installation?: 'checkpoint' | 'values';
 };
 type Host = Awaited<ReturnType<typeof openInstalledRemoteHttpHost>>;
 type CloseObservation = {storeCleanupPending: boolean; authorizationCleanupPending: boolean; pendingRetention: readonly unknown[]};
@@ -31,7 +31,7 @@ const program = {version: 'actql/0.1', id: 'workspace-connection-values',
   results: {answer: {from: {stage: 'source', result: 'rows'}}}};
 
 export async function exerciseWorkspaceConnection({directory, sdk, node, openHost,
-  loopbackHttp = false, address = '127.0.0.1'}: WorkspacePorts) {
+  loopbackHttp = false, address = '127.0.0.1', installation = 'checkpoint'}: WorkspacePorts) {
   let key: Buffer | undefined, cert: Buffer | undefined;
   if (!loopbackHttp) {
     execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
@@ -43,7 +43,6 @@ export async function exerciseWorkspaceConnection({directory, sdk, node, openHos
   if (originalCAs !== undefined) setDefaultCACertificates([...originalCAs, cert!.toString('utf8')]);
   const originalFetch = globalThis.fetch;
   if (loopbackHttp) globalThis.fetch = () => {throw new Error('LoopbackUsedGlobalFetch');};
-  const keys = generateKeyPairSync('ed25519');
   const principal = userInfo().username;
   const counts = {A: 0, B: 0};
   const credentials = new Map<string, Workspace>([
@@ -51,6 +50,7 @@ export async function exerciseWorkspaceConnection({directory, sdk, node, openHos
   ]);
   const clients: Client[] = [], hosts: Host[] = [];
   let server: Server | undefined;
+  const signing = installation === 'checkpoint' ? generateKeyPairSync('ed25519') : undefined;
   const authorization = (label: Workspace) => ({
     accountConfiguration: JSON.stringify({version: 'actql-execution-account-config/0.1',
       account_id: 'workspace-fixture', entries: [
@@ -60,17 +60,25 @@ export async function exerciseWorkspaceConnection({directory, sdk, node, openHos
         {entry_id: 'values-write', outcome: 'allow',
         principal: {all: true}, connection: {all: true}, resource: {all: true},
         operation: {any_of: ['write']}, exclusions: []}]}),
-    reviewers: [{keyId: 'fixture-reviewer', reviewerId: 'fixture-reviewer', principalId: principal,
-      publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
-    hostKey: {keyId: 'fixture-host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})},
+    ...(signing === undefined ? {} : {
+      reviewers: [{keyId: 'fixture-reviewer', reviewerId: 'fixture-reviewer', principalId: principal,
+        publicKey: signing.publicKey.export({type: 'spki', format: 'pem'})}],
+      hostKey: {keyId: 'fixture-host', privateKey: signing.privateKey.export({type: 'pkcs8', format: 'pem'})},
+    }),
     observe(event: string) {if (event === 'computed') counts[label]++;},
   });
+  const openWorkspace = (label: Workspace) => openHost({directory: join(directory, `host-${label}`),
+    workspaceId: `workspace-${label}`, authorization: authorization(label), loopbackHttp,
+    authenticate: header => credentials.get(header?.slice('Bearer '.length)!) === label ? principal : undefined});
+  async function closeWorkspace(host: Host) {
+    const closed = await host.close() as CloseObservation;
+    assert.equal(closed.storeCleanupPending, false);
+    assert.equal(closed.authorizationCleanupPending, false);
+    assert.deepEqual(closed.pendingRetention, []);
+  }
   try {
     for (const label of ['A', 'B'] as const) {
-      hosts.push(await openHost({directory: join(directory, `host-${label}`),
-        workspaceId: `workspace-${label}`, authorization: authorization(label), loopbackHttp,
-        authenticate: header => credentials.get(header?.slice('Bearer '.length)!) === label
-          ? principal : undefined}));
+      hosts.push(await openWorkspace(label));
     }
     const handler = (request: IncomingMessage, response: ServerResponse) => {
       // Select the existing installed owner from the verified fixture
@@ -150,6 +158,18 @@ export async function exerciseWorkspaceConnection({directory, sdk, node, openHos
       assert.equal(Object.hasOwn(legacy.profile, 'workspaceId'), false);
       assert.deepEqual((await legacy.attach(runA.ref)).ref, runA.ref);
     }
+    if (installation === 'values') {
+      await closeWorkspace(hosts[0]);
+      hosts[0] = await openWorkspace('A');
+      const afterRestart = await sdk.connect(uri('A'), {token: 'fixture-A-refreshed'});
+      clients.push(afterRestart);
+      assert.deepEqual(await (await afterRestart.attach(runA.ref)).result('answer').all(), [{id: 1}, {id: 2}]);
+      assert.deepEqual(counts, {A: 1, B: 1});
+      for (const label of ['A', 'B'] as const) {
+        const files = await readdir(join(directory, `host-${label}`), {recursive: true});
+        assert.deepEqual(files.filter(name => name.endsWith('.sqlite3')), [join('state', 'client.sqlite3')]);
+      }
+    }
     return {counts: {...counts}, rows: [{id: 1}, {id: 2}],
       distinctScopes: true, originalRunReused: true, unexpectedDispatches: 0,
       transport: loopbackHttp ? 'loopback-http' : 'https', address};
@@ -158,12 +178,7 @@ export async function exerciseWorkspaceConnection({directory, sdk, node, openHos
     if (server !== undefined) {
       server.closeAllConnections(); await new Promise<Error | undefined>(resolve => server!.close(resolve));
     }
-    for (const host of hosts) {
-      const closed = await host.close() as CloseObservation;
-      assert.equal(closed.storeCleanupPending, false);
-      assert.equal(closed.authorizationCleanupPending, false);
-      assert.deepEqual(closed.pendingRetention, []);
-    }
+    for (const host of hosts) await closeWorkspace(host);
     globalThis.fetch = originalFetch;
     if (originalCAs !== undefined) setDefaultCACertificates(originalCAs);
   }
