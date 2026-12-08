@@ -40,7 +40,20 @@ pub fn retained_effect_local_tasks_control_capacity(
   if !@strategy.graph_program_has_effects(graph) {
     return None
   }
-  local_tasks_control_capacity(graph, host_drive=false)
+  guard local_tasks_control_capacity(graph, host_drive=false) is Some(base) &&
+    // One DAG field and Some for the already-owned Host callback (1H/2R).
+    @execution.preparation_representation_cost({
+      record_headers: 1L,
+      reference_slots: 2L,
+      scalar_words: 0L,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    })
+    is Some(bytes) &&
+    @execution.execution_capacity(bytes, bytes) is Some(current) else {
+    return None
+  }
+  @execution.add_execution_capacity(base, current)
 }
 
 ///|

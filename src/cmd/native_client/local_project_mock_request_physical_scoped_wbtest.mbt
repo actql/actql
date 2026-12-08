@@ -2572,7 +2572,7 @@ fn native_shared_file_effect_observes_and_previews(
     // The CLI restores the captured Read between Request phases. Checking
     // the live Result borrow for a target must reenter that same Request.
     facility.arena.leave_domain_retained_execution(facility.physical).unwrap()
-    assert_true(state.mock_effect_target_input(proposals, 0) is None)
+    assert_true(@strategy.captured_effect_input_at(proposals.inputs, 0) is None)
     let mut in_request = false
     let with_target_request = (task : () -> Unit raise ClientStop) => {
       if in_request {
