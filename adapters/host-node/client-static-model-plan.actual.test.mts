@@ -243,7 +243,7 @@ test('installed static Explanation retains the original deal-review Source, Mode
 });
 
 
-test('installed static SDK explains effect-free SQL, Source JOIN and Source INFER without starting a Run', async t => {
+test('installed static SDK plans SQL and Source JOIN and explains without starting a Run', async t => {
   const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-static-pure-',
     label: 'effect-free static Explanation'});
   const project = scaffoldProject(join(scratch.path, 'project'), 'deal-review-mock');
@@ -273,6 +273,12 @@ test('installed static SDK explains effect-free SQL, Source JOIN and Source INFE
       ['INFER', readOnly, 'aql', ['source', 'source', 'source', 'model_task', 'result']],
     ] as const) {
       phase = label;
+      if (label !== 'INFER') {
+        const staticPlan = await client.plan(source, {format});
+        assert(staticPlan.version === 'actql-plan-view/0.1');
+        assert.equal(staticPlan.observation, 'static');
+        assert.equal(staticPlan.provider_io, 0);
+      }
       const {plan, facts, context, version} = await client.explain(source, {format});
       assert.equal(version, 'actql-static-explanation/0.1');
       assert(plan.version === 'actql-plan-view/0.1');
