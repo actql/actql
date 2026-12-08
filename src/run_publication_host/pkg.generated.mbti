@@ -1502,6 +1502,8 @@ pub fn client_local_original_record_body(Array[(String, String)]) -> Result[Byte
 
 pub fn client_local_original_record_fields(Bytes, Array[String]) -> Result[Array[String], ClientLocalOriginalCodecIssue]
 
+pub fn client_local_product_account_is_standard(@execution_authorization.AdmittedAccountConfiguration) -> Bool
+
 pub fn client_local_product_assets() -> ClientLocalProductAssets
 
 pub fn client_local_product_bootstrap_originals(String, String) -> Result[ClientLocalProductBootstrapOriginals, ClientLocalProductConfigurationIssue]
@@ -2390,8 +2392,6 @@ pub fn confirm_client_effect_first_start_step(ClientEffectFirstStartStep, Client
 
 pub fn[E] confirm_client_effect_waiting_step(ClientEffectWaitingStep, (String, String) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[Unit, E]
 
-pub fn[E] confirm_client_empty_effect_ledger_witness(ClientRequestIdentity, @run_publication.PublicationContract, ClientCheckpointJournalRecord, (String, String) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[Unit, E]
-
 pub fn confirm_client_local_journal_adoption(ClientLocalJournalAdoptionSelection, ClientJournalPhysicalRow?) -> Bool
 
 pub fn[E] confirm_client_local_node_values_first_write(ClientLocalNodeValuesFirstWrite, ClientSubmissionReferenceRecord, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[Unit, E]
@@ -2417,6 +2417,8 @@ pub fn confirm_client_saved_run_state_update(ClientSavedRunStateUpdate, ClientSa
 pub fn[E] confirm_client_saved_submission_cancellation(ClientSavedSubmissionSnapshot, (String, String) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[Bool, E]
 
 pub fn[E] confirm_client_saved_submission_locator(ClientSavedSubmissionSnapshot, (String, String) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[Unit, E]
+
+pub fn[E] confirm_client_unsent_effect_ledger_witness(ClientRequestIdentity, @run_publication.PublicationContract, ClientCheckpointJournalRecord, (String, String) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[Unit, E]
 
 pub fn consume_client_model_resource_invalidation(@physical_resources.OriginalResourceInvalidationRequest[ClientModelReadOrigin], @physical_resources.OriginalResourcePark[ClientModelReadOrigin], ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph) -> Result[Unit, ClientModelReadPreparationIssue]
 
@@ -5468,6 +5470,7 @@ pub struct ClientEffectWaitingStep {
   witness : ClientJournalPhysicalRow
   locator : ClientJournalPhysicalRow
   pending : ClientJournalPhysicalMutation
+  prepared : Array[@effect_application.EffectLedgerEntry]
   receipt : (String, String, @checkpoint_runtime.RunStateView)
 }
 pub fn ClientEffectWaitingStep::receipt(Self) -> (String, String, @checkpoint_runtime.RunStateView)
@@ -6522,7 +6525,7 @@ pub fn ClientLocalNodeValuesStartStep::effect_model_journal_original(Self, Clien
 pub fn ClientLocalNodeValuesStartStep::install_effect_capture_publisher(Self, ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, () -> @execution_authorization.AdmittedAccountConfiguration?, () -> Bool, (@run_publication.PublicationPublisherAuthorization) -> Bool) -> Result[@run_publication.PublicationPublisherPort, @run_publication.PublicationPublisherIssue]
 pub fn ClientLocalNodeValuesStartStep::prepare_effect_dependency_payload(Self, @physical_strategy_host.CapturedEffectInputs, Int32, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], @execution_relation.CompletedOutputExport, @execution_relation.CompletedRelationExportReceipt, PublicationOutputExportLimits, String, Int32) -> Result[(@publication_payload.PublicationPayloadRequest, String, () -> Result[PublicationOutputReplay, PublicationOutputExportIssue]), ClientEffectSourcePayloadIssue]
 pub fn ClientLocalNodeValuesStartStep::prepare_effect_source_payload(Self, @physical_strategy_host.CapturedEffectInputs, Int32, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], @run_publication.CapturedEffectSourceArtifact, @execution_relation.CompletedOutputExport, @execution_relation.CompletedRelationExportReceipt, PublicationOutputExportLimits, String, Int32, Int32) -> Result[ClientEffectSourcePayload, ClientEffectSourcePayloadIssue]
-pub fn ClientLocalNodeValuesStartStep::prepare_effect_waiting(Self, @checkpoint_runtime.SealedCheckpoint, @checkpoint_runtime.ResumeBinding, String, effect_authorization? : ClientEffectCheckpointAuthorization?, before_decode? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, before_checkpoint? : (() -> Bool)?, before_encode? : ((Int32, Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientEffectWaitingStep, ClientEffectWaitingStepIssue]
+pub fn ClientLocalNodeValuesStartStep::prepare_effect_waiting(Self, @checkpoint_runtime.SealedCheckpoint, @checkpoint_runtime.ResumeBinding, String, effect_authorization? : ClientEffectCheckpointAuthorization?, claims? : FixedArray[ClientEffectDispatchClaim], before_decode? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, before_checkpoint? : (() -> Bool)?, before_encode? : ((Int32, Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientEffectWaitingStep, ClientEffectWaitingStepIssue]
 
 type ClientLocalNodeValuesSubmission
 

@@ -136,6 +136,7 @@ fn effect_checkpoint_review_reservation(checkpoint_cid : String) -> String {
 pub(all) struct ClientNodeEffectCheckpointCapture {
   body : Bytes
   originals : FixedArray[@publication_host.ClientJournalPhysicalExactRow]
+  claims : FixedArray[@publication_host.ClientEffectDispatchClaim]
 }
 
 ///|
@@ -212,6 +213,7 @@ pub fn client_commit_node_effect_waiting(
           resume_binding,
           at,
           effect_authorization=Some(approval),
+          claims=capture.claims,
           before_decode=Some(stage => {
             client_fund_node_run_journal_decode(stage, fund_run)
           }),
@@ -980,6 +982,7 @@ pub(all) struct ClientNodeEffectResumeMaterials {
   original : @publication_host.ClientEffectResumeSubmission
   continuation : Bytes
   capture : Bytes
+  ledger : FixedArray[@effect.EffectLedgerEntry]
 }
 
 ///|
@@ -1072,7 +1075,13 @@ pub fn client_admit_node_effect_resume(
             storage,
           ).map(evidence => {
             let (continuation, capture) = evidence
-            { admission, original, continuation, capture, }
+            {
+              admission,
+              original,
+              continuation,
+              capture,
+              ledger: FixedArray::from_array(selected.checkpoint.effect_ledger),
+            }
           })
         })
       })

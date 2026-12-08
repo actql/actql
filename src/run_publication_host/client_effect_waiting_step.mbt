@@ -16,6 +16,7 @@ pub struct ClientEffectWaitingStep {
   witness : ClientJournalPhysicalRow
   locator : ClientJournalPhysicalRow
   pending : ClientJournalPhysicalMutation
+  prepared : Array[@effect.EffectLedgerEntry]
   receipt : (String, String, @checkpoint.RunStateView)
 }
 
@@ -73,6 +74,7 @@ pub fn prepare_client_effect_waiting_step(
     resume_binding,
     updated_at,
     None,
+    [],
     before_decode,
     before_checkpoint,
     before_encode,
@@ -88,6 +90,7 @@ pub fn ClientLocalNodeValuesStartStep::prepare_effect_waiting(
   resume_binding : @checkpoint.ResumeBinding,
   updated_at : String,
   effect_authorization~ : ClientEffectCheckpointAuthorization? = None,
+  claims~ : FixedArray[ClientEffectDispatchClaim] = [],
   before_decode~ : ((ClientRunJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
@@ -115,6 +118,7 @@ pub fn ClientLocalNodeValuesStartStep::prepare_effect_waiting(
     resume_binding,
     updated_at,
     effect_authorization,
+    claims,
     before_decode,
     before_checkpoint,
     before_encode,
@@ -131,6 +135,7 @@ fn prepare_claimed_effect_waiting(
   resume_binding : @checkpoint.ResumeBinding,
   updated_at : String,
   effect_authorization : ClientEffectCheckpointAuthorization?,
+  claims : FixedArray[ClientEffectDispatchClaim],
   before_decode : ((ClientRunJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
@@ -191,6 +196,17 @@ fn prepare_claimed_effect_waiting(
   if before_checkpoint is Some(fund) && !fund() {
     return Err(Encoding(CapacityExceeded))
   }
+  let (entries, ledger_bytes) = match
+    prepare_waiting_effect_entries(
+      before.key,
+      original_checkpoint.checkpoint.required_artifact_cid,
+      claims,
+      before_encode,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let companion = !entries.is_empty()
   let (checkpoint, checkpoint_wire) = match
     stage_client_waiting_checkpoint_record(
       definition,
@@ -201,6 +217,7 @@ fn prepare_claimed_effect_waiting(
       updated_at,
       { max_wire_bytes: 65536, max_nodes: 128, max_depth: 16, },
       effect_authorization~,
+      effect_ledger=entries,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Waiting(issue))
@@ -214,13 +231,16 @@ fn prepare_claimed_effect_waiting(
       },
       local_run_policy_originals=policy,
       run_observation_originals=observation,
-      measure_construction=before_encode is Some(_),
+      checkpoint_companion=companion,
+      measure_construction=companion || before_encode is Some(_),
       before_construction=before_encode.map(fund => {
         (bytes, nodes, depth) => {
-          fund(bytes, nodes, depth, checkpoint_wire.length())
+          fund(bytes, nodes, depth, checkpoint_wire.length() + ledger_bytes)
         }
       }),
     ) {
+    Ok(value) if companion && value.length() > CLIENT_RUN_JOURNAL_BODY_BYTES =>
+      return Err(Encoding(CapacityExceeded))
     Ok(value) => value
     Err(issue) => return Err(Encoding(issue))
   }
@@ -242,12 +262,79 @@ fn prepare_claimed_effect_waiting(
     witness: { key: before.key, revision: 0L, body: witness, },
     locator,
     pending,
+    prepared: entries,
     receipt: (
       original_checkpoint.checkpoint_cid,
       original_checkpoint.checkpoint.checkpoint_id,
       checkpoint.state,
     ),
   })
+}
+
+///|
+fn prepare_waiting_effect_entries(
+  scope : String,
+  preview : String,
+  claims : FixedArray[ClientEffectDispatchClaim],
+  fund : ((Int32, Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ])?,
+) -> Result[
+  (Array[@effect.EffectLedgerEntry], Int32),
+  ClientEffectWaitingStepIssue,
+] {
+  if claims.is_empty() {
+    return Ok(([], 0))
+  }
+  if claims.length() > CLIENT_EFFECT_DISPATCH_RUN_ROWS {
+    return Err(Encoding(CapacityExceeded))
+  }
+  let locators : Set[String] = Set([])
+  let keys : Set[String] = Set([])
+  let limits = client_effect_ledger_wire_limits()
+  let mut bytes = 0
+  let mut nodes = 0
+  let mut depth = 0
+  for claim in claims {
+    guard claim.belongs_to(scope, preview) &&
+      !locators.contains(claim.locator.cid) &&
+      !keys.contains(claim.key.cid) else {
+      return Err(ForeignOriginal)
+    }
+    locators.insert(claim.locator.cid)
+    keys.insert(claim.key.cid)
+    guard @effect.measure_prepared_effect_ledger_entry(
+        claim.basis,
+        limits.max_wire_bytes,
+        limits.max_nodes,
+        limits.max_depth,
+      )
+      is Ok((extent, count, nesting)) else {
+      return Err(Encoding(CapacityExceeded))
+    }
+    // The physical key joins the Run, Checkpoint and entry CIDs.
+    bytes += extent + 3 * 71 + 2
+    nodes += count
+    depth = Int32::max(depth, nesting)
+  }
+  if fund is Some(quote) && quote(bytes, nodes, depth, 0) is Err(issue) {
+    return Err(Encoding(issue))
+  }
+  let entries = Array(capacity=claims.length())
+  for claim in claims {
+    guard @effect.issue_prepared_effect_ledger_entry(
+        claim.basis,
+        limits.max_wire_bytes,
+        limits.max_nodes,
+        limits.max_depth,
+      )
+      is Ok(entry) else {
+      return Err(ForeignOriginal)
+    }
+    entries.push(entry)
+  }
+  Ok((entries, bytes))
 }
 
 ///|
@@ -268,33 +355,40 @@ pub fn ClientEffectWaitingStep::write_plan(
     namespace_name: "client_runs",
     key: self.before.key,
   }
+  let mutations : Array[ClientJournalPhysicalMutation] = [
+    {
+      target: run,
+      expected_revision: Some(self.before.revision),
+      body: self.body,
+    },
+    {
+      target: {
+        namespace_name: "client_effect_custody",
+        key: self.witness.key,
+      },
+      expected_revision: None,
+      body: self.witness.body,
+    },
+    {
+      target: {
+        namespace_name: "client_checkpoint_id_index",
+        key: self.locator.key,
+      },
+      expected_revision: None,
+      body: self.locator.body,
+    },
+    self.pending,
+  ]
+  let (checkpoint, _, _) = self.receipt
+  for entry in self.prepared {
+    mutations.push(
+      client_effect_ledger_entry_mutation(run.key, checkpoint, entry),
+    )
+  }
   {
     guards: [{ namespace_name: run.namespace_name, row: self.before, }],
     exact_replacement: None,
-    mutations: [
-      {
-        target: run,
-        expected_revision: Some(self.before.revision),
-        body: self.body,
-      },
-      {
-        target: {
-          namespace_name: "client_effect_custody",
-          key: self.witness.key,
-        },
-        expected_revision: None,
-        body: self.witness.body,
-      },
-      {
-        target: {
-          namespace_name: "client_checkpoint_id_index",
-          key: self.locator.key,
-        },
-        expected_revision: None,
-        body: self.locator.body,
-      },
-      self.pending,
-    ],
+    mutations: FixedArray::from_array(mutations),
   }
 }
 

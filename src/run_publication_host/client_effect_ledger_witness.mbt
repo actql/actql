@@ -156,17 +156,18 @@ fn[E] client_effect_ledger_original_suffix(
 }
 
 ///|
-/// Verify the first checkpoint's independent empty Ledger witness within
-/// the same original Store read. The caller admits the checkpoint and funds
-/// this bounded comparison. A nonempty Ledger needs full response custody.
-pub fn[E] confirm_client_empty_effect_ledger_witness(
+/// Verify the independent witness before any row enters physical dispatch.
+/// A Prepared row records the approved intent and leaves the witness at zero.
+pub fn[E] confirm_client_unsent_effect_ledger_witness(
   request : ClientRequestIdentity,
   definition : @publication.PublicationContract,
   checkpoint : ClientCheckpointJournalRecord,
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   custody_lost : E,
 ) -> Result[Unit, E] {
-  guard checkpoint.effect_ledger.is_empty() else { return Err(custody_lost) }
+  guard checkpoint.effect_ledger.all(entry => entry.state is @effect.Prepared) else {
+    return Err(custody_lost)
+  }
   let key = client_request_scope_cid(request)
   match read("client_effect_custody", key) {
     Err(issue) => Err(issue)

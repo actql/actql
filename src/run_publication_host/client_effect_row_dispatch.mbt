@@ -19,6 +19,19 @@ pub(all) struct ClientEffectDispatchClaim {
 }
 
 ///|
+fn ClientEffectDispatchClaim::belongs_to(
+  self : Self,
+  scope : String,
+  preview : String,
+) -> Bool {
+  self.basis.effect_preview_cid == preview &&
+  self.basis.effect_preview_cid == self.key.effect_preview_cid &&
+  self.basis.logical_request_scope_cid == scope &&
+  self.basis.logical_item_locator_cid == self.locator.cid &&
+  self.basis.dispatch_key_cid == self.key.cid
+}
+
+///|
 pub(all) enum ClientEffectDispatchBatch[Changes] {
   AppendEffectDispatchBatch(
     Changes,
@@ -87,11 +100,7 @@ fn effect_row_dispatch_transition(
   prior : @effect.EffectLedgerEntry?,
 ) -> Result[EffectRowDispatchTransition, ClientEffectRowDispatchIssue] {
   let { locator, key, basis, } = claim
-  guard basis.effect_preview_cid == preview &&
-    basis.effect_preview_cid == key.effect_preview_cid &&
-    basis.logical_request_scope_cid == scope &&
-    basis.logical_item_locator_cid == locator.cid &&
-    basis.dispatch_key_cid == key.cid else {
+  guard claim.belongs_to(scope, preview) else {
     return Err(InvalidEffectDispatch)
   }
   if prior is Some(entry) &&
@@ -443,14 +452,9 @@ fn[E] stage_effect_dispatch_entries(
     },
   ]
   for entry in entries {
-    mutations.push({
-      target: {
-        namespace_name: CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE,
-        key: client_effect_ledger_entry_key(scope, checkpoint_cid, entry.cid),
-      },
-      expected_revision: None,
-      body: @utf8.encode(entry.wire),
-    })
+    mutations.push(
+      client_effect_ledger_entry_mutation(scope, checkpoint_cid, entry),
+    )
   }
   let plan : ClientJournalPhysicalWritePlan = {
     guards: [{ namespace_name: "client_runs", row, }],

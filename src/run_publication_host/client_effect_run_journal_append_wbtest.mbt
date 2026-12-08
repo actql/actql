@@ -1442,3 +1442,92 @@ fn verify_effect_capture_publication_boundary(
   )
   assert_eq(visits, ["request"])
 }
+
+///|
+test "waiting Effect quotes the whole Prepared cohort within the Run limit" {
+  let request = journal_encoding_original().request
+  let scope = client_request_logical_scope(request)
+  let scope_cid = client_request_scope_cid(request)
+  fn cid(digit : String) {
+    "sha256:" + digit.repeat(64)
+  }
+  let preview = cid("1")
+  let claims : FixedArray[ClientEffectDispatchClaim] = FixedArray::makei(
+    CLIENT_EFFECT_DISPATCH_RUN_ROWS + 1,
+    index => {
+      let correlation = "\"" + index.to_string() + "\""
+      let key = @effect.prepare_effect_dispatch_key(
+        scope, preview, correlation, 128, 16, 4,
+      ).unwrap()
+      let locator = @effect.prepare_logical_item_locator(
+        scope, "program", "unit", "save", correlation, 64, 128, 16, 4,
+      ).unwrap()
+      let basis = @effect.prepare_effect_ledger_basis(
+        scope,
+        locator,
+        key,
+        cid("2"),
+        cid("3"),
+        cid("4"),
+        cid("5"),
+        cid("6"),
+        "unavailable",
+        cid("7"),
+        cid("8"),
+      ).unwrap()
+      { locator, key, basis, }
+    },
+  )
+  let quoted : Array[Int32] = []
+  let fund = Some((bytes, _, _, held) => {
+    if held != 0 {
+      return Err(ClientJournalEncodingIssue::CapacityExceeded)
+    }
+    quoted.push(bytes)
+    Ok(())
+  })
+  assert_true(
+    prepare_waiting_effect_entries(scope_cid, preview, claims, fund)
+    is Err(Encoding(CapacityExceeded)),
+  )
+  assert_true(
+    prepare_waiting_effect_entries(
+      scope_cid,
+      preview,
+      [claims[0], claims[0]],
+      fund,
+    )
+    is Err(ForeignOriginal),
+  )
+  let bounded = FixedArray::makei(CLIENT_EFFECT_DISPATCH_RUN_ROWS, index => {
+    claims[index]
+  })
+  assert_true(
+    prepare_waiting_effect_entries(scope_cid, "another-preview", bounded, fund)
+    is Err(ForeignOriginal),
+  )
+  assert_eq(quoted, [])
+  let (entries, extent) = prepare_waiting_effect_entries(
+    scope_cid, preview, bounded, fund,
+  ).unwrap()
+  assert_eq(entries.length(), CLIENT_EFFECT_DISPATCH_RUN_ROWS)
+  assert_eq(quoted, [extent])
+  assert_eq(
+    extent,
+    entries
+    .iter()
+    .fold(init=0, (total, entry) => {
+      total + @utf8.encode(entry.wire).length() + 3 * 71 + 2
+    }),
+  )
+  assert_true(entries.all(entry => entry.state is @effect.Prepared))
+  assert_true(
+    prepare_waiting_effect_entries(
+      scope_cid,
+      preview,
+      bounded,
+      Some((_, _, _, _) => Err(CapacityExceeded)),
+    )
+    is Err(Encoding(CapacityExceeded)),
+  )
+}

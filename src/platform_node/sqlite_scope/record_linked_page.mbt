@@ -2,7 +2,7 @@
 pub struct SqliteLinkedPageRow {
   key : String
   revision : Int64
-  pointer : Bytes
+  pointer : Bytes?
   owner_namespace : String
   owner_key : String
   owner_revision : Int64
@@ -112,7 +112,7 @@ extern "js" fn sqlite_linked_page_rows(
 ///|
 extern "js" fn sqlite_linked_page_decode(
   row : SqliteRow,
-  good : (String, Int64, Bytes, String, String, Int64, Bytes) -> Result[
+  good : (String, Int64, Bytes?, String, String, Int64, Bytes) -> Result[
     SqliteLinkedPageRow,
     SqlitePointIssue,
   ],
@@ -120,8 +120,9 @@ extern "js" fn sqlite_linked_page_decode(
 ) -> Result[SqliteLinkedPageRow, SqlitePointIssue] =
   #|(row, good, bad) => {
   #|  const {record_key, revision, pointer, owner_namespace, owner_key, owner_revision, owner_body} = row;
-  #|  return typeof record_key === 'string' && typeof revision === 'bigint' && pointer instanceof Uint8Array &&
+  #|  return typeof record_key === 'string' && typeof revision === 'bigint' &&
+  #|    (pointer === null || pointer instanceof Uint8Array) &&
   #|    typeof owner_namespace === 'string' && typeof owner_key === 'string' &&
   #|    typeof owner_revision === 'bigint' && owner_body instanceof Uint8Array
-  #|    ? good(record_key, revision, pointer, owner_namespace, owner_key, owner_revision, owner_body) : bad();
+  #|    ? good(record_key, revision, pointer ?? undefined, owner_namespace, owner_key, owner_revision, owner_body) : bad();
   #|}

@@ -152,7 +152,7 @@ pub(all) enum ClientEffectUnsentRefusal {
 
 ///|
 /// A pre-dispatch refusal closes the original intent only while the exact
-/// Run and the independent empty ledger witness still match at the Write.
+/// Run and the independent unsent ledger witness still match at the Write.
 pub fn ClientEffectClosedOriginal::prepare_unsent_refusal(
   self : Self,
   definition_cid : String,
@@ -179,7 +179,7 @@ pub fn ClientEffectClosedOriginal::prepare_unsent_refusal(
     !checkpoint.settlement_only else {
     return Ok((EffectNoLongerResuming, None))
   }
-  if !checkpoint.effect_ledger.is_empty() ||
+  if !checkpoint.effect_ledger.all(entry => entry.state is @effect.Prepared) ||
     !checkpoint.unknown_effects.is_empty() {
     return Ok((EffectAlreadyEntered, None))
   }
@@ -218,6 +218,7 @@ pub fn ClientEffectClosedOriginal::prepare_unsent_refusal(
       observation,
       successor,
       Some(before_encode),
+      companion=self.companion,
     ).map(body => {
       (
         ClosedUnsentEffect(state),

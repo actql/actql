@@ -8289,6 +8289,7 @@ pub(all) struct ClientNodeEffectAnswerInput {
 pub(all) struct ClientNodeEffectCheckpointCapture {
   body : Bytes
   originals : FixedArray[@run_publication_host.ClientJournalPhysicalExactRow]
+  claims : FixedArray[@run_publication_host.ClientEffectDispatchClaim]
 }
 
 pub(all) struct ClientNodeEffectCheckpointScope {
@@ -8381,6 +8382,7 @@ pub(all) struct ClientNodeEffectResumeMaterials {
   original : @run_publication_host.ClientEffectResumeSubmission
   continuation : Bytes
   capture : Bytes
+  ledger : FixedArray[@effect_application.EffectLedgerEntry]
 }
 
 pub(all) struct ClientNodeEffectSigningOriginal {

@@ -490,18 +490,26 @@ fn ClientEffectWaitingOriginal::rewrite_checkpoint(
   guard client_saved_submission_run_row(self.submission) is Some(before) else {
     return Err(InvalidOriginal)
   }
-  guard decode_client_run_journal_row_with_retained_identity(
+  let companion = !self.checkpoint.effect_ledger.is_empty()
+  guard decode_client_run_journal_row_originals(
       before.body,
-      self.run.request,
-      self.run.definition,
+      true,
+      true,
+      retained_identity=Some((self.run.request, self.run.definition)),
       require_retained_identity=true,
+      checkpoint_companion=if companion { Some(Ref(false)) } else { None },
       before_construction=before_decode,
     )
     is Ok((run, policy, observation)) else {
     return Err(Encoding)
   }
   encode_effect_checkpoint_on_run(
-    run, policy, observation, successor, before_encode,
+    run,
+    policy,
+    observation,
+    successor,
+    before_encode,
+    companion~,
   ).map(body => (before, body))
 }
 
@@ -515,16 +523,29 @@ fn encode_effect_checkpoint_on_run(
     Unit,
     ClientJournalEncodingIssue,
   ])?,
+  companion~ : Bool = false,
 ) -> Result[Bytes, ClientEffectResolutionOriginalIssue] {
-  guard client_checkpoint_journal_row_body(checkpoint) is Ok(wire) else {
-    return Err(Encoding)
+  let encoded = if companion {
+    client_checkpoint_journal_companion_row_body(checkpoint)
+  } else {
+    client_checkpoint_journal_row_body(checkpoint)
   }
+  guard encoded is Ok(wire) else { return Err(Encoding) }
   client_run_journal_row_body(
     { ..run, checkpoint: Some(wire), },
     local_run_policy_originals=policy,
     run_observation_originals=observation,
-    measure_construction=before_encode is Some(_),
-    before_construction=before_encode,
+    checkpoint_companion=companion,
+    measure_construction=companion || before_encode is Some(_),
+    before_construction=before_encode.map(fund => {
+      (bytes, nodes, depth) => {
+        if companion && bytes > CLIENT_RUN_JOURNAL_BODY_BYTES {
+          Err(CapacityExceeded)
+        } else {
+          fund(bytes, nodes, depth)
+        }
+      }
+    }),
   ).map_err(_ => Encoding)
 }
 
@@ -897,6 +918,7 @@ pub fn ClientEffectClosedOriginal::prepare_resume(
     observation,
     successor,
     Some(before_encode),
+    companion=self.companion,
   ).map(body => {
     ReserveEffectResume({
       claim,

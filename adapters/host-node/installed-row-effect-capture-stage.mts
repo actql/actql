@@ -13,6 +13,7 @@ import type {createInstalledRowEffectCapability, createInstalledRowEffectTargetA
 import type {createInstalledRowEffectCaptureValues} from './installed-row-effect-capture-values.mjs';
 import type {createInstalledRowEffectClaims} from './installed-row-effect-claims.mjs';
 import type {InstalledRowPreviewMatches} from './installed-row-effect-commit.mjs';
+import type {EffectDispatchClaim} from './effect-physical-dispatch.mjs';
 import type {createInstalledRowEffectPhysicalRoute} from './installed-row-effect-physical-route.mjs';
 import type {createInstalledRowEffectReadOperations} from './installed-row-effect-physical-read.mjs';
 import type {createInstalledRowEffectFootprint, createInstalledRowEffectPreview,
@@ -99,7 +100,7 @@ type StageInputs = Readonly<{
   updateTargetSelections?: unknown;
   retainEffectSource?: SourceInputs['retainEffectSource'];
   retainEffectDependency?: SourceInputs['retainEffectDependency'];
-  retainEffectCapture?(wire: string): void;
+  retainEffectCapture?(wire: string, claims: readonly EffectDispatchClaim[]): void;
   own(sourceSet: SourceSet): void; ownInputs: BaseCapture['ownInputs'];
   ownChildren: BaseCapture['ownChildren']; assertCurrent?: RowOptions['assertCurrent'];
 }>;

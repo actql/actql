@@ -216,14 +216,21 @@ fn product_standard_local_account_id(value : String) -> Bool {
 }
 
 ///|
+pub fn client_local_product_account_is_standard(
+  account : @authorization.AdmittedAccountConfiguration,
+) -> Bool {
+  account.bootstrap_profile() ==
+  Some(@authorization.local_standard_profile_identity())
+}
+
+///|
 fn product_standard_bootstrap_account_matches_control(
   account : @authorization.AdmittedAccountConfiguration,
   principal : String,
   control_connection : String,
 ) -> Bool {
   product_standard_local_account_id(account.account_id()) &&
-  account.bootstrap_profile() ==
-  Some(@authorization.local_standard_profile_identity()) &&
+  client_local_product_account_is_standard(account) &&
   @authorization.evaluate_account(account, {
     principal,
     connection: control_connection,
@@ -284,6 +291,7 @@ fn client_local_product_named_installation_control(
     ConfiguredHost =>
       // The operator's Account is live. Its grants may change without a new
       // installation, including changing a submit grant to a refusal.
+      !client_local_product_account_is_standard(account) &&
       expected_connection == Some(connection) &&
       current_account is Some(current) &&
       current.account_id() == account.account_id()

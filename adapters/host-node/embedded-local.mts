@@ -4701,13 +4701,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               recordReconciliation() {
                 throw clientOperationError('ClientNodeValuesEffectSettlementUnavailable');
               },
-              retainEffectCapture(wire) {
+              retainEffectCapture(wire, claims) {
                 const bytes = Buffer.byteLength(wire, 'utf8');
                 if (bytes > local.publisher.view.privateEvidenceWireLimit() ||
                     !original.fundBody(encodeJournalWord64(BigInt(bytes), 'i64'))) {
                   throw clientOperationError('ClientEffectCheckpointEvidenceUnavailable');
                 }
-                waitingCapture = {body: Buffer.from(wire, 'utf8'), originals};
+                waitingCapture = {body: Buffer.from(wire, 'utf8'), originals, claims};
               },
               async retainEffectDependency({artifact, inputs, localResult, loan, maxBytes}) {
                 if (captured === undefined) throw clientOperationError('HostEffectResultPublicationUnavailable');

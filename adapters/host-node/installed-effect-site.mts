@@ -35,6 +35,7 @@ import type {openSqliteCheckpointJournal} from './sqlite-checkpoint-journal.mjs'
 import type {ControlWork} from './installed-effect-plan.mjs';
 import type {createInstalledRowEffect} from './installed-row-effect.mjs';
 import type {JournalEffectCapture} from './installed-row-effect-capture-stage.mjs';
+import type {EffectDispatchClaim} from './effect-physical-dispatch.mjs';
 
 type Awaitable<Value> = Value | PromiseLike<Value>;
 type Current = () => SynchronousRuntimeData;
@@ -138,7 +139,7 @@ type CapturedFacts = Facts & Readonly<{
   retainEffectResults?: import('./installed-row-effect-capture-entry.mjs').EffectResultRetention;
   retainEffectSource?: import('./effect-source-payload.mjs').EffectSourceRetention;
   retainEffectDependency?: import('./effect-source-payload.mjs').EffectDependencyRetention;
-  retainEffectCapture?(wire: string): void;
+  retainEffectCapture?(wire: string, claims: readonly EffectDispatchClaim[]): void;
   openComputation(ports: Readonly<{retainComputationOwner(owner: Physical): void}>):
     Awaitable<Opened | null | undefined>;
 }>;
@@ -732,7 +733,7 @@ export function createInstalledEffectSite({environmentWire,
         const gate = await authorization(facts, stage, async () => {
           facts.assertUpdateSelectionCurrent?.();
           if ('captureWire' in stage) {
-            facts.retainEffectCapture!(stage.captureWire);
+            facts.retainEffectCapture!(stage.captureWire, stage.apply.members.flatMap(member => member.claims));
             return;
           }
           // The approved continuation must be able to reconstruct exact

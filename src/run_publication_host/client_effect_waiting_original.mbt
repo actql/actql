@@ -42,6 +42,7 @@ pub fn[E] read_client_waiting_effect_original(
     resume_binding
     .map(binding => ExactResumeBinding(binding))
     .unwrap_or(NativeWaitingScope),
+    false,
   )
 }
 
@@ -56,6 +57,7 @@ fn[E] read_client_waiting_effect_original_with_binding(
   custody_lost : E,
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
   binding : ClientEffectWaitingBinding,
+  companion : Bool,
 ) -> Result[ClientEffectWaitingOriginal, E] {
   let original : Ref[
     (
@@ -106,13 +108,30 @@ fn[E] read_client_waiting_effect_original_with_binding(
           Err(issue) => return Err(issue)
           Ok(_) => ()
         }
-        guard decode_client_checkpoint_journal_row(wire, run.definition, {
-            max_wire_bytes: 65536,
-            max_nodes: 128,
-            max_depth: 16,
-          })
-          is Ok(checkpoint) &&
-          checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+        let load_entry = if companion {
+          Some(
+            client_effect_checkpoint_entry_reader(
+              row.key,
+              read,
+              fund,
+              custody_lost,
+            ),
+          )
+        } else {
+          None
+        }
+        let (checkpoint, _) = match
+          decode_client_checkpoint_journal_row_in_format(
+            wire,
+            run.definition,
+            client_effect_ledger_wire_limits(),
+            custody_lost,
+            load_entry,
+          ) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
+        guard checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
           checkpoint.artifact.checkpoint.phase == @checkpoint.Commit &&
           checkpoint.artifact.checkpoint.subject
           is @checkpoint.RunUnit(run_definition_cid~, ..) &&
@@ -161,7 +180,7 @@ fn[E] read_client_waiting_effect_original_with_binding(
     return Err(custody_lost)
   }
   match
-    confirm_client_empty_effect_ledger_witness(
+    confirm_client_unsent_effect_ledger_witness(
       run.request,
       run.definition,
       checkpoint,
@@ -266,6 +285,7 @@ fn[E] read_active_effect_waiting(
   custody_lost : E,
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
   binding : ClientEffectWaitingBinding,
+  companion~ : Bool = false,
 ) -> Result[ClientEffectWaitingOriginal, E] {
   read_client_waiting_effect_original_with_binding(
     namespace_id,
@@ -284,6 +304,7 @@ fn[E] read_active_effect_waiting(
     custody_lost,
     fund,
     binding,
+    companion,
   )
 }
 
@@ -570,10 +591,18 @@ pub fn[E] read_client_effect_checkpoint_original(
     return Err(custody_lost)
   }
   if state is ActiveCheckpointLocator && row.revision == waiting_revision {
-    guard !compact_run else { return Err(custody_lost) }
     return read_active_effect_waiting(
-      namespace_id, authority_scope_cid, store_binding, locator, row, run, read,
-      custody_lost, fund, waiting_binding,
+      namespace_id,
+      authority_scope_cid,
+      store_binding,
+      locator,
+      row,
+      run,
+      read,
+      custody_lost,
+      fund,
+      waiting_binding,
+      companion=compact_run,
     ).map(original => Some(PendingEffect(original)))
   }
   let (checkpoint_wire, current) = match state {

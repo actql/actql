@@ -94,18 +94,23 @@ export function openOrdinaryValuesState(root: string, native: unknown, publicati
   return openSelectedOrdinaryValuesState(root, native, publicationOwner, 'retained');
 }
 
-export function openFreshOrdinaryValuesState(root: string, native: unknown, publicationOwner: object) {
-  return openSelectedOrdinaryValuesState(root, native, publicationOwner, 'fresh');
+export function openFreshOrdinaryValuesState(root: string, native: unknown, publicationOwner: object,
+    emptyState?: LocalSqliteFileIdentity) {
+  return openSelectedOrdinaryValuesState(root, native, publicationOwner, 'fresh', emptyState);
 }
 
 function openSelectedOrdinaryValuesState(root: string, native: unknown, publicationOwner: object,
-  kind: 'fresh' | 'retained') {
+  kind: 'fresh' | 'retained', emptyState?: LocalSqliteFileIdentity) {
   assertOriginalPreparedLocalPublicationStoreOwnership(publicationOwner, join(root, 'publication'));
   const directory = join(root, localSqliteFormat.storeLocation.stateDirectory);
-  if (kind === 'fresh') mkdirSync(directory, {mode: 0o700});
-  const directoryStat = lstatSync(directory, {bigint: true, throwIfNoEntry: false});
-  if (directoryStat?.isDirectory() !== true) return fail();
-  const lease = openLocalSqliteStateDirectory(native, root, {device: directoryStat.dev, inode: directoryStat.ino});
+  let identity = emptyState;
+  if (identity === undefined) {
+    if (kind === 'fresh') mkdirSync(directory, {mode: 0o700});
+    const directoryStat = lstatSync(directory, {bigint: true, throwIfNoEntry: false});
+    if (directoryStat?.isDirectory() !== true) return fail();
+    identity = {device: directoryStat.dev, inode: directoryStat.ino};
+  }
+  const lease = openLocalSqliteStateDirectory(native, root, identity);
   const fields = {kind, root, identity: lease.identity, assertCurrent: lease.assertCurrent};
   let project: ProjectSource | undefined;
   let selectedAccount: JournalAccount | undefined;

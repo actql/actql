@@ -11,6 +11,7 @@ import {bindNodeModelCapturedInput, bindNodeModelRunEvidence, nodeEffectModelJou
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {encodeJournalWord64} from '../host-common/runtime-result-delivery-control.mjs';
 import type {NodeValuesSubmissionOriginal} from './client-submission.mjs';
+import type {EffectDispatchClaim} from './effect-physical-dispatch.mjs';
 import type {installNodeClientDispatchOwner} from './client-dispatch-owner.mjs';
 import type {openNodeValuesJournal} from './client-values-journal-bootstrap.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
@@ -56,7 +57,7 @@ type EffectCheckpointGate = Readonly<{
 }>;
 type EffectCheckpointReceipt = Readonly<{checkpointCid: string; checkpointId: string;
   runId: string; runState: WireRunState; runStateWire: string}>;
-type EffectCheckpointCapture = Readonly<{body: Uint8Array; originals: readonly Readonly<{
+type EffectCheckpointCapture = Readonly<{body: Uint8Array; claims: readonly EffectDispatchClaim[]; originals: readonly Readonly<{
   namespace_name: string; row: Readonly<{key: string; revision: bigint; body: Uint8Array}>;
 }>[]}>;
 type PersistEffectCheckpoint = (input: EffectCheckpointGate, continuation: string, review: unknown,

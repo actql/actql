@@ -278,8 +278,9 @@ pub fn client_select_node_local_account_subject(
 ] {
   let (configured, profile) = match (connection, account) {
     (None, None) => (None, @publication_host.StandardLocal)
-    (Some(connection), Some({ state: @authorization.Admitted(account), .. })) =>
-      (Some((connection, account)), @publication_host.ConfiguredHost)
+    (Some(connection), Some({ state: @authorization.Admitted(account), .. })) if !@publication_host.client_local_product_account_is_standard(
+        account,
+      ) => (Some((connection, account)), @publication_host.ConfiguredHost)
     _ => return Err(UnsupportedAsset)
   }
   Ok(({ principal, configured, }, profile.source_file_byte_limit()))

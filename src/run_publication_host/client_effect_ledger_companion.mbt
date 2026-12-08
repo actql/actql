@@ -27,6 +27,22 @@ pub fn client_effect_ledger_entry_key(
 }
 
 ///|
+fn client_effect_ledger_entry_mutation(
+  scope : String,
+  checkpoint : String,
+  entry : @effect.EffectLedgerEntry,
+) -> ClientJournalPhysicalMutation {
+  {
+    target: {
+      namespace_name: CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE,
+      key: client_effect_ledger_entry_key(scope, checkpoint, entry.cid),
+    },
+    expected_revision: None,
+    body: @utf8.encode(entry.wire),
+  }
+}
+
+///|
 /// Admit the borrowed body's exact original identity after the Store read.
 pub fn admit_client_effect_ledger_entry_original(
   body : Bytes,

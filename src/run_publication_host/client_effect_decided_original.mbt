@@ -143,7 +143,7 @@ pub fn[E] observe_client_decided_effect_checkpoint(
     if revisions_since_waiting != 1L {
       return Err(custody_lost)
     }
-    confirm_client_empty_effect_ledger_witness(
+    confirm_client_unsent_effect_ledger_witness(
       request,
       run.definition,
       checkpoint,

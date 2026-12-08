@@ -41,11 +41,14 @@ pub fn ReadRows::read_pending_checkpoints(
   self
   .record_reader()
   .read_linked_page(page.namespace_name, page.after_key, page.count, fund)
-  .map(linked => {
+  .bind(linked => {
     let entries : Array[@publication_host.ClientCheckpointPendingRow] = []
     let mut owner_start = 0
     while owner_start < linked.length() {
       let first = linked[owner_start]
+      guard first.pointer is Some(pointer) else {
+        return Err(@sqlite_scope.PointChanged)
+      }
       let rows : Array[@publication_host.ClientJournalPhysicalExactRow] = []
       while owner_start < linked.length() &&
             linked[owner_start].key == first.key {
@@ -61,15 +64,11 @@ pub fn ReadRows::read_pending_checkpoints(
         owner_start += 1
       }
       entries.push({
-        order: {
-          key: first.key,
-          revision: first.revision,
-          body: first.pointer,
-        },
+        order: { key: first.key, revision: first.revision, body: pointer, },
         originals: FixedArray::from_array(rows),
       })
     }
-    FixedArray::from_array(entries)
+    Ok(FixedArray::from_array(entries))
   })
 }
 

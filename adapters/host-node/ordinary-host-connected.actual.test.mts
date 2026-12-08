@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test, {type TestContext} from 'node:test';
 import {chmod, mkdir, mkdtemp, readdir, readFile, writeFile, rename, rm, stat, symlink} from 'node:fs/promises';
+import {writeFileSync} from 'node:fs';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
@@ -492,6 +493,50 @@ test('ordinary configured Local can save and reopen a Run after first startup re
   assert(!entriesAfterRefusal.includes('state'));
 });
 
+test('ordinary configured Local resumes initial setup after the empty State directory was created', async t => {
+  const {directory, open} = await configuredLocal(t);
+  const state = join(directory, localSqliteCombinedFormat.storeLocation.stateDirectory);
+  const interrupted = prepareOrdinaryHostJournal({host: {}, installation: {root: directory}, generation: {}});
+  try {
+    assert.equal(await interrupted.prepareCanonicalRoot(), 'fresh');
+    await mkdir(state, {mode: 0o700});
+  } finally {assert.equal((await interrupted.close()).pending, false);}
+  const original = await stat(state, {bigint: true});
+  const client = await open();
+  let ref;
+  try {
+    const run = await client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+    assert.equal((await run.wait()).status, 'succeeded');
+    ref = structuredClone(run.ref);
+  } finally {await client.close();}
+  const resumed = await stat(state, {bigint: true});
+  assert.deepEqual([resumed.dev, resumed.ino], [original.dev, original.ino]);
+  const reopened = await open();
+  try {
+    assert.deepEqual(await (await reopened.attach(ref)).result('answer').all(), [{id: 19}]);
+  } finally {await reopened.close();}
+});
+
+test('ordinary configured Local refuses a standard root with a matching Account id and connection', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'actql-standard-root-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const options = {mode: 'local', owner: 'local'} as const;
+  const standard = await connectEmbeddedLocal({...options, installation: {directory: root}});
+  await standard.close();
+  const {bootstrap, ...account} = JSON.parse(await readFile(join(root, 'source', 'account.json'), 'utf8'));
+  assert.ok(bootstrap);
+  const {connection: siteKey} = JSON.parse(await readFile(join(root, 'source', 'sdk-read.json'), 'utf8'));
+  await assert.rejects(connectEmbeddedLocal({...options, installation: {directory: root,
+    authorization: {accountConfiguration: canonicalJson(account), siteKey}}}), error => {
+    const failure = describeFailure(error);
+    assert.equal(failure?.code, 'InstalledHostJournalCleanupPending');
+    assert.equal(failure?.cause?.code, 'MoonBitHostFailure');
+    return true;
+  });
+  const reopened = await connectEmbeddedLocal({...options, installation: {directory: root}});
+  await reopened.close();
+});
+
 test('ordinary configured Local refuses changed Account bytes while the Host is open', async t => {
   const {open, writeAccount} = await configuredLocal(t);
   const first = await open();
@@ -551,6 +596,44 @@ test('ordinary configured Local refuses a submission without the installed write
       return true;
     });
   } finally {await client.close();}
+});
+
+test('ordinary configured Local refuses publication when its submitted write grant is withdrawn', async t => {
+  const {accountConfig, directory, open} = await configuredLocal(t);
+  const originalAccount = await readFile(accountConfig, 'utf8');
+  const account = JSON.parse(originalAccount);
+  const withoutWrite = canonicalJson({...account, entries: account.entries.filter(
+    (entry: {entry_id: string}) => entry.entry_id !== 'execute')});
+  const exec = DatabaseSync.prototype.exec;
+  let phase: 'opening' | 'publishing' | 'revoked' = 'opening';
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+    const result = exec.call(this, sql);
+    if (phase === 'publishing' && sql === 'COMMIT' && this.prepare(
+      "SELECT 1 FROM actql_records WHERE namespace = 'publication_payload' AND " +
+      "json_extract(CAST(body AS TEXT), '$.state') = 'sealed' LIMIT 1",
+    ).get() !== undefined) {
+      writeFileSync(accountConfig, withoutWrite);
+      phase = 'revoked';
+    }
+    return result;
+  });
+  const client = await open();
+  phase = 'publishing';
+  try {
+    const run = await client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+    const state = await run.wait();
+    assert.equal(phase, 'revoked');
+    assert.equal(state.status, 'needs_reconciliation');
+    assert.equal(state.result_available, false);
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const database = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+    try {
+      assert.equal(database.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'public_index'").get()?.count, 0);
+    } finally {database.close();}
+  } finally {
+    await writeFile(accountConfig, originalAccount);
+    await client.close();
+  }
 });
 
 async function accountFixture(retainedRoot?: string) {
@@ -1200,9 +1283,38 @@ test('ordinary actual Mock Host signs the original Quickstart Checkpoint after r
     const checkpoint = state.checkpoint;
     assert.ok(checkpoint && typeof checkpoint.id === 'string');
     assert.equal(await readFile('mock/data.json', 'utf8'), before);
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const journalPath = join('.actql', stateDirectory, journalDatabaseFile);
+    const effectLedger = (database: DatabaseSync) => database.prepare(
+      'SELECT record_key, revision, body FROM actql_records WHERE namespace = ? ORDER BY record_key',
+    ).all('client_effect_ledger_entries');
+    const waitingStore = new DatabaseSync(journalPath, {readOnly: true});
+    const prepared = (() => {
+      try {
+        const rows = effectLedger(waitingStore);
+        const entries = rows.map(row => ({
+          key: row.record_key as string,
+          revision: row.revision,
+          entry: JSON.parse(Buffer.from(row.body as Uint8Array).toString('utf8')) as Readonly<{
+            state: string; attempt_sequence: number; self_cid: string; canonical_request_cid: string;
+          }>,
+        }));
+        assert.equal(entries.length, 2);
+        assert.equal(new Set(entries.map(({entry}) => entry.canonical_request_cid)).size, 2);
+        for (const {key, revision, entry} of entries) {
+          assert.equal(key.split('/')[1], checkpoint.checkpoint_cid);
+          assert.equal(key.split('/')[2], entry.self_cid);
+          assert.equal(revision, 0);
+          assert.equal(entry.state, 'prepared');
+          assert.equal(entry.attempt_sequence, 0);
+        }
+        return rows;
+      } finally {waitingStore.close();}
+    })();
     const page = await client.checkpoints({checkpointId: checkpoint.id});
     assert.equal(page.items.length, 1);
     assert.equal(page.items[0].checkpointCid, checkpoint.checkpoint_cid);
+    assert.deepEqual((await client.checkpoints()).items, page.items);
     const review = await client.reviewCheckpoint(page.items[0]);
     const body: {version: unknown; displayed_rows: {target_row_identity: string}[]; encryption_required: unknown} =
       JSON.parse(Buffer.from(review.bytes).toString('utf8'));
@@ -1224,8 +1336,9 @@ test('ordinary actual Mock Host signs the original Quickstart Checkpoint after r
     assert.equal(approved.results[0].checkpointCid, checkpoint.checkpoint_cid);
     assert.equal(approved.results[0].status, 'committed');
     assert.equal(approved.results[0].decision, 'approved');
-    const db = new DatabaseSync(join('.actql', 'state', 'client.sqlite3'), {readOnly: true});
+    const db = new DatabaseSync(journalPath, {readOnly: true});
     try {
+      assert.deepEqual(effectLedger(db), prepared);
       const readSigningRevision = db.prepare("SELECT revision FROM actql_records WHERE namespace = 'client_local_signing' AND record_key = ?");
       const signing = readSigningRevision.get(checkpoint.checkpoint_cid);
       assert.ok(signing);

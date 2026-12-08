@@ -32,7 +32,7 @@ pub type SqliteError
 pub struct SqliteLinkedPageRow {
   key : String
   revision : Int64
-  pointer : Bytes
+  pointer : Bytes?
   owner_namespace : String
   owner_key : String
   owner_revision : Int64

@@ -706,6 +706,8 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
   if !effect_ledger.is_empty() {
     match resume_intent.map(value => value.state) {
       Some(@checkpoint.ResumeClaimed | @checkpoint.ResumeCompleted) => ()
+      _ if companion &&
+        effect_ledger.all(entry => entry.state is @effect.Prepared) => ()
       _ => return Err(invalid)
     }
   }

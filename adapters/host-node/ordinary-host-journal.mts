@@ -100,6 +100,12 @@ function requireDirectoryEntries(path: string, expected: readonly string[], opti
   } finally {entries.closeSync();}
 }
 
+function emptyDirectory(path: string) {
+  const entries = opendirSync(path, {bufferSize: 1});
+  try {return entries.readSync() === null;}
+  finally {entries.closeSync();}
+}
+
 function valuesPolicy(journal: ValuesJournal, moon: unknown) {
   return journal.withPublisherInstallation(moon, (_, policy) => {
     return policy ?? noAccountOriginal();
@@ -137,6 +143,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
   let valuesState: ValuesState | undefined, valuesStateAttempted = false, valuesStateUnknown = false;
   let valuesPublisherFlight: Promise<ValuesPublication> | undefined, valuesPublisher: ValuesPublication | undefined;
   let canonicalRootFlight: Promise<CanonicalRootAdmission> | undefined;
+  let emptyState: Parameters<typeof openFreshOrdinaryValuesState>[3];
   let valuesInstallationFlight: Promise<ValuesInstallation> | undefined;
   let privateEvidenceInitialization: object | undefined, privateEvidenceStatus: (() => unknown) | undefined;
   let publicationEvidence: PublicationEvidence | undefined;
@@ -324,7 +331,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
     valuesStateAttempted = true;
     try {
       const native = localProjectFilesystem();
-      valuesState = fresh ? openFreshOrdinaryValuesState(root, native, ownership)
+      valuesState = fresh ? openFreshOrdinaryValuesState(root, native, ownership, emptyState)
         : openOrdinaryValuesState(root, native, ownership);
       return valuesState;
     } catch (cause) {
@@ -365,7 +372,8 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
       return Promise.reject(new TypeError('ForeignInstalledHostJournal'));
     }
     canonicalRootFlight = Promise.resolve().then(async () => {
-      const directory = join(root, localSqliteFormat.storeLocation.stateDirectory);
+      const {stateDirectory} = localSqliteFormat.storeLocation;
+      const directory = join(root, stateDirectory);
       const beforeOwnership = lstatSync(directory, {bigint: true, throwIfNoEntry: false});
       if (beforeOwnership === undefined) {
         await rejectLegacyHostControlRoot(root);
@@ -374,14 +382,16 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
       await retainOwnership('canonical');
       current();
       const selected = lstatSync(directory, {bigint: true, throwIfNoEntry: false});
-      if (selected === undefined) {
+      if (selected !== undefined && !selected.isDirectory()) noAccountOriginal();
+      if (selected === undefined || emptyDirectory(directory)) {
         // A Mock installer can already hold its Account intent under the
         // same root even if it stopped before creating State.
-        requireDirectoryEntries(root, ['publication'], profile === 'mock' ? 'mock-account' : undefined);
+        requireDirectoryEntries(root, selected === undefined ? ['publication'] : ['publication', stateDirectory],
+          profile === 'mock' ? 'mock-account' : undefined);
         requireDirectoryEntries(join(root, 'publication'), ['owner', 'owner-lease']);
+        if (selected !== undefined) emptyState = {device: selected.dev, inode: selected.ino};
         return 'fresh';
       }
-      if (selected?.isDirectory() !== true) noAccountOriginal();
       return 'retained';
     });
     return canonicalRootFlight;
