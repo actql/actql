@@ -5130,7 +5130,7 @@ pub fn strategy_site_managed_candidate_fallback(Int32, FixedArray[Int32]) -> Int
 
 pub fn strategy_site_operation_available(@execution_site.SiteOperation) -> Bool
 
-pub fn strategy_site_plan_candidate(Int64?, Int64?, Bool, Bool, Bool, Int64?, FixedArray[Bool], FixedArray[Bool], FixedArray[Bool], FixedArray[Bool], FixedArray[Int64], FixedArray[Int64], FixedArray[Int64]) -> (Int32, Int64)
+pub fn strategy_site_plan_candidate(Int64?, Int64?, @execution_site.ExecutionSite, Int64, Int64, Bool, Bool, Int64?, FixedArray[Bool], FixedArray[Bool], FixedArray[Bool], FixedArray[Bool], FixedArray[Int64], FixedArray[Int64], FixedArray[Int64]) -> (Int32, Int64)
 
 pub fn strategy_site_prepare_holding_restoration(@execution_site.ExecutionSite, Int64) -> @execution_site.SiteHoldingRestoration?
 

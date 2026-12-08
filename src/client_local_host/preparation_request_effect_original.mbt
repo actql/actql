@@ -131,29 +131,6 @@ fn request_effect_material_purpose(purpose : String) -> (Int32, Bool)? {
 ///|
 
 ///|
-/// Quote the captured Task material writers and the existing first Run
-/// Definition, authorization, invocation and retention constructors.
-/// The downstream UTF-8/hash/chunk owner supplies its own separate quote.
-pub fn client_captured_task_material_body_capacity(
-  purpose : String,
-  bytes : Int32,
-  nodes : Int32,
-  depth : Int32,
-) -> (Int64, Int64)? {
-  match purpose {
-    "program" | "parameters" | "environment" | "run_materials" =>
-      request_effect_material_body_layout(bytes, nodes, depth, false, purpose~)
-    "run_materials_read"
-    | "retention_policy_read"
-    | "prepared_invocation_read"
-    | "run_authorization_read"
-    | "run_definition_read" =>
-      request_effect_material_body_layout(bytes, nodes, depth, true, purpose~)
-    _ => None
-  }
-}
-
-///|
 // Canonical emission borrows the already checked value. A nested wire reader
 // owns its duplicate decoded value until complete material admission returns.
 // Both routes use the existing parser/writer representation recipes, not a

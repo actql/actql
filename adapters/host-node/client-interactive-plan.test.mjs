@@ -388,7 +388,6 @@ for (const deferred of [false, true]) {
       clientProgramPrepareEffectFreeWithParameters() {return {prepared: checkedProgram};},
       clientProgramPreparationReady: outcome => outcome.prepared,
       clientProgramPreparationIssue() {}, clientProgramPreparationIssueCode() {},
-      clientProgramRequiresTaskCompilation: () => false,
     };
     const prepare = installNodeClientProgramPreparation({moon, environment,
       getFundedPreparation(value, selected) {
@@ -401,11 +400,13 @@ for (const deferred of [false, true]) {
         return {kind:'effect_free',prepared:checkedProgram,
           originalInputs:{environment:selected,parameters:undefined}};
       }});
-    const plan = installClientStaticPlan({moon, prepare, authorize: () => current,
-      control: {readCheckedClientStaticPlan(value) {
+    const plan = installClientStaticPlan({authorize: () => current,
+      async readOriginal(actual) {
+        const value = await prepare(actual);
+        prepare.assertOwned(value);
         assert.strictEqual(value, checkedProgram); compilations++;
         return JSON.stringify(mockView());
-      }}});
+      }});
     const ports = {authenticate: () => 'plan-test', authorizeConnection: () => current,
       negotiate: () => profile('local'), maxRowBytes: 65536, bindOwnedRequest};
     const installed = {...ports, plan};
@@ -438,35 +439,6 @@ test('static request owns the original input without a fabricated submission ide
     {maxNodes: 0}, {maxDepth: 65}, {parameters: []}]) {
     assert.equal(validClientBody('plan', {...request, ...change}), false);
   }
-});
-
-test('static service uses the same prepared owner and rechecks current access', async () => {
-  const prepared = {}, reads = [], owned = [];
-  let allowed = true;
-  const prepare = Object.assign(async () => prepared, {
-    assertOwned: value => {assert.equal(value, prepared); owned.push(value);},
-    kindOf: () => 'effect_free',
-  });
-  const service = installClientStaticPlan({prepare, authorize: () => allowed,
-    moon: {clientProgramRequiresTaskCompilation: value => {
-      assert.equal(value, prepared); return true;
-    }},
-    control: {readCheckedClientStaticPlan(value, kind, limits) {
-      assert.equal(value, prepared); assert.equal(kind, 'tasks');
-      assert.equal(limits.maxWireBytes, 65536); reads.push(value);
-      return JSON.stringify(mockView());
-    }}});
-  assert.deepEqual(await service(request), mockView());
-  assert.equal(owned.length, 1); assert.equal(reads.length, 1);
-  allowed = false;
-  await assert.rejects(service(request), {code: 'ClientConnectionDenied'});
-  assert.equal(reads.length, 1);
-  allowed = true;
-  const revoked = installClientStaticPlan({prepare,
-    authorize: () => allowed,
-    moon: {clientProgramRequiresTaskCompilation: () => false},
-    control: {readCheckedClientStaticPlan() {allowed = false; return JSON.stringify(mockView());}}});
-  await assert.rejects(revoked(request), {code: 'ClientConnectionDenied'});
 });
 
 for (const mode of ['local', 'http-loopback']) {
@@ -541,40 +513,38 @@ for (const mode of ['local', 'http-loopback']) {
   });
 }
 
-test('static Effect service rejects a component-only response and post-read current revocation', async () => {
+test('static plan rejects an incomplete Effect envelope and post-read current revocation', async () => {
   const {effectfulStaticPlan} = await import('../../scripts/fixtures/effectful-static-plan-vectors.mjs');
-  const original = {}, prepare = Object.assign(() => original, {
-    kindOf: () => 'effectful', assertOwned: actual => assert.equal(actual, original),
-  });
-  let current = true, componentOnly = true;
-  const service = installClientStaticPlan({prepare, authorize: () => current,
-    moon: {clientProgramRequiresTaskCompilation() {assert.fail('wrong original type');}},
-    control: {readCheckedClientStaticPlan(actual, kind) {
-      assert.equal(actual, original); assert.equal(kind, 'effects');
-      if (componentOnly) return JSON.stringify(effectfulStaticPlan.computation.plan_view);
+  let current = true, complete = false;
+  const service = installClientStaticPlan({authorize: () => current,
+    readOriginal(actual) {
+      assert.strictEqual(actual, request);
+      if (!complete) return JSON.stringify({...effectfulStaticPlan, computation: undefined});
       current = false;
       return JSON.stringify(effectfulStaticPlan);
-    }}});
+    }});
   await assert.rejects(service(request), {message: 'InvalidClientHostPlanView'});
-  componentOnly = false;
+  complete = true;
   await assert.rejects(service(request), {code: 'ClientConnectionDenied'});
 });
 
-test('installed static service reads its held original and never re-enters raw preparation or compilation', async () => {
+test('installed static service requires its original reader and rechecks current access', async () => {
   let current = true, reads = 0;
-  const unreachable = () => assert.fail('No second preparation/compiler for an original read');
-  const prepare = Object.assign(unreachable, {assertOwned: unreachable, kindOf: unreachable});
-  const service = installClientStaticPlan({moon: {clientProgramRequiresTaskCompilation: unreachable},
-    control: {readCheckedClientStaticPlan: unreachable}, prepare,
-    authorize: () => current,
-    async readOriginal(actual) {assert.strictEqual(actual, request); reads++; return JSON.stringify(mockView());}});
+  assert.throws(() => installClientStaticPlan({authorize: () => true}),
+    {message: 'InvalidClientStaticPlanInstallation'});
+  const service = installClientStaticPlan({authorize: () => current,
+    async readOriginal(actual) {
+      assert.strictEqual(actual, request);
+      assert.equal(actual.maxWireBytes, 65536);
+      reads++;
+      return JSON.stringify(mockView());
+    }});
   assert.deepEqual(await service(request), mockView()); assert.equal(reads, 1);
   current = false;
   await assert.rejects(service(request), {code: 'ClientConnectionDenied'});
   assert.equal(reads, 1);
   current = true;
-  const revoked = installClientStaticPlan({moon: {clientProgramRequiresTaskCompilation: unreachable},
-    control: {readCheckedClientStaticPlan: unreachable}, prepare, authorize: () => current,
+  const revoked = installClientStaticPlan({authorize: () => current,
     async readOriginal() {current = false; return JSON.stringify(mockView());}});
   await assert.rejects(revoked(request), {code: 'ClientConnectionDenied'});
 });
@@ -585,14 +555,11 @@ for (const mode of ['local', 'http-loopback']) {
     let account = true, originalCurrent = true, acquired = true, loss;
     let acquiredChecks = 0, checkedPlans = 0, sourceStarts = 0, successfulPlanReplies = 0;
     const selected = new WeakSet();
-    const unreachable = () => assert.fail('The installed original owns static preparation');
-    const prepare = Object.assign(unreachable, {assertOwned: unreachable, kindOf: unreachable});
     const revoke = () => {
       if (loss === 'account') account = false;
       if (loss === 'original') originalCurrent = false;
     };
-    const plan = installClientStaticPlan({moon: {clientProgramRequiresTaskCompilation: unreachable},
-      control: {readCheckedClientStaticPlan: unreachable}, prepare,
+    const plan = installClientStaticPlan({
       async authorize(actual) {
         if (mode === 'local' && selected.has(actual)) queueMicrotask(revoke);
         return true;
