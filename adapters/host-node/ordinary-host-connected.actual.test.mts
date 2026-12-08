@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test, {type TestContext} from 'node:test';
+import fs, {writeFileSync} from 'node:fs';
 import {chmod, mkdir, mkdtemp, readdir, readFile, writeFile, rename, rm, stat, symlink} from 'node:fs/promises';
-import {writeFileSync} from 'node:fs';
+import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
@@ -666,6 +667,27 @@ test('ordinary configured Local refuses a submission without the installed write
       return true;
     });
   } finally {await client.close();}
+});
+
+test('ordinary configured Local bounds Account reads from submission through wait', async t => {
+  const {accountConfig, open} = await configuredLocal(t);
+  const client = await open();
+  let reads = 0;
+  const openSync = fs.openSync;
+  const observed = t.mock.method(fs, 'openSync', (...args: Parameters<typeof openSync>) => {
+    if (args[0] === accountConfig) reads++;
+    return openSync(...args);
+  });
+  syncBuiltinESMExports();
+  try {
+    const run = await client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+    assert.equal((await run.wait()).status, 'succeeded');
+    assert.equal(reads, 15);
+  } finally {
+    observed.mock.restore();
+    syncBuiltinESMExports();
+    await client.close();
+  }
 });
 
 test('ordinary configured Local refuses publication when its submitted write grant is withdrawn', async t => {
