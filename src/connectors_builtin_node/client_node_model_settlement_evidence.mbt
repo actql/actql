@@ -122,6 +122,27 @@ fn read_node_model_evidence_bytes(
   cover : (Int64) -> Bool,
   extent~ : @publication.PrivateEvidenceExtent = @publication.EvidenceLeaf,
 ) -> Bytes? {
+  read_node_private_evidence_bytes(
+    rows,
+    { namespace_name: model_evidence_namespace, key, },
+    model_evidence_reservation_key(key),
+    aad,
+    storage,
+    cover,
+    extent~,
+  )
+}
+
+///|
+fn read_node_private_evidence_bytes(
+  rows : @node_journal.ReadRows,
+  original : @publication_host.ClientJournalPhysicalKey,
+  reservation_key : String,
+  aad : Bytes,
+  storage : ClientNodeModelEvidenceStorage,
+  cover : (Int64) -> Bool,
+  extent~ : @publication.PrivateEvidenceExtent = @publication.EvidenceLeaf,
+) -> Bytes? {
   let maximum = @publication.private_evidence_record_bytes(
       extent.limit(),
       extent~,
@@ -133,12 +154,12 @@ fn read_node_model_evidence_bytes(
     extent => cover(7L * extent + 512L),
     None,
   )
-  guard read.point(model_evidence_namespace, key, maximum.to_int64())
+  guard read.point(original.namespace_name, original.key, maximum.to_int64())
     is Ok(Some(row)) &&
     row.revision == 0L &&
     observe_node_model_scope(rows, {
       namespace_name: model_evidence_quota,
-      key: model_evidence_reservation_key(key),
+      key: reservation_key,
     })
     is Some(reservation) &&
     reservation.bytes == row.body.length().to_int64() &&

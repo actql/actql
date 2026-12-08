@@ -107,6 +107,20 @@ pub fn client_commit_node_effect_first_write(
 }
 
 ///|
+fn effect_checkpoint_continuation_key(
+  checkpoint_cid : String,
+) -> @publication_host.ClientJournalPhysicalKey {
+  { namespace_name: "effect_continuation_custody", key: checkpoint_cid, }
+}
+
+///|
+fn effect_checkpoint_continuation_reservation(
+  checkpoint_cid : String,
+) -> String {
+  "effect-continuation:" + checkpoint_cid
+}
+
+///|
 /// Commit the original waiting Run and indexes from the acknowledged physical
 /// claim. The common plan guards the exact Run, and this loan also guards its
 /// execution receipt, without copying the original Run out of SQLite again.
@@ -220,18 +234,16 @@ pub fn client_commit_node_effect_waiting(
         )
         return None
       }
+      let holding_key = effect_checkpoint_continuation_key(checkpoint_cid)
       insert_node_delivery_reservation(
         rows,
         model_evidence_quota,
-        "effect-continuation:" + checkpoint_cid,
+        effect_checkpoint_continuation_reservation(checkpoint_cid),
         extent.to_int64(),
         1L,
       )
       let holding : @publication_host.ClientJournalPhysicalMutation = {
-        target: {
-          namespace_name: "effect_continuation_custody",
-          key: checkpoint_cid,
-        },
+        target: holding_key,
         expected_revision: None,
         body: envelope,
       }
@@ -773,15 +785,16 @@ fn read_node_effect_resume_original(
 }
 
 ///|
-/// Read the current claimed Run in its existing physical Journal.
+/// Read the claimed Run and its own authenticated continuation in one loan.
 #export_name("clientAdmitNodeEffectResume")
 pub fn client_admit_node_effect_resume(
   journal : @node_journal.Journal,
   input : ClientNodeEffectResumeAdmissionInput,
   access : ClientNodeEffectJournalAccess,
+  storage : ClientNodeModelEvidenceStorage,
   clock : () -> Int64,
 ) -> Result[
-  @publication_host.ClientEffectResumeAdmission,
+  (@publication_host.ClientEffectResumeAdmission, Bytes),
   ClientNodeEffectResolutionIssue,
 ] {
   journal
@@ -791,6 +804,27 @@ pub fn client_admit_node_effect_resume(
       selected
       .admit_resume(input.intent_id, input.claim, input.resume_binding, clock())
       .map_err(issue => ResumeAdmission(issue))
+      .bind(admission => {
+        let checkpoint = selected.checkpoint.artifact
+        let cid = checkpoint.checkpoint_cid
+        guard @publication.private_evidence_aad(
+            "continuation_record",
+            checkpoint.checkpoint.continuation_state_cid,
+          )
+          is Some(aad) &&
+          read_node_private_evidence_bytes(
+            rows,
+            effect_checkpoint_continuation_key(cid),
+            effect_checkpoint_continuation_reservation(cid),
+            aad,
+            storage,
+            storage.fund,
+          )
+          is Some(continuation) else {
+          return Err(Changed)
+        }
+        Ok((admission, continuation))
+      })
     })
   })
   .map_err(cause => Loan(cause))
