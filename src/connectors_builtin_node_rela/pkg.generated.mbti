@@ -3444,6 +3444,8 @@ pub fn client_project_profile_selected_name(@run_publication_host.ClientProjectP
 
 pub fn client_publication_capacity_fits(FixedArray[Int64]) -> Bool
 
+pub fn client_read_effect_create_checks(String, Bool, Bool, Bool, String, Int32, Int32, () -> @js_async.Promise[JsEffectCreateCheckValue], (JsEffectCreateCheckValue, Int32) -> @js_async.Promise[JsEffectCreateCheckValue], (JsEffectCreateCheckValue, String, Int32) -> @js_async.Promise[JsEffectCreateCheckValue]) -> @js_async.Promise[JsEffectCreateCheckValue]
+
 pub fn client_recover_effect_response_projection(JsEffectSettlementValue, () -> Bool, () -> Unit, () -> JsEffectSettlementValue) -> JsEffectSettlementValue
 
 pub fn client_run_control_observation(Int32, Bool, Bool, Bool, Bool) -> String raise ClientProgramRunStateIssue
@@ -5441,6 +5443,9 @@ pub type JsEffectCommitRow
 
 #external
 pub type JsEffectCommitScopes
+
+#external
+pub type JsEffectCreateCheckValue
 
 #external
 pub type JsEffectPreviewOrder
