@@ -83,7 +83,9 @@ class RemoteScopedComposition(unittest.TestCase):
         bootstrap = next(step for step in commands
                          if './src/platform_native/host_bootstrap/bootstrap_stub.c' in step)
         for selection in ('-DACTQL_NATIVE_COMMAND_STANDARD_MEMORY=1', '-UACTQL_NATIVE_COMMAND_STANDARD_MEMORY',
-                          '-DACTQL_FILE_NATIVE_READ_CUSTODY', '-UACTQL_FILE_NATIVE_READ_CUSTODY'):
+                          '-DACTQL_FILE_NATIVE_READ_CUSTODY', '-UACTQL_FILE_NATIVE_READ_CUSTODY',
+                          '-DACTQL_SQLITE_NATIVE_READ_CUSTODY', '-UACTQL_SQLITE_NATIVE_READ_CUSTODY',
+                          '-DACTQL_CRYPTO_NATIVE_READ_CUSTODY', '-UACTQL_CRYPTO_NATIVE_READ_CUSTODY'):
             with self.subTest(selection=selection), self.assertRaisesRegex(ValueError, 'selected by the producer'):
                 bootstrap.append(selection)
                 try:
@@ -114,14 +116,22 @@ class RemoteScopedComposition(unittest.TestCase):
                 MODULE.resident_initial_control_header(self.source, path)
 
     def test_resident_uses_stock_runtime_and_one_original_provider(self):
-        filesystem = './src/platform_native/filesystem/filesystem_stub.c'
-        compile_filesystem = ['/usr/bin/cc', '-o', str(self.emission / 'filesystem.o'),
-                              '-I$MOON_HOME/include', '-c', filesystem]
-        planned = self.plan([*self.commands[:-1], compile_filesystem, self.commands[-1]])
+        custody_sources = {
+            'ACTQL_FILE_NATIVE_READ_CUSTODY': './src/platform_native/filesystem/filesystem_stub.c',
+            'ACTQL_SQLITE_NATIVE_READ_CUSTODY': './src/platform_native/sqlite/sqlite_stub.c',
+            'ACTQL_CRYPTO_NATIVE_READ_CUSTODY': './src/platform_native/signature/signature_stub.c',
+        }
+        compile_custody = [
+            ['/usr/bin/cc', '-o', str(self.emission / (Path(source).stem + '.o')),
+             '-I$MOON_HOME/include', '-c', source]
+            for source in custody_sources.values()
+        ]
+        planned = self.plan([*self.commands[:-1], *compile_custody, self.commands[-1]])
         c = [p for p in planned if p[0] == str(self.clang)]
-        file_custody = [step for step in c if '-DACTQL_FILE_NATIVE_READ_CUSTODY' in step]
-        self.assertEqual(len(file_custody), 1)
-        self.assertIn(filesystem, file_custody[0])
+        for define, source in custody_sources.items():
+            selected = [step for step in c if '-D' + define in step]
+            self.assertEqual(len(selected), 1)
+            self.assertIn(source, selected[0])
         provider = [step for step in c if '-DACTQL_NATIVE_COMMAND_STANDARD_MEMORY' in step]
         self.assertEqual(len(provider), 1)
         self.assertIn('./src/platform_native/host_bootstrap/bootstrap_stub.c', provider[0])

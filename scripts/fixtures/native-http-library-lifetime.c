@@ -43,6 +43,14 @@ extern void *actql_native_filesystem_acquire_current_root(moonbit_bytes_t, int32
 extern void *actql_native_filesystem_acquisition_root(void *);
 extern int32_t actql_native_filesystem_root_ready(void *);
 extern int32_t actql_native_filesystem_root_close_dispatch(void *);
+extern void *actql_native_crypto_component_load(moonbit_bytes_t, int32_t, int64_t, int32_t);
+extern bool actql_native_crypto_component_ready(void *);
+extern int32_t actql_native_crypto_component_close(void *);
+#ifdef ACTQL_SQLITE_NATIVE_READ_CUSTODY
+extern void *actql_native_sqlite_load_current_component(moonbit_bytes_t, int32_t, int32_t, int64_t);
+extern int32_t actql_native_sqlite_library_close_checked(void *);
+extern int32_t actql_native_sqlite_library_ready(void *);
+#endif
 
 static void original_read_identity(const char *image) {
   const unsigned char recipe[32] = {1};
@@ -76,6 +84,14 @@ static void original_read_identity(const char *image) {
   void *file_root = actql_native_filesystem_acquisition_root(root_acquisition);
   assert(actql_native_filesystem_root_ready(file_root));
   moonbit_decref(root_acquisition);
+  void *crypto = actql_native_crypto_component_load(path, (int32_t)strlen(image), 4096, 256);
+  assert(crypto && !actql_native_crypto_component_ready(crypto));
+#ifdef ACTQL_SQLITE_NATIVE_READ_CUSTODY
+  // This module has no SQLite bind symbol. Its loader reference still belongs
+  // to the Read that attempted to load it and needs explicit retirement.
+  void *sqlite = actql_native_sqlite_load_current_component(path, (int32_t)strlen(image), 256, 4096);
+  assert(sqlite && !actql_native_sqlite_library_ready(sqlite));
+#endif
   actql_native_http_library *library = actql_native_http_load_library_with_custody(path, (int32_t)strlen(image), 256);
   assert(actql_native_http_library_ready(library));
   actql_native_http_client *client = child(library);
@@ -83,6 +99,10 @@ static void original_read_identity(const char *image) {
   assert(actql_bootstrap_leave_read_context(domain[0]) == 0);
   assert(actql_bootstrap_enter_read_context(domain[1]) == 0);
   assert(actql_native_filesystem_root_close_dispatch(file_root) == -1);
+  assert(actql_native_crypto_component_close(crypto) == 2);
+#ifdef ACTQL_SQLITE_NATIVE_READ_CUSTODY
+  assert(!actql_native_sqlite_library_close_checked(sqlite));
+#endif
   assert(actql_native_filesystem_root_ready(file_root));
   assert(!actql_native_http_library_ready(library));
   const char *target = "https://example.invalid/fixture";
@@ -101,7 +121,11 @@ static void original_read_identity(const char *image) {
   assert(Moonbit_rc_count(Moonbit_object_header(domain[0])) == 2);
   int64_t snapshot[16] = {0};
   assert(actql_bootstrap_read_cleanup_snapshot(domain[0], snapshot, 16) == 0);
-  assert(snapshot[0] == 3); // The bootstrap Read, File Root, and HTTP Library.
+#ifdef ACTQL_SQLITE_NATIVE_READ_CUSTODY
+  assert(snapshot[0] == 5); // Bootstrap Read, File Root, and three component references.
+#else
+  assert(snapshot[0] == 4); // Bootstrap Read, File Root, HTTP Library, and Crypto component.
+#endif
   // Reenter the same original for cleanup. The pending close must retain the
   // old Library while refusing to acquire a replacement loader reference.
   assert(actql_bootstrap_enter_read_context(domain[0]) == 0);
@@ -114,9 +138,21 @@ static void original_read_identity(const char *image) {
   assert(actql_native_http_library_close_checked(library) == 0);
   memset(snapshot, 0, sizeof(snapshot));
   assert(actql_bootstrap_read_cleanup_snapshot(domain[0], snapshot, 16) == 0);
-  assert(snapshot[0] == 2);
+#ifdef ACTQL_SQLITE_NATIVE_READ_CUSTODY
+  assert(snapshot[0] == 4);
+#else
+  assert(snapshot[0] == 3);
+#endif
   assert(actql_bootstrap_close_read_context(domain[0]) == ACTQL_OWNED_BUSY);
   assert(actql_bootstrap_enter_read_context(domain[0]) == 0);
+  assert(actql_native_crypto_component_close(crypto) == 0);
+  assert(actql_native_crypto_component_close(crypto) == 0);
+  moonbit_decref(crypto);
+#ifdef ACTQL_SQLITE_NATIVE_READ_CUSTODY
+  assert(actql_native_sqlite_library_close_checked(sqlite));
+  assert(actql_native_sqlite_library_close_checked(sqlite));
+  moonbit_decref(sqlite);
+#endif
   assert(actql_native_filesystem_root_close_dispatch(file_root) == 0);
   moonbit_decref(file_root);
   assert(actql_bootstrap_leave_read_context(domain[0]) == 0);

@@ -29,8 +29,20 @@ test('actual HTTP loader separates absent TLS from unknown or advertised TLS deb
     join(process.env.MOON_HOME, 'lib/runtime/runtime.c'),
     ...(process.platform === 'linux' ? ['-ldl', '-lm'] : [])];
   compile([...loaderInputs, '-o', executable]);
+  const sqliteHeaders = process.env.ACTQL_TEST_SQLITE_HEADER_DIR;
+  const sqliteInputs: string[] = [];
+  if (sqliteHeaders !== undefined) {
+    const sqliteObject = join(scratch, 'sqlite.o');
+    const sqliteCustody = '-DACTQL_SQLITE_NATIVE_READ_CUSTODY';
+    compile(['-Wno-unused-parameter', '-D_GNU_SOURCE', '-DACTQL_SCOPED_READ_ALLOCATOR', sqliteCustody,
+      '-I', join(process.env.MOON_HOME, 'include'), '-I', sqliteHeaders,
+      '-c', join(root, 'src/platform_native/sqlite/sqlite_stub.c'), '-o', sqliteObject]);
+    sqliteInputs.push(sqliteCustody, sqliteObject);
+  }
   compile([...loaderInputs, '-DACTQL_HTTP_SCOPED_LIFETIME_TEST', '-I', provider,
-    '-DACTQL_SCOPED_READ_ALLOCATOR', '-DACTQL_FILE_NATIVE_READ_CUSTODY', '-I', scratch, '-o', scopedExecutable]);
+    '-DACTQL_SCOPED_READ_ALLOCATOR', '-DACTQL_FILE_NATIVE_READ_CUSTODY', '-DACTQL_CRYPTO_NATIVE_READ_CUSTODY',
+    '-I', scratch, join(root, 'src/platform_native/signature/signature_stub.c'), ...sqliteInputs,
+    '-o', scopedExecutable]);
   const titles = new Map([
     ['scoped-original-read', 'HTTP Library and Client reject a foreign Read and keep the original until TLS ACK'],
     ['tls-ack-retry', 'checked HTTP Library close holds its original TLS image until its ACK'],

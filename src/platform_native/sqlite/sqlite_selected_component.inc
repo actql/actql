@@ -62,8 +62,13 @@ int32_t actql_native_sqlite_library_close_checked(actql_native_sqlite_library *l
     moonbit_decref(library->command_member); library->command_member = NULL;
   }
   if (library->selected_context_user) {
+#if defined(ACTQL_SQLITE_NATIVE_READ_CUSTODY)
+    if (!actql_native_read_release_after_ack(library->selected_read)) return 0;
+    library->selected_read = NULL;
+#else
     if (actql_read_context_release_after_owner_ack(library->selected_context) != 0)
       return 0;
+#endif
     library->selected_context_user = false;
   }
 #endif
@@ -108,14 +113,22 @@ static void *actql_native_sqlite_load_component_original(
 #else
   actql_read_context *context = actql_bootstrap_current_read_context();
   if (context == NULL || heap_bytes < 4096 || heap_bytes > INT_MAX || diagnostic_ceiling <= 0 || length <= 0 || length > 4096 || path[0] != '/' ||
-      memchr(path, 0, (size_t)length) != NULL ||
-      actql_read_context_retain(context) != 0) return NULL;
+      memchr(path, 0, (size_t)length) != NULL) return NULL;
+#if defined(ACTQL_SQLITE_NATIVE_READ_CUSTODY)
+  actql_native_read_lifetime *read = actql_native_read_retain_current();
+  if (!read) return NULL;
+#else
+  if (actql_read_context_retain(context) != 0) return NULL;
+#endif
   actql_native_sqlite_library *library = moonbit_make_external_object(
     actql_native_sqlite_library_finalize, sizeof(actql_native_sqlite_library));
   memset(library, 0, sizeof(*library));
   library->diagnostic_ceiling = diagnostic_ceiling;
   library->selected_component = true;
   library->selected_context = context;
+#if defined(ACTQL_SQLITE_NATIVE_READ_CUSTODY)
+  library->selected_read = read;
+#endif
   library->selected_context_user = true;
   library->selected_process = getpid();
   char *text = actql_copy_text_for(library, path, length);

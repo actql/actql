@@ -8,6 +8,7 @@
 #include <dlfcn.h>
 #include "../filesystem/observed_component_member.h"
 #include "../host_bootstrap/component_domain_minimum.h"
+#include "../host_bootstrap/read_lifetime.h"
 #include <errno.h>
 #include <limits.h>
 #include <stdbool.h>
@@ -71,6 +72,9 @@ typedef struct {
   int module_close_result;
   size_t database_children;
   actql_read_context *selected_context;
+#if defined(ACTQL_SQLITE_NATIVE_READ_CUSTODY)
+  actql_native_read_lifetime *selected_read;
+#endif
   const actql_sqlite_component_api *selected_api;
   int (*component_close)(void);
   int (*component_release_api)(const actql_sqlite_component_api *);
@@ -205,8 +209,10 @@ static actql_heap_wal_fn actql_original_journal_wal_port(
 extern actql_read_context *actql_bootstrap_current_read_context(void);
 extern void *actql_native_file_scoped_allocate(size_t);
 extern void actql_native_file_scoped_free(void *);
+#if !defined(ACTQL_SQLITE_NATIVE_READ_CUSTODY)
 extern int actql_read_context_retain(actql_read_context *);
 extern int actql_read_context_release_after_owner_ack(actql_read_context *);
+#endif
 #endif
 
 /* The existing selected Library carries physical provenance, never Account
@@ -214,8 +220,13 @@ extern int actql_read_context_release_after_owner_ack(actql_read_context *);
 static bool actql_library_current(actql_native_sqlite_library *library) {
   if (library == NULL || !library->selected_component) return true;
 #ifdef ACTQL_SCOPED_READ_ALLOCATOR
-  return library->selected_process == getpid() && library->selected_context != NULL &&
-    actql_bootstrap_current_read_context() == library->selected_context;
+  if (library->selected_process != getpid() || library->selected_context == NULL ||
+      actql_bootstrap_current_read_context() != library->selected_context) return false;
+#if defined(ACTQL_SQLITE_NATIVE_READ_CUSTODY)
+  if (library->selected_context_user)
+    return actql_native_read_is_current(library->selected_read);
+#endif
+  return true;
 #else
   return false;
 #endif
