@@ -6,6 +6,7 @@
 #include "../filesystem/private_file_projection.h"
 #include "../filesystem/observed_component_member.h"
 #include "component_tls_lifetime.h"
+#include "../host_bootstrap/read_lifetime.h"
 
 #include <dlfcn.h>
 #include <fcntl.h>
@@ -34,26 +35,8 @@ typedef int CURLINFO;
 typedef int64_t curl_off_t;
 typedef struct curl_slist curl_slist;
 typedef struct curl_waitfd curl_waitfd;
-typedef struct actql_read_context actql_read_context;
-typedef struct actql_owned_capacity actql_owned_capacity;
-#if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-#include "owned_capacity.h"
-extern void *actql_bootstrap_current_read_context(void);
-extern int actql_read_context_retain(actql_read_context *);
-extern int actql_read_context_release_after_owner_ack(actql_read_context *);
-extern void *actql_native_private_scoped_allocate(size_t);
-extern int actql_native_private_scoped_free(void *);
-extern int actql_native_private_scoped_contains_allocation(actql_read_context *, actql_owned_capacity *, const void *, size_t);
-extern actql_owned_capacity *actql_native_owned_current(void);
-extern int actql_native_owned_enter(actql_owned_capacity *);
-extern int actql_native_owned_leave(actql_owned_capacity *);
-extern int actql_read_context_enter(actql_read_context *);
-extern int actql_read_context_leave(actql_read_context *);
-#endif
 
 typedef CURLcode (*actql_curl_global_init_fn)(long);
-typedef CURLcode (*actql_curl_global_init_mem_fn)(long, void *(*)(size_t),
-  void (*)(void *), void *(*)(void *, size_t), char *(*)(const char *), void *(*)(size_t, size_t));
 typedef void (*actql_curl_global_cleanup_fn)(void);
 // Public curl_version_info_data prefix through CURLVERSION_ELEVENTH.
 typedef struct {
@@ -200,9 +183,7 @@ typedef struct {
   bool tls_owned;
   bool failed_init_cleanup_confirmed;
   const actql_http_component_tls_api *tls_api;
-  actql_read_context *original_read;
-  bool scoped_allocator;
-  bool read_retained;
+  actql_native_read_lifetime *original_read;
   bool init_owned;
   bool cleanup_threadsafe;
   actql_curl_global_cleanup_fn global_cleanup;
@@ -263,142 +244,18 @@ typedef struct {
   actql_http_header_feed feed;
 } actql_http_header_capture;
 
-// Only realloc's original length is stored here. The existing Read/provider
-// still owns allocation identity, overlap admission and pending retirement.
-typedef union {
-  max_align_t alignment;
-  size_t bytes;
-} actql_http_component_allocation;
-
-static void *actql_http_component_allocate(void *read, void *lease, size_t bytes) {
-  if (bytes > SIZE_MAX - sizeof(actql_http_component_allocation)) return NULL;
-#if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-  if (!read || !lease || actql_native_owned_enter(lease) != 0) return NULL;
-  if (actql_read_context_enter(read) != 0) {
-    if (actql_native_owned_leave(lease) != 0) abort();
-    return NULL;
-  }
-  // Resolver callbacks enter the SAME retained Read on their own thread. A
-  // foreign current lease/Read refuses; neither entry creates a new grant.
-  actql_http_component_allocation *header =
-    actql_native_private_scoped_allocate(sizeof(*header) + bytes);
-  if (actql_read_context_leave(read) != 0 || actql_native_owned_leave(lease) != 0) abort();
-#else
-  (void)read; (void)lease;
-  actql_http_component_allocation *header = malloc(sizeof(*header) + bytes);
-#endif
-  if (!header) return NULL;
-  header->bytes = bytes;
-  return header + 1;
-}
-
-static actql_http_component_allocation *actql_http_component_header(void *read, void *lease, void *pointer) {
-  actql_http_component_allocation *header = (actql_http_component_allocation *)pointer - 1;
-#if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-  // Classify against the original physical provider before reading metadata.
-  if (!read || !lease || actql_native_private_scoped_contains_allocation(read, lease, header, sizeof(*header)) != 0) abort();
-  if (header->bytes > SIZE_MAX - sizeof(*header) ||
-      actql_native_private_scoped_contains_allocation(read, lease, header, sizeof(*header) + header->bytes) != 0) abort();
-#else
-  (void)read; (void)lease;
-#endif
-  return header;
-}
-
-static void actql_http_component_retire(void *read, void *lease, void *pointer) {
-  if (!pointer) return;
-#if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-  if (!read || !lease || actql_native_owned_enter(lease) != 0) abort();
-  if (actql_read_context_enter(read) != 0) abort();
-#else
-  (void)read;
-#endif
-  actql_http_component_allocation *header = actql_http_component_header(read, lease, pointer);
-#if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-  int status = actql_native_private_scoped_free(header);
-  if (status != 0 && status != ACTQL_OWNED_BUSY && status != ACTQL_OWNED_PHYSICAL_FAILURE) abort();
-  if (actql_read_context_leave(read) != 0 || actql_native_owned_leave(lease) != 0) abort();
-#else
-  free(header);
-#endif
-}
-
-static void *actql_http_component_reallocate(void *read, void *lease, void *pointer, size_t bytes) {
-  if (!pointer) return actql_http_component_allocate(read, lease, bytes);
-  if (!bytes) { actql_http_component_retire(read, lease, pointer); return NULL; }
-#if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-  if (!read || !lease || actql_native_owned_enter(lease) != 0) return NULL;
-  if (actql_read_context_enter(read) != 0) {
-    if (actql_native_owned_leave(lease) != 0) abort();
-    return NULL;
-  }
-#endif
-  actql_http_component_allocation *header = actql_http_component_header(read, lease, pointer);
-  void *replacement = actql_http_component_allocate(read, lease, bytes);
-  if (replacement) {
-    memcpy(replacement, pointer, header->bytes < bytes ? header->bytes : bytes);
-    actql_http_component_retire(read, lease, pointer);
-  }
-#if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-  if (actql_read_context_leave(read) != 0 || actql_native_owned_leave(lease) != 0) abort();
-#endif
-  return replacement;
-}
-
 static bool actql_http_read_current(actql_native_http_library *library) {
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-  return library && library->scoped_allocator && library->read_retained &&
-    library->original_read && actql_bootstrap_current_read_context() == library->original_read;
+  return library && actql_native_read_is_current(library->original_read);
 #else
   return library != NULL;
 #endif
 }
 
-static void *actql_http_allocate(actql_native_http_library *library, size_t bytes) {
-#if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-  return actql_http_read_current(library) ? actql_native_private_scoped_allocate(bytes) : NULL;
-#else
-  (void)library;
-  return malloc(bytes);
-#endif
-}
-
-static void actql_http_free(actql_native_http_library *library, void *pointer) {
-  if (!pointer) return;
-#if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-  // The existing provider classifies the exact original allocation after Read
-  // leave as well. Pending physical extents stay in that provider's same Read;
-  // returning an alias here cannot acknowledge the Read/domain/parent close.
-  if (!library || !library->scoped_allocator || library->original_process != getpid()) abort();
-  int status = actql_native_private_scoped_free(pointer);
-  if (status != 0 && status != ACTQL_OWNED_BUSY && status != ACTQL_OWNED_PHYSICAL_FAILURE) abort();
-#else
-  (void)library;
-  free(pointer);
-#endif
-}
-
-static void *actql_http_reallocate(actql_native_http_library *library, void *pointer,
-                                  size_t old_bytes, size_t bytes) {
-#if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-  // Preserve the original while the complete replacement coexists. Refusal
-  // leaves that original intact and never falls back to the stock allocator.
-  void *replacement = actql_http_allocate(library, bytes);
-  if (!replacement) return NULL;
-  if (pointer) memcpy(replacement, pointer, old_bytes < bytes ? old_bytes : bytes);
-  actql_http_free(library, pointer);
-  return replacement;
-#else
-  (void)library; (void)old_bytes;
-  return realloc(pointer, bytes);
-#endif
-}
-
 static bool actql_http_release_read(actql_native_http_library *library) {
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-  if (library->read_retained) {
-    if (actql_read_context_release_after_owner_ack(library->original_read) != 0) return false;
-    library->read_retained = false;
+  if (library->original_read) {
+    if (!actql_native_read_release_after_ack(library->original_read)) return false;
     library->original_read = NULL;
   }
 #else
@@ -560,7 +417,7 @@ static int32_t actql_http_close_library(actql_native_http_library *library) {
     }
   }
   if (status == 0 && library->released) {
-    actql_http_free(library, library->error);
+    free(library->error);
     library->error = NULL;
     if (!actql_http_release_read(library)) status = -3;
   }
@@ -597,13 +454,13 @@ static bool actql_diagnostic_length(
 }
 
 static void actql_replace_error(
-  actql_native_http_library *library, char **target, int32_t ceiling, const char *message
+  char **target, int32_t ceiling, const char *message
 ) {
-  actql_http_free(library, *target);
+  free(*target);
   *target = NULL;
   size_t length;
   if (!actql_diagnostic_length(message, ceiling, &length)) return;
-  char *copy = actql_http_allocate(library, length + 1);
+  char *copy = malloc(length + 1);
   if (copy == NULL) return;
   memcpy(copy, message, length);
   copy[length] = '\0';
@@ -614,14 +471,13 @@ static void actql_replace_error(
 static void actql_set_client_error(
   actql_native_http_client *client, const char *message
 ) {
-  actql_native_http_library *library = client ? client->library : NULL;
   client->error_present = message != NULL;
-  actql_replace_error(library, &client->error, client->diagnostic_ceiling, message);
+  actql_replace_error(&client->error, client->diagnostic_ceiling, message);
 }
 
-static char *actql_copy_text(actql_native_http_library *library, moonbit_bytes_t bytes, int32_t length) {
+static char *actql_copy_text(moonbit_bytes_t bytes, int32_t length) {
   if (length <= 0 || memchr(bytes, 0, (size_t)length) != NULL) return NULL;
-  char *text = actql_http_allocate(library, (size_t)length + 1);
+  char *text = malloc((size_t)length + 1);
   if (text == NULL) return NULL;
   memcpy(text, bytes, (size_t)length);
   text[length] = '\0';
@@ -660,14 +516,14 @@ static bool actql_load_symbol(
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
     if (library->command_load &&
         !actql_http_same_image(*target, (void *)library->global_init)) {
-      actql_replace_error(library, &library->error, library->diagnostic_ceiling,
+      actql_replace_error(&library->error, library->diagnostic_ceiling,
         "HTTP symbol differs from the selected image");
       return false;
     }
 #endif
     return true;
   }
-  actql_replace_error(library, &library->error, library->diagnostic_ceiling, error == NULL ? name : error);
+  actql_replace_error(&library->error, library->diagnostic_ceiling, error == NULL ? name : error);
   return false;
 }
 
@@ -687,13 +543,12 @@ static void actql_native_http_library_finalize(void *value) {
     // original as explicit cleanup. Finalization issues no caller ACK.
     (void)actql_native_http_retire_failed_library(library);
   }
-  actql_http_free(library, library->error);
+  free(library->error);
   library->error = NULL;
 }
 
 static void actql_clear_response(actql_native_http_client *client) {
-  actql_native_http_library *library = client ? client->library : NULL;
-  actql_http_free(library, client->response);
+  free(client->response);
   client->response = NULL;
   client->response_length = 0;
   client->response_capacity = 0;
@@ -704,13 +559,12 @@ static void actql_clear_response(actql_native_http_client *client) {
 
 static void actql_native_http_client_finalize(void *value) {
   actql_native_http_client *client = value;
-  actql_native_http_library *library = client ? client->library : NULL;
-  actql_http_free(library, client->ca_path);
-  actql_http_free(library, client->certificate_path);
-  actql_http_free(library, client->key_path);
-  actql_http_free(library, client->bearer_path);
-  actql_http_free(library, client->error);
-  actql_http_free(library, client->response);
+  free(client->ca_path);
+  free(client->certificate_path);
+  free(client->key_path);
+  free(client->bearer_path);
+  free(client->error);
+  free(client->response);
   client->ca_path = NULL;
   client->certificate_path = NULL;
   client->key_path = NULL;
@@ -734,7 +588,6 @@ static size_t actql_receive_response(
   void *context
 ) {
   actql_native_http_client *client = context;
-  actql_native_http_library *library = client ? client->library : NULL;
   if (size != 0 && count > SIZE_MAX / size) return 0;
   size_t length = size * count;
   if (length == 0) return 0;
@@ -760,7 +613,7 @@ static size_t actql_receive_response(
       }
       capacity = next;
     }
-    unsigned char *expanded = actql_http_reallocate(library, client->response, client->response_capacity, capacity);
+    unsigned char *expanded = realloc(client->response, capacity);
     if (expanded == NULL) {
       actql_set_client_error(client, "HTTP response allocation failed");
       return 0;
@@ -874,11 +727,8 @@ static void *actql_native_http_load_library_impl(
   library->diagnostic_ceiling = diagnostic_ceiling;
   library->load_failed = true;
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-  library->scoped_allocator = true;
-  library->original_read = actql_bootstrap_current_read_context();
-  if (!library->original_read || actql_read_context_retain(library->original_read) != 0)
-    return library;
-  library->read_retained = true;
+  library->original_read = actql_native_read_retain_current();
+  if (!library->original_read) return library;
   if (select_model_member) {
     const char *original_path = actql_native_observed_component_member_path(member);
     if (original_path) {
@@ -886,7 +736,7 @@ static void *actql_native_http_load_library_impl(
         actql_native_command_platform_current(), ACTQL_NATIVE_COMMAND_MODEL_HTTP_COMPONENT, member);
     }
     if (!library->command_load) {
-      actql_replace_error(library, &library->error, library->diagnostic_ceiling, "Model HTTP command member unavailable");
+      actql_replace_error(&library->error, library->diagnostic_ceiling, "Model HTTP command member unavailable");
       return library;
     }
     library->command_thread = pthread_self();
@@ -897,24 +747,24 @@ static void *actql_native_http_load_library_impl(
   (void)member;
   if (select_model_member) return library;
 #endif
-  char *path_text = actql_copy_text(library, path, length);
+  char *path_text = actql_copy_text(path, length);
   if (path_text == NULL) {
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
     if (library->command_load)
       (void)actql_native_command_platform_observe_load(library->command_load, NULL);
 #endif
-    actql_replace_error(library, &library->error, library->diagnostic_ceiling, "HTTP library path is invalid");
+    actql_replace_error(&library->error, library->diagnostic_ceiling, "HTTP library path is invalid");
     return library;
   }
   library->dynamic_library = dlopen(path_text, RTLD_NOW | RTLD_LOCAL);
   if (library->dynamic_library == NULL)
-    actql_replace_error(library, &library->error, library->diagnostic_ceiling, dlerror());
-  actql_http_free(library, path_text);
+    actql_replace_error(&library->error, library->diagnostic_ceiling, dlerror());
+  free(path_text);
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
   if (library->command_load &&
       !actql_native_command_platform_observe_load(library->command_load, library->dynamic_library)) {
     if (library->dynamic_library)
-      actql_replace_error(library, &library->error, library->diagnostic_ceiling, "Model HTTP member changed during load");
+      actql_replace_error(&library->error, library->diagnostic_ceiling, "Model HTTP member changed during load");
     return library;
   }
 #endif
@@ -940,47 +790,32 @@ static void *actql_native_http_load_library_impl(
     if (!dladdr((void *)library->global_init, &origin) ||
         !actql_native_observed_component_member_image(member, origin.dli_fname) ||
         !actql_native_command_platform_load_current(library->command_load)) {
-      actql_replace_error(library, &library->error, library->diagnostic_ceiling, "Model HTTP image differs from the original member");
+      actql_replace_error(&library->error, library->diagnostic_ceiling, "Model HTTP image differs from the original member");
       return library;
     }
     if (!ACTQL_LOAD(library, global_cleanup, "curl_global_cleanup")) return library;
   }
 #endif
   actql_http_component_tls_api_fn tls_api = (actql_http_component_tls_api_fn)dlsym(
-    library->dynamic_library, "curl_actql_native_tls_api_v3");
+    library->dynamic_library, "curl_actql_native_tls_api_v4");
   if (tls_api) {
     if (!actql_http_same_image((void *)tls_api, (void *)library->global_init)) {
-      actql_replace_error(library, &library->error, library->diagnostic_ceiling, "HTTP TLS component image differs");
+      actql_replace_error(&library->error, library->diagnostic_ceiling, "HTTP TLS component image differs");
       return library;
     }
     const actql_http_component_tls_api *api = tls_api();
-    if (!api || api->abi != 3 || api->bytes != sizeof(*api) ||
+    if (!api || api->abi != 4 || api->bytes != sizeof(*api) ||
         !api->acquire || !api->cleanup_thread || !api->release ||
-        !api->allocate || !api->retire || !api->reallocate || !api->duplicate || !api->allocate_zeroed ||
         !actql_http_same_image((void *)api, (void *)tls_api) ||
         !actql_http_same_image((void *)api->acquire, (void *)tls_api) ||
         !actql_http_same_image((void *)api->cleanup_thread, (void *)tls_api) ||
-        !actql_http_same_image((void *)api->release, (void *)tls_api) ||
-        !actql_http_same_image((void *)api->allocate, (void *)tls_api) ||
-        !actql_http_same_image((void *)api->retire, (void *)tls_api) ||
-        !actql_http_same_image((void *)api->reallocate, (void *)tls_api) ||
-        !actql_http_same_image((void *)api->duplicate, (void *)tls_api) ||
-        !actql_http_same_image((void *)api->allocate_zeroed, (void *)tls_api)) {
-      actql_replace_error(library, &library->error, library->diagnostic_ceiling, "HTTP TLS component acquisition refused");
+        !actql_http_same_image((void *)api->release, (void *)tls_api)) {
+      actql_replace_error(&library->error, library->diagnostic_ceiling, "HTTP TLS component acquisition refused");
       return library;
     }
-    actql_http_component_memory memory = {
-      library->original_read,
-#if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-      actql_native_owned_current(),
-#else
-      NULL,
-#endif
-      actql_http_component_allocate, actql_http_component_reallocate, actql_http_component_retire
-    };
-    int acquisition = api->acquire(&memory);
+    int acquisition = api->acquire(library->original_read);
     if (acquisition < 0) {
-      actql_replace_error(library, &library->error, library->diagnostic_ceiling, "HTTP original Read binding refused");
+      actql_replace_error(&library->error, library->diagnostic_ceiling, "HTTP original Read binding refused");
       return library;
     }
     library->tls_api = api;
@@ -989,13 +824,13 @@ static void *actql_native_http_load_library_impl(
       // The failed TLS constructor still owns the original reference and its
       // partial allocations. Only failed-custody retirement may release it.
       library->init_attempted = true;
-      actql_replace_error(library, &library->error, library->diagnostic_ceiling, "HTTP TLS initialization failed");
+      actql_replace_error(&library->error, library->diagnostic_ceiling, "HTTP TLS initialization failed");
       return library;
     }
   }
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
   if (!library->tls_owned) {
-    actql_replace_error(library, &library->error, library->diagnostic_ceiling, "HTTP component lacks original Read allocator binding");
+    actql_replace_error(&library->error, library->diagnostic_ceiling, "HTTP component lacks original TLS retirement");
     return library;
   }
 #endif
@@ -1003,21 +838,14 @@ static void *actql_native_http_load_library_impl(
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
   if (library->command_load &&
       !actql_native_command_platform_load_current(library->command_load)) {
-    actql_replace_error(library, &library->error, library->diagnostic_ceiling, "Model HTTP member changed during initialization");
+    actql_replace_error(&library->error, library->diagnostic_ceiling, "Model HTTP member changed during initialization");
     return library;
   }
 #endif
-  actql_curl_global_init_mem_fn init_mem = (actql_curl_global_init_mem_fn)dlsym(
-    library->dynamic_library, "curl_global_init_mem");
-  CURLcode code = library->tls_owned
-    ? (init_mem && actql_http_same_image((void *)init_mem, (void *)library->global_init)
-      ? init_mem(ACTQL_CURL_GLOBAL_ALL, library->tls_api->allocate, library->tls_api->retire,
-          library->tls_api->reallocate, library->tls_api->duplicate, library->tls_api->allocate_zeroed)
-      : 2)
-    : library->global_init(ACTQL_CURL_GLOBAL_ALL);
+  CURLcode code = library->global_init(ACTQL_CURL_GLOBAL_ALL);
   if (library->tls_owned) library->tls_api->cleanup_thread();
   if (code != ACTQL_CURLE_OK) {
-    actql_replace_error(library, &library->error, library->diagnostic_ceiling, library->easy_strerror(code));
+    actql_replace_error(&library->error, library->diagnostic_ceiling, library->easy_strerror(code));
     if (library->tls_owned && library->tls_api->release() == 0) {
       library->tls_owned = false;
       library->failed_init_cleanup_confirmed = true;
@@ -1048,7 +876,7 @@ static void *actql_native_http_load_library_impl(
     if (select_model_member && (!library->cleanup_threadsafe || !library->multi.init ||
         !actql_http_library_current(library))) {
       library->load_failed = true;
-      actql_replace_error(library, &library->error, library->diagnostic_ceiling, "Model HTTP image is unavailable");
+      actql_replace_error(&library->error, library->diagnostic_ceiling, "Model HTTP image is unavailable");
     }
   }
   return library;
@@ -1093,7 +921,7 @@ static int32_t actql_native_http_retire_failed_library_owned(actql_native_http_l
     if (library->init_attempted && !library->failed_init_cleanup_confirmed) return -2;
   }
   if (!actql_http_release_module(library)) return -2;
-  actql_http_free(library, library->error);
+  free(library->error);
   library->error = NULL;
   return actql_http_release_read(library) ? 0 : -2;
 }
@@ -1201,6 +1029,11 @@ static bool actql_bearer_b64token(const unsigned char *token, size_t length) {
   return index == length;
 }
 
+static void actql_clear_secret(void *buffer, size_t length) {
+  volatile unsigned char *bytes = buffer;
+  for (size_t index = 0; index < length; index++) bytes[index] = 0;
+}
+
 // Reads "Authorization: Bearer <token>" from an exact local file for one
 // request. The checks apply to the opened descriptor: a regular file owned by
 // this process's user, not readable or writable by group or others, the same
@@ -1215,7 +1048,6 @@ static bool actql_read_bearer_authorization(actql_native_http_client *client,
   char **authorization_out,
   size_t *authorization_length_out
 ) {
-  actql_native_http_library *library = client->library;
   *authorization_out = NULL;
   *authorization_length_out = 0;
   enum { ACTQL_BEARER_BUFFER_BYTES = 8192 };
@@ -1292,7 +1124,7 @@ static bool actql_read_bearer_authorization(actql_native_http_client *client,
        memcmp(secret, verified_secret, secret_length) != 0)) {
     secret_valid = false;
   }
-  memset(verified_secret, 0, sizeof(verified_secret));
+  actql_clear_secret(verified_secret, sizeof(verified_secret));
   struct stat completed_secret;
   if (!secret_valid || fstat(descriptor, &completed_secret) != 0 ||
       !actql_same_file_generation(&opened_secret, &completed_secret) ||
@@ -1327,24 +1159,24 @@ static bool actql_read_bearer_authorization(actql_native_http_client *client,
   const char prefix[] = "Authorization: Bearer ";
   size_t authorization_length = sizeof(prefix) - 1 + secret_length;
   char *authorization = secret_valid
-    ? actql_http_allocate(library, authorization_length + 1)
+    ? malloc(authorization_length + 1)
     : NULL;
   if (authorization != NULL) {
     memcpy(authorization, prefix, sizeof(prefix) - 1);
     memcpy(authorization + sizeof(prefix) - 1, secret, secret_length);
     authorization[authorization_length] = '\0';
   }
-  memset(secret, 0, sizeof(secret));
+  actql_clear_secret(secret, sizeof(secret));
   if (authorization == NULL) return false;
   *authorization_out = authorization;
   *authorization_length_out = authorization_length;
   return true;
 }
 
-static void actql_forget_authorization(actql_native_http_library *library, char *authorization, size_t length) {
+static void actql_forget_authorization(char *authorization, size_t length) {
   if (authorization == NULL) return;
-  memset(authorization, 0, length);
-  actql_http_free(library, authorization);
+  actql_clear_secret(authorization, length);
+  free(authorization);
 }
 
 static void actql_set_client_constructor_error(
@@ -1359,7 +1191,7 @@ static char *actql_copy_constructor_path(
 ) {
   if (library != NULL && library->test_path_copy_failure_at > 0 &&
       --library->test_path_copy_failure_at == 0) return NULL;
-  return actql_copy_text(library, bytes, length);
+  return actql_copy_text(bytes, length);
 }
 
 void actql_native_http_test_fail_constructor_path(
@@ -1537,12 +1369,11 @@ static int32_t actql_native_http_client_post_json_owned(
   moonbit_bytes_t body,
   int32_t body_length
 ) {
-  actql_native_http_library *library = client ? client->library : NULL;
   if (client == NULL || client->closed) return 3;
   if (client->projected_bearer_only) return 6;
   if (atomic_load_explicit(&client->cancelled, memory_order_relaxed)) return 2;
   actql_clear_response(client);
-  char *url_text = actql_copy_text(library, url, url_length);
+  char *url_text = actql_copy_text(url, url_length);
   if (url_text == NULL) {
     actql_set_client_error(client, "invalid HTTPS URL");
     return -1;
@@ -1558,14 +1389,14 @@ static int32_t actql_native_http_client_post_json_owned(
         &authorization,
         &authorization_length
       )) {
-    actql_http_free(library, url_text);
+    free(url_text);
     actql_set_client_error(client, "bearer credential unavailable");
     return 5;
   }
   CURL *curl = actql_http_create_easy(client);
   if (curl == NULL) {
-    actql_forget_authorization(library, authorization, authorization_length);
-    actql_http_free(library, url_text);
+    actql_forget_authorization(authorization, authorization_length);
+    free(url_text);
     actql_set_client_error(client, "initialize HTTP request failed");
     return -1;
   }
@@ -1600,7 +1431,7 @@ static int32_t actql_native_http_client_post_json_owned(
       headers = next_headers;
     }
   }
-  actql_forget_authorization(library, authorization, authorization_length);
+  actql_forget_authorization(authorization, authorization_length);
 #define ACTQL_SET(option, value) \
   do { \
     if (configured && !actql_option( \
@@ -1654,7 +1485,7 @@ static int32_t actql_native_http_client_post_json_owned(
   }
   client->library->slist_free_all(headers);
   actql_http_cleanup_easy(client, curl);
-  actql_http_free(library, url_text);
+  free(url_text);
   if (client->capacity_exceeded) return 1;
   if (atomic_load_explicit(&client->cancelled, memory_order_relaxed) ||
       code == ACTQL_CURLE_ABORTED_BY_CALLBACK) return 2;
@@ -1673,7 +1504,6 @@ static curl_slist *actql_http_headers_from_block(
   bool has_bearer,
   bool *valid
 ) {
-  actql_native_http_library *library = client ? client->library : NULL;
   *valid = false;
   if (length < 0 || length > 32768) {
     actql_set_client_error(client, "invalid HTTP header block");
@@ -1699,7 +1529,7 @@ static curl_slist *actql_http_headers_from_block(
       if (block[index] < 32 || block[index] > 126) goto invalid;
     }
     size_t line_length = (size_t)(end - offset);
-    char *line = actql_http_allocate(library, line_length + 1);
+    char *line = malloc(line_length + 1);
     if (line == NULL) {
       actql_set_client_error(client, "HTTP header allocation failed");
       client->library->slist_free_all(headers);
@@ -1708,7 +1538,7 @@ static curl_slist *actql_http_headers_from_block(
     memcpy(line, block + offset, line_length);
     line[line_length] = '\0';
     curl_slist *next = client->library->slist_append(headers, line);
-    actql_http_free(library, line);
+    free(line);
     if (next == NULL) {
       actql_set_client_error(client, "HTTP header allocation failed");
       client->library->slist_free_all(headers);
@@ -1806,11 +1636,11 @@ static bool actql_http_retire_transfer(actql_native_http_client *client) {
   }
   actql_http_cleanup_easy(client, transfer->easy);
   library->slist_free_all(transfer->headers);
-  actql_http_free(library, transfer->method);
-  actql_http_free(library, transfer->url);
+  free(transfer->method);
+  free(transfer->url);
   moonbit_decref(transfer->body);
   client->transfer = NULL;
-  actql_http_free(library, transfer);
+  free(transfer);
   // The poll still borrows the actual Client on the caller's stack. Return
   // only its extra native custody reference, after the actual curl cleanup.
   moonbit_decref(client);
@@ -1853,8 +1683,8 @@ static int32_t actql_native_http_client_request_owned(
   if (client->projected_bearer_only && (!incremental || !credential_projection)) return 6;
   if (atomic_load_explicit(&client->cancelled, memory_order_relaxed)) return 2;
   actql_clear_response(client);
-  char *method_text = actql_copy_text(library, method, method_length);
-  char *url_text = actql_copy_text(library, url, url_length);
+  char *method_text = actql_copy_text(method, method_length);
+  char *url_text = actql_copy_text(url, url_length);
   bool is_get = method_text != NULL && strcmp(method_text, "GET") == 0;
   bool is_post = method_text != NULL && strcmp(method_text, "POST") == 0;
   bool is_put = method_text != NULL && strcmp(method_text, "PUT") == 0;
@@ -1863,8 +1693,8 @@ static int32_t actql_native_http_client_request_owned(
       body_length < 0 || (is_get && body_length != 0) ||
       (credential_projection != NULL && (!require_deadline ||
         (incremental ? !is_post : !is_get)))) {
-    actql_http_free(library, method_text);
-    actql_http_free(library, url_text);
+    free(method_text);
+    free(url_text);
     actql_set_client_error(client, "invalid HTTPS request");
     return -1;
   }
@@ -1877,8 +1707,8 @@ static int32_t actql_native_http_client_request_owned(
     &headers_valid
   );
   if (!headers_valid) {
-    actql_http_free(library, method_text);
-    actql_http_free(library, url_text);
+    free(method_text);
+    free(url_text);
     return 6;
   }
   if (bearer_path != NULL || credential_projection != NULL) {
@@ -1893,8 +1723,8 @@ static int32_t actql_native_http_client_request_owned(
           &authorization_length
         )) {
       client->library->slist_free_all(headers);
-      actql_http_free(library, method_text);
-      actql_http_free(library, url_text);
+      free(method_text);
+      free(url_text);
       actql_set_client_error(client, "bearer credential unavailable");
       return 5;
     }
@@ -1902,11 +1732,11 @@ static int32_t actql_native_http_client_request_owned(
       headers,
       authorization
     );
-    actql_forget_authorization(library, authorization, authorization_length);
+    actql_forget_authorization(authorization, authorization_length);
     if (next_headers == NULL) {
       client->library->slist_free_all(headers);
-      actql_http_free(library, method_text);
-      actql_http_free(library, url_text);
+      free(method_text);
+      free(url_text);
       actql_set_client_error(client, "HTTP header allocation failed");
       return -1;
     }
@@ -1918,8 +1748,8 @@ static int32_t actql_native_http_client_request_owned(
     );
     if (!deadline_valid) {
       client->library->slist_free_all(headers);
-      actql_http_free(library, method_text);
-      actql_http_free(library, url_text);
+      free(method_text);
+      free(url_text);
       actql_set_client_error(client, "credential deadline expired");
       return 4;
     }
@@ -1927,13 +1757,13 @@ static int32_t actql_native_http_client_request_owned(
   CURL *curl = actql_http_create_easy(client);
   if (curl == NULL) {
     client->library->slist_free_all(headers);
-    actql_http_free(library, method_text);
-    actql_http_free(library, url_text);
+    free(method_text);
+    free(url_text);
     actql_set_client_error(client, "initialize HTTP request failed");
     return -1;
   }
   actql_native_http_transfer *transfer = incremental ?
-    actql_http_allocate(library, sizeof(actql_native_http_transfer)) : NULL;
+    malloc(sizeof(actql_native_http_transfer)) : NULL;
   if (transfer) memset(transfer, 0, sizeof(*transfer));
   char sync_error[ACTQL_CURL_ERROR_SIZE] = {0};
   char *error_buffer = transfer ? transfer->error_buffer : sync_error;
@@ -2020,9 +1850,9 @@ static int32_t actql_native_http_client_request_owned(
     if (!current_installation || !current_deadline || cancelled) {
       client->library->slist_free_all(headers);
       actql_http_cleanup_easy(client, curl);
-      actql_http_free(library, method_text);
-      actql_http_free(library, url_text);
-      actql_http_free(library, transfer);
+      free(method_text);
+      free(url_text);
+      free(transfer);
       actql_set_client_error(client, !current_installation
         ? "bearer credential unavailable" : !current_deadline
         ? "credential deadline expired" : "HTTP request cancelled");
@@ -2076,9 +1906,9 @@ static int32_t actql_native_http_client_request_owned(
   }
   client->library->slist_free_all(headers);
   actql_http_cleanup_easy(client, curl);
-  actql_http_free(library, method_text);
-  actql_http_free(library, url_text);
-  actql_http_free(library, transfer);
+  free(method_text);
+  free(url_text);
+  free(transfer);
   if (client->capacity_exceeded) return 1;
   if (atomic_load_explicit(&client->cancelled, memory_order_relaxed) ||
       code == ACTQL_CURLE_ABORTED_BY_CALLBACK) return 2;
@@ -2120,21 +1950,20 @@ int32_t actql_native_http_client_request_bearer_file(
   int64_t expires_at_milliseconds,
   bool capture_headers, void *header_state, actql_http_header_feed feed_header
 ) {
-  actql_native_http_library *library = client ? client->library : NULL;
   if (!actql_http_begin_request(client)) return 3;
   actql_http_header_capture capture = {header_state, feed_header};
   if (client->projected_bearer_only || (capture_headers && (!header_state || !feed_header))) {
     actql_http_end_request(client);
     return 6;
   }
-  char *path = actql_copy_text(library, secret_path, secret_path_length);
-  char *request_target = target_length > 0 ? actql_copy_text(library, target, target_length) : NULL;
+  char *path = actql_copy_text(secret_path, secret_path_length);
+  char *request_target = target_length > 0 ? actql_copy_text(target, target_length) : NULL;
   int32_t result = path && (target_length == 0 || request_target) ?
     actql_native_http_client_request_owned(client, method, method_length,
       url, url_length, request_target, headers, headers_length, body, body_length, path, NULL,
       true, expires_at_milliseconds, capture_headers ? &capture : NULL, false) : 6;
-  actql_http_free(library, request_target);
-  actql_http_free(library, path);
+  free(request_target);
+  free(path);
   actql_http_end_request(client);
   return result;
 }
@@ -2156,11 +1985,11 @@ int32_t actql_native_http_client_start_bearer_post(
   actql_native_http_library *library = client->library;
   int32_t result = ACTQL_HTTP_INCREMENTAL_UNAVAILABLE;
   if (library->multi.init) {
-    char *path = actql_copy_text(library, secret_path, secret_path_length);
+    char *path = actql_copy_text(secret_path, secret_path_length);
     result = path ? actql_native_http_client_request_owned(client, method, method_length,
       url, url_length, NULL, headers, headers_length, body, body_length, path, NULL,
       true, expires_at_milliseconds, NULL, true) : 6;
-    actql_http_free(library, path);
+    free(path);
   }
   actql_http_end_request(client);
   return result;
@@ -2255,13 +2084,12 @@ int32_t actql_native_http_client_get_local_preparation(
     actql_http_end_request(client);
     return 6;
   }
-  actql_native_http_library *library = client->library;
-  char *request_target = target_length > 0 ? actql_copy_text(library, target, target_length) : NULL;
+  char *request_target = target_length > 0 ? actql_copy_text(target, target_length) : NULL;
   int32_t result = !projection ? 5 : (target_length == 0 || request_target) ?
     actql_native_http_client_request_owned(client, method, method_length,
       url, url_length, request_target, headers, headers_length, body, body_length, NULL, projection,
       true, expires_at_milliseconds, capture_headers ? &capture : NULL, false) : 6;
-  actql_http_free(library, request_target);
+  free(request_target);
   actql_http_end_request(client);
   return result;
 }
@@ -2332,7 +2160,6 @@ int32_t actql_native_http_client_cancel(actql_native_http_client *client) {
 }
 
 int32_t actql_native_http_client_close(actql_native_http_client *client) {
-  actql_native_http_library *library = client ? client->library : NULL;
   if (!client || !client->library || client->library->original_process != getpid() || client->constructor_failed) return false;
   atomic_store_explicit(&client->cancelled, true, memory_order_relaxed);
   if (atomic_flag_test_and_set_explicit(&client->lifecycle, memory_order_acquire)) return false;
@@ -2343,7 +2170,7 @@ int32_t actql_native_http_client_close(actql_native_http_client *client) {
   bool closed = !client->closed;
   if (closed) {
     client->closed = true;
-    actql_http_free(library, client->ca_path); actql_http_free(library, client->certificate_path); actql_http_free(library, client->key_path); actql_http_free(library, client->bearer_path);
+    free(client->ca_path); free(client->certificate_path); free(client->key_path); free(client->bearer_path);
     client->ca_path = NULL; client->certificate_path = NULL; client->key_path = NULL; client->bearer_path = NULL;
     actql_clear_response(client);
     actql_http_return_child(client);
@@ -2379,12 +2206,12 @@ static int32_t actql_native_http_retire_failed_client_owned(
     client->test_retire_failures -= 1;
     return -1;
   }
-  actql_http_free(library, client->ca_path);
-  actql_http_free(library, client->certificate_path);
-  actql_http_free(library, client->key_path);
-  actql_http_free(library, client->bearer_path);
-  actql_http_free(library, client->response);
-  actql_http_free(library, client->error);
+  free(client->ca_path);
+  free(client->certificate_path);
+  free(client->key_path);
+  free(client->bearer_path);
+  free(client->response);
+  free(client->error);
   client->ca_path = NULL;
   client->certificate_path = NULL;
   client->key_path = NULL;

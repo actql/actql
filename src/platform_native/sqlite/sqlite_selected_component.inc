@@ -4,8 +4,12 @@ int32_t actql_native_sqlite_library_acquired(actql_native_sqlite_library *librar
 
 int32_t actql_native_sqlite_selected_current_scope(void) {
 #ifdef ACTQL_SCOPED_READ_ALLOCATOR
+#if defined(ACTQL_SQLITE_NATIVE_READ_CUSTODY)
+  return actql_native_read_current() != NULL;
+#else
   return actql_bootstrap_current_read_context() != NULL &&
     actql_native_owned_current() != NULL;
+#endif
 #else
   return 0;
 #endif
@@ -61,9 +65,22 @@ int32_t actql_native_sqlite_library_close_checked(actql_native_sqlite_library *l
   if (library->command_member) {
     moonbit_decref(library->command_member); library->command_member = NULL;
   }
+#if defined(ACTQL_SQLITE_NATIVE_READ_CUSTODY)
+  free(library->selected_heap);
+  library->selected_heap = NULL;
+  if (library->selected_heap_charge) {
+    if (!actql_native_read_return_library_heap(library->selected_read,
+                                               library->selected_heap_charge)) return 0;
+    library->selected_heap_charge = 0;
+  }
+#endif
   if (library->selected_context_user) {
+#if defined(ACTQL_SQLITE_NATIVE_READ_CUSTODY)
+    if (!actql_native_read_release_after_ack(library->selected_read)) return 0;
+#else
     if (actql_read_context_release_after_owner_ack(library->selected_context) != 0)
       return 0;
+#endif
     library->selected_context_user = false;
   }
 #endif
@@ -106,16 +123,25 @@ static void *actql_native_sqlite_load_component_original(
   (void)path; (void)length; (void)diagnostic_ceiling; (void)heap_bytes; (void)member;
   return NULL; /* No stock fallback or pre-adoption instance. */
 #else
+  if (heap_bytes < 4096 || heap_bytes > INT_MAX || diagnostic_ceiling <= 0 || length <= 0 || length > 4096 || path[0] != '/' ||
+      memchr(path, 0, (size_t)length) != NULL) return NULL;
+#if defined(ACTQL_SQLITE_NATIVE_READ_CUSTODY)
+  actql_native_read_lifetime *read = actql_native_read_retain_current();
+  if (!read) return NULL;
+#else
   actql_read_context *context = actql_bootstrap_current_read_context();
-  if (context == NULL || heap_bytes < 4096 || heap_bytes > INT_MAX || diagnostic_ceiling <= 0 || length <= 0 || length > 4096 || path[0] != '/' ||
-      memchr(path, 0, (size_t)length) != NULL ||
-      actql_read_context_retain(context) != 0) return NULL;
+  if (!context || actql_read_context_retain(context) != 0) return NULL;
+#endif
   actql_native_sqlite_library *library = moonbit_make_external_object(
     actql_native_sqlite_library_finalize, sizeof(actql_native_sqlite_library));
   memset(library, 0, sizeof(*library));
   library->diagnostic_ceiling = diagnostic_ceiling;
   library->selected_component = true;
+#if defined(ACTQL_SQLITE_NATIVE_READ_CUSTODY)
+  library->selected_read = read;
+#else
   library->selected_context = context;
+#endif
   library->selected_context_user = true;
   library->selected_process = getpid();
   char *text = actql_copy_text_for(library, path, length);
@@ -137,10 +163,16 @@ static void *actql_native_sqlite_load_component_original(
     actql_replace_error_for(library, &library->error, diagnostic_ceiling, dlerror());
     return library;
   }
+#if defined(ACTQL_SQLITE_NATIVE_READ_CUSTODY)
+  int (*bind)(actql_native_read_lifetime *, size_t, void *) = NULL;
+  const char *bind_symbol = "actql_sqlite_component_bind_command_heap";
+#else
   int (*bind)(actql_read_context *, size_t) = NULL;
+  const char *bind_symbol = "actql_sqlite_component_bind";
+#endif
   const char *(*source_id)(void) = NULL;
   const actql_sqlite_component_api *(*borrow_api)(void) = NULL;
-  if (!actql_load_symbol(library, (void **)&bind, "actql_sqlite_component_bind") ||
+  if (!actql_load_symbol(library, (void **)&bind, bind_symbol) ||
       !ACTQL_LOAD(library, component_close, "actql_sqlite_component_close") ||
       !ACTQL_LOAD(library, component_release_api, "actql_sqlite_component_release_api") ||
       !actql_load_symbol(library, (void **)&source_id, "actql_sqlite_component_source_id") ||
@@ -156,7 +188,15 @@ static void *actql_native_sqlite_load_component_original(
       (!actql_native_observed_component_member_image(member, origin.dli_fname) ||
        !actql_native_command_platform_load_current(library->command_load))) return library;
   if (strcmp(source_id(), ACTQL_SQLITE_COMPONENT_SOURCE_ID) != 0) return library;
+#if defined(ACTQL_SQLITE_NATIVE_READ_CUSTODY)
+  if (!actql_native_read_reserve_library_heap(read, (size_t)heap_bytes)) return library;
+  library->selected_heap_charge = (size_t)heap_bytes;
+  library->selected_heap = calloc(1, (size_t)heap_bytes);
+  if (!library->selected_heap) return library;
+  int status = bind(read, library->selected_heap_charge, library->selected_heap);
+#else
   int status = bind(context, (size_t)heap_bytes);
+#endif
   if (status == ACTQL_SQLITE_COMPONENT_INVALID || status == ACTQL_SQLITE_COMPONENT_BUSY)
     return library; /* Another original binding/entry cannot be cleaned up here. */
   library->component_owned = true; /* Includes our SAME failed initialization. */

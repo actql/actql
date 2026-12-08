@@ -62,14 +62,29 @@ fn scalar_snapshot_layout(
     longest_atom_utf16: 25,
     depth_upper: 2,
   }
+  scalar_snapshot_layout_from_facts(fields, name_bytes, facts)
+}
+
+///|
+fn scalar_snapshot_layout_from_facts(
+  fields : Int32,
+  name_bytes : Int32,
+  facts : ClosedValuesLexicalFacts,
+) -> ScalarSnapshotLayout? {
+  let f = fields.to_int64()
+  let r = facts.objects.to_int64()
+  let n = 1L + r + facts.fields_upper.to_int64()
+  let text = facts.quoted_utf16_units.to_int64()
+  let quoted = facts.quoted_tokens.to_int64()
+  let bytes = facts.input_bytes.to_int64()
   let source = closed_values_source_inventories(facts)
   guard compilation_canonical_layout({
       nodes: n.to_int(),
       arrays: 1,
-      objects: rows,
-      fields: k.to_int(),
+      objects: facts.objects,
+      fields: facts.fields_upper,
       depth: 2,
-      largest_object: if rows == 0 {
+      largest_object: if r == 0L {
         0
       } else {
         fields
