@@ -88,6 +88,8 @@ pub fn issues_request(String, Int32, String?, IssueFilters) -> Result[String, Gr
 
 pub let max_comment_characters : Int32
 
+pub let max_comment_database_id_units : Int32
+
 pub let max_comment_profile_fields : Int32
 
 pub let max_comment_profile_writes : Int32
@@ -95,6 +97,8 @@ pub let max_comment_profile_writes : Int32
 pub let max_comment_subject_units : Int32
 
 pub fn observe_comment_subject(@connector_io.Response, PageLimits, String, GraphqlRepository) -> Result[CommentSubject, CommentSubjectFailure]
+
+pub fn parse_comment_database_id(String) -> Int64?
 
 pub fn project_comment_confirmation_response(Bytes, PageLimits, Int64, String, String, GraphqlRepository, String, String) -> Result[ConfirmedComment, GraphqlResponseIssue]
 

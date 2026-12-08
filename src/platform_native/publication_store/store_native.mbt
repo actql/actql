@@ -12,7 +12,7 @@ struct Store {
   // child's cleanup are confirmed. A reader count cannot replace its custody.
   mut pending_result_delivery : ResultDelivery?
   mut saved_result_material : PayloadDelivery?
-  mut saved_result_lookup : @sqlite.NativeLookupRead?
+  mut saved_result_lookup : NativeSavedResultLookup?
   mut pending_payload_verification : NativePayloadVerificationCleanup?
   mut payload_admission_failure : NativePayloadAdmissionFailure?
   authority_cid : String
@@ -6217,11 +6217,8 @@ fn Store::close_in_scope(
   if self.close_saved_result_material_in_scope() is Err(issue) {
     return Err(issue)
   }
-  if self.saved_result_lookup is Some(lookup) {
-    match lookup.retry_cleanup() {
-      Ok(_) => self.saved_result_lookup = None
-      Err(issue) => return Err(Database(issue))
-    }
+  if self.retire_saved_result_lookup() is Err(issue) {
+    return Err(issue)
   }
   if !self.active_writers.is_empty() || !self.active_readers.is_empty() {
     return Err(CleanupPending)
