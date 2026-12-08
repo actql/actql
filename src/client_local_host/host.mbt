@@ -613,38 +613,11 @@ fn prepare_client_local_configuration(
     Some(base) => provider_factory(base)
     None => return None
   }
-  let local_configuration : @local_driver.LocalComputeConfiguration = {
-    sequences: compute_sequences,
-    managed_providers: providers,
-    managed_capacity: capacity,
-    execution: capacity_plan.execution,
-    measurement: capacity_plan.measurement,
-    max_work: 100,
-  }
-  let bundle : @connector.CapabilityBundle[
-    Unit,
-    @local_driver.LocalComputeConfiguration,
-    Unit,
-  ] = {
-    name: "local",
-    acquisition: None,
-    fixed_compute: Some((_, _) => local_configuration),
-    effect: None,
-  }
-  let installed_bundles = match @connector.install_bundles([bundle], 1, 100) {
-    Ok(value) => value
-    Err(_) => return None
-  }
-  let registry = @connector.installed_bundle_registry(installed_bundles)
-  guard @connector.capability_registration_at(registry, 0)
+  let declared = @builtin.local_compute_capability
+  guard @connector.prepare_capability_registry([declared], 1, 100)
+    is Ok(registry) &&
+    @connector.capability_registration_for_key(registry, declared.name)
     is Some(local_registration) else {
-    return None
-  }
-  guard @connector.capability_implementation(
-      @connector.installed_compute_implementations(installed_bundles),
-      local_registration,
-    )
-    is Some(local_configuration) else {
     return None
   }
   let dispatch = match
@@ -658,7 +631,7 @@ fn prepare_client_local_configuration(
       100,
       work_policy~,
       managed_capacity=capacity,
-      managed_providers=local_configuration.managed_providers,
+      managed_providers=providers,
       inputs=Some((capacity_plan.imports, Some(0L))),
       metadata=Some(capacity_plan.metadata),
       // The explicit retained-output selection keeps the original row-file
