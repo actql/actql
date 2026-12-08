@@ -17,8 +17,12 @@ import {
   "moonbitlang/core/encoding/utf8",
 }
 
+#cfg(target = "js")
 import {
   "actql/actql/connector_io" @io,
+} for "wbtest"
+
+import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 } for "wbtest"
