@@ -26,8 +26,9 @@ type ExplanationInstallation<Operation, Extent extends Readonly<{storedBytes: nu
   authorizeCurrent?(request: ExplanationRequest, operation: Operation): unknown;
   authorize(request: ExplanationRequest, operation: Operation): boolean | PromiseLike<boolean>;
   authorizeEgress(request: ExplanationRequest, operation: Operation): boolean | PromiseLike<boolean>;
-  probeOriginal(ref: WireRunRef): Extent | undefined;
+  probeOriginal(ref: WireRunRef, request: ExplanationRequest, operation: Operation): Extent | undefined;
   lookupOriginal(ref: WireRunRef, extent: Extent): ExplanationOriginal | undefined;
+  recheckOriginal?(ref: WireRunRef, extent: Extent, request: ExplanationRequest, operation: Operation): ExplanationOriginal | undefined;
   readWorkspace: Readonly<{
     beginExplanation?(request: ExplanationRequest): Operation;
     beginExplanationContext?(request: ExplanationRequest): Operation;
@@ -44,7 +45,8 @@ type Consume<Value, Context extends boolean> = (view: ExplanationView<Context>) 
 const failure = (code: string) => Object.assign(new Error(code), {code});
 
 export function installClientRunExplanation<Operation, Extent extends Readonly<{storedBytes: number}>, Context extends boolean = false>({authorize, authorizeEgress,
-  probeOriginal, lookupOriginal, readWorkspace, context = false as Context, authorizeCurrent}: ExplanationInstallation<Operation, Extent, Context>) {
+  probeOriginal, lookupOriginal, recheckOriginal, readWorkspace,
+  context = false as Context, authorizeCurrent}: ExplanationInstallation<Operation, Extent, Context>) {
   const kind = context ? 'run-explanation-context' : 'run-explanation';
   const begin = context ? readWorkspace?.beginExplanationContext : readWorkspace?.beginExplanation;
   const selectedRequest = readWorkspace?.explanationRequest,
@@ -87,7 +89,7 @@ export function installClientRunExplanation<Operation, Extent extends Readonly<{
     }
     await authorized(request, selected, operation);
     assertCurrentAccess(request, selected, operation);
-    const extent = probeOriginal(ref);
+    const extent = probeOriginal(ref, request, operation);
     assertCurrentAccess(request, selected, operation);
     if (extent === undefined) throw failure('RunObservationAccessDenied');
     Reflect.apply(prepare, readWorkspace, [request, context ? extent : extent.storedBytes]);
@@ -121,7 +123,8 @@ export function installClientRunExplanation<Operation, Extent extends Readonly<{
     assertCurrentAccess(request, selected, operation);
     // The second native projection uses the SAME admitted bounds. Compare
     // the complete immutable originals, not wrapper equality as permission.
-    const current = lookupOriginal(ref, extent);
+    const current = recheckOriginal === undefined ? lookupOriginal(ref, extent) :
+      recheckOriginal(ref, extent, request, operation);
     if (current === undefined ||
         current.definitionWire !== definitionWire ||
         current.admissionEvidenceWire !== admissionEvidenceWire ||
