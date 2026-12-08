@@ -7691,6 +7691,7 @@ type ClientRunStateStorageUpdate
 type ClientSaveCancellationCadence
 pub fn ClientSaveCancellationCadence::observed(Self) -> Unit
 pub fn ClientSaveCancellationCadence::record(Self, Int32, Int32) -> Bool
+pub fn ClientSaveCancellationCadence::remaining_advances(Self) -> Int32
 pub fn ClientSaveCancellationCadence::remaining_write_bytes(Self) -> Int32
 
 type ClientSavedAttachmentFacts
@@ -8774,6 +8775,7 @@ type PreparedClientProgram
 type PublicationOutputExport
 pub fn PublicationOutputExport::admit_captured_snapshot(Self, Int32, Int32, Int32) -> Result[@run_publication.CapturedResultSnapshot, PublicationOutputExportIssue]
 pub fn PublicationOutputExport::advance(Self, Int32, batch? : Bool) -> (@execution_relation.CompletedOutputExportAdvance?, Int32, PublicationOutputExportIssue?)
+pub fn PublicationOutputExport::advance_whole_rows(Self, Int32, Int32) -> (@execution_relation.CompletedOutputExportAdvance?, Int32, Int32, PublicationOutputExportIssue?)
 pub fn PublicationOutputExport::cancel(Self) -> Unit
 pub fn PublicationOutputExport::captured_effect_metadata_geometry(Self, @run_publication.PublicationContract, @run_publication.PublicationContract, (String, Array[String], String, String, String), Int32, Int32, Int32) -> Result[Array[(String, @encode_core.EncodingConstructionGeometry)], PublicationOutputExportIssue]
 pub fn PublicationOutputExport::captured_effect_metadata_retained_bytes(Self, Int32, Int32) -> Int64?
@@ -8844,6 +8846,7 @@ pub(all) enum PublicationOutputPayloadIssue {
 
 type PublicationOutputReplay
 pub fn PublicationOutputReplay::advance(Self, Int32) -> (@execution_relation.CompletedOutputExportAdvance?, Int32, PublicationOutputExportIssue?)
+pub fn PublicationOutputReplay::advance_whole_rows(Self, Int32, Int32) -> (@execution_relation.CompletedOutputExportAdvance?, Int32, Int32, PublicationOutputExportIssue?)
 pub fn PublicationOutputReplay::cancel(Self) -> Unit
 pub fn PublicationOutputReplay::finish(Self) -> Result[String, PublicationOutputExportIssue]
 pub fn PublicationOutputReplay::next(Self, batch? : Bool) -> Result[String?, PublicationOutputExportIssue]

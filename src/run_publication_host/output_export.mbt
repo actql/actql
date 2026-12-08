@@ -647,6 +647,24 @@ pub fn PublicationOutputReplay::advance(
 }
 
 ///|
+/// Step the verified Native save replay under a work and row allowance.
+pub fn PublicationOutputReplay::advance_whole_rows(
+  self : PublicationOutputReplay,
+  quantum : Int32,
+  max_rows : Int32,
+) -> (
+  @execution.CompletedOutputExportAdvance?,
+  Int32,
+  Int32,
+  PublicationOutputExportIssue?,
+) {
+  guard !self.finished && self.origin is Completed(stream, _, slots) else {
+    return (None, 0, 0, Some(InvalidState))
+  }
+  advance_publication_output_whole_rows(stream, quantum, slots, max_rows)
+}
+
+///|
 pub fn PublicationOutputReplay::rows_complete(
   self : PublicationOutputReplay,
 ) -> Result[Bool, PublicationOutputExportIssue] {
@@ -748,17 +766,41 @@ pub fn PublicationOutputExport::advance(
   Int32,
   PublicationOutputExportIssue?,
 ) {
-  if self.receipt is Some(_) || self.retained is Some(EffectResult(_, _)) {
-    return (None, 0, Some(InvalidState))
-  }
-  guard @execution.completed_output_export_workspace_slots(
-      self.replay_values,
-      self.replay_wire,
-    )
-    is Some(slots) else {
+  guard self.advance_workspace_slots() is Some(slots) else {
     return (None, 0, Some(InvalidState))
   }
   advance_publication_output_stream(self.stream, quantum, slots, batch)
+}
+
+///|
+/// Advance the Native save's identity pass under a work and row allowance.
+pub fn PublicationOutputExport::advance_whole_rows(
+  self : PublicationOutputExport,
+  quantum : Int32,
+  max_rows : Int32,
+) -> (
+  @execution.CompletedOutputExportAdvance?,
+  Int32,
+  Int32,
+  PublicationOutputExportIssue?,
+) {
+  guard self.advance_workspace_slots() is Some(slots) else {
+    return (None, 0, 0, Some(InvalidState))
+  }
+  advance_publication_output_whole_rows(self.stream, quantum, slots, max_rows)
+}
+
+///|
+fn PublicationOutputExport::advance_workspace_slots(
+  self : PublicationOutputExport,
+) -> Int32? {
+  if self.receipt is Some(_) || self.retained is Some(EffectResult(_, _)) {
+    return None
+  }
+  @execution.completed_output_export_workspace_slots(
+    self.replay_values,
+    self.replay_wire,
+  )
 }
 
 ///|
@@ -782,6 +824,28 @@ fn advance_publication_output_stream(
   match result {
     Ok(progress) => (Some(progress), used, None)
     Err(issue) => (None, used, Some(Output(issue)))
+  }
+}
+
+///|
+fn advance_publication_output_whole_rows(
+  stream : @execution.CompletedOutputExport,
+  quantum : Int32,
+  slots : Int32,
+  max_rows : Int32,
+) -> (
+  @execution.CompletedOutputExportAdvance?,
+  Int32,
+  Int32,
+  PublicationOutputExportIssue?,
+) {
+  let result = @execution.advance_completed_output_export_whole_rows(
+    stream, quantum, slots, max_rows,
+  )
+  let used = @execution.completed_output_export_poll_steps(stream)
+  match result {
+    Ok((progress, rows)) => (Some(progress), used, rows, None)
+    Err(issue) => (None, used, 0, Some(Output(issue)))
   }
 }
 

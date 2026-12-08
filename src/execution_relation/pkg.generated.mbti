@@ -118,6 +118,8 @@ pub fn advance_completed_output_export_original_row_measured(CompletedOutputExpo
 
 pub fn advance_completed_output_export_preparation(CompletedOutputExportPreparation, Int32) -> Result[(Bool, Int32), CompletedExportIssue]
 
+pub fn advance_completed_output_export_whole_rows(CompletedOutputExport, Int32, Int32, Int32) -> Result[(CompletedOutputExportAdvance, Int32), CompletedExportIssue]
+
 pub fn advance_completed_relation_identity_scan(CompletedRelationIdentityScan, Int32, construction_capacity? : ExecutionCapacity?) -> Result[(Bool, Int32), CompletedExportIssue]
 
 pub fn advance_completed_result_key_validation(CompletedResultKeyValidation, Int32) -> Result[@bounded_execution.Observation[Int32, CompletedResultKeyIssue], @bounded_execution.Issue]

@@ -21,6 +21,14 @@ pub fn ClientSaveCancellationCadence::remaining_write_bytes(
 }
 
 ///|
+/// Remaining row or transition advances before observing the original Run.
+pub fn ClientSaveCancellationCadence::remaining_advances(
+  self : ClientSaveCancellationCadence,
+) -> Int32 {
+  32 - self.advances
+}
+
+///|
 /// Saturate the counters at the observation boundary.
 pub fn ClientSaveCancellationCadence::record(
   self : ClientSaveCancellationCadence,
@@ -28,7 +36,10 @@ pub fn ClientSaveCancellationCadence::record(
   advances : Int32,
 ) -> Bool {
   self.bytes += Int32::min(Int32::max(0, bytes), self.remaining_write_bytes())
-  self.advances += Int32::min(Int32::max(0, advances), 32 - self.advances)
+  self.advances += Int32::min(
+    Int32::max(0, advances),
+    self.remaining_advances(),
+  )
   self.bytes == 65536 || self.advances == 32
 }
 

@@ -206,3 +206,49 @@ test "physical export preserves workspace work failure and cancellation without 
   assert_true(stream.pending_row is None)
   assert_true(finish_completed_output_export(stream) is Err(Closed))
 }
+
+///|
+test "batched whole rows retain the single-row limit and exact canonical stream" {
+  for cap in [24, 128] {
+    let stream = physical_batch_fixture(cap)
+    let parts : Array[String] = []
+    let (first, first_rows) = advance_completed_output_export_whole_rows(
+      stream, 64, 3, 1,
+    ).unwrap()
+    assert_eq(first_rows, 1)
+    assert_true(first.batch is None)
+    assert_false(first.complete)
+    for _ in 0..<100 {
+      let (next, rows) = advance_completed_output_export_whole_rows(
+        stream, 64, 3, 1,
+      ).unwrap()
+      assert_true(rows <= 1)
+      if next.batch is Some(part) {
+        parts.push(part)
+      }
+      if next.complete {
+        break
+      }
+    }
+    let expected = if cap == 24 {
+      ["[{\"n\":1,\"s\":\"é\"}", ",{\"n\":2,\"s\":\"😀\"}"]
+    } else {
+      ["[{\"n\":1,\"s\":\"é\"},{\"n\":2,\"s\":\"😀\"}"]
+    }
+    let (receipt, tail) = finish_completed_output_export(stream).unwrap()
+    assert_eq(parts, expected)
+    assert_eq(tail, "]")
+    assert_eq(
+      receipt.content.cid,
+      "sha256:1f3a78f3ede9a4385bbcbf098a3f0fdb9b16dc3e0e8d78f05255682d9c25f3e0",
+    )
+    cancel_completed_export_receipt(receipt)
+  }
+
+  let narrow = physical_batch_fixture(16)
+  assert_true(
+    advance_completed_output_export_whole_rows(narrow, 64, 3, 1)
+    is Err(Wire(Encoding(@encode.OutputLimit))),
+  )
+  assert_true(finish_completed_output_export(narrow) is Err(Closed))
+}
