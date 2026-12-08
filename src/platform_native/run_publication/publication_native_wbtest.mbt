@@ -706,10 +706,15 @@ test "Native publisher preserves a conflict inside unconfirmed Store return" {
 test "Native cancelled save observes 65536 written bytes before stopping a large batch" {
   guard @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY")
     is Some(library_path) &&
-    @env.get_env_var("ACTQL_TEST_NATIVE_STORE_ROOT") is Some(path) else {
+    @env.get_env_var("ACTQL_TEST_NATIVE_STORE_ROOT") is Some(parent) else {
     return
   }
   let token = "cancel-bounded-write-" + @env.now().to_string()
+  // The other publication cases keep committed generations in the shared root.
+  let original_parent = @filesystem.open_root(parent).unwrap()
+  original_parent.create_directory(token).unwrap() |> ignore
+  original_parent.close().unwrap()
+  let path = parent + "/" + token
   let authority = publication_test_cid(token + "-authority")
   let library = @sqlite.load_library(library_path).unwrap_or_else(() => {
     abort("failed to load SQLite fixture")
