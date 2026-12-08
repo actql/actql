@@ -6121,6 +6121,8 @@ pub fn client_record_node_effect_dispatch_batch_unknown(@journal.Journal, Client
 
 pub fn client_recover_effect_response_projection(JsEffectSettlementValue, () -> Bool, () -> Unit, () -> JsEffectSettlementValue) -> JsEffectSettlementValue
 
+pub fn client_recover_node_effect_progress(ClientNodeEffectOpenedResume, @run_publication.EffectPreviewIdentity, String, String, FixedArray[FixedArray[@effect_application.EffectDispatchKey]], Int32, Int32) -> Result[ClientNodeRecoveredEffectProgress, @effect_application.EffectRecoveredClaimIssue]
+
 pub fn client_recover_node_generated_content(@journal.Journal, String) -> Result[Unit, @journal.HostError]
 
 pub fn client_refuse_unsent_node_effect_resume(@journal.Journal, ClientNodeEffectCheckpointScope, String, String, String, ClientNodeEffectJournalAccess, () -> Int64) -> Result[@run_publication_host.ClientEffectUnsentRefusal, ClientNodeEffectResolutionIssue]
@@ -8492,6 +8494,26 @@ pub enum ClientNodePublicationWriteIssue {
 pub struct ClientNodeReadModelCall {
   entry : @model_execution.SavedModelCallEntry
   settlement : ClientNodeSavedModelSettlement?
+}
+
+pub(all) struct ClientNodeRecoveredEffectClaim {
+  scope : @logical_request_scope.LogicalRequestScope
+  locator : @effect_application.LogicalItemLocator
+  key : @effect_application.EffectDispatchKey
+  basis : @effect_application.EffectLedgerBasis
+  intentFingerprintCid : String
+  canonicalRequestCid : String
+}
+
+pub(all) struct ClientNodeRecoveredEffectMember {
+  claims : FixedArray[ClientNodeRecoveredEffectClaim]
+}
+
+pub(all) struct ClientNodeRecoveredEffectProgress {
+  members : FixedArray[ClientNodeRecoveredEffectMember]
+  frontier : (Int32) -> Result[@effect_application.EffectSetFrontier, @effect_application.EffectSetProgressIssue]
+  target_guards : (Int32) -> Result[@effect_application.RecoveredEffectTargetGuards, @effect_application.EffectSetProgressIssue]
+  recorded : (FixedArray[@effect_application.EffectLedgerEntry]) -> Unit
 }
 
 pub struct ClientNodeReply[T, E](Result[T, E])

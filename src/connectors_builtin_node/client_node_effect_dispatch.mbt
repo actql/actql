@@ -217,6 +217,151 @@ pub fn client_read_node_effect_dispatch_receipt_set(
 }
 
 ///|
+pub(all) struct ClientNodeRecoveredEffectClaim {
+  scope : @effect.LogicalRequestScope
+  locator : @effect.LogicalItemLocator
+  key : @effect.EffectDispatchKey
+  basis : @effect.EffectLedgerBasis
+  intentFingerprintCid : String
+  canonicalRequestCid : String
+}
+
+///|
+pub(all) struct ClientNodeRecoveredEffectMember {
+  claims : FixedArray[ClientNodeRecoveredEffectClaim]
+}
+
+///|
+pub(all) struct ClientNodeRecoveredEffectProgress {
+  members : FixedArray[ClientNodeRecoveredEffectMember]
+  frontier : (Int32) -> Result[
+    @effect.EffectSetFrontier,
+    @effect.EffectSetProgressIssue,
+  ]
+  target_guards : (Int32) -> Result[
+    @effect.RecoveredEffectTargetGuards,
+    @effect.EffectSetProgressIssue,
+  ]
+  recorded : (FixedArray[@effect.EffectLedgerEntry]) -> Unit
+}
+
+///|
+/// Recover ordered claims from the original admitted checkpoint. During this
+/// dispatch the frontier advances only on receipts returned by its Journal.
+#export_name("clientRecoverNodeEffectProgress")
+pub fn client_recover_node_effect_progress(
+  opened : ClientNodeEffectOpenedResume,
+  preview : @publication.EffectPreviewIdentity,
+  program_id : String,
+  node_id : String,
+  keys : FixedArray[FixedArray[@effect.EffectDispatchKey]],
+  max_rows : Int32,
+  max_work : Int32,
+) -> Result[
+  ClientNodeRecoveredEffectProgress,
+  @effect.EffectRecoveredClaimIssue,
+] {
+  let { admission, original, ledger, .. } = opened.material
+  guard @publication.effect_preview_semantic_identity(preview) ==
+    admission.checkpoint.checkpoint.required_artifact_cid else {
+    return Err(@effect.InvalidLimits)
+  }
+  let scope = @publication_host.client_request_logical_scope(original.request)
+  @effect.prepare_effect_recovery_bindings_from_keys(
+    preview,
+    scope,
+    program_id,
+    node_id,
+    keys.iter().map(rows => rows.iter().collect()).collect(),
+    max_rows,
+    max_work,
+  ).bind(bindings => {
+    let heads = Map([])
+    for entry in ledger {
+      heads[@effect.effect_ledger_entry_locator_cid(entry)] = entry
+    }
+    let locators = bindings.map(rows => {
+      rows.map(@effect.effect_recovery_binding_locator_cid)
+    })
+    fn select_heads() {
+      locators.map(rows => rows.map(locator => heads.get(locator)))
+    }
+    @effect.recover_effect_claims_from_heads(bindings, select_heads(), max_rows).map(recovered => {
+        let members = FixedArray::from_array(
+          recovered.map(rows => {
+            let claims = FixedArray::from_array(
+              rows.map(claim => {
+                scope: @effect.effect_recovered_claim_scope(claim),
+                locator: @effect.effect_recovered_claim_locator(claim),
+                key: @effect.effect_recovered_claim_key(claim),
+                basis: @effect.effect_recovered_claim_basis(claim),
+                intentFingerprintCid: @effect.effect_recovered_claim_intent_fingerprint_cid(
+                  claim,
+                ),
+                canonicalRequestCid: @effect.effect_recovered_claim_canonical_request_cid(
+                  claim,
+                ),
+              }),
+            )
+            { claims, }
+          }),
+        )
+        let scopes = recovered.map(rows => {
+          rows.map(@effect.effect_recovered_claim_scope)
+        })
+        let positions = recovered.map(rows => {
+          rows.map(@effect.effect_recovered_claim_locator)
+        })
+        let dispatch_keys = recovered.map(rows => {
+          rows.map(@effect.effect_recovered_claim_key)
+        })
+        let bases = recovered.map(rows => {
+          rows.map(@effect.effect_recovered_claim_basis)
+        })
+        let active = recovered.map(rows => Array::make(rows.length(), false))
+        let count = recovered.length()
+        {
+          members,
+          frontier: work => {
+            @effect.effect_set_frontier_from_preview_ledger_entries(
+              preview,
+              scopes,
+              positions,
+              dispatch_keys,
+              bases,
+              select_heads(),
+              active,
+              count,
+              max_rows,
+              work,
+            )
+          },
+          target_guards: work => {
+            @effect.recover_effect_target_guards(
+              preview,
+              scopes,
+              positions,
+              dispatch_keys,
+              bases,
+              select_heads(),
+              active,
+              count,
+              max_rows,
+              work,
+            )
+          },
+          recorded: entries => {
+            for entry in entries {
+              heads[@effect.effect_ledger_entry_locator_cid(entry)] = entry
+            }
+          },
+        }
+      },
+    )
+  })
+}
+
+///|
 pub(all) enum ClientNodeEffectBatchResponse {
   RecordedEffectBatch(FixedArray[@effect.EffectLedgerEntry], JsEffectSendValue)
   RetainedEffectBatch(FixedArray[@effect.EffectRowAction])

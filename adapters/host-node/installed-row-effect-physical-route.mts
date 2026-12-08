@@ -122,26 +122,33 @@ type JournalDispatchRuntime = Readonly<{
 }>;
 
 export function bindJournalEffectRowDispatch(moon: unknown, journal: Journal, resume: object,
-    dispatchAccess: JournalDispatchAccess, recordAccess: JournalDispatchAccess, clock: () => bigint) {
+    dispatchAccess: JournalDispatchAccess, recordAccess: JournalDispatchAccess, clock: () => bigint,
+    recorded?: (entries: readonly unknown[]) => void) {
   const runtime = moon as JournalDispatchRuntime;
   return async (work: RowDispatchWork): Promise<Readonly<{claimed: boolean}>> => {
     const batch = checked(await runtime.clientDriveNodeEffectDispatchBatch(
       journal, resume, [work.claim], dispatchAccess, recordAccess, clock, work.send));
-    const claimed = await runtime.clientUseNodeEffectBatchResponse(batch, async ([dispatch], physical) => {
+    const claimed = await runtime.clientUseNodeEffectBatchResponse(batch, async (dispatches, physical) => {
       const {projected, confirmation} = work.project(physical);
       const result = confirmation === undefined ? projected : await confirmation;
       if (runtime.clientNodeEffectProjectionIsTerminal(result?.kind ?? '', () => result?.outcome?.state ?? '')) {
         const {useCid, statusCode, body} = physical.observation;
         const {locator, key} = work.claim;
-        checked(runtime.clientRecordNodeEffectDispatchBatchOutcomes(journal, resume, work.preview,
+        const [dispatch] = dispatches;
+        const terminal = checked(runtime.clientRecordNodeEffectDispatchBatchOutcomes(journal, resume, work.preview,
           [{dispatch, locator, key, member_index: work.memberIndex, row_index: work.rowIndex,
-            outcome_wire: canonicalValueJson(result?.outcome, {dataKeys: true})}], useCid, statusCode, body, recordAccess));
+            outcome_wire: canonicalValueJson(result?.outcome, {dataKeys: true})}],
+          useCid, statusCode, body, recordAccess)) as readonly unknown[];
+        recorded?.(terminal);
+      } else {
+        recorded?.(dispatches);
       }
       return true;
     }, async () => false);
     return {claimed};
   };
 }
+
 type RouteControls<Member extends MemberRef> = Readonly<{
   moon: ConfirmationRuntime;
   recipeOf(member: Member): InstalledEffectPlanRecipe | undefined;
