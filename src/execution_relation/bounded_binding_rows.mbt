@@ -829,6 +829,7 @@ priv struct BoundedBindingRowsState {
   engine : @bounded.Control
   mut sort_orders : Array[ColumnOrder]
   mut sort_execution : BoundedIndexSort?
+  mut sort_input_unavailable : Bool
   mut sorted_indices : Array[Int32]?
   mut sort_row : Int32
   mut sort_column : Int32
@@ -1149,7 +1150,7 @@ fn bounded_binding_rows_step(
     if @bounded.stop_requested(reader) is Some(reason) {
       return @bounded.Stopped(reason, progress, used)
     }
-    if !(state.available)() {
+    if !(state.phase is SortRows) && !(state.available)() {
       return fail_bounded_binding_rows(InvalidExecution, progress, used)
     }
     match state.phase {
@@ -2085,6 +2086,13 @@ fn bounded_binding_rows_step(
               state.sort_orders.length(),
             ).map_err(ordering_row_issue)
           },
+          before_step=Some(() => {
+            if !(state.available)() {
+              state.sort_input_unavailable = true
+              return false
+            }
+            state.comparison.phase != -1 || spend_control(state.control, 1)
+          }),
         )
         guard state.sort_execution is Some(_) else {
           return fail_bounded_binding_rows(InvalidExecution, progress, used)
@@ -2123,16 +2131,33 @@ fn bounded_binding_rows_step(
         guard state.sort_execution is Some(execution) else {
           return fail_bounded_binding_rows(InvalidExecution, progress, used)
         }
-        if state.comparison.phase == -1 && !spend_control(state.control, 1) {
-          return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
-        }
-        match advance_bounded_index_sort(execution, 1) {
-          Err(issue) | Ok(BoundedIndexSortFailed(issue)) =>
+        // Share the parent's quantum and account for any short terminal batch.
+        let previous_work = execution.reported_work
+        let poll = match advance_bounded_index_sort(execution, quantum - used) {
+          Err(issue) =>
             return fail_bounded_binding_rows(Rows(issue), progress, used)
-          Ok(BoundedIndexSortStopped(reason)) =>
-            return @bounded.Stopped(reason, progress, used + 1)
-          Ok(BoundedIndexSortContinue) => used += 1
-          Ok(BoundedIndexSortComplete(indices)) => {
+          Ok(value) => value
+        }
+        used += (execution.reported_work - previous_work).to_int()
+        match poll {
+          BoundedIndexSortFailed(issue) =>
+            return fail_bounded_binding_rows(
+              if state.sort_input_unavailable {
+                InvalidExecution
+              } else {
+                Rows(issue)
+              },
+              progress,
+              used,
+            )
+          BoundedIndexSortStopped(reason) => {
+            if used < quantum {
+              used += 1
+            }
+            return @bounded.Stopped(reason, progress, used)
+          }
+          BoundedIndexSortContinue => ()
+          BoundedIndexSortComplete(indices) => {
             cleanup_bounded_index_sort(execution) |> ignore
             state.sort_execution = None
             release_slots(state.workspace, count)
@@ -4480,6 +4505,7 @@ fn start_bounded_binding_rows_with_input(
     engine,
     sort_orders: [],
     sort_execution: None,
+    sort_input_unavailable: false,
     sorted_indices: None,
     sort_row: 0,
     sort_column: 0,

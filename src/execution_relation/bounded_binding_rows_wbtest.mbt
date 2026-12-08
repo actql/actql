@@ -704,37 +704,44 @@ test "bounded keyed distinct admits exact and one-short workspace" {
 }
 
 ///|
-test "bounded selected sort preserves stable ties with one-work advances" {
-  let (_, execution, input) = bounded_binding_rows_fixture(
-    "[{\"id\":1,\"left\":[1,2],\"right\":[3,4]},{\"id\":3,\"left\":[2,1],\"right\":[4,3]},{\"id\":3,\"left\":[5,6],\"right\":[7,8]},{\"id\":2,\"left\":[9,10],\"right\":[11,12]}]",
-    sort=true,
-  )
-  let mut advances = 0
-  let mut completed : CompletedOutput? = None
-  while completed is None && advances < 1000 {
-    advances += 1
-    match advance_bounded_binding_rows(execution, 1).unwrap() {
-      BoundedBindingRowsContinue(..) => ()
-      BoundedBindingRowsComplete(output, ..) => completed = Some(output)
-      BoundedBindingRowsFailed(_, ..) => fail("selected sort failed")
-      BoundedBindingRowsStopped(_, ..) => fail("selected sort stopped")
+test "bounded selected sort preserves stable ties across advance sizes" {
+  for quantum in [1, 64] {
+    let (_, execution, input) = bounded_binding_rows_fixture(
+      "[{\"id\":1,\"left\":[1,2],\"right\":[3,4]},{\"id\":3,\"left\":[2,1],\"right\":[4,3]},{\"id\":3,\"left\":[5,6],\"right\":[7,8]},{\"id\":2,\"left\":[9,10],\"right\":[11,12]}]",
+      sort=true,
+    )
+    let mut advances = 0
+    let mut completed : CompletedOutput? = None
+    while completed is None && advances < 1000 {
+      advances += 1
+      match advance_bounded_binding_rows(execution, quantum).unwrap() {
+        BoundedBindingRowsContinue(..) => ()
+        BoundedBindingRowsComplete(output, ..) => completed = Some(output)
+        BoundedBindingRowsFailed(_, ..) => fail("selected sort failed")
+        BoundedBindingRowsStopped(_, ..) => fail("selected sort stopped")
+      }
     }
+    guard completed is Some(output) else {
+      fail("selected sort did not finish")
+    }
+    if quantum == 1 {
+      assert_true(advances > 4)
+    }
+    assert_eq(completed_row_count(output), 4)
+    assert_true(completed_cell(output, 0, 0) is Some(Number(3.0)))
+    assert_true(completed_cell(output, 1, 0) is Some(Number(3.0)))
+    assert_true(completed_cell(output, 2, 0) is Some(Number(2.0)))
+    assert_true(completed_cell(output, 3, 0) is Some(Number(1.0)))
+    guard completed_cell(output, 0, 1)
+      is Some(Captured(@admitted.Vector(first))) &&
+      completed_cell(output, 1, 1) is Some(Captured(@admitted.Vector(second))) else {
+      fail("stable tie vectors")
+    }
+    assert_eq(@admitted.elements(first), [2.0, 1.0])
+    assert_eq(@admitted.elements(second), [5.0, 6.0])
+    assert_true(producer_read_available(input))
+    assert_true(cleanup_bounded_binding_rows(execution).unwrap())
   }
-  guard completed is Some(output) else { fail("selected sort did not finish") }
-  assert_true(advances > 4)
-  assert_eq(completed_row_count(output), 4)
-  assert_true(completed_cell(output, 0, 0) is Some(Number(3.0)))
-  assert_true(completed_cell(output, 1, 0) is Some(Number(3.0)))
-  assert_true(completed_cell(output, 2, 0) is Some(Number(2.0)))
-  assert_true(completed_cell(output, 3, 0) is Some(Number(1.0)))
-  guard completed_cell(output, 0, 1) is Some(Captured(@admitted.Vector(first))) &&
-    completed_cell(output, 1, 1) is Some(Captured(@admitted.Vector(second))) else {
-    fail("stable tie vectors")
-  }
-  assert_eq(@admitted.elements(first), [2.0, 1.0])
-  assert_eq(@admitted.elements(second), [5.0, 6.0])
-  assert_true(producer_read_available(input))
-  assert_true(cleanup_bounded_binding_rows(execution).unwrap())
 }
 
 ///|
@@ -898,45 +905,48 @@ test "bounded managed sort funds additional live index backing before allocation
 
 ///|
 test "bounded selected sort has an exact control-work boundary" {
-  let rows = "[{\"id\":1,\"left\":[1,2],\"right\":[3,4]},{\"id\":2,\"left\":[2,1],\"right\":[4,3]}]"
-  // Independent control sum: input row open/close 4, schema names 14,
-  // sort-row admission 2, key name 3, child-sort polls 7, comparison 1,
-  // output row starts 2, and copied fields 6.
-  let (_, accepted, input) = bounded_binding_rows_fixture(
-    rows,
-    sort=true,
-    max_work=39,
-  )
-  let mut completed = false
-  while !completed {
-    match advance_bounded_binding_rows(accepted, 1).unwrap() {
-      BoundedBindingRowsContinue(..) => ()
-      BoundedBindingRowsComplete(output, ..) => {
-        assert_eq(completed_row_count(output), 2)
-        completed = true
+  for quantum in [1, 64] {
+    let rows = "[{\"id\":1,\"left\":[1,2],\"right\":[3,4]},{\"id\":2,\"left\":[2,1],\"right\":[4,3]}]"
+    // Independent control sum: input row open/close 4, schema names 14,
+    // sort-row admission 2, key name 3, charged sorter steps 7, comparison 1,
+    // output row starts 2, and copied fields 6.
+    let (_, accepted, input) = bounded_binding_rows_fixture(
+      rows,
+      sort=true,
+      max_work=39,
+    )
+    let mut completed = false
+    while !completed {
+      match advance_bounded_binding_rows(accepted, quantum).unwrap() {
+        BoundedBindingRowsContinue(..) => ()
+        BoundedBindingRowsComplete(output, ..) => {
+          assert_eq(completed_row_count(output), 2)
+          completed = true
+        }
+        _ => fail("exact sort work failed")
       }
-      _ => fail("exact sort work failed")
     }
-  }
-  assert_true(producer_read_available(input))
-  assert_true(cleanup_bounded_binding_rows(accepted).unwrap())
+    assert_true(producer_read_available(input))
+    assert_true(cleanup_bounded_binding_rows(accepted).unwrap())
 
-  let (_, rejected, input) = bounded_binding_rows_fixture(
-    rows,
-    sort=true,
-    max_work=38,
-  )
-  let mut failed = false
-  while !failed {
-    match advance_bounded_binding_rows(rejected, 1).unwrap() {
-      BoundedBindingRowsContinue(..) => ()
-      BoundedBindingRowsFailed(Rows(RowLimit), ..) => failed = true
-      BoundedBindingRowsComplete(_, ..) => fail("one-short sort work completed")
-      _ => fail("one-short sort work had another outcome")
+    let (_, rejected, input) = bounded_binding_rows_fixture(
+      rows,
+      sort=true,
+      max_work=38,
+    )
+    let mut failed = false
+    while !failed {
+      match advance_bounded_binding_rows(rejected, quantum).unwrap() {
+        BoundedBindingRowsContinue(..) => ()
+        BoundedBindingRowsFailed(Rows(RowLimit), ..) => failed = true
+        BoundedBindingRowsComplete(_, ..) =>
+          fail("one-short sort work completed")
+        _ => fail("one-short sort work had another outcome")
+      }
     }
+    assert_true(producer_read_available(input))
+    assert_true(cleanup_bounded_binding_rows(rejected).unwrap())
   }
-  assert_true(producer_read_available(input))
-  assert_true(cleanup_bounded_binding_rows(rejected).unwrap())
 }
 
 ///|
