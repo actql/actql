@@ -3495,15 +3495,15 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   function installStaticOperations(prepare: InstalledSubmitPreparation,
       connection: (request: HostConnectionInput) => boolean,
       accountMetadata: (request: HostRequest<'plan' | 'static-explanation'>) => boolean | undefined,
-      profile: Readonly<{kind: 'values'} | {kind: 'configured'; model: typeof modelInstallation;
+      profile: Readonly<{kind: 'values'} | {kind: 'configured';
         authorizeDebugEntry?: (request: HostRequest<'plan' | 'static-explanation'>) => boolean}>) {
     const configured = profile.kind === 'configured';
-    const {model, authorizeDebugEntry} = configured ? profile : {};
+    const authorizeDebugEntry = configured ? profile.authorizeDebugEntry : undefined;
     const plan = installClientStaticPlan<HostRequest<'plan'>, ReturnType<InstalledSubmitPreparation>>({
       moon, control, prepare, authorize: connection, authorizeDebugEntry,
       readOriginal: (request, retainEgress) => preparation.readStaticPlan({original: request, authorization: {
         connection: () => connection(request), accountMetadata: () => accountMetadata(request), retainEgress,
-      }}, environment, verifyRequestValuePolicy as OrdinaryFundedArgs[2], request.signal, model,
+      }}, environment, verifyRequestValuePolicy as OrdinaryFundedArgs[2], request.signal, modelInstallation,
       authorizeDebugEntry?.(request) === true),
     });
     const canExplain = !configured ||
@@ -3520,7 +3520,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       },
       withOriginal(request, visit) {
         return preparation.readStaticEffectExplanation(request, environment,
-          verifyRequestValuePolicy as OrdinaryStaticEffectArgs[2], request.signal, visit, model,
+        verifyRequestValuePolicy as OrdinaryStaticEffectArgs[2], request.signal, visit, modelInstallation,
           authorizeDebugEntry?.(request) === true);
       },
     }) : undefined;
@@ -4504,7 +4504,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     prepareDebugEntryResume !== undefined && hostConnection(request) && authorizeStaticPlan(request) === true &&
     debugEntryImmediate(request, sourceProfile?.realizationKey ?? REALIZATION_KEY) && hostConnection(request);
   const {plan, staticEffectExplanation} = installStaticOperations(prepareSubmit, hostConnection,
-    authorizeStaticPlan, {kind: 'configured', model: modelInstallation, authorizeDebugEntry: authorizeStaticDebugEntry});
+    authorizeStaticPlan, {kind: 'configured', authorizeDebugEntry: authorizeStaticDebugEntry});
     if (modelInstallation !== undefined && authorization !== undefined) {
       modelController = await installNodeModelContinuation({moon, control,
         store: store!, storeAuthorityCid, authorityScopeCid, namespaceId, now, observe: diagnostic,
