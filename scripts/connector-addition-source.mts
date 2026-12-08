@@ -13,7 +13,6 @@ export const connectorAdditionNativeSourcePaths = Object.freeze([
   'packages/python-local-runtime/native/pre-root/owned_capacity.h',
   'packages/python-local-runtime/native/pre-root/owned_domain_borrow.h',
   'packages/python-local-runtime/native/pre-root/owned_domain_borrow.inc',
-  'packages/python-local-runtime/native/pre-root/owned_domain_growth.inc',
   'packages/python-local-runtime/native/pre-root/owned_inventory.inc',
   'packages/python-local-runtime/native/pre-root/owned_linux_x64_bundle_profile.h',
   'packages/python-local-runtime/native/pre-root/owned_linux_x64_process_profile.h',

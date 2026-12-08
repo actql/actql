@@ -282,11 +282,6 @@
       "root": "provider",
       "path": "owned_linux_x64_bundle_profile.h",
       "output": "owned_linux_x64_bundle_profile.h"
-    },
-    {
-      "root": "provider",
-      "path": "owned_domain_growth.inc",
-      "output": "owned_domain_growth.inc"
     }
   ],
   "outputs": [
@@ -332,8 +327,7 @@
     "watch_kqueue.c",
     "watch_windows.c",
     "owned_inventory.inc",
-    "owned_linux_x64_bundle_profile.h",
-    "owned_domain_growth.inc"
+    "owned_linux_x64_bundle_profile.h"
   ],
   "normal_profile": null,
   "installed_supplier": false,

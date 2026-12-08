@@ -33,8 +33,7 @@
       "owned_capacity.c",
       "owned_region.inc",
       "owned_domain_borrow.inc",
-      "owned_inventory.inc",
-      "owned_domain_growth.inc"
+      "owned_inventory.inc"
     ],
     "abi": "LP64 little-endian glibc, 64-bit pointers/size_t/off_t, 32-bit int/PID and always-lock-free PID atomics; actual layout/page sizes observed, never copied from ARM",
     "custody": "Original Core child/current/borrow and child-first physical retirement remain required; anonymous parent is not FD transport",

@@ -34,9 +34,7 @@ CASES = (
     ('first_fit', 'native_first_fit_cases', 23),
     ('extent_work', 'discovered', 14),
     ('cleanup', 'native_cleanup_cases', 16),
-    ('domain_growth', 'native_domain_growth_cases', 36),
-    ('domain_supplier', 'native_domain_supplier_cases', 115),
-    ('domain_reconciliation', 'native_domain_reconciliation_cases', 155),
+    ('domain_fixed_read', 'native_domain_fixed_read_cases', 20),
     ('process_inventory', 'process_inventory_cases', 19),
 )
 
