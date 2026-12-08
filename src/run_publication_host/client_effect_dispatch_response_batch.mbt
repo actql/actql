@@ -1,4 +1,86 @@
 ///|
+fn[E] client_effect_dispatched_members(
+  dispatches : FixedArray[@effect.EffectLedgerEntry],
+) -> Result[
+  Map[String, @effect.EffectLedgerEntry],
+  ClientEffectDispatchWriteIssue[E],
+] {
+  guard dispatches is [first, ..] else { return Err(DispatchOriginalChanged) }
+  if dispatches.length() > CLIENT_EFFECT_DISPATCH_RUN_ROWS {
+    return Err(DispatchPlanRefused(EffectDispatchCapacity))
+  }
+  let targets : Map[String, @effect.EffectLedgerEntry] = Map([])
+  for entry in dispatches {
+    let locator = entry.logical_item_locator_cid
+    guard entry.state is @effect.Dispatching &&
+      entry.canonical_request_cid == first.canonical_request_cid &&
+      !targets.contains(locator) else {
+      return Err(DispatchOriginalChanged)
+    }
+    targets[locator] = entry
+  }
+  Ok(targets)
+}
+
+///|
+/// Keep the same possibly-sent attempts on the original Run. The write does
+/// not acquire dispatch authority or require the old resume lease to be live.
+pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_unknown(
+  self : Self,
+  dispatches : FixedArray[@effect.EffectLedgerEntry],
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  before_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+) -> Result[ClientJournalPhysicalWritePlan?, ClientEffectDispatchWriteIssue[E]] {
+  guard self.current is Some(before) && self.companion else {
+    return Err(DispatchOriginalChanged)
+  }
+  let (row, (run, _, _)) = before
+  let checkpoint = self.checkpoint
+  let targets = match client_effect_dispatched_members(dispatches) {
+    Ok(targets) => targets
+    Err(issue) => return Err(issue)
+  }
+  let heads : Map[String, @effect.EffectLedgerEntry] = Map([])
+  for entry in checkpoint.effect_ledger {
+    let locator = entry.logical_item_locator_cid
+    if targets.get(locator) is Some(original) &&
+      (entry.wire == original.wire || heads.contains(locator)) {
+      heads[locator] = entry
+    }
+  }
+  let entries : Array[@effect.EffectLedgerEntry] = []
+  for entry in dispatches {
+    guard heads.get(entry.logical_item_locator_cid) is Some(head) else {
+      return Err(DispatchOriginalChanged)
+    }
+    match client_effect_unknown_successor(head) {
+      Ok(next) if next.cid != head.cid => entries.push(next)
+      Ok(_) => ()
+      Err(issue) => return Err(DispatchPlanRefused(EffectDispatchLedger(issue)))
+    }
+  }
+  read_effect_dispatch_witness(run, checkpoint, row.key, read).bind(original => {
+    if entries.is_empty() {
+      Ok(None)
+    } else {
+      let (witness, _, suffix) = original
+      stage_effect_dispatch_entries(
+        before,
+        checkpoint,
+        entries,
+        entries.length(),
+        witness,
+        suffix,
+        before_encode,
+      ).map(plan => Some(plan))
+    }
+  })
+}
+
+///|
 /// Retain the response for exactly the rows owned by one physical send.
 pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_response(
   self : Self,
@@ -18,18 +100,9 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_response(
   guard self.current is Some((row, (run, _, _))) && self.companion else {
     return Err(changed)
   }
-  guard dispatches is [first, ..] else { return Err(changed) }
-  if dispatches.length() > CLIENT_EFFECT_DISPATCH_RUN_ROWS {
-    return Err(capacity)
-  }
-  let targets : Map[String, @effect.EffectLedgerEntry] = Map([])
-  for entry in dispatches {
-    guard entry.state is @effect.Dispatching &&
-      entry.canonical_request_cid == first.canonical_request_cid &&
-      !targets.contains(entry.cid) else {
-      return Err(changed)
-    }
-    targets[entry.cid] = entry
+  let targets = match client_effect_dispatched_members(dispatches) {
+    Ok(targets) => targets
+    Err(issue) => return Err(issue)
   }
   if body.length() > CLIENT_EFFECT_SAVED_RESPONSE_BYTES {
     return Err(capacity)
@@ -67,9 +140,8 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_response(
         })
       },
       visit=Some((entry, old) => {
-        match targets.get(entry.cid) {
-          None => if old is Some(fragment) { output.write_string(fragment) }
-          Some(original) => {
+        match targets.get(entry.logical_item_locator_cid) {
+          Some(original) if original.cid == entry.cid => {
             matched += 1
             invalid = invalid || original.wire != entry.wire
             let expected = client_effect_response_witness_fragment(
@@ -82,6 +154,7 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_response(
             }
             output.write_string(expected)
           }
+          _ => if old is Some(fragment) { output.write_string(fragment) }
         }
       }),
     ) {

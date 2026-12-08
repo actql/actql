@@ -275,19 +275,8 @@ pub fn NativeClientRunJournal::record_effect_row_unknown(
     ).unwrap()
     // An identical observation is idempotent. Terminal receipt application
     // belongs to the common outcome Owner and cannot be overwritten here.
-    if @effect.effect_ledger_entry_state_code(head) == 5 {
-      return Ok(head)
-    }
-    let limits = native_client_effect_ledger_limits()
-    let unknown = match
-      @effect.issue_next_effect_ledger_entry(
-        head,
-        "unknown",
-        None,
-        limits.max_wire_bytes,
-        limits.max_nodes,
-        limits.max_depth,
-      ) {
+    let unknown = match @host.client_effect_unknown_successor(head) {
+      Ok(value) if value.cid == head.cid => return Ok(value)
       Ok(value) => value
       Err(issue) => return Err(Checkpoint(Ledger(issue)))
     }

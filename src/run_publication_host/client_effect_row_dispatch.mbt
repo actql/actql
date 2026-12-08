@@ -153,6 +153,26 @@ fn effect_row_dispatch_transition(
 }
 
 ///|
+/// An observation of the same possibly-sent attempt may leave it Unknown.
+/// The original terminal receipt remains the only way to settle that attempt.
+pub fn client_effect_unknown_successor(
+  head : @effect.EffectLedgerEntry,
+) -> Result[@effect.EffectLedgerEntry, @effect.EffectLedgerIssue] {
+  if head.state is @effect.Unknown {
+    return Ok(head)
+  }
+  let limits = client_effect_ledger_wire_limits()
+  @effect.issue_next_effect_ledger_entry(
+    head,
+    "unknown",
+    None,
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  )
+}
+
+///|
 /// Claims come from one admitted physical request. A retained row leaves
 /// the entire batch unchanged and preserves the actions in request order.
 pub fn client_plan_effect_row_dispatch_batch(
@@ -323,10 +343,11 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_write(
   ClientEffectDispatchWriteIssue[E],
 ] {
   let checkpoint = self.checkpoint
-  guard self.current is Some((row, (run, policy, observation))) &&
+  guard self.current is Some(before) &&
     (self.companion || checkpoint.effect_ledger.is_empty()) else {
     return Err(DispatchOriginalChanged)
   }
+  let (row, (run, _, _)) = before
   let (witness, _, suffix) = match
     read_effect_dispatch_witness(run, checkpoint, row.key, read) {
     Ok(value) => value
@@ -340,6 +361,34 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_write(
       return Ok(RetainEffectDispatchBatch(actions))
     Err(issue) => return Err(DispatchPlanRefused(issue))
   }
+  stage_effect_dispatch_entries(
+    before,
+    checkpoint,
+    entries,
+    dispatching.length(),
+    witness,
+    suffix,
+    before_encode,
+  ).map(plan => AppendEffectDispatchBatch(plan, dispatching, actions))
+}
+
+///|
+fn[E] stage_effect_dispatch_entries(
+  before : (
+    ClientJournalPhysicalRow,
+    (ClientRunJournalEncoding, String?, String?),
+  ),
+  checkpoint : ClientCheckpointJournalRecord,
+  entries : Array[@effect.EffectLedgerEntry],
+  revision_count : Int32,
+  witness : ClientJournalPhysicalRow,
+  suffix : String,
+  before_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+) -> Result[ClientJournalPhysicalWritePlan, ClientEffectDispatchWriteIssue[E]] {
+  let (row, (run, policy, observation)) = before
   let history = checkpoint.effect_ledger.iter().concat(entries.iter()).collect()
   let next = { ..checkpoint, effect_ledger: history, }
   let capacity = DispatchPlanRefused(EffectDispatchCapacity)
@@ -408,11 +457,11 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_write(
     mutations: FixedArray::from_array(mutations),
     exact_replacement: Some({
       original: { namespace_name: "client_effect_custody", row: witness, },
-      revision: witness.revision + dispatching.length().to_int64(),
+      revision: witness.revision + revision_count.to_int64(),
       body: @utf8.encode(base + suffix),
     }),
   }
-  Ok(AppendEffectDispatchBatch(plan, dispatching, actions))
+  Ok(plan)
 }
 
 ///|

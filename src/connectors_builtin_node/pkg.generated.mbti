@@ -6063,6 +6063,8 @@ pub fn client_read_request_lookup_deadline(String, String, String, (String, Stri
 
 pub fn client_record_node_effect_dispatch_batch_response(@journal.Journal, ClientNodeEffectResumeAdmissionInput, FixedArray[@effect_application.EffectLedgerEntry], String, Int32, Bytes, ClientNodeEffectJournalAccess) -> Result[Unit, ClientNodeEffectResolutionIssue]
 
+pub fn client_record_node_effect_dispatch_batch_unknown(@journal.Journal, ClientNodeEffectResumeAdmissionInput, FixedArray[@effect_application.EffectLedgerEntry], ClientNodeEffectJournalAccess) -> Result[Unit, ClientNodeEffectResolutionIssue]
+
 pub fn client_recover_effect_response_projection(JsEffectSettlementValue, () -> Bool, () -> Unit, () -> JsEffectSettlementValue) -> JsEffectSettlementValue
 
 pub fn client_recover_node_generated_content(@journal.Journal, String) -> Result[Unit, @journal.HostError]

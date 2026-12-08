@@ -451,6 +451,25 @@ test "completed ledger receipt inventory requires original receipt and zero revi
 }
 
 ///|
+test "an original dispatch can record Unknown once without overwriting a terminal receipt" {
+  let dispatch = inventory_effect_entry()
+  let unknown = client_effect_unknown_successor(dispatch).unwrap()
+  assert_true(unknown.state is @effect.Unknown)
+  assert_true(@effect.effect_ledger_entry_follows(Some(dispatch), unknown))
+  assert_eq(client_effect_unknown_successor(unknown).unwrap().cid, unknown.cid)
+  let limits = client_effect_ledger_wire_limits()
+  let applied = @effect.issue_next_effect_ledger_entry(
+    unknown,
+    "applied",
+    Some("sha256:" + "3".repeat(64)),
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  ).unwrap()
+  assert_true(client_effect_unknown_successor(applied) is Err(_))
+}
+
+///|
 fn inventory_submission_rows(
   body : String,
 ) -> Array[(String, ClientJournalPhysicalRow)] {
