@@ -297,6 +297,16 @@ export function installNodeValuesSubmissionLookup(options: ValuesLookupInstallat
   return installValuesSubmissionObservation(options).lookupSubmission;
 }
 
+type ValuesSubmitObservationPort = Readonly<{
+  clientValuesSubmitAfterUnusedFlight(retained: boolean, outcome: WireSubmissionAttempt, requested: string): boolean;
+  clientValuesSubmitObserved(point: 'joined' | 'dispatch', kind: WireSubmissionLookup['kind']): 'recorded' | 'already_satisfied';
+  clientValuesSubmitObserved(point: 'retained' | 'lost_reply', kind: WireSubmissionLookup['kind']): 'recorded' | 'already_satisfied' | undefined;
+  clientValuesSubmitDispatchOriginal(original: ValuesRetained | undefined, intentCid: string):
+    Readonly<{retained: ValuesRetained; observe: boolean}>;
+  clientValuesSubmitAdmission(reply: WireSubmitReply, namespaceId: string, authorityScopeCid: string):
+    Extract<WireSubmitReply, {ref: WireRunRef}>;
+}>;
+
 function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, submit, authorizeRetainedRun,
   bindOwnedRequest, admitPreparedSubmission, preparationCustody, submittedIntentOriginal,
   finishNamedPreparation}: ValuesInstallation): ValuesSubmissionService {
@@ -309,6 +319,7 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
   const {submission, observation, reauthorize, assertScope, ready, observeOutcome, lookupSubmission, lookupRequest,
     operation, retainRequestTime} =
     installValuesSubmissionObservation({values, moon, authorizedScope, authorizeRetainedRun, preparationCustody, bindOwnedRequest});
+  const decisions = moon as Core & ValuesSubmitObservationPort;
   const flights = new Map<string, Promise<WireSubmissionAttempt>>();
   const projectAttempt = (value: AttemptRequest, kind: 'recorded' | 'already_satisfied', outcome: WireSubmissionLookup) => {
     const result = immutable({kind, attemptRef: value.attemptRef, outcome});
@@ -361,11 +372,9 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
       if (current.kind !== 'checked') return current;
       if (current.retained !== undefined) {
         const original = await observeOutcome(value, scope, current.retained);
-        return projectAttempt(value, original.kind === 'preparing' ? 'recorded' : 'already_satisfied', original);
+        return projectAttempt(value, decisions.clientValuesSubmitObserved('joined', original.kind), original);
       }
-      if (retained !== undefined || outcome.kind !== 'refused' || outcome.reason !== 'admission_capacity' ||
-          outcome.guarantee !== 'attempt_uncommitted_unconsumed') fail('ClientSubmissionUnresolvable');
-      if (outcome.intentCid === value.intentCid) return capacityRefusal(value);
+      if (decisions.clientValuesSubmitAfterUnusedFlight(retained !== undefined, outcome, value.intentCid)) return capacityRefusal(value);
       // The preceding flight left the reference unused. This caller can enter
       // its first admission once any flight installed in the meantime settles.
     }
@@ -374,8 +383,8 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
       if (retained !== undefined) {
         if (retained.problem !== undefined) await assertScope(value, scope);
         const observed = await observeOutcome(value, scope, retained);
-        if (observed.kind === 'unresolvable') fail('ClientSubmissionUnresolvable');
-        if (observed.kind !== 'preparing') return projectAttempt(value, 'already_satisfied', observed);
+        const kind = decisions.clientValuesSubmitObserved('retained', observed.kind);
+        if (kind !== undefined) return projectAttempt(value, kind, observed);
       }
       const preparation = selectedPreparation ??
         await prepareOriginal(value, scope, requestId, originalIntent, retained === undefined);
@@ -417,12 +426,10 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
       }
       await assertScope(value, scope);
       const original = observation(value, scope);
-      const expected = submission.observe(original);
-      if (expected === undefined || expected.intentCid !== value.intentCid) fail('ClientSubmittedIntentCustodyLost');
-      if (expected.phase !== 'preparing' || expected.internallyAccepted !== undefined) {
+      const {retained: expected, observe} = decisions.clientValuesSubmitDispatchOriginal(submission.observe(original), value.intentCid);
+      if (observe) {
         const observed = await observeOutcome(value, scope, expected);
-        if (observed.kind === 'unresolvable' || observed.kind === 'preparing') fail('ClientSubmissionUnresolvable');
-        return projectAttempt(value, 'already_satisfied', observed);
+        return projectAttempt(value, decisions.clientValuesSubmitObserved('dispatch', observed.kind), observed);
       }
       const submitted = own(value, preparedSubmission(copyRequest(value, {requestId,
         submission: {...value.submissionRef, intentCid: value.intentCid, currentAuthorization: true}}), prepared));
@@ -438,19 +445,17 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
           const current = submission.observe(observation(value, scope));
           if (current !== undefined) {
             const outcome = await observeOutcome(value, scope, current);
-            if (outcome.kind === 'ready') return projectAttempt(value, 'recorded', outcome);
+            const kind = decisions.clientValuesSubmitObserved('lost_reply', outcome.kind);
+            if (kind !== undefined) return projectAttempt(value, kind, outcome);
           }
         } catch { /* Preserve original submit failure if there is no exact outcome. */ }
         throw primary;
       }
       await assertScope(value, scope);
-      if (!('ref' in reply) || reply.ref.namespaceId !== scope.namespaceId ||
-          reply.ref.authorityScopeCid !== scope.authorityScopeCid || !Number.isSafeInteger(reply.revision)) {
-        fail('InvalidClientHostSubmissionOutcome');
-      }
+      const admission = decisions.clientValuesSubmitAdmission(reply, scope.namespaceId, scope.authorityScopeCid);
       const completed = submission.ready({...observation(value, scope), expectedPreparing: expected.snapshot,
-        intentCid: expected.intentCid, definitionCid: reply.ref.runDefinitionCid,
-        admissionRevision: BigInt(reply.revision), requestObservedAt: clock.observedAt});
+        intentCid: expected.intentCid, definitionCid: admission.ref.runDefinitionCid,
+        admissionRevision: BigInt(admission.revision), requestObservedAt: clock.observedAt});
       return projectAttempt(value, 'recorded', ready(value, expected.intentCid, completed.admissionWire));
     });
     flights.set(requestId, flight);

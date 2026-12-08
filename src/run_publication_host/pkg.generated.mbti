@@ -2320,6 +2320,14 @@ pub fn client_values_run_binding_task_key(ClientValuesRunBinding) -> String
 
 pub fn client_values_static_plan_view(PreparedClientProgram, ClientValuesCompilation, Int32, Int32, Int32, inspect_installed? : Bool) -> Result[String, ClientInteractivePlanIssue]
 
+pub fn client_values_submit_admission_matches(String, String, String, String, Bool) -> Bool
+
+pub fn client_values_submit_after_unused_flight(Bool, String, String?, String?, String?, String) -> ClientValuesSubmitWaitDisposition
+
+pub fn client_values_submit_observed(ClientValuesSubmitObservationPoint, String) -> ClientValuesSubmitObservationDisposition
+
+pub fn client_values_submit_original_disposition(String?, String?, Bool, String) -> ClientValuesSubmitOriginalDisposition
+
 pub fn client_whole_local_result_artifact_cid(ClientLocalResultArtifact[ClientWholeLocalUnitOriginal, ClientLocalUnitResultDefinition[ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff]) -> String
 
 pub fn client_whole_local_result_manifest_cid(ClientWholeLocalResultManifest) -> String
@@ -8731,6 +8739,32 @@ pub(all) struct ClientValuesSiteSelection {
   budget_cid : String
   evidence_issuer_capability_cid : String
   grant_cid : String
+}
+
+pub(all) enum ClientValuesSubmitObservationDisposition {
+  Proceed
+  Unresolvable
+  Recorded
+  AlreadySatisfied
+}
+
+pub(all) enum ClientValuesSubmitObservationPoint {
+  JoinedFlight
+  RetainedIntent
+  BeforeDispatch
+  LostReply
+}
+
+pub(all) enum ClientValuesSubmitOriginalDisposition {
+  Dispatch
+  Observe
+  CustodyLost
+}
+
+pub(all) enum ClientValuesSubmitWaitDisposition {
+  HistoryUnresolvable
+  CapacityRefused
+  RetryUnused
 }
 
 pub(all) enum ClientValuesUnitSourceIssue {

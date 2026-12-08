@@ -3466,6 +3466,14 @@ pub fn client_settle_effect_response(String, JsEffectSettlementPorts) -> JsEffec
 
 pub fn client_start_effect_response_confirmation(JsEffectSettlementValue, JsEffectSettlementValue, String, (JsEffectSettlementValue, JsEffectSettlementValue, () -> String, (JsEffectSettlementValue) -> JsEffectSettlementValue) -> JsEffectSettlementValue, () -> String) -> JsEffectSettlementValue
 
+pub fn client_values_submit_admission(NodeValuesSubmitData, String, String) -> NodeValuesSubmitData
+
+pub fn client_values_submit_after_unused_flight(Bool, NodeValuesSubmitData, String) -> Bool
+
+pub fn client_values_submit_dispatch_original(NodeValuesSubmitData, String) -> NodeValuesSubmitData
+
+pub fn client_values_submit_observed(String, String) -> String?
+
 pub fn duckdb_dispatch(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_host_dispatch.PreparedTaskDispatch) -> @actql/actql/connectors/duckdb/driver.StrategyComputeHostConfiguration raise NodeHostFailure
 
 pub fn duckdb_managed_capacity(@actql/actql/connectors/duckdb/driver.ManagedStrategyComputeHostConfiguration[Int32]) -> (Int64, Int64)?
@@ -5487,6 +5495,9 @@ pub type NodeRequestLookupRow
 
 #external
 pub type NodeSubmissionLookupData
+
+#external
+pub type NodeValuesSubmitData
 
 #external
 pub type SalesforceDiscoveryDecision

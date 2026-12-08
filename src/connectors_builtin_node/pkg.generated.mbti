@@ -6172,6 +6172,14 @@ pub fn client_submitted_intent_transition(String, String) -> Bool
 
 pub fn client_submitted_intent_wire(@run_publication_host.ClientSubmittedIntent) -> String
 
+pub fn client_values_submit_admission(NodeValuesSubmitData, String, String) -> NodeValuesSubmitData
+
+pub fn client_values_submit_after_unused_flight(Bool, NodeValuesSubmitData, String) -> Bool
+
+pub fn client_values_submit_dispatch_original(NodeValuesSubmitData, String) -> NodeValuesSubmitData
+
+pub fn client_values_submit_observed(String, String) -> String?
+
 pub fn client_visit_node_local_journal_first_write(@run_publication_host.ClientLocalJournalFirstAdoption, Bytes, (String, String, Bool, Double, Double, Bytes) -> Bool) -> Bool
 
 pub fn client_visit_node_local_source(String, String, AuthorizationAccount, Bytes, ClientNodeLocalAccountSubject, String?, (String, Bytes) -> Bool) -> Result[Bytes?, @run_publication_host.ClientLocalProductConfigurationIssue]
@@ -8451,6 +8459,9 @@ type NodeStatusServices
 
 #external
 pub type NodeSubmissionLookupData
+
+#external
+pub type NodeValuesSubmitData
 
 type OriginalCredentialAuthenticationMaterial
 

@@ -4839,3 +4839,160 @@ pub fn client_project_submission_lookup_miss(
     Some(code) => node_submission_lookup_problem(submission_ref, code)
   }
 }
+
+///|
+extern "js" fn fail_values_submit_observation(code : String) -> Unit = "code => {throw Object.assign(new Error(code), {code});}"
+
+///|
+extern "js" fn node_values_submit_kind(
+  outcome : NodeValuesSubmitData,
+) -> String = "outcome => outcome.kind"
+
+///|
+extern "js" fn node_values_submit_reason(
+  outcome : NodeValuesSubmitData,
+) -> String? = "outcome => outcome.reason"
+
+///|
+extern "js" fn node_values_submit_guarantee(
+  outcome : NodeValuesSubmitData,
+) -> String? = "outcome => outcome.guarantee"
+
+///|
+#export_name("clientValuesSubmitAfterUnusedFlight")
+pub fn client_values_submit_after_unused_flight(
+  originally_retained : Bool,
+  outcome : NodeValuesSubmitData,
+  requested_intent : String,
+) -> Bool {
+  match
+    @publication_host.client_values_submit_after_unused_flight(
+      originally_retained,
+      node_values_submit_kind(outcome),
+      node_values_submit_reason(outcome),
+      node_values_submit_guarantee(outcome),
+      node_values_submit_intent(outcome),
+      requested_intent,
+    ) {
+    HistoryUnresolvable => {
+      fail_values_submit_observation("ClientSubmissionUnresolvable")
+      false
+    }
+    CapacityRefused => true
+    RetryUnused => false
+  }
+}
+
+///|
+fn values_submit_point(
+  name : String,
+) -> @publication_host.ClientValuesSubmitObservationPoint? {
+  match name {
+    "joined" => Some(JoinedFlight)
+    "retained" => Some(RetainedIntent)
+    "dispatch" => Some(BeforeDispatch)
+    "lost_reply" => Some(LostReply)
+    _ => None
+  }
+}
+
+///|
+#export_name("clientValuesSubmitObserved")
+pub fn client_values_submit_observed(point : String, kind : String) -> String? {
+  guard values_submit_point(point) is Some(point) else {
+    fail_values_submit_observation("InvalidClientHostSubmissionOutcome")
+    return None
+  }
+  match @publication_host.client_values_submit_observed(point, kind) {
+    Unresolvable => {
+      fail_values_submit_observation("ClientSubmissionUnresolvable")
+      None
+    }
+    Proceed => None
+    Recorded => Some("recorded")
+    AlreadySatisfied => Some("already_satisfied")
+  }
+}
+
+///|
+#external
+pub type NodeValuesSubmitData
+
+///|
+extern "js" fn node_values_submit_intent(
+  original : NodeValuesSubmitData,
+) -> String? = "original => original?.intentCid"
+
+///|
+extern "js" fn node_values_submit_phase(
+  original : NodeValuesSubmitData,
+) -> String? = "original => original?.phase"
+
+///|
+extern "js" fn node_values_submit_accepted(
+  original : NodeValuesSubmitData,
+) -> Bool = "original => original?.internallyAccepted !== undefined"
+
+///|
+extern "js" fn node_values_submit_original(
+  retained : NodeValuesSubmitData,
+  observe : Bool,
+) -> NodeValuesSubmitData = "(retained, observe) => ({retained, observe})"
+
+///|
+#export_name("clientValuesSubmitDispatchOriginal")
+pub fn client_values_submit_dispatch_original(
+  retained : NodeValuesSubmitData,
+  intent : String,
+) -> NodeValuesSubmitData {
+  match
+    @publication_host.client_values_submit_original_disposition(
+      node_values_submit_intent(retained),
+      node_values_submit_phase(retained),
+      node_values_submit_accepted(retained),
+      intent,
+    ) {
+    CustodyLost => {
+      fail_values_submit_observation("ClientSubmittedIntentCustodyLost")
+      retained
+    }
+    Dispatch => node_values_submit_original(retained, false)
+    Observe => node_values_submit_original(retained, true)
+  }
+}
+
+///|
+extern "js" fn node_values_submit_has_run(reply : NodeValuesSubmitData) -> Bool = "reply => 'ref' in reply"
+
+///|
+extern "js" fn node_values_submit_namespace(
+  reply : NodeValuesSubmitData,
+) -> String = "reply => reply.ref.namespaceId"
+
+///|
+extern "js" fn node_values_submit_scope(reply : NodeValuesSubmitData) -> String = "reply => reply.ref.authorityScopeCid"
+
+///|
+extern "js" fn node_values_submit_exact_revision(
+  reply : NodeValuesSubmitData,
+) -> Bool = "reply => Number.isSafeInteger(reply.revision)"
+
+///|
+#export_name("clientValuesSubmitAdmission")
+pub fn client_values_submit_admission(
+  reply : NodeValuesSubmitData,
+  namespace_id : String,
+  scope : String,
+) -> NodeValuesSubmitData {
+  if !node_values_submit_has_run(reply) ||
+    !@publication_host.client_values_submit_admission_matches(
+      namespace_id,
+      scope,
+      node_values_submit_namespace(reply),
+      node_values_submit_scope(reply),
+      node_values_submit_exact_revision(reply),
+    ) {
+    fail_values_submit_observation("InvalidClientHostSubmissionOutcome")
+  }
+  reply
+}
