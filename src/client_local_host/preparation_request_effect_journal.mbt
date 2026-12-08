@@ -215,7 +215,7 @@ pub fn[E] prepare_installed_node_effect_first_write(
     publication_store=Some(publication_store),
   ).bind(candidate => {
     @publication_host.prepare_client_local_node_effect_first_write(
-      observed, candidate, request_observed_at, read, encode, custody_lost,
+      observed, candidate, installed_policy, request_observed_at, read, encode, custody_lost,
     ).bind(first => {
       if check_installed_managed_run_original(owner, ledger, original) is Err(_) {
         return Err(@publication_host.InvalidOriginal)

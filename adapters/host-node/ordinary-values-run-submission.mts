@@ -71,7 +71,8 @@ type EffectStart = Readonly<{
   modelCompiled?: unknown;
   firstWrite: Omit<EffectFirstWrite, 'policy' | 'publisher'>;
   track(ref: Reference, enter: (run: (bindStop: PhysicalEffect[0],
-    persistCheckpoint: PersistEffectCheckpoint, selectModelJournal?: SelectModelJournal) => unknown) => Promise<unknown>): void;
+    persistCheckpoint: PersistEffectCheckpoint, claim: PhysicalEffect[1],
+    selectModelJournal?: SelectModelJournal) => unknown) => Promise<unknown>): void;
   observePublication(ref: Reference): boolean | Promise<boolean>;
 }>;
 type PublisherSelection =
@@ -282,7 +283,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
           const modelJournal = effect.modelCompiled === undefined ? undefined : selectModelJournalFor(prepared,
             nodeEffectModelJournalOriginal(moon, control, original, effect.modelCompiled), ref);
           const waiting = bindEffectCheckpoint(prepared, original, assertSameOwner);
-          return run(execution => bindStop(execution, waiting.observe), waiting.persist, modelJournal);
+          return run(execution => bindStop(execution, waiting.observe), waiting.persist, original, modelJournal);
         });
         if (entered.kind !== 'entered') throw unavailable();
         return entered.output;

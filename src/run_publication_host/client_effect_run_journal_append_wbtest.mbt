@@ -214,9 +214,25 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     None,
   ).unwrap()
   let observed = { snapshot, locator: None, authority, clock, }
+  let configured = client_local_product_sdk_bootstrap_originals(
+    "/private/effect-capture-source-fixture", at,
+  ).unwrap()
+  let (_, result_policy) = admit_client_local_run_policy_profile_with_result(
+    client_local_run_policy_profile_wire(configured.profile),
+    configured.original.common,
+  ).unwrap()
+  let installed_policy : ClientLocalNodeValuesInstalledPolicy = {
+    profile,
+    result_policy,
+    read: configured.read,
+    adoption_cid: "sha256:" + "b".repeat(64),
+    authority_scope_cid: scope,
+    account: OriginalConfiguration,
+  }
   let (pending, admission_wire, offer) = prepare_client_local_node_effect_first_write(
     observed,
     candidate,
+    installed_policy,
     at,
     point => read(point.key.namespace_name, point.key.key),
     (_, _, _) => Ok(()),
@@ -327,6 +343,9 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     "custody",
   ).unwrap()
   let node_claim = start(read_dispatched, true, binding, Some(dispatch)).unwrap()
+  verify_effect_capture_publication_boundary(
+    node_claim, node_dispatch, store_authority, 11UL, 22UL, at,
+  )
   let (_, predecessor, claim_body) = client_local_node_values_start_step_rows(
     node_claim,
   )
@@ -339,6 +358,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     prepare_client_local_node_effect_first_write(
       observed,
       candidate,
+      installed_policy,
       at,
       point => read(point.key.namespace_name, point.key.key),
       (_, _, _) => Err(CapacityExceeded),
@@ -1329,4 +1349,96 @@ fn mutate_first_effect_row_body(body : Bytes) -> Bytes {
       }
     }),
   )
+}
+
+///|
+fn verify_effect_capture_publication_boundary(
+  claim : ClientLocalNodeValuesStartStep,
+  reservation : ClientLocalNodeValuesStartStep,
+  authority : String,
+  device : UInt64,
+  inode : UInt64,
+  at : String,
+) -> Unit raise {
+  let account = local_scope_test_account()
+  let installation = select_client_local_journal_installation(
+    account,
+    initialization_fixture_account(),
+    b"{\"files\":[],\"managed_root\":null,\"version\":\"actql-native-local-configuration-selection/0.1\"}",
+    initialization_fixture_physical(),
+    initialization_fixture_body(),
+  ).unwrap()
+  let store = select_client_local_publication_store(
+    installation,
+    "local",
+    authority,
+    authority,
+    {
+      installation_root: (1UL, 2UL),
+      managed_root: (7UL, 8UL),
+      database: (device, inode),
+    },
+  ).unwrap()
+  let run = @publication.publication_contract_identity(claim.pending.definition)
+  let scope = client_request_authority_scope_cid(claim.pending.request)
+  let policy = client_local_node_values_publication_policy_cid()
+  let request = @publication.seal_publication_contract(
+    "publication_request",
+    (
+      $|{"namespace_id":"local","authority_scope_cid":"\{scope}","run_definition_cid":"\{run}","inventory":[{"result_definition_cid":"\{authority}","result_name":"main"}],"publication_policy_cid":"\{policy}","publication_target_cid":"\{authority}","requested_at":"\{at}","version":"actql-publication-request/0.1"}
+    ),
+    4096,
+    128,
+    16,
+  ).unwrap()
+  let attempt = @publication.issue_publication_attempt(
+    request,
+    claim.pending.definition,
+    "effect-capture",
+    authority,
+    None,
+    at,
+    4096,
+    128,
+    16,
+  ).unwrap()
+  let request_cid = @publication.publication_contract_identity(request)
+  let attempt_cid = @publication.publication_contract_identity(attempt)
+  let index = @publication.seal_publication_contract(
+    "public_index_entry",
+    (
+      $|{"namespace_id":"local","authority_scope_cid":"\{scope}","run_definition_cid":"\{run}","publication_request_cid":"\{request_cid}","publication_attempt_cid":"\{attempt_cid}","invocation_cid":"\{authority}","result_manifest_cid":"\{authority}","run_receipt_cid":"\{authority}","captured_run_cid":"\{authority}","durable_result_binding_cids":["\{authority}"],"committed_at":"\{at}","version":"actql-public-index-entry/0.1"}
+    ),
+    4096,
+    128,
+    16,
+  ).unwrap()
+  let visits = []
+  let install = (step : ClientLocalNodeValuesStartStep) => {
+    step.install_effect_capture_publisher(
+      store,
+      request,
+      attempt,
+      "operator",
+      "local-files",
+      () => Some(account),
+      () => true,
+      fact => {
+        visits.push(fact.stage)
+        true
+      },
+    )
+  }
+  assert_true(install(reservation) is Err(ForeignRequest))
+  let writer = install(claim).unwrap()
+  assert_true(writer.check(request, attempt, authority, Request, None) is Ok(_))
+  assert_true(
+    writer.check(request, attempt, authority, Commit, Some(index))
+    is Err(AccessDenied),
+  )
+  assert_true(
+    writer.check(request, attempt, authority, ReturnCommitted, Some(index))
+    is Err(AccessDenied),
+  )
+  assert_eq(visits, ["request"])
 }

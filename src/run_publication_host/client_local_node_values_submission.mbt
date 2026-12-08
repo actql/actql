@@ -370,6 +370,7 @@ pub fn client_local_node_values_ready_write_guards(
 pub fn[E] prepare_client_local_node_effect_first_write(
   observed : ClientLocalNodeValuesSubmission,
   candidate : ClientEffectRunJournalAppend,
+  installed_policy : ClientLocalNodeValuesInstalledPolicy,
   request_observed_at : String,
   read : (ClientJournalPhysicalBodyTarget) -> Result[
     ClientJournalPhysicalRow?,
@@ -444,6 +445,7 @@ pub fn[E] prepare_client_local_node_effect_first_write(
     intent: observed.snapshot.record.intent,
     definition: candidate.definition,
     publication,
+    account: installed_policy.account,
     run: candidate.run,
     locator,
     submission: {

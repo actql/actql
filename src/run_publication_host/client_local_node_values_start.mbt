@@ -14,6 +14,7 @@ struct ClientLocalNodeValuesPendingStart {
   intent : ClientSubmittedIntent
   definition : @publication.PublicationContract
   publication : ClientLocalNodeValuesPublicationBinding
+  account : ClientLocalNodePolicyAccount
   run : ClientRunJournalAppend
   locator : ClientJournalPhysicalMutation
   submission : ClientJournalPhysicalRow
@@ -86,6 +87,7 @@ pub fn[E] read_client_local_node_values_pending_start(
     intent: original.intent,
     definition: original.definition,
     publication: first.publication,
+    account: first.account,
     run: first.run,
     locator: first.locator,
     submission: original.preparing,
