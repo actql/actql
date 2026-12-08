@@ -1,3 +1,4 @@
+import {fixtureHttpCredential, fixtureHttpValidation} from '../../../host-common/fixtures/credential-http.fixture.mjs';
 import {invokeDeclaredRowUpdate, ownInvocationAuthorization,
   withDeclaredUpdateTargetReads} from '../../../host-common/owned-invocation-context.mjs';
 // Real provider constructors/decoders with explicit Account/Site/physical
@@ -90,7 +91,7 @@ function fixture(moon: Runtime, {maxRows = 10, responseRows = 10} = {}) {
   const writeLimits = {maxResponseBytes: 30000, maxNodes: 3000, maxDepth: 24, maxRows: 1, maxRequestBytes: 20000};
   const config = {moon, site, authorization, connection: 'hubspot:hubspot', origin, portalId: '7', connectorId: 'hubspot',
     siteBindingCid: cid('a'), generationCid: cid('b'), installedFor: () => selected,
-    metadataResources: {account: 'account', properties: 'properties'}, requestLimits: native.limits,
+    metadataResources: {account: 'account', properties: 'properties'}, requestLimits: native.limits, requestValidation: fixtureHttpValidation,
     readLimits, writeLimits, maxRows, maxMembers: 5, maxRecoveryBytes: 200000};
   const driver = hubspotUpdateDriver(config as unknown as Parameters<typeof hubspotUpdateDriver>[0]);
   const describeOptions: Describe = {member, runInvocationCid: cid('d'), dispatchRequestCid: cid('e'),
@@ -114,7 +115,7 @@ function fixture(moon: Runtime, {maxRows = 10, responseRows = 10} = {}) {
       Parameters<Driver['finalizeRequest']>[0])};
   };
   const send = (current: Current, request: unknown, authorization: unknown = updateAuthorization(origin)) => invokeDeclaredRowUpdate(driver, {
-    member, current, request, credential: {binding: {}}, authorization,
+    member, current, request, credential: {...fixtureHttpCredential, binding: {}}, authorization,
     async callResource(input: WriteInput) {
       state.writes.push(input);
       if (state.writeError) throw state.writeError;
@@ -182,7 +183,7 @@ export function registerHubSpotUpdateDriverTests(moon: Runtime) {
     const grants = ids.map((_, row) => Object.freeze({grant: Object.freeze({row}), useId: 'target-' + row}));
     const observe = (selectedEntries: readonly Entry[]) => withDeclaredUpdateTargetReads({
       readChild: f.describeOptions.readChild as Parameters<typeof withDeclaredUpdateTargetReads>[0]['readChild'],
-      rowCount: selectedEntries.length,
+      rowCount: selectedEntries.length, validation: fixtureHttpValidation,
       operation: 'hubspot:objects:batch-read', slot: {slot: 'target',
         maxRequestBytes: f.config.readLimits.maxRequestBytes, maxResponseBytes: f.config.readLimits.maxResponseBytes},
       authorizationForRow(row) {f.state.targetUses.push(row); return grants[row];},

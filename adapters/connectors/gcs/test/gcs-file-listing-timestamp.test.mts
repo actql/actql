@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as moon from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
 import {readGcsFileListing, GCS_FILE_LIST_OPERATION} from '../site/gcs-file-listing.mjs';
+import {fixtureHttpControl} from '../../../host-common/fixtures/credential-http.fixture.mjs';
 
 // Actual portable GCS projection and transport; HTTP, Account, issuer and
 // listing ports are explicit fixtures, not physical funding or live GCS.
@@ -28,7 +29,7 @@ function fixture(updated: string, provider: ListingOptions['moon'] = moon) {
   const state: ListingState = {sends: 0, charges: [], resources: [], pages: [], tickets: []};
   const options: FixtureOptions = {moon: provider, target: {bucket: metadata.bucket, prefix: 'in/'},
     limits: {maxPageBytes: 8192, maxPageItems: 3, maxRequestBytes: 4096, maxTimeMs: 1000},
-    credential: {journal: {fixture: true}},
+    credential: {control: fixtureHttpControl, journal: {fixture: true}},
     authorizationFor: async () => ({grant: {}, useId: 'original-list', scope: {
       operation: GCS_FILE_LIST_OPERATION, resourceOrigin: 'https://storage.googleapis.com',
       siteGeneration: 1, connectorRegistration: 'gcs', connectorRevision: 'gcs/0.1'}}),

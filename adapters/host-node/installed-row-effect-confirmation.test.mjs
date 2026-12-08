@@ -8,13 +8,14 @@ import {createInstalledRowEffectDriverControls} from './installed-row-effect-dri
 import {createInstalledRowEffectReadDecision} from './installed-row-effect-authorization.mjs';
 import {parse} from 'acorn';
 import * as providerMoon from '../../_build/js/release/build/connectors/github/host_node/host_node.js';
-import {clientStartEffectResponseConfirmation, clientRecoverEffectResponseProjection,
-  clientContinueEffectResponseRecovery}
+import {clientCredentialHttpObserveResponseHeaders, clientStartEffectResponseConfirmation,
+  clientRecoverEffectResponseProjection, clientContinueEffectResponseRecovery}
   from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {commentWrite} from '../connectors/github/host/github-effect-ports.mjs';
 import {captureInstalledStandardCreateLimits, prepareInstalledEffectControlConstruction} from './installed-effect-plan.mjs';
 import {createInstalledRowEffect} from './installed-row-effect.mjs';
 import {deriveInstalledRowWrite} from './installed-row-effect-standard-write.mjs';
+import {fixtureHttpCredential, fixtureHttpRuntime, fixtureHttpValidation} from '../host-common/fixtures/credential-http.fixture.mjs';
 import {createInstalledRowEffectPhysicalRoute} from './installed-row-effect-physical-route.mjs';
 import {createInstalledRowEffectRecovery} from './installed-row-effect-recovery.mjs';
 
@@ -72,7 +73,7 @@ function fixture(options = {}) {
   const writeAuthorization = Object.freeze({useId: 'write authorization', grant: Object.freeze({}),
     scope: Object.freeze({operation: writeOperation, resourceOrigin: 'https://api.github.test'})});
   const credentialOriginal = Object.freeze({});
-  const credential = Object.freeze({credentialOriginal});
+  const credential = Object.freeze({...fixtureHttpCredential, credentialOriginal});
   const write = originalWrite();
   if (options.body) write.confirmation.body = options.body(write.confirmation.body);
   if (options.project) write.confirmation.project = options.project;
@@ -99,7 +100,7 @@ function fixture(options = {}) {
     if (options.read) return options.read(facts, originalRequest);
     return {accepted: true, useCid: tag, statusCode: 200, body: readReply(originalRequest), headers: []};
   }
-  const {driver, construction} = deriveInstalledRowWrite(write, 'github');
+  const {driver, construction} = deriveInstalledRowWrite(write, 'github', fixtureHttpValidation);
   const logical = driver.prepareRequest({member, value});
   const originalRequest = driver.finalizeRequest({request: logical.request, requestTag: tag}).request;
   const plan = recipe(), responseConfirmation = capture(driver, plan);
@@ -414,7 +415,8 @@ test('actual installer rejects an unpriced confirmation even without marker fina
   write.request = () => assert.fail('No provider constructor before missing read-phase backing refusal');
   const unused = () => assert.fail('No grant/authorization before missing read-phase backing refusal');
   await assert.rejects(createInstalledRowEffect({
-    moon: {}, write, connectorId: 'github-fixture', connectorRegistration: 'github', connectorRevision: 'github/0.1',
+    moon: {...fixtureHttpRuntime, clientCredentialHttpObserveResponseHeaders}, write,
+    connectorId: 'github-fixture', connectorRegistration: 'github', connectorRevision: 'github/0.1',
     connection: 'original connection', environmentWire: '{}', runtimeBundleCid: tag, bindingCid: tag,
     ledgerRoot: 'must-not-open-ledger', site: {issueEffectGrant: unused, issueReadGrant: unused},
     authorization: {authorize: unused},

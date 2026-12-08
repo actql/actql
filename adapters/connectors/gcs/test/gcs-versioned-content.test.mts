@@ -3,6 +3,7 @@ import {test} from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 import {readGcsVersionedContent} from '../site/gcs-versioned-content.mjs';
 import * as providerMoon from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
+import {fixtureHttpControl} from '../../../host-common/fixtures/credential-http.fixture.mjs';
 
 type Options = Parameters<typeof readGcsVersionedContent>[0];
 type Charge = Parameters<Options['chargeBody']>[1];
@@ -25,7 +26,7 @@ type FixtureOptions = Mutable<Omit<Options, 'callResource' | 'target' | 'limits'
   callResource(invocation: Invocation): Promise<PhysicalResponse | void>;
   target: Mutable<Options['target']>;
   limits: Mutable<Options['limits']>;
-  credential: {journal: {fixture?: boolean; foreign?: boolean}};
+  credential: {control?: object; journal: {fixture?: boolean; foreign?: boolean}};
 };
 type FixtureInput = {
   metadata?: Readonly<Record<string, unknown>>;
@@ -71,7 +72,7 @@ function fixture({metadata = {}, media = body, metadataResponse = {},
   const options: FixtureOptions = {moon: providerMoon, target: selected,
     limits: {maxMetadataBytes: 4096, maxContentBytes: 9,
       maxRequestBytes: 4096, maxAttempts: 2, maxTimeMs: 1000, ...limits},
-    initialAuthorization: auth('metadata'), credential: {journal: {fixture: true}},
+    initialAuthorization: auth('metadata'), credential: {control: fixtureHttpControl, journal: {fixture: true}},
     authorizationForRequest: async request => {
       state.authCalls.push(request.phase);
       return auth(request.phase);

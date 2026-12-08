@@ -7,6 +7,7 @@ import {admitGcsObjectMetadata, projectGcsObjectMetadata, prepareGcsObjectBindin
   prepareOwnedGcsMetadataPatch, prepareOwnedGcsObjectDelete, ownedGcsObjectRequestCid,
   recheckOwnedGcsObjectRequest, sendOwnedGcsObjectRequest, ownedGcsObjectResponseMatches,
   projectOwnedGcsObjectResponse} from '../site/gcs-owned-object-request.mjs';
+import {fixtureHttpControl} from '../../../host-common/fixtures/credential-http.fixture.mjs';
 
 type BindingInput = Parameters<typeof prepareGcsObjectBinding>[1];
 type PatchInput = Parameters<typeof prepareOwnedGcsMetadataPatch>[0];
@@ -47,7 +48,7 @@ function request(overrides: Partial<PatchInput> = {}) {
     value: value(), marker, maxProjectionBytes: 8192, ...overrides}) as PatchProjection};
 }
 const send = (request: SendInput['request'], callResource: PhysicalPort, extra: Partial<SendInput> = {}) => sendOwnedGcsObjectRequest({request,
-  authorization: auth(), credential: {journal: {physicalCounterOnly: true}}, callResource,
+  authorization: auth(), credential: {control: fixtureHttpControl, journal: {physicalCounterOnly: true}}, callResource,
   maxRequestBytes: 16384, maxResponseBytes: 8192, ...extra});
 
 test('real GCS owner exports exact metadata/Preview and independently pinned request bytes', () => {

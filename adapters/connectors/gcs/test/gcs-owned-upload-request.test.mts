@@ -11,6 +11,7 @@ import {admitGcsUploadObservation, prepareOwnedGcsMultipartUpload, ownedGcsUploa
   readGcsUploadTarget, projectOwnedGcsUploadResponse} from '../site/gcs-owned-upload-request.mjs';
 import {admitGcsUploadTargetObservation} from '../site/gcs-owned-upload-request.mjs';
 import {admitGcsObjectMetadata} from '../site/gcs-owned-object-request.mjs';
+import {fixtureHttpControl} from '../../../host-common/fixtures/credential-http.fixture.mjs';
 
 type PrepareInput = Parameters<typeof prepareOwnedGcsMultipartUpload>[0];
 type SendInput = Parameters<typeof sendOwnedGcsUpload>[0];
@@ -61,7 +62,7 @@ const prepare = (original: unknown, before: unknown, extra: Partial<PrepareInput
 const authorization = (changes?: {resourceOrigin?: string; operation?: string}) => ({grant: {}, useId: 'explicit-test-counter', scope: {
   resourceOrigin: 'https://storage.googleapis.com', operation: 'gcs:object:upload', ...changes}});
 const send = (request: SendInput['request'], callResource: PhysicalPort, extra: Partial<SendInput> = {}) => sendOwnedGcsUpload({request, callResource,
-  authorization: authorization(), credential: {explicitPhysicalCounterOnly: true},
+  authorization: authorization(), credential: {control: fixtureHttpControl, explicitPhysicalCounterOnly: true},
   maxRequestBytes: 2048, maxResponseBytes: 8192, ...extra});
 
 test('original target metadata uses the same exact bytes and Int64 header agreement', () => {
@@ -137,7 +138,7 @@ test('target response refusal retains the same physical observation rather than 
   const responseHeaders = [['x-goog-metageneration', '3']];
   let calls = 0;
   const response = await readGcsUploadTarget({moon, binding: original, name,
-    authorization: authorization({operation: 'gcs:file:read'}), credential: {}, maxRequestBytes: 4096,
+    authorization: authorization({operation: 'gcs:file:read'}), credential: {control: fixtureHttpControl}, maxRequestBytes: 4096,
     callResource: async () => { calls++;return {accepted: true, useCid: token('e'),
       statusCode: 200, body, headers: responseHeaders}; }});
   assert.throws(() => admitGcsUploadTargetObservation(moon, original, name, response),
@@ -299,7 +300,7 @@ test('target metadata read uses the original scoped path and response clamp with
   const headers = [['x-goog-generation', 'old-original']];
   let calls = 0;
   const result = await readGcsUploadTarget({moon, binding: original, name,
-    authorization: authorization({operation: 'gcs:file:read'}), credential: {},
+    authorization: authorization({operation: 'gcs:file:read'}), credential: {control: fixtureHttpControl},
     maxRequestBytes: 4096,
     callResource: async (invocation: PhysicalInvocation) => {
       calls++;
@@ -329,7 +330,7 @@ test('target metadata read refuses foreign scope before I/O and preserves the ex
   let calls = 0;
   const failure = Object.freeze(Object.assign(new Error('metadata read lost'), {cleanupPending: true}));
   const options = {moon, binding: original, name, maxRequestBytes: 4096,
-    authorization: authorization({operation: 'gcs:file:read'}), credential: {},
+    authorization: authorization({operation: 'gcs:file:read'}), credential: {control: fixtureHttpControl},
     callResource: async () => { calls++; throw failure; }};
   for (const name of ['outside/a', 'in/a\nb']) {
     await assert.rejects(readGcsUploadTarget({...options, name}), {code: 'GcsInvalidUploadInput'});
@@ -391,7 +392,7 @@ test('direct conditional response projects conflict while a later metadata read 
     {kind: 'typed-failure-response', outcome: {state: 'failed', error: {
       code: 'conflict', message: 'The original GCS upload precondition failed'}}});
   const read = await readGcsUploadTarget({moon, binding: original, name,
-    authorization: authorization({operation: 'gcs:file:read'}), credential: {},
+    authorization: authorization({operation: 'gcs:file:read'}), credential: {control: fixtureHttpControl},
     maxRequestBytes: 4096, callResource: port});
   assert.equal((read as typeof read & {outcome?: unknown}).outcome,undefined);
   assert.equal(read.observation.statusCode,412);

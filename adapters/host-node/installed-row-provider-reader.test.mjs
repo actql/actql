@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {startInstalledRowRun} from './installed-row-run.mjs';
-import {createInstalledCredentialSourceReader} from './installed-credential-source-reader.mjs';
+import {createInstalledCredentialSourceReader} from './fixtures/installed-source-reader.fixture.mjs';
 
 const ok = value => ({$tag: 1, _0: value});
 const error = value => ({$tag: 0, _0: value});

@@ -57,6 +57,32 @@ pub(all) struct Stopped[Issue, Quota, Cause] {
 }
 
 ///|
+/// The typed stop a registered reader returns after projecting its diagnostic.
+pub(all) struct ReadFailure[Diagnostic, Cause] {
+  diagnostic : Diagnostic
+  cause : Cause?
+  accepted : Array[AcceptedPage]
+  unfetched : Unfetched
+}
+
+///|
+pub fn[Issue, Quota, Cause, Diagnostic] Stopped::report(
+  self : Self[Issue, Quota, Cause],
+  describe : (ReadIssue[Issue, Quota, Cause]) -> Diagnostic,
+) -> ReadFailure[Diagnostic, Cause] {
+  let cause = match self.issue {
+    Exchange(cause) | Observation(cause) | Page(cause) => Some(cause)
+    Provider(_, _) | RateLimited(_) | Allowance(_) => None
+  }
+  {
+    diagnostic: describe(self.issue),
+    cause,
+    accepted: self.accepted,
+    unfetched: self.unfetched,
+  }
+}
+
+///|
 /// Each physical response is either consumed as an observation or delivered
 /// with its completed logical page. A stop reports only pages already delivered.
 pub async fn[Row, Issue, Quota, Cause] read(

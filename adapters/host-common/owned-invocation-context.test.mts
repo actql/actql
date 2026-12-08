@@ -3,6 +3,22 @@ import test from 'node:test';
 import {invocationBindingsMatch, invokeDeclaredRowUpdate, invokeScopedCredentialOperation,
   ownInvocationAuthorization, ownInvocationContext, withDeclaredUpdateTargetReads} from
   './owned-invocation-context.mjs';
+import {fixtureHttpValidation} from './fixtures/credential-http.fixture.mjs';
+import {ownRuntimeRequestValidation} from './node-http-request-validation.mjs';
+import {registerCredentialHttpAdmission} from './remote-credential-control.mjs';
+import type {HttpRequestValidation} from './http-exchange.mjs';
+import * as commonMoon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+
+const httpControl = registerCredentialHttpAdmission({}, commonMoon);
+
+test('an unregistered credential request stops before reading scope or invoking transport', () => {
+  const unexpected = () => assert.fail('unregistered control cannot inspect scope or send');
+  assert.throws(() => invokeScopedCredentialOperation({
+    authorization: {get scope() { return unexpected(); }},
+    credential: {control: Object.freeze({})},
+    callResource: unexpected, operation: 'read', method: 'GET', path: '/items',
+  }), {code: 'CredentialHttpAdmissionUnavailable'});
+});
 
 type TargetPlan = Parameters<typeof withDeclaredUpdateTargetReads>[0];
 type TargetRead = Parameters<Parameters<typeof withDeclaredUpdateTargetReads>[1]>[0];
@@ -16,6 +32,7 @@ test('declared UPDATE target reads retain the original row grant and refuse a re
   const authority = Object.freeze({grant: {}, useId: 'original-target-use'});
   const request = {method: 'POST', path: '/target', query: [], headers: [['accept', 'application/json']], body: '{}'};
   const facts = Object.freeze({before: 'original'}), selected: (number | string)[] = [];
+  const validation = ownRuntimeRequestValidation(commonMoon)!;
   const fence = () => selected.push('send-current');
   const projector = (response: unknown) => {
     assert.strictEqual(response, facts);
@@ -24,6 +41,9 @@ test('declared UPDATE target reads retain the original row grant and refuse a re
   let read!: TargetRead;
   await assert.rejects(withDeclaredUpdateTargetReads({rowCount: 2, operation: 'original-read',
     slot: {slot: 'target', maxRequestBytes: 2, maxResponseBytes: 16},
+    validation: {...validation, headers(...args) {
+      selected.push('headers');return validation.headers!(...args);
+    }},
     assertCurrent() {selected.push('current');},
     authorizationForRow(index) {selected.push(index); return authority;},
     async readChild(original, input, index, slot, project) {
@@ -49,7 +69,7 @@ test('declared UPDATE target reads retain the original row grant and refuse a re
     await assert.rejects(read(1, {...request, body: 'éa'}, projector, fence), {code: 'InvalidOwnedInvocationContext'});
   }), {code: 'InvalidOwnedInvocationContext'});
   await assert.rejects(read(1, request, projector, fence), {code: 'InvalidOwnedInvocationContext'});
-  assert.deepEqual(selected, ['current', 0, 'current', 'send-current', 'current', 'current']);
+  assert.deepEqual(selected, ['current', 'headers', 0, 'current', 'send-current', 'current', 'current', 'headers']);
 });
 
 test('declared UPDATE target reads stay within the original observation lifetime', async () => {
@@ -60,7 +80,7 @@ test('declared UPDATE target reads stay within the original observation lifetime
   const project = (value: unknown) => value;
   let savedRead!: TargetRead, calls = 0;
   const plan: TargetPlan = {rowCount: 1, slot: {slot: 'target', maxRequestBytes: 2, maxResponseBytes: 12},
-    operation: 'original-read', authorizationForRow: () => grant,
+    operation: 'original-read', validation: fixtureHttpValidation, authorizationForRow: () => grant,
     async readChild(original, input, row, slot, projector) {
       assert.equal(original, grant);
       await input.currentBeforeSend();
@@ -105,7 +125,7 @@ test('declared UPDATE target reads preserve a swallowed original child failure',
   let reads = 0;
   await assert.rejects(withDeclaredUpdateTargetReads({
     rowCount: 2, operation: 'original-read', slot: {slot: 'target', maxRequestBytes: 2, maxResponseBytes: 12},
-    authorizationForRow: () => Object.freeze({grant: {}, useId: 'target'}),
+    validation: fixtureHttpValidation, authorizationForRow: () => Object.freeze({grant: {}, useId: 'target'}),
     async readChild() {reads++; throw refused;},
   }, async read => {
     await assert.rejects(read(0, request, project, beforeSend), error => error === refused);
@@ -120,7 +140,7 @@ test('declared UPDATE target reads preserve the original child failure when the 
   const replacement = new Error('replacement observation error');
   await assert.rejects(withDeclaredUpdateTargetReads({
     rowCount: 1, operation: 'original-read', slot: {slot: 'target', maxRequestBytes: 2, maxResponseBytes: 12},
-    authorizationForRow: () => Object.freeze({grant: {}, useId: 'target'}),
+    validation: fixtureHttpValidation, authorizationForRow: () => Object.freeze({grant: {}, useId: 'target'}),
     async readChild() {throw original;},
   }, async read => {
     await assert.rejects(read(0, {method: 'GET', path: '/record'}, () => assert.fail(), () => {}),
@@ -136,7 +156,7 @@ test('declared UPDATE target reads await cleanup without replacing an earlier ob
   let settled = false;
   const observation = withDeclaredUpdateTargetReads({
     rowCount: 1, operation: 'original-read', slot: {slot: 'target', maxRequestBytes: 2, maxResponseBytes: 12},
-    authorizationForRow: () => Object.freeze({grant: {}, useId: 'target'}),
+    validation: fixtureHttpValidation, authorizationForRow: () => Object.freeze({grant: {}, useId: 'target'}),
     async readChild() {
       childStarted.resolve();
       await finishChild.promise;
@@ -160,7 +180,7 @@ test('declared UPDATE target reads refuse non-read methods before selecting a gr
   const never = () => assert.fail('Rejected target request created a grant, child or response');
   const plan: TargetPlan = {
     rowCount: 1, operation: 'original-read', slot: {slot: 'target', maxRequestBytes: 2, maxResponseBytes: 12},
-    authorizationForRow: never, readChild: never,
+    validation: fixtureHttpValidation, authorizationForRow: never, readChild: never,
   };
   const requests = ['HEAD', 'DELETE', 'PUT', 'PATCH'].map(method => ({method, path: '/record'}));
   requests.push({get method() {return never();}, path: '/record'});
@@ -175,9 +195,13 @@ test('declared UPDATE target encoding waits for its bounded original child', asy
   const grant = Object.freeze({grant: {}, useId: 'original-target'});
   const request = {method: 'GET', path: '/records', query: Object.freeze([Object.freeze(['id', '東京'])])};
   const calls: string[] = [];
+  const validation = ownRuntimeRequestValidation(commonMoon)!;
   const plan: TargetPlan = {
     rowCount: 1, operation: 'original-read', slot: {slot: 'target',
       maxTargetBytes: target.length, maxRequestBytes: 2, maxResponseBytes: 12},
+    validation: {...validation, headers(...args) {
+      calls.push('headers');return validation.headers!(...args);
+    }},
     authorizationForRow() { calls.push('grant'); return grant; },
     async readChild(original, input, index, slot, project, prepare) {
       calls.push('child');
@@ -198,7 +222,7 @@ test('declared UPDATE target encoding waits for its bounded original child', asy
   await assert.rejects(run({...request, query: Object.freeze([Object.freeze(['id', '東京a'])])}),
     {code: 'InvalidHttpRequestQuery'});
   await assert.rejects(run({...request, query: [['id', 'mutable']]}), {code: 'InvalidOwnedInvocationContext'});
-  assert.deepEqual(calls, ['grant', 'child', 'transport', 'grant', 'child', 'grant', 'child']);
+  assert.deepEqual(calls, ['grant', 'child', 'headers', 'transport', 'grant', 'child', 'grant', 'child']);
 });
 
 test('owned invocation context snapshots scalar bindings and limits', () => {
@@ -210,7 +234,7 @@ test('owned invocation context snapshots scalar bindings and limits', () => {
     siteGeneration: 4, operation: 'read',
     expiresUnixMilliseconds: 2000n};
   const limits = {maxBytes: 100};
-  const credential = {journal, resolveSecret};
+  const credential = {control: httpControl, journal, resolveSecret};
   const context = ownInvocationContext({
     authorization: {grant, useId: 'use-1', scope},
     credential, limits, callbacks: {authorize},
@@ -252,7 +276,7 @@ test('scoped invoker owns the call and rejects a foreign operation',
     };
     await invokeScopedCredentialOperation({
       authorization: {grant: {}, useId: 'use-1', scope},
-      credential: {resolveSecret: () => {}}, callResource,
+      credential: {control: httpControl, resolveSecret: () => {}}, callResource,
       operation: 'read', method: 'GET', path: '/records',
       maxResponseBytes: 64,
     });
@@ -262,19 +286,76 @@ test('scoped invoker owns the call and rejects a foreign operation',
     });
     await assert.rejects(async () => invokeScopedCredentialOperation({
       authorization: {grant: {}, useId: 'use-2', scope},
-      credential: {}, callResource,
+      credential: {control: httpControl}, callResource,
       operation: 'write', method: 'POST', path: '/records', body: '{}',
       maxRequestBytes: 64, maxResponseBytes: 64,
     }), {code: 'InvalidOwnedInvocationContext'});
     assert.equal(calls.length, 1);
   });
 
+test('direct invocation uses its registered Common request checks before reading authorization', () => {
+  const moon = commonMoon as unknown as {
+    clientCredentialHttpDraftBody: NonNullable<HttpRequestValidation['body']>;
+    clientCredentialHttpRequestHeaders: NonNullable<HttpRequestValidation['headers']>;
+    clientCredentialHttpMediaType: NonNullable<HttpRequestValidation['mediaType']>;
+    clientCredentialHttpObserveResponseHeaders(names: readonly string[], fields: readonly string[]): unknown;
+  };
+  const steps: string[] = [];
+  const control = registerCredentialHttpAdmission({}, {...commonMoon,
+    clientCredentialHttpDraftBody(...args: Parameters<typeof moon.clientCredentialHttpDraftBody>) {
+      steps.push('method');return moon.clientCredentialHttpDraftBody(...args);
+    },
+    clientCredentialHttpRequestHeaders(...args: Parameters<typeof moon.clientCredentialHttpRequestHeaders>) {
+      steps.push('request headers');return moon.clientCredentialHttpRequestHeaders(...args);
+    },
+    clientCredentialHttpMediaType(value: string) {
+      steps.push('media type');return moon.clientCredentialHttpMediaType(value);
+    },
+    clientCredentialHttpObserveResponseHeaders(names: readonly string[], fields: readonly string[]) {
+      steps.push('response headers');return moon.clientCredentialHttpObserveResponseHeaders(names, fields);
+    },
+  });
+  const sentinel = () => assert.fail('authorization and transport must follow request admission');
+  const input = {authorization: {grant: {}, useId: 'original', get scope() {return sentinel();}},
+    credential: {control}, operation: 'upload', method: 'PUT', path: '/upload',
+    maxRequestBytes: 8, maxResponseBytes: 16, callResource: sentinel};
+  const original = new Uint8Array([88, 0, 255, 89]);
+  const cases = [
+    {change: {method: 'TRACE'}, code: 'InvalidHttpRequestMethod', checks: ['method']},
+    {change: {body: '{}', headers: [['authorization', 'reserved']]}, code: 'ReservedHttpRequestHeader',
+      checks: ['method', 'request headers']},
+    {change: {body: '{}', responseHeaders: ['Set-Cookie']}, code: 'InvalidHttpResponseHeaderNames',
+      checks: ['method', 'request headers', 'response headers']},
+    {change: {bodyBytes: original.subarray(1, 3), bodyMediaType: 'application/octet-stream '},
+      code: 'InvalidHttpRequestBody', checks: ['media type']},
+  ];
+  for (const {change, code, checks} of cases) {
+    assert.throws(() => invokeScopedCredentialOperation({...input, ...change}), {code});
+    assert.deepEqual(steps.splice(0), checks);
+  }
+  const sent = invokeScopedCredentialOperation({...input,
+    authorization: {grant: {}, useId: 'original', get scope() {steps.push('authorization');return {operation: 'upload'};}},
+    bodyBytes: original.subarray(1, 3), bodyMediaType: 'application/octet-stream', responseHeaders: ['etag'],
+    callResource(value: ObservedCall & {control: unknown}) {
+      steps.push('send');
+      assert.strictEqual(value.control, control);
+      original.fill(0);
+      return value.operations.get('upload');
+    },
+  }) as ObservedRequest;
+  assert.deepEqual(steps.slice(0, 4), ['media type', 'method', 'request headers', 'response headers']);
+  assert.deepEqual([...new Set(steps.slice(4))], ['authorization', 'send']);
+  assert.deepEqual([...sent.bodyBytes!], [0, 255]);
+  assert.equal(sent.bodyMediaType, 'application/octet-stream');
+  assert.equal(sent.body, undefined);
+});
+
 test('explicit binary invocation snapshots the view and forwards no fabricated JSON body', async () => {
   const original = Buffer.from([88, 0, 255, 192, 13, 10, 89]);
   let call: ObservedCall | undefined;
   await invokeScopedCredentialOperation({
     authorization: {grant: {}, useId: 'original-content-use', scope: {operation: 'upload'}},
-    credential: {journal: {counterOnly: true}}, operation: 'upload', method: 'PUT',
+    credential: {control: httpControl, journal: {counterOnly: true}}, operation: 'upload', method: 'PUT',
     path: '/upload', bodyBytes: original.subarray(1, 6),
     bodyMediaType: 'application/octet-stream', maxRequestBytes: 5, maxResponseBytes: 128,
     callResource: async (value: unknown) => { call = value as ObservedCall; original.fill(0x77); return {}; },
@@ -292,7 +373,7 @@ test('explicit binary invocation snapshots the view and forwards no fabricated J
 test('malformed or one-short binary calls do not reach the physical callback', async () => {
   let calls = 0;
   const input = {authorization: {grant: {}, useId: 'u', scope: {operation: 'upload'}},
-    credential: {}, operation: 'upload', method: 'POST', path: '/upload',
+    credential: {control: httpControl}, operation: 'upload', method: 'POST', path: '/upload',
     bodyBytes: new Uint8Array([0, 255]), bodyMediaType: 'application/octet-stream',
     maxRequestBytes: 2, maxResponseBytes: 16, callResource: async () => { calls++; }};
   for (const change of [{maxRequestBytes: 1}, {maxRequestBytes: undefined},
@@ -309,7 +390,7 @@ test('scoped Source invocation forwards its exact original response custody befo
   const responseCustody = Object.freeze({retain(value: unknown) {assert.equal(this, responseCustody); observed = value; retained++;}});
   await assert.rejects(async () => invokeScopedCredentialOperation({
     authorization: {grant: {}, useId: 'original-source-use', scope: {operation: 'read'}},
-    credential: {}, operation: 'read', method: 'GET', path: '/records', maxResponseBytes: 64, responseCustody,
+    credential: {control: httpControl}, operation: 'read', method: 'GET', path: '/records', maxResponseBytes: 64, responseCustody,
     callResource(input: {responseCustody: typeof responseCustody}) {
       assert.strictEqual(input.responseCustody, responseCustody);
       input.responseCustody.retain(Object.freeze({body}));
@@ -324,7 +405,7 @@ test('declared row UPDATE admits only bounded HTTP DATA under the original Host 
   const signal = new AbortController().signal;
   const body = Buffer.from('original response');
   const invocations: (ObservedCall & {grant?: unknown; journal?: unknown; signal?: unknown; maxResponseBytes?: unknown})[] = [];
-  const invocation = {member, request, current, signal, credential: {journal},
+  const invocation = {member, request, current, signal, credential: {control: httpControl, journal},
     authorization: {grant, useId: 'original-use', scope: {
       operation: 'update-record', resourceOrigin: origin, connectorRegistration: registration}},
     callResource: async (call: typeof invocations[number]) => {

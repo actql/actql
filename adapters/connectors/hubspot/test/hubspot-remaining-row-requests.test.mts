@@ -1,6 +1,7 @@
 // Actual portable provider + complete existing JS sequencer. Authorization,
 // current, body accounting and transport are explicit component ports; this is
 // not a nominal RowRun, physical HTTPS/Account, normal Host or Saved fixture.
+import {fixtureHttpCredential} from '../../../host-common/fixtures/credential-http.fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {checked} from '../../../host-common/runtime-result.mjs';
@@ -41,7 +42,7 @@ function fixture({selectedLimits=limits,selectedPages}: {selectedLimits?: ReadOp
   const consume=(charge: unknown)=>{assert(charges.includes(charge as Charge));assert(!spent.has(charge));spent.add(charge);};
   const options: Omit<ReadOptions, 'callResource'> & {callResource(input: HubSpotResourceInput): Promise<Response>} =
     {moon:provider,originalPortalId:'7',originalCatalog,objectType:'companies',properties:['amount','tags'],
-    limits:selectedLimits,initialAuthorization:authorization(HUBSPOT_ACCOUNT_DETAILS_OPERATION),credential:{binding},
+    limits:selectedLimits,initialAuthorization:authorization(HUBSPOT_ACCOUNT_DETAILS_OPERATION),credential:{...fixtureHttpCredential,binding},
     authorizationFor({operation}){return authorization(operation);},
     current(operation){assert([HUBSPOT_ACCOUNT_DETAILS_OPERATION,HUBSPOT_PROPERTIES_READ_OPERATION,HUBSPOT_OBJECT_LIST_OPERATION].includes(operation));},
     async callResource(input){
