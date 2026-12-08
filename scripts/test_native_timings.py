@@ -18,6 +18,7 @@ def check_command_counter_map(mapping):
     assign(21, 'Check Environment')
     for tag in mapping['signingBoundarySlots']: assign(int(tag), 'Signing external boundary')
     for tag in mapping.get('requestWorkSlots', {}): assign(int(tag), 'Request observed work')
+    for tag in mapping.get('memoryWorkSlots', {}): assign(int(tag), 'Native memory work')
     emitter = (ROOT / 'src/cmd/native_client/native_timings.mbt').read_text()
     split = re.search(r'control_tag\s*=\s*if\s+first_tag\s*==\s*(\d+)\s*\{\s*(\d+)\s*\}\s*else\s*\{\s*first_tag\s*\+\s*2\s*\}', emitter)
     if split is None: raise ValueError('domain census emitter correspondence is missing')
@@ -35,7 +36,8 @@ class CommandCounterMap(unittest.TestCase):
                 'Compute': [14,15,60,61,62]},
                 'allocationCounterSlots': {str(tag): 'allocation/command' for tag in [31,*range(46,60),63]},
                 'signingBoundarySlots': {'64': 'actual external/physical signing boundary', '65': 'unexpected helper revalidation'},
-                'requestWorkSlots': {str(tag): 'Request observed work' for tag in range(66, 70)}}
+                'requestWorkSlots': {str(tag): 'Request observed work' for tag in range(66, 70)},
+                'memoryWorkSlots': {'28': 'logical byte capacity check', '29': 'physical grow attempt'}}
     def test_domain_amounts_have_distinct_slots(self):
         self.assertEqual(check_command_counter_map(self.mapping())['domainGroups'], 3)
     def test_signing_boundary_cannot_reuse_environment_admission_slot(self):
