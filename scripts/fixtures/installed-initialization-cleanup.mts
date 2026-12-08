@@ -126,9 +126,11 @@ function installConnector(load: (profile: {index: number}) => Promise<ReturnType
 }
 
 async function installationSelectors() {
+  const runtime: Record<string, unknown> = await import(new URL(
+    '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
+    import.meta.url).href);
   const {clientProgramInstallAcquisitionProfiles, clientProgramSelectAcquisitionProfile,
-    clientProgramInstallEffectProfiles, clientProgramSelectEffectProfile} = await import(
-    '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
+    clientProgramInstallEffectProfiles, clientProgramSelectEffectProfile} = runtime;
   return {clientProgramInstallAcquisitionProfiles, clientProgramSelectAcquisitionProfile,
     clientProgramInstallEffectProfiles, clientProgramSelectEffectProfile};
 }
@@ -154,7 +156,8 @@ async function adapterFailure() {
   const load = scenario.kind === 'source'
     ? (await import('../../adapters/host-node/installed-source.mjs')).loadInstalledSource
     : (await import('../../adapters/host-node/installed-effect.mjs')).loadInstalledEffect;
-  const failure = await rejected(() => load(path, options as Parameters<SourceLoader>[1] & Parameters<EffectLoader>[1]));
+  const failure = await rejected(() => load(path, options as unknown as
+    Parameters<SourceLoader>[1] & Parameters<EffectLoader>[1]));
   initializationFailure(failure,
     ['registration', 'revision'].includes(scenario.defect)
       ? 'InstalledConnectorRegistrationMismatch'
@@ -263,7 +266,7 @@ async function multiSourceFailure() {
   const {loadInstalledSources} = await import('../../adapters/host-node/installed-source.mjs');
   const moon = await installationSelectors();
   const failure = await rejected(() => loadInstalledSources(paths,
-    {root, principalId: 'fixture', moon, baseEnvironmentWire: '{}'} as Parameters<typeof loadInstalledSources>[1]));
+    {root, principalId: 'fixture', moon, baseEnvironmentWire: '{}'} as unknown as Parameters<typeof loadInstalledSources>[1]));
   initializationFailure(failure, 'InstalledConnectorRegistrationMismatch');
   const handle = failure.cleanupHandle;
   assert.equal(handle.status().pending, true);
