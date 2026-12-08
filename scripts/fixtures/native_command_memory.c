@@ -13,25 +13,25 @@
 
 void moonbit_panic(void) { abort(); }
 
-static void requires_original_domain(actql_owned_capacity *root,
+static void requires_original_domain(actql_owned_capacity *root, command_memory_allocation *extent,
     actql_owned_extent_loan *loan, actql_owned_extent_view *view) {
     actql_owned_extent_loan copied_loan = *loan;
     copied_loan.original = &copied_loan;
     actql_owned_extent_view rejected = {0};
-    assert(actql_native_owned_view_in_process_domain(&copied_loan, &rejected) == ACTQL_OWNED_INVALID);
+    assert(command_view_open(extent, &copied_loan, &rejected) == ACTQL_OWNED_INVALID);
     loan->extent.generation++;
-    assert(actql_native_owned_view_in_process_domain(loan, view) == ACTQL_OWNED_INVALID);
+    assert(command_view_open(extent, loan, view) == ACTQL_OWNED_INVALID);
     loan->extent.generation--;
-    assert(actql_native_owned_view_in_process_domain(loan, view) == ACTQL_OWNED_OK);
+    assert(command_view_open(extent, loan, view) == ACTQL_OWNED_OK);
     actql_owned_extent_view copied_view = *view;
     copied_view.original = &copied_view;
     actql_owned_capacity *refused = NULL;
     actql_owned_capacity unused_domain = {0};
-    assert(command_domain_acquire(&unused_domain, &copied_view, &refused) == ACTQL_OWNED_INVALID);
+    assert(command_domain_acquire(&unused_domain, extent, &copied_view, &refused) == ACTQL_OWNED_INVALID);
     view->extent.recipe[0] ^= 1;
-    assert(command_domain_acquire(&unused_domain, view, &refused) == ACTQL_OWNED_INVALID);
+    assert(command_domain_acquire(&unused_domain, extent, view, &refused) == ACTQL_OWNED_INVALID);
     view->extent.recipe[0] ^= 1;
-    assert(actql_native_owned_return_extent(loan) == ACTQL_OWNED_BUSY);
+    assert(command_extent_return(extent, loan) == ACTQL_OWNED_BUSY);
     assert(actql_native_owned_leave(root) == ACTQL_OWNED_OK);
 }
 
@@ -118,10 +118,10 @@ int main(void) {
     command_memory_allocation extent_storage = {0};
     assert(command_extent_reserve(&extent_storage, root, 8 * page, &allocation) == ACTQL_OWNED_OK);
     actql_owned_extent_loan loan = {0};
-    assert(actql_native_owned_lend_in_process_domain(root, allocation, 8 * page, &loan) == ACTQL_OWNED_OK);
+    assert(command_extent_lend(root, &extent_storage, 8 * page, &loan) == ACTQL_OWNED_OK);
     actql_owned_extent_view view = {0};
-    requires_original_domain(root, &loan, &view);
-    assert(command_domain_acquire(&domain_storage, &view, &domain) == ACTQL_OWNED_OK);
+    requires_original_domain(root, &extent_storage, &loan, &view);
+    assert(command_domain_acquire(&domain_storage, &extent_storage, &view, &domain) == ACTQL_OWNED_OK);
     assert(actql_native_owned_transfer_original_domain(domain) == ACTQL_OWNED_OK);
     assert(actql_native_owned_enter(domain) == ACTQL_OWNED_OK);
     assert(actql_native_owned_enter(root) == ACTQL_OWNED_INVALID);
@@ -135,12 +135,12 @@ int main(void) {
     requires_original_read(domain, &first, &second);
     assert(native_read_begin_close(&second));
     assert(native_read_detach_storage(&second) == ACTQL_OWNED_OK);
-    assert(actql_native_owned_close_extent_domain(&view, &domain) == ACTQL_OWNED_BUSY);
-    assert(actql_native_owned_close_extent_view(&view) == ACTQL_OWNED_BUSY);
+    assert(command_domain_close(&extent_storage, &view, &domain) == ACTQL_OWNED_BUSY);
+    assert(command_view_close(&extent_storage, &view) == ACTQL_OWNED_BUSY);
     assert(actql_native_owned_leave(domain) == ACTQL_OWNED_OK);
-    assert(actql_native_owned_close_extent_domain(&view, &domain) == ACTQL_OWNED_OK);
-    assert(actql_native_owned_close_extent_view(&view) == ACTQL_OWNED_OK);
-    assert(actql_native_owned_return_extent(&loan) == ACTQL_OWNED_OK);
-    assert(actql_native_owned_retire(root, allocation) == ACTQL_OWNED_OK);
+    assert(command_domain_close(&extent_storage, &view, &domain) == ACTQL_OWNED_OK);
+    assert(command_view_close(&extent_storage, &view) == ACTQL_OWNED_OK);
+    assert(command_extent_return(&extent_storage, &loan) == ACTQL_OWNED_OK);
+    assert(command_extent_retire(root, &extent_storage) == ACTQL_OWNED_OK);
     assert(actql_native_owned_try_close(&root) == ACTQL_OWNED_OK);
 }

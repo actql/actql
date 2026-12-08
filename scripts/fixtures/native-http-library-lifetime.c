@@ -71,9 +71,9 @@ static void original_read_identity(const char *image) {
   }
   assert(actql_bootstrap_leave_scope(root) == 0);
   for (size_t i = 0; i < 2; ++i) {
-    assert(Moonbit_rc_count(Moonbit_object_header(domain[i])) == 1);
-    assert(actql_bootstrap_prepare_read_context(domain[i]) == 0);
     assert(Moonbit_rc_count(Moonbit_object_header(domain[i])) == 2);
+    assert(actql_bootstrap_prepare_read_context(domain[i]) == 0);
+    assert(Moonbit_rc_count(Moonbit_object_header(domain[i])) == 3);
   }
   assert(actql_bootstrap_enter_read_context(domain[0]) == 0);
   void *retained_buffer = actql_native_read_buffer_allocate(17);
@@ -157,7 +157,7 @@ static void original_read_identity(const char *image) {
   assert(actql_bootstrap_leave_read_context(domain[0]) == 0);
   assert(actql_native_http_library_close_checked(library) == -3);
   assert(actql_bootstrap_close_read_context(domain[0]) == ACTQL_OWNED_BUSY);
-  assert(Moonbit_rc_count(Moonbit_object_header(domain[0])) == 2);
+  assert(Moonbit_rc_count(Moonbit_object_header(domain[0])) == 3);
   int64_t snapshot[16] = {0};
   assert(actql_bootstrap_read_cleanup_snapshot(domain[0], snapshot, 16) == 0);
 #ifdef ACTQL_SQLITE_NATIVE_READ_CUSTODY
@@ -216,13 +216,14 @@ static void original_read_identity(const char *image) {
   moonbit_decref(client); moonbit_decref(library);
   for (size_t i = 0; i < 2; ++i) {
     assert(actql_bootstrap_close_read_context(domain[i]) == 0);
-    assert(Moonbit_rc_count(Moonbit_object_header(domain[i])) == 1);
+    assert(Moonbit_rc_count(Moonbit_object_header(domain[i])) == 2);
     assert(actql_bootstrap_close_read_context(domain[i]) == 0);
-    assert(Moonbit_rc_count(Moonbit_object_header(domain[i])) == 1);
+    assert(Moonbit_rc_count(Moonbit_object_header(domain[i])) == 2);
   }
   assert(actql_bootstrap_enter_scope(root) == 0);
   for (size_t i = 0; i < 2; ++i) {
     assert(actql_bootstrap_close_domain(view[i], domain[i]) == 0);
+    assert(Moonbit_rc_count(Moonbit_object_header(domain[i])) == 1);
     assert(actql_bootstrap_close_region_view(root, extent[i], loan[i], view[i]) == 0);
     assert(actql_bootstrap_return_region(root, extent[i], loan[i]) == 0);
     assert(actql_bootstrap_retire(root, extent[i]) == 0);

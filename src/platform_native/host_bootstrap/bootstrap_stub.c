@@ -366,7 +366,11 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_retire(actql_bootstrap_backing *recor
     if (extent->owner != record) return ACTQL_OWNED_INVALID;
     /* A failed acquisition with no published pointer is confirmed unstarted. */
     if (extent->address == NULL) return ACTQL_OWNED_OK;
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    int status = command_extent_retire(record->lease, &extent->command_extent);
+#else
     int status = actql_native_owned_retire(record->lease, extent->address);
+#endif
     if (status == ACTQL_OWNED_OK) {
         extent->address = NULL;
 #if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
@@ -418,9 +422,16 @@ static void *lend_region(
         offset >= 0 && length > 0 && (uint64_t)offset <= SIZE_MAX &&
         (uint64_t)length <= SIZE_MAX && (writable == 0 || writable == 1)) {
         if (extent->domain_storage) {
-            if (in_process && offset == 0 && writable == 1)
+            if (in_process && offset == 0 && writable == 1) {
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+                record->status = command_extent_lend(owner->lease, &extent->command_extent,
+                                                     (size_t)length, &record->loan);
+                if (record->status == ACTQL_OWNED_OK) moonbit_incref(record);
+#else
                 record->status = actql_native_owned_lend_in_process_domain(
                     owner->lease, extent->address, (size_t)length, &record->loan);
+#endif
+            }
         }
 #if !defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
         else {
@@ -458,7 +469,13 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_return_region(
     /* A failed pre-lend has published no view/borrower. This is not evidence
      * of stopping a successfully entered child; the Native caller supplies it. */
     if (record->loan.original == NULL) return ACTQL_OWNED_OK;
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    int status = command_extent_return(&extent->command_extent, &record->loan);
+    if (status == ACTQL_OWNED_OK) moonbit_decref(record);
+    return status;
+#else
     return actql_native_owned_return_extent(&record->loan);
+#endif
 }
 
 /* Bounded immutable DATA capture, never an owning pointer or child grant. */
@@ -570,9 +587,15 @@ MOONBIT_FFI_EXPORT void *actql_bootstrap_view_region_in_process(
         payload_offset >= 0 && payload_length > 0 &&
         (uint64_t)payload_offset <= SIZE_MAX && (uint64_t)payload_length <= SIZE_MAX) {
         if (extent->domain_storage) {
-            if (payload_offset == 0 && (uint64_t)payload_length == loan->loan.extent.length)
+            if (payload_offset == 0 && (uint64_t)payload_length == loan->loan.extent.length) {
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+                record->status = command_view_open(&extent->command_extent, &loan->loan, &record->view);
+                if (record->status == ACTQL_OWNED_OK) moonbit_incref(record);
+#else
                 record->status = actql_native_owned_view_in_process_domain(
                     &loan->loan, &record->view);
+#endif
+            }
         }
 #if !defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
         else {
@@ -597,7 +620,13 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_close_region_view(
      * exact original view and is retired through the existing retry port. */
     if (record->view.original == NULL && record->view.mapping == NULL)
         return ACTQL_OWNED_OK;
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    int status = command_view_close(&extent->command_extent, &record->view);
+    if (status == ACTQL_OWNED_OK) moonbit_decref(record);
+    return status;
+#else
     return actql_native_owned_close_extent_view(&record->view);
+#endif
 }
 
 /* The same external record retains the original interior slot across failure.
@@ -645,7 +674,11 @@ MOONBIT_FFI_EXPORT void *actql_bootstrap_acquire_domain(actql_bootstrap_view *vi
     if (record->status == ACTQL_OWNED_OK) {
 #if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
         record->command_domain = (actql_owned_capacity){0};
-        record->status = command_domain_acquire(&record->command_domain, &view->view, &record->lease);
+        record->status = view->view.original == &view->view
+            ? command_domain_acquire(&record->command_domain, &view->loan->extent->command_extent,
+                                     &view->view, &record->lease)
+            : ACTQL_OWNED_INVALID;
+        if (record->status == ACTQL_OWNED_OK) moonbit_incref(record);
 #else
         record->status = actql_native_owned_acquire_extent_domain(&view->view, &record->lease);
 #endif
@@ -694,7 +727,15 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_close_domain(
      * outer view still requires separate Owner-confirmed cleanup. */
     if (record->lease == NULL && record->status != ACTQL_OWNED_OK)
         return ACTQL_OWNED_OK;
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    if (view->view.original != &view->view) return ACTQL_OWNED_INVALID;
+    bool held = record->lease != NULL;
+    int status = command_domain_close(&view->loan->extent->command_extent, &view->view, &record->lease);
+    if (held && status == ACTQL_OWNED_OK) moonbit_decref(record);
+    return status;
+#else
     return actql_native_owned_close_extent_domain(&view->view, &record->lease);
+#endif
 }
 
 /* Capability, not a grant: nominal backing/current and Common use must precede

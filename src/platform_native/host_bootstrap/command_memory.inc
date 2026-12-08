@@ -8,7 +8,7 @@ typedef struct actql_read_context actql_read_context;
 extern void moonbit_panic(void);
 
 typedef struct command_memory_allocation {
-    struct command_memory_allocation *next;
+    actql_owned_capacity *owner;
     actql_owned_extent_loan *loan;
     actql_owned_extent_view *view;
     size_t bytes;
@@ -16,9 +16,9 @@ typedef struct command_memory_allocation {
 
 struct actql_owned_capacity {
     actql_owned_capacity *original;
-    command_memory_allocation *allocations;
+    command_memory_allocation *extent;
     actql_owned_extent_view *view;
-    size_t limit, ceiling, used, peak, page_size, active, readers;
+    size_t limit, ceiling, used, peak, page_size, active, readers, children;
     uint64_t generation;
     unsigned char recipe[32];
     uint64_t work[5];
@@ -92,7 +92,7 @@ static int close_command_owner(actql_owned_capacity **slot) {
     if (!known_command_owner(owner)) return ACTQL_OWNED_INVALID;
     if (owner->active) return ACTQL_OWNED_BUSY;
     owner->closing = true;
-    if (owner->readers || owner->allocations) return ACTQL_OWNED_BUSY;
+    if (owner->readers || owner->children) return ACTQL_OWNED_BUSY;
     owner->original = NULL;
     *slot = NULL;
     return ACTQL_OWNED_OK;
@@ -166,12 +166,6 @@ int actql_native_owned_try_close(actql_owned_capacity **slot) {
     return status;
 }
 
-static command_memory_allocation **find_command_allocation(
-    command_memory_allocation **link, const void *address) {
-    while (*link && *link != address) link = &(*link)->next;
-    return link;
-}
-
 static bool command_memory_can_charge(const actql_owned_capacity *owner, size_t charged) {
     return owner->used <= owner->ceiling && charged <= owner->ceiling - owner->used;
 }
@@ -186,8 +180,8 @@ static int command_extent_reserve(command_memory_allocation *storage,
         if (!command_memory_can_charge(owner, bytes)) {
             status = ACTQL_OWNED_EXHAUSTED;
         } else {
-            *storage = (command_memory_allocation){ .next = owner->allocations, .bytes = bytes };
-            owner->allocations = storage;
+            *storage = (command_memory_allocation){ .owner = owner, .bytes = bytes };
+            owner->children++;
             owner->used += bytes;
             if (owner->used > owner->peak) owner->peak = owner->used;
             *out = storage;
@@ -198,21 +192,17 @@ static int command_extent_reserve(command_memory_allocation *storage,
     return status;
 }
 
-int actql_native_owned_retire(actql_owned_capacity *owner, void *allocation) {
-    if (!allocation || !lock_command_memory()) return ACTQL_OWNED_INVALID;
+static int command_extent_retire(actql_owned_capacity *owner, command_memory_allocation *extent) {
+    if (!lock_command_memory()) return ACTQL_OWNED_INVALID;
     int status = ACTQL_OWNED_INVALID;
-    if (known_command_owner(owner)) {
-        command_memory_allocation **link = find_command_allocation(&owner->allocations, allocation);
-        command_memory_allocation *item = *link;
-        if (item) {
-            if (item->loan) {
-                status = ACTQL_OWNED_BUSY;
-            } else {
-                *link = item->next;
-                owner->used -= item->bytes;
-                *item = (command_memory_allocation){0};
-                status = ACTQL_OWNED_OK;
-            }
+    if (known_command_owner(owner) && extent->owner == owner && owner->children) {
+        if (extent->loan) {
+            status = ACTQL_OWNED_BUSY;
+        } else {
+            owner->children--;
+            owner->used -= extent->bytes;
+            *extent = (command_memory_allocation){0};
+            status = ACTQL_OWNED_OK;
         }
     }
     unlock_command_memory();
@@ -280,20 +270,19 @@ int actql_native_owned_inventory(actql_owned_capacity *owner, uint64_t *out, siz
     return valid ? ACTQL_OWNED_OK : ACTQL_OWNED_INVALID;
 }
 
-int actql_native_owned_lend_in_process_domain(actql_owned_capacity *owner,
-    void *original, size_t bytes, actql_owned_extent_loan *loan) {
-    if (!loan || loan->original || !original || !lock_command_memory())
+static int command_extent_lend(actql_owned_capacity *owner,
+    command_memory_allocation *extent, size_t bytes, actql_owned_extent_loan *loan) {
+    if (!loan || loan->original || !lock_command_memory())
         return ACTQL_OWNED_INVALID;
     int status = ACTQL_OWNED_INVALID;
     if (known_command_owner(owner) && current_command_owner(owner) && !owner->view) {
-        command_memory_allocation *item = *find_command_allocation(&owner->allocations, original);
-        if (item && item->bytes == bytes && !item->loan) {
+        if (extent->owner == owner && extent->bytes == bytes && !extent->loan) {
             *loan = (actql_owned_extent_loan){ .original = loan, .owner = owner,
                 .extent = { .generation = owner->generation, .capacity = owner->limit,
                     .length = bytes, .writable = true },
                 .local_process = getpid(), .domain_storage = true };
             memcpy(loan->extent.recipe, owner->recipe, sizeof(owner->recipe));
-            item->loan = loan;
+            extent->loan = loan;
             status = ACTQL_OWNED_OK;
         }
     }
@@ -301,28 +290,26 @@ int actql_native_owned_lend_in_process_domain(actql_owned_capacity *owner,
     return status;
 }
 
-static command_memory_allocation *command_loan_allocation(const actql_owned_extent_loan *loan) {
+static bool command_loan_current(const command_memory_allocation *item,
+                                 const actql_owned_extent_loan *loan) {
     if (!loan || loan->original != loan || loan->local_process != getpid() ||
-        loan->returned || !loan->domain_storage || !known_command_owner(loan->owner))
-        return NULL;
+        loan->returned || !loan->domain_storage || !item ||
+        item->owner != loan->owner || item->loan != loan || !known_command_owner(loan->owner))
+        return false;
     const actql_owned_extent_reference *extent = &loan->extent;
     if (extent->generation != loan->owner->generation || extent->capacity != loan->owner->limit ||
         extent->device || extent->inode || extent->offset || !extent->writable ||
         memcmp(extent->recipe, loan->owner->recipe, sizeof(extent->recipe)) != 0)
-        return NULL;
-    for (command_memory_allocation *item = loan->owner->allocations; item; item = item->next)
-        if (item->loan == loan && item->bytes == extent->length)
-            return item;
-    return NULL;
+        return false;
+    return item->bytes == extent->length;
 }
 
-int actql_native_owned_view_in_process_domain(actql_owned_extent_loan *loan,
-    actql_owned_extent_view *view) {
+static int command_view_open(command_memory_allocation *extent,
+    actql_owned_extent_loan *loan, actql_owned_extent_view *view) {
     if (!view || view->original || !lock_command_memory()) return ACTQL_OWNED_INVALID;
-    command_memory_allocation *item = command_loan_allocation(loan);
-    bool valid = item && !loan->local_view_attempted;
+    bool valid = command_loan_current(extent, loan) && !loan->local_view_attempted;
     if (valid) {
-        item->view = view;
+        extent->view = view;
         loan->local_view_attempted = loan->local_view_live = true;
         *view = (actql_owned_extent_view){ .original = view, .extent = loan->extent,
             .payload_length = loan->extent.length, .payload_bound = true,
@@ -332,10 +319,10 @@ int actql_native_owned_view_in_process_domain(actql_owned_extent_loan *loan,
     return valid ? ACTQL_OWNED_OK : ACTQL_OWNED_INVALID;
 }
 
-static bool command_view_current(const actql_owned_extent_view *view) {
+static bool command_view_current(const command_memory_allocation *item,
+                                 const actql_owned_extent_view *view) {
     if (!view || view->original != view || !view->payload_bound) return false;
-    command_memory_allocation *item = command_loan_allocation(view->local_loan);
-    if (!item || item->view != view) return false;
+    if (!command_loan_current(item, view->local_loan) || item->view != view) return false;
     const actql_owned_extent_reference *extent = &view->extent;
     const actql_owned_extent_reference *original = &view->local_loan->extent;
     return view->payload_offset == 0 &&
@@ -347,15 +334,16 @@ static bool command_view_current(const actql_owned_extent_view *view) {
         memcmp(extent->recipe, original->recipe, sizeof(extent->recipe)) == 0;
 }
 
-static int command_domain_acquire(actql_owned_capacity *storage, actql_owned_extent_view *view,
-    actql_owned_capacity **out) {
+static int command_domain_acquire(actql_owned_capacity *storage, command_memory_allocation *extent,
+    actql_owned_extent_view *view, actql_owned_capacity **out) {
     if (!out || *out || !lock_command_memory()) return ACTQL_OWNED_INVALID;
     int status = ACTQL_OWNED_INVALID;
-    if (command_view_current(view) && !view->domain_attempted) {
+    if (command_view_current(extent, view) && !view->domain_attempted) {
         view->domain_attempted = true;
         if (initialize_command_owner(storage, view->payload_length,
             view->local_loan->owner->page_size, view->extent.generation, view->extent.recipe)) {
             storage->view = view;
+            storage->extent = extent;
             *out = storage;
             view->domain_live = true;
             status = ACTQL_OWNED_OK;
@@ -370,7 +358,7 @@ static int command_domain_acquire(actql_owned_capacity *storage, actql_owned_ext
 static bool command_domain_current(const actql_owned_capacity *owner,
     const actql_owned_extent_view *view) {
     return known_command_owner(owner) && owner->view == view &&
-        command_view_current(view) && view->domain_live;
+        command_view_current(owner->extent, view) && view->domain_live;
 }
 
 int actql_native_owned_transfer_original_domain(actql_owned_capacity *owner) {
@@ -390,13 +378,13 @@ int actql_native_owned_domain_matches_view(actql_owned_capacity *owner,
     return valid ? ACTQL_OWNED_OK : ACTQL_OWNED_INVALID;
 }
 
-int actql_native_owned_close_extent_domain(actql_owned_extent_view *view,
-    actql_owned_capacity **slot) {
+static int command_domain_close(command_memory_allocation *extent,
+    actql_owned_extent_view *view, actql_owned_capacity **slot) {
     if (!slot || !lock_command_memory()) return ACTQL_OWNED_INVALID;
     int status = ACTQL_OWNED_INVALID;
-    if (command_view_current(view)) {
+    if (command_view_current(extent, view)) {
         if (!*slot && !view->domain_live) status = ACTQL_OWNED_OK;
-        else if (command_domain_current(*slot, view)) {
+        else if (*slot && (*slot)->extent == extent && command_domain_current(*slot, view)) {
             status = close_command_owner(slot);
             if (status == ACTQL_OWNED_OK) view->domain_live = false;
         }
@@ -405,13 +393,13 @@ int actql_native_owned_close_extent_domain(actql_owned_extent_view *view,
     return status;
 }
 
-int actql_native_owned_close_extent_view(actql_owned_extent_view *view) {
+static int command_view_close(command_memory_allocation *extent, actql_owned_extent_view *view) {
     if (!lock_command_memory()) return ACTQL_OWNED_INVALID;
     int status = ACTQL_OWNED_INVALID;
-    if (command_view_current(view)) {
+    if (command_view_current(extent, view)) {
         if (view->domain_live) status = ACTQL_OWNED_BUSY;
         else {
-            command_loan_allocation(view->local_loan)->view = NULL;
+            extent->view = NULL;
             view->local_loan->local_view_live = false;
             *view = (actql_owned_extent_view){0};
             status = ACTQL_OWNED_OK;
@@ -421,14 +409,13 @@ int actql_native_owned_close_extent_view(actql_owned_extent_view *view) {
     return status;
 }
 
-int actql_native_owned_return_extent(actql_owned_extent_loan *loan) {
+static int command_extent_return(command_memory_allocation *extent, actql_owned_extent_loan *loan) {
     if (!lock_command_memory()) return ACTQL_OWNED_INVALID;
     int status = ACTQL_OWNED_INVALID;
-    command_memory_allocation *item = command_loan_allocation(loan);
-    if (item) {
+    if (command_loan_current(extent, loan)) {
         status = ACTQL_OWNED_BUSY;
-        if (!item->view && !loan->local_view_live) {
-            item->loan = NULL;
+        if (!extent->view && !loan->local_view_live) {
+            extent->loan = NULL;
             loan->returned = true;
             status = ACTQL_OWNED_OK;
         }
