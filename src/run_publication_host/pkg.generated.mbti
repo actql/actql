@@ -3706,6 +3706,8 @@ pub fn render_client_static_explanation_narrative_wire(String, String) -> Result
 
 pub fn[E] reobserve_client_saved_submission_original(ClientSavedSubmissionSnapshot, (String, String) -> Result[ClientJournalPhysicalRow?, E], read_task_slots? : ((String, Int32) -> Result[ClientJournalPhysicalRow?, E], E)?, prove_task_material? : (() -> Result[Bool, E])?) -> Result[ClientSavedSubmissionSnapshot?, E]
 
+pub fn replay_completed_publication_relation(@execution_relation.CompletedOutputExport, @execution_relation.CompletedRelationExportReceipt, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, Int32) -> Result[PublicationOutputReplay, PublicationOutputExportIssue]
+
 pub fn[A] reserve_client_keyed_acquisition_attempt(@query_planning.QueryEvidenceRegistration[@sourceview_resolution.KeyedSourceFacts, @program_check.KeyedExecution, A], @query_planning.AcquisitionChoice[@program_check.KeyedExecution], @query_planning.PreparedAcquisition[@program_check.KeyedExecution, ClientKeyedAcquisition]) -> Result[(ClientKeyedAcquisition, @query_planning.QueryEvidenceAttemptAuthority[@sourceview_resolution.KeyedSourceFacts, @program_check.KeyedExecution, A]), @query_planning.QueryEvidenceCustodyIssue]
 
 pub fn resolve_client_infer_pending_egress(ClientInferPendingEgress, ClientInferPlanGraph, Array[(ClientInferWholeResultReaderOriginal, ClientWholeModelEgressOriginal, @check_environment.DataClassification)], () -> Bool) -> Result[ClientInferEgressAdmission, ClientInferEgressIssue]
