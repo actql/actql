@@ -44,9 +44,14 @@ static char *actql_filesystem_scoped_strdup(const char *text) {
   return copy;
 }
 #define strdup actql_filesystem_scoped_strdup
+#if defined(ACTQL_FILE_NATIVE_READ_CUSTODY)
+typedef actql_native_read_lifetime actql_filesystem_read;
+#else
+typedef actql_read_context actql_filesystem_read;
+#endif
+static actql_filesystem_read *actql_filesystem_current_read(void);
 #define ACTQL_FILESYSTEM_READ_CONTEXT_FIELDS \
-  actql_read_context *read_context; bool read_context_user; \
-  actql_native_read_lifetime *read_lifetime;
+  actql_filesystem_read *read_context; bool read_context_user;
 #else
 #define ACTQL_FILESYSTEM_READ_CONTEXT_FIELDS
 #endif
@@ -3104,7 +3109,7 @@ MOONBIT_FFI_EXPORT int32_t actql_native_filesystem_scoped_open_current_root(
 #ifdef ACTQL_SCOPED_READ_ALLOCATOR
   if (output == NULL || *output != NULL || diagnostic_ceiling <= 0)
     return ACTQL_OWNED_INVALID;
-  actql_read_context *context = actql_bootstrap_current_read_context();
+  actql_filesystem_read *context = actql_filesystem_current_read();
   if (context == NULL) return ACTQL_OWNED_INVALID;
   return actql_native_filesystem_scoped_open_root(
     context, path, length, diagnostic_ceiling, output);
@@ -3127,7 +3132,7 @@ MOONBIT_FFI_EXPORT int32_t actql_native_filesystem_scoped_open_current_private_r
 #ifdef ACTQL_SCOPED_READ_ALLOCATOR
   if (output == NULL || *output != NULL || diagnostic_ceiling <= 0)
     return ACTQL_OWNED_INVALID;
-  actql_read_context *context = actql_bootstrap_current_read_context();
+  actql_filesystem_read *context = actql_filesystem_current_read();
   if (context == NULL) return ACTQL_OWNED_INVALID;
   return actql_native_filesystem_scoped_open_private_root(
     context, path, length, diagnostic_ceiling, output);

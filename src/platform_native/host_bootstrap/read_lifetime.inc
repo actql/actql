@@ -36,9 +36,14 @@ bool actql_native_read_is_current(const actql_native_read_lifetime *read) {
     return read != NULL && active_native_read == read && read->process == getpid();
 }
 
-actql_native_read_lifetime *actql_native_read_retain_current(void) {
+actql_native_read_lifetime *actql_native_read_current(void) {
     actql_native_read_lifetime *read = active_native_read;
-    if (!actql_native_read_is_current(read)) return NULL;
+    return actql_native_read_is_current(read) ? read : NULL;
+}
+
+actql_native_read_lifetime *actql_native_read_retain_current(void) {
+    actql_native_read_lifetime *read = actql_native_read_current();
+    if (!read) return NULL;
     size_t state = atomic_load(&read->state);
     do {
         if (state >= ACTQL_NATIVE_READ_HOLDERS) return NULL;
