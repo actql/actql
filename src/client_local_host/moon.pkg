@@ -74,6 +74,11 @@ import {
   "actql/actql/connectors/hubspot/catalog" @hubspot_catalog,
 } for "wbtest"
 
+#cfg(target="js")
+import {
+  "actql/actql/connectors/mock/model" @mock_model,
+} for "wbtest"
+
 options(
   targets: {
     "preparation_request_whole_source_js_wbtest.mbt": [ "js" ],

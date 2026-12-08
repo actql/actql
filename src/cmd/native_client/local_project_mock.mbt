@@ -259,7 +259,7 @@ fn local_project_mock_task_limits() -> @compiler_environment.ModelTaskLimits {
 priv struct LocalProjectMockModelOriginal {
   declaration : @compiler_environment.PublicModelTaskDeclaration
   mut normalized : @compiler_environment.NormalizedPublicModelTask?
-  mut answers : @model.ModelMockAnswers?
+  mut answers : @mock_model.ModelMockAnswers?
   mut installation : @model.ModelMockInstallation?
   mut execution : @compiler_environment.ModelExecutionContract?
   mut admitted : @model.AdmittedModelProvider?
@@ -278,7 +278,7 @@ priv enum LocalProjectMockModelIssue {
   WriteHost(@local_host.NativeLocalAdoptionIssue)
   WriteInstallation(@run_host.ClientEffectUpdateTargetIssue)
   Task(@compiler_environment.ModelTaskIssue)
-  Answers(@model.ModelMockAnswerIssue)
+  Answers(@mock_model.ModelMockAnswerIssue)
   Installation(@model.ModelMockInstallationIssue)
   Dependencies(@compiler_environment.ModelDependencyIssue)
   Provider(@model.ModelProviderAdmissionIssue)
@@ -288,7 +288,7 @@ priv enum LocalProjectMockModelIssue {
 fn LocalProjectMockDeclarations::prepare_models(
   self : Self,
   task_limits : @compiler_environment.ModelTaskLimits,
-  answer_limits : @model.ModelMockAnswerLimits,
+  answer_limits : @mock_model.ModelMockAnswerLimits,
   now : () -> String,
 ) -> Result[Unit, LocalProjectMockModelIssue] {
   if self.closing ||
@@ -339,7 +339,9 @@ fn LocalProjectMockDeclarations::prepare_models(
     self.models.push(entry)
     let format = if answer_path.has_suffix(".json") { "json" } else { "yaml" }
     let answers = match
-      @model.read_model_mock_answer_document(task, wire, format, answer_limits) {
+      @mock_model.read_model_mock_answer_document(
+        task, wire, format, answer_limits,
+      ) {
       Ok(value) => value
       Err(issue) => {
         self.model_failure = Some(Answers(issue))
@@ -413,7 +415,7 @@ fn LocalProjectMockDeclarations::retire_originals(
       }
     }
     if entry.answers is Some(original) {
-      match @model.retire_model_mock_answers(original, entry.declaration) {
+      match @mock_model.retire_model_mock_answers(original, entry.declaration) {
         Ok(_) => entry.answers = None
         Err(issue) => return Err(Answers(issue))
       }
@@ -436,7 +438,7 @@ fn LocalProjectMockDeclarations::retire_originals(
 }
 
 ///|
-fn local_project_mock_answer_limits() -> @model.ModelMockAnswerLimits {
+fn local_project_mock_answer_limits() -> @mock_model.ModelMockAnswerLimits {
   let limits = local_project_mock_task_limits()
   {
     document: limits.bodies,
