@@ -263,6 +263,9 @@ fn relation_original_verify_quote_vectors() -> Unit raise {
   // Single(source) adds one variant header, one borrowed capture reference
   // and one tag word to the old Work vectors. Source and Read stay unchanged.
   let single_source_tag = 16L + 8L + 8L
+  // Common contributes one captured-entry current closure (1H/4R).
+  // The fixed Native/Source numbers in the vectors exclude this closure.
+  let captured_current = 16L + 4L * 8L
   // The publication-refusal closure borrows the SAME Work once. This is one
   // central-tariff reference slot, not physical backing or a larger policy.
   let publication_failure_borrow = 8L
@@ -275,7 +278,7 @@ fn relation_original_verify_quote_vectors() -> Unit raise {
       path_count,
       key_count,
       source_bytes,
-      work_without_source_tag,
+      native_and_source_bytes,
       read_bytes,
     ) in [
       (
@@ -288,7 +291,7 @@ fn relation_original_verify_quote_vectors() -> Unit raise {
         1,
         0,
         222563L,
-        270925L,
+        270797L,
         29426L,
       ),
       (
@@ -301,7 +304,7 @@ fn relation_original_verify_quote_vectors() -> Unit raise {
         1,
         0,
         23084238L,
-        23132600L,
+        23132472L,
         29426L,
       ),
       (
@@ -314,7 +317,7 @@ fn relation_original_verify_quote_vectors() -> Unit raise {
         16,
         16,
         296541870L,
-        296590232L,
+        296590104L,
         32850L,
       ),
     ] {
@@ -344,7 +347,8 @@ fn relation_original_verify_quote_vectors() -> Unit raise {
     ).unwrap()
     assert_eq(
       @execution.execution_capacity_retained_bytes(work),
-      work_without_source_tag +
+      native_and_source_bytes +
+      captured_current +
       single_source_tag +
       publication_failure_borrow +
       export_vectors +
@@ -352,7 +356,8 @@ fn relation_original_verify_quote_vectors() -> Unit raise {
     )
     assert_eq(
       @execution.execution_capacity_execution_bytes(work),
-      work_without_source_tag +
+      native_and_source_bytes +
+      captured_current +
       single_source_tag +
       publication_failure_borrow +
       export_vectors +
@@ -384,6 +389,48 @@ fn relation_original_verify_quote_vectors() -> Unit raise {
     @client.native_relation_file_entry_read_capacity(selection, quoted_bytes)
     is None,
   )
+  // One admitted row requires at least one document node. A larger row
+  // allowance cannot enlarge the bounded allocation when bytes, nodes, and
+  // depth stay identical. The actual entry accepts both corresponding quotes.
+  let at_old_boundary = {
+    ..fixture_limits,
+    page: { max_bytes: 65536, max_nodes: 8192, max_depth: 32, max_rows: 100, },
+  }
+  let beyond_old_boundary = {
+    ..at_old_boundary,
+    page: { ..at_old_boundary.page, max_rows: 101, },
+  }
+  assert_true(
+    @row_file.native_relation_file_input_valid(selection, beyond_old_boundary),
+  )
+  for limits in [at_old_boundary, beyond_old_boundary] {
+    assert_true(
+      @row_file.native_relation_file_caller_preparation_inventory(
+        selection, limits,
+      )
+      is Some(_),
+    )
+    assert_true(
+      @client.native_relation_file_work_control_capacity(selection, limits)
+      is Some(_),
+    )
+    assert_true(
+      @client.native_relation_file_entry_read_capacity(selection, limits)
+      is Some(_),
+    )
+  }
+  assert_eq(
+    @execution.preparation_representation_cost(
+      @row_file.native_relation_file_caller_preparation_inventory(
+        selection, beyond_old_boundary,
+      ).unwrap(),
+    ),
+    @execution.preparation_representation_cost(
+      @row_file.native_relation_file_caller_preparation_inventory(
+        selection, at_old_boundary,
+      ).unwrap(),
+    ),
+  )
   for
     page in [
       @rows.RowPageLimits::{
@@ -402,7 +449,7 @@ fn relation_original_verify_quote_vectors() -> Unit raise {
         max_bytes: 65536,
         max_nodes: 8192,
         max_depth: 32,
-        max_rows: 101,
+        max_rows: 0,
       },
     ] {
     assert_true(

@@ -112,6 +112,42 @@ test "pending entry keeps original work and resumes each saved attempt once" {
 }
 
 ///|
+test "the original entry starts one save and keeps its pending view" {
+  let calls = Ref(0)
+  let current = Ref(evidence_account(@authorization.Allow))
+  let now = Ref("2026-10-02T00:00:00.000Z")
+  let egress = Ref(Some(egress_fixture_observation()))
+  let (active, prepared, admission, prefix_work) = entry_gate_fixture(
+    calls, current, now, egress,
+  )
+  let saved : Ref[(() -> Unit)?] = Ref(None)
+  bind_model_entry_persistence(active, prepared, admission, entry => {
+    let view = @model.begin_model_call_entry_persistence(entry, prepared, (
+      finish,
+      _,
+    ) => saved.val = Some(finish)).unwrap()
+    let original = @model.begin_model_call_entry_persistence(entry, prepared, (
+      _,
+      _,
+    ) => abort("must not start a second save")).unwrap()
+    guard physical_equal(view, original) else {
+      abort("must keep the original pending view")
+    }
+    Some(view)
+  }).unwrap()
+  guard fixture_finish(active, initial_work=prefix_work) is AwaitIo(work~) else {
+    abort("must wait for the original save")
+  }
+  assert_eq(calls.val, 0)
+  saved.val.unwrap()()
+  guard fixture_finish(active, initial_work=work) is Settling(slot, work=_) else {
+    abort("the original save must permit one call")
+  }
+  assert_eq(slot, 0)
+  assert_eq(calls.val, 1)
+}
+
+///|
 test "pending save drains after stop changes without granting transport" {
   for
     variant in ["cancel", "authority", "egress", "expiry", "absent", "unknown"] {

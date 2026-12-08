@@ -366,52 +366,26 @@ priv enum NativeResultCursorIssue {
 /// The same allowance pays both the original identity pass and the verified
 /// Store replay. An exhausted cursor may only close its already-complete rows.
 fn native_result_next(
-  remaining : Ref[Int32]?,
+  remaining : Ref[Int32],
   complete : () -> Result[Bool, @publication_host.PublicationOutputExportIssue],
   cancellation : NativeSaveCancellation,
-  advance : (Int32, Int32) -> (
+  advance : (Int32) -> (
     @execution.CompletedOutputExportAdvance?,
-    Int32,
     Int32,
     @publication_host.PublicationOutputExportIssue?,
   ),
-  encoded_bytes~ : (() -> Int32)? = None,
 ) -> Result[String?, NativeResultCursorIssue] {
-  let mut prior_bytes = if encoded_bytes is Some(read) { read() } else { 0 }
-  while true {
-    let quantum = match remaining {
-      Some(work) => Int32::min(32, work.val)
-      None => 32
-    }
-    if quantum <= 0 {
-      break
-    }
-    let rows_until_observation = if cancellation.observe is Some(_) {
-      cancellation.cadence.remaining_advances()
-    } else {
-      2147483647
-    }
-    let (progress, used, rows, issue) = advance(quantum, rows_until_observation)
+  while remaining.val > 0 {
+    let quantum = Int32::min(32, remaining.val)
+    let (progress, used, issue) = advance(quantum)
     if used < 0 || used > quantum {
       return Err(NativeResultCursorWorkLimit)
     }
-    if remaining is Some(work) {
-      work.val -= used
-    }
+    remaining.val -= used
     if issue is Some(cause) {
       return Err(NativeResultCursorFailure(cause))
     }
-    // Both phases count completed rows; only the identity pass counts
-    // canonical bytes here. The replay counts successful writes separately.
-    let bytes = if encoded_bytes is Some(read) {
-      let total = read()
-      let progress = total - prior_bytes
-      prior_bytes = total
-      progress
-    } else {
-      0
-    }
-    if cancellation.check(bytes, rows, incomplete_work=used) is Err(issue) {
+    if cancellation.check(0, 1) is Err(issue) {
       return Err(NativeResultCursorCancellation(issue))
     }
     guard progress is Some(progress) else {
@@ -467,27 +441,30 @@ pub fn persist_publication_output_native(
   }
   let cancellation : NativeSaveCancellation = {
     observe: save_cancellation,
-    cadence: @publication_host.client_save_cancellation_cadence(
-      advance_limit=1024,
-    ),
+    cadence: @publication_host.client_save_cancellation_cadence(),
   }
   if cancellation.observe_now() is Err(issue) {
     output.cancel()
     return Err(issue)
   }
-  if output.start_identity() is Err(issue) {
-    output.cancel()
-    return Err(Output(issue))
-  }
   let mut identified = false
   while !identified {
-    let next = native_result_next(
-      work_remaining,
-      () => output.rows_complete(),
-      cancellation,
-      (quantum, rows) => output.advance_whole_rows(quantum, rows),
-      encoded_bytes=Some(() => output.emitted_bytes()),
-    )
+    let next = match work_remaining {
+      Some(work) =>
+        native_result_next(work, () => output.rows_complete(), cancellation, quantum => {
+          output.advance(quantum)
+        })
+      None =>
+        output
+        .next()
+        .map_err(issue => NativeResultCursorFailure(issue))
+        .bind(chunk => {
+          cancellation
+          .check(0, 1)
+          .map(_ => chunk)
+          .map_err(issue => NativeResultCursorCancellation(issue))
+        })
+    }
     match next {
       Ok(Some(_)) => ()
       Ok(None) => identified = true
@@ -647,12 +624,22 @@ pub fn persist_publication_output_native(
     }
   }
   let replay_chunk = () => {
-    native_result_next(
-      work_remaining,
-      () => replay.rows_complete(),
-      cancellation,
-      (quantum, rows) => replay.advance_whole_rows(quantum, rows),
-    )
+    match work_remaining {
+      Some(work) =>
+        native_result_next(work, () => replay.rows_complete(), cancellation, quantum => {
+          replay.advance(quantum)
+        })
+      None =>
+        replay
+        .next()
+        .map_err(issue => NativeResultCursorFailure(issue))
+        .bind(chunk => {
+          cancellation
+          .check(0, 1)
+          .map(_ => chunk)
+          .map_err(issue => NativeResultCursorCancellation(issue))
+        })
+    }
   }
   let tail = () => {
     cancellation

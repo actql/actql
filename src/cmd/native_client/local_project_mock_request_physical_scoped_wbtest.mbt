@@ -1800,12 +1800,15 @@ fn native_pure_file_request_payload(
           let tasks = @strategy.graph_task_count(physical_graph).to_int64()
           let ports = @strategy.graph_data_count(physical_graph).to_int64()
           let task_loop = (16L + 12L * tasks + 2L * ports) * 16L +
-            (32L + 16L * tasks + 4L * ports) * 8L +
+            (31L + 16L * tasks + 4L * ports) * 8L +
             (8L + 4L * tasks + ports) * 8L
+          // Each active drive holds the fence Ref, entry callback, guarded
+          // execute/advance callbacks and operations copy together (5H/29R/3W).
+          let host_drive = 5L * 16L + 29L * 8L + 3L * 8L
           // Independent 3+3-path vector: entry30146 + Work48234 + clock4274
           // + prepared-provider119696 + fixed Whole wrappers704 + diagnostic96
           // + original preback Read296 (8 headers, 11 references, 10 words)
-          // + task loop.
+          // + task loop and active Host drive.
           // The same Work now stores Single(source): one variant header,
           // one borrowed capture reference and one tag word, not a new Source.
           let single_source_tag = 16L + 8L + 8L
@@ -1823,7 +1826,8 @@ fn native_pure_file_request_payload(
             export_vectors +
             staged_work +
             (8L * 16L + 11L * 8L + 10L * 8L) +
-            task_loop,
+            task_loop +
+            host_drive,
           )
           assert_eq(
             @execution.execution_capacity_execution_bytes(quoted),
@@ -1833,7 +1837,8 @@ fn native_pure_file_request_payload(
             export_vectors +
             staged_work +
             (8L * 16L + 11L * 8L + 10L * 8L) +
-            task_loop,
+            task_loop +
+            host_drive,
           )
           assert_eq(@initial_resources.ledger_usage(physical), before_quote)
           let admission = @local_values.installed_managed_preparation_admission_original(

@@ -204,6 +204,10 @@ pub fn execute_source_free_values_guarded(
     stop_local_values_run(run)
     return Err(failed_local_values_execution(Fenced))
   }
+  if @strategy.graph_program_has_effects(graph) &&
+    !@strategy.bind_captured_effect_input_current(run, require_current) {
+    return Err(failed_local_values_execution(Fenced))
+  }
   // The one-task helper selects the same prepared managed implementation as
   // the task-chain executor. A configured legacy fallback policy grants no
   // authority to start a different or unselected managed registration.

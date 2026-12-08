@@ -156,16 +156,13 @@ test "publication retry counterexample preserves the parent after one work and c
   let mut bytes = ""
   let mut complete = false
   let mut work = 0
-  let mut chunks = 0
   for _ in 0..<1000 {
-    let (value, used, rows, issue) = replay.advance_whole_rows(1, 1)
+    let (value, used, issue) = replay.advance(1)
     assert_true(issue is None)
-    assert_true(rows <= 1)
     assert_true(used >= 0 && used <= 1)
     work += used
     let progress = value.unwrap()
     if progress.batch is Some(chunk) {
-      chunks += 1
       bytes += chunk
     }
     if progress.complete {
@@ -174,7 +171,6 @@ test "publication retry counterexample preserves the parent after one work and c
     }
   }
   assert_true(complete && work > 0)
-  assert_eq(chunks, 1)
   assert_true(replay.rows_complete().unwrap())
   bytes += replay.finish().unwrap()
   assert_eq(bytes, "[{\"id\":1},{\"id\":2}]")

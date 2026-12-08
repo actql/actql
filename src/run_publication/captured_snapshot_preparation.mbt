@@ -4,6 +4,7 @@ priv enum CapturedSnapshotPhase {
   Decode(@decode.Admission)
   Canonical(@json.CursorAdmission)
   Emit(@json.CanonicalEmit)
+  Compare(String, Int32)
   Fields
   Sort(@sort.Sort)
   Unique(Int32, Int32)
@@ -273,8 +274,7 @@ fn CapturedResultSnapshotPreparation::step(
               return Err(CaptureIssuanceInvalidRows(self.name))
             }
             self.rows = Some(rows)
-            let writer = @encode.comparing_writer(
-              self.wire.unwrap(),
+            let writer = @encode.writer(
               self.max_wire_bytes,
               self.max_nodes,
               self.max_depth,
@@ -286,16 +286,26 @@ fn CapturedResultSnapshotPreparation::step(
         }
       Emit(cursor) =>
         if @json.advance_emit(cursor) {
-          let (equal, _, _, _) = @encode.finish_comparison_usage(
-            self.writer.unwrap(),
-          )
+          let canonical = @encode.finish(self.writer.unwrap())
           self.writer = None
-          if !equal {
-            return Err(CaptureIssuanceInvalidRows(self.name))
-          }
-          self.wire = None
-          self.phase = Fields
+          self.phase = Compare(canonical, 0)
         }
+      Compare(canonical, offset) => {
+        let (compared, next, _) = @canonical.compare_utf16_fragment(
+          canonical,
+          self.wire.unwrap(),
+          offset,
+          64,
+        )
+        match compared {
+          Some(0) => {
+            self.wire = None
+            self.phase = Fields
+          }
+          Some(_) => return Err(CaptureIssuanceInvalidRows(self.name))
+          None => self.phase = Compare(canonical, next)
+        }
+      }
       Fields => {
         let fields = self.source_fields.unwrap()
         if self.field == fields.length() {

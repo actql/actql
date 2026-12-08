@@ -24,10 +24,8 @@ fn NativeSaveCancellation::check(
   self : Self,
   bytes : Int32,
   advances : Int32,
-  incomplete_work~ : Int32 = 0,
 ) -> Result[Unit, NativePublicationOutputIssue] {
-  if self.observe is Some(_) &&
-    self.cadence.record(bytes, advances, incomplete_work~) {
+  if self.observe is Some(_) && self.cadence.record(bytes, advances) {
     self.observe_now()
   } else {
     Ok(())
@@ -99,11 +97,7 @@ fn[Issue] append_cancellable_result_stream(
         cancellation.cadence.remaining_write_bytes(),
         pending.length() - offset,
       )
-      let chunk = if offset == 0 && written == pending.length() {
-        pending
-      } else {
-        pending[offset:offset + written].to_owned()
-      }
+      let chunk = pending[offset:offset + written].to_owned()
       offset += written
       Ok(Some(chunk))
     },

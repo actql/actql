@@ -91,8 +91,8 @@ test "backed acquisition callback covers canonical resize through original initi
   assert_eq(ledger_usage(ledger).reserved_retention_bytes, 40L)
   assert_eq(ledger_usage(ledger).reserved_execution_bytes, 60L)
   assert_eq(
-    read_backed_original_child_window_bytes(projection, runtime),
-    Ok(152L),
+    projection.access.unwrap().ticket.unwrap().current_window.unwrap().val,
+    152L,
   )
   let parent_after = ledger_usage(parent)
   grow_execution_reservation_capacity(ledger, read.reservation, 41L, 60L).unwrap()
@@ -107,7 +107,7 @@ test "backed acquisition callback cannot grant bytes by success or erase pending
     let callback : Ref[((Int64, Int64) -> Result[Unit, LedgerIssue])?] = Ref(
       None,
     )
-    let (_, capacity, control, projection, runtime, _, ledger) = backed_window_fixture(
+    let (_, capacity, control, projection, _, _, ledger) = backed_window_fixture(
       acquire_window=Some((r, e) => callback.val.unwrap()(r, e)),
     )
     let pending : Ref[SharedCapacityGrowth?] = Ref(None)
@@ -146,8 +146,8 @@ test "backed acquisition callback cannot grant bytes by success or erase pending
       Ok((20L, 36L)),
     )
     assert_eq(
-      read_backed_original_child_window_bytes(projection, runtime),
-      Ok(56L),
+      projection.access.unwrap().ticket.unwrap().current_window.unwrap().val,
+      56L,
     )
     if pending.val is Some(original) {
       assert_true(physical_equal(capacity.growth.unwrap(), original))
@@ -247,10 +247,9 @@ test "backed child policy cannot grant bytes before same-parent acquired window 
   let read = reserve_capacity(ledger, 20L, 36L).unwrap()
   let before = ledger_usage(ledger)
   let parent_before = ledger_usage(parent)
-  check_backed_original_child_window_demand(projection, runtime, 40L, 60L).unwrap()
+  assert_true(reserve_capacity(ledger, 1L, 0L) is Err(RetentionLimit))
   assert_eq(ledger_usage(ledger), before)
   assert_eq(ledger_usage(parent), parent_before)
-  assert_true(reserve_capacity(ledger, 1L, 0L) is Err(RetentionLimit))
   let growth = begin_shared_capacity_growth(capacity, control, 208L, 128L).unwrap()
   // Reserving parent backing is not acquisition or child permission.
   assert_true(reserve_capacity(ledger, 1L, 0L) is Err(RetentionLimit))
@@ -289,17 +288,21 @@ test "backed child policy cannot grant bytes before same-parent acquired window 
 test "backed child rejects policy excess foreign runtime and unacquired usable suffix without changing its window" {
   let (parent, capacity, control, projection, runtime, _, ledger) = backed_window_fixture()
   let before = ledger_usage(parent)
-  assert_eq(
-    check_backed_original_child_window_demand(projection, runtime, 65L, 60L),
-    Err(Resource(InvalidLimits)),
-  )
-  assert_true(
-    check_backed_original_child_window_demand(projection, Ref(3), 40L, 60L)
-    is Err(ForeignOriginal),
-  )
+  let child_before = ledger_usage(ledger)
+  assert_true(reserve_capacity(ledger, 65L, 60L) is Err(RetentionLimit))
+  assert_eq(ledger_usage(ledger), child_before)
   assert_eq(ledger_usage(parent), before)
   let growth = begin_shared_capacity_growth(capacity, control, 208L, 128L).unwrap()
   let pending = ledger_usage(parent)
+  assert_eq(
+    complete_backed_original_child_window_after_acquisition(
+      projection,
+      Ref(3),
+      growth,
+      96L,
+    ),
+    Err(ForeignOriginal),
+  )
   assert_eq(
     complete_backed_original_child_window_after_acquisition(
       projection, runtime, growth, 129L,
@@ -378,9 +381,8 @@ test "same physical owner publishes usable window before any projection or child
   ).unwrap()
   let growth = begin_shared_capacity_growth(capacity, control, 208L, 128L).unwrap()
   assert_true(ticket.read_use is None)
-  complete_backed_execution_window_after_acquisition(
-    region, provider, child, ticket, growth, 96L,
-  ).unwrap()
+  check_backed_execution_delegation_current(region, provider, child, ticket).unwrap()
+  complete_backed_execution_window_current(region, ticket, growth, 96L).unwrap()
   assert_eq(ticket.current_window.unwrap().val, 128L)
   assert_eq(ticket.extent.payload_length, 56L)
   let read = borrow_backed_execution_read_use(region, provider, child, ticket).unwrap()
@@ -404,33 +406,29 @@ test "same physical owner publishes usable window before any projection or child
 }
 
 ///|
-test "acquired child window observation preserves usage and rejects foreign closing and retired originals" {
+test "backed child publication preserves usage and rejects closing and retired originals" {
   let (parent, capacity, control, projection, runtime, _, ledger) = backed_window_fixture()
   let parent_before = ledger_usage(parent)
   let child_before = ledger_usage(ledger)
   assert_eq(
-    read_backed_original_child_window_bytes(projection, runtime),
-    Ok(56L),
-  )
-  assert_eq(
-    read_backed_original_child_window_bytes(projection, Ref(3)),
-    Err(ForeignOriginal),
+    projection.access.unwrap().ticket.unwrap().current_window.unwrap().val,
+    56L,
   )
   assert_eq(ledger_usage(parent), parent_before)
   assert_eq(ledger_usage(ledger), child_before)
   let growth = begin_shared_capacity_growth(capacity, control, 208L, 128L).unwrap()
   let pending = ledger_usage(parent)
   assert_eq(
-    read_backed_original_child_window_bytes(projection, runtime),
-    Ok(56L),
+    projection.access.unwrap().ticket.unwrap().current_window.unwrap().val,
+    56L,
   )
   assert_eq(ledger_usage(parent), pending)
   complete_backed_original_child_window_after_acquisition(
     projection, runtime, growth, 96L,
   ).unwrap()
   assert_eq(
-    read_backed_original_child_window_bytes(projection, runtime),
-    Ok(152L),
+    projection.access.unwrap().ticket.unwrap().current_window.unwrap().val,
+    152L,
   )
   assert_eq(ledger_usage(parent), pending)
   assert_eq(ledger_usage(ledger), child_before)
@@ -443,13 +441,17 @@ test "acquired child window observation preserves usage and rejects foreign clos
   assert_false(ticket.live_usage_reported)
   stop_backed_execution_live_child(access, runtime).unwrap()
   assert_eq(
-    read_backed_original_child_window_bytes(projection, runtime),
+    complete_backed_original_child_window_after_acquisition(
+      projection, runtime, growth, 96L,
+    ),
     Err(RegionClosing),
   )
   // Explicit Owner ACK port only; this component proves no physical cleanup.
   retire_backed_execution_live_child_after_owner_ack(access, runtime).unwrap()
   assert_eq(
-    read_backed_original_child_window_bytes(projection, runtime),
+    complete_backed_original_child_window_after_acquisition(
+      projection, runtime, growth, 96L,
+    ),
     Err(Retired),
   )
   assert_eq(ledger_usage(parent), pending)

@@ -3,22 +3,13 @@
 /// Only the physical save owner records advances and successfully written
 /// bytes. This counter performs no I/O and grants no authority.
 struct ClientSaveCancellationCadence {
-  advance_limit : Int32
   mut bytes : Int32
   mut advances : Int32
-  mut incomplete_work : Int32
 }
 
 ///|
-pub fn client_save_cancellation_cadence(
-  advance_limit~ : Int32 = 32,
-) -> ClientSaveCancellationCadence {
-  {
-    advance_limit: Int32::max(1, advance_limit),
-    bytes: 0,
-    advances: 0,
-    incomplete_work: 0,
-  }
+pub fn client_save_cancellation_cadence() -> ClientSaveCancellationCadence {
+  { bytes: 0, advances: 0, }
 }
 
 ///|
@@ -30,39 +21,15 @@ pub fn ClientSaveCancellationCadence::remaining_write_bytes(
 }
 
 ///|
-/// Remaining row or transition advances before observing the original Run.
-pub fn ClientSaveCancellationCadence::remaining_advances(
-  self : ClientSaveCancellationCadence,
-) -> Int32 {
-  self.advance_limit - self.advances
-}
-
-///|
 /// Saturate the counters at the observation boundary.
 pub fn ClientSaveCancellationCadence::record(
   self : ClientSaveCancellationCadence,
   bytes : Int32,
   advances : Int32,
-  incomplete_work~ : Int32 = 0,
 ) -> Bool {
   self.bytes += Int32::min(Int32::max(0, bytes), self.remaining_write_bytes())
-  self.advances += Int32::min(
-    Int32::max(0, advances),
-    self.remaining_advances(),
-  )
-  // A single complex row can spend many bounded steps measuring before
-  // either row count or emitted bytes grow. Observe within that work too.
-  if advances > 0 {
-    self.incomplete_work = 0
-  } else {
-    self.incomplete_work += Int32::min(
-      Int32::max(0, incomplete_work),
-      self.advance_limit - self.incomplete_work,
-    )
-  }
-  self.bytes == 65536 ||
-  self.advances == self.advance_limit ||
-  self.incomplete_work == self.advance_limit
+  self.advances += Int32::min(Int32::max(0, advances), 32 - self.advances)
+  self.bytes == 65536 || self.advances == 32
 }
 
 ///|
@@ -72,7 +39,6 @@ pub fn ClientSaveCancellationCadence::observed(
 ) -> Unit {
   self.bytes = 0
   self.advances = 0
-  self.incomplete_work = 0
 }
 
 ///|

@@ -6,7 +6,10 @@ fn close_managed_relation_file_sources(
   reads : Array[@local.ClientInstalledSourceRead],
 ) -> Bool {
   for index = sources.length() - 1; index >= 0; index = index - 1 {
-    if !(sources[index].close() is Ok(true)) {
+    if !(sources[index].close_with_input_cleanup(
+        @local.whole_file_current_work(),
+      )
+      is Ok(true)) {
       return false
     }
   }
@@ -295,23 +298,9 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
       Ok(value) => value
     }
     sources.push(source)
-    let mut complete = false
-    for _ in 0..<max_rounds {
-      match access.require_start_current(start) {
-        Err(issue) => return refuse(OriginalOperation(issue))
-        Ok(_) => ()
-      }
-      match source.advance(quantum) {
-        Err(failure) => return refuse(RelationFile(failure.issue()))
-        Ok(true) => {
-          complete = true
-          break
-        }
-        Ok(false) => ()
-      }
-    }
-    if !complete {
-      return refuse(Configuration)
+    match access.advance_file_acquisition(start, source, quantum, max_rounds) {
+      Err(issue) => return refuse(issue)
+      Ok(_) => ()
     }
     let capture = match source.capture() {
       Err(issue) => return refuse(RelationFile(issue))
@@ -335,7 +324,7 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
     source_usage.reserved_execution_bytes,
   )
   let completed = current_time()
-  match access.require_start_current(start) {
+  match access.require_start_current(start, observe_fresh_run=true) {
     Err(issue) => return refuse(OriginalOperation(issue))
     Ok(_) => ()
   }

@@ -1176,6 +1176,8 @@ import {dirname, join} from 'node:path';
 export function prepareNativeRuntimeBundleLibraries(root, destination, options) {
   assert(destination.startsWith(join(root, '_build/native-core-scoped/')));
   assert.equal(options.seconds, 900);
+  assert.equal(options.preparation, null);
+  assert.equal(options.scopedDiagnostic, true);
   mkdirSync(destination);
   return {sqliteLibrary: join(destination, 'sqlite-component.dylib'),
     cryptoLibrary: join(destination, 'crypto-component.dylib')};

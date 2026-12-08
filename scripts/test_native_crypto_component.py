@@ -74,6 +74,7 @@ class LinuxCryptoImage(unittest.TestCase):
 
     def test_provider_exports_and_unversioned_crypto_imports_cannot_expand(self):
         for attribute, extra in (('definitions', '\n0000 T EVP_sha256'),
+                                 ('definitions', '\n0000 T actql_crypto_component_bind'),
                                  ('imports', '\nU actql_other_provider'),
                                  ('imports', '\nU EVP_sha256'),
                                  ('imports', '\nU EVP_sha256@OPENSSL_3.0.0'),
