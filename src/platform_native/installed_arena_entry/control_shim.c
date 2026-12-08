@@ -196,7 +196,7 @@ int actql_control_try_close_and_drop(actql_control_host **original_slot,
         *pending_slot = reply;
         return ACTQL_CONTROL_CLEANUP_PENDING;
     }
-    /* No direct actql_owned_try_close. The typed Owner already acknowledged
+    /* The typed Owner already acknowledged
      * full same-arena retirement and settlement; data drops are separate. */
     moonbit_decref(reply);
     *original_slot = NULL;

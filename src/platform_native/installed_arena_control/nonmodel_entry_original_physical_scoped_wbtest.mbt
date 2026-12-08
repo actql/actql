@@ -127,10 +127,10 @@ fn nonmodel_physical_entry_case(
   retained_frame~ : Bool = false,
   constructing~ : Bool = false,
   whole_read_frame~ : Bool = false,
-  windowed~ : Bool = false,
+  in_process~ : Bool = false,
   prepared_body~ : Bool = false,
   prepared_refusal~ : Bool = false,
-  prepared_backing_growth~ : Bool = false,
+  prepared_backing~ : Bool = false,
   publication~ : Bool = false,
   publication_window~ : Int32 = 0,
 ) -> Unit raise {
@@ -249,14 +249,11 @@ fn nonmodel_physical_entry_case(
       holdings: 8,
       transfer_bytes: 65536L,
       retained_bytes: 0L,
-      // Only this new growth case declares a finite parent allowance beyond
-      // the initially acquired arena, as the original working-window fixture
-      // does. Fixed FD cases and all product policies remain unchanged.
-      execution_bytes: (if windowed { 16384L } else { 8192L }) * page,
+      execution_bytes: 8192L * page,
     },
     outer_control_bytes,
   ).retained_execution_value("eligible entry: Host")
-  if windowed {
+  if in_process {
     host
     .acquire()
     .retained_execution_value("eligible entry: in-process backing")
@@ -265,7 +262,7 @@ fn nonmodel_physical_entry_case(
   }
   let backing = host.borrow_backing().unwrap()
   host.enter_backing_borrow_scope(backing).unwrap()
-  let read_acquired = if windowed {
+  let read_acquired = if in_process {
     host.prepare_domain_in_process(backing, read_extent, read_limits)
   } else {
     host.prepare_domain(backing, descriptor, read_extent, read_limits)
@@ -275,7 +272,7 @@ fn nonmodel_physical_entry_case(
     PendingDomain(_, issue) => raise EligibleEntryDomainFailure("Read", issue)
   }
   host.transfer_domain(read_domain).unwrap()
-  let sqlite_acquired = if windowed {
+  let sqlite_acquired = if in_process {
     host.prepare_domain_in_process(backing, sqlite_extent, sqlite_limits)
   } else {
     host.prepare_domain(backing, descriptor, sqlite_extent, sqlite_limits)
@@ -285,13 +282,8 @@ fn nonmodel_physical_entry_case(
     PendingDomain(_, issue) => raise EligibleEntryDomainFailure("SQLite", issue)
   }
   host.transfer_domain(sqlite_domain).unwrap()
-  let business_acquired = if windowed {
-    host.prepare_domain_in_process(
-      backing,
-      business_extent,
-      business_limits,
-      initial_window=Some(4L * page),
-    )
+  let business_acquired = if in_process {
+    host.prepare_domain_in_process(backing, business_extent, business_limits)
   } else {
     host.prepare_domain(backing, descriptor, business_extent, business_limits)
   }
@@ -305,9 +297,13 @@ fn nonmodel_physical_entry_case(
   host.return_backing_borrow(backing).unwrap()
   host.prepare_domain_read(read_domain).unwrap()
   host.prepare_domain_read(sqlite_domain).unwrap()
-  if publication_window > 0 || prepared_backing_growth {
+  if publication_window > 0 || prepared_backing {
     host
-    .prepare_domain_read(business_domain, execution_ceiling=business_extent)
+    .prepare_domain_read(
+      business_domain,
+      execution_ceiling=business_limits.retained_bytes +
+        business_limits.execution_bytes,
+    )
     .retained_execution_value("publication window: prepare business Read")
   } else {
     host.prepare_domain_read(business_domain).unwrap()
@@ -376,10 +372,10 @@ fn nonmodel_physical_entry_case(
       original,
       input,
       refuse=prepared_refusal,
-      backing_growth=prepared_backing_growth,
+      check_backing=prepared_backing,
     )
-  } else if windowed {
-    nonmodel_windowed_original_work(host, pair, read, execution)
+  } else if in_process {
+    nonmodel_fixed_original_work(host, pair, read, execution)
   } else if constructing {
     nonmodel_constructor_original_work(host, pair, read, execution)
   } else if publication {
@@ -680,9 +676,9 @@ test "whole Read frame preserves an already funded high water without duplicate 
 }
 
 ///|
-// Match the installed caller's small initial usable window. Policy allows
-// the later phase, but Read-side accounting has no physical acquire callback.
-fn nonmodel_windowed_constructor_phases(
+// Hold the original payload across a parked business scope. Admission must
+// refuse a constructor in either the wrong Read or above its fixed limit.
+fn nonmodel_fixed_constructor_phases(
   host : InstalledArenaHost,
   pair : InstalledArenaLocalHostResources,
   read : InstalledArenaOriginalRead,
@@ -693,29 +689,42 @@ fn nonmodel_windowed_constructor_phases(
   host.enter_domain_retained_execution(execution).unwrap()
   entry.prepare_constructor_in_entered_scope(8192L, 32768L, 256L).unwrap()
   let held = String::make(64, 'x')
+  let physical_before = host.observe_domain_inventory(execution.domain).unwrap()
   host.leave_domain_retained_execution(execution).unwrap()
   host.enter_local_host_phase(pair, HostRead).unwrap()
   let before = entry.usage()
   assert_true(
-    entry.grow_in_original_read(131072L, 262144L)
-    is Err(Resource(@resources.RetentionLimit)),
+    entry.prepare_constructor_in_entered_scope(131072L, 262144L, 256L)
+    is Err(Unavailable),
   )
   assert_eq(entry.usage(), before)
   assert_eq(entry.retained_bytes, 8192L)
   assert_eq(entry.execution_bytes, 32768L)
   host.leave_local_host_phase(pair).unwrap()
   host.enter_domain_retained_execution(execution).unwrap()
-  // The existing constructor acquires actual backing, then grows the SAME
-  // token. No Read reissue, second reservation or resource ceiling change.
+  let invalid_retention = 16L * domain_page_bytes() + 1L
+  assert_true(
+    entry.prepare_constructor_in_entered_scope(invalid_retention, 262144L, 256L)
+    is Err(
+      Domain(
+        @bootstrap.Accounting(@resources.Resource(@resources.InvalidLimits)),
+      ),
+    ),
+  )
+  assert_eq(entry.usage(), before)
   match entry.prepare_constructor_in_entered_scope(131072L, 262144L, 256L) {
     Ok(_) => ()
-    Err(Unavailable) => fail("windowed original constructor unavailable")
+    Err(Unavailable) => fail("fixed original constructor unavailable")
     Err(Resource(issue)) =>
-      fail("windowed original constructor resource: " + @debug.to_string(issue))
+      fail("fixed original constructor resource: " + @debug.to_string(issue))
     Err(Domain(issue)) =>
-      raise EligibleEntryDomainFailure("windowed constructor", issue)
+      raise EligibleEntryDomainFailure("fixed constructor", issue)
   }
   let same_scope = entry.constructor_scope_for(host, pair, read)
+  assert_eq(
+    host.observe_domain_inventory(execution.domain).unwrap().capacity_bytes,
+    physical_before.capacity_bytes,
+  )
   let ledger = entry.take_entered_ledger(execution, 131072L, 262144L).unwrap()
   let proved = same_scope &&
     physical_equal(ledger, execution.ledger.unwrap()) &&
@@ -730,7 +739,7 @@ fn nonmodel_windowed_constructor_phases(
 }
 
 ///|
-fn nonmodel_windowed_original_work(
+fn nonmodel_fixed_original_work(
   host : InstalledArenaHost,
   pair : InstalledArenaLocalHostResources,
   read : InstalledArenaOriginalRead,
@@ -740,9 +749,9 @@ fn nonmodel_windowed_original_work(
   let entry = match
     host.prepare_domain_nonmodel_work_entry(pair, read, execution, 4096L, 8192L) {
     Some(Ok(ReadyNonModelWorkEntry(value))) => value
-    _ => fail("windowed original entry")
+    _ => fail("fixed original entry")
   }
-  let proved = nonmodel_windowed_constructor_phases(
+  let proved = nonmodel_fixed_constructor_phases(
     host, pair, read, execution, entry,
   )
   assert_true(entry.close_after_original_return())
@@ -756,8 +765,8 @@ fn nonmodel_windowed_original_work(
 }
 
 ///|
-test "windowed application backs its original constructor before byte growth" {
-  nonmodel_physical_entry_case(true, constructing=true, windowed=true)
+test "fixed application checks the original constructor scope and limit before updating its debit" {
+  nonmodel_physical_entry_case(true, constructing=true, in_process=true)
 }
 
 ///|
@@ -772,12 +781,12 @@ fn nonmodel_prepared_original_work(
   initial : @resources.BackedPreparationAdmission[Ref[Int32]],
   input : Ref[Int32],
   refuse~ : Bool = false,
-  backing_growth~ : Bool = false,
+  check_backing~ : Bool = false,
 ) -> Bool raise {
   let ledger = @resources.start_backed_preparation_admission(initial, input).unwrap()
   let page = domain_page_bytes()
-  let preparation_bytes = if backing_growth { page } else { 16384L }
-  let body_bytes = if backing_growth { page } else { 4096L }
+  let preparation_bytes = if check_backing { page } else { 16384L }
+  let body_bytes = if check_backing { page } else { 4096L }
   let capacity : @resources.PreparationCapacity[Ref[Int32], Ref[Int32]] = @resources.reserve_preparation_capacity_inventory(
     ledger,
     input,
@@ -797,13 +806,12 @@ fn nonmodel_prepared_original_work(
   let before = @resources.ledger_usage(ledger)
   let work_bytes = if refuse {
     1048576L
-  } else if backing_growth {
+  } else if check_backing {
     4L * page
   } else {
     240L
   }
-  if backing_growth {
-    assert_true(2L * (body_bytes + work_bytes) > 4L * page)
+  if check_backing {
     host.enter_local_host_phase(pair, HostRead).unwrap()
     assert_true(
       host.prepare_domain_nonmodel_prepared_work_backing(
@@ -822,16 +830,16 @@ fn nonmodel_prepared_original_work(
       execution, admission, body, work_bytes, work_bytes,
     )
     .unwrap()
-    // Physical backing is charged to the same parent, but the original body
-    // debit, history and constructor selection have not changed here.
+    // Preflight verifies the fixed scope without changing the original body,
+    // reservation, or selection before the Journal's canonical debit.
     assert_eq(@resources.ledger_usage(ledger), before)
     assert_eq(
       @resources.prepared_run_native_capacity(admission, body, ledger).unwrap(),
       (body_bytes, body_bytes),
     )
     assert_false(execution.nonmodel_prepared_work_selected)
-    assert_true(
-      host.observe_domain_inventory(execution.domain).unwrap().capacity_bytes >
+    assert_eq(
+      host.observe_domain_inventory(execution.domain).unwrap().capacity_bytes,
       physical_before,
     )
     host.leave_domain_retained_execution(execution).unwrap()
@@ -950,20 +958,19 @@ test "refused prepared Native Work keeps original debit and cannot reissue its e
 }
 
 ///|
-test "prepared Native Work prebacks growth in business before its original Journal reservation" {
+test "prepared Native Work checks fixed backing in business before its original Journal reservation" {
   nonmodel_physical_entry_case(
     true,
-    windowed=true,
+    in_process=true,
     prepared_body=true,
-    prepared_backing_growth=true,
+    prepared_backing=true,
   )
 }
 
 ///|
 // Actual prepared-body publication reserve under the same claimed entry.
-// Mode1 stays inside the acquired prefix, mode2 requests new backing after
-// return to Journal Read, and mode3 funds that same demand before the return.
-// This proves a finite component boundary, not the ordinary512MiB CLI case.
+// Mode 1 stays inside the fixed bound, mode 2 exceeds that bound after
+// return to Journal Read, and mode 3 checks the same demand before the return.
 fn nonmodel_publication_window_original_work(
   host : InstalledArenaHost,
   pair : InstalledArenaLocalHostResources,
@@ -996,6 +1003,33 @@ fn nonmodel_publication_window_original_work(
   assert_true(physical_equal(same, ledger))
   let admission = @resources.backed_prepared_run_admission(original)
   let work_bytes = 4096L
+  let retained = match mode {
+    1 => page + work_bytes
+    2 => 16L * page + 1L
+    _ => 4L * page + work_bytes
+  }
+  let working = (if mode == 1 { page } else { 8L * page }) + work_bytes
+  if mode == 3 {
+    let usage = @resources.ledger_usage(ledger)
+    host.enter_domain_retained_execution(execution).unwrap()
+    let (body_retained, body_working) = @resources.prepared_run_native_capacity(
+      admission, body, ledger,
+    ).unwrap()
+    assert_eq((body_retained, body_working), (page, page))
+    // Preflight takes additional bytes. Publication takes the full totals,
+    // including these same already-held body bytes.
+    host
+    .prepare_domain_nonmodel_prepared_work_backing(
+      execution,
+      admission,
+      body,
+      retained - body_retained,
+      working - body_working,
+    )
+    .retained_execution_value("publication window: preflight")
+    assert_eq(@resources.ledger_usage(ledger), usage)
+    host.leave_domain_retained_execution(execution).unwrap()
+  }
   host
   .enter_local_host_phase(pair, HostRead)
   .retained_execution_value("publication window stage 5")
@@ -1016,28 +1050,6 @@ fn nonmodel_publication_window_original_work(
     entry.take_entered_ledger(execution, work_bytes, work_bytes) is Some(actual) &&
     physical_equal(actual, ledger),
   )
-  let retained = (if mode == 1 { page } else { 4L * page }) + work_bytes
-  let working = (if mode == 1 { page } else { 8L * page }) + work_bytes
-  let initial_window = 4L * page
-  if mode == 1 {
-    assert_true(retained + working <= initial_window)
-  } else {
-    assert_true(retained + working > initial_window)
-  }
-  if mode == 3 {
-    let before_growth = host
-      .observe_domain_inventory(execution.domain)
-      .retained_execution_value("publication window stage 8").capacity_bytes
-    @resources.reserve_preparation_publication_phase(
-      holder, body, retained, working,
-    ).retained_execution_value("publication window stage 9")
-    assert_true(
-      host
-      .observe_domain_inventory(execution.domain)
-      .retained_execution_value("publication window stage 10").capacity_bytes >
-      before_growth,
-    )
-  }
   let physical_before = host
     .observe_domain_inventory(execution.domain)
     .retained_execution_value(
@@ -1068,7 +1080,7 @@ fn nonmodel_publication_window_original_work(
     holder, body, retained, working,
   )
   if mode == 2 {
-    assert_true(selected is Err(Resource(@resources.ChildFundingUnavailable)))
+    assert_true(selected is Err(Resource(@resources.RetentionLimit)))
     assert_eq(@resources.ledger_usage(ledger), before)
   } else {
     assert_true(selected is Ok(_))
@@ -1145,30 +1157,30 @@ fn nonmodel_publication_window_original_work(
 }
 
 ///|
-test "publication window uses the same funded prefix while business is parked in Journal Read" {
+test "publication uses the same fixed bound while business is parked in Journal Read" {
   nonmodel_physical_entry_case(
     true,
-    windowed=true,
+    in_process=true,
     prepared_body=true,
     publication_window=1,
   )
 }
 
 ///|
-test "publication window refuses new backing while business is parked in Journal Read" {
+test "publication refuses one byte above the fixed bound while business is parked in Journal Read" {
   nonmodel_physical_entry_case(
     true,
-    windowed=true,
+    in_process=true,
     prepared_body=true,
     publication_window=2,
   )
 }
 
 ///|
-test "publication window prefunding in business permits the same later Journal Read phase" {
+test "publication preflight in business preserves the later Journal Read reservation" {
   nonmodel_physical_entry_case(
     true,
-    windowed=true,
+    in_process=true,
     prepared_body=true,
     publication_window=3,
   )

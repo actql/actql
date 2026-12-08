@@ -1,0 +1,151 @@
+{
+  "toolchain": "1.0.0-rc1+3c0520448",
+  "inputs": {
+    "include/moonbit_runtime.h": {
+      "bytes": 17909,
+      "sha256": "b13838093287d9979f8fb29e6f4b4e9a1c56cacfc945a1e42f0d49c8fe292885"
+    },
+    "include/moonbit.h": {
+      "bytes": 10567,
+      "sha256": "36196f493a6457c381ea4d391f289216ffb8aa44032271c62e19e238b7e0ccea"
+    },
+    "include/moonbit-fundamental.h": {
+      "bytes": 1129,
+      "sha256": "afd2c5d1ecb6b5cabb6781207d87a1074d9e87b54dfd85367d91e8a45ebbd567"
+    },
+    "include/moonbit_simd.h": {
+      "bytes": 78816,
+      "sha256": "4995faa31ac633768430bad1b7ea28699ab601e216fb357739a092cbea455022"
+    },
+    "include/backtrace.h": {
+      "bytes": 8782,
+      "sha256": "d2ac7d5c6910c011f860d04a04a4a6a6fbea2882f23878f1f5f6721831a28acd"
+    },
+    "lib/runtime/backtrace.c": {
+      "bytes": 28117,
+      "sha256": "8d2fa5b7a2f968fa17a121546f93d9688ddc481adcb6437eee8a6b06159e6d0d"
+    },
+    "lib/runtime/env.c": {
+      "bytes": 20891,
+      "sha256": "d41227b4aeae63aab116c3eda137ee1e1509d22a0c73f6a3fad9fd1c8c4e4dea"
+    },
+    "lib/runtime/runtime.c": {
+      "bytes": 57971,
+      "sha256": "be462b73946e28981ce792a0b214fef7cdd74847f89f0f86d990f677038ec693"
+    },
+    "lib/runtime/sync_io.c": {
+      "bytes": 6246,
+      "sha256": "9a94a6b8dd26ba5de7809f8dd913ac36295067bc0ebcdcf40344634a78b662d1"
+    },
+    "lib/runtime/utf.c": {
+      "bytes": 11366,
+      "sha256": "b5a564f1439c2d242188b4a84bbb1f97f47cb201b7dc2022fa5f067d2c1e3b50"
+    },
+    "lib/runtime/c_buffer.c": {
+      "bytes": 1778,
+      "sha256": "848b2814137c90f053dae247f8699d653092f2c4c1f12c5d6d0cddcb6027d250"
+    },
+    "lib/runtime/dir.c": {
+      "bytes": 4522,
+      "sha256": "71254340f54f5982a9b8c24ab3c48c1467126a80bdb72d1259a8e1bf91662d26"
+    },
+    "lib/runtime/epoll.c": {
+      "bytes": 3133,
+      "sha256": "25486b24b78e64385a785fd71bca758918ab4883d83f3d002d373d41249641ff"
+    },
+    "lib/runtime/event_bus.c": {
+      "bytes": 10144,
+      "sha256": "0917fede07fdabbe3fe28e4281c8b75cf6761d6504d45d696b488c6285d609c2"
+    },
+    "lib/runtime/fd_util.c": {
+      "bytes": 2966,
+      "sha256": "8703365f89f8ca5a34657d03128226771d1875e0aaeab2037add99b5d7f6535a"
+    },
+    "lib/runtime/fs.c": {
+      "bytes": 65727,
+      "sha256": "4f37e1da0be239b4c2267ba9777d0c84b40992d120fb41baf975104b98c9255c"
+    },
+    "lib/runtime/io_unix.c": {
+      "bytes": 2298,
+      "sha256": "57630f54254503eb99d04c2ffa3e089f8e7998439a46813ae7e67f0513ceff96"
+    },
+    "lib/runtime/io_windows.c": {
+      "bytes": 16690,
+      "sha256": "c329103ce88762b288e7ff1baffe91e455eb8a9a80b52376719d5fb882fd984a"
+    },
+    "lib/runtime/iocp.c": {
+      "bytes": 2201,
+      "sha256": "c3ce55151048188149708f9bc015ec04f9a276c1210dd51aba397fc7e30880b4"
+    },
+    "lib/runtime/kqueue.c": {
+      "bytes": 4178,
+      "sha256": "36865f7f63ff3b11b9df5399b4c0ced668041392af813d80ebea723f2e157e65"
+    },
+    "lib/runtime/openssl.c": {
+      "bytes": 12724,
+      "sha256": "eca711149488df325e78b8bc6c2f74fd305587045e169d529f8e2b22653ef2c7"
+    },
+    "lib/runtime/process.c": {
+      "bytes": 10036,
+      "sha256": "86a995c86334eec83d4520e77a332ca4d0ca5b18a22d00b20f3411baf18a91bc"
+    },
+    "lib/runtime/schannel.c": {
+      "bytes": 20107,
+      "sha256": "a4e0ae0167ff323198085a7d67a4739f0ebd5935b62fb55fb1646dae49370a12"
+    },
+    "lib/runtime/signal.c": {
+      "bytes": 8347,
+      "sha256": "21819672622c3623b262aecb0c86d82209bdfb4f09a3888f24e6eefc1c72e6aa"
+    },
+    "lib/runtime/socket.c": {
+      "bytes": 13818,
+      "sha256": "c21b6f758db5e7b3f4e469f2226b3154fdb63456606cfff0559423c502496699"
+    },
+    "lib/runtime/stdio.c": {
+      "bytes": 1038,
+      "sha256": "9304d140b62814bbe4e56b6675dd373df1adda7b8241032d1693c45ac2b4f10c"
+    },
+    "lib/runtime/thread_pool.c": {
+      "bytes": 41934,
+      "sha256": "fec544521c8cc632f4eaea13dd68845e9a79a234218f2392af52b3820af4faad"
+    },
+    "lib/runtime/tty.c": {
+      "bytes": 7196,
+      "sha256": "252675d8509096926d4a9885c8dcc028a064429ad8099c26eb7af33b984894b0"
+    },
+    "lib/runtime/watch_inotify.c": {
+      "bytes": 3045,
+      "sha256": "a137de194046ff83c4ee05a8aeb447ac9b2123762f9157ba63f867dbe0f57736"
+    },
+    "lib/runtime/watch_kqueue.c": {
+      "bytes": 2421,
+      "sha256": "436c649eb4e9c3061147728b38ddd687b4a49a445472bd29277ec3a4c8d36eb8"
+    },
+    "lib/runtime/watch_windows.c": {
+      "bytes": 2202,
+      "sha256": "d4e27cc1b3fbbdc29bbddfbb65bac887f9a420afff5cb88cca16d439548445e9"
+    }
+  },
+  "targets": {
+    "darwin-arm64": {
+      "lib/libmoonbitrun.o": {
+        "bytes": 188920,
+        "sha256": "d9db2413e755c00ab374901211a03a9551222fe779022bc3648235747ed2bd96"
+      },
+      "lib/libbacktrace.a": {
+        "bytes": 281872,
+        "sha256": "345dbd0cfcedb8c168e08e17fde41fb4ad03d94c3a359e823a38ccdc0f0a66eb"
+      }
+    },
+    "linux-x64": {
+      "lib/libmoonbitrun.o": {
+        "bytes": 183752,
+        "sha256": "a5e00ff1cb24c75311c56d4b53341d72c0145c0127d3571d889de72e951e4966"
+      },
+      "lib/libbacktrace.a": {
+        "bytes": 691938,
+        "sha256": "1cdb27a3a058513b9a9efac3416e47365c8aa91daa9ec4e7b4a77ccac9c9fb36"
+      }
+    }
+  }
+}
