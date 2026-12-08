@@ -168,7 +168,7 @@ pub fn client_commit_node_effect_waiting(
   review : @publication.RunEvidenceValue,
   storage : ClientNodeModelEvidenceStorage,
   max_reservations : Int64,
-  capture : ClientNodeEffectCheckpointCapture?,
+  capture : ClientNodeEffectCheckpointCapture,
 ) -> (String, String, String, String, () -> Bool) {
   let (key, body) = @publication_host.client_local_node_values_execution_owner_row(
     claim.receipt,
@@ -246,26 +246,11 @@ pub fn client_commit_node_effect_waiting(
       let maximum = @publication.private_evidence_plaintext_limit(
         storage.max_record_bytes,
       )
-      let capture_length = match capture {
-        Some(original) => original.body.length()
-        None => 0
-      }
-      let capture_extent = match capture {
-        Some(_) =>
-          match @publication.private_evidence_record_bytes(capture_length) {
-            Some(extent) if extent <= storage.max_record_bytes => extent
-            _ => {
-              @node_journal.abort_write(
-                node_effect_journal_error(
-                  "ClientEffectCheckpointEvidenceUnavailable",
-                ),
-              )
-              return None
-            }
-          }
-        None => 0
-      }
-      guard @publication.private_evidence_record_bytes(continuation.length())
+      let capture_length = capture.body.length()
+      guard @publication.private_evidence_record_bytes(capture_length)
+        is Some(capture_extent) &&
+        capture_extent <= storage.max_record_bytes &&
+        @publication.private_evidence_record_bytes(continuation.length())
         is Some(continuation_extent) &&
         claim.step.effect_checkpoint_review_body(checkpoint, review, maximum, review_length => {
           guard @publication.private_evidence_record_bytes(review_length)
@@ -290,11 +275,7 @@ pub fn client_commit_node_effect_waiting(
             continuation_extent.to_int64() +
             review_extent.to_int64() +
             capture_extent.to_int64(),
-            if capture is Some(_) {
-              3L
-            } else {
-              2L
-            },
+            3L,
           ),
           max_reservations,
         )
@@ -304,6 +285,9 @@ pub fn client_commit_node_effect_waiting(
         )
         return None
       }
+      let (capture_key, capture_reservation) = effect_checkpoint_capture_point(
+        checkpoint_cid,
+      )
       let evidence = [
         (
           effect_checkpoint_continuation_key(checkpoint_cid),
@@ -321,26 +305,15 @@ pub fn client_commit_node_effect_waiting(
           review_body,
           review_extent,
         ),
+        (
+          capture_key,
+          capture_reservation,
+          "effect_capture",
+          checkpoint_cid,
+          capture.body,
+          capture_extent,
+        ),
       ]
-      let capture_originals = match capture {
-        Some(original) => {
-          let (key, reservation) = effect_checkpoint_capture_point(
-            checkpoint_cid,
-          )
-          evidence.push(
-            (
-              key,
-              reservation,
-              "effect_capture",
-              checkpoint_cid,
-              original.body,
-              capture_extent,
-            ),
-          )
-          original.originals
-        }
-        None => []
-      }
       let holdings : Array[@publication_host.ClientJournalPhysicalMutation] = []
       for (key, reservation, role, cid, plaintext, extent) in evidence {
         guard @publication.private_evidence_aad(role, cid) is Some(aad) &&
@@ -365,11 +338,11 @@ pub fn client_commit_node_effect_waiting(
       let count = plan.mutations.length()
       let write = {
         ..plan,
-        guards: FixedArray::makei(2 + capture_originals.length(), index => {
+        guards: FixedArray::makei(2 + capture.originals.length(), index => {
           match index {
             0 => plan.guards[0]
             1 => execution
-            _ => capture_originals[index - 2]
+            _ => capture.originals[index - 2]
           }
         }),
         mutations: FixedArray::makei(count + holdings.length(), index => {

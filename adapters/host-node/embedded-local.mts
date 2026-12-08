@@ -4652,9 +4652,19 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           observeBeforeStart: () => undefined,
           async run({ref, signal, claim, persistCheckpoint, retainExecution, beginPhysicalWork, observePreEffectFailure, selectModelJournal}) {
             type Capture = ReturnType<typeof publication.captureEffectResult>;
+            type CapturePayload = Awaited<ReturnType<Capture['source']>>;
+            type WaitingCapture = NonNullable<Parameters<typeof persistCheckpoint>[3]>;
             let captured: Capture | undefined;
+            let waitingCapture: WaitingCapture | undefined;
             let waiting: Awaited<ReturnType<typeof persistCheckpoint>> | undefined;
-            const sourcePayloads = new Map<object, Awaited<ReturnType<Capture['source']>>>();
+            const sourcePayloads = new Map<object, CapturePayload>();
+            const originals: WaitingCapture['originals'][number][] = [];
+            const holdPayload = (payload: Pick<CapturePayload, 'row' | 'prepared'> &
+                Readonly<{point: Readonly<{namespace: string; key: string}>}>) => {
+              const {point, row} = payload;
+              originals.push({namespace_name: point.namespace, row: {key: point.key, ...row}});
+              return payload.prepared;
+            };
             const bindStorage = local.publisher.bindPayloadStorage(moon, assertCurrent,
               bytes => original.fundBody(encodeJournalWord64(bytes, 'i64')));
             const result = await effectInstallation!.execute({...facts, ref, signal, moon, control, store: runStore,
@@ -4678,10 +4688,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                     return bytesCid(continuation);
                   },
                   journalPort: {submitResolution: resolveCheckpoints, async persistCheckpoint(request) {
-                    if (held === undefined) throw clientOperationError('OriginalEffectReviewUnavailable');
+                    if (held === undefined || waitingCapture === undefined) throw clientOperationError('OriginalEffectReviewUnavailable');
                     const {review, continuation} = held;
                     held = undefined;
-                    waiting = await persistCheckpoint(request, continuation, review);
+                    waiting = await persistCheckpoint(request, continuation, review, waitingCapture);
                     return waiting;
                   }},
                 }, input as CheckpointEffectAuthorization) as ReturnType<EffectAuthorization>;
@@ -4689,11 +4699,19 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               recordReconciliation() {
                 throw clientOperationError('ClientNodeValuesEffectSettlementUnavailable');
               },
+              retainEffectCapture(wire) {
+                const bytes = Buffer.byteLength(wire, 'utf8');
+                if (bytes > local.publisher.view.privateEvidenceWireLimit() ||
+                    !original.fundBody(encodeJournalWord64(BigInt(bytes), 'i64'))) {
+                  throw clientOperationError('ClientEffectCheckpointEvidenceUnavailable');
+                }
+                waitingCapture = {body: Buffer.from(wire, 'utf8'), originals};
+              },
               async retainEffectDependency({artifact, inputs, localResult, loan, maxBytes}) {
                 if (captured === undefined) throw clientOperationError('HostEffectResultPublicationUnavailable');
                 const sealed = await captured.dependency({artifact, inputs, localResult,
                   stream: loan.stream, receipt: loan.receipt, limits: loan.limits, maxBytes, bindStorage, signal});
-                return sealed.prepared;
+                return holdPayload(sealed);
               },
               async retainEffectSource({source, artifact, inputs, memberIndex, loan, maxBytes, shareFromHoldingCid}) {
                 if (captured === undefined) throw clientOperationError('HostEffectResultPublicationUnavailable');
@@ -4710,6 +4728,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                   maxBytes, maxRecordBytes: localContractLimits.maxWireBytes,
                   bindStorage, signal});
                 sourcePayloads.set(loan, sealed);
+                holdPayload(sealed);
               },
               retainEffectResults(results, rawPlan) {
                 const plan = rawPlan as Parameters<Capture['resultAt']>[0] & Readonly<{
@@ -4737,7 +4756,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                   return Object.freeze({occurrence: {name, task, definition: definitionContract},
                     publication, orderedRows, schema: {semanticCid: orderedRows.resultSchemaCid},
                     physical: {cid: retained.physical.digest, bytes: Number(retained.physical.size)},
-                    physicalPrepared: retained.prepared, prepared: retained.prepared});
+                    physicalPrepared: holdPayload(retained), prepared: retained.prepared});
                 });
               },
               async openComputation({retainComputationOwner}) {

@@ -38,7 +38,7 @@ type PreflightFailure = Readonly<{code: 'EffectTargetVersionMismatch';
 type FailureCode = Readonly<{code?: unknown}>;
 
 type PreflightSlot = 'proofs' | 'sources' | 'contracts' | 'capabilities' |
-  'authorities' | 'observedRows' | 'guardVersions' | 'routes';
+  'authorities' | 'guardVersions' | 'routes';
 type PreflightBindings = Readonly<{
   risk?: unknown; requirePartialApplication?: boolean;
   reviewProjectionCid: string; authorityScopeCid: string; policyCid: string;
@@ -48,8 +48,9 @@ type PreflightBindings = Readonly<{
 }>;
 type Keys = readonly (readonly unknown[])[];
 type PreflightInput = PreflightBindings &
-  Readonly<Partial<Record<PreflightSlot, readonly unknown[]>>> & Readonly<{keys?: Keys}>;
-type OwnedPreflight = PreflightBindings & Readonly<Record<PreflightSlot, readonly unknown[]>> & Readonly<{keys: Keys}>;
+  Readonly<Partial<Record<PreflightSlot, readonly unknown[]>>> & Readonly<{keys?: Keys; observedRows?: readonly string[]}>;
+type OwnedPreflight = PreflightBindings & Readonly<Record<PreflightSlot, readonly unknown[]>> &
+  Readonly<{keys: Keys; observedRows: readonly string[]}>;
 type PreflightTail = [
   sources: readonly unknown[], contracts: readonly unknown[], capabilities: readonly unknown[],
   authorities: readonly unknown[], observedRows: readonly unknown[], guardVersions: readonly unknown[],
@@ -325,10 +326,10 @@ function enterResumedAdmission(admission: Admission, identity: string) {
 }
 
 const ownPreflight = (supplied: PreflightInput | undefined, requireProofs = true): OwnedPreflight => {
-  if (!supplied) fail('InvalidCapturedEffectApply');
-  const preflight = {...supplied};
+  if (!supplied || !Array.isArray(supplied.observedRows)) fail('InvalidCapturedEffectApply');
+  const preflight = {...supplied, observedRows: Object.freeze([...supplied.observedRows])};
   const names: PreflightSlot[] = ['sources', 'contracts', 'capabilities',
-    'authorities', 'observedRows', 'guardVersions', 'routes'];
+    'authorities', 'guardVersions', 'routes'];
   if (requireProofs) names.unshift('proofs');
   for (const name of names) {
     if (!Array.isArray(preflight[name])) fail('InvalidCapturedEffectApply');
@@ -459,7 +460,7 @@ export async function authorizeCapturedEffectSet({
   ), moon);
   if (noReadyRows) {
     return {kind: 'finished' as const,
-      result: Object.freeze({status: 'applied', dispatched: 0,
+      result: Object.freeze({status: 'applied' as const, dispatched: 0,
         frontier: initialFrontier, subjectCid})};
   }
   const authorized = await authorizeEffectCommit(commit!, subjectCid, signal);

@@ -642,6 +642,12 @@ export function releaseCompletedRunPreparedPayloads(storedResults: StoredResults
   return releaseCompletedResultOwner(storedResults, control, false);
 }
 
+// Return the local payload loans. The scoped Journal owns the durable
+// capture and its unresolved attempts.
+export function returnCompletedEffectCaptureLoans(storedResults: StoredResults, control: ReleaseControl) {
+  return releaseCompletedResultOwner(storedResults, control, true);
+}
+
 // Relinquish process-local payload custody without selecting a new durable
 // capture outcome. A retained capture remains recoverable by a later Host;
 // an already selected terminal release continues with its original mode.
@@ -1002,6 +1008,13 @@ async function prepareCompletedEffectfulCapture({
   return {owner, ownedHoldings, captureHolding, captureRecordWire,
     sourceSchemas: [...schemas.values()], prepared: Array.from(objects.values(), value => value.physicalPrepared!),
     issued: Object.freeze({manifest, computationReceipt: receipt, capturedRun})};
+}
+
+export async function captureCompletedEffectfulComputationEvidence(
+  options: EffectCaptureInput & Readonly<{store: Pick<CaptureStore, 'storeAuthorityCid'>}>,
+) {
+  const {issued, captureRecordWire} = await prepareCompletedEffectfulCapture(options, options.store.storeAuthorityCid);
+  return Object.freeze({computation: issued, wire: captureRecordWire});
 }
 
 // Bind an already retained Effectful computation to its exact private

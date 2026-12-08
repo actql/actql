@@ -5,7 +5,7 @@
 import {completeCapturedEffectRun, completeRecoveredEffectRun,
   completeInterruptedEffectRun, settleRefusedEffectRun} from
   './entry.mjs';
-import {releaseCompletedRunPreparedPayloads,
+import {releaseCompletedRunPreparedPayloads, returnCompletedEffectCaptureLoans,
   suspendCompletedEffectfulComputation, isCompletedEffectfulPublicationCleanupFailure} from
   '../host-common/completed-run-publication.mjs';
 import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.mjs';
@@ -13,7 +13,8 @@ import {ExecutionAuthorizationError} from
   '../host-common/authorization-gate.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {projectEffectApplication, projectEffectPreflightFailure} from '../host-common/observation.mjs';
-import {isEffectApplyPreflightRejection, effectApplyPreflightFailureObservation} from './effect-run-apply.mjs';
+import {authorizeCapturedEffectSet, isEffectApplyPreflightRejection, effectApplyPreflightFailureObservation}
+  from './effect-run-apply.mjs';
 import {isEffectPreparationRefusal} from '../host-common/effect-preparation-result.mjs';
 import {isEffectCaptureRecoveryRefusal} from './effect-run-recovery.mjs';
 import {assertEffectTargetReadBinding, isEffectTargetReadRefusal} from
@@ -33,6 +34,7 @@ import type {EffectTarget} from './client-checkpoint-admission-inputs.mjs';
 import type {openSqliteCheckpointJournal} from './sqlite-checkpoint-journal.mjs';
 import type {ControlWork} from './installed-effect-plan.mjs';
 import type {createInstalledRowEffect} from './installed-row-effect.mjs';
+import type {JournalEffectCapture} from './installed-row-effect-capture-stage.mjs';
 
 type Awaitable<Value> = Value | PromiseLike<Value>;
 type Current = () => SynchronousRuntimeData;
@@ -78,6 +80,8 @@ type Stage = Readonly<{
 type CapturedStage = Stage & Readonly<{apply: Completion['apply'] & Parameters<typeof applyCapturedEffectSet>[0]}>;
 type RecoveredStage = Stage & Readonly<{apply: Completion['apply'] & Parameters<typeof applyRecoveredEffectSet>[0]}>;
 type OwnedStage = CapturedStage | RecoveredStage;
+type AuthorizingStage = Pick<Stage, 'preview' | 'continuationWire' | 'requestedStop' | 'assertRequestedStopCurrent'> &
+  Readonly<{publication: Pick<Publication, 'contractLimits'>; apply: CapturedStage['apply'] | RecoveredStage['apply'] | JournalEffectCapture['apply']}>;
 type ReviewArgs = Parameters<PreviewControl['projectEffectComputationReview']>;
 type Gate = Authorization['gate'] & Cleanup;
 type AuthorizeFacts = Readonly<{
@@ -134,6 +138,7 @@ type CapturedFacts = Facts & Readonly<{
   retainEffectResults?: import('./installed-row-effect-capture-entry.mjs').EffectResultRetention;
   retainEffectSource?: import('./effect-source-payload.mjs').EffectSourceRetention;
   retainEffectDependency?: import('./effect-source-payload.mjs').EffectDependencyRetention;
+  retainEffectCapture?(wire: string): void;
   openComputation(ports: Readonly<{retainComputationOwner(owner: Physical): void}>):
     Awaitable<Opened | null | undefined>;
 }>;
@@ -149,7 +154,7 @@ type RecoverySelection = RecoveredFacts & Readonly<{recovered: AdmittedRecovery}
 type SiteOptions = Readonly<{
   environmentWire: string; privateEvidenceKey?: Uint8Array;
   prepareCaptured(facts: CapturedFacts & Readonly<{execution: Execution; checkedHost: object;
-    retainConstructionOwner(owner: Construction): void}>): Awaitable<CapturedStage>;
+    retainConstructionOwner(owner: Construction): void}>): Awaitable<CapturedStage | JournalEffectCapture>;
   prepareRecovered(facts: RecoverySelection & Readonly<{retainRecoveryOwner(owner: Physical): void;
     retainConstructionOwner(owner: Construction): void}>): Awaitable<RecoveredStage>;
   prepareManagedPlan?: Awaited<ReturnType<typeof createInstalledRowEffect>>['prepareManagedPlan'];
@@ -264,7 +269,7 @@ function effectUnitId(facts: Facts) {
   return unit;
 }
 
-function requestedStopOriginal(facts: Facts, stage: OwnedStage) {
+function requestedStopOriginal(facts: Facts, stage: AuthorizingStage) {
   if (stage.requestedStop !== undefined) {
     stage.assertRequestedStopCurrent!();
     return stage.requestedStop;
@@ -275,10 +280,10 @@ function requestedStopOriginal(facts: Facts, stage: OwnedStage) {
   return runtimeUnboxedReferenceOption(checked(
     facts.moon.clientProgramRequestedEffectStop(original.intent,
       original.referenceWire, facts.identity, facts.allowed, facts.definition,
-      stage.apply.capturedInputs)));
+      'capturedInputs' in stage.apply ? stage.apply.capturedInputs : undefined)));
 }
 
-function continuation(facts: Facts, stage: OwnedStage, settlementOnly = false, requestedStop?: unknown) {
+function continuation(facts: Facts, stage: AuthorizingStage, settlementOnly = false, requestedStop?: unknown) {
   let provider: unknown;
   try { provider = JSON.parse(stage.continuationWire); }
   catch { fail('InvalidInstalledEffectContinuation'); }
@@ -329,7 +334,7 @@ function checkContinuationBinding(facts: Facts, recovered: Recovered['computatio
   }
 }
 
-function authorization(facts: Facts, stage: OwnedStage, beforeDefer: AuthorizeFacts['beforeDefer']) {
+function authorization(facts: Facts, stage: AuthorizingStage, beforeDefer: AuthorizeFacts['beforeDefer']) {
   const declaredResults = facts.compilation === undefined
     ? facts.retained?.resultNames
     : facts.moon.clientProgramEffectCompilationResultNames(
@@ -420,7 +425,7 @@ function finishStatus(result: Result) {
 }
 
 function cleanupCustody(physical: Physical | undefined, requirePhysical = false) {
-  let stage: OwnedStage | undefined;
+  let stage: Pick<Stage, 'dispose' | 'releaseInputs'> | undefined;
   const authorizations: {owner: Cleanup; closeAttempted: boolean; released: boolean}[] = [];
   let physicalCloseAttempted = false;
   let physicalReleased = false;
@@ -477,7 +482,7 @@ function cleanupCustody(physical: Physical | undefined, requirePhysical = false)
       }
       physical = value;
     },
-    attach(value: OwnedStage) {
+    attach(value: Pick<Stage, 'dispose' | 'releaseInputs'>) {
       if (stage !== undefined) fail('InstalledEffectCleanupOwnerAlreadySet');
       stage = value;
     },
@@ -673,7 +678,7 @@ export function createInstalledEffectSite({environmentWire,
         facts = Object.freeze({...facts,
           publicationPlan: opened!.publicationPlan});
       }
-      let stage: CapturedStage;
+      let stage: CapturedStage | JournalEffectCapture;
       try {
         facts.assertUpdateSelectionCurrent?.();
         const capturedFacts = {...facts, execution, checkedHost,
@@ -702,21 +707,23 @@ export function createInstalledEffectSite({environmentWire,
       let releaseMode = 'retain';
       const storedResults = stage?.storedResults;
       if (storedResults !== undefined) {
-        custody.requireRelease(() => releaseMode === 'retire'
+        custody.requireRelease(() => 'captureWire' in stage
+          ? returnCompletedEffectCaptureLoans(storedResults, facts.control)
+          : releaseMode === 'retire'
           ? releaseCompletedRunPreparedPayloads(storedResults, facts.control)
           : suspendCompletedEffectfulComputation({execution,
             store: facts.store, storedResults, control: facts.control,
             computation: stage.computation, preview: stage.preview}));
       }
-      ownedStage(stage, 'InvalidInstalledEffectCapture');
-      if (stage.publication.execution !== execution ||
-          stage.publication.store !== facts.store ||
-          stage.publication.control !== facts.control ||
-          stage.publication.storedResults !== stage.storedResults ||
-          stage.publication.computation !== stage.computation ||
-          stage.publication.preview !== stage.preview ||
-          stage.apply.moon !== moon ||
-          stage.receipt.commonMoon !== moon) {
+      if (!('captureWire' in stage)) ownedStage(stage, 'InvalidInstalledEffectCapture');
+      if (stage.apply.moon !== moon || !('captureWire' in stage) &&
+          (stage.publication.execution !== execution ||
+            stage.publication.store !== facts.store ||
+            stage.publication.control !== facts.control ||
+            stage.publication.storedResults !== stage.storedResults ||
+            stage.publication.computation !== stage.computation ||
+            stage.publication.preview !== stage.preview ||
+            stage.receipt.commonMoon !== moon)) {
         fail('InvalidInstalledEffectCapture');
       }
       let failed = false;
@@ -724,6 +731,10 @@ export function createInstalledEffectSite({environmentWire,
         facts.assertUpdateSelectionCurrent?.();
         const gate = await authorization(facts, stage, async () => {
           facts.assertUpdateSelectionCurrent?.();
+          if ('captureWire' in stage) {
+            facts.retainEffectCapture!(stage.captureWire);
+            return;
+          }
           // The approved continuation must be able to reconstruct exact
           // claims after process loss. These are durable intents, not send
           // claims; the resumed path still repeats current admission.
@@ -738,6 +749,28 @@ export function createInstalledEffectSite({environmentWire,
         });
         custody.retainAuthorization(gate);
         facts.assertUpdateSelectionCurrent?.();
+        if ('captureWire' in stage) {
+          const control = runtimeCore(moon).effectApplicationControl;
+          const preview = stage.ledgerPreview;
+          const admission = await authorizeCapturedEffectSet({...stage.apply, moon, signal,
+            authorization: {gate, scopes: stage.scopes}}, (_inputs, members, work) => {
+            // A fresh physical claim has no row attempts. The scoped Journal
+            // cannot issue those before the original Checkpoint is recorded.
+            const claims = members.map(member => member.claims);
+            return control.setFrontierFromLedger(preview,
+              claims.map(rows => rows.map(row => row.scope)),
+              claims.map(rows => rows.map(row => row.locator)),
+              claims.map(rows => rows.map(row => row.key)),
+              claims.map(rows => rows.map(row => row.basis)),
+              claims.map(rows => rows.map(() => undefined)),
+              claims.map(rows => rows.map(() => false)),
+              members.length, claims.reduce((count, rows) => count + rows.length, 0), work);
+          });
+          if (admission.kind === 'finished' && admission.result.status === 'waiting') {
+            return Object.freeze({status: 'waiting_checkpoint', checkpoint: admission.result.checkpoint});
+          }
+          fail('ClientNodeValuesEffectSettlementUnavailable');
+        }
         const options = completionOptions(stage, gate, signal, undefined,
           facts.assertContinuationCurrent);
         let result;

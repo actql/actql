@@ -60,7 +60,7 @@ type EffectCheckpointCapture = Readonly<{body: Uint8Array; originals: readonly R
   namespace_name: string; row: Readonly<{key: string; revision: bigint; body: Uint8Array}>;
 }>[]}>;
 type PersistEffectCheckpoint = (input: EffectCheckpointGate, continuation: string, review: unknown,
-  capture?: EffectCheckpointCapture) => Promise<EffectCheckpointReceipt>;
+  capture: EffectCheckpointCapture) => Promise<EffectCheckpointReceipt>;
 type PhysicalEffect = Parameters<NodeValuesPhysicalContinuation<unknown>>;
 type EffectWaitingRuntime = Readonly<{
   clientCommitNodeEffectWaiting(journal: Journal['scopedFacts'], claim: PhysicalEffect[1],
@@ -70,7 +70,7 @@ type EffectWaitingRuntime = Readonly<{
     fundEncoding: (bytes: number, nodes: number, depth: number, held: number) => boolean,
     assertCurrent: () => void, approval: string, continuation: string, review: unknown,
     storage: Parameters<Parameters<NodeModelEvidenceLoan>[0]>[0] & {fund(bytes: bigint): boolean},
-    maxReservations: bigint, capture: EffectCheckpointCapture | undefined): SynchronousRuntimeData;
+    maxReservations: bigint, capture: EffectCheckpointCapture): SynchronousRuntimeData;
 }>;
 type EffectStart = Readonly<{
   requested: object;

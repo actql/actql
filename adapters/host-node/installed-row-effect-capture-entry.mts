@@ -1,5 +1,6 @@
 import {checked} from '../host-common/runtime-result.mjs';
-import {releaseCompletedRunPreparedPayloads, storeCompletedRunResultSet} from '../host-common/completed-run-publication.mjs';
+import {releaseCompletedRunPreparedPayloads, returnCompletedEffectCaptureLoans, storeCompletedRunResultSet}
+  from '../host-common/completed-run-publication.mjs';
 import {prepareInstalledEffectResultProgress} from './effect-result-work.mjs';
 import {releaseInstalledRowCapture} from './installed-row-capture-cleanup.mjs';
 
@@ -39,11 +40,12 @@ type CaptureFacts<Control, Plan> = Readonly<{
   retainEffectResults?: EffectResultRetention;
   retainEffectSource?: ActualStage['retainEffectSource'];
   retainEffectDependency?: ActualStage['retainEffectDependency'];
+  retainEffectCapture?: ActualStage['retainEffectCapture'];
 }>;
 type StageInputs<Member, Control, Plan> =
   Pick<CaptureFacts<Control, Plan>, 'control' | 'store' | 'execution' | 'checkedHost' | 'prepared' | 'identity'
     | 'signal' | 'targetReads' | 'contentOwner' | 'managedEffect' | 'updateTargetSelections' | 'retainEffectSource'
-    | 'retainEffectDependency'> & Readonly<{
+    | 'retainEffectDependency' | 'retainEffectCapture'> & Readonly<{
   plan: Plan; previewContext: PreviewContext; unit: EffectUnit; members: readonly Member[];
   runInvocationCid: string; dispatches: readonly string[]; requestScope: unknown; storedResults: StoredResults;
   assertCurrent?: RouteOptions['assertCurrent'];
@@ -123,6 +125,7 @@ export function createInstalledRowEffectCaptureEntry<Member, Control extends Res
           runInvocationCid, dispatches, requestScope, storedResults, signal,
           targetReads, contentOwner, managedEffect: facts.managedEffect, updateTargetSelections, assertCurrent,
           retainEffectSource: facts.retainEffectSource, retainEffectDependency: facts.retainEffectDependency,
+          retainEffectCapture: facts.retainEffectCapture,
           own: value => { sourceSet = value; },
           ownChildren: value => { requestChildren = value; },
           ownInputs: (release, finish) => { releaseInputs = release; finishCapture = finish; }});
@@ -131,7 +134,11 @@ export function createInstalledRowEffectCaptureEntry<Member, Control extends Res
       await releaseInstalledRowCapture({payloads: sourceSet?.payloads,
         children: requestChildren,
         // This owner's false means already released, not pending cleanup.
-        releaseResults: async () => { await releaseCompletedRunPreparedPayloads(storedResults, control); },
+        releaseResults: async () => {
+          const release = facts.retainEffectCapture === undefined
+            ? releaseCompletedRunPreparedPayloads : returnCompletedEffectCaptureLoans;
+          await release(storedResults, control);
+        },
         releaseInputs, control}, error);
     }
   }

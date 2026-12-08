@@ -1186,10 +1186,11 @@ test('ordinary actual Mock Host captures the original Quickstart Effect without 
   t.diagnostic(JSON.stringify({project: project.directory}));
   process.chdir(project.directory);
   try {
-    client = await connectEmbeddedLocal({mode: 'local', owner: 'local',
+    const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local',
       installation: {directory: '.actql', authorization: {observe(name: string, facts: unknown) {
         if (name === 'dispatch_failed') t.diagnostic(JSON.stringify({name, facts}));
       }}}, profile: 'mock'});
+    client = await open();
     const before = await readFile('mock/data.json', 'utf8');
     const source = await readFile('churn-risk.aql', 'utf8');
     const execution = await client.startSource(source, {format: 'aql', stopBefore: 'commit'});
@@ -1209,6 +1210,15 @@ test('ordinary actual Mock Host captures the original Quickstart Effect without 
     assert.equal(body.displayed_rows.length, 2);
     assert.equal(body.encryption_required, true);
     assert.deepEqual(body.displayed_rows.map(row => row.target_row_identity).sort(), ['001Acme', '001Globex']);
+    await client.close();
+    client = await open();
+    const reopened = await (await client.attach(execution.ref)).status();
+    assert.equal(reopened.status, 'waiting_checkpoint');
+    assert.equal(reopened.checkpoint?.checkpoint_cid, checkpoint.checkpoint_cid);
+    const retained = await client.checkpoints({checkpointId: checkpoint.id});
+    assert.equal(retained.items.length, 1);
+    assert.equal(retained.items[0].checkpointCid, checkpoint.checkpoint_cid);
+    assert.deepEqual((await client.reviewCheckpoint(retained.items[0])).bytes, review.bytes);
     assert.equal(await readFile('mock/data.json', 'utf8'), before);
   } catch (error) {
     t.diagnostic(JSON.stringify({originalFailure: describeFailure(error)}));
