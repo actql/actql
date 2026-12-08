@@ -125,6 +125,13 @@ type EffectSourcePayload = Readonly<{
 type CaptureEvidence = typeof captureCompletedEffectFreePublicationEvidence;
 type CapturedPlan = Omit<Parameters<CaptureEvidence>[0], 'definitions' | 'control' | 'signal'> &
   Readonly<{outputLimits: Readonly<{maxWireBytes: number}>}>;
+type CompletedPayloadOptions<Original extends object> = Readonly<{
+  execution: Execution<Original>;
+  resultSource(original: Original): ResultPayloadSource;
+  bindStorage: BindPayloadStorage;
+  resource: unknown;
+  signal?: AbortSignal;
+}>;
 type OriginalPreflight = ReturnType<typeof prepareCompletedEffectFreeRunPublication>;
 type StrategyExecution = Awaited<ReturnType<typeof runInstalledStrategy>>;
 type RetainResult = StrategyExecution['retainPublicationResult'];
@@ -401,46 +408,65 @@ export function bindNodeValuesPublicationInstallation(
     };
   }
 
-  const installation = Object.freeze({
-    async publishCompleted<Original extends object>(operation: Omit<PublisherOperation, 'request' | 'attempt' | 'control'> & Readonly<{
-      execution: Execution<Original>; control: FullPublicationControl; resource: unknown;
-      resultSource(original: Original): ResultPayloadSource;
-      bindStorage: BindPayloadStorage; now(): string; signal?: AbortSignal;
-      retainPublisher(publisher: Readonly<{confirmCommittedOriginal(ref: RunReference): string | undefined}>): void;
-    }>) {
-      const {execution, control, signal, resource, bindStorage, now} = operation;
-      const inventory = execution.publicationInventory?.occurrences;
-      const preflight = execution.publicationPreflight as OriginalPreflight | undefined;
-      const plan = preflight?.plan as CapturedPlan | undefined;
-      if (execution.status !== 'host-tasks-completed' || inventory === undefined || plan === undefined ||
-          inventory.length === 0 || inventory.length !== plan.results.length ||
-          inventory.length !== execution.resultInventory.length || inventory.length !== preflight!.definitions.length ||
-          inventory.some((occurrence, index) => occurrence.definitionContract !== preflight!.definitions[index])) {
-        throw new TypeError('InvalidClientNodeValuesCompletedPublication');
-      }
-      signal?.throwIfAborted();
-      const limits = plan.contractLimits;
-      const definitions = preflight!.definitions.map(capturedContract);
-      const {request, attempt} = preflight!;
-      const publisher = installation.publisher({...operation, request, attempt});
-      operation.retainPublisher(publisher);
-      const exported = [];
-      for (const [index, result] of plan.results.entries()) {
-        const selected = await execution.retainPublicationResult(index, {...result,
-          runDefinition: plan.runDefinition, invocation: plan.invocation, outputLimits: plan.outputLimits,
-          contractLimits: limits}, async (original, output) => {
-          const retained = await publisher.sealResult({source: operation.resultSource(original), output, definition: plan.runDefinition,
+  function completedResultInventory<Original extends object>(execution: Execution<Original>, plan: CapturedPlan) {
+    const inventory = execution.publicationInventory?.occurrences;
+    if (execution.status !== 'host-tasks-completed' || inventory === undefined ||
+        inventory.length !== plan.results.length || inventory.length !== execution.resultInventory.length) {
+      throw new TypeError('InvalidClientNodeValuesCompletedPublication');
+    }
+    return inventory;
+  }
+
+  async function retainCompletedResults<Original extends object>(
+    plan: CapturedPlan, control: FullPublicationControl,
+    seal: ReturnType<typeof sealResultPayload>,
+    {execution, resultSource, bindStorage, resource, signal}: CompletedPayloadOptions<Original>,
+  ) {
+    const limits = plan.contractLimits;
+    const exported = [];
+    for (const [index, result] of plan.results.entries()) {
+      const selected = await execution.retainPublicationResult(index, {...result,
+        runDefinition: plan.runDefinition, invocation: plan.invocation, outputLimits: plan.outputLimits,
+        contractLimits: limits}, async (original, output) => {
+          const retained = await seal({source: resultSource(original), output, definition: plan.runDefinition,
             invocation: plan.invocation, retention: result.retention, limits,
             maxBytes: plan.outputLimits.maxWireBytes, bindStorage, signal});
           return {retained, binding: control.inspectNodeValuesSealedBinding(retained.binding, limits)};
         }, signal, resource);
-        exported.push({retained: selected.retained, schema: selected.orderedRows.resultSchemaWire,
-          publication: Object.freeze({snapshot: selected.publication.snapshot,
-            artifact: capturedContract(selected.publication.artifact),
-            derivation: capturedContract(selected.publication.derivation),
-            ordering: capturedContract(selected.publication.ordering),
-            durableBinding: capturedContract(selected.publication.durableBinding)})});
+      exported.push({retained: selected.retained, schema: selected.orderedRows.resultSchemaWire,
+        publication: Object.freeze({snapshot: selected.publication.snapshot,
+          artifact: capturedContract(selected.publication.artifact),
+          derivation: capturedContract(selected.publication.derivation),
+          ordering: capturedContract(selected.publication.ordering),
+          durableBinding: capturedContract(selected.publication.durableBinding)})});
+    }
+    return exported;
+  }
+
+  const installation = Object.freeze({
+    async publishCompleted<Original extends object>(operation: Omit<PublisherOperation, 'request' | 'attempt' | 'control'> &
+      CompletedPayloadOptions<Original> & Readonly<{
+        control: FullPublicationControl; now(): string;
+        retainPublisher(publisher: Readonly<{confirmCommittedOriginal(ref: RunReference): string | undefined}>): void;
+      }>) {
+      const {execution, control, signal, resource, now} = operation;
+      const preflight = execution.publicationPreflight as OriginalPreflight | undefined;
+      const plan = preflight?.plan as CapturedPlan | undefined;
+      if (plan === undefined || preflight === undefined) {
+        throw new TypeError('InvalidClientNodeValuesCompletedPublication');
       }
+      const inventory = completedResultInventory(execution, plan);
+      if (inventory.length === 0 || inventory.length !== preflight.definitions.length ||
+          inventory.some((occurrence, index) => occurrence.definitionContract !== preflight.definitions[index])) {
+        throw new TypeError('InvalidClientNodeValuesCompletedPublication');
+      }
+      signal?.throwIfAborted();
+      const limits = plan.contractLimits;
+      const definitions = preflight.definitions.map(capturedContract);
+      const {request, attempt} = preflight;
+      const publisher = installation.publisher({...operation, request, attempt});
+      operation.retainPublisher(publisher);
+      const exported = await retainCompletedResults(plan, control, publisher.sealResult, operation);
       signal?.throwIfAborted();
       const evidence = await captureCompletedEffectFreePublicationEvidence({...plan, definitions, control, signal},
         exported, resource);
@@ -477,6 +503,11 @@ export function bindNodeValuesPublicationInstallation(
       const {port, assertCurrent} = bindPublisher(operation, claim, runtime.clientInstallNodeEffectCapturePublisher);
       const result = sealResultPayload(operation, port, assertCurrent, () => false);
       return Object.freeze(Object.assign(result, {
+        results<Original extends object>(plan: CapturedPlan, input: CompletedPayloadOptions<Original>) {
+          input.signal?.throwIfAborted();
+          completedResultInventory(input.execution, plan);
+          return retainCompletedResults(plan, operation.control, result, input);
+        },
         async source({source, artifact, inputs, memberIndex, stream, receipt, limits,
           maxBytes, maxRecordBytes, bindStorage, signal}: EffectSourcePayload) {
           signal?.throwIfAborted();
