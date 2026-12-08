@@ -606,6 +606,16 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
     return approval;
   }
 
+  function assertEffectTargetReadCurrent(approval: unknown) {
+    ensureOpen();
+    const original = approvedReads.get(approval as object);
+    if (original?.kind !== 'effect_target' || typeof original.assertCurrent !== 'function') {
+      fail('SalesforceEffectTargetReadApprovalNotAdmitted');
+    }
+    original.assertCurrent();
+    ensureOpen();
+  }
+
   // Metadata read decisions: the installed gate's `read` dispatch at the
   // acquisition boundary for one Resource, under a describe subject (the
   // boundary kind is the subject, not the operation). They authorize only
@@ -1113,7 +1123,7 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
     issueGrant, bindRecordAcquisition, attestEffectCapability, refreshCatalog, declareCatalog,
     restoreDeclaration, describeForAcquisition, describeEffectCatalog,
     admitCheckpointReadApproval,
-    admitCheckpointEffectTargetRead,
+    admitCheckpointEffectTargetRead, assertEffectTargetReadCurrent,
     prepareExecutionMapping, peek,
     // Whether this Site generated `declaration`.
     ownsDeclaration: (declaration: object) => declarations.has(declaration),

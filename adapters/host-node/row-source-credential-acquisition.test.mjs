@@ -346,6 +346,29 @@ test('one target read grant binds distinct physical uses and cannot be rebound o
   assert.deepEqual(f.counts(), {resolutions: 2, accepts: 1, claims: 2, finishes: 2, closes: 0});
 });
 
+test('Site close drains each target grant acquisition before acknowledging the original Journal', async t => {
+  const entered = deferred(), released = deferred();
+  const f = await fixture(t, {resolve: async () => {entered.resolve(); await released.promise;}});
+  const grant = f.custody.sign({...request(), issuerPurpose: {kind: 'target-read', resource: 'records'}});
+  const active = f.custody.bindRunAcquisition(grant, current(), 'target-active');
+  const idle = f.custody.bindRunAcquisition(grant, current(), 'target-idle');
+  const result = f.invoke(active, 'target-active');
+  try {
+    await entered.promise;
+    assert.throws(() => f.custody.closeOnce(), {code: 'RowSourceCredentialAcquisitionCleanupPending'});
+    assert.equal(f.counts().closes, 0);
+    assert.equal(idle.close(), 'closed');
+    assert.equal(active.close(), 'pending');
+  } finally {
+    released.resolve();
+  }
+  await assert.rejects(result, {code: 'RemoteCredentialBindingRetiring'});
+  f.custody.closeOnce();
+  assert.equal(f.counts().closes, 1);
+  assert.equal(f.custody.cleanupPending(), false);
+  assert.equal(f.exchange.seen().length, 0);
+});
+
 test('authorized run acquisition retains the opening child across reentrant original Journal close', async t => {
   const f = await fixture(t);
   const authorization = f.custody.sign(request());

@@ -347,9 +347,10 @@ export function salesforceWriteDriver({salesforceMoon, site, mappingOf,
 
 // The installed Salesforce Site as the neutral row Effect's credential Site:
 // reads and Effect writes are granted only for this Site's own decisions.
-export function salesforceRowEffectSite(site: Pick<Site, 'credential' | 'issueGrant'>) {
+export function salesforceRowEffectSite(site: Pick<InstalledSite, 'credential' | 'issueGrant' | 'assertEffectTargetReadCurrent'>) {
   return Object.freeze({
     credential: site.credential, callResource: undefined,
+    assertEffectTargetReadCurrent: site.assertEffectTargetReadCurrent,
     issueReadGrant: ({operation, decision, resource, runInvocationCid,
       dispatchRequestCid, maxUses}: Grant & Readonly<{maxUses?: number}>) => site.issueGrant({
       operation, decision: decision as GrantDecision, resource, runInvocationCid, dispatchRequestCid, maxUses}),

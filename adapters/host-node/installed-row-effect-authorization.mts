@@ -185,13 +185,17 @@ export function createInstalledRowEffectTargetAuthorization<Member extends Membe
         {code: 'InstalledRowEffectCheckNotAuthorized',
           action: decision?.action});
     }
-    let approval: unknown;
+    let checkpoint: {approval: unknown; assertCurrent(approval: unknown): void} | undefined;
     if (targetReads !== undefined) {
-      if (typeof owned.admitTargetReadApproval !== 'function') {
+      const assertApprovalCurrent = site.assertEffectTargetReadCurrent;
+      if (typeof owned.admitTargetReadApproval !== 'function' || typeof assertApprovalCurrent !== 'function') {
         reject('InstalledRowEffectTargetReadApprovalNotAdmitted');
       }
-      approval = owned.admitTargetReadApproval({member, decision});
+      const approval = owned.admitTargetReadApproval({member, decision});
+      if (approval === undefined || approval === null) reject('InstalledRowEffectTargetReadApprovalNotAdmitted');
+      checkpoint = {approval, assertCurrent: assertApprovalCurrent};
     }
+    const approval = checkpoint?.approval;
     const grantWork = controlConstruction?.grant ?? controlConstruction;
     let grant: ReadGrant | null | undefined;
     const issuedRows = new Set<number>();
@@ -218,11 +222,12 @@ export function createInstalledRowEffectTargetAuthorization<Member extends Membe
             resource: member.resource, runInvocationCid, dispatchRequestCid, maxUses: rowCount};
           grant = grantWork === undefined ? site.issueReadGrant(grantFacts)
             : grantWork(site, site.issueReadGrant, [grantFacts]);
-        } else if (grant !== null && approval !== undefined && site.assertEffectTargetReadCurrent !== undefined) {
+        } else if (grant !== null && checkpoint !== undefined) {
           // Checkpoint currency still uses its existing control workspace.
           // Reusing the signed grant does not re-enter its Checkpoint.
-          if (grantWork === undefined) site.assertEffectTargetReadCurrent(approval);
-          else grantWork(site, site.assertEffectTargetReadCurrent, [approval]);
+          const {approval, assertCurrent: assertApprovalCurrent} = checkpoint;
+          if (grantWork === undefined) Reflect.apply(assertApprovalCurrent, site, [approval]);
+          else grantWork(site, assertApprovalCurrent, [approval]);
         }
         if (grant === null) reject('ForeignInstalledEffectReadChild');
         const authorization = {...grant,

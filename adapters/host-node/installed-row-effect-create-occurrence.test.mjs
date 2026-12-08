@@ -865,6 +865,21 @@ test('reusing the target grant still checks the original Checkpoint before the n
   assert.deepEqual({reads, grants}, {reads: 1, grants: 1});
 });
 
+test('a Checkpoint target read refuses a Site without an original currency callback before granting any row', async () => {
+  const member = {resource: 'rows'};
+  const ownerOf = () => ({connection: 'connection',
+    authorization: {authorize: () => assert.fail('Checkpoint owns this decision')},
+    site: {issueReadGrant: () => assert.fail('No grant may be issued')},
+    owned: {targetRead: {operation: 'read'}, admitTargetReadApproval: () => ({})}});
+  const decide = createInstalledRowEffectTargetAuthorization({
+    ownerOf, targetPlanOf: () => undefined, recipeOf: recipePort(ownerOf), fail,
+  });
+  await assert.rejects(decide({member, rowCount: 2, runInvocationCid: 'run',
+    dispatchRequestCid: 'dispatch', subjectCid: 'subject',
+    targetReads: {authorize: () => ({action: 'dispatch'})}}),
+  {code: 'InstalledRowEffectTargetReadApprovalNotAdmitted'});
+});
+
 test('actual managed row loop composes the original owned request child without replacing its factory', async () => {
   const f = fixture({managed: true}); let cleanup = false, factories = 0, prepares = 0;
   f.owned.prepareRequestChild = context => {
@@ -900,10 +915,12 @@ test('managed Salesforce read handoff retains exact issuer originals across memb
       Object.freeze({phase: 'capture-target', perRow: true, operationIndex: 0, maxRequestBytes: 128, maxResponseBytes: 64}),
       Object.freeze({phase: 'write', operationIndex: 1, maxRequestBytes: 128, maxResponseBytes: 64}),
     ])}), 3);
-  const site = {credential, issueReadGrant(facts) {
-    assert.equal(facts.operation, 'observe'); assert.strictEqual(facts.decision, approval);
-    return grant;
-  }};
+  const site = {credential,
+    assertEffectTargetReadCurrent(original) {assert.strictEqual(original, approval);},
+    issueReadGrant(facts) {
+      assert.equal(facts.operation, 'observe'); assert.strictEqual(facts.decision, approval);
+      return grant;
+    }};
   let consumed, originalEnvelope;
   const owned = {targetRead: {operation: 'observe'}, admitTargetReadApproval: () => approval,
     describe: options => options.readChild(grant, {grant: grant.grant, useId: 'metadata-use',
