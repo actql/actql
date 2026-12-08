@@ -29,28 +29,6 @@ pub fn[P, C, R] complete_backed_original_child_window_after_acquisition(
 }
 
 ///|
-/// The same physical-owner operation before a live projection/child Ledger
-/// exists. No synthetic runtime, projection, Ledger or Root is manufactured.
-/// Receipt and cleanup obligations are identical to the wrapper above.
-pub fn[P, C] complete_backed_execution_window_after_acquisition(
-  region : BackedExecutionRegion[P, C],
-  provider : P,
-  child : C,
-  ticket : BackedExecutionDelegation[P, C],
-  growth : SharedCapacityGrowth,
-  acquired_payload_bytes : Int64,
-) -> Result[Unit, BackedExecutionIssue] {
-  match
-    check_backed_execution_delegation_current(region, provider, child, ticket) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  complete_backed_execution_window_current(
-    region, ticket, growth, acquired_payload_bytes,
-  )
-}
-
-///|
 // Same owner after its original-current fence. No callback or reusable current
 // proof escapes between this validation and pending-growth/window publication.
 fn[P, C] complete_backed_execution_window_current(

@@ -4832,11 +4832,7 @@ usable growth, overflow and the charged addition,
 then completes that pending growth and adds those usable bytes to the same
 child window in one
 synchronous current cut. The caller must not complete the growth a second
-time. Only the subsequent same-Read resize admits payload construction. The lower
-`complete_backed_execution_window_after_acquisition` accepts the existing
-region/provider/child/ticket before any live projection or imported Ledger
-exists; both entrances use one private closed current cut and the same byte
-counter. Neither constructs a substitute runtime or Root.
+time. Only the subsequent same-Read resize admits payload construction.
 
 Native additions may be discontiguous. Their complete original mappings and
 controls stay charged to the parent's control allocation; the original mapped

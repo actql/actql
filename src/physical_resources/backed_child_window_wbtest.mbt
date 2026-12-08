@@ -381,9 +381,8 @@ test "same physical owner publishes usable window before any projection or child
   ).unwrap()
   let growth = begin_shared_capacity_growth(capacity, control, 208L, 128L).unwrap()
   assert_true(ticket.read_use is None)
-  complete_backed_execution_window_after_acquisition(
-    region, provider, child, ticket, growth, 96L,
-  ).unwrap()
+  check_backed_execution_delegation_current(region, provider, child, ticket).unwrap()
+  complete_backed_execution_window_current(region, ticket, growth, 96L).unwrap()
   assert_eq(ticket.current_window.unwrap().val, 128L)
   assert_eq(ticket.extent.payload_length, 56L)
   let read = borrow_backed_execution_read_use(region, provider, child, ticket).unwrap()

@@ -214,8 +214,6 @@ pub fn close_shared_capacity(SharedCapacity) -> Result[Unit, LedgerIssue]
 
 pub fn complete_account_read_construction(PreparationAccountRead) -> Result[Unit, PreparationCapacityIssue]
 
-pub fn[P, C] complete_backed_execution_window_after_acquisition(BackedExecutionRegion[P, C], P, C, BackedExecutionDelegation[P, C], SharedCapacityGrowth, Int64) -> Result[Unit, BackedExecutionIssue]
-
 pub fn[P, C, R] complete_backed_original_child_window_after_acquisition(BackedExecutionLiveProjection[P, C, R], R, SharedCapacityGrowth, Int64) -> Result[Unit, BackedExecutionIssue]
 
 pub fn[P, E] complete_node_managed_run_operation_construction(NodeManagedRunAdmission[P], P, Ledger, () -> Result[Unit, E], NodeManagedRunOperationBacking) -> Result[Unit, NodeManagedRunOperationIssue[E]]
