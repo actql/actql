@@ -39,16 +39,16 @@ test('bootstrap epoch refuses missing or malformed current scope before Journal 
   assert.equal(calls,0);
 });
 
-test('ordinary submission service retains the same epoch operation without starting preparation',async()=>{
+test('ordinary bootstrap issues the same epoch without starting preparation',async()=>{
   let epochs=0;
   const moon={clientSubmittedIntent(){assert.fail('No submitted intent');}};
   const journal={recordSubmittedIntent(){},checkSubmittedIntent(){},
     issueSubmissionEpoch(fields: unknown,runtime: unknown){assert.strictEqual(runtime,moon);
       assert.deepEqual(fields,{...scope,currentAuthorization:true});epochs++;return submissionEpoch;}};
   const unused=()=>assert.fail('Epoch issuance starts no Program or Run');
-  const service=installNodeClientSubmission({journal,moon,authorizedScope:()=>scope,
-    prepareSubmit:unused,submit:unused,lookupRequest:unused} as unknown as SubmissionOptions);
-  assert.strictEqual(await service.issueEpoch({principalId:'original'} as EpochRequest),submissionEpoch);
+  const options={journal,moon,authorizedScope:()=>scope,
+    prepareSubmit:unused,submit:unused,lookupRequest:unused} as unknown as EpochOptions;
+  assert.strictEqual(await issueNodeClientSubmissionEpoch(options,{principalId:'original'} as EpochRequest),submissionEpoch);
   assert.equal(epochs,1);
 });
 
@@ -116,6 +116,9 @@ test('submission keeps the original retained intent ahead of every codec', async
 });
 
 test('first Run admission receives the original intent after preparation adopts it', async () => {
+  const {clientJournalSubmitCheckEpoch, clientJournalSubmitObservation} = await import(
+    process.env.ACTQL_TEST_COMMON_RUNTIME ?? new URL(
+      '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
   const original = Object.freeze({kind: 'same retained intent'});
   const submitted = {epoch: submissionEpoch, nonce: 'e'.repeat(64)};
   const intentCid = 'sha256:' + 'd'.repeat(64);
@@ -144,6 +147,7 @@ test('first Run admission receives the original intent after preparation adopts 
     moon: {
       clientSubmittedIntent() {assert.fail('The original has already been selected');},
       clientSubmittedIntentCid(value: unknown) {assert.equal(value, original);return intentCid;},
+      clientJournalSubmitCheckEpoch, clientJournalSubmitObservation,
     },
     authorizedScope: () => scope,
     submittedIntentOriginal() {
