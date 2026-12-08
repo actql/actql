@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {checkReasonSchemaCid, checkOutcomeSchemaCid} from '../../packages/client-wire/index.mjs';
 import {installNodeClientCheck} from './client-check.mjs';
+import {clientProgramCheckReportInputBinding} from
+  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {sourceAliasPublication} from './source-alias-publication.mjs';
 
 const cid = digit => `sha256:${digit.repeat(64)}`;
@@ -31,6 +33,7 @@ async function check({write = 'dispatch', read = 'dispatch', binding = table,
   const prepared = Object.freeze({});
   const environment = Object.freeze({});
   const moon = {
+    clientProgramCheckReportInputBinding,
     clientProgramPreparePublicSourceEnvironment: () => prepared,
     clientProgramCheckResourceAliases: (owner, original, sources, authorized, aliases) => {
       assert.equal(owner, environment);
