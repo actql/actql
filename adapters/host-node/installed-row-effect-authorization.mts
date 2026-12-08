@@ -54,11 +54,15 @@ type TargetOwner<Member> = ReadOwner & Readonly<{
     targetRead: Readonly<{operation: string}>;
     admitTargetReadApproval?(facts: Readonly<{member: Member; decision: Decision}>): unknown;
   }>;
-  site: Readonly<{issueReadGrant(facts: TargetGrantFacts): ReadGrant}>;
+  site: Readonly<{
+    issueReadGrant(facts: TargetGrantFacts): ReadGrant;
+    assertEffectTargetReadCurrent?(approval: unknown): void;
+  }>;
 }>;
 type GrantControl = ControlWork & Partial<Pick<ReturnType<typeof prepareInstalledEffectControlConstruction>, 'grant'>>;
 type TargetOptions<Member> = Readonly<{
   member: Member; runInvocationCid: string; dispatchRequestCid: string; subjectCid: string;
+  rowCount: number;
   signal?: AbortSignal; assertCurrent?: () => void; controlConstruction?: GrantControl;
   targetReads?: Readonly<{authorize(tuple: ReadTuple, context: ReadContext): ReadDecision}>;
 }>;
@@ -165,7 +169,7 @@ export function createInstalledRowEffectTargetAuthorization<Member extends Membe
   // Checkpoint (`targetReads`), whose approval the driver admits for exactly
   // this member. A held or denied read reads nothing.
   const decideTargetRead = async ({member, runInvocationCid,
-    dispatchRequestCid, subjectCid, signal, targetReads, assertCurrent, controlConstruction}: TargetOptions<Member>) => {
+    dispatchRequestCid, subjectCid, rowCount, signal, targetReads, assertCurrent, controlConstruction}: TargetOptions<Member>) => {
     const owner = ownerOf(member), {connection, authorization, owned, site} = owner;
     const plan = targetPlanOf(member, owner);
     const operation = plan === undefined ? owned.targetRead.operation : plan.targetReadOperation;
@@ -188,7 +192,9 @@ export function createInstalledRowEffectTargetAuthorization<Member extends Membe
       }
       approval = owned.admitTargetReadApproval({member, decision});
     }
-    let use = 0;
+    const grantWork = controlConstruction?.grant ?? controlConstruction;
+    let grant: ReadGrant | null | undefined;
+    const issuedRows = new Set<number>();
     const originals = recipeOf(member)?.credentialOperations?.some(entry =>
       ['capture-target', 'apply-target', 'resume-target'].includes(entry.phase)) ? new Map<unknown, {grant: ReadGrant; rowIndex: number}>() : undefined;
     return Object.freeze({approval,
@@ -200,11 +206,27 @@ export function createInstalledRowEffectTargetAuthorization<Member extends Membe
       }}),
       authorizationForRow: async (rowIndex: number) => {
         assertCurrent?.();
-        const grantFacts = {operation, decision: approval ?? decision,
-          resource: member.resource, runInvocationCid, dispatchRequestCid, maxUses: 1};
-        const grant = controlConstruction === undefined ? site.issueReadGrant(grantFacts)
-          : (controlConstruction.grant ?? controlConstruction)(site, site.issueReadGrant, [grantFacts]);
-        const authorization = {...grant, useId: `${dispatchRequestCid}-check-${subjectCid}-${rowIndex}-${use++}`};
+        if (!Number.isSafeInteger(rowIndex) || rowIndex < 0 || rowIndex >= rowCount || issuedRows.has(rowIndex)) {
+          reject('ForeignInstalledEffectReadChild');
+        }
+        issuedRows.add(rowIndex);
+        if (grant === undefined) {
+          // The issuer may enter the retained approval. A reentrant or later
+          // row cannot issue another grant while that entry is unsettled.
+          grant = null;
+          const grantFacts = {operation, decision: approval ?? decision,
+            resource: member.resource, runInvocationCid, dispatchRequestCid, maxUses: rowCount};
+          grant = grantWork === undefined ? site.issueReadGrant(grantFacts)
+            : grantWork(site, site.issueReadGrant, [grantFacts]);
+        } else if (grant !== null && approval !== undefined && site.assertEffectTargetReadCurrent !== undefined) {
+          // Checkpoint currency still uses its existing control workspace.
+          // Reusing the signed grant does not re-enter its Checkpoint.
+          if (grantWork === undefined) site.assertEffectTargetReadCurrent(approval);
+          else grantWork(site, site.assertEffectTargetReadCurrent, [approval]);
+        }
+        if (grant === null) reject('ForeignInstalledEffectReadChild');
+        const authorization = {...grant,
+          useId: `${dispatchRequestCid}-check-${subjectCid}-${rowIndex}-${issuedRows.size - 1}`};
         originals?.set(authorization, {grant, rowIndex});
         return authorization;
       }});

@@ -46,6 +46,7 @@ type PhysicalFacts<Member> = Readonly<{
   constructChild?: OwnedRequestOptions['constructChild'];
   credentialSlot?: string;
   responsePreparation?: CredentialOptions['responsePreparation'];
+  targetReadUse?: string;
 }>;
 type OperationInput<Member> = PhysicalFacts<Member> & Readonly<{
   managedEffect?: Run;
@@ -145,7 +146,8 @@ export function createInstalledRowEffectPhysicalOperation<Member extends Physica
   const prepareCredentialOperation = async ({member, rowIndex, phase, operation,
     site, originalAuthorization, useId, resource, purpose, invoke,
     managedEffect, requestChildren, retireRequestAliases, runInvocationCid,
-    dispatchRequestCid, assertCurrent, signal, maxResponseBytes, constructChild, credentialSlot, responsePreparation}: OperationInput<Member>) => {
+    dispatchRequestCid, assertCurrent, signal, maxResponseBytes, constructChild, credentialSlot, responsePreparation,
+    targetReadUse}: OperationInput<Member>) => {
     const recipe = recipeOf(member);
     const ownedRead = recipe?.ownedReadOperations?.find(entry => entry.phase === phase);
     if (ownedRead !== undefined) {
@@ -195,7 +197,7 @@ export function createInstalledRowEffectPhysicalOperation<Member extends Physica
       create: () => prepareInstalledEffectCredentialChild({run: managedEffect,
         memberIndex: member.memberIndex, rowIndex,
         operationIndex: selected.operationIndex, operation, perRow, originalSite,
-        originalAuthorization, useId, resource, purpose, runInvocationCid, dispatchRequestCid,
+        originalAuthorization, useId, resource, purpose, runInvocationCid, dispatchRequestCid, targetReadUse,
         maxRequestBytes: selected.maxRequestBytes, maxResponseBytes: responseBytes,
         responseExtent: selected.responseExtent, responsePreparation,
         discardResponseProjection: selected.discardResponseProjection === true,
@@ -241,9 +243,9 @@ export function createInstalledRowEffectReadChild<Member extends MemberRef>({
       // Only a target occurrence consumes this same row's retained approval
       // grant. Metadata slots require their OWN Account read authorization;
       // that original is validated again by the existing Credential child.
-      const originalAuthorization = selected.resource === undefined && selected.perRow !== false &&
-          originalTargetAuthorization !== undefined
-        ? originalTargetAuthorization(authorization, rowIndex) : authorization;
+      const targetUse = selected.resource === undefined && selected.perRow !== false && originalTargetAuthorization !== undefined;
+      if (targetUse && input?.useId !== authorization?.useId) reject('ForeignInstalledEffectReadChild');
+      const originalAuthorization = targetUse ? originalTargetAuthorization(authorization, rowIndex) : authorization;
       if (input?.grant !== originalAuthorization?.grant || input.useId === undefined ||
           !Number.isSafeInteger(input.maxResponseBytes) || input.maxResponseBytes < 1 ||
           input.maxResponseBytes > selected.maxResponseBytes) reject('ForeignInstalledEffectReadChild');
@@ -263,6 +265,7 @@ export function createInstalledRowEffectReadChild<Member extends MemberRef>({
         responsePreparation,
         useId: input.useId, resource: selected.resource ?? member.resource,
         purpose: ordinaryRead ? 'read' : 'target-read',
+        ...(targetUse ? {targetReadUse: input.useId} : {}),
         credentialSlot: slot,
         runInvocationCid, dispatchRequestCid, assertCurrent, signal,
         maxResponseBytes: input.maxResponseBytes,

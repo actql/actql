@@ -351,8 +351,8 @@ export function salesforceRowEffectSite(site: Pick<Site, 'credential' | 'issueGr
   return Object.freeze({
     credential: site.credential, callResource: undefined,
     issueReadGrant: ({operation, decision, resource, runInvocationCid,
-      dispatchRequestCid}: Grant) => site.issueGrant({operation, decision: decision as GrantDecision, resource,
-      runInvocationCid, dispatchRequestCid}),
+      dispatchRequestCid, maxUses}: Grant & Readonly<{maxUses?: number}>) => site.issueGrant({
+      operation, decision: decision as GrantDecision, resource, runInvocationCid, dispatchRequestCid, maxUses}),
     issueEffectGrant: ({operation, decision, resource, runInvocationCid,
       dispatchRequestCid, subjectCid}: Grant) => site.issueGrant({operation,
       decision: decision as GrantDecision, resource, runInvocationCid, dispatchRequestCid, subjectCid}),

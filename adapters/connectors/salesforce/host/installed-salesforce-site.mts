@@ -44,7 +44,7 @@ type Signed = ReturnType<Custody['sign']>;
 type SignFields = Omit<Parameters<Custody['sign']>[0], 'issuerPurpose'>;
 type Current = () => unknown;
 type CurrentMethods = Readonly<{assertCurrent: Current; observeCurrent: Current}>;
-type RecordAuthority = Readonly<{resource: string; assertDecisionCurrent?: Current}>;
+type RecordAuthority = Readonly<{resource: string; assertDecisionCurrent?: Current; checkpointBound: boolean}>;
 type SiteProfile = Readonly<Record<Exclude<typeof requiredKeys[number], 'siteGeneration'>, string> &
   {siteGeneration: number; caPath?: string}>;
 type SiteBinding = Pick<SiteProfile, Exclude<keyof SiteProfile, 'version' | 'journalRoot'>> &
@@ -352,7 +352,8 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
     const kind = fields.operation === 'salesforce:record:observe'
       ? 'target-read' : catalogOperations.has(fields.operation) ? 'read' : recordOperations.get(fields.operation)?.[1];
     const issued = sign({...fields, issuerPurpose: Object.freeze({kind: kind!, resource, decision})});
-    recordAuthorizations?.set(issued, Object.freeze({resource, assertDecisionCurrent}));
+    recordAuthorizations?.set(issued, Object.freeze({resource, assertDecisionCurrent,
+      checkpointBound: decision !== undefined && approvedReads.has(decision)}));
     return issued;
   }
 
@@ -417,7 +418,7 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
   // Retain the original Site-issued read/write authorization, not a grant
   // reconstructed from a CID. The same binding's material may serve another
   // separately issued operation only under the same original acquisition.
-  function bindRecordAcquisition(originalAuthorization: Signed, originalCurrent: unknown) {
+  function bindRecordAcquisition(originalAuthorization: Signed, originalCurrent: unknown, targetReadUse?: string) {
     ensureOpen();
     if (recordAuthorizations === undefined) fail('SalesforceRecordAcquisitionUnavailable');
     const first = recordAuthorizations.get(originalAuthorization);
@@ -440,7 +441,7 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
       return Object.freeze({assertCurrent: fields.assertCurrent.value,
         observeCurrent: fields.observeCurrent.value});
     };
-    const currentFor = (record: RecordAuthority, methods: CurrentMethods) => {
+    const currentFor = (record: RecordAuthority, methods: CurrentMethods, checkDecision = true) => {
       if (typeof record.assertDecisionCurrent !== 'function') {
         fail('SalesforceRecordAcquisitionCurrentUnavailable');
       }
@@ -454,9 +455,9 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
       const assertCurrent = () => {
         try {
           assertOpen();
-          assertOriginal(record.assertDecisionCurrent!);
+          if (checkDecision) assertOriginal(record.assertDecisionCurrent!);
           assertOriginal(methods.assertCurrent);
-          assertOriginal(record.assertDecisionCurrent!);
+          if (checkDecision) assertOriginal(record.assertDecisionCurrent!);
           assertOpen();
         } catch (cause) { state.failure ??= cause; throw cause; }
       };
@@ -472,8 +473,11 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
       };
       return Object.freeze({assertCurrent, observeCurrent});
     };
-    const firstCurrent = currentFor(first, captureCurrent(originalCurrent));
-    const original = custody.bindRunAcquisition(originalAuthorization, firstCurrent);
+    // A bounded target member already checked its Account when issuing the
+    // grant. Checkpoint authority, the Run and the installed profile retain
+    // their current checks at each physical use.
+    const firstCurrent = currentFor(first, captureCurrent(originalCurrent), targetReadUse === undefined || first.checkpointBound);
+    const original = custody.bindRunAcquisition(originalAuthorization, firstCurrent, targetReadUse);
     const credentialFor = (callbacks: ReturnType<typeof currentFor>) => Object.freeze({...original.credential,
       currentBeforeSend: callbacks.observeCurrent});
     return Object.freeze({authorization: originalAuthorization,
@@ -1160,10 +1164,10 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
   // wrapper. Effect metadata/target/write children must retain this Site's
   // original Account and profile-current wrapper instead of bypassing it via
   // the raw credential custody binder. Both branches bind the SAME issuer.
-  function bindManagedAcquisition(authorization: Signed, current: unknown) {
+  function bindManagedAcquisition(authorization: Signed, current: unknown, targetReadUse?: string) {
     return authorization?.scope?.operation === 'salesforce:query:read'
       ? custody.bindRunAcquisition(authorization, current)
-      : bindRecordAcquisition(authorization, current);
+      : bindRecordAcquisition(authorization, current, targetReadUse);
   }
   return custody.retainOperationSite === undefined ? site
     : custody.retainOperationSite(site, bindManagedAcquisition) as typeof site;
