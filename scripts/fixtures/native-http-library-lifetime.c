@@ -86,6 +86,9 @@ static void original_read_identity(const char *image) {
   assert(actql_native_http_library_close_checked(library) == -3);
   assert(actql_bootstrap_close_read_context(domain[0]) == ACTQL_OWNED_BUSY);
   assert(Moonbit_rc_count(Moonbit_object_header(domain[0])) == 2);
+  int64_t snapshot[16] = {0};
+  assert(actql_bootstrap_read_cleanup_snapshot(domain[0], snapshot, 16) == 0);
+  assert(snapshot[0] == 2); // Same bootstrap Read and the pending Library holder.
   // Reenter the same original for cleanup. The pending close must retain the
   // old Library while refusing to acquire a replacement loader reference.
   assert(actql_bootstrap_enter_read_context(domain[0]) == 0);
@@ -96,6 +99,9 @@ static void original_read_identity(const char *image) {
   moonbit_decref(replacement); moonbit_decref(path);
   assert(actql_bootstrap_leave_read_context(domain[0]) == 0);
   assert(actql_native_http_library_close_checked(library) == 0);
+  memset(snapshot, 0, sizeof(snapshot));
+  assert(actql_bootstrap_read_cleanup_snapshot(domain[0], snapshot, 16) == 0);
+  assert(snapshot[0] == 1);
   moonbit_decref(client); moonbit_decref(library);
   for (size_t i = 0; i < 2; ++i) {
     assert(actql_bootstrap_close_read_context(domain[i]) == 0);
