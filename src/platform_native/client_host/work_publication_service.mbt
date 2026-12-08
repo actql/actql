@@ -21,6 +21,20 @@ type NativeClientPublicationFence = (
 ) -> NativeClientPublicationFenceResult
 
 ///|
+fn native_client_independent_publication_commit(
+  store : @publication_store.Store,
+) -> Result[
+  @native_publication.NativeRunPublicationCommitAccess,
+  @native_publication.NativeRunPublicationIssue,
+] {
+  if store.uses_combined_publication() {
+    Err(CommitFenceUnavailable)
+  } else {
+    Ok(@native_publication.native_run_publication_store_commit_access(store))
+  }
+}
+
+///|
 fn[E] install_native_client_work_publication_service(
   journal : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,
@@ -45,9 +59,8 @@ fn[E] install_native_client_work_publication_service(
   @native_publication.NativeRunPublicationService,
   NativeClientWorkPublicationServiceIssue[E],
 ] {
-  match require_current() {
-    Ok(_) => ()
-    Err(issue) => return Err(Work(issue))
+  if require_current() is Err(issue) {
+    return Err(Work(issue))
   }
   let observation = match
     install_native_client_cancellation_publication(
@@ -57,37 +70,33 @@ fn[E] install_native_client_work_publication_service(
     Err(issue) => return Err(Journal(issue))
   }
   let binding = observation.binding.unwrap()
-  match bind_original {
+  let bound : Result[Unit, NativeClientWorkPublicationServiceIssue[E]] = match
+    bind_original {
+    Some(bind) => bind(binding).map_err(issue => Work(issue))
     None =>
-      match
-        journal.bind_publication(
-          request,
-          binding,
-          current_authorization,
-          standalone_journal_access(journal.database),
-        ) {
-        Ok(_) => ()
-        Err(issue) => return Err(Journal(issue))
-      }
-    Some(bind) =>
-      match bind(binding) {
-        Ok(_) => ()
-        Err(issue) => return Err(Work(issue))
-      }
+      journal
+      .bind_publication(
+        request,
+        binding,
+        current_authorization,
+        standalone_journal_access(journal.database),
+      )
+      .map_err(issue => Journal(issue))
+  }
+  if bound is Err(issue) {
+    return Err(issue)
   }
   let authorize_original = (
     fact : @native_publication.NativeRunPublicationAuthorization,
   ) => {
-    if fact.namespace_id != namespace_id ||
-      fact.authority_scope_cid !=
-      @host.client_request_authority_scope_cid(request) ||
-      fact.run_definition_cid !=
-      @publication.publication_contract_identity(definition) ||
-      require_current() is Err(_) {
-      false
-    } else {
-      authorize(fact) && require_current() is Ok(_)
-    }
+    fact.namespace_id == namespace_id &&
+    fact.authority_scope_cid ==
+    @host.client_request_authority_scope_cid(request) &&
+    fact.run_definition_cid ==
+    @publication.publication_contract_identity(definition) &&
+    require_current() is Ok(_) &&
+    authorize(fact) &&
+    require_current() is Ok(_)
   }
   let authority = match request_authorize {
     None =>
@@ -98,15 +107,12 @@ fn[E] install_native_client_work_publication_service(
       @native_publication.install_native_run_publication_context_authority(
         authorize_original,
         (context, fact) => {
-          if require_current() is Err(_) {
-            false
-          } else {
-            callback(context, fact) && require_current() is Ok(_)
-          }
+          require_current() is Ok(_) &&
+          callback(context, fact) &&
+          require_current() is Ok(_)
         },
       )
   }
-
   let committed_context = if store.uses_combined_publication() {
     guard original_host is Some(host) &&
       physical_equal(host.journal, journal) &&
@@ -154,27 +160,22 @@ fn[E] install_native_client_work_publication_service(
   } else {
     None
   }
-  let standalone_commit = @native_publication.native_run_publication_store_commit_access(
-    store,
-  )
   let refused = @native_publication.native_run_publication_refused_commit_access(
     CommitFenceUnavailable,
   )
-  let independent_commit = if committed_context is Some(_) {
-    refused
-  } else {
-    standalone_commit
-  }
+  let independent_commit = native_client_independent_publication_commit(store).unwrap_or(
+    refused,
+  )
   let borrowed_commit = (write : NativeClientBorrowedJournalWrite) => {
-    match committed_context {
-      Some(context) =>
-        @native_publication.native_run_publication_journal_commit_access(
-          store,
-          write.rows,
-          context,
-        )
-      None => refused
-    }
+    committed_context
+    .map(context => {
+      @native_publication.native_run_publication_journal_commit_access(
+        store,
+        write.rows,
+        context,
+      )
+    })
+    .unwrap_or(refused)
   }
   let save_cancellation = match (original_host, original_operation) {
     (Some(host), Some(operation)) if store.uses_combined_publication() => {
@@ -212,7 +213,7 @@ fn[E] install_native_client_work_publication_service(
             definition,
             binding,
             current_authorization,
-            () => commit(standalone_commit),
+            () => commit(independent_commit),
           )
         Some(fence) =>
           fence(binding, () => commit(independent_commit), write => {

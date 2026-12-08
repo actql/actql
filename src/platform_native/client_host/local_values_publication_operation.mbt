@@ -13,8 +13,21 @@ fn NativeLocalValuesOriginalAccess::bind_publication(
 }
 
 ///|
-// The Journal fence owns the Write and returns its original loan. The
-// combined publication can stage its rows with that same Write.
+fn NativeClientBorrowedJournalWrite::publication_commit(
+  self : Self,
+  atomic_publication : Bool,
+  independent : () -> NativeClientPublicationFenceResult,
+  borrowed : (NativeClientBorrowedJournalWrite) -> NativeClientPublicationFenceResult,
+) -> () -> NativeClientPublicationFenceResult {
+  if atomic_publication {
+    () => borrowed(self)
+  } else {
+    independent
+  }
+}
+
+///|
+// The Journal fence lends its already entered Write to combined publication.
 fn NativeLocalValuesOriginalAccess::fence_publication(
   self : NativeLocalValuesOriginalAccess,
   definition : @publication.PublicationContract,
@@ -24,11 +37,8 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
   atomic_publication~ : Bool = false,
 ) -> NativeClientPublicationFenceResult {
   let receiver = self.operation.receiver
-  guard receiver.domain is StoreBusinessDomain(execution) else {
-    self.retain(OriginalOperation(None, StoreOperationUnavailable)) |> ignore
-    return Err(@native_publication.CommitFenceUnavailable)
-  }
-  guard self.operation.bridge is Some(bridge) &&
+  guard receiver.domain is StoreBusinessDomain(execution) &&
+    self.operation.bridge is Some(bridge) &&
     receiver.ready &&
     !receiver.closed &&
     !receiver.closing &&
@@ -106,24 +116,19 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
   let captured = capture.with_original_journal_entries(
     (host, queries) => fence(host, queries, independent),
     (host, queries, write) => {
-      let commit = if atomic_publication {
-        () => borrowed(write)
-      } else {
-        independent
-      }
+      let commit = write.publication_commit(
+        atomic_publication, independent, borrowed,
+      )
       fence(host, queries, commit)
     },
   )
-  match captured {
-    Err(issue) => {
-      let routing = StoreOperationCapture(issue)
-      receiver.refuse(routing) |> ignore
-      // Preserve a committed/lost Journal reply together with its actual Read
-      // return failure. Neither failure permits a replacement publication.
-      self.primary = Some(OriginalOperation(self.primary, routing))
-      Err(@native_publication.CommitFenceUnavailable)
-    }
-    Ok(_) =>
-      output.val.unwrap_or(Err(@native_publication.CommitFenceUnavailable))
+  if captured is Err(issue) {
+    let routing = StoreOperationCapture(issue)
+    receiver.refuse(routing) |> ignore
+    // Preserve a committed/lost Journal reply together with its actual Read
+    // return failure. Neither failure permits a replacement publication.
+    self.primary = Some(OriginalOperation(self.primary, routing))
+    return Err(@native_publication.CommitFenceUnavailable)
   }
+  output.val.unwrap_or(Err(@native_publication.CommitFenceUnavailable))
 }

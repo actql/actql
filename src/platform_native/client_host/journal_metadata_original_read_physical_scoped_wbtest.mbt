@@ -1951,3 +1951,15 @@ async test "Native saved Result failed chunk returns its flag before the next St
     assert_eq(current_calls, 2L)
   })
 }
+
+///|
+async test "Native combined Store refuses independent publication without a Journal Write loan" {
+  run_saved_result_chunk_case("publication-combined-missing-loan", fixture => {
+    assert_true(fixture.store.uses_combined_publication())
+    assert_true(
+      native_client_independent_publication_commit(fixture.store)
+      is Err(@native_publication.CommitFenceUnavailable),
+    )
+    assert_false(fixture.operation.pending_scope().unwrap())
+  })
+}

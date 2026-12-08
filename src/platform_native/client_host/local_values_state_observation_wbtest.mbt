@@ -65,7 +65,21 @@ fn observed_state_store_fixture(name : String) -> String {
 ///|
 // Original real Values/SQLite/Store fixture. No old Run, fake Store or Provider.
 test "typed Local Host terminal fence accepts actual state and refuses purpose or original loss" {
-  let host_name = "values-state-observation"
+  observed_state_publication_case("values-state-observation", false)
+}
+
+///|
+test "Native Values commits a separate Store independently even when its Journal lends a Write" {
+  observed_state_publication_case(
+    "values-publication-separate-store-loan", true,
+  )
+}
+
+///|
+fn observed_state_publication_case(
+  host_name : String,
+  lend_write : Bool,
+) -> Unit raise {
   let host = observed_state_host_fixture(host_name, true)
   let journal = host.journal
   let crypto = epoch_test_crypto()
@@ -213,7 +227,60 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
     8192,
     64,
   ).unwrap()
-  let service = work
+  let loan_commits = Ref(0)
+  let service = if lend_write {
+    assert_false(store.uses_combined_publication())
+    let (_, device, inode) = store.custody_location().unwrap()
+    let journal_file = host.observe_database_file_original().unwrap()
+    assert_true((device, inode) != (journal_file.device, journal_file.inode))
+    install_native_client_work_publication_service(
+      journal,
+      request,
+      definition,
+      () => true,
+      () => work.require_current(),
+      store,
+      "local-test",
+      _ => true,
+      65536,
+      8192,
+      64,
+      fence_original=Some((binding, independent, borrowed) => {
+        let commit = () => {
+          guard journal.database.transaction_state()
+            is Ok(@sqlite.ActiveSqliteTransaction) &&
+            journal.publication_read_locked &&
+            journal.database.enter_store_operation(None) is Ok(rows) &&
+            rows.read_access().belongs_to(journal.database) else {
+            return Err(@native_publication.CommitFenceUnavailable)
+          }
+          let loan : NativeClientBorrowedJournalWrite = { rows, }
+          let chosen = loan.publication_commit(
+            store.uses_combined_publication(),
+            () => {
+              loan_commits.val += 1
+              independent()
+            },
+            borrowed,
+          )
+          chosen()
+        }
+        match
+          journal.fence_publication_outcome(
+            request,
+            definition,
+            binding,
+            () => true,
+            commit,
+            standalone_journal_access(journal.database),
+          ) {
+          Ok(result) => result
+          Err(_) => Err(@native_publication.CommitFenceUnavailable)
+        }
+      }),
+    ).unwrap()
+  } else {
+    work
     .install_publication_service(
       store,
       "local-test",
@@ -223,6 +290,7 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
       64,
     )
     .unwrap()
+  }
   let publisher = host
     .bind_run_publisher_with_operations(
       crypto,
@@ -399,7 +467,15 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
     is Ok(None),
   )
   assert_eq(data_capture.read_committed_results.length(), 0)
-  pending.commit().unwrap() |> ignore
+  let publication = pending.commit().unwrap()
+  if lend_write {
+    assert_eq(loan_commits.val, 1)
+    assert_true(publication.committed && !publication.idempotent)
+    assert_true(
+      journal.database.transaction_state()
+      is Ok(@sqlite.NoActiveSqliteTransaction),
+    )
+  }
   // A real publication changes absence into a positive immutable original.
   // Repeated pure correspondence reuses the same decoded DATA, not another
   // Store resolution, grant, reader or returned scope.
