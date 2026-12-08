@@ -1655,6 +1655,13 @@ fn NativeRelationFileCapture::advance_original(
 }
 
 ///|
+/// Report the real file transport boundary. The caller still owns the
+/// currentness decision and the acquisition's separate completion.
+pub fn NativeRelationFileCapture::transport_finished(self : Self) -> Bool {
+  self.transport_complete && self.transport_retired
+}
+
+///|
 /// Borrow the SAME completed capture. The caller cannot keep using it after
 /// this owner closes; the Common captured source retains its original gate.
 pub fn NativeRelationFileCapture::capture(
@@ -1801,5 +1808,25 @@ pub fn NativeRelationFileCapture::close(
     Ok(true)
   } catch {
     FileCaptureStop(issue) => Err(issue)
+  }
+}
+
+///|
+/// Retire the same acquisition when its initial close has stopped the
+/// RowRun but left a bounded input-reclamation cursor. A failed advance
+/// retains the original close issue and does not acknowledge the child.
+pub fn NativeRelationFileCapture::close_with_input_cleanup(
+  self : Self,
+  quantum : Int32,
+) -> Result[Bool, NativeRelationFileIssue] {
+  match self.close() {
+    Err(ManagedRead(Acquisition(InvalidState)) as issue) =>
+      if self.run is Some(run) &&
+        @rows.advance_row_capture_cleanup(run, quantum) is Ok(true) {
+        self.close()
+      } else {
+        Err(issue)
+      }
+    result => result
   }
 }

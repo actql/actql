@@ -260,64 +260,51 @@ fn[T] NativeLocalValuesOriginalAccess::in_original_read(
 }
 
 ///|
-// Poll only the same already-claimed synchronous Compute occurrence. Full
-// Account/Run checks remain at the surrounding dispatch and callback-return
-// boundaries. No SQL, configuration validation, entry, leave or ACK occurs.
-fn NativeLocalValuesOriginalAccess::poll_execution_original(
+// A Compute boundary must own its original entered Compute, with no Store
+// flight pending. Publication's direct Read operations have a separate scope.
+fn NativeLocalValuesOriginalAccess::require_execution_scope(
   self : NativeLocalValuesOriginalAccess,
-  start : NativeClientWorkFirstStart,
-) -> Bool {
-  if self.primary is Some(_) {
-    return false
+) -> Result[Unit, NativeClientValuesWorkIssue] {
+  if self.primary is Some(issue) {
+    return Err(issue)
   }
-  if !physical_equal(start.journal, self.host.journal) ||
-    @host.client_request_identity_relation(start.request, self.request) !=
-    @host.SameRequest {
-    self.retain(Journal(ForeignRun)) |> ignore
-    return false
-  }
+  let receiver = self.operation.receiver
   if self.host.journal.fenced ||
     self.host.closed ||
     self.host.database_closed ||
     self.host.session_closed ||
-    self.operation.receiver.primary is Some(_) ||
-    !self.operation.receiver.ready ||
-    self.operation.receiver.closing ||
-    self.operation.receiver.closed {
-    self.retain(AuthorizationDenied) |> ignore
-    return false
+    receiver.primary is Some(_) ||
+    !receiver.ready ||
+    receiver.closing ||
+    receiver.closed {
+    return Err(self.retain(AuthorizationDenied))
   }
-  let receiver = self.operation.receiver
   guard receiver.domain is StoreBusinessDomain(execution) &&
     self.operation.bridge is Some(bridge) else {
-    self.retain(OriginalOperation(None, StoreOperationUnavailable)) |> ignore
-    return false
+    return Err(self.retain(OriginalOperation(None, StoreOperationUnavailable)))
   }
   let (host, original) = match receiver.originals(receiver.library, false) {
     Ok(value) => value
-    Err(issue) => {
-      self.retain(OriginalOperation(None, issue)) |> ignore
-      return false
-    }
+    Err(issue) => return Err(self.retain(OriginalOperation(None, issue)))
   }
   if !physical_equal(host, self.host) ||
     original.active_phase is Some(_) ||
     original.store_operation is Some(_) ||
     receiver.phase != StoreRouteIdle {
-    self.retain(OriginalOperation(None, StoreOperationForeignOriginal))
-    |> ignore
-    return false
+    return Err(
+      self.retain(OriginalOperation(None, StoreOperationForeignOriginal)),
+    )
   }
   match bridge.pending_scope() {
     Ok(false) => ()
-    Ok(true) => {
-      self.retain(OriginalOperation(None, StoreOperationUnavailable)) |> ignore
-      return false
-    }
-    Err(issue) => {
-      self.retain(OriginalOperation(None, self.routing_issue(issue))) |> ignore
-      return false
-    }
+    Ok(true) =>
+      return Err(
+        self.retain(OriginalOperation(None, StoreOperationUnavailable)),
+      )
+    Err(issue) =>
+      return Err(
+        self.retain(OriginalOperation(None, self.routing_issue(issue))),
+      )
   }
   match
     original.host.observe_local_host_consuming_read_scope(
@@ -325,27 +312,21 @@ fn NativeLocalValuesOriginalAccess::poll_execution_original(
       original.read,
     ) {
     Ok(@arena.ReadUnentered) => ()
-    Ok(_) => {
-      self.retain(OriginalOperation(None, StoreOperationUnavailable)) |> ignore
-      return false
-    }
-    Err(issue) => {
-      self.retain(OriginalOperation(None, StoreOperationResources(issue)))
-      |> ignore
-      return false
-    }
+    Ok(_) =>
+      return Err(
+        self.retain(OriginalOperation(None, StoreOperationUnavailable)),
+      )
+    Err(issue) =>
+      return Err(
+        self.retain(OriginalOperation(None, StoreOperationResources(issue))),
+      )
   }
   match original.host.observe_domain_retained_execution_scope(execution) {
-    Ok(@bootstrap.BackedReadEntered) => true
-    Ok(_) => {
-      self.retain(OriginalOperation(None, StoreOperationUnavailable)) |> ignore
-      false
-    }
-    Err(issue) => {
-      self.retain(OriginalOperation(None, StoreOperationExecution(issue)))
-      |> ignore
-      false
-    }
+    Ok(@bootstrap.BackedReadEntered) => Ok(())
+    Ok(_) =>
+      Err(self.retain(OriginalOperation(None, StoreOperationUnavailable)))
+    Err(issue) =>
+      Err(self.retain(OriginalOperation(None, StoreOperationExecution(issue))))
   }
 }
 

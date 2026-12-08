@@ -1029,8 +1029,8 @@ jobs:
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         run: >-
           node scripts/local-checks.mjs test node --
-          --test-name-pattern '^ordinary (actual (Host (SELECT all|delivers the same attempt|rejects a changed committed Result|retains accepted cancellation|serializes bounded CSV)|Content reopens)|combined Journal retries a pending Publisher return)'
-          adapters/host-node/ordinary-host-connected.actual.test.mjs
+          --test-name-pattern '^(ordinary (actual (Host (SELECT all|delivers the same attempt|rejects a changed committed Result|retains accepted cancellation|serializes bounded CSV)|Content reopens)|combined Journal retries a pending Publisher return|configured (Account adoption|Local))|installed Local SDK Debug steps one original and a cold process reads its Sample and receipt$)'
+          adapters/host-node/ordinary-host-connected.actual.test.mjs adapters/host-node/client-interactive-read-public.test.mjs
       - name: Test owner-bound private evidence key initialization
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         run: >-
@@ -2553,11 +2553,7 @@ jobs:
         run: python3 -m pip install --disable-pip-version-check httpx==0.28.1 rfc8785==0.1.4
       - name: Select the original pinned Noble static Crypto inputs
         timeout-minutes: 5
-        run: |
-          openssl_development="$(node -p 'const p=require("./packages/python-local-runtime/native/crypto-component/source.json").source_targets["x86_64-unknown-linux-gnu"].package; p.name+"="+p.version')"
-          openssl_runtime="$(node -p 'const p=require("./packages/python-local-runtime/native/crypto-component/source.json").source_targets["x86_64-unknown-linux-gnu"].license.package; p.name+"="+p.version')"
-          sudo apt-get update
-          sudo apt-get install --yes "$openssl_development" "$openssl_runtime" gnupg gpgv
+        run: bash scripts/ci-install-noble-crypto.sh gnupg gpgv
       # 4 sequential producers retain 900s each plus 30s caller allowance.
       # The enclosing window also retains metadata and cleanup time.
       - name: Prepare one original portable runtime for both complete Source profiles
@@ -2633,11 +2629,7 @@ jobs:
         run: node scripts/local-checks.mjs test moon --timeout-seconds 240 -- --target native src/platform_native/host_bootstrap/in_process_domain_wbtest.mbt
       - name: Select the original pinned Noble static Crypto inputs
         timeout-minutes: 5
-        run: |
-          openssl_development="$(node -p 'const p=require("./packages/python-local-runtime/native/crypto-component/source.json").source_targets["x86_64-unknown-linux-gnu"].package; p.name+"="+p.version')"
-          openssl_runtime="$(node -p 'const p=require("./packages/python-local-runtime/native/crypto-component/source.json").source_targets["x86_64-unknown-linux-gnu"].license.package; p.name+"="+p.version')"
-          sudo apt-get update
-          sudo apt-get install --yes "$openssl_development" "$openssl_runtime" gnupg gpgv
+        run: bash scripts/ci-install-noble-crypto.sh gnupg gpgv
       - name: Prepare exact-source scoped Native commands and components once
         id: native-preparation
         timeout-minutes: 65
@@ -3160,11 +3152,7 @@ jobs:
           fi
       - name: Select the original pinned Noble static Crypto inputs
         timeout-minutes: 5
-        run: |
-          openssl_development="$(node -p 'const p=require("./packages/python-local-runtime/native/crypto-component/source.json").source_targets["x86_64-unknown-linux-gnu"].package; p.name+"="+p.version')"
-          openssl_runtime="$(node -p 'const p=require("./packages/python-local-runtime/native/crypto-component/source.json").source_targets["x86_64-unknown-linux-gnu"].license.package; p.name+"="+p.version')"
-          sudo apt-get update
-          sudo apt-get install --yes "$openssl_development" "$openssl_runtime"
+        run: bash scripts/ci-install-noble-crypto.sh
       # 2 sequential producers retain 900s each plus 30s caller allowance.
       # The enclosing window also retains metadata and cleanup time.
       - name: Prepare exact-source scoped Native commands and components once

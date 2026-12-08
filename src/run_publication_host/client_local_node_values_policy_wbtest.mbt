@@ -29,32 +29,39 @@ fn verify_node_values_original_finite_policy(
     principal,
     connection,
   ).unwrap()
-  let physical : ClientLocalInitializationPhysical = {
-    nonce: "0".repeat(64),
-    parent: (1UL, 2UL),
-    root: (1UL, 3UL),
-    source_root: (1UL, 4UL),
-    source_file: "account.json",
-    source_path: root + "/source",
-    source_generation: (1UL, 5UL, bytes.length().to_int64()),
-    state_name: client_local_journal_state_directory(),
+  fn install(
+    account : @authorization.AdmittedAccountConfiguration,
+    bytes : Bytes,
+  ) {
+    let physical : ClientLocalInitializationPhysical = {
+      nonce: "0".repeat(64),
+      parent: (1UL, 2UL),
+      root: (1UL, 3UL),
+      source_root: (1UL, 4UL),
+      source_file: "account.json",
+      source_path: root + "/source",
+      source_generation: (1UL, 5UL, bytes.length().to_int64()),
+      state_name: client_local_journal_state_directory(),
+    }
+    let settings = b"selected settings"
+    let init = client_local_initialization_body(
+      account, bytes, settings, physical,
+    ).unwrap()
+    let installation = select_client_local_journal_installation(
+      account, bytes, settings, physical, init,
+    ).unwrap()
+    let configuration = client_local_configuration_custody_body(
+      init,
+      (1UL, 6UL, bytes.length().to_int64()),
+    ).unwrap()
+    let adoption = client_local_journal_custody_body(
+      init,
+      configuration,
+      (1UL, 7UL),
+    ).unwrap()
+    (installation, adoption)
   }
-  let settings = b"selected settings"
-  let init = client_local_initialization_body(
-    account, bytes, settings, physical,
-  ).unwrap()
-  let installation = select_client_local_journal_installation(
-    account, bytes, settings, physical, init,
-  ).unwrap()
-  let configuration = client_local_configuration_custody_body(
-    init,
-    (1UL, 6UL, bytes.length().to_int64()),
-  ).unwrap()
-  let adoption = client_local_journal_custody_body(
-    init,
-    configuration,
-    (1UL, 7UL),
-  ).unwrap()
+  let (installation, adoption) = install(account, bytes)
   let profile_wire = @utf8.encode(
     client_local_run_policy_profile_wire(configured.profile),
   )
@@ -98,6 +105,71 @@ fn verify_node_values_original_finite_policy(
   assert_eq(
     client_local_node_values_installed_scope_cid(selected),
     "sha256:" + @sha.hex(scope),
+  )
+  assert_true(
+    select_client_local_node_values_installed_policy(
+      installation,
+      configured.original.common,
+      profile_wire,
+      read_wire,
+      principal,
+      Some(connection),
+      adoption,
+      bootstrap=ConfiguredHost,
+      current_account=Some(current),
+    )
+    is Err(InvalidOriginal),
+  )
+  let installed_wire =
+    #|{"version":"actql-execution-account-config/0.1","account_id":"configured-account","entries":[]}
+  let live_wire =
+    #|{"version":"actql-execution-account-config/0.1","account_id":"configured-account","entries":[{"entry_id":"submit","outcome":"allow","principal":{"any_of":["owner"]},"connection":{"any_of":["node-control"]},"resource":{"any_of":["source-free-values"]},"operation":{"any_of":["write"]},"exclusions":[]}]}
+  let installed_account = @authorization.admit_account_configuration_json(
+    installed_wire,
+  ).unwrap()
+  let live_account = @authorization.admit_account_configuration_json(live_wire).unwrap()
+  let installed_bytes = @utf8.encode(installed_wire)
+  let installed_sdk = client_local_product_sdk_bootstrap_with_installed_account(
+    root + "/source",
+    issued,
+    installed_account,
+    installed_bytes,
+    principal,
+    connection,
+    ConfiguredHost,
+  ).unwrap()
+  let (installed_store, installed_adoption) = install(
+    installed_account, installed_bytes,
+  )
+  let (configured_policy, _) = select_client_local_node_values_installed_policy(
+    installed_store,
+    installed_sdk.original.common,
+    @utf8.encode(client_local_run_policy_profile_wire(installed_sdk.profile)),
+    @utf8.encode(
+      @publication.local_sdk_result_read_selection_wire(installed_sdk.read),
+    ),
+    principal,
+    Some(connection),
+    installed_adoption,
+    bootstrap=ConfiguredHost,
+    current_account=Some(live_account),
+  ).unwrap()
+  let installed_adoption_cid = "sha256:" + @sha.hex(installed_adoption)
+  let installed_scope = client_local_authority_scope_body(
+    installed_account, installed_adoption_cid, principal, connection,
+  ).unwrap()
+  let different_scope = client_local_authority_scope_body(
+    live_account, installed_adoption_cid, principal, connection,
+  ).unwrap()
+  assert_true(
+    configured_policy.matches_configured_run_scope(
+      "sha256:" + @sha.hex(installed_scope),
+    ),
+  )
+  assert_false(
+    configured_policy.matches_configured_run_scope(
+      "sha256:" + @sha.hex(different_scope),
+    ),
   )
 
   assert_true(
