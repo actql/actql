@@ -214,6 +214,12 @@ class LinuxInspectionTools(unittest.TestCase):
             with self.assertRaises((OSError,ValueError)):self.produce(root,missing_tool=True)
             self.assertFalse((root/'output').exists())
 
+    def test_foreign_private_curl_symbols_refuse_the_component(self):
+        for symbol in ('                 U _Curl_DIGEST_MD5', ' U Curl_bufq_init@VERSION'):
+            with self.subTest(symbol=symbol), self.assertRaisesRegex(ValueError, 'Private Curl symbols'):
+                P.HTTP.require_local_curl_symbols(symbol + '\n')
+        P.HTTP.require_local_curl_symbols(' U _calloc\n U _free\n')
+
 
 class ModelResolverImageInspection(unittest.TestCase):
     def test_refuses_external_cares_functions_and_allocator_slots(self):

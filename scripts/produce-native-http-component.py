@@ -9,6 +9,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import platform
 import re
@@ -62,6 +63,13 @@ def require_private_model_resolver(exports: str, imports: str) -> None:
     symbol = re.compile(r'(?:^|\s)_*ares(?:x)?_[a-zA-Z0-9_]+(?=@|\s|$)', re.M)
     require(symbol.search(exports) is None and symbol.search(imports) is None,
             'Model resolver symbols must remain private to the selected HTTP image')
+
+
+def require_local_curl_symbols(imports: str) -> None:
+    # Mach-O dynamic lookup can defer unresolved private libcurl references
+    # until dlopen even when the library linked and its public exports match.
+    require(re.search(r'(?:^|\s)_?Curl_[a-zA-Z0-9_]+(?=@|\s|$)', imports, re.M) is None,
+            'Private Curl symbols must resolve inside the selected HTTP image')
 
 
 def inspect_linux_component(library: Path, dynamic: str, exports: str) -> list[str]:
@@ -181,6 +189,11 @@ def build(source: str, archive: Path, signature: Path, keyring: Path,
                             'MACOSX_DEPLOYMENT_TARGET': profile['minimumMacOS'],
                             'LDFLAGS': '-arch arm64 -isysroot ' + str(sdk) +
                                 (' -mmacosx-version-min=11.0' if profile['minimumMacOS'] == '11.0' else '')})
+        # Use libtool's own three-quarter margin on the OS argument limit.
+        # The equivalent kern.argmax sysctl is unavailable in some sandboxes.
+        argument_limit = os.sysconf('SC_ARG_MAX')
+        require(argument_limit > 0, 'Darwin argument limit is unavailable')
+        environment['lt_cv_sys_max_cmd_len'] = str(argument_limit // 4 * 3)
 
     def run(name: str, command: list[str], cwd: Path = ROOT) -> str:
         remaining = deadline - time.monotonic()
@@ -303,11 +316,12 @@ def build(source: str, archive: Path, signature: Path, keyring: Path,
             observed_dependencies, minimum_macos = inspect_darwin_component(
                 library, openssl, prefix, {**recipe, 'minimumMacOS': profile['minimumMacOS']},
                 owned_openssl_receipt, run)
+        imports = (destination / 'observed-imports.stdout').read_text()
+        require_local_curl_symbols(imports)
         shutil.copy2(source_root / 'COPYING', bundle / 'CURL-COPYING')
         shutil.copy2(openssl / 'LICENSE.txt', bundle / 'OPENSSL-LICENSE.txt')
         if model_resolver is not None:
             exports = (destination / 'observed-exports.stdout').read_text()
-            imports = (destination / 'observed-imports.stdout').read_text()
             require_private_model_resolver(exports, imports)
             names = {line.split()[-1].split('@', 1)[0] for line in
                      exports.splitlines() if line.strip()}
