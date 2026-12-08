@@ -710,9 +710,11 @@ test "bounded selected sort preserves stable ties with one-work advances" {
     sort=true,
   )
   let mut advances = 0
+  let mut used_keys = false
   let mut completed : CompletedOutput? = None
   while completed is None && advances < 1000 {
     advances += 1
+    used_keys = used_keys || execution.state.sort_keys is Some(_)
     match advance_bounded_binding_rows(execution, 1).unwrap() {
       BoundedBindingRowsContinue(..) => ()
       BoundedBindingRowsComplete(output, ..) => completed = Some(output)
@@ -722,6 +724,8 @@ test "bounded selected sort preserves stable ties with one-work advances" {
   }
   guard completed is Some(output) else { fail("selected sort did not finish") }
   assert_true(advances > 4)
+  assert_true(used_keys)
+  assert_true(execution.state.sort_keys is None)
   assert_eq(completed_row_count(output), 4)
   assert_true(completed_cell(output, 0, 0) is Some(Number(3.0)))
   assert_true(completed_cell(output, 1, 0) is Some(Number(3.0)))
@@ -734,6 +738,38 @@ test "bounded selected sort preserves stable ties with one-work advances" {
   assert_eq(@admitted.elements(first), [2.0, 1.0])
   assert_eq(@admitted.elements(second), [5.0, 6.0])
   assert_true(producer_read_available(input))
+  assert_true(cleanup_bounded_binding_rows(execution).unwrap())
+}
+
+///|
+test "bounded selected sort rechecks the producer when reusing a key" {
+  let (control, execution, input) = bounded_binding_rows_fixture(
+    "[{\"id\":1,\"left\":[1,2],\"right\":[3,4]}]",
+    sort=true,
+  )
+  let available = Ref(true)
+  let checks = Ref(0)
+  let output = restrict_completed_output(input.bound.output, () => {
+    checks.val += 1
+    available.val
+  })
+  let read = { ..input, bound: { ..input.bound, output, }, }
+  let selected = CompletedBindingInput(read)
+  let key : BoundedSortKey = { row: -1, column: -1, value: Null, }
+  assert_true(refresh_bounded_sort_key(key, selected, 0, 0))
+  let first = checks.val
+  assert_true(first > 0)
+  assert_true(key.value is Number(1.0))
+  assert_true(refresh_bounded_sort_key(key, selected, 0, 0))
+  assert_eq(checks.val, 2 * first)
+  available.val = false
+  assert_false(refresh_bounded_sort_key(key, selected, 0, 0))
+  assert_true(checks.val > 2 * first)
+  assert_true(@bounded.request_cancel(control))
+  assert_true(
+    advance_bounded_binding_rows(execution, 1)
+    is Ok(BoundedBindingRowsStopped(@bounded.Cancelled, ..)),
+  )
   assert_true(cleanup_bounded_binding_rows(execution).unwrap())
 }
 

@@ -374,6 +374,77 @@ fn bounded_comparison_charge_text(
 }
 
 ///|
+/// Merge sides may reuse the same exact immutable cell for several terms or
+/// polls. A cache hit still runs every availability check of the original
+/// cell read, including the extra check for a readmitted producer.
+priv struct BoundedSortKey {
+  mut row : Int32
+  mut column : Int32
+  mut value : Value
+}
+
+///|
+priv struct BoundedSortKeys {
+  input : BoundedBindingInput
+  left : BoundedSortKey
+  right : BoundedSortKey
+  kernel : @lower.PreparedKernel
+  partition_terms : Int32
+  workspace : RowWorkspace?
+}
+
+///|
+// Two key records, their borrowed values, and the shared workspace handle.
+let bounded_sort_key_slots : Int32 = 18
+
+///|
+fn refresh_bounded_sort_key(
+  key : BoundedSortKey,
+  input : BoundedBindingInput,
+  row : Int32,
+  column : Int32,
+) -> Bool {
+  if key.row == row && key.column == column {
+    return match input {
+      CompletedBindingInput(read) =>
+        producer_read_available(read) &&
+        (
+          !read.bound.output.completion.readmitted ||
+          completed_output_available(read.bound.output)
+        )
+      SuppliedBindingInput(read) => supplied_relation_read_available(read)
+    }
+  }
+  guard bounded_binding_input_cell(input, row, column) is Some(value) else {
+    return false
+  }
+  key.row = row
+  key.column = column
+  key.value = value
+  true
+}
+
+///|
+fn read_bounded_comparison_cell(
+  read_cell : (Int32, Int32) -> Value?,
+  text_source : BoundedComparisonTextSource?,
+  row : Int32,
+  column : Int32,
+) -> Value? {
+  match text_source {
+    Some(source) => {
+      guard source.keys.get(column) is Some(columns) else { return None }
+      if row >= 0 {
+        bounded_binding_input_cell(source.left, row, columns.0)
+      } else {
+        bounded_binding_input_cell(source.right, -1 - row, columns.1)
+      }
+    }
+    None => read_cell(row, column)
+  }
+}
+
+///|
 fn bounded_row_comparison_step_with(
   cursor : BoundedRowComparison,
   orders : Array[ColumnOrder],
@@ -387,6 +458,7 @@ fn bounded_row_comparison_step_with(
   workspace~ : RowWorkspace? = None,
   positional_at~ : (Int32) -> Int32 = _ => 0,
   text_source~ : BoundedComparisonTextSource? = None,
+  sort_keys~ : BoundedSortKeys? = None,
 ) -> Result[Int32?, OrderingIssue] {
   let result = bounded_row_comparison_step_inner(
     cursor,
@@ -401,6 +473,7 @@ fn bounded_row_comparison_step_with(
     workspace~,
     positional_at~,
     text_source=if presence is None { text_source } else { None },
+    sort_keys~,
   )
   // The general complete-value path keeps its original failed tree until its
   // owning cleanup. Only this Text extension owns the new borrowed operands.
@@ -428,6 +501,7 @@ fn bounded_row_comparison_step_inner(
   workspace~ : RowWorkspace? = None,
   positional_at~ : (Int32) -> Int32 = _ => 0,
   text_source~ : BoundedComparisonTextSource? = None,
+  sort_keys~ : BoundedSortKeys? = None,
 ) -> Result[Int32?, OrderingIssue] {
   if terms < 0 || terms > orders.length() {
     return Err(InvalidInput)
@@ -477,8 +551,25 @@ fn bounded_row_comparison_step_inner(
       return Ok(None)
     }
   }
-  let (left, right) = match cursor.tree {
-    TextRowComparison(text) => {
+  let (left, right) = match (cursor.tree, sort_keys) {
+    (_, Some(keys)) => {
+      guard refresh_bounded_sort_key(
+          keys.left,
+          keys.input,
+          left_row,
+          order.column,
+        ) &&
+        refresh_bounded_sort_key(
+          keys.right,
+          keys.input,
+          right_row,
+          order.column,
+        ) else {
+        return Err(InvalidInput)
+      }
+      (keys.left.value, keys.right.value)
+    }
+    (TextRowComparison(text), None) => {
       guard text_source is Some(source) &&
         physical_equal(text.source, source) &&
         text.key == order.column &&
@@ -490,22 +581,21 @@ fn bounded_row_comparison_step_inner(
       }
       (Text(text.left), Text(text.right))
     }
-    NoRowComparison | TreeRowComparison(_) => {
-      let read = fn(row, column) {
-        match text_source {
-          Some(source) => {
-            guard source.keys.get(column) is Some(columns) else { return None }
-            if row >= 0 {
-              bounded_binding_input_cell(source.left, row, columns.0)
-            } else {
-              bounded_binding_input_cell(source.right, -1 - row, columns.1)
-            }
-          }
-          None => read_cell(row, column)
-        }
-      }
-      guard read(left_row, order.column) is Some(left) &&
-        read(right_row, order.column) is Some(right) else {
+    (NoRowComparison | TreeRowComparison(_), None) => {
+      guard read_bounded_comparison_cell(
+          read_cell,
+          text_source,
+          left_row,
+          order.column,
+        )
+        is Some(left) &&
+        read_bounded_comparison_cell(
+          read_cell,
+          text_source,
+          right_row,
+          order.column,
+        )
+        is Some(right) else {
         return Err(InvalidInput)
       }
       if text_source is Some(source) &&
@@ -549,7 +639,14 @@ fn bounded_row_comparison_step_inner(
       (left, right)
     }
   }
-  let positional_count = positional_at(cursor.term)
+  let positional_count = match sort_keys {
+    Some(keys) =>
+      @lower.kernel_sort_term_positional_count(
+        keys.kernel,
+        cursor.term - keys.partition_terms,
+      )
+    None => positional_at(cursor.term)
+  }
   if positional_count > 1 &&
     !(left is Captured(@admitted.Object(_)) &&
     right is Captured(@admitted.Object(_))) {
@@ -710,6 +807,19 @@ fn bounded_row_comparison_step(
   right_row : Int32,
   terms : Int32,
 ) -> Result[Int32?, OrderingIssue] {
+  if state.sort_keys is Some(keys) {
+    return bounded_row_comparison_step_with(
+      state.comparison,
+      state.sort_orders,
+      state.control,
+      (_, _) => None,
+      left_row,
+      right_row,
+      terms,
+      workspace=keys.workspace,
+      sort_keys=state.sort_keys,
+    )
+  }
   bounded_row_comparison_step_with(
     state.comparison,
     state.sort_orders,
@@ -826,6 +936,7 @@ priv struct BoundedBindingRowsState {
   comparison : BoundedRowComparison
   sort_kernel : @lower.PreparedKernel?
   sort_only : Bool
+  mut sort_keys : BoundedSortKeys?
   engine : @bounded.Control
   mut sort_orders : Array[ColumnOrder]
   mut sort_execution : BoundedIndexSort?
@@ -1004,6 +1115,14 @@ fn bounded_small_output_value(value : Value) -> Bool {
 }
 
 ///|
+fn clear_bounded_sort_keys(state : BoundedBindingRowsState) -> Unit {
+  if state.sort_keys is Some(_) {
+    state.sort_keys = None
+    release_slots(state.workspace, bounded_sort_key_slots)
+  }
+}
+
+///|
 fn cleanup_bounded_binding_rows_state(state : BoundedBindingRowsState) -> Bool {
   if state.port_preparation is Some(cursor) {
     cancel_trusted_output_preparation(cursor)
@@ -1042,6 +1161,7 @@ fn cleanup_bounded_binding_rows_state(state : BoundedBindingRowsState) -> Bool {
   // The child sort must confirm stop before its borrowed comparison cursor
   // can release the admitted roots and scratch reservation.
   reset_bounded_row_comparison(state.comparison)
+  clear_bounded_sort_keys(state)
   state.sort_orders = []
   state.dedupe_orders = []
   state.sorted_indices = None
@@ -2074,6 +2194,22 @@ fn bounded_binding_rows_step(
           !reserve_slots(state.workspace, count * 2) {
           return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
         }
+        if count > 1 &&
+          !state.distinct &&
+          state.sort_kernel is Some(kernel) &&
+          bounded_sort_key_slots <= state.workspace.limit - state.workspace.live {
+          if !reserve_slots(state.workspace, bounded_sort_key_slots) {
+            return fail_bounded_binding_rows(Rows(RowLimit), progress, used)
+          }
+          state.sort_keys = Some({
+            input: state.input,
+            left: { row: -1, column: -1, value: Null, },
+            right: { row: -1, column: -1, value: Null, },
+            kernel,
+            partition_terms: state.partition_terms,
+            workspace: Some(state.workspace),
+          })
+        }
         state.sort_execution = start_bounded_index_sort_stepped(
           state.engine,
           count,
@@ -2135,6 +2271,7 @@ fn bounded_binding_rows_step(
           Ok(BoundedIndexSortComplete(indices)) => {
             cleanup_bounded_index_sort(execution) |> ignore
             state.sort_execution = None
+            clear_bounded_sort_keys(state)
             release_slots(state.workspace, count)
             state.sorted_indices = Some(indices)
             state.sort_row = 0
@@ -4477,6 +4614,7 @@ fn start_bounded_binding_rows_with_input(
     },
     sort_kernel,
     sort_only,
+    sort_keys: None,
     engine,
     sort_orders: [],
     sort_execution: None,
