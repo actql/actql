@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {copyFile, readFile, readdir, realpath, writeFile} from 'node:fs/promises';
+import {copyFile, mkdir, readFile, readdir, realpath, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createOwnedScratch} from './owned-scratch.mjs';
 import {packedClientPackage, packedNpmCache} from './packed-client-packages.mjs';
@@ -10,6 +10,8 @@ import {auditPackedPackages} from './packed-package-boundaries.mjs';
 import {stageShortQueryFixtures} from './packed-fixture-support.mjs';
 import {inspectInstalledConnectorBins} from './installed-connector-bin.mjs';
 import {lockedClientTransport} from './prepare-packed-client-install-cache.mjs';
+
+import {projectTemplateFiles} from '../packages/native-cli/lib/project-template.mjs';
 
 type InstalledManifest = NonNullable<Parameters<typeof inspectInstalledConnectorBins>[1]> & {
   dependencies: Record<string, unknown>; peerDependencies: Record<string, unknown>;
@@ -64,6 +66,11 @@ await copyFile(join(repository, 'adapters/host-node/fixtures/query-amount-enviro
 await copyFile(join(repository, 'spec/local-check-environment.json'), join(root, 'base-environment.json'));
 await copyFile(join(repository, 'scripts/fixtures/packed-local-without-duckdb.mjs'),
   join(root, 'acceptance.mjs'));
+for (const [name, contents] of Object.entries(projectTemplateFiles('churn-risk-mock'))) {
+  const path = join(root, 'source-mock', name);
+  await mkdir(dirname(path), {recursive: true});
+  await writeFile(path, contents, {flag: 'wx'});
+}
 console.log(run(process.execPath, ['acceptance.mjs', 'initial']).trimEnd());
 console.log(run(process.execPath, ['acceptance.mjs', 'restart']).trimEnd());
 await stageShortQueryFixtures({repository, destination: root});
