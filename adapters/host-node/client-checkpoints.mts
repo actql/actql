@@ -147,7 +147,8 @@ type EffectAuthorizationOriginal = Readonly<{
   authorityScopeCid: string;
   contractControl: ContractControl;
   journalPort: EffectJournalPort;
-  holdEvidence: Evidence['hold'];
+  holdEffectEvidence(attemptId: string, runDefinitionCid: string,
+    review: ReturnType<ContractControl['admitRunEvidence']>, continuation: string): Promise<string>;
   binding: Parameters<EffectJournalPort['persistCheckpoint']>[0]['binding'];
   authorities: Deferral['authorities'];
   effectClaims: readonly string[];
@@ -160,7 +161,7 @@ type EffectAuthorizationOriginal = Readonly<{
 // standard Effect authorization gate.
 export async function openInstalledEffectCheckpointAuthorization({
   account: common, configurationCid, authorityScopeCid, contractControl,
-  journalPort, holdEvidence, binding, authorities, effectClaims,
+  journalPort, holdEffectEvidence, binding, authorities, effectClaims,
   checkpointTtlMs, maxReviewBytes, now,
 }: EffectAuthorizationOriginal, {
   runId, runDefinitionCid, runDefinition, unitId, declaredResults, reviewWire,
@@ -236,18 +237,15 @@ export async function openInstalledEffectCheckpointAuthorization({
             view.requiredClaims.includes('partial_application_accepted')
               ? ['effect_scope_approved', 'partial_application_accepted']
               : ['effect_scope_approved']);
-          const id = `effect-${runId}`;
-          const refs = await holdEvidence(id, runDefinitionCid, [
-            {name: 'review_projection', wire: review.wire, artifactCid: review.identity},
-            {name: 'continuation_record', wire: continuationWire},
-          ]);
+          const continuationCid = await holdEffectEvidence(
+            `effect-${runId}`, runDefinitionCid, review, continuationWire);
           const created = now();
           const expires = checkpointEnd(created, requestedStop === undefined
             ? undefined : contractControl.requestedEffectStopLifetime(requestedStop));
           return {priorStatus: 'running', declaredResults, body: {
             checkpoint_id: `${runId}-effect-commit`, run_id: runId,
             run_definition_cid: runDefinitionCid,
-            continuation_state_cid: refs[1],
+            continuation_state_cid: continuationCid,
             subject: {kind: 'run_unit', run_id: runId, unit_id: unitId,
               continuation: 'resume_unit'},
             required_artifact: {artifact_cid: view.subject.subject_cid},
@@ -314,10 +312,8 @@ export async function openInstalledEffectCheckpointAuthorization({
       await beforeDefer();
       stopCurrent();
       const review = originalReview(decision.subjectCid, ['effect_scope_approved']);
-      const refs = await holdEvidence(`effect-${runId}`, runDefinitionCid, [
-        {name: 'review_projection', wire: review.wire, artifactCid: review.identity},
-        {name: 'continuation_record', wire: continuationWire},
-      ]);
+      const continuationCid = await holdEffectEvidence(
+        `effect-${runId}`, runDefinitionCid, review, continuationWire);
       stopCurrent();
       options.signal?.throwIfAborted();
       const lifetime = contractControl.requestedEffectStopLifetime(requestedStop);
@@ -326,7 +322,7 @@ export async function openInstalledEffectCheckpointAuthorization({
       const body = {version: 'actql-execution-checkpoint/0.1',
           checkpoint_id: `${runId}-effect-commit`, run_id: runId,
           run_definition_cid: runDefinitionCid,
-          continuation_state_cid: refs[1],
+          continuation_state_cid: continuationCid,
           subject: {kind: 'run_unit', run_id: runId, unit_id: unitId,
             continuation: 'resume_unit'}, phase: 'commit', kind: 'effect_set',
           required_artifact: {artifact_type: 'effect_set_preview',
@@ -1483,7 +1479,13 @@ export async function installRemoteCheckpoints({root, namespaceId,
             : [...answeringAuthorities]},
         configurationCid: gate.configurationCid,
         authorityScopeCid, contractControl, journalPort,
-        holdEvidence: (...input) => evidence!.hold(...input),
+        async holdEffectEvidence(attemptId, runDefinitionCid, review, continuation) {
+          const [, continuationCid] = await evidence!.hold(attemptId, runDefinitionCid, [
+            {name: 'review_projection', wire: review.wire, artifactCid: review.identity},
+            {name: 'continuation_record', wire: continuation},
+          ]);
+          return continuationCid!;
+        },
         binding, authorities, effectClaims, checkpointTtlMs, maxReviewBytes, now,
       }, effect);
     },
