@@ -33,9 +33,11 @@ STOCK_RUNTIME_BYTES = STOCK_RUNTIME_RECIPE.read_bytes()
 STOCK_RUNTIME = json.loads(STOCK_RUNTIME_BYTES)
 COMMAND_HEADERS = {
     'owned_capacity.h': ROOT / 'packages/python-local-runtime/native/pre-root/owned_capacity.h',
-    'scoped_read.h': ROOT / 'src/platform_native/host_bootstrap/command_read_abi.h',
 }
 LOCAL_MEMORY_DEFINE = 'ACTQL_NATIVE_COMMAND_STANDARD_MEMORY'
+FILE_CUSTODY_DEFINE = 'ACTQL_FILE_NATIVE_READ_CUSTODY'
+SQLITE_CUSTODY_DEFINE = 'ACTQL_SQLITE_NATIVE_READ_CUSTODY'
+CRYPTO_CUSTODY_DEFINE = 'ACTQL_CRYPTO_NATIVE_READ_CUSTODY'
 RUNTIME_ORIGINALS = {Path(path).name: identity for path, identity in STOCK_RUNTIME['inputs'].items()
                      if path.startswith('lib/runtime/')}
 RUNTIME_NAMES = frozenset(Path(name).stem for name in RUNTIME_ORIGINALS)
@@ -159,8 +161,7 @@ def _run_build_process(command, *, cwd, env, timeout, stdout, stderr,
 
 
 RESIDENT_RECIPE = Path(ENTRY) / 'initial_control_recipe.json'
-# Selected command components import these same-process physical ports.
-# No provider DLL, general symbol export or second allocator is introduced.
+# Exact ports for the retained scoped-provider diagnostic producer.
 LOCAL_COMPONENT_PROVIDER_EXPORTS = (
     'actql_native_owned_current',
     'actql_native_owned_allocate',
@@ -170,10 +171,8 @@ LOCAL_COMPONENT_PROVIDER_EXPORTS = (
     'actql_bootstrap_current_read_context',
     'actql_native_file_scoped_allocate',
     'actql_native_file_scoped_free',
-    'actql_native_private_scoped_allocate',
-    'actql_native_private_scoped_free',
-    'actql_native_private_scoped_contains_allocation',
 )
+COMMAND_COMPONENT_EXPORTS = ('actql_native_read_is_current',)
 
 
 def selected_entry(entry: str) -> str:
@@ -408,8 +407,9 @@ def commands_for(output: str, moon_home: Path, emission: Path, command_include: 
         parts = [p.replace('$MOON_HOME', str(moon_home)) for p in parts]
         if any('$' in p for p in parts):
             raise ValueError('Unresolved build placeholder')
-        if any(p.split('=', 1)[0] in (LOCAL_MEMORY_DEFINE, '-D' + LOCAL_MEMORY_DEFINE,
-                                      '-U' + LOCAL_MEMORY_DEFINE) for p in parts):
+        if any(p.split('=', 1)[0] in {prefix + define
+                for prefix in ('', '-D', '-U')
+                for define in (LOCAL_MEMORY_DEFINE, FILE_CUSTODY_DEFINE, SQLITE_CUSTODY_DEFINE, CRYPTO_CUSTODY_DEFINE)} for p in parts):
             raise ValueError('Ordinary CLI memory must be selected by the producer')
         parts = selected_path_arguments(parts, emission,
                     tuple(p for p in (cc_driver, ar_driver) if p is not None))
@@ -483,7 +483,7 @@ def commands_for(output: str, moon_home: Path, emission: Path, command_include: 
                 if entry in (ENTRY, LOCAL_ENTRY, BUNDLE_ENTRY):
                     parts.extend(('-Wl,-exported_symbol,_' if target == 'darwin-arm64'
                                   else '-Wl,--export-dynamic-symbol=') + symbol
-                                 for symbol in LOCAL_COMPONENT_PROVIDER_EXPORTS)
+                                 for symbol in COMMAND_COMPONENT_EXPORTS)
             elif len(sources) != 1 or output_path.suffix != '.o':
                 raise ValueError('Each original C compile must have one source and one object')
             else:
@@ -512,6 +512,15 @@ def commands_for(output: str, moon_home: Path, emission: Path, command_include: 
                 if resolved.resolve() == (ROOT / 'src/platform_native/host_bootstrap/bootstrap_stub.c').resolve():
                     providers += 1
                     parts.append('-D' + LOCAL_MEMORY_DEFINE)
+                if resolved.resolve() in (
+                    ROOT / 'src/platform_native/filesystem/filesystem_stub.c',
+                    ROOT / 'src/platform_native/remote_journal/inspection_stub.c',
+                ):
+                    parts.append('-D' + FILE_CUSTODY_DEFINE)
+                if resolved.resolve() == (ROOT / 'src/platform_native/sqlite/sqlite_stub.c').resolve():
+                    parts.append('-D' + SQLITE_CUSTODY_DEFINE)
+                if resolved.resolve() == (ROOT / 'src/platform_native/signature/signature_stub.c').resolve():
+                    parts.append('-D' + CRYPTO_CUSTODY_DEFINE)
                 if entry in (ENTRY, BUNDLE_ENTRY) and resolved.resolve() == (ROOT / entry / 'initial_control_stub.c').resolve():
                     if not valid_resident_pin:
                         raise ValueError('Exact ' + control_label + ' source and owned initial-control header required')
@@ -532,10 +541,7 @@ def commands_for(output: str, moon_home: Path, emission: Path, command_include: 
             parts[0] = str(clang)
             parts[1:1] = (["-isysroot", str(sdk), "-mmacosx-version-min=11.0"]
                           if target == 'darwin-arm64' else [
-                              '-D_GNU_SOURCE', '-DACTQL_NATIVE_OWNED_LINUX_PROCESS_DOMAIN',
-                              # Reuse the pinned scoped provider profile and stock
-                              # File layout; select Resident capture separately.
-                              '-DACTQL_NATIVE_LINUX_X64_BUNDLE_ENTRY',
+                              '-D_GNU_SOURCE', '-DACTQL_NATIVE_LINUX_X64_BUNDLE_ENTRY',
                               *(['-DACTQL_NATIVE_LINUX_X64_RESIDENT_ENTRY'] if entry == ENTRY else []),
                               '-include', str(control_header),
                               # Original LP64 {pointer,size_t,unsigned} record is24; its

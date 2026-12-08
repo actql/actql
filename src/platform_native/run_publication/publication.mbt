@@ -226,6 +226,7 @@ struct NativeRunPublicationService {
   max_depth : Int32
   client_request : @publication_host.ClientRequestIdentity?
   save_cancellation : (() -> Result[Bool, @store.NativePublicationStoreIssue])?
+  save_binding : String?
   store_current : () -> Result[Unit, @store.NativePublicationStoreIssue]
   commit_guard : (
     (NativeRunPublicationCommitAccess) -> Result[
@@ -264,6 +265,7 @@ pub fn install_native_run_publication_service(
   max_depth : Int32,
   client_request~ : @publication_host.ClientRequestIdentity? = None,
   save_cancellation~ : (() -> Result[Bool, @store.NativePublicationStoreIssue])? = None,
+  save_binding~ : String? = None,
   store_current~ : (() -> Result[Unit, @store.NativePublicationStoreIssue])? = None,
   commit_guard? : (
     (NativeRunPublicationCommitAccess) -> Result[
@@ -283,11 +285,27 @@ pub fn install_native_run_publication_service(
       max_depth,
       client_request,
       save_cancellation,
+      save_binding,
       store_current: store_current.unwrap_or(() => store.retained_data_current()),
       commit_guard: commit_guard.unwrap_or(work => {
         work(native_run_publication_store_commit_access(store))
       }),
     })
+  }
+}
+
+///|
+fn NativeRunPublicationService::retain_save_entry(
+  self : Self,
+  run : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+) -> Result[Unit, NativeRunPublicationIssue] {
+  match self.save_binding {
+    None => Ok(())
+    Some(binding) =>
+      store_result(
+        self.store.retain_cancellable_save_entry(run, attempt, binding),
+      )
   }
 }
 
@@ -1124,7 +1142,9 @@ pub fn prepare_effect_free_run_publication_native(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  Ok({ request, attempt, })
+  service
+  .retain_save_entry(run_definition, attempt)
+  .map(_ => { request, attempt, })
 }
 
 ///|

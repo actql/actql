@@ -1576,7 +1576,7 @@ pub(all) enum AppendRowsRule {
   AdmitBothInputs
   PreserveLeftThenRight
   RetainIdentityAndCompleteness
-  ReserveOutputWorkspace
+  EnforceOutputEnvelope(@capacity_policy.Ceiling)
 }
 
 pub struct AsOfExecutionCheck {
@@ -1961,7 +1961,7 @@ pub struct ExpansionExecutionCheck {
 pub enum ExpansionExecutionRule {
   EmitUnpivotOccurrences
   EmitArrayOccurrences
-  ReserveOutputWorkspace
+  EnforceOutputEnvelope(@capacity_policy.Ceiling)
 }
 
 #derive(Eq, @debug.Debug)

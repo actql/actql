@@ -225,23 +225,29 @@ pub fn json_source_preflight_capacity(
     return None
   }
   let controls = @source.json_source_preflight_control_extent()
-  guard @shape.collection_construction_extent({
-      records: 0L,
-      record_references: 0L,
-      record_words: 0L,
-      reference_arrays: 0L,
-      reference_items: 0L,
-      scalar_arrays: if object_width_depth > 0 {
-        1L
-      } else {
-        0L
-      },
-      scalar_items: Int32::min(max_bytes, object_width_depth).to_int64(),
-      maps: 0L,
-      map_entries: 0L,
-    })
-    is Some(width) else {
-    return None
+  let mut headers = controls.record_headers + 4L
+  let mut references = controls.reference_slots + 10L
+  let mut words = controls.scalar_words + 4L
+  if object_width_depth > 0 {
+    guard @shape.collection_construction_extent({
+        records: 1L,
+        record_references: 1L,
+        record_words: 1L,
+        reference_arrays: 0L,
+        reference_items: 0L,
+        scalar_arrays: 1L,
+        scalar_items: Int32::min(max_bytes, object_width_depth).to_int64(),
+        maps: 0L,
+        map_entries: 0L,
+      })
+      is Some(width) else {
+      return None
+    }
+    // In addition to the observer and its array, cover the optional
+    // carriers and the measurement returned by the funded scan.
+    headers += width.record_headers + 5L
+    references += width.reference_slots + 7L
+    words += width.scalar_words + 5L
   }
   preparation_execution_capacity({
     retained: {
@@ -252,9 +258,9 @@ pub fn json_source_preflight_capacity(
       owned_wire_bytes: 0L,
     },
     workspace: {
-      record_headers: controls.record_headers + width.record_headers + 4L,
-      reference_slots: controls.reference_slots + width.reference_slots + 10L,
-      scalar_words: controls.scalar_words + width.scalar_words + 4L,
+      record_headers: headers,
+      reference_slots: references,
+      scalar_words: words,
       owned_utf16_units: max_bytes.to_int64(),
       owned_wire_bytes: 0L,
     },

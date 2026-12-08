@@ -1,4 +1,23 @@
 ///|
+fn preflight_stored_capture(
+  wire : String,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+) -> (@source.JsonSourceGeometry, Int32?)? {
+  let measured = @source.preflight_json_source_with_width(
+    wire,
+    { max_input_bytes: bytes, max_nodes: nodes, max_depth: depth, },
+    data_keys=true,
+  )
+  guard measured is Some((shape, _)) &&
+    review_original_geometry_fits(shape, nodes, depth) else {
+    return None
+  }
+  measured
+}
+
+///|
 // The original whole-codec quote remains the upper bound and the fallback
 // when this Read cannot establish the shape for the closed captured Run.
 fn stored_capture_capacity(

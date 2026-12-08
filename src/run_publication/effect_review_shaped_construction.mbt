@@ -7,10 +7,30 @@ fn review_original_wire_geometry(
   nodes : Int32,
   depth : Int32,
 ) -> @encode.EncodingConstructionGeometry? {
-  review_original_wire_preflight(wire, bytes, nodes, depth).map(report => {
-    let (value, _) = report
-    review_original_geometry(value, value.fields)
-  })
+  let cursor = match
+    @source.start_json_source_preflight(
+      wire,
+      { max_input_bytes: bytes, max_nodes: nodes, max_depth: depth, },
+      data_keys=true,
+    ) {
+    Ok(value) => value
+    Err(_) => return None
+  }
+  defer @source.cancel_json_source_preflight(cursor)
+  while true {
+    match @source.advance_json_source_preflight(cursor, 4096) {
+      Ok(@source.JsonSourceReady(value, ..)) =>
+        return if review_original_geometry_fits(value, nodes, depth) {
+          Some(review_original_geometry(value, value.fields))
+        } else {
+          None
+        }
+      Ok(@source.JsonSourceContinue(..)) => ()
+      _ => return None
+    }
+  } nobreak {
+    None
+  }
 }
 
 ///|
@@ -32,43 +52,15 @@ fn review_original_geometry(
 }
 
 ///|
-fn review_original_wire_preflight(
-  wire : String,
-  bytes : Int32,
+fn review_original_geometry_fits(
+  value : @source.JsonSourceGeometry,
   nodes : Int32,
   depth : Int32,
-  measure_object_width~ : Bool = false,
-) -> (@source.JsonSourceGeometry, Int32?)? {
-  let cursor = match
-    @source.start_json_source_preflight(
-      wire,
-      { max_input_bytes: bytes, max_nodes: nodes, max_depth: depth, },
-      data_keys=true,
-      measure_object_width~,
-    ) {
-    Ok(value) => value
-    Err(_) => return None
-  }
-  defer @source.cancel_json_source_preflight(cursor)
-  while true {
-    match @source.advance_json_source_preflight(cursor, 4096) {
-      Ok(@source.JsonSourceReady(value, ..)) => {
-        if value.node_upper < 1 ||
-          value.node_upper > nodes ||
-          value.depth_upper < 1 ||
-          value.depth_upper > depth {
-          return None
-        }
-        return Some(
-          (value, @source.json_source_preflight_largest_object(cursor)),
-        )
-      }
-      Ok(@source.JsonSourceContinue(..)) => ()
-      _ => return None
-    }
-  } nobreak {
-    None
-  }
+) -> Bool {
+  value.node_upper >= 1 &&
+  value.node_upper <= nodes &&
+  value.depth_upper >= 1 &&
+  value.depth_upper <= depth
 }
 
 ///|

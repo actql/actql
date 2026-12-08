@@ -13,6 +13,52 @@ pub fn local_debug_control_evidence_limits() -> (Int32, Int32, Int32) {
 }
 
 ///|
+pub(all) enum ControlHistoryReadIssue[OriginalIssue] {
+  ControlHistoryReadDenied
+  InvalidControlHistoryLookup
+  ControlHistoryReadLimit
+  CorruptControlHistoryReceipt
+  ControlHistoryOriginalIssue(OriginalIssue)
+}
+
+///|
+/// Read and project one original operation under the caller's current authorization.
+pub fn[OriginalIssue] read_control_operation_history(
+  operation_wire : String,
+  current : () -> Bool,
+  select : (@json.CanonicalValue) -> Result[
+    ControlOperationHistory,
+    OriginalIssue,
+  ],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, ControlHistoryReadIssue[OriginalIssue]] {
+  guard current() else { return Err(ControlHistoryReadDenied) }
+  let (bytes, nodes, depth) = local_debug_control_evidence_limits()
+  guard parse_interactive_run_control_shape(
+      "control_operation_ref", operation_wire, bytes, nodes, depth,
+    )
+    is Ok(reference) else {
+    return Err(InvalidControlHistoryLookup)
+  }
+  let history = match select(reference) {
+    Ok(history) => history
+    Err(issue) => return Err(ControlHistoryOriginalIssue(issue))
+  }
+  project_control_operation_lookup(
+    reference, history, max_wire_bytes, max_nodes, max_depth,
+  ).map_err(issue => {
+    match issue {
+      ControlReadContract(Encoding) => ControlHistoryReadLimit
+      ControlReadContract(InvalidField(_)) if history
+        is ControlOperationReceiptRetained(_) => CorruptControlHistoryReceipt
+      _ => InvalidControlHistoryLookup
+    }
+  })
+}
+
+///|
 /// Project the selected history for an admitted control_operation_ref. The
 /// observation comes from the original receipt, independently of live state.
 pub fn project_control_operation_lookup(

@@ -273,7 +273,7 @@ pub(all) struct Limits {
   program : @stage_syntax.Limits
   max_expression_work : Int32
   max_join_output_rows : Int64?
-  max_collection_items : Int64?
+  max_collection_items : Int64
   max_collection_bytes : Int64
 }
 

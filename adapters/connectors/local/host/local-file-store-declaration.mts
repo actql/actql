@@ -116,7 +116,7 @@ type DeclarationCalls = Readonly<{
 type DeclarationCall = <Name extends keyof DeclarationCalls>(name: Name, ...args: Parameters<DeclarationCalls[Name]>) =>
   ReturnType<DeclarationCalls[Name]>;
 type LocalFileDeclarationLimits = Readonly<Record<'maxFiles' | 'maxEntries' | 'maxPages' | 'maxAttempts' |
-  'maxListingBytes' | 'maxDurationMs' | 'maxPathBytes' | 'maxPageBytes', number>>;
+  'maxListingBytes' | 'maxDurationMs' | 'maxPathBytes' | 'maxPageBytes', number> & {maxListingPages?: number}>;
 type DeclarationViews = Readonly<{views: readonly Readonly<{resource: unknown; carrier_schema_cid: unknown}>[]}>;
 
 export function restoreDeclaration(call: DeclarationCall, connection: string, rootPath: string,
@@ -155,7 +155,8 @@ export function restoreDeclaration(call: DeclarationCall, connection: string, ro
     listing_schema_contract_cid:initial.views.find(view=>view.resource==='files')!.carrier_schema_cid,
     version_capability:{contract_cid:versionCid,required_nonnull:true},
     max_listing_items:limits.maxFiles,max_examined_items:limits.maxEntries,
-    max_listing_pages:limits.maxPages,max_request_attempts:limits.maxAttempts,
+    max_listing_pages:limits.maxListingPages??limits.maxPages,
+    max_request_attempts:limits.maxListingPages??limits.maxAttempts,
     max_listing_bytes:limits.maxListingBytes,max_listing_duration_ms:limits.maxDurationMs,
     maximum_path_length:limits.maxPathBytes}});
   views[1].facts_wire = canonical({file_content:{version:'actql-file-content/0.1',kind:'file_content',
