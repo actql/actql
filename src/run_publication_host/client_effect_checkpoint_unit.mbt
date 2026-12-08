@@ -30,18 +30,6 @@ pub fn client_effect_review_checkpoint_unit_definition_cid(
 }
 
 ///|
-/// Capture the current checked unit's exact identity with the private Review.
-/// The retained continuation binds this DATA before the Checkpoint is sealed.
-pub fn client_local_effect_review_unit_definition_cid(
-  allowed : ClientEffectAllowedRun,
-) -> Result[String, ClientEffectCheckpointBindingIssue] {
-  client_effect_allowed_unit_definition_cid(
-    allowed,
-    client_effect_compilation_unit_id(allowed.compilation),
-  )
-}
-
-///|
 fn client_effect_allowed_unit_definition_cid(
   allowed : ClientEffectAllowedRun,
   unit_id : String,

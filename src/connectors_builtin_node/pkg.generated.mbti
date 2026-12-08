@@ -134,6 +134,8 @@ pub fn client_cancellation_intent_cid(@run_publication_host.ClientCancellationId
 
 pub fn client_cancellation_operation_action(@run_publication_host.ClientCancellationIdentity, @run_publication_host.ClientCancellationIdentity, Bool, @run_publication.PublicationContract, Int32, Bool, Bool, Bool) -> Int32
 
+pub fn client_cancellation_read_retained_lookup(@run_publication_host.ClientCancellationIdentity, String, String?, String?, Int32, Bool) -> String?
+
 pub fn client_captured_content_generation_count(@run_publication.PublicationContract) -> Result[Int32, String]
 
 pub fn client_captured_content_generation_storage(@run_publication.PublicationContract, @run_publication.PublicationContract, String, Int32) -> Result[(String, String, String, Int64, FixedArray[(String, String, String, String)]), String]
@@ -378,11 +380,9 @@ pub fn client_node_local_debug_evidence_limits() -> (Int32, Int32, Int32)
 
 pub fn client_node_local_publication_store_matches_run(@run_publication_host.ClientLocalPublicationStoreOriginal, ClientNodeLocalJournalInstallation, @run_publication.PublicationContract, String, String, String, FixedArray[Double]) -> Bool
 
-pub fn client_node_lookup_control_operation(String, () -> Bool, (@canonical_json.CanonicalValue) -> Result[@run_publication.ControlOperationHistory, String], Int32, Int32, Int32) -> Result[String, String]
+pub fn client_node_lookup_control_operation(String, () -> Bool, NodeControlHistoryRead, (Int32) -> Unit, (Int64) -> Unit, Int32, Int32, Int32, Int32) -> Result[String, String]
 
 pub fn client_node_publication_write_error(ClientNodePublicationWriteIssue) -> @journal.HostError
-
-pub fn client_node_read_configured_control_history(@canonical_json.CanonicalValue, NodeControlHistoryRead, () -> Bool, (Int32) -> Unit, (Int64) -> Unit, Int32) -> Result[@run_publication.ControlOperationHistory, String]
 
 pub fn client_node_saved_run_lookup_unknown(@journal.HostError) -> @journal.HostError
 
@@ -397,6 +397,8 @@ pub fn client_node_values_ready_matches_reference(@run_publication_host.ClientLo
 pub fn client_node_values_ready_successor(@run_publication_host.ClientLocalNodeValuesReadyWrite) -> @run_publication_host.ClientSavedSubmissionSnapshot
 
 pub fn client_node_values_submission_originals(@run_publication_host.ClientLocalNodeValuesSubmission) -> (@run_publication_host.ClientSavedSubmissionSnapshot, Double, Double, (String, Double, Double)?, String, String, (String, String)?)
+
+pub fn client_node_wait_run(NodeWaitRequest, () -> @js_async.Promise[Bool], () -> NodeWaitPublication, () -> @js_async.Promise[NodeWaitState]) -> @js_async.Promise[NodeWaitOutcome]
 
 pub fn client_observe_journal_physical_read_stamp(@run_publication_host.ClientJournalPhysicalConnection, Double, Double, Double, Double, Double) -> Result[@run_publication_host.ClientJournalPhysicalReadStamp, Unit]
 
@@ -7970,7 +7972,7 @@ pub fn strategy_site_managed_candidate_fallback(Int32, FixedArray[Int32]) -> Int
 
 pub fn strategy_site_operation_available(@execution_site.SiteOperation) -> Bool
 
-pub fn strategy_site_plan_candidate(Int64?, Int64?, Bool, Bool, Bool, Int64?, FixedArray[Bool], FixedArray[Bool], FixedArray[Bool], FixedArray[Bool], FixedArray[Int64], FixedArray[Int64], FixedArray[Int64]) -> (Int32, Int64)
+pub fn strategy_site_plan_candidate(Int64?, Int64?, @execution_site.ExecutionSite, Int64, Int64, Bool, Bool, Int64?, FixedArray[Bool], FixedArray[Bool], FixedArray[Bool], FixedArray[Bool], FixedArray[Int64], FixedArray[Int64], FixedArray[Int64]) -> (Int32, Int64)
 
 pub fn strategy_site_prepare_holding_restoration(@execution_site.ExecutionSite, Int64) -> @execution_site.SiteHoldingRestoration?
 
@@ -8472,6 +8474,14 @@ pub type NodeSubmissionLookupData
 
 #external
 pub type NodeValuesSubmitData
+
+type NodeWaitOutcome
+
+type NodeWaitPublication
+
+type NodeWaitRequest
+
+type NodeWaitState
 
 type OriginalCredentialAuthenticationMaterial
 

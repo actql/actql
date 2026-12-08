@@ -11,6 +11,7 @@ struct CapturedDAG {
   outputs : Array[CommittedTaskOutput?]
   done : Array[Bool]
   lifetimes : Array[TaskLifetime]
+  mut effect_input_current : (() -> Bool)?
   mut effect_pin_admission : CapturedEffectPinAdmission?
   effect_dependency_outputs : Array[Bool]
   resources : Array[TaskRetention?]
@@ -1155,6 +1156,7 @@ fn open_checked_dag(
       retained_task == Some(task) || retained_tasks.contains(task)
     }),
     lifetimes,
+    effect_input_current: None,
     effect_pin_admission: None,
     effect_dependency_outputs: Array::make(count, false),
     resources,
@@ -2198,6 +2200,7 @@ pub fn captured_carrier_managed_task_output_matches(
 /// closing the caller-owned capture. In-flight asynchronous cleanup is separate.
 pub fn stop_captured_dag(run : CapturedDAG) -> Unit {
   run.stopped = true
+  run.effect_input_current = None
   clear_captured_task_activation(run)
   stop_captured_task_boundary_hooks(run)
   if run.running is Some((_, execution)) {

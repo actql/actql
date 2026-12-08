@@ -60,6 +60,8 @@ pub fn keyed_source_evidence_members(@sourceview_resolution.KeyedSourceFacts) ->
 
 pub fn measure_query_retention(@execution_relation.CapturedRows, @execution_relation.CompletedOutput, Bool, QueryRetentionLimits) -> Result[MeasuredQueryRows, QueryRetentionIssue]
 
+pub fn[Q] plan_named_acquisition(@connector_sdk.CapabilityRegistry, Q, Array[AcquisitionCandidate[Q]], Array[String], Array[String], Array[String]?, Int32) -> Result[AcquisitionSelection[Q], QueryPlanningIssue]
+
 pub fn prepare_query_material(@execution_query.QuerySequence, QueryMaterialLimits) -> Result[QueryMaterial, QueryMaterialIssue]
 
 pub fn prepare_query_requirement(QueryMaterial, @pipeline_check_context.ProgramSourceIdentity, QueryLogicalGuards, QueryMaterialLimits) -> Result[QueryRequirement, QueryRequirementIssue]
