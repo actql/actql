@@ -10,6 +10,16 @@ import {LOCAL_FILES_DEFAULT_LIMITS} from '../connectors/local/host/installed-pro
 
 const limits={maxFiles:1000,maxPages:64,maxPageBytes:1048576,maxDurationMs:30000};
 
+test('ordinary FILES counts complete serialized items against the byte budget', () => {
+  const item = {resource:'', version:'', name:'', path:'', size:'0', modified_time:'',
+    media_type:'', size_bytes:0, modified_at:''};
+  const itemBytes = Buffer.byteLength(JSON.stringify(item));
+  const {maxFiles, maxListingBytes} = LOCAL_FILES_DEFAULT_LIMITS;
+  assert(maxFiles * itemBytes <= maxListingBytes);
+  assert((maxFiles + 1) * itemBytes > maxListingBytes);
+  assert(maxFiles > limits.maxFiles);
+});
+
 test('ordinary Local finite lookup policy covers declared keys and pages without claiming capacity or retries',()=>{
   const value=localFilesLookupExecutionPolicy([limits]);
   assert.deepEqual(value,{version:'actql-lookup-execution-policy/0.1',

@@ -141,16 +141,26 @@ const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(canonica
 const positive = (value: number) => Number.isSafeInteger(value) && value > 0 && value <= 2147483647;
 const text = (value: unknown, maximum: number): value is string => typeof value === 'string' && value.length > 0 &&
   value.isWellFormed() && !value.includes('\0') && Buffer.byteLength(value) <= maximum;
+function localFileListingItem(resource: unknown, version: string, path: string, size: bigint,
+  modified: string, mediaType: string) {
+  return {resource, version, name:path, path, size:String(size), modified_time:modified,
+    media_type:mediaType, size_bytes:size<=BigInt(Number.MAX_SAFE_INTEGER)?Number(size):null,
+    modified_at:modified};
+}
+
 // Selected service ceilings only. The Host must still admit the same actual
 // Source/Compute parent and retain physical children before covered work.
 // These do not select a numerical release profile or authorize file access.
 const maxListingBytes = 16_777_216;
 const minimumListingPageBytes = Buffer.byteLength('{"items":[],"request_token":"","next_token":""}');
+// Quote each emitted item from the same layout as the paged wire. Empty
+// strings and a zero-size file give a lower bound regardless of file names,
+// version mode, metadata, and JSON escaping.
+const minimumListingItemBytes = Buffer.byteLength(JSON.stringify(localFileListingItem('', '', '', 0n, '', '')));
 export const LOCAL_FILES_DEFAULT_LIMITS=Object.freeze({
-  // Nonempty directory names consume the scan byte budget. Emitted items
-  // consume at least object braces and a delimiter in the listing wire.
+  // Each nonempty directory name also consumes part of the scan byte budget.
   maxEntries:maxListingBytes,maxDepth:32,maxPathBytes:4096,
-  maxFiles:Math.floor(maxListingBytes / 3),maxFileBytes:16777216,maxReadBytes:67108864,
+  maxFiles:Math.floor(maxListingBytes / minimumListingItemBytes),maxFileBytes:16777216,maxReadBytes:67108864,
   maxPages:64,maxPageBytes:1048576,maxPageRows:256,maxAttempts:64,
   maxDurationMs:30000,maxListingBytes,
   maxListingPages:Math.floor(maxListingBytes / minimumListingPageBytes),
@@ -676,10 +686,8 @@ export async function installPreparedProjectLocalFiles({moon,preparation,sourceM
               async onFile(file){
               const timestamp=moon.clientProgramLocalFileTimestamp(file.metadata.modifiedSeconds,Number(file.metadata.modifiedNanos));
               if(typeof timestamp!=='string')fail('LocalFileTimestampUnavailable');
-              const item={resource:resourceFor(file.path),version:file.version,name:file.path,path:file.path,
-                size:String(file.metadata.size),modified_time:timestamp,media_type:mime(file.path),
-                size_bytes:file.metadata.size<=BigInt(Number.MAX_SAFE_INTEGER)?Number(file.metadata.size):null,
-                modified_at:timestamp};
+              const item=localFileListingItem(resourceFor(file.path),file.version,file.path,
+                file.metadata.size,timestamp,mime(file.path));
               const candidate=[...items,item];
               if(Buffer.byteLength(JSON.stringify({items:candidate,request_token:token??null,next_token:String(page+1)}))>
                   entry.limits.maxPageBytes){if(items.length===0)fail('LocalFilesPageBytesLimit');await flush(false);}
