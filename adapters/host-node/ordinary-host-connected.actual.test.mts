@@ -1135,6 +1135,17 @@ test('ordinary actual Mock Host runs original Quickstart INFER without applying 
     ]);
     const original: MockData = JSON.parse(await readFile('mock/data.json', 'utf8'));
     assert.deepEqual(original.salesforce.Account.rows.map(row => row.Churn_Risk__c), ['low', 'medium']);
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const database = new DatabaseSync(join('.actql', stateDirectory, journalDatabaseFile), {readOnly: true});
+    try {
+      const count = database.prepare('SELECT count(*) AS n FROM actql_records WHERE namespace = ?');
+      assert.equal(count.get('client_model_call_scopes')?.n, 1);
+      assert.equal(count.get('client_model_call_originals')?.n, 2);
+      assert.equal(count.get('client_model_call_settlements')?.n, 2);
+    } finally {
+      database.close();
+    }
+    await assert.rejects(stat(join('.actql', 'checkpoints', 'journal')), {code: 'ENOENT'});
   } catch (error) {
     primaryFailure = error;
     throw error;

@@ -40,6 +40,25 @@ type Installation = Readonly<{
   now(): number;
 }>;
 
+export async function openInstalledModelAuthorization(
+  {account, gate, principal}: Pick<Installation, 'account' | 'gate' | 'principal'>,
+  {scopeCid, tuple}: Pick<ModelAuthorization, 'scopeCid' | 'tuple'>, deferral?: Deferral,
+) {
+  const model = await createLocalAuthorizationGate({...account, principal,
+    requiredClaims: ['invocation_scope_approved'], deferral});
+  if (model.configurationCid !== gate.configurationCid || model.contextCid !== gate.contextCid) {
+    model.close();
+    fail('ModelCheckpointConfigurationChanged');
+  }
+  return Object.freeze({scopeCid, configurationCid: model.configurationCid, contextCid: model.contextCid,
+    authorize: (options?: Parameters<Gate['authorize']>[2]) => model.authorize('activation', tuple,
+      {...options, subjectCid: scopeCid}),
+    resume: (options?: Parameters<Gate['resume']>[2]) => model.resume('activation', tuple,
+      {...options, subjectCid: scopeCid}),
+    close: model.close, cleanup: model.cleanup, cleanupPending: model.cleanupPending,
+  });
+}
+
 // Model activation owns its fixed approval subject independently of the
 // installed Journal and the physical custody of its review and continuation.
 export function bindInstalledModelAuthorization({account, gate, principal, contractControl, evidence,
@@ -74,9 +93,9 @@ export function bindInstalledModelAuthorization({account, gate, principal, contr
     }
     const port = !attachImmediate ? journalPort : {...journalPort,
       persistCheckpoint: (checkpoint: Parameters<Journal['attachModelCallSetCheckpoint']>[0]) => journalPort.attachModelCallSetCheckpoint!(checkpoint)};
-    const model = await createLocalAuthorizationGate({...account, principal, requiredClaims: ['invocation_scope_approved'],
-      answeringAuthorities: account.answeringAuthorities ?? authorities.map(item => item.reviewerId),
-      deferral: {journal: port as JournalPort & Deferral['journal'], authorities, binding,
+    return openInstalledModelAuthorization({gate, principal,
+      account: {...account, answeringAuthorities: account.answeringAuthorities ?? authorities.map(item => item.reviewerId)}},
+      {scopeCid, tuple}, {journal: port as JournalPort & Deferral['journal'], authorities, binding,
         async describe(view) {
           if (view.boundary !== 'activation' || view.tuple.operation !== 'infer' ||
               view.subject.subject_cid !== scopeCid) {
@@ -115,21 +134,6 @@ export function bindInstalledModelAuthorization({account, gate, principal, contr
               expires_at: new Date(created + checkpointTtlMs).toISOString(),
             }};
         },
-      }});
-    if (model.configurationCid !== gate.configurationCid ||
-        model.contextCid !== gate.contextCid) {
-      model.close();
-      fail('ModelCheckpointConfigurationChanged');
-    }
-    return Object.freeze({scopeCid, configurationCid: model.configurationCid,
-      contextCid: model.contextCid,
-      authorize: (options?: Parameters<Gate['authorize']>[2]) => model.authorize('activation', tuple,
-        {...options, subjectCid: scopeCid}),
-      resume: (options?: Parameters<Gate['resume']>[2]) => model.resume('activation', tuple,
-        {...options, subjectCid: scopeCid}),
-      close: () => model.close(),
-      cleanup: () => model.cleanup(),
-      cleanupPending: () => model.cleanupPending(),
-    });
+      });
   };
 }

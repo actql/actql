@@ -11,9 +11,10 @@ import {checkCapturedInventory, MAX_MODEL_INPUT_BYTES} from
   './installed-model-input-custody.mjs';
 import {createInstalledModelContinuationCustody, entryIdentity, fail, limits, same, scopeKeys, select} from
   './installed-model-continuation-custody.mjs';
+import type {ModelCallObservationJournal} from './installed-model-continuation-custody.mjs';
 import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 import {withPreparedInferEvidence} from './infer-evaluation-evidence.mjs';
-import {createNodeInferEntryPersistence, type ModelCallEntryJournal} from './infer-entry-persistence.mjs';
+import {createNodeInferEntryPersistence, type ModelCallEntryJournal, type ModelCallReceipt} from './infer-entry-persistence.mjs';
 import {bindNodeModelWaitingDecision, bindNodeModelWaitingCheckpointScope,
   type bindNodeModelWaitingCheckpoint} from './model-checkpoint-waiting-journal.mjs';
 import {createInferPhysicalObservation} from './infer-physical-observation.mjs';
@@ -27,7 +28,7 @@ import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import type {installHostRunAcceptance} from './client-checkpoints.mjs';
 import type {createLocalAuthorizationGate} from './local-account-config.mjs';
 import type {openNodeInferOperation} from './infer-operation.mjs';
-import type {NodeModelRunEvidence} from './model-entry-journal.mjs';
+import type {NodeModelRunEvidence, readNodeModelScopes} from './model-entry-journal.mjs';
 import type {PersistOriginalModelSettlement} from './infer-capture-custody.mjs';
 
 type Custody = ReturnType<typeof createInstalledModelContinuationCustody>;
@@ -57,7 +58,7 @@ type Runtime = CustodyPorts['moon'] & PreparedEvidence['moon'] & RawTransport['m
   clientProgramInferOriginalCurrentStateMatchCurrent?: unknown;
   clientProgramRetireInferOriginalCurrentStateMatch?: unknown;
 }>;
-type Store = CustodyPorts['store'] & RawTransport['store'];
+type Store = NonNullable<CustodyPorts['store']> & RawTransport['store'];
 type RunDefinition = Parameters<Control['checkCheckedClientInferOriginalParkedStorageOrigin']>[1] &
   Readonly<{identity: string; wire: string}>;
 type Compiled = Parameters<Control['issueCheckedClientInferRawCapturePolicy']>[0] &
@@ -69,8 +70,7 @@ type Receipt = Parameters<Custody['retain']>[1];
 type Originals = Snapshot['originals'] & Readonly<{fixedInputReceiptWire: string}>;
 type Inventory = ReturnType<Custody['admittedInventory']>;
 type SourceInventory = Parameters<Custody['prime']>[0] & Readonly<{originals: Originals}>;
-type ModelSlot = ReturnType<Journal['readModelCalls']>['slots'][number];
-type Entry = ModelSlot['attempts'][number];
+type Entry = Omit<ModelCallReceipt, 'state'>;
 type OpaqueEntryOriginal = Parameters<Parameters<Operation['bindModelDispatch']>[4]['enterCall']>[0];
 type EntryOriginal = Readonly<{entry: object; slot: number; callWire: string; attemptWire: string; authorityWire: string}>;
 type ImmediateInput = NonNullable<Parameters<Journal['enterImmediateModelCall']>[1]>;
@@ -105,19 +105,36 @@ type ModelJournalPort = NonNullable<Parameters<InstalledModelCheckpoint['modelAu
 type ModelContinuationJournalPort = ModelJournalPort & Pick<Journal, 'admitResume'> & Readonly<{
   modelWaitingCheckpoint?: ReturnType<typeof bindNodeModelWaitingCheckpoint>;
 }>;
-type ModelCallJournal = ModelCallEntryJournal & Pick<Journal,
-  'readModelCalls' | 'observeImmediateModelCall' | 'observeResumedCall'>;
-type SelectedModelContinuationJournalPort = ModelContinuationJournalPort &
+type ModelCallState = Awaited<ReturnType<ModelCallObservationJournal['observeImmediateModelCall']>>['state'];
+type CallView = Readonly<{checkpointCid: string | null; slots: readonly Readonly<{
+  ordinal: number; slotCid: string; state: ModelCallState;
+  attempts: readonly (Entry & Readonly<{
+    settlement?: Readonly<{evidence?: Readonly<{model_capture_bundle?: Readonly<{cid: string}>}>}> | null;
+  }>)[];
+}>[]}>;
+export type ModelCallJournal = ModelCallEntryJournal & ModelCallObservationJournal & Readonly<{
+  readModelCalls(identity: Inventory): CallView;
+}>;
+type SelectedModelContinuationJournalPort =
   Pick<CheckpointInstallation, 'retainModelInput'> & Readonly<{calls: ModelCallJournal; runEvidence?: NodeModelRunEvidence;
+    modelWaitingCheckpoint?: ReturnType<typeof bindNodeModelWaitingCheckpoint>;
+    checkpoint?: ModelContinuationJournalPort;
+    unresolved(): boolean;
+    readBundle?(entry: Entry, beforeRead?: (bytes: number) => void): Promise<Readonly<{
+      wire: string; cid: string; count: number;
+    }> | undefined>;
     persistOriginalSettlement?: PersistOriginalModelSettlement}>;
-export type SelectNodeModelJournal = (original: Readonly<{
+export type SelectNodeModelJournal = ((original: Readonly<{
   plan: Plan;
   preparedCallSet: object;
   boundScope: object;
   scope: ReturnType<Control['admitRunEvidence']>;
   review: ReturnType<Control['admitRunEvidence']>;
   coversCapturedInputWorkspace(bytes: bigint): boolean;
-}>) => SelectedModelContinuationJournalPort;
+}>) => SelectedModelContinuationJournalPort) & Readonly<{
+  readRunScopes(): ReturnType<typeof readNodeModelScopes>;
+  unresolved(): boolean;
+}>;
 type OpenOptions = Readonly<{
   operation: Operation; preparedCallSet: object; plan: Plan; selected: Selected; principalId: string;
   declaredResults: readonly string[]; submission: unknown; signal?: AbortSignal;
@@ -155,11 +172,11 @@ type CheckpointInstallation = CheckpointCustody & ModelActivation & Readonly<{
   retireOriginalModelStateSavedObservation(observation: StateObservation): void;
 }>;
 type Inputs = Omit<CustodyPorts, 'moon' | 'control' | 'store' | 'runtime' | 'getCheckpoints' | 'observeDiagnostic'> & Readonly<{
-  moon: Runtime; control: Control; store: Store; now(): string;
+  moon: Runtime; control: Control; now(): string;
   observe?: unknown; observation?: PhysicalObservation; inferEvidence?: PreparedEvidence['configuration'];
 }> & (
-  | Readonly<{getCheckpoints(): CheckpointInstallation | undefined; modelActivation?: undefined}>
-  | Readonly<{getCheckpoints?: undefined; modelActivation: ModelActivation & Readonly<{assertCurrent(): void}>}>
+  | Readonly<{store: Store; getCheckpoints(): CheckpointInstallation | undefined; modelActivation?: undefined}>
+  | Readonly<{store?: undefined; getCheckpoints?: undefined; modelActivation: ModelActivation & Readonly<{assertCurrent(): void}>}>
 );
 type Owner = {
   operation: Operation; preparedCallSet: object; available: boolean; pending?: EntryOriginal; decision?: Decision;
@@ -189,7 +206,7 @@ type RawBinding = {
   originalsFlight?: Promise<void>; originalsPending: boolean;
   readCleanup?: CleanupHandle; readCleanupFlight?: Promise<unknown>;
 };
-type UnreconciledEntry = Readonly<{entry: Entry; historical: ReturnType<Journal['readModelAttemptOriginals']>}>;
+type UnreconciledEntry = Readonly<{entry: Entry; historical: ReturnType<ModelCallJournal['readModelAttemptOriginals']>}>;
 type StoredSettlement = Parameters<NonNullable<Parameters<Custody['readSettled']>[1]>>[0];
 type EvidenceRole = keyof StoredSettlement['bodies'];
 type CapturedFacts = Omit<ReturnType<Operation['preparedFacts']>, 'providerId' | 'modelTaskCid' | 'unitId' | 'callScopeSnapshotWire'> &
@@ -313,10 +330,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
           operation.coversOriginalCapturedInputWorkspace(preparedCallSet, bytes)}));
       assertActivationCurrent();
       if (typeof selected?.retainModelInput !== 'function' ||
-          typeof selected.persistCheckpoint !== 'function' ||
-          typeof selected.submitResolution !== 'function' ||
-          typeof selected.admitResume !== 'function' ||
-          selected.modelWaitingCheckpoint === undefined ||
+          selected.modelWaitingCheckpoint !== undefined &&
           !bindNodeModelWaitingCheckpointScope(selected.modelWaitingCheckpoint, bound)) {
         fail('InstalledModelJournalRequired');
       }
@@ -429,7 +443,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
     if (selectModelJournal !== undefined && selectedOriginal === undefined) {
       selectedOriginal = selectOriginalJournal(originalSlots);
     }
-    const selectedJournal = selectedOriginal ?? journalPort;
+    const selectedJournal = selectedOriginal?.checkpoint ?? journalPort;
     const callJournal: ModelCallJournal = selectedOriginal?.calls ?? originalCheckpoint().journal;
     const observeCall = (entry: Entry) => {
       assertActivationCurrent();
@@ -600,7 +614,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       rawBinding.originalsPending = true;
       rawBinding.originalsFlight = (async () => {
         try {
-          await store.confirmModelRawCaptureOriginals(originals, storeAuthorityCid);
+          await store!.confirmModelRawCaptureOriginals(originals, storeAuthorityCid);
           rawOriginalsCurrent();
         } catch (error) {
           const handle = (error as Readonly<{cleanupHandle?: CleanupHandle}> | null | undefined)?.cleanupHandle;
@@ -1028,7 +1042,8 @@ export async function installNodeModelContinuation({moon, control, store, storeA
           async readBundle(slot: number, beforeRead?: (bytes: number) => void) {
             if (!owner.available || !token.available) fail('ModelContinuationClosed');
             const call = calls[slot];
-            if (call?.state !== 'SavedSuccess' || call.captureBundleCid === undefined) return undefined;
+            if (call?.state !== 'SavedSuccess' || call.entry === undefined || call.captureBundleCid === undefined) return undefined;
+            if (selectedOriginal?.readBundle !== undefined) return selectedOriginal.readBundle(call.entry, beforeRead);
             const historical = callJournal.readModelAttemptOriginals(call.entry);
             let stored: StoredSettlement | undefined;
             await readSettled({originals: originals as Originals, entry: call.entry,
@@ -1075,7 +1090,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
           : await gate!.resume({signal, resumption: {claim: {checkpointCid: existing!.checkpointCid!, claim}}});
         assertActivationCurrent();
         if (decision.action === 'waiting') {
-          const waiting = selectedJournal?.modelWaitingCheckpoint;
+          const waiting = selectedOriginal?.modelWaitingCheckpoint ?? selectedJournal?.modelWaitingCheckpoint;
           if (waiting !== undefined) {
             if (decision.checkpoint === undefined) fail('InstalledInferWaitingNotCommitted');
             bindNodeModelWaitingDecision(decision.checkpoint, waiting);
@@ -1187,7 +1202,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
                   observeAccount: selected.observeAccount, observeAt: now});
               // Use this continuation's actual selected Store, not a Provider
               // supplied CID, replacement Store or another retention Owner.
-              const persistence = createModelRawTransportPersistenceFactory({store, moon, operation,
+              const persistence = createModelRawTransportPersistenceFactory({store: store!, moon, operation,
                 registration, notify: (operation.ioNotification?.notify)!,
                 retainHolding(value) {
                   if (!rawBinding.holdings!.includes(value)) rawBinding.holdings!.push(value);
@@ -1257,8 +1272,13 @@ export async function installNodeModelContinuation({moon, control, store, storeA
     capturedContentBinding: (token: Token, runDefinitionCid: string) =>
       ownedInput(token, runDefinitionCid).capturedContentBinding,
     retire: (record: Pick<SourceInventory, 'originals'>) => retireReceipt(record.originals.fixedInputReceiptWire),
-    discover: (runId: string) => checkpoints().journal.discoverModelCallSets({runId, limit: 100}) as readonly SourceInventory[],
-    unresolved: (runId: string) => checkpoints().journal.hasUnresolvedModelCalls(runId),
+    discover(runId: string, selected?: SelectNodeModelJournal): readonly SourceInventory[] {
+      if (modelActivation === undefined) return checkpoints().journal.discoverModelCallSets({runId, limit: 100}) as readonly SourceInventory[];
+      if (selected === undefined || selected.readRunScopes().length !== 0) fail('InstalledModelOriginalInventoryUnavailable');
+      return [];
+    },
+    unresolved: (runId: string, selected?: SelectNodeModelJournal) =>
+      selected === undefined ? checkpoints().journal.hasUnresolvedModelCalls(runId) : selected.unresolved(),
     state: (identity: Parameters<Journal['readModelCalls']>[0]) => checkpoints().journal.readModelCalls(identity),
     savedScope(plan: Plan, preparedProgram: unknown, selected: Selected, token: Token) {
       const snapshot = ownedInput(token, plan.runDefinition.identity);

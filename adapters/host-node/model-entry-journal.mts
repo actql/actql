@@ -4,7 +4,8 @@ import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import type {NodeValuesJournal} from './client-values-journal-bootstrap.mjs';
-import {createInferEntryPersistenceGate} from './infer-entry-persistence.mjs';
+import {createInferEntryPersistenceGate, type ModelCallReceipt} from './infer-entry-persistence.mjs';
+import type {ModelCallJournal, SelectNodeModelJournal} from './installed-model-continuation.mjs';
 
 type Journal = Pick<NodeValuesJournal, 'scopedFacts'>;
 type Run = Readonly<{
@@ -75,6 +76,8 @@ type Runtime = Readonly<{
     run: CapturedInputOriginal, storage: EvidenceStorage, observation: unknown, invocation: unknown): object;
   clientNodeModelJournalOriginal(first: object): unknown;
   clientReadNodeModelScopes(journal: Journal['scopedFacts'], definitionCid: string, fund: Run['fundBody']): object;
+  clientProgramInferCaptureExportIdentity(exporter: object): string | undefined;
+  clientProgramReleaseInferCaptureBundle(bundle: object): void;
 }>;
 
 function receive<Value>(returned: unknown): Value {
@@ -194,6 +197,105 @@ export function bindNodeModelEntryJournal(moon: unknown, {scopedFacts}: Journal,
         scopedFacts, original, preparedCallSet, publisher, slot, evidence, raw))) as SavedModelCall | undefined;
     },
   });
+}
+
+type SelectedCalls = Pick<ReturnType<SelectNodeModelJournal>, 'calls' | 'persistOriginalSettlement' | 'readBundle' | 'unresolved'>;
+
+export function bindNodeModelContinuationCalls(moon: unknown, journal: Journal, run: Run,
+  preparedCallSet: object, publisher: object, scopeCid: string, withEvidence: NodeModelEvidenceLoan,
+  fundEvidence: EvidenceStorage['fund'], fundIndex: Run['fundEntry']): SelectedCalls {
+  const runtime = moon as Runtime;
+  const bound = bindNodeModelEntryJournal(moon, journal, run);
+  type Entry = ReturnType<ModelCallJournal['readModelAttemptOriginals']>;
+  const entries = new Map<number, {
+    saved: Entry;
+    write: ReturnType<typeof bound.entryWrite>;
+    admitted: boolean;
+    settlement?: {state: SavedModelSettlement; bundleCid: string};
+  }>();
+  const unavailable = () => new Error('ModelCallEntryJournalOriginalUnavailable');
+  function original(reference: Parameters<ModelCallJournal['readModelAttemptOriginals']>[0]) {
+    const selected = entries.get(reference.ordinal);
+    if (selected?.admitted !== true || selected.saved.entry.attemptCid !== reference.attemptCid ||
+        selected.saved.entry.scopeCid !== reference.scopeCid) throw unavailable();
+    return selected;
+  }
+  function enter(reference: Parameters<ModelCallJournal['enterImmediateModelCall']>[0],
+      entry: object, provenance: ModelCallReceipt['provenance']): ModelCallReceipt {
+    if (reference.scopeCid !== scopeCid) throw unavailable();
+    const {attemptWire, authorityWire, ...identity} = reference;
+    const receipt = Object.freeze({...identity, provenance, state: 'EnteredUnknown'} as const);
+    const write = bound.entryWrite(entry, preparedCallSet);
+    const selected = {write, saved: {entry: receipt, attemptWire, authorityWire}, admitted: false};
+    entries.set(receipt.ordinal, selected);
+    write.save();
+    selected.admitted = true;
+    return receipt;
+  }
+  const observe = (reference: Parameters<ModelCallJournal['observeImmediateModelCall']>[0]) =>
+    ({state: original(reference).settlement?.state ?? 'EnteredUnknown'} as const);
+  return Object.freeze({
+    calls: Object.freeze({
+      enterImmediateModelCall: (reference, _decision, entry) => enter(reference, entry, 'immediate'),
+      enterResumedCall: (_claim, reference, entry) => enter(reference, entry, 'deferred'),
+      readModelAttemptOriginals: reference => original(reference).saved,
+      observeImmediateModelCall: observe,
+      observeResumedCall: observe,
+      readModelCalls({scopeCid: selectedScope, checkpointCid, slots}) {
+        if (selectedScope !== scopeCid) throw unavailable();
+        return {checkpointCid: checkpointCid ?? null, slots: slots.map(({ordinal, slotCid}) => {
+          const selected = entries.get(ordinal);
+          if (selected?.admitted !== true) return {ordinal, slotCid, state: 'Unsent' as const, attempts: []};
+          const settlement = selected.settlement;
+          return {ordinal, slotCid, state: settlement?.state ?? 'EnteredUnknown', attempts: [
+            {...selected.saved.entry, settlement: settlement === undefined ? undefined
+              : {evidence: {model_capture_bundle: {cid: settlement.bundleCid}}}},
+          ]};
+        })};
+      },
+    } satisfies ModelCallJournal),
+    async persistOriginalSettlement(operation, receipt, capture) {
+      const selected = original(receipt);
+      if (selected.settlement !== undefined) return selected.settlement;
+      const exporter = capture.exporter as object;
+      const bundleCid = runtime.clientProgramInferCaptureExportIdentity(exporter);
+      if (bundleCid === undefined) throw unavailable();
+      const state = await withEvidence(storage =>
+        operation.withCurrentModelSettlement(capture.settlement, active => selected.write.settlement(
+          active, publisher, {exporter, wire: capture.wire}, fundIndex, {...storage, fund: fundEvidence}).save()));
+      return selected.settlement = {state, bundleCid};
+    },
+    readBundle(receipt, beforeRead) {
+      const known = original(receipt).settlement;
+      return withEvidence(storage => {
+        const read = bound.readSlot(preparedCallSet, publisher, receipt.ordinal, {...storage,
+          fund(bytes) {
+            beforeRead?.(Number(bytes));
+            return fundEvidence(bytes);
+          }});
+        const settlement = read?.settlement;
+        if (settlement === undefined) throw unavailable();
+        try {
+          if (settlement.bundle_cid !== known?.bundleCid || settlement.state !== known.state) throw unavailable();
+          return {wire: settlement.bundle_wire, cid: settlement.bundle_cid, count: 1};
+        } finally {
+          runtime.clientProgramReleaseInferCaptureBundle(settlement.bundle);
+        }
+      });
+    },
+    unresolved() {
+      for (const [ordinal, entry] of entries) {
+        if (entry.settlement !== undefined) continue;
+        if (entry.admitted) return true;
+        try {
+          if (entry.write.observeCommitted() || bound.readEntry(preparedCallSet, ordinal) !== undefined) return true;
+        } catch {
+          return true;
+        }
+      }
+      return false;
+    },
+  } satisfies SelectedCalls);
 }
 
 // The existing one-shot gate is given only the original known acknowledgement.

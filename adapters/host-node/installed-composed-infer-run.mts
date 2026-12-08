@@ -7,6 +7,7 @@ import {withLocalExecutionPauseHandler} from '../local-node/retained-store.mjs';
 import {openNodeComposedInferProvider, startCompleteInferObservation,
   fundedInferCaptureInventoryCount, originalInferEvidenceCopyFunding} from './infer-operation.mjs';
 import {openNodeInferCaptureCustody} from './infer-capture-custody.mjs';
+import type {ModelEvidenceLimit} from './infer-capture-custody.mjs';
 import {inferTaskPublicationPlan} from './local-values-plan.mjs';
 import {preparePrivatePublicationHolding} from '../host-common/private-publication-holding.mjs';
 import {publishCompletedEffectFreeRun} from '../host-common/completed-run-publication.mjs';
@@ -48,7 +49,7 @@ type AdmittedPublication = Publication & Readonly<{
   plan: Publication['plan'] & Omit<Completion, 'execution' | 'store' | 'control' | 'signal'>;
 }>;
 type Plan = PublicationInputs['admitted'] & Readonly<{requestIdentity: unknown}>;
-type Store = Completion['store'] & CaptureOptions['store'];
+type Store = Completion['store'] & Parameters<typeof preparePrivatePublicationHolding>[0] & ModelEvidenceLimit;
 type Execution = Awaited<ReturnType<typeof runCapturedInternalStrategy>>;
 type ExecutionOwner = Omit<Execution, 'close'> & Readonly<{close(): Awaitable<void | false> | undefined}>;
 type PreflightCleanup = Parameters<NonNullable<NonNullable<
@@ -105,15 +106,18 @@ type ModelEntry = NonNullable<ReturnType<Evaluation['entry']>> &
   NonNullable<ReturnType<CaptureJournal['entry']>>;
 type ModelContinuation = Omit<Evaluation, 'entry'> & Omit<CaptureJournal, 'entry'> & Readonly<{
     entry(slot: number): ModelEntry | undefined; hasResponseReconciliation: boolean;
-    authorize(): Awaitable<Readonly<{status: 'dispatch'} | {status: 'waiting_checkpoint'; checkpoint: object | undefined}>>;
+    authorize(): Awaitable<Readonly<{status: 'dispatch'} | {
+      status: 'waiting_checkpoint'; checkpoint: Readonly<{checkpointCid: string}> | undefined;
+    }>>;
     close(): Awaitable<boolean | void>; cleanup(): Awaitable<boolean | void>; cleanupPending(): boolean;
   }>;
 type ModelController = Readonly<{
-  discover(runId: string): readonly RecordOriginal[];
+  discover(runId: string, selected?: ContinuationOpen['selectModelJournal']): readonly RecordOriginal[];
   prime(record: RecordOriginal): Awaitable<SavedToken>; release(token: SavedToken): void;
   state(original: Address): Readonly<{slots: ReturnType<NonNullable<RestoredInput['sendSlots']>>}>;
   savedScope(plan: Plan, prepared: unknown, selected: Selection, token: ModelToken): unknown;
-  open(input: OpenModel): Awaitable<ModelContinuation>; unresolved(runId: string): boolean;
+  open(input: OpenModel): Awaitable<ModelContinuation>;
+  unresolved(runId: string, selected?: ContinuationOpen['selectModelJournal']): boolean;
 }>;
 type Child = {
   selection: Selection; originalPreparation: Original | undefined; record?: RecordOriginal;
@@ -148,7 +152,7 @@ type Moon = ProviderInput['moon'] & CaptureOptions['moon'] & Projection['moon'] 
   }>;
 type Options = Pick<ContinuationOpen, 'selectModelJournal'> & Readonly<{
   moon: Moon; control: Control; preparedProgram: unknown; plan: Plan; selected: Selected;
-  store: Store; principalId: string; signal: AbortSignal; acquiredInfer?: Acquired; replay?: boolean;
+  store: Store | ModelEvidenceLimit; principalId: string; signal: AbortSignal; acquiredInfer?: Acquired; replay?: boolean;
   retainExecution(owner: Readonly<{close(): Promise<boolean>; cleanup(): Promise<boolean>; cleanupPending(): boolean}>): void;
   beginPhysicalWork(): void; submission?: unknown; existingModel?: RecordOriginal; modelClaim?: ContinuationOpen['claim'];
   assertCurrent?(): void; modelController?: ModelController; inferEvidence?: Projection['configuration'];
@@ -177,7 +181,7 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
     throw new Error('InstalledComposedInferInputUnavailable');
   }
   const runId = (JSON.parse(plan.runDefinition.wire) as {run_id: string}).run_id;
-  const records = modelController.discover(runId);
+  const records = modelController.discover(runId, selectModelJournal);
   if (replay && records.length === 0 || existingModel !== undefined &&
       !records.some(record => record.inventory.scopeCid === existingModel.inventory.scopeCid)) {
     throw new Error('InstalledComposedInferOriginalInventoryMissing');
@@ -644,7 +648,8 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
       }} : undefined);
   pendingSetup = undefined;
   if (execution.status === 'host-tasks-waiting') {
-    return Object.freeze({status: 'waiting_checkpoint', checkpoint: execution.checkpoint});
+    const checkpoint = execution.checkpoint as Readonly<{checkpointCid: string}> | undefined;
+    return Object.freeze({status: 'waiting_checkpoint', checkpoint});
   }
   if (execution.status !== 'host-tasks-completed') {
     const failed = children.find(child => child.component!.hasFailure?.() === true ||
@@ -675,7 +680,7 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
       if (failed !== undefined) throw componentFailure;
       throw retirementFailure;
     }
-    if (retirementPending || modelController.unresolved(runId)) {
+    if (retirementPending || modelController.unresolved(runId, selectModelJournal)) {
       // A partial Run has no complete ObservationSet or Named Result. Reuse
       // authenticated individual Store originals without inventing either.
       for (const child of children) {
@@ -724,6 +729,7 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
     assertCurrent();
     await retainCompletionEvidence(); retainCompletionEvidence = undefined;
   } else {
+    if (!('putPublicationContract' in store)) throw new Error('ModelEvidenceHoldingUnavailable');
     for (const original of [publication.observation, publication.invocation]) {
       const holding = preparePrivatePublicationHolding(store, {name: original.name, wire: original.wire,
         semanticCid: original.identity,
@@ -741,6 +747,7 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
   // The completed strategy's checked publication inventory is required by
   // the existing publication admission (validateOptions).
   if (completeModelPublication === undefined) {
+    if (!('putPublicationContract' in store)) throw new Error('ModelPublicationOriginalUnavailable');
     await publishCompletedEffectFreeRun({...publication.plan, execution: execution as Execution & Completion['execution'],
       store, control, signal});
   } else {

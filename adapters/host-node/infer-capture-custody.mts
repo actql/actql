@@ -14,9 +14,8 @@ import {preparePrivatePublicationHolding} from
 type Awaitable<Value> = Value | PromiseLike<Value>;
 type Holding = ReturnType<typeof preparePrivatePublicationHolding>;
 type HoldingName = Extract<Parameters<typeof preparePrivatePublicationHolding>[1], {contentCid?: never}>['name'];
-type Store = Parameters<typeof preparePrivatePublicationHolding>[0] & Readonly<{
-  privateEvidenceWireLimit?(): number;
-}>;
+export type ModelEvidenceLimit = Readonly<{privateEvidenceWireLimit?(): number}>;
+type Store = ModelEvidenceLimit & Parameters<typeof preparePrivatePublicationHolding>[0];
 type Evidence = Readonly<{wire: string; identity: string}>;
 type HoldingControl = ReturnType<typeof runtimeCore>['publicationControl'];
 type ModelEntry = Parameters<HoldingControl['modelScopedPrivateHoldingCid']>[2] &
@@ -72,7 +71,7 @@ type PublicationFor<Value extends Publication> = (values: Readonly<{
 }>) => Awaitable<Value>;
 type CustodyOptions<Value extends Publication> = Readonly<{
   moon: Runtime; control: Control; operation: Operation; plan: Readonly<{runDefinition: unknown}>;
-  store: Store; storeAuthorityCid: string; sourceEvidence?: readonly Evidence[];
+  store: Store | ModelEvidenceLimit; storeAuthorityCid: string; sourceEvidence?: readonly Evidence[];
   replay?: boolean; faultInjection?: FaultInjection; publicationFor?: PublicationFor<Value>;
   durableCalls?: boolean; captureOnly?: boolean;
 }>;
@@ -319,7 +318,10 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
       await pendingHolding.commit();
       pendingHolding = undefined;
     }
-    pendingHolding = preparePrivatePublicationHolding(store!, {name, wire,
+    if (store === undefined || !('commitPhysicalHolding' in store)) {
+      throw new Error('ModelEvidenceHoldingUnavailable');
+    }
+    pendingHolding = preparePrivatePublicationHolding(store, {name, wire,
       semanticCid, holdingCid: entry === undefined
         ? control!.modelPrivateHoldingCid(plan!.runDefinition, storeAuthorityCid, name, slot)
         : control!.modelScopedPrivateHoldingCid(plan!.runDefinition, storeAuthorityCid, entry, name, phase)});

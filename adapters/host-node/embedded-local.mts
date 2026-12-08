@@ -958,6 +958,9 @@ import {openNodeComposedInferProvider, finishNodeInferOriginalReadScopes,
   isModelCredentialRefusal} from './infer-operation.mjs';
 import {bindInferOriginalReadRecipe} from './infer-original-installation.mjs';
 import {installNodeModelContinuation} from './installed-model-continuation.mjs';
+import {openInstalledModelAuthorization} from './client-checkpoint-model-authorization.mjs';
+import {bindNodeModelContinuationCalls, nodeModelJournalOriginal} from './model-entry-journal.mjs';
+import {MAX_MODEL_INPUT_BYTES} from './installed-model-input-custody.mjs';
 import {assertInstalledModelPreflight, assertOriginalModelPlanReplay, assertRestoredModelRunSelection,
   originalModelPlanReplayRefusal, originalModelRunWire, prepareOriginalEffectReadCurrent, prepareOriginalEffectReadRequest,
   prepareRestoredModelEffectRequest, rejectModelPlanReplay, retainOriginalEffectInput,
@@ -4126,6 +4129,15 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       selection as Parameters<NonNullable<InstalledHostSourceProfile['prepareManagedMockModelRun']>>[4],
       publicationCapacity);
   }
+  function prepareOriginalMockRun(...[prepared, plan]: Parameters<NonNullable<InferRunInstall['prepareOriginalMockRun']>>) {
+    const early = earlyMockInferPlans.get(prepared as object);
+    if (early === undefined || early.plan !== plan ||
+        typeof sourceProfile?.modelPreparation !== 'function') {
+      throw clientOperationError('InstalledMockModelOperationalAdmissionUnavailable');
+    }
+    return sourceProfile.modelPreparation(prepared as object, plan as Parameters<NonNullable<InstalledHostSourceProfile['modelPreparation']>>[1]) as
+      ReturnType<NonNullable<InferRunInstall['prepareOriginalMockRun']>> & ReturnType<NonNullable<InstalledHostSourceProfile['modelPreparation']>>;
+  }
   if (useCanonicalResult) {
     const local = projectCanonicalHost ??= await openCanonicalHost(sourceProfile?.realizationKey ?? REALIZATION_KEY);
     if (mockAccount !== undefined) await mockAccount.adoptStore(local.publisher.view);
@@ -4228,11 +4240,36 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     fragment = sequenceContracts.contracts.expression;
     ordered = sequenceContracts.contracts.ordered;
     const sequences = {registry, values, fragment, ordered};
+    let runValuesInfer: Parameters<typeof installNodeValuesClientDispatchOwner>[0]['runInfer'];
+    if (mockModels !== undefined) {
+      const gate = await createLocalAuthorizationGate({...localAuthorization, principal: local.principal});
+      const modelContext = {accountId: gate.accountId, configurationCid: gate.configurationCid, contextCid: gate.contextCid};
+      gate.close();
+      const originalStoreAuthorityCid = authorityCid();
+      const models = await installNodeModelContinuation({moon, control,
+        storeAuthorityCid: originalStoreAuthorityCid, ...scope, now, observe: diagnostic,
+        inferEvidence: evidenceConfiguration, modelActivation: {
+          modelContext,
+          assertCurrent() {
+            current();
+            local.publisher.authorityInScope();
+          },
+          modelAuthorization: inputs => openInstalledModelAuthorization(
+            {account: localAuthorization, gate: modelContext, principal: local.principal}, inputs),
+        }});
+      const run = installNodeInferRun({moon, core: runtimeCore(moon), ...sequences,
+        selections: inferSelections, ...scope, storeAuthorityCid: originalStoreAuthorityCid,
+        now, modelController: models, inferEvidence: evidenceConfiguration, prepareOriginalMockRun});
+      runValuesInfer = Object.assign((facts: Omit<Parameters<typeof run>[0], 'store'>) =>
+        run({...facts, store: local.publisher.view}), {prepareAcquiredLedger: run.prepareAcquiredLedger}) as
+        typeof runValuesInfer;
+    }
     const dispatch = installNodeValuesClientDispatchOwner({moon, control: control as DispatchInstallation['control'],
       store: local.publisher.view, storeAuthorityCid: authorityCid(), ...scope, now, hostConnection, beforeDispatch,
       observed: diagnostic, faultInjection: authorization?.faultInjection, ...sequences,
       sourceProfile: sourceProfile as DispatchInstallation['sourceProfile'],
       preparationCustody: localPreparationCustody, retainedRelationOutput,
+      runInfer: runValuesInfer,
       beforePublication: prepared => preparation.managedComputeReservePublication(moon, prepared as object)});
     const currentSubmission = (request: HostConnectionInput) => {
       if (!hostConnection(request)) return false;
@@ -4245,6 +4282,16 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       publisher: local.publisher.view, publicationOwner: local.publisher.owner, namespaceId: scope.namespaceId,
       withModelEvidenceKey: local.publisher.withModelEvidenceKey,
       fundModelEvidence: (prepared, bytes) => requireSubmissionWork(prepared.request).fund.construction(bytes),
+      bindModelJournal(prepared, accepted, {preparedCallSet, scope: modelScope}) {
+        const {compiled, request, definition, publication} = nodeModelJournalOriginal(moon, accepted);
+        return bindNodeModelContinuationCalls(moon, local.journal, {compiled, request, definition,
+          current: prepared.current, fundBody: bytes => prepared.fundBody(encodeJournalWord64(bytes, 'i64')),
+          fundRun: prepared.fundRun, fundEntry: bytes => prepared.fundEncode(bytes, 12, 2),
+          maxScopeBytes: BigInt(MAX_MODEL_INPUT_BYTES),
+        }, preparedCallSet, publication, modelScope.identity, local.publisher.withModelEvidenceKey,
+        bytes => requireSubmissionWork(prepared.request).fund.construction(bytes),
+        bytes => prepared.fundEncode(bytes, 48, 4));
+      },
       now, observePublication() {
         throw clientOperationError('ClientNodeValuesPublicationOriginalUnavailable');
       },
@@ -6105,15 +6152,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       return prepareInstalledRequestModelRun({preparedProgram: prepared as object, requestId: early.requestId!},
         early.requested, selection as EmbeddedInferSelection) as LocalModelPlan & ReturnType<NonNullable<InferRunInstall['prepareOriginalModelRun']>>;
     },
-    prepareOriginalMockRun(prepared, plan) {
-      const early = earlyMockInferPlans.get(prepared as object);
-      if (early === undefined || early.plan !== plan ||
-          typeof sourceProfile?.modelPreparation !== 'function') {
-        throw clientOperationError('InstalledMockModelOperationalAdmissionUnavailable');
-      }
-      return sourceProfile.modelPreparation(prepared as object, plan as Parameters<NonNullable<InstalledHostSourceProfile['modelPreparation']>>[1]) as
-        ReturnType<NonNullable<InferRunInstall['prepareOriginalMockRun']>> & ReturnType<NonNullable<InstalledHostSourceProfile['modelPreparation']>>;
-    },
+    prepareOriginalMockRun,
     prepareKeyedRecovery: async ({preparedProgram, plan, submission}) => {
       // Reuse the declared pre-acquisition Run envelope; reopening input does
       // not list files, obtain keyed rows, fabricate Source completion or create

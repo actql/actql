@@ -9,6 +9,7 @@ import {inferTaskPublicationPlan} from './local-values-plan.mjs';
 import {borrowNodeModelFirstWriteRetention} from './client-values-first-write.mjs';
 import {inferPublicationExecution} from './infer-result-publication.mjs';
 import {openNodeInferCaptureCustody} from './infer-capture-custody.mjs';
+import type {ModelEvidenceLimit} from './infer-capture-custody.mjs';
 import {runInstalledComposedInfers} from './installed-composed-infer-run.mjs';
 import {sourceFreeModelPreparation, sourceFreeModelsPreparation} from './installed-infer-model-preparation.mjs';
 import {createInferIoNotification} from './infer-io-notification.mjs';
@@ -48,7 +49,7 @@ type RestoredRead = NonNullable<Compute['restoredInput']>;
 type Generate = Parameters<ContentRunner['generate']>[0];
 type RestoreContent = Parameters<ContentRunner['recover']>[0];
 type RestoreKeyed = Parameters<ContentRunner['recoverKeyed']>[0];
-type Store = Composed['store'] & Generate['store'] & RestoreContent['store'] & RestoreKeyed['store'];
+type Store = Extract<Composed['store'], Complete['store']> & Generate['store'] & RestoreContent['store'] & RestoreKeyed['store'];
 type Plan = Composed['plan'] & Readonly<{
   inferGraph: unknown; serializationGraph?: NonNullable<Generate['plan']['serializationGraph']>;
 }>;
@@ -194,7 +195,7 @@ type InstallOptions = Pick<Composed, 'registry' | 'values' | 'fragment' | 'order
 }>;
 type RunInput = Pick<Composed, 'principalId' | 'signal' |
   'replay' | 'submission' | 'existingModel' | 'modelClaim' | 'selectModelJournal'> & Readonly<{
-  preparedProgram: Generate['preparedProgram']; store: Store;
+  preparedProgram: Generate['preparedProgram']; store: Store | ModelEvidenceLimit;
   retainExecution(owner: Releasable): void;
   plan: Plan; acquiredInfer?: Acquired; acquiredContent?: Content; beginPhysicalWork?(): void;
   completeModelPublication?: CompleteNodeValuesPublication;
@@ -452,7 +453,7 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
     if (modelController === undefined) throw new Error('InstalledModelJournalRequired');
     const runId = JSON.parse(plan.runDefinition.wire).run_id;
     const taskIndex = runtimeField(moon.clientProgramInferPlanBoundary(selected.graph), 0);
-    existingModel ??= modelController.discover(runId).find(record => record.inventory.taskIndex === taskIndex);
+    existingModel ??= modelController.discover(runId, selectModelJournal).find(record => record.inventory.taskIndex === taskIndex);
     if (replay && existingModel === undefined) throw new Error('InstalledInferOriginalInventoryMissing');
     if ((originalPreparation !== undefined || originalInstallation !== undefined) &&
         existingModel !== undefined) {
@@ -916,7 +917,8 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
         registry, values, fragment, ordered, computeConfigurations, originalPreparation: original, managedPublication: model.managed, acceptedRetention: borrowRetention(model.managed)});
     }
     if (restoredInput?.capturedContent !== undefined) {
-      if (typeof prepareKeyedRecovery !== 'function' || typeof runContent?.recoverKeyed !== 'function') {
+      if (!('putPublicationContract' in store) || typeof prepareKeyedRecovery !== 'function' ||
+          typeof runContent?.recoverKeyed !== 'function') {
         throw new Error('InstalledCapturedContentRecoveryUnavailable');
       }
       receivingKeyed = await prepareKeyedRecovery({preparedProgram, plan, submission});
@@ -951,7 +953,7 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
     }
     if (selected.serializationGraph !== undefined) {
       const method = restoredInput === undefined ? 'generate' : 'recover';
-      if (typeof runContent?.[method] !== 'function' || acquiredInfer !== undefined) {
+      if (!('putPublicationContract' in store) || typeof runContent?.[method] !== 'function' || acquiredInfer !== undefined) {
         throw new Error('InstalledGeneratedContentInputUnavailable');
       }
       const generated = await runContent[method]({preparedProgram, plan, store,
@@ -1066,7 +1068,7 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
       const settlement = operation!.pendingSettlement();
       if (settlement !== undefined && continuation !== undefined) await settle(settlement);
       if (operation!.physicalStopped()) await captureOwner.persistStoppedAttempts();
-      if (modelController.unresolved(runId)) {
+      if (modelController.unresolved(runId, selectModelJournal)) {
         return Object.freeze({status: 'needs_reconciliation'});
       }
       throw error;
@@ -1078,6 +1080,7 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
     const execution = inferPublicationExecution({moon, core, operation: operation!,
       binding: publication!.binding, compiled: plan.compiled, preparedProgram});
     if (completeModelPublication === undefined) {
+      if (!('putPublicationContract' in store)) throw new Error('ModelPublicationOriginalUnavailable');
       await publishCompletedEffectFreeRun({...publication!.plan,
         execution: execution as typeof execution & Complete['execution'], store, control, signal});
     } else {

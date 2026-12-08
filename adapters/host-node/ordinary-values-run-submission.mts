@@ -5,7 +5,8 @@ import {bindNodeValuesDispatch, installNodeValuesDispatchReservation, installNod
 import type {NodeValuesPhysicalContinuation, NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
 import {sourceFreePlanExecutionOwner, type sourceFreeValuesPlan} from './local-source-free-plan.mjs';
 import {isBoundNodeModelWaitingCheckpoint} from './model-checkpoint-waiting-journal.mjs';
-import {bindNodeModelCapturedInput, bindNodeModelRunEvidence, type NodeModelEvidenceLoan} from './model-entry-journal.mjs';
+import {bindNodeModelCapturedInput, bindNodeModelRunEvidence, readNodeModelScopes,
+  type NodeModelEvidenceLoan} from './model-entry-journal.mjs';
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {encodeJournalWord64} from '../host-common/runtime-result-delivery-control.mjs';
 import type {NodeValuesSubmissionOriginal} from './client-submission.mjs';
@@ -163,13 +164,21 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     const runEvidence = modelJournal === undefined ? undefined :
       bindNodeModelRunEvidence(moon, journal, accepted, inputRun, control, original.withModelEvidenceKey,
         bytes => original.fundModelEvidence(prepared, bytes));
-    const selectModelJournal: Parameters<Start>[3]['selectModelJournal'] = modelJournal === undefined ? undefined : input => {
-      const port = modelJournal(prepared, accepted, input);
-      if (!isBoundNodeModelWaitingCheckpoint(port?.modelWaitingCheckpoint, journal.facts)) throw unavailable();
-      const captured = bindNodeModelCapturedInput(moon, journal, accepted, input.preparedCallSet, inputRun,
-        original.withModelEvidenceKey, input.coversCapturedInputWorkspace);
-      return Object.freeze({...port, runEvidence, retainModelInput: captured.retainModelInput});
-    };
+    const ports: ReturnType<SelectModelJournal>[] = [];
+    const selectModelJournal: Parameters<Start>[3]['selectModelJournal'] = modelJournal === undefined ? undefined :
+      Object.assign((input: Parameters<SelectModelJournal>[0]) => {
+        const port = modelJournal(prepared, accepted, input);
+        if (port.modelWaitingCheckpoint !== undefined &&
+            !isBoundNodeModelWaitingCheckpoint(port.modelWaitingCheckpoint, journal.facts)) throw unavailable();
+        const captured = bindNodeModelCapturedInput(moon, journal, accepted, input.preparedCallSet, inputRun,
+          original.withModelEvidenceKey, input.coversCapturedInputWorkspace);
+        const selected = Object.freeze({...port, runEvidence, retainModelInput: captured.retainModelInput});
+        ports.push(selected);
+        return selected;
+      }, {
+        readRunScopes: () => readNodeModelScopes(moon, journal, ref.runDefinitionCid, inputRun.fundBody),
+        unresolved: () => ports.some(port => port.unresolved()),
+      });
     void start(submission, requested, {ref, runDefinition: definition},
       {plan, managedRun, valuesDispatch, ...sources, ...(selectModelJournal === undefined ? {} : {selectModelJournal}),
         ...(publication === undefined ? {} :

@@ -10,15 +10,18 @@ type OriginalJournal = ReturnType<typeof openSqliteCheckpointJournal>;
 type ImmediateReference = Parameters<OriginalJournal['enterImmediateModelCall']>[0];
 type ResumedReference = Parameters<OriginalJournal['enterResumedCall']>[1];
 type Reference = ImmediateReference | ResumedReference;
-type JournalReceipt = ReturnType<OriginalJournal['enterImmediateModelCall']> | ReturnType<OriginalJournal['enterResumedCall']>;
+export type ModelCallReceipt = Omit<ReturnType<OriginalJournal['enterImmediateModelCall']>,
+  'admittedAt' | 'modelGrantExpiresAt' | 'admission'>;
+type AttemptOriginals = Readonly<{entry: Omit<ModelCallReceipt, 'state'>; attemptWire: string; authorityWire: string}>;
 type EnterImmediate = NonNullable<Parameters<OriginalJournal['enterImmediateModelCall']>[1]>;
 type ImmediateChoice = Omit<EnterImmediate, 'preparedCallSet'>;
 type ResumeClaim = Parameters<OriginalJournal['enterResumedCall']>[0];
-export type ModelCallEntryJournal = Pick<OriginalJournal, 'readModelAttemptOriginals'> & Readonly<{
+export type ModelCallEntryJournal = Readonly<{
+  readModelAttemptOriginals(reference: Parameters<OriginalJournal['readModelAttemptOriginals']>[0]): AttemptOriginals;
   enterImmediateModelCall(reference: ImmediateReference, input: EnterImmediate,
-    entry: EntryOriginal['entry']): ReturnType<OriginalJournal['enterImmediateModelCall']>;
+    entry: EntryOriginal['entry']): ModelCallReceipt;
   enterResumedCall(claim: ResumeClaim, reference: ResumedReference,
-    entry: EntryOriginal['entry']): ReturnType<OriginalJournal['enterResumedCall']>;
+    entry: EntryOriginal['entry']): ModelCallReceipt;
 }>;
 type Runtime<View, Observation> = Readonly<{
   clientProgramCreateInferCallEntryPersistence(entry: object, preparedCallSet: unknown,
@@ -34,7 +37,7 @@ type PersistenceGateOptions<View, Observation> = Readonly<{
 }>;
 type PersistenceOptions<View, Observation> = PersistenceGateOptions<View, Observation> & Readonly<{
   journal: ModelCallEntryJournal;
-  settled?(entry: object | undefined, receipt: JournalReceipt | undefined): void;
+  settled?(entry: object | undefined, receipt: ModelCallReceipt | undefined): void;
 }>;
 
 // A known durable return can supply this original Entry's acknowledgement.
@@ -103,7 +106,7 @@ export function createNodeInferEntryPersistence<View, Observation>({moon, prepar
     throw new TypeError('InferEntryPersistenceUnavailable');
   }
   const gate = createInferEntryPersistenceGate({moon, preparedCallSet, ioNotification});
-  function begin(original: EntryOriginal, reference: Reference, provenance: Provenance, enter: () => JournalReceipt) {
+  function begin(original: EntryOriginal, reference: Reference, provenance: Provenance, enter: () => ModelCallReceipt) {
     if (original?.entry === undefined || reference?.ordinal !== original.slot ||
         reference.attemptWire !== original.attemptWire ||
         reference.authorityWire !== original.authorityWire) {
@@ -117,7 +120,7 @@ export function createNodeInferEntryPersistence<View, Observation>({moon, prepar
         saved.attemptWire === attemptWire && saved.authorityWire === authorityWire &&
         Object.entries(selected).every(([key, value]) =>
           key === 'attemptWire' || key === 'authorityWire' ||
-          ((receipt as JournalReceipt & Readonly<Record<string, unknown>>)[key] === value &&
+          ((receipt as ModelCallReceipt & Readonly<Record<string, unknown>>)[key] === value &&
             (saved.entry as typeof saved.entry & Readonly<Record<string, unknown>>)[key] === value));
     }, settled);
   }
