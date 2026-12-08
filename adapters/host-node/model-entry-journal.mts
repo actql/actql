@@ -31,6 +31,7 @@ type InputOriginal = Readonly<{owner_id: string; cid: string; run_id: string; ru
 type CapturedInputRun = Pick<Run, 'current' | 'fundBody' | 'fundRun'>;
 type CapturedInputOriginal = Pick<OriginalRun, 'current' | 'fund_body' | 'fund_run' | 'max_reservations'>;
 type SavedModelCallEntry = Readonly<{attempt: object; authority: object}>;
+type SettlementCapture = Readonly<{exporter: object; wire: string}>;
 export type NodeModelEvidenceLoan = <Value extends SynchronousRuntimeData>(
   use: (evidence: Omit<EvidenceStorage, 'fund'>) => Value,
 ) => Promise<Value>;
@@ -40,7 +41,8 @@ type Runtime = Readonly<{
   clientReadNodeModelCallEntry(journal: Journal['scopedFacts'], run: OriginalRun,
     prepared: object, slot: number): object;
   clientBindNodeModelSettlementWrite(journal: Journal['scopedFacts'], run: OriginalRun,
-    active: object, prepared: object, entry: object, publisher: object, fund: Run['fundEntry'], evidence: EvidenceStorage): object;
+    active: object, prepared: object, entry: object, publisher: object,
+    exporter: object, wire: string, fund: Run['fundEntry'], evidence: EvidenceStorage): object;
   clientRetainNodeModelCapturedInput(journal: Journal['scopedFacts'], first: object, run: CapturedInputOriginal,
     evidence: EvidenceStorage, runId: string, definition: string, wire: string): object;
   clientReadNodeModelCapturedInput(journal: Journal['scopedFacts'],
@@ -101,13 +103,14 @@ export function bindNodeModelEntryJournal(moon: unknown, {scopedFacts}: Journal,
         return undefined;
       },
       observeCommitted: write.observeCommitted,
-      settlement(active: object, publisher: object, fundIndex: (bytes: number) => boolean, evidence: EvidenceStorage) {
+      settlement(active: object, publisher: object, capture: SettlementCapture,
+        fundIndex: (bytes: number) => boolean, evidence: EvidenceStorage) {
         if (settlementSelected || confirmedEntry === undefined) {
           throw new Error('ModelCallEntryJournalOriginalUnavailable');
         }
         settlementSelected = true;
         const settlement = bindWrite(runtime.clientBindNodeModelSettlementWrite(
-          scopedFacts, original, active, prepared, confirmedEntry, publisher, fundIndex, evidence));
+          scopedFacts, original, active, prepared, confirmedEntry, publisher, capture.exporter, capture.wire, fundIndex, evidence));
         return Object.freeze({
           save(): undefined {
             settlement.save();
@@ -152,10 +155,11 @@ export function bindNodeModelEntryJournalPersistence<View, Observation>(
       return entries.get(entry)?.observeCommitted() ?? false;
     },
     readEntry: (slot: number) => bound.readEntry(preparedCallSet, slot),
-    settlement(entry: object, active: object, publisher: object, fundIndex: (bytes: number) => boolean, evidence: EvidenceStorage) {
+    settlement(entry: object, active: object, publisher: object, capture: SettlementCapture,
+      fundIndex: (bytes: number) => boolean, evidence: EvidenceStorage) {
       const original = entries.get(entry);
       if (original === undefined) throw new Error('ModelCallEntryJournalOriginalUnavailable');
-      return original.settlement(active, publisher, fundIndex, evidence);
+      return original.settlement(active, publisher, capture, fundIndex, evidence);
     },
   });
 }

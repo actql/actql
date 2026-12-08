@@ -11,8 +11,20 @@ fn model_entry_field(fields : @decode.ObjectView, key : String) -> String? {
 
 ///|
 fn quote_model_entry_leaf(wire : String) -> (Int64, Int64)? {
-  guard @scalar.utf8_length_within(wire, 16384) is Some(bytes) &&
-    @publication.run_evidence_admission_construction_inventory(bytes, 256, 8)
+  @scalar.utf8_length_within(wire, 16384).bind(bytes => {
+    quote_model_journal_evidence(bytes, 256, 8)
+  })
+}
+
+///|
+fn quote_model_journal_evidence(
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+) -> (Int64, Int64)? {
+  guard @publication.run_evidence_admission_construction_inventory(
+      bytes, nodes, depth,
+    )
     is Some(quote) else {
     return None
   }

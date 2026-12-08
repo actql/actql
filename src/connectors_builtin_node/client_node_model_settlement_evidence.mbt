@@ -88,6 +88,7 @@ fn stage_node_model_settlement_evidence(
   original : @infer_host.ModelCallSettlementJournalWrite,
   storage : ClientNodeModelEvidenceStorage,
   max_reservations : Int64,
+  held : Int64,
 ) -> Result[
   Array[@publication_host.ClientJournalPhysicalMutation],
   @model.ModelCallEntryJournalIssue,
@@ -114,7 +115,7 @@ fn stage_node_model_settlement_evidence(
       storage,
       (retained, count),
       max_reservations,
-      fund=() => (storage.fund)(retained + working),
+      fund=() => (storage.fund)(held + retained + working),
     ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)

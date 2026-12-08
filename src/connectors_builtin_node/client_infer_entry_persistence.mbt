@@ -415,6 +415,8 @@ pub fn client_bind_node_model_settlement_write(
   prepared : @model.ModelPreparedCallSet,
   entry : @model.ModelCallEntryJournalWrite,
   publisher : @publication_host.ClientLocalNodeValuesPublicationBinding,
+  capture : @model.ModelCaptureExport,
+  wire : String,
   fund_index : (Int32) -> Bool,
   evidence : ClientNodeModelEvidenceStorage,
 ) -> NodeModelJournalWrite[@infer_host.ModelCallSettlementJournalWrite] {
@@ -443,8 +445,21 @@ pub fn client_bind_node_model_settlement_write(
         )
         is Ok(Some(original_entry)) &&
         @infer_host.prepare_call_settlement_original(active, prepared, scope)
-        is Ok(proof) &&
-        @infer_host.prepare_call_settlement_journal_write(
+        is Ok(proof) else {
+        return Err(@model.ForeignOriginal)
+      }
+      let (bundle, held) = match
+        @model.admit_model_call_settlement_bundle(
+          capture,
+          proof.settlement,
+          wire,
+          evidence.fund,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      proof.leaves.push(bundle)
+      guard @infer_host.prepare_call_settlement_journal_write(
           active,
           proof,
           entry,
@@ -468,6 +483,7 @@ pub fn client_bind_node_model_settlement_write(
           selected,
           evidence,
           run.max_reservations,
+          held,
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)

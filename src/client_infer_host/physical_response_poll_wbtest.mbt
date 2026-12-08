@@ -194,8 +194,9 @@ fn async_response_fixture(
 
 ///|
 fn async_settlement_wire(active : Execution) -> String raise {
+  let settlement = call_settlement(active).unwrap()
   let exporter = @model.start_model_call_settlement_export(
-    call_settlement(active).unwrap(),
+    settlement,
     capture_export_limits(),
   ).unwrap()
   let wire = StringBuilder()
@@ -209,8 +210,32 @@ fn async_settlement_wire(active : Execution) -> String raise {
     }
   }
   assert_true(done)
+  let text = wire.to_string()
+  assert_true(
+    @model.admit_model_call_settlement_bundle(exporter, settlement, text, _ => {
+      false
+    })
+    is Err(@model.Limit),
+  )
+  assert_true(
+    @model.admit_model_call_settlement_bundle(
+      exporter,
+      settlement,
+      text + " ",
+      _ => true,
+    )
+    is Err(@model.ForeignOriginal),
+  )
+  let (bundle, held) = @model.admit_model_call_settlement_bundle(
+    exporter,
+    settlement,
+    text,
+    _ => true,
+  ).unwrap()
+  assert_eq(@publication.run_evidence_value_json(bundle), text)
+  assert_true(held > 0L)
   assert_true(@model.cleanup_model_capture_export(exporter).unwrap())
-  wire.to_string()
+  text
 }
 
 ///|

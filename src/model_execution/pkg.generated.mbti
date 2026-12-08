@@ -35,6 +35,8 @@ pub fn acquire_model_outcomes(ModelExecution) -> ModelOutcomeRead?
 
 pub fn acquire_verified_model_capture(ModelExecution) -> VerifiedModelCapture?
 
+pub fn admit_model_call_settlement_bundle(ModelCaptureExport, ModelCallSettlement, String, (Int64) -> Bool) -> Result[(@run_publication.RunEvidenceValue, Int64), ModelCallEntryJournalIssue]
+
 pub fn admit_model_provider(ModelProvider, @check_environment.ModelExecutionContract, @check_environment.SingleAttemptModelDependencies, (@check_environment.ModelTaskContract, @check_environment.ModelDependency) -> Bool) -> Result[AdmittedModelProvider, ModelProviderAdmissionIssue]
 
 pub fn admit_original_model_mock_provider(ModelMockInstallation, @check_environment.ModelExecutionContract, @check_environment.SingleAttemptModelDependencies) -> Result[AdmittedModelProvider, ModelProviderAdmissionIssue]
