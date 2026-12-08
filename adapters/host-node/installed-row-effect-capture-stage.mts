@@ -37,7 +37,7 @@ type RouteInput = Parameters<Route>[0];
 type Context = ReturnType<typeof createInstalledRowEffectPreviewContext<Member, never>>;
 type Preview = ReturnType<typeof createInstalledRowEffectPreview<Member>>;
 type PreviewInput = Parameters<Preview>[0];
-type Ledger = RouteInput['ledger'];
+type Ledger = Parameters<ReturnType<Route>['bindDispatch']>[0];
 type ReadOperations = ReturnType<typeof createInstalledRowEffectReadOperations<Member>>;
 type BaseCapture = Parameters<typeof prepareInstalledRowEffectCaptureInputs>[0];
 type SourceInputs = Parameters<typeof preparePinnedEffectSourceSet>[0];
@@ -130,7 +130,7 @@ type CaptureResult = Readonly<{
     moon: Runtime; capturedInputs: unknown;
     preflight: ReturnType<Context['basePreflight']> & Readonly<{proofs: readonly unknown[]}>;
     ledger: Ledger; members: CaptureClaims; maxFrontierWork: number;
-    refreshPreflight: OpenRoute['current']; bindDispatch: OpenRoute['bindDispatch'];
+    refreshPreflight: OpenRoute['current']; bindDispatch: ReturnType<OpenRoute['bindDispatch']>;
     authorization: Readonly<{gate: StageOwner['authorization']; scopes: Scopes}>;
   }>;
   receipt: Readonly<{
@@ -391,7 +391,7 @@ export function createInstalledRowEffectCaptureStage({
         dispatchIndexes: body.effects.map(orderedSourceIndexes),
         runInvocationCid, dispatches,
         subjectCid: moon.clientProgramEffectApplySubjectCid(previewInputs)!,
-        applyPreview, ledger, targetReads, assertCurrent, physicalOperations, controlConstruction});
+        applyPreview, targetReads, assertCurrent, physicalOperations, controlConstruction});
       const preflight = {proofs: plans.map(item => item.proof),
         ...basePreflight({effects: body.effects, members, requestScope, limits,
           keys: preview.keys})};
@@ -399,7 +399,7 @@ export function createInstalledRowEffectCaptureStage({
         storedResults,
         apply: {moon, capturedInputs: previewInputs, preflight, ledger,
           members: claims, maxFrontierWork: limits.maxFrontierWork,
-          refreshPreflight: route.current, bindDispatch: route.bindDispatch,
+          refreshPreflight: route.current, bindDispatch: route.bindDispatch(ledger),
           authorization: {gate: singular?.authorization, scopes: scopes(members)}},
         receipt: {ledger, preview: applyPreview, commonMoon: moon,
           publicationPreview: admittedPreview,

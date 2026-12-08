@@ -390,7 +390,7 @@ test('actual fresh dispatch stores the original mutation response before indepen
       applied(facts.projected); h.events.push('settle'); return {};
     },
   })({
-    ...h.routeInput, entries: [[entry]], applyPreview: preview, ledger,
+    ...h.routeInput, entries: [[entry]], applyPreview: preview,
     async physicalOperations(facts) {
       if (facts.phase !== 'write') return h.routeInput.physicalOperations(facts);
       assert.equal(facts.purpose, 'effect');
@@ -399,7 +399,7 @@ test('actual fresh dispatch stores the original mutation response before indepen
     },
   });
   const currentPreflight = await route.current({preflight: {observedRows: []}});
-  const dispatch = route.bindDispatch({members: [{claims: [claim]}], subjectCid: 'original subject', decisions: []});
+  const dispatch = route.bindDispatch(ledger)({members: [{claims: [claim]}], subjectCid: 'original subject', decisions: []});
   const result = await dispatch({memberIndex: 0, rowIndex: 0, claim, currentPreflight});
   applied(result.physical); assert.equal(result.claimed, true);
   assert.equal(h.events.filter(event => event === 'write').length, 1);

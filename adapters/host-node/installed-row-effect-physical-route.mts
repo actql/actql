@@ -63,7 +63,7 @@ type PhysicalOperation<Member extends MemberRef> = (
 type RouteInput<Member extends MemberRef> = Readonly<{
   members: readonly Member[]; entries: readonly (readonly Entry[])[] | undefined;
   previewRows: readonly (readonly PreviewRow[])[] | undefined; runInvocationCid: string; dispatches: readonly string[];
-  subjectCid: string; applyPreview: unknown; ledger: Ledger;
+  subjectCid: string; applyPreview: unknown;
   targetReads?: Parameters<ReadAuthorization<Member>>[0]['targetReads']; assertCurrent?: Current;
   dispatchIndexes: readonly (readonly number[])[]; physicalOperations?: PhysicalOperation<Member>;
   controlConstruction?: GrantControl; operationPhase?: string;
@@ -107,7 +107,7 @@ export function createInstalledRowEffectPhysicalRoute<Member extends MemberRef>(
   // Current use and physical dispatch over one set of members. `entries`
   // and `previewRows` are each member's rows in the approved Preview's order.
   const physicalRoute = ({members, entries, previewRows, runInvocationCid,
-    dispatches, subjectCid, applyPreview, ledger, targetReads, assertCurrent,
+    dispatches, subjectCid, applyPreview, targetReads, assertCurrent,
     dispatchIndexes, physicalOperations, controlConstruction, operationPhase = 'apply'}: RouteInput<Member>) => {
     // A saved route cannot borrow the fresh capture's parent merely from its
     // recipe or CID. The recovery owner must supply its actual retainer first.
@@ -262,7 +262,7 @@ export function createInstalledRowEffectPhysicalRoute<Member extends MemberRef>(
       return moon.clientStartEffectResponseConfirmation(responseConfirmation, projected, operationPhase,
         start, unavailable);
     };
-    const bindDispatch = ({members: claims, subjectCid: activeSubject, signal,
+    const bindDispatch = (ledger: Ledger) => ({members: claims, subjectCid: activeSubject, signal,
       decisions}: DispatchBinding<Member>) => {
       requireOpen();
       assertCurrent?.();

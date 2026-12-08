@@ -362,7 +362,7 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
         route = physicalRoute({members, entries, previewRows, dispatchIndexes,
           runInvocationCid, dispatches,
           subjectCid: control.effectComputationPreviewSemanticCid(preview),
-          applyPreview, ledger, targetReads, assertCurrent, physicalOperations, controlConstruction, operationPhase: 'resume'});
+          applyPreview, targetReads, assertCurrent, physicalOperations, controlConstruction, operationPhase: 'resume'});
         const reconcileStoredResponses = async ({members: claims,
           preview: ledgerPreview, signal: recoverySignal = signal}: ReconcileFacts) => {
           if (closing || closed) reject('InstalledRowEffectRouteRetired');
@@ -438,7 +438,7 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
             refreshPreflight: ({signal: refreshSignal}: Readonly<{signal?: AbortSignal}> = {}) => route!.current({
               signal: refreshSignal, preflight: basePreflight({
                 effects: body.effects, members, requestScope, limits})}),
-            bindDispatch: route.bindDispatch,
+            bindDispatch: route.bindDispatch(ledger),
             authorization: {gate: singular?.authorization, scopes: scopes(members)}},
           receipt: {ledger, preview: applyPreview, commonMoon: moon,
             publicationPreview: preview,
