@@ -367,6 +367,8 @@ pub fn client_local_signing_use_wire(@remote_credential.LocalSigningCredentialUs
 
 pub fn client_new_node_journal_point_selection() -> @run_publication_host.ClientJournalPointSelection
 
+pub fn client_node_effect_model_journal_original(ClientNodeValuesPhysicalClaim, @run_publication_host.ClientCompiledRun) -> @run_publication_host.ClientLocalNodeModelJournalOriginal?
+
 pub fn client_node_installed_host_profile(Bool, String, String, Bool) -> String
 
 pub fn client_node_journal_points_match(@sqlite_scope.SqliteRecordLoan, @run_publication_host.ClientJournalPointSelection) -> Bool
@@ -6103,11 +6105,11 @@ pub fn client_require_effect_batch_response(JsEffectSendValue) -> JsEffectSendVa
 
 pub fn client_restore_journal_saved_run_state(@run_publication_host.ClientLocalSavedRunOriginal) -> Result[String?, Int32]
 
-pub fn client_retain_node_model_captured_input(@journal.Journal, @run_publication_host.ClientLocalNodeValuesFirstWrite, @model_execution.ModelPreparedCallSet, ClientNodeModelInputRun, ClientNodeModelEvidenceStorage, String, String, String) -> Result[@run_publication_host.ClientModelCapturedInputReceipt, @journal.HostError]
+pub fn client_retain_node_model_captured_input(@journal.Journal, @run_publication_host.ClientLocalNodeModelJournalOriginal, @model_execution.ModelPreparedCallSet, ClientNodeModelInputRun, ClientNodeModelEvidenceStorage, String, String, String) -> Result[@run_publication_host.ClientModelCapturedInputReceipt, @journal.HostError]
 
-pub fn client_retain_node_model_completion_evidence(@journal.Journal, @run_publication_host.ClientLocalNodeValuesFirstWrite, ClientNodeModelInputRun, ClientNodeModelEvidenceStorage, @run_publication.RunEvidenceValue, @run_publication.PublicationContract) -> Result[Unit, @journal.HostError]
+pub fn client_retain_node_model_completion_evidence(@journal.Journal, @run_publication_host.ClientLocalNodeModelJournalOriginal, ClientNodeModelInputRun, ClientNodeModelEvidenceStorage, @run_publication.RunEvidenceValue, @run_publication.PublicationContract) -> Result[Unit, @journal.HostError]
 
-pub fn client_retain_node_model_source_evidence(@journal.Journal, @run_publication_host.ClientLocalNodeValuesFirstWrite, ClientNodeModelInputRun, ClientNodeModelEvidenceStorage, FixedArray[@run_publication.RunEvidenceValue]) -> Result[Unit, @journal.HostError]
+pub fn client_retain_node_model_source_evidence(@journal.Journal, @run_publication_host.ClientLocalNodeModelJournalOriginal, ClientNodeModelInputRun, ClientNodeModelEvidenceStorage, FixedArray[@run_publication.RunEvidenceValue]) -> Result[Unit, @journal.HostError]
 
 pub fn client_run_cancellation_action(@run_publication.PublicationContract, String, Bool, Bool, Bool) -> Int32
 

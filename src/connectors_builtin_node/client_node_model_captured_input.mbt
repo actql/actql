@@ -49,7 +49,7 @@ fn read_node_model_captured_input_original(
 #export_name("clientRetainNodeModelCapturedInput")
 pub fn client_retain_node_model_captured_input(
   journal : @node_journal.Journal,
-  first : @publication_host.ClientLocalNodeValuesFirstWrite,
+  first : @publication_host.ClientLocalNodeModelJournalOriginal,
   prepared : @model.ModelPreparedCallSet,
   run : ClientNodeModelInputRun,
   storage : ClientNodeModelEvidenceStorage,

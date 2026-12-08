@@ -483,10 +483,11 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
   persistCapture = async (preparePublication = true) => {
     if (captureStored) return;
     if (!capturePersisted) {
+      const originalSlotsStored = captureOnly || persistOriginalSettlement !== undefined;
       await persistSourceObservation();
       modelEvidence!.length = 0;
       for (let slot = 0; slot < count!; slot++) {
-        if (captureOnly) {
+        if (captureOnly || !replay && originalSlotsStored) {
           const entry = modelEntryFor?.(slot);
           if (entry === undefined || durableSettlements!.get(slot) !== entry.attemptCid) {
             throw new Error('InferSettlementNotDurable');
@@ -494,7 +495,7 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
         }
         // Replay already adopted verified slot records and their original
         // attempt proofs. It must not issue a new physical attempt or accounting.
-        if (!replay && !captureOnly) {
+        if (!replay && !originalSlotsStored) {
           const proof = operation!.attemptEvidence(slot);
           for (const [kind, name] of [
             ['attempt', 'model_call_attempt'],
@@ -534,8 +535,10 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
         captureStored = true;
         return;
       }
-      await hold('model_capture_bundle', -1, wire,
-        moon!.clientProgramInferCaptureExportIdentity(exporter)!);
+      if (!originalSlotsStored) {
+        await hold('model_capture_bundle', -1, wire,
+          moon!.clientProgramInferCaptureExportIdentity(exporter)!);
+      }
       capturePersisted = true;
     }
     // A failed semantic projection cannot make first close reconstruct it.
@@ -560,10 +563,15 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
       }
       publication = await publicationFor!({operation: operation!, issuance, modelEvidence: modelEvidence!});
     }
-    await hold('observation_set', -1, publication.observation.wire,
-      publication.observation.identity);
-    await hold('run_invocation', -1, publication.invocation.wire,
-      publication.invocation.identity);
+    if (runEvidence !== undefined) {
+      await faultInjection?.('infer_private_holding_commit', {role: 'observation_set', slot: -1});
+      await runEvidence.retainCompletion(publication.observation, publication.invocation);
+    } else {
+      await hold('observation_set', -1, publication.observation.wire,
+        publication.observation.identity);
+      await hold('run_invocation', -1, publication.invocation.wire,
+        publication.invocation.identity);
+    }
     captureStored = true;
   };
   return Object.freeze({custody, retainCompleted, persistStoppedAttempts,

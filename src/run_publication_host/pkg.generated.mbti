@@ -1608,13 +1608,13 @@ pub fn client_manifest_attempt_json(String) -> String
 
 pub fn client_model_captured_input_extent(String) -> Int32?
 
-pub fn client_model_captured_input_matches_run(ClientLocalNodeValuesFirstWrite, String, String, ClientJournalPhysicalRow, (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue]) -> Bool
+pub fn client_model_captured_input_matches_run(ClientLocalNodeModelJournalOriginal, String, String, ClientJournalPhysicalRow, (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue]) -> Bool
 
 pub fn client_model_captured_input_receipt(String, String, Bytes) -> ClientModelCapturedInputReceipt
 
-pub fn client_model_captured_input_run_key(ClientLocalNodeValuesFirstWrite) -> ClientJournalPhysicalKey
+pub fn client_model_captured_input_run_key(ClientLocalNodeModelJournalOriginal) -> ClientJournalPhysicalKey
 
-pub fn client_model_claim_matches_run(ClientLocalNodeValuesFirstWrite, ClientJournalPhysicalRow, (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue]) -> Bool
+pub fn client_model_claim_matches_run(ClientLocalNodeModelJournalOriginal, ClientJournalPhysicalRow, (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue]) -> Bool
 
 pub fn client_model_current_state_match_current(@physical_resources.OriginalCurrentStateMatch[ClientModelReadOrigin], @physical_resources.OriginalResourcePark[ClientModelReadOrigin], ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph) -> @physical_resources.OriginalCurrentStateMatch[ClientModelReadOrigin]?
 
@@ -1686,7 +1686,7 @@ pub fn client_model_resource_invalidation_current(@physical_resources.OriginalRe
 
 pub fn client_model_resource_park_current(@physical_resources.OriginalResourcePark[ClientModelReadOrigin], ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph) -> @physical_resources.OriginalResourcePark[ClientModelReadOrigin]?
 
-pub fn client_model_run_evidence_address(ClientLocalNodeValuesFirstWrite, String, Int32) -> String?
+pub fn client_model_run_evidence_address(ClientLocalNodeModelJournalOriginal, String, Int32) -> String?
 
 pub fn client_model_waiting_checkpoint_projection(ClientCheckpointJournalRecord) -> (String, String, String, String)
 
@@ -6458,6 +6458,7 @@ pub(all) enum ClientLocalNodeValuesStartIssue[E] {
 
 type ClientLocalNodeValuesStartStep
 pub fn ClientLocalNodeValuesStartStep::captured_result_names(Self, @run_publication.PublicationContract) -> Array[String]
+pub fn ClientLocalNodeValuesStartStep::effect_model_journal_original(Self, ClientCompiledRun) -> ClientLocalNodeModelJournalOriginal?
 pub fn ClientLocalNodeValuesStartStep::prepare_effect_waiting(Self, @checkpoint_runtime.SealedCheckpoint, @checkpoint_runtime.ResumeBinding, String, effect_authorization? : ClientEffectCheckpointAuthorization?, before_decode? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, before_checkpoint? : (() -> Bool)?, before_encode? : ((Int32, Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientEffectWaitingStep, ClientEffectWaitingStepIssue]
 
 type ClientLocalNodeValuesSubmission

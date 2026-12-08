@@ -1286,6 +1286,13 @@ function publicationControl(moon: RuntimeBindings) {
       }
       return use(value, originalDefinition);
     },
+    withNodeEffectCompiledRun<Value extends SynchronousRuntimeData>(
+      compiled: unknown, use: (original: object) => Value,
+    ): Value {
+      const original = compiledRunTokens.get(compiled);
+      if (typeof original !== 'object' || original === null) throw new TypeError('Foreign Client compiled Run');
+      return use(original);
+    },
     withNodeValuesFirstWriteOriginals<Value extends SynchronousRuntimeData>(
       compiled: CompiledRun, definition: unknown, retention: unknown,
       write: (compiled: object, definition: object, retention: object, modelCompilation?: object) => Value,

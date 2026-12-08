@@ -49,9 +49,10 @@ type Continuation = Omit<ProjectionContinuation, 'entry'> & Readonly<{
   observe: Parameters<Capture['configureModelJournal']>[0]['observe'];
   entry(slot: number): Entry | undefined;
   authorize(): Promise<Readonly<{status: string; checkpoint?: unknown}>>;
-}>;
+}> & Pick<Parameters<Capture['configureModelJournal']>[0], 'runEvidence' | 'persistOriginalSettlement'>;
 type ModelController = Readonly<{
-  discover(runId: string): readonly SavedRecord[]; prime(record: SavedRecord): Promise<SavedToken>;
+  discover(runId: string, journal?: ConfiguredOpen['selectModelJournal']): readonly SavedRecord[];
+  prime(record: SavedRecord): Promise<SavedToken>;
   release(token: SavedToken): unknown; state(inventory: SavedRecord['inventory']): Readonly<{
     slots: ReturnType<NonNullable<Restored['sendSlots']>>;
   }>;
@@ -121,6 +122,7 @@ type Options = Readonly<{
   plan: Plan; store: Publication['store'] & CaptureOptions['store']; principalId?: string;
   signal?: AbortSignal; now?: () => string; modelController?: ModelController;
   submission: unknown; existingModel?: SavedRecord; modelClaim: unknown; parentResume: unknown; modelJournalPort: unknown;
+  selectModelJournal?: ConfiguredOpen['selectModelJournal'];
   sourceContinuation?: Readonly<{restoringModel?: boolean; retainAll(): unknown}>;
   faultInjection?: NonNullable<Publication['faultInjection']> & NonNullable<CaptureOptions['faultInjection']>;
   current(): void; sourcePlan: unknown; managedRun: unknown; originalHost?(): unknown;
@@ -153,7 +155,7 @@ export function selectRestoredKeyedSource<Original extends KeyedSource>(
 export function acquiredEffectModelGroup({moon, acquired, infer, originalModelComponents,
   preparedProgram, inferEvidence,
   originalModelSelection, originalPreparation, plan, store, principalId, signal, now,
-  modelController, submission, existingModel, modelClaim, parentResume, modelJournalPort,
+  modelController, submission, existingModel, modelClaim, parentResume, modelJournalPort, selectModelJournal,
   sourceContinuation, faultInjection, current, sourcePlan, managedRun, originalHost}: Options) {
   const selected = infer.components, originals = originalPreparation?.components;
   if (!Array.isArray(selected) || selected.length < 2 ||
@@ -255,9 +257,9 @@ export function acquiredEffectModelGroup({moon, acquired, infer, originalModelCo
         declaredResults: moon.clientProgramEffectCompilationResultNames(acquired.compilation),
         originalPreparation: child.originalPreparation, existing: child.record, inputToken: child.token,
         ...(child.record?.inventory.scopeCid === existingModel?.inventory.scopeCid ? {claim: modelClaim} : {}),
-        parentResume, journalPort: modelJournalPort, sourceContinuation: sourceClosure} as ConfiguredOpen);
+        parentResume, journalPort: modelJournalPort, selectModelJournal, sourceContinuation: sourceClosure} as ConfiguredOpen);
       same();
-      child.capture.configureModelJournal({observe: child.continuation.observe, entry: child.continuation.entry});
+      child.capture.configureModelJournal(child.continuation);
       if (child.record !== undefined && !child.continuation.hasResponseReconciliation) return {action: 'resume'};
     }
     const decision = await child.continuation.authorize(); same();
@@ -294,7 +296,7 @@ export function acquiredEffectModelGroup({moon, acquired, infer, originalModelCo
   return Object.freeze({
     async prime() {
       same();
-      const records = modelController.discover(runId), matched = new Set();
+      const records = modelController.discover(runId, selectModelJournal), matched = new Set();
       let savedSources: unknown;
       for (const child of children) {
         const task = runtimeField(moon.clientProgramInferPlanBoundary(child.selection.graph), 0);

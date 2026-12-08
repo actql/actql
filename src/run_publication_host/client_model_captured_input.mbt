@@ -14,18 +14,18 @@ pub fn client_model_captured_input_extent(wire : String) -> Int32? {
 
 ///|
 pub fn client_model_captured_input_run_key(
-  first : ClientLocalNodeValuesFirstWrite,
+  original : ClientLocalNodeModelJournalOriginal,
 ) -> ClientJournalPhysicalKey {
   {
     namespace_name: "client_runs",
-    key: client_request_scope_cid(first.original.request),
+    key: client_request_scope_cid(original.request),
   }
 }
 
 ///|
 /// The fixed input belongs to the Run that has already claimed physical start.
 pub fn client_model_captured_input_matches_run(
-  first : ClientLocalNodeValuesFirstWrite,
+  original : ClientLocalNodeModelJournalOriginal,
   run_id : String,
   run_definition_cid : String,
   row : ClientJournalPhysicalRow,
@@ -34,11 +34,11 @@ pub fn client_model_captured_input_matches_run(
     ClientJournalDecodingIssue,
   ],
 ) -> Bool {
-  let definition = first.original.definition
+  let definition = original.definition
   @publication.run_definition_run_id(definition) is Ok(actual_id) &&
   actual_id == run_id &&
   @publication.publication_contract_identity(definition) == run_definition_cid &&
-  client_model_original_claim(first, row, fund) is Some(current) &&
+  client_model_original_claim(original, row, fund) is Some(current) &&
   !current.cancellation_requested()
 }
 
@@ -46,28 +46,27 @@ pub fn client_model_captured_input_matches_run(
 /// The same durable physical-start claim owns captured inputs and the
 /// private evidence produced by that Run.
 pub fn client_model_claim_matches_run(
-  first : ClientLocalNodeValuesFirstWrite,
+  original : ClientLocalNodeModelJournalOriginal,
   row : ClientJournalPhysicalRow,
   fund : (ClientRunJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
   ],
 ) -> Bool {
-  client_model_original_claim(first, row, fund) is Some(_)
+  client_model_original_claim(original, row, fund) is Some(_)
 }
 
 ///|
 fn client_model_original_claim(
-  first : ClientLocalNodeValuesFirstWrite,
+  original : ClientLocalNodeModelJournalOriginal,
   row : ClientJournalPhysicalRow,
   fund : (ClientRunJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
   ],
 ) -> ClientRunJournalEncoding? {
-  let { request, definition, infer_materials, .. } = first.original
-  guard infer_materials is Some(_) &&
-    row.key == client_request_scope_cid(request) &&
+  let { request, definition, publication, .. } = original
+  guard row.key == client_request_scope_cid(request) &&
     decode_client_run_journal_row_with_retained_identity(
       row.body,
       request,
@@ -76,7 +75,7 @@ fn client_model_original_claim(
       before_construction=Some(fund),
     )
     is Ok((current, _, _)) &&
-    current.publication_binding == Some(first.publication.body) &&
+    current.publication_binding == Some(publication.body) &&
     current.dispatch_reserved &&
     current.physical_start_claimed else {
     return None
@@ -86,14 +85,13 @@ fn client_model_original_claim(
 
 ///|
 pub fn client_model_run_evidence_address(
-  first : ClientLocalNodeValuesFirstWrite,
+  original : ClientLocalNodeModelJournalOriginal,
   role : String,
   slot : Int32,
 ) -> String? {
-  guard first.original.infer_materials is Some(_) else { return None }
   @publication.model_private_holding_cid(
-    first.original.definition,
-    first.publication.authority_cid,
+    original.definition,
+    original.publication.authority_cid,
     role,
     slot,
   )
@@ -128,6 +126,25 @@ pub fn client_model_journal_original(
     definition: original.definition,
     publication: first.publication,
   })
+}
+
+///|
+/// The Effect companion of the physical start already owns the admitted
+/// Definition and compiler. Borrow them for the same Model storage path.
+pub fn ClientLocalNodeValuesStartStep::effect_model_journal_original(
+  self : Self,
+  compiled : ClientCompiledRun,
+) -> ClientLocalNodeModelJournalOriginal? {
+  let { request, definition, publication, companion, .. } = self.pending
+  guard self.physical &&
+    companion is Effect(materials) &&
+    compiled.compilation is Effects(allowed) &&
+    physical_equal(allowed, materials.allowed) &&
+    physical_equal(definition, materials.run_definition) &&
+    client_compiled_run_has_infers(compiled) else {
+    return None
+  }
+  Some({ compiled, request, definition, publication, })
 }
 
 ///|

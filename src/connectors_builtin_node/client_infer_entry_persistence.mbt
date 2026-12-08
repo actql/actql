@@ -62,6 +62,15 @@ pub fn client_node_model_journal_original(
 }
 
 ///|
+#export_name("clientNodeEffectModelJournalOriginal")
+pub fn client_node_effect_model_journal_original(
+  claim : ClientNodeValuesPhysicalClaim,
+  compiled : @publication_host.ClientCompiledRun,
+) -> @publication_host.ClientLocalNodeModelJournalOriginal? {
+  claim.step.effect_model_journal_original(compiled)
+}
+
+///|
 type NodeModelCapacity = @model.ModelCallEntryJournalCapacity
 
 ///|

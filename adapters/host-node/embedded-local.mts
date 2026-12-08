@@ -57,6 +57,7 @@ export {openClientRequestJournal as openOriginalHostRequestJournal,
   observeOriginalClientRequestJournalCustody as observeOriginalHostRequestJournalCustody,
   assertOriginalClientRequestJournalFacilityCurrent as assertOriginalHostRequestJournalFacilityCurrent};
 import {installNodeClientSubmission, issueNodeClientSubmissionEpoch} from './client-submission.mjs';
+import type {NodeValuesSubmissionOriginal} from './client-submission.mjs';
 import {admitHostRootFormat} from './host-root-format.mjs';
 export {admitHostRootFormat as admitOriginalHostRootFormat};
 import {installNodeClientRequestLookup} from './client-request-lookup.mjs';
@@ -73,7 +74,7 @@ import type {NodeValuesSettledStop} from './client-values-dispatch-reservation.m
 import {physicalContentReadWindowBytes, observeOriginalLocalPublisherDatabase}
   from '../store-local/publication-store.mjs';
 import {installNodeClientRunStart} from './client-run-start.mjs';
-import {installNodeClientEffectRun} from './client-effect-run.mjs';
+import {installNodeClientEffectRun, installNodeEffectCompiler} from './client-effect-run.mjs';
 import {runCapturedEffectComputation} from './entry.mjs';
 import {openAcquiredEffectComputation} from './acquired-effect-computation.mjs';
 import {selectAcquiredEffectSources} from './acquired-effect-sources.mjs';
@@ -663,7 +664,7 @@ type EmbeddedHostPreparation = Readonly<{
   openResultPublicationStore: (root: string, authority: string,
     control: Parameters<SelectedHostResult['openStore']>[1]) => ReturnType<SelectedHostResult['openStore']>;
   admitResultPublicationRun: (prepared: object) => void;
-  admitEffectResultPublicationRun: (prepared: object) => void;
+  admitEffectResultPublicationRun: (prepared: object) => Readonly<{retainedBytes: bigint; workspaceBytes: bigint}> | void;
   assertContentRunCurrent: () => undefined;
   modelPublicationCapacity: (prepared: object) => Readonly<{ retainedBytes: bigint; workspaceBytes: bigint; }>;
   bindSourceRequest: (parent: object, derived: object) => undefined;
@@ -751,6 +752,8 @@ type EmbeddedHostPreparation = Readonly<{
   issueManagedEffectMaterials: (runtime: PreparationRuntime,
     prepared: object,
     allowed: unknown, definition: unknown, identity: unknown, compilation: unknown) => ReturnType<NonNullable<UpdateOriginalInstallation['issueMaterials']>>;
+  issueManagedEffectJournalMaterials: (runtime: PreparationRuntime, prepared: object,
+    allowed: unknown, definition: unknown, identity: unknown) => object;
   admitManagedEffectMaterials: (runtime: PreparationRuntime,
     prepared: object,
     wire: string, runDefinitionCid: string, compilation: OrdinaryEffectMaterialArgs[4], identity: OrdinaryEffectMaterialArgs[5], features: OrdinaryEffectMaterialArgs[6]) => ReturnType<NonNullable<UpdateOriginalInstallation['admitMaterials']>>;
@@ -959,7 +962,7 @@ import {openNodeComposedInferProvider, finishNodeInferOriginalReadScopes,
 import {bindInferOriginalReadRecipe} from './infer-original-installation.mjs';
 import {installNodeModelContinuation} from './installed-model-continuation.mjs';
 import {openInstalledModelAuthorization} from './client-checkpoint-model-authorization.mjs';
-import {bindNodeModelContinuationCalls, nodeModelJournalOriginal} from './model-entry-journal.mjs';
+import {bindNodeModelContinuationCalls} from './model-entry-journal.mjs';
 import {MAX_MODEL_INPUT_BYTES} from './installed-model-input-custody.mjs';
 import {assertInstalledModelPreflight, assertOriginalModelPlanReplay, assertRestoredModelRunSelection,
   originalModelPlanReplayRefusal, originalModelRunWire, prepareOriginalEffectReadCurrent, prepareOriginalEffectReadRequest,
@@ -3320,7 +3323,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       {sourceProfile, installedEffect, store});
   }
   let environment: ReturnType<typeof readInstalledHostEnvironment>['admitted'];
-  let evidenceCid;
+  let evidenceCid: string;
   let sourcePublication: ReturnType<typeof sourceAliasPublication> | undefined;
   let textTimeEnabled;
   try {
@@ -3490,9 +3493,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       },
       faultInjection: authorization?.faultInjection});
   }
-  function installSubmissionPreparation(configured?: Readonly<{journal: ClientJournal; restore: RestoreSubmitOriginals}>) {
+  function installSubmissionPreparation(configured?: Readonly<{journal: ClientJournal; restore: RestoreSubmitOriginals}>,
+      allowEffects = configured !== undefined && effectInstallation !== undefined) {
     return installNodeClientProgramPreparation<object, OrdinaryFundedArgs[2]>({moon, environment, valuesMaxRows,
-      allowEffects: configured !== undefined && effectInstallation !== undefined,
+      allowEffects,
       getFundedPreparation: (request, selected, verifier, signal) =>
         preparation.fundedPreparation(request, selected, verifier, signal, configured?.journal) as ReturnType<FundedSubmitPreparation>,
       verifyRequestValuePolicy: verifyRequestValuePolicy as OrdinaryFundedArgs[2], ...configured?.restore});
@@ -4138,6 +4142,31 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     return sourceProfile.modelPreparation(prepared as object, plan as Parameters<NonNullable<InstalledHostSourceProfile['modelPreparation']>>[1]) as
       ReturnType<NonNullable<InferRunInstall['prepareOriginalMockRun']>> & ReturnType<NonNullable<InstalledHostSourceProfile['modelPreparation']>>;
   }
+  const prepareEffectInferSelection = (prepared: object) => {
+    const occurrences = typeof moon.clientProgramEffectInferOccurrences === 'function'
+      ? checked(moon.clientProgramEffectInferOccurrences(prepared)) as readonly unknown[]
+      : [moon.clientProgramEffectInferOccurrence(prepared)].filter(value => value !== undefined);
+    if (occurrences.length > 1) prepareComposedInferSelection(prepared, occurrences);
+    else if (occurrences.length === 1) prepareInferSelection(prepared, occurrences[0]);
+  };
+  const effectResultPolicy: NonNullable<EffectRunInstallation['resultPolicyOriginalFor']> = prepared => {
+    if (moon.clientProgramEffectAcquisitionCount(prepared) !== 0 ||
+        !inferSelections.has(prepared as object) &&
+          moon.clientProgramEffectSerializationOccurrences(prepared).length === 0) return undefined;
+    if (installedResultDataPolicy === undefined) throw new TypeError('MissingHostResultDataPolicyOriginal');
+    return installedResultDataPolicy;
+  };
+  function prepareManagedEffectDefinition(facts: Parameters<EffectDefinitionPreparation>[0],
+      prepareContent?: EffectPlanOptions['prepareContent']) {
+    const publicationCapacity = preparation.admitEffectResultPublicationRun(facts.prepared as object);
+    const selected = selectedInstalledEffect(facts);
+    selected.assertPrepared?.({moon, prepared: facts.prepared, compilation: facts.compilation});
+    const original = preparation.prepareManagedEffectPlanRun(moon, facts as EffectPlanOptions['facts'], selected,
+      {registry, values, fragment, ordered, sourceProfile},
+      inferSelections.get(facts.prepared as object) as EffectPlanOptions['modelSelection'], prepareContent);
+    if (mockEffectObservation !== undefined) retainMockEffectRunOriginal(facts);
+    return {original, publicationCapacity};
+  }
   if (useCanonicalResult) {
     const local = projectCanonicalHost ??= await openCanonicalHost(sourceProfile?.realizationKey ?? REALIZATION_KEY);
     if (mockAccount !== undefined) await mockAccount.adoptStore(local.publisher.view);
@@ -4278,12 +4307,52 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       return moon.clientAuthorizeNodeLocalSubmission(
         local.policy.original, currentAccount(), sourceProfile?.realizationKey ?? REALIZATION_KEY) === true;
     };
+    const effectCompiler = effectInstallation === undefined ? undefined : installNodeEffectCompiler({
+      moon, control, updateTargetOriginals, now,
+      validateInstallation: facts => {selectedInstalledEffect(facts);},
+      inferPlanFor: prepared => inferSelections.get(prepared as object)?.graph,
+      resultPolicyOriginalFor: effectResultPolicy,
+    });
+    function prepareOrdinaryEffect(submission: NodeValuesSubmissionOriginal['request'],
+        original: NodeValuesSubmissionOriginal, authorizationContextCid: string) {
+      const prepared = submission.preparedProgram;
+      if (effectCompiler === undefined || typeof prepared !== 'object' || prepared === null ||
+          !currentSubmission(submission) || !moon.clientSubmittedIntentEffectCompatible(original.intent, prepared)) {
+        throw clientOperationError('ClientProgramUnsupported');
+      }
+      prepareSubmit.assertOwned(prepared);
+      prepareEffectInferSelection(prepared);
+      const identity = moon.clientProgramEffectRequestIdentity(prepared,
+        scope.authorityScopeCid, submission.requestId, moon.clientProgramSourceFreeInputIntentCid());
+      if (identity === undefined) throw clientOperationError('ClientProgramNeedsInputs');
+      const startedAt = Date.now();
+      const createdAt = new Date(startedAt).toISOString();
+      const issued = effectCompiler.issue(prepared, scope.namespaceId, identity, {
+        createdAt, expiresAt: plus(createdAt, 24 * 60 * 60 * 1000),
+        executionContextCid: cid({version: 'actql-installed-effect-execution-context/0.1',
+          authorityScopeCid, evidenceCid, principalId: submission.principalId}),
+        hostPolicyCid: authorizationContextCid,
+      }, effectCompiler.queryTimeRequired(prepared), () => effectCompiler.compile(prepared));
+      const {allowed, definition, runDefinition, resultPolicyOriginal} = issued;
+      const modelCompiled = inferSelections.has(prepared) ? control.adoptCheckedClientEffectInferRun(
+        allowed, runDefinition, resultPolicyOriginal, localContractLimits) : undefined;
+      const facts = Object.freeze({...issued, prepared, identity, modelCompiled});
+      const materials = preparation.issueManagedEffectJournalMaterials(moon, prepared, allowed, definition, identity);
+      const {publicationCapacity} = prepareManagedEffectDefinition(facts);
+      if (publicationCapacity === undefined) throw clientOperationError('HostEffectResultPublicationUnavailable');
+      const managed = preparation.effectManagedPlanRun(moon, prepared, identity);
+      const {fund} = requireSubmissionWork(submission);
+      return Object.freeze({requested: identity as object, definition, facts, managed, publicationCapacity, modelCompiled,
+        firstWrite: {
+          managedRun: managed.value!, materials, startedAt, maxRecords: original.maxRecords,
+          fundCandidate: (held: bigint, scratch: bigint) => fund.construction(held + scratch),
+        }});
+    }
     const submit = installOrdinaryValuesRunSubmission({journal: local.journal, moon, control,
       publisher: local.publisher.view, publicationOwner: local.publisher.owner, namespaceId: scope.namespaceId,
       withModelEvidenceKey: local.publisher.withModelEvidenceKey,
       fundModelEvidence: (prepared, bytes) => requireSubmissionWork(prepared.request).fund.construction(bytes),
-      bindModelJournal(prepared, accepted, {preparedCallSet, scope: modelScope}) {
-        const {compiled, request, definition, publication} = nodeModelJournalOriginal(moon, accepted);
+      bindModelJournal(prepared, {compiled, request, definition, publication}, {preparedCallSet, scope: modelScope}) {
         return bindNodeModelContinuationCalls(moon, local.journal, {compiled, request, definition,
           current: prepared.current, fundBody: bytes => prepared.fundBody(encodeJournalWord64(bytes, 'i64')),
           fundRun: prepared.fundRun, fundEntry: bytes => prepared.fundEncode(bytes, 12, 2),
@@ -5550,13 +5619,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     return original.requested;
   };
-  function prepareEffectInferSelection(prepared: object) {
-    const occurrences = typeof moon.clientProgramEffectInferOccurrences === 'function'
-      ? checked(moon.clientProgramEffectInferOccurrences(prepared)) as readonly unknown[]
-      : [moon.clientProgramEffectInferOccurrence(prepared)].filter(value => value !== undefined);
-    if (occurrences.length > 1) prepareComposedInferSelection(prepared, occurrences);
-    else if (occurrences.length === 1) prepareInferSelection(prepared, occurrences[0]);
-  }
   const requestOf = ({preparedProgram, requestId}: Readonly<{preparedProgram: object; requestId: string}>,
       retainSourceRefusal?: (error: unknown, request: unknown, adapter: unknown, sourceRef: string, selection?: EffectSelectionRefusal['selection']) => void) => {
     prepareSubmit.assertOwned(preparedProgram);
@@ -6641,35 +6703,15 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       captureDefinitionExplanation: function captureDefinitionExplanation(facts, readEvidence, hasIntent) {
         return preparation.captureEffectRunExplanation(moon, facts as OrdinaryEffectExplanationArgs[2], readEvidence, journal!, hasIntent);
       },
-      prepareDefinition: facts => {
-        preparation.admitEffectResultPublicationRun(facts.prepared as object);
-        const selected = selectedInstalledEffect(facts);
-        selected.assertPrepared?.({moon, prepared: facts.prepared, compilation: facts.compilation});
-        const original = preparation.prepareManagedEffectPlanRun(moon, facts as EffectPlanOptions['facts'], selected,
-          {registry, values, fragment, ordered, sourceProfile},
-          inferSelections.get(facts.prepared as object) as EffectPlanOptions['modelSelection'],
-          moon.clientProgramEffectSerializationOccurrences(facts.prepared).length === 0 ? undefined
-            : (retainCleanup: Parameters<typeof runContent.prepareEffectFamily>[0]['retainCleanup']) =>
-              runContent.prepareEffectFamily({facts, store: store!, principalId, retainCleanup}));
-        if (mockEffectObservation !== undefined) retainMockEffectRunOriginal(facts);
-        return original;
-      },
+      prepareDefinition: facts => prepareManagedEffectDefinition(facts,
+        moon.clientProgramEffectSerializationOccurrences(facts.prepared).length === 0 ? undefined
+          : retainCleanup => runContent.prepareEffectFamily({facts, store: store!, principalId, retainCleanup})).original,
       updateTargetOriginals,
       validateInstallation(facts) {
         try { selectedInstalledEffect(facts); }
         catch (cause) { throw clientOperationError('ClientProgramUnsupported', cause); }
       },
-      resultPolicyOriginalFor: prepared => {
-        if (moon.clientProgramEffectAcquisitionCount(prepared) !== 0 ||
-            !inferSelections.has(prepared as object) &&
-              moon.clientProgramEffectSerializationOccurrences(prepared).length === 0) {
-          return undefined;
-        }
-        if (installedResultDataPolicy === undefined) {
-          throw new TypeError('MissingHostResultDataPolicyOriginal');
-        }
-        return installedResultDataPolicy;
-      },
+      resultPolicyOriginalFor: effectResultPolicy,
       authorizeRequest: async ({principalId: actual, connection}) => {
         if (!hostConnection({principalId: actual, connection})) return null;
         const createdAt = now();
@@ -9449,6 +9491,15 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       resultPublication.admitRun(prepared);
     },
     admitEffectResultPublicationRun(prepared: object) {
+      if (valuesPublication !== undefined) {
+        valuesPublication.authorityInScope();
+        const {resultCount, maxRows, maxContractBytes} = readHostEffectResultPublicationRunRequirements(originals, prepared);
+        if (!validOriginalResultPublicationExtent(resultCount, maxRows, maxContractBytes, 0)) {
+          throw clientOperationError('HostResultPublicationUnsupported');
+        }
+        const bytes = BigInt(maxContractBytes);
+        return {retainedBytes: bytes, workspaceBytes: bytes};
+      }
       if (resultPublication === undefined || typeof resultPublication.admitEffectRun !== 'function') {
         throw clientOperationError('HostEffectResultPublicationUnavailable');
       }
@@ -10525,6 +10576,16 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
         : assertSourceManagedInstallationCurrent)(manager, originals);
       return manager.issueEffectMaterials(prepared,
         originalSourceManagedHostRequest(originals, prepared), allowed, definition, identity, compilation);
+    },
+    issueManagedEffectJournalMaterials(runtime: PreparationRuntime, prepared: object, allowed: unknown,
+        definition: unknown, identity: unknown) {
+      const manager = sourceManaged ?? computeManaged;
+      if (runtime !== moon || manager === undefined || typeof manager.issueEffectJournalMaterials !== 'function') {
+        throw clientOperationError('NodeManagedRunCompilationUnavailable');
+      }
+      (sourceManaged === undefined ? assertManagedComputeInstallationCurrent : assertSourceManagedInstallationCurrent)(manager, originals);
+      return manager.issueEffectJournalMaterials(prepared,
+        originalSourceManagedHostRequest(originals, prepared), allowed, definition, identity);
     },
     admitManagedEffectMaterials(runtime: PreparationRuntime, prepared: object, wire: string, runDefinitionCid: string,
         compilation: OrdinaryEffectMaterialArgs[4], identity: OrdinaryEffectMaterialArgs[5],

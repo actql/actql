@@ -63,7 +63,12 @@ function fixture({required=true,legacy=false,race,commitFailure}={}) {
       state.events.push('restore');return ok({context});},
     clientProgramQueryTimeContext:value=>value.context,
   });
-  const control={admit:(_name,wire)=>({wire,identity:cid})};
+  const control={admit:(_name,wire)=>({wire,identity:cid}),
+    originalCheckedClientEffectPublication(grant, definition) {
+      assert.strictEqual(grant, allowed);
+      assert.strictEqual(definition, state.issued.at(-1));
+      return {runDefinition: {wire: JSON.stringify(definition), identity: cid}};
+    }};
   const journal={
     async admitOrLookupDefinition(original,options){assert.strictEqual(original,identity);
       if(state.saved)return retained();

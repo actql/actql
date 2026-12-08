@@ -24,7 +24,8 @@ type RunDefinition = NonNullable<Retained['runDefinition']>;
 type AdmissionMaterial = NonNullable<Retained['runAdmissionEvidence']>;
 type OriginalIntent = ReturnType<Journal['originalSubmittedIntent']>;
 type Publication = Parameters<Journal['admitOrLookupDefinition']>[3] &
-  Pick<ReturnType<typeof runtimeCore>['publicationControl'], 'effectReconciliationRunState' | 'adoptCheckedClientEffectInferRun'>;
+  Pick<ReturnType<typeof runtimeCore>['publicationControl'], 'effectReconciliationRunState' |
+    'adoptCheckedClientEffectInferRun' | 'originalCheckedClientEffectPublication'>;
 type Runtime = Readonly<{
     clientRequestAuthorityScopeCid(identity: unknown): string;
     clientRequestCallerId(identity: unknown): string;
@@ -235,8 +236,8 @@ export function installNodeEffectCompiler({moon, control, validateInstallation, 
       checked(queryTimeCall(3, [queryTimePreparation, prepared, allowed, definition, identity]));
     }
     if (!moon.clientProgramEffectRunStartCurrent(allowed, definition, now())) throw expired();
-    const runDefinition = control.admit('run_definition',
-      moon.strategyPublicationContractJson(definition), limits) as RunDefinition;
+    const runDefinition = control.originalCheckedClientEffectPublication(allowed, definition, limits)
+      .runDefinition as RunDefinition;
     return {queryTimePreparation, resultPolicyOriginal, compilation, allowed, definition, runDefinition};
   };
   return Object.freeze({compile, issue, queryTimeRequired, restoreQueryTime});

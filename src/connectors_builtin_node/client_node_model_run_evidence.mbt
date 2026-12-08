@@ -9,7 +9,7 @@ priv struct NodeModelRunEvidenceLeaf {
 
 ///|
 fn node_model_run_evidence_leaf(
-  first : @publication_host.ClientLocalNodeValuesFirstWrite,
+  first : @publication_host.ClientLocalNodeModelJournalOriginal,
   role : String,
   slot : Int32,
   cid : String,
@@ -29,7 +29,7 @@ fn node_model_run_evidence_leaf(
 ///|
 fn retain_node_model_run_evidence(
   journal : @node_journal.Journal,
-  first : @publication_host.ClientLocalNodeValuesFirstWrite,
+  first : @publication_host.ClientLocalNodeModelJournalOriginal,
   run : ClientNodeModelInputRun,
   storage : ClientNodeModelEvidenceStorage,
   originals : Array[NodeModelRunEvidenceLeaf],
@@ -140,7 +140,7 @@ fn retain_node_model_run_evidence(
 #export_name("clientRetainNodeModelSourceEvidence")
 pub fn client_retain_node_model_source_evidence(
   journal : @node_journal.Journal,
-  first : @publication_host.ClientLocalNodeValuesFirstWrite,
+  first : @publication_host.ClientLocalNodeModelJournalOriginal,
   run : ClientNodeModelInputRun,
   storage : ClientNodeModelEvidenceStorage,
   original : FixedArray[@publication.RunEvidenceValue],
@@ -174,7 +174,7 @@ pub fn client_retain_node_model_source_evidence(
 #export_name("clientRetainNodeModelCompletionEvidence")
 pub fn client_retain_node_model_completion_evidence(
   journal : @node_journal.Journal,
-  first : @publication_host.ClientLocalNodeValuesFirstWrite,
+  first : @publication_host.ClientLocalNodeModelJournalOriginal,
   run : ClientNodeModelInputRun,
   storage : ClientNodeModelEvidenceStorage,
   observation : @publication.RunEvidenceValue,

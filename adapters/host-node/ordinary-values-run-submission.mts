@@ -5,8 +5,9 @@ import {bindNodeValuesDispatch, installNodeValuesDispatchReservation, installNod
 import type {NodeValuesPhysicalContinuation, NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
 import {sourceFreePlanExecutionOwner, type sourceFreeValuesPlan} from './local-source-free-plan.mjs';
 import {isBoundNodeModelWaitingCheckpoint} from './model-checkpoint-waiting-journal.mjs';
-import {bindNodeModelCapturedInput, bindNodeModelRunEvidence, readNodeModelScopes,
-  type NodeModelEvidenceLoan} from './model-entry-journal.mjs';
+import {bindNodeModelCapturedInput, bindNodeModelRunEvidence, nodeEffectModelJournalOriginal,
+  nodeModelJournalOriginal, readNodeModelScopes,
+  type NodeModelEvidenceLoan, type NodeModelJournalOriginal} from './model-entry-journal.mjs';
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {encodeJournalWord64} from '../host-common/runtime-result-delivery-control.mjs';
 import type {NodeValuesSubmissionOriginal} from './client-submission.mjs';
@@ -64,9 +65,10 @@ type EffectWaitingRuntime = Readonly<{
 type EffectStart = Readonly<{
   requested: object;
   definition: object;
+  modelCompiled?: unknown;
   firstWrite: Omit<EffectFirstWrite, 'policy' | 'publisher'>;
   track(ref: Reference, enter: (run: (bindStop: PhysicalEffect[0],
-    persistCheckpoint: PersistEffectCheckpoint) => unknown) => Promise<unknown>): void;
+    persistCheckpoint: PersistEffectCheckpoint, selectModelJournal?: SelectModelJournal) => unknown) => Promise<unknown>): void;
   observePublication(ref: Reference): boolean | Promise<boolean>;
 }>;
 type PublisherSelection =
@@ -77,7 +79,8 @@ type PublisherSelection =
 type Installation = Readonly<{
   journal: Journal;
   moon: unknown;
-  control: Parameters<typeof installNodeValuesPlanFirstWrite>[2] & Parameters<typeof bindNodeModelRunEvidence>[4];
+  control: Parameters<typeof installNodeValuesPlanFirstWrite>[2] & Parameters<typeof bindNodeModelRunEvidence>[4] &
+    Parameters<typeof nodeEffectModelJournalOriginal>[1];
   publicationOwner: object;
   namespaceId: string;
   now(): string;
@@ -87,7 +90,7 @@ type Installation = Readonly<{
   start: Start;
   withModelEvidenceKey: NodeModelEvidenceLoan;
   fundModelEvidence(prepared: NodeValuesSubmissionOriginal, bytes: bigint): boolean;
-  bindModelJournal?(prepared: NodeValuesSubmissionOriginal, accepted: AcceptedNodeValuesFirstWrite,
+  bindModelJournal?(prepared: NodeValuesSubmissionOriginal, original: NodeModelJournalOriginal,
     input: Parameters<SelectModelJournal>[0]): Omit<ReturnType<SelectModelJournal>, 'retainModelInput' | 'runEvidence'>;
   completePublication?(submission: Submission, accepted: AcceptedNodeValuesFirstWrite,
     funding: Pick<NodeValuesSubmissionOriginal, 'current' | 'fundBody'>): Readonly<{
@@ -117,6 +120,30 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     ? installNodeValuesPhysicalClaim(moon, journal.store, publicationOwner, original.publisher)
     : installNodeValuesPhysicalClaim(moon, journal.store, publicationOwner, publisher, original.observePublication);
   const selectPublicationBinding = installNodeValuesPublicationBinding(moon, publisher, namespaceId);
+
+  function selectModelJournalFor(prepared: NodeValuesSubmissionOriginal,
+      modelOriginal: NodeModelJournalOriginal, ref: Reference): SelectModelJournal {
+    const modelJournal = original.bindModelJournal;
+    if (modelJournal === undefined) throw unavailable();
+    const {current, fundBody, fundRun} = prepared;
+    const inputRun = {current, fundBody: (bytes: bigint) => fundBody(encodeJournalWord64(bytes, 'i64')), fundRun};
+    const runEvidence = bindNodeModelRunEvidence(moon, journal, modelOriginal, inputRun, control,
+      original.withModelEvidenceKey, bytes => original.fundModelEvidence(prepared, bytes));
+    const ports: ReturnType<SelectModelJournal>[] = [];
+    return Object.assign((input: Parameters<SelectModelJournal>[0]) => {
+      const port = modelJournal(prepared, modelOriginal, input);
+      if (port.modelWaitingCheckpoint !== undefined &&
+          !isBoundNodeModelWaitingCheckpoint(port.modelWaitingCheckpoint, journal.facts)) throw unavailable();
+      const captured = bindNodeModelCapturedInput(moon, journal, modelOriginal, input.preparedCallSet, inputRun,
+        original.withModelEvidenceKey, input.coversCapturedInputWorkspace);
+      const selected = Object.freeze({...port, runEvidence, retainModelInput: captured.retainModelInput});
+      ports.push(selected);
+      return selected;
+    }, {
+      readRunScopes: () => readNodeModelScopes(moon, journal, ref.runDefinitionCid, inputRun.fundBody),
+      unresolved: () => ports.some(port => port.unresolved()),
+    });
+  }
 
   function admitAndStart(submission: Submission, prepared: NodeValuesSubmissionOriginal, bound: BoundPlan,
       policy: InstalledPolicy, sources?: PreparedSources) {
@@ -160,25 +187,8 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
         settle: (stop: NodeValuesSettledStop) => original.settle!(submission, stop),
       }),
     }, failureObserved => stopFacts(ref, failureObserved));
-    const inputRun = {current, fundBody: (bytes: bigint) => fundBody(encodeJournalWord64(bytes, 'i64')), fundRun};
-    const runEvidence = modelJournal === undefined ? undefined :
-      bindNodeModelRunEvidence(moon, journal, accepted, inputRun, control, original.withModelEvidenceKey,
-        bytes => original.fundModelEvidence(prepared, bytes));
-    const ports: ReturnType<SelectModelJournal>[] = [];
-    const selectModelJournal: Parameters<Start>[3]['selectModelJournal'] = modelJournal === undefined ? undefined :
-      Object.assign((input: Parameters<SelectModelJournal>[0]) => {
-        const port = modelJournal(prepared, accepted, input);
-        if (port.modelWaitingCheckpoint !== undefined &&
-            !isBoundNodeModelWaitingCheckpoint(port.modelWaitingCheckpoint, journal.facts)) throw unavailable();
-        const captured = bindNodeModelCapturedInput(moon, journal, accepted, input.preparedCallSet, inputRun,
-          original.withModelEvidenceKey, input.coversCapturedInputWorkspace);
-        const selected = Object.freeze({...port, runEvidence, retainModelInput: captured.retainModelInput});
-        ports.push(selected);
-        return selected;
-      }, {
-        readRunScopes: () => readNodeModelScopes(moon, journal, ref.runDefinitionCid, inputRun.fundBody),
-        unresolved: () => ports.some(port => port.unresolved()),
-      });
+    const selectModelJournal = modelJournal === undefined ? undefined :
+      selectModelJournalFor(prepared, nodeModelJournalOriginal(moon, accepted), ref);
     void start(submission, requested, {ref, runDefinition: definition},
       {plan, managedRun, valuesDispatch, ...sources, ...(selectModelJournal === undefined ? {} : {selectModelJournal}),
         ...(publication === undefined ? {} :
@@ -238,6 +248,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
         prepare: (policy: InstalledPolicy) => EffectStart) {
       const {effect, committed} = withInstalledPolicy(submission, prepared, policy => {
         const effect = prepare(policy);
+        if (effect.modelCompiled !== undefined && original.bindModelJournal === undefined) throw unavailable();
         const committed = prepared.effectFirstWrite({...effect.firstWrite, policy: policy.original,
           publisher: selectPublicationBinding(effect.definition)});
         return {effect, committed};
@@ -255,8 +266,11 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       };
       effect.track(ref, async run => {
         const reservation = await reserve(input);
-        const entered = claim(reservation, input, (bindStop, original, assertSameOwner) =>
-          run(bindStop, bindEffectCheckpoint(prepared, original, assertSameOwner)));
+        const entered = claim(reservation, input, (bindStop, original, assertSameOwner) => {
+          const modelJournal = effect.modelCompiled === undefined ? undefined : selectModelJournalFor(prepared,
+            nodeEffectModelJournalOriginal(moon, control, original, effect.modelCompiled), ref);
+          return run(bindStop, bindEffectCheckpoint(prepared, original, assertSameOwner), modelJournal);
+        });
         if (entered.kind !== 'entered') throw unavailable();
         return entered.output;
       });
