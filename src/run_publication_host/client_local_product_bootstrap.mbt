@@ -92,7 +92,8 @@ pub fn ClientLocalProductBootstrapProfile::account_byte_limit(
 ) -> Int32 {
   match self {
     StandardLocal => 65536
-    ConfiguredHost => 1_000_000
+    // The installed Account construction bounds the physical copy.
+    ConfiguredHost => 2147483647
   }
 }
 

@@ -456,11 +456,12 @@ async function configuredLocal(t: TestContext) {
   const directory = join(root, 'state');
   const siteKey = 'configured-local-site';
   const subject = {principal: {any_of: [userInfo().username]}, connection: {any_of: [siteKey]}, exclusions: []};
-  const writeAccount = (read: 'allow' | 'deny', execute: 'allow' | 'deny' = 'allow') => writeFile(accountConfig, canonicalJson({
+  const writeAccount = (read: 'allow' | 'deny', execute: 'allow' | 'deny' = 'allow', run: 'allow' | 'deny' = 'allow') =>
+    writeFile(accountConfig, canonicalJson({
     version: 'actql-execution-account-config/0.1', account_id: 'configured-local', entries: [
       {...subject, entry_id: 'execute', outcome: execute, resource: {any_of: ['source-free-values']}, operation: {any_of: ['write']}},
       {...subject, entry_id: 'read-output', outcome: read, resource: {any_of: ['result/answer']}, operation: {any_of: ['read']}},
-      {...subject, entry_id: 'run', outcome: 'allow', resource: {any_of: ['run']}, operation: {any_of: ['read']}},
+      {...subject, entry_id: 'run', outcome: run, resource: {any_of: ['run']}, operation: {any_of: ['read']}},
     ],
   }), {mode: 0o600});
   await writeAccount('allow');
@@ -492,6 +493,78 @@ test('ordinary configured Local can save and reopen a Run after first startup re
     assert.deepEqual(await saved.result('answer').all(), [{id: 19}]);
   } finally {await reopened.close();}
   assert(!entriesAfterRefusal.includes('state'));
+});
+
+test('ordinary configured Local retains explanation views and denies both lookups before reading after run/read is revoked', async t => {
+  const {directory, open, writeAccount} = await configuredLocal(t);
+  // Count real SQLite statements, including those already prepared.
+  const probe = new DatabaseSync(':memory:');
+  const statement = Object.getPrototypeOf(probe.prepare('SELECT 1'));
+  probe.close();
+  let reads = 0;
+  for (const name of ['get', 'all', 'iterate'] as const) {
+    const execute = statement[name];
+    t.mock.method(statement, name, function(this: {sourceSQL: string}, ...args: unknown[]) {
+      if (/\bactql_records\b/i.test(this.sourceSQL)) reads++;
+      return execute.apply(this, args);
+    });
+  }
+  const first = await open();
+  const submissionRef = first.newSubmission({nonce: 'explanation-restart'});
+  let ref, original;
+  try {
+    const run = await first.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql', submissionRef});
+    assert.equal((await run.wait()).status, 'succeeded');
+    ref = run.ref;
+    original = await run.explain();
+    assert.equal(original.explanation.state, 'projected');
+  } finally {await first.close();}
+
+  const db = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+  let requestId: string;
+  try {
+    const row = db.prepare("SELECT record_key FROM actql_records WHERE namespace = 'client_submitted_intents'").get();
+    assert.equal(typeof row?.record_key, 'string');
+    requestId = row!.record_key as string;
+  } finally {db.close();}
+
+  const client = await open();
+  try {
+    const saved = await client.attach(ref);
+    assert.deepEqual(await saved.explain(), original);
+    assert.deepEqual((await saved.explainContext()).explanation, {state: 'not_projected', reason: 'not_retained'});
+    assert.equal((await client.lookupRequest(requestId)).kind, 'found');
+    assert.equal((await client.lookupSubmission(submissionRef)).kind, 'ready');
+    await assert.rejects(client.attach({...ref, authorityScopeCid: 'sha256:' + '0'.repeat(64)}),
+      {code: 'ClientConnectionDenied'});
+
+    reads = 0;
+    await writeAccount('allow', 'allow', 'deny');
+    await assert.rejects(client.lookupRequest(requestId), {code: 'ClientConnectionDenied'});
+    await assert.rejects(client.lookupSubmission(submissionRef), {code: 'ClientConnectionDenied'});
+    assert.equal(reads, 0);
+    await writeAccount('allow');
+    assert.equal((await client.lookupRequest(requestId)).kind, 'found');
+    assert(reads > 0);
+  } finally {await client.close();}
+});
+
+test('ordinary configured Local opens and reopens an Account larger than the unfunded read limit', async t => {
+  const {accountConfig, directory, open} = await configuredLocal(t);
+  const account = ' '.repeat(1_000_001) + await readFile(accountConfig, 'utf8');
+  await writeFile(accountConfig, account);
+  const first = await open();
+  let ref;
+  try {
+    const run = await first.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+    assert.equal((await run.wait()).status, 'succeeded');
+    ref = run.ref;
+  } finally {await first.close();}
+  assert.equal(await readFile(join(directory, 'source', 'account.json'), 'utf8'), account);
+  const reopened = await open();
+  try {
+    assert.deepEqual(await (await reopened.attach(ref)).result('answer').all(), [{id: 19}]);
+  } finally {await reopened.close();}
 });
 
 test('ordinary configured Local resumes initial setup after the empty State directory was created', async t => {

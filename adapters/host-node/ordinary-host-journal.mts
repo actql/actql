@@ -410,13 +410,22 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
         {connection: configured.siteKey, account: observed!.account});
       const state = openValuesState(admission === 'fresh');
       const prepared = view.publicationOwnership();
-      if (state.kind === 'fresh') {
-        const subjects = source.profile === 'standard' ? source.subjects : undefined;
-        const account = observed === undefined
-          ? prepareCanonicalStandardAccount(moon, observedPrincipal, subjects!, construction)
-          : {account: observed.account, accountOriginal: observed.wire};
-        state.publisher.prepareFreshProjectSource(moon, account, subject, observedAt, subjects?.controlConnection);
-      } else state.publisher.readRetainedProjectSource(moon, subject);
+      function selectProjectSource(frame?: ReturnType<NonNullable<typeof construction>['begin']>) {
+        if (state.kind === 'fresh') {
+          const subjects = source.profile === 'standard' ? source.subjects : undefined;
+          const account = observed === undefined
+            ? prepareCanonicalStandardAccount(moon, observedPrincipal, subjects!, construction)
+            : {account: observed.account, accountOriginal: observed.wire};
+          state.publisher.prepareFreshProjectSource(moon, account, subject, observedAt, subjects?.controlConnection, frame);
+        } else state.publisher.readRetainedProjectSource(moon, subject, frame);
+      }
+      if (configured !== undefined && construction !== undefined) {
+        construction.observe(frame => {
+          selectProjectSource(frame);
+          frame.hold();
+          return undefined;
+        });
+      } else selectProjectSource();
       let authorization = configured;
       function selectStandardAuthorization(policy: NodeValuesInstalledPolicy): undefined {
         const accountConfig = join(root, policy.accountFile ?? noAccountOriginal());

@@ -6,6 +6,7 @@ import {localSqlitePublicationFormat} from '../store-local/local-sqlite-format.g
 import {checked} from '../host-common/runtime-result.mjs';
 import {runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
 import {projectNodeLocalSettings} from './client-values-journal-adoption.mjs';
+import {MAX_CONFIGURATION_BYTES} from './local-account-config.mjs';
 import type {NodeValuesAccountSubject, NodeValuesPolicyFiles} from './client-values-journal-adoption.mjs';
 
 type SourceName = typeof localSqliteProjectSourceFileNames[number];
@@ -69,12 +70,15 @@ export function prepareOrdinaryValuesProjectSource(moon: unknown, root: string, 
 
 export function readOrdinaryValuesProjectSource(moon: unknown, installationRoot: string,
   files: LocalSqliteProjectSourceFiles, subject: NodeValuesAccountSubject, retained: boolean,
-  accountOriginal?: Uint8Array) {
+  accountOriginal?: Uint8Array, reserveAccount?: (size: number) => void) {
   const source: Directory = Object.freeze({path: join(installationRoot, 'source'), identity: files.identity()});
   const watch = (name: SourceName) => {
     const path = join(source.path, name);
     const original = lstatSync(path, {bigint: true, throwIfNoEntry: false});
-    const file = files.read(name, subject.fileByteLimit(name));
+    const reserve = name === 'account.json' ? reserveAccount : undefined;
+    const limit = name === 'account.json' && reserve === undefined
+      ? Math.min(subject.fileByteLimit(name), MAX_CONFIGURATION_BYTES) : subject.fileByteLimit(name);
+    const file = files.read(name, limit, reserve);
     if (original?.isFile() !== true || original.dev !== file.identity.device ||
         original.ino !== file.identity.inode || original.size !== file.identity.size) return fail();
     const assertCurrent = () => {
