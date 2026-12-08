@@ -39,6 +39,7 @@ type Runtime = Readonly<{
   clientProgramEffectInputExportLogicalCid(receipt: unknown): string;
   clientProgramEffectInputExportSchemaCid(receipt: unknown): string;
   clientProgramEffectInputExportRowCount(receipt: unknown): number;
+  clientProgramEffectInputExportExtent(receipt: unknown): object;
   clientProgramEffectInputExportReleaseReceipt(receipt: unknown): void;
   clientProgramEffectInputExportCancel(stream: unknown): void;
   clientProgramEffectTableInputExportCancelPreparation(preparation: unknown): boolean;
@@ -270,7 +271,10 @@ export async function exportPinnedResult<Artifact>({
     const artifact = onReceipt === undefined
       ? undefined : await onReceipt(input, receipt,
         local ? exportOwner : importing);
+    const extent = moon.clientProgramEffectInputExportExtent(receipt);
     return Object.freeze({
+      physicalCid: runtimeField(extent, 0) as string,
+      physicalBytes: runtimeField(extent, 1) as number,
       fields: moon.clientProgramEffectInputExportFields(receipt),
       logicalCid: moon.clientProgramEffectInputExportLogicalCid(receipt),
       schemaCid: moon.clientProgramEffectInputExportSchemaCid(receipt),

@@ -1,4 +1,3 @@
-import {createHash} from 'node:crypto';
 import {installedEffectDependencyOriginal} from '../host-common/installed-effect-dependency-original.mjs';
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
@@ -278,7 +277,6 @@ export function createPinnedEffectSourcePayloads(preparedEffectSourceOwners: Pic
     let sealed: Sealed | undefined;
     let localResultArtifact: LocalArtifact | undefined;
     let byteCount = 0;
-    const digest = createHash('sha256');
     const dependent = local !== undefined && local.sourceFree !== true;
     const relationChunks = dependent ? [] as string[] : undefined;
     let schemaBody: Body | undefined;
@@ -408,7 +406,6 @@ export function createPinnedEffectSourcePayloads(preparedEffectSourceOwners: Pic
             relationChunks.push(retainText(chunk));
           }
           await writer.append(chunk);
-          digest.update(chunk, 'utf8');
           byteCount += bytes;
         },
       });
@@ -420,9 +417,8 @@ export function createPinnedEffectSourcePayloads(preparedEffectSourceOwners: Pic
         ? control.issueLocalEffectResultManifest(checkedOwner,
           localInvocationToken, [localResultArtifact!], contractLimits)
         : undefined;
-      const physicalCid = `sha256:${digest.digest('hex')}`;
-      sealed = await writer.seal(physicalCid);
-      if (sealed.cid !== physicalCid || sealed.bytes !== byteCount) {
+      sealed = await writer.seal(summary.physicalCid);
+      if (sealed.cid !== summary.physicalCid || sealed.bytes !== summary.physicalBytes || sealed.bytes !== byteCount) {
         throw new Error('EffectSourcePhysicalIdentityMismatch');
       }
       const payload = Object.freeze({

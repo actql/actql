@@ -7095,6 +7095,18 @@ pub fn client_program_effect_input_export_schema_cid(
 }
 
 ///|
+/// Physical byte identity from the same completed relation export receipt.
+#export_name("clientProgramEffectInputExportExtent")
+pub fn client_program_effect_input_export_extent(
+  receipt : @execution.CompletedRelationExportReceipt,
+) -> (String, Int32) {
+  let (cid, bytes, _, _) = @execution.output_stream_identity(
+    @execution.completed_relation_export_content(receipt),
+  )
+  (cid, bytes)
+}
+
+///|
 #export_name("clientProgramEffectInputExportRowCount")
 pub fn client_program_effect_input_export_row_count(
   receipt : @execution.CompletedRelationExportReceipt,

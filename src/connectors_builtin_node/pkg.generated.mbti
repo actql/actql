@@ -1431,6 +1431,8 @@ pub fn client_program_effect_input_export_cancel(@execution_relation.CompletedOu
 
 pub fn client_program_effect_input_export_cancel_preparation(@execution_relation.CompletedResultRelationExportPreparation) -> Bool
 
+pub fn client_program_effect_input_export_extent(@execution_relation.CompletedRelationExportReceipt) -> (String, Int32)
+
 pub fn client_program_effect_input_export_fields(@execution_relation.CompletedRelationExportReceipt) -> Array[String]
 
 pub fn client_program_effect_input_export_fields__js(@execution_relation.CompletedRelationExportReceipt) -> FixedArray[String]
