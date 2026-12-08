@@ -1,16 +1,17 @@
 # Google Calendar
 
-The Google Calendar Connector reads calendars, events and free/busy
-information, and creates, updates, upserts and deletes events, answers
-invitations and moves events between calendars. A Program can look at what is
-scheduled, decide with a model what needs a follow-up, and put it on the
-calendar.
+The installed Source lists calendars. Features marked ○ are
+[planned](../reference/status.md#status-by-environment).
+
+○ Event and free/busy reads, event writes, invitation responses, and
+calendar moves are planned. They would let a Program read a schedule and
+put a model-suggested follow-up on the calendar.
 
 ## Sources
 
 - `calendar.calendars` — the calendars the account can see: `id`, `summary`,
   `time_zone`, `access_role`. Key `id`.
-- `calendar.events` — events: `id`, `ical_uid`, `calendar_id`, `summary`,
+- ○ `calendar.events` — events: `id`, `ical_uid`, `calendar_id`, `summary`,
   `description`, `start`, `end`, `all_day`, `location`, `status`, `organizer`,
   `attendees` (an array of objects with `email`, `response_status`,
   `optional`), `recurring_event_id`, `created`, `updated`, `etag`. Key
@@ -18,7 +19,7 @@ calendar.
   calendars, but recurring instances can share it; it is not an additional
   row key. Filter by calendar and time range; recurring events are expanded
   into instances.
-- `calendar.free_busy` — busy intervals for a calendar in a time range:
+- ○ `calendar.free_busy` — busy intervals for a calendar in a time range:
   `calendar_id`, `start`, `end`. Filter by calendar and time range; the
   source has no key.
 
@@ -59,12 +60,12 @@ is written by setting `all_day = TRUE` and `date`-typed `start` and `end`.
 
 Record Effects write by key:
 
-- **insert** — `EFFECT INSERT calendar.events (calendar_id, summary, start, end, …) VALUES (…)`.
-- **update** — `EFFECT UPDATE calendar.events ID id SET (…)`.
-- **upsert** — `EFFECT UPSERT calendar.events ID ical_uid SET (calendar_id = …, summary = …, start = …, end = …, …)`
+- ○ **insert** — `EFFECT INSERT calendar.events (calendar_id, summary, start, end, …) VALUES (…)`.
+- ○ **update** — `EFFECT UPDATE calendar.events ID id SET (…)`.
+- ○ **upsert** — `EFFECT UPSERT calendar.events ID ical_uid SET (calendar_id = …, summary = …, start = …, end = …, …)`
   creates the event or updates the one with that `iCalUID` — the way to keep
   a calendar in step with a source system without duplicating events.
-- **delete** — `EFFECT DELETE calendar.events ID id`.
+- ○ **delete** — `EFFECT DELETE calendar.events ID id`.
 
 `id` identifies exactly one event within its calendar; `ical_uid` identifies
 it across calendars. `ID id` is enough because the row's `calendar_id` column
@@ -74,9 +75,9 @@ the change silently.
 
 Operations:
 
-- **respond** — `EFFECT COMMAND calendar.respond TARGET event_id ID key INPUT (response = 'accepted' | 'declined' | 'tentative')`
+- ○ **respond** — `EFFECT COMMAND calendar.respond TARGET event_id ID key INPUT (response = 'accepted' | 'declined' | 'tentative')`
   records the connected account's response to an invitation.
-- **move** — `EFFECT COMMAND calendar.move TARGET event_id ID key INPUT (destination = calendar_id)`
+- ○ **move** — `EFFECT COMMAND calendar.move TARGET event_id ID key INPUT (destination = calendar_id)`
   moves the event to another calendar.
 
 Both end `applied` once Calendar confirms the change; the invitation emails
@@ -113,6 +114,8 @@ in without a service account; the same scopes are requested.
 API`.
 
 ## Preview and reconciliation
+
+○ This section describes the planned write lifecycle.
 
 **Preview.** Updates, upserts of an existing event, deletes, responses and
 moves are `full_diff`: the Connector reads the event, records its current
@@ -178,7 +181,7 @@ No marker is fabricated, no `OperationRef` is invented, and nothing is re-sent.
 
 ## Example
 
-Next week's customer meetings:
+○ Next week's customer meetings:
 
 ```sql
 FROM calendar.events
@@ -190,7 +193,7 @@ FROM calendar.events
 |> ORDER BY start;
 ```
 
-Schedule a check-in for every high-risk account, once:
+○ Schedule a check-in for every high-risk account, once:
 
 ```sql
 SELECT a.id, a.name, a.owner_email, risk.value.reason AS reason
@@ -208,7 +211,7 @@ JOIN snowflake.usage_30d AS u ON a.id = u.account_id
 
 Running it again updates the same events instead of creating new ones.
 
-Decline every meeting that overlaps a planned absence:
+○ Decline every meeting that overlaps a planned absence:
 
 ```sql
 FROM calendar.events

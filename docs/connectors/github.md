@@ -1,10 +1,12 @@
 # GitHub
 
-The GitHub Connector reads issues, pull requests, comments, commits and files
-from a repository, writes issues and comments back, commits files, and merges,
-closes, labels and requests reviews. A Program uses it to triage issues with a
-model, keep a repository's issues in step with another system, and publish
-generated files.
+The installed Source reads issues, pull requests, and issue comments. The
+installed create Effect adds issue comments. Features marked ○ are
+[planned](../reference/status.md#status-by-environment).
+
+A Program can use repository issues to triage work with a model. ○ Commit
+and file reads, issue and pull request writes, file commits, and repository
+commands such as merge, close, label, and request review are planned.
 
 ## Sources
 
@@ -17,21 +19,23 @@ generated files.
   Key `number`.
 - `github.issue_comments` — comments on issues and pull requests: `id`,
   `subject_number`, `author`, `body`, `created_at`, `updated_at`. Key `id`.
-- `github.repositories` — the bound repository's metadata, or the organisation's
+- ○ `github.repositories` — the bound repository's metadata, or the organisation's
   repository listing under an explicitly admitted organisation read scope:
   `name`, `full_name`,
   `default_branch`, `visibility`, `pushed_at`, `open_issues`. Key `full_name`.
-- `github.commits` — commits on a branch: `sha`, `message`, `author`,
+- ○ `github.commits` — commits on a branch: `sha`, `message`, `author`,
   `committed_at`, `parents`, `files` (an array of path and change kind).
   Filter by branch and time range. Key `sha`.
-- `github.files` — files at a ref: `resource`, `version` (the blob sha),
+- ○ `github.files` — files at a ref: `resource`, `version` (the blob sha),
   `path`, `size`, `media_type`, `ref`. `LIST_FILES(github, glob => r'docs/**/*.md')`
   is the same listing for the default branch.
-- `github.contents` — a file's bytes as a `content_ref`: `resource`,
+- ○ `github.contents` — a file's bytes as a `content_ref`: `resource`,
   `version`, `media_type`, `content`. Join it on `resource` and `version`
   from `github.files`; the Connector fetches only the blobs the join names.
 
 ### Connection scope
+
+○ Repository metadata and organisation listings are planned.
 
 A repository connection is scoped to one original repository (`owner`/`repo`
 and its admitted stable identity). Its `github.repositories` Source reads that
@@ -88,14 +92,16 @@ enumeration remains part of the connector's target behaviour.
 
 Record Effects write issues, pull requests and comments by key:
 
-- **insert** — `EFFECT INSERT github.issues (title, body, labels, assignees) VALUES (…)`
+- ○ **insert an issue or pull request** — `EFFECT INSERT github.issues (title, body, labels, assignees) VALUES (…)`
   opens an issue; `EFFECT INSERT github.pull_requests (title, body, head, base) VALUES (…)`
-  opens a pull request; `EFFECT INSERT github.issue_comments (subject_number, body) VALUES (…)`
-  comments on an issue or pull request.
-- **update** — `EFFECT UPDATE github.issues ID number SET (title = …, body = …, labels = …, state = 'closed')`;
+  opens a pull request.
+- **create an issue comment** — the installed create Effect adds a comment to
+  an issue or pull request through a declared, approved mapping. The short
+  `EFFECT INSERT github.issue_comments` spelling is ○.
+- ○ **update** — `EFFECT UPDATE github.issues ID number SET (title = …, body = …, labels = …, state = 'closed')`;
   the same on `github.pull_requests` (title, body, base, draft) and
   `github.issue_comments ID id SET (body = …)`.
-- **delete** — `EFFECT DELETE github.issue_comments ID id` deletes a comment;
+- ○ **delete** — `EFFECT DELETE github.issue_comments ID id` deletes a comment;
   `EFFECT DELETE github.issues ID number` deletes an issue through the GraphQL
   `deleteIssue` mutation, which needs repository admin permission. A pull
   request has no delete in GitHub; `EFFECT DELETE github.pull_requests ID
@@ -106,18 +112,18 @@ issues and pull requests, `id` for comments.
 
 Content:
 
-- **store** — `EFFECT STORE github.files SET (path = …, branch = …, message = …, content = content)`
+- ○ **store** — `EFFECT STORE github.files SET (path = …, branch = …, message = …, content = content)`
   commits the row's `content` (a `content_ref` from `SERIALIZE` or a
   `contents` source) to the path on the branch, creating or replacing the
   file. One Effect produces one commit per path.
 
 Operations:
 
-- **merge** — `EFFECT COMMAND github.merge TARGET number ID key INPUT (method = 'squash', commit_title = …)`.
-- **close** — `EFFECT COMMAND github.close TARGET number ID key INPUT (reason = 'not_planned')`
+- ○ **merge** — `EFFECT COMMAND github.merge TARGET number ID key INPUT (method = 'squash', commit_title = …)`.
+- ○ **close** — `EFFECT COMMAND github.close TARGET number ID key INPUT (reason = 'not_planned')`
   closes an issue or pull request with a state reason.
-- **request_review** — `EFFECT COMMAND github.request_review TARGET number ID key INPUT (reviewers = ['kim'])`.
-- **add_labels** — `EFFECT COMMAND github.add_labels TARGET number ID key INPUT (labels = ['triage'])`
+- ○ **request_review** — `EFFECT COMMAND github.request_review TARGET number ID key INPUT (reviewers = ['kim'])`.
+- ○ **add_labels** — `EFFECT COMMAND github.add_labels TARGET number ID key INPUT (labels = ['triage'])`
   adds labels without replacing the existing ones (an `update` of `labels`
   replaces the set).
 
@@ -251,7 +257,7 @@ FROM github.issues
 |> ORDER BY created_at;
 ```
 
-Draft a first reply to each of them with a model, post it as a comment and
+○ Draft a first reply to each of them with a model, post it as a comment and
 label the issue:
 
 ```sql
@@ -272,7 +278,7 @@ FROM github.issues
      INPUT (labels = [c.value.category]);
 ```
 
-Publish a generated CSV to the repository:
+○ Publish a generated CSV to the repository:
 
 ```sql
 FROM snowflake.usage_30d
