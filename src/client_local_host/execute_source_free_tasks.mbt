@@ -20,8 +20,13 @@ fn close_local_values_tasks(
   for index = tasks.length() - 1; index >= 0; index = index - 1 {
     if tasks[index] is Some(task) {
       if !(task.operations.execution_stopped)() {
-        ready = false
-        continue
+        // This original provider was already cancelled above. Its stopped
+        // advance acknowledges the cancellation without restarting Compute.
+        (task.operations.advance)(1) |> ignore
+        if !(task.operations.execution_stopped)() {
+          ready = false
+          continue
+        }
       }
       if !task.settled {
         match (task.operations.settle)() {
@@ -41,13 +46,11 @@ fn close_local_values_tasks(
 /// Execute a finite source-free ordinary Local graph on its already admitted
 /// original Run. Each task is selected by that same DAG; managed predecessor
 /// wire is admitted through the existing exact transfer bridge before Compute.
-/// The legacy single-task/Effect entry is unchanged.
 pub fn execute_source_free_local_tasks_guarded(
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   finalization_quantum : Int32,
   max_finalization_rounds : Int32,
   require_current : () -> Bool,
-  require_live~ : (() -> Bool)? = None,
   drive_task~ : ((Int32, @local_driver.LocalManagedDispatchOperations[Int32]) -> Result[
     Unit,
     LocalValuesExecutionIssue,
@@ -59,7 +62,6 @@ pub fn execute_source_free_local_tasks_guarded(
     finalization_quantum,
     max_finalization_rounds,
     require_current,
-    require_live~,
     first=0,
     drive_task~,
     cleanup_ready~,
@@ -113,7 +115,6 @@ pub fn execute_installed_whole_source_values_guarded(
     finalization_quantum,
     max_finalization_rounds,
     require_current,
-    require_live=None,
     first=0,
     drive_task~,
     cleanup_ready~,
@@ -133,7 +134,6 @@ pub fn execute_retained_effect_local_tasks_guarded(
   finalization_quantum : Int32,
   max_finalization_rounds : Int32,
   require_current : () -> Bool,
-  require_live~ : (() -> Bool)? = None,
 ) -> Result[LocalValuesExecution, LocalValuesExecutionFailure] {
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(setup),
@@ -147,7 +147,6 @@ pub fn execute_retained_effect_local_tasks_guarded(
     finalization_quantum,
     max_finalization_rounds,
     require_current,
-    require_live~,
     first=@strategy.graph_captured_prefix(@strategy.captured_dag_graph(run)),
     retained_effect=Some(captured),
   )
@@ -167,7 +166,7 @@ pub fn execute_captured_local_tasks_guarded(
   finalization_quantum : Int32,
   max_finalization_rounds : Int32,
   require_current : () -> Bool,
-  require_live~ : (() -> Bool)? = None,
+  cleanup_ready~ : (() -> Bool)? = None,
 ) -> Result[LocalValuesExecution, LocalValuesExecutionFailure] {
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(setup),
@@ -178,20 +177,13 @@ pub fn execute_captured_local_tasks_guarded(
     require_current() &&
     captured_local_tasks_current(run, capture, requirements)
   }
-  let guarded_live = match require_live {
-    None => None
-    Some(check) =>
-      Some(() => {
-        check() && captured_local_tasks_current(run, capture, requirements)
-      })
-  }
   execute_local_tasks_guarded(
     setup,
     finalization_quantum,
     max_finalization_rounds,
     guarded_current,
-    require_live=guarded_live,
     first=1,
+    cleanup_ready~,
   )
 }
 
@@ -314,7 +306,6 @@ pub fn execute_installed_captured_local_tasks_guarded(
   finalization_quantum : Int32,
   max_finalization_rounds : Int32,
   require_current : () -> Bool,
-  require_live~ : (() -> Bool)? = None,
   drive_task~ : ((Int32, @local_driver.LocalManagedDispatchOperations[Int32]) -> Result[
     Unit,
     LocalValuesExecutionIssue,
@@ -347,22 +338,11 @@ pub fn execute_installed_captured_local_tasks_guarded(
       owner, plan, prepared, request, run, captures,
     )
   }
-  let live = match require_live {
-    None => None
-    Some(check) =>
-      Some(() => {
-        check() &&
-        installed_captured_local_tasks_current(
-          owner, plan, prepared, request, run, captures,
-        )
-      })
-  }
   execute_local_tasks_guarded(
     setup,
     finalization_quantum,
     max_finalization_rounds,
     current,
-    require_live=live,
     first=@strategy.graph_captured_prefix(plan.graph),
     drive_task~,
     cleanup_ready~,
@@ -376,7 +356,6 @@ fn execute_local_tasks_guarded(
   finalization_quantum : Int32,
   max_finalization_rounds : Int32,
   require_current : () -> Bool,
-  require_live~ : (() -> Bool)?,
   first~ : Int32,
   drive_task~ : ((Int32, @local_driver.LocalManagedDispatchOperations[Int32]) -> Result[
     Unit,
@@ -410,20 +389,11 @@ fn execute_local_tasks_guarded(
   }
   let tasks : Array[LocalValuesTaskExecution?] = Array::make(count, None)
   let available = Ref(true)
-  let current = () => available.val && require_current()
-  // Legacy callers retain their original callback at each poll. A trusted
-  // caller may separate cheap original-lifetime polling from its currentness
-  // guard, which still runs at dispatch and callback-return boundaries below.
-  // Neither callback establishes Account authorization in this adapter.
-  let live = () => {
-    if !available.val {
-      return false
-    }
-    match require_live {
-      Some(check) => check()
-      None => require_current()
-    }
-  }
+  let current = () => available.val && require_current() && available.val
+  // Retained outputs borrow these exact task owners. Their local lifetime
+  // travels with the immutable rows; Host currentness belongs to the task
+  // and handoff boundaries, including when a callback can reenter the Host.
+  let retained = () => available.val
   // The same cleanup closure retains the tasks on either exit. A Host pause
   // can fail to restore the physical Compute scope before disposal.
   let cleanup = () => {
@@ -437,9 +407,6 @@ fn execute_local_tasks_guarded(
     Err(LocalValuesExecutionFailure::{ issue, cleanup, cleaned: cleanup(), })
   }
   if !current() {
-    return reject(Fenced)
-  }
-  if require_live is Some(poll) && !poll() {
     return reject(Fenced)
   }
   let continuation = retained_effect is Some(original) &&
@@ -614,10 +581,9 @@ fn execute_local_tasks_guarded(
         ) else {
         return reject(MissingOutput)
       }
+      // This transfer owns the immutable predecessor until finish. The
+      // driver's append still observes cancellation and funds each import.
       for row in 0..<@execution.managed_completed_output_row_count(output) {
-        if !live() {
-          return reject(Fenced)
-        }
         let wire = match (producer.operations.output_row)(row) {
           Ok(value) => value
           Err(issue) => return reject(Driver(issue))
@@ -638,24 +604,41 @@ fn execute_local_tasks_guarded(
         return reject(Fenced)
       }
     }
-    if !current() {
-      return reject(Fenced)
-    }
     // The selected Host may advance this one task across physical pauses.
     // Finalization below still requires these operations' actual completion.
     let executed = match drive_task {
-      None => (operations.execute)().map_err(issue => Driver(issue))
-      Some(drive) => drive(index, operations)
+      None =>
+        match (operations.execute)() {
+          Err(issue) => Err(Driver(issue))
+          Ok(_) => if current() { Ok(()) } else { Err(Fenced) }
+        }
+      Some(drive) => {
+        let fenced = Ref(false)
+        let enter = () => {
+          fenced.val = fenced.val || !current()
+          !fenced.val
+        }
+        let guarded = @local_driver.guard_local_managed_compute_entry(
+          operations, enter,
+        )
+        let driven = drive(index, guarded)
+        if fenced.val || (driven is Ok(_) && !current()) {
+          Err(Fenced)
+        } else {
+          driven
+        }
+      }
     }
     match executed {
       Ok(_) => ()
       Err(issue) => return reject(issue)
     }
-    if !current() {
-      return reject(Fenced)
-    }
     match
-      (operations.prepare_finalization)(index, operations.storage_bytes, live) {
+      (operations.prepare_finalization)(
+        index,
+        operations.storage_bytes,
+        retained,
+      ) {
       Ok(_) => ()
       Err(issue) => return reject(Driver(issue))
     }
@@ -663,10 +646,9 @@ fn execute_local_tasks_guarded(
       return reject(Fenced)
     }
     let mut complete = false
+    // Internal finalization slices observe the driver's cancellation state.
+    // Recheck full Host currentness once before settling and handing off.
     for _ in 0..<max_finalization_rounds {
-      if !live() {
-        return reject(Fenced)
-      }
       let progress = match
         (operations.advance_finalization)(finalization_quantum) {
         Ok(value) => value
@@ -694,7 +676,7 @@ fn execute_local_tasks_guarded(
       return reject(Fenced)
     }
     task.completed = match
-      (operations.complete)(index, operations.storage_bytes, live) {
+      (operations.complete)(index, operations.storage_bytes, retained) {
       Ok(value) => Some(value)
       Err(issue) => return reject(Driver(issue))
     }
@@ -732,6 +714,7 @@ fn execute_local_tasks_guarded(
     operations: primary.operations,
     completed,
     available,
+    require_current,
     tasks: Some((lookup, cleanup)),
   })
 }

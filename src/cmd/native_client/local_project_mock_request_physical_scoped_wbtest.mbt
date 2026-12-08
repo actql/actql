@@ -2438,7 +2438,6 @@ fn native_shared_file_effect_observes_and_previews(
         local_utc_now(),
       )
     },
-    require_live=Some(source_live),
   ).native_file_route_value("compute original file Effect Result")
   let rows = executed.rows().unwrap()
   assert_eq(rows.length(), 1)
@@ -3212,7 +3211,6 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
           local_utc_now(),
         )
       },
-      require_live=Some(source_live),
     ) {
     Err(failure) => {
       let issue = @local_values.local_values_execution_failure_issue(failure)
@@ -3646,7 +3644,6 @@ test "Native Values CREATE captures its Result dependencies and prepares its ori
     256,
     100000,
     () => true,
-    require_live=Some(() => true),
   ).unwrap()
   state.suffix = Some(executed)
   let primary : Ref[LocalNativeMockEffectProposalIssue?] = Ref(None)

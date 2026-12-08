@@ -311,6 +311,32 @@ pub struct LocalManagedDispatchOperations[T] {
 }
 
 ///|
+/// Revalidate the original scope before a Host driver resumes provider work.
+/// Stop and cleanup remain on the original operations even after a refusal.
+pub fn[T] guard_local_managed_compute_entry(
+  operations : LocalManagedDispatchOperations[T],
+  current : () -> Bool,
+) -> LocalManagedDispatchOperations[T] {
+  {
+    ..operations,
+    advance: quantum => {
+      if current() {
+        (operations.advance)(quantum)
+      } else {
+        Err(Execution(Stopped))
+      }
+    },
+    execute: () => {
+      if current() {
+        (operations.execute)()
+      } else {
+        Err(Execution(Stopped))
+      }
+    },
+  }
+}
+
+///|
 /// Borrow the actual retained completed Relation from this driver. The
 /// callback's lifetime predicate expires when this borrow returns.
 pub fn[T] with_local_managed_continuation_relation(

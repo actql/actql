@@ -80,9 +80,12 @@ fn NativeLocalRelationOriginalAccess::require_start_current(
 }
 
 ///|
-fn NativeLocalRelationOriginalAccess::poll_execution_original(
+fn NativeLocalRelationOriginalAccess::require_execution_current(
   self : NativeLocalRelationOriginalAccess,
   start : NativeClientWorkFirstStart,
-) -> Bool {
-  self.base.poll_execution_original(start)
+) -> Result[Unit, NativeClientValuesWorkIssue] {
+  match self.base.require_execution_scope() {
+    Ok(_) => self.require_start_current(start)
+    Err(issue) => Err(issue)
+  }
 }

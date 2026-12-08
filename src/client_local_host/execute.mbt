@@ -8,6 +8,7 @@ pub struct LocalValuesExecution {
   operations : @local_driver.LocalManagedDispatchOperations[Int32]
   completed : @execution.ManagedCompletedOutput[Int32]
   available : Ref[Bool]
+  priv require_current : () -> Bool
   tasks : (
     (Int32) -> (
       @local_driver.LocalManagedDispatchOperations[Int32],
@@ -240,18 +241,20 @@ pub fn execute_source_free_values_guarded(
   }
   match
     (operations.prepare_finalization)(0, operations.storage_bytes, fn() {
-      available.val && require_current()
+      available.val
     }) {
     Ok(_) => ()
     Err(issue) =>
       return Err(reject_local_values_operations(run, operations, Driver(issue)))
   }
+  if !require_current() {
+    available.val = false
+    return Err(reject_local_values_operations(run, operations, Fenced))
+  }
   let mut complete = false
+  // The driver observes its cancellation state at each bounded advance.
+  // This loop stays inside one synchronous Compute occurrence.
   for _ in 0..<max_finalization_rounds {
-    if !require_current() {
-      available.val = false
-      return Err(reject_local_values_operations(run, operations, Fenced))
-    }
     let progress = match
       (operations.advance_finalization)(finalization_quantum) {
       Ok(value) => value
@@ -292,9 +295,7 @@ pub fn execute_source_free_values_guarded(
     return Err(reject_local_values_operations(run, operations, Fenced))
   }
   let completed = match
-    (operations.complete)(0, operations.storage_bytes, fn() {
-      available.val && require_current()
-    }) {
+    (operations.complete)(0, operations.storage_bytes, fn() { available.val }) {
     Ok(value) => value
     Err(issue) => {
       available.val = false
@@ -306,6 +307,7 @@ pub fn execute_source_free_values_guarded(
     operations,
     completed,
     available,
+    require_current,
     tasks: None,
   }
   if !require_current() {
@@ -338,12 +340,18 @@ pub fn LocalValuesExecution::rows(
   if !self.available.val {
     return Err(MissingOutput)
   }
+  if !(self.require_current)() || !self.available.val {
+    return Err(Fenced)
+  }
   let rows : Array[String] = []
   for index in 0..<(self.operations.output_rows)() {
     match (self.operations.output_row)(index) {
       Ok(row) => rows.push(row)
       Err(issue) => return Err(Driver(issue))
     }
+  }
+  if !(self.require_current)() || !self.available.val {
+    return Err(Fenced)
   }
   Ok(rows)
 }

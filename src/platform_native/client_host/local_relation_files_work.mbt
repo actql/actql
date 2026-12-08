@@ -471,16 +471,11 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
       )
     }
   }
-  let cleanup_ready = if drive_task is Some(_) {
-    let original_access = access.base
-    let retire = retire_producer
-    Some(() => {
-      original_access.cleanup_entered() &&
-      retire.map(close => close()).unwrap_or(true)
-    })
-  } else {
-    None
-  }
+  let retire = retire_producer
+  let cleanup_ready = Some(() => {
+    access.base.cleanup_entered() &&
+    retire.map(close => close()).unwrap_or(true)
+  })
   let computed = match
     (match access.source {
       ManagedRelationFiles(_, _) =>
@@ -492,8 +487,7 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
           captures,
           quantum,
           max_rounds,
-          () => access.require_start_current(start) is Ok(_),
-          require_live=Some(() => access.poll_execution_original(start)),
+          () => access.require_execution_current(start) is Ok(_),
           drive_task~,
           cleanup_ready~,
         )
@@ -505,7 +499,7 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
           setup,
           quantum,
           max_rounds,
-          () => access.require_start_current(start) is Ok(_),
+          () => access.require_execution_current(start) is Ok(_),
           drive_task~,
           cleanup_ready~,
           prepare_task~,

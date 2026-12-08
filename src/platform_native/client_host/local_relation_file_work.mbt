@@ -619,8 +619,8 @@ fn open_original_relation_file_work_selected(
           requirements,
           quantum,
           max_rounds,
-          () => access.require_start_current(start) is Ok(_),
-          require_live=Some(() => access.poll_execution_original(start)),
+          () => access.require_execution_current(start) is Ok(_),
+          cleanup_ready=Some(() => access.base.cleanup_entered()),
         )
       ManagedSourceFileExecution(_, _, _) =>
         return Err(unstarted(Configuration))
@@ -638,7 +638,8 @@ fn open_original_relation_file_work_selected(
           setup,
           quantum,
           max_rounds,
-          () => access.require_start_current(start) is Ok(_),
+          () => access.require_execution_current(start) is Ok(_),
+          cleanup_ready=Some(() => access.base.cleanup_entered()),
         )
       }
     }) {

@@ -108,17 +108,18 @@ pub fn[P, C] issue_backed_execution_region(
 }
 
 ///|
-fn[P, C] check_backed_region_current(
+// None keeps successful nested checks immediate on Native.
+fn[P, C] backed_region_current_issue(
   region : BackedExecutionRegion[P, C],
   provider : P,
-) -> Result[Unit, BackedExecutionIssue] {
+) -> BackedExecutionIssue? {
   guard region.provider is Some(original) && physical_equal(original, provider) else {
-    return Err(ForeignOriginal)
+    return Some(ForeignOriginal)
   }
   guard region.capacity is Some(capacity) &&
     region.allocation is Some(allocation) &&
     region.owner_borrow is Some(borrow) else {
-    return Err(Retired)
+    return Some(Retired)
   }
   if !physical_equal(capacity, allocation.owner) ||
     !physical_equal(borrow.allocation, allocation) ||
@@ -126,22 +127,21 @@ fn[P, C] check_backed_region_current(
     allocation.released ||
     (region.working is None && !allocation.retiring) ||
     !capacity.reservation.open {
-    return Err(Retired)
+    return Some(Retired)
   }
-  match check_original_resources_mutable(capacity.ledger) {
-    Err(issue) => return Err(Resource(issue))
-    Ok(_) => ()
+  if original_resources_mutable_issue(capacity.ledger) is Some(issue) {
+    return Some(Resource(issue))
   }
   if region.working is Some((working, _, _)) {
-    match require_platform_vm_capacity(working.vm, capacity.ledger, capacity) {
-      Err(_) => return Err(Resource(ChildFundingUnavailable))
-      Ok(_) => ()
+    if platform_vm_capacity_issue(working.vm, capacity.ledger, capacity)
+      is Some(_) {
+      return Some(Resource(ChildFundingUnavailable))
     }
     if !physical_equal(working.allocation, allocation) {
-      return Err(ForeignOriginal)
+      return Some(ForeignOriginal)
     }
   }
-  Ok(())
+  None
 }
 
 ///|
@@ -149,9 +149,8 @@ fn[P, C] backed_region_current(
   region : BackedExecutionRegion[P, C],
   provider : P,
 ) -> Result[(SharedCapacity, SharedAllocation), BackedExecutionIssue] {
-  match check_backed_region_current(region, provider) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
+  if backed_region_current_issue(region, provider) is Some(issue) {
+    return Err(issue)
   }
   guard region.capacity is Some(capacity) &&
     region.allocation is Some(allocation) else {
@@ -294,9 +293,8 @@ pub fn[P, C] check_backed_execution_delegation_current(
   child : C,
   ticket : BackedExecutionDelegation[P, C],
 ) -> Result[Unit, BackedExecutionIssue] {
-  match check_backed_region_current(region, provider) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
+  if backed_region_current_issue(region, provider) is Some(issue) {
+    return Err(issue)
   }
   guard region.capacity is Some(capacity) &&
     region.allocation is Some(allocation) else {

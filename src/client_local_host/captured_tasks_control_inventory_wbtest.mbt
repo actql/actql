@@ -41,7 +41,7 @@ test "captured guard constructors have a separate fixed original control quote" 
 }
 
 ///|
-test "captured optional live guard retains the same funded original until cleanup" {
+test "captured currentness guard retains the same funded original until cleanup" {
   let value = captured_tasks_fixture(simultaneous=true)
   assert_true(
     @resources.capacity_reservation_matches(
@@ -58,11 +58,10 @@ test "captured optional live guard retains the same funded original until cleanu
     value.requirements,
     64,
     100000,
-    () => true,
-    require_live=Some(() => {
+    () => {
       checks.val += 1
       true
-    }),
+    },
   ).unwrap()
   assert_true(checks.val > 0)
   assert_eq(execution.rows().unwrap(), ["{\"id\":2}"])

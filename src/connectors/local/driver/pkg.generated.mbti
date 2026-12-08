@@ -34,6 +34,8 @@ pub fn estimate_local_module_offers(LocalEstimateModule, Int32, @physical_host.T
 
 pub fn[C, E] execute_local_dispatch(LocalDispatchModule, @physical_host_dispatch.DispatchHost[C, E], @physical_host_dispatch.PreparedTaskDispatch) -> Result[Unit, LocalDispatchIssue]
 
+pub fn[T] guard_local_managed_compute_entry(LocalManagedDispatchOperations[T], () -> Bool) -> LocalManagedDispatchOperations[T]
+
 pub fn install_local_dispatch_estimates(LocalDispatchModule, LocalEstimateModule) -> Result[Unit, LocalEstimateIssue]
 
 pub fn[E] local_compute_contribution(LocalDispatchModule, (LocalDispatchIssue) -> E, (LocalEstimateIssue) -> E) -> @physical_host_dispatch.ComputeContribution[Unit, E]

@@ -133,7 +133,7 @@ test "guarded Local Values preserves cleanup after started work is fenced" {
 }
 
 ///|
-test "guarded Local Values refuses loss of the fence during finite finalization" {
+test "guarded Local Values refuses loss of the fence before finalized output is committed" {
   for denied_at in 5..<=7 {
     let setup = local_values_guard_setup()
     let run = @host_driver.dispatch_driver_run(
@@ -149,8 +149,11 @@ test "guarded Local Values refuses loss of the fence during finite finalization"
         observed < denied_at
       },
     ).unwrap_err()
-    // The Owner may reject its own availability callback before the adapter's
-    // next fence. Neither typed failure returns output or permits a new start.
+    assert_eq(observed, denied_at)
+    assert_true(
+      @client_local_host.local_values_execution_failure_issue(failure)
+      is @client_local_host.Fenced,
+    )
     assert_false(@strategy.captured_task_completed(run, 0))
     assert_true(
       @client_local_host.retry_local_values_execution_failure_cleanup(failure),
@@ -187,6 +190,29 @@ test "guarded Local Values rechecks the fence after completed-output commitment"
   assert_true(
     @client_local_host.retry_local_values_execution_failure_cleanup(failure),
   )
+  assert_eq(
+    @resources.ledger_usage(@strategy.captured_dag_ledger(run)).held_bytes,
+    0L,
+  )
+}
+
+///|
+test "guarded Local Values refuses row handoff after cancellation" {
+  let setup = local_values_guard_setup()
+  let run = @host_driver.dispatch_driver_run(
+    @builtin.configured_host_driver(setup),
+  )
+  let current = Ref(true)
+  let execution = @client_local_host.execute_source_free_values_guarded(
+    setup,
+    16,
+    1000,
+    () => current.val,
+  ).unwrap()
+  assert_eq(execution.rows().unwrap(), ["{\"n\":1}"])
+  current.val = false
+  assert_true(execution.rows() is Err(@client_local_host.Fenced))
+  assert_true(execution.close())
   assert_eq(
     @resources.ledger_usage(@strategy.captured_dag_ledger(run)).held_bytes,
     0L,
