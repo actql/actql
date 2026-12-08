@@ -91,18 +91,17 @@ async fn[Mark, Evidence, Attempt, Cause] complete_saved_status(
   }
   let original = current.snapshot
   let check = () => (observer.current)(observed.evidence)
-  if check() is Err(issue) {
-    return Err(issue)
-  }
   if observed.manifest is None && retain_unpublished {
-    return match current_client_run_state_storage_original(before, original) {
-      Err(issue) => Err(StatusStateFailure(issue))
-      Ok(false) => Err(StatusObservationChanged)
-      Ok(true) => check().map(_ => observed.value)
-    }
+    return check().bind(_ => {
+      match current_client_run_state_storage_original(before, original) {
+        Err(issue) => Err(StatusStateFailure(issue))
+        Ok(false) => Err(StatusObservationChanged)
+        Ok(true) => Ok(observed.value)
+      }
+    })
   }
   guard client_saved_submission_run_identity(original) is Some((_, definition)) else {
-    return Err(StatusOriginalUnavailable)
+    return check().bind(_ => Err(StatusOriginalUnavailable))
   }
   let update = match
     prepare_client_run_state_storage_update(
@@ -115,15 +114,15 @@ async fn[Mark, Evidence, Attempt, Cause] complete_saved_status(
       settle=current.stopped.map(proof => _ => proof),
       project_control~,
     ) {
-    Err(issue) => return Err(StatusStateFailure(issue))
-    Ok(None) => return Err(StatusObservationChanged)
+    Err(issue) => return check().bind(_ => Err(StatusStateFailure(issue)))
+    Ok(None) => return check().bind(_ => Err(StatusObservationChanged))
     Ok(Some(update)) => update
   }
   if client_run_state_storage_update_retained_wire(update) is Some(wire) {
     return check().map(_ => wire)
   }
   if read_only {
-    return Err(StatusObservationChanged)
+    return check().bind(_ => Err(StatusObservationChanged))
   }
   if @async.is_being_cancelled() {
     return Err(StatusCancelled)

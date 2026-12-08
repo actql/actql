@@ -3553,7 +3553,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const readRunState = bindNodeValuesRunState(moon, local.journal);
     type JournalRequest = HostRequest<'submit-intent' | 'submit-named-intent' | 'lookup-submission' | 'lookup-request'>;
     type SubmissionWork = {readonly request: JournalRequest; readonly returned: Promise<void>;
-      readonly releaseFunding: () => void; operation?: Promise<unknown>};
+      readonly releaseFunding: () => void; account?: ReturnType<typeof currentAccount>; operation?: Promise<unknown>};
     const submissionWork = new WeakMap<object, SubmissionWork>();
     const requireSubmissionWork = (request: object) => {
       const original = submissionWork.get(request);
@@ -3618,11 +3618,16 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       fragment: sequenceContracts.contracts.expression, ordered: sequenceContracts.contracts.ordered,
       preparationCustody: localPreparationCustody, retainedRelationOutput,
       beforePublication: prepared => preparation.managedComputeReservePublication(moon, prepared as object)});
+    const authorizeSubmission = (account: ReturnType<typeof currentAccount>) =>
+      moon.clientAuthorizeNodeLocalSubmission(local.policy.original, account, REALIZATION_KEY) === true;
     const currentSubmission = (request: HostConnectionInput) => {
       if (!hostConnection(request)) return false;
-      const operation = requireSubmissionWork(request).request;
-      if (!('attemptRef' in operation)) return true;
-      return moon.clientAuthorizeNodeLocalSubmission(local.policy.original, currentAccount(), REALIZATION_KEY) === true;
+      const operation = requireSubmissionWork(request);
+      if (!('attemptRef' in operation.request) || operation.account !== undefined) return true;
+      const account = currentAccount();
+      if (!authorizeSubmission(account)) return false;
+      operation.account = account;
+      return true;
     };
     const submit = installOrdinaryValuesRunSubmission({journal: local.journal, moon, control,
       publisher: local.publisher.view, publicationOwner: local.publisher.owner, namespaceId: scope.namespaceId,
@@ -3683,7 +3688,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         original.operation = dispatch.operation(admission!.ref);
         return started;
       },
-      completePublication(_submission, accepted, funds) {
+      completePublication(submission, accepted, funds) {
         let publisher: Readonly<{confirmCommittedOriginal(ref: WireRunRef): string | undefined}> | undefined;
         const requireCurrent = () => {
           if (funds.current() !== true) throw clientOperationError('ClientNodeValuesPublicationOriginalUnavailable');
@@ -3693,6 +3698,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           first: accepted, control, now,
           principal: local.principal, connection: local.connection, account: currentAccount,
           current: funds.current,
+          assertPublishCurrent() {
+            if (!authorizeSubmission(currentAccount())) {
+              requireSubmissionWork(submission).account = undefined;
+              throw clientOperationError('ClientNodeValuesPublicationOriginalUnavailable');
+            }
+          },
           authorize: (facts: Readonly<{namespaceId: string; authorityScopeCid: string}>) =>
             facts.namespaceId === scope.namespaceId && facts.authorityScopeCid === scope.authorityScopeCid,
           retainPublisher(original: NonNullable<typeof publisher>) {publisher = original;},
@@ -3818,7 +3829,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                     const child = local.publisher.preparePayloadReader(() => {
                       if (authorized() !== true) throw new RunObservationRefusal('denied');
                       return undefined;
-                    }, settled === undefined ? true : undefined);
+                    }, true);
                     physicalReaders.push(child);
                     const word = (index: number) => [words[index], words[index + 1]] as const;
                     try {
@@ -3840,7 +3851,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                   throw clientOperationError('RunStateObservationUnavailable');
                 }
                 return Object.freeze({wire, manifest});
-              }, settled === undefined ? local.publisher.authorityInScope : undefined);
+              }, {original: savedOriginal, authorityInScope: local.publisher.authorityInScope});
             if (observation.stored.kind !== 'found') {
               if (settled?.publicationCommitted) throw new RunObservationRefusal('changed');
               if (retainedState?.kind === 'terminal') {

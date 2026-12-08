@@ -7,6 +7,7 @@ struct ClientLocalNodeValuesInstalledPolicy {
   adoption_cid : String
   authority_scope_cid : String
   account : ClientLocalNodePolicyAccount
+  mut submission_decisions : @authorization.AccountDecisionMemo?
 }
 
 ///|
@@ -155,6 +156,7 @@ pub fn select_client_local_node_values_installed_policy(
         adoption_cid,
         authority_scope_cid,
         account,
+        submission_decisions: None,
       },
       profile.result_policy_cid,
     ),
@@ -227,12 +229,15 @@ pub fn client_local_node_values_allows_submission(
   } else {
     ("run", "submit")
   }
-  @authorization.evaluate_account(current_account, {
-    principal,
-    connection,
-    resource,
-    operation,
-  })
+  let decisions = match selected.submission_decisions {
+    Some(memo) if memo.belongs_to(current_account) => memo
+    _ => {
+      let memo = @authorization.AccountDecisionMemo::new(current_account)
+      selected.submission_decisions = Some(memo)
+      memo
+    }
+  }
+  decisions.evaluate({ principal, connection, resource, operation, })
   is @authorization.Allow(_)
 }
 

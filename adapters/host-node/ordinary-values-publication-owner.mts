@@ -130,6 +130,7 @@ export async function openOrdinaryValuesPublisher(
       },
       bindPayloadStorage(moon: unknown, requireCurrent: () => undefined, fundBody: (bytes: bigint) => boolean) {
         assertOwnerCurrent();
+        const {managedRoot} = original.observePhysical();
         const publisherCurrent = (): undefined => {
           requireCurrent();
           assertOwnerCurrent();
@@ -137,12 +138,7 @@ export async function openOrdinaryValuesPublisher(
         };
         return bindNodeValuesPayloadStorage(moon, original, capacity, publisherCurrent, fundBody, name => {
           publisherCurrent();
-          const physical = original.observePhysical();
-          const child = state.preparePayloadArea(name, physical.managedRoot, () => {
-            publisherCurrent();
-            if (original.observePhysical() !== physical) fail('PublicationStoreOwnershipLost');
-            return undefined;
-          });
+          const child = state.preparePayloadArea(name, managedRoot, publisherCurrent);
           payloadChildren.add(child.close);
           return child;
         });

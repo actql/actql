@@ -37,12 +37,21 @@ pub fn client_node_journal_points_match(
   selection : @publication_host.ClientJournalPointSelection,
 ) -> Bool {
   selection.matches((key, original) => {
-    loan.matches(
-      key.namespace_name,
-      key.key,
-      original.map(row => { revision: row.revision, body: row.body, }),
-    )
+    node_journal_point_matches(loan, key, original)
   })
+}
+
+///|
+fn node_journal_point_matches(
+  loan : @node_sqlite.SqliteRecordLoan,
+  key : @publication_host.ClientJournalPhysicalKey,
+  original : @publication_host.ClientJournalPhysicalRow?,
+) -> Bool {
+  loan.matches(
+    key.namespace_name,
+    key.key,
+    original.map(row => { revision: row.revision, body: row.body, }),
+  )
 }
 
 ///|
@@ -94,7 +103,17 @@ pub fn client_with_node_stored_publication_current(
       if selected.unscoped {
         selected.assert_current()
       }
-      if !client_node_journal_points_match(loan, selected.points) {
+      // Status already admitted each present content-addressed contract in
+      // this operation. Check the current head and other mutable points.
+      if !selected.points.matches((key, row) => {
+          (
+            !selected.unscoped &&
+            row is Some(_) &&
+            key.namespace_name ==
+            @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE
+          ) ||
+          node_journal_point_matches(loan, key, row)
+        }) {
         @node_journal.abort_write((selected.changed)())
       }
       consume(() => selected.assert_current())

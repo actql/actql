@@ -87,9 +87,11 @@ type PublisherOperation = Readonly<{
   control: PublicationControl;
   account(): unknown;
   current(): boolean;
+  assertPublishCurrent(): void;
   authorize(facts: PublisherFacts): boolean;
 }>;
 type BindPayloadStorage = ReturnType<Awaited<ReturnType<typeof openOrdinaryValuesPublisher>>['bindPayloadStorage']>;
+type StatusOriginal = Readonly<{original: object; authorityInScope(): string}>;
 type PayloadRequestArguments = [
   output: object, publisher: object, request: object, attempt: object,
   definition: object, invocation: object, retention: object, authority: string,
@@ -215,19 +217,15 @@ export function bindNodeValuesPublicationInstallation(
     return Object.freeze({original: selected as object & Readonly<{then?: never}>,
       usesInstalledResultAuthority: !policy.namedResultAuthority});
   });
-  function withScopedPublication<Value extends SynchronousRuntimeData>(use: () => Value): Value {
-    const value = database.store.withTransactionCurrent(use);
-    database.observePhysical();
-    return value;
-  }
   function observeStoredPublication<Value extends SynchronousRuntimeData>(ref: RunReference,
     authorizedCurrent: () => boolean, fund: SavedFunding,
     consume: (owner: object, view: object, index: object, read: PublicationRead,
       current: () => boolean, saved: object) => Value,
-    authorityInScope?: () => string) {
+    status?: StatusOriginal) {
     if (typeof runtime.clientWithNodeValuesStoredPublication !== 'function') {
       throw new TypeError('ClientNodeValuesStoredPublicationUnavailable');
     }
+    const authorityInScope = status?.authorityInScope;
     const physical = authorityInScope === undefined ? database.observePhysical() : undefined;
     const selectedAuthority = authorityInScope?.();
     const current = () => ref.namespaceId === namespace && authorizedCurrent() === true &&
@@ -243,12 +241,13 @@ export function bindNodeValuesPublicationInstallation(
     const selected = runtimeField(observation, 0) as RetainedPublication;
     const selection = runtimeField(observation, 1) as SavedReadSelection;
     const readPublication: Database['store']['read'] = (use, commitLost) => authorityInScope === undefined ?
-      database.store.readCurrent(use, commitLost) : withScopedPublication(() => database.store.readCurrent(use, commitLost));
+      database.store.readCurrent(use, commitLost) :
+      database.store.withTransactionCurrent(() => database.store.readCurrent(use, commitLost));
     const readSaved = bindJournalSavedRunRead(moon);
     const useInstallation = (installation: typeof journalInstallation.installation, policy: typeof journalInstallation.policy) => {
       if (policy === undefined) throw new TypeError('ClientNodeValuesStoredPublicationUnavailable');
       return readPublication<StoredPublication<Value>>(rows => {
-        const saved = readSaved(ref, rows, current, fund, policy);
+        const saved = status?.original ?? readSaved(ref, rows, current, fund, policy).original;
         const read = runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, selection);
         const scopedCurrent = () => {
           if (authorityInScope === undefined) rows.matchExact([]);
@@ -257,13 +256,13 @@ export function bindNodeValuesPublicationInstallation(
         const reserve = (cost: number) => fund.construction(BigInt(cost));
         let observed: Readonly<{value: Value}> | undefined;
         let failure: Readonly<{cause: unknown}> | undefined;
-        const raw = runtime.clientWithNodeValuesStoredPublication(saved.original, installation, original, namespace,
+        const raw = runtime.clientWithNodeValuesStoredPublication(saved, installation, original, namespace,
           selectedAuthority ?? observeAuthority(),
           authorityInScope === undefined ? physicalWords(database) : originalPhysicalWords,
           read, scopedCurrent, maxResults, maxCaptureBytes, reserve, reserve,
           (owner, view, index) => {
             try {
-              observed = {value: consume(owner, view, index, read, scopedCurrent, saved.original)};
+              observed = {value: consume(owner, view, index, read, scopedCurrent, saved)};
               return true;
             } catch (cause) {
               failure = {cause};
@@ -376,9 +375,11 @@ export function bindNodeValuesPublicationInstallation(
         throw new TypeError('ClientNodeValuesPublisherUnavailable');
       }
       const {first, request, attempt, principal, connection, control, account, current, authorize} = operation;
-      const selectedPhysical = database.observePhysical();
-      const requireCurrent = () => journal.withPublisherInstallation(moon, () =>
-        current() === true && observeAuthority() === authority && database.observePhysical() === selectedPhysical);
+      function assertPublisherOriginal(): void {
+        if (observeAuthority() !== authority) throw new TypeError('Publication Store original changed');
+      }
+      assertPublisherOriginal();
+      const requireCurrent = () => current() === true && savedAuthorityInScope() === authority;
       const port = control.withNodeValuesPublisherOriginals(request, attempt, undefined, (request, attempt) => {
         const value = checked(runtime.clientInstallNodeValuesPublisher(first, original, request, attempt,
           principal, connection, account, requireCurrent,
@@ -470,11 +471,21 @@ export function bindNodeValuesPublicationInstallation(
           const originals = sealed.slice();
           const schemaWires = schemas.slice();
           return control.withNodeValuesCommitValidation(evidence, request, attempt, index, assertCurrent,
-            validation => same.commit(validation, schemaWires, originals, limits)).then(observed => {
+            validation => {
+              try {
+                assertPublisherOriginal();
+                operation.assertPublishCurrent();
+              } catch (cause) {
+                // No Store write was issued. There is nothing to recover.
+                commitEntered = false;
+                throw cause;
+              }
+              return same.commit(validation, schemaWires, originals, limits);
+            }).then(observed => {
               returned = same;
               return observed;
             }, cause => {
-              commitFailure = {cause};
+              if (commitEntered) commitFailure = {cause};
               throw cause;
             });
         },
@@ -495,8 +506,8 @@ export function bindNodeValuesPublicationInstallation(
       authorizedCurrent: () => boolean, fund: SavedFunding,
       consume: (owner: object, view: object, index: object, read: PublicationRead,
         current: () => boolean, saved: object) => Value,
-      authorityInScope?: () => string) {
-      return Object.freeze(observeStoredPublication(ref, authorizedCurrent, fund, consume, authorityInScope));
+      status?: StatusOriginal) {
+      return Object.freeze(observeStoredPublication(ref, authorizedCurrent, fund, consume, status));
     },
     describeResultWire(ref: RunReference, cancelled: () => boolean, fund: SavedFunding,
       operation: WireLimits & Readonly<{
