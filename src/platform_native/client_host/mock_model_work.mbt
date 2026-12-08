@@ -230,6 +230,25 @@ pub fn NativeClientMockModelWork::require_source_in_original_read(
 }
 
 ///|
+/// Observe progress on the original work after the target read was admitted.
+pub fn NativeClientMockModelWork::require_target_read_progress_in_original_read(
+  self : Self,
+) -> Result[Unit, NativeClientMockModelIssue] {
+  guard self.first_start is Some(first) && !self.closing && !self.closed else {
+    return Err(ForeignOriginal)
+  }
+  match
+    self.capture.require_effect_work_progress_in_original_read(
+      first,
+      self.request,
+      () => !self.closing && !self.closed,
+    ) {
+    Ok(value) => value.map_err(issue => Start(issue))
+    Err(issue) => Err(Original(issue))
+  }
+}
+
+///|
 /// Observe this same accepted/started Run and its actual Account while the
 /// caller has entered its captured Read. The bounded next Model step consumes
 /// these originals without nesting filesystem/SQLite callbacks in Core. This
