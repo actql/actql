@@ -979,6 +979,11 @@ jobs:
       - name: Test operation authorization and unchanged Run observations
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: npm run test:host-observations
+      - name: Test the installed Node CREATE read grant
+        if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
+        run: >-
+          node --test --test-name-pattern='^installed Node Host captures two CREATE rows'
+          adapters/host-node/installed-row-upsert-absence.integration.test.mjs
       - name: Test native retained task file ownership
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: npm run check:native-retained-task-file
