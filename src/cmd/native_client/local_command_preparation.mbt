@@ -399,7 +399,9 @@ fn LocalCommandPreparationOriginal::acquire_physical_read(
     // The standard provider uses the complete declared limit for accounting.
     // No amount sized by that limit is allocated at startup.
     let (arena_bytes, selected_control_bytes) = if remote_budget is Some(_) {
-      command_preparation_option(local_command_backing_layout(read_domain_bytes))
+      command_preparation_option(
+        local_command_backing_layout(read_domain_bytes),
+      )
     } else {
       (profile.arena_bytes, profile.control_bytes)
     }
@@ -444,7 +446,11 @@ fn LocalCommandPreparationOriginal::acquire_physical_read(
     let domain_work_before = self.observe_extent_work(host, scope)
     let acquired = command_preparation_value(
       host
-      .prepare_domain_in_process(scope, read_domain_bytes, profile.read_domain_limits)
+      .prepare_domain_in_process(
+        scope,
+        read_domain_bytes,
+        profile.read_domain_limits,
+      )
       .map_err(issue => CommandDomain(issue)),
     )
     let read_domain = match acquired {
