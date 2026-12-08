@@ -3,10 +3,6 @@
  * entire union directory. No generic census or object-name rule changes. */
 #define ACTQL_COMMAND_CENSUS_BYTES 65536
 
-#ifdef ACTQL_SCOPED_READ_ALLOCATOR
-extern actql_read_context *actql_bootstrap_current_read_context(void);
-#endif
-
 #if defined(__APPLE__) && defined(ACTQL_SCOPED_READ_ALLOCATOR)
 /* Required getattrlistbulk attributes, packed in their documented order.
  * Copy fields rather than dereferencing potentially unaligned kernel data. */
@@ -158,7 +154,7 @@ int32_t actql_native_filesystem_command_directory_census(
 #if defined(__APPLE__) && defined(ACTQL_SCOPED_READ_ALLOCATOR)
   if (actql_native_command_platform_current() && root &&
       root->read_context_user && root->read_context &&
-      actql_bootstrap_current_read_context() == root->read_context)
+      actql_filesystem_current_read() == root->read_context)
     return actql_command_directory_census_bounded(root, frame, length, count);
 #else
   (void)frame; (void)length; (void)count;

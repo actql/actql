@@ -19,6 +19,7 @@ static bool process_region_original(actql_bootstrap_process_region *record) {
         record->domain != NULL && record->domain->view == record->view;
 }
 
+#if !defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
 static bool process_region_fd_identity(int fd, size_t bytes, struct stat *value) {
     int flags = fcntl(fd, F_GETFL);
     return flags >= 0 && (flags & O_ACCMODE) == O_RDWR &&
@@ -26,6 +27,7 @@ static bool process_region_fd_identity(int fd, size_t bytes, struct stat *value)
         (value->st_mode & 0777) == 0600 && value->st_uid == geteuid() &&
         value->st_nlink <= 1 && value->st_size >= 0 && (uint64_t)value->st_size == bytes;
 }
+#endif
 
 MOONBIT_FFI_EXPORT void *actql_bootstrap_capture_process_region(
     actql_bootstrap_view *view, actql_bootstrap_domain *domain, int32_t fd) {
@@ -37,6 +39,9 @@ MOONBIT_FFI_EXPORT void *actql_bootstrap_capture_process_region(
     record->origin = getpid();
     record->descriptor = -1;
     record->status = ACTQL_OWNED_INVALID;
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    (void)fd;
+#else
     if (view == NULL || domain == NULL || domain->view != view ||
         view->status != ACTQL_OWNED_OK || domain->status != ACTQL_OWNED_OK ||
         actql_native_owned_domain_unborrowed(domain->lease, &view->view) != ACTQL_OWNED_OK ||
@@ -65,6 +70,7 @@ MOONBIT_FFI_EXPORT void *actql_bootstrap_capture_process_region(
     record->status = process_region_fd_identity(record->descriptor, view->view.extent.capacity, &after) &&
         before.st_dev == after.st_dev && before.st_ino == after.st_ino
         ? ACTQL_OWNED_OK : ACTQL_OWNED_PHYSICAL_FAILURE;
+#endif
     return record;
 }
 
@@ -78,6 +84,10 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_process_region_status(
  * this does not transfer close responsibility or grant execution authority. */
 MOONBIT_FFI_EXPORT int32_t actql_bootstrap_prepared_process_region_descriptor(
     actql_bootstrap_process_region *record) {
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    (void)record;
+    return -1;
+#else
     if (!process_region_original(record) || record->status != ACTQL_OWNED_OK ||
         record->closed || record->unmapped || record->close_unknown ||
         record->child != 0 || record->descriptor < 0 ||
@@ -95,6 +105,7 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_prepared_process_region_descriptor(
         (uint64_t)value.st_ino != record->view->view.extent.inode)
         return -1;
     return record->descriptor;
+#endif
 }
 
 static int process_region_close_descriptor(actql_bootstrap_process_region *record) {
@@ -111,6 +122,7 @@ static int process_region_close_descriptor(actql_bootstrap_process_region *recor
     return ACTQL_OWNED_OK;
 }
 
+#if !defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
 /* A successful child borrow return publishes zero only after releasing its
  * allocator lock. Its closing/attempted state deliberately remains sticky.
  * This is original-header correspondence, never a stop or cleanup proof: the
@@ -120,6 +132,7 @@ static bool process_region_domain_returned(actql_bootstrap_process_region *recor
     return actql_native_owned_domain_returned(record->domain->lease,
         &record->view->view) == ACTQL_OWNED_OK;
 }
+#endif
 
 MOONBIT_FFI_EXPORT int32_t actql_bootstrap_abandon_prepared_process_region(
     actql_bootstrap_process_region *record) {
@@ -138,6 +151,10 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_abandon_prepared_process_region(
 
 MOONBIT_FFI_EXPORT int32_t actql_bootstrap_retire_stopped_process_region(
     actql_bootstrap_process_region *record, int32_t child) {
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    (void)record; (void)child;
+    return ACTQL_OWNED_INVALID;
+#else
     /* NativeScopedExecutorStop::require_current(original_holder) MUST precede
      * this call. The PID checks physical correspondence only, never stop. */
     if (!process_region_original(record) || child <= 0 ||
@@ -181,4 +198,5 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_retire_stopped_process_region(
     int status = process_region_close_descriptor(record);
     if (status == ACTQL_OWNED_OK) record->closed = true;
     return status;
+#endif
 }

@@ -17,12 +17,16 @@ import {createInstalledRowEffectCaptureValues} from './installed-row-effect-capt
 import {prepareInstalledRowEffectCaptureInputs} from './installed-row-effect-capture-inputs.mjs';
 import {createInstalledRowEffectCaptureRows} from './installed-row-effect-capture-rows.mjs';
 import {createInstalledRowEffectRequests} from './installed-row-effect-members.mjs';
-import {createInstalledRowEffectCapability, createInstalledRowEffectTargetAuthorization} from './installed-row-effect-authorization.mjs';
+import {createInstalledRowEffectCapability, createInstalledRowEffectReadDecision, createInstalledRowEffectTargetAuthorization} from './installed-row-effect-authorization.mjs';
 import {createInstalledRowEffectPhysicalOperation, createInstalledRowEffectReadChild, createInstalledRowEffectReadOperations} from './installed-row-effect-physical-read.mjs';
 import {runtimeField, runtimeTupleFromFields} from '../host-common/compiler-binding.generated.mjs';
 import {prepareInstalledRowCaptureChild, releaseInstalledRowCapture} from './installed-row-capture-cleanup.mjs';
 import {captureClaimedEffectResponse} from './effect-physical-dispatch.mjs';
-import {clientEffectRequestFactsAdmit, clientEffectMappedRowMatches, clientEffectRowRequestMatches, clientEffectPreviewSourceIndexes} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import * as commonMoon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {createAuthorizationGate} from '../host-common/authorization-gate.mjs';
+
+const {clientEffectRequestFactsAdmit, clientEffectMappedRowMatches, clientEffectRowRequestMatches,
+  clientEffectPreviewSourceIndexes} = commonMoon;
 import {registerInstalledEffectDependencyOriginal, retireInstalledEffectDependencyOriginal} from '../host-common/installed-effect-dependency-original.mjs';
 import {prepareInstalledEffectRequestChild, prepareInstalledEffectCredentialChild, captureInstalledEffectPlanRecipe, prepareInstalledEffectControlConstruction} from './installed-effect-plan.mjs';
 
@@ -58,7 +62,7 @@ const readPorts = (ownerOf, resourceFields = () => ({}), recipeOf = recipePort(o
   return {recipeOf, managedReadChild, describeMember, observeRows};
 };
 const checkRowsFixture = ({ownerOf, readDecision}) => createInstalledRowEffectReadOperations({
-  ownerOf, recipeOf: recipePort(ownerOf), readDecision, fail, managedReadChild: unusedReadPort,
+  moon: commonMoon, ownerOf, recipeOf: recipePort(ownerOf), readDecision, fail, managedReadChild: unusedReadPort,
   resourceFields: unusedReadPort, sameValue: same, cidPattern: /^sha256:[0-9a-f]{64}$/,
 }).checkRows;
 const routeFixture = ports => {
@@ -403,31 +407,72 @@ test('a constructor Plan from another captured preparation refuses before native
   }
 });
 
-test('actual create check forwards the same issued authorization into its selected managed physical occurrence',async()=>{
-  const selected={kind:'create',memberIndex:3},request={},raw=Object.freeze({grant:{original:true},scope:{}});
-  const decision={},events=[],selectedRecipe={credentialOperations:[{phase:'capture-check'}]};
-  const originalCredential={},originalResource=()=>{},boundCredential={},boundResource=()=>{};
-  const site={credential:originalCredential,callResource:originalResource,
-    issueReadGrant(facts){assert.equal(facts.decision,decision);events.push('grant');return raw;}};
-  const owned={check:{operation:'form-read',resource:'rows'},checkRequest(context){
-    assert.equal(context.request,request);assert.equal(context.authorization.grant,raw.grant);
-    assert.equal(context.credential,boundCredential);assert.equal(context.callResource,boundResource);
-    events.push('provider');return {checked:true};}};
-  const checkRows=checkRowsFixture({ownerOf:()=>({owned,site,managedPlanRecipe:selectedRecipe}),
-    readDecision:async()=>decision});
-  let forwarded;
-  await checkRows({members:[selected],entries:[[{request}]],runInvocationCid:'run',dispatches:['dispatch'],
-    subjectOf:()=> 'subject',assertCurrent(){},operationPhase:'capture',
-    physicalOperations:async facts=>{
-      forwarded=facts;events.push('managed');assert.equal(facts.originalAuthorization,raw);
-      assert.equal(facts.site,site);assert.equal(facts.phase,'capture-check');
-      return facts.invoke({authorization:Object.freeze({...raw,useId:facts.useId}),
-        credential:boundCredential,callResource:boundResource});
+function createCheckAccount(t) {
+  const scope = {connection: 'fixture', resource: 'rows', operation: 'read'};
+  const configuration = JSON.stringify({version: 'actql-execution-account-config/0.1',
+    account_id: 'create-check', entries: [{entry_id: 'read', outcome: 'allow',
+      principal: {all: true}, connection: {any_of: [scope.connection]},
+      resource: {any_of: [scope.resource]}, operation: {any_of: [scope.operation]}, exclusions: []}]});
+  const gate = createAuthorizationGate({runtime: commonMoon, configuration,
+    context: {principal: 'principal', contextCid: cid('a')}});
+  t.after(() => gate.close());
+  return {gate, scope, subjectCid: cid('b')};
+}
+
+test('actual managed CREATE check uses one scoped grant for both original row occurrences', async t => {
+  const selected = {kind: 'create', memberIndex: 3}, request = {};
+  const raw = Object.freeze({grant: {original: true}, scope: {}});
+  const {gate, scope, subjectCid} = createCheckAccount(t);
+  const events = [], managedPlanRecipe = {credentialOperations: [{phase: 'capture-check'}]};
+  const boundCredential = {}, boundResource = () => {};
+  const site = {issueReadGrant(facts) {
+    assert.equal(facts.decision.action, 'dispatch');
+    assert.equal(facts.decision.tuple.resource, scope.resource);
+    assert.equal(facts.maxUses, 2);
+    events.push('grant'); return raw;
+  }};
+  const owned = {check: {operation: 'form-read', resource: scope.resource}, checkRequest(context) {
+    assert.equal(context.request, request);
+    assert.equal(context.authorization.grant, raw.grant);
+    assert.equal(context.credential, boundCredential);
+    assert.equal(context.callResource, boundResource);
+    events.push('provider');
+  }};
+  const ownerOf = () => ({owned, site, managedPlanRecipe, authorization: gate, connection: scope.connection});
+  const decide = createInstalledRowEffectReadDecision({ownerOf});
+  const checkRows = checkRowsFixture({ownerOf, readDecision(...args) {
+    events.push('authorize'); return decide(...args);
+  }});
+  await checkRows({members: [selected], entries: [[{request}, {request}]],
+    runInvocationCid: 'run', dispatches: ['dispatch'], subjectOf: () => subjectCid,
+    assertCurrent() {}, operationPhase: 'capture',
+    async physicalOperations(facts) {
+      events.push('managed'); assert.equal(facts.originalAuthorization, raw);
+      assert.equal(facts.site, site); assert.equal(facts.phase, 'capture-check');
+      assert.equal(facts.member, selected);
+      assert.equal(facts.operation, 'form-read'); assert.equal(facts.purpose, 'read');
+      assert.equal(facts.useId, `dispatch-check-${subjectCid}-${facts.rowIndex}`);
+      assert.equal(facts.boundedReadUse, facts.useId);
+      return facts.invoke({authorization: Object.freeze({...raw, useId: facts.useId}),
+        credential: boundCredential, callResource: boundResource});
     }});
-  assert.deepEqual(events,['grant','managed','provider']);
-  assert.equal(forwarded.member,selected);assert.equal(forwarded.rowIndex,0);
-  assert.equal(forwarded.operation,'form-read');assert.equal(forwarded.purpose,'read');
-  assert.equal(forwarded.useId,'dispatch-check-subject-0');
+  assert.deepEqual(events, ['authorize', 'grant', 'managed', 'provider', 'managed', 'provider']);
+});
+
+test('actual CREATE check refuses a retired Account during the first read without starting the next row', async t => {
+  const {gate, scope, subjectCid} = createCheckAccount(t);
+  const member = {kind: 'create'}, entry = {request: {}}, grant = {grant: {}, scope: {}};
+  const site = {issueReadGrant: () => grant};
+  let reads = 0;
+  const owned = {check: {operation: 'form-read', resource: scope.resource}, async checkRequest() {
+    reads++;
+    gate.close();
+  }};
+  const ownerOf = () => ({owned, site, authorization: gate, connection: scope.connection});
+  const checkRows = checkRowsFixture({ownerOf, readDecision: createInstalledRowEffectReadDecision({ownerOf})});
+  await assert.rejects(checkRows({members: [member], entries: [[entry, entry]], runInvocationCid: 'run',
+    dispatches: ['dispatch'], subjectOf: () => subjectCid}), {code: 'AuthorizationDecisionScopeClosed'});
+  assert.equal(reads, 1);
 });
 
 test('actual capture operation retains the original bound child before invoking its separately selected read',async()=>{
@@ -707,8 +752,10 @@ function sameControlFrame() {
   return {work,events,active:()=>active};
 }
 
-test('actual CREATE read grant uses its original control frame and returns workspace before physical dispatch', async () => {
-  const f=sameControlFrame(),selected={kind:'create',resource:'rows'},entry={request:{}},decision={},grant={grant:{},scope:{}};
+test('actual CREATE read grant uses its original control frame and returns workspace before physical dispatch', async t => {
+  const {gate, scope, subjectCid} = createCheckAccount(t);
+  const decision = await gate.authorize('acquisition', scope, {subjectCid});
+  const f=sameControlFrame(),selected={kind:'create',resource:'rows'},entry={request:{}},grant={grant:{},scope:{}};
   const site={issueReadGrant(facts){assert.equal(this,site);assert(f.active());assert.equal(facts.decision,decision);f.events.push('grant');return grant;}};
   const owned={check:{operation:'read',resource:'form'},checkRequest(context){assert.equal(context.authorization,grant);assert.equal(context.controlConstruction,f.work);f.events.push('physical');}};
   const check=checkRowsFixture({ownerOf:()=>({owned,site,managedPlanRecipe:{credentialOperations:[]}}),
