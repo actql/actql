@@ -154,6 +154,7 @@ export function hubspotUpdateDriver({moon, site, authorization, connection, orig
   const metadataReader = ({member, runInvocationCid, dispatchRequestCid, signal, controlConstruction,
     targetAuthorization}: ScopedMember) => {
     if (!isCid(runInvocationCid) || !isCid(dispatchRequestCid)) fail('InvalidHubSpotUpdateReadScope');
+    const grants = new Map<string, unknown>();
     const resourceFor = (slot: HubSpotReadSlot) => slot === 'account' ? resources.account
       : ['schema', 'schema-before', 'schema-after'].includes(slot) ? resources.properties
       : fail('ForeignHubSpotUpdateReadSlot');
@@ -178,15 +179,17 @@ export function hubspotUpdateDriver({moon, site, authorization, connection, orig
           if (typeof targetAuthorization !== 'function') fail('HubSpotTargetAuthorizationUnavailable');
           return targetAuthorization(rowIndex);
         }
-        const granted = await decision(slot), operation = slot === 'account'
-          ? HUBSPOT_ACCOUNT_DETAILS_OPERATION : HUBSPOT_PROPERTIES_READ_OPERATION;
-        // Same signed scope may recur within a clock tick. Its durable use
-        // inventory is never refilled. Bound the three existing phases' actual
-        // metadata occurrences; each physical use still has its own original.
-        const facts = {operation, decision: granted, resource: resourceFor(slot), runInvocationCid,
-          dispatchRequestCid, maxUses: 3 * (slot === 'account' ? maxRows + 1 : 2 * maxRows + 1)};
-        const original = controlConstruction === undefined ? physical.issueReadGrant(facts)
-          : (controlConstruction.grant ?? controlConstruction)(undefined, physical.issueReadGrant, [facts]);
+        const operation = slot === 'account' ? HUBSPOT_ACCOUNT_DETAILS_OPERATION : HUBSPOT_PROPERTIES_READ_OPERATION;
+        let original = grants.get(operation);
+        if (original === undefined) {
+          // Same signed scope may recur within a clock tick. Preserve the
+          // issuer's existing bound across the three admitted phases.
+          const facts = {operation, decision: await decision(slot), resource: resourceFor(slot), runInvocationCid,
+            dispatchRequestCid, maxUses: 3 * (slot === 'account' ? maxRows + 1 : 2 * maxRows + 1)};
+          original = controlConstruction === undefined ? physical.issueReadGrant(facts)
+            : (controlConstruction.grant ?? controlConstruction)(undefined, physical.issueReadGrant, [facts]);
+          grants.set(operation, original);
+        }
         if (occurrence >= Number.MAX_SAFE_INTEGER) fail('HubSpotReadOccurrenceLimit');
         // Keep the actual issuer original for the shared physical child's
         // purpose/provenance check. A useId envelope is not that original.

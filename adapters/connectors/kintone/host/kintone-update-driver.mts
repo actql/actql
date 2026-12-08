@@ -15,6 +15,7 @@ import {createKintoneKeyUpsertRequestAdapter} from './kintone-key-upsert-request
 import {createKintoneUpdateRequestAdapter} from './kintone-update-request.mjs';
 import {createKintoneDeleteRequestAdapter} from './kintone-delete-request.mjs';
 import {KINTONE_FORM_READ_OPERATION} from '../site/kintone-record-read.mjs';
+import {installedRowSourceGrantMaxUses} from '../../../host-node/installed-row-source-credential-options.mjs';
 import {KintoneDeleteFailure, KINTONE_RECORD_DELETE_OPERATION, KINTONE_TARGET_READ_OPERATION}
   from '../site/kintone-record-delete.mjs';
 import {KINTONE_RECORD_UPDATE_OPERATION} from '../site/kintone-record-write.mjs';
@@ -186,11 +187,12 @@ function kintoneRecordMutationDriver(kind: Kind, {moon, site, authorization, con
     selected(member);
     if (!isCid(runInvocationCid) || !isCid(dispatchRequestCid)) fail(subject + 'ReadChildUnavailable');
   };
-  const readScope = (options: Scope, observations: KintoneResponse[]) => {
+  const readScope = (options: Scope, observations: KintoneResponse[], formUses = 1) => {
     const {member, signal, runInvocationCid, dispatchRequestCid, controlConstruction, readChild, readTarget,
       targetAuthorization} = options;
     assertReadOriginal(options);
     if (typeof readChild !== 'function') fail(subject + 'ReadChildUnavailable');
+    let formGrant: Grant | undefined, availableUses = 0, remainingFormUses = formUses;
     const decision = async (slot: Slot) => {
       signal?.throwIfAborted();
       const result = await authorize('acquisition', {connection, resource: formResource, operation: 'read'}, {
@@ -227,10 +229,18 @@ function kintoneRecordMutationDriver(kind: Kind, {moon, site, authorization, con
         if (typeof targetAuthorization !== 'function') fail('KintoneTargetAuthorizationUnavailable');
         authorization = await targetAuthorization(rowIndex); useId = authorization?.useId;
       } else {
-        const facts = {operation, decision: await decision(slot), resource: formResource,
-          runInvocationCid, dispatchRequestCid, maxUses: 1};
-        authorization = controlConstruction === undefined ? issueReadGrant(facts)
-          : controlConstruction(undefined, issueReadGrant, [facts]);
+        if (remainingFormUses < 1) fail('KintoneReadOccurrenceLimit');
+        if (availableUses === 0) {
+          const maxUses = Math.min(remainingFormUses, installedRowSourceGrantMaxUses);
+          const facts = {operation, decision: await decision(slot), resource: formResource,
+            runInvocationCid, dispatchRequestCid, maxUses};
+          formGrant = controlConstruction === undefined ? issueReadGrant(facts)
+            : controlConstruction(undefined, issueReadGrant, [facts]);
+          availableUses = maxUses;
+        }
+        authorization = formGrant;
+        availableUses--;
+        remainingFormUses--;
         if (occurrence >= Number.MAX_SAFE_INTEGER) fail('KintoneReadOccurrenceLimit');
         useId = dispatchRequestCid + '-kintone-form-' + occurrence++;
       }
@@ -368,7 +378,7 @@ function kintoneRecordMutationDriver(kind: Kind, {moon, site, authorization, con
       if (!Array.isArray(options.entries) || options.entries.length > original.maxRows) fail(invalidRequests);
       try {
         const read = readScope({...original, readChild: options.readChild, readTarget: options.readTarget, signal: options.signal,
-          targetAuthorization: options.authorizationForRow}, observations), rows = [];
+          targetAuthorization: options.authorizationForRow}, observations, 2 * options.entries.length), rows = [];
         for (const [row, entry] of options.entries.entries()) {
           if (entry.requestCid !== requests.requestCid(entry.request)) fail(foreignRequest);
           const verifyForm = recheckForm(entry.request);

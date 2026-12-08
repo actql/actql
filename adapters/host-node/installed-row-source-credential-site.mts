@@ -132,9 +132,9 @@ export function createInstalledRowSourceCredentialSite({runtimeCore, text, cidPa
         ...identity, site, credential: site.credential, callResource: site.callResource,
         construction: custody.construction,
         referenceCurrent: custody.referenceCurrent,
-        bindRunAcquisition: (authorization: RunAuthorization, current: unknown, targetReadUse?: string) =>
-          Reflect.apply(bind, bindReceiver, targetReadUse === undefined
-            ? [authorization, current] : [authorization, current, targetReadUse]),
+        bindRunAcquisition: (authorization: RunAuthorization, current: unknown, boundedReadUse?: string) =>
+          Reflect.apply(bind, bindReceiver, boundedReadUse === undefined
+            ? [authorization, current] : [authorization, current, boundedReadUse]),
         authorizationPurpose: (authorization: RunAuthorization) => Reflect.apply(purpose, custody, [authorization]),
         readChildCredential: (acquisition: RunAcquisition, authorization: RunAuthorization) => Reflect.apply(child, custody, [acquisition, authorization]),
         bindReadResourceChild: bindResourceChild,
