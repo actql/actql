@@ -17,10 +17,16 @@
 #endif
 
 #ifdef ACTQL_SCOPED_READ_ALLOCATOR
-#include "scoped_read.h"
 #include "../host_bootstrap/command_platform.h"
+#if defined(ACTQL_FILE_NATIVE_READ_CUSTODY)
+#include "../host_bootstrap/read_lifetime.h"
+#define malloc actql_native_read_buffer_allocate
+#define free actql_native_read_buffer_free
+#else
+#include "scoped_read.h"
 #define malloc actql_native_file_scoped_allocate
 #define free actql_native_file_scoped_free
+#endif
 static char *inspection_scoped_strdup(const char *text) {
   size_t length = strlen(text);
   if (length == SIZE_MAX) return NULL;

@@ -1,6 +1,12 @@
 /* Actual existing Owner + loader reference tests. The dynamic test module
  * performs no HTTP/TLS/resolver work; no case is whole Host stop evidence. */
+#ifdef ACTQL_HTTP_SCOPED_LIFETIME_TEST
+#define ACTQL_NATIVE_COMMAND_STANDARD_MEMORY
+#endif
 #include "../../src/platform_native/http_client/http_client_stub.c"
+#ifdef ACTQL_HTTP_SCOPED_LIFETIME_TEST
+#include "../../src/platform_native/host_bootstrap/bootstrap_stub.c"
+#endif
 #include <assert.h>
 #include <stdio.h>
 #include <sys/wait.h>
@@ -19,6 +25,10 @@ static void during_request(void *data) {
   actql_native_http_client *client = data;
   assert(actql_native_http_library_close_checked(client->library) == -2);
   assert(actql_native_http_client_close_checked(client) != 0);
+  const char *target = "https://example.invalid/overlap";
+  moonbit_bytes_t url = bytes(target), body = bytes("{}");
+  assert(actql_native_http_client_post_json(client, url, (int32_t)strlen(target), body, 2) == 3);
+  moonbit_decref(url); moonbit_decref(body);
   assert(client->ca_path != NULL && !client->closed && client->holder_counted);
 }
 static atomic_int release_waiters;
@@ -28,8 +38,213 @@ static void *concurrent_failed_release(void *value) {
   while (!atomic_load(&release_start)) {}
   return (void *)(intptr_t)actql_native_http_retire_failed_library(value);
 }
+#ifdef ACTQL_HTTP_SCOPED_LIFETIME_TEST
+extern void *actql_native_filesystem_acquire_current_root(moonbit_bytes_t, int32_t, int32_t);
+extern void *actql_native_filesystem_acquisition_root(void *);
+extern int32_t actql_native_filesystem_root_ready(void *);
+extern int32_t actql_native_filesystem_root_close_dispatch(void *);
+extern void *actql_native_crypto_component_load(moonbit_bytes_t, int32_t, int64_t, int32_t);
+extern bool actql_native_crypto_component_ready(void *);
+extern int32_t actql_native_crypto_component_close(void *);
+#ifdef ACTQL_SQLITE_NATIVE_READ_CUSTODY
+extern void *actql_native_sqlite_load_current_component(moonbit_bytes_t, int32_t, int32_t, int64_t);
+extern int32_t actql_native_sqlite_library_close_checked(void *);
+extern int32_t actql_native_sqlite_library_ready(void *);
+#endif
+
+static void original_read_identity(const char *image) {
+  const unsigned char recipe[32] = {1};
+  const int64_t domain_bytes = 4 * 1024 * 1024;
+  actql_bootstrap_backing *root = actql_bootstrap_acquire(3 * domain_bytes, 1, recipe);
+  assert(actql_bootstrap_claim(root, 1, recipe) == 0);
+  assert(actql_bootstrap_enter_scope(root) == 0);
+  actql_bootstrap_extent *extent[2];
+  actql_bootstrap_region *loan[2];
+  actql_bootstrap_view *view[2];
+  actql_bootstrap_domain *domain[2];
+  for (size_t i = 0; i < 2; ++i) {
+    extent[i] = actql_bootstrap_allocate_in_process_domain(root, domain_bytes);
+    loan[i] = actql_bootstrap_lend_region_in_process(root, extent[i], 0, domain_bytes, 1);
+    view[i] = actql_bootstrap_view_region_in_process(root, extent[i], loan[i], 0, domain_bytes);
+    domain[i] = actql_bootstrap_acquire_domain(view[i]);
+    assert(actql_bootstrap_transfer_domain(domain[i]) == 0);
+  }
+  assert(actql_bootstrap_leave_scope(root) == 0);
+  for (size_t i = 0; i < 2; ++i) {
+    assert(Moonbit_rc_count(Moonbit_object_header(domain[i])) == 2);
+    assert(actql_bootstrap_prepare_read_context(domain[i]) == 0);
+    assert(Moonbit_rc_count(Moonbit_object_header(domain[i])) == 3);
+  }
+  assert(actql_bootstrap_enter_read_context(domain[0]) == 0);
+  void *retained_buffer = actql_native_read_buffer_allocate(17);
+  assert(retained_buffer != NULL);
+  const char *last_slash = strrchr(image, '/');
+  assert(last_slash && last_slash > image);
+  moonbit_bytes_t path = bytes(image);
+  void *root_acquisition = actql_native_filesystem_acquire_current_root(
+    path, (int32_t)(last_slash - image), 256);
+  void *file_root = actql_native_filesystem_acquisition_root(root_acquisition);
+  assert(actql_native_filesystem_root_ready(file_root));
+  moonbit_decref(root_acquisition);
+  const char *crypto_image = getenv("ACTQL_TEST_NATIVE_CRYPTO_COMMAND_COMPONENT");
+  const int64_t crypto_heap = 2 * 1024 * 1024;
+  const int64_t allocation_overhead = (int64_t)sizeof(native_read_buffer);
+  void *crypto;
+  if (crypto_image) {
+    moonbit_bytes_t crypto_path = bytes(crypto_image);
+    int64_t before[5] = {0}, live[5] = {0};
+    assert(actql_bootstrap_domain_inventory(domain[0], before, 5) == 0);
+    crypto = actql_native_crypto_component_load(
+      crypto_path, (int32_t)strlen(crypto_image), crypto_heap, 256);
+    assert(crypto && actql_native_crypto_component_ready(crypto));
+    assert(actql_bootstrap_domain_inventory(domain[0], live, 5) == 0);
+    assert(live[3] == before[3] + crypto_heap + allocation_overhead);
+    moonbit_decref(crypto_path);
+  } else {
+    crypto = actql_native_crypto_component_load(path, (int32_t)strlen(image), 4096, 256);
+    assert(crypto && !actql_native_crypto_component_ready(crypto));
+  }
+#ifdef ACTQL_SQLITE_NATIVE_READ_CUSTODY
+  const char *sqlite_image = getenv("ACTQL_TEST_NATIVE_SQLITE_COMMAND_COMPONENT");
+  const int64_t heap_bytes = 64 * 1024;
+  int64_t sqlite_before[5] = {0}, sqlite_live[5] = {0};
+  assert(actql_bootstrap_domain_inventory(domain[0], sqlite_before, 5) == 0);
+  void *sqlite;
+  if (sqlite_image) {
+    moonbit_bytes_t sqlite_path = bytes(sqlite_image);
+    int32_t length = (int32_t)strlen(sqlite_image);
+    void *refused = actql_native_sqlite_load_current_component(sqlite_path, length, 256, domain_bytes);
+    assert(refused && !actql_native_sqlite_library_ready(refused));
+    assert(actql_native_sqlite_library_close_checked(refused));
+    moonbit_decref(refused);
+    sqlite = actql_native_sqlite_load_current_component(sqlite_path, length, 256, heap_bytes);
+    assert(sqlite && actql_native_sqlite_library_ready(sqlite));
+    moonbit_decref(sqlite_path);
+    assert(actql_bootstrap_domain_inventory(domain[0], sqlite_live, 5) == 0);
+    assert(sqlite_live[3] == sqlite_before[3] + heap_bytes + allocation_overhead);
+  } else {
+    // The HTTP image has no SQLite bind. This failed loader reference still
+    // belongs to the Read that attempted it and needs explicit retirement.
+    sqlite = actql_native_sqlite_load_current_component(path, (int32_t)strlen(image), 256, 4096);
+    assert(sqlite && !actql_native_sqlite_library_ready(sqlite));
+  }
+#endif
+  actql_native_http_library *library = actql_native_http_load_library_with_custody(path, (int32_t)strlen(image), 256);
+  assert(actql_native_http_library_ready(library));
+  actql_native_http_client *client = child(library);
+  assert(actql_native_http_client_ready(client));
+  assert(actql_bootstrap_leave_read_context(domain[0]) == 0);
+  assert(actql_bootstrap_enter_read_context(domain[1]) == 0);
+  assert(actql_native_filesystem_root_close_dispatch(file_root) == -1);
+  assert(!actql_native_crypto_component_ready(crypto));
+  assert(actql_native_crypto_component_close(crypto) == 2);
+#ifdef ACTQL_SQLITE_NATIVE_READ_CUSTODY
+  assert(!actql_native_sqlite_library_ready(sqlite));
+  assert(!actql_native_sqlite_library_close_checked(sqlite));
+#endif
+  assert(actql_native_filesystem_root_ready(file_root));
+  assert(!actql_native_http_library_ready(library));
+  const char *target = "https://example.invalid/fixture";
+  moonbit_bytes_t url = bytes(target), body = bytes("{}");
+  assert(actql_native_http_client_post_json(client, url, (int32_t)strlen(target), body, 2) == 3);
+  assert(actql_native_http_client_stop_bearer_post(client) == -1);
+  assert(actql_bootstrap_leave_read_context(domain[1]) == 0);
+  assert(actql_bootstrap_enter_read_context(domain[0]) == 0);
+  assert(actql_native_http_library_ready(library));
+  assert(actql_native_http_client_post_json(client, url, (int32_t)strlen(target), body, 2) == 0);
+  moonbit_decref(url); moonbit_decref(body);
+  assert(actql_native_http_client_close_checked(client) == 0);
+  assert(actql_bootstrap_leave_read_context(domain[0]) == 0);
+  assert(actql_native_http_library_close_checked(library) == -3);
+  assert(actql_bootstrap_close_read_context(domain[0]) == ACTQL_OWNED_BUSY);
+  assert(Moonbit_rc_count(Moonbit_object_header(domain[0])) == 3);
+  int64_t snapshot[16] = {0};
+  assert(actql_bootstrap_read_cleanup_snapshot(domain[0], snapshot, 16) == 0);
+#ifdef ACTQL_SQLITE_NATIVE_READ_CUSTODY
+  assert(snapshot[0] == 5); // Bootstrap Read, File Root, and three component references.
+#else
+  assert(snapshot[0] == 4); // Bootstrap Read, File Root, HTTP Library, and Crypto component.
+#endif
+  // Reenter the same original for cleanup. The pending close must retain the
+  // old Library while refusing to acquire a replacement loader reference.
+  assert(actql_bootstrap_enter_read_context(domain[0]) == 0);
+  actql_native_http_library *replacement = actql_native_http_load_library_with_custody(
+    path, (int32_t)strlen(image), 256);
+  assert(!actql_native_http_library_ready(replacement) && !replacement->dynamic_library);
+  assert(actql_native_http_retire_failed_library(replacement) == 0);
+  moonbit_decref(replacement); moonbit_decref(path);
+  assert(actql_bootstrap_leave_read_context(domain[0]) == 0);
+  assert(actql_native_http_library_close_checked(library) == 0);
+  memset(snapshot, 0, sizeof(snapshot));
+  assert(actql_bootstrap_read_cleanup_snapshot(domain[0], snapshot, 16) == 0);
+#ifdef ACTQL_SQLITE_NATIVE_READ_CUSTODY
+  assert(snapshot[0] == 4);
+#else
+  assert(snapshot[0] == 3);
+#endif
+  assert(actql_bootstrap_close_read_context(domain[0]) == ACTQL_OWNED_BUSY);
+  assert(actql_bootstrap_enter_read_context(domain[0]) == 0);
+  int64_t crypto_close_before[5] = {0}, crypto_close_after[5] = {0};
+  assert(actql_bootstrap_domain_inventory(domain[0], crypto_close_before, 5) == 0);
+  assert(actql_native_crypto_component_close(crypto) == 0);
+  assert(actql_native_crypto_component_close(crypto) == 0);
+  if (crypto_image) {
+    assert(actql_bootstrap_domain_inventory(domain[0], crypto_close_after, 5) == 0);
+    assert(crypto_close_before[3] - crypto_close_after[3] == crypto_heap + allocation_overhead);
+  }
+  moonbit_decref(crypto);
+#ifdef ACTQL_SQLITE_NATIVE_READ_CUSTODY
+  int64_t sqlite_close_before[5] = {0}, sqlite_close_after[5] = {0};
+  assert(actql_bootstrap_domain_inventory(domain[0], sqlite_close_before, 5) == 0);
+  assert(actql_native_sqlite_library_close_checked(sqlite));
+  assert(actql_native_sqlite_library_close_checked(sqlite));
+  if (sqlite_image) {
+    assert(actql_bootstrap_domain_inventory(domain[0], sqlite_close_after, 5) == 0);
+    assert(sqlite_close_before[3] - sqlite_close_after[3] == heap_bytes + allocation_overhead);
+  }
+  moonbit_decref(sqlite);
+#endif
+  assert(actql_native_filesystem_root_close_dispatch(file_root) == 0);
+  moonbit_decref(file_root);
+  assert(actql_bootstrap_leave_read_context(domain[0]) == 0);
+  memset(snapshot, 0, sizeof(snapshot));
+  assert(actql_bootstrap_read_cleanup_snapshot(domain[0], snapshot, 16) == 0);
+  assert(snapshot[0] == 1);
+  assert(snapshot[2] == 1 && snapshot[3] == 1);
+  assert(actql_bootstrap_close_read_context(domain[0]) == ACTQL_OWNED_BUSY);
+  actql_native_read_buffer_free(retained_buffer);
+  moonbit_decref(client); moonbit_decref(library);
+  for (size_t i = 0; i < 2; ++i) {
+    assert(actql_bootstrap_close_read_context(domain[i]) == 0);
+    assert(Moonbit_rc_count(Moonbit_object_header(domain[i])) == 2);
+    assert(actql_bootstrap_close_read_context(domain[i]) == 0);
+    assert(Moonbit_rc_count(Moonbit_object_header(domain[i])) == 2);
+  }
+  assert(actql_bootstrap_enter_scope(root) == 0);
+  for (size_t i = 0; i < 2; ++i) {
+    assert(actql_bootstrap_close_domain(view[i], domain[i]) == 0);
+    assert(Moonbit_rc_count(Moonbit_object_header(domain[i])) == 1);
+    assert(actql_bootstrap_close_region_view(root, extent[i], loan[i], view[i]) == 0);
+    assert(actql_bootstrap_return_region(root, extent[i], loan[i]) == 0);
+    assert(actql_bootstrap_retire(root, extent[i]) == 0);
+    moonbit_decref(domain[i]); moonbit_decref(view[i]);
+    moonbit_decref(loan[i]); moonbit_decref(extent[i]);
+  }
+  assert(actql_bootstrap_leave_scope(root) == 0);
+  assert(actql_bootstrap_close(root) == 0);
+  moonbit_decref(root);
+}
+#endif
+
 int main(int argc, char **argv) {
   assert(argc == 3);
+#ifdef ACTQL_HTTP_SCOPED_LIFETIME_TEST
+  if (!strcmp(argv[2], "scoped-original-read")) {
+    original_read_identity(argv[1]);
+    puts("PASS scoped-original-read");
+    return 0;
+  }
+#endif
   void *observer = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL); assert(observer);
   int (*initialized)(void) = dlsym(observer, "fixture_initialized");
   int (*cleaned)(void) = dlsym(observer, "fixture_cleaned");
@@ -90,6 +305,21 @@ int main(int argc, char **argv) {
     assert(!library->released && library->dynamic_library == original);
     assert(actql_native_http_library_close_checked(library) == -3 && cleaned() == expected_cleanup);
     assert(library->dynamic_library == original);
+  } else if (!strcmp(argv[2], "tls-ack-retry")) {
+    int (*attempts)(void) = dlsym(observer, "fixture_tls_release_attempts");
+    assert(attempts && attempts() == 0);
+    assert(library->tls_owned && library->tls_backend_pending);
+    void *image = library->dynamic_library;
+    const actql_http_component_tls_api *original_tls = library->tls_api;
+    assert(actql_native_http_library_close_checked(library) == -3);
+    assert(cleaned() == 1 && attempts() == 1);
+    assert(library->tls_owned && library->tls_backend_pending && !library->released);
+    assert(library->dynamic_library == image && library->tls_api == original_tls);
+    assert(actql_native_http_library_close_checked(library) == 0);
+    assert(cleaned() == 1 && attempts() == 2);
+    assert(!library->tls_owned && !library->tls_backend_pending && library->released);
+    assert(!library->dynamic_library);
+    assert(actql_native_http_library_close_checked(library) == 0 && attempts() == 2);
   } else if (!strcmp(argv[2], "ready-child")) {
     actql_native_http_client *client = child(library); assert(actql_native_http_client_ready(client));
     assert(actql_native_http_test_live_children(library) == 1);

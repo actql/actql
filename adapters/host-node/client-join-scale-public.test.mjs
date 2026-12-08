@@ -6,13 +6,13 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 const root=resolve(process.env.ACTQL_CORE??fileURLToPath(new URL('../../',import.meta.url)));
-let open,coherence,assertCurrent;
+let open,connect,coherence,assertCurrent;
 before(async()=>{
  const verifier=await import(pathToFileURL(join(root,'scripts/verify-local-source-runtime.mjs')));
  assertCurrent=verifier.assertSourceRuntimeReceiptCurrent;
  coherence=process.env.COHERENCE_RECEIPT?JSON.parse(readFileSync(process.env.COHERENCE_RECEIPT,'utf8')):await verifier.verifyLocalSourceRuntime(root);
  assert.equal(resolve(coherence.root),root);assertCurrent(coherence);
- ({open}=await import(pathToFileURL(join(root,'packages/node/index.mjs'))));
+ ({open,connect}=await import(pathToFileURL(join(root,'packages/node/index.mjs'))));
 });
 const type={type:'number',nullable:false};
 function fixture(n,duplicate=false,composed=false,unguarded=false){
@@ -43,3 +43,43 @@ for(const [count,duplicate,composed] of [[51,false,false],[1000,false,false],[10
   }finally{if(db)await db.close();assertCurrent(coherence);if(completed)await rm(directory,{recursive:true,force:true});else console.error(JSON.stringify({failedJoinStateDir:directory,count,duplicate,composed}));}
  });
 }
+
+test('durable Local waits for and reopens a saved 100000-row captured result', async () => {
+ const directory = await mkdtemp(join(tmpdir(), 'actql-public-captured-result-'));
+ const installation = {mode: 'local', owner: 'local', durability: 'durable', installation: {directory}};
+ const values = (as, name, count) => ({
+  as, values: {schema: {[name]: type}, rows: Array.from({length: count}, () => ({[name]: 1}))},
+ });
+ const program = {version: 'actql/0.1', id: 'captured-result-read', stages: [{
+  id: 'main', inputs: {}, steps: [
+   values('left_rows', 'x', 100),
+   values('right_rows', 'y', 1000),
+   {as: 'joined', from: 'left_rows', cross_join: {with: 'right_rows', select: {x: 'left.x'}}},
+  ],
+  results: {rows: {from: 'joined', fields: ['x']}},
+ }], results: {answer: {from: {stage: 'main', result: 'rows'}}}};
+ let client;
+ let completed = false;
+ try {
+  client = await connect(installation);
+  const run = await client.startSource(JSON.stringify(program), {format: 'json'});
+  assert.equal((await run.wait({signal: AbortSignal.timeout(120000)})).status, 'succeeded');
+  await client.close();
+  client = await connect(installation);
+  const reopened = await client.attach(run.ref);
+  assert.deepEqual(reopened.ref, run.ref);
+  assert.equal((await reopened.wait({signal: AbortSignal.timeout(120000)})).status, 'succeeded');
+  let count = 0;
+  for await (const row of reopened.result('answer').rows()) {
+   assert.deepEqual(row, {x: 1});
+   count++;
+  }
+  assert.equal(count, 100000);
+  completed = true;
+ } finally {
+  if (client) await client.close();
+  assertCurrent(coherence);
+  if (completed) await rm(directory, {recursive: true, force: true});
+  else console.error(JSON.stringify({failedCapturedResultStateDir: directory}));
+ }
+});
