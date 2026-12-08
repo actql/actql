@@ -631,6 +631,12 @@ function publicationControl(moon: RuntimeBindings) {
   const effectSourceTokens: TokenTable<unknown> = new WeakMap<object, unknown>();
   const localEffectSourceTokens: TokenTable<unknown> = new WeakMap<object, unknown>();
   const localEffectArtifactTokens: TokenTable<unknown> = new WeakMap<object, unknown>();
+  function withNodeEffectLocalArtifact<Value extends SynchronousRuntimeData>(artifact: unknown,
+      use: (artifact: unknown) => Value): Value {
+    const local = localEffectArtifactTokens.get(artifact as object);
+    if (local === undefined) throw new TypeError('Foreign local Effect source artifact');
+    return use(local);
+  }
   const localEffectIdentityTokens: TokenTable<unknown> = new WeakMap<object, unknown>();
   const tableInputTokens: TokenTable<unknown> = new WeakMap<object, unknown>();
   const tablePreviewTokens: TokenTable<unknown> = new WeakMap<object, unknown>();
@@ -979,10 +985,9 @@ function publicationControl(moon: RuntimeBindings) {
     },
     withNodeEffectSourcePayloadOriginals<Value extends SynchronousRuntimeData>(source: unknown, artifact: unknown,
         use: (source: unknown, artifact: unknown) => Value): Value {
-      const local = localEffectArtifactTokens.get(artifact as object);
-      if (local === undefined) throw new TypeError('Foreign local Effect source artifact');
-      return use(effectSourceToken(source), local);
+      return withNodeEffectLocalArtifact(artifact, local => use(effectSourceToken(source), local));
     },
+    withNodeEffectLocalArtifact,
     withEffectCheckpointReview<Value extends SynchronousRuntimeData>(review: unknown,
         use: (original: unknown) => Value): Value {
       return use(evidenceToken(review));

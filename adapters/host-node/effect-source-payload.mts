@@ -26,6 +26,9 @@ export type EffectSourceRetention = (original: Readonly<{
   source: unknown; artifact: LocalArtifact; inputs: unknown; memberIndex: number;
   loan: EffectSourceExportLoan; maxBytes: number; shareFromHoldingCid?: string;
 }>) => Promise<void>;
+export type EffectDependencyRetention = (original: Readonly<{
+  artifact: LocalArtifact; inputs: unknown; localResult: number; loan: EffectSourceExportLoan; maxBytes: number;
+}>) => Promise<Sealed['prepared']>;
 type BorrowedSource = Readonly<{
   loan: EffectSourceExportLoan;
   retain: EffectSourceRetention;
@@ -119,6 +122,7 @@ type PayloadOptions = Pick<Stream, 'execution' | 'inputs' | 'limits' | 'memberIn
     moon: Runtime; store: Store; control: Control; checkedOwner: unknown; maxBytes: number; sourceBindingCid: string;
     invocation: Contract; retention: Contract; contractLimits: Limits; localEvidenceContext: Evidence;
     retainEffectSource?: EffectSourceRetention;
+    retainEffectDependency?: EffectDependencyRetention;
     proposalMemberIndexes?: readonly number[]; proposalLimits?: ProposalBounds; publishedTarget?: unknown;
     onProposalRow?(member: number, index: number, projection: Readonly<{selectorWire: string; changesWire: string}>): Awaitable<unknown>;
     onOriginalArtifact?(artifact: LocalArtifact, member: number): unknown;
@@ -152,11 +156,13 @@ export function createPinnedEffectSourcePayloads(preparedEffectSourceOwners: Pic
     control, invocation, retention, sourceBindingCid, contractLimits, signal,
     localEvidenceContext,
     onProposalRow, proposalMemberIndexes, proposalLimits, onOriginalArtifact,
-    commandWorkspace, onCommandKey, publishedTarget, retainEffectSource,
+    commandWorkspace, onCommandKey, publishedTarget, retainEffectSource, retainEffectDependency,
   }: PayloadOptions, manifestSet?: ManifestSet, local?: Local) {
     const retain = memberIndex === undefined ? undefined : retainEffectSource;
+    const retainDependency = memberIndex === undefined && local?.resultIndex !== undefined ? retainEffectDependency : undefined;
+    const borrow = retain !== undefined || retainDependency !== undefined;
     if (typeof store?.storeAuthorityCid !== 'string' ||
-        (retain === undefined && typeof store.createPreparedObjectWriter !== 'function') ||
+        (!borrow && typeof store.createPreparedObjectWriter !== 'function') ||
         typeof moon?.clientProgramIssueCapturedEffectInputLocalResultDefinition !==
           'function' ||
         typeof moon?.clientProgramIssueCapturedEffectInputLocalInvocation !==
@@ -292,7 +298,7 @@ export function createPinnedEffectSourcePayloads(preparedEffectSourceOwners: Pic
     }
     let writer: Writer | undefined;
     try {
-      if (retain === undefined) writer = store.createPreparedObjectWriter!(maxBytes);
+      if (!borrow) writer = store.createPreparedObjectWriter!(maxBytes);
     } catch (error) {
       for (const plan of proposalPlans) {
         moon.clientProgramEffectProposalCancel(plan);
@@ -300,6 +306,8 @@ export function createPinnedEffectSourcePayloads(preparedEffectSourceOwners: Pic
       throw error;
     }
     let sealed: Sealed | undefined;
+    let storedDependency: Sealed['prepared'] | undefined;
+    let dependencyLoan: Sealed['prepared'] | undefined;
     let exportLoan: EffectSourceExportLoan | undefined;
     let localResultArtifact: LocalArtifact | undefined;
     let byteCount = 0;
@@ -324,7 +332,7 @@ export function createPinnedEffectSourcePayloads(preparedEffectSourceOwners: Pic
       if (dependent) retainText('{"sort":"relation","value":}');
       const summary = await exportPinnedResult<Contract | undefined>({
         moon, execution, inputs, memberIndex, limits, signal,
-        ...(retain === undefined ? {} : {
+        ...(!borrow ? {} : {
           retainExport(loan: EffectSourceExportLoan) {exportLoan = loan;},
         }),
         commandWorkspace,
@@ -453,7 +461,13 @@ export function createPinnedEffectSourcePayloads(preparedEffectSourceOwners: Pic
         throw new Error('EffectSourcePhysicalIdentityMismatch');
       }
       const loan = exportLoan;
-      const prepared = sealed?.prepared ?? borrowSourceExport(loan!, physical.cid);
+      if (retainDependency !== undefined) {
+        dependencyLoan = borrowSourceExport(loan!, physical.cid);
+        storedDependency = await retainDependency({artifact: localResultArtifact!, inputs,
+          localResult: local!.resultIndex!, loan: loan!, maxBytes});
+        await dependencyLoan.release();
+      }
+      const prepared = sealed?.prepared ?? storedDependency ?? borrowSourceExport(loan!, physical.cid);
       const payload = Object.freeze({
         summary, schema: sourceSchema,
         localResultDefinition,
@@ -497,23 +511,24 @@ export function createPinnedEffectSourcePayloads(preparedEffectSourceOwners: Pic
         pendingOwners.push((failure as EffectCommandKeyCleanupFailure).cleanupHandle);
       }
       let cleanupError;
-      try {
-        if (sealed !== undefined) await sealed.prepared.release();
-        else if (writer !== undefined) await writer.cancel();
-        else exportLoan?.release();
-      } catch (error) {
+      const prepared = sealed?.prepared ?? storedDependency;
+      const failedWriter = writer;
+      const release = async (retryPrepared: boolean) => {
+        try {
+          if (prepared !== undefined) await prepared[retryPrepared ? 'retry' : 'release']();
+          else if (failedWriter !== undefined) await failedWriter.cancel();
+          else if (dependencyLoan === undefined) exportLoan?.release();
+        } finally {await dependencyLoan?.release();}
+      };
+      try {await release(false);}
+      catch (error) {
         cleanupError = error;
-        const failedWriter = writer;
         pendingOwners.push(Object.freeze({
-          status: () => Object.freeze({pending: sealed !== undefined
-            ? sealed.prepared.status().pending === true
-            : failedWriter === undefined || failedWriter.status().reservationHeld === true ||
-              failedWriter.status().custodyPending === true}),
-          retry: sealed !== undefined
-            ? () => sealed!.prepared.retry()
-            : failedWriter !== undefined
-            ? () => failedWriter.cancel()
-            : () => exportLoan!.release(),
+          status: () => Object.freeze({pending: dependencyLoan?.status().pending === true ||
+            (prepared !== undefined ? prepared.status().pending === true : failedWriter === undefined
+              ? dependencyLoan === undefined : failedWriter.status().reservationHeld === true ||
+                failedWriter.status().custodyPending === true)}),
+          retry: () => release(true),
         }));
       }
       if (pendingOwners.some(owner => owner.status().pending === true)) {

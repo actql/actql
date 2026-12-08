@@ -1,5 +1,6 @@
 import {runtimeOptionalField, runtimeTag} from '../host-common/compiler-binding.generated.mjs';
 import {CapturedRunPublicationError} from './entry.mjs';
+import {CompletedRunPublicationError} from '../host-common/completed-run-publication.mjs';
 import {dispatchFailureSnapshot, dispatchFailureCodeSite} from './client-dispatch-diagnostic.mjs';
 
 type DispatchRef = Readonly<{runDefinitionCid: string}>;
@@ -151,7 +152,8 @@ export function createClientDispatchTracking<Ref extends DispatchRef>({entries, 
       if (!Object.hasOwn(entry, 'primaryFailure')) entry.primaryFailure = cause;
       try {
         const original = entry.primaryFailure;
-        const primaryFailure = (original instanceof CapturedRunPublicationError
+        const primaryFailure = (original instanceof CapturedRunPublicationError ||
+            original instanceof CompletedRunPublicationError && Object.hasOwn(original, 'primaryFailure')
           ? original.primaryFailure : original) as FailureData | null | undefined;
         const issue = primaryFailure?.cause;
         const issueTag = runtimeTag(issue);

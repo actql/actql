@@ -131,6 +131,9 @@ type Opened = Readonly<{execution?: Physical; checkedHost?: unknown; cleanupOwne
 type CapturedFacts = Facts & Readonly<{
   assertUpdateSelectionCurrent?: Current; observePreEffectFailure?(): void;
   publicationPlan?: unknown; contentOwner?: object;
+  retainEffectResults?: import('./installed-row-effect-capture-entry.mjs').EffectResultRetention;
+  retainEffectSource?: import('./effect-source-payload.mjs').EffectSourceRetention;
+  retainEffectDependency?: import('./effect-source-payload.mjs').EffectDependencyRetention;
   openComputation(ports: Readonly<{retainComputationOwner(owner: Physical): void}>):
     Awaitable<Opened | null | undefined>;
 }>;

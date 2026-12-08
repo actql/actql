@@ -1187,7 +1187,9 @@ test('ordinary actual Mock Host captures the original Quickstart Effect without 
   process.chdir(project.directory);
   try {
     client = await connectEmbeddedLocal({mode: 'local', owner: 'local',
-      installation: {directory: '.actql'}, profile: 'mock'});
+      installation: {directory: '.actql', authorization: {observe(name: string, facts: unknown) {
+        if (name === 'dispatch_failed') t.diagnostic(JSON.stringify({name, facts}));
+      }}}, profile: 'mock'});
     const before = await readFile('mock/data.json', 'utf8');
     const source = await readFile('churn-risk.aql', 'utf8');
     const execution = await client.startSource(source, {format: 'aql', stopBefore: 'commit'});

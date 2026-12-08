@@ -232,13 +232,12 @@ export function installNodeEffectCompiler({moon, control, validateInstallation, 
       compilation, policy.executionContextCid, policy.hostPolicyCid, policy.expiresAt));
     const definition = checked(moon.clientProgramIssueEffectRunDefinition(
       allowed, namespaceId, randomUUID(), createdAt, policy.expiresAt));
-    if (queryTimePreparation !== undefined) {
-      checked(queryTimeCall(3, [queryTimePreparation, prepared, allowed, definition, identity]));
-    }
+    const queryTime = queryTimePreparation === undefined ? undefined
+      : checked(queryTimeCall(3, [queryTimePreparation, prepared, allowed, definition, identity]));
     if (!moon.clientProgramEffectRunStartCurrent(allowed, definition, now())) throw expired();
     const runDefinition = control.originalCheckedClientEffectPublication(allowed, definition, limits)
       .runDefinition as RunDefinition;
-    return {queryTimePreparation, resultPolicyOriginal, compilation, allowed, definition, runDefinition};
+    return {queryTimePreparation, queryTime, resultPolicyOriginal, compilation, allowed, definition, runDefinition};
   };
   return Object.freeze({compile, issue, queryTimeRequired, restoreQueryTime});
 }

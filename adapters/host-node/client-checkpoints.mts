@@ -115,6 +115,21 @@ type RunUnit = Readonly<{runId: string; runDefinitionCid: string; unitId: string
 type JournalPort = Pick<Journal, 'persistCheckpoint' | 'submitResolution'>;
 type EffectJournalPort = JournalPort & Pick<Journal, 'admitResume' | 'inspect' |
   'enterResumedDispatch' | 'enterResumedReconciliation'>;
+type EffectCheckpointBinding = Awaited<ReturnType<typeof observeCheckpointBindings>>['binding'];
+type EffectAuthorities = readonly Readonly<{keyId: string; reviewerId: string}>[];
+type EffectCheckpointInput = Readonly<{
+  body: Parameters<EffectJournalPort['persistCheckpoint']>[0]['body'];
+  priorStatus?: 'running'; declaredResults: readonly string[];
+  binding: EffectCheckpointBinding; authorities: EffectAuthorities;
+  decisionSubjectCid: string; requestedClaims: readonly string[]; configurationCid?: string;
+}>;
+type EffectCheckpointReply = Readonly<{
+  checkpointCid: string; checkpointId: string; runId: string | null; runState?: unknown;
+}>;
+type EffectAuthorizationJournal = Partial<Pick<EffectJournalPort, 'admitResume' | 'inspect' |
+  'enterResumedDispatch' | 'enterResumedReconciliation'>> & Pick<Deferral['journal'], 'submitResolution'> & Readonly<{
+    persistCheckpoint(input: EffectCheckpointInput): EffectCheckpointReply | PromiseLike<EffectCheckpointReply>;
+  }>;
 type ResumeArguments = Parameters<Gate['resume']>;
 type Resumption = NonNullable<ResumeArguments[2]>['resumption'];
 type EffectAuthorization = RunUnit & Readonly<{
@@ -146,11 +161,11 @@ type EffectAuthorizationOriginal = Readonly<{
   configurationCid: Gate['configurationCid'];
   authorityScopeCid: string;
   contractControl: ContractControl;
-  journalPort: EffectJournalPort;
+  journalPort: EffectAuthorizationJournal;
   holdEffectEvidence(attemptId: string, runDefinitionCid: string,
     review: ReturnType<ContractControl['admitRunEvidence']>, continuation: string): Promise<string>;
-  binding: Parameters<EffectJournalPort['persistCheckpoint']>[0]['binding'];
-  authorities: Deferral['authorities'];
+  binding: EffectCheckpointBinding;
+  authorities: EffectAuthorities;
   effectClaims: readonly string[];
   checkpointTtlMs: number;
   maxReviewBytes: number;
@@ -272,6 +287,7 @@ export async function openInstalledEffectCheckpointAuthorization({
     // approval DATA. Common rechecks its original Run/Preview/intent and
     // canonical checkpoint CID before an ownership admission is returned.
     const checkedStopView = (resumption: Resumption, subjectCid: string | undefined) => {
+      if (journalPort.admitResume === undefined || journalPort.inspect === undefined) fail('ResumeJournalUnavailable');
       const held = resumption?.claim as (Parameters<Journal['admitResume']>[0] &
         Readonly<{claim?: Parameters<Journal['admitResume']>[0]; checkpointCid?: string}>) | undefined;
       const claim = held?.claim ?? held;
@@ -658,7 +674,8 @@ export async function withCombinedCheckpointDecision<Value extends SynchronousRu
     options: CheckpointSubject & CheckpointSourceOptions & Readonly<{authorization: Authorization}>,
     trusted: TrustedReviewers, principal: string,
     use: (authority: Readonly<{
-      binding: Parameters<EffectJournalPort['persistCheckpoint']>[0]['binding'];
+      binding: EffectCheckpointBinding;
+      configurationCid: Gate['configurationCid'];
       assertCurrent(): unknown;
       selectReviewer(actor: string, keyId: string): Readonly<{
         registration: Readonly<{key_id: string; reviewer_id: string}>; policy_cid: string;
@@ -681,7 +698,7 @@ export async function withCombinedCheckpointDecision<Value extends SynchronousRu
       decisionOptions: {decisionBudget, decisionTimeoutMs}, installedSources, installedEffectTargets});
     const {gate, binding} = authority;
     const policy_cid = gate.configurationCid ?? contentCid({configuration: 'missing'});
-    return use({binding, assertCurrent: gate.assertConfigurationCurrent, attest,
+    return use({binding, configurationCid: gate.configurationCid, assertCurrent: gate.assertConfigurationCurrent, attest,
       selectReviewer(actor, keyId) {
         const reviewer = trusted.get(keyId);
         if (reviewer?.reviewerId !== actor || reviewer.principalId !== principal) return undefined;

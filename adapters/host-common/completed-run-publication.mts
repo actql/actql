@@ -148,6 +148,7 @@ type ResultPlan = Readonly<{retention: Contract; evidenceContext: object; transf
 type ResultRequest = ResultPlan & Readonly<{
   outputLimits: unknown; contractLimits: Limits; runDefinition: Contract; invocation: Contract; resultProgress?: unknown;
 }>;
+type RetainResult = (index: number, request: ResultRequest, signal?: AbortSignal, resource?: unknown) => Awaitable<LiveResult>;
 type StoredResult = PreparedEntry & Readonly<{publication: Readonly<{
   artifact: Contract; derivation: Contract; ordering: Contract; durableBinding: Contract;
 }>}>;
@@ -505,7 +506,9 @@ async function exportCompletedRunResultSet({
   outputLimits, contractLimits, signal,
   resultProgress,
 }: Omit<ResultOptions, 'store' | 'control'> & Readonly<{store: unknown; control: ReleaseControl}>,
-  exported: LiveResult[], publicationResource?: unknown) {
+  exported: LiveResult[], publicationResource?: unknown,
+  retain: RetainResult = (index, request, signal, resource) =>
+    execution.storePublicationResult(index, store, request, signal, resource)) {
   validateExecution(execution);
   if (!Array.isArray(results) ||
       results.length !== execution.resultInventory.length ||
@@ -524,7 +527,7 @@ async function exportCompletedRunResultSet({
         typeof result.evidenceContext !== 'object') {
       fail('InvalidCompletedRunResultSet');
     }
-    const stored = await execution.storePublicationResult(index, store, {
+    const stored = await retain(index, {
       outputLimits, contractLimits, runDefinition, invocation,
       retention: result.retention,
       evidenceContext: result.evidenceContext,
@@ -558,10 +561,10 @@ async function exportCompletedRunResultSet({
 // Prepare the exact checked Named Result inventory for either Run kind.
 // This is not publication: the caller retains every prepared Store owner
 // until the enclosing chain is committed or explicitly released.
-export async function storeCompletedRunResultSet(options: ResultOptions) {
+export async function storeCompletedRunResultSet(options: ResultOptions, retain?: RetainResult) {
   const exported: LiveResult[] = [];
   try {
-    const stored = await exportCompletedRunResultSet(options, exported);
+    const stored = await exportCompletedRunResultSet(options, exported, undefined, retain);
     completedResultOwners.set(stored, {
       execution: options.execution, store: options.store,
       control: options.control,
@@ -577,7 +580,7 @@ export async function storeCompletedRunResultSet(options: ResultOptions) {
   } catch (error) {
     if (exported.length === 0 &&
         member(error, 'cleanupPending') !== true) throw error;
-    await releasePreparedResults(exported, error, options?.control);
+    return releasePreparedResults(exported, error, options.control);
   }
 }
 

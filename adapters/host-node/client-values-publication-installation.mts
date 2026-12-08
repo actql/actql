@@ -122,6 +122,8 @@ type EffectSourcePayload = Readonly<{
   stream: unknown; receipt: unknown; limits: unknown;
   maxBytes: number; maxRecordBytes: number; bindStorage: BindPayloadStorage; signal?: AbortSignal;
 }>;
+type EffectDependencyPayload = Pick<EffectSourcePayload, 'artifact' | 'inputs' | 'stream' | 'receipt' |
+  'limits' | 'maxBytes' | 'bindStorage' | 'signal'> & Readonly<{localResult: number}>;
 type CaptureEvidence = typeof captureCompletedEffectFreePublicationEvidence;
 type CapturedPlan = Omit<Parameters<CaptureEvidence>[0], 'definitions' | 'control' | 'signal'> &
   Readonly<{outputLimits: Readonly<{maxWireBytes: number}>}>;
@@ -182,6 +184,11 @@ type Runtime = Readonly<{
     maxBytes: number, maxRecordBytes: number,
     accept: (key: string, body: Uint8Array, bytes: number, bodyLimit: number, fileName: string,
       digest: string, namespace: string, custodyNamespace: string, custody: Uint8Array) => boolean): unknown;
+  clientPrepareNodeEffectDependencyPayload(claim: EffectPhysicalClaim, publisher: object,
+    request: object, attempt: object, authority: string, inputs: unknown, localResult: number,
+    artifact: unknown, stream: unknown, receipt: unknown, limits: unknown, maxBytes: number,
+    accept: (key: string, body: Uint8Array, bytes: number, bodyLimit: number, fileName: string,
+      digest: string, namespace: string) => boolean): unknown;
   clientWithNodeValuesStoredPublication(saved: object, installation: SelectedNodeJournalInstallation,
     store: object, namespace: string, observedAuthority: string, words: readonly number[],
     read: PublicationRead, current: () => boolean, maxResults: number, maxCaptureBytes: number,
@@ -417,30 +424,28 @@ export function bindNodeValuesPublicationInstallation(
     return inventory;
   }
 
-  async function retainCompletedResults<Original extends object>(
-    plan: CapturedPlan, control: FullPublicationControl,
+  async function retainCompletedResult<Original extends object>(
+    plan: CapturedPlan, index: number, control: FullPublicationControl,
     seal: ReturnType<typeof sealResultPayload>,
     {execution, resultSource, bindStorage, resource, signal}: CompletedPayloadOptions<Original>,
   ) {
     const limits = plan.contractLimits;
-    const exported = [];
-    for (const [index, result] of plan.results.entries()) {
-      const selected = await execution.retainPublicationResult(index, {...result,
-        runDefinition: plan.runDefinition, invocation: plan.invocation, outputLimits: plan.outputLimits,
-        contractLimits: limits}, async (original, output) => {
-          const retained = await seal({source: resultSource(original), output, definition: plan.runDefinition,
-            invocation: plan.invocation, retention: result.retention, limits,
-            maxBytes: plan.outputLimits.maxWireBytes, bindStorage, signal});
-          return {retained, binding: control.inspectNodeValuesSealedBinding(retained.binding, limits)};
-        }, signal, resource);
-      exported.push({retained: selected.retained, schema: selected.orderedRows.resultSchemaWire,
-        publication: Object.freeze({snapshot: selected.publication.snapshot,
-          artifact: capturedContract(selected.publication.artifact),
-          derivation: capturedContract(selected.publication.derivation),
-          ordering: capturedContract(selected.publication.ordering),
-          durableBinding: capturedContract(selected.publication.durableBinding)})});
-    }
-    return exported;
+    const result = plan.results[index];
+    const selected = await execution.retainPublicationResult(index, {...result,
+      runDefinition: plan.runDefinition, invocation: plan.invocation, outputLimits: plan.outputLimits,
+      contractLimits: limits}, async (original, output) => {
+        const retained = await seal({source: resultSource(original), output, definition: plan.runDefinition,
+          invocation: plan.invocation, retention: result.retention, limits,
+          maxBytes: plan.outputLimits.maxWireBytes, bindStorage, signal});
+        return {retained, binding: control.inspectNodeValuesSealedBinding(retained.binding, limits)};
+      }, signal, resource);
+    return {retained: selected.retained, orderedRows: selected.orderedRows,
+      schema: selected.orderedRows.resultSchemaWire,
+      publication: Object.freeze({snapshot: selected.publication.snapshot,
+        artifact: capturedContract(selected.publication.artifact),
+        derivation: capturedContract(selected.publication.derivation),
+        ordering: capturedContract(selected.publication.ordering),
+        durableBinding: capturedContract(selected.publication.durableBinding)})};
   }
 
   const installation = Object.freeze({
@@ -466,7 +471,10 @@ export function bindNodeValuesPublicationInstallation(
       const {request, attempt} = preflight;
       const publisher = installation.publisher({...operation, request, attempt});
       operation.retainPublisher(publisher);
-      const exported = await retainCompletedResults(plan, control, publisher.sealResult, operation);
+      const exported = [];
+      for (const index of plan.results.keys()) {
+        exported.push(await retainCompletedResult(plan, index, control, publisher.sealResult, operation));
+      }
       signal?.throwIfAborted();
       const evidence = await captureCompletedEffectFreePublicationEvidence({...plan, definitions, control, signal},
         exported, resource);
@@ -503,10 +511,29 @@ export function bindNodeValuesPublicationInstallation(
       const {port, assertCurrent} = bindPublisher(operation, claim, runtime.clientInstallNodeEffectCapturePublisher);
       const result = sealResultPayload(operation, port, assertCurrent, () => false);
       return Object.freeze(Object.assign(result, {
-        results<Original extends object>(plan: CapturedPlan, input: CompletedPayloadOptions<Original>) {
-          input.signal?.throwIfAborted();
-          completedResultInventory(input.execution, plan);
-          return retainCompletedResults(plan, operation.control, result, input);
+        resultAt<Original extends object>(plan: CapturedPlan, index: number, input: CompletedPayloadOptions<Original>) {
+          return retainCompletedResult(plan, index, operation.control, result, input);
+        },
+        async dependency({artifact, inputs, localResult, stream, receipt, limits,
+          maxBytes, bindStorage, signal}: EffectDependencyPayload) {
+          signal?.throwIfAborted();
+          assertCurrent();
+          const {control, request, attempt} = operation;
+          let initial: Parameters<BindPayloadStorage>[1] | undefined;
+          const original = control.withNodeValuesPublisherOriginals(request, attempt, undefined,
+            (request, attempt) => control.withNodeEffectLocalArtifact(artifact, artifact =>
+              checked(runtime.clientPrepareNodeEffectDependencyPayload(claim, port, request, attempt, authority,
+                inputs, localResult, artifact, stream, receipt, limits, maxBytes,
+                (material, body, bytes, bodyLimit, fileName, digest, namespace) => {
+                  if (namespace !== 'publication_payload') return false;
+                  initial = {material, body, bytes, bodyLimit, fileName, digest, namespace};
+                  return true;
+                })) as object & Readonly<{then?: never}>));
+          if (initial === undefined) throw new TypeError('InvalidClientNodeEffectDependencyPayload');
+          const sealed = await writePayload(bindStorage, original, initial).sealEffectSource();
+          signal?.throwIfAborted();
+          assertCurrent();
+          return sealed;
         },
         async source({source, artifact, inputs, memberIndex, stream, receipt, limits,
           maxBytes, maxRecordBytes, bindStorage, signal}: EffectSourcePayload) {

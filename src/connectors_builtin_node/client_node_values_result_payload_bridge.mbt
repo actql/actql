@@ -317,6 +317,54 @@ pub fn client_prepare_node_effect_source_payload(
 }
 
 ///|
+#export_name("clientPrepareNodeEffectDependencyPayload")
+pub fn client_prepare_node_effect_dependency_payload(
+  claim : ClientNodeValuesPhysicalClaim,
+  publisher : @publication.PublicationPublisherPort,
+  request : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+  authority : String,
+  inputs : @strategy.CapturedEffectInputs,
+  local_result : Int32,
+  artifact : @publication_host.ClientEffectLocalResultArtifact,
+  stream : @execution.CompletedOutputExport,
+  receipt : @execution.CompletedRelationExportReceipt,
+  limits : @publication_host.PublicationOutputExportLimits,
+  max_bytes : Int32,
+  accept : (String, Bytes, Int32, Int32, String, String, String) -> Bool,
+) -> Result[ClientNodeValuesResultPayload, ClientNodeValuesResultPayloadIssue] {
+  match publisher.check(request, attempt, authority, Request, None) {
+    Ok(_) => ()
+    Err(issue) => return Err(Publisher(issue))
+  }
+  let (payload, digest, replay) = match
+    claim.step.prepare_effect_dependency_payload(
+      inputs,
+      local_result,
+      artifact,
+      stream,
+      receipt,
+      limits,
+      @publication.publication_contract_identity(attempt),
+      max_bytes,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(EffectSource(issue))
+  }
+  prepare_node_publication_payload(
+    payload,
+    digest,
+    observed => {
+      observed == digest &&
+      @execution.completed_relation_export_receipt_live(receipt)
+    },
+    () => replay().map_err(issue => Replay(issue)),
+    None,
+    accept,
+  )
+}
+
+///|
 /// Drive one original replay under the Host's physical file/capacity owner.
 /// Starting and cancelling this child do not consume the parent export.
 #export_name("clientAdvanceNodeValuesResultPayload")

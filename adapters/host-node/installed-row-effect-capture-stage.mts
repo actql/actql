@@ -97,6 +97,7 @@ type StageInputs = Readonly<{
   managedEffect?: NonNullable<BaseCapture['managedEffect']> & NonNullable<PreviewInput['managedEffect']>;
   updateTargetSelections?: unknown;
   retainEffectSource?: SourceInputs['retainEffectSource'];
+  retainEffectDependency?: SourceInputs['retainEffectDependency'];
   own(sourceSet: SourceSet): void; ownInputs: BaseCapture['ownInputs'];
   ownChildren: BaseCapture['ownChildren']; assertCurrent?: RowOptions['assertCurrent'];
 }>;
@@ -156,7 +157,7 @@ export function createInstalledRowEffectCaptureStage({
   async function captureStage({control, store, execution, checkedHost,
     prepared, identity, plan, previewContext, unit, members,
     runInvocationCid, dispatches, requestScope, storedResults, signal,
-    targetReads, contentOwner, managedEffect, updateTargetSelections, retainEffectSource,
+    targetReads, contentOwner, managedEffect, updateTargetSelections, retainEffectSource, retainEffectDependency,
     own, ownInputs, ownChildren, assertCurrent}: StageInputs): Promise<CaptureResult> {
     let sourceSet: SourceSet | undefined;
     let createOriginals: ReturnType<Preview['memberOriginal']>[] | undefined;
@@ -166,7 +167,7 @@ export function createInstalledRowEffectCaptureStage({
       proposals, currents, rowsOf, observations, publishedTargets, physicalOperations, retireRequestAliases,
       childrenPending, releaseInputs, sourceExport} = prepareInstalledRowEffectCaptureInputs({
       moon, control, store, execution, checkedHost, prepared, identity, plan, members, runInvocationCid, signal,
-      managedEffect, retainEffectSource, assertCurrent, ownInputs, ownChildren, runLimits, prepareCredentialOperation, ownerOf, recipeOf,
+      managedEffect, retainEffectSource, retainEffectDependency, assertCurrent, ownInputs, ownChildren, runLimits, prepareCredentialOperation, ownerOf, recipeOf,
       singular, cid, exportLimits, preparePinnedEffectSourceSet, fail,
       readSourceSet: () => sourceSet,
       readEntries: () => entries,

@@ -215,3 +215,90 @@ pub fn ClientLocalNodeValuesStartStep::prepare_effect_source_payload(
     },
   })
 }
+
+///|
+/// Retain a private upstream Result from this Run without publishing it.
+pub fn ClientLocalNodeValuesStartStep::prepare_effect_dependency_payload(
+  self : Self,
+  inputs : @strategy.CapturedEffectInputs,
+  local_result : Int32,
+  artifact : ClientEffectLocalResultArtifact,
+  stream : @execution.CompletedOutputExport,
+  receipt : @execution.CompletedRelationExportReceipt,
+  limits : PublicationOutputExportLimits,
+  attempt : String,
+  max_bytes : Int32,
+) -> Result[
+  (
+    @payload.PublicationPayloadRequest,
+    String,
+    () -> Result[PublicationOutputReplay, PublicationOutputExportIssue],
+  ),
+  ClientEffectSourcePayloadIssue,
+] {
+  guard self.physical && self.pending.companion is Effect(materials) else {
+    return Err(MissingPhysicalClaim)
+  }
+  guard client_effect_dependency_capture_matches(
+      materials, inputs, artifact, local_result,
+    ) &&
+    @execution.completed_relation_export_receipt_live(receipt) else {
+    return Err(Source(ForeignInput))
+  }
+  let (digest, bytes, _, rows) = @execution.output_stream_identity(
+    @execution.completed_relation_export_content(receipt),
+  )
+  if digest != artifact.physical_cid ||
+    bytes != artifact.physical_bytes ||
+    bytes < 1 ||
+    bytes > max_bytes {
+    return Err(Source(ForeignInput))
+  }
+  let logical = @execution.completed_relation_export_identity(receipt)
+  let schema = @execution.completed_relation_export_schema_identity(receipt)
+  if @execution.logical_relation_cid(logical) !=
+    @execution.logical_relation_cid(
+      @execution.completed_relation_export_identity(artifact.export_receipt),
+    ) ||
+    @execution.relation_schema_cid(schema) !=
+    @execution.relation_schema_cid(
+      @execution.completed_relation_export_schema_identity(
+        artifact.export_receipt,
+      ),
+    ) {
+    return Err(Source(ForeignInput))
+  }
+  let request = match
+    @payload.prepare_publication_payload_request(
+      self.pending.publication.authority_cid,
+      attempt,
+      client_effect_local_result_artifact_cid(artifact),
+      client_effect_local_artifact_definition_cid(artifact),
+      @execution.logical_relation_cid(logical),
+      @execution.relation_schema_cid(schema),
+      @publication.publication_contract_identity(
+        @publication.result_ordering_evidence_contract(artifact.evidence),
+      ),
+      @execution.ordered_rows_canonical_contract_cid(),
+      bytes.to_int64(),
+      rows.to_int64(),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Payload(issue))
+  }
+  Ok(
+    (
+      request,
+      digest,
+      () => {
+        replay_completed_publication_relation(
+          stream,
+          receipt,
+          limits.values,
+          limits.payload_wire,
+          limits.max_batch_bytes,
+        )
+      },
+    ),
+  )
+}

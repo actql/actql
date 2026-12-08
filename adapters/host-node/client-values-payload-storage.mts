@@ -11,9 +11,12 @@ type Row = Readonly<{revision: bigint; body: Uint8Array}>;
 type Area = ReturnType<typeof prepareLocalPayloadArea>;
 type File = ReturnType<Area['openFile']>;
 type SealedFile = Awaited<ReturnType<File['finalize']>>;
+type PayloadReleaseStatus = Readonly<{pending: boolean; errors: readonly unknown[]}>;
+type RetainedPayload = Readonly<{cid: string; release(): Promise<boolean>;
+  retry(): Promise<PayloadReleaseStatus>; status(): PayloadReleaseStatus}>;
 type WireLimits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
 export type SealedNodeValuesPayload = Readonly<{
-  material: string; point: Key; name: string; row: Row; physical: SealedFile; binding: object;
+  material: string; point: Key; name: string; row: Row; physical: SealedFile; binding: object; prepared: RetainedPayload;
 }>;
 type Phase = 'intent' | 'capacity' | 'reserve' | 'write' | 'allocation-intent' | 'allocation-owner' | 'own' | 'seal';
 type Capacity = Readonly<{maxBytes: bigint; maxObjects: bigint; maxReservations: bigint}>;
@@ -233,7 +236,17 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
         physical.assertCurrent();
         const binding = confirm(row, physical);
         physical.assertCurrent();
-        return Object.freeze({material, point: key, name: names.object, row, physical, binding});
+        let pending = true;
+        const release = async () => {
+          if (pending) pending = !await area.close();
+          return !pending;
+        };
+        const status = (): PayloadReleaseStatus => ({pending, errors: []});
+        const prepared = Object.freeze({cid: digest, release, status, async retry() {
+          await release();
+          return status();
+        }});
+        return Object.freeze({material, point: key, name: names.object, row, physical, binding, prepared});
       }
       return Object.freeze({
         identity,
