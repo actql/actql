@@ -4,7 +4,8 @@ import {invocationBindingsMatch, invokeDeclaredRowUpdate, invokeScopedCredential
   ownInvocationAuthorization, ownInvocationContext, withDeclaredUpdateTargetReads} from
   './owned-invocation-context.mjs';
 import {fixtureHttpValidation} from './fixtures/credential-http.fixture.mjs';
-import {ownRuntimeRequestValidation, registerCredentialHttpAdmission} from './remote-credential-control.mjs';
+import {ownRuntimeRequestValidation} from './node-http-request-validation.mjs';
+import {registerCredentialHttpAdmission} from './remote-credential-control.mjs';
 import type {HttpRequestValidation} from './http-exchange.mjs';
 import * as commonMoon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 

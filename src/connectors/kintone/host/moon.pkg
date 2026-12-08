@@ -18,6 +18,7 @@ import {
 }
 
 import {
+  "actql/actql/connector_io" @io,
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 } for "wbtest"

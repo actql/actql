@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readGcsKeyedContent} from '../site/gcs-keyed-content.mjs';
-import {ownRuntimeRequestValidation, registerCredentialHttpAdmission} from '../../../host-common/remote-credential-control.mjs';
+import {ownRuntimeRequestValidation} from '../../../host-common/node-http-request-validation.mjs';
+import {registerCredentialHttpAdmission} from '../../../host-common/remote-credential-control.mjs';
 import * as commonMoon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import * as providerMoon from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
 import {fixtureHttpControl} from '../../../host-common/fixtures/credential-http.fixture.mjs';

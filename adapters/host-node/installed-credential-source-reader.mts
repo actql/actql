@@ -5,7 +5,7 @@
 // advanced drivers retain their existing protocol under this same custody.
 import {types} from 'node:util';
 import {ownHttpRequest, ownResponseHeaderNames} from '../host-common/http-exchange.mjs';
-import {ownRuntimeRequestValidation} from '../host-common/remote-credential-control.mjs';
+import {ownRuntimeRequestValidation} from '../host-common/node-http-request-validation.mjs';
 import {ownInvocationAuthorization, invocationBindingsMatch, invocationScopeFields,
   invokeScopedCredentialOperation} from '../host-common/owned-invocation-context.mjs';
 import {isolatedCredentialResponseByteLength,

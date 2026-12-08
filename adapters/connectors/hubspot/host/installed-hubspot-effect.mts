@@ -6,7 +6,7 @@ import {isAbsolute} from 'node:path';
 import {types as nodeTypes} from 'node:util';
 import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
-import {ownRuntimeRequestValidation} from '../../../host-common/remote-credential-control.mjs';
+import {ownRuntimeRequestValidation} from '../../../host-common/node-http-request-validation.mjs';
 import {runtimeField, runtimeUnboxedReferenceOption} from '../../../host-common/compiler-binding.generated.mjs';
 import {refusedEffectPreparation} from '../../../host-common/effect-preparation-result.mjs';
 import {captureConfigurationReaders} from '../../../host-node/source-profile-json.mjs';

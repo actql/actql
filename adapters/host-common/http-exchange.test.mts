@@ -4,7 +4,7 @@ import {runtimePair} from './compiler-binding.generated.mjs';
 import {checkHttpRequestMethodBody, exchangeLimits, ownHttpRequest as admitRequest,
   ownHttpByteRequest as admitByteRequest, ownRequestHeaders as admitHeaders,
   ownResponseHeaderNames as admitObservedHeaders, requestTarget} from './http-exchange.mjs';
-import {ownRuntimeRequestValidation} from './remote-credential-control.mjs';
+import {ownRuntimeRequestValidation} from './node-http-request-validation.mjs';
 import * as commonMoon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 const validation = ownRuntimeRequestValidation(commonMoon)!;

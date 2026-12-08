@@ -1,5 +1,5 @@
 import {createInstalledRowEffectPlanCapture} from './installed-row-effect-plan-capture.mjs';
-import {ownRuntimeRequestValidation} from '../host-common/remote-credential-control.mjs';
+import {ownRuntimeRequestValidation} from '../host-common/node-http-request-validation.mjs';
 // The standard Host's provider-neutral installed Effect for connectors whose
 // writes change one provider object per row through a checked execution
 // Mapping or a checked Command contract (see installed-row-source.mjs for the

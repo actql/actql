@@ -1,4 +1,5 @@
-import {ownRuntimeRequestValidation, registerCredentialHttpAdmission} from '../remote-credential-control.mjs';
+import {ownRuntimeRequestValidation} from '../node-http-request-validation.mjs';
+import {registerCredentialHttpAdmission} from '../remote-credential-control.mjs';
 
 const common = await import(new URL('../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
   import.meta.url).href);

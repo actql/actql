@@ -4,7 +4,7 @@ import {httpsCredentialResponseWindowBytes, httpsCredentialResponseHeaderByteLim
   from '../site-node/https-credential-resource.mjs';
 import {credentialInvocationBindingKeys} from '../host-common/credential-scope-fields.generated.mjs';
 import {ownResponseHeaderNames} from '../host-common/http-exchange.mjs';
-import {ownRuntimeRequestValidation} from '../host-common/remote-credential-control.mjs';
+import {ownRuntimeRequestValidation} from '../host-common/node-http-request-validation.mjs';
 import {rejectInstalledEffectPlan as fail, installedEffectPlanText as text}
   from './installed-effect-recipe.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';

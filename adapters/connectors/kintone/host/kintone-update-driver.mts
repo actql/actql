@@ -6,7 +6,7 @@ import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';
 import {admitCheckpointPhysicalRead} from '../../../host-common/checkpoint-approval.mjs';
 import {isEffectPreparationRefusal, refusedEffectPreparation} from '../../../host-common/effect-preparation-result.mjs';
 import {ownHttpRequest, type HttpRequestValidation} from '../../../host-common/http-exchange.mjs';
-import {ownRuntimeRequestValidation} from '../../../host-common/remote-credential-control.mjs';
+import {ownRuntimeRequestValidation} from '../../../host-common/node-http-request-validation.mjs';
 import {invocationScopeFields, invokeScopedCredentialOperation, ownInvocationContext,
   rowUpdateTransportObservation} from '../../../host-common/owned-invocation-context.mjs';
 import {assertInstalledRowUpdateClaim, installedRowUpdateRequestWires, packInstalledRowUpdateRecovery,

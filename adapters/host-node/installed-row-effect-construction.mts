@@ -2,7 +2,7 @@ import {mkdir} from 'node:fs/promises';
 import {types as nodeTypes} from 'node:util';
 import {checked} from '../host-common/runtime-result.mjs';
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
-import {ownRuntimeRequestValidation} from '../host-common/remote-credential-control.mjs';
+import {ownRuntimeRequestValidation} from '../host-common/node-http-request-validation.mjs';
 import {installedConnectors} from '../connectors-builtin/installations.generated.mjs';
 import {isInstalledConnectorTableEntry} from './installed-connectors.mjs';
 import {assertInstalledSourceConstruction, retainInstalledSourceConstruction} from './installed-host-services.mjs';

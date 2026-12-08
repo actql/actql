@@ -2,7 +2,8 @@ import {types as nodeTypes} from 'node:util';
 import {credentialInvocationBindingKeys as bindingKeys} from './credential-scope-fields.generated.mjs';
 import {exchangeLimits, ownHttpRequest, ownHttpByteRequest, ownResponseHeaderNames,
   type HttpRequestValidation} from './http-exchange.mjs';
-import {credentialHttpRequestValidation} from './remote-credential-control.mjs';
+import {ownRuntimeRequestValidation} from './node-http-request-validation.mjs';
+import {credentialHttpRequestRuntime} from './remote-credential-control.mjs';
 
 type UncheckedControl = {kind?: unknown; scopeFields(scope: unknown): unknown; subjectFields(): unknown};
 type UncheckedAuthorization = {useId?: unknown; scope?: unknown; grant?: unknown};
@@ -139,7 +140,9 @@ export function invokeScopedCredentialOperation(request: ScopedOperation) {
 export function invocationRequestValidation(credential: unknown) {
   if (credential === null || typeof credential !== 'object' || nodeTypes.isProxy(credential)) return undefined;
   const control = Object.getOwnPropertyDescriptor(credential, 'control');
-  if (control && Object.hasOwn(control, 'value')) return credentialHttpRequestValidation(control.value);
+  if (control && Object.hasOwn(control, 'value')) {
+    return ownRuntimeRequestValidation(credentialHttpRequestRuntime(control.value));
+  }
   return undefined;
 }
 

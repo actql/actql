@@ -1,7 +1,4 @@
 import {checked} from './runtime-result.mjs';
-import {types as nodeTypes} from 'node:util';
-import {runtimeIsOk} from './compiler-binding.generated.mjs';
-import type {HttpRequestValidation} from './http-exchange.mjs';
 
 type AdmissionFields = [method: string, target: string, bodyPresent: boolean,
   bodyBytes: number, bodyLimit: number, binary: boolean, binaryLimit: number, mediaType: string,
@@ -22,38 +19,9 @@ type CredentialHttpBindings = {
     useId: string, observedVerb: string, expectedVerb: string, observedTarget: string,
     expectedTarget: string, observedBytes: number, expectedBytes: number, observedBody: string,
     expectedBody: string): boolean;
-  requestValidation?: HttpRequestValidation | undefined;
 };
 
-const validations = new WeakMap<object, HttpRequestValidation>();
-
-// Capture the Common methods used to construct a request before borrowing a
-// credential. Installed invocations acquire the full policy from their control.
-export function ownRuntimeRequestValidation(runtime: unknown): HttpRequestValidation | undefined {
-  if (runtime === null || typeof runtime !== 'object' || nodeTypes.isProxy(runtime)) return undefined;
-  const existing = validations.get(runtime);
-  if (existing !== undefined) return existing;
-  function method<Type>(name: string): Type | undefined {
-    const field = Object.getOwnPropertyDescriptor(runtime, name);
-    return field && Object.hasOwn(field, 'value') && typeof field.value === 'function'
-      ? Function.prototype.bind.call(field.value, runtime)
-      : undefined;
-  }
-  const body = method<NonNullable<HttpRequestValidation['body']>>('clientCredentialHttpDraftBody');
-  const headers = method<NonNullable<HttpRequestValidation['headers']>>('clientCredentialHttpRequestHeaders');
-  const mediaType = method<(value: string) => boolean>('clientCredentialHttpMediaType');
-  const observeHeaders = method<(names: readonly string[], raw: readonly string[]) => unknown>(
-    'clientCredentialHttpObserveResponseHeaders');
-  if (body === undefined && headers === undefined && mediaType === undefined && observeHeaders === undefined) return undefined;
-  const validation = Object.freeze({...body && {body}, ...headers && {headers},
-    ...mediaType && {mediaType},
-    ...observeHeaders && {responseHeaderNames: (names: readonly string[]) =>
-      runtimeIsOk(observeHeaders(names, []))}});
-  validations.set(runtime, validation);
-  return validation;
-}
-
-const admissions = new WeakMap<object, CredentialHttpBindings>();
+const admissions = new WeakMap<object, Readonly<{bindings: CredentialHttpBindings; runtime: unknown}>>();
 
 // Bind the pure policy to the same Common runtime as the grant. Only the
 // physical Host owns JS values, origin and body storage.
@@ -65,21 +33,21 @@ export function registerCredentialHttpAdmission<Control extends object>(control:
       typeof clientCredentialHttpHeaderCounts === 'function' &&
       typeof clientCredentialHttpObserveResponseHeaders === 'function' &&
       typeof clientCredentialHttpOutcome === 'function') {
-    admissions.set(control, Object.freeze({clientCredentialHttpAdmission, clientCredentialHttpHeaderCounts,
-      clientCredentialHttpObserveResponseHeaders, clientCredentialHttpOutcome,
-      clientCredentialHttpTextOriginalMatches, requestValidation: ownRuntimeRequestValidation(moon)}));
+    const bindings = Object.freeze({clientCredentialHttpAdmission, clientCredentialHttpHeaderCounts,
+      clientCredentialHttpObserveResponseHeaders, clientCredentialHttpOutcome, clientCredentialHttpTextOriginalMatches});
+    admissions.set(control, Object.freeze({bindings, runtime: moon}));
   }
   return control;
 }
 
-export function credentialHttpRequestValidation(control: unknown) {
+export function credentialHttpRequestRuntime(control: unknown) {
   return control !== null && (typeof control === 'object' || typeof control === 'function')
-    ? admissions.get(control)?.requestValidation
+    ? admissions.get(control)?.runtime
     : undefined;
 }
 
 export function credentialHttpAdmission(control: object) {
-  const admission = admissions.get(control);
+  const admission = admissions.get(control)?.bindings;
   if (admission === undefined) throw Object.assign(new Error('CredentialHttpAdmissionUnavailable'),
     {code: 'CredentialHttpAdmissionUnavailable'});
   return admission;
