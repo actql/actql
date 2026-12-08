@@ -364,6 +364,44 @@ test "settled original Model grows the same reserved scope and guards its Entry 
     revision: 0L,
     body: mutation.body,
   }
+  let locations = @model.read_model_call_settlement_locations(
+    request,
+    run.definition,
+    publisher,
+    scope,
+    proof.slot,
+    entry_row,
+    saved,
+    _ => true,
+  ).unwrap()
+  assert_eq(locations.length(), proof.leaves.length())
+  assert_eq(locations[0].cid, entry_row.key)
+  assert_true(
+    @model.read_model_call_settlement_locations(
+      request,
+      run.definition,
+      foreign_publisher,
+      scope,
+      proof.slot,
+      entry_row,
+      saved,
+      _ => true,
+    )
+    is Err(@model.ForeignOriginal),
+  )
+  assert_true(
+    @model.read_model_call_settlement_locations(
+      request,
+      run.definition,
+      publisher,
+      scope,
+      proof.slot,
+      { ..entry_row, body: b"foreign", },
+      saved,
+      _ => true,
+    )
+    is Err(@model.ForeignOriginal),
+  )
   assert_true(call_settlement_journal_matches_saved(plan, saved))
   assert_false(
     call_settlement_journal_matches_saved(plan, { ..saved, revision: 1L, }),

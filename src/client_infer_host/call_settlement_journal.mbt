@@ -6,7 +6,7 @@ struct ModelCallSettlementJournalWrite {
   guards : Array[@publication_host.ClientJournalPhysicalExactRow]
   mutation : @publication_host.ClientJournalPhysicalMutation
   holdings : Array[(String, @publication.RunEvidenceValue)]
-  outcome : ModelCallSettlementOutcome
+  outcome : @model.ModelCallSettlementOutcome
 }
 
 ///|
@@ -74,7 +74,7 @@ pub fn prepare_call_settlement_journal_write(
   if !absent(target) {
     return Ok(None)
   }
-  let index_limit = 4096
+  let index_limit = @model.MODEL_CALL_SETTLEMENT_INDEX_BYTES
   if !before_index(index_limit) {
     return Err(@model.Limit)
   }
@@ -122,7 +122,7 @@ pub fn prepare_call_settlement_journal_write(
 ///|
 pub fn ModelCallSettlementJournalWrite::outcome(
   self : Self,
-) -> ModelCallSettlementOutcome {
+) -> @model.ModelCallSettlementOutcome {
   self.outcome
 }
 

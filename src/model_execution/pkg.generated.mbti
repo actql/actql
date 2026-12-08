@@ -21,6 +21,8 @@ import {
 // Values
 pub const MODEL_CALL_ENTRY_JOURNAL_BODY_BYTES : Int32 = 65536
 
+pub const MODEL_CALL_SETTLEMENT_INDEX_BYTES : Int32 = 4096
+
 pub const MODEL_SCOPE_INDEX_MAX_BYTES : Int32 = 14200
 
 pub fn acknowledge_model_call_entry(ModelCallEntry, ModelPreparedCallSet) -> ModelCallEntryAcknowledgement?
@@ -447,6 +449,12 @@ pub fn project_original_model_capture_usage(ModelExecution, OriginalModelPublica
 
 pub fn project_prepared_model_invocation_scope(@run_publication.PublicationContract, ModelPreparedCallSet, @run_publication.RunEvidenceValue, @run_publication.ModelInvocationBoundary, Int32, Int32, Int32) -> Result[@run_publication.RunEvidenceValue, PreparedModelInvocationScopeIssue]
 
+pub fn quote_model_journal_capture_bundle(Int32, Int32, Int32) -> (Int64, Int64)?
+
+pub fn quote_model_journal_evidence(Int32, Int32, Int32) -> (Int64, Int64)?
+
+pub fn read_model_call_settlement_locations(@run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.ClientLocalNodeValuesPublicationBinding, @run_publication.BoundModelInvocationScope, Int32, @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow, (Int64) -> Bool) -> Result[FixedArray[ModelCallSettlementEvidenceLocation], ModelCallEntryJournalIssue]
+
 pub fn read_model_mock_answer_document(@check_environment.PublicModelTaskDeclaration, String, String, ModelMockAnswerLimits) -> Result[ModelMockAnswers, ModelMockAnswerIssue]
 
 pub fn read_model_scope_index(Int64, Bytes) -> Array[ModelScopeIndexLocation]?
@@ -561,6 +569,8 @@ pub fn verify_completed_model_capture_value(ModelExecution, Int32, @run_publicat
 
 pub fn verify_model_execution_attempt_evidence(ModelExecution, Int32, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue) -> Result[Unit, ModelExecutionIssue]
 
+pub fn verify_saved_model_call_settlement(@run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication.BoundModelInvocationScope, SavedModelCallEntry, @run_publication.RunEvidenceValue, Array[@run_publication.RunEvidenceValue], @run_publication.ModelCaptureBundleRead, @run_publication.RunEvidenceValue?) -> Result[SavedModelCallSettlement, ModelCallEntryJournalIssue]
+
 // Errors
 
 // Types and methods
@@ -641,9 +651,20 @@ pub struct ModelCallSettlement {
   slot : Int32
 }
 
+pub struct ModelCallSettlementEvidenceLocation {
+  role : String
+  cid : String
+  holding_cid : String
+}
+
 pub struct ModelCallSettlementJournalRecord {
   body : Bytes
   holdings : Array[(String, @run_publication.RunEvidenceValue)]
+}
+
+pub(all) enum ModelCallSettlementOutcome {
+  Succeeded
+  Failed
 }
 
 pub(all) struct ModelCaptureBundle {
@@ -1192,6 +1213,13 @@ pub(all) struct ResolvedStructuredModel {
 pub struct SavedModelCallEntry {
   attempt : @run_publication.RunEvidenceValue
   authority : @run_publication.RunEvidenceValue
+}
+
+pub struct SavedModelCallSettlement {
+  outcome : ModelCallSettlementOutcome
+  capture : @run_publication.RunEvidenceValue
+  records : ModelAttemptRecords
+  attachment : @run_publication.RunEvidenceValue?
 }
 
 pub struct StructuredModelCapability {

@@ -365,6 +365,49 @@ pub fn client_bind_node_model_entry_write(
 }
 
 ///|
+fn read_node_model_call_entry_rows(
+  run : ClientNodeModelJournalRun,
+  reader : @node_sqlite.SqliteRecordLoan,
+  scope : @publication.BoundModelInvocationScope,
+  slot : Int32,
+  fund_decode : (Int64) -> Bool,
+) -> Result[
+  (@publication_host.ClientJournalPhysicalRow, @model.SavedModelCallEntry)?,
+  @node_journal.HostError,
+] {
+  let unavailable = node_model_entry_unavailable()
+  let ordinal = @model.model_call_entry_journal_ordinal_key(scope, slot)
+  match run.read_row(reader, ordinal, 71L) {
+    Ok(None) => Ok(None)
+    Ok(Some(pointer)) => {
+      let cid = @utf8.decode(pointer.body) catch {
+        _ => return Err(unavailable)
+      }
+      guard pointer.revision == 0L &&
+        @publication.valid_contract_cid(cid) &&
+        run.read_row(
+          reader,
+          { namespace_name: "client_model_call_originals", key: cid, },
+          @model.MODEL_CALL_ENTRY_JOURNAL_BODY_BYTES.to_int64(),
+        )
+        is Ok(Some(original)) &&
+        @model.read_saved_model_call_entry(
+          scope,
+          slot,
+          run.request,
+          original,
+          fund_decode,
+        )
+        is Ok(saved) else {
+        return Err(unavailable)
+      }
+      Ok(Some((original, saved)))
+    }
+    Err(_) => Err(unavailable)
+  }
+}
+
+///|
 #export_name("clientReadNodeModelCallEntry")
 pub fn client_read_node_model_call_entry(
   journal : @node_journal.Journal,
@@ -377,39 +420,16 @@ pub fn client_read_node_model_call_entry(
     @publication.model_invocation_scope_slot(scope, slot) is Some(_) else {
     return Err(unavailable)
   }
-  let ordinal = @model.model_call_entry_journal_ordinal_key(scope, slot)
   journal
   .read((rows, _) => {
     run.require_current()
-    let reader = rows.record_reader()
-    match run.read_row(reader, ordinal, 71L) {
-      Ok(None) => Ok(None)
-      Ok(Some(pointer)) => {
-        let cid = @utf8.decode(pointer.body) catch {
-          _ => return Err(unavailable)
-        }
-        guard pointer.revision == 0L &&
-          @publication.valid_contract_cid(cid) &&
-          run.read_row(
-            reader,
-            { namespace_name: "client_model_call_originals", key: cid, },
-            @model.MODEL_CALL_ENTRY_JOURNAL_BODY_BYTES.to_int64(),
-          )
-          is Ok(Some(original)) &&
-          @model.read_saved_model_call_entry(
-            scope,
-            slot,
-            run.request,
-            original,
-            run.fund_body,
-          )
-          is Ok(saved) else {
-          return Err(unavailable)
-        }
-        Ok(Some(saved))
-      }
-      Err(_) => Err(unavailable)
-    }
+    read_node_model_call_entry_rows(
+      run,
+      rows.record_reader(),
+      scope,
+      slot,
+      run.fund_body,
+    ).map(entry => entry.map(pair => pair.1))
   })
   .bind(result => result)
 }
@@ -538,14 +558,7 @@ pub fn client_bind_node_model_settlement_write(
     },
   )
   (
-    () => {
-      save().map(saved => {
-        match saved.outcome() {
-          Succeeded => "SavedSuccess"
-          Failed => "SavedFailure"
-        }
-      })
-    },
+    () => save().map(saved => node_model_settlement_state(saved.outcome())),
     recover,
   )
 }

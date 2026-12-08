@@ -41,6 +41,16 @@ export type NodeModelRunEvidence = Readonly<{
 }>;
 type SavedModelCallEntry = Readonly<{attempt: object; authority: object}>;
 type SavedModelSettlement = 'SavedSuccess' | 'SavedFailure';
+type SavedModelCall = Readonly<{
+  entry: SavedModelCallEntry;
+  settlement?: Readonly<{
+    state: SavedModelSettlement;
+    original: Readonly<{capture: object; records: object; attachment?: object}>;
+    bundle: object;
+    bundle_wire: string;
+    bundle_cid: string;
+  }>;
+}>;
 type SettlementCapture = Readonly<{exporter: object; wire: string}>;
 export type NodeModelEvidenceLoan = <Value extends SynchronousRuntimeData>(
   use: (evidence: Omit<EvidenceStorage, 'fund'>) => Value,
@@ -50,6 +60,8 @@ type Runtime = Readonly<{
     entry: object, prepared: object, fund: Run['fundEntry']): object;
   clientReadNodeModelCallEntry(journal: Journal['scopedFacts'], run: OriginalRun,
     prepared: object, slot: number): object;
+  clientReadNodeModelCallSlot(journal: Journal['scopedFacts'], run: OriginalRun, prepared: object,
+    publisher: object, slot: number, evidence: EvidenceStorage, raw: object | undefined): object;
   clientBindNodeModelSettlementWrite(journal: Journal['scopedFacts'], run: OriginalRun,
     active: object, prepared: object, entry: object, publisher: object,
     exporter: object, wire: string, fund: Run['fundEntry'], evidence: EvidenceStorage): object;
@@ -175,6 +187,11 @@ export function bindNodeModelEntryJournal(moon: unknown, {scopedFacts}: Journal,
       return runtimeUnboxedReferenceOption(receive(
         runtime.clientReadNodeModelCallEntry(scopedFacts, original, preparedCallSet, slot),
       )) as SavedModelCallEntry | undefined;
+    },
+    readSlot(preparedCallSet: object, publisher: object, slot: number, evidence: EvidenceStorage,
+        raw?: object): SavedModelCall | undefined {
+      return runtimeUnboxedReferenceOption(receive(runtime.clientReadNodeModelCallSlot(
+        scopedFacts, original, preparedCallSet, publisher, slot, evidence, raw))) as SavedModelCall | undefined;
     },
   });
 }

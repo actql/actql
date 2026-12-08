@@ -6047,6 +6047,8 @@ pub fn client_read_node_effect_checkpoint_page(@journal.Journal, String, String,
 
 pub fn client_read_node_model_call_entry(@journal.Journal, ClientNodeModelJournalRun, @model_execution.ModelPreparedCallSet, Int32) -> Result[@model_execution.SavedModelCallEntry?, @journal.HostError]
 
+pub fn client_read_node_model_call_slot(@journal.Journal, ClientNodeModelJournalRun, @model_execution.ModelPreparedCallSet, @run_publication_host.ClientLocalNodeValuesPublicationBinding, Int32, ClientNodeModelEvidenceStorage, @run_publication.RunEvidenceValue?) -> Result[ClientNodeReadModelCall?, @journal.HostError]
+
 pub fn client_read_node_model_captured_input(@journal.Journal, @run_publication_host.ClientModelCapturedInputReceipt, ClientNodeModelEvidenceStorage) -> Result[Bytes, @journal.HostError]
 
 pub fn client_read_node_model_scopes(@journal.Journal, String, (Int64) -> Bool) -> Result[FixedArray[@model_execution.ModelScopeIndexLocation], @journal.HostError]
@@ -8378,7 +8380,20 @@ pub enum ClientNodePublicationWriteIssue {
   SqliteFailure(@sqlite_scope.SqliteError)
 }
 
+pub struct ClientNodeReadModelCall {
+  entry : @model_execution.SavedModelCallEntry
+  settlement : ClientNodeSavedModelSettlement?
+}
+
 pub struct ClientNodeReply[T, E](Result[T, E])
+
+pub struct ClientNodeSavedModelSettlement {
+  state : String
+  original : @model_execution.SavedModelCallSettlement
+  bundle : @run_publication.ModelCaptureBundleRead
+  bundle_wire : String
+  bundle_cid : String
+}
 
 pub enum ClientNodeSavedRunIssue {
   SavedRunNotCurrent

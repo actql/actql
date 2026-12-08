@@ -8,15 +8,9 @@ pub struct ModelCallSettlementOriginal {
   scope_cid : String
   slot_cid : String
   attempt_cid : String
-  outcome : ModelCallSettlementOutcome
+  outcome : @model.ModelCallSettlementOutcome
   call : @publication.RunEvidenceValue
   leaves : Array[@publication.RunEvidenceValue]
-}
-
-///|
-pub(all) enum ModelCallSettlementOutcome {
-  Succeeded
-  Failed
 }
 
 ///|
@@ -89,7 +83,7 @@ pub fn prepare_call_settlement_original(
   guard @publication.bound_model_slot_capture_outcome(binding) is Some(result) else {
     return Err(ForeignOriginal)
   }
-  let outcome : ModelCallSettlementOutcome = if result == "ok" {
+  let outcome : @model.ModelCallSettlementOutcome = if result == "ok" {
     guard invocation_evidence(active, slot) is Some(observation) else {
       return Err(ForeignOriginal)
     }
