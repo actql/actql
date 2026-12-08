@@ -462,8 +462,6 @@ pub fn client_program_acknowledge_original_explanation_capture(@client_local_hos
 
 pub fn client_program_acknowledge_relation_sample_start(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @physical_strategy_host.CapturedDAG, Int32) -> Result[Unit, @client_local_host.InstalledRelationSampleStartIssue]
 
-pub fn client_program_acknowledge_saved_infer_call_entry(@model_execution.ModelCallEntry, @model_execution.ModelPreparedCallSet) -> @model_execution.ModelCallEntryAcknowledgement?
-
 pub fn client_program_acknowledge_saved_infer_raw_capture(@model_execution.ModelRawCaptureSave) -> Result[@model_execution.ModelSavedRawReceipt, @model_execution.ModelRawCaptureSaveIssue]
 
 pub fn client_program_acquire_infer_capture(@client_infer_host.Execution) -> @model_execution.VerifiedModelCapture?
@@ -689,6 +687,8 @@ pub fn client_program_begin_effect_command_key_workspace(ClientEffectCommandWork
 pub fn client_program_begin_effect_local_command_key_workspace(ClientEffectCommandWorkspace, @physical_strategy_host.CapturedEffectInputs, Int32, Int32, @run_publication_host.PublicationOutputExportLimits, @execution_relation.ManagedCompletedOutput[Int32], @execution_relation.ManagedRetainedOutput[Int32]) -> Result[ClientEffectManagedInputImport, ClientEffectCommandWorkspaceIssue]
 
 pub fn client_program_begin_host_initialization_preparation(@physical_resources.NodePreparationAdmission[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @client_local_host.ClientLocalResourcePolicy) -> Result[@client_local_host.ClientHostInitializationPreparation[ClientLocalPreparationInputOriginal], @client_local_host.ClientHostInitializationIssue]
+
+pub fn client_program_begin_infer_call_entry_persistence(@model_execution.ModelCallEntry, @model_execution.ModelPreparedCallSet, (() -> Unit, () -> Unit) -> Unit) -> @model_execution.ModelCallEntryPersistence?
 
 pub fn client_program_begin_infer_original_model_invalidation(@client_infer_host.Execution, @run_publication_host.ClientModelReadScope, @physical_resources.OriginalResourcePark[@run_publication_host.ClientModelReadOrigin]) -> Result[@physical_resources.OriginalResourceInvalidationRequest[@run_publication_host.ClientModelReadOrigin], @client_infer_host.Issue]
 
@@ -1229,8 +1229,6 @@ pub fn client_program_content_step_pending_piece(@client_local_host.ClientLocalC
 pub fn client_program_content_step_workspace(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, @run_publication_host.PublicationOutputExportLimits) -> @client_local_host.ClientSerializationWorkspaceLimits?
 
 pub fn client_program_continue_installed_source_material(@physical_resources.PreparationCapacity[ClientLocalPreparationInputOriginal, Unit], ClientLocalPreparationInputOriginal) -> Result[@physical_resources.PreparationCapacity[ClientLocalPreparationInputOriginal, (ClientLocalPreparationInputOriginal, @client_source_publication.PreparedPublishedQueryEnvironment)], @physical_resources.PreparationCapacityIssue]
-
-pub fn client_program_create_infer_call_entry_persistence(@model_execution.ModelCallEntry, @model_execution.ModelPreparedCallSet, () -> @model_execution.ModelEntryPersistenceObservation) -> @model_execution.ModelCallEntryPersistence?
 
 pub fn client_program_current_run_view(@run_publication.PublicationContract, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, String, String, String, Int32, Int32, Int32, String) -> Result[String, @run_publication.RunControlReadIssue]
 
@@ -1937,12 +1935,6 @@ pub fn client_program_infer_attempt_records(@run_publication.RunEvidenceValue, @
 pub fn client_program_infer_call_entry_current(@model_execution.ModelCallEntry, @model_execution.ModelPreparedCallSet) -> Bool
 
 pub fn client_program_infer_call_entry_originals(@model_execution.ModelCallEntry) -> (Int32, String, String, String)?
-
-pub fn client_program_infer_call_entry_persistence_pending() -> @model_execution.ModelEntryPersistenceObservation
-
-pub fn client_program_infer_call_entry_persistence_saved(@model_execution.ModelCallEntryAcknowledgement) -> @model_execution.ModelEntryPersistenceObservation
-
-pub fn client_program_infer_call_entry_persistence_unknown() -> @model_execution.ModelEntryPersistenceObservation
 
 pub fn client_program_infer_call_scope_issue_kind(@client_infer_host.Issue) -> String?
 
