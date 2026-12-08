@@ -183,7 +183,11 @@ fn prepare_local_command_preparation_original(
   }
   if business is Some(candidate) {
     match candidate.kind {
-      SourceFreeCompute | SavedEffectApply =>
+      SourceFreeCompute | SavedEffectApply => {
+        let required = @initial_bootstrap.execution_domain_necessary_bytes(
+          candidate.domain_bytes,
+          candidate.payload_facility_bytes,
+        )
         if candidate.domain_bytes <= 0L ||
           candidate.payload_facility_bytes <= 0L ||
           profile.control_bytes >
@@ -199,9 +203,12 @@ fn prepare_local_command_preparation_original(
           candidate.limits.execution_bytes < 0L ||
           candidate.limits.retained_bytes > candidate.payload_facility_bytes ||
           candidate.limits.execution_bytes >
-          candidate.payload_facility_bytes - candidate.limits.retained_bytes {
+          candidate.payload_facility_bytes - candidate.limits.retained_bytes ||
+          required <= 0L ||
+          required > candidate.domain_bytes {
           return Err(CommandInvalidProfile)
         }
+      }
       SavedResultRead =>
         if candidate.domain_bytes != 0L ||
           candidate.payload_facility_bytes != 0L ||
@@ -236,8 +243,6 @@ fn prepare_local_command_preparation_original(
     business: business.map(candidate => {
       profile: candidate,
       selected_profile: None,
-      initial_window_bytes: None,
-      initial_domain_bytes: None,
       domain: None,
       execution: None,
       operation: None,
