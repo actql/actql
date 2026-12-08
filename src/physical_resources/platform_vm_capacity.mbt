@@ -76,39 +76,51 @@ pub fn require_platform_vm_capacity(
   ledger : Ledger,
   capacity : SharedCapacity,
 ) -> Result[Unit, ImportedChildLedgerIssue] {
+  match platform_vm_capacity_issue(original, ledger, capacity) {
+    Some(issue) => Err(issue)
+    None => Ok(())
+  }
+}
+
+///|
+fn platform_vm_capacity_issue(
+  original : PlatformVMCapacity,
+  ledger : Ledger,
+  capacity : SharedCapacity,
+) -> ImportedChildLedgerIssue? {
   guard original.original is Some(selected) &&
     physical_equal(original, selected) &&
     physical_equal(original.ledger, ledger) &&
     physical_equal(original.capacity, capacity) else {
-    return Err(ForeignOriginal)
+    return Some(ForeignOriginal)
   }
   if original.failure is Some(issue) {
-    return Err(issue)
+    return Some(issue)
   }
   if original.closing {
-    return Err(Unavailable)
+    return Some(Unavailable)
   }
   match (original.observe)(original.nonce, 0) {
     0L => ()
     1L => {
       original.closing = true
-      return Err(Unavailable)
+      return Some(Unavailable)
     }
     -41L => {
       original.failure = Some(Unknown)
-      return Err(Unknown)
+      return Some(Unknown)
     }
     _ => {
       original.failure = Some(Unavailable)
-      return Err(Unavailable)
+      return Some(Unavailable)
     }
   }
   // A synchronous observation cannot restore a retired or replaced original.
   if original.failure is Some(issue) {
-    return Err(issue)
+    return Some(issue)
   }
   if original.closing || !shared_capacity_matches_ledger(capacity, ledger) {
-    return Err(Unavailable)
+    return Some(Unavailable)
   }
-  Ok(())
+  None
 }

@@ -141,23 +141,17 @@ export function createInstalledRowEffectCapability<Member extends MemberRef>({
 }
 
 export function createInstalledRowEffectReadDecision<Member>({ownerOf}: Readonly<{ownerOf(member: Member): ReadOwner}>) {
-  // A current read decision of `resource` for `subjectCid`; a held or denied
-  // read reads nothing.
-  const readDecision = async (member: Member, resource: string, subjectCid: string,
-    signal?: AbortSignal, assertCurrent?: () => void) => {
+  return async (member: Member, resource: string, subjectCid: string, signal?: AbortSignal, assertCurrent?: () => void) => {
     const {authorization, connection} = ownerOf(member);
     assertCurrent?.();
-    const decision = await authorization.authorize('acquisition', {
-      connection, resource, operation: 'read'}, {subjectCid, signal});
+    const decision = await authorization.authorize('acquisition', {connection, resource, operation: 'read'}, {subjectCid, signal});
     assertCurrent?.();
     if (decision?.action !== 'dispatch') {
-      throw Object.assign(new Error('InstalledRowEffectCheckNotAuthorized'),
-        {code: 'InstalledRowEffectCheckNotAuthorized',
-          action: decision?.action});
+      const code = 'InstalledRowEffectCheckNotAuthorized';
+      throw Object.assign(new Error(code), {code, action: decision?.action});
     }
     return decision;
   };
-  return readDecision;
 }
 
 export function createInstalledRowEffectTargetAuthorization<Member extends MemberRef>({

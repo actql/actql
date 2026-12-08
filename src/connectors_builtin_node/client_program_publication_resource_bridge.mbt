@@ -320,13 +320,22 @@ pub fn client_program_issue_node_values_installed_retention(
       original, created_at,
     )
     is Some(
-      (retention, policy, metadata, clock, available, deletion, metadata_delete),
+      (
+        retention,
+        policy,
+        metadata,
+        clock,
+        available,
+        deletion,
+        extension,
+        metadata_delete,
+      ),
     ) else {
     return Err(Policy)
   }
   @client_local_host.issue_program_initial_retention(
-    owner, prepared, request, retention, policy, available, deletion, deletion, metadata,
-    metadata_delete, clock, max_bytes, max_nodes, max_depth,
+    owner, prepared, request, retention, policy, available, deletion, extension,
+    metadata, metadata_delete, clock, max_bytes, max_nodes, max_depth,
   )
 }
 

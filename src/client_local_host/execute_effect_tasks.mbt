@@ -406,6 +406,7 @@ pub fn LocalEffectTaskExecution::result(
     operations: primary.operations,
     completed,
     available: self.live,
+    require_current: () => self.live.val,
     tasks: Some((lookup, () => self.close())),
   })
 }
