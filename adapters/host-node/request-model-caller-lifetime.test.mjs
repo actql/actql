@@ -15,7 +15,8 @@ import {retainPreparedSubmissionFailure} from './client-program-preparation.mjs'
 // Run the original Local caller and cleanup with explicit Host/Core ports.
 // These observations are not a Common issuer, backing proof or physical ACK.
 const source = readFileSync(new URL('../local-node/installed-project-mock.mjs', import.meta.url), 'utf8');
-const outer = parse(source, {ecmaVersion: 'latest', sourceType: 'module'}).body
+const moduleBody = parse(source, {ecmaVersion: 'latest', sourceType: 'module'}).body;
+const outer = moduleBody
   .find(node => node.declaration?.id?.name === 'installPreparedProjectMockSources').declaration;
 const names = ['sameRun', 'prepareManagedMockModelRun', 'modelPreparation', 'retireModelRead',
   'retireRunRecord', 'closeRead', 'closePhysicalRead', 'closeSource', 'close'];
@@ -534,6 +535,10 @@ test('Mock Effect reader consumes the same planned original and retires physical
       itemsPath: [], keyPath: ['id'], primaryIdentity: 'id', writableFields: []};
   const run = {preparationKind: 'effect-plan', prepared, request, value: parent};
   const originalReads = new WeakMap(), effectReads = new Set();
+  const nodeBudget = moduleBody.flatMap(node => node.declarations ?? [])
+    .find(node => node.id.name === 'mockSourceMaxNodes')?.init;
+  assert.equal(nodeBudget?.type, 'Literal');
+  assert(Number.isSafeInteger(nodeBudget.value) && nodeBudget.value > 0);
   let reads = 0, closes = 0, retires = 0, pending = true;
   raw.readOriginalBytes = () => {reads++; return bytes;};
   raw.close = () => {closes++; return {pending};};
@@ -541,7 +546,8 @@ test('Mock Effect reader consumes the same planned original and retires physical
     clientProgramInstalledManagedRunSourceRead() {assert.fail('no second Source original');},
     clientProgramInstalledSourceReadRetire(value) {assert.strictEqual(value, nativeRead); retires++;},
     clientProgramRelationAdmitDocument(actualBytes, wire, nodes, depth, rows, retained) {
-      same([actualBytes, wire, nodes, depth, rows, retained], [bytes, 1048576, 4096, 32, 100, 16777216]);
+      same([actualBytes, wire, nodes, depth, retained], [bytes, 1048576, nodeBudget.value, 32, 16777216]);
+      assert.equal(rows, nodes, 'Document row allowance follows the admitted node budget');
       return document;
     },
     clientProgramRelationProjectTargetDocument(original, selected, resource, items, key, identity, preparedKey, writable) {
@@ -562,7 +568,8 @@ test('Mock Effect reader consumes the same planned original and retires physical
   const closeFunctions = outer.body.body.filter(node => node.type === 'FunctionDeclaration' &&
     ['closeRead', 'closePhysicalRead', 'releaseEffectSourceAliases'].includes(node.id.name)).map(node => source.slice(node.start, node.end)).join('\n');
   const same = (actual, expected) => actual.forEach((value, i) => assert.strictEqual(value, expected[i]));
-  const ports = {moon, sourceManaged, originalReads, effectReads, effectRuns: new WeakMap([[prepared, new WeakRef(run)]]), declaration, index: 0,
+  const ports = {moon, mockSourceMaxNodes: nodeBudget.value, sourceManaged, originalReads, effectReads,
+    effectRuns: new WeakMap([[prepared, new WeakRef(run)]]), declaration, index: 0,
     original: {fileBindings: [], physical: [physical]},
     bundle: {sources: [{declaration, physical: [physical]}, {declaration, physical: []}]},
     current() {sourceManaged.assertCurrent();}, checked: value => value, fail,
