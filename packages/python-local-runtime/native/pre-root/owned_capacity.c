@@ -339,19 +339,6 @@ done:
     return status;
 }
 
-int actql_native_owned_grow(actql_owned_capacity *lease, size_t expected_bytes,
-                            size_t additional_bytes, uint64_t *control_bytes) {
-    if (lease == NULL || control_bytes == NULL || *control_bytes != 0 ||
-        current_capacity != lease || current_process != getpid())
-        return ACTQL_OWNED_INVALID;
-    if (foreign_domain_process(lease)) return ACTQL_OWNED_BUSY;
-    lock_capacity(lease);
-    int status = lease->pending_growth_domain != NULL ? ACTQL_OWNED_BUSY :
-        grow_capacity_locked(lease, expected_bytes, additional_bytes, 0, control_bytes);
-    unlock_capacity(lease);
-    return status;
-}
-
 int actql_native_owned_transfer(actql_owned_capacity *lease, uint64_t generation,
                          const unsigned char recipe[32]) {
     if (lease == NULL || recipe == NULL) return ACTQL_OWNED_INVALID;

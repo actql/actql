@@ -45,15 +45,14 @@ static int physical_domain_growth(void) {
     void *first = NULL, *extra = NULL, *bounded_storage = NULL;
     actql_owned_extent_loan original_loan = {0}, extra_loan = {0}, bounded_loan = {0};
     actql_owned_extent_view original_view = {0}, extra_view = {0}, bounded_view = {0};
-    CHECK("original small parent and domain", actql_native_owned_acquire(16 * page, 4, recipe, &parent) == 0 &&
+    CHECK("fixed original parent and small domain", actql_native_owned_acquire(48 * page, 4, recipe, &parent) == 0 &&
         actql_native_owned_transfer(parent, 4, recipe) == 0 && actql_native_owned_enter(parent) == 0 &&
         domain_view(parent, 8 * page, &first, &original_loan, &original_view) == 0 &&
         actql_native_owned_acquire_extent_domain(&original_view, &domain) == 0);
     actql_owned_capacity *identity = domain;
     CHECK("separate explicitly bounded original", domain_view(parent, 4 * page, &bounded_storage, &bounded_loan, &bounded_view) == 0);
     uint64_t controls = 0;
-    CHECK("same parent acquires actual added backing", actql_native_owned_grow(parent, 16 * page, 32 * page, &controls) == 0 &&
-        domain_view(parent, 24 * page, &extra, &extra_loan, &extra_view) == 0 &&
+    CHECK("same parent supplies its preacquired second extent", domain_view(parent, 24 * page, &extra, &extra_loan, &extra_view) == 0 &&
         actql_native_owned_leave(parent) == 0);
     controls = 0;
     CHECK("unentered attachment refuses", actql_native_owned_attach_in_process_domain_segment(domain,
@@ -96,8 +95,6 @@ static int physical_domain_growth(void) {
         &original_view, &extra_view, 9 * page, &controls) == ACTQL_OWNED_INVALID && controls == 0 &&
         actql_native_owned_inventory(domain, after, 16) == 0 && memcmp(before, after, sizeof(before)) == 0 &&
         domain->rust_serial == 0 && domain->segments == NULL && !extra_view.domain_attempted);
-    CHECK("no hidden root growth for carved child", actql_native_owned_grow(domain, 8 * page,
-        24 * page, &controls) == ACTQL_OWNED_INVALID && controls == 0);
     CHECK("constructor refuses before explicit attachment", actql_native_owned_allocate(domain,
         12 * page, page, &newer) == ACTQL_OWNED_EXHAUSTED && newer == NULL);
     CHECK("attach already-held original-parent addition", actql_native_owned_attach_in_process_domain_segment(domain,
@@ -152,10 +149,10 @@ static int physical_domain_growth(void) {
     CHECK("parent retirement is a separate physical ACK", actql_native_owned_retire(parent, extra) == 0 &&
         actql_native_owned_close_extent_view(&original_view) == 0 && actql_native_owned_return_extent(&original_loan) == 0 &&
         actql_native_owned_retire(parent, first) == 0);
-    CHECK("original parent releases both mappings", actql_native_owned_try_close(&parent) == 0 && parent == NULL && unmaps == 2);
+    CHECK("original parent releases its complete fixed backing", actql_native_owned_try_close(&parent) == 0 && parent == NULL && unmaps == 1);
     CHECK("refused foreign addition stays caller-owned", actql_native_owned_close_extent_view(&foreign_view) == 0 &&
         actql_native_owned_return_extent(&foreign_loan) == 0 && actql_native_owned_retire(foreign, foreign_storage) == 0 &&
-        actql_native_owned_try_close(&foreign) == 0 && foreign == NULL && unmaps == 3);
+        actql_native_owned_try_close(&foreign) == 0 && foreign == NULL && unmaps == 2);
     return 0;
 }
 
@@ -170,10 +167,9 @@ static int escaped_read_growth(void) {
     actql_owned_extent_loan loan = {0}, extra_loan = {0};
     actql_owned_extent_view view = {0}, extra_view = {0};
     uint64_t controls = 0;
-    CHECK("Read original parent lends both actual segments", actql_native_owned_acquire(16 * page, 5, recipe, &parent) == 0 &&
+    CHECK("Read original parent lends both actual extents", actql_native_owned_acquire(48 * page, 5, recipe, &parent) == 0 &&
         actql_native_owned_transfer(parent, 5, recipe) == 0 && actql_native_owned_enter(parent) == 0 &&
         domain_view(parent, 8 * page, &first, &loan, &view) == 0 &&
-        actql_native_owned_grow(parent, 16 * page, 32 * page, &controls) == 0 &&
         domain_view(parent, 24 * page, &extra, &extra_loan, &extra_view) == 0 && actql_native_owned_leave(parent) == 0);
     actql_read_context *context = NULL;
     CHECK("same original Read context enters original domain", actql_native_owned_acquire_extent_domain(&view, &domain) == 0 &&
