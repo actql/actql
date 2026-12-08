@@ -13,19 +13,15 @@ type ResumedReference = Parameters<Journal['enterResumedCall']>[1];
 type Reference = ImmediateReference | ResumedReference;
 type JournalReceipt = ReturnType<Journal['enterImmediateModelCall']> | ReturnType<Journal['enterResumedCall']>;
 type ImmediateChoice = Omit<NonNullable<Parameters<Journal['enterImmediateModelCall']>[1]>, 'preparedCallSet'>;
-type Runtime<View, Observation> = Readonly<{
-  clientProgramCreateInferCallEntryPersistence(entry: object, preparedCallSet: unknown,
-    poll: () => Observation): View | undefined;
-  clientProgramAcknowledgeSavedInferCallEntry(entry: object, preparedCallSet: unknown): unknown;
-  clientProgramInferCallEntryPersistencePending(): Observation;
-  clientProgramInferCallEntryPersistenceUnknown(): Observation;
-  clientProgramInferCallEntryPersistenceSaved(ack: unknown): Observation;
+type Runtime<View> = Readonly<{
+  clientProgramBeginInferCallEntryPersistence(entry: object, preparedCallSet: unknown,
+    startSave: (saved: () => void, uncertain: () => void) => void): View | undefined;
 }>;
-type PersistenceGateOptions<View, Observation> = Readonly<{
-  moon: Runtime<View, Observation>; preparedCallSet: unknown;
+type PersistenceGateOptions<View> = Readonly<{
+  moon: Runtime<View>; preparedCallSet: unknown;
   ioNotification: Readonly<{notify(): unknown}>;
 }>;
-type PersistenceOptions<View, Observation> = PersistenceGateOptions<View, Observation> & Readonly<{
+type PersistenceOptions<View> = PersistenceGateOptions<View> & Readonly<{
   journal: Journal;
   settled?(entry: object | undefined, receipt: JournalReceipt | undefined): void;
 }>;
@@ -33,62 +29,40 @@ type PersistenceOptions<View, Observation> = PersistenceGateOptions<View, Observ
 // A known durable return can supply this original Entry's acknowledgement.
 // COMMIT uncertainty remains Unknown even if independent recovery later reads
 // the row. The persistence view never starts another save for the same Entry.
-export function createInferEntryPersistenceGate<View, Observation>({moon, preparedCallSet,
-  ioNotification}: PersistenceGateOptions<View, Observation>) {
-  if (typeof moon?.clientProgramCreateInferCallEntryPersistence !== 'function' ||
-      typeof moon?.clientProgramAcknowledgeSavedInferCallEntry !== 'function' ||
-      typeof moon?.clientProgramInferCallEntryPersistencePending !== 'function' ||
-      typeof moon?.clientProgramInferCallEntryPersistenceUnknown !== 'function' ||
-      typeof moon?.clientProgramInferCallEntryPersistenceSaved !== 'function' ||
+export function createInferEntryPersistenceGate<View>({moon, preparedCallSet,
+  ioNotification}: PersistenceGateOptions<View>) {
+  if (typeof moon?.clientProgramBeginInferCallEntryPersistence !== 'function' ||
       typeof ioNotification?.notify !== 'function') {
     throw new TypeError('InferEntryPersistenceUnavailable');
   }
-  const views = new WeakMap<object, View>();
   return function begin<Receipt>(entry: object, save: () => Receipt | PromiseLike<Receipt>,
     confirm: (receipt: Receipt) => boolean, settled?: (entry: object, receipt: Receipt | undefined) => void) {
-    const existing = views.get(entry);
-    if (existing !== undefined) return existing;
-    let observation = moon.clientProgramInferCallEntryPersistencePending();
-    const view = moon.clientProgramCreateInferCallEntryPersistence(entry, preparedCallSet, () => observation);
-    if (view === undefined) return undefined;
-    views.set(entry, view);
-    const retire = (receipt: Receipt | undefined) => {
-      try { settled?.(entry, receipt); }
-      catch { /* Physical notification is not authority. */ }
-      try { ioNotification.notify(); } catch { /* Wake is not authority. */ }
-    };
-    const unknown = () => {
-      observation = moon.clientProgramInferCallEntryPersistenceUnknown();
-      retire(undefined);
-    };
-    let persisted: Receipt | PromiseLike<Receipt>;
-    try { persisted = save(); }
-    catch {
-      unknown();
-      return view;
-    }
-    Promise.resolve(persisted).then(receipt => {
-      let accepted: Receipt | undefined;
-      try {
-        if (confirm(receipt) === true) {
-          accepted = receipt;
-          const ack = moon.clientProgramAcknowledgeSavedInferCallEntry(entry, preparedCallSet);
-          observation = ack === undefined
-            ? moon.clientProgramInferCallEntryPersistenceUnknown()
-            : moon.clientProgramInferCallEntryPersistenceSaved(ack);
-        } else observation = moon.clientProgramInferCallEntryPersistenceUnknown();
-      } catch {
-        observation = moon.clientProgramInferCallEntryPersistenceUnknown();
-      } finally {
-        retire(accepted);
-      }
-    }, unknown);
-    return view;
+    return moon.clientProgramBeginInferCallEntryPersistence(entry, preparedCallSet, (saved, uncertain) => {
+      const retire = (receipt: Receipt | undefined) => {
+        try { settled?.(entry, receipt); }
+        catch { /* Physical notification is not authority. */ }
+        try { ioNotification.notify(); } catch { /* Wake is not authority. */ }
+      };
+      const unknown = () => { uncertain(); retire(undefined); };
+      let persisted: Receipt | PromiseLike<Receipt>;
+      try { persisted = save(); }
+      catch { unknown(); return; }
+      Promise.resolve(persisted).then(receipt => {
+        let accepted: Receipt | undefined;
+        try {
+          if (confirm(receipt) === true) {
+            accepted = receipt;
+            saved();
+          } else uncertain();
+        } catch { uncertain(); }
+        finally { retire(accepted); }
+      }, unknown);
+    });
   };
 }
 
-export function createNodeInferEntryPersistence<View, Observation>({moon, preparedCallSet, journal,
-  ioNotification, settled}: PersistenceOptions<View, Observation>) {
+export function createNodeInferEntryPersistence<View>({moon, preparedCallSet, journal,
+  ioNotification, settled}: PersistenceOptions<View>) {
   if (typeof journal?.readModelAttemptOriginals !== 'function' ||
       typeof journal?.enterImmediateModelCall !== 'function' ||
       typeof journal?.enterResumedCall !== 'function' ||

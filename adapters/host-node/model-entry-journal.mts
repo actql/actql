@@ -202,12 +202,12 @@ export function bindNodeModelEntryJournal(moon: unknown, {facts}: Pick<NodeValue
 
 // Dispatch and resume call this same bound save. Only the original known
 // transaction return and its exact read can reach the Common acknowledgement.
-export function bindNodeModelEntryJournalPersistence<View, Observation>(
-  moon: Parameters<typeof createInferEntryPersistenceGate<View, Observation>>[0]['moon'],
+export function bindNodeModelEntryJournalPersistence<View>(
+  moon: Parameters<typeof createInferEntryPersistenceGate<View>>[0]['moon'],
   journal: Pick<NodeValuesJournal, 'facts'>,
   run: Run,
   preparedCallSet: object,
-  ioNotification: Parameters<typeof createInferEntryPersistenceGate<View, Observation>>[0]['ioNotification'],
+  ioNotification: Parameters<typeof createInferEntryPersistenceGate<View>>[0]['ioNotification'],
 ) {
   const bind = bindNodeModelEntryJournal(moon, journal, run);
   const gate = createInferEntryPersistenceGate({moon, preparedCallSet, ioNotification});
