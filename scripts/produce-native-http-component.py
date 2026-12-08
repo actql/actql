@@ -9,6 +9,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import platform
 import re
@@ -32,7 +33,7 @@ tls_spec = importlib.util.spec_from_file_location('native_http_tls_recipe',
 TLS = importlib.util.module_from_spec(tls_spec)
 tls_spec.loader.exec_module(TLS)
 
-CURL_EXPORTS = frozenset(('curl_global_init', 'curl_global_init_mem', 'curl_global_cleanup',
+CURL_EXPORTS = frozenset(('curl_global_init', 'curl_global_cleanup',
     'curl_version', 'curl_version_info', 'curl_easy_init', 'curl_easy_setopt',
     'curl_easy_perform', 'curl_easy_getinfo', 'curl_easy_cleanup',
     'curl_easy_strerror', 'curl_slist_append', 'curl_slist_free_all'))
@@ -56,29 +57,19 @@ def original(path: Path) -> dict:
     return {**value, 'dev': str(after.st_dev), 'ino': str(after.st_ino), 'mode': str(after.st_mode)}
 
 
-def bind_model_resolver_allocator(source: Path, patch: dict) -> None:
-    # curl_global_init_mem selects these exact allocator functions before
-    # Curl_async_global_init. c-ares must never bypass them on scoped Reads.
-    path = source / patch['path']
-    before = path.read_bytes()
-    require(hashlib.sha256(before).hexdigest() == patch['beforeSha256'],
-            'Original curl resolver source differs')
-    old = b'  if(ares_library_init(ARES_LIB_INIT_ALL)) {'
-    new = (b'  if(ares_library_init_mem(ARES_LIB_INIT_ALL, Curl_cmalloc, Curl_cfree,\n'
-           b'                           Curl_crealloc)) {')
-    require(before.count(old) == 1, 'Original c-ares allocator boundary differs')
-    after = before.replace(old, new)
-    require(hashlib.sha256(after).hexdigest() == patch['afterSha256'],
-            'Bound curl resolver source differs')
-    path.write_bytes(after)
-
-
 def require_private_model_resolver(exports: str, imports: str) -> None:
     # Dynamic symbols would let an ambient shared c-ares image override the
     # static resolver or its allocator globals. Disallow both directions.
     symbol = re.compile(r'(?:^|\s)_*ares(?:x)?_[a-zA-Z0-9_]+(?=@|\s|$)', re.M)
     require(symbol.search(exports) is None and symbol.search(imports) is None,
             'Model resolver symbols must remain private to the selected HTTP image')
+
+
+def require_local_curl_symbols(imports: str) -> None:
+    # Mach-O dynamic lookup can defer unresolved private libcurl references
+    # until dlopen even when the library linked and its public exports match.
+    require(re.search(r'(?:^|\s)_?Curl_[a-zA-Z0-9_]+(?=@|\s|$)', imports, re.M) is None,
+            'Private Curl symbols must resolve inside the selected HTTP image')
 
 
 def inspect_linux_component(library: Path, dynamic: str, exports: str) -> list[str]:
@@ -98,7 +89,7 @@ def inspect_linux_component(library: Path, dynamic: str, exports: str) -> list[s
     require(len(dependencies) == len(set(dependencies)) and 'libc.so.6' in dependencies
             and set(dependencies) <= allowed, 'Unselected HTTP shared dependency')
     names = {line.split()[-1].split('@', 1)[0] for line in exports.splitlines() if line.strip()}
-    require(CURL_EXPORTS | {'curl_actql_native_tls_api_v3'} <= names,
+    require(CURL_EXPORTS | {'curl_actql_native_tls_api_v4'} <= names,
             'HTTP original Read/TLS cleanup or loader export is missing')
     return dependencies
 
@@ -187,12 +178,22 @@ def build(source: str, archive: Path, signature: Path, keyring: Path,
     destination.mkdir(parents=True)
     (destination / 'inputs.json').write_text(json.dumps(inputs, indent=2) + '\n')
     deadline, steps = time.monotonic() + seconds, []
-    environment = {**profile['environment'], 'PKG_CONFIG': '/usr/bin/false', 'OPENSSL_CONF': '/dev/null'}
+    scratch = destination / 'tmp'
+    scratch.mkdir(mode=0o700)
+    # Autoconf invokes make -f - during configure. Use the same selected make
+    # and a writable private directory for its temporary makefile.
+    environment = {**profile['environment'], 'PKG_CONFIG': '/usr/bin/false',
+                   'OPENSSL_CONF': '/dev/null', 'MAKE': str(make), 'TMPDIR': str(scratch.resolve())}
     if sdk is not None:
         environment.update({'DEVELOPER_DIR': '/Library/Developer/CommandLineTools',
                             'MACOSX_DEPLOYMENT_TARGET': profile['minimumMacOS'],
                             'LDFLAGS': '-arch arm64 -isysroot ' + str(sdk) +
                                 (' -mmacosx-version-min=11.0' if profile['minimumMacOS'] == '11.0' else '')})
+        # Use libtool's own three-quarter margin on the OS argument limit.
+        # The equivalent kern.argmax sysctl is unavailable in some sandboxes.
+        argument_limit = os.sysconf('SC_ARG_MAX')
+        require(argument_limit > 0, 'Darwin argument limit is unavailable')
+        environment['lt_cv_sys_max_cmd_len'] = str(argument_limit // 4 * 3)
 
     def run(name: str, command: list[str], cwd: Path = ROOT) -> str:
         remaining = deadline - time.monotonic()
@@ -231,7 +232,6 @@ def build(source: str, archive: Path, signature: Path, keyring: Path,
         model_resolver = {'source': resolver_original, 'version': resolver['version'],
                           'recipe_sha256': resolver_recipe['sha256'],
                           'backend': 'c-ares', 'addressLookup': 'c-ares',
-                          'allocatorPatch': resolver['allocatorPatch'],
                           'staticLibrary': original(resolver_library)}
         model_configure = ['--enable-ares=' + str(resolver_prefix),
                            '--disable-threaded-resolver', '--disable-httpsrr']
@@ -264,8 +264,6 @@ def build(source: str, archive: Path, signature: Path, keyring: Path,
                     'Unexpected selected source archive layout')
             tar.extractall(stage, filter='data')
         source_root = stage / top
-        if model_resolver is not None:
-            bind_model_resolver_allocator(source_root, model_resolver['allocatorPatch'])
         build_root = destination / 'build'
         build_root.mkdir()
         configuration = run('configure', ['/bin/sh', str(source_root / 'configure'),
@@ -318,11 +316,12 @@ def build(source: str, archive: Path, signature: Path, keyring: Path,
             observed_dependencies, minimum_macos = inspect_darwin_component(
                 library, openssl, prefix, {**recipe, 'minimumMacOS': profile['minimumMacOS']},
                 owned_openssl_receipt, run)
+        imports = (destination / 'observed-imports.stdout').read_text()
+        require_local_curl_symbols(imports)
         shutil.copy2(source_root / 'COPYING', bundle / 'CURL-COPYING')
         shutil.copy2(openssl / 'LICENSE.txt', bundle / 'OPENSSL-LICENSE.txt')
         if model_resolver is not None:
             exports = (destination / 'observed-exports.stdout').read_text()
-            imports = (destination / 'observed-imports.stdout').read_text()
             require_private_model_resolver(exports, imports)
             names = {line.split()[-1].split('@', 1)[0] for line in
                      exports.splitlines() if line.strip()}
@@ -386,13 +385,10 @@ def inspect_darwin_component(library, openssl, prefix, recipe, owned_openssl_rec
         observed_dependencies.append(name)
     exports = run('observed-exports', ['/usr/bin/nm', '-gU', str(library)])
     names = {line.split()[-1] for line in exports.splitlines() if line.strip()}
-    require({'_' + name for name in ('curl_global_init', 'curl_global_init_mem', 'curl_global_cleanup',
-             'curl_version', 'curl_version_info', 'curl_easy_init', 'curl_easy_setopt',
-             'curl_easy_perform', 'curl_easy_getinfo', 'curl_easy_cleanup',
-             'curl_easy_strerror', 'curl_slist_append', 'curl_slist_free_all')} <= names,
+    require({'_' + name for name in CURL_EXPORTS} <= names,
             'Existing Native HTTP loader symbols are incomplete')
     if owned_openssl_receipt is not None:
-        require('_curl_actql_native_tls_api_v3' in names, 'Original Read/TLS cleanup export is missing')
+        require('_curl_actql_native_tls_api_v4' in names, 'Original Read/TLS cleanup export is missing')
     run('observed-imports', ['/usr/bin/nm', '-u', str(library)])
     return observed_dependencies, minimum[1]
 

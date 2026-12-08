@@ -41,8 +41,6 @@ priv struct LocalCommandBusinessInput {
 priv struct LocalCommandBusinessOriginal {
   profile : LocalCommandBusinessProfile
   mut selected_profile : LocalCommandBusinessProfile?
-  mut initial_window_bytes : Int64?
-  mut initial_domain_bytes : Int64?
   mut domain : @initial_arena.InstalledArenaDomain?
   mut execution : @initial_arena.InstalledArenaRetainedExecution?
   // The SAME original input and preparation survive Journal scope switches.
@@ -250,13 +248,7 @@ fn LocalCommandPreparationOriginal::prepare_business_domain(
       Err(CommandUnavailable)
     }
   }
-  guard business.selected_profile is Some(selected) &&
-    business.initial_window_bytes is Some(initial_window) &&
-    business.initial_domain_bytes is Some(initial_domain) &&
-    initial_window > 0L &&
-    initial_window <= selected.payload_facility_bytes &&
-    initial_domain > 0L &&
-    initial_domain <= selected.domain_bytes else {
+  guard business.selected_profile is Some(selected) else {
     return Err(CommandUnavailable)
   }
   if business.domain is Some(_) || self.closing || self.closed {
@@ -411,8 +403,6 @@ fn LocalCommandPreparationOriginal::close_business_execution(
       Ok(_) => business.domain = None
     }
   }
-  business.initial_window_bytes = None
-  business.initial_domain_bytes = None
   business.selected_profile = None
   Ok(())
 }

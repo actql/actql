@@ -25,7 +25,7 @@ type HttpPreparation = Target & Readonly<{minimumMacOS: string | null; loaded: n
 type HttpOriginal = Original & Readonly<{source?: string}>;
 type HttpOptions = Readonly<{requireModelResolver?: boolean}>;
 type Resolver = Readonly<{backend: string; addressLookup: string; recipe_sha256: string; version: string;
-  allocatorPatch: unknown; source: Original; staticLibrary: Original; notice: Original}>;
+  source: Original; staticLibrary: Original; notice: Original}>;
 type HttpComponent = Target & Readonly<{minimumMacOS: string | null; loaded: number; inputs: readonly Original[];
   upstream: Readonly<{version: string; archive: Identity}>; stage: string; compiledLibraries: number;
   installedSupplier: boolean; files: readonly Original[]; initialized: number; installed_supplier: boolean;
@@ -197,9 +197,8 @@ function readVerifiedNativeHttpPreparation(path: string,selected: Target,item?: 
     assert.equal(component.recipe_sha256, checksum(readFileSync(recipePath)));
     const resolverRecipe = readFileSync(new URL('./native-model-http-resolver-source.json', import.meta.url));
     assert.equal(resolver.recipe_sha256, checksum(resolverRecipe));
-    const pinned = JSON.parse(resolverRecipe as unknown as string) as {version: string; allocatorPatch: unknown; archive: Identity};
+    const pinned = JSON.parse(resolverRecipe as unknown as string) as {version: string; archive: Identity};
     assert.equal(resolver.version, pinned.version);
-    assert.deepEqual(resolver.allocatorPatch, pinned.allocatorPatch);
     assert.equal(resolver.source.bytes, pinned.archive.bytes);
     assert.equal(resolver.source.sha256, pinned.archive.sha256);
     assert(component.inputs.some(item => item.path === resolver.source.path &&

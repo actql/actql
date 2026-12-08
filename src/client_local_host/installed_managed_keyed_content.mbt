@@ -650,12 +650,13 @@ pub fn installed_keyed_row_limits(
   max_text_bytes : Int32,
   max_work : Int32,
 ) -> @row_source_host.RowKeyedLimits {
+  let page_nodes = 10000
   {
     page: {
       max_bytes: max_page_bytes,
-      max_nodes: 10000,
+      max_nodes: page_nodes,
       max_depth: 100,
-      max_rows: 100,
+      max_rows: page_nodes,
     },
     retention: { max_nodes: 100000, max_depth: 100, max_work, max_text_bytes, },
     request: {

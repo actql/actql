@@ -316,8 +316,7 @@ test('component exports come only from the existing pinned literal producer owne
     'actql_native_owned_current', 'actql_native_owned_allocate', 'actql_native_owned_retire',
     'actql_read_context_retain', 'actql_read_context_release_after_owner_ack',
     'actql_bootstrap_current_read_context', 'actql_native_file_scoped_allocate',
-    'actql_native_file_scoped_free', 'actql_native_private_scoped_allocate',
-    'actql_native_private_scoped_free', 'actql_native_private_scoped_contains_allocation',
+    'actql_native_file_scoped_free',
   ]);
   const body = readFileSync(owner.path, 'utf8');
   assert.equal(Buffer.byteLength(body), owner.bytes);

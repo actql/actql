@@ -20,7 +20,17 @@ grant, a measured VM bound or retrospective funding. No numerical product value
 is selected in this source unit. The Native conformance fixture's declarations
 and disposable 64-page arena are fixture inputs only.
 
-## Original call order
+## Standard Native commands
+
+The Local, Resident and Bundle producers use the pinned standard MoonBit
+runtime. The existing Resource Ledger reserves bytes, and the bootstrap keeps
+the original backing, loan, view, Domain and Read in their existing handles.
+These command records carry scope and custody without providing a mapped heap.
+The command's File buffers and SQLite and Crypto heaps use ordinary allocation
+and remain charged to the original Read through checked retirement. HTTP holds
+the original Read through resolver stop and TLS acknowledgement.
+
+## Original mapped diagnostic call order
 
 1. The installed supplier consumes its acquisition intent once. Within the
    trusted initial control envelope, it obtains the original Resource Ledger

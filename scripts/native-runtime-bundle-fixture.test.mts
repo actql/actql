@@ -815,7 +815,7 @@ test('verified preparation reuse and refusal never call another producer',t=>{
 });
 
 test('bundle libraries use the original component producers and verify their original bytes',t=>{
-  for (const corrupt of [false,true]) {
+  for (const scopedDiagnostic of [false, true]) for (const fault of [null, 'bytes', 'profile']) {
     const f=fixture(t,'darwin');
     const destination=join(f.root,'components');
     const execute=(command: string, args: readonly string[]) =>{
@@ -823,21 +823,23 @@ test('bundle libraries use the original component producers and verify their ori
       assert.equal(args[0],join(f.root,'scripts/prepare-native-runtime-bundle-components.py'));
       assert.equal(args[args.indexOf('--openssl-prefix')+1],f.tool);
       assert.equal(args[args.indexOf('--target')+1],'darwin-arm64');
-      const receipt: {source: string; target: string; providers: number; loaded: boolean; initialized: boolean;
+      assert.equal(args.includes('--scoped-diagnostic'), scopedDiagnostic);
+      const receipt: {source: string; target: string; providers: number; loaded: boolean; initialized: boolean; scoped_diagnostic?: true;
         sqlite?: {path: string; bytes: number; sha256: string}; crypto?: {path: string; bytes: number; sha256: string}} =
         {source:'a'.repeat(40),target:'darwin-arm64',providers:0,loaded:false,initialized:false};
+      if (scopedDiagnostic !== (fault === 'profile')) receipt.scoped_diagnostic = true;
       for(const name of ['sqlite','crypto'] as const) {
         mkdirSync(join(destination,name),{recursive:true});
         const path=join(destination,name,'original.dylib'),bytes=Buffer.from('Source-only '+name+' bytes');
         writeFileSync(path,bytes);
-        receipt[name]={path,bytes:bytes.length,sha256:corrupt?'0'.repeat(64):createHash('sha256').update(bytes).digest('hex')};
+        receipt[name]={path,bytes:bytes.length,sha256:fault==='bytes'?'0'.repeat(64):createHash('sha256').update(bytes).digest('hex')};
       }
       writeFileSync(join(destination,'bundle-components.json'),JSON.stringify(receipt));
       return '';
     };
     const prepare=()=>prepareNativeRuntimeBundleLibraries(f.root,destination,
-      {execute,platform:'darwin',arch:'arm64',opensslPrefix:f.tool,darwinCryptoProfile:'homebrew26'});
-    if(corrupt)assert.throws(prepare,/Expected values to be strictly equal/u);
+      {execute,platform:'darwin',arch:'arm64',opensslPrefix:f.tool,darwinCryptoProfile:'homebrew26',preparation:null,scopedDiagnostic});
+    if(fault)assert.throws(prepare,/Expected values to be strictly equal/u);
     else assert.deepEqual(prepare(),{sqliteLibrary:join(destination,'sqlite/original.dylib'),
       cryptoLibrary:join(destination,'crypto/original.dylib')});
   }
