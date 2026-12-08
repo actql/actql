@@ -1628,6 +1628,8 @@ pub fn client_model_handed_off_read_capacity_available(ClientModelReadScope, Cli
 
 pub fn client_model_input_materialization_matches(ClientModelReadPreparation, ClientModelReadConsumer, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientInferCallScope, @execution_relation.PreparedInferRows, @execution_relation.CompletedOutput) -> Bool
 
+pub fn client_model_journal_original(ClientLocalNodeValuesFirstWrite) -> ClientLocalNodeModelJournalOriginal?
+
 pub fn client_model_original_credential_reference(@run_publication.RunEvidenceValue, String, String) -> String?
 
 pub fn client_model_original_origin_field(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientNodeModelPreparationLayout?, @check_environment.ModelResponseProfileInstallation, String, String, @check_environment.DecisionProbabilityProfile?, @run_publication.RunEvidenceValue, String) -> Result[String, ClientModelOriginalOriginIssue]
@@ -6393,6 +6395,13 @@ pub(all) struct ClientLocalLegacyPolicyRun {
 type ClientLocalNodeCapturedTaskFirstWriteMaterials
 
 type ClientLocalNodeInferFirstWriteMaterials
+
+pub struct ClientLocalNodeModelJournalOriginal {
+  compiled : ClientCompiledRun
+  request : ClientRequestIdentity
+  definition : @run_publication.PublicationContract
+  publication : ClientLocalNodeValuesPublicationBinding
+}
 
 type ClientLocalNodePublicationClock
 pub fn ClientLocalNodePublicationClock::bounds(Self) -> (String, String, String, String)

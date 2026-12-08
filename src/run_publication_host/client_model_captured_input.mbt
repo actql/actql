@@ -109,6 +109,28 @@ pub fn client_model_definition_is_original(
 }
 
 ///|
+pub struct ClientLocalNodeModelJournalOriginal {
+  compiled : ClientCompiledRun
+  request : ClientRequestIdentity
+  definition : @publication.PublicationContract
+  publication : ClientLocalNodeValuesPublicationBinding
+}
+
+///|
+/// The first Write already matched the retained compiler and Run definition.
+pub fn client_model_journal_original(
+  first : ClientLocalNodeValuesFirstWrite,
+) -> ClientLocalNodeModelJournalOriginal? {
+  guard first.original.infer_materials is Some(original) else { return None }
+  Some({
+    compiled: original.compiled,
+    request: original.request,
+    definition: original.definition,
+    publication: first.publication,
+  })
+}
+
+///|
 pub fn client_model_captured_input_receipt(
   run_id : String,
   run_definition_cid : String,

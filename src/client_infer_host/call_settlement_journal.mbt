@@ -6,6 +6,7 @@ struct ModelCallSettlementJournalWrite {
   guards : Array[@publication_host.ClientJournalPhysicalExactRow]
   mutation : @publication_host.ClientJournalPhysicalMutation
   holdings : Array[(String, @publication.RunEvidenceValue)]
+  outcome : ModelCallSettlementOutcome
 }
 
 ///|
@@ -113,8 +114,16 @@ pub fn prepare_call_settlement_journal_write(
       ],
       mutation: { target, expected_revision: None, body: encoded.body, },
       holdings: encoded.holdings,
+      outcome: proof.outcome,
     })
   })
+}
+
+///|
+pub fn ModelCallSettlementJournalWrite::outcome(
+  self : Self,
+) -> ModelCallSettlementOutcome {
+  self.outcome
 }
 
 ///|

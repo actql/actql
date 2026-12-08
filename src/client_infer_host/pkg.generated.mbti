@@ -530,6 +530,7 @@ pub struct LocalModelObservation {
 
 type ModelCallSettlementJournalWrite
 pub fn ModelCallSettlementJournalWrite::holdings(Self) -> Array[(String, @run_publication.RunEvidenceValue)]
+pub fn ModelCallSettlementJournalWrite::outcome(Self) -> ModelCallSettlementOutcome
 
 pub struct ModelCallSettlementOriginal {
   settlement : @model_execution.ModelCallSettlement
@@ -538,6 +539,7 @@ pub struct ModelCallSettlementOriginal {
   scope_cid : String
   slot_cid : String
   attempt_cid : String
+  outcome : ModelCallSettlementOutcome
   call : @run_publication.RunEvidenceValue
   leaves : Array[@run_publication.RunEvidenceValue]
 }
@@ -546,6 +548,11 @@ pub(all) enum ModelCallSettlementOriginalIssue {
   ForeignOriginal
   Capture(@model_execution.ModelExecutionIssue)
   Evidence(@run_publication.RunEvidenceValueIssue)
+}
+
+pub(all) enum ModelCallSettlementOutcome {
+  Succeeded
+  Failed
 }
 
 pub struct ObservationIssuance {

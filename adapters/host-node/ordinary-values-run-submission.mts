@@ -87,7 +87,7 @@ type Installation = Readonly<{
   withModelEvidenceKey: NodeModelEvidenceLoan;
   fundModelEvidence(prepared: NodeValuesSubmissionOriginal, bytes: bigint): boolean;
   bindModelJournal?(prepared: NodeValuesSubmissionOriginal, accepted: AcceptedNodeValuesFirstWrite,
-    input: Parameters<SelectModelJournal>[0]): Omit<ReturnType<SelectModelJournal>, 'retainModelInput' | 'runEvidence'>;
+    input: Parameters<SelectModelJournal>[0]): Omit<ReturnType<SelectModelJournal>, 'retainModelInput' | 'runEvidence' | 'registerModelScope'>;
   completePublication?(submission: Submission, accepted: AcceptedNodeValuesFirstWrite,
     funding: Pick<NodeValuesSubmissionOriginal, 'current' | 'fundBody'>): Readonly<{
       complete: NonNullable<Parameters<Start>[3]['completePublication']>;
@@ -168,7 +168,13 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       if (!isBoundNodeModelWaitingCheckpoint(port?.modelWaitingCheckpoint, journal.facts)) throw unavailable();
       const captured = bindNodeModelCapturedInput(moon, journal, accepted, inputRun,
         original.withModelEvidenceKey, input.coversCapturedInputWorkspace);
-      return Object.freeze({...port, retainModelInput: captured.retainModelInput, runEvidence});
+      let receipt: Awaited<ReturnType<typeof captured.retainModelInput>> | undefined;
+      return Object.freeze({...port, runEvidence, async retainModelInput(originalInput: Parameters<typeof captured.retainModelInput>[0]) {
+        return receipt = await captured.retainModelInput(originalInput);
+      }, registerModelScope() {
+        if (receipt === undefined) throw unavailable();
+        captured.registerScope(input.preparedCallSet, receipt);
+      }});
     };
     void start(submission, requested, {ref, runDefinition: definition},
       {plan, managedRun, valuesDispatch, ...sources, ...(selectModelJournal === undefined ? {} : {selectModelJournal}),

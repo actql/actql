@@ -109,7 +109,7 @@ type ModelCallJournal = ModelCallEntryJournal & Pick<Journal,
   'registerImmediateModelCallSet' | 'readModelCalls' | 'observeImmediateModelCall' | 'observeResumedCall'>;
 type SelectedModelContinuationJournalPort = ModelContinuationJournalPort &
   Pick<CheckpointInstallation, 'retainModelInput'> & Readonly<{calls: ModelCallJournal; runEvidence?: NodeModelRunEvidence;
-    persistOriginalSettlement?: PersistOriginalModelSettlement}>;
+    persistOriginalSettlement?: PersistOriginalModelSettlement; registerModelScope?(): void}>;
 export type SelectNodeModelJournal = (original: Readonly<{
   installation: CheckpointInstallation;
   plan: Plan;
@@ -518,6 +518,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
     }
     const unreconciled = new Map<number, UnreconciledEntry>();
     let view = existing === undefined ? undefined : callJournal.readModelCalls(existing.inventory);
+    let registered = view !== undefined;
     if (view !== undefined) {
       for (const slot of view.slots) {
         const entry = slot.attempts.at(-1);
@@ -1074,7 +1075,11 @@ export async function installNodeModelContinuation({moon, control, store, storeA
             signal?.throwIfAborted();
           });
         }
-        if (view === undefined) view = callJournal.registerImmediateModelCallSet({modelCallSet: originals as Originals, declaredResults, parentResume});
+        if (!registered) {
+          if (selectedOriginal?.registerModelScope !== undefined) selectedOriginal.registerModelScope();
+          else view = callJournal.registerImmediateModelCallSet({modelCallSet: originals as Originals, declaredResults, parentResume});
+          registered = true;
+        }
         owner.decision = decision;
         if (rawBinding?.complete !== true) {
           const dispatch = {account: selected.observeAccount(), principalId, at: now(), delegated: decision.runtimeDecision,

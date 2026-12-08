@@ -21,6 +21,8 @@ import {
 // Values
 pub const MODEL_CALL_ENTRY_JOURNAL_BODY_BYTES : Int32 = 65536
 
+pub const MODEL_SCOPE_INDEX_MAX_BYTES : Int32 = 14200
+
 pub fn acknowledge_model_call_entry(ModelCallEntry, ModelPreparedCallSet) -> ModelCallEntryAcknowledgement?
 
 pub fn acknowledge_model_call_settlement(ModelCallSettlement) -> Bool
@@ -393,6 +395,8 @@ pub fn prepare_model_raw_capture_save(ModelPhysicalCall, @run_publication_host.C
 
 pub fn prepare_model_response_reconciliation(ModelPreparedCallSet, Int32, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue) -> Result[ModelResponseReconciliation, ModelExecutionIssue]
 
+pub fn prepare_model_scope_index_append((Int64, Bytes)?, ModelScopeIndexLocation, (Int64) -> Bool) -> Result[Bytes?, ModelCallEntryJournalIssue]
+
 pub fn prepare_original_model_capture_usage(ModelExecution, OriginalModelPublicationCapacity, VerifiedModelCapture, Int64, Int64) -> Result[(Int64, Int64), ModelExecutionIssue]
 
 pub fn prepare_original_model_consumer_startup(@run_publication_host.ClientModelReadConsumer, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientInferCallScope, @execution_relation.PreparedInferRows, Int64, Int64) -> Result[OriginalModelStartup, @run_publication_host.ClientModelInputCapacityIssue]
@@ -444,6 +448,8 @@ pub fn project_original_model_capture_usage(ModelExecution, OriginalModelPublica
 pub fn project_prepared_model_invocation_scope(@run_publication.PublicationContract, ModelPreparedCallSet, @run_publication.RunEvidenceValue, @run_publication.ModelInvocationBoundary, Int32, Int32, Int32) -> Result[@run_publication.RunEvidenceValue, PreparedModelInvocationScopeIssue]
 
 pub fn read_model_mock_answer_document(@check_environment.PublicModelTaskDeclaration, String, String, ModelMockAnswerLimits) -> Result[ModelMockAnswers, ModelMockAnswerIssue]
+
+pub fn read_model_scope_index(Int64, Bytes) -> Array[ModelScopeIndexLocation]?
 
 pub fn read_model_slot_replay(@run_publication.RunEvidenceValue, Array[@run_publication.RunEvidenceValue], @run_publication.ModelCaptureBundleRead, Int32, Int32) -> Result[ModelSlotReplayRead, ModelExecutionIssue]
 
@@ -1027,6 +1033,11 @@ pub struct ModelSavedRawReceipt {
 pub(all) struct ModelSavedStructuredDecoded {
   answer : Result[String, ModelProviderFailure]
   observation : @run_publication.ModelCaptureObservation
+}
+
+pub(all) struct ModelScopeIndexLocation {
+  scope_cid : String
+  input_cid : String
 }
 
 pub(all) struct ModelSlotCapture {

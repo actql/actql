@@ -54,6 +54,14 @@ pub(all) struct ClientNodeModelJournalRun {
 }
 
 ///|
+#export_name("clientNodeModelJournalOriginal")
+pub fn client_node_model_journal_original(
+  first : @publication_host.ClientLocalNodeValuesFirstWrite,
+) -> @publication_host.ClientLocalNodeModelJournalOriginal? {
+  @publication_host.client_model_journal_original(first)
+}
+
+///|
 type NodeModelCapacity = @model.ModelCallEntryJournalCapacity
 
 ///|
@@ -419,11 +427,11 @@ pub fn client_bind_node_model_settlement_write(
   wire : String,
   fund_index : (Int32) -> Bool,
   evidence : ClientNodeModelEvidenceStorage,
-) -> NodeModelJournalWrite[@infer_host.ModelCallSettlementJournalWrite] {
+) -> NodeModelJournalWrite[String] {
   let (run_target, entry_target, _) = @model.model_call_entry_journal_write_rows(
     entry,
   )
-  bind_node_model_journal_write(
+  let (save, recover) = bind_node_model_journal_write(
     journal,
     run,
     (rows, reader) => {
@@ -528,5 +536,16 @@ pub fn client_bind_node_model_settlement_write(
       }
       true
     },
+  )
+  (
+    () => {
+      save().map(saved => {
+        match saved.outcome() {
+          Succeeded => "SavedSuccess"
+          Failed => "SavedFailure"
+        }
+      })
+    },
+    recover,
   )
 }

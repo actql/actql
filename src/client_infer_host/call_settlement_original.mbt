@@ -8,8 +8,15 @@ pub struct ModelCallSettlementOriginal {
   scope_cid : String
   slot_cid : String
   attempt_cid : String
+  outcome : ModelCallSettlementOutcome
   call : @publication.RunEvidenceValue
   leaves : Array[@publication.RunEvidenceValue]
+}
+
+///|
+pub(all) enum ModelCallSettlementOutcome {
+  Succeeded
+  Failed
 }
 
 ///|
@@ -82,7 +89,7 @@ pub fn prepare_call_settlement_original(
   guard @publication.bound_model_slot_capture_outcome(binding) is Some(result) else {
     return Err(ForeignOriginal)
   }
-  if result == "ok" {
+  let outcome : ModelCallSettlementOutcome = if result == "ok" {
     guard invocation_evidence(active, slot) is Some(observation) else {
       return Err(ForeignOriginal)
     }
@@ -91,11 +98,13 @@ pub fn prepare_call_settlement_original(
       Ok(_) => leaves.push(observation)
       Err(issue) => return Err(Evidence(issue))
     }
+    Succeeded
   } else {
     match @publication.verify_model_slot_no_response_failure(binding, result) {
       Ok(_) => ()
       Err(issue) => return Err(Evidence(issue))
     }
+    Failed
   }
   match issued_attachment_admission(active, slot) {
     Ok(Some(value)) => leaves.push(value)
@@ -109,6 +118,7 @@ pub fn prepare_call_settlement_original(
     scope_cid: @publication.model_invocation_scope_cid(scope),
     slot_cid,
     attempt_cid: @publication.run_evidence_value_identity(attempt),
+    outcome,
     call,
     leaves,
   })

@@ -15,6 +15,18 @@ fn model_captured_input_key(receipt : NodeModelInputReceipt) -> String {
 }
 
 ///|
+fn node_model_has_captured_input(
+  reader : @node_sqlite.SqliteRecordLoan,
+  receipt : NodeModelInputReceipt,
+) -> Bool {
+  !reader.matches(
+    model_evidence_namespace,
+    model_captured_input_key(receipt),
+    None,
+  )
+}
+
+///|
 fn read_node_model_captured_input_original(
   rows : @node_journal.ReadRows,
   receipt : NodeModelInputReceipt,
