@@ -52,9 +52,10 @@ try {
   await exercisePublicQueryInput(connect, {mode: 'remote', durability: 'durable',
     endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`, token: 'readme-fixture'},
   {requestPrefix: 'readme-http', observe: () => {
-    const journal = new DatabaseSync(resolve('readme-http-state/requests/client-requests.sqlite3'),
+    const journal = new DatabaseSync(resolve('readme-http-state/state/client.sqlite3'),
       {readOnly: true});
-    try { return {acceptedRuns: journal.prepare('SELECT COUNT(*) AS n FROM client_requests').get()!.n as number,
+    try { return {acceptedRuns: journal.prepare('SELECT COUNT(*) AS n FROM actql_records WHERE namespace = ?')
+      .get('client_runs')!.n as number,
       sourceIo: 0}; } finally { journal.close(); }
   },
     successes: [{name: 'open-orders', format: 'yaml',
