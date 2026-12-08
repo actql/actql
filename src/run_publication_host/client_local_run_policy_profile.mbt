@@ -8,6 +8,7 @@ struct ClientLocalRunPolicyProfile {
   retention_contract_cid : String
   metadata_retention_policy_cid : String
   clock_contract_cid : String
+  bootstrap : ClientLocalProductBootstrapProfile
 }
 
 ///|
@@ -67,14 +68,19 @@ fn run_profile_wire(
   retention : String,
   metadata : String,
   clock : String,
+  bootstrap : ClientLocalProductBootstrapProfile,
 ) -> Result[String, ClientLocalRunPolicyProfileIssue] {
+  let (available, deletion) = match bootstrap {
+    ConfiguredHttpsHost => (3600000.0, 7200000.0)
+    StandardLocal | ConfiguredHost => (86400000.0, 172800000.0)
+  }
   product_wire(
     product_object([
       ("version", Json::string("actql-local-run-policy-profile/0.1")),
-      ("available_for_ms", Json::number(86400000.0)),
-      ("delete_after_ms", Json::number(172800000.0)),
+      ("available_for_ms", Json::number(available)),
+      ("delete_after_ms", Json::number(deletion)),
       ("metadata_after_ms", Json::number(604800000.0)),
-      ("read_for_ms", Json::number(86400000.0)),
+      ("read_for_ms", Json::number(available)),
       ("effective_data_policy_cid", Json::string(policy)),
       ("retention_contract_cid", Json::string(retention)),
       ("metadata_retention_policy_cid", Json::string(metadata)),
@@ -96,6 +102,7 @@ pub fn client_local_run_policy_profile(
 ///|
 fn client_local_run_policy_profile_with_result(
   originals : ClientLocalProductCommonOriginals,
+  bootstrap~ : ClientLocalProductBootstrapProfile = StandardLocal,
 ) -> Result[
   (ClientLocalRunPolicyProfile, @publication.CapturedEffectDependencyBody),
   ClientLocalRunPolicyProfileIssue,
@@ -120,13 +127,15 @@ fn client_local_run_policy_profile_with_result(
     run_profile_text(body, "clock_contract_cid") is Some(clock) else {
     return Err(InvalidOriginal)
   }
-  let profile = run_profile_wire(policy, retention, metadata, clock).map(wire => {
-    wire,
-    result_policy_cid: policy,
-    retention_contract_cid: retention,
-    metadata_retention_policy_cid: metadata,
-    clock_contract_cid: clock,
-  })
+  let profile = run_profile_wire(policy, retention, metadata, clock, bootstrap).map(wire => {
+      wire,
+      result_policy_cid: policy,
+      retention_contract_cid: retention,
+      metadata_retention_policy_cid: metadata,
+      clock_contract_cid: clock,
+      bootstrap,
+    },
+  )
   profile.bind(value => {
     client_local_run_policy_retention_bodies(
       value,
@@ -202,11 +211,12 @@ pub fn admit_client_local_run_policy_profile(
 fn admit_client_local_run_policy_profile_with_result(
   wire : String,
   originals : ClientLocalProductCommonOriginals,
+  bootstrap~ : ClientLocalProductBootstrapProfile = StandardLocal,
 ) -> Result[
   (ClientLocalRunPolicyProfile, @publication.CapturedEffectDependencyBody),
   ClientLocalRunPolicyProfileIssue,
 ] {
-  client_local_run_policy_profile_with_result(originals).bind(pair => {
+  client_local_run_policy_profile_with_result(originals, bootstrap~).bind(pair => {
     if wire == pair.0.wire {
       Ok(pair)
     } else {
@@ -232,15 +242,21 @@ pub fn client_local_run_policy_profile_cid(
 ///|
 /// Compute the deadlines of the existing finite profile at its Run clock.
 fn client_local_run_policy_retention_deadlines(
+  profile : ClientLocalRunPolicyProfile,
   observed_at : String,
-) -> (String, String, String)? {
+) -> (String, String, String, String)? {
+  if profile.bootstrap is ConfiguredHttpsHost {
+    return select_client_local_node_publication_clock(observed_at, None).map(clock => {
+      clock.bounds()
+    })
+  }
   guard @values.timestamp_epoch_milliseconds(observed_at) is Some(now) &&
     @values.epoch_milliseconds_timestamp(now + 86400000L) is Some(available) &&
     @values.epoch_milliseconds_timestamp(now + 172800000L) is Some(deletion) &&
     @values.epoch_milliseconds_timestamp(now + 604800000L) is Some(metadata) else {
     return None
   }
-  Some((available, deletion, metadata))
+  Some((available, deletion, deletion, metadata))
 }
 
 ///|
@@ -253,8 +269,8 @@ pub fn issue_client_local_run_retention_policy(
   profile : ClientLocalRunPolicyProfile,
   observed_at : String,
 ) -> Result[@publication.PublicationContract, ClientLocalRunPolicyProfileIssue] {
-  guard client_local_run_policy_retention_deadlines(observed_at)
-    is Some((available, deletion, metadata)) else {
+  guard client_local_run_policy_retention_deadlines(profile, observed_at)
+    is Some((available, deletion, extension, metadata)) else {
     return Err(InvalidObservationTime)
   }
   let wire = match
@@ -265,7 +281,7 @@ pub fn issue_client_local_run_retention_policy(
         ("effective_data_policy_cid", Json::string(profile.result_policy_cid)),
         ("available_until", Json::string(available)),
         ("delete_by", Json::string(deletion)),
-        ("extension_ceiling_at", Json::string(deletion)),
+        ("extension_ceiling_at", Json::string(extension)),
         (
           "metadata_retention_policy_cid",
           Json::string(profile.metadata_retention_policy_cid),
