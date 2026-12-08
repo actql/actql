@@ -1,8 +1,15 @@
 import {validWirePlanViewShape} from '../../packages/client-wire/index.mjs';
 import {checked} from './runtime-result.mjs';
+import {runtimeField, runtimeIsError} from './compiler-binding.generated.mjs';
+import type {WireControlOperationLookup} from '../../packages/client-wire/interactive-control.generated.js';
 
 type Limits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
 type Contract = Readonly<{identity: string; wire: string}>;
+type ControlHistoryJournal = Readonly<{
+  readControlHistoryRow(namespace: string, scope: string, run: string, operation: string,
+    receiptBytes: number, receiptCid: string | null, definitionBytes: number): object | undefined;
+  controlHistoryDefinitionLimit: number;
+}>;
 type PlanWires = Readonly<{compiledPlanWire: string; planViewWire: string}>;
 type PlanEvidence = Readonly<{prepared: unknown; authorization: unknown}>;
 type CompiledPlan = Readonly<{
@@ -43,6 +50,10 @@ type RunPlanControl = Readonly<{
 
 // The installed Common namespace keeps its opaque compiler and evidence types.
 type CommonRunPlanBindings = Readonly<{
+  clientNodeLocalDebugEvidenceLimits(): unknown;
+  clientNodeLookupControlOperation(operationWire: string, current: () => boolean, read: ControlHistoryJournal['readControlHistoryRow'],
+    metadata: (bytes: number) => void, construction: (bytes: bigint) => void, maxDefinition: number,
+    maxBytes: number, maxNodes: number, maxDepth: number): unknown;
   clientProgramAcknowledgeOriginalExplanationCapture(original: unknown): unknown;
   clientProgramCaptureRequestOriginalExplanation(original: unknown, compiled: unknown,
     definition: unknown): unknown;
@@ -94,6 +105,22 @@ export function createRunPlanControls(moon: CommonRunPlanBindings, {
   acknowledgeExplanationCapture, observeOriginalDispatchFailure, prepareLogicalObservation, currentControl,
 }: RunPlanPorts) {
   return {
+    controlHistoryLimits(): Limits {
+      const limits = moon.clientNodeLocalDebugEvidenceLimits();
+      return Object.freeze({maxWireBytes: runtimeField(limits, 0) as number, maxNodes: runtimeField(limits, 1) as number,
+        maxDepth: runtimeField(limits, 2) as number});
+    },
+    readConfiguredControlHistory(journal: ControlHistoryJournal, operationWire: string, limits: Limits,
+      current: () => boolean, metadata: (bytes: number) => void, construction: (bytes: number) => void) {
+      const result = moon.clientNodeLookupControlOperation(operationWire, current, journal.readControlHistoryRow,
+        metadata, bytes => construction(Number(bytes)), journal.controlHistoryDefinitionLimit,
+        limits.maxWireBytes, limits.maxNodes, limits.maxDepth);
+      if (runtimeIsError(result)) {
+        const code = runtimeField(result, 0) as string;
+        throw Object.assign(new Error(code), {code});
+      }
+      return JSON.parse(checked(result) as string) as WireControlOperationLookup;
+    },
     readCurrentClientRunView(runDefinition: unknown, prepared: unknown, authorization: unknown,
       ref: unknown, state: unknown, snapshotCid: string, limits: Limits, debugParkWire = '') {
       if (typeof moon.clientProgramCurrentRunView !== 'function') {
