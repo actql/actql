@@ -53,6 +53,8 @@ pub fn duckdb_estimate_work_slots() -> Int32
 
 pub fn duckdb_resource_work_slots() -> Int32
 
+pub let duckdb_source_compute_capability : @connector_sdk.CapabilityDescription
+
 pub fn[E] execute_configured_in_process(ConfiguredComputeHost[E], @physical_host_dispatch.PreparedTaskDispatch) -> Result[Unit, ConfiguredDispatchIssue[E]]
 
 pub fn[E] install_configured_estimate_policy(ConfiguredEstimatePolicy[E]) -> Result[Unit, E]

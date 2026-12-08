@@ -25,6 +25,12 @@ pub let reference_compute_compute_capability : @connector.CapabilityDescription 
 }
 
 ///|
+pub let duckdb_source_compute_capability : @connector.CapabilityDescription = {
+  ..duckdb_compute_capability,
+  acquisition: true,
+}
+
+///|
 /// Pure assembly of an explicit Host implementation subset. Omitted modules
 /// remain absent; registration/ownership checks use the shared SDK.
 pub fn[E] assemble_compute_contributions(
