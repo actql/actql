@@ -842,8 +842,11 @@ fn NativeClientRunJournal::retained(
   self : NativeClientRunJournal,
   requested : @host.ClientRequestIdentity,
   reads~ : NativeClientJournalReadAccess? = None,
+  observe_fresh_run~ : Bool = false,
 ) -> Result[NativeClientRunRecord?, NativeClientRunJournalIssue] {
-  self.retained_with_issuance(requested, reads~).map(value => value.0)
+  self
+  .retained_with_issuance(requested, reads~, observe_fresh_run~)
+  .map(value => value.0)
 }
 
 ///|
@@ -854,6 +857,7 @@ fn NativeClientRunJournal::retained_with_issuance(
   self : NativeClientRunJournal,
   requested : @host.ClientRequestIdentity,
   reads~ : NativeClientJournalReadAccess? = None,
+  observe_fresh_run~ : Bool = false,
 ) -> Result[
   (NativeClientRunRecord?, (Int32, Int64)?),
   NativeClientRunJournalIssue,
@@ -886,7 +890,15 @@ fn NativeClientRunJournal::retained_with_issuance(
     Err(issue) => return Err(issue)
   }
   let key = @host.client_request_scope_cid(requested)
-  let row = match self.operation_row(key) {
+  // A different connection can commit cancellation during File Work.
+  // Reobserve the physical row. The normal admission can still reuse a
+  // charged record when the key, revision and body all match that observation.
+  let cached_row = if observe_fresh_run {
+    None
+  } else {
+    self.operation_row(key)
+  }
+  let row = match cached_row {
     Some(value) => value
     None =>
       match
@@ -994,35 +1006,38 @@ fn NativeClientRunJournal::lookup_with_reads(
   requested : @host.ClientRequestIdentity,
   current_authorization : Bool,
   reads~ : NativeClientJournalReadAccess? = None,
+  observe_fresh_run~ : Bool = false,
 ) -> Result[NativeClientRunLookup, NativeClientRunJournalIssue] {
   if !current_authorization {
     return Err(AuthorizationDenied)
   }
+  if observe_fresh_run {
+    self.invalidate_cached_run_relationship()
+  }
+  let lookup = fn() -> Result[
+    NativeClientRunLookup,
+    NativeClientRunJournalIssue,
+  ] {
+    self
+    .retained(requested, reads~, observe_fresh_run~)
+    .map(record => {
+      match record {
+        Some(value) => Retained(value)
+        None => UnresolvedHistory
+      }
+    })
+  }
   // This closed operation already owns its original Read and selected facts.
   // A pure lookup must not manufacture another SQLite transaction/frame.
-  if self.publication_read_locked || self.operation_active {
-    return self
-      .retained(requested, reads~)
-      .map(record => {
-        match record {
-          Some(value) => Retained(value)
-          None => UnresolvedHistory
-        }
-      })
+  let result = if self.publication_read_locked || self.operation_active {
+    lookup()
+  } else {
+    self.transaction_with_reads(lookup, reads~)
   }
-  self.transaction_with_reads(
-    () => {
-      self
-      .retained(requested, reads~)
-      .map(record => {
-        match record {
-          Some(value) => Retained(value)
-          None => UnresolvedHistory
-        }
-      })
-    },
-    reads~,
-  )
+  if observe_fresh_run && !(result is Ok(Retained(_))) {
+    self.invalidate_operation_run()
+  }
+  result
 }
 
 ///|
@@ -1594,9 +1609,16 @@ fn NativeClientRunJournal::invalidate_operation_submission(
 fn NativeClientRunJournal::invalidate_operation_run(
   self : NativeClientRunJournal,
 ) -> Unit {
-  self.operation_record = None
+  self.invalidate_cached_run_relationship()
   self.admitted_record = None
   self.operation_run_identity = None
+}
+
+///|
+fn NativeClientRunJournal::invalidate_cached_run_relationship(
+  self : NativeClientRunJournal,
+) -> Unit {
+  self.operation_record = None
   if self.operation_submission is Some((original, _)) {
     self.operation_submission = Some((original, None))
   }

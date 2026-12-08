@@ -220,6 +220,7 @@ fn NativeClientWorkFirstStart::require_current(
   request : @host.ClientRequestIdentity,
   current : () -> Bool,
   reads~ : NativeClientJournalReadAccess? = None,
+  observe_fresh_run~ : Bool = false,
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
   if !physical_equal(self.journal, journal) ||
     !(@host.client_request_identity_relation(self.request, request)
@@ -227,7 +228,13 @@ fn NativeClientWorkFirstStart::require_current(
     return Err(Journal(ForeignRun))
   }
   let record = match
-    require_native_client_work_current_record(journal, request, current, reads~) {
+    require_native_client_work_current_record(
+      journal,
+      request,
+      current,
+      reads~,
+      observe_fresh_run~,
+    ) {
     Ok(record) => record
     Err(issue) => return Err(issue)
   }
@@ -425,11 +432,12 @@ fn require_native_client_work_current_record(
   request : @host.ClientRequestIdentity,
   current_authorization : () -> Bool,
   reads~ : NativeClientJournalReadAccess? = None,
+  observe_fresh_run~ : Bool = false,
 ) -> Result[NativeClientRunRecord, NativeClientSourceWorkIssue] {
   if !current_authorization() {
     return Err(AuthorizationDenied)
   }
-  match journal.lookup_with_reads(request, true, reads~) {
+  match journal.lookup_with_reads(request, true, reads~, observe_fresh_run~) {
     Ok(Retained(record)) if record.physical_start_claimed &&
       !record.cancellation_requested() => Ok(record)
     Ok(_) => Err(NeedsOriginalReconciliation)
