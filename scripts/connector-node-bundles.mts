@@ -9,7 +9,6 @@ import {checkComputeAssembly} from './connector-compute-bundles.mjs';
 import {checkRelaClientBridges} from './client-bridge-mirrors.mjs';
 export {checkRelaClientBridges} from './client-bridge-mirrors.mjs';
 import {connectorManifestSelection} from './connector-manifest-selection.mjs';
-import {renderBuiltinSourceInstallations, renderBuiltinSourceInstallationTypes} from './connector-host-bundle-contract.mjs';
 import {readHostBundles, generateInstallations, generateInstallationTypes, moduleSpecifier} from './connector-host-bundles.mjs';
 import {projectCoreLedger} from './generate-ledger-transport-contract.mjs';
 import {generateNotionUserListReadWire} from './notion-user-list-read-wire.mjs';
@@ -82,8 +81,6 @@ const strategyTypesOutput = loading === 'selected'
   ? join(root, 'adapters', adapter, 'strategy.generated.d.mts') : undefined;
 const installationOutput = join(root, 'adapters', adapter, 'installations.generated.mjs');
 const installationTypesOutput = join(root, 'adapters', adapter, 'installations.generated.d.mts');
-const builtinSources = withInstallations && buildInputs === undefined
-  ? selected.flatMap(entry => entry.builtinSource === undefined ? [] : [entry.builtinSource]) : [];
 const portableSources = !withInstallations ? [] : (selection ?? []).flatMap(entry => {
   if (entry.portableAcquisitionPackage === undefined) return [];
   const directory = join(sourceRoot, 'connectors', entry.name, entry.portableAcquisitionPackage);
@@ -93,12 +90,9 @@ const portableSources = !withInstallations ? [] : (selection ?? []).flatMap(entr
   }
   return [{name: entry.name, output: join(directory, 'acquisition.generated.mbt')}];
 });
-const builtinSourceOutput = join(root, 'adapters', adapter, 'builtin-source-installations.generated.mjs');
-const builtinSourceTypesOutput = join(root, 'adapters', adapter, 'builtin-source-installations.generated.d.mts');
 const outputs = [output, ...portableSources.map(entry => entry.output),
   ...(strategyTypesOutput === undefined ? [] : [strategyTypesOutput]),
   ...(withInstallations ? [installationOutput, installationTypesOutput] : []),
-  ...(builtinSources.length === 0 ? [] : [builtinSourceOutput, builtinSourceTypesOutput]),
   join(sourceRoot, assembly, 'moon.pkg'),
   join(sourceRoot, assembly, 'compute.generated.mbt'),
   join(sourceRoot, bridgePackage, 'bridge.generated.mbt'),
@@ -563,10 +557,6 @@ for (const [path, text] of [[output, source], ...portableSourceOutputs,
   ...(strategyTypesOutput === undefined ? [] : [[strategyTypesOutput, strategyTypes!]]),
   ...(installationSource === undefined ? [] : [[installationOutput, installationSource],
     [installationTypesOutput, installationTypes!]]),
-  ...(builtinSources.length === 0 ? [] : [
-    [builtinSourceOutput, renderBuiltinSourceInstallations(builtinSources, installations)],
-    [builtinSourceTypesOutput, renderBuiltinSourceInstallationTypes(builtinSources, builtinSourceTypesOutput, coreRoot)],
-  ]),
   [join(sourceRoot, bridgePackage, 'bridge.generated.mbt'), bridge],
   [join(sourceRoot, bridgePackage, 'moon.pkg'), formattedManifest]]) {
   if (write) { mkdirSync(dirname(path), {recursive:true}); writeFileSync(path, text); }

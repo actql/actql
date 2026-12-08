@@ -1,8 +1,8 @@
 // The standard Host's installed connector table: which connector-owned
 // module an installed Host profile's version selects. Entries come from the
 // generated `adapters/connectors-builtin/installations.generated.mjs`
-// (connector `connector-bundle.json` manifests) and from the Host's own built-in
-// bindings. Selecting an entry grants nothing: the selected module checks
+// (connector `connector-bundle.json` manifests). Selecting an entry grants
+// nothing: the selected module checks
 // the profile, restores its published declaration and binds its Site.
 //
 // A source installation module exports:
@@ -14,6 +14,8 @@
 // - `load(checked, {root, principalId, moon, baseEnvironmentWire,
 //   resolveSecret, installation, providerMoon?, runtimeBundleCid?})`: the
 //   installed source adapter (`installed-source.mjs`);
+// - optionally `publishedEnvironment(checked)`: the original Catalog inputs
+//   the Host must admit before construction;
 // - optionally `publish(checked, options)`: the explicit publication step.
 //
 // Source and Effect are independent optional roles; an entry has at least one.
@@ -36,8 +38,9 @@ type EntryInput = {name?: unknown; registration?: unknown; revision?: unknown;
   providerBundle?: unknown; responseHeaders?: unknown; implementationFiles?: unknown;
   source?: RoleInput | null; effect?: RoleInput | null};
 type InstallationModule = {check(...args: unknown[]): unknown; identityParts(...args: unknown[]): unknown;
-  load(...args: unknown[]): unknown; publish?: (...args: unknown[]) => unknown};
-type ModuleInput = {check?: unknown; identityParts?: unknown; load?: unknown; publish?: unknown};
+  load(...args: unknown[]): unknown; publish?: (...args: unknown[]) => unknown;
+  publishedEnvironment?(checked: unknown): Readonly<{sourceRef: unknown; wire: unknown}>};
+type ModuleInput = {check?: unknown; identityParts?: unknown; load?: unknown; publish?: unknown; publishedEnvironment?: unknown};
 type ConnectorTable = ReadonlyMap<string, DeclaredEntry>;
 
 const fail: (code: string, cause?: unknown) => never = (code, cause) => {
@@ -184,7 +187,10 @@ export function installedEffectTable(entries: unknown) {
 
 // Load the selected connector's Effect installation module.
 export async function loadInstalledEffectModule(entry: {effect?: {load(): unknown}}) {
-  const module = await entry.effect!.load() as ModuleInput;
+  return checkInstalledModule(await entry.effect!.load() as ModuleInput);
+}
+
+function checkInstalledModule(module: ModuleInput) {
   if (!module || typeof module !== 'object' ||
       typeof module.check !== 'function' ||
       typeof module.identityParts !== 'function' ||
@@ -288,15 +294,11 @@ export function selectInstalledEffect(
 // Load the selected connector's source installation module and check that
 // it is one: every required entry is a function.
 export async function loadInstalledConnectorModule(entry: {source?: {load(): unknown}}) {
-  const module = await entry.source!.load() as ModuleInput;
-  if (!module || typeof module !== 'object' ||
-      typeof module.check !== 'function' ||
-      typeof module.identityParts !== 'function' ||
-      typeof module.load !== 'function' ||
-      (module.publish !== undefined && typeof module.publish !== 'function')) {
+  const module = checkInstalledModule(await entry.source!.load() as ModuleInput);
+  if (module.publishedEnvironment !== undefined && typeof module.publishedEnvironment !== 'function') {
     fail('InvalidInstalledConnectorModule');
   }
-  return module as InstallationModule;
+  return module;
 }
 
 // The declared registration and revision are a claim about the installed

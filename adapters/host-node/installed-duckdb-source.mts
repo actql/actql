@@ -55,7 +55,7 @@ type Runtime = CaptureInput['moon'] & Readonly<{
   clientProgramRowSourceConsumeObservationCharge(run: unknown, charge: unknown): unknown;
   clientProgramDuckDBWholeSourceChargeResponse(run: unknown, bytes: bigint): unknown;
   clientProgramSelectedSourceInputRef(selection: unknown): string | undefined;
-  clientProgramPrepareDuckDBWholeSourceCapacity(owner: unknown, selection: unknown, contracts: unknown,
+  clientProgramPrepareDuckDBWholeSourceCapacity(owner: unknown, selection: unknown, contracts: unknown, registration: string,
     maxRows: number, maxBytes: number, maxNodes: number, maxDepth: number, maxPageRows: number): unknown;
   clientProgramWholeSourceCapacityAcquisition(capacity: unknown): unknown;
   clientProgramDuckDBWholeSourceConnector(capacity: unknown): string;
@@ -388,13 +388,13 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
     managedWholeSourceCapacity({preparedProgram, sourceSelection, installedContracts}: Readonly<{
       preparedProgram: object; sourceSelection: unknown; installedContracts: unknown}>) {
       current();
-      if (installation?.registration !== 'builtin_source' || installation?.revision !== 'builtin_source/0.1') {
+      if (installation?.registration !== 'duckdb' || installation?.revision !== 'duckdb/0.1') {
         throw new TypeError('InstalledSourceRegistrationMismatch');
       }
       prepareWholeLimits();
       if (moon.clientProgramSelectedSourceInputRef(sourceSelection) !== profile.sourceRef) throw new TypeError('InstalledSourceProgramMismatch');
       const capacity = checked(moon.clientProgramPrepareDuckDBWholeSourceCapacity(preparedProgram,
-        sourceSelection, installedContracts, wholeLimits!.maxRows, wholeLimits!.maxBytes, wholeLimits!.maxPageNodes, wholeLimits!.maxPageDepth, wholeLimits!.maxPageRows));
+        sourceSelection, installedContracts, installation.registration, wholeLimits!.maxRows, wholeLimits!.maxBytes, wholeLimits!.maxPageNodes, wholeLimits!.maxPageDepth, wholeLimits!.maxPageRows));
       const facts = moon.clientProgramWholeSourceFacts(moon.clientProgramWholeSourceCapacityAcquisition(capacity));
       const declaredCatalogs = catalogs.filter(catalog => catalog.source_views.some(view => view.contract_cid === facts?.[5]));
       if (!Array.isArray(facts) || facts[0] !== profile.sourceRef || declaredCatalogs.length !== 1 ||

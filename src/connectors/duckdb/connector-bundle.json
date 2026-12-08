@@ -47,14 +47,21 @@
       "export": "duckdbStrategyContribution"
     }
   },
+  "installation": {
+    "registration": "duckdb",
+    "revision": "duckdb/0.1",
+    "responseHeaders": []
+  },
   "acquisition": {
     "node": {
-      "kind": "built-in",
-      "name": "builtin_source",
-      "registration": "builtin_source",
-      "revision": "builtin_source/0.1",
       "profileVersion": "actql-installed-duckdb-source/0.1",
-      "binding": "duckdbSourceModule"
+      "module": "adapters/connectors/duckdb/host/installed-source.mjs",
+      "exports": {
+        "check": "checkProfile",
+        "identityParts": "identityParts",
+        "load": "load",
+        "publishedEnvironment": "publishedEnvironment"
+      }
     }
   }
 }
