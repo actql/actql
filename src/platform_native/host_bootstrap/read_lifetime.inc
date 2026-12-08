@@ -5,6 +5,9 @@
 struct actql_native_read_lifetime {
     pid_t process;
     atomic_size_t state;
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    size_t library_heap_bytes;
+#endif
 };
 
 #define ACTQL_NATIVE_READ_CLOSING (SIZE_MAX / 2 + 1)
@@ -16,6 +19,9 @@ static _Thread_local size_t native_read_depth;
 static void native_read_initialize(actql_native_read_lifetime *read) {
     read->process = getpid();
     atomic_init(&read->state, 0);
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    read->library_heap_bytes = 0;
+#endif
 }
 
 static bool native_read_can_enter(const actql_native_read_lifetime *read) {
@@ -68,3 +74,43 @@ static bool native_read_begin_close(actql_native_read_lifetime *read) {
     return read->process == getpid() &&
         (atomic_fetch_or(&read->state, ACTQL_NATIVE_READ_CLOSING) & ACTQL_NATIVE_READ_HOLDERS) == 0;
 }
+
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+bool actql_native_read_reserve_library_heap(actql_native_read_lifetime *read, size_t bytes) {
+    size_t metadata = sizeof(command_memory_allocation);
+    if (!bytes || bytes > PTRDIFF_MAX - metadata ||
+        !actql_native_read_is_current(read) || !lock_command_memory())
+        return false;
+    actql_read_context *context = command_memory_read;
+    size_t charge = metadata + bytes;
+    bool reserved = context && current_command_read(context) && !context->closing &&
+        command_memory_can_charge(context->owner, charge);
+    if (reserved) {
+        actql_owned_capacity *owner = context->owner;
+        read->library_heap_bytes += charge;
+        owner->used += charge;
+        if (owner->used > owner->peak) owner->peak = owner->used;
+        record_command_allocation_work(owner, 0, bytes, 0);
+    }
+    unlock_command_memory();
+    return reserved;
+}
+
+bool actql_native_read_return_library_heap(actql_native_read_lifetime *read, size_t bytes) {
+    size_t metadata = sizeof(command_memory_allocation);
+    if (!bytes || bytes > PTRDIFF_MAX - metadata ||
+        !actql_native_read_is_current(read) || !lock_command_memory())
+        return false;
+    actql_read_context *context = command_memory_read;
+    size_t charge = metadata + bytes;
+    bool returned = context && current_command_read(context) &&
+        read->library_heap_bytes >= charge && context->owner->used >= charge;
+    if (returned) {
+        read->library_heap_bytes -= charge;
+        context->owner->used -= charge;
+        record_command_allocation_work(context->owner, 3, bytes, 0);
+    }
+    unlock_command_memory();
+    return returned;
+}
+#endif

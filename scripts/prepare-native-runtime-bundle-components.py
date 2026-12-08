@@ -51,9 +51,9 @@ def prepare(source: str, target: str, clang: Path, sdk: Path | None,
                    archive, None, max(1, int(deadline - time.monotonic())))
     remaining = max(1, int(deadline - time.monotonic()))
     sqlite = (SQLITE.build_process_import(source, archive, clang, sdk,
-        destination / 'sqlite', remaining) if target == 'darwin-arm64' else
+        destination / 'sqlite', remaining, command_heap=True) if target == 'darwin-arm64' else
         SQLITE.build_linux_process_import(source, archive, clang,
-            destination / 'sqlite', remaining, process_target='linux-x64-gnu'))
+            destination / 'sqlite', remaining, process_target='linux-x64-gnu', command_heap=True))
     if time.monotonic() >= deadline:
         raise ValueError('Bundle component preparation budget exhausted')
     remaining = max(1, int(deadline - time.monotonic()))

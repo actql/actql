@@ -165,6 +165,7 @@ RESIDENT_RECIPE = Path(ENTRY) / 'initial_control_recipe.json'
 # Selected command components import these same-process physical ports.
 # No provider DLL, general symbol export or second allocator is introduced.
 LOCAL_COMPONENT_PROVIDER_EXPORTS = (
+    'actql_native_read_is_current',
     'actql_native_owned_current',
     'actql_native_owned_allocate',
     'actql_native_owned_retire',

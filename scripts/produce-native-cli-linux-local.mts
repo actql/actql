@@ -106,6 +106,7 @@ export function planNativeLinuxLocalProduction(options: Options, {sourceRoot = r
     commands: [
       command('sqlite', 'python3', [join(sourceRoot, 'scripts/produce-python-sqlite-component.py'),
         '--source', sourceSha, '--archive', sqliteArchive, '--process-provider', '--process-target', platform,
+        '--command-heap',
         '--clang', clang, '--destination', directories.sqlite, '--seconds', String(componentSeconds), ...extraHeaders],
       componentSeconds * 1000),
       command('crypto', 'python3', [join(sourceRoot, 'scripts/produce-native-crypto-component.py'),

@@ -73,6 +73,8 @@ typedef struct {
   size_t database_children;
 #if defined(ACTQL_SQLITE_NATIVE_READ_CUSTODY)
   actql_native_read_lifetime *selected_read;
+  void *selected_heap;
+  size_t selected_heap_charge;
 #else
   actql_read_context *selected_context;
 #endif

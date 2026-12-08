@@ -521,7 +521,8 @@ class BoundedPinnedDownloads(unittest.TestCase):
                     bundle.prepare('a'*40,'darwin-arm64',root/'clang',root/'sdk',None,destination,30)
             archive=destination/'sqlite-original.zip'
             self.assertEqual(archive.read_bytes(),b'pinned');self.assertEqual(opened.call_count,2)
-            compiler.assert_called_once_with('a'*40,archive,root/'clang',root/'sdk',destination/'sqlite',30)
+            compiler.assert_called_once_with('a'*40,archive,root/'clang',root/'sdk',destination/'sqlite',30,
+                                             command_heap=True)
 
     def test_bundle_crypto_uses_pinned_acquisition_same_deadline_and_explicit_original(self):
         import ast
@@ -563,7 +564,8 @@ class BoundedPinnedDownloads(unittest.TestCase):
                     now[0]=60 if mode=='expired' else 17
                     return self.response(b'changed OpenSSL Source' if mode=='bad-pin' else crypto_bytes,
                                          url=request.full_url)
-                def sqlite_compiler(*args):
+                def sqlite_compiler(*args, command_heap):
+                    self.assertTrue(command_heap)
                     events.append(('sqlite',args[-1]))
                     self.assertEqual(args,('a'*40,destination/'sqlite-original.zip',root/'clang',
                                            root/'sdk',destination/'sqlite',57))

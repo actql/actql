@@ -87,6 +87,7 @@ export function planNativeDarwinLocalProduction(options: Options, {sourceRoot = 
     commands: [
       step('sqlite', 'python3', [join(sourceRoot, 'scripts/produce-python-sqlite-component.py'),
         '--source', sourceSha, '--archive', sqliteArchive, '--process-provider', '--process-target', 'darwin-arm64',
+        '--command-heap',
         '--clang', clang, '--sdk', sdk, '--destination', directories.sqlite, '--seconds', String(componentSeconds)], componentSeconds * 1000),
       step('crypto', 'python3', [join(sourceRoot, 'scripts/produce-native-crypto-component.py'),
         '--output', directories.cryptoSource, '--target', 'darwin-arm64', '--clang', clang, '--sdk', sdk,

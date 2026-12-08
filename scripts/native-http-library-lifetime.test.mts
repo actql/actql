@@ -41,6 +41,7 @@ test('actual HTTP loader separates absent TLS from unknown or advertised TLS deb
   }
   compile([...loaderInputs, '-DACTQL_HTTP_SCOPED_LIFETIME_TEST', '-I', provider,
     '-DACTQL_SCOPED_READ_ALLOCATOR', '-DACTQL_FILE_NATIVE_READ_CUSTODY', '-DACTQL_CRYPTO_NATIVE_READ_CUSTODY',
+    ...(process.platform === 'darwin' ? ['-Wl,-exported_symbol,_actql_native_read_is_current'] : ['-rdynamic']),
     '-I', scratch, join(root, 'src/platform_native/signature/signature_stub.c'), ...sqliteInputs,
     '-o', scopedExecutable]);
   const titles = new Map([

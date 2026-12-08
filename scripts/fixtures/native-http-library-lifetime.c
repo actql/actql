@@ -54,7 +54,7 @@ extern int32_t actql_native_sqlite_library_ready(void *);
 
 static void original_read_identity(const char *image) {
   const unsigned char recipe[32] = {1};
-  const int64_t domain_bytes = 8 * actql_bootstrap_page_bytes();
+  const int64_t domain_bytes = 32 * actql_bootstrap_page_bytes();
   actql_bootstrap_backing *root = actql_bootstrap_acquire(3 * domain_bytes, 1, recipe);
   assert(actql_bootstrap_claim(root, 1, recipe) == 0);
   assert(actql_bootstrap_enter_scope(root) == 0);
@@ -87,10 +87,29 @@ static void original_read_identity(const char *image) {
   void *crypto = actql_native_crypto_component_load(path, (int32_t)strlen(image), 4096, 256);
   assert(crypto && !actql_native_crypto_component_ready(crypto));
 #ifdef ACTQL_SQLITE_NATIVE_READ_CUSTODY
-  // This module has no SQLite bind symbol. Its loader reference still belongs
-  // to the Read that attempted to load it and needs explicit retirement.
-  void *sqlite = actql_native_sqlite_load_current_component(path, (int32_t)strlen(image), 256, 4096);
-  assert(sqlite && !actql_native_sqlite_library_ready(sqlite));
+  const char *sqlite_image = getenv("ACTQL_TEST_NATIVE_SQLITE_COMMAND_COMPONENT");
+  const int64_t heap_bytes = 64 * 1024;
+  int64_t sqlite_before[5] = {0}, sqlite_live[5] = {0}, sqlite_after[5] = {0};
+  assert(actql_bootstrap_domain_inventory(domain[0], sqlite_before, 5) == 0);
+  void *sqlite;
+  if (sqlite_image) {
+    moonbit_bytes_t sqlite_path = bytes(sqlite_image);
+    int32_t length = (int32_t)strlen(sqlite_image);
+    void *refused = actql_native_sqlite_load_current_component(sqlite_path, length, 256, domain_bytes);
+    assert(refused && !actql_native_sqlite_library_ready(refused));
+    assert(actql_native_sqlite_library_close_checked(refused));
+    moonbit_decref(refused);
+    sqlite = actql_native_sqlite_load_current_component(sqlite_path, length, 256, heap_bytes);
+    assert(sqlite && actql_native_sqlite_library_ready(sqlite));
+    moonbit_decref(sqlite_path);
+    assert(actql_bootstrap_domain_inventory(domain[0], sqlite_live, 5) == 0);
+    assert(sqlite_live[3] == sqlite_before[3] + heap_bytes + (int64_t)sizeof(command_memory_allocation));
+  } else {
+    // The HTTP image has no SQLite bind. This failed loader reference still
+    // belongs to the Read that attempted it and needs explicit retirement.
+    sqlite = actql_native_sqlite_load_current_component(path, (int32_t)strlen(image), 256, 4096);
+    assert(sqlite && !actql_native_sqlite_library_ready(sqlite));
+  }
 #endif
   actql_native_http_library *library = actql_native_http_load_library_with_custody(path, (int32_t)strlen(image), 256);
   assert(actql_native_http_library_ready(library));
@@ -101,6 +120,7 @@ static void original_read_identity(const char *image) {
   assert(actql_native_filesystem_root_close_dispatch(file_root) == -1);
   assert(actql_native_crypto_component_close(crypto) == 2);
 #ifdef ACTQL_SQLITE_NATIVE_READ_CUSTODY
+  assert(!actql_native_sqlite_library_ready(sqlite));
   assert(!actql_native_sqlite_library_close_checked(sqlite));
 #endif
   assert(actql_native_filesystem_root_ready(file_root));
@@ -151,6 +171,10 @@ static void original_read_identity(const char *image) {
 #ifdef ACTQL_SQLITE_NATIVE_READ_CUSTODY
   assert(actql_native_sqlite_library_close_checked(sqlite));
   assert(actql_native_sqlite_library_close_checked(sqlite));
+  if (sqlite_image) {
+    assert(actql_bootstrap_domain_inventory(domain[0], sqlite_after, 5) == 0);
+    assert(sqlite_after[3] == sqlite_before[3]);
+  }
   moonbit_decref(sqlite);
 #endif
   assert(actql_native_filesystem_root_close_dispatch(file_root) == 0);
