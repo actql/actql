@@ -5,6 +5,30 @@ priv enum NativeDeliveryTerminalWrite {
 }
 
 ///|
+priv enum NativeSavedResultLookup {
+  SavedResultLookupActive
+  SavedResultLookupCleanup(
+    FixedArray[@run_host.ClientJournalPhysicalMutation],
+    @sqlite.NativeLookupRead,
+  )
+}
+
+///|
+fn Store::retire_saved_result_lookup(
+  self : Store,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  match self.saved_result_lookup {
+    None => Ok(())
+    Some(SavedResultLookupActive) => Err(CleanupPending)
+    Some(SavedResultLookupCleanup(_, lookup)) =>
+      lookup
+      .retry_cleanup()
+      .map(_ => self.saved_result_lookup = None)
+      .map_err(issue => Database(issue))
+  }
+}
+
+///|
 /// The original connection is already fenced. Return the exact lookup Read
 /// before acknowledging its observation, including on a failed comparison.
 pub fn Store::observe_saved_result_commit(
@@ -13,29 +37,41 @@ pub fn Store::observe_saved_result_commit(
   mutations : FixedArray[@run_host.ClientJournalPhysicalMutation],
   confirm : (FixedArray[@run_host.ClientJournalPhysicalRow?]) -> Bool,
 ) -> Result[Bool, NativePublicationStoreIssue] {
-  if !physical_equal(self.database, database) ||
-    self.saved_result_lookup is Some(_) {
+  if !physical_equal(self.database, database) {
     return Err(StateCollision)
+  }
+  match self.saved_result_lookup {
+    Some(SavedResultLookupActive) => return Err(StateCollision)
+    Some(SavedResultLookupCleanup(original, _)) if !physical_equal(
+        original, mutations,
+      ) => return Err(StateCollision)
+    _ => ()
   }
   self.with_write(
     fn(_) {
       self
       .require_original_publication_database_file()
+      .bind(_ => self.retire_saved_result_lookup())
       .bind(_ => {
         let lookup = match self.database.prepare_lookup_read() {
           Ok(@sqlite.ReadyLookupRead(value)) => value
           Ok(@sqlite.PendingLookupRead(value, issue)) => {
-            self.saved_result_lookup = Some(value)
+            self.saved_result_lookup = Some(
+              SavedResultLookupCleanup(mutations, value),
+            )
             return Err(Database(issue))
           }
           Err(issue) => return Err(Database(issue))
         }
-        self.saved_result_lookup = Some(lookup)
+        self.saved_result_lookup = Some(SavedResultLookupActive)
         let observed = observe_saved_result_commit_rows(lookup, mutations).map(
           confirm,
         )
         match lookup.finish() {
-          Err(issue) =>
+          Err(issue) => {
+            self.saved_result_lookup = Some(
+              SavedResultLookupCleanup(mutations, lookup),
+            )
             Err(
               OperationCleanup(
                 match observed {
@@ -45,6 +81,7 @@ pub fn Store::observe_saved_result_commit(
                 Database(issue),
               ),
             )
+          }
           Ok(_) => {
             self.saved_result_lookup = None
             observed.bind(value => {

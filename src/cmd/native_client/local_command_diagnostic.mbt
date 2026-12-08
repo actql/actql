@@ -13,6 +13,7 @@ priv enum LocalCommandDiagnosticKind {
   ConfigurationInvalid
   UnsupportedPreparation
   PreparationLimit
+  SubmittedJournalCapacity
   InputRequired
   PreparationFailed
   PreparationFailedFrontend
@@ -255,6 +256,10 @@ fn local_command_primary_diagnostic(message : String) -> (String, String) {
     PreparationLimit =>
       (
         "ACTQL_E_PREPARATION_LIMIT", "An original preparation limit was exceeded.",
+      )
+    SubmittedJournalCapacity =>
+      (
+        "ACTQL_E_PREPARATION_LIMIT", "The submitted Program exceeds the 262144-byte submission Journal record limit.",
       )
     InputRequired =>
       (

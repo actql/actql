@@ -325,9 +325,28 @@ test('SDK and Native Remote acceptance consumes the two original SDK wheels and 
   const downloads = consumer.steps.filter(step => isAction(step, 'download-artifact'));
   assert.deepEqual(downloads.map(step => step.with['artifact-ids'] ?? step.with.name), [
     '${{ needs.native-packages.outputs.artifact-id }}', '${{ needs.node-packages.outputs.artifact-id }}',
-    'python-sdk-release-${{ needs.source.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}-linux-x64',
-    'python-sdk-release-${{ needs.source.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}-darwin-arm64',
+    '${{ needs.python-sdk.outputs.linux-artifact-id }}',
+    '${{ needs.python-sdk.outputs.darwin-artifact-id }}',
   ]);
+  const sdk = jobs['python-sdk'];
+  const retain = action(sdk, 'upload-artifact');
+  for (const [index, platform] of ['linux-x64', 'darwin-arm64'].entries()) {
+    const output = `${platform.split('-')[0]}-artifact-id`;
+    assert.equal(sdk.outputs[output],
+      `\${{ matrix.platform == '${platform}' && steps.${retain.id}.outputs.artifact-id || '' }}`);
+    assert.equal(downloads[index + 2]!.with.name, undefined);
+    assert.equal(downloads[index + 2]!.with['run-id'], '${{ github.run_id }}');
+  }
+  const requireIds = consumer.steps.find(step => step.name === 'Require original Native, Node and SDK artifact IDs');
+  const ids = (linux: string, darwin: string) => ({
+    'native-packages': {outputs: {'artifact-id': '11'}},
+    'node-packages': {outputs: {'artifact-id': '21'}},
+    'python-sdk': {outputs: {'linux-artifact-id': linux, 'darwin-artifact-id': darwin}},
+  });
+  assert.equal(run(requireIds, {needs: ids('31', '41')}).status, 0);
+  for (const [linux, darwin] of [['', '41'], ['31', ''], ['31', '31'], ['11', '41'], ['31', '21']] as const) {
+    assert.notEqual(run(requireIds, {needs: ids(linux, darwin)}).status, 0);
+  }
   const transport = consumer.steps.find(step => step.uses === './.github/actions/prepare-python-native-test-http');
   assert(transport);
   assert.deepEqual(transport.with, {source: sourceRef, platform: '${{ matrix.platform }}', destination: '${{ runner.temp }}/python-native/remote'});
