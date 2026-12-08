@@ -117,6 +117,11 @@ type ResultPayload = Readonly<{
   bindStorage: BindPayloadStorage;
   signal?: AbortSignal;
 }>;
+type EffectSourcePayload = Readonly<{
+  source: unknown; artifact: unknown; inputs: unknown; memberIndex: number;
+  stream: unknown; receipt: unknown; limits: unknown;
+  maxBytes: number; maxRecordBytes: number; bindStorage: BindPayloadStorage; signal?: AbortSignal;
+}>;
 type CaptureEvidence = typeof captureCompletedEffectFreePublicationEvidence;
 type CapturedPlan = Omit<Parameters<CaptureEvidence>[0], 'definitions' | 'control' | 'signal'> &
   Readonly<{outputLimits: Readonly<{maxWireBytes: number}>}>;
@@ -164,6 +169,12 @@ type Runtime = Readonly<{
   clientPrepareNodeValuesResultPayload(host: object, ...args: PayloadRequestArguments): unknown;
   clientPrepareNodeInferResultPayload(original: object, ...args: PayloadRequestArguments): unknown;
   clientPrepareNodeSerializedResultPayload(selection: object, generation: object, ...args: PayloadRequestArguments): unknown;
+  clientPrepareNodeEffectSourcePayload(claim: EffectPhysicalClaim, publisher: object,
+    request: object, attempt: object, authority: string, inputs: unknown, memberIndex: number,
+    artifact: unknown, source: unknown, stream: unknown, receipt: unknown, limits: unknown,
+    maxBytes: number, maxRecordBytes: number,
+    accept: (key: string, body: Uint8Array, bytes: number, bodyLimit: number, fileName: string,
+      digest: string, namespace: string, custodyNamespace: string, custody: Uint8Array) => boolean): unknown;
   clientWithNodeValuesStoredPublication(saved: object, installation: SelectedNodeJournalInstallation,
     store: object, namespace: string, observedAuthority: string, words: readonly number[],
     read: PublicationRead, current: () => boolean, maxResults: number, maxCaptureBytes: number,
@@ -333,6 +344,17 @@ export function bindNodeValuesPublicationInstallation(
     }};
   }
 
+  function writePayload(bindStorage: BindPayloadStorage, original: object, initial: Parameters<BindPayloadStorage>[1]) {
+    const payload = bindStorage(original, initial);
+    payload.saveIntent();
+    payload.reserveCapacity();
+    payload.saveReserved();
+    payload.startWriting();
+    const file = payload.allocate().acquireFile();
+    while (!file.copyNext()) { /* The same synchronous file and export loan. */ }
+    return file;
+  }
+
   function sealResultPayload({request, attempt, control}: PublisherContext, port: object,
       assertCurrent: () => undefined, commitEntered: () => boolean) {
     const enteredOutputs = new WeakSet<object>();
@@ -372,14 +394,7 @@ export function bindNodeValuesPublicationInstallation(
       signal?.throwIfAborted();
       assertCurrent();
       enteredOutputs.add(output);
-      const payload = bindStorage(selected, initial);
-      payload.saveIntent();
-      payload.reserveCapacity();
-      payload.saveReserved();
-      payload.startWriting();
-      const file = payload.allocate().acquireFile();
-      while (!file.copyNext()) { /* Stream under the same synchronous file and export loan. */ }
-      const sealed = await file.seal(limits);
+      const sealed = await writePayload(bindStorage, selected, initial).sealResult(limits);
       signal?.throwIfAborted();
       assertCurrent();
       return sealed;
@@ -456,9 +471,35 @@ export function bindNodeValuesPublicationInstallation(
         }
       }
     },
-    captureEffectResult({claim, ...operation}: PublisherContext & Readonly<{claim: EffectPhysicalClaim}>) {
+    captureEffectResult({claim, ...operation}: PublisherContext & Readonly<{
+      claim: EffectPhysicalClaim; control: FullPublicationControl;
+    }>) {
       const {port, assertCurrent} = bindPublisher(operation, claim, runtime.clientInstallNodeEffectCapturePublisher);
-      return sealResultPayload(operation, port, assertCurrent, () => false);
+      const result = sealResultPayload(operation, port, assertCurrent, () => false);
+      return Object.freeze(Object.assign(result, {
+        async source({source, artifact, inputs, memberIndex, stream, receipt, limits,
+          maxBytes, maxRecordBytes, bindStorage, signal}: EffectSourcePayload) {
+          signal?.throwIfAborted();
+          assertCurrent();
+          const {control, request, attempt} = operation;
+          let initial: Parameters<BindPayloadStorage>[1] | undefined;
+          const original = control.withNodeValuesPublisherOriginals(request, attempt, undefined,
+            (request, attempt) => control.withNodeEffectSourcePayloadOriginals(source, artifact, (source, artifact) =>
+              checked(runtime.clientPrepareNodeEffectSourcePayload(claim, port, request, attempt, authority,
+                inputs, memberIndex, artifact, source, stream, receipt, limits, maxBytes, maxRecordBytes,
+                (material, body, bytes, bodyLimit, fileName, digest, namespace, custodyNamespace, custody) => {
+                  if (namespace !== 'publication_payload' || custodyNamespace !== 'effect_source_custody') return false;
+                  initial = {material, body, bytes, bodyLimit, fileName, digest, namespace,
+                    sourceCustody: {namespace: custodyNamespace, body: custody}};
+                  return true;
+                })) as object & Readonly<{then?: never}>));
+          if (initial === undefined) throw new TypeError('InvalidClientNodeEffectSourcePayload');
+          const sealed = await writePayload(bindStorage, original, initial).sealEffectSource();
+          signal?.throwIfAborted();
+          assertCurrent();
+          return sealed;
+        },
+      }));
     },
     publisher(operation: PublisherOperation) {
       if (typeof runtime.clientCheckNodeValuesPublication !== 'function') {

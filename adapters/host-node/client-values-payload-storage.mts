@@ -18,7 +18,8 @@ export type SealedNodeValuesPayload = Readonly<{
 type Phase = 'intent' | 'capacity' | 'reserve' | 'write' | 'allocation-intent' | 'allocation-owner' | 'own' | 'seal';
 type Capacity = Readonly<{maxBytes: bigint; maxObjects: bigint; maxReservations: bigint}>;
 type Initial = Readonly<{material: string; namespace: 'publication_payload'; body: Uint8Array; bytes: number;
-  bodyLimit: number; fileName: string; digest: string}>;
+  bodyLimit: number; fileName: string; digest: string;
+  sourceCustody?: Readonly<{namespace: 'effect_source_custody'; body: Uint8Array}>}>;
 type Runtime = Readonly<{
   clientVisitNodeValuesPayloadReservation(original: object, revision: number, body: Uint8Array,
     absent: boolean, words: number[], visit: (namespace: string, key: string, successor: number[]) => boolean): unknown;
@@ -36,6 +37,8 @@ type Runtime = Readonly<{
     visit: (stage: string, object: string) => boolean): unknown;
   clientBindNodeValuesResultPayload(original: object, body: Uint8Array, revision: number, words: number[],
     size: number, digest: string, maxWireBytes: number, maxNodes: number, maxDepth: number): unknown;
+  clientConfirmNodeEffectSourcePayload(original: object, body: Uint8Array, revision: number, words: number[],
+    size: number, digest: string): unknown;
 }>;
 
 function fail(): never {
@@ -70,7 +73,7 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
     return undefined;
   }
   return (original: object, initial: Initial) => {
-    const {material, namespace, body, bytes, bodyLimit, fileName, digest} = initial;
+    const {material, namespace, body, bytes, bodyLimit, fileName, digest, sourceCustody} = initial;
     const initialRecord = Uint8Array.from(body);
     if (namespace !== 'publication_payload' || !/^sha256:[0-9a-f]{64}$/u.test(material) ||
         !Number.isSafeInteger(bytes) || bytes <= 0 ||
@@ -79,6 +82,9 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
         !/^sha256:[0-9a-f]{64}$/u.test(digest)) return fail();
     const key = Object.freeze({namespace, key: material});
     const reservation = key;
+    const source = sourceCustody === undefined ? undefined : {
+      key: {namespace: sourceCustody.namespace, key: material}, body: sourceCustody.body,
+    };
     const attempted = new Set<Phase>();
     function read(rows: ReadRows, point: Key): Row {
       const target = {kind: 'key' as const, key: point};
@@ -217,6 +223,18 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
       });
       const identity = file.stage(names.stage);
       let copying = false, done = false, failed = false, finalizing = false;
+      async function seal<Binding>(confirm: (row: Row, physical: SealedFile) => Binding) {
+        if (!done || failed || finalizing) return fail();
+        current();
+        finalizing = true;
+        const physical = await file.finalize(names.object, digest);
+        current();
+        const row = advance('seal', undefined, physical);
+        physical.assertCurrent();
+        const binding = confirm(row, physical);
+        physical.assertCurrent();
+        return Object.freeze({material, point: key, name: names.object, row, physical, binding});
+      }
       return Object.freeze({
         identity,
         copyNext() {
@@ -256,20 +274,20 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
             throw primary;
           }
         },
-        async seal(limits: WireLimits): Promise<SealedNodeValuesPayload> {
-          if (!done || failed || finalizing) return fail();
-          current();
-          finalizing = true;
-          const physical = await file.finalize(names.object, digest);
-          current();
-          const row = advance('seal', undefined, physical);
-          physical.assertCurrent();
-          const binding = checked(runtime.clientBindNodeValuesResultPayload(original, row.body,
-            physicalRevision(row.revision), identityWords(physical), Number(physical.size), physical.digest,
-            limits.maxWireBytes, limits.maxNodes, limits.maxDepth));
-          if (typeof binding !== 'object' || binding === null) return fail();
-          physical.assertCurrent();
-          return Object.freeze({material, point: key, name: names.object, row, physical, binding});
+        sealResult(limits: WireLimits): Promise<SealedNodeValuesPayload> {
+          return seal((row, physical) => {
+            const binding = checked(runtime.clientBindNodeValuesResultPayload(original, row.body,
+              physicalRevision(row.revision), identityWords(physical), Number(physical.size), physical.digest,
+              limits.maxWireBytes, limits.maxNodes, limits.maxDepth));
+            if (typeof binding !== 'object' || binding === null) return fail();
+            return binding;
+          });
+        },
+        sealEffectSource() {
+          return seal((row, physical) => {
+            checked(runtime.clientConfirmNodeEffectSourcePayload(original, row.body,
+              physicalRevision(row.revision), identityWords(physical), Number(physical.size), physical.digest));
+          });
         },
       });
     }
@@ -284,8 +302,12 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
         return Object.freeze({name, identity: area.confirmed(), acquireFile: () => acquireFile(area, acquired.row)});
       },
       saveIntent() {
-        commit('intent', rows => rows.insert(key, initialRecord), (rows, revision) => {
-          if (!rows.matchExact([{key, revision, body: initialRecord}])) return fail();
+        commit('intent', rows => {
+          const payload = {key, revision: rows.insert(key, initialRecord), body: initialRecord};
+          return source === undefined
+            ? [payload] : [payload, {...source, revision: rows.insert(source.key, source.body)}];
+        }, (rows, staged) => {
+          if (!rows.matchExact(staged)) return fail();
         });
       },
       reserveCapacity() {

@@ -977,6 +977,12 @@ function publicationControl(moon: RuntimeBindings) {
         limits.maxDepth,
       )));
     },
+    withNodeEffectSourcePayloadOriginals<Value extends SynchronousRuntimeData>(source: unknown, artifact: unknown,
+        use: (source: unknown, artifact: unknown) => Value): Value {
+      const local = localEffectArtifactTokens.get(artifact as object);
+      if (local === undefined) throw new TypeError('Foreign local Effect source artifact');
+      return use(effectSourceToken(source), local);
+    },
     withEffectCheckpointReview<Value extends SynchronousRuntimeData>(review: unknown,
         use: (original: unknown) => Value): Value {
       return use(evidenceToken(review));

@@ -1,20 +1,26 @@
 ///|
-/// Fix physical Source custody to the exact checked member and completed
-/// local export. Generic Store payload metadata alone cannot establish that
-/// this Result belongs to the original Run or Effect occurrence.
-pub fn client_effect_source_payload_binding(
+priv struct ClientEffectSourcePayloadFacts {
+  logical : String
+  schema : String
+  rows : Int64
+  definition : String
+  ordering : String
+  digest : String
+  bytes : Int32
+}
+
+///|
+fn client_effect_source_payload_facts(
   materials : ClientEffectRunMaterials,
   inputs : @strategy.CapturedEffectInputs,
   member_index : Int32,
   artifact : ClientEffectLocalResultArtifact,
   source : @publication.CapturedEffectSourceArtifact,
-  request : @payload.PublicationPayloadRequest,
-) -> Result[(String, Int32), ClientEffectSourceArtifactIssue] {
+) -> Result[ClientEffectSourcePayloadFacts, ClientEffectSourceArtifactIssue] {
   let owner = materials.prepared
   if !physical_equal(materials.compilation.owner, owner) ||
     !physical_equal(materials.compilation, materials.allowed.compilation) ||
     !@strategy.captured_effect_inputs_match_computation(inputs, owner.graph) ||
-    !client_effect_local_artifact_matches_inputs(artifact, inputs) ||
     !client_effect_local_artifact_matches_member(artifact, inputs, member_index) {
     return Err(ForeignInput)
   }
@@ -34,45 +40,178 @@ pub fn client_effect_source_payload_binding(
     Some(invocation) {
     return Err(ForeignInvocation)
   }
-  guard artifact.source is ResultSource(_, definition) &&
-    @strategy.captured_effect_input_at(inputs, member_index) is Some(input) &&
-    @syntax.effect_header_at(
+  guard @syntax.effect_header_at(
       @checked.effect_program_static_headers(owner.candidate),
       member_index,
     )
-    is Some(header) else {
-    return Err(ForeignInput)
-  }
-  let name = @execution.managed_result_occurrence_name(
-    @strategy.captured_effect_input_occurrence(input),
-  )
-  if @syntax.effect_header_id(header) !=
-    @publication.captured_effect_source_effect_id(source) ||
-    !@publication.captured_effect_source_matches_result_facts(
-      source,
-      artifact.artifact,
-      name,
-    ) ||
-    !client_effect_local_result_definition_matches(
-      definition,
+    is Some(header) &&
+    @syntax.effect_header_id(header) ==
+    @publication.captured_effect_source_effect_id(source) &&
+    client_effect_local_member_source_matches(
       owner,
-      @strategy.captured_effect_input_stage(input),
-      name,
-    ) ||
-    @payload.publication_payload_request_store_authority(request) !=
-    @publication.captured_effect_source_store_authority_cid(source) ||
-    @payload.publication_payload_request_result_definition(request) !=
-    definition.cid ||
-    @payload.publication_payload_request_ordering_evidence(request) !=
-    @publication.publication_contract_identity(
-      @publication.result_ordering_evidence_contract(artifact.evidence),
-    ) ||
-    @payload.publication_payload_request_logical_relation(request) != logical ||
-    @payload.publication_payload_request_schema(request) != schema ||
-    @payload.publication_payload_request_row_count(request) != rows ||
-    artifact.physical_bytes.to_int64() >
-    @payload.publication_payload_request_max_bytes(request) {
+      inputs,
+      member_index,
+      artifact.invocation,
+      artifact,
+      source,
+    ) else {
     return Err(ForeignInput)
   }
-  Ok((artifact.physical_cid, artifact.physical_bytes))
+  Ok({
+    logical,
+    schema,
+    rows,
+    definition: client_effect_local_artifact_definition_cid(artifact),
+    ordering: @publication.publication_contract_identity(
+      @publication.result_ordering_evidence_contract(artifact.evidence),
+    ),
+    digest: artifact.physical_cid,
+    bytes: artifact.physical_bytes,
+  })
+}
+
+///|
+/// Fix physical Source custody to the exact checked member and completed
+/// local export. Generic Store payload metadata alone cannot establish that
+/// this Result belongs to the original Run or Effect occurrence.
+pub fn client_effect_source_payload_binding(
+  materials : ClientEffectRunMaterials,
+  inputs : @strategy.CapturedEffectInputs,
+  member_index : Int32,
+  artifact : ClientEffectLocalResultArtifact,
+  source : @publication.CapturedEffectSourceArtifact,
+  request : @payload.PublicationPayloadRequest,
+) -> Result[(String, Int32), ClientEffectSourceArtifactIssue] {
+  client_effect_source_payload_facts(
+    materials, inputs, member_index, artifact, source,
+  ).bind(facts => {
+    guard artifact.source is ResultSource(_, _) else {
+      return Err(ForeignInput)
+    }
+    if @payload.publication_payload_request_store_authority(request) !=
+      @publication.captured_effect_source_store_authority_cid(source) ||
+      @payload.publication_payload_request_result_definition(request) !=
+      facts.definition ||
+      @payload.publication_payload_request_ordering_evidence(request) !=
+      facts.ordering ||
+      @payload.publication_payload_request_logical_relation(request) !=
+      facts.logical ||
+      @payload.publication_payload_request_schema(request) != facts.schema ||
+      @payload.publication_payload_request_row_count(request) != facts.rows ||
+      facts.bytes.to_int64() >
+      @payload.publication_payload_request_max_bytes(request) {
+      return Err(ForeignInput)
+    }
+    Ok((facts.digest, facts.bytes))
+  })
+}
+
+///|
+pub(all) enum ClientEffectSourcePayloadIssue {
+  MissingPhysicalClaim
+  Source(ClientEffectSourceArtifactIssue)
+  Payload(@payload.PublicationPayloadIssue)
+  Custody(@publication.PublicationContractIssue)
+  Replay(PublicationOutputExportIssue)
+}
+
+///|
+pub(all) struct ClientEffectSourcePayload {
+  request : @payload.PublicationPayloadRequest
+  digest : String
+  custody : ClientJournalPhysicalMutation
+  replay : () -> Result[PublicationOutputReplay, ClientEffectSourcePayloadIssue]
+}
+
+///|
+/// Select the checked Effect input of the same claimed Run. Its replay and
+/// custody use the original ordered rows and the Store's payload records.
+pub fn ClientLocalNodeValuesStartStep::prepare_effect_source_payload(
+  self : Self,
+  inputs : @strategy.CapturedEffectInputs,
+  member_index : Int32,
+  artifact : ClientEffectLocalResultArtifact,
+  source : @publication.CapturedEffectSourceArtifact,
+  stream : @execution.CompletedOutputExport,
+  receipt : @execution.CompletedRelationExportReceipt,
+  limits : PublicationOutputExportLimits,
+  attempt : String,
+  max_payload_bytes : Int32,
+  max_record_bytes : Int32,
+) -> Result[ClientEffectSourcePayload, ClientEffectSourcePayloadIssue] {
+  guard self.physical && self.pending.companion is Effect(materials) else {
+    return Err(MissingPhysicalClaim)
+  }
+  let facts = match
+    client_effect_source_payload_facts(
+      materials, inputs, member_index, artifact, source,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Source(issue))
+  }
+  let authority = self.pending.publication.authority_cid
+  let (digest, bytes, _, _) = @execution.output_stream_identity(
+    @execution.completed_relation_export_content(receipt),
+  )
+  if authority !=
+    @publication.captured_effect_source_store_authority_cid(source) ||
+    digest != facts.digest ||
+    bytes != facts.bytes ||
+    bytes < 1 ||
+    bytes > max_payload_bytes {
+    return Err(Source(ForeignInput))
+  }
+  let material = @publication.captured_effect_source_holding_cid(source)
+  let request = match
+    @payload.prepare_publication_payload_request(
+      authority,
+      attempt,
+      material,
+      facts.definition,
+      facts.logical,
+      facts.schema,
+      facts.ordering,
+      @execution.ordered_rows_canonical_contract_cid(),
+      bytes.to_int64(),
+      facts.rows,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Payload(issue))
+  }
+  let request_wire = match @payload.publication_payload_request_json(request) {
+    Ok(value) => value
+    Err(issue) => return Err(Payload(issue))
+  }
+  let custody = match
+    @publication.native_effect_source_custody_record_json(
+      materials.run_definition,
+      source,
+      request_wire,
+      authority,
+      digest,
+      bytes.to_int64(),
+      false,
+      max_record_bytes,
+    ) {
+    Ok(value) => @utf8.encode(value)
+    Err(issue) => return Err(Custody(issue))
+  }
+  Ok({
+    request,
+    digest,
+    custody: {
+      target: { namespace_name: "effect_source_custody", key: material, },
+      expected_revision: None,
+      body: custody,
+    },
+    replay: () => {
+      replay_completed_publication_relation(
+        stream,
+        receipt,
+        limits.values,
+        limits.payload_wire,
+        limits.max_batch_bytes,
+      ).map_err(issue => Replay(issue))
+    },
+  })
 }
