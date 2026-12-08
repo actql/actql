@@ -49,9 +49,6 @@ type CommonRunPlanBindings = Readonly<{
   clientProgramCheckCompiledRunDefinition(compiled: unknown, definition: unknown): boolean;
   clientProgramCheckLogicalMapBinding(map: unknown, plan: unknown, maxBytes: number,
     maxNodes: number, maxDepth: number): unknown;
-  clientProgramCompileLocalEffects(prepared: unknown): unknown;
-  clientProgramCompileLocalTasks(prepared: unknown): unknown;
-  clientProgramCompileLocalValues(prepared: unknown): unknown;
   clientProgramCompiledRunMatches(value: unknown, prepared: unknown): boolean;
   clientProgramCompiledRunStaticPlanView(compiled: unknown, original: unknown, maxBytes: number,
     maxNodes: number, maxDepth: number): unknown;
@@ -64,18 +61,12 @@ type CommonRunPlanBindings = Readonly<{
     acceptedAt: string, maxBytes: number, maxNodes: number, maxDepth: number): unknown;
   clientProgramDefinitionCid(prepared: unknown): string;
   clientProgramEffectDefinitionCid(value: unknown): string;
-  clientProgramEffectfulStaticPlanView(prepared: unknown, compiled: unknown, maxBytes: number,
-    maxNodes: number, maxDepth: number): unknown;
   clientProgramObserveOriginalDispatchFailure(original: unknown, host: unknown): unknown;
   clientProgramOriginalExplanationFactsWire(original: unknown): unknown;
   clientProgramOriginalExplanationPlanWire(original: unknown): unknown;
   clientProgramPrepareLogicalObservation(run: unknown, prepared: unknown, compiled: unknown,
     definition: unknown, bytes: number, nodes: number, depth: number): unknown;
   clientProgramReturnOriginalExplanationCapture(original: unknown): unknown;
-  clientProgramTaskStaticPlanView(prepared: unknown, compiled: unknown, maxBytes: number,
-    maxNodes: number, maxDepth: number): unknown;
-  clientProgramValuesStaticPlanView(prepared: unknown, compiled: unknown, maxBytes: number,
-    maxNodes: number, maxDepth: number): unknown;
   strategyPublicationContractIdentity(contract: unknown): string;
   strategyPublicationContractJson(contract: unknown): string;
 }>;
@@ -114,31 +105,6 @@ export function createRunPlanControls(moon: CommonRunPlanBindings, {
         JSON.stringify(ref), JSON.stringify(state), snapshotCid,
         limits.maxWireBytes, limits.maxNodes, limits.maxDepth, debugParkWire),
       'RunHostInspectRejected') as string;
-    },
-    readCheckedClientStaticPlan(checkedProgram: unknown, kind: string, limits: Limits) {
-      if (!['values', 'tasks', 'effects'].includes(kind) ||
-          !Number.isSafeInteger(limits?.maxWireBytes) || limits.maxWireBytes < 1 ||
-          !Number.isSafeInteger(limits?.maxNodes) || limits.maxNodes < 1 ||
-          !Number.isSafeInteger(limits?.maxDepth) || limits.maxDepth < 1) {
-        throw new TypeError('InvalidClientStaticPlanRequest');
-      }
-      const compile = kind === 'effects' ? moon.clientProgramCompileLocalEffects
-        : kind === 'values' ? moon.clientProgramCompileLocalValues
-          : moon.clientProgramCompileLocalTasks;
-      const project = kind === 'effects' ? moon.clientProgramEffectfulStaticPlanView
-        : kind === 'values' ? moon.clientProgramValuesStaticPlanView
-          : moon.clientProgramTaskStaticPlanView;
-      if (typeof compile !== 'function' || typeof project !== 'function') {
-        throw Object.assign(new Error('ClientOperationUnavailable'),
-          {code: 'ClientOperationUnavailable'});
-      }
-      // Compile the original checked owner only. In particular, do not issue
-      // an allowed Run, allocate a request identity or open an execution.
-      const compiled = compiledRunResult(compile(checkedProgram),
-        'RunHostCompilationRejected');
-      return compiledRunResult(project(checkedProgram, compiled,
-        limits.maxWireBytes, limits.maxNodes, limits.maxDepth),
-      'RunHostStaticPlanRejected');
     },
     prepareClientLogicalObservation(run: unknown, executionOwner: ExecutionOwner | undefined,
       definition: unknown, limits: Limits) {
