@@ -246,12 +246,13 @@ test('funded Source text decoder keeps the original failed close pending until t
 test('installed Source profile preserves identity and loading below and at 8 MiB', async t => {
   const root = await directory(t);
   const path = join(root, 'profile.json');
+  const moon = await import('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
   const input = await profile();
   const expectedIdentity = identity([input, physicalTarget]);
   for (const bytes of [Buffer.byteLength(JSON.stringify(input)), byteLimit - 1, byteLimit]) {
     await writePadded(path, input, bytes);
     assert.equal(await installedSourceIdentity(path), expectedIdentity);
-    const adapter = await loadInstalledSource(path, {root, principalId: 'source-bounds', moon: {}});
+    const adapter = await loadInstalledSource(path, {root, principalId: 'source-bounds', moon});
     try {
       assert.equal(adapter.environmentWire, input.checkEnvironmentWire);
       assert.equal(adapter.sourceAccess.resource, '/unopened.duckdb');

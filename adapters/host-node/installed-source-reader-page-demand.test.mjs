@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {fixtureCommonRuntime} from '../host-common/fixtures/credential-http.fixture.mjs';
 import {readFileSync} from 'node:fs';
 import {types as nodeTypes} from 'node:util';
 import {parse} from 'acorn';
@@ -46,7 +47,7 @@ function serviceFixture(){
   const policy=Object.fromEntries(installedJsonSourceReaderProfileLimitNames.map(name=>[name,1000]));
   const limits={...Object.fromEntries([...installedJsonSourceReaderLimitNames,'maxSecretBytes'].map(name=>[name,100])),
     maxPages:3,maxResponseBytes:256,maxRows:2,maxTotalRows:4,maxNodes:64,maxDepth:6,maxCursorBytes:32};
-  const moon={clientProgramInstalledSourceReaderPolicy:()=>[1000,1000,100],
+  const moon={...fixtureCommonRuntime,clientProgramInstalledSourceReaderPolicy:()=>[1000,1000,100],
     clientProgramInstalledJsonSourceReaderProfile:()=>installedJsonSourceReaderProfileLimitNames.map(name=>policy[name]),
     clientProgramInstalledJsonSourceReaderCapacity(actual,columns,secret){
       assert.deepEqual(actual,installedJsonSourceReaderLimitNames.map(name=>limits[name]));

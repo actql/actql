@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import {fixtureHttpCredential} from '../host-common/fixtures/credential-http.fixture.mjs';
 import test from 'node:test';
 import {pathToFileURL} from 'node:url';
 import {runtimeField, runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
 import {restSourcePageReader} from './rest-source-page.mjs';
-import {createInstalledCredentialSourceReader} from './installed-credential-source-reader.mjs';
+import {createInstalledCredentialSourceReader} from './fixtures/installed-source-reader.fixture.mjs';
 import {captureRestSourceRead, restSourcePageRequest, restSourceReadConstructionUnits,
   restSourceRequestConstructionUnits} from './rest-source-request.mjs';
 import {requestTarget} from '../host-common/http-exchange.mjs';
@@ -347,7 +348,7 @@ test('REST transform refusal keeps the shared original response charge and first
   const charge = Object.freeze({}), site = Object.freeze({});
   const authorization = Object.freeze({grant: {}, useId: 'original', scope: Object.freeze({operation: 'read'})});
   let sends = 0, charges = 0, consumes = 0, closes = 0;
-  const acquisition = Object.freeze({credential: Object.freeze({}), close() {
+  const acquisition = Object.freeze({credential: fixtureHttpCredential, close() {
     assert.equal(this, acquisition);closes++;return 'closed';
   }});
   const originalSite = Object.freeze({site, referenceCurrent() {return true;},

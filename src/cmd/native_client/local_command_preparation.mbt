@@ -365,6 +365,9 @@ fn LocalCommandPreparationOriginal::acquire(
 }
 
 ///|
+extern "C" fn command_uses_standard_memory() -> Int32 = "actql_bootstrap_command_uses_standard_memory"
+
+///|
 // Called only after the bounded original Command parse returns successfully.
 // Help, version and parse failure must never construct this physical original.
 fn LocalCommandPreparationOriginal::acquire_physical_read(
@@ -396,9 +399,12 @@ fn LocalCommandPreparationOriginal::acquire_physical_read(
         read_budget.read_execution,
       ]).map_err(issue => CommandNativeStorage(issue)),
     )
-    let read_domain_bytes = command_preparation_option(
-      local_command_domain_bytes(initial_pool),
-    )
+    let standard_memory = command_uses_standard_memory() == 1
+    let read_domain_bytes = if standard_memory {
+      profile.read_domain_bytes
+    } else {
+      command_preparation_option(local_command_domain_bytes(initial_pool))
+    }
     let initial_domains = if remote_budget is Some(_) {
       read_domain_bytes
     } else {
@@ -409,9 +415,14 @@ fn LocalCommandPreparationOriginal::acquire_physical_read(
         ),
       )
     }
-    let (arena_bytes, selected_control_bytes) = command_preparation_option(
-      local_command_backing_layout(initial_domains),
-    )
+    // The standard provider uses the complete declared limit for accounting.
+    // No amount sized by that limit is allocated at startup.
+    let (arena_bytes, selected_control_bytes) = if standard_memory &&
+      remote_budget is None {
+      (profile.arena_bytes, profile.control_bytes)
+    } else {
+      command_preparation_option(local_command_backing_layout(initial_domains))
+    }
     if read_domain_bytes > profile.read_domain_bytes ||
       arena_bytes > profile.arena_bytes {
       return Err(CommandInvalidProfile)
@@ -458,7 +469,7 @@ fn LocalCommandPreparationOriginal::acquire_physical_read(
         scope,
         read_domain_bytes,
         profile.read_domain_limits,
-        initial_window=Some(initial_pool),
+        initial_window=if standard_memory { None } else { Some(initial_pool) },
       )
       .map_err(issue => CommandDomain(issue)),
     )

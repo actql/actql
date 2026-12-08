@@ -4,11 +4,19 @@ package "actql/actql/connectors/github/read"
 import {
   "actql/actql/connector_io",
   "actql/actql/connector_read",
+  "actql/actql/connector_sdk",
   "actql/actql/connectors/github/catalog",
   "moonbitlang/core/json",
 }
 
 // Values
+pub const ACQUISITION_PROFILE : String = "actql-installed-github-source/0.1"
+
+pub const ACQUISITION_REVISION : String = "github/0.1"
+
+pub fn[A] acquisition_bundle((@connector_sdk.CapabilityRegistry, @connector_sdk.CapabilityRegistration) -> A) -> @connector_sdk.ProfileBundle[A, Unit, Unit]
+
+pub let acquisition_response_headers : Array[String]
 
 // Errors
 

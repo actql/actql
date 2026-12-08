@@ -43,7 +43,8 @@ type ControlConstruction = Control & Readonly<{grant?: Control}>;
 type DriverOptions = Readonly<{moon: unknown; site: unknown; authorization: unknown; connection: string; origin: string;
   portalId: string; connectorId: string; siteBindingCid: string; generationCid: string;
   installedFor(member: Member): Installed | undefined; metadataResources: object; requestLimits: object; readLimits: object;
-  writeLimits: object; maxRows: number; maxMembers: number; maxRecoveryBytes: number; requestRecheckCapacity: unknown}>;
+  writeLimits: object; maxRows: number; maxMembers: number; maxRecoveryBytes: number; requestRecheckCapacity: unknown;
+  requestValidation?: Parameters<typeof createHubSpotUpdateObservationAdapter>[0]['requestValidation']}>;
 type WritePolicy = Parameters<typeof projectHubSpotRecordWriteObservation>[0]['limits'] & Readonly<{maxRequestBytes: number}>;
 type CurrentFrame = Readonly<{original: Installed; member: Member; runInvocationCid: string; dispatchRequestCid: string;
   controlConstruction?: ControlConstruction}>;
@@ -96,7 +97,7 @@ const capture = <Name extends string,>(receiver: unknown, names: readonly Name[]
 
 export function hubspotUpdateDriver({moon, site, authorization, connection, origin, portalId, connectorId,
   siteBindingCid, generationCid, installedFor, metadataResources, requestLimits, readLimits, writeLimits,
-  maxRows, maxMembers, maxRecoveryBytes, requestRecheckCapacity}: DriverOptions) {
+  maxRows, maxMembers, maxRecoveryBytes, requestRecheckCapacity, requestValidation}: DriverOptions) {
   if (typeof connection !== 'string' || !connection || !isCid(siteBindingCid) || !isCid(generationCid) ||
       !positive(maxRows) || maxRows > 100 || !positive(maxMembers) || !positive(maxRecoveryBytes) ||
       typeof installedFor !== 'function' || !metadataResources || nodeTypes.isProxy(metadataResources)) {
@@ -128,7 +129,7 @@ export function hubspotUpdateDriver({moon, site, authorization, connection, orig
   if (!positive(maxProperties)) fail('InvalidHubSpotUpdateDriver');
   const requests = createHubSpotUpdateRequestAdapter({moon, origin, portalId, connectorId, installedFor, limits: requestLimits});
   const observations = createHubSpotUpdateObservationAdapter({moon, portalId, installedFor, requests,
-    limits: readLimits, maxRows});
+    limits: readLimits, maxRows, requestValidation});
   const targetReadLimits = Object.freeze(Object.fromEntries(
     ['maxColumns', 'maxRequestBytes', 'maxRequestNodes', 'maxRequestDepth'].map(name =>
       [name, Object.getOwnPropertyDescriptor(readLimits, name)?.value])));

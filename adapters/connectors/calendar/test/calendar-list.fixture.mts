@@ -20,7 +20,7 @@ import {readFileSync} from 'node:fs';
 // own canonical Common namespace; normal CI prepares this same checkout.
 const {rowSourceCheckEnvironment}: Pick<typeof import('../../../host-node/installed-row-source.mjs'), 'rowSourceCheckEnvironment'>=await import(process.env.ACTQL_TEST_SOURCE_ADAPTER_MODULE ??
   new URL('../../../host-node/installed-row-source.mjs',import.meta.url).href);
-import {createInstalledCredentialSourceReader} from '../../../host-node/installed-credential-source-reader.mjs';
+import {createInstalledCredentialSourceReader} from '../../../host-node/fixtures/installed-source-reader.fixture.mjs';
 import {callHttpsCredentialResource,openHttpsCredentialBinding,closeHttpsCredentialBinding} from '../../../site-node/https-credential-resource.mjs';
 import {openSqliteCredentialJournal} from '../../../site-node/sqlite-credential-journal.mjs';
 import {signRemoteCredentialGrant} from '../../../site-node/remote-credential-signature.mjs';

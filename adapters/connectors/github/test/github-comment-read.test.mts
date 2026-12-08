@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type {TestContext} from 'node:test';
-import {callHttpsCredentialResource, withHttpsCredentialRunResponseOriginal} from
+import {callHttpsCredentialResource} from
   '../../../site-node/https-credential-resource.mjs';
 import {openGitHubReadFixture} from './github-read.fixture.mjs';
 
@@ -110,22 +110,23 @@ test('comment read retains the original dependent Unknown use without resend or 
   assert.equal(uses.find(use => use.useId === 'read-0-1')!.outcome, 'unknown');
 });
 
-test('comment read cannot disclose after a prior enumeration body changes during the next physical response', async t => {
+test('a changed enumeration copy cannot change the original comment source rows', async t => {
   const context = await setup(t, world());
-  const responses: Response[] = [];
-  let disclosed = 0;
-  const error = await failed(context.read({callResource: async (request: Request) => {
+  let original: Response, copy: Buffer, requests = 0;
+  const delivered: unknown[] = [];
+  const result = await context.read({callResource: async (request: Request) => {
     const response = await callHttpsCredentialResource(request);
-    responses.push(response);
-    if (responses.length === 2) responses[0].body[0] ^= 1;
+    if (++requests === 1) { original = response; copy = response.body; }
+    if (requests === 2) {
+      copy!.fill(0);
+      assert.notDeepEqual(copy, original!.body);
+    }
     return response;
-  }, consumePage: () => { disclosed++; }}));
-  assert.equal(error.code, 'RemoteCredentialRunResponseChanged');
-  assert.equal(disclosed, 0);
-  assert.equal(context.fixture.seen().length, 2);
-  responses[0].body[0] ^= 1;
-  assert.throws(() => withHttpsCredentialRunResponseOriginal(responses[0],
-    context.credential.control, context.journal, () => {}), {code: 'RemoteCredentialRunResponseChanged'});
+  }, consumePage: rows => { delivered.push(...rows); }});
+  assert.deepEqual(result.rows, [row('9007199254740993', '7', {author: ' é ', body: '  é\n é  '}),
+    row('2', '7'), row('9223372036854775807', '8')]);
+  assert.deepEqual(delivered, result.rows);
+  assert.equal(context.fixture.seen().length, 5);
 });
 
 

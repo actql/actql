@@ -31,6 +31,7 @@ LOCAL_ENTRY = 'src/cmd/native_client'
 BUNDLE_ENTRY = 'src/cmd/native_runtime_bundle'
 SCOPED_READ_RECIPE = ROOT / 'packages/python-local-runtime/native/pre-root/prepare_scoped_read.py'
 LOCAL_PROVIDER_HEADERS = ('owned_capacity.h', 'scoped_read.h')
+LOCAL_MEMORY_DEFINE = 'ACTQL_NATIVE_COMMAND_STANDARD_MEMORY'
 scoped_read_spec = importlib.util.spec_from_file_location('remote_scoped_source', SCOPED_READ_RECIPE)
 assert scoped_read_spec is not None and scoped_read_spec.loader is not None
 scoped_read_source = importlib.util.module_from_spec(scoped_read_spec)
@@ -399,6 +400,9 @@ def commands_for(output: str, moon_home: Path, emission: Path, allocator: Path,
         parts = [p.replace('$MOON_HOME', str(moon_home)) for p in parts]
         if any('$' in p for p in parts):
             raise ValueError('Unresolved build placeholder')
+        if any(p.split('=', 1)[0] in (LOCAL_MEMORY_DEFINE, '-D' + LOCAL_MEMORY_DEFINE,
+                                      '-U' + LOCAL_MEMORY_DEFINE) for p in parts):
+            raise ValueError('Ordinary CLI memory must be selected by the producer')
         parts = selected_path_arguments(parts, emission,
                     tuple(p for p in (cc_driver, ar_driver) if p is not None))
         archive_files = None
@@ -497,13 +501,16 @@ def commands_for(output: str, moon_home: Path, emission: Path, allocator: Path,
                 if not under(resolved, ROOT / 'src'):
                     raise ValueError('Foreign FFI source')
                 if standard_runtime:
-                    # Only checked-in FFI uses the existing Read provider. Its
-                    # public headers are staged away from copied MoonBit headers.
+                    # The FFI keeps the Read component ABI with ordinary memory.
+                    # Its headers are staged apart from the MoonBit originals.
                     provider_arguments = ['-I' + str(allocator / 'provider-include'),
                         '-DACTQL_SCOPED_READ_ALLOCATOR', '-DACTQL_RUNTIME_MANAGED_VALUES=1']
                 if resolved.resolve() == (ROOT / 'src/platform_native/host_bootstrap/bootstrap_stub.c').resolve():
                     providers += 1
-                    parts.append('-DACTQL_SCOPED_READ_PROVIDER="' + str(allocator / 'owned_capacity.c') + '"')
+                    if standard_runtime:
+                        parts.append('-D' + LOCAL_MEMORY_DEFINE)
+                    else:
+                        parts.append('-DACTQL_SCOPED_READ_PROVIDER="' + str(allocator / 'owned_capacity.c') + '"')
                 if entry in (ENTRY, BUNDLE_ENTRY) and resolved.resolve() == (ROOT / entry / 'initial_control_stub.c').resolve():
                     if not valid_resident_pin:
                         raise ValueError('Exact ' + control_label + ' source and owned initial-control header required')

@@ -4,7 +4,7 @@ import test from 'node:test';
 import {readFile,writeFile} from 'node:fs/promises';
 import {createPublicKey} from 'node:crypto';
 import {checkInstalledSlackSourceProfile,installedSlackSourceIdentityParts,loadInstalledSlackSource} from '../host/installed-slack-source.mjs';
-import {createInstalledCredentialSourceReader} from '../../../host-node/installed-credential-source-reader.mjs';
+import {createInstalledCredentialSourceReader} from '../../../host-node/fixtures/installed-source-reader.fixture.mjs';
 import {installedSlackFixture,assertRetiredSlackCapture} from './installed-slack.fixture.mjs';
 import type {InstalledSlackQueryCapture, InstalledSlackFailure} from './installed-slack-channels.fixture.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';

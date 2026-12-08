@@ -15,6 +15,7 @@ export type ConnectorDeclarations = {
   node?: NodeContribution;
   host?: {installation: JsonObject};
   builtinSource?: BuiltinSourceDeclaration;
+  portableAcquisitionPackage?: string;
 };
 export type ConnectorManifestEntry = ConnectorDeclarations & {name: string; path: string};
 
@@ -84,7 +85,16 @@ export function readConnectorBundle(path: string): ConnectorDeclarations {
       result.node = {module: entry.module, export: entry.export};
     }
   }
-  let source = nodeRole(value.acquisition, 'source', path);
+  let acquisition = value.acquisition;
+  if (record(acquisition) && Object.hasOwn(acquisition, 'moonbitPackage')) {
+    const {moonbitPackage, ...node} = acquisition;
+    if (!identifier(moonbitPackage) || !record(node.node) || node.node.kind === 'built-in') {
+      throw new Error(`Invalid portable Source package: ${path}`);
+    }
+    result.portableAcquisitionPackage = moonbitPackage;
+    acquisition = node;
+  }
+  let source = nodeRole(acquisition, 'source', path);
   const effect = effectRole(value.effect, path);
   if (source?.kind === 'built-in') {
     result.builtinSource = builtinSource(source, path);

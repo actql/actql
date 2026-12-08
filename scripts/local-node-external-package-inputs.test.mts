@@ -22,6 +22,7 @@ import {builtinSourceInstallationModule, localNodePackageInputs,
 import {buildLocalNodeAdapters, inspectExternalLocalNodeAdapterGraph} from './build-local-node-adapters.mjs';
 import {buildExternalLocalNodeRuntime} from './build-runtime-packages.mjs';
 import {ownHttpRequest} from '../adapters/host-common/http-exchange.mjs';
+import {fixtureHttpValidation} from '../adapters/host-common/fixtures/credential-http.fixture.mjs';
 import {receive} from '../adapters/site-node/https-credential-response.mjs';
 import {prepareInstalledStandardCreatePlanRecipe, prepareInstalledEffectManagedPlan}
   from '../adapters/host-node/installed-effect-plan.mjs';
@@ -277,10 +278,10 @@ async function externalFixtureLoader(role: string, ports: FakeModule): Promise<(
 }
 
 // Source component only: actual standard driver/composer/Plan functions with
-// explicit typed Core ports. No Resource, Common ABI or ordinary acceptance.
+// explicit typed Core ports and the compiled Common HTTP policy. No Resource or ordinary acceptance.
 async function assertExternalStandardPlan(options: {write: {operation: string}; providerMoon: StandardPlan['providerMoon']}, profile: object) {
   const {deriveInstalledRowWrite} = await import('../adapters/host-node/installed-row-effect-standard-write.mjs');
-  const standard = deriveInstalledRowWrite(options.write, 'external_effect');
+  const standard = deriveInstalledRowWrite(options.write, 'external_effect', fixtureHttpValidation);
   const quantities = Array.from({length:5},()=>Object.freeze({}));
   const capture = Object.freeze({}), request = Object.freeze({}), write = Object.freeze({});
   const originalPlan = Object.freeze({}), demand = Object.freeze({});
@@ -516,7 +517,7 @@ test('external read fixture retains its bound managed reader and original page p
   for (const pageIndex of [0, 1]) {
     const request = pages.fetchPage({pageIndex});
     assert.deepEqual(request, {method: 'GET', path: '/records', query: [['page', String(pageIndex)]]});
-    assert.equal(ownHttpRequest(request).target, `/records?page=${pageIndex}`);
+    assert.equal(ownHttpRequest(request, undefined, fixtureHttpValidation).target, `/records?page=${pageIndex}`);
     assert.deepEqual(pages.decodePage({accepted: true, statusCode: 200, body: bodies[pageIndex]}, {pageIndex}),
       {rows: [{id: pageIndex === 0 ? 'first' : 'second', amount: pageIndex + 1}], done: pageIndex === 1});
   }

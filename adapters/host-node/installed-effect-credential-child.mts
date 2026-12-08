@@ -4,6 +4,7 @@ import {httpsCredentialResponseWindowBytes, httpsCredentialResponseHeaderByteLim
   from '../site-node/https-credential-resource.mjs';
 import {credentialInvocationBindingKeys} from '../host-common/credential-scope-fields.generated.mjs';
 import {ownResponseHeaderNames} from '../host-common/http-exchange.mjs';
+import {ownRuntimeRequestValidation} from '../host-common/node-http-request-validation.mjs';
 import {rejectInstalledEffectPlan as fail, installedEffectPlanText as text}
   from './installed-effect-recipe.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
@@ -147,6 +148,7 @@ export function prepareInstalledEffectCredentialChild<Value>({run, memberIndex, 
     responseHeadersRequire=runtime?.clientProgramInstalledEffectOperationResponseHeadersRequire,
     charge=runtime?.clientProgramInstalledEffectOperationCharge,
     retire=runtime?.clientProgramInstalledEffectOperationRetire;
+  const validation = ownRuntimeRequestValidation(runtime);
   if (![readPlan,select,isPhysical,transfer,responseBackingFits,borrow,start,charge,retire].every(value=>typeof value==='function')) {
     fail('InstalledEffectOperationRuntimeUnavailable');
   }
@@ -244,10 +246,9 @@ export function prepareInstalledEffectCredentialChild<Value>({run, memberIndex, 
     if(body!==undefined&&typeof body!=='string')fail('UnsupportedInstalledEffectHttpRepresentation');
     const bytes=body===undefined?0:Buffer.byteLength(body);
     if(bytes>maxRequestBytes)fail('InstalledEffectRequestByteLimit');
-    // Freeze the same declared names through the existing exchange owner;
-    // Common checks only its original empty-selection constraint, no pricing.
+    // Own the declaration before Common checks its names and reservation.
     const names=responseHeadersRequire===undefined?undefined:
-      ownResponseHeaderNames(fields.responseHeaders?.value);
+      ownResponseHeaderNames(fields.responseHeaders?.value, validation?.responseHeaderNames);
     if(names!==undefined) {
       checked(Reflect.apply(responseHeadersRequire!,runtime,[token,names,httpsCredentialResponseHeaderByteLimit]));
       originalRecord();

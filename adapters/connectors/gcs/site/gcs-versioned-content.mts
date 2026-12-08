@@ -1,10 +1,10 @@
 import {createHash} from 'node:crypto';
 import {setImmediate as yieldTurn} from 'node:timers/promises';
 import {callHttpsCredentialResource} from '../../../site-node/https-credential-resource.mjs';
-import {invocationBindingsMatch, invokeScopedCredentialOperation,
+import {invocationBindingsMatch, invocationRequestValidation, invokeScopedCredentialOperation,
   ownInvocationAuthorization, ownInvocationContext} from
   '../../../host-common/owned-invocation-context.mjs';
-import {ownHttpRequest} from '../../../host-common/http-exchange.mjs';
+import {ownHttpRequest, type HttpRequestValidation} from '../../../host-common/http-exchange.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 
 type Phase = 'metadata' | 'media';
@@ -57,7 +57,7 @@ const size = (value: unknown): value is string => typeof value === 'string' && /
 const encode = (value: string) => encodeURIComponent(value).replace(/[!'()*]/gu,
   char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
 
-function physicalRequest(target: Target, phase: Phase, metageneration?: string,
+function physicalRequest(target: Target, phase: Phase, validation: HttpRequestValidation | undefined, metageneration?: string,
   contentEncoding: Encoding = 'identity', sizeBytes?: bigint) {
   return ownHttpRequest({method: 'GET',
     path: `/storage/v1/b/${encode(target.bucket)}/o/${encode(target.objectName)}`,
@@ -68,14 +68,15 @@ function physicalRequest(target: Target, phase: Phase, metageneration?: string,
     // the existing HTTP adapter returns raw bytes and must not decode them.
     headers: [['accept-encoding', phase === 'media' ? contentEncoding : 'identity'],
       ...(phase === 'media' && contentEncoding === 'gzip' && sizeBytes! > 0n
-        ? [['range', `bytes=0-${sizeBytes! - 1n}`]] : [])]});
+        ? [['range', `bytes=0-${sizeBytes! - 1n}`]] : [])]}, undefined, validation);
 }
 
 // The same immutable operation envelope is observed by the existing keyed
 // request owner and submitted to the credential boundary. No second request
 // encoder or caller-provided URI can disagree with the actual selected read.
-export function gcsMetadataRequestWire(target: Target) {
-  return Buffer.from(JSON.stringify(physicalRequest(checkedTarget(target), 'metadata')), 'utf8');
+export function gcsMetadataRequestWire(target: Target, credential?: unknown) {
+  const request = physicalRequest(checkedTarget(target), 'metadata', invocationRequestValidation(credential));
+  return Buffer.from(JSON.stringify(request), 'utf8');
 }
 
 function exactText(value: unknown, maxBytes: number, allowEmpty = false): value is string {
@@ -258,6 +259,7 @@ async function checkedDigests(body: Buffer, expected: Metadata, signal: AbortSig
 export async function readGcsVersionedContent(options: ContentOptions) {
   const context = setup(options);
   const {moon, target, limits, callbacks, scope, credential} = context;
+  const validation = invocationRequestValidation(credential);
   const signal = AbortSignal.any([AbortSignal.timeout(limits.maxTimeMs),
     ...(options.signal === undefined ? [] : [options.signal])]);
   const observations: Observation[] = [];
@@ -266,7 +268,7 @@ export async function readGcsVersionedContent(options: ContentOptions) {
     signal.throwIfAborted();
     const rangeSize = phase === 'media' && contentEncoding === 'gzip' && sizeBytes! > 0n
       ? sizeBytes : undefined;
-    const selected = physicalRequest(target, phase, metageneration, contentEncoding, sizeBytes);
+    const selected = physicalRequest(target, phase, validation, metageneration, contentEncoding, sizeBytes);
     const auth = phase === 'metadata' ? context.authorization
       : authorization(ownInvocationAuthorization(
         await callbacks.authorizationForRequest(Object.freeze({phase, target,

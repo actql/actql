@@ -1636,6 +1636,17 @@ async function observeInstalledSourceFree(input: string, observationPath: string
     assert.deepEqual(explainJsonVerbose, explained);
 
     assert.deepEqual(rows((await sourceFreeCli(['sql', 'SELECT 2 AS id', '--format', 'jsonl'])).stdout), [{id: 2}]);
+    await phase('Native standard-memory SQL delivers 1000 rows without physical growth', async () => {
+      const repeatedOnes = (count: number) => '[' + Array(count).fill('1').join(',') + ']';
+      const sql = `SELECT a AS x FROM UNNEST(${repeatedOnes(10)}) AS a CROSS JOIN UNNEST(${repeatedOnes(100)}) AS b`;
+      const reply = await sourceFreeCli(['sql', sql, '--format', 'jsonl']);
+      assert.equal(reply.stdout, '{"x":1}\n'.repeat(1000));
+      const counters = nativeLauncherEnvelope(reply.stderr, 'required').native.trimEnd().split('\n')
+        .filter(line => line.startsWith('ACTQL_NATIVE_COUNTER '))
+        .map(line => JSON.parse(line.slice('ACTQL_NATIVE_COUNTER '.length)) as WorkCounter);
+      assert(counters.find(row => row.tag === 28)!.count > 0);
+      assert.equal(counters.find(row => row.tag === 29)!.count, 0);
+    });
     const state = JSON.parse((await sourceFreeCli(['run', 'query.sql', '--format', 'sql', '--json'])).stdout) as NativeRunState;
     assert.equal(state.version, 'actql-run-state/0.1');
     assert.equal(state.status, 'succeeded');

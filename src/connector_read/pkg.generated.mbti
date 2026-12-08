@@ -42,6 +42,13 @@ pub(all) enum Position {
   Done
 }
 
+pub(all) struct ReadFailure[Diagnostic, Cause] {
+  diagnostic : Diagnostic
+  cause : Cause?
+  accepted : Array[AcceptedPage]
+  unfetched : Unfetched
+}
+
 pub(all) enum ReadIssue[Issue, Quota, Cause] {
   Provider(Issue, Quota?)
   RateLimited(Quota)
@@ -56,6 +63,7 @@ pub(all) struct Stopped[Issue, Quota, Cause] {
   accepted : Array[AcceptedPage]
   unfetched : Unfetched
 }
+pub fn[Issue, Quota, Cause, Diagnostic] Stopped::report(Self[Issue, Quota, Cause], (ReadIssue[Issue, Quota, Cause]) -> Diagnostic) -> ReadFailure[Diagnostic, Cause]
 
 pub(all) struct Unfetched {
   after : String?

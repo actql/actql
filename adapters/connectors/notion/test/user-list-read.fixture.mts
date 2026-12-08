@@ -15,7 +15,7 @@ import {canonicalJson,readAccountConfiguration} from '../../../host-node/local-a
 import {createAuthorizationGate} from '../../../host-common/authorization-gate.mjs';
 import {readFileSync} from 'node:fs';
 import {rowSourceCheckEnvironment} from '../../../host-node/installed-row-source.mjs';
-import {createInstalledCredentialSourceReader} from '../../../host-node/installed-credential-source-reader.mjs';
+import {createInstalledCredentialSourceReader} from '../../../host-node/fixtures/installed-source-reader.fixture.mjs';
 import {callHttpsCredentialResource,openHttpsCredentialBinding,closeHttpsCredentialBinding} from '../../../site-node/https-credential-resource.mjs';
 import {openSqliteCredentialJournal} from '../../../site-node/sqlite-credential-journal.mjs';
 import {signRemoteCredentialGrant} from '../../../site-node/remote-credential-signature.mjs';
