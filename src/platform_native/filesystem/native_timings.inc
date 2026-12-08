@@ -240,6 +240,7 @@ static bool actql_timing_enabled(void) {
       if (enabled && acceptance) {
         if (strcmp(acceptance, "file-compute-race") == 0) actql_file_work_race = 1;
         else if (strcmp(acceptance, "file-export-race") == 0) actql_file_work_race = 2;
+        else if (strcmp(acceptance, "file-acquisition-race") == 0) actql_file_work_race = 3;
       }
       actql_acceptance_selected = actql_model_confirmation_selected ||
         (enabled && acceptance && strcmp(acceptance, "1") == 0);
@@ -291,19 +292,23 @@ void actql_native_file_work_observe(int32_t stage) {
   if (actql_timing_enabled() && actql_file_work_race &&
       getpid() == actql_timing_process) {
     const bool compute = actql_file_work_race == 1;
-    if ((compute && (stage == 1 || stage == 2)) || (!compute && stage == 3)) {
+    const bool exporting = actql_file_work_race == 2;
+    const bool acquiring = actql_file_work_race == 3;
+    if ((compute && (stage == 1 || stage == 2)) || (exporting && stage == 3) ||
+        (acquiring && stage == 6)) {
       static _Atomic bool entered;
       if (!atomic_exchange_explicit(&entered, true, memory_order_relaxed)) {
         const char *text = stage == 1 ? "ACTQL_NATIVE_WHOLE_FILE_COMPUTE\n" :
             stage == 2 ? "ACTQL_NATIVE_WHOLE_SET_COMPUTE\n" :
-            "ACTQL_NATIVE_FILE_EXPORT_BUILT\n";
+            stage == 3 ? "ACTQL_NATIVE_FILE_EXPORT_BUILT\n" :
+            "ACTQL_NATIVE_FILE_ACQUISITION_PROGRESS\n";
         actql_timing_emit(text, strlen(text));
         (void)getchar();
       }
-    } else if (!compute && stage == 4) {
+    } else if (exporting && stage == 4) {
       static const char closed[] = "ACTQL_NATIVE_FILE_EXPORT_CLOSED\n";
       actql_timing_emit(closed, sizeof(closed) - 1);
-    } else if (compute && stage == 5) {
+    } else if ((compute || acquiring) && stage == 5) {
       static const char ack[] = "ACTQL_NATIVE_FILE_STOP_ACK\n";
       actql_timing_emit(ack, sizeof(ack) - 1);
     }
