@@ -394,6 +394,7 @@ static int actql_retire_record_read_statements(
     &database->record_read_statement,
     &database->record_scan_statement,
   };
+  int first_error = SQLITE_OK;
   for (size_t index = 0; index < sizeof statements / sizeof statements[0]; index++) {
     sqlite3_stmt *statement = *statements[index];
     if (statement == NULL) continue;
@@ -401,9 +402,9 @@ static int actql_retire_record_read_statements(
      * error. Spend this alias once; a pending Database close keeps its owner. */
     *statements[index] = NULL;
     int code = database->library->finalize(statement);
-    if (code != SQLITE_OK) return code;
+    if (first_error == SQLITE_OK && code != SQLITE_OK) first_error = code;
   }
-  return SQLITE_OK;
+  return first_error;
 }
 
 static void actql_native_sqlite_database_close(
