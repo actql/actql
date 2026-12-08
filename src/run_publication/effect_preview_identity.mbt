@@ -716,24 +716,14 @@ pub fn author_effect_preview_semantic_wire(
 }
 
 ///|
-/// The admitted semantic Preview and actual emission extents. The following
-/// dispatch completion owns the same original codec policy.
+/// The admitted semantic Preview and the original codec policy used by
+/// dispatch completion.
 struct AuthoredEffectPreview {
   wire : String
-  bytes : Int32
-  nodes : Int32
-  depth : Int32
   identity : EffectPreviewIdentity
   max_wire_bytes : Int32
   max_nodes : Int32
   max_depth : Int32
-}
-
-///|
-pub fn authored_effect_preview_usage(
-  value : AuthoredEffectPreview,
-) -> (Int32, Int32, Int32) {
-  (value.bytes, value.nodes, value.depth)
 }
 
 ///|
@@ -746,7 +736,7 @@ pub fn prepare_authored_effect_preview(
   max_depth : Int32,
 ) -> Result[AuthoredEffectPreview, EffectPreviewIdentityIssue] {
   // Return only the emitted wire across the full final admission boundary.
-  let (wire, bytes, nodes, depth) = {
+  let (wire, _, _, _) = {
     let template = match
       parse_effect_preview_shape(
         template_wire, max_wire_bytes, max_nodes, max_depth,
@@ -802,16 +792,7 @@ pub fn prepare_authored_effect_preview(
       max_nodes, max_depth,
     ) {
     Ok(identity) =>
-      Ok({
-        wire,
-        bytes,
-        nodes,
-        depth,
-        identity,
-        max_wire_bytes,
-        max_nodes,
-        max_depth,
-      })
+      Ok({ wire, identity, max_wire_bytes, max_nodes, max_depth, })
     Err(issue) => Err(issue)
   }
 }

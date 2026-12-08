@@ -68,6 +68,8 @@ pub fn bind_captured_effect_command_target(CapturedEffectInputs, Int32, @check_e
 
 pub fn bind_captured_effect_completed_keyed_input(CapturedEffectRunDAG, Int32, Int32, @execution_relation.SuppliedRelationRead) -> Result[Unit, RunIssue]
 
+pub fn bind_captured_effect_input_current(CapturedDAG, () -> Bool) -> Bool
+
 pub fn[T] bind_captured_effect_local_result_managed_export(CapturedEffectInputs, Int32, @execution_relation.ManagedCompletedOutput[T], @execution_relation.ManagedPublicationBridge[T], @execution_relation.CompletedResultRelationExportPreparation) -> Result[CapturedEffectLocalResultExport, CapturedEffectLocalResultExportIssue]
 
 pub fn[T] bind_captured_effect_local_unit_result_managed_export(CapturedEffectLocalUnitInputs, Int32, @execution_relation.ManagedCompletedOutput[T], @execution_relation.ManagedPublicationBridge[T], @execution_relation.CompletedResultRelationExportPreparation) -> Result[CapturedEffectLocalResultExport, CapturedEffectLocalResultExportIssue]

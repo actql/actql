@@ -1,3 +1,4 @@
+import {configuredPreparationOwner} from './test-configured-preparation-owner.mjs';
 import {constructRequestDomain} from './ordinary-source-model-materials.mjs';
 import assert from 'node:assert/strict';
 import {createContentInferenceControls} from '../host-common/runtime-content-inference-control.mjs';
@@ -15,7 +16,8 @@ import {retainPreparedSubmissionFailure} from './client-program-preparation.mjs'
 // Run the original Local caller and cleanup with explicit Host/Core ports.
 // These observations are not a Common issuer, backing proof or physical ACK.
 const source = readFileSync(new URL('../local-node/installed-project-mock.mjs', import.meta.url), 'utf8');
-const outer = parse(source, {ecmaVersion: 'latest', sourceType: 'module'}).body
+const moduleBody = parse(source, {ecmaVersion: 'latest', sourceType: 'module'}).body;
+const outer = moduleBody
   .find(node => node.declaration?.id?.name === 'installPreparedProjectMockSources').declaration;
 const names = ['sameRun', 'prepareManagedMockModelRun', 'modelPreparation', 'retireModelRead',
   'retireRunRecord', 'closeRead', 'closePhysicalRead', 'closeSource', 'close'];
@@ -432,16 +434,6 @@ test('Model fixed alias cut removes only the same Mock selection and early Plan 
 });
 
 test('actual Model custody selector borrows original handler and dispatch tokens while Effect and Content stay unselected', () => {
-  let selection;
-  const walk = node => {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'VariableDeclarator' && node.id?.name === 'localPreparationCustody') selection = node.init.arguments[0];
-    for (const child of Object.values(node)) {
-      if (Array.isArray(child)) child.forEach(walk);
-      else if (child && typeof child === 'object') walk(child);
-    }
-  };
-  walk(parse(hostSource, {ecmaVersion: 'latest', sourceType: 'module'})); assert(selection);
   const inventories = new WeakMap(), prepared = {}, holders = new Set(), handler = {};
   inventories.set(prepared, {kind: 'effect_free', infers: [{}], serializations: [], acquisitions: 2});
   holders.add(handler);
@@ -457,10 +449,11 @@ test('actual Model custody selector borrows original handler and dispatch tokens
       assert(holders.delete(token)); return {$tag: 1, _0: holders.size === 0};
     },
   };
-  const selector = Function('preparation', 'prepareSubmit', 'moon', 'runtimeIsOk', 'runtimeField',
-    `return (${hostSource.slice(selection.start, selection.end)});`)(
-    {canRetireManagedPreparation: () => true, managesInstalledSources: () => true},
-    {kindOf: p => inventories.get(p).kind}, moon, value => value.$tag === 1, (value, index) => value['_'+index]);
+  const selector = configuredPreparationOwner(hostSource, {
+    preparation: {canRetireManagedPreparation: () => true, managesInstalledSources: () => true, retainUndispatchedRetirement() {}},
+    prepareSubmit: {kindOf: p => inventories.get(p).kind},
+    moon, runtimeIsOk: value => value.$tag === 1, runtimeField: (value, index) => value['_'+index],
+  });
   for (const facts of [{kind: 'effectful', infers: [{}], serializations: [], acquisitions: 2},
     {kind: 'effect_free', infers: [{}], serializations: [{}], acquisitions: 0}]) {
     const foreign = {}; inventories.set(foreign, facts); assert.equal(selector(foreign), false);
@@ -534,6 +527,10 @@ test('Mock Effect reader consumes the same planned original and retires physical
       itemsPath: [], keyPath: ['id'], primaryIdentity: 'id', writableFields: []};
   const run = {preparationKind: 'effect-plan', prepared, request, value: parent};
   const originalReads = new WeakMap(), effectReads = new Set();
+  const nodeBudget = moduleBody.flatMap(node => node.declarations ?? [])
+    .find(node => node.id.name === 'mockSourceMaxNodes')?.init;
+  assert.equal(nodeBudget?.type, 'Literal');
+  assert(Number.isSafeInteger(nodeBudget.value) && nodeBudget.value > 0);
   let reads = 0, closes = 0, retires = 0, pending = true;
   raw.readOriginalBytes = () => {reads++; return bytes;};
   raw.close = () => {closes++; return {pending};};
@@ -541,7 +538,8 @@ test('Mock Effect reader consumes the same planned original and retires physical
     clientProgramInstalledManagedRunSourceRead() {assert.fail('no second Source original');},
     clientProgramInstalledSourceReadRetire(value) {assert.strictEqual(value, nativeRead); retires++;},
     clientProgramRelationAdmitDocument(actualBytes, wire, nodes, depth, rows, retained) {
-      same([actualBytes, wire, nodes, depth, rows, retained], [bytes, 1048576, 4096, 32, 100, 16777216]);
+      same([actualBytes, wire, nodes, depth, retained], [bytes, 1048576, nodeBudget.value, 32, 16777216]);
+      assert.equal(rows, nodes, 'Document row allowance follows the admitted node budget');
       return document;
     },
     clientProgramRelationProjectTargetDocument(original, selected, resource, items, key, identity, preparedKey, writable) {
@@ -562,7 +560,8 @@ test('Mock Effect reader consumes the same planned original and retires physical
   const closeFunctions = outer.body.body.filter(node => node.type === 'FunctionDeclaration' &&
     ['closeRead', 'closePhysicalRead', 'releaseEffectSourceAliases'].includes(node.id.name)).map(node => source.slice(node.start, node.end)).join('\n');
   const same = (actual, expected) => actual.forEach((value, i) => assert.strictEqual(value, expected[i]));
-  const ports = {moon, sourceManaged, originalReads, effectReads, effectRuns: new WeakMap([[prepared, new WeakRef(run)]]), declaration, index: 0,
+  const ports = {moon, mockSourceMaxNodes: nodeBudget.value, sourceManaged, originalReads, effectReads,
+    effectRuns: new WeakMap([[prepared, new WeakRef(run)]]), declaration, index: 0,
     original: {fileBindings: [], physical: [physical]},
     bundle: {sources: [{declaration, physical: [physical]}, {declaration, physical: []}]},
     current() {sourceManaged.assertCurrent();}, checked: value => value, fail,
@@ -1575,16 +1574,6 @@ test('historical acquired Model admission forwards the same adopted Run to origi
 });
 
 test('multiple Model custody keeps the same original handler and dispatch borrows through retirement', () => {
-  let selection;
-  const walk = node => {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'VariableDeclarator' && node.id?.name === 'localPreparationCustody') selection = node.init.arguments[0];
-    for (const child of Object.values(node)) {
-      if (Array.isArray(child)) child.forEach(walk);
-      else if (child && typeof child === 'object') walk(child);
-    }
-  };
-  walk(parse(hostSource, {ecmaVersion: 'latest', sourceType: 'module'})); assert(selection);
   const inventories = new WeakMap(), prepared = {}, holders = new Set(), handler = {};
   inventories.set(prepared, {kind: 'effect_free', infers: [{}, {}], serializations: [], acquisitions: 2});
   holders.add(handler);
@@ -1600,10 +1589,11 @@ test('multiple Model custody keeps the same original handler and dispatch borrow
       assert(holders.delete(token)); return {$tag: 1, _0: holders.size === 0};
     },
   };
-  const selector = Function('preparation', 'prepareSubmit', 'moon', 'runtimeIsOk', 'runtimeField',
-    `return (${hostSource.slice(selection.start, selection.end)});`)(
-    {canRetireManagedPreparation: () => true, managesInstalledSources: () => true},
-    {kindOf: p => inventories.get(p).kind}, moon, value => value.$tag === 1, (value, index) => value['_'+index]);
+  const selector = configuredPreparationOwner(hostSource, {
+    preparation: {canRetireManagedPreparation: () => true, managesInstalledSources: () => true, retainUndispatchedRetirement() {}},
+    prepareSubmit: {kindOf: p => inventories.get(p).kind},
+    moon, runtimeIsOk: value => value.$tag === 1, runtimeField: (value, index) => value['_'+index],
+  });
   for (const facts of [{kind: 'effectful', infers: [{}], serializations: [], acquisitions: 2},
     {kind: 'effect_free', infers: [{}], serializations: [{}], acquisitions: 0}]) {
     const foreign = {}; inventories.set(foreign, facts); assert.equal(selector(foreign), false);

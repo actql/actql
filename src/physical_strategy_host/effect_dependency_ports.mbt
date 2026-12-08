@@ -171,7 +171,7 @@ pub fn captured_effect_local_result_at(
   value : CapturedEffectInputs,
   index : Int32,
 ) -> CapturedEffectLocalResult? {
-  if !value.live {
+  if !captured_effect_inputs_current(value) {
     return None
   }
   value.local_results

@@ -599,7 +599,6 @@ fn exercise_installed_effect_debug_map(restored : Bool) -> Unit raise {
       }
       true
     },
-    require_live=Some(() => true),
   )
   guard observation.val
     is Some(

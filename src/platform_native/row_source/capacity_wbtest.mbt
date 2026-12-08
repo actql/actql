@@ -558,7 +558,7 @@ test "Source caller preparation inventory matches independent constructor vector
         max_bytes: 65536,
         max_nodes: 8192,
         max_depth: 32,
-        max_rows: 101,
+        max_rows: 0,
       },
     ] {
     assert_true(

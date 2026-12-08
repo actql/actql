@@ -9869,6 +9869,25 @@ pub fn client_program_project_effect_review__js(
 }
 
 ///|
+#export_name("clientNodeEffectCheckpointReviewMatches")
+pub fn client_node_effect_checkpoint_review_matches(
+  review : @publication.RunEvidenceValue,
+  preview : String?,
+  authority : String,
+  claims : FixedArray[String],
+  redaction_policy : String?,
+) -> Bool {
+  guard preview is Some(preview) else { return false }
+  @publication.effect_review_projection_matches(
+    review,
+    preview,
+    authority,
+    claims[:],
+    redaction_policy~,
+  )
+}
+
+///|
 #export_name("clientProgramEffectLocalStaticBodies")
 pub fn client_program_effect_local_static_bodies__js(
   js_arg_0 : @publication_host.PreparedClientEffectComputation,
