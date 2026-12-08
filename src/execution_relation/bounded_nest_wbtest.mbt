@@ -214,11 +214,11 @@ test "bounded nest admits exact work and rejects one unit short" {
   // (10 parent, 13 child); key `key`: entry 1 and name scans over parent
   // `id` (6) and `key` (7) and child `key` (7): 21; field `value`: entry 1
   // and scans over `key` (9) and `value` (11): 21; output names and parent
-  // resolution: `id` 2 + 5, `key` 3 + 13, `items` 5: 28; child seed 1 and
-  // sort 3; parent entry 1; one search and one match comparison 2; row
-  // charge for one item, three names and the row 5; item entry 1; nested
-  // measurement: array 1, object 1, key `amount` 6, number 1: 9. Total 115.
-  let exact_work = 115
+  // resolution: `id` 2 + 5, `key` 3 + 13, `items` 5: 28. The child key
+  // takes 2 units, and the parent key 6 units (3 possible probes); parent
+  // entry 1; charge for one item, three names and the row 5; item entry 1;
+  // nested measurement: array 1, object 1, key `amount` 6, number 1: 9.
+  let exact_work = 117
   let left = "[{\"id\":1,\"key\":1}]"
   let right = "[{\"key\":1,\"value\":5}]"
   let (_, exact, _) = bounded_nest_fixture(
@@ -249,6 +249,8 @@ test "bounded nest admits exact work and rejects one unit short" {
 ///|
 fn bounded_nest_released(execution : BoundedNestExecution) -> Bool {
   let state = execution.state
+  state.parent_keys is None &&
+  state.child_keys is None &&
   state.nested is Null &&
   state.builder is None &&
   state.measure is None &&
@@ -504,8 +506,9 @@ test "bounded nest charges a copied raw text through recheck and output" {
   }
   // Key and field metadata (2 + 2), four output triples (12), one child
   // index triple (3), one match, the retained row and builder (4 + 1),
-  // one projected item, and one measurement frame peak at 27 slots.
-  for (entries, should_complete) in [(27, true), (26, false)] {
+  // one projected item and one measurement frame occupy 27 slots. Two
+  // one-row key tables add six slots.
+  for (entries, should_complete) in [(33, true), (32, false)] {
     let (_, started, _) = bounded_nest_fixture(
       left_schema~,
       left_rows~,

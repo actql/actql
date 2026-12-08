@@ -10,7 +10,7 @@ priv struct AggregateGroupRangeExecution[T] {
   workspace : RowWorkspace
   baseline : Int32
   groups : Array[AggregateGroupRange]
-  comparison : BoundedRowComparison
+  mut keys : PreparedSortKeys?
   mut position : Int32
   mut start : Int32
   mut phase : Int32
@@ -25,6 +25,7 @@ fn[T] start_aggregate_group_ranges(
   max_groups : Int32,
   control : ControlBudget,
   workspace : RowWorkspace,
+  keys~ : PreparedSortKeys? = None,
 ) -> AggregateGroupRangeExecution[T] {
   {
     input,
@@ -33,18 +34,9 @@ fn[T] start_aggregate_group_ranges(
     max_groups,
     control,
     workspace,
-    baseline: workspace.live,
+    baseline: workspace.live - (if keys is Some(keys) { keys.slots } else { 0 }),
     groups: [],
-    comparison: {
-      left: -1,
-      right: -1,
-      terms: 0,
-      term: 0,
-      phase: -1,
-      offset: 0,
-      charge: { offset: 0, next: 0, remaining: 0, },
-      tree: NoRowComparison,
-    },
+    keys,
     position: 1,
     start: 0,
     phase: 0,
@@ -60,6 +52,7 @@ fn[T] close_aggregate_group_ranges(
     return
   }
   state.groups.clear()
+  state.keys = None
   release_slots(state.workspace, state.workspace.live - state.baseline)
   state.closed = true
 }
@@ -99,7 +92,36 @@ fn[T : IndexedRows] advance_aggregate_group_ranges_impl(
         state.closed = true
         return Ok(Some(state.groups))
       }
-      state.phase = 1
+      if state.indices.length() > 1 &&
+        !state.order.is_empty() &&
+        state.keys is None {
+        guard prepare_sort_keys(
+            state.workspace,
+            state.input.row_count(),
+            state.order.length(),
+            2L,
+          )
+          is Some(keys) else {
+          return Err(RowLimit)
+        }
+        state.keys = Some(keys)
+        state.phase = 3
+      } else {
+        state.phase = 1
+      }
+    }
+    3 => {
+      let keys = state.keys.unwrap()
+      match
+        collect_sort_keys(keys, state.control, 1, (row, term) => {
+          Ok(Some(state.input.read_cell(row, state.order[term].column)))
+        }) {
+        Err(issue) => return Err(issue)
+        Ok(_) => ()
+      }
+      if keys.filled == keys.count {
+        state.phase = 1
+      }
     }
     1 => {
       if state.position == state.indices.length() {
@@ -107,18 +129,14 @@ fn[T : IndexedRows] advance_aggregate_group_ranges_impl(
         return Ok(None)
       }
       let compared = match
-        bounded_row_comparison_step_with(
-          state.comparison,
-          state.order,
-          state.control,
-          (row, column) => Some(state.input.read_cell(row, column)),
+        compare_prepared_adjacent(
+          state.keys,
           state.indices[state.position - 1],
           state.indices[state.position],
-          state.order.length(),
+          state.order,
         ) {
-        Ok(None) => return Ok(None)
-        Ok(Some(value)) => value
-        Err(issue) => return Err(ordering_row_issue(issue))
+        Ok(value) => value
+        Err(issue) => return Err(issue)
       }
       if compared == 0 {
         state.position += 1
@@ -139,6 +157,10 @@ fn[T : IndexedRows] advance_aggregate_group_ranges_impl(
       })
       state.start = state.position
       if state.position == state.indices.length() {
+        if state.keys is Some(keys) {
+          release_sort_keys(state.workspace, keys)
+          state.keys = None
+        }
         state.closed = true
         return Ok(Some(state.groups))
       }

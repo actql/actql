@@ -1,6 +1,5 @@
 ///|
-/// Resumable form of the existing stable merge. Structural charges and
-/// comparison order match the draining entry point.
+/// Stable merge of prepared keys. Keep the original row indices in ties.
 priv struct StableOrderExecution[T] {
   table : T
   order : Array[ColumnOrder]
@@ -8,7 +7,10 @@ priv struct StableOrderExecution[T] {
   workspace : RowWorkspace
   baseline : Int32
   count : Int32
-  comparison : BoundedRowComparison
+  mut keys : PreparedSortKeys?
+  extra_keys : Array[ColumnOrder]
+  retain_keys : Bool
+  positional : Array[Array[Int32]?]
   positional_at : (Int32) -> Int32
   mut phase : Int32
   mut cursor : Int32
@@ -21,7 +23,6 @@ priv struct StableOrderExecution[T] {
   mut left : Int32
   mut right : Int32
   mut output : Int32
-  mut merge_charged : Bool
   mut closed : Bool
 }
 
@@ -32,6 +33,8 @@ fn[T : IndexedRows] start_stable_order(
   control : ControlBudget,
   workspace : RowWorkspace,
   positional_at~ : (Int32) -> Int32 = _ => 0,
+  extra_keys~ : Array[ColumnOrder] = [],
+  retain_keys~ : Bool = false,
 ) -> StableOrderExecution[T] {
   {
     table,
@@ -41,16 +44,10 @@ fn[T : IndexedRows] start_stable_order(
     positional_at,
     baseline: workspace.live,
     count: table.row_count(),
-    comparison: {
-      left: -1,
-      right: -1,
-      terms: 0,
-      term: 0,
-      phase: -1,
-      offset: 0,
-      charge: { offset: 0, next: 0, remaining: 0, },
-      tree: NoRowComparison,
-    },
+    keys: None,
+    extra_keys,
+    retain_keys,
+    positional: [],
     phase: 0,
     cursor: 0,
     source: [],
@@ -62,7 +59,6 @@ fn[T : IndexedRows] start_stable_order(
     left: 0,
     right: 0,
     output: 0,
-    merge_charged: false,
     closed: false,
   }
 }
@@ -72,7 +68,8 @@ fn[T] close_stable_order(state : StableOrderExecution[T]) -> Unit {
   if state.closed {
     return
   }
-  reset_bounded_row_comparison(state.comparison)
+  state.keys = None
+  state.positional.clear()
   state.source = []
   state.target = []
   release_slots(state.workspace, state.workspace.live - state.baseline)
@@ -118,6 +115,16 @@ fn[T : IndexedRows] advance_stable_order_impl(
         if column < 0 || column >= s.table.column_count() {
           return Err(InvalidInput)
         }
+        let positional = (s.positional_at)(s.cursor)
+        if positional > 1 {
+          if positional > 2147483645 ||
+            !reserve_slots(s.workspace, positional + 2) {
+            return Err(Limit)
+          }
+          s.positional.push(Some(prepared_positional_members(positional)))
+        } else {
+          s.positional.push(None)
+        }
         s.cursor += 1
       } else {
         s.cursor = 0
@@ -144,19 +151,56 @@ fn[T : IndexedRows] advance_stable_order_impl(
           return Err(Limit)
         }
         s.source.push(s.source.length())
-      } else if s.count < 2 || s.order.is_empty() {
+      } else if s.count < 2 || (s.order.is_empty() && s.extra_keys.is_empty()) {
         s.phase = 7
       } else {
-        if s.control.remaining < s.count || !reserve_slots(s.workspace, s.count) {
+        let passes = Int64::max(sort_merge_levels(s.count), 1L) +
+          (if s.retain_keys { 2L } else { 0L })
+        guard prepare_sort_keys(
+            s.workspace,
+            s.count,
+            s.order.length() + s.extra_keys.length(),
+            passes,
+          )
+          is Some(keys) else {
           return Err(Limit)
         }
-        s.phase = 4
+        s.keys = Some(keys)
+        s.phase = 8
       }
+    8 => {
+      let keys = s.keys.unwrap()
+      match
+        collect_sort_keys(keys, s.control, 1, (row, term) => {
+          let order = if term < s.order.length() {
+            s.order[term]
+          } else {
+            s.extra_keys[term - s.order.length()]
+          }
+          if order.column < 0 || order.column >= s.table.column_count() {
+            return Err(InvalidRows)
+          }
+          validate_prepared_sort_cell(
+            Some(s.table.read_cell(row, order.column)),
+            s.positional.get(term).unwrap_or(None),
+          )
+        }) {
+        Err(issue) => return Err(prepared_ordering_issue(issue))
+        Ok(_) => ()
+      }
+      if keys.filled == keys.count {
+        if s.order.is_empty() {
+          s.phase = 7
+        } else {
+          if !reserve_slots(s.workspace, s.count) {
+            return Err(Limit)
+          }
+          s.phase = 4
+        }
+      }
+    }
     4 =>
       if s.target.length() < s.count {
-        if !spend_control(s.control, 1) {
-          return Err(Limit)
-        }
         s.target.push(0)
       } else {
         s.phase = 5
@@ -184,33 +228,24 @@ fn[T : IndexedRows] advance_stable_order_impl(
         s.phase = 5
         return Ok(None)
       }
-      if !s.merge_charged {
-        if !spend_control(s.control, 1) {
-          return Err(Limit)
-        }
-        s.merge_charged = true
-        return Ok(None)
-      }
       let choose_left = if s.left == s.middle {
         false
       } else if s.right == s.end {
         true
       } else {
+        let keys = s.keys.unwrap()
         match
-          bounded_row_comparison_step_with(
-            s.comparison,
-            s.order,
-            s.control,
-            (row, column) => Some(s.table.read_cell(row, column)),
+          compare_prepared_sort_keys(
+            keys,
             s.source[s.left],
+            keys,
             s.source[s.right],
+            s.order,
             s.order.length(),
-            positional_at=s.positional_at,
-            workspace=Some(s.workspace),
+            positional=Some(s.positional),
           ) {
-          Err(issue) => return Err(issue)
-          Ok(None) => return Ok(None)
-          Ok(Some(value)) => value <= 0
+          Ok(value) => value <= 0
+          Err(issue) => return Err(prepared_ordering_issue(issue))
         }
       }
       if choose_left {
@@ -221,10 +256,18 @@ fn[T : IndexedRows] advance_stable_order_impl(
         s.right += 1
       }
       s.output += 1
-      s.merge_charged = false
     }
     7 => {
-      release_slots(s.workspace, s.workspace.live - s.baseline - s.count)
+      let kept = if s.retain_keys && s.keys is Some(keys) {
+        keys.slots
+      } else {
+        0
+      }
+      if kept == 0 {
+        s.keys = None
+      }
+      s.positional.clear()
+      release_slots(s.workspace, s.workspace.live - s.baseline - s.count - kept)
       s.target = []
       s.closed = true
       return Ok(Some(s.source))

@@ -1,10 +1,8 @@
 ///|
-/// A resumable bottom-up stable merge sort. Each advance performs one copy
-/// or one comparator step; the comparator pays at most one control unit per
-/// step and returns `None` until its comparison is decided. Every pass writes
-/// its output in order, so no advance initializes a whole array.
+/// Stable bottom-up merge over prepared keys. Each advance copies one
+/// element or sets up a merge. Callers account for key work before comparing.
 priv struct AggregateMergeSort[T] {
-  compare : (T, T) -> Result[Int32?, RowIssue]
+  compare : (T, T) -> Result[Int32, RowIssue]
   count : Int32
   mut source : Array[T]
   mut target : Array[T]
@@ -22,7 +20,7 @@ priv struct AggregateMergeSort[T] {
 ///|
 fn[T] start_aggregate_merge_sort(
   items : Array[T],
-  compare : (T, T) -> Result[Int32?, RowIssue],
+  compare : (T, T) -> Result[Int32, RowIssue],
 ) -> AggregateMergeSort[T] {
   {
     compare,
@@ -112,8 +110,7 @@ fn[T] advance_aggregate_merge_sort_impl(
       } else {
         match (s.compare)(s.source[s.left], s.source[s.right]) {
           Err(issue) => return Err(issue)
-          Ok(None) => return Ok(None)
-          Ok(Some(order)) => order <= 0
+          Ok(order) => order <= 0
         }
       }
       if take_left {
@@ -126,53 +123,5 @@ fn[T] advance_aggregate_merge_sort_impl(
       Ok(None)
     }
     _ => Ok(Some(s.source))
-  }
-}
-
-///|
-/// Compare two complete values one bounded step at a time.
-fn complete_value_step_comparator(
-  control : ControlBudget,
-) -> (Value, Value) -> Result[Int32?, RowIssue] {
-  let cursor = bounded_complete_value_comparison()
-  (left, right) => {
-    match bounded_complete_value_comparison_step(cursor, left, right, control) {
-      Ok(value) => Ok(value)
-      Err(issue) => Err(ordering_row_issue(issue))
-    }
-  }
-}
-
-///|
-/// Order canonical identity entries by CID: charge both CIDs one UTF-8 byte
-/// per advance, then compare them in UTF-16 order.
-fn identity_step_comparator(
-  control : ControlBudget,
-) -> ((String, Double), (String, Double)) -> Result[Int32?, RowIssue] {
-  let charge : BoundedTextCharge = { offset: 0, next: 0, remaining: 0, }
-  let phase = Ref(0)
-  (left, right) => {
-    match phase.val {
-      0 =>
-        match advance_bounded_text_charge(charge, control, left.0) {
-          Err(_) => Err(RowLimit)
-          Ok(false) => Ok(None)
-          Ok(true) => {
-            reset_bounded_text_charge(charge)
-            phase.val = 1
-            Ok(None)
-          }
-        }
-      _ =>
-        match advance_bounded_text_charge(charge, control, right.0) {
-          Err(_) => Err(RowLimit)
-          Ok(false) => Ok(None)
-          Ok(true) => {
-            reset_bounded_text_charge(charge)
-            phase.val = 0
-            Ok(Some(@canonical.compare_utf16(left.0, right.0)))
-          }
-        }
-    }
   }
 }

@@ -27,14 +27,12 @@ fn drain_extremum(
   values : Array[Value],
   minimum : Bool,
   control : ControlBudget,
-) -> (Result[Value, RowIssue], Int32) raise {
+) -> (Result[Value, RowIssue], Int32) {
   let state = start_aggregate_extremum(values, minimum, control)
   let mut advances = 0
   while true {
     advances += 1
-    let before = control.remaining
     let step = advance_aggregate_extremum(state)
-    assert_true(before - control.remaining <= 1)
     match step {
       Ok(None) => ()
       Ok(Some(value)) => break (Ok(value), advances)
@@ -46,7 +44,7 @@ fn drain_extremum(
 }
 
 ///|
-test "extremum steps match the atomic fold in value and charge" {
+test "extremum steps match the atomic fold in value" {
   let long = "é".repeat(40)
   let cases : Array[Array[Value]] = [
     [],
@@ -73,24 +71,24 @@ test "extremum steps match the atomic fold in value and charge" {
         (Ok(Null), Ok(Null)) => ()
         _ => fail("extremum steps selected a different value")
       }
-      assert_eq(stepped.remaining, reference.remaining)
     }
   }
 }
 
 ///|
-test "extremum steps split long equal text prefixes and fail one short" {
+test "extremum steps charge long equal text keys once and fail one short" {
   let long = "é".repeat(40)
   let values : Array[Value] = [Text(long + "b"), Text(long + "a")]
-  let reference : ControlBudget = { remaining: 100000, max_frames: 0, }
-  let _ = atomic_extremum(values, true, reference)
-  let charge = 100000 - reference.remaining
+  let mut charge = 0
+  for value in values {
+    guard value is Text(text) else { fail("expected Text fixture") }
+    charge += utf8_units(text).unwrap() + 1
+  }
   let exact : ControlBudget = { remaining: charge, max_frames: 0, }
   let (result, advances) = drain_extremum(values, true, exact)
   assert_true(result is Ok(Text(_)))
   assert_eq(exact.remaining, 0)
-  // A long equal prefix is compared across many bounded advances.
-  assert_true(advances > 40)
+  assert_eq(advances, values.length() + 1)
   let short : ControlBudget = { remaining: charge - 1, max_frames: 0, }
   let (failed, _) = drain_extremum(values, true, short)
   assert_true(failed is Err(RowLimit))

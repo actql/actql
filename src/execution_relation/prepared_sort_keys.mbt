@@ -73,7 +73,11 @@ fn prepared_text_units(text : String, remaining : Int64) -> Int64 {
 }
 
 ///|
-fn prepared_admitted_units(value : @admitted.Value, remaining : Int64) -> Int64 {
+fn prepared_admitted_units(
+  value : @admitted.Value,
+  remaining : Int64,
+  frames : Int32,
+) -> Int64 {
   if remaining < 1L {
     return 1L
   }
@@ -88,13 +92,21 @@ fn prepared_admitted_units(value : @admitted.Value, remaining : Int64) -> Int64 
       1L + @admitted.bytes_wire_text(bytes).length().to_int64()
     @admitted.Vector(items) => 1L + @admitted.element_count(items).to_int64()
     @admitted.JsonData(child) =>
-      1L + prepared_admitted_units(child, remaining - 1L)
+      if frames <= 0 {
+        remaining + 1L
+      } else {
+        1L + prepared_admitted_units(child, remaining - 1L, frames - 1)
+      }
     @admitted.Array(items) => {
+      if frames <= 0 {
+        return remaining + 1L
+      }
       let mut units = 1L
       for index in 0..<@admitted.element_count(items) {
         units += prepared_admitted_units(
           @admitted.element_at(items, index).unwrap(),
           remaining - units,
+          frames - 1,
         )
         if units > remaining {
           break
@@ -103,11 +115,14 @@ fn prepared_admitted_units(value : @admitted.Value, remaining : Int64) -> Int64 
       units
     }
     @admitted.Object(items) => {
+      if frames <= 0 {
+        return remaining + 1L
+      }
       let mut units = 1L
       for index in 0..<@admitted.element_count(items) {
         let (name, child) = @admitted.element_at(items, index).unwrap()
         units += prepared_text_units(name, remaining - units)
-        units += prepared_admitted_units(child, remaining - units)
+        units += prepared_admitted_units(child, remaining - units, frames - 1)
         if units > remaining {
           break
         }
@@ -138,7 +153,7 @@ fn collect_sort_keys(
       units += match value {
         Some(Text(text)) => prepared_text_units(text, allowance - units)
         Some(Captured(value)) =>
-          prepared_admitted_units(value, allowance - units)
+          prepared_admitted_units(value, allowance - units, control.max_frames)
         _ => 1L
       }
       if units > allowance {
@@ -219,7 +234,16 @@ fn compare_prepared_scalar(
     (Null, Null) => return Ok(0)
     (Null, _) => return Ok(if nulls_first { -1 } else { 1 })
     (_, Null) => return Ok(if nulls_first { 1 } else { -1 })
-    (Number(x), Number(y)) => if x < y { -1 } else if x > y { 1 } else { 0 }
+    (Number(x), Number(y)) =>
+      if x.is_nan() || y.is_nan() || x.is_inf() || y.is_inf() {
+        return Err(Comparison(InvalidOperand))
+      } else if x < y {
+        -1
+      } else if x > y {
+        1
+      } else {
+        0
+      }
     (Text(x), Text(y)) => @canonical.compare_utf16(x, y)
     _ =>
       match compare(a, b) {
@@ -238,16 +262,18 @@ fn compare_prepared_sort_keys(
   right_row : Int32,
   orders : Array[ColumnOrder],
   terms : Int32,
+  offset~ : Int32 = 0,
+  positional~ : Array[Array[Int32]?]? = None,
 ) -> Result[Int32, RowIssue] {
   for term in 0..<terms {
     let order = orders[term]
-    match
-      compare_prepared_scalar(
-        prepared_sort_cell(left, left_row, term),
-        prepared_sort_cell(right, right_row, term),
-        order.descending,
-        order.nulls_first,
-      ) {
+    let a = prepared_sort_cell(left, left_row, offset + term)
+    let b = prepared_sort_cell(right, right_row, offset + term)
+    let compared = match positional.bind(terms => terms.get(term)) {
+      Some(Some(members)) => compare_prepared_positional(a, b, members)
+      _ => compare_prepared_scalar(a, b, order.descending, order.nulls_first)
+    }
+    match compared {
       Ok(0) => ()
       decided => return decided
     }
@@ -385,4 +411,111 @@ fn compare_prepared_positional(
     }
   }
   Ok(0)
+}
+
+///|
+fn prepared_ordering_issue(issue : RowIssue) -> OrderingIssue {
+  match issue {
+    RowLimit => Limit
+    Comparison(issue) => Scalar(issue)
+    _ => InvalidInput
+  }
+}
+
+///|
+fn charge_prepared_key(
+  control : ControlBudget,
+  value : Value,
+  passes : Int64,
+) -> Bool {
+  let allowance = control.remaining.to_int64() / passes
+  let units = match value {
+    Text(text) => prepared_text_units(text, allowance)
+    Captured(value) =>
+      prepared_admitted_units(value, allowance, control.max_frames)
+    _ => 1L
+  }
+  units <= allowance && spend_control(control, (units * passes).to_int())
+}
+
+///|
+fn compare_prepared_complete_rows(
+  left : PreparedSortKeys,
+  left_row : Int32,
+  right : PreparedSortKeys,
+  right_row : Int32,
+  terms : Int32,
+) -> Result[Int32, RowIssue] {
+  for term in 0..<terms {
+    match
+      compare_prepared_complete(
+        prepared_sort_cell(left, left_row, term),
+        prepared_sort_cell(right, right_row, term),
+      ) {
+      Ok(0) => ()
+      decided => return decided
+    }
+  }
+  Ok(0)
+}
+
+///|
+fn compare_prepared_adjacent(
+  keys : PreparedSortKeys?,
+  left : Int32,
+  right : Int32,
+  orders : Array[ColumnOrder],
+  offset~ : Int32 = 0,
+) -> Result[Int32, RowIssue] {
+  if orders.is_empty() {
+    return Ok(0)
+  }
+  guard keys is Some(keys) else { return Err(InvalidRows) }
+  compare_prepared_sort_keys(
+    keys,
+    left,
+    keys,
+    right,
+    orders,
+    orders.length(),
+    offset~,
+  )
+}
+
+///|
+fn prepared_positional_members(count : Int32) -> Array[Int32] {
+  let members = Array::make(count, 0)
+  let mut position = 1
+  for index in 1..<count {
+    members[position] = index
+    if position <= (count - 1) / 10 {
+      position *= 10
+    } else {
+      while position % 10 == 9 || position == count - 1 {
+        position /= 10
+      }
+      position += 1
+    }
+  }
+  members
+}
+
+///|
+fn validate_prepared_sort_cell(
+  value : Value?,
+  members : Array[Int32]?,
+) -> Result[Value?, RowIssue] {
+  if members is Some(members) {
+    guard value is Some(Captured(@admitted.Object(fields))) &&
+      @admitted.element_count(fields) == members.length() else {
+      return Err(InvalidRows)
+    }
+    for index, position in members {
+      let (name, item) = @admitted.element_at(fields, position).unwrap()
+      if name != index.to_string() || item is @admitted.Null {
+        return Err(InvalidRows)
+      }
+    }
+  }
+  require_prepared_cell(value)
 }

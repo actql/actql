@@ -3,9 +3,8 @@
 /// admission, field resolution, both private complete-row orders, the
 /// sort-merge survivor selection and output construction advance one bounded
 /// step at a time. Survivors are emitted in left logical order, as the
-/// synchronous `evaluate_set_rows` does. Text comparison pays one UTF-8 byte
-/// per advance; admitted arrays, objects and vectors retain accounted frames
-/// and expose their recursive traversal between advances.
+/// synchronous `evaluate_set_rows` does. Complete keys are read once before
+/// each side is ordered and reused during grouping and merge.
 priv enum BoundedSetPhase {
   PrepareCompletionPort
   ChargeInput
@@ -21,14 +20,6 @@ priv enum BoundedSetPhase {
   CommitRow
   FinishOutput
   Terminal
-}
-
-///|
-/// One complete-row comparison, one column step per advance.
-priv struct BoundedSetRowComparison {
-  mut column : Int32
-  value : BoundedCompleteValueComparison
-  mut tree : BoundedCompleteTreeComparison?
 }
 
 ///|
@@ -51,7 +42,8 @@ priv struct BoundedSetState {
   names : Array[String]
   left_columns : Array[Int32]
   right_columns : Array[Int32]
-  comparison : BoundedSetRowComparison
+  mut left_keys : PreparedSortKeys?
+  mut right_keys : PreparedSortKeys?
   mut phase : BoundedSetPhase
   mut field : Int32
   name_charge : BoundedTextCharge
@@ -120,10 +112,8 @@ fn cleanup_bounded_set_state(state : BoundedSetState) -> Bool {
     cancel_trusted_output_preparation(cursor)
     state.port_preparation = None
   }
-  if state.comparison.tree is Some(cursor) {
-    close_complete_tree_comparison(cursor)
-    state.comparison.tree = None
-  }
+  state.left_keys = None
+  state.right_keys = None
   cleanup_binary_input_scan(state.input_scan)
   if state.output_recheck is Some(cursor) {
     @admitted.cancel_recheck_runtime_value(cursor)
@@ -156,72 +146,6 @@ fn cleanup_bounded_set_state(state : BoundedSetState) -> Bool {
 }
 
 ///|
-/// Compare two complete rows, one column comparison step per advance.
-fn bounded_set_compare_step(
-  state : BoundedSetState,
-  left : ProducerRead,
-  left_row : Int32,
-  left_columns : Array[Int32],
-  right : ProducerRead,
-  right_row : Int32,
-  right_columns : Array[Int32],
-) -> Result[Int32?, RowIssue] {
-  let cursor = state.comparison
-  if cursor.column >= left_columns.length() {
-    cursor.column = 0
-    return Ok(Some(0))
-  }
-  guard producer_read_cell(left, left_row, left_columns[cursor.column])
-    is Some(a) &&
-    producer_read_cell(right, right_row, right_columns[cursor.column])
-    is Some(b) else {
-    return Err(InvalidRows)
-  }
-  if cursor.tree is None &&
-    a is Captured(left) &&
-    b is Captured(right) &&
-    (match (left, right) {
-      (@admitted.Array(_), @admitted.Array(_))
-      | (@admitted.Object(_), @admitted.Object(_))
-      | (@admitted.Vector(_), @admitted.Vector(_))
-      | (@admitted.JsonData(_), @admitted.JsonData(_)) => true
-      _ => false
-    }) {
-    match
-      start_complete_tree_comparison(
-        left,
-        right,
-        state.control,
-        state.workspace,
-      ) {
-      Ok(value) => cursor.tree = Some(value)
-      Err(issue) => return Err(ordering_row_issue(issue))
-    }
-  }
-  let compared = match cursor.tree {
-    Some(tree) => advance_complete_tree_comparison(tree, state.control)
-    None =>
-      bounded_complete_value_comparison_step(cursor.value, a, b, state.control)
-  }
-  if compared is Ok(Some(_)) && cursor.tree is Some(tree) {
-    close_complete_tree_comparison(tree)
-    cursor.tree = None
-  }
-  match compared {
-    Err(issue) => Err(ordering_row_issue(issue))
-    Ok(None) => Ok(None)
-    Ok(Some(0)) => {
-      cursor.column += 1
-      Ok(None)
-    }
-    Ok(Some(order)) => {
-      cursor.column = 0
-      Ok(Some(order))
-    }
-  }
-}
-
-///|
 /// Begin seeding one side's row coordinates; the merge sort starts once the
 /// seed holds every row. Source, target and seed coordinates stay reserved.
 fn bounded_set_begin_seed(state : BoundedSetState, left : Bool) -> Bool {
@@ -232,6 +156,21 @@ fn bounded_set_begin_seed(state : BoundedSetState, left : Bool) -> Bool {
     !reserve_slots(state.workspace, count) {
     return false
   }
+  let passes = sort_merge_levels(count) + 4L
+  guard prepare_sort_keys(
+      state.workspace,
+      count,
+      state.left_columns.length(),
+      passes,
+    )
+    is Some(keys) else {
+    return false
+  }
+  if left {
+    state.left_keys = Some(keys)
+  } else {
+    state.right_keys = Some(keys)
+  }
   state.seed = []
   state.seed_left = left
   state.phase = Seed
@@ -241,11 +180,15 @@ fn bounded_set_begin_seed(state : BoundedSetState, left : Bool) -> Bool {
 ///|
 fn bounded_set_start_sort(state : BoundedSetState) -> Unit {
   let left = state.seed_left
-  let read = if left { state.left } else { state.right }
-  let columns = if left { state.left_columns } else { state.right_columns }
+  let keys = if left {
+    state.left_keys.unwrap()
+  } else {
+    state.right_keys.unwrap()
+  }
+  let width = keys.width
   state.sorter = Some(
     start_aggregate_merge_sort(state.seed, (a, b) => {
-      bounded_set_compare_step(state, read, a, columns, read, b, columns)
+      compare_prepared_complete_rows(keys, a, keys, b, width)
     }),
   )
   state.seed = []
@@ -274,22 +217,19 @@ fn bounded_set_merge_step(state : BoundedSetState) -> Result[Bool, RowIssue] {
         return Ok(false)
       }
       match
-        bounded_set_compare_step(
-          state,
-          state.left,
+        compare_prepared_complete_rows(
+          state.left_keys.unwrap(),
           state.left_order[state.left_position],
-          state.left_columns,
-          state.left,
+          state.left_keys.unwrap(),
           state.left_order[state.left_end],
-          state.left_columns,
+          state.left_columns.length(),
         ) {
         Err(issue) => Err(issue)
-        Ok(None) => Ok(false)
-        Ok(Some(0)) => {
+        Ok(0) => {
           state.left_end += 1
           Ok(false)
         }
-        Ok(Some(_)) => {
+        Ok(_) => {
           state.merge_phase = 2
           Ok(false)
         }
@@ -303,18 +243,15 @@ fn bounded_set_merge_step(state : BoundedSetState) -> Result[Bool, RowIssue] {
         return Ok(false)
       }
       match
-        bounded_set_compare_step(
-          state,
-          state.left,
+        compare_prepared_complete_rows(
+          state.left_keys.unwrap(),
           state.left_order[state.left_position],
-          state.left_columns,
-          state.right,
+          state.right_keys.unwrap(),
           state.right_order[state.right_position],
-          state.right_columns,
+          state.left_columns.length(),
         ) {
         Err(issue) => Err(issue)
-        Ok(None) => Ok(false)
-        Ok(Some(order)) => {
+        Ok(order) => {
           if order < 0 {
             state.right_count = 0
             state.merge_phase = 5
@@ -337,22 +274,19 @@ fn bounded_set_merge_step(state : BoundedSetState) -> Result[Bool, RowIssue] {
         return Ok(false)
       }
       match
-        bounded_set_compare_step(
-          state,
-          state.right,
+        compare_prepared_complete_rows(
+          state.right_keys.unwrap(),
           state.right_order[state.right_position],
-          state.right_columns,
-          state.right,
+          state.right_keys.unwrap(),
           state.right_order[state.right_next],
-          state.right_columns,
+          state.left_columns.length(),
         ) {
         Err(issue) => Err(issue)
-        Ok(None) => Ok(false)
-        Ok(Some(0)) => {
+        Ok(0) => {
           state.right_next += 1
           Ok(false)
         }
-        Ok(Some(_)) => {
+        Ok(_) => {
           state.right_position = state.right_next
           state.merge_phase = 2
           Ok(false)
@@ -371,22 +305,19 @@ fn bounded_set_merge_step(state : BoundedSetState) -> Result[Bool, RowIssue] {
         return Ok(false)
       }
       match
-        bounded_set_compare_step(
-          state,
-          state.right,
+        compare_prepared_complete_rows(
+          state.right_keys.unwrap(),
           state.right_order[state.right_position],
-          state.right_columns,
-          state.right,
+          state.right_keys.unwrap(),
           state.right_order[state.right_next],
-          state.right_columns,
+          state.left_columns.length(),
         ) {
         Err(issue) => Err(issue)
-        Ok(None) => Ok(false)
-        Ok(Some(0)) => {
+        Ok(0) => {
           state.right_next += 1
           Ok(false)
         }
-        Ok(Some(_)) => {
+        Ok(_) => {
           finish()
           Ok(false)
         }
@@ -550,11 +481,27 @@ fn bounded_set_step(
       }
       Seed => {
         let read = if state.seed_left { state.left } else { state.right }
+        let keys = if state.seed_left {
+          state.left_keys.unwrap()
+        } else {
+          state.right_keys.unwrap()
+        }
+        let columns = if state.seed_left {
+          state.left_columns
+        } else {
+          state.right_columns
+        }
         if state.seed.length() < producer_read_row_count(read) {
-          if !spend_control(state.control, 1) {
-            return bounded_set_failure(Rows(RowLimit), progress, used + 1)
+          match
+            collect_sort_keys(keys, state.control, 1, (row, term) => {
+              require_prepared_cell(
+                prepared_producer_cell(read, row, columns[term]),
+              )
+            }) {
+            Err(issue) =>
+              return bounded_set_failure(Rows(issue), progress, used + 1)
+            Ok(_) => state.seed.push(state.seed.length())
           }
-          state.seed.push(state.seed.length())
         } else {
           bounded_set_start_sort(state)
         }
@@ -563,11 +510,6 @@ fn bounded_set_step(
       SortLeft | SortRight => {
         guard state.sorter is Some(sorter) else {
           return bounded_set_failure(InvalidExecution, progress, used)
-        }
-        // A recursive comparison resumes the same logical merge action.
-        // Charge that action once, not once per newly exposed tree frame.
-        if state.comparison.tree is None && !spend_control(state.control, 1) {
-          return bounded_set_failure(Rows(RowLimit), progress, used + 1)
         }
         match advance_aggregate_merge_sort(sorter) {
           Err(issue) => {
@@ -608,7 +550,13 @@ fn bounded_set_step(
         match bounded_set_merge_step(state) {
           Err(issue) =>
             return bounded_set_failure(Rows(issue), progress, used + 1)
-          Ok(true) => state.phase = BeginRow
+          Ok(true) => {
+            release_sort_keys(state.workspace, state.left_keys.unwrap())
+            release_sort_keys(state.workspace, state.right_keys.unwrap())
+            state.left_keys = None
+            state.right_keys = None
+            state.phase = BeginRow
+          }
           Ok(false) => ()
         }
         used += 1
@@ -864,11 +812,8 @@ pub fn start_bounded_set(
     names: [],
     left_columns: [],
     right_columns: [],
-    comparison: {
-      column: 0,
-      value: bounded_complete_value_comparison(),
-      tree: None,
-    },
+    left_keys: None,
+    right_keys: None,
     phase: PrepareCompletionPort,
     field: 0,
     name_charge: { offset: 0, next: 0, remaining: 0, },
@@ -953,7 +898,6 @@ pub fn cleanup_bounded_set(
   if !@bounded.cleanup_pending(value.session) &&
     (
       value.state.input_scan.frames.length() != 0 ||
-      value.state.comparison.tree is Some(_) ||
       value.state.port_preparation is Some(_) ||
       value.state.workspace.live != 0
     ) {

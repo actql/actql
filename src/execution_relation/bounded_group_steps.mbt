@@ -357,7 +357,13 @@ fn[T : RelationRows] advance_bounded_group_impl(
         return Ok(None)
       }
       s.sorter = Some(
-        start_stable_order(s.input, s.order, s.control, s.workspace),
+        start_stable_order(
+          s.input,
+          s.order,
+          s.control,
+          s.workspace,
+          retain_keys=true,
+        ),
       )
       s.phase = 7
       Ok(None)
@@ -379,6 +385,7 @@ fn[T : RelationRows] advance_bounded_group_impl(
               s.max_rows,
               s.control,
               s.workspace,
+              keys=sorter.keys,
             ),
           )
           s.phase = 8

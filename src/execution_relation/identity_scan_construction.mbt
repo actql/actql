@@ -116,7 +116,7 @@ pub fn completed_result_export_retained_metadata_capacity(
     preparation.rows.closed &&
     preparation.metadata is None &&
     preparation.rows.mapping_input is None &&
-    preparation.rows.comparison.tree is NoRowComparison &&
+    preparation.rows.keys is None &&
     preparation.stream is Some(stream) &&
     stream.source is None &&
     !stream.reading &&
@@ -569,7 +569,7 @@ pub fn completed_result_export_open_metadata_capacity(
     preparation.rows.closed &&
     preparation.metadata is None &&
     preparation.rows.mapping_input is None &&
-    preparation.rows.comparison.tree is NoRowComparison &&
+    preparation.rows.keys is None &&
     preparation.stream.map(original => physical_equal(original, stream)) ==
     Some(true) &&
     stream.source is Some(source) &&

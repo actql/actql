@@ -298,8 +298,7 @@ priv struct InferPreparationState {
   mut row : Int32
   mut field : Int32
   mut column : Int32
-  mut component : Int32
-  mut comparison : @admitted.BoundedKeyComparison?
+  mut key_units : Int64
   mut recheck : @admitted.RecheckCursor?
   mut recheck_slots : Int32
   mut value_nodes : Int32
@@ -388,8 +387,7 @@ pub fn start_infer_rows_preparation(
     row: 0,
     field: 0,
     column: 0,
-    component: 0,
-    comparison: None,
+    key_units: 0L,
     recheck: None,
     recheck_slots: 0,
     value_nodes: limits.values.max_nodes,
@@ -422,7 +420,6 @@ fn infer_preparation_cleanup(state : InferPreparationState) -> Bool {
     @admitted.cancel_recheck_runtime_value(cursor)
   }
   state.recheck = None
-  state.comparison = None
   state.snapshot.clear()
   retire_infer_owned_array(state.mapped)
   if state.sort is Some(sort) {
@@ -513,41 +510,17 @@ fn infer_preparation_compare(
   state : InferPreparationState,
   left : Int32,
   right : Int32,
-) -> Result[Int32?, InferPreparationIssue] {
-  let count = @evidence.infer_key_count(
-    @lower.infer_inputs_owner(state.input.prepared),
-  )
-  if state.component == count {
-    state.component = 0
-    return Ok(Some(0))
-  }
-  if state.comparison is None {
-    state.comparison = Some(
-      match
-        @admitted.start_bounded_key_comparison(
-          state.keys[left][state.component],
-          state.keys[right][state.component],
-        ) {
-        Ok(cursor) => cursor
-        Err(issue) => return Err(Comparison(issue))
-      },
-    )
-    return Ok(None)
-  }
-  match @admitted.advance_bounded_key_comparison(state.comparison.unwrap(), 1) {
-    Err(issue) => Err(Comparison(issue))
-    Ok(KeyComparisonContinue(..)) => Ok(None)
-    Ok(KeyComparisonComplete(order~, ..)) => {
-      state.comparison = None
-      if order == 0 {
-        state.component += 1
-        Ok(None)
-      } else {
-        state.component = 0
-        Ok(Some(order))
-      }
+) -> Result[Int32, InferPreparationIssue] {
+  let first = state.keys[left]
+  let second = state.keys[right]
+  for component in 0..<first.length() {
+    match @admitted.compare_key_values(first[component], second[component]) {
+      Ok(0) => ()
+      Ok(order) => return Ok(order)
+      Err(issue) => return Err(Comparison(issue))
     }
   }
+  Ok(0)
 }
 
 ///|
@@ -629,6 +602,14 @@ fn infer_preparation_step(
         }
         state.keys.push([])
       } else if state.field == state.key_columns.length() {
+        if count > 1 {
+          let passes = sort_merge_levels(count) + 2L
+          if state.key_units > state.control.remaining.to_int64() / passes ||
+            !spend_control_bytes(state.control, passes * state.key_units) {
+            return Err(WorkLimit)
+          }
+        }
+        state.key_units = 0L
         state.row += 1
         state.field = 0
       } else if state.recheck is None {
@@ -661,6 +642,18 @@ fn infer_preparation_step(
             }
             state.value_nodes -= nodes
             state.value_bytes -= bytes
+            if count > 1 {
+              let available = state.control.remaining.to_int64() -
+                state.key_units
+              state.key_units += prepared_admitted_units(
+                value.value,
+                available,
+                state.control.max_frames,
+              )
+              if state.key_units > state.control.remaining.to_int64() {
+                return Err(WorkLimit)
+              }
+            }
             state.keys[state.row].push(value)
             state.recheck = None
             state.field += 1
@@ -729,12 +722,11 @@ fn infer_preparation_step(
             state.order[state.row],
           ) {
           Err(e) => return Err(e)
-          Ok(None) => ()
-          Ok(Some(0)) =>
+          Ok(0) =>
             return Err(
               DuplicateKey(state.order[state.row - 1], state.order[state.row]),
             )
-          Ok(Some(_)) => state.row += 1
+          Ok(_) => state.row += 1
         }
       }
     ReadSnapshot => {

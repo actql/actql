@@ -245,7 +245,7 @@ test "bounded JSON Set retains payload equality and both NULL domains" {
         if comparing && quantum == 1 {
           assert_true(before - execution.state.control.remaining <= 2)
         }
-        if execution.state.comparison.tree is Some(_) {
+        if execution.state.left_keys is Some(_) {
           saw_tree = true
         }
         match poll {
@@ -334,30 +334,23 @@ test "bounded JSON DISTINCT retains payloads SQL NULL and JSON null" {
 }
 
 ///|
-test "bounded JSON Set stops inside payload Text without releasing borrowed input" {
+test "bounded JSON Set stops with prepared nested keys without releasing borrowed input" {
   let (control, execution, inputs) = bounded_json_tree_set_fixture(
     "except", "all",
   )
-  let mut pending : BoundedCompleteTreeComparison? = None
-  for _ in 0..<20000 {
+  for _ in 0..<10000 {
+    if execution.state.phase is SortLeft {
+      break
+    }
     assert_true(
       advance_bounded_set(execution, 1).unwrap() is BoundedSetContinue(..),
     )
-    if execution.state.comparison.tree is Some(tree) &&
-      tree.frames.last() is Some(TextUnits(_, _, text, _)) &&
-      text.phase == 3 &&
-      text.offset > 0 {
-      pending = Some(tree)
-      break
-    }
   }
-  guard pending is Some(tree) else {
-    fail("JSON Set payload comparison was not exposed")
-  }
+  assert_true(execution.state.phase is SortLeft)
+  assert_true(execution.state.left_keys is Some(_))
   let live = execution.state.workspace.live
   let work = execution.state.control.remaining
   assert_true(live > 0)
-  assert_false(tree.closed)
   assert_true(@bounded.request_cancel(control))
   assert_true(
     advance_bounded_set(execution, 1).unwrap()
@@ -367,12 +360,12 @@ test "bounded JSON Set stops inside payload Text without releasing borrowed inpu
     (execution.state.control.remaining, execution.state.workspace.live),
     (work, live),
   )
-  assert_false(tree.closed)
   assert_true(inputs.all(producer_read_available))
   assert_true(cleanup_bounded_set(execution).unwrap())
   assert_false(cleanup_bounded_set(execution).unwrap())
-  assert_true(tree.closed && tree.frames.is_empty())
-  assert_true(execution.state.comparison.tree is None)
+  assert_true(
+    execution.state.left_keys is None && execution.state.right_keys is None,
+  )
   assert_eq(
     (execution.state.control.remaining, execution.state.workspace.live),
     (work, 0),

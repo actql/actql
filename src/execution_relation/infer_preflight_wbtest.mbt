@@ -402,7 +402,7 @@ test "null inference key is a barrier admission error not a provider outcome" {
 }
 
 ///|
-test "key comparisons yield within long common prefixes without changing order" {
+test "inference orders prepared keys with long common prefixes and can stop before merging" {
   let prefix = Array::make(1024, "x").join("")
   let (input, _) = infer_preflight_fixture(
     "[{\"id\":\"" +
@@ -417,20 +417,19 @@ test "key comparisons yield within long common prefixes without changing order" 
     input,
     infer_preflight_limits(),
   ).unwrap()
-  let mut compared = 0
+  let mut prepared = false
   for _ in 0..<10000 {
     assert_true(
       advance_infer_rows_preparation(execution, 1).unwrap()
       is InferRowsContinue(..),
     )
-    if execution.state.comparison is Some(_) {
-      compared += 1
-      if compared == 20 {
-        break
-      }
+    if execution.state.phase is SortKeys {
+      prepared = true
+      break
     }
   }
-  assert_eq(compared, 20)
+  assert_true(prepared)
+  assert_eq(execution.state.keys.length(), 2)
   assert_true(@bounded.request_cancel(control))
   assert_true(
     advance_infer_rows_preparation(execution, 1).unwrap()

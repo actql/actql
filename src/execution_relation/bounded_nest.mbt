@@ -3,7 +3,7 @@
 /// `evaluate_nest_rows`: NULL keys never match, parent duplicates stay
 /// separate occurrences, and each parent's items follow the resolved child
 /// order. Admission, name resolution, the child index sort, every key
-/// comparison unit, match collection, item construction, envelope
+/// prepared-key comparison, match collection, item construction, envelope
 /// measurement and output cells advance one bounded step at a time. The
 /// nested array is built in place, and its envelope measurement and output
 /// contract check and logical output charge advance between value nodes and
@@ -66,7 +66,8 @@ priv struct BoundedNestState {
   names : Array[String]
   output_columns : Array[Int32?]
   attachment_columns : Array[Int32]
-  comparison : BoundedRowComparison
+  mut parent_keys : PreparedSortKeys?
+  mut child_keys : PreparedSortKeys?
   pending : PendingUnits
   mut phase : BoundedNestPhase
   mut index : Int32
@@ -163,6 +164,8 @@ fn cleanup_bounded_nest_state(state : BoundedNestState) -> Bool {
     state.output = None
   }
   state.seed = []
+  state.parent_keys = None
+  state.child_keys = None
   state.child_index = []
   state.grouped.clear()
   state.keys.clear()
@@ -235,12 +238,12 @@ fn bounded_nest_cell(
 ) -> Value? {
   if term < state.keys.length() {
     if row >= 0 {
-      producer_read_cell(state.parent, row, state.keys[term].0)
+      prepared_producer_cell(state.parent, row, state.keys[term].0)
     } else {
-      producer_read_cell(state.child, -1 - row, state.keys[term].1)
+      prepared_producer_cell(state.child, -1 - row, state.keys[term].1)
     }
   } else if row < 0 {
-    producer_read_cell(state.child, -1 - row, state.term_columns[term])
+    prepared_producer_cell(state.child, -1 - row, state.term_columns[term])
   } else {
     None
   }
@@ -252,16 +255,33 @@ fn bounded_nest_compare(
   left : Int32,
   right : Int32,
   terms : Int32,
-) -> Result[Int32?, RowIssue] {
-  bounded_row_comparison_step_with(
-    state.comparison,
+) -> Result[Int32, RowIssue] {
+  let first = if left >= 0 {
+    state.parent_keys.unwrap()
+  } else {
+    state.child_keys.unwrap()
+  }
+  let second = if right >= 0 {
+    state.parent_keys.unwrap()
+  } else {
+    state.child_keys.unwrap()
+  }
+  compare_prepared_sort_keys(
+    first,
+    if left >= 0 {
+      left
+    } else {
+      -1 - left
+    },
+    second,
+    if right >= 0 {
+      right
+    } else {
+      -1 - right
+    },
     state.terms,
-    state.control,
-    (row, term) => bounded_nest_cell(state, row, term),
-    left,
-    right,
     terms,
-  ).map_err(ordering_row_issue)
+  )
 }
 
 ///|
@@ -553,6 +573,29 @@ fn bounded_nest_step(
             !reserve_slots(state.workspace, child_count) {
             return row_limit(used)
           }
+          let levels = sort_merge_levels(child_count)
+          let search = levels +
+            1L +
+            Int64::min(state.item_limit, child_count.to_int64()) +
+            1L
+          guard prepare_sort_keys(
+              state.workspace,
+              parent_count,
+              key_count,
+              search,
+            )
+            is Some(parent_keys) &&
+            prepare_sort_keys(
+              state.workspace,
+              child_count,
+              state.terms.length(),
+              levels + 1L,
+            )
+            is Some(child_keys) else {
+            return row_limit(used)
+          }
+          state.parent_keys = Some(parent_keys)
+          state.child_keys = Some(child_keys)
           state.phase = SeedChild
           used += 1
           continue
@@ -629,10 +672,15 @@ fn bounded_nest_step(
       }
       SeedChild => {
         if state.seed.length() < child_count {
-          if !spend_control(state.control, 1) {
-            return row_limit(used)
+          match
+            collect_sort_keys(state.child_keys.unwrap(), state.control, 1, (
+              row,
+              term,
+            ) => require_prepared_cell(bounded_nest_cell(state, -1 - row, term))) {
+            Err(issue) =>
+              return bounded_nest_failure(Rows(issue), progress, used + 1)
+            Ok(_) => state.seed.push(state.seed.length())
           }
-          state.seed.push(state.seed.length())
         } else {
           let terms = state.terms.length()
           state.sorter = Some(
@@ -648,9 +696,6 @@ fn bounded_nest_step(
       SortChild => {
         guard state.sorter is Some(sorter) else {
           return bounded_nest_failure(InvalidExecution, progress, used)
-        }
-        if !spend_control(state.control, 1) {
-          return row_limit(used)
         }
         match advance_aggregate_merge_sort(sorter) {
           Err(issue) => {
@@ -682,6 +727,15 @@ fn bounded_nest_step(
         if !spend_control(state.control, 1) {
           return row_limit(used)
         }
+        match
+          collect_sort_keys(state.parent_keys.unwrap(), state.control, 1, (
+            row,
+            term,
+          ) => require_prepared_cell(bounded_nest_cell(state, row, term))) {
+          Err(issue) =>
+            return bounded_nest_failure(Rows(issue), progress, used + 1)
+          Ok(_) => ()
+        }
         state.matches.clear()
         state.index = 0
         state.phase = CheckNull
@@ -695,14 +749,11 @@ fn bounded_nest_step(
           state.phase = SearchChild
           continue
         }
-        guard producer_read_cell(
-            state.parent,
-            state.parent_row,
-            state.keys[state.index].0,
-          )
-          is Some(value) else {
-          return bounded_nest_failure(InvalidExecution, progress, used)
-        }
+        let value = prepared_sort_cell(
+          state.parent_keys.unwrap(),
+          state.parent_row,
+          state.index,
+        )
         if value is Null {
           state.phase = ChargeRow
         } else {
@@ -726,8 +777,7 @@ fn bounded_nest_step(
           ) {
           Err(issue) =>
             return bounded_nest_failure(Rows(issue), progress, used + 1)
-          Ok(None) => ()
-          Ok(Some(order)) =>
+          Ok(order) =>
             if order > 0 {
               state.low = middle + 1
             } else {
@@ -746,8 +796,7 @@ fn bounded_nest_step(
           bounded_nest_compare(state, state.parent_row, -1 - child, key_count) {
           Err(issue) =>
             return bounded_nest_failure(Rows(issue), progress, used + 1)
-          Ok(None) => ()
-          Ok(Some(0)) => {
+          Ok(0) => {
             if (state.matches.length() + 1).to_int64() > state.item_limit {
               return bounded_nest_failure(
                 Rows(NestItemLimit(state.parent_row)),
@@ -761,7 +810,7 @@ fn bounded_nest_step(
             state.matches.push(child)
             state.position += 1
           }
-          Ok(Some(_)) => state.phase = ChargeRow
+          Ok(_) => state.phase = ChargeRow
         }
         used += 1
       }
@@ -1270,16 +1319,8 @@ pub fn start_bounded_nest(
     names: [],
     output_columns: [],
     attachment_columns: [],
-    comparison: {
-      left: -1,
-      right: -1,
-      terms: 0,
-      term: 0,
-      phase: -1,
-      offset: 0,
-      charge: { offset: 0, next: 0, remaining: 0, },
-      tree: NoRowComparison,
-    },
+    parent_keys: None,
+    child_keys: None,
     pending: { remaining: 0, },
     phase: PrepareCompletionPort,
     index: 0,

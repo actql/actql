@@ -20,7 +20,7 @@ test "canonical positional identity compares numeric component order without adm
   let terms = [{ column: 0, descending: false, nulls_first: false, }]
   // Component 2 decides before 10; lexical object traversal would reverse this.
   for quantum in [1, 7, 64] {
-    let workspace = row_workspace(20)
+    let workspace = row_workspace(40)
     let control : ControlBudget = { remaining: 10000, max_frames: 4, }
     let state = start_stable_order(
       order_table(values),
@@ -51,22 +51,21 @@ test "canonical positional identity compares numeric component order without adm
     }
     assert_true(found)
     assert_eq(workspace.live, 2)
-    assert_true(state.comparison.tree is NoRowComparison)
   }
   assert_true(
     stable_order_indices(
       order_table(values),
       terms,
       { remaining: 10000, max_frames: 4, },
-      row_workspace(20),
+      row_workspace(40),
     )
     is Err(Scalar(ComparisonDomainNotImplemented)),
   )
 }
 
 ///|
-test "canonical positional comparison abandons its exact cursor and rejects malformed tuples" {
-  let workspace = row_workspace(20)
+test "canonical positional comparison releases prepared keys and rejects malformed tuples" {
+  let workspace = row_workspace(40)
   assert_true(reserve_slots(workspace, 3))
   let control : ControlBudget = { remaining: 10000, max_frames: 4, }
   let state = start_stable_order(
@@ -76,21 +75,14 @@ test "canonical positional comparison abandons its exact cursor and rejects malf
     workspace,
     positional_at=_ => 12,
   )
-  for _ in 0..<100 {
-    if state.comparison.tree is TreeRowComparison(_) {
-      break
-    }
+  while state.keys is None {
     assert_true(advance_stable_order(state) is Ok(None))
   }
-  guard state.comparison.tree is TreeRowComparison(tree) else {
-    fail("expected recursive comparison")
-  }
+  assert_true(advance_stable_order(state) is Ok(None))
   let work = control.remaining
   close_stable_order(state)
   close_stable_order(state)
-  assert_true(tree.closed)
-  assert_true(tree.frames.is_empty())
-  assert_true(state.comparison.tree is NoRowComparison)
+  assert_true(state.keys is None)
   assert_eq(workspace.live, 3)
   assert_eq(control.remaining, work)
   for
@@ -106,7 +98,7 @@ test "canonical positional comparison abandons its exact cursor and rejects malf
         order_table(values),
         [{ column: 0, descending: false, nulls_first: false, }],
         { remaining: 10000, max_frames: 4, },
-        row_workspace(20),
+        row_workspace(40),
         positional_at=_ => 12,
       )
       is Err(InvalidInput),

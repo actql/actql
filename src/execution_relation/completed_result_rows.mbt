@@ -44,12 +44,11 @@ priv struct CompletedResultRowsPreparation {
   mut columns : Array[Int32]
   mut names : Array[String]
   mut terms : Array[ColumnOrder]
-  comparison : BoundedRowComparison
+  mut keys : PreparedSortKeys?
   mut mapping_phase : Int32
   mut mapping_index : Int32
   mut mapping_offset : Int32
   mut mapping_input : @schema.FieldName?
-  mut merge_charged : Bool
   mut advancing : Bool
   mut projection : Int32
   mut order_term : Int32
@@ -330,21 +329,11 @@ fn start_completed_result_rows(
     columns: [],
     names: [],
     terms: [],
-    comparison: {
-      left: -1,
-      right: -1,
-      terms: 0,
-      term: 0,
-      phase: -1,
-      offset: 0,
-      charge: { offset: 0, next: 0, remaining: 0, },
-      tree: NoRowComparison,
-    },
+    keys: None,
     mapping_phase: 0,
     mapping_index: 0,
     mapping_offset: 0,
     mapping_input: None,
-    merge_charged: false,
     advancing: false,
     projection: 0,
     order_term: 0,
@@ -377,6 +366,7 @@ fn cancel_completed_result_rows(value : CompletedResultRowsPreparation) -> Bool 
     value.columns = []
     value.names = []
     value.terms = []
+    value.keys = None
     value.mapping_input = None
     true
   }
@@ -384,7 +374,7 @@ fn cancel_completed_result_rows(value : CompletedResultRowsPreparation) -> Bool 
 
 ///|
 /// Perform at most `quantum` preparation steps, including reference spelling
-/// lookup, Text charging and comparison inside a stable merge.
+/// lookup, per-row key preparation and stable merge moves.
 fn advance_completed_result_rows(
   value : CompletedResultRowsPreparation,
   quantum : Int32,
@@ -462,14 +452,45 @@ fn advance_completed_result_rows_impl(
       value.done = true
       continue
     }
+    if value.keys is None {
+      let available = value.limits.max_workspace_entries.to_int64() -
+        value.terms.length().to_int64() -
+        2L * count.to_int64()
+      if available < 0L {
+        return Err(Limit)
+      }
+      guard prepare_sort_keys(
+          row_workspace(available.to_int()),
+          count,
+          value.terms.length(),
+          sort_merge_levels(count),
+        )
+        is Some(keys) else {
+        return Err(Limit)
+      }
+      value.keys = Some(keys)
+    }
+    let keys = value.keys.unwrap()
+    if keys.filled < keys.count {
+      match
+        collect_sort_keys(keys, value.order_work, 1, (row, term) => {
+          Ok(
+            Some(
+              IndexedRows::read_cell(value.table, row, value.terms[term].column),
+            ),
+          )
+        }) {
+        Ok(_) => ()
+        Err(RowLimit) => return Err(Limit)
+        Err(_) => return Err(InvalidProjection)
+      }
+      spent += 1
+      value.poll_work = spent
+      continue
+    }
     if value.scratch_initializing < count {
       spent += 1
       value.poll_work = spent
-      if value.rows.length() + value.scratch.length() + value.terms.length() >=
-        value.limits.max_workspace_entries ||
-        !spend_control(value.order_work, 1) {
-        return Err(Limit)
-      }
       value.scratch.push(0)
       value.scratch_initializing += 1
       continue
@@ -479,8 +500,10 @@ fn advance_completed_result_rows_impl(
         let previous = value.rows
         value.rows = value.scratch
         value.scratch = previous
-        if value.width > count / 2 {
+        if value.width >= count - value.width {
           value.done = true
+          value.keys = None
+          value.scratch = []
           continue
         }
         value.width *= 2
@@ -493,15 +516,6 @@ fn advance_completed_result_rows_impl(
       value.out = value.start
       value.merging = true
     }
-    if !value.merge_charged {
-      spent += 1
-      value.poll_work = spent
-      if !spend_control(value.order_work, 1) {
-        return Err(Limit)
-      }
-      value.merge_charged = true
-      continue
-    }
     spent += 1
     value.poll_work = spent
     let choose_left = if value.left == value.middle {
@@ -509,24 +523,19 @@ fn advance_completed_result_rows_impl(
     } else if value.right == value.end {
       true
     } else {
-      let compared = bounded_row_comparison_step_with(
-        value.comparison,
-        value.terms,
-        value.order_work,
-        (row, column) => Some(IndexedRows::read_cell(value.table, row, column)),
-        value.rows[value.left],
-        value.rows[value.right],
-        value.terms.length(),
-      )
-      if value.closed {
-        return Err(Unavailable)
-      }
-      match compared {
-        Ok(Some(comparison)) => comparison <= 0
-        Ok(None) => continue
-        Err(InvalidInput) => return Err(InvalidProjection)
-        Err(Limit) => return Err(Limit)
-        Err(Scalar(issue)) => return Err(Comparison(issue))
+      match
+        compare_prepared_sort_keys(
+          keys,
+          value.rows[value.left],
+          keys,
+          value.rows[value.right],
+          value.terms,
+          value.terms.length(),
+        ) {
+        Ok(comparison) => comparison <= 0
+        Err(RowLimit) => return Err(Limit)
+        Err(Comparison(issue)) => return Err(Comparison(issue))
+        Err(_) => return Err(InvalidProjection)
       }
     }
     if choose_left {
@@ -537,7 +546,6 @@ fn advance_completed_result_rows_impl(
       value.right += 1
     }
     value.out += 1
-    value.merge_charged = false
     if value.out == value.end {
       value.start = value.end
       value.merging = false

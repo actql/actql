@@ -132,7 +132,6 @@ priv struct AggregateDistinct {
   buckets : Map[String, Array[Value]]
   output : Array[Value]
   pending : PendingUnits
-  comparison : BoundedCompleteValueComparison
   mut index : Int32
   mut phase : Int32
   mut cid : String
@@ -156,7 +155,6 @@ fn start_aggregate_distinct(
     buckets: Map([]),
     output: [],
     pending: { remaining: 0, },
-    comparison: bounded_complete_value_comparison(),
     index: 0,
     phase: 0,
     cid: "",
@@ -217,6 +215,13 @@ fn advance_aggregate_distinct_impl(
         Ok(true) => {
           match s.buckets.get(s.cid) {
             Some(bucket) => {
+              if !charge_prepared_key(
+                  s.control,
+                  s.values[s.index],
+                  Int64::max(bucket.length().to_int64(), 1L),
+                ) {
+                return Err(RowLimit)
+              }
               s.bucket = bucket
               s.candidate = 0
               s.phase = 3
@@ -253,20 +258,14 @@ fn advance_aggregate_distinct_impl(
     3 => {
       if s.candidate < s.bucket.length() {
         match
-          bounded_complete_value_comparison_step(
-            s.comparison,
-            s.bucket[s.candidate],
-            s.values[s.index],
-            s.control,
-          ) {
-          Err(issue) => return Err(ordering_row_issue(issue))
-          Ok(None) => return Ok(None)
-          Ok(Some(0)) => {
+          compare_prepared_complete(s.bucket[s.candidate], s.values[s.index]) {
+          Err(issue) => return Err(issue)
+          Ok(0) => {
             s.index += 1
             s.phase = 0
             return Ok(None)
           }
-          Ok(Some(_)) => {
+          Ok(_) => {
             s.candidate += 1
             return Ok(None)
           }

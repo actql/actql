@@ -10,20 +10,7 @@ test "exact UTC scalar and complete comparisons retain nanosecond order" {
     compare_complete_value(a, b, { remaining: 100, max_frames: 10, }).unwrap(),
     -1,
   )
-  guard a is Captured(av) && b is Captured(bv) else {
-    fail("admitted timestamps")
-  }
-  let control = { remaining: 100, max_frames: 10, }
-  let workspace : RowWorkspace = row_workspace(20)
-  let cursor = start_complete_tree_comparison(av, bv, control, workspace).unwrap()
-  let mut order = None
-  for _ in 0..<200 {
-    if order is None {
-      order = advance_complete_tree_comparison(cursor, control).unwrap()
-    }
-  }
-  assert_eq(order, Some(-1))
-  assert_eq(workspace.live, 0)
+  assert_true(compare_prepared_complete(a, b) is Ok(-1))
 }
 
 ///|

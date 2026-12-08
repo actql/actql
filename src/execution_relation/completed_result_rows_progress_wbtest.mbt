@@ -47,9 +47,8 @@ fn long_result_text_fixture(
 
 ///|
 test "Named Result Text ordering exceeds the former guard with finite exact work" {
-  // Two 8197-byte Text cells require 16403 order units: four initialized
-  // indices, four emitted indices, one comparison, and both full UTF-8 keys.
-  for order_work in [10000, 16402, 16403] {
+  // Two row indices plus two (8197-byte Text key + row + cell) charges.
+  for order_work in [10000, 16399, 16400] {
     let (source, occurrence) = long_result_text_fixture(prefix_bytes=8192)
     let cursor = start_completed_result_rows(source, occurrence, {
       ..long_result_view_limits(),
@@ -73,7 +72,7 @@ test "Named Result Text ordering exceeds the former guard with finite exact work
         _ => fail("wrong finite Result ordering boundary")
       }
     }
-    if order_work == 16403 {
+    if order_work == 16400 {
       assert_true(done && !refused)
       let rows = finish_completed_result_rows(cursor).unwrap()
       assert_eq(rows.rows, Some([1, 0]))
@@ -97,19 +96,18 @@ test "Named Result Text ordering exceeds the former guard with finite exact work
 ///|
 fn long_result_view_limits() -> CompletedResultViewLimits {
   // Source fields are s,n. One projected s: 1 search + 1 binding + 1 column.
-  // One order s: 1 term + 1 column. Merge: 2 row indices + 2 scratch indices
-  // + 4 emitted indices (width-one and final width-two passes) + 1 comparison
-  // + twice 1029 UTF-8 bytes = 2067. Preserve that existing final-copy pass.
+  // One order s: 1 term + 1 column. Ordering charges two row indices
+  // and two (1029-byte Text key + row + cell) preparations.
   {
     max_fields: 1,
     max_mapping_work: 5,
-    max_order_work: 2067,
-    max_workspace_entries: 5,
+    max_order_work: 2064,
+    max_workspace_entries: 10,
   }
 }
 
 ///|
-test "Named Result row preparation splits long Text comparison without changing logical work" {
+test "Named Result row preparation charges each long Text key once independently of quantum" {
   for quantum in [1, 7, 64] {
     let (source, occurrence) = long_result_text_fixture()
     assert_eq(RelationRows::field_names(source.table.unwrap()), ["s", "n"])
@@ -131,7 +129,7 @@ test "Named Result row preparation splits long Text comparison without changing 
       }
       assert_true(used > 0)
     }
-    assert_true(done && steps > 3000)
+    assert_true(done && steps < 32)
     assert_eq(cursor.mapping_work.val, 0)
     assert_eq(cursor.order_work.remaining, 0)
     let rows = finish_completed_result_rows(cursor).unwrap()
@@ -185,8 +183,8 @@ test "Named Result row preparation rejects independently one-short work and work
   for
     limits in [
       { ..long_result_view_limits(), max_mapping_work: 4, },
-      { ..long_result_view_limits(), max_order_work: 2066, },
-      { ..long_result_view_limits(), max_workspace_entries: 4, },
+      { ..long_result_view_limits(), max_order_work: 2063, },
+      { ..long_result_view_limits(), max_workspace_entries: 9, },
     ] {
     let (source, occurrence) = long_result_text_fixture()
     let cursor = start_completed_result_rows(source, occurrence, limits).unwrap()
@@ -210,8 +208,8 @@ test "Named Result row preparation rejects independently one-short work and work
 }
 
 ///|
-test "Named Result cancellation inside Text charging retains producer and prevents transfer" {
-  for comparison_phase in [1, 2, 3] {
+test "Named Result cancellation during key preparation retains producer and prevents transfer" {
+  for prepared in [1, 2] {
     let (source, occurrence) = long_result_text_fixture()
     let cursor = start_completed_result_rows(
       source,
@@ -221,8 +219,7 @@ test "Named Result cancellation inside Text charging retains producer and preven
     let mut observed = false
     for _ in 0..<5000 {
       advance_completed_result_rows(cursor, 1).unwrap() |> ignore
-      if cursor.comparison.phase == comparison_phase &&
-        (cursor.comparison.offset > 20 || cursor.comparison.charge.offset > 20) {
+      if cursor.keys is Some(keys) && keys.filled == prepared {
         observed = true
         break
       }

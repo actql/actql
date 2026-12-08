@@ -216,10 +216,9 @@ test "bounded set compares long text one byte per advance" {
 ///|
 test "bounded set admits exact work and rejects one unit short" {
   // Input admission for one left row with one number field (7); field id
-  // entry and name bytes (3); one left seed coordinate (1); left merge sort
-  // copy, end of copy and result (3); empty right sort (2); one keep flag
-  // (1); one output row entry and cell (2).
-  let exact_work = 19
+  // entry and name bytes (3); one two-unit key across the four grouping
+  // passes (8); one keep flag (1); one output row entry and cell (2).
+  let exact_work = 21
   let (_, exact, _) = bounded_set_fixture(
     left_rows="[{\"id\":1}]",
     right_rows="[]",
@@ -246,10 +245,9 @@ test "bounded set admits exact work and rejects one unit short" {
 
 ///|
 test "bounded set admits exact structural workspace and rejects one short" {
-  // One field uses three metadata slots. Two left and one right rows keep
-  // three sort coordinates each, two left keep flags, and one output cell:
-  // 3 + 6 + 3 + 2 + 1 = 15 simultaneously live slots.
-  let (_, exact, _) = bounded_set_fixture(max_entries=15)
+  // Three metadata slots, nine coordinates, and two keep flags. The two
+  // prepared key tables add five and three slots until grouping finishes.
+  let (_, exact, _) = bounded_set_fixture(max_entries=22)
   let exact = exact.unwrap()
   match drive_bounded_set(exact) {
     BoundedSetComplete(output, ..) =>
@@ -257,7 +255,7 @@ test "bounded set admits exact structural workspace and rejects one short" {
     _ => fail("exact set workspace rejected")
   }
   assert_true(cleanup_bounded_set(exact).unwrap())
-  let (_, short, _) = bounded_set_fixture(max_entries=14)
+  let (_, short, _) = bounded_set_fixture(max_entries=21)
   let short = short.unwrap()
   match drive_bounded_set(short) {
     BoundedSetFailed(Rows(RowLimit), ..) => ()

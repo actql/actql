@@ -301,24 +301,6 @@ fn compare_binding_sort(
 }
 
 ///|
-fn prepared_positional_members(count : Int32) -> Array[Int32] {
-  let members = Array::make(count, 0)
-  let mut position = 1
-  for index in 1..<count {
-    members[position] = index
-    if position <= (count - 1) / 10 {
-      position *= 10
-    } else {
-      while position % 10 == 9 || position == count - 1 {
-        position /= 10
-      }
-      position += 1
-    }
-  }
-  members
-}
-
-///|
 priv struct BoundedBindingRowsState {
   input : BoundedBindingInput
   available : () -> Bool
@@ -1659,8 +1641,9 @@ fn bounded_binding_rows_step(
             if state.distinct && state.preserve_presence {
               prepared_binding_presence(state.input, row, column)
             } else {
-              require_prepared_cell(
+              validate_prepared_sort_cell(
                 prepared_binding_cell(state.input, row, column),
+                state.positional_sort_members.get(term).unwrap_or(None),
               )
             }
           }) {

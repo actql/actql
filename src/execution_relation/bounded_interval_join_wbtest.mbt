@@ -168,7 +168,7 @@ fn bounded_interval_fixture(
 }
 
 ///|
-test "interval join yields within long equal and unequal Text keys" {
+test "interval join compares prepared long equal and unequal Text keys" {
   let mut prior_work : Int32? = None
   for quantum in [1, 7] {
     let (_, execution, inputs) = bounded_interval_fixture(text_key=true)
@@ -192,7 +192,9 @@ test "interval join yields within long equal and unequal Text keys" {
         _ => fail("long Text interval join failed")
       }
     }
-    assert_true(comparing > 256)
+    if quantum == 1 {
+      assert_eq(comparing, 4)
+    }
     guard output is Some(output) else { fail("interval join did not finish") }
     assert_eq(completed_row_count(output), 3)
     for
@@ -227,8 +229,8 @@ test "interval join yields within long equal and unequal Text keys" {
 }
 
 ///|
-test "interval join retains pending Text comparison until confirmed stop" {
-  for target in [1, 3] {
+test "interval join retains its prepared Text keys until confirmed stop" {
+  for before_pairs in [true, false] {
     let (control, execution, inputs) = bounded_interval_fixture(text_key=true)
     let state = execution.state
     let mut reached = false
@@ -237,9 +239,8 @@ test "interval join retains pending Text comparison until confirmed stop" {
         advance_bounded_interval_join(execution, 1).unwrap()
         is BoundedIntervalJoinContinue(..),
       )
-      if state.comparison is Some(cursor) &&
-        cursor.phase == target &&
-        (if target == 1 { cursor.charge.offset } else { cursor.offset }) > 64 {
+      if (before_pairs && state.left_keys is Some(keys) && keys.filled == 1) ||
+        (!before_pairs && state.phase is CompareKey) {
         reached = true
         break
       }
@@ -248,13 +249,13 @@ test "interval join retains pending Text comparison until confirmed stop" {
     let held = state.workspace.live
     let remaining = state.control.remaining
     assert_true(@bounded.request_cancel(control))
-    assert_true(state.comparison is Some(_))
+    assert_true(state.left_keys is Some(_))
     assert_eq(state.workspace.live, held)
     assert_true(
       advance_bounded_interval_join(execution, 1).unwrap()
       is BoundedIntervalJoinStopped(@bounded.Cancelled, ..),
     )
-    assert_true(state.comparison is Some(_))
+    assert_true(state.left_keys is Some(_))
     assert_eq(
       (state.workspace.live, state.control.remaining),
       (held, remaining),
@@ -264,60 +265,7 @@ test "interval join retains pending Text comparison until confirmed stop" {
     assert_true(inputs.all(producer_read_available))
     assert_true(cleanup_bounded_interval_join(execution).unwrap())
     assert_false(cleanup_bounded_interval_join(execution).unwrap())
-    assert_true(state.comparison is None)
-    assert_eq(state.workspace.live, 0)
-    assert_eq(state.control.remaining, remaining)
-    assert_true(inputs.all(producer_read_available))
-  }
-}
-
-///|
-test "interval Text comparison has fixed control and cursor boundaries" {
-  // Isolate the first production key pair after ordinary preparation. Two
-  // 257-byte Text operands and the complete-value transition cost 515 units.
-  // Four clock entries per side, two key entries and four output mappings
-  // hold 14 metadata slots; the pending comparison borrows two more.
-  // These are comparison boundaries, not the complete Run budget.
-  for (work, slots, failure) in [(515, 16, 0), (514, 16, 1), (515, 15, 2)] {
-    let (control, execution, inputs) = bounded_interval_fixture(
-      text_key=true,
-      max_entries=slots,
-    )
-    let state = execution.state
-    while !(state.phase is CompareKey) {
-      assert_true(
-        advance_bounded_interval_join(execution, 1).unwrap()
-        is BoundedIntervalJoinContinue(..),
-      )
-    }
-    state.control.remaining = work
-    let a = producer_read_cell(inputs[0], 0, state.keys[0].0).unwrap()
-    let b = producer_read_cell(inputs[1], 0, state.keys[0].1).unwrap()
-    let mut result : Result[Int32?, RowIssue] = Ok(None)
-    for _ in 0..<2000 {
-      result = bounded_interval_compare_key(state, a, b)
-      if !(result is Ok(None)) {
-        break
-      }
-    }
-    if failure == 0 {
-      assert_true(result is Ok(Some(0)))
-      assert_eq(state.control.remaining, 0)
-      assert_eq(state.workspace.peak, 16)
-      assert_eq(state.workspace.live, 14)
-      assert_true(state.comparison is None)
-    } else {
-      assert_true(result is Err(RowLimit))
-    }
-    let remaining = state.control.remaining
-    assert_true(@bounded.request_cancel(control))
-    assert_true(
-      advance_bounded_interval_join(execution, 1).unwrap()
-      is BoundedIntervalJoinStopped(@bounded.Cancelled, ..),
-    )
-    assert_true(cleanup_bounded_interval_join(execution).unwrap())
-    assert_false(cleanup_bounded_interval_join(execution).unwrap())
-    assert_true(state.comparison is None)
+    assert_true(state.left_keys is None && state.right_keys is None)
     assert_eq(state.workspace.live, 0)
     assert_eq(state.control.remaining, remaining)
     assert_true(inputs.all(producer_read_available))
@@ -326,15 +274,15 @@ test "interval Text comparison has fixed control and cursor boundaries" {
 
 ///|
 test "interval long Text preserves whole-operation exact work and workspace" {
-  // The existing 132-unit scalar fixture has four one-unit key comparisons.
-  // Replacing each with 1 + 257 + 257 adds 4 * 514: exact work is 2188.
+  // The existing 144-unit scalar fixture has four one-unit key comparisons.
+  // Replacing each with 1 + 257 + 257 adds 4 * 514: exact work is 2200.
   // Pending comparisons peak at 14 + 2 slots, below the existing output
   // peak of 18. Neither limit is inferred from a successful execution.
   for
     (work, slots, success) in [
-      (2188, 18, true),
-      (2187, 18, false),
-      (2188, 17, false),
+      (2200, 28, true),
+      (2199, 28, false),
+      (2200, 27, false),
     ] {
     for quantum in [1, 7] {
       let (_, execution, inputs) = bounded_interval_fixture(
@@ -355,7 +303,7 @@ test "interval long Text preserves whole-operation exact work and workspace" {
       if success {
         assert_true(terminal is Some(BoundedIntervalJoinComplete(_, ..)))
         assert_eq(execution.state.control.remaining, 0)
-        assert_eq(execution.state.workspace.peak, 18)
+        assert_eq(execution.state.workspace.peak, 28)
       } else {
         assert_true(
           terminal is Some(BoundedIntervalJoinFailed(Rows(RowLimit), ..)),
@@ -366,7 +314,9 @@ test "interval long Text preserves whole-operation exact work and workspace" {
       assert_true(cleanup_bounded_interval_join(execution).unwrap())
       assert_false(cleanup_bounded_interval_join(execution).unwrap())
       assert_eq(execution.state.workspace.live, 0)
-      assert_true(execution.state.comparison is None)
+      assert_true(
+        execution.state.left_keys is None && execution.state.right_keys is None,
+      )
       assert_true(inputs.all(producer_read_available))
     }
   }
@@ -380,7 +330,7 @@ test "bounded interval checks metadata and output workspace limits" {
     Err(Rows(RowLimit)) => ()
     _ => fail("expected early workspace rejection")
   }
-  let (_, execution, _) = bounded_interval_fixture(max_entries=18)
+  let (_, execution, _) = bounded_interval_fixture(max_entries=28)
   let mut complete = false
   for _ in 0..<500 {
     if !complete {
@@ -396,7 +346,7 @@ test "bounded interval checks metadata and output workspace limits" {
   }
   assert_true(complete)
   assert_true(cleanup_bounded_interval_join(execution).unwrap())
-  let (_, short, inputs) = bounded_interval_fixture(max_entries=17)
+  let (_, short, inputs) = bounded_interval_fixture(max_entries=27)
   let mut failed = false
   for _ in 0..<500 {
     if !failed {
@@ -417,9 +367,9 @@ test "bounded interval checks metadata and output workspace limits" {
 ///|
 test "bounded interval charges every explored pair" {
   // This fixed two-by-two fixture includes four clock-loading steps and four
-  // pair visits, three output rows, and finalization in the 132-unit work
+  // pair visits, three output rows, and finalization in the 144-unit work
   // envelope. The literal is independent of the execution's work counter.
-  let (_, exact, _) = bounded_interval_fixture(max_work=132)
+  let (_, exact, _) = bounded_interval_fixture(max_work=144)
   let mut exact_terminal = false
   while !exact_terminal {
     match advance_bounded_interval_join(exact, 1).unwrap() {
@@ -433,7 +383,7 @@ test "bounded interval charges every explored pair" {
     }
   }
   assert_true(cleanup_bounded_interval_join(exact).unwrap())
-  let (_, short, inputs) = bounded_interval_fixture(max_work=131)
+  let (_, short, inputs) = bounded_interval_fixture(max_work=143)
   let mut short_terminal = false
   while !short_terminal {
     match advance_bounded_interval_join(short, 1).unwrap() {

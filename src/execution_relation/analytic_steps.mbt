@@ -49,7 +49,7 @@ priv struct AnalyticEvaluation[T] {
   complete : Array[ColumnOrder]
   mut sorter : StableOrderExecution[T]?
   mut sorted : Array[Int32]
-  comparison : BoundedRowComparison
+  mut prepared_keys : PreparedSortKeys?
   ranges : Array[AnalyticPartitionRange]
   mut range_start : Int32
   aggregate_arguments : Array[AggregateInput?]
@@ -158,16 +158,7 @@ fn[T : RelationRows] start_analytic_evaluation(
     complete: [],
     sorter: None,
     sorted: [],
-    comparison: {
-      left: -1,
-      right: -1,
-      terms: 0,
-      term: 0,
-      phase: -1,
-      offset: 0,
-      charge: { offset: 0, next: 0, remaining: 0, },
-      tree: NoRowComparison,
-    },
+    prepared_keys: None,
     ranges: [],
     range_start: 0,
     aggregate_arguments: [],
@@ -226,6 +217,10 @@ fn[T] close_analytic_evaluation(state : AnalyticEvaluation[T]) -> Unit {
   if state.sorter is Some(sorter) {
     close_stable_order(sorter)
     state.sorter = None
+  }
+  if state.prepared_keys is Some(keys) {
+    release_sort_keys(state.workspace, keys)
+    state.prepared_keys = None
   }
   if state.expression is Some(expression) {
     close_aggregate_expression(expression)
@@ -632,7 +627,14 @@ fn[T : RelationRows] advance_analytic_evaluation_impl(
       let index = s.index
       if index >= partitions + peers + positions {
         s.sorter = Some(
-          start_stable_order(s.input, s.complete, s.control, s.workspace),
+          start_stable_order(
+            s.input,
+            s.complete,
+            s.control,
+            s.workspace,
+            extra_keys=s.peer_order,
+            retain_keys=true,
+          ),
         )
         s.phase = 5
         return Ok(None)
@@ -678,6 +680,7 @@ fn[T : RelationRows] advance_analytic_evaluation_impl(
         Ok(None) => Ok(None)
         Ok(Some(indices)) => {
           s.sorter = None
+          s.prepared_keys = sorter.keys
           s.sorted = indices
           s.position = 0
           s.range_start = 0
@@ -695,18 +698,14 @@ fn[T : RelationRows] advance_analytic_evaluation_impl(
         false
       } else {
         match
-          bounded_row_comparison_step_with(
-            s.comparison,
-            s.partitions,
-            s.control,
-            (row, column) => Some(IndexedRows::read_cell(s.input, row, column)),
+          compare_prepared_adjacent(
+            s.prepared_keys,
             s.sorted[position - 1],
             s.sorted[position],
-            s.partitions.length(),
+            s.partitions,
           ) {
-          Err(issue) => return Err(ordering_row_issue(issue))
-          Ok(None) => return Ok(None)
-          Ok(Some(order)) => order != 0
+          Err(issue) => return Err(issue)
+          Ok(order) => order != 0
         }
       }
       if boundary {
@@ -915,6 +914,10 @@ fn[T : RelationRows] advance_analytic_evaluation_impl(
     // Positions, ranks and navigation references.
     11 => {
       if s.range_index >= s.ranges.length() {
+        if s.prepared_keys is Some(keys) {
+          release_sort_keys(s.workspace, keys)
+          s.prepared_keys = None
+        }
         if s.frame_end != 0 {
           s.index = count
           s.phase = 24
@@ -946,18 +949,15 @@ fn[T : RelationRows] advance_analytic_evaluation_impl(
       // Peer comparison with the previous position.
       if s.inner == 1 {
         match
-          bounded_row_comparison_step_with(
-            s.comparison,
-            s.peer_order,
-            s.control,
-            (row, column) => Some(IndexedRows::read_cell(s.input, row, column)),
+          compare_prepared_adjacent(
+            s.prepared_keys,
             s.sorted[position - 1],
             s.sorted[position],
-            s.peer_order.length(),
+            s.peer_order,
+            offset=s.complete.length(),
           ) {
-          Err(issue) => return Err(ordering_row_issue(issue))
-          Ok(None) => return Ok(None)
-          Ok(Some(order)) =>
+          Err(issue) => return Err(issue)
+          Ok(order) =>
             if order != 0 {
               s.peer_start = position
               s.dense += 1

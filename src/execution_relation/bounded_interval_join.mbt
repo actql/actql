@@ -55,8 +55,8 @@ priv struct BoundedIntervalState {
   mut phase : BoundedIntervalPhase
   mut left_row : Int32
   mut right_row : Int32
-  mut key_index : Int32
-  mut comparison : BoundedCompleteValueComparison?
+  mut left_keys : PreparedSortKeys?
+  mut right_keys : PreparedSortKeys?
   mut matched : Bool
   mut visited : Int64
   mut emitted : Int32
@@ -125,7 +125,8 @@ fn cleanup_bounded_interval_state(state : BoundedIntervalState) -> Bool {
     cancel_trusted_output_preparation(cursor)
     state.port_preparation = None
   }
-  state.comparison = None
+  state.left_keys = None
+  state.right_keys = None
   if state.output_recheck is Some(cursor) {
     @admitted.cancel_recheck_runtime_value(cursor)
     state.output_recheck = None
@@ -157,39 +158,27 @@ fn cleanup_bounded_interval_state(state : BoundedIntervalState) -> Bool {
 }
 
 ///|
-/// The pair and key index stay fixed until comparison completes. Both input
-/// owners retain the borrowed cells until physical stop and kernel cleanup.
-fn bounded_interval_compare_key(
+fn interval_prepared_keys_match(
   state : BoundedIntervalState,
-  left : Value,
-  right : Value,
-) -> Result[Int32?, RowIssue] {
-  if state.comparison is None &&
-    left is Text(a) &&
-    right is Text(b) &&
-    (a.length() > 64 || b.length() > 64) {
-    if !reserve_slots(state.workspace, 2) {
-      return Err(RowLimit)
-    }
-    state.comparison = Some(bounded_complete_value_comparison())
+) -> Result[Bool, RowIssue] {
+  if state.keys.is_empty() {
+    return Ok(true)
   }
-  if state.comparison is Some(cursor) {
-    let result = bounded_complete_value_comparison_step(
-      cursor,
-      left,
-      right,
-      state.control,
-    ).map_err(ordering_row_issue)
-    if result is Ok(Some(_)) {
-      state.comparison = None
-      release_slots(state.workspace, 2)
+  let left = state.left_keys.unwrap()
+  let right = state.right_keys.unwrap()
+  for term in 0..<left.width {
+    let a = prepared_sort_cell(left, state.left_row, term)
+    let b = prepared_sort_cell(right, state.right_row, term)
+    if a is Null || b is Null {
+      return Ok(false)
     }
-    result
-  } else {
-    compare_complete_value(left, right, state.control)
-    .map(value => Some(value))
-    .map_err(ordering_row_issue)
+    match compare_prepared_complete(a, b) {
+      Ok(0) => ()
+      Ok(_) => return Ok(false)
+      Err(issue) => return Err(issue)
+    }
   }
+  Ok(true)
 }
 
 ///|
@@ -385,6 +374,26 @@ fn bounded_interval_step(
         used += 1
       }
       ReadLeftClocks => {
+        if !state.keys.is_empty() && state.left_keys is None {
+          guard prepare_sort_keys(
+              state.workspace,
+              left_count,
+              state.keys.length(),
+              1L,
+            )
+            is Some(left_keys) &&
+            prepare_sort_keys(
+              state.workspace,
+              right_count,
+              state.keys.length(),
+              1L,
+            )
+            is Some(right_keys) else {
+            return bounded_interval_failure(Rows(RowLimit), progress, used + 1)
+          }
+          state.left_keys = Some(left_keys)
+          state.right_keys = Some(right_keys)
+        }
         if state.left_row == left_count {
           state.left_row = 0
           state.phase = ReadRightClocks
@@ -424,6 +433,18 @@ fn bounded_interval_step(
             }
           }
         }
+        if state.left_keys is Some(keys) {
+          match
+            collect_sort_keys(keys, state.control, 1, (row, term) => {
+              require_prepared_cell(
+                prepared_producer_cell(state.left, row, state.keys[term].0),
+              )
+            }) {
+            Ok(_) => ()
+            Err(issue) =>
+              return bounded_interval_failure(Rows(issue), progress, used + 1)
+          }
+        }
         state.left_starts.push(start)
         state.left_ends.push(end)
         state.left_row += 1
@@ -432,6 +453,21 @@ fn bounded_interval_step(
       }
       ReadRightClocks => {
         if state.right_row == right_count {
+          if state.left_keys is Some(left) && state.right_keys is Some(right) {
+            let pairs = left_count.to_int64() * right_count.to_int64()
+            let units = Int64::min(left.max_units, right.max_units)
+            if units > 0L &&
+              (
+                pairs > state.control.remaining.to_int64() / units ||
+                !spend_control_bytes(state.control, pairs * units)
+              ) {
+              return bounded_interval_failure(
+                Rows(RowLimit),
+                progress,
+                used + 1,
+              )
+            }
+          }
           state.right_row = 0
           state.phase = BeginPair
           continue
@@ -468,6 +504,18 @@ fn bounded_interval_step(
           Err(issue) =>
             return bounded_interval_failure(Rows(issue), progress, used + 1)
         }
+        if state.right_keys is Some(keys) {
+          match
+            collect_sort_keys(keys, state.control, 1, (row, term) => {
+              require_prepared_cell(
+                prepared_producer_cell(state.right, row, state.keys[term].1),
+              )
+            }) {
+            Ok(_) => ()
+            Err(issue) =>
+              return bounded_interval_failure(Rows(issue), progress, used + 1)
+          }
+        }
         state.right_starts.push(start)
         state.right_ends.push(end)
         state.right_row += 1
@@ -493,41 +541,16 @@ fn bounded_interval_step(
         used += 1
       }
       CompareKey => {
-        if state.key_index == state.keys.length() {
-          state.phase = EvaluatePair
-          continue
-        }
-        let pair = state.keys[state.key_index]
-        guard producer_read_cell(state.left, state.left_row, pair.0)
-          is Some(left_value) &&
-          producer_read_cell(state.right, state.right_row, pair.1)
-          is Some(right_value) else {
-          return bounded_interval_failure(InvalidExecution, progress, used)
-        }
-        if left_value is Null || right_value is Null {
-          state.visited += 1L
-          state.key_index = 0
-          state.right_row += 1
-          state.phase = BeginPair
-          progress += 1
-        } else {
-          match bounded_interval_compare_key(state, left_value, right_value) {
-            Ok(None) => {
-              used += 1
-              progress += 1
-              continue
-            }
-            Ok(Some(0)) => state.key_index += 1
-            Ok(Some(_)) => {
-              state.visited += 1L
-              state.key_index = 0
-              state.right_row += 1
-              state.phase = BeginPair
-              progress += 1
-            }
-            Err(issue) =>
-              return bounded_interval_failure(Rows(issue), progress, used + 1)
+        match interval_prepared_keys_match(state) {
+          Ok(true) => state.phase = EvaluatePair
+          Ok(false) => {
+            state.visited += 1L
+            state.right_row += 1
+            state.phase = BeginPair
+            progress += 1
           }
+          Err(issue) =>
+            return bounded_interval_failure(Rows(issue), progress, used + 1)
         }
         used += 1
       }
@@ -555,7 +578,6 @@ fn bounded_interval_step(
           }
         } else {
           state.right_row += 1
-          state.key_index = 0
           state.phase = BeginPair
         }
         used += 1
@@ -572,7 +594,6 @@ fn bounded_interval_step(
         } else {
           state.left_row += 1
           state.right_row = 0
-          state.key_index = 0
           state.matched = false
           state.phase = BeginPair
         }
@@ -704,13 +725,11 @@ fn bounded_interval_step(
         match state.emit_continuation {
           NextPair => {
             state.right_row += 1
-            state.key_index = 0
             state.phase = BeginPair
           }
           NextLeft => {
             state.left_row += 1
             state.right_row = 0
-            state.key_index = 0
             state.matched = false
             state.phase = BeginPair
           }
@@ -911,8 +930,8 @@ pub fn start_bounded_interval_join(
     phase: PrepareCompletionPort,
     left_row: 0,
     right_row: 0,
-    key_index: 0,
-    comparison: None,
+    left_keys: None,
+    right_keys: None,
     matched: false,
     visited: 0L,
     emitted: 0,
@@ -978,7 +997,6 @@ pub fn cleanup_bounded_interval_join(
   if !@bounded.cleanup_pending(value.session) &&
     (
       value.state.workspace.live != 0 ||
-      value.state.comparison is Some(_) ||
       value.state.output_recheck is Some(_) ||
       value.state.output_charge is Some(_)
     ) {

@@ -129,7 +129,7 @@ test('public retained Set compares nested values before scalar publication',
     assert.deepEqual(await readdir(join(directory, 'carrier-snapshots')), []);
   });
 
-test('public retained Set cancellation interrupts a confirmed nested Text scan',
+test('public retained Set cancellation retains inputs until confirmed stop',
   {timeout: 30_000}, async t => {
     const directory = await mkdtemp(join(tmpdir(), 'actql-public-set-cancel-'));
     const reached = Promise.withResolvers();
@@ -155,9 +155,9 @@ test('public retained Set cancellation interrupts a confirmed nested Text scan',
         advanced++;
         if (detail.task !== 2) return;
         setWork += BigInt(detail.work);
-        if (setWork === 2048n) {
-          // The matching kernel fixture fixes this barrier inside Text scan,
-          // after input admission, with no output row or completion yet.
+        if (setWork === 1024n) {
+          // The matching kernel fixture fixes the barrier at four Host
+          // advances with no output row or completion yet.
           assert.equal(detail.progress, '0');
           reached.resolve();
           await released.promise;
@@ -174,7 +174,7 @@ test('public retained Set cancellation interrupts a confirmed nested Text scan',
     const options = {format: 'json', submissionRef: client.newSubmission({nonce: 'public-set-cancel'})};
     const execution = await client.startSource(source, options);
     await reached.promise;
-    assert.equal(setWork, 2048n);
+    assert.equal(setWork, 1024n);
     assert.equal(sealed, 2);
     const before = await readdir(join(directory, 'carrier-snapshots'));
     assert.equal(before.length, 2);

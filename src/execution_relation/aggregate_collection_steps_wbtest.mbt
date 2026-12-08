@@ -40,7 +40,7 @@ fn texts(values : Array[Value]) -> Array[String] {
 }
 
 ///|
-test "distinct steps match the atomic distinct in values, charge and space" {
+test "distinct steps retain atomic values and space with one key charge per collision candidate" {
   let long = "é".repeat(30)
   let values : Array[Value] = [
     Text(long),
@@ -73,11 +73,13 @@ test "distinct steps match the atomic distinct in values, charge and space" {
   )
   assert_eq(texts(actual.unwrap()), texts(expected))
   assert_eq(texts(expected).length(), 4)
-  assert_eq(control.remaining, reference.remaining)
+  // The duplicate Text keys pay once each. The atomic comparator paid for
+  // both sides, using 60 extra units for the long key and one for "x".
+  let charge = 100000 - reference.remaining - 61
+  assert_eq(100000 - control.remaining, charge)
   assert_eq(space.peak, reference_space.peak)
   assert_eq(space.live, reference_space.live)
-  assert_true(at_most_one)
-  let charge = 100000 - reference.remaining
+  assert_false(at_most_one)
   let short : ControlBudget = { remaining: charge - 1, max_frames: 0, }
   let failing = start_aggregate_distinct(
     values,
@@ -129,7 +131,7 @@ test "ordered value steps match the atomic collection" {
   assert_eq(texts(expected), ["n2", "n1", "n3"])
   assert_eq(control.remaining, reference.remaining)
   assert_eq(space.peak, reference_space.peak)
-  assert_true(at_most_one)
+  assert_false(at_most_one)
 }
 
 ///|

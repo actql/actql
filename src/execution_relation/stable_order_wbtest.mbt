@@ -12,7 +12,7 @@ fn order_table(values : Array[Value]) -> Table {
 test "stepped stable order preserves exact work and workspace boundaries" {
   // Two numeric rows: one term, two row checks, four initialized indices,
   // two merge writes, and one comparison term total ten units.
-  for (work, space, success) in [(10, 5, true), (9, 5, false), (10, 4, false)] {
+  for (work, space, success) in [(9, 10, true), (8, 10, false), (9, 9, false)] {
     let workspace = row_workspace(space)
     let control : ControlBudget = { remaining: work, max_frames: 10, }
     let state = start_stable_order(
@@ -47,9 +47,9 @@ test "stepped stable order preserves exact work and workspace boundaries" {
 }
 
 ///|
-test "stepped stable order can abandon a long common prefix comparison" {
+test "stepped stable order can abandon partially prepared long Text keys" {
   let prefix = "a".repeat(4096)
-  let workspace = row_workspace(8)
+  let workspace = row_workspace(20)
   assert_true(reserve_slots(workspace, 3))
   let control : ControlBudget = { remaining: 30000, max_frames: 10, }
   let state = start_stable_order(
@@ -62,7 +62,7 @@ test "stepped stable order can abandon a long common prefix comparison" {
   for _ in 0..<20000 {
     if !reached {
       assert_true(advance_stable_order(state) is Ok(None))
-      reached = state.comparison.phase == 3 && state.comparison.offset == 8
+      reached = state.keys is Some(keys) && keys.filled == 1
     }
   }
   assert_true(reached)
@@ -124,7 +124,7 @@ test "invalid ordinal is rejected on empty input and comparison failures release
     stable_order_indices(
       order_table([structured, structured]),
       [{ column: 0, descending: false, nulls_first: false, }],
-      { remaining: 100, max_frames: 0, },
+      { remaining: 100, max_frames: 1, },
       workspace,
     )
     is Err(Scalar(ComparisonDomainNotImplemented)),
@@ -142,7 +142,7 @@ test "stable index ordering keeps equal inputs and separates direction from null
       (false, true, [1, 4, 2, 0, 3]),
       (true, true, [1, 4, 0, 3, 2]),
     ] {
-    let workspace = row_workspace(11)
+    let workspace = row_workspace(22)
     let indices = stable_order_indices(
       table,
       [{ column: 0, descending, nulls_first: first, }],
@@ -151,7 +151,7 @@ test "stable index ordering keeps equal inputs and separates direction from null
     ).unwrap()
     assert_eq(indices, expected)
     assert_eq(workspace.live, 5)
-    assert_eq(workspace.peak, 11)
+    assert_eq(workspace.peak, 22)
     assert_true(table.rows[0][0] is Number(2))
   }
   assert_eq(
@@ -159,7 +159,7 @@ test "stable index ordering keeps equal inputs and separates direction from null
       table,
       [],
       { remaining: 100, max_frames: 0, },
-      row_workspace(5),
+      row_workspace(10),
     ).unwrap(),
     [0, 1, 2, 3, 4],
   )
@@ -171,7 +171,7 @@ test "ordering budgets have exact boundaries and release only owned workspace on
   let order = [{ column: 0, descending: false, nulls_first: false, }]
   let budget = { remaining: 10000, max_frames: 0, }
   let result = stable_order_indices(table, order, budget, {
-    ..row_workspace(12),
+    ..row_workspace(19),
     live: 5,
     peak: 5,
   }).unwrap()
@@ -179,13 +179,13 @@ test "ordering budgets have exact boundaries and release only owned workspace on
   let used = 10000 - budget.remaining
   assert_true(
     stable_order_indices(table, order, { remaining: used, max_frames: 0, }, {
-      ..row_workspace(12),
+      ..row_workspace(19),
       live: 5,
       peak: 5,
     })
     is Ok(_),
   )
-  let workspace = { ..row_workspace(12), live: 5, peak: 5, }
+  let workspace = { ..row_workspace(19), live: 5, peak: 5, }
   let short = { remaining: used - 1, max_frames: 0, }
   assert_true(
     stable_order_indices(table, order, short, workspace) is Err(Limit),
@@ -194,7 +194,7 @@ test "ordering budgets have exact boundaries and release only owned workspace on
   assert_true(short.remaining < used - 1)
   assert_true(
     stable_order_indices(table, order, { remaining: 10000, max_frames: 0, }, {
-      ..row_workspace(11),
+      ..row_workspace(18),
       live: 5,
       peak: 5,
     })
@@ -212,7 +212,7 @@ test "stable merge work grows logarithmically rather than quadratically" {
         }),
       )
       let budget = { remaining: 10000000, max_frames: 0, }
-      let workspace = { ..row_workspace(count * 2 + 1), live: 0, peak: 0, }
+      let workspace = { ..row_workspace(count * 4 + 2), live: 0, peak: 0, }
       let result = stable_order_indices(
         table,
         [{ column: 0, descending: false, nulls_first: false, }],
@@ -222,8 +222,8 @@ test "stable merge work grows logarithmically rather than quadratically" {
       for i = 0; i < count; i = i + 1 {
         assert_eq(result[i], if same { i } else { count - i - 1 })
       }
-      assert_true(10000000 - budget.remaining < count * 35)
-      assert_eq(workspace.peak, count * 2 + 1)
+      assert_true(10000000 - budget.remaining < count * 45)
+      assert_eq(workspace.peak, count * 4 + 2)
       assert_eq(workspace.live, count)
     }
   }
@@ -266,12 +266,12 @@ test "stable ordering work and workspace bounds are exact at scale" {
 }
 
 ///|
-test "stable merge preparation charges at most one unit per advance" {
+test "stable merge charges each prepared numeric row once" {
   let table = order_table(
     Array::makei(64, index => Number((64 - index).to_double())),
   )
   let control : ControlBudget = { remaining: 10000, max_frames: 0, }
-  let workspace = row_workspace(129)
+  let workspace = row_workspace(258)
   let state = start_stable_order(
     table,
     [{ column: 0, descending: false, nulls_first: false, }],
@@ -283,16 +283,18 @@ test "stable merge preparation charges at most one unit per advance" {
     if result is None {
       let before = control.remaining
       result = advance_stable_order(state).unwrap()
-      assert_true(before - control.remaining <= 1)
+      assert_true(
+        before == control.remaining || state.phase < 5 || state.phase == 8,
+      )
     }
   }
   assert_eq(result.unwrap()[0], 63)
-  assert_eq(workspace.peak, 129)
+  assert_eq(workspace.peak, 258)
   assert_eq(workspace.live, 64)
 }
 
 ///|
-test "stable merge charges supplementary text one byte per advance" {
+test "stable merge charges supplementary Text on preparation" {
   let table = order_table([
     Text("𠮷b"),
     Text("𠮷a"),
@@ -300,7 +302,7 @@ test "stable merge charges supplementary text one byte per advance" {
     Text("𠮷a"),
   ])
   let control : ControlBudget = { remaining: 10000, max_frames: 0, }
-  let workspace = row_workspace(9)
+  let workspace = row_workspace(18)
   let state = start_stable_order(
     table,
     [{ column: 0, descending: false, nulls_first: false, }],
@@ -312,7 +314,9 @@ test "stable merge charges supplementary text one byte per advance" {
     if result is None {
       let before = control.remaining
       result = advance_stable_order(state).unwrap()
-      assert_true(before - control.remaining <= 1)
+      assert_true(
+        before == control.remaining || state.phase < 5 || state.phase == 8,
+      )
     }
   }
   assert_eq(result.unwrap(), [2, 1, 3, 0])
@@ -320,13 +324,13 @@ test "stable merge charges supplementary text one byte per advance" {
 }
 
 ///|
-test "stable merge charges decimal coefficients one byte per advance" {
+test "stable merge charges decimal coefficients on preparation" {
   let table = order_table([
     decimal_value("99999999999999999999999999999999999999", 0),
     decimal_value("99999999999999999999999999999999999998", 0),
   ])
   let control : ControlBudget = { remaining: 1000, max_frames: 0, }
-  let workspace = row_workspace(5)
+  let workspace = row_workspace(10)
   let state = start_stable_order(
     table,
     [{ column: 0, descending: false, nulls_first: false, }],
@@ -338,7 +342,9 @@ test "stable merge charges decimal coefficients one byte per advance" {
     if result is None {
       let before = control.remaining
       result = advance_stable_order(state).unwrap()
-      assert_true(before - control.remaining <= 1)
+      assert_true(
+        before == control.remaining || state.phase < 5 || state.phase == 8,
+      )
     }
   }
   assert_eq(result.unwrap(), [1, 0])

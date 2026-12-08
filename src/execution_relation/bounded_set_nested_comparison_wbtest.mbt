@@ -25,7 +25,7 @@ fn bounded_nested_set_fixture(
 }
 
 ///|
-test "public Set fixture has a live Text scan at its cancellation work barrier" {
+test "public Set fixture retains prepared keys at its cancellation work barrier" {
   let schema = "{\"items\":{\"type\":\"array\",\"nullable\":false," +
     "\"max_items\":2,\"items\":{\"type\":\"string\",\"nullable\":true}}," +
     "\"marker\":{\"type\":\"number\",\"nullable\":false}}"
@@ -48,9 +48,7 @@ test "public Set fixture has a live Text scan at its cancellation work barrier" 
     max_rows=4,
   )
   let execution = started.unwrap()
-  // Eight Host quanta, not a sampled wall-clock delay. This exact fixture
-  // has finished admission and is scanning the first private sort comparison.
-  for quantum in 1..<9 {
+  for quantum in 1..<5 {
     guard advance_bounded_set(execution, 256).unwrap()
       is BoundedSetContinue(progress~, work~) else {
       fail("public cancellation barrier must precede completion")
@@ -58,13 +56,16 @@ test "public Set fixture has a live Text scan at its cancellation work barrier" 
     assert_eq(progress, 0L)
     assert_eq(work, quantum.to_int64() * 256L)
   }
-  assert_true(execution.state.phase is SortLeft)
-  guard execution.state.comparison.tree is Some(cursor) &&
-    cursor.frames.last() is Some(TextUnits(_, _, text, _)) else {
-    fail("public cancellation barrier must retain a Text comparison")
+  for _ in 0..<10000 {
+    if execution.state.phase is SortLeft {
+      break
+    }
+    assert_true(
+      advance_bounded_set(execution, 1).unwrap() is BoundedSetContinue(..),
+    )
   }
-  assert_eq(text.phase, 3)
-  assert_true(text.offset > 0 && text.offset < 257)
+  assert_true(execution.state.phase is SortLeft)
+  assert_true(execution.state.left_keys is Some(keys) && keys.filled == 3)
   assert_true(execution.state.workspace.live > 0)
   assert_true(@bounded.request_cancel(control))
   assert_true(
@@ -78,7 +79,7 @@ test "public Set fixture has a live Text scan at its cancellation work barrier" 
 }
 
 ///|
-test "set operation yields inside nested object array Text comparisons" {
+test "set operation reuses prepared nested keys during sort and merge" {
   let (_, execution, inputs) = bounded_nested_set_fixture()
   let state = execution.state
   let mut output : CompletedOutput? = None
@@ -87,8 +88,6 @@ test "set operation yields inside nested object array Text comparisons" {
     let comparing = state.phase is (SortLeft | SortRight | Merge)
     let poll = advance_bounded_set(execution, 1).unwrap()
     if comparing {
-      // The first comparison poll may also enter one logical merge action.
-      // Subsequent recursive polls never charge that action again.
       assert_true(before - state.control.remaining <= 2)
     }
     match poll {
@@ -163,76 +162,16 @@ test "nested set preserves all variants and logical work across quanta" {
       assert_true(cleanup_bounded_set(execution).unwrap())
       assert_false(cleanup_bounded_set(execution).unwrap())
       assert_eq(execution.state.workspace.live, 0)
-      assert_true(execution.state.comparison.tree is None)
+      assert_true(
+        execution.state.left_keys is None && execution.state.right_keys is None,
+      )
       assert_true(inputs.all(producer_read_available))
     }
   }
 }
 
 ///|
-test "nested comparison preserves independently calculated work and frame limits" {
-  // Captured wrapper 1; Object node 1; two 'p' name bytes 2; Array node 1;
-  // Text node 1 plus two 257-byte strings 514; NULL node 1 = 521.
-  // The handle plus Object continuation, value and name frames peak at four.
-  for
-    (work, slots, frames, succeeds) in [
-      (521, 4, 3, true),
-      (520, 4, 3, false),
-      (521, 3, 3, false),
-      (521, 4, 2, false),
-    ] {
-    let (engine, execution, inputs) = bounded_nested_set_fixture()
-    guard producer_read_cell(inputs[0], 0, 0) is Some(Captured(a)) &&
-      producer_read_cell(inputs[0], 1, 0) is Some(Captured(b)) else {
-      fail("missing admitted nested inputs")
-    }
-    let control : ControlBudget = { remaining: work, max_frames: frames, }
-    let workspace = row_workspace(slots)
-    let cursor = start_complete_tree_comparison(a, b, control, workspace).unwrap()
-    let mut result : Result[Int32?, OrderingIssue] = Ok(None)
-    for _ in 0..<2000 {
-      let before = control.remaining
-      result = advance_complete_tree_comparison(cursor, control)
-      assert_true(before - control.remaining <= 1)
-      if !(result is Ok(None)) {
-        break
-      }
-    }
-    if succeeds {
-      assert_true(result is Ok(Some(0)))
-      assert_eq(control.remaining, 0)
-      assert_eq(workspace.peak, 4)
-      let reference : ControlBudget = { remaining: 521, max_frames: 3, }
-      assert_true(
-        compare_complete_value(Captured(a), Captured(b), reference) is Ok(0),
-      )
-      assert_eq(reference.remaining, 0)
-    } else {
-      assert_true(result is Err(Limit))
-      assert_false(cursor.closed)
-      assert_true(workspace.live > 0)
-    }
-    let remaining = control.remaining
-    close_complete_tree_comparison(cursor)
-    close_complete_tree_comparison(cursor)
-    assert_eq(workspace.live, 0)
-    assert_eq(control.remaining, remaining)
-    assert_true(cursor.frames.is_empty())
-    assert_true(
-      advance_complete_tree_comparison(cursor, control) is Err(InvalidInput),
-    )
-    assert_true(@bounded.request_cancel(engine))
-    assert_true(
-      advance_bounded_set(execution, 1).unwrap()
-      is BoundedSetStopped(@bounded.Cancelled, ..),
-    )
-    assert_true(cleanup_bounded_set(execution).unwrap())
-    assert_true(inputs.all(producer_read_available))
-  }
-}
-
-///|
-test "complete tree cursor preserves admitted domains and canonical UTF-16 order" {
+test "prepared tree order preserves admitted domains and canonical UTF-16 order" {
   let prefix = String::make(128, 'g')
   for
     (left, right, expected, work) in [
@@ -264,25 +203,9 @@ test "complete tree cursor preserves admitted domains and canonical UTF-16 order
       admitted_right is @admitted.JsonData(b) else {
       fail("JSON admission must retain its domain marker")
     }
-    let control : ControlBudget = { remaining: work, max_frames: 10, }
-    let workspace = row_workspace(10)
-    let cursor = start_complete_tree_comparison(a, b, control, workspace).unwrap()
-    let mut actual : Int32? = None
-    for _ in 0..<2000 {
-      let before = control.remaining
-      match advance_complete_tree_comparison(cursor, control) {
-        Ok(None) => ()
-        Ok(Some(value)) => {
-          actual = Some(value)
-          break
-        }
-        Err(_) => fail("corpus rejected exact charge")
-      }
-      assert_true(before - control.remaining <= 1)
-    }
-    assert_eq(actual, Some(expected))
-    assert_eq(control.remaining, 0)
-    assert_eq(workspace.live, 0)
+    assert_true(
+      compare_prepared_admitted(a, b) is Ok(value) && value == expected,
+    )
     let reference : ControlBudget = { remaining: work, max_frames: 10, }
     assert_true(
       compare_complete_value(Captured(a), Captured(b), reference) is Ok(value) &&
@@ -293,39 +216,22 @@ test "complete tree cursor preserves admitted domains and canonical UTF-16 order
 }
 
 ///|
-test "complete tree vector charges all dimensions before comparing one" {
-  guard runtime_vector([1.0, 2.0, 3.0]) is Captured(a) &&
-    runtime_vector([0.0, 2.0, 3.0]) is Captured(b) else {
-    fail("missing vectors")
+test "prepared vector charges all dimensions before comparing one" {
+  let left = runtime_vector([1.0, 2.0, 3.0])
+  let right = runtime_vector([0.0, 2.0, 3.0])
+  let exact : ControlBudget = { remaining: 8, max_frames: 1, }
+  let short : ControlBudget = { remaining: 7, max_frames: 1, }
+  for control in [exact, short] {
+    assert_true(charge_prepared_key(control, left, 1L))
   }
-  for work in [5, 4] {
-    let control : ControlBudget = { remaining: work, max_frames: 1, }
-    let workspace = row_workspace(2)
-    let cursor = start_complete_tree_comparison(a, b, control, workspace).unwrap()
-    let mut result : Result[Int32?, OrderingIssue] = Ok(None)
-    for _ in 0..<20 {
-      let before = control.remaining
-      result = advance_complete_tree_comparison(cursor, control)
-      assert_true(before - control.remaining <= 1)
-      if !(result is Ok(None)) {
-        break
-      }
-    }
-    if work == 5 {
-      assert_true(result is Ok(Some(1)))
-      assert_eq(control.remaining, 0)
-    } else {
-      assert_true(result is Err(Limit))
-      assert_eq(control.remaining, 2)
-    }
-    close_complete_tree_comparison(cursor)
-    assert_eq(workspace.live, 0)
-  }
+  assert_true(charge_prepared_key(exact, right, 1L))
+  assert_false(charge_prepared_key(short, right, 1L))
+  assert_true(compare_prepared_complete(left, right) is Ok(1))
 }
 
 ///|
-test "nested set retains borrowed roots and frames until confirmed stop" {
-  for (sort, phase) in [(true, 1), (true, 3), (false, 1), (false, 3)] {
+test "nested set retains prepared keys until confirmed stop" {
+  for sort in [true, false] {
     let (control, execution, inputs) = bounded_nested_set_fixture()
     let state = execution.state
     let mut reached = false
@@ -338,11 +244,7 @@ test "nested set retains borrowed roots and frames until confirmed stop" {
       } else {
         state.phase is Merge
       }
-      if phase_matches &&
-        state.comparison.tree is Some(tree) &&
-        tree.frames.last() is Some(TextUnits(_, _, text, _)) &&
-        text.phase == phase &&
-        (if phase == 1 { text.charge.offset } else { text.offset }) > 64 {
+      if phase_matches {
         reached = true
         break
       }
@@ -352,7 +254,7 @@ test "nested set retains borrowed roots and frames until confirmed stop" {
     let remaining = state.control.remaining
     assert_true(@bounded.request_cancel(control))
     assert_eq(state.workspace.live, held)
-    assert_true(state.comparison.tree is Some(_))
+    assert_true(state.left_keys is Some(_))
     assert_true(
       advance_bounded_set(execution, 1).unwrap()
       is BoundedSetStopped(@bounded.Cancelled, ..),
@@ -361,13 +263,13 @@ test "nested set retains borrowed roots and frames until confirmed stop" {
       (state.workspace.live, state.control.remaining),
       (held, remaining),
     )
-    assert_true(state.comparison.tree is Some(_))
+    assert_true(state.left_keys is Some(_))
     assert_false(state.accepted.val)
     assert_true(state.rows.val is None)
     assert_true(inputs.all(producer_read_available))
     assert_true(cleanup_bounded_set(execution).unwrap())
     assert_false(cleanup_bounded_set(execution).unwrap())
-    assert_true(state.comparison.tree is None)
+    assert_true(state.left_keys is None)
     assert_eq(state.workspace.live, 0)
     assert_eq(state.control.remaining, remaining)
     assert_true(inputs.all(producer_read_available))

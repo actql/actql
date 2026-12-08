@@ -8,8 +8,8 @@ mapping step copied/searched a projection, and one merge step synchronously
 charged and compared all Text keys. The subsequent metadata handoff drained
 the existing metadata owner before returning from that advance.
 
-The new implementation keeps a typed reference lookup cursor and uses the
-existing `BoundedRowComparison` for charging and comparison. It polls the
+At the time of this review, the implementation kept a typed reference lookup
+cursor and resumed comparisons in phases. It polled the
 existing metadata owner after row-map transfer instead of draining it.
 There is no replacement scheduler, comparator, publication owner or ledger.
 Language, wire, CID and stored-data contracts are unchanged.

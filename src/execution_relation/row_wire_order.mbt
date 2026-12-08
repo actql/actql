@@ -42,13 +42,9 @@ struct RowWireOrderPreparation {
   width : Int32
   control : ControlBudget
   maximum_work : Int32
-  comparison : BoundedCompleteValueComparison
   mut columns : Array[(String, Int32)]
-  mut item : (String, Int32)?
+  mut sort : AggregateMergeSort[(String, Int32)]?
   mut index : Int32
-  mut position : Int32
-  mut shift : Int32
-  mut phase : Int32
   mut done : Bool
   mut closed : Bool
   mut advancing : Bool
@@ -73,13 +69,9 @@ pub fn start_row_wire_order(
     width,
     control: { remaining: max_work - width, max_frames: 0, },
     maximum_work: max_work,
-    comparison: bounded_complete_value_comparison(),
     columns: [],
-    item: None,
+    sort: None,
     index: 0,
-    position: 0,
-    shift: 0,
-    phase: 0,
     done: false,
     closed: false,
     advancing: false,
@@ -94,9 +86,29 @@ pub fn cancel_row_wire_order(value : RowWireOrderPreparation) -> Bool {
   }
   value.closed = true
   value.names = None
-  value.item = None
+  if value.sort is Some(sort) {
+    close_aggregate_merge_sort(sort)
+    value.sort = None
+  }
   value.columns = []
   true
+}
+
+///|
+fn row_wire_merge_comparisons(count : Int32) -> Int64 {
+  let length = count.to_int64()
+  let mut span = 1L
+  let mut bound = 0L
+  while span < length {
+    let pair = 2L * span
+    let tail = length % pair
+    bound += length / pair * (pair - 1L)
+    if tail > span {
+      bound += tail - 1L
+    }
+    span = pair
+  }
+  bound
 }
 
 ///|
@@ -104,60 +116,49 @@ fn advance_row_wire_order_frame(
   value : RowWireOrderPreparation,
   names : Array[String],
 ) -> Result[Unit, RowWireIssue] {
-  match value.phase {
-    0 =>
-      if value.index == value.width {
+  if value.index < value.width {
+    let name = names[value.index]
+    let passes = sort_merge_levels(value.width).to_int()
+    if passes > 0 {
+      match @scalar.admit_utf8_length(name, value.control.remaining / passes) {
+        Ok(bytes) if spend_control(value.control, bytes * passes) => ()
+        _ => return Err(OrderLimit)
+      }
+    }
+    value.columns.push((name, value.index))
+    value.index += 1
+  } else if value.width < 2 {
+    value.done = true
+  } else if value.sort is Some(sort) {
+    match advance_aggregate_merge_sort(sort) {
+      Err(RowLimit) => return Err(OrderLimit)
+      Err(_) => return Err(InvalidLayout)
+      Ok(None) => ()
+      Ok(Some(columns)) => {
+        value.columns = columns
+        close_aggregate_merge_sort(sort)
+        value.sort = None
         value.done = true
-      } else {
-        value.item = Some((names[value.index], value.index))
-        value.position = value.columns.length()
-        value.phase = 1
       }
-    1 =>
-      if value.position == 0 {
-        value.phase = 2
-      } else {
-        let comparison = match
-          bounded_complete_value_comparison_step(
-            value.comparison,
-            Text(value.item.unwrap().0),
-            Text(value.columns[value.position - 1].0),
-            value.control,
-          ) {
-          Ok(value) => value
-          Err(_) => return Err(OrderLimit)
-        }
-        if comparison is Some(order) {
-          if order == 0 {
-            return Err(InvalidLayout)
-          }
-          if order > 0 {
-            value.phase = 2
-          } else {
-            value.position -= 1
-          }
-        }
-      }
-    2 => {
-      // Width admission precedes every incrementally allocated column entry.
-      value.columns.push(value.item.unwrap())
-      value.shift = value.columns.length() - 1
-      value.phase = 3
     }
-    3 =>
-      if value.shift > value.position {
-        value.columns[value.shift] = value.columns[value.shift - 1]
-        value.shift -= 1
-      } else {
-        value.phase = 4
-      }
-    4 => {
-      value.columns[value.position] = value.item.unwrap()
-      value.item = None
-      value.index += 1
-      value.phase = 0
+  } else {
+    if !spend_control_bytes(
+        value.control,
+        row_wire_merge_comparisons(value.width),
+      ) {
+      return Err(OrderLimit)
     }
-    _ => return Err(InvalidLayout)
+    value.sort = Some(
+      start_aggregate_merge_sort(value.columns, (left, right) => {
+        let order = @canonical.compare_utf16(left.0, right.0)
+        if order == 0 {
+          Err(InvalidRows)
+        } else {
+          Ok(order)
+        }
+      }),
+    )
+    value.columns = []
   }
   Ok(())
 }

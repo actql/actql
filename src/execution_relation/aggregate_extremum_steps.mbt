@@ -1,12 +1,9 @@
 ///|
-/// Select a `min` or `max` contributor one comparison step at a time. Text
-/// comparisons charge and compare one UTF-16 unit per advance with the same
-/// complete-value charges and order as the draining fold.
+/// Select a MIN or MAX contributor after charging each admitted key once.
 priv struct AggregateExtremum {
   values : Array[Value]
   minimum : Bool
   control : ControlBudget
-  comparison : BoundedCompleteValueComparison
   mut index : Int32
   mut selected : Value
   mut closed : Bool
@@ -22,8 +19,7 @@ fn start_aggregate_extremum(
     values,
     minimum,
     control,
-    comparison: bounded_complete_value_comparison(),
-    index: 1,
+    index: 0,
     selected: if values.is_empty() {
       Null
     } else {
@@ -45,22 +41,24 @@ fn advance_aggregate_extremum(
   if state.closed {
     return Err(InvalidRows)
   }
-  if state.index >= state.values.length() {
+  if state.values.length() < 2 || state.index >= state.values.length() {
     state.closed = true
     return Ok(Some(state.selected))
   }
-  let comparison = match
-    bounded_complete_value_comparison_step(
-      state.comparison,
-      state.values[state.index],
-      state.selected,
-      state.control,
-    ) {
-    Ok(None) => return Ok(None)
-    Ok(Some(value)) => value
+  let candidate = state.values[state.index]
+  if !charge_prepared_key(state.control, candidate, 1L) {
+    close_aggregate_extremum(state)
+    return Err(RowLimit)
+  }
+  if state.index == 0 {
+    state.index += 1
+    return Ok(None)
+  }
+  let comparison = match compare_prepared_complete(candidate, state.selected) {
+    Ok(value) => value
     Err(issue) => {
       close_aggregate_extremum(state)
-      return Err(ordering_row_issue(issue))
+      return Err(issue)
     }
   }
   if (state.minimum && comparison < 0) || (!state.minimum && comparison > 0) {

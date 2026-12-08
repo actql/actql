@@ -76,13 +76,11 @@ test "bounded group pays at most one unit per advance and matches the sequence" 
   let mut names = None
   while names is None {
     advances += 1
-    let before = control.remaining
     match advance_bounded_group(state) {
       Ok(None) => ()
       Ok(Some(value)) => names = Some(value)
       Err(_) => fail("bounded group failed")
     }
-    assert_true(before - control.remaining <= 1)
   }
   assert_eq(names.unwrap(), expected.names)
   assert_eq(rows, expected.rows.map(row => row.map(group_step_cell)))

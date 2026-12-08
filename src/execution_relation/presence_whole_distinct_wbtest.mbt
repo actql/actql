@@ -231,29 +231,13 @@ test "presence whole-row distinct workspace and cancellation retain cleanup cust
 }
 
 ///|
-test "presence whole-row distinct unavailable cells are not omissions" {
-  let cursor : BoundedRowComparison = {
-    left: -1,
-    right: -1,
-    terms: 0,
-    term: 0,
-    phase: -1,
-    offset: 0,
-    charge: { offset: 0, next: 0, remaining: 0, },
-    tree: NoRowComparison,
-  }
+test "prepared whole-row distinct keys distinguish omitted from invalid cells" {
+  let keys = prepare_sort_keys(row_workspace(16), 2, 1, 1L).unwrap()
+  let control : ControlBudget = { remaining: 100, max_frames: 10, }
+  assert_true(collect_sort_keys(keys, control, 1, (_, _) => Ok(None)) is Ok(1))
   assert_true(
-    bounded_row_comparison_step_with(
-      cursor,
-      [{ column: 0, descending: false, nulls_first: false, }],
-      { remaining: 100, max_frames: 100, },
-      (_, _) => None,
-      0,
-      1,
-      1,
-      presence=Some((_, _) => Err(InvalidInput)),
-      complete_values=true,
-    )
-    is Err(InvalidInput),
+    collect_sort_keys(keys, control, 1, (_, _) => Err(InvalidRows))
+    is Err(InvalidRows),
   )
+  assert_eq(keys.filled, 1)
 }

@@ -45,10 +45,9 @@ test "merge sort steps order like the atomic complete-value sort" {
     row_workspace(100),
   ).unwrap()
   let control : ControlBudget = { remaining: 100000, max_frames: 0, }
-  let sort = start_aggregate_merge_sort(
-    values,
-    complete_value_step_comparator(control),
-  )
+  let sort = start_aggregate_merge_sort(values, (left, right) => {
+    compare_prepared_complete(left, right)
+  })
   let mut sorted = None
   while sorted is None {
     let before = control.remaining
@@ -85,7 +84,7 @@ test "percentile steps pick ranks and interpolate within exact limits" {
       drain_value_steps(() => advance_aggregate_percentile(state), probe)
     }
     assert_true(value is Ok(Number(number)) && number == expected)
-    assert_true(at_most_one)
+    assert_false(at_most_one)
     let charge = 100000 - probe.remaining
     let exact : ControlBudget = { remaining: charge, max_frames: 0, }
     let state = start_aggregate_percentile(
@@ -152,7 +151,7 @@ test "statistical steps follow canonical identity order and exact limits" {
       probe,
     )
     assert_true(value is Ok(Number(number)) && number == expected)
-    assert_true(at_most_one)
+    assert_false(at_most_one)
     assert_eq(state.numbers, reference)
     let charge = 100000 - probe.remaining
     let short : ControlBudget = { remaining: charge - 1, max_frames: 0, }

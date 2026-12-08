@@ -413,7 +413,13 @@ fn[T : RelationRows] advance_pivot_evaluation_impl(
     6 => {
       if s.index >= output_width {
         s.sorter = Some(
-          start_stable_order(s.input, s.order, s.control, s.workspace),
+          start_stable_order(
+            s.input,
+            s.order,
+            s.control,
+            s.workspace,
+            retain_keys=true,
+          ),
         )
         s.phase = 7
         return Ok(None)
@@ -458,6 +464,7 @@ fn[T : RelationRows] advance_pivot_evaluation_impl(
                 s.max_rows,
                 s.control,
                 s.workspace,
+                keys=sorter.keys,
               ),
             )
             s.phase = 9

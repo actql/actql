@@ -1,8 +1,7 @@
 ///|
 /// `percentile_disc` and `percentile_cont` over non-empty contributors with at
-/// most one control unit per advance. Contributors are ordered by the
-/// resumable merge with complete-value comparisons; the rank or
-/// interpolation charges match the atomic evaluator.
+/// finite work. Order admitted contributors after charging them for the
+/// merge passes, then select the rank or interpolate.
 priv struct AggregatePercentile {
   fraction : Double
   discrete : Bool
@@ -10,6 +9,7 @@ priv struct AggregatePercentile {
   workspace : RowWorkspace
   count : Int32
   sort : AggregateMergeSort[Value]
+  values : Array[Value]
   numbers : Array[Double]
   pending : PendingUnits
   mut sorted : Array[Value]
@@ -34,10 +34,10 @@ fn start_aggregate_percentile(
     control,
     workspace,
     count: values.length(),
-    sort: start_aggregate_merge_sort(
-      values,
-      complete_value_step_comparator(control),
-    ),
+    sort: start_aggregate_merge_sort(values, (left, right) => {
+      compare_prepared_complete(left, right)
+    }),
+    values,
     numbers: [],
     pending: { remaining: 0, },
     sorted: [],
@@ -76,7 +76,20 @@ fn advance_aggregate_percentile_impl(
       if !reserve_slots(s.workspace, s.count) {
         return Err(RowLimit)
       }
-      s.phase = 1
+      s.phase = 7
+      Ok(None)
+    }
+    7 => {
+      if s.index == s.count {
+        s.index = 0
+        s.phase = 1
+      } else {
+        let passes = Int64::max(sort_merge_levels(s.count), 1L)
+        if !charge_prepared_key(s.control, s.values[s.index], passes) {
+          return Err(RowLimit)
+        }
+        s.index += 1
+      }
       Ok(None)
     }
     1 =>
@@ -275,10 +288,9 @@ fn advance_aggregate_statistical_impl(
     1 => {
       if s.index >= count {
         s.sort = Some(
-          start_aggregate_merge_sort(
-            s.entries,
-            identity_step_comparator(s.control),
-          ),
+          start_aggregate_merge_sort(s.entries, (left, right) => {
+            Ok(@canonical.compare_utf16(left.0, right.0))
+          }),
         )
         s.index = 0
         s.phase = 3
@@ -311,6 +323,13 @@ fn advance_aggregate_statistical_impl(
         Ok(true) => {
           guard s.values[s.index] is Number(number) else {
             return Err(InvalidRows)
+          }
+          if !charge_prepared_key(
+              s.control,
+              Text(s.cid),
+              Int64::max(sort_merge_levels(count), 1L),
+            ) {
+            return Err(RowLimit)
           }
           s.entries.push((s.cid, number))
           s.index += 1

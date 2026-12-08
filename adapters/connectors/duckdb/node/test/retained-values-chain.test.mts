@@ -56,7 +56,7 @@ type Snapshot = {
 };
 type EmissionFrame = {_0?: {values?: unknown}; _1?: unknown};
 type Transformation = {core: {borrow?: unknown; preparation: {preparation: {
-  rows: {closed: boolean; comparison: {phase: number; offset: number}};
+  rows: {closed: boolean; keys?: {filled: number; count: number}};
   metadata?: {schema_cursor?: {phase: number;
     contract?: {pending: CompilerArray<EmissionFrame>}}};
 }}}};
@@ -721,7 +721,7 @@ async function retainedRun(document: string, use: FixtureUse, mode = 'success',
                 setTimeout(() => cancellation.abort(), 0);
               }
             }
-            if (rows.comparison.phase === 3 && rows.comparison.offset > 20) {
+            if (rows.keys?.filled === 1 && rows.keys.count > 1) {
               resultOrderReached = true;
               if (mode === 'cancel-during-result-order' && !scheduled) {
                 assert.equal(completedDispatches, 3);
@@ -1237,7 +1237,7 @@ for (const mode of ['success', 'cancel-during-result-order']) {
       if (mode === 'success') {
         const owner = await run();
         assert.equal(owner.status, 'published');
-        assert.ok(observations().resultPreparationSteps > 3000);
+        assert.ok(observations().resultPreparationSteps > 0);
         assert.equal(observations().resultOrderReached, true);
         assert.equal(observations().completedDispatches, 3);
         await assertPublishedRows(publication, plan, owner.execution,

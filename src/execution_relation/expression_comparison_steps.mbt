@@ -1,4 +1,23 @@
 ///|
+/// Advance the shared canonical UTF-16 order by at most one code unit. The
+/// caller owns the charged operands and offset; no substring is constructed.
+fn bounded_utf16_comparison_step(
+  left : String,
+  right : String,
+  offset : Int32,
+) -> (Int32?, Int32) {
+  if offset < left.length() && offset < right.length() {
+    let a = left[offset]
+    let b = right[offset]
+    if a == b {
+      return (None, offset + 1)
+    }
+    return (Some(if a < b { -1 } else { 1 }), offset)
+  }
+  (Some(Int32::compare(left.length(), right.length())), offset)
+}
+
+///|
 /// Resume the existing scalar comparison. Its caller owns operand roots and
 /// cursor reservations; suspending neither consumes operands again nor adds
 /// semantic work. Operand byte charges cover the subsequent UTF-16 scan.
@@ -107,5 +126,22 @@ fn advance_binary_comparison(
   match result {
     Ok(value) => Ok(Some(value))
     Err(issue) => Err({ kind: Scalar(issue), expression: state.expression, })
+  }
+}
+
+///|
+fn bounded_comparison_charge_text(
+  value : Value,
+) -> Result[String?, OrderingIssue] {
+  match value {
+    Text(text) => Ok(Some(text))
+    Captured(@admitted.Date(text)) | Captured(@admitted.Timestamp(text)) =>
+      Ok(Some(text))
+    Captured(@admitted.Decimal(decimal)) => Ok(Some(decimal.coefficient))
+    // Admitted reference CIDs have a fixed canonical width. Use the existing
+    // scalar operand charge, including its current-authorization check and
+    // complete CID work debit, rather than reopening the operand per byte.
+    Captured(@admitted.Reference(_)) => Ok(None)
+    _ => Ok(None)
   }
 }
