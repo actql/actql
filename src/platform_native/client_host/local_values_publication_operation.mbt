@@ -59,12 +59,17 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
     return Err(@native_publication.CommitFenceUnavailable)
   }
   let output : Ref[NativeClientPublicationFenceResult?] = Ref(None)
+  let capture = receiver.capture
   let fence = fn(
     host : NativeLocalHostConnection,
-    material : NativeLocalAdoptionMaterial,
-    operations : NativeClientJournalOperationAccess,
+    queries : NativeLocalJournalReadQueries,
     commit : () -> NativeClientPublicationFenceResult,
   ) -> Result[Unit, NativeLocalAdoptionIssue] {
+    let material = match
+      capture.current_original_adoption_material(host, queries) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
     if !physical_equal(host, self.host) {
       return Err(CustodyLost)
     }
@@ -85,7 +90,7 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
         binding,
         current,
         commit,
-        operations,
+        queries.operation_access(),
         atomic_publication~,
       ) {
       Ok(result) => {
@@ -98,21 +103,10 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
       }
     }
   }
-  let capture = receiver.capture
-  let captured = if atomic_publication {
-    capture.with_borrowed_journal_in_original_read(
-      () => Err(OriginalResourceScopePending),
-      (host, material, operations, write) => {
-        fence(host, material, operations, () => borrowed(write))
-      },
-    )
-  } else {
-    capture.with_current_adoption_material_in_original_read((
-      host,
-      material,
-      operations,
-    ) => fence(host, material, operations, independent))
-  }
+  let captured = capture.with_original_journal_entries(
+    (host, queries) => fence(host, queries, independent),
+    (host, queries, write) => fence(host, queries, () => borrowed(write)),
+  )
   match captured {
     Err(issue) => {
       let routing = StoreOperationCapture(issue)
