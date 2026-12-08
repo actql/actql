@@ -71,7 +71,7 @@ pub fn client_admit_effect_commit_row(JsEffectCommitMember, JsEffectCommitDecisi
 
 pub fn client_admit_effect_commit_scopes(FixedArray[FixedArray[String]], FixedArray[JsEffectCommitDecision], String, () -> JsEffectCommitScopes) -> JsEffectCommitScopes
 
-pub fn client_admit_node_effect_resume(@journal.Journal, ClientNodeEffectResumeAdmissionInput, ClientNodeEffectJournalAccess, ClientNodeModelEvidenceStorage, () -> Int64) -> Result[ClientNodeEffectResumeMaterials, ClientNodeEffectResolutionIssue]
+pub fn client_admit_node_effect_resume(@journal.Journal, ClientNodeEffectResumeAdmissionInput, ClientNodeEffectJournalAccess, (String, Int32, Double, Double, Int32, Int32) -> Bool, ClientNodeModelEvidenceStorage, () -> Int64) -> Result[ClientNodeEffectResumeMaterials, ClientNodeEffectResolutionIssue]
 
 pub fn client_admit_node_effect_signing_materials(ClientNodeEffectSigningOriginal, Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Result[@run_publication_host.ClientEffectRunMaterials, ClientEffectOriginalBridgeIssue]
 
@@ -8360,6 +8360,7 @@ pub(all) struct ClientNodeEffectResumeInput {
 
 pub(all) struct ClientNodeEffectResumeMaterials {
   admission : @run_publication_host.ClientEffectResumeAdmission
+  original : @run_publication_host.ClientEffectResumeSubmission
   continuation : Bytes
   capture : Bytes
 }

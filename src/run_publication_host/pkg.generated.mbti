@@ -4628,6 +4628,7 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_write(Self, FixedAr
 pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_write(Self, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, @effect_application.EffectLedgerBasis, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientEffectRowDispatch[ClientJournalPhysicalWritePlan], ClientEffectDispatchWriteIssue[E]]
 pub fn ClientEffectClosedOriginal::prepare_resume(Self, String, Int64, Int64, @checkpoint_runtime.ResumeBinding, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientConfiguredEffectResumeStep, ClientEffectResolutionOriginalIssue]
 pub fn ClientEffectClosedOriginal::prepare_unsent_refusal(Self, String, Int64, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[(ClientEffectUnsentRefusal, ClientJournalPhysicalWritePlan?), ClientEffectResolutionOriginalIssue]
+pub fn[E] ClientEffectClosedOriginal::read_resume_submission(Self, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], E) -> Result[ClientEffectResumeSubmission, E]
 
 type ClientEffectCombinedSourceUnit
 
@@ -5064,6 +5065,13 @@ pub(all) enum ClientEffectResumeAdmissionIssue {
   ResumeClaimStale
   ResumeSettlementOnly
   ResumeApprovalExpired
+}
+
+pub struct ClientEffectResumeSubmission {
+  request : ClientRequestIdentity
+  definition : @run_publication.PublicationContract
+  intent : ClientSubmittedIntent
+  materials : ClientEffectMaterialJournalPacket
 }
 
 pub(all) enum ClientEffectRetainedInputIssue {

@@ -64,6 +64,86 @@ pub fn ClientEffectClosedOriginal::admit_resume(
 }
 
 ///|
+/// The original submitted input and compilation packet retained with a
+/// resumed Checkpoint. The host still owns the authenticated computation.
+pub struct ClientEffectResumeSubmission {
+  request : ClientRequestIdentity
+  definition : @publication.PublicationContract
+  intent : ClientSubmittedIntent
+  materials : ClientEffectMaterialJournalPacket
+}
+
+///|
+pub fn[E] ClientEffectClosedOriginal::read_resume_submission(
+  self : Self,
+  read_submission : (ClientJournalPhysicalBodyTarget) -> Result[
+    ClientJournalPhysicalRow?,
+    E,
+  ],
+  fund : (Int32, Int32, Int32) -> Result[Unit, E],
+  before_decode : (ClientSubmittedJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ],
+  changed : E,
+) -> Result[ClientEffectResumeSubmission, E] {
+  guard self.current is Some((row, (run, _, _))) &&
+    run.task_materials_cid is None &&
+    run.effect_material_originals is Some(wire) else {
+    return Err(changed)
+  }
+  fund_client_run_nested_originals(None, Some(wire), fund).bind(_ => {
+    guard read_client_effect_material_journal_packet(wire) is Ok(materials) &&
+      materials.matches_run(
+        row.key,
+        @publication.publication_contract_identity(run.definition),
+      ) &&
+      admit_client_submission_reference_record(materials.submission_reference)
+      is Ok(reference) else {
+      return Err(changed)
+    }
+    let (submission, max_body_bytes) = client_local_node_values_preparing_point(
+      reference,
+    )
+    read_client_saved_submission(
+      reference,
+      (namespace_name, key) => {
+        if namespace_name == submission.namespace_name && key == submission.key {
+          read_submission({ key: submission, max_body_bytes, })
+        } else if namespace_name == "client_runs" && key == row.key {
+          Ok(Some(row))
+        } else {
+          Err(changed)
+        }
+      },
+      _ => {
+        Ok({
+          request: run.request,
+          definition: run.definition,
+          checkpoint: Some(self.checkpoint.effect_ledger),
+          cancellation_head: run.cancellation_head,
+          task_materials_cid: None,
+        })
+      },
+      changed,
+      before_construction=Some(before_decode),
+    ).bind(snapshot => {
+      guard snapshot is Some(saved) &&
+        saved.run is Some(_) &&
+        materials.matches_submission(saved.record) else {
+        return Err(changed)
+      }
+      Ok({
+        request: run.request,
+        definition: run.definition,
+        intent: saved.record.intent,
+        materials,
+      })
+    })
+  })
+}
+
+///|
 pub(all) enum ClientEffectUnsentRefusal {
   ClosedUnsentEffect(@checkpoint.RunStateView)
   EffectAlreadyEntered

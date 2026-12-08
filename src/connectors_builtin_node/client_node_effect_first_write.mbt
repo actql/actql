@@ -977,6 +977,7 @@ fn read_node_effect_resume_original(
 ///|
 pub(all) struct ClientNodeEffectResumeMaterials {
   admission : @publication_host.ClientEffectResumeAdmission
+  original : @publication_host.ClientEffectResumeSubmission
   continuation : Bytes
   capture : Bytes
 }
@@ -1027,24 +1028,52 @@ pub fn client_admit_node_effect_resume(
   journal : @node_journal.Journal,
   input : ClientNodeEffectResumeAdmissionInput,
   access : ClientNodeEffectJournalAccess,
+  fund_submission : ClientNodeJournalDecodeFunding,
   storage : ClientNodeModelEvidenceStorage,
   clock : () -> Int64,
 ) -> Result[ClientNodeEffectResumeMaterials, ClientNodeEffectResolutionIssue] {
   journal
   .read_snapshot(rows => {
     access.assert_current()
-    read_node_effect_resume_original(rows.record_reader(), input, access).bind(selected => {
+    let reader = rows.record_reader()
+    read_node_effect_resume_original(reader, input, access).bind(selected => {
       selected
       .admit_resume(input.intent_id, input.claim, input.resume_binding, clock())
       .map_err(issue => ResumeAdmission(issue))
       .bind(admission => {
-        read_node_effect_captured_material(
-          rows,
-          selected.checkpoint.artifact,
-          storage,
-        ).map(evidence => {
-          let (continuation, capture) = evidence
-          { admission, continuation, capture, }
+        let records = client_bind_node_publication_read(
+          reader,
+          access.fund_body,
+          None,
+        )
+        selected
+        .read_resume_submission(
+          target => {
+            records
+            .point(
+              target.key.namespace_name,
+              target.key.key,
+              target.max_body_bytes,
+            )
+            .map_err(issue => Read(issue))
+          },
+          (bytes, nodes, depth) => {
+            access.fund_output(bytes, nodes, depth).map_err(_ => Capacity)
+          },
+          phase => {
+            client_fund_node_submitted_journal_decode(phase, fund_submission)
+          },
+          Changed,
+        )
+        .bind(original => {
+          read_node_effect_captured_material(
+            rows,
+            selected.checkpoint.artifact,
+            storage,
+          ).map(evidence => {
+            let (continuation, capture) = evidence
+            { admission, original, continuation, capture, }
+          })
         })
       })
     })
