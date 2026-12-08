@@ -746,10 +746,6 @@ void *actql_native_private_scoped_allocate(size_t bytes) {
     return command_read_allocate(bytes, COMMAND_PRIVATE);
 }
 
-void *actql_native_private_scoped_callocate(size_t count, size_t bytes) {
-    return bytes && count <= SIZE_MAX / bytes ? command_read_allocate(count * bytes, COMMAND_PRIVATE) : NULL;
-}
-
 int actql_native_private_scoped_free(void *address) {
     return command_read_free(address, COMMAND_PRIVATE);
 }
