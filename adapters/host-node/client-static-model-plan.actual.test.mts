@@ -370,7 +370,9 @@ for (const [name, declaredSources] of [['churn-risk', 2], ['deal-review', 3]] as
         [...Array(declaredSources).fill('source'), 'model_task', 'result', 'effect_set']);
       assert(context.stage_result_links);
       assert.equal(context.stage_result_links.length, 2);
-      assert.deepEqual((await run.plan()).plan_view, plan);
+      const warmPlan = await run.plan();
+      assert.deepEqual(warmPlan.run_ref, ref);
+      assert.deepEqual(warmPlan.plan_view, plan);
       assert.equal(context.binding.logical_map_cid, plan.logical_map.self_cid);
       assert.equal(facts.logical_map_cid, plan.logical_map.self_cid);
       phase = 'warm legacy Facts';
@@ -385,7 +387,7 @@ for (const [name, declaredSources] of [['churn-risk', 2], ['deal-review', 3]] as
       const saved = await client.attach(ref);
       phase = 'cold Saved Context';
       assert.deepEqual(await saved.explainContext(), warm);
-      assert.deepEqual((await saved.plan()).plan_view, plan);
+      assert.deepEqual(await saved.plan(), warmPlan);
       phase = 'cold legacy Facts';
       assert.deepEqual(await originalFacts(saved), facts);
       phase = 'cold Explorer Saved Context';

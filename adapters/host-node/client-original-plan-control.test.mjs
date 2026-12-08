@@ -49,9 +49,13 @@ function fixture(changes = {}) {
       return expected !== self_cid ? {$tag: 0, _0: 'independent CID mismatch'} :
         ok({name, wire, identity: self_cid});
     },
-    clientProgramCheckLogicalMapBinding(map, compiled) {
-      counts.bindings++; assert.equal(map.name, 'logical_map'); assert.equal(compiled.name, 'compiled_plan');
-      assert.equal(JSON.parse(map.wire).compiled_plan_cid, compiled.identity); return ok(undefined);
+    clientProgramCheckSavedRunPlanBinding(compiled, run, viewPlanCid, programCid, readMap) {
+      assert.equal(compiled.name, 'compiled_plan'); assert.equal(run.name, 'run_definition');
+      if (compiled.identity !== JSON.parse(run.wire).compiled_plan_cid || viewPlanCid !== compiled.identity ||
+          JSON.parse(compiled.wire).program_definition_cid !== programCid) return ok(false);
+      const map = readMap();
+      counts.bindings++; assert.equal(map.name, 'logical_map');
+      assert.equal(JSON.parse(map.wire).compiled_plan_cid, compiled.identity); return ok(true);
     },
     ...changes,
   };
@@ -108,6 +112,7 @@ test('restored map checks original Plan Program and self CID without another com
     planViewWire: JSON.stringify(changed)}, f.run, request.programDefinitionCid, limits), TypeError);
   assert.throws(() => f.control.readStoredRunPlanOriginal(planOriginal, f.run,
     'sha256:' + 'f'.repeat(64), limits), TypeError);
+  assert.equal(f.counts.mapAdmissions, 0);
   const tampered = JSON.parse(planOriginal.planViewWire);
   tampered.logical_map.steps[0].names = ['changed'];
   assert.throws(() => f.control.readStoredRunPlanOriginal({...planOriginal,
