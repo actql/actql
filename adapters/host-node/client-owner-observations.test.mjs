@@ -29,6 +29,19 @@ async function fixture(options = {}) {
     denyRun() {allowed=false;}, denyOwner() {ownerAllowed=false;}};
 }
 
+test('Effect Owner projection preserves locator order and reports incomplete inventory', () => {
+  const control = clientNodeOwnerObservationControl();
+  const scope = cid('a'), locators = [cid('b'), cid('c')];
+  assert.deepEqual(JSON.parse(control.effectSources(scope, 'page', locators, true)), {
+    owners: locators.map(streamCid => ({kind:'effect', scopeCid:scope, streamCid})), problem:'limit_exceeded',
+  });
+  assert.deepEqual(JSON.parse(control.effectSources(scope, 'page', [], false)), {owners:[], problem:null});
+  assert.deepEqual(JSON.parse(control.effectSources(scope, 'history_unrecoverable', [], false)), {
+    owners:[], problem:'history_unrecoverable',
+  });
+  assert.deepEqual(JSON.parse(control.effectState('{"state":"unknown","secret":"not disclosed"}')), {state:'unknown'});
+});
+
 test('mixed formal and current-only Owners report independent non-atomic observations', async () => {
   const f = await fixture(); const value = await f.read();
   assert.equal(value.consistency,'non_atomic');

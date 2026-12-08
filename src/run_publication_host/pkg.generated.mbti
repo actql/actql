@@ -968,6 +968,10 @@ pub fn client_effect_normalization_catalog_cid(ClientEffectNormalization) -> Str
 
 pub fn client_effect_normalization_materials_cid(ClientEffectRunMaterials) -> String?
 
+pub fn client_effect_owner_observation_sources(String, String, FixedArray[String], Bool) -> String
+
+pub fn client_effect_owner_observation_state(String) -> String
+
 pub fn client_effect_prepared_original_compilation(ClientEffectPreparedOriginal) -> ClientEffectCompilation
 
 pub fn client_effect_prepared_original_prepared(ClientEffectPreparedOriginal) -> PreparedClientEffectComputation
@@ -1731,6 +1735,8 @@ pub fn client_original_keyed_lookup_available(ClientModelReadScope, ClientCompil
 pub fn client_original_keyed_prefix_lookup_input(ClientOriginalKeyedPrefixLookup) -> ClientKeyedLookupInput?
 
 pub fn client_owner_observation_acquisition_bytes(Int32, Int32) -> Int32
+
+pub fn client_owner_observation_cursor_expiry(String, String, String, String, String, String) -> Double
 
 pub fn client_owner_observation_disclose(FixedArray[String], FixedArray[Int32], FixedArray[String], FixedArray[String]) -> String
 
