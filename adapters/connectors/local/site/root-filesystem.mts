@@ -17,7 +17,7 @@ type Slot = {original: unknown; outcome: 'closed' | 'pending' | 'unknown' | unde
 type RootInput = Readonly<{native: unknown; path: string; assertCurrent(): undefined}>;
 type ReaderInput = Readonly<{limits: unknown; assertCurrent(): undefined; signal?: AbortSignal}>;
 type FileObservation = Readonly<{path: string; metadata: Metadata; version: string}>;
-type ListingInput = Readonly<{contentVersion?: boolean; maxExaminedBytes?: number; maxDurationMs?: number;
+type ListingInput = Readonly<{contentVersion?: boolean; maxExaminedBytes: number; maxDurationMs: number;
   onFile(file: FileObservation): unknown}>;
 type ReadInput = Readonly<{expectedVersion?: string; contentVersion?: boolean}>;
 type ContentOriginal = Readonly<{device: bigint; inode: bigint; size: bigint; digest: string}>;
@@ -214,14 +214,13 @@ export function openLocalFileRoot({native, path, assertCurrent}: RootInput) {
         status: () => Object.freeze({pending: !released}),
         list({contentVersion = false, maxExaminedBytes, maxDurationMs, onFile}: ListingInput) {
           if (typeof onFile !== 'function' || typeof contentVersion !== 'boolean' ||
-              (maxExaminedBytes !== undefined && !positive(maxExaminedBytes)) ||
-              (maxDurationMs !== undefined && !positive(maxDurationMs))) fail('InvalidLocalFileListing');
+              !positive(maxExaminedBytes) || !positive(maxDurationMs)) fail('InvalidLocalFileListing');
           return execute(async () => {
             const started = performance.now();
             let examinedBytes = 0;
             const checkListing = () => {
               check();
-              if (maxDurationMs !== undefined && performance.now() - started > maxDurationMs) {
+              if (performance.now() - started > maxDurationMs) {
                 fail('LocalFileListingDurationLimit');
               }
             };
@@ -233,10 +232,8 @@ export function openLocalFileRoot({native, path, assertCurrent}: RootInput) {
                 checkListing();const bytes = call('fileRootNext', directory.original);
                 if (bytes === null) break;
                 if (!Buffer.isBuffer(bytes) || bytes.length === 0 || ++examined > bounds.maxEntries) fail('LocalDirectoryEntryLimit');
-                if (maxExaminedBytes !== undefined) {
-                  if (bytes.length > maxExaminedBytes - examinedBytes) fail('LocalFileListingScanBytesLimit');
-                  examinedBytes += bytes.length;
-                }
+                if (bytes.length > maxExaminedBytes - examinedBytes) fail('LocalFileListingScanBytesLimit');
+                examinedBytes += bytes.length;
                 const name = decoder.decode(bytes), relative = prefix + name;
                 if (!name || name === '.' || name === '..' || /[\/\0]/u.test(name) ||
                     Buffer.byteLength(relative) > bounds.maxPathBytes) fail('InvalidLocalFilePath');
