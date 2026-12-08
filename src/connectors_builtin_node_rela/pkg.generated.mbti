@@ -265,6 +265,8 @@ pub fn client_node_inspect_projection() -> NodeInspectProjection
 
 pub fn client_node_owner_observation_control() -> NodeOwnerObservationControl
 
+pub fn client_node_submission_epoch_clock_accepts(Double) -> Bool
+
 pub fn client_prepare_installed_compilation_manifests() -> Result[@run_publication_host.ClientCompilationManifests, @run_publication_host.ClientCompilationManifestIssue]
 
 pub fn client_prepare_installed_sequence_contracts(String, String, String?, String?) -> Result[@client_local_host.ClientInstalledSequenceContracts, @client_local_host.ClientInstalledManagedRunIssue]
@@ -3478,6 +3480,8 @@ pub fn client_select_local_node_read_clock(String) -> Result[(@run_publication_h
 pub fn client_settle_effect_response(String, JsEffectSettlementPorts) -> JsEffectSettlementValue
 
 pub fn client_start_effect_response_confirmation(JsEffectSettlementValue, JsEffectSettlementValue, String, (JsEffectSettlementValue, JsEffectSettlementValue, () -> String, (JsEffectSettlementValue) -> JsEffectSettlementValue) -> JsEffectSettlementValue, () -> String) -> JsEffectSettlementValue
+
+pub fn client_submission_epoch_issue_scope_problem(NodeValuesSubmitData, NodeValuesSubmitData) -> String?
 
 pub fn client_submit_attempt_rejected(String) -> Bool
 

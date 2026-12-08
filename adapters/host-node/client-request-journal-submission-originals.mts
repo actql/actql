@@ -26,6 +26,7 @@ function matchesEpochTag(key: Uint8Array, wire: string, tag: Uint8Array) {
 // a structural type alone cannot establish an admitted original.
 type CommonOriginal = Exclude<SynchronousRuntimeData, void>;
 type EpochControl = Readonly<{
+  clientSubmissionEpochIssueScopeProblem(scope: unknown, current: unknown): string | undefined;
   clientSubmissionEpoch(scope: string, nonce: string, notBefore: number, expiresAt: number): SynchronousRuntimeData;
   clientSubmissionEpochCid(handle: CommonOriginal): string;
   clientSubmissionEpochValidity(handle: CommonOriginal, now: number):
@@ -675,11 +676,12 @@ export function createJournalSubmissionRows(database: JournalSqlConnection, sele
         return retainedIntent(intentSelect.get(requestId) as IntentRow, control, submissionRef.epoch);
       });
     },
-    issueSubmissionEpoch({authorityScopeCid, currentAuthorization}: Pick<EpochFields, 'authorityScopeCid' | 'currentAuthorization'>,
+    issueSubmissionEpoch({authorityScopeCid: scope, currentAuthorization}: Pick<EpochFields, 'authorityScopeCid' | 'currentAuthorization'>,
     control: EpochControl) {
       ensureOpen();
-      if (currentAuthorization !== true) fail('ClientSubmissionEpochUnauthorized');
-      if (!cid(authorityScopeCid)) fail('InvalidClientSubmissionEpochOperation');
+      const scopeProblem = control.clientSubmissionEpochIssueScopeProblem(scope, currentAuthorization);
+      if (scopeProblem !== undefined) fail(scopeProblem);
+      const authorityScopeCid = scope as string;
       return transaction.run(() => {
         const clock = epochClock();
         const epoch = {version: 'actql-submission-epoch/0.1' as const, authorityScopeCid,

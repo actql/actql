@@ -5110,3 +5110,26 @@ pub fn client_program_check_report_input_binding(
     context, scope, report_context, report_scope, expected, actual,
   )
 }
+
+///|
+#export_name("clientSubmissionEpochIssueScopeProblem")
+pub fn client_submission_epoch_issue_scope_problem(
+  authority_scope : NodeValuesSubmitData,
+  current : NodeValuesSubmitData,
+) -> String? {
+  @publication_host.client_node_submission_epoch_scope_issue(
+    node_submit_observation_label(authority_scope),
+    original_epoch_authorization(current),
+  )
+}
+
+///|
+extern "js" fn original_epoch_authorization(
+  value : NodeValuesSubmitData,
+) -> Bool = "value => value === true"
+
+///|
+#export_name("clientNodeSubmissionEpochClockAccepts")
+pub fn client_node_submission_epoch_clock_accepts(now : Double) -> Bool {
+  @publication_host.client_node_submission_epoch_clock_accepts(now)
+}

@@ -417,6 +417,8 @@ pub fn client_node_saved_run_read_error(ClientNodeSavedRunIssue) -> @journal.Hos
 
 pub fn client_node_status_run(@journal.Journal, NodeStatusServices, (Int64, Int64) -> Bool, () -> @js_async.Promise[Unit], Bool) -> @js_async.Promise[NodeStatusOutcome]
 
+pub fn client_node_submission_epoch_clock_accepts(Double) -> Bool
+
 pub fn client_node_values_ready_admission_wire(@run_publication_host.ClientSavedSubmissionSnapshot) -> Result[String, String]
 
 pub fn client_node_values_ready_matches_reference(@run_publication_host.ClientLocalNodeValuesReadyWrite, String) -> Bool
@@ -6184,6 +6186,8 @@ pub fn client_submission_epoch(String, String, Double, Double) -> @logical_reque
 pub fn client_submission_epoch_cid(@logical_request_scope.SubmissionEpoch) -> String
 
 pub fn client_submission_epoch_custody_body_limit() -> Int32
+
+pub fn client_submission_epoch_issue_scope_problem(NodeValuesSubmitData, NodeValuesSubmitData) -> String?
 
 pub fn client_submission_epoch_validity(@logical_request_scope.SubmissionEpoch, Double) -> String?
 
