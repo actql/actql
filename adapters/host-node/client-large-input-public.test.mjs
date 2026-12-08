@@ -48,9 +48,11 @@ for(const [width,count] of [[1,1],[100,99],[100,100],[101,1]]){
  });
 }
 
-test('ordinary Node JOIN uses byte capacity and honors authored output bounds', async () => {
+test('Node Local JOIN uses byte capacity and honors authored output bounds', async () => {
  const directory = await mkdtemp(join(tmpdir(), 'actql-relation-capacity-'));
- const db = await open({stateDir: directory});
+ const {createHostObservationConnection} = await import('@actql/local-node/observation');
+ const observation = createHostObservationConnection({deliver() {}});
+ const db = await open({stateDir: directory, installation: {observation}});
  let completed = false;
  try {
   const {relationCountCapacityProgram} = await import('../../scripts/fixtures/relation-count-capacity.mjs');
@@ -59,11 +61,15 @@ test('ordinary Node JOIN uses byte capacity and honors authored output bounds', 
   const small = await start(1);
   assert.equal((await small.wait({signal: AbortSignal.timeout(60000)})).status, 'succeeded');
   assert.deepEqual(await small.result('answer').all(), [{payload: 'x'}]);
-  for (const [width, maximum] of [[1048576, undefined], [1, 1000]]) {
+  for (const [width, maximum] of [[8192, undefined], [1, 1000]]) {
    const attempted = await start(width, maximum);
    const state = await attempted.wait({signal: AbortSignal.timeout(60000)});
    assert.equal(state.status, 'failed');
-   assert.equal(state.terminal_error?.code, 'ACTQL_E_EXECUTION_LIMIT');
+   assert.equal(state.result_available, false);
+   assert.equal(state.terminal_error?.code, 'ACTQL_E_UNPUBLISHED_RUN');
+   assert.match(state.terminal_error.message, maximum === undefined
+    ? /^Budget exceeded:.*dimension=execution_bytes;.*policy=536870912; unit=logical_bytes;/u
+    : /cause=rows\.row_limit\./u);
   }
   completed = true;
  } finally {

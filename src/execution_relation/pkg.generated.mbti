@@ -4,6 +4,7 @@ package "actql/actql/execution_relation"
 import {
   "actql/actql/bounded_execution",
   "actql/actql/canonical_json",
+  "actql/actql/capacity_arithmetic",
   "actql/actql/carrier_contract",
   "actql/actql/decode_core",
   "actql/actql/decode_shape",
@@ -755,6 +756,8 @@ pub fn encode_completed_relation_sample_prefix(CompletedOutput, Int32, RelationS
 pub fn[T] establish_managed_completed_identity(ManagedCompletedOutput[T], ManagedIdentityDomain, ManagedIdentitySubject) -> Result[Unit, ManagedIdentityEstablishmentIssue]
 
 pub fn[T] establish_managed_completed_identity_requirement(ManagedCompletedOutput[T], ManagedIdentityRequirement) -> Result[Unit, ManagedIdentityEstablishmentIssue]
+
+pub fn estimate_execution_input_capacity(Array[ExecutionCapacityItem], Array[ExecutionCapacityItem], ExecutionCapacityOverlap, observed? : (Array[ExecutionCapacityItem], Array[ExecutionCapacityItem])?) -> @capacity_arithmetic.CapacityEstimate[ExecutionCapacity]?
 
 pub fn execute_fixed_input_guarded(GeneratedSequence, CapturedRows, @pipeline_typing.Target, SequenceExecutionLimits, max_output_rows~ : Int32, max_value_bytes~ : Int32, record_values? : Bool, FixedInputGuardMeasureLimits) -> Result[(CompletedSequence, (Int32, Int32, Int32)), FixedInputGuardIssue]
 

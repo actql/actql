@@ -17,7 +17,9 @@ export function relationCountCapacityProgram(width: number, maxOutputRows?: numb
      with: 'right_rows', select: {x: 'left.x'},
      ...(maxOutputRows === undefined ? {} : {max_output_rows: maxOutputRows}),
     }},
-    {as: 'expanded', from: 'joined', derive: {payload: `repeat('x', x * ${width})`}},
+    {as: 'expanded', from: 'joined', derive: {payload: {repeat: [
+     {literal: 'x'}, {add: [{field: 'x'}, {literal: width - 1}]},
+    ]}}},
     {as: 'selected', from: 'expanded', take: {offset: 1000, count: 1}},
    ],
    results: {rows: {from: 'selected', fields: ['payload']}},

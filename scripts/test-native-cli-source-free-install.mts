@@ -1658,7 +1658,7 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       assert.equal(accepted.status, 'succeeded');
       assert.deepEqual(rows((await sourceFreeCli(['result', accepted.run_id, '--format', 'jsonl'])).stdout),
         [{payload: 'x'}]);
-      for (const [width, maximum] of [[1048576, undefined], [1, 1000]] as const) {
+      for (const [width, maximum] of [[8192, undefined], [1, 1000]] as const) {
         await writeProgram(width, maximum);
         const refused = await cli(runArgs, project, 1);
         assert.equal(refused.stdout, '');
