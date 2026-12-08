@@ -4792,13 +4792,9 @@ reference slots and the shared Ref byte-counter/Option constructor need backing 
 the original entry envelope before delegation. They are not another Resource
 or a physical receipt.
 
-`check_backed_original_child_window_demand` checks the same live projection,
-runtime, current state and declared policy only. It reserves nothing and
-returns no reusable current proof or permission to construct. Every canonical
-child byte reserve/resize still checks retained plus execution against its current acquired pooled window in the
-existing closed Resource cut, before usage or serial mutation. Reporting also
-cannot claim bytes outside that window. No external current callback or I/O
-is added merely to read the window.
+Every canonical child byte reservation or resize checks the declared policy and
+simultaneous retained and execution bytes against the acquired pool before it
+updates usage or the reservation serial. Reports must also fit that pool.
 
 The same physical issuer can pass `acquire_window` through
 `prepare_backed_initialization_admission` to
@@ -4816,19 +4812,15 @@ preparation tariff. The callback acquires only pool backing, independently of
 raw contiguous constructor geometry. An `Ok` return alone grants no bytes:
 the same original/current/window and policy must still cover the demand before
 the existing reservation mutation. A child-mutation fence spans acquisition and
-its final current callback, rejecting reentrant reserve/resize/report. Original
-window observation and actual acquisition completion remain usable inside that
-boundary. Stop cuts the retained callback reference and prevents the pending
+its final current callback, rejecting reentrant reserve, resize and report.
+The original owner can complete acquisition inside that boundary. Stop cuts
+the retained callback reference and prevents the pending
 debit. Failure leaves the old reservation unchanged and the physical issuer
 retains its original pending acquisition and cleanup; no refund or ACK follows.
 
-`read_backed_original_child_window_bytes` observes that same acquired pool
-through the original projection/runtime and the shared current/closing fence.
-It does not return a reusable current proof, grant a reservation or describe a
-contiguous Native allocation. The physical owner keeps raw constructor geometry
-separate from the pool needed by all simultaneously held/reserved bytes; the
-later canonical Read resize still admits actual demand against both policy and
-the acquired pool. A pending parent reservation does not change this value.
+A pending parent reservation leaves the acquired pool at its current size.
+The pool covers simultaneously held and reserved bytes. The physical owner
+tracks contiguous constructor geometry separately.
 
 The physical owner next reserves the complete addition on the same parent,
 retains that original `SharedCapacityGrowth`, and acquires its actual payload

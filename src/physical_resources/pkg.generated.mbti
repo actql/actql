@@ -136,8 +136,6 @@ pub fn[P, C] check_backed_execution_delegation_current(BackedExecutionRegion[P, 
 
 pub fn[I] check_backed_initialization_input(BackedInitializationAdmission[I], I) -> Result[Unit, ImportedChildLedgerIssue]
 
-pub fn[P, C, R] check_backed_original_child_window_demand(BackedExecutionLiveProjection[P, C, R], R, Int64, Int64) -> Result[Unit, BackedExecutionIssue]
-
 pub fn[P] check_backed_preparation_cleanup_original(BackedPreparedRunAdmission[P], Ledger) -> Result[Unit, ImportedChildLedgerIssue]
 
 pub fn[I] check_backed_preparation_input(BackedPreparationAdmission[I], I) -> Result[Unit, ImportedChildLedgerIssue]
@@ -529,8 +527,6 @@ pub fn quantity_configuration_matches(Ledger, QuantityAmounts?) -> Bool
 pub fn quantity_neutral_amounts(Ledger) -> QuantityAmounts?
 
 pub fn quantity_usage(Ledger) -> QuantityUsage
-
-pub fn[P, C, R] read_backed_original_child_window_bytes(BackedExecutionLiveProjection[P, C, R], R) -> Result[Int64, BackedExecutionIssue]
 
 pub fn[I, P] reconcile_current_working_preparation_phase(PreparationCapacity[I, P], I, Int64, Int64) -> Result[Unit, PreparationCapacityIssue]
 
