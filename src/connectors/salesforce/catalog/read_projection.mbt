@@ -178,6 +178,19 @@ pub fn prepare_read_projection(
 }
 
 ///|
+pub fn read_projection_filter_capability(
+  plan : ReadProjection,
+  name : String,
+) -> Bool? {
+  for field in plan.fields {
+    if field.name == name {
+      return field.filterable.observed()
+    }
+  }
+  None
+}
+
+///|
 /// A checked 32-bit integer comparison is exact for the admitted Number
 /// domain. Text, decimal, temporal, and provider-specific coercions are not
 /// covered. The checked filter remains in the Local residual.

@@ -199,6 +199,8 @@ pub fn query_value_violation_json(QueryValueViolation) -> String
 
 pub fn read_projection_fields(ReadProjection) -> Array[String]
 
+pub fn read_projection_filter_capability(ReadProjection, String) -> Bool?
+
 pub fn read_projection_has_prefilter(ReadProjection) -> Bool
 
 pub fn read_projection_id_sortable(ReadProjection) -> Bool

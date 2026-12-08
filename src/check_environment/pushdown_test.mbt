@@ -74,15 +74,21 @@ test "pushdown shortlisting requires the checked operation declaration" {
   let source = pushdown_candidate_fixture(@json.parse("[\"filter\"]"))
   assert_true(source is Some(_))
   assert_eq(
-    @check_environment.assess_pushdown_candidate(source, OrderBy, None, []),
+    @check_environment.assess_pushdown_candidate(source, Projection, [], _ => {
+      None
+    }),
     KeepResidual(OperationUndeclared),
   )
   assert_eq(
-    @check_environment.assess_pushdown_candidate(None, Filter, None, ["Name"]),
+    @check_environment.assess_pushdown_candidate(None, Filter, ["Name"], _ => {
+      None
+    }),
     KeepResidual(OperationUndeclared),
   )
   assert_eq(
-    @check_environment.assess_pushdown_candidate(source, Filter, None, ["Name"]),
+    @check_environment.assess_pushdown_candidate(source, Filter, ["Name"], _ => {
+      None
+    }),
     KeepResidual(ColumnCapabilityUnknown("Name")),
   )
 }
@@ -90,7 +96,7 @@ test "pushdown shortlisting requires the checked operation declaration" {
 ///|
 test "pushdown shortlisting checks each referenced column for the operation" {
   let source = pushdown_candidate_fixture(
-    @json.parse("[\"filter\",\"order_by\"]"),
+    @json.parse("[\"filter\",\"projection\"]"),
   )
   let capabilities : Map[
     String,
@@ -131,20 +137,19 @@ test "pushdown shortlisting checks each referenced column for the operation" {
     ),
     (Filter, ["Unknown"], KeepResidual(ColumnCapabilityUnknown("Unknown"))),
     (Filter, ["Missing"], KeepResidual(ColumnCapabilityUnknown("Missing"))),
-    (OrderBy, ["Both", "SortOnly"], IncludeCandidate),
-    (
-      OrderBy,
-      ["Both", "FilterOnly"],
-      KeepResidual(ColumnCapabilityUnsupported("FilterOnly")),
-    ),
+    (Projection, [], IncludeCandidate),
   ]
   for (operation, columns, expected) in cases {
     assert_eq(
       @check_environment.assess_pushdown_candidate(
         source,
         operation,
-        Some(metadata),
         columns[:],
+        name => {
+          @check_environment.resource_catalog_column(metadata, name).bind(column => {
+            column.filterable
+          })
+        },
       ),
       expected,
     )

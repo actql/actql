@@ -22,6 +22,7 @@ fn exact_int_prefilter(
   owner : @lower.BoundPrepared,
   filter_index : Int32,
   plan : @catalog.ReadProjection,
+  declaration : @environment.SourcePushdown?,
 ) -> @catalog.ReadProjection? {
   guard @lower.lower_expression(owner, filter_index, 0, {
       max_nodes: 3,
@@ -37,6 +38,12 @@ fn exact_int_prefilter(
     @lower.expression_contract(left).shape is @contract.Number &&
     @lower.expression_body(right) is @lower.Literal(value) &&
     value.value is @admitted.Number(number) else {
+    return None
+  }
+  guard @environment.assess_pushdown_candidate(declaration, Filter, [name][:], column => {
+      @catalog.read_projection_filter_capability(plan, column)
+    })
+    is IncludeCandidate else {
     return None
   }
   let threshold = number.to_int()
@@ -78,7 +85,8 @@ pub fn prepare_salesforce_row_projection(
     is Some(@sourcequery.Direct(mode, _)) else {
     return Err(ForeignSource)
   }
-  let declaration = @sourcequery.declaration(@sourcequery.mode_input(mode))
+  let selected = @sourcequery.mode_input(mode)
+  let declaration = @sourcequery.declaration(selected)
   if declaration.connector != connector_instance ||
     declaration.resource != @catalog.read_projection_resource(plan) {
     return Err(ForeignSource)
@@ -109,10 +117,23 @@ pub fn prepare_salesforce_row_projection(
     Ok(_) => ()
     Err(issue) => return Err(Undeclared(issue))
   }
+  let pushdown = @context.program_identity_source_pushdown(
+    @planning.query_requirement_program(requirement),
+    @sourcequery.selected_contract(selected),
+  )
+  // The bound projection carries the exact declared column list. Only a
+  // checked projection for this same SourceView may be sent to the Site.
+  guard @environment.assess_pushdown_candidate(pushdown, Projection, [], _ => {
+      None
+    })
+    is IncludeCandidate else {
+    return Err(InvalidInputSchema)
+  }
   let filtered = exact_int_prefilter(
     owner,
     @sourcequery.query_acquisition_filter_index(query),
     bound,
+    pushdown,
   ).unwrap_or(bound)
   Ok({ requirement, plan: filtered, })
 }
