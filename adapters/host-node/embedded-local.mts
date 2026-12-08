@@ -3759,10 +3759,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     async function observeSelectedRun(ref: WireRunRef,
         request: HostRequest<'status' | 'wait'>, settled?: NodeValuesSettledStop, readOnly?: true) {
       const facts = Object.freeze({principalId: request.principalId, indexKey: ref, purpose: 'inspect'});
+      // The shared status driver checks this dispatch receipt against the original Run.
+      const recordRemoteStop = mode === 'remote' && settled !== undefined;
       let settling = false;
       const checkCurrent = () => {
         if (!settling) request.signal?.throwIfAborted();
-        return hostConnection({...request, ref}) && readAuthorization.runCurrent(facts, facts) === true;
+        return hostConnection({...request, ref}) && (recordRemoteStop || readAuthorization.runCurrent(facts, facts) === true);
       };
       let admitted = false;
       // Status refreshes the live grant at its async and
@@ -3772,7 +3774,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         return admitted;
       };
       const authorize = async () => {
-        const allowed = await readAuthorization.run(facts, facts);
+        const allowed = recordRemoteStop || await readAuthorization.run(facts, facts);
         return admitted = allowed === true && checkCurrent();
       };
       const construction = (peak: bigint): boolean => {
@@ -4002,7 +4004,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     const hostOperations = {
       workspaceForPrincipal: () => workspaceId,
-      authorizeConnection: createLocalReadConnectionAuthorization({profile: 'values', hostConnection,
+      authorizeConnection: createLocalReadConnectionAuthorization({profile: mode === 'remote' ? 'remote-values' : 'values', hostConnection,
         authorizeLocalRun: readAuthorization.run, ...scope}),
       negotiate: bindNodeHostNegotiation(moon, scope.authorityScopeCid, mode, false, resultReadLimits,
         request => issueNodeClientSubmissionEpoch({journal: local.journal, moon, authorizedScope}, request)),

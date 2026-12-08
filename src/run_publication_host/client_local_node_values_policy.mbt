@@ -194,6 +194,16 @@ pub fn ClientLocalNodeValuesInstalledPolicy::matches_configured_run_scope(
 }
 
 ///|
+pub fn[Cause] ClientLocalNodeValuesInstalledPolicy::unpublished_result_read_issue(
+  self : ClientLocalNodeValuesInstalledPolicy,
+) -> ClientSavedResultReadIssue[Cause] {
+  match self.profile.bootstrap {
+    ConfiguredHttpsHost => SavedResultAccessDenied
+    StandardLocal | ConfiguredHost => SavedResultUnavailable
+  }
+}
+
+///|
 /// The restored principal and connection are derived from the admitted SDK read.
 pub fn client_local_node_values_installed_control(
   selected : ClientLocalNodeValuesInstalledPolicy,
