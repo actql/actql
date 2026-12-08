@@ -64,12 +64,12 @@ fn NativeClientRunJournal::save_checkpoint_id_index(
   self : NativeClientRunJournal,
   before : NativeClientRunRecord,
   after : NativeClientRunRecord,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations : NativeClientJournalOperationAccess,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if !self.transaction_active {
     return Err(CustodyLost)
   }
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   let scope = @host.client_request_authority_scope_cid(after.request)
   let previous = before.checkpoint.map(value => value.artifact)
   let next = after.checkpoint.map(value => value.artifact)

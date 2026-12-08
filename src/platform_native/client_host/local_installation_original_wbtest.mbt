@@ -71,20 +71,27 @@ fn local_installation_test_original(
     .authority_scope_cid("operator", "cli", epoch_test_crypto())
     .unwrap()
   host.journal.transaction(() => {
-    host.installation_original_locked(file, provider, selection, adopt, () => {
-      if native_local_preparation_read_authorized(
-          host,
-          epoch_test_crypto(),
-          "operator",
-          "cli",
-          scope,
-          "connector://crm/main/r#v",
-        ) {
-        Ok(())
-      } else {
-        Err(AuthorizationDenied)
-      }
-    })
+    host.installation_original_locked(
+      file,
+      provider,
+      selection,
+      adopt,
+      () => {
+        if native_local_preparation_read_authorized(
+            host,
+            epoch_test_crypto(),
+            "operator",
+            "cli",
+            scope,
+            "connector://crm/main/r#v",
+          ) {
+          Ok(())
+        } else {
+          Err(AuthorizationDenied)
+        }
+      },
+      operations=standalone_journal_access(host.database),
+    )
   })
 }
 
@@ -261,7 +268,14 @@ test "Native installation restore never bootstraps a missing original or reserva
       // A trusted enclosing transaction can handle the refusal and still
       // commit unrelated work. The observation itself must never repair it.
       let missing = host.journal
-        .transaction(() => Ok(host.installation_custody() is Err(CustodyLost)))
+        .transaction(() => {
+          Ok(
+            host.installation_custody(
+              operations=standalone_journal_access(host.database),
+            )
+            is Err(CustodyLost),
+          )
+        })
         .unwrap()
       assert_true(missing)
     }
@@ -403,15 +417,22 @@ test "Native installation current denial at each append boundary rolls back orig
     let mut observed = 0
     assert_true(
       host.journal.transaction(() => {
-        host.installation_original_locked(file, provider, selection, true, () => {
-          let current = observed
-          observed += 1
-          if current == deny_at {
-            Err(AuthorizationDenied)
-          } else {
-            Ok(())
-          }
-        })
+        host.installation_original_locked(
+          file,
+          provider,
+          selection,
+          true,
+          () => {
+            let current = observed
+            observed += 1
+            if current == deny_at {
+              Err(AuthorizationDenied)
+            } else {
+              Ok(())
+            }
+          },
+          operations=standalone_journal_access(host.database),
+        )
       })
       is Err(AuthorizationDenied),
     )

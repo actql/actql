@@ -56,7 +56,11 @@ pub fn NativeLocalHostConnection::resolve_or_bind_submitted_name(
     Err(issue) => return Err(issue)
   }
   // Preserve the Epoch Owner's independent monotonic watermark COMMIT.
-  match self.epoch.clock(now) {
+  match
+    self.epoch.clock(
+      now,
+      operations=standalone_journal_access(self.epoch.database),
+    ) {
     Ok(_) => ()
     Err(issue) => return Err(Epoch(issue))
   }

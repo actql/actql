@@ -28,13 +28,13 @@ fn local_initial_signing_issue_storage_locked(
   trusted_sample : () -> Int64,
   current : () -> Result[Unit, NativeClientRunJournalIssue],
   resolution_proof~ : @checkpoint.PreparedResolutionProof? = None,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[
   NativeLocalInitialSigningStorageResult,
   NativeLocalInitialSigningStorageIssue,
 ] {
   let host = key.original.host
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   if !host.journal.transaction_active || host.journal.fenced {
     return Err(InitialStorageJournal(Fenced))
   }

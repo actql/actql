@@ -248,7 +248,7 @@ pub fn NativeLocalJournalCapture::restore_status_original_in_original_read(
           original.request,
           now,
           authority,
-          operations=Some(queries.operation_access()),
+          operations=queries.operation_access(),
           model_store~,
         ),
       )
@@ -319,24 +319,29 @@ pub fn NativeLocalJournalCapture::observe_status_original_in_original_read(
     original.scope == authority.scope else {
     return Err(@host.StatusForeignOriginal)
   }
-  let result = self.with_original_journal_queries((host, queries) => {
-    match
-      host.observe_original_run_availability(
-        self,
-        authority,
-        original,
-        store,
-        namespace_id,
-        operation,
-        at,
-        sample.to_double(),
-        queries.operation_access(),
-      ) {
-      Err(Journal(issue)) if issue.requires_transaction_reconciliation() =>
-        Err(Journal(issue))
-      other => Ok(other)
-    }
-  })
+  let unavailable : NativeClientSavedRunStateIssue = Journal(CustodyLost)
+  let result = self.with_original_journal_entries(
+    (_, _) => Ok(Err(unavailable)),
+    (host, queries, write) => {
+      match
+        host.observe_original_run_availability(
+          self,
+          authority,
+          original,
+          store,
+          namespace_id,
+          operation,
+          at,
+          sample.to_double(),
+          queries.operation_access(),
+          write,
+        ) {
+        Err(Journal(issue)) if issue.requires_transaction_reconciliation() =>
+          Err(Journal(issue))
+        other => Ok(other)
+      }
+    },
+  )
   let (prior, observed) = match result {
     Err(issue) =>
       return Err(@host.StatusObservationFailure(StatusAdoption(issue)))

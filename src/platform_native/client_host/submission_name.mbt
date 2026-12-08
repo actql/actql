@@ -124,7 +124,11 @@ pub fn NativeClientRunJournal::resolve_or_bind_submitted_name(
   }
   // Exactly the original monotonic epoch clock: its COMMIT is independent of
   // the following append transaction, including when that transaction refuses.
-  match authority.clock(now) {
+  match
+    authority.clock(
+      now,
+      operations=standalone_journal_access(authority.database),
+    ) {
     Ok(_) => ()
     Err(issue) => return Err(Epoch(issue))
   }
@@ -271,7 +275,12 @@ fn NativeClientRunJournal::resolve_submitted_name_locked(
   }
   let record = match
     self.record_submitted_intent_locked(
-      authority, candidate, intent, authority_scope_cid, current_authorization,
+      authority,
+      candidate,
+      intent,
+      authority_scope_cid,
+      current_authorization,
+      operations=standalone_journal_access(self.database),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

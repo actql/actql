@@ -50,7 +50,12 @@ test "installed Host signing subject restores exact actor and still requires act
     )
     is Err(SigningUnavailable),
   )
-  assert_eq(host.installation_custody().unwrap(), (0, 0L))
+  assert_eq(
+    host
+    .installation_custody(operations=standalone_journal_access(host.database))
+    .unwrap(),
+    (0, 0L),
+  )
   assert_true(
     host.database.scan_after("client_local_grant_originals", "")
     is Err(@sqlite.NotFound),

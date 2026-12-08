@@ -36,47 +36,7 @@ pub fn NativeLocalJournalCapture::retain_publication_policy_in_original_read(
       compiled,
       definition,
       authority,
-      operations=Some(operations),
-    )
-    .map_err(issue => Journal(issue))
-  })
-}
-
-///|
-/// Resolve the retained Policy under independent current Run and named-Result
-/// read tuples. Matching body/CID is never a payload or Store permission.
-pub fn NativeLocalJournalCapture::lookup_publication_policy_in_original_read(
-  self : NativeLocalJournalCapture,
-  principal : String,
-  connection : String,
-  request : @host.ClientRequestIdentity,
-  result_name : String,
-  actual_policy_cid : String,
-) -> Result[@publication.CapturedEffectDependencyBody, NativeLocalAdoptionIssue] {
-  self.with_current_adoption_material_in_original_read((
-    host,
-    _material,
-    operations,
-  ) => {
-    let authority = match
-      native_local_policy_authority_for(
-        host,
-        self.crypto,
-        principal,
-        connection,
-        request,
-        ReadResultPolicy(result_name),
-        capture=Some(self),
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(Journal(issue))
-    }
-    host.journal
-    .lookup_publication_policy_original(
-      request,
-      actual_policy_cid,
-      authority,
-      reads=Some(operations.reads),
+      operations~,
     )
     .map_err(issue => Journal(issue))
   })
@@ -149,7 +109,7 @@ pub fn NativeLocalJournalCapture::resolve_result_policy_original_in_original_rea
       request,
       store,
       facts,
-      operations=Some(operations),
+      operations~,
       capture=Some(self),
     )
     .map_err(issue => Journal(issue))

@@ -306,7 +306,14 @@ test "Native Policy original custody never repairs a started Run and refuses mal
     )
     is Err(ForeignRun),
   )
-  journal.reserve_dispatch(request, true).unwrap() |> ignore
+  journal
+  .reserve_dispatch_with_operations(
+    request,
+    true,
+    operations=standalone_journal_access(journal.database),
+  )
+  .unwrap()
+  |> ignore
   assert_true(journal.claim_physical_start(request, true).unwrap())
   assert_true(
     host.retain_publication_policy_originals(

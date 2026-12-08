@@ -789,17 +789,97 @@ test('actual Effect execution retains its original cancellation read and avoids 
   active.assertContinuationCurrent();assert.equal(resumed,1);assert.equal(reads,2);
 });
 
-test('actual target authorization retains same original grant receiver in its selected control frame', async () => {
-  const f=sameControlFrame(),member={resource:'rows'},decision={action:'dispatch'},grant={grant:{},scope:{}};
-  const site={issueReadGrant(facts){assert.equal(this,site);assert(f.active());assert.equal(facts.decision,decision);f.events.push('grant');return grant;}};
-  const ownerOf=()=>({connection:'connection',authorization:{authorize:async()=>decision},owned:{targetRead:{operation:'read'}},site});
-  const decide=createInstalledRowEffectTargetAuthorization({
-    ownerOf,targetPlanOf:(_member,owner)=>{assert.equal(owner.managedTargetPlanRecipes,undefined);},
-    recipeOf:recipePort(ownerOf),fail,
+test('actual target authorization retains one bounded original grant in its selected control frame', async t => {
+  const recipeOf = () => ({credentialOperations: [{phase: 'capture-target'}]});
+  for (const rowCount of [2, 7]) {
+    const f = sameControlFrame(), member = {resource: 'rows'}, decision = {action: 'dispatch'};
+    const grant = {grant: {}, scope: {}}, limits = [];
+    let decisions = 0, progress = 0, current = true;
+    const site = {issueReadGrant(facts) {
+      assert.equal(this, site); assert(f.active()); assert.equal(facts.decision, decision);
+      f.events.push('grant'); limits.push(facts.maxUses); return grant;
+    }};
+    const ownerOf = () => ({connection: 'connection', authorization: {authorize: async () => {
+      decisions++; return decision;
+    }}, owned: {targetRead: {operation: 'read'}}, site});
+    const decide = createInstalledRowEffectTargetAuthorization({
+      ownerOf, targetPlanOf: (_member, owner) => {assert.equal(owner.managedTargetPlanRecipes, undefined);},
+      recipeOf, fail,
+    });
+    const read = await decide({member, runInvocationCid: 'run', dispatchRequestCid: 'dispatch',
+      subjectCid: 'subject', rowCount, controlConstruction: f.work, assertCurrent() {
+        progress++;
+        if (!current) throw Error('OriginalRunCancelled');
+      }});
+    const uses = [];
+    for (let row = 0; row < rowCount; row++) {
+      const authorization = await read.authorizationForRow(row);
+      assert.equal(authorization.grant, grant.grant);
+      uses.push(authorization.useId);
+    }
+    t.diagnostic(JSON.stringify({rows: rowCount, decisions, grantLimits: limits, progress}));
+    assert.equal(decisions, 1);
+    assert.deepEqual(limits, [rowCount]);
+    assert.equal(progress, rowCount + 2);
+    assert.equal(new Set(uses).size, rowCount);
+    await assert.rejects(read.authorizationForRow(0), {code: 'ForeignInstalledEffectReadChild'});
+    current = false;
+    await assert.rejects(read.authorizationForRow(rowCount), /OriginalRunCancelled/u);
+    assert.deepEqual(f.events, ['begin', 'grant', 'complete']);
+    assert.equal(f.work.retire(), true);
+  }
+});
+
+test('reusing the target grant still checks the original Checkpoint before the next physical use', async () => {
+  const f = sameControlFrame(), member = {resource: 'rows'}, decision = {action: 'dispatch'}, approval = {};
+  let grants = 0, reads = 0, current = true;
+  const site = {
+    issueReadGrant(facts) {
+      assert.equal(facts.decision, approval);
+      assert(f.active());
+      grants++;
+      return {grant: {}, scope: {}};
+    },
+    assertEffectTargetReadCurrent(original) {
+      assert.equal(this, site);
+      assert.equal(original, approval);
+      assert(f.active());
+      if (!current) throw Error('OriginalCheckpointClosed');
+    },
+  };
+  const ownerOf = () => ({connection: 'connection', site,
+    authorization: {authorize: () => assert.fail('Checkpoint owns this decision')},
+    owned: {targetRead: {operation: 'read'}, admitTargetReadApproval(facts) {
+      assert.deepEqual(facts, {member, decision});
+      return approval;
+    }}});
+  const decide = createInstalledRowEffectTargetAuthorization({
+    ownerOf, targetPlanOf: () => undefined,
+    recipeOf: () => ({credentialOperations: [{phase: 'capture-target'}]}), fail,
   });
-  const read=await decide({member,runInvocationCid:'run',dispatchRequestCid:'dispatch',subjectCid:'subject',controlConstruction:f.work});
-  const result=await read.authorizationForRow(0);assert.equal(result.grant,grant.grant);
-  assert.deepEqual(f.events,['begin','grant','complete']);assert.equal(f.work.retire(),true);
+  const read = await decide({member, rowCount: 3, runInvocationCid: 'run',
+    dispatchRequestCid: 'dispatch', subjectCid: 'subject', controlConstruction: f.work,
+    targetReads: {authorize() {reads++; return decision;}}});
+  const first = await read.authorizationForRow(0);
+  assert.equal((await read.authorizationForRow(1)).grant, first.grant);
+  current = false;
+  await assert.rejects(read.authorizationForRow(2), /OriginalCheckpointClosed/u);
+  assert.deepEqual({reads, grants}, {reads: 1, grants: 1});
+});
+
+test('a Checkpoint target read refuses a Site without an original currency callback before granting any row', async () => {
+  const member = {resource: 'rows'};
+  const ownerOf = () => ({connection: 'connection',
+    authorization: {authorize: () => assert.fail('Checkpoint owns this decision')},
+    site: {issueReadGrant: () => assert.fail('No grant may be issued')},
+    owned: {targetRead: {operation: 'read'}, admitTargetReadApproval: () => ({})}});
+  const decide = createInstalledRowEffectTargetAuthorization({
+    ownerOf, targetPlanOf: () => undefined, recipeOf: recipePort(ownerOf), fail,
+  });
+  await assert.rejects(decide({member, rowCount: 2, runInvocationCid: 'run',
+    dispatchRequestCid: 'dispatch', subjectCid: 'subject',
+    targetReads: {authorize: () => ({action: 'dispatch'})}}),
+  {code: 'InstalledRowEffectTargetReadApprovalNotAdmitted'});
 });
 
 test('actual managed row loop composes the original owned request child without replacing its factory', async () => {
@@ -837,10 +917,12 @@ test('managed Salesforce read handoff retains exact issuer originals across memb
       Object.freeze({phase: 'capture-target', perRow: true, operationIndex: 0, maxRequestBytes: 128, maxResponseBytes: 64}),
       Object.freeze({phase: 'write', operationIndex: 1, maxRequestBytes: 128, maxResponseBytes: 64}),
     ])}), 3);
-  const site = {credential, issueReadGrant(facts) {
-    assert.equal(facts.operation, 'observe'); assert.strictEqual(facts.decision, approval);
-    return grant;
-  }};
+  const site = {credential,
+    assertEffectTargetReadCurrent(original) {assert.strictEqual(original, approval);},
+    issueReadGrant(facts) {
+      assert.equal(facts.operation, 'observe'); assert.strictEqual(facts.decision, approval);
+      return grant;
+    }};
   let consumed, originalEnvelope;
   const owned = {targetRead: {operation: 'observe'}, admitTargetReadApproval: () => approval,
     describe: options => options.readChild(grant, {grant: grant.grant, useId: 'metadata-use',
@@ -878,7 +960,7 @@ test('managed Salesforce read handoff retains exact issuer originals across memb
     ownerOf, recipeOf, fail, targetPlanOf: (_member, owner) => {assert.equal(owner.managedTargetPlanRecipes, undefined);},
   });
   const read = await decide({member, runInvocationCid: 'run', dispatchRequestCid: 'dispatch', subjectCid: 'subject',
-    targetReads: {authorize: () => decision}});
+    rowCount: 1, targetReads: {authorize: () => decision}});
   const observed = await observe({member, entries: [{target}], current, read, physicalOperations,
     operationPhase: 'capture', runInvocationCid: 'run', dispatchRequestCid: 'dispatch'});
   assert.deepEqual(observed, [{identity: target, state: 'present', versionCid, before: {Name: 'before'}}]);

@@ -4,7 +4,7 @@
 pub fn lookup_native_result_delivery_attempt(
   service : NativeResultAccessService,
   request : @publication.DeliveryAttemptLookupScope,
-  route : @store.NativePublicationStoreRoute,
+  entry : @store.NativePublicationReadEntry,
 ) -> Result[@store.NativeResultDeliveryLookup?, NativeResultAccessIssue] {
   if request.namespace_id.is_empty() ||
     !valid_cid(request.authority_scope_cid) ||
@@ -22,7 +22,7 @@ pub fn lookup_native_result_delivery_attempt(
   if !authorize(request) {
     return Err(AccessDenied)
   }
-  let observed = service.store.with_publication_read(route, read => {
+  let observed = entry.with_read(service.store, read => {
     read.lookup_result_delivery(request)
   })
   // Do not disclose saved facts or distinguish absence/errors after a policy
@@ -43,7 +43,7 @@ pub fn NativeResultSink::lookup_completed_attempt(
   }
   let request = self.session.request
   store_result(
-    self.session.service.store.with_publication_read(EnterPublicationStore, read => {
+    self.session.service.store.with_publication_read(read => {
       read.lookup_result_delivery({
         namespace_id: request.namespace_id,
         authority_scope_cid: request.authority_scope_cid,

@@ -249,6 +249,7 @@ test "unpublished observation is restored from the same submission without chang
             candidate,
             None,
             current,
+            operations=standalone_journal_access(journal.database),
           )
       }
     })

@@ -198,14 +198,26 @@ test "Native original grant lookup returns the exact custody without changing ad
     fail("Run missing")
   }
   let adoption = host.adoption_cid
-  assert_true(binding.lookup_grant_original(original) is Ok(None))
+  assert_true(
+    binding.lookup_grant_original(
+      original,
+      operations=standalone_journal_access(binding.host.database),
+    )
+    is Ok(None),
+  )
   assert_eq(
     host.database.capacity_usage("client_local_grant_originals").unwrap().reserved_bytes,
     0L,
   )
   local_grant_test_store(host, original)
   for _ in 0..<3 {
-    let restored = binding.lookup_grant_original(original).unwrap().unwrap()
+    let restored = binding
+      .lookup_grant_original(
+        original,
+        operations=standalone_journal_access(binding.host.database),
+      )
+      .unwrap()
+      .unwrap()
     assert_eq(restored.intent, original.intent)
     assert_eq(
       local_original_grant_json(restored.grant),
@@ -292,8 +304,20 @@ test "Native grant lookup refuses missing original or capacity custody and never
       .unwrap()
       |> ignore
     }
-    assert_true(binding.lookup_grant_original(original) is Err(CustodyLost))
-    assert_true(binding.lookup_grant_original(original) is Err(CustodyLost))
+    assert_true(
+      binding.lookup_grant_original(
+        original,
+        operations=standalone_journal_access(binding.host.database),
+      )
+      is Err(CustodyLost),
+    )
+    assert_true(
+      binding.lookup_grant_original(
+        original,
+        operations=standalone_journal_access(binding.host.database),
+      )
+      is Err(CustodyLost),
+    )
     if mode == "reservation" {
       assert_eq(
         host.database.capacity_usage("client_local_grant_originals").unwrap().reserved_bytes,

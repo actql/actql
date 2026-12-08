@@ -227,7 +227,7 @@ fn journal_metadata_decode_original(
       crypto: None,
       stamp_original: None,
       write_host: None,
-      publication_route: EnterPublicationStore,
+      publication_read: @publication_store.standalone_publication_read_entry(),
       stamped_write: None,
       failure: None,
       invalidate_snapshot: _ => (),
@@ -720,7 +720,7 @@ fn native_scoped_model_credential(
                 capture.check_original_read_lifetime().map_err(_ => CustodyLost)
               },
               capture=Some(capture),
-              operations=Some(operations),
+              operations~,
             )
           },
           reads=Some(operations.reads),
@@ -1949,5 +1949,17 @@ async test "Native saved Result failed chunk returns its flag before the next St
       .unwrap()
     assert_eq(usage.unwrap().reserved_objects, 1L)
     assert_eq(current_calls, 2L)
+  })
+}
+
+///|
+async test "Native combined Store refuses independent publication without a Journal Write loan" {
+  run_saved_result_chunk_case("publication-combined-missing-loan", fixture => {
+    assert_true(fixture.store.uses_combined_publication())
+    assert_true(
+      native_client_independent_publication_commit(fixture.store)
+      is Err(@native_publication.CommitFenceUnavailable),
+    )
+    assert_false(fixture.operation.pending_scope().unwrap())
   })
 }

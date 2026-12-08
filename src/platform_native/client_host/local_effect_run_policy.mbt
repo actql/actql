@@ -55,5 +55,6 @@ pub fn NativeLocalRunPolicyBinding::accept_submitted_effect_values_run_policy(
     now,
     Some(self.run_file.name),
     Some((self, original)),
+    operations=standalone_journal_access(self.host.database),
   )
 }

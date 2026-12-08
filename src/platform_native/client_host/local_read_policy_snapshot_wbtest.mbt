@@ -67,7 +67,13 @@ fn read_snapshot_selected_original(
   .unwrap()
   |> ignore
   let binding = host
-    .bind_result_read_policy_for_run(policy, reference, request, 1003.0)
+    .bind_result_read_policy_for_run_with_capture(
+      policy,
+      reference,
+      request,
+      1003.0,
+      requested_operations=standalone_journal_access(host.database),
+    )
     .unwrap()
   let facts : @result_access.NativeResultReadFacts = {
     request: {

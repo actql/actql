@@ -71,6 +71,7 @@ fn NativeLocalEffectReviewerBinding::read_initial_resolution_candidate_locked(
   self : NativeLocalEffectReviewerBinding,
   key : NativeLocalInitialReviewerSigningKey,
   operation_id : String,
+  operations : NativeClientJournalOperationAccess,
 ) -> Result[NativeLocalRetainedResolutionCandidate, NativeClientRunJournalIssue] {
   let host = self.host
   if !host.journal.transaction_active || host.journal.fenced {
@@ -80,6 +81,7 @@ fn NativeLocalEffectReviewerBinding::read_initial_resolution_candidate_locked(
     host.local_grant_custody(
       self.crypto,
       capture=key.original.original_read.map(value => value.0),
+      operations~,
     ) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
@@ -210,9 +212,12 @@ pub fn NativeLocalEffectReviewerBinding::restore_initial_resolution_candidate(
     Ok(value) => value
     Err(_) => return Err(ReviewerUnavailable)
   }
+  let operations = standalone_journal_access(self.host.database)
   let candidate = match
     self.host.journal.transaction(() => {
-      self.read_initial_resolution_candidate_locked(key, operation_id)
+      self.read_initial_resolution_candidate_locked(
+        key, operation_id, operations,
+      )
     }) {
     Ok(value) => value
     Err(issue) => return Err(ReviewerJournal(issue))
@@ -237,7 +242,9 @@ pub fn NativeLocalEffectReviewerBinding::restore_initial_resolution_candidate(
   match
     self.host.journal.transaction(() => {
       let after = match
-        self.read_initial_resolution_candidate_locked(key, operation_id) {
+        self.read_initial_resolution_candidate_locked(
+          key, operation_id, operations,
+        ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }

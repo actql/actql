@@ -70,105 +70,111 @@ pub fn[Cause] NativeLocalReadPolicyBinding::read_saved_result_in_original_read(
   }
   let artifact = Ref(None)
   let refusal : Ref[@host.ClientSavedResultReadIssue[Cause]?] = Ref(None)
-  let admitted = read_binding_with_material_in_original_read(capture, (
-    host,
-    material,
-    operations,
-  ) => {
-    guard physical_equal(host, self.host) &&
-      operations.publication_route
-      is @publication_store.BorrowPublicationJournal(access) else {
-      return Err(SelectionMismatch)
-    }
-    Ok(
-      store.read_saved_result_original(
-        access.read_access(),
-        namespace_id,
-        run.scope,
-        target.run_definition_cid,
-        request.result_name,
-        original_store,
-        policy,
-        at,
-        request.limits,
-        () => {
-          self
-          .require_request_in_snapshot(
-            run.request,
-            target,
-            at,
-            material,
-            operations.reads,
-          )
-          .bind(_ => {
-            match
-              host.journal.retained(run.request, reads=Some(operations.reads)) {
-              Ok(Some(record)) if @publication.publication_contract_identity(
-                  record.definition,
-                ) ==
-                target.run_definition_cid => Ok(record)
-              Ok(_) => Err(Journal(ForeignRun))
-              Err(issue) => Err(Journal(issue))
-            }
-          })
-          .map_err(issue => {
-            refusal.val = Some(denied(issue))
-            @publication_store.StateCollision
-          })
-        },
-        (record, publication_request) => {
-          guard record.local_run_policy_originals is Some(policy) else {
-            return Err(@publication_store.StateCollision)
-          }
-          @host.bind_client_committed_run_write_context(
-            original_store,
-            record.request,
-            record.definition,
-            policy,
-            record.publication_binding,
-            publication_request,
-            request.limits,
-          ).map_err(_ => @publication_store.StateCollision)
-        },
-        (record, policy_cid) => {
-          host.journal
-          .select_publication_policy(
-            record.publication_policy_originals,
-            OriginalRequest,
-            policy_cid,
-          )
-          .map_err(issue => {
-            refusal.val = Some(
-              SavedResultStorageFailure(cause(SavedResultNativeJournal(issue))),
-            )
-            @publication_store.StateCollision
-          })
-        },
-        (store_read, record, original, read) => {
-          self
-          .prepare_saved_result_read_materials(
-            store, store_read, record, original, target, request, at, read, cause,
-            denied, file, artifact,
-          )
-          .bind(prepared => {
-            let (materials, evidence) = prepared
-            @host.prepare_client_saved_result_read(
-              request,
+  let admitted = join_original_read_binding(keep => {
+    capture.with_borrowed_journal_in_original_read(
+      () => keep(Err(SelectionMismatch)),
+      (host, material, operations, access) => {
+        if !physical_equal(host, self.host) {
+          return keep(Err(SelectionMismatch))
+        }
+        keep(
+          Ok(
+            store.read_saved_result_original(
+              access.rows.read_access(),
+              namespace_id,
+              run.scope,
+              target.run_definition_cid,
+              request.result_name,
+              original_store,
+              policy,
               at,
-              materials,
-              evidence,
-              key => read(key).map_err(storage),
-            ).map(original => @host.ClientJournalReadReply::{
-              original: @host.SavedResultReadOriginal(original),
-              stamp: None,
-            })
-          })
-          .map_err(issue => {
-            refusal.val = Some(issue)
-            @publication_store.StateCollision
-          })
-        },
-      ),
+              request.limits,
+              () => {
+                self
+                .require_request_in_snapshot(
+                  run.request,
+                  target,
+                  at,
+                  material,
+                  operations.reads,
+                )
+                .bind(_ => {
+                  match
+                    host.journal.retained(
+                      run.request,
+                      reads=Some(operations.reads),
+                    ) {
+                    Ok(Some(record)) if @publication.publication_contract_identity(
+                        record.definition,
+                      ) ==
+                      target.run_definition_cid => Ok(record)
+                    Ok(_) => Err(Journal(ForeignRun))
+                    Err(issue) => Err(Journal(issue))
+                  }
+                })
+                .map_err(issue => {
+                  refusal.val = Some(denied(issue))
+                  @publication_store.StateCollision
+                })
+              },
+              (record, publication_request) => {
+                guard record.local_run_policy_originals is Some(policy) else {
+                  return Err(@publication_store.StateCollision)
+                }
+                @host.bind_client_committed_run_write_context(
+                  original_store,
+                  record.request,
+                  record.definition,
+                  policy,
+                  record.publication_binding,
+                  publication_request,
+                  request.limits,
+                ).map_err(_ => @publication_store.StateCollision)
+              },
+              (record, policy_cid) => {
+                host.journal
+                .select_publication_policy(
+                  record.publication_policy_originals,
+                  OriginalRequest,
+                  policy_cid,
+                )
+                .map_err(issue => {
+                  refusal.val = Some(
+                    SavedResultStorageFailure(
+                      cause(SavedResultNativeJournal(issue)),
+                    ),
+                  )
+                  @publication_store.StateCollision
+                })
+              },
+              (store_read, record, original, read) => {
+                self
+                .prepare_saved_result_read_materials(
+                  store, store_read, record, original, target, request, at, read,
+                  cause, denied, file, artifact,
+                )
+                .bind(prepared => {
+                  let (materials, evidence) = prepared
+                  @host.prepare_client_saved_result_read(
+                    request,
+                    at,
+                    materials,
+                    evidence,
+                    key => read(key).map_err(storage),
+                  ).map(original => @host.ClientJournalReadReply::{
+                    original: @host.SavedResultReadOriginal(original),
+                    stamp: None,
+                  })
+                })
+                .map_err(issue => {
+                  refusal.val = Some(issue)
+                  @publication_store.StateCollision
+                })
+              },
+            ),
+          ),
+        )
+      },
     )
   })
   let admitted = match admitted {

@@ -39,7 +39,7 @@ fn NativeLocalHostConnection::original_preparation_raw_target_locked(
   connection : String,
   reference : NativeLocalPreparationGrantReference,
   capture~ : NativeLocalJournalCapture? = None,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[
   NativeLocalPreparationOriginalTarget,
   NativeLocalPreparationRawReadIssue,
@@ -115,7 +115,7 @@ fn NativeLocalHostConnection::original_preparation_raw_target_locked(
 ///|
 fn NativeLocalPreparationRawReadBinding::require_current_locked(
   self : NativeLocalPreparationRawReadBinding,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[Unit, NativeLocalPreparationRawReadIssue] {
   let target = match
     self.host.original_preparation_raw_target_locked(
@@ -134,7 +134,7 @@ fn NativeLocalPreparationRawReadBinding::require_current_locked(
     target.provider_selection_cid != self.target.provider_selection_cid {
     return Err(Journal(ChangedIntent))
   }
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   let record = match
     self.host.journal.retained(self.reference.original.request, reads~) {
     Ok(Some(value)) => value
@@ -169,10 +169,10 @@ fn NativeLocalPreparationRawReadBinding::require_current_locked(
 fn[T] NativeLocalHostConnection::preparation_raw_read_transaction(
   self : NativeLocalHostConnection,
   action : () -> Result[T, NativeLocalPreparationRawReadIssue],
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[T, NativeLocalPreparationRawReadIssue] {
   let mut read_issue : NativeLocalPreparationRawReadIssue? = None
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   let result = self.journal.transaction_with_reads(
     () => {
       match action() {
@@ -210,20 +210,20 @@ fn NativeLocalPreparationRawReadBinding::require_current(
 fn[T] NativeLocalHostConnection::with_preparation_raw_journal(
   self : NativeLocalHostConnection,
   capture : NativeLocalJournalCapture?,
-  action : (NativeClientJournalOperationAccess?) -> Result[
+  action : (NativeClientJournalOperationAccess) -> Result[
     T,
     NativeLocalPreparationRawReadIssue,
   ],
 ) -> Result[T, NativeLocalPreparationRawReadIssue] {
   match capture {
-    None => action(None)
+    None => action(standalone_journal_access(self.database))
     Some(original) =>
       original
       .with_current_adoption_material_in_original_read((host, _, operations) => {
         if !physical_equal(self, host) {
           return Err(CustodyLost)
         }
-        Ok(action(Some(operations)))
+        Ok(action(operations))
       })
       .map_err(issue => {
         NativeLocalPreparationRawReadIssue::Preparation(Adoption(issue))
@@ -390,7 +390,7 @@ fn NativeLocalHostConnection::prepare_preparation_raw_read_binding(
   store : @publication_store.Store,
   namespace_id : String,
   capture~ : NativeLocalJournalCapture? = None,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[
   (NativeLocalPreparationRawReadBinding, Bytes),
   NativeLocalPreparationRawReadIssue,
@@ -439,7 +439,7 @@ fn NativeLocalHostConnection::prepare_preparation_raw_read_binding(
         Ok(value) => value
         Err(_) => return Err(Journal(Encoding))
       }
-      let reads = operations.map(value => value.reads)
+      let reads = Some(operations.reads)
       let (epoch_key, _, _) = match read_epoch_custody(self.database, reads~) {
         Ok(value) => value
         Err(issue) => return Err(Journal(Epoch(issue)))

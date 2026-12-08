@@ -76,6 +76,7 @@ type CredentialChildOptions<Value> = Readonly<{
   purpose: 'read' | 'target-read' | 'effect';
   runInvocationCid: string;
   dispatchRequestCid: string;
+  targetReadUse?: string;
   maxRequestBytes: number;
   maxResponseBytes: number;
   assertCurrent(): undefined;
@@ -103,13 +104,14 @@ type PhysicalObservation = {ok: true; value: unknown} | {ok: false; error: unkno
 export function prepareInstalledEffectCredentialChild<Value>(options: CredentialChildOptions<Value>): CredentialChild<Value>;
 export function prepareInstalledEffectCredentialChild<Value>({run, memberIndex, rowIndex,
   operationIndex, operation, perRow = true, originalSite, originalAuthorization, useId, resource,
-  purpose, runInvocationCid, dispatchRequestCid, maxRequestBytes, maxResponseBytes,
+  purpose, runInvocationCid, dispatchRequestCid, targetReadUse, maxRequestBytes, maxResponseBytes,
   assertCurrent, observeCurrent, requestsRetired, invoke: originalInvoke, responseExtent: originalResponseExtent, responsePreparation: originalResponsePreparation,
   discardResponseProjection = false}: Omit<CredentialChildOptions<Value>, ReleasedInputs> &
     Readonly<{[Key in ReleasedInputs]?: CredentialChildOptions<Value>[Key]}>) {
   if (run === undefined || typeof perRow !== 'boolean' || ![originalInvoke, assertCurrent, observeCurrent, requestsRetired]
       .every(value => typeof value === 'function') || !text(useId) || !text(resource) ||
       !['read', 'target-read', 'effect'].includes(purpose) || !text(runInvocationCid) || !text(dispatchRequestCid) ||
+      (targetReadUse !== undefined && (!perRow || purpose === 'effect' || targetReadUse !== useId)) ||
       ![maxRequestBytes,maxResponseBytes].every(value => Number.isSafeInteger(value) && value > 0)) {
     fail('InvalidInstalledEffectCredentialOperation');
   }
@@ -330,7 +332,9 @@ export function prepareInstalledEffectCredentialChild<Value>({run, memberIndex, 
             scope.connectorRevision!==site!.connectorRevision)fail('ForeignInstalledEffectAuthorizationPurpose');
         // The exact issuer's synchronous factory performs no physical request;
         // the existing capture already retained this child before entry.
-        acquisition=Reflect.apply(bind!,site,[authorization,{assertCurrent:check,observeCurrent:observe}]);
+        const callbacks = {assertCurrent: check, observeCurrent: observe};
+        acquisition = Reflect.apply(bind!, site, targetReadUse === undefined
+          ? [authorization, callbacks] : [authorization, callbacks, targetReadUse]);
         if(acquisition===null||typeof acquisition!=='object'||nodeTypes.isProxy(acquisition))fail('InvalidInstalledEffectCredentialBinding');
         closeBinding=method(acquisition,'close');
         boundCredential=own(acquisition,'credential') as Credential | undefined;

@@ -7,7 +7,7 @@ fn NativeClientRunJournal::migrate_append_metadata_locked(
   max_inspect_rows : Int64,
   authority : NativeClientEpochAuthority,
   scope : String,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if !self.transaction_active ||
     max_inspect_rows < 1L ||
@@ -15,7 +15,7 @@ fn NativeClientRunJournal::migrate_append_metadata_locked(
     !physical_equal(self.database, authority.database) {
     return Err(CustodyLost)
   }
-  let reads = operations.map(value => value.reads)
+  let reads = Some(operations.reads)
   if self.append_schema == 1 {
     match
       client_journal_issuance_anchor(
@@ -161,8 +161,13 @@ pub fn NativeLocalHostConnection::migrate_journal_append_metadata(
         max_inspect_rows,
         self.epoch,
         scope,
+        operations=standalone_journal_access(self.journal.database),
       ) {
-      Ok(_) => self.migrate_read_evidence_schema_locked(max_inspect_rows)
+      Ok(_) =>
+        self.migrate_read_evidence_schema_locked(
+          max_inspect_rows,
+          operations=standalone_journal_access(self.database),
+        )
       Err(issue) => Err(issue)
     }
   })
@@ -213,12 +218,12 @@ pub fn NativeLocalJournalCapture::migrate_journal_append_metadata_in_original_re
             self.max_snapshot_bytes,
             host.epoch,
             scope,
-            operations=Some(operations),
+            operations~,
           ) {
           Ok(_) =>
             host.migrate_read_evidence_schema_locked(
               self.max_snapshot_bytes,
-              operations=Some(operations),
+              operations~,
               capture=Some(self),
             )
           Err(issue) => Err(issue)

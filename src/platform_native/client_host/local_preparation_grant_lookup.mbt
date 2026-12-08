@@ -190,7 +190,12 @@ pub fn NativeLocalHostConnection::lookup_preparation_grant_operation(
   NativeLocalSalesforcePreparationIssue,
 ] {
   self.lookup_preparation_grant_operation_with_read(
-    crypto, issuer_file_name, principal, connection, reference,
+    crypto,
+    issuer_file_name,
+    principal,
+    connection,
+    reference,
+    operations=standalone_journal_access(self.database),
   )
 }
 
@@ -218,7 +223,7 @@ pub fn NativeLocalJournalCapture::lookup_preparation_grant_operation_in_original
         connection,
         reference,
         capture=Some(self),
-        operations=Some(operations),
+        operations~,
       ),
     )
   })
@@ -235,7 +240,7 @@ fn NativeLocalHostConnection::lookup_preparation_grant_operation_with_read(
   connection : String,
   reference : NativeLocalPreparationGrantReference,
   capture~ : NativeLocalJournalCapture? = None,
-  operations~ : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess,
 ) -> Result[
   NativeLocalPreparationGrantLookup,
   NativeLocalSalesforcePreparationIssue,
