@@ -394,15 +394,3 @@ fn NativeClientJournalLoan::read_entry(
       )
   }
 }
-
-///|
-fn[T] NativeClientJournalLoan::lend_write(
-  self : Self,
-  independent : () -> T,
-  borrowed : (NativeClientBorrowedJournalWrite) -> T,
-) -> T {
-  match self {
-    IndependentJournalRead => independent()
-    BorrowedJournalWrite(write) => borrowed(write)
-  }
-}

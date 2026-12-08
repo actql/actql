@@ -48,7 +48,7 @@ fn NativeLocalHostConnection::resolve_result_policy_original_with_operations(
       authority.scope,
       capture,
       committed_result,
-      read => operations.publication_read.with_read(store, read),
+      operations.publication_read,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

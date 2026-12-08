@@ -244,7 +244,7 @@ fn NativeLocalReadPolicyBinding::resolve_policy_from_snapshot(
         self.scope,
         self.capture,
         committed_result,
-        read => operations.publication_read.with_read(store, read),
+        operations.publication_read,
       ) {
       Ok(value) => value
       Err(issue) => return Err(Journal(issue))

@@ -259,21 +259,24 @@ pub fn NativeLocalJournalCapture::lookup_original_result_names_json_in_original_
   Result[String?, NativeClientRunJournalIssue],
   NativeLocalAdoptionIssue,
 ] {
-  self.with_current_adoption_queries((host, _, queries) => {
-    Ok(
-      host.lookup_original_result_names_json_with_operations(
-        self.crypto,
-        principal,
-        connection,
-        original,
-        store,
-        namespace_id,
-        queries.loan.manifest_read(store),
-        operations=queries.operation_access(),
-        capture=Some(self),
-      ),
-    )
-  })
+  self.with_borrowed_journal_in_original_read(
+    () => Ok(Err(PublicationObservation(InvalidConfiguration))),
+    (host, _, operations, write) => {
+      Ok(
+        host.lookup_original_result_names_json_with_operations(
+          self.crypto,
+          principal,
+          connection,
+          original,
+          store,
+          namespace_id,
+          write.manifest_read(store),
+          operations~,
+          capture=Some(self),
+        ),
+      )
+    },
+  )
 }
 
 ///|

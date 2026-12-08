@@ -1,13 +1,33 @@
 ///|
+type NativePublisherJournalRead[T] = (
+  NativeLocalHostConnection,
+  NativeClientJournalOperationAccess,
+) -> Result[T, NativeLocalPublisherBindingIssue]
+
+///|
+type NativePublisherJournalWrite[T] = (
+  NativeLocalHostConnection,
+  NativeClientJournalOperationAccess,
+  NativeClientBorrowedJournalWrite,
+) -> Result[T, NativeLocalPublisherBindingIssue]
+
+///|
 // Only the fixed publisher constructor/current predicates below borrow this
 // route. No public callback, raw handle or caller permission is accepted.
 fn[T] NativeLocalStoreOperation::with_publisher_read(
   self : NativeLocalStoreOperation,
-  call : (
-    NativeLocalHostConnection,
-    NativeClientJournalOperationAccess,
-    NativeClientJournalLoan,
-  ) -> Result[T, NativeLocalPublisherBindingIssue],
+  call : NativePublisherJournalRead[T],
+) -> Result[T, NativeLocalPublisherBindingIssue] {
+  self.with_publisher_journal_entries(call, (host, operations, _) => {
+    call(host, operations)
+  })
+}
+
+///|
+fn[T] NativeLocalStoreOperation::with_publisher_journal_entries(
+  self : NativeLocalStoreOperation,
+  independent : NativePublisherJournalRead[T],
+  borrowed : NativePublisherJournalWrite[T],
 ) -> Result[T, NativeLocalPublisherBindingIssue] {
   let receiver = self.receiver
   guard self.bridge is Some(bridge) &&
@@ -58,11 +78,14 @@ fn[T] NativeLocalStoreOperation::with_publisher_read(
       _material,
       operations,
     ) => {
-      let result = call(
-        host,
-        { ..operations, publication_read: loan.read_entry(host.database), },
-        loan,
-      )
+      let operations = {
+        ..operations,
+        publication_read: loan.read_entry(host.database),
+      }
+      let result = match loan {
+        IndependentJournalRead => independent(host, operations)
+        BorrowedJournalWrite(write) => borrowed(host, operations, write)
+      }
       output.val = Some(result)
       match result {
         Err(Journal(issue)) if issue.requires_transaction_reconciliation() =>
@@ -148,39 +171,38 @@ fn NativeLocalHostConnection::publisher_read_original(
 ///|
 fn[T] NativeLocalPublisherBinding::with_original_journal_read(
   self : Self,
-  call : (NativeLocalHostConnection, NativeClientJournalOperationAccess) -> Result[
-    T,
-    NativeLocalPublisherBindingIssue,
-  ],
+  call : NativePublisherJournalRead[T],
 ) -> Result[T, NativeLocalPublisherBindingIssue] {
-  self.with_original_journal_loan((host, operations, _) => {
-    call(host, operations)
+  self
+  .original_publisher_journal_operation()
+  .bind(operation => operation.with_publisher_read(call))
+}
+
+///|
+fn[T] NativeLocalPublisherBinding::with_original_borrowed_journal(
+  self : Self,
+  call : NativePublisherJournalWrite[T],
+) -> Result[T, NativeLocalPublisherBindingIssue] {
+  self
+  .original_publisher_journal_operation()
+  .bind(operation => {
+    operation.with_publisher_journal_entries(
+      (_, _) => Err(SelectionMismatch),
+      call,
+    )
   })
 }
 
 ///|
-fn[T] NativeLocalPublisherBinding::with_original_journal_loan(
+fn NativeLocalPublisherBinding::original_publisher_journal_operation(
   self : Self,
-  call : (
-    NativeLocalHostConnection,
-    NativeClientJournalOperationAccess,
-    NativeClientJournalLoan,
-  ) -> Result[T, NativeLocalPublisherBindingIssue],
-) -> Result[T, NativeLocalPublisherBindingIssue] {
+) -> Result[NativeLocalStoreOperation, NativeLocalPublisherBindingIssue] {
   guard self.operation is Some(operation) &&
     operation.bridge is Some(original) &&
     self.store.matches_original_operation(original) else {
     return Err(SelectionMismatch)
   }
-  let selected = match
-    self.authority.host.publisher_read_original(
-      operation,
-      self.journal_operation,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  selected.with_publisher_read(call)
+  self.authority.host.publisher_read_original(operation, self.journal_operation)
 }
 
 ///|
@@ -251,7 +273,7 @@ pub fn NativeLocalHostConnection::bind_original_run_publisher(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  selected.with_publisher_read((host, operations, _) => {
+  selected.with_publisher_read((host, operations) => {
     if !physical_equal(host, self) {
       return Err(SelectionMismatch)
     }

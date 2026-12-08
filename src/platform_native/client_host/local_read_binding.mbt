@@ -182,12 +182,7 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
   file_configuration~ : String? = None,
   requested_result~ : (
     NativeClientOriginalRunSelection,
-    (
-      @publication_store.Store,
-      NativeClientPublicationPairRead[
-        @publication_store.NativePublicationStoreIssue,
-      ],
-    )?,
+    NativeClientResultManifestSource?,
     String,
     String,
   )? = None,

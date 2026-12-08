@@ -98,9 +98,11 @@ fn[T] NativeLocalJournalCapture::with_current_adoption_material_in_original_read
   ) -> Result[T, NativeLocalAdoptionIssue],
   installation_written~ : Ref[Bool]? = None,
 ) -> Result[T, NativeLocalAdoptionIssue] {
-  self.with_current_adoption_queries(
-    (host, material, queries) => {
-      operation(host, material, queries.operation_access())
+  self.with_original_journal_queries(
+    (host, queries) => {
+      self
+      .current_original_adoption_material(host, queries)
+      .bind(material => operation(host, material, queries.operation_access()))
     },
     installation_written~,
   )
@@ -117,65 +119,83 @@ fn[T] NativeLocalJournalCapture::with_borrowed_journal_in_original_read(
     NativeClientBorrowedJournalWrite,
   ) -> Result[T, NativeLocalAdoptionIssue],
 ) -> Result[T, NativeLocalAdoptionIssue] {
-  self.with_current_adoption_queries((host, material, queries) => {
-    queries.loan.lend_write(unavailable, write => {
-      operation(host, material, queries.operation_access(), write)
+  self.with_original_journal_entries(
+    (host, queries) => {
+      self
+      .current_original_adoption_material(host, queries)
+      .bind(_ => unavailable())
+    },
+    (host, queries, write) => {
+      self
+      .current_original_adoption_material(host, queries)
+      .bind(material => {
+        operation(host, material, queries.operation_access(), write)
+      })
+    },
+  )
+}
+
+///|
+fn NativeLocalJournalCapture::current_original_adoption_material(
+  self : Self,
+  host : NativeLocalHostConnection,
+  queries : NativeLocalJournalReadQueries,
+) -> Result[NativeLocalAdoptionMaterial, NativeLocalAdoptionIssue] {
+  let admitted = if self.read_operation.may_reuse() &&
+    self.read_material is Some(material) {
+    self.check_original_read_lifetime().map(_ => material)
+  } else {
+    native_timing_count(33)
+    host.bind_current_adoption_material(() => {
+      host.current_adoption_material_with_reads(
+        () => self.check_current_in_original_read(),
+        reads=Some(queries.access()),
+        snapshot_current=Some(() => {
+          if self.read_operation.is_invalidated() {
+            Err(OriginalResourceScopePending)
+          } else {
+            self.check_original_read_lifetime()
+          }
+        }),
+      )
     })
+  }
+  admitted.map(material => {
+    if self.read_operation.may_reuse() {
+      self.read_material = Some(material)
+    }
+    material
   })
 }
 
 ///|
-fn[T] NativeLocalJournalCapture::with_current_adoption_queries(
-  self : Self,
-  operation : (
-    NativeLocalHostConnection,
-    NativeLocalAdoptionMaterial,
-    NativeLocalJournalReadQueries,
-  ) -> Result[T, NativeLocalAdoptionIssue],
+type NativeJournalReadBody[T] = (
+  NativeLocalHostConnection,
+  NativeLocalJournalReadQueries,
+) -> Result[T, NativeLocalAdoptionIssue]
+
+///|
+fn[T] NativeLocalJournalCapture::with_original_journal_queries(
+  self : NativeLocalJournalCapture,
+  operation : NativeJournalReadBody[T],
   installation_written~ : Ref[Bool]? = None,
 ) -> Result[T, NativeLocalAdoptionIssue] {
-  self.with_original_journal_queries(
-    (host, queries) => {
-      let admitted = if self.read_operation.may_reuse() &&
-        self.read_material is Some(material) {
-        self.check_original_read_lifetime().map(_ => material)
-      } else {
-        native_timing_count(33)
-        host.bind_current_adoption_material(() => {
-          host.current_adoption_material_with_reads(
-            () => self.check_current_in_original_read(),
-            reads=Some(queries.access()),
-            snapshot_current=Some(() => {
-              if self.read_operation.is_invalidated() {
-                Err(OriginalResourceScopePending)
-              } else {
-                self.check_original_read_lifetime()
-              }
-            }),
-          )
-        })
-      }
-      match admitted {
-        Err(issue) => Err(issue)
-        Ok(material) => {
-          if self.read_operation.may_reuse() {
-            self.read_material = Some(material)
-          }
-          operation(host, material, queries)
-        }
-      }
-    },
+  self.with_original_journal_entries(
+    operation,
+    (host, queries, _) => operation(host, queries),
     installation_written~,
   )
 }
 
 ///|
-fn[T] NativeLocalJournalCapture::with_original_journal_queries(
-  self : NativeLocalJournalCapture,
-  operation : (NativeLocalHostConnection, NativeLocalJournalReadQueries) -> Result[
-    T,
-    NativeLocalAdoptionIssue,
-  ],
+fn[T] NativeLocalJournalCapture::with_original_journal_entries(
+  self : Self,
+  independent : NativeJournalReadBody[T],
+  borrowed : (
+    NativeLocalHostConnection,
+    NativeLocalJournalReadQueries,
+    NativeClientBorrowedJournalWrite,
+  ) -> Result[T, NativeLocalAdoptionIssue],
   installation_written~ : Ref[Bool]? = None,
 ) -> Result[T, NativeLocalAdoptionIssue] {
   if self.closing || self.read_operation_issue is Some(_) {
@@ -206,7 +226,7 @@ fn[T] NativeLocalJournalCapture::with_original_journal_queries(
     crypto: Some(host.epoch.crypto),
     stamp_original: None,
     write_host: Some(host),
-    loan,
+    publication_read: loan.read_entry(host.database),
     stamped_write: None,
     failure: None,
     invalidate_snapshot: table => {
@@ -230,7 +250,10 @@ fn[T] NativeLocalJournalCapture::with_original_journal_queries(
       }
     },
   }
-  let result = operation(host, queries)
+  let result = match loan {
+    IndependentJournalRead => independent(host, queries)
+    BorrowedJournalWrite(write) => borrowed(host, queries, write)
+  }
   let returned = finish()
   let retire_installation_snapshot = installation_written is Some(written) &&
     written.val

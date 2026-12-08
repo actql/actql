@@ -106,10 +106,11 @@ pub fn NativeLocalJournalCapture::bind_requested_original_result_read_in_origina
     return Err(Adoption(OriginalResourceScopePending))
   }
   join_original_read_binding(keep => {
-    self.with_current_adoption_queries((host, _, queries) => {
-      let store_read = store.map(store => {
-        (store, queries.loan.manifest_read(store))
-      })
+    let bind = (
+      host : NativeLocalHostConnection,
+      operations : NativeClientJournalOperationAccess,
+      store_read : NativeClientResultManifestSource?,
+    ) => {
       keep(
         host
         .bind_result_read_policy_for_run_with_capture(
@@ -124,7 +125,7 @@ pub fn NativeLocalJournalCapture::bind_requested_original_result_read_in_origina
             (original, store_read, namespace_id, result_name),
           ),
           construction=Some(prepare),
-          requested_operations=queries.operation_access(),
+          requested_operations=operations,
         )
         .bind(binding => {
           match (store, binding.selection.sink, file_configuration) {
@@ -134,6 +135,21 @@ pub fn NativeLocalJournalCapture::bind_requested_original_result_read_in_origina
           }
         }),
       )
-    })
+    }
+    match store {
+      None =>
+        self.with_current_adoption_material_in_original_read((
+          host,
+          _,
+          operations,
+        ) => bind(host, operations, None))
+      Some(store) =>
+        self.with_borrowed_journal_in_original_read(
+          () => keep(Err(SelectionMismatch)),
+          (host, _, operations, write) => {
+            bind(host, operations, Some((store, write.manifest_read(store))))
+          },
+        )
+    }
   })
 }

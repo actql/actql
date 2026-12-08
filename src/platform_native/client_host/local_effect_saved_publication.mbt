@@ -194,7 +194,7 @@ fn NativeLocalEffectResumeOriginal::saved_publication_service(
       })
       .map_err(issue => NativeLocalSavedEffectPublicationIssue::Publisher(issue))
     }),
-    fence_original=Some((binding, independent, borrowed) => {
+    fence_original=Some((binding, _, borrowed) => {
       guard (!self.settlement_only || recover_prepared) &&
         self.action is Some(Claimed(claim)) else {
         return Err(@native_publication.CommitFenceUnavailable)
@@ -208,10 +208,10 @@ fn NativeLocalEffectResumeOriginal::saved_publication_service(
         physical_equal(operation, journal) else {
         return Err(@native_publication.CommitFenceUnavailable)
       }
-      let captured = publisher.with_original_journal_loan((
+      let captured = publisher.with_original_borrowed_journal((
         host,
         operations,
-        loan,
+        write,
       ) => {
         if !physical_equal(host, self.host) {
           return Err(SelectionMismatch)
@@ -233,7 +233,7 @@ fn NativeLocalEffectResumeOriginal::saved_publication_service(
                 is Ok(_)
               )
             },
-            () => loan.lend_write(independent, borrowed),
+            () => borrowed(write),
             operations,
             atomic_publication=true,
           ) {

@@ -1,31 +1,33 @@
 ///|
-type NativeClientPublicationPairRead[Issue] = (
+type NativeClientResultManifestRead = (
   String,
   String,
   String,
   @publication.CommittedPublicationLimits,
 ) -> Result[
   (@publication.PublicationContract, @publication.PublicationContract)?,
-  Issue,
+  @publication_store.NativePublicationStoreIssue,
 ]
 
 ///|
-fn NativeClientJournalLoan::manifest_read(
+type NativeClientResultManifestSource = (
+  @publication_store.Store,
+  NativeClientResultManifestRead,
+)
+
+///|
+fn NativeClientBorrowedJournalWrite::manifest_read(
   self : Self,
   store : @publication_store.Store,
-) -> NativeClientPublicationPairRead[
-  @publication_store.NativePublicationStoreIssue,
-] {
+) -> NativeClientResultManifestRead {
   (namespace_id, scope, definition, limits) => {
-    self.lend_write(() => Err(InvalidConfiguration), write => {
-      store.inspect_committed_result_manifest_in_original_read(
-        write.rows.read_access(),
-        namespace_id,
-        scope,
-        definition,
-        limits,
-      )
-    })
+    store.inspect_committed_result_manifest_in_original_read(
+      self.rows.read_access(),
+      namespace_id,
+      scope,
+      definition,
+      limits,
+    )
   }
 }
 
@@ -42,9 +44,7 @@ fn NativeLocalHostConnection::lookup_original_result_names_json_with_operations(
   original : NativeClientOriginalRunSelection,
   store : @publication_store.Store,
   namespace_id : String,
-  inspect : NativeClientPublicationPairRead[
-    @publication_store.NativePublicationStoreIssue,
-  ],
+  inspect : NativeClientResultManifestRead,
   operations~ : NativeClientJournalOperationAccess,
   capture~ : NativeLocalJournalCapture? = None,
   requested_name~ : String? = None,
@@ -100,12 +100,7 @@ fn NativeLocalHostConnection::lookup_original_result_names_json_with_operations(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let (store_authority, device, inode) = match store.custody_location() {
-    Ok(value) => value
-    Err(issue) => return Err(PublicationObservation(issue))
-  }
-  let binding = match
-    installed_publication_binding(namespace_id, store_authority, device, inode) {
+  let binding = match run_observation_store_binding(store, namespace_id) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

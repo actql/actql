@@ -132,9 +132,7 @@ fn observe_installed_committed_result(
   scope : String,
   capture : NativeLocalJournalCapture?,
   committed : @publication_store.NativeCommittedResult?,
-  with_read : (
-    (@publication_store.NativePublicationRead) -> NativeCommittedResultLookup,
-  ) -> NativeCommittedResultLookup,
+  entry : @publication_store.NativePublicationReadEntry,
 ) -> Result[
   @publication_store.NativeCommittedResult,
   NativeClientRunJournalIssue,
@@ -162,7 +160,7 @@ fn observe_installed_committed_result(
     request.result_name,
     capture~,
     () => {
-      with_read(read => {
+      entry.with_read(store, read => {
         observe_committed_result_in_read(
           read,
           request.namespace_id,

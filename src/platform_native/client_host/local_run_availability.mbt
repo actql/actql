@@ -111,12 +111,6 @@ fn run_observation_store_binding(
 }
 
 ///|
-type NativeRunResultObserver = (String) -> Result[
-  @publication.ResultAvailability,
-  NativeClientRunJournalIssue,
-]
-
-///|
 fn NativeLocalHostConnection::observe_original_run_availability(
   self : NativeLocalHostConnection,
   capture : NativeLocalJournalCapture,
@@ -128,10 +122,7 @@ fn NativeLocalHostConnection::observe_original_run_availability(
   observed_at : String,
   now : Double,
   operations : NativeClientJournalOperationAccess,
-  observe : (@publication.PublicationContract, String?) -> Result[
-    NativeRunResultObserver,
-    NativeClientRunJournalIssue,
-  ],
+  write : NativeClientBorrowedJournalWrite,
 ) -> Result[
   (
     NativeClientSavedRunState,
@@ -212,13 +203,20 @@ fn NativeLocalHostConnection::observe_original_run_availability(
     Err(issue) =>
       return Err(Journal(PublicationObservation(DeliveryIssuance(issue))))
   }
-  let observe_result = match observe(manifest, policy_originals) {
-    Ok(value) => value
-    Err(issue) => return Err(Journal(issue))
-  }
   let observations = []
   for name in names {
-    match observe_result(name) {
+    match
+      observe_run_result_availability(
+        self.journal,
+        original,
+        manifest,
+        store,
+        namespace_id,
+        write,
+        policy_originals,
+        name,
+        observed_at,
+      ) {
       Ok(value) => observations.push(value)
       Err(issue) => return Err(Journal(issue))
     }
