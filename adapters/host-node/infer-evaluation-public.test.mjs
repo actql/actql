@@ -41,10 +41,12 @@ const initialized = async action => {
 const checked = result => {assert.equal(result.$tag, 1); return result._0;};
 
 for (const [transport, observationMode, deferred] of [['local', 'disabled'], ['https', 'disabled'],
-  ['local', 'sampling-zero'], ['https', 'sampling-zero'], ['local', 'disabled', true]]) {
+  ['local', 'sampling-zero'], ['https', 'sampling-zero'], ['local', 'disabled', 'resume'],
+  ['local', 'disabled', 'retry']]) {
   const connectLocal = installation => connect({mode: 'local', owner: 'local', durability: 'durable', installation});
-  const title = deferred ? 'public Local restores a Model Checkpoint after restart and publishes the same Run once'
-    : `public ${transport} named INFER hands complete Evidence to an independent evaluator with OTel ${observationMode}`;
+  const title = deferred === 'retry' ? 'public Local retries a stored Model approval before the first dispatch'
+    : deferred === 'resume' ? 'public Local restores a Model Checkpoint after restart and publishes the same Run once'
+      : `public ${transport} named INFER hands complete Evidence to an independent evaluator with OTel ${observationMode}`;
   test(title, {timeout: 120000}, async t => {
     const root = await mkdtemp(join(tmpdir(), 'actql-o3-public-'));
     let complete = false;
@@ -181,8 +183,10 @@ for (const [transport, observationMode, deferred] of [['local', 'disabled'], ['h
       assert.ok(review.bytes.byteLength > 0);
       await client.close();
 
-      const reopened = resource.client = await connectLocal(installation);
-      const attached = await reopened.attach(run.ref);
+      let reopened = resource.client = await connectLocal(deferred === 'retry' ? {
+        ...installation, authorization: {...installation.authorization, resumeAfterAnswer: false},
+      } : installation);
+      let attached = await reopened.attach(run.ref);
       const waiting = await attached.status();
       assert.equal(waiting.status, 'waiting_checkpoint');
       assert.deepEqual((await reopened.checkpoints()).items, items);
@@ -193,6 +197,14 @@ for (const [transport, observationMode, deferred] of [['local', 'disabled'], ['h
         sign: bytes => sign(null, bytes, keys.privateKey)};
       const receipt = await reopened.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer});
       assert.equal(receipt.results[0].status, 'committed');
+      if (deferred === 'retry') {
+        assert.equal((await attached.status()).status, 'resuming');
+        assert.equal(physicalCalls, 0);
+        await reopened.close();
+        reopened = resource.client = await connectLocal(installation);
+        attached = await reopened.attach(run.ref);
+        assert.equal((await reopened.resolveCheckpoints(receipt.signed)).results[0].status, 'duplicate');
+      }
       const deadline = Date.now() + 10000;
       let terminal = await attached.status();
       while (['resuming', 'running'].includes(terminal.status) && Date.now() < deadline) {

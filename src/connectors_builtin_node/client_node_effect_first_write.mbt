@@ -1091,7 +1091,12 @@ pub(all) struct ClientNodeEffectResolutionServices {
 ///|
 pub(all) enum ClientNodeEffectResolutionReply {
   ResolvedEffect(@publication_host.ClientEffectResolutionJournalDecision)
-  DuplicateEffect(@checkpoint.ResolutionDecision, String, String)
+  DuplicateEffect(
+    @checkpoint.ResolutionDecision,
+    String,
+    String,
+    (String, String)?,
+  )
 }
 
 ///|
@@ -1744,7 +1749,14 @@ fn client_submit_node_checkpoint_resolution(
   ).bind(original => {
     match original.closed_answer() {
       Some(@publication_host.RepeatAnswer(decision, checkpoint, resolution)) =>
-        Ok(DuplicateEffect(decision, checkpoint, resolution))
+        Ok(
+          DuplicateEffect(
+            decision,
+            checkpoint,
+            resolution,
+            original.pending_model_resume(),
+          ),
+        )
       Some(@publication_host.ConflictingAnswer) => Err(ConflictingAnswer)
       Some(@publication_host.ExpiredAnswer) => Err(ExpiredAnswer)
       None =>
@@ -2003,8 +2015,17 @@ pub fn client_resolve_node_checkpoint(
         },
       )
     }
-    Ok(DuplicateEffect(decision, _, cid)) =>
-      answered("duplicate", decision, cid, None, None)
+    Ok(DuplicateEffect(decision, checkpoint_cid, cid, model)) =>
+      answered(
+        "duplicate",
+        decision,
+        cid,
+        None,
+        model.map(target => {
+          let (checkpoint_id, run_definition_cid) = target
+          { scope, checkpoint_id, checkpoint_cid, run_definition_cid, }
+        }),
+      )
     Err(ConflictingAnswer) =>
       refused("conflicting", "CheckpointResolutionConflict")
     Err(ExpiredAnswer) => refused("expired", "CheckpointExpired")

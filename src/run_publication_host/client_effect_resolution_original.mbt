@@ -479,6 +479,21 @@ pub fn ClientEffectResolutionAttestationOriginal::closed_answer(
 }
 
 ///|
+/// The proof was checked on this closed Model checkpoint. The caller still
+/// claims its durable intent before preparing or issuing any provider call.
+pub fn ClientEffectResolutionAttestationOriginal::pending_model_resume(
+  self : Self,
+) -> (String, String)? {
+  guard self.original is ConfiguredClosedModel(_, checkpoint) &&
+    checkpoint.state.status == @publication.Resuming &&
+    checkpoint.artifact.checkpoint.subject
+    is @checkpoint.RunUnit(run_definition_cid~, ..) else {
+    return None
+  }
+  Some((checkpoint.artifact.checkpoint.checkpoint_id, run_definition_cid))
+}
+
+///|
 fn classify_closed_checkpoint_answer(
   original : ClientCheckpointJournalRecord,
   decision : @checkpoint.ResolutionDecision,

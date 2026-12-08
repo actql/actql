@@ -8466,7 +8466,7 @@ pub(all) enum ClientNodeEffectResolutionIssue {
 
 pub(all) enum ClientNodeEffectResolutionReply {
   ResolvedEffect(@run_publication_host.ClientEffectResolutionJournalDecision)
-  DuplicateEffect(@checkpoint_runtime.ResolutionDecision, String, String)
+  DuplicateEffect(@checkpoint_runtime.ResolutionDecision, String, String, (String, String)?)
 }
 
 pub(all) struct ClientNodeEffectResolutionServices {
