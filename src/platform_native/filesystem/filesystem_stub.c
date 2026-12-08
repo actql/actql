@@ -29,6 +29,7 @@
 #ifdef ACTQL_SCOPED_READ_ALLOCATOR
 #include "scoped_read.h"
 #include "../host_bootstrap/command_platform.h"
+#include "../host_bootstrap/read_lifetime.h"
 // The original Core backed-read use and current backing scope must already
 // be validated by the installed Native Domain before this physical entrance.
 // Outside a selected read scope these hooks use the original allocator.
@@ -44,7 +45,8 @@ static char *actql_filesystem_scoped_strdup(const char *text) {
 }
 #define strdup actql_filesystem_scoped_strdup
 #define ACTQL_FILESYSTEM_READ_CONTEXT_FIELDS \
-  actql_read_context *read_context; bool read_context_user;
+  actql_read_context *read_context; bool read_context_user; \
+  actql_native_read_lifetime *read_lifetime;
 #else
 #define ACTQL_FILESYSTEM_READ_CONTEXT_FIELDS
 #endif

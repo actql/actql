@@ -36,6 +36,7 @@ COMMAND_HEADERS = {
     'scoped_read.h': ROOT / 'src/platform_native/host_bootstrap/command_read_abi.h',
 }
 LOCAL_MEMORY_DEFINE = 'ACTQL_NATIVE_COMMAND_STANDARD_MEMORY'
+FILE_CUSTODY_DEFINE = 'ACTQL_FILE_NATIVE_READ_CUSTODY'
 RUNTIME_ORIGINALS = {Path(path).name: identity for path, identity in STOCK_RUNTIME['inputs'].items()
                      if path.startswith('lib/runtime/')}
 RUNTIME_NAMES = frozenset(Path(name).stem for name in RUNTIME_ORIGINALS)
@@ -405,8 +406,9 @@ def commands_for(output: str, moon_home: Path, emission: Path, command_include: 
         parts = [p.replace('$MOON_HOME', str(moon_home)) for p in parts]
         if any('$' in p for p in parts):
             raise ValueError('Unresolved build placeholder')
-        if any(p.split('=', 1)[0] in (LOCAL_MEMORY_DEFINE, '-D' + LOCAL_MEMORY_DEFINE,
-                                      '-U' + LOCAL_MEMORY_DEFINE) for p in parts):
+        if any(p.split('=', 1)[0] in {prefix + define
+                for prefix in ('', '-D', '-U')
+                for define in (LOCAL_MEMORY_DEFINE, FILE_CUSTODY_DEFINE)} for p in parts):
             raise ValueError('Ordinary CLI memory must be selected by the producer')
         parts = selected_path_arguments(parts, emission,
                     tuple(p for p in (cc_driver, ar_driver) if p is not None))
@@ -509,6 +511,8 @@ def commands_for(output: str, moon_home: Path, emission: Path, command_include: 
                 if resolved.resolve() == (ROOT / 'src/platform_native/host_bootstrap/bootstrap_stub.c').resolve():
                     providers += 1
                     parts.append('-D' + LOCAL_MEMORY_DEFINE)
+                if resolved.resolve() == (ROOT / 'src/platform_native/filesystem/filesystem_stub.c').resolve():
+                    parts.append('-D' + FILE_CUSTODY_DEFINE)
                 if entry in (ENTRY, BUNDLE_ENTRY) and resolved.resolve() == (ROOT / entry / 'initial_control_stub.c').resolve():
                     if not valid_resident_pin:
                         raise ValueError('Exact ' + control_label + ' source and owned initial-control header required')

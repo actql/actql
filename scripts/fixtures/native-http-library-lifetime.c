@@ -2,7 +2,6 @@
  * performs no HTTP/TLS/resolver work; no case is whole Host stop evidence. */
 #ifdef ACTQL_HTTP_SCOPED_LIFETIME_TEST
 #define ACTQL_NATIVE_COMMAND_STANDARD_MEMORY
-#define ACTQL_SCOPED_READ_ALLOCATOR
 #endif
 #include "../../src/platform_native/http_client/http_client_stub.c"
 #ifdef ACTQL_HTTP_SCOPED_LIFETIME_TEST
@@ -40,6 +39,11 @@ static void *concurrent_failed_release(void *value) {
   return (void *)(intptr_t)actql_native_http_retire_failed_library(value);
 }
 #ifdef ACTQL_HTTP_SCOPED_LIFETIME_TEST
+extern void *actql_native_filesystem_acquire_current_root(moonbit_bytes_t, int32_t, int32_t);
+extern void *actql_native_filesystem_acquisition_root(void *);
+extern int32_t actql_native_filesystem_root_ready(void *);
+extern int32_t actql_native_filesystem_root_close_dispatch(void *);
+
 static void original_read_identity(const char *image) {
   const unsigned char recipe[32] = {1};
   const int64_t domain_bytes = 8 * actql_bootstrap_page_bytes();
@@ -64,13 +68,22 @@ static void original_read_identity(const char *image) {
     assert(Moonbit_rc_count(Moonbit_object_header(domain[i])) == 2);
   }
   assert(actql_bootstrap_enter_read_context(domain[0]) == 0);
+  const char *last_slash = strrchr(image, '/');
+  assert(last_slash && last_slash > image);
   moonbit_bytes_t path = bytes(image);
+  void *root_acquisition = actql_native_filesystem_acquire_current_root(
+    path, (int32_t)(last_slash - image), 256);
+  void *file_root = actql_native_filesystem_acquisition_root(root_acquisition);
+  assert(actql_native_filesystem_root_ready(file_root));
+  moonbit_decref(root_acquisition);
   actql_native_http_library *library = actql_native_http_load_library_with_custody(path, (int32_t)strlen(image), 256);
   assert(actql_native_http_library_ready(library));
   actql_native_http_client *client = child(library);
   assert(actql_native_http_client_ready(client));
   assert(actql_bootstrap_leave_read_context(domain[0]) == 0);
   assert(actql_bootstrap_enter_read_context(domain[1]) == 0);
+  assert(actql_native_filesystem_root_close_dispatch(file_root) == -1);
+  assert(actql_native_filesystem_root_ready(file_root));
   assert(!actql_native_http_library_ready(library));
   const char *target = "https://example.invalid/fixture";
   moonbit_bytes_t url = bytes(target), body = bytes("{}");
@@ -88,7 +101,7 @@ static void original_read_identity(const char *image) {
   assert(Moonbit_rc_count(Moonbit_object_header(domain[0])) == 2);
   int64_t snapshot[16] = {0};
   assert(actql_bootstrap_read_cleanup_snapshot(domain[0], snapshot, 16) == 0);
-  assert(snapshot[0] == 2); // Same bootstrap Read and the pending Library holder.
+  assert(snapshot[0] == 3); // The bootstrap Read, File Root, and HTTP Library.
   // Reenter the same original for cleanup. The pending close must retain the
   // old Library while refusing to acquire a replacement loader reference.
   assert(actql_bootstrap_enter_read_context(domain[0]) == 0);
@@ -99,6 +112,14 @@ static void original_read_identity(const char *image) {
   moonbit_decref(replacement); moonbit_decref(path);
   assert(actql_bootstrap_leave_read_context(domain[0]) == 0);
   assert(actql_native_http_library_close_checked(library) == 0);
+  memset(snapshot, 0, sizeof(snapshot));
+  assert(actql_bootstrap_read_cleanup_snapshot(domain[0], snapshot, 16) == 0);
+  assert(snapshot[0] == 2);
+  assert(actql_bootstrap_close_read_context(domain[0]) == ACTQL_OWNED_BUSY);
+  assert(actql_bootstrap_enter_read_context(domain[0]) == 0);
+  assert(actql_native_filesystem_root_close_dispatch(file_root) == 0);
+  moonbit_decref(file_root);
+  assert(actql_bootstrap_leave_read_context(domain[0]) == 0);
   memset(snapshot, 0, sizeof(snapshot));
   assert(actql_bootstrap_read_cleanup_snapshot(domain[0], snapshot, 16) == 0);
   assert(snapshot[0] == 1);

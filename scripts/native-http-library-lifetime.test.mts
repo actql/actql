@@ -30,7 +30,7 @@ test('actual HTTP loader separates absent TLS from unknown or advertised TLS deb
     ...(process.platform === 'linux' ? ['-ldl', '-lm'] : [])];
   compile([...loaderInputs, '-o', executable]);
   compile([...loaderInputs, '-DACTQL_HTTP_SCOPED_LIFETIME_TEST', '-I', provider,
-    '-I', scratch, '-o', scopedExecutable]);
+    '-DACTQL_SCOPED_READ_ALLOCATOR', '-DACTQL_FILE_NATIVE_READ_CUSTODY', '-I', scratch, '-o', scopedExecutable]);
   const titles = new Map([
     ['scoped-original-read', 'HTTP Library and Client reject a foreign Read and keep the original until TLS ACK'],
     ['tls-ack-retry', 'checked HTTP Library close holds its original TLS image until its ACK'],
