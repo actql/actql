@@ -1448,7 +1448,7 @@ test('ordinary actual Mock Host preserves an uncertain Effect after reopening', 
       const states = stored.all('client_effect_ledger_entries').map(({body}) =>
         JSON.parse(Buffer.from(body as Uint8Array).toString('utf8')).state).sort();
       assert.deepEqual(states, ['dispatching', 'prepared', 'prepared', 'unknown']);
-      assert.equal(stored.all('publication_index').length, 0);
+      assert.equal(stored.all('public_index').length, 0);
     } finally {database.close();}
     assert.equal(replacements, 1);
     const delivered = await readFile(pathname);
@@ -1466,4 +1466,42 @@ test('ordinary actual Mock Host preserves an uncertain Effect after reopening', 
     syncBuiltinESMExports();
     try {await client?.close();} finally {process.chdir(cwd);}
   }
+});
+
+test('ordinary actual Mock Host closes a refused Effect before dispatch', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-mock-effect-refusal-'));
+  const project = scaffoldProject(join(directory, 'project'), 'churn-risk-mock');
+  const cwd = process.cwd();
+  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local',
+    installation: {directory: '.actql'}, profile: 'mock'});
+  let client;
+  process.chdir(project.directory);
+  try {
+    client = await open();
+    const source = await readFile('churn-risk.aql', 'utf8');
+    const execution = await client.startSource(source, {format: 'aql', stopBefore: 'commit'});
+    const {checkpoint} = await execution.wait();
+    assert.ok(checkpoint && typeof checkpoint.id === 'string');
+    await client.close();
+    const data = JSON.parse(await readFile('mock/data.json', 'utf8')) as MockData;
+    data.salesforce.Account.rows[0].Churn_Risk__c = 'changed-after-review';
+    const changed = canonicalJson(data);
+    await writeFile('mock/data.json', changed);
+    client = await open();
+    assert.equal((await client.approve(checkpoint.id)).results[0].status, 'committed');
+    const resumed = await client.attach(execution.ref);
+    assert.equal((await resumed.wait({signal: AbortSignal.timeout(15000)})).status, 'failed');
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const database = new DatabaseSync(join('.actql', stateDirectory, journalDatabaseFile), {readOnly: true});
+    try {
+      const stored = database.prepare('SELECT body FROM actql_records WHERE namespace = ?');
+      assert.deepEqual(stored.all('client_effect_ledger_entries').map(({body}) =>
+        JSON.parse(Buffer.from(body as Uint8Array).toString('utf8')).state), ['prepared', 'prepared']);
+      assert.equal(stored.all('public_index').length, 0);
+    } finally {database.close();}
+    assert.equal(await readFile('mock/data.json', 'utf8'), changed);
+  } catch (cause) {
+    t.diagnostic(JSON.stringify(describeFailure(cause)));
+    throw cause;
+  } finally {try {await client?.close();} finally {process.chdir(cwd);}}
 });

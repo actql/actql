@@ -1333,10 +1333,7 @@ pub fn client_refuse_unsent_node_effect_resume(
   definition_cid : String,
   access : ClientNodeEffectJournalAccess,
   clock : () -> Int64,
-) -> Result[
-  @publication_host.ClientEffectUnsentRefusal,
-  ClientNodeEffectResolutionIssue,
-] {
+) -> Result[String?, ClientNodeEffectResolutionIssue] {
   let mut proposal = None
   let outcome = journal.commit_run_write(
     rows => {
@@ -1389,7 +1386,11 @@ pub fn client_refuse_unsent_node_effect_resume(
   .map_err(cause => ClientNodeEffectResolutionIssue::Commit(cause))
   .bind(_ => {
     guard proposal is Some(Ok((reply, _))) else { return Err(Changed) }
-    Ok(reply)
+    match reply {
+      @publication_host.ClosedUnsentEffect(_) => Ok(Some("failed"))
+      @publication_host.EffectAlreadyEntered
+      | @publication_host.EffectNoLongerResuming => Ok(None)
+    }
   })
 }
 

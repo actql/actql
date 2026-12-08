@@ -988,7 +988,8 @@ import {runUpdateSelectionCid, createUpdateTargetOriginalShapeControl}
   from './update-target-original-shape.mjs';
 import {assertInstalledConnectorTable} from './installed-connectors.mjs';
 import {refusedEffectPreparation} from '../host-common/effect-preparation-result.mjs';
-import {createInstalledEffectSite, runRecoveredJournalEffect, type JournalRecoveredStage} from './installed-effect-site.mjs';
+import {createInstalledEffectSite, isEffectPreSendRefusal, runRecoveredJournalEffect,
+  type JournalRecoveredStage} from './installed-effect-site.mjs';
 import {bindRunJournalEffectRecovery} from './installed-row-effect-physical-route.mjs';
 import {checkpointView} from './sqlite-checkpoint-journal-wire.mjs';
 import {installedSourceIdentity, installedSourcePaths, loadInstalledSources,
@@ -5148,7 +5149,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       finally {workspace.close(request, failure);}
     }
     type EffectResumeTarget = Readonly<{run_definition_cid: string}>;
-    type OpenedEffect = Readonly<{input: object; material: Readonly<{original: EffectResumeOriginal}>}>;
+    type OpenedEffect = Readonly<{
+      input: Readonly<{scope: object; checkpoint_id: string; checkpoint_cid: string}>;
+      material: Readonly<{original: EffectResumeOriginal}>;
+    }>;
     type EffectResumeDescription = Readonly<{
       checkpoint_wire: string; continuation: string; capture: string; intent_id: string; claimant: string;
       generation: bigint; resolution_cid: string; verified_resolution_cid: string; reviewer_id: string; decision_subject_cid: string;
@@ -5197,6 +5201,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             preview: unknown, members: readonly unknown[], services: typeof access): unknown;
           clientCloseNodeEffectUnpublishedResume(journal: typeof local.journal.scopedFacts, resumeInput: object,
             receipts: object, services: typeof record, sampleTime: typeof clock): unknown;
+          clientRefuseUnsentNodeEffectResume(journal: typeof local.journal.scopedFacts, scope: object,
+            checkpointId: string, checkpointCid: string, definitionCid: string, services: typeof record,
+            sampleTime: typeof clock): unknown;
           clientPrepareNodeResumedEffectPublication(opened: OpenedEffect, receipts: object, capture: object,
             preview: unknown, request: object, attempt: object, clock: bigint, limits: object, maxWorkspace: number): unknown;
         }>;
@@ -5317,7 +5324,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               // for commit, so it does not have the stop-before-commit reply.
               return gate as unknown as Awaited<ReturnType<Parameters<typeof runRecoveredJournalEffect>[0]['authorize']>>;
             },
-            interrupted: stage => settleUnpublished(readReceipts(stage)),
+            interrupted(stage, cause) {
+              const settled = settleUnpublished(readReceipts(stage));
+              if (settled !== undefined || !isEffectPreSendRefusal(cause)) return settled;
+              const {scope, checkpoint_id, checkpoint_cid} = opened.input;
+              const status = checked(runtime.clientRefuseUnsentNodeEffectResume(local.journal.scopedFacts,
+                scope, checkpoint_id, checkpoint_cid, ref.runDefinitionCid, record, clock));
+              return runtimeUnboxedReferenceOption(status) === 'failed' ? {status: 'failed'} : undefined;
+            },
             async complete(stage, progress) {
               if ('status' in progress) return noSecondCheckpoint();
               const receipts = readReceipts(stage);

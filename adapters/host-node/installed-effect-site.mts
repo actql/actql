@@ -406,12 +406,15 @@ function noEffectRowWasSent(options: Completion) {
   }));
 }
 
-function terminalPreSendRefusal(error: unknown, options: Completion) {
-  return (error instanceof ExecutionAuthorizationError &&
+export function isEffectPreSendRefusal(error: unknown) {
+  return error instanceof ExecutionAuthorizationError &&
       error.authorization?.action === 'deny' ||
     isEffectApplyPreflightRejection(error) || isEffectPreparationRefusal(error) ||
-      isEffectTargetReadRefusal(error)) &&
-      noEffectRowWasSent(options);
+      isEffectTargetReadRefusal(error);
+}
+
+function terminalPreSendRefusal(error: unknown, options: Completion) {
+  return isEffectPreSendRefusal(error) && noEffectRowWasSent(options);
 }
 
 function finishStatus(result: Result) {
@@ -579,7 +582,7 @@ export async function runRecoveredJournalEffect<Value>({
     retainAuthorization(owner: Cleanup): void}>): Awaitable<JournalRecoveredStage>;
   authorize(stage: JournalRecoveredStage): Awaitable<Authorization['gate'] & Cleanup>;
   complete(stage: JournalRecoveredStage, progress: Awaited<ReturnType<typeof applyRecoveredEffectSet>>): Awaitable<Value>;
-  interrupted(stage: JournalRecoveredStage): Awaitable<Value | undefined>;
+  interrupted(stage: JournalRecoveredStage, cause: unknown): Awaitable<Value | undefined>;
   retainExecution: NonNullable<Facts['retainExecution']>;
   beginPhysicalWork: NonNullable<Facts['beginPhysicalWork']>;
   release(): unknown;
@@ -604,7 +607,7 @@ export async function runRecoveredJournalEffect<Value>({
     }});
   } catch (cause) {
     let observed;
-    try {observed = await interrupted(stage);}
+    try {observed = await interrupted(stage, cause);}
     catch (completion) {throw interruptedCompletionFailure(cause, completion);}
     if (observed !== undefined) return observed;
     throw cause;
