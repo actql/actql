@@ -1636,6 +1636,94 @@ test('main CLI selects full checks from a fresh checkout without API token or pr
   assert.deepEqual(plan.selection.paths, []);
 });
 
+// Execute the workflow step with a private sudo stand-in. The probe observes
+// the actual package selection and retry sequence without touching system APT.
+function runNobleCryptoStep(job: string, failure: 'none' | 'timeout' | 'update' | 'install', hasFallback: boolean) {
+  const step = jobs[job].steps.find(step => step.name === 'Select the original pinned Noble static Crypto inputs');
+  assert.equal(step?.['timeout-minutes'], 5);
+  assert(step?.run);
+  const root = mkdtempSync(join(tmpdir(), 'noble-crypto-step-'));
+  try {
+    const calls = join(root, 'calls.jsonl');
+    const sudo = join(root, 'sudo');
+    writeFileSync(join(root, 'package.json'), '{"type":"commonjs"}\n');
+    writeFileSync(calls, '');
+    writeFileSync(sudo, `#!/usr/bin/env node
+const fs = require('node:fs');
+const call = process.argv.slice(2);
+const prior = fs.readFileSync(process.env.APT_PROBE_CALLS, 'utf8').trim().split('\\n').filter(Boolean).map(line => JSON.parse(line));
+const input = call[0] === 'tee' ? fs.readFileSync(0, 'utf8').trim() : null;
+fs.appendFileSync(process.env.APT_PROBE_CALLS, JSON.stringify({call, input}) + '\\n');
+switch (call[0]) {
+  case 'timeout':
+    process.exit(process.env.APT_PROBE_FAILURE === 'update' ? 100 :
+      process.env.APT_PROBE_FAILURE === 'timeout' && !prior.some(row => row.call[0] === 'timeout') ? 124 : 0);
+  case 'grep':
+    if (process.env.APT_PROBE_FALLBACK !== 'yes') process.exit(1);
+    process.stdout.write('https://archive.ubuntu.com/ubuntu/ priority:2\\n');
+    break;
+  case 'tee': process.exit(0);
+  case 'apt-get': process.exit(process.env.APT_PROBE_FAILURE === 'install' ? 100 : 0);
+  default: process.exit(99);
+}
+`);
+    chmodSync(sudo, 0o755);
+    const result = spawnSync('bash', ['-e', '-c', step.run], {cwd: new URL('../', import.meta.url),
+      encoding: 'utf8', timeout: 10000, env: {...process.env, PATH: [root, dirname(process.execPath), '/usr/bin', '/bin'].join(':'),
+        APT_PROBE_CALLS: calls, APT_PROBE_FAILURE: failure, APT_PROBE_FALLBACK: hasFallback ? 'yes' : 'no'}});
+    assert.ifError(result.error);
+    assert.equal(result.signal, null);
+    return {status: result.status, stderr: result.stderr, calls: readFileSync(calls, 'utf8').trim().split('\n')
+      .filter(Boolean).map(row => JSON.parse(row) as {call: string[]; input: string | null})};
+  } finally {rmSync(root, {recursive: true, force: true});}
+}
+
+test('Noble Crypto jobs keep the same deadline and exact pinned packages with APT retries', () => {
+  const source = JSON.parse(readFileSync(new URL('../packages/python-local-runtime/native/crypto-component/source.json', import.meta.url), 'utf8'))
+    .source_targets['x86_64-unknown-linux-gnu'];
+  const pin = ({name, version}: {name: string; version: string}) => `${name}=${version}`;
+  for (const [job, verificationTools] of [
+    ['native-http', ['gnupg', 'gpgv']],
+    ['native-workloads', ['gnupg', 'gpgv']],
+    ['native-separated-network', []],
+  ] as const) {
+    const result = runNobleCryptoStep(job, 'none', true);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(result.calls.map(({call}) => call[0]), ['timeout', 'apt-get']);
+    const [update, install] = result.calls.map(({call}) => call);
+    assert.deepEqual(update.slice(-2), ['update', '--error-on=any']);
+    assert(Number(update[2].replace(/s$/u, '')) * 2 < 300);
+    for (const call of [update, install]) {
+      for (const option of ['Acquire::Retries', 'Acquire::http::Timeout', 'Acquire::https::Timeout']) {
+        const value = call.find(argument => argument.startsWith(option + '='));
+        assert(value && Number(value.split('=')[1]) > 0, option);
+      }
+    }
+    assert.deepEqual(install.slice(install.indexOf('install') + 1),
+      ['--yes', pin(source.package), pin(source.license.package), ...verificationTools]);
+  }
+});
+
+test('Noble Crypto index retries a timeout through the existing fallback before package installation', () => {
+  for (const hasFallback of [true, false]) {
+    const result = runNobleCryptoStep('native-workloads', 'timeout', hasFallback);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(result.calls.map(({call}) => call[0]), hasFallback
+      ? ['timeout', 'grep', 'tee', 'timeout', 'apt-get'] : ['timeout', 'grep', 'timeout', 'apt-get']);
+    assert.equal(result.calls.find(({call}) => call[0] === 'tee')?.input,
+      hasFallback ? 'https://archive.ubuntu.com/ubuntu/ priority:2' : undefined);
+  }
+});
+
+test('Noble Crypto stops after the second failed index update and preserves install failures', () => {
+  const update = runNobleCryptoStep('native-http', 'update', true);
+  assert.equal(update.status, 100);
+  assert.deepEqual(update.calls.map(({call}) => call[0]), ['timeout', 'grep', 'tee', 'timeout']);
+  const install = runNobleCryptoStep('native-http', 'install', true);
+  assert.equal(install.status, 100);
+  assert.deepEqual(install.calls.map(({call}) => call[0]), ['timeout', 'apt-get']);
+});
+
 test('Client Host contract and Python SDK changes retain required cross-target and wheel coverage', () => {
   for (const path of ['spec/contracts/actql-client-host.json',
     'packages/python-sdk/src/actql_sdk/_wire.py']) {
