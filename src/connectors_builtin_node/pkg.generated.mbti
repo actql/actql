@@ -376,6 +376,8 @@ pub fn client_node_local_publication_store_matches_run(@run_publication_host.Cli
 
 pub fn client_node_lookup_control_operation(String, () -> Bool, (@canonical_json.CanonicalValue) -> Result[@run_publication.ControlOperationHistory, String], Int32, Int32, Int32) -> Result[String, String]
 
+pub fn client_node_owner_observation_control() -> NodeOwnerObservationControl
+
 pub fn client_node_publication_write_error(ClientNodePublicationWriteIssue) -> @journal.HostError
 
 pub fn client_node_read_configured_control_history(@canonical_json.CanonicalValue, NodeControlHistoryRead, () -> Bool, (Int32) -> Unit, (Int64) -> Unit, Int32) -> Result[@run_publication.ControlOperationHistory, String]
@@ -8441,6 +8443,8 @@ type NodeInspectOriginal
 type NodeInspectOutcome
 
 type NodeInspectValue
+
+type NodeOwnerObservationControl
 
 #external
 pub type NodePublicationCommitReply

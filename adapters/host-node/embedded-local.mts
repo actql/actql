@@ -3950,7 +3950,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           moon.clientNodeJournalPointsMatch(rows.recordLoan(), evidence)));
       }
       const authorize = async () => hostConnection(request) && await readAuthorization.run(facts, facts) === true && current();
-      const observe = installClientOwnerObservations({authorizeRun: authorize, maxEntries: 1000, maxWireBytes: 65536,
+      const observe = installClientOwnerObservations({control:moon.clientNodeOwnerObservationControl(), authorizeRun: authorize, maxEntries: 1000, maxWireBytes: 65536,
         sourcesFor: () => [{owner: {kind: 'run', scopeCid: ref.authorityScopeCid, streamCid: ref.runDefinitionCid},
           history: 'not_provided', authorize,
           async readSnapshot() {
@@ -8113,15 +8113,16 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     return busy;
   };
+  const ownerObservationControl = moon.clientNodeOwnerObservationControl();
   const ownerCursorCodec = authorization?.hostKey === undefined ? undefined :
-    createClientOwnerCursorCodec({privateKey:authorization.hostKey.privateKey,
+    createClientOwnerCursorCodec({control:ownerObservationControl, privateKey:authorization.hostKey.privateKey,
       publicKey:createPublicKey(authorization.hostKey.privateKey as Parameters<typeof createPublicKey>[0])});
   const authorizeObservation = (value: HostConnectionInput & RunObservationInput) => hostConnection(value) &&
     journal!.lookupRunDefinition(value.ref,moon,control) !== undefined;
   ownerViews=installedEffect === undefined ? undefined : installClientEffectObservations({moon,
     root:join(root,'state','effects','ledger'),authorize:authorizeObservation});
   const observeOwners = installClientOwnerObservations({
-    authorizeRun:authorizeObservation, codec:ownerCursorCodec,maxEntries:1000,maxWireBytes:65536,
+    control:ownerObservationControl, authorizeRun:authorizeObservation, codec:ownerCursorCodec,maxEntries:1000,maxWireBytes:65536,
     sourcesFor:(value): Awaited<ReturnType<Parameters<typeof installClientOwnerObservations>[0]['sourcesFor']>> => {
       const {ref,principalId:actual}=value;
       const retained=journal!.lookupRunDefinition(ref,moon,control);

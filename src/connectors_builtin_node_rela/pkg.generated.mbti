@@ -252,6 +252,8 @@ pub fn client_local_signing_use_prepare(@remote_credential.LocalSigningCredentia
 
 pub fn client_local_signing_use_wire(@remote_credential.LocalSigningCredentialUse) -> String raise NodeHostFailure
 
+pub fn client_node_owner_observation_control() -> NodeOwnerObservationControl
+
 pub fn client_prepare_installed_compilation_manifests() -> Result[@run_publication_host.ClientCompilationManifests, @run_publication_host.ClientCompilationManifestIssue]
 
 pub fn client_prepare_installed_sequence_contracts(String, String, String?, String?) -> Result[@client_local_host.ClientInstalledSequenceContracts, @client_local_host.ClientInstalledManagedRunIssue]
@@ -5465,6 +5467,8 @@ type NativeJsonValue
 
 #external
 pub type NodeCredentialHttpOutcome
+
+type NodeOwnerObservationControl
 
 #external
 pub type SalesforceDiscoveryDecision
