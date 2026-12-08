@@ -144,3 +144,59 @@ test "bundle snapshot list budgets its complete JSON shape" {
     }
   }
 }
+
+///|
+test "bundle returns the parent borrow and retries the same busy domain close" {
+  let control = capture_bundle_initial_control()
+  let host_limits : @resources.LedgerLimits = {
+    planning_work: 20,
+    attempts: 8,
+    holdings: 4,
+    transfer_bytes: 0L,
+    retained_bytes: 0L,
+    execution_bytes: 4194304L,
+  }
+  let host = @initial_arena.prepare_installed_arena_host(
+    "0123456789012345678901234567890123456789",
+    Bytes::make(32, 17),
+    1L,
+    host_limits.execution_bytes,
+    host_limits,
+    65536L,
+  ).unwrap()
+  host.acquire().unwrap()
+  let scope = host.borrow_backing().unwrap()
+  host.enter_backing_borrow_scope(scope).unwrap()
+  let domain = match
+    host
+    .prepare_domain_in_process(scope, 1048576L, {
+      planning_work: 2,
+      attempts: 1,
+      holdings: 1,
+      transfer_bytes: 0L,
+      retained_bytes: 0L,
+      execution_bytes: 1048576L,
+    })
+    .unwrap() {
+    PreparedDomain(value) => value
+    PendingDomain(_, _) =>
+      fail("bundle cleanup fixture could not acquire its domain")
+  }
+  host.transfer_domain(domain).unwrap()
+  host.leave_backing_borrow_scope(scope).unwrap()
+  control.host = Some(host)
+  control.scope = Some(scope)
+  control.domain = Some(domain)
+  host.enter_domain(domain).unwrap()
+  assert_false(control.close())
+  assert_true(control.scope is None)
+  assert_true(
+    control.domain is Some(original) && physical_equal(original, domain),
+  )
+  assert_true(control.host is Some(original) && physical_equal(original, host))
+  assert_false(control.retired)
+  host.leave_domain(domain).unwrap()
+  ignore(control.close())
+  assert_true(control.domain is None)
+  assert_true(control.host is None)
+}

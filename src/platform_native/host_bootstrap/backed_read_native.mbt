@@ -1,4 +1,12 @@
 ///|
+#borrow(backing, domain)
+extern "C" fn checked_read_working_status_ffi(
+  backing : Backing,
+  domain : PhysicalExtentDomain,
+  bytes : Int64,
+) -> Int32 = "actql_bootstrap_checked_read_working_status"
+
+///|
 extern "C" fn read_context_supported_ffi() -> Int32 = "actql_bootstrap_read_supported"
 
 ///|
@@ -11,13 +19,6 @@ extern "C" fn prepare_bounded_read_context_ffi(
   domain : PhysicalExtentDomain,
   bytes : Int64,
 ) -> Int32 = "actql_bootstrap_prepare_bounded_read_context"
-
-///|
-#borrow(domain)
-extern "C" fn prepare_working_read_context_ffi(
-  domain : PhysicalExtentDomain,
-  bytes : Int64,
-) -> Int32 = "actql_bootstrap_prepare_working_read_context"
 
 ///|
 #borrow(domain)
@@ -61,14 +62,6 @@ pub fn[T, C] NativeHostBootstrap::prepare_backed_read_context(
   child : C,
   execution_ceiling? : Int64,
 ) -> Result[Unit, NativeBackedExecutionIssue] {
-  // The actual supplier decides whether this is its complete local view.
-  // FD/exported profiles retain their existing no-growth contract.
-  if domain_growth_eligible_ffi(self.backing, domain.physical) == 1 {
-    match self.prepare_backed_domain_growth(original, domain, child) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
-  }
   let prepared = self.with_backed_read_bookkeeping(original, () => {
     match self.require_domain_current(original, domain, child) {
       Err(issue) => return Err(issue)
@@ -93,13 +86,7 @@ pub fn[T, C] NativeHostBootstrap::prepare_backed_read_context(
   }
   let status = match execution_ceiling {
     None => prepare_read_context_ffi(domain.physical)
-    Some(bytes) =>
-      if domain.view.loan.initial_window is Some(_) &&
-        domain.working_growth_prepared {
-        prepare_working_read_context_ffi(domain.physical, bytes)
-      } else {
-        prepare_bounded_read_context_ffi(domain.physical, bytes)
-      }
+    Some(bytes) => prepare_bounded_read_context_ffi(domain.physical, bytes)
   }
   if status != 0 {
     return Err(Bootstrap(Physical(status)))
@@ -415,14 +402,6 @@ pub fn[T, C] NativeHostBootstrap::close_backed_read_context(
     Err(issue) => return Err(Bootstrap(issue))
     Ok(_) => ()
   }
-  // A stopped caller is outside every child scope. Reconcile its exact
-  // pending physical serial before Read retirement can close that frame.
-  if domain.working_growth_serial is Some(_) {
-    match self.reconcile_backed_domain_working(original, domain, child) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
-  }
   match
     self.with_backed_read_bookkeeping(
       original,
@@ -561,5 +540,36 @@ pub fn[T, C] NativeHostBootstrap::observe_backed_read_cleanup_scope(
     0 => Ok(BackedReadUnentered)
     1 => Ok(BackedReadEntered)
     code => Err(Bootstrap(Physical(code)))
+  }
+}
+
+///|
+/// Actual constructor preflight in this SAME current Read. The raw size comes
+/// from the selected Native ABI/constructor, never a logical R/E deficit.
+/// Success describes backing now; only the following constructor can execute.
+fn[T, C] NativeHostBootstrap::prepare_backed_read_working(
+  self : NativeHostBootstrap[T],
+  original : T,
+  domain : NativeBackedExecutionDomain[T, C],
+  child : C,
+  contiguous_bytes : Int64,
+) -> Result[Unit, NativeBackedExecutionIssue] {
+  match self.require_backed_read_context_current(original, domain, child) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  match self.require_backed_read_context_entered(original, domain, child) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  if checked_read_working_status_ffi(
+      self.backing,
+      domain.physical,
+      contiguous_bytes,
+    ) ==
+    0 {
+    Ok(())
+  } else {
+    Err(Bootstrap(Unavailable))
   }
 }
