@@ -4060,7 +4060,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           return {runDefinition: control.admit('run_definition', evidence.definitionWire, request),
             programDefinitionCid: evidence.programDefinitionCid, runAdmissionEvidence: evidence};
         }})(request)),
-      inspectRun: (request, consume) => withRunMetadata(request, owner => installClientRunInspect({control,
+      inspectRun: (request, consume) => withRunMetadata(request, owner => installClientRunInspect({control, selectOriginal: moon.clientNodeInspectRun,
         authorize: owner.authorize, authorizeCurrent: owner.current, observeOwners: owner.observe,
         lookupOriginal() {
           const evidence = owner.read();
@@ -8273,6 +8273,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }) : undefined;
   type RunInspectOriginal = NonNullable<ReturnType<ClientJournal['lookupRunDefinition']>>;
   const inspectRun = installClientRunInspect<RunDefinitionProjection, unknown, unknown, unknown, RunInspectOriginal>({
+    selectOriginal: moon.clientNodeInspectRun,
     authorize: (request, operation) => hostConnection(request) && authorizeLocalRun(operation, operation),
     authorizeCurrent: (request, operation) => hostConnection(request) &&
       authorizeCurrentLocalRun(operation, operation) === true && hostConnection(request),

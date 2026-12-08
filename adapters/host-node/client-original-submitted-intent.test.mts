@@ -2375,7 +2375,7 @@ test('the installed Next receiver reads two original input generations and check
   const runId = JSON.parse(original.definitionWire).run_id;
   const runReader = ({principalId, ref}: {principalId: string; ref: WireRunRef}) =>
     viewerReads.runImmediate({principalId, indexKey: ref}, undefined) === true;
-  const inspect = installClientRunInspect({authorize: runReader, authorizeCurrent: runReader,
+  const inspect = installClientRunInspect({selectOriginal: moon.clientNodeInspectRun, authorize: runReader, authorizeCurrent: runReader,
     lookupOriginal: ref => d.f.journal.lookupRunDefinition(ref, moon, publication),
     async observeOwners({ref}) {
       const row = d.f.readRow();

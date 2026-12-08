@@ -32,8 +32,14 @@ type InspectOriginal<Definition> = Readonly<{
   runDefinition: Definition;
   runAdmissionEvidence?: Readonly<{prepared?: string; authorization?: string}>;
 }>;
+export type NodeInspectRun = <Original, State>(scopeCid: string, runDefinitionCid: string,
+  authorize: () => boolean | PromiseLike<boolean>, current: () => void,
+  lookup: () => Original | undefined, observe: () => Observations<State> | PromiseLike<Observations<State>>) =>
+  Promise<{original: Original; prepared: string; authorization: string; state: State; snapshotCid: string} |
+    {failure: unknown}>;
 type InspectInstallation<Definition, Prepared, Authorization, RunState,
   Original extends InspectOriginal<Definition>> = Readonly<{
+  selectOriginal: NodeInspectRun;
   authorize(request: InspectRequest, operation: InspectOperation): boolean | PromiseLike<boolean>;
   authorizeCurrent(request: InspectRequest, operation: InspectOperation): boolean | PromiseLike<boolean> | undefined;
   authorizeResume?(request: InspectRequest): boolean | undefined;
@@ -56,10 +62,10 @@ const sameDebugPause = (original: DebugPause, current: DebugPause | undefined): 
 
 export function installClientRunInspect<Definition, Prepared, Authorization, RunState,
   Original extends InspectOriginal<Definition> = InspectOriginal<Definition>>(
-  {authorize, authorizeCurrent, observeOwners, lookupOriginal, control, observeDebugPause, authorizeResume, readWorkspace}:
+  {selectOriginal, authorize, authorizeCurrent, observeOwners, lookupOriginal, control, observeDebugPause, authorizeResume, readWorkspace}:
     InspectInstallation<Definition, Prepared, Authorization, RunState, Original>) {
-  if (typeof authorize !== 'function' || typeof authorizeCurrent !== 'function' || typeof observeOwners !== 'function' ||
-      typeof lookupOriginal !== 'function' || typeof control?.readCurrentClientRunView !== 'function' ||
+  if ([selectOriginal, authorize, authorizeCurrent, observeOwners, lookupOriginal].some(port => typeof port !== 'function') ||
+      typeof control?.readCurrentClientRunView !== 'function' ||
       typeof control?.admitRunEvidence !== 'function' ||
       observeDebugPause !== undefined && [observeDebugPause, readWorkspace?.begin, readWorkspace?.metadata,
         readWorkspace?.close].some(method => typeof method !== 'function')) {
@@ -90,27 +96,17 @@ export function installClientRunInspect<Definition, Prepared, Authorization, Run
       }
       signal?.throwIfAborted();
     };
-    if (await authorize(selected, operation) !== true) throw denied();
+    const found = await selectOriginal(selected.ref.authorityScopeCid, selected.ref.runDefinitionCid,
+      () => authorize(selected, operation), requireCurrent, () => lookupOriginal(selected.ref),
+      () => observeOwners({...selected, cursors: [], maxEntries: 1}));
+    if ('failure' in found) throw found.failure;
     requireCurrent();
-    const original = lookupOriginal(selected.ref);
-    if (original === undefined) throw denied();
-    const evidence = original.runAdmissionEvidence;
-    // Older records remain valid original Runs. Missing policy evidence does
-    // not authorize reconstruction from today's configuration or compilation.
-    if (evidence?.prepared === undefined || evidence.authorization === undefined) throw unavailable();
-    const observations = await observeOwners({...selected, cursors: [], maxEntries: 1});
-    const owner = observations.owners.find(value => value.kind === 'observed' && value.owner === 'run');
-    const vector = observations.revisionVector.find(value => value.owner.kind === 'run' &&
-      value.owner.scopeCid === selected.ref.authorityScopeCid &&
-      value.owner.streamCid === selected.ref.runDefinitionCid);
-    if (owner?.snapshot?.value === undefined || vector?.snapshotCid === undefined) throw unavailable();
-    requireCurrent();
-    const prepared = control.admitRunEvidence('prepared_invocation', evidence.prepared, selected);
-    const authorization = control.admitRunEvidence('run_authorization', evidence.authorization, selected);
-    const state = owner.snapshot.value;
+    const {original, state, snapshotCid} = found;
+    const prepared = control.admitRunEvidence('prepared_invocation', found.prepared, selected);
+    const authorization = control.admitRunEvidence('run_authorization', found.authorization, selected);
     const project = (debugParkWire: string) => {
       const wire = control.readCurrentClientRunView(original.runDefinition, prepared, authorization,
-        selected.ref, state, vector.snapshotCid!, selected, debugParkWire);
+        selected.ref, state, snapshotCid, selected, debugParkWire);
       if (typeof wire !== 'string' || Buffer.byteLength(wire, 'utf8') > selected.maxWireBytes) {
         throw new TypeError('InvalidClientHostRunView');
       }
