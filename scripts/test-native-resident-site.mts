@@ -2336,6 +2336,19 @@ try {
     assert.equal(reservedPayloadBytes(), 0);
     assert.equal(pendingIntents().length, 0);
     assert.equal(reportState().pending, 0);
+    // A fresh executable must read the exact saved acknowledgement through
+    // the public command after the original holder and payload have retired.
+    const savedReceipt = execFileSync(executable, [...common, 'output-reports'],
+      {encoding: 'utf8', env: siteProcessEnvironment})
+      .trim().split('\n').map(line => JSON.parse(line))
+      .filter(line => line.kind === 'output-report-state' && line.intent_cid === attention.intent_cid);
+    assert.deepEqual(savedReceipt, [{
+      ...attention, report_cid: physicalCid(firstReport), state: 'acknowledged', reason: '',
+    }]);
+    assert.deepEqual(reportState(), savedAckState, 'inspection preserves the saved revision');
+    assert.equal(observationBodies.filter(body =>
+      JSON.parse(body).version === 'actql-remote-output-result/0.1').length, replayCount,
+    'inspection performs no output report delivery');
     assert.deepEqual((await readdir(publicationRoot)).filter(name => name.startsWith('alloc-')), [],
       'physical allocation directories are gone independently of report custody');
     assert.deepEqual(observationStore!.inspectOutput(
