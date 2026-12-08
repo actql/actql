@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {readdir, readFile} from 'node:fs/promises';
+import {readdir, readFile, writeFile} from 'node:fs/promises';
+import {DatabaseSync} from 'node:sqlite';
 import {createServer} from 'node:https';
 import {createServer as createHttpServer} from 'node:http';
 import {join} from 'node:path';
@@ -30,6 +31,23 @@ const program = {version: 'actql/0.1', id: 'workspace-connection-values',
   as: 'selected'}], results: {rows: {from: 'selected', fields: ['id']}}}],
   results: {answer: {from: {stage: 'source', result: 'rows'}}}};
 
+function observeJournalReads(read: () => void) {
+  const probe = new DatabaseSync(':memory:');
+  const statement = Object.getPrototypeOf(probe.prepare('SELECT 1'));
+  probe.close();
+  const methods = ['get', 'all', 'iterate'] as const;
+  const originals = methods.map(name => statement[name]);
+  for (const [index, name] of methods.entries()) {
+    statement[name] = function(this: {sourceSQL: string}, ...args: unknown[]) {
+      if (/\bactql_records\b/i.test(this.sourceSQL)) read();
+      return originals[index].apply(this, args);
+    };
+  }
+  return () => {
+    for (const [index, name] of methods.entries()) statement[name] = originals[index];
+  };
+}
+
 export async function exerciseWorkspaceConnection({directory, sdk, node, openHost,
   loopbackHttp = false, address = '127.0.0.1', installation = 'checkpoint'}: WorkspacePorts) {
   let key: Buffer | undefined, cert: Buffer | undefined;
@@ -51,15 +69,17 @@ export async function exerciseWorkspaceConnection({directory, sdk, node, openHos
   const clients: Client[] = [], hosts: Host[] = [];
   let server: Server | undefined;
   const signing = installation === 'checkpoint' ? generateKeyPairSync('ed25519') : undefined;
-  const authorization = (label: Workspace) => ({
-    accountConfiguration: JSON.stringify({version: 'actql-execution-account-config/0.1',
+  const accountWire = (runRead = true) => JSON.stringify({version: 'actql-execution-account-config/0.1',
       account_id: 'workspace-fixture', entries: [
         {entry_id: 'host-read', outcome: 'allow', principal: {any_of: [principal]},
-          connection: {any_of: ['actql-remote-host']}, resource: {any_of: ['result/answer', 'run']},
+          connection: {any_of: ['actql-remote-host']}, resource: {any_of: runRead ? ['result/answer', 'run'] : ['result/answer']},
           operation: {any_of: ['read']}, exclusions: []},
         {entry_id: 'values-write', outcome: 'allow',
         principal: {all: true}, connection: {all: true}, resource: {all: true},
-        operation: {any_of: ['write']}, exclusions: []}]}),
+        operation: {any_of: ['write']}, exclusions: []}]});
+  const accountFile = (label: Workspace) => join(directory, `account-${label}.json`);
+  const authorization = (label: Workspace) => ({
+    ...(installation === 'values' ? {accountConfig: accountFile(label)} : {accountConfiguration: accountWire()}),
     ...(signing === undefined ? {} : {
       reviewers: [{keyId: 'fixture-reviewer', reviewerId: 'fixture-reviewer', principalId: principal,
         publicKey: signing.publicKey.export({type: 'spki', format: 'pem'})}],
@@ -76,8 +96,11 @@ export async function exerciseWorkspaceConnection({directory, sdk, node, openHos
     assert.equal(closed.authorizationCleanupPending, false);
     assert.deepEqual(closed.pendingRetention, []);
   }
+  let reads = 0;
+  const restoreSql = installation === 'values' ? observeJournalReads(() => {reads++;}) : undefined;
   try {
     for (const label of ['A', 'B'] as const) {
+      if (installation === 'values') await writeFile(accountFile(label), accountWire(), {mode: 0o600});
       hosts.push(await openWorkspace(label));
     }
     const handler = (request: IncomingMessage, response: ServerResponse) => {
@@ -159,11 +182,25 @@ export async function exerciseWorkspaceConnection({directory, sdk, node, openHos
       assert.deepEqual((await legacy.attach(runA.ref)).ref, runA.ref);
     }
     if (installation === 'values') {
+      const originalExplanation = await runA.explain();
+      assert.equal(originalExplanation.explanation.state, 'projected');
       await closeWorkspace(hosts[0]);
       hosts[0] = await openWorkspace('A');
       const afterRestart = await sdk.connect(uri('A'), {token: 'fixture-A-refreshed'});
       clients.push(afterRestart);
-      assert.deepEqual(await (await afterRestart.attach(runA.ref)).result('answer').all(), [{id: 1}, {id: 2}]);
+      const saved = await afterRestart.attach(runA.ref);
+      assert.deepEqual(await saved.result('answer').all(), [{id: 1}, {id: 2}]);
+      assert.deepEqual(await saved.explain(), originalExplanation);
+      assert.deepEqual((await saved.explainContext()).explanation, {state: 'not_projected', reason: 'not_retained'});
+
+      await writeFile(accountFile('A'), accountWire(false));
+      reads = 0;
+      await assert.rejects(afterRestart.lookupRequest('same-business-id'), {code: 'ClientConnectionDenied'});
+      await assert.rejects(afterRestart.lookupSubmission(submissionA), {code: 'ClientConnectionDenied'});
+      assert.equal(reads, 0);
+      await writeFile(accountFile('A'), accountWire());
+      assert.equal((await afterRestart.lookupSubmission(submissionA)).kind, 'ready');
+      assert(reads > 0);
       assert.deepEqual(counts, {A: 1, B: 1});
       for (const label of ['A', 'B'] as const) {
         const files = await readdir(join(directory, `host-${label}`), {recursive: true});
@@ -174,6 +211,7 @@ export async function exerciseWorkspaceConnection({directory, sdk, node, openHos
       distinctScopes: true, originalRunReused: true, unexpectedDispatches: 0,
       transport: loopbackHttp ? 'loopback-http' : 'https', address};
   } finally {
+    restoreSql?.();
     for (const client of clients) await client.close();
     if (server !== undefined) {
       server.closeAllConnections(); await new Promise<Error | undefined>(resolve => server!.close(resolve));
