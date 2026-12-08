@@ -5,6 +5,7 @@
 /* Keep only this closed API visible when the selected producer hides helpers. */
 #define ACTQL_CRYPTO_COMPONENT_API __attribute__((visibility("default")))
 typedef struct actql_read_context actql_read_context;
+typedef struct actql_native_read_lifetime actql_native_read_lifetime;
 enum actql_crypto_component_status {
     ACTQL_CRYPTO_COMPONENT_OK = 0,
     ACTQL_CRYPTO_COMPONENT_INVALID = -1,
@@ -23,6 +24,8 @@ ACTQL_CRYPTO_COMPONENT_API int actql_crypto_component_bind_current(size_t heap_b
  * including its subsequent failed/partial initialization. A refused caller
  * owns its module reference only and must not invoke global component close. */
 ACTQL_CRYPTO_COMPONENT_API int actql_crypto_component_bind_current_with_custody(size_t heap_bytes, int *acquired);
+ACTQL_CRYPTO_COMPONENT_API int actql_crypto_component_bind_command_heap(
+    actql_native_read_lifetime *read, size_t heap_bytes, void *heap, int *acquired);
 ACTQL_CRYPTO_COMPONENT_API int actql_crypto_component_enter_current(void);
 ACTQL_CRYPTO_COMPONENT_API int actql_crypto_component_leave_current(void);
 ACTQL_CRYPTO_COMPONENT_API int actql_crypto_component_is_current(void);

@@ -348,6 +348,27 @@ for (const purpose of ['target-read', 'read']) {
   });
 }
 
+for (const stop of ['expiry', 'revocation']) {
+  test(`the second physical read refuses shared read grant ${stop} before external I/O`, async t => {
+    let clock = 1_700_000_000_000;
+    const now = () => clock;
+    const f = await fixture(t, {custody: {now}});
+    const grant = f.custody.sign({...request(), issuerPurpose: {kind: 'read', resource: 'records'}});
+    const first = f.custody.bindRunAcquisition(grant, current(), 'create-row-0');
+    assert.equal((await f.invoke(first, 'create-row-0', {now})).statusCode, 200);
+    assert.equal(first.close(), 'closed');
+
+    if (stop === 'expiry') clock = Number(grant.scope.expiresUnixMilliseconds);
+    else f.custody.credential.journal.revoke(control.identity(grant.grant));
+    const second = f.custody.bindRunAcquisition(grant, current(), 'create-row-1');
+    await assert.rejects(f.invoke(second, 'create-row-1', {now}), {code: 'MoonBitHostFailure'});
+    assert.equal(second.close(), 'closed');
+    assert.equal(f.exchange.seen().length, 1);
+    assert.equal(f.counts().accepts, 1);
+    assert.equal(f.counts().resolutions, 1);
+  });
+}
+
 test('Site close drains each target grant acquisition before acknowledging the original Journal', async t => {
   const entered = deferred(), released = deferred();
   const f = await fixture(t, {resolve: async () => {entered.resolve(); await released.promise;}});
