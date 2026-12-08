@@ -384,6 +384,7 @@ export async function runNativeSaveCancellationScenario({root, binary, environme
     const accepted = await status();
     assert.equal(accepted.state.status, 'running');
     assert.equal(accepted.cancellation_requested, true);
+    assert.equal(BigInt(accepted.controlRevision), BigInt(before.controlRevision) + 1n);
     assert(original.child.kill(crash ? 'SIGKILL' : 'SIGCONT'));
     const stopped = await original.completed;
     if (crash) {
@@ -431,7 +432,8 @@ export async function runNativeSaveCancellationScenario({root, binary, environme
     }
     const final = await status();
     assert.equal(final.state.status, 'cancelled');
-    assert(final.controlRevision !== accepted.controlRevision);
+    assert.equal(final.cancellation_requested, true);
+    assert.equal(final.controlRevision, accepted.controlRevision);
     assert.deepEqual(Object.keys(final.state.result_availability).sort(), names);
     for (const value of Object.values(final.state.result_availability) as {state: string; reason: string}[]) {
       assert.equal(value.state, 'unavailable');

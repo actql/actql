@@ -1242,3 +1242,45 @@ test "Native cancellation contends with the final publication Write and then obs
   other.close_checked().unwrap()
   database.close_checked().unwrap()
 }
+
+///|
+test "Native final publication requires Current before entering and inside its SQLite Write" {
+  let (database, journal, request) = cancellation_test_run(
+    "save-cancellation-final-current-boundaries",
+  )
+  let binding = "original-publication-binding"
+  assert_true(journal.claim_physical_start(request, true).unwrap())
+  journal.bind_publication(request, binding, () => true).unwrap()
+  guard journal.lookup(request, true) is Ok(Retained(run)) else {
+    fail("save must have admitted its original Run")
+  }
+  for refused_check in [1, 2] {
+    let active : Array[Bool] = []
+    let result = journal.fence_publication_outcome(
+      request,
+      run.definition,
+      binding,
+      () => {
+        match database.transaction_state() {
+          Ok(@sqlite.NoActiveSqliteTransaction) => active.push(false)
+          Ok(@sqlite.ActiveSqliteTransaction) => active.push(true)
+          _ => abort("cannot observe the physical publication Write")
+        }
+        active.length() != refused_check
+      },
+      () => abort("publication must not stage when Current refuses"),
+      atomic_publication=true,
+    )
+    if refused_check == 1 {
+      assert_true(result is Ok(Err(@native_publication.AccessDenied)))
+      assert_eq(active, [false])
+    } else {
+      assert_true(result is Err(AuthorizationDenied))
+      assert_eq(active, [false, true])
+    }
+    assert_true(
+      database.transaction_state() is Ok(@sqlite.NoActiveSqliteTransaction),
+    )
+  }
+  database.close_checked().unwrap()
+}
