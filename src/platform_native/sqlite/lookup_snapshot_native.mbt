@@ -91,6 +91,19 @@ pub fn Database::owns_lookup_read(
 pub fn NativeLookupRead::require_current(
   self : NativeLookupRead,
 ) -> Result[Unit, NativeSqliteIssue] {
+  let current = self.database.with_original_store_sql(true, fn() {
+    self.require_current_in_original_sql()
+  })
+  if current is Err(_) {
+    self.ready = false
+  }
+  current
+}
+
+///|
+fn NativeLookupRead::require_current_in_original_sql(
+  self : NativeLookupRead,
+) -> Result[Unit, NativeSqliteIssue] {
   if !self.ready ||
     self.retired ||
     !lookup_current_ffi(self.database, self.generation) {
@@ -110,14 +123,10 @@ pub fn NativeLookupRead::finish(
   if self.completed {
     return Ok(())
   }
-  match self.require_current() {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  self.database
-  .with_original_store_sql(true, fn() {
+  let finished = self.database.with_original_store_sql(true, fn() {
     self
-    .stop_read_snapshot()
+    .require_current_in_original_sql()
+    .bind(_ => self.stop_read_snapshot())
     .bind(_ => {
       if !lookup_stopped_current_ffi(self.database, self.generation) {
         return Err(
@@ -127,7 +136,10 @@ pub fn NativeLookupRead::finish(
       Ok(())
     })
   })
-  .map(_ => self.completed = true)
+  if finished is Err(_) {
+    self.ready = false
+  }
+  finished.map(_ => self.completed = true)
 }
 
 ///|

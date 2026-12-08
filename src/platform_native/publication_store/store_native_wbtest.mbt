@@ -406,12 +406,14 @@ extern "C" fn terminal_test_lookup_count(
 ///|
 test "native terminal commit confirms only the exact original with a returned lookup" {
   for
-    (name, committed, lose_lookup_stop, shared) in [
-      ("before", false, false, false),
-      ("after", true, false, false),
-      ("lookup-stop", true, true, false),
-      ("shared-after", true, false, true),
-      ("shared-lookup-stop", true, true, true),
+    (name, committed, lookup_fault, shared) in [
+      ("before", false, 0, false),
+      ("after", true, 0, false),
+      ("lookup-stop", true, 2, false),
+      ("shared-after", true, 0, true),
+      ("shared-lookup-unissued", true, 6, true),
+      ("shared-lookup-start", true, 1, true),
+      ("shared-lookup-stop", true, 2, true),
     ] {
     let label = "terminal-" + name
     let (store, authority, library, root) = native_payload_fixture(label, 256L).unwrap()
@@ -468,8 +470,8 @@ test "native terminal commit confirms only the exact original with a returned lo
       is Ok(Applied(1L)),
     )
     terminal_test_fail_commit(database, 0, committed)
-    if lose_lookup_stop {
-      terminal_test_lookup_fault(database, 2)
+    if lookup_fault != 0 {
+      terminal_test_lookup_fault(database, lookup_fault)
     }
     if shared {
       let failure = database.commit_journal_write().unwrap_err()
@@ -482,23 +484,56 @@ test "native terminal commit confirms only the exact original with a returned lo
           body: next,
         },
       ]
-      let result = store.observe_saved_result_commit(database, mutations, rows => {
-        rows is [Some(row)] && row.revision == 1L && row.body == next
-      })
-      if lose_lookup_stop {
-        assert_true(result is Err(OperationCleanup(None, Database(_))))
-        assert_true(store.saved_result_lookup is Some(_))
+      let compare = (rows : FixedArray[@run_host.ClientJournalPhysicalRow?]) => {
+        let reentrant = store.observe_saved_result_commit(database, mutations, _ => {
+          false
+        })
+        reentrant is Err(StateCollision) &&
+        rows is [Some(row)] &&
+        row.revision == 1L &&
+        row.body == next
+      }
+      let result = store.observe_saved_result_commit(
+        database, mutations, compare,
+      )
+      if lookup_fault != 0 {
+        if lookup_fault == 2 {
+          assert_true(result is Err(OperationCleanup(None, Database(_))))
+        } else {
+          assert_true(result is Err(Database(_)))
+        }
+        assert_true(
+          store.saved_result_lookup is Some(SavedResultLookupCleanup(_, _)),
+        )
+        let foreign = FixedArray::make(1, mutations[0])
+        assert_true(
+          store.observe_saved_result_commit(database, foreign, compare)
+          is Err(StateCollision),
+        )
+        assert_eq(
+          terminal_test_lookup_count(database, 1),
+          if lookup_fault == 6 {
+            0
+          } else {
+            1
+          },
+        )
+        assert_true(
+          store
+          .observe_saved_result_commit(database, mutations, compare)
+          .unwrap(),
+        )
       } else {
         assert_true(result.unwrap())
-        assert_true(store.saved_result_lookup is None)
       }
+      assert_true(store.saved_result_lookup is None)
     } else {
       let result = store.commit_delivery_terminal_write(original, 1L)
       let failure = original.commit_failure.unwrap()
       if !committed {
         assert_true(result is Err(DeliveryTerminalCommit(_)))
         assert_true(failure.outcome is @sqlite.CommitNotApplied)
-      } else if lose_lookup_stop {
+      } else if lookup_fault == 2 {
         assert_true(
           result
           is Err(OperationCleanup(Some(DeliveryTerminalCommit(_)), Database(_))),
@@ -514,22 +549,15 @@ test "native terminal commit confirms only the exact original with a returned lo
         assert_true(original.lookup is None)
       }
     }
-    assert_eq(
-      terminal_test_lookup_count(database, 1),
-      if committed {
-        1
-      } else {
-        0
-      },
-    )
-    assert_eq(
-      terminal_test_lookup_count(database, 2),
-      if committed {
-        1
-      } else {
-        0
-      },
-    )
+    let lookups = if !committed {
+      0
+    } else if shared && (lookup_fault == 1 || lookup_fault == 2) {
+      2
+    } else {
+      1
+    }
+    assert_eq(terminal_test_lookup_count(database, 1), lookups)
+    assert_eq(terminal_test_lookup_count(database, 2), lookups)
     assert_eq(database.transaction_fenced(), committed)
     assert_true(store.close().unwrap())
     let reopened = open_store(library, root, authority, 256L, 8L, 65536L).unwrap()
