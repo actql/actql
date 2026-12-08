@@ -10,7 +10,7 @@ import * as coordinator from '../../packages/coordinator-core/index.mjs';
 import {durableOutputRecordFixture} from './remote-output-record-fixture.mjs';
 import {residentCoordinator} from './resident-coordinator.mjs';
 
-const scratch = process.env.ACTQL_TEST_SCRATCH_ROOT ?? join(import.meta.dirname, '../../..');
+const scratch = process.env.ACTQL_TEST_SCRATCH_ROOT ?? join(import.meta.dirname, '../../_build');
 const binding = {siteKey: 'site-a', siteGeneration: 1};
 const fixture = () => durableOutputRecordFixture(coordinator, runtimeCore(moon));
 
