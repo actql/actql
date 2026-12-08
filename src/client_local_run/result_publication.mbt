@@ -195,15 +195,6 @@ pub fn issue_local_result_publication(
 }
 
 ///|
-priv struct LocalResultPublicationMaterial {
-  definition : @publication.PublicationContract
-  artifact : @publication.PublicationContract
-  derivation : @publication.PublicationContract
-  ordering : @publication.PublicationContract
-  retention : @publication.PublicationContract
-}
-
-///|
 fn[T] issue_local_result_material(
   output : @host.PublicationOutputExport,
   invocation : @publication.PublicationContract,
