@@ -176,12 +176,13 @@ pub fn[E] prepare_client_configured_effect_resolution(
   if !fund_input(resolution_bytes + approval_bytes, nodes, limits.max_depth) {
     return Err(refuse(Encoding))
   }
-  guard @checkpoint.read_checkpoint_resolution_proof_input(
-      resolution_wire, limits,
-    )
-    is Ok(signed) &&
-    signed.checkpoint_reference() is Some((checkpoint_id, signed_cid)) else {
-    return Err(refuse(ReviewerRefused))
+  let signed = match
+    @checkpoint.read_checkpoint_resolution_proof_input(resolution_wire, limits) {
+    Ok(value) => value
+    Err(issue) => return Err(refuse(Resolution(issue)))
+  }
+  guard signed.checkpoint_reference() is Some((checkpoint_id, signed_cid)) else {
+    return Err(refuse(InvalidOriginal))
   }
   if signed_cid != checkpoint_cid {
     return Err(

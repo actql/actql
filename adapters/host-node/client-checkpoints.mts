@@ -40,6 +40,7 @@ import {createCheckpointComputationSource, createCheckpointSourceSelection, crea
   from './client-checkpoint-computation-source.mjs';
 
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
+import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import type {CapturedOccurrence, EffectTarget, ReviewerInput, SourceCapture} from './client-checkpoint-admission-inputs.mjs';
 import type {CapturedRequest} from './client-checkpoint-held-deferral.mjs';
 import type {prepareInstalledSourceCheckpointInventory} from './installed-source-inventory.mjs';
@@ -507,28 +508,20 @@ export async function installHostRunAcceptance(options: Installation) {
   }>;
 }
 
-// Install the Checkpoint connection for one installed Host scope. Returns
-// undefined when the Host installs no Run-acceptance protection (then its
-// in-process Site is unprotected and pure compute is covered, as before).
-// `source` (optional): the installed source's own read authorization,
-// {accountConfiguration, context, sourceRef?}. A sourceRef also binds two
-// distinct occurrences of that same installed source. A request that acquires
-// that source is decided for the Host-resolved read tuple before any Run or
-// provider I/O exists, and a delegated read is held like Run acceptance.
-// `sources` is the plural installation alternative: sourceRef selects only
-// authorization configuration; captured reads remain occurrence/task-bound.
-// `effectTargets` is the plural Effect alternative: each trusted adapter's
-// checked Mapping selectors bind its own opaque target-read authorization.
-export async function installRemoteCheckpoints({root, namespaceId,
-  authorityScopeCid, ownerPrincipal, siteKey, realizationKey,
-  environmentCid, contractControl, authorization, source, sources, effectTarget,
-  effectTargets, sourceInventory,
-  contentEvidence, modelResumeVerifier,
-  now = () => Date.now()}: Installation) {
-  if (authorization === undefined) return undefined;
-  if (authorization === null || typeof authorization !== 'object') {
-    fail('InvalidRemoteHostAuthorization');
-  }
+type CheckpointSourceOptions = Pick<Installation, 'source' | 'sources' |
+  'sourceInventory' | 'effectTarget' | 'effectTargets'>;
+type CheckpointSubject = Pick<Installation, 'ownerPrincipal' | 'siteKey' | 'realizationKey' |
+  'environmentCid' | 'authorityScopeCid'>;
+type AccountDecision = Pick<GateOptions, 'accountConfig' | 'accountConfiguration' |
+  'accountConstruction'>;
+type CheckpointBindings = CheckpointSourceOptions & CheckpointSubject & AccountDecision & Readonly<{
+  decisionOptions: Pick<GateOptions, 'decisionBudget' | 'decisionTimeoutMs'>;
+  installedSources: SourceSlot[];
+  installedEffectTargets: ReturnType<typeof captureEffectTargets>;
+}>;
+
+function admitCheckpointSourceOptions({source, sources, sourceInventory, effectTarget, effectTargets}:
+    CheckpointSourceOptions) {
   // Admit the whole original range. The normal caller prepared its native
   // inventory on the SAME initial Source material before Source completion.
   if (sources !== undefined && (source !== undefined ||
@@ -548,8 +541,185 @@ export async function installRemoteCheckpoints({root, namespaceId,
     fail('InvalidRemoteHostEffectTargets');
   }
   // Snapshot every plural account and context before installation awaits.
-  const installedEffectTargets = effectTargets === undefined ? []
-    : captureEffectTargets(effectTargets);
+  return effectTargets === undefined ? [] : captureEffectTargets(effectTargets);
+}
+
+async function observeCheckpointBindings({
+  ownerPrincipal, siteKey, realizationKey, environmentCid, authorityScopeCid,
+  accountConfig, accountConfiguration, accountConstruction,
+  source, sources, sourceInventory, effectTarget, effectTargets,
+  decisionOptions, installedSources, installedEffectTargets,
+}: CheckpointBindings) {
+  // The current trusted authorization context: principal, account and the
+  // admitted configuration identity. A resume under another one fails
+  // revalidation before any protected work.
+  const gate = await createLocalAuthorizationGate({accountConfig, accountConstruction,
+    accountConfiguration, principal: ownerPrincipal, ...decisionOptions});
+  let effectTargetGate: Gate | undefined;
+  try {
+    // The source's read decision uses the source installation's own account
+    // configuration and context (the same one its adapter rechecks before
+    // provider I/O). Without a decision function or deferral a delegated read
+    // is unsupported here, so this gate is also the current-authority check.
+    let sourceIndex = 0;
+    for (const installed of sources ?? (source === undefined ? [] : [source])) {
+      // Preserve the singular installation owner's original validation and
+      // journal-custody ordering. The new plural inventory is copied once.
+      const context = sources === undefined ? undefined : installed.context;
+      const configuration = sourceInventory !== undefined || sources === undefined ? installed : Object.freeze({
+        sourceRef: installed.sourceRef,
+        accountConfiguration: installed.accountConfiguration,
+        ...(context === undefined ? {} : {context: Object.freeze({...context})}),
+      });
+      const entry: SourceSlot = sourceInventory === undefined ? {configuration}
+        : installedSources[sourceIndex++];
+      if (sourceInventory === undefined) installedSources.push(entry);
+      entry.gate = await createLocalAuthorizationGate({accountConstruction,
+          accountConfiguration: configuration.accountConfiguration,
+          context: configuration.context, ...decisionOptions});
+    }
+    const sourceGate = sources === undefined ? installedSources[0]?.gate
+      : undefined;
+    if (effectTarget !== undefined) effectTarget = Object.freeze({
+      accountConfiguration: effectTarget.accountConfiguration,
+      context: Object.freeze({...effectTarget.context}) as GateOptions['context'],
+    });
+    effectTargetGate = effectTarget === undefined ? undefined :
+      await createLocalAuthorizationGate({accountConstruction,
+        accountConfiguration: effectTarget.accountConfiguration,
+        context: effectTarget.context, ...decisionOptions});
+    for (const installed of installedEffectTargets) {
+      installed.gate = await createLocalAuthorizationGate({accountConstruction,
+        accountConfiguration: installed.configuration.accountConfiguration,
+        context: installed.configuration.context, ...decisionOptions});
+    }
+    const sourceBindings: SourceBinding[] = sourceInventory?.bindings ?? [];
+    if (sources !== undefined) {
+      for (let index = 0; index < installedSources.length; index++) {
+        const {configuration, gate: read} = installedSources[index] as SourceSlot & {gate: Gate};
+        const row = sourceInventory === undefined ? {source_ref: configuration.sourceRef} : sourceBindings[index];
+        // Actual admitted Account identities fit their existing CID codec.
+        // Refuse an incompatible producer; never truncate or invent a binding.
+        if (sourceInventory !== undefined &&
+            ((read.configurationCid !== undefined && !/^sha256:[0-9a-f]{64}$/u.test(read.configurationCid)) ||
+            !/^sha256:[0-9a-f]{64}$/u.test(read.contextCid))) fail('InvalidRemoteHostSources');
+        row.configuration_cid = read.configurationCid ?? null;
+        row.context_cid = read.contextCid;
+        if (sourceInventory === undefined) sourceBindings.push(row);
+      }
+      sourceBindings.sort((left, right) => left.source_ref! < right.source_ref! ? -1 : 1);
+    }
+    const binding = Object.freeze({
+      authorizationContextCid: contentCid({principal: ownerPrincipal,
+        account_id: gate.accountId ?? null,
+        configuration_cid: gate.configurationCid ?? 'missing',
+        // A changed source configuration also revalidates held requests.
+        source_configuration_cid: sourceGate?.configurationCid ?? null,
+        ...(effectTargetGate === undefined ? {} : {effect_target_authorization_binding: {
+          configuration_cid: effectTargetGate.configurationCid ?? null,
+          context_cid: effectTargetGate.contextCid,
+        }}),
+        ...(effectTargets === undefined ? {} : {effect_target_authorization_bindings:
+          installedEffectTargets.flatMap(({mappings, gate: read}) =>
+            mappings.map(({mappingRef, mappingCid}) => ({mapping_ref: mappingRef,
+              mapping_cid: mappingCid,
+              configuration_cid: read!.configurationCid ?? null,
+              context_cid: read!.contextCid})))
+            .sort((left, right) => left.mapping_ref < right.mapping_ref ? -1
+              : left.mapping_ref > right.mapping_ref ? 1 : 0)}),
+        ...(sources === undefined ? {} : {source_authorization_bindings: sourceBindings}),
+      }),
+      environmentBindingCid: contentCid({version:
+        'actql-remote-run-acceptance-environment/0.1', site_key: siteKey,
+      realization_key: realizationKey, environment_cid: environmentCid,
+      authority_scope_cid: authorityScopeCid}),
+    });
+    return {gate, effectTargetGate, target: effectTarget, binding};
+  } catch (cause) {
+    effectTargetGate?.close();
+    gate.close();
+    throw cause;
+  }
+}
+
+function checkpointSigner(hostKey: Authorization['hostKey']) {
+  if (!IDENTIFIER.test(hostKey?.keyId ?? '')) fail('InvalidRemoteHostKey');
+  const {keyId, privateKey} = hostKey!;
+  const key = createPrivateKey(privateKey);
+  return (preimage: string) => ({hostKeyId: keyId,
+    signature: sign(null, Buffer.from(preimage, 'utf8'), key).toString('base64')});
+}
+
+type TrustedReviewers = ReturnType<typeof trustedReviewers>;
+type ReviewerKey = NonNullable<ReturnType<TrustedReviewers['get']>>['publicKey'];
+function verifyCheckpointSignature(key: ReviewerKey, preimage: string, signature: string) {
+  return verify(null, Buffer.from(preimage, 'utf8'), key, Buffer.from(signature, 'base64'));
+}
+
+// Use the installed authority and physical keys to answer a Checkpoint in the
+// combined Run Journal. No Checkpoint database or evidence directory is opened.
+export async function withCombinedCheckpointDecision<Value extends SynchronousRuntimeData>(
+    options: CheckpointSubject & CheckpointSourceOptions & Readonly<{authorization: Authorization}>,
+    trusted: TrustedReviewers, principal: string,
+    use: (authority: Readonly<{
+      binding: Parameters<EffectJournalPort['persistCheckpoint']>[0]['binding'];
+      assertCurrent(): unknown;
+      selectReviewer(actor: string, keyId: string): Readonly<{
+        registration: Readonly<{key_id: string; reviewer_id: string}>; policy_cid: string;
+      }> | undefined;
+      verify(keyId: string, preimage: string, signature: string): boolean;
+      attest: ReturnType<typeof checkpointSigner>;
+    }>) => Value): Promise<Value> {
+  const {hostKey, decisionTimeoutMs = 30_000, maxInFlightDecisions, maxRetainedDecisions,
+    accountConfig, accountConfiguration, accountConstruction} = options.authorization;
+  const attest = checkpointSigner(hostKey);
+  const installedEffectTargets = admitCheckpointSourceOptions(options);
+  const installedSources: SourceSlot[] = [];
+  // Keep the adopted Source custody untouched. An answer only needs the
+  // same immutable configurations used to derive the original binding.
+  const decisionBudget = createAuthorizationDecisionBudget({maxInFlightDecisions, maxRetainedDecisions});
+  let authority: Awaited<ReturnType<typeof observeCheckpointBindings>> | undefined;
+  try {
+    authority = await observeCheckpointBindings({...options, sourceInventory: undefined,
+      accountConfig, accountConfiguration, accountConstruction,
+      decisionOptions: {decisionBudget, decisionTimeoutMs}, installedSources, installedEffectTargets});
+    const {gate, binding} = authority;
+    const policy_cid = gate.configurationCid ?? contentCid({configuration: 'missing'});
+    return use({binding, assertCurrent: gate.assertConfigurationCurrent, attest,
+      selectReviewer(actor, keyId) {
+        const reviewer = trusted.get(keyId);
+        if (reviewer?.reviewerId !== actor || reviewer.principalId !== principal) return undefined;
+        return {registration: {key_id: keyId, reviewer_id: actor}, policy_cid};
+      },
+      verify(keyId, preimage, signature) {
+        const reviewer = trusted.get(keyId);
+        return reviewer !== undefined && verifyCheckpointSignature(reviewer.publicKey, preimage, signature);
+      }});
+  } finally {
+    authority?.gate.close();
+    authority?.effectTargetGate?.close();
+    for (const source of installedSources) source.gate?.close();
+    for (const target of installedEffectTargets) target.gate?.close();
+    decisionBudget.close();
+  }
+}
+
+// Install the Checkpoint connection for one installed Host scope. A delegated
+// Source read is held before provider I/O. Plural Sources bind occurrences to
+// their account by sourceRef, and Effect targets bind trusted Mapping selectors.
+export async function installRemoteCheckpoints({root, namespaceId,
+  authorityScopeCid, ownerPrincipal, siteKey, realizationKey,
+  environmentCid, contractControl, authorization, source, sources, effectTarget,
+  effectTargets, sourceInventory,
+  contentEvidence, modelResumeVerifier,
+  now = () => Date.now()}: Installation) {
+  if (authorization === undefined) return undefined;
+  if (authorization === null || typeof authorization !== 'object') {
+    fail('InvalidRemoteHostAuthorization');
+  }
+  const installedEffectTargets = admitCheckpointSourceOptions({
+    source, sources, sourceInventory, effectTarget, effectTargets,
+  });
   const {accountConfig, accountConfiguration, accountConstruction, reviewers, reviewReaders,
     hostKey, decide, answeringAuthorities, effectRequiredClaims = [],
     checkpointTtlMs = 24 * 60 * 60 * 1000,
@@ -567,8 +737,7 @@ export async function installRemoteCheckpoints({root, namespaceId,
   }
   const effectClaims = Object.freeze([...effectRequiredClaims]);
   const roles = checkpointRoles(ownerPrincipal, trusted, reviewReaders);
-  if (!IDENTIFIER.test(hostKey?.keyId ?? '')) fail('InvalidRemoteHostKey');
-  const hostPrivateKey = createPrivateKey(hostKey!.privateKey);
+  const attestResolution = checkpointSigner(hostKey);
   if (!Number.isSafeInteger(checkpointTtlMs) || checkpointTtlMs < 1000 ||
       !Number.isSafeInteger(leaseMs) || leaseMs < 1000 ||
       !Number.isSafeInteger(maxReviewBytes) || maxReviewBytes < 1 ||
@@ -616,48 +785,14 @@ export async function installRemoteCheckpoints({root, namespaceId,
   const checkpointKey = key;
   const keyId = `sha256:${hex(checkpointKey)}`;
 
-  // The current trusted authorization context: principal, account and the
-  // admitted configuration identity. A resume under another one fails
-  // revalidation before any protected work.
-  const gate = await createLocalAuthorizationGate({accountConfig, accountConstruction,
-    accountConfiguration, principal: ownerPrincipal, ...decisionOptions});
-  const configured = gate.configurationCid !== undefined;
-  // The source's read decision uses the source installation's own account
-  // configuration and context (the same one its adapter rechecks before
-  // provider I/O). Without a decision function or deferral a delegated read
-  // is unsupported here, so this gate is also the current-authority check.
-  let sourceIndex = 0;
-  for (const installed of sources ?? (source === undefined ? [] : [source])) {
-    // Preserve the singular installation owner's original validation and
-    // journal-custody ordering. The new plural inventory is copied once.
-    const context = sources === undefined ? undefined : installed.context;
-    const configuration = sourceInventory !== undefined || sources === undefined ? installed : Object.freeze({
-      sourceRef: installed.sourceRef,
-      accountConfiguration: installed.accountConfiguration,
-      ...(context === undefined ? {} : {context: Object.freeze({...context})}),
-    });
-    const entry: SourceSlot = sourceInventory === undefined ? {configuration}
-      : installedSources[sourceIndex++];
-    if (sourceInventory === undefined) installedSources.push(entry);
-    entry.gate = await createLocalAuthorizationGate({accountConstruction,
-        accountConfiguration: configuration.accountConfiguration,
-        context: configuration.context, ...decisionOptions});
-  }
-  const sourceGate = sources === undefined ? installedSources[0]?.gate
-    : undefined;
-  if (effectTarget !== undefined) effectTarget = Object.freeze({
-    accountConfiguration: effectTarget.accountConfiguration,
-    context: Object.freeze({...effectTarget.context}) as GateOptions['context'],
+  const {gate, effectTargetGate, target, binding} = await observeCheckpointBindings({
+    ownerPrincipal, siteKey, realizationKey, environmentCid, authorityScopeCid,
+    accountConfig, accountConfiguration, accountConstruction,
+    source, sources, sourceInventory, effectTarget, effectTargets,
+    decisionOptions, installedSources, installedEffectTargets,
   });
-  const effectTargetGate = effectTarget === undefined ? undefined :
-    await createLocalAuthorizationGate({accountConstruction,
-      accountConfiguration: effectTarget.accountConfiguration,
-      context: effectTarget.context, ...decisionOptions});
-  for (const installed of installedEffectTargets) {
-    installed.gate = await createLocalAuthorizationGate({accountConstruction,
-      accountConfiguration: installed.configuration.accountConfiguration,
-      context: installed.configuration.context, ...decisionOptions});
-  }
+  effectTarget = target;
+  const configured = gate.configurationCid !== undefined;
   const effectTargetAuthorities = new Map(installedEffectTargets.map(installed =>
     [installed.authority, installed]));
   const installedSource = createCheckpointSourceSelection({sources,
@@ -673,47 +808,6 @@ export async function installRemoteCheckpoints({root, namespaceId,
     }
     return inventory;
   }
-  const sourceBindings: SourceBinding[] = sourceInventory?.bindings ?? [];
-  if (sources !== undefined) {
-    for (let index = 0; index < installedSources.length; index++) {
-      const {configuration, gate: read} = installedSources[index] as SourceSlot & {gate: Gate};
-      const row = sourceInventory === undefined ? {source_ref: configuration.sourceRef} : sourceBindings[index];
-      // Actual admitted Account identities fit their existing CID codec.
-      // Refuse an incompatible producer; never truncate or invent a binding.
-      if (sourceInventory !== undefined &&
-          ((read.configurationCid !== undefined && !/^sha256:[0-9a-f]{64}$/u.test(read.configurationCid)) ||
-          !/^sha256:[0-9a-f]{64}$/u.test(read.contextCid))) fail('InvalidRemoteHostSources');
-      row.configuration_cid = read.configurationCid ?? null;
-      row.context_cid = read.contextCid;
-      if (sourceInventory === undefined) sourceBindings.push(row);
-    }
-    sourceBindings.sort((left, right) => left.source_ref! < right.source_ref! ? -1 : 1);
-  }
-  const binding = Object.freeze({
-    authorizationContextCid: contentCid({principal: ownerPrincipal,
-      account_id: gate.accountId ?? null,
-      configuration_cid: gate.configurationCid ?? 'missing',
-      // A changed source configuration also revalidates held requests.
-      source_configuration_cid: sourceGate?.configurationCid ?? null,
-      ...(effectTargetGate === undefined ? {} : {effect_target_authorization_binding: {
-        configuration_cid: effectTargetGate.configurationCid ?? null,
-        context_cid: effectTargetGate.contextCid,
-      }}),
-      ...(effectTargets === undefined ? {} : {effect_target_authorization_bindings:
-        installedEffectTargets.flatMap(({mappings, gate: read}) =>
-          mappings.map(({mappingRef, mappingCid}) => ({mapping_ref: mappingRef,
-            mapping_cid: mappingCid,
-            configuration_cid: read!.configurationCid ?? null,
-            context_cid: read!.contextCid})))
-          .sort((left, right) => left.mapping_ref < right.mapping_ref ? -1
-            : left.mapping_ref > right.mapping_ref ? 1 : 0)}),
-      ...(sources === undefined ? {} : {source_authorization_bindings: sourceBindings}),
-    }),
-    environmentBindingCid: contentCid({version:
-      'actql-remote-run-acceptance-environment/0.1', site_key: siteKey,
-    realization_key: realizationKey, environment_cid: environmentCid,
-    authority_scope_cid: authorityScopeCid}),
-  });
   const authorities = [...trusted.values()].map(({keyId, reviewerId}) =>
     ({keyId, reviewerId}));
   const heldIndex = join(state, 'held');
@@ -735,9 +829,8 @@ export async function installRemoteCheckpoints({root, namespaceId,
       if (reviewer === undefined || resolution.actor !== reviewer.reviewerId) {
         fail('UntrustedReviewerKey');
       }
-      if (!verify(null, Buffer.from(proofPreimage, 'utf8'),
-        reviewer.publicKey,
-        Buffer.from(resolution.proof.signature ?? '', 'base64'))) {
+      if (!verifyCheckpointSignature(reviewer.publicKey, proofPreimage,
+        resolution.proof.signature ?? '')) {
         fail('InvalidResolutionSignature');
       }
       if (approvalEvidenceWire !== '') {
@@ -747,8 +840,7 @@ export async function installRemoteCheckpoints({root, namespaceId,
             input.approver !== reviewer.reviewerId ||
             (input.authority_scope_cid !== null &&
               input.authority_scope_cid !== authorityScopeCid) ||
-            !verify(null, Buffer.from(input.preimage, 'utf8'), reviewer.publicKey,
-              Buffer.from(input.signature, 'base64'))) {
+            !verifyCheckpointSignature(reviewer.publicKey, input.preimage, input.signature)) {
           fail('InvalidApprovalSignature');
         }
       }
@@ -761,11 +853,7 @@ export async function installRemoteCheckpoints({root, namespaceId,
         verifiedPreimage: proofPreimage,
       };
     },
-    attestResolution(preimage) {
-      return {hostKeyId: hostKey!.keyId,
-        signature: sign(null, Buffer.from(preimage, 'utf8'),
-          hostPrivateKey).toString('base64')};
-    },
+    attestResolution,
   });
 
   // Retention of held private evidence follows the journal: a waiting or

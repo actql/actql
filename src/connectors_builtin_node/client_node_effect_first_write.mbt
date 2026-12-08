@@ -236,6 +236,9 @@ pub(all) enum ClientNodeEffectResolutionIssue {
     @publication_host.ClientEffectDispatchWriteIssue[ClientNodePublicationIssue],
   )
   NotFound
+  ConflictingAnswer
+  ExpiredAnswer
+  InvalidProof
   Changed
   Capacity
 }
@@ -339,7 +342,10 @@ fn read_node_effect_checkpoint(
       (bytes, nodes, depth) => {
         access.fund_output(bytes, nodes, depth).map_err(_ => Capacity)
       },
-      resume_binding~,
+      match resume_binding {
+        Some(binding) => @publication_host.ExactResumeBinding(binding)
+        None => @publication_host.ConfiguredMetadata
+      },
     ).bind(original => {
       match original {
         Some(selected) => Ok(selected)
@@ -467,6 +473,7 @@ pub fn client_read_node_effect_checkpoint_page(
                     row => decode_node_effect_waiting_run(access, row),
                     Changed,
                     fund,
+                    @publication_host.ConfiguredMetadata,
                   )
                   return admitted.bind(value => {
                     guard value
@@ -531,7 +538,7 @@ fn client_prepare_node_effect_resolution(
     },
     issue => Resolution(issue),
   ).bind(proof => {
-    proof.verified(access.current, verify).map_err(issue => Resolution(issue))
+    proof.verified(access.current, verify).map_err(_ => InvalidProof)
   })
 }
 
@@ -549,7 +556,7 @@ fn client_commit_node_effect_resolution(
   original : @publication_host.ClientEffectResolutionAttestationOriginal,
   services : ClientNodeEffectResolutionServices,
   limits : @checkpoint.WireLimits,
-) -> @publication_host.ClientEffectResolutionJournalDecision {
+) -> @publication_host.ClientConfiguredEffectAnswer {
   let { access, attest, clock, .. } = services
   let pending = match original.configured_pending_order() {
     Ok(value) => value
@@ -590,13 +597,7 @@ fn client_commit_node_effect_resolution(
   require_node_effect_journal_commit(
     outcome, "CheckpointResolutionCommitUnknown",
   )
-  match decided.unwrap() {
-    @publication_host.AnswerDecision(decision) => decision
-    @publication_host.CloseExpiredCheckpoint => {
-      @node_journal.abort_write(node_effect_journal_error("CheckpointExpired"))
-      panic()
-    }
-  }
+  decided.unwrap()
 }
 
 ///|
@@ -938,20 +939,129 @@ pub fn client_submit_node_effect_resolution(
     match original.closed_answer() {
       Some(@publication_host.RepeatAnswer(decision, checkpoint, resolution)) =>
         Ok(DuplicateEffect(decision, checkpoint, resolution))
-      Some(@publication_host.ConflictingAnswer) =>
-        Err(Commit(node_effect_journal_error("CheckpointResolutionConflict")))
-      Some(@publication_host.ExpiredAnswer) =>
-        Err(Commit(node_effect_journal_error("CheckpointExpired")))
+      Some(@publication_host.ConflictingAnswer) => Err(ConflictingAnswer)
+      Some(@publication_host.ExpiredAnswer) => Err(ExpiredAnswer)
       None =>
         @node_journal.attempt(() => {
-          ResolvedEffect(
-            client_commit_node_effect_resolution(
-              journal, original, services, limits,
-            ),
+          client_commit_node_effect_resolution(
+            journal, original, services, limits,
           )
-        }).map_err(cause => Commit(cause))
+        })
+        .map_err(cause => ClientNodeEffectResolutionIssue::Commit(cause))
+        .bind(answer => {
+          match answer {
+            @publication_host.AnswerDecision(decision) =>
+              Ok(ResolvedEffect(decision))
+            @publication_host.CloseExpiredCheckpoint => Err(ExpiredAnswer)
+          }
+        })
     }
   })
+}
+
+///|
+pub(all) struct ClientNodeEffectAnswerInput {
+  checkpointCid : String
+  resolutionWire : String
+  approvalEvidenceWire : String
+}
+
+///|
+/// Return one standard Client answer after the original resolution Write.
+#export_name("clientResolveNodeEffectCheckpoint")
+pub fn client_resolve_node_effect_checkpoint(
+  journal : @node_journal.Journal,
+  namespace_id : String,
+  authority_scope_cid : String,
+  store_authority_cid : String,
+  device : UInt64,
+  inode : UInt64,
+  resume_binding : @checkpoint.ResumeBinding,
+  answer : ClientNodeEffectAnswerInput,
+  services : ClientNodeEffectResolutionServices,
+) -> String {
+  let { checkpointCid, resolutionWire, approvalEvidenceWire, } = answer
+  let store_binding = match
+    @publication_host.client_publication_store_binding_body(
+      namespace_id, store_authority_cid, device, inode,
+    ) {
+    Ok(binding) => binding
+    Err(_) => {
+      @node_journal.abort_write(
+        node_effect_journal_error("CheckpointStoreUnavailable"),
+      )
+      panic()
+    }
+  }
+  fn refused(status : String, reason : String) {
+    (
+      {
+        "checkpointCid": Json(checkpointCid),
+        "status": Json(status),
+        "reason": Json(reason),
+      } : Json).stringify()
+  }
+  fn answered(
+    status : String,
+    decision : @checkpoint.ResolutionDecision,
+    cid : String,
+  ) {
+    let disposition = if decision == @checkpoint.Approved {
+      "approved"
+    } else {
+      "rejected"
+    }
+    (
+      {
+        "checkpointCid": Json(checkpointCid),
+        "status": Json(status),
+        "decision": Json(disposition),
+        "resolutionCid": Json(cid),
+      } : Json).stringify()
+  }
+  let limits = @checkpoint.installed_checkpoint_wire_limits()
+  match
+    client_submit_node_effect_resolution(
+      journal,
+      {
+        scope: { namespace_id, authority_scope_cid, store_binding, },
+        resume_binding,
+        checkpoint_cid: checkpointCid,
+        resolution_wire: resolutionWire,
+        approval_evidence_wire: approvalEvidenceWire,
+        at: (services.clock)(),
+      },
+      services,
+      limits,
+    ) {
+    Ok(ResolvedEffect(receipt)) =>
+      answered(
+        "committed",
+        receipt.verified.decision,
+        receipt.verified.resolution_cid,
+      )
+    Ok(DuplicateEffect(decision, _, cid)) =>
+      answered("duplicate", decision, cid)
+    Err(ConflictingAnswer) =>
+      refused("conflicting", "CheckpointResolutionConflict")
+    Err(ExpiredAnswer) => refused("expired", "CheckpointExpired")
+    Err(NotFound) => refused("invalid", "CheckpointNotFound")
+    Err(InvalidProof) => refused("invalid", "ResolutionAuthenticationFailed")
+    Err(Resolution(@publication_host.ReviewerRefused)) =>
+      refused("invalid", "AnswerPrincipalMismatch")
+    Err(
+      Resolution(
+        @publication_host.Resolution(
+          @checkpoint.CheckpointBindingMismatch("checkpoint_cid"),
+        ),
+      ),
+    ) => refused("invalid", "ResolutionCheckpointMismatch")
+    Err(Loan(cause) | Commit(cause)) => {
+      @node_journal.abort_write(cause)
+      panic()
+    }
+    Err(_) => refused("invalid", "InvalidResolution")
+  }
 }
 
 ///|

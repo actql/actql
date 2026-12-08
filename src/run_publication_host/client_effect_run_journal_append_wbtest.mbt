@@ -949,7 +949,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
           },
           "custody",
           (_, _, _) => Ok(()),
-          resume_binding=Some(configured),
+          ExactResumeBinding(configured),
         )
         .unwrap()
         .unwrap()

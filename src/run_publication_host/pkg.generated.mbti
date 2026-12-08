@@ -3568,7 +3568,7 @@ pub fn[E] read_client_captured_result_retention(ClientJournalPhysicalKey?, (Clie
 
 pub fn[E] read_client_committed_result_in_original(ClientLocalPublicationStoreOriginal, LocalSDKDeliveryDeletionFence, String, @run_publication.CommittedPublicationLimits, ClientLocalRunPolicyOriginal, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (@run_publication.PublicationContract) -> Result[CommittedReadContext, E], (@run_publication.CommittedPublicationIssue) -> E, E, E, ClientCommittedResultReadShape, captured_retention_key? : ClientJournalPhysicalKey?, select_policy? : (String) -> Result[@run_publication.CapturedEffectDependencyBody, E]) -> Result[ClientCommittedResultRead, E]
 
-pub fn[E] read_client_effect_checkpoint_original(String, String, String, ClientJournalPhysicalRow, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[(ClientRunJournalEncoding, String?, String?, Bool), E], E, (Int32, Int32, Int32) -> Result[Unit, E], resume_binding? : @checkpoint_runtime.ResumeBinding?) -> Result[ClientEffectCheckpointOriginal?, E]
+pub fn[E] read_client_effect_checkpoint_original(String, String, String, ClientJournalPhysicalRow, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[(ClientRunJournalEncoding, String?, String?, Bool), E], E, (Int32, Int32, Int32) -> Result[Unit, E], ClientEffectWaitingBinding) -> Result[ClientEffectCheckpointOriginal?, E]
 
 pub fn[E] read_client_effect_journal_response(String, String, Int32, @checkpoint_runtime.WireLimits, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[ClientEffectJournalResponse?, E]
 
@@ -5388,6 +5388,12 @@ pub struct ClientEffectUpdateTargetSelection {
 pub struct ClientEffectUpdateTargetSelections {
   wire : String
   // private fields
+}
+
+pub(all) enum ClientEffectWaitingBinding {
+  NativeWaitingScope
+  ConfiguredMetadata
+  ExactResumeBinding(@checkpoint_runtime.ResumeBinding)
 }
 
 pub struct ClientEffectWaitingOriginal {

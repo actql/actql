@@ -55,6 +55,8 @@ pub fn effect_settlement_completion_allowed(@run_publication.RunOutcomeStatus) -
 
 pub fn inspect_stored_checkpoint_decision(String, WireLimits) -> Result[StoredCheckpointDecision, ResolutionIssue]
 
+pub fn installed_checkpoint_wire_limits() -> WireLimits
+
 pub fn issue_lifecycle_run_state(String, @run_publication.RunOutcomeStatus, String, Array[String], WireLimits) -> Result[String, RunStateWireIssue]
 
 pub fn issue_revalidation_failed_run_state(String, String, Array[String], Array[String], WireLimits) -> Result[String, RunStateWireIssue]

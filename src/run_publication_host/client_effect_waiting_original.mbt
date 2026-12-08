@@ -9,6 +9,13 @@ pub struct ClientEffectWaitingOriginal {
 }
 
 ///|
+pub(all) enum ClientEffectWaitingBinding {
+  NativeWaitingScope
+  ConfiguredMetadata
+  ExactResumeBinding(@checkpoint.ResumeBinding)
+}
+
+///|
 /// Read the exact, still waiting original. The caller owns the same live
 /// physical reader and checks its adopted Account, epoch and Store binding.
 /// The selected Run locator and Checkpoint ID locator must both join this Run.
@@ -22,6 +29,33 @@ pub fn[E] read_client_waiting_effect_original(
   custody_lost : E,
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
   resume_binding~ : @checkpoint.ResumeBinding? = None,
+) -> Result[ClientEffectWaitingOriginal, E] {
+  read_client_waiting_effect_original_with_binding(
+    namespace_id,
+    authority_scope_cid,
+    definition_cid,
+    store_binding,
+    read,
+    decode_run,
+    custody_lost,
+    fund,
+    resume_binding
+    .map(binding => ExactResumeBinding(binding))
+    .unwrap_or(NativeWaitingScope),
+  )
+}
+
+///|
+fn[E] read_client_waiting_effect_original_with_binding(
+  namespace_id : String,
+  authority_scope_cid : String,
+  definition_cid : String,
+  store_binding : String,
+  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  decode_run : (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E],
+  custody_lost : E,
+  fund : (Int32, Int32, Int32) -> Result[Unit, E],
+  binding : ClientEffectWaitingBinding,
 ) -> Result[ClientEffectWaitingOriginal, E] {
   let original : Ref[
     (
@@ -84,9 +118,15 @@ pub fn[E] read_client_waiting_effect_original(
           is @checkpoint.RunUnit(run_definition_cid~, ..) &&
           run_definition_cid == definition_cid &&
           checkpoint.state.status == @publication.WaitingCheckpoint &&
-          (match resume_binding {
-            Some(expected) => checkpoint.binding == expected
-            None =>
+          (match binding {
+            ExactResumeBinding(expected) => checkpoint.binding == expected
+            NativeWaitingScope =>
+              checkpoint.binding.authorization_context_cid ==
+              authority_scope_cid
+            // A configured reader lists the original waiting metadata in its
+            // adopted Store. Decisions still require the exact resume binding.
+            ConfiguredMetadata =>
+              checkpoint.effect_authorization is Some(_) ||
               checkpoint.binding.authorization_context_cid ==
               authority_scope_cid
           }) &&
@@ -199,8 +239,18 @@ pub fn[E] read_client_waiting_effect_checkpoint_locator(
     Err(issue) => return Err(issue)
   }
   read_active_effect_waiting(
-    namespace_id, authority_scope_cid, store_binding, locator, row, run, read, custody_lost,
-    fund, resume_binding,
+    namespace_id,
+    authority_scope_cid,
+    store_binding,
+    locator,
+    row,
+    run,
+    read,
+    custody_lost,
+    fund,
+    resume_binding
+    .map(binding => ExactResumeBinding(binding))
+    .unwrap_or(NativeWaitingScope),
   )
 }
 
@@ -215,9 +265,9 @@ fn[E] read_active_effect_waiting(
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   custody_lost : E,
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
-  resume_binding : @checkpoint.ResumeBinding?,
+  binding : ClientEffectWaitingBinding,
 ) -> Result[ClientEffectWaitingOriginal, E] {
-  read_client_waiting_effect_original(
+  read_client_waiting_effect_original_with_binding(
     namespace_id,
     authority_scope_cid,
     @publication.publication_contract_identity(run.definition),
@@ -233,7 +283,7 @@ fn[E] read_active_effect_waiting(
     _ => Ok(run),
     custody_lost,
     fund,
-    resume_binding~,
+    binding,
   )
 }
 
@@ -442,7 +492,7 @@ pub fn[E] read_client_effect_checkpoint_original(
   ],
   custody_lost : E,
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
-  resume_binding~ : @checkpoint.ResumeBinding? = None,
+  waiting_binding : ClientEffectWaitingBinding,
 ) -> Result[ClientEffectCheckpointOriginal?, E] {
   guard !locator.body.is_empty() &&
     locator.body.length() <= CLIENT_CHECKPOINT_LOCATOR_BYTES else {
@@ -491,7 +541,7 @@ pub fn[E] read_client_effect_checkpoint_original(
     guard !compact_run else { return Err(custody_lost) }
     return read_active_effect_waiting(
       namespace_id, authority_scope_cid, store_binding, locator, row, run, read,
-      custody_lost, fund, resume_binding,
+      custody_lost, fund, waiting_binding,
     ).map(original => Some(PendingEffect(original)))
   }
   let (checkpoint_wire, current) = match state {
@@ -528,7 +578,10 @@ pub fn[E] read_client_effect_checkpoint_original(
   }
   guard checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
     checkpoint.state.status != @publication.WaitingCheckpoint &&
-    (resume_binding is None || resume_binding == Some(checkpoint.binding)) &&
+    (match waiting_binding {
+      ExactResumeBinding(expected) => expected == checkpoint.binding
+      NativeWaitingScope | ConfiguredMetadata => true
+    }) &&
     checkpoint.artifact.checkpoint_cid == cid &&
     checkpoint.artifact.checkpoint.checkpoint_id == id else {
     return Err(custody_lost)
@@ -609,8 +662,15 @@ pub fn[E] write_client_waiting_effect_checkpoint_page(
       }
       let selected = match
         read_client_effect_checkpoint_original(
-          namespace_id, authority_scope_cid, store_binding, original, read, decode_run,
-          custody_lost, fund,
+          namespace_id,
+          authority_scope_cid,
+          store_binding,
+          original,
+          read,
+          decode_run,
+          custody_lost,
+          fund,
+          NativeWaitingScope,
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)

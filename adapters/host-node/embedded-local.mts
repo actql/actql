@@ -36,7 +36,7 @@ import type {HostInstallation} from '../../packages/local-node/index.d.ts';
 import type {HostJournalOriginals} from './ordinary-host-journal.mjs';
 import type {createClientDispatchSourceAcquisition} from './client-dispatch-source-acquisition.mjs';
 import type {CapturedTaskJournalVisit, prepareOrdinarySourceManagedInstallation} from './ordinary-source-managed.mjs';
-import type {WireCheckpointPage, WireClientBodyByOperation, WireConnection, WireRunRef, WireRunState} from '../../packages/client-wire/index.d.ts';
+import type {WireCheckpointPage, WireClientBodyByOperation, WireConnection, WireResolveItem, WireResolveResult, WireRunRef, WireRunState} from '../../packages/client-wire/index.d.ts';
 import {hostResultReadPolicy, hostResultStorePolicy, validOriginalResultPublicationExtent} from './host-result-service-recipe.cjs';
 import {mkdir, readFile} from 'node:fs/promises';
 import {homedir, userInfo} from 'node:os';
@@ -1035,7 +1035,7 @@ import * as publicationStoreModule from '../store-local/publication-store.mjs';
 import {createLocalRetainedStore} from '../store-local/files.mjs';
 import {installLocalRetainedStore, installLocalSnapshotStore} from
   '../local-node/retained-store.mjs';
-import {installHostRunAcceptance} from './client-checkpoints.mjs';
+import {installHostRunAcceptance, withCombinedCheckpointDecision} from './client-checkpoints.mjs';
 import {checkpointRoles, trustedReviewers} from './client-checkpoint-admission-inputs.mjs';
 import {createLocalCheckpointAnswer, createLocalSigningOriginalReader} from './local-checkpoint-answer.mjs';
 import {installClientOwnerObservations} from './client-owner-observations.mjs';
@@ -4174,6 +4174,26 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     if (mockEffectObservation !== undefined) retainMockEffectRunOriginal(facts);
     return {original, publicationCapacity};
   }
+  function checkpointSourceOptions() {
+    return {
+      ...(installedEffect?.effects === undefined
+        ? {effectTarget: effectInstallation?.targetReadAuthorization}
+        : {effectTargets: installedEffect.effects.filter(effect =>
+          effect.targetReadAuthorization !== undefined).map(effect => ({
+          selectors: effect.effectSelectors as NonNullable<Parameters<typeof installHostRunAcceptance>[0]['effectTargets']>[number]['selectors'], authorization: effect.targetReadAuthorization!}))}),
+      ...(sourceCheckpointInventory !== undefined
+        ? {sources: sourceCheckpointInventory.sources, sourceInventory: sourceCheckpointInventory}
+        : sourceProfile?.sources === undefined &&
+          (sourceProfile === undefined ||
+            installedSourceReadAccesses(sourceProfile).length === 1)
+        ? {source: sourceProfile === undefined ? undefined : {
+          ...sourceProfile.readAuthorization,
+          sourceRef: installedSourceReadAccesses(sourceProfile)[0].sourceRef}}
+        : {sources: (sourceProfile?.sources ?? [sourceProfile]).flatMap((source: Parameters<typeof installedSourceReadAccesses>[0]) =>
+          installedSourceReadAccesses(source).map(access => ({
+            sourceRef: access.sourceRef, ...source.readAuthorization})))}),
+    };
+  }
   if (useCanonicalResult) {
     const local = projectCanonicalHost ??= await openCanonicalHost(sourceProfile?.realizationKey ?? REALIZATION_KEY);
     if (mockAccount !== undefined) await mockAccount.adoptStore(local.publisher.view);
@@ -4186,8 +4206,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       return undefined;
     };
     const hostConnection = bindInstalledHostConnection(mode, local.principal, scope, current);
-    const checkpointActors = authorization?.reviewers === undefined ? undefined
-      : checkpointRoles(local.principal, trustedReviewers(authorization.reviewers), authorization.reviewReaders);
+    const checkpointKeys = authorization?.reviewers === undefined ? undefined : trustedReviewers(authorization.reviewers);
+    const checkpointActors = checkpointKeys === undefined ? undefined
+      : checkpointRoles(local.principal, checkpointKeys, authorization?.reviewReaders);
     const checkpointConnection = bindInstalledCheckpointConnection(mode,
       principal => checkpointActors?.canList(principal) ?? principal === local.principal);
     const authorizedScope = (request: HostConnectionInput) => hostConnection(request) ? scope : undefined;
@@ -4340,8 +4361,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const createdAt = new Date(startedAt).toISOString();
       const issued = effectCompiler.issue(prepared, scope.namespaceId, identity, {
         createdAt, expiresAt: plus(createdAt, 24 * 60 * 60 * 1000),
-        executionContextCid: cid({version: 'actql-installed-effect-execution-context/0.1',
-          authorityScopeCid, evidenceCid, principalId: submission.principalId}),
+        executionContextCid: authorizationContextCid,
         hostPolicyCid: authorizationContextCid,
       }, effectCompiler.queryTimeRequired(prepared), () => effectCompiler.compile(prepared));
       const {allowed, definition, runDefinition, resultPolicyOriginal} = issued;
@@ -4809,6 +4829,46 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       } catch (cause) {failure = cause; throw cause;}
       finally {workspace.close(request, failure);}
     }
+    async function resolveCheckpoints(request: HostRequest<'resolve'>) {
+      const config = authorization;
+      if (config == null || checkpointKeys === undefined ||
+          !checkpointActors?.answerers.has(request.principalId)) {
+        throw clientOperationError('CheckpointAnswerDenied');
+      }
+      request.signal?.throwIfAborted();
+      workspace.begin(request);
+      let failure: unknown;
+      try {
+        return await withCombinedCheckpointDecision({
+          ...scope, ...checkpointSourceOptions(), authorization: config, ownerPrincipal: local.principal,
+          siteKey: config.siteKey ?? 'actql-remote-host',
+          realizationKey: sourceProfile?.realizationKey ?? REALIZATION_KEY, environmentCid: evidenceCid,
+        }, checkpointKeys, request.principalId, authority => {
+          const {body, run, nested} = bindNodeJournalReadFunding(workspace, request);
+          const original = observeOriginalLocalPublisherDatabase(local.publisher.view);
+          const binding = {authorization_context_cid: authority.binding.authorizationContextCid,
+            environment_binding_cid: authority.binding.environmentBindingCid};
+          const services = {
+            access: {current() {
+              request.signal?.throwIfAborted();
+              current();
+              authority.assertCurrent();
+              return true;
+            }, fund_body: body, fund_run: run, fund_nested: nested},
+            select_reviewer: authority.selectReviewer, verify: authority.verify, attest: authority.attest, clock: now,
+          };
+          const runtime = moon as typeof moon & Readonly<{
+            clientResolveNodeEffectCheckpoint(journal: typeof local.journal.scopedFacts, namespaceId: string,
+              authorityScopeCid: string, storeAuthorityCid: string, device: bigint, inode: bigint,
+              resume: typeof binding, item: WireResolveItem, physical: typeof services): string;
+          }>;
+          return {results: request.items.map(item => JSON.parse(runtime.clientResolveNodeEffectCheckpoint(
+            local.journal.scopedFacts, scope.namespaceId, scope.authorityScopeCid, original.authorityCid,
+            original.device, original.inode, binding, item, services)) as WireResolveResult)};
+        });
+      } catch (cause) {failure = cause; throw cause;}
+      finally {workspace.close(request, failure);}
+    }
     function withCancellation<Value>(request: CancellationRequest, current: () => boolean,
         use: (original: Readonly<{
       target: Readonly<WireRunRef & {cancelId: string; expectedRevision: number}>;
@@ -4828,7 +4888,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const hostOperations = {
       workspaceForPrincipal: () => workspaceId,
       authorizeConnection(request) {
-        if (request.operation === 'checkpoints') return checkpointConnection(request);
+        if (request.operation === 'checkpoints' || request.operation === 'resolve') return checkpointConnection(request);
         return hostConnection(request) || request.operation === 'connect' && checkpointConnection(request);
       },
       negotiate: bindNodeHostNegotiation(moon, scope.authorityScopeCid, mode, false, resultReadLimits,
@@ -4889,6 +4949,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       },
       observeRun: request => observeRun(request),
       checkpoints,
+      resolve: resolveCheckpoints,
       observeOwners: request => withRunMetadata(request, owner => owner.observe(request)),
       runPlan: request => withRunMetadata(request, owner => installClientRunPlan({control,
         authorize: owner.authorize, lookupOriginal() {
@@ -5258,24 +5319,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       },
       contractControl: control,
       modelResumeVerifier: modelController?.verifier,
-      ...(installedEffect?.effects === undefined
-        ? {effectTarget: effectInstallation?.targetReadAuthorization}
-        : {effectTargets: installedEffect.effects.filter(effect =>
-          effect.targetReadAuthorization !== undefined).map(effect => ({
-          selectors: effect.effectSelectors as NonNullable<Parameters<typeof installHostRunAcceptance>[0]['effectTargets']>[number]['selectors'], authorization: effect.targetReadAuthorization!}))}),
+      ...checkpointSourceOptions(),
       authorization: authorization == null ? authorization :
-        {...authorization, observe: diagnostic},
-      ...(sourceCheckpointInventory !== undefined
-        ? {sources: sourceCheckpointInventory.sources, sourceInventory: sourceCheckpointInventory}
-        : sourceProfile?.sources === undefined &&
-          (sourceProfile === undefined ||
-            installedSourceReadAccesses(sourceProfile).length === 1)
-        ? {source: sourceProfile === undefined ? undefined : {
-          ...sourceProfile.readAuthorization,
-          sourceRef: installedSourceReadAccesses(sourceProfile)[0].sourceRef}}
-        : {sources: (sourceProfile?.sources ?? [sourceProfile]).flatMap((source: Parameters<typeof installedSourceReadAccesses>[0]) =>
-          installedSourceReadAccesses(source).map(access => ({
-            sourceRef: access.sourceRef, ...source.readAuthorization})))})}));
+        {...authorization, observe: diagnostic}}));
   const projectRunObservation = (ref: WireRunRef, state: Readonly<{status: string; cleanupPending?: boolean}>,
       retained: NonNullable<JournalObservationFrame>) => {
     if (observation === undefined) return;
