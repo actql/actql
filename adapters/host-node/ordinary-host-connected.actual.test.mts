@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test, {type TestContext} from 'node:test';
 import {chmod, mkdir, mkdtemp, readdir, readFile, writeFile, rename, rm, stat, symlink} from 'node:fs/promises';
+import fs from 'node:fs/promises';
 import {writeFileSync} from 'node:fs';
+import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
 import {createHash, createPublicKey, generateKeyPairSync, verify} from 'node:crypto';
@@ -1408,5 +1410,60 @@ test('ordinary actual Mock Host approves and publishes the original Quickstart E
       }
       throw cleanupFailure;
     } finally {process.chdir(cwd);}
+  }
+});
+
+test('ordinary actual Mock Host preserves an uncertain Effect after reopening', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-mock-effect-uncertain-'));
+  const project = scaffoldProject(join(directory, 'project'), 'churn-risk-mock');
+  const cwd = process.cwd();
+  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local',
+    installation: {directory: '.actql'}, profile: 'mock'});
+  const replace = fs.rename;
+  let replacements = 0;
+  let client;
+  process.chdir(project.directory);
+  try {
+    client = await open();
+    const source = await readFile('churn-risk.aql', 'utf8');
+    const execution = await client.startSource(source, {format: 'aql', stopBefore: 'commit'});
+    const {checkpoint} = await execution.wait();
+    assert.ok(checkpoint && typeof checkpoint.id === 'string');
+    await client.close();
+    const pathname = join(project.directory, 'mock', 'data.json');
+    fs.rename = async (from, to) => {
+      await replace(from, to);
+      if (to === pathname && ++replacements === 1) throw new Error('Mock Effect write acknowledgment lost');
+    };
+    syncBuiltinESMExports();
+    client = await open();
+    const approved = await client.approve(checkpoint.id);
+    assert.equal(approved.results[0].status, 'committed');
+    const resumed = await client.attach(execution.ref);
+    assert.equal((await resumed.wait({signal: AbortSignal.timeout(15000)})).status, 'needs_reconciliation');
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const database = new DatabaseSync(join('.actql', stateDirectory, journalDatabaseFile), {readOnly: true});
+    try {
+      const stored = database.prepare('SELECT body FROM actql_records WHERE namespace = ?');
+      const states = stored.all('client_effect_ledger_entries').map(({body}) =>
+        JSON.parse(Buffer.from(body as Uint8Array).toString('utf8')).state).sort();
+      assert.deepEqual(states, ['dispatching', 'prepared', 'prepared', 'unknown']);
+      assert.equal(stored.all('publication_index').length, 0);
+    } finally {database.close();}
+    assert.equal(replacements, 1);
+    const delivered = await readFile(pathname);
+    await client.close();
+    client = await open();
+    assert.equal((await (await client.attach(execution.ref)).status()).status, 'needs_reconciliation');
+    assert.equal((await client.resolveCheckpoints(approved.signed)).results[0].status, 'duplicate');
+    assert.deepEqual(await readFile(pathname), delivered);
+    assert.equal(replacements, 1);
+  } catch (cause) {
+    t.diagnostic(JSON.stringify(describeFailure(cause)));
+    throw cause;
+  } finally {
+    fs.rename = replace;
+    syncBuiltinESMExports();
+    try {await client?.close();} finally {process.chdir(cwd);}
   }
 });

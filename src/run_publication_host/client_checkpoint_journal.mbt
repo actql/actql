@@ -558,7 +558,13 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
           wire,
           { authorization_context_cid, environment_binding_cid, },
           state.status == Succeeded ||
-          (state.status == Failed && effect_authorization is Some(_)),
+          (
+            effect_authorization is Some(_) &&
+            (
+              state.status == Failed ||
+              (companion && state.status == NeedsReconciliation)
+            )
+          ),
         ) {
         Some(intent) => Some(intent)
         None => return Err(invalid)

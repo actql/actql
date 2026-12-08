@@ -1030,7 +1030,7 @@ jobs:
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         run: >-
           node scripts/local-checks.mjs test node --
-          --test-name-pattern '^ordinary (actual (Host (SELECT all|delivers the same attempt|rejects a changed committed Result|serializes bounded CSV)|Content reopens|Mock Host (consumes the original Quickstart two-Source JOIN|runs original Quickstart INFER|approves and publishes the original Quickstart Effect))|combined Journal retries a pending Publisher return|configured (Account adoption|Local))'
+          --test-name-pattern '^ordinary (actual (Host (SELECT all|delivers the same attempt|rejects a changed committed Result|serializes bounded CSV)|Content reopens|Mock Host (consumes the original Quickstart two-Source JOIN|runs original Quickstart INFER|approves and publishes the original Quickstart Effect|preserves an uncertain Effect))|combined Journal retries a pending Publisher return|configured (Account adoption|Local))'
           adapters/host-node/ordinary-host-connected.actual.test.mjs
       - name: Test owner-bound private evidence key initialization
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
