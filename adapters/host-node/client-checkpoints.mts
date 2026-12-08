@@ -155,8 +155,8 @@ type EffectAuthorizationOriginal = Readonly<{
   now(): number;
 }>;
 
-// Both installed paths supply the selected Original's Journal and evidence
-// custody. The standard Effect gate owns the same decisions in either case.
+// The installed Host supplies its Journal and evidence custody to the
+// standard Effect authorization gate.
 export async function openInstalledEffectCheckpointAuthorization({
   account: common, configurationCid, authorityScopeCid, contractControl,
   journalPort, holdEvidence, binding, authorities, effectClaims,
@@ -212,12 +212,9 @@ export async function openInstalledEffectCheckpointAuthorization({
       redactionPolicyCid: reviewPolicyCid}), reviewLimits);
     const review = contractControl.admitRunEvidence('review_projection',
       wire, reviewLimits);
-    const body = JSON.parse(review.wire);
-    if (review.identity !== identity || review.wire !== wire ||
-        body.effect_preview_cid !== subjectCid ||
-        body.authority_scope_cid !== authorityScopeCid ||
-        body.redaction_policy_cid !== reviewPolicyCid ||
-        JSON.stringify(body.approval_claims) !== JSON.stringify(claims)) {
+    if (review.identity !== identity || review.wire !== wire || subjectCid === undefined ||
+        !contractControl.effectCheckpointReviewMatches(review, subjectCid,
+          authorityScopeCid, claims, reviewPolicyCid)) {
       fail('EffectReviewProjectionMismatch');
     }
     return review;
