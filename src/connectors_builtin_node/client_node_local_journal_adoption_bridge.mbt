@@ -264,6 +264,8 @@ pub fn client_project_node_local_settings(
 struct ClientNodeLocalAccountSubject {
   principal : String
   configured : (String, @authorization.AdmittedAccountConfiguration)?
+  bootstrap : @publication_host.ClientLocalProductBootstrapProfile
+  https_scope : String?
 }
 
 ///|
@@ -272,18 +274,34 @@ pub fn client_select_node_local_account_subject(
   principal : String,
   connection : String?,
   account : AuthorizationAccount?,
+  https_scope : String?,
 ) -> Result[
   (ClientNodeLocalAccountSubject, (String) -> Int32),
   @publication_host.ClientLocalProductConfigurationIssue,
 ] {
-  let (configured, profile) = match (connection, account) {
-    (None, None) => (None, @publication_host.StandardLocal)
-    (Some(connection), Some({ state: @authorization.Admitted(account), .. })) if !@publication_host.client_local_product_account_is_standard(
-        account,
-      ) => (Some((connection, account)), @publication_host.ConfiguredHost)
+  let (configured, bootstrap) = match (connection, account, https_scope) {
+    (None, None, None) => (None, @publication_host.StandardLocal)
+    (
+      Some(connection),
+      Some({ state: @authorization.Admitted(account), .. }),
+      scope,
+    ) if !@publication_host.client_local_product_account_is_standard(account) =>
+      (
+        Some((connection, account)),
+        if scope is Some(_) {
+          @publication_host.ConfiguredHttpsHost
+        } else {
+          @publication_host.ConfiguredHost
+        },
+      )
     _ => return Err(UnsupportedAsset)
   }
-  Ok(({ principal, configured, }, profile.source_file_byte_limit()))
+  Ok(
+    (
+      { principal, configured, bootstrap, https_scope, },
+      bootstrap.source_file_byte_limit(),
+    ),
+  )
 }
 
 ///|
@@ -300,12 +318,11 @@ pub fn client_visit_node_local_source(
   guard account.state is @authorization.Admitted(original) else {
     return Err(UnsupportedAsset)
   }
-  let (connection, profile, current_account) = match
+  let (connection, current_account) = match
     (subject.configured, standard_connection) {
-    (None, Some(connection)) =>
-      (connection, @publication_host.StandardLocal, Some(account_original))
+    (None, Some(connection)) => (connection, Some(account_original))
     (Some((connection, current)), None) if physical_equal(current, original) =>
-      (connection, @publication_host.ConfiguredHost, None)
+      (connection, None)
     _ => return Err(UnsupportedAsset)
   }
   let selected = match
@@ -316,7 +333,7 @@ pub fn client_visit_node_local_source(
       account_original,
       subject.principal,
       connection,
-      profile,
+      subject.bootstrap,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -364,10 +381,9 @@ pub fn client_select_node_values_installed_policy(
   adoption : Bytes,
 ) -> ClientNodeValuesPolicySelection {
   guard originals.length() == 7 else { return Err(InvalidOriginal) }
-  let (connection, bootstrap, current_account) = match subject.configured {
-    None => (None, @publication_host.StandardLocal, None)
-    Some((connection, current)) =>
-      (Some(connection), @publication_host.ConfiguredHost, Some(current))
+  let (connection, current_account) = match subject.configured {
+    None => (None, None)
+    Some((connection, current)) => (Some(connection), Some(current))
   }
   @publication_host.select_client_local_node_values_installed_policy(
     selected.installation,
@@ -383,7 +399,8 @@ pub fn client_select_node_values_installed_policy(
     subject.principal,
     connection,
     adoption,
-    bootstrap~,
+    bootstrap=subject.bootstrap,
+    https_scope=subject.https_scope,
     current_account~,
   ).map(value => {
     let (policy, data_policy) = value
