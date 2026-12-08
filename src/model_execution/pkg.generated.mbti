@@ -71,6 +71,8 @@ pub fn advance_native_decision_projection(NativeDecisionProjection) -> Result[Na
 
 pub fn advance_openai_chat_projection(OpenAIChatProjection) -> Result[(String, String, String, String, String, String, String)?, OpenAIChatProjectionIssue]
 
+pub fn begin_model_call_entry_persistence(ModelCallEntry, ModelPreparedCallSet, (() -> Unit, () -> Unit) -> Unit) -> ModelCallEntryPersistence?
+
 pub fn begin_original_model_usage_publication(ModelExecution, OriginalModelPublicationCapacity, VerifiedModelCapture, Int64, Int64, Int32) -> Result[ModelUsagePublication, ModelExecutionIssue]
 
 pub fn bind_admitted_structured_model_provider(StructuredModelCapability, AdmittedModelProvider, @check_environment.ModelResponseProfileInstallation) -> Result[AdmittedStructuredModelProvider, StructuredModelCapabilityIssue]

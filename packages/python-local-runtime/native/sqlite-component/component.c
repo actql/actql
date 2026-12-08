@@ -12,29 +12,38 @@
 #include "component.h"
 #include <limits.h>
 #include "api.h"
+#if defined(ACTQL_SQLITE_COMMAND_HEAP)
+#include "read_lifetime.h"
+typedef actql_native_read_lifetime component_read;
+#else
 #include "owned_capacity.h"
+typedef actql_read_context component_read;
+#endif
 #include <dlfcn.h>
 #include <pthread.h>
 #include <stdalign.h>
 #include <stdatomic.h>
 #include <unistd.h>
 
-/* Import the one original provider. Do not compile owned_capacity.c, construct
- * another TLS index or accept a caller-defined allocator callback table here. */
+#if !defined(ACTQL_SQLITE_COMMAND_HEAP)
+/* Import the original provider for the separate legacy component build. */
 extern actql_read_context *actql_bootstrap_current_read_context(void);
 extern int actql_read_context_retain(actql_read_context *);
 extern int actql_read_context_release_after_owner_ack(actql_read_context *);
 extern void *actql_native_file_scoped_allocate(size_t);
 extern void actql_native_file_scoped_free(void *);
+#endif
 
 /* One Library binding per component lifetime, never per Run or on reopen.
  * A nonblocking physical entry fence rejects competing/reentrant operations;
  * it does not schedule calls, retry requests or issue a new Library authority.
  * These fields do not reconstruct Host, Store, current authorization or grants. */
-static actql_read_context *component_context;
+static component_read *component_context;
 static _Atomic(pid_t) component_process;
 static atomic_flag component_entry = ATOMIC_FLAG_INIT;
+#if !defined(ACTQL_SQLITE_COMMAND_HEAP)
 static actql_owned_capacity *component_lease;
+#endif
 static void *component_heap;
 static int component_shutdown_ack;
 static int component_attempted, component_ready, component_stopped;
@@ -109,9 +118,14 @@ static int component_close_descriptor(int fd) {
 }
 
 static int component_current(void) {
+#if defined(ACTQL_SQLITE_COMMAND_HEAP)
+    return component_process == getpid() &&
+        actql_native_read_is_current(component_context);
+#else
     return component_context != NULL && component_process == getpid() &&
         actql_bootstrap_current_read_context() == component_context &&
         actql_native_owned_current() == component_lease;
+#endif
 }
 
 typedef struct component_shared_wal component_shared_wal;
@@ -362,6 +376,7 @@ static int component_retire_shared_wal_impl(void **selected) {
     return ACTQL_SQLITE_COMPONENT_OK;
 }
 
+#if !defined(ACTQL_SQLITE_COMMAND_HEAP)
 static int component_provider_origin(void) {
     Dl_info original, observed;
     if (!dladdr((void *)actql_bootstrap_current_read_context, &original)) return 0;
@@ -376,28 +391,44 @@ static int component_provider_origin(void) {
     }
     return 1;
 }
+#endif
 
-static int component_bind_impl(actql_read_context *original, size_t heap_bytes) {
+static int component_bind_impl(component_read *original, size_t heap_bytes, void *heap) {
     if (component_attempted || original == NULL || heap_bytes < 4096 ||
-        heap_bytes > INT_MAX || actql_native_owned_current() == NULL ||
+        heap_bytes > INT_MAX) return ACTQL_SQLITE_COMPONENT_INVALID;
+#if defined(ACTQL_SQLITE_COMMAND_HEAP)
+    if (!actql_native_read_is_current(original) || heap == NULL ||
+        (uintptr_t)heap % alignof(max_align_t) != 0 ||
+        sqlite3GlobalConfig.isInit || sqlite3GlobalConfig.inProgress ||
+        sqlite3GlobalConfig.isMallocInit) return ACTQL_SQLITE_COMPONENT_INVALID;
+#else
+    if (actql_native_owned_current() == NULL ||
         actql_bootstrap_current_read_context() != original ||
         !component_provider_origin()) return ACTQL_SQLITE_COMPONENT_INVALID;
+#endif
     component_attempted = 1;
+#if !defined(ACTQL_SQLITE_COMMAND_HEAP)
     /* Exact-source private globals; no call to initialize/shutdown/config on
      * another library. A previously initialized candidate is never rebound. */
     if (sqlite3GlobalConfig.isInit || sqlite3GlobalConfig.inProgress ||
         sqlite3GlobalConfig.isMallocInit) return ACTQL_SQLITE_COMPONENT_FAILED;
+#endif
+    component_context = original;
+    component_process = getpid();
+#if !defined(ACTQL_SQLITE_COMMAND_HEAP)
     if (actql_read_context_retain(original) != 0)
         return ACTQL_SQLITE_COMPONENT_FAILED;
-    component_context = original;
     component_lease = actql_native_owned_current();
-    component_process = getpid();
+#endif
     component_retained = 1;
-    /* Exactly one original provider extent. The explicit private selection is
-     * a partition of existing backing, never a capacity grant. Metadata,
-     * minimum-block rounding and fragmentation all live inside this same heap.
+    /* Metadata, rounding and fragmentation stay inside this fixed heap.
      * A null heap MUST NOT reach CONFIG_HEAP: SQLite would restore defaults. */
+#if defined(ACTQL_SQLITE_COMMAND_HEAP)
+    component_heap = heap;
+#else
+    (void)heap;
     component_heap = actql_native_file_scoped_allocate(heap_bytes);
+#endif
     if (component_heap == NULL) return ACTQL_SQLITE_COMPONENT_FAILED;
     if (sqlite3_config(SQLITE_CONFIG_HEAP, component_heap, (int)heap_bytes, 16) != SQLITE_OK ||
         sqlite3_initialize() != SQLITE_OK) return ACTQL_SQLITE_COMPONENT_FAILED;
@@ -453,6 +484,7 @@ static int component_close_impl(void) {
         if (sqlite3_shutdown() != SQLITE_OK) return ACTQL_SQLITE_COMPONENT_BUSY;
         component_shutdown_ack = 1;
     }
+#if !defined(ACTQL_SQLITE_COMMAND_HEAP)
     if (component_heap != NULL) {
         /* Direct ACK from the SAME provider and original lease. Failed retire
          * keeps the original pointer/user; retry only this cleanup, never bind,
@@ -463,6 +495,10 @@ static int component_close_impl(void) {
     }
     if (actql_read_context_release_after_owner_ack(component_context) != 0)
         return ACTQL_SQLITE_COMPONENT_FAILED;
+#else
+    /* The loader owns this heap and releases it only after this ACK. */
+    component_heap = NULL;
+#endif
     component_retained = 0;
     component_stopped = 1;
     return ACTQL_SQLITE_COMPONENT_OK;
@@ -540,7 +576,16 @@ static void component_leave_call(void) {
         component_leave_call(); \
         return result; \
     }
-COMPONENT_INT_ENTRY(bind, (actql_read_context *original, size_t heap_bytes), (original, heap_bytes))
+#if defined(ACTQL_SQLITE_COMMAND_HEAP)
+static int component_bind_command_heap_impl(component_read *read, size_t bytes, void *heap) {
+    return component_bind_impl(read, bytes, heap);
+}
+COMPONENT_INT_ENTRY(bind_command_heap, (component_read *read, size_t bytes, void *heap),
+    (read, bytes, heap))
+#else
+COMPONENT_INT_ENTRY(bind, (actql_read_context *original, size_t heap_bytes),
+    (original, heap_bytes, NULL))
+#endif
 COMPONENT_INT_ENTRY(free, (void *original), (original))
 COMPONENT_INT_ENTRY(close, (void), ())
 COMPONENT_INT_ENTRY(descriptor_ack, (void *unused), (unused))

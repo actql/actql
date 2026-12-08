@@ -1351,34 +1351,15 @@ test('large CI plans launch both original portable Core step command sequences',
     assert.deepEqual([command, ...args], target === 'wasm'
       ? ['node', 'scripts/ci-moon-tests.mjs', 'wasm', '--all']
       : ['moon', 'test', '--target', 'js', '--deny-warn', '-j', '2']);
-    if (target === 'js') assert(observed.every(entry => entry.command === 'moon'));
-    // The Wasm branch below checks each actual required case/argument and
-    // producer prerequisite; an old number of node calls is not its contract.
-    if (target === 'wasm') {
-      assert.deepEqual(observed[1].args, ['test', '--target', 'wasm', '--release', '--build-only',
-        '--deny-warn', '-j', '2', 'src/client_host_wasm', '--filter', '*exported validation reaches*']);
-      const requiredCases = ['saved_lookup_validation_dispatch_wbtest.mbt',
-        'non_sdk_source_restore_wbtest.mbt', 'managed_task_current_wbtest.mbt', 'sdk_row_original_wbtest.mbt', 'journal_decode_originals_wbtest.mbt', 'submission_decode_prefix_wbtest.mbt'];
-      assert.deepEqual(observed.slice(2).map(entry => entry.args), requiredCases.map(name => [
-        'scripts/test-python-local-metadata-wasm.mjs',
-        '_build/wasm/release/test/client_host_wasm/client_host_wasm.whitebox_test.wasm',
-        '_build/wasm/release/test/client_host_wasm/__whitebox_test_info.json', name]));
-      for (const failedCase of requiredCases) {
-        const failedCalls = join(root, `wasm-failed-${failedCase}.jsonl`);
-        const failed = spawnSync('bash', ['-eo', 'pipefail', scriptPath], {encoding: 'utf8',
-          env: {...process.env, CI_PLAN: '', CI_PLAN_PATH: join(root, 'plan.json'),
-            PATH: `${join(root, 'bin')}:/usr/bin:/bin`, CALLS: failedCalls,
-            FAIL_CASE: failedCase}});
-        assert.equal(failed.status, 23, failed.stderr);
-        const actual = readFileSync(failedCalls, 'utf8').trim().split('\n').map(line => JSON.parse(line));
-        // Preserve each original prerequisite and stop at the actual failed
-        // case; later required cases must never run after an earlier failure.
-        const failedIndex = observed.findIndex(entry => entry.command === 'node' &&
-          entry.args.at(-1) === failedCase);
-        assert(failedIndex >= 0);
-        assert.deepEqual(actual, observed.slice(0, failedIndex + 1));
-      }
-    }
+    assert.equal(observed.length, 1);
+    const failedCalls = join(root, `${target}-failed.jsonl`);
+    const failed = spawnSync('bash', ['-eo', 'pipefail', scriptPath], {encoding: 'utf8',
+      env: {...process.env, CI_PLAN: '', CI_PLAN_PATH: join(root, 'plan.json'),
+        PATH: `${join(root, 'bin')}:/usr/bin:/bin`, CALLS: failedCalls,
+        FAIL_CASE: args.at(-1)}});
+    assert.equal(failed.status, 23, failed.stderr);
+    assert.deepEqual(readFileSync(failedCalls, 'utf8').trim().split('\n').map(line => JSON.parse(line)),
+      observed);
     assert(observed.every(entry => entry.revision === head && entry.paths === selection.paths.length));
     assert.equal(readFileSync(join(root, 'plan.json'), 'utf8'), original + '\n');
   }
@@ -1655,9 +1636,9 @@ test('main CLI selects full checks from a fresh checkout without API token or pr
   assert.deepEqual(plan.selection.paths, []);
 });
 
-test('neutral ABI and existing Host source changes retain required current families and unknown fallback', () => {
-  for (const path of ['src/client_host_wasm/host.mbt', 'spec/contracts/core-wasm-abi.generated.json',
-    'scripts/generate-local-wasm-abi.py', 'packages/python-sdk/src/actql_sdk/_wire.py']) {
+test('Client Host contract and Python SDK changes retain required cross-target and wheel coverage', () => {
+  for (const path of ['spec/contracts/actql-client-host.json',
+    'packages/python-sdk/src/actql_sdk/_wire.py']) {
     const selection = selectTargets([path]);
     assert.equal(selection.profile, 'full', path);
     assert.deepEqual(selection.targets, ['js', 'wasm', 'native'], path);

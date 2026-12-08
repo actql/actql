@@ -3,6 +3,7 @@ supported_targets = "+js+wasm+native"
 import {
   "moonbitlang/core/json" @moonjson,
   "actql/actql/bounded_tuple_sort" @sort,
+  "actql/actql/capacity_arithmetic" @capacity,
   "actql/actql/canonical_value" @canonical,
   "actql/actql/canonical_json" @json,
   "actql/actql/decode_scalar" @scalar,
@@ -31,4 +32,8 @@ formatter(
     "json_profile_identity.generated_wbtest.mbt",
     "model_observation_vectors.generated_test.mbt",
   ],
+)
+
+options(
+  targets: { "stored_capture_capacity_js_test.mbt": [ "js" ] },
 )

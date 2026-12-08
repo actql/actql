@@ -27,3 +27,27 @@ pub fn effect_review_projection_binding_facts(
   }
   Some((preview, authoring, authority, claims))
 }
+
+///|
+pub fn effect_review_projection_matches(
+  review : RunEvidenceValue,
+  preview : String,
+  authority : String,
+  claims : ArrayView[String],
+  redaction_policy~ : String? = None,
+) -> Bool {
+  guard effect_review_projection_binding_facts(review)
+    is Some((original_preview, _, original_authority, original_claims)) &&
+    original_preview == preview &&
+    original_authority == authority &&
+    original_claims[:] == claims else {
+    return false
+  }
+  match redaction_policy {
+    Some(policy) =>
+      @json.object_field(review.value, "redaction_policy_cid")
+      is Some(@json.String(original)) &&
+      original == policy
+    None => true
+  }
+}
