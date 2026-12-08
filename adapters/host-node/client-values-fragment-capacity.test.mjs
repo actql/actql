@@ -72,42 +72,48 @@ test('Node Local submission requires the Journal capacity check', () => {
     {code: 'ClientSubmissionJournalCapacityUnavailable'});
 });
 
+// Measure the saved wire at the reserved revision widths, keeping the actual
+// Result observations unless the caller selects the all-unknown observation.
+function atMaximumWidths(body, {allUnknown = false} = {}) {
+  const row = JSON.parse(body);
+  const original = JSON.parse(row.run_state_original);
+  const state = JSON.parse(original.state);
+  const key = JSON.parse(row.run_state_key);
+  for (const value of [state, key]) {
+    if (allUnknown) {
+      value.next_action.kind = 'refresh_availability';
+      for (const observation of Object.values(value.result_availability)) {
+        observation.reason = 'store_query_failed';
+        observation.state = 'unknown';
+      }
+      value.result_available = false;
+    }
+    value.control.revision = 2147483647;
+  }
+  state.revision = Number.MAX_SAFE_INTEGER;
+  row.run_state_revision = Number.MAX_SAFE_INTEGER;
+  const admission = JSON.parse(row.run_admission);
+  admission.admitted_revision = String(Number.MAX_SAFE_INTEGER);
+  row.run_admission = JSON.stringify(admission);
+  original.state = JSON.stringify(state);
+  row.run_state_key = JSON.stringify(key);
+  row.run_state_original = JSON.stringify(original);
+  return Buffer.byteLength(JSON.stringify(row));
+}
+
 test('Node inline VALUES reserves 262144 Journal bytes and refuses 262145 before Run or Result', async () => {
   await withClient(100000, async (client, directory) => {
     const source = JSON.stringify(program([{id: 1}, {id: 2}], [], ['id']));
     const submit = (padding, options) =>
       client.startSource(' '.repeat(padding) + source, {format: 'json', ...options});
 
-    // Calibrate from the actual saved wire. An initial Store query can return
-    // unknown for the same committed Result. Both versions must fit.
-    function atMaximumWidths(body) {
-      const row = JSON.parse(body);
-      const original = JSON.parse(row.run_state_original);
-      const state = JSON.parse(original.state);
-      const key = JSON.parse(row.run_state_key);
-      for (const value of [state, key]) {
-        value.next_action.kind = 'refresh_availability';
-        value.result_availability.answer.reason = 'store_query_failed';
-        value.result_availability.answer.state = 'unknown';
-        value.result_available = false;
-        value.control.revision = 2147483647;
-      }
-      state.revision = Number.MAX_SAFE_INTEGER;
-      row.run_state_revision = Number.MAX_SAFE_INTEGER;
-      const admission = JSON.parse(row.run_admission);
-      admission.admitted_revision = String(Number.MAX_SAFE_INTEGER);
-      row.run_admission = JSON.stringify(admission);
-      original.state = JSON.stringify(state);
-      row.run_state_key = JSON.stringify(key);
-      row.run_state_original = JSON.stringify(original);
-      return Buffer.byteLength(JSON.stringify(row));
-    }
+    // An initial Store query can return unknown for the same committed Result.
 
     const baseline = await submit(0);
     assert.equal((await baseline.wait()).status, 'succeeded');
     const first = records(directory).submissions;
     assert.equal(first.length, 1);
-    const padding = 262144 - atMaximumWidths(first[0].body);
+    const padding = 262144 - atMaximumWidths(first[0].body, {allUnknown: true});
 
     const results = join(directory, localSqlitePublicationFormat.storeLocation.resultsDirectory);
     const existing = new Set(await readdir(results));
@@ -145,6 +151,71 @@ test('Node inline VALUES reserves 262144 Journal bytes and refuses 262145 before
       });
       assert.deepEqual(records(directory), before);
     }
+  });
+});
+
+test('Node admits a different waiting intent after a capacity refusal leaves the reference unused', async () => {
+  const input = program([{id: 7}, {id: 11}], [], ['id']);
+  let expected;
+  await withClient(100000, async client => {
+    const run = await client.start(input);
+    assert.equal((await run.wait()).status, 'succeeded');
+    expected = await run.result('answer').all();
+  });
+  await withClient(100000, async (client, directory) => {
+    const submissionRef = client.newSubmission({nonce: 'unused-after-capacity'});
+    const before = records(directory);
+    const refused = assert.rejects(client.startSource(' '.repeat(262144) + JSON.stringify(input), {
+      format: 'json', submissionRef, attemptId: 'capacity-first',
+    }), error => error.code === 'SubmissionRefused' && error.outcome?.reason === 'admission_capacity' &&
+      error.outcome.guarantee === 'attempt_uncommitted_unconsumed');
+    const waiting = client.start(input, {submissionRef, attemptId: 'capacity-waiting'});
+    const [, run] = await Promise.all([refused, waiting]);
+    assert.equal((await run.wait()).status, 'succeeded');
+    assert.deepEqual(await run.result('answer').all(), expected);
+    const after = records(directory);
+    assert.equal(after.submissions.length - before.submissions.length, 1);
+    assert.equal(after.runs.length - before.runs.length, 1);
+    assert.equal(after.committed.length - before.committed.length, 1);
+    const intent = JSON.parse(JSON.parse(after.submissions[0].body).intent);
+    assert.equal(intent.kind, 'program');
+    assert.deepEqual(intent.input, input);
+    assert.deepEqual((await client.lookupSubmission(submissionRef)).admission.ref, run.ref);
+  });
+});
+
+test('Node reserves the larger all-available terminal Journal row for many Results', async () => {
+  await withClient(100000, async (client, directory) => {
+    const input = program([{id: 1}, {id: 2}], [], ['id']);
+    const names = Array.from({length: 16}, (_, index) => `result${index}`);
+    input.results = Object.fromEntries(names.map(name => [name, input.results.answer]));
+    const source = JSON.stringify(input);
+    const submit = padding => client.startSource(' '.repeat(padding) + source, {format: 'json'});
+    const verifyAvailable = async run => {
+      const state = await run.wait();
+      assert.equal(state.status, 'succeeded');
+      assert.equal(state.result_available, true);
+      assert.deepEqual(Object.keys(state.result_availability).sort(), names.toSorted());
+    };
+
+    await verifyAvailable(await submit(0));
+    const [original] = records(directory).submissions;
+    const available = atMaximumWidths(original.body);
+    assert.ok(available > atMaximumWidths(original.body, {allUnknown: true}));
+    const padding = 262144 - available;
+    const run = await submit(padding);
+    await verifyAvailable(run);
+    assert.deepEqual(await run.result(names.at(-1)).all(), [{id: 1}, {id: 2}]);
+
+    const before = records(directory);
+    const saved = before.submissions.find(row => row.record_key !== original.record_key);
+    const state = JSON.parse(JSON.parse(JSON.parse(saved.body).run_state_original).state);
+    assert.ok(Object.values(state.result_availability).every(result => result.reason === 'confirmed_present'));
+    assert.equal(atMaximumWidths(saved.body), 262144);
+    assert.ok(Buffer.byteLength(saved.body) <= 262144);
+    await assert.rejects(submit(padding + 1), error => error.code === 'SubmissionRefused' &&
+      error.outcome?.reason === 'admission_capacity' && error.outcome.guarantee === 'attempt_uncommitted_unconsumed');
+    assert.deepEqual(records(directory), before);
   });
 });
 
