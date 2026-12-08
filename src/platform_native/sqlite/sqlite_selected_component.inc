@@ -64,7 +64,6 @@ int32_t actql_native_sqlite_library_close_checked(actql_native_sqlite_library *l
   if (library->selected_context_user) {
 #if defined(ACTQL_SQLITE_NATIVE_READ_CUSTODY)
     if (!actql_native_read_release_after_ack(library->selected_read)) return 0;
-    library->selected_read = NULL;
 #else
     if (actql_read_context_release_after_owner_ack(library->selected_context) != 0)
       return 0;
@@ -125,9 +124,10 @@ static void *actql_native_sqlite_load_component_original(
   memset(library, 0, sizeof(*library));
   library->diagnostic_ceiling = diagnostic_ceiling;
   library->selected_component = true;
-  library->selected_context = context;
 #if defined(ACTQL_SQLITE_NATIVE_READ_CUSTODY)
   library->selected_read = read;
+#else
+  library->selected_context = context;
 #endif
   library->selected_context_user = true;
   library->selected_process = getpid();

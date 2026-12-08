@@ -71,9 +71,10 @@ typedef struct {
   pid_t selected_process;
   int module_close_result;
   size_t database_children;
-  actql_read_context *selected_context;
 #if defined(ACTQL_SQLITE_NATIVE_READ_CUSTODY)
   actql_native_read_lifetime *selected_read;
+#else
+  actql_read_context *selected_context;
 #endif
   const actql_sqlite_component_api *selected_api;
   int (*component_close)(void);
@@ -220,13 +221,13 @@ extern int actql_read_context_release_after_owner_ack(actql_read_context *);
 static bool actql_library_current(actql_native_sqlite_library *library) {
   if (library == NULL || !library->selected_component) return true;
 #ifdef ACTQL_SCOPED_READ_ALLOCATOR
-  if (library->selected_process != getpid() || library->selected_context == NULL ||
-      actql_bootstrap_current_read_context() != library->selected_context) return false;
+  if (library->selected_process != getpid()) return false;
 #if defined(ACTQL_SQLITE_NATIVE_READ_CUSTODY)
-  if (library->selected_context_user)
-    return actql_native_read_is_current(library->selected_read);
+  return actql_native_read_is_current(library->selected_read);
+#else
+  return library->selected_context != NULL &&
+    actql_bootstrap_current_read_context() == library->selected_context;
 #endif
-  return true;
 #else
   return false;
 #endif

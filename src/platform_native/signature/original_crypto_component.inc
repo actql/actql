@@ -12,7 +12,7 @@ struct actql_original_crypto_component {
   void *module;
   void *context;
 #if defined(ACTQL_CRYPTO_NATIVE_READ_CUSTODY)
-  actql_native_read_lifetime *read;
+  bool read_retained;
 #endif
   actql_native_command_platform_load *command_load;
   actql_native_observed_component_member *command_member;
@@ -28,13 +28,19 @@ struct actql_original_crypto_component {
 static bool actql_crypto_original_thread(actql_original_crypto_component *value) {
   return value && value->process == getpid() && pthread_equal(value->thread, pthread_self());
 }
+#if defined(ACTQL_SCOPED_READ_ALLOCATOR)
+static void *actql_crypto_original_context_current(void) {
+#if defined(ACTQL_CRYPTO_NATIVE_READ_CUSTODY)
+  return actql_native_read_current();
+#else
+  return actql_bootstrap_current_read_context();
+#endif
+}
+#endif
 static bool actql_crypto_original_current(actql_original_crypto_component *value) {
   if (!actql_crypto_original_thread(value)) return false;
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-#if defined(ACTQL_CRYPTO_NATIVE_READ_CUSTODY)
-  if (!actql_native_read_is_current(value->read)) return false;
-#endif
-  return value->context && actql_bootstrap_current_read_context() == value->context &&
+  return value->context && actql_crypto_original_context_current() == value->context &&
     value->ready && !value->closing && value->current && value->current() == 1;
 #else
   return false;
@@ -82,7 +88,7 @@ static void actql_crypto_original_finalize(void *raw) {
 MOONBIT_FFI_EXPORT
 bool actql_native_crypto_component_scope_available(void) {
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-  return actql_bootstrap_current_read_context() != NULL;
+  return actql_crypto_original_context_current() != NULL;
 #else
   return false;
 #endif
@@ -95,12 +101,12 @@ static void *actql_native_crypto_component_load_original(
   memset(value, 0, sizeof(*value));
   value->thread = pthread_self(); value->process = getpid(); value->diagnostic_ceiling = ceiling;
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-  value->context = actql_bootstrap_current_read_context();
+  value->context = actql_crypto_original_context_current();
   if (!value->context || length <= 0 || length > 4096 || ceiling <= 0 ||
       heap_bytes <= 0 || (uint64_t)heap_bytes > SIZE_MAX || memchr(path, 0, length)) return value;
 #if defined(ACTQL_CRYPTO_NATIVE_READ_CUSTODY)
-  value->read = actql_native_read_retain_current();
-  if (!value->read) return value;
+  if (!actql_native_read_retain_current()) return value;
+  value->read_retained = true;
 #endif
   char name[4097]; memcpy(name, path, length); name[length] = 0;
   if (member) {
@@ -179,10 +185,7 @@ int32_t actql_native_crypto_component_close(actql_original_crypto_component *val
   if (!actql_crypto_original_thread(value)) return 2;
   if (value->closed) return 0;
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-  if (actql_bootstrap_current_read_context() != value->context) return 2;
-#if defined(ACTQL_CRYPTO_NATIVE_READ_CUSTODY)
-  if (value->read && !actql_native_read_is_current(value->read)) return 2;
-#endif
+  if (actql_crypto_original_context_current() != value->context) return 2;
 #else
   return 2;
 #endif
@@ -207,8 +210,8 @@ int32_t actql_native_crypto_component_close(actql_original_crypto_component *val
   }
   value->command_load = NULL;
 #if defined(ACTQL_CRYPTO_NATIVE_READ_CUSTODY)
-  if (value->read && !actql_native_read_release_after_ack(value->read)) return 3;
-  value->read = NULL;
+  if (value->read_retained && !actql_native_read_release_after_ack(value->context)) return 3;
+  value->read_retained = false;
 #endif
 #endif
   if (value->command_member) {
