@@ -1,9 +1,9 @@
 {
   "version": "actql-package-release-cohort/0.1",
-  "packageVersion": "0.0.2",
+  "packageVersion": "0.0.3",
   "registry": "https://registry.npmjs.org/",
   "access": "public",
-  "tag": "latest",
+  "tag": "verified-rc",
   "packages": [
     "client-wire",
     "sdk",
