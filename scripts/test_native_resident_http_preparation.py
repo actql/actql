@@ -577,7 +577,8 @@ class BoundedPinnedDownloads(unittest.TestCase):
                     selected=explicit if mode=='explicit' else destination/'openssl-original.tar.gz'
                     self.assertEqual(args,(destination/'crypto-source',root/'clang',root/'sdk',
                                            50 if mode=='explicit' else 43))
-                    self.assertEqual(kwargs,{'source_archive':selected,'component_output':destination/'crypto'})
+                    self.assertEqual(kwargs,{'source_archive':selected,'component_output':destination/'crypto',
+                                             'command_heap':True})
                     self.assertEqual(selected.read_bytes(),crypto_bytes)
                     if mode=='explicit':raise refusal
                     raise CryptoReached

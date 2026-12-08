@@ -54,7 +54,7 @@ extern int32_t actql_native_sqlite_library_ready(void *);
 
 static void original_read_identity(const char *image) {
   const unsigned char recipe[32] = {1};
-  const int64_t domain_bytes = 32 * actql_bootstrap_page_bytes();
+  const int64_t domain_bytes = 4 * 1024 * 1024;
   actql_bootstrap_backing *root = actql_bootstrap_acquire(3 * domain_bytes, 1, recipe);
   assert(actql_bootstrap_claim(root, 1, recipe) == 0);
   assert(actql_bootstrap_enter_scope(root) == 0);
@@ -84,12 +84,28 @@ static void original_read_identity(const char *image) {
   void *file_root = actql_native_filesystem_acquisition_root(root_acquisition);
   assert(actql_native_filesystem_root_ready(file_root));
   moonbit_decref(root_acquisition);
-  void *crypto = actql_native_crypto_component_load(path, (int32_t)strlen(image), 4096, 256);
-  assert(crypto && !actql_native_crypto_component_ready(crypto));
+  const char *crypto_image = getenv("ACTQL_TEST_NATIVE_CRYPTO_COMMAND_COMPONENT");
+  const int64_t crypto_heap = 2 * 1024 * 1024;
+  const int64_t allocation_overhead = (int64_t)sizeof(command_memory_allocation);
+  void *crypto;
+  if (crypto_image) {
+    moonbit_bytes_t crypto_path = bytes(crypto_image);
+    int64_t before[5] = {0}, live[5] = {0};
+    assert(actql_bootstrap_domain_inventory(domain[0], before, 5) == 0);
+    crypto = actql_native_crypto_component_load(
+      crypto_path, (int32_t)strlen(crypto_image), crypto_heap, 256);
+    assert(crypto && actql_native_crypto_component_ready(crypto));
+    assert(actql_bootstrap_domain_inventory(domain[0], live, 5) == 0);
+    assert(live[3] == before[3] + crypto_heap + allocation_overhead);
+    moonbit_decref(crypto_path);
+  } else {
+    crypto = actql_native_crypto_component_load(path, (int32_t)strlen(image), 4096, 256);
+    assert(crypto && !actql_native_crypto_component_ready(crypto));
+  }
 #ifdef ACTQL_SQLITE_NATIVE_READ_CUSTODY
   const char *sqlite_image = getenv("ACTQL_TEST_NATIVE_SQLITE_COMMAND_COMPONENT");
   const int64_t heap_bytes = 64 * 1024;
-  int64_t sqlite_before[5] = {0}, sqlite_live[5] = {0}, sqlite_after[5] = {0};
+  int64_t sqlite_before[5] = {0}, sqlite_live[5] = {0};
   assert(actql_bootstrap_domain_inventory(domain[0], sqlite_before, 5) == 0);
   void *sqlite;
   if (sqlite_image) {
@@ -103,7 +119,7 @@ static void original_read_identity(const char *image) {
     assert(sqlite && actql_native_sqlite_library_ready(sqlite));
     moonbit_decref(sqlite_path);
     assert(actql_bootstrap_domain_inventory(domain[0], sqlite_live, 5) == 0);
-    assert(sqlite_live[3] == sqlite_before[3] + heap_bytes + (int64_t)sizeof(command_memory_allocation));
+    assert(sqlite_live[3] == sqlite_before[3] + heap_bytes + allocation_overhead);
   } else {
     // The HTTP image has no SQLite bind. This failed loader reference still
     // belongs to the Read that attempted it and needs explicit retirement.
@@ -118,6 +134,7 @@ static void original_read_identity(const char *image) {
   assert(actql_bootstrap_leave_read_context(domain[0]) == 0);
   assert(actql_bootstrap_enter_read_context(domain[1]) == 0);
   assert(actql_native_filesystem_root_close_dispatch(file_root) == -1);
+  assert(!actql_native_crypto_component_ready(crypto));
   assert(actql_native_crypto_component_close(crypto) == 2);
 #ifdef ACTQL_SQLITE_NATIVE_READ_CUSTODY
   assert(!actql_native_sqlite_library_ready(sqlite));
@@ -165,15 +182,23 @@ static void original_read_identity(const char *image) {
 #endif
   assert(actql_bootstrap_close_read_context(domain[0]) == ACTQL_OWNED_BUSY);
   assert(actql_bootstrap_enter_read_context(domain[0]) == 0);
+  int64_t crypto_close_before[5] = {0}, crypto_close_after[5] = {0};
+  assert(actql_bootstrap_domain_inventory(domain[0], crypto_close_before, 5) == 0);
   assert(actql_native_crypto_component_close(crypto) == 0);
   assert(actql_native_crypto_component_close(crypto) == 0);
+  if (crypto_image) {
+    assert(actql_bootstrap_domain_inventory(domain[0], crypto_close_after, 5) == 0);
+    assert(crypto_close_before[3] - crypto_close_after[3] == crypto_heap + allocation_overhead);
+  }
   moonbit_decref(crypto);
 #ifdef ACTQL_SQLITE_NATIVE_READ_CUSTODY
+  int64_t sqlite_close_before[5] = {0}, sqlite_close_after[5] = {0};
+  assert(actql_bootstrap_domain_inventory(domain[0], sqlite_close_before, 5) == 0);
   assert(actql_native_sqlite_library_close_checked(sqlite));
   assert(actql_native_sqlite_library_close_checked(sqlite));
   if (sqlite_image) {
-    assert(actql_bootstrap_domain_inventory(domain[0], sqlite_after, 5) == 0);
-    assert(sqlite_after[3] == sqlite_before[3]);
+    assert(actql_bootstrap_domain_inventory(domain[0], sqlite_close_after, 5) == 0);
+    assert(sqlite_close_before[3] - sqlite_close_after[3] == heap_bytes + allocation_overhead);
   }
   moonbit_decref(sqlite);
 #endif

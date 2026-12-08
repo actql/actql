@@ -43,6 +43,7 @@ test('Darwin producer selects existing same-process and source-built owners with
   assert.equal(sqlite.args[sqlite.args.indexOf('--sdk') + 1], '/SDK');
   assert(!sqlite.args.includes('--provider-receipt'));
   assert.equal(crypto.args[0], '/source/scripts/produce-native-crypto-component.py');
+  assert(crypto.args.includes('--command-heap'));
   assert.equal(crypto.args[crypto.args.indexOf('--static-profile') + 1], 'source-macos11');
   assert.equal(crypto.args[crypto.args.indexOf('--source-archive') + 1], '/inputs/openssl.tar.gz');
   assert(!crypto.args.includes('--openssl-prefix')); assert(!crypto.args.includes('--openssl-package-archive'));

@@ -91,7 +91,7 @@ export function planNativeDarwinLocalProduction(options: Options, {sourceRoot = 
         '--clang', clang, '--sdk', sdk, '--destination', directories.sqlite, '--seconds', String(componentSeconds)], componentSeconds * 1000),
       step('crypto', 'python3', [join(sourceRoot, 'scripts/produce-native-crypto-component.py'),
         '--output', directories.cryptoSource, '--target', 'darwin-arm64', '--clang', clang, '--sdk', sdk,
-        '--static-profile', 'source-macos11', '--source-archive', opensslSourceArchive,
+        '--command-heap', '--static-profile', 'source-macos11', '--source-archive', opensslSourceArchive,
         '--seconds', String(componentSeconds)], componentSeconds * 1000),
       step('recipe', node, [join(sourceRoot, 'scripts/native-cli-local-recipe.mjs'),
         '--source', sourceSha, '--platform', 'darwin-arm64', '--sqlite-component', directories.sqlite,

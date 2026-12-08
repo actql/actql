@@ -110,7 +110,7 @@ export function planNativeLinuxLocalProduction(options: Options, {sourceRoot = r
         '--clang', clang, '--destination', directories.sqlite, '--seconds', String(componentSeconds), ...extraHeaders],
       componentSeconds * 1000),
       command('crypto', 'python3', [join(sourceRoot, 'scripts/produce-native-crypto-component.py'),
-        '--output', directories.crypto, '--target', 'linux-x64', '--clang', clang,
+        '--output', directories.crypto, '--target', 'linux-x64', '--clang', clang, '--command-heap',
         ...opensslPackageArchives.flatMap(path => ['--openssl-package-archive', path]),
         '--seconds', String(componentSeconds), ...extraHeaders], componentSeconds * 1000),
       command('recipe', node, [join(sourceRoot, 'scripts/native-cli-linux-local-recipe.mjs'),

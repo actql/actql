@@ -70,11 +70,11 @@ def prepare(source: str, target: str, clang: Path, sdk: Path | None,
             if remaining <= 0:
                 raise ValueError('Bundle component preparation budget exhausted')
         crypto = CRYPTO.produce_darwin_source(destination / 'crypto-source', clang, sdk,
-            remaining, source_archive=openssl_source_archive, component_output=destination / 'crypto')
+            remaining, source_archive=openssl_source_archive, component_output=destination / 'crypto', command_heap=True)
     elif target == 'darwin-arm64' and darwin_crypto_profile == 'homebrew26' and openssl is not None:
-        crypto = CRYPTO.produce(destination / 'crypto', openssl, clang, sdk)
+        crypto = CRYPTO.produce(destination / 'crypto', openssl, clang, sdk, command_heap=True)
     elif target == 'linux-x64' and openssl is not None:
-        crypto = CRYPTO.produce_linux(destination / 'crypto', openssl, clang, remaining)
+        crypto = CRYPTO.produce_linux(destination / 'crypto', openssl, clang, remaining, command_heap=True)
     else:
         raise ValueError('No selected original Crypto input for this bundle component recipe')
     sqlite_path = destination / 'sqlite' / (SQLITE.LIBRARY if target == 'darwin-arm64' else SQLITE.LINUX_LIBRARY)
