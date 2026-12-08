@@ -54,11 +54,15 @@ type TargetOwner<Member> = ReadOwner & Readonly<{
     targetRead: Readonly<{operation: string}>;
     admitTargetReadApproval?(facts: Readonly<{member: Member; decision: Decision}>): unknown;
   }>;
-  site: Readonly<{issueReadGrant(facts: TargetGrantFacts): ReadGrant}>;
+  site: Readonly<{
+    issueReadGrant(facts: TargetGrantFacts): ReadGrant;
+    assertEffectTargetReadCurrent?(approval: unknown): void;
+  }>;
 }>;
 type GrantControl = ControlWork & Partial<Pick<ReturnType<typeof prepareInstalledEffectControlConstruction>, 'grant'>>;
 type TargetOptions<Member> = Readonly<{
   member: Member; runInvocationCid: string; dispatchRequestCid: string; subjectCid: string;
+  rowCount: number;
   signal?: AbortSignal; assertCurrent?: () => void; controlConstruction?: GrantControl;
   targetReads?: Readonly<{authorize(tuple: ReadTuple, context: ReadContext): ReadDecision}>;
 }>;
@@ -165,7 +169,7 @@ export function createInstalledRowEffectTargetAuthorization<Member extends Membe
   // Checkpoint (`targetReads`), whose approval the driver admits for exactly
   // this member. A held or denied read reads nothing.
   const decideTargetRead = async ({member, runInvocationCid,
-    dispatchRequestCid, subjectCid, signal, targetReads, assertCurrent, controlConstruction}: TargetOptions<Member>) => {
+    dispatchRequestCid, subjectCid, rowCount, signal, targetReads, assertCurrent, controlConstruction}: TargetOptions<Member>) => {
     const owner = ownerOf(member), {connection, authorization, owned, site} = owner;
     const plan = targetPlanOf(member, owner);
     const operation = plan === undefined ? owned.targetRead.operation : plan.targetReadOperation;
@@ -181,16 +185,45 @@ export function createInstalledRowEffectTargetAuthorization<Member extends Membe
         {code: 'InstalledRowEffectCheckNotAuthorized',
           action: decision?.action});
     }
-    let approval: unknown;
+    let checkpoint: {approval: unknown; assertCurrent(approval: unknown): void} | undefined;
     if (targetReads !== undefined) {
-      if (typeof owned.admitTargetReadApproval !== 'function') {
+      const assertApprovalCurrent = site.assertEffectTargetReadCurrent;
+      if (typeof owned.admitTargetReadApproval !== 'function' || typeof assertApprovalCurrent !== 'function') {
         reject('InstalledRowEffectTargetReadApprovalNotAdmitted');
       }
-      approval = owned.admitTargetReadApproval({member, decision});
+      const approval = owned.admitTargetReadApproval({member, decision});
+      if (approval === undefined || approval === null) reject('InstalledRowEffectTargetReadApprovalNotAdmitted');
+      checkpoint = {approval, assertCurrent: assertApprovalCurrent};
     }
-    let use = 0;
+    const approval = checkpoint?.approval;
+    const grantWork = controlConstruction?.grant ?? controlConstruction;
+    let grant: ReadGrant | null | undefined;
+    const issuedRows = new Set<number>();
     const originals = recipeOf(member)?.credentialOperations?.some(entry =>
       ['capture-target', 'apply-target', 'resume-target'].includes(entry.phase)) ? new Map<unknown, {grant: ReadGrant; rowIndex: number}>() : undefined;
+    const issueGrant = (maxUses: number) => {
+      const grantFacts = {operation, decision: approval ?? decision,
+        resource: member.resource, runInvocationCid, dispatchRequestCid, maxUses};
+      return grantWork === undefined ? site.issueReadGrant(grantFacts)
+        : grantWork(site, site.issueReadGrant, [grantFacts]);
+    };
+    const grantForRow = () => {
+      // Only the credential child binds distinct uses of one original grant.
+      // Owned physical readers such as Mock File consume a fresh one-use proof.
+      if (originals === undefined) return issueGrant(1);
+      if (grant === undefined) {
+        // A reentrant row cannot issue another grant while entry is unsettled.
+        grant = null;
+        grant = issueGrant(rowCount);
+      } else if (grant !== null && checkpoint !== undefined) {
+        // Check currency in its original workspace without re-entering it.
+        const {approval, assertCurrent: assertApprovalCurrent} = checkpoint;
+        if (grantWork === undefined) Reflect.apply(assertApprovalCurrent, site, [approval]);
+        else grantWork(site, assertApprovalCurrent, [approval]);
+      }
+      if (grant === null) reject('ForeignInstalledEffectReadChild');
+      return grant;
+    };
     return Object.freeze({approval,
       ...(originals === undefined ? {} : {consumeOriginal(authorization: unknown, rowIndex: number) {
         const original = originals.get(authorization);
@@ -200,12 +233,14 @@ export function createInstalledRowEffectTargetAuthorization<Member extends Membe
       }}),
       authorizationForRow: async (rowIndex: number) => {
         assertCurrent?.();
-        const grantFacts = {operation, decision: approval ?? decision,
-          resource: member.resource, runInvocationCid, dispatchRequestCid, maxUses: 1};
-        const grant = controlConstruction === undefined ? site.issueReadGrant(grantFacts)
-          : (controlConstruction.grant ?? controlConstruction)(site, site.issueReadGrant, [grantFacts]);
-        const authorization = {...grant, useId: `${dispatchRequestCid}-check-${subjectCid}-${rowIndex}-${use++}`};
-        originals?.set(authorization, {grant, rowIndex});
+        if (!Number.isSafeInteger(rowIndex) || rowIndex < 0 || rowIndex >= rowCount || issuedRows.has(rowIndex)) {
+          reject('ForeignInstalledEffectReadChild');
+        }
+        issuedRows.add(rowIndex);
+        const selectedGrant = grantForRow();
+        const authorization = {...selectedGrant,
+          useId: `${dispatchRequestCid}-check-${subjectCid}-${rowIndex}-${issuedRows.size - 1}`};
+        originals?.set(authorization, {grant: selectedGrant, rowIndex});
         return authorization;
       }});
   };

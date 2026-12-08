@@ -122,6 +122,7 @@ type IssuedAuthorization = {
   state: 'unused' | 'opening' | 'bound' | 'failed';
   issuerPurpose?: IssuerPurpose;
   acquisition?: BindingRecord;
+  targetReadUses?: Set<string>;
 };
 type OperationSite = Readonly<{
   site: object;
@@ -137,7 +138,7 @@ type SiteIdentity = Readonly<{
   runtimeBundleCid: string;
 }>;
 type BindingSite = Readonly<{credential: Credential; connection: string; callResource: ResourceCall}>;
-type BindInstalledAcquisition = (authorization: OriginalAuthorization, callbacks: unknown) => Acquisition;
+type BindInstalledAcquisition = (authorization: OriginalAuthorization, callbacks: unknown, targetReadUse?: string) => Acquisition;
 type IssuerSitePorts = {
   operationSites: WeakMap<object, OperationSite>;
   retainCredentialOperationSite(site: BindingSite, custody: IssuerCustody, identity: SiteIdentity,
@@ -410,20 +411,35 @@ export function createInstalledRowSourceCredentialCustody({
       };
       return {assertCurrent, observeCurrent};
     }
-    function retainRunBinding(authorization: OriginalAuthorization, current: Current, resourceParent?: Acquisition): Acquisition {
+    function retainRunBinding(authorization: OriginalAuthorization, current: Current, resourceParent?: Acquisition,
+      targetReadUse?: string): Acquisition {
       const {assertCurrent, observeCurrent} = current;
       ensureOpen();
       if (acquisitionLimits === undefined) fail('RowSourceCredentialAcquisitionUnavailable');
       if (runJournalFailure !== undefined) throw runJournalFailure;
       const issued = issuedRunAuthorizations!.get(authorization);
       if (issued === undefined) fail('ForeignRowSourceCredentialAcquisitionAuthorization');
-      if (issued.state !== 'unused') fail('RowSourceCredentialAcquisitionAuthorizationConsumed');
+      if (targetReadUse === undefined) {
+        if (issued.state !== 'unused' || issued.targetReadUses !== undefined) {
+          fail('RowSourceCredentialAcquisitionAuthorizationConsumed');
+        }
+      } else {
+        if (resourceParent !== undefined || !text(targetReadUse) || issued.state !== 'unused' ||
+            (issued.issuerPurpose?.kind !== 'read' && issued.issuerPurpose?.kind !== 'target-read')) {
+          fail('ForeignRowSourceCredentialAcquisitionAuthorization');
+        }
+        if (issued.targetReadUses?.has(targetReadUse) ||
+            (issued.targetReadUses?.size ?? 0) >= authorization.scope.maxUses) {
+          fail('RowSourceCredentialAcquisitionAuthorizationConsumed');
+        }
+      }
       if (runBindingAttempts >= acquisitionLimits.maxBindings) fail('RowSourceCredentialAcquisitionLimit');
       // Retain the opening child before invoking a current callback. Reentrant
       // close cannot ACK the Journal while this original binding is opening.
       const original: BindingRecord = {binding: undefined, closed: false, closing: false, borrow: undefined, current};
       if (resourceParent !== undefined) original.resourceParent = resourceParent;
-      issued.state = 'opening';
+      if (targetReadUse === undefined) issued.state = 'opening';
+      else (issued.targetReadUses ??= new Set()).add(targetReadUse);
       runBindingAttempts++;
       runBindings!.add(original);
       try {
@@ -432,13 +448,15 @@ export function createInstalledRowSourceCredentialCustody({
           control, journal, resolveSecret, maxSecretBytes: acquisitionLimits.maxSecretBytes,
           assertCurrent, ...(secretPresentation === undefined ? {} : {secretPresentation}),
           ...(resourceParent === undefined ? {} : {originalSecretBinding: resourceParent.credential.binding})});
-        issued.state = 'bound';issued.acquisition = original;
+        if (targetReadUse === undefined) {
+          issued.state = 'bound'; issued.acquisition = original;
+        }
       } catch (cause) {
         // No physical binding was returned. Keep the original grant with its
         // Journal and refuse another binding attempt under this authorization.
         original.closed = true;
         runBindings!.delete(original);
-        issued.state = 'failed';
+        if (targetReadUse === undefined) issued.state = 'failed';
         throw cause;
       }
       const boundCredential = Object.freeze({...credential, binding: original.binding,
@@ -452,7 +470,7 @@ export function createInstalledRowSourceCredentialCustody({
         }});
       runAcquisitions.set(acquisition, original);
       const originalSite = operationSites.get(credential);
-      if (originalSite !== undefined && issued.issuerPurpose?.kind === 'read') {
+      if (targetReadUse === undefined && originalSite !== undefined && issued.issuerPurpose?.kind === 'read') {
         // Recognize only this SAME already-open Run credential. No copied
         // envelope, scope/CID or fresh binding can construct this parent view.
         operationSites.set(boundCredential, Object.freeze({...originalSite, credential: boundCredential,
@@ -506,6 +524,7 @@ export function createInstalledRowSourceCredentialCustody({
       const issued = issuedRunAuthorizations?.get(authorization);
       if (retained?.borrow !== undefined && !retained.borrow.available()) fail('ForeignRowSourceCredentialReadChild');
       if (parent === undefined || parent.closing || parent.closed || parent.binding === undefined || issued === undefined ||
+          issued.targetReadUses !== undefined ||
           issued.state !== 'unused' && (issued.state !== 'bound' || issued.acquisition !== parent)) {
         fail('ForeignRowSourceCredentialReadChild');
       }
@@ -544,7 +563,7 @@ export function createInstalledRowSourceCredentialCustody({
     function bindReadResourceChild(parent: Acquisition, authorization: OriginalAuthorization, callbacks: unknown) {
       const owner = readResourceParent(parent);
       const issued = issuedRunAuthorizations?.get(authorization);
-      if (issued === undefined || issued.state !== 'unused' || issued.issuerPurpose?.kind !== 'read' ||
+      if (issued === undefined || issued.targetReadUses !== undefined || issued.state !== 'unused' || issued.issuerPurpose?.kind !== 'read' ||
           issued.issuerPurpose.decision === undefined || !text(issued.issuerPurpose.resource) ||
           issued.issuerPurpose.resource === owner.purpose.resource ||
           !invocationBindingsMatch(authorization.scope, parent.authorization.scope)) {
@@ -591,7 +610,7 @@ export function createInstalledRowSourceCredentialCustody({
       if (child.closing || child.closed || child.binding === undefined) fail('ForeignRowSourceCredentialResourceChild');
       return acquisition.credential;
     }
-    function bindRunAcquisition(authorization: OriginalAuthorization, callbacks: unknown) {
+    function bindRunAcquisition(authorization: OriginalAuthorization, callbacks: unknown, targetReadUse?: string) {
       ensureOpen();
       if (acquisitionLimits === undefined) fail('RowSourceCredentialAcquisitionUnavailable');
       // Membership is the exact authorization returned by this existing issuer,
@@ -599,7 +618,7 @@ export function createInstalledRowSourceCredentialCustody({
       if (!issuedRunAuthorizations!.has(authorization)) {
         fail('ForeignRowSourceCredentialAcquisitionAuthorization');
       }
-      return retainRunBinding(authorization, captureRunCurrent(callbacks));
+      return retainRunBinding(authorization, captureRunCurrent(callbacks), undefined, targetReadUse);
     }
     function signInstallationMetadata({control: metadataControl, scope,
       expiresUnixMilliseconds, maxUses}: MetadataRequest) {

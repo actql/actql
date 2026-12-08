@@ -132,8 +132,9 @@ export function createInstalledRowSourceCredentialSite({runtimeCore, text, cidPa
         ...identity, site, credential: site.credential, callResource: site.callResource,
         construction: custody.construction,
         referenceCurrent: custody.referenceCurrent,
-        bindRunAcquisition: (authorization: RunAuthorization, current: unknown) =>
-          Reflect.apply(bind, bindReceiver, [authorization, current]),
+        bindRunAcquisition: (authorization: RunAuthorization, current: unknown, targetReadUse?: string) =>
+          Reflect.apply(bind, bindReceiver, targetReadUse === undefined
+            ? [authorization, current] : [authorization, current, targetReadUse]),
         authorizationPurpose: (authorization: RunAuthorization) => Reflect.apply(purpose, custody, [authorization]),
         readChildCredential: (acquisition: RunAcquisition, authorization: RunAuthorization) => Reflect.apply(child, custody, [acquisition, authorization]),
         bindReadResourceChild: bindResourceChild,
@@ -356,6 +357,13 @@ export function createInstalledRowSourceCredentialSite({runtimeCore, text, cidPa
         currentEffectRead(approved);
         approvals.set(decision, approved);
         return decision;
+      },
+      assertEffectTargetReadCurrent(decision: unknown) {
+        const approved = approvals.get(decision as object);
+        if (typeof approved !== 'object') {
+          fail('RowSourceEffectTargetReadApprovalNotAdmitted');
+        }
+        currentEffectRead(approved);
       },
       issueReadGrant({operation, decision, resource, runInvocationCid,
         dispatchRequestCid, maxUses}: GrantRequest & {maxUses: number}) {

@@ -160,7 +160,7 @@ export function createInstalledRowEffectPhysicalRoute<Member extends MemberRef>(
         for (const [index, member] of members.entries()) {
           reads.push(!guarded(member.kind) ? undefined :
             await decideTargetRead({member, runInvocationCid,
-              dispatchRequestCid: dispatches[index], subjectCid, signal,
+              dispatchRequestCid: dispatches[index], rowCount: entries![index].length, subjectCid, signal,
               targetReads, assertCurrent, controlConstruction}));
           assertCurrent?.();
         }
