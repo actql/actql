@@ -36,7 +36,7 @@ let model_captured_input_wire_limit : Int32 = @publication.private_evidence_reco
 
 ///|
 fn model_captured_input_key(receipt : NodeModelInputReceipt) -> String {
-  "captured-input:" + receipt.run_definition_cid
+  "captured-input:" + receipt.run_definition_cid + ":" + receipt.cid
 }
 
 ///|
