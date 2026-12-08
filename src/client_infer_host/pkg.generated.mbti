@@ -340,6 +340,8 @@ pub fn restoring(Execution) -> Bool
 
 pub fn restrict_model_send_slots(Execution, Array[Bool]) -> Result[Unit, InvocationBindingIssue]
 
+pub fn result_publication_matches_export(ResultPublication, @run_publication_host.PublicationOutputExport, @run_publication.PublicationContract, @run_publication.PublicationContract) -> Bool
+
 pub fn result_publication_selection(ResultPublication) -> @run_publication_host.ClientResultTransformation?
 
 pub fn sealing_observation(Execution) -> Bool

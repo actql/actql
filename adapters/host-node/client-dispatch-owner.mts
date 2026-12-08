@@ -148,6 +148,7 @@ type Held = {
   valuesDispatch?: ReturnType<typeof bindNodeValuesDispatch>;
   completePublication?: NonNullable<Parameters<typeof runPublishedCapturedStrategy>[11]>;
   runTerminalContent?: (input: Omit<PhysicalDispatch, 'store'>) => Promise<unknown>;
+  completeModelPublication?: import('./client-values-publication-installation.mjs').CompleteNodeValuesPublication;
   selectModelJournal?: SelectNodeModelJournal;
   sampleProfile?: string;
   prepareSampleStart?: ReturnType<typeof installNodeRelationSampleStart>;
@@ -209,6 +210,7 @@ type PrepareLedger = (facts: Readonly<{preparedProgram: unknown; plan: Plan; sou
 type RunInfer = ((facts: PhysicalDispatch & Readonly<{preparationHolder?: unknown;
   acquiredInfer?: unknown; acquiredContent?: unknown; originalPreparation?: unknown;
   selectModelJournal?: SelectNodeModelJournal;
+  completeModelPublication?: Held['completeModelPublication'];
   submission: Readonly<Record<string, unknown>>}>) => Awaitable<InferResult | undefined>) & {
   prepareKeyedLedger?: PrepareLedger; prepareAcquiredLedger?: PrepareLedger;
   sourceOccurrence?(prepared: unknown, index: number): Occurrence | undefined;
@@ -1871,7 +1873,8 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
       }
       if (inferring) {
         const {store, journal} = requireInstalledJournal();
-        const result = await runInfer!({preparedProgram, plan: held!.plan!, store,
+        const completeModelPublication = held!.completeModelPublication;
+        const result = await runInfer!({preparedProgram, plan: held!.plan!, store, completeModelPublication,
           preparationHolder: entry.preparationHostBorrow,
           ...(held!.selectModelJournal === undefined ? {} : {selectModelJournal: held!.selectModelJournal}),
           acquiredInfer, acquiredContent,
@@ -1943,11 +1946,12 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
         }
         // Success is the existing Store's committed index, not merely a
         // returned model value or a completed private capture.
-        if (entry.cleanupOwner === undefined ||
+        if (entry.cleanupOwner === undefined || completeModelPublication === undefined &&
             await store.confirmCommittedIndex(entry.ref) === undefined) {
           throw new Error('InstalledInferPublicationIncomplete');
         }
         entry.publicationCommitted = true;
+        notifyPublication?.();
         await step('computed', {ref: accepted!.ref});
         await settleCleanup(entry);
         await finishRun(entry);

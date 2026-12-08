@@ -87,6 +87,7 @@ type Installation = Readonly<{
   completePublication?(submission: Submission, accepted: AcceptedNodeValuesFirstWrite,
     funding: Pick<NodeValuesSubmissionOriginal, 'current' | 'fundBody'>): Readonly<{
       complete: NonNullable<Parameters<Start>[3]['completePublication']>;
+      completeModelPublication?: Parameters<Start>[3]['completeModelPublication'];
       runTerminalContent?: NonNullable<Parameters<Start>[3]['runTerminalContent']>;
       observe(ref: Reference): boolean | Promise<boolean>;
     }>;
@@ -163,6 +164,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       {plan, managedRun, valuesDispatch, ...sources, ...(selectModelJournal === undefined ? {} : {selectModelJournal}),
         ...(publication === undefined ? {} :
           {completePublication: publication.complete,
+            completeModelPublication: bound.model === true ? publication.completeModelPublication : undefined,
             runTerminalContent: bound.terminal === true ? publication.runTerminalContent : undefined})});
     return Object.freeze({ref, durability: 'durable' as const, revision: 0});
   }

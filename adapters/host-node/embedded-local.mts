@@ -61,7 +61,8 @@ import {admitHostRootFormat} from './host-root-format.mjs';
 export {admitHostRootFormat as admitOriginalHostRootFormat};
 import {installNodeClientRequestLookup} from './client-request-lookup.mjs';
 import {installNodeClientRunAttach, installNodeValuesRunAttach} from './client-run-attach.mjs';
-import {bindNodeValuesPublicationInstallation, RunObservationRefusal} from './client-values-publication-installation.mjs';
+import {bindNodeValuesPublicationInstallation, RunObservationRefusal,
+  type CompleteNodeValuesPublication} from './client-values-publication-installation.mjs';
 import {prepareCompletedEffectFreeRunPublication} from '../host-common/run-publication-preflight.mjs';
 import {bindNodeValuesRunState} from './client-values-run-state.mjs';
 import {bindJournalSavedRunRead} from './client-saved-run-original.mjs';
@@ -4385,7 +4386,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         original.operation = dispatch.operation(admission!.ref);
         return started;
       },
-      completePublication(_submission, accepted, funds) {
+      completePublication(submission, accepted, funds) {
         let publisher: Readonly<{confirmCommittedOriginal(ref: WireRunRef): string | undefined}> | undefined;
         const requireCurrent = () => {
           if (funds.current() !== true) throw clientOperationError('ClientNodeValuesPublicationOriginalUnavailable');
@@ -4401,11 +4402,23 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         };
         const bindStorage = () => local.publisher.bindPayloadStorage(moon, requireCurrent,
           bytes => funds.fundBody(encodeJournalWord64(bytes, 'i64')));
+        const completePlanned: CompleteNodeValuesPublication = async (plan, execution, signal) => {
+          const publicationPreflight = prepareCompletedEffectFreeRunPublication({
+            store: local.publisher.view, control, plan,
+            publicationInventory: {...execution.publicationInventory,
+              programDefinitionCid: moon.clientProgramDefinitionCid(submission.preparedProgram)},
+          });
+          return publication.publishCompleted({
+            ...publisherOptions, execution: {...execution, publicationPreflight},
+            resource: undefined, signal, resultSource: original => original, bindStorage: bindStorage(),
+          });
+        };
         return {
           complete: (execution, resource, signal) => publication.publishCompleted({
             ...publisherOptions, execution, resource, signal, bindStorage: bindStorage(),
             resultSource: host => ({host}),
           }),
+          completeModelPublication: completePlanned,
           runTerminalContent: ({preparedProgram, plan, ...dispatch}) => installedContent()({
             ...dispatch, preparedProgram: preparedProgram as Parameters<ReturnType<typeof installNodeContentRun>>[0]['preparedProgram'],
             plan: plan as ContentPlan,
@@ -4413,18 +4426,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               retention: borrowNodeContentFirstWriteRetention(accepted, plan),
               view: local.publisher.view,
               storage: local.publisher.generatedContentStorage,
-              async complete(plan, execution, signal) {
-                const publicationPreflight = prepareCompletedEffectFreeRunPublication({
-                  store: local.publisher.view, control, plan,
-                  publicationInventory: {...execution.publicationInventory,
-                    programDefinitionCid: moon.clientProgramDefinitionCid(preparedProgram)},
-                });
-                await publication.publishCompleted({
-                  ...publisherOptions, execution: {...execution, publicationPreflight},
-                  resource: undefined, signal, resultSource: original => original,
-                  bindStorage: bindStorage(),
-                });
-              },
+              complete: completePlanned,
               confirm: ref => publisher?.confirmCommittedOriginal(ref),
             },
           }),

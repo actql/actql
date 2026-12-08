@@ -106,6 +106,45 @@ pub fn client_prepare_node_serialized_result_payload(
 }
 
 ///|
+#export_name("clientPrepareNodeInferResultPayload")
+pub fn client_prepare_node_infer_result_payload(
+  original : @infer_host.ResultPublication,
+  output : StrategyHostOutputExport,
+  publisher : @publication.PublicationPublisherPort,
+  request : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+  definition : @publication.PublicationContract,
+  invocation : @publication.PublicationContract,
+  retention : @publication.PublicationContract,
+  authority : String,
+  material : String,
+  max_bytes : Int32,
+  accept : (String, Bytes, Int32, Int32, String, String, String) -> Bool,
+) -> Result[ClientNodeValuesResultPayload, ClientNodeValuesResultPayloadIssue] {
+  guard @infer_host.result_publication_matches_export(
+    original,
+    output.core,
+    definition,
+    invocation,
+  ) else {
+    return Err(ForeignOriginal)
+  }
+  prepare_node_values_result_payload(
+    output.core,
+    publisher,
+    request,
+    attempt,
+    definition,
+    invocation,
+    retention,
+    authority,
+    material,
+    max_bytes,
+    accept,
+  )
+}
+
+///|
 fn prepare_node_values_result_payload(
   output : @publication_host.PublicationOutputExport,
   publisher : @publication.PublicationPublisherPort,

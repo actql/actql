@@ -1,11 +1,13 @@
 // Project the checked INFER Result selections into the existing completed-Run
 // publisher. The common Invocation binding retains the real completed output;
 // this adapter neither creates a completion nor serializes semantic evidence.
-import {storeCompletedResultPublicationPayload} from
+import {retainCompletedResultPublicationPayload, storeCompletedResultPublicationPayload,
+  type RetainPublicationPayload} from
   '../host-common/durable-result-payload.mjs';
 import {localContractLimits} from './local-publication-limits.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
+import type {ResultOriginal} from './infer-result-custody.mjs';
 
 type PayloadArguments = Parameters<typeof storeCompletedResultPublicationPayload>;
 type ContractLimits = PayloadArguments[5]['limits'];
@@ -14,9 +16,6 @@ type Control = PayloadArguments[5]['control'] & Readonly<{
   checkClientCompiledRunOwner(compiled: unknown, prepared: unknown): void;
   admit(kind: 'result_definition', wire: string, limits: ContractLimits): Definition;
 }>;
-type StoreExport = (host: undefined, index: number, limits: PayloadArguments[4]) =>
-  ReturnType<NonNullable<PayloadArguments[7]>>;
-type ResultOriginal = Readonly<{selection: unknown; storeExport: StoreExport}>;
 type Operation = Readonly<{
   withResult<Result>(binding: unknown, index: number, consume: (original: ResultOriginal) => Promise<Result>,
     signal?: AbortSignal): Promise<Result>;
@@ -39,6 +38,7 @@ type Options = Readonly<{
 }>;
 type Publication = Pick<PayloadArguments[5], 'runDefinition' | 'invocation' | 'retention' | 'evidenceContext'> &
   Readonly<{outputLimits: PayloadArguments[4]; contractLimits: ContractLimits}>;
+type PublicationContext = PayloadArguments[5] & Readonly<{definition: Definition}>;
 
 export function inferPublicationExecution({moon, core, operation, binding,
   compiled, preparedProgram}: Options) {
@@ -71,33 +71,47 @@ export function inferPublicationExecution({moon, core, operation, binding,
       moon.clientProgramInferPublicationRelease(owner);
     }
   }));
-  return Object.freeze({status: 'host-tasks-completed',
+  function withResult<Result>(index: number, publication: Publication, signal: AbortSignal | undefined,
+    use: (original: ResultOriginal, context: PublicationContext) => Promise<Result>) {
+    if (!Number.isSafeInteger(index) || occurrences[index] === undefined) {
+      throw new TypeError('InvalidInferPublicationResult');
+    }
+    const occurrence = occurrences[index];
+    return operation.withResult(binding, index, original => {
+      const {selection} = original;
+      const definition = control.admit('result_definition',
+        moon.strategyPublicationContractJson(moon.clientProgramInferResultDefinition(selection)),
+        publication.contractLimits);
+      if (definition.identity !== occurrence.definitionContract.identity ||
+          moon.clientProgramInferResultName(selection) !== occurrence.name ||
+          moon.clientProgramInferResultTask(selection) !== occurrence.task) {
+        throw new TypeError('ForeignInferPublicationResult');
+      }
+      return use(original, {control, definition, runDefinition: publication.runDefinition,
+        invocation: publication.invocation, retention: publication.retention,
+        evidenceContext: publication.evidenceContext, limits: publication.contractLimits});
+    }, signal);
+  }
+  return Object.freeze({status: 'host-tasks-completed' as const,
     resultInventory: occurrences,
     publicationInventory: Object.freeze({occurrences}),
     async storePublicationResult(index: number, store: PayloadArguments[0], publication: Publication, signal?: AbortSignal) {
-      if (!Number.isSafeInteger(index) || occurrences[index] === undefined) {
-        throw new TypeError('InvalidInferPublicationResult');
-      }
-      const occurrence = occurrences[index];
-      return operation.withResult(binding, index, async ({selection, storeExport}) => {
-        const definition = control.admit('result_definition',
-          moon.strategyPublicationContractJson(
-            moon.clientProgramInferResultDefinition(selection)),
-          publication.contractLimits);
-        if (definition.identity !== occurrence.definitionContract.identity ||
-            moon.clientProgramInferResultName(selection) !== occurrence.name ||
-            moon.clientProgramInferResultTask(selection) !== occurrence.task) {
-          throw new TypeError('ForeignInferPublicationResult');
-        }
+      return withResult(index, publication, signal, async ({storeExport}, context) => {
         const stored = await storeCompletedResultPublicationPayload(store,
-          core.outputExportControl, undefined, index, publication.outputLimits,
-          {control, definition, runDefinition: publication.runDefinition,
-            invocation: publication.invocation, retention: publication.retention,
-            evidenceContext: publication.evidenceContext,
-            limits: publication.contractLimits}, signal, storeExport);
+          core.outputExportControl, undefined, index, publication.outputLimits, context, signal, storeExport);
+        const occurrence = occurrences[index];
         return Object.freeze({...stored, occurrence: Object.freeze({
-          name: occurrence.name, task: occurrence.task, definition})});
-      }, signal);
+          name: occurrence.name, task: occurrence.task, definition: context.definition})});
+      });
+    },
+    async retainPublicationResult<Retained extends object>(index: number, publication: Publication,
+      retain: (source: Readonly<{infer: object}>,
+        ...args: Parameters<RetainPublicationPayload<Retained>>) => ReturnType<RetainPublicationPayload<Retained>>,
+      signal?: AbortSignal, resource?: unknown) {
+      return withResult(index, publication, signal, ({owner, storeExport}, context) =>
+        retainCompletedResultPublicationPayload(core.outputExportControl, owner, index,
+          publication.outputLimits, context, (handle, identity) => retain({infer: owner}, handle, identity),
+          signal, (_, result, limits) => storeExport(undefined, result, limits), resource));
     },
   });
 }

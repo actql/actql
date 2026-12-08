@@ -58,6 +58,7 @@ test "checked Infer Result exports keep independent Invocation and output custod
   ).unwrap()
   let first = start_result_publication(binding, 0, publication_result_limits()).unwrap()
   let second = start_result_publication(binding, 0, publication_result_limits()).unwrap()
+  let invocation = invocation_binding_invocation(binding).unwrap()
   assert_true(release_invocation_binding(binding))
   assert_true(!cleanup(active).unwrap())
   assert_true(!cleanup_observation_issuance(issued).unwrap())
@@ -94,6 +95,22 @@ test "checked Infer Result exports keep independent Invocation and output custod
     assert_true(
       physical_equal(finish_result_publication(publication).unwrap(), exported),
     )
+    assert_true(
+      result_publication_matches_export(
+        publication,
+        exported,
+        bound.definition,
+        invocation,
+      ),
+    )
+    assert_false(
+      result_publication_matches_export(
+        publication,
+        exported,
+        bound.definition,
+        bound.definition,
+      ),
+    )
     let mut wire = ""
     while exported.next().unwrap() is Some(chunk) {
       wire += chunk
@@ -103,7 +120,24 @@ test "checked Infer Result exports keep independent Invocation and output custod
       wire, "[{\"id\":\"a\",\"outcome\":\"failed:timeout\",\"value\":null}]",
     )
   }
+  let exported = finish_result_publication(first).unwrap()
+  assert_false(
+    result_publication_matches_export(
+      second,
+      exported,
+      bound.definition,
+      invocation,
+    ),
+  )
   assert_true(release_result_publication(first))
+  assert_false(
+    result_publication_matches_export(
+      first,
+      exported,
+      bound.definition,
+      invocation,
+    ),
+  )
   assert_true(!release_result_publication(first))
   assert_true(result_publication_selection(first) is None)
   assert_true(result_publication_selection(second) is Some(_))

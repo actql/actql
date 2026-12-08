@@ -3,7 +3,8 @@ import {createHash, randomBytes} from 'node:crypto';
 import {bindNodeValuesPublicationCommit} from './client-values-publication-commit.mjs';
 import type {SealedNodeValuesPayload} from './client-values-payload-storage.mjs';
 import type {NodeValuesPublicationEvidence} from '../host-common/runtime-publication-validation-control.mjs';
-import {captureCompletedEffectFreePublicationEvidence} from '../host-common/completed-run-publication.mjs';
+import {captureCompletedEffectFreePublicationEvidence, type publishCompletedEffectFreeRun}
+  from '../host-common/completed-run-publication.mjs';
 import type {prepareCompletedEffectFreeRunPublication} from '../host-common/run-publication-preflight.mjs';
 import {runtimeField, runtimeIsError} from '../host-common/compiler-binding.generated.mjs';
 import {encodeJournalWord64} from '../host-common/runtime-result-delivery-control.mjs';
@@ -97,7 +98,8 @@ type PayloadRequestArguments = [
   accept: (material: string, body: Uint8Array, bytes: number, bodyLimit: number,
     fileName: string, digest: string, namespace: string) => boolean,
 ];
-type ResultPayloadSource = Readonly<{host: object}> | Readonly<{selection: object; generation: object}>;
+type ResultPayloadSource = Readonly<{host: object}> | Readonly<{infer: object}> |
+  Readonly<{selection: object; generation: object}>;
 type ResultPayload = Readonly<{
   source: ResultPayloadSource;
   output: object;
@@ -124,6 +126,10 @@ type Execution<Original extends object> = Pick<StrategyExecution,
       ReturnType<RetainPublicationPayload<Retained>>, signal?: AbortSignal, resource?: unknown):
     ReturnType<typeof retainCompletedResultPublicationPayload<Retained>>;
 }>;
+export type CompleteNodeValuesPublication = (
+  plan: Omit<Parameters<typeof publishCompletedEffectFreeRun>[0], 'execution' | 'store' | 'control' | 'signal'>,
+  execution: Execution<ResultPayloadSource>, signal?: AbortSignal,
+) => Promise<unknown>;
 type FullPublicationControl = ReturnType<typeof runtimeCore>['publicationControl'];
 
 function capturedContract(value: unknown): ReturnType<FullPublicationControl['inspectNodeValuesSealedBinding']> {
@@ -152,6 +158,7 @@ type Runtime = Readonly<{
   clientCheckNodeValuesPublication(publisher: object, request: object, attempt: object, authority: string,
     stage: Stage, index?: object): unknown;
   clientPrepareNodeValuesResultPayload(host: object, ...args: PayloadRequestArguments): unknown;
+  clientPrepareNodeInferResultPayload(original: object, ...args: PayloadRequestArguments): unknown;
   clientPrepareNodeSerializedResultPayload(selection: object, generation: object, ...args: PayloadRequestArguments): unknown;
   clientWithNodeValuesStoredPublication(saved: object, installation: SelectedNodeJournalInstallation,
     store: object, namespace: string, observedAuthority: string, words: readonly number[],
@@ -428,6 +435,8 @@ export function bindNodeValuesPublicationInstallation(
                   }];
                 const value = 'host' in source
                   ? checked(runtime.clientPrepareNodeValuesResultPayload(source.host, ...args))
+                  : 'infer' in source
+                  ? checked(runtime.clientPrepareNodeInferResultPayload(source.infer, ...args))
                   : control.withNodeContentGenerationOriginal(source.generation, generation => {
                     return checked(runtime.clientPrepareNodeSerializedResultPayload(
                       source.selection, generation, ...args)) as object & Readonly<{then?: never}>;

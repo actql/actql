@@ -10,6 +10,7 @@ import {openNodeInferCaptureCustody} from './infer-capture-custody.mjs';
 import {inferTaskPublicationPlan} from './local-values-plan.mjs';
 import {preparePrivatePublicationHolding} from '../host-common/private-publication-holding.mjs';
 import {publishCompletedEffectFreeRun} from '../host-common/completed-run-publication.mjs';
+import type {CompleteNodeValuesPublication} from './client-values-publication-installation.mjs';
 import {projectInferEvidence} from './infer-evaluation-evidence.mjs';
 import {acquiredEffectContinuation} from './acquired-effect-continuation.mjs';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
@@ -163,6 +164,7 @@ type Options = Pick<ContinuationOpen, 'selectModelJournal'> & Readonly<{
   computeConfigurations: Readonly<Record<string, unknown>> & Readonly<{local?: object}>;
   originalPreparation?: Original; managedPublication?: PublicationInputs['managedPublication'];
   acceptedRetention?: PublicationInputs['acceptedRetention'];
+  completeModelPublication?: CompleteNodeValuesPublication;
 }>;
 
 export async function runInstalledComposedInfers({moon, control, preparedProgram, plan, selected,
@@ -170,7 +172,7 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
   submission, existingModel, modelClaim, selectModelJournal, assertCurrent = () => {},
   modelController, inferEvidence, checkpoints, prepareAcquisition, prepareRetainedCaptureAcquisition, sourceAccessFor, sourceAdapterFor, namespaceId, authorityScopeCid,
   storeAuthorityCid, now, faultInjection, registry, values, fragment, ordered, computeConfigurations,
-  originalPreparation, managedPublication, acceptedRetention}: Options) {
+  originalPreparation, managedPublication, acceptedRetention, completeModelPublication}: Options) {
   if (modelController === undefined) {
     throw new Error('InstalledComposedInferInputUnavailable');
   }
@@ -726,8 +728,21 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
   signal.throwIfAborted();
   // The completed strategy's checked publication inventory is required by
   // the existing publication admission (validateOptions).
-  await publishCompletedEffectFreeRun({...publication.plan, execution: execution as Execution & Completion['execution'],
-    store, control, signal});
+  if (completeModelPublication === undefined) {
+    await publishCompletedEffectFreeRun({...publication.plan, execution: execution as Execution & Completion['execution'],
+      store, control, signal});
+  } else {
+    const completed = execution;
+    await completeModelPublication(publication.plan, {
+      status: completed.status,
+      resultInventory: completed.resultInventory,
+      publicationInventory: completed.publicationInventory,
+      retainPublicationResult(index, request, retain, signal, resource) {
+        return completed.retainPublicationResult(index, request,
+          (host, ...args) => retain({host}, ...args), signal, resource);
+      },
+    }, signal);
+  }
   for (const child of children) {
     await projectInferEvidence({configuration: inferEvidence, moon, control, preparedProgram, plan,
       selected: child.selection, operation: child.operation!, captureOwner: child.capture!,

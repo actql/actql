@@ -20,6 +20,7 @@ import {selectedInferOriginalCurrentStateCodec,
 // Installed Infer caller contracts. Keep public-input wires and generated Core
 // handles opaque at the physical ports until their original producer checks them.
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
+import type {CompleteNodeValuesPublication} from './client-values-publication-installation.mjs';
 import type {selectRestoredInferOccurrence} from './local-model-content-publication.mjs';
 import type {installNodeContentRun} from './installed-content-run.mjs';
 import type {createInferOriginalReadControls} from '../host-common/runtime-infer-original-read-control.mjs';
@@ -196,6 +197,7 @@ type RunInput = Pick<Composed, 'principalId' | 'signal' |
   preparedProgram: Generate['preparedProgram']; store: Store;
   retainExecution(owner: Releasable): void;
   plan: Plan; acquiredInfer?: Acquired; acquiredContent?: Content; beginPhysicalWork?(): void;
+  completeModelPublication?: CompleteNodeValuesPublication;
   assertCurrent?(site?: 'begin-model-journal-cut' | 'end-model-journal-cut'): void;
   originalPreparation?: OfferedOriginal; preparationHolder?: unknown;
 }>;
@@ -222,7 +224,7 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
   const control = core.publicationControl;
   const run = async ({preparedProgram, plan, store, principalId, signal,
     retainExecution, acquiredInfer, acquiredContent, replay = false, beginPhysicalWork = () => {},
-    submission, existingModel, modelClaim, selectModelJournal, assertCurrent, originalPreparation, preparationHolder}: RunInput): RunResult => {
+    submission, existingModel, modelClaim, selectModelJournal, completeModelPublication, assertCurrent, originalPreparation, preparationHolder}: RunInput): RunResult => {
     const selected = selections.get(preparedProgram);
     if (selected === undefined || selected.graph !== plan.inferGraph) {
       throw new Error('InstalledInferSelectionMissing');
@@ -242,7 +244,8 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
       const model = prepareOriginalModelRun(preparedProgram, plan, selected);
       const original = sourceFreeModelsPreparation(moon, control, preparedProgram, plan, selected, model as ModelGroup & SourceLedgers, acquiredInfer, preparationHolder);
       return runInstalledComposedInfers({moon, control, preparedProgram, plan, selected,
-        store, principalId, signal, retainExecution, acquiredInfer, replay, beginPhysicalWork, submission, ...journalSelection,
+        store, principalId, signal, retainExecution, acquiredInfer, replay, beginPhysicalWork, submission,
+        completeModelPublication, ...journalSelection,
         existingModel, modelClaim, assertCurrent, modelController, inferEvidence, checkpoints,
         prepareAcquisition, sourceAccessFor, sourceAdapterFor, namespaceId, authorityScopeCid, storeAuthorityCid,
         now, faultInjection, registry, values, fragment, ordered, computeConfigurations,
@@ -294,7 +297,8 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
       } else {
         return runInstalledComposedInfers({moon, control, preparedProgram, plan,
           selected: {components: [selected as ModelSelection]}, store, principalId, signal, retainExecution,
-          acquiredInfer, replay, beginPhysicalWork, submission, existingModel, modelClaim, assertCurrent, ...journalSelection,
+          acquiredInfer, replay, beginPhysicalWork, submission, existingModel, modelClaim, assertCurrent,
+          completeModelPublication, ...journalSelection,
           modelController, inferEvidence, checkpoints, prepareAcquisition, sourceAccessFor, sourceAdapterFor,
           namespaceId, authorityScopeCid, storeAuthorityCid, now, faultInjection,
           registry, values, fragment, ordered, computeConfigurations, originalPreparation: originalPreparation as Original,
@@ -322,7 +326,8 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
         return runInstalledComposedInfers({moon, control, preparedProgram, plan,
           selected: selected.components === undefined ? {...selected, components: [selected]} : selected,
           store, principalId, signal, retainExecution, acquiredInfer, replay, beginPhysicalWork, submission,
-          existingModel, modelClaim, assertCurrent, modelController, inferEvidence, checkpoints, ...journalSelection,
+          existingModel, modelClaim, assertCurrent, modelController, inferEvidence, checkpoints,
+          completeModelPublication, ...journalSelection,
           prepareAcquisition, prepareRetainedCaptureAcquisition, sourceAccessFor, sourceAdapterFor, namespaceId, authorityScopeCid, storeAuthorityCid,
           now, faultInjection, registry, values, fragment, ordered, computeConfigurations,
           originalPreparation: restoredRequestModel});
@@ -903,7 +908,8 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
         retainExecution(value) {
           if (composedExecution !== undefined) throw new TypeError('InstalledComposedInferAlreadyRetained');
           composedExecution = value;
-        }, acquiredInfer, replay, beginPhysicalWork, submission, existingModel, modelClaim, ...journalSelection,
+        }, acquiredInfer, replay, beginPhysicalWork, submission, existingModel, modelClaim,
+        completeModelPublication, ...journalSelection,
         assertCurrent: () => {assertCurrent?.(); assertOriginalRuntime();}, modelController,
         inferEvidence, checkpoints, prepareAcquisition, sourceAccessFor, sourceAdapterFor,
         namespaceId, authorityScopeCid, storeAuthorityCid, now, faultInjection,
@@ -1071,7 +1077,12 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
     signal.throwIfAborted();
     const execution = inferPublicationExecution({moon, core, operation: operation!,
       binding: publication!.binding, compiled: plan.compiled, preparedProgram});
-    await publishCompletedEffectFreeRun({...publication!.plan, execution: execution as typeof execution & Complete['execution'], store, control, signal});
+    if (completeModelPublication === undefined) {
+      await publishCompletedEffectFreeRun({...publication!.plan,
+        execution: execution as typeof execution & Complete['execution'], store, control, signal});
+    } else {
+      await completeModelPublication(publication!.plan, execution, signal);
+    }
     await projectInferEvidence({configuration: inferEvidence, moon, control, preparedProgram,
       plan, selected: selected as ModelSelection, operation: operation!, captureOwner, continuation, authorityScopeCid,
       usageCurrent: assertOriginalRuntime,
