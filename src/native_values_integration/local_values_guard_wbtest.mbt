@@ -157,9 +157,11 @@ test "guarded Local Values refuses loss of the fence before finalized output is 
     assert_false(@strategy.captured_task_completed(run, 0))
     assert_true(
       @client_local_host.retry_local_values_execution_failure_cleanup(failure),
+      msg=denied_at.to_string(),
     )
     assert_true(
       @client_local_host.retry_local_values_execution_failure_cleanup(failure),
+      msg=denied_at.to_string(),
     )
     assert_eq(
       @resources.ledger_usage(@strategy.captured_dag_ledger(run)).held_bytes,

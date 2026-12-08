@@ -113,14 +113,19 @@ fn reject_local_values_operations(
   run : @strategy.CapturedDAG,
   operations : @local_driver.LocalManagedDispatchOperations[Int32],
   issue : LocalValuesExecutionIssue,
+  settled~ : Bool = false,
 ) -> LocalValuesExecutionFailure {
   (operations.close)()
   stop_local_values_run(run)
+  let settled = Ref(settled)
   let cleanup = fn() {
-    match (operations.settle)() {
-      Err(_) => false
-      Ok(_) => (operations.cleanup_refresh)()
+    if !settled.val {
+      match (operations.settle)() {
+        Err(_) => return false
+        Ok(_) => settled.val = true
+      }
     }
+    (operations.cleanup_refresh)()
   }
   let cleaned = cleanup()
   { issue, cleanup, cleaned, }
@@ -292,14 +297,23 @@ pub fn execute_source_free_values_guarded(
   }
   if !require_current() {
     available.val = false
-    return Err(reject_local_values_operations(run, operations, Fenced))
+    return Err(
+      reject_local_values_operations(run, operations, Fenced, settled=true),
+    )
   }
   let completed = match
     (operations.complete)(0, operations.storage_bytes, fn() { available.val }) {
     Ok(value) => value
     Err(issue) => {
       available.val = false
-      return Err(reject_local_values_operations(run, operations, Driver(issue)))
+      return Err(
+        reject_local_values_operations(
+          run,
+          operations,
+          Driver(issue),
+          settled=true,
+        ),
+      )
     }
   }
   let execution : LocalValuesExecution = {
