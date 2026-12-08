@@ -149,7 +149,7 @@ fn GitHubRead::request(
       verb: Post,
       path: "/graphql",
       headers: @catalog.request_headers(),
-      response_headers: @catalog.response_headers,
+      response_headers: acquisition_response_headers,
       body: @utf8.encode(body),
       max_request_bytes: self.limits.max_request_bytes,
       max_response_bytes: self.limits.max_bytes,

@@ -98,22 +98,22 @@ const successes = [
     rows: [{node_id: 'I_ALPHA', comment: 'alpha forward'}],
     result: [{node_id: 'I_ALPHA', comment: 'alpha forward'}],
     variables: {subjectId: 'I_ALPHA', body: 'alpha forward'},
-    comment: {subjectId: 'I_ALPHA', body: 'alpha forward', databaseId: 1000}},
+    comment: {subjectId: 'I_ALPHA', body: 'alpha forward', fullDatabaseId: '1000'}},
   {nonce: 'forward-beta', selected: 1, order: [0, 1],
     rows: [{node_id: 'I_BETA', comment: 'beta forward'}],
     result: [{node_id: 'I_BETA', comment: 'beta forward'}],
     variables: {subjectId: 'I_BETA', body: 'beta forward'},
-    comment: {subjectId: 'I_BETA', body: 'beta forward', databaseId: 1000}},
+    comment: {subjectId: 'I_BETA', body: 'beta forward', fullDatabaseId: '1000'}},
   {nonce: 'reverse-alpha', selected: 0, order: [1, 0],
     rows: [{node_id: 'I_ALPHA', comment: 'alpha reverse'}],
     result: [{node_id: 'I_ALPHA', comment: 'alpha reverse'}],
     variables: {subjectId: 'I_ALPHA', body: 'alpha reverse'},
-    comment: {subjectId: 'I_ALPHA', body: 'alpha reverse', databaseId: 1001}},
+    comment: {subjectId: 'I_ALPHA', body: 'alpha reverse', fullDatabaseId: '1001'}},
   {nonce: 'reverse-beta', selected: 1, order: [1, 0],
     rows: [{node_id: 'I_BETA', comment: 'beta reverse'}],
     result: [{node_id: 'I_BETA', comment: 'beta reverse'}],
     variables: {subjectId: 'I_BETA', body: 'beta reverse'},
-    comment: {subjectId: 'I_BETA', body: 'beta reverse', databaseId: 1001}},
+    comment: {subjectId: 'I_BETA', body: 'beta reverse', fullDatabaseId: '1001'}},
 ];
 
 function providerState(provider: Provider) {
@@ -122,7 +122,7 @@ function providerState(provider: Provider) {
     issues: []}]]), names: new Map([[`fixture/${provider.name}`,
     provider.repositoryId]]), subjects: new Map([[provider.subjectId, {
     type: 'Issue', repository: provider.repositoryId, number: provider.number}]]),
-  comments: [] as (CommentVariables & {databaseId: number})[]};
+  comments: [] as (CommentVariables & {fullDatabaseId: string})[]};
 }
 
 // The Common DispatchKey adds exactly one marker to the physical request.
@@ -130,7 +130,7 @@ function providerState(provider: Provider) {
 // the exact marked body that was sent. Shared route tests bind the marker CID
 // to its original DispatchKey; this fixture checks content and occurrence use.
 function assertCommentTransmission(installation: Installation, offset: number,
-  variables: CommentVariables, comment: CommentVariables & {databaseId: number}, markers: Set<string>) {
+  variables: CommentVariables, comment: CommentVariables & {fullDatabaseId: string}, markers: Set<string>) {
   const sent = commentSends(installation.api).slice(offset).map(request => request.variables);
   assert.equal(sent.length, 1, 'one physical comment per original occurrence');
   const marker = /\n\n<!-- actql:effect:(sha256:[0-9a-f]{64}) -->$/u.exec(sent[0].body);
@@ -532,7 +532,7 @@ export async function runInstalledEffectInventoryAcceptance({connect,
     assertCommentTransmission(installations[1], betaSends,
       {subjectId: 'I_BETA', body: 'beta lost reply'},
       {subjectId: 'I_BETA', body: 'beta lost reply',
-        databaseId: profile === 'observability' ? 1000 : 1002}, commentMarkers);
+        fullDatabaseId: profile === 'observability' ? '1000' : '1002'}, commentMarkers);
     assert.equal(installations[1].api.remainingFaults(), 0);
     await lost.host.close();
     const betaAfterLost = observation(1);
@@ -559,7 +559,7 @@ export async function runInstalledEffectInventoryAcceptance({connect,
         [{node_id: 'I_ALPHA', comment: 'alpha singular'}]);
       assertCommentTransmission(installations[0], singularSends,
         {subjectId: 'I_ALPHA', body: 'alpha singular'},
-        {subjectId: 'I_ALPHA', body: 'alpha singular', databaseId: 1002}, commentMarkers);
+        {subjectId: 'I_ALPHA', body: 'alpha singular', fullDatabaseId: '1002'}, commentMarkers);
       await singular.host.close();
       assert.deepEqual(observation(1), betaBeforeSingular);
     }

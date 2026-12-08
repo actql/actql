@@ -140,6 +140,7 @@ MOONBIT_FFI_EXPORT int64_t actql_bootstrap_domain_growth_scalar(
 
 MOONBIT_FFI_EXPORT int32_t actql_bootstrap_acquire_domain_growth(
     actql_bootstrap_backing *root, actql_bootstrap_domain *domain, int64_t serial) {
+    observe_physical_growth();
     if (!bootstrap_growth_original(root, domain) || serial <= 0) return ACTQL_OWNED_INVALID;
     return actql_native_owned_acquire_domain_growth(domain->lease, (uint64_t)serial);
 }

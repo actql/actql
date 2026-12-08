@@ -24,6 +24,29 @@ pub fn native_client_submission_request_id(
 }
 
 ///|
+pub fn check_native_client_submission_journal_capacity(
+  prepared : NativeClientPreparation,
+  reference : NativeClientSubmissionReference,
+  intent : @host.ClientSubmittedIntent,
+) -> Result[Unit, @host.ClientJournalEncodingIssue] {
+  match prepared {
+    Computation(prepared) =>
+      @host.check_client_submission_journal_capacity(
+        prepared,
+        reference.original,
+        intent,
+        node_status=false,
+      )
+    EffectComputation(prepared) =>
+      @host.check_client_effect_submission_journal_capacity(
+        prepared,
+        reference.original,
+        intent,
+      )
+  }
+}
+
+///|
 fn native_submission_reference_record(
   value : @host.ClientSubmissionReferenceRecord,
 ) -> NativeClientSubmissionReference {

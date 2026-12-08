@@ -17,6 +17,7 @@
     ]
   },
   "acquisition": {
+    "moonbitPackage": "read",
     "node": {
       "profileVersion": "actql-installed-github-source/0.1",
       "module": "adapters/connectors/github/host/installed-github-source.mjs",

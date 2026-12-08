@@ -8,7 +8,7 @@ pub fn comment_effect_outcome(status : Int32, outcome : CommentOutcome) -> Json 
         "kind": "provider-response",
         "providerEvidence": {
           "kind": "CreatedComment",
-          "comment_id": Json::number(id.to_double()),
+          "comment_id": Json(id.to_string()),
           "node_id": Json(node_id),
         },
       }

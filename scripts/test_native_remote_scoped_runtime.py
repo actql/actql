@@ -1,4 +1,4 @@
-"""Composition checks only; no compiler, runtime, allocation or capacity grant."""
+"""Native command composition and ordinary CLI memory custody checks."""
 import importlib.util
 from pathlib import Path
 import shlex
@@ -19,6 +19,22 @@ from concurrent.futures import ThreadPoolExecutor
 SPEC = importlib.util.spec_from_file_location('remote_build', Path(__file__).with_name('produce-native-remote-scoped-runtime.py'))
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
+
+
+class OrdinaryCommandMemory(unittest.TestCase):
+    def test_currentness_bounds_and_original_retirement(self):
+        root = Path(__file__).resolve().parents[1]
+        fixture = root / 'scripts/fixtures/native_command_memory.c'
+        implementation = root / 'src/platform_native/host_bootstrap'
+        for profile_flags in ([], ['-DACTQL_NATIVE_LINUX_STOCK_FILE_SLOTS=170',
+                                  '-DACTQL_BUNDLE_STOCK_FILE_CONTROL_BYTES=4096']):
+            with self.subTest(profile_flags=profile_flags), tempfile.TemporaryDirectory() as directory:
+                executable = Path(directory) / 'native-command-memory'
+                subprocess.run([os.environ.get('CC', 'cc'), '-std=c11', '-O2', '-Wall', '-Wextra',
+                                '-Werror', '-D_POSIX_C_SOURCE=200809L', '-pthread', *profile_flags,
+                                '-I', str(implementation), str(fixture), '-o', str(executable)],
+                               check=True, timeout=60)
+                subprocess.run([str(executable)], check=True, timeout=10)
 
 
 class RemoteScopedComposition(unittest.TestCase):
@@ -62,6 +78,18 @@ class RemoteScopedComposition(unittest.TestCase):
             with self.subTest(commands=len(commands)), self.assertRaisesRegex(ValueError, 'Resident initial-control entrance'):
                 self.plan(commands)
 
+    def test_original_commands_cannot_choose_cli_memory_for_a_resident_provider(self):
+        commands = [step.copy() for step in self.commands]
+        bootstrap = next(step for step in commands
+                         if './src/platform_native/host_bootstrap/bootstrap_stub.c' in step)
+        for selection in ('-DACTQL_NATIVE_COMMAND_STANDARD_MEMORY=1', '-UACTQL_NATIVE_COMMAND_STANDARD_MEMORY'):
+            with self.subTest(selection=selection), self.assertRaisesRegex(ValueError, 'selected by the producer'):
+                bootstrap.append(selection)
+                try:
+                    self.plan(commands)
+                finally:
+                    bootstrap.pop()
+
     def test_resident_recipe_requires_a_frozen_source_and_owned_header(self):
         output = '\n'.join(shlex.join(c) for c in self.commands)
         for source, header in ((None, self.header), ('not-a-source', self.header),
@@ -102,7 +130,7 @@ class RemoteScopedComposition(unittest.TestCase):
         self.assertEqual(planned[-1][:-len(exports)][-2:],
                          [str(self.home / 'lib/libmoonbitrun.o'), '-lm'])
 
-    def test_local_compiles_the_toolchain_runtime_and_keeps_the_provider_in_ffi(self):
+    def test_local_uses_standard_runtime_and_memory_in_ffi(self):
         commands = [[arg.replace('native_remote_resident_site', 'native_client')
                      .replace('native_client/initial_control_stub.c', 'native_client/stdout_stub.c')
                      for arg in step] for step in self.commands]
@@ -127,8 +155,9 @@ class RemoteScopedComposition(unittest.TestCase):
                     self.assertNotIn('-I' + str(self.stage), step)
                     self.assertFalse(any(arg.startswith(str(self.stage) + '/') and arg.endswith('.c')
                                          for arg in step))
-                provider = [step for step in selected
-                            if any(arg.startswith('-DACTQL_SCOPED_READ_PROVIDER=') for arg in step)]
+                for step in selected:
+                    self.assertFalse(any(arg.startswith('-DACTQL_SCOPED_READ_PROVIDER=') for arg in step))
+                provider = [step for step in selected if '-DACTQL_NATIVE_COMMAND_STANDARD_MEMORY' in step]
                 self.assertEqual(len(provider), 1)
                 self.assertIn('./src/platform_native/host_bootstrap/bootstrap_stub.c', provider[0])
                 self.assertIn('-I' + str(self.stage / 'provider-include'), provider[0])

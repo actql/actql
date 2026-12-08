@@ -8,13 +8,14 @@ import {createInstalledRowEffectDriverControls} from './installed-row-effect-dri
 import {createInstalledRowEffectReadDecision} from './installed-row-effect-authorization.mjs';
 import {parse} from 'acorn';
 import * as providerMoon from '../../_build/js/release/build/connectors/github/host_node/host_node.js';
-import {clientStartEffectResponseConfirmation, clientRecoverEffectResponseProjection,
-  clientContinueEffectResponseRecovery}
+import {clientCredentialHttpObserveResponseHeaders, clientStartEffectResponseConfirmation,
+  clientRecoverEffectResponseProjection, clientContinueEffectResponseRecovery}
   from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {commentWrite} from '../connectors/github/host/github-effect-ports.mjs';
 import {captureInstalledStandardCreateLimits, prepareInstalledEffectControlConstruction} from './installed-effect-plan.mjs';
 import {createInstalledRowEffect} from './installed-row-effect.mjs';
 import {deriveInstalledRowWrite} from './installed-row-effect-standard-write.mjs';
+import {fixtureHttpCredential, fixtureHttpRuntime, fixtureHttpValidation} from '../host-common/fixtures/credential-http.fixture.mjs';
 import {createInstalledRowEffectPhysicalRoute} from './installed-row-effect-physical-route.mjs';
 import {createInstalledRowEffectRecovery} from './installed-row-effect-recovery.mjs';
 
@@ -44,7 +45,7 @@ const limits = captureInstalledStandardCreateLimits(providerMoon);
 const repository = {nodeId: 'R_original', databaseId: 13, nameWithOwner: 'o/r'};
 const value = {subject_id: 'I_original', body: ' e\u0301\r\n東京 '};
 const member = {memberIndex: 0, kind: 'create', resource: 'issue_comments', mapping: Object.freeze({})};
-const evidence = Object.freeze({kind: 'CreatedComment', comment_id: 7, node_id: 'IC_original'});
+const evidence = Object.freeze({kind: 'CreatedComment', comment_id: '7', node_id: 'IC_original'});
 const pending = Object.freeze({kind: 'provider-response', providerEvidence: evidence});
 function originalWrite() {
   return commentWrite(providerMoon, 'https://api.github.test', repository, limits, tag);
@@ -72,7 +73,7 @@ function fixture(options = {}) {
   const writeAuthorization = Object.freeze({useId: 'write authorization', grant: Object.freeze({}),
     scope: Object.freeze({operation: writeOperation, resourceOrigin: 'https://api.github.test'})});
   const credentialOriginal = Object.freeze({});
-  const credential = Object.freeze({credentialOriginal});
+  const credential = Object.freeze({...fixtureHttpCredential, credentialOriginal});
   const write = originalWrite();
   if (options.body) write.confirmation.body = options.body(write.confirmation.body);
   if (options.project) write.confirmation.project = options.project;
@@ -94,11 +95,12 @@ function fixture(options = {}) {
     assert.equal(request.method, 'POST'); assert.equal(request.path, '/graphql');
     const body = JSON.parse(request.body);
     assert.match(body.query, /^query ActqlConfirmComment/u); assert.deepEqual(body.variables, {id: 'IC_original'});
+    assert.match(body.query, /\bfullDatabaseId\b/u);
     readCalls.push(facts); events.push('read');
     if (options.read) return options.read(facts, originalRequest);
     return {accepted: true, useCid: tag, statusCode: 200, body: readReply(originalRequest), headers: []};
   }
-  const {driver, construction} = deriveInstalledRowWrite(write, 'github');
+  const {driver, construction} = deriveInstalledRowWrite(write, 'github', fixtureHttpValidation);
   const logical = driver.prepareRequest({member, value});
   const originalRequest = driver.finalizeRequest({request: logical.request, requestTag: tag}).request;
   const plan = recipe(), responseConfirmation = capture(driver, plan);
@@ -156,7 +158,7 @@ function fixture(options = {}) {
     }};
 }
 function readReply(request) {
-  return Buffer.from(JSON.stringify({data: {node: {__typename: 'IssueComment', id: 'IC_original', databaseId: 7,
+  return Buffer.from(JSON.stringify({data: {node: {__typename: 'IssueComment', id: 'IC_original', fullDatabaseId: '7',
     body: JSON.parse(request.body).variables.body, issue: {__typename: 'Issue', id: value.subject_id},
     repository: {__typename: 'Repository', id: repository.nodeId, databaseId: repository.databaseId, nameWithOwner: repository.nameWithOwner}}}}));
 }
@@ -262,7 +264,7 @@ test('actual invalid asynchronous pure projector remains joined and cannot produ
 function cold(h, {outcome, commitError, callSignal} = {}) {
   const claim = {}, preview = {}, events = [], ownedClaim = Object.freeze({});
   const response = Buffer.from(JSON.stringify({data: {addComment: {
-    commentEdge: {node: {id: 'IC_original', databaseId: 7}}, subject: {__typename: 'Issue', id: value.subject_id}}}}));
+    commentEdge: {node: {id: 'IC_original', fullDatabaseId: '7'}}, subject: {__typename: 'Issue', id: value.subject_id}}}}));
   const stored = {credentialUseCid: tag, statusCode: 200, responseBytes: response};
   const entry = {request: h.originalRequest, requestCid: h.originalRequest.requestCid};
   const moon = {clientStartEffectResponseConfirmation, clientRecoverEffectResponseProjection,
@@ -343,7 +345,7 @@ test('actual cold confirmation uses the current apply caller AbortSignal instead
 
 test('actual fresh dispatch stores the original mutation response before independently confirming and settling the same claim', async () => {
   const originalResponse = Buffer.from(JSON.stringify({data: {addComment: {
-    commentEdge: {node: {id: 'IC_original', databaseId: 7}}, subject: {__typename: 'Issue', id: value.subject_id}}}}));
+    commentEdge: {node: {id: 'IC_original', fullDatabaseId: '7'}}, subject: {__typename: 'Issue', id: value.subject_id}}}}));
   const h = fixture({mutation: () => ({accepted: true, useCid: tag, statusCode: 200, body: originalResponse, headers: []})});
   const claim = Object.freeze({scope: {}, locator: {}, key: {}, basis: {},
     intentFingerprintCid: tag, canonicalRequestCid: h.originalRequest.requestCid});
@@ -413,7 +415,8 @@ test('actual installer rejects an unpriced confirmation even without marker fina
   write.request = () => assert.fail('No provider constructor before missing read-phase backing refusal');
   const unused = () => assert.fail('No grant/authorization before missing read-phase backing refusal');
   await assert.rejects(createInstalledRowEffect({
-    moon: {}, write, connectorId: 'github-fixture', connectorRegistration: 'github', connectorRevision: 'github/0.1',
+    moon: {...fixtureHttpRuntime, clientCredentialHttpObserveResponseHeaders}, write,
+    connectorId: 'github-fixture', connectorRegistration: 'github', connectorRevision: 'github/0.1',
     connection: 'original connection', environmentWire: '{}', runtimeBundleCid: tag, bindingCid: tag,
     ledgerRoot: 'must-not-open-ledger', site: {issueEffectGrant: unused, issueReadGrant: unused},
     authorization: {authorize: unused},

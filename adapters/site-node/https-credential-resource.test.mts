@@ -1618,6 +1618,21 @@ test('Run binding current fence refuses response disclosure after the final awai
   assert.equal(closeHttpsCredentialBinding(f.binding), 'closed');
 });
 
+test('a callback error code cannot turn an original HTTP attempt into a definite rejection', async t => {
+  const setup = await fixture(t, {retain: true});
+  const f = fencedRun(setup, scope(setup.origin), () => {});
+  const cause = Object.assign(new Error('same code from the Host callback'),
+    {code: 'RemoteCredentialResourceRejected'});
+  let observations = 0;
+  const observe = async () => { if (++observations === 3) throw cause; };
+  await assert.rejects(f.invoke('response-refused-by-host', observe), error => error === cause);
+  await assert.rejects(f.invoke('no-second-send', observe), error => error === cause);
+  assert.equal(observations, 3);
+  assert.equal(setup.requests(), 1);
+  assert.deepEqual(setup.journal.recover().map(row => row.outcome), ['unknown']);
+  assert.equal(closeHttpsCredentialBinding(f.binding), 'closed');
+});
+
 test('Run binding current fence keeps original Journal authorization after the response await', async t => {
   const setup = await fixture(t, {retain: true});
   const f = fencedRun(setup, scope(setup.origin), () => {});

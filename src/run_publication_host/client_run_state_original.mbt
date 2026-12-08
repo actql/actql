@@ -143,16 +143,27 @@ fn encode_client_run_state_original(
   status : @publication.RunOutcomeStatus,
   locator~ : ClientRunStateModelLocator? = None,
 ) -> Result[ClientRunStateOriginal, ClientJournalDecodingIssue] {
+  encode_client_run_state_original_body(
+    @publication.publication_contract_identity(definition),
+    manifest.map(@publication.publication_contract_json),
+    state_wire,
+    locator,
+  ).map(wire => { manifest, status, state_wire, wire, })
+}
+
+///|
+fn encode_client_run_state_original_body(
+  definition_cid : String,
+  manifest_wire : String?,
+  state_wire : String,
+  locator : ClientRunStateModelLocator?,
+) -> Result[String, ClientJournalDecodingIssue] {
   try {
     let writer = @encode.writer(131072, 8, 1)
     @encode.begin_object(writer)
     @encode.key(writer, "manifest")
-    match manifest {
-      Some(manifest) =>
-        @encode.string_value(
-          writer,
-          @publication.publication_contract_json(manifest),
-        )
+    match manifest_wire {
+      Some(value) => @encode.string_value(writer, value)
       None => @encode.null_value(writer)
     }
     match locator {
@@ -171,12 +182,11 @@ fn encode_client_run_state_original(
       None => ()
     }
     @encode.key(writer, "run_definition_cid")
-    let definition_cid = @publication.publication_contract_identity(definition)
     @encode.string_value(writer, definition_cid)
     @encode.key(writer, "state")
     @encode.string_value(writer, state_wire)
     @encode.end_object(writer)
-    Ok({ manifest, status, state_wire, wire: @encode.finish(writer), })
+    Ok(@encode.finish(writer))
   } catch {
     _ => Err(CustodyLost)
   }

@@ -55,7 +55,9 @@ test "Native credential write uses exact checked bytes and does not resend after
     installed,
     fn(value) {
       stages.push(value.stage)
-      if value.stage == "claim" || value.stage == "send" {
+      if value.stage == "claim" ||
+        value.stage == "send" ||
+        value.stage == "http-return" {
         guard value.request is Some(exact) else { return false }
         if exact.verb != @http.Patch ||
           exact.path != operation.path ||
@@ -138,7 +140,8 @@ test "Native credential write uses exact checked bytes and does not resend after
     is Err(@http.DeadlineExpired),
   )
   let response = send(grant, @http.Patch, operation.path, body).unwrap()
-  assert_eq(guard_calls, 2)
+  assert_eq(guard_calls, 3)
+  assert_eq(stages, ["claim", "claim", "send", "http-return"])
   assert_eq(response.status, 200)
   assert_eq(response.body, b"{\"saved\":\"e\\u0301\\r\\n\"}")
   let original = @resource.query_native_credential_use(

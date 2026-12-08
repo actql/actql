@@ -1114,6 +1114,7 @@ verification: try {
     cert: await readFile(join(root, 'server.crt')),
     root,
     allowLocalEffectRejection: true,
+    allowCredentialReturn: true,
     allowEffectCreate: focus === undefined || focus === 'core-source' || focus === 'resident-review-write' ||
       focus === 'resident-review-regressions',
   });
@@ -1699,8 +1700,16 @@ verification: try {
           join(bearerServers.directory, 'control'),
         ACTQL_TEST_NATIVE_SALESFORCE_HTTP_URL: bearerServers.origin,
       } : {};
-    const signedCredentialFixtureEnvironment = packagePath === 'src/platform_native/credential_resource'
+    const credentialReturnRoot = packagePath === 'src/platform_native/credential_resource'
+      ? nativePackageStoreRoot(root) : undefined;
+    if (credentialReturnRoot !== undefined) {
+      await mkdir(join(credentialReturnRoot, 'preparation'), {mode: 0o700});
+      await mkdir(join(credentialReturnRoot, 'remote'), {mode: 0o700});
+    }
+    const signedCredentialFixtureEnvironment = credentialReturnRoot !== undefined
       ? {
+        ACTQL_TEST_NATIVE_PREPARATION_RETURN_URL: bearerServers.origin,
+        ACTQL_TEST_NATIVE_CREDENTIAL_RETURN_ROOT: credentialReturnRoot,
         ACTQL_TEST_NATIVE_CREDENTIAL_GRANT_BODY: credentialEnvelope.body,
         ACTQL_TEST_NATIVE_CREDENTIAL_GRANT_CID: credentialEnvelope.grantCid,
         ACTQL_TEST_NATIVE_CREDENTIAL_KEY_ID: credentialEnvelope.keyId,
@@ -1745,6 +1754,8 @@ verification: try {
       assert.deepEqual(durableUseRequests, [undefined, 'credential'],
         'Expected only the trusted-clock request and the original use, with no request on retry or revocation');
       console.log('native credential resource consumes one durable scoped use: 2 mTLS requests, no retry');
+      bearerServers.assertCredentialReturnRequests();
+      console.log('Native credential return: 2 Preparation GET and 4 Remote PATCH, no redirect follow or replay.');
     }
   }
   if (focus === 'http-packages') break verification;

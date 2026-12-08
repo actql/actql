@@ -346,6 +346,7 @@ fn retained_compute_case(
   provider~ : Bool = false,
   deny_provider~ : Bool = false,
   checkpoint_custody~ : Bool = false,
+  custody_probe? : Ref[(() -> Bool)?],
 ) -> Unit raise {
   guard resident_compute_prerequisites() is Some((library_path, root_path)) else {
     return
@@ -544,7 +545,12 @@ fn retained_compute_case(
     () => site,
     () => retained_compute_cid("c"),
     () => 1791504000000L,
-    (_, _) => true,
+    (_, _) => {
+      match custody_probe {
+        Some({ val: Some(check), }) => check()
+        _ => true
+      }
+    },
   )
   let request = @transfer.prepare_request(
     retained_compute_cid("c"),
@@ -1143,6 +1149,7 @@ fn retained_compute_case(
       site,
       output,
       stop_custodies,
+      custody_probe?,
     )
     assert_eq(acquisitions.val, 1)
     assert_eq(entries.val, 1)
@@ -1248,6 +1255,11 @@ test "retained Native consumer completes through Runtime claim evidence readers 
 ///|
 test "Effect retained consumer resumes from committed Transfer without Source IO" {
   retained_compute_case(false, effect=true)
+}
+
+///|
+test "Effect retained consumer stops after losing Source custody during payload append" {
+  retained_compute_case(false, effect=true, custody_probe=Ref(None))
 }
 
 ///|

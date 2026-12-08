@@ -525,6 +525,32 @@ pub fn NativeLocalJournalCapture::authority_scope_cid_in_original_read(
 }
 
 ///|
+/// Observe the same started work between chunks of an admitted operation.
+/// The caller already checked Account access. This only checks the original
+/// request, Run identity, and cancellation in the existing Journal Read.
+pub fn NativeLocalJournalCapture::require_effect_work_progress_in_original_read(
+  self : NativeLocalJournalCapture,
+  first : NativeClientWorkFirstStart,
+  request : @host.ClientRequestIdentity,
+  owner_current : () -> Bool,
+) -> Result[Result[Unit, NativeClientSourceWorkIssue], NativeLocalAdoptionIssue] {
+  match self.check_original_read_lifetime() {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  self.with_original_journal_queries((host, queries) => {
+    Ok(
+      first.require_current(
+        host.journal,
+        request,
+        owner_current,
+        reads=Some(queries.access()),
+      ),
+    )
+  })
+}
+
+///|
 /// Repeat the existing Account Owner decision against current original
 /// adoption material. Neither a scope CID nor this observation funds work.
 pub fn NativeLocalJournalCapture::authorize_in_original_read(

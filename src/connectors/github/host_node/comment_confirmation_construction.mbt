@@ -124,13 +124,13 @@ fn github_comment_confirmation_semantic_workspace(
     },
   ]
   if !saved_request {
-    // The checked Comment borrows two identifiers and owns one Int64.
-    // Its positive GraphQL Int takes at most ten UTF16 units as a String.
+    // Canonical decimal spellings are constructed for the original ID,
+    // the observed ID, and the confirmed result. Each uses at most 19 units.
     units.push({
       record_headers: 2L,
       reference_slots: 2L,
       scalar_words: 1L,
-      owned_utf16_units: 10L,
+      owned_utf16_units: 3L * @catalog.max_comment_database_id_units.to_int64(),
       owned_wire_bytes: 0L,
     })
   }

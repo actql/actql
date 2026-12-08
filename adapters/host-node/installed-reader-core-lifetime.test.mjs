@@ -4,7 +4,7 @@ import {pathToFileURL} from 'node:url';
 import test from 'node:test';
 import {checked} from '../host-common/runtime-result.mjs';
 import {ledgerUsageSnapshot} from '../host-common/runtime-core.mjs';
-import {createInstalledCredentialSourceReader} from './installed-credential-source-reader.mjs';
+import {createInstalledCredentialSourceReader} from './fixtures/installed-source-reader.fixture.mjs';
 import {createInstalledRowSource, rowSourceCheckEnvironment} from './installed-row-source.mjs';
 
 // One namespace per component. The explicit retained artifact override is

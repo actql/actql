@@ -1,6 +1,31 @@
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {existsSync, mkdtempSync, rmSync} from 'node:fs';
+import {join} from 'node:path';
 import test from 'node:test';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+import {registerCredentialHttpAdmission} from '../../../host-common/remote-credential-control.mjs';
 import {readGcsFileListing, GCS_FILE_LIST_OPERATION} from '../site/gcs-file-listing.mjs';
+
+const root = new URL('../../../../', import.meta.url);
+const commonArtifact = 'js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+async function loadCommon() {
+  const build = new URL('_build/', root);
+  const prepared = new URL(commonArtifact, build);
+  if (existsSync(prepared)) return import(prepared.href);
+  // This independent test also runs before the TypeScript cache check.
+  // Keep the cold build out of the compiler's inputs while preserving the
+  // generated runtime's relative imports from the repository root.
+  const scratch = mkdtempSync(fileURLToPath(new URL('.gcs-http-fixture-', root)));
+  try {
+    execFileSync('moon', ['build', '--target', 'js', '--release', '--frozen', '-j', '2',
+      '--target-dir', scratch, 'src/connectors_builtin_node'], {cwd: root, stdio: 'inherit'});
+    return await import(pathToFileURL(join(scratch, commonArtifact)).href);
+  } finally {
+    rmSync(scratch, {recursive: true, force: true});
+  }
+}
+const fixtureHttpControl = registerCredentialHttpAdmission(Object.freeze({}), await loadCommon());
 
 type ListingOptions = Parameters<typeof readGcsFileListing>[0];
 type Mutable<T> = {-readonly [Key in keyof T]: T[Key]};
@@ -14,7 +39,7 @@ type Call = {
 type Reply = {accepted: boolean; statusCode: number; headers: string[][]; body: Buffer};
 type Options = Omit<Mutable<ListingOptions>, 'target' | 'limits' | 'credential' | 'listing' | 'chargePage' | 'callResource'> & {
   target: Mutable<ListingOptions['target']>; limits: Mutable<ListingOptions['limits']>;
-  credential: {journal: Record<string, boolean>}; listing: Mutable<ListingOptions['listing']>;
+  credential: {control?: object; journal: Record<string, boolean>}; listing: Mutable<ListingOptions['listing']>;
   chargePage(bytes: Buffer): Ticket; callResource(call: Call): Promise<Reply>;
 };
 type ListingEnvelope = {items: {name: string; path: string; resource: unknown}[]};
@@ -37,7 +62,7 @@ function fixture(pages: readonly unknown[] = [
     tokens: [] as (string | undefined)[], events: [] as string[]};
   const options: Options = {target: {bucket: 'actql-fixture', prefix: 'test/'},
     limits: {maxPageBytes: 4096, maxPageItems: 3, maxRequestBytes: 4096, maxTimeMs: 1000},
-    credential: {journal: {fixture: true}},
+    credential: {control: fixtureHttpControl, journal: {fixture: true}},
     listing: {
       beginRequest: async token => { state.tokens.push(token); state.events.push('begin'); },
       consumePage: async (body, {charge}) => {

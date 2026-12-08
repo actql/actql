@@ -168,6 +168,7 @@ fn retained_effect_transferred_artifact(
   stop_custodies : Array[(@resident.ResidentEffectSourceCustody, @store.Store)],
   provider~ : ResidentProviderFacts? = None,
   checkpoint_custody~ : Bool = false,
+  custody_probe? : Ref[(() -> Bool)?],
 ) -> Unit raise {
   println("retained-effect-evidence: receiver-export")
   let root_export = consumer
@@ -437,8 +438,20 @@ fn retained_effect_transferred_artifact(
     64,
   ).unwrap()
   retained_effect_preview_inputs(
-    consumer, materials, inputs, invocation, result, result_index, stop_custodies,
-    local_manifest, evidence, source, acquired_bodies, dependencies, public_capture,
+    consumer,
+    materials,
+    inputs,
+    invocation,
+    result,
+    result_index,
+    stop_custodies,
+    local_manifest,
+    evidence,
+    source,
+    acquired_bodies,
+    dependencies,
+    public_capture,
+    custody_probe?,
   )
   // The observation identifies the Artifact; the derived input Relation
   // preserves its exact provenance and the consumer derivation names that
