@@ -138,20 +138,9 @@ pub fn InstalledArenaHost::prepare_initial_domain(
   InstalledArenaDomainAcquisition,
   @bootstrap.NativeBackedExecutionIssue,
 ] {
-  match self.require_backing_borrow_current(scope) {
-    Err(issue) => return Err(@bootstrap.Bootstrap(issue))
-    Ok(_) => ()
-  }
-  if !self.domains.is_empty() {
-    return Err(@bootstrap.Bootstrap(@bootstrap.AlreadyConsumed))
-  }
-  let backing = match self.original_backing() {
-    Err(issue) => return Err(@bootstrap.Bootstrap(issue))
-    Ok(backing) => backing
-  }
-  let bytes = match backing.initial_payload_capacity(self) {
-    Err(issue) => return Err(@bootstrap.Bootstrap(issue))
+  let bytes = match self.initial_domain_capacity(scope) {
     Ok(bytes) => bytes
+    Err(issue) => return Err(@bootstrap.Bootstrap(issue))
   }
   self.prepare_domain(scope, fd, bytes, {
     planning_work,
@@ -161,6 +150,25 @@ pub fn InstalledArenaHost::prepare_initial_domain(
     retained_bytes: 0L,
     execution_bytes: bytes,
   })
+}
+
+///|
+/// Read the first domain's ceiling from this entered original backing.
+pub fn InstalledArenaHost::initial_domain_capacity(
+  self : InstalledArenaHost,
+  scope : InstalledArenaBackingBorrow,
+) -> Result[Int64, @bootstrap.NativeBootstrapIssue] {
+  match self.require_backing_borrow_current(scope) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  if !self.domains.is_empty() {
+    return Err(@bootstrap.AlreadyConsumed)
+  }
+  match self.original_backing() {
+    Err(issue) => Err(issue)
+    Ok(backing) => backing.initial_payload_capacity(self)
+  }
 }
 
 ///|

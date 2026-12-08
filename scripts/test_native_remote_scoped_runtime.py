@@ -389,15 +389,23 @@ class BundleInstallerComposition(unittest.TestCase):
                                    entry=MODULE.BUNDLE_ENTRY, source_sha=f.source,
                                    **{'bundle_control_header': self.header, **changes})
 
-    def test_installer_has_one_own_header_entrance_without_changing_other_c_steps(self):
+    def test_installer_uses_its_own_header_and_stock_runtime(self):
         planned = self.plan()
         selected = [c for c in planned if any(x.startswith('-DACTQL_BUNDLE_') for x in c)]
         self.assertEqual(len(selected), 1)
         self.assertIn('./src/cmd/native_runtime_bundle/initial_control_stub.c', selected[0])
         self.assertIn('-DACTQL_BUNDLE_INITIAL_CONTROL_HEADER="' + str(self.header) + '"', selected[0])
         self.assertFalse(any(x.startswith('-DACTQL_RESIDENT_') for c in planned for x in c))
-        self.assertEqual(sum(any(x.startswith('-DACTQL_SCOPED_READ_PROVIDER=') for x in c)
-                             for c in planned), 1)
+        self.assertFalse(any(x.startswith('-DACTQL_SCOPED_READ_PROVIDER=')
+                             for step in planned for x in step))
+        provider = [step for step in planned if '-DACTQL_NATIVE_COMMAND_STANDARD_MEMORY' in step]
+        self.assertEqual(len(provider), 1)
+        self.assertIn('./src/platform_native/host_bootstrap/bootstrap_stub.c', provider[0])
+        expected_runtime = {str(self.fixture.home / 'lib/runtime' / name)
+                            for name in MODULE.RUNTIME_ORIGINALS}
+        selected_runtime = [step for step in planned if set(step) & expected_runtime]
+        self.assertEqual({step[-1] for step in selected_runtime}, expected_runtime)
+        self.assertTrue(all('-DACTQL_SCOPED_READ_ALLOCATOR' not in step for step in selected_runtime))
         step = next(c for c in self.commands if './src/cmd/native_runtime_bundle/initial_control_stub.c' in c)
         for commands in ([c for c in self.commands if c is not step], self.commands + [step]):
             with self.subTest(steps=len(commands)), self.assertRaisesRegex(ValueError, 'installer initial-control entrance'):
@@ -713,7 +721,7 @@ class LinuxBundleComposition(unittest.TestCase):
         self.fixture = BundleInstallerComposition()
         self.fixture.setUp()
 
-    def test_linux_bundle_keeps_one_original_provider_header_and_runtime(self):
+    def test_linux_bundle_keeps_its_own_header_and_stock_file_ceiling(self):
         planned = self.fixture.plan(target='linux-x64', stock_file_control_bytes=4096)
         c = [step for step in planned if step[0] == str(self.fixture.fixture.clang)]
         self.assertTrue(c)
@@ -723,8 +731,11 @@ class LinuxBundleComposition(unittest.TestCase):
             self.assertIn('-DACTQL_NATIVE_LINUX_STOCK_FILE_SLOTS=170', step)
             self.assertNotIn('-isysroot', step)
             self.assertFalse(any(arg.startswith('-mmacosx-') for arg in step))
-        self.assertEqual(sum(any(arg.startswith('-DACTQL_SCOPED_READ_PROVIDER=') for arg in step)
-                             for step in c), 1)
+        provider = [step for step in c if '-DACTQL_NATIVE_COMMAND_STANDARD_MEMORY' in step]
+        self.assertEqual(len(provider), 1)
+        self.assertIn('./src/platform_native/host_bootstrap/bootstrap_stub.c', provider[0])
+        self.assertFalse(any(arg.startswith('-DACTQL_SCOPED_READ_PROVIDER=')
+                             for step in c for arg in step))
         self.assertEqual(sum(any(arg.startswith('-DACTQL_BUNDLE_INITIAL_CONTROL_HEADER=') for arg in step)
                              for step in c), 1)
         self.assertFalse(any(arg.startswith('-DACTQL_NATIVE_OWNED_LINUX_X64_PROCESS_DOMAIN')

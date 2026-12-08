@@ -4,7 +4,8 @@ Run through the existing local-check guard. This prepares a distinct artifact;
 never installs it, executes it, changes the selected toolchain, or grants capacity.
 The default remains the Remote CLI. Select --entry src/cmd/native_client for
 the Local CLI's original release/no-strip recipe with the toolchain runtime
-and the existing derived Read provider.
+and the ordinary command memory adapter. The Bundle installer also uses
+the stock runtime and ordinary command memory.
 Neither selection supplies an installed Host, read claim or numeric profile.
 """
 from __future__ import annotations
@@ -352,7 +353,7 @@ def commands_for(output: str, moon_home: Path, emission: Path, allocator: Path,
                  require_split_core: bool = False) -> list[list[str]]:
     """Keep the actual pinned dry-run closure; reject other targets/entries."""
     entry_package = selected_entry(entry)
-    standard_runtime = entry == LOCAL_ENTRY
+    standard_runtime = entry in (LOCAL_ENTRY, BUNDLE_ENTRY)
     if target not in ('darwin-arm64', 'linux-x64'):
         raise ValueError('No selected scoped command for this target/entry')
     if target == 'linux-x64' and stock_file_control_bytes != 4096:
@@ -700,7 +701,7 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
         moon_home, allocator, target='x86_64-unknown-linux-gnu' if target == 'linux-x64' else None)
     if any(selection['outputs'].get(name) != identity for name, identity in RUNTIME_ORIGINALS.items()):
         raise ValueError('Prepared original runtime source changed')
-    if entry == LOCAL_ENTRY:
+    if entry in (LOCAL_ENTRY, BUNDLE_ENTRY):
         provider_include = allocator / 'provider-include'
         provider_include.mkdir()
         for name in LOCAL_PROVIDER_HEADERS:
