@@ -125,6 +125,14 @@ function installConnector(load: (profile: {index: number}) => Promise<ReturnType
     effectSelections: () => effectSelections};
 }
 
+async function installationSelectors() {
+  const {clientProgramInstallAcquisitionProfiles, clientProgramSelectAcquisitionProfile,
+    clientProgramInstallEffectProfiles, clientProgramSelectEffectProfile} = await import(
+    '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
+  return {clientProgramInstallAcquisitionProfiles, clientProgramSelectAcquisitionProfile,
+    clientProgramInstallEffectProfiles, clientProgramSelectEffectProfile};
+}
+
 async function adapterFailure() {
   const held = owner(scenario.failClose);
   const installed = adapter(held);
@@ -141,7 +149,7 @@ async function adapterFailure() {
   const selections = installConnector(async () => { loads++; return installed; });
   const path = await writeJson('profile.json', {version: scenario.kind === 'source'
     ? sourceVersion : effectVersion});
-  const options = {root, principalId: 'fixture', moon: {},
+  const options = {root, principalId: 'fixture', moon: await installationSelectors(),
     runtimeUrl: new URL(import.meta.url), baseEnvironmentWire: '{}'};
   const load = scenario.kind === 'source'
     ? (await import('../../adapters/host-node/installed-source.mjs')).loadInstalledSource
@@ -253,8 +261,9 @@ async function multiSourceFailure() {
   const paths = await Promise.all([0, 1].map(index =>
     writeJson(`source-${index}.json`, {version: sourceVersion, index})));
   const {loadInstalledSources} = await import('../../adapters/host-node/installed-source.mjs');
+  const moon = await installationSelectors();
   const failure = await rejected(() => loadInstalledSources(paths,
-    {root, principalId: 'fixture', moon: {}, baseEnvironmentWire: '{}'} as Parameters<typeof loadInstalledSources>[1]));
+    {root, principalId: 'fixture', moon, baseEnvironmentWire: '{}'} as Parameters<typeof loadInstalledSources>[1]));
   initializationFailure(failure, 'InstalledConnectorRegistrationMismatch');
   const handle = failure.cleanupHandle;
   assert.equal(handle.status().pending, true);
