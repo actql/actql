@@ -251,6 +251,8 @@ pub fn begin_stepped_effect_local_tasks(@connectors_builtin.ConfiguredComputeHos
 
 pub fn begin_stepped_whole_source_local_tasks(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]) -> Result[LocalEffectTaskExecution, LocalValuesExecutionIssue]
 
+pub fn bind_client_duckdb_acquisition_choice(ClientDuckDBAcquisitionOffers, @query_planning.AcquisitionSelection[@query_planning.QueryRequirement], Bool) -> Result[ClientDuckDBAcquisitionSelection, ClientDuckDBAcquisitionIssue]
+
 pub fn bind_installed_effect_managed_keyed_host(ClientInstalledManagedRun, @physical_strategy_host.CapturedEffectRunDAG, @run_publication_host.ClientKeyedLookupInput) -> Result[Unit, ClientInstalledManagedRunIssue]
 
 pub fn bind_installed_effect_source_free_invocation(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, @run_publication_host.PreparedClientEffectRun, @physical_strategy_host.CapturedEffectRunDAG, @run_publication_host.ClientEffectCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @run_publication_host.ClientEffectSourceFreeInvocationOriginal) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), ClientClosedValuesPreparationIssue]
@@ -372,6 +374,8 @@ pub fn client_composed_source_root_control_bytes(@execution_relation.GeneratedSe
 pub fn client_content_local_provider(@run_publication_host.PreparedClientProgram, Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, ClientSerializationWorkspaceLimits, ClientLocalContentPhysicalPort, (ClientLocalContentStep) -> Bool, recovery? : ClientRetainedContentOutput?) -> @local.ManagedProvider?
 
 pub fn client_duckdb_acquisition_estimate(Array[Array[Int32]], Array[Int64?], Array[Int64?]) -> Result[ClientDuckDBAcquisitionEstimate, ClientDuckDBAcquisitionIssue]
+
+pub fn client_duckdb_acquisition_inventory(ClientDuckDBAcquisitionOffers) -> (@connector_sdk.CapabilityRegistry, @query_planning.QueryRequirement, Array[@query_planning.AcquisitionCandidate[@query_planning.QueryRequirement]], Array[String])
 
 pub fn client_duckdb_capture_capacity_accepts(ClientDuckDBCaptureCapacity, @host.CaptureConfiguration) -> Bool
 
@@ -1128,6 +1132,8 @@ pub fn prepare_client_composed_infer_prefix(@run_publication_host.PreparedClient
 pub fn prepare_client_composed_infer_suffix(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientInferOccurrence, ClientInstalledSequenceContracts, String, fragment_body? : String?, ordered_body? : String?) -> @execution_relation.GeneratedSequence?
 
 pub fn prepare_client_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, String, limits? : @host.NativeHostLimits) -> Result[@host.NativeHostConfiguration, ClientDuckDBAcquisitionIssue]
+
+pub fn prepare_client_duckdb_acquisition_offers(@query_planning.QueryRequirement, String, String, String, String, String, ClientDuckDBAcquisitionEstimate, ClientDuckDBAcquisitionEstimate) -> Result[ClientDuckDBAcquisitionOffers, ClientDuckDBAcquisitionIssue]
 
 pub fn prepare_client_duckdb_broad_acquisition(@query_planning.QueryRequirement, String, String, String, String, String) -> Result[@host.BroadHostConfiguration, ClientDuckDBAcquisitionIssue]
 
@@ -1887,8 +1893,6 @@ pub fn return_logical_observation_record(ClientLogicalObservationRecord) -> Unit
 
 pub fn[I] return_request_original_explanation(ClientRequestOriginalExplanation[I]) -> Result[Bool, @physical_resources.PreparationCapacityIssue]
 
-pub fn select_client_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, String, ClientDuckDBAcquisitionEstimate, ClientDuckDBAcquisitionEstimate, host_priority? : Array[String]?) -> Result[ClientDuckDBAcquisitionSelection, ClientDuckDBAcquisitionIssue]
-
 pub fn select_installed_effect_source_input(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int32, Int32) -> Result[@sourceview_resolution.SourceAcquisitionRoute, ClientInstalledManagedRunIssue]
 
 pub fn select_installed_source_input(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Int32, Int32) -> Result[@sourceview_resolution.SourceAcquisitionRoute, ClientInstalledManagedRunIssue]
@@ -2188,6 +2192,8 @@ pub(all) enum ClientDuckDBAcquisitionIssue {
   Candidate
   Selection
 }
+
+type ClientDuckDBAcquisitionOffers
 
 type ClientDuckDBAcquisitionSelection
 

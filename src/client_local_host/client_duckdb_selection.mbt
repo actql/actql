@@ -24,10 +24,32 @@ struct ClientDuckDBAcquisitionSelection {
 }
 
 ///|
+/// The exact connector offers and the data needed to configure the winning
+/// implementation. Only the Planner turns the offers into a choice.
+struct ClientDuckDBAcquisitionOffers {
+  registry : @connector.CapabilityRegistry
+  requirement : @planning.QueryRequirement
+  contracts : @planning.QueryEvidenceContracts
+  receipts : @planning.QueryTwoReceiptContract
+  candidates : Array[@planning.AcquisitionCandidate[@planning.QueryRequirement]]
+  names : Array[String]
+  native : @planning.PreparedAcquisition[
+    @planning.QueryRequirement,
+    @duckdb_query.DuckDBNativePreparation,
+  ]?
+  broad : @planning.PreparedAcquisition[
+    @planning.QueryRequirement,
+    @duckdb_query.DuckDBQueryPreparation,
+  ]?
+  estimates : Json
+  missing : Array[String]
+}
+
+///|
 /// Prepare both real paths before choosing once. Unsupported Native work is
 /// excluded before comparison; malformed estimates fail instead of silently
 /// becoming capability absence. No I/O or execution-time fallback occurs here.
-pub fn select_client_duckdb_acquisition(
+pub fn prepare_client_duckdb_acquisition_offers(
   requirement : @planning.QueryRequirement,
   database_schema : String,
   table : String,
@@ -36,8 +58,7 @@ pub fn select_client_duckdb_acquisition(
   two_receipt_contract_body : String,
   native_estimate : ClientDuckDBAcquisitionEstimate,
   broad_estimate : ClientDuckDBAcquisitionEstimate,
-  host_priority~ : Array[String]? = None,
-) -> Result[ClientDuckDBAcquisitionSelection, ClientDuckDBAcquisitionIssue] {
+) -> Result[ClientDuckDBAcquisitionOffers, ClientDuckDBAcquisitionIssue] {
   let (contracts, receipts, preparation, registry) = match
     prepare_client_duckdb_acquisition_parts(
       requirement, database_schema, table, query_contract_body, evidence_contract_body,
@@ -105,28 +126,6 @@ pub fn select_client_duckdb_acquisition(
     candidates.push(@planning.prepared_acquisition_candidate(candidate))
     names.push("broadQuery")
   }
-  // A sole eligible implementation does not require a relative cost claim.
-  // Explicit priority is mapped only after eligibility filtering, never used
-  // to insert an unsupported candidate into the comparison.
-  let priority = match host_priority {
-    Some(order) => {
-      if order.length() != 2 ||
-        !(order == ["nativeQuery", "broadQuery"] ||
-        order == ["broadQuery", "nativeQuery"]) {
-        return Err(Selection)
-      }
-      let positions = []
-      for name in order {
-        for index in 0..<names.length() {
-          if names[index] == name {
-            positions.push(index)
-          }
-        }
-      }
-      Some(positions)
-    }
-    None => if candidates.length() == 1 { Some([0]) } else { None }
-  }
   let missing = []
   for index in 0..<candidates.length() {
     let estimate = if names[index] == "nativeQuery" {
@@ -149,25 +148,69 @@ pub fn select_client_duckdb_acquisition(
       }
     }
   }
-  let outcome = match
-    @planning.choose_acquisition_candidate(
-      registry, requirement, candidates, priority, 100,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(Selection)
-  }
+  Ok({
+    registry,
+    requirement,
+    contracts,
+    receipts,
+    candidates,
+    names,
+    native: native_candidate,
+    broad: broad_candidate,
+    missing,
+    estimates: {
+      "nativeQuery": client_duckdb_estimate_json(native_estimate),
+      "broadQuery": client_duckdb_estimate_json(broad_estimate),
+    },
+  })
+}
+
+///|
+pub fn client_duckdb_acquisition_inventory(
+  offers : ClientDuckDBAcquisitionOffers,
+) -> (
+  @connector.CapabilityRegistry,
+  @planning.QueryRequirement,
+  Array[@planning.AcquisitionCandidate[@planning.QueryRequirement]],
+  Array[String],
+) {
+  (
+    offers.registry,
+    offers.requirement,
+    offers.candidates.copy(),
+    offers.names.copy(),
+  )
+}
+
+///|
+pub fn bind_client_duckdb_acquisition_choice(
+  offers : ClientDuckDBAcquisitionOffers,
+  outcome : @planning.AcquisitionSelection[@planning.QueryRequirement],
+  explicit_priority : Bool,
+) -> Result[ClientDuckDBAcquisitionSelection, ClientDuckDBAcquisitionIssue] {
+  let requirement = offers.requirement
   let mut native = None
   let mut broad = None
   if outcome is Proposed(choice) {
-    if native_candidate is Some(candidate) &&
+    if offers.native is Some(candidate) &&
       @planning.acquisition_choice_payload(choice, candidate) is Some(_) {
       native = Some(
-        configure_client_duckdb_native(requirement, receipts, choice, candidate),
+        configure_client_duckdb_native(
+          requirement,
+          offers.receipts,
+          choice,
+          candidate,
+        ),
       )
-    } else if broad_candidate is Some(candidate) &&
+    } else if offers.broad is Some(candidate) &&
       @planning.acquisition_choice_payload(choice, candidate) is Some(_) {
       broad = Some(
-        configure_client_duckdb_broad(requirement, contracts, choice, candidate),
+        configure_client_duckdb_broad(
+          requirement,
+          offers.contracts,
+          choice,
+          candidate,
+        ),
       )
     } else {
       return Err(Selection)
@@ -175,25 +218,22 @@ pub fn select_client_duckdb_acquisition(
   }
   Ok({
     requirement,
-    candidates,
-    names,
+    candidates: offers.candidates,
+    names: offers.names,
     outcome,
     native,
     broad,
-    native_supported: native_candidate is Some(_),
-    broad_supported: broad_candidate is Some(_),
-    selection_basis: if candidates.length() == 1 {
+    native_supported: offers.native is Some(_),
+    broad_supported: offers.broad is Some(_),
+    selection_basis: if offers.candidates.length() == 1 {
       "onlyEligible"
-    } else if host_priority is Some(_) {
+    } else if explicit_priority {
       "explicitPriority"
     } else {
       "estimatedLatency"
     },
-    missing,
-    estimates: {
-      "nativeQuery": client_duckdb_estimate_json(native_estimate),
-      "broadQuery": client_duckdb_estimate_json(broad_estimate),
-    },
+    missing: offers.missing,
+    estimates: offers.estimates,
   })
 }
 

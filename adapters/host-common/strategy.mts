@@ -35,7 +35,7 @@ import {bindExecutionSiteCandidate, classifyManagedExecutionSiteFallback,
   retainedExecutionSiteCloseAction,
   retainedExecutionSiteHoldingAction,
   retainExecutionSiteOperationHolding, settleExecutionSiteOperation,
-  selectExecutionSiteCandidateIndex, startExecutionSiteOperation} from
+  planExecutionSitePlacement, startExecutionSiteOperation} from
   './execution-sites.mjs';
 import {createManagedSiteTransferCoordinator} from './managed-site-transfer.mjs';
 import {retainCompletedResultPublicationPayload, storeCompletedResultPublicationPayload,
@@ -985,61 +985,56 @@ export async function runInstalledStrategy({
       }
       signal?.throwIfAborted();
       const managedInputs = core.managedProducers?.(setup) ?? [];
+      type PlacementFacts = Readonly<{
+        task: number;
+        inputs: readonly SiteInput[];
+        durationMilliseconds: bigint | null;
+        acceptsSiteTransfer?: boolean;
+        capacity?: {retainedBytes: bigint; executionBytes: bigint};
+      }>;
+      const collectPlacements = (entry: Contribution, facts: PlacementFacts, scope?: string) => {
+        const accepted: SiteCandidate[] = [];
+        const excluded: {reason: string; code: number}[] = [];
+        for (const site of executionSitePlacements(siteInstallation, entry)) {
+          const candidate = executionSiteCandidate({
+            installation: siteInstallation, contribution: entry, site,
+            registration: entry.registration,
+            task: facts.task, inputs: facts.inputs,
+            durationMilliseconds: facts.durationMilliseconds,
+            acceptsSiteTransfer: facts.acceptsSiteTransfer ?? false, capacity: facts.capacity,
+          });
+          const report = {task: facts.task, registrationKey: entry.managedSelectionKey,
+            site: executionSiteDescription(site), ...(scope === undefined ? {} : {scope})};
+          if (candidate && candidate.excluded === undefined) {
+            accepted.push(candidate);
+            candidateComparisons.push(Object.freeze({...report, durationMilliseconds: candidate.durationMilliseconds}));
+          } else {
+            const reason = candidate?.excluded ?? 'ExecutionSiteUnavailable';
+            excluded.push({reason, code: candidate?.exclusionCode ?? 8});
+            candidateExclusions.push(Object.freeze({...report, reason}));
+          }
+        }
+        return {accepted, excluded};
+      };
       const prepared: {entry: Contribution; task: PreparedTask; siteCandidate: SiteCandidate}[] = [];
       const excludedManagedCandidateCodes: number[] = [];
       for (const entry of installed.values()) {
         const task = await entry.prepareNext?.(managedOutputs);
         if (task == null) continue;
-        for (const site of executionSitePlacements(siteInstallation, entry)) {
-          const siteCandidate = executionSiteCandidate({
-            installation: siteInstallation,
-            contribution: entry,
-            site,
-            task: task.task,
-            registration: entry.registration,
-            inputs: Array.isArray(task.inputs) ? task.inputs as readonly SiteInput[] : [],
-            durationMilliseconds: task.durationMilliseconds,
-            acceptsSiteTransfer: task.acceptsSiteTransfer === true,
-            capacity: task.siteCapacity,
-          });
-          if (siteCandidate && siteCandidate.excluded === undefined) {
-            prepared.push({entry, task, siteCandidate});
-            candidateComparisons.push(Object.freeze({
-              task: task.task,
-              registrationKey: entry.managedSelectionKey,
-              site: executionSiteDescription(site),
-              durationMilliseconds: siteCandidate.durationMilliseconds,
-            }));
-          } else {
-            const reason = siteCandidate?.excluded ?? 'ExecutionSiteUnavailable';
-            excludedManagedCandidateCodes.push(
-              siteCandidate?.exclusionCode ?? 8,
-            );
-            candidateExclusions.push(Object.freeze({
-              task: task.task,
-              registrationKey: entry.managedSelectionKey,
-              site: executionSiteDescription(site),
-              reason,
-            }));
-          }
-        }
+        const {accepted, excluded} = collectPlacements(entry, {
+          task: task.task, inputs: Array.isArray(task.inputs) ? task.inputs as readonly SiteInput[] : [],
+          durationMilliseconds: task.durationMilliseconds,
+          acceptsSiteTransfer: task.acceptsSiteTransfer === true, capacity: task.siteCapacity,
+        });
+        for (const siteCandidate of accepted) prepared.push({entry, task, siteCandidate});
+        for (const exclusion of excluded) excludedManagedCandidateCodes.push(exclusion.code);
       }
       const managedTask = prepared.length ? core.nextTask!(setup) : -1;
-      for (const candidate of prepared) {
-        if (candidate.task.task !== managedTask) {
-          throw new StrategyHostError('InvalidManagedCandidate');
-        }
+      if (prepared.some(candidate => candidate.task.task !== managedTask)) {
+        throw new StrategyHostError('InvalidManagedCandidate');
       }
-      const managedCandidate = prepared.length === 0 ? -1
-        : selectExecutionSiteCandidateIndex(
-          prepared.map(value => value.siteCandidate),
-          {
-            invalid: 'InvalidManagedCandidate',
-            duplicate: 'DuplicateManagedSelectionKey',
-          },
-        );
-      const managed = managedCandidate < 0
-        ? undefined : prepared[managedCandidate];
+      const managed = prepared[planExecutionSitePlacement(siteInstallation,
+        prepared.map(value => value.siteCandidate), 'InvalidManagedCandidate', 'DuplicateManagedSelectionKey')];
       if (!managed && Array.isArray(managedInputs) && managedInputs.length !== 0) {
         const retainedInputs = managedInputs.filter(producer =>
           managedOutputs.has(producer));
@@ -1078,7 +1073,7 @@ export async function runInstalledStrategy({
         throw new StrategyHostError('ManagedSelectionRejected');
       }
       let siteCandidate = managed?.siteCandidate;
-      let legacyExclusions = [];
+      let legacyExclusions: string[] = [];
       if (!siteCandidate) {
         const value = core.taskCapacity(setup, index);
         if (!Array.isArray(value) || value.length !== 2 ||
@@ -1089,48 +1084,13 @@ export async function runInstalledStrategy({
           retainedBytes: value[0],
           executionBytes: value[1],
         });
-        const placementCandidates = [];
-        for (const site of executionSitePlacements(siteInstallation, entry)) {
-          // The implementation and task are already fixed by the checked
-          // legacy dispatcher. Its unknown execution duration is a shared
-          // term, not zero work; only the known Site placement cost varies and
-          // participates in this comparison.
-          const candidate = executionSiteCandidate({
-            installation: siteInstallation,
-            contribution: entry,
-            site,
-            task: index,
-            registration: entry.registration,
-            inputs: [],
-            durationMilliseconds: 0n,
-            acceptsSiteTransfer: false,
-            capacity,
-          });
-          if (candidate && candidate.excluded === undefined) {
-            placementCandidates.push(candidate);
-            candidateComparisons.push(Object.freeze({
-              task: index,
-              registrationKey: entry.managedSelectionKey,
-              site: executionSiteDescription(site),
-              durationMilliseconds: candidate.durationMilliseconds,
-              scope: 'selected-registration-placement',
-            }));
-          } else {
-            const reason = candidate?.excluded ?? 'ExecutionSiteUnavailable';
-            legacyExclusions.push(reason);
-            candidateExclusions.push(Object.freeze({
-              task: index,
-              registrationKey: entry.managedSelectionKey,
-              site: executionSiteDescription(site),
-              reason,
-              scope: 'selected-registration-placement',
-            }));
-          }
-        }
-        const selectedPlacement = placementCandidates.length === 0 ? -1
-          : selectExecutionSiteCandidateIndex(placementCandidates);
-        siteCandidate = selectedPlacement < 0
-          ? undefined : placementCandidates[selectedPlacement];
+        // The graph has fixed the implementation. Only the additional Site
+        // costs can distinguish its remaining placements.
+        const {accepted, excluded} = collectPlacements(entry, {
+          task: index, inputs: [], durationMilliseconds: 0n, capacity,
+        }, 'selected-registration-placement');
+        legacyExclusions = excluded.map(value => value.reason);
+        siteCandidate = accepted[planExecutionSitePlacement(siteInstallation, accepted)];
       }
       if (!siteCandidate || siteCandidate.excluded !== undefined) {
         throw new StrategyHostError(
