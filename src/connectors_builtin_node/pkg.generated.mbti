@@ -1008,8 +1008,6 @@ pub fn client_program_check_infer_original_parked_storage_origin(@run_publicatio
 
 pub fn client_program_check_infer_original_pre_restore_origin(@run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication.ModelOriginalResourceDocument, @run_publication_host.ClientNodeModelPreparationLayout?, @check_environment.ModelResponseProfileInstallation, String, String, @check_environment.DecisionProbabilityProfile?) -> Result[Unit, @run_publication_host.ClientModelOriginalOriginIssue]
 
-pub fn client_program_check_logical_map_binding(@run_publication.RunEvidenceValue, @run_publication.PublicationContract, Int32, Int32, Int32) -> Result[Unit, @run_publication.RunEvidenceValueIssue]
-
 pub fn client_program_check_original_composed_infer_preparation(@run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferOccurrence, @run_publication_host.ClientInferPlanGraph) -> Result[Unit, @client_infer_host.Issue]
 
 pub fn client_program_check_original_effect_unit_artifact_export(@run_publication_host.PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, @run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], @physical_strategy_host.CapturedEffectLocalResultExport, @execution_relation.CompletedRelationExportReceipt) -> Result[Unit, @run_publication_host.ClientEffectLocalResultArtifactIssue]
@@ -1033,6 +1031,8 @@ pub fn client_program_check_relation_sample_profile(@client_local_host.ClientIns
 pub fn client_program_check_resource_aliases(@program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, FixedArray[CheckPublishedResourceSource], FixedArray[CheckAuthorizedResourceRead], FixedArray[CheckPublishedResourceAlias]) -> FixedArray[Int32]?
 
 pub fn client_program_check_run_binding(@run_publication_host.PreparedClientProgram, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract) -> Bool
+
+pub fn client_program_check_saved_run_plan_binding(@run_publication.PublicationContract, @run_publication.PublicationContract, String, String, () -> @run_publication.RunEvidenceValue, Int32, Int32, Int32) -> Result[Bool, @run_publication.RunEvidenceValueIssue]
 
 pub fn client_program_check_source(String, String, @program_check.CheckEnvironment, String, String?, String?, String, String, String?, String?, String, String, @client_local_preparation.ClientCheckSourceNamespace?) -> String
 

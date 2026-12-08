@@ -386,6 +386,8 @@ pub fn check_run_publication_program_binding(RunPublicationAdmission, Publicatio
 
 pub fn check_saved_model_observation(RunPublicationAdmission, PublicationContract, RunEvidenceValue, RunEvidenceValue, String, String, String, String, source? : ModelSourceObservation?, sources? : Array[ModelSourceObservation]) -> Result[Unit, RunEvidenceValueIssue]
 
+pub fn check_saved_run_plan_binding(PublicationContract, PublicationContract, String, String, () -> RunEvidenceValue, Int32, Int32, Int32) -> Result[Bool, RunEvidenceValueIssue]
+
 pub fn check_saved_source_free_model_observation(RunPublicationAdmission, PublicationContract, RunEvidenceValue, RunEvidenceValue, String, String, String, String) -> Result[Unit, RunEvidenceValueIssue]
 
 pub fn check_source_free_model_invocation_binding(RunEvidenceValue, RunEvidenceValue, PublicationContract, RunEvidenceValue, String) -> Result[Unit, RunEvidenceValueIssue]
