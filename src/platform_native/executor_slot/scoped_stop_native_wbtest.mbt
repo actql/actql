@@ -127,6 +127,38 @@ test "scoped stop needs actual child exit and retains its slot pin until explici
 }
 
 ///|
+test "scoped stop preserves the real child signal and pins the slot until close" {
+  let (slot, holder) = scoped_test_ready("signaled")
+  scoped_test_ok(
+    holder.spawn_with_channel("/bin/sh", [
+      "-c", "ulimit -c 0; read token; kill -ABRT $$",
+    ]),
+    "signaled.spawn",
+  )
+  assert_true(holder.poll_stop() is Ok(None))
+  assert_false(holder.cleanup())
+  let channel = scoped_test_ok(holder.channel(), "signaled.channel")
+  assert_true(channel.send("finish"))
+  let child = scoped_test_ok(holder.child(), "signaled.child")
+  assert_eq(
+    scoped_test_ok(child.wait(true), "signaled.wait"),
+    Some(Signaled(6)),
+  )
+  let stop = scoped_test_stop(holder)
+  scoped_test_ok(stop.require_current(holder), "signaled.stop.current")
+  let probe = scoped_test_ok(
+    open_native_executor_slot(slot.path),
+    "signaled.probe",
+  )
+  assert_false(scoped_test_ok(probe.try_acquire(), "signaled.held"))
+  assert_false(holder.cleanup())
+  assert_true(stop.close())
+  assert_true(holder.cleanup())
+  assert_true(scoped_test_ok(probe.try_acquire(), "signaled.free"))
+  assert_true(probe.close())
+}
+
+///|
 test "scoped spawn refusal does not issue a stop or a second attempt" {
   let (slot, holder) = scoped_test_ready("spawn-refused")
   assert_true(

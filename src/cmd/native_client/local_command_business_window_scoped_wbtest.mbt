@@ -31,8 +31,7 @@ fn business_window_payload(
   let after = host
     .observe_domain_inventory(domain)
     .business_window_value("business window: original inventory after").capacity_bytes
-  assert_true(after > before)
-  assert_true(after < 128L * 1048576L)
+  assert_eq(after, before)
   let accounting = @local_values.request_preparation_accounting(parent)
   // Policy refusal must precede a new Native acquisition or reservation.
   assert_true(
@@ -54,13 +53,13 @@ fn business_window_payload(
 }
 
 ///|
-test "business Request grows the original Native window on canonical demand and retires" {
+test "business Request admits bounded canonical demand without growing its Native domain" {
   let mib = 1048576L
   let host = @initial_arena.prepare_installed_arena_host(
     "0123456789012345678901234567890123456789",
     Bytes::make(32, 17),
     1L,
-    16L * mib,
+    160L * mib,
     {
       planning_work: 64,
       attempts: 16,
@@ -78,27 +77,17 @@ test "business Request grows the original Native window on canonical demand and 
   host
   .enter_backing_borrow_scope(scope)
   .business_window_value("business window: enter Root borrow")
-  let initial_window = 2L * mib
-  let first_domain = local_command_domain_bytes(initial_window).unwrap()
-  let maximum_domain = local_command_domain_bytes(128L * mib).unwrap()
-  host
-  .grow_backing_for_allocation(scope, first_domain)
-  .business_window_value("business window: exact initial physical block")
+  let domain_bytes = local_command_domain_bytes(128L * mib).unwrap()
   let domain = match
     host
-    .prepare_domain_in_process(
-      scope,
-      first_domain,
-      {
-        planning_work: 32,
-        attempts: 8,
-        holdings: 8,
-        transfer_bytes: mib,
-        retained_bytes: 64L * mib,
-        execution_bytes: 64L * mib,
-      },
-      initial_window=Some(initial_window),
-    )
+    .prepare_domain_in_process(scope, domain_bytes, {
+      planning_work: 32,
+      attempts: 8,
+      holdings: 8,
+      transfer_bytes: mib,
+      retained_bytes: 64L * mib,
+      execution_bytes: 64L * mib,
+    })
     .business_window_value("business window: initial domain") {
     PreparedDomain(value) => value
     PendingDomain(_, _) => fail("business window: pending initial domain")
@@ -113,7 +102,7 @@ test "business Request grows the original Native window on canonical demand and 
   .return_backing_borrow(scope)
   .business_window_value("business window: return Root borrow")
   host
-  .prepare_domain_read(domain, execution_ceiling=maximum_domain)
+  .prepare_domain_read(domain, execution_ceiling=domain_bytes)
   .business_window_value("business window: original Read MAX")
   let input = Ref(17)
   let (execution, initial) = match

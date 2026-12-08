@@ -117,6 +117,7 @@ export function graphqlRoute(world: () => World) {
       const repository = state.repositories.get(variables.id);
       if (repository === undefined) return {body: {data: {node: null}}};
       const pull = query.includes('pullRequests(first:');
+      const readsCommentCount = /\bcomments\s*\{\s*totalCount\s*\}/u.test(query);
       const all = repository[pull ? 'pullRequests' : 'issues'] ?? [];
       const start = variables.after === null ? 0 : decode(variables.after) + 1;
       const page = all.slice(start, start + Math.min(variables.first, state.pageSize ?? 100));
@@ -128,7 +129,8 @@ export function graphqlRoute(world: () => World) {
             endCursor: page.length === 0 ? null : encode(start + page.length - 1)},
           nodes: page.map(subject => ({__typename: pull ? 'PullRequest' : 'Issue',
             id: subject.id ?? `${pull ? 'PR' : 'I'}_${subject.number}`, number: subject.number,
-            updatedAt: subject.updatedAt ?? '2026-10-02T00:00:00Z'}))}}}}};
+            updatedAt: subject.updatedAt ?? '2026-10-02T00:00:00Z',
+            ...(readsCommentCount && {comments: {totalCount: subject.commentRows?.length ?? 0}})}))}}}}};
     }
     if (query.startsWith('query ActqlIssueComments(')) {
       if (state.commentReadAnswer !== undefined) return state.commentReadAnswer(query, variables);

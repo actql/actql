@@ -60,6 +60,7 @@ type ParametersAtInstall = {
   faults?: Faults; retainedRelationOutput?: boolean;
   observe?: Diagnostic; faultInjection?: Diagnostic;
   secondSource?: boolean; mixedSource?: boolean;
+  issueComments?: boolean;
   requestMemory?: Parameters<typeof openInstalledRemoteHttpHost>[0]['requestMemory'];
 };
 type HostFailure = Error & {code?: string; primaryFailure?: Error & {code?: string}; cause?: Error;
@@ -111,12 +112,12 @@ const storedA = [{number: 1, comments: 1},
 // Repository B, which may take A's name.
 const storedB = [{number: 1, title: 'B-1'}, {number: 2, title: 'B-2'}];
 
-const accountConfiguration = (connection: string) => canonicalJson({
+const accountConfiguration = (connection: string, issueComments = false) => canonicalJson({
   version: 'actql-execution-account-config/0.1',
   account_id: 'github-source-account',
   entries: [{entry_id: 'issues-read', outcome: 'allow', exclusions: [],
     principal: {all: true}, connection: {any_of: [connection]},
-    resource: {any_of: ['issues']}, operation: {any_of: ['read']}}]});
+    resource: {any_of: issueComments ? ['issue_comments', 'issues'] : ['issues']}, operation: {any_of: ['read']}}]});
 
 // The Source Account above still authorizes provider reads only. Host Run
 // creation and public Run/Result observations have independent finite grants.
@@ -145,7 +146,8 @@ const program = JSON.stringify({version: 'actql/0.1', id: 'github-read',
   results: {issues: {from: {stage: 'compute', result: 'r'}}}});
 
 async function installation(t: TestContext, {faults = [], retainedRelationOutput = false,
-  observe, faultInjection, secondSource = false, mixedSource = false, requestMemory}: ParametersAtInstall = {}) {
+  observe, faultInjection, secondSource = false, mixedSource = false, issueComments = false,
+  requestMemory}: ParametersAtInstall = {}) {
   // The provider's current state; tests change it after publication while
   // the local Site profile stays fixed.
   const state: FixtureWorld = {
@@ -181,7 +183,7 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
     siteProfilePath: sitePath,
     publicationPath: join(root, 'github-publication.json'),
     connectorId: 'gh-hello',
-    accountConfigurationWire: accountConfiguration(connection)};
+    accountConfigurationWire: accountConfiguration(connection, issueComments)};
   const profilePath = join(root, 'source-profile.json');
   await writeFile(profilePath, JSON.stringify(profile));
   const secondProfilePath = join(root, 'source-profile-copy.json');
@@ -287,6 +289,45 @@ async function installation(t: TestContext, {faults = [], retainedRelationOutput
 }
 
 const listings = (api: Api) => issueReads(api);
+
+for (const withComment of [false, true]) {
+  test(`GitHub comment Source reads nine issues with ${withComment ? 'one comment in three requests' : 'no comments in two requests'}`, async t => {
+    const setup = await installation(t, {issueComments: true});
+    const repository = setup.state.repositories.get('R_hello');
+    assert.ok(repository);
+    repository.issues = Array.from({length: 9}, (_, index) => ({number: index + 1,
+      ...(withComment && index === 4 && {commentRows: [{id: '9007199254740993', nodeId: 'IC_original',
+        author: null, body: 'One original comment', createdAt: '2026-10-01T00:00:00Z',
+        updatedAt: '2026-10-02T00:00:00Z'}]})}));
+    setup.state.pageSize = 100;
+    await setup.publish();
+    const {client} = await setup.open();
+    const before = setup.api.seen().length;
+    const fields = ['id', 'subject_number', 'body'];
+    const source = JSON.stringify({version: 'actql/0.1', id: 'github-issue-comments',
+      stages: [{id: 'acquire', inputs: {remote: {connector: 'gh-hello', resource: 'issue_comments'}},
+        steps: [{select: fields, as: 'comments'}],
+        results: {r: {from: 'comments', fields}}}],
+      results: {issues: {from: {stage: 'acquire', result: 'r'}}}});
+    const submissionRef = client.newSubmission({nonce: 'github-comment-subjects'});
+    const run = await client.startSource(source, {format: 'json', submissionRef});
+    const state = await run.wait();
+    const requests = setup.api.seen().slice(before);
+    assert.equal(state.status, 'succeeded', `${state.status} after ${requests.length} provider requests: ${JSON.stringify(state)}`);
+    assert.deepEqual(await run.result('issues').all(), withComment ? [
+      {id: '9007199254740993', subject_number: '5', body: 'One original comment'},
+    ] : []);
+    assert.deepEqual(requests.map(entry => {
+      const {query, variables} = JSON.parse(entry.body);
+      if (query.startsWith('query ActqlCommentSubjects(')) {
+        return [query.includes('pullRequests(first:') ? 'pullRequests' : 'issues', variables.id];
+      }
+      assert.match(query, /^query ActqlIssueComments\(/u);
+      return ['comments', variables.id];
+    }), withComment ? [['issues', 'R_hello'], ['comments', 'I_5'], ['pullRequests', 'R_hello']]
+      : [['issues', 'R_hello'], ['pullRequests', 'R_hello']]);
+  });
+}
 
 async function startUnevenIssueRead(t: TestContext, executionBytes: number) {
   const failures: Detail[] = [];

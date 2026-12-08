@@ -217,6 +217,10 @@ static command_memory_allocation **find_command_allocation(
     return link;
 }
 
+static bool command_memory_can_charge(const actql_owned_capacity *owner, size_t charged) {
+    return owner->used <= owner->ceiling && charged <= owner->ceiling - owner->used;
+}
+
 static int allocate_command_memory(actql_owned_capacity *owner, actql_read_context *read,
     size_t bytes, size_t alignment, enum command_memory_kind kind, void **out) {
     if (!out || *out || !bytes || bytes > PTRDIFF_MAX ||
@@ -231,7 +235,7 @@ static int allocate_command_memory(actql_owned_capacity *owner, actql_read_conte
     } else {
         charged = bytes; /* Logical child allowance, without payload storage. */
     }
-    if (owner && (owner->used > owner->ceiling || charged > owner->ceiling - owner->used))
+    if (owner && !command_memory_can_charge(owner, charged))
         return ACTQL_OWNED_EXHAUSTED;
     command_memory_allocation *item = calloc(1, sizeof(*item));
     if (!item) return ACTQL_OWNED_PHYSICAL_FAILURE;
@@ -693,6 +697,21 @@ static void *command_read_allocate(size_t bytes, enum command_memory_kind kind) 
         value = allocate_command_file_outside_read(bytes);
     unlock_command_memory();
     return value;
+}
+
+int actql_native_owned_checked_read_working_status(actql_owned_capacity *owner, size_t bytes) {
+    size_t metadata = sizeof(command_memory_allocation);
+    if (!bytes || bytes > PTRDIFF_MAX - metadata || !lock_command_memory())
+        return ACTQL_OWNED_INVALID;
+    int status = ACTQL_OWNED_INVALID;
+    if (known_command_owner(owner) && current_command_owner(owner) &&
+        command_memory_read && current_command_read(command_memory_read) &&
+        !command_memory_read->closing) {
+        status = command_memory_can_charge(owner, metadata + bytes)
+            ? ACTQL_OWNED_OK : ACTQL_OWNED_EXHAUSTED;
+    }
+    unlock_command_memory();
+    return status;
 }
 
 static int command_read_free(void *address, enum command_memory_kind kind) {

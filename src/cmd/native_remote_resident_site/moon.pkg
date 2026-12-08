@@ -6,6 +6,7 @@ import {
   "actql/actql/client_local_host" @local_values,
   "actql/actql/platform_native/remote_agent" @agent,
   "actql/actql/platform_native/host_bootstrap" @bootstrap,
+  "actql/actql/platform_native/installed_arena_control" @initial_arena,
   "actql/actql/physical_resources" @resources,
   "moonbitlang/core/encoding/utf8",
   "actql/actql/check_environment" @environment,

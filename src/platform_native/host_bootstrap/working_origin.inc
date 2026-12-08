@@ -61,7 +61,6 @@ static actql_bootstrap_working_origin *working_origin_select(
         size_t index;
         if (!root->lease->closing && root->lease->transferred &&
             !root->lease->allocation_ceiling_attempted &&
-            root->lease->pending_growth_domain == NULL &&
             allocation_start(root->lease, extent->address, &index)) {
             struct extent *physical = owned_extent(root->lease, index);
             valid = physical->domain_storage && !physical->retired &&
@@ -92,9 +91,32 @@ static bool working_origin_thread(actql_bootstrap_working_origin *value) {
         pthread_equal(value->thread, pthread_self());
 }
 
+/* Both locks are held, parent before child. The original Common carrier keeps
+ * these caller-funded nominal objects alive and excludes competing close of
+ * their views. Scalar bounds or an equal recipe never replace those originals. */
+static bool whole_local_domain_view(actql_owned_extent_view *view,
+                                    actql_owned_capacity *parent) {
+    if (!local_view_original(view) || view->local_loan->owner != parent ||
+        !view->map_confirmed || !view->payload_bound || !view->domain_storage ||
+        !view->extent.writable || view->domain_borrowed || view->payload_offset != 0 ||
+        view->payload_length != view->length || view->length % parent->page_size != 0 ||
+        view->extent.generation != parent->generation ||
+        memcmp(view->extent.recipe, parent->recipe, sizeof(parent->recipe)) != 0)
+        return false;
+    size_t start;
+    if (!allocation_start(parent, view->mapping, &start) ||
+        start != view->local_loan->start) return false;
+    struct extent *extent = owned_extent(parent, start);
+    if (extent->retired || !extent->domain_storage ||
+        extent->pages * parent->page_size != view->length) return false;
+    for (size_t i = 0; i < extent->pages; i++)
+        if (!owned_extent(parent, start + i)->external_writer) return false;
+    return true;
+}
+
 /* Retain the entire nominal domain graph before validating the physical bind.
  * Failed/partial binding stays with this exact carrier until domain retirement.
- * This port does NOT prepare growth or publish a child admission. */
+ * This port publishes no child admission. */
 static int working_origin_bind(actql_bootstrap_working_origin *value,
     actql_bootstrap_region *loan, actql_bootstrap_view *view,
     actql_bootstrap_domain *domain, void *domain_original) {
@@ -120,7 +142,6 @@ static int working_origin_bind(actql_bootstrap_working_origin *value,
         if (root->generation == value->root_generation && !root->closing &&
             !child->closing && child->active_scopes == 0 && child->transferred &&
             !child->domain_borrow_attempted && !child->allocation_ceiling_attempted &&
-            child->growth.parent == NULL && root->pending_growth_domain == NULL &&
             !foreign_domain_process(child) &&
             atomic_load_explicit(&child->domain_borrower_pid, memory_order_acquire) == 0 &&
             whole_local_domain_view(&view->view, root) &&
