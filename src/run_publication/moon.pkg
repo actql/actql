@@ -33,3 +33,7 @@ formatter(
     "model_observation_vectors.generated_test.mbt",
   ],
 )
+
+options(
+  targets: { "stored_capture_capacity_js_test.mbt": [ "js" ] },
+)

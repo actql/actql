@@ -75,7 +75,8 @@ fn stored_capture_estimate(
     )
     is Some(conversion) &&
     @encode.hash_writer_live_key_inventory(0, depth) is Some(hash) &&
-    @encode.text_writer_live_key_inventory(text_bytes, 0, depth) is Some(text) else {
+    @encode.text_writer_live_key_inventory(text_bytes, 0, depth) is Some(text) &&
+    stored_capture_emit_controls(depth) is Some(emission) else {
     return None
   }
   let retained : EffectPreviewIdentityConstructionInventory = {
@@ -114,16 +115,19 @@ fn stored_capture_estimate(
   // Hashing detaches only the root field array. Descendants remain borrowed.
   // Use the widest object for the root to cover invalid inputs as well.
   let hash_phase : EffectPreviewIdentityConstructionInventory = {
-    record_headers: hash.record_headers + 20L,
-    reference_slots: hash.reference_slots + 6L * largest_object.to_int64() + 32L,
-    scalar_words: hash.scalar_words + 24L,
+    record_headers: hash.record_headers + emission.record_headers + 20L,
+    reference_slots: hash.reference_slots +
+    emission.reference_slots +
+    6L * largest_object.to_int64() +
+    32L,
+    scalar_words: hash.scalar_words + emission.scalar_words + 24L,
     owned_utf16_units: hash.owned_utf16_units,
     owned_wire_bytes: hash.owned_wire_bytes,
   }
   let text_phase : EffectPreviewIdentityConstructionInventory = {
-    record_headers: text.record_headers + 8L,
-    reference_slots: text.reference_slots + 8L,
-    scalar_words: text.scalar_words + 8L,
+    record_headers: text.record_headers + emission.record_headers,
+    reference_slots: text.reference_slots + emission.reference_slots,
+    scalar_words: text.scalar_words + emission.scalar_words,
     owned_utf16_units: text.owned_utf16_units,
     owned_wire_bytes: 0L,
   }
@@ -135,4 +139,25 @@ fn stored_capture_estimate(
     ),
   )
   publication_inventory_add(retained, scratch)
+}
+
+///|
+// The synchronous canonical emitter has one variant and one cursor per open
+// container, with one Array of parent continuations. Those controls are
+// separate from the ordered text/hash writer's own container frames.
+fn stored_capture_emit_controls(
+  depth : Int32,
+) -> @shape.CollectionConstructionExtent? {
+  let frames = depth.to_int64() + 1L
+  @shape.collection_construction_extent({
+    records: 2L * frames + 6L,
+    record_references: 3L * frames + 8L,
+    record_words: 2L * frames + 8L,
+    reference_arrays: 1L,
+    reference_items: frames,
+    scalar_arrays: 0L,
+    scalar_items: 0L,
+    maps: 0L,
+    map_entries: 0L,
+  })
 }

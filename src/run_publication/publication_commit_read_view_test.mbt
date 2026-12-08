@@ -7,18 +7,29 @@ priv struct CommitReadFixture {
 ///|
 /// Actual Receipt/Captured Run and full Result dependencies, rather than the
 /// deliberately incomplete reference-only commit_cursor_fixture.
-fn commit_read_fixture() -> CommitReadFixture {
+fn commit_read_fixture(row_count~ : Int32 = 1) -> CommitReadFixture {
+  let rows = "[" + "{\"value\":7},".repeat(row_count - 1) + "{\"value\":7}]"
+  let logical = if row_count == 1 {
+    None
+  } else {
+    let relation = "{\"sort\":\"relation\",\"value\":" + rows + "}"
+    Some("sha256:" + @sha.hex(@utf8.encode(relation)))
+  }
   // Independently hashed canonical literal schema, not issuer output.
   let chain = captured_run_test_chain(
+    row_count~,
+    logical_cid=logical,
     schema_cid="sha256:98fbcb0aa0d1065cf0b027b6390716452941ac4723d0b2cadfce3476280683db",
   )
+  let capture_extent = Int32::max(65536, rows.length() + 65536)
+  let capture_nodes = if row_count == 1 { 4096 } else { capture_extent }
   let snapshot = @run_publication.admit_captured_result_snapshot(
     chain.definition,
     chain.artifact,
-    "[{\"value\":7}]",
+    rows,
     ["value"],
-    65536,
-    4096,
+    capture_extent,
+    capture_nodes,
     32,
   ).unwrap()
   let captured = @run_publication.issue_effect_free_captured_run(
@@ -32,8 +43,8 @@ fn commit_read_fixture() -> CommitReadFixture {
     [],
     chain.authoring,
     [],
-    65536,
-    4096,
+    capture_extent,
+    capture_nodes,
     32,
   ).unwrap()
   let derivation = @run_publication.result_ordering_derivation_contract(
@@ -54,8 +65,12 @@ fn commit_read_fixture() -> CommitReadFixture {
     "{\"value\":{\"nullable\":false,\"type\":\"integer\"}}",
     ordering_test_cid("2"),
     ordering_test_cid("3"),
-    1,
-    13,
+    row_count.to_int64(),
+    if row_count == 1 {
+      13L
+    } else {
+      12L * row_count.to_int64()
+    },
     "4".repeat(64),
     65536,
     4096,
@@ -114,8 +129,8 @@ fn commit_read_fixture() -> CommitReadFixture {
       request,
       attempt,
       index_entry,
-      65536,
-      4096,
+      capture_extent,
+      capture_nodes,
       32,
       32768,
     ),

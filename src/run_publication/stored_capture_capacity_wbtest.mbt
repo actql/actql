@@ -94,3 +94,75 @@ test "stored capture preflight ignores quoted punctuation and handles sibling wi
     is None,
   )
 }
+
+///|
+// Count the parsed nodes and direct Field collections independently of the
+// lexical observation. Quoted tokens are decoded keys plus string leaves.
+fn parsed_capture_shape(
+  node : @source.Node,
+) -> (Int32, Int32, Int32, Int32, Int32) {
+  let mut fields = 0
+  let mut objects = 0
+  let mut largest = 0
+  let mut quotes = 0
+  let mut arrays = 0
+  fn visit(node : @source.Node) -> Unit {
+    match node.value {
+      @source.Object(entries) => {
+        objects += 1
+        fields += entries.length()
+        quotes += entries.length()
+        largest = Int32::max(largest, entries.length())
+        for entry in entries {
+          visit(entry.value)
+        }
+      }
+      @source.Array(items) => {
+        arrays += 1
+        for item in items {
+          visit(item)
+        }
+      }
+      @source.String(_) => quotes += 1
+      _ => ()
+    }
+  }
+  visit(node)
+  (fields, objects, largest, quotes, arrays)
+}
+
+///|
+test "stored capture preflight matches independently counted parsed containers and tokens" {
+  for
+    wire in [
+      (
+        #|{"":[],"quote\"":{"escaped\u003a":"{\"a\":[]}","more":"😀","x":null},"pair":[[3],{"foo":{},"bar":[]}]}
+      ),
+      (
+        #|{"top":[{"a":1,"bb":2},{"c":0,"d":[{"e":"f","g":[true]}],"h":null}],"empty":{}}
+      ),
+      (
+        #|{"a":[{},[],[["\\"]]]}
+      ),
+    ] {
+    let bytes = @utf8.encode(wire)
+    let (shape, width) = review_original_wire_preflight(
+      wire,
+      bytes.length(),
+      bytes.length(),
+      64,
+      measure_object_width=true,
+    ).unwrap()
+    let node = @source.parse_json_bytes_preserving(bytes, {
+      max_input_bytes: bytes.length(),
+      max_nodes: shape.node_upper,
+      max_depth: shape.depth_upper,
+    }).unwrap()
+    let (fields, objects, largest, quotes, arrays) = parsed_capture_shape(node)
+    assert_eq(shape.fields, fields)
+    assert_eq(shape.objects, objects)
+    assert_eq(width, Some(largest))
+    assert_eq(shape.quoted_tokens, quotes)
+    assert_eq(shape.arrays, arrays)
+  }
+}
