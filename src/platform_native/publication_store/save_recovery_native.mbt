@@ -117,23 +117,19 @@ fn verify_cancellable_save_entry(
   row : @sqlite.NativeJournalValue,
   binding : String,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  let body = @utf8.decode(row.body) catch { _ => return Err(StateCollision) }
-  guard body.find("\n") is Some(71) &&
-    body.unsafe_substring(start=72, end=body.length()) == binding else {
+  guard @payload.cancellable_save_entry_attempt(row.body, binding)
+    is Some(attempt_cid) else {
     return Err(StateCollision)
   }
-  load_publication_contract(
-    read,
-    store,
-    "publication_attempt",
-    body.unsafe_substring(start=0, end=71),
-  ).bind(attempt => {
-    if @publication.publication_attempt_run_definition(attempt) == Some(run_cid) {
-      Ok(())
-    } else {
-      Err(StateCollision)
-    }
-  })
+  load_publication_contract(read, store, "publication_attempt", attempt_cid).bind(attempt => {
+      if @publication.publication_attempt_run_definition(attempt) ==
+        Some(run_cid) {
+        Ok(())
+      } else {
+        Err(StateCollision)
+      }
+    },
+  )
 }
 
 ///|
@@ -149,8 +145,7 @@ pub fn Store::retain_cancellable_save_entry(
   let attempt_cid = @publication.publication_contract_identity(attempt)
   guard self.uses_combined_publication() &&
     @publication.publication_attempt_run_definition(attempt) == Some(run_cid) &&
-    !binding.is_empty() &&
-    !binding.contains("\n") else {
+    @payload.cancellable_save_entry_body(attempt_cid, binding) is Some(body) else {
     return Err(InvalidConfiguration)
   }
   self.with_write(write => {
@@ -163,10 +158,6 @@ pub fn Store::retain_cancellable_save_entry(
         put_publication_contract(write, run)
         .bind(_ => put_publication_contract(write, attempt))
         .bind(_ => {
-          let body = @utf8.encode(attempt_cid + "\n" + binding)
-          if body.length().to_int64() > CANCELLABLE_SAVE_MAX_BYTES {
-            return Err(InvalidConfiguration)
-          }
           write
           .insert(CANCELLABLE_SAVE_NAMESPACE, run_cid, body)
           .map_err(issue => Database(issue))
