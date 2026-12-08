@@ -159,9 +159,10 @@ async function fixture(t, transport, item, cancel) {
     }
     // Keep owned evidence, including failed attempts, for fixed-SHA review.
   });
+  const openLocal = () => connectEmbeddedLocal({mode: 'local', owner: 'local', durability: 'durable',
+    installation: {directory: hostDirectory, sourceProfilePath, authorization, hostCapacityPolicy}});
   if (transport === 'local') {
-    client = await connectEmbeddedLocal({mode: 'local', owner: 'local', durability: 'durable',
-      installation: {directory: hostDirectory, sourceProfilePath, authorization, hostCapacityPolicy}});
+    client = await openLocal();
   } else {
     execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
       '-keyout', 'remote.key', '-out', 'remote.crt', '-days', '1', '-subj', '/CN=localhost',
@@ -178,6 +179,12 @@ async function fixture(t, transport, item, cancel) {
       endpoint: `https://127.0.0.1:${server.address().port}/`});
   }
   return {client, directory, sourceProfilePath, barrier, release,
+    async reopenLocal() {
+      assert.equal(transport, 'local');
+      await client.close();
+      client = await openLocal();
+      return client;
+    },
     counts: () => ({sessions, sourceReads, advances}),
     cleaned: async () => {
       try { return await readdir(join(hostDirectory, 'carrier-snapshots')); }
@@ -266,7 +273,8 @@ test('Local installed DuckDB acquisition saves all 101 captured rows', {timeout:
   assert.deepEqual(await run.result('answer').all(), expected);
   const counts = f.counts();
   assert.equal(counts.sessions, 1);
-  const attached = await f.client.attach(run.ref);
+  const reopened = await f.reopenLocal();
+  const attached = await reopened.attach(run.ref);
   assert.deepEqual(await attached.result('answer').all(), expected);
   assert.deepEqual(f.counts(), counts);
 });
@@ -327,6 +335,8 @@ test('Local saves a Result derived from 10,001 installed DuckDB rows', {timeout:
   assert.equal(state.status, 'succeeded', JSON.stringify(state));
   const counts = f.counts();
   assert.equal(counts.sessions, 1);
-  assert.deepEqual(await (await f.client.attach(run.ref)).result('answer').all(), [{n: tableRowCount}]);
+  const reopened = await f.reopenLocal();
+  const attached = await reopened.attach(run.ref);
+  assert.deepEqual(await attached.result('answer').all(), [{n: tableRowCount}]);
   assert.deepEqual(f.counts(), counts);
 });
