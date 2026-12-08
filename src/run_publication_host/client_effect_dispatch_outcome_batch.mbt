@@ -5,7 +5,7 @@ pub(all) struct ClientEffectDispatchOutcome {
   key : @effect.EffectDispatchKey
   member_index : Int32
   row_index : Int32
-  receipt : @publication.PublicationContract
+  outcome_wire : String
 }
 
 ///|
@@ -96,6 +96,10 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_outcomes(
   let scope = client_request_logical_scope(run.request)
   let limits = client_effect_receipt_wire_limits()
   let ledger = client_effect_ledger_wire_limits()
+  if before_encode(limits.max_wire_bytes, limits.max_nodes, limits.max_depth)
+    is Err(_) {
+    return Err(capacity)
+  }
   let terminals : Array[@effect.EffectLedgerEntry] = []
   let appended : Array[@effect.EffectLedgerEntry] = []
   let receipts : Array[ClientJournalPhysicalMutation] = []
@@ -107,7 +111,26 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_outcomes(
       entries.last() is Some(head) else {
       return Err(changed)
     }
-    let receipt_wire = @publication.publication_contract_json(outcome.receipt)
+    guard @effect.issue_effect_row_receipt_and_terminal_entry(
+        preview,
+        outcome.member_index,
+        outcome.row_index,
+        scope,
+        outcome.locator,
+        outcome.key,
+        head,
+        entries,
+        original,
+        response,
+        outcome.outcome_wire,
+        (limits.max_wire_bytes, limits.max_nodes, limits.max_depth),
+        (ledger.max_wire_bytes, ledger.max_nodes, ledger.max_depth),
+      )
+      is Ok((receipt, terminal)) &&
+      terminal.outcome_receipt_cid is Some(receipt_cid) else {
+      return Err(changed)
+    }
+    let receipt_wire = @publication.publication_contract_json(receipt)
     guard @scalar.admit_utf8_length(receipt_wire, limits.max_wire_bytes)
       is Ok(bytes) &&
       before_encode(
@@ -117,30 +140,6 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_outcomes(
       )
       is Ok(_) else {
       return Err(capacity)
-    }
-    guard @effect.issue_effect_row_receipt_terminal_entry_from_response(
-        preview,
-        outcome.member_index,
-        outcome.row_index,
-        scope,
-        outcome.locator,
-        outcome.key,
-        original.canonical_request_cid,
-        head,
-        entries,
-        original.cid,
-        response,
-        receipt_wire,
-        limits.max_wire_bytes,
-        limits.max_nodes,
-        limits.max_depth,
-        ledger_limits=Some(
-          (ledger.max_wire_bytes, ledger.max_nodes, ledger.max_depth),
-        ),
-      )
-      is Ok(terminal) &&
-      terminal.outcome_receipt_cid is Some(receipt_cid) else {
-      return Err(changed)
     }
     terminals.push(terminal)
     if terminal.cid != head.cid {

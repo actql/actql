@@ -85,6 +85,62 @@ pub fn issue_effect_row_receipt_terminal_entry_from_response(
 }
 
 ///|
+/// Issue the receipt and transition together from one admitted response and
+/// its provider's projection. No encoded receipt crosses the Host boundary.
+pub fn issue_effect_row_receipt_and_terminal_entry(
+  preview : @publication.EffectPreviewIdentity,
+  member_index : Int32,
+  row_index : Int32,
+  scope : LogicalRequestScope,
+  locator : LogicalItemLocator,
+  key : EffectDispatchKey,
+  current : EffectLedgerEntry,
+  history : Array[EffectLedgerEntry],
+  dispatch : EffectLedgerEntry,
+  response : @publication.EffectSavedResponseEvidence,
+  outcome_wire : String,
+  receipt_limits : (Int32, Int32, Int32),
+  ledger_limits : (Int32, Int32, Int32),
+) -> Result[
+  (@publication.PublicationContract, EffectLedgerEntry),
+  EffectRowReceiptCommitIssue,
+] {
+  let (bytes, nodes, depth) = receipt_limits
+  let receipt = match
+    @publication.issue_effect_row_outcome_receipt_from_response(
+      preview,
+      member_index,
+      row_index,
+      dispatch.cid,
+      response,
+      outcome_wire,
+      bytes,
+      nodes,
+      depth,
+    ) {
+    Ok(value) => value
+    Err(_) => return Err(ForeignReceipt)
+  }
+  let (bytes, nodes, depth) = ledger_limits
+  issue_effect_row_receipt_terminal_entry_admitted(
+    preview,
+    member_index,
+    row_index,
+    scope,
+    locator,
+    key,
+    dispatch.canonical_request_cid,
+    current,
+    history,
+    dispatch.cid,
+    receipt,
+    bytes,
+    nodes,
+    depth,
+  ).map(entry => (receipt, entry))
+}
+
+///|
 fn issue_effect_row_receipt_terminal_entry_admitted(
   preview : @publication.EffectPreviewIdentity,
   member_index : Int32,

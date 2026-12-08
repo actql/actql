@@ -157,6 +157,8 @@ pub fn issue_effect_member_receipt_from_recovered_rows(@run_publication.EffectPr
 
 pub fn issue_effect_member_receipt_from_row_partition(@run_publication.EffectPreviewIdentity, Int32, Array[@logical_request_scope.LogicalRequestScope], Array[LogicalItemLocator], Array[EffectDispatchKey], Array[EffectLedgerBasis], Array[EffectLedgerEntry?], Array[Bool], Array[@run_publication.PublicationContract?], Int32, Int32, Int32, Int32) -> Result[@run_publication.PublicationContract, EffectMemberReceiptEvidenceIssue]
 
+pub fn issue_effect_row_receipt_and_terminal_entry(@run_publication.EffectPreviewIdentity, Int32, Int32, @logical_request_scope.LogicalRequestScope, LogicalItemLocator, EffectDispatchKey, EffectLedgerEntry, Array[EffectLedgerEntry], EffectLedgerEntry, @run_publication.EffectSavedResponseEvidence, String, (Int32, Int32, Int32), (Int32, Int32, Int32)) -> Result[(@run_publication.PublicationContract, EffectLedgerEntry), EffectRowReceiptCommitIssue]
+
 pub fn issue_effect_row_receipt_terminal_entry(@run_publication.EffectPreviewIdentity, Int32, Int32, @logical_request_scope.LogicalRequestScope, LogicalItemLocator, EffectDispatchKey, String, EffectLedgerEntry, Array[EffectLedgerEntry], String, String, Bytes, Int32, String, Int32, Int32, Int32, Int32) -> Result[EffectLedgerEntry, EffectRowReceiptCommitIssue]
 
 pub fn issue_effect_row_receipt_terminal_entry_from_file(@run_publication.EffectPreviewIdentity, Int32, Int32, @logical_request_scope.LogicalRequestScope, LogicalItemLocator, EffectDispatchKey, String, EffectLedgerEntry, Array[EffectLedgerEntry], String, @run_publication.EffectFileOperationReceipt, String, Int32, Int32, Int32) -> Result[EffectLedgerEntry, EffectRowReceiptCommitIssue]

@@ -4745,7 +4745,7 @@ pub(all) struct ClientEffectDispatchOutcome {
   key : @effect_application.EffectDispatchKey
   member_index : Int32
   row_index : Int32
-  receipt : @run_publication.PublicationContract
+  outcome_wire : String
 }
 
 pub(all) enum ClientEffectDispatchWriteIssue[E] {

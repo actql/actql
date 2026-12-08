@@ -265,6 +265,11 @@ test "Effect settlement retains the receipt and terminal head in the same origin
   records[{ namespace_name: "client_effect_response_bytes", key: raw_key, }] = inventory_row(
     raw_key, bytes,
   )
+  let outcome_wire = "{\"result\":{\"nested\":" +
+    "[".repeat(18) +
+    "0" +
+    "]".repeat(18) +
+    "},\"state\":\"applied\"}"
   let receipt = @publication.issue_effect_row_outcome_receipt(
     preview,
     0,
@@ -273,11 +278,7 @@ test "Effect settlement retains the receipt and terminal head in the same origin
     use_cid,
     bytes,
     200,
-    "{\"result\":{\"nested\":" +
-    "[".repeat(18) +
-    "0" +
-    "]".repeat(18) +
-    "},\"state\":\"applied\"}",
+    outcome_wire,
     1024,
     limits.max_wire_bytes,
     limits.max_nodes,
@@ -291,7 +292,7 @@ test "Effect settlement retains the receipt and terminal head in the same origin
     key,
     member_index: 0,
     row_index: 0,
-    receipt,
+    outcome_wire,
   }
   let mut raw_reads = 0
   fn read(table, key, _) {

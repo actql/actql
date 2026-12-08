@@ -107,6 +107,27 @@ extern "js" fn missing_effect_observation() -> @node_journal.HostError =
   #|() => Object.assign(new Error('EffectPhysicalObservationMissing'), {code: 'EffectPhysicalObservationMissing'})
 
 ///|
+fn effect_send_observation(
+  response : JsEffectSendValue,
+) -> Result[JsEffectSendValue, @node_journal.HostError] {
+  @node_journal.attempt(() => {
+    let observation = response.observation()
+    if observation.has_credential_use() &&
+      observation.has_status() &&
+      observation.has_response_bytes() {
+      Some(observation)
+    } else {
+      None
+    }
+  }).bind(value => {
+    match value {
+      Some(observation) => Ok(observation)
+      None => Err(missing_effect_observation())
+    }
+  })
+}
+
+///|
 #export_name("clientDriveEffectSend")
 pub fn client_drive_effect_send(
   ports : JsEffectSendPorts,
@@ -135,20 +156,10 @@ pub fn client_drive_effect_send(
         }
       },
       (ticket, response) => {
-        @node_journal.attempt(() => {
-          let observation = response.observation()
-          if observation.has_credential_use() &&
-            observation.has_status() &&
-            observation.has_response_bytes() {
-            Some(ports.record(ticket, response, observation))
-          } else {
-            None
-          }
-        }).bind(value => {
-          match value {
-            Some(recorded) => Ok(recorded)
-            None => Err(missing_effect_observation())
-          }
+        effect_send_observation(response).bind(observation => {
+          @node_journal.attempt(() => {
+            ports.record(ticket, response, observation)
+          })
         })
       },
       (_, cause) => Err(cause),

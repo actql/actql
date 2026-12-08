@@ -400,6 +400,7 @@ pub(all) struct ClientNodeEffectResolutionInput {
 pub(all) enum ClientNodeEffectResolutionIssue {
   Loan(@node_journal.HostError)
   Commit(@node_journal.HostError)
+  Transport(@node_journal.HostError)
   Read(ClientNodePublicationIssue)
   Decode(@publication_host.ClientJournalDecodingIssue)
   Resolution(@publication_host.ClientEffectResolutionOriginalIssue)

@@ -179,6 +179,102 @@ pub fn client_record_node_effect_dispatch_batch_outcomes(
 }
 
 ///|
+pub(all) enum ClientNodeEffectBatchResponse {
+  RecordedEffectBatch(FixedArray[@effect.EffectLedgerEntry], JsEffectSendValue)
+  RetainedEffectBatch(FixedArray[@effect.EffectRowAction])
+}
+
+///|
+extern "js" fn request_node_effect_batch(
+  send : () -> @js_async.Promise[JsEffectSendValue],
+  fulfilled : (JsEffectSendValue) -> Unit,
+  rejected : (@node_journal.HostError) -> Unit,
+) -> @js_async.Promise[Unit] =
+  #|(send, fulfilled, rejected) => Promise.resolve().then(send).then(fulfilled, rejected)
+
+///|
+extern "js" fn JsEffectSendValue::effect_credential_use(self : Self) -> String = "(observation) => observation.useCid"
+
+///|
+extern "js" fn JsEffectSendValue::effect_status(self : Self) -> Int32 = "(observation) => observation.statusCode"
+
+///|
+extern "js" fn JsEffectSendValue::effect_body(self : Self) -> Bytes = "(observation) => observation.body"
+
+///|
+/// Only an acknowledged fresh dispatch can call the provider. Recording the
+/// original response or Unknown uses the same Store without a new send permit.
+#export_name("clientDriveNodeEffectDispatchBatch")
+pub fn client_drive_node_effect_dispatch_batch(
+  journal : @node_journal.Journal,
+  input : ClientNodeEffectResumeAdmissionInput,
+  claims : FixedArray[@publication_host.ClientEffectDispatchClaim],
+  dispatch_access : ClientNodeEffectJournalAccess,
+  record_access : ClientNodeEffectJournalAccess,
+  clock : () -> Int64,
+  send : () -> @js_async.Promise[JsEffectSendValue],
+) -> @js_async.Promise[
+  Result[ClientNodeEffectBatchResponse, ClientNodeEffectResolutionIssue],
+] {
+  @js_async.Promise::from_async(() => {
+    fn unknown(dispatches, cause) {
+      // The acknowledged dispatch remains possible if the original Store
+      // cannot record its Unknown successor. Keep the provider's own cause.
+      let _ = client_record_node_effect_dispatch_batch_unknown(
+        journal, input, dispatches, record_access,
+      )
+      Err(Transport(cause))
+    }
+    let outcome = @effect.send_effect_once(
+      () => {
+        client_commit_node_effect_dispatch_batch(
+          journal, input, claims, dispatch_access, clock,
+        ).map(value => {
+          match value {
+            DispatchBatchAcknowledged(entries, _) => @effect.Acquired(entries)
+            DispatchBatchRetained(actions) => @effect.Retained(actions)
+          }
+        })
+      },
+      _ => {
+        @node_journal.await_host(
+          (fulfilled, rejected) => {
+            request_node_effect_batch(send, fulfilled, rejected)
+          },
+          cause => @effect.PossiblySent(cause),
+          @effect.PossiblySent(missing_effect_observation()),
+        ) catch {
+          _ => Err(@effect.PossiblySent(missing_effect_observation()))
+        }
+      },
+      (dispatches, physical) => {
+        match effect_send_observation(physical) {
+          Err(cause) => unknown(dispatches, cause)
+          Ok(observation) =>
+            client_record_node_effect_dispatch_batch_response(
+              journal,
+              input,
+              dispatches,
+              observation.effect_credential_use(),
+              observation.effect_status(),
+              observation.effect_body(),
+              record_access,
+            ).map(_ => RecordedEffectBatch(dispatches, physical))
+        }
+      },
+      unknown,
+      unknown,
+    )
+    outcome.map(value => {
+      match value {
+        @effect.Acquired(recorded) => recorded
+        @effect.Retained(actions) => RetainedEffectBatch(actions)
+      }
+    })
+  })
+}
+
+///|
 priv enum ClientNodeEffectJournalWrite {
   IssueDispatch(() -> Int64)
   SaveResponse
