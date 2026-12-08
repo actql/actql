@@ -4758,6 +4758,7 @@ pub fn ClientEffectDispatchReceiptSet::captured_result_retention(Self, @run_publ
 pub fn ClientEffectDispatchReceiptSet::committed_publication_context(Self, ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.CommittedPublicationLimits) -> Result[CommittedReadContext, @run_publication.CommittedPublicationIssue]
 pub fn ClientEffectDispatchReceiptSet::install_resumed_effect_publisher(Self, ClientLocalNodeValuesInstalledPolicy, ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, () -> @execution_authorization.AdmittedAccountConfiguration?, () -> Bool) -> Result[@run_publication.PublicationPublisherPort, @run_publication.PublicationPublisherIssue]
 pub fn ClientEffectDispatchReceiptSet::prepare_published_run(Self, String, @checkpoint_runtime.ResumeClaim, @checkpoint_runtime.ResumeBinding, @run_publication.EffectfulFinalRunEvidence, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, Int64, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue]
+pub fn ClientEffectDispatchReceiptSet::prepare_unpublished_run(Self, String, @checkpoint_runtime.ResumeClaim, () -> Int64, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientJournalPhysicalWritePlan?, ClientEffectResolutionOriginalIssue]
 
 pub(all) enum ClientEffectDispatchWriteIssue[E] {
   DispatchRead(E)

@@ -285,6 +285,95 @@ pub fn ClientEffectDispatchReceiptSet::committed_publication_context(
 }
 
 ///|
+/// The exact confirmed Effect receipts can close the original continuation
+/// without a publication. A known outcome remains recordable after a wait.
+pub fn ClientEffectDispatchReceiptSet::prepare_unpublished_run(
+  self : Self,
+  intent_id : String,
+  claim : @checkpoint.ResumeClaim,
+  clock : () -> Int64,
+  before_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+) -> Result[
+  ClientJournalPhysicalWritePlan?,
+  ClientEffectResolutionOriginalIssue,
+] {
+  let disposition = @publication.effect_set_apply_receipt_disposition(
+    self.outcomes,
+  )
+  if disposition == 0 ||
+    @publication.effect_set_apply_receipt_all_unattempted(self.outcomes) {
+    return Ok(None)
+  }
+  let checkpoint = self.original.checkpoint
+  guard self.original.current is Some((row, (run, policy, observation))) &&
+    checkpoint.resume_intent_id == Some(intent_id) &&
+    checkpoint.state.status == @publication.Resuming &&
+    checkpoint.resume_intent is Some(intent) &&
+    intent.state == @checkpoint.ResumeClaimed &&
+    intent.claimant == claim.claimant &&
+    intent.generation == claim.generation &&
+    @values.epoch_milliseconds_timestamp(clock()) is Some(at) else {
+    return Err(InvalidOriginal)
+  }
+  let limits = client_checkpoint_journal_limits()
+  let run_id = checkpoint.state.run_id
+  let declared = checkpoint.declared_results
+  let (wire, unknown_effects) = if disposition == 1 {
+    guard @publication.effect_set_apply_reconciliation_effects(self.outcomes)
+      is Ok(effects) else {
+      return Err(InvalidOriginal)
+    }
+    (
+      @checkpoint.issue_waiting_exit_run_state(
+        run_id, at, declared, effects, limits,
+      ),
+      effects,
+    )
+  } else {
+    (
+      @checkpoint.issue_lifecycle_run_state(
+        run_id,
+        Failed,
+        at,
+        declared,
+        limits,
+      ),
+      [],
+    )
+  }
+  let state = match
+    wire.bind(body => @checkpoint.admit_run_state_wire(body, limits)) {
+    Ok(value) => value
+    Err(issue) => return Err(State(issue))
+  }
+  let next = {
+    ..checkpoint,
+    state,
+    updated_at: at,
+    unknown_effects,
+    resume_intent: Some({ ..intent, state: @checkpoint.ResumeCompleted, }),
+  }
+  encode_effect_checkpoint_on_run(
+    run,
+    policy,
+    observation,
+    next,
+    Some(before_encode),
+    companion=self.original.companion,
+  ).map(body => {
+    Some(
+      effect_run_checkpoint_plan(row, body, [
+        { namespace_name: "client_runs", row, },
+        { namespace_name: "client_effect_custody", row: self.witness, },
+      ]),
+    )
+  })
+}
+
+///|
 /// The publisher applies this Run successor in the same Write as its index.
 /// Both rows used for the successful Effect Set remain guards of that Write.
 pub fn ClientEffectDispatchReceiptSet::prepare_published_run(

@@ -157,6 +157,8 @@ pub fn client_check_node_values_publication(@run_publication.PublicationPublishe
 
 pub fn client_claim_node_effect_resume(@journal.Journal, ClientNodeEffectResumeInput, ClientNodeEffectJournalAccess, () -> Int64) -> @run_publication_host.ClientConfiguredEffectResumeStep
 
+pub fn client_close_node_effect_unpublished_resume(@journal.Journal, ClientNodeEffectResumeAdmissionInput, @run_publication_host.ClientEffectDispatchReceiptSet, ClientNodeEffectJournalAccess, () -> Int64) -> Result[String?, ClientNodeEffectResolutionIssue]
+
 pub fn client_commit_node_checkpoint_replacement(@journal.Journal, ClientNodeCheckpointReplacementInput, String, @run_publication_host.ClientEffectCheckpointAuthorization?, ClientNodeEffectJournalAccess, () -> Int64) -> Result[@run_publication_host.ClientCheckpointJournalRecord, ClientNodeEffectResolutionIssue]
 
 pub fn client_commit_node_effect_dispatch(@journal.Journal, ClientNodeEffectResumeAdmissionInput, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, @effect_application.EffectLedgerBasis, ClientNodeEffectJournalAccess, () -> Int64) -> Result[ClientNodeEffectDispatch, ClientNodeEffectResolutionIssue]

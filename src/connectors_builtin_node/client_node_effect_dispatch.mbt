@@ -575,6 +575,39 @@ pub fn client_drive_node_effect_dispatch_batch(
 }
 
 ///|
+#export_name("clientCloseNodeEffectUnpublishedResume")
+pub fn client_close_node_effect_unpublished_resume(
+  journal : @node_journal.Journal,
+  input : ClientNodeEffectResumeAdmissionInput,
+  receipts : @publication_host.ClientEffectDispatchReceiptSet,
+  record : ClientNodeEffectJournalAccess,
+  clock : () -> Int64,
+) -> Result[String?, ClientNodeEffectResolutionIssue] {
+  match
+    receipts.prepare_unpublished_run(input.intent_id, input.claim, clock, (
+      bytes,
+      nodes,
+      depth,
+    ) => record.fund_output(bytes, nodes, depth)) {
+    Err(issue) => Err(Resolution(issue))
+    Ok(None) => Ok(None)
+    Ok(Some(plan)) => {
+      let outcome = journal.commit_run_write(_ => Some(plan), () => {
+        record.assert_current()
+      })
+      @node_journal.attempt(() => {
+        require_node_effect_journal_commit(
+          outcome, "EffectTerminalCommitUnknown",
+        )
+        Some(
+          @publication.effect_set_apply_receipt_run_status(receipts.outcomes),
+        )
+      }).map_err(cause => Commit(cause))
+    }
+  }
+}
+
+///|
 priv enum ClientNodeEffectJournalWrite {
   IssueDispatch(() -> Int64)
   SaveResponse

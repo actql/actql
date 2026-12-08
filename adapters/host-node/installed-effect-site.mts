@@ -563,7 +563,7 @@ function cleanupCustody(physical: Physical | undefined, requirePhysical = false)
   });
 }
 
-type JournalRecoveredStage = AuthorizingStage & Pick<Stage, 'dispose' | 'releaseInputs'> & Readonly<{
+export type JournalRecoveredStage = AuthorizingStage & Pick<Stage, 'dispose' | 'releaseInputs'> & Readonly<{
   apply: Parameters<typeof applyRecoveredEffectSet>[0];
   scopes: Authorization['scopes'];
   requestedStop?: unknown;
@@ -571,7 +571,7 @@ type JournalRecoveredStage = AuthorizingStage & Pick<Stage, 'dispose' | 'release
 }>;
 
 export async function runRecoveredJournalEffect<Value>({
-  facts, prepare, authorize, complete, retainExecution, beginPhysicalWork, release,
+  facts, prepare, authorize, complete, interrupted, retainExecution, beginPhysicalWork, release,
 }: Readonly<{
   facts: Facts;
   prepare(ports: Readonly<{retainRecoveryOwner(owner: Physical): void;
@@ -579,6 +579,7 @@ export async function runRecoveredJournalEffect<Value>({
     retainAuthorization(owner: Cleanup): void}>): Awaitable<JournalRecoveredStage>;
   authorize(stage: JournalRecoveredStage): Awaitable<Authorization['gate'] & Cleanup>;
   complete(stage: JournalRecoveredStage, progress: Awaited<ReturnType<typeof applyRecoveredEffectSet>>): Awaitable<Value>;
+  interrupted(stage: JournalRecoveredStage): Awaitable<Value | undefined>;
   retainExecution: NonNullable<Facts['retainExecution']>;
   beginPhysicalWork: NonNullable<Facts['beginPhysicalWork']>;
   release(): unknown;
@@ -596,9 +597,18 @@ export async function runRecoveredJournalEffect<Value>({
   const gate = await authorize(stage);
   custody.retainAuthorization(gate);
   beginPhysicalWork();
-  const progress = await applyRecoveredEffectSet({...stage.apply, authorization: {
-    ...stage.apply.authorization, scopes: stage.scopes, gate,
-  }});
+  let progress;
+  try {
+    progress = await applyRecoveredEffectSet({...stage.apply, authorization: {
+      ...stage.apply.authorization, scopes: stage.scopes, gate,
+    }});
+  } catch (cause) {
+    let observed;
+    try {observed = await interrupted(stage);}
+    catch (completion) {throw interruptedCompletionFailure(cause, completion);}
+    if (observed !== undefined) return observed;
+    throw cause;
+  }
   return complete(stage, progress);
 }
 

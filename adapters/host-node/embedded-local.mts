@@ -988,7 +988,7 @@ import {runUpdateSelectionCid, createUpdateTargetOriginalShapeControl}
   from './update-target-original-shape.mjs';
 import {assertInstalledConnectorTable} from './installed-connectors.mjs';
 import {refusedEffectPreparation} from '../host-common/effect-preparation-result.mjs';
-import {createInstalledEffectSite, runRecoveredJournalEffect} from './installed-effect-site.mjs';
+import {createInstalledEffectSite, runRecoveredJournalEffect, type JournalRecoveredStage} from './installed-effect-site.mjs';
 import {bindRunJournalEffectRecovery} from './installed-row-effect-physical-route.mjs';
 import {checkpointView} from './sqlite-checkpoint-journal-wire.mjs';
 import {installedSourceIdentity, installedSourcePaths, loadInstalledSources,
@@ -5195,6 +5195,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             sources: readonly unknown[], authority: string, maxBytes: number, services: typeof access): unknown;
           clientReadNodeEffectDispatchReceiptSet(journal: typeof local.journal.scopedFacts, resumeInput: object,
             preview: unknown, members: readonly unknown[], services: typeof access): unknown;
+          clientCloseNodeEffectUnpublishedResume(journal: typeof local.journal.scopedFacts, resumeInput: object,
+            receipts: object, services: typeof record, sampleTime: typeof clock): unknown;
           clientPrepareNodeResumedEffectPublication(opened: OpenedEffect, receipts: object, capture: object,
             preview: unknown, request: object, attempt: object, clock: bigint, limits: object, maxWorkspace: number): unknown;
         }>;
@@ -5242,7 +5244,21 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const noSecondCheckpoint = (): never => {throw clientOperationError('InstalledEffectRepeatDeferralUnsupported');};
           let openReader: (() => ReturnType<typeof local.publisher.preparePayloadReader>) | undefined;
           const selection = {...selected, recovered, view};
-          return runRecoveredJournalEffect<Readonly<{status: 'published'}>>({
+          const readReceipts = ({apply}: JournalRecoveredStage) => {
+            const {preview, requestScope, programId, nodeId, maxRows, maxRecoveryWork, ledger} = apply;
+            const original = control.effectComputationPreviewLedgerIdentity(preview);
+            const {members} = ledger.recoverClaimFacts({preview: original, scope: requestScope, programId, nodeId,
+              maxRows, maxWork: maxRecoveryWork});
+            return checked(runtime.clientReadNodeEffectDispatchReceiptSet(local.journal.scopedFacts, opened.input,
+              original, members.map(value => value.claims), record)) as object;
+          };
+          type Unpublished = Readonly<{status: 'failed' | 'needs_reconciliation'}>;
+          const settleUnpublished = (receipts: object): Unpublished | undefined => {
+            const status = runtimeUnboxedReferenceOption(checked(runtime.clientCloseNodeEffectUnpublishedResume(
+              local.journal.scopedFacts, opened.input, receipts, record, clock))) as Unpublished['status'] | undefined;
+            if (status !== undefined) return {status};
+          };
+          return runRecoveredJournalEffect<Unpublished | Readonly<{status: 'published'}>>({
             facts: selection as unknown as Parameters<typeof runRecoveredJournalEffect>[0]['facts'],
             release,
             retainExecution(owner) {physical.retainExecution(owner); owned = true;},
@@ -5301,14 +5317,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               // for commit, so it does not have the stop-before-commit reply.
               return gate as unknown as Awaited<ReturnType<Parameters<typeof runRecoveredJournalEffect>[0]['authorize']>>;
             },
+            interrupted: stage => settleUnpublished(readReceipts(stage)),
             async complete(stage, progress) {
               if ('status' in progress) return noSecondCheckpoint();
-              const {preview, requestScope, programId, nodeId, maxRows, maxRecoveryWork, ledger} = stage.apply;
-              const admittedPreview = control.effectComputationPreviewLedgerIdentity(preview);
-              const {members} = ledger.recoverClaimFacts({preview: admittedPreview, scope: requestScope, programId, nodeId,
-                maxRows, maxWork: maxRecoveryWork});
-              const receipts = checked(runtime.clientReadNodeEffectDispatchReceiptSet(local.journal.scopedFacts, opened.input,
-                admittedPreview, members.map(value => value.claims), record)) as object;
+              const receipts = readReceipts(stage);
+              const unpublished = settleUnpublished(receipts);
+              if (unpublished !== undefined) return unpublished;
               const provider = continuation.provider;
               const request = control.issuePublicationRequest(restored.runDefinition, admitted.definitions, provider.request, localContractLimits);
               const attempt = control.issuePublicationAttempt(request, restored.runDefinition, provider.attempt, localContractLimits);

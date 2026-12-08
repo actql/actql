@@ -652,6 +652,8 @@ pub fn effect_set_apply_receipt_matches_members(EffectSetApplyReceiptEvidence, E
 
 pub fn effect_set_apply_receipt_run_status(EffectSetApplyReceiptEvidence) -> String
 
+pub fn effect_set_apply_reconciliation_effects(EffectSetApplyReceiptEvidence) -> Result[Array[String], RunStateIssue]
+
 pub fn effect_set_receipt_run_disposition(EffectPreviewIdentity, String, Array[String], Int32, Int32, Int32) -> Result[Int32, EffectSetApplyReceiptBindingIssue]
 
 pub fn effect_source_artifact_construction_inventory(@encode_core.EncodingConstructionGeometry) -> (EffectPreviewIdentityConstructionInventory, EffectPreviewIdentityConstructionInventory)?

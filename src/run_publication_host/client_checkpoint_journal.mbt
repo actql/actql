@@ -619,6 +619,13 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
               declared_results,
               limits,
             )
+          } else if state.status == NeedsReconciliation &&
+            companion &&
+            effect_authorization is Some(_) &&
+            !unknown_effects.is_empty() {
+            @checkpoint.issue_waiting_exit_run_state(
+              run_id, updated_at, declared_results, unknown_effects, limits,
+            )
           } else if state.status == Failed &&
             effect_authorization is Some(_) &&
             !settlement_only &&
@@ -703,10 +710,22 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     effect_ledger.push(entry)
     heads[entry.logical_item_locator_cid] = entry
   }
-  if state.status == Failed &&
-    resume_intent.map(value => value.state) == Some(@checkpoint.ResumeCompleted) &&
-    !effect_ledger.all(entry => entry.state is @effect.Prepared) {
-    return Err(invalid)
+  if (state.status == Failed || state.status == NeedsReconciliation) &&
+    resume_intent.map(value => value.state) == Some(@checkpoint.ResumeCompleted) {
+    let uncertain = heads
+      .iter()
+      .any(entry => {
+        match entry.1.state {
+          @effect.Dispatching | @effect.Unknown => true
+          _ => false
+        }
+      })
+    match state.status {
+      NeedsReconciliation if !uncertain => return Err(invalid)
+      Failed if !effect_ledger.all(entry => entry.state is @effect.Prepared) &&
+        (!companion || uncertain) => return Err(invalid)
+      _ => ()
+    }
   }
   if !effect_ledger.is_empty() {
     match resume_intent.map(value => value.state) {
