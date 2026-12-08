@@ -6131,12 +6131,11 @@ fn Store::recover_in_scope(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  let store_read = store_write.read_access()
   let mut reclaimed = 0
   while true {
     let entry = match
-      store_write
-      .read_access()
-      .scan_after(@payload.PUBLICATION_PAYLOAD_NAMESPACE, cursor) {
+      store_read.scan_after(@payload.PUBLICATION_PAYLOAD_NAMESPACE, cursor) {
       Ok(value) => value
       Err(@sqlite.NotFound) => break
       Err(issue) => return Err(Database(issue))
@@ -6160,8 +6159,9 @@ fn Store::recover_in_scope(
     }
     match @payload.publication_payload_record_state(record) {
       @payload.Sealed => {
-        match
-          self.inspect_payload_in_scope(store_write.read_access(), entry.key) {
+        // The Store still owns its exclusive operation. This row was just
+        // admitted and restored; verify its allocation and physical generation.
+        match self.verify_sealed_payload(store_read, record) {
           Ok(_) => ()
           Err(issue) => return Err(issue)
         }
