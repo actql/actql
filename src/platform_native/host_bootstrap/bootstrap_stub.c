@@ -58,6 +58,9 @@ _Static_assert(sizeof(stock_files) + sizeof(stock_file_entry) <= ACTQL_BUNDLE_ST
 
 typedef struct {
     actql_owned_capacity *lease;
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    actql_owned_capacity command_backing;
+#endif
     int status;
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
     actql_read_context *control_context;
@@ -70,6 +73,9 @@ typedef struct {
 typedef struct {
     actql_bootstrap_backing *owner;
     void *address;
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    command_memory_allocation command_extent;
+#endif
     int status;
     bool domain_storage;
 #if defined(ACTQL_WORKING_ORIGIN_FIXTURE)
@@ -223,8 +229,13 @@ MOONBIT_FFI_EXPORT void *actql_bootstrap_acquire(int64_t bytes,
     memset(record, 0, sizeof(*record));
     record->status = ACTQL_OWNED_INVALID;
     if (bytes > 0 && (uint64_t)bytes <= SIZE_MAX && generation > 0) {
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+        record->status = command_backing_acquire(&record->command_backing, (size_t)bytes,
+                           (uint64_t)generation, recipe, &record->lease);
+#else
         record->status = actql_native_owned_acquire((size_t)bytes,
                            (uint64_t)generation, recipe, &record->lease);
+#endif
     }
     return record;
 }
@@ -304,13 +315,27 @@ static void *allocate_extent(actql_bootstrap_backing *record,
     extent->address = NULL;
     extent->status = ACTQL_OWNED_INVALID;
     extent->domain_storage = domain_storage;
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    extent->command_extent = (command_memory_allocation){0};
+#endif
 #if defined(ACTQL_WORKING_ORIGIN_FIXTURE)
     extent->working_selected = false;
 #endif
     if (bytes > 0 && (uint64_t)bytes <= SIZE_MAX) {
         if (domain_storage) {
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+            extent->status = command_extent_reserve(&extent->command_extent, record->lease,
+                                     (size_t)bytes, &extent->address);
+            if (extent->status == ACTQL_OWNED_OK) {
+                /* The backing's reservation list borrows this exact external
+                 * payload until explicit unlink, even after caller loss. */
+                moonbit_incref(extent);
+                moonbit_incref(record);
+            }
+#else
             extent->status = actql_native_owned_allocate_in_process_domain(record->lease,
                                                (size_t)bytes, &extent->address);
+#endif
         }
 #if !defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
         else {
@@ -342,7 +367,13 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_retire(actql_bootstrap_backing *recor
     /* A failed acquisition with no published pointer is confirmed unstarted. */
     if (extent->address == NULL) return ACTQL_OWNED_OK;
     int status = actql_native_owned_retire(record->lease, extent->address);
-    if (status == ACTQL_OWNED_OK) extent->address = NULL;
+    if (status == ACTQL_OWNED_OK) {
+        extent->address = NULL;
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+        moonbit_decref(extent);
+        moonbit_decref(record);
+#endif
+    }
     return status;
 }
 
@@ -574,6 +605,9 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_close_region_view(
 typedef struct {
     actql_bootstrap_view *view;
     actql_owned_capacity *lease;
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+    actql_owned_capacity command_domain;
+#endif
     int status;
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
     /* Same domain carrier, not another external allocation or cleanup owner.
@@ -607,9 +641,15 @@ MOONBIT_FFI_EXPORT void *actql_bootstrap_acquire_domain(actql_bootstrap_view *vi
     record->read_user = false;
     record->read_prepare_scope = false;
 #endif
-    record->status = view->status == ACTQL_OWNED_OK
-        ? actql_native_owned_acquire_extent_domain(&view->view, &record->lease)
-        : view->status;
+    record->status = view->status;
+    if (record->status == ACTQL_OWNED_OK) {
+#if defined(ACTQL_NATIVE_COMMAND_STANDARD_MEMORY)
+        record->command_domain = (actql_owned_capacity){0};
+        record->status = command_domain_acquire(&record->command_domain, &view->view, &record->lease);
+#else
+        record->status = actql_native_owned_acquire_extent_domain(&view->view, &record->lease);
+#endif
+    }
     return record;
 }
 

@@ -15,7 +15,7 @@ typedef struct command_memory_allocation {
 } command_memory_allocation;
 
 struct actql_owned_capacity {
-    actql_owned_capacity *next;
+    actql_owned_capacity *original;
     command_memory_allocation *allocations;
     actql_owned_extent_view *view;
     size_t limit, ceiling, used, peak, page_size, active, readers;
@@ -27,7 +27,6 @@ struct actql_owned_capacity {
 
 static _Atomic pid_t command_memory_process;
 static pthread_mutex_t command_memory_mutex = PTHREAD_MUTEX_INITIALIZER;
-static actql_owned_capacity *command_memory_owners;
 static _Thread_local actql_owned_capacity *command_memory_owner;
 static _Thread_local size_t command_memory_owner_depth;
 static bool command_read_scope_active(void);
@@ -46,9 +45,7 @@ static void unlock_command_memory(void) {
 }
 
 static bool known_command_owner(const actql_owned_capacity *owner) {
-    for (actql_owned_capacity *item = command_memory_owners; item; item = item->next)
-        if (item == owner) return true;
-    return false;
+    return owner && owner->original == owner;
 }
 
 static bool command_owner_entered(const actql_owned_capacity *owner) {
@@ -77,43 +74,37 @@ static void record_command_allocation_work(actql_owned_capacity *owner,
     owner->work[2] += zeroed_bytes;
 }
 
-static actql_owned_capacity *new_command_owner(size_t limit, size_t page,
+static bool initialize_command_owner(actql_owned_capacity *owner, size_t limit, size_t page,
     uint64_t generation, const unsigned char recipe[32]) {
     size_t control = command_round(sizeof(actql_owned_capacity), page);
-    if (!control || control >= limit || (limit % page) != 0) return NULL;
-    actql_owned_capacity *owner = calloc(1, sizeof(*owner));
-    if (!owner) return NULL;
+    if (owner->original || !control || control >= limit || (limit % page) != 0) return false;
+    owner->original = owner;
     owner->limit = owner->ceiling = limit;
     owner->page_size = page;
     owner->used = owner->peak = control;
     owner->generation = generation;
     memcpy(owner->recipe, recipe, sizeof(owner->recipe));
-    owner->next = command_memory_owners;
-    command_memory_owners = owner;
-    return owner;
+    return true;
 }
 
 static int close_command_owner(actql_owned_capacity **slot) {
     actql_owned_capacity *owner = *slot;
-    actql_owned_capacity **link = &command_memory_owners;
-    while (*link && *link != owner) link = &(*link)->next;
-    if (!*link) return ACTQL_OWNED_INVALID;
+    if (!known_command_owner(owner)) return ACTQL_OWNED_INVALID;
     if (owner->active) return ACTQL_OWNED_BUSY;
     owner->closing = true;
     if (owner->readers || owner->allocations) return ACTQL_OWNED_BUSY;
-    *link = owner->next;
+    owner->original = NULL;
     *slot = NULL;
-    free(owner);
     return ACTQL_OWNED_OK;
 }
 
-int actql_native_owned_acquire(size_t limit, uint64_t generation,
-    const unsigned char recipe[32], actql_owned_capacity **out) {
+static int command_backing_acquire(actql_owned_capacity *storage, size_t limit,
+    uint64_t generation, const unsigned char recipe[32], actql_owned_capacity **out) {
     long page = sysconf(_SC_PAGESIZE);
     if (!out || *out || !recipe || !generation || page <= 0 ||
         limit > PTRDIFF_MAX || !lock_command_memory())
         return ACTQL_OWNED_INVALID;
-    *out = new_command_owner(limit, (size_t)page, generation, recipe);
+    if (initialize_command_owner(storage, limit, (size_t)page, generation, recipe)) *out = storage;
     unlock_command_memory();
     return *out ? ACTQL_OWNED_OK : ACTQL_OWNED_PHYSICAL_FAILURE;
 }
@@ -185,27 +176,22 @@ static bool command_memory_can_charge(const actql_owned_capacity *owner, size_t 
     return owner->used <= owner->ceiling && charged <= owner->ceiling - owner->used;
 }
 
-int actql_native_owned_allocate_in_process_domain(actql_owned_capacity *owner,
-    size_t bytes, void **out) {
+static int command_extent_reserve(command_memory_allocation *storage,
+    actql_owned_capacity *owner, size_t bytes, void **out) {
     if (!out || *out || !bytes || bytes > PTRDIFF_MAX || !lock_command_memory())
         return ACTQL_OWNED_INVALID;
     int status = ACTQL_OWNED_INVALID;
     if (known_command_owner(owner) && current_command_owner(owner) &&
-        !owner->view && bytes % owner->page_size == 0) {
+        !owner->view && !storage->bytes && bytes % owner->page_size == 0) {
         if (!command_memory_can_charge(owner, bytes)) {
             status = ACTQL_OWNED_EXHAUSTED;
         } else {
-            command_memory_allocation *item = calloc(1, sizeof(*item));
-            if (item) {
-                *item = (command_memory_allocation){ .next = owner->allocations, .bytes = bytes };
-                owner->allocations = item;
-                owner->used += bytes;
-                if (owner->used > owner->peak) owner->peak = owner->used;
-                *out = item;
-                status = ACTQL_OWNED_OK;
-            } else {
-                status = ACTQL_OWNED_PHYSICAL_FAILURE;
-            }
+            *storage = (command_memory_allocation){ .next = owner->allocations, .bytes = bytes };
+            owner->allocations = storage;
+            owner->used += bytes;
+            if (owner->used > owner->peak) owner->peak = owner->used;
+            *out = storage;
+            status = ACTQL_OWNED_OK;
         }
     }
     unlock_command_memory();
@@ -224,7 +210,7 @@ int actql_native_owned_retire(actql_owned_capacity *owner, void *allocation) {
             } else {
                 *link = item->next;
                 owner->used -= item->bytes;
-                free(item);
+                *item = (command_memory_allocation){0};
                 status = ACTQL_OWNED_OK;
             }
         }
@@ -361,16 +347,16 @@ static bool command_view_current(const actql_owned_extent_view *view) {
         memcmp(extent->recipe, original->recipe, sizeof(extent->recipe)) == 0;
 }
 
-int actql_native_owned_acquire_extent_domain(actql_owned_extent_view *view,
+static int command_domain_acquire(actql_owned_capacity *storage, actql_owned_extent_view *view,
     actql_owned_capacity **out) {
     if (!out || *out || !lock_command_memory()) return ACTQL_OWNED_INVALID;
     int status = ACTQL_OWNED_INVALID;
     if (command_view_current(view) && !view->domain_attempted) {
         view->domain_attempted = true;
-        *out = new_command_owner(view->payload_length, view->local_loan->owner->page_size,
-            view->extent.generation, view->extent.recipe);
-        if (*out) {
-            (*out)->view = view;
+        if (initialize_command_owner(storage, view->payload_length,
+            view->local_loan->owner->page_size, view->extent.generation, view->extent.recipe)) {
+            storage->view = view;
+            *out = storage;
             view->domain_live = true;
             status = ACTQL_OWNED_OK;
         } else {
