@@ -1,210 +1,78 @@
-import {runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
-import {bindDeliveryStorageRead, encodeJournalWord64, journalNonnegativeI64, stageSdkDeliveryStoragePlan}
-  from '../host-common/runtime-result-delivery-control.mjs';
-import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
+import {runtimeField, runtimeIsError} from '../host-common/compiler-binding.generated.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import type {NodeValuesJournal} from './client-values-journal-bootstrap.mjs';
 import {createInferEntryPersistenceGate} from './infer-entry-persistence.mjs';
 
-type Facts = NodeValuesJournal['facts'];
-type ReadRows = Parameters<Parameters<Facts['read']>[0]>[0];
-type WriteRows = Parameters<Parameters<Facts['write']>[0]>[0];
-type ReadBody = (namespace: string, key: string, low: number, high: number,
-  present: (key: string, revisionLow: number, revisionHigh: number, body: Uint8Array) => SynchronousRuntimeData,
-  absent: SynchronousRuntimeData) => SynchronousRuntimeData;
-type FundDecode = (stage: string, bytes: number, retainedLow: number, retainedHigh: number,
-  nodes: number, depth: number) => boolean;
-type FundBody = Parameters<typeof bindDeliveryStorageRead>[1];
-type Visit = Parameters<typeof stageSdkDeliveryStoragePlan>[1];
-type Opaque = object & Readonly<{then?: never}>;
-type Reservation = Readonly<{target: Readonly<{namespace: string; key: string}>;
-  selected: Readonly<{bytes: bigint; objects: bigint}>}>;
+type Journal = Pick<NodeValuesJournal, 'scopedFacts'>;
 type Run = Readonly<{
   compiled: object; request: object; definition: object;
   current(): boolean;
-  fundBody: FundBody;
-  fundRun: FundDecode;
+  fundBody(bytes: bigint): boolean;
+  fundRun(stage: string, bytes: number, retainedLow: number, retainedHigh: number, nodes: number, depth: number): boolean;
   fundEntry(bytes: number): boolean;
   maxScopeBytes: bigint;
 }>;
-type Reserve = (namespace: string, key: string,
-  successor: (exists: boolean, observed: number[]) => readonly number[]) => boolean;
-type Runtime = Readonly<{
-  clientProgramPrepareInferEntryJournalWrite(entry: object, prepared: object, compiled: object,
-    request: object, definition: object, read: ReadBody, absent: (namespace: string, key: string) => boolean,
-    fundRun: FundDecode, fundEntry: Run['fundEntry']): unknown;
-  clientProgramVisitInferEntryJournalWrite(plan: Opaque, limits: readonly number[],
-    guard: Parameters<Visit>[0], reserve: Reserve, mutation: Parameters<Visit>[1]): boolean;
-  clientProgramObserveInferEntryJournalWrite(plan: Opaque, prepared: object, read: ReadBody): unknown;
-  clientProgramPrepareInferSettlementJournalWrite(active: object, prepared: object, entry: Opaque,
-    request: object, publisher: object, read: ReadBody, absent: (namespace: string, key: string) => boolean,
-    fundRun: FundDecode, fundIndex: (bytes: number) => boolean): unknown;
-  clientProgramVisitInferSettlementJournalWrite(plan: Opaque, limits: readonly number[],
-    guard: Parameters<Visit>[0], reserve: Reserve, mutation: Parameters<Visit>[1]): boolean;
-  clientProgramObserveInferSettlementJournalWrite(plan: Opaque, read: ReadBody): unknown;
+type OriginalRun = Readonly<{
+  compiled: object; request: object; definition: object;
+  current: Run['current']; fund_body: Run['fundBody']; fund_run: Run['fundRun'];
+  max_scope_bytes: bigint; max_reservations: bigint;
 }>;
-type PrepareWrite = (read: ReadBody, absent: (namespace: string, key: string) => boolean) => unknown;
-type VisitWrite = (plan: Opaque, limits: readonly number[],
-  guard: Parameters<Visit>[0], reserve: Reserve, mutation: Parameters<Visit>[1]) => boolean;
-type ObserveWrite = (plan: Opaque, read: ReadBody) => unknown;
+type Runtime = Readonly<{
+  clientBindNodeModelEntryWrite(journal: Journal['scopedFacts'], run: OriginalRun,
+    entry: object, prepared: object, fund: Run['fundEntry']): object;
+  clientBindNodeModelSettlementWrite(journal: Journal['scopedFacts'], run: OriginalRun,
+    active: object, prepared: object, entry: object, publisher: object, fund: Run['fundEntry']): object;
+}>;
 
-const unavailable = () => new Error('ModelCallEntryJournalOriginalUnavailable');
-
-function modelEntryPhysicalRead(rows: ReadRows, fundBody: FundBody): ReadBody {
-  const read = bindDeliveryStorageRead(rows, fundBody);
-  return (namespace, key, low, high, present, absent) => {
-    const original = read(namespace, key, [low, high]);
-    return original === undefined ? absent : present(original.key, ...original.revision, original.body);
+function bindWrite(value: object) {
+  const save = runtimeField(value, 0) as () => unknown;
+  const recover = runtimeField(value, 1) as () => unknown;
+  const receive = (call: () => unknown) => {
+    const returned = call();
+    if (runtimeIsError(returned)) throw runtimeField(returned, 0);
+    return runtimeField(returned, 0);
   };
+  return {save: () => receive(save) as object, observeCommitted: () => receive(recover) === true};
 }
 
-function reserveScope(rows: WriteRows, namespace: string, key: string,
-  successor: Parameters<Reserve>[2]): Reservation | undefined {
-  const target = {namespace, key};
-  const prior = rows.reservation(target);
-  const usage = rows.namespaceUsage(namespace);
-  const store = rows.storeUsage(1n);
-  if (store?.records !== null || store.payloadBytes !== null) return undefined;
-  const observed = [prior?.bytes ?? 0n, prior?.objects ?? 0n, usage?.reservations ?? 0n,
-    usage?.bytes ?? 0n, usage?.objects ?? 0n, store.reservations]
-    .flatMap(value => encodeJournalWord64(value, 'i64'));
-  const changed = successor(prior !== undefined, observed);
-  if (changed.length !== 12) return undefined;
-  const word = (offset: number) => journalNonnegativeI64([changed[offset], changed[offset + 1]]);
-  const selected = {bytes: word(0), objects: word(2)};
-  const totals = {reservations: word(4), bytes: word(6), objects: word(8)};
-  const count = word(10);
-  if (prior === undefined) rows.insertReservation(target, selected);
-  else rows.replaceReservation(target, prior, selected);
-  if (usage === undefined) rows.insertNamespaceUsage(namespace, totals);
-  else rows.replaceNamespaceUsage(namespace, usage, totals);
-  if (store.reservations !== count) rows.replaceStoreUsage(1n, store, {...store, reservations: count});
-  return {target, selected};
-}
-
-// Bind both Entry entrances to the same admitted Run and physical Journal.
-// A lost commit response remains Unknown to the one-shot Model send gate.
-// Its separate exact Read can restore data custody for this one Store.
-export function bindNodeModelEntryJournal(moon: unknown, {facts}: Pick<NodeValuesJournal, 'facts'>, run: Run) {
+export function bindNodeModelEntryJournal(moon: unknown, {scopedFacts}: Journal, run: Run) {
   const runtime = moon as Runtime;
-  if (typeof runtime?.clientProgramPrepareInferEntryJournalWrite !== 'function' ||
-      typeof runtime.clientProgramVisitInferEntryJournalWrite !== 'function' ||
-      typeof runtime.clientProgramObserveInferEntryJournalWrite !== 'function' ||
-      typeof run.maxScopeBytes !== 'bigint' || run.maxScopeBytes <= 0n) {
-    throw new TypeError('ModelCallEntryJournalUnavailable');
-  }
-  const maximums = Object.freeze([...encodeJournalWord64(run.maxScopeBytes, 'i64'),
-    ...encodeJournalWord64(BigInt(localSqliteFormat.ordinaryReservationLimit), 'i64')]);
-  const assertCurrent = (rows: ReadRows) => {
-    if (!rows.matchExact([]) || run.current() !== true) throw new Error('ModelCallEntryJournalRunChanged');
-  };
-
-  function bindWrite(prepare: PrepareWrite, visit: VisitWrite, observeOriginal: ObserveWrite) {
-    type Plan = Readonly<{original: Opaque; reservation: Reservation}>;
-    let entered = false;
-    let uncertain: Readonly<{plan: Plan; primary: unknown}> | undefined;
-    const observe = (rows: ReadRows, {original, reservation}: Plan) => {
-      assertCurrent(rows);
-      const exact = checked(observeOriginal(original, modelEntryPhysicalRead(rows, run.fundBody))) === true;
-      const reserved = exact ? rows.reservation(reservation.target) : undefined;
-      assertCurrent(rows);
-      return reserved?.bytes === reservation.selected.bytes && reserved.objects === reservation.selected.objects;
-    };
-    return Object.freeze({
-      save(): Opaque {
-        if (entered) throw unavailable();
-        entered = true;
-        let staged: Plan | undefined;
-        let rolledBack = false;
-        let plan: Plan;
-        try {
-          ({result: plan} = facts.write(rows => {
-            assertCurrent(rows);
-            const original = runtimeUnboxedReferenceOption(checked(prepare(
-              modelEntryPhysicalRead(rows, run.fundBody),
-              (namespace, key) => rows.observe({kind: 'key', key: {namespace, key}}) === undefined)));
-            if (typeof original !== 'object' || original === null || Reflect.has(original, 'then')) throw unavailable();
-            const selected = original as Opaque;
-            let reservation: Reservation | undefined;
-            stageSdkDeliveryStoragePlan(rows, (guard, mutation) =>
-              visit(selected, maximums, guard, (namespace, key, successor) => {
-                assertCurrent(rows);
-                reservation = reserveScope(rows, namespace, key, successor);
-                return reservation !== undefined;
-              }, mutation));
-            if (reservation === undefined) throw unavailable();
-            assertCurrent(rows);
-            return staged = Object.freeze({original: selected, reservation});
-          }, () => {
-            rolledBack = true;
-            return undefined;
-          }));
-        } catch (primary) {
-          if (staged !== undefined && !rolledBack) uncertain = {plan: staged, primary};
-          throw primary;
-        }
-        if (!facts.read(rows => observe(rows, plan))) throw unavailable();
-        return plan.original;
-      },
-      observeCommitted(): boolean {
-        if (uncertain === undefined) return false;
-        const {plan, primary} = uncertain;
-        try {
-          if (facts.recoverConfirmedWrite(primary, rows => observe(rows, plan))) {
-            uncertain = undefined;
-            return true;
-          }
-        } catch {
-          // Preserve the original physical error through a refused Read.
-        }
-        throw primary;
-      },
-    });
-  }
-
+  const original = {compiled: run.compiled, request: run.request, definition: run.definition,
+    current: run.current, fund_body: run.fundBody, fund_run: run.fundRun,
+    max_scope_bytes: run.maxScopeBytes, max_reservations: BigInt(localSqliteFormat.ordinaryReservationLimit)};
   return (entry: object, prepared: object) => {
-    const entryWrite = bindWrite(
-      (read, absent) => runtime.clientProgramPrepareInferEntryJournalWrite(entry, prepared,
-        run.compiled, run.request, run.definition, read, absent, run.fundRun, run.fundEntry),
-      runtime.clientProgramVisitInferEntryJournalWrite,
-      (plan, read) => runtime.clientProgramObserveInferEntryJournalWrite(plan, prepared, read));
-    let confirmedEntry: Opaque | undefined;
+    const write = bindWrite(runtime.clientBindNodeModelEntryWrite(scopedFacts, original, entry, prepared, run.fundEntry));
+    let confirmedEntry: object | undefined;
     let settlementSelected = false;
     return Object.freeze({
       save(): undefined {
-        confirmedEntry = entryWrite.save();
+        confirmedEntry = write.save();
         return undefined;
       },
-      observeCommitted: entryWrite.observeCommitted,
+      observeCommitted: write.observeCommitted,
       settlement(active: object, publisher: object, fundIndex: (bytes: number) => boolean) {
-        const originalEntry = confirmedEntry;
-        if (settlementSelected || originalEntry === undefined ||
-            typeof runtime.clientProgramPrepareInferSettlementJournalWrite !== 'function' ||
-            typeof runtime.clientProgramVisitInferSettlementJournalWrite !== 'function' ||
-            typeof runtime.clientProgramObserveInferSettlementJournalWrite !== 'function') throw unavailable();
+        if (settlementSelected || confirmedEntry === undefined) {
+          throw new Error('ModelCallEntryJournalOriginalUnavailable');
+        }
         settlementSelected = true;
-        const write = bindWrite(
-          (read, absent) => runtime.clientProgramPrepareInferSettlementJournalWrite(active, prepared, originalEntry,
-            run.request, publisher, read, absent, run.fundRun, fundIndex),
-          runtime.clientProgramVisitInferSettlementJournalWrite,
-          runtime.clientProgramObserveInferSettlementJournalWrite);
+        const settlement = bindWrite(runtime.clientBindNodeModelSettlementWrite(
+          scopedFacts, original, active, prepared, confirmedEntry, publisher, fundIndex));
         return Object.freeze({
           save(): undefined {
-            write.save();
+            settlement.save();
             return undefined;
           },
-          observeCommitted: write.observeCommitted,
+          observeCommitted: settlement.observeCommitted,
         });
       },
     });
   };
 }
 
-// Dispatch and resume call this same bound save. Only the original known
-// transaction return and its exact read can reach the Common acknowledgement.
+// The existing one-shot gate is given only the original known acknowledgement.
 export function bindNodeModelEntryJournalPersistence<View, Observation>(
   moon: Parameters<typeof createInferEntryPersistenceGate<View, Observation>>[0]['moon'],
-  journal: Pick<NodeValuesJournal, 'facts'>,
+  journal: Journal,
   run: Run,
   preparedCallSet: object,
   ioNotification: Parameters<typeof createInferEntryPersistenceGate<View, Observation>>[0]['ioNotification'],
@@ -226,7 +94,7 @@ export function bindNodeModelEntryJournalPersistence<View, Observation>(
     },
     settlement(entry: object, active: object, publisher: object, fundIndex: (bytes: number) => boolean) {
       const original = entries.get(entry);
-      if (original === undefined) throw unavailable();
+      if (original === undefined) throw new Error('ModelCallEntryJournalOriginalUnavailable');
       return original.settlement(active, publisher, fundIndex);
     },
   });

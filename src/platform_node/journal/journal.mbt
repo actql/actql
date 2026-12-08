@@ -270,7 +270,7 @@ pub fn Journal::recover(
 
 ///|
 /// Stage a Common plan in one physical Write and report the observed COMMIT.
-fn[Issue] Journal::drive_write(
+pub fn[Issue] Journal::drive_write(
   self : Self,
   with_write : (
     WriteRows,

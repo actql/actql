@@ -115,15 +115,6 @@ extern "js" fn node_content_add_reservation(
 ) -> Unit = "(rows, namespace, key, bytes) => rows.insertReservation({namespace, key}, {bytes, objects: 1n})"
 
 ///|
-extern "js" fn node_content_resize_reservation(
-  rows : @node_journal.WriteRows,
-  namespace_name : String,
-  key : String,
-  before : Int64,
-  after : Int64,
-) -> Unit = "(rows, namespace, key, before, after) => rows.replaceReservation({namespace, key}, {bytes: before, objects: 1n}, {bytes: after, objects: 1n})"
-
-///|
 extern "js" fn node_content_remove_reservation(
   rows : @node_journal.WriteRows,
   namespace_name : String,
@@ -259,12 +250,14 @@ fn ClientNodeGeneratedContentHolding::resize(
   before : Int64,
   after : Int64,
 ) -> Unit {
-  node_content_resize_reservation(
+  replace_node_journal_reservation(
     rows,
     node_content_quota_namespace,
     self.plan.quota_key,
     before,
+    1L,
     after,
+    1L,
   )
   node_content_replace_usage(
     rows,
