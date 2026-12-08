@@ -315,7 +315,8 @@ test('separated Native routing refuses unknown profiles and preserves child fail
 
 test('Native consumers retain selected original commands and collect independent failures after preparation', t => {
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {scripts: Record<string, string>};
-  const expected = manifest.scripts['check:native-http-client'].split(' && ');
+  const retainedChain = 'node scripts/test-native-resident-site.mjs --retained-chain-only';
+  const expected = [...manifest.scripts['check:native-http-client'].split(' && '), retainedChain];
   const condition = "${{ !cancelled() && steps.native-preparation.outcome == 'success' }}";
   const root = mkdtempSync(join(tmpdir(), 'actql-native-independent-'));
   t.after(() => rmSync(root, {recursive: true, force: true}));
@@ -324,6 +325,7 @@ test('Native consumers retain selected original commands and collect independent
     'exit "$ACTQL_FIXTURE_EXIT"\n');
   chmodSync(join(root, 'node'), 0o755);
   const linuxOwned = new Set([
+    retainedChain,
     'node scripts/test-native-salesforce-effect-preview.mjs',
     'node scripts/test-native-remote-runtime.mjs',
     'node scripts/test-native-resident-site.mjs --effect-computation-only',
