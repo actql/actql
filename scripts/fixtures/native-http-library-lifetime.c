@@ -72,6 +72,7 @@ static void original_read_identity(const char *image) {
   const char *target = "https://example.invalid/fixture";
   moonbit_bytes_t url = bytes(target), body = bytes("{}");
   assert(actql_native_http_client_post_json(client, url, (int32_t)strlen(target), body, 2) == 3);
+  assert(actql_native_http_client_stop_bearer_post(client) == -1);
   assert(actql_bootstrap_leave_read_context(domain[1]) == 0);
   assert(actql_bootstrap_enter_read_context(domain[0]) == 0);
   assert(actql_native_http_library_ready(library));
