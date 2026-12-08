@@ -32,7 +32,8 @@ import {checkTerminalMockRows, terminalMockScenario} from '../adapters/host-node
 import {observeNativeResourceOperatorShape} from './native-source-free-resource-shape.mjs';
 import {observeNativeUnionRows, observeNativeUnionRowPolicy} from './native-cli-union-rows.mjs';
 import {nativeModelTerminalCases, observeInstalledNativeModel} from './native-cli-model-scenario.mjs';
-import {relationCountCapacityProgram} from './fixtures/relation-count-capacity.mjs';
+import {assertRelationEqualityRows, relationCountCapacityProgram, relationEqualityCapacityProgram}
+  from './fixtures/relation-count-capacity.mjs';
 
 type WorkCounter = {tag: number; count: number};
 type NativePhase = {tag: number; name: string; begins: number; ends: number; active: number; unmatched_end: number};
@@ -1663,6 +1664,18 @@ async function observeInstalledSourceFree(input: string, observationPath: string
         const refused = await cli(runArgs, project, 1);
         assert.equal(refused.stdout, '');
         assert.equal(JSON.parse(refused.stderr).code, 'ACTQL_E_EXECUTION_LIMIT');
+      }
+      await unlink(programPath);
+    });
+    await phase('Native Local equal-key JOIN publishes 10,000 rows and reaches its 50,000th match', async () => {
+      const programPath = join(project, 'relation-equality-capacity.json');
+      for (const count of [10000, 50000] as const) {
+        await writeFile(programPath, JSON.stringify(relationEqualityCapacityProgram(count)));
+        const accepted = JSON.parse((await sourceFreeCli(
+          ['run', 'relation-equality-capacity.json', '--format', 'json', '--json'],
+        )).stdout) as NativeRunState;
+        assert.equal(accepted.status, 'succeeded');
+        assertRelationEqualityRows(rows((await sourceFreeCli(['result', accepted.run_id, '--format', 'jsonl'])).stdout), count);
       }
       await unlink(programPath);
     });

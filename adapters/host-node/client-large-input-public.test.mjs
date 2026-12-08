@@ -78,3 +78,24 @@ test('Node Local JOIN uses byte capacity and honors authored output bounds', asy
   if (completed) await rm(directory, {recursive: true, force: true});
  }
 });
+
+test('Node Local equal-key JOIN publishes 10,000 rows and reaches its 50,000th match', async () => {
+ const directory = await mkdtemp(join(tmpdir(), 'actql-equality-capacity-'));
+ const {assertRelationEqualityRows, relationEqualityCapacityProgram} =
+  await import('../../scripts/fixtures/relation-count-capacity.mjs');
+ const db = await open({stateDir: directory});
+ let completed = false;
+ try {
+  for (const count of [10000, 50000]) {
+   const run = await db.startSource(JSON.stringify(relationEqualityCapacityProgram(count)), {format: 'json'});
+   const status = await run.wait({signal: AbortSignal.timeout(60000)});
+   assert.equal(status.status, 'succeeded', JSON.stringify(status));
+   assertRelationEqualityRows(await run.result('answer').all(), count);
+  }
+  completed = true;
+ } finally {
+  await db.close();
+  assertSourceRuntimeReceiptCurrent(coherence);
+  if (completed) await rm(directory, {recursive: true, force: true});
+ }
+});
