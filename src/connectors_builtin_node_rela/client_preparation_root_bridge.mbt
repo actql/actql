@@ -4810,3 +4810,34 @@ pub fn client_project_request_lookup(
     Found(original) => node_request_lookup_found(request_id, original)
   }
 }
+
+///|
+#external
+pub type NodeSubmissionLookupData
+
+///|
+extern "js" fn node_submission_lookup_problem(
+  submission_ref : NodeSubmissionLookupData,
+  code : String,
+) -> NodeSubmissionLookupData =
+  #|(submissionRef, code) => {
+  #|  Object.freeze(submissionRef.epoch);
+  #|  return Object.freeze({
+  #|    kind: 'unresolvable', submissionRef: Object.freeze(submissionRef), problem: Object.freeze({code}),
+  #|  });
+  #|}
+
+///|
+extern "js" fn node_submission_lookup_unmapped() -> NodeSubmissionLookupData = "() => undefined"
+
+///|
+#export_name("clientProjectSubmissionLookupMiss")
+pub fn client_project_submission_lookup_miss(
+  submission_ref : NodeSubmissionLookupData,
+  read_error : String?,
+) -> NodeSubmissionLookupData {
+  match @publication_host.client_submission_lookup_problem_code(read_error) {
+    None => node_submission_lookup_unmapped()
+    Some(code) => node_submission_lookup_problem(submission_ref, code)
+  }
+}

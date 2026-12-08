@@ -2114,6 +2114,8 @@ pub fn client_submission_epoch_token_tag(ClientSubmissionEpochToken) -> Bytes
 
 pub fn client_submission_epoch_token_wire(ClientSubmissionEpochToken) -> String
 
+pub fn client_submission_lookup_problem_code(String?) -> String?
+
 pub fn client_submission_reference_matches_request(ClientSubmissionReferenceRecord, ClientRequestIdentity) -> Bool
 
 pub fn client_submission_reference_record_epoch(ClientSubmissionReferenceRecord) -> ClientSubmissionEpochToken

@@ -132,6 +132,10 @@ const immutable = <Value,>(value: Value): Value => {
   }
   return value;
 };
+type SubmissionLookupPort = Readonly<{
+  clientProjectSubmissionLookupMiss(ref: WireSubmissionRef): WireSubmissionLookup;
+  clientProjectSubmissionLookupMiss(ref: WireSubmissionRef, readError: string): WireSubmissionLookup | undefined;
+}>;
 const scopeFields = (selected: ScopeCandidate): Scope => {
   const authorityScopeCid = selected?.authorityScopeCid;
   const namespaceId = selected?.namespaceId;
@@ -190,6 +194,7 @@ export function installNodeClientSubmission(options: Installation | ValuesInstal
 
 function installValuesSubmissionObservation({values, moon, authorizedScope, authorizeRetainedRun,
   preparationCustody, bindOwnedRequest}: ValuesLookupInstallation) {
+  const {clientProjectSubmissionLookupMiss: unresolved} = moon as SubmissionLookupPort;
   const submission = installNodeValuesSubmission(moon, values.journal);
   const pendingRequestTimes = new Map<string, string>();
   const referenceKey = (reference: WireSubmissionRef) => canonicalJson(reference, {dataKeys: true});
@@ -242,23 +247,21 @@ function installValuesSubmissionObservation({values, moon, authorizedScope, auth
     if (retained.phase === 'preparing' && original === undefined) {
       return immutable({kind: 'preparing', submissionRef: value.submissionRef, intentCid: retained.intentCid});
     }
-    const unavailable = () => immutable({kind: 'unresolvable' as const, submissionRef: value.submissionRef,
-      problem: {code: 'submission_history_unresolvable' as const}});
-    if (original === undefined) return unavailable();
+    if (original === undefined) return unresolved(value.submissionRef);
     const ref = Object.freeze({namespaceId: scope.namespaceId, authorityScopeCid: scope.authorityScopeCid,
       runDefinitionCid: original.definitionCid});
     if (await authorizeRetainedRun({principalId: value.principalId, connection: value.connection, ref}) !== true) {
-      return unavailable();
+      return unresolved(value.submissionRef);
     }
     await assertScope(value, scope);
     const current = submission.observe(observation(value, scope));
     if (current === undefined || current.intentCid !== retained.intentCid ||
-        current.internallyAccepted?.definitionCid !== ref.runDefinitionCid) return unavailable();
+        current.internallyAccepted?.definitionCid !== ref.runDefinitionCid) return unresolved(value.submissionRef);
     if (current.admissionWire !== undefined) {
       const outcome = ready(value, current.intentCid, current.admissionWire);
-      return sameRun(outcome.admission.ref, ref) ? outcome : unavailable();
+      return sameRun(outcome.admission.ref, ref) ? outcome : unresolved(value.submissionRef);
     }
-    if (current.phase !== 'preparing' || retained.phase !== 'preparing') return unavailable();
+    if (current.phase !== 'preparing' || retained.phase !== 'preparing') return unresolved(value.submissionRef);
     // A live attempt retains its acceptance clock through an overlapping
     // lookup or response loss. Cold recovery has no sample to transfer.
     const requestObservedAt = pendingRequestTimes.get(referenceKey(value.submissionRef));
@@ -275,8 +278,7 @@ function installValuesSubmissionObservation({values, moon, authorizedScope, auth
       if (!validSubmissionRef(value.submissionRef)) fail('InvalidClientRequest');
       const scope = scopeFields(await authorizedScope(value));
       const retained = submission.lookup(observation(value, scope));
-      if (retained === undefined) return immutable({kind: 'unresolvable', submissionRef: value.submissionRef,
-        problem: {code: 'submission_history_unresolvable'}});
+      if (retained === undefined) return unresolved(value.submissionRef);
       return await observeOutcome(value, scope, retained);
     } finally {preparationCustody?.finishHandler(value);}
   }
@@ -585,9 +587,7 @@ function installJournalSubmission({journal, moon, authorizedScope,
       try {release?.();} finally {preparationCustody?.finishHandler(value);}
     }
   };
-  const unresolved = (submissionRef: WireSubmissionRef,
-    code: Extract<WireSubmissionLookup, {kind: 'unresolvable'}>['problem']['code'] = 'submission_history_unresolvable') =>
-    immutable({kind: 'unresolvable' as const, submissionRef, problem: {code}});
+  const {clientProjectSubmissionLookupMiss: unresolved} = moon as Core & SubmissionLookupPort;
   const withRestart = <Value extends WireSubmissionLookup>(outcome: Value, retained: Retained): Value => retained.unresolvedHistory === undefined ? outcome
     : immutable({...outcome, unresolvedHistory: {
       submissionRef: retained.unresolvedHistory.submissionRef,
@@ -698,11 +698,10 @@ function installJournalSubmission({journal, moon, authorizedScope,
     let retained;
     try {retained = journal.lookupSubmittedIntent(value.submissionRef, fields, moon);}
     catch (error) {
-      if (['ClientSubmittedIntentCorrupt', 'ClientSubmissionEpochCustodyLost',
-        'ClientSubmissionRestartCorrupt', 'ClientSubmissionRestartCustodyLost'].includes((error as Failure)?.code!)) {
-        return unresolved(value.submissionRef);
-      }
-      throw error;
+      const code = (error as Failure)?.code;
+      const result = typeof code === 'string' ? unresolved(value.submissionRef, code) : undefined;
+      if (result === undefined) throw error;
+      return result;
     }
     const original = retained === undefined ? unresolved(value.submissionRef) : await refresh(value, retained, fields);
     const result = retained === undefined ? original : withRestart(
