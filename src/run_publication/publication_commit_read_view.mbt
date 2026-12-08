@@ -63,6 +63,13 @@ pub fn PublicationCommitPreparation::view_count(
     Ok(inputs) => inputs
     Err(issue) => return Err(issue)
   }
+  inputs.store_row_contract_count()
+}
+
+///|
+fn PublicationCommitInputs::store_row_contract_count(
+  inputs : PublicationCommitInputs,
+) -> Result[Int32, PublicationCommitIssue] {
   let chain = inputs.computation
   let count = 8L +
     chain.definitions.length().to_int64() +
@@ -89,6 +96,14 @@ pub fn PublicationCommitPreparation::view_contract(
     Ok(inputs) => inputs
     Err(issue) => return Err(issue)
   }
+  inputs.store_row_contract(ordinal)
+}
+
+///|
+fn PublicationCommitInputs::store_row_contract(
+  inputs : PublicationCommitInputs,
+  ordinal : Int32,
+) -> Result[PublicationContract, PublicationCommitIssue] {
   if ordinal < 0 {
     return Err(CommitEncoding)
   }

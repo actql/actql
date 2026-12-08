@@ -475,6 +475,7 @@ struct NativePublicationWrite {
   store : Store
   rows : @sqlite.NativeStoreWrite
   context : @run_host.CommittedReadContext?
+  retain_confirmation : ((@publication.CommittedPublicationConfirmation) -> Unit)?
   mut live : Bool
 }
 
@@ -483,7 +484,7 @@ pub fn[T] Store::with_publication_write(
   self : Store,
   run : (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue],
 ) -> Result[T, NativePublicationStoreIssue] {
-  self.with_write(rows => lend_publication_write(self, rows, None, run))
+  self.with_write(rows => lend_publication_write(self, rows, None, None, run))
 }
 
 ///|
@@ -494,9 +495,12 @@ pub fn[T] Store::with_journal_publication_write(
   journal : @sqlite.NativeStoreWrite,
   run : (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue],
   committed_context~ : @run_host.CommittedReadContext? = None,
+  retain_confirmation~ : ((@publication.CommittedPublicationConfirmation) -> Unit)? = None,
 ) -> Result[T, NativePublicationStoreIssue] {
   self.with_borrowed_journal_write(journal, rows => {
-    lend_publication_write(self, rows, committed_context, run)
+    lend_publication_write(
+      self, rows, committed_context, retain_confirmation, run,
+    )
   })
 }
 
@@ -505,9 +509,16 @@ fn[T] lend_publication_write(
   store : Store,
   rows : @sqlite.NativeStoreWrite,
   context : @run_host.CommittedReadContext?,
+  retain_confirmation : ((@publication.CommittedPublicationConfirmation) -> Unit)?,
   run : (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue],
 ) -> Result[T, NativePublicationStoreIssue] {
-  let write : NativePublicationWrite = { store, rows, context, live: true, }
+  let write : NativePublicationWrite = {
+    store,
+    rows,
+    context,
+    retain_confirmation,
+    live: true,
+  }
   defer {
     write.live = false
   }
@@ -3172,6 +3183,7 @@ fn Store::stage_checked_publication(
   schemas : Array[String],
   limits : @publication.CommittedPublicationLimits,
   lease_current : (() -> Bool)?,
+  retain_confirmation : ((@publication.CommittedPublicationConfirmation) -> Unit)?,
 ) -> Result[Bool, NativePublicationStoreIssue] {
   let view = match preparation.finish_view() {
     Ok(value) => value
@@ -3193,7 +3205,16 @@ fn Store::stage_checked_publication(
       self
       .require_original_publication_database_file()
       .bind(_ => {
-        self.apply_committed_publication_rows(write, plan, lease_current~)
+        self
+        .apply_committed_publication_rows(write, plan, lease_current~)
+        .bind(inserted => {
+          if inserted &&
+            retain_confirmation is Some(retain) &&
+            plan.confirmation() is Ok(expected) {
+            retain(expected)
+          }
+          Ok(inserted)
+        })
       })
     })
   match preparation.release_view(view) {
@@ -3643,7 +3664,13 @@ pub fn NativePublicationWrite::commit_publication(
     }
     let stage = preparation => {
       self.stage_checked_publication(
-        store_write, preparation, context, binding_schema_wires, limits, recover_prepared,
+        store_write,
+        preparation,
+        context,
+        binding_schema_wires,
+        limits,
+        recover_prepared,
+        write.retain_confirmation,
       )
     }
     let result = committed => {
@@ -3673,6 +3700,7 @@ pub fn NativePublicationWrite::commit_publication(
           staged = stage(preparation)
           staged.map(_ => ()).map_err(_ => @publication.CommitEncoding)
         }),
+        retains_confirmation=write.retain_confirmation is Some(_),
       )
       return match staged {
         Err(issue) => Err(issue)

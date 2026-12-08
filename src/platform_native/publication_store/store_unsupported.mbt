@@ -859,8 +859,19 @@ pub fn[T] Store::with_journal_publication_write(
   _journal : @sqlite.NativeStoreWrite,
   _run : (NativePublicationWrite) -> Result[T, NativePublicationStoreIssue],
   committed_context~ : @run_host.CommittedReadContext? = None,
+  retain_confirmation~ : ((@publication.CommittedPublicationConfirmation) -> Unit)? = None,
 ) -> Result[T, NativePublicationStoreIssue] {
   ignore(committed_context)
+  ignore(retain_confirmation)
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::confirm_journal_publication(
+  _self : Self,
+  _write : @sqlite.NativeStoreWrite,
+  _expected : @publication.CommittedPublicationConfirmation,
+) -> Result[Unit, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
 

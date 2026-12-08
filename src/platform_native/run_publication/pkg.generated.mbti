@@ -29,7 +29,7 @@ pub fn install_native_run_publication_context_authority((NativeRunPublicationAut
 
 pub fn install_native_run_publication_service(@publication_store.Store, NativeRunPublicationAuthority, Int32, Int32, Int32, client_request? : @run_publication_host.ClientRequestIdentity?, save_cancellation? : (() -> Result[Bool, @publication_store.NativePublicationStoreIssue])?, save_binding? : String?, store_current? : (() -> Result[Unit, @publication_store.NativePublicationStoreIssue])?, commit_guard? : ((NativeRunPublicationCommitAccess) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue]) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue]) -> Result[NativeRunPublicationService, NativeRunPublicationIssue]
 
-pub fn native_run_publication_journal_commit_access(@publication_store.Store, @sqlite.NativeStoreWrite, (@actql/actql/run_publication.PublicationContract) -> Result[@run_publication_host.CommittedReadContext, NativeRunPublicationIssue]) -> NativeRunPublicationCommitAccess
+pub fn native_run_publication_journal_commit_access(@publication_store.Store, @sqlite.NativeStoreWrite, (@actql/actql/run_publication.PublicationContract) -> Result[@run_publication_host.CommittedReadContext, NativeRunPublicationIssue], retain_confirmation? : ((@actql/actql/run_publication.CommittedPublicationConfirmation) -> Unit)?) -> NativeRunPublicationCommitAccess
 
 pub fn native_run_publication_refused_commit_access(NativeRunPublicationIssue) -> NativeRunPublicationCommitAccess
 
