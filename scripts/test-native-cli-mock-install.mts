@@ -399,8 +399,10 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
         environment: nativeEnvironment, run: runScenarioCommand, crash: true});
       const beforeAllocation = await runNativeSaveBeforeAllocationCancellationScenario({root, binary: installedNative,
         environment: nativeEnvironment, run: runScenarioCommand});
-      console.log('Native released CLI cancelled during a live save and recovered after process loss:', live, reopened, beforeAllocation);
-      return {locked, live, reopened, beforeAllocation};
+      const headerRace = await runNativeSaveBeforeAllocationCancellationScenario({root, binary: installedNative,
+        environment: nativeEnvironment, run: runScenarioCommand, headerRace: true});
+      console.log('Native released CLI cancelled during a live save and recovered after process loss:', live, reopened, beforeAllocation, headerRace);
+      return {locked, live, reopened, beforeAllocation, headerRace};
     });
     async function observeWaiting(cwd: string, runId: string) {
       const malformed = await runScenarioCommand(['status', '--unknown-status-option', '--json'], cwd);

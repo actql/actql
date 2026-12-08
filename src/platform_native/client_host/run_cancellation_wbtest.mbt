@@ -1468,3 +1468,58 @@ test "Native recovery refuses zero allocations for a sent Effect with an unknown
   assert_eq(entry_reads.val, 1)
   database.close_checked().unwrap()
 }
+
+///|
+test "Native final publication rolls back its index when save entry retirement fails" {
+  let (database, journal, request) = cancellation_test_run(
+    "save-entry-terminal-atomic",
+  )
+  let operations = standalone_journal_access(database)
+  let binding = "original-publication-binding"
+  assert_true(journal.claim_physical_start(request, true).unwrap())
+  journal.bind_publication(request, binding, () => true, operations).unwrap()
+  guard journal.lookup(request, true) is Ok(Retained(run)) else {
+    fail("save must have admitted its original Run")
+  }
+  let table = @publication_store.CANCELLABLE_SAVE_NAMESPACE
+  let key = @publication.publication_contract_identity(run.definition)
+  let body = b"original-internal-save-entry"
+  database.insert(table, key, body).unwrap() |> ignore
+  let fail_retirement : NativeClientJournalOperationAccess = {
+    ..operations,
+    remove_exact: (table, key, revision, body) => {
+      (operations.remove_exact)(table, key, revision, body).unwrap()
+      Err(@sqlite.Collision)
+    },
+  }
+  let publish = (access : NativeClientJournalOperationAccess) => {
+    journal.fence_publication_outcome(
+      request,
+      run.definition,
+      binding,
+      () => true,
+      () => {
+        database.insert("public_index", "original-published", b"index").unwrap()
+        |> ignore
+        Ok({
+          public_index_entry_cid: "original-published",
+          publication_request_cid: "original-publication-request",
+          publication_attempt_cid: "original-attempt",
+          committed: true,
+          idempotent: false,
+        })
+      },
+      access,
+      atomic_publication=true,
+    )
+  }
+  assert_true(publish(fail_retirement) is Err(Physical(@sqlite.Collision)))
+  assert_true(
+    database.read("public_index", "original-published") is Err(@sqlite.NotFound),
+  )
+  assert_eq(database.read(table, key).unwrap().body, body)
+  assert_true(publish(operations) is Ok(Ok(result)) && result.committed)
+  assert_true(database.read("public_index", "original-published") is Ok(_))
+  assert_true(database.read(table, key) is Err(@sqlite.NotFound))
+  database.close_checked().unwrap()
+}

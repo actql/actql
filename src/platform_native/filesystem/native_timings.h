@@ -41,6 +41,7 @@ enum {
 };
 void actql_native_timing_begin(int32_t tag);
 void actql_native_timing_end(int32_t tag);
+void actql_native_save_header_race_barrier(void);
 void actql_native_timing_count(int32_t tag);
 /* Read an existing process-local diagnostic counter without resetting it.
  * -1 means unavailable; it must never be interpreted as zero work. */

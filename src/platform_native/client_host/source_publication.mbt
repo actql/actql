@@ -308,9 +308,19 @@ fn NativeClientRunJournal::fence_publication_outcome(
       self.publication_read_locked = true
       let outcome = commit()
       self.publication_read_locked = false
-      if atomic_publication && outcome is Err(issue) {
-        refused = Some(issue)
-        return Err(ChangedIntent)
+      if atomic_publication {
+        match outcome {
+          Err(issue) => {
+            refused = Some(issue)
+            return Err(ChangedIntent)
+          }
+          Ok(result) if result.committed || result.idempotent =>
+            if self.retire_cancellable_save_entry_locked(definition, operations)
+              is Err(issue) {
+              return Err(issue)
+            }
+          Ok(_) => ()
+        }
       }
       Ok(outcome)
     },

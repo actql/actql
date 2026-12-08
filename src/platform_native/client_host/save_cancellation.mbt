@@ -1,4 +1,7 @@
 ///|
+extern "C" fn native_save_header_race_barrier() -> Unit = "actql_native_save_header_race_barrier"
+
+///|
 /// Sample a fresh revision of the exact Run row during an admitted save.
 /// Only a changed revision requires reading and verifying the accepted head.
 fn NativeLocalStoreOperation::observe_save_cancellation(
@@ -54,7 +57,14 @@ fn NativeLocalStoreOperation::observe_save_cancellation(
     }
     poll_save_cancellation_revision(
       observed,
-      () => read_header().map(header => header.revision),
+      () => {
+        read_header().map(header => {
+          if observed.val is None {
+            native_save_header_race_barrier()
+          }
+          header.revision
+        })
+      },
       revision => {
         queries.with_original_journal_snapshot(queries.access(), () => {
           let header = match read_header() {
@@ -380,6 +390,33 @@ fn confirmed_cancelled_save_without_allocation(
     Ok(())
   } else {
     Err(Journal(PublicationObservation(@publication_store.RecoveryRequired)))
+  }
+}
+
+///|
+// Retire only this Run's bounded internal evidence in its terminal Write.
+fn NativeClientRunJournal::retire_cancellable_save_entry_locked(
+  self : Self,
+  definition : @publication.PublicationContract,
+  operations : NativeClientJournalOperationAccess,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  guard self.transaction_active else { return Err(CustodyLost) }
+  let table = @publication_store.CANCELLABLE_SAVE_NAMESPACE
+  let key = @publication.publication_contract_identity(definition)
+  let bound = @publication_store.CANCELLABLE_SAVE_MAX_BYTES
+  match (operations.reads.read_bounded)(table, key, bound) {
+    Ok(row) if row.revision == 0L || row.revision == 1L =>
+      remove_exact_client_journal_value(
+        self.database,
+        table,
+        key,
+        row.revision,
+        row.body,
+        operations,
+      ).map_err(issue => Physical(issue))
+    Ok(_) => Err(CustodyLost)
+    Err(@sqlite.NotFound) => Ok(())
+    Err(issue) => Err(Physical(issue))
   }
 }
 

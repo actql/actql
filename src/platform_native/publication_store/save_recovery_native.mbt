@@ -92,14 +92,6 @@ pub fn Store::reclaim_cancelled_save(
 }
 
 ///|
-const CANCELLABLE_SAVE_NAMESPACE = "client_cancellable_save"
-
-///|
-// The original binding is already canonical and bounded by its issuer. The
-// preceding line is the CID of the existing publication_attempt contract.
-const CANCELLABLE_SAVE_MAX_BYTES = 4168L
-
-///|
 fn read_cancellable_save_entry(
   read : @sqlite.NativeStoreRead,
   run_cid : String,
