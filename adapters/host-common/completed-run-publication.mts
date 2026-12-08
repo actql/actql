@@ -184,11 +184,12 @@ type CompletedFreeOptions = Omit<ResultOptions, 'store' | 'control'> & CaptureIn
   Pick<FreePublication, 'request' | 'attempt' | 'now' | 'signal'> &
   Readonly<{store: FreePublication['store']; control: FreeControl}>;
 type RecoveryOptions = Readonly<{store: CaptureStore; control: CaptureControl; runDefinition: ContractInput; contractLimits: Limits}>;
-type EffectCaptureOptions = RecoveryOptions & CaptureInputs & Readonly<{
+type EffectCaptureInput = Omit<RecoveryOptions, 'store' | 'runDefinition'> & CaptureInputs & Readonly<{
   runDefinition: Contract; execution: Execution; storedResults: StoredResults<LiveResult>; invocation: Contract;
   preview: Preview; plans: readonly EffectPlanWire[]; effectSourceHoldings: readonly SourceHolding[];
   connectorRecovery: readonly ConnectorRecoveryInput[]; signal?: AbortSignal;
 }>;
+type EffectCaptureOptions = EffectCaptureInput & Readonly<{store: CaptureStore}>;
 type Computation = Readonly<{manifest: Contract; computationReceipt: Contract; capturedRun: Contract}>;
 type EffectConfirmation = Readonly<{store: CaptureStore; control: CaptureControl; computation: Computation; preview: Preview}>;
 type EffectOwnerOptions = EffectConfirmation & Readonly<{execution: Execution | null; storedResults: StoredResults}>;
@@ -778,25 +779,14 @@ function releaseCompletedResultOwner(storedResults: StoredResults, control: Rele
   return flight;
 }
 
-// Bind an already retained Effectful computation to its exact private
-// Preview. The prepared Store owners remain with the caller until the final
-// publication commit or an explicit release; issuing evidence is not commit.
-export async function issueCompletedEffectfulComputationEvidence(options: EffectCaptureOptions) {
-  if (!exactKeys(options, [
-    'execution', 'store', 'storedResults', 'control', 'admission', 'runDefinition',
-    'invocation', 'observation', 'normalizationJournal', 'authoringContext',
-    'receiptEvidence', 'captureEvidence', 'preview', 'plans',
-    'effectSourceHoldings', 'connectorRecovery',
-    'contractLimits',
-    ...(Object.hasOwn(options ?? {}, 'signal') ? ['signal'] : []),
-  ])) fail('InvalidCompletedEffectfulComputationOptions');
-  const {
-    execution, store, storedResults, control, admission, runDefinition,
-    invocation, observation, normalizationJournal, authoringContext,
-    receiptEvidence, captureEvidence, preview, plans, effectSourceHoldings,
-    connectorRecovery,
-    contractLimits, signal,
-  } = options;
+// Prepare the original Capture and its inventory before lending it to a
+// persistence owner. This step does not commit or retire any Store records.
+async function prepareCompletedEffectfulCapture({
+  execution, storedResults, control, admission, runDefinition,
+  invocation, observation, normalizationJournal, authoringContext,
+  receiptEvidence, captureEvidence, preview, plans, effectSourceHoldings,
+  connectorRecovery, contractLimits, signal,
+}: EffectCaptureInput, storeAuthorityCid: string) {
   validateExecution(execution);
   const owner = completedResultOwners.get(storedResults);
   if (owner?.execution !== execution || owner.control !== control ||
@@ -810,8 +800,7 @@ export async function issueCompletedEffectfulComputationEvidence(options: Effect
       !Array.isArray(plans) ||
       !Array.isArray(effectSourceHoldings) ||
       !Array.isArray(connectorRecovery) ||
-      typeof store?.commitPhysicalHolding !== 'function' ||
-      typeof store.storeAuthorityCid !== 'string' ||
+      typeof storeAuthorityCid !== 'string' ||
       !['capturedEffectSourceHoldingCid',
         'capturedEffectSourceMatchesPreview',
         'capturedEffectSourceArtifactCid',
@@ -886,7 +875,7 @@ export async function issueCompletedEffectfulComputationEvidence(options: Effect
     if (
         control.capturedEffectSourceMatchesPreview(
           preview, holding.memberIndex, invocation, source,
-          holding.localEvidence, store.storeAuthorityCid, contractLimits,
+          holding.localEvidence, storeAuthorityCid, contractLimits,
         ) !== true ||
         record?.namespace !== 'effect-source' ||
         record?.holding_cid !==
@@ -895,7 +884,7 @@ export async function issueCompletedEffectfulComputationEvidence(options: Effect
           control.capturedEffectSourceArtifactCid(source) ||
         record.manifest_cid !== holding.artifact.identity ||
         control.capturedEffectSourceStoreAuthorityCid(source) !==
-          store.storeAuthorityCid) {
+          storeAuthorityCid) {
       fail('InvalidCompletedEffectSourceHolding');
     }
   }
@@ -931,7 +920,7 @@ export async function issueCompletedEffectfulComputationEvidence(options: Effect
       byte_count: value.binding.byteCount,
     })));
   const captureHoldingCid = control.effectComputationCaptureHoldingCid(
-    runDefinition, store.storeAuthorityCid,
+    runDefinition, storeAuthorityCid,
   );
   const objects = new Map<string, Readonly<{physical: Physical; physicalPrepared?: PreparedPhysical}>>();
   for (const result of [...storedResults.results,
@@ -960,11 +949,11 @@ export async function issueCompletedEffectfulComputationEvidence(options: Effect
     }))),
   });
   const previewBinding = control.effectPrivateEvidenceBinding(
-    preview, store.storeAuthorityCid,
+    preview, storeAuthorityCid,
   );
   const captureRecordWire = JSON.stringify({
     version: 'actql-completed-effectful-capture/0.1',
-    store_authority_cid: store.storeAuthorityCid,
+    store_authority_cid: storeAuthorityCid,
     run_definition: runDefinition.wire,
     invocation: invocation.wire,
     definitions: definitions.map(value => value.wire),
@@ -1010,7 +999,29 @@ export async function issueCompletedEffectfulComputationEvidence(options: Effect
     }
     schemas.set(schema.cid, schema);
   }
-  const sourceSchemas = [...schemas.values()];
+  return {owner, ownedHoldings, captureHolding, captureRecordWire,
+    sourceSchemas: [...schemas.values()], prepared: Array.from(objects.values(), value => value.physicalPrepared!),
+    issued: Object.freeze({manifest, computationReceipt: receipt, capturedRun})};
+}
+
+// Bind an already retained Effectful computation to its exact private
+// Preview. The prepared Store owners remain with the caller until the final
+// publication commit or an explicit release.
+export async function issueCompletedEffectfulComputationEvidence(options: EffectCaptureOptions) {
+  if (!exactKeys(options, [
+    'execution', 'store', 'storedResults', 'control', 'admission', 'runDefinition',
+    'invocation', 'observation', 'normalizationJournal', 'authoringContext',
+    'receiptEvidence', 'captureEvidence', 'preview', 'plans',
+    'effectSourceHoldings', 'connectorRecovery',
+    'contractLimits',
+    ...(Object.hasOwn(options ?? {}, 'signal') ? ['signal'] : []),
+  ]) || typeof options.store?.commitPhysicalHolding !== 'function') {
+    fail('InvalidCompletedEffectfulComputationOptions');
+  }
+  const {store, execution, storedResults, control, runDefinition, invocation, preview} = options;
+  const storeAuthorityCid = store.storeAuthorityCid;
+  const {owner, ownedHoldings, captureHolding, captureRecordWire, sourceSchemas, prepared, issued} =
+    await prepareCompletedEffectfulCapture(options, storeAuthorityCid);
   if (owner.effectSourceSchemaInputs === undefined) {
     owner.effectSourceSchemaInputs = Object.freeze(sourceSchemas);
     owner.effectSourceSchemas = [];
@@ -1026,7 +1037,6 @@ export async function issueCompletedEffectfulComputationEvidence(options: Effect
     ));
   }
   const commitHolding = store.commitPhysicalHolding.bind(store);
-  const prepared = [...objects.values()].map(result => result.physicalPrepared!);
   const sourceHoldingCids = ownedHoldings.map(holding =>
     holding.record.holding_cid);
   // Retain responsibility before any fallible Store operation, including a
@@ -1045,9 +1055,9 @@ export async function issueCompletedEffectfulComputationEvidence(options: Effect
     owner.captureRecordWire = captureRecordWire;
     owner.captureRecordOwner = preparePrivatePublicationHolding(store,
       Object.freeze({
-        name: 'effect_capture', semanticCid: capturedRun.identity,
+        name: 'effect_capture', semanticCid: issued.capturedRun.identity,
         holdingCid: control.effectComputationRecordHoldingCid(
-          runDefinition, store.storeAuthorityCid,
+          runDefinition, storeAuthorityCid,
         ),
         wire: captureRecordWire,
       }));
@@ -1055,8 +1065,6 @@ export async function issueCompletedEffectfulComputationEvidence(options: Effect
     fail('CompletedEffectfulCaptureConflict');
   }
   await owner.captureRecordOwner.commit();
-  const issued = Object.freeze({manifest, computationReceipt: receipt,
-    capturedRun});
   completedEffectfulOwners.set(issued, Object.freeze({
     execution, store, storedResults, control, preview,
     runDefinition, invocation, captureHolding,
