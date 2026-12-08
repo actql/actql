@@ -20,8 +20,8 @@ export {snapshotInitialControlHostInput} from './initial-control-host-input.mjs'
 export {readSourceManagedOriginalInput} from './source-managed-original-input.mjs';
 export {snapshotInitialControlHostInput as readInitialControlHostInput}
   from './initial-control-host-input.mjs';
-import {installClientRunPlan, installClientRunSample, installClientControlOperationLookup} from './client-run-plan.mjs';
-import {bindNodeControlHistory} from './client-control-history.mjs';
+import {installClientControlHistoryLookup, installClientRunPlan, installClientRunResume,
+  installClientRunSample, type ControlHistoryInstallation} from './client-run-plan.mjs';
 import {installClientRunExplanation} from './client-run-explanation.mjs';
 import {configureInferEvidence} from './infer-evaluation-evidence.mjs';
 // One installed Local Host for the current OS user. The Client talks to the
@@ -4145,7 +4145,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       port,
     });
   }
-  const controlHistory = bindNodeControlHistory(moon);
+  const controlHistoryLimits = control.controlHistoryLimits();
   let registry: DispatchInstallation['registry'];
   let values: string;
   let fragment: string;
@@ -4226,7 +4226,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     authorization?.faultInjection);
     const journalOptions = {
       updateOriginalControl: createUpdateTargetOriginalShapeControl(moon),
-      debugEvidenceLimits: controlHistory.evidenceLimits,
+      debugEvidenceLimits: controlHistoryLimits,
       // Private fault hooks exercise the real installed admission clock;
       // Programs and public transport requests cannot select these values.
       submissionEpochTtlMs: authorization?.faultInjection?.submissionEpochTtlMs,
@@ -8212,7 +8212,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         request.ref, {principalId: request.principalId, connection: request.connection, authorize}),
       readWorkspace,
     }) : undefined;
-  type ResumeInput = Parameters<NonNullable<Parameters<typeof installClientControlOperationLookup>[0]['resumeOriginal']>>;
+  type ResumeInput = Parameters<Parameters<typeof installClientRunResume>[0]['resumeOriginal']>;
   const authorizeDebugResume = (request: HostConnectionInput & Readonly<{ref: WireRunRef}>) =>
     hostConnection(request) && resumeImmediate({principalId: request.principalId, indexKey: request.ref}) === true &&
     hostConnection(request);
@@ -8287,21 +8287,29 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       reopeningDebugEntries.delete(key);
     }
   };
-  const lookupControlOperation = preparation !== undefined && interactiveDispatch !== undefined && interactiveJournal !== undefined
-    ? installClientControlOperationLookup({
-      commandMaxWireBytes: controlHistory.evidenceLimits.maxWireBytes,
-      authorize: request => hostConnection(request) && authorizeLocalRunImmediate(
-        {principalId: request.principalId, indexKey: request.ref}, undefined) === true && hostConnection(request),
-      authorizeResume: authorizeDebugResume,
-      resumeOriginal(ref, actor, wire) {
-        if (reopeningDebugEntries.has(ref.runDefinitionCid)) throw clientOperationError('ClientRunDebugEntryRevisionConflict');
-        return interactiveDispatch.live(ref) ? interactiveDispatch.resumeDebugTask(ref, actor, wire) :
-          reopenDebugEntry(ref, actor, wire);
-      },
-      lookupHistory: (operation, request, {authorize, reserve, reserveConstruction}) =>
-        controlHistory.configured(interactiveJournal, operation, request, authorize, reserve, reserveConstruction),
+  const controlOperations = preparation !== undefined && interactiveDispatch !== undefined && interactiveJournal !== undefined
+    ? installConfiguredControlOperations(interactiveDispatch, interactiveJournal) : {};
+  function installConfiguredControlOperations(dispatch: NonNullable<typeof interactiveDispatch>, original: ClientJournal) {
+    const history = {
+      authorize: request =>
+        hostConnection(request) && authorizeLocalRunImmediate(
+          {principalId: request.principalId, indexKey: request.ref}, undefined) === true && hostConnection(request),
+      lookupHistory: (operation, request, actor) =>
+        control.readConfiguredControlHistory(original, canonicalJson(operation), request,
+          actor.authorize, actor.reserve, actor.reserveConstruction),
       readWorkspace,
-    }) : undefined;
+    } satisfies ControlHistoryInstallation;
+    return {
+      lookupControlOperation: installClientControlHistoryLookup(history),
+      resumeRun: installClientRunResume({...history, commandMaxWireBytes: controlHistoryLimits.maxWireBytes,
+        authorizeResume: authorizeDebugResume,
+        resumeOriginal(ref, actor, wire) {
+          if (reopeningDebugEntries.has(ref.runDefinitionCid)) throw clientOperationError('ClientRunDebugEntryRevisionConflict');
+          return dispatch.live(ref) ? dispatch.resumeDebugTask(ref, actor, wire) : reopenDebugEntry(ref, actor, wire);
+        },
+      }),
+    };
+  }
   type RunInspectOriginal = NonNullable<ReturnType<ClientJournal['lookupRunDefinition']>>;
   const inspectRun = installClientRunInspect<RunDefinitionProjection, unknown, unknown, unknown, RunInspectOriginal>({
     authorize: (request, operation) => hostConnection(request) && authorizeLocalRun(operation, operation),
@@ -8347,7 +8355,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     // Inspect and Explanation check the Account on their own selected reads,
     // before even the scalar Journal probe. Other read entry rules stay intact.
     negotiate, prepareSubmit, check, plan, staticEffectExplanation, inspectRun, runPlan, runExplanation,
-    runExplanationContext, runSample, lookupControlOperation, resumeRun: lookupControlOperation, attach,
+    runExplanationContext, runSample, ...controlOperations, attach,
     // New execution requires the authenticated original intent. Historical
     // request/Run observation remains available without relabeling its identity.
     submit: async () => {throw clientOperationError('ClientSubmissionReferenceRequired');},
