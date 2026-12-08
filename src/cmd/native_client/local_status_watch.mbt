@@ -96,6 +96,7 @@ fn local_status_watch_options(
 priv struct LocalStatusWatchSample {
   wire : String
   original_checkpoint : Bool
+  cancellation_requested : Bool
 }
 
 ///|
@@ -143,6 +144,7 @@ async fn local_status_watch_loop(
   let mut prior_revision : Int64? = None
   let mut prior_checkpoint : (String, String)? = None
   let mut original_id : String? = None
+  let mut prior_cancellation = false
   while true {
     last = local_status_watch_deadline(
       operations,
@@ -153,7 +155,7 @@ async fn local_status_watch_loop(
     if !(operations.current)() {
       stop("LocalRunStateReadAuthorizationDenied")
     }
-    let { wire, original_checkpoint, } = (operations.read_original)()
+    let { wire, original_checkpoint, cancellation_requested, } = (operations.read_original)()
     last = local_status_watch_deadline(
       operations,
       start,
@@ -220,20 +222,22 @@ async fn local_status_watch_loop(
     }
     original_id = Some(id)
     if !options.watch || ready {
-      return wire
+      return local_status_cancellation_json(wire, cancellation_requested)
     }
     let changed = match checkpoint {
       Some(_) => checkpoint != prior_checkpoint
       None => prior_revision != revision
     }
-    if changed {
-      if !(operations.progress)(wire) {
+    if changed || cancellation_requested != prior_cancellation {
+      let sample = local_status_cancellation_json(wire, cancellation_requested)
+      if !(operations.progress)(sample) {
         stop("LocalStatusProgressWriteFailed")
       }
       if !(operations.current)() {
         stop("LocalRunStateReadAuthorizationDenied")
       }
     }
+    prior_cancellation = cancellation_requested
     if checkpoint is Some(_) {
       prior_checkpoint = checkpoint
     } else {
@@ -300,7 +304,7 @@ async fn local_watch_saved_run_status(
       let text = if child.flags.get("json").unwrap_or(false) {
         wire
       } else {
-        human_display(wire)
+        local_status_watch_display(wire, human_display)
       }
       let bytes = @utf8.encode(text + "\n")
       local_status_watch_progress_ffi(bytes, bytes.length())
@@ -319,6 +323,20 @@ async fn local_watch_saved_run_status(
   if child.flags.get("json").unwrap_or(false) {
     wire
   } else {
-    human_display(wire)
+    local_status_watch_display(wire, human_display)
+  }
+}
+
+///|
+fn local_status_watch_display(
+  wire : String,
+  display : (String) -> String raise ClientStop,
+) -> String raise ClientStop {
+  let object = local_run_display_object(local_input_cursor(wire))
+  let text = display(wire)
+  if @decode.lookup(object, "cancellation_requested") is Some(_) {
+    text + "\nCancellation accepted."
+  } else {
+    text
   }
 }

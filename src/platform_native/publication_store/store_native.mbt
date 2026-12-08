@@ -587,6 +587,7 @@ pub fn open_original_local_store_with_custody(
     @filesystem.Root,
     @filesystem.NativeFileOwnership,
   )? = None,
+  entrance~ : NativePublicationStoreEntrance? = None,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   if capacity_bytes < 0L ||
     max_objects < 1L ||
@@ -594,7 +595,8 @@ pub fn open_original_local_store_with_custody(
     max_record_bytes > 2147483647L {
     return Err(RefusedBeforeAcquisition(InvalidConfiguration))
   }
-  if combined_journal is Some(_) && root_ownership is None {
+  if (combined_journal is Some(_) && root_ownership is None) ||
+    (entrance is Some(_) && combined_journal is None) {
     return Err(RefusedBeforeAcquisition(InvalidConfiguration))
   }
   match original.enter_store() {
@@ -618,6 +620,7 @@ pub fn open_original_local_store_with_custody(
     operation_original=Some(original),
     root_ownership~,
     combined_journal~,
+    entrance~,
   )
   // Every failed constructor is retained before attempting the return scope.
   if result is Err(CleanupRequired(failure)) {
@@ -1296,7 +1299,9 @@ pub fn open_existing_store_with_custody(
 }
 
 ///|
-fn require_combined_publication_layout(
+/// Check the adopted publication directory's physical layout before using
+/// the combined Journal. This operation acquires no writer lock.
+pub fn require_combined_publication_layout(
   root : @filesystem.Root,
   root_path : String,
 ) -> Result[Unit, NativePublicationStoreIssue] {
@@ -1335,6 +1340,7 @@ fn open_store_owned_with_custody(
     @filesystem.Root,
     @filesystem.NativeFileOwnership,
   )? = None,
+  entrance~ : NativePublicationStoreEntrance? = None,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   if capacity_bytes < 0L ||
     max_objects < 1L ||
@@ -1375,18 +1381,29 @@ fn open_store_owned_with_custody(
         return Err(CleanupRequired(store_open_failure(issue, root=Some(root))))
     }
   }
-  let lock = match root.acquire_lock_with_custody(".actql-publication.lock") {
-    Ok(value) => value
-    Err(failure) =>
-      return Err(
-        CleanupRequired(
-          store_open_failure(
-            Filesystem(failure.issue()),
-            root=Some(root),
-            failed_lock=Some(failure),
-          ),
-        ),
-      )
+  let lock = match entrance {
+    Some(admitted) =>
+      match admitted.take(root, root_path, root_ownership) {
+        Ok(lock) => lock
+        Err(issue) =>
+          return Err(
+            CleanupRequired(store_open_failure(issue, root=Some(root))),
+          )
+      }
+    None =>
+      match root.acquire_lock_with_custody(publication_store_lock_name) {
+        Ok(value) => value
+        Err(failure) =>
+          return Err(
+            CleanupRequired(
+              store_open_failure(
+                Filesystem(failure.issue()),
+                root=Some(root),
+                failed_lock=Some(failure),
+              ),
+            ),
+          )
+      }
   }
   let format = if combined_journal is Some(_) {
     require_combined_publication_layout(root, root_path)
@@ -2067,9 +2084,10 @@ fn PayloadCleanupOwner::retry_in_scope(
 pub fn Store::begin_payload(
   self : Store,
   request : @payload.PublicationPayloadRequest,
+  attempt~ : @publication.PublicationContract? = None,
 ) -> Result[PayloadWriter, NativePublicationStoreIssue] {
   self.with_payload_writer(fn(store_write) {
-    self.begin_payload_in_scope(store_write, request)
+    self.begin_payload_in_scope(store_write, request, attempt~)
   })
 }
 
@@ -2104,6 +2122,7 @@ fn Store::admit_initial_payload(
   request : @payload.PublicationPayloadRequest,
   key : String,
   body : Bytes,
+  attempt~ : @publication.PublicationContract? = None,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let db = self.database
   if db.transaction_fenced() {
@@ -2154,6 +2173,13 @@ fn Store::admit_initial_payload(
       Ok(false) => return Err(StateCollision)
       Err(issue) => return Err(Database(issue))
     }
+    if attempt is Some(original) {
+      // Recovery must be able to join the generation to its exact Run even
+      // when the process dies before sealing or building a public index.
+      if put_publication_contract(store_write, original) is Err(issue) {
+        return Err(issue)
+      }
+    }
     match store_write.insert("publication_payload", key, body) {
       Ok(0L) => Ok(())
       Ok(_) => Err(StateCollision)
@@ -2189,7 +2215,21 @@ fn Store::begin_payload_in_scope(
   self : Store,
   store_write : @sqlite.NativeStoreWrite,
   request : @payload.PublicationPayloadRequest,
+  attempt~ : @publication.PublicationContract? = None,
 ) -> Result[PayloadWriter, NativePublicationStoreIssue] {
+  if attempt is Some(original) &&
+    (
+      @publication.publication_contract_name(original) != "publication_attempt" ||
+      @publication.publication_contract_identity(original) !=
+      @payload.publication_payload_request_attempt(request) ||
+      @scalar.admit_utf8_length(
+        @publication.publication_contract_json(original),
+        self.max_record_bytes,
+      )
+      is Err(_)
+    ) {
+    return Err(StateCollision)
+  }
   if self.closed {
     return Err(Closed)
   }
@@ -2214,7 +2254,13 @@ fn Store::begin_payload_in_scope(
     Err(issue) => return Err(issue)
   }
   match
-    self.admit_initial_payload(store_write, request, key, @utf8.encode(initial)) {
+    self.admit_initial_payload(
+      store_write,
+      request,
+      key,
+      @utf8.encode(initial),
+      attempt~,
+    ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }

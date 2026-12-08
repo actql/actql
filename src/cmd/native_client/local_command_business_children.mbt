@@ -194,6 +194,7 @@ fn LocalCommandPreparationOriginal::open_business_store(
       diagnostic_ceiling=Some(self.profile.diagnostic_ceiling),
       root_ownership~,
       combined_journal=Some(combined),
+      entrance=self.publication_entrance,
     ) {
     Ok(store) => {
       business.store = Some(store)

@@ -13,6 +13,7 @@ priv struct LocalStatusWatchProbe {
 fn local_status_watch_probe(
   wires : Array[String],
   original_checkpoint~ : (String) -> Bool = _ => false,
+  cancellation_requested~ : (Int32) -> Bool = _ => false,
 ) -> LocalStatusWatchProbe {
   let reads = Ref(0)
   let emitted = []
@@ -34,7 +35,11 @@ fn local_status_watch_probe(
           } else {
             wires.length() - 1
           }]
-        { wire, original_checkpoint: original_checkpoint(wire), }
+        {
+          wire,
+          original_checkpoint: original_checkpoint(wire),
+          cancellation_requested: cancellation_requested(index),
+        }
       },
       current: () => current.val,
       interrupted: () => interrupted.val,
@@ -200,7 +205,11 @@ async test "watch refuses post-read current loss missing revision foreign Run an
     ..probe.operations,
     read_original: () => {
       probe.current.val = false
-      { wire: run_display_minimal, original_checkpoint: false, }
+      {
+        wire: run_display_minimal,
+        original_checkpoint: false,
+        cancellation_requested: false,
+      }
     },
   }
   assert_eq(
@@ -335,4 +344,23 @@ async test "final watch passes original Checkpoint and reconciliation without ch
     succeeded,
   )
   assert_eq(unversioned.emitted, [original, next])
+}
+
+///|
+async test "watch reports cancellation acceptance without advancing the Run state" {
+  let running = run_display_minimal
+  let done = running
+    .replace(old="\"running\"", new="\"cancelled\"")
+    .replace(old="\"revision\":7", new="\"revision\":8")
+  let probe = local_status_watch_probe([running, running, running, done], cancellation_requested=index => {
+    index >= 1
+  })
+  assert_eq(
+    local_status_watch_loop(local_watch_test_options, probe.operations),
+    local_status_cancellation_json(done, true),
+  )
+  assert_eq(probe.emitted, [
+    running,
+    local_status_cancellation_json(running, true),
+  ])
 }

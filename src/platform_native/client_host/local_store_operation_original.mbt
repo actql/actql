@@ -50,6 +50,7 @@ priv struct NativeLocalStoreOperationReceiver {
   mut business_pending : Bool
   mut borrowed_read : Bool
   mut reading_saved_result_chunk : Bool
+  mut observing_save_cancellation : Bool
   mut return_acknowledged : Bool
   mut primary : NativeLocalStoreOperationIssue?
   mut cleanup_issue : NativeLocalStoreOperationIssue?
@@ -165,6 +166,7 @@ fn prepare_native_local_store_operation_for_domain(
     business_pending: false,
     borrowed_read: false,
     reading_saved_result_chunk: false,
+    observing_save_cancellation: false,
     return_acknowledged: false,
     primary: None,
     cleanup_issue: None,
@@ -643,11 +645,16 @@ fn NativeLocalStoreOperationReceiver::activate_original(
 fn NativeLocalStoreOperationReceiver::confirm_store_read(
   self : NativeLocalStoreOperationReceiver,
 ) -> Result[Unit, NativeLocalStoreOperationIssue] {
-  let checked = if self.reading_saved_result_chunk &&
-    self.origin is Some(StoreFromRead) &&
-    self.capture.read_operation.may_reuse() {
-    // START already admitted this material. Each synchronous chunk still
-    // borrows the exact physical Read and verifies its lifetime.
+  let lifetime_only = (
+      self.reading_saved_result_chunk && self.origin is Some(StoreFromRead)
+    ) ||
+    (
+      self.observing_save_cancellation &&
+      self.origin is Some(StoreFromRead | StoreFromBusiness)
+    )
+  let checked = if lifetime_only && self.capture.read_operation.may_reuse() {
+    // The operation already admitted this material. Each synchronous chunk or
+    // cancellation probe still verifies the exact original physical lifetime.
     self.capture.check_original_read_lifetime()
   } else {
     self.capture.check_current_in_original_read()

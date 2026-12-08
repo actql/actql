@@ -28,17 +28,13 @@ fn local_named_result_read_allowed(
 }
 
 ///|
-// The original command owns the same adopted Store throughout the operation
-// and closes it before releasing the Journal or returning public metadata.
-fn LocalCommandPreparationOriginal::open_captured_reference_store(
+fn LocalCommandPreparationOriginal::select_captured_reference_store(
   owner : LocalCommandPreparationOriginal,
   host : @local_host.NativeLocalHostConnection,
   original : @local_host.NativeLocalJournalCapture,
   configuration : LocalCommandConfiguration,
-  sqlite : @local_sqlite.Library,
   namespace_id : String,
-  stream_delivery~ : Bool = false,
-) -> @local_store.Store raise ClientStop {
+) -> (LocalRunInstallation, String) raise ClientStop {
   let settings = configuration.settings
   guard owner.journal is Some(actual) &&
     physical_equal(actual, original) &&
@@ -73,6 +69,24 @@ fn LocalCommandPreparationOriginal::open_captured_reference_store(
   let managed = local_host_result(original.managed_root_path_in_original_read()).unwrap_or_else(() => {
       stop("LocalManagedRootRequired")
     },
+  )
+  (run, managed)
+}
+
+///|
+// The original command owns the same adopted Store throughout the operation
+// and closes it before releasing the Journal or returning public metadata.
+fn LocalCommandPreparationOriginal::open_captured_reference_store(
+  owner : LocalCommandPreparationOriginal,
+  host : @local_host.NativeLocalHostConnection,
+  original : @local_host.NativeLocalJournalCapture,
+  configuration : LocalCommandConfiguration,
+  sqlite : @local_sqlite.Library,
+  namespace_id : String,
+  stream_delivery~ : Bool = false,
+) -> @local_store.Store raise ClientStop {
+  let (run, managed) = owner.select_captured_reference_store(
+    host, original, configuration, namespace_id,
   )
   if stream_delivery {
     guard owner.business is Some(business) &&

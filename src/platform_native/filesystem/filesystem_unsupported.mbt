@@ -66,6 +66,7 @@ pub fn Root::bootstrap_parent_ownership(
 pub fn Root::lock_original_directory(
   _self : Root,
   _original : NativeFileOwnership,
+  shared~ : Bool = false,
 ) -> Result[Unit, NativeFilesystemIssue] {
   Err(UnsupportedTarget)
 }

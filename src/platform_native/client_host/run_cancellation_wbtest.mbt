@@ -1097,3 +1097,47 @@ test "Native cancellation routes the same original through its actual Journal op
   foreign.close_checked().unwrap()
   database.close_checked().unwrap()
 }
+
+///|
+test "Native publication Write refreshes a Run cached before another connection accepted cancellation" {
+  let name = "save-cancellation-between-read-and-write"
+  let (database, saving, request) = cancellation_test_run(name)
+  let binding = "cancelled-original-publication-binding"
+  assert_true(saving.claim_physical_start(request, true).unwrap())
+  saving.bind_publication(request, binding, () => true).unwrap()
+  guard saving.lookup(request, true) is Ok(Retained(before)) else {
+    fail("save must have admitted its original Run")
+  }
+  saving.operation_active = true
+  saving.operation_record = Some(before)
+  let other_database = epoch_test_database(name)
+  let cancelling = open_native_client_run_journal(other_database, 8).unwrap()
+  let accepted = cancelling
+    .cancel_operation(
+      request,
+      "namespace-a",
+      "stop-save",
+      before.revision.to_int(),
+      () => true,
+      { binding: Some(binding), observe: (_, _) => Ok(false), },
+    )
+    .unwrap_or_else(() => abort("independent cancellation failed to commit"))
+  assert_eq(accepted.action, @host.AcceptCancellation)
+  let wrote_index = Ref(false)
+  let fenced = saving.fence_publication_outcome(
+    request,
+    before.definition,
+    binding,
+    () => true,
+    () => {
+      wrote_index.val = true
+      Err(@native_publication.AccessDenied)
+    },
+    atomic_publication=true,
+  )
+  assert_true(fenced is Ok(Err(SaveCancelled)))
+  assert_false(wrote_index.val)
+  saving.operation_active = false
+  other_database.close_checked().unwrap()
+  database.close_checked().unwrap()
+}

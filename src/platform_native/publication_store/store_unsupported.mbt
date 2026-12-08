@@ -173,7 +173,9 @@ pub fn open_existing_store_with_custody(
 pub fn Store::begin_payload(
   _self : Store,
   _request : @payload.PublicationPayloadRequest,
+  attempt~ : @publication.PublicationContract? = None,
 ) -> Result[PayloadWriter, NativePublicationStoreIssue] {
+  ignore(attempt)
   Err(UnsupportedTarget)
 }
 
@@ -734,6 +736,7 @@ pub fn open_original_local_store_with_custody(
     @filesystem.Root,
     @filesystem.NativeFileOwnership,
   )? = None,
+  entrance~ : NativePublicationStoreEntrance? = None,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   ignore(existing)
   ignore(diagnostic_ceiling)
@@ -834,5 +837,44 @@ pub fn[T] Store::with_publication_write(
   committed_context~ : @run_host.CommittedReadContext? = None,
 ) -> Result[T, NativePublicationStoreIssue] {
   ignore(committed_context)
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn require_combined_publication_layout(
+  _root : @filesystem.Root,
+  _root_path : String,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::reclaim_cancelled_save(
+  _self : Store,
+  _namespace_id : String,
+  _scope_cid : String,
+  _definition_cid : String,
+  _limits : @publication.CommittedPublicationLimits,
+) -> Result[Int32, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+struct NativePublicationStoreEntrance {}
+
+///|
+pub fn reserve_native_publication_store_entrance(
+  _parent : @filesystem.Root,
+  _expected_parent : @filesystem.NativeFileOwnership,
+  _name : String,
+  _path : String,
+) -> Result[NativePublicationStoreEntrance, NativePublicationStoreOpenError] {
+  Err(RefusedBeforeAcquisition(UnsupportedTarget))
+}
+
+///|
+pub fn NativePublicationStoreEntrance::close(
+  _self : Self,
+) -> Result[Unit, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }

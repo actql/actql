@@ -70,6 +70,46 @@ fn LocalCommandPreparationOriginal::prepare_run_observation_operation(
 }
 
 ///|
+fn LocalCommandPreparationOriginal::open_run_observation_root(
+  self : Self,
+  original : LocalCommandRunObservationOriginal,
+  managed : String,
+  name : String,
+  expected_parent : @local_filesystem.NativeFileOwnership?,
+) -> @local_filesystem.Root raise ClientStop {
+  let parent = match
+    @local_filesystem.open_private_root_in_current_read_context_with_custody(
+      managed,
+      self.profile.diagnostic_ceiling,
+    ) {
+    Ok(value) => {
+      original.parent = Some(value)
+      value
+    }
+    Err(failure) => {
+      original.parent_failure = Some(failure)
+      stop("LocalRunObservationRootCleanupPending")
+    }
+  }
+  require_adopted_publication_parent(parent, expected_parent)
+  match parent.inspect_directory(name) {
+    Ok(Some(_)) => ()
+    Ok(None) => stop("LocalOriginalStoreUnavailable")
+    Err(_) => stop("LocalRunObservationStoreCustodyUnavailable")
+  }
+  match parent.open_child_with_custody(name) {
+    Ok(value) => {
+      original.root = Some(value)
+      value
+    }
+    Err(failure) => {
+      original.root_failure = Some(failure)
+      stop("LocalRunObservationRootCleanupPending")
+    }
+  }
+}
+
+///|
 fn LocalCommandPreparationOriginal::open_run_observation_store(
   self : LocalCommandPreparationOriginal,
   library : @local_sqlite.Library,
@@ -110,36 +150,12 @@ fn LocalCommandPreparationOriginal::open_run_observation_store(
     .combined_journal_original()
     .map_err(issue => CommandStoreOperation(issue)),
   )
-  let parent = match
-    @local_filesystem.open_private_root_in_current_read_context_with_custody(
-      managed,
-      self.profile.diagnostic_ceiling,
-    ) {
-    Ok(value) => {
-      original.parent = Some(value)
-      value
-    }
-    Err(failure) => {
-      original.parent_failure = Some(failure)
-      stop("LocalRunObservationRootCleanupPending")
-    }
-  }
-  require_adopted_publication_parent(parent, expected_parent)
-  match parent.inspect_directory(run.store_name) {
-    Ok(Some(_)) => ()
-    Ok(None) => stop("LocalOriginalStoreUnavailable")
-    Err(_) => stop("LocalRunObservationStoreCustodyUnavailable")
-  }
-  let root = match parent.open_child_with_custody(run.store_name) {
-    Ok(value) => {
-      original.root = Some(value)
-      value
-    }
-    Err(failure) => {
-      original.root_failure = Some(failure)
-      stop("LocalRunObservationRootCleanupPending")
-    }
-  }
+  let root = self.open_run_observation_root(
+    original,
+    managed,
+    run.store_name,
+    expected_parent,
+  )
   let ownership = root
     .private_ownership()
     .unwrap_or_else(() => stop("LocalRunObservationStoreCustodyUnavailable"))
@@ -156,6 +172,7 @@ fn LocalCommandPreparationOriginal::open_run_observation_store(
       diagnostic_ceiling=Some(self.profile.diagnostic_ceiling),
       root_ownership=expected_parent.map(_ => ownership),
       combined_journal=Some(combined),
+      entrance=self.publication_entrance,
     ) {
     Ok(store) => {
       original.store = Some(store)

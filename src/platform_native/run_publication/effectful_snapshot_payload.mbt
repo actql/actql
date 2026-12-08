@@ -36,6 +36,7 @@ pub fn persist_effectful_result_snapshot_native(
   max_nodes : Int32,
   max_depth : Int32,
   schema_original~ : @publication.CapturedEffectDependencyBody? = None,
+  save_service~ : NativeRunPublicationService? = None,
 ) -> Result[NativePublishedEffectfulResult, NativePublicationOutputIssue] {
   let (definition, logical, schema, rows, bytes) = @publication.captured_result_snapshot_payload_identity(
     snapshot,
@@ -63,7 +64,18 @@ pub fn persist_effectful_result_snapshot_native(
     Ok(value) => value
     Err(issue) => return Err(Payload(issue))
   }
-  let writer = match store.begin_payload(request) {
+  if save_service is Some(service) && !physical_equal(service.store, store) {
+    return Err(InvalidOutputConfiguration)
+  }
+  let cancellation : NativeSaveCancellation = {
+    observe: save_service.bind(service => service.save_cancellation),
+    cadence: @publication_host.client_save_cancellation_cadence(),
+  }
+  if cancellation.observe_now() is Err(issue) {
+    return Err(issue)
+  }
+  let writer = match
+    store.begin_payload(request, attempt=Some(context.publication_attempt)) {
     Ok(value) => value
     Err(issue) => return Err(Store(issue))
   }
@@ -79,23 +91,38 @@ pub fn persist_effectful_result_snapshot_native(
         Err(cleanup) => Err(SnapshotCleanup(issue, cleanup))
       }
   }
-  while true {
-    match stream.next() {
-      Ok(Some(chunk)) =>
-        match writer.append(@utf8.encode(chunk)) {
-          Ok(_) => ()
-          Err(issue) => {
-            stream.cancel()
-            return Err(cancel_writer_after_store_failure(writer, issue))
-          }
-        }
-      Ok(None) => break
-      Err(issue) =>
-        return match writer.cancel() {
-          Ok(_) => Err(Snapshot(issue))
-          Err(cleanup) => Err(SnapshotCleanup(issue, cleanup))
-        }
+  let appended = append_cancellable_result_stream(
+    writer,
+    cancellation,
+    () => {
+      stream
+      .next()
+      .map_err(issue => NativePublicationOutputIssue::Snapshot(issue))
+      .bind(chunk => cancellation.check(0, 1).map(_ => chunk))
+    },
+    () => cancellation.observe_now().map(_ => ""),
+    issue => issue,
+  )
+  match appended {
+    Ok(Ok(_)) => ()
+    Ok(Err(Snapshot(issue))) => {
+      stream.cancel()
+      return match writer.cancel() {
+        Ok(_) => Err(Snapshot(issue))
+        Err(cleanup) => Err(SnapshotCleanup(issue, cleanup))
+      }
     }
+    Ok(Err(issue)) => {
+      stream.cancel()
+      return Err(cancel_writer_after_save_cancellation(writer, issue))
+    }
+    Err(issue) => {
+      stream.cancel()
+      return Err(cancel_writer_after_store_failure(writer, issue))
+    }
+  }
+  if cancellation.observe_now() is Err(issue) {
+    return Err(cancel_writer_after_save_cancellation(writer, issue))
   }
   let payload = match writer.seal() {
     Ok(value) => value

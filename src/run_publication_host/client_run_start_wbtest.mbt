@@ -257,6 +257,9 @@ test "cancellation keeps exact Run authority and terminal outcome" {
 
 ///|
 test "terminal cancellation requires each independent stop fact" {
+  let definition = start_test_definition()
+  let at = "2026-09-24T00:00:00.000Z"
+  let names = ["main", "audit"]
   let confirmed : ClientRunCancellationFacts = {
     cancellation_requested: true,
     model_fence_required: true,
@@ -270,6 +273,35 @@ test "terminal cancellation requires each independent stop fact" {
     revision_unchanged: true,
   }
   assert_true(confirm_client_run_cancellation(confirmed))
+  guard prepare_client_cancelled_save_state(confirmed, definition, at, names)
+    is Ok(Some(cancelled)) &&
+    @publication.prepare_run_state_observation(
+      cancelled, "run-a", 0L, 65536, 8192, 64,
+    )
+    is Ok(projection) &&
+    projection.wire(1L) is Ok(wire) else {
+    fail(
+      "confirmed cancellation must produce the original terminal observation",
+    )
+  }
+  assert_true(
+    @publication.validate_original_unpublished_run_state(
+      definition, wire, 65536, 8192, 64,
+    )
+    is Ok(@publication.Cancelled),
+  )
+  guard @json.parse(wire) is Object(state) &&
+    state.get("result_availability") is Some(Object(available)) else {
+    fail("cancelled Run must enumerate its original Results")
+  }
+  assert_eq(available.length(), names.length())
+  for name in names {
+    guard available.get(name) is Some(Object(result)) else {
+      fail("cancelled Run is missing an original Result")
+    }
+    assert_eq(result.get("state"), Some(Json::string("unavailable")))
+    assert_eq(result.get("reason"), Some(Json::string("not_published")))
+  }
   for
     missing in [
       { ..confirmed, cancellation_requested: false, },
@@ -283,7 +315,42 @@ test "terminal cancellation requires each independent stop fact" {
       { ..confirmed, revision_unchanged: false, },
     ] {
     assert_false(confirm_client_run_cancellation(missing))
+    assert_true(
+      prepare_client_cancelled_save_state(missing, definition, at, names)
+      is Ok(None),
+    )
   }
+  let unknown = {
+    ..confirmed,
+    unresolved_effects: true,
+    reconciliation_required: true,
+  }
+  guard prepare_client_save_cancellation_observation(
+      unknown, definition, at, names,
+    )
+    is Ok(Some(pending)) &&
+    @publication.prepare_run_state_observation(
+      pending, "run-a", 0L, 65536, 8192, 64,
+    )
+    is Ok(observed) &&
+    observed.wire(1L) is Ok(wire) else {
+    fail("an unsettled Effect must retain the original reconciliation state")
+  }
+  assert_true(
+    @publication.validate_original_unpublished_run_state(
+      definition, wire, 65536, 8192, 64,
+    )
+    is Ok(@publication.NeedsReconciliation),
+  )
+  assert_true(
+    prepare_client_save_cancellation_observation(
+      { ..unknown, physical_stop_confirmed: false, },
+      definition,
+      at,
+      names,
+    )
+    is Ok(None),
+  )
   // A Run without Model work requires no Model-specific fence.
   assert_true(
     confirm_client_run_cancellation({

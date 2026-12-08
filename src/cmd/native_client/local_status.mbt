@@ -41,10 +41,31 @@ fn local_command_status_selected(
 }
 
 ///|
+// Extend the CLI projection after the saved portable State has been admitted.
+// Keep its original wire when no accepted cancellation is present.
+fn local_status_cancellation_json(
+  wire : String,
+  cancellation_requested : Bool,
+) -> String raise ClientStop {
+  if !cancellation_requested {
+    return wire
+  }
+  let state = @json.parse(wire) catch {
+    _ => stop("LocalOriginalRunStateUnavailable")
+  }
+  guard state is Object(fields) else {
+    stop("LocalOriginalRunStateUnavailable")
+  }
+  fields["cancellation_requested"] = Json::boolean(true)
+  encode_request_json(Json::object(fields), 65536)
+}
+
+///|
 fn local_render_saved_run_status(
   reference : Json,
   submission : @local_host.NativeClientSubmissionReference,
   wire : String,
+  cancellation_requested : Bool,
   control_revision : Int64,
   child : @argparse.Matches,
   current : () -> Bool,
@@ -57,9 +78,14 @@ fn local_render_saved_run_status(
       stop("LocalRunStateReadAuthorizationDenied")
     }
     return if child.flags.get("json").unwrap_or(false) {
-      wire
+      local_status_cancellation_json(wire, cancellation_requested)
     } else {
-      human_display(wire)
+      let text = human_display(wire)
+      if cancellation_requested {
+        text + "\nCancellation accepted."
+      } else {
+        text
+      }
     }
   }
   let original = @json.parse(wire) catch {
@@ -72,19 +98,18 @@ fn local_render_saved_run_status(
   }
   // This is CLI output, not a controlled-RunState issued from a SQL metadata
   // revision. Preserve the exact original state and actual Run control value.
-  let reply = encode_request_json(
-    Json::object(
-      Map([
-        ("kind", Json::string("local_saved_run_state")),
-        ("mode", Json::string("local")),
-        ("ref", reference),
-        ("submissionRef", submission),
-        ("state", original),
-        ("controlRevision", Json::string(control_revision.to_string())),
-      ]),
-    ),
-    65536,
-  )
+  let fields = Map([
+    ("kind", Json::string("local_saved_run_state")),
+    ("mode", Json::string("local")),
+    ("ref", reference),
+    ("submissionRef", submission),
+    ("state", original),
+    ("controlRevision", Json::string(control_revision.to_string())),
+  ])
+  if cancellation_requested {
+    fields["cancellation_requested"] = Json::boolean(true)
+  }
+  let reply = encode_request_json(Json::object(fields), 65536)
   if !current() {
     stop("LocalRunStateReadAuthorizationDenied")
   }
