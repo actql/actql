@@ -1,13 +1,11 @@
 ///|
-// Incremental captured-entry constructors only. The existing source-free
-// task array/current/live/reject/output closures keep their original owner.
-// Each new guard closure retains its caller callback, DAG, capture and exact
-// requirements (1H/4R). The optional live guard adds Some (1H/1R/1W).
-// Quote both guards even when the optional one is absent. No payload is copied.
+// The captured-entry guard borrows its current port, DAG, capture and
+// requirements. The shared task driver and the native cleanup port are
+// funded by their respective owners.
 let captured_local_tasks_control_units : @execution.PreparationRepresentationUnits = {
-  record_headers: 3L,
-  reference_slots: 9L,
-  scalar_words: 1L,
+  record_headers: 1L,
+  reference_slots: 4L,
+  scalar_words: 0L,
   owned_utf16_units: 0L,
   owned_wire_bytes: 0L,
 }
@@ -32,7 +30,7 @@ pub fn captured_local_tasks_control_capacity() -> @execution.ExecutionCapacity? 
 /// Caller controls for a retained Effect tail, composed into the original
 /// Plan before execution. Provider/import/output buffers remain in that Plan's
 /// existing task quotes. This accounts only for the shared driving loop:
-/// its task table, current/live/reject/lookup/cleanup closures, result/failure
+/// its task table, current/retained/reject/lookup/cleanup closures, result/failure
 /// records, per-task operation/completion aliases and ordered input wrappers.
 /// Count all task-local wrappers together, even though preparation temporaries
 /// normally die before the next task. No row, String or provider copy is added.
@@ -42,7 +40,7 @@ pub fn retained_effect_local_tasks_control_capacity(
   if !@strategy.graph_program_has_effects(graph) {
     return None
   }
-  local_tasks_control_capacity(graph)
+  local_tasks_control_capacity(graph, host_drive=false)
 }
 
 ///|
@@ -62,9 +60,8 @@ pub fn source_input_local_tasks_control_capacity(
 /// SAME loop control plus checked finite Query-prefix guards. No Source row,
 /// reader, provider or String is copied. One exact finite reference snapshot
 /// prevents caller-array mutation across callbacks; use the shared array extent.
-/// Each current/live closure borrows seven originals (2H/14R); the optional
-/// live and private Plan argument add 2H/2R/2W. Prefix RowRun correspondence
-/// predicates borrow original references and return Bool without new products.
+/// The current guard retains seven references (1H/7R). The private Plan
+/// option adds 1H/1R/1W. RowRun checks borrow the same reference snapshot.
 /// The outer caller reserves this complete control before entering the loop.
 pub fn installed_captured_local_tasks_control_capacity(
   graph : @strategy.CheckedDAG,
@@ -80,9 +77,9 @@ pub fn installed_captured_local_tasks_control_capacity(
     is Some(snapshot) &&
     @execution.compose_preparation_representation([
       {
-        record_headers: 4L,
-        reference_slots: 16L,
-        scalar_words: 2L,
+        record_headers: 2L,
+        reference_slots: 8L,
+        scalar_words: 1L,
         owned_utf16_units: 0L,
         owned_wire_bytes: 0L,
       },
@@ -99,18 +96,29 @@ pub fn installed_captured_local_tasks_control_capacity(
 ///|
 fn local_tasks_control_capacity(
   graph : @strategy.CheckedDAG,
+  host_drive~ : Bool = true,
 ) -> @execution.ExecutionCapacity? {
   let tasks = @strategy.graph_task_count(graph).to_int64()
   let ports = @strategy.graph_data_count(graph).to_int64()
   if tasks <= 0L {
     return None
   }
+  // At most one Host drive is active. Its fenced Ref (1H/1W), entry
+  // closure (1H/2R), guarded execute and advance (2H/4R/1W) and copy of
+  // LocalManagedDispatchOperations (1H/23R/1W) coexist with the task table.
+  let (drive_headers, drive_refs, drive_words) = if host_drive {
+    (5L, 29L, 3L)
+  } else {
+    (0L, 0L, 0L)
+  }
   let bytes = @execution.preparation_representation_cost({
     // Fixed loop/result/error frames; each task's record, Some/Result and
     // preparation/obligation wrappers; each ordered port's variant and array.
-    record_headers: 16L + 12L * tasks + 2L * ports,
-    reference_slots: 32L + 16L * tasks + 4L * ports,
-    scalar_words: 8L + 4L * tasks + ports,
+    // The retained owner predicate drops two captured references. The result
+    // now retains its handoff current port, adding one reference.
+    record_headers: 16L + 12L * tasks + 2L * ports + drive_headers,
+    reference_slots: 31L + 16L * tasks + 4L * ports + drive_refs,
+    scalar_words: 8L + 4L * tasks + ports + drive_words,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   })

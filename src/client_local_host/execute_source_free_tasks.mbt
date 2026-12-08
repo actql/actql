@@ -85,6 +85,7 @@ pub fn execute_installed_whole_source_values_guarded(
     LocalValuesExecutionIssue,
   ])? = None,
   cleanup_ready~ : (() -> Bool)? = None,
+  on_first_compute_yield~ : (() -> Unit)? = None,
   prepare_task~ : ((Int32, LocalWholeTaskPreparation) -> Result[
     Unit,
     LocalValuesExecutionIssue,
@@ -119,6 +120,7 @@ pub fn execute_installed_whole_source_values_guarded(
     drive_task~,
     cleanup_ready~,
     whole_source=Some(plan),
+    on_first_compute_yield~,
     prepare_whole_task=prepare_task,
   )
 }
@@ -364,6 +366,7 @@ fn execute_local_tasks_guarded(
   cleanup_ready~ : (() -> Bool)? = None,
   retained_effect~ : @strategy.CapturedEffectRunDAG? = None,
   whole_source~ : ClientInstalledManagedCapturePlan? = None,
+  on_first_compute_yield~ : (() -> Unit)? = None,
   captured_source~ : ClientInstalledManagedCapturePlan? = None,
   prepare_whole_task~ : ((Int32, LocalWholeTaskPreparation) -> Result[
     Unit,
@@ -581,17 +584,30 @@ fn execute_local_tasks_guarded(
         ) else {
         return reject(MissingOutput)
       }
-      // This transfer owns the immutable predecessor until finish. The
-      // driver's append still observes cancellation and funds each import.
-      for row in 0..<@execution.managed_completed_output_row_count(output) {
-        let wire = match (producer.operations.output_row)(row) {
-          Ok(value) => value
-          Err(issue) => return reject(Driver(issue))
+      // The Whole File paths observe durable stop between bounded batches
+      // while borrowing the same immutable predecessor.
+      let rows = @execution.managed_completed_output_row_count(output)
+      let transfer_quantum = if supplied_whole {
+        finalization_quantum
+      } else {
+        rows
+      }
+      for offset = 0; offset < rows; {
+        let end = offset + Int32::min(transfer_quantum, rows - offset)
+        for row in offset..<end {
+          let wire = match (producer.operations.output_row)(row) {
+            Ok(value) => value
+            Err(issue) => return reject(Driver(issue))
+          }
+          match (transfer.append)(wire) {
+            Ok(_) => ()
+            Err(issue) => return reject(Driver(issue))
+          }
         }
-        match (transfer.append)(wire) {
-          Ok(_) => ()
-          Err(issue) => return reject(Driver(issue))
+        if end < rows && !current() {
+          return reject(Fenced)
         }
+        continue end
       }
       if !current() {
         return reject(Fenced)
@@ -607,6 +623,17 @@ fn execute_local_tasks_guarded(
     // The selected Host may advance this one task across physical pauses.
     // Finalization below still requires these operations' actual completion.
     let executed = match drive_task {
+      None if supplied_whole =>
+        match
+          @local_driver.execute_local_managed_dispatch_guarded(
+            operations,
+            current,
+            on_first_yield=on_first_compute_yield,
+          ) {
+          Err(issue) => Err(Driver(issue))
+          Ok(true) if current() => Ok(())
+          Ok(_) => Err(Fenced)
+        }
       None =>
         match (operations.execute)() {
           Err(issue) => Err(Driver(issue))
@@ -619,7 +646,9 @@ fn execute_local_tasks_guarded(
           !fenced.val
         }
         let guarded = @local_driver.guard_local_managed_compute_entry(
-          operations, enter,
+          operations,
+          enter,
+          observe_synchronous=supplied_whole,
         )
         let driven = drive(index, guarded)
         if fenced.val || (driven is Ok(_) && !current()) {
@@ -646,9 +675,12 @@ fn execute_local_tasks_guarded(
       return reject(Fenced)
     }
     let mut complete = false
-    // Internal finalization slices observe the driver's cancellation state.
-    // Recheck full Host currentness once before settling and handing off.
-    for _ in 0..<max_finalization_rounds {
+    // Whole File work can observe a durable cancellation between slices.
+    // The ordinary Values path keeps its synchronous local stop checks.
+    for round in 0..<max_finalization_rounds {
+      if supplied_whole && round > 0 && !current() {
+        return reject(Fenced)
+      }
       let progress = match
         (operations.advance_finalization)(finalization_quantum) {
         Ok(value) => value

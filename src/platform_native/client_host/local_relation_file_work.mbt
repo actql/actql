@@ -108,6 +108,7 @@ pub fn NativeClientRelationFileWorkFailure::close(
     }
   }
   self.access = None
+  native_file_work_observe(5)
   true
 }
 
@@ -639,6 +640,11 @@ fn open_original_relation_file_work_selected(
           quantum,
           max_rounds,
           () => access.require_execution_current(start) is Ok(_),
+          on_first_compute_yield=if native_file_compute_observation_enabled() {
+            Some(observe_whole_file_compute)
+          } else {
+            None
+          },
           cleanup_ready=Some(() => access.base.cleanup_entered()),
         )
       }
@@ -704,11 +710,12 @@ fn open_original_relation_file_work_selected(
 ///|
 fn NativeClientRelationFileWork::require_current(
   self : NativeClientRelationFileWork,
+  observe_fresh_run~ : Bool = false,
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
   if !self.entry.arena.matches_business_scope(false) {
     return self.entry.unavailable_current
   }
-  self.require_bound_source_current()
+  self.require_bound_source_current(observe_fresh_run~)
 }
 
 ///|
@@ -727,6 +734,7 @@ fn NativeClientRelationFileWork::require_publication_current(
 ///|
 fn NativeClientRelationFileWork::require_bound_source_current(
   self : NativeClientRelationFileWork,
+  observe_fresh_run~ : Bool = false,
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
   if self.stopping ||
     !relation_file_prepared_binding_current(
@@ -752,7 +760,7 @@ fn NativeClientRelationFileWork::require_bound_source_current(
     Ok(_) => ()
   }
   self.access
-  .require_start_current(self.start)
+  .require_start_current(self.start, observe_fresh_run~)
   .map_err(issue => OriginalOperation(issue))
 }
 

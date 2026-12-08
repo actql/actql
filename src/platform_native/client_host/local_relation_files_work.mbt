@@ -501,6 +501,11 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
           max_rounds,
           () => access.require_execution_current(start) is Ok(_),
           drive_task~,
+          on_first_compute_yield=if native_file_compute_observation_enabled() {
+            Some(observe_whole_set_compute)
+          } else {
+            None
+          },
           cleanup_ready~,
           prepare_task~,
         )

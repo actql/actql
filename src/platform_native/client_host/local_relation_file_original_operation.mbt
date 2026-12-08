@@ -63,12 +63,19 @@ fn NativeLocalRelationOriginalAccess::claim(
 fn NativeLocalRelationOriginalAccess::require_start_current(
   self : NativeLocalRelationOriginalAccess,
   start : NativeClientWorkFirstStart,
+  observe_fresh_run~ : Bool = false,
 ) -> Result[Unit, NativeClientValuesWorkIssue] {
   self.base.in_original_read(
     (operations, current) => {
+      let journal = self.base.host.journal
+      // Another Local connection can commit cancellation while this File
+      // Work owns Compute. The command's retained Run is only a snapshot.
+      if observe_fresh_run {
+        journal.invalidate_operation_run()
+      }
       start
       .require_current(
-        self.base.host.journal,
+        journal,
         self.base.request,
         current,
         reads=Some(operations.reads),
@@ -85,7 +92,7 @@ fn NativeLocalRelationOriginalAccess::require_execution_current(
   start : NativeClientWorkFirstStart,
 ) -> Result[Unit, NativeClientValuesWorkIssue] {
   match self.base.require_execution_scope() {
-    Ok(_) => self.require_start_current(start)
+    Ok(_) => self.require_start_current(start, observe_fresh_run=true)
     Err(issue) => Err(issue)
   }
 }
