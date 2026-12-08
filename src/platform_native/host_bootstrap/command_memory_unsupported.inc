@@ -34,14 +34,3 @@ UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_unmap_stopped_child_domain,
 #pragma clang diagnostic pop
 #endif
 #undef UNAVAILABLE_COMMAND_MEMORY
-
-int actql_native_owned_checked_read_working_status(actql_owned_capacity *owner, size_t bytes) {
-    if (!bytes || !lock_command_memory()) return ACTQL_OWNED_INVALID;
-    /* The caller has already checked the same logical Read limits. A
-     * constructor needing C storage still takes and charges its own buffer. */
-    bool valid = known_command_owner(owner) && current_command_owner(owner) &&
-        command_memory_read && current_command_read(command_memory_read) &&
-        bytes <= owner->ceiling;
-    unlock_command_memory();
-    return valid ? ACTQL_OWNED_OK : ACTQL_OWNED_INVALID;
-}

@@ -1003,22 +1003,28 @@ fn nonmodel_publication_window_original_work(
   assert_true(physical_equal(same, ledger))
   let admission = @resources.backed_prepared_run_admission(original)
   let work_bytes = 4096L
-  let retained = if mode == 2 {
-    16L * page + 1L
-  } else {
-    4L * page + work_bytes
+  let retained = match mode {
+    1 => page + work_bytes
+    2 => 16L * page + 1L
+    _ => 4L * page + work_bytes
   }
-  let working = 8L * page + work_bytes
+  let working = (if mode == 1 { page } else { 8L * page }) + work_bytes
   if mode == 3 {
     let usage = @resources.ledger_usage(ledger)
     host.enter_domain_retained_execution(execution).unwrap()
+    let (body_retained, body_working) = @resources.prepared_run_native_capacity(
+      admission, body, ledger,
+    ).unwrap()
+    assert_eq((body_retained, body_working), (page, page))
+    // Preflight takes additional bytes. Publication takes the full totals,
+    // including these same already-held body bytes.
     host
     .prepare_domain_nonmodel_prepared_work_backing(
       execution,
       admission,
       body,
-      retained - page,
-      working - page,
+      retained - body_retained,
+      working - body_working,
     )
     .retained_execution_value("publication window: preflight")
     assert_eq(@resources.ledger_usage(ledger), usage)
