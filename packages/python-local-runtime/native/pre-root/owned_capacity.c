@@ -41,9 +41,6 @@ struct extent {
     bool domain_storage;
     size_t external_readers;
     bool external_writer;
-    /* Private Rust storage is never a generic exportable span. */
-    unsigned char rust_class;
-    uint64_t rust_token;
 };
 
 struct actql_owned_capacity {
@@ -66,9 +63,6 @@ struct actql_owned_capacity {
      * It never changes mapping size, ownership, reservations or retirement. */
     size_t allocation_ceiling_pages;
     bool allocation_ceiling_attempted;
-    size_t rust_available[8];
-    uint64_t rust_serial;
-    atomic_int rust_process;
     uint64_t backing_device;
     uint64_t backing_inode;
     bool fd_backed;
@@ -193,7 +187,6 @@ int actql_native_owned_acquire(size_t capacity, uint64_t generation,
     lease->extent_domain = false;
     lease->domain_origin_pid = getpid();
     atomic_init(&lease->domain_borrower_pid, 0);
-    atomic_init(&lease->rust_process, 0);
     lease->generation = generation;
     memcpy(lease->recipe, recipe, sizeof(lease->recipe));
     lease->transferred = false;
@@ -506,7 +499,7 @@ static bool allocation_start(actql_owned_capacity *lease, void *allocation,
         offset % lease->page_size != 0) return false;
     *start = offset / lease->page_size;
     return !owned_control_page(lease, *start) && owned_extent(lease, *start)->pages != 0 &&
-           owned_extent(lease, *start)->pages != SIZE_MAX && owned_extent(lease, *start)->rust_class == 0;
+           owned_extent(lease, *start)->pages != SIZE_MAX;
 }
 
 /* Parent-local physical guards cover every page in this original allocation.
@@ -554,7 +547,7 @@ int actql_native_owned_contains_live_span(actql_owned_capacity *lease,
     while (start > lease->control_pages && owned_extent(lease, start)->pages == SIZE_MAX)
         start--;
     size_t pages = owned_extent(lease, start)->pages;
-    if (pages == 0 || pages == SIZE_MAX || owned_extent(lease, start)->rust_class != 0 ||
+    if (pages == 0 || pages == SIZE_MAX ||
         owned_extent(lease, start)->domain_storage ||
         owned_extent(lease, start)->retired ||
         pages > lease->page_count - start) goto done;

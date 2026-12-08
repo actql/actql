@@ -32,10 +32,7 @@
  struct extent {
      size_t pages;
      bool retired;
-@@ -44,6 +45,11 @@
-     /* Private Rust storage is never a generic exportable span. */
-     unsigned char rust_class;
-     uint64_t rust_token;
+@@ -44,3 +45,8 @@
 +    /* Derived physical layout; not covered by an old numerical profile. */
 +    struct actql_read_context *read_context;
 +    pid_t read_process;
@@ -109,26 +106,26 @@
          *out = base;
          status = ACTQL_OWNED_OK;
          break;
-@@ -479,6 +502,12 @@
- static int allocate_locked(actql_owned_capacity *lease, size_t bytes,
-                            size_t alignment, void **out) {
-     return allocate_storage_locked(lease, bytes, alignment, out, false);
-+}
+@@ -475,6 +498,12 @@
+     return status;
+ }
+
 +
 +static int allocate_storage_locked(actql_owned_capacity *lease, size_t bytes,
 +    size_t alignment, void **out, bool domain_storage) {
 +    return allocate_storage_read_original_locked(lease, bytes, alignment, out,
 +                                                 domain_storage, NULL, false);
- }
++}
 
- int actql_native_owned_allocate(actql_owned_capacity *lease, size_t bytes,
+ static int allocate_locked(actql_owned_capacity *lease, size_t bytes,
+                            size_t alignment, void **out) {
 @@ -506,8 +535,11 @@
          offset % lease->page_size != 0) return false;
      *start = offset / lease->page_size;
      return !owned_control_page(lease, *start) && owned_extent(lease, *start)->pages != 0 &&
--           owned_extent(lease, *start)->pages != SIZE_MAX && owned_extent(lease, *start)->rust_class == 0;
+-           owned_extent(lease, *start)->pages != SIZE_MAX;
 -}
-+           owned_extent(lease, *start)->pages != SIZE_MAX && owned_extent(lease, *start)->rust_class == 0 && !owned_extent(lease, *start)->read_heap;
++           owned_extent(lease, *start)->pages != SIZE_MAX && !owned_extent(lease, *start)->read_heap;
 +}
 +
 +/* Capacity lock only; implemented by the same provider's private Read heap. */

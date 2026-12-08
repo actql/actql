@@ -11,7 +11,6 @@ int main(void) {
     actql_owned_capacity *owner = NULL;
     assert(actql_native_owned_acquire((size_t)page * 64, 1, recipe, &owner) == 0);
     assert(atomic_is_lock_free(&owner->domain_borrower_pid));
-    assert(atomic_is_lock_free(&owner->rust_process));
     assert(actql_native_owned_enter(owner) == 0);
     uint64_t controls = 0;
     assert(actql_native_owned_control_bytes(owner, &controls) == 0);

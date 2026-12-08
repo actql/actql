@@ -33,9 +33,9 @@ int actql_native_owned_inventory(actql_owned_capacity *lease, uint64_t *out,
         if (extent->retired) {
             /* No payload access after a failed or unconfirmed protection. */
             values[11] += bytes;
-        } else if (extent->rust_class == 0) {
+        } else {
             values[5] += bytes; values[12]++;
-        } else goto done;
+        }
         i += pages;
     }
     if (observed != lease->occupied_pages) goto done;
