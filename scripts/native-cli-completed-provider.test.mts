@@ -53,18 +53,14 @@ async function fixture(t: TestContext, inCheckoutToolchain = false, platform = '
   const inputs = [];
   for (const path of [join(repository, 'toolchain.json'), join(repository, 'moon.mod'),
     join(repository, 'scripts/produce-native-remote-scoped-runtime.py'),
+    join(repository, 'src/platform_native/host_bootstrap/read_lifetime.h'),
     join(moon, 'bin/moon'), join(moon, 'bin/moonc'), join(moon, 'installed.json')]) {
     inputs.push(await original(path, 'synthetic-not-executable\n'));
   }
   inputs.push(await original(recipePath, JSON.stringify(recipe)));
-  for (const [name, path] of [
-    ['owned_capacity.h', 'packages/python-local-runtime/native/pre-root/owned_capacity.h'],
-    ['scoped_read.h', 'src/platform_native/host_bootstrap/command_read_abi.h'],
-  ]) {
-    const contents = 'synthetic-component-header:' + name;
-    inputs.push(await original(join(repository, path), contents),
-      await original(join(provider, 'component-include', name), contents));
-  }
+  const contents = 'synthetic-component-header:owned_capacity.h';
+  inputs.push(await original(join(repository, 'packages/python-local-runtime/native/pre-root/owned_capacity.h'), contents),
+    await original(join(provider, 'component-include', 'owned_capacity.h'), contents));
   inputs.push(runtimeSource, runtimeHeader, runtimeLibrary, backtrace);
   const build = join(provider, 'emission/native/release/build/cmd/native_client');
   const binary = await original(join(build, 'native_client.exe'), 'synthetic-not-a-binary');

@@ -1,10 +1,8 @@
 ///|
-pub const CANCELLABLE_SAVE_NAMESPACE = "client_cancellable_save"
+pub const CANCELLABLE_SAVE_NAMESPACE : String = @payload.CANCELLABLE_SAVE_NAMESPACE
 
 ///|
-// The original binding is already canonical and bounded by its issuer. The
-// preceding line is the CID of the existing publication_attempt contract.
-pub const CANCELLABLE_SAVE_MAX_BYTES = 4168L
+pub const CANCELLABLE_SAVE_MAX_BYTES : Int64 = @payload.CANCELLABLE_SAVE_MAX_BYTES
 
 ///|
 pub(all) enum NativePublicationStoreIssue {
