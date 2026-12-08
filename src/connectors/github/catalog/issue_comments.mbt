@@ -108,6 +108,33 @@ fn comment_repository(
 }
 
 ///|
+/// GitHub BigInt comment IDs are canonical positive decimal strings.
+pub let max_comment_database_id_units : Int32 = 19
+
+///|
+pub fn parse_comment_database_id(text : String) -> Int64? {
+  if text.length() > max_comment_database_id_units {
+    return None
+  }
+  match @scalar.read_decimal_int64(text) {
+    Ok(value) if value > 0L && value.to_string() == text => Some(value)
+    _ => None
+  }
+}
+
+///|
+fn required_comment_database_id(
+  object : @decode.ObjectView,
+) -> Result[Int64, IssuePageIssue] {
+  required_text(object, "fullDatabaseId").bind(text => {
+    match parse_comment_database_id(text) {
+      Some(value) => Ok(value)
+      None => Err(InvalidField("fullDatabaseId"))
+    }
+  })
+}
+
+///|
 fn graphql_comment_row(
   object : @decode.ObjectView,
   subject : IssueCommentSubject,
@@ -121,14 +148,8 @@ fn graphql_comment_row(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  // GitHub BigInt is a decimal STRING. Do not decode an opaque Node ID or a
-  // binary64 number as the database key, or fall back to deprecated databaseId.
-  let id = match required_text(object, "fullDatabaseId") {
-    Ok(text) =>
-      match @scalar.read_decimal_int64(text) {
-        Ok(value) if value > 0L && value.to_string() == text => value
-        _ => return Err(Row(InvalidField("fullDatabaseId")))
-      }
+  let id = match required_comment_database_id(object) {
+    Ok(value) => value
     Err(issue) => return Err(Row(issue))
   }
   let node_id = match required_text(object, "id") {

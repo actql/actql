@@ -13,14 +13,15 @@ const project = (observation: Input['observation'], headers: Input['headers'] = 
   projectGitHubCommentEffectObservation({moon, observation, headers, limits, subjectId});
 
 test('installed comment Created remains provider evidence pending actual confirmation', () => {
+  const fullDatabaseId = '9007199254740993';
   const body = Buffer.from(JSON.stringify({data: {addComment: {
-    commentEdge: {node: {id: 'IC_original', databaseId: 7}},
+    commentEdge: {node: {id: 'IC_original', fullDatabaseId}},
     subject: {id: subjectId, __typename: 'Issue'},
   }}}));
   const observation = Object.freeze({statusCode: 200, body});
   const result = project(observation);
   assert.deepEqual(result, {kind: 'provider-response', observation,
-    providerEvidence: {kind: 'CreatedComment', comment_id: 7, node_id: 'IC_original'}});
+    providerEvidence: {kind: 'CreatedComment', comment_id: fullDatabaseId, node_id: 'IC_original'}});
   assert.equal('observation' in result && result.observation, observation);
   assert.ok(Object.isFrozen(result));
   assert.ok(Object.isFrozen(result.providerEvidence));

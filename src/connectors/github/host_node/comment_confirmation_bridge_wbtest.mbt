@@ -1,7 +1,7 @@
 ///|
 fn bridge_confirmation_body(
   node_id~ : String = "IC_original",
-  comment_id~ : Int32 = 7,
+  comment_id~ : String = "7",
   subject_id~ : String = "I_original",
 ) -> Bytes {
   @utf8.encode(
@@ -11,7 +11,7 @@ fn bridge_confirmation_body(
           "node": {
             "__typename": "IssueComment",
             "id": Json(node_id),
-            "databaseId": Json(comment_id),
+            "fullDatabaseId": Json(comment_id),
             "body": Json(
               "logical\n\n<!-- actql:effect:sha256:" + "a".repeat(64) + " -->",
             ),
@@ -36,7 +36,7 @@ test "comment confirmation bridge returns only matched original provider DATA" {
     10000,
     500,
     16,
-    7.0,
+    "7",
     "IC_original",
     "I_original",
     "R_original",
@@ -65,7 +65,7 @@ test "comment confirmation bridge returns only matched original provider DATA" {
     10000,
     500,
     16,
-    7.0,
+    "7",
     "IC_original",
     "I_original",
     "R_original",
@@ -79,26 +79,30 @@ test "comment confirmation bridge returns only matched original provider DATA" {
 }
 
 ///|
-test "comment confirmation bridge refuses lossy native IDs before conversion" {
-  for value in [0.0, -1.0, 1.5, 2147483648.0, 0.0 / 0.0, 1.0 / 0.0] {
-    for (comment, repository) in [(value, 13.0), (7.0, value)] {
-      let projected = github_comment_confirmation_json(
-        b"{}",
-        10000,
-        500,
-        16,
-        comment,
-        "IC_original",
-        "I_original",
-        "R_original",
-        repository,
-        "o/r",
-        "logical",
-        "sha256:" + "a".repeat(64),
-      )
-      assert_true(projected.contains("InvalidResponse"))
-      assert_false(projected.contains("\"observation\""))
-    }
+test "comment confirmation bridge refuses malformed decimal and lossy repository IDs" {
+  let check = (comment : String, repository : Double) => {
+    let projected = github_comment_confirmation_json(
+      b"{}",
+      10000,
+      500,
+      16,
+      comment,
+      "IC_original",
+      "I_original",
+      "R_original",
+      repository,
+      "o/r",
+      "logical",
+      "sha256:" + "a".repeat(64),
+    )
+    assert_true(projected.contains("InvalidResponse"))
+    assert_false(projected.contains("\"observation\""))
+  }
+  for comment in ["", "0", "-1", "1.5", "01", "+1", "9223372036854775808"] {
+    check(comment, 13.0)
+  }
+  for repository in [0.0, -1.0, 1.5, 2147483648.0, 0.0 / 0.0, 1.0 / 0.0] {
+    check("7", repository)
   }
 }
 
@@ -115,7 +119,7 @@ test "comment confirmation bridge preserves exact opaque selector in its pure re
 test "the bounded confirmation reply covers the longest escaped original IDs" {
   let comment_node = "\u{1}".repeat(@catalog.max_comment_subject_units)
   let subject = "\u{2}".repeat(@catalog.max_comment_subject_units)
-  let id = 2147483647
+  let id = "9223372036854775807"
   let wire = github_comment_confirmation_json(
     bridge_confirmation_body(
       node_id=comment_node,
@@ -125,7 +129,7 @@ test "the bounded confirmation reply covers the longest escaped original IDs" {
     10000,
     500,
     16,
-    id.to_double(),
+    id,
     comment_node,
     subject,
     "R_original",
@@ -145,7 +149,7 @@ test "the bounded confirmation reply covers the longest escaped original IDs" {
       "outcome": {
         "state": "applied",
         "action": "created",
-        "result": { "id": "2147483647", "node_id": Json(comment_node) },
+        "result": { "id": Json(id), "node_id": Json(comment_node) },
       },
     },
   }

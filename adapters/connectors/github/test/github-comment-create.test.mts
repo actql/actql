@@ -200,10 +200,10 @@ test('a created comment is sent once and a retry of the claim does not send agai
       context.live());
     assert.equal(projected.kind, 'provider-response');
     assert.deepEqual(projected.providerEvidence,
-      {kind: 'CreatedComment', comment_id: 1000, node_id: 'IC_1000'});
+      {kind: 'CreatedComment', comment_id: '1000', node_id: 'IC_1000'});
     assert.equal(Object.hasOwn(projected, 'outcome'), false);
     assert.deepEqual(context.world.comments, [{subjectId: 'I_A7',
-      body: 'hello', databaseId: 1000}]);
+      body: 'hello', fullDatabaseId: '1000'}]);
     const seen = context.fixture.seen().filter(entry =>
       entry.pathname === '/graphql' &&
       JSON.parse(entry.body).query.startsWith('mutation'));
@@ -242,10 +242,10 @@ test('only documented outcomes settle a comment; the rest stay unknown',
       [{body: {data: null, errors: [{type: 'NOT_FOUND', message: 'x'}]}},
         'unclassified-response'],
       [{body: {data: {addComment: {commentEdge: {node: {id: 'IC_9',
-        databaseId: 9}}, subject: {__typename: 'PullRequest',
+        fullDatabaseId: '9'}}, subject: {__typename: 'PullRequest',
         id: 'I_A7'}}}}}, 'unclassified-response'],
       [{body: {data: {addComment: {commentEdge: {node: {id: 'IC_9',
-        databaseId: 9}}, subject: {__typename: 'Issue', id: 'I_B1'}}}}},
+        fullDatabaseId: '9'}}, subject: {__typename: 'Issue', id: 'I_B1'}}}}},
       'unclassified-response'],
       [{status: 403, body: {message: 'Resource not accessible'}},
         'typed-failure-response', {http_status: 403}],
@@ -277,12 +277,12 @@ test('a recovered 403 without its headers stays unknown', async t => {
   assert.equal(context.project((sent as typeof sent & RecordedEffect).physical.observation, undefined).kind,
     'provider-response');
   const created = {data: {addComment: {commentEdge: {node: {id: 'IC_5',
-    databaseId: 5}}, subject: {__typename: 'Issue', id: 'I_A7'}}}};
+    fullDatabaseId: '5'}}, subject: {__typename: 'Issue', id: 'I_A7'}}}};
   const confirmed = context.project({...(sent as typeof sent & RecordedEffect).physical.observation,
     statusCode: 200, body: Buffer.from(JSON.stringify(created))}, undefined);
   assert.equal(confirmed.kind, 'provider-response');
   assert.deepEqual(confirmed.providerEvidence,
-    {kind: 'CreatedComment', comment_id: 5, node_id: 'IC_5'});
+    {kind: 'CreatedComment', comment_id: '5', node_id: 'IC_5'});
   // The same reply is not a success for another row's subject.
   assert.equal(context.project({...(sent as typeof sent & RecordedEffect).physical.observation,
     statusCode: 200, body: Buffer.from(JSON.stringify(created))}, undefined,
