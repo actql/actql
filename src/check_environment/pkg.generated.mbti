@@ -866,8 +866,6 @@ pub fn resolved_model_provider_defaults_work(ResolvedModelProviderDefaults) -> I
 
 pub fn resource_catalog_absence(ResourceCatalogCoverage) -> ResourceCatalogLookupIssue
 
-pub fn resource_catalog_column(ResourceCatalogMetadata, String) -> ResourceCatalogColumnCapabilities?
-
 pub fn[B] resource_catalog_describe(ResourceCatalogSnapshot[B], String) -> Result[ResourceCatalogMetadata, ResourceCatalogLookupIssue]
 
 pub fn[B : Eq] resource_catalog_lookup(ResourceCatalogSnapshot[B], catalog_cid~ : String, binding~ : B, current_observation_cid~ : String, name~ : String, required_fields~ : ArrayView[String]) -> Result[ResourceCatalogMetadata, ResourceCatalogLookupIssue]

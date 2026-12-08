@@ -136,18 +136,10 @@ test "integer comparison prefilter requires exact metadata and bounded SQL" {
     ["Score__c"],
     100,
   ).unwrap()
-  let filtered = with_exact_int_comparison(broad, "Score__c", GreaterEqual, 4, permits_filter=observed => {
-    observed == Some(true)
-  }).unwrap()
+  let filtered = with_exact_int_comparison(broad, "Score__c", GreaterEqual, 4).unwrap()
   assert_eq(
     read_projection_soql(filtered),
     "SELECT Score__c FROM Account WHERE Score__c >= 4",
-  )
-  assert_true(
-    with_exact_int_comparison(broad, "Score__c", GreaterEqual, 4, permits_filter=_ => {
-      false
-    })
-    is None,
   )
   assert_true(with_exact_int_comparison(filtered, "Score__c", Less, 8) is None)
   let negative = with_exact_int_comparison(broad, "Score__c", Less, -3).unwrap()
@@ -266,9 +258,7 @@ test "unobserved and unsupported pushdown keep the same Salesforce query and row
       name="Account",
       required_fields=["Score__c"],
     ).unwrap()
-    let column = @environment.resource_catalog_column(metadata, "Score__c").unwrap()
-    assert_eq(column.filterable, flag)
-    assert_eq(column.sortable, flag)
+    assert_true(metadata.queryable)
     let plan = prepare_read_projection(
       observation,
       binding,
@@ -276,6 +266,8 @@ test "unobserved and unsupported pushdown keep the same Salesforce query and row
       ["Score__c"],
       100,
     ).unwrap()
+    assert_eq(plan.fields[0].filterable.observed(), flag)
+    assert_eq(plan.fields[0].sortable.observed(), flag)
     assert_true(
       with_exact_int_comparison(plan, "Score__c", GreaterEqual, 4) is None,
     )

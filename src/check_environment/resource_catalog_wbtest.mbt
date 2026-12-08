@@ -97,7 +97,7 @@ test "Resource refresh preserves the static Catalog and each observation's colum
   assert_eq(field.name, @row.Unqualified("Name"))
   assert_true(field.contract is Some(_))
   assert_eq(
-    resource_catalog_column(selected, "Name"),
+    selected.columns.get("Name"),
     Some({ filterable: Some(true), sortable: None, }),
   )
   let selected = resource_catalog_lookup(
@@ -109,7 +109,7 @@ test "Resource refresh preserves the static Catalog and each observation's colum
     required_fields=["Name"][:],
   ).unwrap()
   assert_eq(
-    resource_catalog_column(selected, "Name"),
+    selected.columns.get("Name"),
     Some({ filterable: Some(false), sortable: Some(true), }),
   )
 }
@@ -208,7 +208,7 @@ test "Resource lookup preserves listing coverage and individual describe outcome
     required_fields=["Name"][:],
   ).unwrap()
   assert_eq(
-    resource_catalog_column(metadata, "Name"),
+    metadata.columns.get("Name"),
     Some({ filterable: None, sortable: None, }),
   )
 }

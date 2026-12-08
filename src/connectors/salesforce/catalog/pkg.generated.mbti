@@ -305,7 +305,7 @@ pub fn target_preview_row_target_wire(TargetPreviewRow) -> String
 
 pub fn valid_api_name(String) -> Bool
 
-pub fn with_exact_int_comparison(ReadProjection, String, ExactIntComparison, Int32, permits_filter? : (Bool?) -> Bool) -> ReadProjection?
+pub fn with_exact_int_comparison(ReadProjection, String, ExactIntComparison, Int32) -> ReadProjection?
 
 pub fn with_id_order(ReadProjection) -> ReadProjection?
 

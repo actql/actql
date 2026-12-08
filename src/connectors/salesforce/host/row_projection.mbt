@@ -16,14 +16,11 @@ struct SalesforceReadPreparation {
 }
 
 ///|
-/// An optional exact prefilter is derived only from the bound checked filter.
-/// An unsupported expression retains the broad query and the full residual.
+/// Derive an exact integer prefilter from the bound checked filter.
 fn exact_int_prefilter(
   owner : @lower.BoundPrepared,
   filter_index : Int32,
-  plan : @catalog.ReadProjection,
-  declaration : @environment.SourcePushdown?,
-) -> @catalog.ReadProjection? {
+) -> (String, @catalog.ExactIntComparison, Int32)? {
   guard @lower.lower_expression(owner, filter_index, 0, {
       max_nodes: 3,
       max_work: 16,
@@ -52,12 +49,25 @@ fn exact_int_prefilter(
     @lower.GreaterEqual => @catalog.ExactIntComparison::GreaterEqual
     _ => return None
   }
-  @catalog.with_exact_int_comparison(plan, name, comparison, threshold, permits_filter=filterable => {
-    @environment.assess_pushdown_candidate(declaration, Filter, [name][:], _ => {
-      return filterable
-    })
-    is IncludeCandidate
-  })
+  Some((name, comparison, threshold))
+}
+
+///|
+/// Without a declared filter, the Site receives the broad plan and the
+/// original checked predicate stays with Local execution.
+fn salesforce_provider_projection(
+  plan : @catalog.ReadProjection,
+  declaration : @environment.SourcePushdown?,
+  prefilter : (String, @catalog.ExactIntComparison, Int32)?,
+) -> @catalog.ReadProjection {
+  guard prefilter is Some((name, comparison, threshold)) &&
+    @environment.assess_pushdown_candidate(declaration, Filter, [], _ => None)
+    is IncludeCandidate else {
+    return plan
+  }
+  @catalog.with_exact_int_comparison(plan, name, comparison, threshold).unwrap_or(
+    plan,
+  )
 }
 
 ///|
@@ -120,21 +130,14 @@ pub fn prepare_salesforce_row_projection(
     @planning.query_requirement_program(requirement),
     @sourcequery.selected_contract(selected),
   )
-  // The bound projection carries the exact declared column list. Only a
-  // checked projection for this same SourceView may be sent to the Site.
-  guard @environment.assess_pushdown_candidate(pushdown, Projection, [], _ => {
-      None
-    })
-    is IncludeCandidate else {
-    return Err(InvalidInputSchema)
-  }
-  let filtered = exact_int_prefilter(
+  let prefilter = exact_int_prefilter(
     owner,
     @sourcequery.query_acquisition_filter_index(query),
-    bound,
-    pushdown,
-  ).unwrap_or(bound)
-  Ok({ requirement, plan: filtered, })
+  )
+  Ok({
+    requirement,
+    plan: salesforce_provider_projection(bound, pushdown, prefilter),
+  })
 }
 
 ///|

@@ -107,21 +107,6 @@ test "pushdown shortlisting checks each referenced column for the operation" {
     "SortOnly": { filterable: Some(false), sortable: Some(true), },
     "Unknown": { filterable: None, sortable: None, },
   }
-  let fields = []
-  for name, _ in capabilities {
-    fields.push((@row.Unqualified(name), None))
-  }
-  let rows = @carrier.rows(
-    fields,
-    field_set=Open,
-    max_fields=4,
-    max_name_bytes=128,
-  ).unwrap()
-  let metadata = @check_environment.resource_catalog_metadata(
-    @carrier.relation(rows),
-    queryable=true,
-    columns=capabilities,
-  )
   let cases : Array[
     (
       @check_environment.PushdownOperation,
@@ -145,11 +130,7 @@ test "pushdown shortlisting checks each referenced column for the operation" {
         source,
         operation,
         columns[:],
-        name => {
-          @check_environment.resource_catalog_column(metadata, name).bind(column => {
-            column.filterable
-          })
-        },
+        name => capabilities.get(name).bind(column => column.filterable),
       ),
       expected,
     )

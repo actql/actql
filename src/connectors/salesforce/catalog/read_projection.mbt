@@ -180,14 +180,12 @@ pub fn prepare_read_projection(
 ///|
 /// A checked 32-bit integer comparison is exact for the admitted Number
 /// domain. Text, decimal, temporal, and provider-specific coercions are not
-/// covered. The caller can also check the Source declaration against the
-/// observed field capability. The checked filter remains in the Local residual.
+/// covered. The checked filter remains in the Local residual.
 pub fn with_exact_int_comparison(
   plan : ReadProjection,
   field_name : String,
   operator : ExactIntComparison,
   threshold : Int32,
-  permits_filter~ : (Bool?) -> Bool = _ => true,
 ) -> ReadProjection? {
   if plan.prefiltered || plan.ordered_by_id || plan.row_limit is Some(_) {
     return None
@@ -202,8 +200,7 @@ pub fn with_exact_int_comparison(
   guard selected is Some(field) && field.native_type == "int" else {
     return None
   }
-  let filterable = field.filterable.observed()
-  if !permits_filter(filterable) || filterable != Some(true) {
+  if !field.filterable.enabled() {
     return None
   }
   let symbol = match operator {
