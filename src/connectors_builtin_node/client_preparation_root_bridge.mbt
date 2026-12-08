@@ -5093,3 +5093,23 @@ pub fn client_submit_retained_attempt_kind(
 pub fn client_submit_attempt_rejected(kind : String) -> Bool {
   @publication_host.client_submit_attempt_rejected(kind)
 }
+
+///|
+#export_name("clientProgramSameSavedRunPlanOriginal")
+pub fn client_program_same_saved_run_plan_original(
+  definition : String,
+  admission : String?,
+  program : String,
+  compiled_plan : String?,
+  plan_view : String?,
+  current_definition : String,
+  current_admission : String?,
+  current_program : String,
+  current_compiled_plan : String?,
+  current_plan_view : String?,
+) -> Bool {
+  @publication_host.same_retained_run_plan_original(
+    definition, admission, program, compiled_plan, plan_view, current_definition,
+    current_admission, current_program, current_compiled_plan, current_plan_view,
+  )
+}
