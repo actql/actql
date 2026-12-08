@@ -875,6 +875,76 @@ test('ordinary actual Content reopens the configured key without crossing Store 
   } finally {process.chdir(cwd);}
 });
 
+test('ordinary actual Host retains accepted cancellation after a crash before saving', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-cancel-before-save-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const installation = {directory: join(directory, 'host')};
+  const options = {mode: 'local', owner: 'local', installation};
+  const clientModule = new URL('./embedded-local.mjs', import.meta.url).href;
+  const dispatchModule = new URL('./client-dispatch-owner.mjs', import.meta.url).href;
+  const program = await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8');
+  const receiptPath = join(directory, 'accepted.json');
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import {writeFile} from 'node:fs/promises';
+    import {registerHooks} from 'node:module';
+    const ready = Promise.withResolvers();
+    const pause = Symbol.for('actql.test.cancel-before-save');
+    globalThis[pause] = () => {
+      ready.resolve();
+      return new Promise(() => {});
+    };
+    registerHooks({load(url, context, next) {
+      const loaded = next(url, context);
+      if (url !== ${JSON.stringify(dispatchModule)}) return loaded;
+      const source = String(loaded.source);
+      const compute = 'const published = await runPublished(setup,';
+      assert.equal(source.split(compute).length, 2);
+      // Pause the real dispatch after its durable physical claim, before the
+      // first save. The SQLite writes and SDK control paths are unmodified.
+      return {...loaded, source: source.replace(compute,
+        "await globalThis[Symbol.for('actql.test.cancel-before-save')]();\\n" + compute)};
+    }});
+    const {connectEmbeddedLocal} = await import(${JSON.stringify(clientModule)});
+    const client = await connectEmbeddedLocal(${JSON.stringify(options)});
+    const run = await client.start(JSON.parse(${JSON.stringify(program)}));
+    await ready.promise;
+    const before = await run.status();
+    assert.equal(before.status, 'running');
+    const accepted = await run.cancel({cancelId: 'before-save', expectedRevision: before.control.revision});
+    assert.equal(accepted.kind, 'accepted');
+    await writeFile(${JSON.stringify(receiptPath)}, JSON.stringify({ref: run.ref, cancellation: accepted.cancellation}));
+    process.kill(process.pid, 'SIGKILL');
+  `], {cwd: directory, encoding: 'utf8', timeout: 35_000});
+  if (child.error) throw child.error;
+  assert.equal(child.signal, 'SIGKILL', child.stderr);
+  const {ref, cancellation} = JSON.parse(await readFile(receiptPath, 'utf8'));
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const db = new DatabaseSync(join(installation.directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+  try {
+    const run = db.prepare("SELECT json_extract(CAST(body AS TEXT), '$.physical_start_claimed') AS claimed " +
+      "FROM actql_records WHERE namespace = 'client_runs'").get();
+    assert.equal(run?.claimed, 1);
+    assert.equal(db.prepare("SELECT count(*) AS total FROM actql_records WHERE namespace IN " +
+      "('client_cancellable_save', 'publication_payload', 'publication_payload_allocation')").get()?.total, 0);
+  } finally {db.close();}
+
+  const cwd = process.cwd();
+  process.chdir(directory);
+  try {
+    const reopened = await connectEmbeddedLocal(options);
+    try {
+      const run = await reopened.attach(ref);
+      const status = await run.status();
+      assert.equal(status.status, 'needs_reconciliation');
+      assert.equal(status.result_available, false);
+      assert.deepEqual(status.control, {revision: cancellation.revision, cancellation_requested: true, physical_stop: 'unknown'});
+      assert.deepEqual(status.next_action, {kind: 'reconcile_run', reason: 'execution_unknown'});
+      assert.deepEqual(await run.lookupCancellation(cancellation.cancelRef), {kind: 'found', cancellation});
+    } finally {await reopened.close();}
+  } finally {process.chdir(cwd);}
+});
+
 test('ordinary actual Content reopens and reclaims interrupted writes', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-content-cut-'));
   t.after(() => rm(directory, {recursive: true, force: true}));

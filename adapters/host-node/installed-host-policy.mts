@@ -132,7 +132,13 @@ export function localFilesLookupExecutionPolicy(sourceLimits: unknown) {
     });
     const [files, pages, bytes, milliseconds] = selected;
     const request = BigInt(bytes);
-    const response = BigInt(files) * BigInt(pages) * request;
+    const byteBudget = Object.getOwnPropertyDescriptor(limits, 'maxLookupBytes');
+    if (byteBudget !== undefined && (!Object.hasOwn(byteBudget, 'value') ||
+        !Number.isSafeInteger(byteBudget.value) || byteBudget.value < bytes)) {
+      throw new TypeError('InvalidLocalFilesLookupExecutionPolicy');
+    }
+    const response = byteBudget === undefined
+      ? BigInt(files) * BigInt(pages) * request : BigInt(byteBudget.value);
     if (response > BigInt(Number.MAX_SAFE_INTEGER)) {
       throw new TypeError('InvalidLocalFilesLookupExecutionPolicy');
     }
