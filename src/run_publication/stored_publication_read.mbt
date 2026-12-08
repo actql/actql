@@ -138,13 +138,7 @@ fn[E] load_stored_publication(
     let wire = @utf8.decode(body) catch { _ => return Err(References) }
     let node_bound = match capture {
       Some((_, reserve)) => {
-        guard review_original_wire_preflight(
-            wire,
-            bytes,
-            bytes,
-            max_depth,
-            measure_object_width=true,
-          )
+        guard preflight_stored_capture(wire, bytes, bytes, max_depth)
           is Some((shape, largest_object)) &&
           stored_capture_capacity(
             { ..shape, input_bytes: bytes, },

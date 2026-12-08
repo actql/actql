@@ -4,20 +4,11 @@ test "stored capture reservation uses measured shape and retains the unknown fal
     "{\"x\":1},".repeat(2047) +
     "{\"x\":1}],\"metadata\":{\"list\":[{\"a\":0,\"b\":1,\"c\":2}]}}"
   let bytes = wire.length()
-  let (measured, width) = review_original_wire_preflight(
-    wire,
-    bytes,
-    bytes,
-    64,
-    measure_object_width=true,
-  ).unwrap()
+  let (measured, width) = preflight_stored_capture(wire, bytes, bytes, 64).unwrap()
   assert_eq(width, Some(3))
   assert_eq(measured.fields, 2054)
   let known = stored_capture_capacity(measured, width, bytes).unwrap()
-  let (unobserved, unknown_width) = review_original_wire_preflight(
-    wire, bytes, bytes, 64,
-  ).unwrap()
-  let unknown = stored_capture_capacity(unobserved, unknown_width, bytes).unwrap()
+  let unknown = stored_capture_capacity(measured, None, bytes).unwrap()
   assert_true(unknown.estimate is None)
   assert_eq(
     known.upper_bound.reference_slots,
@@ -72,26 +63,18 @@ test "stored capture reservation uses measured shape and retains the unknown fal
 test "stored capture preflight ignores quoted punctuation and handles sibling widths" {
   let wire =
     #|{"a":{"x":1,"y":2},"b":["{\"z\":1}",{"a":0,"b":1,"c":2,"d":3}]}
-  let (shape, width) = review_original_wire_preflight(
+  let (shape, width) = preflight_stored_capture(
     wire,
     wire.length(),
     wire.length(),
     64,
-    measure_object_width=true,
   ).unwrap()
   assert_eq(width, Some(4))
   assert_eq(shape.fields, 8)
   // Over-depth input retains the original limit refusal. A width frame is
   // never read beyond the storage funded for this preflight.
   assert_true(
-    review_original_wire_preflight(
-      wire,
-      wire.length(),
-      wire.length(),
-      2,
-      measure_object_width=true,
-    )
-    is None,
+    preflight_stored_capture(wire, wire.length(), wire.length(), 2) is None,
   )
 }
 
@@ -146,12 +129,11 @@ test "stored capture preflight matches independently counted parsed containers a
       ),
     ] {
     let bytes = @utf8.encode(wire)
-    let (shape, width) = review_original_wire_preflight(
+    let (shape, width) = preflight_stored_capture(
       wire,
       bytes.length(),
       bytes.length(),
       64,
-      measure_object_width=true,
     ).unwrap()
     let node = @source.parse_json_bytes_preserving(bytes, {
       max_input_bytes: bytes.length(),
