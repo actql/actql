@@ -270,7 +270,9 @@ export function createExecutionSiteControlFixture() {
       }
       if (value.durationMilliseconds === null ||
           value.startupMilliseconds === null) return [1, 0n];
-      let {retainedBytes, executionBytes} = value.capacity;
+      const {executionBytes} = value.capacity;
+      let {retainedBytes} = value.capacity;
+      let transferExecutionPeak = 0n;
       if (!capacitySupports(value.site, retainedBytes, executionBytes)) return [2, 0n];
       let duration = value.durationMilliseconds + value.startupMilliseconds;
       for (let index = 0; index < length; index++) {
@@ -283,10 +285,12 @@ export function createExecutionSiteControlFixture() {
           if (value.transferMilliseconds === null) return [1, 0n];
           duration += value.transferMilliseconds;
           retainedBytes += value.retainedBytes[index];
-          executionBytes += value.executionBytes[index];
+          if (value.executionBytes[index] > transferExecutionPeak) {
+            transferExecutionPeak = value.executionBytes[index];
+          }
         }
       }
-      return capacitySupports(value.site, retainedBytes, executionBytes)
+      return capacitySupports(value.site, retainedBytes, executionBytes + transferExecutionPeak)
         ? [0, duration] : [2, 0n];
     },
     managedCandidateFallback(retainedInputCount: number, exclusionCodes: readonly number[]) {

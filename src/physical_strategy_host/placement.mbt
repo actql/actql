@@ -50,8 +50,9 @@ pub(all) enum SiteCandidatePlanResult {
 }
 
 ///|
-/// Assess a placement from borrowed Host facts. Each distinct Transfer is
-/// charged once to both estimated duration and common Site capacity.
+/// Assess a placement from borrowed Host facts. Each distinct Transfer adds to
+/// estimated duration and retained bytes. Sequential copies use only the
+/// largest Transfer scratch reservation at a time.
 pub fn plan_site_candidate_view(
   duration_milliseconds : Int64?,
   startup_milliseconds : Int64?,
@@ -91,7 +92,7 @@ pub fn plan_site_candidate_view(
     None => (0L, 0L)
   }
   let mut retained = task_retained
-  let mut execution = task_execution
+  let mut transfer_execution_peak = 0L
   for index = 0; index < length; index = index + 1 {
     match
       check_site_candidate_transfer(
@@ -109,11 +110,14 @@ pub fn plan_site_candidate_view(
       Ok(true) => {
         if placement_capacity is Some(_) {
           if retained > 9223372036854775807L - retained_bytes[index] ||
-            execution > 9223372036854775807L - execution_bytes[index] {
+            task_execution > 9223372036854775807L - execution_bytes[index] {
             return SiteCandidateCapacityExceeded
           }
           retained += retained_bytes[index]
-          execution += execution_bytes[index]
+          transfer_execution_peak = Int64::max(
+            transfer_execution_peak,
+            execution_bytes[index],
+          )
         }
         match add_site_candidate_duration(Some(total), transfer_milliseconds) {
           Ok(duration) => total = duration
@@ -123,9 +127,9 @@ pub fn plan_site_candidate_view(
       Err(issue) => return issue
     }
   }
-  if (retained != task_retained || execution != task_execution) &&
+  if (retained != task_retained || transfer_execution_peak != 0L) &&
     placement_capacity is Some((_, _, supports)) &&
-    !supports(retained, execution) {
+    !supports(retained, task_execution + transfer_execution_peak) {
     return SiteCandidateCapacityExceeded
   }
   SiteCandidateAccepted(total)
