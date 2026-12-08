@@ -41,7 +41,7 @@ class RemoteScopedComposition(unittest.TestCase):
     def setUp(self):
         self.home = Path('/selected/moon')
         self.emission = Path('/owned/emission')
-        self.stage = Path('/owned/derived-read-source')
+        self.stage = Path('/owned/component-include')
         self.clang = Path('/selected/clang')
         self.sdk = Path('/selected/sdk')
         self.source = 'a' * 40
@@ -118,7 +118,7 @@ class RemoteScopedComposition(unittest.TestCase):
         provider = [step for step in c if '-DACTQL_NATIVE_COMMAND_STANDARD_MEMORY' in step]
         self.assertEqual(len(provider), 1)
         self.assertIn('./src/platform_native/host_bootstrap/bootstrap_stub.c', provider[0])
-        self.assertIn('-I' + str(self.stage / 'provider-include'), provider[0])
+        self.assertIn('-I' + str(self.stage), provider[0])
         expected_runtime = {str(self.home / 'lib/runtime' / name) for name in MODULE.RUNTIME_ORIGINALS}
         runtime = [step for step in c if set(step) & expected_runtime]
         self.assertEqual({step[-1] for step in runtime}, expected_runtime)
@@ -152,7 +152,6 @@ class RemoteScopedComposition(unittest.TestCase):
                 self.assertEqual(runtime, {str(self.home / 'lib/runtime' / name)
                                           for name in MODULE.RUNTIME_ORIGINALS})
                 for step in selected:
-                    self.assertNotIn('-I' + str(self.stage), step)
                     self.assertFalse(any(arg.startswith(str(self.stage) + '/') and arg.endswith('.c')
                                          for arg in step))
                 for step in selected:
@@ -160,11 +159,12 @@ class RemoteScopedComposition(unittest.TestCase):
                 provider = [step for step in selected if '-DACTQL_NATIVE_COMMAND_STANDARD_MEMORY' in step]
                 self.assertEqual(len(provider), 1)
                 self.assertIn('./src/platform_native/host_bootstrap/bootstrap_stub.c', provider[0])
-                self.assertIn('-I' + str(self.stage / 'provider-include'), provider[0])
+                self.assertIn('-I' + str(self.stage), provider[0])
                 self.assertIn('-DACTQL_SCOPED_READ_ALLOCATOR', provider[0])
                 self.assertIn('-DACTQL_RUNTIME_MANAGED_VALUES=1', provider[0])
                 for step in selected:
                     if str(core) in step or runtime.intersection(step):
+                        self.assertNotIn('-I' + str(self.stage), step)
                         self.assertNotIn('-DACTQL_SCOPED_READ_ALLOCATOR', step)
 
     def test_original_debug_registry_and_compiler_arguments_are_preserved(self):
@@ -279,7 +279,7 @@ class RemoteScopedComposition(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout.strip(), 'Unplanned or ambiguous C compiler invocation')
 
-    def test_private_c_port_rechecks_allocator_before_compiler(self):
+    def test_private_c_port_rechecks_component_header_before_compiler(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             header = root / 'header.h'
@@ -749,7 +749,7 @@ class LinuxBundleComposition(unittest.TestCase):
                 self.fixture.plan(target='linux-x64', stock_file_control_bytes=size)
         for entry in (MODULE.LOCAL_ENTRY,):
             with self.subTest(entry=entry), self.assertRaisesRegex(ValueError, 'source pin'):
-                MODULE.commands_for('', Path('/moon'), Path('/owned/emission'), Path('/owned/allocator'),
+                MODULE.commands_for('', Path('/moon'), Path('/owned/emission'), Path('/owned/component-include'),
                                     Path('/cc'), None, target='linux-x64', entry=entry,
                                     stock_file_control_bytes=4096)
 

@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -29,14 +28,16 @@ ROOT = Path(__file__).resolve().parents[1]
 ENTRY = 'src/cmd/native_remote_resident_site'
 LOCAL_ENTRY = 'src/cmd/native_client'
 BUNDLE_ENTRY = 'src/cmd/native_runtime_bundle'
-SCOPED_READ_RECIPE = ROOT / 'packages/python-local-runtime/native/pre-root/prepare_scoped_read.py'
-LOCAL_PROVIDER_HEADERS = ('owned_capacity.h', 'scoped_read.h')
+STOCK_RUNTIME_RECIPE = ROOT / 'scripts/native-command-runtime.json'
+STOCK_RUNTIME_BYTES = STOCK_RUNTIME_RECIPE.read_bytes()
+STOCK_RUNTIME = json.loads(STOCK_RUNTIME_BYTES)
+COMMAND_HEADERS = {
+    'owned_capacity.h': ROOT / 'packages/python-local-runtime/native/pre-root/owned_capacity.h',
+    'scoped_read.h': ROOT / 'src/platform_native/host_bootstrap/command_read_abi.h',
+}
 LOCAL_MEMORY_DEFINE = 'ACTQL_NATIVE_COMMAND_STANDARD_MEMORY'
-scoped_read_spec = importlib.util.spec_from_file_location('remote_scoped_source', SCOPED_READ_RECIPE)
-assert scoped_read_spec is not None and scoped_read_spec.loader is not None
-scoped_read_source = importlib.util.module_from_spec(scoped_read_spec)
-scoped_read_spec.loader.exec_module(scoped_read_source)
-RUNTIME_ORIGINALS = scoped_read_source.scoped_runtime_originals()
+RUNTIME_ORIGINALS = {Path(path).name: identity for path, identity in STOCK_RUNTIME['inputs'].items()
+                     if path.startswith('lib/runtime/')}
 RUNTIME_NAMES = frozenset(Path(name).stem for name in RUNTIME_ORIGINALS)
 RELEASE_UTF_OBJECTS = frozenset(('moonbit_simdutf.o', 'simdutf.o'))
 
@@ -197,6 +198,14 @@ def original(path: Path) -> dict[str, object]:
     return {'path': str(path), 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
 
 
+def stock_runtime_record(target: str) -> dict[str, object]:
+    return {
+        'target': target,
+        'recipe_sha256': hashlib.sha256(STOCK_RUNTIME_BYTES).hexdigest(),
+        'inputs': {**STOCK_RUNTIME['inputs'], **STOCK_RUNTIME['targets'][target]},
+    }
+
+
 def under(path: Path, root: Path) -> bool:
     return path.is_absolute() and path.resolve().is_relative_to(root.resolve())
 
@@ -339,7 +348,7 @@ def local_stock_file_control_header(source: str, destination: Path) -> dict[str,
             'selected': recipe, 'permission': False, 'physicalAcquired': False}
 
 
-def commands_for(output: str, moon_home: Path, emission: Path, allocator: Path,
+def commands_for(output: str, moon_home: Path, emission: Path, command_include: Path,
                  clang: Path, sdk: Path, *, cc_driver: Path | None = None,
                  ar_driver: Path | None = None, entry: str = ENTRY,
                  source_sha: str | None = None,
@@ -498,7 +507,7 @@ def commands_for(output: str, moon_home: Path, emission: Path, allocator: Path,
                     raise ValueError('Foreign FFI source')
                 # The Read component ABI uses ordinary memory. Keep its
                 # headers separate from the original compiler/runtime headers.
-                provider_arguments = ['-I' + str(allocator / 'provider-include'),
+                provider_arguments = ['-I' + str(command_include),
                     '-DACTQL_SCOPED_READ_ALLOCATOR', '-DACTQL_RUNTIME_MANAGED_VALUES=1']
                 if resolved.resolve() == (ROOT / 'src/platform_native/host_bootstrap/bootstrap_stub.c').resolve():
                     providers += 1
@@ -624,7 +633,7 @@ def compile_selected_c(plan_path: Path, arguments: list[str]) -> None:
     step = matches[0]
     for item in plan['allocator_inputs']:
         if original(Path(item['path'])) != item:
-            raise ValueError('Derived allocator changed before C compilation')
+            raise ValueError('Selected command source input changed before C compilation')
     result = subprocess.run(step['selected'], check=False)
     output = Path(step['selected'][step['selected'].index('-o') + 1])
     receipt = {'original': arguments, 'selected': step['selected'], 'exit': result.returncode}
@@ -678,6 +687,8 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
             or run(['git', 'status', '--porcelain'], capture=True)):
         raise ValueError('Exact clean committed build source required')
     pin = json.loads((ROOT / 'toolchain.json').read_text())
+    if pin['version'] != STOCK_RUNTIME['toolchain']:
+        raise ValueError('Stock runtime source recipe does not match the selected toolchain')
     if json.loads((moon_home / 'installed.json').read_text()) != {'pin': pin, 'platform': target}:
         raise ValueError('Original toolchain marker mismatch')
     if (run([str(moon_home / 'bin/moonc'), '-v'], capture=True).strip() != pin['moonc']
@@ -685,17 +696,23 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
         raise ValueError('Original compiler mismatch')
     if (target == 'darwin-arm64' and (sdk is None or not sdk.is_dir() or sdk.is_symlink())) or not clang.is_file():
         raise ValueError('Original compiler/SDK unavailable')
+    stock_runtime = stock_runtime_record(target)
+    stock_inputs = stock_runtime['inputs']
+    for path, identity in stock_inputs.items():
+        if original(moon_home / path) != {'path': str(moon_home / path), **identity}:
+            raise ValueError('Selected stock runtime input changed: ' + path)
     destination.mkdir(parents=True, exist_ok=False)
-    recipe = SCOPED_READ_RECIPE
-    allocator = destination / 'derived-read-source'
-    selection = scoped_read_source.prepare(
-        moon_home, allocator, target='x86_64-unknown-linux-gnu' if target == 'linux-x64' else None)
-    if any(selection['outputs'].get(name) != identity for name, identity in RUNTIME_ORIGINALS.items()):
-        raise ValueError('Prepared original runtime source changed')
-    provider_include = allocator / 'provider-include'
-    provider_include.mkdir()
-    for name in LOCAL_PROVIDER_HEADERS:
-        shutil.copyfile(allocator / name, provider_include / name)
+    command_include = destination / 'component-include'
+    command_include.mkdir()
+    command_header_inputs = []
+    for name, path in COMMAND_HEADERS.items():
+        selected_header = command_include / name
+        shutil.copyfile(path, selected_header)
+        source_header = original(path)
+        copied_header = original(selected_header)
+        if copied_header != {**source_header, 'path': str(selected_header)}:
+            raise ValueError('Selected command component header changed: ' + name)
+        command_header_inputs.extend([source_header, copied_header])
     resident_control = (command_initial_control_header(source, destination /
                         ('resident-initial-control.h' if entry == ENTRY else 'bundle-initial-control.h'), entry, target)
                         if entry in (ENTRY, BUNDLE_ENTRY) else
@@ -729,7 +746,7 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
     moon_arguments = moon_build_arguments(moon_home, emission, entry)
     dry = run(moon_arguments + ['--dry-run'], capture=True)
     (destination / 'moon-dry-run.txt').write_text(dry)
-    commands = commands_for(dry, moon_home, emission, allocator, clang, sdk,
+    commands = commands_for(dry, moon_home, emission, command_include, clang, sdk,
                             cc_driver=cc_driver, ar_driver=ar_driver, entry=entry, source_sha=source,
                             package_version=package_version,
                             resident_control_header=(Path(resident_control['header']['path'])
@@ -757,15 +774,15 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
         command_include_paths.append(ROOT / BUNDLE_ENTRY / 'initial_control_capture_linux_x64.h')
     command_include_inputs = [original(path) for path in command_include_paths]
     cc_plan.write_text(json.dumps({'steps': c_steps, 'emission': str(emission),
-        'allocator_inputs': [original(p) for p in sorted(allocator.rglob('*')) if p.is_file()]
+        'allocator_inputs': command_header_inputs
             + ([resident_control['recipe'], resident_control['header']] if resident_control else [])
             + command_include_inputs}, indent=2) + '\n')
     # Preserve all selected package sources, the original pinned Core and FFI
-    # include closure, and the exact allocator recipe. Source SHA alone cannot
+    # include closure, and the exact runtime recipe. Source SHA alone cannot
     # stand in for the separately installed compiler/runtime/Core inputs.
     packages = [c[c.index('-pkg') + 1].removeprefix('actql/actql/')
                 for c in commands if c[0] == str(moon_home / 'bin/moonc') and c[1] == 'build-package']
-    paths = {ROOT / 'toolchain.json', ROOT / 'moon.mod', Path(__file__), clang,
+    paths = {ROOT / 'toolchain.json', ROOT / 'moon.mod', Path(__file__), STOCK_RUNTIME_RECIPE, clang,
              cc_driver, ar_driver, cc_plan, python,
              original_ar, moon_home / 'installed.json',
              moon_home / 'bin/moon', moon_home / 'bin/moonc',
@@ -773,6 +790,9 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
     if target == 'darwin-arm64':
         paths.update((Path('/Library/Developer/CommandLineTools/usr/bin/libtool'), sdk / 'SDKSettings.json'))
     paths.update(moon_home / 'lib' / name for name in RELEASE_UTF_OBJECTS)
+    paths.update(moon_home / path for path in stock_inputs)
+    paths.update(COMMAND_HEADERS.values())
+    paths.update(command_include / name for name in COMMAND_HEADERS)
     if resident_control:
         paths.update((Path(resident_control['recipe']['path']), Path(resident_control['header']['path'])))
         # The selected command compiles the shared private helpers into its OWN
@@ -787,11 +807,17 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
         paths.update(p for p in (ROOT / 'src' / package).iterdir()
                      if p.is_file() and p.suffix in ('.mbt', '.pkg', '.c', '.h', '.inc'))
     for directory in (moon_home / 'include', moon_home / 'lib/runtime',
-                      moon_home / 'lib/core/_build/native/release/bundle',
-                      recipe.parent, allocator):
+                      moon_home / 'lib/core/_build/native/release/bundle'):
         paths.update(p for p in directory.rglob('*') if p.is_file()
                      and p.suffix in ('.mi', '.core', '.c', '.h', '.inc', '.json', '.py', '.patch'))
     inputs = [original(p) for p in sorted(paths)]
+    stock_paths = {str(moon_home / path): identity for path, identity in stock_inputs.items()}
+    for item in command_header_inputs:
+        stock_paths[item['path']] = {key: item[key] for key in ('bytes', 'sha256')}
+    for item in inputs:
+        expected = stock_paths.get(item['path'])
+        if expected is not None and item != {'path': item['path'], **expected}:
+            raise ValueError('Selected stock runtime input changed: ' + str(item['path']))
     (destination / 'inputs.json').write_text(json.dumps(inputs, indent=2) + '\n')
     receipt: dict[str, object] = {
         'source': source, 'entry': entry, 'target': target,
@@ -799,7 +825,7 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
         'package_registry': 'Generated by ordinary pinned Moon; no compiler arguments omitted',
         'compiler_profile': 'ordinary Moon --release' + (' --strip' if entry != LOCAL_ENTRY else ''),
         'selected_packages': packages, 'core_modules': 1, 'providers': 1,
-        'allocator': selection, 'plan_only': plan_only, 'commands_completed': 0,
+        'stock_runtime': stock_runtime, 'plan_only': plan_only, 'commands_completed': 0,
         'installed_supplier': False, 'normal_profile': None, 'runtime_cases': 0, 'public_e2e': 0,
     }
     if resident_control:
