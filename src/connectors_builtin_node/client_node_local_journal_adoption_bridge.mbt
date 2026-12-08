@@ -261,56 +261,72 @@ pub fn client_project_node_local_settings(
 }
 
 ///|
-#export_name("clientVisitNodeLocalStandardSource")
-pub fn client_visit_node_local_standard_source(
+struct ClientNodeLocalAccountSubject {
+  principal : String
+  configured : (String, @authorization.AdmittedAccountConfiguration)?
+}
+
+///|
+#export_name("clientSelectNodeLocalAccountSubject")
+pub fn client_select_node_local_account_subject(
+  principal : String,
+  connection : String?,
+  account : AuthorizationAccount?,
+) -> Result[
+  (ClientNodeLocalAccountSubject, (String) -> Int32),
+  @publication_host.ClientLocalProductConfigurationIssue,
+] {
+  let (configured, profile) = match (connection, account) {
+    (None, None) => (None, @publication_host.StandardLocal)
+    (Some(connection), Some({ state: @authorization.Admitted(account), .. })) if !@publication_host.client_local_product_account_is_standard(
+        account,
+      ) => (Some((connection, account)), @publication_host.ConfiguredHost)
+    _ => return Err(UnsupportedAsset)
+  }
+  Ok(({ principal, configured, }, profile.source_file_byte_limit()))
+}
+
+///|
+#export_name("clientVisitNodeLocalSource")
+pub fn client_visit_node_local_source(
   root : String,
   observed_at : String,
   account : AuthorizationAccount,
   account_original : Bytes,
-  principal : String,
-  control_connection : String,
+  subject : ClientNodeLocalAccountSubject,
+  standard_connection : String?,
   visit : (String, Bytes) -> Bool,
-) -> Result[Unit, @publication_host.ClientLocalProductConfigurationIssue] {
+) -> Result[Bytes?, @publication_host.ClientLocalProductConfigurationIssue] {
   guard account.state is @authorization.Admitted(original) else {
     return Err(UnsupportedAsset)
   }
+  let (connection, profile, current_account) = match
+    (subject.configured, standard_connection) {
+    (None, Some(connection)) =>
+      (connection, @publication_host.StandardLocal, Some(account_original))
+    (Some((connection, current)), None) if physical_equal(current, original) =>
+      (connection, @publication_host.ConfiguredHost, None)
+    _ => return Err(UnsupportedAsset)
+  }
   let selected = match
-    @publication_host.client_local_product_sdk_bootstrap_with_standard_account(
-      root, observed_at, original, account_original, principal, control_connection,
+    @publication_host.client_local_product_sdk_bootstrap_with_installed_account(
+      root,
+      observed_at,
+      original,
+      account_original,
+      subject.principal,
+      connection,
+      profile,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let original = selected.original
-  for
-    (name, body) in [
-      ("account.json", original.common.account),
-      ("compute.json", @utf8.encode(original.compute)),
-      ("environment.json", @utf8.encode(original.environment)),
-      ("result-policy.json", original.common.result_policy),
-      ("retention-policy.json", original.common.retention_policy),
-      ("retention.json", original.common.retention_dependencies),
-      (
-        "run-policy-profile.json",
-        @utf8.encode(
-          @publication_host.client_local_run_policy_profile_wire(
-            selected.profile,
-          ),
-        ),
-      ),
-      (
-        "sdk-read.json",
-        @utf8.encode(
-          @publication.local_sdk_result_read_selection_wire(selected.read),
-        ),
-      ),
-      ("store.json", original.common.store),
-    ] {
+  for (name, body) in selected.source_files() {
     if !visit(name, body) {
       return Err(ConfigurationLimit)
     }
   }
-  Ok(())
+  Ok(current_account)
 }
 
 ///|
@@ -326,14 +342,7 @@ pub fn client_select_node_local_store_authority(
 }
 
 ///|
-#export_name("clientSelectNodeValuesInstalledPolicy")
-pub fn client_select_node_values_installed_policy(
-  selected : ClientNodeLocalJournalInstallation,
-  originals : FixedArray[Bytes],
-  principal : String,
-  connection : String?,
-  adoption : Bytes,
-) -> Result[
+pub type ClientNodeValuesPolicySelection = Result[
   (
     @publication_host.ClientLocalNodeValuesInstalledPolicy,
     String,
@@ -341,10 +350,25 @@ pub fn client_select_node_values_installed_policy(
     String,
     String,
     Bool,
+    String?,
   ),
   @publication_host.ClientLocalRunPolicyProfileIssue,
-] {
+]
+
+///|
+#export_name("clientSelectNodeValuesInstalledPolicy")
+pub fn client_select_node_values_installed_policy(
+  selected : ClientNodeLocalJournalInstallation,
+  originals : FixedArray[Bytes],
+  subject : ClientNodeLocalAccountSubject,
+  adoption : Bytes,
+) -> ClientNodeValuesPolicySelection {
   guard originals.length() == 7 else { return Err(InvalidOriginal) }
+  let (connection, bootstrap, current_account) = match subject.configured {
+    None => (None, @publication_host.StandardLocal, None)
+    Some((connection, current)) =>
+      (Some(connection), @publication_host.ConfiguredHost, Some(current))
+  }
   @publication_host.select_client_local_node_values_installed_policy(
     selected.installation,
     {
@@ -356,9 +380,11 @@ pub fn client_select_node_values_installed_policy(
     },
     originals[5],
     originals[6],
-    principal,
+    subject.principal,
     connection,
     adoption,
+    bootstrap~,
+    current_account~,
   ).map(value => {
     let (policy, data_policy) = value
     let (principal, connection, named_result) = @publication_host.client_local_node_values_installed_control(
@@ -371,6 +397,7 @@ pub fn client_select_node_values_installed_policy(
       principal,
       connection,
       named_result,
+      policy.account_file(),
     )
   })
 }

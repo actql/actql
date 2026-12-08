@@ -41,6 +41,7 @@ export type NodeValuesJournal = Readonly<{
   epoch: ReturnType<typeof bindNodeSubmissionEpochCustody>;
   submissionLimits: Readonly<{maxRecords: number; maxRetainedIntentBytes: bigint}>;
   close(): undefined;
+  databaseClosed(): boolean;
   observePhysical(): LocalSqliteFileIdentity;
   publisherInstallation(runtime: unknown): PublisherInstallation;
   withPublisherInstallation<Data extends SynchronousRuntimeData>(
@@ -223,6 +224,7 @@ export function openNodeValuesJournal(original: OriginalState,
     physical.assertCurrent();
     const publisher = Object.freeze({installation: adoption.installation, policy});
     return Object.freeze({store, facts, scopedFacts, epoch, close,
+      databaseClosed: () => primary === undefined,
       observePhysical() {
         physical.assertCurrent();
         return physical.identity;
