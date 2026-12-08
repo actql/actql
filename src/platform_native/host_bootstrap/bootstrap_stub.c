@@ -250,21 +250,6 @@ MOONBIT_FFI_EXPORT int64_t actql_bootstrap_capacity_bytes(actql_bootstrap_backin
         bytes <= INT64_MAX ? (int64_t)bytes : -1;
 }
 
-/* Optional native observer in physical_resources. This counts invocations
- * of the remaining physical domain growth port before it affects a Ledger. */
-#if defined(__APPLE__)
-__attribute__((weak_import))
-#else
-__attribute__((weak))
-#endif
-extern void actql_resource_capacity_observation(const void *, int32_t, int32_t,
-    int64_t, int64_t, int64_t, int64_t);
-
-static void observe_physical_growth(void) {
-    if (actql_resource_capacity_observation)
-        actql_resource_capacity_observation(NULL, 18, -1, 0, 0, 0, 0);
-}
-
 MOONBIT_FFI_EXPORT int64_t actql_bootstrap_rounded_bytes(actql_bootstrap_backing *record,
                                                        int64_t bytes) {
     if (record->lease == NULL || bytes <= 0 || (uint64_t)bytes > SIZE_MAX) return -1;
@@ -558,7 +543,6 @@ typedef struct {
     bool read_attempted;
     bool read_user;
     bool read_prepare_scope;
-    bool read_parent_suspended; /* exact completed leave, not a stop ACK */
 #endif
 } actql_bootstrap_domain;
 
@@ -576,7 +560,6 @@ MOONBIT_FFI_EXPORT void *actql_bootstrap_acquire_domain(actql_bootstrap_view *vi
     record->read_attempted = false;
     record->read_user = false;
     record->read_prepare_scope = false;
-    record->read_parent_suspended = false;
 #endif
     record->status = view->status == ACTQL_OWNED_OK
         ? actql_native_owned_acquire_extent_domain(&view->view, &record->lease)
@@ -782,7 +765,7 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_read_context_unentered(
  * ceiling includes allocator control and every occupied/pending extent; it is
  * not a new reservation, a smaller mapping or a parent retirement ACK. */
 static int32_t prepare_read_context_original(actql_bootstrap_domain *record,
-                                             int64_t ceiling, bool bounded, bool working) {
+                                             int64_t ceiling, bool bounded) {
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
     if (record == NULL || record->read_attempted || record->lease == NULL)
         return ACTQL_OWNED_INVALID;
@@ -794,15 +777,7 @@ static int32_t prepare_read_context_original(actql_bootstrap_domain *record,
         /* Even an invalid original selection consumes this attempt. */
         size_t bytes = ceiling > 0 && (uint64_t)ceiling <= SIZE_MAX
             ? (size_t)ceiling : 0;
-        if (working) {
-            uint64_t actual = 0;
-            status = actql_native_owned_capacity_bytes(record->lease, &actual);
-            if (status == ACTQL_OWNED_OK)
-                status = actql_native_owned_bound_working_allocations(record->lease,
-                    actual < bytes ? (size_t)actual : bytes, bytes);
-        } else {
-            status = actql_native_owned_bound_allocations(record->lease, bytes);
-        }
+        status = actql_native_owned_bound_allocations(record->lease, bytes);
     }
     if (status == ACTQL_OWNED_OK)
         status = actql_read_context_create(record->lease, &record->read_context);
@@ -814,31 +789,26 @@ static int32_t prepare_read_context_original(actql_bootstrap_domain *record,
     if (left == ACTQL_OWNED_OK) record->read_prepare_scope = false;
     return status == ACTQL_OWNED_OK ? left : status;
 #else
-    (void)record; (void)ceiling; (void)bounded; (void)working;
+    (void)record; (void)ceiling; (void)bounded;
     return ACTQL_OWNED_INVALID;
 #endif
 }
 
 MOONBIT_FFI_EXPORT int32_t actql_bootstrap_prepare_read_context(
     actql_bootstrap_domain *record) {
-    return prepare_read_context_original(record, 0, false, false);
+    return prepare_read_context_original(record, 0, false);
 }
 
 MOONBIT_FFI_EXPORT int32_t actql_bootstrap_prepare_bounded_read_context(
     actql_bootstrap_domain *record, int64_t ceiling) {
-    return prepare_read_context_original(record, ceiling, true, false);
-}
-
-MOONBIT_FFI_EXPORT int32_t actql_bootstrap_prepare_working_read_context(
-    actql_bootstrap_domain *record, int64_t ceiling) {
-    return prepare_read_context_original(record, ceiling, true, true);
+    return prepare_read_context_original(record, ceiling, true);
 }
 
 MOONBIT_FFI_EXPORT int32_t actql_bootstrap_enter_read_context(
     actql_bootstrap_domain *record) {
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
     if (record->read_context == NULL || record->read_prepare_scope ||
-        record->read_parent_suspended || record->read_active == SIZE_MAX) return ACTQL_OWNED_INVALID;
+        record->read_active == SIZE_MAX) return ACTQL_OWNED_INVALID;
     int status = actql_native_owned_enter(record->lease);
     if (status != ACTQL_OWNED_OK) return status;
     /* Normal Common entry already requires read_user/current. Once that
@@ -862,14 +832,6 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_enter_read_context(
 MOONBIT_FFI_EXPORT int32_t actql_bootstrap_leave_read_context(
     actql_bootstrap_domain *record) {
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-    if (record->read_parent_suspended) {
-        /* Consume this SAME previously acknowledged physical leave once.
-         * The logical consumer cannot resume payload through this receipt. */
-        if (record->read_active != 0 || actql_read_context_current() != NULL ||
-            actql_native_owned_current() != NULL) return ACTQL_OWNED_BUSY;
-        record->read_parent_suspended = false;
-        return ACTQL_OWNED_OK;
-    }
     if (record->read_active == 0) return ACTQL_OWNED_INVALID;
     int status = actql_read_context_leave(record->read_context);
     if (status != ACTQL_OWNED_OK) return status;
@@ -934,9 +896,7 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_close_read_context(
         if (status != ACTQL_OWNED_OK) return status;
         record->read_user = false;
     }
-    int status = actql_read_context_try_close(&record->read_context);
-    if (status == ACTQL_OWNED_OK) record->read_parent_suspended = false;
-    return status;
+    return actql_read_context_try_close(&record->read_context);
 #else
     (void)record;
     return ACTQL_OWNED_INVALID;
@@ -955,6 +915,32 @@ MOONBIT_FFI_EXPORT int32_t actql_bootstrap_control_scope_clear(void) {
 
 #include "root_control.inc"
 #include "working_origin.inc"
-#include "backed_domain_growth.inc"
+static bool bootstrap_checked_read_current(actql_bootstrap_backing *root,
+    actql_bootstrap_domain *domain) {
+#if defined(ACTQL_SCOPED_READ_ALLOCATOR)
+    /* Check the original mapping and current scope for parent-backed
+     * and FD-backed reads alike. */
+    return root != NULL && root->lease != NULL && domain != NULL &&
+        domain->lease != NULL && domain->view != NULL &&
+        domain->view->loan != NULL && domain->view->loan->owner == root &&
+        domain->view->loan->extent != NULL &&
+        domain->view->loan->extent->owner == root &&
+        actql_native_owned_domain_matches_view(domain->lease,
+            &domain->view->view, (int64_t)getpid()) == ACTQL_OWNED_OK &&
+        domain->read_context != NULL && domain->read_user && domain->read_active != 0 &&
+        actql_read_context_current() == domain->read_context &&
+        actql_native_owned_current() == domain->lease;
+#else
+    (void)root; (void)domain;
+    return false;
+#endif
+}
+
+MOONBIT_FFI_EXPORT int32_t actql_bootstrap_checked_read_working_status(
+    actql_bootstrap_backing *root, actql_bootstrap_domain *domain, int64_t bytes) {
+    if (!bootstrap_checked_read_current(root, domain) || bytes <= 0 ||
+        (uint64_t)bytes > PTRDIFF_MAX) return -1;
+    return actql_native_owned_checked_read_working_status(domain->lease, (size_t)bytes);
+}
 
 #include "command_platform_unavailable.h"

@@ -30,39 +30,10 @@ UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_domain_returned,
     (actql_owned_capacity *owner, const actql_owned_extent_view *view))
 UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_unmap_stopped_child_domain,
     (actql_owned_extent_view *view, actql_owned_capacity **owner))
-UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_bound_working_allocations,
-    (actql_owned_capacity *owner, size_t initial, size_t maximum))
-UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_working_request_status,
-    (actql_owned_capacity *owner, size_t bytes))
-UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_prepare_domain_growth,
-    (actql_owned_capacity *owner, actql_owned_extent_view *view))
-UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_quote_domain_growth,
-    (actql_owned_capacity *owner, size_t bytes, uint64_t *serial))
-UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_quote_checked_read_growth,
-    (actql_owned_capacity *owner, size_t bytes, uint64_t *serial))
-UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_quote_checked_read_growth_covering,
-    (actql_owned_capacity *owner, size_t bytes, size_t minimum, uint64_t *serial))
-UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_domain_growth_scalar,
-    (actql_owned_capacity *owner, uint64_t serial, unsigned field, uint64_t *out))
-UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_acquire_domain_growth,
-    (actql_owned_capacity *owner, uint64_t serial))
-UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_finish_domain_growth,
-    (actql_owned_capacity *owner, uint64_t serial))
-UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_cancel_domain_growth_quote,
-    (actql_owned_capacity *owner, uint64_t serial))
-UNAVAILABLE_COMMAND_MEMORY(actql_native_owned_reconcile_domain_growth,
-    (actql_owned_capacity *owner, actql_owned_extent_view *view, uint64_t serial, unsigned *outcome))
 #if defined(__clang__)
 #pragma clang diagnostic pop
 #endif
 #undef UNAVAILABLE_COMMAND_MEMORY
-
-int actql_native_owned_domain_growth_eligible(actql_owned_capacity *owner,
-    actql_owned_extent_view *view) {
-    (void)owner;
-    (void)view;
-    return 0;
-}
 
 int actql_native_owned_checked_read_working_status(actql_owned_capacity *owner, size_t bytes) {
     if (!bytes || !lock_command_memory()) return ACTQL_OWNED_INVALID;
