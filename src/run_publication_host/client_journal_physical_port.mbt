@@ -22,14 +22,17 @@ pub(all) struct ClientJournalPhysicalMutation {
 }
 
 ///|
-/// Immutable Publication contracts are content-addressed. If their insert
-/// finds an original, keep it only on an exact match at revision zero.
+/// Immutable contracts and response bodies can share exact saved bytes.
+/// A conflicting insert may retain the original at revision zero.
 pub fn ClientJournalPhysicalMutation::retains_exact_original(
   self : Self,
 ) -> Bool {
   self.expected_revision is None &&
-  self.target.namespace_name ==
-  @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE
+  (
+    self.target.namespace_name ==
+    @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE ||
+    self.target.namespace_name == "client_effect_response_bytes"
+  )
 }
 
 ///|

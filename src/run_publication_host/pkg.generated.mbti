@@ -98,8 +98,6 @@ pub fn admit_client_effect_outcome_receipt(@effect_application.EffectLedgerEntry
 
 pub fn admit_client_effect_prepared_original(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, ClientCompilationManifests, ClientValuesRunMaterialsLimits, ClientEffectComputationLimits, request_value_policies? : ((@program_check.EffectComputationCandidate) -> Result[Array[@program_check.HostRequestValuePolicyEvidence], ClientEffectComputationIssue])?) -> Result[ClientEffectPreparedOriginal, ClientEffectRunMaterialsIssue]
 
-pub fn admit_client_effect_response_protocol(Bytes, Bytes, String, Int32, @checkpoint_runtime.WireLimits) -> ClientEffectResponseProtocol?
-
 pub fn admit_client_effect_review_checkpoint_binding(ClientEffectAllowedRun, @run_publication.PublicationContract, String, @checkpoint_runtime.WireLimits) -> Result[@checkpoint_runtime.SealedCheckpoint, ClientEffectCheckpointBindingIssue]
 
 pub fn admit_client_effect_review_checkpoint_preview(@checkpoint_runtime.SealedCheckpoint, ClientEffectAllowedRun, @run_publication.PublicationContract, String, String, @checkpoint_runtime.WireLimits) -> Result[@run_publication.EffectPreviewIdentity, ClientEffectCheckpointReconciliationIssue]
@@ -820,6 +818,8 @@ pub fn client_effect_file_request_wire(String, String, @canonical_json.Canonical
 
 pub fn client_effect_first_start_step_row(ClientEffectFirstStartStep) -> (ClientJournalPhysicalRow, Bytes)
 
+pub fn client_effect_http_response_key(String, @effect_application.EffectResponseRecordMetadata) -> String
+
 pub fn client_effect_imported_evidence_retained_bytes(ClientEffectImportedEvidence, Int32, Int32) -> Int64?
 
 pub fn client_effect_imported_invocation(ClientEffectImportedEvidence) -> ClientLocalUnitInvocation[PreparedClientEffectComputation]
@@ -999,6 +999,8 @@ pub fn client_effect_prepared_original_prepared(ClientEffectPreparedOriginal) ->
 pub fn client_effect_publication_originals_match(PreparedClientEffectRun, PreparedClientEffectComputation, ClientEffectCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract) -> Bool
 
 pub fn client_effect_receipt_wire_limits() -> @checkpoint_runtime.WireLimits
+
+pub fn[E] client_effect_response_witness_reader(ClientRequestIdentity, ClientCheckpointJournalRecord, Int32, @checkpoint_runtime.WireLimits, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> (@effect_application.EffectLedgerEntry) -> Result[Bytes?, E]
 
 pub fn client_effect_result_import_observation_cid(ClientEffectResultImportObservation) -> String
 
@@ -3550,6 +3552,8 @@ pub fn[E] read_client_committed_result_in_original(ClientLocalPublicationStoreOr
 
 pub fn[E] read_client_effect_checkpoint_original(String, String, String, ClientJournalPhysicalRow, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[(ClientRunJournalEncoding, String?, String?, Bool), E], E, (Int32, Int32, Int32) -> Result[Unit, E], resume_binding? : @checkpoint_runtime.ResumeBinding?) -> Result[ClientEffectCheckpointOriginal?, E]
 
+pub fn[E] read_client_effect_journal_response(String, String, Int32, @checkpoint_runtime.WireLimits, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[ClientEffectJournalResponse?, E]
+
 pub fn read_client_effect_material_journal_packet(String) -> Result[ClientEffectMaterialJournalPacket, ClientJournalDecodingIssue]
 
 pub fn read_client_infer_occurrence_model_execution(ClientInferOccurrence, Bytes, String, @check_environment.Limits, Int32) -> Result[@check_environment.ModelExecutionContract, ClientInferPlanGraphIssue]
@@ -4589,6 +4593,7 @@ pub struct ClientEffectClosedOriginal {
   approval : @checkpoint_runtime.ResumedApproval?
 }
 pub fn ClientEffectClosedOriginal::admit_resume(Self, String, @checkpoint_runtime.ResumeClaim, @checkpoint_runtime.ResumeBinding, Int64) -> Result[ClientEffectResumeAdmission, ClientEffectResumeAdmissionIssue]
+pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_response(Self, FixedArray[@effect_application.EffectLedgerEntry], String, Int32, Bytes, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientJournalPhysicalWritePlan?, ClientEffectDispatchWriteIssue[E]]
 pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_write(Self, FixedArray[ClientEffectDispatchClaim], (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientEffectDispatchBatch[ClientJournalPhysicalWritePlan], ClientEffectDispatchWriteIssue[E]]
 pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_write(Self, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, @effect_application.EffectLedgerBasis, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientEffectRowDispatch[ClientJournalPhysicalWritePlan], ClientEffectDispatchWriteIssue[E]]
 pub fn ClientEffectClosedOriginal::prepare_resume(Self, String, Int64, Int64, @checkpoint_runtime.ResumeBinding, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientConfiguredEffectResumeStep, ClientEffectResolutionOriginalIssue]
@@ -4788,6 +4793,12 @@ type ClientEffectIssuedNormalizationMaterials
 
 type ClientEffectJournalMaterials
 pub fn ClientEffectJournalMaterials::originals(Self) -> ClientEffectRunMaterials
+
+pub(all) struct ClientEffectJournalResponse {
+  metadata : Bytes
+  body : Bytes
+  protocol : ClientEffectResponseProtocol
+}
 
 type ClientEffectKeyedOriginal
 

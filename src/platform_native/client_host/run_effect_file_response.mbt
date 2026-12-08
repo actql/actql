@@ -336,7 +336,13 @@ fn NativeClientRunJournal::record_effect_file_response_with_operations(
         Err(issue) => return Err(issue)
       }
       let cid = dispatch.dispatching.cid
-      match read_client_effect_response_record(self.database, cid, reads~) {
+      match
+        read_client_effect_response_record(
+          self.database,
+          dispatch.dispatching.logical_request_scope_cid,
+          cid,
+          reads~,
+        ) {
         Ok(Some(prior)) if prior.protocol is FileOriginal(_) &&
           prior.metadata == metadata &&
           prior.body == body => return Ok(())

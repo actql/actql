@@ -4,6 +4,14 @@
 const CLIENT_EFFECT_LEDGER_WITNESS_BYTES : Int64 = 117416L
 
 ///|
+fn client_effect_response_witness_fragment(
+  dispatch_cid : String,
+  metadata_digest : String,
+) -> String {
+  "\nresponse\n" + dispatch_cid + "\n" + metadata_digest
+}
+
+///|
 /// Original physical framing shared with the journal writer. A dispatched
 /// ledger still needs its independent response and receipt suffixes.
 pub fn client_effect_ledger_base_witness(
@@ -72,11 +80,20 @@ fn[E] client_effect_ledger_original_suffix(
     E,
   ],
   custody_lost : E,
+  visit~ : ((@effect.EffectLedgerEntry, String?) -> Unit)? = None,
 ) -> Result[(String, Int64), E] {
   if checkpoint.effect_ledger.is_empty() {
     return Ok(("", 0L))
   }
   let body = StringBuilder()
+  fn observe(entry : @effect.EffectLedgerEntry, fragment : String?) {
+    if fragment is Some(fragment) {
+      body.write_string(fragment)
+    }
+    if visit is Some(visit) {
+      visit(entry, fragment)
+    }
+  }
   let responses : Map[String, @effect.EffectLedgerEntry] = Map([])
   let mut prepared = 0
   for entry in checkpoint.effect_ledger {
@@ -84,12 +101,18 @@ fn[E] client_effect_ledger_original_suffix(
       @effect.Dispatching =>
         match read_response(entry) {
           Ok(Some(metadata)) => {
-            body.write_string(
-              "\nresponse\n" + entry.cid + "\n" + @sha.hex(metadata),
+            observe(
+              entry,
+              Some(
+                client_effect_response_witness_fragment(
+                  entry.cid,
+                  @sha.hex(metadata),
+                ),
+              ),
             )
             responses[entry.cid] = entry
           }
-          Ok(None) => ()
+          Ok(None) => observe(entry, None)
           Err(issue) => return Err(issue)
         }
       @effect.Applied | @effect.Accepted | @effect.Failed => {
@@ -104,11 +127,14 @@ fn[E] client_effect_ledger_original_suffix(
           dispatch.attempt_sequence == entry.attempt_sequence else {
           return Err(custody_lost)
         }
-        body.write_string(
-          "\nreceipt\n" +
-          entry.cid +
-          "\n" +
-          @publication.publication_contract_identity(receipt),
+        observe(
+          entry,
+          Some(
+            "\nreceipt\n" +
+            entry.cid +
+            "\n" +
+            @publication.publication_contract_identity(receipt),
+          ),
         )
       }
       @effect.Prepared => prepared += 1

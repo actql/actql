@@ -49,6 +49,8 @@ pub fn check_recovered_effect_target_guards(@run_publication.EffectPreviewIdenti
 
 pub fn check_table_operation_preview(TableOperation, @run_publication.EffectPreviewIdentity, Int32, @logical_request_scope.LogicalRequestScope) -> Result[Unit, TablePreviewIssue]
 
+pub fn decode_effect_response_record_metadata(Bytes) -> EffectResponseRecordMetadata?
+
 pub fn effect_apply_capability_idempotency_mode(EffectApplyCapabilityObservation) -> String
 
 pub fn effect_apply_capability_reconciliation_mode(EffectApplyCapabilityObservation) -> String
@@ -188,6 +190,8 @@ pub fn prepare_effect_preview_row_dispatch_key(@run_publication.EffectPreviewIde
 pub fn prepare_effect_recovery_bindings(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, String, String, Int32, Int32) -> Result[Array[Array[EffectRecoveryBinding]], EffectRecoveredClaimIssue]
 
 pub fn prepare_effect_recovery_bindings_from_keys(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, String, String, Array[Array[EffectDispatchKey]], Int32, Int32) -> Result[Array[Array[EffectRecoveryBinding]], EffectRecoveredClaimIssue]
+
+pub fn prepare_effect_response_record_metadata(String, Int32, Bytes, Int64) -> EffectResponseRecordMetadata?
 
 pub fn prepare_logical_item_locator(@logical_request_scope.LogicalRequestScope, String, String, String, String, Int32, Int32, Int32, Int32) -> Result[LogicalItemLocator, EffectIdentityIssue]
 
@@ -515,6 +519,14 @@ pub(all) enum EffectResponseProjection {
   ProviderResponse
   TerminalResponse
 }
+
+pub struct EffectResponseRecordMetadata {
+  credential_use_cid : String
+  status_code : Int32
+  body_sha256 : String
+}
+pub fn EffectResponseRecordMetadata::matches_body(Self, Bytes, Int64) -> Bool
+pub fn EffectResponseRecordMetadata::wire(Self) -> Bytes
 
 pub(all) enum EffectResponseSettlementIssue[Cause] {
   InvalidOutcome

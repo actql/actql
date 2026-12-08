@@ -6,41 +6,45 @@ priv struct NativeClientEffectResponseRecord {
 }
 
 ///|
+fn read_client_effect_response_row(
+  database : @sqlite.Database,
+  namespace_name : String,
+  key : String,
+  reads : NativeClientJournalReadAccess?,
+) -> Result[@host.ClientJournalPhysicalRow?, NativeClientRunJournalIssue] {
+  match read_client_journal_value(database, namespace_name, key, reads) {
+    Ok(value) => Ok(Some({ key, revision: value.revision, body: value.body, }))
+    Err(@sqlite.NotFound) => Ok(None)
+    Err(issue) => Err(Physical(issue))
+  }
+}
+
+///|
 /// Read a paired physical response; absence is not evidence of non-execution.
 /// The independent original Run witness detects loss of a previously saved
 /// pair. This helper neither copies payload nor grants disclosure authority.
 fn read_client_effect_response_record(
   database : @sqlite.Database,
+  scope : String,
   dispatch_cid : String,
   reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[NativeClientEffectResponseRecord?, NativeClientRunJournalIssue] {
-  match
-    (
-      read_client_journal_value(
-        database, "client_effect_response_meta", dispatch_cid, reads,
-      ),
-      read_client_journal_value(
-        database, "client_effect_response_bytes", dispatch_cid, reads,
-      ),
-    ) {
-    (Err(@sqlite.NotFound), Err(@sqlite.NotFound)) => Ok(None)
-    (Ok(meta), Ok(body)) if meta.revision == 0L && body.revision == 0L => {
-      guard @host.admit_client_effect_response_protocol(
-          meta.body,
-          body.body,
-          dispatch_cid,
-          native_client_effect_storage_profile.response_bytes,
-          native_client_effect_storage_profile.receipt,
-        )
-        is Some(protocol) else {
-        return Err(CustodyLost)
-      }
-      Ok(Some({ metadata: meta.body, body: body.body, protocol, }))
-    }
-    (Err(issue), _) | (_, Err(issue)) if !(issue is @sqlite.NotFound) =>
-      Err(Physical(issue))
-    _ => Err(CustodyLost)
-  }
+  @host.read_client_effect_journal_response(
+    scope,
+    dispatch_cid,
+    native_client_effect_storage_profile.response_bytes,
+    native_client_effect_storage_profile.receipt,
+    (namespace_name, key, _) => {
+      read_client_effect_response_row(database, namespace_name, key, reads)
+    },
+    NativeClientRunJournalIssue::CustodyLost,
+  ).map(response => {
+    response.map(value => {
+      metadata: value.metadata,
+      body: value.body,
+      protocol: value.protocol,
+    })
+  })
 }
 
 ///|
@@ -74,17 +78,16 @@ fn effect_ledger_custody_with_responses(
     record.request,
     record.definition,
     checkpoint,
-    entry => {
-      read_client_effect_response_record(database, entry.cid, reads~).bind(saved => {
-        match saved {
-          None => Ok(None)
-          Some(response) =>
-            require_client_file_response_binding(record, entry, response).map(_ => {
-              Some(response.metadata)
-            })
-        }
-      })
-    },
+    @host.client_effect_response_witness_reader(
+      record.request,
+      checkpoint,
+      native_client_effect_storage_profile.response_bytes,
+      native_client_effect_storage_profile.receipt,
+      (namespace_name, key, _) => {
+        read_client_effect_response_row(database, namespace_name, key, reads)
+      },
+      NativeClientRunJournalIssue::CustodyLost,
+    ),
     entry => read_client_effect_receipt(database, entry, reads~),
     CustodyLost,
   )
@@ -143,41 +146,56 @@ pub fn NativeClientRunJournal::record_effect_row_response(
     return Err(Physical(@sqlite.BodyTooLarge))
   }
   let metadata = match
-    @journal.effect_response_record_metadata(
-      response,
+    @effect.prepare_effect_response_record_metadata(
+      response.credential_use_cid,
+      response.status_code,
+      response.body,
       max_response_bytes.to_int64(),
     ) {
     Some(value) => value
     None => return Err(Checkpoint(InvalidMaterial))
   }
+  let response_metadata = metadata.wire()
   self.transaction(() => {
     let record = match self.require_effect_dispatch_locked(dispatch) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
     let cid = @effect.effect_ledger_entry_cid(dispatch.dispatching)
-    match read_client_effect_response_record(self.database, cid) {
-      Ok(Some(saved)) if saved.metadata == metadata &&
+    let key = @host.client_request_scope_cid(record.request)
+    match read_client_effect_response_record(self.database, key, cid) {
+      Ok(Some(saved)) if saved.metadata == response_metadata &&
         saved.body == response.body &&
         saved.protocol is HttpOriginal(_, _) => return Ok(())
       Ok(Some(_)) => return Err(Checkpoint(InvalidMaterial))
       Ok(None) => ()
       Err(issue) => return Err(issue)
     }
-    let key = @host.client_request_scope_cid(record.request)
     let prior = match self.database.read("client_effect_custody", key) {
       Ok(value) => value
       Err(issue) => return Err(Physical(issue))
     }
-    for
-      (table, body) in [
-        ("client_effect_response_meta", metadata),
-        ("client_effect_response_bytes", response.body),
-      ] {
-      match self.database.insert(table, cid, body) {
-        Ok(_) => ()
-        Err(issue) => return Err(Physical(issue))
-      }
+    let body_key = @host.client_effect_http_response_key(key, metadata)
+    match self.database.read("client_effect_response_bytes", body_key) {
+      Ok(original) if original.revision == 0L && original.body == response.body =>
+        ()
+      Ok(_) => return Err(CustodyLost)
+      Err(@sqlite.NotFound) =>
+        if self.database.insert(
+            "client_effect_response_bytes",
+            body_key,
+            response.body,
+          )
+          is Err(issue) {
+          return Err(Physical(issue))
+        }
+      Err(issue) => return Err(Physical(issue))
+    }
+    if self.database.insert(
+        "client_effect_response_meta", cid, response_metadata,
+      )
+      is Err(issue) {
+      return Err(Physical(issue))
     }
     let (witness, _) = match
       effect_ledger_custody_with_responses(self.database, record) {
@@ -226,6 +244,7 @@ pub fn NativeClientRunJournal::effect_row_response(
     let saved = match
       read_client_effect_response_record(
         self.database,
+        dispatch.dispatching.logical_request_scope_cid,
         @effect.effect_ledger_entry_cid(dispatch.dispatching),
       ) {
       Ok(value) => value

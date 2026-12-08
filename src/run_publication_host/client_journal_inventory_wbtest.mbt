@@ -297,7 +297,7 @@ test "checkpoint custody scope is complete without unattached witnesses" {
 }
 
 ///|
-fn inventory_effect_entry() -> @effect.EffectLedgerEntry {
+fn inventory_effect_entry(row~ : String = "row-1") -> @effect.EffectLedgerEntry {
   let scope = @effect.prepare_logical_request_scope(
     "sha256:" + "a".repeat(64),
     "original-caller",
@@ -306,14 +306,21 @@ fn inventory_effect_entry() -> @effect.EffectLedgerEntry {
   let key = @effect.prepare_effect_dispatch_key(
     scope,
     "sha256:" + "b".repeat(64),
-    "\"row-1\"",
+    "\"" + row + "\"",
     32,
     8,
     3,
   ).unwrap()
   let locator = @effect.prepare_logical_item_locator(
-    scope, "original-program", "original-node", "WriteOne", "{\"row\":\"row-1\"}",
-    128, 128, 8, 3,
+    scope,
+    "original-program",
+    "original-node",
+    "WriteOne",
+    "{\"row\":\"" + row + "\"}",
+    128,
+    128,
+    8,
+    3,
   ).unwrap()
   let basis = @effect.prepare_effect_ledger_basis(
     scope,
@@ -358,21 +365,52 @@ fn inventory_checkpoint_rows() -> Array[(String, ClientJournalPhysicalRow)] {
 test "dispatch response inventory retains paired bytes identity and revision" {
   let entry = inventory_effect_entry()
   let cid = @effect.effect_ledger_entry_cid(entry)
-  let original = { ..inventory_run_original(), checkpoint: Some([entry]), }
+  let sibling = inventory_effect_entry(row="row-2")
+  let original = {
+    ..inventory_run_original(),
+    checkpoint: Some([entry, sibling]),
+  }
   assert_eq(
     inventory_check(inventory_checkpoint_rows(), original~),
     Ok((1, 9007199254740993L)),
   )
   let rows = inventory_checkpoint_rows()
-  rows.push(("client_effect_response_meta", inventory_row(cid, b"metadata")))
+  let raw = b"raw-response"
+  let metadata = @effect.prepare_effect_response_record_metadata(
+    "sha256:" + "8".repeat(64),
+    200,
+    raw,
+    4096L,
+  ).unwrap()
+  let scope = rows[1].1.key
+  let body_key = client_effect_http_response_key(scope, metadata)
+  let wire = metadata.wire()
+  rows.push(("client_effect_response_meta", inventory_row(cid, wire)))
   assert_eq(inventory_check(rows, original~), Err("custody"))
-  rows.push(
-    ("client_effect_response_bytes", inventory_row(cid, b"raw-response")),
-  )
+  rows.push(("client_effect_response_bytes", inventory_row(body_key, raw)))
+  rows.push(("client_effect_response_meta", inventory_row(sibling.cid, wire)))
   assert_eq(inventory_check(rows, original~), Ok((1, 9007199254740993L)))
+  let (checkpoint, _) = checkpoint_journal_test_original()
+  let mut body_reads = 0
+  let witness = client_effect_response_witness_reader(
+    original.request,
+    checkpoint,
+    4096,
+    client_effect_receipt_wire_limits(),
+    (table, key, _) => {
+      if table == "client_effect_response_bytes" {
+        body_reads += 1
+      }
+      inventory_read(rows, table, key)
+    },
+    "custody",
+  )
+  assert_eq(witness(entry), Ok(Some(wire)))
+  assert_eq(witness(sibling), Ok(Some(wire)))
+  assert_eq(body_reads, 1)
   rows[3] = (
     "client_effect_response_meta",
-    inventory_row(cid, b"metadata", revision=1L),
+    inventory_row(cid, wire, revision=1L),
   )
   assert_eq(inventory_check(rows, original~), Err("custody"))
 }

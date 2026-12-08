@@ -13,35 +13,215 @@ pub fn client_effect_receipt_wire_limits() -> @checkpoint.WireLimits {
 }
 
 ///|
-/// The original HTTP metadata starts with its CID; a file receipt is an object.
-pub fn admit_client_effect_response_protocol(
+/// HTTP response bodies are retained once within their original Run.
+pub fn client_effect_http_response_key(
+  scope : String,
+  original : @effect.EffectResponseRecordMetadata,
+) -> String {
+  scope + "/" + original.body_sha256
+}
+
+///|
+priv enum ClientEffectResponseBody {
+  EffectFileResponseBody(String)
+  EffectHttpResponseBody(String, @effect.EffectResponseRecordMetadata)
+}
+
+///|
+fn select_client_effect_response_body(
+  scope : String,
+  dispatch : String,
+  metadata : Bytes,
+) -> ClientEffectResponseBody? {
+  if !metadata.is_empty() && metadata[0] == 123 {
+    return Some(EffectFileResponseBody(dispatch))
+  }
+  @effect.decode_effect_response_record_metadata(metadata).map(original => {
+    EffectHttpResponseBody(
+      client_effect_http_response_key(scope, original),
+      original,
+    )
+  })
+}
+
+///|
+fn ClientEffectResponseBody::key(self : Self) -> String {
+  match self {
+    EffectFileResponseBody(key) | EffectHttpResponseBody(key, _) => key
+  }
+}
+
+///|
+pub(all) struct ClientEffectJournalResponse {
+  metadata : Bytes
+  body : Bytes
+  protocol : ClientEffectResponseProtocol
+}
+
+///|
+priv struct ClientEffectResponseOriginal {
+  metadata : Bytes
+  selection : ClientEffectResponseBody
+}
+
+///|
+pub fn[E] read_client_effect_journal_response(
+  scope : String,
+  dispatch : String,
+  response_limit : Int32,
+  receipt_limits : @checkpoint.WireLimits,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  invalid : E,
+) -> Result[ClientEffectJournalResponse?, E] {
+  read_client_effect_response_original(
+    scope, dispatch, response_limit, receipt_limits, read, invalid,
+  ).bind(value => {
+    match value {
+      None => Ok(None)
+      Some(original) =>
+        original
+        .read_body(dispatch, response_limit, receipt_limits, read, invalid)
+        .map(response => Some(response))
+    }
+  })
+}
+
+///|
+fn[E] read_client_effect_response_original(
+  scope : String,
+  dispatch : String,
+  response_limit : Int32,
+  receipt_limits : @checkpoint.WireLimits,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  invalid : E,
+) -> Result[ClientEffectResponseOriginal?, E] {
+  read(
+    "client_effect_response_meta",
+    dispatch,
+    receipt_limits.max_wire_bytes.to_int64(),
+  ).bind(value => {
+    guard value is Some(meta) else {
+      // File responses have a dispatch-addressed body and cannot leave half
+      // of that original pair behind.
+      return read(
+        "client_effect_response_bytes",
+        dispatch,
+        response_limit.to_int64(),
+      ).bind(body => if body is None { Ok(None) } else { Err(invalid) })
+    }
+    guard meta.key == dispatch &&
+      meta.revision == 0L &&
+      select_client_effect_response_body(scope, dispatch, meta.body)
+      is Some(selection) else {
+      return Err(invalid)
+    }
+    Ok(Some({ metadata: meta.body, selection, }))
+  })
+}
+
+///|
+fn[E] ClientEffectResponseOriginal::read_body(
+  self : Self,
+  dispatch : String,
+  response_limit : Int32,
+  receipt_limits : @checkpoint.WireLimits,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  invalid : E,
+) -> Result[ClientEffectJournalResponse, E] {
+  let key = self.selection.key()
+  read("client_effect_response_bytes", key, response_limit.to_int64()).bind(value => {
+    guard value is Some(raw) && raw.key == key && raw.revision == 0L else {
+      return Err(invalid)
+    }
+    let protocol = match self.selection {
+      EffectFileResponseBody(_) =>
+        admit_client_effect_file_response(
+          self.metadata,
+          raw.body,
+          dispatch,
+          response_limit,
+          receipt_limits,
+        )
+      EffectHttpResponseBody(_, original) =>
+        if original.matches_body(raw.body, response_limit.to_int64()) {
+          Some(HttpOriginal(original.credential_use_cid, original.status_code))
+        } else {
+          None
+        }
+    }
+    guard protocol is Some(protocol) else { return Err(invalid) }
+    Ok({ metadata: self.metadata, body: raw.body, protocol, })
+  })
+}
+
+///|
+/// Borrow response digests on one Read. The metadata still belongs to each
+/// dispatch. A shared body is read and hashed once on the same snapshot.
+pub fn[E] client_effect_response_witness_reader(
+  request : ClientRequestIdentity,
+  checkpoint : ClientCheckpointJournalRecord,
+  response_limit : Int32,
+  receipt_limits : @checkpoint.WireLimits,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  invalid : E,
+) -> (@effect.EffectLedgerEntry) -> Result[Bytes?, E] {
+  let scope = client_request_scope_cid(request)
+  let observed : Set[String] = Set([])
+  entry => {
+    read_client_effect_response_original(
+      scope,
+      entry.cid,
+      response_limit,
+      receipt_limits,
+      read,
+      invalid,
+    ).bind(value => {
+      guard value is Some(original) else { return Ok(None) }
+      if original.selection is EffectHttpResponseBody(key, _) &&
+        observed.contains(key) {
+        return Ok(Some(original.metadata))
+      }
+      original
+      .read_body(entry.cid, response_limit, receipt_limits, read, invalid)
+      .bind(response => {
+        guard response.protocol.matches_original_dispatch(
+          request,
+          Some(checkpoint),
+          entry,
+        ) else {
+          return Err(invalid)
+        }
+        if original.selection is EffectHttpResponseBody(key, _) {
+          observed.insert(key)
+        }
+        Ok(Some(response.metadata))
+      })
+    })
+  }
+}
+
+///|
+fn admit_client_effect_file_response(
   metadata : Bytes,
   body : Bytes,
   dispatch_cid : String,
   max_response_bytes : Int32,
   receipt_limits : @checkpoint.WireLimits,
 ) -> ClientEffectResponseProtocol? {
-  if !metadata.is_empty() && metadata[0] == 123 {
-    let wire = @utf8.decode(metadata) catch { _ => return None }
-    return match
-      @publication.admit_saved_effect_file_operation_receipt(
-        wire,
-        body,
-        max_response_bytes,
-        receipt_limits.max_wire_bytes,
-        receipt_limits.max_nodes,
-        receipt_limits.max_depth,
-      ) {
-      Ok(saved) if saved.operation.dispatch_entry_cid == dispatch_cid =>
-        Some(FileOriginal(saved))
-      _ => None
-    }
+  let wire = @utf8.decode(metadata) catch { _ => return None }
+  match
+    @publication.admit_saved_effect_file_operation_receipt(
+      wire,
+      body,
+      max_response_bytes,
+      receipt_limits.max_wire_bytes,
+      receipt_limits.max_nodes,
+      receipt_limits.max_depth,
+    ) {
+    Ok(saved) if saved.operation.dispatch_entry_cid == dispatch_cid =>
+      Some(FileOriginal(saved))
+    _ => None
   }
-  @effect.effect_response_record_fields(
-    metadata,
-    body,
-    max_response_bytes.to_int64(),
-  ).map(fields => HttpOriginal(fields.0, fields.1))
 }
 
 ///|

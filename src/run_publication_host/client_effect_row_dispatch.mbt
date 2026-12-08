@@ -253,7 +253,7 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_write(
     return Err(DispatchOriginalChanged)
   }
   let checkpoint = self.checkpoint
-  let (witness, suffix) = match
+  let (witness, _, suffix) = match
     read_effect_dispatch_witness(run, checkpoint, row.key, read) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -327,7 +327,7 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_write(
     (self.companion || checkpoint.effect_ledger.is_empty()) else {
     return Err(DispatchOriginalChanged)
   }
-  let (witness, suffix) = match
+  let (witness, _, suffix) = match
     read_effect_dispatch_witness(run, checkpoint, row.key, read) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -421,8 +421,9 @@ fn[E] read_effect_dispatch_witness(
   checkpoint : ClientCheckpointJournalRecord,
   key : String,
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  visit~ : ((@effect.EffectLedgerEntry, String?) -> Unit)? = None,
 ) -> Result[
-  (ClientJournalPhysicalRow, String),
+  (ClientJournalPhysicalRow, String, String),
   ClientEffectDispatchWriteIssue[E],
 ] {
   let witness = match
@@ -439,43 +440,16 @@ fn[E] read_effect_dispatch_witness(
   let (suffix, revision) = match
     client_effect_ledger_original_suffix(
       checkpoint,
-      entry => {
-        let response_limit = CLIENT_EFFECT_SAVED_RESPONSE_BYTES
-        read(
-          "client_effect_response_meta",
-          entry.cid,
-          receipt_limits.max_wire_bytes.to_int64(),
-        )
-        .bind(meta => {
-          read(
-            "client_effect_response_bytes",
-            entry.cid,
-            response_limit.to_int64(),
-          ).map(body => (meta, body))
-        })
-        .map_err(issue => DispatchRead(issue))
-        .bind(pair => {
-          match pair {
-            (None, None) => Ok(None)
-            (Some(meta), Some(body)) if meta.revision == 0L &&
-              body.revision == 0L &&
-              admit_client_effect_response_protocol(
-                meta.body,
-                body.body,
-                entry.cid,
-                response_limit,
-                receipt_limits,
-              )
-              is Some(protocol) &&
-              protocol.matches_original_dispatch(
-                run.request,
-                Some(checkpoint),
-                entry,
-              ) => Ok(Some(meta.body))
-            _ => Err(DispatchOriginalChanged)
-          }
-        })
-      },
+      client_effect_response_witness_reader(
+        run.request,
+        checkpoint,
+        CLIENT_EFFECT_SAVED_RESPONSE_BYTES,
+        receipt_limits,
+        (table, key, bound) => {
+          read(table, key, bound).map_err(issue => DispatchRead(issue))
+        },
+        DispatchOriginalChanged,
+      ),
       entry => {
         guard entry.outcome_receipt_cid is Some(cid) else {
           return Err(DispatchOriginalChanged)
@@ -497,6 +471,7 @@ fn[E] read_effect_dispatch_witness(
         })
       },
       DispatchOriginalChanged,
+      visit~,
     ) {
     Ok(evidence) => evidence
     Err(issue) => return Err(issue)
@@ -506,5 +481,5 @@ fn[E] read_effect_dispatch_witness(
     witness.body == @utf8.encode(base + suffix) else {
     return Err(DispatchOriginalChanged)
   }
-  Ok((witness, suffix))
+  Ok((witness, base, suffix))
 }

@@ -151,7 +151,12 @@ fn NativeClientRunJournal::record_effect_row_receipt_with_operations(
       }
       let dispatch_cid = @effect.effect_ledger_entry_cid(dispatch.dispatching)
       let response = match
-        read_client_effect_response_record(self.database, dispatch_cid, reads~) {
+        read_client_effect_response_record(
+          self.database,
+          dispatch.dispatching.logical_request_scope_cid,
+          dispatch_cid,
+          reads~,
+        ) {
         Ok(Some(value)) if value.body.length() <= max_response_bytes => value
         Ok(Some(_)) => return Err(Physical(@sqlite.BodyTooLarge))
         Ok(None) => return Err(Checkpoint(NeedsOriginalContinuation))
@@ -345,6 +350,7 @@ pub fn NativeClientRunJournal::effect_row_receipt(
     let response = match
       read_client_effect_response_record(
         self.database,
+        dispatch.dispatching.logical_request_scope_cid,
         dispatch.dispatching.cid,
       ) {
       Ok(Some(value)) if value.body.length() <= max_response_bytes => value
