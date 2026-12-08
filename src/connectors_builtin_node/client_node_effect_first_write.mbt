@@ -1557,7 +1557,81 @@ pub(all) struct ClientNodeEffectAnswerInput {
 }
 
 ///|
-/// Return one standard Client answer after the original resolution Write.
+pub(all) struct ClientNodeEffectResumeTarget {
+  scope : ClientNodeEffectCheckpointScope
+  checkpoint_id : String
+  checkpoint_cid : String
+  run_definition_cid : String
+}
+
+///|
+pub(all) struct ClientNodeEffectOpenedResume {
+  input : ClientNodeEffectResumeAdmissionInput
+  material : ClientNodeEffectResumeMaterials
+}
+
+///|
+/// Claim the exact approved target and reopen its authenticated material on
+/// the same Journal. Neither action is a physical Effect dispatch.
+#export_name("clientOpenNodeEffectResume")
+pub fn client_open_node_effect_resume(
+  journal : @node_journal.Journal,
+  target : ClientNodeEffectResumeTarget,
+  claimant : String,
+  lease_ms : Int64,
+  resume_binding : @checkpoint.ResumeBinding,
+  access : ClientNodeEffectJournalAccess,
+  fund_submission : ClientNodeJournalDecodeFunding,
+  storage : ClientNodeModelEvidenceStorage,
+  clock : () -> Int64,
+) -> Result[ClientNodeEffectOpenedResume?, ClientNodeEffectResolutionIssue] {
+  let { scope, checkpoint_id, checkpoint_cid, .. } = target
+  @node_journal.attempt(() => {
+    client_claim_node_effect_resume(
+      journal,
+      {
+        scope,
+        checkpoint_id,
+        checkpoint_cid,
+        claimant,
+        lease_ms,
+        resume_binding,
+      },
+      access,
+      clock,
+    )
+  })
+  .map_err(cause => ClientNodeEffectResolutionIssue::Commit(cause))
+  .bind(reply => {
+    match reply {
+      @publication_host.EffectResumeBusy
+      | @publication_host.EffectResumeCompleted => Ok(None)
+      @publication_host.ReserveEffectResume(offer) => {
+        let input : ClientNodeEffectResumeAdmissionInput = {
+          scope,
+          checkpoint_id,
+          checkpoint_cid,
+          intent_id: offer.intent_id,
+          claim: offer.claim,
+          resume_binding,
+        }
+        client_admit_node_effect_resume(
+          journal, input, access, fund_submission, storage, clock,
+        ).map(material => Some({ input, material, }))
+      }
+    }
+  })
+}
+
+///|
+pub(all) struct ClientNodeEffectAnswer {
+  wire : String
+  resume_target : ClientNodeEffectResumeTarget?
+}
+
+///|
+/// Return one standard Client answer and its exact newly approved target
+/// after the original resolution Write or its verified same-attempt return.
 #export_name("clientResolveNodeEffectCheckpoint")
 pub fn client_resolve_node_effect_checkpoint(
   journal : @node_journal.Journal,
@@ -1569,7 +1643,7 @@ pub fn client_resolve_node_effect_checkpoint(
   resume_binding : @checkpoint.ResumeBinding,
   answer : ClientNodeEffectAnswerInput,
   services : ClientNodeEffectResolutionServices,
-) -> String {
+) -> ClientNodeEffectAnswer {
   let { checkpointCid, resolutionWire, approvalEvidenceWire, } = answer
   let store_binding = match
     @publication_host.client_publication_store_binding_body(
@@ -1583,38 +1657,42 @@ pub fn client_resolve_node_effect_checkpoint(
       panic()
     }
   }
-  fn refused(status : String, reason : String) {
-    (
+  let scope = { namespace_id, authority_scope_cid, store_binding, }
+  fn refused(status : String, reason : String) -> ClientNodeEffectAnswer {
+    let wire = (
       {
         "checkpointCid": Json(checkpointCid),
         "status": Json(status),
         "reason": Json(reason),
       } : Json).stringify()
+    { wire, resume_target: None, }
   }
   fn answered(
     status : String,
     decision : @checkpoint.ResolutionDecision,
     cid : String,
-  ) {
+    resume_target : ClientNodeEffectResumeTarget?,
+  ) -> ClientNodeEffectAnswer {
     let disposition = if decision == @checkpoint.Approved {
       "approved"
     } else {
       "rejected"
     }
-    (
+    let wire = (
       {
         "checkpointCid": Json(checkpointCid),
         "status": Json(status),
         "decision": Json(disposition),
         "resolutionCid": Json(cid),
       } : Json).stringify()
+    { wire, resume_target, }
   }
   let limits = @checkpoint.installed_checkpoint_wire_limits()
   match
     client_submit_node_effect_resolution(
       journal,
       {
-        scope: { namespace_id, authority_scope_cid, store_binding, },
+        scope,
         resume_binding,
         checkpoint_cid: checkpointCid,
         resolution_wire: resolutionWire,
@@ -1629,9 +1707,17 @@ pub fn client_resolve_node_effect_checkpoint(
         "committed",
         receipt.verified.decision,
         receipt.verified.resolution_cid,
+        receipt.verified.resume_intent_id.map(_ => {
+          scope,
+          checkpoint_id: receipt.checkpoint_id,
+          checkpoint_cid: receipt.verified.checkpoint_cid,
+          run_definition_cid: @publication.publication_contract_identity(
+            receipt.definition,
+          ),
+        }),
       )
     Ok(DuplicateEffect(decision, _, cid)) =>
-      answered("duplicate", decision, cid)
+      answered("duplicate", decision, cid, None)
     Err(ConflictingAnswer) =>
       refused("conflicting", "CheckpointResolutionConflict")
     Err(ExpiredAnswer) => refused("expired", "CheckpointExpired")

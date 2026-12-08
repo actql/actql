@@ -5101,11 +5101,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const runtime = moon as typeof moon & Readonly<{
             clientResolveNodeEffectCheckpoint(journal: typeof local.journal.scopedFacts, namespaceId: string,
               authorityScopeCid: string, storeAuthorityCid: string, device: bigint, inode: bigint,
-              resume: typeof binding, item: WireResolveItem, physical: typeof services): string;
+              resume: typeof binding, item: WireResolveItem, physical: typeof services): Readonly<{wire: string}>;
           }>;
           return {results: request.items.map(item => JSON.parse(runtime.clientResolveNodeEffectCheckpoint(
             local.journal.scopedFacts, scope.namespaceId, scope.authorityScopeCid, original.authorityCid,
-            original.device, original.inode, binding, item, services)) as WireResolveResult)};
+            original.device, original.inode, binding, item, services).wire) as WireResolveResult)};
         });
       } catch (cause) {failure = cause; throw cause;}
       finally {workspace.close(request, failure);}

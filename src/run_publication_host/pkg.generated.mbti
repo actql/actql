@@ -5014,6 +5014,7 @@ pub struct ClientEffectResolutionJournalDecision {
   state : @checkpoint_runtime.RunStateView
   request : ClientRequestIdentity
   definition : @run_publication.PublicationContract
+  checkpoint_id : String
 }
 pub fn ClientEffectResolutionJournalDecision::candidate_coordinates(Self) -> (String, String, Bool)
 pub fn ClientEffectResolutionJournalDecision::committed_coordinates(Self, ClientJournalPhysicalRow) -> (String, String, String)?

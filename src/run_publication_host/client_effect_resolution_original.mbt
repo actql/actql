@@ -74,6 +74,7 @@ pub struct ClientEffectResolutionJournalDecision {
   state : @checkpoint.RunStateView
   request : ClientRequestIdentity
   definition : @publication.PublicationContract
+  checkpoint_id : String
 }
 
 ///|
@@ -468,6 +469,7 @@ fn ClientEffectResolutionAttestationOriginal::build_journal_decision(
     state,
     request: original.run.request,
     definition: original.run.definition,
+    checkpoint_id: checkpoint.artifact.checkpoint.checkpoint_id,
   })
 }
 

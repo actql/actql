@@ -447,6 +447,8 @@ pub fn client_observe_node_values_request_cancellation_publication(@run_publicat
 
 pub fn client_observe_node_values_run_availability(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, Int32, ClientNodePublicationRead, (FixedArray[Double]) -> Bool, (String, String, FixedArray[Double]) -> Bool, () -> Bool) -> Result[(String, @run_publication.PublicationContract), @client_local_run.LocalSDKReadPayloadCodecIssue[ClientNodePublicationIssue]]
 
+pub fn client_open_node_effect_resume(@journal.Journal, ClientNodeEffectResumeTarget, String, Int64, @checkpoint_runtime.ResumeBinding, ClientNodeEffectJournalAccess, (String, Int32, Double, Double, Int32, Int32) -> Bool, ClientNodeModelEvidenceStorage, () -> Int64) -> Result[ClientNodeEffectOpenedResume?, ClientNodeEffectResolutionIssue]
+
 pub fn client_plan_node_content_evidence_directory(String, String, Bool, Bool, String) -> Result[String, @journal.HostError]
 
 pub fn client_preflight_node_values_submission(String, String, String, Double, Double, ((@run_publication_host.ClientSubmissionEpochCustody, Double, Double, Bytes, (String, Bytes) -> Bool) -> Result[(String, String, @run_publication_host.ClientLocalNodeValuesSubmission?, ClientNodeValuesLookupFloor?), String]) -> Result[(String, String, @run_publication_host.ClientLocalNodeValuesSubmission?, ClientNodeValuesLookupFloor?), String], (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], (String, Int32, Double, Double, Int32, Int32) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, @run_publication_host.ClientSubmittedIntent, () -> Bool, ClientNodeValuesRetainedRead) -> Result[(String, String, @run_publication_host.ClientLocalNodeValuesSubmission?, ClientNodeValuesLookupFloor?), String]
@@ -6147,7 +6149,7 @@ pub fn client_request_scope_cid(@run_publication_host.ClientRequestIdentity) -> 
 
 pub fn client_require_effect_batch_response(JsEffectSendValue) -> JsEffectSendValue
 
-pub fn client_resolve_node_effect_checkpoint(@journal.Journal, String, String, String, UInt64, UInt64, @checkpoint_runtime.ResumeBinding, ClientNodeEffectAnswerInput, ClientNodeEffectResolutionServices) -> String
+pub fn client_resolve_node_effect_checkpoint(@journal.Journal, String, String, String, UInt64, UInt64, @checkpoint_runtime.ResumeBinding, ClientNodeEffectAnswerInput, ClientNodeEffectResolutionServices) -> ClientNodeEffectAnswer
 
 pub fn client_restore_journal_saved_run_state(@run_publication_host.ClientLocalSavedRunOriginal) -> Result[String?, Int32]
 
@@ -8288,6 +8290,11 @@ pub(all) struct ClientNodeCheckpointReplacementInput {
   at : String
 }
 
+pub(all) struct ClientNodeEffectAnswer {
+  wire : String
+  resume_target : ClientNodeEffectResumeTarget?
+}
+
 pub(all) struct ClientNodeEffectAnswerInput {
   checkpointCid : String
   resolutionWire : String
@@ -8331,6 +8338,11 @@ pub(all) struct ClientNodeEffectJournalAccess {
   fund_body : (Int64) -> Bool
   fund_run : (String, Int32, Double, Double, Int32, Int32) -> Bool
   fund_nested : (Int32, Int32, Int32) -> Bool
+}
+
+pub(all) struct ClientNodeEffectOpenedResume {
+  input : ClientNodeEffectResumeAdmissionInput
+  material : ClientNodeEffectResumeMaterials
 }
 
 pub(all) struct ClientNodeEffectResolutionInput {
@@ -8397,6 +8409,13 @@ pub(all) struct ClientNodeEffectResumeMaterials {
   continuation : Bytes
   capture : Bytes
   ledger : FixedArray[@effect_application.EffectLedgerEntry]
+}
+
+pub(all) struct ClientNodeEffectResumeTarget {
+  scope : ClientNodeEffectCheckpointScope
+  checkpoint_id : String
+  checkpoint_cid : String
+  run_definition_cid : String
 }
 
 pub(all) struct ClientNodeEffectSigningOriginal {
