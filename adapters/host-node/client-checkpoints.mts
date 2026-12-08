@@ -140,6 +140,284 @@ type SavedTarget = Readonly<Record<string, unknown> & {
 const MAX_REVIEW_BYTES = INSTALLED_EFFECT_CHECKPOINT_LIMITS.maxWireBytes;
 const PAGE = 100;
 
+type EffectAuthorizationOriginal = Readonly<{
+  account: GateOptions;
+  configurationCid: Gate['configurationCid'];
+  authorityScopeCid: string;
+  contractControl: ContractControl;
+  journalPort: EffectJournalPort;
+  holdEvidence: Evidence['hold'];
+  binding: Parameters<EffectJournalPort['persistCheckpoint']>[0]['binding'];
+  authorities: Deferral['authorities'];
+  effectClaims: readonly string[];
+  checkpointTtlMs: number;
+  maxReviewBytes: number;
+  now(): number;
+}>;
+
+// Both installed paths supply the selected Original's Journal and evidence
+// custody. The standard Effect gate owns the same decisions in either case.
+export async function openInstalledEffectCheckpointAuthorization({
+  account: common, configurationCid, authorityScopeCid, contractControl,
+  journalPort, holdEvidence, binding, authorities, effectClaims,
+  checkpointTtlMs, maxReviewBytes, now,
+}: EffectAuthorizationOriginal, {
+  runId, runDefinitionCid, runDefinition, unitId, declaredResults, reviewWire,
+  continuationWire, beforeDefer, targetReads, requestedStop,
+  assertRequestedStopCurrent, projectReview,
+}: Omit<EffectAuthorization, 'journalPort'>) {
+  if (!IDENTIFIER.test(runId ?? '') || !IDENTIFIER.test(unitId ?? '') ||
+      typeof beforeDefer !== 'function' ||
+      typeof reviewWire !== 'string' ||
+      typeof continuationWire !== 'string' ||
+      !Array.isArray(declaredResults)) {
+    fail('InvalidInstalledEffectContinuation');
+  }
+  if (requestedStop !== undefined &&
+      (typeof assertRequestedStopCurrent !== 'function' ||
+       typeof contractControl.requestedEffectStopLifetime !== 'function' ||
+       typeof contractControl.sealRequestedEffectStop !== 'function')) {
+    fail('RequestedEffectStopUnavailable');
+  }
+  const originalLifetime = runDefinition === undefined ? undefined :
+    contractControl.runDefinitionLifetime(runDefinition, runDefinitionCid);
+  const checkpointEnd = (created: number,
+    stopLifetime: ReturnType<ContractControl['requestedEffectStopLifetime']> | undefined) => {
+    let expires = created + checkpointTtlMs;
+    for (const lifetime of [originalLifetime, stopLifetime]) {
+      if (lifetime === undefined) continue;
+      const start = Date.parse(lifetime.createdAt);
+      const end = Date.parse(lifetime.validUntil);
+      if (!Number.isFinite(start) || !Number.isFinite(end) || created < start) {
+        fail('RequestedEffectStopLifetimeUnavailable');
+      }
+      // Common requires the Checkpoint end strictly inside the SAME Run's
+      // exclusive deadline, even when a genuine Delegate creates the stop.
+      expires = Math.min(expires, end - 1);
+    }
+    if (!Number.isFinite(expires) || expires <= created) {
+      fail('RequestedEffectStopLifetimeUnavailable');
+    }
+    return expires;
+  };
+  declaredResults = Object.freeze([...declaredResults]);
+  const reviewLimits = Object.freeze({...INSTALLED_EFFECT_CHECKPOINT_LIMITS,
+    maxWireBytes: maxReviewBytes});
+  const reviewPolicyCid = contentCid({version:
+    'actql-remote-review-redaction/0.1', redacted: []});
+  const originalReview = (subjectCid: string | undefined, claims: readonly string[]) => {
+    if (typeof projectReview !== 'function') fail('OriginalEffectReviewUnavailable');
+    const {wire, identity} = projectReview(Object.freeze({authorityScopeCid,
+      approvalClaims: Object.freeze([...claims]),
+      redactionPolicyCid: reviewPolicyCid}), reviewLimits);
+    const review = contractControl.admitRunEvidence('review_projection',
+      wire, reviewLimits);
+    const body = JSON.parse(review.wire);
+    if (review.identity !== identity || review.wire !== wire ||
+        body.effect_preview_cid !== subjectCid ||
+        body.authority_scope_cid !== authorityScopeCid ||
+        body.redaction_policy_cid !== reviewPolicyCid ||
+        JSON.stringify(body.approval_claims) !== JSON.stringify(claims)) {
+      fail('EffectReviewProjectionMismatch');
+    }
+    return review;
+  };
+  const read = await createLocalAuthorizationGate(common);
+  let commit: Gate | undefined;
+  try {
+    commit = await createLocalAuthorizationGate({...common,
+      requiredClaims: effectClaims,
+      deferral: {journal: journalPort as EffectJournalPort & Deferral['journal'], authorities, binding,
+        async describe(view) {
+          if (view.boundary !== 'effect_commit' &&
+              view.subject.boundary !== 'effect_commit') {
+            fail('InvalidEffectCheckpointBoundary');
+          }
+          await beforeDefer();
+          const review = originalReview(view.subject.subject_cid,
+            view.requiredClaims.includes('partial_application_accepted')
+              ? ['effect_scope_approved', 'partial_application_accepted']
+              : ['effect_scope_approved']);
+          const id = `effect-${runId}`;
+          const refs = await holdEvidence(id, runDefinitionCid, [
+            {name: 'review_projection', wire: review.wire, artifactCid: review.identity},
+            {name: 'continuation_record', wire: continuationWire},
+          ]);
+          const created = now();
+          const expires = checkpointEnd(created, requestedStop === undefined
+            ? undefined : contractControl.requestedEffectStopLifetime(requestedStop));
+          return {priorStatus: 'running', declaredResults, body: {
+            checkpoint_id: `${runId}-effect-commit`, run_id: runId,
+            run_definition_cid: runDefinitionCid,
+            continuation_state_cid: refs[1],
+            subject: {kind: 'run_unit', run_id: runId, unit_id: unitId,
+              continuation: 'resume_unit'},
+            required_artifact: {artifact_cid: view.subject.subject_cid},
+            review_projection_cid: review.identity,
+            human_summary: 'Approve the complete Effect Set',
+            created_at: new Date(created).toISOString(),
+            expires_at: new Date(expires).toISOString(),
+          }};
+        },
+      }});
+    if (read.configurationCid !== configurationCid ||
+        commit!.configurationCid !== configurationCid) {
+      fail('EffectCheckpointConfigurationChanged');
+    }
+    const stopLimits = Object.freeze({...INSTALLED_EFFECT_CHECKPOINT_LIMITS,
+      maxWireBytes: maxReviewBytes});
+    const stopCurrent = () => {
+      if (requestedStop === undefined) fail('RequestedEffectStopUnavailable');
+      assertRequestedStopCurrent!();
+      read.assertConfigurationCurrent();
+      commit!.assertConfigurationCurrent();
+    };
+    // Project the existing journal's admitted body, not caller-supplied
+    // approval DATA. Common rechecks its original Run/Preview/intent and
+    // canonical checkpoint CID before an ownership admission is returned.
+    const checkedStopView = (resumption: Resumption, subjectCid: string | undefined) => {
+      const held = resumption?.claim as (Parameters<Journal['admitResume']>[0] &
+        Readonly<{claim?: Parameters<Journal['admitResume']>[0]; checkpointCid?: string}>) | undefined;
+      const claim = held?.claim ?? held;
+      const admitted = journalPort.admitResume(claim!,
+        {checkpointCid: held?.checkpointCid});
+      const view = journalPort.inspect(admitted.checkpointCid);
+      if (view?.reasonCode !== 'user_requested_stop') return undefined;
+      stopCurrent();
+      if (view.runId !== runId || view.runDefinitionCid !== runDefinitionCid ||
+          view.subject.kind !== 'run_unit' || view.subject.unit_id !== unitId ||
+          view.requiredArtifact.cid !== subjectCid ||
+          view.continuationStateCid !== `sha256:${hex(continuationWire)}`) {
+        fail('RequestedEffectStopBindingChanged');
+      }
+      const sealed = JSON.parse(contractControl.sealRequestedEffectStop(
+        requestedStop, JSON.stringify({
+          version: 'actql-execution-checkpoint/0.1',
+          checkpoint_id: view.checkpointId, run_id: view.runId,
+          run_definition_cid: view.runDefinitionCid,
+          continuation_state_cid: view.continuationStateCid,
+          subject: view.subject, phase: view.phase, kind: view.kind,
+          required_artifact: {artifact_type: view.requiredArtifact.type,
+            artifact_cid: view.requiredArtifact.cid},
+          requirements: view.requirements,
+          review_projection_cid: view.reviewProjectionCid,
+          reason_code: view.reasonCode, human_summary: view.humanSummary,
+          created_at: view.createdAt, expires_at: view.expiresAt,
+        }), continuationWire, stopLimits));
+      if (sealed.checkpoint_cid !== view.checkpointCid) {
+        fail('RequestedEffectStopBindingChanged');
+      }
+      stopCurrent();
+      return view;
+    };
+    const requestStop = async (decision: Decision, options: NonNullable<AuthorizationArguments[2]>) => {
+      stopCurrent();
+      options.signal?.throwIfAborted();
+      await beforeDefer();
+      stopCurrent();
+      const review = originalReview(decision.subjectCid, ['effect_scope_approved']);
+      const refs = await holdEvidence(`effect-${runId}`, runDefinitionCid, [
+        {name: 'review_projection', wire: review.wire, artifactCid: review.identity},
+        {name: 'continuation_record', wire: continuationWire},
+      ]);
+      stopCurrent();
+      options.signal?.throwIfAborted();
+      const lifetime = contractControl.requestedEffectStopLifetime(requestedStop);
+      const created = now();
+      const expires = checkpointEnd(created, lifetime);
+      const body = {version: 'actql-execution-checkpoint/0.1',
+          checkpoint_id: `${runId}-effect-commit`, run_id: runId,
+          run_definition_cid: runDefinitionCid,
+          continuation_state_cid: refs[1],
+          subject: {kind: 'run_unit', run_id: runId, unit_id: unitId,
+            continuation: 'resume_unit'}, phase: 'commit', kind: 'effect_set',
+          required_artifact: {artifact_type: 'effect_set_preview',
+            artifact_cid: decision.subjectCid},
+          requirements: ['effect_scope_approved'],
+          review_projection_cid: review.identity, reason_code: 'user_requested_stop',
+          human_summary: 'Review the requested first Effect Set',
+          created_at: new Date(created).toISOString(),
+          expires_at: new Date(expires).toISOString(),
+        };
+      const wire = contractControl.sealRequestedEffectStop(requestedStop,
+        JSON.stringify(body), continuationWire, stopLimits);
+      stopCurrent();
+      // The Journal's existing entry accepts a body, not a sealed artifact.
+      // Both existing Common readers must name the same exact artifact;
+      // an uncertain/mismatched commit never becomes a returned wait.
+      const persisted = await journalPort.persistCheckpoint({body,
+        priorStatus: 'running', declaredResults, authorities, binding,
+        decisionSubjectCid: contractControl.requestedEffectStopIntentCid(requestedStop),
+        requestedClaims: [], configurationCid: commit!.configurationCid});
+      if (persisted.checkpointCid !== JSON.parse(wire).checkpoint_cid) {
+        fail('RequestedEffectStopCommitMismatch');
+      }
+      return Object.freeze({boundary: 'effect_commit', action: 'waiting',
+        reason: 'user_requested_stop', checkpoint: Object.freeze(persisted)});
+    };
+    const scopes = [read, commit].map(owner => ({owner, closeAttempted: false,
+      released: false}));
+    const cleanupPending = () => scopes.some(scope => !scope.released);
+    const close = () => {
+      let failure;
+      for (const scope of scopes) {
+        if (scope.released) continue;
+        try {
+          const recover = scope.closeAttempted;
+          scope.closeAttempted = true;
+          const result = recover ? scope.owner.cleanup() : scope.owner.close();
+          scope.released = result !== false && scope.owner.cleanupPending() === false;
+        } catch (error) { failure ??= error; }
+      }
+      if (failure !== undefined) throw failure;
+      return !cleanupPending();
+    };
+    return Object.freeze({
+      async authorize(boundary: AuthorizationArguments[0], scope: AuthorizationArguments[1], options: NonNullable<AuthorizationArguments[2]> = {}) {
+        if (boundary === 'acquisition' && targetReads !== undefined) {
+          return targetReads.authorize(scope, options);
+        }
+        const decision = await (boundary === 'effect_commit' ? commit! : read)
+          .authorize(boundary, scope, options);
+        // A genuine delegated Checkpoint already stops this exact Preview.
+        // Neither an Account Allow nor an immediate Host permit discharges
+        // the independent user-requested restriction.
+        return boundary === 'effect_commit' && requestedStop !== undefined &&
+          decision.action === 'dispatch' ? requestStop(decision, options) : decision;
+      },
+      async resume(boundary: ResumeArguments[0], scope: ResumeArguments[1], options: NonNullable<ResumeArguments[2]> = {}) {
+        const view = checkedStopView(options.resumption, options.subjectCid);
+        if (view === undefined) return commit!.resume(boundary, scope, options);
+        if (boundary !== 'effect_commit') fail('RequestedEffectStopBindingChanged');
+        // This approval releases only the continuation restriction. Current
+        // Delegate still needs a genuine current Host answer; these review
+        // claims must never be supplied to executionAuthorizationAnswer.
+        const decision = await commit!.authorize(boundary, scope,
+          {...options, allowDeferral: false});
+        checkedStopView(options.resumption, options.subjectCid);
+        return decision;
+      },
+      continuationAdmission(resumption: Resumption, subjectCid?: string) {
+        if (checkedStopView(resumption, subjectCid) === undefined) return undefined;
+        const owned = admitResumedDispatch(journalPort, resumption,
+          {configurationCid: commit!.configurationCid, approvalClaims: false});
+        if (owned.detail !== undefined) fail(owned.detail, owned.error);
+        stopCurrent();
+        return owned.admission;
+      },
+      assertCurrent() {
+        read.assertConfigurationCurrent();
+        commit!.assertConfigurationCurrent();
+      },
+      close, cleanup: close, cleanupPending,
+    });
+  } catch (error) {
+    read.close();
+    commit?.close();
+    throw error;
+  }
+}
+
 // Account admission and signed Checkpoint continuation are distinct Host
 // capabilities. An omitted signer configuration does not make an admitted
 // Account invalid; any explicitly selected Checkpoint option still takes the
@@ -1111,268 +1389,19 @@ export async function installRemoteCheckpoints({root, namespaceId,
       return Object.freeze(records);
     },
 
-    // Host-installed Effect execution uses this same journal and reviewer
-    // authority. The read boundary has no deferral port in this profile:
-    // a deferred target read is unsupported before any provider I/O.
-    async effectAuthorization({runId, runDefinitionCid, runDefinition, unitId,
-      declaredResults, reviewWire, continuationWire, beforeDefer, targetReads,
-      requestedStop, assertRequestedStopCurrent, projectReview,
-      journalPort = journal!}: EffectAuthorization) {
-      if (!IDENTIFIER.test(runId ?? '') || !IDENTIFIER.test(unitId ?? '') ||
-          typeof beforeDefer !== 'function' ||
-          typeof reviewWire !== 'string' ||
-          typeof continuationWire !== 'string' ||
-          !Array.isArray(declaredResults)) {
-        fail('InvalidInstalledEffectContinuation');
-      }
-      if (requestedStop !== undefined &&
-          (typeof assertRequestedStopCurrent !== 'function' ||
-           typeof contractControl.requestedEffectStopLifetime !== 'function' ||
-           typeof contractControl.sealRequestedEffectStop !== 'function')) {
-        fail('RequestedEffectStopUnavailable');
-      }
-      const originalLifetime = runDefinition === undefined ? undefined :
-        contractControl.runDefinitionLifetime(runDefinition, runDefinitionCid);
-      const checkpointEnd = (created: number,
-        stopLifetime: ReturnType<ContractControl['requestedEffectStopLifetime']> | undefined) => {
-        let expires = created + checkpointTtlMs;
-        for (const lifetime of [originalLifetime, stopLifetime]) {
-          if (lifetime === undefined) continue;
-          const start = Date.parse(lifetime.createdAt);
-          const end = Date.parse(lifetime.validUntil);
-          if (!Number.isFinite(start) || !Number.isFinite(end) || created < start) {
-            fail('RequestedEffectStopLifetimeUnavailable');
-          }
-          // Common requires the Checkpoint end strictly inside the SAME Run's
-          // exclusive deadline, even when a genuine Delegate creates the stop.
-          expires = Math.min(expires, end - 1);
-        }
-        if (!Number.isFinite(expires) || expires <= created) {
-          fail('RequestedEffectStopLifetimeUnavailable');
-        }
-        return expires;
-      };
-      declaredResults = Object.freeze([...declaredResults]);
-      const reviewLimits = Object.freeze({...INSTALLED_EFFECT_CHECKPOINT_LIMITS,
-        maxWireBytes: maxReviewBytes});
-      const reviewPolicyCid = contentCid({version:
-        'actql-remote-review-redaction/0.1', redacted: []});
-      const originalReview = (subjectCid: string | undefined, claims: readonly string[]) => {
-        if (typeof projectReview !== 'function') fail('OriginalEffectReviewUnavailable');
-        const {wire, identity} = projectReview(Object.freeze({authorityScopeCid,
-          approvalClaims: Object.freeze([...claims]),
-          redactionPolicyCid: reviewPolicyCid}), reviewLimits);
-        const review = contractControl.admitRunEvidence('review_projection',
-          wire, reviewLimits);
-        const body = JSON.parse(review.wire);
-        if (review.identity !== identity || review.wire !== wire ||
-            body.effect_preview_cid !== subjectCid ||
-            body.authority_scope_cid !== authorityScopeCid ||
-            body.redaction_policy_cid !== reviewPolicyCid ||
-            JSON.stringify(body.approval_claims) !== JSON.stringify(claims)) {
-          fail('EffectReviewProjectionMismatch');
-        }
-        return review;
-      };
-      const common = {accountConfig, accountConfiguration, accountConstruction,
-        principal: ownerPrincipal, ...decisionOptions, decide,
-        answeringAuthorities: answeringAuthorities === undefined
-          ? authorities.map(item => item.reviewerId)
-          : [...answeringAuthorities]};
-      const read = await createLocalAuthorizationGate(common);
-      let commit: Gate | undefined;
-      try {
-        commit = await createLocalAuthorizationGate({...common,
-          requiredClaims: effectClaims,
-          deferral: {journal: journalPort as EffectJournalPort & Deferral['journal'], authorities, binding,
-            async describe(view) {
-              if (view.boundary !== 'effect_commit' &&
-                  view.subject.boundary !== 'effect_commit') {
-                fail('InvalidEffectCheckpointBoundary');
-              }
-              await beforeDefer();
-              const review = originalReview(view.subject.subject_cid,
-                view.requiredClaims.includes('partial_application_accepted')
-                  ? ['effect_scope_approved', 'partial_application_accepted']
-                  : ['effect_scope_approved']);
-              const id = `effect-${runId}`;
-              const refs = await evidence!.hold(id, runDefinitionCid, [
-                {name: 'review_projection', wire: review.wire, artifactCid: review.identity},
-                {name: 'continuation_record', wire: continuationWire},
-              ]);
-              const created = now();
-              const expires = checkpointEnd(created, requestedStop === undefined
-                ? undefined : contractControl.requestedEffectStopLifetime(requestedStop));
-              return {priorStatus: 'running', declaredResults, body: {
-                checkpoint_id: `${runId}-effect-commit`, run_id: runId,
-                run_definition_cid: runDefinitionCid,
-                continuation_state_cid: refs[1],
-                subject: {kind: 'run_unit', run_id: runId, unit_id: unitId,
-                  continuation: 'resume_unit'},
-                required_artifact: {artifact_cid: view.subject.subject_cid},
-                review_projection_cid: review.identity,
-                human_summary: 'Approve the complete Effect Set',
-                created_at: new Date(created).toISOString(),
-                expires_at: new Date(expires).toISOString(),
-              }};
-            },
-          }});
-        if (read.configurationCid !== gate.configurationCid ||
-            commit!.configurationCid !== gate.configurationCid) {
-          fail('EffectCheckpointConfigurationChanged');
-        }
-        const stopLimits = Object.freeze({...INSTALLED_EFFECT_CHECKPOINT_LIMITS,
-          maxWireBytes: maxReviewBytes});
-        const stopCurrent = () => {
-          if (requestedStop === undefined) fail('RequestedEffectStopUnavailable');
-          assertRequestedStopCurrent!();
-          read.assertConfigurationCurrent();
-          commit!.assertConfigurationCurrent();
-        };
-        // Project the existing journal's admitted body, not caller-supplied
-        // approval DATA. Common rechecks its original Run/Preview/intent and
-        // canonical checkpoint CID before an ownership admission is returned.
-        const checkedStopView = (resumption: Resumption, subjectCid: string | undefined) => {
-          const held = resumption?.claim as (Parameters<Journal['admitResume']>[0] &
-            Readonly<{claim?: Parameters<Journal['admitResume']>[0]; checkpointCid?: string}>) | undefined;
-          const claim = held?.claim ?? held;
-          const admitted = journalPort.admitResume(claim!,
-            {checkpointCid: held?.checkpointCid});
-          const view = journalPort.inspect(admitted.checkpointCid);
-          if (view?.reasonCode !== 'user_requested_stop') return undefined;
-          stopCurrent();
-          if (view.runId !== runId || view.runDefinitionCid !== runDefinitionCid ||
-              view.subject.kind !== 'run_unit' || view.subject.unit_id !== unitId ||
-              view.requiredArtifact.cid !== subjectCid ||
-              view.continuationStateCid !== `sha256:${hex(continuationWire)}`) {
-            fail('RequestedEffectStopBindingChanged');
-          }
-          const sealed = JSON.parse(contractControl.sealRequestedEffectStop(
-            requestedStop, JSON.stringify({
-              version: 'actql-execution-checkpoint/0.1',
-              checkpoint_id: view.checkpointId, run_id: view.runId,
-              run_definition_cid: view.runDefinitionCid,
-              continuation_state_cid: view.continuationStateCid,
-              subject: view.subject, phase: view.phase, kind: view.kind,
-              required_artifact: {artifact_type: view.requiredArtifact.type,
-                artifact_cid: view.requiredArtifact.cid},
-              requirements: view.requirements,
-              review_projection_cid: view.reviewProjectionCid,
-              reason_code: view.reasonCode, human_summary: view.humanSummary,
-              created_at: view.createdAt, expires_at: view.expiresAt,
-            }), continuationWire, stopLimits));
-          if (sealed.checkpoint_cid !== view.checkpointCid) {
-            fail('RequestedEffectStopBindingChanged');
-          }
-          stopCurrent();
-          return view;
-        };
-        const requestStop = async (decision: Decision, options: NonNullable<AuthorizationArguments[2]>) => {
-          stopCurrent();
-          options.signal?.throwIfAborted();
-          await beforeDefer();
-          stopCurrent();
-          const review = originalReview(decision.subjectCid, ['effect_scope_approved']);
-          const refs = await evidence!.hold(`effect-${runId}`, runDefinitionCid, [
-            {name: 'review_projection', wire: review.wire, artifactCid: review.identity},
-            {name: 'continuation_record', wire: continuationWire},
-          ]);
-          stopCurrent();
-          options.signal?.throwIfAborted();
-          const lifetime = contractControl.requestedEffectStopLifetime(requestedStop);
-          const created = now();
-          const expires = checkpointEnd(created, lifetime);
-          const body = {version: 'actql-execution-checkpoint/0.1',
-              checkpoint_id: `${runId}-effect-commit`, run_id: runId,
-              run_definition_cid: runDefinitionCid,
-              continuation_state_cid: refs[1],
-              subject: {kind: 'run_unit', run_id: runId, unit_id: unitId,
-                continuation: 'resume_unit'}, phase: 'commit', kind: 'effect_set',
-              required_artifact: {artifact_type: 'effect_set_preview',
-                artifact_cid: decision.subjectCid},
-              requirements: ['effect_scope_approved'],
-              review_projection_cid: review.identity, reason_code: 'user_requested_stop',
-              human_summary: 'Review the requested first Effect Set',
-              created_at: new Date(created).toISOString(),
-              expires_at: new Date(expires).toISOString(),
-            };
-          const wire = contractControl.sealRequestedEffectStop(requestedStop,
-            JSON.stringify(body), continuationWire, stopLimits);
-          stopCurrent();
-          // The Journal's existing entry accepts a body, not a sealed artifact.
-          // Both existing Common readers must name the same exact artifact;
-          // an uncertain/mismatched commit never becomes a returned wait.
-          const persisted = await journalPort.persistCheckpoint({body,
-            priorStatus: 'running', declaredResults, authorities, binding,
-            decisionSubjectCid: contractControl.requestedEffectStopIntentCid(requestedStop),
-            requestedClaims: [], configurationCid: commit!.configurationCid});
-          if (persisted.checkpointCid !== JSON.parse(wire).checkpoint_cid) {
-            fail('RequestedEffectStopCommitMismatch');
-          }
-          return Object.freeze({boundary: 'effect_commit', action: 'waiting',
-            reason: 'user_requested_stop', checkpoint: Object.freeze(persisted)});
-        };
-        const scopes = [read, commit].map(owner => ({owner, closeAttempted: false,
-          released: false}));
-        const cleanupPending = () => scopes.some(scope => !scope.released);
-        const close = () => {
-          let failure;
-          for (const scope of scopes) {
-            if (scope.released) continue;
-            try {
-              const recover = scope.closeAttempted;
-              scope.closeAttempted = true;
-              const result = recover ? scope.owner.cleanup() : scope.owner.close();
-              scope.released = result !== false && scope.owner.cleanupPending() === false;
-            } catch (error) { failure ??= error; }
-          }
-          if (failure !== undefined) throw failure;
-          return !cleanupPending();
-        };
-        return Object.freeze({
-          async authorize(boundary: AuthorizationArguments[0], scope: AuthorizationArguments[1], options: NonNullable<AuthorizationArguments[2]> = {}) {
-            if (boundary === 'acquisition' && targetReads !== undefined) {
-              return targetReads.authorize(scope, options);
-            }
-            const decision = await (boundary === 'effect_commit' ? commit! : read)
-              .authorize(boundary, scope, options);
-            // A genuine delegated Checkpoint already stops this exact Preview.
-            // Neither an Account Allow nor an immediate Host permit discharges
-            // the independent user-requested restriction.
-            return boundary === 'effect_commit' && requestedStop !== undefined &&
-              decision.action === 'dispatch' ? requestStop(decision, options) : decision;
-          },
-          async resume(boundary: ResumeArguments[0], scope: ResumeArguments[1], options: NonNullable<ResumeArguments[2]> = {}) {
-            const view = checkedStopView(options.resumption, options.subjectCid);
-            if (view === undefined) return commit!.resume(boundary, scope, options);
-            if (boundary !== 'effect_commit') fail('RequestedEffectStopBindingChanged');
-            // This approval releases only the continuation restriction. Current
-            // Delegate still needs a genuine current Host answer; these review
-            // claims must never be supplied to executionAuthorizationAnswer.
-            const decision = await commit!.authorize(boundary, scope,
-              {...options, allowDeferral: false});
-            checkedStopView(options.resumption, options.subjectCid);
-            return decision;
-          },
-          continuationAdmission(resumption: Resumption, subjectCid?: string) {
-            if (checkedStopView(resumption, subjectCid) === undefined) return undefined;
-            const owned = admitResumedDispatch(journalPort, resumption,
-              {configurationCid: commit!.configurationCid, approvalClaims: false});
-            if (owned.detail !== undefined) fail(owned.detail, owned.error);
-            stopCurrent();
-            return owned.admission;
-          },
-          assertCurrent() {
-            read.assertConfigurationCurrent();
-            commit!.assertConfigurationCurrent();
-          },
-          close, cleanup: close, cleanupPending,
-        });
-      } catch (error) {
-        read.close();
-        commit?.close();
-        throw error;
-      }
+    async effectAuthorization(input: EffectAuthorization) {
+      const {journalPort = journal!, ...effect} = input;
+      return openInstalledEffectCheckpointAuthorization({
+        account: {accountConfig, accountConfiguration, accountConstruction,
+          principal: ownerPrincipal, ...decisionOptions, decide,
+          answeringAuthorities: answeringAuthorities === undefined
+            ? authorities.map(item => item.reviewerId)
+            : [...answeringAuthorities]},
+        configurationCid: gate.configurationCid,
+        authorityScopeCid, contractControl, journalPort,
+        holdEvidence: (...input) => evidence!.hold(...input),
+        binding, authorities, effectClaims, checkpointTtlMs, maxReviewBytes, now,
+      }, effect);
     },
     ...computationSource,
     async effectContinuation(view: CheckpointView) {
