@@ -40,6 +40,14 @@ test "native SQLite journal persists and fences competing revisions" {
   guard second.scan_after("dispatch", second_entry.key) is Err(NotFound) else {
     fail("journal scan did not end at the namespace boundary")
   }
+  assert_true(
+    second.scan_after_with_body_limit("other", "", 1L) is Err(BodyTooLarge),
+  )
+  let other_entry = second.scan_after("other", "").unwrap()
+  assert_eq((other_entry.key, other_entry.body), ("two", b"separate"))
+  assert_eq(first.insert("dispatch", "second", b"interleaved").unwrap(), 0L)
+  let next_entry = second.scan_after("dispatch", first_entry.key).unwrap()
+  assert_eq((next_entry.key, next_entry.body), ("second", b"interleaved"))
   assert_eq(
     first.compare_exchange("dispatch", "one", 0L, b"running").unwrap(),
     1L,
@@ -56,7 +64,7 @@ test "native SQLite journal persists and fences competing revisions" {
   guard first.read("dispatch", "one") is Err(DatabaseClosed) else {
     fail("closed journal connection remained readable")
   }
-  second.close()
+  second.close_checked().unwrap()
   let reopened = library.open_database(database_path, 16L).unwrap()
   let retained = reopened.read("dispatch", "one").unwrap()
   assert_eq(retained.revision, 1L)

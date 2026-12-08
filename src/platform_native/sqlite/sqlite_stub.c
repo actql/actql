@@ -140,10 +140,11 @@ typedef struct {
   /* Same Database physical close and descriptor ACK, obtained while current.
    * A later managed-shell return must not call that physical port again. */
   bool checked_close_ack;
-  /* One fixed ordinary-record SELECT, owned by this same connection. Never
+  /* The fixed point and ordered record SELECTs belong to this connection. Never
    * keyed by caller SQL or authority. SQLite's existing finite heap backs it;
-   * reset/clear ends every use and physical close finalizes it first. */
+   * reset/clear ends every use and physical close finalizes both first. */
   sqlite3_stmt *record_read_statement;
+  sqlite3_stmt *record_scan_statement;
   bool record_read_in_use;
   sqlite3_stmt *journal_batch_statement;
   bool journal_batch_row_ready;
@@ -385,16 +386,24 @@ static void actql_native_sqlite_library_finalize(void *value) {
   library->error = NULL;
 }
 
-static int actql_retire_record_read_statement(
+static int actql_retire_record_read_statements(
   actql_native_sqlite_database *database
 ) {
   if (database->record_read_in_use || database->journal_batch_statement != NULL) return SQLITE_BUSY;
-  sqlite3_stmt *statement = database->record_read_statement;
-  if (statement == NULL) return SQLITE_OK;
-  /* finalize destroys the original statement even when its result is an
-   * error. Spend this alias once; a pending Database close keeps its owner. */
-  database->record_read_statement = NULL;
-  return database->library->finalize(statement);
+  sqlite3_stmt **const statements[] = {
+    &database->record_read_statement,
+    &database->record_scan_statement,
+  };
+  for (size_t index = 0; index < sizeof statements / sizeof statements[0]; index++) {
+    sqlite3_stmt *statement = *statements[index];
+    if (statement == NULL) continue;
+    /* finalize destroys the original statement even when its result is an
+     * error. Spend this alias once; a pending Database close keeps its owner. */
+    *statements[index] = NULL;
+    int code = database->library->finalize(statement);
+    if (code != SQLITE_OK) return code;
+  }
+  return SQLITE_OK;
 }
 
 static void actql_native_sqlite_database_close(
@@ -405,7 +414,7 @@ static void actql_native_sqlite_database_close(
     return;
   }
   if (!actql_library_current(database->library) ||
-      actql_retire_record_read_statement(database) != SQLITE_OK ||
+      actql_retire_record_read_statements(database) != SQLITE_OK ||
       database->library->close_v2(database->database) != SQLITE_OK) return;
   database->database = NULL;
   database->opened = false;
@@ -559,7 +568,7 @@ int32_t actql_native_sqlite_close_checked(
     actql_replace_error_for(database->library, &database->error, database->diagnostic_ceiling, "injected inspection close failure");
     return 0;
   }
-  if (actql_retire_record_read_statement(database) != SQLITE_OK) {
+  if (actql_retire_record_read_statements(database) != SQLITE_OK) {
     actql_database_error(database, "retire journal read statement failed");
     return 0;
   }
@@ -647,7 +656,8 @@ static void actql_native_sqlite_database_finalize(void *value) {
     if (!original->database_closed || original->flight || original->sql ||
         database->database != NULL || database->journal_pin_close_unknown ||
         database->journal_shared_wal != NULL || database->journal_batch_statement != NULL ||
-        database->record_read_statement != NULL || database->record_read_in_use ||
+        database->record_read_statement != NULL || database->record_scan_statement != NULL ||
+        database->record_read_in_use ||
         database->lookup_generation != 0 || database->error != NULL ||
         database->result_body != NULL || database->result_key != NULL) return;
   } else if (database->checked_close_ack) {
@@ -655,14 +665,16 @@ static void actql_native_sqlite_database_finalize(void *value) {
      * here would lose the Library pin when the original scope has ended. */
     if (database->process != getpid() || database->database != NULL ||
         database->journal_batch_statement != NULL ||
-        database->record_read_statement != NULL || database->record_read_in_use ||
+        database->record_read_statement != NULL || database->record_scan_statement != NULL ||
+        database->record_read_in_use ||
         database->journal_pin_close_unknown || database->journal_shared_wal != NULL ||
         database->lookup_generation != 0 || database->error != NULL ||
         database->result_body != NULL || database->result_key != NULL) return;
   } else {
     actql_native_sqlite_database_close(database);
     if (database->journal_batch_statement != NULL ||
-        database->record_read_statement != NULL || database->record_read_in_use) return;
+        database->record_read_statement != NULL || database->record_scan_statement != NULL ||
+        database->record_read_in_use) return;
     if (database->library != NULL && database->library->selected_component &&
         (database->database != NULL || database->journal_pin_close_unknown ||
          !actql_ack_journal_close(database))) return;
@@ -1880,22 +1892,37 @@ static int32_t actql_database_scan_after(
   if (database == NULL || !database->opened || !actql_database_library_available(database->library)) return 5;
   if (database->test_name_scan_refusal && namespace_length == 23 &&
       memcmp(namespace_bytes, "client_submission_names", 23) == 0) return -1;
+  bool reusable = extent_mode == 0 && database->library->reset != NULL &&
+    database->library->clear_bindings != NULL;
+  if (reusable && database->record_read_in_use) {
+    actql_replace_error_for(database->library, &database->error,
+      database->diagnostic_ceiling, "journal scan statement is already in use");
+    return -1;
+  }
   actql_clear_result(database);
-  sqlite3_stmt *statement = NULL;
-  int code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, database->library->prepare_v2)(
-    database->database,
-    extent_mode == 1 ?
-      "SELECT record_key, revision, length(body), typeof(body) = 'blob' FROM actql_records "
-      "WHERE namespace = ?1 AND record_key > ?2 ORDER BY record_key COLLATE BINARY LIMIT 1" :
-      "SELECT record_key, revision, body, typeof(body) = 'blob' FROM actql_records "
-      "WHERE namespace = ?1 AND record_key > ?2 ORDER BY record_key COLLATE BINARY LIMIT 1",
-    -1,
-    &statement,
-    NULL
-  );
+  sqlite3_stmt *statement = reusable ? database->record_scan_statement : NULL;
+  int code = SQLITE_OK;
+  if (statement == NULL) {
+    code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, database->library->prepare_v2)(
+      database->database,
+      extent_mode == 1 ?
+        "SELECT record_key, revision, length(body), typeof(body) = 'blob' FROM actql_records "
+        "WHERE namespace = ?1 AND record_key > ?2 ORDER BY record_key COLLATE BINARY LIMIT 1" :
+        "SELECT record_key, revision, body, typeof(body) = 'blob' FROM actql_records "
+        "WHERE namespace = ?1 AND record_key > ?2 ORDER BY record_key COLLATE BINARY LIMIT 1",
+      -1,
+      &statement,
+      NULL
+    );
+  }
   if (code != SQLITE_OK) {
     actql_database_error(database, "prepare journal scan failed");
+    if (statement != NULL) database->library->finalize(statement);
     return actql_operation_code(code);
+  }
+  if (reusable) {
+    database->record_scan_statement = statement;
+    database->record_read_in_use = true;
   }
   int code_namespace = database->library->bind_text(
     statement,
@@ -1971,10 +1998,23 @@ static int32_t actql_database_scan_after(
       }
     }
   }
-  int finalize_code = database->library->finalize(statement);
-  if (result == 0 && finalize_code != SQLITE_OK) {
-    actql_database_error(database, "finalize journal scan failed");
-    return actql_operation_code(finalize_code);
+  int retire_code;
+  if (reusable) {
+    /* Close this row's snapshot before recovery can write or seek again. */
+    int reset_code = database->library->reset(statement);
+    int clear_code = database->library->clear_bindings(statement);
+    database->record_read_in_use = false;
+    retire_code = reset_code != SQLITE_OK ? reset_code : clear_code;
+    if (retire_code != SQLITE_OK) {
+      database->record_scan_statement = NULL;
+      database->library->finalize(statement);
+    }
+  } else {
+    retire_code = database->library->finalize(statement);
+  }
+  if ((result == 0 || (reusable && result == 1)) && retire_code != SQLITE_OK) {
+    actql_database_error(database, reusable ? "reset journal scan failed" : "finalize journal scan failed");
+    return actql_operation_code(retire_code);
   }
   return result;
 }
