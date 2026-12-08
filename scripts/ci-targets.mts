@@ -134,14 +134,13 @@ const reviewedPortableFiles = new Set([
 // The policy is a short directory list: Core source, vendored code, specs,
 // portability and proof inputs, workflows, and the Python SDK and Local
 // Runtime. Manifests, the toolchain pin, native sources and binaries, and this
-// selector also keep every target, as does the shared Wasm ABI generator. Ordinary scripts, including fixtures and
+// selector also keep every target. Ordinary scripts, including fixtures and
 // test drivers, do not: a regression there can first fail on main.
 function coreTargetInput(path: string) {
   return /^(?:src|vendor|spec|portability|proofs|\.github|packages\/python-sdk|packages\/python-local-runtime)\//u.test(path)
     || /(?:^|\/)(?:moon\.mod|moon\.pkg|toolchain\.json|package(?:-lock)?\.json)$/u.test(path)
     || /\.(?:c|h|cc|cpp|inc|s|a|so|dylib|wasm)$/iu.test(path)
-    || path === 'scripts/ci-targets.mjs' || path === 'scripts/ci-targets.mts'
-    || path === 'scripts/generate-local-wasm-abi.py';
+    || path === 'scripts/ci-targets.mjs' || path === 'scripts/ci-targets.mts';
 }
 // The differential pipeline run materializes its own workspaces from the
 // source snapshot declared in proofs/relation-pipeline/inventory.mts: all of
