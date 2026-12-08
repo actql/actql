@@ -19,31 +19,48 @@ fn review_original_wire_geometry(
   defer @source.cancel_json_source_preflight(cursor)
   while true {
     match @source.advance_json_source_preflight(cursor, 4096) {
-      Ok(@source.JsonSourceReady(value, ..)) => {
-        if value.node_upper < 1 ||
-          value.node_upper > nodes ||
-          value.depth_upper < 1 ||
-          value.depth_upper > depth {
-          return None
+      Ok(@source.JsonSourceReady(value, ..)) =>
+        return if review_original_geometry_fits(value, nodes, depth) {
+          Some(review_original_geometry(value, value.fields))
+        } else {
+          None
         }
-        return Some({
-          bytes: value.input_bytes,
-          nodes: value.node_upper,
-          depth: value.depth_upper,
-          arrays: value.arrays,
-          objects: value.objects,
-          fields: value.fields,
-          largest_object: value.fields,
-          strings: Int32::min(value.node_upper, value.quoted_tokens),
-          text_units: value.input_bytes,
-        })
-      }
       Ok(@source.JsonSourceContinue(..)) => ()
       _ => return None
     }
   } nobreak {
     None
   }
+}
+
+///|
+fn review_original_geometry(
+  value : @source.JsonSourceGeometry,
+  largest_object : Int32,
+) -> @encode.EncodingConstructionGeometry {
+  {
+    bytes: value.input_bytes,
+    nodes: value.node_upper,
+    depth: value.depth_upper,
+    arrays: value.arrays,
+    objects: value.objects,
+    fields: value.fields,
+    largest_object,
+    strings: Int32::min(value.node_upper, value.quoted_tokens),
+    text_units: value.input_bytes,
+  }
+}
+
+///|
+fn review_original_geometry_fits(
+  value : @source.JsonSourceGeometry,
+  nodes : Int32,
+  depth : Int32,
+) -> Bool {
+  value.node_upper >= 1 &&
+  value.node_upper <= nodes &&
+  value.depth_upper >= 1 &&
+  value.depth_upper <= depth
 }
 
 ///|

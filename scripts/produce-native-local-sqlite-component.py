@@ -29,15 +29,7 @@ def load(name: str, path: Path):
 
 SQLITE = load('local_sqlite_original', ROOT / 'scripts/produce-python-sqlite-component.py')
 NATIVE = load('local_cli_original', ROOT / 'scripts/produce-native-remote-scoped-runtime.py')
-PROVIDER_IMPORTS = frozenset((
-    'actql_bootstrap_current_read_context',
-    'actql_read_context_retain',
-    'actql_read_context_release_after_owner_ack',
-    'actql_native_owned_current',
-    'actql_native_owned_retire',
-    'actql_native_file_scoped_allocate',
-    'actql_native_file_scoped_free',
-))
+PROVIDER_IMPORTS = SQLITE.COMMAND_IMPORTS
 
 
 def require(condition: bool, message: str) -> None:
@@ -85,7 +77,7 @@ def symbol_inventory(output: str, *, undefined: bool) -> set[str]:
         require(not any(name.startswith('_sqlite3_') for name in values),
                 'SQLite API must not resolve to another SQLite instance')
     else:
-        require(values == SQLITE.EXPORTS, 'Unexpected SQLite component exports')
+        require(values == SQLITE.COMMAND_EXPORTS, 'Unexpected SQLite component exports')
     return values
 
 
@@ -120,6 +112,7 @@ def build(source: str, archive: Path, provider_receipt: Path, clang: Path,
         (ROOT / 'scripts/native-cli-local-runtime.mjs', 65536),
         (ROOT / 'packages/native-cli/lib/local-runtime.mjs', 65536),
         (SQLITE.SOURCE / 'prepare.py', 65536), (SQLITE.SOURCE / 'source.json', 65536),
+        (SQLITE.COMMAND_READ_HEADER, 65536),
         (NATIVE.STOCK_RUNTIME_RECIPE, 65536),
         *((path, 65536) for path in NATIVE.COMMAND_HEADERS.values()),
     )}
@@ -152,7 +145,7 @@ def build(source: str, archive: Path, provider_receipt: Path, clang: Path,
     obj, library = destination / 'component.o', bundle / SQLITE.LIBRARY
     common = [str(clang), '-std=c11', staged['optimization'], '-fPIC', '-fvisibility=hidden',
               '-mmacosx-version-min=26.0', '-isysroot', str(sdk), '-I' + str(stage),
-              '-I' + str(ROOT / 'packages/python-local-runtime/native/pre-root')]
+              '-DACTQL_SQLITE_COMMAND_HEAP', '-I' + str(SQLITE.COMMAND_READ_HEADER.parent)]
     run('compile', [*common, '-MD', '-MF', str(destination / 'component.d'),
                     '-c', str(stage / 'component.c'), '-o', str(obj)])
     run('link', link_arguments(common, obj, library))
