@@ -120,8 +120,8 @@ Wasmtime, supply a numeric profile or enable ordinary unfunded startup.
 
 `ACTQL_BOOTSTRAP_IMPORT_PROVIDER` selects a consumer-only compilation of the
 existing Native bootstrap stub. It requires the selected scoped header and
-rejects an embedded provider-source define. It includes no `owned_capacity.c`
-or `owned_image.c`. The existing physical provider supplies the opaque control
+rejects an embedded provider-source define. It includes no `owned_capacity.c`.
+The existing physical provider supplies the opaque control
 and rounding observations, original domain transfer, current context and
 original view/child comparisons. Native Host, Common Ledger, loan and cleanup
 contracts are unchanged. The live channel still verifies its original local

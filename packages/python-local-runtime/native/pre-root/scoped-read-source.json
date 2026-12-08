@@ -275,11 +275,6 @@
     },
     {
       "root": "provider",
-      "path": "owned_rust_heap.inc",
-      "output": "owned_rust_heap.inc"
-    },
-    {
-      "root": "provider",
       "path": "owned_inventory.inc",
       "output": "owned_inventory.inc"
     },
@@ -310,7 +305,6 @@
     "owned_domain_borrow.inc",
     "owned_region.h",
     "owned_region.inc",
-    "owned_rust_heap.inc",
     "runtime.c",
     "scoped_read.h",
     "scoped_read.inc",

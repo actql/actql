@@ -19,7 +19,6 @@ export const connectorAdditionNativeSourcePaths = Object.freeze([
   'packages/python-local-runtime/native/pre-root/owned_linux_x64_process_profile.h',
   'packages/python-local-runtime/native/pre-root/owned_region.h',
   'packages/python-local-runtime/native/pre-root/owned_region.inc',
-  'packages/python-local-runtime/native/pre-root/owned_rust_heap.inc',
   'packages/python-local-runtime/native/sqlite-component/api.h',
   'packages/python-local-runtime/native/sqlite-component/component.h',
 ]);

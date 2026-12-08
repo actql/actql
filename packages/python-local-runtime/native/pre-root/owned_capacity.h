@@ -73,27 +73,8 @@ int actql_native_owned_allocate(actql_owned_capacity *lease, size_t bytes,
 int actql_native_owned_protect(actql_owned_capacity *lease, void *allocation,
                         size_t offset, size_t length, int protection);
 int actql_native_owned_seal_readonly(actql_owned_capacity *lease, void *allocation);
-/* The caller lends its original readonly, nofollow FD. Failure after allocation
- * leaves *out in the original lease for cleanup; it is not an accepted image. */
-int actql_native_owned_capture_image_fd(actql_owned_capacity *lease, int fd,
-                                        size_t expected_bytes, size_t maximum_bytes,
-                                        const unsigned char digest[32], void **out);
 /* Retirement keeps a failed physical cleanup in the same native lease. */
 int actql_native_owned_retire(actql_owned_capacity *lease, void *allocation);
-/* Rust-only internal storage. A token identifies the original live slot and is
- * consumed once; it is not a grant. Storage/metadata stay in this same holding.
- * Allocate requires the original current scope. Retirement retains its original
- * lease after scope exit, but never re-adopts an inherited/foreign process. */
-int actql_native_owned_rust_allocate(actql_owned_capacity *lease, size_t bytes,
-    size_t alignment, void **out, uint64_t *token);
-int actql_native_owned_rust_retire(actql_owned_capacity *lease, void *allocation,
-                                   uint64_t token);
-/* Read-only physical containment inside one live Rust allocation. The trusted
- * native caller must retain its original owning buffer/handle for the entire
- * read. This does not identify a stale pointer after reuse, issue a borrow or
- * authority, or make a heap page a generic/protectable/exportable span. */
-int actql_native_owned_contains_live_rust_span(actql_owned_capacity *lease,
-                                               const void *address, size_t bytes);
 /* Requires all children retired. Failure preserves the original pointer. */
 int actql_native_owned_try_close(actql_owned_capacity **lease);
 

@@ -78,7 +78,7 @@ the existing MoonBit owner's closed mapping and name its decision; they do not
 maintain another lifecycle or permission table.
 
 The [Python Local boundary](python-local-abi.md) covers Wasm declarations,
-original C/ctypes transport, memory/Rust forwarding and selected DuckDB layouts.
+original C/ctypes transport, Native memory declarations and selected DuckDB layouts.
 Names and units remain significant when scalar types match. A matching C or
 Wasm function type alone cannot distinguish reversed argument roles. Binding
 fingerprints identify a physical declaration; original library selection,
