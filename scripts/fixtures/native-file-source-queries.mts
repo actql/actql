@@ -2,11 +2,16 @@
 import assert from 'node:assert/strict';
 import type {SpawnSyncReturns} from 'node:child_process';
 import {writeSync} from 'node:fs';
-import {readFile, writeFile} from 'node:fs/promises';
+import {readFile, rename, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {canonicalText} from '../check-canonical-json.mjs';
 
-type NativeFileSourceQuery = Readonly<{name: string; sql: string; rows: readonly unknown[]}>;
+type NativeFileSourceQuery = Readonly<{
+  name: string;
+  sql: string;
+  rows: readonly unknown[];
+  inputRows?: readonly (typeof seed)[number][];
+}>;
 type NativeCLI = (args: string[], cwd: string) => Promise<SpawnSyncReturns<string>>;
 
 const seed = [{account_id: '001Acme', active_users: 4, trend: 'down'},
@@ -37,8 +42,18 @@ export const nativeReadonlyMockQueries: readonly NativeFileSourceQuery[] = Objec
     rows: [{account_id: '001Acme', account_name: 'Acme Corp', trend: 'down'},
       {account_id: '001Globex', account_name: 'Globex Inc', trend: 'flat'}]},
 ]);
+const fileRowBoundaries: readonly NativeFileSourceQuery[] = [54, 55, 99, 100, 101].map(count => {
+  const inputRows = Array.from({length: count}, (_, index) =>
+    ({account_id: 'account-' + index, active_users: index, trend: 'down'}));
+  return {
+    name: 'declared-file-rows-' + count,
+    sql: 'SELECT account_id, trend FROM snowflake.usage_30d',
+    rows: inputRows.map(({account_id, trend}) => ({account_id, trend})),
+    inputRows,
+  };
+});
 export const nativeInstalledSourceQueries = Object.freeze([
-  ...nativeFileSourceQueries, ...nativeReadonlyMockQueries,
+  ...nativeFileSourceQueries, ...nativeReadonlyMockQueries, ...fileRowBoundaries,
 ]);
 // Preserve the original hermetic command environment. These two metadata
 // flags cannot choose a runtime, change a quote or reconfigure execution.
@@ -89,8 +104,14 @@ export async function observeNativeFileSourceQuery({parent, fixture, cli}: {
   assert(nativeInstalledSourceQueries.includes(fixture), 'Select an original installed Source query');
   const project = join(parent, fixture.name);
   requireSuccess(await cli(['init', '--template', 'churn-risk-mock', project], parent));
-  const path = join(project, 'mock/data.json'), original = await readFile(path);
-  assert.deepEqual(JSON.parse(original as unknown as string).snowflake.usage_30d.rows, seed);
+  const path = join(project, 'mock/data.json');
+  const fixtureData = JSON.parse(await readFile(path, 'utf8'));
+  assert.deepEqual(fixtureData.snowflake.usage_30d.rows, seed);
+  if (fixture.inputRows !== undefined) {
+    fixtureData.snowflake.usage_30d.rows = fixture.inputRows;
+    await writeFile(path, JSON.stringify(fixtureData));
+  }
+  let original = await readFile(path);
   let failed = false, primary;
   try {
     const program = join(project, fixture.name + '.sql');
@@ -103,6 +124,19 @@ export async function observeNativeFileSourceQuery({parent, fixture, cli}: {
     // Full canonical rows preserve field names, value types and multiplicity;
     // no order is promised by these queries. This is not Result.describe metadata.
     assert.deepEqual(multiset(rows), multiset(fixture.rows));
+    if (fixture.inputRows?.length === 101) {
+      assert.deepEqual(await readFile(path), original);
+      const [first, ...remaining] = fixture.inputRows;
+      fixtureData.snowflake.usage_30d.rows = [{...first, trend: 'flat'}, ...remaining];
+      const replacement = Buffer.from(JSON.stringify(fixtureData));
+      assert.equal(replacement.length, original.length);
+      await writeFile(path + '.new', replacement, {flag: 'wx'});
+      await rename(path + '.new', path);
+      original = replacement;
+      const after = requireSuccess(await cli(['sql', fixture.sql, '--format', 'jsonl'], project));
+      assert.deepEqual(multiset(after.stdout.trim().split('\n').map(line => JSON.parse(line))),
+        multiset([{account_id: first.account_id, trend: 'flat'}, ...fixture.rows.slice(1)]));
+    }
     return {name: fixture.name, checkRunnable: true, rows, inputUnchanged: true};
   } catch (error) {
     failed = true; primary = error;

@@ -9,10 +9,25 @@ fn captured_protocol_rule_height(
     return memo[index]
   }
   let children : Array[Int32] = match nodes[index] {
-    ArrayRule(item, _, _, _) => [item]
+    ArrayRule(item, _, unique, _) => {
+      // The stored capture quote prices a copied reference array and a seen
+      // array of borrowed strings, never serialization of unique subtrees.
+      if unique {
+        assert_true(nodes[item] is StringRule(_, _, _, _))
+      }
+      [item]
+    }
+    ContainsRule(item) => [item]
+    StringRule(_, _, pattern, _) => {
+      // The quote covers all current scalar predicates, including the single
+      // character array in a currency or amount check.
+      assert_true(pattern >= 0 && pattern <= 16)
+      []
+    }
     TupleRule(items) | OneOfRule(items) | AnyOfRule(items) | AllOfRule(items) =>
       items
-    ObjectRule(properties, _, additional, _, _, _) => {
+    ObjectRule(properties, _, additional, _, _, pattern) => {
+      assert_true(pattern >= 0 && pattern <= 16)
       let children = properties.map(pair => pair.1)
       children.push(additional)
       children

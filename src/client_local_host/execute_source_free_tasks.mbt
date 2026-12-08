@@ -397,6 +397,10 @@ fn execute_local_tasks_guarded(
     }
     return Err({ issue: UnsupportedGraph, cleanup, cleaned: cleanup(), })
   }
+  if retained_effect is Some(_) &&
+    !@strategy.bind_captured_effect_input_current(run, require_current) {
+    return Err(failed_local_values_execution(Fenced))
+  }
   let tasks : Array[LocalValuesTaskExecution?] = Array::make(count, None)
   let available = Ref(true)
   let current = () => available.val && require_current() && available.val

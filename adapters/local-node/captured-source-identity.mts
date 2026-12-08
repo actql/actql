@@ -29,12 +29,15 @@ export async function identifyRetainedCapturedSource(moon: ScanBindings, source:
         contract.maxFrameBytes < 1 || contract.maxFrameBytes > 65536) {
       throw new RangeError('CapturedSourceIdentityFrameLimit');
     }
+    // Every row frame consumes bytes. The scan verifies the exact original
+    // row count when it observes the complete representation.
+    const maxBytes = 10_000_000;
     frames = createMoonBitRetainedRowFrames({
       retainedFramesPrepare: moon.strategyPrepareDurableResultRowFrames,
       retainedFramesFeed: moon.strategyFeedDurableResultRowFrames,
       retainedFramesFinish: moon.strategyFinishDurableResultRowFrames,
       retainedFramesCancel: moon.strategyCancelDurableResultRowFrames,
-    }, {maxBytes: 10000000, maxRows: 10000, maxRowBytes: 65536,
+    }, {maxBytes, maxRows: maxBytes, maxRowBytes: 65536,
       maxDepth: 64, maxFrameBytes: contract.maxFrameBytes}, async row => {
       signal?.throwIfAborted();
       checked(moon.clientProgramAppendCapturedSourceIdentityScan(scan, row));

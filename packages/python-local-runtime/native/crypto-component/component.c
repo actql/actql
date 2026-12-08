@@ -1,6 +1,12 @@
 #define _DARWIN_C_SOURCE
 #include "component.h"
+#if defined(ACTQL_CRYPTO_COMMAND_HEAP)
+#include "read_lifetime.h"
+typedef actql_native_read_lifetime component_read;
+#else
 #include "owned_capacity.h"
+typedef actql_read_context component_read;
+#endif
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
 #include <openssl/pem.h>
@@ -16,9 +22,11 @@
 #include <string.h>
 #include <unistd.h>
 
+#if !defined(ACTQL_CRYPTO_COMMAND_HEAP)
 extern actql_read_context *actql_bootstrap_current_read_context(void);
 extern int actql_read_context_retain(actql_read_context *);
 extern int actql_read_context_release_after_owner_ack(actql_read_context *);
+#endif
 
 typedef struct block block;
 struct block {
@@ -26,9 +34,6 @@ struct block {
     block *previous, *next_free;
 };
 typedef struct {
-    actql_owned_capacity *lease;
-    actql_read_context *context;
-    pid_t process;
     size_t bytes, live_bytes, aligned_bytes, blocks, peak, failures;
     block *first, *first_free;
     unsigned char *live_starts;
@@ -52,9 +57,12 @@ static size_t allocation_visits, allocation_attempts, free_visits;
 #define ALLOCATION_ATTEMPT() ((void)0)
 #define FREE_VISIT() ((void)0)
 #endif
+#if !defined(ACTQL_CRYPTO_COMMAND_HEAP)
 static void *original_extent;
 static actql_owned_capacity *original_lease;
-static actql_read_context *original_context;
+static int heap_ack, context_retained;
+#endif
+static component_read *original_context;
 static _Atomic int attempted;
 /* Fixed constructor indexes are covered by the initial control envelope, not
  * an OpenSSL heap allocation. Publish the thread identity before any original
@@ -66,14 +74,22 @@ static int original_thread_current(void) {
     return atomic_load_explicit(&original_thread_published, memory_order_acquire) &&
         pthread_equal(pthread_self(), original_thread);
 }
-static int cleanup_ack, heap_ack, context_ack, context_retained, hooks_installed;
+static int cleanup_ack, context_ack, hooks_installed;
 static pid_t original_process;
 static const size_t alignment = alignof(max_align_t);
 
+static int component_read_current(void) {
+#if defined(ACTQL_CRYPTO_COMMAND_HEAP)
+    return actql_native_read_is_current(original_context);
+#else
+    return original_context && actql_bootstrap_current_read_context() == original_context &&
+        actql_native_owned_current() == original_lease;
+#endif
+}
+
 static int current(void) {
     return original_thread_current() && state && original_process == getpid() &&
-        actql_native_owned_current() == original_lease &&
-        actql_bootstrap_current_read_context() == original_context;
+        component_read_current();
 }
 static int lock_state(void) {
     return original_thread_current() && state && original_process == getpid() &&
@@ -84,9 +100,7 @@ static int lock_state(void) {
  * active scope and lease; bind_original retained this exact immutable pair.
  * No observation is kept across callback return, unlock or another entry. */
 static int lock_current_allocation_state(void) {
-    return original_thread_current() && state && original_context &&
-        actql_bootstrap_current_read_context() == original_context &&
-        actql_native_owned_current() == original_lease &&
+    return original_thread_current() && state && component_read_current() &&
         !atomic_flag_test_and_set_explicit(&state->lock, memory_order_acquire);
 }
 static void unlock_state(void) {
@@ -94,6 +108,7 @@ static void unlock_state(void) {
 }
 #include "component_arena.inc"
 
+#if !defined(ACTQL_CRYPTO_COMMAND_HEAP)
 static int provider_origin(void) {
     Dl_info original, observed;
     if (!dladdr((void *)actql_native_owned_current, &original)) return 0;
@@ -104,14 +119,20 @@ static int provider_origin(void) {
         if (!dladdr(ports[i], &observed) || observed.dli_fbase != original.dli_fbase) return 0;
     return 1;
 }
-static int bind_original(actql_read_context *original, size_t bytes, int *acquired) {
+#endif
+static int bind_original(component_read *original, size_t bytes, void *heap, int *acquired) {
     *acquired = 0;
     size_t starts = rounded((bytes / alignment + 7) / 8);
     size_t control = rounded(sizeof(component_state));
     if (!original || bytes % alignment || !starts || starts > bytes || control > bytes - starts ||
-        bytes - starts - control < header_bytes() + alignment ||
-        actql_bootstrap_current_read_context() != original ||
+        bytes - starts - control < header_bytes() + alignment) return ACTQL_CRYPTO_COMPONENT_INVALID;
+#if defined(ACTQL_CRYPTO_COMMAND_HEAP)
+    if (!actql_native_read_is_current(original) || !heap || (uintptr_t)heap % alignment != 0)
+        return ACTQL_CRYPTO_COMPONENT_INVALID;
+#else
+    if (actql_bootstrap_current_read_context() != original ||
         !actql_native_owned_current() || !provider_origin()) return ACTQL_CRYPTO_COMPONENT_INVALID;
+#endif
     int expected = 0;
     if (!atomic_compare_exchange_strong(&attempted, &expected, 1)) return ACTQL_CRYPTO_COMPONENT_INVALID;
     /* Publish custody only to the caller that consumed the original CAS,
@@ -119,14 +140,19 @@ static int bind_original(actql_read_context *original, size_t bytes, int *acquir
     *acquired = 1;
     original_thread = pthread_self(); original_process = getpid();
     atomic_store_explicit(&original_thread_published, 1, memory_order_release);
-    original_lease = actql_native_owned_current();
     original_context = original;
+#if defined(ACTQL_CRYPTO_COMMAND_HEAP)
+    state = heap;
+#else
+    (void)heap;
+    original_lease = actql_native_owned_current();
     if (actql_read_context_retain(original) != 0) return ACTQL_CRYPTO_COMPONENT_FAILED;
     context_retained = 1;
     if (actql_native_owned_allocate(original_lease, bytes, alignment, &original_extent) != 0)
         return ACTQL_CRYPTO_COMPONENT_FAILED;
-    state = original_extent; memset(state, 0, sizeof(*state));
-    state->lease = original_lease; state->context = original; state->process = original_process;
+    state = original_extent;
+#endif
+    memset(state, 0, sizeof(*state));
     state->bytes = bytes; atomic_flag_clear(&state->lock);
     state->live_starts = (unsigned char *)state + control;
     state->first = (block *)(state->live_starts + starts);
@@ -153,21 +179,29 @@ static int bind_original(actql_read_context *original, size_t bytes, int *acquir
     state->initialized = 1;
     return ACTQL_CRYPTO_COMPONENT_OK;
 }
+#if defined(ACTQL_CRYPTO_COMMAND_HEAP)
+int actql_crypto_component_bind_command_heap(
+    actql_native_read_lifetime *read, size_t heap_bytes, void *heap, int *acquired) {
+    if (!acquired) return ACTQL_CRYPTO_COMPONENT_INVALID;
+    return bind_original(read, heap_bytes, heap, acquired);
+}
+#else
 int actql_crypto_component_bind(actql_read_context *original, size_t bytes) {
     int acquired = 0;
-    return bind_original(original, bytes, &acquired);
+    return bind_original(original, bytes, NULL, &acquired);
 }
 int actql_crypto_component_bind_current_with_custody(size_t bytes, int *acquired) {
     if (!acquired) return ACTQL_CRYPTO_COMPONENT_INVALID;
-    return bind_original(actql_bootstrap_current_read_context(), bytes, acquired);
+    return bind_original(actql_bootstrap_current_read_context(), bytes, NULL, acquired);
 }
-int actql_crypto_component_enter(actql_read_context *original) {
+#endif
+static int component_enter_original(component_read *original) {
     if (!current() || original != original_context || !lock_state()) return ACTQL_CRYPTO_COMPONENT_INVALID;
     int ok = state->initialized && !state->closing && !state->failed && !state->operations;
     if (ok) state->operations = 1;
     unlock_state(); return ok ? 0 : ACTQL_CRYPTO_COMPONENT_BUSY;
 }
-int actql_crypto_component_leave(actql_read_context *original) {
+static int component_leave_original(component_read *original) {
     if (!current() || original != original_context || !lock_state()) return ACTQL_CRYPTO_COMPONENT_INVALID;
     int ok = state->operations == 1;
     if (ok) state->operations = 0;
@@ -265,6 +299,10 @@ int actql_crypto_component_close(void) {
         unlock_state();
         if (pending) CLOSE_RETURN(ACTQL_CRYPTO_COMPONENT_BUSY);
     }
+#if defined(ACTQL_CRYPTO_COMMAND_HEAP)
+    /* The original loader scrubs and frees its heap after this engine ACK. */
+    state = NULL;
+#else
     if (!heap_ack && original_extent) {
         if (actql_native_owned_retire(original_lease, original_extent) != 0)
             CLOSE_RETURN(ACTQL_CRYPTO_COMPONENT_FAILED);
@@ -272,21 +310,30 @@ int actql_crypto_component_close(void) {
     }
     if (context_retained && actql_read_context_release_after_owner_ack(original_context) != 0)
         CLOSE_RETURN(ACTQL_CRYPTO_COMPONENT_FAILED);
+#endif
     context_ack = 1; CLOSE_RETURN(0);
 #undef CLOSE_RETURN
 }
 const char *actql_crypto_component_version(void) { return OPENSSL_VERSION_TEXT; }
 
+#if !defined(ACTQL_CRYPTO_COMMAND_HEAP)
 int actql_crypto_component_bind_current(size_t heap_bytes) {
     return actql_crypto_component_bind(actql_bootstrap_current_read_context(), heap_bytes);
 }
+int actql_crypto_component_enter(actql_read_context *original) {
+    return component_enter_original(original);
+}
+int actql_crypto_component_leave(actql_read_context *original) {
+    return component_leave_original(original);
+}
+#endif
 int actql_crypto_component_enter_current(void) {
     if (!original_thread_current()) return ACTQL_CRYPTO_COMPONENT_INVALID;
-    return actql_crypto_component_enter(original_context);
+    return component_enter_original(original_context);
 }
 int actql_crypto_component_leave_current(void) {
     if (!original_thread_current()) return ACTQL_CRYPTO_COMPONENT_INVALID;
-    return actql_crypto_component_leave(original_context);
+    return component_leave_original(original_context);
 }
 int actql_crypto_component_is_current(void) {
     return current() && state->initialized && !state->closing && !state->failed;

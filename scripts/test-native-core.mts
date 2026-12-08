@@ -258,7 +258,7 @@ if (full) {
     // The scoped component entrance binds its owned API to this executable's
     // provider. Raw system SQLite/OpenSSL remain the ordinary fixture inputs.
     const components = prepareNativeRuntimeBundleLibraries(root,
-      join(scopedScratch.path, 'components'), {seconds: 900});
+      join(scopedScratch.path, 'components'), {seconds: 900, preparation: null, scopedDiagnostic: true});
     // The existing producer owns current-source components, and Common
     // constructs the setup data used by these selected physical cases.
     const needsRelation = selection!.profiles.scoped.tests.some(test => test.source === nativeRelationWorkTestFile);

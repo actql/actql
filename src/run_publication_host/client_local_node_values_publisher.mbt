@@ -42,32 +42,39 @@ pub fn install_client_local_node_values_publisher(
     client_local_node_values_publication_policy_cid() {
     return Err(@publication.ForeignRequest)
   }
-  let tuple : @authorization.AccessTuple = {
-    principal,
-    connection,
-    resource: "run",
-    operation: "publish",
-  }
-  let original = store.installation.account
-  if !(@authorization.evaluate_account(original, tuple)
-    is @authorization.Allow(_)) {
-    return Err(@publication.AccessDenied)
+  let publication_current = match first.account {
+    // Configured Values use the original operation's live realization/write
+    // grant. This is the current predicate held by the admitted submission.
+    ConfiguredAccount(_) => current
+    OriginalConfiguration => {
+      let tuple : @authorization.AccessTuple = {
+        principal,
+        connection,
+        resource: "run",
+        operation: "publish",
+      }
+      let original = store.installation.account
+      guard @authorization.evaluate_account(original, tuple)
+        is @authorization.Allow(_) else {
+        return Err(@publication.AccessDenied)
+      }
+      () => {
+        guard current() &&
+          read_account() is Some(account) &&
+          account.account_id() == original.account_id() else {
+          return false
+        }
+        @authorization.evaluate_account(account, tuple)
+        is @authorization.Allow(_) &&
+        current()
+      }
+    }
   }
   @publication.install_publication_publisher_port(
     request,
     attempt,
     store.authority_cid,
-    () => {
-      if !current() {
-        return false
-      }
-      guard read_account() is Some(account) &&
-        account.account_id() == original.account_id() else {
-        return false
-      }
-      @authorization.evaluate_account(account, tuple) is @authorization.Allow(_) &&
-      current()
-    },
+    publication_current,
     authorize,
   )
 }

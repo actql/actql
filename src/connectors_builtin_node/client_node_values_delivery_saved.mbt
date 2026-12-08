@@ -22,6 +22,9 @@ fn[T] with_node_values_saved_result(
   ) -> Result[T, ClientNodeValuesStoredPublicationIssue],
   record_stamp~ : ((@publication_host.ClientJournalOriginalDataStamp) -> Unit)? = None,
 ) -> Result[T, ClientNodeValuesStoredPublicationIssue] {
+  if !policy.matches_configured_run_scope(authority_scope_cid) {
+    return Err(AccessDenied)
+  }
   let limits = node_committed_result_limits()
   let (_, _, named) = @publication_host.client_local_node_values_installed_control(
     policy,
@@ -396,8 +399,8 @@ async fn drive_node_values_saved_result(
         match cause {
           AccessDenied => @publication_host.SavedResultAccessDenied
           ResultMissing if !named => @publication_host.SavedResultAccessDenied
-          OriginalMissing | MetadataDeleted =>
-            @publication_host.SavedResultUnavailable
+          OriginalMissing => policy.unpublished_result_read_issue()
+          MetadataDeleted => @publication_host.SavedResultUnavailable
           _ =>
             @publication_host.SavedResultStorageFailure(
               node_committed_result_read_error(cause, named),

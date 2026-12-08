@@ -389,6 +389,48 @@ fn relation_original_verify_quote_vectors() -> Unit raise {
     @client.native_relation_file_entry_read_capacity(selection, quoted_bytes)
     is None,
   )
+  // One admitted row requires at least one document node. A larger row
+  // allowance cannot enlarge the bounded allocation when bytes, nodes, and
+  // depth stay identical. The actual entry accepts both corresponding quotes.
+  let at_old_boundary = {
+    ..fixture_limits,
+    page: { max_bytes: 65536, max_nodes: 8192, max_depth: 32, max_rows: 100, },
+  }
+  let beyond_old_boundary = {
+    ..at_old_boundary,
+    page: { ..at_old_boundary.page, max_rows: 101, },
+  }
+  assert_true(
+    @row_file.native_relation_file_input_valid(selection, beyond_old_boundary),
+  )
+  for limits in [at_old_boundary, beyond_old_boundary] {
+    assert_true(
+      @row_file.native_relation_file_caller_preparation_inventory(
+        selection, limits,
+      )
+      is Some(_),
+    )
+    assert_true(
+      @client.native_relation_file_work_control_capacity(selection, limits)
+      is Some(_),
+    )
+    assert_true(
+      @client.native_relation_file_entry_read_capacity(selection, limits)
+      is Some(_),
+    )
+  }
+  assert_eq(
+    @execution.preparation_representation_cost(
+      @row_file.native_relation_file_caller_preparation_inventory(
+        selection, beyond_old_boundary,
+      ).unwrap(),
+    ),
+    @execution.preparation_representation_cost(
+      @row_file.native_relation_file_caller_preparation_inventory(
+        selection, at_old_boundary,
+      ).unwrap(),
+    ),
+  )
   for
     page in [
       @rows.RowPageLimits::{
@@ -407,7 +449,7 @@ fn relation_original_verify_quote_vectors() -> Unit raise {
         max_bytes: 65536,
         max_nodes: 8192,
         max_depth: 32,
-        max_rows: 101,
+        max_rows: 0,
       },
     ] {
     assert_true(
