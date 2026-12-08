@@ -1,8 +1,11 @@
 # Python Local in-process Host boundary
 
-The Local adapter invokes MoonBit directly through Wasmtime. Node is a build
-tool, not a runtime dependency or a transport fallback. The public Client wire,
-remote-site protocol and in-process ABI are distinct contracts.
+The public Client wire, remote-site protocol and private Native ABI are
+distinct contracts. The [private Native transport](#private-native-transport-declarations)
+and the [original Native process transport](#original-native-process-transport)
+describe the Native boundary. References below to the historical Python
+Wasm bridge describe its former implementation; Core Wasm is a separate build
+target.
 
 ## Transfer custody
 
@@ -257,41 +260,6 @@ same retained Local directory and file generation must still be current at
 handoff. A foreign or replaced pair refuses before changing the original.
 The directory lease coordinates supported Local openers. Separate direct
 SQLite connections participate in SQLite file locks only.
-
-## Instance-private Wasm facade
-
-The physical adapter installs one fresh positive instance nonce. It supplies
-positive physical input identifiers that cannot be reused while live. Core
-issues monotonically increasing handles from a shared sequence for input and
-reader kinds. Handles are never serialized Client references, durable operation
-identities or execution authority. The adapter must keep handles private to the
-owning instance; neither a handle nor a nonce is an authorization token.
-
-The Python physical bridge checks the installed artifact digest, scalar ABI
-version, exact callback signatures, required exports and linear-memory maximum
-before opening the instance. `actql_host_abi_version` is declared by `src/client_host_wasm/version.mbt`;
-`scripts/generate-local-wasm-abi.py --check` verifies the generated wrapper
-declaration. This private ABI version is independent of Client wire and package release versions. Optional
-Wasmtime import is deferred until physical Local construction. Remote import
-does not load Wasmtime or DuckDB.
-
-The transfer allowance must fit a positive signed 64-bit ABI value; instruction
-fuel must fit a positive unsigned 64-bit Wasmtime value. Reject out-of-range
-Python integers before loading the engine. Foreign conversion must not wrap a
-configured capacity or fuel budget into a different value.
-
-Calls into an instance are serialized. Physical callbacks cannot reenter it.
-Input loans belong to their exact bridge object; copying a loan or using it in
-another instance cannot acquire custody. Python retains immutable bytes and
-measures their copy allowance before transfer. Only an explicit physical
-callback returning true acknowledges stop or cleanup; exceptions retain pending
-custody. Failed close keeps the same instance and its reservations for retry.
-The bridge retains a successful physical cleanup fact until Core acknowledges
-retirement. A trap between physical completion and its acknowledgement cannot
-repeat cleanup. Acknowledged input close discards its private loan and completion
-record; repeated transfers do not accumulate released descriptors.
-Closing this Host bridge is separate from closing a Client connection and
-cannot decide Run cancellation.
 
 ### Child-process lifetime of native allocations
 
@@ -3111,86 +3079,6 @@ control and runtime responsibilities. An arena domain or compiler declaration
 does not cover unrelated allocations, admit a VM or supply an ordinary funding
 profile. Missing complete normal funding remains unavailable.
 
-## Native image-compiler ABI inspection
-
-The image compiler consumes the same generated scalar declarations as the
-Python Core wrapper. Its C signature tables are another projection from the
-existing Wasm ABI generator, not a hand-maintained export list or permission
-owner. The C-API inspection uses official opaque import/export/type accessors;
-it does not depend on Rust or MoonBit managed object layouts. Imports remain
-closed to their original module, name and signature, and exports remain closed
-to the declared functions and the single bounded, unshared32-bit memory.
-
-Inspecting a compiled module's type shape does not instantiate it or call its
-ABI-version export. The original module/compiler/source/link provenance still
-binds the image preparation. Successful serialization or type inspection cannot
-substitute for the final producer's same-module physical/workspace/Result
-evidence. All C-API handles and returned type vectors require the same original
-provider scope and keep their original ownership through deletion; process
-retirement and any process-static runtime allocations remain with the existing
-process Owner. A C header projection or syntax check supplies none of these
-physical acknowledgments or missing normal funding.
-
-The private compiler's C configuration is projected from the same validated
-Engine-setting sequence used by the Python image producer and runtime. It binds
-the original module, source and both library digests. The projection neither
-creates native objects nor admits their resources. The caller must acquire the
-original physical scope before creating Config or pooling objects, retain both
-through a target-setting error, and delete both in that same scope. Attaching
-pooling settings copies them; it does not transfer ownership of the pool.
-Configuration preparation is not Engine creation, compilation or the final
-same-module physical acceptance required by the producer.
-
-The private C compiler receives the same child backing descriptor and waits
-for its original parent's binding before entering that holding. Module input
-is captured through the existing same-FD bounded digest/seal operation before
-Config construction. Compilation inspects the complete generated ABI before
-serialization; it never constructs a Store or instance. The output is a fresh
-private artifact, not a runtime admission or a replacement physical receipt.
-Target errors, partially captured input, original native handles and failed FD
-close remain with that same call. An unconfirmed close is never replayed.
-
-Engine deletion does not retire process-global Mach/Rust storage. A successful
-compile may therefore report the original allocation-level holding close as
-Busy and retain its actual pointer. This is RuntimeRetained, not Released. Only
-the original process Owner's later confirmed execution/IPC stop and same-region
-mapping/descriptor retirement can discharge that responsibility. Image bytes,
-child exit status and thread join supply none of those acknowledgments.
-
-A normal child borrow return leaves the original allocator closing and its
-one-shot borrow history intact. After the same process Owner confirms typed
-stop in the original empty physical scope, both never-borrowed startup and
-normally returned custody follow the existing allocation-level domain close,
-then view and descriptor cleanup.
-Returned metadata does not bypass live-allocation or scope checks. A retained
-original child borrow continues to use the separate stopped-region path; PID
-absence cannot select either path or clear responsibility. Failed view cleanup
-retains the same process record and its completed domain-close phase.
-
-The maintainer compiler's parent preparation explicitly initializes its selected
-Native component before requesting a Host or domain. The component publishes an
-opaque process-lifetime record into the caller's original empty slot before
-calling its own emitted initializer. This one-shot entry admits no replacement
-callback. An occupied slot, another attempt, reentry, a foreign thread or an
-inherited record after fork cannot initialize or adopt that original again.
-Existing or partially registered original control roots also refuse before
-the emitted initializer; an older direct call cannot bypass the one-shot rule.
-Initializer failure and lost response retain the same slot and library; neither
-the Python assembly nor C resets the component and retries its initializer.
-
-This control storage remains in the already declared initial control envelope.
-Its existence or successful initialization issues no Ledger, capacity, arena,
-permission, process-stop fact or numerical profile. The subsequent Native
-bootstrap still creates and reserves the original resources before acquiring
-the actual backing descriptor. Missing initialization ABI refuses; it cannot
-fall back to assuming that an already loaded component was initialized.
-
-Closing the compiler parent retires only its confirmed Host/backing/domain
-responsibility. It keeps the original process record and library alias; there
-is no initialization-record close that could acknowledge process-global Runtime
-storage on Engine deletion or arena retirement. That storage remains the
-existing process/runtime Owner's responsibility through actual process stop.
-
 ### Original interpreter startup input service
 
 The Python Host's selected initial input service binds the actual CPython
@@ -4792,13 +4680,9 @@ reference slots and the shared Ref byte-counter/Option constructor need backing 
 the original entry envelope before delegation. They are not another Resource
 or a physical receipt.
 
-`check_backed_original_child_window_demand` checks the same live projection,
-runtime, current state and declared policy only. It reserves nothing and
-returns no reusable current proof or permission to construct. Every canonical
-child byte reserve/resize still checks retained plus execution against its current acquired pooled window in the
-existing closed Resource cut, before usage or serial mutation. Reporting also
-cannot claim bytes outside that window. No external current callback or I/O
-is added merely to read the window.
+Every canonical child byte reservation or resize checks the declared policy and
+simultaneous retained and execution bytes against the acquired pool before it
+updates usage or the reservation serial. Reports must also fit that pool.
 
 The same physical issuer can pass `acquire_window` through
 `prepare_backed_initialization_admission` to
@@ -4816,19 +4700,15 @@ preparation tariff. The callback acquires only pool backing, independently of
 raw contiguous constructor geometry. An `Ok` return alone grants no bytes:
 the same original/current/window and policy must still cover the demand before
 the existing reservation mutation. A child-mutation fence spans acquisition and
-its final current callback, rejecting reentrant reserve/resize/report. Original
-window observation and actual acquisition completion remain usable inside that
-boundary. Stop cuts the retained callback reference and prevents the pending
+its final current callback, rejecting reentrant reserve, resize and report.
+The original owner can complete acquisition inside that boundary. Stop cuts
+the retained callback reference and prevents the pending
 debit. Failure leaves the old reservation unchanged and the physical issuer
 retains its original pending acquisition and cleanup; no refund or ACK follows.
 
-`read_backed_original_child_window_bytes` observes that same acquired pool
-through the original projection/runtime and the shared current/closing fence.
-It does not return a reusable current proof, grant a reservation or describe a
-contiguous Native allocation. The physical owner keeps raw constructor geometry
-separate from the pool needed by all simultaneously held/reserved bytes; the
-later canonical Read resize still admits actual demand against both policy and
-the acquired pool. A pending parent reservation does not change this value.
+A pending parent reservation leaves the acquired pool at its current size.
+The pool covers simultaneously held and reserved bytes. The physical owner
+tracks contiguous constructor geometry separately.
 
 The physical owner next reserves the complete addition on the same parent,
 retains that original `SharedCapacityGrowth`, and acquires its actual payload
@@ -4840,11 +4720,7 @@ usable growth, overflow and the charged addition,
 then completes that pending growth and adds those usable bytes to the same
 child window in one
 synchronous current cut. The caller must not complete the growth a second
-time. Only the subsequent same-Read resize admits payload construction. The lower
-`complete_backed_execution_window_after_acquisition` accepts the existing
-region/provider/child/ticket before any live projection or imported Ledger
-exists; both entrances use one private closed current cut and the same byte
-counter. Neither constructs a substitute runtime or Root.
+time. Only the subsequent same-Read resize admits payload construction.
 
 Native additions may be discontiguous. Their complete original mappings and
 controls stay charged to the parent's control allocation; the original mapped

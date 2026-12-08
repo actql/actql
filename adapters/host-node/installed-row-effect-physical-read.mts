@@ -9,6 +9,8 @@ import type {prepareInstalledRowCaptureChild} from './installed-row-capture-clea
 import type {installedRowCredentialOperationSite} from './installed-row-source.mjs';
 import type {createInstalledRowEffectDriverControls} from './installed-row-effect-driver.mjs';
 import type {createInstalledRowEffectReadDecision} from './installed-row-effect-authorization.mjs';
+import {assertAuthorizationAccountCurrent} from '../host-common/authorization-gate.mjs';
+import {installedRowSourceGrantMaxUses} from './installed-row-source-credential-options.mjs';
 
 type CredentialOptions = Parameters<typeof prepareInstalledEffectCredentialChild<unknown>>[0];
 type OwnedPhysicalOptions = Parameters<typeof prepareInstalledEffectOwnedPhysicalChild<unknown>>[0];
@@ -127,6 +129,10 @@ type ReadOwner = Readonly<{
   updateWriteSlot?: unknown;
 }>;
 type ReadOperationsControls<Member extends StageMember> = Readonly<{
+  moon: Readonly<{clientReadEffectCreateChecks(kind: string, declared: boolean, managed: boolean,
+    physicalAvailable: boolean, stage: string, rows: number, grantLimit: number,
+    authorize: () => Promise<unknown>, issue: (decision: Parameters<typeof assertAuthorizationAccountCurrent>[0], maxUses: number) => Promise<Grant>,
+    read: (grant: Grant, phase: string, rowIndex: number) => Promise<void>): Promise<void>}>;
   ownerOf(member: Member): ReadOwner;
   requestValidation?: HttpRequestValidation;
   recipeOf: RecipeOf<Member>;
@@ -288,7 +294,7 @@ export function createInstalledRowEffectReadChild<Member extends MemberRef>({
 }
 
 export function createInstalledRowEffectReadOperations<Member extends StageMember>({
-  ownerOf, requestValidation, recipeOf, managedReadChild, resourceFields, readDecision, sameValue, cidPattern, fail,
+  moon, ownerOf, requestValidation, recipeOf, managedReadChild, resourceFields, readDecision, sameValue, cidPattern, fail,
 }: ReadOperationsControls<Member>) {
   const reject: ReadOperationsControls<Member>['fail'] = fail;
   const describeMember = async ({member, maxRows, physicalOperations, operationPhase, runInvocationCid,
@@ -301,43 +307,41 @@ export function createInstalledRowEffectReadOperations<Member extends StageMembe
       ...(readChild === undefined ? {} : {readChild}), ...resourceFields(member)});
   };
 
-  // Every create row's provider check, under a current read decision.
   const checkRows = async ({members, entries, runInvocationCid, dispatches,
     subjectOf, signal, assertCurrent, physicalOperations, controlConstruction, operationPhase = 'capture'}: CheckInput<Member>) => {
     assertCurrent?.();
     for (const [index, member] of members.entries()) {
-      const {owned, site} = ownerOf(member);
-      const managedPlanRecipe = recipeOf(member);
-      if (member.kind !== 'create' || owned.check === undefined) continue;
-      if (managedPlanRecipe?.credentialOperations !== undefined && typeof physicalOperations !== 'function') {
-        reject('InstalledEffectPhysicalPlanUnavailable');
-      }
-      const subjectCid = subjectOf(member);
-      const decision = await readDecision(member, owned.check.resource, subjectCid,
-        signal, assertCurrent);
-      for (const [rowIndex, entry] of entries[index].entries()) {
-        signal?.throwIfAborted();
-        assertCurrent?.();
-        const grantFacts = {operation: owned.check.operation,
-          decision, resource: owned.check.resource, runInvocationCid,
-          dispatchRequestCid: dispatches[index], maxUses: 1};
-        const grant = controlConstruction === undefined ? site.issueReadGrant(grantFacts)
-          : (controlConstruction.grant ?? controlConstruction)(site, site.issueReadGrant, [grantFacts]);
-        const useId = `${dispatches[index]}-check-${subjectCid}-${rowIndex}`;
-        if (managedPlanRecipe?.credentialOperations !== undefined) {
-          await physicalOperations!({member, rowIndex, phase: `${operationPhase}-check`,
-            operation: owned.check.operation, site, originalAuthorization: grant, useId,
-            resource: owned.check.resource, purpose: 'read',
-            runInvocationCid, dispatchRequestCid: dispatches[index], assertCurrent, signal,
-            invoke: ({authorization, credential, callResource}: Invocation) =>
-              owned.checkRequest!({member, request: entry.request, authorization, credential, callResource, signal, controlConstruction})});
-        } else {
-          await owned.checkRequest!({member, request: entry.request,
-            authorization: {...grant, useId},
-            credential: site.credential, callResource: site.callResource, signal, controlConstruction});
-        }
-        assertCurrent?.();
-      }
+      const {owned, site} = ownerOf(member), check = owned.check!;
+      const rows = entries[index], dispatchRequestCid = dispatches[index];
+      let subjectCid: string, current: () => undefined;
+      await moon.clientReadEffectCreateChecks(member.kind, check !== undefined,
+        recipeOf(member)?.credentialOperations !== undefined, typeof physicalOperations === 'function',
+        operationPhase, rows?.length ?? -1, installedRowSourceGrantMaxUses,
+        () => readDecision(member, check.resource, subjectCid = subjectOf(member), signal, assertCurrent),
+        async (decision, maxUses) => {
+          current = () => {signal?.throwIfAborted(); assertCurrent?.(); return assertAuthorizationAccountCurrent(decision);};
+          current();
+          const facts = {operation: check.operation, resource: check.resource, decision, runInvocationCid, dispatchRequestCid, maxUses};
+          return controlConstruction === undefined ? site.issueReadGrant(facts)
+            : (controlConstruction.grant ?? controlConstruction)(site, site.issueReadGrant, [facts]);
+        }, async (grant, phase, rowIndex) => {
+          current();
+          const useId = `${dispatchRequestCid}-check-${subjectCid}-${rowIndex}`;
+          const invoke = (context: object) => owned.checkRequest!({
+            ...context, member, request: rows[rowIndex].request, signal, controlConstruction});
+          if (phase === '') await invoke({authorization: {...grant, useId}, credential: site.credential,
+            callResource(input: InvocationInput) {
+              if (typeof site.callResource !== 'function' || input.grant !== grant.grant || input.useId !== useId) {
+                reject('ForeignInstalledEffectReadChild');
+              }
+              current();
+              return Reflect.apply(site.callResource, undefined, [{...input, currentBeforeSend: current}]);
+            }});
+          else await physicalOperations!({member, rowIndex, phase, operation: check.operation, resource: check.resource,
+            site, originalAuthorization: grant, useId, boundedReadUse: useId, purpose: 'read',
+            runInvocationCid, dispatchRequestCid, assertCurrent: current, signal, invoke});
+          current();
+        });
     }
   };
 
