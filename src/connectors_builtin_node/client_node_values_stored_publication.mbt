@@ -601,7 +601,10 @@ fn open_node_values_publication_audit(
         fund: bytes => {
           guard current() &&
             bytes <= maximum.to_int64() &&
-            @execution.json_source_preflight_capacity(bytes.to_int())
+            @execution.json_source_preflight_capacity(
+              bytes.to_int(),
+              object_width_depth=limits.depth,
+            )
             is Some(preflight) else {
             return false
           }
