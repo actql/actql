@@ -139,6 +139,14 @@ export function principals(values: readonly string[] | undefined, code: string):
   return new Set(values);
 }
 
+export function checkpointRoles(owner: string, trusted: ReadonlyMap<string, Pick<TrustedReviewer, 'principalId'>>,
+    reviewReaders?: readonly string[]) {
+  const readers = principals(reviewReaders, 'InvalidReviewReaders');
+  const answerers = new Set([...trusted.values()].map(reviewer => reviewer.principalId));
+  return {readers, answerers, canList: (principal: string) =>
+    owner === principal || readers.has(principal) || answerers.has(principal)};
+}
+
 // The installed adapter's authorization object is an opaque in-process
 // selector. Retained identity uses only the checked Mapping and account
 // bindings; caller-created lookalikes cannot select an authority.

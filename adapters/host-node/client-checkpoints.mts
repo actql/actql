@@ -32,9 +32,9 @@ import {INSTALLED_EFFECT_CHECKPOINT_LIMITS} from
   '../host-common/installed-checkpoint-codec-limits.mjs';
 import {EFFECT_TARGET_CONTINUATION, effectTargetReadScope} from
   './effect-target-read-inventory.mjs';
-import {acquisitionsOf, captureEffectTargets, capturedValueCid, capturedValueWire, coded,
+import {acquisitionsOf, captureEffectTargets, capturedValueCid, capturedValueWire, checkpointRoles, coded,
   computationSourceCheckpointId, fail, hex, IDENTIFIER, occurrenceIdentity, occurrenceKey,
-  pluralCapture, principals, trustedReviewers} from './client-checkpoint-admission-inputs.mjs';
+  pluralCapture, trustedReviewers} from './client-checkpoint-admission-inputs.mjs';
 import {createCheckpointReview} from './client-checkpoint-review.mjs';
 import {createCheckpointComputationSource, createCheckpointSourceSelection, createCheckpointAcquisitionAccess}
   from './client-checkpoint-computation-source.mjs';
@@ -566,8 +566,7 @@ export async function installRemoteCheckpoints({root, namespaceId,
     fail('InvalidEffectApprovalClaims');
   }
   const effectClaims = Object.freeze([...effectRequiredClaims]);
-  const readers = principals(reviewReaders, 'InvalidReviewReaders');
-  const answerers = new Set([...trusted.values()].map(item => item.principalId));
+  const roles = checkpointRoles(ownerPrincipal, trusted, reviewReaders);
   if (!IDENTIFIER.test(hostKey?.keyId ?? '')) fail('InvalidRemoteHostKey');
   const hostPrivateKey = createPrivateKey(hostKey!.privateKey);
   if (!Number.isSafeInteger(checkpointTtlMs) || checkpointTtlMs < 1000 ||
@@ -1228,7 +1227,7 @@ export async function installRemoteCheckpoints({root, namespaceId,
   }
 
   const {modelStoredContinuation, review} = createCheckpointReview({journal, evidence,
-    contractControl, gate, authorityScopeCid, ownerPrincipal, siteKey, readers, answerers, trusted,
+    contractControl, gate, authorityScopeCid, ownerPrincipal, siteKey, ...roles, trusted,
     maxReviewBytes, heldRequestId, resumeAfterAnswer, sweep, get closed() { return closed; }});
 
   const computationSource = createCheckpointComputationSource({installedSource,
@@ -1475,8 +1474,7 @@ export async function installRemoteCheckpoints({root, namespaceId,
     },
     // Principals admitted to the Checkpoint operations at all. Each
     // operation still applies its own authorization.
-    admitsCheckpointPrincipal: (principal: string) => principal === ownerPrincipal ||
-      readers.has(principal) || answerers.has(principal),
+    admitsCheckpointPrincipal: roles.canList,
 
     // Decide Run acceptance for one Host-resolved request before any Run
     // definition exists. `dispatch`: continue; `held`: the durable held

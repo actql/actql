@@ -1016,6 +1016,23 @@ const protectedHost = (outcome, extra = {}) => ({
   reviewers, reviewReaders: ['reader-principal'], hostKey, ...extra,
 });
 
+test('the installed Journal lists Checkpoints for registered reviewers without granting Run access', async t => {
+  const host = await remoteHost(t, protectedHost('allow'));
+  const client = await host.as('owner-token');
+  assert.ok(client.newSubmission({nonce: 'owner'}));
+  assert.deepEqual((await client.checkpoints()).items, []);
+  for (const token of ['reader-token', 'reviewer-token']) {
+    const reviewer = await host.as(token);
+    assert.deepEqual((await reviewer.checkpoints()).items, []);
+    assert.throws(() => reviewer.newSubmission({nonce: token}), {code: 'SubmissionEpochUnavailable'});
+    await assert.rejects(reviewer.lookupRequest('owner-request'), {code: 'ClientConnectionDenied'});
+    await reviewer.close();
+  }
+  await assert.rejects(host.as('stranger-token'), {code: 'ClientConnectionDenied'});
+  assert.equal(host.dispatches(), 0);
+  await client.close();
+});
+
 // A bounded wait for a Host-driven outcome (lease retries and restarts take
 // real time on a loaded machine). This bounds waiting, never a count.
 async function waitFor(check) {

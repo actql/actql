@@ -37,6 +37,7 @@ type Ports = Readonly<{
     'admitRunEvidence' | 'effectCheckpointReviewMatches'>;
   gate: Gate; authorityScopeCid: string; ownerPrincipal: string; siteKey: string;
   readers: ReadonlySet<string>; answerers: ReadonlySet<string>;
+  canList(principal: string): boolean;
   trusted: ReadonlyMap<string, Readonly<{principalId: string}>>;
   maxReviewBytes: number; resumeAfterAnswer: boolean; closed: boolean;
   heldRequestId(prepareAttemptId: string): Promise<string>; sweep(): unknown;
@@ -47,7 +48,7 @@ export const MODEL_CHECKPOINT_STORAGE = 'actql-installed-model-checkpoint-storag
 
 export function createCheckpointReview(ports: Ports) {
   const {journal, evidence, contractControl, gate, authorityScopeCid, ownerPrincipal, siteKey,
-    readers, answerers, trusted, maxReviewBytes, heldRequestId, resumeAfterAnswer, sweep} = ports;
+    readers, answerers, canList, trusted, maxReviewBytes, heldRequestId, resumeAfterAnswer, sweep} = ports;
   const summaryOf = async (view: View) => {
     let subject;
     if (view.prepareAttemptId !== null) {
@@ -90,10 +91,7 @@ export function createCheckpointReview(ports: Ports) {
   return {modelStoredContinuation, review: {
     async listCheckpoints(input: CheckpointList) {
       const {principalId, after, limit, checkpointId} = input;
-      if (!(principalId === ownerPrincipal || readers.has(principalId) ||
-          answerers.has(principalId))) {
-        fail('CheckpointListDenied');
-      }
+      if (!canList(principalId)) fail('CheckpointListDenied');
       const lookup = Object.hasOwn(input, 'checkpointId');
       // This empty shape probes only the public Owner's identifier class. It
       // is not a Journal observation or a fabricated lookup return value.

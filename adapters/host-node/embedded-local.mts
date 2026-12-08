@@ -1036,6 +1036,7 @@ import {createLocalRetainedStore} from '../store-local/files.mjs';
 import {installLocalRetainedStore, installLocalSnapshotStore} from
   '../local-node/retained-store.mjs';
 import {installHostRunAcceptance} from './client-checkpoints.mjs';
+import {checkpointRoles, trustedReviewers} from './client-checkpoint-admission-inputs.mjs';
 import {createLocalCheckpointAnswer, createLocalSigningOriginalReader} from './local-checkpoint-answer.mjs';
 import {installClientOwnerObservations} from './client-owner-observations.mjs';
 import {installClientStaticEffectExplanation, installClientStaticPlan} from './client-interactive-plan.mjs';
@@ -2381,6 +2382,12 @@ function bindInstalledHostConnection(mode: 'local' | 'remote', principalId: stri
       (connection as WireConnection).mode === mode && (connection as WireConnection).owner === mode &&
       (ref === undefined || ref.namespaceId === scope.namespaceId && ref.authorityScopeCid === scope.authorityScopeCid);
   };
+}
+
+function bindInstalledCheckpointConnection(mode: 'local' | 'remote', admits: (principalId: string) => boolean) {
+  return ({principalId, connection, ref}: HostConnectionInput) => ref === undefined &&
+    (connection as WireConnection).mode === mode && (connection as WireConnection).owner === mode &&
+    admits(principalId);
 }
 
 function bindInstalledLocalPort(sourcePreparation: ReturnType<EmbeddedHostPreparation['requestPreparation']>,
@@ -4179,6 +4186,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       return undefined;
     };
     const hostConnection = bindInstalledHostConnection(mode, local.principal, scope, current);
+    const checkpointActors = authorization?.reviewers === undefined ? undefined
+      : checkpointRoles(local.principal, trustedReviewers(authorization.reviewers), authorization.reviewReaders);
+    const checkpointConnection = bindInstalledCheckpointConnection(mode,
+      principal => checkpointActors?.canList(principal) ?? principal === local.principal);
     const authorizedScope = (request: HostConnectionInput) => hostConnection(request) ? scope : undefined;
     const workspace = preparation.resultReadWorkspace(moon);
     const {resultReadLimits, limits, frameLimits} = resultReadSettings();
@@ -4776,6 +4787,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     };
     function checkpoints(request: HostRequest<'checkpoints'>): WireCheckpointPage {
       request.signal?.throwIfAborted();
+      current();
       workspace.begin(request);
       let failure: unknown;
       try {
@@ -4792,7 +4804,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         const wire = checked(runtime.clientReadNodeEffectCheckpointPage(local.journal.scopedFacts,
           scope.namespaceId, scope.authorityScopeCid, authorityCid, device, inode,
           request.after, request.limit, request.checkpointId, now(),
-          {current: () => hostConnection(request), fund_body: body, fund_run: run, fund_nested: nested})) as string;
+          {current: () => checkpointConnection(request), fund_body: body, fund_run: run, fund_nested: nested})) as string;
         return JSON.parse(wire) as WireCheckpointPage;
       } catch (cause) {failure = cause; throw cause;}
       finally {workspace.close(request, failure);}
@@ -4815,9 +4827,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     const hostOperations = {
       workspaceForPrincipal: () => workspaceId,
-      authorizeConnection: hostConnection,
+      authorizeConnection(request) {
+        if (request.operation === 'checkpoints') return checkpointConnection(request);
+        return hostConnection(request) || request.operation === 'connect' && checkpointConnection(request);
+      },
       negotiate: bindNodeHostNegotiation(moon, scope.authorityScopeCid, mode, false, resultReadLimits,
-        request => issueNodeClientSubmissionEpoch({journal: local.journal, moon, authorizedScope}, request)),
+        request => request.principalId === local.principal
+          ? issueNodeClientSubmissionEpoch({journal: local.journal, moon, authorizedScope}, request)
+          : Promise.resolve(undefined)),
       check: checkForConnection(hostConnection, local.authorization).check, plan, staticEffectExplanation,
       submitIntent: request => withSubmissionWork(request, submission.submitAttempt),
       submitNamedIntent: request => withSubmissionWork(request, submission.submitNamedAttempt),
@@ -7595,10 +7612,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     'resolve']);
   // Reviewers and review readers may connect and use only the Checkpoint
   // operations; every Run operation still requires the owner.
-  const checkpointConnection = (value: HostConnectionInput) => checkpoints !== undefined &&
-    value.ref === undefined && (value.connection as WireConnection).mode === mode &&
-    (value.connection as WireConnection).owner === mode &&
-    checkpoints.admitsCheckpointPrincipal(value.principalId);
+  const checkpointConnection = bindInstalledCheckpointConnection(mode,
+    principal => checkpoints?.admitsCheckpointPrincipal(principal) === true);
   const effectResumeFlights = new Map<string, Promise<unknown>>();
   const effectRetirementFlights = new Map<string, Promise<EffectRetirementResult | false>>();
   const retiredEffectCaptures = new Set<string>();
