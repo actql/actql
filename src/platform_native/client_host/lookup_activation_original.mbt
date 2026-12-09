@@ -20,47 +20,17 @@ fn native_lookup_activation_body(
   original : @host.ClientKeyedNativeActivation,
   bound : Int32,
 ) -> Result[Bytes, NativeClientRunJournalIssue] {
-  try {
-    let writer = @encode.writer(bound, 15, 2)
-    @encode.begin_object(writer)
-    for
-      (name, contract) in [
-        ("activation", original.activation),
-        ("batch_plan", original.batch),
-        ("call_slot", original.slot),
-        ("key_set", original.keys),
-        ("request", original.semantic_request),
-        ("transport", original.transport),
-      ] {
-      @encode.key(writer, name)
-      @encode.string_value(
-        writer,
-        @publication.publication_contract_json(contract),
-      )
-    }
-    @encode.key(writer, "request_scope_cid")
-    @encode.string_value(writer, @host.client_request_scope_cid(request))
-    @encode.key(writer, "run_definition_cid")
-    @encode.string_value(
-      writer,
-      @publication.publication_contract_identity(definition),
-    )
-    for
-      (name, value) in [
-        ("batch_index", original.batch_index.to_int64()),
-        ("batch_count", original.batch_count.to_int64()),
-        ("reserved_wire_bytes", original.reserved_wire_bytes),
-        ("reserved_decoded_bytes", original.reserved_decoded_bytes),
-        ("reserved_duration_ms", original.reserved_duration_ms),
-      ] {
-      @encode.key(writer, name)
-      @encode.number_value(writer, value.to_double())
-    }
-    @encode.key(writer, "version")
-    @encode.string_value(writer, "actql-native-lookup-activation-original/0.1")
-    @encode.end_object(writer)
-    Ok(@utf8.encode(@encode.finish(writer)))
-  } catch {
+  Ok(
+    @utf8.encode(
+      @host.encode_client_lookup_activation_original(
+        original,
+        @host.client_request_scope_cid(request),
+        @publication.publication_contract_identity(definition),
+        bound,
+        NativeJournal,
+      ),
+    ),
+  ) catch {
     @encode.OutputLimit => Err(CapacityExceeded)
     _ => Err(Encoding)
   }

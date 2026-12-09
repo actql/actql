@@ -139,6 +139,9 @@ pub fn pin_censused_captured_effect_sources(
   if ports.length() != value.results {
     return Err(ForeignCandidate)
   }
+  if !captured_effect_run_current(value.run.captured) {
+    return Err(NotReady)
+  }
   if !begin_captured_effect_pin_admission(admission, value.run) {
     return Err(ForeignCandidate)
   }

@@ -3,6 +3,8 @@ import test from 'node:test';
 import {selectAcquiredEffectPlanInputs, selectAcquiredEffectSources,
   prepareInstalledAcquiredEffectLedger} from './acquired-effect-sources.mjs';
 import {openAcquiredEffectComputation} from './acquired-effect-computation.mjs';
+import {fixtureEffectCapturePorts, fixtureEffectInstallation}
+  from './fixtures/acquired-effect-computation.fixture.mjs';
 
 // Actual inert Node selection with explicit checked Plan/Request/resource
 // ports. These observations do not execute a Source or prove Core funding.
@@ -14,6 +16,7 @@ function fixture({coordinates = [[2, 1, 0, 4], [2, 3, 1, 4], [6, 0, 2, 9]], coun
   const policySelections = [];
   const declaration = {}, provider = {}, inputLimits = {};
   const adapter = Object.freeze({realizationKey: 'row-source-acquired',
+    ...fixtureEffectInstallation('fixture_row', 'row'),
     supportsRetainedRelationOutput: true,
     admitsSource: ref => ref === 'same-backend',
     prepare() {
@@ -34,6 +37,7 @@ function fixture({coordinates = [[2, 1, 0, 4], [2, 3, 1, 4], [6, 0, 2, 9]], coun
     ledgerCapacity(original) {calls.push(['capacity', original]);return original;},
   });
   const moon = {
+    clientProgramInstalledEffectCapturePorts: fixtureEffectCapturePorts,
     clientProgramEffectAcquisitionCount: () => count,
     clientProgramEffectDirectSourceCoordinates(actual) {
       counters.fullSelections++;

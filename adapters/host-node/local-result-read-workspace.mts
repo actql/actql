@@ -8,7 +8,7 @@ import {types as nodeTypes} from 'node:util';
 import type {RequestPreparationState} from '../local-node/request-preparation-adapter.mjs';
 import type {installResultAccessService} from '../host-common/result-access.mjs';
 import type {installClientRunExplanation} from './client-run-explanation.mjs';
-import type {installClientControlOperationLookup, installClientRunSample} from './client-run-plan.mjs';
+import type {ControlReadRequest, installClientRunSample} from './client-run-plan.mjs';
 import type {installClientRunInspect} from './client-run-inspect.mjs';
 import type {Handler} from './in-process-client.mjs';
 
@@ -19,10 +19,10 @@ type JournalRequest = Parameters<Handler<'submit-intent' | 'submit-named-intent'
 type ResultMetadataRequest = ResultRequest | Parameters<Handler<
   'delivery-attempt' | 'attach' | 'status' | 'wait' | 'owner-observations' | 'cancel' | 'lookup-cancellation' | 'cancel-request'>>[0] | JournalRequest | ExplanationRequest;
 type ExplanationRequest = Parameters<Parameters<typeof installClientRunExplanation>[0]['authorize']>[0];
+type ExplainOriginalMatch = Parameters<typeof installClientRunExplanation>[0]['readWorkspace']['sameExplanationOriginal'];
 type InspectionRequest = Parameters<Parameters<typeof installClientRunInspect>[0]['authorize']>[0];
-type ControlRequest = Parameters<Parameters<typeof installClientControlOperationLookup>[0]['authorize']>[0];
 type SampleRequest = Parameters<Parameters<typeof installClientRunSample>[0]['authorize']>[0];
-type Request = ResultMetadataRequest | ExplanationRequest | InspectionRequest | ControlRequest | SampleRequest;
+type Request = ResultMetadataRequest | ExplanationRequest | InspectionRequest | ControlReadRequest | SampleRequest;
 type ExplanationKind = 'run-explanation' | 'run-explanation-context';
 type ExplanationExtent = Readonly<{storedBytes: number; contextBytes?: number; invocationTemplateBytes?: number}>;
 type RowAdmission = Awaited<ReturnType<ResultWorkspace['row']>>;
@@ -75,6 +75,7 @@ type Runtime = Readonly<{
     storedBytes: number, maxWireBytes: number, maxNodes: number, maxDepth: number
   ]>;
   clientProgramRequestExplanationReadIssueCode(issue: unknown): string;
+  clientProgramSameSavedRunExplanationOriginal: ExplainOriginalMatch;
 }>;
 type Configuration = Readonly<{
   runtime: Runtime & RequestPreparationState['context']['runtime'];
@@ -238,6 +239,7 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
     }
   }
   return Object.freeze({
+    sameExplanationOriginal: runtime.clientProgramSameSavedRunExplanationOriginal,
     begin(request: Request, control?: object) {
       if (closing || reads.has(request)) unavailable();
       if ([reserve, grow, beginWire, fundRows, metadata, retainData, releaseMetadata, finishMetadata, reconcileSerializer].some(method => typeof method !== 'function')) {

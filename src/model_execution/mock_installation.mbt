@@ -5,7 +5,7 @@ pub(all) enum ModelMockInstallationIssue {
   Retired
   Busy
   MissingAnswer
-  Answers(ModelMockAnswerIssue)
+  Answers(@mock_model.ModelMockAnswerIssue)
 }
 
 ///|
@@ -19,7 +19,7 @@ struct ModelMockInstallation {
   mut declaration : @environment.PublicModelTaskDeclaration?
   mut normalized : @environment.NormalizedPublicModelTask?
   mut task : @environment.ModelTaskContract?
-  mut answers : ModelMockAnswers?
+  mut answers : @mock_model.ModelMockAnswers?
   mut provider : ModelProvider?
   mut closing : Bool
   mut users : Int32
@@ -31,7 +31,7 @@ pub fn install_original_model_mock(
   profile : @environment.ModelMockProfile,
   declaration : @environment.PublicModelTaskDeclaration,
   normalized : @environment.NormalizedPublicModelTask,
-  answers : ModelMockAnswers,
+  answers : @mock_model.ModelMockAnswers,
   now : () -> String,
 ) -> Result[ModelMockInstallation, ModelMockInstallationIssue] {
   if !@environment.normalized_public_mock_model_task_original_for(
@@ -78,7 +78,7 @@ fn make_original_model_mock(
   profile : @environment.ModelMockProfile,
   declaration : @environment.PublicModelTaskDeclaration,
   normalized : @environment.NormalizedPublicModelTask,
-  answers : ModelMockAnswers?,
+  answers : @mock_model.ModelMockAnswers?,
   now : () -> String,
 ) -> ModelMockInstallation {
   let original : ModelMockInstallation = {
@@ -169,7 +169,7 @@ pub fn original_model_mock_declaration(
 /// The caller retains its physical read/close and resource duties separately.
 pub fn bind_original_model_mock_answers(
   original : ModelMockInstallation,
-  answers : ModelMockAnswers,
+  answers : @mock_model.ModelMockAnswers,
 ) -> Result[Unit, ModelMockInstallationIssue] {
   match original.require_declaration() {
     Err(issue) => return Err(issue)
@@ -332,32 +332,6 @@ pub fn retire_original_model_mock(
 }
 
 ///|
-/// DATA selection only, called after original request/key admission below.
-/// An object property names exactly one Text component. Default is explicit
-/// and applies equally to valid non-Text and composite keys without conversion.
-fn select_mock_answer(
-  answers : ModelMockAnswers,
-  declaration : @environment.PublicModelTaskDeclaration,
-  key : Array[@admitted.CheckedValue],
-) -> Result[@admitted.CheckedValue, ModelMockInstallationIssue] {
-  match answers.require_original(declaration) {
-    Err(issue) => return Err(Answers(issue))
-    Ok(_) => ()
-  }
-  if key.length() == 1 && key[0].value is @admitted.Text(label) {
-    for (name, value) in answers.entries {
-      if label == name {
-        return Ok(value)
-      }
-    }
-  }
-  match answers.fallback {
-    Some(value) => Ok(value)
-    None => Err(MissingAnswer)
-  }
-}
-
-///|
 fn original_mock_request_values_current(
   state : ModelState,
   request : ModelRequest,
@@ -428,13 +402,13 @@ fn invoke_original_mock(
     return Err(Refusal)
   }
   let value = match
-    select_mock_answer(
+    @mock_model.select_mock_answer(
       original.answers.unwrap(),
       original.declaration.unwrap(),
       request.key,
     ) {
-    Ok(value) => value
-    Err(_) => return Err(Refusal)
+    Ok(Some(value)) => value
+    Ok(None) | Err(_) => return Err(Refusal)
   }
   Ok({
     value: value.value,

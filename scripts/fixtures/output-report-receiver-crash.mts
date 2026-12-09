@@ -1,25 +1,15 @@
-// Acceptance fixture: crash the real durable receiver after its commit and
-// before any ACK reaches the Site. Do not close/checkpoint the SQLite owner.
+// Terminate the common Coordinator's receiver after its exact durable write,
+// before it can return the ACK to the original Site.
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
-import {runtimeCore} from '../../adapters/host-common/runtime-core.mjs';
-import {openSqliteCoordinatorDispatchJournal} from
-  '../../adapters/host-node/sqlite-coordinator-journal.mjs';
-import {createRemoteSiteCoordinator} from
-  '../../adapters/host-node/remote-site-coordinator.mjs';
+import type * as Coordinator from '../../packages/coordinator-core/index.mjs';
+import {residentCoordinator} from './resident-coordinator.mjs';
 
-const [modulePath, directory, inputPath] = process.argv.slice(2);
-const core = runtimeCore(await import(pathToFileURL(modulePath).href));
-const control = core.remoteSiteControl;
-const store = openSqliteCoordinatorDispatchJournal(directory,
-  {coordinatorAuthority: 'cloud-coordinator', maxDeliveryBytes: 1_048_576});
-const receiver = createRemoteSiteCoordinator({control,
-  journal: control.createCoordinatorJournal('cloud-coordinator'), store,
-  output: () => { throw new Error('ReceiverMustNotRepeatTransfer'); },
-  transferControl: core.remoteTransferControl});
+const [modulePath, directory, authority, inputPath] = process.argv.slice(2);
 const input = JSON.parse(await readFile(inputPath, 'utf8'));
-const receipt = receiver.receiveObservation(input);
-assert.equal(typeof (receipt as {outputAckWire?: string}).outputAckWire, 'string');
-assert.equal(store.inspectOutput(receiver.recoveredOutputs[0]!.record, control)!.progress, 2);
+const coordinator = await import(pathToFileURL(modulePath).href) as typeof Coordinator;
+const receiver = residentCoordinator(coordinator, directory, authority);
+const receipt = receiver.observe(input.observation, input.expected);
+assert.equal(typeof ('outputAckWire' in receipt && receipt.outputAckWire), 'string');
 process.kill(process.pid, 'SIGKILL');

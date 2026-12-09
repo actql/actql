@@ -1030,8 +1030,8 @@ jobs:
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         run: >-
           node scripts/local-checks.mjs test node --
-          --test-name-pattern '^ordinary (actual (Host (SELECT all|delivers the same attempt|rejects a changed committed Result|retains accepted cancellation|serializes bounded CSV)|Content reopens)|combined Journal retries a pending Publisher return|configured (Account adoption|Local))'
-          adapters/host-node/ordinary-host-connected.actual.test.mjs
+          --test-name-pattern '^(ordinary (actual (Host (SELECT all|delivers the same attempt|rejects a changed committed Result|retains accepted cancellation|serializes bounded CSV)|Content reopens)|combined Journal retries a pending Publisher return|configured (Account adoption|Local))|installed Local SDK Debug steps one original and a cold process reads its Sample and receipt$)'
+          adapters/host-node/ordinary-host-connected.actual.test.mjs adapters/host-node/client-interactive-read-public.test.mjs
       - name: Test owner-bound private evidence key initialization
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         run: >-
@@ -3300,10 +3300,10 @@ jobs:
           node --version
           moon version --all
           npm ls --prefix adapters/connectors/duckdb/node @duckdb/node-api
+      - name: Build fixture-independent acquisition Host entries
+        run: npm run build:host --prefix adapters/connectors/duckdb/node
       - name: Check real DuckDB transport and owned resources
         run: npm test --prefix adapters/connectors/duckdb/node
       - name: Check paired performance provenance
         run: node --test adapters/connectors/duckdb/node/bench/matched-equivalent-pair.test.mjs
-      - name: Build fixture-independent acquisition Host entries
-        run: npm run build:host --prefix adapters/connectors/duckdb/node
 

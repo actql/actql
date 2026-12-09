@@ -44,6 +44,7 @@ test "three Source occurrences use the complete original capture capacity invent
       prepared,
       unfiltered_join_whole_input(prepared, request, stage),
       contracts,
+      "duckdb",
       installed_row_input_policy(4, 4096, 256, 16, 4),
     ).unwrap()
   })

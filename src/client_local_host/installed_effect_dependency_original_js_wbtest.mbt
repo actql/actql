@@ -4,6 +4,7 @@
 // Core funding/current evidence, not ordinary Account/Journal/STORE acceptance.
 fn dependency_original_fixture(
   current~ : () -> Unit = () => (),
+  request_current~ : () -> Bool = () => true,
   selected_environment~ : @checked.CheckEnvironment? = None,
 ) -> (
   @publication_host.PreparedClientEffectComputation,
@@ -26,14 +27,46 @@ fn dependency_original_fixture(
     .unwrap()
     .unwrap()
   let execution = execute_retained_effect_local_tasks_guarded(
-    host,
-    captured,
-    1,
-    100000,
-    () => true,
+    host, captured, 1, 100000, request_current,
   ).unwrap()
   assert_eq(execution.rows().unwrap(), ["{\"id\":1}", "{\"id\":2}"])
   (prepared, request, plan, owner, ledger, captured, execution)
+}
+
+///|
+test "Effect Result borrowing requires the original Request while an owned pin stays live" {
+  let request_active = Ref(true)
+  let checks = Ref(0)
+  let (prepared, request, plan, owner, ledger, captured, execution) = dependency_original_fixture(request_current=() => {
+      checks.val += 1
+      request_active.val
+    },
+  )
+  let inputs = pin_installed_effect_sources(
+    owner, prepared, request, plan, captured, 64,
+  ).unwrap()
+  let before = checks.val
+  let input = @strategy.captured_effect_input_at(inputs, 0).unwrap()
+  assert_eq(checks.val - before, 1)
+  request_active.val = false
+  let before = checks.val
+  assert_true(@strategy.captured_effect_input_retained(inputs, 0, input))
+  assert_eq(checks.val, before)
+  assert_true(@strategy.captured_effect_input_at(inputs, 0) is None)
+  assert_eq(checks.val - before, 1)
+  assert_true(@strategy.captured_effect_local_result_at(inputs, 0) is None)
+  assert_false(@strategy.close_captured_effect_source_port(inputs, 0))
+  request_active.val = true
+  assert_true(
+    physical_equal(
+      @strategy.captured_effect_input_at(inputs, 0).unwrap(),
+      input,
+    ),
+  )
+  assert_true(@strategy.release_captured_effect_inputs(inputs))
+  assert_true(execution.close())
+  retire_installed_managed_run(owner).unwrap()
+  assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 0L)
 }
 
 ///|

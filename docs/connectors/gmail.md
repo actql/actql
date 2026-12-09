@@ -1,14 +1,15 @@
 # Gmail
 
-The Gmail Connector reads messages, threads, labels, drafts and attachments
-from a mailbox, relabels and trashes messages, creates drafts and attaches
-content to them, and sends, replies and forwards. A Program can read what
-customers wrote, let a model classify or draft a reply, and send it — after a
-person has seen exactly which messages would go out.
+The installed Source reads threads and lists labels. Features marked ○ are
+[planned](../reference/status.md#status-by-environment).
+
+A Program can read customer correspondence and use a model to draft a
+reply. ○ Independent message, draft, and attachment reads and mailbox
+writes are planned, including sending an approved reply.
 
 ## Sources
 
-- `gmail.messages` — messages in the mailbox: `id`, `thread_id`, `from`,
+- ○ `gmail.messages` — messages in the mailbox: `id`, `thread_id`, `from`,
   `to`, `cc`, `subject`, `date`, `snippet`, `body_text` (the plain-text body),
   `labels` (an array), `has_attachments`, `history_id`. Key `id`. Filter by
   date, label, sender or subject; the Connector does not read an entire
@@ -16,12 +17,12 @@ person has seen exactly which messages would go out.
 - `gmail.threads` — threads: `id`, `subject`, `message_count`,
   `last_message_date`, `labels`. Key `id`.
 - `gmail.labels` — the mailbox's labels: `id`, `name`, `type`. Key `id`.
-- `gmail.drafts` — drafts: `id`, `message_id`, `to`, `subject`, `body_text`,
+- ○ `gmail.drafts` — drafts: `id`, `message_id`, `to`, `subject`, `body_text`,
   `updated`. Key `id`.
-- `gmail.attachments` — one row per attachment: `resource`, `version`,
+- ○ `gmail.attachments` — one row per attachment: `resource`, `version`,
   `message_id`, `attachment_id`, `filename`, `media_type`, `size`. Key
   (`message_id`, `attachment_id`). This is the listing; it downloads nothing.
-- `gmail.contents` — the content of attachments: `resource`, `version`,
+- ○ `gmail.contents` — the content of attachments: `resource`, `version`,
   `media_type` and `content`, a `content_ref`. Join it on `resource` and
   `version` from `gmail.attachments`; the Connector downloads only the
   attachments the join names.
@@ -44,12 +45,12 @@ Writes convert in the other direction with the same rules.
 
 Record Effects write by key:
 
-- **update** — `EFFECT UPDATE gmail.messages ID id SET (labels = …)` adds and
+- ○ **update** — `EFFECT UPDATE gmail.messages ID id SET (labels = …)` adds and
   removes labels; `labels` is the complete set after the change.
-- **delete** — `EFFECT DELETE gmail.messages ID id` moves the message to the
+- ○ **delete** — `EFFECT DELETE gmail.messages ID id` moves the message to the
   trash, where the mailbox's trash policy applies; `gmail.purge` below deletes
   it permanently.
-- **insert** — `EFFECT INSERT gmail.drafts (to, subject, body) VALUES (…)`
+- ○ **insert** — `EFFECT INSERT gmail.drafts (to, subject, body) VALUES (…)`
   creates a draft without sending it.
 
 `id` is Gmail's message id and identifies exactly one message in the
@@ -57,19 +58,19 @@ mailbox.
 
 Tables and content:
 
-- **attach** — `EFFECT STORE gmail.attachments SET (draft = draft_id, filename = …, content = content)`
+- ○ **attach** — `EFFECT STORE gmail.attachments SET (draft = draft_id, filename = …, content = content)`
   attaches the row's `content` (from `SERIALIZE` or a `contents` source) to a
   draft.
 
 Operations — sending is an operation, not a record write:
 
-- **send** — `EFFECT COMMAND gmail.send ID key INPUT (to = …, subject = …, body = …)`.
-- **reply** — `EFFECT COMMAND gmail.reply ID key INPUT (in_reply_to = message_id, body = …)`
+- ○ **send** — `EFFECT COMMAND gmail.send ID key INPUT (to = …, subject = …, body = …)`.
+- ○ **reply** — `EFFECT COMMAND gmail.reply ID key INPUT (in_reply_to = message_id, body = …)`
   replies to the visible participants within the thread, using the
   [recipient and threading rules below](#reply-recipients-and-threading).
-- **forward** — `EFFECT COMMAND gmail.forward ID key INPUT (message = message_id, to = …[, body = …])`,
+- ○ **forward** — `EFFECT COMMAND gmail.forward ID key INPUT (message = message_id, to = …[, body = …])`,
   using the [content and addressing rules below](#forward-content-and-addressing).
-- **purge** — `EFFECT COMMAND gmail.purge TARGET message_id ID key` deletes a
+- ○ **purge** — `EFFECT COMMAND gmail.purge TARGET message_id ID key` deletes a
   message permanently, bypassing the trash. It needs the full `mail.google.com`
   scope and is `applied` once Gmail confirms the deletion.
 
@@ -192,6 +193,8 @@ search`.
 
 ## Preview and reconciliation
 
+○ This section describes the planned write lifecycle.
+
 **Preview.** Label changes and trashing are `full_diff`: the Connector reads
 the message, records its current labels and `history_id`, and the Preview
 shows current and new label sets. The approved internal request retains that
@@ -263,7 +266,7 @@ FROM gmail.threads
 |> ORDER BY last_message_date;
 ```
 
-Draft a reply to each with a model and send it:
+○ Draft a reply to each with a model and send it:
 
 ```sql
 FROM gmail.messages
@@ -276,7 +279,7 @@ FROM gmail.messages
 Policy for a mailbox typically delegates every send to a person, so the Run
 stops at a Checkpoint with the exact replies.
 
-Pass the PDF invoices customers mailed in to a model:
+○ Pass the PDF invoices customers mailed in to a model:
 
 ```sql
 FROM gmail.attachments AS a

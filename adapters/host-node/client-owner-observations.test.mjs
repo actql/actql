@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {generateKeyPairSync} from 'node:crypto';
+import {clientNodeOwnerObservationControl} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {createClientOwnerCursorCodec} from './client-owner-cursor.mjs';
 const cid = digit => `sha256:${digit.repeat(64)}`;
 const ref = {namespaceId:'ns', authorityScopeCid:cid('a'), runDefinitionCid:cid('b')};
 const effectOwner = {kind:'effect', scopeCid:cid('c'), streamCid:cid('d')};
 const runOwner = {kind:'run', scopeCid:cid('c'), streamCid:cid('b')};
 const keys = generateKeyPairSync('ed25519');
-const codec = createClientOwnerCursorCodec(keys);
+const codec = createClientOwnerCursorCodec({...keys,control:clientNodeOwnerObservationControl()});
 const original = {revision:1,entryCid:cid('1'),entryJson:'{"state":"prepared"}'};
 async function fixture(options = {}) {
   const {installClientOwnerObservations} = await import('./client-owner-observations.mjs');
@@ -21,7 +22,7 @@ async function fixture(options = {}) {
       readPage:async ({after}) => ({kind:'page',generation:cid('1'),head:{revision:1,entryCid:cid('1')},
         previous:after === null ? null : original,entries:after === null ? [original] : []}), ...options.effect},
   ];
-  const read = installClientOwnerObservations({authorizeRun:async () => allowed,
+  const read = installClientOwnerObservations({control:clientNodeOwnerObservationControl(), authorizeRun:async () => allowed,
     sourcesFor:async () => sources, codec, maxEntries:8, maxWireBytes:8192});
   return {read:request => read({ref,...request}), counters, sources,
     get reads() {return reads;}, advanceRun() {runRevision=9;},
@@ -82,6 +83,32 @@ test('foreign Run cursor gives a scoped mismatch, never a new execution or repla
   assert.deepEqual(f.counters,{submitted:0,cancelled:0,sent:0});
 });
 
+test('Owner observations keep currentness checks at the same physical boundaries', async () => {
+  const {installClientOwnerObservations} = await import('./client-owner-observations.mjs');
+  const trace = [];
+  const position = {generation:original.entryCid, revision:1, entryCid:original.entryCid};
+  const token = codec.issue({ref, owner:effectOwner, position});
+  const read = installClientOwnerObservations({control:clientNodeOwnerObservationControl(),
+    authorizeRun() {trace.push('run'); return true;}, maxEntries:8, maxWireBytes:8192,
+    codec: {read(...args) {trace.push('cursor'); return codec.read(...args);},
+      issue(...args) {trace.push('issue'); return codec.issue(...args);}},
+    sourcesFor() {
+      trace.push('sources');
+      return [{owner:effectOwner, history:'formal', authorize() {trace.push('owner'); return true;},
+        async readSnapshot() {trace.push('snapshot'); return {revision:1, value:{state:'prepared'}};},
+        async readPage({after}) {
+          trace.push('page');
+          assert.deepEqual(after, position);
+          return {kind:'page', generation:original.entryCid, head:{revision:1, entryCid:original.entryCid},
+            previous:original, entries:[]};
+        }}];
+    }});
+  const output = await read({ref, cursors:[{owner:effectOwner, value:token}]});
+  assert.equal(output.owners[0].history.kind, 'page');
+  assert.deepEqual(trace, ['run','sources','run','run','owner','snapshot','run','owner','cursor','page','issue',
+    'run','owner','run','run','owner','run']);
+});
+
 test('snapshot updates do not reconstruct unavailable transitions or order independent histories', async () => {
   const f = await fixture();
   const first = await f.read();
@@ -101,7 +128,7 @@ test('the composite response budget includes every snapshot, vector and signed c
     authorize:() => true,
     readSnapshot:async () => ({revision:1,value:{text:'x'.repeat(3000)}}),
   }));
-  const read = installClientOwnerObservations({authorizeRun:() => true,sourcesFor:() => sources,
+  const read = installClientOwnerObservations({control:clientNodeOwnerObservationControl(), authorizeRun:() => true,sourcesFor:() => sources,
     codec,maxEntries:8,maxWireBytes:4096});
   const value = await read({ref});
   assert(Buffer.byteLength(JSON.stringify(value),'utf8') <= 4096);
@@ -180,7 +207,7 @@ test('protected stream count cannot change an independently disclosed snapshot b
   const {installClientOwnerObservations}=await import('./client-owner-observations.mjs');
   const f=await fixture();f.denyOwner();
   f.sources[0].readSnapshot=async()=>({value:{text:'x'.repeat(500)}});
-  const read=installClientOwnerObservations({authorizeRun:()=>true,sourcesFor:()=>f.sources,
+  const read=installClientOwnerObservations({control:clientNodeOwnerObservationControl(), authorizeRun:()=>true,sourcesFor:()=>f.sources,
     codec,maxEntries:8,maxWireBytes:3000});
   const first=await read({ref});
   f.sources.push({...f.sources[1],owner:{...effectOwner,streamCid:cid('e')}});

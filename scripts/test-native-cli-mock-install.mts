@@ -30,7 +30,7 @@ import {nativeMockAcceptanceObservations} from '../packages/native-cli/lib/proje
 import {inventory, verifyPackageRelease} from './package-release.mjs';
 import {assertReleaseProjectCohort, prepareReleaseProjectNode, retainReleaseProjectArchives, runReleaseProjectCli} from './release-project-sequence-install.mjs';
 import {runReleaseProjectSequences, projectTargetSnapshot, requiredProjectReplacements, projectCliExpectedExit} from './release-project-sequences.mjs';
-import {runNativeSaveBeforeAllocationCancellationScenario,
+import {runNativeFileCurrentnessScenarios, runNativeSaveBeforeAllocationCancellationScenario,
   runNativeSaveCancellationScenario} from './native-save-cancellation-scenario.mjs';
 import {runOriginalMockRegressions} from './native-cli-mock-regressions.mjs';
 import type {NativeMockHarnessRecord} from './native-approval-performance.mjs';
@@ -402,7 +402,9 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
       const headerRace = await runNativeSaveBeforeAllocationCancellationScenario({root, binary: installedNative,
         environment: nativeEnvironment, run: runScenarioCommand, headerRace: true});
       console.log('Native released CLI cancelled during a live save and recovered after process loss:', live, reopened, beforeAllocation, headerRace);
-      return {locked, live, reopened, beforeAllocation, headerRace};
+      const fileCurrentness = await runNativeFileCurrentnessScenarios({root, binary: installedNative,
+        environment: nativeEnvironment, run: runScenarioCommand});
+      return {locked, live, reopened, beforeAllocation, headerRace, fileCurrentness};
     });
     async function observeWaiting(cwd: string, runId: string) {
       const malformed = await runScenarioCommand(['status', '--unknown-status-option', '--json'], cwd);

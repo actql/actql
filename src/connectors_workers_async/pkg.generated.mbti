@@ -38,6 +38,8 @@ pub fn[E] execute_configured_in_process(ConfiguredComputeHost[E], @physical_host
 
 pub fn[E] open_configured_compute_host(ConfiguredComputeModules[E], @connector_sdk.CapabilityRegistry, @connector_sdk.FixedComputeCapacity, Int32, Int32, Int32) -> Result[ConfiguredComputeHost[E], @physical_host_dispatch.ComputeHostIssue[E]]
 
+pub let reference_compute_compute_capability : @connector_sdk.CapabilityDescription
+
 // Errors
 
 // Types and methods

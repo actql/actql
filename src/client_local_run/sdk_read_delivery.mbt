@@ -782,50 +782,6 @@ pub fn[E] LocalSDKReadDeliveryPreparation::prepare_first_evidence_reservation(
 }
 
 ///|
-/// Exact Store keys for the mutable phase of the original first delivery.
-/// The physical supplier bounds each observation before copying its body.
-pub fn sdk_read_delivery_phase_rows(
-  first : LocalSDKReadDeliveryPreparation,
-) -> Array[(String, String, Int32)] {
-  let attempt = @publication.publication_contract_identity(first.attempt)
-  [
-    (
-      @publication.PUBLICATION_STORE_DELIVERY_ATTEMPT_NAMESPACE,
-      first.attempt_key,
-      @publication.PUBLICATION_STORE_CONTRACT_POINTER_BYTES,
-    ),
-    (
-      @publication.PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE,
-      first.evidence.key,
-      first.evidence.body.length(),
-    ),
-    (
-      @publication.PUBLICATION_STORE_GRANT_USAGE_NAMESPACE,
-      first.usage_key,
-      65536,
-    ),
-    (
-      @publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE,
-      attempt,
-      @utf8.encode(@publication.publication_contract_json(first.streaming)).length(),
-    ),
-  ]
-}
-
-///|
-/// The first delivery already owns the schema identity. In a closed Saved
-/// read, bind that point to the same physical read as the delivery rows.
-pub fn sdk_read_delivery_schema_target(
-  first : LocalSDKReadDeliveryPreparation,
-) -> (String, String, Int32) {
-  (
-    @publication.PUBLICATION_STORE_SCHEMA_NAMESPACE,
-    first.materials.read.result_schema_cid,
-    65536,
-  )
-}
-
-///|
 fn sdk_read_delivery_staged_rows(
   prepared : LocalSDKReadDeliveryPreparation,
 ) -> Array[(String, String, Int64?, Bytes)] {

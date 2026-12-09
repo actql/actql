@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {spawn, spawnSync} from 'node:child_process';
 import {once} from 'node:events';
-import {readFile, readdir, stat, writeFile} from 'node:fs/promises';
+import {readFile, readdir, realpath, stat, writeFile} from 'node:fs/promises';
 import {basename, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {setTimeout as pause} from 'node:timers/promises';
@@ -69,50 +69,125 @@ async function waitForStoppedBeforeBinding(db: DatabaseSync, original: ReturnTyp
   assert.fail('Native save did not expose an admitted Run before binding its Store');
 }
 
-// Synchronize with a real partially written payload of this exact process.
-// A stopped child only qualifies while the original writing row and inode
-// still match, before any seal/commit. No timing threshold establishes success.
-async function waitForStoppedSave(db: DatabaseSync, project: string, original: ReturnType<typeof stoppedNative>,
-  existing: Set<string>, deadline: number, afterSeal: boolean) {
-  const candidates = db.prepare("SELECT record_key, body FROM actql_records WHERE namespace = 'publication_payload'");
-  const current = db.prepare("SELECT body FROM actql_records WHERE namespace = 'publication_payload' AND record_key = ?");
-  while (Date.now() < deadline && original.child.exitCode === null && original.child.signalCode === null) {
-    const currentPayloads = candidates.all().filter(row => !existing.has(String(row.record_key))).map(row => ({
-      key: String(row.record_key),
-      payload: JSON.parse(Buffer.from(asBody(row.body)).toString()) as Payload,
+// The installed binary remains byte-for-byte original. Only the child under
+// test loads this observer. It waits on stdin after the first successful write
+// of the selected staging file, before the writer can append again or seal.
+const stagingWriteObserver = String.raw`
+#include <dlfcn.h>
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdatomic.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+typedef ssize_t (*write_fn)(int, const void *, size_t);
+
+static int staging_file(int fd, const char *directory) {
+  struct stat writer;
+  if (fstat(fd, &writer) != 0 || !S_ISREG(writer.st_mode)) return 0;
+  // The open file may still carry its allocation name. Match the staging
+  // hard link by device and inode, as the journal does for ownership.
+  DIR *entries = opendir(directory);
+  if (!entries) return 0;
+  int match = 0;
+  struct dirent *entry;
+  while ((entry = readdir(entries))) {
+    if (strncmp(entry->d_name, "stage-", 6) != 0) continue;
+    struct stat link;
+    if (fstatat(dirfd(entries), entry->d_name, &link, AT_SYMLINK_NOFOLLOW) == 0 &&
+        S_ISREG(link.st_mode) && link.st_dev == writer.st_dev && link.st_ino == writer.st_ino) {
+      match = 1;
+      break;
+    }
+  }
+  closedir(entries);
+  return match;
+}
+
+static ssize_t observe_write(int fd, const void *bytes, size_t size) {
+#ifdef __APPLE__
+  write_fn original = write;
+#else
+  write_fn original = (write_fn)dlsym(RTLD_NEXT, "write");
+  if (!original) { errno = ENOSYS; return -1; }
+#endif
+  static _Atomic unsigned stages;
+  const char *directory = getenv("ACTQL_TEST_STAGING_DIRECTORY");
+  const char *which = getenv("ACTQL_TEST_STAGING_ORDINAL");
+  unsigned target = which && strcmp(which, "2") == 0 ? 2 : 1;
+  int saved_errno = errno;
+  int watch = directory && fd > STDERR_FILENO && size > 0 &&
+    atomic_load(&stages) < target && lseek(fd, 0, SEEK_CUR) == 0 &&
+    staging_file(fd, directory);
+  errno = saved_errno;
+  ssize_t written = original(fd, bytes, size);
+  if (watch && written > 0 && atomic_fetch_add(&stages, 1) + 1 == target) {
+    saved_errno = errno;
+    static const char marker[] = "ACTQL_TEST_STAGING_WRITTEN\n";
+    (void)original(STDERR_FILENO, marker, sizeof(marker) - 1);
+    char ack;
+    while (read(STDIN_FILENO, &ack, 1) < 0 && errno == EINTR) {}
+    errno = saved_errno;
+  }
+  return written;
+}
+
+#ifdef __APPLE__
+__attribute__((used, section("__DATA,__interpose")))
+static const struct { write_fn replacement, original; } write_interpose = {observe_write, write};
+#else
+ssize_t write(int fd, const void *bytes, size_t size) {
+  return observe_write(fd, bytes, size);
+}
+#endif
+`;
+
+async function stagingNative(project: string, environment: NodeJS.ProcessEnv, root: string) {
+  const apple = process.platform === 'darwin';
+  const library = join(root, basename(project) + '-staging' + (apple ? '.dylib' : '.so'));
+  const compile = spawnSync('cc', ['-Wall', '-Wextra', '-Werror', ...(apple ? ['-dynamiclib'] : ['-shared', '-fPIC']),
+    '-x', 'c', '-', '-o', library, ...(apple ? [] : ['-ldl'])],
+  {input: stagingWriteObserver, encoding: 'utf8', timeout: 20_000});
+  assert.equal(compile.error, undefined, compile.stderr);
+  assert.equal(compile.status, 0, compile.stderr);
+  const directory = await realpath(join(project, '.actql', 'results'));
+  return (binary: string, args: readonly string[], afterSeal: boolean) => stoppedNative(binary, args, project, {
+    ...environment, [apple ? 'DYLD_INSERT_LIBRARIES' : 'LD_PRELOAD']: library,
+    ACTQL_TEST_STAGING_DIRECTORY: directory,
+    ACTQL_TEST_STAGING_ORDINAL: afterSeal ? '2' : '1',
+  }, true);
+}
+
+// The marker is a rendezvous. The SQLite row, inode and partial size still
+// have to agree before the independent cancellation command can run.
+async function waitForStagedSave(db: DatabaseSync, project: string, original: ReturnType<typeof stoppedNative>,
+  existing: ReadonlySet<string>, deadline: number, afterSeal: boolean) {
+  while (!original.stderrText().includes('ACTQL_TEST_STAGING_WRITTEN\n') &&
+      original.child.exitCode === null && original.child.signalCode === null && Date.now() < deadline) await pause(2);
+  assert(original.stderrText().includes('ACTQL_TEST_STAGING_WRITTEN\n'),
+    'Native save did not reach its staging rendezvous: ' + original.stderrText());
+  assert.equal(original.child.exitCode, null);
+  assert.equal(original.child.signalCode, null);
+  const payloads = db.prepare("SELECT record_key, body FROM actql_records WHERE namespace = 'publication_payload'")
+    .all().filter(row => !existing.has(String(row.record_key))).map(row => ({
+      key: String(row.record_key), payload: JSON.parse(Buffer.from(asBody(row.body)).toString()) as Payload,
     }));
-    const sealed = currentPayloads.filter(candidate => candidate.payload.state === 'sealed')
-      .map(({key}) => ({key, path: join(project, '.actql', 'results', 'payload-' + key.slice(7))}));
-    if (afterSeal && sealed.length === 0) {
-      await pause(1);
-      continue;
-    }
-    for (const {key, payload} of currentPayloads) {
-      if (payload.state !== 'writing' || !payload.ownership_inode) continue;
-      const {max_bytes: extent, material_generation_cid: generation} = JSON.parse(payload.request_json);
-      assert.equal(generation, key);
-      const path = join(project, '.actql', 'results', 'stage-' + key.slice(7));
-      const file = await stat(path, {bigint: true}).catch((error: NodeJS.ErrnoException) => {
-        if (error.code !== 'ENOENT') throw error;
-      });
-      if (!file?.isFile() || file.ino !== BigInt(payload.ownership_inode) ||
-          file.size <= 0n || file.size >= BigInt(extent) || !original.child.kill('SIGSTOP')) continue;
-      const retained = current.get(key);
-      const frozen = await stat(path, {bigint: true}).catch((error: NodeJS.ErrnoException) => {
-        if (error.code !== 'ENOENT') throw error;
-      });
-      if (retained && (JSON.parse(Buffer.from(asBody(retained.body)).toString()) as Payload).state === 'writing' &&
-          frozen?.isFile() && frozen.ino === file.ino && frozen.size > 0n && frozen.size < BigInt(extent)) {
-        return {path, size: frozen.size, sealed};
-      }
-      original.child.kill('SIGCONT');
-    }
-    await pause(1);
-  }
-  if (original.child.exitCode !== null || original.child.signalCode !== null) {
-    assert.fail('Native save ended before staging was observed: ' + (await original.completed).stderr);
-  }
-  assert.fail('Native save never presented a verified partially written payload');
+  const sealed = payloads.filter(candidate => candidate.payload.state === 'sealed')
+    .map(({key}) => ({key, path: join(project, '.actql', 'results', 'payload-' + key.slice(7))}));
+  assert.equal(sealed.length, afterSeal ? 1 : 0);
+  const writing = payloads.filter(candidate => candidate.payload.state === 'writing');
+  assert.equal(writing.length, 1);
+  const {key, payload} = writing[0]!;
+  const {max_bytes: extent, material_generation_cid: generation} = JSON.parse(payload.request_json);
+  assert.equal(generation, key);
+  const path = join(project, '.actql', 'results', 'stage-' + key.slice(7));
+  const file = await stat(path, {bigint: true});
+  assert(payload.ownership_inode && file.isFile() && file.ino === BigInt(payload.ownership_inode));
+  assert(file.size > 0n && file.size < BigInt(extent), 'rendezvous did not leave a partial payload');
+  return {path, size: file.size, sealed};
 }
 
 async function waitForStoppedChange(db: DatabaseSync, command: ReturnType<typeof stoppedNative>,
@@ -232,13 +307,13 @@ async function physicalResultFiles(project: string, selected?: readonly string[]
 
 // Leave another genuine Run of the very same Program without a public index.
 async function leaveUnpublishedSibling(project: string, database: string, binary: string,
-  runArgs: readonly string[], environment: NodeJS.ProcessEnv) {
+  runArgs: readonly string[], observeNative: Awaited<ReturnType<typeof stagingNative>>) {
   const db = new DatabaseSync(database, {readOnly: true});
   const known = db.prepare("SELECT record_key FROM actql_records WHERE namespace = 'publication_payload'");
   const existing = new Set(known.all().map(row => String(row.record_key)));
-  const sibling = stoppedNative(binary, runArgs, project, environment);
+  const sibling = observeNative(binary, runArgs, true);
   try {
-    const pending = await waitForStoppedSave(db, project, sibling, existing, Date.now() + 120_000, true);
+    const pending = await waitForStagedSave(db, project, sibling, existing, Date.now() + 120_000, true);
     assert(pending.sealed.length > 0);
     assert(sibling.child.kill('SIGKILL'));
     assert.equal((await sibling.completed).signal, 'SIGKILL');
@@ -385,7 +460,8 @@ export async function runNativeSaveCancellationScenario({root, binary, environme
   }
   const retainedFiles = retainedResult ? await physicalResultFiles(project) : undefined;
   const database = join(project, '.actql', 'state', 'client.sqlite3');
-  const sibling = crash ? await leaveUnpublishedSibling(project, database, binary, runArgs, environment) : undefined;
+  const observeNative = await stagingNative(project, environment, root);
+  const sibling = crash ? await leaveUnpublishedSibling(project, database, binary, runArgs, observeNative) : undefined;
   const db = new DatabaseSync(database, {readOnly: true});
   const initial = db.prepare("SELECT record_key FROM actql_records WHERE namespace = 'publication_payload'").all();
   const existing = new Set(initial.map(row => String(row.record_key)));
@@ -394,7 +470,7 @@ export async function runNativeSaveCancellationScenario({root, binary, environme
   const initialRuns = db.prepare("SELECT record_key, revision FROM actql_records WHERE namespace = 'client_runs'").all();
   const initialRunKeys = new Set(initialRuns.map(row => String(row.record_key)));
   const checkpointRow = waiting ? initialRuns[0] : undefined;
-  const original = stoppedNative(binary, runArgs, project, environment);
+  const original = observeNative(binary, runArgs, crash);
   const deadline = Date.now() + 120_000;
   try {
     if (!crash) {
@@ -404,7 +480,7 @@ export async function runNativeSaveCancellationScenario({root, binary, environme
       assert.deepEqual(runRows(db), pending, 'racing CLI admitted a Run before the owning Store was bound');
       assert(original.child.kill('SIGCONT'));
     }
-    const payload = await waitForStoppedSave(db, project, original, existing, deadline, crash);
+    const payload = await waitForStagedSave(db, project, original, existing, deadline, crash);
     const rows = indexes.all().filter(row => !existingIndexes.has(row.record_key));
     assert.equal(rows.length, 1);
     const [index] = rows;
@@ -483,7 +559,11 @@ export async function runNativeSaveCancellationScenario({root, binary, environme
     assert.equal(accepted.state.status, 'running');
     assert.equal(accepted.cancellation_requested, true);
     assert.equal(BigInt(accepted.controlRevision), BigInt(before.controlRevision) + 1n);
-    assert(original.child.kill(crash ? 'SIGKILL' : 'SIGCONT'));
+    if (crash) assert(original.child.kill('SIGKILL'));
+    else {
+      assert(original.child.stdin);
+      original.child.stdin.end('\n');
+    }
     const stopped = await original.completed;
     if (crash) {
       assert.equal(stopped.signal, 'SIGKILL');
@@ -600,4 +680,141 @@ export async function runNativeSaveCancellationScenario({root, binary, environme
     if (original.child.exitCode === null && original.child.signalCode === null) original.child.kill('SIGKILL');
     await original.completed;
   }
+}
+
+// The pipe is open only after the installed binary completed an incomplete
+// kernel advance (or built the actual export bridge). The independent CLI
+// commits cancellation on the regular Local connection before releasing it.
+export async function runNativeFileCurrentnessScenarios({root, binary, environment, run}: {
+  root: string; binary: string; environment: NodeJS.ProcessEnv;
+  run: (args: readonly string[], cwd: string) => Promise<CommandResult>;
+}) {
+  const reports = [];
+  const fixture = await readFile(new URL('./fixtures/native-file-task-boundary.json', import.meta.url), 'utf8');
+  for (const caseName of ['whole-file', 'whole-set', 'export', 'acquisition'] as const) {
+    const project = join(root, 'file-currentness-' + caseName);
+    const init = await run(['init', '--template', 'churn-risk-mock', project], root);
+    assert.equal(init.signal, null, init.stderr);
+    assert.equal(init.code, 0, init.stderr);
+    const program = JSON.parse(fixture);
+    if (caseName === 'export') {
+      // Keep the real two-stage capture/compute route and its Named Result.
+      // The stop cases use the longer chain to expose a kernel yield.
+      program.stages.length = 2;
+      program.results.answer.from.stage = 'main';
+    }
+    // Preserve the admitted file's schema and read policy. The retained
+    // input is a real expanded Project file rather than a fixture driver.
+    const path = join(project, 'mock/data.json');
+    const data = JSON.parse(await readFile(path, 'utf8'));
+    const table = data.snowflake.usage_30d;
+    const count = caseName === 'export' ? table.rows.length : 24;
+    const seed = table.rows;
+    table.rows = Array.from({length: count}, (_, index) => ({
+      ...seed[index % seed.length],
+      account_id: index < seed.length ? seed[index].account_id
+        : 'account-' + '-'.repeat(512) + String(count - index).padStart(3, '0'),
+    }));
+    const file = 'file-currentness.json';
+    if (caseName === 'whole-set') {
+      const second = structuredClone(program.stages[0]);
+      second.id = 'capture_second';
+      second.inputs.records.connector = 'salesforce';
+      second.inputs.records.resource = 'Account';
+      second.steps[0].select = ['id'];
+      second.results.rows.fields = ['id'];
+      const main = program.stages[1];
+      main.inputs.accounts = {result: {stage: second.id, result: 'rows'}};
+      main.steps = [{from: 'records', join: {with: 'accounts', kind: 'inner',
+        on: [{left: 'account_id', right: 'id'}], max_output_rows: count,
+        select: {account_id: 'left.account_id'}}, as: 'matched'},
+      {...main.steps.at(-1), from: 'matched'}];
+      program.stages.splice(1, 0, second);
+    }
+    if (caseName !== 'export') {
+      const main = program.stages.find((stage: {id: string}) => stage.id === 'main');
+      for (const step of main.steps) {
+        if (step.from === 'records') step.from = 'ordered';
+      }
+      main.steps.unshift({from: 'records', sort: [{account_id: 'asc'}], as: 'ordered'});
+    }
+    const source = JSON.stringify(data);
+    await writeFile(path, source);
+    await writeFile(join(project, file), JSON.stringify(program), {mode: 0o600, flag: 'wx'});
+    const {report} = json(await run(['check', file, '--format', 'json', '--json'], project));
+    assert.equal(report.runnable.verdict, 'yes');
+    const database = new DatabaseSync(join(project, '.actql', 'state', 'client.sqlite3'), {readOnly: true});
+    const child = stoppedNative(binary, ['run', file, '--format', 'json', '--json'], project, {
+      ...environment, ACTQL_NATIVE_TIMINGS: '1',
+      ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS: caseName === 'export' ? 'file-export-race'
+        : caseName === 'acquisition' ? 'file-acquisition-race' : 'file-compute-race',
+    }, true);
+    const originalResults = () => database.prepare(
+      "SELECT namespace FROM actql_records WHERE namespace IN ('client_cancellable_save','publication_payload','public_index')",
+    ).all();
+    try {
+      const phase = {['whole-file']: 'ACTQL_NATIVE_WHOLE_FILE_COMPUTE', ['whole-set']: 'ACTQL_NATIVE_WHOLE_SET_COMPUTE',
+        export: 'ACTQL_NATIVE_FILE_EXPORT_BUILT', acquisition: 'ACTQL_NATIVE_FILE_ACQUISITION_PROGRESS'}[caseName];
+      const deadline = Date.now() + 30_000;
+      while (child.child.exitCode === null && child.child.signalCode === null &&
+          !child.stderrText().includes(phase + '\n') && Date.now() < deadline) await pause(2);
+      assert(child.stderrText().includes(phase + '\n'), child.stderrText() || 'Physical File Work did not reach ' + phase);
+      assert.equal(child.child.exitCode, null);
+      assert.deepEqual(originalResults(), []);
+      const runs = database.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").all();
+      assert.equal(runs.length, 1);
+      assert.equal(JSON.parse(Buffer.from(asBody(runs[0]!.body)).toString()).physical_start_claimed, true);
+      const indexes = database.prepare("SELECT body FROM actql_records WHERE namespace = 'client_run_id_index'").all();
+      assert.equal(indexes.length, 1);
+      const submission = 'original-submission.json', reference = 'original-run.json';
+      await writeFile(join(project, submission), asBody(indexes[0]!.body), {mode: 0o600, flag: 'wx'});
+      const command = (args: string[]) => run(['--mode', 'local', ...args], project);
+      const original = json(await command(['lookup-submission', '--submission-ref-file', submission])) as Lookup;
+      await writeFile(join(project, reference), JSON.stringify(original.ref), {mode: 0o600, flag: 'wx'});
+      const selector = ['--submission-ref-file', submission, '--ref-file', reference];
+      const requestedAt = performance.now();
+      const cancel = json(await command(['cancel', ...selector, '--expected-revision', original.controlRevision,
+        '--cancel-id', 'cancel-file-original', '--operation-attempt-id', 'cancel-file-original-attempt']));
+      assert.equal(cancel.action, 'accepted');
+      assert.deepEqual(cancel.ref, original.ref);
+      assert.equal(child.child.exitCode, null, 'Cancellation acceptance precedes the Work acknowledgement');
+      const acceptedAt = performance.now();
+      const ack = caseName === 'export' ? 'ACTQL_NATIVE_FILE_EXPORT_CLOSED' : 'ACTQL_NATIVE_FILE_STOP_ACK';
+      let acknowledgedAt: number | undefined;
+      child.child.stderr!.on('data', () => {
+        if (acknowledgedAt === undefined && child.stderrText().includes(ack + '\n')) {
+          acknowledgedAt = performance.now();
+        }
+      });
+      child.child.stdin!.end('\n');
+      const stopped = await Promise.race([child.completed, pause(30_000, undefined, {ref: false}).then(() => {
+        assert.fail('Physical File Work did not close: ' + child.stderrText());
+      })]);
+      assert.equal(stopped.signal, null, stopped.stderr);
+      assert.equal(stopped.code, 1, JSON.stringify({stdout: stopped.stdout, stderr: stopped.stderr}));
+      assert.equal(stopped.stdout, '');
+      assert.doesNotMatch(stopped.stderr, /CleanupPending|CleanupFailed/u);
+      if (caseName === 'acquisition') {
+        assert.match(stopped.stderr, /LocalOriginalSourceWorkUnavailable:original-operation/u);
+      } else if (caseName !== 'export') {
+        assert.match(stopped.stderr, /LocalOriginalSourceWorkUnavailable:(?:original-operation|compute-fenced)/u);
+      }
+      assert.equal(stopped.stderr.split('\n').filter(line => line === ack).length, 1, stopped.stderr);
+      assert(acknowledgedAt !== undefined, stopped.stderr);
+      const pending = json(await command(['status', ...selector, '--json']));
+      assert.equal(pending.cancellation_requested, true);
+      assert.deepEqual(originalResults(), [], 'The revoked execution did not enter the Save or publish a Result');
+      assert.deepEqual(await readFile(path, 'utf8'), source);
+      const report = {caseName, sourceRows: count, sourceBytes: Buffer.byteLength(source), stoppedAndReturned: true,
+        requestToAcknowledgedCloseMs: acknowledgedAt - requestedAt, acceptedToAcknowledgedCloseMs: acknowledgedAt - acceptedAt,
+        saved: false};
+      console.log('ACTQL_NATIVE_FILE_CURRENTNESS ' + JSON.stringify(report));
+      reports.push(report);
+    } finally {
+      database.close();
+      if (child.child.exitCode === null && child.child.signalCode === null) child.child.kill('SIGKILL');
+      await child.completed;
+    }
+  }
+  return reports;
 }

@@ -16,6 +16,7 @@ import {journalDirectoryEntries, snapshotJournalConfiguration, syncDirectory} fr
 import {originalClientRequestJournalFacility} from './client-request-journal-facility.mjs';
 import {createJournalPrimaryConnection, fail} from './client-request-journal-sql.mjs';
 import {bindNodeSubmissionEpochCustody, installNodeSubmissionEpochIssuer} from './client-submission-epoch-store.mjs';
+import {bindCombinedKeyedSourceJournal} from './combined-keyed-source-journal.mjs';
 import {originalNodeJournalAdoption, selectNodeValuesInstalledPolicy,
   type NodeValuesInstalledPolicy, type NodeValuesPolicyFiles, type SelectedNodeJournalAdoption,
   type SelectedNodeJournalInstallation} from './client-values-journal-adoption.mjs';
@@ -38,6 +39,7 @@ export type NodeValuesJournal = Readonly<{
   store: ReturnType<OpenStore>;
   facts: NodeJournalFactStore<ReadRows, Rows>;
   scopedFacts: ScopedFacts;
+  bindKeyedSourceJournal(maxBytes: bigint): ReturnType<typeof bindCombinedKeyedSourceJournal>;
   epoch: ReturnType<typeof bindNodeSubmissionEpochCustody>;
   submissionLimits: Readonly<{maxRecords: number; maxRetainedIntentBytes: bigint}>;
   close(): undefined;
@@ -224,6 +226,7 @@ export function openNodeValuesJournal(original: OriginalState,
     physical.assertCurrent();
     const publisher = Object.freeze({installation: adoption.installation, policy});
     return Object.freeze({store, facts, scopedFacts, epoch, close,
+      bindKeyedSourceJournal: (maxBytes: bigint) => bindCombinedKeyedSourceJournal(scopedFacts, moon, maxBytes),
       databaseClosed: () => primary === undefined,
       observePhysical() {
         physical.assertCurrent();

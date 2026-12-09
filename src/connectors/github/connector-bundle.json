@@ -20,6 +20,7 @@
     "moonbitPackage": "read",
     "node": {
       "profileVersion": "actql-installed-github-source/0.1",
+      "effectCapture": "row",
       "module": "adapters/connectors/github/host/installed-github-source.mjs",
       "exports": {
         "check": "checkInstalledGitHubSourceProfile",
