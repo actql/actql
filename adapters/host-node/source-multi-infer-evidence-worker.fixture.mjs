@@ -439,16 +439,20 @@ try {
   }
   const subject = {runDefinitionCid: run.ref.runDefinitionCid, authorityScopeCid: run.ref.authorityScopeCid};
 
+  const retryingCleanup = phase === 'resume-cleanup-retry';
+  if (retryingCleanup) assert.equal(captureScopes.length, 0, 'retrying cleanup must not capture Evidence again');
   const manifests = [];
   for (const target of ['first_assessment', 'second_assessment']) {
     const receipt = await sink.lookup(subject, target);
     assert.equal(receipt.manifest.status, 'complete');
     assert.equal(receipt.manifest.items.length, 2);
-    const scopes = captureScopes.filter(scope => scope.target === target && scope.subject.runDefinitionCid === subject.runDefinitionCid);
-    assert.equal(scopes.length, 1);
-    assert.equal(scopes[0].maxCalls, 2);
-    assert.deepEqual(scopes[0].calls.map(call => call.modelCallSlotCid),
-      receipt.manifest.items.map(item => item.modelCallSlotCid));
+    if (!retryingCleanup) {
+      const scopes = captureScopes.filter(scope => scope.target === target && scope.subject.runDefinitionCid === subject.runDefinitionCid);
+      assert.equal(scopes.length, 1);
+      assert.equal(scopes[0].maxCalls, 2);
+      assert.deepEqual(scopes[0].calls.map(call => call.modelCallSlotCid),
+        receipt.manifest.items.map(item => item.modelCallSlotCid));
+    }
     manifests.push(receipt);
   }
   assert.equal(sink.pendingBytes(), 0);
