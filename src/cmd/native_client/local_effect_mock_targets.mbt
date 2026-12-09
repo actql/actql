@@ -186,7 +186,18 @@ fn LocalNativeMockEffectPlan::observe_mock_effect_targets_in_original_request(
     stop("LocalOriginalEffectTargetsUnavailable")
   }
   let policy = @run_host.client_standard_effect_computation_limits()
-  for index, entry in proposals.members {
+  fn authorize_member(
+    index : Int32,
+    entry : LocalNativeMockEffectProposalMember,
+    read : (
+      (
+        LocalProjectMockWriteInstallation,
+        LocalProjectMockRowBinding,
+        Bool,
+        Bool,
+      ),
+    ) -> Unit raise ClientStop,
+  ) -> Unit raise ClientStop {
     let header = @syntax.effect_header_at(headers, index).unwrap()
     // The retained Result's liveness follows the original Source backing.
     // Check that borrow in its Request before returning to the Read for
@@ -230,15 +241,28 @@ fn LocalNativeMockEffectPlan::observe_mock_effect_targets_in_original_request(
     if descriptor.2 == "create" {
       // The checked CREATE proposal carries values; only approval may
       // enter the file child that tests key absence under its write lock.
-      continue
+      return
     }
     if entry.rows.is_empty() {
-      continue
+      return
     }
     require_target_read(
       installation._retained_source._retained_connection,
       binding.view.resource,
     )
+    read((installation, binding, deleting, upserting))
+  }
+  fn observe_rows(
+    index : Int32,
+    entry : LocalNativeMockEffectProposalMember,
+    target : (
+      LocalProjectMockWriteInstallation,
+      LocalProjectMockRowBinding,
+      Bool,
+      Bool,
+    ),
+  ) -> Unit raise ClientStop {
+    let (installation, binding, deleting, upserting) = target
     for row_index, proposal in entry.rows {
       if row_index > 0 {
         require_progress()
@@ -586,5 +610,13 @@ fn LocalNativeMockEffectPlan::observe_mock_effect_targets_in_original_request(
         .native_effect_proposal_with_cause(report_proposal)
       })
     }
+  }
+  for index in 0..<proposals.members.length() {
+    @effect.read_effect_target_member(
+      index,
+      fn(entry, read) raise ClientStop { authorize_member(index, entry, read) },
+      i => proposals.members[i],
+      fn(entry, target) raise ClientStop { observe_rows(index, entry, target) },
+    )
   }
 }

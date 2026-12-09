@@ -457,6 +457,8 @@ for (const [reopening, name] of debugCases) test(name, async t => {
     submissionRef: client.newSubmission({nonce: 'interactive-normal-original'})});
   assert.notDeepEqual(normal.ref, run.ref);
   assert.equal((await normal.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+  assert.deepEqual(await normal.lookupControlOperation({...accepted.receipt.operation_ref, run_ref: normal.ref}),
+    {state: 'unknown', reason: 'control_operation_unobserved'});
   assert.deepEqual(await normal.result('main').all(), [{n: 2}]);
   const normalPlan = (await normal.plan()).plan_view;
   const normalStep = normalPlan.logical_map.steps.find(step => step.ports.some(port =>

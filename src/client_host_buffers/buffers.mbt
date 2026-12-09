@@ -201,33 +201,6 @@ pub fn open_pool_on_imported_vm_capacity(
 }
 
 ///|
-/// Same original platform VM reservation. Copy leases remain independently
-/// charged on the existing Root; this view supplies no native arena or child.
-pub fn open_pool_on_platform_vm_capacity(
-  original : @resources.PlatformVMCapacity,
-  ledger : @resources.Ledger,
-  capacity : @resources.SharedCapacity,
-  total_bytes : Int64,
-  max_slots : Int32,
-  max_wire_bytes : Int32,
-) -> Result[BufferPool, BufferIssue] {
-  match @resources.require_platform_vm_capacity(original, ledger, capacity) {
-    Ok(_) => ()
-    Err(@resources.ForeignOriginal) => return Err(ForeignOwner)
-    Err(@resources.Resource(issue)) => return Err(Resource(issue))
-    Err(_) => return Err(Resource(@resources.ChildFundingUnavailable))
-  }
-  open_pool_on_vm_capacity(
-    ledger,
-    capacity,
-    total_bytes,
-    max_slots,
-    max_wire_bytes,
-    platform_vm=Some(original),
-  )
-}
-
-///|
 fn pool_uses_vm_capacity(pool : BufferPool) -> Bool {
   match pool.backing {
     OwnedCapacity => false
@@ -631,21 +604,6 @@ pub fn filled_raw_input_available(
   slot.parser_working is None &&
   slot.parser_preflight is None &&
   slot.parser is None
-}
-
-///|
-/// Copy the raw wire once. The input funds this mutable/immutable overlap.
-/// The caller funds its typed field allocations for their own lifetime.
-pub fn snapshot_filled_raw_input(
-  pool : BufferPool,
-  slot : BufferSlot,
-  max_bytes : Int32,
-) -> Bytes? {
-  if filled_raw_input_available(pool, slot, max_bytes) {
-    Some(Bytes::from_array(slot.bytes))
-  } else {
-    None
-  }
 }
 
 ///|

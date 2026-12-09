@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
-import {chmod, mkdtemp, readdir, readFile, writeFile, rename, rm, stat, symlink} from 'node:fs/promises';
+import test, {type TestContext} from 'node:test';
+import {chmod, mkdir, mkdtemp, readdir, readFile, writeFile, rename, rm, stat, symlink} from 'node:fs/promises';
+import {writeFileSync} from 'node:fs';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {ClientError, getSubmissionAttempt} from '../../packages/sdk/index.mjs';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
 import {openNodeEvidenceKey} from './local-continuation-evidence.mjs';
 import {createHostObservationConnection} from '../host-common/observation.mjs';
@@ -15,7 +17,7 @@ import {initializeOrdinaryMockAccount} from './ordinary-mock-account.mjs';
 import {createAccountConstruction} from './account-construction.mjs';
 import {openHostInitializationPreparation, closeHostInitializationPreparation}
   from '../local-node/request-preparation-adapter.mjs';
-import {canonicalJson} from './local-account-config.mjs';
+import {canonicalJson, observeInstalledAccountBinding} from './local-account-config.mjs';
 import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import {localSqliteCombinedFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
@@ -88,6 +90,10 @@ test('ordinary actual Host SELECT all close reopen and independent instances wit
       publishing = false;
     }
     assert.deepEqual(await saved.result('answer').all(), [{id: 1}]);
+    const observations = await saved.observeOwners();
+    assert.deepEqual(observations.ref, saved.ref);
+    assert.equal(observations.owners[0]?.kind, 'observed');
+    assert.equal(observations.owners[0]?.owner, 'run');
     await assert.rejects(saved.result('answer').describe({maxNodes: 5}), {code: 'ResultDescriptionTooLarge'});
     const peer = new DatabaseSync(join(directory, 'a', 'state', 'client.sqlite3'));
     writeBeforeClock = peer;
@@ -316,7 +322,7 @@ test('ordinary combined Journal retries a pending Publisher return before retiri
   const {publisher} = await journal.openCanonicalValuesInstallation({
     directory: join(root, 'publication'), capacityBytes: 1024 * 1024, maxObjects: 16,
     maxObjectBytes: 4096, maxContractNodes: 4096, maxContractDepth: 64,
-  }, {moon: accountMoon, principal: 'ordinary-test', observedAt: '2026-10-13T00:00:04.000Z',
+  }, {profile: 'standard', moon: accountMoon, principal: 'ordinary-test', observedAt: '2026-10-13T00:00:04.000Z',
     subjects: {controlConnection: 'actql-remote-host', configuredConnections: [], modelTasks: []}});
   const release = Promise.withResolvers<void>(), entered = Promise.withResolvers<void>();
   const name = 'fixture-content', bytes = Buffer.from('test result');
@@ -341,6 +347,499 @@ test('ordinary combined Journal retries a pending Publisher return before retiri
     assert.equal((await journal.close()).pending, false);
   }
   assert.deepEqual(reader.status(), {pending: false});
+});
+
+test('ordinary configured Account adoption reopens its combined Journal and rejects foreign or changed originals', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'actql-configured-account-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const newJournal = () => prepareOrdinaryHostJournal({host: {}, installation: {root}, generation: {}});
+  const accountMoon = moon as unknown as Parameters<ReturnType<typeof newJournal>['openCanonicalValuesInstallation']>[1]['moon'] & {
+    clientAuthorizeNodeLocalSubmission(policy: object, account: object, realization: string): boolean;
+  };
+  const principal = 'configured-owner', connection = 'configured-site';
+  const wire = (accountId: string, allowRead = false) => canonicalJson({
+    version: 'actql-execution-account-config/0.1', account_id: accountId,
+    entries: allowRead ? [{
+      entry_id: 'read-result', outcome: 'allow', principal: {any_of: [principal]},
+      connection: {any_of: [connection]}, resource: {any_of: ['result/answer']},
+      operation: {any_of: ['read']}, exclusions: [],
+    }, {
+      entry_id: 'submit', outcome: 'allow', principal: {any_of: [principal]},
+      connection: {any_of: [connection]}, resource: {any_of: ['source-free-values']},
+      operation: {any_of: ['write']}, exclusions: [],
+    }] : [],
+  });
+  const initial = wire('installed-account') + ' '.repeat(65536);
+  const options = {directory: join(root, 'publication'), capacityBytes: 1024 * 1024,
+    maxObjects: 16, maxObjectBytes: 4096, maxContractNodes: 4096, maxContractDepth: 64};
+  async function open(owner: ReturnType<typeof newJournal>,
+    configuration: {accountConfiguration?: string; accountConfig?: string}, siteKey = connection, observedPrincipal = principal) {
+    const authorization = {...configuration, siteKey};
+    return owner.openCanonicalValuesInstallation(options, {profile: 'configured', moon: accountMoon,
+      principal: observedPrincipal, observedAt: '2026-10-13T00:00:04.000Z', authorization});
+  }
+  const allowsSubmit = (opened: Awaited<ReturnType<typeof open>>) => {
+    const policy = opened.journal.publisherInstallation(moon).policy;
+    const account = observeInstalledAccountBinding(accountMoon, opened.authorization);
+    assert(policy && account);
+    return accountMoon.clientAuthorizeNodeLocalSubmission(policy.original, account.account, 'source-free-values');
+  };
+  const originalRefused = (code: string) => (cause: unknown) => {
+    const failure = describeFailure(cause);
+    assert.equal(failure?.code, 'InstalledHostJournalCleanupPending');
+    assert.equal(failure?.cause?.code, code);
+    return true;
+  };
+  const first = newJournal();
+  let scope: string;
+  try {
+    assert.equal(await first.prepareCanonicalRoot(), 'fresh');
+    const opened = await open(first, {accountConfiguration: initial});
+    scope = opened.authorityScopeCid;
+    assert.equal(opened.connection, connection);
+    assert.equal(allowsSubmit(opened), false);
+    assert.equal(await readFile(join(root, 'source', 'account.json'), 'utf8'), initial);
+    assert((await stat(join(root, 'state', 'client.sqlite3'))).isFile());
+    await assert.rejects(first.openRequestJournal(join(root, 'requests'), {}), /ForeignInstalledHostJournal/);
+    await assert.rejects(stat(join(root, 'requests')), {code: 'ENOENT'});
+    await assert.rejects(stat(join(root, 'publication', 'delivery-attempts.sqlite3')), {code: 'ENOENT'});
+    await assert.rejects(stat(join(root, 'account', 'account.json')), {code: 'ENOENT'});
+  } finally {assert.equal((await first.close()).pending, false);}
+
+  const legacy = newJournal();
+  try {
+    await assert.rejects(legacy.admitRootFormat(root), {code: 'LegacyHostRootFormat'});
+  } finally {assert.equal((await legacy.close()).pending, false);}
+
+  const retained = newJournal();
+  try {
+    assert.equal(await retained.prepareCanonicalRoot(), 'retained');
+    const live = wire('installed-account', true);
+    const reopened = await open(retained, {accountConfiguration: live});
+    assert.equal(reopened.authorityScopeCid, scope);
+    assert.equal(reopened.authorization.accountConfiguration, live);
+    assert.equal(allowsSubmit(reopened), true);
+    assert.equal(await readFile(join(root, 'source', 'account.json'), 'utf8'), initial);
+  } finally {assert.equal((await retained.close()).pending, false);}
+
+  for (const [account, site, caller] of [[wire('different-account', true), connection, principal],
+    [initial, 'different-site', principal], [initial, connection, 'different-principal']] as const) {
+    const foreign = newJournal();
+    try {
+      await assert.rejects(open(foreign, {accountConfiguration: account}, site, caller), originalRefused('MoonBitHostFailure'));
+    } finally {assert.equal((await foreign.close()).pending, false);}
+  }
+  for (const [configuration, code] of [[{}, 'LocalAccountJournalOriginalUnavailable'],
+    [{accountConfig: join(root, 'missing-account.json')}, 'LocalAccountJournalOriginalUnavailable'],
+    [{accountConfiguration: '{'}, 'MoonBitHostFailure'],
+    [{accountConfiguration: initial.padEnd(1_000_001)}, 'LocalAccountJournalOriginalUnavailable']] as const) {
+    const invalid = newJournal();
+    try {
+      await assert.rejects(open(invalid, configuration), {code});
+    } finally {assert.equal((await invalid.close()).pending, false);}
+  }
+  for (const [name, code] of [['sdk-read.json', 'MoonBitHostFailure'],
+    ['account.json', 'LocalAccountJournalOriginalChanged']] as const) {
+    const path = join(root, 'source', name);
+    const original = await readFile(path, 'utf8');
+    const changed = newJournal();
+    try {
+      await writeFile(path, original + ' ');
+      await assert.rejects(open(changed, {accountConfiguration: initial}), originalRefused(code));
+    } finally {
+      assert.equal((await changed.close()).pending, false);
+      await writeFile(path, original);
+    }
+  }
+});
+
+async function configuredLocal(t: TestContext) {
+  const root = await mkdtemp(join(tmpdir(), 'actql-configured-local-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const accountConfig = join(root, 'account.json');
+  const directory = join(root, 'state');
+  const siteKey = 'configured-local-site';
+  const subject = {principal: {any_of: [userInfo().username]}, connection: {any_of: [siteKey]}, exclusions: []};
+  const writeAccount = (read: 'allow' | 'deny', execute: 'allow' | 'deny' = 'allow', run: 'allow' | 'deny' = 'allow') =>
+    writeFile(accountConfig, canonicalJson({
+    version: 'actql-execution-account-config/0.1', account_id: 'configured-local', entries: [
+      {...subject, entry_id: 'execute', outcome: execute, resource: {any_of: ['source-free-values']}, operation: {any_of: ['write']}},
+      {...subject, entry_id: 'read-output', outcome: read, resource: {any_of: ['result/answer']}, operation: {any_of: ['read']}},
+      {...subject, entry_id: 'run', outcome: run, resource: {any_of: ['run']}, operation: {any_of: ['read']}},
+    ],
+  }), {mode: 0o600});
+  await writeAccount('allow');
+  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {
+    directory, authorization: {accountConfig, siteKey},
+  }});
+  return {accountConfig, directory, open, writeAccount};
+}
+
+function valuesSubmittedRows(database: DatabaseSync) {
+  const statement = database.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = ?");
+  return ['client_submitted_intents', 'client_runs', 'client_request_lookup_deadlines']
+    .map(namespace => statement.get(namespace)?.count);
+}
+
+function valuesPhysicalClaims(database: DatabaseSync) {
+  return database.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'client_runs' " +
+    "AND json_extract(CAST(body AS TEXT), '$.physical_start_claimed') = 1").get()?.count;
+}
+
+test('ordinary configured Local submits the same Values Run only once for two concurrent invocations', async t => {
+  const {directory, open} = await configuredLocal(t);
+  const client = await open();
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const submissionRef = client.newSubmission({nonce: 'concurrent-original'});
+  const query = 'SELECT 19 AS id |> RESULT answer;';
+  try {
+    const first = client.startSource(query, {format: 'aql', submissionRef, attemptId: 'first-owner'});
+    const second = client.startSource(query, {format: 'aql', submissionRef, attemptId: 'concurrent-owner'});
+    const attempts = await Promise.allSettled([first, second]);
+    const accepted = attempts.find(entry => entry.status === 'fulfilled' &&
+      getSubmissionAttempt(entry.value)?.kind === 'recorded');
+    assert(accepted?.status === 'fulfilled');
+    const original = accepted.value;
+    const repeated = attempts[0] === accepted ? attempts[1] : attempts[0];
+    if (repeated.status === 'fulfilled') {
+      assert.equal(getSubmissionAttempt(repeated.value)?.kind, 'already_satisfied');
+      assert.deepEqual(repeated.value.ref, original.ref);
+    } else {
+      assert.equal(repeated.reason.code, 'SubmissionPreparing');
+      const attempt = getSubmissionAttempt(repeated.reason);
+      assert.equal(attempt?.kind, 'recorded');
+      assert.deepEqual(attempt.outcome.submissionRef, submissionRef);
+    }
+    assert.equal((await original.wait()).status, 'succeeded');
+    assert.deepEqual(await original.result('answer').all(), [{id: 19}]);
+    const observed = await client.lookupSubmission(submissionRef);
+    assert.equal(observed.kind, 'ready');
+    assert.deepEqual(observed.admission.ref, original.ref);
+    await assert.rejects(client.startSource('SELECT 20 AS id |> RESULT answer;',
+      {format: 'aql', submissionRef, attemptId: 'changed-intent'}), error => {
+      assert(error instanceof ClientError);
+      assert.equal(error.code, 'SubmissionConflict');
+      const attempt = getSubmissionAttempt(error);
+      assert.equal(attempt?.kind, 'conflict');
+      assert.equal(attempt.reason, 'intent');
+      return true;
+    });
+  } finally {await client.close();}
+  const database = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+  try {
+    assert.deepEqual(valuesSubmittedRows(database), [1, 1, 1]);
+    assert.equal(valuesPhysicalClaims(database), 1);
+  } finally {database.close();}
+});
+
+for (const fault of ['lost admission COMMIT reply', 'authority revoked after admission COMMIT'] as const) {
+  test(`ordinary configured Local Values submission observes ${fault}`, async t => {
+    const {accountConfig, directory, open} = await configuredLocal(t);
+    const allowed = await readFile(accountConfig, 'utf8');
+    const account = JSON.parse(allowed);
+    const denied = canonicalJson({...account, entries: account.entries.filter(
+      (entry: {entry_id: string}) => entry.entry_id !== 'execute')});
+    const exec = DatabaseSync.prototype.exec;
+    let submitting = false, injected = false, journalCommits = 0;
+    const commits: unknown[][] = [];
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const journalPath = join(directory, stateDirectory, journalDatabaseFile);
+    t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+      const result = exec.call(this, sql);
+      if (!submitting || sql !== 'COMMIT') return result;
+      const actualPath = this.prepare("SELECT file FROM pragma_database_list WHERE name = 'main'").get()?.file;
+      if (actualPath !== journalPath) return result;
+      journalCommits++;
+      const rows = valuesSubmittedRows(this);
+      if (commits.length === 0 || rows.some((count, i) => count !== commits.at(-1)![i])) commits.push(rows);
+      if (rows[1] !== 1 || injected) return result;
+      injected = true;
+      if (fault === 'lost admission COMMIT reply') throw new Error('lost original Values admission COMMIT reply');
+      writeFileSync(accountConfig, denied);
+      return result;
+    });
+    const client = await open();
+    const submissionRef = client.newSubmission({nonce: 'first-write-original'});
+    try {
+      submitting = true;
+      const attempt = client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql', submissionRef,
+        attemptId: 'admission-boundary'});
+      if (fault === 'lost admission COMMIT reply') {
+        const run = await attempt.catch(error => {
+          t.diagnostic(JSON.stringify({failure: describeFailure(error), injected, commits}));
+          throw error;
+        });
+        assert.equal(getSubmissionAttempt(run)?.kind, 'recorded');
+        assert.equal((await run.wait()).status, 'succeeded');
+        assert.deepEqual(await run.result('answer').all(), [{id: 19}]);
+        const observed = await client.lookupSubmission(submissionRef);
+        assert.equal(observed.kind, 'ready');
+        assert.deepEqual(observed.admission.ref, run.ref);
+      } else {
+        await assert.rejects(attempt, error => {
+          assert(error instanceof ClientError);
+          assert.equal(error.code, 'SubmissionUnknown');
+          assert.equal(describeFailure(error.cause)?.code, 'ClientRequestLookupDenied');
+          return true;
+        });
+      }
+      assert.equal(injected, true);
+      assert.deepEqual(commits, fault === 'lost admission COMMIT reply'
+        ? [[0, 0, 0], [1, 0, 0], [1, 1, 0], [1, 1, 1]]
+        : [[0, 0, 0], [1, 0, 0], [1, 1, 0]]);
+      t.diagnostic(JSON.stringify({fault, journalCommits, commits}));
+    } finally {
+      submitting = false;
+      await writeFile(accountConfig, allowed);
+      await client.close();
+    }
+    const database = new DatabaseSync(journalPath, {readOnly: true});
+    try {
+      assert.deepEqual(valuesSubmittedRows(database), fault === 'lost admission COMMIT reply' ? [1, 1, 1] : [1, 1, 0]);
+      assert.equal(valuesPhysicalClaims(database), fault === 'lost admission COMMIT reply' ? 1 : 0);
+    } finally {database.close();}
+  });
+}
+
+test('ordinary configured Local can save and reopen a Run after first startup refuses its Account', async t => {
+  const {accountConfig, directory, open, writeAccount} = await configuredLocal(t);
+  await mkdir(directory);
+  await writeFile(accountConfig, '{}');
+  await assert.rejects(open(), {code: 'MoonBitHostFailure'});
+  const entriesAfterRefusal = await readdir(directory);
+
+  await writeAccount('allow');
+  const client = await open();
+  let ref;
+  try {
+    const execution = await client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+    await execution.wait();
+    ref = structuredClone(execution.ref);
+  } finally {await client.close();}
+
+  const reopened = await open();
+  try {
+    const saved = await reopened.attach(ref);
+    assert.deepEqual(saved.ref, ref);
+    assert.deepEqual(await saved.result('answer').all(), [{id: 19}]);
+  } finally {await reopened.close();}
+  assert(!entriesAfterRefusal.includes('state'));
+});
+
+test('ordinary configured Local retains explanation views and denies both lookups before reading after run/read is revoked', async t => {
+  const {directory, open, writeAccount} = await configuredLocal(t);
+  // Count real SQLite statements, including those already prepared.
+  const probe = new DatabaseSync(':memory:');
+  const statement = Object.getPrototypeOf(probe.prepare('SELECT 1'));
+  probe.close();
+  let reads = 0;
+  for (const name of ['get', 'all', 'iterate'] as const) {
+    const execute = statement[name];
+    t.mock.method(statement, name, function(this: {sourceSQL: string}, ...args: unknown[]) {
+      if (/\bactql_records\b/i.test(this.sourceSQL)) reads++;
+      return execute.apply(this, args);
+    });
+  }
+  const first = await open();
+  const submissionRef = first.newSubmission({nonce: 'explanation-restart'});
+  let ref, original;
+  try {
+    const run = await first.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql', submissionRef});
+    assert.equal((await run.wait()).status, 'succeeded');
+    ref = run.ref;
+    original = await run.explain();
+    assert.equal(original.explanation.state, 'projected');
+  } finally {await first.close();}
+
+  const db = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+  let requestId: string;
+  try {
+    const row = db.prepare("SELECT record_key FROM actql_records WHERE namespace = 'client_submitted_intents'").get();
+    assert.equal(typeof row?.record_key, 'string');
+    requestId = row!.record_key as string;
+  } finally {db.close();}
+
+  const client = await open();
+  try {
+    const saved = await client.attach(ref);
+    assert.deepEqual(await saved.explain(), original);
+    const observations = await saved.observeOwners();
+    assert.deepEqual(observations.ref, ref);
+    assert.equal(observations.owners[0]?.kind, 'observed');
+    assert.deepEqual((await saved.explainContext()).explanation, {state: 'not_projected', reason: 'not_retained'});
+    assert.equal((await client.lookupRequest(requestId)).kind, 'found');
+    assert.equal((await client.lookupSubmission(submissionRef)).kind, 'ready');
+    await assert.rejects(client.attach({...ref, authorityScopeCid: 'sha256:' + '0'.repeat(64)}),
+      {code: 'ClientConnectionDenied'});
+
+    reads = 0;
+    await writeAccount('allow', 'allow', 'deny');
+    await assert.rejects(client.attach(ref), {code: 'ClientRunAttachDenied'});
+    await assert.rejects(saved.observeOwners(), {code: 'RunObservationAccessDenied'});
+    await assert.rejects(client.lookupRequest(requestId), {code: 'ClientConnectionDenied'});
+    await assert.rejects(client.lookupSubmission(submissionRef), {code: 'ClientConnectionDenied'});
+    assert.equal(reads, 0);
+    await writeAccount('allow');
+    assert.equal((await client.lookupRequest(requestId)).kind, 'found');
+    assert(reads > 0);
+  } finally {await client.close();}
+});
+
+test('ordinary configured Local opens and reopens an Account larger than the unfunded read limit', async t => {
+  const {accountConfig, directory, open} = await configuredLocal(t);
+  const account = ' '.repeat(1_000_001) + await readFile(accountConfig, 'utf8');
+  await writeFile(accountConfig, account);
+  const first = await open();
+  let ref;
+  try {
+    const run = await first.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+    assert.equal((await run.wait()).status, 'succeeded');
+    ref = run.ref;
+  } finally {await first.close();}
+  assert.equal(await readFile(join(directory, 'source', 'account.json'), 'utf8'), account);
+  const reopened = await open();
+  try {
+    assert.deepEqual(await (await reopened.attach(ref)).result('answer').all(), [{id: 19}]);
+  } finally {await reopened.close();}
+});
+
+test('ordinary configured Local resumes initial setup after the empty State directory was created', async t => {
+  const {directory, open} = await configuredLocal(t);
+  const state = join(directory, localSqliteCombinedFormat.storeLocation.stateDirectory);
+  const interrupted = prepareOrdinaryHostJournal({host: {}, installation: {root: directory}, generation: {}});
+  try {
+    assert.equal(await interrupted.prepareCanonicalRoot(), 'fresh');
+    await mkdir(state, {mode: 0o700});
+  } finally {assert.equal((await interrupted.close()).pending, false);}
+  const original = await stat(state, {bigint: true});
+  const client = await open();
+  let ref;
+  try {
+    const run = await client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+    assert.equal((await run.wait()).status, 'succeeded');
+    ref = structuredClone(run.ref);
+  } finally {await client.close();}
+  const resumed = await stat(state, {bigint: true});
+  assert.deepEqual([resumed.dev, resumed.ino], [original.dev, original.ino]);
+  const reopened = await open();
+  try {
+    assert.deepEqual(await (await reopened.attach(ref)).result('answer').all(), [{id: 19}]);
+  } finally {await reopened.close();}
+});
+
+test('ordinary configured Local refuses a standard root with a matching Account id and connection', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'actql-standard-root-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const options = {mode: 'local', owner: 'local'} as const;
+  const standard = await connectEmbeddedLocal({...options, installation: {directory: root}});
+  await standard.close();
+  const {bootstrap, ...account} = JSON.parse(await readFile(join(root, 'source', 'account.json'), 'utf8'));
+  assert.ok(bootstrap);
+  const {connection: siteKey} = JSON.parse(await readFile(join(root, 'source', 'sdk-read.json'), 'utf8'));
+  await assert.rejects(connectEmbeddedLocal({...options, installation: {directory: root,
+    authorization: {accountConfiguration: canonicalJson(account), siteKey}}}), error => {
+    const failure = describeFailure(error);
+    assert.equal(failure?.code, 'InstalledHostJournalCleanupPending');
+    assert.equal(failure?.cause?.code, 'MoonBitHostFailure');
+    return true;
+  });
+  const reopened = await connectEmbeddedLocal({...options, installation: {directory: root}});
+  await reopened.close();
+});
+
+test('ordinary configured Local refuses changed Account bytes while the Host is open', async t => {
+  const {open, writeAccount} = await configuredLocal(t);
+  const first = await open();
+  try {
+    await writeAccount('deny');
+    await assert.rejects(open(), {name: 'TypeError', message: 'InstalledHostConfigurationMismatch'});
+  } finally {await first.close();}
+});
+
+test('ordinary configured Local uses changed permissions to read an already saved Result', async t => {
+  const {directory, open, writeAccount} = await configuredLocal(t);
+  const database = join(directory, 'state', 'client.sqlite3');
+  const first = await open();
+  let ref;
+  try {
+    const execution = await first.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+    await execution.wait();
+    ref = structuredClone(execution.ref);
+    assert.deepEqual(await execution.result('answer').all(), [{id: 19}]);
+  } finally {await first.close();}
+  const original = await stat(database, {bigint: true});
+
+  await writeAccount('deny');
+  const reopened = await open();
+  try {
+    const retained = await stat(database, {bigint: true});
+    assert.deepEqual([retained.dev, retained.ino], [original.dev, original.ino]);
+    const saved = await reopened.attach(ref);
+    await assert.rejects(saved.result('answer').describe(), {code: 'ResultAccessDenied'});
+    await assert.rejects(saved.result('answer').all(), {code: 'ResultAccessDenied'});
+  } finally {await reopened.close();}
+
+  await writeAccount('allow');
+  const restored = await open();
+  try {
+    const saved = await restored.attach(ref);
+    assert.deepEqual(await saved.result('answer').all(), [{id: 19}]);
+  } finally {await restored.close();}
+});
+
+test('ordinary configured Local refuses a submission without the installed write permission', async t => {
+  const {open, writeAccount} = await configuredLocal(t);
+  await writeAccount('allow', 'deny');
+  const client = await open();
+  try {
+    await assert.rejects(client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'}), error => {
+      assert(error instanceof ClientError);
+      assert.equal(error.code, 'SubmissionRefused');
+      const attempt = getSubmissionAttempt(error);
+      assert.equal(attempt?.kind, 'refused');
+      assert.equal(attempt.reason, 'authorization');
+      assert.equal(attempt.guarantee, 'attempt_uncommitted_unconsumed');
+      return true;
+    });
+  } finally {await client.close();}
+});
+
+test('ordinary configured Local refuses publication when its submitted write grant is withdrawn', async t => {
+  const {accountConfig, directory, open} = await configuredLocal(t);
+  const originalAccount = await readFile(accountConfig, 'utf8');
+  const account = JSON.parse(originalAccount);
+  const withoutWrite = canonicalJson({...account, entries: account.entries.filter(
+    (entry: {entry_id: string}) => entry.entry_id !== 'execute')});
+  const exec = DatabaseSync.prototype.exec;
+  let phase: 'opening' | 'publishing' | 'revoked' = 'opening';
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+    const result = exec.call(this, sql);
+    if (phase === 'publishing' && sql === 'COMMIT' && this.prepare(
+      "SELECT 1 FROM actql_records WHERE namespace = 'publication_payload' AND " +
+      "json_extract(CAST(body AS TEXT), '$.state') = 'sealed' LIMIT 1",
+    ).get() !== undefined) {
+      writeFileSync(accountConfig, withoutWrite);
+      phase = 'revoked';
+    }
+    return result;
+  });
+  const client = await open();
+  phase = 'publishing';
+  try {
+    const run = await client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+    const state = await run.wait();
+    assert.equal(phase, 'revoked');
+    assert.equal(state.status, 'needs_reconciliation');
+    assert.equal(state.result_available, false);
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const database = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+    try {
+      assert.equal(database.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'public_index'").get()?.count, 0);
+    } finally {database.close();}
+  } finally {
+    await writeFile(accountConfig, originalAccount);
+    await client.close();
+  }
 });
 
 async function accountFixture() {
@@ -582,6 +1081,76 @@ test('ordinary actual Content reopens the configured key without crossing Store 
         assert.deepEqual(await readFile(keyPath), key);
       } finally {key.fill(0);}
     }
+  } finally {process.chdir(cwd);}
+});
+
+test('ordinary actual Host retains accepted cancellation after a crash before saving', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-cancel-before-save-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const installation = {directory: join(directory, 'host')};
+  const options = {mode: 'local', owner: 'local', installation};
+  const clientModule = new URL('./embedded-local.mjs', import.meta.url).href;
+  const dispatchModule = new URL('./client-dispatch-owner.mjs', import.meta.url).href;
+  const program = await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8');
+  const receiptPath = join(directory, 'accepted.json');
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import {writeFile} from 'node:fs/promises';
+    import {registerHooks} from 'node:module';
+    const ready = Promise.withResolvers();
+    const pause = Symbol.for('actql.test.cancel-before-save');
+    globalThis[pause] = () => {
+      ready.resolve();
+      return new Promise(() => {});
+    };
+    registerHooks({load(url, context, next) {
+      const loaded = next(url, context);
+      if (url !== ${JSON.stringify(dispatchModule)}) return loaded;
+      const source = String(loaded.source);
+      const compute = 'const published = await runPublished(setup,';
+      assert.equal(source.split(compute).length, 2);
+      // Pause the real dispatch after its durable physical claim, before the
+      // first save. The SQLite writes and SDK control paths are unmodified.
+      return {...loaded, source: source.replace(compute,
+        "await globalThis[Symbol.for('actql.test.cancel-before-save')]();\\n" + compute)};
+    }});
+    const {connectEmbeddedLocal} = await import(${JSON.stringify(clientModule)});
+    const client = await connectEmbeddedLocal(${JSON.stringify(options)});
+    const run = await client.start(JSON.parse(${JSON.stringify(program)}));
+    await ready.promise;
+    const before = await run.status();
+    assert.equal(before.status, 'running');
+    const accepted = await run.cancel({cancelId: 'before-save', expectedRevision: before.control.revision});
+    assert.equal(accepted.kind, 'accepted');
+    await writeFile(${JSON.stringify(receiptPath)}, JSON.stringify({ref: run.ref, cancellation: accepted.cancellation}));
+    process.kill(process.pid, 'SIGKILL');
+  `], {cwd: directory, encoding: 'utf8', timeout: 35_000});
+  if (child.error) throw child.error;
+  assert.equal(child.signal, 'SIGKILL', child.stderr);
+  const {ref, cancellation} = JSON.parse(await readFile(receiptPath, 'utf8'));
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const db = new DatabaseSync(join(installation.directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+  try {
+    const run = db.prepare("SELECT json_extract(CAST(body AS TEXT), '$.physical_start_claimed') AS claimed " +
+      "FROM actql_records WHERE namespace = 'client_runs'").get();
+    assert.equal(run?.claimed, 1);
+    assert.equal(db.prepare("SELECT count(*) AS total FROM actql_records WHERE namespace IN " +
+      "('client_cancellable_save', 'publication_payload', 'publication_payload_allocation')").get()?.total, 0);
+  } finally {db.close();}
+
+  const cwd = process.cwd();
+  process.chdir(directory);
+  try {
+    const reopened = await connectEmbeddedLocal(options);
+    try {
+      const run = await reopened.attach(ref);
+      const status = await run.status();
+      assert.equal(status.status, 'needs_reconciliation');
+      assert.equal(status.result_available, false);
+      assert.deepEqual(status.control, {revision: cancellation.revision, cancellation_requested: true, physical_stop: 'unknown'});
+      assert.deepEqual(status.next_action, {kind: 'reconcile_run', reason: 'execution_unknown'});
+      assert.deepEqual(await run.lookupCancellation(cancellation.cancelRef), {kind: 'found', cancellation});
+    } finally {await reopened.close();}
   } finally {process.chdir(cwd);}
 });
 

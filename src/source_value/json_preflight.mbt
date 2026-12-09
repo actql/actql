@@ -40,6 +40,12 @@ priv struct JsonGeometryState {
 }
 
 ///|
+priv struct JsonObjectWidth {
+  fields : FixedArray[Int32]
+  mut largest : Int32
+}
+
+///|
 /// A staging reference to the existing parser, not another parser, Ledger or
 /// cleanup engine. Taking transfers that SAME cursor once. The caller funds
 /// initial controls before creation and the tree phase before taking/advancing.
@@ -137,9 +143,11 @@ fn geometry_node(state : JsonGeometryState) -> Unit {
 /// Delimiters inside quoted spelling never affect envelope counts. Counting a
 /// quoted key initially as a node and removing it at its colon bounds every
 /// valid prefix; retaining the maximum also covers the prefix before an error.
-/// No stack, StringBuilder, decoded String, Node or key Map is constructed.
+/// This adds no decoded String, Node, or key Map. The width observer uses only
+/// its preallocated numeric counters.
 fn observe_json_wire_scalar(
   state : JsonGeometryState,
+  width : JsonObjectWidth?,
   unit : Int32,
   units : Int32,
   offset : Int32,
@@ -177,6 +185,9 @@ fn observe_json_wire_scalar(
     } else {
       state.arrays += 1
     }
+    if width is Some(width) && state.depth < width.fields.length() {
+      width.fields[state.depth] = 0
+    }
     state.depth += 1
     state.deepest = Int32::max(state.deepest, state.depth)
     geometry_node(state)
@@ -188,6 +199,13 @@ fn observe_json_wire_scalar(
     state.atom_open = false
     state.current_atom = 0
     state.fields += 1
+    if width is Some(width) &&
+      state.depth > 0 &&
+      state.depth <= width.fields.length() {
+      let frame = state.depth - 1
+      width.fields[frame] += 1
+      width.largest = Int32::max(width.largest, width.fields[frame])
+    }
     state.node_prefix -= 1
   } else if unit == 0x2c ||
     unit == 0x20 ||
@@ -237,6 +255,15 @@ pub fn advance_json_source_preflight(
   value : JsonSourcePreflight,
   quantum : Int32,
 ) -> Result[JsonSourcePreflightPoll, JsonSourcePreflightIssue] {
+  advance_json_source_preflight_observing_width(value, quantum, None)
+}
+
+///|
+fn advance_json_source_preflight_observing_width(
+  value : JsonSourcePreflight,
+  quantum : Int32,
+  width : JsonObjectWidth?,
+) -> Result[JsonSourcePreflightPoll, JsonSourcePreflightIssue] {
   if quantum < 1 {
     return Err(InvalidQuantum)
   }
@@ -252,6 +279,7 @@ pub fn advance_json_source_preflight(
     if cursor.preflight_offset > offset {
       observe_json_wire_scalar(
         value.geometry,
+        width,
         cursor.document.parser.source[offset].to_int(),
         cursor.preflight_offset - offset,
         offset,
@@ -270,6 +298,46 @@ pub fn advance_json_source_preflight(
     Ok(JsonSourceReady(geometry, work~))
   } else {
     Ok(JsonSourceContinue(work~))
+  }
+}
+
+///|
+/// Measure object width on the same wire scan. The caller funds the per-depth
+/// counter array and its separate controls before entry. This is a lexical
+/// observation without a grammar verdict or a transfer of the staging cursor.
+pub fn preflight_json_source_with_width(
+  source : String,
+  limits : ParseLimits,
+  data_keys~ : Bool = false,
+) -> (JsonSourceGeometry, Int32?)? {
+  guard start_json_source_preflight(source, limits, data_keys~) is Ok(cursor) else {
+    return None
+  }
+  defer cancel_json_source_preflight(cursor)
+  let width = {
+    fields: FixedArray::make(
+      Int32::min(limits.max_depth, limits.max_input_bytes),
+      0,
+    ),
+    largest: 0,
+  }
+  let observer = Some(width)
+  while true {
+    match
+      advance_json_source_preflight_observing_width(cursor, 4096, observer) {
+      Ok(JsonSourceReady(geometry, ..)) => {
+        let largest = if geometry.depth_upper <= width.fields.length() {
+          Some(width.largest)
+        } else {
+          None
+        }
+        return Some((geometry, largest))
+      }
+      Ok(JsonSourceContinue(..)) => ()
+      _ => return None
+    }
+  } nobreak {
+    None
   }
 }
 

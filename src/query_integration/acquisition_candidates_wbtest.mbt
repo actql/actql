@@ -159,11 +159,13 @@ test "common acquisition comparison preserves provider binding and unknown costs
     100,
   ).unwrap()
   let equal = @planning.prepared_acquisition_candidate(equal_binding)
-  guard @planning.choose_acquisition_candidate(
+  guard @planning.plan_named_acquisition(
       registry,
       requirement,
       [mock, equal],
-      Some([1, 0]),
+      ["mock", "duckdb"],
+      ["mock", "duckdb"],
+      Some(["duckdb", "mock"]),
       100,
     ).unwrap()
     is Proposed(choice) else {
@@ -174,6 +176,21 @@ test "common acquisition comparison preserves provider binding and unknown costs
   )
   assert_true(
     @planning.acquisition_choice_payload(choice, broad_binding) is None,
+  )
+  guard @planning.plan_named_acquisition(
+      registry,
+      requirement,
+      [unknown],
+      ["duckdb"],
+      ["mock", "duckdb"],
+      Some(["mock", "duckdb"]),
+      100,
+    ).unwrap()
+    is Proposed(sole) else {
+    abort("expected the eligible DuckDB offer")
+  }
+  assert_true(
+    @planning.acquisition_choice_payload(sole, unknown_binding) is Some(_),
   )
   let foreign_registry = @connector.prepare_capability_registry(
     [{ name: "duckdb", acquisition: true, fixed_compute: true, effect: false, }],

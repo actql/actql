@@ -290,6 +290,21 @@ pub fn client_cancellation_intent_cid(
 }
 
 ///|
+#export_name("clientCancellationReadRetainedLookup")
+pub fn client_cancellation_read_retained_lookup(
+  identity : @publication_host.ClientCancellationIdentity,
+  intent_cid : String,
+  outcome_wire : String?,
+  outcome_cid : String?,
+  current_revision : Int32,
+  cancellation_requested : Bool,
+) -> String? {
+  @publication_host.read_retained_client_cancellation_lookup_wire(
+    identity, intent_cid, outcome_wire, outcome_cid, current_revision, cancellation_requested,
+  )
+}
+
+///|
 #export_name("clientCancellationOperationAction")
 pub fn client_cancellation_operation_action(
   requested : @publication_host.ClientCancellationIdentity,

@@ -60,6 +60,28 @@ test "Business candidate rejects parent control overlap and simultaneous allowan
     )
     is Err(CommandInvalidProfile),
   )
+  if local_command_domain_bytes(128L) is Some(exact) {
+    let candidate = {
+      ..exceeds_payload,
+      domain_bytes: exact,
+      payload_facility_bytes: 128L,
+    }
+    assert_true(
+      prepare_local_command_preparation_original(
+        profile,
+        business=Some(candidate),
+      )
+      is Ok(_),
+    )
+    let short = {
+      ..candidate,
+      domain_bytes: exact - native_storage_page_bytes(),
+    }
+    assert_true(
+      prepare_local_command_preparation_original(profile, business=Some(short))
+      is Err(CommandInvalidProfile),
+    )
+  }
   assert_true(command_preparation_invocation.val is None)
 }
 

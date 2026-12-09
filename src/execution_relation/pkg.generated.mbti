@@ -118,6 +118,8 @@ pub fn advance_completed_output_export_original_row_measured(CompletedOutputExpo
 
 pub fn advance_completed_output_export_preparation(CompletedOutputExportPreparation, Int32) -> Result[(Bool, Int32), CompletedExportIssue]
 
+pub fn advance_completed_output_export_whole_rows(CompletedOutputExport, Int32, Int32, Int32) -> Result[(CompletedOutputExportAdvance, Int32), CompletedExportIssue]
+
 pub fn advance_completed_relation_identity_scan(CompletedRelationIdentityScan, Int32, construction_capacity? : ExecutionCapacity?) -> Result[(Bool, Int32), CompletedExportIssue]
 
 pub fn advance_completed_result_key_validation(CompletedResultKeyValidation, Int32) -> Result[@bounded_execution.Observation[Int32, CompletedResultKeyIssue], @bounded_execution.Issue]
@@ -552,6 +554,8 @@ pub fn completed_output(CompletedSequence, @pipeline_typing.Target) -> Completed
 
 pub fn completed_output_available(CompletedOutput) -> Bool
 
+pub fn completed_output_export_emitted_bytes(CompletedOutputExport) -> Int32
+
 pub fn completed_output_export_original_row_available(CompletedOutputExportOriginalRow) -> Bool
 
 pub fn completed_output_export_original_row_canonical(CompletedOutputExportOriginalRow) -> @canonical_json.CanonicalValue?
@@ -962,7 +966,7 @@ pub fn issue_managed_execution_attempt() -> ManagedExecutionAttempt
 
 pub fn json_leaf_representation_contract(@value_contract.Contract) -> Bool
 
-pub fn json_source_preflight_capacity(Int32) -> ExecutionCapacity?
+pub fn json_source_preflight_capacity(Int32, object_width_depth? : Int32) -> ExecutionCapacity?
 
 pub fn local_compute_result(LocalComputeAttempt) -> Result[CompletedSequence, LocalComputeIssue]
 
@@ -1639,6 +1643,8 @@ pub fn start_bounded_unpivot_supplied(@bounded_execution.Control, GeneratedSeque
 pub fn start_bounded_values(@bounded_execution.Control, GeneratedSequence, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedValuesExecution, BoundedValuesIssue]
 
 pub fn start_completed_output_export(CompletedOutput, Int32, ValueLimits, RowWireLimits, Int32, Int32) -> Result[CompletedOutputExportPreparation, CompletedExportIssue]
+
+pub fn start_completed_output_hash_only(CompletedOutputExport) -> Result[Unit, CompletedExportIssue]
 
 pub fn start_completed_record_guard(@bounded_execution.Control, CompletedOutput, Int32, FixedInputGuardMeasureLimits, Int32) -> Result[FixedRecordGuardScan, FixedInputGuardIssue]
 

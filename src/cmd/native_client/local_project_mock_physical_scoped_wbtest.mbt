@@ -19,7 +19,7 @@ fn native_project_mock_model_in_original_read(
   assert_eq(original.models.length(), 1)
   if partial {
     assert_true(
-      result is Err(Answers(@model.ModelMockAnswerIssue::OutputValue)),
+      result is Err(Answers(@mock_model.ModelMockAnswerIssue::OutputValue)),
     )
     assert_true(original.model_profile is Some(_))
     assert_true(original.models[0].installation is None)
@@ -630,8 +630,9 @@ fn native_project_mock_file_facts_in_original_read() -> Unit raise {
     .iter()
     .find_first(wire => wire.contains("file_content"))
     .unwrap()
-  assert_true(listing.contains("\"max_listing_items\":100"))
-  assert_true(listing.contains("\"max_examined_items\":100"))
+  let capture_rows = local_project_mock_file_limits().page.max_rows
+  assert_true(listing.contains("\"max_listing_items\":\{capture_rows}"))
+  assert_true(listing.contains("\"max_examined_items\":\{capture_rows}"))
   assert_true(listing.contains("\"max_listing_pages\":1"))
   assert_true(listing.contains("\"max_request_attempts\":1"))
   assert_true(listing.contains("\"max_listing_bytes\":1048576"))

@@ -125,6 +125,13 @@ actql version
 
 Presentation commands are human-readable by default and expose stable JSON with `--json`.
 `result --json` requires a file destination (`--output` or `--deliver`) and returns the command response, not Result rows. Use `result --format json` for a JSON payload on stdout. `--deliver` is exclusive with `--output`, `--result`, and `--format`.
+
+For a Native Local read policy whose stdout formats include `arrow`, use
+`actql result RUN_ID --format arrow > result.arrow`. The IPC stream supports
+Boolean, Int64, finite Float64, and UTF-8 columns, including nulls. Fields
+follow the saved Result's declared order. An unsupported schema fails before
+the stream starts. Only a successful command with a complete stream should
+be consumed.
 `check --json` returns the redacted checking report; semantic validity, runtime support and execution admission are separate. A valid stage waiting for its predecessor is `pending_predecessor`, not a missing caller binding. `explain --json` returns an `actql-explanation/0.1` with checking facts, delivery intent, missing inputs, and evidence-backed or unknown estimates. Neither command emits an executable file.
 Artifact commands write to their declared `--output` or `--receipt` destination; without one, the artifact uses stdout. Progress and summaries use stderr.
 `run` publishes all Results and reports Run state; it does not implicitly stream Result rows. Use `result <run> --result name --format jsonl` for stdout, or `--deliver` / `--output` for files. Run receipts bind the Result Manifest, not a selected serialization. `result --receipt` exports separate delivery evidence for `verify output`:
