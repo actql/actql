@@ -94,14 +94,15 @@ test "missing input copy quote preserves original scratch metadata export and ex
 }
 
 ///|
-test "managed task projection adds only its complete diagnostic frame" {
+test "managed task projection funds the diagnostic frame and original row callback" {
   let plain : @strategy.PhysicalEnvelope = {
     transfer_bytes: 37L,
     retained_bytes: 101L,
     execution_bytes: 211L,
   }
   // Independently authored representation counts, not the helper's output.
-  let retained = 3L * 16L + 5L * 8L + 6L * 8L + 19L * 2L
+  let transfer = 16L + 10L * 8L
+  let retained = 3L * 16L + 5L * 8L + 6L * 8L + 19L * 2L + transfer
   let temporary = 3L * 16L + 6L * 8L + 5L * 8L
   let managed = local_managed_task_capacity(plain).unwrap()
   assert_eq(managed.transfer_bytes, plain.transfer_bytes)
@@ -147,7 +148,8 @@ test "logical work complete frame admits exact backing and refuses either one-by
   let issue = 16L + 4L * 8L
   let data = 16L + 5L * 8L + 2L * 8L
   let decimal = 16L + 19L * 2L
-  let retained = issue + data + decimal
+  let transfer = 16L + (9L + 1L) * 8L
+  let retained = issue + data + decimal + transfer
   let tuple_some = 2L * 16L + 2L * 8L + 3L * 8L
   let locals = 3L * 8L + 2L * 8L
   let descriptor = 16L + 8L
