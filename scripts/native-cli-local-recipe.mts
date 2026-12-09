@@ -144,13 +144,16 @@ export function assembleNativeLocalRecipe({sourceSha, platform, sqliteDirectory,
     const producerInputs = role === 'sqlite' ? [
       'scripts/produce-python-sqlite-component.py', `${componentRoot}/sqlite-component/prepare.py`,
     ] : ['scripts/produce-native-crypto-component.py'];
-    for (const input of [...producerInputs, ...(linux ? ['scripts/linux_component_headers.py'] : []), `${componentRoot}/pre-root/owned_capacity.h`]) {
+    const darwinCommandCrypto = !linux && role === 'crypto';
+    const header = darwinCommandCrypto ? 'src/platform_native/host_bootstrap/read_lifetime.h'
+      : `${componentRoot}/pre-root/owned_capacity.h`;
+    for (const input of [...producerInputs, ...(linux ? ['scripts/linux_component_headers.py'] : []), header]) {
       const expected = identity(capture(sourcePath(input), 1024 * 1024));
       // Darwin's original component producer records transitive headers in its
       // compiler census, while its stage binds prepare.py through the source.
       if (!linux && role === 'sqlite' && input.endsWith('/prepare.py')) continue;
-      if (!linux && input.endsWith('/owned_capacity.h') && role === 'crypto') {
-        assert.deepEqual(receipt.compiled_inputs?.[sourcePath(input)], expected);
+      if (darwinCommandCrypto && input === header) {
+        assert.deepEqual(receipt.compiled_inputs?.[sourcePath(input)], expected, `Contradictory compiled Crypto input: ${input}`);
       } else recordedInput(receipt, input, expected);
     }
     assert(Array.isArray(recipe.local) && new Set(recipe.local).size === recipe.local.length);

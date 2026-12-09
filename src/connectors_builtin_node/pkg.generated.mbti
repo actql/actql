@@ -370,6 +370,8 @@ pub fn client_local_signing_use_wire(@remote_credential.LocalSigningCredentialUs
 
 pub fn client_new_node_journal_point_selection() -> @run_publication_host.ClientJournalPointSelection
 
+pub fn client_node_effect_checkpoint_review_matches(@run_publication.RunEvidenceValue, String?, String, FixedArray[String], String?) -> Bool
+
 pub fn client_node_installed_host_profile(Bool, String, String, Bool) -> String
 
 pub fn client_node_journal_points_match(@sqlite_scope.SqliteRecordLoan, @run_publication_host.ClientJournalPointSelection) -> Bool
@@ -397,6 +399,8 @@ pub fn client_node_values_ready_matches_reference(@run_publication_host.ClientLo
 pub fn client_node_values_ready_successor(@run_publication_host.ClientLocalNodeValuesReadyWrite) -> @run_publication_host.ClientSavedSubmissionSnapshot
 
 pub fn client_node_values_submission_originals(@run_publication_host.ClientLocalNodeValuesSubmission) -> (@run_publication_host.ClientSavedSubmissionSnapshot, Double, Double, (String, Double, Double)?, String, String, (String, String)?)
+
+pub fn client_node_wait_run(NodeWaitRequest, () -> @js_async.Promise[Bool], () -> NodeWaitPublication, () -> @js_async.Promise[NodeWaitState]) -> @js_async.Promise[NodeWaitOutcome]
 
 pub fn client_observe_journal_physical_read_stamp(@run_publication_host.ClientJournalPhysicalConnection, Double, Double, Double, Double, Double) -> Result[@run_publication_host.ClientJournalPhysicalReadStamp, Unit]
 
@@ -469,8 +473,6 @@ pub fn client_program_acknowledge_infer_call_settlement(@model_execution.ModelCa
 pub fn client_program_acknowledge_original_explanation_capture(@client_local_host.ClientOriginalExplanationCapture) -> Result[Unit, @client_local_host.ClientOriginalExplanationCaptureIssue]
 
 pub fn client_program_acknowledge_relation_sample_start(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @physical_strategy_host.CapturedDAG, Int32) -> Result[Unit, @client_local_host.InstalledRelationSampleStartIssue]
-
-pub fn client_program_acknowledge_saved_infer_call_entry(@model_execution.ModelCallEntry, @model_execution.ModelPreparedCallSet) -> @model_execution.ModelCallEntryAcknowledgement?
 
 pub fn client_program_acknowledge_saved_infer_raw_capture(@model_execution.ModelRawCaptureSave) -> Result[@model_execution.ModelSavedRawReceipt, @model_execution.ModelRawCaptureSaveIssue]
 
@@ -697,6 +699,8 @@ pub fn client_program_begin_effect_command_key_workspace(ClientEffectCommandWork
 pub fn client_program_begin_effect_local_command_key_workspace(ClientEffectCommandWorkspace, @physical_strategy_host.CapturedEffectInputs, Int32, Int32, @run_publication_host.PublicationOutputExportLimits, @execution_relation.ManagedCompletedOutput[Int32], @execution_relation.ManagedRetainedOutput[Int32]) -> Result[ClientEffectManagedInputImport, ClientEffectCommandWorkspaceIssue]
 
 pub fn client_program_begin_host_initialization_preparation(@physical_resources.NodePreparationAdmission[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @client_local_host.ClientLocalResourcePolicy) -> Result[@client_local_host.ClientHostInitializationPreparation[ClientLocalPreparationInputOriginal], @client_local_host.ClientHostInitializationIssue]
+
+pub fn client_program_begin_infer_call_entry_persistence(@model_execution.ModelCallEntry, @model_execution.ModelPreparedCallSet, (() -> Unit, () -> Unit) -> Unit) -> @model_execution.ModelCallEntryPersistence?
 
 pub fn client_program_begin_infer_original_model_invalidation(@client_infer_host.Execution, @run_publication_host.ClientModelReadScope, @physical_resources.OriginalResourcePark[@run_publication_host.ClientModelReadOrigin]) -> Result[@physical_resources.OriginalResourceInvalidationRequest[@run_publication_host.ClientModelReadOrigin], @client_infer_host.Issue]
 
@@ -1237,8 +1241,6 @@ pub fn client_program_content_step_pending_piece(@client_local_host.ClientLocalC
 pub fn client_program_content_step_workspace(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, @run_publication_host.PublicationOutputExportLimits) -> @client_local_host.ClientSerializationWorkspaceLimits?
 
 pub fn client_program_continue_installed_source_material(@physical_resources.PreparationCapacity[ClientLocalPreparationInputOriginal, Unit], ClientLocalPreparationInputOriginal) -> Result[@physical_resources.PreparationCapacity[ClientLocalPreparationInputOriginal, (ClientLocalPreparationInputOriginal, @client_source_publication.PreparedPublishedQueryEnvironment)], @physical_resources.PreparationCapacityIssue]
-
-pub fn client_program_create_infer_call_entry_persistence(@model_execution.ModelCallEntry, @model_execution.ModelPreparedCallSet, () -> @model_execution.ModelEntryPersistenceObservation) -> @model_execution.ModelCallEntryPersistence?
 
 pub fn client_program_current_run_view(@run_publication.PublicationContract, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, String, String, String, Int32, Int32, Int32, String) -> Result[String, @run_publication.RunControlReadIssue]
 
@@ -1945,12 +1947,6 @@ pub fn client_program_infer_attempt_records(@run_publication.RunEvidenceValue, @
 pub fn client_program_infer_call_entry_current(@model_execution.ModelCallEntry, @model_execution.ModelPreparedCallSet) -> Bool
 
 pub fn client_program_infer_call_entry_originals(@model_execution.ModelCallEntry) -> (Int32, String, String, String)?
-
-pub fn client_program_infer_call_entry_persistence_pending() -> @model_execution.ModelEntryPersistenceObservation
-
-pub fn client_program_infer_call_entry_persistence_saved(@model_execution.ModelCallEntryAcknowledgement) -> @model_execution.ModelEntryPersistenceObservation
-
-pub fn client_program_infer_call_entry_persistence_unknown() -> @model_execution.ModelEntryPersistenceObservation
 
 pub fn client_program_infer_call_scope_issue_kind(@client_infer_host.Issue) -> String?
 
@@ -6046,6 +6042,8 @@ pub fn client_project_recorded_effect_response(JsEffectSendValue, JsEffectSendVa
 
 pub fn client_publication_capacity_fits(FixedArray[Int64]) -> Bool
 
+pub fn client_read_effect_create_checks(String, Bool, Bool, Bool, String, Int32, Int32, () -> @js_async.Promise[JsEffectCreateCheckValue], (JsEffectCreateCheckValue, Int32) -> @js_async.Promise[JsEffectCreateCheckValue], (JsEffectCreateCheckValue, String, Int32) -> @js_async.Promise[JsEffectCreateCheckValue]) -> @js_async.Promise[JsEffectCreateCheckValue]
+
 pub fn client_read_journal_fact_stamp(@run_publication_host.ClientJournalFactGeneration, @run_publication_host.ClientJournalPhysicalReadStamp) -> Result[@run_publication_host.ClientJournalOriginalDataStamp, Unit]
 
 pub fn client_read_journal_saved_run_original(String, String, String, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, ClientNodePublicationRead, (String, Int32, Double, Double, Int32, Int32) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int64) -> Bool, (Int32, Int32, Int32) -> Bool, () -> Bool) -> Result[(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication.PublicationContract, Int64), ClientNodeSavedRunIssue]
@@ -6114,7 +6112,7 @@ pub fn client_select_local_node_read_clock(String) -> Result[(@run_publication_h
 
 pub fn client_select_node_evidence_key(ClientNodeLocalJournalInstallation?, String, Bool, (String, Int32) -> @js_async.Promise[Bytes], (String, Bytes) -> @js_async.Promise[Bytes], Bytes?, Bool) -> @js_async.Promise[Result[NodeContentKeySelection, @journal.HostError]]
 
-pub fn client_select_node_local_account_subject(String, String?, AuthorizationAccount?) -> Result[(ClientNodeLocalAccountSubject, (String) -> Int32), @run_publication_host.ClientLocalProductConfigurationIssue]
+pub fn client_select_node_local_account_subject(String, String?, AuthorizationAccount?, String?) -> Result[(ClientNodeLocalAccountSubject, (String) -> Int32), @run_publication_host.ClientLocalProductConfigurationIssue]
 
 pub fn client_select_node_local_journal_adoption(ClientNodeLocalJournalInstallation, String, FixedArray[Double], (Bytes, Bytes) -> (String, Bytes, Bytes, Bytes), (String, String, Double, Double, Bytes) -> Bool) -> Result[@run_publication_host.ClientLocalJournalFirstAdoption?, @run_publication_host.ClientLocalJournalAdoptionIssue]
 
@@ -7958,7 +7956,7 @@ pub fn strategy_site_managed_candidate_fallback(Int32, FixedArray[Int32]) -> Int
 
 pub fn strategy_site_operation_available(@execution_site.SiteOperation) -> Bool
 
-pub fn strategy_site_plan_candidate(Int64?, Int64?, Bool, Bool, Bool, Int64?, FixedArray[Bool], FixedArray[Bool], FixedArray[Bool], FixedArray[Bool], FixedArray[Int64], FixedArray[Int64], FixedArray[Int64]) -> (Int32, Int64)
+pub fn strategy_site_plan_candidate(Int64?, Int64?, @execution_site.ExecutionSite, Int64, Int64, Bool, Bool, Int64?, FixedArray[Bool], FixedArray[Bool], FixedArray[Bool], FixedArray[Bool], FixedArray[Int64], FixedArray[Int64], FixedArray[Int64]) -> (Int32, Int64)
 
 pub fn strategy_site_prepare_holding_restoration(@execution_site.ExecutionSite, Int64) -> @execution_site.SiteHoldingRestoration?
 
@@ -8393,6 +8391,9 @@ pub type JsEffectCommitRow
 pub type JsEffectCommitScopes
 
 #external
+pub type JsEffectCreateCheckValue
+
+#external
 pub type JsEffectPreviewOrder
 
 #external
@@ -8453,6 +8454,14 @@ pub type NodeSavedResultIO
 type NodeStatusOutcome
 
 type NodeStatusServices
+
+type NodeWaitOutcome
+
+type NodeWaitPublication
+
+type NodeWaitRequest
+
+type NodeWaitState
 
 type OriginalCredentialAuthenticationMaterial
 

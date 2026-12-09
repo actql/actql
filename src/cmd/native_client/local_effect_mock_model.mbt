@@ -426,9 +426,6 @@ fn LocalCommandBusinessPreparation::retain_mock_effect_host(
           )
           is Ok(_)
         },
-        // Full parent currentness stays at dispatch/callback-return boundaries.
-        // Quantum polling keeps only the original Model output-use lifetime.
-        require_live=Some(() => @infer.output(held) is Some(_)),
       ) {
       Ok(value) => state.suffix = Some(value)
       Err(failure) => {

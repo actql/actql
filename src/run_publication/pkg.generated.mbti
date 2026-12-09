@@ -164,10 +164,6 @@ pub fn author_effect_preview_semantic_wire(String, String, String, Int32, Int32,
 
 pub fn authored_effect_preview_identity(AuthoredEffectPreview) -> EffectPreviewIdentity
 
-pub fn authored_effect_preview_retained_inventory(AuthoredEffectPreview) -> EffectPreviewIdentityConstructionInventory?
-
-pub fn authored_effect_preview_usage(AuthoredEffectPreview) -> (Int32, Int32, Int32)
-
 pub fn authorize_local_publication_namespace(PublicationPublisherAuthorization) -> Bool
 
 pub fn begin_result_access_progress() -> ResultAccessProgress
@@ -331,8 +327,6 @@ pub fn captured_effect_source_table_input_from_capture(EffectPreviewIdentity, In
 pub fn captured_effective_data_policy_classification(CapturedEffectDependencyBody) -> String?
 
 pub fn captured_local_effect_source_json(CapturedLocalEffectSourceEvidence, Int32, Int32, Int32) -> String?
-
-pub fn captured_local_effect_source_representation_extent(CapturedLocalEffectSourceEvidence, Int32, Int32, Int32) -> @canonical_json.CanonicalRepresentationExtent?
 
 pub fn captured_result_snapshot_artifact(CapturedResultSnapshot) -> PublicationContract
 
@@ -628,6 +622,8 @@ pub fn effect_review_projection_binding_facts(RunEvidenceValue) -> (String, Stri
 
 pub fn effect_review_projection_construction_inventory(String, Int32, Int32, Int32, Int32, Int32, Int32) -> (EffectPreviewIdentityConstructionInventory, EffectPreviewIdentityConstructionInventory)?
 
+pub fn effect_review_projection_matches(RunEvidenceValue, String, String, ArrayView[String], redaction_policy? : String?) -> Bool
+
 pub fn effect_review_projection_sealing_inventory(@encode_core.EncodingConstructionGeometry) -> EffectPreviewIdentityConstructionInventory?
 
 pub fn effect_row_outcome_receipt_dispatch_identity(PublicationContract) -> String?
@@ -650,11 +646,7 @@ pub fn effect_set_apply_receipt_run_status(EffectSetApplyReceiptEvidence) -> Str
 
 pub fn effect_set_receipt_run_disposition(EffectPreviewIdentity, String, Array[String], Int32, Int32, Int32) -> Result[Int32, EffectSetApplyReceiptBindingIssue]
 
-pub fn effect_source_artifact_construction_inventory(@encode_core.EncodingConstructionGeometry) -> (EffectPreviewIdentityConstructionInventory, EffectPreviewIdentityConstructionInventory)?
-
 pub fn effect_source_artifact_holding_cid(PublicationContract, String, String, String) -> String?
-
-pub fn effect_source_artifact_measurement_inventory(Int32) -> EffectPreviewIdentityConstructionInventory?
 
 pub fn effect_source_artifact_preview_binding(PublicationContract, String, String, String) -> Result[(String, String), EffectSourceArtifactIssue]
 

@@ -23,7 +23,7 @@ type HttpComponentOptions = PlatformOptions & {
   seconds?: number; curlArchive?: string; curlSignature?: string; releaseKey?: string; tlsArchive?: string; tlsJobs?: number;
 };
 type LibraryOptions = Omit<CommandOptions, 'compiledInput'> & {
-  opensslPrefix?: string; darwinCryptoProfile?: string; opensslSourceArchive?: string;
+  opensslPrefix?: string; darwinCryptoProfile?: string; opensslSourceArchive?: string; scopedDiagnostic?: boolean;
 };
 type Original = Parameters<typeof verifyNativeHttpPreparation>[2] & {path: string};
 type OriginalLibrary = Original & Record<'dev' | 'ino' | 'mode', string | number>;
@@ -35,7 +35,7 @@ type HttpOriginal = {
 type BuildReceipt = {source: string; entry: string; target: string; plan_only: boolean;
   moon_build_exit: number; providers: number; executable: Original};
 type ComponentReceipt = {source: string; target: string; providers: number; loaded: boolean; initialized: boolean;
-  sqlite: Original; crypto: Original};
+  sqlite: Original; crypto: Original; scoped_diagnostic?: true};
 type PreparedCommand = Exclude<ReturnType<typeof preparedNativeCommand>, string> | (string & {kind?: never});
 
 export function prepareNativeRuntimeBundle(repository: string, destination: string, options?: CommandOptions) {
@@ -162,7 +162,7 @@ export function prepareNativeResidentHttpLibrary({
     assert.equal(originals[0].bytes, sourceBytes.length);
     assert.equal(originals[0].sha256, createHash('sha256').update(sourceBytes).digest('hex'));
   }
-  // The existing producer checks the same-image allocator/TLS v3 export when
+  // The existing producer checks the same-image TLS lifetime export when
   // this original receipt is present. This DATA is not a Read or load grant.
   assert(receipt.ownedOpenSSLReceipt && typeof receipt.ownedOpenSSLReceipt.path === 'string',
     'HTTP component lacks its original owned TLS construction');
@@ -230,7 +230,7 @@ export function prepareNativeRuntimeBundleLibraries(repository: string, destinat
   opensslSourceArchive = process.env.ACTQL_TEST_NATIVE_OPENSSL_SOURCE_ARCHIVE,
   moonHome = process.env.MOON_HOME,
   preparation = process.env.ACTQL_TEST_NATIVE_RUNTIME_BUNDLE_PREPARATION,
-  seconds = 600,
+  seconds = 600, scopedDiagnostic = false,
 }: LibraryOptions = {}) {
   assert(Number.isSafeInteger(seconds) && seconds > 0 && seconds <= 1800);
   const target = platform === 'darwin' && arch === 'arm64' ? 'darwin-arm64'
@@ -247,6 +247,7 @@ export function prepareNativeRuntimeBundleLibraries(repository: string, destinat
     : run('sh', ['-c', 'command -v clang']).trim());
   const sdk = platform === 'darwin' ? realpathSync(run('xcrun', ['--show-sdk-path']).trim()) : undefined;
   if (preparation !== undefined && preparation !== null) {
+    assert(!scopedDiagnostic, 'The scoped diagnostic requires its own component preparation');
     destination = preparedNativeComponents(preparation, {source,target,clang,sdk,
       moon_home:typeof moonHome==='string'?realpathSync(moonHome):undefined});
   } else run('python3', [join(repository, 'scripts/prepare-native-runtime-bundle-components.py'),
@@ -256,9 +257,11 @@ export function prepareNativeRuntimeBundleLibraries(repository: string, destinat
       ? ['--openssl-prefix', realpathSync(opensslPrefix)] : []),
     ...(opensslSourceArchive === undefined || platform !== 'darwin' ? []
       : ['--openssl-source-archive', realpathSync(opensslSourceArchive)]),
-    '--destination', destination, '--seconds', String(seconds)]);
+    '--destination', destination, '--seconds', String(seconds),
+    ...(scopedDiagnostic ? ['--scoped-diagnostic'] : [])]);
   const receipt = JSON.parse(readFileSync(join(destination, 'bundle-components.json'), 'utf8')) as ComponentReceipt;
   assert.equal(receipt.source, source); assert.equal(receipt.target, target);
+  assert.equal(receipt.scoped_diagnostic, scopedDiagnostic ? true : undefined);
   assert.equal(receipt.providers, 0); assert.equal(receipt.loaded, false);
   assert.equal(receipt.initialized, false);
   for (const name of ['sqlite', 'crypto'] as const) {
