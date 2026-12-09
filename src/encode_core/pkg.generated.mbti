@@ -94,6 +94,8 @@ pub fn finish_measurement(Writer) -> Int32 raise EncodeFailure
 
 pub fn finish_measurement_usage(Writer) -> (Int32, Int32, Int32) raise EncodeFailure
 
+pub fn finish_row_measurement_usage(Writer) -> (Int32, Int32, Int32) raise EncodeFailure
+
 pub fn finish_text_usage(Writer) -> (String, Int32, Int32, Int32) raise EncodeFailure
 
 pub fn hash_writer_construction_inventory(Int32, Int32) -> HashWriterConstructionInventory?
@@ -109,6 +111,8 @@ pub fn keep_buffered_hash_only(Writer) -> Unit raise EncodeFailure
 pub fn key(Writer, String) -> Unit raise EncodeFailure
 
 pub fn measurement_operation_construction_extent() -> MeasurementOperationConstruction
+
+pub fn measuring_row_writer(Int32, Int32, Int32, Int32) -> Writer raise EncodeFailure
 
 pub fn measuring_writer(Int32, Int32, Int32) -> Writer raise EncodeFailure
 
