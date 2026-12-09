@@ -378,6 +378,8 @@ pub fn client_node_local_publication_store_matches_run(@run_publication_host.Cli
 
 pub fn client_node_lookup_control_operation(String, () -> Bool, NodeControlHistoryRead, (Int32) -> Unit, (Int64) -> Unit, Int32, Int32, Int32, Int32) -> Result[String, String]
 
+pub fn client_node_project_debug_resume_reply(String, Double, () -> NodeLocalDebugResumeDispatch, () -> Unit, () -> NodeLocalDebugResumeReply, (NodeLocalDebugResumeReply) -> NodeLocalDebugResumeDelivery, Int32, Int32, Int32) -> NodeLocalDebugResumeDelivery
+
 pub fn client_node_publication_write_error(ClientNodePublicationWriteIssue) -> @journal.HostError
 
 pub fn client_node_saved_run_lookup_unknown(@journal.HostError) -> @journal.HostError
@@ -8432,6 +8434,12 @@ type NodeControlHistoryRead
 
 #external
 pub type NodeCredentialHttpOutcome
+
+type NodeLocalDebugResumeDelivery
+
+type NodeLocalDebugResumeDispatch
+
+type NodeLocalDebugResumeReply
 
 #external
 pub type NodePublicationCommitReply
