@@ -9,6 +9,11 @@
   "combinedStore": {
     "applicationId": 1095846995,
     "resultRecordNamespace": "committed_result",
+    "physicalObjectTables": {
+      "physical_objects": "CREATE TABLE physical_objects (\n  cid TEXT PRIMARY KEY, byte_count INTEGER NOT NULL CHECK(byte_count>=0),\n  device TEXT NOT NULL, inode TEXT NOT NULL\n) WITHOUT ROWID",
+      "physical_object_preparations": "CREATE TABLE physical_object_preparations (\n  cid TEXT NOT NULL, byte_count INTEGER NOT NULL CHECK(byte_count>=0),\n  device TEXT NOT NULL, inode TEXT NOT NULL, semantic_cid TEXT,\n  PRIMARY KEY(cid,device,inode)\n) WITHOUT ROWID",
+      "physical_object_usage": "CREATE TABLE physical_object_usage (\n  id INTEGER PRIMARY KEY CHECK(id=1), complete INTEGER NOT NULL CHECK(complete IN (0,1)),\n  objects INTEGER NOT NULL CHECK(objects>=0), bytes INTEGER NOT NULL CHECK(bytes>=0),\n  ack_revision INTEGER NOT NULL CHECK(ack_revision>=1 AND ack_revision<=9007199254740991)\n)"
+    },
     "pendingContentIndex": {
       "kind": "index",
       "name": "actql_captured_content_pending",

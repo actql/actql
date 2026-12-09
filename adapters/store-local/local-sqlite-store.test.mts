@@ -9,7 +9,8 @@ import type {TestContext} from 'node:test';
 import {assertExistingLocalSqliteFormat} from './local-sqlite-format-inspection.mjs';
 import type {bindLocalSqliteRecordRows} from './local-sqlite-record-rows.mjs';
 import {boundJournalDatabaseExtent, boundedJournalWalFrames, createJournalPrimaryConnection} from '../host-node/client-request-journal-sql.mjs';
-import {localSqliteFormat as format} from './local-sqlite-format.generated.mjs';
+import {localSqliteCombinedFormat, localSqliteFormat as format, localSqlitePhysicalObjectCatalog}
+  from './local-sqlite-format.generated.mjs';
 import {bindLocalSqliteStore, localSqliteReadStampSql} from './local-sqlite-store.mjs';
 
 type Rows = ReturnType<typeof bindLocalSqliteRecordRows>;
@@ -666,13 +667,22 @@ test('the selected primary bootstraps and reopens Run and Publication rows in on
   const maxDatabaseBytes = 1024 * 1024;
   const options = () => ({file: {device, inode}, maxDatabaseBytes,
     limits: {maxPreparedStatements: 60, maxSqlBytes: 4096, maxTotalSqlBytes: 24000},
-    executionLimits: {maxParameters: 7, maxParameterBytes: 1024, maxResultRows: 10},
+    executionLimits: {maxParameters: 7, maxParameterBytes: 1024,
+      maxResultRows: localSqliteCombinedFormat.catalog.length + 1},
     walFrames: boundedJournalWalFrames(100000, lstatSync(path).size, maxDatabaseBytes)!});
   const admitModes = (owner: typeof original) => {
     const selected = owner.physicalOriginal!.database;
     assert.equal(selected.prepare('PRAGMA main.journal_mode').get()?.journal_mode, 'wal');
     assert.equal(selected.prepare('PRAGMA main.locking_mode').get()?.locking_mode, 'normal');
     assert.equal(selected.prepare('PRAGMA main.synchronous').get()?.synchronous, 2);
+    assert.equal(selected.prepare('PRAGMA main.application_id').get()?.application_id,
+      localSqliteCombinedFormat.applicationId);
+    const physicalTable = selected.prepare("SELECT sql FROM main.sqlite_schema WHERE type='table' AND name=?");
+    for (const {name, ddl} of Object.values(localSqlitePhysicalObjectCatalog)) {
+      assert.equal(physicalTable.get(name)?.sql, ddl);
+    }
+    const usage = selected.prepare('SELECT * FROM main.physical_object_usage WHERE id=1').get();
+    assert.deepEqual({...usage}, {id: 1, complete: 1, objects: 0, bytes: 0, ack_revision: 1});
   };
   const role = 'combined';
   const first = original.openStore({...options(), selection: {role, kind: 'fresh', profile, seed(rows) {

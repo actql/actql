@@ -1,7 +1,7 @@
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import {bindNodeSqliteScope,
   type ObserveSqliteCommitLoss, type SqliteLoan} from '../host-common/sqlite-transaction.mjs';
-import {localSqliteFormat} from './local-sqlite-format.generated.mjs';
+import {localSqliteCombinedFormat, localSqliteFormat} from './local-sqlite-format.generated.mjs';
 import {assertLocalSqliteCatalog, assertLocalSqliteStoreProfile, captureLocalSqliteStoreFormat,
   localSqliteFormatErrorCode, type LocalSqliteStoreFormatSelection} from './local-sqlite-format-inspection.mjs';
 import {prepareLocalSqliteRecordRows, type LocalSqliteConnection} from './local-sqlite-record-rows.mjs';
@@ -64,6 +64,7 @@ export function bindLocalSqliteStore(
           database.prepare(format.readCatalog).get() !== undefined) formatMismatch();
       database.exec('PRAGMA main.application_id = ' + format.applicationId);
       for (const entry of format.catalog) database.exec(entry.ddl);
+      if (role === 'combined') database.exec(localSqliteCombinedFormat.seedPhysicalObjectUsage);
       const prepareRows = prepare();
       if (selection.seed(prepareRows.write(loan)) !== undefined) {
         throw new TypeError('LocalSqliteStoreSeedMustBeSynchronous');

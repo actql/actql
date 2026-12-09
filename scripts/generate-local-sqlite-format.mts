@@ -17,7 +17,12 @@ type LocalFormat = {
   readonly maximumRevision: string;
   readonly ordinaryReservationLimit: number;
   readonly storeLocation: Readonly<{stateDirectory: string; journalDatabaseFile: string}>;
-  readonly combinedStore: Readonly<{applicationId: number; resultRecordNamespace: string; pendingContentIndex: CatalogEntry}>;
+  readonly combinedStore: Readonly<{
+    applicationId: number;
+    resultRecordNamespace: string;
+    pendingContentIndex: CatalogEntry;
+    physicalObjectTables: Readonly<Record<'physical_objects' | 'physical_object_preparations' | 'physical_object_usage', string>>;
+  }>;
   readonly publicationStore: Readonly<{
     applicationId: number;
     resultsDirectory: string;
@@ -224,8 +229,15 @@ replacements.set('pendingContent.table', pendingIndexOriginal.table);
 replacements.set('pendingContent.predicate', pendingContent);
 const pendingContentIndex = {...pendingIndexOriginal, ddl: expandFormatReferences(pendingIndexOriginal.ddl)};
 const combinedIndexes = [publicationScopeIndex, pendingContentIndex];
-const combinedCatalog = [...entries, ...combinedIndexes];
+const physicalObjectCatalog = Object.fromEntries(
+  Object.entries(definition.combinedStore.physicalObjectTables).map(([name, ddl]) => [name, {
+    kind: 'table' as const, name, table: name, ddl,
+  }]),
+);
+const combinedAdditions = [...combinedIndexes, ...Object.values(physicalObjectCatalog)];
+const combinedCatalog = [...entries, ...combinedAdditions];
 const combinedReadCatalog = readCatalog(combinedCatalog);
+const seedPhysicalObjectUsage = 'INSERT INTO physical_object_usage VALUES(1,1,0,0,1)';
 const readPendingContent = `SELECT record_key, CASE WHEN length(body) <= ? THEN body END AS body FROM main.${pendingContentIndex.table} ` +
   `INDEXED BY ${pendingContentIndex.name} WHERE ${pendingContent} AND record_key >= ? ORDER BY record_key LIMIT 1`;
 const {journalMode, lockingMode, synchronous} = connectionProfile;
@@ -264,11 +276,14 @@ generated('adapters/store-local/local-sqlite-format.generated.mts',
   '// Generated from scripts/local-sqlite-format.json.\nexport const localSqliteFormat = ' +
   JSON.stringify(storage, null, 2) + ' as const;\n\nexport const localSqlitePublicationFormat = ' +
   JSON.stringify(publication, null, 2) + ' as const;\n\n' +
+  'export const localSqlitePhysicalObjectCatalog = ' + JSON.stringify(physicalObjectCatalog, null, 2) + ' as const;\n\n' +
   'export const localSqliteCombinedFormat = {\n' +
   '  ...localSqliteFormat,\n' +
   `  applicationId: ${combinedId},\n` +
-  '  catalog: [...localSqliteFormat.catalog, ' + combinedIndexes.map(entry => quoted(entry)).join(', ') + '],\n' +
+  '  catalog: [...localSqliteFormat.catalog, ' + combinedIndexes.map(entry => quoted(entry)).join(', ') +
+  ', ...Object.values(localSqlitePhysicalObjectCatalog)],\n' +
   `  readCatalog: ${quoted(combinedReadCatalog)},\n` +
+  `  seedPhysicalObjectUsage: ${quoted(seedPhysicalObjectUsage)},\n` +
   `  readPendingContent: ${quoted(readPendingContent)},\n` +
   '  readEvidenceForScope: localSqlitePublicationFormat.readEvidenceForScope,\n' +
   '} as const;\n');
@@ -303,9 +318,10 @@ generated('src/platform_native/sqlite/local_sqlite_format_generated.h',
   `#define ACTQL_LOCAL_SQLITE_COMBINED_APPLICATION_ID ${combinedId}\n` +
   `#define ACTQL_LOCAL_SQLITE_COMBINED_CATALOG_COUNT ${combinedCatalog.length}\n` +
   `#define ACTQL_LOCAL_SQLITE_COMBINED_READ_CATALOG ${quoted(combinedReadCatalog)}\n` +
+  `#define ACTQL_LOCAL_SQLITE_SEED_PHYSICAL_OBJECT_USAGE ${quoted(seedPhysicalObjectUsage)}\n` +
   '#define ACTQL_LOCAL_SQLITE_COMBINED_CATALOG_ENTRIES \\\n' +
   '  ACTQL_LOCAL_SQLITE_JOURNAL_CATALOG_ENTRIES \\\n' +
-  cRows(combinedIndexes).replaceAll('\n', ' \\\n') + '\n' +
+  cRows(combinedAdditions).replaceAll('\n', ' \\\n') + '\n' +
   '#endif\n');
 generated('src/run_publication_host/client_local_journal_location_generated.mbt',
   '// Generated from scripts/local-sqlite-format.json.\n\n' +

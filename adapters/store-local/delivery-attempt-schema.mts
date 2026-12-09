@@ -1,5 +1,6 @@
 import type {SQLInputValue, SQLOutputValue} from 'node:sqlite';
 import type {createSqliteTransaction} from '../host-common/sqlite-transaction.mjs';
+import {localSqlitePhysicalObjectCatalog} from './local-sqlite-format.generated.mjs';
 
 type SqlRow = Record<string, SQLOutputValue>;
 type Prepare = (sql: string) => Readonly<{
@@ -23,20 +24,9 @@ const publicationRecordsTable = `CREATE TABLE publication_records (
   PRIMARY KEY(attempt_cid,sequence)
 ) WITHOUT ROWID`;
 const publicationAttemptRunIndex = 'CREATE INDEX publication_attempt_runs ON publication_attempts(run_cid)';
-const physicalObjectsTable = `CREATE TABLE physical_objects (
-  cid TEXT PRIMARY KEY, byte_count INTEGER NOT NULL CHECK(byte_count>=0),
-  device TEXT NOT NULL, inode TEXT NOT NULL
-) WITHOUT ROWID`;
-const physicalPreparationsTable = `CREATE TABLE physical_object_preparations (
-  cid TEXT NOT NULL, byte_count INTEGER NOT NULL CHECK(byte_count>=0),
-  device TEXT NOT NULL, inode TEXT NOT NULL, semantic_cid TEXT,
-  PRIMARY KEY(cid,device,inode)
-) WITHOUT ROWID`;
-const physicalUsageTable = `CREATE TABLE physical_object_usage (
-  id INTEGER PRIMARY KEY CHECK(id=1), complete INTEGER NOT NULL CHECK(complete IN (0,1)),
-  objects INTEGER NOT NULL CHECK(objects>=0), bytes INTEGER NOT NULL CHECK(bytes>=0),
-  ack_revision INTEGER NOT NULL CHECK(ack_revision>=1 AND ack_revision<=9007199254740991)
-)`;
+const physicalObjectsTable = localSqlitePhysicalObjectCatalog.physical_objects.ddl;
+const physicalPreparationsTable = localSqlitePhysicalObjectCatalog.physical_object_preparations.ddl;
+const physicalUsageTable = localSqlitePhysicalObjectCatalog.physical_object_usage.ddl;
 const metadataFenceTable = `CREATE TABLE metadata_deletion_fences (
   metadata_key TEXT PRIMARY KEY, run_cid TEXT NOT NULL,
   retired INTEGER NOT NULL CHECK(retired IN (0,1))

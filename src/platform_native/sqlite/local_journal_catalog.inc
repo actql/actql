@@ -5,7 +5,7 @@ typedef struct {
   size_t count;
   const char *query;
   const char *application_id;
-  const char *assign_application_id;
+  const char *initial_values_sql;
 } actql_local_catalog_profile;
 
 static const actql_local_sqlite_catalog_entry actql_combined_catalog[] = {
@@ -14,7 +14,8 @@ static const actql_local_sqlite_catalog_entry actql_combined_catalog[] = {
 static const actql_local_catalog_profile actql_journal_catalog_profile = {
   actql_combined_catalog, ACTQL_LOCAL_SQLITE_COMBINED_CATALOG_COUNT,
   ACTQL_LOCAL_SQLITE_COMBINED_READ_CATALOG, ACTQL_SQLITE_STRINGIFY(ACTQL_LOCAL_SQLITE_COMBINED_APPLICATION_ID),
-  "PRAGMA main.application_id=" ACTQL_SQLITE_STRINGIFY(ACTQL_LOCAL_SQLITE_COMBINED_APPLICATION_ID)
+  "PRAGMA main.application_id=" ACTQL_SQLITE_STRINGIFY(ACTQL_LOCAL_SQLITE_COMBINED_APPLICATION_ID) ";"
+  ACTQL_LOCAL_SQLITE_SEED_PHYSICAL_OBJECT_USAGE
 };
 static const actql_local_catalog_profile actql_publication_catalog_profile = {
   actql_local_sqlite_publication_catalog, ACTQL_LOCAL_SQLITE_PUBLICATION_CATALOG_COUNT,
@@ -157,7 +158,7 @@ static int actql_initialize_local_catalog(actql_native_sqlite_database *database
     code = actql_exec(database, profile->entries[index].ddl);
     if (code != SQLITE_OK) return code;
   }
-  code = actql_exec(database, profile->assign_application_id);
+  code = actql_exec(database, profile->initial_values_sql);
   if (code == SQLITE_OK) code = actql_local_journal_store_usage(database, true);
   return code;
 }
