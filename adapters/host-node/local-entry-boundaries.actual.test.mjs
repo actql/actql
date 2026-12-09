@@ -6,6 +6,7 @@ import { join, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { createHostObservationConnection } from '../host-common/observation.mjs';
+import { localSqliteCombinedFormat } from '../store-local/local-sqlite-format.generated.mjs';
 import { scaffoldProject } from '../../packages/native-cli/lib/project-scaffold.mjs';
 import { createOwnedScratch } from '../../scripts/owned-scratch.mjs';
 import { connectEmbeddedLocal } from './embedded-local.mjs';
@@ -28,13 +29,13 @@ function start(client) {
   return client.startSource(program, { format: 'json' });
 }
 
-function observePublicationDatabases(t, publication) {
+function observeDatabases(t, matchesPath) {
   const originalOpen = DatabaseSync.prototype.open;
   const databases = [];
   t.mock.method(DatabaseSync.prototype, 'open', function () {
     Reflect.apply(originalOpen, this, []);
     const location = this.location();
-    if (location !== null && resolve(location).startsWith(publication + sep)) databases.push(this);
+    if (location !== null && matchesPath(resolve(location))) databases.push(this);
   });
   return databases;
 }
@@ -133,14 +134,15 @@ for (const profile of [undefined, 'mock']) {
     const publication = join(state, 'publication');
     const owner = join(publication, 'owner', 'owner.json');
     const contract = join(publication, 'store.json');
-    const stores = observePublicationDatabases(t, publication);
+    const { stateDirectory, journalDatabaseFile } = localSqliteCombinedFormat.storeLocation;
+    const combined = profile === undefined;
+    const journal = join(state, stateDirectory, journalDatabaseFile);
+    const stores = observeDatabases(t, path => combined ? path === journal : path.startsWith(publication + sep));
     const cwd = process.cwd();
     let first, second;
     try {
       process.chdir(profile === 'mock'
         ? scaffoldProject(join(directory.path, 'project'), 'churn-risk-mock').directory : directory.path);
-      // Select installed Local with or without Source. The unconfigured
-      // canonical Values path has a different physical Store.
       const observation = createHostObservationConnection({ deliver() {} });
       first = await connect(state, profile, observation);
       await assert.rejects(stat(contract), { code: 'ENOENT' });
@@ -149,7 +151,7 @@ for (const profile of [undefined, 'mock']) {
       await first.close();
       await assert.rejects(stat(owner), { code: 'ENOENT' });
       await assert.rejects(stat(contract), { code: 'ENOENT' });
-      assert.equal(stores.length, 0);
+      assert.deepEqual(stores.map(db => db.isOpen), combined ? [false, false] : []);
 
       const sharedObservation = createHostObservationConnection({ deliver() {} });
       first = await connect(state, profile, sharedObservation);
@@ -158,13 +160,15 @@ for (const profile of [undefined, 'mock']) {
       assert.equal((await a.wait()).status, 'succeeded');
       assert.equal((await b.wait()).status, 'succeeded');
       assert.deepEqual(await a.result('answer').all(), expectedRows);
-      assert.equal(stores.length, 1);
-      assert.equal(stores[0].isOpen, true);
+      // The combined Store opens the primary and observation connections
+      // once per Host. The retained format check closes its read-only loan.
+      assert.deepEqual(stores.map(db => db.isOpen), combined ? [false, false, false, true, true] : [true]);
+      const active = stores.filter(db => db.isOpen);
       await first.close();
-      assert.equal(stores[0].isOpen, true);
+      assert(active.every(db => db.isOpen));
       assert.deepEqual(await b.result('answer').all(), expectedRows);
       await second.close();
-      assert.equal(stores[0].isOpen, false);
+      assert(active.every(db => !db.isOpen));
       await assert.rejects(stat(owner), { code: 'ENOENT' });
     } finally {
       try { await first?.close(); } finally {
@@ -182,7 +186,7 @@ test('Local startup failure holds the same physical Store until its close is con
   const owner = join(publication, 'owner', 'owner.json');
   const originalPrepare = DatabaseSync.prototype.prepare;
   const originalClose = DatabaseSync.prototype.close;
-  const opened = observePublicationDatabases(t, publication);
+  const opened = observeDatabases(t, path => path.startsWith(publication + sep));
   let fail = true, canClose = false, client;
   t.mock.method(DatabaseSync.prototype, 'prepare', function (sql) {
     if (fail && opened.includes(this)) throw new Error('test publication index cannot prepare');
