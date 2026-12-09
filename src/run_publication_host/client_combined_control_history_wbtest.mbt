@@ -29,19 +29,19 @@ test "combined control history authorizes and reads only the original receipt sl
     "{\"version\":\"actql-control-command/0.1\",\"operation\":\"resume\",\"operation_id\":\"entry\"," +
     "\"run_ref\":" +
     run_ref +
-    ",\"expected_control_revision\":1,\"interval\":{\"until\":\"terminal\",\"guards\":null}}",
+    ",\"expected_control_revision\":7,\"interval\":{\"until\":\"terminal\",\"guards\":null}}",
     4096,
     64,
     8,
   ).unwrap()
   let park = "{\"run_ref\":" +
     run_ref +
-    ",\"kind\":\"entry\",\"revision\":1,\"logical_map_cid\":\"" +
+    ",\"kind\":\"entry\",\"revision\":7,\"logical_map_cid\":\"" +
     cid("8") +
     "\",\"paused_at\":\"2026-10-11T00:05:00.000Z\",\"expires_at\":\"2026-10-11T00:10:00.000Z\"," +
     "\"ttl_policy\":\"original_debug_entry_deadline\"}"
   let receipt = @publication.issue_local_debug_resume_receipt(
-    definition, command, park, 2, "2026-10-11T00:06:00.000Z", 4096, 64, 8,
+    definition, command, park, 8, "2026-10-11T00:06:00.000Z", 4096, 64, 8,
   ).unwrap()
   let ref_value = @canonical.object_field(
     @publication.run_evidence_value_data(receipt),
@@ -57,11 +57,17 @@ test "combined control history authorizes and reads only the original receipt sl
   @encode.end_object(out)
   let body = @utf8.encode(@encode.finish(out))
   let row : ClientJournalPhysicalRow = {
-    key: definition_cid + "/1",
+    key: definition_cid + "/7",
     revision: 0L,
     body,
   }
   let retained = Ref(Some(row))
+  let account = @authorization.admit_account_configuration_json(
+    (
+      #|{"version":"actql-execution-account-config/0.1","account_id":"control-read","entries":[{"entry_id":"run-read","outcome":"allow","principal":{"any_of":["owner"]},"connection":{"any_of":["local"]},"resource":{"any_of":["run"]},"operation":{"any_of":["read"]},"exclusions":[]}]}
+    ),
+  ).unwrap()
+  let principal = Ref("owner")
   let online = Ref(true)
   let revoke_during_read = Ref(false)
   let reads = Ref(0)
@@ -75,6 +81,9 @@ test "combined control history authorizes and reads only the original receipt sl
       target.key.key == row.key &&
       target.max_body_bytes >= body.length().to_int64() {
       Ok(retained.val)
+    } else if target.key.namespace_name == "client_debug_control_receipts" &&
+      target.key.key == definition_cid + "/6" {
+      Ok(None)
     } else {
       Err("foreign point")
     }
@@ -84,7 +93,16 @@ test "combined control history authorizes and reads only the original receipt sl
       definition,
       scope,
       operation,
-      () => online.val,
+      () => {
+        online.val &&
+        @authorization.evaluate_account(account, {
+          principal: principal.val,
+          connection: "local",
+          resource: "run",
+          operation: "read",
+        })
+        is @authorization.Allow(_)
+      },
       read,
       bytes => {
         funding.val += bytes
@@ -95,6 +113,11 @@ test "combined control history authorizes and reads only the original receipt sl
       32,
     )
   }
+  principal.val = "different"
+  assert_true(lookup(ref_wire) is Err(@publication.ControlHistoryReadDenied))
+  assert_eq(reads.val, 0)
+  assert_eq(funding.val, 0)
+  principal.val = "owner"
   let expected = @publication.project_control_operation_lookup(
     ref_value,
     @publication.ControlOperationReceiptRetained(receipt),
@@ -136,4 +159,15 @@ test "combined control history authorizes and reads only the original receipt sl
   revoke_during_read.val = true
   assert_true(lookup(ref_wire) is Err(@publication.ControlHistoryReadDenied))
   assert_eq(reads.val, 5)
+  revoke_during_read.val = false
+  online.val = true
+  let stale = ref_wire.replace(
+    old="\"accepted_from_revision\":7",
+    new="\"accepted_from_revision\":6",
+  )
+  let before_stale = funding.val
+  assert_true(lookup(stale).unwrap().contains("control_operation_unobserved"))
+  assert_eq(reads.val, 6)
+  assert_eq(funding.val, before_stale)
+  assert_eq(lookup(ref_wire).unwrap(), expected)
 }
