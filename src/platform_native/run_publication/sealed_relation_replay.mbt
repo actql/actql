@@ -20,7 +20,11 @@ fn replay_sealed_relation(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  let reader = match store.open_sealed_payload_reader(original) {
+  let reader = match
+    store.open_payload_reader(
+      original.material_generation_cid,
+      expected_seal=original,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(Store(issue))
   }

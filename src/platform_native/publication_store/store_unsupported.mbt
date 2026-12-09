@@ -258,15 +258,9 @@ pub fn Store::reconcile_payload(
 pub fn Store::open_payload_reader(
   _self : Store,
   _material_generation_cid : String,
+  expected_seal? : NativePublicationPayloadInfo,
 ) -> Result[PayloadReader, NativePublicationStoreIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn Store::open_sealed_payload_reader(
-  _self : Store,
-  _original : NativePublicationPayloadInfo,
-) -> Result[PayloadReader, NativePublicationStoreIssue] {
+  ignore(expected_seal)
   Err(UnsupportedTarget)
 }
 

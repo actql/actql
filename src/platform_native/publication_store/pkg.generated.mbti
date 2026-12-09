@@ -175,7 +175,6 @@ pub(all) struct NativePublicationDeliverySummary {
 
 type NativePublicationFirstDeliveryEvidence
 
-#derive(Eq)
 pub(all) struct NativePublicationPayloadInfo {
   material_generation_cid : String
   publication_attempt_cid : String
@@ -370,9 +369,8 @@ pub fn Store::observe_saved_result_commit(Self, @sqlite.Database, FixedArray[@ru
 pub fn Store::observe_trusted_clock(Self, String, String) -> Result[String, NativePublicationStoreIssue]
 pub fn Store::open_confirmed_payload_delivery(Self, String, String, String, Array[String], Int32, Int32, Int32, Int32, Int64) -> Result[ConfirmedPayloadDelivery, NativePublicationStoreIssue]
 pub fn Store::open_payload_delivery(Self, String, String, String, Array[String], Int32, Int32, Int32, Int32, Int64) -> Result[PayloadDelivery, NativePublicationStoreIssue]
-pub fn Store::open_payload_reader(Self, String) -> Result[PayloadReader, NativePublicationStoreIssue]
+pub fn Store::open_payload_reader(Self, String, expected_seal? : NativePublicationPayloadInfo) -> Result[PayloadReader, NativePublicationStoreIssue]
 pub fn Store::open_saved_result_material(Self, @run_publication.CommittedResultRead, String, String, Int32, Int32, @run_publication.CommittedPublicationLimits, Int64) -> Result[NativeSavedResultMaterialLease, NativePublicationStoreIssue]
-pub fn Store::open_sealed_payload_reader(Self, NativePublicationPayloadInfo) -> Result[PayloadReader, NativePublicationStoreIssue]
 pub fn Store::prepare_captured_content_custody(Self, @run_publication.CapturedContentReference, String) -> Result[CapturedContentCustody, NativePublicationStoreIssue]
 pub fn Store::prepare_effect_capture_custody(Self, @run_publication.EffectCaptureHoldingBinding, @signature.Library, Bytes) -> Result[EffectCaptureCustody, NativePublicationStoreIssue]
 pub fn Store::prepare_effect_catalog_custody(Self, @catalog.CatalogObservation, @catalog.CatalogObservationBinding, String, String, Int32, Bytes, @catalog.DescribeLimits, @signature.Library, Bytes) -> Result[EffectCatalogCustody, NativePublicationStoreIssue]

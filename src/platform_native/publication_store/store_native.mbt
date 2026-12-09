@@ -2865,32 +2865,19 @@ fn Store::reconcile_payload_in_scope(
 }
 
 ///|
+/// When an original seal is supplied, compare the Store record in the same
+/// read scope that acquires the physical generation.
 pub fn Store::open_payload_reader(
   self : Store,
   material_generation_cid : String,
+  expected_seal? : NativePublicationPayloadInfo,
 ) -> Result[PayloadReader, NativePublicationStoreIssue] {
   self.with_read(fn(store_read) {
-    self.open_payload_reader_in_scope(store_read, material_generation_cid)
-  })
-}
-
-///|
-/// Open the original sealed file, with its complete Store record checked in
-/// the same read scope as the physical generation acquisition.
-pub fn Store::open_sealed_payload_reader(
-  self : Store,
-  original : NativePublicationPayloadInfo,
-) -> Result[PayloadReader, NativePublicationStoreIssue] {
-  self.with_read(fn(store_read) {
-    self
-    .inspect_payload_in_scope(store_read, original.material_generation_cid)
-    .bind(actual => {
-      if actual != original {
-        Err(StateCollision)
-      } else {
-        self.open_inspected_payload_reader(actual)
-      }
-    })
+    self.open_payload_reader_in_scope(
+      store_read,
+      material_generation_cid,
+      expected_seal?,
+    )
   })
 }
 
@@ -2899,6 +2886,7 @@ fn Store::open_payload_reader_in_scope(
   self : Store,
   store_read : @sqlite.NativeStoreRead,
   material_generation_cid : String,
+  expected_seal? : NativePublicationPayloadInfo,
 ) -> Result[PayloadReader, NativePublicationStoreIssue] {
   match require_store_open(self) {
     Ok(_) => ()
@@ -2909,7 +2897,28 @@ fn Store::open_payload_reader_in_scope(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  if expected_seal is Some(original) && !payload_seal_matches(info, original) {
+    return Err(StateCollision)
+  }
   self.open_inspected_payload_reader(info)
+}
+
+///|
+fn payload_seal_matches(
+  actual : NativePublicationPayloadInfo,
+  original : NativePublicationPayloadInfo,
+) -> Bool {
+  actual.material_generation_cid == original.material_generation_cid &&
+  actual.publication_attempt_cid == original.publication_attempt_cid &&
+  actual.result_definition_cid == original.result_definition_cid &&
+  actual.logical_relation_cid == original.logical_relation_cid &&
+  actual.result_schema_cid == original.result_schema_cid &&
+  actual.ordering_evidence_cid == original.ordering_evidence_cid &&
+  actual.durable_codec_cid == original.durable_codec_cid &&
+  actual.row_count == original.row_count &&
+  actual.physical_digest == original.physical_digest &&
+  actual.object_name == original.object_name &&
+  actual.generation == original.generation
 }
 
 ///|
