@@ -61,7 +61,8 @@ type CommitPorts<Contract extends PublicationContract, Removal extends RemovalOw
   Pick<ReturnType<typeof createPublicationMetadataInventory>, 'readCommittedMetadataInventory' | 'publicationRecoveryOriginal' | 'ensureMetadataInventory'> &
   Pick<ReturnType<typeof createRunMetadataInventory<Contract>>, 'bindMetadataContractObjects'> &
   Pick<ReturnType<typeof createPreparedSchemaOwner>, 'adoptPreparedSchemas'> &
-  Pick<PreparedOwners<Removal>, 'beginPreparedCommit' | 'confirmPreparedMaterials' | 'adoptPreparedObjects'> &
+  Readonly<{beginPreparedCommit: ReturnType<PreparedOwners<Removal>['beginPreparedCommit']>}> &
+  Pick<PreparedOwners<Removal>, 'confirmPreparedMaterials' | 'adoptPreparedObjects'> &
   Pick<Evidence<Contract>, 'verifyCommitEvidence' | 'inspectEffectfulStoredEvidence' | 'confirmCapturedContentHoldings'> &
   Pick<ReturnType<typeof createPublicationSemanticWrites>, 'putSemanticBatch'> &
   Pick<ReturnType<typeof createNativeMetadataMutationOwner>, 'writeNativeIndexOriginal'> & Readonly<{
