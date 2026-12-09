@@ -25,8 +25,10 @@ for (const fail of [false,true]) test(`prepared custody queue retains later same
   assert.equal(events.at(-1),'next');
 });
 
-function bindCommit(groups: PreparedGroups, selected: Pick<PreparedPorts,
-  'verifyObject' | 'confirmCommittedIndex' | 'materialHasLiveReference'>) {
+function bindCommit(groups: PreparedGroups, {confirmCommittedIndex, ...selected}: Pick<PreparedPorts,
+  'verifyObject' | 'materialHasLiveReference'> & Readonly<{
+  confirmCommittedIndex: Parameters<ReturnType<typeof createPreparedObjectOwnership>['beginPreparedCommit']>[0];
+}>) {
   const ownership = createPreparedObjectOwnership(groups, {
     register() { assert.fail('a pin cannot register another prepared holder'); },
     forgetHolder() { assert.fail('a pin cannot forget an original prepared holder'); },
@@ -39,7 +41,7 @@ function bindCommit(groups: PreparedGroups, selected: Pick<PreparedPorts,
     reclaimCustody() { assert.fail('these pins own no allocation to reclaim'); },
     ...selected,
   });
-  return ownership.beginPreparedCommit;
+  return ownership.beginPreparedCommit(confirmCommittedIndex);
 }
 
 test('failed later commit acquisition returns earlier original pins without retiring holders',async()=>{

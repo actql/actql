@@ -24,7 +24,10 @@ type Runtime = Readonly<{
 }>;
 const empty = Object.freeze({bytes: 0n, objects: 0n});
 
-export function bindCombinedKeyedSourceJournal(journal: ScopedFacts, moon: unknown, maxBytes: bigint): LegacyJournal {
+type WriteRows = Parameters<Parameters<ScopedFacts['write']>[0]>[0];
+type Journal = Readonly<{write(body: (rows: WriteRows) => undefined): void}>;
+
+export function bindCombinedKeyedSourceJournal(journal: Journal, moon: unknown, maxBytes: bigint): LegacyJournal {
   const runtime = moon as Runtime;
   const record = (write: NodeKeyedRunJournalWrite) => {
     journal.write(rows => {
@@ -53,6 +56,7 @@ export function bindCombinedKeyedSourceJournal(journal: ScopedFacts, moon: unkno
       if (namespace === undefined) rows.insertNamespaceUsage(write.usage.namespace, change);
       else rows.replaceNamespaceUsage(write.usage.namespace, namespace, change);
       rows.insert(write.target, write.body);
+      return undefined;
     });
   };
   return Object.freeze({
