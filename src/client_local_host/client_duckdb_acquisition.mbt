@@ -154,6 +154,7 @@ fn prepare_client_duckdb_acquisition_parts(
     @planning.QueryTwoReceiptContract,
     @duckdb_query.DuckDBQueryPreparation,
     @connector.CapabilityRegistry,
+    @connector.CapabilityRegistration,
   ),
   ClientDuckDBAcquisitionIssue,
 ] {
@@ -223,23 +224,13 @@ fn prepare_client_duckdb_acquisition_parts(
     Ok(value) => value
     Err(_) => return Err(Preparation)
   }
-  let registry = match
-    @connector.prepare_capability_registry(
-      [
-        {
-          name: "duckdb",
-          acquisition: true,
-          fixed_compute: true,
-          effect: false,
-        },
-      ],
-      1,
-      6,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(Registration)
+  let declared = @builtin.duckdb_source_compute_capability
+  guard @connector.prepare_capability_registry([declared], 1, 6) is Ok(registry) &&
+    @connector.capability_registration_for_key(registry, declared.name)
+    is Some(registration) else {
+    return Err(Registration)
   }
-  Ok((contracts, receipts, preparation, registry))
+  Ok((contracts, receipts, preparation, registry, registration))
 }
 
 ///|
@@ -255,7 +246,7 @@ pub fn prepare_client_duckdb_acquisition(
   two_receipt_contract_body : String,
   limits~ : @duckdb_host.NativeHostLimits = client_duckdb_native_limits(),
 ) -> Result[@duckdb_host.NativeHostConfiguration, ClientDuckDBAcquisitionIssue] {
-  let (_, receipts, preparation, registry) = match
+  let (_, receipts, preparation, registry, registration) = match
     prepare_client_duckdb_acquisition_parts(
       requirement, database_schema, table, query_contract_body, evidence_contract_body,
       two_receipt_contract_body,
@@ -270,9 +261,6 @@ pub fn prepare_client_duckdb_acquisition(
       @planning.query_two_receipt_contract_cid(receipts),
     ) else {
     return Err(Candidate)
-  }
-  guard @connector.capability_registration_at(registry, 0) is Some(registration) else {
-    return Err(Registration)
   }
   let candidate = match
     @duckdb_query.duckdb_native_candidate(
@@ -399,16 +387,13 @@ pub fn prepare_client_duckdb_broad_acquisition(
     ) else {
     return Err(InvalidContracts)
   }
-  let (contracts, _, preparation, registry) = match
+  let (contracts, _, preparation, registry, registration) = match
     prepare_client_duckdb_acquisition_parts(
       requirement, database_schema, table, query_contract_body, evidence_contract_body,
       two_receipt_contract_body,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
-  }
-  guard @connector.capability_registration_at(registry, 0) is Some(registration) else {
-    return Err(Registration)
   }
   let candidate = match
     @duckdb_query.duckdb_broad_candidate(

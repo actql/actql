@@ -59,16 +59,13 @@ pub fn prepare_client_duckdb_acquisition_offers(
   native_estimate : ClientDuckDBAcquisitionEstimate,
   broad_estimate : ClientDuckDBAcquisitionEstimate,
 ) -> Result[ClientDuckDBAcquisitionOffers, ClientDuckDBAcquisitionIssue] {
-  let (contracts, receipts, preparation, registry) = match
+  let (contracts, receipts, preparation, registry, registration) = match
     prepare_client_duckdb_acquisition_parts(
       requirement, database_schema, table, query_contract_body, evidence_contract_body,
       two_receipt_contract_body,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
-  }
-  guard @connector.capability_registration_at(registry, 0) is Some(registration) else {
-    return Err(Registration)
   }
   guard validate_client_duckdb_estimate(native_estimate, 11) &&
     validate_client_duckdb_estimate(broad_estimate, 8) else {

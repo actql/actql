@@ -89,6 +89,7 @@ fn delivery_format_rank(format : String) -> Int32? {
     "json" => Some(0)
     "jsonl" => Some(1)
     "csv" => Some(2)
+    "arrow" => Some(3)
     _ => None
   }
 }
@@ -99,6 +100,7 @@ fn delivery_serialization_version(format : String) -> String? {
     "json" => Some("actql-json/0.1")
     "jsonl" => Some("actql-jsonl/0.1")
     "csv" => Some("actql-csv/0.1")
+    "arrow" => Some("actql-arrow-ipc/0.1")
     _ => None
   }
 }

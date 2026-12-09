@@ -82,6 +82,7 @@ test('one real requirement compares Native and Broad and keeps the exact selecte
   assert.ok(nativeWins.native);
   assert.equal(nativeWins.broad, undefined);
   assert.equal(nativeWins.report.candidates.length, 2);
+  assert.deepEqual(nativeWins.report.candidates.map(({registration}) => registration), ['duckdb', 'duckdb']);
   assert.deepEqual(nativeWins.report.candidates.map(({candidate, milliseconds,
     transferBytes, retainedBytes, moneyUnits}) => ({candidate, milliseconds,
     transferBytes, retainedBytes, moneyUnits})), [

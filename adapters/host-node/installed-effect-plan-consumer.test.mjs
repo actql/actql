@@ -13,6 +13,7 @@ import {prepareInstalledEffectManagedPlanRun, readInstalledEffectManagedPlanRun}
   from './installed-effect-managed-run.mjs';
 import {bindInstalledManagedSources} from './installed-managed-source.mjs';
 import {selectAcquiredEffectSources, selectAcquiredEffectPlanInputs} from './acquired-effect-sources.mjs';
+import {fixtureEffectCapturePorts, fixtureEffectInstallation} from './fixtures/acquired-effect-computation.fixture.mjs';
 import {openAcquiredEffectComputation} from './acquired-effect-computation.mjs';
 import {localContractLimits, openSourceFreeEffectComputation as openSourceFree} from './local-values-plan.mjs';
 import {prepareInstalledRowCaptureChild} from './installed-row-capture-cleanup.mjs';
@@ -42,6 +43,7 @@ test('two whole Effect inputs retain distinct source slots on the same checked C
   const routes = [{}, {}], declarations = [{}, {}], providers = [{}, {}], acquisitions = [{}, {}], policies = [{}, {}];
   const calls = [];
   const adapters = [0, 1].map(index => Object.freeze({realizationKey: 'row-source-acquired',
+    ...fixtureEffectInstallation('row_fixture', 'row'),
     admitsSource: ref => ref === `whole-${index}`,
     prepare() {assert.fail('inert selection must not start a read');},
     open() {assert.fail('inert selection must not start a read');},
@@ -49,6 +51,7 @@ test('two whole Effect inputs retain distinct source slots on the same checked C
       transferBytes: 11n, executionBytes: 13n});}}));
   const moon = {
     clientProgramEffectAcquisitionCount: () => 2,
+    clientProgramInstalledEffectCapturePorts: fixtureEffectCapturePorts,
     clientProgramEffectDirectSourceCoordinates: actual => {assert.strictEqual(actual, prepared);
       return ok([[0, 0, 0, 0], [0, 1, 1, 0]]);},
     clientProgramInstalledEffectManagedPlanSourceCoordinates(actual, owner, identity) {
@@ -147,8 +150,10 @@ test('Effect managed native and row Sources borrow the same current Plan in eith
     const prepared = {}, request = {}, parent = {}, plan = {}, calls = [];
     const requirements = [{ref: 'source-0'}, {ref: 'source-1'}];
     const sources = keys.map((realizationKey, index) => ({realizationKey,
+      ...fixtureEffectInstallation(`source_${index}`, realizationKey === 'duckdb-acquired' ? 'native_query' : 'row'),
       admitsSource: ref => ref === requirements[index].ref, prepare() {}, open() {}}));
     const moon = {clientProgramEffectAcquisitionCount: () => 2,
+      clientProgramInstalledEffectCapturePorts: fixtureEffectCapturePorts,
     clientProgramEffectDirectSourceCoordinates: () => ({$tag: 1, _0: [[0, 0, 0, 0], [1, 0, 1, 1]]}),
       clientProgramInstalledEffectManagedPlanSourceCoordinates(actual, owner, identity) {
         assert.strictEqual(actual, plan); assert.strictEqual(owner, prepared); assert.strictEqual(identity, request);
@@ -182,9 +187,11 @@ test('Effect managed native and row Sources borrow the same current Plan in eith
 test('Effect managed native selection preserves original current and foreign refusals', () => {
   const prepared = {}, request = {}, parent = {}, plan = {}, currentFailure = new Error('original-current-refusal');
   const nativeFailure = new Error('original-native-refusal');
-  const adapter = {realizationKey: 'duckdb-acquired', admitsSource: ref => ref === 'source', prepare() {}, open() {}};
+  const adapter = {realizationKey: 'duckdb-acquired', ...fixtureEffectInstallation('native_fixture', 'native_query'),
+    admitsSource: ref => ref === 'source', prepare() {}, open() {}};
   let current = plan, requirement = {ref: 'source'}, nativeCalls = 0, refuseNative = false;
   const moon = {clientProgramEffectAcquisitionCount: () => 1,
+    clientProgramInstalledEffectCapturePorts: fixtureEffectCapturePorts,
     clientProgramEffectDirectSourceCoordinates: () => ({$tag: 1, _0: [[0, 0, 0, 0]]}),
     clientProgramInstalledEffectManagedPlanSourceCoordinates(actual, owner, identity) {
       assert.strictEqual(actual, plan); assert.strictEqual(owner, prepared); assert.strictEqual(identity, request);
@@ -259,6 +266,7 @@ test('retained mixed Effect Sources select original Requests without a Row-only 
   const refs = ['source:native', 'source:row'];
   const sources = refs.map((ref, task) => ({
     realizationKey: ['duckdb-acquired', 'row-source-acquired'][task],
+    ...fixtureEffectInstallation(`source_${task}`, task === 0 ? 'native_query' : 'row'),
     admitsSource: actual => actual === ref,
     managedCaptureCapacity() {}, ledgerCapacity() {return {};},
     async prepare(facts) {
@@ -275,6 +283,7 @@ test('retained mixed Effect Sources select original Requests without a Row-only 
     assert.strictEqual(actual, prepared); return parent;
   });
   const moon = {clientProgramEffectAcquisitionCount: () => 2,
+    clientProgramInstalledEffectCapturePorts: fixtureEffectCapturePorts,
     clientProgramEffectDirectSourceCoordinates: () => ({$tag: 1, _0: [[0, 0, 0, 0], [1, 0, 1, 1]]}),
     clientProgramInstalledEffectManagedPlanSourceCoordinates(actual, owner, identity) {
       assert.strictEqual(actual, plan); assert.strictEqual(owner, prepared); assert.strictEqual(identity, request);

@@ -5187,38 +5187,17 @@ fn client_program_configure_local_host(
     measurement,
     max_work: 100,
   }
-  let bundle : @connector.CapabilityBundle[
-    Unit,
-    @local_driver.LocalComputeConfiguration,
-    Unit,
-  ] = {
-    name: "local",
-    acquisition: None,
-    fixed_compute: Some((_, _) => local_configuration),
-    effect: None,
-  }
-  let installed_bundles = match @connector.install_bundles([bundle], 1, 100) {
-    Ok(value) => value
-    Err(_) => return reject_client_local_run(run)
-  }
-  let sequence_contracts = @connector.installed_bundle_registry(
-    installed_bundles,
-  )
-  guard @connector.capability_registration_at(sequence_contracts, 0)
+  let declared = @builtin.local_compute_capability
+  guard @connector.prepare_capability_registry([declared], 1, 100)
+    is Ok(registry) &&
+    @connector.capability_registration_for_key(registry, declared.name)
     is Some(local_registration) else {
-    return reject_client_local_run(run)
-  }
-  guard @connector.capability_implementation(
-      @connector.installed_compute_implementations(installed_bundles),
-      local_registration,
-    )
-    is Some(local_configuration) else {
     return reject_client_local_run(run)
   }
   let modules = match
     @builtin.configure_compute_modules(
       @host_driver.open_dispatch_driver(run),
-      sequence_contracts,
+      registry,
       1,
       _ => @strategy.RunIssue::ForeignCandidate,
       with_local=Some(
@@ -5278,7 +5257,7 @@ fn client_program_configure_local_host(
   }
   match
     @builtin.open_configured_compute_host(
-      modules, sequence_contracts, capacity, 100, 10000, 1,
+      modules, registry, capacity, 100, 10000, 1,
     ) {
     Ok(value) => Some(value)
     Err(_) => reject_client_local_run(run)
