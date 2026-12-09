@@ -275,7 +275,7 @@ test "preparation joins graph sequence and join coverage from one source owner" 
       [sequence],
       caps,
     )
-    is Err(JoinCollection(MissingApplication(1))),
+    is Err(Coverage(Consumer(UnconsumedLimit(4)))),
   )
   assert_true(
     @capacity_graph_preflight.prepare_application_coverage(
