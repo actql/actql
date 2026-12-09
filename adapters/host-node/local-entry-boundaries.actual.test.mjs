@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { readFile, realpath, stat, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve, sep } from 'node:path';
+import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { createHostObservationConnection } from '../host-common/observation.mjs';
+import { localSqliteCombinedFormat } from '../store-local/local-sqlite-format.generated.mjs';
 import { scaffoldProject } from '../../packages/native-cli/lib/project-scaffold.mjs';
 import { createOwnedScratch } from '../../scripts/owned-scratch.mjs';
 import { connectEmbeddedLocal } from './embedded-local.mjs';
@@ -28,13 +29,15 @@ function start(client) {
   return client.startSource(program, { format: 'json' });
 }
 
-function observeDatabases(t, matchesPath) {
+function observeStores(t, state) {
+  const { stateDirectory, journalDatabaseFile } = localSqliteCombinedFormat.storeLocation;
+  const original = join(state, stateDirectory, journalDatabaseFile);
   const originalOpen = DatabaseSync.prototype.open;
   const databases = [];
   t.mock.method(DatabaseSync.prototype, 'open', function () {
     Reflect.apply(originalOpen, this, []);
     const location = this.location();
-    if (location !== null && matchesPath(resolve(location))) databases.push(this);
+    if (location !== null && resolve(location) === original) databases.push(this);
   });
   return databases;
 }
@@ -134,15 +137,12 @@ for (const profile of [undefined, 'mock']) {
     const owner = join(publication, 'owner', 'owner.json');
     const isMock = profile === 'mock';
     const contract = isMock ? join(state, 'mock-account', 'adopted.json') : join(publication, 'store.json');
-    const stores = observeDatabases(t, isMock ? path => path === join(state, 'state', 'client.sqlite3')
-      : path => path.startsWith(publication + sep));
+    const stores = observeStores(t, state);
     const cwd = process.cwd();
     let first, second;
     try {
       process.chdir(profile === 'mock'
         ? scaffoldProject(join(directory.path, 'project'), 'churn-risk-mock').directory : directory.path);
-      // Select installed Local with or without Source. The unconfigured
-      // canonical Values path has a different physical Store.
       const observation = createHostObservationConnection({ deliver() {} });
       first = await connect(state, profile, observation);
       await assert.rejects(stat(contract), { code: 'ENOENT' });
@@ -151,9 +151,7 @@ for (const profile of [undefined, 'mock']) {
       await first.close();
       await assert.rejects(stat(owner), { code: 'ENOENT' });
       await assert.rejects(stat(contract), { code: 'ENOENT' });
-      // A Mock connect persists the submission epoch in the combined Store.
-      // It closes that connection without starting publication.
-      assert.deepEqual(stores.map(db => db.isOpen), isMock ? [false] : []);
+      assert.deepEqual(stores.map(db => db.isOpen), [false, false]);
 
       const sharedObservation = createHostObservationConnection({ deliver() {} });
       first = await connect(state, profile, sharedObservation);
@@ -162,15 +160,15 @@ for (const profile of [undefined, 'mock']) {
       assert.equal((await a.wait()).status, 'succeeded');
       assert.equal((await b.wait()).status, 'succeeded');
       assert.deepEqual(await a.result('answer').all(), expectedRows);
-      // Reopening the persisted Store probes its format on a short-lived
-      // read-only connection. Both clients use the one live connection.
-      assert.deepEqual(stores.map(db => db.isOpen), isMock ? [false, false, true] : [true]);
-      const active = stores.at(-1);
+      // Both clients share one primary and one observation connection.
+      // The format probe is the only extra open on this retained Store.
+      assert.deepEqual(stores.map(db => db.isOpen), [false, false, false, true, true]);
+      const active = stores.filter(db => db.isOpen);
       await first.close();
-      assert.equal(active.isOpen, true);
+      assert(active.every(db => db.isOpen));
       assert.deepEqual(await b.result('answer').all(), expectedRows);
       await second.close();
-      assert.equal(active.isOpen, false);
+      assert(active.every(db => !db.isOpen));
       await assert.rejects(stat(owner), { code: 'ENOENT' });
     } finally {
       try { await first?.close(); } finally {
@@ -188,7 +186,7 @@ test('Local startup failure holds the same physical Store until its close is con
   const owner = join(publication, 'owner', 'owner.json');
   const receipt = join(state, 'mock-account', 'adopted.json');
   const originalClose = DatabaseSync.prototype.close;
-  const opened = observeDatabases(t, path => path === join(state, 'state', 'client.sqlite3'));
+  const opened = observeStores(t, state);
   let canClose = false, client;
   t.mock.method(DatabaseSync.prototype, 'close', function () {
     // A physical close call can return without confirmation. Keep the
