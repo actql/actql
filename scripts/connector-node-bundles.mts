@@ -388,6 +388,9 @@ if (existsSync(join(sourceRoot, bridgePackage, 'client_infer_bridge.mbt'))) {
   dependencies.set('actql/actql/client_infer_host', 'infer_host');
   dependencies.set('actql/actql/value_admission', 'admitted');
 }
+if (existsSync(join(sourceRoot, bridgePackage, 'client_model_mock_answers_bridge.mbt'))) {
+  dependencies.set('actql/actql/connectors/mock/model', 'mock_model');
+}
 // The Request Graph bridge reads the actual admitted Provider role even in
 // RelA's assembly, which has no direct Infer runtime bridge.
 if (existsSync(join(sourceRoot, bridgePackage, 'client_preparation_root_bridge.mbt'))) {

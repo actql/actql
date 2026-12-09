@@ -1,6 +1,7 @@
 supported_targets = "+js+wasm+native"
 
 import {
+  "actql/actql/connectors/mock/model" @mock_model,
   "actql/actql/bounded_execution" @bounded,
   "actql/actql/capacity_arithmetic" @journal_capacity,
   "actql/actql/check_environment" @environment,

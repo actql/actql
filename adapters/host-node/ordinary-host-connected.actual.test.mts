@@ -93,6 +93,10 @@ test('ordinary actual Host SELECT all close reopen and independent instances wit
       publishing = false;
     }
     assert.deepEqual(await saved.result('answer').all(), [{id: 1}]);
+    const observations = await saved.observeOwners();
+    assert.deepEqual(observations.ref, saved.ref);
+    assert.equal(observations.owners[0]?.kind, 'observed');
+    assert.equal(observations.owners[0]?.owner, 'run');
     await assert.rejects(saved.result('answer').describe({maxNodes: 5}), {code: 'ResultDescriptionTooLarge'});
     const peer = new DatabaseSync(join(directory, 'a', 'state', 'client.sqlite3'));
     writeBeforeClock = peer;
@@ -663,6 +667,9 @@ test('ordinary configured Local retains explanation views and denies both lookup
   try {
     const saved = await client.attach(ref);
     assert.deepEqual(await saved.explain(), original);
+    const observations = await saved.observeOwners();
+    assert.deepEqual(observations.ref, ref);
+    assert.equal(observations.owners[0]?.kind, 'observed');
     assert.deepEqual((await saved.explainContext()).explanation, {state: 'not_projected', reason: 'not_retained'});
     assert.equal((await client.lookupRequest(requestId)).kind, 'found');
     assert.equal((await client.lookupSubmission(submissionRef)).kind, 'ready');
@@ -672,6 +679,7 @@ test('ordinary configured Local retains explanation views and denies both lookup
     reads = 0;
     await writeAccount('allow', 'allow', 'deny');
     await assert.rejects(client.attach(ref), {code: 'ClientRunAttachDenied'});
+    await assert.rejects(saved.observeOwners(), {code: 'RunObservationAccessDenied'});
     await assert.rejects(client.lookupRequest(requestId), {code: 'ClientConnectionDenied'});
     await assert.rejects(client.lookupSubmission(submissionRef), {code: 'ClientConnectionDenied'});
     assert.equal(reads, 0);
