@@ -8,9 +8,14 @@ import {parse, type AnyNode, type Identifier, type VariableDeclaration} from 'ac
 const source = readFileSync(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
 const tree = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
 let initializer: string | undefined;
+const helpers: string[] = [];
 function visit(value: unknown) {
   if (value === null || typeof value !== 'object') return;
   const node = value as AnyNode;
+  if (node.type === 'FunctionDeclaration' &&
+      ['installedRunAdmissionOriginals', 'compileSelectedInfer'].includes(node.id!.name)) {
+    helpers.push(source.slice(node.start, node.end));
+  }
   if (node.type === 'VariableDeclarator' && (node.id as Identifier).name === 'planFor') {
     assert.equal(initializer, undefined);
     initializer = source.slice(node.init!.start, node.init!.end);
@@ -22,10 +27,12 @@ function visit(value: unknown) {
 }
 visit(tree);
 assert.equal(typeof initializer, 'string');
+assert.equal(helpers.length, 2);
 const instantiate = new Function('ports', `
   const {prepareSubmit, earlyMockInferPlans, earlyContentPlans, inferSelections,
     inferTaskRunAdmission, control, moon, authorityScopeCid, namespaceId,
     storeAuthorityCid, now, diagnostic, preparation} = ports;
+  ${helpers.join("\n")}
   return (${initializer});
 `);
 type Plan = {compiled: object; inferGraph: object};

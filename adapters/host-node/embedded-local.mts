@@ -2617,7 +2617,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       originalSourcePreparation === undefined && selectedSourcePaths.length === 0 && selectedEffectPaths.length === 0 &&
       effectInstallation === undefined && modelInstallation === undefined &&
       registerModelProviders === undefined && (authorization === undefined || configuredAccount !== undefined &&
-        (mode === 'local' || !selectsInstalledCheckpointServices(configuredAccount))) &&
+        !selectsInstalledCheckpointServices(configuredAccount)) &&
       observationConnection === undefined;
   const rootCreation = useCanonicalResult ? undefined : await preparation.admitRootFormat(root);
   if (rootCreation !== undefined && !mockSourceInstallation && mode === 'local') {
@@ -4867,7 +4867,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                   ...sequences, sourceAccess: sourceProfile?.sourceAccess,
                   sourceKeyedPreparation: managed.keyedPreparation as EffectComputationInput['sourceKeyedPreparation'],
                   runRef: ref, signal, now, principalId: local.principal, retainComputationOwner,
-                  store: runStore, modelController, selectModelJournal, infer: selection as EffectComputationInput['infer'],
+                  store: runStore, contentRun: installedContent(), modelController, selectModelJournal,
+                  infer: selection as EffectComputationInput['infer'],
                   modelClaim: undefined, parentResume: undefined, modelJournalPort: undefined,
                   submission: originalSubmission, originalContent: managed.contentOriginal as EffectComputationInput['originalContent'],
                   originalModelComponent: managed.modelComponent,
