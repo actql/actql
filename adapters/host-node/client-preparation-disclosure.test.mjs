@@ -10,6 +10,9 @@ import {createDiagnosticObserver} from '../host-common/diagnostic-observer.mjs';
 import {installNodeClientSubmission} from './client-submission.mjs';
 import {validCheckOutcome} from '../../packages/client-wire/index.mjs';
 
+const common = await import(process.env.ACTQL_TEST_COMMON_RUNTIME ?? new URL(
+  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url));
+
 const invalid = JSON.parse(await readFile(new URL('../../packages/client-wire/fixtures/check-default-type.invalid.json', import.meta.url), 'utf8'));
 const verified = JSON.parse(await readFile(new URL('../../packages/client-wire/fixtures/check-outcome-pins.verified.json', import.meta.url), 'utf8'));
 const failed = JSON.parse(await readFile(new URL('../../packages/client-wire/fixtures/check-reporting-failure.json', import.meta.url), 'utf8'));
@@ -228,6 +231,7 @@ function refusalPorts(options = {}) {
     submit() {assert.fail('A preparation refusal must not submit a Run');},
     lookupRequest() {assert.fail('A retained refusal must not look up a Run');},
     moon: {
+      ...common,
       clientSubmittedIntent(wire) {
         assert.deepEqual(JSON.parse(wire), JSON.parse(intentWire)); return input;
       },

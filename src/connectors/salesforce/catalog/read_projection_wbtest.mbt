@@ -258,9 +258,7 @@ test "unobserved and unsupported pushdown keep the same Salesforce query and row
       name="Account",
       required_fields=["Score__c"],
     ).unwrap()
-    let column = @environment.resource_catalog_column(metadata, "Score__c").unwrap()
-    assert_eq(column.filterable, flag)
-    assert_eq(column.sortable, flag)
+    assert_true(metadata.queryable)
     let plan = prepare_read_projection(
       observation,
       binding,
@@ -268,6 +266,8 @@ test "unobserved and unsupported pushdown keep the same Salesforce query and row
       ["Score__c"],
       100,
     ).unwrap()
+    assert_eq(plan.fields[0].filterable.observed(), flag)
+    assert_eq(plan.fields[0].sortable.observed(), flag)
     assert_true(
       with_exact_int_comparison(plan, "Score__c", GreaterEqual, 4) is None,
     )

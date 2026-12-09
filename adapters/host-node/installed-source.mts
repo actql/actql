@@ -264,7 +264,7 @@ export async function publishInstalledSourceProfile(path: unknown, {root, princi
         {code: 'InstalledSourcePublicationUnsupported'});
     }
     const checked = Reflect.apply(check, module,
-      [splitSourceAliasProfile(profile).providerProfile]);
+      [splitSourceAliasProfile(profile).providerProfile, moon]);
     const runtime = await providerRuntime(entry, runtimeUrl);
     original.bindings = Object.freeze({root, principalId, moon,
       installation: entry, profile: checked, resolveSecret, ...runtime});
@@ -315,8 +315,8 @@ async function loadInstalledSourceMember(path: string, {root, principalId, moon,
   const {profile, providerProfile, queryAliases, construction} = await readProfile(path,
     selected => readAliasProfile(selected, readers, configurationReader));
   const {entry, module} = await selectInstallation(profile, connectorTable, moon);
-  const checked = (construction === undefined ? module.check(providerProfile)
-    : construction.construct(() => module.check(providerProfile))) as SourceCheck;
+  const checked = (construction === undefined ? module.check(providerProfile, moon)
+    : construction.construct(() => module.check(providerProfile, moon))) as SourceCheck;
   let identityParts: unknown, publicationRevision: string | undefined;
   try {
     // Metadata reads only: no provider request or credential resolution.
