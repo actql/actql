@@ -1,4 +1,21 @@
 ///|
+fn sealed_replay_test_store_path(
+  shared_root : String,
+  token : String,
+) -> String {
+  // Other publication tests open the shared root itself and require it empty.
+  let separator = shared_root.rev_find("/").unwrap()
+  let parent = shared_root.unsafe_substring(
+    start=0,
+    end=Int32::max(1, separator),
+  )
+  let root = @filesystem.open_root(parent).unwrap()
+  root.create_directory(token).unwrap() |> ignore
+  root.close().unwrap()
+  parent + "/" + token
+}
+
+///|
 test "sealed Relation replay preserves the captured Run wire and CID" {
   guard @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY")
     is Some(library_path) &&
@@ -6,13 +23,10 @@ test "sealed Relation replay preserves the captured Run wire and CID" {
     return
   }
   let token = "sealed-capture-parity-" + @env.now().to_string()
-  let root = @filesystem.open_root(parent).unwrap()
-  root.create_directory(token).unwrap() |> ignore
-  root.close().unwrap()
   let authority = publication_test_cid(token + "-authority")
   let store = @store.open_store(
     @sqlite.load_library(library_path).unwrap(),
-    parent + "/" + token,
+    sealed_replay_test_store_path(parent, token),
     authority,
     262144L,
     8L,
@@ -77,13 +91,10 @@ test "sealed Relation replay bounds chunks and checks the original generation an
     return
   }
   let token = "sealed-capture-bounds-" + @env.now().to_string()
-  let parent_root = @filesystem.open_root(parent).unwrap()
-  parent_root.create_directory(token).unwrap() |> ignore
-  parent_root.close().unwrap()
   let authority = publication_test_cid(token + "-authority")
   let store = @store.open_store(
     @sqlite.load_library(library_path).unwrap(),
-    parent + "/" + token,
+    sealed_replay_test_store_path(parent, token),
     authority,
     262144L,
     8L,
