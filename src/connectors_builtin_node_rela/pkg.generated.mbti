@@ -206,6 +206,12 @@ pub fn client_installed_source_responses_new() -> JsInstalledSourceResponses
 
 pub fn client_installed_source_responses_retain(JsInstalledSourceResponses, JsInstalledSourceResponse, Double) -> Bool
 
+pub fn client_journal_submit_check_epoch(String) -> Unit
+
+pub fn client_journal_submit_check_retained(String?) -> Unit
+
+pub fn client_journal_submit_observation(String, Bool) -> String
+
 pub fn client_local_checkpoint_proof_actor(@run_publication_host.ClientLocalCheckpointProof) -> String
 
 pub fn client_local_checkpoint_proof_effect_subject(@run_publication_host.ClientEffectRunMaterials, String, String) -> Result[(String, String), @run_publication_host.ClientLocalCheckpointProofIssue]
@@ -3440,11 +3446,17 @@ pub fn client_project_profile_select(@run_publication_host.ClientProjectConfigur
 
 pub fn client_project_profile_selected_name(@run_publication_host.ClientProjectProfileSelection) -> Result[String?, @run_publication_host.ClientProjectProfileIssue]
 
+pub fn client_project_request_lookup(String, String, String, () -> NodeRequestLookupRow) -> NodeRequestLookupReply
+
+pub fn client_project_submission_lookup_miss(NodeSubmissionLookupData, String?) -> NodeSubmissionLookupData
+
 pub fn client_publication_capacity_fits(FixedArray[Int64]) -> Bool
 
 pub fn client_read_effect_create_checks(String, Bool, Bool, Bool, String, Int32, Int32, () -> @js_async.Promise[JsEffectCreateCheckValue], (JsEffectCreateCheckValue, Int32) -> @js_async.Promise[JsEffectCreateCheckValue], (JsEffectCreateCheckValue, String, Int32) -> @js_async.Promise[JsEffectCreateCheckValue]) -> @js_async.Promise[JsEffectCreateCheckValue]
 
 pub fn client_recover_effect_response_projection(JsEffectSettlementValue, () -> Bool, () -> Unit, () -> JsEffectSettlementValue) -> JsEffectSettlementValue
+
+pub fn client_request_lookup_label_valid(String) -> Bool
 
 pub fn client_run_control_observation(Int32, Bool, Bool, Bool, Bool) -> String raise ClientProgramRunStateIssue
 
@@ -3455,6 +3467,18 @@ pub fn client_select_local_node_read_clock(String) -> Result[(@run_publication_h
 pub fn client_settle_effect_response(String, JsEffectSettlementPorts) -> JsEffectSettlementValue
 
 pub fn client_start_effect_response_confirmation(JsEffectSettlementValue, JsEffectSettlementValue, String, (JsEffectSettlementValue, JsEffectSettlementValue, () -> String, (JsEffectSettlementValue) -> JsEffectSettlementValue) -> JsEffectSettlementValue, () -> String) -> JsEffectSettlementValue
+
+pub fn client_submit_attempt_rejected(String) -> Bool
+
+pub fn client_submit_retained_attempt_kind(NodeValuesSubmitData, String, Bool) -> String
+
+pub fn client_values_submit_admission(NodeValuesSubmitData, String, String) -> NodeValuesSubmitData
+
+pub fn client_values_submit_after_unused_flight(Bool, NodeValuesSubmitData, String) -> Bool
+
+pub fn client_values_submit_dispatch_original(NodeValuesSubmitData, String) -> NodeValuesSubmitData
+
+pub fn client_values_submit_observed(String, String) -> String?
 
 pub fn duckdb_dispatch(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_host_dispatch.PreparedTaskDispatch) -> @actql/actql/connectors/duckdb/driver.StrategyComputeHostConfiguration raise NodeHostFailure
 
@@ -5470,6 +5494,18 @@ type NativeJsonValue
 
 #external
 pub type NodeCredentialHttpOutcome
+
+#external
+pub type NodeRequestLookupReply
+
+#external
+pub type NodeRequestLookupRow
+
+#external
+pub type NodeSubmissionLookupData
+
+#external
+pub type NodeValuesSubmitData
 
 #external
 pub type SalesforceDiscoveryDecision

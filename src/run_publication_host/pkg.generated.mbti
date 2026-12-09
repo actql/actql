@@ -1258,6 +1258,12 @@ pub fn[Record] client_journal_run_row_observation(String, Bytes, Int64, ClientJo
 
 pub fn client_journal_snapshot_invalidation(String?) -> ClientJournalSnapshotInvalidation
 
+pub fn client_journal_submit_epoch_problem(String) -> String?
+
+pub fn client_journal_submit_observation(String, Bool) -> ClientJournalSubmitDisposition
+
+pub fn client_journal_submit_retained_problem(String?) -> String?
+
 pub fn client_journal_transaction_disposition(ClientJournalPhysicalTransactionStep, ClientJournalTransactionScopeResult, ClientJournalPhysicalTransactionState?) -> ClientJournalTransactionDisposition
 
 pub fn client_keyed_acquisition_binding(ClientKeyedAcquisition) -> @program_check.KeyedExecution
@@ -1842,6 +1848,8 @@ pub fn client_request_intent_cid(ClientRequestIdentity) -> String
 
 pub fn client_request_logical_scope(ClientRequestIdentity) -> @logical_request_scope.LogicalRequestScope
 
+pub fn client_request_lookup_label_valid(String) -> Bool
+
 pub fn client_request_parameters_cid(ClientRequestIdentity) -> String
 
 pub fn client_request_program_cid(ClientRequestIdentity) -> String
@@ -2086,6 +2094,8 @@ pub fn client_submission_epoch_token_tag(ClientSubmissionEpochToken) -> Bytes
 
 pub fn client_submission_epoch_token_wire(ClientSubmissionEpochToken) -> String
 
+pub fn client_submission_lookup_problem_code(String?) -> String?
+
 pub fn client_submission_reference_matches_request(ClientSubmissionReferenceRecord, ClientRequestIdentity) -> Bool
 
 pub fn client_submission_reference_record_epoch(ClientSubmissionReferenceRecord) -> ClientSubmissionEpochToken
@@ -2093,6 +2103,10 @@ pub fn client_submission_reference_record_epoch(ClientSubmissionReferenceRecord)
 pub fn client_submission_reference_record_request_id(ClientSubmissionReferenceRecord) -> String
 
 pub fn client_submission_reference_record_wire(ClientSubmissionReferenceRecord) -> String
+
+pub fn client_submit_attempt_rejected(String) -> Bool
+
+pub fn client_submit_retained_attempt_kind(String?, String, Bool) -> String?
 
 pub fn client_submitted_intent_attempt_kind(ClientSubmittedIntentObservation, Bool) -> String?
 
@@ -2289,6 +2303,14 @@ pub fn client_values_run_binding_result_name(ClientValuesRunBinding) -> String
 pub fn client_values_run_binding_task_key(ClientValuesRunBinding) -> String
 
 pub fn client_values_static_plan_view(PreparedClientProgram, ClientValuesCompilation, Int32, Int32, Int32, inspect_installed? : Bool) -> Result[String, ClientInteractivePlanIssue]
+
+pub fn client_values_submit_admission_matches(String, String, String, String, Bool) -> Bool
+
+pub fn client_values_submit_after_unused_flight(Bool, String, String?, String?, String?, String) -> ClientValuesSubmitWaitDisposition
+
+pub fn client_values_submit_observed(ClientValuesSubmitObservationPoint, String) -> ClientValuesSubmitObservationDisposition
+
+pub fn client_values_submit_original_disposition(String?, String?, Bool, String) -> ClientValuesSubmitOriginalDisposition
 
 pub async fn[State, Cause] client_wait_run(Result[String?, Unit], () -> Result[Int64?, Unit], ClientWaitPorts[State, Cause]) -> Result[State, ClientWaitIssue[Cause]]
 
@@ -2897,6 +2919,8 @@ pub fn[E] observe_client_local_node_values_start_step(ClientLocalNodeValuesStart
 pub fn[E] observe_client_local_sdk_live_return(ClientLocalSDKLiveReturn, (ClientJournalPhysicalClock) -> Result[Int64, E], (ClientJournalPhysicalReadTarget) -> Result[ClientJournalPhysicalHeader?, E]) -> Result[Unit, ClientLocalSDKLiveReturnIssue[E]]
 
 pub fn[E] observe_client_publication_delivery_record(@run_publication.PublicationContract, ClientJournalPhysicalRow, Int32, Int32, Int32, (String, String, Int32) -> Result[ClientJournalPhysicalRow?, E], require_streaming_original? : Bool) -> Result[(@run_publication.PublicationContract, @run_publication.PublicationContract?), ClientPublicationDeliveryRecordIssue[E]]
+
+pub fn[Record] observe_client_request_lookup(Bool, Record?) -> ClientRequestLookupObservation[Record]
 
 pub fn observe_client_source_input_query(ClientSourceInput, source_path? : String, calls_out? : @ref.Ref[Int64]?, limits? : @query_syntax.QueryLimits?) -> Result[(Result[@query_syntax.Query, @source_frontend.Issue], Int64, Bool), ClientSourcePreparationIssue]
 
@@ -5809,6 +5833,13 @@ pub(all) enum ClientJournalSnapshotInvalidation {
 type ClientJournalStampedWrite
 pub fn ClientJournalStampedWrite::follows(Self, ClientJournalOriginalDataStamp) -> Bool
 
+pub(all) enum ClientJournalSubmitDisposition {
+  ContinueOriginal
+  ReplayReady
+  Disclose
+  HistoryUnresolvable
+}
+
 pub(all) enum ClientJournalTransactionDisposition {
   TransactionAcknowledged
   TransactionDefinitelyNotStarted
@@ -7268,6 +7299,12 @@ pub(all) enum ClientRequestIdentityRelation {
   ChangedIntent
 }
 
+pub(all) enum ClientRequestLookupObservation[Record] {
+  StoreUnavailable
+  NotFound
+  Found(Record)
+}
+
 type ClientRequestedEffectStop
 
 pub(all) enum ClientRequestedEffectStopIssue {
@@ -8695,6 +8732,32 @@ pub(all) struct ClientValuesSiteSelection {
   budget_cid : String
   evidence_issuer_capability_cid : String
   grant_cid : String
+}
+
+pub(all) enum ClientValuesSubmitObservationDisposition {
+  Proceed
+  Unresolvable
+  Recorded
+  AlreadySatisfied
+}
+
+pub(all) enum ClientValuesSubmitObservationPoint {
+  JoinedFlight
+  RetainedIntent
+  BeforeDispatch
+  LostReply
+}
+
+pub(all) enum ClientValuesSubmitOriginalDisposition {
+  Dispatch
+  Observe
+  CustodyLost
+}
+
+pub(all) enum ClientValuesSubmitWaitDisposition {
+  HistoryUnresolvable
+  CapacityRefused
+  RetryUnused
 }
 
 pub(all) enum ClientValuesUnitSourceIssue {
