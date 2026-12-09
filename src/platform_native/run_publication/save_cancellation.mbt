@@ -53,6 +53,38 @@ fn cancel_writer_after_save_cancellation(
 }
 
 ///|
+fn append_staged_result_text(
+  writer : @store.NativeStagedResult,
+  cancellation : NativeSaveCancellation,
+  text : String,
+) -> Result[Unit, NativePublicationOutputIssue] {
+  let bytes = @utf8.encode(text)
+  if cancellation.observe is None {
+    return writer.append(bytes).map_err(issue => Store(issue))
+  }
+  let mut offset = 0
+  while offset < bytes.length() {
+    let count = Int32::min(
+      bytes.length() - offset,
+      cancellation.cadence.remaining_write_bytes(),
+    )
+    let chunk = if count == bytes.length() {
+      bytes
+    } else {
+      bytes[offset:offset + count].to_owned()
+    }
+    if writer.append(chunk) is Err(issue) {
+      return Err(Store(issue))
+    }
+    offset += count
+    if cancellation.check(count, 0) is Err(issue) {
+      return Err(issue)
+    }
+  }
+  Ok(())
+}
+
+///|
 // Stay at the same bounded file writer. An output batch may span multiple
 // observation intervals, so split even a single large exported row. Count
 // the previous chunk only after append_stream successfully wrote it.

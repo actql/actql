@@ -33,7 +33,9 @@ function stoppedNative(command: string, arguments_: readonly string[], project: 
   return {child, completed, stderrText: () => Buffer.concat(stderr).toString()};
 }
 
-type Payload = {state: string; request_json: string; ownership_inode?: string};
+type Payload = {state: string};
+
+const resultMaterialKeys = "SELECT record_key FROM actql_records WHERE namespace IN ('publication_payload', 'publication_result_staging')";
 
 function runRows(db: DatabaseSync) {
   return db.prepare("SELECT namespace, record_key, revision, body FROM actql_records WHERE namespace IN ('client_runs', 'client_submitted_intents', 'public_index') ORDER BY namespace, record_key").all();
@@ -88,17 +90,21 @@ typedef ssize_t (*write_fn)(int, const void *, size_t);
 static int staging_file(int fd, const char *directory) {
   struct stat writer;
   if (fstat(fd, &writer) != 0 || !S_ISREG(writer.st_mode)) return 0;
-  // The open file may still carry its allocation name. Match the staging
-  // hard link by device and inode, as the journal does for ownership.
+  // The writer has the private allocation name until it is ready to seal.
+  // Match the actual open file by device and inode.
   DIR *entries = opendir(directory);
   if (!entries) return 0;
   int match = 0;
   struct dirent *entry;
   while ((entry = readdir(entries))) {
-    if (strncmp(entry->d_name, "stage-", 6) != 0) continue;
+    if (strncmp(entry->d_name, "alloc-", 6) != 0) continue;
+    int area = openat(dirfd(entries), entry->d_name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+    if (area < 0) continue;
     struct stat link;
-    if (fstatat(dirfd(entries), entry->d_name, &link, AT_SYMLINK_NOFOLLOW) == 0 &&
-        S_ISREG(link.st_mode) && link.st_dev == writer.st_dev && link.st_ino == writer.st_ino) {
+    int found = fstatat(area, "payload", &link, AT_SYMLINK_NOFOLLOW) == 0 &&
+      S_ISREG(link.st_mode) && link.st_dev == writer.st_dev && link.st_ino == writer.st_ino;
+    close(area);
+    if (found) {
       match = 1;
       break;
     }
@@ -178,15 +184,26 @@ async function waitForStagedSave(db: DatabaseSync, project: string, original: Re
   const sealed = payloads.filter(candidate => candidate.payload.state === 'sealed')
     .map(({key}) => ({key, path: join(project, '.actql', 'results', 'payload-' + key.slice(7))}));
   assert.equal(sealed.length, afterSeal ? 1 : 0);
-  const writing = payloads.filter(candidate => candidate.payload.state === 'writing');
-  assert.equal(writing.length, 1);
-  const {key, payload} = writing[0]!;
-  const {max_bytes: extent, material_generation_cid: generation} = JSON.parse(payload.request_json);
-  assert.equal(generation, key);
-  const path = join(project, '.actql', 'results', 'stage-' + key.slice(7));
+  const stages = db.prepare("SELECT record_key, revision, body FROM actql_records WHERE namespace = 'publication_result_staging'")
+    .all().filter(row => !existing.has(String(row.record_key)) && !sealed.some(result => result.key === row.record_key));
+  assert.equal(stages.length, 1);
+  const stage = stages[0]!;
+  assert.equal(stage.revision, 0);
+  const [,, , extent, name] = Buffer.from(asBody(stage.body)).toString().split('|');
+  const key = String(stage.record_key);
+  assert.match(key, /^sha256:[a-f0-9]{64}$/u);
+  const allocationName = 'alloc-' + key.slice(7) + '-1';
+  assert.equal(name, allocationName + '/payload');
+  const allocation = db.prepare("SELECT body FROM actql_records WHERE namespace = 'publication_payload_allocation' AND record_key = ?").get(key);
+  assert(allocation);
+  const [savedName, device, inode] = Buffer.from(asBody(allocation.body)).toString().split('|');
+  const area = join(project, '.actql', 'results', allocationName);
+  const directory = await stat(area, {bigint: true});
+  assert.equal(savedName, allocationName);
+  assert(directory.isDirectory() && device && inode && directory.dev === BigInt(device) && directory.ino === BigInt(inode));
+  const path = join(area, 'payload');
   const file = await stat(path, {bigint: true});
-  assert(payload.ownership_inode && file.isFile() && file.ino === BigInt(payload.ownership_inode));
-  assert(file.size > 0n && file.size < BigInt(extent), 'rendezvous did not leave a partial payload');
+  assert(file.isFile() && extent && file.size > 0n && file.size < BigInt(extent), 'rendezvous did not leave a partial payload');
   return {path, size: file.size, sealed};
 }
 
@@ -309,7 +326,7 @@ async function physicalResultFiles(project: string, selected?: readonly string[]
 async function leaveUnpublishedSibling(project: string, database: string, binary: string,
   runArgs: readonly string[], observeNative: Awaited<ReturnType<typeof stagingNative>>) {
   const db = new DatabaseSync(database, {readOnly: true});
-  const known = db.prepare("SELECT record_key FROM actql_records WHERE namespace = 'publication_payload'");
+  const known = db.prepare(resultMaterialKeys);
   const existing = new Set(known.all().map(row => String(row.record_key)));
   const sibling = observeNative(binary, runArgs, true);
   try {
@@ -350,7 +367,7 @@ export async function runNativeSaveBeforeAllocationCancellationScenario({root, b
   const args = ['run', input, '--format', 'json', '--json'];
   const database = join(project, '.actql', 'state', 'client.sqlite3');
   const db = new DatabaseSync(database, {readOnly: true});
-  const writes = db.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'publication_payload'");
+  const writes = db.prepare(`SELECT count(*) AS count FROM (${resultMaterialKeys})`);
   const mark = db.prepare("SELECT revision, record_key FROM actql_records WHERE namespace = 'client_cancellable_save'");
   const saving = stoppedNative(binary, args, project, headerRace ? {...environment,
     ACTQL_NATIVE_TIMINGS: '1', ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS: 'save-header-race',
@@ -463,7 +480,7 @@ export async function runNativeSaveCancellationScenario({root, binary, environme
   const observeNative = await stagingNative(project, environment, root);
   const sibling = crash ? await leaveUnpublishedSibling(project, database, binary, runArgs, observeNative) : undefined;
   const db = new DatabaseSync(database, {readOnly: true});
-  const initial = db.prepare("SELECT record_key FROM actql_records WHERE namespace = 'publication_payload'").all();
+  const initial = db.prepare(resultMaterialKeys).all();
   const existing = new Set(initial.map(row => String(row.record_key)));
   const indexes = db.prepare("SELECT record_key, body FROM actql_records WHERE namespace = 'client_run_id_index'");
   const existingIndexes = new Set(indexes.all().map(row => row.record_key));
