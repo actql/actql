@@ -174,6 +174,7 @@ function assembleCompute() {
 
 const baselineCompute = assembleCompute();
 assert.deepEqual(baselineCompute.fixed, ['duckdb', 'local'], 'Expected the two fixed Compute implementations');
+assert.ok(baselineCompute.managed.includes('llm'), 'Expected the managed LLM declaration in the baseline');
 checkNodeAssembly(isolated, true);
 assertConnectorAdditionHostSource(isolated,commonHostInputs);
 if (existsSync(join(isolated, 'src/connectors/reference_compute'))) throw new Error('Third implementation leaked into baseline');
