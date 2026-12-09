@@ -1,9 +1,7 @@
 // Invocation-local evidence for the existing physical Request Journal.
-import {createHash} from 'node:crypto';
-import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.mjs';
 import {freezeInput} from '../../packages/sdk/internal/private-source-preparation.mjs';
 import {validSubmissionRef} from '../../packages/client-wire/index.mjs';
-import type {WireCancellation, WireCancellationLookup, WireCancellationRef, WireRunRef, WireSubmissionRef} from '../../packages/client-wire/index.js';
+import type {WireCancellation, WireCancellationAttempt, WireCancellationLookup, WireCancellationRef, WireRunRef, WireSubmissionRef} from '../../packages/client-wire/index.js';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import type {createSqliteTransaction} from '../host-common/sqlite-transaction.mjs';
 import {assertJournalCancellationCustody, assertJournalSubmissionCustody,
@@ -24,6 +22,14 @@ type CancellationCandidate = Readonly<Partial<Record<keyof WireCancellationRef, 
 type CancellationTarget = Pick<CancellationCandidate, 'namespaceId' | 'authorityScopeCid' | 'runDefinitionCid'>;
 type CancellationOptions = Readonly<{cancelId?: unknown; expectedRevision?: unknown; currentAuthorization?: unknown}>;
 type RecordedCancellation = Readonly<{cancellation: WireCancellation; recorded: boolean; then?: never}>;
+type AcceptedAttempt = Extract<WireCancellationAttempt, {cancellation: WireCancellation}> & Readonly<{recorded: boolean}>;
+type RejectedAttempt = Exclude<WireCancellationAttempt, {cancellation: WireCancellation}>;
+type CancellationAttemptProjection = Readonly<{
+  clientCancellationProjectAttempt(attemptId: string, kind: WireCancellation['kind'],
+    cancellation: WireCancellation, recorded: boolean): AcceptedAttempt;
+  clientCancellationProjectRejection(attemptId: string, reason: CancellationReason | 'authorization',
+    cancelRef?: CancellationCandidate): RejectedAttempt;
+}>;
 
 export const validCancellationRef = (ref: CancellationCandidate | null | undefined): ref is WireCancellationRef =>
   text(ref?.namespaceId) && cid(ref?.authorityScopeCid) && cid(ref?.runDefinitionCid) &&
@@ -37,8 +43,8 @@ export function createJournalAttempts(transaction: ReturnType<typeof createSqlit
   // Only an explicit semantic rejection from this Owner, followed by a
   // confirmed rollback of initial admission, can certify this invocation.
   // An error code copied from another operation carries no such custody.
-  const cancellationRejectionCandidates = new WeakMap<Error, Rejection<CancellationReason>>();
-  const cancellationRejections = new WeakMap<Error, Rejection<CancellationReason>>();
+  const cancellationRejectionCandidates = new WeakMap<Error, Omit<Rejection<CancellationReason>, 'kind'>>();
+  const cancellationRejections = new WeakMap<Error, Omit<Rejection<CancellationReason>, 'kind'>>();
   const submissionRejectionCandidates = new WeakMap<Error, Rejection<SubmissionReason>>();
   const submissionRejections = new WeakMap<Error, Rejection<SubmissionReason>>();
   let activeSubmissionAttempt: object | undefined;
@@ -106,9 +112,9 @@ export function createJournalAttempts(transaction: ReturnType<typeof createSqlit
     throw error;
   };
   let activeCancellationAttempt: object | undefined;
-  const rejectCancellation = (code: string, kind: RejectionKind, reason: CancellationReason): never => {
+  const rejectCancellation = (code: string, reason: CancellationReason): never => {
     const error = Object.assign(new Error(code), {code});
-    cancellationRejectionCandidates.set(error, Object.freeze({kind, reason,
+    cancellationRejectionCandidates.set(error, Object.freeze({reason,
       ticket: activeCancellationAttempt}));
     throw error;
   };
@@ -144,7 +150,7 @@ export function createJournalAttempts(transaction: ReturnType<typeof createSqlit
     }
   };
 
-  const cancellationAttempt = <RequestControl, PublicationControl, Result extends RecordedCancellation>(
+  const cancellationAttempt = <RequestControl extends CancellationAttemptProjection, PublicationControl, Result extends RecordedCancellation>(
     journal: {recordCancellationOperation(ref: CancellationTarget, options: CancellationOptions,
       requestControl: RequestControl, publicationControl: PublicationControl): Result},
     ref: CancellationTarget, attemptRef: AttemptCandidate | null | undefined, options: CancellationOptions,
@@ -159,26 +165,19 @@ export function createJournalAttempts(transaction: ReturnType<typeof createSqlit
         typeof options.currentAuthorization !== 'boolean') {
       fail('InvalidClientCancellationAttempt');
     }
-    const ownedAttempt = Object.freeze({operation: 'cancel' as const, attemptId: attemptRef.attemptId});
-    if (!options.currentAuthorization) return Object.freeze({
-      kind: 'refused' as const, attemptRef: ownedAttempt,
-      guarantee: 'attempt_uncommitted_unconsumed' as const, reason: 'authorization' as const,
-    });
+    const attemptId = attemptRef.attemptId;
+    if (!options.currentAuthorization) return requestControl.clientCancellationProjectRejection(attemptId, 'authorization');
     const ticket = {};
     const previousAttempt = activeCancellationAttempt;
     activeCancellationAttempt = ticket;
     try {
-      const result = journal.recordCancellationOperation(ref, options, requestControl, publicationControl);
-      return Object.freeze({kind: result.cancellation.kind === 'accepted'
-        ? 'accepted' as const : 'already_satisfied' as const, attemptRef: ownedAttempt,
-        cancellation: result.cancellation, recorded: result.recorded});
+      const {cancellation, recorded} = journal.recordCancellationOperation(ref, options, requestControl, publicationControl);
+      return requestControl.clientCancellationProjectAttempt(attemptId, cancellation.kind, cancellation, recorded);
     } catch (error) {
       const rejection = cancellationRejections.get(error as Error);
       if (rejection === undefined || rejection.ticket !== ticket) throw error;
-      return Object.freeze({kind: rejection.kind, reason: rejection.reason, attemptRef: ownedAttempt,
-        ...(rejection.kind === 'refused' ? {guarantee: 'attempt_uncommitted_unconsumed' as const} : {}),
-        cancelRef: ownedCancellationRef({...ref, cancelId: options.cancelId,
-          expectedRevision: options.expectedRevision})});
+      return requestControl.clientCancellationProjectRejection(attemptId, rejection.reason,
+        ownedCancellationRef({...ref, cancelId: options.cancelId, expectedRevision: options.expectedRevision}));
     } finally { activeCancellationAttempt = previousAttempt; }
   };
   return {rejectSubmission, submissionTransaction, submissionAttempt, rejectSubmissionEpoch,
@@ -187,13 +186,16 @@ export function createJournalAttempts(transaction: ReturnType<typeof createSqlit
 
 type RunFacts = ReturnType<typeof retainedRunFacts>;
 type CancellationIdentity = Exclude<SynchronousRuntimeData, void>;
-type CancellationRequestControl = Parameters<typeof retainedIdentity>[1] & Readonly<{
+type CancellationRequestControl = Parameters<typeof retainedIdentity>[1] & CancellationAttemptProjection & Readonly<{
   clientCancellationAdmitRecord(namespace: string, authority: string, cancelId: string,
     definition: RunFacts['runDefinition'], expectedRevision: number): SynchronousRuntimeData;
   clientCancellationIntentCid(identity: CancellationIdentity): string;
   clientCancellationReadRetainedLookup(identity: CancellationIdentity, intentCid: string,
     outcomeWire: string | undefined, outcomeCid: string | undefined, revision: number,
     cancellationRequested: boolean): string | undefined;
+  clientCancellationPrepareRetainedWrite(identity: CancellationIdentity, definition: RunFacts['runDefinition'],
+    revision: number, authorized: boolean, terminal: boolean, cancelled: boolean):
+    Readonly<{advance: boolean; receipt(): Readonly<{wire: string; cid: string}>}>;
   clientCancellationOperationAction(requested: CancellationIdentity, retained: CancellationIdentity,
     exists: boolean, definition: RunFacts['runDefinition'], revision: number,
     authorized: boolean, completed: boolean, cancelled: boolean): number;
@@ -275,7 +277,7 @@ export function createJournalCancellation(database: JournalSqlConnection,
     const wire = requestControl.clientCancellationReadRetainedLookup(identity, intentCid,
       outcomeWire ?? undefined, outcomeCid ?? undefined, row.revision, facts.cancellationRequested);
     if (wire === undefined) fail('ClientRequestJournalCorrupt');
-    return {identity, cancelRef, lookup: freezeInput(JSON.parse(wire) as WireCancellationLookup)};
+    return {identity, lookup: freezeInput(JSON.parse(wire) as WireCancellationLookup)};
   };
   const cancellationAction = (requested: CancellationIdentity, retained: CancellationIdentity | undefined,
     facts: RunFacts, row: StoredRunRow, currentAuthorization: boolean,
@@ -286,10 +288,9 @@ export function createJournalCancellation(database: JournalSqlConnection,
       publicationCommitted || facts.preDispatchFailureConfirmed ||
         facts.physicalCloseConfirmed && facts.observedTerminalOutcome !== null,
       facts.cancellationRequested);
-    if (action === 4) rejectCancellation('ClientCancellationIntentConflict', 'conflict', 'intent');
-    if (action === 6) rejectCancellation('ClientCancellationRevisionConflict', 'conflict', 'control_revision');
+    if (action === 4) rejectCancellation('ClientCancellationIntentConflict', 'intent');
+    if (action === 6) rejectCancellation('ClientCancellationRevisionConflict', 'control_revision');
     if (![0, 1, 2, 3].includes(action)) fail('ClientCancellationDenied');
-    return action;
   };
 
   return {
@@ -352,7 +353,7 @@ export function createJournalCancellation(database: JournalSqlConnection,
           if (retained !== undefined) return {identity: retained.identity, facts,
             outcome: retained.lookup.kind === 'found' ? retained.lookup.cancellation : undefined};
           if (assertJournalSubmissionCustody(requestUsage, submissionIssued) + custodyCount >= maxRecords) {
-            rejectCancellation('ClientRequestJournalCapacity', 'refused', 'admission_capacity');
+            rejectCancellation('ClientRequestJournalCapacity', 'admission_capacity');
           }
           cancellationInsert.run(ref.namespaceId, ref.authorityScopeCid, cancelId as string,
             ref.runDefinitionCid, expectedRevision as number, requestControl.clientCancellationIntentCid(identity));
@@ -390,19 +391,15 @@ export function createJournalCancellation(database: JournalSqlConnection,
         if (retained.lookup.kind === 'found') {
           return Object.freeze({cancellation: retained.lookup.cancellation, recorded: false});
         }
-        const action = requestControl.clientRunCancellationAction(facts.runDefinition,
-          ref.runDefinitionCid, currentAuthorization,
+        const write = requestControl.clientCancellationPrepareRetainedWrite(retained.identity,
+          facts.runDefinition, row.revision, currentAuthorization,
           publicationCommitted || facts.preDispatchFailureConfirmed ||
             facts.physicalCloseConfirmed && facts.observedTerminalOutcome !== null,
           facts.cancellationRequested);
-        if (![0, 1, 2].includes(action)) fail('ClientCancellationDenied');
-        if (action === 0 && row.revision >= 2147483647) fail('ClientCancellationRevisionConflict');
-        if (action === 0) commitRunCancellation(ref, row.revision);
-        const outcome = Object.freeze({ref: admission(row).ref, cancelRef: retained.cancelRef,
-          kind: (['accepted', 'already_requested', 'already_terminal'] as const)[action],
-          revision: Number(row.revision) + (action === 0 ? 1 : 0)});
-        const wire = canonicalValueJson(outcome);
-        const checksum = `sha256:${createHash('sha256').update(wire).digest('hex')}`;
+        if (write.advance) commitRunCancellation(ref, row.revision);
+        admission(row);
+        const {wire, cid: checksum} = write.receipt();
+        const outcome = freezeInput(JSON.parse(wire) as WireCancellation);
         if (database.prepare(`UPDATE client_cancellation_operations SET outcome_wire = ?, outcome_cid = ?
           WHERE namespace_id = ? AND authority_scope_cid = ? AND cancel_id = ?
             AND outcome_wire IS NULL`).run(wire, checksum, ref.namespaceId,

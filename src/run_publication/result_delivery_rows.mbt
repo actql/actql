@@ -114,6 +114,34 @@ pub fn[E] ResultDeliveryRows::drive_result_delivery_rows(
 }
 
 ///|
+/// Use the same physical frame and framing owner for one prepared IPC batch.
+/// The row count is the actual prefix accepted by that message.
+pub fn[E] ResultDeliveryRows::drive_result_delivery_batches(
+  self : Self,
+  encode : (ArrayView[String]) -> Result[(Bytes, Int32), E],
+  finish : () -> Result[Bytes, E],
+  invalid : E,
+) -> Result[ResultDeliveryRowOutput, E] {
+  if self.batch is Some(batch) {
+    let offered = batch[self.index:]
+    return encode(offered).bind(encoded => {
+      let (bytes, count) = encoded
+      if count < 1 || count > offered.length() || bytes.is_empty() {
+        return Err(invalid)
+      }
+      self.index += count
+      self.encoded += count.to_int64()
+      if self.index == batch.length() {
+        self.batch = None
+      }
+      Ok(DeliveryRowBytes(bytes))
+    })
+  }
+  // With no retained input, use the same opening, EOF and finish transitions.
+  self.drive_result_delivery_rows(_ => Err(invalid), finish)
+}
+
+///|
 /// Growth returns any staged output before adding to the workspace holding.
 pub async fn deliver_result_row_batches(
   io : ResultDeliveryRowIO,

@@ -3,6 +3,7 @@ supported_targets = "native"
 pkgtype(kind: "executable")
 
 import {
+  "actql/actql/connectors/mock/model" @mock_model,
   "actql/actql/platform_native/bounded_files" @files,
   "actql/actql/platform_native/http_client" @http,
   "actql/actql/source_value" @source,

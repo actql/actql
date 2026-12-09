@@ -127,6 +127,9 @@ fn local_result_delivery_selection(
         local_result_format(child)
       }
       if optional(child, "output") is Some(path) {
+        if format == "arrow" {
+          stop("LocalArrowResultRequiresStdout")
+        }
         let result_name = optional(child, "result")
         if result_name is Some(name) &&
           (name.is_empty() || name.length() > 128 || name.contains("\u{0000}")) {

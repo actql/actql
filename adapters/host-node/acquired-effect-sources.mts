@@ -4,6 +4,8 @@ import {checked} from '../host-common/runtime-result.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {installedSourceFor} from './installed-source.mjs';
+import {installedEffectCapturePorts} from './installed-source-inventory.mjs';
+import type {SourceEffectInstallation, SourceEffectRuntime} from './installed-source-inventory.mjs';
 import {prepareOriginalSourceQuery} from './original-query-preparation.mjs';
 
 
@@ -11,7 +13,7 @@ type CoreResult = Extract<SynchronousRuntimeData, object>;
 type QueryPreparation = Parameters<typeof prepareOriginalSourceQuery>[0];
 type Registry = QueryPreparation['registry'];
 type Coordinate = readonly [stage: number, input: number, sourceSlot: number, computeTask: number];
-type CoordinatesRuntime = Readonly<{
+type CoordinatesRuntime = SourceEffectRuntime & Readonly<{
   clientProgramEffectAcquisitionCount(prepared: unknown): number;
   clientProgramInstalledEffectManagedPlanSourceCoordinates?(plan: unknown, prepared: unknown, request: unknown): CoreResult;
   clientProgramEffectDirectSourceCoordinates?(prepared: unknown): CoreResult;
@@ -43,7 +45,7 @@ type LedgerRuntime = CoordinatesRuntime & Readonly<{
   clientProgramPrepareMultiCapturedEffectInstalledLedger?(prepared: unknown, ...contributions: LedgerContributions): unknown;
 }>;
 type SourceCapacity = Readonly<{capacity: unknown; transferBytes: bigint; executionBytes: bigint; managedRun?: unknown}>;
-type Adapter = Readonly<{
+type Adapter = SourceEffectInstallation & Readonly<{
   admitsSource(sourceRef: string): boolean;
   realizationKey: string;
   prepare?: unknown;
@@ -77,6 +79,7 @@ type Selection<Member extends Adapter> = Readonly<{
 type UnsupportedSelection<Member extends Adapter> = Readonly<{
   reason: 'unsupported-realization'; count: number; sourceRef: string | undefined; adapter: Member;
   realization: string | undefined; previousRef: string | undefined; previousAdapter: Member | undefined;
+  effectAcquisition: Member['effectAcquisition'];
 }>;
 type AcquiredOptions<Member extends Adapter> = Readonly<{
   moon: AcquiredRuntime; preparedEffect: unknown; sourceProfile: SourceProfile<Member>;
@@ -219,7 +222,8 @@ export function selectAcquiredEffectSources<Member extends Adapter>({moon, prepa
       sourceRef = moon.clientProgramQueryRequirementSourceRef(requirement);
     }
     const adapter = installedSourceFor(sourceProfile, sourceRef!);
-    if (kind === 'whole-input' && adapter.realizationKey !== 'row-source-acquired') {
+    const [native, multiple, wholeInput] = installedEffectCapturePorts(moon, adapter);
+    if (kind === 'whole-input' && !wholeInput) {
       throw new TypeError('UnsupportedEffectSourceRealization');
     }
     if (managedPlan !== undefined && managedRun !== undefined) {
@@ -230,7 +234,7 @@ export function selectAcquiredEffectSources<Member extends Adapter>({moon, prepa
       if (plan !== managedPlan) throw new TypeError('ForeignInstalledEffectManagedRun');
       const whole = kind === 'whole-input'
         ? checked(moon.clientProgramInstalledEffectManagedPlanWholeSource(managedPlan, task)) : undefined;
-      const requirement = kind === 'whole-input' ? undefined : adapter.realizationKey === 'duckdb-acquired'
+      const requirement = kind === 'whole-input' ? undefined : native
         ? runtimeField(checked(moon.clientProgramInstalledEffectManagedDuckDBCapture(
           managedRun, preparedEffect, requestIdentity, task)), 0)
         : runtimeField(checked(moon.clientProgramInstalledEffectManagedPlanSource(managedPlan, task)), 1);
@@ -243,11 +247,11 @@ export function selectAcquiredEffectSources<Member extends Adapter>({moon, prepa
     if (typeof adapter.prepare !== 'function' || typeof adapter.open !== 'function') {
       throw new TypeError('InvalidAcquiredEffectComputationPort');
     }
-    const realization = count > 1 ? adapter.realizationKey : undefined;
-    if (count > 1 && !['duckdb-acquired', 'row-source-acquired'].includes(realization!)) {
+    if (count > 1 && !multiple) {
       const error = new TypeError('UnsupportedEffectSourceRealization');
       onUnsupportedSelection?.(error, Object.freeze({reason: 'unsupported-realization', count,
-        sourceRef, adapter, realization, previousRef: firstRef, previousAdapter: selected[0]?.adapter}));
+        sourceRef, adapter, realization: adapter.realizationKey, effectAcquisition: adapter.effectAcquisition,
+        previousRef: firstRef, previousAdapter: selected[0]?.adapter}));
       throw error;
     }
     if (selected.length === 0) firstRef = sourceRef;
@@ -261,6 +265,18 @@ export function selectAcquiredEffectSources<Member extends Adapter>({moon, prepa
   return Object.freeze(selected);
 }
 
+export function matchesAcquiredEffectRefusal<Member extends Adapter>(moon: SourceEffectRuntime,
+  profile: SourceProfile<Member> | undefined,
+  selected: Omit<UnsupportedSelection<Member>, 'reason'> & Readonly<{reason: string}>) {
+  if (installedSourceFor(profile, selected.sourceRef!) !== selected.adapter ||
+      selected.adapter.realizationKey !== selected.realization ||
+      selected.adapter.effectAcquisition !== selected.effectAcquisition ||
+      selected.previousAdapter !== undefined &&
+        installedSourceFor(profile, selected.previousRef!) !== selected.previousAdapter) return false;
+  return selected.reason === 'duplicate-owner' ? selected.adapter === selected.previousAdapter
+    : selected.reason === 'unsupported-realization' && !installedEffectCapturePorts(moon, selected.adapter)[1];
+}
+
 // Mixed installed Sources contribute their own opaque checked capture budgets.
 // No row-backed capacity can be passed to a nominal DuckDB configuration API.
 export function prepareInstalledAcquiredEffectLedger({moon, preparedEffect, sources,
@@ -271,7 +287,7 @@ export function prepareInstalledAcquiredEffectLedger({moon, preparedEffect, sour
   const coordinates = effectSourceInputs(moon, preparedEffect);
   if (coordinates.length !== sources.length) throw new TypeError('InstalledMultiSourceCapacityUnavailable');
   const capacities = sources.map(({adapter, preparedSource, occurrence}: LedgerOptions['sources'][number], index) => {
-    if (!['duckdb-acquired', 'row-source-acquired'].includes(adapter?.realizationKey) ||
+    if (!adapter || !installedEffectCapturePorts(moon, adapter)[1] ||
         adapter.supportsRetainedRelationOutput !== true ||
         typeof adapter.ledgerCapacity !== 'function' ||
         occurrence?.stage !== coordinates[index][0] || occurrence.input !== coordinates[index][1] ||

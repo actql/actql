@@ -326,7 +326,7 @@ export function publicationSchemas() {
         type: 'array',
         minItems: 1,
         uniqueItems: true,
-        items: {enum: ['json', 'jsonl', 'csv']},
+        items: {enum: ['json', 'jsonl', 'csv', 'arrow']},
       },
       egress_admission_cid: clone(cid),
       result_read_grant_cid: clone(cid),

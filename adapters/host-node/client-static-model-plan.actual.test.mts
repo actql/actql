@@ -16,7 +16,7 @@ import {projectTemplateFiles} from '../../packages/native-cli/lib/project-templa
 import {twoModelDealReviewProgram} from '../../scripts/fixtures/deal-review-two-models.mjs';
 import {startExplorerGateway} from '../../packages/explorer/gateway.mjs';
 import {createExplorerBrowserSource} from '../../packages/explorer/browser-source.mjs';
-import type {Client, Execution} from '../../packages/sdk/index.mjs';
+import type {Client} from '../../packages/sdk/index.mjs';
 
 type RecordObservation = Parameters<NonNullable<NonNullable<
   Parameters<typeof createHostObservationConnection>[0]>['deliver']>>[0];
@@ -25,12 +25,6 @@ type RenderExplanation = Parameters<typeof staticExplanationReadModel>[1]['rende
 
 function errorCode(error: unknown) {
   return error instanceof Error && 'code' in error ? error.code : undefined;
-}
-
-async function originalFacts(run: Execution) {
-  const {explanation} = await run.explain();
-  assert(explanation.state === 'projected');
-  return explanation.facts;
 }
 
 // Actual imported installed static service, original public template and
@@ -376,7 +370,10 @@ for (const [name, declaredSources] of [['churn-risk', 2], ['deal-review', 3]] as
       assert.equal(context.binding.logical_map_cid, plan.logical_map.self_cid);
       assert.equal(facts.logical_map_cid, plan.logical_map.self_cid);
       phase = 'warm legacy Facts';
-      assert.deepEqual(await originalFacts(run), facts);
+      const warmFacts = await run.explain();
+      assert.deepEqual(warmFacts.run_ref, ref);
+      assert(warmFacts.explanation.state === 'projected');
+      assert.deepEqual(warmFacts.explanation.facts, facts);
       phase = 'original Host close';
       await close();
       const starts = originalStarts();
@@ -389,7 +386,7 @@ for (const [name, declaredSources] of [['churn-risk', 2], ['deal-review', 3]] as
       assert.deepEqual(await saved.explainContext(), warm);
       assert.deepEqual(await saved.plan(), warmPlan);
       phase = 'cold legacy Facts';
-      assert.deepEqual(await originalFacts(saved), facts);
+      assert.deepEqual(await saved.explain(), warmFacts);
       phase = 'cold Explorer Saved Context';
       const gateway = await startExplorerGateway({client});
       let cookie: string | undefined;

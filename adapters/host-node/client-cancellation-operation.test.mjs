@@ -344,6 +344,45 @@ test('opaque composed and decomposed operation IDs retain separate exact outcome
   }
 });
 
+test('all cancellation outcomes persist the established canonical receipt bytes and digest', async t => {
+  const f = await fixture(t);
+  const ref = admitRun(f.journal);
+  const {authorityScopeCid, namespaceId, runDefinitionCid} = ref;
+  const db = new DatabaseSync(join(f.path, 'client-requests.sqlite3'), {readOnly: true});
+  try {
+    const stored = db.prepare('SELECT outcome_wire, outcome_cid FROM client_cancellation_operations WHERE cancel_id = ?');
+    for (const [cancelId, expectedRevision, publicationCommitted, kind] of [
+      ['é"\\\u2028😀', 19, false, 'accepted'],
+      ['e\u0301', 20, false, 'already_requested'],
+      ['terminal', 20, true, 'already_terminal'],
+    ]) {
+      const outcome = cancel(f.journal, ref, {cancelId, expectedRevision, publicationCommitted});
+      const wire = JSON.stringify({
+        cancelRef: {authorityScopeCid, cancelId, expectedRevision, namespaceId, runDefinitionCid},
+        kind, ref: {authorityScopeCid, namespaceId, runDefinitionCid}, revision: 20,
+      });
+      assert.deepEqual({...stored.get(cancelId)}, {outcome_wire: wire,
+        outcome_cid: `sha256:${createHash('sha256').update(wire).digest('hex')}`});
+      assert.deepEqual(outcome, JSON.parse(wire));
+      assert.deepEqual(lookup(f.reopen(), outcome.cancelRef), {kind: 'found', cancellation: outcome});
+    }
+  } finally {db.close();}
+});
+
+test('invalid retained Run admission rolls back the flag and leaves only pending cancellation custody', async t => {
+  const f = await fixture(t);
+  const ref = admitRun(f.journal);
+  const db = new DatabaseSync(join(f.path, 'client-requests.sqlite3'));
+  try {
+    db.prepare('UPDATE client_requests SET lookup_expires_at = ?').run('invalid-instant');
+    assert.throws(() => cancel(f.journal, ref), {code: 'ClientCancellationUnknown'});
+    assert.deepEqual({...db.prepare('SELECT revision, cancellation_requested FROM client_requests').get()},
+      {revision: 19, cancellation_requested: 0});
+    assert.deepEqual({...db.prepare('SELECT outcome_wire, outcome_cid FROM client_cancellation_operations').get()},
+      {outcome_wire: null, outcome_cid: null});
+  } finally {db.close();}
+});
+
 test('operation fingerprint uses the closed value-preserving preimage', async t => {
   const f = await fixture(t);
   const ref = admitRun(f.journal);
