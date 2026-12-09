@@ -24,7 +24,7 @@ test "formal window limits retain input proofs and producer Unit identity across
     assert_true(unit_window_limit_at(p, 0, 1) is None)
     let limit = unit_window_limit_at(p, 0, 0).unwrap()
     assert_true(physical_equal(limit, unit_window_limit_at(p, 0, 0).unwrap()))
-    assert_eq(window_limit_selection(limit).maximum, factor)
+    assert_eq(window_limit_selection(limit).maximum.unwrap(), factor)
     assert_true(window_limit_proof_count(limit) > 0)
     assert_true(window_limit_proof_at(limit, -1) is None)
     assert_true(

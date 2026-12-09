@@ -718,7 +718,7 @@ pub fn confirm_bounded_join_stop(BoundedJoinExecution) -> Bool
 
 pub fn constrain_generated_aggregate_output(GeneratedSequence, Int32, String, AggregateOutputUnit, Int64) -> Result[GeneratedSequence, SequenceRunIssue]
 
-pub fn constrain_generated_analytic_envelope(GeneratedSequence, Int32, Int64, Int64, Int64, Int64, Int64) -> Result[GeneratedSequence, SequenceRunIssue]
+pub fn constrain_generated_analytic_envelope(GeneratedSequence, Int32, Int64, Int64, Int64, Int64, Int64?) -> Result[GeneratedSequence, SequenceRunIssue]
 
 pub fn constrain_generated_asof_search(GeneratedSequence, Int32, Int64) -> Result[GeneratedSequence, SequenceRunIssue]
 

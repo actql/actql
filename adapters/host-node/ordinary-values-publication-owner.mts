@@ -1,6 +1,7 @@
 import {join} from 'node:path';
 import {checkNodePublicationCapacity} from '../host-common/runtime-result-delivery-control.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
+import {bindCombinedKeyedRawPublication} from '../store-local/combined-keyed-raw-publication.mjs';
 import {retainOriginalLocalPublisherDatabase} from '../store-local/original-publication-database.mjs';
 import {originalPublicationCapacity, validateConfiguration} from '../store-local/publication-store-inputs.mjs';
 import {fail} from '../store-local/publication-store-io.mjs';
@@ -51,6 +52,7 @@ export async function openOrdinaryValuesPublisher(
     if (state.kind === 'retained') checked(runtime.clientRecoverNodeGeneratedContent(journal, results));
     let closing = false, closed = false, closingFlight: Promise<true> | undefined;
     const payloadChildren = new Set<() => Promise<boolean>>();
+    let keyedRawBound = false;
     let returning: Promise<void> | undefined;
     function returnDatabase(): Promise<void> {
       if (physical === undefined) return Promise.resolve();
@@ -103,6 +105,19 @@ export async function openOrdinaryValuesPublisher(
       capacity.maxBytes, capacity.maxObjects, capacity.maxReservations, assertOwnerCurrent);
     prepared.phase = 'adopted';
     return Object.freeze({view, database: original, owner, returnDatabase, generatedContentStorage,
+      bindKeyedRawEvidence(key: Uint8Array) {
+        assertOwnerCurrent();
+        if (keyedRawBound) fail('PublicationStoreOwnershipLost');
+        const selected = validateConfiguration({...supplied as object, storeAuthorityCid: authorityCid, privateEvidenceKey: key});
+        const {maxObjects, maxObjectBytes} = selected;
+        const raw = bindCombinedKeyedRawPublication({directory, storeAuthorityCid: authorityCid,
+          privateEvidenceKey: selected.privateEvidenceKey!, maxObjects, maxObjectBytes, capacityBytes: selected.capacityBytes},
+        original.store.bindPhysicalObjects!(maxObjects, maxObjectBytes), assertOwnerCurrent,
+        prepared.directoryBootstrap?.readDirectory);
+        keyedRawBound = true;
+        payloadChildren.add(raw.close);
+        return raw;
+      },
       authorityInScope() {
         assertOwnerCurrent();
         return authorityCid;

@@ -275,6 +275,7 @@ fn resize_capacity_reservation(
   capacity : CapacityReservation,
   retained : Int64,
   execution : Int64,
+  refusal? : Ref[PublicationByteRefusal?],
 ) -> Result[Unit, LedgerIssue] {
   let token = capacity.reservation
   if retained < 0L || execution < 0L {
@@ -284,7 +285,13 @@ fn resize_capacity_reservation(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  resize_capacity_reservation_current(ledger, capacity, retained, execution)
+  resize_capacity_reservation_current(
+    ledger,
+    capacity,
+    retained,
+    execution,
+    refusal?,
+  )
 }
 
 ///|
@@ -295,6 +302,7 @@ fn resize_capacity_reservation_current(
   capacity : CapacityReservation,
   retained : Int64,
   execution : Int64,
+  refusal? : Ref[PublicationByteRefusal?],
 ) -> Result[Unit, LedgerIssue] {
   match
     check_capacity_reservation_resize_current(
@@ -308,6 +316,7 @@ fn resize_capacity_reservation_current(
     capacity.reservation,
     retained,
     execution,
+    refusal?,
   )
 }
 
@@ -386,11 +395,13 @@ fn resize_reservation_bytes_current(
   token : Reservation,
   retained : Int64,
   execution : Int64,
+  refusal? : Ref[PublicationByteRefusal?],
 ) -> Result[Unit, LedgerIssue] {
   let usage = ledger.usage
   let retained_delta = retained - token.retention
   let execution_delta = execution - token.execution
-  match back_reservation_bytes_current(ledger, token, retained, execution) {
+  match
+    back_reservation_bytes_current(ledger, token, retained, execution, refusal?) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -418,6 +429,7 @@ fn back_reservation_bytes_current(
   token : Reservation,
   retained : Int64,
   execution : Int64,
+  refusal? : Ref[PublicationByteRefusal?],
 ) -> Result[Unit, LedgerIssue] {
   capacity_observation(ledger, 17, -1, 0L, 0L, 0L, 0L)
   let usage = ledger.usage
@@ -430,14 +442,31 @@ fn back_reservation_bytes_current(
     origin.stopping {
     return Err(ClosedReservation)
   }
-  if retained_delta >
-    ledger.limits.retained_bytes -
+  let retained_available = ledger.limits.retained_bytes -
     usage.held_bytes -
-    usage.reserved_retention_bytes {
+    usage.reserved_retention_bytes
+  if retained_delta > retained_available {
+    if refusal is Some(report) {
+      report.val = Some({
+        dimension: RetentionLimit,
+        requested: retained_delta,
+        available: retained_available,
+        limit: ledger.limits.retained_bytes,
+      })
+    }
     return Err(RetentionLimit)
   }
-  if execution_delta >
-    ledger.limits.execution_bytes - usage.reserved_execution_bytes {
+  let execution_available = ledger.limits.execution_bytes -
+    usage.reserved_execution_bytes
+  if execution_delta > execution_available {
+    if refusal is Some(report) {
+      report.val = Some({
+        dimension: ExecutionLimit,
+        requested: execution_delta,
+        available: execution_available,
+        limit: ledger.limits.execution_bytes,
+      })
+    }
     capacity_observation(
       ledger,
       11,

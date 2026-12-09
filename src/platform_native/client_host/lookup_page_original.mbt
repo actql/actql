@@ -7,30 +7,17 @@ fn native_lookup_page_body(
   page : @host.ClientKeyedNativeCapturedPage,
   bound : Int32,
 ) -> Result[Bytes, NativeClientRunJournalIssue] {
-  try {
-    let writer = @encode.writer(bound, 9, 2)
-    @encode.begin_object(writer)
-    for
-      (name, text) in [
-        ("adoption", @publication.publication_contract_json(page.adoption)),
-        ("event", @publication.publication_contract_json(page.event)),
-        ("raw", @publication.publication_contract_json(page.raw)),
-        ("page_value_wire", page.body),
-        ("page_schema_wire", page.schema_wire),
-        ("request_scope_cid", @host.client_request_scope_cid(request)),
-        (
-          "run_definition_cid",
-          @publication.publication_contract_identity(definition),
-        ),
-      ] {
-      @encode.key(writer, name)
-      @encode.string_value(writer, text)
-    }
-    @encode.key(writer, "version")
-    @encode.string_value(writer, "actql-native-lookup-page-original/0.1")
-    @encode.end_object(writer)
-    Ok(@utf8.encode(@encode.finish(writer)))
-  } catch {
+  Ok(
+    @utf8.encode(
+      @host.encode_client_lookup_page_original(
+        page,
+        @host.client_request_scope_cid(request),
+        @publication.publication_contract_identity(definition),
+        bound,
+        NativeJournal,
+      ),
+    ),
+  ) catch {
     @encode.OutputLimit => Err(CapacityExceeded)
     _ => Err(Encoding)
   }
