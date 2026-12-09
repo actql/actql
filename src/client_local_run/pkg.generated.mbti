@@ -90,8 +90,6 @@ pub fn issue_local_source_free_invocation(LocalComputeHost, LocalComputeStart, @
 
 pub fn issue_local_source_free_model_invocation(LocalComputeHost, LocalComputeStart, @client_infer_host.InvocationBinding, @execution_authorization.AdmittedAccountConfiguration) -> Result[LocalRunInvocation, LocalResultPublicationIssue]
 
-pub fn issue_local_source_invocation(LocalComputeHost, LocalSourcePublication, @execution_authorization.AdmittedAccountConfiguration, String, String, Int32, Int32, Int32) -> Result[LocalRunInvocation, LocalResultPublicationIssue]
-
 pub fn issue_local_whole_source_model_invocation(LocalComputeHost, LocalComputeStart, @client_infer_host.InvocationBinding, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @execution_query.CapturedSourceRelationIdentity, @execution_authorization.AdmittedAccountConfiguration) -> Result[LocalRunInvocation, LocalResultPublicationIssue]
 
 pub fn issue_source_free_local_run_invocation(LocalRunPlan) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
@@ -188,10 +186,6 @@ pub fn local_sdk_read_source_run_identity(LocalSDKReadSource) -> (@run_publicati
 
 pub fn local_sdk_saved_result_coordinates(LocalSDKReadSource, @execution_authorization.AdmittedAccountConfiguration, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String) -> Result[(Int32, Int32), LocalSDKReadOriginalsIssue]
 
-pub fn local_source_publication_evidence(LocalSourcePublication) -> @run_publication.RunEvidenceValue
-
-pub fn local_source_publication_logical(LocalSourcePublication) -> @run_publication.RunEvidenceValue
-
 pub fn local_submitted_run_reference_matches(LocalSubmittedRunRows, @run_publication_host.ClientSubmissionReferenceRecord) -> Bool
 
 pub fn local_submitted_run_rows(LocalSubmittedRunRows, LocalRunPlan, @client_local_preparation.LocalSubmittedPreparation) -> Result[(String, String, Bytes, Bytes, Bytes), LocalSubmittedRunRowsIssue]
@@ -269,8 +263,6 @@ pub fn[E] prepare_local_sdk_read_payload_codecs(LocalPublicationPreflight, @exec
 pub fn[E] prepare_local_sdk_read_payload_codecs_for_source(LocalSDKReadSource, @execution_authorization.AdmittedAccountConfiguration, @run_publication_host.ClientLocalRunPolicyOriginal, @run_publication.LocalSDKResultReadSelection, String, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, LocalSDKReadDeliveryPreparation, String, String, String, String, Int32, Int32, Int32, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E]) -> Result[(@run_publication.DurableResultRowFrames, @run_publication.ResultDeliverySerializer), LocalSDKReadPayloadCodecIssue[E]]
 
 pub fn prepare_local_sdk_submitted_run_rows(LocalRunPlan, @client_local_preparation.LocalSubmittedPreparation, @run_publication_host.ClientSubmissionReferenceRecord, Bytes, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String, Double, @run_publication_host.ClientLocalRunPolicyOriginal, task_materials? : @run_publication_host.ClientTaskMaterialsOriginal[LocalRunPlan]?) -> Result[LocalSubmittedRunRows, LocalSubmittedRunRowsIssue]
-
-pub fn prepare_local_source_publication(LocalNativeSourceConfiguration, LocalComputeHost, @host.NativeHostSourceCapture, @execution_authorization.AdmittedAccountConfiguration, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int32, Int32) -> Result[LocalSourcePublicationPreparation, LocalSourcePublicationIssue]
 
 pub fn prepare_local_submitted_run_rows(LocalRunPlan, @client_local_preparation.LocalSubmittedPreparation, @run_publication_host.ClientSubmissionReferenceRecord, Bytes, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String, Double, local_policy_original? : @run_publication_host.ClientLocalRunPolicyOriginal?) -> Result[LocalSubmittedRunRows, LocalSubmittedRunRowsIssue]
 
@@ -375,7 +367,6 @@ pub struct LocalComputeStart {
 }
 
 pub enum LocalInvocationOrigin {
-  Captured(LocalSourcePublication)
   SourceFree(LocalComputeStart)
   SourceFreeModel(LocalComputeStart, @client_infer_host.InvocationBinding)
   WholeSourceModel(LocalComputeStart, @client_infer_host.InvocationBinding, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @execution_query.CapturedSourceRelationIdentity)
@@ -420,7 +411,6 @@ pub(all) enum LocalPublicationIntentIssue {
   Contract(@run_publication.PublicationCommitIssuanceIssue)
   ForeignCompute
   AuthorizationMismatch
-  Source(LocalNativeSourceIssue)
   UnavailableSource
   PreflightMismatch
   ComputeAlreadyStarted
@@ -461,7 +451,6 @@ pub struct LocalResultPublication {
 pub(all) enum LocalResultPublicationIssue {
   ForeignCompute
   AuthorizationMismatch
-  Source(LocalSourcePublicationIssue)
   MissingFacts
   ForeignPublication
   Manifest(@run_publication.ResultManifestIssuanceIssue)
@@ -831,36 +820,6 @@ pub(all) enum LocalSavedSubmissionObservationIssue[E] {
   UnresolvedHistory
   NotAdmitted
 }
-
-pub struct LocalSourcePublication {
-  configuration : LocalNativeSourceConfiguration
-  host : LocalComputeHost
-  capture : @host.NativeHostSourceCapture
-  identity : @execution_query.CapturedSourceRelationIdentity
-  logical : @run_publication.RunEvidenceValue
-  evidence : @run_publication.RunEvidenceValue
-}
-
-pub(all) enum LocalSourcePublicationIssue {
-  ForeignCompute
-  Authorization(LocalNativeSourceIssue)
-  Source(@execution_query.CapturedSourceIssue)
-  Evidence(@host.NativeSourceEvidenceIssue)
-  Logical(@run_publication_host.ClientCapturedSourceLogicalIssue)
-  MissingFacts
-}
-
-pub struct LocalSourcePublicationPreparation {
-  configuration : LocalNativeSourceConfiguration
-  host : LocalComputeHost
-  capture : @host.NativeHostSourceCapture
-  context : @host.NativeSourceEvidenceContext
-  scan : @execution_query.CapturedSourceIdentityPreparation
-}
-pub fn LocalSourcePublicationPreparation::advance(Self, Int32) -> Result[(Bool, Int32), LocalSourcePublicationIssue]
-pub fn LocalSourcePublicationPreparation::cancel(Self) -> Bool
-pub fn LocalSourcePublicationPreparation::finish(Self, @execution_authorization.AdmittedAccountConfiguration, String) -> Result[LocalSourcePublication, LocalSourcePublicationIssue]
-pub fn LocalSourcePublicationPreparation::work(Self) -> Int64
 
 pub struct LocalSubmittedRunRows {
   plan : LocalRunPlan

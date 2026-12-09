@@ -74,6 +74,7 @@
         "engine",
         "sort_orders",
         "sort_execution",
+        "sort_input_unavailable",
         "sorted_indices",
         "sort_row",
         "sort_column",
@@ -145,6 +146,10 @@
         "metadata_generated_seen": "Int32",
         "bindings": "@lower.PreparedBindings?",
         "unique_keys": "@lower.PreparedUniqueKeys?",
+        "sort_input_unavailable": "Bool",
+        "sort_column": "Int32",
+        "sort_charge_open": "Bool",
+        "sort_measure": "SteppedValueMeasure?",
         "port": "TrustedOutputPort[Unit]?",
         "port_preparation": "TrustedOutputPreparation?"
       }
@@ -182,6 +187,7 @@
       "fields": [
         "count",
         "compare",
+        "before_step",
         "phase",
         "source",
         "target",
@@ -192,7 +198,24 @@
         "left",
         "right",
         "output"
-      ]
+      ],
+      "fieldTypes": {
+        "before_step": "(() -> Bool)?"
+      }
+    },
+    {
+      "path": "src/execution_relation/bounded_index_sort.mbt",
+      "struct": "BoundedIndexSort",
+      "fields": [
+        "session",
+        "token",
+        "reported_work"
+      ],
+      "fieldTypes": {
+        "session": "@bounded.Session[BoundedIndexSortState, Array[Int32], RowIssue]",
+        "token": "@bounded.Token?",
+        "reported_work": "Int64"
+      }
     },
     {
       "path": "src/execution_relation/row_metadata_cursor.mbt",
@@ -297,6 +320,7 @@
   ],
   "metadataCursorScope": "The numeric/NULL short-name DISTINCT pilot has empty row_sources, false stepped_metadata and no metadata_projection, metadata_lookup or name_charge. The observer rejects nonempty/active values as unmodeled; these records do not extend the pilot's byte bound.",
   "completionPreparationScope": "Output-port preparation retains one fixed cursor record and the existing port's admitted name-reference array, bounded by output schema width and the unchanged byte limit. Preparation transfers that same array to the port, never copies it or retains both owners. The checkpoint reports pending/finished name counts. This changes allocation timing and the state shape; record bytes and port-name backing remain outside the established DISTINCT filled-entry quantities and require the existing physical-byte correspondence review, not a new byte guarantee.",
+  "sortBatchingScope": "sort_input_unavailable, sort_column and sort_charge_open are fixed scalars in the existing row state. reported_work is one fixed counter in the existing sort driver, which holds at most the current continuation token. before_step is one optional fixed closure per nested sort and borrows the same row state as compare. Control state, closure and token storage are fixed objects with unresolved physical byte correspondence. Neither callback owns index or row backing. StartSort reserves 2*n index entries before creating the sort, SortRows transfers one index array and returns n entries, and cleanup drops the sort after terminal observation. sort_measure holds at most one cursor; its frames reserve workspace entries and are included in measureFrames, with admission value charges on output_values.",
   "derivedFilledEntryBounds": {
     "metadata": "4*w: input/output names, input ordinals, projection ordinals",
     "index": "2*n: two merge index arrays; result transfer shares one backing",

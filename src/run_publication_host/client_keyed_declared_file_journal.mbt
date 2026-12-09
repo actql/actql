@@ -1,4 +1,92 @@
 ///|
+pub(all) enum ClientKeyedRecordEncoding {
+  DeclaredFile
+  NativeJournal
+}
+
+///|
+pub fn encode_client_lookup_activation_original(
+  original : ClientKeyedNativeActivation,
+  request_scope : String,
+  definition_cid : String,
+  bytes : Int32,
+  encoding : ClientKeyedRecordEncoding,
+) -> String raise @encode.EncodeFailure {
+  let version = match encoding {
+    DeclaredFile => "actql-declared-file-lookup-activation-original/0.1"
+    NativeJournal => "actql-native-lookup-activation-original/0.1"
+  }
+  let writer = @encode.writer(bytes, 15, 2)
+  @encode.begin_object(writer)
+  for
+    (name, contract) in [
+      ("activation", original.activation),
+      ("batch_plan", original.batch),
+      ("call_slot", original.slot),
+      ("key_set", original.keys),
+      ("request", original.semantic_request),
+      ("transport", original.transport),
+    ] {
+    @encode.key(writer, name)
+    @encode.string_value(
+      writer,
+      @publication.publication_contract_json(contract),
+    )
+  }
+  @encode.key(writer, "request_scope_cid")
+  @encode.string_value(writer, request_scope)
+  @encode.key(writer, "run_definition_cid")
+  @encode.string_value(writer, definition_cid)
+  for
+    (name, value) in [
+      ("batch_index", original.batch_index.to_int64()),
+      ("batch_count", original.batch_count.to_int64()),
+      ("reserved_wire_bytes", original.reserved_wire_bytes),
+      ("reserved_decoded_bytes", original.reserved_decoded_bytes),
+      ("reserved_duration_ms", original.reserved_duration_ms),
+    ] {
+    @encode.key(writer, name)
+    @encode.number_value(writer, value.to_double())
+  }
+  @encode.key(writer, "version")
+  @encode.string_value(writer, version)
+  @encode.end_object(writer)
+  @encode.finish(writer)
+}
+
+///|
+pub fn encode_client_lookup_page_original(
+  page : ClientKeyedNativeCapturedPage,
+  scope : String,
+  definition_cid : String,
+  bytes : Int32,
+  encoding : ClientKeyedRecordEncoding,
+) -> String raise @encode.EncodeFailure {
+  let version = match encoding {
+    DeclaredFile => "actql-declared-file-lookup-page-original/0.1"
+    NativeJournal => "actql-native-lookup-page-original/0.1"
+  }
+  let writer = @encode.writer(bytes, 9, 2)
+  @encode.begin_object(writer)
+  for
+    (name, text) in [
+      ("adoption", @publication.publication_contract_json(page.adoption)),
+      ("event", @publication.publication_contract_json(page.event)),
+      ("raw", @publication.publication_contract_json(page.raw)),
+      ("page_value_wire", page.body),
+      ("page_schema_wire", page.schema_wire),
+      ("request_scope_cid", scope),
+      ("run_definition_cid", definition_cid),
+      ("version", version),
+    ] {
+    @encode.key(writer, name)
+    @encode.string_value(writer, text)
+  }
+  @encode.end_object(writer)
+  @encode.finish(writer)
+}
+
+///|
 /// The existing lookup retains this original pre-dispatch record through its
 /// Journal write. This is neither durable admission nor permission to send.
 /// Native's existing private record format and reader remain unchanged.
@@ -46,6 +134,7 @@ fn prepare_client_keyed_declared_file_activation_record_original(
   compiled : ClientCompiledRun,
   definition : @publication.PublicationContract,
   max_bytes : Int32,
+  encoding~ : ClientKeyedRecordEncoding = DeclaredFile,
 ) -> Result[String, ClientKeyedRequestIssue] {
   let state = original.original
   guard !state.growing &&
@@ -98,46 +187,9 @@ fn prepare_client_keyed_declared_file_activation_record_original(
       defer {
         state.identifying = false
       }
-      let wire = try {
-        let writer = @encode.writer(bytes, 15, 2)
-        @encode.begin_object(writer)
-        for
-          (name, contract) in [
-            ("activation", original.activation),
-            ("batch_plan", original.batch),
-            ("call_slot", original.slot),
-            ("key_set", original.keys),
-            ("request", original.semantic_request),
-            ("transport", original.transport),
-          ] {
-          @encode.key(writer, name)
-          @encode.string_value(
-            writer,
-            @publication.publication_contract_json(contract),
-          )
-        }
-        @encode.key(writer, "request_scope_cid")
-        @encode.string_value(writer, request_scope)
-        @encode.key(writer, "run_definition_cid")
-        @encode.string_value(writer, definition_cid)
-        for
-          (name, value) in [
-            ("batch_index", original.batch_index.to_int64()),
-            ("batch_count", original.batch_count.to_int64()),
-            ("reserved_wire_bytes", original.reserved_wire_bytes),
-            ("reserved_decoded_bytes", original.reserved_decoded_bytes),
-            ("reserved_duration_ms", original.reserved_duration_ms),
-          ] {
-          @encode.key(writer, name)
-          @encode.number_value(writer, value.to_double())
-        }
-        @encode.key(writer, "version")
-        @encode.string_value(
-          writer, "actql-declared-file-lookup-activation-original/0.1",
-        )
-        @encode.end_object(writer)
-        @encode.finish(writer)
-      } catch {
+      let wire = encode_client_lookup_activation_original(
+        original, request_scope, definition_cid, bytes, encoding,
+      ) catch {
         _ => return Err(Assembly("declared_file_activation_record_encoding"))
       }
       Ok(keyed_protocol_built(wire, texts=[wire]))
@@ -376,6 +428,7 @@ fn prepare_client_keyed_declared_file_page_record_original(
   definition : @publication.PublicationContract,
   original : ClientComposedKeyedOriginal,
   max_bytes : Int32,
+  encoding~ : ClientKeyedRecordEncoding = DeclaredFile,
 ) -> Result[String, ClientKeyedRequestIssue] {
   guard client_keyed_native_captured_page_matches_original(
       page, keyed_request, request, compiled, definition, original,
@@ -420,26 +473,9 @@ fn prepare_client_keyed_declared_file_page_record_original(
       defer {
         state.identifying = false
       }
-      let wire = try {
-        let writer = @encode.writer(bytes, 9, 2)
-        @encode.begin_object(writer)
-        for
-          (name, text) in [
-            ("adoption", @publication.publication_contract_json(page.adoption)),
-            ("event", @publication.publication_contract_json(page.event)),
-            ("raw", @publication.publication_contract_json(page.raw)),
-            ("page_value_wire", page.body),
-            ("page_schema_wire", page.schema_wire),
-            ("request_scope_cid", scope),
-            ("run_definition_cid", definition_cid),
-            ("version", "actql-declared-file-lookup-page-original/0.1"),
-          ] {
-          @encode.key(writer, name)
-          @encode.string_value(writer, text)
-        }
-        @encode.end_object(writer)
-        @encode.finish(writer)
-      } catch {
+      let wire = encode_client_lookup_page_original(
+        page, scope, definition_cid, bytes, encoding,
+      ) catch {
         _ => return Err(Assembly("declared_file_page_record_encoding"))
       }
       // The managed returning frame retains the exact wire through settlement.

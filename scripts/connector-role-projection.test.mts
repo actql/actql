@@ -107,32 +107,6 @@ test('a portable Source projects the same installation identity as the Node role
   assert.equal(readFileSync(path, 'utf8'), generated);
 });
 
-test('the generated built-in Source selects the supplied implementation under its declared profile', async t => {
-  const root = fixture(t);
-  const {acquisition} = JSON.parse(readFileSync(
-    new URL('../src/connectors/duckdb/connector-bundle.json', import.meta.url), 'utf8'));
-  put(root, 'src/connectors/duckdb/connector-bundle.json', JSON.stringify({acquisition}));
-  assert.equal(checkNodeAssembly(root, true, options(['duckdb'])), 0);
-  assert.equal(checkNodeAssembly(root, false, options(['duckdb'])), 0);
-  const {bindBuiltinSourceInstallations} = await import(pathToFileURL(
-    join(root, 'adapters/selected-node/builtin-source-installations.generated.mjs')).href);
-  const {installedConnectors} = await import(pathToFileURL(
-    join(root, 'adapters/selected-node/installations.generated.mjs')).href);
-  const implementation = Object.freeze({check() {}, identityParts() {}, load() {}});
-  const {name, registration, revision, profileVersion, binding} = acquisition.node;
-  assert.deepEqual(installedConnectors, []);
-  const table = installedConnectorTable([
-    ...bindBuiltinSourceInstallations({[binding]: implementation}),
-    ...installedConnectors,
-  ]);
-  assert.deepEqual([...table.keys()], [profileVersion]);
-  const entry = installedConnectorFor(table, {version: profileVersion});
-  assert.deepEqual({name: entry.name, registration: entry.registration, revision: entry.revision},
-    {name, registration, revision});
-  assert.equal(entry.providerBundle, undefined);
-  assert.strictEqual(await loadInstalledConnectorModule(entry), implementation);
-});
-
 test('explicit empty selection generates empty role projections without reading other manifests', async t => {
   const root = fixture(t);
   put(root, 'src/connectors/broken/connector-bundle.json', 'invalid unselected declaration');

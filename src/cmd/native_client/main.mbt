@@ -1703,7 +1703,7 @@ fn command() -> @argparse.Command {
           ),
           @argparse.OptionArg(
             "format",
-            about="Result row format: json, jsonl, or csv (default: jsonl)",
+            about="Result format: json, jsonl, csv, or arrow (default: jsonl)",
           ),
           @argparse.OptionArg(
             "output",

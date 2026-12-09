@@ -5,10 +5,16 @@ import type {WireRequestLookup, WireRunRef} from '../../packages/client-wire/ind
 
 type LookupKey = Readonly<Pick<WireRunRef, 'namespaceId' | 'authorityScopeCid'> & {requestId: string}>;
 type Found = Pick<Extract<WireRequestLookup, {kind: 'found'}>, 'ref' | 'durability' | 'lookupExpiresAt'>;
-type ControlPort = Readonly<{clientRequestAdmitRecord: unknown}>;
+type LookupPort = Readonly<{
+  clientRequestLookupLabelValid(value: string): boolean;
+  clientProjectRequestLookup(namespaceId: string, authorityScopeCid: string, requestId: string,
+    read: () => Found | undefined): WireRequestLookup | undefined;
+}>;
+type ControlPort = LookupPort & Readonly<{clientRequestAdmitRecord: unknown}>;
 type LookupInput<Connection> = Readonly<{principalId: string; connection: Connection; requestId: string}>;
 type ScopeAnswer = Readonly<{namespaceId?: unknown; authorityScopeCid?: unknown}> | undefined;
 type AuthorizedLookup<Connection> = Readonly<{
+  moon: unknown;
   lookup(key: LookupKey, actor: LookupInput<Connection>): Found | undefined;
   authorizedScope(input: LookupInput<Connection>): ScopeAnswer | PromiseLike<ScopeAnswer>;
   bindOwnedRequest?(original: LookupInput<Connection>, actor: LookupInput<Connection>): unknown;
@@ -19,11 +25,6 @@ type LookupInstallation<Control, Connection> = Readonly<{
   authorizedScope(input: LookupInput<Connection>): ScopeAnswer | PromiseLike<ScopeAnswer>;
 }>;
 
-const cid = (value: unknown): value is string => typeof value === 'string' &&
-  /^sha256:[0-9a-f]{64}$/u.test(value);
-const text = (value: unknown): value is string => typeof value === 'string' &&
-  value.length > 0 && value.length <= 256 &&
-  !/[\u0000-\u001f\u007f]/u.test(value);
 const denied = () => Object.assign(new Error('ClientRequestLookupDenied'),
   {code: 'ClientRequestLookupDenied'});
 
@@ -33,17 +34,21 @@ export function installNodeClientRequestLookup<Control extends ControlPort, Conn
       typeof control?.clientRequestAdmitRecord !== 'function') {
     throw new TypeError('InvalidClientRequestLookupInstallation');
   }
-  return installAuthorizedClientRequestLookup({authorizedScope, lookup: key => journal.lookup(key, control)});
+  return installAuthorizedClientRequestLookup({moon: control, authorizedScope, lookup: key => journal.lookup(key, control)});
 }
 
-export function installAuthorizedClientRequestLookup<Connection>({lookup, authorizedScope,
+export function installAuthorizedClientRequestLookup<Connection>({moon, lookup, authorizedScope,
   bindOwnedRequest}: AuthorizedLookup<Connection>) {
-  if (typeof lookup !== 'function' || typeof authorizedScope !== 'function') {
+  const core = moon as Partial<LookupPort> | undefined;
+  const labelValid = core?.clientRequestLookupLabelValid, project = core?.clientProjectRequestLookup;
+  if (typeof lookup !== 'function' || typeof authorizedScope !== 'function' ||
+      typeof labelValid !== 'function' || typeof project !== 'function') {
     throw new TypeError('InvalidClientRequestLookupInstallation');
   }
   return async (original: LookupInput<Connection>): Promise<WireRequestLookup> => {
     const {principalId, connection, requestId} = original;
-    if (!text(principalId) || !text(requestId)) {
+    if (typeof principalId !== 'string' || typeof requestId !== 'string' ||
+        !labelValid(principalId) || !labelValid(requestId)) {
       throw new TypeError('InvalidClientRequestLookup');
     }
     // The callback may consult a changing grant store. Its owned answer is
@@ -58,21 +63,10 @@ export function installAuthorizedClientRequestLookup<Connection>({lookup, author
     }
     const namespaceId = selected?.namespaceId;
     const authorityScopeCid = selected?.authorityScopeCid;
-    if (!text(namespaceId) || !cid(authorityScopeCid)) {
-      throw denied();
-    }
-    let found;
-    try {
-      found = lookup({namespaceId, authorityScopeCid, requestId}, actor);
-    } catch {
-      return Object.freeze({kind: 'unknown',
-        reason: 'request_store_unavailable'});
-    }
-    if (found === undefined) return Object.freeze({kind: 'not_found'});
-    return Object.freeze({
-      kind: 'found', requestId, ref: found.ref,
-      durability: found.durability,
-      lookupExpiresAt: found.lookupExpiresAt,
-    });
+    if (typeof namespaceId !== 'string' || typeof authorityScopeCid !== 'string') throw denied();
+    const answer = project(namespaceId, authorityScopeCid, requestId,
+      () => lookup({namespaceId, authorityScopeCid, requestId}, actor));
+    if (answer === undefined) throw denied();
+    return answer;
   };
 }

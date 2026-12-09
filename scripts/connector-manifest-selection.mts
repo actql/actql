@@ -7,15 +7,11 @@ import type {UncheckedComputeManifest} from './connector-compute-bundles.mjs';
 
 type JsonObject = Record<string, unknown>;
 type NodeContribution = {module: string; export: string};
-export type BuiltinSourceDeclaration = {
-  name: string; registration: string; revision: string; profileVersion: string; binding: string;
-};
 export type ConnectorDeclarations = {
   compute?: UncheckedComputeManifest;
   managedCompute?: true;
   node?: NodeContribution;
   host?: {installation: JsonObject};
-  builtinSource?: BuiltinSourceDeclaration;
   portableAcquisitionPackage?: string;
 };
 export type ConnectorManifestEntry = ConnectorDeclarations & {name: string; path: string};
@@ -51,18 +47,6 @@ function effectRole(value: unknown, path: string) {
   return node;
 }
 
-function builtinSource(value: JsonObject, path: string): BuiltinSourceDeclaration {
-  const {name, registration, revision, profileVersion, binding} = value;
-  if (!hasOnly(value, ['kind', 'name', 'registration', 'revision', 'profileVersion', 'binding']) ||
-      !identifier(name) || registration !== name ||
-      typeof revision !== 'string' || !new RegExp(`^${name}/[0-9]+\\.[0-9]+$`).test(revision) ||
-      typeof profileVersion !== 'string' || !/^actql-installed-[a-z0-9-]+\/0\.1$/.test(profileVersion) ||
-      !symbol(binding)) {
-    throw new Error(`Invalid built-in Source declaration: ${path}`);
-  }
-  return {name, registration: name, revision, profileVersion, binding};
-}
-
 export function readConnectorBundle(path: string): ConnectorDeclarations {
   const value: unknown = JSON.parse(readFileSync(path, 'utf8'));
   if (!record(value) || !hasOnly(value, ['compute', 'installation', 'acquisition', 'effect'])) {
@@ -92,18 +76,14 @@ export function readConnectorBundle(path: string): ConnectorDeclarations {
   let acquisition = value.acquisition;
   if (record(acquisition) && Object.hasOwn(acquisition, 'moonbitPackage')) {
     const {moonbitPackage, ...node} = acquisition;
-    if (!identifier(moonbitPackage) || !record(node.node) || node.node.kind === 'built-in') {
+    if (!identifier(moonbitPackage) || !record(node.node)) {
       throw new Error(`Invalid portable Source package: ${path}`);
     }
     result.portableAcquisitionPackage = moonbitPackage;
     acquisition = node;
   }
-  let source = nodeRole(acquisition, 'source', path);
+  const source = nodeRole(acquisition, 'source', path);
   const effect = effectRole(value.effect, path);
-  if (source?.kind === 'built-in') {
-    result.builtinSource = builtinSource(source, path);
-    source = undefined;
-  }
   const installation = value.installation;
   if (installation !== undefined || source !== undefined || effect !== undefined) {
     if (!record(installation) || Object.hasOwn(installation, 'source') || Object.hasOwn(installation, 'effect')) {

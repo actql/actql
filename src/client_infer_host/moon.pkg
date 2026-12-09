@@ -37,4 +37,5 @@ import {
   "moonbitlang/core/json",
   "moonbitlang/core/debug",
   "moonbitlang/core/encoding/utf8",
+  "actql/actql/connectors/mock/model" @mock_model,
 } for "wbtest"

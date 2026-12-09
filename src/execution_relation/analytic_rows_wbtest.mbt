@@ -94,7 +94,7 @@ fn analytic_test_envelope(
     output_wire_bytes,
     partition_wire_bytes,
     frame_memberships,
-    output_rows,
+    output_rows: Some(output_rows),
   }
 }
 
@@ -129,26 +129,32 @@ test "analytic envelope enforces exact typed wire scopes" {
   let exact = analytic_test_envelope(
     input_bytes, output_bytes, partition_bytes, 0L, 5L,
   )
-  assert_true(
-    evaluate_rows(
-      row_kernel(owner, 0),
-      analytic_execution_input(owner),
-      5,
-      { remaining: 100000, max_frames: 100, },
-      row_output(),
-      analytic_envelope=Some(exact),
+  for envelope in [exact, { ..exact, output_rows: None, }] {
+    assert_true(
+      evaluate_rows(
+        row_kernel(owner, 0),
+        analytic_execution_input(owner),
+        5,
+        { remaining: 100000, max_frames: 100, },
+        row_output(),
+        analytic_envelope=Some(envelope),
+      )
+      is Ok(_),
     )
-    is Ok(_),
-  )
+  }
   for
     (limited, expected) in [
       ({ ..exact, input_wire_bytes: input_bytes - 1L, }, InputWireBytes),
       ({ ..exact, output_wire_bytes: output_bytes - 1L, }, OutputWireBytes),
       (
+        { ..exact, output_rows: None, output_wire_bytes: output_bytes - 1L, },
+        OutputWireBytes,
+      ),
+      (
         { ..exact, partition_wire_bytes: partition_bytes - 1L, },
         PartitionWireBytes,
       ),
-      ({ ..exact, output_rows: 4L, }, OutputRows),
+      ({ ..exact, output_rows: Some(4L), }, OutputRows),
     ] {
     assert_true(
       evaluate_rows(
@@ -757,15 +763,35 @@ test "analytic collection limits bind exact prepared calls" {
     is Err(InputSet),
   )
   let envelope = constrain_generated_analytic_envelope(
-    generated, 0, 100L, 200L, 50L, 20L, 5L,
+    generated,
+    0,
+    100L,
+    200L,
+    50L,
+    20L,
+    Some(5L),
   ).unwrap()
   assert_true(
-    constrain_generated_analytic_envelope(envelope, 0, 100L, 200L, 50L, 20L, 5L)
+    constrain_generated_analytic_envelope(
+      envelope,
+      0,
+      100L,
+      200L,
+      50L,
+      20L,
+      Some(5L),
+    )
     is Err(InputSet),
   )
   assert_true(
     constrain_generated_analytic_envelope(
-      generated, 1, 100L, 200L, 50L, 20L, 5L,
+      generated,
+      1,
+      100L,
+      200L,
+      50L,
+      20L,
+      Some(5L),
     )
     is Err(InputSet),
   )

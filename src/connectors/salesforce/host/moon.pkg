@@ -6,6 +6,7 @@ import {
   "actql/actql/effect_application" @effect,
   "actql/actql/connectors/salesforce/catalog",
   "actql/actql/check_environment" @environment,
+  "actql/actql/pipeline_check_context" @context,
   "actql/actql/query_planning" @planning,
   "actql/actql/execution_query" @query,
   "actql/actql/execution_relation" @execution,

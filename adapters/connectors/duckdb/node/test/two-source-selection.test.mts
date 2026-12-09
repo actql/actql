@@ -32,7 +32,7 @@ const limits = {maxRows: 100, maxCells: 200, maxTransportBytes: 10000,
 const sourceRef = 'connector://fixture/records#v';
 function fixture({decision = 'dispatch', selected = 'nativeQuery'}:
   {decision?: 'dispatch' | 'hold' | 'deny'; selected?: string | null} = {}) {
-  const calls: {estimate?: unknown[]; selection?: unknown[]}[] = [], preparedProgram = {}, preparedEffect = {}, requirement = {};
+  const calls: {selection: unknown[]}[] = [], preparedProgram = {}, preparedEffect = {}, requirement = {};
   const native = {}, broad = {};
   const moon = {
     clientProgramAcquisitionCount: () => 2,
@@ -51,16 +51,16 @@ function fixture({decision = 'dispatch', selected = 'nativeQuery'}:
     clientProgramQueryRequirementInputContractCid: () => 'input',
     clientProgramQueryRequirementOutputContractCid: () => 'output',
     clientProgramPrepareDuckDBSourceEvidenceContext: () => ok({}),
-    clientProgramDuckDBAcquisitionEstimate: (...args: unknown[]) => { calls.push({estimate: args}); return ok({}); },
-    clientProgramSelectDuckDBAcquisition: (...args: unknown[]) => {
+    clientProgramCheckInstalledDuckDBPlanning: cancellationMoon.clientProgramCheckInstalledDuckDBPlanning,
+    clientProgramSelectInstalledDuckDBAcquisition: (...args: unknown[]) => {
       calls.push({selection: args}); return ok({});
     },
-    clientProgramDuckDBSelectionDocument: () => JSON.stringify({
+    clientProgramInstalledDuckDBSelectionDocument: () => JSON.stringify({
       status: selected === undefined ? 'deferred' : 'selected',
       selectedCandidate: selected, missing: [],
       candidates: [{candidate: 'nativeQuery'}, {candidate: 'broadQuery'}]}),
-    clientProgramDuckDBSelectionNative: () => selected === 'nativeQuery' ? native : undefined,
-    clientProgramDuckDBSelectionBroad: () => selected === 'broadQuery' ? broad : undefined,
+    clientProgramInstalledDuckDBDispatch: () => selected === 'nativeQuery' ? {acquisition: native, broad: false}
+      : selected === 'broadQuery' ? {acquisition: broad, broad: true} : {code: 'InstalledSourceSelectionDeferred'},
     clientProgramCapturedNativeConfiguration: (value: unknown) => ({kind: 'native', value}),
     clientProgramCapturedBroadConfiguration: (value: unknown) => ({kind: 'broad', value}),
     clientProgramPrepareDuckDBAcquisition() { assert.fail('plural execution must use common selection'); },
@@ -85,9 +85,9 @@ for (const selected of ['nativeQuery', 'broadQuery']) {
       assert.ok(capturedDuckDBPhysicalCapacity(prepared).executionBytes > 0n);
     }
     assert.equal(f.calls.filter(call => call.selection).length, 4);
-    for (const call of f.calls.filter(call => call.estimate)) {
-      assert.deepEqual(call.estimate, [[], [], [undefined, undefined, undefined]],
-        'explicit priority does not fabricate estimated cost or quantities');
+    for (const {selection} of f.calls) {
+      assert.deepEqual(selection.slice(1, 5), ['/fixture.db', 'main', 'records', sourceRef]);
+      assert.notEqual(selection[8], undefined, 'the original checked priority reaches Common selection');
     }
   });
 }
@@ -106,7 +106,7 @@ test('held and denied plural reads cannot select or manufacture a configuration'
 
 test('unknown plural comparison stays deferred instead of taking the old Native shortcut', async () => {
   const f = fixture({selected: null});
-  f.moon.clientProgramDuckDBSelectionDocument = () => JSON.stringify({status: 'deferred',
+  f.moon.clientProgramInstalledDuckDBSelectionDocument = () => JSON.stringify({status: 'deferred',
     candidates: [{candidate: 'nativeQuery'}, {candidate: 'broadQuery'}], missing: ['cost']});
   await assert.rejects(prepareCapturedDuckDBSource({...f.options, acquisitionPlanning: undefined}),
     {code: 'InstalledSourceSelectionDeferred'});

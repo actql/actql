@@ -309,7 +309,7 @@ test('DuckDB bound recovery keeps the original preparation and selected installa
     sourceRef: 'connector://fixture/records#v', sourceAccess: {authorization},
     environmentWire: JSON.stringify({connector_catalogs: [{connector_id: 'fixture',
       source_views: [{contract_cid: view}]}]})};
-  const installation = Object.freeze({registration: 'builtin_source', revision: 'builtin_source/0.1'});
+  const installation = Object.freeze({registration: 'duckdb', revision: 'duckdb/0.1'});
   const parent = {}, preparedProgram = {}, preparedEffect = {}, request = {}, requirement = {}, capacity = {};
   let next, getters = 0, effectGetters = 0, prepares = 0, originalIssue, forwardedCapture, forwardedContracts;
   const moon = {clientProgramInstalledManagedDuckDBCapture(run, program, identity, task) {

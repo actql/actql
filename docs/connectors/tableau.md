@@ -1,5 +1,7 @@
 # Tableau
 
+[○ Planned](../reference/status.md#status-by-environment).
+
 The Tableau Connector reads the catalog of a Tableau site — workbooks, data
 sources, views and flows — and the data behind a view; it renames, moves and
 deletes catalog items, publishes rows as a data source, and starts extract
@@ -72,6 +74,8 @@ The job's own result is separate work, read later from the jobs list.
 
 ## Setup
 
+○ This configuration describes the planned installation.
+
 ```json
 "tableau": {
   "connector": "tableau",
@@ -104,6 +108,8 @@ apply, with the token secret kept in the Cloud's secret store.
 Host.
 
 ## Preview and reconciliation
+
+○ This section describes the planned write lifecycle.
 
 **Preview.** Updates and deletes are `full_diff`: the Connector reads the item
 by LUID, records its current name, project and tags, and the Preview shows

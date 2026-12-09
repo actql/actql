@@ -9,6 +9,7 @@
   "acquisition": {
     "node": {
       "profileVersion": "actql-installed-snowflake-source/0.1",
+      "effectCapture": "row",
       "module": "adapters/connectors/snowflake/host/installed-snowflake-source.mjs",
       "exports": {
         "check": "checkInstalledSnowflakeSourceProfile",

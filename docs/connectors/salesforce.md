@@ -1,8 +1,12 @@
 # Salesforce
 
-The Salesforce Connector reads standard and custom objects and files from a
-Salesforce org, writes records back, stores files, and runs org operations
-such as converting a lead. It is the Connector in the churn-risk example:
+The installed Source reads declared Salesforce objects. Effects backed by a
+Result support create, mapped update, and keyed upsert. Features marked ○
+are [planned](../reference/status.md#status-by-environment).
+
+The Salesforce Connector in the churn-risk example reads and updates
+accounts. ○ File reads and writes and org operations are planned. In the
+example,
 accounts are read, joined with warehouse data, judged by a model and updated
 with the result.
 
@@ -15,7 +19,7 @@ lowercase: `salesforce.accounts`, `salesforce.contacts`,
 from the org's metadata, so a field added in Salesforce becomes a column
 without any change to the Connector. The key of every object is `Id`.
 
-Files are sources too: `salesforce.files` lists ContentVersion records with
+○ The planned `salesforce.files` Source lists ContentVersion records with
 `resource`, `version` (the ContentVersion id, which changes with every new
 version), `title`, `file_extension`, `size` and `linked_to` (the records the
 file is attached to), and `salesforce.contents` joined on `resource` and
@@ -51,12 +55,12 @@ otherwise.
 Record Effects write by key, naming the object by its API name
 (`salesforce.Account`):
 
-- **insert** — `EFFECT INSERT salesforce.Account (Name, Industry, …) VALUES (…)`.
+- ○ **insert (short form)** — `EFFECT INSERT salesforce.Account (Name, Industry, …) VALUES (…)`.
 - **update** — `EFFECT UPDATE salesforce.Account ID id SET (…)`.
 - **upsert** — `EFFECT UPSERT salesforce.Account ID External_Id__c SET (…)`,
   where the key is a field marked External ID; Salesforce matches on it and
   creates the record when none matches.
-- **delete** — `EFFECT DELETE salesforce.Account ID id`.
+- ○ **delete** — `EFFECT DELETE salesforce.Account ID id`.
 
 The key named by `ID` must identify exactly one record. `Id` always does; an
 External ID field is unique by declaration, and the Connector refuses at
@@ -65,15 +69,15 @@ carry two different values for the same key is refused at `check`.
 
 Files:
 
-- **store** — `EFFECT STORE salesforce.files SET (title = …, content = content, linked_to = account_id)`
+- ○ **store** — `EFFECT STORE salesforce.files SET (title = …, content = content, linked_to = account_id)`
   creates a ContentVersion from the row's `content` (from `SERIALIZE` or a
   `contents` source) and links it to the named record.
 
 Operations:
 
-- **convert_lead** — `EFFECT COMMAND salesforce.convert_lead TARGET lead_id ID lead_id INPUT (account_id = …, opportunity_name = …, converted_status = 'Qualified')`
+- ○ **convert_lead** — `EFFECT COMMAND salesforce.convert_lead TARGET lead_id ID lead_id INPUT (account_id = …, opportunity_name = …, converted_status = 'Qualified')`
   converts a lead into an account, contact and optional opportunity.
-- **send_email** — `EFFECT COMMAND salesforce.send_email ID key INPUT (template = 'Renewal_Reminder', to = contact_id, what = opportunity_id)`
+- ○ **send_email** — `EFFECT COMMAND salesforce.send_email ID key INPUT (template = 'Renewal_Reminder', to = contact_id, what = opportunity_id)`
   sends an email through a Salesforce email template to a contact or lead.
 
 ## Setup
