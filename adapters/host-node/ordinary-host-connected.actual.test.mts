@@ -471,6 +471,132 @@ async function configuredLocal(t: TestContext) {
   return {accountConfig, directory, open, writeAccount};
 }
 
+function valuesSubmittedRows(database: DatabaseSync) {
+  const statement = database.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = ?");
+  return ['client_submitted_intents', 'client_runs', 'client_request_lookup_deadlines']
+    .map(namespace => statement.get(namespace)?.count);
+}
+
+function valuesPhysicalClaims(database: DatabaseSync) {
+  return database.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'client_runs' " +
+    "AND json_extract(CAST(body AS TEXT), '$.physical_start_claimed') = 1").get()?.count;
+}
+
+test('ordinary configured Local submits the same Values Run only once for two concurrent invocations', async t => {
+  const {directory, open} = await configuredLocal(t);
+  const client = await open();
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const submissionRef = client.newSubmission({nonce: 'concurrent-original'});
+  const query = 'SELECT 19 AS id |> RESULT answer;';
+  try {
+    const first = client.startSource(query, {format: 'aql', submissionRef, attemptId: 'first-owner'});
+    const second = client.startSource(query, {format: 'aql', submissionRef, attemptId: 'concurrent-owner'});
+    const attempts = await Promise.allSettled([first, second]);
+    const accepted = attempts.find(entry => entry.status === 'fulfilled' &&
+      getSubmissionAttempt(entry.value)?.kind === 'recorded');
+    assert(accepted?.status === 'fulfilled');
+    const original = accepted.value;
+    const repeated = attempts[0] === accepted ? attempts[1] : attempts[0];
+    if (repeated.status === 'fulfilled') {
+      assert.equal(getSubmissionAttempt(repeated.value)?.kind, 'already_satisfied');
+      assert.deepEqual(repeated.value.ref, original.ref);
+    } else {
+      assert.equal(repeated.reason.code, 'SubmissionPreparing');
+      const attempt = getSubmissionAttempt(repeated.reason);
+      assert.equal(attempt?.kind, 'recorded');
+      assert.deepEqual(attempt.outcome.submissionRef, submissionRef);
+    }
+    assert.equal((await original.wait()).status, 'succeeded');
+    assert.deepEqual(await original.result('answer').all(), [{id: 19}]);
+    const observed = await client.lookupSubmission(submissionRef);
+    assert.equal(observed.kind, 'ready');
+    assert.deepEqual(observed.admission.ref, original.ref);
+    await assert.rejects(client.startSource('SELECT 20 AS id |> RESULT answer;',
+      {format: 'aql', submissionRef, attemptId: 'changed-intent'}), error => {
+      assert(error instanceof ClientError);
+      assert.equal(error.code, 'SubmissionConflict');
+      const attempt = getSubmissionAttempt(error);
+      assert.equal(attempt?.kind, 'conflict');
+      assert.equal(attempt.reason, 'intent');
+      return true;
+    });
+  } finally {await client.close();}
+  const database = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
+  try {
+    assert.deepEqual(valuesSubmittedRows(database), [1, 1, 1]);
+    assert.equal(valuesPhysicalClaims(database), 1);
+  } finally {database.close();}
+});
+
+for (const fault of ['lost admission COMMIT reply', 'authority revoked after admission COMMIT'] as const) {
+  test(`ordinary configured Local Values submission observes ${fault}`, async t => {
+    const {accountConfig, directory, open} = await configuredLocal(t);
+    const allowed = await readFile(accountConfig, 'utf8');
+    const account = JSON.parse(allowed);
+    const denied = canonicalJson({...account, entries: account.entries.filter(
+      (entry: {entry_id: string}) => entry.entry_id !== 'execute')});
+    const exec = DatabaseSync.prototype.exec;
+    let submitting = false, injected = false, journalCommits = 0;
+    const commits: unknown[][] = [];
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const journalPath = join(directory, stateDirectory, journalDatabaseFile);
+    t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+      const result = exec.call(this, sql);
+      if (!submitting || sql !== 'COMMIT') return result;
+      const actualPath = this.prepare("SELECT file FROM pragma_database_list WHERE name = 'main'").get()?.file;
+      if (actualPath !== journalPath) return result;
+      journalCommits++;
+      const rows = valuesSubmittedRows(this);
+      if (commits.length === 0 || rows.some((count, i) => count !== commits.at(-1)![i])) commits.push(rows);
+      if (rows[1] !== 1 || injected) return result;
+      injected = true;
+      if (fault === 'lost admission COMMIT reply') throw new Error('lost original Values admission COMMIT reply');
+      writeFileSync(accountConfig, denied);
+      return result;
+    });
+    const client = await open();
+    const submissionRef = client.newSubmission({nonce: 'first-write-original'});
+    try {
+      submitting = true;
+      const attempt = client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql', submissionRef,
+        attemptId: 'admission-boundary'});
+      if (fault === 'lost admission COMMIT reply') {
+        const run = await attempt.catch(error => {
+          t.diagnostic(JSON.stringify({failure: describeFailure(error), injected, commits}));
+          throw error;
+        });
+        assert.equal(getSubmissionAttempt(run)?.kind, 'recorded');
+        assert.equal((await run.wait()).status, 'succeeded');
+        assert.deepEqual(await run.result('answer').all(), [{id: 19}]);
+        const observed = await client.lookupSubmission(submissionRef);
+        assert.equal(observed.kind, 'ready');
+        assert.deepEqual(observed.admission.ref, run.ref);
+      } else {
+        await assert.rejects(attempt, error => {
+          assert(error instanceof ClientError);
+          assert.equal(error.code, 'SubmissionUnknown');
+          assert.equal(describeFailure(error.cause)?.code, 'ClientRequestLookupDenied');
+          return true;
+        });
+      }
+      assert.equal(injected, true);
+      assert.deepEqual(commits, fault === 'lost admission COMMIT reply'
+        ? [[0, 0, 0], [1, 0, 0], [1, 1, 0], [1, 1, 1]]
+        : [[0, 0, 0], [1, 0, 0], [1, 1, 0]]);
+      t.diagnostic(JSON.stringify({fault, journalCommits, commits}));
+    } finally {
+      submitting = false;
+      await writeFile(accountConfig, allowed);
+      await client.close();
+    }
+    const database = new DatabaseSync(journalPath, {readOnly: true});
+    try {
+      assert.deepEqual(valuesSubmittedRows(database), fault === 'lost admission COMMIT reply' ? [1, 1, 1] : [1, 1, 0]);
+      assert.equal(valuesPhysicalClaims(database), fault === 'lost admission COMMIT reply' ? 1 : 0);
+    } finally {database.close();}
+  });
+}
+
 test('ordinary configured Local can save and reopen a Run after first startup refuses its Account', async t => {
   const {accountConfig, directory, open, writeAccount} = await configuredLocal(t);
   await mkdir(directory);

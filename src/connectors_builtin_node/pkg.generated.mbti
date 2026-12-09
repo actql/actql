@@ -314,6 +314,12 @@ pub fn client_journal_saved_run_metadata(@run_publication_host.ClientLocalSavedR
 
 pub fn client_journal_saved_run_supported(@run_publication_host.ClientLocalSavedRunOriginal) -> Bool
 
+pub fn client_journal_submit_check_epoch(String) -> Unit
+
+pub fn client_journal_submit_check_retained(String?) -> Unit
+
+pub fn client_journal_submit_observation(String, Bool) -> String
+
 pub fn client_local_checkpoint_proof_actor(@run_publication_host.ClientLocalCheckpointProof) -> String
 
 pub fn client_local_checkpoint_proof_effect_subject(@run_publication_host.ClientEffectRunMaterials, String, String) -> Result[(String, String), @run_publication_host.ClientLocalCheckpointProofIssue]
@@ -6038,9 +6044,15 @@ pub fn client_project_profile_selected_name(@run_publication_host.ClientProjectP
 
 pub fn client_project_recorded_effect_response(JsEffectSendValue, JsEffectSendValue, JsEffectSendValue) -> JsEffectSendValue
 
+pub fn client_project_request_lookup(String, String, String, () -> NodeRequestLookupRow) -> NodeRequestLookupReply
+
+pub fn client_project_submission_lookup_miss(NodeSubmissionLookupData, String?) -> NodeSubmissionLookupData
+
 pub fn client_publication_capacity_fits(FixedArray[Int64]) -> Bool
 
 pub fn client_read_effect_create_checks(String, Bool, Bool, Bool, String, Int32, Int32, () -> @js_async.Promise[JsEffectCreateCheckValue], (JsEffectCreateCheckValue, Int32) -> @js_async.Promise[JsEffectCreateCheckValue], (JsEffectCreateCheckValue, String, Int32) -> @js_async.Promise[JsEffectCreateCheckValue]) -> @js_async.Promise[JsEffectCreateCheckValue]
+
+pub fn client_read_effect_target_members(Int32, (Int32) -> JsEffectTargetMember, (JsEffectTargetMember, Int32) -> @js_async.Promise[JsEffectTargetDecision], (JsEffectTargetMember, JsEffectTargetDecision, Int32) -> @js_async.Promise[Unit]) -> @js_async.Promise[Unit]
 
 pub fn client_read_journal_fact_stamp(@run_publication_host.ClientJournalFactGeneration, @run_publication_host.ClientJournalPhysicalReadStamp) -> Result[@run_publication_host.ClientJournalOriginalDataStamp, Unit]
 
@@ -6077,6 +6089,8 @@ pub fn client_request_input_cid(@run_publication_host.ClientRequestIdentity) -> 
 pub fn client_request_intent_cid(@run_publication_host.ClientRequestIdentity) -> String
 
 pub fn client_request_logical_scope(@run_publication_host.ClientRequestIdentity) -> @logical_request_scope.LogicalRequestScope
+
+pub fn client_request_lookup_label_valid(String) -> Bool
 
 pub fn client_request_parameters_cid(@run_publication_host.ClientRequestIdentity) -> String
 
@@ -6156,6 +6170,10 @@ pub fn client_submission_epoch_wire(@logical_request_scope.SubmissionEpoch) -> S
 
 pub fn client_submission_request_id(@logical_request_scope.SubmissionEpoch, String) -> String?
 
+pub fn client_submit_attempt_rejected(String) -> Bool
+
+pub fn client_submit_retained_attempt_kind(NodeValuesSubmitData, String, Bool) -> String
+
 pub fn client_submitted_intent(String, Int32, Int32, Int32) -> @run_publication_host.ClientSubmittedIntent?
 
 pub fn client_submitted_intent_cid(@run_publication_host.ClientSubmittedIntent) -> String
@@ -6173,6 +6191,14 @@ pub fn client_submitted_intent_requests_read_only(@run_publication_host.ClientSu
 pub fn client_submitted_intent_transition(String, String) -> Bool
 
 pub fn client_submitted_intent_wire(@run_publication_host.ClientSubmittedIntent) -> String
+
+pub fn client_values_submit_admission(NodeValuesSubmitData, String, String) -> NodeValuesSubmitData
+
+pub fn client_values_submit_after_unused_flight(Bool, NodeValuesSubmitData, String) -> Bool
+
+pub fn client_values_submit_dispatch_original(NodeValuesSubmitData, String) -> NodeValuesSubmitData
+
+pub fn client_values_submit_observed(String, String) -> String?
 
 pub fn client_visit_node_local_journal_first_write(@run_publication_host.ClientLocalJournalFirstAdoption, Bytes, (String, String, Bool, Double, Double, Bytes) -> Bool) -> Bool
 
@@ -8414,6 +8440,12 @@ pub type JsEffectSettlementPorts
 #external
 pub type JsEffectSettlementValue
 
+#external
+pub type JsEffectTargetDecision
+
+#external
+pub type JsEffectTargetMember
+
 type JsInstalledSourceResponse
 
 type JsInstalledSourceResponses
@@ -8456,6 +8488,12 @@ pub type NodePublicationSeal
 #external
 pub type NodePublicationStore
 
+#external
+pub type NodeRequestLookupReply
+
+#external
+pub type NodeRequestLookupRow
+
 type NodeSavedDeliveryReply
 
 #external
@@ -8464,6 +8502,12 @@ pub type NodeSavedResultIO
 type NodeStatusOutcome
 
 type NodeStatusServices
+
+#external
+pub type NodeSubmissionLookupData
+
+#external
+pub type NodeValuesSubmitData
 
 type NodeWaitOutcome
 
