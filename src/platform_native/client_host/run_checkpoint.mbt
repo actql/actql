@@ -24,6 +24,24 @@ fn native_checkpoint_limits() -> @checkpoint.WireLimits {
 }
 
 ///|
+fn checkpoint_cursor(wire : String) -> @decode.Cursor? {
+  @source.parse_json_bytes_preserving(@utf8.encode(wire), {
+    max_input_bytes: 262144,
+    max_nodes: 4096,
+    max_depth: 64,
+  })
+  .to_option()
+  .bind(source => {
+    @decode.admit(source, {
+      max_nodes: 4096,
+      max_depth: 64,
+      max_string_bytes: 262144,
+      max_total_string_bytes: 262144,
+    }).to_option()
+  })
+}
+
+///|
 fn checkpoint_record_body(
   record : NativeClientCheckpointRecord,
 ) -> Result[String, NativeClientCheckpointIssue] {

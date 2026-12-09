@@ -1419,14 +1419,9 @@ function ordinaryEffectDefinitionFixture({target = false, stop = false, submitte
     policy: {createdAt: 'original-time', expiresAt: 'original-expiry'}, namespaceId: 'original-scope',
     randomUUID: () => 'original-run', now: () => 'current-time', expired: () => new Error('expired'),
     compiled: () => compilation, contentPolicies: new WeakMap(), resultPolicyOriginalFor: undefined,
-    inferPlanFor: undefined, control: {
-      admit: () => assert.fail('Use the issued Run Definition'),
-      originalCheckedClientEffectPublication(originalAllowed, originalDefinition) {
-        assert.strictEqual(originalAllowed, allowed);
-        assert.strictEqual(originalDefinition, definition);
-        return {runDefinition};
-      },
-    }, updateTargetOriginals: {captureRun(facts, reserve) {
+    inferPlanFor: undefined, control: {admit(kind, original) {
+      assert.equal(kind, 'run_definition'); assert.equal(original, 'original-definition-wire'); return runDefinition;
+    }}, updateTargetOriginals: {captureRun(facts, reserve) {
       assert.strictEqual(reserve, reserveOriginal);
       assert.strictEqual(facts.prepared, prepared); assert.strictEqual(facts.allowed, allowed);
       assert.strictEqual(facts.definition, definition); assert.strictEqual(facts.identity, identity);

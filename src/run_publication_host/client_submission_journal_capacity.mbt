@@ -39,6 +39,7 @@ pub fn check_client_effect_submission_journal_capacity(
   prepared : PreparedClientEffectComputation,
   reference : ClientSubmissionReferenceRecord,
   intent : ClientSubmittedIntent,
+  node_status~ : Bool = false,
 ) -> Result[Unit, ClientJournalEncodingIssue] {
   guard prepare_client_effect_request_identity(
       prepared,
@@ -54,7 +55,7 @@ pub fn check_client_effect_submission_journal_capacity(
     reference,
     intent,
     request,
-    false,
+    node_status,
     model_outcome=true,
   )
 }

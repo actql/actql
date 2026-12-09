@@ -404,13 +404,14 @@ export function bindNodeModelContinuationCalls(moon: unknown, journal: Journal, 
   } satisfies SelectedCalls);
 }
 
-// The existing one-shot gate is given only the original known acknowledgement.
-export function bindNodeModelEntryJournalPersistence<View, Observation>(
-  moon: Parameters<typeof createInferEntryPersistenceGate<View, Observation>>[0]['moon'],
+// Dispatch and resume call this same bound save. Only the original known
+// transaction return and its exact read can reach the Common acknowledgement.
+export function bindNodeModelEntryJournalPersistence<View>(
+  moon: Parameters<typeof createInferEntryPersistenceGate<View>>[0]['moon'],
   journal: Journal,
   run: Run,
   preparedCallSet: object,
-  ioNotification: Parameters<typeof createInferEntryPersistenceGate<View, Observation>>[0]['ioNotification'],
+  ioNotification: Parameters<typeof createInferEntryPersistenceGate<View>>[0]['ioNotification'],
 ) {
   const bound = bindNodeModelEntryJournal(moon, journal, run);
   const gate = createInferEntryPersistenceGate({moon, preparedCallSet, ioNotification});

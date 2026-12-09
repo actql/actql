@@ -12,33 +12,13 @@ pub fn client_program_bind_infer_model_entry_persistence(
 }
 
 ///|
-#export_name("clientProgramCreateInferCallEntryPersistence")
-pub fn client_program_create_infer_call_entry_persistence(
+#export_name("clientProgramBeginInferCallEntryPersistence")
+pub fn client_program_begin_infer_call_entry_persistence(
   entry : @model.ModelCallEntry,
   prepared : @model.ModelPreparedCallSet,
-  poll : () -> @model.ModelEntryPersistenceObservation,
+  start_save : (() -> Unit, () -> Unit) -> Unit,
 ) -> @model.ModelCallEntryPersistence? {
-  @model.model_call_entry_persistence(entry, prepared, poll)
-}
-
-///|
-#export_name("clientProgramInferCallEntryPersistencePending")
-pub fn client_program_infer_call_entry_persistence_pending() -> @model.ModelEntryPersistenceObservation {
-  @model.Pending
-}
-
-///|
-#export_name("clientProgramInferCallEntryPersistenceUnknown")
-pub fn client_program_infer_call_entry_persistence_unknown() -> @model.ModelEntryPersistenceObservation {
-  @model.Unknown
-}
-
-///|
-#export_name("clientProgramInferCallEntryPersistenceSaved")
-pub fn client_program_infer_call_entry_persistence_saved(
-  acknowledgement : @model.ModelCallEntryAcknowledgement,
-) -> @model.ModelEntryPersistenceObservation {
-  @model.Saved(acknowledgement)
+  @model.begin_model_call_entry_persistence(entry, prepared, start_save)
 }
 
 ///|

@@ -7,7 +7,8 @@ priv struct LocalProjectMockFileReferences {
   scope : String
   authority : String
   provider : String
-  max_items : Int32
+  mut known_bytes : Int32
+  max_bytes : Int32
 }
 
 ///|
@@ -74,7 +75,8 @@ fn local_project_mock_file_source(
     scope: original._retained_scope_cid,
     authority,
     provider: original._retained_provider_namespace,
-    max_items: local_project_mock_file_limits().page.max_rows,
+    known_bytes: 0,
+    max_bytes: local_project_mock_file_limits().page.max_bytes,
   }
   let issuer = @admitted.bind_reference_issuer(
     (selected, wire) => {
@@ -149,9 +151,6 @@ fn LocalProjectMockFileReferences::observe_identity(
       .map(value => Ok(value))
       .unwrap_or(Err(ForeignOriginal))
   }
-  if known.length() >= self.max_items {
-    return Err(FileLimit)
-  }
   let cid = match
     local_project_mock_file_cid({
       "scope": Json::string(self.scope),
@@ -175,12 +174,18 @@ fn LocalProjectMockFileReferences::observe_identity(
     Ok(value) => value
     Err(_) => return Err(@row_file.NativeRelationFileIssue::InvalidInput)
   }
+  let wire_bytes = @utf8.encode(wire).length()
+  let retained_bytes = wire_bytes + @utf8.encode(identity).length()
+  if retained_bytes > self.max_bytes - self.known_bytes {
+    return Err(FileLimit)
+  }
   let original = { binding, identity, wire, value: None, }
   // Retain the occurrence before the original value owner calls the issuer.
   known.push(original)
+  self.known_bytes += retained_bytes
   let value = match
     @admitted.issue_reference(issuer, contract, wire, {
-      max_bytes: @utf8.encode(wire).length(),
+      max_bytes: wire_bytes,
       max_nodes: 9,
       max_depth: 1,
       max_text_units: wire.length(),

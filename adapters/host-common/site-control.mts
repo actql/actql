@@ -20,7 +20,8 @@ type CommonSiteBindings = {
   strategySiteSelectCandidate(durations: readonly bigint[], keys: readonly string[]): number;
   strategySitePlanCandidate(
     durationMilliseconds: bigint | undefined, startupMilliseconds: Facts['startupMilliseconds'],
-    capacitySupported: boolean, acceptsSiteTransfer: boolean, transferProviderAvailable: boolean,
+    site: Facts['site'], taskRetained: bigint, taskExecution: bigint,
+    acceptsSiteTransfer: boolean, transferProviderAvailable: boolean,
     transferMilliseconds: Facts['transferMilliseconds'], transferRequired: Facts['transferRequired'],
     sharedTransfer: Facts['sharedTransfer'], sourceRevoked: Facts['sourceRevoked'],
     estimateAvailable: Facts['estimateAvailable'], transferBytes: Facts['transferBytes'],
@@ -135,7 +136,9 @@ function createSiteControl(moon: CommonSiteBindings): RuntimeSiteControl {
       moon.strategySitePlanCandidate(
         value.durationMilliseconds ?? undefined,
         value.startupMilliseconds,
-        value.capacitySupported,
+        value.site,
+        value.capacity.retainedBytes,
+        value.capacity.executionBytes,
         value.acceptsSiteTransfer,
         value.transferProviderAvailable,
         value.transferMilliseconds,

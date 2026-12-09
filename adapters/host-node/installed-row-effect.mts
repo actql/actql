@@ -158,7 +158,7 @@ type FootprintControls = Parameters<typeof createInstalledRowEffectFootprint<Row
 type RecoveryBackingControls = Parameters<typeof createInstalledRowEffectRecoveryBacking<RowMember>>[0];
 type InstalledMapping = Extract<Member,{mapping:object}>['mapping'] & Readonly<{target: string}>;
 type InstalledCommand = Extract<Member,{command:object}>['command'];
-type Runtime = CaptureControls['moon'] & RecoveryControls['moon'] & CapabilityControls['moon'] &
+type Runtime = CaptureControls['moon'] & RecoveryControls['moon'] & CapabilityControls['moon'] & ReadControls['moon'] &
   Parameters<typeof createInstalledRowEffectMembers>[0]['moon'] & ProjectionOwner['moon'] &
   Parameters<typeof createInstalledRowEffectPreview<Member>>[0]['moon'] &
   Parameters<typeof createInstalledRowEffectPreviewContext<RowMember, unknown>>[0]['moon'] &
@@ -204,11 +204,15 @@ type OutputLimits = Parameters<ReturnType<typeof createInstalledRowEffectCapture
     'maxSchemaFields'|'maxSchemaBytes'|'maxSchemaNodes'|'maxSchemaDepth'|'maxBatchBytes', number>>;
 type TargetRecipes = ReturnType<typeof createInstalledRowEffectPlanCapture>['prepareInstalledTargetPlanRecipes'];
 type CapturedStage = Awaited<ReturnType<Capture>>;
+type JournalCapture = Extract<CapturedStage, {captureWire: string}>;
+type LegacyCapture = Exclude<CapturedStage, JournalCapture>;
+type JournalCaptureFacts = Readonly<{retainEffectCapture: NonNullable<CaptureInput['retainEffectCapture']>}>;
 type RoutedStage = Readonly<{
   environmentWire: string;
   assertPrepared: Parameters<typeof createInstalledRowEffectCaptureEntry>[0]['assertPrepared'];
   prepareManagedPlan: ReturnType<typeof createInstalledRowEffectMembers>['prepareManagedPlan'];
-  prepareCaptured(facts: unknown): Promise<CapturedStage | undefined>;
+  prepareCaptured(facts: JournalCaptureFacts): Promise<JournalCapture | undefined>;
+  prepareCaptured(facts: unknown): Promise<LegacyCapture | undefined>;
   prepareRecovered(facts: unknown): ReturnType<ReturnType<typeof createInstalledRowEffectRecovery>>;
 }>;
 type SingleStage = Omit<RoutedStage,'assertPrepared'> & Readonly<{
@@ -510,7 +514,7 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
   });
   const managedReadChild = createInstalledRowEffectReadChild<RowMember>({ownerOf, recipeOf, requireSynchronousEffectResource, fail});
   const {describeMember, checkRows, observeRows} = createInstalledRowEffectReadOperations<RowMember>({
-    ownerOf, requestValidation: ownRuntimeRequestValidation(moon), recipeOf, managedReadChild,
+    moon, ownerOf, requestValidation: ownRuntimeRequestValidation(moon), recipeOf, managedReadChild,
     resourceFields, readDecision, sameValue, cidPattern, fail,
   }) as ReturnType<typeof createInstalledRowEffectReadOperations<RowMember>> &
     Pick<CaptureControls, 'describeMember' | 'checkRows' | 'observeRows'>;
@@ -546,12 +550,14 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
     orderedSourceIndexes, basePreflight, scopes, continuationOf,
   });
 
-  const prepareCaptured = createInstalledRowEffectCaptureEntry<Member, CaptureInput['control'],
+  const capture = createInstalledRowEffectCaptureEntry<Member, CaptureInput['control'],
     CaptureInput['plan'] & Parameters<Parameters<typeof createInstalledRowEffectCaptureEntry>[0]['captureStage']>[0]['plan'],
     CapturedStage>({
     moon, assertPrepared, installedRowEffectUnit, membersOf, runLimits, bindRunResources, selectionFence,
     memberDispatch, captureStage, fail,
   });
+  // The capture stage selects the Journal form when given its retention port.
+  const prepareCaptured = capture as RoutedStage['prepareCaptured'];
 
   const recoveredMembers = createInstalledRowEffectRecoveredMembers<InstalledMapping, InstalledCommand, Owner>({
     singular, selectOwner, sameValue, installationFacts, selectionChanged, installedEffectKinds, retainMember, fail,

@@ -1,23 +1,4 @@
 ///|
-/// Compare the Review token already admitted by the same publication runtime.
-#export_name("clientNodeEffectCheckpointReviewMatches")
-pub fn client_node_effect_checkpoint_review_matches(
-  review : @publication.RunEvidenceValue,
-  preview : String,
-  authority : String,
-  claims : FixedArray[String],
-  redaction_policy : String?,
-) -> Bool {
-  @publication.effect_review_projection_matches(
-    review,
-    preview,
-    authority,
-    claims[:],
-    redaction_policy~,
-  )
-}
-
-///|
 /// Borrow the submitted Effect's current AQLB Write. The same installed
 /// Run owner seals the candidates, then the Journal reports the original
 /// commit or verifies its complete successors on an uncertain reply.

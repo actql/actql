@@ -68,7 +68,6 @@ fn NativeClientRunJournal::recover_file_effect_members_locked(
     let response = match
       read_client_effect_response_record(
         self.database,
-        dispatch.logical_request_scope_cid,
         dispatch_cid,
         reads=Some(reads),
       ) {

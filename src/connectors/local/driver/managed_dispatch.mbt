@@ -311,6 +311,83 @@ pub struct LocalManagedDispatchOperations[T] {
 }
 
 ///|
+fn run_local_managed_compute(
+  advance : (Int32) -> Result[LocalManagedAdvance, LocalDispatchIssue],
+  current : () -> Bool,
+  on_first_yield~ : (() -> Unit)? = None,
+) -> Result[Bool, LocalDispatchIssue] {
+  let mut observe = on_first_yield
+  while true {
+    let observation = match advance(1024) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    if observation.await_io ||
+      observation.waiting ||
+      observation.settlement is Some(_) {
+      // The synchronous driver cannot supply asynchronous custody.
+      return Err(Configuration(InputUnavailable))
+    }
+    if observation.complete {
+      return Ok(true)
+    }
+    if observe is Some(call) {
+      observe = None
+      call()
+    }
+    if !current() {
+      return Ok(false)
+    }
+  }
+  Ok(true)
+}
+
+///|
+/// Observe the caller's original Run between existing synchronous advances.
+/// False means the original Run revoked; driver errors remain typed.
+/// The caller retains the actual task owner for cancellation and cleanup.
+pub fn[T] execute_local_managed_dispatch_guarded(
+  operations : LocalManagedDispatchOperations[T],
+  current : () -> Bool,
+  on_first_yield~ : (() -> Unit)? = None,
+) -> Result[Bool, LocalDispatchIssue] {
+  run_local_managed_compute(operations.advance, current, on_first_yield~)
+}
+
+///|
+/// Revalidate the original scope before a Host driver resumes provider work.
+/// Stop and cleanup remain on the original operations even after a refusal.
+pub fn[T] guard_local_managed_compute_entry(
+  operations : LocalManagedDispatchOperations[T],
+  current : () -> Bool,
+  observe_synchronous~ : Bool,
+) -> LocalManagedDispatchOperations[T] {
+  {
+    ..operations,
+    advance: quantum => {
+      if current() {
+        (operations.advance)(quantum)
+      } else {
+        Err(Execution(Stopped))
+      }
+    },
+    execute: () => {
+      if !current() {
+        Err(Execution(Stopped))
+      } else if observe_synchronous {
+        match execute_local_managed_dispatch_guarded(operations, current) {
+          Ok(true) => Ok(())
+          Ok(false) => Err(Execution(Stopped))
+          Err(issue) => Err(issue)
+        }
+      } else {
+        (operations.execute)()
+      }
+    },
+  }
+}
+
+///|
 /// Borrow the actual retained completed Relation from this driver. The
 /// callback's lifetime predicate expires when this borrow returns.
 pub fn[T] with_local_managed_continuation_relation(
@@ -2468,16 +2545,9 @@ pub fn[T] start_local_managed_dispatch(
       if execution_failure.val is Some(issue) {
         return Err(issue)
       }
-      while !execution_finished.val {
-        match advance(1024) {
-          Ok(observation) =>
-            if observation.await_io ||
-              observation.waiting ||
-              observation.settlement is Some(_) {
-              // A synchronous caller cannot supply asynchronous custody.
-              // Leave the owner available to a bounded Host or explicit stop.
-              return Err(Configuration(InputUnavailable))
-            }
+      if !execution_finished.val {
+        match run_local_managed_compute(advance, () => true) {
+          Ok(_) => ()
           Err(issue) => return Err(issue)
         }
       }

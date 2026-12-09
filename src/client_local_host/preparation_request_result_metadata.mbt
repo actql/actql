@@ -48,12 +48,6 @@ pub fn[I] reserve_request_result_read_metadata(
   input : I,
   bytes : Int32,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
-  guard owner.phase == Open || owner.phase == ResultRead else {
-    return Err(WrongPhase)
-  }
-  guard owner.input is Some(original) && physical_equal(original, input) else {
-    return Err(ForeignOriginal)
-  }
   if bytes < 0 {
     return Err(Policy)
   }
@@ -115,7 +109,12 @@ fn[I] check_request_result_metadata_owner(
   owner : ClientRequestPreparation[I],
   input : I,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
-  guard owner.phase == Open || owner.phase == ResultRead else {
+  guard owner.phase
+    is (Open
+    | ResultRead
+    | ExplanationRead
+    | ExplanationContextRead
+    | ExplanationReadComplete) else {
     return Err(WrongPhase)
   }
   guard owner.input is Some(original) && physical_equal(original, input) else {

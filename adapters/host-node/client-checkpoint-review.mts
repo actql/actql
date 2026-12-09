@@ -33,8 +33,7 @@ type StoredContinuation = Readonly<{
 }>;
 type Ports = Readonly<{
   journal: Journal; evidence: Pick<ReturnType<typeof openContinuationEvidence>, 'open'>;
-  contractControl: Pick<ReturnType<typeof runtimeCore>['publicationControl'],
-    'admitRunEvidence' | 'effectCheckpointReviewMatches'>;
+  contractControl: Pick<ReturnType<typeof runtimeCore>['publicationControl'], 'admitRunEvidence' | 'effectCheckpointReviewMatches'>;
   gate: Gate; authorityScopeCid: string; ownerPrincipal: string; siteKey: string;
   readers: ReadonlySet<string>; answerers: ReadonlySet<string>;
   canList(principal: string): boolean;
@@ -211,11 +210,9 @@ export function createCheckpointReview(ports: Ports) {
           const wire = new TextDecoder('utf-8', {fatal: true}).decode(bytes);
           const review = contractControl.admitRunEvidence('review_projection', wire,
             {...INSTALLED_EFFECT_CHECKPOINT_LIMITS, maxWireBytes: bound});
-          if (review.wire !== wire || review.identity !== view.reviewProjectionCid) {
-            fail('EffectReviewProjectionMismatch');
-          }
-          if (!contractControl.effectCheckpointReviewMatches(review, view.requiredArtifact.cid,
-            authorityScopeCid, view.requirements)) {
+          if (review.wire !== wire || review.identity !== view.reviewProjectionCid ||
+              !contractControl.effectCheckpointReviewMatches(review, view.requiredArtifact.cid,
+                authorityScopeCid, view.requirements)) {
             fail('EffectReviewProjectionMismatch');
           }
         } else {

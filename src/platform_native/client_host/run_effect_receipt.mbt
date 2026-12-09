@@ -13,14 +13,27 @@ fn read_client_effect_receipt(
     Err(issue) if !(issue is @sqlite.NotFound) => return Err(Physical(issue))
     _ => return Err(CustodyLost)
   }
+  let wire = @utf8.decode(stored.body) catch { _ => return Err(CustodyLost) }
+  let limits = native_client_effect_storage_profile.receipt
   match
-    @host.admit_client_effect_outcome_receipt(
-      entry,
-      stored.body,
-      native_client_effect_storage_profile.receipt,
+    @publication.admit_publication_contract(
+      "effect_row_outcome_receipt",
+      wire,
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
     ) {
-    Some(receipt) => Ok(receipt)
-    None => Err(CustodyLost)
+    Ok(value) if @publication.publication_contract_identity(value) == cid &&
+      @publication.effect_row_outcome_receipt_terminal_state(value) ==
+      Some(
+        match @effect.effect_ledger_entry_state_code(entry) {
+          2 => "applied"
+          3 => "accepted"
+          4 => "failed"
+          _ => return Err(CustodyLost)
+        },
+      ) => Ok(value)
+    _ => Err(CustodyLost)
   }
 }
 
@@ -150,12 +163,7 @@ fn NativeClientRunJournal::record_effect_row_receipt_with_operations(
       }
       let dispatch_cid = @effect.effect_ledger_entry_cid(dispatch.dispatching)
       let response = match
-        read_client_effect_response_record(
-          self.database,
-          dispatch.dispatching.logical_request_scope_cid,
-          dispatch_cid,
-          reads~,
-        ) {
+        read_client_effect_response_record(self.database, dispatch_cid, reads~) {
         Ok(Some(value)) if value.body.length() <= max_response_bytes => value
         Ok(Some(_)) => return Err(Physical(@sqlite.BodyTooLarge))
         Ok(None) => return Err(Checkpoint(NeedsOriginalContinuation))
@@ -349,7 +357,6 @@ pub fn NativeClientRunJournal::effect_row_receipt(
     let response = match
       read_client_effect_response_record(
         self.database,
-        dispatch.dispatching.logical_request_scope_cid,
         dispatch.dispatching.cid,
       ) {
       Ok(Some(value)) if value.body.length() <= max_response_bytes => value

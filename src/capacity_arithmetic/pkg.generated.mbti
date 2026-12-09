@@ -41,6 +41,12 @@ pub fn value(Value) -> Int64
 // Errors
 
 // Types and methods
+pub(all) struct CapacityEstimate[T] {
+  upper_bound : T
+  estimate : T?
+}
+pub fn[T] CapacityEstimate::for_reservation(Self[T]) -> T
+
 #derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   InvalidValue

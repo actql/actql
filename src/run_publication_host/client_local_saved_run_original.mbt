@@ -7,7 +7,6 @@ struct ClientLocalSavedRunOriginal {
   original : ClientSavedRunOriginal
   run_policy_wire : String
   run_observation_wire : String
-  checkpoint_companion : Bool
   checkpoint_status_original : @checkpoint.RunStateView?
   published_effect_preview : String?
   owner_required : ClientLocalSavedRunSupport?
@@ -204,7 +203,6 @@ pub fn[E] inspect_client_local_saved_run_reference(
           original,
           run_policy_wire,
           run_observation_wire,
-          checkpoint_companion: companion,
           checkpoint_status_original,
           published_effect_preview,
           owner_required,

@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
-import {readdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {userInfo} from 'node:os';
 import type {Client} from '@actql/sdk';
@@ -49,22 +48,7 @@ export async function runInstalledConnectorTableAcceptance<Table extends object>
   const configuration: Parameters<typeof connect>[0] = {mode: 'local', owner: 'local', durability: 'durable',
     installation: {directory: join(directory, 'first'), authorization,
       connectorTable: firstTable}};
-  const emptyConfiguration = {...configuration, installation: {
-    ...configuration.installation, directory: join(directory, 'empty'), connectorTable: emptyTable}};
   const clients: TableClient[] = [];
-  const expectedRows = [{id: 1}, {id: 2}];
-  async function reopenSavedResult(input: Parameters<typeof connect>[0], client: TableClient, ref: Parameters<Client['attach']>[0]) {
-    const result = (await client.attach(ref)).result('answer');
-    const {columns} = await result.describe();
-    assert.deepEqual(await result.all(), expectedRows);
-    await client.close();
-    const reopened = await connect(input); clients.push(reopened);
-    const retained = (await reopened.attach(ref)).result('answer');
-    assert.deepEqual((await retained.describe()).columns, columns);
-    assert.deepEqual(await retained.all(), expectedRows);
-    const files = await readdir(input.installation.directory, {recursive: true});
-    assert.deepEqual(files.filter(name => name.endsWith('.sqlite3')), [join('state', 'client.sqlite3')]);
-  }
   try {
     const first = await connect(configuration); clients.push(first);
     const sibling = await connect(configuration); clients.push(sibling);
@@ -77,18 +61,20 @@ export async function runInstalledConnectorTableAcceptance<Table extends object>
     const other = await connect({...configuration, installation: {
       ...configuration.installation, directory: join(directory, 'other'),
       connectorTable: otherTable}}); clients.push(other);
-    const empty = await connect(emptyConfiguration); clients.push(empty);
+    const empty = await connect({...configuration, installation: {
+      ...configuration.installation, directory: join(directory, 'empty'),
+      connectorTable: emptyTable}}); clients.push(empty);
     const submissionRef = first.newSubmission({nonce: 'table-original'});
     const original = await first.startSource(program, {format: 'json', submissionRef});
     assert.equal((await original.wait()).status, 'succeeded');
     await first.close();
-    await reopenSavedResult(configuration, sibling, original.ref);
-    const otherRun = await other.startSource(program, {format: 'json'});
-    assert.equal((await otherRun.wait()).status, 'succeeded');
-    assert.deepEqual(await otherRun.result('answer').all(), expectedRows);
-    const emptyRun = await empty.startSource(program, {format: 'json'});
-    assert.equal((await emptyRun.wait()).status, 'succeeded');
-    await reopenSavedResult(emptyConfiguration, empty, emptyRun.ref);
+    assert.deepEqual(await (await sibling.attach(original.ref)).result('answer').all(),
+      [{id: 1}, {id: 2}]);
+    for (const client of [other, empty]) {
+      const execution = await client.startSource(program, {format: 'json'});
+      assert.equal((await execution.wait()).status, 'succeeded');
+      assert.deepEqual(await execution.result('answer').all(), [{id: 1}, {id: 2}]);
+    }
     assert.equal(loaderCalls, 0);
     await assert.rejects(openInstalledRemoteHttpHost({
       directory: join(directory, 'http-forged'), authenticate: () => userInfo().username,

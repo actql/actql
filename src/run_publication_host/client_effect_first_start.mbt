@@ -65,10 +65,9 @@ pub fn prepare_client_effect_first_start_step(
     Ok(decoded) => decoded
     Err(_) => return Err(InvalidOriginal)
   }
-  // The complete original row above fixes any Publisher binding from the
-  // first Write. Both start transitions preserve those bytes.
   guard record.effect_material_originals is Some(_) &&
     record.checkpoint is None &&
+    record.publication_binding is None &&
     record.task_materials_cid is None &&
     !record.cancellation_requested() &&
     !record.physical_start_claimed else {

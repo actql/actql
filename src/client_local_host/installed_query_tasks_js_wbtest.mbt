@@ -525,15 +525,15 @@ test "installed plural Query continuation refuses reordered missing and foreign 
 test "installed plural Query continuation control quote is exact and one-short refuses both dimensions" {
   let value = installed_query_tasks_fixture()
   let quote = installed_captured_local_tasks_control_capacity(value.plan.graph).unwrap()
-  // Independent original vector: task loop H16+12t+2p/R32+16t+4p/W8+4t+p;
-  // two seven-reference guards/options H4/R16/W2; RowRun predicates borrow.
-  // Exact reference snapshot uses the independent array vector H2/R(9+2n)/W2.
+  // Task loop H16+12t+2p/R31+16t+4p/W8+4t+p, with an overlapping
+  // Host-drive peak H5/R29/W2. One current guard and the Plan option
+  // cost H2/R8/W1. The two-Source snapshot costs H2/R(9+2n)/W2.
   let tasks = @strategy.graph_task_count(value.plan.graph).to_int64()
   let ports = @strategy.graph_data_count(value.plan.graph).to_int64()
   let expected = @execution.preparation_representation_cost({
-    record_headers: 16L + 12L * tasks + 2L * ports + 4L + 2L,
-    reference_slots: 32L + 16L * tasks + 4L * ports + 16L + 9L + 4L,
-    scalar_words: 8L + 4L * tasks + ports + 2L + 2L,
+    record_headers: 16L + 12L * tasks + 2L * ports + 5L + 2L + 2L,
+    reference_slots: 31L + 16L * tasks + 4L * ports + 29L + 8L + 9L + 4L,
+    scalar_words: 8L + 4L * tasks + ports + 3L + 1L + 2L,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   }).unwrap()

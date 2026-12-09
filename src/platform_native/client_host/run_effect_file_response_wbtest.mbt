@@ -250,11 +250,7 @@ fn file_receipt_fixture_work(
     )
     .unwrap()
     assert_true(
-      read_client_effect_response_record(
-        database,
-        dispatch.dispatching.logical_request_scope_cid,
-        dispatch.dispatching.cid,
-      ).unwrap()
+      read_client_effect_response_record(database, dispatch.dispatching.cid).unwrap()
       is Some(_),
     )
     database.close_checked().unwrap()
@@ -400,7 +396,6 @@ fn file_receipt_fixture_work(
   assert_eq(head.cid, terminal.cid)
   let saved_response = read_client_effect_response_record(
       database,
-      dispatch.dispatching.logical_request_scope_cid,
       dispatch.dispatching.cid,
     )
     .unwrap()

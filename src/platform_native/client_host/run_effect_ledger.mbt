@@ -21,13 +21,20 @@ fn effect_ledger_head(
 /// Bounded independent physical custody, not another Ledger state machine.
 /// Only formal identity strings are framed; authored values are never altered.
 fn effect_ledger_custody_body(record : NativeClientRunRecord) -> Bytes? {
-  record.checkpoint.bind(checkpoint => {
-    @host.client_effect_ledger_base_witness(
-      record.request,
-      record.definition,
-      checkpoint,
-    )
-  })
+  guard record.checkpoint is Some(checkpoint) &&
+    checkpoint.effect_ledger.length() <= 128 else {
+    return None
+  }
+  let body = checkpoint.artifact.checkpoint_cid +
+    "\n" +
+    @publication.publication_contract_identity(record.definition) +
+    "\n" +
+    @host.client_request_scope_cid(record.request) +
+    "\n" +
+    checkpoint.effect_ledger
+    .map(entry => @effect.effect_ledger_entry_cid(entry))
+    .join("\n")
+  Some(@utf8.encode(body))
 }
 
 ///|
@@ -49,13 +56,19 @@ fn confirm_effect_ledger_custody(
       Ok(_) => Err(CustodyLost)
     }
   }
-  let (body, revision) = match
+  let (body, responses) = match
     effect_ledger_custody_with_responses(database, record, reads~) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
   match stored {
-    Ok(saved) if saved.body == body && saved.revision == revision => Ok(())
+    Ok(saved) if saved.body == body &&
+      record.checkpoint.unwrap().effect_ledger
+      .filter(entry => @effect.effect_ledger_entry_state_code(entry) != 0)
+      .length()
+      .to_int64() +
+      responses.to_int64() ==
+      saved.revision => Ok(())
     Err(@sqlite.NotFound) => Err(CustodyLost)
     Err(issue) => Err(Physical(issue))
     _ => Err(CustodyLost)
@@ -180,23 +193,86 @@ fn NativeClientRunJournal::record_effect_row_dispatch_with_operations(
       guard record.checkpoint is Some(checkpoint) else {
         return Err(CustodyLost)
       }
-      let (entries, dispatching) = match
-        @host.client_plan_effect_row_dispatch(
-          claim.request,
-          checkpoint,
+      let scope = @host.client_request_logical_scope(claim.request)
+      let limits = native_client_effect_ledger_limits()
+      let prepared = match
+        @effect.issue_prepared_effect_ledger_entry(
+          basis,
+          limits.max_wire_bytes,
+          limits.max_nodes,
+          limits.max_depth,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(Checkpoint(Ledger(issue)))
+      }
+      let dispatching = match
+        @effect.issue_next_effect_ledger_entry(
+          prepared,
+          "dispatching",
+          None,
+          limits.max_wire_bytes,
+          limits.max_nodes,
+          limits.max_depth,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(Checkpoint(Ledger(issue)))
+      }
+      if basis.effect_preview_cid !=
+        checkpoint.artifact.checkpoint.required_artifact_cid ||
+        !@effect.effect_ledger_entry_admits_dispatch(
+          dispatching,
+          scope,
           locator,
           key,
-          basis,
+          basis.canonical_request_cid,
         ) {
-        Ok(@host.AppendEffectDispatch(entries, dispatching)) =>
-          (entries, dispatching)
-        Ok(@host.RetainEffectDispatch(entry)) =>
-          return Ok(OriginalRowRetained(entry))
-        Err(@host.EffectDispatchLedger(issue)) =>
-          return Err(Checkpoint(Ledger(issue)))
-        Err(@host.InvalidEffectDispatch) =>
-          return Err(Checkpoint(InvalidMaterial))
-        Err(@host.EffectDispatchCapacity) => return Err(CapacityExceeded)
+        return Err(Checkpoint(InvalidMaterial))
+      }
+      let prior = effect_ledger_head(
+        checkpoint.effect_ledger,
+        @effect.logical_item_locator_cid(locator),
+      )
+      if prior is Some(entry) &&
+        !@effect.effect_ledger_entry_matches_basis(entry, basis) {
+        return Err(Checkpoint(InvalidMaterial))
+      }
+      let action = @effect.effect_row_recovery_action_from_entry(
+        locator,
+        basis.intent_fingerprint_cid,
+        key,
+        basis.canonical_request_cid,
+        prior,
+        false,
+      )
+      if action >= 3 && action <= 7 {
+        return Ok(OriginalRowRetained(prior.unwrap()))
+      }
+      if action != 0 && action != 1 {
+        return Err(Checkpoint(InvalidMaterial))
+      }
+      let prior = prior.unwrap_or(prepared)
+      let dispatching = match
+        @effect.issue_next_effect_ledger_entry(
+          prior,
+          "dispatching",
+          None,
+          limits.max_wire_bytes,
+          limits.max_nodes,
+          limits.max_depth,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(Checkpoint(Ledger(issue)))
+      }
+      if !@effect.effect_ledger_entry_follows(Some(prior), dispatching) {
+        return Err(Checkpoint(InvalidMaterial))
+      }
+      let entries = checkpoint.effect_ledger.copy()
+      if action == 0 {
+        entries.push(prior)
+      }
+      entries.push(dispatching)
+      if entries.length() > 128 {
+        return Err(CapacityExceeded)
       }
       match self.save_effect_ledger(record, entries, operations~) {
         Ok(_) => ()
@@ -253,8 +329,19 @@ pub fn NativeClientRunJournal::record_effect_row_unknown(
     ).unwrap()
     // An identical observation is idempotent. Terminal receipt application
     // belongs to the common outcome Owner and cannot be overwritten here.
-    let unknown = match @host.client_effect_unknown_successor(head) {
-      Ok(value) if value.cid == head.cid => return Ok(value)
+    if @effect.effect_ledger_entry_state_code(head) == 5 {
+      return Ok(head)
+    }
+    let limits = native_client_effect_ledger_limits()
+    let unknown = match
+      @effect.issue_next_effect_ledger_entry(
+        head,
+        "unknown",
+        None,
+        limits.max_wire_bytes,
+        limits.max_nodes,
+        limits.max_depth,
+      ) {
       Ok(value) => value
       Err(issue) => return Err(Checkpoint(Ledger(issue)))
     }

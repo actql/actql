@@ -88,6 +88,7 @@ pub fn client_prepare_node_values_first_write(
   current : () -> Bool,
   infer_materials : @publication_host.ClientLocalNodeInferFirstWriteMaterials?,
   captured_task_materials : @publication_host.ClientLocalNodeCapturedTaskFirstWriteMaterials?,
+  explanation_facts : String?,
 ) -> Result[
   @publication_host.ClientLocalNodeValuesFirstWrite,
   @publication_host.ClientRunJournalAppendIssue[Int32],
@@ -142,6 +143,7 @@ pub fn client_prepare_node_values_first_write(
     2,
     infer_materials~,
     captured_task_materials~,
+    explanation_facts~,
   )
   if !current() {
     return Err(@publication_host.Observation(1))

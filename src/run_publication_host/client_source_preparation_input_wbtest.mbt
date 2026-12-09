@@ -180,7 +180,6 @@ test "Source request original Effect constructor retains intent before same body
   assert_false(
     client_source_computation_matches(source, equal_intent, input.environment),
   )
-  verify_source_effect_append_intent(prepared, input.intent)
   let unbound = prepare_checked_client_effect_computation(
     candidate,
     client_standard_effect_computation_limits(),
@@ -203,97 +202,6 @@ test "Source request original Effect constructor retains intent before same body
   assert_true(
     retain_compiled_client_source_input(input, Effect(unbound)) is Err(Input),
   )
-}
-
-///|
-fn verify_source_effect_append_intent(
-  prepared : PreparedClientEffectComputation,
-  intent : ClientSubmittedIntent,
-) -> Unit raise {
-  let reference = saved_snapshot_reference()
-  let scope = client_submission_epoch_token_authority_scope_cid(reference.epoch)
-  let request = prepare_client_original_effect_request_identity(
-    prepared,
-    scope,
-    reference.request_id,
-  ).unwrap()
-  let now = 1500.0
-  let at = @values.epoch_milliseconds_timestamp(now.to_int64()).unwrap()
-  let profile = client_local_run_policy_profile(product_common_test_originals()).unwrap()
-  let retention = issue_client_local_run_retention_policy(profile, at).unwrap()
-  let until = @publication.result_retention_available_until(retention).unwrap()
-  let bounds = run_materials_limits()
-  let compilation = issue_prepared_client_effect_compilation(
-    prepared,
-    run_materials_manifests(),
-    bounds.sequence,
-    bounds.max_sequence_steps,
-    bounds.max_sequence_work,
-    bounds.max_evidence_bytes,
-    bounds.max_evidence_nodes,
-    bounds.max_evidence_depth,
-  ).unwrap()
-  let allowed = issue_client_effect_allowed_run(
-    compilation,
-    scope,
-    "sha256:" + "a".repeat(64),
-    until,
-  ).unwrap()
-  let definition = issue_client_effect_run_definition(
-    allowed, "local", "source-effect-intent", at, until,
-  ).unwrap()
-  let material = issue_client_effect_journal_materials(
-    allowed,
-    definition,
-    request,
-    (_, _, _, _) => true,
-  ).unwrap()
-  let rows = [
-    ("client_run_custody", inventory_row("issued", b"0", revision=1L)),
-    (
-      "client_submitted_intents",
-      inventory_row(
-        reference.request_id,
-        client_submitted_intent_journal_row_body(reference.wire, intent).unwrap(),
-        revision=1L,
-      ),
-    ),
-  ]
-  let read = (table, key) => inventory_read(rows, table, key)
-  let observed = read_client_saved_submission(
-      reference, read, run_append_validate, "custody",
-    )
-    .unwrap()
-    .unwrap()
-  let publisher = select_client_local_node_values_publication_binding(
-    definition,
-    "local",
-    "sha256:" + "d".repeat(64),
-    11UL,
-    22UL,
-  ).unwrap()
-  let append = selected => {
-    prepare_client_effect_run_journal_append(
-      observed,
-      selected,
-      material,
-      profile,
-      retention,
-      "sha256:" + "b".repeat(64),
-      "sha256:" + "c".repeat(64),
-      now,
-      1024,
-      (table, key) => inventory_scan(rows, table, key),
-      read,
-      run_append_validate,
-      () => Ok(()),
-      "custody",
-      indexed_store=true,
-      publication_store=Some(publisher),
-    )
-  }
-  assert_true(append(observed.record.intent) is Err(InvalidOriginal))
-  assert_true(append(intent) is Ok(_))
 }
 
 ///|

@@ -1,4 +1,61 @@
 ///|
+// Subordinate locator in the same Journal. Neither this key nor its DATA body
+// authenticates an epoch, grants RunRead or supplies approval/continuation.
+fn checkpoint_id_index_key(scope : String, id : String) -> String {
+  @sha.hex(@utf8.encode(scope + "\u{0000}" + id))
+}
+
+///|
+fn checkpoint_id_index_body(
+  request : @host.ClientRequestIdentity,
+  checkpoint : @checkpoint.SealedCheckpoint,
+) -> Result[Bytes, NativeClientRunJournalIssue] {
+  let request_wire = match @host.client_request_identity_record_wire(request) {
+    Ok(value) => value
+    Err(_) => return Err(Encoding)
+  }
+  try {
+    let writer = @encode.writer(262144, 16, 4)
+    @encode.begin_object(writer)
+    @encode.key(writer, "checkpoint_cid")
+    @encode.string_value(writer, checkpoint.checkpoint_cid)
+    @encode.key(writer, "checkpoint_id")
+    @encode.string_value(writer, checkpoint.checkpoint.checkpoint_id)
+    @encode.key(writer, "request")
+    @encode.string_value(writer, request_wire)
+    @encode.end_object(writer)
+    Ok(@utf8.encode(@encode.finish(writer)))
+  } catch {
+    _ => Err(Encoding)
+  }
+}
+
+///|
+fn read_checkpoint_id_index(
+  body : Bytes,
+) -> Result[
+  (@host.ClientRequestIdentity, String, String),
+  NativeClientRunJournalIssue,
+] {
+  let text = @utf8.decode(body) catch { _ => return Err(CustodyLost) }
+  guard checkpoint_cursor(text) is Some(cursor) &&
+    @decode.closed_object(cursor, ["checkpoint_cid", "checkpoint_id", "request"])
+    is Ok(object) else {
+    return Err(CustodyLost)
+  }
+  let field = name => {
+    @decode.lookup(object, name).bind(value => @decode.text(value).to_option())
+  }
+  guard field("request") is Some(wire) &&
+    @host.admit_client_request_identity_record_wire(wire) is Ok(request) &&
+    field("checkpoint_id") is Some(id) &&
+    field("checkpoint_cid") is Some(cid) else {
+    return Err(CustodyLost)
+  }
+  Ok((request, id, cid))
+}
+
+///|
 // Called only after the Run CAS inside its existing transaction. Replacement
 // removes the prior locator in that same transaction, so retained index size
 // does not grow with historical checkpoints. Legacy missing entries never
@@ -20,10 +77,7 @@ fn NativeClientRunJournal::save_checkpoint_id_index(
     return Ok(())
   }
   if previous is Some(original) {
-    let key = @host.client_checkpoint_locator_key(
-      scope,
-      original.checkpoint.checkpoint_id,
-    )
+    let key = checkpoint_id_index_key(scope, original.checkpoint.checkpoint_id)
     match
       read_client_journal_value(
         self.database,
@@ -34,18 +88,12 @@ fn NativeClientRunJournal::save_checkpoint_id_index(
       Err(@sqlite.NotFound) => ()
       Err(issue) => return Err(Physical(issue))
       Ok(row) => {
-        guard @host.decode_client_checkpoint_locator({
-            key,
-            revision: row.revision,
-            body: row.body,
-          })
-          is Ok(locator) &&
-          locator.matches_active(
-            row.body,
-            before.request,
-            original,
-            before.revision,
-          ) else {
+        let expected = match
+          checkpoint_id_index_body(before.request, original) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
+        if row.revision != 0L || row.body != expected {
           return Err(CustodyLost)
         }
         match
@@ -64,18 +112,10 @@ fn NativeClientRunJournal::save_checkpoint_id_index(
     }
   }
   if next is Some(original) {
-    let key = @host.client_checkpoint_locator_key(
-      scope,
-      original.checkpoint.checkpoint_id,
-    )
-    let body = match
-      @host.client_checkpoint_locator_body(
-        after.request,
-        original,
-        after.revision,
-      ) {
+    let key = checkpoint_id_index_key(scope, original.checkpoint.checkpoint_id)
+    let body = match checkpoint_id_index_body(after.request, original) {
       Ok(value) => value
-      Err(_) => return Err(Encoding)
+      Err(issue) => return Err(issue)
     }
     // A live same-scope ID cannot silently select another original Run.
     match
@@ -117,41 +157,38 @@ fn NativeClientRunJournal::checkpoint_request_by_id_locked(
   if !self.transaction_active {
     return Err(CustodyLost)
   }
-  let key = @host.client_checkpoint_locator_key(scope, id)
   let row = match
     read_client_journal_value(
       self.database,
       "client_checkpoint_id_index",
-      key,
+      checkpoint_id_index_key(scope, id),
       reads,
     ) {
     Ok(value) => value
     Err(@sqlite.NotFound) => return Ok(None)
     Err(issue) => return Err(Physical(issue))
   }
-  guard @host.decode_client_checkpoint_locator({
-      key,
-      revision: row.revision,
-      body: row.body,
-    })
-    is Ok(locator) &&
-    locator.state is @host.ActiveCheckpointLocator &&
-    locator.checkpoint_id == id &&
-    @host.client_request_authority_scope_cid(locator.request) == scope else {
+  if row.revision != 0L {
     return Err(CustodyLost)
   }
-  let record = match self.retained(locator.request, reads~) {
+  let (request, retained_id, cid) = match read_checkpoint_id_index(row.body) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  if retained_id != id ||
+    @host.client_request_authority_scope_cid(request) != scope {
+    return Err(CustodyLost)
+  }
+  let record = match self.retained(request, reads~) {
     Ok(Some(value)) => value
     Ok(None) => return Err(CustodyLost)
     Err(issue) => return Err(issue)
   }
   guard record.checkpoint is Some(checkpoint) &&
-    locator.matches_active(
-      row.body,
-      record.request,
-      checkpoint.artifact,
-      record.revision,
-    ) else {
+    checkpoint.artifact.checkpoint.checkpoint_id == id &&
+    checkpoint.artifact.checkpoint_cid == cid &&
+    checkpoint_id_index_body(record.request, checkpoint.artifact) is Ok(body) &&
+    body == row.body else {
     return Err(CustodyLost)
   }
   Ok(Some(record.request))

@@ -24,7 +24,7 @@ import {sourceAliasDataGeometry} from './source-alias-construction.mjs';
 
 import type {OrdinarySourceRun} from './ordinary-source-run-custody.mjs';
 import type {SourceProducerCustody} from './ordinary-source-producer-custody.mjs';
-import type {OrdinarySourceRequestState} from './ordinary-source-request-custody.mjs';
+import type {OrdinarySourceRequestState, OriginalExplanationJournal} from './ordinary-source-request-custody.mjs';
 import type {OrdinaryModelMaterialsState} from './ordinary-source-model-materials.mjs';
 import type {SourceReaderChild} from './ordinary-source-reader.mjs';
 import type {installedEffectModelPreparation} from './installed-effect-managed-run.mjs';
@@ -868,7 +868,7 @@ async function prepareOrdinaryManagedInstallation<Original extends Originals>(
       }
     },
     async fundedPreparation(request: object, environment: unknown, originalVerifier?: VerifyOriginalPolicy,
-        signal?: AbortSignal, journal?: RequestJournal, staticPlan?: StaticPlanLimits,
+        signal?: AbortSignal, journal?: OriginalExplanationJournal, staticPlan?: StaticPlanLimits,
         staticModelInstallation?: StaticModelInstallation, staticFileReadDeclarations?: readonly unknown[],
         staticExplanation?: StaticExplanationVisitor<unknown>, maxWork?: number, debugEntryInstalled = false):
         Promise<FundedRequest | StaticExplanationWires | string | undefined> {

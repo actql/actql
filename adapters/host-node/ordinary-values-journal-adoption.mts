@@ -19,6 +19,7 @@ import {openNodeValuesJournal, type NodeValuesJournal, type NodeValuesJournalSta
 import type {InstalledAccountOriginals, prepareCanonicalStandardAccount}
   from './ordinary-local-account.mjs';
 
+type AccountFrame = ReturnType<NonNullable<Parameters<typeof prepareCanonicalStandardAccount>[3]>['begin']>;
 const accountFile = 'account.json';
 const initializationFile = 'initialization.json';
 const custodyBytes = 8192;
@@ -129,10 +130,11 @@ function openSelectedOrdinaryValuesState(root: string, native: unknown, publicat
         () => publisher.assertOriginalStore(), runtime, installation);
     },
     prepareFreshProjectSource(moon: unknown, original: ReturnType<typeof prepareCanonicalStandardAccount>,
-        subject: NodeValuesAccountSubject, observedAt: string, standardConnection?: string) {
+        subject: NodeValuesAccountSubject, observedAt: string, standardConnection?: string, frame?: AccountFrame) {
       if (this !== publisher || kind !== 'fresh' ||
           publicationDatabase !== undefined || project !== undefined) return fail();
       assertOriginalPreparedLocalPublicationStoreOwnership(publicationOwner, join(root, 'publication'));
+      frame?.inputBytes(Buffer.byteLength(original.accountOriginal));
       const accountBody = Buffer.from(original.accountOriginal, 'utf8');
       const staged = prepareOrdinaryValuesProjectSource(moon, root, observedAt, original.account,
         accountBody, subject, standardConnection);
@@ -140,14 +142,16 @@ function openSelectedOrdinaryValuesState(root: string, native: unknown, publicat
       selectProject({account: original.account, journalStartupKind: 'fresh'}, source);
     },
     readRetainedProjectSource(moon: Readonly<{executionAuthorizationAdmit(text: string): JournalAccount['account']}>,
-        subject: NodeValuesAccountSubject) {
+        subject: NodeValuesAccountSubject, frame?: AccountFrame) {
       if (this !== publisher || kind !== 'retained' ||
           publicationDatabase !== undefined || project !== undefined) return fail();
       assertOriginalPreparedLocalPublicationStoreOwnership(publicationOwner, join(root, 'publication'));
       const source = lease.withProjectSourceFiles(files =>
-        readOrdinaryValuesProjectSource(moon, root, files, subject, true));
+        readOrdinaryValuesProjectSource(moon, root, files, subject, true, undefined, frame?.inputBytes));
+      frame?.decodedBytes(source.account.body.length);
       const accountText = new TextDecoder('utf-8', {fatal: true}).decode(source.account.body);
-      const original = Object.freeze({account: moon.executionAuthorizationAdmit(accountText),
+      const account = frame === undefined ? moon.executionAuthorizationAdmit(accountText) : frame.admit(moon, accountText);
+      const original = Object.freeze({account,
         journalStartupKind: 'retained' as const});
       selectProject(original, source);
     },

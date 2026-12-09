@@ -34,7 +34,7 @@ type ValuesSource = Readonly<{
   observedAt: string;
 }> & (
   | Readonly<{profile: 'standard'; subjects: Parameters<typeof prepareCanonicalStandardAccount>[2]}>
-  | Readonly<{profile: 'configured'; authorization: ValuesAuthorization}>
+  | Readonly<{profile: 'configured'; authorization: ValuesAuthorization; httpsScope?: string | undefined}>
 );
 type ValuesState = ReturnType<typeof openOrdinaryValuesState>;
 type ValuesPublication = Awaited<ReturnType<typeof openOrdinaryValuesPublisher>>;
@@ -410,16 +410,26 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
       const observed = configured === undefined ? undefined :
         observeInstalledAccountBinding(moon, configured, construction) ?? noAccountOriginal();
       const subject = selectNodeValuesAccountSubject(moon, observedPrincipal, configured === undefined ? undefined :
-        {connection: configured.siteKey, account: observed!.account});
+        {connection: configured.siteKey, account: observed!.account,
+          httpsScope: source.profile === 'configured' ? source.httpsScope : undefined});
       const state = openValuesState(admission === 'fresh');
       const prepared = view.publicationOwnership();
-      if (state.kind === 'fresh') {
-        const subjects = source.profile === 'standard' ? source.subjects : undefined;
-        const account = observed === undefined
-          ? prepareCanonicalStandardAccount(moon, observedPrincipal, subjects!, construction)
-          : {account: observed.account, accountOriginal: observed.wire};
-        state.publisher.prepareFreshProjectSource(moon, account, subject, observedAt, subjects?.controlConnection);
-      } else state.publisher.readRetainedProjectSource(moon, subject);
+      function selectProjectSource(frame?: ReturnType<NonNullable<typeof construction>['begin']>) {
+        if (state.kind === 'fresh') {
+          const subjects = source.profile === 'standard' ? source.subjects : undefined;
+          const account = observed === undefined
+            ? prepareCanonicalStandardAccount(moon, observedPrincipal, subjects!, construction)
+            : {account: observed.account, accountOriginal: observed.wire};
+          state.publisher.prepareFreshProjectSource(moon, account, subject, observedAt, subjects?.controlConnection, frame);
+        } else state.publisher.readRetainedProjectSource(moon, subject, frame);
+      }
+      if (configured !== undefined && construction !== undefined) {
+        construction.observe(frame => {
+          selectProjectSource(frame);
+          frame.hold();
+          return undefined;
+        });
+      } else selectProjectSource();
       let authorization = configured;
       function selectStandardAuthorization(policy: NodeValuesInstalledPolicy): undefined {
         const accountConfig = join(root, policy.accountFile ?? noAccountOriginal());

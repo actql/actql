@@ -29,7 +29,6 @@ pub fn effect_review_projection_binding_facts(
 }
 
 ///|
-/// Compare the already admitted Review to the original approval subject.
 pub fn effect_review_projection_matches(
   review : RunEvidenceValue,
   preview : String,

@@ -42,9 +42,10 @@ const checked = result => {assert.equal(result.$tag, 1); return result._0;};
 
 for (const [transport, observationMode, deferred] of [['local', 'disabled'], ['https', 'disabled'],
   ['local', 'sampling-zero'], ['https', 'sampling-zero'], ['local', 'disabled', 'resume'],
-  ['local', 'disabled', 'retry']]) {
+  ['local', 'disabled', 'retry'], ['local', 'disabled', 'settlement']]) {
   const connectLocal = installation => connect({mode: 'local', owner: 'local', durability: 'durable', installation});
-  const title = deferred === 'retry' ? 'public Local retries a stored Model approval before the first dispatch'
+  const title = deferred === 'settlement' ? 'public Local keeps a stored Model settlement after its response is lost'
+    : deferred === 'retry' ? 'public Local retries a stored Model approval before the first dispatch'
     : deferred === 'resume' ? 'public Local restores a Model Checkpoint after restart and publishes the same Run once'
       : `public ${transport} named INFER hands complete Evidence to an independent evaluator with OTel ${observationMode}`;
   test(title, {timeout: 120000}, async t => {
@@ -75,6 +76,8 @@ for (const [transport, observationMode, deferred] of [['local', 'disabled'], ['h
     const privateKey = keys.privateKey.export({type: 'pkcs8', format: 'pem'});
     const publicKey = keys.publicKey.export({type: 'spki', format: 'pem'});
     let physicalCalls = 0;
+    const interruptedSettlement = deferred === 'settlement' ? Promise.withResolvers() : undefined;
+    let settlementResponseLost = false;
     let certificate;
     if (transport === 'https') {
       execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', 'host.key',
@@ -115,7 +118,14 @@ for (const [transport, observationMode, deferred] of [['local', 'disabled'], ['h
         // Publish and run under this same finite authored policy. The Local
         // default row profile is a different Check Environment identity.
         hostCapacityPolicy: base.host_policy_profile.capacity,
-        authorization: {leaseMs: deferred ? 15000 : 1000, reviewReaders: [owner],
+        authorization: {leaseMs: deferred === 'settlement' ? 1000 : deferred ? 15000 : 1000,
+          ...(interruptedSettlement ? {faultInjection(step) {
+            if (step !== 'infer_model_settlement_committed' || settlementResponseLost) return;
+            settlementResponseLost = true;
+            interruptedSettlement.resolve();
+            throw new Error('ModelSettlementResponseLost');
+          }} : {}),
+          reviewReaders: [owner],
           hostKey: {keyId: 'evidence-fixture-host', privateKey},
           reviewers: [{keyId: 'evidence-fixture-reviewer', reviewerId: 'evidence-fixture-reviewer',
             principalId: owner, publicKey}], accountConfiguration: canonical({
@@ -203,6 +213,21 @@ for (const [transport, observationMode, deferred] of [['local', 'disabled'], ['h
         await reopened.close();
         reopened = resource.client = await connectLocal(installation);
         attached = await reopened.attach(run.ref);
+        assert.equal((await reopened.resolveCheckpoints(receipt.signed)).results[0].status, 'duplicate');
+      }
+      if (interruptedSettlement) {
+        await interruptedSettlement.promise;
+        assert.equal(physicalCalls, 1);
+        assert.equal((await attached.status()).status, 'resuming');
+        const journal = new DatabaseSync(join(installation.directory, 'state', 'client.sqlite3'), {readOnly: true});
+        try {
+          const stored = journal.prepare("SELECT count(*) AS rows FROM actql_records WHERE namespace = 'client_model_call_settlements'").get();
+          assert.equal(stored.rows, 1);
+        } finally {journal.close();}
+        await reopened.close();
+        reopened = resource.client = await connectLocal(installation);
+        attached = await reopened.attach(run.ref);
+        await new Promise(resolve => setTimeout(resolve, 1100));
         assert.equal((await reopened.resolveCheckpoints(receipt.signed)).results[0].status, 'duplicate');
       }
       const deadline = Date.now() + 10000;
@@ -315,6 +340,19 @@ for (const [transport, observationMode, deferred] of [['local', 'disabled'], ['h
     assert.equal(limitReceipt.manifest.status, 'incomplete');
     assert.equal(limitReceipt.manifest.reason, 'EvaluationBudgetExceeded');
     assert.equal(physicalCalls, 4);
+    if (observationMode === 'disabled') {
+      let settlements = 0, publications = 0;
+      for (const {hostDirectory} of contexts.values()) {
+        const journal = new DatabaseSync(join(hostDirectory, 'state', 'client.sqlite3'), {readOnly: true});
+        try {
+          const count = journal.prepare('SELECT count(*) AS rows FROM actql_records WHERE namespace = ?');
+          settlements += count.get('client_model_call_settlements').rows;
+          publications += count.get('public_index').rows;
+        } finally {journal.close();}
+      }
+      assert.equal(settlements, physicalCalls);
+      assert.equal(publications, physicalCalls);
+    }
     let observedRecords = 0;
     for (const context of contexts.values()) {
       if (context.telemetry === undefined) continue;

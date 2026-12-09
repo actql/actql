@@ -23,7 +23,7 @@ function sourceAcquisition(open: Open, control: Ports['control']) {
     now: () => 'time',
     step() {},
     registry: {}, values: {}, fragment: {}, ordered: {},
-    bindOperation: () => assert.fail('The fixture does not enter a Source operation scope'),
+    bindOperation() {assert.fail('This fixture does not lend a Source operation scope');},
     retainedRelationOutput: false,
     authorityScopeCid: 'authority', control,
   });

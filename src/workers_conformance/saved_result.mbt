@@ -87,8 +87,7 @@ fn WorkersStatusStore::apply_result_write(
   self : Self,
   plan : @publication_host.ClientJournalPhysicalWritePlan,
 ) -> Bool {
-  if plan.exact_replacement is Some(_) ||
-    !plan.guards.iter().all(row => self.matches(row)) {
+  if !plan.guards.iter().all(row => self.matches(row)) {
     return false
   }
   for change in plan.mutations {

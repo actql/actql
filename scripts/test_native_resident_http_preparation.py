@@ -157,6 +157,11 @@ class LinuxInspectionTools(unittest.TestCase):
             return {Path('/usr/bin/nm'):aliases['nm'],Path('/usr/bin/readelf'):aliases['readelf']}.get(path,path)
         def execute(command,**kwargs):
             commands.append(command)
+            self.assertEqual(kwargs['env']['MAKE'],str(paths['make']))
+            scratch=Path(kwargs['env']['TMPDIR'])
+            self.assertEqual(scratch,output/'tmp')
+            self.assertTrue(scratch.is_dir())
+            self.assertEqual(scratch.stat().st_mode & 0o777,0o700)
             text=''
             if command[0]==str(paths['gpgv']):
                 text='[GNUPG:] VALIDSIG '+'A'*40+'\n'
@@ -170,7 +175,7 @@ class LinuxInspectionTools(unittest.TestCase):
                 text='(NEEDED) Shared library: [libc.so.6]\n(SONAME) Library soname: [libcurl.so.4]\n'
             elif command[0]==str(paths['nm']):
                 if '--defined-only' in command:
-                    text='\n'.join('0000 T '+name for name in P.HTTP.CURL_EXPORTS|{'curl_actql_native_tls_api_v3'})
+                    text='\n'.join('0000 T '+name for name in P.HTTP.CURL_EXPORTS|{'curl_actql_native_tls_api_v4'})
                 elif change_tool:paths['nm'].write_bytes(b'Changed original inspection tool')
             else:self.assertIn(command[0],('/bin/sh',str(paths['cc'])))
             return subprocess.CompletedProcess(command,0,text,'')
@@ -208,6 +213,12 @@ class LinuxInspectionTools(unittest.TestCase):
             root=Path(raw).resolve()
             with self.assertRaises((OSError,ValueError)):self.produce(root,missing_tool=True)
             self.assertFalse((root/'output').exists())
+
+    def test_foreign_private_curl_symbols_refuse_the_component(self):
+        for symbol in ('                 U _Curl_DIGEST_MD5', ' U Curl_bufq_init@VERSION'):
+            with self.subTest(symbol=symbol), self.assertRaisesRegex(ValueError, 'Private Curl symbols'):
+                P.HTTP.require_local_curl_symbols(symbol + '\n')
+        P.HTTP.require_local_curl_symbols(' U _calloc\n U _free\n')
 
 
 class ModelResolverImageInspection(unittest.TestCase):
@@ -510,7 +521,8 @@ class BoundedPinnedDownloads(unittest.TestCase):
                     bundle.prepare('a'*40,'darwin-arm64',root/'clang',root/'sdk',None,destination,30)
             archive=destination/'sqlite-original.zip'
             self.assertEqual(archive.read_bytes(),b'pinned');self.assertEqual(opened.call_count,2)
-            compiler.assert_called_once_with('a'*40,archive,root/'clang',root/'sdk',destination/'sqlite',30)
+            compiler.assert_called_once_with('a'*40,archive,root/'clang',root/'sdk',destination/'sqlite',30,
+                                             command_heap=True)
 
     def test_bundle_crypto_uses_pinned_acquisition_same_deadline_and_explicit_original(self):
         import ast
@@ -552,7 +564,8 @@ class BoundedPinnedDownloads(unittest.TestCase):
                     now[0]=60 if mode=='expired' else 17
                     return self.response(b'changed OpenSSL Source' if mode=='bad-pin' else crypto_bytes,
                                          url=request.full_url)
-                def sqlite_compiler(*args):
+                def sqlite_compiler(*args, command_heap):
+                    self.assertTrue(command_heap)
                     events.append(('sqlite',args[-1]))
                     self.assertEqual(args,('a'*40,destination/'sqlite-original.zip',root/'clang',
                                            root/'sdk',destination/'sqlite',57))
@@ -564,7 +577,8 @@ class BoundedPinnedDownloads(unittest.TestCase):
                     selected=explicit if mode=='explicit' else destination/'openssl-original.tar.gz'
                     self.assertEqual(args,(destination/'crypto-source',root/'clang',root/'sdk',
                                            50 if mode=='explicit' else 43))
-                    self.assertEqual(kwargs,{'source_archive':selected,'component_output':destination/'crypto'})
+                    self.assertEqual(kwargs,{'source_archive':selected,'component_output':destination/'crypto',
+                                             'command_heap':True})
                     self.assertEqual(selected.read_bytes(),crypto_bytes)
                     if mode=='explicit':raise refusal
                     raise CryptoReached

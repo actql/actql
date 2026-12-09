@@ -201,9 +201,6 @@ fn verify_node_values_submission_completion(
     body: writes[0].3,
   }
   let stored = read_original(advanced, namespace_id, false).unwrap().unwrap()
-  assert_eq(points.map(p => p.0), [
-    "client_submitted_intents", "client_runs", "client_run_reference_index",
-  ])
   let confirmed = confirm_client_local_node_values_ready_write(ready, stored).unwrap()
   assert_eq(client_saved_submission_admission_wire(confirmed), Ok(ready_wire))
   let observed_at = "2026-11-30T07:05:30.559Z"

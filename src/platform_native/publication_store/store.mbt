@@ -1,4 +1,10 @@
 ///|
+pub const CANCELLABLE_SAVE_NAMESPACE : String = @payload.CANCELLABLE_SAVE_NAMESPACE
+
+///|
+pub const CANCELLABLE_SAVE_MAX_BYTES : Int64 = @payload.CANCELLABLE_SAVE_MAX_BYTES
+
+///|
 pub(all) enum NativePublicationStoreIssue {
   UnsupportedTarget
   CheckpointEvidence(@checkpoint.CheckpointIssue)

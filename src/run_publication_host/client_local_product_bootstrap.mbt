@@ -81,9 +81,11 @@ pub(all) struct ClientLocalProductSDKBootstrapOriginals {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientLocalProductBootstrapProfile {
   StandardLocal
   ConfiguredHost
+  ConfiguredHttpsHost
 }
 
 ///|
@@ -92,7 +94,8 @@ pub fn ClientLocalProductBootstrapProfile::account_byte_limit(
 ) -> Int32 {
   match self {
     StandardLocal => 65536
-    ConfiguredHost => 1_000_000
+    // The installed Account construction bounds the physical copy.
+    ConfiguredHost | ConfiguredHttpsHost => 2147483647
   }
 }
 
@@ -288,7 +291,7 @@ fn client_local_product_named_installation_control(
       product_standard_bootstrap_account_matches_control(
         account, principal, connection,
       )
-    ConfiguredHost =>
+    ConfiguredHost | ConfiguredHttpsHost =>
       // The operator's Account is live. Its grants may change without a new
       // installation, including changing a submit grant to a refusal.
       !client_local_product_account_is_standard(account) &&
@@ -502,6 +505,7 @@ pub fn client_local_product_sdk_bootstrap_with_installed_account(
     observed_at,
     RequestedNamedOriginal,
     installed_account=Some({ wire, principal, control_connection, }),
+    bootstrap=profile,
   )
 }
 
@@ -591,6 +595,7 @@ fn product_sdk_bootstrap_originals(
   file_account~ : (String, String)? = None,
   protected_account~ : Bytes? = None,
   installed_account~ : ProductInstalledBootstrapAccount? = None,
+  bootstrap~ : ClientLocalProductBootstrapProfile = StandardLocal,
 ) -> Result[
   ClientLocalProductSDKBootstrapOriginals,
   ClientLocalProductConfigurationIssue,
@@ -612,8 +617,9 @@ fn product_sdk_bootstrap_originals(
     Some(account) => { ..baseline, common: { ..baseline.common, account, }, }
     None => baseline
   }
-  let profile = match client_local_run_policy_profile(original.common) {
-    Ok(value) => value
+  let profile = match
+    client_local_run_policy_profile_with_result(original.common, bootstrap~) {
+    Ok((value, _)) => value
     Err(_) => return Err(InvalidResultPolicy)
   }
   let policy = @utf8.decode(original.common.result_policy) catch {

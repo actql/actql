@@ -289,29 +289,19 @@ test "Native original response witness rejects missing pairs and tampered raw cu
     .record_effect_row_response(dispatch, response_test_value(), 4096)
     .unwrap()
     let cid = dispatch.dispatching.cid
-    let meta = database.read("client_effect_response_meta", cid).unwrap()
-    let body_key = @host.client_effect_http_response_key(
-      dispatch.dispatching.logical_request_scope_cid,
-      @effect.decode_effect_response_record_metadata(meta.body).unwrap(),
-    )
     if loss == "tamper" {
       database
-      .compare_exchange(
-        "client_effect_response_bytes", body_key, 0L, b"altered",
-      )
+      .compare_exchange("client_effect_response_bytes", cid, 0L, b"altered")
       .unwrap()
       |> ignore
     } else {
       for
-        (table, stored_key) in [
-          ("client_effect_response_meta", cid),
-          ("client_effect_response_bytes", body_key),
-        ] {
+        table in ["client_effect_response_meta", "client_effect_response_bytes"] {
         if loss != "both" && table != "client_effect_response_" + loss {
           continue
         }
         let ns = @utf8.encode(table)
-        let key = @utf8.encode(stored_key)
+        let key = @utf8.encode(cid)
         assert_true(
           submitted_test_remove_record(
             database,
@@ -328,17 +318,17 @@ test "Native original response witness rejects missing pairs and tampered raw cu
       is Err(CustodyLost),
     )
     let corrupt_meta = database.read("client_effect_response_meta", cid)
-    let corrupt_bytes = database.read("client_effect_response_bytes", body_key)
+    let corrupt_bytes = database.read("client_effect_response_bytes", cid)
     database.close_checked().unwrap()
     let reopened = epoch_test_database(name)
     assert_true(open_native_client_run_journal(reopened, 8) is Ok(_))
     assert_true(run_journal_custody(reopened, 8) is Err(CustodyLost))
     for
-      (table, stored_key, before) in [
-        ("client_effect_response_meta", cid, corrupt_meta),
-        ("client_effect_response_bytes", body_key, corrupt_bytes),
+      (table, before) in [
+        ("client_effect_response_meta", corrupt_meta),
+        ("client_effect_response_bytes", corrupt_bytes),
       ] {
-      match (before, reopened.read(table, stored_key)) {
+      match (before, reopened.read(table, cid)) {
         (Ok(before), Ok(after)) => {
           assert_eq(after.body, before.body)
           assert_eq(after.revision, before.revision)
@@ -358,20 +348,14 @@ test "Native response custody rejects unattached rows and cannot bootstrap over 
   let body = response_test_value()
   let metadata = @journal.effect_response_record_metadata(body, 4096L).unwrap()
   let cid = "sha256:" + "9".repeat(64)
-  let body_key = @host.client_effect_http_response_key(
-    "sha256:" + "8".repeat(64),
-    @effect.decode_effect_response_record_metadata(metadata).unwrap(),
-  )
   database.insert("client_effect_response_meta", cid, metadata).unwrap()
   |> ignore
-  database.insert("client_effect_response_bytes", body_key, body.body).unwrap()
+  database.insert("client_effect_response_bytes", cid, body.body).unwrap()
   |> ignore
   let journal = open_native_client_run_journal(database, 8).unwrap()
   assert_true(run_journal_custody(database, 8) is Err(CustodyLost))
   let saved_meta = database.read("client_effect_response_meta", cid).unwrap()
-  let saved_bytes = database
-    .read("client_effect_response_bytes", body_key)
-    .unwrap()
+  let saved_bytes = database.read("client_effect_response_bytes", cid).unwrap()
   assert_eq(saved_meta.body, metadata)
   assert_eq(saved_meta.revision, 0L)
   assert_eq(saved_bytes.body, body.body)
@@ -381,9 +365,7 @@ test "Native response custody rejects unattached rows and cannot bootstrap over 
     is Err(CustodyLost),
   )
   let after_meta = database.read("client_effect_response_meta", cid).unwrap()
-  let after_bytes = database
-    .read("client_effect_response_bytes", body_key)
-    .unwrap()
+  let after_bytes = database.read("client_effect_response_bytes", cid).unwrap()
   assert_eq(after_meta.body, saved_meta.body)
   assert_eq(after_meta.revision, saved_meta.revision)
   assert_eq(after_bytes.body, saved_bytes.body)

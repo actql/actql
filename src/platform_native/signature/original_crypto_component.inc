@@ -3,13 +3,23 @@
 #include <pthread.h>
 #include <unistd.h>
 #include "../filesystem/observed_component_member.h"
+#include "../host_bootstrap/read_lifetime.h"
 
+#if defined(ACTQL_CRYPTO_NATIVE_READ_CUSTODY)
+typedef int (*actql_component_bind_fn)(actql_native_read_lifetime *, size_t, void *, int *);
+#else
 typedef int (*actql_component_bind_fn)(size_t, int *);
+#endif
 typedef int (*actql_component_unit_fn)(void);
 typedef void *(*actql_component_symbol_fn)(const char *);
 struct actql_original_crypto_component {
   void *module;
   void *context;
+#if defined(ACTQL_CRYPTO_NATIVE_READ_CUSTODY)
+  bool read_retained;
+  void *heap;
+  size_t heap_charge;
+#endif
   actql_native_command_platform_load *command_load;
   actql_native_observed_component_member *command_member;
   pthread_t thread;
@@ -24,10 +34,19 @@ struct actql_original_crypto_component {
 static bool actql_crypto_original_thread(actql_original_crypto_component *value) {
   return value && value->process == getpid() && pthread_equal(value->thread, pthread_self());
 }
+#if defined(ACTQL_SCOPED_READ_ALLOCATOR)
+static void *actql_crypto_original_context_current(void) {
+#if defined(ACTQL_CRYPTO_NATIVE_READ_CUSTODY)
+  return actql_native_read_current();
+#else
+  return actql_bootstrap_current_read_context();
+#endif
+}
+#endif
 static bool actql_crypto_original_current(actql_original_crypto_component *value) {
   if (!actql_crypto_original_thread(value)) return false;
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-  return value->context && actql_bootstrap_current_read_context() == value->context &&
+  return value->context && actql_crypto_original_context_current() == value->context &&
     value->ready && !value->closing && value->current && value->current() == 1;
 #else
   return false;
@@ -75,7 +94,7 @@ static void actql_crypto_original_finalize(void *raw) {
 MOONBIT_FFI_EXPORT
 bool actql_native_crypto_component_scope_available(void) {
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-  return actql_bootstrap_current_read_context() != NULL;
+  return actql_crypto_original_context_current() != NULL;
 #else
   return false;
 #endif
@@ -88,9 +107,13 @@ static void *actql_native_crypto_component_load_original(
   memset(value, 0, sizeof(*value));
   value->thread = pthread_self(); value->process = getpid(); value->diagnostic_ceiling = ceiling;
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-  value->context = actql_bootstrap_current_read_context();
+  value->context = actql_crypto_original_context_current();
   if (!value->context || length <= 0 || length > 4096 || ceiling <= 0 ||
       heap_bytes <= 0 || (uint64_t)heap_bytes > SIZE_MAX || memchr(path, 0, length)) return value;
+#if defined(ACTQL_CRYPTO_NATIVE_READ_CUSTODY)
+  if (!actql_native_read_retain_current()) return value;
+  value->read_retained = true;
+#endif
   char name[4097]; memcpy(name, path, length); name[length] = 0;
   if (member) {
     const char *expected = actql_native_observed_component_member_path(member);
@@ -109,7 +132,11 @@ static void *actql_native_crypto_component_load_original(
     dlerror(); *(void **)(&value->field) = dlsym(value->module, spelling); \
     if (dlerror() != NULL || !value->field) return value; \
   } while (0)
+#if defined(ACTQL_CRYPTO_NATIVE_READ_CUSTODY)
+  COMPONENT(bind, "actql_crypto_component_bind_command_heap");
+#else
   COMPONENT(bind, "actql_crypto_component_bind_current_with_custody");
+#endif
   COMPONENT(current, "actql_crypto_component_is_current");
   COMPONENT(enter, "actql_crypto_component_enter_current");
   COMPONENT(leave, "actql_crypto_component_leave_current");
@@ -131,7 +158,15 @@ static void *actql_native_crypto_component_load_original(
           symbol_origin.dli_fbase != origin.dli_fbase) return value;
   }
   int acquired = 0;
+#if defined(ACTQL_CRYPTO_NATIVE_READ_CUSTODY)
+  if (!actql_native_read_reserve_library_heap(value->context, (size_t)heap_bytes)) return value;
+  value->heap_charge = (size_t)heap_bytes;
+  value->heap = calloc(1, value->heap_charge);
+  if (!value->heap) return value;
+  int result = value->bind(value->context, value->heap_charge, value->heap, &acquired);
+#else
   int result = value->bind((size_t)heap_bytes, &acquired);
+#endif
   value->binding_owned = acquired == 1;
   value->ready = value->binding_owned && result == 0;
 #else
@@ -168,14 +203,17 @@ int32_t actql_native_crypto_component_close(actql_original_crypto_component *val
   if (!actql_crypto_original_thread(value)) return 2;
   if (value->closed) return 0;
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)
-  if (actql_bootstrap_current_read_context() != value->context) return 2;
+  if (actql_crypto_original_context_current() != value->context) return 2;
 #else
   return 2;
 #endif
   if (value->libraries) return 1;
   value->closing = true;
   if (value->close_unconfirmed) return 3;
-  if (value->binding_owned && value->close() != 0) return 1;
+  if (value->binding_owned) {
+    if (value->close() != 0) return 1;
+    value->binding_owned = false;
+  }
   /* Component ACK is not dlclose ACK. A failed dlclose stays sticky and is
    * never retried or repaired through another module load. */
   void *module = value->module;
@@ -188,6 +226,21 @@ int32_t actql_native_crypto_component_close(actql_original_crypto_component *val
       !actql_native_command_platform_module_released(value->command_load, module)) {
     value->close_unconfirmed = true; return 3;
   }
+  value->command_load = NULL;
+#if defined(ACTQL_CRYPTO_NATIVE_READ_CUSTODY)
+  if (value->heap) {
+    volatile unsigned char *bytes = value->heap;
+    for (size_t index = 0; index < value->heap_charge; index++) bytes[index] = 0;
+    free(value->heap);
+    value->heap = NULL;
+  }
+  if (value->heap_charge) {
+    if (!actql_native_read_return_library_heap(value->context, value->heap_charge)) return 3;
+    value->heap_charge = 0;
+  }
+  if (value->read_retained && !actql_native_read_release_after_ack(value->context)) return 3;
+  value->read_retained = false;
+#endif
 #endif
   if (value->command_member) {
     moonbit_decref(value->command_member); value->command_member = NULL;

@@ -2888,7 +2888,7 @@ test('Model publication consumes the retention acknowledged by its original firs
     assert.strictEqual(actual, compiled);
     assert.strictEqual(prepared, f.options.preparedProgram);
   };
-  let currentChecks = 0, releases = 0, publications = 0;
+  let currentChecks = 0, releases = 0;
   const admitted = inferTaskRunAdmission({...f.options, inferGraph:graph});
   const retention = Object.freeze({name:'result_retention_policy',identity:'accepted-retention',wire:'retained'});
   const binding = {};
@@ -2902,7 +2902,7 @@ test('Model publication consumes the retention acknowledged by its original firs
     managedPublication: {value:f.options.publicationPreparation, request:f.options.requestIdentity,
       runtime:f.options.moon, prepared:f.options.preparedProgram},
     assertCurrent() {currentChecks++;},
-    acceptedRetention: {dataPolicyCid:policy, forPublication() {publications++; return retention;}},
+    acceptedRetention: {retention, dataPolicyCid:policy},
     operation: {bindIssuedInvocation() {
       return {binding, invocation: {}, observation: {wire: JSON.stringify({
         data_policy_cid: dataPolicyCid, captured_input_artifact_cids:[],
@@ -2911,7 +2911,6 @@ test('Model publication consumes the retention acknowledged by its original firs
   });
   assert.strictEqual(publish(policy).plan.results[0].retention, retention);
   assert.throws(() => publish('foreign-current-policy'), /FirstWritePolicyMismatch/u);
-  assert.equal(publications, 1);
   assert.equal(currentChecks, 1);
   assert.equal(releases, 1);
 });

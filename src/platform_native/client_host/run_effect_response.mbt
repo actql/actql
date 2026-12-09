@@ -2,21 +2,13 @@
 priv struct NativeClientEffectResponseRecord {
   metadata : Bytes
   body : Bytes
-  protocol : @host.ClientEffectResponseProtocol
+  protocol : NativeClientEffectResponseProtocol
 }
 
 ///|
-fn read_client_effect_response_row(
-  database : @sqlite.Database,
-  namespace_name : String,
-  key : String,
-  reads : NativeClientJournalReadAccess?,
-) -> Result[@host.ClientJournalPhysicalRow?, NativeClientRunJournalIssue] {
-  match read_client_journal_value(database, namespace_name, key, reads) {
-    Ok(value) => Ok(Some({ key, revision: value.revision, body: value.body, }))
-    Err(@sqlite.NotFound) => Ok(None)
-    Err(issue) => Err(Physical(issue))
-  }
+priv enum NativeClientEffectResponseProtocol {
+  HttpOriginal(String, Int32)
+  FileOriginal(@publication.EffectFileOperationReceipt)
 }
 
 ///|
@@ -25,26 +17,68 @@ fn read_client_effect_response_row(
 /// pair. This helper neither copies payload nor grants disclosure authority.
 fn read_client_effect_response_record(
   database : @sqlite.Database,
-  scope : String,
   dispatch_cid : String,
   reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[NativeClientEffectResponseRecord?, NativeClientRunJournalIssue] {
-  @host.read_client_effect_journal_response(
-    scope,
-    dispatch_cid,
-    native_client_effect_storage_profile.response_bytes,
-    native_client_effect_storage_profile.receipt,
-    (namespace_name, key, _) => {
-      read_client_effect_response_row(database, namespace_name, key, reads)
-    },
-    NativeClientRunJournalIssue::CustodyLost,
-  ).map(response => {
-    response.map(value => {
-      metadata: value.metadata,
-      body: value.body,
-      protocol: value.protocol,
-    })
-  })
+  match
+    (
+      read_client_journal_value(
+        database, "client_effect_response_meta", dispatch_cid, reads,
+      ),
+      read_client_journal_value(
+        database, "client_effect_response_bytes", dispatch_cid, reads,
+      ),
+    ) {
+    (Err(@sqlite.NotFound), Err(@sqlite.NotFound)) => Ok(None)
+    (Ok(meta), Ok(body)) if meta.revision == 0L && body.revision == 0L => {
+      // Existing HTTP framing begins with its CID. A canonical file receipt
+      // begins with an object; no old metadata/witness bytes change.
+      if meta.body.length() > 0 && meta.body[0] == 123 {
+        let wire = @utf8.decode(meta.body) catch {
+          _ => return Err(CustodyLost)
+        }
+        let limits = native_client_effect_storage_profile.receipt
+        let response = match
+          @publication.admit_saved_effect_file_operation_receipt(
+            wire,
+            body.body,
+            native_client_effect_storage_profile.response_bytes,
+            limits.max_wire_bytes,
+            limits.max_nodes,
+            limits.max_depth,
+          ) {
+          Ok(value) if value.operation.dispatch_entry_cid == dispatch_cid =>
+            value
+          _ => return Err(CustodyLost)
+        }
+        return Ok(
+          Some({
+            metadata: meta.body,
+            body: body.body,
+            protocol: FileOriginal(response),
+          }),
+        )
+      }
+      guard @journal.effect_response_record_fields(
+          meta.body,
+          body.body,
+          native_client_effect_storage_profile.response_bytes.to_int64(),
+        )
+        is Some((credential_use_cid, status_code)) else {
+        return Err(CustodyLost)
+      }
+      Ok(
+        Some({
+          metadata: meta.body,
+          body: body.body,
+          protocol: HttpOriginal(credential_use_cid, status_code),
+        }),
+      )
+    }
+    (Err(issue), _) | (_, Err(issue)) if !(issue is @sqlite.NotFound) =>
+      Err(Physical(issue))
+    _ => Err(CustodyLost)
+  }
 }
 
 ///|
@@ -53,15 +87,19 @@ fn require_client_file_response_binding(
   dispatch : @effect.EffectLedgerEntry,
   response : NativeClientEffectResponseRecord,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
-  if response.protocol.matches_original_dispatch(
-      record.request,
-      record.checkpoint,
-      dispatch,
-    ) {
-    Ok(())
-  } else {
-    Err(CustodyLost)
+  if response.protocol is FileOriginal(saved) {
+    guard record.checkpoint is Some(checkpoint) &&
+      saved.operation.effect_preview_cid ==
+      checkpoint.artifact.checkpoint.required_artifact_cid &&
+      saved.operation.dispatch_entry_cid == dispatch.cid &&
+      saved.operation.canonical_request_cid == dispatch.canonical_request_cid &&
+      saved.operation.authorization_context_cid ==
+      @host.client_request_authority_scope_cid(record.request) &&
+      Some(saved.operation.resolution_cid) == checkpoint.resolution_cid else {
+      return Err(CustodyLost)
+    }
   }
+  Ok(())
 }
 
 ///|
@@ -72,25 +110,71 @@ fn effect_ledger_custody_with_responses(
   database : @sqlite.Database,
   record : NativeClientRunRecord,
   reads~ : NativeClientJournalReadAccess? = None,
-) -> Result[(Bytes, Int64), NativeClientRunJournalIssue] {
-  guard record.checkpoint is Some(checkpoint) else { return Err(CustodyLost) }
-  @host.client_effect_ledger_witness(
-    record.request,
-    record.definition,
-    checkpoint,
-    @host.client_effect_response_witness_reader(
-      record.request,
-      checkpoint,
-      native_client_effect_storage_profile.response_bytes,
-      native_client_effect_storage_profile.receipt,
-      (namespace_name, key, _) => {
-        read_client_effect_response_row(database, namespace_name, key, reads)
-      },
-      NativeClientRunJournalIssue::CustodyLost,
-    ),
-    entry => read_client_effect_receipt(database, entry, reads~),
-    CustodyLost,
-  )
+) -> Result[(Bytes, Int32), NativeClientRunJournalIssue] {
+  guard effect_ledger_custody_body(record) is Some(base) &&
+    record.checkpoint is Some(checkpoint) else {
+    return Err(CustodyLost)
+  }
+  let mut body = @utf8.decode(base) catch { _ => return Err(CustodyLost) }
+  let mut count = 0
+  for entry in checkpoint.effect_ledger {
+    let state = @effect.effect_ledger_entry_state_code(entry)
+    if state >= 2 && state <= 4 {
+      let receipt = match read_client_effect_receipt(database, entry, reads~) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      guard @publication.effect_row_outcome_receipt_dispatch_identity(receipt)
+        is Some(dispatch_cid) &&
+        checkpoint.effect_ledger
+        .iter()
+        .find_first(original => {
+          original.cid == dispatch_cid &&
+          @effect.effect_ledger_entry_state_code(original) == 1 &&
+          original.logical_item_locator_cid == entry.logical_item_locator_cid &&
+          original.attempt_sequence == entry.attempt_sequence
+        })
+        is Some(original_dispatch) else {
+        return Err(CustodyLost)
+      }
+      match read_client_effect_response_record(database, dispatch_cid, reads~) {
+        Ok(Some(response)) =>
+          match
+            require_client_file_response_binding(
+              record, original_dispatch, response,
+            ) {
+            Ok(_) => ()
+            Err(issue) => return Err(issue)
+          }
+        Err(issue) => return Err(issue)
+        _ => return Err(CustodyLost)
+      }
+      body += "\nreceipt\n" +
+        entry.cid +
+        "\n" +
+        @publication.publication_contract_identity(receipt)
+    }
+    if @effect.effect_ledger_entry_state_code(entry) != 1 {
+      continue
+    }
+    let cid = @effect.effect_ledger_entry_cid(entry)
+    match read_client_effect_response_record(database, cid, reads~) {
+      Ok(Some(response)) => {
+        match require_client_file_response_binding(record, entry, response) {
+          Ok(_) => ()
+          Err(issue) => return Err(issue)
+        }
+        body += "\nresponse\n" +
+          cid +
+          "\n" +
+          @journal.effect_response_body_digest(response.metadata)
+        count += 1
+      }
+      Ok(None) => ()
+      Err(issue) => return Err(issue)
+    }
+  }
+  Ok((@utf8.encode(body), count))
 }
 
 ///|
@@ -146,56 +230,41 @@ pub fn NativeClientRunJournal::record_effect_row_response(
     return Err(Physical(@sqlite.BodyTooLarge))
   }
   let metadata = match
-    @effect.prepare_effect_response_record_metadata(
-      response.credential_use_cid,
-      response.status_code,
-      response.body,
+    @journal.effect_response_record_metadata(
+      response,
       max_response_bytes.to_int64(),
     ) {
     Some(value) => value
     None => return Err(Checkpoint(InvalidMaterial))
   }
-  let response_metadata = metadata.wire()
   self.transaction(() => {
     let record = match self.require_effect_dispatch_locked(dispatch) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
     let cid = @effect.effect_ledger_entry_cid(dispatch.dispatching)
-    let key = @host.client_request_scope_cid(record.request)
-    match read_client_effect_response_record(self.database, key, cid) {
-      Ok(Some(saved)) if saved.metadata == response_metadata &&
+    match read_client_effect_response_record(self.database, cid) {
+      Ok(Some(saved)) if saved.metadata == metadata &&
         saved.body == response.body &&
         saved.protocol is HttpOriginal(_, _) => return Ok(())
       Ok(Some(_)) => return Err(Checkpoint(InvalidMaterial))
       Ok(None) => ()
       Err(issue) => return Err(issue)
     }
+    let key = @host.client_request_scope_cid(record.request)
     let prior = match self.database.read("client_effect_custody", key) {
       Ok(value) => value
       Err(issue) => return Err(Physical(issue))
     }
-    let body_key = @host.client_effect_http_response_key(key, metadata)
-    match self.database.read("client_effect_response_bytes", body_key) {
-      Ok(original) if original.revision == 0L && original.body == response.body =>
-        ()
-      Ok(_) => return Err(CustodyLost)
-      Err(@sqlite.NotFound) =>
-        if self.database.insert(
-            "client_effect_response_bytes",
-            body_key,
-            response.body,
-          )
-          is Err(issue) {
-          return Err(Physical(issue))
-        }
-      Err(issue) => return Err(Physical(issue))
-    }
-    if self.database.insert(
-        "client_effect_response_meta", cid, response_metadata,
-      )
-      is Err(issue) {
-      return Err(Physical(issue))
+    for
+      (table, body) in [
+        ("client_effect_response_meta", metadata),
+        ("client_effect_response_bytes", response.body),
+      ] {
+      match self.database.insert(table, cid, body) {
+        Ok(_) => ()
+        Err(issue) => return Err(Physical(issue))
+      }
     }
     let (witness, _) = match
       effect_ledger_custody_with_responses(self.database, record) {
@@ -244,7 +313,6 @@ pub fn NativeClientRunJournal::effect_row_response(
     let saved = match
       read_client_effect_response_record(
         self.database,
-        dispatch.dispatching.logical_request_scope_cid,
         @effect.effect_ledger_entry_cid(dispatch.dispatching),
       ) {
       Ok(value) => value

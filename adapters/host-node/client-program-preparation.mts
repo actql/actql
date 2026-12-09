@@ -29,6 +29,7 @@ type SnapshotRuntime = Readonly<{clientProgramRequestSnapshotCapacityRefusal?: C
 type InstallationRuntime = Readonly<{
   clientProgramValuesMaxRows?(prepared: object): number;
   clientCheckNodeSubmissionJournalCapacity?(prepared: object, reference: string, intent: unknown): string | undefined;
+  clientCheckNodeEffectSubmissionJournalCapacity?(prepared: object, reference: string, intent: unknown): string | undefined;
   clientSubmittedIntentEffectCompatible?(intent: unknown, prepared: object): boolean;
 }>;
 type RestoredInfer = Readonly<{prepared?: object; compiled?: unknown; graph?: unknown; runDefinition?: unknown; then?: unknown}>;
@@ -393,11 +394,14 @@ export function installNodeClientProgramPreparation<Request extends object, Poli
       }
     },
     checkSubmissionJournalCapacity(prepared: object, reference: string, intent: unknown): boolean {
-      if (!owned.has(prepared)) throw new TypeError('Foreign Client preparation');
-      if (typeof moon.clientCheckNodeSubmissionJournalCapacity !== 'function') {
+      const effect = effectOwned.has(prepared);
+      if (!effect && !owned.has(prepared)) throw new TypeError('Foreign Client preparation');
+      const measure = effect
+        ? moon.clientCheckNodeEffectSubmissionJournalCapacity : moon.clientCheckNodeSubmissionJournalCapacity;
+      if (typeof measure !== 'function') {
         fail('ClientProgramPreparationFailure');
       }
-      const issue = moon.clientCheckNodeSubmissionJournalCapacity(prepared, reference, intent);
+      const issue = measure(prepared, reference, intent);
       if (issue === 'capacity') return false;
       if (issue !== undefined) fail('ClientProgramPreparationFailure');
       return true;

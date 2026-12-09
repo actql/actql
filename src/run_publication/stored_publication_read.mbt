@@ -138,20 +138,18 @@ fn[E] load_stored_publication(
     let wire = @utf8.decode(body) catch { _ => return Err(References) }
     let node_bound = match capture {
       Some((_, reserve)) => {
-        guard review_original_wire_geometry(wire, bytes, bytes, max_depth)
-          is Some(geometry) &&
-          protocol_wire_codec_construction_inventory(
-            bytes,
-            geometry.nodes,
-            geometry.depth,
-            geometry=Some(geometry),
-            live_keys=Some(0),
+        guard preflight_stored_capture(wire, bytes, bytes, max_depth)
+          is Some((shape, largest_object)) &&
+          stored_capture_capacity(
+            { ..shape, input_bytes: bytes, },
+            largest_object,
+            wire_bound,
           )
-          is Some(inventory) &&
-          reserve(inventory) else {
+          is Some(capacity) &&
+          reserve(capacity.for_reservation()) else {
           return Err(Bounds)
         }
-        geometry.nodes
+        shape.node_upper
       }
       None =>
         if funded_capture {

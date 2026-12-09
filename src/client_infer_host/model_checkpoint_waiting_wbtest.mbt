@@ -272,7 +272,7 @@ test "Model waiting requires the exact original Run and commits one scoped locat
     plan,
   )
   assert_eq(original.row.body, before.body)
-  assert_eq(mutations.length(), 3)
+  assert_eq(mutations.length(), 2)
   assert_eq(mutations[0].target.namespace_name, "client_runs")
   assert_eq(mutations[0].expected_revision, Some(2L))
   assert_eq(mutations[1].target.namespace_name, "client_checkpoint_id_index")
@@ -281,19 +281,6 @@ test "Model waiting requires the exact original Run and commits one scoped locat
     @publication_host.client_checkpoint_locator_key(field_cid, "model-original"),
   )
   assert_eq(mutations[1].expected_revision, None)
-  assert_eq(
-    mutations[2].target.namespace_name,
-    "client_pending_checkpoints/" + field_cid,
-  )
-  assert_eq(
-    mutations[2].target.key,
-    @publication_host.client_checkpoint_pending_page(
-      field_cid,
-      written_at + "|" + checkpoint.checkpoint_cid,
-      1,
-    ).unwrap().after_key,
-  )
-  assert_eq(mutations[2].expected_revision, None)
   let (restored, policy, observation) = @publication_host.decode_client_run_journal_row_with_retained_identity(
     mutations[0].body,
     request,
@@ -305,7 +292,7 @@ test "Model waiting requires the exact original Run and commits one scoped locat
   assert_eq(observation, Some(observation_wire))
   assert_true(restored.checkpoint is Some(_))
   let points = Ref(0)
-  let confirm = (different : Int32) => {
+  let confirm = (locator_revision : Int64) => {
     @publication_host.confirm_client_model_waiting_checkpoint_write(
       plan,
       (namespace_name, key, extent) => {
@@ -320,8 +307,11 @@ test "Model waiting requires the exact original Run and commits one scoped locat
         Ok(
           Some({
             key,
-            revision: mutation.successor_revision() +
-            (if different == index { 1L } else { 0L }),
+            revision: if index == 0 {
+              3L
+            } else {
+              locator_revision
+            },
             body: mutation.body,
           }),
         )
@@ -329,16 +319,13 @@ test "Model waiting requires the exact original Run and commits one scoped locat
       9,
     )
   }
-  let observed = confirm(-1).unwrap()
+  let observed = confirm(0L).unwrap()
   assert_eq(observed.artifact.checkpoint_cid, checkpoint.checkpoint_cid)
   assert_true(observed.state.status == @publication.WaitingCheckpoint)
-  assert_eq(points.val, 3)
-  points.val = 0
-  assert_true(confirm(1) is Err(9))
   assert_eq(points.val, 2)
   points.val = 0
-  assert_true(confirm(2) is Err(9))
-  assert_eq(points.val, 3)
+  assert_true(confirm(1L) is Err(9))
+  assert_eq(points.val, 2)
   let (index_key, index_body) = @publication_host.client_saved_run_reference_locator(
     reference,
     request,
@@ -452,14 +439,6 @@ test "Model waiting requires the exact original Run and commits one scoped locat
       old="2026-10-04T00:00:00.000Z",
       new="2026-10-05T00:00:00.000Z",
     ),
-  )
-  let indexed = original
-    .pending_page_original(scope, review, at, () => true)
-    .unwrap()
-  assert_eq(indexed.prepared_invocation_cid, Some(prepared_cid))
-  assert_eq(indexed.persisted_at, written_at)
-  assert_true(
-    original.pending_page_original(scope, other_review, at, () => true) is None,
   )
   let denied = @encode.writer(8192, 50, 4)
   assert_false(

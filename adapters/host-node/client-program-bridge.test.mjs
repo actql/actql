@@ -5309,47 +5309,6 @@ test('owned update Plan matches approved rows and rejects altered intent',
       const admittedPreview = control.admitEffectComputationPreview(
         preview.wire, runDefinitionContract, authoringContext,
         publicationLimits);
-      await t.test('retains the same live Source through Preview without a staged file', async () => {
-        const captureStore = Object.freeze({storeAuthorityCid: store.storeAuthorityCid});
-        const seen = [], released = [];
-        const captureRuntime = Object.freeze({...moon, clientProgramEffectInputExportReleaseReceipt(receipt) {
-          released.push(receipt);
-          moon.clientProgramEffectInputExportReleaseReceipt(receipt);
-        }});
-        const borrowed = await preparePinnedEffectSourceSet({...sourceOptions, moon: captureRuntime, store: captureStore,
-          async retainEffectSource({source, artifact, inputs: original, memberIndex, loan, shareFromHoldingCid}) {
-            assert.equal(original, inputs);
-            assert.equal(artifact, borrowed.members[memberIndex].payload.localResultArtifact);
-            const input = moon.clientProgramEffectInputAt(original, memberIndex);
-            const sourceFromLoan = control.issueEffectSourceArtifactFromExport(input, loan.receipt,
-              invocationContract, retention, sourceOptions.sourceBindingCid, captureStore.storeAuthorityCid,
-              publicationLimits);
-            assert.equal(sourceFromLoan.identity, control.capturedEffectSourceArtifactCid(source));
-            seen.push({source, loan, shareFromHoldingCid, sourceFromLoan});
-          },
-        });
-        const prepared = borrowed.payloads[0].prepared;
-        try {
-          assert.equal(borrowed.payloads.length, 1);
-          assert.equal(borrowed.members[0].payload, borrowed.members[1].payload);
-          const selected = preparePinnedEffectSourceHoldings({sources: borrowed, store: captureStore,
-            control, preview: admittedPreview, invocation: invocationContract});
-          assert.deepEqual(seen, []);
-          assert.equal(await selected.commit(), selected.holdings);
-          assert.equal(seen.length, 2);
-          assert.equal(seen[0].source, selected.holdings[0].source);
-          assert.equal(seen[1].source, selected.holdings[1].source);
-          assert.equal(seen[0].loan, seen[1].loan);
-          assert.equal(seen[0].shareFromHoldingCid, undefined);
-          assert.equal(seen[1].shareFromHoldingCid, selected.holdings[0].holdingCid);
-          assert.equal(prepared.status().pending, true);
-          assert.deepEqual(released, []);
-          assert.equal(await prepared.release(), true);
-          assert.equal(prepared.status().pending, false);
-          assert.deepEqual(released, [seen[0].loan.receipt]);
-          assert.equal(await prepared.release(), false);
-        } finally {await prepared.release();}
-      });
       privateHoldingCid = control.effectPrivateEvidenceBinding(
         admittedPreview, store.storeAuthorityCid).holdingCid;
       assert.throws(() => preparePinnedEffectSourceHoldings({

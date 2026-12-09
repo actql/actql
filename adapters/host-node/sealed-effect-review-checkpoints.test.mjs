@@ -188,6 +188,21 @@ test('a sealed review bound to another authority or redaction policy cannot crea
 });
 
 
+test('a sealed review bound to another authority or redaction policy cannot create a Checkpoint', async t => {
+  const f = await fixture(t), installed = await f.open(), vector = vectors[0];
+  const project = projector(vector);
+  for (const changed of [{authorityScopeCid: C('8')}, {redactionPolicyCid: C('9')}]) {
+    const gate = await f.authorization(installed, vector, {
+      projectReview: (subject, bounds) => project({...subject, ...changed}, bounds),
+    });
+    const outcome = await gate.authorize('effect_commit', tuple, {subjectCid: vector.preview.effect_preview_cid});
+    assert.equal(outcome.action, 'failure');
+    assert.equal(outcome.error?.code, 'EffectReviewProjectionMismatch');
+    gate.close();
+  }
+  assert.deepEqual((await installed.listCheckpoints({principalId: 'reviewer', after: '', limit: 10})).items, []);
+});
+
 test('review output limits do not reselect the admitted private Preview policy', async t => {
   const inputLimits={maxWireBytes:1_000_000,maxNodes:100_000,maxDepth:64};
   const outputLimits={maxWireBytes:65536,maxNodes:10000,maxDepth:64};

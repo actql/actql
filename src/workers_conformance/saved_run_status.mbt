@@ -242,8 +242,8 @@ async fn workers_saved_run_status(commit : WorkersStatusCommit) -> String {
       guard match_rows(store, plan.guards) is Ok(true) else {
         return Conflict(StatusObservationChanged)
       }
-      guard plan.exact_replacement is None &&
-        plan.mutations is [{ target, expected_revision: Some(revision), body, }] else {
+      guard plan.mutations
+        is [{ target, expected_revision: Some(revision), body, }] else {
         return DefinitelyNotCommitted(
           StatusJournalFailure("unexpected mutation"),
         )

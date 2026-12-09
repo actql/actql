@@ -156,6 +156,15 @@ type SavedTarget = Readonly<Record<string, unknown> & {
 const MAX_REVIEW_BYTES = INSTALLED_EFFECT_CHECKPOINT_LIMITS.maxWireBytes;
 const PAGE = 100;
 
+const checkpointFields = ['reviewers', 'hostKey', 'reviewReaders',
+  'answeringAuthorities', 'effectRequiredClaims', 'checkpointTtlMs',
+  'leaseMs', 'maxReviewBytes', 'resumeAfterAnswer', 'faultInjection',
+  'sweepPage', 'decide'];
+
+function selectsInstalledCheckpointServices(authorization: object) {
+  return checkpointFields.some(name => name in authorization);
+}
+
 type EffectAuthorizationOriginal = Readonly<{
   account: GateOptions;
   configurationCid: Gate['configurationCid'];
@@ -229,7 +238,7 @@ export async function openInstalledEffectCheckpointAuthorization({
       redactionPolicyCid: reviewPolicyCid}), reviewLimits);
     const review = contractControl.admitRunEvidence('review_projection',
       wire, reviewLimits);
-    if (review.identity !== identity || review.wire !== wire || subjectCid === undefined ||
+    if (review.identity !== identity || review.wire !== wire ||
         !contractControl.effectCheckpointReviewMatches(review, subjectCid,
           authorityScopeCid, claims, reviewPolicyCid)) {
       fail('EffectReviewProjectionMismatch');
@@ -435,16 +444,12 @@ export async function openInstalledEffectCheckpointAuthorization({
 export async function installHostRunAcceptance(options: Installation) {
   const {authorization, ownerPrincipal, authorityScopeCid, namespaceId,
     siteKey, realizationKey} = options;
-  const checkpointFields = ['reviewers', 'hostKey', 'reviewReaders',
-    'answeringAuthorities', 'effectRequiredClaims', 'checkpointTtlMs',
-    'leaseMs', 'maxReviewBytes', 'resumeAfterAnswer', 'faultInjection',
-    'sweepPage', 'decide'];
   if (authorization === undefined) return Object.freeze({}) as Readonly<{
     checkpoints?: undefined; runAcceptance?: undefined;
   }>;
   if (authorization === null || typeof authorization !== 'object' ||
       Array.isArray(authorization) ||
-      checkpointFields.some(name => name in authorization)) {
+      selectsInstalledCheckpointServices(authorization)) {
     const checkpoints = await installRemoteCheckpoints(options);
     return Object.freeze({checkpoints, runAcceptance: checkpoints});
   }

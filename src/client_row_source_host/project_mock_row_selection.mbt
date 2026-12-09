@@ -9,12 +9,6 @@ pub struct ProjectMockRowSelection {
 }
 
 ///|
-/// Existing Mock record-file profile, shared by the physical adapters.
-pub fn project_mock_row_page_limits() -> RowPageLimits {
-  { max_bytes: 1048576, max_nodes: 4096, max_depth: 32, max_rows: 100, }
-}
-
-///|
 fn project_mock_row_path(value : Json?) -> Array[String]? {
   guard value is Some(Array(items)) &&
     items.length() > 0 &&
@@ -51,21 +45,6 @@ pub fn project_mock_row_selection(
     return Err(InvalidSpecification)
   }
   Ok({ view, items_path, key_path, primary_identity, })
-}
-
-///|
-/// Structural overlap under the SAME declared data file. A collection cannot
-/// be independently replaced when either path is a prefix of the other.
-fn project_mock_collection_paths_overlap(
-  selected : Array[String],
-  prior : Array[String],
-) -> Bool {
-  for index in 0..<Int32::min(selected.length(), prior.length()) {
-    if selected[index] != prior[index] {
-      return false
-    }
-  }
-  true
 }
 
 ///|
@@ -121,81 +100,4 @@ fn[E] prepare_funded_project_mock_row_selections(
     }
   }
   Ok(rows)
-}
-
-///|
-fn project_mock_writes_resource(
-  writes : Array[ProjectMockWriteDeclaration],
-  resource : String,
-) -> Bool {
-  for write in writes {
-    if write.mapping.resource == resource {
-      return true
-    }
-  }
-  false
-}
-
-///|
-fn[R] project_mock_conflicts_with_writes(
-  path : Array[String],
-  rows : Array[R],
-  writes : Array[ProjectMockWriteDeclaration],
-  end : Int32,
-  resource : (R) -> String,
-  collection : (R) -> Array[String],
-) -> Bool {
-  if writes.is_empty() {
-    return false
-  }
-  for index in 0..<end {
-    let earlier = rows[index]
-    if project_mock_collection_paths_overlap(path, collection(earlier)) &&
-      project_mock_writes_resource(writes, resource(earlier)) {
-      return true
-    }
-  }
-  false
-}
-
-///|
-/// Check writable selections before independently replacing collections in
-/// the same physical data file. Read-only siblings do not create a conflict.
-pub fn[R, S] check_project_mock_writable_collections(
-  rows : Array[R],
-  writes : Array[ProjectMockWriteDeclaration],
-  previous : Array[S],
-  resource : (R) -> String,
-  collection : (R) -> Array[String],
-  earlier_rows : (S) -> Array[R],
-  earlier_writes : (S) -> Array[ProjectMockWriteDeclaration],
-) -> Bool {
-  if writes.is_empty() {
-    return true
-  }
-  for index, row in rows {
-    if !project_mock_writes_resource(writes, resource(row)) {
-      continue
-    }
-    let path = collection(row)
-    if project_mock_conflicts_with_writes(
-        path, rows, writes, index, resource, collection,
-      ) {
-      return false
-    }
-    for source in previous {
-      let prior = earlier_rows(source)
-      if project_mock_conflicts_with_writes(
-          path,
-          prior,
-          earlier_writes(source),
-          prior.length(),
-          resource,
-          collection,
-        ) {
-        return false
-      }
-    }
-  }
-  true
 }

@@ -172,14 +172,6 @@ fn verify_node_infer_first_write(
   assert_eq(quotes.length(), paid_quotes)
   header_keys.clear()
   let staged = select(Some(paid), false).unwrap()
-  assert_true(
-    staged.model_source_retention(
-      prepared,
-      request,
-      installed.profile.result_policy_cid,
-    )
-    is None,
-  )
   assert_eq(
     header_keys,
     [

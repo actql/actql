@@ -1,15 +1,35 @@
 ///|
 test "managed ledger preparation retains its first capacity original through open and retirement" {
-  check_source_free_task_driver(false)
+  check_source_free_task_driver(Allow)
 }
 
 ///|
 test "Host task failure keeps its original cleanup while the Compute scope is unavailable" {
-  check_source_free_task_driver(true)
+  check_source_free_task_driver(RevokeOnReturn)
 }
 
 ///|
-fn check_source_free_task_driver(fail_after_advance : Bool) -> Unit raise {
+test "Host callback revocation refuses the next provider advance before it consumes work" {
+  check_source_free_task_driver(RevokeOnReentry)
+}
+
+///|
+test "Local Result handoff refuses revocation after task completion" {
+  check_source_free_task_driver(RevokeBeforeRows)
+}
+
+///|
+priv enum SourceFreeTaskDriverDecision {
+  Allow
+  RevokeOnReturn
+  RevokeOnReentry
+  RevokeBeforeRows
+}
+
+///|
+fn check_source_free_task_driver(
+  decision : SourceFreeTaskDriverDecision,
+) -> Unit raise {
   let prepared = single_source_free_capacity_prepared()
   let assets = @publication_host.client_local_product_assets()
   let installed = prepare_installed_sequence_contracts(
@@ -98,24 +118,40 @@ fn check_source_free_task_driver(fail_after_advance : Bool) -> Unit raise {
   assert_true(physical_equal(first.sequences, sequences))
   assert_eq(@resources.ledger_usage(ledger).attempts, before.attempts)
   let seen = []
-  let cleanup_ready = Ref(!fail_after_advance)
+  let revoked_during_compute = decision is RevokeOnReturn ||
+    decision is RevokeOnReentry
+  let cleanup_ready = Ref(!revoked_during_compute)
+  let authorized = Ref(true)
+  let refused_on_reentry = Ref(false)
   let result = execute_source_free_local_tasks_guarded(
     setup,
     64,
     100000,
-    () => true,
+    () => authorized.val,
     cleanup_ready=Some(() => cleanup_ready.val),
     drive_task=Some((index, operations) => {
       seen.push(index)
       // Host-pumped mode advances the exact already selected operations.
+      if decision is RevokeOnReentry {
+        match (operations.advance)(1) {
+          Err(issue) => return Err(Driver(issue))
+          Ok(_) => ()
+        }
+        let used = (operations.cumulative_provider_work)().unwrap_or(-1L)
+        authorized.val = false
+        refused_on_reentry.val = (operations.advance)(64)
+          is Err(Execution(Stopped))
+        if !refused_on_reentry.val ||
+          (operations.cumulative_provider_work)().unwrap_or(-1L) != used {
+          return Err(UnsupportedGraph)
+        }
+        return Ok(())
+      }
       let mut complete = false
       for _ in 0..<1024 {
         match (operations.advance)(64) {
           Err(issue) => return Err(Driver(issue))
           Ok(value) => {
-            if fail_after_advance {
-              return Err(Fenced)
-            }
             if value.waiting || value.await_io || value.settlement is Some(_) {
               return Err(UnsupportedGraph)
             }
@@ -127,6 +163,9 @@ fn check_source_free_task_driver(fail_after_advance : Bool) -> Unit raise {
         }
       }
       if complete {
+        if decision is RevokeOnReturn {
+          authorized.val = false
+        }
         Ok(())
       } else {
         Err(FinalizationLimit)
@@ -134,11 +173,18 @@ fn check_source_free_task_driver(fail_after_advance : Bool) -> Unit raise {
     }),
   )
   assert_eq(seen, [0])
-  if fail_after_advance {
+  if revoked_during_compute {
     guard result is Err(failure) else {
       fail("the same task must retain its primary refusal")
     }
     assert_true(local_values_execution_failure_issue(failure) is Fenced)
+    assert_eq(refused_on_reentry.val, decision is RevokeOnReentry)
+    assert_false(
+      @strategy.captured_task_completed(
+        @host_driver.dispatch_driver_run(@builtin.configured_host_driver(setup)),
+        0,
+      ),
+    )
     assert_true(local_values_execution_failure_cleanup_pending(failure))
     assert_false(retry_local_values_execution_failure_cleanup(failure))
     cleanup_ready.val = true
@@ -146,6 +192,10 @@ fn check_source_free_task_driver(fail_after_advance : Bool) -> Unit raise {
   } else {
     let execution = result.unwrap()
     assert_eq(execution.rows().unwrap(), ["{\"id\":1}", "{\"id\":2}"])
+    if decision is RevokeBeforeRows {
+      authorized.val = false
+      assert_true(execution.rows() is Err(Fenced))
+    }
     assert_true(execution.close())
   }
   retire_installed_managed_run(run).unwrap()

@@ -59,7 +59,7 @@ test('physical journal reads reuse one finite original-Database statement and re
   () => checkFixture([], 1));
 
 test('physical journal statement reset errors limits transactions and pending close retain original semantics',
-  () => checkFixture(['controls'], 8));
+  () => checkFixture(['controls'], 9));
 
 test('prepared selected SQLite table and original-Database statement keep actual current and close', async () => {
   assert.equal(process.platform, 'darwin');

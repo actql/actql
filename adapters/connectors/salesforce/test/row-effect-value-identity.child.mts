@@ -135,8 +135,9 @@ test(`row Effect value identity: ${scenario}`, async t => {
       assert.equal(run.error?.code, 'InterruptedAfterOutcome',
         String(run.error?.stack));
       const {stage} = host.outcomes[0]! as {stage: Captured};
-      const stored = stage.apply.ledger.readClaimedOutcome(
-        stage.receipt.members[0]!.rowOwners[0]!.claim);
+      const capturedLedger = stage.apply.ledger;
+      assert.ok('readClaimedOutcome' in capturedLedger);
+      const stored = capturedLedger.readClaimedOutcome(stage.receipt.members[0]!.rowOwners[0]!.claim);
       assert.deepEqual(JSON.parse(stored!.outcomeJson).typed_outcome.error.details,
         exactDetails);
       const continuation = JSON.parse(stage.continuationWire);
@@ -147,7 +148,9 @@ test(`row Effect value identity: ${scenario}`, async t => {
       const resumed = await second.resume(`value-identity-${scenario}`,
         accepted.ref.runDefinitionCid, continuation);
       assert.equal(resumed.result.status, 'failed');
-      const recovered = resumed.stage.apply.ledger.readClaimedOutcome(
+      const ledger = resumed.stage.apply.ledger;
+      assert.ok('readClaimedOutcome' in ledger);
+      const recovered = ledger.readClaimedOutcome(
         resumed.stage.receipt.members[0]!.rowOwners[0]!.claim);
       assert.equal(recovered!.outcomeJson, stored!.outcomeJson);
       assert.deepEqual(JSON.parse(recovered!.outcomeJson).typed_outcome.error.details,

@@ -2437,16 +2437,39 @@ pub fn client_program_select_duckdb_acquisition(
   @client_local_host.ClientDuckDBAcquisitionSelection,
   @client_local_host.ClientDuckDBAcquisitionIssue,
 ] {
-  @client_local_host.select_client_duckdb_acquisition(
-    requirement,
-    database_schema,
-    table,
-    query_contract_body,
-    evidence_contract_body,
-    two_receipt_contract_body,
-    native_estimate,
-    broad_estimate,
-    host_priority=if priority.is_empty() { None } else { Some(priority) },
+  let offers = match
+    @client_local_host.prepare_client_duckdb_acquisition_offers(
+      requirement, database_schema, table, query_contract_body, evidence_contract_body,
+      two_receipt_contract_body, native_estimate, broad_estimate,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let (registry, original, candidates, keys) = @client_local_host.client_duckdb_acquisition_inventory(
+    offers,
+  )
+  let outcome = match
+    @planning.plan_named_acquisition(
+      registry,
+      original,
+      candidates,
+      keys,
+      ["nativeQuery", "broadQuery"],
+      if priority.is_empty() {
+        None
+      } else {
+        Some(priority)
+      },
+      100,
+    ) {
+    Ok(value) => value
+    Err(_) =>
+      return Err(@client_local_host.ClientDuckDBAcquisitionIssue::Selection)
+  }
+  @client_local_host.bind_client_duckdb_acquisition_choice(
+    offers,
+    outcome,
+    !priority.is_empty(),
   )
 }
 
@@ -9929,6 +9952,25 @@ pub fn client_program_project_effect_review__js(
 }
 
 ///|
+#export_name("clientNodeEffectCheckpointReviewMatches")
+pub fn client_node_effect_checkpoint_review_matches(
+  review : @publication.RunEvidenceValue,
+  preview : String?,
+  authority : String,
+  claims : FixedArray[String],
+  redaction_policy : String?,
+) -> Bool {
+  guard preview is Some(preview) else { return false }
+  @publication.effect_review_projection_matches(
+    review,
+    preview,
+    authority,
+    claims[:],
+    redaction_policy~,
+  )
+}
+
+///|
 #export_name("clientProgramEffectLocalStaticBodies")
 pub fn client_program_effect_local_static_bodies__js(
   js_arg_0 : @publication_host.PreparedClientEffectComputation,
@@ -11014,11 +11056,12 @@ pub fn client_program_select_effect_profile(
 }
 
 ///|
-#export_name("clientCheckNodeSubmissionJournalCapacity")
-pub fn client_check_node_submission_journal_capacity(
-  prepared : @publication_host.PreparedClientProgram,
+fn check_node_submission_journal_capacity(
   reference_wire : String,
-  intent : @publication_host.ClientSubmittedIntent,
+  measure : (@publication_host.ClientSubmissionReferenceRecord) -> Result[
+    Unit,
+    @publication_host.ClientJournalEncodingIssue,
+  ],
 ) -> String? {
   guard @publication_host.admit_client_submission_reference_record(
       reference_wire,
@@ -11026,15 +11069,43 @@ pub fn client_check_node_submission_journal_capacity(
     is Ok(reference) else {
     return Some("invalid")
   }
-  match
+  match measure(reference) {
+    Ok(_) => None
+    Err(@publication_host.CapacityExceeded) => Some("capacity")
+    Err(_) => Some("invalid")
+  }
+}
+
+///|
+#export_name("clientCheckNodeSubmissionJournalCapacity")
+pub fn client_check_node_submission_journal_capacity(
+  prepared : @publication_host.PreparedClientProgram,
+  reference_wire : String,
+  intent : @publication_host.ClientSubmittedIntent,
+) -> String? {
+  check_node_submission_journal_capacity(reference_wire, reference => {
     @publication_host.check_client_submission_journal_capacity(
       prepared,
       reference,
       intent,
       node_status=true,
-    ) {
-    Ok(_) => None
-    Err(@publication_host.CapacityExceeded) => Some("capacity")
-    Err(_) => Some("invalid")
-  }
+    )
+  })
+}
+
+///|
+#export_name("clientCheckNodeEffectSubmissionJournalCapacity")
+pub fn client_check_node_effect_submission_journal_capacity(
+  prepared : @publication_host.PreparedClientEffectComputation,
+  reference_wire : String,
+  intent : @publication_host.ClientSubmittedIntent,
+) -> String? {
+  check_node_submission_journal_capacity(reference_wire, reference => {
+    @publication_host.check_client_effect_submission_journal_capacity(
+      prepared,
+      reference,
+      intent,
+      node_status=true,
+    )
+  })
 }
