@@ -1929,6 +1929,32 @@ pub fn client_program_effectful_static_plan_view(
 }
 
 ///|
+#external
+type NodeInspectProjection
+
+///|
+extern "js" fn node_inspect_projection(
+  limits : (Double, Double, Double) -> Bool,
+  park_bytes : (Double, Double) -> Double,
+  park_wire : (String, String, String) -> String,
+) -> NodeInspectProjection =
+  #|(limits, parkBytes, parkWire) => ({
+  #|  limitsValid: (bytes, nodes, depth) =>
+  #|    typeof bytes === 'number' && typeof nodes === 'number' && typeof depth === 'number' &&
+  #|    limits(bytes, nodes, depth),
+  #|  parkBytes, parkWire,
+  #|})
+
+///|
+#export_name("clientNodeInspectProjection")
+pub fn client_node_inspect_projection() -> NodeInspectProjection {
+  node_inspect_projection(
+    @publication_host.client_inspect_limits_valid, @publication_host.client_inspect_park_bytes,
+    @publication_host.client_inspect_park_wire,
+  )
+}
+
+///|
 #export_name("clientProgramCurrentRunView")
 pub fn client_program_current_run_view(
   run : @publication.PublicationContract,

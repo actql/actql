@@ -90,6 +90,7 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
   export const strategyHostRecordManagedFailureCleanupRefreshed: FailureProgress['strategyHostRecordManagedFailureCleanupRefreshed'];
   export const clientProgramCheckEnvironment: CheckEnvironment['clientProgramCheckEnvironment'];
   export const clientNodeAttachRun: import('../../adapters/host-node/client-run-attach.mjs').NodeRunAttach;
+  export function clientNodeInspectProjection(): import('../../adapters/host-node/client-run-inspect.mjs').InspectProjection;
   export function clientNodeWaitRun<State extends import('@actql/client-wire').WireRunState>(
     request: Readonly<{until: unknown; since: unknown; signal?: AbortSignal}>,
     authorize: () => Promise<boolean>,
