@@ -481,7 +481,13 @@ pub fn client_effect_owner_observation_sources(
       Json::null()
     }
   } else {
-    Json::string(outcome)
+    match outcome {
+      // Without a Ledger, a caller's cursor cannot establish a former stream
+      // or a retention gap. The collector reports it as unmatched.
+      "store_missing" => Json::null()
+      "original_missing" | "read_failed" => Json::string("acquisition_failed")
+      _ => Json::string(outcome)
+    }
   }
   ({ "owners": owners, "problem": problem } : Json).stringify()
 }

@@ -8141,9 +8141,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       return [{owner:{kind:'run',scopeCid:ref.authorityScopeCid,streamCid:ref.runDefinitionCid},
         history:'not_provided',authorize:authorizeObservation,
         readSnapshot:async () => ({value:await observeRun({ref,principalId:actual})})},
-        ...(ownerViews === undefined ? [] : owned === undefined ? [{kind:'problem',
-          ownerKind:'effect',problem:'acquisition_failed',authorize:authorizeObservation} as const] :
-          ownerViews.sources(owned.requestIdentity,value as Parameters<NonNullable<typeof ownerViews>['sources']>[1]))];
+        ...(ownerViews?.sources(owned,value as Parameters<NonNullable<typeof ownerViews>['sources']>[1]) ?? [])];
     },
   });
   const runPlan = installClientRunPlan({authorize: authorizeObservation, control,
