@@ -5,6 +5,7 @@ struct ClientNodeValuesCancellationWrite {
   original : @publication_host.ClientCancellationJournalEncoding
   before : @publication_host.ClientJournalPhysicalRow
   writes : Array[@publication_host.ClientJournalPhysicalMutation]
+  retire : @publication_host.ClientJournalPhysicalExactRow?
 }
 
 ///|
@@ -69,13 +70,14 @@ fn node_values_cancellation_run(
   row : @publication_host.ClientJournalPhysicalRow,
   fund : ClientNodeJournalDecodeFunding,
 ) -> Result[@publication_host.ClientRunJournalEncoding, Int32] {
-  guard @publication_host.decode_client_run_journal_row_with_observation_originals(
+  guard @publication_host.decode_native_client_run_journal_row_with_checkpoint_companion(
       row.body,
+      None,
       before_construction=Some(stage => {
         client_fund_node_run_journal_decode(stage, fund)
       }),
     )
-    is Ok((run, _, _)) &&
+    is Ok((run, _, _, _, None)) &&
     @publication_host.client_request_scope_cid(run.request) == row.key else {
     return Err(2)
   }
@@ -179,18 +181,22 @@ pub fn client_prepare_node_values_cancellation(
   attempt_id : String,
   max_records : Int32,
   terminal : Bool,
+  at : String,
   physical_point : ClientNodeSubmissionPhysicalRead,
   physical_scan : ClientNodeSubmissionPhysicalRead,
   fund_run : ClientNodeJournalDecodeFunding,
   fund_encode : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
 ) -> Result[(String, ClientNodeValuesCancellationWrite?, Bool), Int32] {
-  guard current() else { return Err(1) }
+  guard current() && saved.supports_cancellation() else { return Err(1) }
   let (row, run) = saved.run()
   let point = node_values_cancellation_read(physical_point, max_records, false)
   let scan = node_values_cancellation_read(physical_scan, max_records, true)
-  let was_terminal = client_restore_journal_saved_run_state(saved)
-    is Ok(Some(_))
+  let was_terminal = saved.checkpoint_is_terminal() ||
+    (
+      saved.check_projection() is Ok(_) &&
+      client_restore_journal_saved_run_state(saved) is Ok(Some(_))
+    )
   let plan = @publication_host.prepare_client_cancellation_journal_append(
     run.request,
     namespace_id,
@@ -221,6 +227,10 @@ pub fn client_prepare_node_values_cancellation(
         None => Err(2)
       }
     Ok(@publication_host.AppendCancellation(append)) => {
+      guard @publication_host.client_cancel_paused_effect(append, at)
+        is Ok(paused) else {
+        return Err(2)
+      }
       let original = @publication_host.client_cancellation_append_record(append)
       guard @publication_host.client_cancellation_attempt_wire(
           original, attempt_id,
@@ -235,6 +245,7 @@ pub fn client_prepare_node_values_cancellation(
               Err(@publication_host.CapacityExceeded)
             }
           },
+          checkpoint=paused.map(pair => pair.0),
         )
         is Ok(writes) &&
         current() else {
@@ -243,7 +254,12 @@ pub fn client_prepare_node_values_cancellation(
       Ok(
         (
           wire,
-          Some({ original, before: row, writes, }),
+          Some({
+            original,
+            before: row,
+            writes,
+            retire: paused.map(pair => pair.1),
+          }),
           original.action == @publication_host.AcceptCancellation,
         ),
       )
@@ -274,6 +290,7 @@ pub fn client_visit_node_values_cancellation_storage(
   value : ClientNodeValuesCancellationWrite,
   guard_row : (String, String, Double, Double, Bytes) -> Bool,
   mutation : (String, String, Bool, Double, Double, Bytes) -> Bool,
+  retire : (String, String, Double, Double, Bytes) -> Bool,
 ) -> Bool {
   client_visit_node_submission_exact_rows(
     [{ namespace_name: "client_runs", row: value.before, }],
@@ -287,6 +304,11 @@ pub fn client_visit_node_values_cancellation_storage(
       write.body,
       mutation,
     )
+  }) &&
+  (match value.retire {
+    Some(original) =>
+      client_visit_node_submission_exact_rows([original], retire)
+    None => true
   })
 }
 
@@ -298,6 +320,7 @@ pub fn client_visit_node_values_cancellation_storage(
 pub fn client_confirm_node_values_cancellation(
   value : ClientNodeValuesCancellationWrite,
   exact : (String, String, Double, Double, Bytes) -> Bool,
+  absent : (String, String) -> Bool,
   current : () -> Bool,
 ) -> Bool {
   if !current() {
@@ -331,6 +354,10 @@ pub fn client_confirm_node_values_cancellation(
       write.body,
     )
   }) &&
+  (match value.retire {
+    Some(original) => absent(original.namespace_name, original.row.key)
+    None => true
+  }) &&
   current()
 }
 
@@ -347,7 +374,7 @@ pub fn client_observe_node_values_cancellation(
   fund_run : ClientNodeJournalDecodeFunding,
   current : () -> Bool,
 ) -> Result[String?, Int32] {
-  guard current() else { return Err(1) }
+  guard current() && saved.supports_cancellation() else { return Err(1) }
   let (row, run) = saved.run()
   let point = node_values_cancellation_read(physical_point, max_records, false)
   let scan = node_values_cancellation_read(physical_scan, max_records, true)
@@ -433,6 +460,7 @@ pub fn client_prepare_node_request_cancellation(
   fund_run : ClientNodeJournalDecodeFunding,
   fund_encode : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
+  retained : ClientNodeValuesRetainedRead,
 ) -> Result[
   (
     @publication_host.ClientRequestCancellationJournalWrite,
@@ -466,6 +494,15 @@ pub fn client_prepare_node_request_cancellation(
       }
     },
     current,
+    retained.policy,
+    (bytes, nodes, depth) => {
+      if (retained.fund_nested)(bytes, nodes, depth) {
+        Ok(())
+      } else {
+        Err(2)
+      }
+    },
+    bytes => if (retained.fund_tasks)(bytes) { Ok(()) } else { Err(2) },
   )
   .map_err(issue => {
     match issue {

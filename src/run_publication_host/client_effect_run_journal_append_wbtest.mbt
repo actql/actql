@@ -1,12 +1,22 @@
 ///|
 test "first Effect append binds actual preparing bytes and leaves start unclaimed" {
+  verify_first_effect_run_journal_append(normalized=true)
+}
+
+///|
+test "installed Effect append saves the original compiler materials without normalization" {
+  verify_first_effect_run_journal_append(normalized=false)
+}
+
+///|
+fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   let now = 1500.0
   let at = @values.epoch_milliseconds_timestamp(now.to_int64()).unwrap()
   let profile = client_local_run_policy_profile(product_common_test_originals()).unwrap()
   let retention = issue_client_local_run_retention_policy(profile, at).unwrap()
   let until = @publication.result_retention_available_until(retention).unwrap()
   let reference = saved_snapshot_reference()
-  let (prepared, base, _) = original_effect_materials_fixture(normalized=true)
+  let (prepared, base, _) = original_effect_materials_fixture(normalized~)
   let (program, _, _) = client_composed_effect_base_fixture()
   let intent = prepare_client_submitted_intent(
     "{\"input\":" + program + ",\"kind\":\"program\",\"parameters\":null}",
@@ -30,18 +40,49 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
   let definition = issue_client_effect_run_definition(
     allowed, "local", "first-effect-run", at, until,
   ).unwrap()
-  let issued = issue_prepared_client_effect_normalization_materials(
-    allowed,
-    definition,
-    issue_prepared_client_effect_normalization(prepared).unwrap(),
-    request=Some(request),
-  ).unwrap()
-  let materials = bind_prepared_client_effect_original_materials(
-    allowed,
-    definition,
-    issued,
-    request=Some(request),
-  ).unwrap()
+  let (journal_material, wire) = if normalized {
+    let issued = issue_prepared_client_effect_normalization_materials(
+      allowed,
+      definition,
+      issue_prepared_client_effect_normalization(prepared).unwrap(),
+      request=Some(request),
+    ).unwrap()
+    let materials = bind_prepared_client_effect_original_materials(
+      allowed,
+      definition,
+      issued,
+      request=Some(request),
+    ).unwrap()
+    (
+      client_normalized_effect_journal_materials(materials).unwrap(),
+      client_effect_issued_normalization_materials_wire(issued),
+    )
+  } else {
+    assert_true(
+      issue_client_effect_journal_materials(allowed, definition, request, (
+        _,
+        _,
+        _,
+        _,
+      ) => false)
+      is Err(Input(MaterialsConstructionRefused(_))),
+    )
+    (
+      issue_client_effect_journal_materials(allowed, definition, request, (
+        _,
+        _,
+        _,
+        _,
+      ) => true).unwrap(),
+      issue_prepared_client_effect_run_materials(
+        allowed,
+        definition,
+        request=Some(request),
+        before_body=Some((_, _, _, _) => true),
+      ).unwrap(),
+    )
+  }
+  let materials = journal_material.originals()
   let before = inventory_row(
     reference.request_id,
     client_submitted_intent_journal_row_body(reference.wire, intent).unwrap(),
@@ -57,11 +98,21 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
     )
     .unwrap()
     .unwrap()
-  fn project(current, cancel) {
+  let store_authority = "sha256:" + "d".repeat(64)
+  let binding = select_client_local_node_values_publication_binding(
+    definition, "local", store_authority, 11UL, 22UL,
+  ).unwrap()
+  let foreign_definition = issue_client_effect_run_definition(
+    allowed, "local", "other-effect-run", at, until,
+  ).unwrap()
+  let foreign_binding = select_client_local_node_values_publication_binding(
+    foreign_definition, "local", store_authority, 11UL, 22UL,
+  ).unwrap()
+  fn project_with_material(current, cancel, publication_store, material) {
     prepare_client_effect_run_journal_append(
       snapshot,
       intent,
-      materials,
+      material,
       profile,
       retention,
       "sha256:" + "b".repeat(64),
@@ -73,7 +124,11 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
       run_append_validate,
       cancel,
       "custody",
+      publication_store~,
     )
+  }
+  fn project(current, cancel, publication_store) {
+    project_with_material(current, cancel, publication_store, journal_material)
   }
   assert_true(
     project(
@@ -85,14 +140,42 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
         }
       },
       () => Err("must not inspect cancellation"),
+      Some(binding),
     )
     is Err(Observation("custody")),
   )
   assert_true(
-    project(read, () => Err("cancel observation failed"))
+    project(read, () => Err("cancel observation failed"), Some(binding))
     is Err(Observation("cancel observation failed")),
   )
-  let candidate = project(read, () => Ok(())).unwrap()
+  assert_true(
+    project(read, () => Ok(()), Some(foreign_binding)) is Err(InvalidOriginal),
+  )
+  let request_key = client_request_scope_cid(request)
+  let attempt = client_preparing_attempt_body(
+    "local",
+    reference,
+    client_submitted_intent_cid(intent),
+    "first-cancelled-effect",
+  )
+  let cancelled = client_request_cancellation_body(reference, intent, attempt)
+  assert_true(
+    project(
+      (namespace_name, key) => {
+        match namespace_name {
+          CLIENT_REQUEST_CANCELLATION_NAMESPACE if key == request_key =>
+            Ok(Some(inventory_row(key, cancelled)))
+          CLIENT_SUBMISSION_PREPARING_ATTEMPT_NAMESPACE if key == request_key =>
+            Ok(Some(inventory_row(key, attempt)))
+          _ => read(namespace_name, key)
+        }
+      },
+      () => Ok(()),
+      Some(binding),
+    )
+    is Err(RequestCancelled),
+  )
+  let candidate = project(read, () => Ok(()), Some(binding)).unwrap()
   let (run, preparing, ready, locator) = client_effect_run_journal_append_rows(
     candidate,
   )
@@ -105,10 +188,243 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
   )
   assert_eq(key, client_request_scope_cid(request))
   assert_eq((issued_revision, issued_body), (17L, b"1"))
+  let locators = prepare_client_saved_run_locators(
+    reference,
+    request,
+    definition,
+    point => read(point.key.namespace_name, point.key.key),
+    _ => Err("unexpected saved Run"),
+  ).unwrap()
+  let write = candidate.write_plan(locators).unwrap()
+  assert_eq(write.guards.length(), 1)
+  assert_eq(write.guards[0].namespace_name, "client_submitted_intents")
+  assert_eq(write.guards[0].row.body, before.body)
+  assert_eq(write.mutations.length(), 5)
+  assert_eq(write.mutations[0].expected_revision, Some(issued_revision))
+  assert_eq(write.mutations[1].body, body)
+  assert_eq(write.mutations[3].target.key, locator.0)
+  assert_eq(write.mutations[4].expected_revision, Some(before.revision))
+  assert_eq(write.mutations[4].body, ready)
+  if !normalized {
+    let wires : ClientEffectRunExplanationWires = {
+      compiled_plan: "{}",
+      plan: "{}",
+      facts: "{}",
+      context: "{}",
+      invocation_template: "{}",
+    }
+    assert_true(
+      journal_material.with_explanation({
+        ..wires,
+        facts: "x".repeat(CLIENT_EFFECT_RUN_EXPLANATION_BYTES),
+      })
+      is Err(CapacityExceeded),
+    )
+    let extended = project_with_material(
+        read,
+        () => Ok(()),
+        Some(binding),
+        journal_material.with_explanation(wires).unwrap(),
+      )
+      .unwrap()
+      .write_plan(locators)
+      .unwrap()
+    assert_eq(extended.mutations.length(), 6)
+    let original = extended.mutations[4]
+    assert_eq(extended.mutations[5].body, ready)
+    let point = client_effect_run_explanation_point(request)
+    assert_eq(original.target.namespace_name, point.namespace_name)
+    assert_eq(original.target.key, point.key)
+    assert_eq(original.expected_revision, None)
+    let stored = inventory_row(original.target.key, original.body, revision=0L)
+    let retained = read_client_effect_run_explanation_record(
+      stored, request, definition,
+    ).unwrap()
+    assert_eq(retained.facts, wires.facts)
+    assert_eq(retained.context, wires.context)
+    assert_true(
+      read_client_effect_run_explanation_record(
+        stored, request, foreign_definition,
+      )
+      is Err(InvalidOriginal),
+    )
+  }
+  let authority = inventory_row(
+    "authority",
+    epoch_authority_fixture_body("1200"),
+    revision=5L,
+  )
+  let clock = select_client_node_submission_epoch_clock(
+    admit_client_submission_epoch_custody(authority.body).unwrap(),
+    reference.epoch,
+    now.to_int64(),
+    None,
+  ).unwrap()
+  let observed = { snapshot, locator: None, authority, clock, }
+  let configured = client_local_product_sdk_bootstrap_originals(
+    "/private/effect-capture-source-fixture", at,
+  ).unwrap()
+  let (_, result_policy) = admit_client_local_run_policy_profile_with_result(
+    client_local_run_policy_profile_wire(configured.profile),
+    configured.original.common,
+  ).unwrap()
+  let installed_policy : ClientLocalNodeValuesInstalledPolicy = {
+    profile,
+    result_policy,
+    read: configured.read,
+    adoption_cid: "sha256:" + "b".repeat(64),
+    authority_scope_cid: scope,
+    account: OriginalConfiguration,
+  }
+  let (pending, admission_wire, offer) = prepare_client_local_node_effect_first_write(
+    observed,
+    candidate,
+    installed_policy,
+    at,
+    point => read(point.key.namespace_name, point.key.key),
+    (_, _, _) => Ok(()),
+    "custody",
+  ).unwrap()
+  assert_eq(offer.guards[1].namespace_name, "client_submission_epoch")
+  assert_eq(offer.guards[1].row.body, authority.body)
+  assert_eq(offer.mutations[5].expected_revision, Some(authority.revision))
+  assert_eq(offer.mutations[5].body, epoch_authority_fixture_body("1500"))
+  assert_eq(
+    offer.mutations[6].target.namespace_name,
+    CLIENT_REQUEST_LOOKUP_DEADLINE_NAMESPACE,
+  )
+  assert_eq(offer.mutations[6].target.key, client_request_scope_cid(request))
+  let successor = Array::from_fixed_array(offer.mutations).map(mutation => {
+    let revision = mutation.successor_revision()
+    (
+      mutation.target.namespace_name,
+      inventory_row(mutation.target.key, mutation.body, revision~),
+    )
+  })
+  let committed = read_client_saved_run_reference(
+    "local",
+    client_request_authority_scope_cid(request),
+    locators.by_id.definition_cid,
+    (namespace_name, key) => inventory_read(successor, namespace_name, key),
+    row => {
+      let (retained, _, _) = decode_client_run_journal_row_with_observation_originals(
+        row.body,
+      ).unwrap()
+      Ok({
+        request: retained.request,
+        definition: retained.definition,
+        checkpoint: None,
+        cancellation_head: retained.cancellation_head,
+        task_materials_cid: None,
+      })
+    },
+    "custody",
+  ).unwrap()
+  assert_eq(
+    admission_wire,
+    client_saved_submission_admission_wire(committed).unwrap(),
+  )
+  let matches = (namespace_name, key, revision, body) => {
+    inventory_read(successor, namespace_name, key) is Ok(Some(row)) &&
+    row.revision == revision &&
+    row.body == body
+  }
+  assert_true(offer.matches_successor(matches))
+  assert_false(
+    offer.matches_successor((namespace_name, key, revision, body) => {
+      if namespace_name == "client_submitted_intents" {
+        matches(namespace_name, key, revision - 1L, body)
+      } else {
+        matches(namespace_name, key, revision, body)
+      }
+    }),
+  )
+  let read_committed = (table, key, _) => inventory_read(successor, table, key)
+  fn start(read, current, publisher, dispatch) {
+    prepare_client_local_node_values_start_step(
+      pending,
+      request,
+      current,
+      publisher,
+      read,
+      _ => Ok(()),
+      _ => Ok(()),
+      (_, _, _) => Ok(()),
+      "custody",
+      dispatch~,
+    )
+  }
+  assert_true(
+    start((table, key, _) => read(table, key), true, binding, None)
+    is Err(Observation("custody")),
+  )
+  assert_true(
+    start(read_committed, false, binding, None)
+    is Err(Start(AuthorizationDenied)),
+  )
+  assert_true(
+    start(read_committed, true, foreign_binding, None) is Err(ChangedOriginal),
+  )
+  let node_dispatch = start(read_committed, true, binding, None).unwrap()
+  let (guards, before_dispatch, dispatch_body) = client_local_node_values_start_step_rows(
+    node_dispatch,
+  )
+  assert_eq(guards[0].row.body, ready)
+  assert_eq(before_dispatch.body, body)
+  let dispatched = { ..before_dispatch, revision: 1L, body: dispatch_body, }
+  let read_dispatched = (table, target, limit) => {
+    if table == "client_runs" && target == dispatched.key {
+      Ok(Some(dispatched))
+    } else {
+      read_committed(table, target, limit)
+    }
+  }
+  assert_true(
+    start(read_dispatched, true, binding, None) is Err(Observation("custody")),
+  )
+  let dispatch = observe_client_local_node_values_start_step(
+    node_dispatch,
+    reference,
+    read_dispatched,
+    _ => Ok(()),
+    "custody",
+  ).unwrap()
+  let node_claim = start(read_dispatched, true, binding, Some(dispatch)).unwrap()
+  verify_effect_capture_publication_boundary(
+    node_claim, node_dispatch, store_authority, 11UL, 22UL, at,
+  )
+  let (_, predecessor, claim_body) = client_local_node_values_start_step_rows(
+    node_claim,
+  )
+  assert_eq((predecessor.revision, predecessor.body), (1L, dispatch_body))
+  let (claimed, _, _) = decode_client_run_journal_row_with_observation_originals(
+    claim_body,
+  ).unwrap()
+  assert_true(claimed.dispatch_reserved && claimed.physical_start_claimed)
+  assert_true(
+    prepare_client_local_node_effect_first_write(
+      observed,
+      candidate,
+      installed_policy,
+      at,
+      point => read(point.key.namespace_name, point.key.key),
+      (_, _, _) => Err(CapacityExceeded),
+      "custody",
+    )
+    is Err(Encoding(CapacityExceeded)),
+  )
   let (row, policy, observation) = decode_client_run_journal_row_with_observation_originals(
     body,
   ).unwrap()
+  assert_eq(claimed.effect_material_originals, row.effect_material_originals)
   assert_true(policy is Some(_) && observation is Some(_))
+  assert_eq(
+    row.publication_binding,
+    client_local_node_values_publication_binding_originals(binding, definition).map(value => {
+        value.1
+      },
+    ),
+  )
   assert_false(
     row.dispatch_reserved ||
     row.physical_start_claimed ||
@@ -118,10 +434,7 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
   let packet = read_client_effect_material_journal_packet(
     row.effect_material_originals.unwrap(),
   ).unwrap()
-  assert_eq(
-    packet.materials_wire,
-    client_effect_issued_normalization_materials_wire(issued),
-  )
+  assert_eq(packet.materials_wire, wire)
   assert_eq(packet.submission_reference, reference.wire)
   let observed = decode_client_submitted_journal_row(ready).unwrap()
   assert_eq(
@@ -133,6 +446,7 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
   let already = client_run_journal_row_body({
     ..row,
     effect_material_originals: None,
+    publication_binding: None,
     publication_policy_originals: None,
   }).unwrap()
   assert_true(
@@ -145,6 +459,7 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
         }
       },
       () => Err("must not inspect cancellation"),
+      Some(binding),
     )
     is Err(ForeignRun),
   )
@@ -204,25 +519,50 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
   }
   assert_true(admit(located, changed_locator) is Err(CustodyLost))
 
-  fn start(saved, authority, dispatch) {
+  // The existing entry binds Publication when it persists the Checkpoint.
+  // Its start must use the unbound original, while Local starts the bound Run.
+  let legacy_candidate = project(read, () => Ok(()), None).unwrap()
+  let (legacy_run, _, legacy_ready, legacy_locator) = client_effect_run_journal_append_rows(
+    legacy_candidate,
+  )
+  let (_, legacy_body, _, _) = client_run_journal_append_rows(legacy_run)
+  assert_eq(legacy_ready, ready)
+  assert_eq(legacy_locator, locator)
+  let legacy = { ..located, run: Some(inventory_row(key, legacy_body)), }
+  fn legacy_start(saved, authority, dispatch) {
     prepare_client_effect_first_start_step(
       snapshot,
       saved,
       materials,
-      candidate,
+      legacy_candidate,
       original_locator,
       authority,
       dispatch~,
     )
   }
   assert_true(
-    start(located, false, None) is Err(Observation(AuthorizationDenied)),
+    legacy_start(legacy, false, None) is Err(Observation(AuthorizationDenied)),
   )
-  assert_true(start(changed_run, true, None) is Err(InvalidOriginal))
-  assert_true(start(changed_submission, true, None) is Err(InvalidOriginal))
-  let dispatch = start(located, true, None).unwrap()
+  assert_true(legacy_start(located, true, None) is Err(InvalidOriginal))
+  let changed_legacy_run = inventory_row(
+    key,
+    mutate_first_effect_row_body(legacy_body),
+  )
+  assert_true(
+    legacy_start({ ..legacy, run: Some(changed_legacy_run), }, true, None)
+    is Err(InvalidOriginal),
+  )
+  assert_true(
+    legacy_start(
+      { ..legacy, submission: changed_submission.submission, },
+      true,
+      None,
+    )
+    is Err(InvalidOriginal),
+  )
+  let dispatch = legacy_start(legacy, true, None).unwrap()
   let (first, dispatch_body) = client_effect_first_start_step_row(dispatch)
-  assert_eq((first.key, first.revision, first.body), (key, 0L, body))
+  assert_eq((first.key, first.revision, first.body), (key, 0L, legacy_body))
   let dispatched = inventory_row(key, dispatch_body, revision=1L)
   assert_true(confirm_client_effect_first_start_step(dispatch, dispatched))
   assert_false(confirm_client_effect_first_start_step(dispatch, first))
@@ -232,31 +572,38 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
       body: mutate_first_effect_row_body(dispatched.body),
     }),
   )
-  let reserved = { ..located, run: Some(dispatched), }
-  assert_true(start(located, true, Some(dispatch)) is Err(InvalidOriginal))
-  assert_true(start(reserved, true, None) is Err(InvalidOriginal))
-  let claim = start(reserved, true, Some(dispatch)).unwrap()
-  let (claimed_before, claim_body) = client_effect_first_start_step_row(claim)
+  let reserved = { ..legacy, run: Some(dispatched), }
+  assert_true(
+    legacy_start(legacy, true, Some(dispatch)) is Err(InvalidOriginal),
+  )
+  assert_true(legacy_start(reserved, true, None) is Err(InvalidOriginal))
+  let claim = legacy_start(reserved, true, Some(dispatch)).unwrap()
+  let (claimed_before, legacy_claim_body) = client_effect_first_start_step_row(
+    claim,
+  )
   assert_eq((claimed_before.revision, claimed_before.body), (1L, dispatch_body))
-  let (claimed, _, _) = decode_client_run_journal_row_with_observation_originals(
-    claim_body,
+  let (legacy_claimed, _, _) = decode_client_run_journal_row_with_observation_originals(
+    legacy_claim_body,
   ).unwrap()
-  assert_true(claimed.dispatch_reserved && claimed.physical_start_claimed)
-  assert_eq(claimed.effect_material_originals, row.effect_material_originals)
+  assert_true(
+    legacy_claimed.dispatch_reserved && legacy_claimed.physical_start_claimed,
+  )
+  assert_eq(
+    legacy_claimed.effect_material_originals,
+    row.effect_material_originals,
+  )
   assert_true(
     confirm_client_effect_first_start_step(
       claim,
-      inventory_row(key, claim_body, revision=2L),
+      inventory_row(key, legacy_claim_body, revision=2L),
     ),
   )
-  assert_true(start(reserved, true, Some(claim)) is Err(InvalidOriginal))
+  assert_true(legacy_start(reserved, true, Some(claim)) is Err(InvalidOriginal))
 
-  assert_eq(claimed.publication_binding, None)
+  assert_eq(legacy_claimed.publication_binding, None)
+  assert_eq(claimed.publication_binding, row.publication_binding)
   let binding = client_publication_store_binding_body(
-    "local",
-    "sha256:" + "b".repeat(64),
-    11UL,
-    22UL,
+    "local", store_authority, 11UL, 22UL,
   ).unwrap()
   let definition_cid = @publication.publication_contract_identity(definition)
   let cp_limits : @checkpoint.WireLimits = {
@@ -289,27 +636,156 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
     artifact,
     artifact.wire,
   ).unwrap()
-  let claimed_row = inventory_row(key, claim_body, revision=2L)
+  let claimed_row = inventory_row(key, legacy_claim_body, revision=2L)
   let waiting_step = prepare_client_effect_waiting_step(
     materials,
-    candidate,
+    legacy_candidate,
     claim,
     claimed_row,
     artifact,
     persisted,
-    ("local", "sha256:" + "b".repeat(64), 11UL, 22UL),
+    ("local", store_authority, 11UL, 22UL),
     at,
     true,
   ).unwrap()
+  let resume_binding : @checkpoint.ResumeBinding = {
+    authorization_context_cid: scope,
+    environment_binding_cid: prepared_client_effect_computation_environment_cid(
+      prepared,
+    ),
+  }
+  assert_true(
+    node_dispatch.prepare_effect_waiting(artifact, resume_binding, at)
+    is Err(ForeignOriginal),
+  )
+  let node_waiting = node_claim
+    .prepare_effect_waiting(artifact, resume_binding, at)
+    .unwrap()
+  let (checkpoint_cid, checkpoint_id, state) = node_waiting.receipt()
+  assert_eq(checkpoint_cid, artifact.checkpoint_cid)
+  assert_eq(checkpoint_id, artifact.checkpoint.checkpoint_id)
+  assert_eq(
+    state.wire,
+    client_effect_review_checkpoint_waiting_state(
+      artifact,
+      artifact.wire,
+      at,
+      client_effect_allowed_run_result_names(allowed),
+      cp_limits,
+    ).unwrap(),
+  )
+  assert_eq(
+    (node_waiting.before.key, node_waiting.before.revision),
+    (waiting_step.before.key, waiting_step.before.revision),
+  )
+  assert_eq(node_waiting.before.body, claim_body)
+  assert_eq(waiting_step.before.body, legacy_claim_body)
+  assert_eq(node_waiting.body, waiting_step.body)
+  assert_eq(
+    (node_waiting.witness.key, node_waiting.witness.body),
+    (waiting_step.witness.key, waiting_step.witness.body),
+  )
+  assert_eq(
+    (node_waiting.locator.key, node_waiting.locator.body),
+    (waiting_step.locator.key, waiting_step.locator.body),
+  )
+  assert_true(node_waiting.pending.target == waiting_step.pending.target)
+  assert_eq(node_waiting.pending.body, waiting_step.pending.body)
+  let configured : @checkpoint.ResumeBinding = {
+    ..resume_binding,
+    environment_binding_cid: "sha256:" + "6".repeat(64),
+  }
+  assert_true(
+    node_claim.prepare_effect_waiting(
+      artifact,
+      { ..configured, authorization_context_cid: "sha256:" + "5".repeat(64), },
+      at,
+    )
+    is Err(Waiting(InvalidMaterial)),
+  )
+  let bound = node_claim
+    .prepare_effect_waiting(artifact, configured, at)
+    .unwrap()
+  let (bound_run, _, _) = decode_client_run_journal_row_with_observation_originals(
+    bound.body,
+  ).unwrap()
+  let checkpoint = decode_client_checkpoint_journal_row(
+    bound_run.checkpoint.unwrap(),
+    definition,
+    cp_limits,
+  ).unwrap()
+  assert_eq(checkpoint.binding, configured)
+  assert_eq(checkpoint.effect_authorization, None)
+  let partial_review = @checkpoint.seal_checkpoint(
+    {
+      ..artifact.checkpoint,
+      requirements: [EffectScopeApproved, PartialApplicationAccepted],
+    },
+    cp_limits,
+  ).unwrap()
+  assert_true(
+    node_claim.prepare_effect_waiting(partial_review, configured, at)
+    is Err(Checkpoint(UnsupportedReview)),
+  )
+  let gate : ClientEffectCheckpointAuthorization = {
+    authorities: [{ key_id: "review-key", reviewer_id: "reviewer", }],
+    decision_subject_cid: "sha256:" + "4".repeat(64),
+    requested_claims: [PartialApplicationAccepted],
+    configuration_cid: Some("sha256:" + "5".repeat(64)),
+  }
+  assert_true(
+    node_claim.prepare_effect_waiting(
+      artifact,
+      configured,
+      at,
+      effect_authorization=Some(gate),
+    )
+    is Err(Checkpoint(UnsupportedReview)),
+  )
+  let hosted = node_claim
+    .prepare_effect_waiting(
+      partial_review,
+      configured,
+      at,
+      effect_authorization=Some(gate),
+    )
+    .unwrap()
+  let (hosted_run, _, _) = decode_client_run_journal_row_with_observation_originals(
+    hosted.body,
+  ).unwrap()
+  let hosted_checkpoint = decode_client_checkpoint_journal_row(
+    hosted_run.checkpoint.unwrap(),
+    definition,
+    cp_limits,
+  ).unwrap()
+  assert_eq(
+    hosted_checkpoint.artifact.checkpoint_cid,
+    partial_review.checkpoint_cid,
+  )
+  assert_eq(hosted_checkpoint.effect_authorization, Some(gate))
   assert_true(
     prepare_client_effect_waiting_step(
       materials,
-      candidate,
+      legacy_candidate,
+      claim,
+      claimed_row,
+      artifact,
+      persisted,
+      ("foreign", store_authority, 11UL, 22UL),
+      at,
+      true,
+    )
+    is Err(ForeignOriginal),
+  )
+  assert_true(
+    prepare_client_effect_waiting_step(
+      materials,
+      legacy_candidate,
       claim,
       { ..claimed_row, revision: 3L, },
       artifact,
       persisted,
-      ("local", "sha256:" + "b".repeat(64), 11UL, 22UL),
+      ("local", store_authority, 11UL, 22UL),
       at,
       true,
     )
@@ -357,14 +833,13 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
       "custody",
     )
   }
-  assert_true(
-    observe_unsupported(early_rows).unwrap().support()
-    is Some(SavedEffectOwnerRequired),
-  )
-  assert_true(
-    observe_unsupported(actual_rows).unwrap().support()
-    is Some(SavedCheckpointOwnerRequired),
-  )
+  let before_waiting = observe_unsupported(early_rows).unwrap()
+  assert_true(before_waiting.support() is Some(SavedEffectOwnerRequired))
+  assert_false(before_waiting.can_attach())
+  assert_true(before_waiting.checkpoint_status() is Ok(None))
+  let saved_waiting = observe_unsupported(actual_rows).unwrap()
+  assert_true(saved_waiting.support() is Some(SavedCheckpointOwnerRequired))
+  assert_true(saved_waiting.can_attach())
   let (before_decision, policy, observation) = decode_client_run_journal_row_with_observation_originals(
     waiting.body,
   ).unwrap()
@@ -390,7 +865,7 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
     changed[2] = ("client_runs", { ..waiting, body, })
     assert_true(observe_unsupported(changed) is Err("custody"))
   }
-  fn observe(rows, store, fund) {
+  fn observe(rows, store, fund, expected : @checkpoint.ResumeBinding?) {
     read_client_waiting_effect_original(
       "local",
       scope,
@@ -404,9 +879,269 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
       },
       "custody",
       fund,
+      resume_binding=expected,
     )
   }
-  let view = observe(actual_rows, binding, (_, _, _) => Ok(())).unwrap()
+  let view = observe(actual_rows, binding, (_, _, _) => Ok(()), None).unwrap()
+  assert_eq(
+    saved_waiting.checkpoint_status(),
+    Ok(Some(view.status_wire().unwrap())),
+  )
+  let configured_rows = actual_rows.copy()
+  configured_rows[2] = ("client_runs", { ..waiting, body: bound.body, })
+  configured_rows[3] = ("client_effect_custody", bound.witness)
+  assert_true(
+    observe(configured_rows, binding, (_, _, _) => Ok(()), Some(configured))
+    is Ok(_),
+  )
+  assert_true(
+    observe(configured_rows, binding, (_, _, _) => Ok(()), Some(resume_binding))
+    is Err("custody"),
+  )
+  let hosted_rows = actual_rows.copy()
+  hosted_rows[2] = ("client_runs", { ..waiting, body: hosted.body, })
+  hosted_rows[3] = ("client_effect_custody", hosted.witness)
+  hosted_rows[4] = ("client_checkpoint_id_index", hosted.locator)
+  let hosted_waiting = observe(
+    hosted_rows,
+    binding,
+    (_, _, _) => Ok(()),
+    Some(configured),
+  ).unwrap()
+  let resumed = @checkpoint.issue_lifecycle_run_state(
+      hosted_waiting.checkpoint.state.run_id,
+      @publication.Resuming,
+      at,
+      hosted_waiting.checkpoint.declared_results,
+      cp_limits,
+    )
+    .bind(wire => @checkpoint.admit_run_state_wire(wire, cp_limits))
+    .unwrap()
+  let active : ClientEffectClosedOriginal = {
+    request: hosted_waiting.run.request,
+    current: Some((waiting, (hosted_waiting.run, policy, observation))),
+    checkpoint: {
+      ..hosted_waiting.checkpoint,
+      state: resumed,
+      resume_intent_id: Some("original-intent"),
+      resume_intent: Some({
+        state: @checkpoint.ResumeClaimed,
+        generation: 2L,
+        claimant: "current-owner",
+        lease_expires_ms: 2000L,
+      }),
+    },
+    approval: None,
+    companion: true,
+  }
+  let previous : @checkpoint.ResumeClaim = {
+    claimant: "old-owner",
+    generation: 1L,
+  }
+  let current : @checkpoint.ResumeClaim = {
+    claimant: "current-owner",
+    generation: 2L,
+  }
+  assert_false(active.owns_resume_claim("original-intent", previous))
+  assert_false(active.owns_resume_claim("another-intent", current))
+  assert_true(active.owns_resume_claim("original-intent", current))
+  let mut reserved = 0
+  for (claim, now) in [(previous, 1999L), (current, 2000L)] {
+    assert_true(
+      active.prepare_unsent_refusal(
+        definition_cid,
+        "original-intent",
+        claim,
+        now,
+        (_, _, _) => {
+          reserved += 1
+          Ok(())
+        },
+      )
+      is Err(ResumeFenceStale),
+    )
+  }
+  assert_eq(reserved, 0)
+  let proof = first_effect_fixture_rejection_proof(
+    partial_review, definition_cid, "reviewer", at, cp_limits,
+  )
+  let signature = "A".repeat(86) + "=="
+  for key in ["review-key", "other-installed-key"] {
+    let signed = @checkpoint.seal_prepared_resolution_proof(
+      proof, key, signature,
+    ).unwrap()
+    let selected : ClientEffectResolutionReviewer = {
+      registration: { key_id: key, reviewer_id: "reviewer", },
+      policy_cid: gate.configuration_cid.unwrap(),
+    }
+    let mut reads = 0
+    fn prepare(
+      original : ClientEffectCheckpointOriginal,
+      cid : String,
+    ) -> Result[
+      ClientEffectResolutionProofChallenge,
+      ClientEffectResolutionOriginalIssue,
+    ] {
+      prepare_client_configured_effect_resolution(
+        cid,
+        signed,
+        None,
+        at,
+        () => true,
+        cp_limits,
+        (_, _, _) => true,
+        (_, _) => Some(selected),
+        id => {
+          guard id == partial_review.checkpoint.checkpoint_id else {
+            return Err(ClientEffectResolutionOriginalIssue::InvalidOriginal)
+          }
+          reads += 1
+          Ok(original)
+        },
+        issue => issue,
+      )
+    }
+    let candidate = prepare(
+      PendingEffect(hosted_waiting),
+      partial_review.checkpoint_cid,
+    )
+    assert_eq(reads, 1)
+    if key == "review-key" {
+      assert_true(
+        prepare(PendingEffect(view), partial_review.checkpoint_cid)
+        is Err(InvalidOriginal),
+      )
+      assert_true(
+        prepare(PendingEffect(hosted_waiting), artifact.checkpoint_cid)
+        is Err(Resolution(CheckpointBindingMismatch("checkpoint_cid"))),
+      )
+      assert_eq(reads, 2)
+      let challenge = candidate.unwrap()
+      assert_eq(
+        challenge.proofs(),
+        ("reviewer", (key, proof.preimage(), signature), None),
+      )
+      let verified = challenge
+        .verified(() => true, (reviewer_key, cid, provided) => {
+          reviewer_key == key &&
+          cid == proof.preimage() &&
+          provided == signature
+        })
+        .unwrap()
+      let previous = @checkpoint.admit_checkpoint_resolution(
+        partial_review,
+        signed,
+        None,
+        {
+          key_id: key,
+          reviewer_id: "reviewer",
+          expected_authority_scope_cid: scope,
+          authority_context_cid: configured.authorization_context_cid,
+          policy_cid: gate.configuration_cid.unwrap(),
+          proof_preimage: proof.preimage(),
+        },
+        gate.authorities,
+        at,
+        cp_limits,
+      ).unwrap()
+      assert_eq(verified.attestation_preimage(), previous.attestation_preimage)
+      let pending = hosted.write_plan().mutations[3]
+      let retiring = verified.configured_pending_order().unwrap()
+      assert_eq(retiring.namespace_name, pending.target.namespace_name)
+      assert_eq(retiring.row.key, pending.target.key)
+      assert_eq(retiring.row.body, pending.body)
+      let (answer, plan) = verified
+        .prepare_configured_journal_decision(
+          "host-key",
+          signature,
+          at,
+          cp_limits,
+          _ => Ok(()),
+          (_, _, _) => Ok(()),
+        )
+        .unwrap()
+      guard answer is AnswerDecision(decision) else {
+        fail("expected signed decision")
+      }
+      assert_eq(plan.guards.length(), 4)
+      assert_eq(plan.mutations.length(), 1)
+      assert_eq(plan.mutations[0].expected_revision, Some(3L))
+      assert_eq(plan.mutations[0].body, decision.rows().1)
+      assert_eq(decision.verified.resolution_cid, previous.resolution_cid)
+      assert_eq(decision.state.status, @publication.Cancelled)
+      let closed_rows = hosted_rows.copy()
+      closed_rows[2] = (
+        "client_runs",
+        { ..waiting, revision: 4L, body: plan.mutations[0].body, },
+      )
+      let saved_closed = observe_unsupported(closed_rows).unwrap()
+      assert_true(saved_closed.can_attach())
+      assert_eq(
+        saved_closed.checkpoint_status(),
+        Ok(Some(checkpoint_journal_status_wire(decision.state, 4L).unwrap())),
+      )
+      let closed = read_client_effect_checkpoint_original(
+          "local",
+          scope,
+          binding,
+          hosted.locator,
+          (table, key) => {
+            if table == "client_runs" && key == waiting.key {
+              Ok(Some({ key, revision: 4L, body: plan.mutations[0].body, }))
+            } else {
+              inventory_read(hosted_rows, table, key)
+            }
+          },
+          row => {
+            decode_client_run_journal_row_with_observation_originals(row.body)
+            .map(decoded => (decoded.0, decoded.1, decoded.2, false))
+            .map_err(_ => "decode")
+          },
+          "custody",
+          (_, _, _) => Ok(()),
+          ExactResumeBinding(configured),
+        )
+        .unwrap()
+        .unwrap()
+      let repeated = prepare(closed, partial_review.checkpoint_cid)
+        .unwrap()
+        .verified(() => true, (_, _, proof_signature) => {
+          proof_signature == signature
+        })
+        .unwrap()
+      assert_true(
+        repeated.closed_answer()
+        is Some(RepeatAnswer(@checkpoint.Rejected, _, cid)) &&
+        cid == previous.resolution_cid,
+      )
+      let (answer, plan) = verified
+        .prepare_configured_journal_decision(
+          "host-key",
+          signature,
+          partial_review.checkpoint.expires_at,
+          cp_limits,
+          _ => Ok(()),
+          (_, _, _) => Ok(()),
+        )
+        .unwrap()
+      assert_true(answer is CloseExpiredCheckpoint)
+      let record = decode_client_run_journal_row_with_observation_originals(
+          plan.mutations[0].body,
+        ).unwrap().0
+      let closure = decode_client_checkpoint_journal_row(
+        record.checkpoint.unwrap(),
+        definition,
+        cp_limits,
+      ).unwrap()
+      assert_true(
+        closure.verified_wire is None && closure.resume_intent is None,
+      )
+      assert_eq(closure.state.status, @publication.Cancelled)
+      assert_eq(closure.updated_at, partial_review.checkpoint.expires_at)
+    } else {
+      assert_true(candidate is Err(Resolution(AuthorityNotPermitted)))
+    }
+  }
   assert_eq(view.checkpoint.artifact.wire, artifact.wire)
   let summary = @encode.writer(8192, 50, 4)
   assert_true(view.write_summary(summary))
@@ -427,12 +1162,91 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
     until +
     "\",\"humanSummary\":\"Original Effect\"}",
   )
+  let change = waiting_step.write_plan()
+  assert_eq(change.guards[0].row.body, claimed_row.body)
+  assert_eq(change.mutations.length(), 4)
+  let pending = change.mutations[3]
+  let exact_cursor = at + "|" + artifact.checkpoint_cid
+  let prefix_cursor = at[0:at.length() - 1].to_owned() +
+    "|" +
+    artifact.checkpoint_cid
+  assert_eq(
+    pending.target.key,
+    client_checkpoint_pending_page(scope, exact_cursor, 1).unwrap().after_key,
+  )
   assert_true(
-    observe(actual_rows, binding + "foreign", (_, _, _) => Ok(()))
+    client_checkpoint_pending_page(scope, prefix_cursor, 1).unwrap().after_key <
+    pending.target.key,
+  )
+  let indexed : ClientCheckpointPendingRow = {
+    order: inventory_row(pending.target.key, pending.body),
+    originals: FixedArray::from_array(
+      actual_rows.map(pair => {
+        let exact : ClientJournalPhysicalExactRow = {
+          namespace_name: pair.0,
+          row: pair.1,
+        }
+        exact
+      }),
+    ),
+  }
+  let page = client_checkpoint_pending_page(scope, "", 1).unwrap()
+  let listing = @encode.writer(8192, 54, 8)
+  let reads : Array[String] = []
+  page
+  .write(
+    listing,
+    [indexed],
+    _ => {
+      read_client_waiting_effect_checkpoint_locator(
+        "local",
+        scope,
+        binding,
+        cp_location,
+        (table, key) => {
+          reads.push(table)
+          Ok(indexed.read(table, key))
+        },
+        row => {
+          decode_client_run_journal_row_with_observation_originals(row.body)
+          .map(decoded => decoded.0)
+          .map_err(_ => "decode")
+        },
+        "custody",
+        (_, _, _) => Ok(()),
+      ).bind(original => {
+        match original.pending_page_original(at) {
+          Some(admitted) => Ok(admitted)
+          None => Err("expired")
+        }
+      })
+    },
+    "custody",
+  )
+  .unwrap()
+  assert_eq(@encode.finish(listing), "{\"items\":[" + body + "]}")
+  assert_eq(reads, [
+    "client_runs", "client_run_reference_index", "client_submitted_intents", "client_effect_custody",
+  ])
+  assert_true(view.pending_page_original(until) is None)
+  let expired_listing = @encode.writer(8192, 54, 8)
+  page
+  .write(
+    expired_listing,
+    [indexed],
+    _ => Ok(view.pending_index_original().unwrap()),
+    "custody",
+    observed_at=Some(until),
+  )
+  .unwrap()
+  assert_eq(@encode.finish(expired_listing), "{\"items\":[]}")
+  assert_true(
+    observe(actual_rows, binding + "foreign", (_, _, _) => Ok(()), None)
     is Err("custody"),
   )
   assert_true(
-    observe(actual_rows, binding, (_, _, _) => Err("budget")) is Err("budget"),
+    observe(actual_rows, binding, (_, _, _) => Err("budget"), None)
+    is Err("budget"),
   )
   for
     (table, original) in [
@@ -447,9 +1261,30 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
       }
     })
     assert_true(
-      observe(changed, binding, (_, _, _) => Ok(())) is Err("custody"),
+      observe(changed, binding, (_, _, _) => Ok(()), None) is Err("custody"),
     )
   }
+  // The earlier revision-only replacement was rejected above. A new waiting
+  // position carries the actual successor revision in the same ID locator.
+  let next_revision = 7L
+  let next_locator = client_checkpoint_locator_body(
+    view.run.request,
+    artifact,
+    next_revision,
+  ).unwrap()
+  let later = actual_rows.map(pair => {
+    let (table, row) = pair
+    match table {
+      "client_runs" => (table, { ..row, revision: next_revision, })
+      "client_checkpoint_id_index" => (table, { ..row, body: next_locator, })
+      _ => pair
+    }
+  })
+  let later_waiting = observe(later, binding, (_, _, _) => Ok(()), None).unwrap()
+  assert_eq(
+    client_saved_submission_run_row(later_waiting.submission).unwrap().revision,
+    next_revision,
+  )
   let decided_at = @values.epoch_milliseconds_timestamp((now + 1).to_int64()).unwrap()
   let resolution = reject_first_effect_fixture(
     artifact, definition_cid, scope, decided_at, cp_limits,
@@ -509,8 +1344,34 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
   assert_true(inspection.checkpoint is Some(entries) && entries.is_empty())
   assert_true(state.contains("\"status\":\"cancelled\""))
   assert_true(state.contains("\"revision\":4"))
+  let successor = decode_client_checkpoint_journal_row(
+    checkpoint, definition, cp_limits,
+  ).unwrap()
+  let (later_before, later_body) = later_waiting
+    .rewrite_checkpoint(successor, None, None)
+    .unwrap()
+  assert_eq(later_before.revision, next_revision)
+  let later_decided = {
+    ..decided,
+    revision: next_revision + 1L,
+    body: later_body,
+  }
+  let later_decided_rows = later.map(pair => {
+    if pair.0 == "client_runs" {
+      (pair.0, later_decided)
+    } else {
+      pair
+    }
+  })
+  let (_, later_state) = observe_decision(
+    later_decided,
+    later_decided_rows,
+    binding,
+    (_, _, _) => Ok(()),
+  ).unwrap()
+  assert_true(later_state.contains("\"revision\":8"))
   assert_true(
-    observe(decided_rows, binding, (_, _, _) => Ok(())) is Err("custody"),
+    observe(decided_rows, binding, (_, _, _) => Ok(()), None) is Err("custody"),
   )
   assert_true(
     observe_decision(waiting, actual_rows, binding, (_, _, _) => Ok(()))
@@ -557,6 +1418,39 @@ fn reject_first_effect_fixture(
   let actor = "fixture-reviewer"
   let key = "fixture-reviewer-key"
   let signature = "A".repeat(86) + "=="
+  let proof = first_effect_fixture_rejection_proof(
+    artifact, definition_cid, actor, at, limits,
+  )
+  let signed = @checkpoint.seal_prepared_resolution_proof(proof, key, signature).unwrap()
+  let admitted = @checkpoint.admit_checkpoint_resolution(
+    artifact,
+    signed,
+    None,
+    {
+      key_id: key,
+      reviewer_id: actor,
+      expected_authority_scope_cid: scope,
+      authority_context_cid: scope,
+      policy_cid: "sha256:" + "5".repeat(64),
+      proof_preimage: proof.preimage(),
+    },
+    [{ key_id: key, reviewer_id: actor, }],
+    at,
+    limits,
+  ).unwrap()
+  @checkpoint.seal_verified_resolution(
+    admitted, "fixture-host-key", signature, limits,
+  ).unwrap()
+}
+
+///|
+fn first_effect_fixture_rejection_proof(
+  artifact : @checkpoint.SealedCheckpoint,
+  definition_cid : String,
+  actor : String,
+  at : String,
+  limits : @checkpoint.WireLimits,
+) -> @checkpoint.PreparedResolutionProof {
   let unsigned = try {
     let writer = @encode.writer(4096, 64, 8)
     @encode.begin_object(writer)
@@ -582,27 +1476,7 @@ fn reject_first_effect_fixture(
   } catch {
     _ => panic()
   }
-  let proof = @checkpoint.prepare_resolution_proof(artifact, unsigned, limits).unwrap()
-  let signed = @checkpoint.seal_prepared_resolution_proof(proof, key, signature).unwrap()
-  let admitted = @checkpoint.admit_checkpoint_resolution(
-    artifact,
-    signed,
-    None,
-    {
-      key_id: key,
-      reviewer_id: actor,
-      expected_authority_scope_cid: scope,
-      authority_context_cid: scope,
-      policy_cid: "sha256:" + "5".repeat(64),
-      proof_preimage: proof.preimage(),
-    },
-    [{ key_id: key, reviewer_id: actor, }],
-    at,
-    limits,
-  ).unwrap()
-  @checkpoint.seal_verified_resolution(
-    admitted, "fixture-host-key", signature, limits,
-  ).unwrap()
+  @checkpoint.prepare_resolution_proof(artifact, unsigned, limits).unwrap()
 }
 
 ///|
@@ -615,5 +1489,186 @@ fn mutate_first_effect_row_body(body : Bytes) -> Bytes {
         body[index]
       }
     }),
+  )
+}
+
+///|
+fn verify_effect_capture_publication_boundary(
+  claim : ClientLocalNodeValuesStartStep,
+  reservation : ClientLocalNodeValuesStartStep,
+  authority : String,
+  device : UInt64,
+  inode : UInt64,
+  at : String,
+) -> Unit raise {
+  let account = local_scope_test_account()
+  let installation = select_client_local_journal_installation(
+    account,
+    initialization_fixture_account(),
+    b"{\"files\":[],\"managed_root\":null,\"version\":\"actql-native-local-configuration-selection/0.1\"}",
+    initialization_fixture_physical(),
+    initialization_fixture_body(),
+  ).unwrap()
+  let store = select_client_local_publication_store(
+    installation,
+    "local",
+    authority,
+    authority,
+    {
+      installation_root: (1UL, 2UL),
+      managed_root: (7UL, 8UL),
+      database: (device, inode),
+    },
+  ).unwrap()
+  let run = @publication.publication_contract_identity(claim.pending.definition)
+  let scope = client_request_authority_scope_cid(claim.pending.request)
+  let policy = client_local_node_values_publication_policy_cid()
+  let request = @publication.seal_publication_contract(
+    "publication_request",
+    (
+      $|{"namespace_id":"local","authority_scope_cid":"\{scope}","run_definition_cid":"\{run}","inventory":[{"result_definition_cid":"\{authority}","result_name":"main"}],"publication_policy_cid":"\{policy}","publication_target_cid":"\{authority}","requested_at":"\{at}","version":"actql-publication-request/0.1"}
+    ),
+    4096,
+    128,
+    16,
+  ).unwrap()
+  let attempt = @publication.issue_publication_attempt(
+    request,
+    claim.pending.definition,
+    "effect-capture",
+    authority,
+    None,
+    at,
+    4096,
+    128,
+    16,
+  ).unwrap()
+  let request_cid = @publication.publication_contract_identity(request)
+  let attempt_cid = @publication.publication_contract_identity(attempt)
+  let index = @publication.seal_publication_contract(
+    "public_index_entry",
+    (
+      $|{"namespace_id":"local","authority_scope_cid":"\{scope}","run_definition_cid":"\{run}","publication_request_cid":"\{request_cid}","publication_attempt_cid":"\{attempt_cid}","invocation_cid":"\{authority}","result_manifest_cid":"\{authority}","run_receipt_cid":"\{authority}","captured_run_cid":"\{authority}","durable_result_binding_cids":["\{authority}"],"committed_at":"\{at}","version":"actql-public-index-entry/0.1"}
+    ),
+    4096,
+    128,
+    16,
+  ).unwrap()
+  let visits = []
+  let install = (step : ClientLocalNodeValuesStartStep) => {
+    step.install_effect_capture_publisher(
+      store,
+      request,
+      attempt,
+      "operator",
+      "local-files",
+      () => Some(account),
+      () => true,
+      fact => {
+        visits.push(fact.stage)
+        true
+      },
+    )
+  }
+  assert_true(install(reservation) is Err(ForeignRequest))
+  let writer = install(claim).unwrap()
+  assert_true(writer.check(request, attempt, authority, Request, None) is Ok(_))
+  assert_true(
+    writer.check(request, attempt, authority, Commit, Some(index))
+    is Err(AccessDenied),
+  )
+  assert_true(
+    writer.check(request, attempt, authority, ReturnCommitted, Some(index))
+    is Err(AccessDenied),
+  )
+  assert_eq(visits, ["request"])
+}
+
+///|
+test "waiting Effect quotes the whole Prepared cohort within the Run limit" {
+  let request = journal_encoding_original().request
+  let scope = client_request_logical_scope(request)
+  let scope_cid = client_request_scope_cid(request)
+  fn cid(digit : String) {
+    "sha256:" + digit.repeat(64)
+  }
+  let preview = cid("1")
+  let claims : FixedArray[ClientEffectDispatchClaim] = FixedArray::makei(
+    CLIENT_EFFECT_DISPATCH_RUN_ROWS + 1,
+    index => {
+      let correlation = "\"" + index.to_string() + "\""
+      let key = @effect.prepare_effect_dispatch_key(
+        scope, preview, correlation, 128, 16, 4,
+      ).unwrap()
+      let locator = @effect.prepare_logical_item_locator(
+        scope, "program", "unit", "save", correlation, 64, 128, 16, 4,
+      ).unwrap()
+      let basis = @effect.prepare_effect_ledger_basis(
+        scope,
+        locator,
+        key,
+        cid("2"),
+        cid("3"),
+        cid("4"),
+        cid("5"),
+        cid("6"),
+        "unavailable",
+        cid("7"),
+        cid("8"),
+      ).unwrap()
+      { locator, key, basis, }
+    },
+  )
+  let quoted : Array[Int32] = []
+  let fund = Some((bytes, _, _, held) => {
+    if held != 0 {
+      return Err(ClientJournalEncodingIssue::CapacityExceeded)
+    }
+    quoted.push(bytes)
+    Ok(())
+  })
+  assert_true(
+    prepare_waiting_effect_entries(scope_cid, preview, claims, fund)
+    is Err(Encoding(CapacityExceeded)),
+  )
+  assert_true(
+    prepare_waiting_effect_entries(
+      scope_cid,
+      preview,
+      [claims[0], claims[0]],
+      fund,
+    )
+    is Err(ForeignOriginal),
+  )
+  let bounded = FixedArray::makei(CLIENT_EFFECT_DISPATCH_RUN_ROWS, index => {
+    claims[index]
+  })
+  assert_true(
+    prepare_waiting_effect_entries(scope_cid, "another-preview", bounded, fund)
+    is Err(ForeignOriginal),
+  )
+  assert_eq(quoted, [])
+  let (entries, extent) = prepare_waiting_effect_entries(
+    scope_cid, preview, bounded, fund,
+  ).unwrap()
+  assert_eq(entries.length(), CLIENT_EFFECT_DISPATCH_RUN_ROWS)
+  assert_eq(quoted, [extent])
+  assert_eq(
+    extent,
+    entries
+    .iter()
+    .fold(init=0, (total, entry) => {
+      total + @utf8.encode(entry.wire).length() + 3 * 71 + 2
+    }),
+  )
+  assert_true(entries.all(entry => entry.state is @effect.Prepared))
+  assert_true(
+    prepare_waiting_effect_entries(
+      scope_cid,
+      preview,
+      bounded,
+      Some((_, _, _, _) => Err(CapacityExceeded)),
+    )
+    is Err(Encoding(CapacityExceeded)),
   )
 }

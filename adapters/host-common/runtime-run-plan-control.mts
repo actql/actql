@@ -11,6 +11,8 @@ type ControlHistoryJournal = Readonly<{
   controlHistoryDefinitionLimit: number;
 }>;
 type PlanWires = Readonly<{compiledPlanWire: string; planViewWire: string}>;
+export type SavedRunPlanOriginal = Readonly<{definitionWire: string; programDefinitionCid: string;
+  admissionEvidenceWire?: string; compiledPlanWire?: string; planViewWire?: string}>;
 type PlanEvidence = Readonly<{prepared: unknown; authorization: unknown}>;
 type CompiledPlan = Readonly<{
   compiledPlan: Readonly<{wire: string}>;
@@ -60,6 +62,10 @@ type CommonRunPlanBindings = Readonly<{
   clientProgramCheckCompiledRunDefinition(compiled: unknown, definition: unknown): boolean;
   clientProgramCheckSavedRunPlanBinding(plan: unknown, definition: unknown, viewPlanCid: string,
     programCid: string, readMap: () => unknown, maxBytes: number, maxNodes: number, maxDepth: number): unknown;
+  clientProgramSameSavedRunPlanOriginal(definition: string, admission: string | undefined, program: string,
+    compiledPlan: string | undefined, planView: string | undefined, currentDefinition: string,
+    currentAdmission: string | undefined, currentProgram: string, currentCompiledPlan: string | undefined,
+    currentPlanView: string | undefined): boolean;
   clientProgramCompiledRunMatches(value: unknown, prepared: unknown): boolean;
   clientProgramCompiledRunStaticPlanView(compiled: unknown, original: unknown, maxBytes: number,
     maxNodes: number, maxDepth: number): unknown;
@@ -305,6 +311,11 @@ export function createRunPlanControls(moon: CommonRunPlanBindings, {
       if (explanation?.dispatchReady !== true || explanation.returning ||
           explanation.scope === undefined || typeof observeOriginalDispatchFailure !== 'function') return undefined;
       return checked(Reflect.apply(observeOriginalDispatchFailure, moon, [explanation.scope, host]));
+    },
+    sameStoredRunPlanOriginal(original: SavedRunPlanOriginal, current: SavedRunPlanOriginal) {
+      return moon.clientProgramSameSavedRunPlanOriginal(original.definitionWire, original.admissionEvidenceWire,
+        original.programDefinitionCid, original.compiledPlanWire, original.planViewWire, current.definitionWire,
+        current.admissionEvidenceWire, current.programDefinitionCid, current.compiledPlanWire, current.planViewWire);
     },
     readStoredRunPlanOriginal(original: PlanWires, definition: Contract, programCid: string, limits: Limits) {
       const run = token(definition);

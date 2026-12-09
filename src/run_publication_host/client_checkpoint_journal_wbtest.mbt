@@ -117,8 +117,256 @@ fn checkpoint_journal_test_original() -> (
       settlement_only: false,
       effect_ledger: [],
       binding: checkpoint_journal_test_binding(),
+      effect_authorization: None,
     },
     definition,
+  )
+}
+
+///|
+async test "Effect reservation plans all 200 rows or leaves every row untouched" {
+  let (checkpoint, _) = checkpoint_journal_test_original()
+  let request = journal_encoding_original().request
+  let scope = client_request_logical_scope(request)
+  let preview = checkpoint.artifact.checkpoint.required_artifact_cid
+  fn cid(digit : String) {
+    "sha256:" + digit.repeat(64)
+  }
+  fn claim(index : Int32) {
+    let correlation = "\"" + index.to_string() + "\""
+    let locator = @effect.prepare_logical_item_locator(
+      scope, "original-program", "original-node", "WriteOne", correlation, 64, 128,
+      16, 4,
+    ).unwrap()
+    let key = @effect.prepare_effect_dispatch_key(
+      scope, preview, correlation, 128, 16, 4,
+    ).unwrap()
+    let basis = @effect.prepare_effect_ledger_basis(
+      scope,
+      locator,
+      key,
+      cid("c"),
+      cid("d"),
+      cid("e"),
+      cid("f"),
+      cid("0"),
+      "unavailable",
+      cid("1"),
+      cid("2"),
+    ).unwrap()
+    ClientEffectDispatchClaim::{ locator, key, basis, }
+  }
+  let claims = FixedArray::makei(200, claim)
+  let limits = client_effect_ledger_wire_limits()
+  let prepared_entries = claims
+    .iter()
+    .map(item => {
+      @effect.issue_prepared_effect_ledger_entry(
+        item.basis,
+        limits.max_wire_bytes,
+        limits.max_nodes,
+        limits.max_depth,
+      ).unwrap()
+    })
+    .collect()
+  let prepared = { ..checkpoint, effect_ledger: prepared_entries, }
+  guard plan_prepared_effect_dispatch_batch(request, prepared, claims)
+    is Ok(AppendEffectDispatchBatch(entries, dispatching, actions)) else {
+    fail("all 200 existing Prepared rows must be admitted")
+  }
+  assert_eq(entries.length(), 200)
+  for index in 0..<claims.length() {
+    let dispatch = dispatching[index]
+    assert_true(actions[index] is @effect.ClaimPrepared)
+    assert_eq(dispatch.cid, entries[index].cid)
+    assert_eq(dispatch.logical_item_locator_cid, claims[index].locator.cid)
+  }
+  assert_true(
+    plan_prepared_effect_dispatch_batch(request, prepared, [
+      claims[0],
+      claims[0],
+    ])
+    is Err(InvalidEffectDispatch),
+  )
+  assert_true(
+    plan_prepared_effect_dispatch_batch(
+      request,
+      prepared,
+      FixedArray::makei(201, claim),
+    )
+    is Err(EffectDispatchCapacity),
+  )
+  // Once the first row's dispatch is committed, neither a second start of
+  // that row nor a start of a different Prepared row gains a send permit.
+  let committed_entries = prepared_entries.copy()
+  committed_entries.push(dispatching[0])
+  let committed = { ..checkpoint, effect_ledger: committed_entries, }
+  let mut sends = 0
+  let send : async (Unit) -> Result[Unit, @effect.EffectSendFailure[Unit]] noraise = _ => {
+    sends += 1
+    Ok(())
+  }
+  fn record(_ : Unit, _ : Unit) -> Result[Unit, ClientEffectRowDispatchIssue] {
+    Ok(())
+  }
+  let second = @effect.send_effect_once(
+    () => {
+      plan_prepared_effect_dispatch_batch(request, committed, [claims[0]]).map(plan => {
+        match plan {
+          AppendEffectDispatchBatch(_, _, _) => @effect.Acquired(())
+          RetainEffectDispatchBatch(actions) => @effect.Retained(actions)
+        }
+      })
+    },
+    send,
+    record,
+    record,
+    record,
+  )
+  assert_true(second is Err(EffectDispatchNeedsReconciliation))
+  assert_eq(sends, 0)
+  assert_true(
+    plan_prepared_effect_dispatch_batch(request, committed, [claims[1]])
+    is Err(EffectDispatchNeedsReconciliation),
+  )
+  assert_true(
+    plan_prepared_effect_dispatch_batch(request, checkpoint, [claims[0]])
+    is Err(InvalidEffectDispatch),
+  )
+  let completed = []
+  for index in 0..<claims.length() {
+    let prepared = prepared_entries[index]
+    let dispatch = dispatching[index]
+    let unknown = @effect.issue_next_effect_ledger_entry(
+      dispatch,
+      "unknown",
+      None,
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
+    ).unwrap()
+    let outcome = @effect.issue_next_effect_ledger_entry(
+      unknown,
+      "applied",
+      Some(cid("7")),
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
+    ).unwrap()
+    completed.push(prepared)
+    completed.push(dispatch)
+    completed.push(unknown)
+    completed.push(outcome)
+  }
+  assert_eq(completed.length(), 800)
+  let retained = { ..checkpoint, effect_ledger: completed, }
+  assert_true(
+    plan_prepared_effect_dispatch_batch(request, retained, [claims[0]])
+    is Ok(RetainEffectDispatchBatch([@effect.ReturnApplied])),
+  )
+  let body = client_checkpoint_journal_companion_row_body(retained).unwrap()
+  assert_true(@utf8.encode(body).length() < 131072)
+  assert_true(client_checkpoint_cursor(body, companion=true) is Some(_))
+  completed.push(completed[0])
+  assert_true(
+    client_checkpoint_journal_companion_row_body(retained)
+    is Err(InvalidMaterial),
+  )
+}
+
+///|
+test "one Checkpoint locator codec admits current and archived originals at their exact revisions" {
+  let (record, _) = checkpoint_journal_test_original()
+  let request = journal_encoding_original().request
+  let artifact = record.artifact
+  let key = client_checkpoint_locator_key(
+    client_request_authority_scope_cid(request),
+    artifact.checkpoint.checkpoint_id,
+  )
+  let active : ClientJournalPhysicalRow = {
+    key,
+    revision: 0L,
+    body: client_checkpoint_locator_body(request, artifact, 3L).unwrap(),
+  }
+  assert_true(
+    decode_client_checkpoint_locator(active)
+    is Ok(
+      {
+        checkpoint_cid,
+        waiting_revision: 3L,
+        state: ActiveCheckpointLocator,
+        ..
+      },
+    ) &&
+    checkpoint_cid == artifact.checkpoint_cid,
+  )
+  let archived_wire = "{\"previous\":\"承認\"}"
+  let closed : ClientJournalPhysicalRow = {
+    key,
+    revision: 1L,
+    body: encode_client_checkpoint_locator(
+      request,
+      artifact,
+      3L,
+      ArchivedCheckpointLocator(archived_wire),
+    ).unwrap(),
+  }
+  assert_true(
+    decode_client_checkpoint_locator(closed)
+    is Ok({ state: ArchivedCheckpointLocator(retained), .. }) &&
+    retained == archived_wire,
+  )
+  let legacy_body = @utf8.decode(active.body)
+    .replace_all(old="\"archived_checkpoint\":null,", new="")
+    .replace_all(old=",\"state\":\"current\"", new="")
+    .replace_all(old=",\"waiting_revision\":\"3\"", new="")
+  for
+    refused in [
+      { ..active, revision: 1L, },
+      { ..closed, revision: 0L, },
+      { ..closed, revision: 2L, },
+      { ..closed, key: key + "foreign", },
+      { ..active, body: @utf8.encode(legacy_body), },
+    ] {
+    assert_true(
+      decode_client_checkpoint_locator(refused) is Err(InvalidMaterial),
+    )
+  }
+}
+
+///|
+test "Checkpoint locator capacity counts stored UTF-8 and quoted characters" {
+  let request = journal_encoding_original().request
+  let artifact = checkpoint_journal_test_original().0.artifact
+  let envelope = encode_client_checkpoint_locator(
+    request,
+    artifact,
+    3L,
+    ArchivedCheckpointLocator(""),
+  ).unwrap()
+  let remaining = CLIENT_CHECKPOINT_LOCATOR_BYTES - envelope.length() - 2
+  let wire = "é".repeat(remaining / 2) + "x".repeat(remaining % 2) + "\""
+  assert_eq(
+    encode_client_checkpoint_locator(
+      request,
+      artifact,
+      3L,
+      ArchivedCheckpointLocator(wire),
+      fund=Some((_, _, _) => true),
+    )
+    .unwrap()
+    .length(),
+    CLIENT_CHECKPOINT_LOCATOR_BYTES,
+  )
+  assert_true(
+    encode_client_checkpoint_locator(
+      request,
+      artifact,
+      3L,
+      ArchivedCheckpointLocator(wire + "x"),
+      fund=Some((_, _, _) => true),
+    )
+    is Err(CheckpointLocatorCapacityExceeded),
   )
 }
 

@@ -157,6 +157,287 @@ fn checkpoint_reconciliation_project(
 }
 
 ///|
+test "Effect settlement retains the receipt and terminal head in the same original write" {
+  let fixture = checkpoint_reconciliation_fixture()
+  let (checkpoint, _) = checkpoint_journal_test_original()
+  let run = { ..journal_encoding_original(), definition: fixture.definition, }
+  let scope = client_request_logical_scope(run.request)
+  let limits = checkpoint_reconciliation_limits()
+  let semantic = admit_client_effect_review_checkpoint_preview(
+    fixture.checkpoint,
+    fixture.allowed,
+    fixture.definition,
+    fixture.checkpoint.wire,
+    fixture.preview_wire,
+    limits,
+  ).unwrap()
+  let preview_cid = fixture.checkpoint.checkpoint.required_artifact_cid
+  let correlation = @publication.effect_preview_row_correlation_wire(
+    semantic, 0, 0,
+  ).unwrap()
+  let key = @effect.prepare_effect_dispatch_key(
+    scope, preview_cid, correlation, 4096, 256, 16,
+  ).unwrap()
+  let (_, preview) = @publication.complete_effect_preview_dispatch_keys_with_identity(
+    fixture.preview_wire,
+    [[key.cid]],
+    @publication.publication_contract_identity(fixture.definition),
+    @publication.effect_preview_authoring_context_cid(semantic),
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  ).unwrap()
+  let locator = @effect.prepare_logical_item_locator(
+    scope, "original-program", "original-unit", "save", correlation, 512, 4096, 256,
+    16,
+  ).unwrap()
+  fn cid(digit : String) {
+    "sha256:" + digit.repeat(64)
+  }
+  let basis = @effect.prepare_effect_ledger_basis(
+    scope,
+    locator,
+    key,
+    cid("3"),
+    cid("4"),
+    cid("5"),
+    cid("6"),
+    cid("7"),
+    "unavailable",
+    cid("8"),
+    cid("9"),
+  ).unwrap()
+  let ledger_limits = client_effect_ledger_wire_limits()
+  let prepared = @effect.issue_prepared_effect_ledger_entry(
+    basis,
+    ledger_limits.max_wire_bytes,
+    ledger_limits.max_nodes,
+    ledger_limits.max_depth,
+  ).unwrap()
+  let checkpoint = {
+    ..checkpoint,
+    artifact: fixture.checkpoint,
+    effect_ledger: [prepared],
+  }
+  guard plan_prepared_effect_dispatch_batch(run.request, checkpoint, [
+      { locator, key, basis, },
+    ])
+    is Ok(AppendEffectDispatchBatch(_, [dispatch], _)) else {
+    fail("original dispatch must be reserved")
+  }
+  let checkpoint = { ..checkpoint, effect_ledger: [prepared, dispatch], }
+  let run = {
+    ..run,
+    dispatch_reserved: true,
+    physical_start_claimed: true,
+    checkpoint: Some(
+      client_checkpoint_journal_companion_row_body(checkpoint).unwrap(),
+    ),
+  }
+  let run_key = client_request_scope_cid(run.request)
+  let run_row = inventory_row(
+    run_key,
+    client_run_journal_row_body(run, checkpoint_companion=true).unwrap(),
+    revision=7L,
+  )
+  let original : ClientEffectClosedOriginal = {
+    request: run.request,
+    current: Some((run_row, (run, None, None))),
+    checkpoint,
+    companion: true,
+    approval: None,
+  }
+  let bytes = b"{}"
+  let use_cid = cid("a")
+  let response = @effect.prepare_effect_response_record_metadata(
+    use_cid, 200, bytes, 1024L,
+  ).unwrap()
+  let response_wire = response.wire()
+  let raw_key = client_effect_http_response_key(run_key, response)
+  let base = @utf8.decode(
+    client_effect_ledger_base_witness(run.request, run.definition, checkpoint).unwrap(),
+  )
+  let witness_suffix = client_effect_response_witness_fragment(
+    dispatch.cid,
+    @sha.hex(response_wire),
+  )
+  let records : Map[ClientJournalPhysicalKey, ClientJournalPhysicalRow] = Map([])
+  records[{ namespace_name: "client_runs", key: run_key, }] = run_row
+  records[{ namespace_name: "client_effect_custody", key: run_key, }] = inventory_row(
+    run_key,
+    @utf8.encode(base + witness_suffix),
+    revision=2L,
+  )
+  let metadata_key = {
+    namespace_name: "client_effect_response_meta",
+    key: dispatch.cid,
+  }
+  records[metadata_key] = inventory_row(dispatch.cid, response_wire)
+  records[{ namespace_name: "client_effect_response_bytes", key: raw_key, }] = inventory_row(
+    raw_key, bytes,
+  )
+  let outcome_wire = "{\"result\":{\"nested\":" +
+    "[".repeat(18) +
+    "0" +
+    "]".repeat(18) +
+    "},\"state\":\"applied\"}"
+  let receipt = @publication.issue_effect_row_outcome_receipt(
+    preview,
+    0,
+    0,
+    dispatch.cid,
+    use_cid,
+    bytes,
+    200,
+    outcome_wire,
+    1024,
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  ).unwrap()
+  let receipt_cid = @publication.publication_contract_identity(receipt)
+  let receipt_wire = @publication.publication_contract_json(receipt)
+  let outcome : ClientEffectDispatchOutcome = {
+    dispatch,
+    locator,
+    key,
+    member_index: 0,
+    row_index: 0,
+    outcome_wire,
+  }
+  let mut raw_reads = 0
+  fn read(table, key, _) {
+    if table == "client_effect_response_bytes" {
+      raw_reads += 1
+    }
+    Ok(records.get({ namespace_name: table, key, }))
+  }
+  let claims : FixedArray[FixedArray[ClientEffectDispatchClaim]] = [
+    [{ locator, key, basis, }],
+  ]
+  let saved : Result[_, ClientEffectDispatchWriteIssue[String]] = original.read_unsettled_responses(
+    claims, read,
+  )
+  guard saved is Ok([recovered]) else {
+    fail("the original response must be recoverable")
+  }
+  assert_eq(raw_reads, 1)
+  assert_eq(recovered.dispatch.cid, dispatch.cid)
+  assert_eq(recovered.member_index, 0)
+  assert_eq(recovered.row_index, 0)
+  assert_eq(recovered.response.body, bytes)
+  assert_true(
+    recovered.response.protocol is HttpOriginal(credential, 200) &&
+    credential == use_cid,
+  )
+  let custody_key = { namespace_name: "client_effect_custody", key: run_key, }
+  let custody = records[custody_key]
+  records[custody_key] = { ..custody, body: @utf8.encode(base), }
+  let missing_witness : Result[_, ClientEffectDispatchWriteIssue[String]] = original.read_unsettled_responses(
+    claims, read,
+  )
+  assert_true(missing_witness is Err(DispatchOriginalChanged))
+  records[custody_key] = custody
+  fn prepare(selected : ClientEffectClosedOriginal, use_id, body, outcome) {
+    let result : Result[_, ClientEffectDispatchWriteIssue[String]] = selected.prepare_dispatch_batch_outcomes(
+      preview,
+      [outcome],
+      use_id,
+      200,
+      body,
+      read,
+      (_, _, _) => Ok(()),
+    )
+    result
+  }
+  assert_true(
+    prepare(original, cid("b"), bytes, outcome) is Err(DispatchOriginalChanged),
+  )
+  assert_true(
+    prepare(original, use_cid, b"[]", outcome) is Err(DispatchOriginalChanged),
+  )
+  assert_true(
+    prepare(original, use_cid, bytes, { ..outcome, row_index: 1, })
+    is Err(DispatchOriginalChanged),
+  )
+  records.remove(metadata_key)
+  assert_true(
+    prepare(original, use_cid, bytes, outcome) is Err(DispatchOriginalChanged),
+  )
+  records[metadata_key] = inventory_row(dispatch.cid, response_wire)
+  raw_reads = 0
+  guard prepare(original, use_cid, bytes, outcome)
+    is Ok(([terminal], Some(plan))) else {
+    fail("original result must stage one terminal write")
+  }
+  assert_eq(raw_reads, 1)
+  assert_true(terminal.state is @effect.Applied)
+  assert_eq(terminal.outcome_receipt_cid, Some(receipt_cid))
+  assert_eq(plan.mutations.length(), 3)
+  guard plan.exact_replacement is Some(replacement) else {
+    fail("the same write must advance the original witness")
+  }
+  assert_eq(replacement.revision, 3L)
+  assert_eq(replacement.original.row.key, run_key)
+  for mutation in plan.mutations {
+    records[mutation.target] = inventory_row(
+      mutation.target.key,
+      mutation.body,
+      revision=mutation.successor_revision(),
+    )
+  }
+  records[{ namespace_name: "client_effect_custody", key: run_key, }] = inventory_row(
+    run_key,
+    replacement.body,
+    revision=replacement.revision,
+  )
+  let receipt_key : ClientJournalPhysicalKey = {
+    namespace_name: "client_effect_row_receipt",
+    key: receipt_cid,
+  }
+  assert_eq(records.get(receipt_key).unwrap().body, @utf8.encode(receipt_wire))
+  let advanced = records
+    .get({ namespace_name: "client_runs", key: run_key, })
+    .unwrap()
+  let next = { ..checkpoint, effect_ledger: [prepared, dispatch, terminal], }
+  let reopened = {
+    ..original,
+    current: Some((advanced, (run, None, None))),
+    checkpoint: next,
+  }
+  assert_true(
+    prepare(reopened, use_cid, bytes, outcome) is Ok(([same], None)) &&
+    same.cid == terminal.cid,
+  )
+  let claims : FixedArray[FixedArray[ClientEffectDispatchClaim]] = [
+    [{ locator, key, basis, }],
+  ]
+  raw_reads = 0
+  guard reopened.read_dispatch_receipt_set(preview, claims, read, (_, _, _) => {
+      Ok(())
+    })
+    is Ok(evidence) else {
+    fail("the original terminal write must substantiate the Effect Set")
+  }
+  assert_eq(evidence.members.length(), 1)
+  assert_eq(
+    @publication.effect_set_apply_receipt_disposition(evidence.outcomes),
+    0,
+  )
+  assert_eq(raw_reads, 1)
+  records.remove(receipt_key)
+  assert_true(
+    prepare(reopened, use_cid, bytes, outcome) is Err(DispatchOriginalChanged),
+  )
+  assert_true(
+    reopened.read_dispatch_receipt_set(preview, claims, read, (_, _, _) => {
+      Ok(())
+    })
+    is Err(DispatchOriginalChanged),
+  )
+}
+
+///|
 test "original Checkpoint Preview admits the same Run and original authoring data" {
   let f = checkpoint_reconciliation_fixture()
   let preview = admit_client_effect_review_checkpoint_preview(

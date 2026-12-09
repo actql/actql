@@ -227,7 +227,8 @@ fn[Plan, E] inspect_client_run_journal_inventory_with_index_funding(
   let mut cancellation_heads = 0
   let definitions : Map[String, Bool] = Map([])
   let checkpoint_scopes : Map[String, Bool] = Map([])
-  let responses : Map[String, Bool] = Map([])
+  let responses : Set[String] = Set([])
+  let response_bodies : Set[String] = Set([])
   let receipts : Map[String, Bool] = Map([])
   let task_chunks : Map[String, Bool] = Map([])
   while true {
@@ -290,11 +291,14 @@ fn[Plan, E] inspect_client_run_journal_inventory_with_index_funding(
         }
         let cid = @effect.effect_ledger_entry_cid(entry)
         match read("client_effect_response_meta", cid) {
-          Ok(Some(_)) => {
-            if responses.contains(cid) {
+          Ok(Some(metadata)) => {
+            guard !responses.contains(cid) &&
+              select_client_effect_response_body(row.key, cid, metadata.body)
+              is Some(body) else {
               return Err(custody_lost)
             }
-            responses[cid] = true
+            responses.insert(cid)
+            response_bodies.insert(body.key())
           }
           Ok(None) => ()
           Err(issue) => return Err(issue)
@@ -353,7 +357,11 @@ fn[Plan, E] inspect_client_run_journal_inventory_with_index_funding(
   }
   // No unattached response is adopted, including a pair left behind without
   // its original dispatch or Run. All expected pairs were authenticated above.
-  for table in ["client_effect_response_meta", "client_effect_response_bytes"] {
+  for
+    (table, originals) in [
+      ("client_effect_response_meta", responses),
+      ("client_effect_response_bytes", response_bodies),
+    ] {
     let mut cursor = ""
     let mut response_count = 0
     while true {
@@ -362,16 +370,16 @@ fn[Plan, E] inspect_client_run_journal_inventory_with_index_funding(
         Ok(None) => break
         Err(issue) => return Err(issue)
       }
-      if response_count >= responses.length() {
+      if response_count >= originals.length() {
         return Err(custody_lost)
       }
       response_count += 1
-      if !responses.contains(row.key) || row.revision != 0L {
+      if !originals.contains(row.key) || row.revision != 0L {
         return Err(custody_lost)
       }
       cursor = row.key
     }
-    if response_count != responses.length() {
+    if response_count != originals.length() {
       return Err(custody_lost)
     }
   }

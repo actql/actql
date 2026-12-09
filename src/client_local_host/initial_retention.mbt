@@ -120,6 +120,22 @@ fn reserve_program_retention_capacity(
 }
 
 ///|
+fn reserve_program_retention_wire(
+  owner : ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientProgram,
+  geometry : @encode.EncodingConstructionGeometry,
+) -> Result[Unit, ClientClosedValuesPreparationIssue] {
+  guard effect_unit_publication_capacity(
+      [("result_retention_policy", geometry)],
+      @publication_host.client_request_scope_cid(owner.request),
+    )
+    is Some(body) else {
+    return Err(Policy)
+  }
+  reserve_program_retention_capacity(owner, prepared, body)
+}
+
+///|
 /// Initial retention DATA on the SAME adopted Program body. No clock/profile,
 /// replacement admission, new owner or custody extension is selected here.
 pub fn issue_program_initial_retention(
@@ -179,14 +195,7 @@ pub fn issue_program_initial_retention(
   // final self-CID body. Borrow the checked original Request scope CID for
   // WIDTH only, including when an untrusted selected field is malformed.
   // This never substitutes the Request identity for the issued policy CID.
-  guard effect_unit_publication_capacity(
-      [("result_retention_policy", geometry)],
-      @publication_host.client_request_scope_cid(request),
-    )
-    is Some(body) else {
-    return Err(Policy)
-  }
-  match reserve_program_retention_capacity(owner, prepared, body) {
+  match reserve_program_retention_wire(owner, prepared, geometry) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -204,6 +213,64 @@ pub fn issue_program_initial_retention(
     return Err(ForeignOriginal)
   }
   issued.map_err(issue => PublicationRetention(issue))
+}
+
+///|
+/// Use the original Run's retention envelope and its checked Source policy.
+pub fn rebind_accepted_model_result_retention(
+  owner : ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+  first : @publication_host.ClientLocalNodeValuesFirstWrite,
+  policy : String,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[
+  @publication.PublicationContract,
+  ClientClosedValuesPreparationIssue,
+] {
+  if owner.source_free_opening {
+    return Err(WrongPhase)
+  }
+  guard physical_equal(owner.request, request) &&
+    first.model_source_retention(prepared, request, policy) is Some(original) else {
+    return Err(ForeignOriginal)
+  }
+  let holder = match initial_program_retention_body(owner, prepared) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  owner.source_free_opening = true
+  defer {
+    owner.source_free_opening = false
+  }
+  guard result_retention_rebind_control_capacity() is Some(control) else {
+    return Err(Policy)
+  }
+  reserve_program_retention_capacity(owner, prepared, control)
+  .bind(_ => {
+    @publication.result_retention_policy_construction_geometry(
+      original, policy, max_bytes, max_nodes, max_depth,
+    )
+    .map_err(issue => PublicationRetention(issue))
+    .bind(geometry => {
+      if geometry is Some(body) {
+        reserve_program_retention_wire(owner, prepared, body)
+      } else {
+        Ok(())
+      }
+    })
+  })
+  .bind(_ => {
+    guard initial_program_retention_body(owner, prepared) is Ok(current) &&
+      physical_equal(current, holder) else {
+      return Err(ForeignOriginal)
+    }
+    @publication.issue_result_retention_for_data_policy(
+      original, policy, max_bytes, max_nodes, max_depth,
+    ).map_err(issue => PublicationRetention(issue))
+  })
 }
 
 ///|

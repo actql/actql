@@ -137,6 +137,8 @@ export function bindNodeSubmissionEpochCustody(moon: unknown) {
 }
 
 type EpochIssuerRuntime = Readonly<{
+  clientSubmissionEpochIssueScopeProblem(scope: unknown, current: unknown): string | undefined;
+  clientNodeSubmissionEpochClockAccepts(now: number): boolean;
   clientPrepareNodeSubmissionEpochIssue(custody: object, scope: string, nonce: string,
     nowLow: number, nowHigh: number, ttl: number, revisionLow: number, revisionHigh: number): unknown;
 }>;
@@ -149,21 +151,22 @@ const epochIssue = (code: string) => Object.assign(new Error(code), {code});
 export function installNodeSubmissionEpochIssuer(moon: unknown, journal: Journal, issuer: Issuer) {
   const runtime = moon as EpochIssuerRuntime;
   if (typeof runtime?.clientPrepareNodeSubmissionEpochIssue !== 'function' ||
+      typeof runtime.clientSubmissionEpochIssueScopeProblem !== 'function' ||
+      typeof runtime.clientNodeSubmissionEpochClockAccepts !== 'function' ||
       typeof issuer?.fundBody !== 'function' || typeof issuer.submissionEpochNow !== 'function' ||
       !Number.isSafeInteger(issuer.submissionEpochTtlMs) || issuer.submissionEpochTtlMs < 1 ||
       issuer.submissionEpochTtlMs > maxEpochTtlMs) throw epochIssue('InvalidClientSubmissionEpochOperation');
   const {fundBody, submissionEpochNow, submissionEpochTtlMs} = issuer;
   return Object.freeze({
-    issueSubmissionEpoch({authorityScopeCid, currentAuthorization}: EpochScope): WireSubmissionEpoch {
-      if (currentAuthorization !== true) throw epochIssue('ClientSubmissionEpochUnauthorized');
-      if (typeof authorityScopeCid !== 'string' || !/^sha256:[0-9a-f]{64}$/u.test(authorityScopeCid)) {
-        throw epochIssue('InvalidClientSubmissionEpochOperation');
-      }
+    issueSubmissionEpoch({authorityScopeCid: scope, currentAuthorization}: EpochScope): WireSubmissionEpoch {
+      const scopeProblem = runtime.clientSubmissionEpochIssueScopeProblem(scope, currentAuthorization);
+      if (scopeProblem !== undefined) throw epochIssue(scopeProblem);
+      const authorityScopeCid = scope as string;
       // The returned token stays inside the original Write until COMMIT has
       // returned. A missing return never issues a second token or retries SQL.
       return journal.store.write(rows => journal.epoch.withOriginal(rows, fundBody, authority => {
         const now = submissionEpochNow();
-        if (!Number.isSafeInteger(now) || now < 0 || now > Number.MAX_SAFE_INTEGER - maxEpochTtlMs) {
+        if (typeof now !== 'number' || !runtime.clientNodeSubmissionEpochClockAccepts(now)) {
           throw epochIssue('ClientSubmissionEpochClockInvalid');
         }
         const epochNonce = randomBytes(32).toString('hex');

@@ -6,7 +6,7 @@ import {
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import {sourceFreePlanExecutionOwner, sourceFreePlanExplanation, sourceFreePlanOriginal, sourceFreeValuesAdmissionEvidence,
-  sourceFreeValuesPolicyOriginal, type sourceFreeValuesPlan}
+  sourceFreeValuesPolicyOriginal, type acquiredTaskRunAdmission, type sourceFreeValuesPlan}
   from './local-source-free-plan.mjs';
 import type {bindNodeSubmissionEpochCustody} from './client-submission-epoch-store.mjs';
 
@@ -40,6 +40,8 @@ export type NodeValuesPublicationBinding = Readonly<{[valuesPublicationBinding]:
 
 type Runtime = Readonly<{
   clientProgramDefinitionCid(prepared: object): string;
+  clientProgramAcquisitionCount(prepared: object): number;
+  clientProgramPublicationDataPolicyCid(prepared: object): string | undefined;
   clientSelectNodeValuesPublicationBinding(definition: object, namespaceId: string, authorityCid: string,
     deviceLow: number, deviceHigh: number, inodeLow: number, inodeHigh: number): unknown;
   clientAdmitNodeValuesOriginal(prepared: object, compiled: object, compilation: object | undefined,
@@ -47,13 +49,15 @@ type Runtime = Readonly<{
     runStartedAt: string, nowLow: number, nowHigh: number,
     withAuthority: (use: (custody: object, authenticate: Authenticate) => Result) => Result,
     read: ReadBody, fundDecode: FundDecode, current: () => boolean, inferMaterials?: object,
-    compiledPlanView?: string, terminalRun?: object): unknown;
+    compiledPlanView?: string, terminalRun?: object, capturedTaskOriginal?: object): unknown;
   clientPrepareNodeModelFirstWriteMaterials?(managed: object, prepared: object, request: object,
+    material: object, current: () => boolean): unknown;
+  clientPrepareNodeCapturedTaskFirstWriteMaterials(managed: object, prepared: object, request: object,
     material: object, current: () => boolean): unknown;
   clientPrepareNodeValuesFirstWrite(admitted: object, installedPolicy: object, retention: object,
     publication: NodeValuesPublicationBinding, maxRecords: number,
     read: ReadBody, header: ReadHeader, fundConstruction: FundConstruction, current: () => boolean,
-    inferMaterials?: object, explanationFacts?: string): unknown;
+    inferMaterials?: object, capturedTaskMaterials?: object, explanationFacts?: string): unknown;
   clientVisitNodeValuesFirstWriteStorage(plan: object, ...callbacks: Parameters<VisitStorage>): boolean;
   clientConfirmNodeValuesFirstWrite(plan: object, referenceWire: string, scope: string,
     withAuthentication: (use: (authenticate: Authenticate) => Result) => Result,
@@ -81,6 +85,7 @@ type Admission = Originals & Readonly<{
   fundDecode: FundDecode;
   fundConstruction: FundConstruction;
   infer?: Readonly<{original: object; material: object}>;
+  capturedTask?: Readonly<{original: object; material: object}>;
   compiledPlanView?: string;
   explanationFacts?: string;
   terminalRun?: object;
@@ -133,7 +138,7 @@ export function installNodeValuesFirstWrite(moon: unknown, store: Store, epoch: 
   }
   return (input: Admission): AcceptedNodeValuesFirstWrite => {
     const {referenceWire, scope, runStartedAt, submissionObservedAt, maxRecords, fundBody,
-      fundDecode, fundConstruction, current, infer} = input;
+      fundDecode, fundConstruction, current, infer, capturedTask} = input;
     if (!Number.isInteger(maxRecords) || maxRecords < 1 || maxRecords > 0x7fff_ffff) {
       throw new RangeError('ClientNodeValuesJournalCapacityInvalid');
     }
@@ -152,10 +157,11 @@ export function installNodeValuesFirstWrite(moon: unknown, store: Store, epoch: 
           ...encodeJournalWord64(submissionObservedAt, 'i64'),
           use => epoch.withOriginal(rows, fundBody, original =>
             use(original.custody, original.authenticate)),
-          read, fundDecode, authorized, infer?.original, input.compiledPlanView, input.terminalRun));
+          read, fundDecode, authorized, infer?.original, input.compiledPlanView, input.terminalRun,
+          capturedTask?.original));
         const plan = rawOriginal(runtime.clientPrepareNodeValuesFirstWrite(admitted, input.installedPolicy.original, input.retention,
           input.selectPublicationBinding(input.definition), maxRecords, read, currentHeader(rows), fundConstruction, authorized,
-          infer?.material, input.explanationFacts));
+          infer?.material, capturedTask?.material, input.explanationFacts));
         stageSdkDeliveryStoragePlan(rows, (guard, mutation) =>
           runtime.clientVisitNodeValuesFirstWriteStorage(plan, guard, mutation));
         if (!authorized()) throw new Error('ClientNodeValuesCurrentRefused');
@@ -191,18 +197,23 @@ export function installNodeValuesFirstWrite(moon: unknown, store: Store, epoch: 
 type ValuesPlan = ReturnType<typeof sourceFreeValuesPlan>;
 type ModelPlan = ReturnType<typeof inferTaskRunAdmission> & Readonly<{originalInferRun: object}>;
 type ContentPlan = ReturnType<typeof serializationTaskRunAdmission>;
+type CapturedTaskPlan = ReturnType<typeof acquiredTaskRunAdmission>;
+type CapturedTaskOriginal = Readonly<{compilation: object; original: object}>;
 type PublicationControl = ReturnType<typeof runtimeCore>['publicationControl'];
 type InstalledRetention = ReturnType<PublicationControl['issueNodeValuesInstalledRetention']>;
 const acceptedPlanOriginals = new WeakMap<AcceptedNodeValuesFirstWrite,
-  Readonly<{plan: ValuesPlan | ModelPlan | ContentPlan; request: object; contentRetention?: InstalledRetention}>>();
+  Readonly<{plan: ValuesPlan | ModelPlan | ContentPlan | CapturedTaskPlan;
+    request: object; contentRetention?: InstalledRetention}>>();
 type ModelRetention = Readonly<{
   dataPolicyCid: string;
-  retention: InstalledRetention;
+  forPublication(): InstalledRetention;
 }>;
 type ModelRetentionOriginal = {
   journal: Pick<NodeValuesJournal, 'store' | 'epoch' | 'withPublisherInstallation'>;
   installedPolicy: NodeValuesInstalledPolicy; managedRun: object; prepared: object; request: object;
-  policy: ModelRetention; accepted: boolean;
+  initialRetention: InstalledRetention;
+  policy: ModelRetention;
+  accepted?: AcceptedNodeValuesFirstWrite;
   materials?: object;
   materialsRefusal?: Readonly<{cause: unknown}>;
 };
@@ -235,7 +246,8 @@ export function borrowNodeContentFirstWriteRetention(accepted: AcceptedNodeValue
 }
 
 type PlanAdmission = Omit<Admission,
-  'prepared' | 'compiled' | 'definition' | 'runStartedAt' | 'installedPolicy' | 'retention' | 'infer' | 'compiledPlanView'>;
+  'prepared' | 'compiled' | 'definition' | 'runStartedAt' | 'installedPolicy' | 'retention' | 'infer' | 'capturedTask' |
+  'compiledPlanView'>;
 type ManagedPlanAdmission = Omit<PlanAdmission, 'compilation' | 'terminalRun'> &
   Pick<Admission, 'prepared' | 'installedPolicy'> & Readonly<{
     managedRun: object;
@@ -247,7 +259,7 @@ export function installNodeValuesPlanFirstWrite(moon: unknown,
   journal: Pick<NodeValuesJournal, 'store' | 'epoch' | 'withPublisherInstallation'>,
   control: Pick<PublicationControl,
     'withNodeValuesFirstWriteOriginals' | 'issueNodeValuesInstalledRetention' | 'compiledInferEvaluationPolicy' |
-    'originalRunPlanAdmissionEvidence' | 'originalRunExplanationAdmissionEvidence' |
+    'rebindAcceptedModelResultRetention' | 'originalRunPlanAdmissionEvidence' | 'originalRunExplanationAdmissionEvidence' |
     'originalRunExplanationAdmissionAcknowledged'>) {
   const write = installNodeValuesFirstWrite(moon, journal.store, journal.epoch);
   const admitValues = (plan: ValuesPlan, input: PlanAdmission): AcceptedNodeValuesFirstWrite => {
@@ -277,29 +289,38 @@ export function installNodeValuesPlanFirstWrite(moon: unknown,
     acceptedPlanOriginals.set(accepted, {plan, request: input.request});
     return accepted;
   };
+  const admitManaged = (plan: ContentPlan | CapturedTaskPlan, input: ManagedPlanAdmission,
+      capture?: Readonly<{original: object; compilation?: object}>) => {
+    const {prepared, request, managedRun, installedPolicy} = input;
+    const {accepted, retention} = journal.withPublisherInstallation(moon, (_, selectedPolicy) => {
+      if (selectedPolicy !== installedPolicy || input.current() !== true) {
+        throw new TypeError('ClientNodeValuesFirstWritePlanUnavailable');
+      }
+      const retention = control.issueNodeValuesInstalledRetention(
+        managedRun, prepared, request, selectedPolicy.original, plan.createdAt, localContractLimits);
+      const capturedTask = capture === undefined ? undefined : {original: capture.original,
+        material: rawOriginal((moon as Runtime).clientPrepareNodeCapturedTaskFirstWriteMaterials(
+          managedRun, prepared, request, capture.original, input.current))};
+      const accepted = control.withNodeValuesFirstWriteOriginals(plan.compiled, plan.runDefinition, retention,
+        (compiled, definition, originalRetention) => write({...input, compiled, compilation: capture?.compilation,
+          definition, retention: originalRetention, runStartedAt: plan.createdAt, capturedTask,
+          terminalRun: capture?.compilation === undefined ? managedRun : undefined}));
+      return {accepted, retention};
+    });
+    acceptedPlanOriginals.set(accepted, {plan, request, contentRetention: capture?.compilation === undefined ? retention : undefined});
+    return accepted;
+  };
   return Object.assign(admitValues, {
-    content(plan: ContentPlan, input: ManagedPlanAdmission): AcceptedNodeValuesFirstWrite {
-      const {prepared, request, managedRun, installedPolicy} = input;
-      const {accepted, retention} = journal.withPublisherInstallation(moon, (_, selectedPolicy) => {
-        if (selectedPolicy !== installedPolicy || input.current() !== true) {
-          throw new TypeError('ClientNodeValuesFirstWritePlanUnavailable');
-        }
-        const retention = control.issueNodeValuesInstalledRetention(
-          managedRun, prepared, request, selectedPolicy.original, plan.createdAt, localContractLimits);
-        const accepted = control.withNodeValuesFirstWriteOriginals(plan.compiled, plan.runDefinition, retention,
-          (compiled, definition, originalRetention) => write({...input, compiled, compilation: undefined, definition,
-            retention: originalRetention, runStartedAt: plan.createdAt, terminalRun: managedRun}));
-        return {accepted, retention};
-      });
-      acceptedPlanOriginals.set(accepted, {plan, request, contentRetention: retention});
-      return accepted;
-    },
+    content: (plan: ContentPlan, input: ManagedPlanAdmission, original?: object) =>
+      admitManaged(plan, input, original === undefined ? undefined : {original}),
+    capturedTask: (plan: CapturedTaskPlan, input: ManagedPlanAdmission, capture: CapturedTaskOriginal) =>
+      admitManaged(plan, input, capture),
     model(plan: ModelPlan, input: ManagedPlanAdmission): AcceptedNodeValuesFirstWrite {
       const {prepared, request, managedRun, installedPolicy} = input;
       const runtime = moon as Runtime;
       const prepareMaterials = runtime.clientPrepareNodeModelFirstWriteMaterials;
       if (plan.kind !== 'infer' || plan.requestIdentity !== request ||
-          modelRetentions.get(plan)?.accepted === true || typeof prepareMaterials !== 'function' || input.current() !== true) {
+          modelRetentions.get(plan)?.accepted !== undefined || typeof prepareMaterials !== 'function' || input.current() !== true) {
         throw new TypeError('ClientNodeModelFirstWritePlanUnavailable');
       }
       const material = plan.originalInferRun;
@@ -314,16 +335,26 @@ export function installNodeValuesPlanFirstWrite(moon: unknown,
                 previous.managedRun !== managedRun || previous.prepared !== prepared || previous.request !== request) {
               throw new TypeError('ClientNodeModelFirstWritePlanUnavailable');
             }
-            return previous.policy.retention;
+            return previous.initialRetention;
           }
           const checkedPolicy = control.compiledInferEvaluationPolicy(plan.compiled);
-          if (checkedPolicy?.cid !== selectedPolicy.dataPolicyCid) {
+          const effectivePolicyCid = runtime.clientProgramAcquisitionCount(prepared) === 0
+            ? selectedPolicy.dataPolicyCid : runtime.clientProgramPublicationDataPolicyCid(prepared);
+          if (effectivePolicyCid === undefined || checkedPolicy?.cid !== effectivePolicyCid) {
             throw new TypeError('ClientNodeModelFirstWritePolicyMismatch');
           }
           const retention = control.issueNodeValuesInstalledRetention(
             managedRun, prepared, request, selectedPolicy.original, plan.createdAt, localContractLimits);
-          modelRetentions.set(plan, {journal, installedPolicy, managedRun, prepared, request, accepted: false,
-            policy: Object.freeze({dataPolicyCid: selectedPolicy.dataPolicyCid, retention})});
+          let publication = effectivePolicyCid === selectedPolicy.dataPolicyCid ? retention : undefined;
+          const entry: ModelRetentionOriginal = {journal, installedPolicy, managedRun, prepared, request,
+            initialRetention: retention, policy: Object.freeze({dataPolicyCid: effectivePolicyCid,
+              forPublication() {
+                const first = entry.accepted;
+                if (first === undefined) throw new TypeError('ClientNodeModelFirstWritePlanUnavailable');
+                return publication ??= control.rebindAcceptedModelResultRetention(
+                  managedRun, prepared, request, first, effectivePolicyCid, localContractLimits);
+              }})};
+          modelRetentions.set(plan, entry);
           return retention;
         }, (compiled, definition, originalRetention, compilation) => {
           const original = modelRetentions.get(plan);
@@ -346,7 +377,7 @@ export function installNodeValuesPlanFirstWrite(moon: unknown,
       });
       const retention = modelRetentions.get(plan);
       if (retention === undefined) throw new TypeError('ClientNodeModelFirstWritePlanUnavailable');
-      retention.accepted = true;
+      retention.accepted = accepted;
       acceptedPlanOriginals.set(accepted, {plan, request});
       return accepted;
     },

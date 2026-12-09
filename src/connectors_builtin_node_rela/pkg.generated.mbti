@@ -83,6 +83,8 @@ pub fn client_calendar_events_schema_wire(Int32, Int32, Int32) -> Result[String,
 
 pub fn client_calendar_project_events(Bytes, @actql/actql/connectors/calendar/catalog.CalendarEventsQuery, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@actql/actql/connectors/calendar/catalog.CalendarEventsPage, @actql/actql/connectors/calendar/catalog.CalendarEventsIssue]
 
+pub fn client_check_node_effect_submission_journal_capacity(@run_publication_host.PreparedClientEffectComputation, String, @run_publication_host.ClientSubmittedIntent) -> String?
+
 pub fn client_check_node_submission_journal_capacity(@run_publication_host.PreparedClientProgram, String, @run_publication_host.ClientSubmittedIntent) -> String?
 
 pub fn client_continue_effect_response_recovery(JsEffectSettlementValue, (JsEffectSettlementValue) -> JsEffectSettlementValue) -> JsEffectSettlementValue
@@ -264,6 +266,8 @@ pub fn client_node_effect_checkpoint_review_matches(@run_publication.RunEvidence
 pub fn client_node_inspect_projection() -> NodeInspectProjection
 
 pub fn client_node_owner_observation_control() -> NodeOwnerObservationControl
+
+pub fn client_node_submission_epoch_clock_accepts(Double) -> Bool
 
 pub fn client_prepare_installed_compilation_manifests() -> Result[@run_publication_host.ClientCompilationManifests, @run_publication_host.ClientCompilationManifestIssue]
 
@@ -840,6 +844,8 @@ pub fn client_program_effect_input_export_advance(@execution_relation.CompletedR
 pub fn client_program_effect_input_export_cancel(@execution_relation.CompletedOutputExport) -> Unit
 
 pub fn client_program_effect_input_export_cancel_preparation(@execution_relation.CompletedResultRelationExportPreparation) -> Bool
+
+pub fn client_program_effect_input_export_extent(@execution_relation.CompletedRelationExportReceipt) -> (String, Int32)
 
 pub fn client_program_effect_input_export_fields(@execution_relation.CompletedRelationExportReceipt) -> Array[String]
 
@@ -1560,6 +1566,8 @@ pub fn client_program_issue_publication_plan_facts(@run_publication_host.Prepare
 pub fn client_program_issue_publication_witnesses(@run_publication_host.PreparedClientProgram) -> Result[@run_publication_host.ClientPublicationWitnesses, @run_publication_host.ClientPublicationWitnessIssue]
 
 pub fn client_program_issue_relation_sample_profile(@client_local_host.ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @client_local_host.ClientLogicalObservation, String, String, Int32, Int32, Int32) -> Result[(@client_local_host.ClientCheckedRelationSampleProfile, String, String, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, String), @client_local_host.InstalledRelationSampleProfileIssue]
+
+pub fn client_program_issue_request_effect_journal_materials(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectAllowedRun, @run_publication.PublicationContract, @run_publication_host.ClientRequestIdentity) -> ClientNodeReply[@run_publication_host.ClientEffectJournalMaterials, ClientRequestProgramModuleBridgeIssue]
 
 pub fn client_program_issue_request_effect_prepared_original(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectCompilation) -> ClientNodeReply[String, ClientRequestProgramModuleBridgeIssue]
 
@@ -3163,6 +3171,8 @@ pub fn client_program_salesforce_source_target__js(@actql/actql/connectors/sales
 
 pub fn client_program_same_saved_run_explanation_original(String, String?, String, String, String?, String?, String?, String?, String?, String, String?, String, String, String?, String?, String?, String?, String?) -> Bool
 
+pub fn client_program_same_saved_run_plan_original(String, String?, String, String?, String?, String, String?, String, String?, String?) -> Bool
+
 pub fn client_program_select_acquisition_profile(@connector_sdk.InstalledCapabilityProfiles[Int32], String) -> Int32
 
 pub fn client_program_select_effect_profile(@connector_sdk.InstalledCapabilityProfiles[Int32], String) -> Int32
@@ -3469,6 +3479,12 @@ pub fn client_recover_effect_response_projection(JsEffectSettlementValue, () -> 
 
 pub fn client_request_lookup_label_valid(String) -> Bool
 
+pub fn client_restart_acknowledged(NodeValuesSubmitData, Bool) -> Bool
+
+pub fn client_restart_expiry_advances(Double, Double) -> Bool
+
+pub fn client_restart_prior_unresolvable(String, () -> Bool) -> Bool
+
 pub fn client_run_control_observation(Int32, Bool, Bool, Bool, Bool) -> String raise ClientProgramRunStateIssue
 
 pub fn client_select_local_node_publication_clock(String, String?) -> Result[(@run_publication_host.ClientLocalNodePublicationClock, String, String, String, String), Unit]
@@ -3478,6 +3494,8 @@ pub fn client_select_local_node_read_clock(String) -> Result[(@run_publication_h
 pub fn client_settle_effect_response(String, JsEffectSettlementPorts) -> JsEffectSettlementValue
 
 pub fn client_start_effect_response_confirmation(JsEffectSettlementValue, JsEffectSettlementValue, String, (JsEffectSettlementValue, JsEffectSettlementValue, () -> String, (JsEffectSettlementValue) -> JsEffectSettlementValue) -> JsEffectSettlementValue, () -> String) -> JsEffectSettlementValue
+
+pub fn client_submission_epoch_issue_scope_problem(NodeValuesSubmitData, NodeValuesSubmitData) -> String?
 
 pub fn client_submit_attempt_rejected(String) -> Bool
 

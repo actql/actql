@@ -204,11 +204,15 @@ type OutputLimits = Parameters<ReturnType<typeof createInstalledRowEffectCapture
     'maxSchemaFields'|'maxSchemaBytes'|'maxSchemaNodes'|'maxSchemaDepth'|'maxBatchBytes', number>>;
 type TargetRecipes = ReturnType<typeof createInstalledRowEffectPlanCapture>['prepareInstalledTargetPlanRecipes'];
 type CapturedStage = Awaited<ReturnType<Capture>>;
+type JournalCapture = Extract<CapturedStage, {captureWire: string}>;
+type LegacyCapture = Exclude<CapturedStage, JournalCapture>;
+type JournalCaptureFacts = Readonly<{retainEffectCapture: NonNullable<CaptureInput['retainEffectCapture']>}>;
 type RoutedStage = Readonly<{
   environmentWire: string;
   assertPrepared: Parameters<typeof createInstalledRowEffectCaptureEntry>[0]['assertPrepared'];
   prepareManagedPlan: ReturnType<typeof createInstalledRowEffectMembers>['prepareManagedPlan'];
-  prepareCaptured(facts: unknown): Promise<CapturedStage | undefined>;
+  prepareCaptured(facts: JournalCaptureFacts): Promise<JournalCapture | undefined>;
+  prepareCaptured(facts: unknown): Promise<LegacyCapture | undefined>;
   prepareRecovered(facts: unknown): ReturnType<ReturnType<typeof createInstalledRowEffectRecovery>>;
 }>;
 type SingleStage = Omit<RoutedStage,'assertPrepared'> & Readonly<{
@@ -546,12 +550,14 @@ function createRowEffectStage(owners: readonly Owner[], environmentWire: string,
     orderedSourceIndexes, basePreflight, scopes, continuationOf,
   });
 
-  const prepareCaptured = createInstalledRowEffectCaptureEntry<Member, CaptureInput['control'],
+  const capture = createInstalledRowEffectCaptureEntry<Member, CaptureInput['control'],
     CaptureInput['plan'] & Parameters<Parameters<typeof createInstalledRowEffectCaptureEntry>[0]['captureStage']>[0]['plan'],
     CapturedStage>({
     moon, assertPrepared, installedRowEffectUnit, membersOf, runLimits, bindRunResources, selectionFence,
     memberDispatch, captureStage, fail,
   });
+  // The capture stage selects the Journal form when given its retention port.
+  const prepareCaptured = capture as RoutedStage['prepareCaptured'];
 
   const recoveredMembers = createInstalledRowEffectRecoveredMembers<InstalledMapping, InstalledCommand, Owner>({
     singular, selectOwner, sameValue, installationFacts, selectionChanged, installedEffectKinds, retainMember, fail,

@@ -4,7 +4,8 @@ import {preparePrivatePublicationHolding} from '../host-common/private-publicati
 import {fundedInferCaptureInventoryCount, originalInferEvidenceCopyFunding, startCompleteInferObservation}
   from './infer-operation.mjs';
 import type {openNodeComposedInferProvider} from './infer-operation.mjs';
-import type {openNodeInferCaptureCustody} from './infer-capture-custody.mjs';
+import type {ModelEvidenceLimit, openNodeInferCaptureCustody} from './infer-capture-custody.mjs';
+import type {NodeModelRunEvidence} from './model-entry-journal.mjs';
 import {projectInferEvidence} from './infer-evaluation-evidence.mjs';
 
 type Projection = Parameters<typeof projectInferEvidence>[0];
@@ -38,11 +39,13 @@ type Runtime = Projection['moon'] & Parameters<typeof startCompleteInferObservat
   }>;
 type Child = {
   selection: Projection['selected']; capture?: Capture; operation?: Operation; record?: unknown;
-  continuation?: Projection['continuation']; completed?: boolean; copy?: EvidenceCopy; copyCloseAttempted?: boolean;
+  continuation?: NonNullable<Projection['continuation']> & Readonly<{runEvidence?: NodeModelRunEvidence}>;
+  completed?: boolean; copy?: EvidenceCopy; copyCloseAttempted?: boolean;
 };
 type Options<Plan> = Readonly<{
   moon: Runtime; acquired: Acquired; children: readonly Child[]; preparedProgram: unknown;
-  plan: Projection['plan']; store: Parameters<typeof preparePrivatePublicationHolding>[0]; signal?: AbortSignal;
+  plan: Projection['plan']; store: Parameters<typeof preparePrivatePublicationHolding>[0] | ModelEvidenceLimit;
+  signal?: AbortSignal;
   inferEvidence?: Projection['configuration']; sourcePlan: unknown; managedRun: unknown;
   same(): void; buildPublication(inputs: PublicationInputs): Promise<Publication<Plan>>;
   releaseUnitOutputs(): boolean; preconsumerPending(): boolean; originalHost?(): unknown;
@@ -185,14 +188,23 @@ export function createAcquiredEffectModelPublication<Plan>({moon, acquired, chil
         signal, fundingOperation: publicationOwner, current: publicationCurrent,
         retainBinding(binding) {publicationBindings.push(binding);}});
       publicationCurrent();
-      for (const original of [publication.observation, publication.invocation]) {
-        holding = preparePrivatePublicationHolding(store, {name: original.name, wire: original.wire,
-          semanticCid: original.identity, holdingCid: acquired.control.modelPrivateHoldingCid(
-            plan.runDefinition, acquired.storeAuthorityCid, original.name, -1)});
-        await faultInjection?.('infer_private_holding_commit', {role: original.name, slot: -1});
+      const runEvidence = children[0].continuation?.runEvidence;
+      if (runEvidence !== undefined) {
+        await faultInjection?.('infer_private_holding_commit', {role: 'observation_set', slot: -1});
         publicationCurrent();
-        await holding.commit(); holding = undefined;
+        await runEvidence.retainCompletion(publication.observation, publication.invocation);
         publicationCurrent();
+      } else {
+        if (!('commitPhysicalHolding' in store)) throw new Error('ModelEvidenceHoldingUnavailable');
+        for (const original of [publication.observation, publication.invocation]) {
+          holding = preparePrivatePublicationHolding(store, {name: original.name, wire: original.wire,
+            semanticCid: original.identity, holdingCid: acquired.control.modelPrivateHoldingCid(
+              plan.runDefinition, acquired.storeAuthorityCid, original.name, -1)});
+          await faultInjection?.('infer_private_holding_commit', {role: original.name, slot: -1});
+          publicationCurrent();
+          await holding.commit(); holding = undefined;
+          publicationCurrent();
+        }
       }
       for (const child of children) {
         if (!child.operation!.physicalStopped()) {await child.operation!.stop(); publicationCurrent();}

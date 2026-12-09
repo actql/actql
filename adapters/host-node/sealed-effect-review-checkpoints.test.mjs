@@ -172,6 +172,21 @@ test('missing or foreign original projection refuses before a sealed Effect wait
   }
 });
 
+test('a sealed review bound to another authority or redaction policy cannot create a Checkpoint', async t => {
+  const f = await fixture(t), installed = await f.open(), vector = vectors[0];
+  const project = projector(vector);
+  for (const changed of [{authorityScopeCid: C('8')}, {redactionPolicyCid: C('9')}]) {
+    const gate = await f.authorization(installed, vector, {
+      projectReview: (subject, bounds) => project({...subject, ...changed}, bounds),
+    });
+    const outcome = await gate.authorize('effect_commit', tuple, {subjectCid: vector.preview.effect_preview_cid});
+    assert.equal(outcome.action, 'failure');
+    assert.equal(outcome.error?.code, 'EffectReviewProjectionMismatch');
+    gate.close();
+  }
+  assert.deepEqual((await installed.listCheckpoints({principalId: 'reviewer', after: '', limit: 10})).items, []);
+});
+
 
 test('a sealed review bound to another authority or redaction policy cannot create a Checkpoint', async t => {
   const f = await fixture(t), installed = await f.open(), vector = vectors[0];

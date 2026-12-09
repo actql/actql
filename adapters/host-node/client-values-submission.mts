@@ -8,8 +8,10 @@ import type {WireOperationAttemptRef, WireSubmissionAttempt, WireSubmissionOutco
   from '../../packages/client-wire/index.js';
 import {maxEpochTtlMs} from './client-request-journal-format.mjs';
 import type {openNodeValuesJournal} from './client-values-journal-bootstrap.mjs';
+import type {NodeValuesPublicationBinding} from './client-values-first-write.mjs';
+import {nodeValuesPendingStart} from './client-values-dispatch-reservation.mjs';
 
-type Journal = Pick<ReturnType<typeof openNodeValuesJournal>, 'epoch' | 'facts' | 'store'>;
+type Journal = Pick<ReturnType<typeof openNodeValuesJournal>, 'epoch' | 'facts' | 'store' | 'scopedFacts'>;
 type Rows = Parameters<Parameters<Journal['store']['read']>[0]>[0];
 type RuntimeObject = object & {then?: never};
 type Data = SynchronousRuntimeData;
@@ -38,14 +40,15 @@ type NameRuntime = Readonly<{
 }>;
 type ReadSubmissionArguments = [namespace: string, scope: string, reference: string, nowLow: number,
   nowHigh: number, withAuthority: WithAuthority, read: ReadBody, fundSubmission: FundDecode, fundRun: FundDecode];
-type ReadSubmission = (...args: [...ReadSubmissionArguments, current: () => boolean]) => unknown;
+type ReadSubmission = (...args: [...ReadSubmissionArguments, current: () => boolean,
+  retainedRead: RuntimeObject]) => unknown;
 type Problem = Extract<WireSubmissionOutcome, {kind: 'not_accepted' | 'preparation_failed'}>['problem'];
 type Runtime = NameRuntime & Readonly<{
   clientSubmittedIntentCid(intent: RuntimeObject): string;
   clientReadNodeValuesSubmission: ReadSubmission;
   clientReadNodeValuesLookup: ReadSubmission;
   clientPreflightNodeValuesSubmission(...args: [...ReadSubmissionArguments,
-    intent: RuntimeObject, current: () => boolean]): unknown;
+    intent: RuntimeObject, current: () => boolean, retainedRead: RuntimeObject]): unknown;
   clientVisitNodeValuesLookupFloorStorage(plan: RuntimeObject, ...callbacks: Parameters<VisitStorage>): boolean;
   clientNodeValuesSubmissionOriginals(observed: RuntimeObject): unknown;
   clientPrepareNodeValuesPreparationFailure(observed: RuntimeObject, intent: RuntimeObject,
@@ -60,6 +63,10 @@ type Runtime = NameRuntime & Readonly<{
   clientReadRequestLookupDeadline(namespace: string, scope: string, requestId: string, read: ReadBody,
     fundSubmission: FundDecode, fundRun: FundDecode, current: () => boolean): unknown;
   clientNodeValuesReadyAdmissionWire(snapshot: RuntimeObject): unknown;
+  clientCommitNodeEffectFirstWrite(journal: Journal['scopedFacts'], managedRun: object, materials: object,
+    intent: RuntimeObject, submission: (rows: Rows) => RuntimeObject, policy: object, publisher: NodeValuesPublicationBinding,
+    startedAt: number, observedAt: string, maxRecords: number, fundBody: (bytes: bigint) => boolean,
+    fundCandidate: (held: bigint, scratch: bigint) => boolean, fundEncode: FundEncode, assertCurrent: () => void): unknown;
 }>;
 type Observation = Readonly<{
   namespaceId: string;
@@ -70,6 +77,7 @@ type Observation = Readonly<{
   fundBody: FundBody;
   fundSubmission: FundDecode;
   fundRun: FundDecode;
+  retainedRead: RuntimeObject;
 }>;
 type Ready = Observation & Readonly<{
   expectedPreparing: RuntimeObject;
@@ -78,6 +86,11 @@ type Ready = Observation & Readonly<{
   admissionRevision: bigint;
   requestObservedAt?: string;
   fundEncode: FundEncode;
+}>;
+type EffectFirstWrite = Observation & Readonly<{
+  managedRun: object; materials: object; intent: RuntimeObject; policy: object; publisher: NodeValuesPublicationBinding;
+  startedAt: number; requestObservedAt: string; maxRecords: number; fundEncode: FundEncode;
+  fundCandidate(held: bigint, scratch: bigint): boolean;
 }>;
 type PreparingRuntime = NameRuntime & Readonly<{
   clientSubmittedIntentCid(intent: RuntimeObject): string;
@@ -444,7 +457,7 @@ export function installNodeValuesSubmission(moon: unknown, journal: Journal) {
     submissionPhysicalRead(rows, input.fundBody), input.fundSubmission, input.fundRun,
   ];
   const readSubmission = (read: ReadSubmission, rows: Rows, input: Observation) =>
-    committedData(read(...readArguments(rows, input), current(rows, input)));
+    committedData(read(...readArguments(rows, input), current(rows, input), input.retainedRead));
   const read = (rows: Rows, input: Observation) => {
     return optional(readSubmission(runtime.clientReadNodeValuesSubmission, rows, input));
   };
@@ -476,6 +489,17 @@ export function installNodeValuesSubmission(moon: unknown, journal: Journal) {
   };
   return Object.freeze({
     observeName,
+    effectFirstWrite(input: EffectFirstWrite) {
+      const first = runtime.clientCommitNodeEffectFirstWrite(journal.scopedFacts, input.managedRun, input.materials, input.intent,
+        rows => {
+          const observed = read(rows, input);
+          if (observed === undefined) throw issue('ClientSubmittedIntentCustodyLost');
+          return observed;
+        }, input.policy, input.publisher, input.startedAt, input.requestObservedAt, input.maxRecords,
+        bytes => input.fundBody(encodeJournalWord64(bytes, 'i64')), input.fundCandidate, input.fundEncode,
+        () => {if (!input.current()) throw issue('ClientSubmissionEpochUnauthorized');});
+      return {pending: nodeValuesPendingStart(runtimeField(first, 0)), admissionWire: runtimeField(first, 1) as string};
+    },
     lookupRequest(input: Omit<Observation, 'referenceWire' | 'observedAt'> & {requestId: string}) {
       return journal.facts.read(rows => {
         const found = optional(committedData(runtime.clientReadRequestLookupDeadline(
@@ -503,7 +527,7 @@ export function installNodeValuesSubmission(moon: unknown, journal: Journal) {
         const {result} = journal.facts.write(rows => {
           const authorized = current(rows, observation);
           const decision = committedData(runtime.clientPreflightNodeValuesSubmission(
-            ...readArguments(rows, observation), input.intent, authorized));
+            ...readArguments(rows, observation), input.intent, authorized, input.retainedRead));
           const requestId = runtimeField(decision, 0), disposition = runtimeField(decision, 1);
           if (typeof requestId !== 'string') throw issue('InvalidClientNodeValuesSubmissionOriginal');
           if (disposition === 'conflict') throw conflict;

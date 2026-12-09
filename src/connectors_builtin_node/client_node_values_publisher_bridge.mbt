@@ -42,6 +42,48 @@ pub fn client_install_node_values_publisher(
 }
 
 ///|
+#export_name("clientInstallNodeEffectCapturePublisher")
+pub fn client_install_node_effect_capture_publisher(
+  claim : ClientNodeValuesPhysicalClaim,
+  store : @publication_host.ClientLocalPublicationStoreOriginal,
+  request : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+  principal : String,
+  connection : String,
+  read_account : () -> AuthorizationAccount,
+  current : () -> Bool,
+  authorize : (String, String, String, String, String, String?) -> Bool,
+) -> Result[
+  @publication.PublicationPublisherPort,
+  @publication.PublicationPublisherIssue,
+] {
+  claim.step.install_effect_capture_publisher(
+    store,
+    request,
+    attempt,
+    principal,
+    connection,
+    () => {
+      match read_account().state {
+        @authorization.Admitted(account) => Some(account)
+        _ => None
+      }
+    },
+    current,
+    fact => {
+      authorize(
+        fact.stage,
+        fact.namespace_id,
+        fact.authority_scope_cid,
+        fact.run_definition_cid,
+        fact.publication_request_cid,
+        fact.public_index_entry_cid,
+      )
+    },
+  )
+}
+
+///|
 #export_name("clientCheckNodeValuesPublication")
 pub fn client_check_node_values_publication(
   port : @publication.PublicationPublisherPort,

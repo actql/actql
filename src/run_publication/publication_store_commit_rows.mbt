@@ -6,6 +6,22 @@ struct PublicationCommitStoreRows {
 }
 
 ///|
+/// Borrow the single retention contract issued for the captured results.
+pub fn PublicationCommitStoreRows::captured_result_retention(
+  self : Self,
+  accepts_policy : (String) -> Bool,
+) -> Result[PublicationContract, CommittedPublicationIssue] {
+  let inputs = self.preparation.read_view_inputs(self.view)
+  guard inputs is Ok(original) &&
+    original.retentions is [retention] &&
+    contract_string(retention, "effective_data_policy_cid") is Some(policy) &&
+    accepts_policy(policy) else {
+    return Err(CommittedPublicationRetention)
+  }
+  Ok(retention)
+}
+
+///|
 /// Emit admitted contracts and schemas before the visibility point. The
 /// Store retains each immutable row using its own physical write scope.
 pub fn[E] retain_publication_store_materials(

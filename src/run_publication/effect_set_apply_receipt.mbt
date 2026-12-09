@@ -127,6 +127,21 @@ pub fn issue_effect_set_apply_receipt_from_members_view(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[PublicationContract, EffectSetApplyReceiptIssuanceIssue] {
+  issue_effect_set_apply_receipt_evidence(
+    preview, member_receipts, replayed, max_wire_bytes, max_nodes, max_depth,
+  ).map(value => value.receipt)
+}
+
+///|
+/// Keep the admitted partition from issuance for the Run's next step.
+pub fn issue_effect_set_apply_receipt_evidence(
+  preview : EffectPreviewIdentity,
+  member_receipts : Array[PublicationContract],
+  replayed : ArrayView[Bool],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[EffectSetApplyReceiptEvidence, EffectSetApplyReceiptIssuanceIssue] {
   let count = effect_preview_member_count(preview)
   if count < 1 ||
     member_receipts.length() != count ||
@@ -199,18 +214,16 @@ pub fn issue_effect_set_apply_receipt_from_members_view(
     Err(issue) => return Err(Receipt(issue))
   }
   let wires = member_receipts.map(receipt => receipt.wire)
-  match
-    admit_effect_set_apply_receipt_references(
-      preview,
-      issued.wire,
-      wires,
-      max_wire_bytes,
-      max_nodes,
-      max_depth,
-    ) {
-    Ok(_) => Ok(issued)
-    Err(issue) => Err(References(issue))
-  }
+  admit_effect_set_apply_receipt_evidence(
+    preview,
+    issued.wire,
+    wires,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+  )
+  .map(value => { ..value, receipt: issued, })
+  .map_err(issue => References(issue))
 }
 
 ///|

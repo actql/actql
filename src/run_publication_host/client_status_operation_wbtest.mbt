@@ -96,6 +96,7 @@ async fn StatusContractFixture::status(
   during_observation~ : () -> Unit = () => (),
   before_commit_reply~ : async () -> Unit = () => (),
   read_only~ : Bool = false,
+  at~ : String = "2026-10-21T00:00:02.000Z",
 ) -> Result[String, ClientStatusIssue[String]] {
   let read = () => {
     original: {
@@ -187,7 +188,6 @@ async fn StatusContractFixture::status(
     observe: (_, _) => {
       @async.sleep(1)
       during_observation()
-      let at = "2026-10-21T00:00:02.000Z"
       let availability : @publication.ResultAvailability = if available {
         { name: "answer", state: Available, reason: ConfirmedPresent, }
       } else {
@@ -261,7 +261,11 @@ async test "status keeps revisions for a reread and writes one new availability 
   )
   assert_eq(saved.run.unwrap().revision, 3L)
   assert_eq(saved.run.unwrap().body, prior.run.unwrap().body)
-  assert_eq(fixture.status(true, CommitReturned).unwrap(), changed)
+  assert_eq(
+    fixture.status(true, CommitReturned, at="2026-10-21T00:00:03.000Z").unwrap(),
+    changed,
+  )
+  assert_eq(fixture.original().submission.body, saved.submission.body)
   assert_eq((fixture.writes, fixture.readbacks, fixture.releases), (1, 0, 4))
 }
 

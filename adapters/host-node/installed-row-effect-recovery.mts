@@ -11,7 +11,7 @@ import type {createInstalledRowEffectClaims} from './installed-row-effect-claims
 import type {createInstalledRowEffectPreviewContext} from './installed-row-effect-preview.mjs';
 import type {createInstalledRowEffectRunControls} from './installed-row-effect-run-controls.mjs';
 import type {createInstalledRowEffectCommit} from './installed-row-effect-commit.mjs';
-import type {createInstalledRowEffectPhysicalRoute} from './installed-row-effect-physical-route.mjs';
+import type {RunJournalRowDispatch, createInstalledRowEffectPhysicalRoute} from './installed-row-effect-physical-route.mjs';
 import type {createInstalledRowEffectCapability} from './installed-row-effect-authorization.mjs';
 import type {createInstalledRowEffectPhysicalOperation} from './installed-row-effect-physical-read.mjs';
 
@@ -94,11 +94,27 @@ type Runtime = (NativeRun & CredentialRun)['runtime'] &
   clientSubmittedIntentRequestsCommitStop(intent: unknown): boolean;
   clientProgramEffectPreviewInputLimits(...limits: number[]): unknown;
 }>;
+type JournalProgress = Readonly<{
+  members: ReturnType<Ledger['recoverClaimFacts']>['members'];
+  has_saved_dispatches: boolean;
+  frontier(work: number): unknown;
+  targetGuards(work: number): unknown;
+  recorded(entries: readonly unknown[]): void;
+}>;
+export type RunJournalEffectRecovery = Readonly<{
+  prepare(facts: Parameters<Ledger['recoverClaimFacts']>[0], keys: Keys): JournalProgress;
+  dispatch(recorded: JournalProgress['recorded']): RunJournalRowDispatch;
+  recover(facts: ReconcileFacts, recorded: JournalProgress['recorded'],
+    project: (memberIndex: number, rowIndex: number, observation: Readonly<{
+      useCid: string; statusCode: number; body: Uint8Array;
+    }>) => Promise<ReadProjection>): Promise<void>;
+  confirmSources(): unknown;
+}>;
 type Facts<Member extends MemberRef> = Readonly<{
   moon: Runtime; control: RecoveryControl; store: unknown; prepared?: unknown; recovered: Recovered; continuation: Continuation;
   signal?: AbortSignal; retainRecoveryOwner?(owner: CloseOwner): void;
   targetReads?: RouteOptions<Member>['targetReads']; managedEffect?: ManagedRun<Member>; updateTargetSelections?: Selection;
-  contentRun?: unknown; principalId?: string;
+  contentRun?: unknown; principalId?: string; journalRecovery?: RunJournalEffectRecovery;
 }>;
 type ContentChild = Readonly<{
   prepare(): unknown; release(): unknown; status(): Readonly<{pending: boolean}>;
@@ -155,7 +171,7 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
 
   function prepareRecovered(facts: Facts<Member>) {
     const {moon: runMoon, control, store, recovered, continuation, signal,
-      retainRecoveryOwner, targetReads, managedEffect} = facts ?? {};
+      retainRecoveryOwner, targetReads, managedEffect, journalRecovery} = facts ?? {};
     if (runMoon !== moon || !recovered?.computation || !continuation) {
       reject('InvalidInstalledEffectRecovery');
     }
@@ -261,7 +277,7 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
       submitted?.assertCurrent();
       assertCurrent?.();
     };
-    const ledger = openLedger(requestIdentity, controlConstruction);
+    const ledger = journalRecovery === undefined ? openLedger(requestIdentity, controlConstruction) : undefined;
     // The handle is released exactly once: it is marked released only after
     // its close succeeds, so a failed close stays this owner's pending
     // cleanup and a retry by the same owner closes it.
@@ -291,7 +307,7 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
     };
     const releaseLedger = () => {
       if (closed) return;
-      ledger.close();
+      ledger?.close();
       closed = true;
     };
     const closeRecovery = () => {
@@ -327,10 +343,12 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
       catch (error) { releaseLedger(); throw error; }
     }
     try {
-      const recorded = ledger.recoverClaimFacts({preview: admitted,
+      const original = {preview: admitted,
         scope: requestScope, programId: provider.program_id,
         nodeId: provider.stage_id, maxRows: recoveredRows,
-        maxWork: limits.maxWork}, keys);
+        maxWork: limits.maxWork};
+      const progress = journalRecovery?.prepare(original, keys);
+      const recorded = progress ?? ledger!.recoverClaimFacts(original, keys);
       assertCurrent?.();
       ({entries, currents} = prepareRecoveredEntries({members, body, durable, maxRows: recoveredMemberRows,
         recorded, previewWire, runInvocationCid, dispatches,
@@ -362,8 +380,8 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
         route = physicalRoute({members, entries, previewRows, dispatchIndexes,
           runInvocationCid, dispatches,
           subjectCid: control.effectComputationPreviewSemanticCid(preview),
-          applyPreview, ledger, targetReads, assertCurrent, physicalOperations, controlConstruction, operationPhase: 'resume'});
-        const reconcileStoredResponses = async ({members: claims,
+          applyPreview, targetReads, assertCurrent, physicalOperations, controlConstruction, operationPhase: 'resume'});
+        const reconcileStoredResponses = ledger === undefined && !progress?.has_saved_dispatches ? undefined : async ({members: claims,
           preview: ledgerPreview, signal: recoverySignal = signal}: ReconcileFacts) => {
           if (closing || closed) reject('InstalledRowEffectRouteRetired');
           reconciling++;
@@ -372,8 +390,30 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
             route!.assertClaimedCurrent();
             if (closing || closed) reject('InstalledRowEffectRouteRetired');
           };
+          const projectStoredResponse = (memberIndex: number, rowIndex: number, observation: Readonly<{
+            useCid: string; statusCode: number; body: Uint8Array;
+          }>) => {
+            assertRecoveredCurrent();
+            const sourceIndex = dispatchIndexes[memberIndex][rowIndex];
+            return projectOwnedResponse(members[memberIndex], {member: members[memberIndex], memberIndex, rowIndex,
+              preview: ledgerPreview, request: entries![memberIndex][sourceIndex].request,
+              current: currents![memberIndex], observation, headers: undefined}, controlConstruction);
+          };
           try {
             assertRecoveredCurrent();
+            if (journalRecovery !== undefined) {
+              return await journalRecovery.recover({members: claims, preview: ledgerPreview, signal: recoverySignal},
+                progress!.recorded, async (memberIndex, rowIndex, observation) => {
+                  const projected = projectStoredResponse(memberIndex, rowIndex, observation);
+                  const confirmation = route!.startResponseConfirmation({memberIndex, rowIndex, projected,
+                    current: currents![memberIndex], signal: recoverySignal});
+                  if (confirmation === undefined) return projected;
+                  const confirmed = await confirmation;
+                  assertRecoveredCurrent();
+                  return confirmed;
+                });
+            }
+            if (ledger === undefined) return;
             for (const [memberIndex, member] of claims.entries()) {
               for (const [rowIndex, claim] of member.claims.entries()) {
                 assertRecoveredCurrent();
@@ -400,11 +440,8 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
                         ledger.commitAdmittedRowOutcome({claim: ownedClaim, preview: ledgerPreview,
                           memberIndex, previewRowIndex: rowIndex});
                       }, () => {
-                        const projectionFacts = {member: members[memberIndex], memberIndex, rowIndex,
-                          preview: ledgerPreview, request: entry.request, current: currents![memberIndex],
-                          observation: Object.freeze({useCid: stored.credentialUseCid,
-                            statusCode: stored.statusCode, body: stored.responseBytes}), headers: undefined};
-                        return projectOwnedResponse(members[memberIndex], projectionFacts, controlConstruction);
+                        return projectStoredResponse(memberIndex, rowIndex, {useCid: stored.credentialUseCid,
+                          statusCode: stored.statusCode, body: stored.responseBytes});
                       });
                   }});
                 assertRecoveredCurrent();
@@ -426,19 +463,28 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
             }
           } finally {reconciling--;}
         };
+        const applyLedger = progress === undefined ? ledger! : {
+          recoverClaimFacts: ({maxWork}: Parameters<Ledger['recoverClaimFacts']>[0]) =>
+            ({members: progress.members, frontier: progress.frontier(maxWork)}),
+          frontierFromDurableHeads: (_preview: unknown, _members: ReconcileFacts['members'], maxWork: number) =>
+            progress.frontier(maxWork),
+          recoveredTargetGuards: (_preview: unknown, _members: ReconcileFacts['members'], maxWork: number) =>
+            progress.targetGuards(maxWork),
+        };
         return Object.freeze({preview, computation, storedResults,
           ...(requestedStop === undefined ? {} : {requestedStop, assertRequestedStopCurrent}),
           apply: {moon, store, publicationControl: control, computation,
-            preview, ledger, requestScope, programId: provider.program_id,
+            preview, ledger: applyLedger, requestScope, programId: provider.program_id,
             nodeId: provider.stage_id, maxRows: recoveredRows,
             maxFrontierWork: limits.maxFrontierWork,
             maxRecoveryWork: limits.maxWork,
             keyLimits: {...limits.key, maxWork: limits.maxWork},
-            reconcileStoredResponses,
+            reconcileStoredResponses, confirmSources: journalRecovery?.confirmSources,
             refreshPreflight: ({signal: refreshSignal}: Readonly<{signal?: AbortSignal}> = {}) => route!.current({
               signal: refreshSignal, preflight: basePreflight({
                 effects: body.effects, members, requestScope, limits})}),
-            bindDispatch: route.bindDispatch,
+            bindDispatch: journalRecovery === undefined ? route.bindDispatch(ledger!)
+              : route.bindDispatchThrough(journalRecovery.dispatch(progress!.recorded)),
             authorization: {gate: singular?.authorization, scopes: scopes(members)}},
           receipt: {ledger, preview: applyPreview, commonMoon: moon,
             publicationPreview: preview,

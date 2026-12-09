@@ -17,7 +17,8 @@ const turn = () => new Promise(resolve => setImmediate(resolve));
 // Actual group custody with explicit nominal publication/Store ports. The
 // deferred preparation is not an installed Model, Core ABI or physical ACK.
 async function publicationGroupFixture({prepare, commit, faultInjection, releaseBinding, retireCapture,
-  store, holdingFactory, originalNames = false, inferEvidence, project, unitPreparation} = {}) {
+  store = {commitPhysicalHolding() {assert.fail('The injected holding owns the commit');}},
+  holdingFactory, originalNames = false, inferEvidence, project, unitPreparation} = {}) {
   const events = [], contexts = [], preparedOptions = [], funding = [], controller = new AbortController();
   const sourcePlan = {}, preparedProgram = {}, plan = {compiled: {}, runDefinition: {}}, issuance = {};
   const publication = {binding: {}, observation: {name: 'observation', wire: '{}', identity: 'observation'},

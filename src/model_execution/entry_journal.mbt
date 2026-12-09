@@ -6,6 +6,9 @@ pub(all) enum ModelCallEntryJournalIssue {
 }
 
 ///|
+pub const MODEL_CALL_ENTRY_JOURNAL_BODY_BYTES : Int32 = 65536
+
+///|
 /// Bound the existing durable Call Entry body before allocating a writer.
 /// Callers fund the writer and UTF-8 output together in their original Read.
 pub fn model_call_entry_journal_bound(
@@ -144,6 +147,12 @@ pub fn model_call_entry_journal_matches_saved(
 }
 
 ///|
+pub struct ModelCallSettlementJournalRecord {
+  body : Bytes
+  holdings : Array[(String, @publication.RunEvidenceValue)]
+}
+
+///|
 /// Encode the existing local settlement index from already admitted leaves.
 /// Callers keep authentication and Store confirmation on their original Read.
 pub fn encode_model_call_settlement_journal(
@@ -158,8 +167,9 @@ pub fn encode_model_call_settlement_journal(
   entry_digest : String,
   leaves : Array[@publication.RunEvidenceValue],
   maximum : Int32,
-) -> Result[Bytes, ModelCallEntryJournalIssue] {
+) -> Result[ModelCallSettlementJournalRecord, ModelCallEntryJournalIssue] {
   try {
+    let holdings = Array(capacity=leaves.length())
     let writer = @encode.writer(maximum, 48, 4)
     @encode.begin_object(writer)
     @encode.key(writer, "attempt_cid")
@@ -197,6 +207,7 @@ pub fn encode_model_call_settlement_journal(
         is Some(holding) else {
         return Err(ForeignOriginal)
       }
+      holdings.push((holding, original))
       @encode.begin_object(writer)
       @encode.key(writer, "cid")
       @encode.string_value(
@@ -211,7 +222,7 @@ pub fn encode_model_call_settlement_journal(
     }
     @encode.end_array(writer)
     @encode.end_object(writer)
-    Ok(@utf8.encode(@encode.finish(writer)))
+    Ok({ body: @utf8.encode(@encode.finish(writer)), holdings, })
   } catch {
     @encode.OutputLimit => Err(Limit)
     _ => Err(Encoding)
@@ -224,10 +235,24 @@ pub fn encode_model_call_settlement_journal(
 struct ModelCallEntryJournalWrite {
   original_run : @publication_host.ClientJournalPhysicalRow
   target : @publication_host.ClientJournalPhysicalKey
+  ordinal : @publication_host.ClientJournalPhysicalMutation
   meter_scope : String
   slot : Int32
   count : Int32
   projection : ModelCallEntryJournalProjection
+}
+
+///|
+/// A restarted Run has its invocation scope and slot before it knows the
+/// physical attempt CID. The ordinal points to the one original pre-send row.
+pub fn model_call_entry_journal_ordinal_key(
+  scope : @publication.BoundModelInvocationScope,
+  slot : Int32,
+) -> @publication_host.ClientJournalPhysicalKey {
+  {
+    namespace_name: "client_model_call_ordinals",
+    key: @publication.model_invocation_scope_cid(scope) + ":" + slot.to_string(),
+  }
 }
 
 ///|
@@ -284,10 +309,15 @@ pub fn prepare_model_call_entry_journal_write(
     return Ok(None)
   }
   guard model_call_entry_journal_bound(
-      request, definition, call, attempt, authority, 65536L,
+      request,
+      definition,
+      call,
+      attempt,
+      authority,
+      MODEL_CALL_ENTRY_JOURNAL_BODY_BYTES.to_int64(),
     )
     is Some(bound) &&
-    before_construction(bound) else {
+    before_construction(bound + target.key.length()) else {
     return Err(Limit)
   }
   guard model_call_entry_current(entry, prepared) else {
@@ -304,6 +334,11 @@ pub fn prepare_model_call_entry_journal_write(
     Some({
       original_run,
       target,
+      ordinal: {
+        target: model_call_entry_journal_ordinal_key(scope, slot),
+        expected_revision: None,
+        body: @utf8.encode(target.key),
+      },
       meter_scope: @publication.model_invocation_scope_cid(scope),
       slot,
       count,
@@ -313,11 +348,12 @@ pub fn prepare_model_call_entry_journal_write(
 }
 
 ///|
-/// The original Run is a guard. Only the pre-send Entry row is inserted.
+/// The original Run is a guard. The Entry and its ordinal commit together.
 pub fn model_call_entry_journal_write_rows(
   selected : ModelCallEntryJournalWrite,
 ) -> (
   @publication_host.ClientJournalPhysicalExactRow,
+  @publication_host.ClientJournalPhysicalMutation,
   @publication_host.ClientJournalPhysicalMutation,
 ) {
   (
@@ -327,6 +363,7 @@ pub fn model_call_entry_journal_write_rows(
       expected_revision: None,
       body: selected.projection.body,
     },
+    selected.ordinal,
   )
 }
 

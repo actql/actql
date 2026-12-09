@@ -399,7 +399,7 @@ test('actual route retirement waits for its active refresh before severing reque
   assert.equal(entries,undefined);
   assert.equal(createOriginals,undefined);
   for(const original of [currents,rowsOf,observations,proposals])assert.equal(original.length,0);
-  assert.throws(()=>route.bindDispatch({members:[],subjectCid:'subject'}),{code:'InstalledRowEffectRouteRetired'});
+  assert.throws(()=>route.bindDispatch(undefined)({members:[],subjectCid:'subject'}),{code:'InstalledRowEffectRouteRetired'});
 });
 
 
@@ -573,8 +573,8 @@ test('a failed original pre-write Form check retains the claim without entering 
     },
     readDecision:async()=>({action:'dispatch'}),settle:()=>assert.fail('No typed mutation outcome')})({
       members:[selected],entries:[[entry]],previewRows:[[]],dispatches:['dispatch'],dispatchIndexes:[[0]],subjectCid:'subject',runInvocationCid:'run',
-      applyPreview:{},ledger,assertCurrent(){},physicalOperations(facts){assert.equal(facts.phase,'write-check');events.push('check');return facts.invoke({});}});
-  const current=await route.current({preflight:{observedRows:[]}}),dispatch=route.bindDispatch({members:[{claims:[claim]}],subjectCid:'subject'});
+      applyPreview:{},assertCurrent(){},physicalOperations(facts){assert.equal(facts.phase,'write-check');events.push('check');return facts.invoke({});}});
+  const current=await route.current({preflight:{observedRows:[]}}),dispatch=route.bindDispatch(ledger)({members:[{claims:[claim]}],subjectCid:'subject'});
   await assert.rejects(dispatch({memberIndex:0,rowIndex:0,claim,currentPreflight:current}),error=>error===primary);
   assert.deepEqual(events,['claim','flight','check','end']);assert.equal(retainedClaim.canonicalRequestCid,entry.requestCid);assert.equal(route.retire(),true);
 });

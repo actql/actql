@@ -58,6 +58,23 @@ pub fn client_prepare_node_model_first_write_materials(
 }
 
 ///|
+#export_name("clientPrepareNodeCapturedTaskFirstWriteMaterials")
+pub fn client_prepare_node_captured_task_first_write_materials(
+  owner : @client_local_host.ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+  material : @publication_host.ClientCapturedTaskRunMaterials,
+  current : () -> Bool,
+) -> Result[
+  @publication_host.ClientLocalNodeCapturedTaskFirstWriteMaterials,
+  @publication_host.ClientJournalEncodingIssue,
+] {
+  @client_local_host.prepare_installed_node_captured_task_journal_materials(
+    owner, prepared, request, material, current,
+  )
+}
+
+///|
 #export_name("clientPrepareNodeValuesFirstWrite")
 pub fn client_prepare_node_values_first_write(
   admission : @publication_host.ClientLocalNodeValuesAdmission,
@@ -70,6 +87,7 @@ pub fn client_prepare_node_values_first_write(
   fund_construction : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
   infer_materials : @publication_host.ClientLocalNodeInferFirstWriteMaterials?,
+  captured_task_materials : @publication_host.ClientLocalNodeCapturedTaskFirstWriteMaterials?,
   explanation_facts : String?,
 ) -> Result[
   @publication_host.ClientLocalNodeValuesFirstWrite,
@@ -124,6 +142,7 @@ pub fn client_prepare_node_values_first_write(
     },
     2,
     infer_materials~,
+    captured_task_materials~,
     explanation_facts~,
   )
   if !current() {
@@ -247,6 +266,7 @@ pub fn client_admit_node_values_original(
   infer_materials : @publication_host.ClientCapturedInferRunMaterials?,
   compiled_plan_view : String?,
   terminal_run : @client_local_host.ClientInstalledManagedRun?,
+  captured_task_materials : @publication_host.ClientCapturedTaskRunMaterials?,
 ) -> ClientNodeValuesAdmissionReply {
   if !current() {
     return Err("ClientNodeValuesCurrentRefused")
@@ -324,6 +344,7 @@ pub fn client_admit_node_values_original(
       observed_at.to_double(),
       stage => client_fund_node_submitted_journal_decode(stage, fund_decode),
       infer_materials~,
+      captured_task_materials~,
       terminal_content~,
       compiled_plan_view~,
     )

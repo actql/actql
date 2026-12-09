@@ -275,6 +275,7 @@ fn NativeClientRunJournal::wait_original_checkpoint(
         resume_intent: None,
         settlement_only: false,
         effect_ledger: [],
+        effect_authorization: None,
       }
       // Reject a projection which could not be safely restored before commit.
       let body = match checkpoint_record_body(checkpoint) {

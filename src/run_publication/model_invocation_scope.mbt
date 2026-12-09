@@ -456,6 +456,23 @@ fn check_model_attempt_authority_basis(
 }
 
 ///|
+/// Match the stored call wire to the already admitted slot, then check its
+/// historical attempt and authority. This never authorizes another send.
+pub fn check_model_invocation_entry_original(
+  scope : BoundModelInvocationScope,
+  ordinal : Int32,
+  call_wire : String,
+  attempt : RunEvidenceValue,
+  authority : RunEvidenceValue,
+) -> Result[Unit, RunEvidenceValueIssue] {
+  guard scope.slots.get(ordinal) is Some(call) &&
+    run_evidence_value_json(call) == call_wire else {
+    return Err(RunEvidenceReferenceMismatch("model_entry.call"))
+  }
+  check_model_invocation_attempt(scope, ordinal, attempt, authority, 1L)
+}
+
+///|
 /// Authenticate a saved attempt against the same original Run admission and
 /// exact fixed slot. Current dispatch permission is deliberately separate.
 pub fn bind_model_invocation_saved_call(

@@ -88,24 +88,20 @@ fn[E] inspect_client_saved_run_with_wires(
   retained_identity : (ClientRequestIdentity, @publication.PublicationContract)?,
   source_free : Bool,
   invalid_observation : E?,
-) -> Result[(ClientSavedRunOriginal, String, String), E] {
+  admit_companion~ : Bool = false,
+) -> Result[(ClientSavedRunOriginal, String, String, Bool), E] {
   guard row.revision >= 0L && row.body.length() <= CLIENT_RUN_JOURNAL_BODY_BYTES else {
     return Err(custody_lost)
   }
-  let decoded = match retained_identity {
-    None =>
-      decode_client_run_journal_row_with_observation_originals(
-        row.body,
-        before_construction~,
-      )
-    Some((request, definition)) =>
-      decode_client_run_journal_row_with_retained_identity(
-        row.body,
-        request,
-        definition,
-        before_construction~,
-      )
-  }
+  let companion = Ref(false)
+  let decoded = decode_client_run_journal_row_originals(
+    row.body,
+    true,
+    true,
+    retained_identity~,
+    checkpoint_companion=if admit_companion { Some(companion) } else { None },
+    before_construction~,
+  )
   guard decoded is Ok((run, Some(policy), Some(observation_wire))) else {
     return Err(custody_lost)
   }
@@ -138,7 +134,12 @@ fn[E] inspect_client_saved_run_with_wires(
     restore,
     custody_lost,
   ).map(evidence => {
-    ({ run, revision: row.revision, evidence, }, policy, observation_wire)
+    (
+      { run, revision: row.revision, evidence, },
+      policy,
+      observation_wire,
+      companion.val,
+    )
   })
 }
 

@@ -1,4 +1,3 @@
-import {mkdir} from 'node:fs/promises';
 import {types as nodeTypes} from 'node:util';
 import {checked} from '../host-common/runtime-result.mjs';
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
@@ -339,12 +338,6 @@ export function createInstalledRowEffectConstruction<Adapter extends {close(): u
     }
     const beforeSendCheck = automatic ? captureBeforeSendCheck(owned as LegacyDriver, planRecipe) : suppliedBeforeSendCheck;
     const responseConfirmation = captureResponseConfirmation(owned, planRecipe);
-    await mkdir(ledgerRoot, {recursive: true, mode: 0o700});
-    if (sourceInitialization !== undefined) {
-      // The await may retire the installer. This local association check does
-      // not invoke current or repeat Mapping/Environment admission.
-      assertInstalledSourceConstruction(sourceInitialization, declaration, declared, environment, undefined, mappings, commands);
-    }
     const adapter = createRowEffectStage([Object.freeze({moon, limits, owned, profile, updateWriteSlot,
       configuredMaxRows, configuredMaxMembers,
       installed, installedCommands, storeMappings, environmentWire, connectorId,

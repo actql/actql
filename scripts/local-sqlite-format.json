@@ -9,6 +9,12 @@
   "combinedStore": {
     "applicationId": 1095846995,
     "resultRecordNamespace": "committed_result",
+    "effectRunExplanationRetirement": {
+      "kind": "trigger",
+      "name": "actql_client_effect_run_explanation_delete",
+      "table": "actql_records",
+      "ddl": "CREATE TRIGGER actql_client_effect_run_explanation_delete AFTER DELETE ON actql_records WHEN OLD.namespace='{{runDefinition.namespace}}' BEGIN DELETE FROM actql_records WHERE namespace='{{effectRunExplanation.namespace}}' AND record_key=OLD.record_key;END"
+    },
     "observation": {
       "version": "actql-client-observation-custody/0.1",
       "catalog": [
@@ -77,6 +83,10 @@
     "release": "after-all-opened-sqlite-connections-close"
   },
   "records": {
+    "effectRunExplanation": {
+      "store": "journal",
+      "namespace": "client_effect_run_explanation"
+    },
     "capturedContent": {
       "store": "journal",
       "namespace": "captured_content"

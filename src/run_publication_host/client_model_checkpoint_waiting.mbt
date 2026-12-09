@@ -9,12 +9,13 @@ pub(all) enum ClientModelWaitingCheckpointIssue {
 }
 
 ///|
-/// The Run CAS and immutable Checkpoint locator are one Journal write.
+/// The Run CAS and both Checkpoint indexes are one Journal write.
 /// The exact successor can be observed after the physical scope returns.
 struct ClientModelWaitingCheckpointWrite {
   before : ClientJournalPhysicalRow
   run : ClientJournalPhysicalRow
   locator : ClientJournalPhysicalRow
+  pending : ClientJournalPhysicalMutation
   checkpoint : ClientCheckpointJournalRecord
 }
 
@@ -149,24 +150,24 @@ pub fn prepare_client_model_waiting_checkpoint_write(
     Ok(_) => return Err(Encoding(CapacityExceeded))
     Err(issue) => return Err(Encoding(issue))
   }
-  guard client_checkpoint_locator_body(request, artifact) is Ok(locator_body) else {
-    return Err(ForeignOriginal)
-  }
   if !current() {
     return Err(NotCurrent)
   }
-  let scope_cid = client_request_authority_scope_cid(request)
+  guard client_waiting_checkpoint_indexes(
+      request,
+      definition,
+      artifact,
+      before.revision + 1L,
+      updated_at,
+    )
+    is Ok((locator, pending)) else {
+    return Err(ForeignOriginal)
+  }
   Ok({
     before,
     run: { key: before.key, revision: before.revision + 1L, body, },
-    locator: {
-      key: client_checkpoint_locator_key(
-        scope_cid,
-        artifact.checkpoint.checkpoint_id,
-      ),
-      revision: 0L,
-      body: locator_body,
-    },
+    locator,
+    pending,
     checkpoint,
   })
 }
@@ -195,12 +196,13 @@ pub fn client_model_waiting_checkpoint_storage(
         expected_revision: None,
         body: write.locator.body,
       },
+      write.pending,
     ],
   )
 }
 
 ///|
-/// The same exact two successors are required in a fresh admitted Read after
+/// All exact successors are required in a fresh admitted Read after
 /// an uncertain COMMIT. Success exposes only the retained Checkpoint facts.
 pub fn[E] confirm_client_model_waiting_checkpoint_write(
   write : ClientModelWaitingCheckpointWrite,
@@ -211,6 +213,14 @@ pub fn[E] confirm_client_model_waiting_checkpoint_write(
     (namespace_name, expected) in [
       ("client_runs", write.run),
       ("client_checkpoint_id_index", write.locator),
+      (
+        write.pending.target.namespace_name,
+        {
+          key: write.pending.target.key,
+          revision: write.pending.successor_revision(),
+          body: write.pending.body,
+        },
+      ),
     ] {
     match
       read(namespace_name, expected.key, expected.body.length().to_int64()) {
@@ -326,25 +336,32 @@ pub fn[E] read_client_waiting_model_checkpoint_locator(
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
 ) -> Result[ClientModelWaitingOriginal, E] {
   guard current() &&
-    locator.revision == 0L &&
     !locator.body.is_empty() &&
-    locator.body.length() <= 262144 else {
+    locator.body.length() <= CLIENT_CHECKPOINT_LOCATOR_BYTES else {
     return Err(custody_lost)
   }
   match fund(locator.body.length(), 4096, 64) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  guard decode_client_checkpoint_locator(locator.body) is Ok((request, id, cid)) &&
+  guard decode_client_checkpoint_locator(locator)
+    is Ok(
+      {
+        request,
+        checkpoint_id: id,
+        checkpoint_cid: cid,
+        waiting_revision,
+        state: ActiveCheckpointLocator,
+      },
+    ) &&
     client_request_authority_scope_cid(request) == authority_scope_cid &&
-    locator.key == client_checkpoint_locator_key(authority_scope_cid, id) &&
     current() else {
     return Err(custody_lost)
   }
   let scope = client_request_scope_cid(request)
   let run_row = match read("client_runs", scope) {
     Ok(Some(row)) if row.key == scope &&
-      row.revision >= 3L &&
+      row.revision >= waiting_revision &&
       !row.body.is_empty() &&
       row.body.length() <= CLIENT_RUN_JOURNAL_BODY_BYTES => row
     Err(issue) => return Err(issue)
@@ -388,7 +405,11 @@ pub fn[E] read_client_waiting_model_checkpoint_locator(
     checkpoint.unknown_effects.is_empty() &&
     checkpoint.artifact.checkpoint_cid == cid &&
     checkpoint.artifact.checkpoint.checkpoint_id == id &&
-    client_checkpoint_locator_body(run.request, checkpoint.artifact)
+    client_checkpoint_locator_body(
+      run.request,
+      checkpoint.artifact,
+      waiting_revision,
+    )
     is Ok(expected) &&
     locator.body == expected else {
     return Err(custody_lost)
@@ -455,19 +476,106 @@ pub fn ClientModelWaitingOriginal::write_summary(
   current : () -> Bool,
   writer : @encode.Writer,
 ) -> Bool raise {
-  guard current() else { return false }
-  let artifact = self.checkpoint.artifact
-  guard @checkpoint.checkpoint_expired_at(artifact, observed_at) is Ok(false) &&
-    @checkpoint.bind_model_checkpoint(artifact, scope, review) is Ok(_) &&
-    current() else {
+  guard self.public_summary_invocation(scope, review, observed_at, current)
+    is Some(prepared) else {
     return false
   }
   write_client_run_checkpoint_summary(
-    artifact,
+    self.checkpoint.artifact,
     writer,
-    Some(@publication.model_invocation_scope_prepared_cid(scope)),
+    Some(prepared),
   ) &&
   current()
+}
+
+///|
+fn ClientModelWaitingOriginal::public_summary_invocation(
+  self : Self,
+  scope : @publication.BoundModelInvocationScope,
+  review : @publication.RunEvidenceValue,
+  observed_at : String,
+  current : () -> Bool,
+) -> String? {
+  let artifact = self.checkpoint.artifact
+  guard current() &&
+    @checkpoint.checkpoint_expired_at(artifact, observed_at) is Ok(false) &&
+    @checkpoint.bind_model_checkpoint(artifact, scope, review) is Ok(_) &&
+    current() else {
+    return None
+  }
+  Some(@publication.model_invocation_scope_prepared_cid(scope))
+}
+
+///|
+/// The public list projects the original prepared invocation from the same
+/// admitted Run. Review and resolution retain their own proof requirements.
+pub fn ClientModelWaitingOriginal::pending_index_original(
+  self : Self,
+  observation : String,
+  funded : (Int32, Int32, Int32) -> Bool,
+) -> ClientCheckpointPendingOriginal? {
+  guard client_saved_submission_run_identity(self.submission)
+    is Some((request, definition)) &&
+    funded(observation.length() * 3, 8192, 64) &&
+    restore_client_run_observation_originals_wire(
+      definition,
+      observation,
+      CLIENT_RUN_JOURNAL_BODY_BYTES,
+      8192,
+      64,
+      program=Some(client_request_program_cid(request)),
+    )
+    is Ok(original) &&
+    client_checkpoint_pending_run_targets(
+      request,
+      definition,
+      self.checkpoint.artifact,
+    )
+    is Some(targets) else {
+    return None
+  }
+  Some({
+    scope: client_request_authority_scope_cid(request),
+    persisted_at: self.checkpoint.updated_at,
+    checkpoint: self.checkpoint.artifact,
+    request_id: None,
+    prepared_invocation_cid: Some(
+      @publication.run_evidence_value_identity(original.prepared),
+    ),
+    targets,
+  })
+}
+
+///|
+/// Use the original Model summary proof before projecting an ordered entry.
+pub fn ClientModelWaitingOriginal::pending_page_original(
+  self : Self,
+  scope : @publication.BoundModelInvocationScope,
+  review : @publication.RunEvidenceValue,
+  observed_at : String,
+  current : () -> Bool,
+) -> ClientCheckpointPendingOriginal? {
+  let checkpoint = self.checkpoint
+  guard self.public_summary_invocation(scope, review, observed_at, current)
+    is Some(prepared) &&
+    client_saved_submission_run_identity(self.submission)
+    is Some((request, definition)) &&
+    client_checkpoint_pending_run_targets(
+      request,
+      definition,
+      checkpoint.artifact,
+    )
+    is Some(targets) else {
+    return None
+  }
+  Some({
+    scope: client_request_authority_scope_cid(request),
+    persisted_at: checkpoint.updated_at,
+    checkpoint: checkpoint.artifact,
+    request_id: None,
+    prepared_invocation_cid: Some(prepared),
+    targets,
+  })
 }
 
 ///|

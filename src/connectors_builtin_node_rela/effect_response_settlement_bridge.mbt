@@ -31,6 +31,15 @@ fn effect_response_projection(
 }
 
 ///|
+fn effect_outcome_state(state : String) -> @effect.EffectRowState? {
+  match state {
+    "applied" => Some(@effect.Applied)
+    "failed" => Some(@effect.Failed)
+    _ => None
+  }
+}
+
+///|
 #export_name("clientStartEffectResponseConfirmation")
 pub fn client_start_effect_response_confirmation(
   confirmation : JsEffectSettlementValue,
@@ -160,13 +169,7 @@ pub fn client_settle_effect_response(
     @effect.EffectResponseSettlementIssue[Unit],
   ] = @effect.settle_effect_response(
     effect_response_projection(projection_kind),
-    () => {
-      match ports.outcome_state() {
-        "applied" => Some(@effect.Applied)
-        "failed" => Some(@effect.Failed)
-        _ => None
-      }
-    },
+    () => effect_outcome_state(ports.outcome_state()),
     () => Ok(ports.record()),
     () => Ok(ports.commit()),
   )

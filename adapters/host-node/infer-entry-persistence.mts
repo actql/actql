@@ -6,13 +6,23 @@ import type {openSqliteCheckpointJournal} from './sqlite-checkpoint-journal.mjs'
 // connecting it to a public continuation. It installs no capability itself.
 type Provenance = 'immediate' | 'deferred';
 type EntryOriginal = Readonly<{entry: object; slot: number; attemptWire: string; authorityWire: string}>;
-type Journal = Pick<ReturnType<typeof openSqliteCheckpointJournal>,
-  'readModelAttemptOriginals' | 'enterImmediateModelCall' | 'enterResumedCall'>;
-type ImmediateReference = Parameters<Journal['enterImmediateModelCall']>[0];
-type ResumedReference = Parameters<Journal['enterResumedCall']>[1];
+type OriginalJournal = ReturnType<typeof openSqliteCheckpointJournal>;
+type ImmediateReference = Parameters<OriginalJournal['enterImmediateModelCall']>[0];
+type ResumedReference = Parameters<OriginalJournal['enterResumedCall']>[1];
 type Reference = ImmediateReference | ResumedReference;
-type JournalReceipt = ReturnType<Journal['enterImmediateModelCall']> | ReturnType<Journal['enterResumedCall']>;
-type ImmediateChoice = Omit<NonNullable<Parameters<Journal['enterImmediateModelCall']>[1]>, 'preparedCallSet'>;
+export type ModelCallReceipt = Omit<ReturnType<OriginalJournal['enterImmediateModelCall']>,
+  'admittedAt' | 'modelGrantExpiresAt' | 'admission'>;
+type AttemptOriginals = Readonly<{entry: Omit<ModelCallReceipt, 'state'>; attemptWire: string; authorityWire: string}>;
+type EnterImmediate = NonNullable<Parameters<OriginalJournal['enterImmediateModelCall']>[1]>;
+type ImmediateChoice = Omit<EnterImmediate, 'preparedCallSet'>;
+type ResumeClaim = Parameters<OriginalJournal['enterResumedCall']>[0];
+export type ModelCallEntryJournal = Readonly<{
+  readModelAttemptOriginals(reference: Parameters<OriginalJournal['readModelAttemptOriginals']>[0]): AttemptOriginals;
+  enterImmediateModelCall(reference: ImmediateReference, input: EnterImmediate,
+    entry: EntryOriginal['entry']): ModelCallReceipt;
+  enterResumedCall(claim: ResumeClaim, reference: ResumedReference,
+    entry: EntryOriginal['entry']): ModelCallReceipt;
+}>;
 type Runtime<View> = Readonly<{
   clientProgramBeginInferCallEntryPersistence(entry: object, preparedCallSet: unknown,
     startSave: (saved: () => void, uncertain: () => void) => void): View | undefined;
@@ -22,8 +32,8 @@ type PersistenceGateOptions<View> = Readonly<{
   ioNotification: Readonly<{notify(): unknown}>;
 }>;
 type PersistenceOptions<View> = PersistenceGateOptions<View> & Readonly<{
-  journal: Journal;
-  settled?(entry: object | undefined, receipt: JournalReceipt | undefined): void;
+  journal: ModelCallEntryJournal;
+  settled?(entry: object | undefined, receipt: ModelCallReceipt | undefined): void;
 }>;
 
 // A known durable return can supply this original Entry's acknowledgement.
@@ -70,7 +80,7 @@ export function createNodeInferEntryPersistence<View>({moon, preparedCallSet, jo
     throw new TypeError('InferEntryPersistenceUnavailable');
   }
   const gate = createInferEntryPersistenceGate({moon, preparedCallSet, ioNotification});
-  function begin(original: EntryOriginal, reference: Reference, provenance: Provenance, enter: () => JournalReceipt) {
+  function begin(original: EntryOriginal, reference: Reference, provenance: Provenance, enter: () => ModelCallReceipt) {
     if (original?.entry === undefined || reference?.ordinal !== original.slot ||
         reference.attemptWire !== original.attemptWire ||
         reference.authorityWire !== original.authorityWire) {
@@ -84,18 +94,18 @@ export function createNodeInferEntryPersistence<View>({moon, preparedCallSet, jo
         saved.attemptWire === attemptWire && saved.authorityWire === authorityWire &&
         Object.entries(selected).every(([key, value]) =>
           key === 'attemptWire' || key === 'authorityWire' ||
-          ((receipt as JournalReceipt & Readonly<Record<string, unknown>>)[key] === value &&
+          ((receipt as ModelCallReceipt & Readonly<Record<string, unknown>>)[key] === value &&
             (saved.entry as typeof saved.entry & Readonly<Record<string, unknown>>)[key] === value));
     }, settled);
   }
   return Object.freeze({
     beginImmediate(original: EntryOriginal, reference: ImmediateReference, {decision, parentResume}: ImmediateChoice = {}) {
       return begin(original, reference, 'immediate', () =>
-        journal.enterImmediateModelCall(reference, {decision, preparedCallSet, parentResume}));
+        journal.enterImmediateModelCall(reference, {decision, preparedCallSet, parentResume}, original.entry));
     },
-    beginResumed(original: EntryOriginal, reference: ResumedReference, claim: Parameters<Journal['enterResumedCall']>[0]) {
+    beginResumed(original: EntryOriginal, reference: ResumedReference, claim: ResumeClaim) {
       return begin(original, reference, 'deferred', () =>
-        journal.enterResumedCall(claim, reference));
+        journal.enterResumedCall(claim, reference, original.entry));
     },
   });
 }

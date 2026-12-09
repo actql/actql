@@ -3,7 +3,8 @@ import {createHash, randomBytes} from 'node:crypto';
 import {bindNodeValuesPublicationCommit} from './client-values-publication-commit.mjs';
 import type {SealedNodeValuesPayload} from './client-values-payload-storage.mjs';
 import type {NodeValuesPublicationEvidence} from '../host-common/runtime-publication-validation-control.mjs';
-import {captureCompletedEffectFreePublicationEvidence} from '../host-common/completed-run-publication.mjs';
+import {captureCompletedEffectFreePublicationEvidence, type publishCompletedEffectFreeRun}
+  from '../host-common/completed-run-publication.mjs';
 import type {prepareCompletedEffectFreeRunPublication} from '../host-common/run-publication-preflight.mjs';
 import {runtimeField, runtimeIsError} from '../host-common/compiler-binding.generated.mjs';
 import {encodeJournalWord64} from '../host-common/runtime-result-delivery-control.mjs';
@@ -14,6 +15,7 @@ import {checked, type SynchronousRuntimeData} from '../host-common/runtime-resul
 import type {SinkWriteProgress, SinkWriteReport} from '../host-common/result-delivery.mjs';
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import type {AcceptedNodeValuesFirstWrite} from './client-values-first-write.mjs';
+import type {NodeValuesPhysicalContinuation} from './client-values-dispatch-reservation.mjs';
 import type {createLocalReadAuthorizations} from './local-result-authorization.mjs';
 import type {SelectedNodeJournalInstallation} from './client-values-journal-adoption.mjs';
 import type {NodeValuesJournal, ScopedFacts} from './client-values-journal-bootstrap.mjs';
@@ -78,8 +80,7 @@ type PublisherFacts = Readonly<{
   stage: string; namespaceId: string; authorityScopeCid: string; runDefinitionCid: string;
   requestCid: string; indexCid?: string;
 }>;
-type PublisherOperation = Readonly<{
-  first: AcceptedNodeValuesFirstWrite;
+type PublisherContext = Readonly<{
   request: object;
   attempt: object;
   principal: string;
@@ -89,7 +90,27 @@ type PublisherOperation = Readonly<{
   current(): boolean;
   authorize(facts: PublisherFacts): boolean;
 }>;
+type PublisherOperation = PublisherContext & Readonly<{first: AcceptedNodeValuesFirstWrite}>;
+type ResumedEffectPublicationAccess = Readonly<{
+  journal: Readonly<{current(): boolean; fund_body: SavedFunding['body']; fund_run: SavedFunding['run']; fund_nested: SavedFunding['nested']}>;
+  fund_construction: SavedFunding['construction'];
+  principal: string; connection: string; account(): unknown;
+}>;
+type ResumedEffectPayload = Pick<SealedNodeValuesPayload, 'binding' | 'point' | 'row'> &
+  Readonly<{physical: Pick<SealedNodeValuesPayload['physical'], 'size' | 'assertCurrent'>}>;
+type ResumedEffectPayloadOriginal = Pick<ResumedEffectPayload, 'binding'> & Readonly<{
+  row: ResumedEffectPayload['row'] & Readonly<{key: string}>;
+  physical: Readonly<{directory_name: string; directory: Readonly<{device: bigint; inode: bigint}>;
+    file_name: string; file: Readonly<{device: bigint; inode: bigint; size: bigint}>}>;
+}>;
+type BindResumedEffectPayload = (original: ResumedEffectPayloadOriginal) => ResumedEffectPayload;
+type EffectPhysicalClaim = Parameters<NodeValuesPhysicalContinuation<unknown>>[1];
+type PublisherAdmission<Original> = (original: Original, store: object, request: object, attempt: object,
+  principal: string, connection: string, account: () => unknown, current: () => boolean,
+  authorize: (stage: string, namespaceId: string, authorityScopeCid: string, runDefinitionCid: string,
+    requestCid: string, indexCid?: string) => boolean) => unknown;
 type BindPayloadStorage = ReturnType<Awaited<ReturnType<typeof openOrdinaryValuesPublisher>>['bindPayloadStorage']>;
+type PayloadAllocation = Awaited<ReturnType<ReturnType<BindPayloadStorage>['allocate']>>;
 type PayloadRequestArguments = [
   output: object, publisher: object, request: object, attempt: object,
   definition: object, invocation: object, retention: object, authority: string,
@@ -97,7 +118,8 @@ type PayloadRequestArguments = [
   accept: (material: string, body: Uint8Array, bytes: number, bodyLimit: number,
     fileName: string, digest: string, namespace: string) => boolean,
 ];
-type ResultPayloadSource = Readonly<{host: object}> | Readonly<{selection: object; generation: object}>;
+type ResultPayloadSource = Readonly<{host: object}> | Readonly<{infer: object}> |
+  Readonly<{selection: object; generation: object}>;
 type ResultPayload = Readonly<{
   source: ResultPayloadSource;
   output: object;
@@ -109,9 +131,23 @@ type ResultPayload = Readonly<{
   bindStorage: BindPayloadStorage;
   signal?: AbortSignal;
 }>;
+type EffectSourcePayload = Readonly<{
+  source: unknown; artifact: unknown; inputs: unknown; memberIndex: number;
+  stream: unknown; receipt: unknown; limits: unknown;
+  maxBytes: number; maxRecordBytes: number; bindStorage: BindPayloadStorage; signal?: AbortSignal;
+}>;
+type EffectDependencyPayload = Pick<EffectSourcePayload, 'artifact' | 'inputs' | 'stream' | 'receipt' |
+  'limits' | 'maxBytes' | 'bindStorage' | 'signal'> & Readonly<{localResult: number}>;
 type CaptureEvidence = typeof captureCompletedEffectFreePublicationEvidence;
 type CapturedPlan = Omit<Parameters<CaptureEvidence>[0], 'definitions' | 'control' | 'signal'> &
   Readonly<{outputLimits: Readonly<{maxWireBytes: number}>}>;
+type CompletedPayloadOptions<Original extends object> = Readonly<{
+  execution: Execution<Original>;
+  resultSource(original: Original): ResultPayloadSource;
+  bindStorage: BindPayloadStorage;
+  resource: unknown;
+  signal?: AbortSignal;
+}>;
 type OriginalPreflight = ReturnType<typeof prepareCompletedEffectFreeRunPublication>;
 type StrategyExecution = Awaited<ReturnType<typeof runInstalledStrategy>>;
 type RetainResult = StrategyExecution['retainPublicationResult'];
@@ -124,6 +160,10 @@ type Execution<Original extends object> = Pick<StrategyExecution,
       ReturnType<RetainPublicationPayload<Retained>>, signal?: AbortSignal, resource?: unknown):
     ReturnType<typeof retainCompletedResultPublicationPayload<Retained>>;
 }>;
+export type CompleteNodeValuesPublication = (
+  plan: Omit<Parameters<typeof publishCompletedEffectFreeRun>[0], 'execution' | 'store' | 'control' | 'signal'>,
+  execution: Execution<ResultPayloadSource>, signal?: AbortSignal,
+) => Promise<unknown>;
 type FullPublicationControl = ReturnType<typeof runtimeCore>['publicationControl'];
 
 function capturedContract(value: unknown): ReturnType<FullPublicationControl['inspectNodeValuesSealedBinding']> {
@@ -135,6 +175,10 @@ function capturedContract(value: unknown): ReturnType<FullPublicationControl['in
   return contract;
 }
 type Runtime = Readonly<{
+  clientCommitNodeResumedEffectPublication(draft: object, opened: object, receipts: object, store: object,
+    schemas: readonly string[], scoped: ScopedFacts, bindPayload: BindResumedEffectPayload, clock: () => bigint,
+    limits: Readonly<{wire_bytes: number; nodes: number; depth: number}>,
+    physical: Database['store'], access: ResumedEffectPublicationAccess & Readonly<{policy: object}>): unknown;
   clientNodePublicationWriteError(issue: unknown): unknown;
   clientSelectNodeStoredPublicationObservation(unscoped: boolean, current: () => boolean,
     denied: () => RunObservationRefusal, changed: () => RunObservationRefusal): unknown;
@@ -145,14 +189,24 @@ type Runtime = Readonly<{
   clientNodeLocalPublicationStoreMatchesRun(original: object, installation: SelectedNodeJournalInstallation,
     request: object, retainedRequestCid: string, retainedBinding: string, observedAuthority: string,
     words: readonly number[]): boolean;
-  clientInstallNodeValuesPublisher(first: AcceptedNodeValuesFirstWrite, store: object, request: object,
-    attempt: object, principal: string, connection: string, account: () => unknown, current: () => boolean,
-    authorize: (stage: string, namespaceId: string, authorityScopeCid: string, runDefinitionCid: string,
-      requestCid: string, indexCid?: string) => boolean): unknown;
+  clientInstallNodeValuesPublisher: PublisherAdmission<AcceptedNodeValuesFirstWrite>;
+  clientInstallNodeEffectCapturePublisher: PublisherAdmission<EffectPhysicalClaim>;
   clientCheckNodeValuesPublication(publisher: object, request: object, attempt: object, authority: string,
     stage: Stage, index?: object): unknown;
   clientPrepareNodeValuesResultPayload(host: object, ...args: PayloadRequestArguments): unknown;
+  clientPrepareNodeInferResultPayload(original: object, ...args: PayloadRequestArguments): unknown;
   clientPrepareNodeSerializedResultPayload(selection: object, generation: object, ...args: PayloadRequestArguments): unknown;
+  clientPrepareNodeEffectSourcePayload(claim: EffectPhysicalClaim, publisher: object,
+    request: object, attempt: object, authority: string, inputs: unknown, memberIndex: number,
+    artifact: unknown, source: unknown, stream: unknown, receipt: unknown, limits: unknown,
+    maxBytes: number, maxRecordBytes: number,
+    accept: (key: string, body: Uint8Array, bytes: number, bodyLimit: number, fileName: string,
+      digest: string, namespace: string, custodyNamespace: string, custody: Uint8Array) => boolean): unknown;
+  clientPrepareNodeEffectDependencyPayload(claim: EffectPhysicalClaim, publisher: object,
+    request: object, attempt: object, authority: string, inputs: unknown, localResult: number,
+    artifact: unknown, stream: unknown, receipt: unknown, limits: unknown, maxBytes: number,
+    accept: (key: string, body: Uint8Array, bytes: number, bodyLimit: number, fileName: string,
+      digest: string, namespace: string) => boolean): unknown;
   clientWithNodeValuesStoredPublication(saved: object, installation: SelectedNodeJournalInstallation,
     store: object, namespace: string, observedAuthority: string, words: readonly number[],
     read: PublicationRead, current: () => boolean, maxResults: number, maxCaptureBytes: number,
@@ -300,45 +354,145 @@ export function bindNodeValuesPublicationInstallation(
       },
     };
   }
+  function bindPublisher<Original>(operation: PublisherContext, admitted: Original,
+      admit: PublisherAdmission<Original>) {
+    if (typeof admit !== 'function') throw new TypeError('ClientNodeValuesPublisherUnavailable');
+    const {request, attempt, principal, connection, control, account, current, authorize} = operation;
+    const physical = database.observePhysical();
+    const requireCurrent = () => journal.withPublisherInstallation(moon, () =>
+      current() === true && observeAuthority() === authority && database.observePhysical() === physical);
+    const port = control.withNodeValuesPublisherOriginals(request, attempt, undefined, (request, attempt) => {
+      const value = checked(admit.call(runtime, admitted, original, request, attempt, principal, connection, account, requireCurrent,
+        (stage, namespaceId, authorityScopeCid, runDefinitionCid, requestCid, indexCid) => authorize(
+          Object.freeze({stage, namespaceId, authorityScopeCid, runDefinitionCid, requestCid, indexCid})) === true));
+      if (typeof value !== 'object' || value === null || Reflect.has(value, 'then')) {
+        throw new TypeError('ClientNodeValuesPublisherUnavailable');
+      }
+      return value as object & Readonly<{then?: never}>;
+    });
+    return {port, assertCurrent(): undefined {
+      if (!requireCurrent()) throw new TypeError('Publication Store original changed');
+      return undefined;
+    }};
+  }
+
+  async function writePayload<Sealed>(bindStorage: BindPayloadStorage, original: object,
+    initial: Parameters<BindPayloadStorage>[1], seal: (file: ReturnType<PayloadAllocation['acquireFile']>) => Promise<Sealed>) {
+    const payload = bindStorage(original, initial);
+    payload.saveIntent();
+    payload.reserveCapacity();
+    payload.saveReserved();
+    payload.startWriting();
+    const file = (await payload.allocate()).acquireFile();
+    while (!file.copyNext()) { /* The same synchronous file and export loan. */ }
+    return seal(file);
+  }
+
+  function sealResultPayload({request, attempt, control}: PublisherContext, port: object,
+      assertCurrent: () => undefined, commitEntered: () => boolean) {
+    const enteredOutputs = new WeakSet<object>();
+    return async function sealResult({source, output, definition, invocation, retention, limits, maxBytes,
+      bindStorage, signal}: ResultPayload) {
+      signal?.throwIfAborted();
+      assertCurrent();
+      if (commitEntered() || enteredOutputs.has(output)) {
+        throw new TypeError('ClientNodeValuesResultPayloadUnavailable');
+      }
+      const material = 'sha256:' + createHash('sha256').update(randomBytes(32)).digest('hex');
+      let initial: Parameters<BindPayloadStorage>[1] | undefined;
+      const selected = control.withNodeValuesPublisherOriginals(request, attempt, undefined,
+        (originalRequest, originalAttempt) => control.withNodeResultPayloadOriginals(definition,
+          invocation, retention, (originalDefinition, originalInvocation, originalRetention) => {
+            const args: PayloadRequestArguments = [output, port, originalRequest, originalAttempt,
+              originalDefinition, originalInvocation, originalRetention, authority, material, maxBytes,
+              (key, body, bytes, bodyLimit, fileName, digest, namespace) => {
+                if (initial !== undefined || key !== material || namespace !== 'publication_payload') return false;
+                initial = {material, body, bytes, bodyLimit, fileName, digest, namespace};
+                return true;
+              }];
+            const value = 'host' in source
+              ? checked(runtime.clientPrepareNodeValuesResultPayload(source.host, ...args))
+              : 'infer' in source
+              ? checked(runtime.clientPrepareNodeInferResultPayload(source.infer, ...args))
+              : control.withNodeContentGenerationOriginal(source.generation, generation => {
+                return checked(runtime.clientPrepareNodeSerializedResultPayload(
+                  source.selection, generation, ...args)) as object & Readonly<{then?: never}>;
+              });
+            if (typeof value !== 'object' || value === null || Reflect.has(value, 'then')) {
+              throw new TypeError('InvalidClientNodeValuesResultPayload');
+            }
+            return value as object & Readonly<{then?: never}>;
+          }));
+      if (initial === undefined) throw new TypeError('InvalidClientNodeValuesResultPayload');
+      signal?.throwIfAborted();
+      assertCurrent();
+      enteredOutputs.add(output);
+      const sealed = await writePayload(bindStorage, selected, initial, file => file.sealResult(limits));
+      signal?.throwIfAborted();
+      assertCurrent();
+      return sealed;
+    };
+  }
+
+  function completedResultInventory<Original extends object>(execution: Execution<Original>, plan: CapturedPlan) {
+    const inventory = execution.publicationInventory?.occurrences;
+    if (execution.status !== 'host-tasks-completed' || inventory === undefined ||
+        inventory.length !== plan.results.length || inventory.length !== execution.resultInventory.length) {
+      throw new TypeError('InvalidClientNodeValuesCompletedPublication');
+    }
+    return inventory;
+  }
+
+  async function retainCompletedResult<Original extends object>(
+    plan: CapturedPlan, index: number, control: FullPublicationControl,
+    seal: ReturnType<typeof sealResultPayload>,
+    {execution, resultSource, bindStorage, resource, signal}: CompletedPayloadOptions<Original>,
+  ) {
+    const limits = plan.contractLimits;
+    const result = plan.results[index];
+    const selected = await execution.retainPublicationResult(index, {...result,
+      runDefinition: plan.runDefinition, invocation: plan.invocation, outputLimits: plan.outputLimits,
+      contractLimits: limits}, async (original, output) => {
+        const retained = await seal({source: resultSource(original), output, definition: plan.runDefinition,
+          invocation: plan.invocation, retention: result.retention, limits,
+          maxBytes: plan.outputLimits.maxWireBytes, bindStorage, signal});
+        return {retained, binding: control.inspectNodeValuesSealedBinding(retained.binding, limits)};
+      }, signal, resource);
+    return {retained: selected.retained, orderedRows: selected.orderedRows,
+      schema: selected.orderedRows.resultSchemaWire,
+      publication: Object.freeze({snapshot: selected.publication.snapshot,
+        artifact: capturedContract(selected.publication.artifact),
+        derivation: capturedContract(selected.publication.derivation),
+        ordering: capturedContract(selected.publication.ordering),
+        durableBinding: capturedContract(selected.publication.durableBinding)})};
+  }
+
   const installation = Object.freeze({
-    async publishCompleted<Original extends object>(operation: Omit<PublisherOperation, 'request' | 'attempt' | 'control'> & Readonly<{
-      execution: Execution<Original>; control: FullPublicationControl; resource: unknown;
-      resultSource(original: Original): ResultPayloadSource;
-      bindStorage: BindPayloadStorage; now(): string; signal?: AbortSignal;
-      retainPublisher(publisher: Readonly<{confirmCommittedOriginal(ref: RunReference): string | undefined}>): void;
-    }>) {
-      const {execution, control, signal, resource, bindStorage, now} = operation;
-      const inventory = execution.publicationInventory?.occurrences;
+    async publishCompleted<Original extends object>(operation: Omit<PublisherOperation, 'request' | 'attempt' | 'control'> &
+      CompletedPayloadOptions<Original> & Readonly<{
+        control: FullPublicationControl; now(): string;
+        retainPublisher(publisher: Readonly<{confirmCommittedOriginal(ref: RunReference): string | undefined}>): void;
+      }>) {
+      const {execution, control, signal, resource, now} = operation;
       const preflight = execution.publicationPreflight as OriginalPreflight | undefined;
       const plan = preflight?.plan as CapturedPlan | undefined;
-      if (execution.status !== 'host-tasks-completed' || inventory === undefined || plan === undefined ||
-          inventory.length === 0 || inventory.length !== plan.results.length ||
-          inventory.length !== execution.resultInventory.length || inventory.length !== preflight!.definitions.length ||
-          inventory.some((occurrence, index) => occurrence.definitionContract !== preflight!.definitions[index])) {
+      if (plan === undefined || preflight === undefined) {
+        throw new TypeError('InvalidClientNodeValuesCompletedPublication');
+      }
+      const inventory = completedResultInventory(execution, plan);
+      if (inventory.length === 0 || inventory.length !== preflight.definitions.length ||
+          inventory.some((occurrence, index) => occurrence.definitionContract !== preflight.definitions[index])) {
         throw new TypeError('InvalidClientNodeValuesCompletedPublication');
       }
       signal?.throwIfAborted();
       const limits = plan.contractLimits;
-      const definitions = preflight!.definitions.map(capturedContract);
-      const {request, attempt} = preflight!;
+      const definitions = preflight.definitions.map(capturedContract);
+      const {request, attempt} = preflight;
       const publisher = installation.publisher({...operation, request, attempt});
       operation.retainPublisher(publisher);
       const exported = [];
-      for (const [index, result] of plan.results.entries()) {
-        const selected = await execution.retainPublicationResult(index, {...result,
-          runDefinition: plan.runDefinition, invocation: plan.invocation, outputLimits: plan.outputLimits,
-          contractLimits: limits}, async (original, output) => {
-          const retained = await publisher.sealResult({source: operation.resultSource(original), output, definition: plan.runDefinition,
-            invocation: plan.invocation, retention: result.retention, limits,
-            maxBytes: plan.outputLimits.maxWireBytes, bindStorage, signal});
-          return {retained, binding: control.inspectNodeValuesSealedBinding(retained.binding, limits)};
-        }, signal, resource);
-        exported.push({retained: selected.retained, schema: selected.orderedRows.resultSchemaWire,
-          publication: Object.freeze({snapshot: selected.publication.snapshot,
-            artifact: capturedContract(selected.publication.artifact),
-            derivation: capturedContract(selected.publication.derivation),
-            ordering: capturedContract(selected.publication.ordering),
-            durableBinding: capturedContract(selected.publication.durableBinding)})});
+      for (const index of plan.results.keys()) {
+        exported.push(await retainCompletedResult(plan, index, control, publisher.sealResult, operation));
       }
       signal?.throwIfAborted();
       const evidence = await captureCompletedEffectFreePublicationEvidence({...plan, definitions, control, signal},
@@ -370,25 +524,77 @@ export function bindNodeValuesPublicationInstallation(
         }
       }
     },
+    captureEffectResult({claim, ...operation}: PublisherContext & Readonly<{
+      claim: EffectPhysicalClaim; control: FullPublicationControl;
+    }>) {
+      const {port, assertCurrent} = bindPublisher(operation, claim, runtime.clientInstallNodeEffectCapturePublisher);
+      const result = sealResultPayload(operation, port, assertCurrent, () => false);
+      return Object.freeze(Object.assign(result, {
+        resultAt<Original extends object>(plan: CapturedPlan, index: number, input: CompletedPayloadOptions<Original>) {
+          return retainCompletedResult(plan, index, operation.control, result, input);
+        },
+        async dependency({artifact, inputs, localResult, stream, receipt, limits,
+          maxBytes, bindStorage, signal}: EffectDependencyPayload) {
+          signal?.throwIfAborted();
+          assertCurrent();
+          const {control, request, attempt} = operation;
+          let initial: Parameters<BindPayloadStorage>[1] | undefined;
+          const original = control.withNodeValuesPublisherOriginals(request, attempt, undefined,
+            (request, attempt) => control.withNodeEffectLocalArtifact(artifact, artifact =>
+              checked(runtime.clientPrepareNodeEffectDependencyPayload(claim, port, request, attempt, authority,
+                inputs, localResult, artifact, stream, receipt, limits, maxBytes,
+                (material, body, bytes, bodyLimit, fileName, digest, namespace) => {
+                  if (namespace !== 'publication_payload') return false;
+                  initial = {material, body, bytes, bodyLimit, fileName, digest, namespace};
+                  return true;
+                })) as object & Readonly<{then?: never}>));
+          if (initial === undefined) throw new TypeError('InvalidClientNodeEffectDependencyPayload');
+          const sealed = await writePayload(bindStorage, original, initial, file => file.sealEffectSource());
+          signal?.throwIfAborted();
+          assertCurrent();
+          return sealed;
+        },
+        async source({source, artifact, inputs, memberIndex, stream, receipt, limits,
+          maxBytes, maxRecordBytes, bindStorage, signal}: EffectSourcePayload) {
+          signal?.throwIfAborted();
+          assertCurrent();
+          const {control, request, attempt} = operation;
+          let initial: Parameters<BindPayloadStorage>[1] | undefined;
+          const original = control.withNodeValuesPublisherOriginals(request, attempt, undefined,
+            (request, attempt) => control.withNodeEffectSourcePayloadOriginals(source, artifact, (source, artifact) =>
+              checked(runtime.clientPrepareNodeEffectSourcePayload(claim, port, request, attempt, authority,
+                inputs, memberIndex, artifact, source, stream, receipt, limits, maxBytes, maxRecordBytes,
+                (material, body, bytes, bodyLimit, fileName, digest, namespace, custodyNamespace, custody) => {
+                  if (namespace !== 'publication_payload' || custodyNamespace !== 'effect_source_custody') return false;
+                  initial = {material, body, bytes, bodyLimit, fileName, digest, namespace,
+                    sourceCustody: {namespace: custodyNamespace, body: custody}};
+                  return true;
+                })) as object & Readonly<{then?: never}>));
+          if (initial === undefined) throw new TypeError('InvalidClientNodeEffectSourcePayload');
+          const sealed = await writePayload(bindStorage, original, initial, file => file.sealEffectSource());
+          signal?.throwIfAborted();
+          assertCurrent();
+          return sealed;
+        },
+      }));
+    },
+    commitResumedEffect(draft: object, opened: object, receipts: object, schemas: readonly string[],
+        bindPayload: BindResumedEffectPayload, clock: () => bigint, limits: WireLimits, access: ResumedEffectPublicationAccess) {
+      const policy = journalInstallation.policy?.original;
+      if (policy === undefined) throw new TypeError('ClientNodeValuesPublisherUnavailable');
+      const result = runtime.clientCommitNodeResumedEffectPublication(draft, opened, receipts, original,
+        schemas, journal.scopedFacts, bindPayload, clock,
+        {wire_bytes: limits.maxWireBytes, nodes: limits.maxNodes, depth: limits.maxDepth},
+        database.store, {...access, policy});
+      if (runtimeIsError(result)) throw runtime.clientNodePublicationWriteError(runtimeField(result, 0));
+      return checked(result);
+    },
     publisher(operation: PublisherOperation) {
-      if (typeof runtime.clientInstallNodeValuesPublisher !== 'function' ||
-          typeof runtime.clientCheckNodeValuesPublication !== 'function') {
+      if (typeof runtime.clientCheckNodeValuesPublication !== 'function') {
         throw new TypeError('ClientNodeValuesPublisherUnavailable');
       }
-      const {first, request, attempt, principal, connection, control, account, current, authorize} = operation;
-      const selectedPhysical = database.observePhysical();
-      const requireCurrent = () => journal.withPublisherInstallation(moon, () =>
-        current() === true && observeAuthority() === authority && database.observePhysical() === selectedPhysical);
-      const port = control.withNodeValuesPublisherOriginals(request, attempt, undefined, (request, attempt) => {
-        const value = checked(runtime.clientInstallNodeValuesPublisher(first, original, request, attempt,
-          principal, connection, account, requireCurrent,
-          (stage, namespaceId, authorityScopeCid, runDefinitionCid, requestCid, indexCid) => authorize(
-            Object.freeze({stage, namespaceId, authorityScopeCid, runDefinitionCid, requestCid, indexCid})) === true));
-        if (typeof value !== 'object' || value === null || Reflect.has(value, 'then')) {
-          throw new TypeError('ClientNodeValuesPublisherUnavailable');
-        }
-        return value as object & Readonly<{then?: never}>;
-      });
+      const {first, request, attempt, control} = operation;
+      const {port, assertCurrent} = bindPublisher(operation, first, runtime.clientInstallNodeValuesPublisher);
       function check(stage: Stage, index?: object): undefined {
         return control.withNodeValuesPublisherOriginals(request, attempt, index, (request, attempt, index) => {
           if (checked(runtime.clientCheckNodeValuesPublication(port, request, attempt, authority, stage, index)) !== undefined) {
@@ -397,62 +603,12 @@ export function bindNodeValuesPublicationInstallation(
           return undefined;
         });
       }
-      function assertCurrent(): undefined {
-        if (!requireCurrent()) throw new TypeError('Publication Store original changed');
-        return undefined;
-      }
       let commitEntered = false;
       let returned: ReturnType<typeof bindNodeValuesPublicationCommit> | undefined;
       let commitFailure: Readonly<{cause: unknown}> | undefined;
-      const enteredOutputs = new WeakSet<object>();
       return Object.freeze({
         check,
-        async sealResult({source, output, definition, invocation, retention, limits, maxBytes,
-          bindStorage, signal}: ResultPayload) {
-          signal?.throwIfAborted();
-          assertCurrent();
-          if (commitEntered || enteredOutputs.has(output)) {
-            throw new TypeError('ClientNodeValuesResultPayloadUnavailable');
-          }
-          const material = 'sha256:' + createHash('sha256').update(randomBytes(32)).digest('hex');
-          let initial: Parameters<BindPayloadStorage>[1] | undefined;
-          const selected = control.withNodeValuesPublisherOriginals(request, attempt, undefined,
-            (originalRequest, originalAttempt) => control.withNodeResultPayloadOriginals(definition,
-              invocation, retention, (originalDefinition, originalInvocation, originalRetention) => {
-                const args: PayloadRequestArguments = [output, port, originalRequest, originalAttempt,
-                  originalDefinition, originalInvocation, originalRetention, authority, material, maxBytes,
-                  (key, body, bytes, bodyLimit, fileName, digest, namespace) => {
-                    if (initial !== undefined || key !== material || namespace !== 'publication_payload') return false;
-                    initial = {material, body, bytes, bodyLimit, fileName, digest, namespace};
-                    return true;
-                  }];
-                const value = 'host' in source
-                  ? checked(runtime.clientPrepareNodeValuesResultPayload(source.host, ...args))
-                  : control.withNodeContentGenerationOriginal(source.generation, generation => {
-                    return checked(runtime.clientPrepareNodeSerializedResultPayload(
-                      source.selection, generation, ...args)) as object & Readonly<{then?: never}>;
-                  });
-                if (typeof value !== 'object' || value === null || Reflect.has(value, 'then')) {
-                  throw new TypeError('InvalidClientNodeValuesResultPayload');
-                }
-                return value as object & Readonly<{then?: never}>;
-              }));
-          if (initial === undefined) throw new TypeError('InvalidClientNodeValuesResultPayload');
-          signal?.throwIfAborted();
-          assertCurrent();
-          enteredOutputs.add(output);
-          const payload = bindStorage(selected, initial);
-          payload.saveIntent();
-          payload.reserveCapacity();
-          payload.saveReserved();
-          payload.startWriting();
-          const file = payload.allocate().acquireFile();
-          while (!file.copyNext()) { /* Stream under the same synchronous file and export loan. */ }
-          const sealed = await file.seal(limits);
-          signal?.throwIfAborted();
-          assertCurrent();
-          return sealed;
-        },
+        sealResult: sealResultPayload(operation, port, assertCurrent, () => commitEntered),
         confirmCommittedOriginal(ref: RunReference) {
           if (returned !== undefined) return returned.confirmCommittedOriginal(ref);
           if (commitFailure !== undefined) throw commitFailure.cause;
@@ -469,7 +625,7 @@ export function bindNodeValuesPublicationInstallation(
             stage => check(stage, index));
           const originals = sealed.slice();
           const schemaWires = schemas.slice();
-          return control.withNodeValuesCommitValidation(evidence, request, attempt, index, assertCurrent,
+          return control.withNodeValuesCommitValidation(first, evidence, request, attempt, index, assertCurrent,
             validation => same.commit(validation, schemaWires, originals, limits)).then(observed => {
               returned = same;
               return observed;
@@ -549,12 +705,13 @@ export function bindNodeValuesPublicationInstallation(
       if ('cause' in reply) throw reply.cause;
       return reply.receipt;
     },
-    observeRequestCancellationTerminal(run: object, journalCurrent: () => boolean, fund: SavedFunding): boolean {
+    observeRequestCancellationTerminal(run: object, rows: Parameters<Parameters<Database['store']['read']>[0]>[0],
+      journalCurrent: () => boolean, fund: SavedFunding): boolean {
       if (typeof runtime.clientObserveNodeValuesRequestCancellationPublication !== 'function') {
         throw new TypeError('ClientNodeValuesRequestCancellationPublicationUnavailable');
       }
       const physical = database.observePhysical();
-      return journal.withPublisherInstallation(moon, installation => database.store.read(rows => {
+      return journal.withPublisherInstallation(moon, installation => {
         const current = () => journalCurrent() === true && rows.matchExact([]) &&
           database.observePhysical() === physical && observeAuthority() === authority;
         const observed = checked(runtime.clientObserveNodeValuesRequestCancellationPublication(
@@ -564,7 +721,7 @@ export function bindNodeValuesPublicationInstallation(
           throw new TypeError('InvalidClientNodeValuesRequestCancellationPublication');
         }
         return observed;
-      }));
+      });
     },
     matchesRun(request: object, retainedRequestCid: string, retainedBinding: string) {
       return journal.withPublisherInstallation(moon, installation =>

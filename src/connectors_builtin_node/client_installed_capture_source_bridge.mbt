@@ -60,6 +60,23 @@ pub fn client_program_prepare_request_capture_module_body(
 }
 
 ///|
+/// The same completed Source Request supplies the compiler and parameters
+/// before adoption transfers them to the Run.
+#export_name("clientProgramWithCapturedTaskJournalMaterials")
+pub fn client_program_with_captured_task_journal_materials(
+  parent : @client_local_host.ClientRequestPreparation[
+    ClientLocalPreparationInputOriginal,
+  ],
+  input : ClientLocalPreparationInputOriginal,
+  request : @publication_host.ClientRequestIdentity,
+  visit : @client_local_host.ClientCapturedTaskJournalVisit,
+) -> Result[Unit, @publication_host.ClientTaskRunMaterialsIssue] {
+  @client_local_host.with_request_captured_task_journal_materials(
+    parent, input, request, visit,
+  )
+}
+
+///|
 #export_name("clientProgramInstalledManagedDuckDBCapture")
 pub fn client_program_installed_managed_duckdb_capture(
   owner : @client_local_host.ClientInstalledManagedRun,

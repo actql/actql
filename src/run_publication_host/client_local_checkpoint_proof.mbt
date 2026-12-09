@@ -23,11 +23,7 @@ pub fn prepare_client_local_checkpoint_proof(
   checkpoint_wire : String,
   unsigned_resolution_wire : String,
 ) -> Result[ClientLocalCheckpointProof, ClientLocalCheckpointProofIssue] {
-  let limits : @checkpoint.WireLimits = {
-    max_wire_bytes: 1048576,
-    max_nodes: 65536,
-    max_depth: 64,
-  }
+  let limits = @checkpoint.installed_checkpoint_wire_limits()
   let checkpoint = match
     @checkpoint.admit_checkpoint_wire(checkpoint_wire, limits) {
     Ok(value) => value
@@ -65,7 +61,7 @@ pub fn client_local_checkpoint_effect_subject(
       materials.allowed,
       materials.run_definition,
       checkpoint_wire,
-      { max_wire_bytes: 1048576, max_nodes: 65536, max_depth: 64, },
+      @checkpoint.installed_checkpoint_wire_limits(),
     ) {
     Ok(value) => value
     Err(issue) =>

@@ -995,6 +995,72 @@ pub fn issue_retained_effectful_final_run_evidence(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[EffectfulFinalRunEvidence, EffectfulPublicationCommitIssue] {
+  issue_retained_effectful_final_run(
+    computation,
+    derivations,
+    orderings,
+    retentions,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    preview => {
+      admit_effect_set_apply_receipt_evidence(
+        preview, set_receipt_wire, member_receipt_wires, max_wire_bytes, max_nodes,
+        max_depth,
+      ).map_err(issue => FinalChain(FinalReferences(SetReceipt(issue))))
+    },
+  )
+}
+
+///|
+/// Use the exact ordered Set already admitted from the original stored
+/// responses and member receipts.
+pub fn issue_retained_effectful_final_run_from_outcomes(
+  computation : RetainedEffectfulComputation,
+  derivations : Array[PublicationContract],
+  orderings : Array[PublicationContract],
+  retentions : Array[PublicationContract],
+  outcomes : EffectSetApplyReceiptEvidence,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[EffectfulFinalRunEvidence, EffectfulPublicationCommitIssue] {
+  issue_retained_effectful_final_run(
+    computation,
+    derivations,
+    orderings,
+    retentions,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    preview => {
+      guard contract_string(outcomes.receipt, "effect_preview_cid") ==
+        Some(effect_preview_semantic_identity(preview)) &&
+        effect_set_apply_receipt_check_limits(
+          outcomes, max_wire_bytes, max_nodes, max_depth,
+        )
+        is Ok(_) else {
+        return Err(FinalChain(FinalReferences(ChangedComputationEvidence)))
+      }
+      Ok(outcomes)
+    },
+  )
+}
+
+///|
+fn issue_retained_effectful_final_run(
+  computation : RetainedEffectfulComputation,
+  derivations : Array[PublicationContract],
+  orderings : Array[PublicationContract],
+  retentions : Array[PublicationContract],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  read_outcomes : (EffectPreviewIdentity) -> Result[
+    EffectSetApplyReceiptEvidence,
+    EffectfulPublicationCommitIssue,
+  ],
+) -> Result[EffectfulFinalRunEvidence, EffectfulPublicationCommitIssue] {
   let original = computation.inputs
   guard original.preview is Some(preview) &&
     max_wire_bytes > 0 &&
@@ -1036,13 +1102,9 @@ pub fn issue_retained_effectful_final_run_evidence(
     Err(issue) => return Err(ResultEvidence(issue))
     Ok(_) => ()
   }
-  let outcomes = match
-    admit_effect_set_apply_receipt_evidence(
-      preview, set_receipt_wire, member_receipt_wires, max_wire_bytes, max_nodes,
-      max_depth,
-    ) {
+  let outcomes = match read_outcomes(preview) {
     Ok(value) => value
-    Err(issue) => return Err(FinalChain(FinalReferences(SetReceipt(issue))))
+    Err(issue) => return Err(issue)
   }
   let final_receipt = match
     compose_effectful_final_receipt(

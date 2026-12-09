@@ -9,6 +9,13 @@ pub struct ClientEffectWaitingOriginal {
 }
 
 ///|
+pub(all) enum ClientEffectWaitingBinding {
+  NativeWaitingScope
+  ConfiguredMetadata
+  ExactResumeBinding(@checkpoint.ResumeBinding)
+}
+
+///|
 /// Read the exact, still waiting original. The caller owns the same live
 /// physical reader and checks its adopted Account, epoch and Store binding.
 /// The selected Run locator and Checkpoint ID locator must both join this Run.
@@ -21,6 +28,36 @@ pub fn[E] read_client_waiting_effect_original(
   decode_run : (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E],
   custody_lost : E,
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
+  resume_binding~ : @checkpoint.ResumeBinding? = None,
+) -> Result[ClientEffectWaitingOriginal, E] {
+  read_client_waiting_effect_original_with_binding(
+    namespace_id,
+    authority_scope_cid,
+    definition_cid,
+    store_binding,
+    read,
+    decode_run,
+    custody_lost,
+    fund,
+    resume_binding
+    .map(binding => ExactResumeBinding(binding))
+    .unwrap_or(NativeWaitingScope),
+    false,
+  )
+}
+
+///|
+fn[E] read_client_waiting_effect_original_with_binding(
+  namespace_id : String,
+  authority_scope_cid : String,
+  definition_cid : String,
+  store_binding : String,
+  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  decode_run : (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E],
+  custody_lost : E,
+  fund : (Int32, Int32, Int32) -> Result[Unit, E],
+  binding : ClientEffectWaitingBinding,
+  companion : Bool,
 ) -> Result[ClientEffectWaitingOriginal, E] {
   let original : Ref[
     (
@@ -36,7 +73,7 @@ pub fn[E] read_client_waiting_effect_original(
       definition_cid,
       read,
       row => {
-        guard row.revision == 3L && original.val is None else {
+        guard row.revision >= 3L && original.val is None else {
           return Err(custody_lost)
         }
         let run = match decode_run(row) {
@@ -71,19 +108,47 @@ pub fn[E] read_client_waiting_effect_original(
           Err(issue) => return Err(issue)
           Ok(_) => ()
         }
-        guard decode_client_checkpoint_journal_row(wire, run.definition, {
-            max_wire_bytes: 65536,
-            max_nodes: 128,
-            max_depth: 16,
-          })
-          is Ok(checkpoint) &&
-          checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+        let load_entry = if companion {
+          Some(
+            client_effect_checkpoint_entry_reader(
+              row.key,
+              read,
+              fund,
+              custody_lost,
+            ),
+          )
+        } else {
+          None
+        }
+        let (checkpoint, _) = match
+          decode_client_checkpoint_journal_row_in_format(
+            wire,
+            run.definition,
+            client_effect_ledger_wire_limits(),
+            custody_lost,
+            load_entry,
+          ) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
+        guard checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
           checkpoint.artifact.checkpoint.phase == @checkpoint.Commit &&
           checkpoint.artifact.checkpoint.subject
           is @checkpoint.RunUnit(run_definition_cid~, ..) &&
           run_definition_cid == definition_cid &&
           checkpoint.state.status == @publication.WaitingCheckpoint &&
-          checkpoint.binding.authorization_context_cid == authority_scope_cid &&
+          (match binding {
+            ExactResumeBinding(expected) => checkpoint.binding == expected
+            NativeWaitingScope =>
+              checkpoint.binding.authorization_context_cid ==
+              authority_scope_cid
+            // A configured reader lists the original waiting metadata in its
+            // adopted Store. Decisions still require the exact resume binding.
+            ConfiguredMetadata =>
+              checkpoint.effect_authorization is Some(_) ||
+              checkpoint.binding.authorization_context_cid ==
+              authority_scope_cid
+          }) &&
           checkpoint.resolution_cid is None &&
           checkpoint.verified_wire is None &&
           checkpoint.resume_intent is None &&
@@ -109,12 +174,13 @@ pub fn[E] read_client_waiting_effect_original(
     Err(issue) => return Err(issue)
   }
   let record = client_saved_submission_record(submission)
-  guard original.val is Some((run, checkpoint, materials)) &&
+  guard client_saved_submission_run_row(submission) is Some(run_row) &&
+    original.val is Some((run, checkpoint, materials)) &&
     materials.matches_submission(record) else {
     return Err(custody_lost)
   }
   match
-    confirm_client_empty_effect_ledger_witness(
+    confirm_client_unsent_effect_ledger_witness(
       run.request,
       run.definition,
       checkpoint,
@@ -133,7 +199,8 @@ pub fn[E] read_client_waiting_effect_original(
     Err(issue) => Err(issue)
     Ok(Some(row)) if row.key == key &&
       row.revision == 0L &&
-      client_checkpoint_locator_body(run.request, artifact) is Ok(expected) &&
+      client_checkpoint_locator_body(run.request, artifact, run_row.revision)
+      is Ok(expected) &&
       row.body == expected => Ok({ submission, run, checkpoint, materials, })
     _ => Err(custody_lost)
   }
@@ -163,66 +230,82 @@ pub fn[E] read_client_waiting_effect_checkpoint_locator(
   decode_run : (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E],
   custody_lost : E,
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
+  resume_binding~ : @checkpoint.ResumeBinding? = None,
 ) -> Result[ClientEffectWaitingOriginal, E] {
-  guard locator.revision == 0L &&
-    locator.body.length() > 0 &&
-    locator.body.length() <= 262144 else {
+  guard !locator.body.is_empty() &&
+    locator.body.length() <= CLIENT_CHECKPOINT_LOCATOR_BYTES else {
     return Err(custody_lost)
   }
   match fund(locator.body.length(), 4096, 64) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  guard decode_client_checkpoint_locator(locator.body)
-    is Ok((request, id, checkpoint_cid)) &&
-    client_request_authority_scope_cid(request) == authority_scope_cid &&
-    locator.key == client_checkpoint_locator_key(authority_scope_cid, id) else {
+  guard decode_client_checkpoint_locator(locator)
+    is Ok({ request, waiting_revision, state: ActiveCheckpointLocator, .. }) &&
+    client_request_authority_scope_cid(request) == authority_scope_cid else {
     return Err(custody_lost)
   }
   let scope = client_request_scope_cid(request)
   let row = match read("client_runs", scope) {
-    Ok(Some(row)) if row.key == scope && row.revision == 3L => row
+    Ok(Some(row)) if row.key == scope && row.revision == waiting_revision => row
     Ok(_) => return Err(custody_lost)
     Err(issue) => return Err(issue)
   }
   let run = match decode_run(row) {
-    Ok(run) => run
+    Ok(run) if client_request_identity_relation(request, run.request) ==
+      SameRequest => run
+    Ok(_) => return Err(custody_lost)
     Err(issue) => return Err(issue)
   }
-  guard client_request_identity_relation(request, run.request) == SameRequest else {
-    return Err(custody_lost)
-  }
-  read_client_waiting_effect_original(
+  read_active_effect_waiting(
+    namespace_id,
+    authority_scope_cid,
+    store_binding,
+    locator,
+    row,
+    run,
+    read,
+    custody_lost,
+    fund,
+    resume_binding
+    .map(binding => ExactResumeBinding(binding))
+    .unwrap_or(NativeWaitingScope),
+  )
+}
+
+///|
+fn[E] read_active_effect_waiting(
+  namespace_id : String,
+  authority_scope_cid : String,
+  store_binding : String,
+  locator : ClientJournalPhysicalRow,
+  row : ClientJournalPhysicalRow,
+  run : ClientRunJournalEncoding,
+  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  custody_lost : E,
+  fund : (Int32, Int32, Int32) -> Result[Unit, E],
+  binding : ClientEffectWaitingBinding,
+  companion~ : Bool = false,
+) -> Result[ClientEffectWaitingOriginal, E] {
+  read_client_waiting_effect_original_with_binding(
     namespace_id,
     authority_scope_cid,
     @publication.publication_contract_identity(run.definition),
     store_binding,
-    read,
-    observed => {
-      if observed.key == row.key &&
-        observed.revision == row.revision &&
-        observed.body == row.body {
-        Ok(run)
-      } else {
-        Err(custody_lost)
+    (namespace_name, key) => {
+      match namespace_name {
+        "client_runs" => Ok(if key == row.key { Some(row) } else { None })
+        "client_checkpoint_id_index" =>
+          Ok(if key == locator.key { Some(locator) } else { None })
+        _ => read(namespace_name, key)
       }
     },
+    _ => Ok(run),
     custody_lost,
     fund,
-  ).bind(original => {
-    if original.checkpoint.artifact.checkpoint.checkpoint_id == id &&
-      original.checkpoint.artifact.checkpoint_cid == checkpoint_cid &&
-      client_checkpoint_locator_body(
-        original.run.request,
-        original.checkpoint.artifact,
-      )
-      is Ok(body) &&
-      body == locator.body {
-      Ok(original)
-    } else {
-      Err(custody_lost)
-    }
-  })
+    binding,
+    companion,
+  )
 }
 
 ///|
@@ -240,30 +323,52 @@ pub fn ClientEffectWaitingOriginal::inspection(
 }
 
 ///|
-/// The admitted first waiting transition binds its existing Run control
+/// The original waiting subject and its exact Run row. A later claimant
+/// must compare that row before using the installed signing key.
+pub(all) struct ClientEffectCheckpointSigningOriginal {
+  run : ClientJournalPhysicalRow
+  request : ClientRequestIdentity
+  definition : @publication.PublicationContract
+  checkpoint : @checkpoint.SealedCheckpoint
+  materials : ClientEffectMaterialJournalPacket
+}
+
+///|
+pub fn ClientEffectWaitingOriginal::signing_original(
+  self : Self,
+  expected_cid : String,
+  observed_at : String,
+) -> Result[ClientEffectCheckpointSigningOriginal, ClientCheckpointJournalIssue] {
+  let checkpoint = self.checkpoint.artifact
+  guard checkpoint.checkpoint_cid == expected_cid &&
+    @checkpoint.checkpoint_expired_at(checkpoint, observed_at) is Ok(false) &&
+    client_saved_submission_run_row(self.submission) is Some(run) else {
+    return Err(InvalidMaterial)
+  }
+  Ok({
+    run,
+    request: self.run.request,
+    definition: self.run.definition,
+    checkpoint,
+    materials: self.materials,
+  })
+}
+
+///|
+/// The admitted waiting transition binds its existing Run control
 /// generation and checkpoint state. Use the Common public observation codec
 /// after joining the same physical Run and Submission.
 pub fn ClientEffectWaitingOriginal::status_wire(
   self : ClientEffectWaitingOriginal,
 ) -> Result[String, ClientCheckpointJournalIssue] {
   guard client_saved_submission_run_row(self.submission) is Some(row) &&
-    row.revision == 3L &&
     @publication.run_definition_run_id(self.run.definition) is Ok(run_id) &&
     self.checkpoint.state.run_id == run_id &&
     self.checkpoint.state.checkpoint_cid ==
     Some(self.checkpoint.artifact.checkpoint_cid) else {
     return Err(InvalidMaterial)
   }
-  @publication.prepare_run_state_observation(
-    self.checkpoint.state.wire,
-    run_id,
-    row.revision,
-    65536,
-    8192,
-    64,
-  )
-  .bind(observation => observation.wire(row.revision))
-  .map_err(_ => InvalidMaterial)
+  checkpoint_journal_status_wire(self.checkpoint.state, row.revision)
 }
 
 ///|
@@ -277,23 +382,70 @@ pub fn ClientEffectWaitingOriginal::write_summary(
 }
 
 ///|
+/// The ordered listing uses the same admitted waiting Run and Ledger.
+pub fn ClientEffectWaitingOriginal::pending_page_original(
+  self : Self,
+  observed_at : String,
+) -> ClientCheckpointPendingOriginal? {
+  guard @checkpoint.checkpoint_expired_at(self.checkpoint.artifact, observed_at)
+    is Ok(false) else {
+    return None
+  }
+  self.pending_index_original()
+}
+
+///|
+/// The ordered page authenticates an index row before applying its expiry.
+pub fn ClientEffectWaitingOriginal::pending_index_original(
+  self : Self,
+) -> ClientCheckpointPendingOriginal? {
+  let checkpoint = self.checkpoint
+  client_checkpoint_pending_run_targets(
+    self.run.request,
+    self.run.definition,
+    checkpoint.artifact,
+  ).map(targets => {
+    scope: client_request_authority_scope_cid(self.run.request),
+    persisted_at: checkpoint.updated_at,
+    checkpoint: checkpoint.artifact,
+    request_id: None,
+    prepared_invocation_cid: None,
+    targets,
+  })
+}
+
+///|
 fn write_client_run_checkpoint_summary(
   artifact : @checkpoint.SealedCheckpoint,
   writer : @encode.Writer,
   prepared_invocation_cid : String?,
 ) -> Bool raise {
-  let checkpoint = artifact.checkpoint
-  guard checkpoint.subject
-    is @checkpoint.RunUnit(run_id~, run_definition_cid~, ..) else {
-    return false
-  }
-  let phase = match
-    (checkpoint.kind, checkpoint.phase, prepared_invocation_cid) {
-    (EffectSet, Commit, None) => "commit"
-    (ModelInvocation, Preflight, Some(cid)) if valid_client_request_cid(cid) =>
-      "preflight"
+  match (artifact.checkpoint.kind, artifact.checkpoint.phase) {
+    (EffectSet, Commit) | (ModelInvocation, Preflight) =>
+      write_client_checkpoint_summary(
+        artifact,
+        writer,
+        None,
+        prepared_invocation_cid,
+      )
     _ => return false
   }
+}
+
+///|
+fn write_client_checkpoint_summary(
+  artifact : @checkpoint.SealedCheckpoint,
+  writer : @encode.Writer,
+  request_id : String?,
+  prepared_invocation_cid : String?,
+) -> Bool raise {
+  let checkpoint = artifact.checkpoint
+  let model_bound = match (checkpoint.kind, prepared_invocation_cid) {
+    (ModelInvocation, Some(cid)) => valid_client_request_cid(cid)
+    (ModelInvocation, None) | (_, Some(_)) => false
+    (_, None) => true
+  }
+  guard model_bound else { return false }
   @encode.begin_object(writer)
   @encode.key(writer, "checkpointId")
   @encode.string_value(writer, checkpoint.checkpoint_id)
@@ -305,15 +457,33 @@ fn write_client_run_checkpoint_summary(
     @checkpoint.checkpoint_kind_token(checkpoint.kind),
   )
   @encode.key(writer, "phase")
-  @encode.string_value(writer, phase)
+  @encode.string_value(
+    writer,
+    match checkpoint.phase {
+      Commit => "commit"
+      Preflight => "preflight"
+    },
+  )
   @encode.key(writer, "subject")
   @encode.begin_object(writer)
   @encode.key(writer, "kind")
-  @encode.string_value(writer, "run_unit")
-  @encode.key(writer, "runId")
-  @encode.string_value(writer, run_id)
-  @encode.key(writer, "runDefinitionCid")
-  @encode.string_value(writer, run_definition_cid)
+  match (checkpoint.subject, request_id) {
+    (RunUnit(run_id~, run_definition_cid~, ..), None) => {
+      @encode.string_value(writer, "run_unit")
+      @encode.key(writer, "runId")
+      @encode.string_value(writer, run_id)
+      @encode.key(writer, "runDefinitionCid")
+      @encode.string_value(writer, run_definition_cid)
+    }
+    (PrepareAttempt(prepare_attempt_id~), Some(request)) => {
+      @encode.string_value(writer, "prepare_attempt")
+      @encode.key(writer, "prepareAttemptId")
+      @encode.string_value(writer, prepare_attempt_id)
+      @encode.key(writer, "requestId")
+      @encode.string_value(writer, request)
+    }
+    _ => return false
+  }
   @encode.end_object(writer)
   @encode.key(writer, "requiredArtifact")
   @encode.begin_object(writer)
@@ -351,62 +521,104 @@ fn write_client_run_checkpoint_summary(
 }
 
 ///|
-// The ID locator is retained for exact historical/duplicate resolution. A
-// pending page excludes a different scope and decided state only after the
-// actual scoped locator and, for a decision, its own Run row agree.
-fn[E] inspect_client_effect_pending_locator(
+pub struct ClientEffectClosedOriginal {
+  request : ClientRequestIdentity
+  current : (
+    ClientJournalPhysicalRow,
+    (ClientRunJournalEncoding, String?, String?),
+  )?
+  checkpoint : ClientCheckpointJournalRecord
+  companion : Bool
+  approval : @checkpoint.ResumedApproval?
+}
+
+///|
+pub(all) enum ClientEffectCheckpointOriginal {
+  PendingEffect(ClientEffectWaitingOriginal)
+  ClosedEffect(ClientEffectClosedOriginal)
+}
+
+///|
+/// The ID locator remains after closure so a signed repeat addresses its
+/// original answer even after the pending order entry has been removed.
+pub fn[E] read_client_effect_checkpoint_original(
   namespace_id : String,
   authority_scope_cid : String,
   store_binding : String,
   locator : ClientJournalPhysicalRow,
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
-  decode_run : (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E],
+  decode_run : (ClientJournalPhysicalRow) -> Result[
+    (ClientRunJournalEncoding, String?, String?, Bool),
+    E,
+  ],
   custody_lost : E,
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
-) -> Result[ClientEffectWaitingOriginal?, E] {
-  guard locator.revision == 0L &&
-    locator.body.length() > 0 &&
-    locator.body.length() <= 262144 else {
+  waiting_binding : ClientEffectWaitingBinding,
+) -> Result[ClientEffectCheckpointOriginal?, E] {
+  guard !locator.body.is_empty() &&
+    locator.body.length() <= CLIENT_CHECKPOINT_LOCATOR_BYTES else {
     return Err(custody_lost)
   }
   match fund(locator.body.length(), 4096, 64) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  guard decode_client_checkpoint_locator(locator.body) is Ok((request, id, cid)) &&
-    valid_client_request_cid(cid) else {
+  guard decode_client_checkpoint_locator(locator)
+    is Ok(
+      {
+        request,
+        checkpoint_id: id,
+        checkpoint_cid: cid,
+        waiting_revision,
+        state,
+      },
+    ) else {
     return Err(custody_lost)
   }
   let authority = client_request_authority_scope_cid(request)
-  guard locator.key == client_checkpoint_locator_key(authority, id) else {
-    return Err(custody_lost)
-  }
   if authority != authority_scope_cid {
     return Ok(None)
   }
   let scope = client_request_scope_cid(request)
   let row = match read("client_runs", scope) {
-    Ok(Some(row)) if row.key == scope && row.revision >= 3L => row
+    Ok(Some(row)) if row.key == scope && row.revision >= waiting_revision => row
     Ok(_) => return Err(custody_lost)
     Err(issue) => return Err(issue)
   }
-  if row.revision == 3L {
-    return read_client_waiting_effect_checkpoint_locator(
-      namespace_id, authority_scope_cid, store_binding, locator, read, decode_run,
-      custody_lost, fund,
-    ).map(original => Some(original))
-  }
-  let run = match decode_run(row) {
-    Ok(run) => run
+  let decoded = match decode_run(row) {
+    Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  let (run, policy, observation, compact_run) = decoded
   guard client_request_identity_relation(request, run.request) == SameRequest &&
     @publication.run_definition_namespace(run.definition) == Some(namespace_id) &&
     run.publication_binding == Some(store_binding) &&
     run.dispatch_reserved &&
     run.physical_start_claimed &&
-    run.effect_material_originals is Some(_) &&
-    run.checkpoint is Some(checkpoint_wire) &&
+    run.effect_material_originals is Some(_) else {
+    return Err(custody_lost)
+  }
+  if state is ActiveCheckpointLocator && row.revision == waiting_revision {
+    return read_active_effect_waiting(
+      namespace_id,
+      authority_scope_cid,
+      store_binding,
+      locator,
+      row,
+      run,
+      read,
+      custody_lost,
+      fund,
+      waiting_binding,
+      companion=compact_run,
+    ).map(original => Some(PendingEffect(original)))
+  }
+  let (checkpoint_wire, current) = match state {
+    ActiveCheckpointLocator =>
+      (run.checkpoint, Some((row, (run, policy, observation))))
+    ArchivedCheckpointLocator(wire) => (Some(wire), None)
+  }
+  guard checkpoint_wire is Some(checkpoint_wire) &&
     checkpoint_wire.length() > 0 &&
     checkpoint_wire.length() <= 262144 else {
     return Err(custody_lost)
@@ -415,23 +627,47 @@ fn[E] inspect_client_effect_pending_locator(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  guard decode_client_checkpoint_journal_row(
+  let companion = current is Some(_) && compact_run
+  let limits = client_effect_ledger_wire_limits()
+  let load_entry = if companion {
+    Some(client_effect_checkpoint_entry_reader(scope, read, fund, custody_lost))
+  } else {
+    None
+  }
+  let (checkpoint, approval) = match
+    decode_client_checkpoint_journal_row_in_format(
       checkpoint_wire,
       run.definition,
-      client_effect_ledger_wire_limits(),
-    )
-    is Ok(checkpoint) &&
+      limits,
+      custody_lost,
+      load_entry,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
     checkpoint.state.status != @publication.WaitingCheckpoint &&
-    checkpoint.resolution_cid is Some(_) &&
-    checkpoint.verified_wire is Some(_) &&
+    !(companion &&
+    checkpoint.is_unapproved_effect_cancellation() &&
+    !run.cancellation_requested()) &&
+    (match waiting_binding {
+      ExactResumeBinding(expected) => expected == checkpoint.binding
+      NativeWaitingScope | ConfiguredMetadata => true
+    }) &&
     checkpoint.artifact.checkpoint_cid == cid &&
-    checkpoint.artifact.checkpoint.checkpoint_id == id &&
-    client_checkpoint_locator_body(run.request, checkpoint.artifact)
-    is Ok(expected) &&
-    locator.body == expected else {
+    checkpoint.artifact.checkpoint.checkpoint_id == id else {
     return Err(custody_lost)
   }
-  Ok(None)
+  if current is Some(_) &&
+    client_checkpoint_locator_body(
+      run.request,
+      checkpoint.artifact,
+      waiting_revision,
+    ) !=
+    Ok(locator.body) {
+    return Err(custody_lost)
+  }
+  Ok(Some(ClosedEffect({ request, current, checkpoint, companion, approval, })))
 }
 
 ///|
@@ -448,7 +684,10 @@ pub fn[E] write_client_waiting_effect_checkpoint_page(
   checkpoint_id : String?,
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   scan_after : (String, String) -> Result[ClientJournalPhysicalRow?, E],
-  decode_run : (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E],
+  decode_run : (ClientJournalPhysicalRow) -> Result[
+    (ClientRunJournalEncoding, String?, String?, Bool),
+    E,
+  ],
   custody_lost : E,
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
 ) -> Result[Unit, E] {
@@ -494,14 +733,21 @@ pub fn[E] write_client_waiting_effect_checkpoint_page(
         return Err(custody_lost)
       }
       let selected = match
-        inspect_client_effect_pending_locator(
-          namespace_id, authority_scope_cid, store_binding, original, read, decode_run,
-          custody_lost, fund,
+        read_client_effect_checkpoint_original(
+          namespace_id,
+          authority_scope_cid,
+          store_binding,
+          original,
+          read,
+          decode_run,
+          custody_lost,
+          fund,
+          NativeWaitingScope,
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
-      if selected is Some(pending) {
+      if selected is Some(PendingEffect(pending)) {
         if emitted == limit {
           next = Some(cursor)
           ended = true
@@ -559,24 +805,22 @@ pub fn[E] select_client_waiting_effect_checkpoint_cid(
       Err(issue) => return Err(issue)
     }
     guard row.key > after &&
-      row.revision == 0L &&
-      row.body.length() > 0 &&
-      row.body.length() <= 262144 else {
+      !row.body.is_empty() &&
+      row.body.length() <= CLIENT_CHECKPOINT_LOCATOR_BYTES else {
       return Err(custody_lost)
     }
     match fund(row.body.length(), 4096, 64) {
       Err(issue) => return Err(issue)
       Ok(_) => ()
     }
-    guard decode_client_checkpoint_locator(row.body) is Ok((request, id, cid)) &&
-      valid_client_request_cid(cid) else {
+    guard decode_client_checkpoint_locator(row)
+      is Ok({ request, checkpoint_cid: cid, state, .. }) else {
       return Err(custody_lost)
     }
     let scope = client_request_authority_scope_cid(request)
-    guard row.key == client_checkpoint_locator_key(scope, id) else {
-      return Err(custody_lost)
-    }
-    if scope == authority_scope_cid && cid == selected_cid {
+    if scope == authority_scope_cid &&
+      cid == selected_cid &&
+      state is ActiveCheckpointLocator {
       return read_client_waiting_effect_checkpoint_locator(
         namespace_id, authority_scope_cid, store_binding, row, read, decode_run,
         custody_lost, fund,
