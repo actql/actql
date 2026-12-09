@@ -666,6 +666,9 @@ test('ordinary configured Local retains explanation views and denies both lookup
     const observations = await saved.observeOwners();
     assert.deepEqual(observations.ref, ref);
     assert.equal(observations.owners[0]?.kind, 'observed');
+    const inspected = await saved.inspect();
+    assert.deepEqual(inspected.run_ref, ref);
+    assert.equal(inspected.run_state.status, 'succeeded');
     assert.deepEqual((await saved.explainContext()).explanation, {state: 'not_projected', reason: 'not_retained'});
     assert.equal((await client.lookupRequest(requestId)).kind, 'found');
     assert.equal((await client.lookupSubmission(submissionRef)).kind, 'ready');
@@ -676,6 +679,7 @@ test('ordinary configured Local retains explanation views and denies both lookup
     await writeAccount('allow', 'allow', 'deny');
     await assert.rejects(client.attach(ref), {code: 'ClientRunAttachDenied'});
     await assert.rejects(saved.observeOwners(), {code: 'RunObservationAccessDenied'});
+    await assert.rejects(saved.inspect(), {code: 'RunObservationAccessDenied'});
     await assert.rejects(client.lookupRequest(requestId), {code: 'ClientConnectionDenied'});
     await assert.rejects(client.lookupSubmission(submissionRef), {code: 'ClientConnectionDenied'});
     assert.equal(reads, 0);

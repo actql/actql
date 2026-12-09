@@ -177,8 +177,7 @@ fn model_reported_response_owned(
         Some(raw.raw_response_artifact_cid) &&
         original.observation.observed_at == raw.observed_at &&
         raw.transport_eof &&
-        raw.status >= 200 &&
-        raw.status < 300 else {
+        @io.http_status_succeeded(raw.status) else {
         return false
       }
       original
@@ -191,8 +190,7 @@ fn model_reported_response_owned(
         Some(raw.raw_response_artifact_cid) &&
         original.observation.observed_at == raw.observed_at &&
         raw.transport_eof &&
-        raw.status >= 200 &&
-        raw.status < 300 else {
+        @io.http_status_succeeded(raw.status) else {
         return false
       }
       original

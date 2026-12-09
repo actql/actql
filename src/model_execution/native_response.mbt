@@ -136,7 +136,7 @@ fn advance_native_model_response(
     return @bounded.Failed(RequestIdentity, 1, 1)
   }
   let status = native.raw.status
-  let provider_refused = status < 200 || status >= 300
+  let provider_refused = !@io.http_status_succeeded(status)
   if child.facts is Some(facts) {
     match retain_chat_model_usage(state, call, facts, false) {
       Err(issue) => return @bounded.Failed(issue, 1, 1)

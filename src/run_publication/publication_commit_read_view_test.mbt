@@ -480,6 +480,31 @@ test "private head and selected Result match the live commit and preserve issued
     is Err(CommittedPublicationWire),
   )
   assert_eq(existing.val, rows.length() - 1)
+  for missing_result in [false, true] {
+    let acknowledgement = plan.commit(
+      issue => issue,
+      index_conflict,
+      stage => {
+        stage((_, _, _) => Ok(true), (_, _, _) => abort("unexpected collision")).unwrap()
+        Unknown(@run_publication.CommittedPublicationBounds)
+      },
+      confirm => {
+        confirm((namespace_name, key, body) => {
+          if (missing_result && namespace_name == result_namespace) ||
+            rows.get((namespace_name, key)) != Some(body) {
+            Err(CommittedPublicationOriginal)
+          } else {
+            Ok(())
+          }
+        })
+      },
+    )
+    if missing_result {
+      assert_true(acknowledgement is Err(CommittedPublicationBounds))
+    } else {
+      assert_true(acknowledgement is Ok(CommitRecovered))
+    }
+  }
   assert_eq(
     head_key,
     @run_publication.publication_index_storage_key(index, 65536, 4096, 32).unwrap(),
