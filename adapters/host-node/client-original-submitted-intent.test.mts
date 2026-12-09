@@ -2363,7 +2363,8 @@ test('the installed Next receiver reads two original input generations and check
       close(request) {assert.ok(admitted.delete(request));}},
     control: {admit(name, wire) {assert.equal(name, 'run_definition'); assert.equal(wire, original.definitionWire);
       return {identity: d.ref.runDefinitionCid};},
-    readStoredRunPlanOriginal(saved) {assert.equal(saved.planViewWire, planWire); return planWire;}},
+    readStoredRunPlanOriginal(saved) {assert.equal(saved.planViewWire, planWire); return planWire;},
+    sameStoredRunPlanOriginal: publication.sameStoredRunPlanOriginal},
   });
   const inspectWorkspace = createLocalResultReadWorkspace({runtime: moon,
     requestMemory: Object.freeze({retainedBytes: 4 * 1024 * 1024, executionBytes: 4 * 1024 * 1024}),

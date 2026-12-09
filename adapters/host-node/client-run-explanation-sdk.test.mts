@@ -5,6 +5,7 @@ import test from 'node:test';
 import {connectInProcess} from '../../packages/sdk/host-port.mjs';
 import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {installClientRunSample} from './client-run-plan.mjs';
+import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {validClientBody} from '../../packages/client-wire/index.mjs';
 import type {ClientHostOperation} from '../../packages/client-wire/index.js';
 import {runExplanation, unprojectedRunExplanation} from '../../scripts/fixtures/explanation-facts-vectors.mjs';
@@ -164,6 +165,10 @@ test('Execution.sample uses the original producer port and repeats current egres
   const allocations: number[] = [];
   let retainedKind = 'available';
   let authorized = false, probes = 0, reads = 0, planReads = 0, revokeAtEgress = false;
+  const moon = await import(process.env.ACTQL_TEST_COMMON_RUNTIME ?? new URL(
+    '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
+    import.meta.url).href);
+  const {sameStoredRunPlanOriginal} = runtimeCore(moon).publicationControl;
   const runSample = installClientRunSample({
     authorize: () => authorized,
     probeOriginal(run) {probes++; assert.deepEqual(run, ref); return {storedBytes: 1400};},
@@ -179,6 +184,7 @@ test('Execution.sample uses the original producer port and repeats current egres
         return {identity: ref.runDefinitionCid};
       },
       readStoredRunPlanOriginal(value) {assert.deepEqual(value, saved); return planWire;},
+      sameStoredRunPlanOriginal,
     },
     readRetained(run, output, {current, reserve}) {
       assert.deepEqual(run, ref);
@@ -232,11 +238,18 @@ test('Execution.sample uses the original producer port and repeats current egres
   retainedKind = 'unknown';
   assert.deepEqual(await run.sample(selector), {state: 'unknown', reason: 'sample_read_unknown'});
   retainedKind = 'available';
-  planReads = 0;
-  replacement = {...original, compiledPlanWire: original.compiledPlanWire.replace('owned', 'other')};
-  assert.equal(replacement.compiledPlanWire.length, original.compiledPlanWire.length);
-  await assert.rejects(run.sample(selector), {code: 'ClientHostFailure'});
-  assert.equal(planReads, 2, 'a same-size replacement must be refused during the final original read');
+  for (const [field, changed] of Object.entries({
+    definitionWire: definitionWire.replace('owned', 'other'),
+    admissionEvidenceWire: '{}',
+    programDefinitionCid: cid('0'),
+    compiledPlanWire: saved.compiledPlanWire.replace('owned', 'other'),
+    planViewWire: planWire.replace('logical_map', 'logical_MAX'),
+  })) {
+    planReads = 0;
+    replacement = {...original, [field]: changed};
+    await assert.rejects(run.sample(selector), {code: 'ClientHostFailure'});
+    assert.equal(planReads, 2, `the final original read must refuse a replacement of ${field}`);
+  }
   replacement = undefined;
   planOriginal = {...original, admissionEvidenceWire: JSON.stringify({logicalPlanOriginal: saved})};
   const beforeMixed = reads;
