@@ -3629,7 +3629,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         observation.run(operation, undefined, run);
     const dispatch = installNodeValuesClientDispatchOwner({moon, control: control as DispatchInstallation['control'],
       store: local.publisher.view, storeAuthorityCid: authorityCid(), ...scope, now, hostConnection, beforeDispatch,
-      observed: diagnostic,
+      observed: diagnostic, observation,
       registry: sequenceContracts.admission, values: sequenceContracts.contracts.values,
       fragment: sequenceContracts.contracts.expression, ordered: sequenceContracts.contracts.ordered,
       preparationCustody: localPreparationCustody, retainedRelationOutput,

@@ -782,7 +782,7 @@ function selectedSampleAdoption(entry: Entry | undefined, visit: SampleProfile['
 }
 
 type ValuesDispatchOptions = Pick<Options, 'moon' | 'control' | 'hostConnection' | 'beforeDispatch' |
-  'observed' | 'registry' | 'values' | 'fragment' | 'ordered' | 'namespaceId' | 'authorityScopeCid' |
+  'observed' | 'observation' | 'registry' | 'values' | 'fragment' | 'ordered' | 'namespaceId' | 'authorityScopeCid' |
   'storeAuthorityCid' | 'now' | 'preparationCustody' | 'beforePublication' |
   'retainedRelationOutput' | 'computeConfigurations'> & Readonly<{store: object}>;
 
@@ -797,8 +797,8 @@ export function installNodeValuesClientDispatchOwner(options: ValuesDispatchOpti
 function installClientDispatchOwner(options: Options | ValuesDispatchOptions, installedJournal: Options | undefined) {
   const {moon, control, store, hostConnection, beforeDispatch, observed, registry, values, fragment,
     ordered, namespaceId, authorityScopeCid, storeAuthorityCid, now, preparationCustody, beforePublication,
-    computeConfigurations = {}, retainedRelationOutput = false} = options;
-  const {checkpoints, sourceProfile, faultInjection, runInfer, runContent, observation,
+    observation, computeConfigurations = {}, retainedRelationOutput = false} = options;
+  const {checkpoints, sourceProfile, faultInjection, runInfer, runContent,
     authorizeLogicalObservation, authorizeSampleCapture, prepareSampleStart, prepareDebugEntryResume,
     assertInstalledModelPreflight, managedComputeRequired = installedJournal === undefined,
     runPublished = runPublishedCapturedStrategy} = installedJournal ?? {};
