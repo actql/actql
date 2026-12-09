@@ -1227,12 +1227,16 @@ test "bounded selected sort charges the same work when cancelled inside a batch"
     "{\"id\":1,\"left\":[1,2],\"right\":[3,4]}]"
   for quantum in [1, 64] {
     let armed = Ref(false)
-    let (_, execution, input) = bounded_binding_rows_fixture(rows, sort=true, source_current=control => {
-      if armed.val {
-        @bounded.request_cancel(control) |> ignore
-      }
-      true
-    })
+    let (_, execution, input) = bounded_binding_rows_fixture(
+      rows,
+      sort=true,
+      source_current=Some(control => {
+        if armed.val {
+          @bounded.request_cancel(control) |> ignore
+        }
+        true
+      }),
+    )
     let mut before = 0L
     for _ in 0..<1000 {
       if execution.state.phase is SortRows {
