@@ -61,7 +61,8 @@ pub fn client_node_observation_run_id(
 ) -> String? {
   guard @publication.admit_publication_contract(
       "run_definition", wire, 65536, 8192, 64,
-    ) is Ok(definition) &&
+    )
+    is Ok(definition) &&
     @publication.publication_contract_identity(definition) == definition_cid &&
     @publication.publication_contract_run_definition_scope(definition) ==
     Some(namespace_id) &&
