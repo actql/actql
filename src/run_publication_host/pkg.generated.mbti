@@ -68,6 +68,10 @@ pub const CLIENT_EFFECT_LEDGER_COMPANION_RECORDS : Int32 = 800
 
 pub const CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE : String = "client_effect_ledger_entries"
 
+pub const CLIENT_EFFECT_RUN_EXPLANATION_BYTES : Int32 = 65536
+
+pub const CLIENT_EFFECT_RUN_EXPLANATION_RECORD_BYTES : Int32 = 65677
+
 pub const CLIENT_EFFECT_SAVED_RESPONSE_BYTES : Int32 = 1048576
 
 pub const CLIENT_REQUEST_CANCELLATION_NAMESPACE : String = "client_request_cancellations"
@@ -1023,6 +1027,8 @@ pub fn client_effect_review_checkpoint_reconciliation_state(@checkpoint_runtime.
 pub fn client_effect_review_checkpoint_unit_definition_cid(ClientEffectAllowedRun, @run_publication.PublicationContract, @checkpoint_runtime.SealedCheckpoint) -> Result[String, ClientEffectCheckpointBindingIssue]
 
 pub fn client_effect_review_checkpoint_waiting_state(@checkpoint_runtime.SealedCheckpoint, String, String, Array[String], @checkpoint_runtime.WireLimits) -> Result[String, ClientEffectCheckpointWaitingIssue]
+
+pub fn client_effect_run_explanation_point(ClientRequestIdentity) -> ClientJournalPhysicalKey
 
 pub fn client_effect_run_journal_append_rows(ClientEffectRunJournalAppend) -> (ClientRunJournalAppend, ClientJournalPhysicalRow, Bytes, (String, Bytes))
 
@@ -3166,6 +3172,8 @@ pub fn prepare_client_effect_retained_submission_input(ClientSubmissionReference
 
 pub fn prepare_client_effect_retained_task_dispatch(ClientEffectAllowedRun, @run_publication.PublicationContract, ClientRequestIdentity, Int32, String, ClientValuesSiteSelection, ClientRetainedTaskInput, ClientRetainedInputCurrent) -> Result[@remote_site_protocol.DispatchRequest, ClientEffectRetainedInputIssue]
 
+pub fn prepare_client_effect_run_explanation_record(ClientRequestIdentity, @run_publication.PublicationContract, ClientEffectRunExplanationWires) -> Result[ClientJournalPhysicalMutation, ClientJournalEncodingIssue]
+
 pub fn[E] prepare_client_effect_run_journal_append(ClientSavedSubmissionSnapshot, ClientSubmittedIntent, ClientEffectJournalMaterials, ClientLocalRunPolicyProfile, @run_publication.PublicationContract, String, String, Double, Int32, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], () -> Result[Unit, E], E, indexed_store? : Bool, publication_store? : ClientLocalNodeValuesPublicationBinding?) -> Result[ClientEffectRunJournalAppend, ClientRunJournalAppendIssue[E]]
 
 pub fn prepare_client_effect_serialization(PreparedClientEffectComputation, Int32, Int32, max_work~ : Int32) -> Result[@lowering_relation.PreparedSerialization, ClientSerializationPreparationIssue]
@@ -3607,6 +3615,8 @@ pub fn[E] read_client_committed_result_in_original(ClientLocalPublicationStoreOr
 pub fn[E] read_client_effect_checkpoint_original(String, String, String, ClientJournalPhysicalRow, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[(ClientRunJournalEncoding, String?, String?, Bool), E], E, (Int32, Int32, Int32) -> Result[Unit, E], ClientEffectWaitingBinding) -> Result[ClientEffectCheckpointOriginal?, E]
 
 pub fn read_client_effect_material_journal_packet(String) -> Result[ClientEffectMaterialJournalPacket, ClientJournalDecodingIssue]
+
+pub fn read_client_effect_run_explanation_record(ClientJournalPhysicalRow, ClientRequestIdentity, @run_publication.PublicationContract) -> Result[ClientEffectRunExplanationWires, ClientLocalOriginalCodecIssue]
 
 pub fn read_client_infer_occurrence_model_execution(ClientInferOccurrence, Bytes, String, @check_environment.Limits, Int32) -> Result[@check_environment.ModelExecutionContract, ClientInferPlanGraphIssue]
 
@@ -4911,6 +4921,7 @@ type ClientEffectIssuedNormalizationMaterials
 type ClientEffectJournalMaterials
 pub fn ClientEffectJournalMaterials::cid(Self) -> String
 pub fn ClientEffectJournalMaterials::originals(Self) -> ClientEffectRunMaterials
+pub fn ClientEffectJournalMaterials::with_explanation(Self, ClientEffectRunExplanationWires) -> Result[Self, ClientJournalEncodingIssue]
 
 pub(all) struct ClientEffectJournalResponse {
   metadata : Bytes
@@ -5185,6 +5196,14 @@ pub(all) enum ClientEffectRowDispatchIssue {
   EffectDispatchCapacity
 }
 
+pub(all) struct ClientEffectRunExplanationWires {
+  compiled_plan : String
+  plan : String
+  facts : String
+  context : String
+  invocation_template : String
+}
+
 pub(all) enum ClientEffectRunIssue {
   Admission(@effect_program_binding.EffectProgramRunIssue)
   Binding(@physical_strategy_host.RunIssue)
@@ -5198,6 +5217,7 @@ pub struct ClientEffectRunJournalAppend {
   preparing : ClientJournalPhysicalRow
   ready : ClientJournalPhysicalMutation
   locator : (String, Bytes)
+  explanation : ClientJournalPhysicalMutation?
   node_original : (ClientLocalNodeValuesPublicationBinding, ClientEffectRunMaterials)?
 }
 pub fn ClientEffectRunJournalAppend::write_plan(Self, ClientSavedRunLocatorsPlan) -> ClientJournalPhysicalWritePlan?

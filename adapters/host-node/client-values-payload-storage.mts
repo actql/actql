@@ -58,7 +58,8 @@ function physicalRevision(value: bigint) {
 // The Common handle owns each transition. This adapter only observes or
 // writes the exact physical row on the admitted AQLP connection.
 export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, capacity: Capacity,
-  requireCurrent: () => undefined, fundBody: (bytes: bigint) => boolean, prepareArea: (name: string) => Area) {
+  requireCurrent: () => undefined, fundBody: (bytes: bigint) => boolean,
+  rawUsage: () => Readonly<{bytes: bigint; objects: bigint}>, prepareArea: (name: string) => Area) {
   const runtime = moon as Runtime;
   if (typeof runtime?.clientVisitNodeValuesPayloadReservation !== 'function' ||
       typeof runtime.clientPrepareNodeValuesPayloadRecordWrite !== 'function' ||
@@ -330,8 +331,12 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
           const namespace = rows.namespaceUsage(reservation.namespace);
           const total = rows.storeUsage(1n);
           if (total?.records !== null || total.payloadBytes !== null) return fail();
+          const raw = rawUsage();
+          const remainingBytes = capacity.maxBytes - raw.bytes;
+          const remainingObjects = capacity.maxObjects - raw.objects;
           const words = [namespace?.bytes ?? 0n, namespace?.objects ?? 0n, namespace?.reservations ?? 0n,
-            total.reservations, capacity.maxBytes, capacity.maxObjects, capacity.maxReservations]
+            total.reservations, remainingBytes > 0n ? remainingBytes : 0n,
+            remainingObjects > 0n ? remainingObjects : 0n, capacity.maxReservations]
             .flatMap(value => [...encodeJournalWord64(value, 'i64')]);
           type Usage = NonNullable<ReturnType<ReadRows['namespaceUsage']>>;
           let next: Readonly<{namespace: Usage; total: typeof total}> | undefined;

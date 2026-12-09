@@ -755,9 +755,13 @@ export function createJournalObservationConnection(path: string, ensureOpen: () 
   primaryCurrent: Parameters<typeof boundedPrimarySql>[3],
   primarySqlLimits: Parameters<typeof boundedPrimarySql>[1] | undefined,
   primaryExecutionLimits: Parameters<typeof boundedPrimarySql>[2],
-  walFrames: Parameters<typeof boundedPrimarySql>[4], maxDatabaseBytes: number | undefined) {
+  walFrames: Parameters<typeof boundedPrimarySql>[4], maxDatabaseBytes: number | undefined,
+  bindOriginals?: (database: Parameters<typeof openClientObservationStorage>[0]) => Readonly<{
+    requestId: NonNullable<Parameters<typeof openClientObservationStorage>[2]>;
+    runId: NonNullable<Parameters<typeof openClientObservationStorage>[2]>;
+  }>) {
   let observationStorage: (ReturnType<typeof openClientObservationStorage> &
-    Readonly<{close(): undefined}>) | undefined;
+    Readonly<{close(): undefined; runId?: NonNullable<Parameters<typeof openClientObservationStorage>[2]>}>) | undefined;
   let observationDatabase: DatabaseSync | undefined;
   let observationSql: ReturnType<typeof boundedPrimarySql> | undefined;
   let observationStorageAttempted = false;
@@ -822,9 +826,10 @@ export function createJournalObservationConnection(path: string, ensureOpen: () 
       boundJournalDatabaseExtent(selectedObservation, maxDatabaseBytes, primaryExecutionLimits, walFrames,
         false, undefined, observationSql?.prepareWalCheckpoint);
       selectedObservation.exec('PRAGMA busy_timeout = 0');
+      const originals = bindOriginals?.(selectedObservation);
       const storage = openClientObservationStorage(selectedObservation,
-        createSqliteTransaction(selectedObservation, 'ClientObservation'));
-      observationStorage = Object.freeze({...storage, close: closeObservationStorage});
+        createSqliteTransaction(selectedObservation, 'ClientObservation'), originals?.requestId);
+      observationStorage = Object.freeze({...storage, close: closeObservationStorage, runId: originals?.runId});
       return observationStorage;
     },
     get observationAttempted() { return observationStorageAttempted; },

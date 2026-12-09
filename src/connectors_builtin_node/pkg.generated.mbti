@@ -350,7 +350,7 @@ pub fn client_installed_source_responses_retain(JsInstalledSourceResponses, JsIn
 
 pub fn client_invalidate_journal_facts(@run_publication_host.ClientJournalFactGeneration) -> Unit
 
-pub fn client_journal_saved_run_metadata(@run_publication_host.ClientLocalSavedRunOriginal) -> (String, String, String, String, (String, String)?)
+pub fn client_journal_saved_run_metadata(@run_publication_host.ClientLocalSavedRunOriginal, ClientNodePublicationRead?) -> Result[(String, String, String, String, (String, String)?)?, @journal.HostError]
 
 pub fn client_journal_saved_run_supported(@run_publication_host.ClientLocalSavedRunOriginal) -> Bool
 
@@ -441,6 +441,10 @@ pub fn client_node_lookup_control_operation(String, () -> Bool, NodeControlHisto
 pub fn client_node_model_evidence_wire_limit(Int32) -> Int32
 
 pub fn client_node_model_journal_original(@run_publication_host.ClientLocalNodeValuesFirstWrite) -> @run_publication_host.ClientLocalNodeModelJournalOriginal?
+
+pub fn client_node_observation_request_id(String, String) -> String?
+
+pub fn client_node_observation_run_id(String, String, String) -> String?
 
 pub fn client_node_owner_observation_control() -> NodeOwnerObservationControl
 
@@ -6068,7 +6072,7 @@ pub fn client_project_connections_name(@run_publication_host.ClientProjectConnec
 
 pub fn client_project_connections_original_wire(@run_publication_host.ClientProjectConnections) -> String
 
-pub fn client_project_journal_saved_run_explanation(Result[(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication.PublicationContract, Int64), ClientNodeSavedRunIssue], ClientNodePublicationRead?) -> Result[(String, String, String, (String, String, String)?)?, @journal.HostError]
+pub fn client_project_journal_saved_run_explanation(Result[(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication.PublicationContract, Int64), ClientNodeSavedRunIssue], ClientNodePublicationRead, Bool) -> Result[(String, String, String, (String, String, String, String?, String?)?)?, @journal.HostError]
 
 pub fn client_project_model_registry_admit(String) -> Result[@run_publication_host.ClientProjectModelRegistry, @run_publication_host.ClientProjectBindingsIssue]
 

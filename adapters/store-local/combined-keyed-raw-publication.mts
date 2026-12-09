@@ -30,6 +30,7 @@ type Configuration = Readonly<{directory: string; storeAuthorityCid: string; pri
 export function bindCombinedKeyedRawPublication(
   configuration: Configuration, physical: PhysicalObjects, assertCurrent: () => undefined,
   readOpeningDirectory: (path: string) => Promise<readonly string[]> = readdir,
+  otherUsage?: () => Readonly<{bytes: bigint; objects: bigint}>,
 ) {
   const root = configuration.directory;
   const objects = join(root, 'objects'), staging = join(root, 'staging');
@@ -47,7 +48,7 @@ export function bindCombinedKeyedRawPublication(
   const activePhysicalHoldingReaders = new Map<string, number>();
   const activePhysicalRecordWriters = new Set<ActivePhysicalRecordWriter>();
   const activeSemanticReaders = new Set<SemanticReader>();
-  let closed = false, closeFlight: Promise<true> | undefined, opening: Promise<void> | undefined;
+  let closed = false, capacityReady = false, closeFlight: Promise<true> | undefined, opening: Promise<void> | undefined;
   const active = () => {
     assertCurrent();
     if (closed || closeFlight !== undefined) fail('PublicationStoreClosed');
@@ -71,7 +72,7 @@ export function bindCombinedKeyedRawPublication(
   const writeState = {
     get objectCount() { return accounting.capacityUsage.objectCount; },
     get storedBytes() { return accounting.capacityUsage.storedBytes; },
-    reservedBytes: 0, reservedObjects: 0,
+    otherUsage, reservedBytes: 0, reservedObjects: 0,
     get materialRetentionBusy() { return retention; },
     set materialRetentionBusy(operation: Promise<unknown>) { retention = operation; },
   };
@@ -121,6 +122,7 @@ export function bindCombinedKeyedRawPublication(
       await recoverPublicationObjectStaging(staging, readOpeningDirectory, syncDirectory);
       accounting.accountPhysicalUsage(await recoverPublicationPhysicalUsage(physical.rows,
         configuration, objects, readOpeningDirectory, syncDirectory, accounting.physicalOriginal));
+      capacityReady = true;
       for (const original of physical.rows.pendingPhysicalObjects()) await custody.reclaimNativePreparation(original);
       await custody.recoverPreparedCustodies();
       await holding.recoverPhysicalHoldingDeletions();
@@ -130,6 +132,15 @@ export function bindCombinedKeyedRawPublication(
     })();
   }
   return Object.freeze({
+    initialize,
+    usage() {
+      if (!capacityReady) {
+        const stored = physical.inspect();
+        return {bytes: BigInt(stored.bytes), objects: BigInt(stored.objects)};
+      }
+      return {bytes: BigInt(writeState.storedBytes) + BigInt(writeState.reservedBytes),
+        objects: BigInt(writeState.objectCount) + BigInt(writeState.reservedObjects)};
+    },
     async capturedContent() {
       await initialize();
       return {createPreparedObjectWriter: prepared.createPreparedObjectWriter,

@@ -52,7 +52,14 @@ export async function openOrdinaryValuesPublisher(
     if (state.kind === 'retained') checked(runtime.clientRecoverNodeGeneratedContent(journal, results));
     let closing = false, closed = false, closingFlight: Promise<true> | undefined;
     const payloadChildren = new Set<() => Promise<boolean>>();
-    let keyedRawBound = false;
+    const rawObjects = original.store.bindPhysicalObjects!(configuration.maxObjects, configuration.maxObjectBytes);
+    let keyedRaw: ReturnType<typeof bindCombinedKeyedRawPublication> | undefined;
+    function rawUsage() {
+      if (rawObjects.recoveryRequired) fail('PublicationStoreCleanupPending');
+      if (keyedRaw !== undefined) return keyedRaw.usage();
+      const stored = rawObjects.inspect();
+      return {bytes: BigInt(stored.bytes), objects: BigInt(stored.objects)};
+    }
     let returning: Promise<void> | undefined;
     function returnDatabase(): Promise<void> {
       if (physical === undefined) return Promise.resolve();
@@ -77,7 +84,7 @@ export async function openOrdinaryValuesPublisher(
         return original.store.read(rows => {
           const retained = rows.namespaceUsage('publication_payload');
           return checkNodePublicationCapacity(moon, retained ?? {bytes: 0n, objects: 0n},
-            {bytes: 0n, objects: 0n}, requested, {bytes: BigInt(configuration.capacityBytes),
+            rawUsage(), requested, {bytes: BigInt(configuration.capacityBytes),
               objects: BigInt(configuration.maxObjects), maxObjectBytes: configuration.maxObjectBytes});
         });
       },
@@ -120,18 +127,18 @@ export async function openOrdinaryValuesPublisher(
     };
     prepared.phase = 'adopted';
     return Object.freeze({view, database: original, owner, returnDatabase, generatedContentStorage, withModelEvidenceKey,
+      keyedRawRecoveryRequired: () => rawObjects.recoveryRequired,
       bindKeyedRawEvidence(key: Uint8Array) {
         assertOwnerCurrent();
-        if (keyedRawBound) fail('PublicationStoreOwnershipLost');
+        if (keyedRaw !== undefined) fail('PublicationStoreOwnershipLost');
         const selected = validateConfiguration({...supplied as object, storeAuthorityCid: authorityCid, privateEvidenceKey: key});
         const {maxObjects, maxObjectBytes} = selected;
-        const raw = bindCombinedKeyedRawPublication({directory, storeAuthorityCid: authorityCid,
+        keyedRaw = bindCombinedKeyedRawPublication({directory, storeAuthorityCid: authorityCid,
           privateEvidenceKey: selected.privateEvidenceKey!, maxObjects, maxObjectBytes, capacityBytes: selected.capacityBytes},
-        original.store.bindPhysicalObjects!(maxObjects, maxObjectBytes), assertOwnerCurrent,
-        prepared.directoryBootstrap?.readDirectory);
-        keyedRawBound = true;
-        payloadChildren.add(raw.close);
-        return raw;
+        rawObjects, assertOwnerCurrent, prepared.directoryBootstrap?.readDirectory,
+        () => original.store.read(rows => rows.namespaceUsage('publication_payload') ?? {bytes: 0n, objects: 0n}));
+        payloadChildren.add(keyedRaw.close);
+        return keyedRaw;
       },
       authorityInScope() {
         assertOwnerCurrent();
@@ -165,7 +172,7 @@ export async function openOrdinaryValuesPublisher(
           assertOwnerCurrent();
           return undefined;
         };
-        return bindNodeValuesPayloadStorage(moon, original, capacity, publisherCurrent, fundBody, name => {
+        return bindNodeValuesPayloadStorage(moon, original, capacity, publisherCurrent, fundBody, rawUsage, name => {
           publisherCurrent();
           const physical = original.observePhysical();
           const child = state.preparePayloadArea(name, physical.managedRoot, () => {

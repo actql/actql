@@ -311,6 +311,7 @@ export function bindPublicationPhysicalObjects({
     }
   };
   return Object.freeze({
+    get recoveryRequired() { return physicalRecoveryRequired; },
     get sealing() { return physicalLifetime?.sealing === true; },
     get sealUnknown() { return uncertainPhysicalSeal; },
     inspect: physicalState,

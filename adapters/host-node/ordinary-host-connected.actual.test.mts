@@ -13,7 +13,6 @@ import * as moon from '../../_build/js/release/build/connectors_builtin_node/con
 import {ClientError, getSubmissionAttempt} from '../../packages/sdk/index.mjs';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
 import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
-import {openNodeEvidenceKey} from './local-continuation-evidence.mjs';
 import {createHostObservationConnection} from '../host-common/observation.mjs';
 import {prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
 import {initializeOrdinaryMockAccount} from './ordinary-mock-account.mjs';
@@ -24,6 +23,7 @@ import {canonicalJson, observeInstalledAccountBinding} from './local-account-con
 import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import {localSqliteCombinedFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
+import {preparePrivatePublicationHolding} from '../host-common/private-publication-holding.mjs';
 import {scaffoldProject} from '../../packages/native-cli/lib/project-scaffold.mjs';
 import {checkStoredResultRetentionVariants} from '../../scripts/fixtures/saved-result-retention-variants.mjs';
 
@@ -317,6 +317,63 @@ test('ordinary actual Host rejects a changed committed Result after admitting th
   } finally {try {await client?.close();} finally {process.chdir(cwd);}}
 });
 
+test('ordinary combined Journal shares one byte and object limit with keyed Raw', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-combined-raw-capacity-'));
+  const journals: ReturnType<typeof prepareOrdinaryHostJournal>[] = [];
+  t.after(async () => {
+    for (const journal of journals) {
+      assert.equal((await journal.closeValuesJournal()).pending, false);
+      assert.equal((await journal.close()).pending, false);
+    }
+    await rm(directory, {recursive: true, force: true});
+  });
+  const capacityBytes = 4096, maxObjects = 3;
+  async function open(name: string) {
+    const root = join(directory, name);
+    const journal = prepareOrdinaryHostJournal({host: {}, installation: {root}, generation: {}});
+    const accountMoon = moon as unknown as Parameters<typeof journal.openCanonicalValuesInstallation>[1]['moon'];
+    journals.push(journal);
+    const {openPublisher} = await journal.openCanonicalValuesInstallation({
+      directory: join(root, 'publication'), capacityBytes, maxObjects,
+      maxObjectBytes: capacityBytes, maxContractNodes: 4096, maxContractDepth: 64,
+    }, {profile: 'standard', moon: accountMoon, principal: 'ordinary-test', observedAt: '2026-10-13T00:00:04.000Z',
+      subjects: {controlConnection: 'actql-remote-host', configuredConnections: [], modelTasks: []}});
+    const publisher = await openPublisher();
+    const key = Buffer.alloc(32, 42);
+    try {return {publisher, raw: publisher.bindKeyedRawEvidence(key)};}
+    finally {key.fill(0);}
+  }
+  const digest = (body: string | Uint8Array) => 'sha256:' + createHash('sha256').update(body).digest('hex');
+  const body = Buffer.from('original keyed Raw bytes');
+  const binding = {name: 'lookup_raw_response' as const, wire: '{"original":"descriptor"}',
+    semanticCid: digest('semantic'), holdingCid: digest('holding'), contentCid: digest(body), byteCount: body.length};
+
+  const rawFirst = await open('raw-first');
+  const holding = await preparePrivatePublicationHolding(rawFirst.raw, binding, body).commit();
+  const rawBytes = holding.objects.reduce((total, object) => total + object.byte_count, 0);
+  const remaining = capacityBytes - rawBytes;
+  assert.equal(holding.objects.length, 2);
+  const supports = (requiredBytes: number, objectCount = 1) =>
+    rawFirst.publisher.view.publicationCapacitySupports({requiredBytes, objectCount, maxObjectBytes: requiredBytes});
+  assert.equal(supports(remaining), true);
+  assert.equal(supports(remaining + 1), false);
+  assert.equal(supports(remaining, 2), false);
+
+  const valuesFirst = await open('values-first');
+  const usage = {bytes: BigInt(remaining + 1), objects: 1n, reservations: 1n};
+  valuesFirst.publisher.database.store.write(rows => rows.insertNamespaceUsage('publication_payload', usage));
+  const rejected = preparePrivatePublicationHolding(valuesFirst.raw, binding, body);
+  await assert.rejects(rejected.commit(), {code: 'PublicationStoreCapacity'});
+  assert.equal(await rejected.abort(), true);
+  assert.deepEqual(valuesFirst.raw.usage(), {bytes: 0n, objects: 0n});
+
+  valuesFirst.publisher.database.store.write(rows =>
+    rows.replaceNamespaceUsage('publication_payload', usage, {...usage, bytes: BigInt(remaining)}));
+  const exact = await preparePrivatePublicationHolding(valuesFirst.raw, binding, body).commit();
+  assert.equal(exact.objects.reduce((total, object) => total + object.byte_count, 0), rawBytes);
+  assert.equal(valuesFirst.publisher.view.publicationCapacitySupports({requiredBytes: 1, objectCount: 0, maxObjectBytes: 1}), false);
+});
+
 test('ordinary combined Journal retries a pending Publisher return before retiring SQLite', async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-combined-return-'));
   const journal = prepareOrdinaryHostJournal({host: {}, installation: {root}, generation: {}});
@@ -473,8 +530,8 @@ async function configuredLocal(t: TestContext) {
     ],
   }), {mode: 0o600});
   await writeAccount('allow');
-  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {
-    directory, authorization: {accountConfig, siteKey},
+  const open = (observation?: ReturnType<typeof createHostObservationConnection>) => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {
+    directory, authorization: {accountConfig, siteKey}, observation,
   }});
   return {accountConfig, directory, open, writeAccount};
 }
@@ -1039,26 +1096,26 @@ test('ordinary actual Content reopens its saved Run and bound key without genera
   if (primary !== undefined) throw primary;
 });
 
-test('ordinary actual Content reopens the configured key without crossing Store installations', async t => {
-  const directory = await mkdtemp(join(tmpdir(), 'actql-evidence-cross-root-'));
+test('ordinary actual Content reopens the same key with or without observation', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-evidence-observation-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
   const cwd = process.cwd();
   const program = await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8');
-  function connect(root: string, configured: boolean) {
-    const observation = configured ? {observation: createHostObservationConnection({deliver() {}})} : {};
-    return connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: root, ...observation}});
+  function connect(root: string, observed: boolean) {
+    const observation = observed ? createHostObservationConnection({deliver() {}}) : undefined;
+    return connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: root, observation}});
   }
   process.chdir(directory);
   try {
-    for (const configured of [true, false]) {
-      const root = join(directory, configured ? 'configured' : 'canonical');
+    for (const observed of [false, true]) {
+      const root = join(directory, observed ? 'observed' : 'ordinary');
       const files = join(root, 'checkpoints');
-      const first = await connect(root, configured);
+      const first = await connect(root, observed);
+      let ref;
       try {
-        if (configured) {
-          const run = await first.startSource(program, {format: 'json'});
-          assert.equal((await run.wait()).status, 'succeeded');
-        }
+        const run = await first.startSource(program, {format: 'json'});
+        assert.equal((await run.wait()).status, 'succeeded');
+        ref = run.ref;
       } finally {await first.close();}
       const bindingPath = join(files, 'private-evidence-binding');
       const keyPath = join(files, 'private-evidence.key');
@@ -1066,21 +1123,9 @@ test('ordinary actual Content reopens the configured key without crossing Store 
       const key = await readFile(keyPath);
       try {
         assert.match(binding.toString('ascii'), /^(?:sha256:[a-f0-9]{64}){2}Asha256:[a-f0-9]{64}$/u);
-        await assert.rejects(async () => {
-          const foreign = await connect(root, !configured);
-          await foreign.close();
-        }, {code: configured ? 'LocalAccountJournalOriginalUnavailable' : 'LegacyHostRootFormat'});
-        const authority = 'sha256:' + createHash('sha256').update(JSON.stringify({
-          version: 'actql-local-store-owner/0.1', root, principalId: userInfo().username,
-        })).digest('hex');
-        const reopenCheckpoint = () => openNodeEvidenceKey(files, authority,
-          {mode: 'checkpoint', publicationBound: true});
-        if (configured) {
-          const reopened = await reopenCheckpoint();
-          try {assert.deepEqual(reopened, key);} finally {reopened.fill(0);}
-        } else {
-          await assert.rejects(reopenCheckpoint, {code: 'PrivateEvidenceKeyUnavailable'});
-        }
+        const reopened = await connect(root, !observed);
+        try {assert.equal((await (await reopened.attach(ref)).status()).status, 'succeeded');}
+        finally {await reopened.close();}
         assert.deepEqual(await readFile(bindingPath), binding);
         assert.deepEqual(await readFile(keyPath), key);
       } finally {key.fill(0);}
@@ -1329,6 +1374,64 @@ test('actual Mock adopted Store cannot be recreated from surviving config or key
   } finally {await f.close();}
 });
 
+for (const configured of [false, true]) test(
+  `${configured ? 'ordinary configured Local' : 'ordinary actual Host'} uses the combined observation budget without fencing the Run on lost observation commit`, async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-host-observation-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const local = configured ? await configuredLocal(t) : undefined;
+  const state = local?.directory ?? join(directory, 'local');
+  const cwd = process.cwd();
+  const records: {event: string; run: unknown}[] = [];
+  const observation = createHostObservationConnection({include: ['run', 'compute'],
+    deliver(record) {records.push({event: record.event, run: record.attributes['actql.run.definition_cid']});}});
+  const prepare = DatabaseSync.prototype.prepare, exec = DatabaseSync.prototype.exec;
+  let observer: DatabaseSync | undefined, lose = false, faults = 0, client;
+  t.mock.method(DatabaseSync.prototype, 'prepare', function (this: DatabaseSync, sql: string) {
+    if (sql === 'SELECT * FROM client_observation_format') observer = this;
+    return prepare.call(this, sql);
+  });
+  t.mock.method(DatabaseSync.prototype, 'exec', function (this: DatabaseSync, sql: string) {
+    const result = exec.call(this, sql);
+    if (lose && this === observer && sql === 'COMMIT') {
+      lose = false;
+      faults++;
+      throw new Error('lost observation commit acknowledgement');
+    }
+    return result;
+  });
+  try {
+    process.chdir(directory);
+    client = local === undefined
+      ? await connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: state, observation}})
+      : await local.open(observation);
+    assert.ok(observer);
+    const first = await client.startSource('SELECT 17 AS id |> RESULT answer;', {format: 'aql'});
+    assert.equal((await first.wait()).status, 'succeeded');
+    assert.deepEqual(await first.result('answer').all(), [{id: 17}]);
+    const database = new DatabaseSync(join(state, 'state', 'client.sqlite3'), {readOnly: true});
+    try {
+      const budget = database.prepare('SELECT records FROM client_observation_runs WHERE run_definition_cid = ?');
+      assert.ok(Number(budget.get(first.ref.runDefinitionCid)?.records) > 0);
+      lose = true;
+      const second = await client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+      assert.equal(faults, 1);
+      assert.ok(budget.get(second.ref.runDefinitionCid));
+      assert.equal((await second.wait()).status, 'succeeded');
+      assert.deepEqual(await second.result('answer').all(), [{id: 19}]);
+    } finally {database.close();}
+    await client.close();
+    assert.deepEqual((await readdir(state, {recursive: true})).filter(name => name.endsWith('.sqlite3')),
+      [join('state', 'client.sqlite3')]);
+    for (const event of ['definition_admitted', 'task_started', 'task_completed']) {
+      assert.ok(records.some(record => record.event === event && record.run === first.ref.runDefinitionCid),
+        `Missing observation: ${event}`);
+    }
+    assert.ok(observation.status()!.budgetUnavailable > 0);
+  } finally {
+    try {await client?.close();} finally {process.chdir(cwd);}
+  }
+});
+
 test('ordinary actual Mock Host consumes the original Quickstart two-Source JOIN', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-mock-join-'));
   const project = scaffoldProject(join(directory, 'project'), 'churn-risk-mock');
@@ -1393,8 +1496,9 @@ test('ordinary actual Mock Host approves and publishes the original Quickstart E
   t.diagnostic(JSON.stringify({project: project.directory}));
   process.chdir(project.directory);
   try {
+    const observation = createHostObservationConnection({include: ['run'], deliver() {}});
     const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local',
-      installation: {directory: '.actql', authorization: {observe(name: string, facts: unknown) {
+      installation: {directory: '.actql', observation, authorization: {observe(name: string, facts: unknown) {
         if (name === 'dispatch_failed') t.diagnostic(JSON.stringify({name, facts}));
       }}}, profile: 'mock'});
     client = await open();
@@ -1415,6 +1519,8 @@ test('ordinary actual Mock Host approves and publishes the original Quickstart E
     const waitingStore = new DatabaseSync(journalPath, {readOnly: true});
     const prepared = (() => {
       try {
+        const budget = waitingStore.prepare('SELECT records FROM client_observation_runs WHERE run_definition_cid = ?');
+        assert.ok(Number(budget.get(execution.ref.runDefinitionCid)?.records) > 0);
         const rows = effectLedger(waitingStore);
         const entries = rows.map(row => ({
           key: row.record_key as string,

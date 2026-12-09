@@ -2853,7 +2853,7 @@ pub fn PublicationCommitPreparation::view_store_contract_window(Self, Publicatio
 type PublicationCommitReadView
 
 type PublicationCommitStoreRows
-pub fn PublicationCommitStoreRows::captured_result_retention(Self, String) -> Result[PublicationContract, CommittedPublicationIssue]
+pub fn PublicationCommitStoreRows::captured_result_retention(Self, (String) -> Bool) -> Result[PublicationContract, CommittedPublicationIssue]
 pub fn PublicationCommitStoreRows::prepare_committed_publication(Self, PublicationRequestContext, String, CommittedPublicationLimits) -> Result[CommittedPublicationPlan, CommittedPublicationIssue]
 pub fn[E] PublicationCommitStoreRows::visit(Self, (PublicationCommitIssue) -> E, (PublicationStoreWindowKind, String, Bytes) -> Result[Unit, E]) -> Result[Unit, E]
 

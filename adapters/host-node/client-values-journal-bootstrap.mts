@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {throwSqliteInitializationFailure} from '../host-common/sqlite-transaction.mjs';
 import {journalNonnegativeI64, prepareNodeJournalFactStore, stageSdkDeliveryStoragePlan, type NodeJournalFactStore}
   from '../host-common/runtime-result-delivery-control.mjs';
-import {localSqliteCombinedFormat, localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
+import {localSqliteCombinedFormat, localSqliteFormat, localSqliteObservationFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import type {LocalSqliteInstallationRow, LocalSqliteStoreProfile} from '../store-local/local-sqlite-format-inspection.mjs';
 import {localSqliteStartupFileNames, type openLocalSqliteStateDirectory, type LocalSqliteStartupFiles}
   from '../store-local/local-sqlite-state-directory.mjs';
@@ -14,7 +14,7 @@ import {assertOriginalPreparedLocalPublicationStoreOwnership} from
   '../store-local/prepared-publication-store-ownership.mjs';
 import {journalDirectoryEntries, snapshotJournalConfiguration, syncDirectory} from './client-request-journal-format.mjs';
 import {originalClientRequestJournalFacility} from './client-request-journal-facility.mjs';
-import {createJournalPrimaryConnection, fail} from './client-request-journal-sql.mjs';
+import {createJournalObservationConnection, createJournalPrimaryConnection, fail} from './client-request-journal-sql.mjs';
 import {bindNodeSubmissionEpochCustody, installNodeSubmissionEpochIssuer} from './client-submission-epoch-store.mjs';
 import {bindCombinedKeyedSourceJournal} from './combined-keyed-source-journal.mjs';
 import {originalNodeJournalAdoption, selectNodeValuesInstalledPolicy,
@@ -29,6 +29,7 @@ type OpenStore = ReturnType<typeof createJournalPrimaryConnection>['openStore'];
 type Selection = Parameters<OpenStore>[0]['selection'];
 type Rows = Parameters<Parameters<ReturnType<OpenStore>['write']>[0]>[0];
 type ReadRows = Parameters<Parameters<ReturnType<OpenStore>['read']>[0]>[0];
+type ObservationConnection = ReturnType<typeof createJournalObservationConnection>;
 type PublisherInstallation = Readonly<{
   installation: SelectedNodeJournalInstallation;
   policy: NodeValuesInstalledPolicy | undefined;
@@ -45,6 +46,8 @@ export type NodeValuesJournal = Readonly<{
   close(): undefined;
   databaseClosed(): boolean;
   observePhysical(): LocalSqliteFileIdentity;
+  observationStorage: ObservationConnection['observationStorage'];
+  closeObservationStorage: ObservationConnection['closeObservationStorage'];
   publisherInstallation(runtime: unknown): PublisherInstallation;
   withPublisherInstallation<Data extends SynchronousRuntimeData>(
     runtime: unknown, use: (installation: SelectedNodeJournalInstallation, policy: NodeValuesInstalledPolicy | undefined) => Data,
@@ -130,6 +133,7 @@ export function openNodeValuesJournal(original: OriginalState,
   }
 
   let primary: ReturnType<typeof createJournalPrimaryConnection> | undefined;
+  let observation: ObservationConnection | undefined;
   const exclusive = () => {
     assertOriginalPreparedLocalPublicationStoreOwnership(publicationOwner, publicationDirectory);
     state.assertCurrent();
@@ -140,6 +144,7 @@ export function openNodeValuesJournal(original: OriginalState,
     return undefined;
   };
   function close(): undefined {
+    observation?.closeObservationStorage();
     if (primary !== undefined) {
       primary.close();
       primary = undefined;
@@ -224,8 +229,28 @@ export function openNodeValuesJournal(original: OriginalState,
       return fail('LocalSqlitePhysicalConnectionUnavailable');
     }
     physical.assertCurrent();
+    const runtime = moon as Readonly<{
+      clientNodeObservationRequestId(wire: string, authorityScopeCid: string): string | undefined;
+      clientNodeObservationRunId(wire: string, definitionCid: string, namespaceId: string): string | undefined;
+    }>;
+    observation = createJournalObservationConnection(path, physical.assertCurrent, physical.assertCurrent,
+      primarySqlLimits, primaryExecutionLimits, walFrames, maxDatabaseBytes, database => {
+        const request = database.prepare(localSqliteObservationFormat.readRunRequest);
+        const definition = database.prepare(localSqliteObservationFormat.readRunDefinition);
+        return {
+          requestId(ref) {
+            const wire = request.get(ref.runDefinitionCid, ref.namespaceId)?.request;
+            return typeof wire === 'string' ? runtime.clientNodeObservationRequestId(wire, ref.authorityScopeCid) : undefined;
+          },
+          runId(ref) {
+            const wire = definition.get(ref.runDefinitionCid, ref.namespaceId)?.definition;
+            return typeof wire === 'string' ? runtime.clientNodeObservationRunId(wire, ref.runDefinitionCid, ref.namespaceId) : undefined;
+          },
+        };
+      });
     const publisher = Object.freeze({installation: adoption.installation, policy});
     return Object.freeze({store, facts, scopedFacts, epoch, close,
+      observationStorage: observation.observationStorage, closeObservationStorage: observation.closeObservationStorage,
       bindKeyedSourceJournal: (maxBytes: bigint) => bindCombinedKeyedSourceJournal(scopedFacts, moon, maxBytes),
       databaseClosed: () => primary === undefined,
       observePhysical() {

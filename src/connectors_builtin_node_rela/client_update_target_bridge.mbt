@@ -498,6 +498,14 @@ pub fn client_program_issue_request_effect_journal_materials(
         Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
       )
   }
+  let material = @client_local_host.prepare_installed_node_effect_explanation(
+    parent, input, allowed, definition, material,
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
   ClientNodeReply(Ok(material))
 }
 

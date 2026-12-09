@@ -166,19 +166,72 @@ pub fn client_journal_saved_run_supported(
 #export_name("clientJournalSavedRunMetadata")
 pub fn client_journal_saved_run_metadata(
   saved : @publication_host.ClientLocalSavedRunOriginal,
-) -> (String, String, String, String, (String, String)?) {
+  effect_read : ClientNodePublicationRead?,
+) -> Result[
+  (String, String, String, String, (String, String)?)?,
+  @node_journal.HostError,
+] {
   let (_, run) = saved.run()
   let (_, _, observation) = saved.originals()
-  let plan = observation
-    .plan()
-    .map(plan => (@publication.publication_contract_json(plan.plan), plan.view))
-  (
-    @publication.publication_contract_json(run.definition),
-    @publication_host.client_request_program_cid(run.request),
-    @publication.run_evidence_value_json(observation.prepared()),
-    @publication.run_evidence_value_json(observation.authorization()),
-    plan,
+  let plan = match effect_read {
+    Some(read) if run.effect_material_originals is Some(_) =>
+      match read_node_effect_run_explanation(run, read) {
+        Ok(Some(value)) => Some((value.compiled_plan, value.plan))
+        Ok(None) => return Ok(None)
+        Err(issue) => return Err(issue)
+      }
+    _ => {
+      guard saved.check_projection() is Ok(_) else { return Ok(None) }
+      observation
+      .plan()
+      .map(plan => {
+        (@publication.publication_contract_json(plan.plan), plan.view)
+      })
+    }
+  }
+  Ok(
+    Some(
+      (
+        @publication.publication_contract_json(run.definition),
+        @publication_host.client_request_program_cid(run.request),
+        @publication.run_evidence_value_json(observation.prepared()),
+        @publication.run_evidence_value_json(observation.authorization()),
+        plan,
+      ),
+    ),
   )
+}
+
+///|
+fn read_node_effect_run_explanation(
+  run : @publication_host.ClientRunJournalEncoding,
+  read : ClientNodePublicationRead,
+) -> Result[
+  @publication_host.ClientEffectRunExplanationWires?,
+  @node_journal.HostError,
+] {
+  let key = @publication_host.client_effect_run_explanation_point(run.request)
+  match
+    read.point(
+      key.namespace_name,
+      key.key,
+      @publication_host.CLIENT_EFFECT_RUN_EXPLANATION_RECORD_BYTES.to_int64(),
+    ) {
+    Ok(None) => Ok(None)
+    Ok(Some(row)) =>
+      @publication_host.read_client_effect_run_explanation_record(
+        row,
+        run.request,
+        run.definition,
+      )
+      .map(value => Some(value))
+      .map_err(_ => {
+        node_publication_coded_error("RunExplanationEncodingRejected")
+      })
+    Err(ReadRefused(issue)) => Err(node_publication_point_error(issue))
+    Err(_) =>
+      Err(node_publication_coded_error("RunExplanationEncodingRejected"))
+  }
 }
 
 ///|
@@ -187,9 +240,10 @@ pub fn client_journal_saved_run_metadata(
 #export_name("clientProjectJournalSavedRunExplanation")
 pub fn client_project_journal_saved_run_explanation(
   observed : Result[NodeSavedRunSelection, ClientNodeSavedRunIssue],
-  facts_read : ClientNodePublicationRead?,
+  read : ClientNodePublicationRead,
+  include_context : Bool,
 ) -> Result[
-  (String, String, String, (String, String, String)?)?,
+  (String, String, String, (String, String, String, String?, String?)?)?,
   @node_journal.HostError,
 ] {
   let saved = match observed {
@@ -199,46 +253,68 @@ pub fn client_project_journal_saved_run_explanation(
   }
   let (_, run) = saved.run()
   let (_, _, observation) = saved.originals()
-  let detail = match facts_read {
-    None => None
-    Some(read) => {
-      let point = @publication_host.client_local_run_explanation_facts_point(
-        @publication_host.client_request_scope_cid(run.request),
-      )
-      match
-        read.point(
-          point.namespace_name,
-          point.key,
-          @publication_host.client_local_run_explanation_facts_limit.to_int64(),
-        ) {
-        Ok(None) => None
-        Ok(Some(row)) => {
-          guard row.revision == 0L && observation.plan() is Some(plan) else {
-            return Err(
-              node_publication_coded_error("RunExplanationEncodingRejected"),
-            )
-          }
-          let facts = @utf8.decode(row.body) catch {
-            _ =>
-              return Err(
-                node_publication_coded_error("RunExplanationEncodingRejected"),
-              )
-          }
-          Some(
-            (
-              @publication.publication_contract_json(plan.plan),
-              plan.view,
-              facts,
-            ),
+  let detail = if run.effect_material_originals is Some(_) {
+    match read_node_effect_run_explanation(run, read) {
+      Ok(value) =>
+        value.map(value => {
+          (
+            value.compiled_plan,
+            value.plan,
+            value.facts,
+            if include_context {
+              Some(value.context)
+            } else {
+              None
+            },
+            if include_context {
+              Some(value.invocation_template)
+            } else {
+              None
+            },
           )
-        }
-        Err(ReadRefused(issue)) =>
-          return Err(node_publication_point_error(issue))
-        Err(_) =>
+        })
+      Err(issue) => return Err(issue)
+    }
+  } else if include_context {
+    None
+  } else {
+    let point = @publication_host.client_local_run_explanation_facts_point(
+      @publication_host.client_request_scope_cid(run.request),
+    )
+    match
+      read.point(
+        point.namespace_name,
+        point.key,
+        @publication_host.client_local_run_explanation_facts_limit.to_int64(),
+      ) {
+      Ok(None) => None
+      Ok(Some(row)) => {
+        guard row.revision == 0L && observation.plan() is Some(plan) else {
           return Err(
             node_publication_coded_error("RunExplanationEncodingRejected"),
           )
+        }
+        let facts = @utf8.decode(row.body) catch {
+          _ =>
+            return Err(
+              node_publication_coded_error("RunExplanationEncodingRejected"),
+            )
+        }
+        Some(
+          (
+            @publication.publication_contract_json(plan.plan),
+            plan.view,
+            facts,
+            None,
+            None,
+          ),
+        )
       }
+      Err(ReadRefused(issue)) => return Err(node_publication_point_error(issue))
+      Err(_) =>
+        return Err(
+          node_publication_coded_error("RunExplanationEncodingRejected"),
+        )
     }
   }
   Ok(

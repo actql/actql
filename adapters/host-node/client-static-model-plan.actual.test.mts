@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
 import test from 'node:test';
 import {readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -420,6 +421,35 @@ for (const [name, declaredSources] of [['churn-risk', 2], ['deal-review', 3]] as
         assert.match(model.text, /を各入力行に適用/u);
       } finally {browser.close(); await gateway.close();}
       await close();
+      phase = 'separate process Saved Context';
+      const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
+        import {connectEmbeddedLocal} from ${JSON.stringify(new URL('./embedded-local.mjs', import.meta.url).href)};
+        const client = await connectEmbeddedLocal({mode: 'local', owner: 'local', profile: 'mock',
+          installation: {directory: '.actql-node'}});
+        try {
+          const run = await client.attach(JSON.parse(process.argv[1]));
+          process.stdout.write(JSON.stringify(await run.explainContext()));
+        } finally {
+          await client.close();
+        }
+      `, JSON.stringify(ref)], {encoding: 'utf8', timeout: 30_000, maxBuffer: 65536});
+      assert.ifError(child.error);
+      assert.equal(child.status, 0, child.stderr);
+      assert.deepEqual(JSON.parse(child.stdout), warm);
+      const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+      const database = new DatabaseSync(join('.actql-node', stateDirectory, journalDatabaseFile));
+      try {
+        const saved = database.prepare("SELECT record_key FROM actql_records WHERE namespace = 'client_effect_run_explanation'");
+        const beforeRetire = saved.all();
+        assert.equal(beforeRetire.length, 1);
+        database.exec('BEGIN');
+        try {
+          assert.equal(database.prepare("DELETE FROM actql_records WHERE namespace = 'client_runs' AND record_key = ?")
+            .run(beforeRetire[0].record_key).changes, 1);
+          assert.deepEqual(saved.all(), []);
+        } finally {database.exec('ROLLBACK');}
+        assert.deepEqual(saved.all(), beforeRetire);
+      } finally {database.close();}
       assert.deepEqual(originalStarts(), starts);
       assert.deepEqual(await readFile('mock/data.json'), before);
     } catch (error) {

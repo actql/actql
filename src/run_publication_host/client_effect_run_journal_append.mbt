@@ -10,6 +10,7 @@ pub struct ClientEffectRunJournalAppend {
   preparing : ClientJournalPhysicalRow
   ready : ClientJournalPhysicalMutation
   locator : (String, Bytes)
+  explanation : ClientJournalPhysicalMutation?
   node_original : (
     ClientLocalNodeValuesPublicationBinding,
     ClientEffectRunMaterials,
@@ -22,6 +23,20 @@ struct ClientEffectJournalMaterials {
   originals : ClientEffectRunMaterials
   wire : String
   cid : String
+  explanation : ClientJournalPhysicalMutation?
+}
+
+///|
+pub fn ClientEffectJournalMaterials::with_explanation(
+  self : Self,
+  wires : ClientEffectRunExplanationWires,
+) -> Result[Self, ClientJournalEncodingIssue] {
+  guard self.originals.request is Some(request) else { return Err(Encoding) }
+  prepare_client_effect_run_explanation_record(
+    request,
+    self.originals.run_definition,
+    wires,
+  ).map(explanation => { ..self, explanation: Some(explanation), })
 }
 
 ///|
@@ -45,7 +60,7 @@ pub fn client_normalized_effect_journal_materials(
     client_effect_normalization_materials_cid(originals) is Some(cid) else {
     return None
   }
-  Some({ originals, wire: issued.wire, cid, })
+  Some({ originals, wire: issued.wire, cid, explanation: None, })
 }
 
 ///|
@@ -75,6 +90,7 @@ pub fn issue_client_effect_journal_materials(
       },
       wire,
       cid: "sha256:" + @sha.hex(@utf8.encode(wire)),
+      explanation: None,
     }
   })
 }
@@ -99,11 +115,17 @@ pub fn ClientEffectRunJournalAppend::write_plan(
     return None
   }
   let (issued, run) = self.run.mutations()
+  let mutations : FixedArray[ClientJournalPhysicalMutation] = match
+    self.explanation {
+    Some(explanation) =>
+      [issued, run, by_id, by_definition, explanation, self.ready]
+    None => [issued, run, by_id, by_definition, self.ready]
+  }
   Some({
     guards: [
       { namespace_name: self.ready.target.namespace_name, row: self.preparing, },
     ],
-    mutations: [issued, run, by_id, by_definition, self.ready],
+    mutations,
     exact_replacement: None,
   })
 }
@@ -442,6 +464,7 @@ pub fn[E] prepare_client_effect_run_journal_append(
     preparing,
     ready,
     locator,
+    explanation: material.explanation,
     node_original: publication_store.map(binding => (binding, materials)),
   })
 }
