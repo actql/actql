@@ -428,7 +428,7 @@ test(`ordinary public INFER dispatch and capture custody: ${boundary}`,
         await run.cancel();
       }
     };
-    const registerModelProviders = moon => [{providerId: 'models/fixture',
+    const modelTransport = moon => [{providerId: 'models/fixture',
           bindingOriginals: providerBindingOriginals('models/fixture', {selector: 'fixture-risk-model'}),
         invoke() { throw new Error('UnpreparedProviderCall'); },
         validatePrompt(actualTask, selector, wire) {
@@ -455,7 +455,7 @@ test(`ordinary public INFER dispatch and capture custody: ${boundary}`,
             }))}), () => true),
       }];
     const {client, root, physicalStarts, closeHost} = await installedHost(t, {
-      modelInstallation: installation, authorization, registerModelProviders,
+      modelInstallation: installation, authorization, llm: {transport: modelTransport},
       initializeRoot: !restarting ? undefined : directory => {
         // A separate process uses the real public HTTPS entry, then exits
         // after durable capture and before Result publication or cleanup.
@@ -477,7 +477,7 @@ test(`ordinary public INFER dispatch and capture custody: ${boundary}`,
           const {checked} = await import(${JSON.stringify(new URL('../host-common/runtime-result.mjs', import.meta.url).href)});
           const oneRowInfer = ${oneRowInfer.toString()};
           let calls = 0;
-          const registerModelProviders = ${registerModelProviders.toString()};
+          const modelTransport = ${modelTransport.toString()};
           authorization.faultInjection = name => {
             if (name === (boundary.startsWith('restart-after-capture')
               ? 'infer_capture_committed' : 'infer_private_holding_commit')) {
@@ -489,7 +489,7 @@ test(`ordinary public INFER dispatch and capture custody: ${boundary}`,
           const host = await openInstalledRemoteHttpHost({directory,
             authenticate: () => userInfo().username, authorization,
             hostCapacityPolicy: ${JSON.stringify(fixtureHostCapacityPolicy)},
-            modelInstallation: installation, registerModelProviders});
+            modelInstallation: installation, llm: {transport: modelTransport}});
           const certificate = readFileSync(join(dirname(directory), 'host.crt'));
           setDefaultCACertificates([certificate.toString()]);
           const server = createServer({cert: certificate,
@@ -686,7 +686,7 @@ for (const [variant, boundary, typedCause] of [
       let validations = 0, calls = 0;
       const {client, root, physicalStarts} = await installedHost(t, {
         modelInstallation: installation,
-        registerModelProviders: () => [{providerId: 'models/fixture',
+        llm: {transport: () => [{providerId: 'models/fixture',
           bindingOriginals: providerBindingOriginals('models/fixture', {selector: 'fixture-risk-model'}),
           invoke() { calls++; throw new Error('UnexpectedProviderDispatch'); },
           validatePrompt(actualTask, selector, wire) {
@@ -699,7 +699,7 @@ for (const [variant, boundary, typedCause] of [
               Object.keys(payload).sort().join(',') === 'format,instructions' &&
               payload.format === 'fixture-risk/0.1' &&
               payload.instructions === 'Classify the text.';
-          }}],
+          }}]},
         authorization,
       });
       const submissionRef = client.newSubmission({nonce: `dependencies-${variant}`});
@@ -791,7 +791,7 @@ for (const reason of ['timeout', 'abort']) {
         assert.equal(view.tuple.operation, 'infer');
         decisionCalls++; decisionSignal = signal; entered(); return pending;
       }};
-      const registerModelProviders = moon => [{providerId: 'models/fixture',
+      const modelTransport = moon => [{providerId: 'models/fixture',
         bindingOriginals: providerBindingOriginals('models/fixture', {selector: 'fixture-risk-model'}),
         invoke() { assert.fail('unprepared Model call'); },
         validatePrompt(actualTask, selector, wire) {
@@ -811,7 +811,7 @@ for (const reason of ['timeout', 'abort']) {
             }))}), () => true),
       }];
       const {client, root, physicalStarts, closeHost} = await installedHost(t, {
-        modelInstallation: installation, authorization, registerModelProviders,
+        modelInstallation: installation, authorization, llm: {transport: modelTransport},
       });
       const run = await client.start(oneRowInfer(),
         {submissionRef: client.newSubmission({nonce: `model-gate-${reason}`})});
@@ -870,7 +870,7 @@ test('one installed Host releases Model input leases across distinct completed R
       account_id: 'model-retention', entries: [{entry_id: 'allow', outcome: 'allow',
         principal: {all: true}, connection: {all: true}, resource: {all: true},
         operation: {all: true}, exclusions: []}]})};
-    const registerModelProviders = moon => [{providerId: 'models/fixture',
+    const modelTransport = moon => [{providerId: 'models/fixture',
       bindingOriginals: providerBindingOriginals('models/fixture', {selector: 'fixture-risk-model'}),
       invoke() { assert.fail('unprepared Model call'); },
       validatePrompt: (actual, selector, wire) => actual === taskCid &&
@@ -887,7 +887,7 @@ test('one installed Host releases Model input leases across distinct completed R
           }))}), () => true),
     }];
     const {client, physicalStarts, closeHost} = await installedHost(t, {
-      modelInstallation: installation, authorization, registerModelProviders,
+      modelInstallation: installation, authorization, llm: {transport: modelTransport},
     });
     for (let index = 0; index < 8; index++) {
       const start = usage.length;

@@ -5,6 +5,7 @@ formatter(ignore: [ "decision_admission.generated_wbtest.mbt" ])
 import {
   "actql/actql/connectors/local",
   "actql/actql/connector_sdk" @connector,
+  "actql/actql/connectors_builtin" @builtin,
   "actql/actql/lowering_relation" @lower,
   "actql/actql/pipeline_typing" @pipeline,
   "actql/actql/run_publication" @publication,

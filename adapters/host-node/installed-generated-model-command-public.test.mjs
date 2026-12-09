@@ -29,9 +29,9 @@ for (const entrance of ['Local', 'HTTPS']) {
     const host = await openContentCommandHost({scratch, generated: source, keys, entrance,
       generatedCommand: true, modelInstallation: media.installation,
       hostCapacityPolicy: media.hostCapacityPolicy,
-      registerModelProviders: generatedContentModelProviders({root: scratch.path,
+      llm: {transport: generatedContentModelProviders({root: scratch.path,
         task: media.task, expected, sourceWire: source.description.wire,
-        onSend: () => calls++, onFailure: error => { physicalIssue = error; }}),
+        onSend: () => calls++, onFailure: error => { physicalIssue = error; }})},
       faultInjection(event, facts) {
         events.push({event, elapsedMs: Math.round(performance.now() - startedAt), facts});
         if (event === 'effect_content_generation_retained') generations++;

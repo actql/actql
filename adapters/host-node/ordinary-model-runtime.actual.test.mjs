@@ -25,9 +25,9 @@ test('ordinary real Host binds SDK originals without preload and closes reopens 
   let first, second, registrations = 0, primary;
   process.chdir(directory);
   t.diagnostic(JSON.stringify({directory}));
-  const registerModelProviders = registration(() => registrations++);
+  const modelTransport = registration(() => registrations++);
   const open = name => connectEmbeddedLocal({mode: 'local', owner: 'local',
-    installation: {directory: join(directory, name), registerModelProviders}});
+    installation: {directory: join(directory, name), llm: {transport: modelTransport}}});
   try {
     first = await open('first');
     second = await open('second');
@@ -61,14 +61,14 @@ test('ordinary real Host preserves a partial Provider registration failure and c
   t.diagnostic(JSON.stringify({directory}));
   const original = new Error('OriginalSecondProviderRegistrationFailed');
   const retained = registration(() => registrations++);
-  const registerModelProviders = actual => {
+  const modelTransport = actual => {
     const entries = retained(actual);
     if (fail) entries.push({get providerId() {throw original;},
       validatePrompt: () => true, invoke() {assert.fail('No Model invocation');}});
     return entries;
   };
   const options = {mode: 'local', owner: 'local',
-    installation: {directory: join(directory, 'host'), registerModelProviders}};
+    installation: {directory: join(directory, 'host'), llm: {transport: modelTransport}}};
   try {
     await assert.rejects(connectEmbeddedLocal(options), cause => cause === original);
     assert.equal(registrations, 1);

@@ -16,7 +16,7 @@ import {readReportedResponse, readReportedUsage, sdkProvider, verifyRequest}
 import {createAdmittedRegisteredSdkPreflight} from '../packages/provider-ai-sdk/_internal/model-port.mjs';
 import {createModelRawTransportPersistence} from '../adapters/host-node/infer-raw-capture.mjs';
 import {createInferIoNotification} from '../adapters/host-node/infer-io-notification.mjs';
-import {installModelProviders, admitInstalledModelProvider, admitInstalledModelProviderBinding}
+import {installModelProviders, admitInstalledModelProviderBinding}
   from '../adapters/host-node/installed-model.mjs';
 import {providerBindingOriginals} from './fixtures/model-provider-binding-fixture.mjs';
 import {installNodeModelContinuation} from '../adapters/host-node/installed-model-continuation.mjs';
@@ -67,6 +67,8 @@ interface InferCheckerMoon {
   clientProgramAdmitEffectDependencyBody(arg0: string, arg1: string | undefined, arg2: string, arg3: number, arg4: number, arg5: number): MoonResult<unknown>;
   clientProgramAdmitInferEgress(arg0: unknown, arg1: number, arg2: unknown, arg3?: () => {_0: string; _1: string; _2: boolean; _3: boolean} | undefined): MoonResult<unknown>;
   clientProgramAdmitInstalledStructuredSdkCapability(arg0: unknown, arg1: unknown, arg2: unknown): MoonResult<unknown>;
+  clientProgramAdmitModelProvider(provider: unknown, execution: unknown, dependencies: unknown,
+    validate: (...args: unknown[]) => boolean): MoonResult<unknown>;
   clientProgramAdmittedModelProvider(arg0: unknown, arg1: unknown): unknown | undefined;
   clientProgramAdvanceInferCaptureExport(arg0: unknown, arg1: number): MoonResult<{_0: boolean; _1: string; _2: bigint}>;
   clientProgramAdvanceInferExecution(arg0: unknown, arg1: number): MoonResult<InferPoll>;
@@ -180,7 +182,6 @@ interface InferCheckerMoon {
 type RuntimePorts = Parameters<typeof installModelProviders>[0] &
   Parameters<typeof createAdmittedRegisteredSdkPreflight>[0]['moon'] &
   Parameters<typeof createModelRawTransportPersistence>[0]['moon'] &
-  Parameters<typeof admitInstalledModelProvider>[0] &
   Parameters<typeof admitInstalledModelProviderBinding>[0] &
   Parameters<typeof openNodeInferOperation>[0]['moon'] &
   Parameters<typeof installNodeModelContinuation>[0]['moon'] &
@@ -501,7 +502,9 @@ async function originalSdkStoreConnection(t: TestContext, journalAck: boolean, l
       return sdk.preflight;
     }}]).get('models/fixture');
   const dependencies=checked(moon.clientProgramReadInferModelDependencies(execution,prompt.wire,retry.wire,backoff.wire));
-  const originalProvider=admitInstalledModelProvider(moon,execution,dependencies,new Map([['models/fixture',physical!]]));
+  assert.ok(physical);
+  const originalProvider=checked(moon.clientProgramAdmitModelProvider(physical.provider,
+    execution,dependencies,physical.validatePrompt));
   const providerBinding=admitInstalledModelProviderBinding(moon,'models/fixture',physical);
   const capability=checked(moon.clientProgramPrepareInstalledStructuredSdkCapability(
     physical!.provider,providerBinding.value,bindingOriginals.configuration.wire,

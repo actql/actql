@@ -30,6 +30,8 @@ pub fn bind_local_input_context(@program_check.CheckEnvironment, Array[@source_f
 
 pub fn bind_local_published_input_context(@program_check.CheckEnvironment, String, String?) -> Result[LocalInputContext, LocalPreparationIssue]
 
+pub fn check_report_matches_input(String, String, String, String, FixedArray[CheckReportInput], FixedArray[CheckReportInput]) -> Bool
+
 pub fn client_check_resource_aliases(@program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, Array[ClientCheckResourceAlias], Array[ClientCheckResourceAccess]) -> Array[Int32]?
 
 pub fn client_program_check_compiler_identity() -> String
@@ -107,6 +109,14 @@ pub fn restore_local_submitted_input(@run_publication_host.ClientSavedTaskMateri
 // Errors
 
 // Types and methods
+#derive(Eq)
+pub(all) struct CheckReportInput {
+  document_id : String
+  kind : String
+  revision : String
+  byte_length : Double
+}
+
 pub(all) enum ClientCheckOriginalInputIssue {
   OriginalParametersIssue(LocalProgramInputIssue)
   OriginalProgramIssue(@stage_syntax.SyntaxError)

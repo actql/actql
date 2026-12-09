@@ -124,7 +124,7 @@ const checked = (result: {$tag: number; _0: unknown}) => {
 const installationOptions = {directory: hostRoot, authorization,
     hostCapacityPolicy: baseEnvironment.host_policy_profile.capacity,
     modelInstallation: installation,
-    registerModelProviders: (moon: FixtureModelPorts) => [{providerId: 'models/packed',
+    llm: {transport: (moon: FixtureModelPorts) => [{providerId: 'models/packed',
       bindingOriginals: providerBindingOriginals('models/packed', {selector: 'packed-risk-model'}),
       invoke() { throw new Error('UnpreparedModelCall'); },
       validatePrompt(actual: string, selector: string, wire: string) {
@@ -155,7 +155,7 @@ const installationOptions = {directory: hostRoot, authorization,
               JSON.stringify({confirmed: physicalStopConfirmed, calls}));
             return physicalStopConfirmed;
           }),
-    }]};
+    }]}};
 let host;
 let server: Server | undefined;
 let client;

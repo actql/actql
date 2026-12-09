@@ -64,11 +64,11 @@ const modelView = mock.module(new URL('../infer-trusted-runtime-view.mjs', impor
 try {
   const {openInstalledRemoteHttpHost} = await import('../embedded-local.mjs');
   const options = {directory: join(scratch.path, 'host'), authenticate: () => 'fixture-owner',
-    registerModelProviders() {
+    llm: {transport() {
       counts.registration++;
       if (mode !== 'partial-finalization') throw primary;
       return [];
-    }};
+    }}};
   if (mode !== 'partial-finalization') {
     await assert.rejects(openInstalledRemoteHttpHost(options), error => {
       pendingFailure = error;

@@ -5054,6 +5054,33 @@ pub fn client_journal_submit_check_retained(observation : String?) -> Unit {
 }
 
 ///|
+#export_name("clientRestartPriorUnresolvable")
+pub fn client_restart_prior_unresolvable(
+  validity : String,
+  retained : () -> Bool,
+) -> Bool {
+  @publication_host.client_restart_prior_unresolvable(validity, retained)
+}
+
+///|
+#export_name("clientRestartExpiryAdvances")
+pub fn client_restart_expiry_advances(prior : Double, fresh : Double) -> Bool {
+  @publication_host.client_restart_expiry_advances(prior, fresh)
+}
+
+///|
+#export_name("clientRestartAcknowledged")
+pub fn client_restart_acknowledged(
+  acknowledgement : NodeValuesSubmitData,
+  actor_valid : Bool,
+) -> Bool {
+  @publication_host.client_restart_acknowledged(
+    node_submit_observation_label(acknowledgement),
+    actor_valid,
+  )
+}
+
+///|
 #export_name("clientJournalSubmitCheckEpoch")
 pub fn client_journal_submit_check_epoch(validity : String) -> Unit {
   if @publication_host.client_journal_submit_epoch_problem(validity)
@@ -5095,28 +5122,36 @@ pub fn client_submit_attempt_rejected(kind : String) -> Bool {
 }
 
 ///|
-#export_name("clientRestartPriorUnresolvable")
-pub fn client_restart_prior_unresolvable(
-  validity : String,
-  retained : () -> Bool,
+#export_name("clientProgramCheckReportInputBinding")
+pub fn client_program_check_report_input_binding(
+  context : String,
+  scope : String,
+  report_context : String,
+  report_scope : String,
+  expected : FixedArray[@local_preparation.CheckReportInput],
+  actual : FixedArray[@local_preparation.CheckReportInput],
 ) -> Bool {
-  @publication_host.client_restart_prior_unresolvable(validity, retained)
+  @local_preparation.check_report_matches_input(
+    context, scope, report_context, report_scope, expected, actual,
+  )
 }
 
 ///|
-#export_name("clientRestartExpiryAdvances")
-pub fn client_restart_expiry_advances(prior : Double, fresh : Double) -> Bool {
-  @publication_host.client_restart_expiry_advances(prior, fresh)
-}
-
-///|
-#export_name("clientRestartAcknowledged")
-pub fn client_restart_acknowledged(
-  acknowledgement : NodeValuesSubmitData,
-  actor_valid : Bool,
+#export_name("clientProgramSameSavedRunPlanOriginal")
+pub fn client_program_same_saved_run_plan_original(
+  definition : String,
+  admission : String?,
+  program : String,
+  compiled_plan : String?,
+  plan_view : String?,
+  current_definition : String,
+  current_admission : String?,
+  current_program : String,
+  current_compiled_plan : String?,
+  current_plan_view : String?,
 ) -> Bool {
-  @publication_host.client_restart_acknowledged(
-    node_submit_observation_label(acknowledgement),
-    actor_valid,
+  @publication_host.same_retained_run_plan_original(
+    definition, admission, program, compiled_plan, plan_view, current_definition,
+    current_admission, current_program, current_compiled_plan, current_plan_view,
   )
 }

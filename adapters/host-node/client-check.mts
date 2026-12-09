@@ -75,6 +75,8 @@ type Runtime = Readonly<{
   clientProgramCheckUnavailable(correlationRef: string): string;
   clientProgramCheckCompilerIdentity(): string;
   clientProgramCheckContextIdentity(environment: unknown): string;
+  clientProgramCheckReportInputBinding(context: string, scope: CheckScope, reportContext: string, reportScope: CheckScope,
+    expected: readonly Document[], actual: readonly Document[]): boolean;
   clientProgramCheckSourceNamespace(environment: unknown, publication: string, name: string,
     configurationRevision: string, context: string, sourceRevision: string): unknown;
   clientProgramCheckSourceSelectorNamespace(range: unknown, name: string,
@@ -106,16 +108,12 @@ const failed = (code: 'check_internal', correlation_ref: string): FailedCheck =>
 // Shape validation alone cannot bind an otherwise valid old Owner report to
 // this call. Compare the metadata issued to the existing checker before the
 // public SDK can associate its opaque revisions with the current snapshot.
-const validBoundOutcome = (outcome: unknown, context: string, scope: CheckScope,
+const validBoundOutcome = (match: Runtime['clientProgramCheckReportInputBinding'], outcome: unknown, context: string, scope: CheckScope,
   documents: readonly Document[]): outcome is WireCheckOutcome => {
   const report = (outcome as OutcomeReportView)?.report ?? (outcome as OutcomeReportView)?.partial_report;
   return validCheckOutcome(outcome) && (!report ||
-    report.context_ref === context &&
-    report.scope.kind === scope &&
-    report.inputs.length === documents.length && documents.every(expected =>
-      report.inputs.some(actual => actual.document_id === expected.document_id &&
-        actual.kind === expected.kind && actual.revision === expected.revision &&
-        actual.byte_length === expected.byte_length)));
+    match(context, scope, report.context_ref, report.scope.kind,
+      documents, report.inputs) === true);
 };
 
 export function installNodeClientCheck({moon, environment, publication,
@@ -128,6 +126,7 @@ export function installNodeClientCheck({moon, environment, publication,
       typeof moon.clientProgramCheckUnavailable !== 'function' ||
       typeof moon.clientProgramCheckCompilerIdentity !== 'function' ||
       typeof moon.clientProgramCheckContextIdentity !== 'function' ||
+      typeof moon.clientProgramCheckReportInputBinding !== 'function' ||
       typeof moon.clientProgramCheckSourceNamespace !== 'function' ||
       typeof moon.clientProgramCheckSourceSelectorNamespace !== 'function' ||
       typeof moon.clientProgramCheckingEnvironmentCid !== 'function' ||
@@ -144,6 +143,7 @@ export function installNodeClientCheck({moon, environment, publication,
     throw new TypeError('InvalidClientCheckInstallation');
   }
   const environmentCid = moon.clientProgramCheckingEnvironmentCid(environment);
+  const matchReportInput = moon.clientProgramCheckReportInputBinding;
   const compiler = JSON.parse(moon.clientProgramCheckCompilerIdentity());
   const checkingContext = JSON.parse(moon.clientProgramCheckContextIdentity(environment));
   const aliases = publication?.aliases ?? [];
@@ -349,7 +349,7 @@ export function installNodeClientCheck({moon, environment, publication,
       if (projectOriginal !== undefined && wire === undefined) return undefined;
       if (projectOriginal !== undefined && typeof wire !== 'string') throw new TypeError('InvalidOriginalCheckObservation');
       const outcome: unknown = JSON.parse(wire as string);
-      if (validBoundOutcome(outcome, context, scope, [original, ...(bindings ? [bindings] : [])])) return outcome;
+      if (validBoundOutcome(matchReportInput, outcome, context, scope, [original, ...(bindings ? [bindings] : [])])) return outcome;
       if (projectOriginal !== undefined) throw new TypeError('InvalidOriginalCheckObservation');
       return failed('check_internal', correlationRef);
     }
@@ -400,7 +400,7 @@ export function installNodeClientCheck({moon, environment, publication,
     if (projectOriginal !== undefined && wire === undefined) return undefined;
     if (projectOriginal !== undefined && typeof wire !== 'string') throw new TypeError('InvalidOriginalCheckObservation');
     const outcome: unknown = JSON.parse(wire as string);
-    if (validBoundOutcome(outcome, context, scope,
+    if (validBoundOutcome(matchReportInput, outcome, context, scope,
       [original, ...(declared ? [declared] : []), ...(bindings ? [bindings] : [])])) return outcome;
     if (projectOriginal !== undefined) throw new TypeError('InvalidOriginalCheckObservation');
     return failed('check_internal', correlationRef);
