@@ -108,6 +108,16 @@ export function threeWriteMockProject() {
     before, after, changes, rows: Object.freeze([Object.freeze(row)])});
 }
 
+// Two independent physical matches through the same checked Result.
+export function secondTargetDecisionMockProject() {
+  const files = {...multipleTargetMockProjectFiles()};
+  const data = JSON.parse(files['mock/data.json']);
+  data.salesforce.Account.rows.push({id: 'a2', group: 'second', value: 'A2-old'});
+  data.salesforce.Contact.rows.push({id: 'c2', group: 'second', value: 'C2-old'});
+  files['mock/data.json'] = json(data);
+  return {files};
+}
+
 export function mixedDeleteUpdateMockProject() {
   const files = {...multipleTargetMockProjectFiles()};
   const catalog = JSON.parse(files['mock/catalog.json']);

@@ -13,8 +13,6 @@ import {retainInstalledHostInitializationFailure} from
   './installed-host-cleanup.mjs';
 import {openSqliteCheckpointJournal} from
   './sqlite-checkpoint-journal.mjs';
-import {openSqliteCoordinatorDispatchJournal} from
-  './sqlite-coordinator-journal.mjs';
 
 const checkpointRuntime = await loadCheckpointRuntime();
 
@@ -37,8 +35,6 @@ function unexpectedResolutionHook(): never {
 }
 
 const openers: readonly [string, OpenJournal][] = [
-  ['coordinator-journal', root => openSqliteCoordinatorDispatchJournal(root,
-    {coordinatorAuthority: 'coordinator-a'})],
   ['transfer-journal', root => openSqliteTransferJournal(root,
     {destinationSiteKey: 'site-a', destinationSiteGeneration: 1})],
   ['checkpoint-journal', root => openSqliteCheckpointJournal(root,

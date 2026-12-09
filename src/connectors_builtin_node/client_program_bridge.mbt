@@ -2409,69 +2409,72 @@ pub fn client_program_prepare_duckdb_broad_acquisition(
 }
 
 ///|
-pub fn client_program_duckdb_acquisition_estimate(
-  work_slots : Array[Array[Int32]],
-  milliseconds : Array[Int64?],
-  quantities : Array[Int64?],
-) -> Result[
-  @client_local_host.ClientDuckDBAcquisitionEstimate,
-  @client_local_host.ClientDuckDBAcquisitionIssue,
-] {
-  @client_local_host.client_duckdb_acquisition_estimate(
-    work_slots, milliseconds, quantities,
-  )
-}
-
-///|
-pub fn client_program_select_duckdb_acquisition(
+#export_name("clientProgramSelectInstalledDuckDBAcquisition")
+pub fn client_program_select_installed_duckdb_acquisition(
   requirement : @planning.QueryRequirement,
-  database_schema : String,
+  database : String,
+  schema : String,
   table : String,
-  query_contract_body : String,
-  evidence_contract_body : String,
-  two_receipt_contract_body : String,
-  native_estimate : @client_local_host.ClientDuckDBAcquisitionEstimate,
-  broad_estimate : @client_local_host.ClientDuckDBAcquisitionEstimate,
-  priority : Array[String],
+  source_ref : String,
+  query_contract : String,
+  evidence_contract : String,
+  receipt_contract : String,
+  policy : @client_local_host.InstalledDuckDBPlanning?,
 ) -> Result[
-  @client_local_host.ClientDuckDBAcquisitionSelection,
+  @client_local_host.InstalledDuckDBAcquisition,
   @client_local_host.ClientDuckDBAcquisitionIssue,
 ] {
-  @client_local_host.select_client_duckdb_acquisition(
-    requirement,
-    database_schema,
-    table,
-    query_contract_body,
-    evidence_contract_body,
-    two_receipt_contract_body,
-    native_estimate,
-    broad_estimate,
-    host_priority=if priority.is_empty() { None } else { Some(priority) },
+  @client_local_host.select_installed_duckdb_acquisition(
+    requirement, database, schema, table, source_ref, query_contract, evidence_contract,
+    receipt_contract, policy,
   )
 }
 
 ///|
-#export_name("clientProgramDuckDBSelectionNative")
-pub fn client_program_duckdb_selection_native(
-  selected : @client_local_host.ClientDuckDBAcquisitionSelection,
-) -> @duckdb_host.NativeHostConfiguration? {
-  @client_local_host.client_duckdb_selection_native(selected)
-}
-
-///|
-#export_name("clientProgramDuckDBSelectionBroad")
-pub fn client_program_duckdb_selection_broad(
-  selected : @client_local_host.ClientDuckDBAcquisitionSelection,
-) -> @duckdb_host.BroadHostConfiguration? {
-  @client_local_host.client_duckdb_selection_broad(selected)
-}
-
-///|
-#export_name("clientProgramDuckDBSelectionDocument")
-pub fn client_program_duckdb_selection_document(
-  selected : @client_local_host.ClientDuckDBAcquisitionSelection,
+#export_name("clientProgramInstalledDuckDBSelectionDocument")
+pub fn client_program_installed_duckdb_selection_document(
+  selected : @client_local_host.InstalledDuckDBAcquisition,
 ) -> String {
-  @client_local_host.client_duckdb_selection_document(selected)
+  @client_local_host.installed_duckdb_selection_document(selected)
+}
+
+///|
+#external
+type InstalledDuckDBDispatchValue
+
+///|
+extern "js" fn installed_duckdb_native_dispatch_value(
+  acquisition : @duckdb_host.NativeHostConfiguration,
+) -> InstalledDuckDBDispatchValue = "(acquisition) => ({acquisition, broad: false})"
+
+///|
+extern "js" fn installed_duckdb_broad_dispatch_value(
+  acquisition : @duckdb_host.BroadHostConfiguration,
+) -> InstalledDuckDBDispatchValue = "(acquisition) => ({acquisition, broad: true})"
+
+///|
+extern "js" fn installed_duckdb_dispatch_failure_value(
+  code : String,
+) -> InstalledDuckDBDispatchValue = "(code) => ({code})"
+
+///|
+#export_name("clientProgramInstalledDuckDBDispatch")
+pub fn client_program_installed_duckdb_dispatch(
+  selected : @client_local_host.InstalledDuckDBAcquisition,
+) -> InstalledDuckDBDispatchValue {
+  match @client_local_host.installed_duckdb_dispatch(selected) {
+    Native(configuration) =>
+      installed_duckdb_native_dispatch_value(configuration)
+    Broad(configuration) => installed_duckdb_broad_dispatch_value(configuration)
+    Deferred =>
+      installed_duckdb_dispatch_failure_value(
+        "InstalledSourceSelectionDeferred",
+      )
+    Unavailable =>
+      installed_duckdb_dispatch_failure_value(
+        "InstalledSourceNoEligibleCandidate",
+      )
+  }
 }
 
 ///|
@@ -9737,59 +9740,6 @@ pub fn client_program_keyed_acquisition_coordinates__js(
     js_arg_0,
   )
   FixedArray::from_array(js_boundary_export_result[:])
-}
-
-///|
-#export_name("clientProgramDuckDBAcquisitionEstimate")
-pub fn client_program_duckdb_acquisition_estimate__js(
-  js_arg_0 : FixedArray[FixedArray[Int32]],
-  js_arg_1 : FixedArray[Int64?],
-  js_arg_2 : FixedArray[Int64?],
-) -> Result[
-  @client_local_host.ClientDuckDBAcquisitionEstimate,
-  @client_local_host.ClientDuckDBAcquisitionIssue,
-] {
-  let js_boundary_export_result = client_program_duckdb_acquisition_estimate(
-    {
-      let js_boundary_collection_0 = js_arg_0
-      Array::makei(js_boundary_collection_0.length(), js_boundary_index_1 => {
-        Array::from_fixed_array(js_boundary_collection_0[js_boundary_index_1])
-      })
-    },
-    Array::from_fixed_array(js_arg_1),
-    Array::from_fixed_array(js_arg_2),
-  )
-  js_boundary_export_result
-}
-
-///|
-#export_name("clientProgramSelectDuckDBAcquisition")
-pub fn client_program_select_duckdb_acquisition__js(
-  js_arg_0 : @planning.QueryRequirement,
-  js_arg_1 : String,
-  js_arg_2 : String,
-  js_arg_3 : String,
-  js_arg_4 : String,
-  js_arg_5 : String,
-  js_arg_6 : @client_local_host.ClientDuckDBAcquisitionEstimate,
-  js_arg_7 : @client_local_host.ClientDuckDBAcquisitionEstimate,
-  js_arg_8 : FixedArray[String],
-) -> Result[
-  @client_local_host.ClientDuckDBAcquisitionSelection,
-  @client_local_host.ClientDuckDBAcquisitionIssue,
-] {
-  let js_boundary_export_result = client_program_select_duckdb_acquisition(
-    js_arg_0,
-    js_arg_1,
-    js_arg_2,
-    js_arg_3,
-    js_arg_4,
-    js_arg_5,
-    js_arg_6,
-    js_arg_7,
-    Array::from_fixed_array(js_arg_8),
-  )
-  js_boundary_export_result
 }
 
 ///|

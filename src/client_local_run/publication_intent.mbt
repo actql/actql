@@ -42,7 +42,6 @@ pub(all) enum LocalPublicationIntentIssue {
   Contract(@publication.PublicationCommitIssuanceIssue)
   ForeignCompute
   AuthorizationMismatch
-  Source(LocalNativeSourceIssue)
   UnavailableSource
   PreflightMismatch
   ComputeAlreadyStarted
@@ -328,7 +327,6 @@ fn local_publication_intent_current(
   }
   match validate_local_run_invocation_current(invocation, account) {
     Err(AuthorizationMismatch) => return Err(AuthorizationMismatch)
-    Err(Source(Authorization(issue))) => return Err(Source(issue))
     Err(_) => return Err(UnavailableSource)
     Ok(_) => ()
   }

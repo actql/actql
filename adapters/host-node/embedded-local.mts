@@ -3452,15 +3452,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         preparation.fundedPreparation(request, selected, verifier, signal, explanationJournal) as ReturnType<FundedSubmitPreparation>,
       verifyRequestValuePolicy: verifyRequestValuePolicy as OrdinaryFundedArgs[2], ...configured?.restore});
   }
-  function installStaticOperations(prepare: InstalledSubmitPreparation,
-      connection: (request: HostConnectionInput) => boolean,
+  function installStaticOperations(connection: (request: HostConnectionInput) => boolean,
       accountMetadata: (request: HostRequest<'plan' | 'static-explanation'>) => boolean | undefined,
       profile: Readonly<{kind: 'values'} | {kind: 'configured'; model: typeof modelInstallation;
         authorizeDebugEntry?: (request: HostRequest<'plan' | 'static-explanation'>) => boolean}>) {
     const configured = profile.kind === 'configured';
     const {model, authorizeDebugEntry} = configured ? profile : {};
-    const plan = installClientStaticPlan<HostRequest<'plan'>, ReturnType<InstalledSubmitPreparation>>({
-      moon, control, prepare, authorize: connection, authorizeDebugEntry,
+    const plan = installClientStaticPlan<HostRequest<'plan'>>({
+      authorize: connection, authorizeDebugEntry,
       readOriginal: (request, retainEgress) => preparation.readStaticPlan({original: request, authorization: {
         connection: () => connection(request), accountMetadata: () => accountMetadata(request), retainEgress,
       }}, environment, verifyRequestValuePolicy as OrdinaryFundedArgs[2], request.signal, model,
@@ -3600,7 +3599,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const prepareSubmit = installSubmissionPreparation(undefined, configuredAccount === undefined ? undefined : local.journal);
     const authorizeStaticPlan = (request: HostConnectionInput) =>
       hostConnection(request) && readAuthorization.staticPlanImmediate(request) === true;
-    const {plan, staticEffectExplanation} = installStaticOperations(prepareSubmit, hostConnection,
+    const {plan, staticEffectExplanation} = installStaticOperations(hostConnection,
       authorizeStaticPlan, {kind: 'values'});
     const localPreparationCustody = installPreparationOwner(prepareSubmit, 'values', prepared =>
       moon.clientProgramAcquisitionCount(prepared) === 0);
@@ -4076,33 +4075,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           return {runDefinition: control.admit('run_definition', evidence.definitionWire, request), runAdmissionEvidence: evidence};
         }})(request, consume)),
       async wait(request) {
-        if (request.until !== null && request.until !== 'terminal') throw clientOperationError('InvalidWaitCondition');
-        if (request.since !== null && (!Number.isSafeInteger(request.since) || request.since < 0)) {
-          throw clientOperationError('InvalidWaitRevision');
-        }
-        const {signal, ref} = request;
-        const interrupted = () => clientOperationError(signal?.reason?.name === 'TimeoutError' ? 'WaitTimeout' : 'WaitAborted');
-        const facts = Object.freeze({principalId: request.principalId, indexKey: ref, purpose: 'inspect'});
-        if (signal?.aborted) throw interrupted();
-        if (!hostConnection(request) || await readAuthorization.run(facts, facts) !== true) {
-          throw clientOperationError('RunStateAccessDenied');
-        }
-        const active = dispatch.waitForPublication(ref);
-        if (active !== undefined) {
-          let abort!: () => void;
-          const cancellation = new Promise<never>((_, reject) => {
-            abort = () => reject(interrupted());
-            signal?.addEventListener('abort', abort, {once:true});
-            if (signal?.aborted) abort();
-          });
-          try {await Promise.race([active, cancellation]);}
-          finally {signal?.removeEventListener('abort', abort);}
-        }
-        const state = await observeRun(request);
-        if (signal?.aborted) throw interrupted();
-        const decision = installedRunWaitDecision(moon, state, request.since);
-        if (decision !== 'ready') throw clientOperationError(decision === 'pending' ? 'RunStateObservationUnavailable' : decision);
-        return state;
+        const facts = Object.freeze({principalId: request.principalId, indexKey: request.ref, purpose: 'inspect'});
+        const outcome = await moon.clientNodeWaitRun(request, async () =>
+          hostConnection(request) && await readAuthorization.run(facts, facts) === true,
+        () => dispatch.waitForPublication(request.ref), () => observeRun(request));
+        if ('state' in outcome) return outcome.state;
+        throw outcome.failure;
       },
       describeResult: installNodeValuesResultDescription({
         read: publication.describeResultWire, authorization: selectedAuthorization, now, limits,
@@ -4419,7 +4397,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const authorizeStaticDebugEntry = (request: HostRequest<'plan' | 'static-explanation'>) =>
     prepareDebugEntryResume !== undefined && hostConnection(request) && authorizeStaticPlan(request) === true &&
     debugEntryImmediate(request, sourceProfile?.realizationKey ?? REALIZATION_KEY) && hostConnection(request);
-  const {plan, staticEffectExplanation} = installStaticOperations(prepareSubmit, hostConnection,
+  const {plan, staticEffectExplanation} = installStaticOperations(hostConnection,
     authorizeStaticPlan, {kind: 'configured', model: modelInstallation, authorizeDebugEntry: authorizeStaticDebugEntry});
     if (modelInstallation !== undefined && authorization !== undefined) {
       modelController = await installNodeModelContinuation({moon, control,
@@ -8304,6 +8282,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       lookupControlOperation: installClientControlHistoryLookup(history),
       resumeRun: installClientRunResume({...history, commandMaxWireBytes: controlHistoryLimits.maxWireBytes,
         authorizeResume: authorizeDebugResume,
+        completeResume: moon.clientNodeProjectDebugResumeReply,
         resumeOriginal(ref, actor, wire) {
           if (reopeningDebugEntries.has(ref.runDefinitionCid)) throw clientOperationError('ClientRunDebugEntryRevisionConflict');
           return dispatch.live(ref) ? dispatch.resumeDebugTask(ref, actor, wire) : reopenDebugEntry(ref, actor, wire);

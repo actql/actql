@@ -43,6 +43,112 @@ pub fn client_node_local_debug_evidence_limits() -> (Int32, Int32, Int32) {
 
 ///|
 #external
+type NodeLocalDebugResumeReply
+
+///|
+#external
+type NodeLocalDebugResumeDispatch
+
+///|
+#external
+type NodeLocalDebugResumeDelivery
+
+///|
+extern "js" fn node_debug_resume_dispatch(
+  start : () -> NodeLocalDebugResumeDispatch,
+  complete : (String, String, Double) -> NodeLocalDebugResumeDelivery,
+) -> NodeLocalDebugResumeDelivery =
+  #|(start, complete) => {
+  #|  const received = (value) => {
+  #|    const kind = value?.kind;
+  #|    if (kind === 'resume_accepted') return complete(kind, value.commandCid, value.revision);
+  #|    return complete(kind === 'expired' ? 'expired' : '', '', 0);
+  #|  };
+  #|  const rejected = (cause) => {
+  #|    if (cause?.code === 'ClientRunDebugEntryDenied') return complete('denied', '', 0);
+  #|    if (cause?.outcome === 'unknown' || cause?.code === 'ClientRunDebugEntryReconciliationRequired') return complete('unknown', '', 0);
+  #|    throw cause;
+  #|  };
+  #|  let result;
+  #|  try { result = start(); }
+  #|  catch (cause) { return rejected(cause); }
+  #|  if (result instanceof Promise) return (async () => {
+  #|    let value;
+  #|    try { value = await result; }
+  #|    catch (cause) { return rejected(cause); }
+  #|    return received(value);
+  #|  })();
+  #|  return received(result);
+  #|}
+
+///|
+extern "js" fn NodeLocalDebugResumeReply::found(self : Self) -> Bool = "(reply) => reply.state === 'found'"
+
+///|
+extern "js" fn node_debug_resume_unknown(
+  wire : String,
+) -> NodeLocalDebugResumeReply = "(wire) => Object.freeze(JSON.parse(wire))"
+
+///|
+extern "js" fn node_debug_resume_refuse(
+  code : String,
+) -> NodeLocalDebugResumeDelivery = "(code) => { throw Object.assign(new Error(code), {code}); }"
+
+///|
+#export_name("clientNodeProjectDebugResumeReply")
+pub fn client_node_project_debug_resume_reply(
+  command_cid : String,
+  accepted_from_revision : Double,
+  start : () -> NodeLocalDebugResumeDispatch,
+  finish_command : () -> Unit,
+  read_receipt : () -> NodeLocalDebugResumeReply,
+  deliver : (NodeLocalDebugResumeReply) -> NodeLocalDebugResumeDelivery,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> NodeLocalDebugResumeDelivery {
+  node_debug_resume_dispatch(start, (kind, observed_cid, observed_revision) => {
+    let observed : @publication.LocalDebugResumeCompletion = match kind {
+      "resume_accepted" => ResumeAccepted(observed_cid, observed_revision)
+      "expired" => ResumeExpired
+      "denied" => ResumeDenied
+      "unknown" => ResumeAcceptanceUnknown
+      _ => InvalidResumeAcceptance
+    }
+    match
+      @publication.project_local_debug_resume_reply(
+        command_cid,
+        accepted_from_revision,
+        observed,
+        finish_command,
+        () => {
+          let reply = read_receipt()
+          if reply.found() {
+            Some(reply)
+          } else {
+            None
+          }
+        },
+        node_debug_resume_unknown,
+        max_bytes,
+        max_nodes,
+        max_depth,
+      ) {
+      Ok(reply) => deliver(reply)
+      Err(@publication.InvalidLocalDebugResumeReply) =>
+        node_debug_resume_refuse("InvalidClientHostControlOperationLookup")
+      Err(@publication.LocalDebugResumeExpired) =>
+        node_debug_resume_refuse("ClientRunDebugEntryExpired")
+      Err(@publication.LocalDebugResumeDenied) =>
+        node_debug_resume_refuse("RunObservationAccessDenied")
+      Err(@publication.LocalDebugResumeReplyLimit) =>
+        node_debug_resume_refuse("RunControlReadLimit")
+    }
+  })
+}
+
+///|
+#external
 priv type NodeControlHistoryRow
 
 ///|
