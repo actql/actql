@@ -5866,7 +5866,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       sourceProfile, installedEffect,
       initialControl: preparation.initialControl, retireModelRuntime,
       async prepareShutdown() {
-        await dispatch.drain();
+        await dispatch.drain(observation?.waitForDeliveries);
         await resumeOperations.drain();
         modelRuntimeClosing = true;
         if ((await workspace.closeAll()).pending) throw clientOperationError('ResultReadCleanupPending');
