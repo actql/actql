@@ -114,10 +114,7 @@ fn ranking_execution_check(
     return Err(ForeignOccurrence(site.step))
   }
   let host_output_rows = if rule == RequireRankingResources {
-    guard @policy.ceiling(policy, "max_relation_output_rows") is Some(limit) else {
-      return Ok(None)
-    }
-    Some(limit)
+    @policy.ceiling(policy, "max_relation_output_rows")
   } else {
     None
   }

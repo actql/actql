@@ -15,6 +15,8 @@ import {localSqliteCombinedFormat, localSqliteFormat as format, localSqlitePhysi
 import {bindLocalSqliteStore, localSqliteReadStampSql} from './local-sqlite-store.mjs';
 import {bindCombinedKeyedRawPublication} from './combined-keyed-raw-publication.mjs';
 import {preparePrivatePublicationHolding} from '../host-common/private-publication-holding.mjs';
+import {bindCombinedKeyedSourceJournal} from '../host-node/combined-keyed-source-journal.mjs';
+import type {NodeKeyedRunJournalWrite} from '../host-common/runtime-core.mjs';
 
 type Rows = ReturnType<typeof bindLocalSqliteRecordRows>;
 const target = {namespace: 'client_test', key: 'issued'};
@@ -776,11 +778,49 @@ test('keyed Raw commits and recovers the same two encrypted objects on the combi
   const configuration = () => ({...maximum, directory: publication, storeAuthorityCid: digest('original authority'),
     privateEvidenceKey: Buffer.alloc(32, 42)});
   const raw = bindCombinedKeyedRawPublication(configuration(), admitted.bindPhysicalObjects!(2, 4096), current);
+  const run = {namespace: 'client_runs', key: 'original-run'};
+  const activationKey = {namespace: 'client_lookup_activation_originals', key: 'run:slot'};
+  const pageKey = {namespace: 'client_lookup_page_originals', key: 'run:slot'};
+  const batch = {namespace: activationKey.namespace, key: 'run:batch'};
+  const runBody = Buffer.from('{"state":"started"}');
+  const activation: NodeKeyedRunJournalWrite = {plan: {}, wire: 'activation', run, target: activationKey,
+    body: Buffer.from('activation'), usage: batch, other: {...batch, namespace: pageKey.namespace},
+    original: undefined, maxRunBytes: 4096};
+  const page: NodeKeyedRunJournalWrite = {...activation, wire: 'page', target: pageKey, body: Buffer.from('page'),
+    usage: activation.other, other: activation.usage, original: {key: activationKey, revision: 0n, body: activation.body}};
+  const journal = bindCombinedKeyedSourceJournal(admitted, {
+    clientNodeCheckKeyedRunJournalWrite(plan: object, original: Uint8Array, used: bigint, count: bigint, other: bigint) {
+      assert.deepEqual(Buffer.from(original), runBody);
+      return count === 0n && other === (plan === activation.plan ? 0n : 1n) ? {bytes: used + 16n, objects: 1n} : undefined;
+    },
+  }, 4096n);
+  const ref = {} as Parameters<typeof journal.persistOriginalKeyedLookupActivation>[0];
+  const facts = {} as Parameters<typeof journal.persistOriginalKeyedLookupActivation>[1];
+  const request = {} as Parameters<typeof journal.persistOriginalKeyedLookupActivation>[2];
+  const control = {
+    checkClientCompiledEffectRunOwner: current,
+    keyedLookupActivationJournalCurrent: () => true,
+    keyedLookupPageJournalCurrent: () => true,
+    prepareKeyedRunJournalActivation: () => activation,
+    prepareKeyedRunJournalPage: () => ({...page, plan: {}}),
+  };
+  const activate = () => journal.persistOriginalKeyedLookupActivation(ref, facts, request,
+    control as unknown as Parameters<typeof journal.persistOriginalKeyedLookupActivation>[3]);
+  const adopt = (original: ReturnType<typeof activate>) => journal.persistOriginalKeyedLookupPage(ref,
+    {...facts, page: {}, keyedRequest: {}, activationRecord: original} as Parameters<typeof journal.persistOriginalKeyedLookupPage>[1],
+    request, control as unknown as Parameters<typeof journal.persistOriginalKeyedLookupPage>[3]);
+  assert.throws(activate, {code: 'ClientRunPhysicalStartDenied'});
+  admitted.write(rows => {rows.insert(run, runBody);});
+  assert.throws(() => adopt({...activation, batchCid: 'batch', slotCid: 'slot', batchIndex: 0, batchCount: 1}),
+    {code: 'ClientKeyedLookupPageUnresolved'});
+  const original = activate();
+  assert.throws(activate, {code: 'ClientKeyedLookupActivationUnresolved'});
   const bytes = Buffer.from('original raw payload');
   const binding = {wire: '{"original":"descriptor"}',
     semanticCid: digest('original semantic reference'), holdingCid: digest('original physical holding'),
     contentCid: digest(bytes), byteCount: bytes.byteLength};
   const holding = await preparePrivatePublicationHolding(raw, {...binding, name: 'lookup_raw_response'}, bytes).commit();
+  assert.equal(adopt(original).wire, page.wire);
   assert.equal(holding.objects.length, 2);
   for (const original of holding.objects) {
     const envelope = readFileSync(join(publication, 'objects', original.cid.slice(7)), 'utf8');
@@ -792,6 +832,12 @@ test('keyed Raw commits and recovers the same two encrypted objects on the combi
   first.close();
   const restored = cold.openStore({...options(), inspection: {maxSourceBytes: 1024 * 1024, validateSource: () => true},
     selection: {role: 'combined', kind: 'existing', profile}});
+  restored.read(rows => {
+    assert(rows.matchExact([{key: activationKey, revision: 0n, body: activation.body},
+      {key: pageKey, revision: 0n, body: page.body}]));
+    assert.deepEqual(rows.reservation(activation.usage), {bytes: 16n, objects: 1n});
+    assert.deepEqual(rows.reservation(page.usage), {bytes: 16n, objects: 1n});
+  });
   const index = restored.bindPhysicalObjects!(2, 4096);
   assert.equal(index.rows.physicalObjectRecoveryRequired(), true);
   const reopened = bindCombinedKeyedRawPublication(configuration(), index, current);

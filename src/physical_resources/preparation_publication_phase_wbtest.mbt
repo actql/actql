@@ -23,23 +23,48 @@ test "publication phase preserves same token exact capacity and all borrower ret
   let second = borrow_preparation_body(owner).unwrap()
   let token = owner.reservation.reservation
   let other = reserve_capacity(ledger, 10L, 10L).unwrap()
+  let refusal : Ref[PublicationByteRefusal?] = Ref(None)
   assert_true(
-    reserve_preparation_publication_phase(first, body, 91L, 90L)
+    reserve_preparation_publication_phase(first, body, 91L, 90L, refusal~)
     is Err(Resource(RetentionLimit)),
   )
+  assert_eq(
+    refusal.val,
+    Some({
+      dimension: RetentionLimit,
+      requested: 61L,
+      available: 60L,
+      limit: 100L,
+    }),
+  )
+  let before = ledger_usage(ledger)
+  let prior_execution = token.execution
+  refusal.val = None
   assert_true(
-    reserve_preparation_publication_phase(first, body, 90L, 91L)
+    reserve_preparation_publication_phase(first, body, 90L, 91L, refusal~)
     is Err(Resource(ExecutionLimit)),
   )
+  assert_eq(
+    refusal.val,
+    Some({
+      dimension: ExecutionLimit,
+      requested: 91L - prior_execution,
+      available: 90L - prior_execution,
+      limit: 100L,
+    }),
+  )
+  assert_eq(ledger_usage(ledger), before)
   assert_eq(ledger_usage(ledger).reserved_retention_bytes, 40L)
   reserve_preparation_publication_phase(first, body, 90L, 90L).unwrap()
   assert_true(physical_equal(token, owner.reservation.reservation))
   assert_eq(ledger_usage(ledger).reserved_retention_bytes, 100L)
   assert_eq(ledger_usage(ledger).reserved_execution_bytes, 100L)
+  refusal.val = None
   assert_true(
-    reserve_preparation_publication_phase(first, [2], 90L, 90L)
+    reserve_preparation_publication_phase(first, [2], 90L, 90L, refusal~)
     is Err(ForeignOriginal),
   )
+  assert_eq(refusal.val, None)
   assert_true(
     reserve_preparation_publication_phase(first, body, 89L, 90L)
     is Err(InvalidExtent),

@@ -1000,6 +1000,10 @@ pub fn client_effect_normalization_materials_cid(ClientEffectRunMaterials) -> St
 
 pub fn client_effect_observation_wire_bytes(String, Int32) -> Int32?
 
+pub fn client_effect_owner_observation_sources(String, String, FixedArray[String], Bool) -> String
+
+pub fn client_effect_owner_observation_state(String) -> String
+
 pub fn client_effect_prepared_original_compilation(ClientEffectPreparedOriginal) -> ClientEffectCompilation
 
 pub fn client_effect_prepared_original_prepared(ClientEffectPreparedOriginal) -> PreparedClientEffectComputation
@@ -1277,6 +1281,14 @@ pub fn client_infer_whole_result_input_edge(ClientInferOccurrence, Int32, @physi
 pub fn client_infer_whole_result_reader_matches(ClientInferOccurrence, Int32, ClientLocalResultArtifact[ClientWholeLocalUnitOriginal, ClientLocalUnitResultDefinition[ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff], ClientWholeLocalResultManifest, @execution_relation.ProducerRead) -> Bool
 
 pub fn client_infer_whole_result_reader_retained(ClientInferWholeResultReaderOriginal) -> Bool
+
+pub fn client_inspect_limits_valid(Double, Double, Double) -> Bool
+
+pub fn client_inspect_park_bytes(Double, Double) -> Double
+
+pub fn client_inspect_park_wire(String, String, String) -> String
+
+pub async fn[Original, State, Cause] client_inspect_saved_run(String, String, ClientInspectPorts[Original, State, Cause]) -> Result[ClientInspectSelection[Original, State], ClientInspectIssue[Cause]]
 
 pub fn[O] client_journal_epoch_opening_observation(Bool, O?) -> O?
 
@@ -1789,6 +1801,8 @@ pub fn client_original_keyed_lookup_available(ClientModelReadScope, ClientCompil
 pub fn client_original_keyed_prefix_lookup_input(ClientOriginalKeyedPrefixLookup) -> ClientKeyedLookupInput?
 
 pub fn client_owner_observation_acquisition_bytes(Int32, Int32) -> Int32
+
+pub fn client_owner_observation_cursor_expiry(String, String, String, String, String, String) -> Double
 
 pub fn client_owner_observation_disclose(FixedArray[String], FixedArray[Int32], FixedArray[String], FixedArray[String]) -> String
 
@@ -5936,6 +5950,50 @@ pub struct ClientInferSavedCallScope {
 type ClientInferSourceInput
 
 type ClientInferWholeResultReaderOriginal
+
+pub(all) struct ClientInspectEvidence {
+  prepared : String
+  authorization : String
+}
+
+pub(all) enum ClientInspectIssue[Cause] {
+  RunObservationAccessDenied
+  ClientOperationUnavailable
+  InspectHostFailure(Cause)
+}
+
+pub(all) struct ClientInspectObservations[State] {
+  owners : FixedArray[ClientInspectOwner[State]]
+  revisions : FixedArray[ClientInspectRevision]
+}
+
+pub(all) struct ClientInspectOwner[State] {
+  kind : String
+  name : String
+  snapshot : State?
+}
+
+pub(all) struct ClientInspectPorts[Original, State, Cause] {
+  authorize : async () -> Result[Bool, Cause]
+  require_current : () -> Result[Unit, Cause]
+  lookup : () -> Result[Original?, Cause]
+  evidence : (Original) -> Result[ClientInspectEvidence?, Cause]
+  observe : async () -> Result[ClientInspectObservations[State], Cause]
+}
+
+pub(all) struct ClientInspectRevision {
+  kind : String
+  scope_cid : String
+  stream_cid : String
+  snapshot_cid : String?
+}
+
+pub(all) struct ClientInspectSelection[Original, State] {
+  original : Original
+  evidence : ClientInspectEvidence
+  state : State
+  snapshot_cid : String
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ClientInteractivePlanIssue {

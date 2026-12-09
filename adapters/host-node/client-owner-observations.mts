@@ -48,6 +48,10 @@ export type OwnerObservationControl = Readonly<{
   slotBytes(limit: number, baseBytes: number, owners: number): number;
   fit(slotBytes: number, candidates: number, measure: (index: number) => number): number;
   snapshotCid(canonicalWire: string): string;
+  cursorExpiry(wire: string, domain: string, namespaceId: string, authorityScopeCid: string,
+    runDefinitionCid: string, ownerKey: string): number;
+  effectSources(scopeCid: string, outcome: string, locators: readonly string[], hasMore: boolean): string;
+  effectState(entryWire: string): string;
 }>;
 type InstallOptions = Readonly<{
   control: OwnerObservationControl;

@@ -39,6 +39,8 @@ const make=compileFunction(`
   let mockAnswers,mockModelProfile,mockModelProfileRetire,mockModelFlight;
   let mockPreparation={originalsForRuntime(runtime){
     if(runtime!==moon)throw Error('ForeignFixtureRuntime');return input.mockOriginal;},retire(){}};
+  // The Mock profile leaves the alternate local-file Source preparation unset.
+  let projectSourcePreparation;
   let referenceRetirement,referencesRetired=false;
   const originals={},sourceManaged={},control={},record={},host={};
   const originalInstallation={},duty={releaseReferences(){}};

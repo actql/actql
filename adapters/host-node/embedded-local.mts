@@ -5726,6 +5726,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             programDefinitionCid: evidence.programDefinitionCid, runAdmissionEvidence: evidence};
         }})(request)),
       inspectRun: (request, consume) => withRunMetadata(request, owner => installClientRunInspect({control,
+        projection: moon.clientNodeInspectProjection(),
+        selectOriginal: moon.clientNodeInspectRun,
         authorize: owner.authorize, authorizeCurrent: owner.current, observeOwners: owner.observe,
         lookupOriginal() {
           const evidence = owner.read();
@@ -9178,7 +9180,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const ownerCursorCodec = selectOwnerCursorCodec();
   const authorizeObservation = (value: HostConnectionInput & RunObservationInput) => hostConnection(value) &&
     journal!.lookupRunDefinition(value.ref,moon,control) !== undefined;
-  ownerViews=installedEffect === undefined ? undefined : installClientEffectObservations({moon,
+  ownerViews=installedEffect === undefined ? undefined : installClientEffectObservations({moon, projection:ownerObservationControl,
     root:join(root,'state','effects','ledger'),authorize:authorizeObservation});
   const observeOwners = installClientOwnerObservations({
     control:ownerObservationControl, authorizeRun:authorizeObservation, codec:ownerCursorCodec,maxEntries:1000,maxWireBytes:65536,
@@ -9342,6 +9344,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   }
   type RunInspectOriginal = NonNullable<ReturnType<ClientJournal['lookupRunDefinition']>>;
   const inspectRun = installClientRunInspect<RunDefinitionProjection, unknown, unknown, unknown, RunInspectOriginal>({
+    projection: moon.clientNodeInspectProjection(),
+    selectOriginal: moon.clientNodeInspectRun,
     authorize: (request, operation) => hostConnection(request) && authorizeLocalRun(operation, operation),
     authorizeCurrent: (request, operation) => hostConnection(request) &&
       authorizeCurrentLocalRun(operation, operation) === true && hostConnection(request),
