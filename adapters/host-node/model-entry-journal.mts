@@ -56,7 +56,8 @@ export type RestoredModelCall = Readonly<{
   slot: number;
   attemptCid: string;
 }> & (Readonly<{state: 'EnteredUnknown'}> | Readonly<{state: SavedModelSettlement; bundleCid: string}>);
-type RestoredModelCallData = Readonly<{attempt_cid: string; state: RestoredModelCall['state']; bundle_cid?: string}>;
+type RestoredModelCallData = Readonly<{attempt_cid: string; state: RestoredModelCall['state'];
+  bundle_cid?: string; stopped?: object}>;
 type SettlementCapture = Readonly<{exporter: object; wire: string}>;
 export type NodeModelEvidenceLoan = <Value extends SynchronousRuntimeData>(
   use: (evidence: Omit<EvidenceStorage, 'fund'>) => Value,
@@ -70,7 +71,7 @@ type Runtime = Readonly<{
     publisher: object, slot: number, evidence: EvidenceStorage, raw: object | undefined): object;
   clientBindNodeModelSettlementWrite(journal: Journal['scopedFacts'], run: OriginalRun,
     active: object, prepared: object, entry: object, publisher: object,
-    exporter: object, wire: string, fund: Run['fundEntry'], evidence: EvidenceStorage): () => unknown;
+    exporter: object | undefined, wire: string, fund: Run['fundEntry'], evidence: EvidenceStorage): () => unknown;
   clientRetainNodeModelCapturedInput(journal: Journal['scopedFacts'], first: NodeModelJournalOriginal, prepared: object,
     run: CapturedInputOriginal, evidence: EvidenceStorage, runId: string, definition: string, wire: string): object;
   clientReadNodeModelCapturedInput(journal: Journal['scopedFacts'],
@@ -196,14 +197,14 @@ export function bindNodeModelEntryJournal(moon: unknown, {scopedFacts}: Journal,
         return undefined;
       },
       observeCommitted: write.observeCommitted,
-      settlement(active: object, publisher: object, capture: SettlementCapture,
+      settlement(active: object, publisher: object, capture: SettlementCapture | undefined,
         fundIndex: (bytes: number) => boolean, evidence: EvidenceStorage) {
         if (settlementSelected || confirmedEntry === undefined) {
           throw new Error('ModelCallEntryJournalOriginalUnavailable');
         }
         settlementSelected = true;
         const save = runtime.clientBindNodeModelSettlementWrite(
-          scopedFacts, original, active, prepared, confirmedEntry, publisher, capture.exporter, capture.wire,
+          scopedFacts, original, active, prepared, confirmedEntry, publisher, capture?.exporter, capture?.wire ?? '',
           fundIndex, evidence);
         return receive<SavedModelSettlement>(save());
       },
@@ -228,7 +229,8 @@ type SelectedCalls = Pick<ReturnType<SelectNodeModelJournal>, 'calls' | 'persist
 
 export function bindNodeModelContinuationCalls(moon: unknown, journal: Journal, run: Run,
   preparedCallSet: object, publisher: object, scopeCid: string, withEvidence: NodeModelEvidenceLoan,
-  fundEvidence: EvidenceStorage['fund'], fundIndex: Run['fundEntry']): SelectedCalls {
+  fundEvidence: EvidenceStorage['fund'], fundIndex: Run['fundEntry'],
+  stopRecovery?: (proof: object) => never): SelectedCalls {
   const runtime = moon as Runtime;
   const bound = bindNodeModelEntryJournal(moon, journal, run);
   const runOriginal = modelRunOriginal(run);
@@ -238,7 +240,7 @@ export function bindNodeModelContinuationCalls(moon: unknown, journal: Journal, 
     saved: Entry;
     write: ReturnType<typeof bound.entryWrite>;
     admitted: boolean;
-    settlement?: {state: SavedModelSettlement; bundleCid: string};
+    settlement?: {state: SavedModelSettlement; bundleCid?: string};
   }>();
   const unavailable = () => new Error('ModelCallEntryJournalOriginalUnavailable');
   function original(reference: Parameters<ModelCallJournal['readModelAttemptOriginals']>[0]) {
@@ -288,6 +290,11 @@ export function bindNodeModelContinuationCalls(moon: unknown, journal: Journal, 
           const saved = runtimeUnboxedReferenceOption(receive(runtime.clientRestoreNodeModelCall(
             journal.scopedFacts, runOriginal, preparedCallSet, publisher, slot, evidence, undefined))) as RestoredModelCallData | undefined;
           if (saved === undefined) throw unavailable();
+          const stopped = runtimeUnboxedReferenceOption(saved.stopped) as object | undefined;
+          if (stopped !== undefined) {
+            if (stopRecovery !== undefined) stopRecovery(stopped);
+            throw Object.assign(new Error('ModelSavedTerminalFailure'), {code: 'ModelSavedTerminalFailure'});
+          }
           const {state, attempt_cid: attemptCid, bundle_cid: bundleCid} = saved;
           if (state === 'EnteredUnknown') {
             restoredUnknown = true;
@@ -316,7 +323,7 @@ export function bindNodeModelContinuationCalls(moon: unknown, journal: Journal, 
           const settlement = selected.settlement;
           return {ordinal, slotCid, state: settlement?.state ?? 'EnteredUnknown', attempts: [
             {...selected.saved.entry, settlement: settlement === undefined ? undefined
-              : {evidence: {model_capture_bundle: {cid: settlement.bundleCid}}}},
+              : {evidence: {model_capture_bundle: settlement.bundleCid === undefined ? undefined : {cid: settlement.bundleCid}}}},
           ]};
         })};
       },
@@ -324,18 +331,19 @@ export function bindNodeModelContinuationCalls(moon: unknown, journal: Journal, 
     async persistOriginalSettlement(operation, receipt, capture) {
       const selected = original(receipt);
       if (selected.settlement !== undefined) return selected.settlement;
-      const exporter = capture.exporter as object;
-      const bundleCid = runtime.clientProgramInferCaptureExportIdentity(exporter);
-      if (bundleCid === undefined) throw unavailable();
+      const exported = capture === undefined ? undefined :
+        {exporter: capture.exporter as object, wire: capture.wire};
+      const bundleCid = exported === undefined ? undefined : runtime.clientProgramInferCaptureExportIdentity(exported.exporter);
+      if (exported !== undefined && bundleCid === undefined) throw unavailable();
       const state = await withEvidence(storage =>
-        operation.withCurrentModelSettlement(capture.settlement, active => selected.write.settlement(
-          active, publisher, {exporter, wire: capture.wire}, fundIndex, {...storage, fund: fundEvidence})));
+        operation.withCurrentModelSettlement(capture?.settlement, active => selected.write.settlement(
+          active, publisher, exported, fundIndex, {...storage, fund: fundEvidence})));
       return selected.settlement = {state, bundleCid};
     },
     readBundle(receipt, beforeRead) {
       const known = original(receipt).settlement;
-      if (known === undefined) throw unavailable();
-      return readBundle(receipt.ordinal, known, beforeRead);
+      if (known?.bundleCid === undefined) throw unavailable();
+      return readBundle(receipt.ordinal, {state: known.state, bundleCid: known.bundleCid}, beforeRead);
     },
     unresolved() {
       if (restoredUnknown) return true;

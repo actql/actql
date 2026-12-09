@@ -828,29 +828,18 @@ pub fn model_stopped_call_admit(
     let authority = model_evidence("model_dispatch_authority", authority_wire)
     let accounting = model_evidence("model_attempt_accounting", accounting_wire)
     let outcome = model_evidence("model_attempt_outcome", outcome_wire)
-    if @publication.check_model_invocation_attempt(
-        scope, ordinal, attempt, authority, 1L,
-      )
-      is Err(_) {
-      raise ModelBridgeFailed("InvalidModelAttempt")
+    match
+      @publication.check_stopped_model_attempt(
+        scope, ordinal, attempt, accounting, outcome, authority,
+      ) {
+      Ok(_) => ()
+      Err(InvalidAttempt) => raise ModelBridgeFailed("InvalidModelAttempt")
+      Err(InvalidProof) => raise ModelBridgeFailed("InvalidModelStoppedProof")
+      Err(StillUnknown) => raise ModelBridgeFailed("ModelAttemptStillUnknown")
     }
-    let attempt_cid = @publication.run_evidence_value_identity(attempt)
     let call = model_parse(attempt_wire)
     let slot_cid = model_member(call, "slot_cid")
-    for wire in [accounting_wire, outcome_wire] {
-      let body = model_parse(wire)
-      if model_member(body, "attempt_cid") != attempt_cid ||
-        model_member(body, "slot_cid") != slot_cid {
-        raise ModelBridgeFailed("InvalidModelStoppedProof")
-      }
-    }
-    let body = model_parse(outcome_wire)
-    if model_member(body, "category") != "contract_violation" ||
-      !["budget_exceeded", "output_identity", "output_value"].contains(
-        model_member(body, "failure"),
-      ) {
-      raise ModelBridgeFailed("ModelAttemptStillUnknown")
-    }
+    let attempt_cid = @publication.run_evidence_value_identity(attempt)
     ok({
       "state": Json::string("SavedFailure"),
       "attemptCid": Json::string(attempt_cid),

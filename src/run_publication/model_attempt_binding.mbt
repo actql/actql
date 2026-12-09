@@ -1,4 +1,61 @@
 ///|
+pub(all) enum StoppedModelAttemptIssue {
+  InvalidAttempt
+  InvalidProof
+  StillUnknown
+}
+
+///|
+/// A stopped contract violation can prove terminal failure without a slot
+/// capture. It carries no send permission.
+pub fn check_stopped_model_attempt(
+  scope : BoundModelInvocationScope,
+  ordinal : Int32,
+  attempt : RunEvidenceValue,
+  accounting : RunEvidenceValue,
+  outcome : RunEvidenceValue,
+  authority : RunEvidenceValue,
+  attachment~ : RunEvidenceValue? = None,
+) -> Result[Unit, StoppedModelAttemptIssue] {
+  guard check_model_invocation_attempt(scope, ordinal, attempt, authority, 1L)
+    is Ok(_) else {
+    return Err(InvalidAttempt)
+  }
+  guard accounting.name == "model_attempt_accounting" &&
+    outcome.name == "model_attempt_outcome" &&
+    contract_string_from_value(attempt.value, "slot_cid") is Some(slot_cid) else {
+    return Err(InvalidProof)
+  }
+  for evidence in [accounting, outcome] {
+    guard contract_string_from_value(evidence.value, "attempt_cid") ==
+      Some(attempt.identity) &&
+      contract_string_from_value(evidence.value, "slot_cid") == Some(slot_cid) else {
+      return Err(InvalidProof)
+    }
+  }
+  guard contract_string_from_value(outcome.value, "category") ==
+    Some("contract_violation") &&
+    contract_string_from_value(outcome.value, "failure")
+    is Some("budget_exceeded" | "output_identity" | "output_value") else {
+    return Err(StillUnknown)
+  }
+  if attachment is Some(record) {
+    guard record.name == "model_attachment_admission" &&
+      contract_string_from_value(record.value, "authority_evidence_cid") ==
+      Some(authority.identity) else {
+      return Err(InvalidProof)
+    }
+    for field in ["slot_cid", "model_task_cid", "fixed_request_cid"] {
+      if contract_string_from_value(record.value, field) !=
+        contract_string_from_value(attempt.value, field) {
+        return Err(InvalidProof)
+      }
+    }
+  }
+  Ok(())
+}
+
+///|
 /// Integrity of original, Store-authenticated attempt leaves. This is neither
 /// a new dispatch grant nor permission to retry a lost response.
 pub struct BoundModelAttemptEvidence {
