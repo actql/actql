@@ -204,3 +204,60 @@ test "native read capacity composes returned originals and serial constructor pe
     is None,
   )
 }
+
+///|
+test "Salesforce Host keeps the broad read when the SourceView does not declare filter pushdown" {
+  let resource = "Account"
+  let describe = @utf8.encode(
+    (
+      #|{"name":"Account","queryable":true,"fields":[{"name":"Score__c","type":"int","nillable":false,"filterable":true}]}
+    ),
+  )
+  let sync = @catalog.begin_named_catalog_sync([resource]).unwrap()
+  @catalog.catalog_sync_describe(sync, resource, describe, {
+    max_bytes: 1000,
+    max_nodes: 100,
+    max_depth: 10,
+    max_fields: 10,
+    max_name_units: 100,
+  }).unwrap()
+  @catalog.finish_catalog_sync(sync).unwrap()
+  let binding : @catalog.CatalogObservationBinding = {
+    namespace_id: "namespace-a",
+    principal: "principal-a",
+    environment: "test",
+    connection_revision: "connection-a",
+    org_id: "00D000000000001EAA",
+    site_key: "site-a",
+    site_generation: 1,
+    connector_registration: "salesforce",
+    connector_revision: "salesforce/0.1",
+    resource_origin: "https://example.invalid",
+    run_invocation_cid: "sha256:" + "a".repeat(64),
+    dispatch_request_cid: "sha256:" + "b".repeat(64),
+    sync_occurrence: "sync-a",
+  }
+  let observation = @catalog.prepare_catalog_observation(
+    sync,
+    binding,
+    "",
+    [Some("sha256:" + "d".repeat(64))],
+    [Some(@catalog.catalog_response_sha256(describe))],
+    4096,
+  ).unwrap()
+  let broad = @catalog.prepare_read_projection(
+    observation,
+    binding,
+    resource,
+    ["Score__c"],
+    100,
+  ).unwrap()
+  let candidate = ("Score__c", @catalog.ExactIntComparison::Greater, 4)
+  assert_true(
+    @catalog.with_exact_int_comparison(broad, "Score__c", Greater, 4) is Some(_),
+  )
+  let plan = salesforce_provider_projection(broad, None, Some(candidate))
+  assert_true(physical_equal(plan, broad))
+  assert_eq(@catalog.read_projection_soql(plan), "SELECT Score__c FROM Account")
+  assert_false(@catalog.read_projection_has_prefilter(plan))
+}

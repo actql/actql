@@ -1,4 +1,57 @@
 ///|
+test "retained Explanation compares every original field, including missing companion wires" {
+  let original = [
+    "definition", "admission", "program", "parameters", "facts", "compiled plan",
+    "plan view", "context", "template",
+  ]
+  let matches = (wire : Array[String?], context : Bool) => {
+    same_retained_run_explanation_original(
+      original[0],
+      Some(original[1]),
+      original[2],
+      original[3],
+      Some(original[4]),
+      Some(original[5]),
+      Some(original[6]),
+      if context {
+        Some(original[7])
+      } else {
+        None
+      },
+      if context {
+        Some(original[8])
+      } else {
+        None
+      },
+      wire[0].unwrap(),
+      wire[1],
+      wire[2].unwrap(),
+      wire[3].unwrap(),
+      wire[4],
+      wire[5],
+      wire[6],
+      wire[7],
+      wire[8],
+    )
+  }
+  let current = original.map(value => Some(value))
+  assert_true(matches(current, true))
+  for index in 0..<current.length() {
+    let wire = current.copy()
+    wire[index] = Some("replacement")
+    assert_false(matches(wire, true))
+  }
+  for index in [1, 4, 5, 6, 7, 8] {
+    let wire = current.copy()
+    wire[index] = None
+    assert_false(matches(wire, true))
+  }
+  current[7] = None
+  current[8] = None
+  assert_true(matches(current, false))
+}
+
+///|
 test "retained explanation reads exact compiler Facts and full original Run without recompilation" {
   for tasks in [false, true] {
     let (prepared, compiled, definition) = local_values_invocation_fixture(
