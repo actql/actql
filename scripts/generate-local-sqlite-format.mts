@@ -356,8 +356,20 @@ generated('adapters/store-local/local-sqlite-format.generated.mts',
   `  readPendingCheckpointBodies: ${quoted(pendingCheckpointBodies)},\n` +
   '  readEvidenceForScope: localSqlitePublicationFormat.readEvidenceForScope,\n' +
   '} as const;\n');
-const cRows = (rows: readonly CatalogEntry[]) => rows.map(({kind, name, table, ddl}) =>
-  `  {${[kind, name, table, ddl].map(value => quoted(value)).join(', ')}},`).join('\n');
+const submissionNameTriggers = new Map(['insert', 'delete'].map(operation => {
+  const name = 'actql_submission_names_' + operation;
+  const entry = entries.find(candidate => candidate.name === name);
+  if (!entry || entry.kind !== 'trigger' || entry.table !== 'actql_records') {
+    throw new Error('Missing Local SQLite submission name trigger: ' + name);
+  }
+  const macro = 'ACTQL_LOCAL_SQLITE_SUBMISSION_NAME_' + operation.toUpperCase() + '_TRIGGER';
+  return [name, {entry, macro}] as const;
+}));
+const cRows = (rows: readonly CatalogEntry[]) => rows.map(({kind, name, table, ddl}) => {
+  const trigger = submissionNameTriggers.get(name);
+  return `  {${quoted(kind)}, ${trigger ? trigger.macro + '_NAME' : quoted(name)}, ` +
+    `${quoted(table)}, ${trigger ? trigger.macro + '_DDL' : quoted(ddl)}},`;
+}).join('\n');
 generated('src/platform_native/sqlite/local_sqlite_format_generated.h',
   '/* Generated from scripts/local-sqlite-format.json. */\n' +
   '#ifndef ACTQL_LOCAL_SQLITE_FORMAT_GENERATED_H\n#define ACTQL_LOCAL_SQLITE_FORMAT_GENERATED_H\n' +
@@ -370,6 +382,9 @@ generated('src/platform_native/sqlite/local_sqlite_format_generated.h',
   `#define ACTQL_LOCAL_SQLITE_SYNCHRONOUS ${synchronous}\n` +
   `#define ACTQL_LOCAL_SQLITE_CATALOG_COUNT ${entries.length}\n` +
   'typedef struct { const char *kind, *name, *table, *ddl; } actql_local_sqlite_catalog_entry;\n' +
+  [...submissionNameTriggers.values()].map(({entry, macro}) =>
+    `#define ${macro}_NAME ${quoted(entry.name)}\n` +
+    `#define ${macro}_DDL ${quoted(entry.ddl)}\n`).join('') +
   '#define ACTQL_LOCAL_SQLITE_JOURNAL_CATALOG_ENTRIES \\\n' +
   cRows(entries).replaceAll('\n', ' \\\n') + '\n' +
   'static const actql_local_sqlite_catalog_entry actql_local_sqlite_catalog[] = {\n' +
