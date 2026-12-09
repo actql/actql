@@ -1440,7 +1440,8 @@ test('ordinary actual Mock Host approves and publishes the original Quickstart E
     assert.deepEqual(body.displayed_rows.map(row => row.target_row_identity).sort(), ['001Acme', '001Globex']);
     await client.close();
     client = await open();
-    const reopened = await (await client.attach(execution.ref)).status();
+    const resumed = await client.attach(execution.ref);
+    const reopened = await resumed.status();
     assert.equal(reopened.status, 'waiting_checkpoint');
     assert.equal(reopened.checkpoint?.checkpoint_cid, checkpoint.checkpoint_cid);
     const retained = await client.checkpoints({checkpointId: checkpoint.id});
@@ -1452,8 +1453,9 @@ test('ordinary actual Mock Host approves and publishes the original Quickstart E
     assert.equal(approved.results[0].checkpointCid, checkpoint.checkpoint_cid);
     assert.equal(approved.results[0].status, 'committed');
     assert.equal(approved.results[0].decision, 'approved');
-    const resumed = await client.attach(execution.ref);
-    assert.equal((await resumed.wait()).status, 'succeeded');
+    const completed = await resumed.wait();
+    assert.equal(completed.status, 'succeeded');
+    assert.ok(completed.revision > reopened.revision);
     const rows = await resumed.result('updates').all();
     assert.deepEqual(rows.map(row => row['id']).sort(), ['001Acme', '001Globex']);
     const db = new DatabaseSync(journalPath, {readOnly: true});
