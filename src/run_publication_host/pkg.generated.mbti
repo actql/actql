@@ -1916,6 +1916,12 @@ pub fn client_requested_effect_stop_intent_cid(ClientRequestedEffectStop) -> Str
 
 pub fn client_requested_effect_stop_lifetime(ClientRequestedEffectStop) -> Result[(String, String), ClientRequestedEffectStopIssue]
 
+pub fn client_restart_acknowledged(String?, Bool) -> Bool
+
+pub fn client_restart_expiry_advances(Double, Double) -> Bool
+
+pub fn client_restart_prior_unresolvable(String, () -> Bool) -> Bool
+
 pub fn client_result_delivery_receipt_file(Array[String], Int32) -> Result[String, ClientResultDeliveryReceiptIssue]
 
 pub fn client_result_plan_cid(ClientResultPlanIdentity) -> String
@@ -3783,6 +3789,8 @@ pub fn return_client_logical_task_boundary(ClientLogicalTaskBoundary) -> Result[
 pub fn reuse_client_keyed_lookup_response(ClientKeyedLookupInput, ClientKeyedRequest, Int32) -> Result[Unit, ClientKeyedRequestIssue]
 
 pub fn same_retained_run_explanation_original(String, String?, String, String, String?, String?, String?, String?, String?, String, String?, String, String, String?, String?, String?, String?, String?) -> Bool
+
+pub fn same_retained_run_plan_original(String, String?, String, String?, String?, String, String?, String, String?, String?) -> Bool
 
 pub fn seal_client_requested_effect_stop(ClientRequestedEffectStop, @checkpoint_runtime.CheckpointRequest, String, @checkpoint_runtime.WireLimits) -> Result[@checkpoint_runtime.SealedCheckpoint, ClientRequestedEffectStopIssue]
 

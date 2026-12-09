@@ -3165,6 +3165,8 @@ pub fn client_program_salesforce_source_target__js(@actql/actql/connectors/sales
 
 pub fn client_program_same_saved_run_explanation_original(String, String?, String, String, String?, String?, String?, String?, String?, String, String?, String, String, String?, String?, String?, String?, String?) -> Bool
 
+pub fn client_program_same_saved_run_plan_original(String, String?, String, String?, String?, String, String?, String, String?, String?) -> Bool
+
 pub fn client_program_select_acquisition_profile(@connector_sdk.InstalledCapabilityProfiles[Int32], String) -> Int32
 
 pub fn client_program_select_effect_profile(@connector_sdk.InstalledCapabilityProfiles[Int32], String) -> Int32
@@ -3470,6 +3472,12 @@ pub fn client_read_effect_target_members(Int32, (Int32) -> JsEffectTargetMember,
 pub fn client_recover_effect_response_projection(JsEffectSettlementValue, () -> Bool, () -> Unit, () -> JsEffectSettlementValue) -> JsEffectSettlementValue
 
 pub fn client_request_lookup_label_valid(String) -> Bool
+
+pub fn client_restart_acknowledged(NodeValuesSubmitData, Bool) -> Bool
+
+pub fn client_restart_expiry_advances(Double, Double) -> Bool
+
+pub fn client_restart_prior_unresolvable(String, () -> Bool) -> Bool
 
 pub fn client_run_control_observation(Int32, Bool, Bool, Bool, Bool) -> String raise ClientProgramRunStateIssue
 

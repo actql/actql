@@ -4860,6 +4860,29 @@ extern "js" fn node_submission_lookup_problem(
 extern "js" fn node_submission_lookup_unmapped() -> NodeSubmissionLookupData = "() => undefined"
 
 ///|
+#export_name("clientSubmissionEpochIssueScopeProblem")
+pub fn client_submission_epoch_issue_scope_problem(
+  authority_scope : NodeValuesSubmitData,
+  current : NodeValuesSubmitData,
+) -> String? {
+  @publication_host.client_node_submission_epoch_scope_issue(
+    node_submit_observation_label(authority_scope),
+    original_epoch_authorization(current),
+  )
+}
+
+///|
+extern "js" fn original_epoch_authorization(
+  value : NodeValuesSubmitData,
+) -> Bool = "value => value === true"
+
+///|
+#export_name("clientNodeSubmissionEpochClockAccepts")
+pub fn client_node_submission_epoch_clock_accepts(now : Double) -> Bool {
+  @publication_host.client_node_submission_epoch_clock_accepts(now)
+}
+
+///|
 #export_name("clientProjectSubmissionLookupMiss")
 pub fn client_project_submission_lookup_miss(
   submission_ref : NodeSubmissionLookupData,
@@ -5056,6 +5079,33 @@ pub fn client_journal_submit_check_retained(observation : String?) -> Unit {
 }
 
 ///|
+#export_name("clientRestartPriorUnresolvable")
+pub fn client_restart_prior_unresolvable(
+  validity : String,
+  retained : () -> Bool,
+) -> Bool {
+  @publication_host.client_restart_prior_unresolvable(validity, retained)
+}
+
+///|
+#export_name("clientRestartExpiryAdvances")
+pub fn client_restart_expiry_advances(prior : Double, fresh : Double) -> Bool {
+  @publication_host.client_restart_expiry_advances(prior, fresh)
+}
+
+///|
+#export_name("clientRestartAcknowledged")
+pub fn client_restart_acknowledged(
+  acknowledgement : NodeValuesSubmitData,
+  actor_valid : Bool,
+) -> Bool {
+  @publication_host.client_restart_acknowledged(
+    node_submit_observation_label(acknowledgement),
+    actor_valid,
+  )
+}
+
+///|
 #export_name("clientJournalSubmitCheckEpoch")
 pub fn client_journal_submit_check_epoch(validity : String) -> Unit {
   if @publication_host.client_journal_submit_epoch_problem(validity)
@@ -5112,24 +5162,21 @@ pub fn client_program_check_report_input_binding(
 }
 
 ///|
-#export_name("clientSubmissionEpochIssueScopeProblem")
-pub fn client_submission_epoch_issue_scope_problem(
-  authority_scope : NodeValuesSubmitData,
-  current : NodeValuesSubmitData,
-) -> String? {
-  @publication_host.client_node_submission_epoch_scope_issue(
-    node_submit_observation_label(authority_scope),
-    original_epoch_authorization(current),
+#export_name("clientProgramSameSavedRunPlanOriginal")
+pub fn client_program_same_saved_run_plan_original(
+  definition : String,
+  admission : String?,
+  program : String,
+  compiled_plan : String?,
+  plan_view : String?,
+  current_definition : String,
+  current_admission : String?,
+  current_program : String,
+  current_compiled_plan : String?,
+  current_plan_view : String?,
+) -> Bool {
+  @publication_host.same_retained_run_plan_original(
+    definition, admission, program, compiled_plan, plan_view, current_definition,
+    current_admission, current_program, current_compiled_plan, current_plan_view,
   )
-}
-
-///|
-extern "js" fn original_epoch_authorization(
-  value : NodeValuesSubmitData,
-) -> Bool = "value => value === true"
-
-///|
-#export_name("clientNodeSubmissionEpochClockAccepts")
-pub fn client_node_submission_epoch_clock_accepts(now : Double) -> Bool {
-  @publication_host.client_node_submission_epoch_clock_accepts(now)
 }

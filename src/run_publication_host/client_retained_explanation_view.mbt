@@ -10,6 +10,28 @@ pub(all) enum ClientRetainedExplanationIssue {
 }
 
 ///|
+/// Compare the Plan fields borrowed from the two authorized reads. The caller
+/// owns the snapshot and the Current check at egress.
+pub fn same_retained_run_plan_original(
+  definition : String,
+  admission : String?,
+  program : String,
+  compiled_plan : String?,
+  plan_view : String?,
+  current_definition : String,
+  current_admission : String?,
+  current_program : String,
+  current_compiled_plan : String?,
+  current_plan_view : String?,
+) -> Bool {
+  current_definition == definition &&
+  current_admission == admission &&
+  current_program == program &&
+  current_compiled_plan == compiled_plan &&
+  current_plan_view == plan_view
+}
+
+///|
 /// Compare the fields borrowed from the two authorized reads. Facts-only
 /// callers omit Context and Template on both sides. The caller owns the
 /// snapshot and the Current check at egress.
@@ -33,13 +55,12 @@ pub fn same_retained_run_explanation_original(
   current_context : String?,
   current_template : String?,
 ) -> Bool {
-  current_definition == definition &&
-  current_admission == admission &&
-  current_program == program &&
+  same_retained_run_plan_original(
+    definition, admission, program, compiled_plan, plan_view, current_definition,
+    current_admission, current_program, current_compiled_plan, current_plan_view,
+  ) &&
   current_parameters == parameters &&
   current_facts == facts &&
-  current_compiled_plan == compiled_plan &&
-  current_plan_view == plan_view &&
   current_context == context &&
   current_template == template
 }
