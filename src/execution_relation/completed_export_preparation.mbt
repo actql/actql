@@ -244,6 +244,7 @@ fn complete_export_metadata(
       reading: false,
       poll_steps: 0,
       pending_row: None,
+      spare_row: None,
       references: if managed_schema_reference_free(
           rows.schema,
           value.wire.max_nodes,

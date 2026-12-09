@@ -74,7 +74,7 @@ pub fn PublicationOutputSnapshotPreparation::advance(
   while used < quantum {
     match self.phase {
       Export(emission) =>
-        match emission.advance(1) {
+        match emission.advance(quantum - used) {
           Err(issue) => {
             self.cancel()
             return Err(Output(issue))
@@ -118,7 +118,7 @@ pub fn PublicationOutputSnapshotPreparation::advance(
           }
         }
       Admit(admission) =>
-        match admission.advance(1) {
+        match admission.advance(quantum - used) {
           Err(issue) => {
             self.cancel()
             return Err(Capture(issue))
