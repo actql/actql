@@ -385,6 +385,8 @@ pub fn client_node_effect_checkpoint_review_matches(@run_publication.RunEvidence
 
 pub fn client_node_inspect_projection() -> NodeInspectProjection
 
+pub fn client_node_inspect_run(String, String, () -> @js_async.Promise[NodeInspectValue], () -> Unit, () -> NodeInspectOriginal, () -> @js_async.Promise[NodeInspectValue]) -> @js_async.Promise[NodeInspectOutcome]
+
 pub fn client_node_installed_host_profile(Bool, String, String, Bool) -> String
 
 pub fn client_node_journal_points_match(@sqlite_scope.SqliteRecordLoan, @run_publication_host.ClientJournalPointSelection) -> Bool
@@ -8490,7 +8492,13 @@ type NodeControlHistoryRead
 #external
 pub type NodeCredentialHttpOutcome
 
+type NodeInspectOriginal
+
+type NodeInspectOutcome
+
 type NodeInspectProjection
+
+type NodeInspectValue
 
 type NodeKeyedJournalUsage
 

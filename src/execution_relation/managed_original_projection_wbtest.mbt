@@ -13,7 +13,34 @@ test "managed full completed projection preserves original output through public
     Step(0),
   ).unwrap()
   let original_live = Ref(true)
-  let original = restrict_completed_output(raw, () => original_live.val)
+  let table = raw.table.unwrap()
+  assert_eq(RelationRows::field_names(table), ["a", "b"])
+  // Authored physical order differs from the receiving canonical schema.
+  let original = restrict_completed_output(
+    {
+      ..raw,
+      table: Some(
+        ColumnTable({
+          owner,
+          id: "values_0",
+          names: ["b", "a"],
+          columns: [
+            [
+              IndexedRows::read_cell(table, 0, 1),
+              IndexedRows::read_cell(table, 1, 1),
+            ],
+            [
+              IndexedRows::read_cell(table, 0, 0),
+              IndexedRows::read_cell(table, 1, 0),
+            ],
+          ],
+          count: 2,
+          selection: None,
+        }),
+      ),
+    },
+    () => original_live.val,
+  )
   let values = prepare_managed_output_values(
     owner,
     Step(0),
@@ -66,6 +93,100 @@ test "managed full completed projection preserves original output through public
     (_ : Unit) => Some(material),
   ).unwrap()
   let completed = complete_managed_output(port, ()).unwrap()
+  // This original's UTF-8, decoded-key, node and depth charges are the
+  // same as the legacy row codec, including exact-cap acceptance.
+  let receiver = typed_receiver(
+    owner,
+    "[{\"select\":[\"a\",\"b\"]}]",
+    target=Step(0),
+  )
+  let input = prepare_managed_producer_read(
+    receiver, 0, owner, completed, 1000, 10000,
+  ).unwrap()
+  let typed = prepare_managed_producer_bridge(
+    input,
+    2,
+    stream_value_limits(),
+    1000,
+    10000,
+  ).unwrap()
+  let limits : RetainedRowDecodeLimits = {
+    max_bytes: 13,
+    max_nodes: 3,
+    max_depth: 1,
+    max_text_bytes: 2,
+  }
+  for
+    short in [
+      { ..limits, max_bytes: 12, },
+      { ..limits, max_nodes: 2, },
+      { ..limits, max_depth: 0, },
+      { ..limits, max_text_bytes: 1, },
+    ] {
+    let limited = prepare_managed_producer_bridge(
+      input,
+      2,
+      stream_value_limits(),
+      1000,
+      10000,
+    ).unwrap()
+    assert_true(
+      bind_managed_producer_typed_rows(limited, original, short, _ => true),
+    )
+    assert_true(measure_managed_producer_typed_row(limited, 0) is None)
+    close_managed_producer_bridge(limited)
+  }
+  let foreign = managed_projection_original(owner)
+  assert_false(
+    bind_managed_producer_typed_rows(typed, foreign, limits, _ => true),
+  )
+  assert_false(
+    bind_managed_producer_typed_rows(typed, original, limits, _ => false),
+  )
+  let reservations : Array[Int64] = []
+  assert_true(
+    bind_managed_producer_typed_rows(typed, original, limits, bytes => {
+      reservations.push(bytes)
+      true
+    }),
+  )
+  assert_eq(typed.typed_rows.unwrap().positions.unwrap()[0], 1)
+  assert_false(
+    bind_managed_producer_typed_rows(typed, original, limits, _ => true),
+  )
+  assert_true(measure_managed_producer_typed_row(typed, 1) is None)
+  for row in 0..<2 {
+    let measured = measure_managed_producer_typed_row(typed, row).unwrap()
+    let wire = completed_output_row_wire(original, row, 13, 3, 1).unwrap()
+    let (bytes, nodes, _, scratch) = measured_managed_producer_row_usage(
+      measured,
+    )
+    assert_eq(bytes, wire.length().to_int64())
+    assert_eq(nodes, 3L)
+    assert_true(scratch > 0L)
+    append_managed_producer_typed_row(measured).unwrap()
+  }
+  assert_eq(reservations.length(), 1)
+  assert_true(reservations[0] > 0L)
+  let read = finish_managed_producer_bridge(typed, 1000, 10000).unwrap()
+  assert_eq(producer_read_row_count(read), 2)
+  assert_true(producer_read_cell(read, 0, 0) is Some(Number(1.0)))
+  close_managed_producer_bridge(typed)
+  assert_false(producer_read_available(read))
+  let revoked = prepare_managed_producer_bridge(
+    input,
+    2,
+    stream_value_limits(),
+    1000,
+    10000,
+  ).unwrap()
+  assert_true(
+    bind_managed_producer_typed_rows(revoked, original, limits, _ => true),
+  )
+  let measured = measure_managed_producer_typed_row(revoked, 0).unwrap()
+  original_live.val = false
+  assert_true(append_managed_producer_typed_row(measured) is Err(Unavailable))
+  original_live.val = true
   let geometry = managed_publication_bridge_import_geometry(
     completed, material, 1000, 10000,
   ).unwrap()
@@ -127,6 +248,23 @@ test "managed full completed projection preserves original output through public
   assert_true(completed_relation_export_original_source(receipt) is None)
   assert_false(completed_output_available(converted))
   assert_true(completed_output_available(original))
+  material.receipt.reference_rows.clear()
+  let reference_free = prepare_managed_producer_bridge(
+    input,
+    2,
+    stream_value_limits(),
+    1000,
+    10000,
+  ).unwrap()
+  assert_true(reference_free.references is ReferenceFree)
+  assert_true(
+    bind_managed_producer_typed_rows(reference_free, original, limits, _ => true),
+  )
+  let measured = measure_managed_producer_typed_row(reference_free, 0).unwrap()
+  let (bytes, nodes, text, _) = measured_managed_producer_row_usage(measured)
+  assert_eq((bytes, nodes, text), (13L, 3L, 2L))
+  append_managed_producer_typed_row(measured).unwrap()
+  close_managed_producer_bridge(reference_free)
 }
 
 ///|
