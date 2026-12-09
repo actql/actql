@@ -158,6 +158,7 @@
         "default Local offer funds the actual materializer before starting without a transfer policy",
         "standard Host commits an authenticated external policy before dispatch",
         "native standard Host consults mTLS policy and retains a failed choice",
+        "a selected dispatch registration remains fixed without a duration estimate",
         "observed completion revises only the unstarted suffix without resetting resources",
         "unknown downstream size defers and cannot fall through to an old selection",
         "adaptive estimate overflow and revision exhaustion do not start more work"

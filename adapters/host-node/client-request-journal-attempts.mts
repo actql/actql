@@ -1,8 +1,9 @@
 // Invocation-local evidence for the existing physical Request Journal.
 import {createHash} from 'node:crypto';
 import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.mjs';
+import {freezeInput} from '../../packages/sdk/internal/private-source-preparation.mjs';
 import {validSubmissionRef} from '../../packages/client-wire/index.mjs';
-import type {WireCancellation, WireCancellationRef, WireRunRef, WireSubmissionRef} from '../../packages/client-wire/index.js';
+import type {WireCancellation, WireCancellationLookup, WireCancellationRef, WireRunRef, WireSubmissionRef} from '../../packages/client-wire/index.js';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import type {createSqliteTransaction} from '../host-common/sqlite-transaction.mjs';
 import {assertJournalCancellationCustody, assertJournalSubmissionCustody,
@@ -190,6 +191,9 @@ type CancellationRequestControl = Parameters<typeof retainedIdentity>[1] & Reado
   clientCancellationAdmitRecord(namespace: string, authority: string, cancelId: string,
     definition: RunFacts['runDefinition'], expectedRevision: number): SynchronousRuntimeData;
   clientCancellationIntentCid(identity: CancellationIdentity): string;
+  clientCancellationReadRetainedLookup(identity: CancellationIdentity, intentCid: string,
+    outcomeWire: string | undefined, outcomeCid: string | undefined, revision: number,
+    cancellationRequested: boolean): string | undefined;
   clientCancellationOperationAction(requested: CancellationIdentity, retained: CancellationIdentity,
     exists: boolean, definition: RunFacts['runDefinition'], revision: number,
     authorized: boolean, completed: boolean, cancelled: boolean): number;
@@ -263,33 +267,15 @@ export function createJournalCancellation(database: JournalSqlConnection,
     if (!validCancellationRef(cancelRef)) fail('ClientRequestJournalCorrupt');
     const {row, facts} = cancellationDefinition(cancelRef, requestControl, publicationControl);
     const identity = cancellationIdentity(cancelRef, facts.runDefinition, requestControl);
-    if (requestControl.clientCancellationIntentCid(identity) !== record.intent_fingerprint_cid) {
+    const {intent_fingerprint_cid: intentCid, outcome_wire: outcomeWire, outcome_cid: outcomeCid} = record;
+    if (typeof intentCid !== 'string' || (outcomeWire !== null && typeof outcomeWire !== 'string') ||
+        (outcomeCid !== null && typeof outcomeCid !== 'string')) {
       fail('ClientRequestJournalCorrupt');
     }
-    if (record.outcome_wire === null && record.outcome_cid === null) {
-      return {identity, cancelRef, outcome: undefined};
-    }
-    if (typeof record.outcome_wire !== 'string' ||
-        Buffer.byteLength(record.outcome_wire) > 4096 || !cid(record.outcome_cid) ||
-        `sha256:${createHash('sha256').update(record.outcome_wire).digest('hex')}` !== record.outcome_cid) {
-      fail('ClientRequestJournalCorrupt');
-    }
-    let outcome: WireCancellation;
-    try { outcome = JSON.parse(record.outcome_wire) as WireCancellation; }
-    catch (cause) { fail('ClientRequestJournalCorrupt', cause); }
-    if (outcome === null || typeof outcome !== 'object' ||
-        Object.keys(outcome).sort().join(',') !== 'cancelRef,kind,ref,revision' ||
-        !['accepted', 'already_requested', 'already_terminal'].includes(outcome.kind) ||
-        !Number.isInteger(outcome.revision) || outcome.revision < cancelRef.expectedRevision ||
-        outcome.revision > row.revision ||
-        outcome.kind !== 'already_terminal' && !facts.cancellationRequested ||
-        outcome.kind === 'accepted' && outcome.revision === cancelRef.expectedRevision ||
-        canonicalValueJson(outcome.cancelRef) !== canonicalValueJson(cancelRef) ||
-        canonicalValueJson(outcome.ref) !== canonicalValueJson({namespaceId: cancelRef.namespaceId,
-          authorityScopeCid: cancelRef.authorityScopeCid, runDefinitionCid: cancelRef.runDefinitionCid}) ||
-        canonicalValueJson(outcome) !== record.outcome_wire) fail('ClientRequestJournalCorrupt');
-    return {identity, cancelRef, outcome: Object.freeze({...outcome,
-      ref: Object.freeze(outcome.ref), cancelRef})};
+    const wire = requestControl.clientCancellationReadRetainedLookup(identity, intentCid,
+      outcomeWire ?? undefined, outcomeCid ?? undefined, row.revision, facts.cancellationRequested);
+    if (wire === undefined) fail('ClientRequestJournalCorrupt');
+    return {identity, cancelRef, lookup: freezeInput(JSON.parse(wire) as WireCancellationLookup)};
   };
   const cancellationAction = (requested: CancellationIdentity, retained: CancellationIdentity | undefined,
     facts: RunFacts, row: StoredRunRow, currentAuthorization: boolean,
@@ -361,9 +347,10 @@ export function createJournalCancellation(database: JournalSqlConnection,
           const record = cancellationSelect.get(ref.namespaceId, ref.authorityScopeCid, cancelId as string);
           const retained = record === undefined ? undefined :
             cancellationReadmission(record, requestControl, publicationControl);
-          const action = cancellationAction(identity, retained?.identity, facts, row,
+          cancellationAction(identity, retained?.identity, facts, row,
             currentAuthorization, publicationCommitted, requestControl);
-          if (retained !== undefined) return {...retained, facts, action};
+          if (retained !== undefined) return {identity: retained.identity, facts,
+            outcome: retained.lookup.kind === 'found' ? retained.lookup.cancellation : undefined};
           if (assertJournalSubmissionCustody(requestUsage, submissionIssued) + custodyCount >= maxRecords) {
             rejectCancellation('ClientRequestJournalCapacity', 'refused', 'admission_capacity');
           }
@@ -371,7 +358,7 @@ export function createJournalCancellation(database: JournalSqlConnection,
             ref.runDefinitionCid, expectedRevision as number, requestControl.clientCancellationIntentCid(identity));
           database.prepare(`UPDATE client_cancellation_custody SET issued_count = issued_count + 1
             WHERE singleton = 1`).run();
-          return {identity, cancelRef, outcome: undefined, facts, action};
+          return {identity, outcome: undefined, facts};
         });
       if (pending.outcome !== undefined) return Object.freeze({cancellation: pending.outcome, recorded: false});
       const originalRunWire = pending.facts.runAdmissionEvidence?.modelOriginalRunWire;
@@ -400,7 +387,9 @@ export function createJournalCancellation(database: JournalSqlConnection,
         const {row, facts} = cancellationDefinition(ref, requestControl, publicationControl);
         cancellationAction(pending.identity, retained.identity, facts, row,
           currentAuthorization, publicationCommitted, requestControl);
-        if (retained.outcome !== undefined) return Object.freeze({cancellation: retained.outcome, recorded: false});
+        if (retained.lookup.kind === 'found') {
+          return Object.freeze({cancellation: retained.lookup.cancellation, recorded: false});
+        }
         const action = requestControl.clientRunCancellationAction(facts.runDefinition,
           ref.runDefinitionCid, currentAuthorization,
           publicationCommitted || facts.preDispatchFailureConfirmed ||
@@ -440,8 +429,7 @@ export function createJournalCancellation(database: JournalSqlConnection,
           cancelRef: ownedCancellationRef(cancelRef)});
         const retained = cancellationReadmission(record, requestControl, publicationControl);
         cancellationAction(requested, retained.identity, facts, row, currentAuthorization, false, requestControl);
-        return retained.outcome === undefined ? Object.freeze({kind: 'unknown' as const, cancelRef: retained.cancelRef}) :
-          Object.freeze({kind: 'found' as const, cancellation: retained.outcome});
+        return retained.lookup;
       });
     },
   };

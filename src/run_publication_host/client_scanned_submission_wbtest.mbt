@@ -137,6 +137,17 @@ test "scanned row key revision and complete bytes cannot be substituted" {
 }
 
 ///|
+test "submitted journal retained inventory preserves exact wire and decoded geometry" {
+  let units = client_submitted_journal_retained_inventory(262144, 786432L)
+  assert_eq(units.record_headers, 32L)
+  assert_eq(units.reference_slots, 64L)
+  assert_eq(units.scalar_words, 32L)
+  assert_eq(units.owned_utf16_units, 786503L)
+  assert_eq(units.owned_wire_bytes, 262144L)
+  assert_eq(@execution.preparation_representation_cost(units), Some(1836430L))
+}
+
+///|
 test "scanned malformed or unfunded decode refuses before physical IO" {
   let scanned = saved_snapshot_rows(saved_submission_ready)[3].1
   let original : ClientTaskMaterialsOriginal[Unit]? = None

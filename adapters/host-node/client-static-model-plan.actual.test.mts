@@ -243,7 +243,7 @@ test('installed static Explanation retains the original deal-review Source, Mode
 });
 
 
-test('installed static SDK explains effect-free SQL, Source JOIN and Source INFER without starting a Run', async t => {
+test('installed static SDK plans SQL and Source JOIN and explains without starting a Run', async t => {
   const scratch = await createOwnedScratch({parent: tmpdir(), prefix: 'actql-static-pure-',
     label: 'effect-free static Explanation'});
   const project = scaffoldProject(join(scratch.path, 'project'), 'deal-review-mock');
@@ -273,6 +273,12 @@ test('installed static SDK explains effect-free SQL, Source JOIN and Source INFE
       ['INFER', readOnly, 'aql', ['source', 'source', 'source', 'model_task', 'result']],
     ] as const) {
       phase = label;
+      if (label !== 'INFER') {
+        const staticPlan = await client.plan(source, {format});
+        assert(staticPlan.version === 'actql-plan-view/0.1');
+        assert.equal(staticPlan.observation, 'static');
+        assert.equal(staticPlan.provider_io, 0);
+      }
       const {plan, facts, context, version} = await client.explain(source, {format});
       assert.equal(version, 'actql-static-explanation/0.1');
       assert(plan.version === 'actql-plan-view/0.1');
@@ -364,7 +370,9 @@ for (const [name, declaredSources] of [['churn-risk', 2], ['deal-review', 3]] as
         [...Array(declaredSources).fill('source'), 'model_task', 'result', 'effect_set']);
       assert(context.stage_result_links);
       assert.equal(context.stage_result_links.length, 2);
-      assert.deepEqual((await run.plan()).plan_view, plan);
+      const warmPlan = await run.plan();
+      assert.deepEqual(warmPlan.run_ref, ref);
+      assert.deepEqual(warmPlan.plan_view, plan);
       assert.equal(context.binding.logical_map_cid, plan.logical_map.self_cid);
       assert.equal(facts.logical_map_cid, plan.logical_map.self_cid);
       phase = 'warm legacy Facts';
@@ -379,7 +387,7 @@ for (const [name, declaredSources] of [['churn-risk', 2], ['deal-review', 3]] as
       const saved = await client.attach(ref);
       phase = 'cold Saved Context';
       assert.deepEqual(await saved.explainContext(), warm);
-      assert.deepEqual((await saved.plan()).plan_view, plan);
+      assert.deepEqual(await saved.plan(), warmPlan);
       phase = 'cold legacy Facts';
       assert.deepEqual(await originalFacts(saved), facts);
       phase = 'cold Explorer Saved Context';

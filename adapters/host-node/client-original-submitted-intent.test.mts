@@ -10,8 +10,7 @@ import type {TestContext} from 'node:test';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
 import {openClientRequestJournal} from './client-request-journal.mjs';
-import {installClientControlOperationLookup, installClientRunSample} from './client-run-plan.mjs';
-import {bindNodeControlHistory} from './client-control-history.mjs';
+import {installClientControlHistoryLookup, installClientRunResume, installClientRunSample} from './client-run-plan.mjs';
 import {installClientRunInspect} from './client-run-inspect.mjs';
 import {createLocalReadAuthorizations} from './local-result-authorization.mjs';
 import {sourceReadAccountConfiguration} from './local-account-config.mjs';
@@ -35,7 +34,7 @@ const hash = (value: unknown) => `sha256:${createHash('sha256').update(canonical
 const fields = Object.freeze({authorityScopeCid: cid('a'), namespaceId: 'original-content',
   currentAuthorization: true});
 const publication = runtimeCore(moon).publicationControl;
-const debugEvidenceLimits = bindNodeControlHistory(moon).evidenceLimits;
+const debugEvidenceLimits = publication.controlHistoryLimits();
 
 type Journal = ReturnType<typeof openClientRequestJournal>;
 type JournalOptions = NonNullable<Parameters<typeof openClientRequestJournal>[1]>;
@@ -102,7 +101,7 @@ const limits = {maxWireBytes: 65536, maxNodes: 4096, maxDepth: 64};
 // receive that witness from the lookup. The public answer comes from MoonBit.
 function lookupResumeForTest(journal: Journal, operation: WireControlOperationRef,
   current: () => boolean, reserveConstruction?: Reserve): ResumeLookup {
-  const answer = bindNodeControlHistory(moon).configured(journal, operation, limits, current,
+  const answer = publication.readConfiguredControlHistory(journal, canonicalJson(operation), limits, current,
     bytes => assert.ok(bytes > 0), reserveConstruction ?? (bytes => assert.ok(bytes > 0)));
   if (answer.state === 'unknown') return {kind: 'unobserved'};
   const {namespaceId, authorityScopeCid, runDefinitionCid} = operation.run_ref;
@@ -138,7 +137,6 @@ async function assertRecoveredDebugReceiptOnSdk(d: ReadAccess, command: ControlO
   const workspace = createLocalResultReadWorkspace({runtime: moon,
     requestMemory: Object.freeze({retainedBytes: 4 * 1024 * 1024, executionBytes: 4 * 1024 * 1024}),
     assertCurrent() {}});
-  const history = bindNodeControlHistory(moon);
   let authorityChecks = 0;
   const ingress = createNodeInProcessClientHost({
     authenticate: () => 'original',
@@ -149,8 +147,7 @@ async function assertRecoveredDebugReceiptOnSdk(d: ReadAccess, command: ControlO
         maxRows: 10, maxBatchRows: 10, maxBatchRetainedValueBytes: 2048}}),
     maxRowBytes: 1024,
     attach: ({ref}) => ({ref, durability: 'volatile', revision: recovered.revision}),
-    lookupControlOperation: installClientControlOperationLookup({
-      commandMaxWireBytes: debugEvidenceLimits.maxWireBytes,
+    lookupControlOperation: installClientControlHistoryLookup({
       authorize(actor) {
         ++authorityChecks;
         return d.current() && actor.principalId === 'original' &&
@@ -158,7 +155,8 @@ async function assertRecoveredDebugReceiptOnSdk(d: ReadAccess, command: ControlO
           actor.ref.runDefinitionCid === d.ref.runDefinitionCid;
       },
       lookupHistory: (operation, request, actor) =>
-        history.configured(d.f.journal, operation, request, actor.authorize, actor.reserve, actor.reserveConstruction),
+        publication.readConfiguredControlHistory(d.f.journal, canonicalJson(operation), request,
+          actor.authorize, actor.reserve, actor.reserveConstruction),
       readWorkspace: workspace,
     }),
   });
@@ -593,17 +591,16 @@ test('the original control lookup reports unsealed history without waking the Dr
   d.f.reopen();
   const original = d.f.readRow();
   const connection: WireConnection = {mode: 'local', owner: 'local', consentRefs: [], runners: []};
-  const history = bindNodeControlHistory(moon);
   const memory = Object.freeze({retainedBytes: 4 * 1024 * 1024, executionBytes: 4 * 1024 * 1024});
   const workspace = createLocalResultReadWorkspace({runtime: moon, requestMemory: memory, assertCurrent() {}});
   let allowed = true, reservations = 0, delivered = 0;
   let changeAt: string | undefined;
-  const lookup = installClientControlOperationLookup({
-    commandMaxWireBytes: debugEvidenceLimits.maxWireBytes,
+  const lookup = installClientControlHistoryLookup({
     authorize: actor => allowed && actor.connection === connection && actor.principalId === 'original' &&
       actor.ref.runDefinitionCid === d.ref.runDefinitionCid,
     lookupHistory(operation, request, actor) {
-      const selected = history.configured(d.f.journal, operation, request, actor.authorize, actor.reserve, actor.reserveConstruction);
+      const selected = publication.readConfiguredControlHistory(d.f.journal, canonicalJson(operation), request,
+          actor.authorize, actor.reserve, actor.reserveConstruction);
       if (changeAt === 'egress') allowed = false;
       return selected;
     },
@@ -1808,8 +1805,7 @@ test('public Resume returns the funded original receipt with one live handoff ov
       assertCurrent() {}});
     const matches: DispatchOptions['hostConnection'] = selected => selected.principalId === 'original' &&
       selected.ref.runDefinitionCid === d.ref.runDefinitionCid;
-    const history = bindNodeControlHistory(moon);
-    const read = installClientControlOperationLookup({
+    const history: Parameters<typeof installClientRunResume>[0] = {
       commandMaxWireBytes: debugEvidenceLimits.maxWireBytes,
       authorize: matches,
       authorizeResume: request => matches(request) && mayResume,
@@ -1824,10 +1820,11 @@ test('public Resume returns the funded original receipt with one live handoff ov
       },
       lookupHistory(operation, request, actor) {
         ++lookups;
-        return history.configured(d.f.journal, operation, request, actor.authorize, actor.reserve, actor.reserveConstruction);
+        return publication.readConfiguredControlHistory(d.f.journal, canonicalJson(operation), request,
+          actor.authorize, actor.reserve, actor.reserveConstruction);
       },
       readWorkspace: workspace,
-    });
+    };
     let authenticateProbe: (() => void) | undefined;
     const operations = {authenticate: () => {
       authenticateProbe?.();
@@ -1838,7 +1835,7 @@ test('public Resume returns the funded original receipt with one live handoff ov
           maxRowWireBytes: 1024, maxRowRetainedValueBytes: 1024, maxRetainedValueBytes: 4096,
           maxRows: 10, maxBatchRows: 10, maxBatchRetainedValueBytes: 2048}}),
       attach: ({ref}: {ref: WireRunRef}) => ({ref, durability: 'volatile', revision: original.revision}),
-      resumeRun: read, lookupControlOperation: read};
+      resumeRun: installClientRunResume(history), lookupControlOperation: installClientControlHistoryLookup(history)};
     let client: Awaited<ReturnType<typeof connect>> | undefined;
     let server: ReturnType<typeof createServer> | undefined;
     let ingress: ReturnType<typeof createNodeInProcessClientHost> | undefined;
@@ -2375,7 +2372,7 @@ test('the installed Next receiver reads two original input generations and check
   const runId = JSON.parse(original.definitionWire).run_id;
   const runReader = ({principalId, ref}: {principalId: string; ref: WireRunRef}) =>
     viewerReads.runImmediate({principalId, indexKey: ref}, undefined) === true;
-  const inspect = installClientRunInspect({selectOriginal: moon.clientNodeInspectRun, authorize: runReader, authorizeCurrent: runReader,
+  const inspect = installClientRunInspect({authorize: runReader, authorizeCurrent: runReader,
     lookupOriginal: ref => d.f.journal.lookupRunDefinition(ref, moon, publication),
     async observeOwners({ref}) {
       const row = d.f.readRow();
