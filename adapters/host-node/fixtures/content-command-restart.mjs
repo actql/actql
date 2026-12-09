@@ -69,9 +69,9 @@ try {
     modelApprovalRequired: config.modelApprovalRequired === true,
     ...(media === undefined ? {} : {
       modelInstallation: media.installation, hostCapacityPolicy: media.hostCapacityPolicy,
-      registerModelProviders: generatedContentModelProviders({root: config.root,
+      llm: {transport: generatedContentModelProviders({root: config.root,
         task: media.task, expected: Buffer.from('name\n"approved.csv"\n'),
-        sourceWire: generated.description.wire, onSend: () => modelCalls++}),
+        sourceWire: generated.description.wire, onSend: () => modelCalls++})},
     }),
     faultInjection(event, facts) {
       if (event === 'effect_content_generation_retained') generations++;

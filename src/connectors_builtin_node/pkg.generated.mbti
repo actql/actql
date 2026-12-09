@@ -1134,6 +1134,8 @@ pub fn client_program_check_recovered_table_schema_wire(@run_publication_host.Re
 
 pub fn client_program_check_relation_sample_profile(@client_local_host.ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @client_local_host.ClientLogicalObservation, String, @client_local_host.InstalledRelationSampleProfileEvidence, Int32, Int32, Int32) -> Result[(@client_local_host.ClientCheckedRelationSampleProfile, String, String, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, String), @client_local_host.InstalledRelationSampleProfileIssue]
 
+pub fn client_program_check_report_input_binding(String, String, String, String, FixedArray[@client_local_preparation.CheckReportInput], FixedArray[@client_local_preparation.CheckReportInput]) -> Bool
+
 pub fn client_program_check_resource_aliases(@program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, FixedArray[CheckPublishedResourceSource], FixedArray[CheckAuthorizedResourceRead], FixedArray[CheckPublishedResourceAlias]) -> FixedArray[Int32]?
 
 pub fn client_program_check_run_binding(@run_publication_host.PreparedClientProgram, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract) -> Bool

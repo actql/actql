@@ -3,6 +3,7 @@ package "actql/actql/connectors/mock/model"
 
 import {
   "actql/actql/check_environment",
+  "actql/actql/run_publication_host",
   "actql/actql/value_admission",
   "moonbitlang/core/debug",
 }
@@ -15,6 +16,8 @@ pub fn model_mock_answer_count(ModelMockAnswers, @check_environment.PublicModelT
 pub fn model_mock_answer_default(ModelMockAnswers, @check_environment.PublicModelTaskDeclaration) -> Result[@value_admission.CheckedValue?, ModelMockAnswerIssue]
 
 pub fn model_mock_answer_usage(ModelMockAnswers) -> (Int32, Int32, Int32)
+
+pub fn observe_model_egress(@check_environment.ModelMockProfile, String) -> @run_publication_host.ClientInferEgressObservation?
 
 pub fn read_model_mock_answer_document(@check_environment.PublicModelTaskDeclaration, String, String, ModelMockAnswerLimits) -> Result[ModelMockAnswers, ModelMockAnswerIssue]
 

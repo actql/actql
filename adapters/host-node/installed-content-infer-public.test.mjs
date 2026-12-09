@@ -48,13 +48,13 @@ test(`public ${entrance} acquired SERIALIZE feeds the same Run's typed Content I
   const expectedCid = `sha256:${createHash('sha256').update(expected).digest('hex')}`;
   let calls = 0, generations = 0, preparations = 0, host, physicalIssue;
   const keys = generateKeyPairSync('ed25519');
-  const registerModelProviders = generatedContentModelProviders({root: scratch.path,
+  const modelTransport = generatedContentModelProviders({root: scratch.path,
     task, expected, sourceWire: original.description.wire,
     onPrepare: () => preparations++, onSend: () => calls++,
     onFailure: error => { physicalIssue = error; }});
   host = await openContentCommandHost({scratch, generated: original,
     keys, entrance, installEffects: false, modelInstallation: installation,
-    registerModelProviders, hostCapacityPolicy,
+    llm: {transport: modelTransport}, hostCapacityPolicy,
     modelApprovalRequired: scenario !== 'completed',
     faultInjection: step => { if (step === 'content_workspace_reserved') generations++; }});
   t.after(() => host.close());
@@ -102,7 +102,7 @@ test(`public ${entrance} acquired SERIALIZE feeds the same Run's typed Content I
       expectedCid.slice('sha256:'.length))), expected);
     if (scenario === 'approval resume') {
       host = await openContentCommandHost({scratch, generated: original, keys, entrance,
-        modelInstallation: installation, registerModelProviders, hostCapacityPolicy,
+        modelInstallation: installation, llm: {transport: modelTransport}, hostCapacityPolicy,
         modelApprovalRequired: true, allowSourceRead: false,
         faultInjection: step => { if (step === 'content_workspace_reserved') generations++; }});
       const attached = await host.client.attach(run.ref);
@@ -179,7 +179,7 @@ test(`public ${entrance} typed Content INFER: ${scenario}`, async t => {
   let preparations = 0;
   let cleanups = 0;
   let physicalReleased = false;
-  const registerModelProviders = moon => [{providerId: 'models/fixture',
+  const modelTransport = moon => [{providerId: 'models/fixture',
     bindingOriginals: providerBindingOriginals('models/fixture', {selector: 'fixture-risk-model'}),
     invoke() { throw new Error('UnpreparedContentProviderCall'); },
     validatePrompt(taskCid, selector, wire) {
@@ -269,7 +269,7 @@ test(`public ${entrance} typed Content INFER: ${scenario}`, async t => {
     }}];
   const host = await openContentCommandHost({scratch, generated,
     keys: generateKeyPairSync('ed25519'), entrance,
-    modelInstallation: installation, registerModelProviders, hostCapacityPolicy});
+    modelInstallation: installation, llm: {transport: modelTransport}, hostCapacityPolicy});
   t.after(host.close);
   const check = await host.client.check(program(), {kind: 'program', scope: 'bound_input'});
   assert.equal(check.report.verdict, 'verified', inspect(check, {depth: 8}));

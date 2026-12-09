@@ -262,24 +262,54 @@ pub fn composed_local_provider(
     (Execution, Bool) -> Result[Unit, @connector.FixedComputeIssue],
   )? = None,
 ) -> @local.ManagedProvider {
-  composed_local_provider_with_workspace(
-    occurrence,
-    limits,
-    (_, inputs, _) => open(inputs),
-    project_issue,
-    retain_completed~,
-    allow_cleanup~,
-    boundary_only~,
-    input_prefix~,
-    host_await_io~,
-    original_step~,
-  )
+  let connector_name = "llm"
+  let bundles = @builtin.managed_compute_bundles(name => {
+    if name != connector_name {
+      return None
+    }
+    Some((_, _) => {
+      composed_local_provider_with_workspace(
+        occurrence,
+        limits,
+        (_, inputs, _) => open(inputs),
+        project_issue,
+        retain_completed~,
+        allow_cleanup~,
+        boundary_only~,
+        input_prefix~,
+        host_await_io~,
+        original_step~,
+      )
+    })
+  })
+  if @connector.install_bundles(bundles, 1, connector_name.length())
+    is Ok(installed) &&
+    @connector.capability_registration_at(
+      @connector.installed_bundle_registry(installed),
+      0,
+    )
+    is Some(registration) &&
+    @connector.capability_implementation(
+      @connector.installed_compute_implementations(installed),
+      registration,
+    )
+    is Some(provider) {
+    return provider
+  }
+  @local.managed_provider_with_task_workspace(_ => false, _ => None, (
+    _,
+    _,
+    _,
+    _,
+    _,
+    _,
+  ) => Err(@connector.ComputeUnsupported))
 }
 
 ///|
 /// Select the same managed provider with its checked output workspace. The
 /// ordinary fixed provider above still uses this exact lifecycle owner.
-pub fn composed_local_provider_with_workspace(
+fn composed_local_provider_with_workspace(
   occurrence : @publication_host.ClientInferOccurrence,
   limits : Limits,
   open : (

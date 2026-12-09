@@ -22,7 +22,7 @@ compiler and runtime, and the built-in Local Host adapters.
 Connected Remote mode imports only the lightweight SDK path.
 
 Trusted Local deployment code can pass `createHttpChatProvider(options)` from
-`@actql/local-node` as `installation.registerModelProviders` for direct Chat
+`@actql/local-node` as `installation.llm.transport` for direct Chat
 Completions over HTTPS. The options select one original Project Provider and
 model, the HTTPS endpoint, a credential environment variable name, canonical
 policy bodies, and bounded generation, duration, and quantity settings. Use a

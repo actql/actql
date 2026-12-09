@@ -712,11 +712,11 @@ if (composed) {
       './node_modules/@actql/local-node/adapters/host-common/runtime-core.mjs', import.meta.url));
     const runtimeSource = readFileSync(new URL(
       './node_modules/@actql/local-node/adapters/host-node/infer-operation.mjs', import.meta.url));
-    installation.registerModelProviders = moon => registerCompositionModel(
+    installation.llm = {transport: moon => registerCompositionModel(
       moon, model.taskCid, score => appendFileSync('model-calls.jsonl',
         JSON.stringify({score}) + '\\n'), {cleanup: () => scratchReleased,
           installation: model.installation, runtimeSource,
-          publicationControl: installedCore.runtimeCore(moon).publicationControl});
+          publicationControl: installedCore.runtimeCore(moon).publicationControl})};
   }
 }
 let remoteHost;

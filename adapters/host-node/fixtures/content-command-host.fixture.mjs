@@ -24,7 +24,7 @@ import {contentCommandFixture} from './content-command.fixture.mjs';
 import {canonical, cid, resource, token} from './file-listing-source.fixture.mjs';
 
 export async function openContentCommandHost({scratch, generated, keys, entrance,
-  allowSourceRead = true, fault, modelInstallation, registerModelProviders, hostCapacityPolicy,
+  allowSourceRead = true, fault, modelInstallation, llm, hostCapacityPolicy,
   faultInjection, modelApprovalRequired = false, generatedCommand = false,
   onPrepareContent, prepareContentChild, originalContentValue, installEffects = true}) {
   const content = JSON.parse(generated.description.wire);
@@ -348,7 +348,7 @@ export async function openContentCommandHost({scratch, generated, keys, entrance
   await writeFile(effectProfilePath, canonical({version: effectVersion, connectorId: 'content-fixture'}));
   const installation = {directory: join(scratch.path, 'host'), connectorTable, sourceProfilePath,
       ...(installEffects ? {effectProfilePath} : {}),
-      modelInstallation, registerModelProviders, hostCapacityPolicy,
+      modelInstallation, llm, hostCapacityPolicy,
       resolveSourceSecret: managedSource.resolveSecret,
       authorization: {accountConfiguration: account,
         faultInjection: Object.assign(async (event, facts) => {

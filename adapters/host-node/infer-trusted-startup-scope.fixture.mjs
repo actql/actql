@@ -53,7 +53,7 @@ try {
   const {installation, taskCid} = configuration(base);
   host = await openInstalledRemoteHttpHost({directory: root, workspaceId: 'scope', loopbackHttp: true,
     authenticate: () => userInfo().username, authorization, modelInstallation: installation,
-    registerModelProviders(moon) {
+    llm: {transport(moon) {
       const control = runtimeCore(moon).publicationControl;
       const profileBody = JSON.parse(profileText); delete profileBody.self_cid;
       profileBody.task.contract_cid = taskCid;
@@ -95,7 +95,7 @@ try {
         observeEgress: () => ({_0: 'public', _1: 'fixture-region', _2: false, _3: false}),
         physicalPreflight() { preflights++; assert.fail('Refused original read cannot prepare a physical Call'); },
       }];
-    }});
+    }}});
   server = createServer(host.handler);
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
