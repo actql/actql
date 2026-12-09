@@ -173,7 +173,7 @@ export async function admitCompletedNativeLocalProvider(destination: string, sou
   assert(originalRuntime.length > 0, 'Completed Local CLI is missing original runtime sources');
   assert.deepEqual(compiledRuntime.sort(), originalRuntime.sort(),
     'Completed Local CLI must compile every pinned MoonBit runtime source exactly once');
-  const input = paths.get(join(repository, 'packages/python-local-runtime/native/pre-root/owned_capacity.h'));
+  const input = paths.get(join(repository, 'src/platform_native/host_bootstrap/owned_capacity.h'));
   const path = join(provider, 'component-include', 'owned_capacity.h');
   assert(input, 'Completed Local CLI is missing its original component header');
   assert.deepEqual(paths.get(path), {...input, path}, 'Completed Local CLI component header differs from its original');

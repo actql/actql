@@ -25,8 +25,7 @@
 #if !defined(ACTQL_SCOPED_READ_ALLOCATOR) || defined(ACTQL_SCOPED_READ_PROVIDER)
 #error "Imported bootstrap requires one selected scoped provider, never its source copy"
 #endif
-#include "../../../packages/python-local-runtime/native/pre-root/owned_capacity.h"
-#include "../../../packages/python-local-runtime/native/pre-root/owned_region.h"
+#include "owned_region.h"
 #include "scoped_read.h"
 #else
 #if defined(ACTQL_SCOPED_READ_ALLOCATOR)

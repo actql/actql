@@ -22,10 +22,19 @@ def identity(raw):
 class SQLiteSourceTests(unittest.TestCase):
     def test_stage_records_the_actual_repository_inputs(self):
         record = self.stage()
-        self.assertEqual(list(record['provider_inputs']), self.recipe['provider_inputs'])
+        self.assertEqual(list(record['provider_inputs']),
+                         self.recipe['provider_inputs'] + self.recipe['scoped_provider_inputs'])
         for path, recorded in record['provider_inputs'].items():
             with self.subTest(path=path):
                 self.assertEqual(identity((ROOT / path).read_bytes()), recorded)
+
+    def test_stock_command_stage_uses_only_the_current_provider_inputs(self):
+        record = self.stage(command_heap=True)
+        self.assertEqual(list(record['provider_inputs']), self.recipe['provider_inputs'])
+        self.assertNotIn('packages/python-local-runtime/native/pre-root/scoped-read-review.patch',
+                         record['provider_inputs'])
+        read_header = 'src/platform_native/host_bootstrap/read_lifetime.h'
+        self.assertEqual(record['provider_inputs'][read_header], identity((ROOT / read_header).read_bytes()))
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -47,9 +56,10 @@ class SQLiteSourceTests(unittest.TestCase):
         for name in ('component.c', 'component.h', 'api.h', 'NOTICE'):
             (self.source / name).write_bytes((SOURCE / name).read_bytes())
 
-    def stage(self, process_target=None):
+    def stage(self, process_target=None, *, command_heap=False):
         (self.source / 'source.json').write_text(json.dumps(self.recipe))
-        return MODULE.prepare(self.archive, self.destination, source=self.source, process_target=process_target)
+        return MODULE.prepare(self.archive, self.destination, source=self.source,
+                              process_target=process_target, command_heap=command_heap)
 
     def test_stage_preserves_originals_without_build_load_or_adoption(self):
         before = self.archive.read_bytes()
@@ -155,7 +165,7 @@ class LinuxProcessSQLiteSourceTests(unittest.TestCase):
         self.assertEqual(arm['target'], 'aarch64-unknown-linux-gnu')
         self.assertNotEqual(record['recipe_sha256'], hashlib.sha256(arm_raw).hexdigest())
         self.assertEqual(record['original_recipe_sha256'], hashlib.sha256(original).hexdigest())
-        for name in ('upstream', 'local', 'provider_inputs', 'defines', 'memory', 'optimization'):
+        for name in ('upstream', 'local', 'provider_inputs', 'scoped_provider_inputs', 'defines', 'memory', 'optimization'):
             self.assertEqual(selected[name], self.recipe[name])
         self.assertEqual((record['compiled'], record['loaded']), (0, 0))
         self.assertFalse(record['installed_supplier'])
@@ -170,7 +180,7 @@ class LinuxProcessSQLiteSourceTests(unittest.TestCase):
         self.assertIsNone(selected['deployment_target'])
         self.assertFalse(selected['automatic_initializers'])
         self.assertFalse(selected['component_tls'])
-        for name in ('upstream', 'local', 'provider_inputs', 'defines', 'memory', 'optimization'):
+        for name in ('upstream', 'local', 'provider_inputs', 'scoped_provider_inputs', 'defines', 'memory', 'optimization'):
             self.assertEqual(selected[name], self.recipe[name])
         expected = (json.dumps(selected, sort_keys=True, separators=(',', ':')) + '\n').encode()
         self.assertEqual(record['recipe_sha256'], hashlib.sha256(expected).hexdigest())
