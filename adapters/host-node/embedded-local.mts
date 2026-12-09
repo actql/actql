@@ -977,6 +977,7 @@ import {bindNodeModelCapturedInput, bindNodeModelContinuationCalls, bindNodeMode
   readNodeModelCapturedInput, type NodeModelJournalOriginal} from './model-entry-journal.mjs';
 import {installNodeValuesPublicationBinding} from './client-values-first-write.mjs';
 import {MAX_MODEL_INPUT_BYTES} from './installed-model-input-custody.mjs';
+import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {assertInstalledModelPreflight, assertOriginalModelPlanReplay, assertRestoredModelRunSelection,
   originalModelPlanReplayRefusal, originalModelRunWire, prepareOriginalEffectReadCurrent, prepareOriginalEffectReadRequest,
   prepareRestoredModelEffectRequest, rejectModelPlanReplay, retainOriginalEffectInput,
@@ -5829,6 +5830,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const previous = dispatch.operation(ref);
       resumeOperations.retain(Promise.resolve(previous).then(begin, begin));
     }
+    let directRecoveryClosing = false;
     function recoverDirectModels() {
       const models = modelController;
       const execute = runDirectModel;
@@ -5841,7 +5843,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         locations: readonly Readonly<{scope_cid: string; input_cid: string}>[];
       }>;
       const runtime = moon as typeof moon & Readonly<{
-        clientListNodeDirectModelRecovery(journal: Scoped, after: string): unknown;
+        clientListNodeDirectModelRecovery(journal: Scoped, namespaceId: string, authorityScopeCid: string,
+          after: string, limit: number): unknown;
         clientReadNodeDirectModelRecovery(saved: object, records: unknown, fund: (bytes: bigint) => boolean): unknown;
         clientReadNodeDirectModelSendMask(journal: Scoped, scope: string, count: number): unknown;
         clientSelectNodeDirectModelPublication(saved: object, policy: object, compiled: object, binding: object,
@@ -5856,30 +5859,32 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         let failure: unknown;
         const held: ReturnType<NonNullable<typeof models>['retainDirectInput']>[] = [];
         try {
+          let signal: AbortSignal | undefined;
+          const checkCurrent = () => {
+            signal?.throwIfAborted();
+            current();
+            local.publisher.authorityInScope();
+            return hostConnection(work);
+          };
+          const assertCurrent = (): undefined => {
+            if (!checkCurrent()) throw clientOperationError('ClientConnectionDenied');
+          };
+          const fund = bindNodeJournalReadFunding(workspace, work);
+          const {body, run, nested, construction} = fund;
+          const selected = local.journal.scopedFacts.read(rows =>
+            local.journal.withPublisherInstallation(moon, (_, policy) => {
+              if (policy === undefined) throw clientOperationError('ClientModelRecoveryOriginalUnavailable');
+              const {original} = readSaved(ref, rows, checkCurrent, fund, policy);
+              const records = moon.clientBindNodePublicationRead(rows.recordLoan(), body, undefined);
+              const recovery = runtimeUnboxedReferenceOption(checked(runtime.clientReadNodeDirectModelRecovery(original,
+                records, construction))) as Recovery | undefined;
+              return recovery === undefined ? undefined : {original, recovery, policy: policy.original};
+            }));
+          if (selected === undefined) return;
+          const {original, recovery, policy} = selected;
           return await runWithRestoredModelInput(async retain => dispatch.track(ref, {
             async run(physical) {
-              const checkCurrent = () => {
-                physical.signal.throwIfAborted();
-                current();
-                local.publisher.authorityInScope();
-                return hostConnection(work);
-              };
-              const assertCurrent = (): undefined => {
-                if (!checkCurrent()) throw clientOperationError('ClientConnectionDenied');
-              };
-              const fund = bindNodeJournalReadFunding(workspace, work);
-              const {body, run, nested, construction} = fund;
-              const selected = local.journal.scopedFacts.read(rows =>
-                local.journal.withPublisherInstallation(moon, (_, policy) => {
-                  if (policy === undefined) throw clientOperationError('ClientModelRecoveryOriginalUnavailable');
-                  const {original} = readSaved(ref, rows, checkCurrent, fund, policy);
-                  const records = moon.clientBindNodePublicationRead(rows.recordLoan(), body, undefined);
-                  const recovery = runtimeUnboxedReferenceOption(checked(runtime.clientReadNodeDirectModelRecovery(original,
-                    records, construction))) as Recovery | undefined;
-                  return recovery === undefined ? undefined : {original, recovery, policy: policy.original};
-                }));
-              if (selected === undefined) return;
-              const {original, recovery, policy} = selected;
+              signal = physical.signal;
               for (const {scope_cid: scopeCid, input_cid: cid} of recovery.locations) {
                 const receipt = {ownerId: 'model-' + recovery.run_id, cid, runId: recovery.run_id,
                   runDefinitionCid: ref.runDefinitionCid};
@@ -5959,16 +5964,25 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           workspace.close(work, failure);
         }
       }
-      let after = '';
-      for (;;) {
-        const definitions = checked(runtime.clientListNodeDirectModelRecovery(local.journal.scopedFacts, after)) as readonly string[];
-        for (const runDefinitionCid of definitions) {
-          const ref = {...scope, runDefinitionCid};
-          void open(ref).catch(cause => diagnostic('model_resume_failed', {ref, cause}));
+      async function scan() {
+        let after = '';
+        for (let remaining = localSqliteFormat.ordinaryReservationLimit; remaining > 0 && !directRecoveryClosing;) {
+          const pageSize = Math.min(16, remaining);
+          const page = checked(runtime.clientListNodeDirectModelRecovery(local.journal.scopedFacts,
+            scope.namespaceId, scope.authorityScopeCid, after, pageSize)) as Readonly<{definitions: readonly string[]; next?: string}>;
+          await Promise.all(page.definitions.map(runDefinitionCid => {
+            const ref = {...scope, runDefinitionCid};
+            return open(ref).catch(cause => diagnostic('model_resume_failed', {ref, cause}));
+          }));
+          const next = runtimeUnboxedReferenceOption(page.next) as string | undefined;
+          if (next === undefined) return;
+          remaining -= pageSize;
+          after = next;
         }
-        if (definitions.length < 16) return;
-        after = definitions.at(-1)!;
       }
+      // The approved Effect scheduler enters its dispatch before direct discovery.
+      resumeOperations.retain(Promise.resolve().then(scan)
+        .catch(cause => diagnostic('model_resume_failed', {cause})));
     }
     function recoverApprovedEffects() {
       if (authorization == null || checkpointSigning === undefined || authorization.resumeAfterAnswer === false) return;
@@ -6242,6 +6256,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       sourceProfile, installedEffect,
       initialControl: preparation.initialControl, retireModelRuntime,
       async prepareShutdown() {
+        directRecoveryClosing = true;
         await dispatch.drain();
         await resumeOperations.drain();
         modelRuntimeClosing = true;

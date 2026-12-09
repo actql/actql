@@ -58,7 +58,7 @@ async function fixture(t, options = {}) {
   const lines = name => existsSync(join(root, name))
     ? readFileSync(join(root, name), 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : [];
   return {root, read, lines,
-    phase(phase, changes = {}, expectedExit = 0) {
+    phase(phase, changes = {}, expectedExit = 0, expectedCode) {
       const env = {...process.env};
       for (const name of ['ACTQL_LOCAL_STATE_DIR', 'ACTQL_LOCAL_SOURCE_PROFILE',
         'ACTQL_LOCAL_EFFECT_PROFILE']) delete env[name];
@@ -73,7 +73,8 @@ async function fixture(t, options = {}) {
       assert.equal(result.status, expectedExit,
         `${phase}: ${JSON.stringify(report)}\n${result.stderr}\n${result.stdout}`);
       assert.ok(report, `Missing independent process report: ${phase}`);
-      assert.equal(report.error, undefined, JSON.stringify(report));
+      if (expectedCode === undefined) assert.equal(report.error, undefined, JSON.stringify(report));
+      else assert.equal(report.error?.code, expectedCode, JSON.stringify(report));
       return report;
     },
     journal() {
@@ -205,6 +206,88 @@ test('public Model: combined direct Allow publishes from saved responses after r
   assertSameRun(resumed, replay);
   assert.deepEqual(replay.rows, resumed.rows);
   assertSends(f, ['alpha', 'bravo', 'charlie']);
+});
+
+for (const invalid of ['overcount', 'missing Entry', 'orphan settlement']) {
+  test(`public Model: combined direct recovery refuses ${invalid} before sending`, async t => {
+    const f = await fixture(t, {immediate: true, combined: true, count: 3});
+    const lost = f.phase('immediate-crash-unknown', {}, 77);
+    assertSends(f, ['alpha', 'bravo']);
+    const db = new DatabaseSync(join(f.root, 'host/state/client.sqlite3'));
+    try {
+      if (invalid === 'overcount') {
+        for (const table of ['actql_capacity', 'actql_capacity_usage']) {
+          const updated = db.prepare(`UPDATE ${table} SET reserved_objects = reserved_objects + 1
+            WHERE namespace = 'client_model_call_originals'`).run();
+          assert.equal(updated.changes, 1);
+        }
+      } else {
+        const removed = db.prepare(`DELETE FROM actql_records WHERE namespace = 'client_model_call_originals'
+          AND (record_key IN (SELECT record_key FROM actql_records
+            WHERE namespace = 'client_model_call_settlements')) = ?`).run(Number(invalid === 'orphan settlement'));
+        assert.equal(removed.changes, 1);
+      }
+    } finally { db.close(); }
+    const malformedEntry = invalid !== 'overcount';
+    const resumed = malformedEntry
+      ? f.phase('resume', {}, 1, 'ClientHostFailure')
+      : f.phase('resume');
+    assert.deepEqual(resumed.ref, lost.ref);
+    assert.equal((resumed.state ?? resumed).status, 'needs_reconciliation');
+    if (malformedEntry) assert.equal(resumed.observations.find(value => value.name === 'dispatch_failed')?.detail.code,
+      'ModelCallEntryJournalOriginalUnavailable');
+    assertSends(f, ['alpha', 'bravo']);
+  });
+}
+
+test('public Model: combined direct recovery crosses a page of published Run keys', async t => {
+  const f = await fixture(t, {immediate: true, combined: true, count: 3});
+  const lost = f.phase('immediate-crash-unknown', {}, 77);
+  const db = new DatabaseSync(join(f.root, 'host/state/client.sqlite3'));
+  try {
+    const insert = db.prepare('INSERT INTO actql_records (namespace, record_key, revision, body) VALUES (?, ?, 0, ?)');
+    for (let index = 0; index < 16; index++) {
+      const definition = `sha256:${index.toString(16).padStart(64, '0')}`;
+      assert.ok(definition < lost.ref.runDefinitionCid);
+      const wire = JSON.stringify({authority_scope_cid: lost.ref.authorityScopeCid,
+        namespace_id: lost.ref.namespaceId, run_definition_cid: definition, version: 'actql-public-index-key/0.1'});
+      const publicKey = createHash('sha256').update(wire).digest('hex');
+      // These entries exercise discovery. Their bodies cannot be read as Runs.
+      insert.run('client_model_call_scopes', definition, Buffer.from('scope index must stay unopened'));
+      insert.run('public_index', publicKey, Buffer.from('public head must stay unopened'));
+    }
+  } finally { db.close(); }
+  const resumed = f.phase('resume');
+  assert.deepEqual(resumed.ref, lost.ref);
+  assert.equal(resumed.status, 'needs_reconciliation');
+  assertSends(f, ['alpha', 'bravo', 'charlie']);
+  assert.deepEqual(resumed.observations.filter(value => value.name === 'model_resume_failed'), []);
+});
+
+test('public Model: another process cannot recover the same combined direct Run', async t => {
+  const f = await fixture(t, {immediate: true, combined: true, count: 3});
+  const lost = f.phase('immediate-crash-unknown', {}, 77);
+  const resumed = f.phase('resume-contended');
+  assert.deepEqual(resumed.ref, lost.ref);
+  assert.equal(resumed.status, 'needs_reconciliation');
+  assert.equal(f.read('contending-process.json').status, 1);
+  assert.equal(f.read('contending-open-result.json').error.code, 'PublicationStoreBusy');
+  assertSends(f, ['alpha', 'bravo', 'charlie']);
+  assertSameRun(resumed, f.phase('resume-again'));
+  assertSends(f, ['alpha', 'bravo', 'charlie']);
+});
+
+test('public Model: combined direct composed Run restores both Model scopes', async t => {
+  const f = await fixture(t, {immediate: true, combined: true, composed: true, count: 1});
+  const lost = f.phase('immediate-crash-saved', {}, 77);
+  assert.equal(lost.boundary, 'infer_model_settlement_committed');
+  const resumed = f.phase('resume');
+  assert.deepEqual(resumed.ref, lost.ref);
+  assert.equal(resumed.status, 'succeeded');
+  assert.deepEqual(resumed.rows, expectedRows(1));
+  assert.deepEqual(f.lines('provider-calls.jsonl').map(value => value.text).sort(), ['alpha', 'second-alpha']);
+  assertSameRun(resumed, f.phase('resume-again'));
+  assert.equal(f.lines('provider-calls.jsonl').length, 2);
 });
 
 for (const transport of ['local', 'https']) for (const onNonSuccess of ['outcomes', 'fail']) {

@@ -24,6 +24,8 @@ pub const MODEL_CALL_ENTRY_JOURNAL_BODY_BYTES : Int32 = 65536
 
 pub const MODEL_CALL_SETTLEMENT_INDEX_BYTES : Int32 = 4096
 
+pub const MODEL_SCOPE_INDEX_CID_BYTES : Int32 = 71
+
 pub const MODEL_SCOPE_INDEX_MAX_BYTES : Int32 = 14200
 
 pub fn acknowledge_model_call_entry(ModelCallEntry, ModelPreparedCallSet) -> ModelCallEntryAcknowledgement?

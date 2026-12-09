@@ -1,14 +1,58 @@
 ///|
 /// Discovery uses the existing encrypted Model-input index. It never reopens
 /// a legacy Store or grants permission to repeat an entered call.
+pub struct ClientNodeDirectModelRecoveryPage {
+  definitions : FixedArray[String]
+  next : String?
+}
+
+///|
 #export_name("clientListNodeDirectModelRecovery")
 pub fn client_list_node_direct_model_recovery(
   journal : @node_journal.Journal,
+  namespace_id : String,
+  authority_scope_cid : String,
   after : String,
-) -> Result[FixedArray[String], @node_journal.HostError] {
-  journal.read((rows, _) => {
-    rows.record_reader().keys_after(node_model_scope_index_namespace, after, 16)
+  limit : Int32,
+) -> Result[ClientNodeDirectModelRecoveryPage, @node_journal.HostError] {
+  journal
+  .read((rows, _) => {
+    let reader = rows.record_reader()
+    let keys = reader.keys_after(
+      node_model_scope_index_namespace,
+      after,
+      limit,
+      max_key_bytes=@model.MODEL_SCOPE_INDEX_CID_BYTES,
+    )
+    let definitions = []
+    for key in keys {
+      guard @publication.publication_index_scope_storage_key(
+          namespace_id, authority_scope_cid, key, 262144, 65536, 64,
+        )
+        is Ok(storage_key) else {
+        return Err(
+          node_publication_coded_error("ClientModelRecoveryOriginalUnavailable"),
+        )
+      }
+      if reader.matches(
+          @publication.PUBLICATION_STORE_INDEX_NAMESPACE,
+          storage_key,
+          None,
+        ) &&
+        reader.matches("metadata_deletion_fences", storage_key, None) {
+        definitions.push(key)
+      }
+    }
+    Ok({
+      definitions: FixedArray::from_array(definitions),
+      next: if keys.length() == limit {
+        Some(keys[limit - 1])
+      } else {
+        None
+      },
+    })
   })
+  .bind(result => result)
 }
 
 ///|
@@ -50,26 +94,6 @@ pub fn client_read_node_direct_model_recovery(
   }
   let definition = run.definition
   let definition_cid = @publication.publication_contract_identity(definition)
-  guard @publication.run_definition_namespace(definition) is Some(namespace_id) &&
-    @publication.publication_index_scope_storage_key(
-      namespace_id,
-      @publication_host.client_request_authority_scope_cid(run.request),
-      definition_cid,
-      262144,
-      65536,
-      64,
-    )
-    is Ok(key) else {
-    return Err(unavailable)
-  }
-  if !read.loan.matches(
-      @publication.PUBLICATION_STORE_INDEX_NAMESPACE,
-      key,
-      None,
-    ) ||
-    !read.loan.matches("metadata_deletion_fences", key, None) {
-    return Ok(None)
-  }
   guard @publication.run_definition_run_id(definition) is Ok(run_id) &&
     @publication_host.read_client_run_policy_originals(
       policy_wire,

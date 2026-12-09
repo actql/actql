@@ -126,7 +126,7 @@ async ({root, directory, run, recordTarball}) => {
       env: {...runtimeEnv, ACTQL_MODEL_ACCEPTANCE_INPUTS: inputs}, timeout: 360000});
     const checked = assertTestExecution('node', process.execPath, args,
       {status: 0, stdout});
-    assert.equal(checked.counts!.passed, cancellationOnly ? 20 : approvalOnly ? 2 : 57,
+    assert.equal(checked.counts!.passed, cancellationOnly ? 20 : approvalOnly ? 2 : 63,
       'Both selected transports and every requested recovery case must execute');
     console.log(stdout.trimEnd());
   }

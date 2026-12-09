@@ -239,6 +239,7 @@ struct ModelCallEntryJournalWrite {
   meter_scope : String
   slot : Int32
   count : Int32
+  restored_unknown_prefix : Bool
   projection : ModelCallEntryJournalProjection
 }
 
@@ -353,6 +354,7 @@ pub fn prepare_model_call_entry_journal_write(
       meter_scope: @publication.model_invocation_scope_cid(scope),
       slot,
       count,
+      restored_unknown_prefix: !prepared.owner.state.unknown_calls.is_empty(),
       projection,
     })
   })

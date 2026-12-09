@@ -18,7 +18,7 @@ pub fn model_call_entry_journal_capacity_target(
 
 ///|
 /// A preceding unanswered Entry contributes one row to the same reservation.
-/// The original Write checks those entries when the recorded row count is short.
+/// The original Write checks the prefix whenever execution restored an unknown Entry.
 pub fn model_call_entry_journal_capacity_successor(
   plan : ModelCallEntryJournalWrite,
   previous : (Int64, Int64)?,
@@ -82,7 +82,13 @@ fn model_call_journal_capacity_successor(
     return Err(ForeignOriginal)
   }
   let before = match
-    admit_entry_capacity_predecessor(plan.slot, phase, previous, preceding_slot) {
+    admit_entry_capacity_predecessor(
+      plan.slot,
+      phase,
+      previous,
+      plan.restored_unknown_prefix,
+      preceding_slot,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -122,11 +128,12 @@ fn admit_entry_capacity_predecessor(
   slot : Int32,
   phase : Int64,
   previous : (Int64, Int64)?,
+  restored_unknown_prefix : Bool,
   preceding_slot : ((Int32) -> Result[Bool, ModelCallEntryJournalIssue])?,
 ) -> Result[(Int64, Int64), ModelCallEntryJournalIssue] {
   let mut expected = slot.to_int64() * 2L + phase
   let before = previous.unwrap_or((0L, 0L))
-  if before.1 < expected {
+  if restored_unknown_prefix {
     guard preceding_slot is Some(observe) else { return Err(ForeignOriginal) }
     for prior in 0..<slot {
       match observe(prior) {

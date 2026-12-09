@@ -332,12 +332,7 @@ pub fn client_bind_node_model_entry_write(
               run.max_scope_bytes,
               run.max_reservations,
               preceding_slot=Some(slot => {
-                observe_node_model_preceding_slot(
-                  reader,
-                  scope,
-                  slot,
-                  run.fund_body,
-                )
+                observe_node_model_preceding_slot(run, reader, scope, slot)
               }),
             )
           },
@@ -369,6 +364,41 @@ pub fn client_bind_node_model_entry_write(
 }
 
 ///|
+fn read_node_model_call_entry_point(
+  run : ClientNodeModelJournalRun,
+  reader : @node_sqlite.SqliteRecordLoan,
+  scope : @publication.BoundModelInvocationScope,
+  slot : Int32,
+) -> Result[
+  @publication_host.ClientJournalPhysicalRow?,
+  @model.ModelCallEntryJournalIssue,
+] {
+  let ordinal = @model.model_call_entry_journal_ordinal_key(scope, slot)
+  match run.read_row(reader, ordinal, 71L) {
+    Ok(None) => Ok(None)
+    Ok(Some(pointer)) => {
+      let cid = @utf8.decode(pointer.body) catch {
+        _ => return Err(@model.ForeignOriginal)
+      }
+      guard pointer.revision == 0L &&
+        @publication.valid_contract_cid(cid) &&
+        run.read_row(
+          reader,
+          { namespace_name: "client_model_call_originals", key: cid, },
+          @model.MODEL_CALL_ENTRY_JOURNAL_BODY_BYTES.to_int64(),
+        )
+        is Ok(Some(original)) &&
+        original.revision == 0L &&
+        original.body.length() > 0 else {
+        return Err(@model.ForeignOriginal)
+      }
+      Ok(Some(original))
+    }
+    Err(issue) => Err(issue)
+  }
+}
+
+///|
 fn read_node_model_call_entry_rows(
   run : ClientNodeModelJournalRun,
   reader : @node_sqlite.SqliteRecordLoan,
@@ -379,67 +409,41 @@ fn read_node_model_call_entry_rows(
   (@publication_host.ClientJournalPhysicalRow, @model.SavedModelCallEntry)?,
   @node_journal.HostError,
 ] {
-  let unavailable = node_model_entry_unavailable()
-  let ordinal = @model.model_call_entry_journal_ordinal_key(scope, slot)
-  match run.read_row(reader, ordinal, 71L) {
+  match read_node_model_call_entry_point(run, reader, scope, slot) {
     Ok(None) => Ok(None)
-    Ok(Some(pointer)) => {
-      let cid = @utf8.decode(pointer.body) catch {
-        _ => return Err(unavailable)
-      }
-      guard pointer.revision == 0L &&
-        @publication.valid_contract_cid(cid) &&
-        run.read_row(
-          reader,
-          { namespace_name: "client_model_call_originals", key: cid, },
-          @model.MODEL_CALL_ENTRY_JOURNAL_BODY_BYTES.to_int64(),
-        )
-        is Ok(Some(original)) &&
-        @model.read_saved_model_call_entry(
-          scope,
-          slot,
-          run.request,
-          original,
-          fund_decode,
-        )
-        is Ok(saved) else {
-        return Err(unavailable)
-      }
-      Ok(Some((original, saved)))
-    }
-    Err(_) => Err(unavailable)
+    Ok(Some(original)) =>
+      @model.read_saved_model_call_entry(
+        scope,
+        slot,
+        run.request,
+        original,
+        fund_decode,
+      )
+      .map(saved => Some((original, saved)))
+      .map_err(_ => node_model_entry_unavailable())
+    Err(_) => Err(node_model_entry_unavailable())
   }
 }
 
 ///|
 fn observe_node_model_preceding_slot(
+  run : ClientNodeModelJournalRun,
   reader : @node_sqlite.SqliteRecordLoan,
   scope : @publication.BoundModelInvocationScope,
   slot : Int32,
-  fund : (Int64) -> Bool,
 ) -> Result[Bool, @model.ModelCallEntryJournalIssue] {
-  let ordinal = @model.model_call_entry_journal_ordinal_key(scope, slot)
-  let pointer = match
-    reader.read(ordinal.namespace_name, ordinal.key, 71L, fund) {
-    Ok(Some(pointer)) if pointer.revision == 0L => pointer
-    _ => return Err(@model.ForeignOriginal)
-  }
-  let attempt = @utf8.decode(pointer.body) catch {
-    _ => return Err(@model.ForeignOriginal)
-  }
-  guard @publication.valid_contract_cid(attempt) &&
-    reader.observe("client_model_call_originals", attempt) is Ok(Some(entry)) &&
-    entry.revision == 0L &&
-    entry.body_bytes > 0L &&
-    entry.body_bytes <= @model.MODEL_CALL_ENTRY_JOURNAL_BODY_BYTES.to_int64() else {
+  guard read_node_model_call_entry_point(run, reader, scope, slot)
+    is Ok(Some(entry)) else {
     return Err(@model.ForeignOriginal)
   }
-  match reader.observe("client_model_call_settlements", attempt) {
+  match
+    run.read_row(
+      reader,
+      { namespace_name: "client_model_call_settlements", key: entry.key, },
+      @model.MODEL_CALL_SETTLEMENT_INDEX_BYTES.to_int64(),
+    ) {
     Ok(None) => Ok(false)
-    Ok(Some(row)) if row.revision == 0L &&
-      row.body_bytes > 0L &&
-      row.body_bytes <= @model.MODEL_CALL_SETTLEMENT_INDEX_BYTES.to_int64() =>
-      Ok(true)
+    Ok(Some(row)) if row.revision == 0L && row.body.length() > 0 => Ok(true)
     _ => Err(@model.ForeignOriginal)
   }
 }
@@ -571,12 +575,7 @@ pub fn client_bind_node_model_settlement_write(
               run.max_scope_bytes,
               run.max_reservations,
               preceding_slot=Some(slot => {
-                observe_node_model_preceding_slot(
-                  reader,
-                  scope,
-                  slot,
-                  run.fund_body,
-                )
+                observe_node_model_preceding_slot(run, reader, scope, slot)
               }),
             )
           },

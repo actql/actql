@@ -358,7 +358,7 @@ pub fn client_journal_submit_check_retained(String?) -> Unit
 
 pub fn client_journal_submit_observation(String, Bool) -> String
 
-pub fn client_list_node_direct_model_recovery(@journal.Journal, String) -> Result[FixedArray[String], @journal.HostError]
+pub fn client_list_node_direct_model_recovery(@journal.Journal, String, String, String, Int32) -> Result[ClientNodeDirectModelRecoveryPage, @journal.HostError]
 
 pub fn client_local_checkpoint_proof_actor(@run_publication_host.ClientLocalCheckpointProof) -> String
 
@@ -8401,6 +8401,11 @@ pub struct ClientNodeDirectModelRecovery {
   policy_cid : String
   run_id : String
   locations : FixedArray[@model_execution.ModelScopeIndexLocation]
+}
+
+pub struct ClientNodeDirectModelRecoveryPage {
+  definitions : FixedArray[String]
+  next : String?
 }
 
 pub(all) struct ClientNodeEffectAnswer {

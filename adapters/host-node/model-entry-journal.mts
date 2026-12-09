@@ -84,21 +84,6 @@ type Runtime = Readonly<{
   clientReadNodeModelScopes(journal: Journal['scopedFacts'], definitionCid: string, fund: Run['fundBody']): object;
   clientRestoreNodeModelCall(journal: Journal['scopedFacts'], run: OriginalRun, prepared: object,
     publisher: object, slot: number, evidence: EvidenceStorage, raw: object | undefined): object;
-  clientBindNodeModelSettlementWrite(journal: Journal['scopedFacts'], run: OriginalRun,
-    active: object, prepared: object, entry: object, publisher: object,
-    exporter: object, wire: string, fund: Run['fundEntry'], evidence: EvidenceStorage): () => unknown;
-  clientRetainNodeModelCapturedInput(journal: Journal['scopedFacts'], first: NodeModelJournalOriginal, prepared: object,
-    run: CapturedInputOriginal, evidence: EvidenceStorage, runId: string, definition: string, wire: string): object;
-  clientReadNodeModelCapturedInput(journal: Journal['scopedFacts'],
-    receipt: InputOriginal, evidence: EvidenceStorage): object;
-  clientRetainNodeModelSourceEvidence(journal: Journal['scopedFacts'], first: NodeModelJournalOriginal,
-    run: CapturedInputOriginal, storage: EvidenceStorage, evidence: readonly unknown[]): object;
-  clientRetainNodeModelCompletionEvidence(journal: Journal['scopedFacts'], first: NodeModelJournalOriginal,
-    run: CapturedInputOriginal, storage: EvidenceStorage, observation: unknown, invocation: unknown): object;
-  clientNodeModelJournalOriginal(first: object): unknown;
-  clientNodeResumedModelJournalOriginal(resumed: object, publication: object): unknown;
-  clientNodeEffectModelJournalOriginal(claim: object, compiled: object): unknown;
-  clientReadNodeModelScopes(journal: Journal['scopedFacts'], definitionCid: string, fund: Run['fundBody']): object;
   clientProgramInferCaptureExportIdentity(exporter: object): string | undefined;
   clientProgramReleaseInferCaptureBundle(bundle: object): void;
 }>;

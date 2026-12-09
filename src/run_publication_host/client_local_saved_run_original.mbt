@@ -358,6 +358,10 @@ pub fn ClientLocalSavedRunOriginal::can_recover_direct_model(
     !run.dispatch_reserved ||
     !run.physical_start_claimed ||
     run.cancellation_requested() ||
+    (
+      self.snapshot.state_original is Some(state) &&
+      state.original.is_unpublished_terminal()
+    ) ||
     run.checkpoint is Some(_) {
     return Ok(false)
   }
