@@ -195,7 +195,7 @@ try {
     wire: '{"classification":"unknown","source_data_policy_cids":[],"source_response_policy_cids":[],"unknown_provenance":true,"version":"actql-effective-data-policy/0.1"}',
     cid: 'sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563'};
   const inferEvidence: UsageSink = {kind: 'usage', target: 'inferred', destination: 'local:checkpoint-usage', maxBytes: 4096,
-    authorize(binding) {
+    authorizeCapture(binding) {
       usageCounts.authorize++;
       assert.equal(binding.kind, 'usage');
       assert.equal(binding.target, 'inferred');

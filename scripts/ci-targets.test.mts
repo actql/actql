@@ -1790,6 +1790,7 @@ test('select Mac wheel and workload platforms from affected inputs and event sco
 
 test('cross-client changes schedule the hosted Linux consumer and both SDK wheel producers on Draft and Ready', () => {
   const affected = ['scripts/fixtures/python-sdk-native-acceptance.py', '.github/workflows/ci.yml',
+    '.github/actions/install-linux-clang/action.yml', 'scripts/ci-install-linux-clang.sh', 'scripts/ci-linux-clang-19.lock',
     'scripts/fixtures/native-local-evidence-binding.mts', 'packages/sdk/fixtures/values.json',
     'packages/python-sdk/src/actql_sdk/client.py', 'packages/native-cli/bin/actql.mjs',
     'src/cmd/native_client/main.mbt', 'adapters/host-node/installed-effect.mts'];

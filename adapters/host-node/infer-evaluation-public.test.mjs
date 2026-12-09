@@ -92,7 +92,7 @@ for (const [transport, observationMode] of [['local', 'disabled'], ['https', 'di
         maxPendingBytes: 1048576, retentionMs: 300000, now: () => at,
         authorize: facts => readAllowed && facts.destination === 'local:independent-evaluator' &&
           (facts.purpose !== 'external_evaluation' || sendAllowed)});
-      const submitted = [];
+      const submitted = [], captureScopes = [];
       const telemetry = collector === undefined ? undefined : createNodeHostObservability({environment: false,
         traces: {endpoint: `http://127.0.0.1:${collector.address().port}/v1/traces`, sampleRate: 0}});
       if (telemetry) {
@@ -112,8 +112,11 @@ for (const [transport, observationMode] of [['local', 'disabled'], ['https', 'di
             connection: {all: true}, resource: {all: true}, operation: {all: true}, exclusions: []}],
         })}, modelInstallation: installed.installation,
         inferEvidence: {target, destination: 'local:independent-evaluator', maxBytes: candidate.id === 'limited' ? 1 : 65536,
-          authorize: binding => readAllowed && binding.policy.kind === 'data_policy' &&
-            JSON.parse(binding.policy.wire).unknown_provenance === true, sink},
+          authorizeCapture(scope) {
+            captureScopes.push(scope);
+            return readAllowed && scope.policy.kind === 'data_policy' &&
+              JSON.parse(scope.policy.wire).unknown_provenance === true;
+          }, sink},
         llm: {transport: moon => [{providerId: 'models/packed',
           bindingOriginals: providerBindingOriginals('models/packed', {selector: 'packed-risk-model'}),
           invoke() {assert.fail('unprepared call');},
@@ -154,7 +157,7 @@ for (const [transport, observationMode] of [['local', 'disabled'], ['https', 'di
       } else client = await initialized(() => connect({mode: 'local', owner: 'local', durability: 'durable', installation}));
       resources.push({client, server, host, telemetry});
       console.log(JSON.stringify({transport, candidate: candidate.id, boundary: 'connected'}));
-      contexts.set(candidate.id, {client, sink, installed, submitted, telemetry, hostDirectory: installation.directory,
+      contexts.set(candidate.id, {client, sink, installed, submitted, captureScopes, telemetry, hostDirectory: installation.directory,
         denyRead() {readAllowed = false;}, allowRead() {readAllowed = true;},
         denySend() {sendAllowed = false;}, allowSend() {sendAllowed = true;}, expire() {at += 300000;}});
     }
@@ -191,6 +194,10 @@ for (const [transport, observationMode] of [['local', 'disabled'], ['https', 'di
         assert.equal(receipt.manifest.status, 'complete');
         assert.equal(receipt.manifest.modelTaskCid, context.installed.taskCid);
         assert.equal(receipt.manifest.items.length, 1);
+        const scopes = context.captureScopes.filter(scope => scope.subject.runDefinitionCid === subject.runDefinitionCid);
+        assert.equal(scopes.length, 1);
+        assert.deepEqual(scopes[0].calls.map(call => call.modelCallSlotCid),
+          receipt.manifest.items.map(item => item.modelCallSlotCid));
         return {...receipt.manifest, ...receipt.manifest.items[0], caseId: trial.case.id, instructionCid: trial.candidate.instructionCid,
           inputCid: evaluationValueCid(trial.case.input)};
       },

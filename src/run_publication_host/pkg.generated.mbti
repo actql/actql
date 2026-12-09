@@ -1248,6 +1248,8 @@ pub fn client_inspect_park_bytes(Double, Double) -> Double
 
 pub fn client_inspect_park_wire(String, String, String) -> String
 
+pub async fn[Original, State, Cause] client_inspect_saved_run(String, String, ClientInspectPorts[Original, State, Cause]) -> Result[ClientInspectSelection[Original, State], ClientInspectIssue[Cause]]
+
 pub fn[O] client_journal_epoch_opening_observation(Bool, O?) -> O?
 
 pub fn client_journal_genesis_counter_writes(ClientJournalGenesisCounters) -> Array[ClientJournalPhysicalMutation]
@@ -1601,6 +1603,8 @@ pub fn client_model_current_state_read_bounds(@physical_resources.OriginalResour
 pub fn client_model_handed_off_preparation_capacity_available(ClientModelReadPreparation, ClientModelReadConsumer, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, Int64, Int64) -> Bool
 
 pub fn client_model_handed_off_read_capacity_available(ClientModelReadScope, ClientModelReadConsumer, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, Int64, Int64) -> Bool
+
+pub fn client_model_http_environment_configuration_matches(@run_publication.RunEvidenceValue, String, String, String, String, String, String) -> Bool
 
 pub fn client_model_input_materialization_matches(ClientModelReadPreparation, ClientModelReadConsumer, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientInferCallScope, @execution_relation.PreparedInferRows, @execution_relation.CompletedOutput) -> Bool
 
@@ -5591,6 +5595,50 @@ pub struct ClientInferSavedCallScope {
 type ClientInferSourceInput
 
 type ClientInferWholeResultReaderOriginal
+
+pub(all) struct ClientInspectEvidence {
+  prepared : String
+  authorization : String
+}
+
+pub(all) enum ClientInspectIssue[Cause] {
+  RunObservationAccessDenied
+  ClientOperationUnavailable
+  InspectHostFailure(Cause)
+}
+
+pub(all) struct ClientInspectObservations[State] {
+  owners : FixedArray[ClientInspectOwner[State]]
+  revisions : FixedArray[ClientInspectRevision]
+}
+
+pub(all) struct ClientInspectOwner[State] {
+  kind : String
+  name : String
+  snapshot : State?
+}
+
+pub(all) struct ClientInspectPorts[Original, State, Cause] {
+  authorize : async () -> Result[Bool, Cause]
+  require_current : () -> Result[Unit, Cause]
+  lookup : () -> Result[Original?, Cause]
+  evidence : (Original) -> Result[ClientInspectEvidence?, Cause]
+  observe : async () -> Result[ClientInspectObservations[State], Cause]
+}
+
+pub(all) struct ClientInspectRevision {
+  kind : String
+  scope_cid : String
+  stream_cid : String
+  snapshot_cid : String?
+}
+
+pub(all) struct ClientInspectSelection[Original, State] {
+  original : Original
+  evidence : ClientInspectEvidence
+  state : State
+  snapshot_cid : String
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ClientInteractivePlanIssue {

@@ -24,6 +24,7 @@ priv enum Frame {
 priv enum OutputSink {
   TextOutput(StringBuilder)
   MeasureOutput
+  MeasureRowOutput(Int32, Ref[Int32])
   GeometryOutput(ConstructionGeometryState)
   // Only the closed managed dependency measurer uses this sink. Its keys
   // must already be in canonical order; the existing ordered lane verifies
@@ -135,6 +136,26 @@ pub fn measuring_writer(
   max_depth : Int32,
 ) -> Writer raise EncodeFailure {
   create_writer(max_bytes, max_nodes, max_depth, MeasureOutput)
+}
+
+///|
+/// Measure a physical JSON row without retaining text. The decoded UTF-8
+/// allowance counts both keys and string values, before JSON escaping.
+pub fn measuring_row_writer(
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_text_bytes : Int32,
+) -> Writer raise EncodeFailure {
+  if max_text_bytes < 0 {
+    raise OutputLimit
+  }
+  create_writer(
+    max_bytes,
+    max_nodes,
+    max_depth,
+    MeasureRowOutput(max_text_bytes, Ref(max_text_bytes)),
+  )
 }
 
 ///|
@@ -311,6 +332,7 @@ pub fn cancel_writer(w : Writer) -> Unit {
     }
     CompareOutput(output) | WorkCompareOutput(output, _) => output.expected = ""
     MeasureOutput
+    | MeasureRowOutput(_, _)
     | GeometryOutput(_)
     | WorkGeometryOutput(_, _, _)
     | HashOutput(_)
@@ -420,7 +442,10 @@ fn ascii(w : Writer, text : String) -> Unit raise EncodeFailure {
   w.remaining_bytes -= text.length()
   match w.output {
     TextOutput(output) | WorkTextOutput(output, _) => output.write_string(text)
-    MeasureOutput | GeometryOutput(_) | WorkGeometryOutput(_, _, _) => ()
+    MeasureOutput
+    | MeasureRowOutput(_, _)
+    | GeometryOutput(_)
+    | WorkGeometryOutput(_, _, _) => ()
     CompareOutput(output) | WorkCompareOutput(output, _) =>
       compare_range(output, text, 0, text.length())
     BufferedTextOutput(buffer) => buffer.text.write_string(text)
@@ -436,6 +461,18 @@ fn ascii(w : Writer, text : String) -> Unit raise EncodeFailure {
 }
 
 ///|
+fn charge_decoded_text(
+  remaining : Ref[Int32],
+  bytes : Int32,
+  w : Writer,
+) -> Unit raise EncodeFailure {
+  if bytes > remaining.val {
+    fail(w, OutputLimit)
+  }
+  remaining.val -= bytes
+}
+
+///|
 fn quoted_contents(
   w : Writer,
   text : String,
@@ -443,6 +480,10 @@ fn quoted_contents(
   end : Int32,
   prefix~ : String = "",
 ) -> Int32 raise EncodeFailure {
+  let decoded_text = match w.output {
+    MeasureRowOutput(_, remaining) => Some(remaining)
+    _ => None
+  }
   let mut i = start
   while i < end {
     let source = if i < prefix.length() { prefix } else { text }
@@ -470,7 +511,13 @@ fn quoted_contents(
         i += 1
       }
       ascii_span(w, source, start - offset, i - offset)
+      if decoded_text is Some(remaining) {
+        charge_decoded_text(remaining, i - start, w)
+      }
       continue
+    }
+    if unit < 128 && decoded_text is Some(remaining) {
+      charge_decoded_text(remaining, 1, w)
     }
     match unit {
       0x22 => ascii(w, "\\\"")
@@ -518,12 +565,18 @@ fn quoted_contents(
         if bytes > w.remaining_bytes {
           fail(w, OutputLimit)
         }
+        if decoded_text is Some(remaining) {
+          charge_decoded_text(remaining, bytes, w)
+        }
         reserve_buffer(w, bytes)
         w.remaining_bytes -= bytes
         match w.output {
           TextOutput(output) | WorkTextOutput(output, _) =>
             output.write_char(scalar.unsafe_to_char())
-          MeasureOutput | GeometryOutput(_) | WorkGeometryOutput(_, _, _) => ()
+          MeasureOutput
+          | MeasureRowOutput(_, _)
+          | GeometryOutput(_)
+          | WorkGeometryOutput(_, _, _) => ()
           CompareOutput(output) | WorkCompareOutput(output, _) =>
             if scalar < 65536 {
               compare_unit(output, scalar)
@@ -586,7 +639,10 @@ fn ascii_span(
   reserve_buffer(w, size)
   w.remaining_bytes -= size
   match w.output {
-    MeasureOutput | GeometryOutput(_) | WorkGeometryOutput(_, _, _) => ()
+    MeasureOutput
+    | MeasureRowOutput(_, _)
+    | GeometryOutput(_)
+    | WorkGeometryOutput(_, _, _) => ()
     CompareOutput(output) | WorkCompareOutput(output, _) =>
       compare_range(output, text, start, end)
     TextOutput(output) | WorkTextOutput(output, _) =>
@@ -1113,6 +1169,7 @@ pub fn finish_measurement_usage(
 ) -> (Int32, Int32, Int32) raise EncodeFailure {
   active(w)
   guard w.output is MeasureOutput ||
+    w.output is MeasureRowOutput(_, _) ||
     w.output is GeometryOutput(_) ||
     w.output is WorkGeometryOutput(_, _, _) else {
     fail(w, InvalidStructure)
@@ -1123,6 +1180,18 @@ pub fn finish_measurement_usage(
     w.max_nodes - w.remaining_nodes,
     w.peak_depth,
   )
+}
+
+///|
+/// Finish a measured row and report its bytes, nodes and decoded UTF-8 text.
+pub fn finish_row_measurement_usage(
+  w : Writer,
+) -> (Int32, Int32, Int32) raise EncodeFailure {
+  guard w.output is MeasureRowOutput(limit, remaining) else {
+    fail(w, InvalidStructure)
+  }
+  let (bytes, nodes, _) = finish_measurement_usage(w)
+  (bytes, nodes, limit - remaining.val)
 }
 
 ///|
@@ -1209,6 +1278,7 @@ pub fn finish_hash_metrics(
     }
     TextOutput(_)
     | MeasureOutput
+    | MeasureRowOutput(_, _)
     | GeometryOutput(_)
     | WorkGeometryOutput(_, _, _)
     | WorkTextOutput(_, _)

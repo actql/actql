@@ -26,6 +26,11 @@ test "ORDER BY checks current at Compute entry and return without checking insid
 }
 
 ///|
+test "Local task transfer retains null and escaped Unicode in the published row wire" {
+  check_source_free_task_driver(Allow, ordered=true, typed_values=true)
+}
+
+///|
 priv enum SortCurrentPhase {
   OutsideSort
   EnteringSort
@@ -46,8 +51,15 @@ priv enum SourceFreeTaskDriverDecision {
 fn check_source_free_task_driver(
   decision : SourceFreeTaskDriverDecision,
   ordered~ : Bool = false,
+  typed_values~ : Bool = false,
 ) -> Unit raise {
-  let prepared = if ordered {
+  let prepared = if typed_values {
+    single_source_free_capacity_prepared(
+      document=(
+        #|{"version":"actql/0.1","id":"typed-transfer","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false},"label":{"type":"string","nullable":true}},"rows":[{"id":3,"label":null},{"id":1,"label":"é😀\n"},{"id":3,"label":"c"},{"id":1,"label":"a"}]},"as":"values"}],"results":{"rows":{"from":"values","fields":["id","label"]}}},{"id":"ordered","inputs":{"source":{"result":{"stage":"seed","result":"rows"}}},"steps":[{"from":"source","sort":[{"field":"id","dir":"asc","nulls":"first"},{"field":"label","dir":"asc","nulls":"first"}],"as":"sorted"}],"results":{"rows":{"from":"sorted","fields":["id","label"]}}}],"results":{"answer":{"from":{"stage":"ordered","result":"rows"}}}}
+      ),
+    )
+  } else if ordered {
     single_source_free_capacity_prepared(
       document=(
         #|{"version":"actql/0.1","id":"sort-check-borders","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false},"label":{"type":"string","nullable":false}},"rows":[{"id":3,"label":"d"},{"id":1,"label":"b"},{"id":3,"label":"c"},{"id":1,"label":"a"}]},"as":"values"}],"results":{"rows":{"from":"values","fields":["id","label"]}}},{"id":"ordered","inputs":{"source":{"result":{"stage":"seed","result":"rows"}}},"steps":[{"from":"source","sort":[{"field":"id","dir":"asc","nulls":"first"},{"field":"label","dir":"asc","nulls":"first"}],"as":"sorted"}],"results":{"rows":{"from":"sorted","fields":["id","label"]}}}],"results":{"answer":{"from":{"stage":"ordered","result":"rows"}}}}
@@ -283,7 +295,22 @@ fn check_source_free_task_driver(
     assert_true(retry_local_values_execution_failure_cleanup(failure))
   } else {
     let execution = result.unwrap()
-    let expected = if ordered {
+    let expected = if typed_values {
+      [
+        (
+          #|{"id":1,"label":"a"}
+        ),
+        (
+          #|{"id":1,"label":"é😀\n"}
+        ),
+        (
+          #|{"id":3,"label":null}
+        ),
+        (
+          #|{"id":3,"label":"c"}
+        ),
+      ]
+    } else if ordered {
       [
         "{\"id\":1,\"label\":\"a\"}", "{\"id\":1,\"label\":\"b\"}", "{\"id\":3,\"label\":\"c\"}",
         "{\"id\":3,\"label\":\"d\"}",
@@ -292,6 +319,10 @@ fn check_source_free_task_driver(
       ["{\"id\":1}", "{\"id\":2}"]
     }
     assert_eq(execution.rows().unwrap(), expected)
+    if typed_values {
+      // The typed handoff pays the same UTF-8 bytes including escaped text.
+      assert_eq(@resources.ledger_usage(ledger).transferred_bytes, 88L)
+    }
     if decision is RevokeBeforeRows {
       authorized.val = false
       assert_true(execution.rows() is Err(Fenced))

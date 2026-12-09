@@ -270,3 +270,22 @@ test "subtree measurement cannot become encoded text hash or comparison evidence
     _ => assert_true(false)
   }
 }
+
+///|
+test "row measurement limits decoded text including a Unicode key and escaped value" {
+  // The key takes two UTF-8 bytes; emoji and newline take four and one.
+  for (text_limit, expected) in [(7, Some((15, 2, 7))), (6, None)] {
+    let measured = try {
+      let row = measuring_row_writer(15, 2, 1, text_limit)
+      begin_ordered_object(row)
+      ordered_key(row, "é")
+      string_value(row, "😀\n")
+      end_object(row)
+      Some(finish_row_measurement_usage(row))
+    } catch {
+      OutputLimit => None
+      issue => raise issue
+    }
+    assert_eq(measured, expected)
+  }
+}

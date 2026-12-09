@@ -375,8 +375,15 @@ fn submitted_encode_construction(
 }
 
 ///|
+type NativeJournalPublicationConfirmation = () -> Result[
+  Unit,
+  @publication_store.NativePublicationStoreIssue,
+]
+
+///|
 priv struct NativeClientBorrowedJournalWrite {
   rows : @sqlite.NativeStoreWrite
+  mut publication_confirmation : Ref[NativeJournalPublicationConfirmation?]?
 }
 
 ///|

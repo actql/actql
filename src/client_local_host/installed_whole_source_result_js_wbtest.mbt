@@ -352,7 +352,7 @@ fn whole_source_result_publication_fixture(
     let ports = @strategy.graph_data_count(physical).to_int64()
     // Independent task table and one simultaneous Host drive wrapper.
     let expected = (16L + 12L * tasks + 2L * ports + 5L) * 16L +
-      (31L + 16L * tasks + 4L * ports + 29L) * 8L +
+      (31L + 16L * tasks + 4L * ports + 30L) * 8L +
       (8L + 4L * tasks + ports + 3L) * 8L
     let controller = source_input_local_tasks_control_capacity(physical).unwrap()
     assert_eq(

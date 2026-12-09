@@ -160,44 +160,45 @@ fn NodeCommittedPublication::apply(
   plan : @publication.CommittedPublicationPlan,
   store : NodePublicationStore,
   current : () -> Unit,
-) -> Result[Bool, ClientNodePublicationWriteIssue] {
-  let written = store.write((original, read, write) => {
-    let staged = self
-      .verify_payloads(original, read, current)
-      .bind(_ => {
-        plan.apply(
-          node_committed_publication_issue,
-          IndexConflict,
-          (namespace_name, key, body) => {
-            Ok(write.insert_if_absent(namespace_name, key, body))
-          },
-          (namespace_name, key, body) => {
-            exact_publication_row(read, namespace_name, key, body)
-          },
-        )
+) -> Result[
+  @publication.CommittedPublicationAcknowledgement,
+  ClientNodePublicationWriteIssue,
+] {
+  plan.commit(
+    node_committed_publication_issue,
+    IndexConflict,
+    stage => {
+      let written = store.write((original, read, write) => {
+        let staged = self
+          .verify_payloads(original, read, current)
+          .bind(_ => {
+            stage(
+              (namespace_name, key, body) => {
+                Ok(write.insert_if_absent(namespace_name, key, body))
+              },
+              (namespace_name, key, body) => {
+                exact_publication_row(read, namespace_name, key, body)
+              },
+            )
+          })
+        if staged is Err(issue) {
+          @node_journal.abort_write(client_node_publication_write_error(issue))
+          return
+        }
+        for payload in self.payloads {
+          payload.require_current()
+        }
+        current()
       })
-    if staged is Err(issue) {
-      @node_journal.abort_write(client_node_publication_write_error(issue))
-      return
-    }
-    for payload in self.payloads {
-      payload.require_current()
-    }
-    current()
-  })
-  @publication.confirm_publication_store_commit(
-    node_publication_sqlite_outcome(written, false),
-    confirm_attempt=Some(() => {
-      self
-      .inspect(store, current, loan => {
-        plan.visit_store_rows(node_committed_publication_issue, (
-          namespace_name,
-          key,
-          body,
-        ) => exact_publication_row(loan, namespace_name, key, body))
+      node_publication_sqlite_outcome(written, @publication.CommitReported)
+    },
+    compare => {
+      self.inspect(store, current, loan => {
+        compare((namespace_name, key, body) => {
+          exact_publication_row(loan, namespace_name, key, body)
+        })
       })
-      .map(_ => true)
-    }),
+    },
   )
 }
 
@@ -316,10 +317,14 @@ fn apply_node_local_publication_commit(
         }
         original
         .apply(plan, store, current)
-        .bind(recovered => {
+        .bind(acknowledgement => {
           @node_journal.attempt(() => {
             current()
             authorize_return()
+            let recovered = match acknowledgement {
+              @publication.CommitReported => false
+              @publication.CommitRecovered => true
+            }
             node_publication_commit_reply(original, key, recovered)
           }).map_err(cause => HostFailure(cause))
         })
