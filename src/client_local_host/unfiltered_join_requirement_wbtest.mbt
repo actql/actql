@@ -194,6 +194,7 @@ test "plural Whole Plan binds checked Source order and refuses equal foreign or 
       prepared,
       unfiltered_join_whole_input(prepared, request, stage),
       contracts,
+      "duckdb",
       limits,
     ).unwrap()
   })
@@ -236,6 +237,7 @@ test "plural Whole Plan binds checked Source order and refuses equal foreign or 
     foreign,
     unfiltered_join_whole_input(foreign, foreign_request, 1),
     contracts,
+    "duckdb",
     limits,
   ).unwrap()
   assert_true(construct([sources[0], copied]) is Err(ForeignOriginal))

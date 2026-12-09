@@ -11,32 +11,19 @@ type StaticPlanRequest = Readonly<{
   maxDepth: number;
   signal?: AbortSignal;
 }>;
-type StaticPlanKind = 'effects' | 'tasks' | 'values';
 type StaticPlanView = WirePlanView | WireEffectfulStaticPlanView;
 type AcquiredPlanEgress = (assertCurrent: () => void) => void;
 type PlanDelivery<Value> = (view: StaticPlanView, assertCurrent: () => void) => Value;
-type StaticPlanInstallation<Request, Prepared> = Readonly<{
-  moon: Readonly<{clientProgramRequiresTaskCompilation(prepared: Awaited<Prepared>): boolean}>;
-  control: Readonly<{
-    readCheckedClientStaticPlan(prepared: Awaited<Prepared>, kind: StaticPlanKind, request: Request): unknown;
-  }>;
-  prepare: ((request: Request) => Prepared) & Readonly<{
-    assertOwned(prepared: Awaited<Prepared>): undefined;
-    kindOf(prepared: Awaited<Prepared>): 'effectful' | 'effect_free';
-  }>;
+type StaticPlanInstallation<Request> = Readonly<{
   authorize: (request: Request) => boolean | PromiseLike<boolean>;
   authorizeDebugEntry?: (request: Request) => boolean;
-  readOriginal?: (request: Request, retainAcquiredEgress: AcquiredPlanEgress) => unknown;
+  readOriginal: (request: Request, retainAcquiredEgress: AcquiredPlanEgress) => unknown;
 }>;
 
-export function installClientStaticPlan<Request extends StaticPlanRequest, Prepared>(
-  {moon, control, prepare, authorize, authorizeDebugEntry, readOriginal}: StaticPlanInstallation<Request, Prepared>,
+export function installClientStaticPlan<Request extends StaticPlanRequest>(
+  {authorize, authorizeDebugEntry, readOriginal}: StaticPlanInstallation<Request>,
 ) {
-  if (typeof prepare !== 'function' || typeof prepare.assertOwned !== 'function' ||
-      typeof prepare.kindOf !== 'function' || typeof authorize !== 'function' ||
-      typeof control?.readCheckedClientStaticPlan !== 'function' ||
-      typeof moon?.clientProgramRequiresTaskCompilation !== 'function' ||
-      readOriginal !== undefined && typeof readOriginal !== 'function') {
+  if (typeof authorize !== 'function' || typeof readOriginal !== 'function') {
     throw new TypeError('InvalidClientStaticPlanInstallation');
   }
   const denied = () => Object.assign(new Error('ClientConnectionDenied'),
@@ -44,29 +31,17 @@ export function installClientStaticPlan<Request extends StaticPlanRequest, Prepa
   return async <Value = StaticPlanView,>(request: Request, deliver?: PlanDelivery<Value>) => {
     if (await authorize(request) !== true) throw denied();
     request.signal?.throwIfAborted();
-    let kind: StaticPlanKind | undefined, wire: unknown;
     let acquiredCurrent: (() => void) | undefined;
-    if (readOriginal !== undefined) {
-      wire = await readOriginal(request, function retainOriginalPlanEgress(assertCurrent) {
-        if (acquiredCurrent !== undefined) throw new TypeError('InvalidClientHostPlanView');
-        acquiredCurrent = assertCurrent;
-      });
-    }
-    else {
-      // Explicit compiler ports used by component callers. The installed
-      // ordinary service always selects its held original read above.
-      const prepared = await prepare(request);
-      prepare.assertOwned(prepared);
-      kind = prepare.kindOf(prepared) === 'effectful' ? 'effects'
-        : moon.clientProgramRequiresTaskCompilation(prepared) ? 'tasks' : 'values';
-      wire = control.readCheckedClientStaticPlan(prepared, kind, request);
-    }
+    const wire = await readOriginal(request, function retainOriginalPlanEgress(assertCurrent) {
+      if (acquiredCurrent !== undefined) throw new TypeError('InvalidClientHostPlanView');
+      acquiredCurrent = assertCurrent;
+    });
     if (typeof wire !== 'string' || Buffer.byteLength(wire, 'utf8') > request.maxWireBytes) {
       throw new TypeError('InvalidClientHostPlanView');
     }
     const view: unknown = JSON.parse(wire);
-    const pure = kind !== 'effects' && validWirePlanViewShape(view);
-    if (!pure && !(kind !== 'tasks' && kind !== 'values' && validWireEffectfulStaticPlanViewShape(view))) {
+    const pure = validWirePlanViewShape(view);
+    if (!pure && !validWireEffectfulStaticPlanViewShape(view)) {
       throw new TypeError('InvalidClientHostPlanView');
     }
     // No prepared handle or Plan authority crosses the read boundary. Current

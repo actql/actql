@@ -142,6 +142,7 @@ test "mock answers bind the same Task original not an equal identifier or copied
     model_mock_answer_default(original, same_id) is Err(ForeignOriginal),
   )
   let copied : ModelMockAnswers = { ..original, }
+  assert_true(copied.require_original(task) is Err(ForeignOriginal))
   assert_true(model_mock_answer_count(copied, task) is Err(ForeignOriginal))
   assert_true(retire_model_mock_answers(copied, task) is Err(ForeignOriginal))
   assert_true(model_mock_answer_default(original, task).unwrap() is Some(_))
@@ -267,5 +268,180 @@ test "mock answer retirement drops managed aliases without retiring an escaped c
         @environment.public_model_task_declaration_contracts(task).1,
       ),
     ),
+  )
+}
+
+///|
+fn mock_selection_text(value : String) -> @admitted.CheckedValue {
+  @admitted.checked_text_value(
+    value,
+    @contract.primitive(@contract.StringType, nullable=false),
+  ).unwrap()
+}
+
+///|
+fn mock_selection_enabled(value : @admitted.CheckedValue) -> Bool {
+  value.value is @admitted.Object(fields) &&
+  @admitted.element_at(fields, 0) is Some(("enabled", @admitted.Boolean(true)))
+}
+
+///|
+test "mock exact single Text overrides never convert numeric or composite keys" {
+  let task = mock_answer_task()
+  let answers = read_model_mock_answer_document(
+    task,
+    mock_answer_wire(
+      "{\"default\":{\"enabled\":false},\"by_key\":{\"1\":{\"enabled\":true},\"a|b\":{\"enabled\":true}}}",
+    ),
+    "json",
+    mock_answer_limits(),
+  ).unwrap()
+  assert_true(
+    mock_selection_enabled(
+      select_mock_answer(answers, task, [mock_selection_text("1")])
+      .unwrap()
+      .unwrap(),
+    ),
+  )
+  let number = @admitted.recheck_runtime_value(
+    @admitted.number_value(1).unwrap(),
+    @contract.primitive(@contract.NumberType, nullable=false),
+    mock_answer_limits().values,
+  ).unwrap()
+  let integer = @admitted.recheck_runtime_value(
+    @admitted.signed64_value(1L),
+    @contract.primitive(@contract.Signed64Type, nullable=false),
+    mock_answer_limits().values,
+  ).unwrap()
+  assert_false(
+    mock_selection_enabled(
+      select_mock_answer(answers, task, [number]).unwrap().unwrap(),
+    ),
+  )
+  assert_false(
+    mock_selection_enabled(
+      select_mock_answer(answers, task, [integer]).unwrap().unwrap(),
+    ),
+  )
+  assert_false(
+    mock_selection_enabled(
+      select_mock_answer(answers, task, [
+        mock_selection_text("a"),
+        mock_selection_text("b"),
+      ])
+      .unwrap()
+      .unwrap(),
+    ),
+  )
+  assert_true(
+    mock_selection_enabled(
+      select_mock_answer(answers, task, [mock_selection_text("a|b")])
+      .unwrap()
+      .unwrap(),
+    ),
+  )
+}
+
+///|
+test "mock Unicode and JSON-looking Text labels remain literal and distinct" {
+  let task = mock_answer_task()
+  let answers = read_model_mock_answer_document(
+    task,
+    mock_answer_wire(
+      "{\"default\":{\"enabled\":false},\"by_key\":{\"é\":{\"enabled\":true},\"[1,2]\":{\"enabled\":true}}}",
+    ),
+    "json",
+    mock_answer_limits(),
+  ).unwrap()
+  assert_true(
+    mock_selection_enabled(
+      select_mock_answer(answers, task, [mock_selection_text("é")])
+      .unwrap()
+      .unwrap(),
+    ),
+  )
+  assert_false(
+    mock_selection_enabled(
+      select_mock_answer(answers, task, [mock_selection_text("e\u{0301}")])
+      .unwrap()
+      .unwrap(),
+    ),
+  )
+  assert_false(
+    mock_selection_enabled(
+      select_mock_answer(answers, task, [mock_selection_text(" é")])
+      .unwrap()
+      .unwrap(),
+    ),
+  )
+  assert_true(
+    mock_selection_enabled(
+      select_mock_answer(answers, task, [mock_selection_text("[1,2]")])
+      .unwrap()
+      .unwrap(),
+    ),
+  )
+}
+
+///|
+test "mock explicit default supports valid tuples without an override grammar" {
+  let task = mock_answer_task()
+  let answers = read_model_mock_answer_document(
+    task,
+    mock_answer_wire("{\"default\":{\"enabled\":true}}"),
+    "json",
+    mock_answer_limits(),
+  ).unwrap()
+  let number = @admitted.recheck_runtime_value(
+    @admitted.number_value(1).unwrap(),
+    @contract.primitive(@contract.NumberType, nullable=false),
+    mock_answer_limits().values,
+  ).unwrap()
+  assert_true(
+    mock_selection_enabled(
+      select_mock_answer(answers, task, [number]).unwrap().unwrap(),
+    ),
+  )
+  assert_true(
+    mock_selection_enabled(
+      select_mock_answer(answers, task, [mock_selection_text("a"), number])
+      .unwrap()
+      .unwrap(),
+    ),
+  )
+}
+
+///|
+test "mock missing answer and foreign copied or retired originals do not gain default" {
+  let task = mock_answer_task()
+  let empty = read_model_mock_answer_document(
+    task,
+    mock_answer_wire("{}"),
+    "json",
+    mock_answer_limits(),
+  ).unwrap()
+  assert_true(
+    select_mock_answer(empty, task, [mock_selection_text("missing")])
+    is Ok(None),
+  )
+  let answers = read_model_mock_answer_document(
+    task,
+    mock_answer_wire("{\"default\":{\"enabled\":true}}"),
+    "json",
+    mock_answer_limits(),
+  ).unwrap()
+  assert_true(
+    select_mock_answer(answers, mock_answer_task(), [mock_selection_text("x")])
+    is Err(ForeignOriginal),
+  )
+  let copied = { ..answers, }
+  assert_true(
+    select_mock_answer(copied, task, [mock_selection_text("x")])
+    is Err(ForeignOriginal),
+  )
+  retire_model_mock_answers(answers, task).unwrap()
+  assert_true(
+    select_mock_answer(answers, task, [mock_selection_text("x")])
+    is Err(Retired),
   )
 }

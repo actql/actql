@@ -21,7 +21,7 @@ test "set expression keeps original tasks beside measured installed execution ov
   }
   let policy = installed_row_input_policy(10000, 10000000, 110101, 2, 10000)
   let source = prepare_installed_catalog_whole_source_capacity(
-    prepared, original, contracts, policy,
+    prepared, original, contracts, "duckdb", policy,
   ).unwrap()
   let plan = prepare_installed_managed_whole_source_plan(
     prepared,
@@ -242,7 +242,7 @@ test "nested set startup keeps full parents and original Ledger through final cl
   }
   let policy = installed_row_input_policy(10000, 10000000, 110101, 2, 10000)
   let source = prepare_installed_catalog_whole_source_capacity(
-    prepared, original, contracts, policy,
+    prepared, original, contracts, "duckdb", policy,
   ).unwrap()
   let plan = prepare_installed_managed_whole_source_plan(
     prepared,

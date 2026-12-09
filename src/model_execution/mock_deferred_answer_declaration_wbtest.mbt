@@ -52,7 +52,10 @@ test "Mock deferred answer binding requires the same original Task and never rep
     bind_original_model_mock_answers(declared, foreign.answers.unwrap())
     is Err(ForeignOriginal),
   )
-  retire_model_mock_answers(bound.answers.unwrap(), bound.declaration.unwrap()).unwrap()
+  @mock_model.retire_model_mock_answers(
+    bound.answers.unwrap(),
+    bound.declaration.unwrap(),
+  ).unwrap()
   assert_true(original_model_mock_provider(declared) is Err(Answers(Retired)))
 }
 

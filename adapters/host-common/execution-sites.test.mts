@@ -9,6 +9,7 @@ import {
   executionSitePlacements,
   executionSiteStatus,
   installExecutionSites as installProductExecutionSites,
+  planExecutionSitePlacement,
   prepareExecutionSitePolicy,
   releaseExecutionSiteCleanup,
   releaseExecutionSiteHolding,
@@ -100,6 +101,77 @@ test('unknown Local duration reaches the common Site exclusion', () => {
     durationMilliseconds: null,
   })!;
   assert.equal(candidate.excluded, 'MissingDurationEstimate');
+});
+
+test('common Planner admits compute and each distinct Transfer together', () => {
+  const create = (key: string, cap: bigint, delay: bigint) => createInProcessExecutionSite({
+    key, generation: 1, runtimeRevision: 'test-runtime/1',
+    maxRetainedBytes: cap, maxExecutionBytes: cap,
+    startupMilliseconds: delay, transferMilliseconds: 2n,
+  });
+  const source = create('transfer-source', 20n, 0n);
+  const fast = create('fast', 10n, 0n);
+  const fits = create('fits', 20n, 3n);
+  const implementation = contribution('compute');
+  const installation = installProductExecutionSites(prepareExecutionSitePolicy({
+    sites: [source, fast, fits],
+    placements: new Map([['compute', [fast, fits]]]),
+    transferProvider: transferProvider({
+      estimate: () => ({transferBytes: 5n, retainedBytes: 5n, executionBytes: 5n}),
+      copy() { throw new Error('planning must not start a Transfer'); },
+    }),
+  }), [implementation], runtimeCore(moon).siteControl);
+  const input = {task: 0, material: {}, site: source, siteMaterial: {}, materialGeneration: {}};
+  const candidates = [fast, fits].map(site => executionSiteCandidate({
+    installation, contribution: implementation, site, task: 1,
+    registration: implementation.registration, inputs: [input, input],
+    durationMilliseconds: 1n, acceptsSiteTransfer: true,
+    capacity: {retainedBytes: 8n, executionBytes: 8n},
+  })!);
+  assert.equal(candidates[0].excluded, 'ExecutionSiteCapacityEstimateExceeded');
+  const eligible = candidates.filter((candidate): candidate is AcceptedCandidate =>
+    candidate.excluded === undefined);
+  assert.deepEqual(eligible, [candidates[1]]);
+  assert.equal(eligible[0].durationMilliseconds, 6n);
+  assert.equal(planExecutionSitePlacement(installation, eligible), 0);
+});
+
+test('common Planner budgets peak scratch for two serial Transfers', () => {
+  const create = (key: string, maxRetainedBytes: bigint, maxExecutionBytes: bigint) =>
+    createInProcessExecutionSite({
+      key, generation: 1, runtimeRevision: 'test-runtime/1',
+      maxRetainedBytes, maxExecutionBytes, transferMilliseconds: 3n,
+    });
+  const source = create('source', 20n, 20n);
+  const fits = create('fits', 10n, 10n);
+  const retainedLimited = create('retained-limited', 9n, 10n);
+  const executionLimited = create('execution-limited', 10n, 7n);
+  const implementation = contribution('compute');
+  const installation = installProductExecutionSites(prepareExecutionSitePolicy({
+    sites: [source, fits, retainedLimited, executionLimited],
+    placements: new Map([['compute', [fits, retainedLimited, executionLimited]]]),
+    transferProvider: transferProvider({
+      estimate: () => ({transferBytes: 4n, retainedBytes: 4n, executionBytes: 6n}),
+      copy() { throw new Error('planning must not start a Transfer'); },
+    }),
+  }), [implementation], runtimeCore(moon).siteControl);
+  const inputs = [0, 1].map(task => ({
+    task, material: {}, site: source, siteMaterial: {}, materialGeneration: {},
+  }));
+  const candidateAt = (site: typeof fits) => executionSiteCandidate({
+    installation, contribution: implementation, site, task: 2,
+    registration: implementation.registration, inputs,
+    durationMilliseconds: 1n, acceptsSiteTransfer: true,
+    capacity: {retainedBytes: 2n, executionBytes: 2n},
+  })!;
+  const accepted = candidateAt(fits);
+  assert(accepted.excluded === undefined, accepted.excluded);
+  assert.equal(accepted.durationMilliseconds, 7n);
+  assert.equal(accepted.transfers.length, 2);
+  assert.ok(accepted.transfers.every(transfer => transfer.sharedWith === undefined));
+  for (const destination of [retainedLimited, executionLimited]) {
+    assert.equal(candidateAt(destination).excluded, 'ExecutionSiteCapacityEstimateExceeded');
+  }
 });
 
 test('Site placement is independent from implementation registration', () => {

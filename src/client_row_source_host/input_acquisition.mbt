@@ -133,6 +133,7 @@ pub fn prepare_catalog_row_input_acquisition(
   program : @context.ProgramSourceIdentity,
   sequence : @lower.PreparedSequence,
   contracts : @execution.RegisteredRelationContracts,
+  registration : String,
   limits : RowInputLimits,
   listing_policy~ : @capacity.Policy? = None,
 ) -> Result[RowInputAcquisition, RowHostIssue] {
@@ -149,15 +150,13 @@ pub fn prepare_catalog_row_input_acquisition(
   if declared.connector != connector_id {
     return Err(Source(ForeignSource))
   }
-  // This entry is the known installed DuckDB implementation, never a caller's
-  // proposed registration name. The Host separately retains its real entry.
   prepare_row_input_acquisition_original(
     original,
     program,
     sequence,
     contracts,
     None,
-    "builtin_source",
+    registration,
     limits,
     listing_policy~,
   )

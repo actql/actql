@@ -8,6 +8,7 @@
   "acquisition": {
     "node": {
       "profileVersion": "actql-installed-slack-source/0.1",
+      "effectCapture": "row",
       "module": "adapters/connectors/slack/host/installed-slack-source.mjs",
       "exports": {
         "check": "checkInstalledSlackSourceProfile",

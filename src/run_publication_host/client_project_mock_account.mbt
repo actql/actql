@@ -1,32 +1,4 @@
 ///|
-/// Project concrete Source, Model and target subjects from the installing
-/// Host's bound originals. The caller supplies only admitted declarations
-/// and Model tasks, and funds the resulting inventory before allocation.
-pub fn[T] client_project_mock_account_subjects(
-  selected : Array[T],
-  connection : (T) -> String,
-  declaration : (T) -> @row_host.RowDeclaration,
-  writes : (T) -> Array[@row_host.ProjectMockWriteDeclaration],
-  task_slots : Int32,
-  task_at : (Int32) -> String?,
-  prepare : (@authorization.AccountConfigurationConstruction) -> Bool,
-) -> Result[
-  (@authorization.LocalMockAccountSubjects, Array[(String, String)]),
-  Unit,
-]? {
-  client_project_mock_account_subjects_by_resource(
-    selected,
-    connection,
-    declaration,
-    writes,
-    write => write.mapping.resource,
-    task_slots,
-    task_at,
-    prepare,
-  )
-}
-
-///|
 /// Use the resource from an already admitted Mapping. Host adapters retain
 /// different native Mapping carriers but share the subject selection.
 pub fn[T, W] client_project_mock_account_subjects_by_resource(

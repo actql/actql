@@ -253,7 +253,7 @@ pub fn prepare_installed_whole_source_capacity(
   prepare_installed_whole_source_capacity_original(
     prepared,
     original,
-    Some(declaration),
+    Row(declaration),
     contracts,
     limits,
     provider,
@@ -268,6 +268,7 @@ pub fn prepare_installed_catalog_whole_source_capacity(
   prepared : @publication_host.PreparedClientProgram,
   original : @sourceviews.SourceAcquisition,
   contracts : ClientInstalledSequenceContracts,
+  registration : String,
   limits : @row_source_host.RowInputLimits,
   serialization~ : @publication_host.ClientSerializationPlanGraph? = None,
 ) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue] {
@@ -282,7 +283,7 @@ pub fn prepare_installed_catalog_whole_source_capacity(
   prepare_installed_whole_source_capacity_original(
     prepared,
     original,
-    None,
+    Catalog(registration),
     contracts,
     limits,
     None,
@@ -291,10 +292,16 @@ pub fn prepare_installed_catalog_whole_source_capacity(
 }
 
 ///|
+priv enum WholeSourceDeclaration {
+  Row(@row_source_host.RowDeclaration)
+  Catalog(String)
+}
+
+///|
 fn prepare_installed_whole_source_capacity_original(
   prepared : @publication_host.PreparedClientProgram,
   original : @sourceviews.SourceAcquisition,
-  declaration : @row_source_host.RowDeclaration?,
+  declaration : WholeSourceDeclaration,
   contracts : ClientInstalledSequenceContracts,
   limits : @row_source_host.RowInputLimits,
   provider : @execution.ExecutionCapacity?,
@@ -407,7 +414,7 @@ fn prepare_installed_whole_source_capacity_original(
   )
   let acquisition = match
     (match declaration {
-      Some(declaration) =>
+      Row(declaration) =>
         @row_source_host.prepare_row_input_acquisition(
           original,
           program,
@@ -417,12 +424,13 @@ fn prepare_installed_whole_source_capacity_original(
           limits,
           listing_policy=policy,
         )
-      None =>
+      Catalog(registration) =>
         @row_source_host.prepare_catalog_row_input_acquisition(
           original,
           program,
           sequence,
           contracts.original.value.contracts,
+          registration,
           limits,
           listing_policy=policy,
         )

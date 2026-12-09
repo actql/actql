@@ -8,6 +8,7 @@
   "acquisition": {
     "node": {
       "profileVersion": "actql-installed-salesforce-source/0.1",
+      "effectCapture": "row_query",
       "module": "adapters/connectors/salesforce/host/installed-salesforce-source.mjs",
       "exports": {
         "check": "checkInstalledSalesforceSourceProfile",

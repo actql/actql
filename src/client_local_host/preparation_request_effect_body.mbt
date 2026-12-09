@@ -600,57 +600,6 @@ pub fn[I] borrow_request_effect_preparation(
 }
 
 ///|
-/// Fund the same completed Effect Plan on the prepared Request's physical
-/// ticket. The caller must still establish the original Run and its authority.
-pub fn[P, C, I] fund_platform_vm_request_effect_plan(
-  owner : ClientRequestPreparation[I],
-  input : I,
-  access : @resources.BackedExecutionLiveAccess[P, C, I],
-) -> Result[Unit, @resources.BackedExecutionIssue] {
-  guard owner.phase == EffectBodyReady &&
-    owner.initial is BackedRequestInitial(initial) &&
-    owner.input is Some(original_input) &&
-    physical_equal(input, original_input) &&
-    owner.effect_capacity is Some(capacity) &&
-    owner.compiled_effect is Some(prepared) &&
-    owner.effect_plan is Some(plan) &&
-    physical_equal(plan.prepared, prepared) else {
-    return Err(ForeignOriginal)
-  }
-  guard !plan.transport_bytes.is_empty() &&
-    plan.transport_bytes.length() == plan.whole_sources.length() else {
-    return Err(ForeignOriginal)
-  }
-  // This Project entrance begins with its ordered Whole inputs. Fund their
-  // actual original transfers before Source; later attempts acquire only
-  // their own delta on this same ticket within the complete Plan ceiling.
-  let mut initial_transfer = 0L
-  for index, bytes in plan.transport_bytes {
-    guard plan.whole_sources[index] is Some(_) &&
-      @execution.checked_preparation_add_product(initial_transfer, bytes, 1L)
-      is Some(total) else {
-      return Err(Resource(InvalidCharge))
-    }
-    initial_transfer = total
-  }
-  let limits = plan.limits
-  owner.phase = Selecting
-  let funded = @resources.fund_platform_vm_prepared_run(
-    access,
-    initial,
-    input,
-    capacity,
-    plan,
-    limits.attempts,
-    limits.holdings,
-    limits.transfer_bytes,
-    initial_transfer_bytes=Some(initial_transfer),
-  )
-  owner.phase = EffectBodyReady
-  funded
-}
-
-///|
 /// The existing Effect Run adopts this SAME initial admission and original
 /// Plan body. Existing current permission, dispatch and retirement duties stay.
 pub fn[I] begin_request_effect_managed_run(
