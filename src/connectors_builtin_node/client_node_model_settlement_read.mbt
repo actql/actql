@@ -262,6 +262,7 @@ pub fn client_restore_node_model_call(
           records,
           Some(settlement.bundle),
           attachment,
+          settlement=@model.ConfirmedSettlement,
         )
         ignore(
           @publication.release_model_capture_bundle_read(settlement.bundle),

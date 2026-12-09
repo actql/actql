@@ -480,7 +480,7 @@ pub fn request_model_cancel(ModelExecution) -> Bool
 
 pub fn reserve_original_model_publication_capacity(ModelExecution, @run_publication_host.ClientInferCallScope, Int64, Int64) -> Result[OriginalModelPublicationCapacity, ModelExecutionIssue]
 
-pub fn restore_prepared_model_call(ModelPreparedCallSet, Int32, @run_publication.RunEvidenceValue, ModelAttemptRecords, @run_publication.ModelCaptureBundleRead?, @run_publication.RunEvidenceValue?) -> Result[Unit, ModelExecutionIssue]
+pub fn restore_prepared_model_call(ModelPreparedCallSet, Int32, @run_publication.RunEvidenceValue, ModelAttemptRecords, @run_publication.ModelCaptureBundleRead?, @run_publication.RunEvidenceValue?, settlement? : ModelRestoredCallSettlement) -> Result[Unit, ModelExecutionIssue]
 
 pub fn restore_prepared_model_unknown(ModelPreparedCallSet, Int32, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue) -> Result[Unit, ModelExecutionIssue]
 
@@ -1006,6 +1006,11 @@ pub struct ModelResponseReconciliation {
   attempt : @run_publication.RunEvidenceValue
   authority : @run_publication.RunEvidenceValue
   mut adopted : Bool
+}
+
+pub(all) enum ModelRestoredCallSettlement {
+  ObserveSettlement
+  ConfirmedSettlement
 }
 
 pub struct ModelSavedRawReceipt {
