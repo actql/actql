@@ -58,6 +58,13 @@ test('actual HTTP loader separates absent TLS from unknown or advertised TLS deb
     ['inflight', 'HTTP client refuses a second request while the original request is active'],
   ]);
   let cases = 0;
+  await t.test('Native File rejects a foreign process and Read scope and retains the Read until its close ACK', () => {
+    const result = spawnSync(scopedExecutable, [scratch, 'file-original-read'],
+      {cwd: root, encoding: 'utf8', timeout: 10_000});
+    assert.equal(result.status, 0, `${result.error ?? ''}\n${result.stdout}\n${result.stderr}`);
+    assert.equal(result.stdout.trim(), 'PASS file-original-read');
+    cases++;
+  });
   for (const [variant, definitions, modes] of [
     ['no-ssl', [], ['no-ssl', 'ready-child', 'failed-child', 'foreign-process', 'lost-release']],
     ['ssl', ['-DACTQL_HTTP_SSL_CAPABILITY'], ['ssl-pending', 'inflight']],
@@ -81,6 +88,6 @@ test('actual HTTP loader separates absent TLS from unknown or advertised TLS deb
       });
     }
   }
-  assert.equal(cases, 13);
+  assert.equal(cases, 14);
   console.log(JSON.stringify({cases, physical_requests: 0, public_acceptance: false}));
 });
