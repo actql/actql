@@ -51,11 +51,14 @@ fn client_request_cancellation_body(
 /// the original Run. An altered receipt cannot become either authorization
 /// to start or a successful cancellation.
 fn[E] observe_node_request_cancellation(
-  original : ClientLocalNodeValuesAdmission,
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  reference : ClientSubmissionReferenceRecord,
+  intent : ClientSubmittedIntent,
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
   custody_lost : E,
 ) -> Result[Bool, E] {
-  let key = client_request_scope_cid(original.request)
+  let key = client_request_scope_cid(request)
   match
     read(
       CLIENT_REQUEST_CANCELLATION_NAMESPACE,
@@ -68,24 +71,16 @@ fn[E] observe_node_request_cancellation(
       guard row.key == key &&
         row.revision == 0L &&
         row.body.length() == CLIENT_REQUEST_CANCELLATION_BODY_BYTES &&
-        @publication.run_definition_namespace(original.definition)
-        is Some(namespace_id) else {
+        @publication.run_definition_namespace(definition) is Some(namespace_id) else {
         return Err(custody_lost)
       }
       match
         read_client_submission_preparing_attempt_original(
-          namespace_id,
-          original.reference,
-          original.intent,
-          read,
-          custody_lost,
+          namespace_id, reference, intent, read, custody_lost,
         ) {
         Ok(Some((_, attempt))) if row.body ==
-          client_request_cancellation_body(
-            original.reference,
-            original.intent,
-            attempt.body,
-          ) => ()
+          client_request_cancellation_body(reference, intent, attempt.body) =>
+          ()
         Err(issue) => return Err(issue)
         _ => return Err(custody_lost)
       }

@@ -1406,6 +1406,11 @@ export function openNodeInferOperation({moon, preparedProgram, step, graph,
       control.bindCheckedClientInferDispatch(compiled, active, runDefinition,
         observation),
     preparedCallSet: () => reclaimed ? undefined : moon.clientProgramInferPreparedCallSet(active),
+    coversOriginalCapturedInputWorkspace(preparedCallSet: object, bytes: bigint): boolean {
+      return !reclaimed && !closing && !signal?.aborted && originalScope !== undefined &&
+        originalPreparedCallSet === preparedCallSet &&
+        moon.clientProgramInferOriginalUnparkedReadCapacityAvailable(active, originalScope, 0n, bytes);
+    },
     pendingSettlement: () => moon.clientProgramInferCallSettlement(active),
     exportPreparedInput: (preparedCallSet: unknown, binding: string) => {
       const exported = checked(moon.clientProgramExportInferPreparedInput(active, preparedCallSet, binding));
@@ -1572,6 +1577,13 @@ export function openNodeInferOperation({moon, preparedProgram, step, graph,
     adoptReconciledResponse: (token: unknown, response: unknown) => checked(
       moon.clientProgramAdoptReconciledInferResponse(token, response)),
     settlementSlot: (settlement: unknown) => moon.clientProgramInferCallSettlementSlot(settlement),
+    withCurrentModelSettlement<Value>(settlement: unknown, use: (execution: object) => Value): Value {
+      if (reclaimed || typeof active !== 'object' || active === null ||
+          moon.clientProgramInferCallSettlementSlot(settlement) === undefined) {
+        throw new Error('InferSettlementOwnerUnavailable');
+      }
+      return use(active);
+    },
     acknowledgeSettlement: (settlement: unknown) => {
       if (!moon.clientProgramAcknowledgeInferCallSettlement(settlement)) {
         throw new Error('InferSettlementAcknowledgementRejected');

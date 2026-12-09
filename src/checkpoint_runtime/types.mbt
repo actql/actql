@@ -244,6 +244,12 @@ pub(all) enum ResolutionIssue {
 }
 
 ///|
+/// Bounds for the installed Checkpoint wire entrance.
+pub fn installed_checkpoint_wire_limits() -> WireLimits {
+  { max_wire_bytes: 1048576, max_nodes: 65536, max_depth: 64, }
+}
+
+///|
 /// Durable closure state of one Checkpoint as read inside the store
 /// transaction that decides a Resolution or expiry.
 #derive(Eq, Debug)

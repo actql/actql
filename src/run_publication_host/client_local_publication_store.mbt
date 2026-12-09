@@ -20,6 +20,11 @@ struct ClientLocalPublicationStoreOriginal {
 }
 
 ///|
+pub fn ClientLocalPublicationStoreOriginal::authority(self : Self) -> String {
+  self.authority_cid
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) enum ClientLocalPublicationStoreIssue {
   ForeignInstallation

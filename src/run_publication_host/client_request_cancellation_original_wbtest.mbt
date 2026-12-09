@@ -30,6 +30,7 @@ fn request_cancellation_fixture_row(
 ///|
 fn verify_request_cancellation_run_transfer(
   original : ClientLocalNodeValuesAdmission,
+  installed : ClientLocalNodeValuesInstalledPolicy,
   rows : Array[(String, ClientJournalPhysicalRow)],
 ) -> Unit raise {
   let namespace_id = @publication.run_definition_namespace(original.definition).unwrap()
@@ -105,6 +106,9 @@ fn verify_request_cancellation_run_transfer(
       _ => Ok(()),
       (_, _, _) => Ok(()),
       () => true,
+      installed,
+      (_, _, _) => Ok(()),
+      _ => Ok(()),
     )
     is Err(CustodyLost),
   )
@@ -118,6 +122,9 @@ fn verify_request_cancellation_run_transfer(
       _ => Ok(()),
       (_, _, _) => Ok(()),
       () => true,
+      installed,
+      (_, _, _) => Ok(()),
+      _ => Ok(()),
     )
     is Ok((AlreadyTerminal, None)),
   )
@@ -131,6 +138,9 @@ fn verify_request_cancellation_run_transfer(
       _ => Ok(()),
       (_, _, _) => Ok(()),
       () => true,
+      installed,
+      (_, _, _) => Ok(()),
+      _ => Ok(()),
     )
     is Err(Observation("publication currentness lost")),
   )
@@ -149,6 +159,9 @@ fn verify_request_cancellation_run_transfer(
       _ => Ok(()),
       (_, _, _) => Ok(()),
       () => true,
+      installed,
+      (_, _, _) => Ok(()),
+      _ => Ok(()),
     )
   }
   let pending = plan(preparing_target, absence, _ => {
@@ -273,6 +286,9 @@ fn verify_request_cancellation_run_transfer(
       _ => Ok(()),
       (_, _, _) => Ok(()),
       allowed,
+      installed,
+      (_, _, _) => Ok(()),
+      _ => Ok(()),
     )
   }
   assert_true(

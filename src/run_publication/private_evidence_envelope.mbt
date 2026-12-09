@@ -37,14 +37,39 @@ pub fn private_evidence_plaintext_limit(record_limit : Int32) -> Int32 {
 }
 
 ///|
+/// The byte quote of a supported plaintext in the existing envelope.
+pub fn private_evidence_record_bytes(
+  plaintext : Int32,
+  extent~ : PrivateEvidenceExtent = EvidenceLeaf,
+) -> Int32? {
+  guard plaintext > 0 && plaintext <= extent.limit() else { return None }
+  Some(private_evidence_envelope_fixed + 4 * ((plaintext + 2) / 3))
+}
+
+///|
+pub(all) enum PrivateEvidenceExtent {
+  EvidenceLeaf
+  ModelInput
+}
+
+///|
+pub fn PrivateEvidenceExtent::limit(self : Self) -> Int32 {
+  match self {
+    EvidenceLeaf => 1048576
+    ModelInput => 3 * 1048576
+  }
+}
+
+///|
 /// This protocol preimage binds the role and identity. It issues no authority.
 pub fn private_evidence_aad(name : String, cid : String) -> Bytes? {
   if ![
       "effect_preview", "effect_capture", "effect_catalog", "credential_raw_observation",
-      "continuation_record", "checkpoint", "model_call_attempt", "model_attempt_accounting",
-      "model_attempt_outcome", "model_dispatch_authority", "model_slot_capture",
-      "model_invocation_evidence", "model_capture_bundle", "model_attachment_admission",
-      "model_raw_response",
+      "continuation_record", "checkpoint", "review_projection", "model_call_attempt",
+      "model_attempt_accounting", "model_attempt_outcome", "model_dispatch_authority",
+      "model_slot_capture", "model_invocation_evidence", "model_capture_bundle",
+      "model_attachment_admission", "model_raw_response", "captured_input", "source_evidence",
+      "observation_set", "run_invocation",
     ].contains(name) ||
     cid.length() != 71 ||
     !cid.has_prefix("sha256:") {
@@ -62,9 +87,12 @@ pub fn private_evidence_aad(name : String, cid : String) -> Bytes? {
 
 ///|
 /// Encode the checked extent of the physical nonce, ciphertext and tag.
-pub fn encode_private_evidence_envelope(encrypted : Bytes) -> Bytes? {
+pub fn encode_private_evidence_envelope(
+  encrypted : Bytes,
+  extent~ : PrivateEvidenceExtent = EvidenceLeaf,
+) -> Bytes? {
   let size = encrypted.length()
-  guard size > 28 && size <= 1048576 + 28 else { return None }
+  guard size > 28 && size <= extent.limit() + 28 else { return None }
   let nonce = @admitted.encode_canonical_base64(encrypted[0:12])
   let tag = @admitted.encode_canonical_base64(encrypted[size - 16:])
   let ciphertext = @admitted.encode_canonical_base64(encrypted[12:size - 16])
@@ -74,8 +102,13 @@ pub fn encode_private_evidence_envelope(encrypted : Bytes) -> Bytes? {
 ///|
 /// Decode the existing private envelope as nonce, ciphertext, then tag.
 /// The physical implementation must still authenticate it before any use.
-pub fn decode_private_evidence_envelope(envelope : Bytes) -> Bytes? {
-  guard envelope.length() <= 1398272 else { return None }
+pub fn decode_private_evidence_envelope(
+  envelope : Bytes,
+  extent~ : PrivateEvidenceExtent = EvidenceLeaf,
+) -> Bytes? {
+  let limit = extent.limit()
+  let max_wire = private_evidence_envelope_fixed + 4 * ((limit + 2) / 3)
+  guard envelope.length() <= max_wire else { return None }
   let wire = @utf8.decode(envelope) catch { _ => return None }
   let value = @moonjson.parse(wire) catch { _ => return None }
   guard value is Object(fields) &&
@@ -91,7 +124,7 @@ pub fn decode_private_evidence_envelope(envelope : Bytes) -> Bytes? {
     nonce_bytes.length() == 12 &&
     @admitted.decode_canonical_base64(tag[:], 16) is Some(tag_bytes) &&
     tag_bytes.length() == 16 &&
-    @admitted.decode_canonical_base64(ciphertext[:], 1048576)
+    @admitted.decode_canonical_base64(ciphertext[:], limit)
     is Some(cipher_bytes) &&
     cipher_bytes.length() > 0 else {
     return None

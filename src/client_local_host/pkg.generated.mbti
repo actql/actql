@@ -1041,6 +1041,8 @@ pub fn[I] issue_request_model_run_materials(ClientRequestPreparation[I], I, @run
 
 pub fn[I] issue_request_portable_model_run_metadata(ClientRequestPreparation[I], I, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple) -> Unit raise ClientRequestPortableModelMetadataIssue
 
+pub fn[I] issue_request_serialization_journal_materials(ClientRequestPreparation[I], I, ClientInstalledManagedSerializationPreparation, (String, Int32, Int32, Int32) -> Bool) -> Result[@run_publication_host.ClientCapturedTaskRunMaterials, @run_publication_host.ClientTaskRunMaterialsIssue]
+
 pub fn[I] issue_request_whole_file_run_materials(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, (String, Int32, Int32, Int32) -> Bool) -> Result[@run_publication_host.ClientCapturedTaskRunMaterials, @run_publication_host.ClientTaskRunMaterialsIssue]
 
 pub fn local_values_execution_failure_cleanup_pending(LocalValuesExecutionFailure) -> Bool
@@ -1277,6 +1279,10 @@ pub fn prepare_installed_mock_model_source_free_with_contracts(@run_publication_
 
 pub fn prepare_installed_node_captured_task_journal_materials(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCapturedTaskRunMaterials, () -> Bool) -> Result[@run_publication_host.ClientLocalNodeCapturedTaskFirstWriteMaterials, @run_publication_host.ClientJournalEncodingIssue]
 
+pub fn[I] prepare_installed_node_effect_explanation(ClientRequestPreparation[I], I, @run_publication_host.ClientEffectAllowedRun, @run_publication.PublicationContract, @run_publication_host.ClientEffectJournalMaterials) -> @run_publication_host.ClientEffectJournalMaterials raise ClientRequestProgramPlanIssue
+
+pub fn[E] prepare_installed_node_effect_first_write(ClientInstalledManagedRun, @run_publication_host.ClientEffectJournalMaterials, @run_publication_host.ClientSubmittedIntent, @run_publication_host.ClientLocalNodeValuesSubmission, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, @run_publication_host.ClientLocalNodeValuesPublicationBinding, Double, String, Int32, (@run_publication_host.ClientJournalPhysicalBodyTarget) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], (Int64, Int64) -> Bool, (Int32, Int32, Int32) -> Result[Unit, @run_publication_host.ClientJournalEncodingIssue], E) -> Result[(@run_publication_host.ClientLocalNodeValuesPendingStart, String, @run_publication_host.ClientJournalPhysicalWritePlan), @run_publication_host.ClientRunJournalAppendIssue[E]]
+
 pub fn prepare_installed_node_infer_journal_materials(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCapturedInferRunMaterials, () -> Bool) -> Result[@run_publication_host.ClientLocalNodeInferFirstWriteMaterials, @run_publication_host.ClientJournalEncodingIssue]
 
 pub fn prepare_installed_original_composed_keyed_host_input_left(ClientInstalledManagedRun, @run_publication_host.ClientModelReadScope, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientKeyedAcquisition, Array[@client_row_source_host.RowCapturedInput], @physical_strategy_host.CapturedEffectRunDAG, Int32, Int32) -> Result[@run_publication_host.ClientKeyedLeftRead?, @run_publication_host.ClientKeyedRequestIssue]
@@ -1375,7 +1381,7 @@ pub fn[I, T] prepare_request_default_source_computation_check(ClientRequestPrepa
 
 pub fn[I] prepare_request_effect_check_preparation(ClientRequestPreparation[I], I, @program_check.CheckEnvironment, @decode_core.Cursor?, Array[@pipeline_check_context.StageCapacityInput], @run_publication_host.ClientEffectComputationLimits, source_catalog? : @program_check.PreparedSourceCatalog?, source_preparation? : @stage_parameters.Source?) -> Result[ClientProgramCheckPreparation[I, Unit], ClientRequestPreparationIssue]
 
-pub fn[I, E] prepare_request_effect_journal_append(ClientRequestPreparation[I], I, @physical_resources.PreparationBodyBorrow[ClientInstalledEffectManagedPlan], @run_publication_host.ClientEffectRunMaterials, @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication_host.ClientLocalRunPolicyProfile, @run_publication.PublicationContract, String, String, Double, Int32, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], (@run_publication_host.ClientJournalPhysicalRow) -> Result[@run_publication_host.ClientRunJournalInspection, E], () -> Result[Unit, E], E, stage_wire? : ((Int64) -> Result[Unit, E], (String) -> Result[Unit, E])?, indexed_store? : Bool) -> Result[@run_publication_host.ClientEffectRunJournalAppend, @run_publication_host.ClientRunJournalAppendIssue[E]]
+pub fn[I, E] prepare_request_effect_journal_append(ClientRequestPreparation[I], I, @physical_resources.PreparationBodyBorrow[ClientInstalledEffectManagedPlan], @run_publication_host.ClientEffectJournalMaterials, @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication_host.ClientLocalRunPolicyProfile, @run_publication.PublicationContract, String, String, Double, Int32, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], (@run_publication_host.ClientJournalPhysicalRow) -> Result[@run_publication_host.ClientRunJournalInspection, E], () -> Result[Unit, E], E, stage_wire? : ((Int64) -> Result[Unit, E], (String) -> Result[Unit, E])?, indexed_store? : Bool, publication_store? : @run_publication_host.ClientLocalNodeValuesPublicationBinding?) -> Result[@run_publication_host.ClientEffectRunJournalAppend, @run_publication_host.ClientRunJournalAppendIssue[E]]
 
 pub fn[I] prepare_request_effect_keyed_original(ClientRequestPreparation[I], I, ClientInstalledEffectManagedPlan, @run_publication_host.ClientEffectCompilation, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientEffectKeyedPlanGraph, @run_publication_host.ClientKeyedAcquisition) -> Result[Unit, ClientInstalledManagedRunIssue]
 
@@ -1572,6 +1578,8 @@ pub fn[I] read_request_explanation_view(ClientRequestPreparation[I], I, String, 
 pub fn readmit_installed_relation_sample_profile_wires(ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, ClientLogicalObservation, String, String, String, String, String, String, String, Int32, Int32, Int32, Int32) -> Result[ClientCheckedRelationSampleProfile, InstalledRelationSampleProfileIssue]
 
 pub fn readmit_installed_task_continuation_relation(InstalledRestoredTaskRelation, InstalledRestoredTaskCut, String, () -> Bool) -> Result[Unit, InstalledTaskContinuationReadIssue]
+
+pub fn rebind_accepted_model_result_retention(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientLocalNodeValuesFirstWrite, String, Int32, Int32, Int32) -> Result[@run_publication.PublicationContract, ClientClosedValuesPreparationIssue]
 
 pub fn rebind_installed_effect_result_retention(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, @run_publication.PublicationContract, String, Int32, Int32, Int32) -> Result[@run_publication.PublicationContract, ClientEffectUnitPreparationIssue]
 
@@ -3096,6 +3104,8 @@ pub(all) enum LocalWholeUnitResultExportIssue {
 pub type QueryBindingForeignFailure
 
 // Type aliases
+pub type ClientCapturedTaskJournalVisit = (@run_publication_host.ClientRunCompilation, (@run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, (String, Int32, Int32, Int32) -> Bool) -> Result[@run_publication_host.ClientCapturedTaskRunMaterials, @run_publication_host.ClientTaskRunMaterialsIssue]) -> Bool
+
 pub type ClientInferOriginalInputRead = (@run_publication_host.ClientModelReadPreparation, @run_publication_host.ClientModelReadConsumer, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @ref.Ref[(Int64, Int64)])
 
 // Traits

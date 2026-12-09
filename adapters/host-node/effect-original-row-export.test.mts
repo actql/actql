@@ -34,6 +34,7 @@ function fixture() {
     clientProgramEffectInputExportLogicalCid: () => 'logical',
     clientProgramEffectInputExportSchemaCid: () => 'schema',
     clientProgramEffectInputExportRowCount: () => 1,
+    clientProgramEffectInputExportExtent: () => runtimePair('sha256:bb41eeeedb7789a3482cc74a1ac8d84effb2a508b753948130e3958c39004120', 10),
     clientProgramEffectInputExportReleaseReceipt() { calls.push('receipt-release'); },
     clientProgramEffectInputExportCancel() { calls.push('cancel'); },
     clientProgramEffectInputExportCancelPreparation() { calls.push('cancel-preparation'); },
@@ -56,6 +57,24 @@ test('original Effect row exporter captures runtime callbacks and delivers its e
     }, onChunk: chunk => { chunks.push(chunk); }});
   assert.deepEqual(rows, [[0, f.original, f.exported]]);
   assert.equal(chunks.join(''), '[{"id":1}]'); assert.equal(result.rowCount, 1);
+  assert.equal(result.physicalCid, 'sha256:bb41eeeedb7789a3482cc74a1ac8d84effb2a508b753948130e3958c39004120');
+  assert.equal(result.physicalBytes, 10);
+  assert.deepEqual(f.calls, ['start', 'next', 'retire', 'next', 'finish', 'receipt-release', 'cancel']);
+});
+
+test('the original export remains available until its accepted Source loan is returned', async () => {
+  const f = fixture();
+  let loan: Parameters<NonNullable<ExportOptions['retainExport']>>[0] | undefined;
+  let receipt: unknown;
+  await exportPinnedEffectLocalResult({...f.options,
+    onOriginalRow() {}, onChunk() {},
+    onReceipt(_input, originalReceipt) {receipt = originalReceipt;},
+    retainExport(original) {loan = original;}});
+  assert(loan);
+  assert.equal(loan.receipt, receipt);
+  assert.deepEqual(f.calls, ['start', 'next', 'retire', 'next', 'finish']);
+  loan.release();
+  loan.release();
   assert.deepEqual(f.calls, ['start', 'next', 'retire', 'next', 'finish', 'receipt-release', 'cancel']);
 });
 

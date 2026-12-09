@@ -161,6 +161,7 @@ pub fn[Evidence, Cause] prepare_client_saved_result_read(
       plan: {
         guards: FixedArray::from_array(guards),
         mutations: saved_result_mutations(rows),
+        exact_replacement: None,
       },
     }),
   )

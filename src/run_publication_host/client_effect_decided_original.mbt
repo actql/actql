@@ -18,8 +18,7 @@ pub fn[E] observe_client_decided_effect_checkpoint(
     run.definition,
   )
   let request = run.request
-  guard (if completed { row.revision >= 9L } else { row.revision == 4L }) &&
-    row.key == client_request_scope_cid(request) &&
+  guard row.key == client_request_scope_cid(request) &&
     client_request_authority_scope_cid(request) == authority_scope_cid &&
     @publication.run_definition_namespace(run.definition) == Some(namespace_id) &&
     run.publication_binding == Some(store_binding) &&
@@ -103,24 +102,30 @@ pub fn[E] observe_client_decided_effect_checkpoint(
   let original = client_saved_submission_record(saved)
   guard materials.intent_cid == client_submitted_intent_cid(original.intent) &&
     materials.submission_reference ==
-    client_submission_reference_record_wire(original.reference) &&
-    client_checkpoint_locator_body(request, checkpoint.artifact) is Ok(expected) else {
+    client_submission_reference_record_wire(original.reference) else {
     return Err(custody_lost)
   }
   let locator_key = client_checkpoint_locator_key(
     authority_scope_cid,
     checkpoint.artifact.checkpoint.checkpoint_id,
   )
-  match read_journal("client_checkpoint_id_index", locator_key) {
+  let waiting_revision = match
+    read_journal("client_checkpoint_id_index", locator_key) {
     Err(issue) => return Err(issue)
-    Ok(Some(locator)) if locator.key == locator_key &&
-      locator.revision == 0L &&
-      locator.body == expected => ()
+    Ok(Some(original)) if decode_client_checkpoint_locator(original)
+      is Ok(locator) &&
+      locator.matches_active(
+        original.body,
+        request,
+        checkpoint.artifact,
+        row.revision,
+      ) => locator.waiting_revision
     _ => return Err(custody_lost)
   }
+  let revisions_since_waiting = row.revision - waiting_revision
   let custody = if completed {
     confirm_client_completed_file_effect(
-      row, run, checkpoint, read_journal, fund, custody_lost,
+      revisions_since_waiting, run, checkpoint, read_journal, fund, custody_lost,
     ).bind(_ => {
       observe_client_effect_completion_index(
         namespace_id,
@@ -135,7 +140,10 @@ pub fn[E] observe_client_decided_effect_checkpoint(
       )
     })
   } else {
-    confirm_client_empty_effect_ledger_witness(
+    if revisions_since_waiting != 1L {
+      return Err(custody_lost)
+    }
+    confirm_client_unsent_effect_ledger_witness(
       request,
       run.definition,
       checkpoint,

@@ -99,13 +99,25 @@ pub fn prepare_client_local_node_values_admission(
       }
     (None, Some(content)) =>
       infer_materials is None &&
-      captured_task_materials is None &&
-      client_request_input_cid(request) == source_free_caller_input_intent_cid() &&
-      client_compiled_local_source_free(compiled) &&
-      @strategy.graph_source_free_inputs_complete(compiled.owner.graph) &&
       compiled.compilation is Tasks(tasks) &&
       tasks.serialization is Some(selected) &&
-      physical_equal(selected, content)
+      physical_equal(selected, content) &&
+      (if @strategy.graph_source_free_inputs_complete(compiled.owner.graph) {
+        captured_task_materials is None &&
+        client_compiled_local_source_free(compiled) &&
+        client_request_input_cid(request) ==
+        source_free_caller_input_intent_cid()
+      } else {
+        prepared_client_acquisition_count(compiled.owner) > 0 &&
+        !prepared_client_uses_graph_carrier(compiled.owner) &&
+        !@strategy.graph_program_has_effects(compiled.owner.graph) &&
+        tasks.infers.is_empty() &&
+        captured_task_materials is Some(material) &&
+        physical_equal(material.request, request) &&
+        physical_equal(material.compiled, compiled) &&
+        physical_equal(material.definition, definition) &&
+        captured_task_input_matches_submission(request, intent)
+      })
     _ => false
   }
   if !matches_materials ||

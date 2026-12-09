@@ -1,5 +1,6 @@
 import {checked} from '../host-common/runtime-result.mjs';
-import {releaseCompletedRunPreparedPayloads, storeCompletedRunResultSet} from '../host-common/completed-run-publication.mjs';
+import {releaseCompletedRunPreparedPayloads, returnCompletedEffectCaptureLoans, storeCompletedRunResultSet}
+  from '../host-common/completed-run-publication.mjs';
 import {prepareInstalledEffectResultProgress} from './effect-result-work.mjs';
 import {releaseInstalledRowCapture} from './installed-row-capture-cleanup.mjs';
 
@@ -9,6 +10,7 @@ import type {createInstalledRowEffectPhysicalRoute} from './installed-row-effect
 
 type ResultsInput = Parameters<typeof storeCompletedRunResultSet>[0];
 type StoredResults = NonNullable<Awaited<ReturnType<typeof storeCompletedRunResultSet>>>;
+export type EffectResultRetention = (results: ResultsInput, publication: unknown) => Promise<StoredResults>;
 type ReleaseOptions = Parameters<typeof releaseInstalledRowCapture>[0];
 type CaptureChildren = NonNullable<ReleaseOptions['children']>;
 type Release = NonNullable<ReleaseOptions['releaseInputs']>;
@@ -35,10 +37,15 @@ type CaptureFacts<Control, Plan> = Readonly<{
   signal?: AbortSignal; targetReads?: RouteOptions['targetReads']; contentOwner?: unknown;
   publicationPlan?: Plan; plan?: Plan; previewContext?: PreviewContext; unit?: EffectUnit;
   managedEffect?: Managed; updateTargetSelections?: Selection;
+  retainEffectResults?: EffectResultRetention;
+  retainEffectSource?: ActualStage['retainEffectSource'];
+  retainEffectDependency?: ActualStage['retainEffectDependency'];
+  retainEffectCapture?: ActualStage['retainEffectCapture'];
 }>;
 type StageInputs<Member, Control, Plan> =
   Pick<CaptureFacts<Control, Plan>, 'control' | 'store' | 'execution' | 'checkedHost' | 'prepared' | 'identity'
-    | 'signal' | 'targetReads' | 'contentOwner' | 'managedEffect' | 'updateTargetSelections'> & Readonly<{
+    | 'signal' | 'targetReads' | 'contentOwner' | 'managedEffect' | 'updateTargetSelections' | 'retainEffectSource'
+    | 'retainEffectDependency' | 'retainEffectCapture'> & Readonly<{
   plan: Plan; previewContext: PreviewContext; unit: EffectUnit; members: readonly Member[];
   runInvocationCid: string; dispatches: readonly string[]; requestScope: unknown; storedResults: StoredResults;
   assertCurrent?: RouteOptions['assertCurrent'];
@@ -100,11 +107,14 @@ export function createInstalledRowEffectCaptureEntry<Member, Control extends Res
       identity);
     const resultProgress = facts.managedEffect === undefined ? undefined
       : prepareInstalledEffectResultProgress(facts.managedEffect, checkedHost);
-    const storedResults = await storeCompletedRunResultSet({execution,
+    const results = {execution,
       store, control, runDefinition: plan.runDefinition,
       invocation: plan.invocation, results: plan.results,
       outputLimits: plan.outputLimits, contractLimits: plan.contractLimits,
-      signal, resultProgress}) as StoredResults;
+      signal, resultProgress};
+    const storedResults = facts.retainEffectResults === undefined
+      ? await storeCompletedRunResultSet(results) as StoredResults
+      : await facts.retainEffectResults(results, plan);
     let sourceSet: SourceSet | undefined;
     let releaseInputs: Release | undefined;
     let requestChildren: CaptureChildren | undefined, finishCapture: (() => void) | undefined;
@@ -113,7 +123,10 @@ export function createInstalledRowEffectCaptureEntry<Member, Control extends Res
         return await captureStage({control, store, execution, checkedHost,
           prepared, identity, plan, previewContext, unit, members,
           runInvocationCid, dispatches, requestScope, storedResults, signal,
-          targetReads, contentOwner, managedEffect: facts.managedEffect, updateTargetSelections, assertCurrent, own: value => { sourceSet = value; },
+          targetReads, contentOwner, managedEffect: facts.managedEffect, updateTargetSelections, assertCurrent,
+          retainEffectSource: facts.retainEffectSource, retainEffectDependency: facts.retainEffectDependency,
+          retainEffectCapture: facts.retainEffectCapture,
+          own: value => { sourceSet = value; },
           ownChildren: value => { requestChildren = value; },
           ownInputs: (release, finish) => { releaseInputs = release; finishCapture = finish; }});
       } finally { finishCapture?.(); }
@@ -121,7 +134,11 @@ export function createInstalledRowEffectCaptureEntry<Member, Control extends Res
       await releaseInstalledRowCapture({payloads: sourceSet?.payloads,
         children: requestChildren,
         // This owner's false means already released, not pending cleanup.
-        releaseResults: async () => { await releaseCompletedRunPreparedPayloads(storedResults, control); },
+        releaseResults: async () => {
+          const release = facts.retainEffectCapture === undefined
+            ? releaseCompletedRunPreparedPayloads : returnCompletedEffectCaptureLoans;
+          await release(storedResults, control);
+        },
         releaseInputs, control}, error);
     }
   }

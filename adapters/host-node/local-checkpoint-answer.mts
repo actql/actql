@@ -68,17 +68,24 @@ type SigningJournal = Readonly<{
   localSigningRecord(key: string): string | undefined;
   transitionLocalSigningRecord(key: string, previous: string | undefined, nextWire: string): string;
 }>;
-type AnswerOptions = Readonly<{
+type SigningRequest = Readonly<{
+  principalId: string; summary: Summary; signingResource?: string; signal?: AbortSignal;
+}>;
+type WithSigningOriginal = (request: SigningRequest, consume: (
+  context: SigningContext, journal: SigningJournal, original: Borrowed,
+) => Promise<Answer>) => Promise<Answer>;
+type SigningOptions = Readonly<{
   moon: Runtime;
-  checkpoints: Readonly<{journal: SigningJournal; localSigningContext(input: Readonly<{
-    principalId: string; summary: Summary; signingResource?: string; signal?: AbortSignal;
-  }>): SigningContext | PromiseLike<SigningContext>}>;
   mockAccount: MockAccount; store: Store;
   authorityScopeCid: string; principalId: string; metadata: ReturnType<typeof createLocalSigningMetadata>;
   assertCurrent(): unknown;
-  loadRunOriginal: LoadOriginal;
   now?: () => number;
 }>;
+type InstalledSigningOptions = SigningOptions & Readonly<{
+  checkpoints: Readonly<{journal: SigningJournal; localSigningContext(input: SigningRequest): SigningContext | PromiseLike<SigningContext>}>;
+  loadRunOriginal: LoadOriginal;
+}>;
+type AnswerOptions = InstalledSigningOptions | (SigningOptions & Readonly<{withSigningOriginal: WithSigningOriginal}>);
 type Proof = Readonly<{state: 'claimed'; preimage: string; grantWire: string; grantCid: string; useWire: unknown; useCid: unknown}> |
   Readonly<{state: 'saved'; preimage: string; grantWire: string; grantCid: string; useWire: unknown; useCid: unknown; signature: string}>;
 type Answer = Readonly<{checkpointCid: string; resolutionWire: string; approvalEvidenceWire: string}>;
@@ -156,25 +163,39 @@ export function createLocalSigningOriginalReader<Managed, Original, Runtime,
   };
 }
 
-export function createLocalCheckpointAnswer({moon, checkpoints, mockAccount, store,
-  authorityScopeCid, principalId, metadata, assertCurrent, loadRunOriginal, now = Date.now}: AnswerOptions) {
+function installOriginalSigningRead({checkpoints, assertCurrent, loadRunOriginal}: InstalledSigningOptions): WithSigningOriginal {
+  const contextOriginal = checkpoints.localSigningContext;
+  const journal = checkpoints.journal, read = journal.localSigningRecord;
+  const transition = journal.transitionLocalSigningRecord;
+  if (![contextOriginal, read, transition, loadRunOriginal].every(value => typeof value === 'function')) {
+    fail('CheckpointSignerUnavailable');
+  }
+  const retained: SigningJournal = {
+    localSigningRecord: key => Reflect.apply(read, journal, [key]),
+    transitionLocalSigningRecord: (key, previous, next) => Reflect.apply(transition, journal, [key, previous, next]),
+  };
+  return async (request, consume) => {
+    const context = await Reflect.apply(contextOriginal, checkpoints, [request]);
+    assertCurrent(); context.assertCurrent();
+    return loadRunOriginal(context.view, request.signal,
+      original => consume(context, retained, original));
+  };
+}
+
+export function createLocalCheckpointAnswer(options: AnswerOptions) {
+  const {moon, mockAccount, store, authorityScopeCid, principalId, metadata, assertCurrent, now = Date.now} = options;
   const methods = Object.fromEntries(names.map(name => [name, moon[name]]));
   if (names.some(name => typeof methods[name] !== 'function')) fail('CheckpointSignerUnavailable');
   const call = <Name extends keyof ProofRuntime,>(name: Name, ...args: Parameters<ProofRuntime[Name]>) =>
     Reflect.apply(methods[name] as (...args: unknown[]) => unknown, moon, args) as ReturnType<ProofRuntime[Name]>;
   const signingOriginal = mockAccount.signingOriginal, keyCurrent = mockAccount.assertSigningCurrent;
   const signingResource = mockAccount.reviewer?.resource;
-  const contextOriginal = checkpoints.localSigningContext;
-  const journal = checkpoints.journal, read = journal.localSigningRecord;
-  const transition = journal.transitionLocalSigningRecord;
-  if (![signingOriginal, keyCurrent, contextOriginal, read, transition, assertCurrent,
-    loadRunOriginal, now].every(value => typeof value === 'function') || metadata === undefined) {
+  const withOriginal = 'withSigningOriginal' in options ? options.withSigningOriginal : installOriginalSigningRead(options);
+  if (![signingOriginal, keyCurrent, assertCurrent, withOriginal, now].every(value => typeof value === 'function') ||
+      metadata === undefined) {
     fail('CheckpointSignerUnavailable');
   }
   const flights = new Map<string, Promise<Answer>>();
-  const readRecord = (key: string) => Reflect.apply(read, journal, [key]);
-  const move = (key: string, previous: string | undefined, next: Record) => Reflect.apply(transition, journal,
-    [key, previous, canonicalJson(next)]);
 
   async function answer(summary: CheckpointSummary, decision: Decision, signal?: AbortSignal) {
     if (!['approved', 'rejected'].includes(decision) || !cid(summary?.checkpointCid)) {
@@ -183,14 +204,15 @@ export function createLocalCheckpointAnswer({moon, checkpoints, mockAccount, sto
     // Signing context checks the owned effect_set checkpoint before its Run subject is read.
     const selected = own(summary) as Summary;
     assertCurrent(); signal?.throwIfAborted();
-    const context = await Reflect.apply(contextOriginal, checkpoints,
-      [{principalId, summary: selected, signingResource, signal}]);
-    assertCurrent(); context.assertCurrent();
     let consuming = false, active = true;
     try {
-      const result = await loadRunOriginal(context.view, signal, async (original: Borrowed | undefined) => {
+      const result = await withOriginal({principalId, summary: selected, signingResource, signal},
+          async (context, journal, original: Borrowed | undefined) => {
         if (!active || consuming) fail('LocalSigningOriginalConflict');
         consuming = true;
+        const readRecord = (key: string) => journal.localSigningRecord(key);
+        const move = (key: string, previous: string | undefined, next: Record) =>
+          journal.transitionLocalSigningRecord(key, previous, canonicalJson(next));
         try {
           assertCurrent(); context.assertCurrent(); original!.assertCurrent();
           const operation = hash({checkpoint_cid: selected.checkpointCid, purpose: 'reviewer_proof'});

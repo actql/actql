@@ -8,13 +8,16 @@ pub(all) enum ClientEffectWaitingStepIssue {
 }
 
 ///|
-/// The compare/exchange of the claimed Run and the two insert-only companions
-/// must share the caller's original transaction. These bytes claim no COMMIT.
+/// The compare/exchange of the claimed Run and its companions belongs to
+/// the caller's original transaction. These bytes claim no COMMIT.
 pub struct ClientEffectWaitingStep {
   before : ClientJournalPhysicalRow
   body : Bytes
   witness : ClientJournalPhysicalRow
   locator : ClientJournalPhysicalRow
+  pending : ClientJournalPhysicalMutation
+  prepared : Array[@effect.EffectLedgerEntry]
+  receipt : (String, String, @checkpoint.RunStateView)
 }
 
 ///|
@@ -49,9 +52,100 @@ pub fn prepare_client_effect_waiting_step(
     physical_equal(persisted.artifact, original_checkpoint) &&
     physical_equal(original, claim.original) &&
     materials.request is Some(request) &&
-    confirm_client_effect_first_start_step(claim, before) else {
+    confirm_client_effect_first_start_step(claim, before) &&
+    @publication.run_definition_namespace(materials.run_definition) ==
+    Some(store.0) &&
+    client_publication_store_binding_body(store.0, store.1, store.2, store.3)
+    is Ok(binding) else {
     return Err(ForeignOriginal)
   }
+  let resume_binding : @checkpoint.ResumeBinding = {
+    authorization_context_cid: client_request_authority_scope_cid(request),
+    environment_binding_cid: prepared_client_effect_computation_environment_cid(
+      materials.prepared,
+    ),
+  }
+  prepare_claimed_effect_waiting(
+    request,
+    materials,
+    before,
+    original_checkpoint,
+    binding,
+    resume_binding,
+    updated_at,
+    None,
+    [],
+    before_decode,
+    before_checkpoint,
+    before_encode,
+  )
+}
+
+///|
+/// Use the exact successor and materials the original physical start already
+/// constructed. The returned Write compares that successor before mutation.
+pub fn ClientLocalNodeValuesStartStep::prepare_effect_waiting(
+  self : Self,
+  checkpoint : @checkpoint.SealedCheckpoint,
+  resume_binding : @checkpoint.ResumeBinding,
+  updated_at : String,
+  effect_authorization~ : ClientEffectCheckpointAuthorization? = None,
+  claims~ : FixedArray[ClientEffectDispatchClaim] = [],
+  before_decode~ : ((ClientRunJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ])? = None,
+  before_checkpoint~ : (() -> Bool)? = None,
+  before_encode~ : ((Int32, Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ])? = None,
+) -> Result[ClientEffectWaitingStep, ClientEffectWaitingStepIssue] {
+  guard self.physical && self.pending.companion is Effect(materials) else {
+    return Err(ForeignOriginal)
+  }
+  let row : ClientJournalPhysicalRow = {
+    key: self.before.key,
+    revision: self.before.revision + 1L,
+    body: self.body,
+  }
+  prepare_claimed_effect_waiting(
+    self.pending.request,
+    materials,
+    row,
+    checkpoint,
+    self.pending.publication.body,
+    resume_binding,
+    updated_at,
+    effect_authorization,
+    claims,
+    before_decode,
+    before_checkpoint,
+    before_encode,
+  )
+}
+
+///|
+fn prepare_claimed_effect_waiting(
+  request : ClientRequestIdentity,
+  materials : ClientEffectRunMaterials,
+  before : ClientJournalPhysicalRow,
+  original_checkpoint : @checkpoint.SealedCheckpoint,
+  binding : String,
+  resume_binding : @checkpoint.ResumeBinding,
+  updated_at : String,
+  effect_authorization : ClientEffectCheckpointAuthorization?,
+  claims : FixedArray[ClientEffectDispatchClaim],
+  before_decode : ((ClientRunJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ])?,
+  before_checkpoint : (() -> Bool)?,
+  before_encode : ((Int32, Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ])?,
+) -> Result[ClientEffectWaitingStep, ClientEffectWaitingStepIssue] {
   let definition = materials.run_definition
   let (run, policy, observation) = match
     decode_client_run_journal_row_with_retained_identity(
@@ -68,16 +162,24 @@ pub fn prepare_client_effect_waiting_step(
     run.physical_start_claimed &&
     !run.cancellation_requested() &&
     run.checkpoint is None &&
-    run.publication_binding is None &&
     run.effect_material_originals is Some(_) &&
-    @publication.run_definition_namespace(definition) == Some(store.0) else {
+    (
+      run.publication_binding is None ||
+      run.publication_binding == Some(binding)
+    ) else {
     return Err(ForeignOriginal)
+  }
+  let requirements = [@checkpoint.EffectScopeApproved]
+  if effect_authorization is Some(gate) &&
+    gate.requested_claims.contains(@checkpoint.PartialApplicationAccepted) {
+    requirements.push(@checkpoint.PartialApplicationAccepted)
   }
   match
     validate_client_effect_review_checkpoint_subject(
       materials.allowed,
       definition,
       original_checkpoint,
+      requirements~,
     ) {
     Ok(_) => ()
     Err(issue) => return Err(Checkpoint(issue))
@@ -94,28 +196,31 @@ pub fn prepare_client_effect_waiting_step(
   if before_checkpoint is Some(fund) && !fund() {
     return Err(Encoding(CapacityExceeded))
   }
+  let (entries, ledger_bytes) = match
+    prepare_waiting_effect_entries(
+      before.key,
+      original_checkpoint.checkpoint.required_artifact_cid,
+      claims,
+      before_encode,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let companion = !entries.is_empty()
   let (checkpoint, checkpoint_wire) = match
-    prepare_client_waiting_checkpoint_record(
+    stage_client_waiting_checkpoint_record(
       definition,
-      persisted,
+      original_checkpoint,
       declared_results,
       [],
-      {
-        authorization_context_cid: client_request_authority_scope_cid(request),
-        environment_binding_cid: prepared_client_effect_computation_environment_cid(
-          prepared,
-        ),
-      },
+      resume_binding,
       updated_at,
       { max_wire_bytes: 65536, max_nodes: 128, max_depth: 16, },
+      effect_authorization~,
+      effect_ledger=entries,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Waiting(issue))
-  }
-  let binding = match
-    client_publication_store_binding_body(store.0, store.1, store.2, store.3) {
-    Ok(binding) => binding
-    Err(_) => return Err(ForeignOriginal)
   }
   let body = match
     client_run_journal_row_body(
@@ -126,34 +231,165 @@ pub fn prepare_client_effect_waiting_step(
       },
       local_run_policy_originals=policy,
       run_observation_originals=observation,
-      measure_construction=before_encode is Some(_),
+      checkpoint_companion=companion,
+      measure_construction=companion || before_encode is Some(_),
       before_construction=before_encode.map(fund => {
         (bytes, nodes, depth) => {
-          fund(bytes, nodes, depth, checkpoint_wire.length())
+          fund(bytes, nodes, depth, checkpoint_wire.length() + ledger_bytes)
         }
       }),
     ) {
+    Ok(value) if companion && value.length() > CLIENT_RUN_JOURNAL_BODY_BYTES =>
+      return Err(Encoding(CapacityExceeded))
     Ok(value) => value
     Err(issue) => return Err(Encoding(issue))
   }
   guard client_effect_ledger_base_witness(request, definition, checkpoint)
     is Some(witness) &&
-    client_checkpoint_locator_body(request, original_checkpoint) is Ok(locator) else {
+    client_waiting_checkpoint_indexes(
+      request,
+      definition,
+      original_checkpoint,
+      before.revision + 1L,
+      updated_at,
+    )
+    is Ok((locator, pending)) else {
     return Err(ForeignOriginal)
   }
   Ok({
     before,
     body,
     witness: { key: before.key, revision: 0L, body: witness, },
-    locator: {
-      key: client_checkpoint_locator_key(
-        client_request_authority_scope_cid(request),
-        original_checkpoint.checkpoint.checkpoint_id,
-      ),
-      revision: 0L,
-      body: locator,
-    },
+    locator,
+    pending,
+    prepared: entries,
+    receipt: (
+      original_checkpoint.checkpoint_cid,
+      original_checkpoint.checkpoint.checkpoint_id,
+      checkpoint.state,
+    ),
   })
+}
+
+///|
+fn prepare_waiting_effect_entries(
+  scope : String,
+  preview : String,
+  claims : FixedArray[ClientEffectDispatchClaim],
+  fund : ((Int32, Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ])?,
+) -> Result[
+  (Array[@effect.EffectLedgerEntry], Int32),
+  ClientEffectWaitingStepIssue,
+] {
+  if claims.is_empty() {
+    return Ok(([], 0))
+  }
+  if claims.length() > CLIENT_EFFECT_DISPATCH_RUN_ROWS {
+    return Err(Encoding(CapacityExceeded))
+  }
+  let locators : Set[String] = Set([])
+  let keys : Set[String] = Set([])
+  let limits = client_effect_ledger_wire_limits()
+  let mut bytes = 0
+  let mut nodes = 0
+  let mut depth = 0
+  for claim in claims {
+    guard claim.belongs_to(scope, preview) &&
+      !locators.contains(claim.locator.cid) &&
+      !keys.contains(claim.key.cid) else {
+      return Err(ForeignOriginal)
+    }
+    locators.insert(claim.locator.cid)
+    keys.insert(claim.key.cid)
+    guard @effect.measure_prepared_effect_ledger_entry(
+        claim.basis,
+        limits.max_wire_bytes,
+        limits.max_nodes,
+        limits.max_depth,
+      )
+      is Ok((extent, count, nesting)) else {
+      return Err(Encoding(CapacityExceeded))
+    }
+    // The physical key joins the Run, Checkpoint and entry CIDs.
+    bytes += extent + 3 * 71 + 2
+    nodes += count
+    depth = Int32::max(depth, nesting)
+  }
+  if fund is Some(quote) && quote(bytes, nodes, depth, 0) is Err(issue) {
+    return Err(Encoding(issue))
+  }
+  let entries = Array(capacity=claims.length())
+  for claim in claims {
+    guard @effect.issue_prepared_effect_ledger_entry(
+        claim.basis,
+        limits.max_wire_bytes,
+        limits.max_nodes,
+        limits.max_depth,
+      )
+      is Ok(entry) else {
+      return Err(ForeignOriginal)
+    }
+    entries.push(entry)
+  }
+  Ok((entries, bytes))
+}
+
+///|
+/// Project the original waiting view. The caller releases it after commit.
+pub fn ClientEffectWaitingStep::receipt(
+  self : Self,
+) -> (String, String, @checkpoint.RunStateView) {
+  self.receipt
+}
+
+///|
+/// Stage the waiting Run, its Ledger witness, and both Checkpoint indexes in
+/// the original physical Write.
+pub fn ClientEffectWaitingStep::write_plan(
+  self : Self,
+) -> ClientJournalPhysicalWritePlan {
+  let run : ClientJournalPhysicalKey = {
+    namespace_name: "client_runs",
+    key: self.before.key,
+  }
+  let mutations : Array[ClientJournalPhysicalMutation] = [
+    {
+      target: run,
+      expected_revision: Some(self.before.revision),
+      body: self.body,
+    },
+    {
+      target: {
+        namespace_name: "client_effect_custody",
+        key: self.witness.key,
+      },
+      expected_revision: None,
+      body: self.witness.body,
+    },
+    {
+      target: {
+        namespace_name: "client_checkpoint_id_index",
+        key: self.locator.key,
+      },
+      expected_revision: None,
+      body: self.locator.body,
+    },
+    self.pending,
+  ]
+  let (checkpoint, _, _) = self.receipt
+  for entry in self.prepared {
+    mutations.push(
+      client_effect_ledger_entry_mutation(run.key, checkpoint, entry),
+    )
+  }
+  {
+    guards: [{ namespace_name: run.namespace_name, row: self.before, }],
+    exact_replacement: None,
+    mutations: FixedArray::from_array(mutations),
+  }
 }
 
 ///|

@@ -33,6 +33,9 @@ const CLIENT_LOCAL_JOURNAL_CUSTODY_VERSION : String = "actql-native-local-journa
 pub const CLIENT_CAPTURED_CONTENT_NAMESPACE : String = "captured_content"
 
 ///|
+const CLIENT_EFFECT_RUN_EXPLANATION_NAMESPACE : String = "client_effect_run_explanation"
+
+///|
 const CLIENT_LOCAL_SETTINGS_NAMESPACE : String = "client_local_settings"
 
 ///|

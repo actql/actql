@@ -3,7 +3,7 @@
 /// `{"ok":false,"issue":"stable-code","detail":"diagnostic"}`.
 /// The adapter never decides semantics.
 fn limits() -> @checkpoint.WireLimits {
-  { max_wire_bytes: 1048576, max_nodes: 65536, max_depth: 64, }
+  @checkpoint.installed_checkpoint_wire_limits()
 }
 
 ///|

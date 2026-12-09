@@ -30,11 +30,6 @@ extern "js" fn node_manifest_observe(
   #|}
 
 ///|
-extern "js" fn node_manifest_write_rows(
-  rows : @node_journal.WriteRows,
-) -> @node_journal.ReadRows = "(rows) => rows"
-
-///|
 fn node_manifest_match_exact(
   rows : @node_journal.ReadRows,
   exact : FixedArray[@publication_host.ClientJournalPhysicalExactRow],
@@ -101,7 +96,7 @@ fn write_node_manifest_use(
           node_description_issue(DescriptionUnavailable),
         )
       }
-      let read = node_manifest_write_rows(rows)
+      let read = delivery_read_loan(rows)
       let result = plan.stage(
         target => {
           let (kind, key) = match target {
@@ -243,7 +238,7 @@ pub fn client_read_node_values_sdk_result_description(
         }
         match
           client_write_node_publication_clock(
-            node_publication_journal_loan(node_manifest_write_rows(rows)),
+            rows.record_reader(),
             rows.record_writer(),
             clock,
             now,

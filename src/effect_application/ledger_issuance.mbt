@@ -188,18 +188,45 @@ pub fn issue_prepared_effect_ledger_entry(
   max_depth : Int32,
 ) -> Result[EffectLedgerEntry, EffectLedgerIssue] {
   issue_ledger_draft(
-    {
-      basis,
-      state: Prepared,
-      fence: 1L,
-      attempt_sequence: 0L,
-      prior_entry_cid: None,
-      outcome_receipt_cid: None,
-    },
+    prepared_effect_ledger_draft(basis),
     max_wire_bytes,
     max_nodes,
     max_depth,
   )
+}
+
+///|
+fn prepared_effect_ledger_draft(basis : EffectLedgerBasis) -> EffectLedgerDraft {
+  {
+    basis,
+    state: Prepared,
+    fence: 1L,
+    attempt_sequence: 0L,
+    prior_entry_cid: None,
+    outcome_receipt_cid: None,
+  }
+}
+
+///|
+/// Quote the emitted entry before retaining a cohort of Prepared rows. The
+/// admitted dispatch CID has the same encoded width as the entry's own CID.
+pub fn measure_prepared_effect_ledger_entry(
+  basis : EffectLedgerBasis,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[(Int32, Int32, Int32), EffectLedgerIssue] {
+  try {
+    let writer = @encode.measuring_writer(max_wire_bytes, max_nodes, max_depth)
+    emit_ledger_draft(
+      prepared_effect_ledger_draft(basis),
+      Some(basis.dispatch_key_cid),
+      writer,
+    )
+    Ok(@encode.finish_measurement_usage(writer))
+  } catch {
+    _ => Err(Encoding)
+  }
 }
 
 ///|

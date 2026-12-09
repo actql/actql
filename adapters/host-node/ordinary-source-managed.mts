@@ -105,6 +105,8 @@ type CompileContentGraph = (parent: unknown, receipt: object, graph: unknown, ad
 type PlanConstructor = (parent: unknown, receipt: object) => unknown;
 type InvocationConstructor = (artifact: unknown) => unknown;
 type CapturePlanConstructor = (invocation?: unknown) => unknown;
+export type CapturedTaskJournalVisit = (compilation: object, issue: (compiled: object, definition: object,
+  fund: (purpose: string, bytes: number, nodes: number, depth: number) => boolean) => unknown) => boolean;
 type RetainedContentPreparation = NonNullable<OrdinarySourceRequestState['contentPreparation']> & {
   prepared: object; retired: boolean; inputHolder?: unknown;
 };
@@ -171,6 +173,8 @@ type RequestRunRuntime = Readonly<{
   clientProgramReservePublication(run: unknown, prepared: object): unknown;
   clientProgramInstalledManagedRunCompilationOriginal(run: unknown, prepared: object): unknown;
   clientProgramPrepareRequestCaptureModuleBody?(parent: unknown, receipt: object, plan: unknown, invocation?: unknown): unknown;
+  clientProgramWithCapturedTaskJournalMaterials?(parent: unknown, receipt: object, identity: unknown,
+    visit: CapturedTaskJournalVisit): unknown;
   clientProgramAdoptRequestCapturePreparation?(parent: unknown, identity: unknown): unknown;
   clientProgramAdoptRequestProgramPreparation?(parent: unknown, identity: unknown): unknown;
   clientProgramPrepareRequestModelsReadScopesWithPlannedQuantities?: ModelScopePreparation;
@@ -202,7 +206,8 @@ type RetainedEffectMaterials = Readonly<{
 }>;
 type EffectMaterialWire = Readonly<{wire: string}>;
 type EffectMaterialMethod = 'clientProgramIssueRequestEffectPreparedOriginal' |
-  'clientProgramIssueRequestEffectRunMaterials' | 'clientProgramAdmitRequestEffectRunMaterialsWithCompilation';
+  'clientProgramIssueRequestEffectRunMaterials' | 'clientProgramIssueRequestEffectJournalMaterials' |
+  'clientProgramAdmitRequestEffectRunMaterialsWithCompilation';
 type EffectScopePreparation = (parent: unknown, receipt: object, plan: object,
   ...quantities: [] | [tokens: bigint, costUnits: bigint, durationMs: bigint]) => unknown;
 type EffectBorrowMethods = NonNullable<OrdinarySourceRequestState['effectBorrowMethods']> &
@@ -211,6 +216,8 @@ type EffectBorrowMethods = NonNullable<OrdinarySourceRequestState['effectBorrowM
     clientProgramIssueRequestEffectPreparedOriginal?(parent: unknown, receipt: object,
       prepared: object, compilation: unknown): unknown;
     clientProgramIssueRequestEffectRunMaterials?(parent: unknown, receipt: object,
+      prepared: object, allowed: unknown, definition: unknown, identity: unknown): unknown;
+    clientProgramIssueRequestEffectJournalMaterials?(parent: unknown, receipt: object,
       prepared: object, allowed: unknown, definition: unknown, identity: unknown): unknown;
     clientProgramAdmitRequestEffectRunMaterialsWithCompilation?(parent: unknown, receipt: object,
       prepared: object, wire: string, runDefinitionCid: string, compilation: unknown, identity: unknown,
@@ -1053,6 +1060,7 @@ async function prepareOrdinaryManagedInstallation<Original extends Originals>(
                 'clientProgramPrepareRequestEffectKeyedOriginal',
                 'clientProgramIssueRequestEffectPreparedOriginal',
                 'clientProgramIssueRequestEffectRunMaterials',
+                'clientProgramIssueRequestEffectJournalMaterials',
                 'clientProgramAdmitRequestEffectRunMaterialsWithCompilation'] as const)) {
                 names.push(name);
                 methods.push(Object.getOwnPropertyDescriptor(moon, name)?.value);
@@ -1290,6 +1298,11 @@ async function prepareOrdinaryManagedInstallation<Original extends Originals>(
       }
       return constructEffectMaterials(prepared, request, 'clientProgramIssueRequestEffectRunMaterials',
         [allowed, definition, identity ?? null]) as string;
+    },
+    issueEffectJournalMaterials(prepared: object, request: object, allowed: unknown, definition: unknown, identity: unknown) {
+      current();
+      return constructEffectMaterials(prepared, request, 'clientProgramIssueRequestEffectJournalMaterials',
+        [allowed, definition, identity]) as object;
     },
     captureEffectRunExplanation<Evidence extends EffectPlanEvidence>(prepared: object, request: object, facts: EffectExplanationFacts,
         readEvidence: (budget: number) => Evidence | undefined, journal: RequestJournal, hasIntent: boolean) {
@@ -1741,7 +1754,7 @@ async function prepareOrdinaryManagedInstallation<Original extends Originals>(
       }
     },
     adoptCapturePreparation(prepared: object, request: object, identity: unknown, constructPlan: CapturePlanConstructor,
-        constructInvocation: InvocationConstructor | undefined) {
+        constructInvocation: InvocationConstructor | undefined, captureJournal?: CapturedTaskJournalVisit) {
       current();
       const producer = producerForRequest(request), state = producer?.preparation;
       if (state?.preparationFailed) throw state.preparationFailure;
@@ -1784,6 +1797,10 @@ async function prepareOrdinaryManagedInstallation<Original extends Originals>(
             Reflect.apply(prepareModule, moon, state.requiresQueryTime
               ? [state.parent, producer!.receipt, plan, invocation] : [state.parent, producer!.receipt, plan]),
             projectIssue);
+          if (captureJournal !== undefined) {
+            checked(moon.clientProgramWithCapturedTaskJournalMaterials!(
+              state.parent, producer!.receipt, identity, captureJournal));
+          }
           return checked(Reflect.apply(adopt, moon, [state.parent, identity]));
         });
         // The actual Core Run now retains this same Plan. Do not keep a

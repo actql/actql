@@ -2,7 +2,7 @@
 // One actual rebind operation, before the measuring Writer or its result.
 // Geometry:1H9W; its Some/Ok:2H2R2W; closed failure forwarding at most
 //3H3R3W. Payload tags are included, not erased as VM implementation detail.
-fn installed_effect_retention_control_capacity() -> @execution.ExecutionCapacity? {
+fn result_retention_rebind_control_capacity() -> @execution.ExecutionCapacity? {
   guard @encode.measuring_writer_construction_extent(9, 1) is Some(writer) &&
     @execution.preparation_array_representation(1L, 9L, false) is Some(fields) else {
     return None
@@ -66,7 +66,7 @@ pub fn rebind_installed_effect_result_retention(
   defer {
     owner.effect_operation_opening = false
   }
-  guard installed_effect_retention_control_capacity() is Some(control) else {
+  guard result_retention_rebind_control_capacity() is Some(control) else {
     return Err(Run(InsufficientCapacity))
   }
   // This grow observes the original Resource currentness and then rechecks

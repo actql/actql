@@ -6,6 +6,7 @@ struct ClientLocalNodeValuesFirstWrite {
   publication : ClientLocalNodeValuesPublicationBinding
   account : ClientLocalNodePolicyAccount
   policy_digest : Bytes
+  model_retention : @publication.PublicationContract?
   issued : ClientJournalPhysicalRow
   run : ClientRunJournalAppend
   locator : ClientJournalPhysicalMutation
@@ -71,7 +72,15 @@ pub fn[E] prepare_client_local_node_values_first_write(
     selected_policy.profile.result_policy_cid {
     return Err(InvalidOriginal)
   }
-  match observe_node_request_cancellation(original, read, custody_lost) {
+  match
+    observe_node_request_cancellation(
+      original.request,
+      original.definition,
+      original.reference,
+      original.intent,
+      read,
+      custody_lost,
+    ) {
     Ok(false) => ()
     Ok(true) => return Err(RequestCancelled)
     Err(issue) => return Err(Observation(issue))
@@ -215,6 +224,7 @@ pub fn[E] prepare_client_local_node_values_first_write(
     publication,
     account: selected_policy.account,
     policy_digest: policy.body_digest,
+    model_retention: original.infer_materials.map(_ => retention),
     issued,
     run,
     locator,

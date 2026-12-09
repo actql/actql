@@ -136,9 +136,10 @@ test('Effect cancellation callers share one actual Journal admission for unchang
   const declarations = new Map();
   function visit(node) {
     if (node === null || typeof node !== 'object') return;
-    if (node.type === 'VariableDeclaration' && node.declarations.length === 1 &&
-        ['prepareMockModelInputs', 'openEffectTargetReads', 'executeEffectComputation'].includes(node.declarations[0].id.name)) {
-      declarations.set(node.declarations[0].id.name, source.slice(node.start, node.end));
+    const name = node.type === 'FunctionDeclaration' ? node.id?.name
+      : node.type === 'VariableDeclaration' && node.declarations.length === 1 ? node.declarations[0].id.name : undefined;
+    if (['prepareMockModelInputs', 'openEffectTargetReads', 'executeEffectComputation'].includes(name)) {
+      declarations.set(name, source.slice(node.start, node.end));
     }
     for (const child of Object.values(node)) {
       if (Array.isArray(child)) child.forEach(visit);

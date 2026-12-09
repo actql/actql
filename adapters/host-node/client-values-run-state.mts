@@ -34,13 +34,14 @@ type Runtime = Readonly<{
     fund: Operation['commonStatus']['fund'], release: () => Promise<void>, readOnly: boolean): Promise<StatusResult>;
 }>;
 type RetainedRunState =
-  | Readonly<{kind: 'terminal'; wire: string}>
+  | Readonly<{kind: 'retained'; wire: string}>
   | Readonly<{kind: 'invalid' | 'unavailable'}>;
 type Operation = Readonly<{
   ref: WireRunRef;
   authorize(): boolean | PromiseLike<boolean>;
   current(): boolean;
-  observe(saved: object, retained: RetainedRunState | undefined, at: bigint): RunStateObservation | PromiseLike<RunStateObservation>;
+  observe(saved: object, retained: RetainedRunState | undefined, at: bigint,
+    stopped: ReturnType<SavedStatusSource['claim']>): RunStateObservation | PromiseLike<RunStateObservation>;
   fund: Funding;
   settled?: NodeValuesSettledStop;
   readOnly?: true;
@@ -65,21 +66,22 @@ export function bindNodeValuesRunState(moon: unknown,
       return Object.freeze({kind: runtimeField(restored, 0) === 4 ? 'unavailable' : 'invalid'});
     }
     const wire = runtimeUnboxedReferenceOption(checked(restored)) as string | undefined;
-    return wire === undefined ? undefined : Object.freeze({kind: 'terminal', wire});
+    return wire === undefined ? undefined : Object.freeze({kind: 'retained', wire});
   }
   return async ({ref: originalRef, current, authorize, observe, fund, settled, readOnly, commonStatus}: Operation): Promise<WireRunState> => {
     if (policy === undefined) throw fail('RunStateObservationUnavailable');
     const ref = Object.freeze({...originalRef});
     const claim = () => settled === undefined ? undefined : borrowNodeValuesSettledStop(settled, ref);
     const {signal, release, settle, confirm, fund: fundStatus} = commonStatus;
-    let saved: ReturnType<ReadSaved> | undefined;
+    let saved: (ReturnType<ReadSaved> & Readonly<{retained?: RetainedRunState}>) | undefined;
     let savedStamp: DataStamp | undefined;
+    let stopped: ReturnType<SavedStatusSource['claim']>;
     let issued = false;
     const result = await runtime.clientNodeStatusRun(originalJournal, {
       authorize: async () => {
         signal?.throwIfAborted();
         if (await authorize() !== true) return false;
-        if (saved === undefined) claim();
+        if (saved === undefined) stopped = claim();
         return true;
       },
       refusal(cause, cancelled, denied, changed, failed) {
@@ -88,18 +90,22 @@ export function bindNodeValuesRunState(moon: unknown,
       },
       claim,
       read: (rows, stamp, sameStamp) => {
-        const selected = saved !== undefined && savedStamp !== undefined && stamp !== undefined &&
-          sameStamp(savedStamp, stamp) ? saved : readSaved(ref, rows, current, fund, policy);
-        if (!selected.supported) throw fail('ClientOperationUnavailable');
-        saved = selected;
+        if (saved !== undefined && savedStamp !== undefined && stamp !== undefined &&
+            sameStamp(savedStamp, stamp)) return saved.snapshot;
+        const selected = readSaved(ref, rows, current, fund, policy);
+        const retained = selected.supported || settled !== undefined ? undefined : restoreUnpublished(selected.original);
+        if (settled === undefined && !selected.supported && retained?.kind !== 'retained') {
+          throw fail('ClientOperationUnavailable');
+        }
+        saved = {...selected, retained};
         savedStamp = stamp;
         return selected.snapshot;
       },
       observe: async (snapshot, at) => {
         if (saved?.snapshot !== snapshot) throw fail('RunStateObservationUnavailable');
         const {original} = saved;
-        const retained = settled === undefined ? restoreUnpublished(original) : undefined;
-        const observation = await observe(original, retained, at);
+        const retained = settled === undefined ? saved.retained ?? restoreUnpublished(original) : undefined;
+        const observation = await observe(original, retained, at, stopped);
         if ('issue' in observation) return observation.withCurrent(() => {
           throw fail(observation.issue === 'unavailable' ? 'ClientOperationUnavailable' : 'RunStateObservationUnavailable');
         });

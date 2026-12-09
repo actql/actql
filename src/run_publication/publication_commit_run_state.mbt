@@ -21,13 +21,28 @@ pub fn PublicationCommitPreparation::observed_run_state_wire(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, ObservedPublicationRunStateIssue] {
-  let inputs = match preparation.read_view_inputs(view) {
-    Ok(inputs) => inputs
-    Err(issue) => return Err(Commit(issue))
-  }
-  // This admits neither a candidate index nor an action code as stored proof.
   match preparation.finish_observed_commit(view) {
     Ok(_) => ()
+    Err(issue) => return Err(Commit(issue))
+  }
+  preparation.prepare_committed_run_state_wire(
+    view, observed_at, max_wire_bytes, max_nodes, max_depth,
+  )
+}
+
+///|
+/// Prepare the Run body to be stored with this validated publication in one
+/// Write. A committed observation still requires the Store's acknowledgement.
+pub fn PublicationCommitPreparation::prepare_committed_run_state_wire(
+  preparation : PublicationCommitPreparation,
+  view : PublicationCommitReadView,
+  observed_at : String,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, ObservedPublicationRunStateIssue] {
+  let inputs = match preparation.read_view_inputs(view) {
+    Ok(inputs) => inputs
     Err(issue) => return Err(Commit(issue))
   }
   let computation = inputs.computation

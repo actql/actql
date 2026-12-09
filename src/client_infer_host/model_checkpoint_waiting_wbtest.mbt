@@ -1,5 +1,5 @@
 ///|
-test "Model waiting requires the exact original Run and commits one scoped locator" {
+test "Model waiting requires the exact original Run and commits the scoped indexes" {
   let account = Ref(evidence_account(@authorization.Allow))
   let at = "2026-10-02T00:00:00.000Z"
   let (active, prepared, _, prefix_work) = entry_gate_fixture(
@@ -257,7 +257,7 @@ test "Model waiting requires the exact original Run and commits one scoped locat
     plan,
   )
   assert_eq(original.row.body, before.body)
-  assert_eq(mutations.length(), 2)
+  assert_eq(mutations.length(), 3)
   assert_eq(mutations[0].target.namespace_name, "client_runs")
   assert_eq(mutations[0].expected_revision, Some(2L))
   assert_eq(mutations[1].target.namespace_name, "client_checkpoint_id_index")
@@ -266,6 +266,15 @@ test "Model waiting requires the exact original Run and commits one scoped locat
     @publication_host.client_checkpoint_locator_key(field_cid, "model-original"),
   )
   assert_eq(mutations[1].expected_revision, None)
+  assert_eq(
+    mutations[2].target.namespace_name,
+    "client_pending_checkpoints/" + field_cid,
+  )
+  assert_eq(
+    mutations[2].target.key,
+    @sha.hex_bytes(@utf8.encode(written_at)) + "!" + checkpoint.checkpoint_cid,
+  )
+  assert_eq(mutations[2].expected_revision, None)
   let (restored, policy, observation) = @publication_host.decode_client_run_journal_row_with_retained_identity(
     mutations[0].body,
     request,
@@ -277,7 +286,7 @@ test "Model waiting requires the exact original Run and commits one scoped locat
   assert_eq(observation, Some(observation_wire))
   assert_true(restored.checkpoint is Some(_))
   let points = Ref(0)
-  let confirm = (locator_revision : Int64) => {
+  let confirm = (locator_revision : Int64, pending_revision : Int64) => {
     @publication_host.confirm_client_model_waiting_checkpoint_write(
       plan,
       (namespace_name, key, extent) => {
@@ -294,8 +303,10 @@ test "Model waiting requires the exact original Run and commits one scoped locat
             key,
             revision: if index == 0 {
               3L
-            } else {
+            } else if index == 1 {
               locator_revision
+            } else {
+              pending_revision
             },
             body: mutation.body,
           }),
@@ -304,13 +315,16 @@ test "Model waiting requires the exact original Run and commits one scoped locat
       9,
     )
   }
-  let observed = confirm(0L).unwrap()
+  let observed = confirm(0L, 0L).unwrap()
   assert_eq(observed.artifact.checkpoint_cid, checkpoint.checkpoint_cid)
   assert_true(observed.state.status == @publication.WaitingCheckpoint)
+  assert_eq(points.val, 3)
+  points.val = 0
+  assert_true(confirm(1L, 0L) is Err(9))
   assert_eq(points.val, 2)
   points.val = 0
-  assert_true(confirm(1L) is Err(9))
-  assert_eq(points.val, 2)
+  assert_true(confirm(0L, 1L) is Err(9))
+  assert_eq(points.val, 3)
   let (index_key, index_body) = @publication_host.client_saved_run_reference_locator(
     reference,
     request,
@@ -335,14 +349,19 @@ test "Model waiting requires the exact original Run and commits one scoped locat
   let entitled = Ref(true)
   let selected_index_revision = Ref(0L)
   let refuse_submit = Ref(false)
+  let waiting_row : @publication_host.ClientJournalPhysicalRow = {
+    key: before.key,
+    revision: 3L,
+    body: mutations[0].body,
+  }
+  let model_row = Ref(waiting_row)
   let read : (String, String) -> Result[
     @publication_host.ClientJournalPhysicalRow?,
     Int32,
   ] = (table, key) => {
     physical_points.push(table)
     match table {
-      "client_runs" if key == before.key =>
-        Ok(Some({ key, revision: 3L, body: mutations[0].body, }))
+      "client_runs" if key == before.key => Ok(Some(model_row.val))
       "client_run_reference_index" if key == index_key =>
         Ok(
           Some({ key, revision: selected_index_revision.val, body: index_body, }),
@@ -419,6 +438,84 @@ test "Model waiting requires the exact original Run and commits one scoped locat
     prepared_cid +
     "\"}",
   )
+  // Use the actual Model index written above and a separate Effect index in
+  // the same ordered page. A settled Model leaves the Effect visible once the
+  // write retires its index. A stale index alone cannot authenticate a Run.
+  let effect = @checkpoint.seal_checkpoint(
+    {
+      ..checkpoint.checkpoint,
+      checkpoint_id: "effect-original",
+      subject: @checkpoint.RunUnit(
+        run_id="effect-run",
+        unit_id~,
+        run_definition_cid="sha256:" + "e".repeat(64),
+      ),
+      phase: Commit,
+      kind: EffectSet,
+      requirements: [EffectScopeApproved],
+      human_summary: "Approve fixed Effect rows",
+    },
+    { max_wire_bytes: 65536, max_nodes: 4096, max_depth: 64, },
+  ).unwrap()
+  let effect_at = "2026-10-02T00:00:00.008Z"
+  let effect_original : @publication_host.ClientCheckpointPendingOriginal = {
+    scope: field_cid,
+    persisted_at: effect_at,
+    checkpoint: effect,
+    request_id: None,
+    prepared_invocation_cid: None,
+    targets: [{ namespace_name: "client_runs", key: "effect-run", }],
+  }
+  let effect_index = @publication_host.client_checkpoint_pending_insert(
+    field_cid,
+    effect_at,
+    effect,
+    effect_original.targets,
+  ).unwrap()
+  fn index_row(
+    mutation : @publication_host.ClientJournalPhysicalMutation,
+  ) -> @publication_host.ClientCheckpointPendingRow {
+    {
+      order: { key: mutation.target.key, revision: 0L, body: mutation.body, },
+      originals: [],
+    }
+  }
+  let model_index = index_row(mutations[2])
+  let effect_index = index_row(effect_index)
+  let page = @publication_host.client_checkpoint_pending_page(field_cid, "", 2).unwrap()
+  let list = rows => {
+    let page_wire = @encode.writer(16384, 256, 8)
+    page
+    .write(
+      page_wire,
+      rows,
+      selected => {
+        if selected.order.key == model_index.order.key {
+          lookup(locator, field_cid, store_binding).bind(waiting => {
+            match
+              waiting.pending_index_original(observation_wire, (_, _, _) => true) {
+              Some(model) => Ok(model)
+              None => Err(9)
+            }
+          })
+        } else {
+          Ok(effect_original)
+        }
+      },
+      9,
+      observed_at=Some(at),
+    )
+    .map(_ => @encode.finish(page_wire))
+  }
+  let mixed = list([model_index, effect_index]).unwrap()
+  assert_true(mixed.contains(body))
+  assert_true(mixed.contains("effect-original"))
+  model_row.val = { ..waiting_row, revision: 4L, body: before.body, }
+  assert_true(list([model_index, effect_index]) is Err(9))
+  let remaining = list([effect_index]).unwrap()
+  assert_true(remaining.contains("effect-original"))
+  assert_false(remaining.contains("model-original"))
+  model_row.val = waiting_row
   let other_review = seal_review(
     review_body.replace(
       old="2026-10-04T00:00:00.000Z",

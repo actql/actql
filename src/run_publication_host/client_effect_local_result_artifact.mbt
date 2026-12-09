@@ -621,18 +621,29 @@ pub fn client_effect_local_source_matches(
       owns_artifact = true
     }
   }
-  if !client_effect_local_artifact_matches_inputs(artifact, inputs) ||
-    !owns_artifact ||
-    !@strategy.captured_effect_inputs_match_computation(inputs, owner.graph) ||
-    !client_effect_local_artifact_matches_member(artifact, inputs, member_index) ||
-    !client_effect_local_manifest_matches(
-      manifest,
-      owner,
-      invocation,
-      manifest.artifacts,
-    ) {
-    return false
-  }
+  owns_artifact &&
+  @strategy.captured_effect_inputs_match_computation(inputs, owner.graph) &&
+  client_effect_local_artifact_matches_member(artifact, inputs, member_index) &&
+  client_effect_local_manifest_matches(
+    manifest,
+    owner,
+    invocation,
+    manifest.artifacts,
+  ) &&
+  client_effect_local_member_source_matches(
+    owner, inputs, member_index, invocation, artifact, source,
+  )
+}
+
+///|
+fn client_effect_local_member_source_matches(
+  owner : PreparedClientEffectComputation,
+  inputs : @strategy.CapturedEffectInputs,
+  member_index : Int32,
+  invocation : ClientEffectLocalInvocation,
+  artifact : ClientEffectLocalResultArtifact,
+  source : @publication.CapturedEffectSourceArtifact,
+) -> Bool {
   match artifact.source {
     ResultSource(_, definition) => {
       guard @strategy.captured_effect_input_at(inputs, member_index)

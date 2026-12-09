@@ -5,15 +5,116 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
+import {createSqliteTransaction} from '../host-common/sqlite-transaction.mjs';
 import {openClientRequestJournal} from './client-request-journal.mjs';
 import {boundedJournalWalFrames, boundedPrimarySql, createJournalPrimaryConnection}
   from './client-request-journal-sql.mjs';
-import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
+import {localSqliteCombinedFormat, localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
+import {bindLocalSqliteStore} from '../store-local/local-sqlite-store.mjs';
+import {initializeCheckpointJournal, prepareCheckpointJournalStatements} from './sqlite-checkpoint-journal-storage.mjs';
 
 const defaults = {maxPreparedStatements: 1000,
   maxSqlBytes: 65536, maxTotalSqlBytes: 1024 * 1024};
 const ref = {namespaceId: 'missing', authorityScopeCid: 'sha256:' + 'a'.repeat(64),
   runDefinitionCid: 'sha256:' + 'b'.repeat(64)};
+
+test('counted record replacement compares and charges both original BLOBs', () => {
+  const original = new DatabaseSync(':memory:');
+  try {
+    original.exec(localSqliteFormat.catalog[0].ddl);
+    const namespace = 'client_effect_custody', key = 'scope';
+    const before = Buffer.alloc(18, 1), after = Buffer.alloc(30, 2);
+    original.prepare(localSqliteFormat.insertRecord).run(namespace, key, before);
+    const {database} = boundedPrimarySql(original, defaults,
+      {maxParameters: 6, maxParameterBytes: 96, maxResultRows: 1});
+    const replace = database.prepare(localSqliteFormat.replaceExactRecord);
+    assert.throws(() => replace.run(namespace, key, 0n, before, 200n, Buffer.alloc(64)),
+      {code: 'ClientRequestJournalSqlUnavailable'});
+    assert.equal(replace.run(namespace, key, 0n, Buffer.alloc(18), 200n, after).changes, 0);
+    assert.equal(replace.run(namespace, key, 0n, before, 200n, after).changes, 1);
+    const saved = original.prepare('SELECT revision, body FROM actql_records').get();
+    assert.equal(saved?.revision, 200);
+    assert.deepEqual(Buffer.from(saved!.body as Uint8Array), after);
+  } finally {original.close();}
+});
+
+test('ordered Checkpoint records and originals reopen together after a lost COMMIT reply', async t => {
+  const {scratch} = await fixture();
+  const previous = new DatabaseSync(':memory:');
+  t.after(() => previous.close());
+  initializeCheckpointJournal(previous, createSqliteTransaction(previous, 'CheckpointOrderTest'),
+    code => {throw new Error(code);});
+  const old = prepareCheckpointJournalStatements(previous);
+  const at = '2026-10-02T00:00:01.000Z';
+  const later = '2026-10-02T00:00:02.000Z';
+  const fixtures = [
+    {kind: 'model_invocation', time: later, cid: 'sha256:' + 'c'.repeat(64)},
+    {kind: 'effect_set', time: at, cid: 'sha256:' + 'b'.repeat(64)},
+    {kind: 'prepare_attempt', time: at, cid: 'sha256:' + 'a'.repeat(64)},
+  ] as const;
+  const scope = 'client_pending_checkpoints/' + ref.authorityScopeCid;
+  const cursorKey = (time: string, cid: string) => time === '' ? '' : Buffer.from(time).toString('hex') + '!' + cid;
+  const path = join(scratch.path, 'client.sqlite3');
+  const connection = new DatabaseSync(path);
+  const profile = {maxReservations: 10n};
+  try {
+    connection.exec('PRAGMA journal_mode=WAL');
+    const store = bindLocalSqliteStore(connection, () => undefined, {kind: 'fresh', role: 'combined', profile,
+      seed(rows) {rows.insertStoreUsage(1n, {reservations: 0n, records: null, payloadBytes: null});}});
+    const execute = connection.exec.bind(connection);
+    let lost: 'before' | 'after' = 'after';
+    let commits = 0;
+    connection.exec = sql => {
+      if (sql !== 'COMMIT') return execute(sql);
+      commits++;
+      if (lost === 'after') execute(sql);
+      throw new Error('Checkpoint COMMIT reply lost');
+    };
+    function write(kind: string, time: string, cid: string) {
+      assert.throws(() => store.write(rows => {
+        rows.insert({namespace: 'test_checkpoint_original', key: cid}, Buffer.from(kind));
+        rows.insert({namespace: scope, key: cursorKey(time, cid)},
+          Buffer.from(JSON.stringify([['test_checkpoint_original', cid]])));
+      }), {code: 'LocalSqliteStoreCommitOutcomeUnknown'});
+    }
+    for (const {kind, time, cid} of fixtures) {
+      const preparation = kind === 'prepare_attempt';
+      if (preparation) old.insertPreparation.run(kind, time, '[]', cid);
+      else old.insertRun.run(kind, 'waiting_checkpoint', time, '[]', cid);
+      old.insertCheckpoint.run(cid, kind, preparation ? null : kind, preparation ? kind : null,
+        '{}', later, '[]', '{}', '', '[]', '', time);
+      write(kind, time, cid);
+    }
+    lost = 'before';
+    write('uncommitted', later, 'sha256:' + 'd'.repeat(64));
+    assert.equal(commits, 4);
+  } finally {connection.close();}
+  const reopened = new DatabaseSync(path, {readOnly: true});
+  try {
+    assert.equal(reopened.prepare('SELECT count(*) AS n FROM actql_records WHERE namespace = ?')
+      .get('test_checkpoint_original')?.n, 3);
+    const {readPendingCheckpointExtent, readPendingCheckpointBodies} = localSqliteCombinedFormat;
+    const extent = reopened.prepare(readPendingCheckpointExtent);
+    const page = reopened.prepare(readPendingCheckpointBodies);
+    const [model, effect, preparation] = fixtures;
+    const cursors = [['', ''], [at, preparation.cid], [at.slice(0, -1), effect.cid], [later, model.cid]] as const;
+    for (const [time, cid] of cursors) {
+      const expected = old.pendingPage.all(time, time, cid, 2);
+      const binding = [scope, cursorKey(time, cid), 2] as const;
+      const size = extent.get(...binding);
+      const linked = page.all(...binding);
+      assert.equal(size?.rows, expected.length);
+      assert.equal(size?.owners, expected.length);
+      assert.deepEqual(linked.map(row => [row.owner_key, Buffer.from(row.owner_body as Uint8Array).toString()]),
+        expected.map(row => [row.checkpoint_cid, row.checkpoint_id]));
+    }
+    const plan = reopened.prepare('EXPLAIN QUERY PLAN ' + readPendingCheckpointBodies).all(scope, '', 101)
+      .map(row => row.detail).join('\n');
+    assert.match(plan, /SEARCH.*actql_records.*namespace=\? AND record_key>\?/u);
+    assert.match(plan, /SEARCH o.*namespace=\? AND record_key=\?/u);
+  } finally {reopened.close();}
+  scratch.passed();
+});
 async function fixture() {
   const scratch = await createOwnedScratch({
     parent: fileURLToPath(new URL('../../_build/', import.meta.url)),

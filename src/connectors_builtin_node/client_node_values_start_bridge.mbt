@@ -1,4 +1,13 @@
 ///|
+pub type ClientNodePendingStart = (
+  @publication_host.ClientLocalNodeValuesPendingStart,
+  @publication.PublicationContract,
+  String,
+  String,
+  String,
+)
+
+///|
 /// Bind the real Pending Run before the Host awaits its installed authorizer.
 /// The returned Definition comes from that same original, not a copied Ref.
 #export_name("clientReadNodeValuesPendingStart")
@@ -9,16 +18,7 @@ pub fn client_read_node_values_pending_start(
   physical_read : ClientNodeSubmissionPhysicalRead,
   fund_submission : ClientNodeJournalDecodeFunding,
   current : () -> Bool,
-) -> Result[
-  (
-    @publication_host.ClientLocalNodeValuesPendingStart,
-    @publication.PublicationContract,
-    String,
-    String,
-    String,
-  ),
-  Int32,
-] {
+) -> Result[ClientNodePendingStart, Int32] {
   if !current() {
     return Err(1)
   }
@@ -44,21 +44,27 @@ pub fn client_read_node_values_pending_start(
     return Err(1)
   }
   result.bind(pending => {
-    let (_, request, definition) = @publication_host.client_local_node_values_pending_start_originals(
-      pending,
-    )
-    guard @publication.run_definition_namespace(definition)
-      is Some(namespace_id) else {
-      return Err(2)
+    match node_values_pending_start(pending) {
+      Some(selected) => Ok(selected)
+      None => Err(2)
     }
-    Ok(
-      (
-        pending,
-        definition,
-        namespace_id,
-        @publication_host.client_request_authority_scope_cid(request),
-        @publication.publication_contract_identity(definition),
-      ),
+  })
+}
+
+///|
+fn node_values_pending_start(
+  pending : @publication_host.ClientLocalNodeValuesPendingStart,
+) -> ClientNodePendingStart? {
+  let (_, request, definition) = @publication_host.client_local_node_values_pending_start_originals(
+    pending,
+  )
+  @publication.run_definition_namespace(definition).map(namespace_id => {
+    (
+      pending,
+      definition,
+      namespace_id,
+      @publication_host.client_request_authority_scope_cid(request),
+      @publication.publication_contract_identity(definition),
     )
   })
 }

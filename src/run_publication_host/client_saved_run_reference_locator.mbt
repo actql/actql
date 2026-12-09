@@ -304,6 +304,8 @@ pub fn client_saved_run_reference_point_extent(
     "client_runs" if run_extent > 0L => Some(run_extent)
     "client_task_run_materials" =>
       Some(CLIENT_TASK_MATERIAL_SLOT_BYTES.to_int64())
+    CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE =>
+      Some(client_effect_ledger_wire_limits().max_wire_bytes.to_int64())
     "client_cancellations" =>
       Some(CLIENT_CANCELLATION_JOURNAL_BODY_BYTES.to_int64())
     "client_cancel_originals" => Some(64L)

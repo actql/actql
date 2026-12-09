@@ -70,6 +70,8 @@ fn stage_client_waiting_checkpoint_record(
   binding : @checkpoint.ResumeBinding,
   updated_at : String,
   ledger_limits : @checkpoint.WireLimits,
+  effect_authorization~ : ClientEffectCheckpointAuthorization? = None,
+  effect_ledger~ : Array[@effect.EffectLedgerEntry] = [],
 ) -> Result[
   (ClientCheckpointJournalRecord, String),
   ClientWaitingCheckpointRecordIssue,
@@ -96,17 +98,40 @@ fn stage_client_waiting_checkpoint_record(
     updated_at,
     state,
     binding,
+    effect_authorization,
     resolution_cid: None,
     verified_wire: None,
     resume_intent_id: None,
     resume_intent: None,
     settlement_only: false,
-    effect_ledger: [],
+    effect_ledger,
   }
-  guard client_checkpoint_journal_row_body(record) is Ok(body) &&
-    decode_client_checkpoint_journal_row(body, definition, ledger_limits)
-    is Ok(_) else {
-    return Err(InvalidMaterial)
+  let companion = !effect_ledger.is_empty()
+  let body = if companion {
+    client_checkpoint_journal_companion_row_body(record)
+  } else {
+    client_checkpoint_journal_row_body(record)
   }
-  Ok((record, body))
+  body
+  .bind(body => {
+    let decoded = if companion {
+      let entries = effect_ledger.iter()
+      decode_client_checkpoint_journal_companion_row(
+        body,
+        definition,
+        ClientCheckpointJournalIssue::InvalidMaterial,
+        (checkpoint, cid) => {
+          match entries.next() {
+            Some(entry) if entry.cid == cid &&
+              checkpoint == artifact.checkpoint_cid => Ok(entry)
+            _ => Err(ClientCheckpointJournalIssue::InvalidMaterial)
+          }
+        },
+      )
+    } else {
+      decode_client_checkpoint_journal_row(body, definition, ledger_limits)
+    }
+    decoded.map(_ => (record, body))
+  })
+  .map_err(_ => InvalidMaterial)
 }

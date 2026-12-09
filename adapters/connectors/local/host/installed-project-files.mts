@@ -54,7 +54,8 @@ type Run = {
 };
 type Capacity = Readonly<{transferBytes: bigint; executionBytes: bigint; maxBytes: number; maxWork: number}>;
 type Direct = Readonly<{capacity: unknown; transferBytes: bigint; executionBytes: bigint}>;
-type PrepareRun = Readonly<{preparedProgram: unknown; requestIdentity: unknown; prepareInvocation?: unknown}>;
+type PrepareRun = Readonly<{preparedProgram: unknown; requestIdentity: unknown; prepareInvocation?: unknown;
+  captureJournal?: unknown}>;
 type Declaration = Omit<SourceOptions['declared'], 'views'> & Parameters<typeof rowSourceCheckEnvironment>[1] &
   Readonly<{views: readonly Readonly<{source_ref: string; resource: string;
     view_cid: string; carrier_schema_cid: string}>[]}>;
@@ -236,13 +237,14 @@ export async function installPreparedProjectLocalFiles({moon,preparation,sourceM
   function prepareRun(facts: PrepareRun){
     if(arguments.length!==1||facts?.preparedProgram===undefined||facts.requestIdentity===undefined)
       fail('InvalidInstalledManagedRunRequest');
-    const {preparedProgram:prepared,requestIdentity:request,prepareInvocation}=facts;
+    const {preparedProgram:prepared,requestIdentity:request,prepareInvocation,captureJournal}=facts;
     current();
     if(sharedRuns.get(prepared as object)?.recipe!==undefined||typeof prepareManagedRun!=='function')fail('LocalFilesManagedReadUnavailable');
     // The same Host retains its actual partial/adopted Run before returning.
     // No Connector Root, admission, numeric quote or run-count ceiling exists.
     const value=Reflect.apply(prepareManagedRun,undefined,[Object.freeze({preparedProgram:prepared,
-      requestIdentity:request,sourceProfile:profile,prepareInvocation})]);
+      requestIdentity:request,sourceProfile:profile,prepareInvocation,
+      ...(captureJournal===undefined?{}:{captureJournal})})]);
     if(value===undefined)fail('LocalFilesManagedReadUnavailable');
     const prior=sharedRuns.get(prepared as object);
     if(prior!==undefined&&(prior.value!==value||prior.request!==request))fail('ForeignLocalFilesPreparation');

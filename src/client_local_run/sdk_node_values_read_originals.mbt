@@ -33,6 +33,7 @@ fn observe_node_values_sdk_read_materials(
   view : @publication.PublicationCommitReadView,
   result_name : String,
   max_results : Int32,
+  captured_retention : String?,
 ) -> Result[
   (@host.ClientRequestIdentity, @publication.ObservedResultReadMaterials),
   LocalSDKReadOriginalsIssue,
@@ -56,12 +57,18 @@ fn observe_node_values_sdk_read_materials(
   let original_retention = @host.client_local_run_policy_original_retention(
     policy,
   )
+  let same_retention = match captured_retention {
+    Some(cid) =>
+      @publication.publication_contract_identity(materials.retention) == cid
+    None =>
+      @publication.publication_contract_json(materials.retention) ==
+      @publication.publication_contract_json(original_retention)
+  }
   guard index.run_definition_cid ==
     @publication.publication_contract_identity(definition) &&
     index.authority_scope_cid ==
     @host.client_request_authority_scope_cid(request) &&
-    @publication.publication_contract_json(materials.retention) ==
-    @publication.publication_contract_json(original_retention) else {
+    same_retention else {
     return Err(InvalidOriginal)
   }
   Ok((request, materials))

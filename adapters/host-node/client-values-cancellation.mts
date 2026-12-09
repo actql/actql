@@ -25,17 +25,18 @@ type AuthenticateEpoch = (payload: string, tag: Uint8Array) => boolean;
 type Runtime = Readonly<{
   clientPrepareNodeRequestCancellation(namespace: string, scope: string, requestId: string, point: ReadRows,
     authenticate: AuthenticateEpoch, terminal: (run: object) => boolean, submission: Funding['submission'],
-    decode: Funding['run'], encode: Funding['encode'], current: () => boolean): unknown;
+    decode: Funding['run'], encode: Funding['encode'], current: () => boolean, retained: object): unknown;
   clientVisitNodeRequestCancellationStorage(plan: object, ...visit: StorageVisit): boolean;
   clientConfirmNodeRequestCancellation(plan: object, namespace: string, scope: string, requestId: string, point: ReadRows,
     authenticate: AuthenticateEpoch, submission: Funding['submission'], encode: Funding['encode'],
     current: () => boolean): boolean;
   clientPrepareNodeValuesCancellation(saved: object, namespace: string, id: string, revision: number,
-    attemptId: string, maxRecords: number, terminal: boolean, point: ReadRows, scan: ReadRows,
+    attemptId: string, maxRecords: number, terminal: boolean, at: string, point: ReadRows, scan: ReadRows,
     decode: Funding['run'], encode: Funding['encode'], current: () => boolean): unknown;
   clientVisitNodeValuesCancellationStorage(plan: object,
-    ...visit: StorageVisit): boolean;
-  clientConfirmNodeValuesCancellation(plan: object, exact: StorageVisit[0], current: () => boolean): boolean;
+    ...visit: [...StorageVisit, retire: StorageVisit[0]]): boolean;
+  clientConfirmNodeValuesCancellation(plan: object, exact: StorageVisit[0],
+    absent: (namespace: string, key: string) => boolean, current: () => boolean): boolean;
   clientObserveNodeValuesCancellation(saved: object, namespace: string, id: string,
     revision: number, maxRecords: number, point: ReadRows, scan: ReadRows, decode: Funding['run'], current: () => boolean): unknown;
 }>;
@@ -68,9 +69,6 @@ export function installNodeValuesCancellation(moon: unknown, journal: NodeValues
     return journal.withPublisherInstallation(moon, (_, policy) => {
       if (policy === undefined) throw unavailable();
       const saved = readSaved(target, rows, current, fund, policy);
-      if (!saved.supported) {
-        throw Object.assign(new Error('ClientOperationUnavailable'), {code: 'ClientOperationUnavailable'});
-      }
       return use(saved.original, physicalReads(rows, fund));
     });
   }
@@ -84,7 +82,8 @@ export function installNodeValuesCancellation(moon: unknown, journal: NodeValues
   }
   return Object.freeze({
     cancelRequest(scope: RequestScope, requestId: string, fund: Funding, current: () => boolean,
-      terminal: (run: object, current: () => boolean) => boolean, stop: (ref: WireRunRef) => void): WireRequestCancellation {
+      retained: object, terminal: (run: object, rows: Rows, current: () => boolean) => boolean,
+      stop: (ref: WireRunRef) => void): WireRequestCancellation {
       const {namespaceId, authorityScopeCid} = scope;
       let staged: Readonly<{plan: object; ref?: WireRunRef}> | undefined;
       let rolledBack = false;
@@ -97,7 +96,7 @@ export function installNodeValuesCancellation(moon: unknown, journal: NodeValues
           return journal.epoch.withOriginal(rows, words => fund.body(journalNonnegativeI64(words)), authority => {
             const [point] = physicalReads(rows, fund);
             const raw = runtime.clientPrepareNodeRequestCancellation(namespaceId, authorityScopeCid, requestId,
-              point, authority.authenticate, run => terminal(run, live), fund.submission, fund.run, fund.encode, live);
+              point, authority.authenticate, run => terminal(run, rows, live), fund.submission, fund.run, fund.encode, live, retained);
             if (runtimeIsError(raw)) {
               const code = runtimeField(raw, 0);
               if (typeof code === 'string') throw Object.assign(new Error(code), {code});
@@ -144,7 +143,7 @@ export function installNodeValuesCancellation(moon: unknown, journal: NodeValues
       return response;
     },
     cancel(target: Lookup, attemptId: string, fund: Funding, current: () => boolean,
-      publication: Publication, stop: () => void): WireCancellationAttempt {
+      publication: Publication, at: string, stop: () => void): WireCancellationAttempt {
       let original: Readonly<{plan: object; stop: boolean}> | undefined;
       let rolledBack = false;
       let wire: string;
@@ -152,7 +151,7 @@ export function installNodeValuesCancellation(moon: unknown, journal: NodeValues
         ({result: wire} = journal.facts.write(rows => publication.withCurrent(() =>
           selected(rows, target, fund, current, (saved, reads) => {
             const reply = checked(runtime.clientPrepareNodeValuesCancellation(saved, target.namespaceId, target.cancelId,
-              target.expectedRevision, attemptId, maxRecords, publication.terminal, ...reads, fund.run, fund.encode, current));
+              target.expectedRevision, attemptId, maxRecords, publication.terminal, at, ...reads, fund.run, fund.encode, current));
             const wire = runtimeField(reply, 0);
             const plan = runtimeUnboxedReferenceOption(runtimeField(reply, 1));
             const stop = runtimeField(reply, 2);
@@ -160,7 +159,10 @@ export function installNodeValuesCancellation(moon: unknown, journal: NodeValues
             if (plan !== undefined) {
               if (plan === null || typeof plan !== 'object' || Reflect.has(plan, 'then')) throw unavailable();
               stageSdkDeliveryStoragePlan(rows, (guard, mutation) =>
-                runtime.clientVisitNodeValuesCancellationStorage(plan, guard, mutation));
+                runtime.clientVisitNodeValuesCancellationStorage(plan, guard, mutation, (namespace, key, low, high, body) => {
+                  rows.removeExact({key: {namespace, key}, revision: journalNonnegativeI64([low, high]), body});
+                  return true;
+                }));
               original = Object.freeze({plan, stop});
             }
             if (current() !== true) throw unavailable();
@@ -172,7 +174,8 @@ export function installNodeValuesCancellation(moon: unknown, journal: NodeValues
             const pending = original;
             const confirmed = journal.facts.recoverConfirmedWrite(primary, rows =>
               runtime.clientConfirmNodeValuesCancellation(pending.plan, (namespace, key, low, high, body) =>
-                rows.matchExact([{key: {namespace, key}, revision: journalNonnegativeI64([low, high]), body}]), current));
+                rows.matchExact([{key: {namespace, key}, revision: journalNonnegativeI64([low, high]), body}]),
+              (namespace, key) => rows.observe({kind: 'key', key: {namespace, key}}) === undefined, current));
             if (confirmed && pending.stop) stop();
           } catch { /* The existing public attempt retains the original unknown reply. */ }
         }

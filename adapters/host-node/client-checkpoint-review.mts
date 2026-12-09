@@ -36,6 +36,7 @@ type Ports = Readonly<{
   contractControl: Pick<ReturnType<typeof runtimeCore>['publicationControl'], 'admitRunEvidence' | 'effectCheckpointReviewMatches'>;
   gate: Gate; authorityScopeCid: string; ownerPrincipal: string; siteKey: string;
   readers: ReadonlySet<string>; answerers: ReadonlySet<string>;
+  canList(principal: string): boolean;
   trusted: ReadonlyMap<string, Readonly<{principalId: string}>>;
   maxReviewBytes: number; resumeAfterAnswer: boolean; closed: boolean;
   heldRequestId(prepareAttemptId: string): Promise<string>; sweep(): unknown;
@@ -44,9 +45,25 @@ type Ports = Readonly<{
 const MAX_PAGE = 100;
 export const MODEL_CHECKPOINT_STORAGE = 'actql-installed-model-checkpoint-storage/0.1';
 
+export async function authorizeLocalCheckpointSigning(gate: Gate, siteKey: string,
+    signingResource: string, subjectCid: string, signal?: AbortSignal) {
+  const decisions: Awaited<ReturnType<Gate['authorize']>>[] = [];
+  for (const [resource, operation] of [['run', 'read'], ['run', 'resolve'], [signingResource, 'sign']] as const) {
+    signal?.throwIfAborted();
+    const decision = await gate.authorize('preparation',
+      {connection: siteKey, resource, operation}, {subjectCid, signal});
+    if (decision.action !== 'dispatch') throw new ExecutionAuthorizationError(decision);
+    decisions.push(decision);
+  }
+  return () => {
+    gate.assertConfigurationCurrent();
+    for (const decision of decisions) gate.assertAccountCurrent(decision);
+  };
+}
+
 export function createCheckpointReview(ports: Ports) {
   const {journal, evidence, contractControl, gate, authorityScopeCid, ownerPrincipal, siteKey,
-    readers, answerers, trusted, maxReviewBytes, heldRequestId, resumeAfterAnswer, sweep} = ports;
+    readers, answerers, canList, trusted, maxReviewBytes, heldRequestId, resumeAfterAnswer, sweep} = ports;
   const summaryOf = async (view: View) => {
     let subject;
     if (view.prepareAttemptId !== null) {
@@ -89,10 +106,7 @@ export function createCheckpointReview(ports: Ports) {
   return {modelStoredContinuation, review: {
     async listCheckpoints(input: CheckpointList) {
       const {principalId, after, limit, checkpointId} = input;
-      if (!(principalId === ownerPrincipal || readers.has(principalId) ||
-          answerers.has(principalId))) {
-        fail('CheckpointListDenied');
-      }
+      if (!canList(principalId)) fail('CheckpointListDenied');
       const lookup = Object.hasOwn(input, 'checkpointId');
       // This empty shape probes only the public Owner's identifier class. It
       // is not a Journal observation or a fabricated lookup return value.
@@ -138,20 +152,12 @@ export function createCheckpointReview(ports: Ports) {
           canonicalValueJson(await summaryOf(original.view)) !== canonicalValueJson(summary)) {
         fail('LocalSigningOriginalConflict');
       }
-      const decisions: Awaited<ReturnType<Gate['authorize']>>[] = [];
-      for (const [resource, operation] of [['run', 'read'], ['run', 'resolve'], [signingResource, 'sign']] as const) {
-        signal?.throwIfAborted();
-        const decision = await gate.authorize('preparation',
-          {connection: siteKey, resource, operation},
-          {subjectCid: original.view.checkpointCid, signal});
-        if (decision.action !== 'dispatch') throw new ExecutionAuthorizationError(decision);
-        decisions.push(decision);
-      }
+      const assertPolicyCurrent = await authorizeLocalCheckpointSigning(
+        gate, siteKey, signingResource, original.view.checkpointCid, signal);
       const assertCurrent = () => {
         signal?.throwIfAborted();
         if (ports.closed) fail('ClientHostClosing');
-        gate.assertConfigurationCurrent();
-        for (const decision of decisions) gate.assertAccountCurrent(decision);
+        assertPolicyCurrent();
         const current = journal.originalCheckpointForSigning(original.view.checkpointCid);
         if (current.wire !== original.wire || current.view.closure !== 'open') {
           fail('LocalSigningOriginalConflict');

@@ -71,11 +71,6 @@ pub fn client_select_node_stored_publication_observation(
 }
 
 ///|
-extern "js" fn node_publication_journal_loan(
-  rows : @node_journal.ReadRows,
-) -> @node_sqlite.SqliteRecordLoan = "(rows) => rows.recordLoan()"
-
-///|
 fn ClientNodeStoredPublicationObservation::assert_current(self : Self) -> Unit {
   if !(self.current)() {
     @node_journal.abort_write((self.denied)())
@@ -241,7 +236,9 @@ fn select_node_committed_result_in_original(
   ClientNodeValuesStoredPublicationIssue,
 ] {
   let (snapshot, policy, _) = saved.originals()
-  guard saved.support() is None else { return Err(OperationUnavailable) }
+  guard saved.check_projection() is Ok(_) else {
+    return Err(OperationUnavailable)
+  }
   let (_, run) = saved.run()
   let scope = @publication_host.client_request_authority_scope_cid(run.request)
   let definition_cid = @publication.publication_contract_identity(
@@ -287,6 +284,7 @@ fn select_node_committed_result_in_original(
     OriginalMissing,
     ResultMissing,
     shape,
+    captured_retention_key=saved.captured_result_retention_key(),
   )
 }
 
@@ -315,9 +313,9 @@ fn[T] read_node_committed_result(
   ) -> Result[T, ClientNodeValuesStoredPublicationIssue],
   record_stamp~ : ((@publication_host.ClientJournalOriginalDataStamp) -> Unit)? = None,
 ) -> Result[T, ClientNodeValuesStoredPublicationIssue] {
-  let read = rows => {
+  let read = (rows : @node_journal.ReadRows) => {
     let physical = client_bind_node_publication_read(
-      node_publication_journal_loan(rows),
+      rows.record_reader(),
       fund_body,
       None,
     )
@@ -395,6 +393,7 @@ pub fn client_with_node_values_stored_publication(
     current,
     Some((max_results, max_capture_bytes, reserve, reserve_capture)),
     consume,
+    effect_preview=saved.published_effect_preview(),
   )
 }
 
@@ -462,6 +461,7 @@ fn with_node_values_stored_publication_original(
     @publication.PublicationCommitReadView,
     @publication.PublicationContract,
   ) -> Bool,
+  effect_preview~ : String? = None,
 ) -> Result[Int32, ClientNodeValuesStoredPublicationIssue] {
   let scope = @publication_host.client_request_authority_scope_cid(request)
   let definition_cid = @publication.publication_contract_identity(definition)
@@ -540,6 +540,7 @@ fn with_node_values_stored_publication_original(
       current,
       funding,
       limits,
+      effect_preview,
     ) {
     Ok(owner) => owner
     Err(issue) => return Err(issue)
@@ -562,6 +563,7 @@ fn open_node_values_publication_audit(
   current : () -> Bool,
   funding : (Int32, Int32, (Int32) -> Bool, (Int32) -> Bool)?,
   limits : @publication.CommittedPublicationLimits,
+  effect_preview : String?,
 ) -> Result[
   @publication.PublicationCommitPreparation,
   ClientNodeValuesStoredPublicationIssue,
@@ -648,6 +650,7 @@ fn open_node_values_publication_audit(
     8388608,
     limits,
     131072,
+    effect_preview~,
     read_captured_run=Some((key, remaining) => {
       node_values_stored_publication_row(
         capture_read,
