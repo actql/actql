@@ -177,7 +177,7 @@ test "retention exact and one-short admission preserves the original Plan and al
       [("result_retention_policy", geometry)],
       @publication.publication_contract_identity(selected),
     ).unwrap()
-    let control = installed_effect_retention_control_capacity().unwrap()
+    let control = result_retention_rebind_control_capacity().unwrap()
     let control_r = 16L * (6L + 2L) + 8L * (5L + 27L) + 8L * (14L + 2L)
     assert_eq(@execution.execution_capacity_retained_bytes(control), control_r)
     let middle = (
