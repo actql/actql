@@ -11,8 +11,8 @@ import {captureResponse, freezeInput} from './data.mjs';
 import {ClientError, RequestHeld, fail, requestCancellationCause} from './errors.mjs';
 import {copyRunObservationFailure} from './run-observation.mjs';
 import {controlValue} from './transport-response.mjs';
-import {clientSourceFormats, snapshotClientRequest, validClientAdmission, validOperationAttemptRef,
-  validRequestCancellation, validRequestLookup, validRunRef, validSubmissionAttempt,
+import {admitAttachReference, admitAttachedRun, clientSourceFormats, snapshotClientRequest, validOperationAttemptRef,
+  validRequestCancellation, validRequestLookup, validSubmissionAttempt,
   validNamedSubmissionAttempt, validSubmissionName,
   validSubmissionLookup, validSubmissionRef, validSubmissionRestart} from '@actql/client-wire';
 
@@ -567,21 +567,16 @@ export function createSubmissionOperations(selected: SelectedConnection, confirm
       return submit('program', program, options, sourceProducer);
     }),
     attach: async (ref, {signal} = {}) => {
-      const requested = Object.freeze({...ref});
-      if (!validRunRef(requested)) fail('InvalidRunReference');
+      const requested = admitAttachReference(Object.freeze({...ref})) ?? fail('InvalidRunReference');
       const response = await exchange('attach', {ref: requested}, signal);
       let admitted;
       try { admitted = await responseValue(response); }
       catch (cause) { throw new ClientError('InvalidHostAdmission', {cause}); }
       try { admitted = captureResponse(admitted); }
       catch { fail('InvalidHostAdmission'); }
-      if (!validClientAdmission(admitted, selected.wire)) fail('InvalidHostAdmission');
-      if (admitted.ref.namespaceId !== requested.namespaceId ||
-          admitted.ref.authorityScopeCid !== requested.authorityScopeCid ||
-          admitted.ref.runDefinitionCid !== requested.runDefinitionCid) {
-        fail('ForeignHostAdmission');
-      }
-      return execution(freezeInput(admitted));
+      const attached = admitAttachedRun(admitted, selected.wire, requested);
+      if (attached.kind !== 'admitted') fail(attached.kind === 'foreign' ? 'ForeignHostAdmission' : 'InvalidHostAdmission');
+      return execution(freezeInput(attached.admission));
     },
     lookupRequest: async (requestId, {signal} = {}) => {
       if (typeof requestId !== 'string' || !requestId) fail('InvalidRequestId');

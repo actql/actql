@@ -2,6 +2,10 @@
 package "actql/actql/client_wire_policy/export"
 
 // Values
+pub fn admit_attach_reference(WireValue, (WireValue) -> Bool) -> WireValue
+
+pub fn admit_attached_run(WireValue, WireValue, WireValue, (WireValue, WireValue) -> Bool) -> WireValue
+
 pub fn valid_wait_wire_fields(WireValue, WireValue) -> Bool
 
 // Errors
