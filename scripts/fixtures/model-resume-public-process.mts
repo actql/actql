@@ -255,7 +255,7 @@ const checked = <T,>(value: {$tag: number; _0: T}) => { assert.equal(value?.$tag
 const installation: EmbeddedHostInstallation & {directory: string; observation?: EmbeddedHostInstallation['observation']} = {directory: path('host'), modelInstallation, authorization,
   hostCapacityPolicy: base.host_policy_profile.capacity,
   ...(sourceProfilePath === undefined ? {} : {sourceProfilePath}),
-  registerModelProviders: (moon: ModelRuntime) => {
+  llm: {transport: (moon: ModelRuntime) => {
     diagnosticMoon = moon;
     return [{providerId: 'models/packed',
     bindingOriginals: providerBindingOriginals('models/packed', {
@@ -283,7 +283,7 @@ const installation: EmbeddedHostInstallation & {directory: string; observation?:
               `public-request-${fixtureInputs.indexOf(text)}`, 1n, options.usageOverflow ? 1000n : 2n, new Date().toISOString());
         }))}), () => true),
   }];
-  }};
+  }}};
 // Optional observation acceptance reuses this real public lifecycle. It does
 // not replace the Model/Checkpoint fixtures or manufacture any Owner facts.
 let telemetry: ReturnType<typeof createNodeHostObservability> | undefined, telemetryContext: TelemetryContext | undefined;

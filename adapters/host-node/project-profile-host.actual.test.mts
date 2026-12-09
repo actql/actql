@@ -24,7 +24,7 @@ for(const scenario of ['explicit-mock','default-mock','early-root-refusal']){
       const scenario=${JSON.stringify(scenario)};
       const installation={directory:'.state',
         ...(scenario==='early-root-refusal'?{}:{sourceProfilePath:'never-source.json',effectProfilePath:'never-effect.json'}),
-        registerModelProviders(){registrations++;assert.fail('No Provider registration before profile/root admission');}};
+        modelTransport(){registrations++;assert.fail('No Provider registration before profile/root admission');}};
       try{client=await connect({mode:'local',installation,...(scenario==='explicit-mock'?{profile:'mock'}:{})});}
       catch(error){failure=error;}
       finally{await client?.close();}

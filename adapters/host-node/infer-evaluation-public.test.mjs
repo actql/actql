@@ -117,7 +117,7 @@ for (const [transport, observationMode] of [['local', 'disabled'], ['https', 'di
             return readAllowed && scope.policy.kind === 'data_policy' &&
               JSON.parse(scope.policy.wire).unknown_provenance === true;
           }, sink},
-        registerModelProviders: moon => [{providerId: 'models/packed',
+        llm: {transport: moon => [{providerId: 'models/packed',
           bindingOriginals: providerBindingOriginals('models/packed', {selector: 'packed-risk-model'}),
           invoke() {assert.fail('unprepared call');},
           validatePrompt(taskCid, selector, wire) {
@@ -145,7 +145,7 @@ for (const [transport, observationMode] of [['local', 'disabled'], ['https', 'di
                     'packed-risk-model', 'independent-fixture-request', 1n, 2n, new Date().toISOString());
                 }))}), () => true);
           },
-        }]};
+        }]}};
       let host, server, client;
       if (transport === 'https') {
         host = await initialized(() => openInstalledRemoteHttpHost({...installation,

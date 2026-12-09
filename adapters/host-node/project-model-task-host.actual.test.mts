@@ -39,7 +39,7 @@ for(const scenario of ['checked','changed-registry','wrong-task','missing-provid
       binding.configurationContract=original({...JSON.parse(binding.configurationContract.wire),required:['endpoint','principal','selector','tenant','model_defaults']});
       binding.configuration=original({...JSON.parse(binding.configuration.wire),model_defaults:{default_model:'first',models:[{model:'first',data_handling:{...JSON.parse(handling.wire),cid:handling.cid},generation_config:{temperature:0,top_p:1,max_output_tokens:100}}]}});
       let registrations=0,sends=0;
-      const installation={directory:'.state',registerModelProviders(actual){
+      const installation={directory:'.state',modelTransport(actual){
         registrations++;assert.strictEqual(actual,expected);
         return ${JSON.stringify(scenario)}==='missing-provider'?[]:[{providerId:'models/project-fixture',bindingOriginals:binding,validatePrompt:()=>true,invoke(){sends++;assert.fail('No Model I/O during checking');}}];
       }};

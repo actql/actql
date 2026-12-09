@@ -24,7 +24,7 @@ checkout import, private runtime path, or a differently built Host artifact.
 ## Use a verified SDK registration
 
 Pass the selected `modelSdkRegistrations` to the installed Node Host and use
-`createRegisteredSdkProvider` for its `registerModelProviders` callback. Supply
+`createRegisteredSdkProvider` for its `llm.transport` callback. Supply
 the matching Provider ID, the original request-data-handling contract wire,
 generation defaults, bounds, a whole-call timeout and the current egress
 observer. The trusted registration supplies the SDK and adapter identities,
@@ -90,8 +90,8 @@ come from the Host. The provider's existing token budget still applies.
 
 ## Configure a Host from project Tasks
 
-`createRegisteredSdkProvider` returns one asynchronous `registerModelProviders`
-callback for one Host. The Host loads the project's actual model Tasks and
+`createRegisteredSdkProvider` returns one asynchronous transport callback for the
+Host's LLM connector. The Host loads the project's actual model Tasks and
 provider defaults through Common and constructs each Task's profile and execution
 originals under the initial Resource. The credential is acquired at authorized
 dispatch. Applications supply no runtime,
@@ -101,7 +101,7 @@ Task CID, Program CID, physical fetch, response-profile JSON or Resource token.
 import {connect} from '@actql/node';
 import {createRegisteredSdkProvider} from '@actql/provider-ai-sdk';
 
-const registerModelProviders = createRegisteredSdkProvider({
+const transport = createRegisteredSdkProvider({
   providerId: 'models/openai', // Matches the project's model_tasks provider.
   dataHandlingContractWire,
   generation: {temperature: 0, topP: 1, maxOutputTokens: 100},
@@ -113,7 +113,7 @@ const registerModelProviders = createRegisteredSdkProvider({
   observeEgress: () => currentInstalledEgressFacts(),
 });
 const client = await connect({mode: 'local', installation: {
-  directory: './.actql', modelSdkRegistrations, registerModelProviders,
+  directory: './.actql', modelSdkRegistrations, llm: {transport},
   authorization: configuredAuthorization,
 }});
 try {

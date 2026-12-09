@@ -159,7 +159,7 @@ async function runAcquiredInfer({authored, boundary}, t) {
           reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer',
             principalId: userInfo().username,
             publicKey: keyMaterial.publicKey}]},
-        registerModelProviders: moon => {
+        llm: {transport: moon => {
           egressIssueKind = issue => moon.clientProgramInferEgressIssueKind(issue);
           return [{providerId: 'models/packed',
           bindingOriginals: providerBindingOriginals('models/packed', {selector: 'packed-risk-model'}),
@@ -186,7 +186,7 @@ async function runAcquiredInfer({authored, boundary}, t) {
                     new Date().toISOString());
                 }))}), () => true),
         }];
-        },
+        }},
       }});
     const program = {version: 'actql/0.1', id: 'acquired-infer',
       stages: [{id: 'main',

@@ -191,7 +191,7 @@ try {
           process.exit(77);
         }
       }},
-    registerModelProviders: moon => [{providerId: 'models/packed',
+    llm: {transport: moon => [{providerId: 'models/packed',
       bindingOriginals: providerBindingOriginals('models/packed', {selector: 'packed-risk-model'}),
       invoke() {assert.fail('unprepared Model dispatch');},
       reconcileResponse({request, inputFrame, entry, callWire, attemptWire, providerBindingCid}) {
@@ -278,7 +278,7 @@ try {
               response.providerModel, response.providerRequestId, 1n, 2n, response.observedAt);
           }))}), () => true);
       },
-    }],
+    }]},
   };
   if (transport === 'https') {
     if (!existsSync(join(root, 'host.crt'))) execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', 'host.key', '-out', 'host.crt', '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {cwd: root, stdio: 'ignore'});

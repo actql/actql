@@ -593,19 +593,6 @@ export function readInstalledModelDependencies(moon: DependenciesRuntime, execut
     bodies.get(runtimeField(references, 2))]), witness);
 }
 
-export function admitInstalledModelProvider(moon: Readonly<{
-  clientProgramInferProviderId(execution: unknown): string;
-  clientProgramAdmitModelProvider(provider: unknown, execution: unknown, dependencies: unknown, validate: Prompt): unknown;
-}>, execution: unknown, dependencies: unknown, providers: ReadonlyMap<string, InstalledProvider>) {
-  const selected = providers.get(moon.clientProgramInferProviderId(execution));
-  if (selected === undefined) {
-    throw Object.assign(new Error('InstalledInferModelProviderUnavailable'),
-      {code: 'InstalledInferModelProviderUnavailable'});
-  }
-  return checked(moon.clientProgramAdmitModelProvider(selected.provider,
-    execution, dependencies, selected.validatePrompt));
-}
-
 // Bind the actual Host-selected provider to its nonsecret installation and
 // configuration originals. MoonBit owns their canonical admission and all
 // resulting identities; callback text and display names are not revisions.
