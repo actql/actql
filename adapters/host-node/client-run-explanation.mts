@@ -21,6 +21,9 @@ type ExplanationOriginal = Readonly<{
   contextWire?: string;
   invocationTemplateWire?: string;
 }>;
+type OriginalFields = [definition: string, admission: string | undefined, program: string, parameters: string,
+  facts: string | undefined, compiledPlan: string | undefined, planView: string | undefined,
+  context: string | undefined, template: string | undefined];
 type ExplanationInstallation<Operation, Extent extends Readonly<{storedBytes: number}>, Context extends boolean> = Readonly<{
   context?: Context;
   authorizeCurrent?(request: ExplanationRequest, operation: Operation): unknown;
@@ -35,6 +38,7 @@ type ExplanationInstallation<Operation, Extent extends Readonly<{storedBytes: nu
     explanationRequest(request: ExplanationRequest): ExplanationRequest;
     prepareExplanation(request: ExplanationRequest, original: Context extends true ? Extent : number): undefined;
     renderExplanation(request: ExplanationRequest, original: ExplanationOriginal): string;
+    sameExplanationOriginal(...fields: [...OriginalFields, ...OriginalFields]): boolean;
     close(request: ExplanationRequest, primary: unknown): undefined;
   }>;
 }>;
@@ -51,9 +55,10 @@ export function installClientRunExplanation<Operation, Extent extends Readonly<{
   const begin = context ? readWorkspace?.beginExplanationContext : readWorkspace?.beginExplanation;
   const selectedRequest = readWorkspace?.explanationRequest,
     prepare = readWorkspace?.prepareExplanation, render = readWorkspace?.renderExplanation,
+    sameOriginal = readWorkspace?.sameExplanationOriginal,
     close = readWorkspace?.close;
   if (![authorize, authorizeEgress, probeOriginal, lookupOriginal,
-    begin, selectedRequest, prepare, render, close].every(value => typeof value === 'function') ||
+    begin, selectedRequest, prepare, render, sameOriginal, close].every(value => typeof value === 'function') ||
       context && typeof authorizeCurrent !== 'function') {
     throw new TypeError('InvalidClientRunExplanationInstallation');
   }
@@ -125,15 +130,13 @@ export function installClientRunExplanation<Operation, Extent extends Readonly<{
     // the complete immutable originals, not wrapper equality as permission.
     const current = recheckOriginal === undefined ? lookupOriginal(ref, extent) :
       recheckOriginal(ref, extent, request, operation);
-    if (current === undefined ||
-        current.definitionWire !== definitionWire ||
-        current.admissionEvidenceWire !== admissionEvidenceWire ||
-        current.programDefinitionCid !== programDefinitionCid ||
-        current.parameterValuesCid !== parameterValuesCid ||
-        current.factsWire !== factsWire ||
-        current.compiledPlanWire !== compiledPlanWire || current.planViewWire !== planViewWire ||
-        context && (current.contextWire !== contextWire ||
-          current.invocationTemplateWire !== templateWire)) throw failure('RunExplanationEncodingRejected');
+    if (current === undefined || sameOriginal(definitionWire, admissionEvidenceWire, programDefinitionCid,
+        parameterValuesCid, factsWire, compiledPlanWire, planViewWire, contextWire, templateWire,
+        current.definitionWire, current.admissionEvidenceWire, current.programDefinitionCid, current.parameterValuesCid,
+        current.factsWire, current.compiledPlanWire, current.planViewWire,
+        context ? current.contextWire : undefined, context ? current.invocationTemplateWire : undefined) !== true) {
+      throw failure('RunExplanationEncodingRejected');
+    }
     // No await can separate synchronous installed Account observation from
     // entering the consumer. The same Request remains owned during output.
     assertCurrentAccess(request, selected, operation);

@@ -181,6 +181,10 @@ test('same cancellation key cannot change target or revision, including after re
   assert.throws(() => cancel(f.journal, second), {code: 'ClientCancellationIntentConflict'});
   assert.throws(() => cancel(f.journal, first, {expectedRevision: 20}),
     {code: 'ClientCancellationIntentConflict'});
+  assert.throws(() => lookup(f.journal, {...original.cancelRef, ...second}),
+    {code: 'ClientCancellationIntentConflict'});
+  assert.throws(() => lookup(f.journal, {...original.cancelRef, expectedRevision: 20}),
+    {code: 'ClientCancellationIntentConflict'});
   assert.deepEqual(lookup(f.journal, original.cancelRef), {kind: 'found', cancellation: original});
   assert.equal(f.journal.lookupRunDefinition(second, moon, publication).cancellationRequested, false);
 });
@@ -388,6 +392,29 @@ test('changed saved outcome is unknown and cannot become a new accepted result',
     {code: 'ClientCancellationLookupUnknown'});
   assert.throws(() => cancel(f.journal, ref), {code: 'ClientCancellationUnknown'});
   assert.equal(f.journal.lookupRunDefinition(ref, moon, publication).revision, 20);
+});
+
+test('a matching receipt digest cannot replace exact Run and cancellation reference checks', async t => {
+  const f = await fixture(t);
+  const ref = admitRun(f.journal);
+  const original = cancel(f.journal, ref);
+  const db = new DatabaseSync(join(f.path, 'client-requests.sqlite3'));
+  try {
+    const {outcome_wire: wire} = db.prepare('SELECT outcome_wire FROM client_cancellation_operations').get();
+    const saved = JSON.parse(wire);
+    for (const receipt of [
+      JSON.stringify({...saved, ref: {...saved.ref, runDefinitionCid: cid('f')}}),
+      JSON.stringify({...saved, cancelRef: {...saved.cancelRef, cancelId: 'other-cancel'}}),
+      wire + '\n',
+    ]) {
+      const digest = `sha256:${createHash('sha256').update(receipt).digest('hex')}`;
+      db.prepare('UPDATE client_cancellation_operations SET outcome_wire = ?, outcome_cid = ?')
+        .run(receipt, digest);
+      assert.throws(() => lookup(f.reopen(), original.cancelRef), {code: 'ClientCancellationLookupUnknown'});
+    }
+  } finally {
+    db.close();
+  }
 });
 
 test('hash-valid accepted outcome without a revision advance is unknown on readmission', async t => {

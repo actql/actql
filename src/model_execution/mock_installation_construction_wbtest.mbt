@@ -135,7 +135,7 @@ test "mock installation inventory describes borrowed originals without invoking 
   // Retiring this new wrapper does not retire any of its borrowed children.
   assert_true(original_model_mock_provider(source) is Ok(_))
   assert_eq(retire_original_model_mock(source), Ok(true))
-  retire_model_mock_answers(answers, declaration).unwrap()
+  @mock_model.retire_model_mock_answers(answers, declaration).unwrap()
   assert_true(@environment.retire_model_mock_profile(profile))
 }
 
@@ -174,17 +174,7 @@ test "mock installation inventory preserves every original preflight refusal" {
     )
     is Err(Answers(ForeignOriginal)),
   )
-  assert_true(
-    install_original_model_mock(
-      profile,
-      declaration,
-      normalized,
-      { ..answers, },
-      now,
-    )
-    is Err(Answers(ForeignOriginal)),
-  )
-  retire_model_mock_answers(answers, declaration).unwrap()
+  @mock_model.retire_model_mock_answers(answers, declaration).unwrap()
   assert_true(
     install_original_model_mock(profile, declaration, normalized, answers, now)
     is Err(Answers(Retired)),
@@ -197,6 +187,6 @@ test "mock installation inventory preserves every original preflight refusal" {
   assert_eq(calls.val, 0)
   assert_eq(retire_original_model_mock(source), Ok(true))
   assert_eq(retire_original_model_mock(other), Ok(true))
-  retire_model_mock_answers(other_answers, other_declaration).unwrap()
+  @mock_model.retire_model_mock_answers(other_answers, other_declaration).unwrap()
   assert_true(@environment.retire_model_mock_profile(other_profile))
 }

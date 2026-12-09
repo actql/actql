@@ -84,6 +84,80 @@ pub fn client_cancellation_lookup_wire(
 }
 
 ///|
+/// Read the receipt columns of the retained Request Journal under the owner's
+/// current Run snapshot. The saved receipt remains a data observation.
+pub fn read_retained_client_cancellation_lookup_wire(
+  identity : ClientCancellationIdentity,
+  intent_cid : String,
+  outcome_wire : String?,
+  outcome_cid : String?,
+  current_revision : Int32,
+  cancellation_requested : Bool,
+) -> String? {
+  guard intent_cid == client_cancellation_intent_cid(identity) else {
+    return None
+  }
+  let run_ref : Map[String, Json] = {
+    "namespaceId": Json::string(identity.namespace_id),
+    "authorityScopeCid": Json::string(identity.authority_scope_cid),
+    "runDefinitionCid": Json::string(identity.run_definition_cid),
+  }
+  let cancel_ref = run_ref.copy()
+  cancel_ref["cancelId"] = Json::string(identity.cancel_id)
+  cancel_ref["expectedRevision"] = @json.to_json(identity.expected_revision)
+  try {
+    match (outcome_wire, outcome_cid) {
+      (None, None) => {
+        let view : Json = {
+          "kind": "unknown",
+          "cancelRef": Json::object(cancel_ref),
+        }
+        Some(view.stringify())
+      }
+      (Some(wire), Some(cid)) if wire.length() <= 4096 => {
+        let bytes = @utf8.encode(wire)
+        guard bytes.length() <= 4096 &&
+          cid == "sha256:" + @sha.hex(bytes) &&
+          @json.parse(wire, reject_duplicate_keys=true) is Object(fields) &&
+          fields.get("kind") is Some(String(kind)) &&
+          fields.get("revision") is Some(Number(revision, ..)) &&
+          revision >= identity.expected_revision.to_double() &&
+          revision <= current_revision.to_double() &&
+          revision == revision.to_int().to_double() else {
+          return None
+        }
+        guard (match kind {
+          "accepted" =>
+            cancellation_requested &&
+            revision > identity.expected_revision.to_double()
+          "already_requested" => cancellation_requested
+          "already_terminal" => true
+          _ => false
+        }) else {
+          return None
+        }
+        let expected : Json = {
+          "cancelRef": Json::object(cancel_ref),
+          "kind": kind,
+          "ref": Json::object(run_ref),
+          "revision": revision,
+        }
+        // An exact comparison with the closed receipt also checks both refs,
+        // the canonical spelling and the absence of any extra members.
+        let canonical = @canonical.from_json(expected, 40, 4, 4096)
+        guard @canonical.stringify_value(canonical, 4096, 40, 4) == wire else {
+          return None
+        }
+        Some("{\"kind\":\"found\",\"cancellation\":" + wire + "}")
+      }
+      _ => None
+    }
+  } catch {
+    _ => None
+  }
+}
+
+///|
 /// Match the existing Host attempt envelope. Replaying an accepted original
 /// remains accepted; it never becomes another recorded operation or stop.
 pub fn client_cancellation_attempt_wire(

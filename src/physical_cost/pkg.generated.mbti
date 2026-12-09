@@ -8,7 +8,7 @@ import {
 // Values
 pub fn assess_serial(Int32, Array[SerialEstimateLine], Int32) -> Result[DurationEstimate, CostIssue]
 
-pub fn choose_serial(Array[DurationEstimate], Array[Int32]?, Int32) -> Result[CostChoice, CostIssue]
+pub fn choose_serial(Array[DurationEstimate], Array[Int32]?, Int32, before? : (Int32, Int32) -> Bool) -> Result[CostChoice, CostIssue]
 
 pub fn evaluate_rate_schedule(RateSchedule, Int64?, Int64?, Int64?) -> Result[Array[SerialEstimateLine], RateIssue]
 

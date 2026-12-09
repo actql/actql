@@ -1809,6 +1809,7 @@ test('public Resume returns the funded original receipt with one live handoff ov
       commandMaxWireBytes: debugEvidenceLimits.maxWireBytes,
       authorize: matches,
       authorizeResume: request => matches(request) && mayResume,
+      completeResume: moon.clientNodeProjectDebugResumeReply,
       resumeOriginal(ref, actor, wire) {
         assert.deepEqual(ref, d.ref);
         assert.equal(wire, command.wire);

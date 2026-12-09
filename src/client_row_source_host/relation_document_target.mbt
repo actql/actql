@@ -1526,21 +1526,6 @@ fn plan_relation_target_update(
 }
 
 ///|
-/// Check the exact observed version and prospective replacement extent.
-/// Preview owns only validation DATA and no returned replacement buffer.
-pub fn check_relation_target_update(
-  document : RelationTargetDocument,
-  row : RelationTargetRow,
-  expected_version : String,
-  value_wire : String,
-  max_work : Int32,
-) -> Result[Unit, RowSourceIssue] {
-  plan_relation_target_update(
-    document, row, expected_version, value_wire, max_work,
-  ).map(_ => ())
-}
-
-///|
 /// Prepare byte-preserving changes for an already checked UPDATE. Exact row
 /// version and original correspondence are required, but remain DATA checks:
 /// only the installed file Owner may bind approval/currentness and replace it.

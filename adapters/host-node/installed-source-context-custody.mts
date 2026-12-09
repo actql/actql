@@ -89,7 +89,7 @@ export function createInstalledSourceContextCustody<Context extends SourceContex
     return createInstalledSourceContext(original, material, installation, connectorId, baseEnvironmentWire, role as Role, services);
   }
 
-  // The existing builtin publishes its complete Environment, rather than a Row
+  // A Catalog-backed Source publishes its complete Environment, rather than a Row
   // declaration. Retain the SAME pending Source context before its checked
   // constructor; select the connector only from that admitted original Catalog.
   function beginInstalledPublishedSourceInitialization(services: object, installation: Installation, sourceRef: unknown,
