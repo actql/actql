@@ -2,10 +2,12 @@
 // neither authority nor a new history store. Callers reauthorize before read.
 import {KeyObject, createPrivateKey, createPublicKey, sign, verify} from 'node:crypto';
 import {validRunRef, snapshotClientRequest} from '../../packages/client-wire/index.mjs';
-import type {WireRunRef, WireOwnerRef} from '@actql/client-wire';
+import type {WireRunRef} from '@actql/client-wire';
+import type {OwnerObservationControl} from './client-owner-observations.mjs';
 
 interface Position {generation: string; revision: number; entryCid: string}
 interface CursorConfiguration {
+  control: Pick<OwnerObservationControl, 'ownerKey' | 'positionValid'>;
   privateKey: KeyObject | Parameters<typeof createPrivateKey>[0];
   publicKey: KeyObject | Parameters<typeof createPublicKey>[0];
   now?: () => unknown; maxAgeMs?: number;
@@ -13,20 +15,13 @@ interface CursorConfiguration {
 
 
 const domain = 'actql-owner-observation-cursor/0.1';
-const owners = new Set(['run', 'effect', 'publication', 'delivery', 'site']);
-const cid = (value: unknown): value is string => typeof value === 'string' && /^sha256:[0-9a-f]{64}$/u.test(value);
 const exact = (value: unknown, keys: readonly string[]): value is Record<string, unknown> => value !== null && typeof value === 'object' &&
   !Array.isArray(value) && Object.keys(value).sort().join(',') === [...keys].sort().join(',');
-const validOwner = (value: unknown): value is WireOwnerRef => exact(value, ['kind','scopeCid','streamCid']) &&
-  owners.has(value.kind as string) && cid(value.scopeCid) && cid(value.streamCid);
-const validPosition = (value: unknown): value is Position => exact(value, ['generation','revision','entryCid']) &&
-  cid(value.generation) && cid(value.entryCid) && Number.isSafeInteger(value.revision) && (value.revision as number) > 0;
 const sameRef = (a: WireRunRef,b: WireRunRef) => a.namespaceId === b.namespaceId &&
   a.authorityScopeCid === b.authorityScopeCid && a.runDefinitionCid === b.runDefinitionCid;
-const sameOwner = (a: WireOwnerRef,b: WireOwnerRef) => a.kind === b.kind && a.scopeCid === b.scopeCid && a.streamCid === b.streamCid;
 const mismatch = () => Object.freeze({kind:'cursor_mismatch'});
 
-export function createClientOwnerCursorCodec({privateKey, publicKey, now=Date.now, maxAgeMs=300000}: CursorConfiguration) {
+export function createClientOwnerCursorCodec({control, privateKey, publicKey, now=Date.now, maxAgeMs=300000}: CursorConfiguration) {
   if(typeof now !== 'function' || !Number.isSafeInteger(maxAgeMs) || maxAgeMs < 1) {
     throw new TypeError('InvalidClientOwnerCursorLifetime');
   }
@@ -43,10 +38,16 @@ export function createClientOwnerCursorCodec({privateKey, publicKey, now=Date.no
         .equals(selected.export({type:'spki', format:'der'}))) {
     throw new TypeError('InvalidClientOwnerCursorKeys');
   }
+  const ownerKey = (value: unknown) => exact(value, ['kind','scopeCid','streamCid']) &&
+    typeof value.kind === 'string' && typeof value.scopeCid === 'string' && typeof value.streamCid === 'string'
+    ? control.ownerKey(JSON.stringify(value)) : '';
+  const validPosition = (value: unknown): value is Position => exact(value, ['generation','revision','entryCid']) &&
+    typeof value.generation === 'string' && typeof value.revision === 'number' && typeof value.entryCid === 'string' &&
+    control.positionValid(JSON.stringify(value));
   return Object.freeze({
     issue({ref, owner, position}: {ref: unknown; owner: unknown; position: unknown}) {
       if (!validRunRef(ref) || !ref.namespaceId.isWellFormed() ||
-          !validOwner(owner) || !validPosition(position)) throw new TypeError('InvalidClientOwnerCursorScope');
+          ownerKey(owner) === '' || !validPosition(position)) throw new TypeError('InvalidClientOwnerCursorScope');
       const expiresAt=clock()+maxAgeMs;
       if(!Number.isSafeInteger(expiresAt))throw new TypeError('InvalidClientOwnerCursorLifetime');
       const claim = {version:domain, expiresAt, ref:snapshotClientRequest(ref),
@@ -59,7 +60,9 @@ export function createClientOwnerCursorCodec({privateKey, publicKey, now=Date.no
       return `${bytes.toString('base64url')}.${signature.toString('base64url')}`;
     },
     read(cursor: unknown, {ref, owner}: {ref: unknown; owner: unknown}) {
-      if (!validRunRef(ref) || !validOwner(owner)) throw new TypeError('InvalidClientOwnerCursorScope');
+      if (!validRunRef(ref)) throw new TypeError('InvalidClientOwnerCursorScope');
+      const key = ownerKey(owner);
+      if (key === '') throw new TypeError('InvalidClientOwnerCursorScope');
       if (typeof cursor !== 'string' || cursor.length > 8192 ||
           !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/u.test(cursor)) return mismatch();
       try {
@@ -70,8 +73,8 @@ export function createClientOwnerCursorCodec({privateKey, publicKey, now=Date.no
         const claim: unknown = JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(bytes));
         if (!exact(claim, ['version','expiresAt','ref','owner','position']) || claim.version !== domain ||
             !Number.isSafeInteger(claim.expiresAt) || (claim.expiresAt as number) < 0 ||
-            !validRunRef(claim.ref) || !validOwner(claim.owner) || !validPosition(claim.position) ||
-            !sameRef(claim.ref, ref) || !sameOwner(claim.owner, owner)) return mismatch();
+            !validRunRef(claim.ref) || !validPosition(claim.position) ||
+            !sameRef(claim.ref, ref) || ownerKey(claim.owner) !== key) return mismatch();
         if(clock() >= (claim.expiresAt as number))return Object.freeze({kind:'cursor_expired'});
         return Object.freeze({kind:'matched', position:Object.freeze({...claim.position})});
       } catch {return mismatch();}
