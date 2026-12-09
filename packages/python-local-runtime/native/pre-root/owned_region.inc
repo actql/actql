@@ -1,4 +1,4 @@
-#include "owned_region.h"
+#include "../../../../src/platform_native/host_bootstrap/owned_region.h"
 
 static bool region_fd_identity(int fd, size_t capacity, struct stat *status) {
     int flags = fcntl(fd, F_GETFL);
