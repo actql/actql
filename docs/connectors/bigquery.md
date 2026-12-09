@@ -1,8 +1,11 @@
 # BigQuery
 
-The BigQuery Connector reads tables and views from a BigQuery dataset, writes
-rows and tables back, loads content from Google Cloud Storage, and runs
-procedures and query jobs. It is the warehouse to reach for when product
+The installed Source reads declared tables and views through BigQuery SQL.
+Features marked ○ are
+[planned](../reference/status.md#status-by-environment).
+
+○ BigQuery writes, Google Cloud Storage loads, procedures, and command
+Effects for query jobs are planned. It is the warehouse to reach for when product
 events, sessions or billing data already live in Google Cloud; filtering and
 aggregation stay in BigQuery and only the result reaches the engine.
 
@@ -53,13 +56,13 @@ item otherwise, never silently truncates.
 
 Record Effects write by key:
 
-- **insert** — `EFFECT INSERT bigquery.account_scores (col, …)`. The
+- ○ **insert** — `EFFECT INSERT bigquery.account_scores (col, …)`. The
   Connector chooses streaming inserts for small Effects and a batch load for
   larger ones; which one it chose appears in the Run record.
-- **update** — `EFFECT UPDATE bigquery.account_scores ID account_id SET (…)`.
-- **upsert** — `EFFECT UPSERT bigquery.account_scores ID account_id SET (…)`,
+- ○ **update** — `EFFECT UPDATE bigquery.account_scores ID account_id SET (…)`.
+- ○ **upsert** — `EFFECT UPSERT bigquery.account_scores ID account_id SET (…)`,
   applied as `MERGE`.
-- **delete** — `EFFECT DELETE bigquery.account_scores ID account_id`.
+- ○ **delete** — `EFFECT DELETE bigquery.account_scores ID account_id`.
 
 The key named by `ID` must identify exactly one row. Because BigQuery does not
 enforce uniqueness, the Connector verifies it when it builds the Preview, and
@@ -72,17 +75,17 @@ streaming buffer); an item that targets one ends `failed` with
 
 Tables and content:
 
-- **create table** — `|> CREATE [OR REPLACE] TABLE bigquery.events_30d`
+- ○ **create table** — `|> CREATE [OR REPLACE] TABLE bigquery.events_30d`
   writes the rows as a whole table in the dataset.
-- **store** — `EFFECT STORE bigquery.loads SET (table = 'raw_events', uri = 'gs://acme-landing/events/*.jsonl', source_format = 'JSONL')`
+- ○ **store** — `EFFECT STORE bigquery.loads SET (table = 'raw_events', uri = 'gs://acme-landing/events/*.jsonl', source_format = 'JSONL')`
   starts a load job from objects already in Google Cloud Storage into a
   table. Use the [GCS Connector](gcs.md) to put content there first.
 
 Operations:
 
-- **call** — `EFFECT COMMAND bigquery.call ID key INPUT (procedure = 'product.rebuild_scores', args = [...])`
+- ○ **call** — `EFFECT COMMAND bigquery.call ID key INPUT (procedure = 'product.rebuild_scores', args = [...])`
   calls a stored procedure.
-- **run_query_job** — `EFFECT COMMAND bigquery.run_query_job ID key INPUT (sql = @statement, destination = 'product.snapshot')`
+- ○ **run_query_job** — `EFFECT COMMAND bigquery.run_query_job ID key INPUT (sql = @statement, destination = 'product.snapshot')`
   runs a query job whose result is written to a destination table. The SQL
   is a parameter the Host checks against the account's permissions; the
   Program cannot assemble it from row values.
@@ -132,6 +135,8 @@ Engine `BigQuery SQL`, together with the bytes the job would scan when the
 dry run can estimate them.
 
 ## Preview and reconciliation
+
+○ This section describes the planned write lifecycle.
 
 **Preview.** Updates, upserts and deletes are previewed as `full_diff`: the
 Connector reads the target rows by key, records the current values, and the
@@ -193,7 +198,7 @@ JOIN bigquery.account_activity AS s ON a.id = s.account_id
      ID id SET (Activity_Status__c = 'dormant');
 ```
 
-Keep a scores table current:
+○ Keep a scores table current:
 
 ```sql
 SELECT a.id AS account_id, a.description AS notes, s.sessions_30d
