@@ -45,8 +45,6 @@ export async function openOrdinaryValuesPublisher(
     const results = join(state.root, localSqlitePublicationFormat.storeLocation.resultsDirectory);
     const runtime = moon as ContentRuntime;
     physical = original;
-    (await state.prepareContentEvidenceKey(moon, authorityCid)).fill(0);
-    current();
     await prepared.ownership!.qualifyExecutionOwner();
     current();
     if (prepared.ownership!.executionReceipt() === undefined) fail('PublicationStoreOwnershipLost');

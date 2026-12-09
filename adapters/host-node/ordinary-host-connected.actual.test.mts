@@ -318,11 +318,12 @@ test('ordinary combined Journal retries a pending Publisher return before retiri
   const journal = prepareOrdinaryHostJournal({host: {}, installation: {root}, generation: {}});
   const accountMoon = moon as unknown as Parameters<typeof journal.openCanonicalValuesInstallation>[1]['moon'];
   t.after(async () => { await journal.close(); await rm(root, {recursive: true, force: true}); });
-  const {publisher} = await journal.openCanonicalValuesInstallation({
+  const {openPublisher} = await journal.openCanonicalValuesInstallation({
     directory: join(root, 'publication'), capacityBytes: 1024 * 1024, maxObjects: 16,
     maxObjectBytes: 4096, maxContractNodes: 4096, maxContractDepth: 64,
   }, {profile: 'standard', moon: accountMoon, principal: 'ordinary-test', observedAt: '2026-10-13T00:00:04.000Z',
     subjects: {controlConnection: 'actql-remote-host', configuredConnections: [], modelTasks: []}});
+  const publisher = await openPublisher();
   const release = Promise.withResolvers<void>(), entered = Promise.withResolvers<void>();
   const name = 'fixture-content', bytes = Buffer.from('test result');
   const file = join(root, 'results', name);

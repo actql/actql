@@ -2743,6 +2743,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         authorization: {...account, siteKey: account.siteKey ?? 'actql-remote-host'}}, epoch, accountConstruction);
   }
   let projectCanonicalHost: Awaited<ReturnType<typeof openCanonicalHost>> | undefined;
+  let projectCanonicalPublisher: Awaited<ReturnType<NonNullable<typeof projectCanonicalHost>['openPublisher']>> | undefined;
   async function releaseLocalSigningRecovery(recovered: RecoveredEffect | undefined) {
     // Recovery acquired real prepared-schema owners. Signing only borrows the
     // authenticated metadata, so relinquish those temporary owners without
@@ -3160,7 +3161,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           store = await preparation.openResultPublicationStore(root, storeAuthorityCid, control);
         }
         if (modelRuntimeView !== undefined) {
-          const publisher = projectCanonicalHost?.publisher.view ?? store;
+          const publisher = projectCanonicalHost === undefined ? store :
+            (projectCanonicalPublisher = await projectCanonicalHost.openPublisher()).view;
           bindInferTrustedStore(modelRuntimeView, runtimeOriginals(), publisher, publicationStoreModule);
           assertModelRuntime();
         }
@@ -4091,7 +4093,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           // The normal supplier/current resource admission is still separate.
           originalStorageDimensions: originalReadInstallation === undefined
             ? undefined : selectedInferTrustedStoreDimensions(modelRuntimeView,
-              runtimeOriginals(), projectCanonicalHost?.publisher.view ?? store!, publicationStoreModule),
+              runtimeOriginals(), projectCanonicalPublisher?.view ?? store!, publicationStoreModule),
           rawCaptureSelection: physical.rawCaptureSelection,
           entryPersistence: physical.entryPersistence,
           reconcileResponse: physical.reconcileResponse,
@@ -4243,9 +4245,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         authorization.hostKey === undefined && authorization.reviewers === undefined ? undefined : {
         trusted: trustedReviewers(authorization.reviewers), attest: checkpointSigner(authorization.hostKey),
       };
-    const local = projectCanonicalHost ??= await openCanonicalHost(sourceProfile?.realizationKey ?? REALIZATION_KEY);
-    if (mockAccount !== undefined) await mockAccount.adoptStore(local.publisher.view);
-    authorityScopeCid = local.authorityScopeCid;
+    const installation = projectCanonicalHost ??= await openCanonicalHost(sourceProfile?.realizationKey ?? REALIZATION_KEY);
+    const {principal, journal: canonicalJournal} = installation;
+    authorityScopeCid = installation.authorityScopeCid;
     const scope = Object.freeze({namespaceId, authorityScopeCid});
     const current = () => {
       if (modelRuntimeClosing) throw clientOperationError('ClientHostClosing');
@@ -4253,32 +4255,58 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       selectedJournalOwner.assertCurrent();
       return undefined;
     };
-    const hostConnection = bindInstalledHostConnection(mode, local.principal, scope, current);
+    const hostConnection = bindInstalledHostConnection(mode, principal, scope, current);
     const checkpointActors = checkpointSigning === undefined ? undefined
-      : checkpointRoles(local.principal, checkpointSigning.trusted, authorization?.reviewReaders);
+      : checkpointRoles(principal, checkpointSigning.trusted, authorization?.reviewReaders);
     const checkpointConnection = bindInstalledCheckpointConnection(mode,
-      principal => checkpointActors?.canList(principal) ?? principal === local.principal);
+      actor => checkpointActors?.canList(actor) ?? actor === principal);
     const checkpointInstallation = (config: NonNullable<typeof authorization>) => ({
-      ...scope, ...checkpointSourceOptions(), authorization: config, ownerPrincipal: local.principal,
+      ...scope, ...checkpointSourceOptions(), authorization: config, ownerPrincipal: principal,
       siteKey: config.siteKey ?? 'actql-remote-host',
       realizationKey: sourceProfile?.realizationKey ?? REALIZATION_KEY, environmentCid: evidenceCid,
     });
     const authorizedScope = (request: HostConnectionInput) => hostConnection(request) ? scope : undefined;
-    const workspace = preparation.resultReadWorkspace(moon);
     const {resultReadLimits, limits, frameLimits} = resultReadSettings();
+    const deferPublication = mode === 'local' && mockSourceInstallation;
+    const publisher = deferPublication ? undefined : await installation.openPublisher();
+    if (originalSourcePreparation === undefined) await preparation.prepareManagedCompute();
+    const localAuthorization = accountConstruction === undefined ? installation.authorization
+      : Object.freeze({...installation.authorization, accountConstruction});
+    const readAuthorization = createLocalReadAuthorizations({moon, authorization: localAuthorization, principalId: principal, ...scope});
+    const requestPreparation = preparation.requestPreparation();
+    const sequenceContracts = preparation.readSequenceContracts();
+    const authorizeReadConnection = createLocalReadConnectionAuthorization({profile: mode === 'remote' ? 'remote-values' : 'values', hostConnection,
+      authorizeLocalRun: readAuthorization.run, ...scope});
+    diagnostic = createDiagnosticObserver(authorization?.observe);
+    const connectionPorts = {
+      workspaceForPrincipal: () => workspaceId,
+      async authorizeConnection(request: Parameters<InProcessInstall['authorizeConnection']>[0]) {
+        if (request.operation === 'checkpoints' || request.operation === 'checkpoint-review' || request.operation === 'resolve') {
+          return checkpointConnection(request);
+        }
+        return await authorizeReadConnection(request) || request.operation === 'connect' && checkpointConnection(request);
+      },
+      negotiate: bindNodeHostNegotiation(moon, scope.authorityScopeCid, mode, false, resultReadLimits,
+        request => request.principalId === principal
+          ? issueNodeClientSubmissionEpoch({journal: canonicalJournal, moon, authorizedScope}, request)
+          : Promise.resolve(undefined)),
+    };
+    const localConnectionPorts = {...connectionPorts,
+      authenticate: () => { current(); return principal; },
+      bindOwnedRequest: preparation.bindSourceRequest,
+      maxRowBytes: resultReadLimits.maxRowWireBytes,
+    };
+    async function initializeCanonicalPublication() {
+    const local = {...installation, publisher: publisher ?? await installation.openPublisher()};
+    if (mockAccount !== undefined) await mockAccount.adoptStore(local.publisher.view);
+    const workspace = preparation.resultReadWorkspace(moon);
     const authorityCid = () => observeOriginalLocalPublisherDatabase(local.publisher.view).authorityCid;
-    const localAuthorization = accountConstruction === undefined ? local.authorization
-      : Object.freeze({...local.authorization, accountConstruction});
     const currentAccount = () => observeInstalledAccount(moon, localAuthorization);
     const {maxResults} = hostResultReadPolicy;
     const publication = bindNodeValuesPublicationInstallation(moon, local.journal, local.publisher.database,
       scope.namespaceId, authorityCid(), authorityCid, maxResults, resultReadLimits.maxReadWireBytes, currentAccount,
       local.publisher.authorityInScope);
-    const readAuthorization = createLocalReadAuthorizations({moon, authorization: localAuthorization,
-      principalId: local.principal, ...scope});
     const selectedAuthorization = publication.resultAuthorization(readAuthorization);
-    if (originalSourcePreparation === undefined) await preparation.prepareManagedCompute();
-    const requestPreparation = preparation.requestPreparation();
     const readRunState = bindNodeValuesRunState(moon, local.journal);
     type JournalRequest = HostRequest<'submit-intent' | 'submit-named-intent' | 'lookup-submission' | 'lookup-request'>;
     type SubmissionWork = {readonly request: JournalRequest; readonly returned: Promise<void>;
@@ -4334,7 +4362,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const localPreparationCustody = installPreparationOwner(prepareSubmit,
       modelInstallation === undefined ? 'values' : 'configured', prepared =>
       moon.clientProgramAcquisitionCount(prepared) === 0 || preparation.managesInstalledSources());
-    const sequenceContracts = preparation.readSequenceContracts();
     let contentRunner: ReturnType<typeof installNodeContentRun> | undefined;
     const installedContent = () => contentRunner ??= installContentRunner({
       registry: sequenceContracts.admission, values: sequenceContracts.contracts.values,
@@ -4347,7 +4374,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         return undefined;
       },
     });
-    diagnostic = createDiagnosticObserver(authorization?.observe);
     registry = sequenceContracts.admission;
     values = sequenceContracts.contracts.values;
     fragment = sequenceContracts.contracts.expression;
@@ -5557,20 +5583,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       } catch (cause) {failure = cause; throw cause;}
       finally {workspace.close(request, failure);}
     }
-    const authorizeReadConnection = createLocalReadConnectionAuthorization({profile: mode === 'remote' ? 'remote-values' : 'values', hostConnection,
-      authorizeLocalRun: readAuthorization.run, ...scope});
     const hostOperations = {
-      workspaceForPrincipal: () => workspaceId,
-      async authorizeConnection(request) {
-        if (request.operation === 'checkpoints' || request.operation === 'checkpoint-review' || request.operation === 'resolve') {
-          return checkpointConnection(request);
-        }
-        return await authorizeReadConnection(request) || request.operation === 'connect' && checkpointConnection(request);
-      },
-      negotiate: bindNodeHostNegotiation(moon, scope.authorityScopeCid, mode, false, resultReadLimits,
-        request => request.principalId === local.principal
-          ? issueNodeClientSubmissionEpoch({journal: local.journal, moon, authorizedScope}, request)
-          : Promise.resolve(undefined)),
+      ...connectionPorts,
       check: checkForConnection(hostConnection, local.authorization).check, plan, staticEffectExplanation,
       submitIntent: request => withSubmissionWork(request, submission.submitAttempt),
       submitNamedIntent: request => withSubmissionWork(request, submission.submitNamedAttempt),
@@ -5678,20 +5692,50 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       closeRequestJournal: local.journal.close,
       closePublicationStore: local.publisher.view.close,
     };
-    if (mode === 'remote') {
-      return Object.assign(host, lifespan, {
+    return {hostOperations, lifespan, answerScopedCheckpoint, ingress: {...localConnectionPorts, ...hostOperations}};
+    }
+    if (!deferPublication) {
+      const {hostOperations, lifespan, answerScopedCheckpoint, ingress} = await initializeCanonicalPublication();
+      if (mode === 'remote') return Object.assign(host, lifespan, {
         hostOperations,
         async inspectAcquisition() { throw new Error('AcquisitionInspectionDenied'); },
       });
+      const port = bindInstalledLocalPort(requestPreparation, [ingress], {answerCheckpoint: answerScopedCheckpoint});
+      return Object.assign(host, lifespan, {port});
     }
-    const port = bindInstalledLocalPort(requestPreparation, [{
-      ...hostOperations,
-      authenticate: () => { current(); return local.principal; },
-      bindOwnedRequest: preparation.bindSourceRequest,
-      maxRowBytes: resultReadLimits.maxRowWireBytes,
-    }], {answerCheckpoint: answerScopedCheckpoint});
-    return Object.assign(host, lifespan, {
-      port,
+    const closeCanonicalJournal = selectedJournalOwner.closeValuesJournal?.bind(selectedJournalOwner);
+    if (closeCanonicalJournal === undefined) throw clientOperationError('HostJournalPreparationUnavailable');
+    let publicationFlight: ReturnType<typeof initializeCanonicalPublication> | undefined;
+    let active: Awaited<ReturnType<typeof initializeCanonicalPublication>> | undefined;
+    function activatePublication() {
+      current();
+      return publicationFlight ??= initializeCanonicalPublication().then(result => {
+        active = result;
+        return result;
+      });
+    }
+    const port = bindInstalledLocalPort(requestPreparation, [localConnectionPorts,
+      async (_, perform) => perform((await activatePublication()).ingress), () => active?.ingress], {
+      answerCheckpoint: checkpointSigning === undefined ? undefined : async (...args) => {
+        const answer = (await activatePublication()).answerScopedCheckpoint;
+        if (answer === undefined) throw clientOperationError('CheckpointSignerUnavailable');
+        return answer(...args);
+      },
+    });
+    return Object.assign(host, {port, sourceProfile, installedEffect,
+      initialControl: preparation.initialControl, retireModelRuntime,
+      async prepareShutdown() {
+        modelRuntimeClosing = true;
+        if (publicationFlight !== undefined) {try {await publicationFlight;} catch {}}
+        await active?.lifespan.prepareShutdown();
+      },
+      async closeRequestJournal() {
+        if ((await closeCanonicalJournal()).pending) {
+          throw clientOperationError('InstalledHostJournalCleanupPending');
+        }
+      },
+      closePublicationStore: () => active?.lifespan.closePublicationStore(),
+      diagnostic,
     });
   }
   const controlHistoryLimits = control.controlHistoryLimits();
@@ -9711,7 +9755,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
   let hostJournalOpen: SelectedHostJournal['openRequestJournal'] | undefined;
   let hostJournalOpenValues: SelectedHostJournal['openCanonicalValuesInstallation'];
   let valuesInstallationFlight: ReturnType<OpenCanonicalValuesInstallation> | undefined;
-  let valuesPublication: Awaited<ReturnType<OpenCanonicalValuesInstallation>>['publisher'] | undefined;
+  let valuesPublication: Awaited<ReturnType<Awaited<ReturnType<OpenCanonicalValuesInstallation>>['openPublisher']>> | undefined;
   let hostJournalCloseValues: SelectedHostJournal['closeValuesJournal'];
   let closeSelectedValuesJournal: (() => Promise<Readonly<{pending: boolean}>>) | undefined;
   let hostJournalOwnership: SelectedHostJournal['publicationOwnership'] | undefined;
@@ -10134,8 +10178,11 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
         assertInitialControlHostPreparation(originals);
         const original = await Reflect.apply(open, owner, args);
         assertInitialControlHostPreparation(originals);
-        valuesPublication = original.publisher;
-        return original;
+        return Object.freeze({...original, async openPublisher() {
+          assertInitialControlHostPreparation(originals);
+          valuesPublication = await original.openPublisher();
+          return valuesPublication;
+        }});
       });
       return valuesInstallationFlight;
     },
