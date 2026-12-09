@@ -67,6 +67,10 @@ fn local_publication_preparation_owner_cause(
       }
     Work(_) => 9L
     CapacityExceeded(_) => 10L
+    PublicationCapacityExceeded(refusal) => {
+      emit(13, local_submission_ledger_tag(refusal.dimension))
+      208L
+    }
     Intent(_) => 11L
     PublicationInvocation(_) => 12L
     PublicationCapture(_) => 13L

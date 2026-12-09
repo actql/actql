@@ -296,9 +296,8 @@ fn LocalCommandBusinessPreparation::execute_direct_mock_effect(
     Ok(Ok(_)) => ()
   }
   self.original.with_business_request(self.capture, () => {
-    let live = () => direct.captures.all(@query.captured_source_available)
     let current = () => {
-      live() &&
+      direct.captures.all(@query.captured_source_available) &&
       !self.original.closing &&
       !self.original.closed &&
       !business.request_retiring &&
@@ -316,12 +315,7 @@ fn LocalCommandBusinessPreparation::execute_direct_mock_effect(
     }
     match
       @local_values.execute_retained_effect_local_tasks_guarded(
-        host,
-        captured,
-        256,
-        100000,
-        current,
-        require_live=Some(live),
+        host, captured, 256, 100000, current,
       ) {
       Ok(value) => state.suffix = Some(value)
       Err(failure) => {

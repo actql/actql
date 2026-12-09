@@ -5,7 +5,6 @@ import {
   "actql/actql/client_infer_host",
   "actql/actql/client_local_host",
   "actql/actql/client_local_preparation",
-  "actql/actql/client_row_source_host",
   "actql/actql/connectors/duckdb/acquisition",
   "actql/actql/connectors/duckdb/host",
   "actql/actql/connectors/local/driver",
@@ -35,15 +34,7 @@ pub fn authorize_local_native_source(LocalNativeSourceConfiguration, @execution_
 
 pub fn bind_local_compute_start(LocalComputeHost, LocalRunPhysicalStart) -> Result[LocalComputeStart, LocalComputeIssue]
 
-pub fn[I] bind_original_portable_model_local_run(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String) -> Result[(LocalRunPlan, @client_local_preparation.LocalSubmittedPreparation), LocalRunIssue]
-
-pub fn[I] capture_local_portable_run_task_materials_original(LocalRunPlan, @client_local_host.ClientRequestPreparation[I], I) -> Result[@run_publication_host.ClientTaskMaterialsOriginal[LocalRunPlan], LocalRunIssue]
-
 pub fn capture_local_run_task_materials_original(LocalRunPlan, @program_check.CheckEnvironment, String, String?) -> Result[@run_publication_host.ClientTaskMaterialsOriginal[LocalRunPlan], LocalRunIssue]
-
-pub fn[Store, E] check_local_captured_task_publication_preflight_current(LocalCapturedTaskPublicationPreflight[Store, E], @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication_host.ClientJournalPhysicalRow, @execution_authorization.AdmittedAccountConfiguration, String, () -> Result[Unit, LocalRunPublicationBindingIssue[E]]) -> Result[Unit, LocalCapturedTaskPublicationPreflightIssue[E]]
-
-pub fn[Store, E] check_local_captured_task_publication_run_state(LocalCapturedTaskPublicationPreflight[Store, E], @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication_host.ClientJournalPhysicalRow, @execution_authorization.AdmittedAccountConfiguration, String, () -> Result[Unit, LocalRunPublicationBindingIssue[E]], saved_state_update? : @run_publication_host.ClientSavedRunStateUpdate?, read_predecessor? : Bool) -> Result[(@run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract), LocalCapturedTaskPublicationPreflightIssue[E]]
 
 pub fn check_local_publication_preflight(LocalPublicationIntent, LocalRunInvocation, @execution_authorization.AdmittedAccountConfiguration, Array[@run_publication.PublicationContract]) -> Result[LocalPublicationPreflight, LocalPublicationIntentIssue]
 
@@ -65,10 +56,6 @@ pub fn configure_source_free_local_compute(LocalRunPlan, @client_local_host.Clie
 
 pub fn configure_source_free_local_compute_on_ledger(LocalRunPlan, @physical_resources.Ledger, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> Result[LocalComputeHost, LocalComputeIssue]
 
-pub fn[Store, E] confirm_local_captured_task_publication_binding(LocalCapturedTaskPublicationStep[Store, E], @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow, () -> Result[Unit, LocalRunPublicationBindingIssue[E]]) -> Result[LocalCapturedTaskPublicationBinding[Store, E], LocalRunPublicationBindingIssue[E]]
-
-pub fn[Store, E] confirm_local_captured_task_start_step(LocalCapturedTaskStartStep[Store, E], @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow, @execution_authorization.AdmittedAccountConfiguration, String, () -> Result[Unit, LocalRunPublicationBindingIssue[E]]) -> Result[LocalCapturedTaskStartObservation[Store, E], LocalRunPublicationBindingIssue[E]]
-
 pub fn confirm_local_compute_start(LocalComputeHost, @run_publication_host.ClientRequestIdentity, String, Bool, Bool, Bool, Bool, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String) -> Result[LocalComputeStart, LocalComputeIssue]
 
 pub fn confirm_local_run_physical_start(LocalRunPlan, @run_publication_host.ClientRequestIdentity, String, Bool, Bool, Bool, Bool, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String) -> Result[LocalRunPhysicalStart, LocalRunIssue]
@@ -79,15 +66,7 @@ pub fn export_local_run_materials(LocalRunPlan, @program_check.CheckEnvironment,
 
 pub fn[E] inspect_local_saved_submission(LocalSubmittedRunRows, LocalRunPlan, @client_local_preparation.LocalSubmittedPreparation, Int32, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], (@run_publication_host.ClientJournalPhysicalRow) -> Result[@run_publication_host.ClientRunJournalInspection, E], () -> Result[Unit, E], E, task_material_count? : ((Int32) -> Result[Bool?, E])?) -> Result[LocalSavedSubmissionObservation, LocalSavedSubmissionObservationIssue[E]]
 
-pub fn[Store, E] install_local_captured_task_preflight_publisher_port(LocalCapturedTaskPublicationPreflight[Store, E], @execution_authorization.AdmittedAccountConfiguration, () -> @execution_authorization.AdmittedAccountConfiguration, () -> Bool, (@run_publication.PublicationPublisherAuthorization) -> Bool) -> Result[@run_publication.PublicationPublisherPort, @run_publication.PublicationPublisherIssue]
-
 pub fn install_local_preflight_publisher_port(LocalPublicationPreflight, String, @execution_authorization.AdmittedAccountConfiguration, () -> @execution_authorization.AdmittedAccountConfiguration, () -> Bool, (@run_publication.PublicationPublisherAuthorization) -> Bool) -> Result[@run_publication.PublicationPublisherPort, @run_publication.PublicationPublisherIssue]
-
-pub fn[Store, E] issue_local_captured_task_publication_manifest(LocalCapturedTaskPublicationPreflight[Store, E], Array[LocalCapturedTaskResultPublication[Store, E]], LocalPublicationIntentLimits, () -> Result[Unit, LocalCapturedTaskPublicationPreflightIssue[E]], (Int64, Int64) -> Bool) -> Result[LocalCapturedTaskPublicationManifest[Store, E], LocalCapturedTaskPublicationPreflightIssue[E]]
-
-pub fn[Store, E] issue_local_captured_task_result_publication(LocalCapturedTaskPublicationPreflight[Store, E], Int32, @run_publication_host.PublicationOutputExport, LocalPublicationIntentLimits, () -> Result[Unit, LocalCapturedTaskPublicationPreflightIssue[E]], (Int64, Int64) -> Bool) -> Result[LocalCapturedTaskResultPublication[Store, E], LocalCapturedTaskPublicationPreflightIssue[E]]
-
-pub fn[Store, E] issue_local_captured_task_sealed_result_binding(LocalCapturedTaskPublicationPreflight[Store, E], Int32, LocalCapturedTaskResultPublication[Store, E], @publication_payload.PublicationPayloadRecord, LocalPublicationIntentLimits, () -> Result[Unit, LocalCapturedTaskPublicationPreflightIssue[E]]) -> Result[@run_publication.PublicationContract, LocalCapturedTaskPublicationPreflightIssue[E]]
 
 pub fn issue_local_preflight_result_publication(LocalPublicationPreflight, Int32, @run_publication_host.PublicationOutputExport, @execution_authorization.AdmittedAccountConfiguration, Int32, Int32, Int32) -> Result[LocalResultPublication, LocalPublicationIntentIssue]
 
@@ -111,31 +90,9 @@ pub fn issue_local_source_free_invocation(LocalComputeHost, LocalComputeStart, @
 
 pub fn issue_local_source_free_model_invocation(LocalComputeHost, LocalComputeStart, @client_infer_host.InvocationBinding, @execution_authorization.AdmittedAccountConfiguration) -> Result[LocalRunInvocation, LocalResultPublicationIssue]
 
-pub fn issue_local_source_invocation(LocalComputeHost, LocalSourcePublication, @execution_authorization.AdmittedAccountConfiguration, String, String, Int32, Int32, Int32) -> Result[LocalRunInvocation, LocalResultPublicationIssue]
-
 pub fn issue_local_whole_source_model_invocation(LocalComputeHost, LocalComputeStart, @client_infer_host.InvocationBinding, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @execution_query.CapturedSourceRelationIdentity, @execution_authorization.AdmittedAccountConfiguration) -> Result[LocalRunInvocation, LocalResultPublicationIssue]
 
 pub fn issue_source_free_local_run_invocation(LocalRunPlan) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
-
-pub fn[Store, E] local_captured_task_publication_manifest_contract(LocalCapturedTaskPublicationManifest[Store, E]) -> @run_publication.PublicationContract
-
-pub fn[Store, E] local_captured_task_publication_preflight_compute_unstarted(LocalCapturedTaskPublicationPreflight[Store, E]) -> Bool
-
-pub fn[Store, E] local_captured_task_publication_preflight_contracts(LocalCapturedTaskPublicationPreflight[Store, E]) -> (@run_publication.PublicationContract, @run_publication.PublicationContract)
-
-pub fn[Store, E] local_captured_task_publication_preflight_count(LocalCapturedTaskPublicationPreflight[Store, E]) -> Int32
-
-pub fn[Store, E] local_captured_task_publication_preflight_result(LocalCapturedTaskPublicationPreflight[Store, E], Int32) -> (@run_publication.PublicationContract, @run_publication.PublicationContract)?
-
-pub fn[Store, E] local_captured_task_publication_rows(LocalCapturedTaskPublicationStep[Store, E]) -> (@run_publication_host.ClientJournalPhysicalRow, Bytes)
-
-pub fn[Store, E] local_captured_task_result_schema_field(LocalCapturedTaskPublicationPreflight[Store, E], Int32, LocalCapturedTaskResultPublication[Store, E], LocalResultSchemaField, () -> Result[Unit, LocalCapturedTaskPublicationPreflightIssue[E]]) -> Result[String, LocalCapturedTaskPublicationPreflightIssue[E]]
-
-pub fn[Store, E] local_captured_task_start_finite_policy(LocalCapturedTaskStartObservation[Store, E], @run_publication_host.ClientCapturedTaskFirstRunRows) -> @run_publication_host.ClientLocalRunPolicyOriginal?
-
-pub fn[Store, E] local_captured_task_start_rows(LocalCapturedTaskStartStep[Store, E]) -> (@run_publication_host.ClientJournalPhysicalRow, Bytes)
-
-pub fn[Store, E] local_captured_task_start_successor(LocalCapturedTaskStartStep[Store, E]) -> @run_publication_host.ClientJournalPhysicalRow
 
 pub fn local_compute_model_run(LocalComputeHost) -> @client_local_host.ClientInstalledManagedRun?
 
@@ -151,8 +108,6 @@ pub fn local_native_source_configuration(LocalNativeSourceConfiguration) -> @hos
 
 pub fn local_native_source_requirement(LocalNativeSourceConfiguration) -> @query_planning.QueryRequirement
 
-pub fn local_preflight_result_schema_field(LocalPublicationPreflight, Int32, LocalResultPublication, @execution_authorization.AdmittedAccountConfiguration, LocalResultSchemaField) -> Result[String, LocalResultSchemaIssue]
-
 pub fn local_publication_intent_contracts(LocalPublicationIntent) -> (@run_publication.PublicationContract, @run_publication.PublicationContract)
 
 pub fn local_publication_intent_inventory(LocalPublicationIntent) -> @run_publication.CheckedPublicationInventory
@@ -162,8 +117,6 @@ pub fn local_publication_preflight_contracts(LocalPublicationPreflight) -> (@run
 pub fn local_publication_preflight_count(LocalPublicationPreflight) -> Int32
 
 pub fn local_result_publication_contracts(LocalResultPublication) -> Array[@run_publication.PublicationContract]
-
-pub fn local_result_publication_schema_bytes(LocalResultPublication) -> Int32?
 
 pub fn local_run_admission(LocalRunPlan) -> @run_publication.RunPublicationAdmission
 
@@ -194,8 +147,6 @@ pub fn local_run_request(LocalRunPlan) -> @run_publication_host.ClientRequestIde
 pub fn local_run_task_materials_original_chunks(@run_publication_host.ClientTaskMaterialsOriginal[LocalRunPlan]) -> Array[(String, String)]
 
 pub fn local_run_task_materials_original_cid(@run_publication_host.ClientTaskMaterialsOriginal[LocalRunPlan]) -> String
-
-pub fn local_run_task_materials_original_policy(@run_publication_host.ClientTaskMaterialsOriginal[LocalRunPlan]) -> String
 
 pub fn local_saved_read_plan(@run_publication.PublicationCommitPreparation, LocalSavedReadRequest) -> LocalSavedReadPlan
 
@@ -235,10 +186,6 @@ pub fn local_sdk_read_source_run_identity(LocalSDKReadSource) -> (@run_publicati
 
 pub fn local_sdk_saved_result_coordinates(LocalSDKReadSource, @execution_authorization.AdmittedAccountConfiguration, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String) -> Result[(Int32, Int32), LocalSDKReadOriginalsIssue]
 
-pub fn local_source_publication_evidence(LocalSourcePublication) -> @run_publication.RunEvidenceValue
-
-pub fn local_source_publication_logical(LocalSourcePublication) -> @run_publication.RunEvidenceValue
-
 pub fn local_submitted_run_reference_matches(LocalSubmittedRunRows, @run_publication_host.ClientSubmissionReferenceRecord) -> Bool
 
 pub fn local_submitted_run_rows(LocalSubmittedRunRows, LocalRunPlan, @client_local_preparation.LocalSubmittedPreparation) -> Result[(String, String, Bytes, Bytes, Bytes), LocalSubmittedRunRowsIssue]
@@ -261,18 +208,6 @@ pub fn[E] observe_sdk_read_delivery_group(LocalSDKReadDeliveryPreparation, (Stri
 
 pub fn prepare_captured_source_local_run(@client_local_preparation.LocalPreparedInput, String, String, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String, String, String, String, String, String, submitted? : @client_local_preparation.LocalSubmittedPreparation?) -> Result[LocalRunPlan, LocalRunIssue]
 
-pub fn[Store, E] prepare_local_captured_task_commit_candidate(LocalCapturedTaskPublicationManifest[Store, E], @run_publication.CapturedRunIssuancePreparation, @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], String, LocalPublicationIntentLimits, Int32, () -> Result[Unit, LocalCapturedTaskPublicationPreflightIssue[E]], (Int64, Int64) -> Bool) -> Result[(@run_publication.PublicationContract, @run_publication.PublicationCommitPreparation), LocalCapturedTaskPublicationPreflightIssue[E]]
-
-pub fn[Store, E] prepare_local_captured_task_payload_replay(LocalCapturedTaskPublicationPreflight[Store, E], Int32, LocalCapturedTaskResultPublication[Store, E], @publication_payload.PublicationPayloadRequest, () -> Result[Unit, LocalCapturedTaskPublicationPreflightIssue[E]]) -> Result[@run_publication_host.PublicationOutputReplay, LocalCapturedTaskPublicationPreflightIssue[E]]
-
-pub fn[Store, E] prepare_local_captured_task_payload_request(LocalCapturedTaskPublicationPreflight[Store, E], Int32, LocalCapturedTaskResultPublication[Store, E], String, String, Int64, () -> Result[Unit, LocalCapturedTaskPublicationPreflightIssue[E]]) -> Result[@publication_payload.PublicationPayloadRequest, LocalCapturedTaskPublicationPreflightIssue[E]]
-
-pub fn[Store, E] prepare_local_captured_task_publication_binding(@run_publication_host.ClientSavedSubmissionSnapshot, @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientCapturedTaskFirstRunRows, @run_publication_host.ClientCapturedTaskRunMaterials, @run_publication_host.ClientLocalAdoptedHostMaterial[Store, E], Store, String, @execution_authorization.AccessTuple, String, String, UInt64, UInt64, () -> Result[Unit, LocalRunPublicationBindingIssue[E]], () -> Result[Unit, LocalRunPublicationBindingIssue[E]], (@run_publication_host.ClientRunJournalConstruction) -> Result[Unit, @run_publication_host.ClientJournalDecodingIssue], (Int32, Int32, Int32) -> Result[Unit, @run_publication_host.ClientJournalEncodingIssue]) -> Result[LocalCapturedTaskPublicationStep[Store, E], LocalRunPublicationBindingIssue[E]]
-
-pub fn[Store, E] prepare_local_captured_task_publication_preflight(LocalCapturedTaskStartObservation[Store, E], @client_local_host.ClientInstalledManagedRun, @client_row_source_host.RowSourceCapture, @execution_query.CapturedSourceRelationIdentity, @run_publication.PublicationContract, @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication_host.ClientJournalPhysicalRow, @execution_authorization.AdmittedAccountConfiguration, String, LocalCapturedTaskPublicationClock, LocalPublicationIntentLimits, () -> Result[Unit, LocalRunPublicationBindingIssue[E]], (Int32, LocalPublicationIntentLimits) -> Result[Unit, LocalRunPublicationBindingIssue[E]]) -> Result[LocalCapturedTaskPublicationPreflight[Store, E], LocalCapturedTaskPublicationPreflightIssue[E]]
-
-pub fn[Store, E] prepare_local_captured_task_start_step(LocalCapturedTaskPublicationBinding[Store, E], @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow, @execution_authorization.AdmittedAccountConfiguration, String, () -> Result[Unit, LocalRunPublicationBindingIssue[E]], (@run_publication_host.ClientRunJournalConstruction) -> Result[Unit, @run_publication_host.ClientJournalDecodingIssue], (Int32, Int32, Int32) -> Result[Unit, @run_publication_host.ClientJournalEncodingIssue], dispatch? : LocalCapturedTaskStartObservation[Store, E]?) -> Result[LocalCapturedTaskStartStep[Store, E], LocalRunPublicationBindingIssue[E]]
-
 pub fn prepare_local_compute_task_boundaries(LocalComputeHost) -> Result[@physical_strategy_host.CapturedTaskBoundaryHooks, @physical_strategy_host.CapturedTaskBoundaryIssue]
 
 pub fn prepare_local_compute_task_control(LocalComputeHost, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple) -> Result[Unit, @physical_strategy_host.CapturedTaskControlIssue]
@@ -280,8 +215,6 @@ pub fn prepare_local_compute_task_control(LocalComputeHost, @execution_authoriza
 pub fn[E] prepare_local_node_values_saved_result_read(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientCommittedResultRead, @run_publication_host.ClientSavedResultReadRequest, String, Int64, (String, String, Int32) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E]) -> Result[@run_publication_host.ClientSavedResultReadMaterials, LocalSDKReadDeliveryObservationIssue[E]]
 
 pub fn prepare_local_preflight_commit_candidate(LocalPublicationPreflight, LocalRunManifest, LocalRunNormalization, @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], String, @execution_authorization.AdmittedAccountConfiguration, LocalPublicationIntentLimits, Int32) -> Result[(@run_publication.PublicationContract, @run_publication.PublicationCommitPreparation), LocalPublicationIntentIssue]
-
-pub fn prepare_local_preflight_payload_replay(LocalPublicationPreflight, Int32, LocalResultPublication, @publication_payload.PublicationPayloadRequest, @execution_authorization.AdmittedAccountConfiguration) -> Result[@run_publication_host.PublicationOutputReplay, LocalPublicationPayloadIssue]
 
 pub fn prepare_local_preflight_payload_request(LocalPublicationPreflight, Int32, LocalResultPublication, @execution_authorization.AdmittedAccountConfiguration, String, String, Int64) -> Result[@publication_payload.PublicationPayloadRequest, LocalPublicationPayloadIssue]
 
@@ -331,8 +264,6 @@ pub fn[E] prepare_local_sdk_read_payload_codecs_for_source(LocalSDKReadSource, @
 
 pub fn prepare_local_sdk_submitted_run_rows(LocalRunPlan, @client_local_preparation.LocalSubmittedPreparation, @run_publication_host.ClientSubmissionReferenceRecord, Bytes, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String, Double, @run_publication_host.ClientLocalRunPolicyOriginal, task_materials? : @run_publication_host.ClientTaskMaterialsOriginal[LocalRunPlan]?) -> Result[LocalSubmittedRunRows, LocalSubmittedRunRowsIssue]
 
-pub fn prepare_local_source_publication(LocalNativeSourceConfiguration, LocalComputeHost, @host.NativeHostSourceCapture, @execution_authorization.AdmittedAccountConfiguration, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int32, Int32) -> Result[LocalSourcePublicationPreparation, LocalSourcePublicationIssue]
-
 pub fn prepare_local_submitted_run_rows(LocalRunPlan, @client_local_preparation.LocalSubmittedPreparation, @run_publication_host.ClientSubmissionReferenceRecord, Bytes, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String, Double, local_policy_original? : @run_publication_host.ClientLocalRunPolicyOriginal?) -> Result[LocalSubmittedRunRows, LocalSubmittedRunRowsIssue]
 
 pub fn prepare_source_free_local_publication_run(@client_local_preparation.LocalPreparedInput, String, String, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String, String, String, String, String, String, (String, String), submitted? : @client_local_preparation.LocalSubmittedPreparation?) -> Result[LocalRunPlan, LocalRunIssue]
@@ -365,27 +296,15 @@ pub fn restore_source_free_local_run_from_materials(@client_local_preparation.Lo
 
 pub fn restore_source_free_local_run_policy_original(LocalRunPlan, @run_publication_host.ClientSavedTaskMaterials) -> Result[LocalRunPlan, LocalRunIssue]
 
-pub fn[Store, E] reuse_local_captured_task_result_publication(LocalCapturedTaskResultPublication[Store, E], LocalCapturedTaskPublicationPreflight[Store, E], Int32, @run_publication_host.PublicationOutputExport, () -> Result[Unit, LocalCapturedTaskPublicationPreflightIssue[E]]) -> Result[LocalCapturedTaskResultPublication[Store, E], LocalCapturedTaskPublicationPreflightIssue[E]]
-
 pub fn reuse_local_preflight_result_publication(LocalPublicationPreflight, Int32, LocalResultPublication, @run_publication_host.PublicationOutputExport, @execution_authorization.AdmittedAccountConfiguration) -> Result[LocalResultPublication, LocalPublicationIntentIssue]
 
 pub fn reuse_local_result_publication(LocalResultPublication, LocalComputeHost, LocalRunInvocation, @run_publication_host.PublicationOutputExport, @run_publication.PublicationContract, @execution_authorization.AdmittedAccountConfiguration) -> Result[LocalResultPublication, LocalResultPublicationIssue]
 
 pub fn sdk_read_delivery_installation_mutations(LocalSDKReadDeliveryPreparation) -> Array[@run_publication_host.ClientJournalPhysicalMutation]
 
-pub fn sdk_read_delivery_phase_rows(LocalSDKReadDeliveryPreparation) -> Array[(String, String, Int32)]
-
-pub fn sdk_read_delivery_schema_target(LocalSDKReadDeliveryPreparation) -> (String, String, Int32)
-
 pub fn sdk_read_delivery_staged_targets(LocalSDKReadDeliveryPreparation) -> Array[(String, String, Int32)]
 
-pub fn select_local_managed_task_phase(completed~ : Bool, invoked~ : Bool, operations_bound~ : Bool, input_pending~ : Bool, progress_seen~ : Bool, progress_paused~ : Bool, progress_complete~ : Bool, finalization_invoked~ : Bool) -> LocalManagedTaskPhase
-
 pub fn settle_local_sdk_first_delivery_workspace(@physical_resources.SharedCapacity) -> Result[Unit, @physical_resources.LedgerIssue]
-
-pub fn[Store, E] start_local_captured_task_publication_capture(LocalCapturedTaskPublicationManifest[Store, E], @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, Array[@run_publication.CapturedResultSnapshot], LocalPublicationIntentLimits, Int32, () -> Result[Unit, LocalCapturedTaskPublicationPreflightIssue[E]], (Int64, Int64) -> Bool) -> Result[(@run_publication.CapturedRunIssuancePreparation, @run_publication.PublicationContract), LocalCapturedTaskPublicationPreflightIssue[E]]
-
-pub fn[Store, E] start_local_captured_task_result_snapshot(LocalCapturedTaskResultPublication[Store, E], LocalPublicationIntentLimits, () -> Result[Unit, LocalCapturedTaskPublicationPreflightIssue[E]], (Int64, Int64) -> Result[Unit, LocalCapturedTaskPublicationPreflightIssue[E]]) -> Result[@run_publication_host.PublicationOutputSnapshotPreparation, LocalCapturedTaskPublicationPreflightIssue[E]]
 
 pub fn start_local_compute_task(LocalComputeHost, LocalComputeStart, Array[@execution_relation.ManagedCompletedOutput[Int32]], @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String, canonical_managed_rows? : Bool) -> Result[@driver.LocalManagedDispatchOperations[Int32]?, LocalComputeIssue]
 
@@ -396,12 +315,6 @@ pub fn start_local_publication_commit_check(LocalRunManifest, LocalRunNormalizat
 pub fn start_local_result_publication_snapshot(LocalResultPublication, @execution_authorization.AdmittedAccountConfiguration, Int32, Int32, Int32) -> Result[@run_publication_host.PublicationOutputSnapshotPreparation, LocalResultPublicationIssue]
 
 pub fn start_local_run_capture(LocalRunManifest, LocalRunNormalization, Array[@run_publication.CapturedResultSnapshot], @execution_authorization.AdmittedAccountConfiguration, Int32, Int32, Int32, Int32) -> Result[(@run_publication.CapturedRunIssuancePreparation, @run_publication.PublicationContract), LocalResultPublicationIssue]
-
-pub fn[Store, E] validate_local_captured_task_publication_binding(LocalCapturedTaskPublicationStep[Store, E], @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication_host.ClientJournalPhysicalRow, () -> Result[Unit, LocalRunPublicationBindingIssue[E]]) -> Result[Unit, LocalRunPublicationBindingIssue[E]]
-
-pub fn[Store, E] validate_local_captured_task_start_step(LocalCapturedTaskStartStep[Store, E], @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow, @execution_authorization.AdmittedAccountConfiguration, String, () -> Result[Unit, LocalRunPublicationBindingIssue[E]]) -> Result[Unit, LocalRunPublicationBindingIssue[E]]
-
-pub fn validate_local_preflight_commit_binding(LocalPublicationPreflight, Int32, LocalResultPublication, @publication_payload.PublicationPayloadRecord, @execution_authorization.AdmittedAccountConfiguration, @run_publication.PublicationContract, Int32, Int32, Int32) -> Result[Unit, LocalResultCommitBindingIssue]
 
 pub fn validate_local_preflight_result_read_current(LocalPublicationPreflight, @execution_authorization.AdmittedAccountConfiguration, String) -> Result[Unit, LocalPublicationIntentIssue]
 
@@ -423,58 +336,11 @@ pub fn[E] validate_local_sdk_payload_encoding_current(LocalPublicationPreflight,
 
 pub fn[E] validate_local_sdk_payload_encoding_source_current(LocalSDKReadSource, @execution_authorization.AdmittedAccountConfiguration, @run_publication_host.ClientLocalRunPolicyOriginal, @run_publication.LocalSDKResultReadSelection, String, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, LocalSDKReadDeliveryPreparation, String, String, String, String, Int32, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E], saved_read? : (LocalSDKPayloadEncoding, LocalSDKSavedRead)?) -> Result[Unit, LocalSDKReadPayloadCodecIssue[E]]
 
-pub fn validate_local_sdk_read_source_current(LocalSDKReadSource, @execution_authorization.AdmittedAccountConfiguration, String) -> Result[Unit, LocalSDKReadOriginalsIssue]
-
 pub fn validate_local_sdk_saved_payload_record(LocalSDKReadSource, @execution_authorization.AdmittedAccountConfiguration, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, @publication_payload.PublicationPayloadRecord) -> Result[@run_publication.PublicationContract, LocalSDKReadOriginalsIssue]
 
 // Errors
 
 // Types and methods
-pub struct LocalCapturedTaskPublicationBinding[Store, E] {
-  step : LocalCapturedTaskPublicationStep[Store, E]
-}
-
-pub(all) struct LocalCapturedTaskPublicationClock {
-  at : String
-  attempt_id : String
-  fence_cid : String
-  external_idempotency_key : String?
-}
-
-type LocalCapturedTaskPublicationManifest[Store, E]
-
-type LocalCapturedTaskPublicationPreflight[Store, E]
-
-pub(all) enum LocalCapturedTaskPublicationPreflightIssue[E] {
-  Binding(LocalRunPublicationBindingIssue[E])
-  Intent(LocalPublicationIntentIssue)
-  Payload(@run_publication_host.PublicationOutputPayloadIssue)
-  Source(@client_local_host.ClientInstalledManagedRunIssue)
-}
-
-pub struct LocalCapturedTaskPublicationStep[Store, E] {
-  candidate : @run_publication_host.ClientCapturedTaskFirstRunRows
-  adopted : @run_publication_host.ClientLocalAdoptedHostMaterial[Store, E]
-  store : Store
-  account_id : String
-  tuple : @execution_authorization.AccessTuple
-  store_authority_cid : String
-  body : Bytes
-}
-
-type LocalCapturedTaskResultPublication[Store, E]
-
-pub struct LocalCapturedTaskStartObservation[Store, E] {
-  step : LocalCapturedTaskStartStep[Store, E]
-}
-
-pub struct LocalCapturedTaskStartStep[Store, E] {
-  publication : LocalCapturedTaskPublicationBinding[Store, E]
-  dispatch : Bool
-  expected : @run_publication_host.ClientJournalPhysicalRow
-  body : Bytes
-}
-
 pub struct LocalComputeHost {
   plan : LocalRunPlan
   setup : @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]
@@ -501,7 +367,6 @@ pub struct LocalComputeStart {
 }
 
 pub enum LocalInvocationOrigin {
-  Captured(LocalSourcePublication)
   SourceFree(LocalComputeStart)
   SourceFreeModel(LocalComputeStart, @client_infer_host.InvocationBinding)
   WholeSourceModel(LocalComputeStart, @client_infer_host.InvocationBinding, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @execution_query.CapturedSourceRelationIdentity)
@@ -546,7 +411,6 @@ pub(all) enum LocalPublicationIntentIssue {
   Contract(@run_publication.PublicationCommitIssuanceIssue)
   ForeignCompute
   AuthorizationMismatch
-  Source(LocalNativeSourceIssue)
   UnavailableSource
   PreflightMismatch
   ComputeAlreadyStarted
@@ -587,7 +451,6 @@ pub struct LocalResultPublication {
 pub(all) enum LocalResultPublicationIssue {
   ForeignCompute
   AuthorizationMismatch
-  Source(LocalSourcePublicationIssue)
   MissingFacts
   ForeignPublication
   Manifest(@run_publication.ResultManifestIssuanceIssue)
@@ -957,36 +820,6 @@ pub(all) enum LocalSavedSubmissionObservationIssue[E] {
   UnresolvedHistory
   NotAdmitted
 }
-
-pub struct LocalSourcePublication {
-  configuration : LocalNativeSourceConfiguration
-  host : LocalComputeHost
-  capture : @host.NativeHostSourceCapture
-  identity : @execution_query.CapturedSourceRelationIdentity
-  logical : @run_publication.RunEvidenceValue
-  evidence : @run_publication.RunEvidenceValue
-}
-
-pub(all) enum LocalSourcePublicationIssue {
-  ForeignCompute
-  Authorization(LocalNativeSourceIssue)
-  Source(@execution_query.CapturedSourceIssue)
-  Evidence(@host.NativeSourceEvidenceIssue)
-  Logical(@run_publication_host.ClientCapturedSourceLogicalIssue)
-  MissingFacts
-}
-
-pub struct LocalSourcePublicationPreparation {
-  configuration : LocalNativeSourceConfiguration
-  host : LocalComputeHost
-  capture : @host.NativeHostSourceCapture
-  context : @host.NativeSourceEvidenceContext
-  scan : @execution_query.CapturedSourceIdentityPreparation
-}
-pub fn LocalSourcePublicationPreparation::advance(Self, Int32) -> Result[(Bool, Int32), LocalSourcePublicationIssue]
-pub fn LocalSourcePublicationPreparation::cancel(Self) -> Bool
-pub fn LocalSourcePublicationPreparation::finish(Self, @execution_authorization.AdmittedAccountConfiguration, String) -> Result[LocalSourcePublication, LocalSourcePublicationIssue]
-pub fn LocalSourcePublicationPreparation::work(Self) -> Int64
 
 pub struct LocalSubmittedRunRows {
   plan : LocalRunPlan

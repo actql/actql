@@ -42,7 +42,6 @@ type PreparedPorts<Removal> =
     confirmPhysicalRemovals(removals: ReadonlyMap<string, Removal>): Promise<unknown>;
     rememberPhysicalRemoval(cid: string, bytes: number, state: Stats): Promise<Removal>;
     materialHasLiveReference(cid: string): Promise<boolean>;
-    confirmCommittedIndex(key: WireRunRef): Promise<IndexConfirmation | undefined>;
     verifyObject: ReturnType<typeof createPublicationObjectVerifier>;
   }>;
 
@@ -52,7 +51,7 @@ export function createPreparedObjectOwnership<Removal extends RemovalOwner>(
   withPreparedCustody: ReturnType<typeof createPreparedCustodyQueue>,
   writeState: {materialRetentionBusy: Promise<unknown>},
   {createObjectWriter, objectPath, confirmPhysicalRemovals, rememberPhysicalRemoval, verifyObject,
-    removeCustodyRecord, reclaimCustody, materialHasLiveReference, confirmCommittedIndex}: PreparedPorts<Removal>,
+    removeCustodyRecord, reclaimCustody, materialHasLiveReference}: PreparedPorts<Removal>,
 ) {
   // The recovery record for the installed allocation is shared by every
   // live holder of that generation. A losing seal's temporary inode record
@@ -258,7 +257,9 @@ export function createPreparedObjectOwnership<Removal extends RemovalOwner>(
     }
   };
 
-  const beginPreparedCommit = async (
+  const beginPreparedCommit = (
+    confirmCommittedIndex: (key: WireRunRef) => Promise<IndexConfirmation | undefined>,
+  ) => async (
     cids: Iterable<string>, key: WireRunRef, indexCid: string, selected: readonly PreparedOriginal<Removal>[] = [],
     ownRetention?: (cid: string) => Promise<boolean>,
   ) => {

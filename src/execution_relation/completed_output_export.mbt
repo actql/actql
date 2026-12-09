@@ -21,12 +21,13 @@ struct CompletedOutputExport {
   measurement_max_depth : Int32
   max_batch_bytes : Int32
   mut drained_bytes : Int32
-  // 0 is unread, 1 preserves row consumers, 2 is physical publication only.
+  // 0 unread, 1 individual rows, 2 fragments, 3 batched whole rows.
   mut batch_mode : Int32
   mut row : Int32
   mut reading : Bool
   mut poll_steps : Int32
   mut pending_row : CompletedExportRowProgress?
+  mut spare_row : CompletedExportRowProgress?
   mut references : CompletedExportReferences?
 }
 
@@ -564,6 +565,7 @@ pub fn cancel_completed_output_export(value : CompletedOutputExport) -> Unit {
       close_completed_export_row(cursor)
     }
     value.pending_row = None
+    value.spare_row = None
     @encode.cancel_writer(value.writer)
     if value.logical_writer is Some(writer) {
       @encode.cancel_writer(writer)

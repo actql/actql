@@ -6,22 +6,14 @@ import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
-import {DatabaseSync} from 'node:sqlite';
 import * as moon from
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {openSqliteDispatchJournal} from
   '../site-node/sqlite-dispatch-journal.mjs';
-import {openSqliteCoordinatorDispatchJournal} from
-  './sqlite-coordinator-journal.mjs';
+import * as coordinatorCore from '../../packages/coordinator-core/index.mjs';
+import {residentCoordinator} from '../../scripts/fixtures/resident-coordinator.mjs';
 import {startHttpsOutboundSiteGateway} from './outbound-site-gateway.mjs';
-import {createRemoteSiteCoordinator} from './remote-site-coordinator.mjs';
-import {allowAllAuthorization} from './authorization-fixture.mjs';
-
-// Run-owner account for these transport tests: dispatch and egress are
-// explicitly allowed; authorization outcomes are covered elsewhere.
-const remoteAuthorization = await allowAllAuthorization();
-
 const cid = digit => `sha256:${digit.repeat(64)}`;
 const physicalCid = value =>
   `sha256:${createHash('sha256').update(value).digest('hex')}`;
@@ -242,113 +234,9 @@ test('retained-input transport keeps its obligation across stale status and cust
     assert.equal(gateway.pending(), 0);
   });
 
-test('durable observation replay survives lost ACK and restart without a pending dispatch', {timeout: 15_000}, async t => {
-  await mkdir(scratch, {recursive: true});
-  const root = await mkdtemp(join(scratch, 'outbound-replay-'));
-  t.after(() => rm(root, {recursive: true, force: true}));
-  const materials = await certificates(root);
-  const siteMaterial = {ca: materials.ca, cert: materials.siteCertificate, key: materials.siteKey};
-  const foreignMaterial = {ca: materials.ca, cert: materials.foreignCertificate, key: materials.foreignKey};
-  const storeRoot = join(root, 'coordinator');
-  let store = openSqliteCoordinatorDispatchJournal(storeRoot, {coordinatorAuthority: 'coordinator-a'});
-  let gateway;
-  let receiverCalls = 0;
-  let dispatchCalls = 0;
-  const createOwner = () => createRemoteSiteCoordinator({
-    authorization: remoteAuthorization, control,
-    journal: control.createCoordinatorJournal('coordinator-a'), store,
-    send: value => { dispatchCalls++; return gateway.dispatch(value); },
-  });
-  let owner = createOwner();
-  const start = () => startHttpsOutboundSiteGateway({
-    key: materials.serverKey, cert: materials.serverCertificate, ca: materials.ca,
-    siteAuthorities: new Map([
-      [materials.siteFingerprint, {siteKey: 'site-a', siteGeneration: 1}],
-      [new X509Certificate(materials.foreignCertificate).fingerprint256,
-        {siteKey: 'site-a', siteGeneration: 2}],
-    ]), control,
-    receiveObservation: value => { receiverCalls++; return owner.receiveObservation(value); },
-  });
-  gateway = await start();
-  t.after(async () => { await gateway.close(); store.close(); });
-  const request = dispatch();
-  const completion = owner.dispatch({dispatch: request, inputBindingBody: '{}'});
-  // Register rejection handling immediately; failures below still close the
-  // gateway and must not leave an unhandled waiter rejection behind.
-  completion.catch(() => {});
-  const path = '/v1/sites/site-a/generations/1/outbound';
-  const polled = await post(gateway.origin, `${path}/poll`, siteMaterial);
-  assert.equal(polled.status, 200);
-  const received = control.pollDispatchRequest(control.admitPollDispatch(polled.body));
-  assert.equal(control.identity(received), control.identity(request));
-  const site = runtime.siteControl.create({key: 'site-a', generation: 1,
-    runtimeRevision: cid('a'), maxConcurrentOperations: 4, maxConcurrentTransfers: 4,
-    maxRetainedBytes: 1_048_576n, maxExecutionBytes: 1_048_576n});
-  const siteJournal = control.createJournal(site);
-  const admission = control.prepareAdmission(siteJournal, received);
-  const record = control.commitAdmission(admission, true);
-  const accepted = control.replyJson(record);
-  await assert.rejects(postWithLostAck(gateway.origin, `${path}/observations`, siteMaterial, accepted), {code: 'ACK_LOST'});
-  assert.equal(store.inspectState(request, control)[0], 1);
-  assert.equal(gateway.pending(), 1);
-  control.commitTransition(control.prepareProvisioning(record,
-    control.registerExecutionCapability({site, runtimeBundleCid: cid('a'),
-      connectorRegistration: 'local', connectorRevision: 'local/1',
-      strategyRevision: 'strategy/1', operationCapabilityCid: cid('4')})), true);
-  const unadmitted = control.replyJson(record);
-  control.commitTransition(control.prepareExecution(record), true);
-  const running = control.replyJson(record);
-  const runningStatus = control.statusJson(record, undefined, undefined, undefined);
-
-  // COMMIT did persist the observation, but its return was lost. This request
-  // must get retryable failure, not successful ACK. Exact retry reconciles the
-  // same state/history commit and does not manufacture a second revision.
-  const exec = DatabaseSync.prototype.exec;
-  let injected = false;
-  DatabaseSync.prototype.exec = function(sql) {
-    const result = exec.call(this, sql);
-    if (sql === 'COMMIT' && !injected) {
-      injected = true;
-      throw new Error('COMMIT_RESPONSE_LOST');
-    }
-    return result;
-  };
-  try {
-    assert.equal((await post(gateway.origin, `${path}/observations`, siteMaterial, running)).status, 503);
-    assert.equal(gateway.pending(), 1);
-  } finally { DatabaseSync.prototype.exec = exec; }
-  assert.equal((await post(gateway.origin, `${path}/observations`, siteMaterial, running)).status, 200);
-  assert.equal(gateway.pending(), 0, 'later dispatch reply settles its already accepted dispatch');
-  await completion;
-  assert.equal(gateway.pending(), 0);
-  const before = store.inspectState(request, control);
-  assert.equal(before[0], 2);
-  assert.equal((await post(gateway.origin, `${path}/observations`, siteMaterial, accepted)).status, 200);
-  assert.deepEqual(store.inspectState(request, control), before);
-  await gateway.close();
-  store.close();
-  store = openSqliteCoordinatorDispatchJournal(storeRoot, {coordinatorAuthority: 'coordinator-a'});
-  owner = createOwner();
-  gateway = await start();
-  for (const body of [accepted, running, runningStatus]) {
-    assert.equal((await post(gateway.origin, `${path}/observations`, siteMaterial, body)).status, 200);
-  }
-  assert.deepEqual(store.inspectState(request, control), before);
-  assert.equal((await post(gateway.origin, `${path}/observations`, siteMaterial, unadmitted)).status, 409);
-  const conflicting = JSON.parse(accepted);
-  conflicting.state[0] = 1;
-  const collision = await post(gateway.origin, `${path}/observations`, siteMaterial, JSON.stringify(conflicting));
-  assert.equal(collision.status, 409);
-  assert.equal(JSON.parse(collision.body).issue, 'StateCollision');
-  assert.equal((await post(gateway.origin,
-    '/v1/sites/site-a/generations/2/outbound/observations', foreignMaterial, accepted)).status, 409);
-  const checked = receiverCalls;
-  assert.equal((await post(gateway.origin, `${path}/observations`, foreignMaterial, accepted)).status, 404);
-  assert.equal(receiverCalls, checked);
-  assert.deepEqual(store.inspectState(request, control), before);
-  assert.equal(gateway.pending(), 0);
-  assert.equal(dispatchCalls, 1);
-});
+function commonDispatch(request) {
+  return coordinatorCore.admitDispatchJson(control.requestJson(request), control.identity(request));
+}
 
 function dispatch(overrides = {}) {
   return control.prepare({
@@ -373,346 +261,7 @@ function dispatch(overrides = {}) {
   });
 }
 
-function retainedOutputFixture(request, suffix = 'durable') {
-  const intentConfiguration = {
-    storeAuthorityCid: cid('5'),
-    publicationAttemptCid: cid('6'),
-    resultDefinitionCid: cid('7'),
-    orderingEvidenceCid: cid('8'),
-    coordinatorAuthority: 'coordinator-a',
-    transferAttemptId: `transfer-${suffix}`,
-    transferRoute: 'direct',
-    destinationSite: 'site-b',
-    destinationSiteGeneration: 2,
-    transferMaxBytes: 1024n,
-    transferExpiresAtMilliseconds: 2_000_000_000_000n,
-    sourceGrantCid: cid('9'),
-    destinationGrantCid: cid('c'),
-    routeCapabilityCid: cid('d'),
-    transferOrigin: 'https://transfer.example.invalid/output',
-  };
-  const intent = control.prepareOutputIntent(request, intentConfiguration);
-  const materialGeneration = cid('e');
-  const physicalManifest = {
-    version: 'actql-managed-physical-manifest/0.1',
-    schemaContractCid: cid('1'),
-    viewContractCid: cid('2'),
-    codecContractCid: cid('3'),
-    rowCount: 2,
-    chunks: [{cid: cid('a'), byteLength: 12n, rowCount: 2}],
-  };
-  const payloadRequest = control.preparePublicationPayload({
-    storeAuthorityCid: intentConfiguration.storeAuthorityCid,
-    publicationAttemptCid: intentConfiguration.publicationAttemptCid,
-    materialGenerationCid: materialGeneration,
-    resultDefinitionCid: intentConfiguration.resultDefinitionCid,
-    logicalRelationCid: physicalManifest.viewContractCid,
-    resultSchemaCid: physicalManifest.schemaContractCid,
-    orderingEvidenceCid: intentConfiguration.orderingEvidenceCid,
-    durableCodecCid: physicalManifest.codecContractCid,
-    maxBytes: 12n,
-    rowCount: 2n,
-  });
-  const transferRequest = transferControl.prepare({
-    coordinatorAuthority: 'coordinator-a',
-    transferAttemptId: intentConfiguration.transferAttemptId,
-    route: 'direct',
-    sourceSite: 'site-a',
-    sourceSiteGeneration: 1,
-    destinationSite: 'site-b',
-    destinationSiteGeneration: 2,
-    sourceMaterialGeneration: materialGeneration,
-    physicalManifest,
-    limits: {
-      maxChunks: 4,
-      maxManifestBytes: 4096,
-      maxReferencedBytes: 12n,
-    },
-    capacityBytes: 1024n,
-    expiresAtMilliseconds: 2_000_000_000_000n,
-    sourceGrantCid: cid('9'),
-    destinationGrantCid: cid('c'),
-    routeCapabilityCid: cid('d'),
-  });
-  let transferRecord = transferControl.open(transferRequest);
-  transferRecord = transferControl.commitTransition(
-    transferControl.prepareStart(transferRecord),
-    true,
-  );
-  transferRecord = transferControl.commitTransition(
-    transferControl.prepareSourceSettled(transferRecord, true, false),
-    true,
-  );
-  transferRecord = transferControl.commitTransition(
-    transferControl.prepareDestinationCommit(transferRecord),
-    true,
-  );
-  return Object.freeze({
-    intent,
-    payloadRequest,
-    transferRequest,
-    transferRecord,
-  });
-}
-
-test('outbound gateway admits one exact retained-output result', async t => {
-  await mkdir(scratch, {recursive: true});
-  const root = await mkdtemp(join(scratch, 'outbound-output-'));
-  t.after(() => rm(root, {recursive: true, force: true}));
-  const certificates_ = await certificates(root);
-  let coordinator;
-  const gateway = await startHttpsOutboundSiteGateway({
-    key: certificates_.serverKey,
-    cert: certificates_.serverCertificate,
-    ca: certificates_.ca,
-    siteAuthorities: new Map([[
-      certificates_.siteFingerprint,
-      {siteKey: 'site-a', siteGeneration: 1},
-    ]]),
-    control,
-    receiveObservation: value => coordinator.receiveObservation(value),
-  });
-  t.after(() => gateway.close());
-  const request = dispatch({dispatchId: 'dispatch-output'});
-  const store = openSqliteCoordinatorDispatchJournal(join(root, 'coordinator'), {
-    coordinatorAuthority: 'coordinator-a',
-  });
-  t.after(() => store.close());
-  coordinator = createRemoteSiteCoordinator({authorization: remoteAuthorization,
-    control, transferControl, journal: control.createCoordinatorJournal('coordinator-a'), store,
-    send: async () => ({revision: 0, state: [0, 0, 0, 0, 0]}), output: gateway.output});
-  await coordinator.dispatch({dispatch: request});
-  const intentConfiguration = {
-    storeAuthorityCid: cid('5'),
-    publicationAttemptCid: cid('6'),
-    resultDefinitionCid: cid('7'),
-    orderingEvidenceCid: cid('8'),
-    coordinatorAuthority: 'coordinator-a',
-    transferAttemptId: 'transfer-output',
-    transferRoute: 'direct',
-    destinationSite: 'site-b',
-    destinationSiteGeneration: 2,
-    transferMaxBytes: 1024n,
-    transferExpiresAtMilliseconds: 2_000_000_000_000n,
-    sourceGrantCid: cid('9'),
-    destinationGrantCid: cid('c'),
-    routeCapabilityCid: cid('d'),
-    transferOrigin: 'https://transfer.example.invalid/output',
-  };
-  const intent = control.prepareOutputIntent(request, intentConfiguration);
-  const materialGeneration = cid('e');
-  const physicalManifest = {
-    version: 'actql-managed-physical-manifest/0.1',
-    schemaContractCid: cid('1'),
-    viewContractCid: cid('2'),
-    codecContractCid: cid('3'),
-    rowCount: 2,
-    chunks: [{cid: cid('a'), byteLength: 12n, rowCount: 2}],
-  };
-  const limits = {
-    maxChunks: 4,
-    maxManifestBytes: 4096,
-    maxReferencedBytes: 12n,
-  };
-  const payloadRequest = control.preparePublicationPayload({
-    storeAuthorityCid: intentConfiguration.storeAuthorityCid,
-    publicationAttemptCid: intentConfiguration.publicationAttemptCid,
-    materialGenerationCid: materialGeneration,
-    resultDefinitionCid: intentConfiguration.resultDefinitionCid,
-    logicalRelationCid: physicalManifest.viewContractCid,
-    resultSchemaCid: physicalManifest.schemaContractCid,
-    orderingEvidenceCid: intentConfiguration.orderingEvidenceCid,
-    durableCodecCid: physicalManifest.codecContractCid,
-    maxBytes: 12n,
-    rowCount: 2n,
-  });
-  const transferRequest = transferControl.prepare({
-    coordinatorAuthority: 'coordinator-a',
-    transferAttemptId: 'transfer-output',
-    route: 'direct',
-    sourceSite: 'site-a',
-    sourceSiteGeneration: 1,
-    destinationSite: 'site-b',
-    destinationSiteGeneration: 2,
-    sourceMaterialGeneration: materialGeneration,
-    physicalManifest,
-    limits,
-    capacityBytes: 1024n,
-    expiresAtMilliseconds: 2_000_000_000_000n,
-    sourceGrantCid: cid('9'),
-    destinationGrantCid: cid('c'),
-    routeCapabilityCid: cid('d'),
-  });
-  let transferRecord = transferControl.open(transferRequest);
-  transferRecord = transferControl.commitTransition(
-    transferControl.prepareStart(transferRecord),
-    true,
-  );
-  transferRecord = transferControl.commitTransition(
-    transferControl.prepareSourceSettled(transferRecord, true, false),
-    true,
-  );
-  transferRecord = transferControl.commitTransition(
-    transferControl.prepareDestinationCommit(transferRecord),
-    true,
-  );
-  const measurement = control.prepareManagedOutputMeasurement(Object.freeze({
-    rowCount: 2,
-    admissionNodes: 0,
-    admissionTextBytes: 0,
-    admissionWork: 0,
-    columnRows: Object.freeze([2]),
-    columnBytes: Object.freeze([12]),
-    columnNodes: Object.freeze([2]),
-    columnMaxValueBytes: Object.freeze([6]),
-    columnNullRows: Object.freeze([0]),
-    columnAdmittedDepths: Object.freeze([10]),
-  }));
-  const subject = control.prepareManagedOutputSubject(
-    request,
-    Object.freeze({
-      materialGeneration,
-      managedProfileCid: cid('4'),
-      resultSchemaCid: physicalManifest.schemaContractCid,
-      logicalViewCid: physicalManifest.viewContractCid,
-      representationCodecCid: physicalManifest.codecContractCid,
-      physicalManifestCid: physicalCid(
-        transferControl.manifestJson(transferRequest),
-      ),
-      rowCount: 2,
-      retainedBytes: 12n,
-    }),
-    measurement,
-    control.outputHoldingEvidenceIdentity(request, materialGeneration, 12n),
-  );
-  const planning = gateway.plan({
-    dispatch: request,
-    intent,
-    subject,
-    ...limits,
-  });
-  const path = '/v1/sites/site-a/generations/1/outbound';
-  const siteMaterial = {
-    ca: certificates_.ca,
-    cert: certificates_.siteCertificate,
-    key: certificates_.siteKey,
-  };
-  const planPoll = await post(gateway.origin, `${path}/poll`, siteMaterial);
-  const planOutput = control.admitPollOutputPlan(planPoll.body);
-  const site = runtime.siteControl.create({
-    key: 'site-a',
-    generation: 1,
-    runtimeRevision: cid('a'),
-    maxConcurrentOperations: 4,
-    maxConcurrentTransfers: 4,
-    maxRetainedBytes: 1_048_576n,
-    maxExecutionBytes: 1_048_576n,
-  });
-  const siteStore = openSqliteDispatchJournal(join(root, 'plan-site'), {
-    siteKey: 'site-a',
-    siteGeneration: 1,
-    runtimeRevision: cid('a'),
-  });
-  t.after(() => siteStore.close());
-  const acceptedRecord = siteStore.accept(
-    control.prepareAdmission(control.createJournal(site), request),
-    request,
-    control,
-  );
-  const wrongOperation = await post(
-    gateway.origin,
-    `${path}/observations`,
-    siteMaterial,
-    control.replyJson(acceptedRecord),
-  );
-  // It is a valid durable dispatch observation, but cannot settle the Plan.
-  assert.equal(wrongOperation.status, 200);
-  assert.equal(gateway.pending(), 1);
-  const plan = control.prepareOutputPlan(
-    planOutput,
-    subject,
-    payloadRequest,
-    transferRequest,
-  );
-  const planReply = await post(
-    gateway.origin,
-    `${path}/observations`,
-    siteMaterial,
-    control.outputPlanJson(plan),
-  );
-  assert.equal(planReply.status, 200);
-  const planned = await planning;
-  assert.equal(
-    control.publicationPayloadJson(planned.payloadRequest),
-    control.publicationPayloadJson(payloadRequest),
-  );
-  assert.equal(
-    transferControl.identity(planned.transferRequest),
-    transferControl.identity(transferRequest),
-  );
-  const completion = coordinator.output({
-    dispatch: request,
-    intent,
-    payloadRequest,
-    transferRequest,
-  });
-  const retry = coordinator.output({
-    dispatch: request,
-    intent,
-    payloadRequest,
-    transferRequest,
-  });
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(gateway.pending(), 1);
-  const polled = await post(gateway.origin, `${path}/poll`, siteMaterial);
-  assert.equal(polled.status, 200);
-  const output = control.admitPollOutput(polled.body);
-  const payloadDigest = cid('f');
-  const outputResult = control.prepareOutputResult(
-    output,
-    payloadRequest,
-    payloadDigest,
-    transferRecord,
-  );
-  const altered = await post(
-    gateway.origin,
-    `${path}/observations`,
-    siteMaterial,
-    control.outputResultJson(outputResult).replace(
-      transferControl.identity(transferRequest),
-      cid('0'),
-    ),
-  );
-  assert.notEqual(altered.status, 200);
-  assert.equal(gateway.pending(), 1);
-  const observed = await post(
-    gateway.origin,
-    `${path}/observations`,
-    siteMaterial,
-    control.outputResultJson(outputResult),
-  );
-  assert.equal(observed.status, 200);
-  const [first, second] = await Promise.all([completion, retry]);
-  assert.deepEqual(first, second);
-  assert.equal(first.payloadDigest, payloadDigest);
-  assert.equal(first.transferRequestCid, transferControl.identity(transferRequest));
-  assert.equal(first.transferRevision, 3);
-  assert.equal(control.admitOutputReportReply(observed.body, outputResult), true);
-  const inspectOutput = () => {
-    const journal = control.createCoordinatorJournal('coordinator-a');
-    store.recoverJournal(journal, control);
-    return store.inspectOutput(store.recoverOutputs(journal, control, transferControl)[0].record, control);
-  };
-  const beforeReplay = inspectOutput();
-  const replayed = await post(gateway.origin, `${path}/observations`, siteMaterial,
-    control.outputResultJson(outputResult));
-  assert.equal(replayed.status, 200);
-  assert.equal(replayed.body, observed.body);
-  assert.deepEqual(inspectOutput(), beforeReplay);
-  assert.equal(gateway.pending(), 0);
-});
-
-test('outbound gateway durably dispatches without an inbound Site listener',
+test('outbound gateway dispatches without an inbound Site listener',
   async t => {
     await mkdir(scratch, {recursive: true});
     const root = await mkdtemp(join(scratch, 'outbound-gateway-'));
@@ -729,30 +278,8 @@ test('outbound gateway durably dispatches without an inbound Site listener',
       control,
     });
     t.after(() => gateway.close());
-    const coordinatorStore = openSqliteCoordinatorDispatchJournal(
-      join(root, 'coordinator'),
-      {coordinatorAuthority: 'coordinator-a'},
-    );
-    t.after(() => coordinatorStore.close());
-    const coordinator = createRemoteSiteCoordinator({
-      authorization: remoteAuthorization,
-      control,
-      journal: control.createCoordinatorJournal('coordinator-a'),
-      store: coordinatorStore,
-      send: gateway.dispatch,
-      query: gateway.query,
-      cancel: async () => {
-        throw Object.assign(new Error('OutboundCancelUnsupported'), {
-          code: 'OutboundCancelUnsupported',
-        });
-      },
-    });
     const request = dispatch();
-    const completion = coordinator.dispatch({
-      dispatch: request,
-      inputBindingBody: '{}',
-    });
-    // The Run owner's authorization decision precedes the durable intent.
+    const completion = gateway.dispatch({dispatch: request, inputBindingBody: '{}'});
     for (let turn = 0; turn < 100 && gateway.pending() === 0; turn++) {
       await new Promise(resolve => setImmediate(resolve));
     }
@@ -833,7 +360,7 @@ test('outbound gateway durably dispatches without an inbound Site listener',
     assert.equal(result.dispatchRequestCid, control.identity(request));
     assert.deepEqual(result.state, [3, 0, 0, 0, 0]);
     assert.equal(gateway.pending(), 0);
-    assert.equal(coordinatorStore.contains(request, control), true);
+    assert.equal(siteStore.inspect(request, control)?.dispatch_request_cid, control.identity(request));
 
     const queryCompletion = gateway.query({dispatch: request});
     const queryPoll = await post(
@@ -1032,114 +559,6 @@ test('outbound gateway durably dispatches without an inbound Site listener',
       key: certificates_.foreignKey,
     });
     assert.equal(foreign.status, 404);
-  });
-
-test('Coordinator restores a committed output without repeating transport',
-  async t => {
-    await mkdir(scratch, {recursive: true});
-    const root = await mkdtemp(join(scratch, 'outbound-output-journal-'));
-    t.after(() => rm(root, {recursive: true, force: true}));
-    const certificates_ = await certificates(root);
-    let receiver;
-    const gateway = await startHttpsOutboundSiteGateway({
-      key: certificates_.serverKey,
-      cert: certificates_.serverCertificate,
-      ca: certificates_.ca,
-      siteAuthorities: new Map([[
-        certificates_.siteFingerprint,
-        {siteKey: 'site-a', siteGeneration: 1},
-      ]]),
-      control,
-      receiveObservation: value => receiver.receiveObservation(value),
-    });
-    t.after(() => gateway.close());
-    const storeRoot = join(root, 'coordinator');
-    const store = openSqliteCoordinatorDispatchJournal(storeRoot, {
-      coordinatorAuthority: 'coordinator-a',
-    });
-    const request = dispatch({dispatchId: 'dispatch-output-journal'});
-    const fixture = retainedOutputFixture(request, 'journal');
-    const coordinator = createRemoteSiteCoordinator({
-      authorization: remoteAuthorization,
-      control,
-      transferControl,
-      journal: control.createCoordinatorJournal('coordinator-a'),
-      store,
-      send: async () => Object.freeze({
-        revision: 0,
-        state: [0, 0, 0, 0, 0],
-      }),
-      output: gateway.output,
-    });
-    receiver = coordinator;
-    await coordinator.dispatch({dispatch: request});
-    const outputRequest = {
-      dispatch: request,
-      intent: fixture.intent,
-      payloadRequest: fixture.payloadRequest,
-      transferRequest: fixture.transferRequest,
-    };
-    const completion = coordinator.output(outputRequest);
-    const concurrentRetry = coordinator.output(outputRequest);
-    const path = '/v1/sites/site-a/generations/1/outbound';
-    const siteMaterial = {
-      ca: certificates_.ca,
-      cert: certificates_.siteCertificate,
-      key: certificates_.siteKey,
-    };
-    const polled = await post(gateway.origin, `${path}/poll`, siteMaterial);
-    const output = control.admitPollOutput(polled.body);
-    const result = control.prepareOutputResult(
-      output,
-      fixture.payloadRequest,
-      cid('f'),
-      fixture.transferRecord,
-    );
-    const observed = await post(
-      gateway.origin,
-      `${path}/observations`,
-      siteMaterial,
-      control.outputResultJson(result),
-    );
-    assert.equal(observed.status, 200);
-    const [first, retried] = await Promise.all([
-      completion,
-      concurrentRetry,
-    ]);
-    assert.deepEqual(retried, first);
-    assert.equal(first.resultCid, control.outputResultIdentity(result));
-    store.close();
-
-    const reopenedStore = openSqliteCoordinatorDispatchJournal(storeRoot, {
-      coordinatorAuthority: 'coordinator-a',
-    });
-    t.after(() => reopenedStore.close());
-    let repeated = false;
-    const reopened = createRemoteSiteCoordinator({
-      authorization: remoteAuthorization,
-      control,
-      transferControl,
-      journal: control.createCoordinatorJournal('coordinator-a'),
-      store: reopenedStore,
-      output: async () => {
-        repeated = true;
-        throw new Error('output transport must not repeat');
-      },
-    });
-    receiver = reopened;
-    const replayed = await post(gateway.origin, `${path}/observations`, siteMaterial,
-      control.outputResultJson(result));
-    assert.equal(replayed.status, 200);
-    assert.equal(replayed.body, observed.body);
-    assert.equal(reopened.recoveredOutputs.length, 1);
-    const restored = await reopened.output({
-      dispatch: request,
-      intent: fixture.intent,
-      payloadRequest: fixture.payloadRequest,
-      transferRequest: fixture.transferRequest,
-    });
-    assert.deepEqual(restored, first);
-    assert.equal(repeated, false);
   });
 
 test('Accepted status can resolve dispatch before execution starts',
@@ -1344,27 +763,21 @@ for (const boundary of ['before poll', 'after poll', 'after lost saved-cancellat
     const material = await certificates(root);
     const siteMaterial = {ca: material.ca, cert: material.siteCertificate,
       key: material.siteKey};
-    const store = openSqliteCoordinatorDispatchJournal(join(root, 'coordinator'),
-      {coordinatorAuthority: 'coordinator-a'});
-    t.after(() => store.close());
-    let coordinator;
+    const coordinator = residentCoordinator(coordinatorCore, join(root, 'coordinator'), 'coordinator-a');
     let observations = 0;
     const gateway = await startHttpsOutboundSiteGateway({
       key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
       siteAuthorities: new Map([[material.siteFingerprint,
         {siteKey: 'site-a', siteGeneration: 1}]]), control,
       receiveObservation: async value => {
-        const receipt = await coordinator.receiveObservation(value);
+        const receipt = coordinator.observe(value);
         observations++;
         return receipt;
       },
     });
     t.after(() => gateway.close());
-    coordinator = createRemoteSiteCoordinator({authorization: remoteAuthorization,
-      control, journal: control.createCoordinatorJournal('coordinator-a'), store,
-      send: async () => ({revision: 0, state: [0, 0, 0, 0, 0]})});
     const request = dispatch({dispatchId: `cancel-old-status-${boundary}`});
-    await coordinator.dispatch({dispatch: request});
+    coordinator.accept(commonDispatch(request));
     const site = runtime.siteControl.create({key: 'site-a', generation: 1,
       runtimeRevision: cid('a'), maxConcurrentOperations: 4,
       maxConcurrentTransfers: 4, maxRetainedBytes: 1_048_576n,
@@ -1440,26 +853,21 @@ for (const boundary of ['before poll', 'after poll']) {
     const material = await certificates(root);
     const siteMaterial = {ca: material.ca, cert: material.siteCertificate,
       key: material.siteKey};
-    const store = openSqliteCoordinatorDispatchJournal(join(root, 'coordinator'),
-      {coordinatorAuthority: 'coordinator-a'});
-    t.after(() => store.close());
-    let coordinator, observations = 0;
+    const coordinator = residentCoordinator(coordinatorCore, join(root, 'coordinator'), 'coordinator-a');
+    let observations = 0;
     const gateway = await startHttpsOutboundSiteGateway({
       key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
       siteAuthorities: new Map([[material.siteFingerprint,
         {siteKey: 'site-a', siteGeneration: 1}]]), control,
       receiveObservation: async value => {
-        const receipt = await coordinator.receiveObservation(value);
+        const receipt = coordinator.observe(value);
         observations++;
         return receipt;
       },
     });
     t.after(() => gateway.close());
-    coordinator = createRemoteSiteCoordinator({authorization: remoteAuthorization,
-      control, journal: control.createCoordinatorJournal('coordinator-a'), store,
-      send: async () => ({revision: 0, state: [0, 0, 0, 0, 0]})});
     const request = dispatch({dispatchId: `release-old-status-${boundary}`});
-    await coordinator.dispatch({dispatch: request});
+    coordinator.accept(commonDispatch(request));
     const site = runtime.siteControl.create({key: 'site-a', generation: 1,
       runtimeRevision: cid('a'), maxConcurrentOperations: 4,
       maxConcurrentTransfers: 4, maxRetainedBytes: 1_048_576n,
@@ -1518,24 +926,18 @@ for (const receiver of ['durable', 'transport']) {
     const material = await certificates(root);
     const siteMaterial = {ca: material.ca, cert: material.siteCertificate,
       key: material.siteKey};
-    const store = openSqliteCoordinatorDispatchJournal(join(root, 'coordinator'),
-      {coordinatorAuthority: 'coordinator-a'});
-    t.after(() => store.close());
-    let coordinator;
+    const coordinator = residentCoordinator(coordinatorCore, join(root, 'coordinator'), 'coordinator-a');
     const gateway = await startHttpsOutboundSiteGateway({
       key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
       siteAuthorities: new Map([[material.siteFingerprint,
         {siteKey: 'site-a', siteGeneration: 1}]]), control,
       ...(receiver === 'durable' ? {
-        receiveObservation: value => coordinator.receiveObservation(value),
+        receiveObservation: value => coordinator.observe(value),
       } : {}),
     });
     t.after(() => gateway.close());
-    coordinator = createRemoteSiteCoordinator({authorization: remoteAuthorization,
-      control, journal: control.createCoordinatorJournal('coordinator-a'), store,
-      send: async () => ({revision: 0, state: [0, 0, 0, 0, 0]})});
     const request = dispatch({dispatchId: `release-before-start-${receiver}`});
-    await coordinator.dispatch({dispatch: request});
+    coordinator.accept(commonDispatch(request));
     const site = runtime.siteControl.create({key: 'site-a', generation: 1,
       runtimeRevision: cid('a'), maxConcurrentOperations: 4,
       maxConcurrentTransfers: 4, maxRetainedBytes: 1_048_576n,
@@ -1755,11 +1157,7 @@ test('Cancel waiter applies the common retirement projection after durable admis
     const material = await certificates(root);
     const siteMaterial = {ca: material.ca, cert: material.siteCertificate,
       key: material.siteKey};
-    const store = openSqliteCoordinatorDispatchJournal(join(root, 'coordinator'),
-      {coordinatorAuthority: 'coordinator-a'});
-    t.after(() => store.close());
-    let owner;
-    let admitted = false;
+    const owner = residentCoordinator(coordinatorCore, join(root, 'coordinator'), 'coordinator-a');
     const projected = [];
     const gateway = await startHttpsOutboundSiteGateway({
       key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
@@ -1768,23 +1166,18 @@ test('Cancel waiter applies the common retirement projection after durable admis
       control: {...control, responseCanRetireCancellationDelivery() {
         assert.fail('a durable receiver must project its latest owner');
       }},
-      receiveObservation: async value => {
-        const receipt = await owner.receiveObservation(value);
-        admitted = true;
-        return receipt;
+      receiveObservation: value => {
+        const receipt = owner.observe(value);
+        return {...receipt, canRetireCancellationDelivery() {
+          const cid = JSON.parse(value.body).dispatch_request_cid;
+          assert.ok(coordinatorCore.durableRevision(owner.dispatch(cid).durable) > 0);
+          const eligible = receipt.canRetireCancellationDelivery();
+          projected.push(eligible);
+          return eligible;
+        }};
       },
     });
     t.after(() => gateway.close());
-    owner = createRemoteSiteCoordinator({authorization: remoteAuthorization,
-      control: {...control, coordinatorCanRetireCancellationDelivery(record) {
-        assert.equal(admitted, true, 'durability must precede retirement');
-        const value = control.coordinatorCanRetireCancellationDelivery(record);
-        projected.push(value);
-        return value;
-      }}, journal: control.createCoordinatorJournal('coordinator-a'),
-      store: {...store, advance(...args) {
-        const result = store.advance(...args); admitted = true; return result;
-      }}, send: async () => ({revision: 0, state: [0, 0, 0, 0, 0]})});
     const cases = [
       [[6, 0, 2, 0, 0], false], [[5, 0, 1, 0, 0], false],
       [[3, 1, 0, 1, 0], false], [[6, 0, 4, 0, 1], false],
@@ -1793,13 +1186,12 @@ test('Cancel waiter applies the common retirement projection after durable admis
     ];
     for (const [index, [state, expected]] of cases.entries()) {
       const request = dispatch({dispatchId: `retirement-${index}`, taskAttempt: index + 1});
-      await owner.dispatch({dispatch: request});
+      owner.accept(commonDispatch(request));
       let completed = false;
       const waiting = gateway.cancel({dispatch: request}).then(value => {
         completed = true;
         return value;
       }).catch(error => error);
-      admitted = false;
       const reply = JSON.stringify({version: 'actql-remote-dispatch-status/0.1',
         dispatch_request_cid: control.identity(request), revision: 1, state,
         evidence: null, subject: null, measurement: null});
@@ -1825,32 +1217,31 @@ test(`integrated Cancel ignores an old released reply after later recovered loss
   const material = await certificates(root);
   const siteMaterial = {ca: material.ca, cert: material.siteCertificate,
     key: material.siteKey};
-  const store = openSqliteCoordinatorDispatchJournal(join(root, 'coordinator'),
-    {coordinatorAuthority: 'coordinator-a'});
-  t.after(() => store.close());
-  let coordinator, gateway, observations = 0, sends = 0, cancellations = 0;
-  let pausedWire, resumeReceipt, receiptEntered;
+  const coordinator = residentCoordinator(coordinatorCore, join(root, 'coordinator'), 'coordinator-a');
+  let observations = 0;
+  let pausedWire, unconfirmedWire, resumeReceipt, receiptEntered;
   const receiptHeld = new Promise(resolve => { resumeReceipt = resolve; });
   const entered = new Promise(resolve => { receiptEntered = resolve; });
   t.after(() => resumeReceipt());
-  gateway = await startHttpsOutboundSiteGateway({
+  const gateway = await startHttpsOutboundSiteGateway({
     key: material.serverKey, cert: material.serverCertificate, ca: material.ca,
     siteAuthorities: new Map([[material.siteFingerprint,
       {siteKey: 'site-a', siteGeneration: 1}]]), control,
     receiveObservation: async value => {
-      const receipt = await coordinator.receiveObservation(value);
+      const receipt = coordinator.observe(value);
       observations++;
       if (value.body === pausedWire) { receiptEntered(); await receiptHeld; }
+      if (value.body === unconfirmedWire) {
+        unconfirmedWire = undefined;
+        throw new Error('Coordinator observation persisted before reply was lost');
+      }
       return receipt;
     }});
   t.after(() => gateway.close());
-  coordinator = createRemoteSiteCoordinator({authorization: remoteAuthorization,
-    control, journal: control.createCoordinatorJournal('coordinator-a'), store,
-    send: value => { sends++; return gateway.dispatch(value); },
-    cancel: value => { cancellations++; return gateway.cancel(value); }});
   const request = dispatch({dispatchId: 'integrated-current-cancel'});
+  coordinator.accept(commonDispatch(request));
   const path = '/v1/sites/site-a/generations/1/outbound';
-  const started = coordinator.dispatch({dispatch: request, inputBindingBody: '{}'});
+  const started = gateway.dispatch({dispatch: request, inputBindingBody: '{}'});
   started.catch(() => {});
   const polled = await post(gateway.origin, `${path}/poll`, siteMaterial);
   assert.equal(polled.status, 200);
@@ -1901,9 +1292,9 @@ test(`integrated Cancel ignores an old released reply after later recovered loss
   }
   assert.equal(control.responseCanRetireCancellationDelivery(
     control.admitResponseJson(recovered, request, true)), false);
-  let latest = store.inspectState(request, control);
+  let latest = coordinator.dispatchWire(control.identity(request));
   let completed = false;
-  const cancellation = coordinator.cancel({dispatch: request}).then(value => {
+  const cancellation = gateway.cancel({dispatch: request}).then(value => {
     completed = true; return value;
   }).catch(error => error);
   assert.equal((await post(gateway.origin, `${path}/poll`, siteMaterial)).body,
@@ -1911,46 +1302,27 @@ test(`integrated Cancel ignores an old released reply after later recovered loss
   if (boundary === 'already admitted') {
     assert.equal((await postStatus(oldRunning)).status, 200);
     assert.equal(completed, false);
-    assert.deepEqual(store.inspectState(request, control), latest);
+    assert.deepEqual(coordinator.dispatchWire(control.identity(request)), latest);
     assert.equal((await postStatus(released)).status, 200);
   } else {
     pausedWire = released;
     const oldReply = postStatus(released);
     await entered;
-    const exec = DatabaseSync.prototype.exec;
-    let injected = false;
-    if (boundary === 'lost newer commit') {
-      DatabaseSync.prototype.exec = function(sql) {
-        const result = exec.call(this, sql);
-        if (sql === 'COMMIT' && !injected) {
-          injected = true;
-          throw new Error('INTEGRATED_NEWER_COMMIT_ACK_LOST');
-        }
-        return result;
-      };
-    }
-    try {
-      assert.equal((await postStatus(recovered)).status,
-        boundary === 'lost newer commit' ? 503 : 200);
-    } finally { DatabaseSync.prototype.exec = exec; }
-    assert.equal(injected, boundary === 'lost newer commit');
-    latest = store.inspectState(request, control);
+    if (boundary === 'lost newer commit') unconfirmedWire = recovered;
+    assert.equal((await postStatus(recovered)).status, boundary === 'lost newer commit' ? 503 : 200);
+    latest = coordinator.dispatchWire(control.identity(request));
     resumeReceipt();
     assert.equal((await oldReply).status, 200);
     assert.equal(completed, false, 'an overtaken receipt cannot retire delivery');
-    if (boundary === 'lost newer commit') {
-      assert.equal((await postStatus(recovered)).status, 200);
-    }
+    if (boundary === 'lost newer commit') assert.equal((await postStatus(recovered)).status, 200);
   }
-  assert.deepEqual(store.inspectState(request, control), latest,
+  assert.deepEqual(coordinator.dispatchWire(control.identity(request)), latest,
     'the exact replay cannot replace the latest durable observation');
   assert.equal(completed, false, 'old release cannot retire current loss responsibility');
   assert.equal(gateway.pending(), 1);
-  assert.equal(sends, 1);
-  assert.equal(cancellations, 1);
   await gateway.close();
   await cancellation;
-  t.diagnostic(JSON.stringify({observations, sends, cancellations,
+  t.diagnostic(JSON.stringify({observations,
     finalSiteState: control.status(record), originalDispatchCid: control.identity(request)}));
 });
 

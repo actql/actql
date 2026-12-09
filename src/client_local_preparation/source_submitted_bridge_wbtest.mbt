@@ -69,6 +69,24 @@ test "source submitted bridge keeps same pure original and refuses equal foreign
 }
 
 ///|
+test "submitted preparation request agrees with the original Source request" {
+  let env = environment()
+  let intent = source_computation_intent("SELECT 1 AS n")
+  let source = prepare_local_source_computation(
+    intent,
+    env,
+    source_computation_publication(env),
+  ).unwrap()
+  let submitted = local_source_pure_submitted_preparation(source, intent, env).unwrap()
+  let authority = "sha256:" + "b".repeat(64)
+  let request = "source-request-handoff"
+  assert_eq(
+    local_submitted_preparation_request(submitted, authority, request).unwrap(),
+    local_source_computation_request(source, authority, request).unwrap(),
+  )
+}
+
+///|
 test "source submitted bridge does not promote Effect computation into Pure preparation" {
   let env = source_bridge_effect_environment()
   let text = "SELECT 'original-id' AS id, 1 AS value |> RESULT out |> EFFECT UPDATE salesforce.Account ID id SET (Name = value)"

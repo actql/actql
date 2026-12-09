@@ -226,10 +226,13 @@ test "Result export retains the original receipt and closed stream metadata once
     original, receipt,
   ).unwrap()
   let receipt_only = completed_relation_export_retained_capacity(receipt).unwrap()
-  // Fixed controls 24H/72R/80W, 15 current array wrappers at 56B each,
-  // four 32B order tuples, and the actual order/projection backing slots.
-  // The existing receipt quote already counts both shared name arrays.
-  let extra = 2568L +
+  // The closed stream retains the spare_row reference slot with no cursor.
+  assert_true(stream.spare_row is None)
+  // The fixed controls contain 24 headers, 73 references, and 80 scalar words.
+  // Include 15 array wrappers and four order tuples. The receipt already
+  // counts both shared name arrays.
+  let fixed = 24L * 16L + (73L + 80L) * 8L + 15L * 56L + 4L * 32L
+  let extra = fixed +
     8L *
     (
       stream.order.columns.capacity().to_int64() +
@@ -477,8 +480,11 @@ test "Result export admits the original row measurement before allocating its cu
     completed_result_export_open_metadata_capacity(first_preparation, first).unwrap(),
   )
   let schema = first.schema.unwrap()
-  // 26H/74R/85W, 15 Array wrappers, four 32B order entries,
-  // exact scalar/name/order slots and the two original schema Strings.
+  // The unread stream also carries an empty spare_row slot.
+  assert_true(first.spare_row is None)
+  // The fixed controls contain 26 headers, 75 references, and 85 scalar words.
+  // Include 15 array wrappers and four order tuples.
+  let fixed = 26L * 16L + (75L + 85L) * 8L + 15L * 56L + 4L * 32L
   let scalar_slots = first.column_rows.capacity() +
     first.column_bytes.capacity() +
     first.column_nodes.capacity() +
@@ -491,7 +497,7 @@ test "Result export admits the original row measurement before allocating its cu
     schema.field_names.capacity()
   assert_eq(
     live_bytes,
-    2656L +
+    fixed +
     8L * (scalar_slots + reference_slots).to_int64() +
     2L * (schema.cid.length() + schema.wire.length()).to_int64(),
   )

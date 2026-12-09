@@ -5,6 +5,8 @@ import test from 'node:test';
 import {EventEmitter} from 'node:events';
 import {Readable} from 'node:stream';
 import {createServer, request as sendRequest} from 'node:http';
+import {clientProgramSameSavedRunExplanationOriginal as sameExplanationOriginal} from
+  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {installClientRunExplanation} from './client-run-explanation.mjs';
 import {createClientHttpHandler} from './client-http.mjs';
 import {createNodeInProcessClientHost} from './in-process-client.mjs';
@@ -34,6 +36,7 @@ function fixture(overrides = {}) {
       return JSON.stringify(value.factsWire === undefined ? {...runExplanation,
         explanation: {state: 'not_projected', reason: 'not_retained'}} : runExplanation);
     },
+    sameExplanationOriginal(...fields) {calls.push('compare'); return sameExplanationOriginal(...fields);},
     close(input, primary) {calls.push('close'); assert(held.has(input)); held.delete(input);},
     ...overrides.workspace,
   };
@@ -54,7 +57,7 @@ function fixture(overrides = {}) {
 test('retained explanation reads exact originals between current and egress checks', async () => {
   const f = fixture(); assert.deepEqual(await f.service(request()), runExplanation);
   assert.deepEqual(f.calls, ['begin', 'egress', 'current', 'probe', 'prepare', 'lookup',
-    'read', 'egress', 'current', 'lookup', 'close']);
+    'read', 'egress', 'current', 'lookup', 'compare', 'close']);
   assert.equal(f.held.size, 0);
 });
 
@@ -84,6 +87,7 @@ test('revocation and replacement after read refuse disclosure, including missing
     if (mode === 'old-added') f.original.factsWire = undefined;
     await assert.rejects(f.service(request()), {code: mode === 'current' || mode === 'egress'
       ? 'RunObservationAccessDenied' : 'RunExplanationEncodingRejected'}, mode);
+    assert.equal(f.calls.filter(call => call === 'compare').length, mode === 'current' || mode === 'egress' ? 0 : 1);
     assert.equal(f.held.size, 0);
   }
 });
@@ -134,7 +138,8 @@ test('retained service captures one workspace method and immutable comparison sc
 });
 
 test('missing bounded original lookup or read admission refuses installation instead of fabricating absence', () => {
-  for (const configuration of [{probeOriginal: undefined}, {lookupOriginal: undefined}, {readWorkspace: {}}]) {
+  for (const configuration of [{probeOriginal: undefined}, {lookupOriginal: undefined}, {readWorkspace: {}},
+    {workspace: {sameExplanationOriginal: undefined}}]) {
     assert.throws(() => fixture(configuration), {name: 'TypeError', message: 'InvalidClientRunExplanationInstallation'});
   }
 });
@@ -377,6 +382,7 @@ test('Saved Context guards scalar read, native readback and egress with synchron
         return original;
       },
       readWorkspace: {
+        sameExplanationOriginal,
         beginExplanationContext(value) {assert.equal(value, input); return operation;},
         explanationRequest(value) {assert.equal(value, input); return selected;},
         prepareExplanation(value, evidence) {

@@ -6,7 +6,7 @@ pub fn NativeClientRelationFileWork::prepare_result_exports(
   if !self.entry.arena.matches_business_scope(false) {
     return self.entry.unavailable_export
   }
-  match self.require_current() {
+  match self.require_current(observe_fresh_run=true) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -55,7 +55,8 @@ pub fn NativeClientRelationFileWork::prepare_result_exports(
     // A failed current check can suspend execution. Record the actual bridge
     // before that check so original cleanup still owns every earlier export.
     bridges.push(bridge)
-    match self.require_current() {
+    native_file_work_observe(3)
+    match self.require_current(observe_fresh_run=true) {
       Err(issue) => return Err(issue)
       Ok(_) => exports.push(bridge.output_export())
     }
@@ -78,6 +79,7 @@ fn NativeClientRelationFileWork::close_export(
       bridge.close()
     }
     self.output_bridges = None
+    native_file_work_observe(4)
   }
 }
 

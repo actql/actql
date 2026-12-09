@@ -5,6 +5,7 @@ import {
   "actql/actql/decode_core",
   "actql/actql/encode_core",
   "moonbitlang/core/debug",
+  "moonbitlang/core/ref",
 }
 
 // Values
@@ -568,8 +569,6 @@ pub fn report_imported_child_ledger(ImportedChildLedger) -> Result[Unit, Importe
 
 pub fn[P] report_node_managed_run_admission(NodeManagedRunAdmission[P]) -> Result[Unit, ImportedChildLedgerIssue]
 
-pub fn[I] report_stopped_backed_preparation_usage(BackedPreparationAdmission[I]) -> Result[LedgerUsage?, ImportedChildLedgerIssue]
-
 pub fn[P, C] require_backed_execution_read_use_current(BackedExecutionRegion[P, C], P, C, BackedExecutionDelegation[P, C], BackedExecutionReadUse[P, C]) -> Result[Unit, BackedExecutionIssue]
 
 pub fn require_imported_child_vm_capacity(ImportedChildLedger, Ledger, SharedCapacity) -> Result[Unit, ImportedChildLedgerIssue]
@@ -612,7 +611,7 @@ pub fn[I, P] reserve_preparation_capacity_inventory(Ledger, I, Int64, Int64, max
 
 pub fn[I, P, D] reserve_preparation_construction_input(PreparationCapacity[I, P], I, D, Int64, Int64) -> Result[PreparationBodyBorrow[D], PreparationCapacityIssue]
 
-pub fn[P] reserve_preparation_publication_phase(PreparationBodyBorrow[P], P, Int64, Int64) -> Result[Unit, PreparationCapacityIssue]
+pub fn[P] reserve_preparation_publication_phase(PreparationBodyBorrow[P], P, Int64, Int64, refusal? : @ref.Ref[PublicationByteRefusal?]) -> Result[Unit, PreparationCapacityIssue]
 
 pub fn[P] reserve_prepared_run_attempt(PreparedRunAdmission[P], P, Ledger, Int64, Int64, Int64, quantities? : QuantityAmounts?) -> Result[Reservation, ImportedChildLedgerIssue]
 
@@ -1314,6 +1313,14 @@ pub(all) enum PreparationWorkPhase {
 }
 
 type PreparedRunAdmission[P]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PublicationByteRefusal {
+  dimension : LedgerIssue
+  requested : Int64
+  available : Int64
+  limit : Int64
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct QuantityAmounts {

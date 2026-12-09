@@ -11,23 +11,17 @@ import {startHttpsRemoteSiteAgent} from './https-agent.mjs';
 import {
   cancelRemoteDispatch,
   queryRemoteDispatch,
+  releaseRemoteDispatch,
   sendRemoteDispatch,
 } from
   '../host-node/remote-site-client.mjs';
-import {createRemoteSiteCoordinator} from
-  '../host-node/remote-site-coordinator.mjs';
-import {openSqliteCoordinatorDispatchJournal} from
-  '../host-node/sqlite-coordinator-journal.mjs';
-import {allowAllAuthorization} from '../host-node/authorization-fixture.mjs';
+import * as coordinatorCore from '../../packages/coordinator-core/index.mjs';
+import {residentCoordinator} from '../../scripts/fixtures/resident-coordinator.mjs';
 import {
   certificates,
   startFixture,
   terminalStatus,
 } from './https-agent-harness.mjs';
-
-// Run-owner account for these transport tests: dispatch and egress are
-// explicitly allowed; authorization outcomes are covered elsewhere.
-const remoteAuthorization = await allowAllAuthorization();
 
 type AgentOptions = NonNullable<Parameters<typeof startHttpsRemoteSiteAgent>[0]>;
 type RemoteRejection = {code?: string; status?: number};
@@ -41,38 +35,43 @@ test('mTLS subprocess durably reconciles exact dispatch retransmission',
     const material = await certificates(root);
     const fixture = await startFixture(root, material);
     t.after(() => fixture.close());
-    const coordinatorStore = openSqliteCoordinatorDispatchJournal(
-      join(root, 'coordinator'),
-      {coordinatorAuthority: 'coordinator-a'},
-    );
-    t.after(() => coordinatorStore.close());
-    const coordinator = createRemoteSiteCoordinator({
-      authorization: remoteAuthorization,
-      control: runtime.remoteSiteControl,
-      journal: runtime.remoteSiteControl.createCoordinatorJournal(
-        'coordinator-a',
-      ),
-      store: coordinatorStore,
-    });
+    const coordinatorRoot = join(root, 'coordinator');
+    const receiver = residentCoordinator(coordinatorCore, coordinatorRoot, 'coordinator-a');
     const request = fixture.dispatch();
+    const control = runtime.remoteSiteControl;
+    const requestCid = control.identity(request);
+    receiver.accept(coordinatorCore.admitDispatchJson(control.requestJson(request), requestCid));
+    const currentOutput = () => {
+      const {durable, record} = receiver.dispatch(requestCid);
+      return coordinatorCore.recordStateCodes(record)[6] === '1'
+        ? coordinatorCore.acceptedSiteOutput(durable)
+        : undefined;
+    };
     const options = {
       origin: fixture.origin,
       ca: material.ca,
       cert: material.coordinatorCertificate,
       key: material.coordinatorKey,
-      control: runtime.remoteSiteControl,
+      control: {...control, admitResponseJson(body: string, dispatch: unknown, statusReply: boolean) {
+        const response = control.admitResponseJson(body, dispatch, statusReply);
+        if (control.identity(dispatch) === requestCid) {
+          const [, siteKey, generation] = control.journalKey(dispatch);
+          receiver.observe({body, binding: {siteKey, siteGeneration: Number(generation)}});
+        }
+        return response;
+      }},
       dispatch: request,
       inputBindingBody: '{}',
     };
-    const first = await coordinator.dispatch(options);
+    const first = await sendRemoteDispatch(options);
     assert.equal(first.dispatchRequestCid, runtime.remoteSiteControl.identity(request));
     assert.equal(
-      coordinator.completionEvidenceAvailable(options),
+      currentOutput() !== undefined,
       false,
     );
     const completed = await terminalStatus(
       options,
-      value => coordinator.query(value),
+      queryRemoteDispatch,
     );
     assert.deepEqual(completed.state, [3, 2, 0, 1, 0]);
     assert.equal(completed.revision, 5);
@@ -93,21 +92,21 @@ test('mTLS subprocess durably reconciles exact dispatch retransmission',
       first.dispatchRequestCid,
     );
     assert.equal(
-      coordinator.completionEvidenceAvailable(options),
+      currentOutput() !== undefined,
       true,
     );
-    const retransmitted = await coordinator.dispatch(options);
+    const retransmitted = await sendRemoteDispatch(options);
     assert.deepEqual(retransmitted.state, completed.state);
     assert.equal(retransmitted.revision, completed.revision);
 
-    const released = await coordinator.release(options);
+    const released = await releaseRemoteDispatch(options);
     assert.deepEqual(released.state, [3, 2, 2, 0, 0]);
     assert.equal(released.revision, 7);
     assert.equal(
-      coordinator.completionEvidenceAvailable(options),
+      currentOutput() !== undefined,
       false,
     );
-    const releasedAgain = await coordinator.release(options);
+    const releasedAgain = await releaseRemoteDispatch(options);
     assert.deepEqual(releasedAgain.state, released.state);
     assert.equal(releasedAgain.revision, released.revision);
 
@@ -137,31 +136,12 @@ test('mTLS subprocess durably reconciles exact dispatch retransmission',
       }),
       error => (error as RemoteRejection).code === 'RemoteSiteRejected' && (error as RemoteRejection).status === 400,
     );
-    coordinatorStore.close();
-    const reopenedStore = openSqliteCoordinatorDispatchJournal(
-      join(root, 'coordinator'),
-      {coordinatorAuthority: 'coordinator-a'},
-    );
-    t.after(() => reopenedStore.close());
-    const reopened = createRemoteSiteCoordinator({
-      authorization: remoteAuthorization,
-      control: runtime.remoteSiteControl,
-      journal: runtime.remoteSiteControl.createCoordinatorJournal(
-        'coordinator-a',
-      ),
-      store: reopenedStore,
-    });
-    assert.equal(reopened.recovered.length, 1);
-    assert.equal(reopened.completionEvidenceAvailable(options), false);
-    const reopenedEvidence = reopenedStore.inspectEvidence(
-      request,
-      runtime.remoteSiteControl,
-    );
-    assert.equal(reopenedEvidence!.evidenceCid, completed.evidenceCid);
-    assert.equal(
-      reopenedEvidence!.measurementCid,
-      completed.measurementCid,
-    );
+    const reopened = residentCoordinator(coordinatorCore, coordinatorRoot, 'coordinator-a');
+    assert.equal(reopened.dispatchWire(requestCid), receiver.dispatchWire(requestCid));
+    const original = reopened.dispatch(requestCid);
+    assert.deepEqual(coordinatorCore.recordStateCodes(original.record).slice(3, 8),
+      ['3', '2', '2', '0', '0']);
+    assert.equal(coordinatorCore.acceptedSiteOutput(original.durable)?.evidenceCid, completed.evidenceCid);
   });
 
 test('exact retransmission bypasses new-work capacity and admission closure',

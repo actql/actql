@@ -757,7 +757,6 @@ test "Effect Debug rejects a foreign physical start during an actual later Compu
       }
       true
     },
-    require_live=Some(() => true),
   )
   guard later_pause.val
     is Some(

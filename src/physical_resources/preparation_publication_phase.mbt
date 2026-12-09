@@ -1,4 +1,14 @@
 ///|
+/// Byte quantities observed at the original ledger balance refusal.
+#derive(Eq, Debug)
+pub(all) struct PublicationByteRefusal {
+  dimension : LedgerIssue
+  requested : Int64
+  available : Int64
+  limit : Int64
+}
+
+///|
 /// Publication extends the SAME adopted reservation through its original live
 /// body borrow. The generic preparation input and raw capacity never return
 /// to the caller. This is not a new grant, borrower or retirement owner.
@@ -7,12 +17,13 @@ pub fn[P] reserve_preparation_publication_phase(
   body : P,
   retained_peak : Int64,
   execution_peak : Int64,
+  refusal? : Ref[PublicationByteRefusal?],
 ) -> Result[Unit, PreparationCapacityIssue] {
   (holder.reserve_phase_original)(
     body,
     retained_peak,
     execution_peak,
-    Publication,
+    Publication(refusal),
   )
 }
 
@@ -114,7 +125,7 @@ fn[I, P] reserve_original_preparation_running_phase(
 ) -> Result[Unit, PreparationCapacityIssue] {
   let backing_only = match purpose {
     NativeWorkBacking => true
-    Publication | NativeWork => false
+    Publication(_) | NativeWork => false
     _ => return Err(ForeignOriginal)
   }
   if borrowed.returned {
@@ -153,11 +164,16 @@ fn[I, P] reserve_original_preparation_running_phase(
       execution_peak,
     )
   } else {
+    let refusal = match purpose {
+      Publication(refusal) => refusal
+      _ => None
+    }
     resize_capacity_reservation(
       owner.ledger,
       owner.reservation,
       retained_peak,
       execution_peak,
+      refusal?,
     )
   }
   owner.phase = Run

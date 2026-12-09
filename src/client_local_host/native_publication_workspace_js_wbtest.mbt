@@ -366,7 +366,13 @@ fn native_publication_workspace_component(
         publication=Some(publication),
         fund_additional_bridge=true,
       )
-      is Err(Preparation(Capacity(Resource(RetentionLimit)))),
+      is Err(
+        Preparation(
+          PublicationCapacityExceeded(
+            { dimension: RetentionLimit, available: 0L, .. },
+          ),
+        ),
+      ),
     )
     assert_eq(@resources.ledger_usage(ledger), full)
     assert_false(publication.capture_started)

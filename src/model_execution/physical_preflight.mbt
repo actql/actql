@@ -31,7 +31,7 @@ pub struct ModelPhysicalRequestPlan {
   request : ModelRequest
   wire_bytes : Int64
   quantities : @resources.QuantityAmounts
-  mut invocation : ModelPhysicalInvocation
+  invocation : ModelPhysicalInvocation
   response_profile : @environment.ModelResponseProfile?
   evidence : ModelPhysicalRequestEvidence?
   attachments : Array[ModelContentAdmission]

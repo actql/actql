@@ -455,3 +455,71 @@ test "lost control COMMIT retires emitted facts and cannot issue another start" 
   journal.operation_active = false
   database.close_checked().unwrap()
 }
+
+///|
+test "fresh File Work observation reads the physical Run without readmitting unchanged bytes" {
+  let database = epoch_test_database("journal-fresh-file-run")
+  initialize_native_client_run_journal(database).unwrap()
+  let journal = open_native_client_run_journal(database, 8).unwrap()
+  let other = open_native_client_run_journal(database, 8).unwrap()
+  let (request, prepared, compiled, definition) = journal_test_run(
+    "fresh-file-request", "fresh-file-run",
+  )
+  journal.bind_run(request, prepared, compiled, definition, true).unwrap()
+  |> ignore
+  journal.operation_active = true
+  let calls = []
+  let reads = journal_test_read_access(database, calls)
+  guard journal.lookup_with_reads(request, true, reads=Some(reads)).unwrap()
+    is Retained(first) else {
+    fail("missing original Run")
+  }
+  let key = @host.client_request_scope_cid(request)
+  for _ in 0..<3 {
+    calls.clear()
+    guard journal
+      .lookup_with_reads(
+        request,
+        true,
+        reads=Some(reads),
+        observe_fresh_run=true,
+      )
+      .unwrap()
+      is Retained(again) else {
+      fail("missing fresh Run")
+    }
+    assert_true(physical_equal(first, again))
+    assert_eq(
+      calls.filter(value => value == "read:client_runs:" + key).length(),
+      1,
+    )
+  }
+  let changed = other
+    .transaction(() => other.save({ ..first, dispatch_reserved: true, }))
+    .unwrap()
+  guard journal
+    .lookup_with_reads(request, true, reads=Some(reads), observe_fresh_run=true)
+    .unwrap()
+    is Retained(observed) else {
+    fail("missing changed Run")
+  }
+  assert_eq(observed.revision, changed.revision)
+  assert_true(observed.dispatch_reserved)
+  assert_false(physical_equal(first, observed))
+  database
+  .compare_exchange("client_runs", key, observed.revision, b"{}")
+  .unwrap()
+  |> ignore
+  assert_true(
+    journal.lookup_with_reads(
+      request,
+      true,
+      reads=Some(reads),
+      observe_fresh_run=true,
+    )
+    is Err(CustodyLost),
+  )
+  assert_true(journal.operation_record is None)
+  assert_true(journal.admitted_record is None)
+  database.close_checked().unwrap()
+}

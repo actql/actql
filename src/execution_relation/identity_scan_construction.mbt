@@ -121,6 +121,7 @@ pub fn completed_result_export_retained_metadata_capacity(
     stream.source is None &&
     !stream.reading &&
     stream.pending_row is None &&
+    stream.spare_row is None &&
     stream.references is None &&
     stream.budget.retention is None &&
     stream.budget.row_scratch_start is None &&
@@ -167,7 +168,7 @@ pub fn completed_result_export_retained_metadata_capacity(
     scalars.record_headers +
     cells,
     reference_slots: received.reference_slots +
-    72L +
+    73L +
     refs.reference_slots +
     scalars.reference_slots +
     cells,
@@ -255,7 +256,7 @@ fn completed_export_metadata_next_inventory(
       // ValueBudget and fixed option/transition/receipt carriers. Column tuples
       // retain their original names; no string/value body is copied here.
       records: 28L + order + 1L,
-      record_references: 63L + order + 1L,
+      record_references: 64L + order + 1L,
       record_words: 65L + order + 1L,
       reference_arrays: 3L,
       reference_items: width + order + names + 3L,
@@ -575,6 +576,7 @@ pub fn completed_result_export_open_metadata_capacity(
     stream.source is Some(source) &&
     !stream.reading &&
     stream.pending_row is None &&
+    stream.spare_row is None &&
     stream.budget.retention is None &&
     stream.budget.row_scratch_start is None &&
     physical_equal(preparation.rows.source, source) &&
@@ -613,7 +615,7 @@ pub fn completed_result_export_open_metadata_capacity(
     refs.record_headers +
     scalar_arrays.record_headers +
     entries,
-    reference_slots: 74L +
+    reference_slots: 75L +
     refs.reference_slots +
     scalar_arrays.reference_slots +
     entries,

@@ -75,7 +75,7 @@ fn captured_effect_command_target_current(
 ) -> Bool {
   physical_equal(original.inputs, inputs) &&
   original.member_index == member_index &&
-  captured_effect_input_at(inputs, member_index) is Some(_) &&
+  captured_effect_input_available_at(inputs, member_index) is Some(_) &&
   @results.effect_published_store_target_current(original.target, command)
 }
 
