@@ -43,8 +43,8 @@ pub fn install_client_local_node_values_publisher(
     return Err(@publication.ForeignRequest)
   }
   let publication_current = match first.account {
-    // Configured Values use the original operation's live realization/write
-    // grant. This is the current predicate held by the admitted submission.
+    // Configured Values reuse the admitted submission. The host checks the
+    // live Account again just before issuing the publication write.
     ConfiguredAccount(_) => current
     OriginalConfiguration => {
       let tuple : @authorization.AccessTuple = {

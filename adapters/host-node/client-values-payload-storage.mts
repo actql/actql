@@ -62,13 +62,8 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
       typeof runtime.clientAdvanceNodeValuesResultPayload !== 'function' ||
       typeof runtime.clientVisitNodeValuesOwnedPayloadNames !== 'function' ||
       typeof runtime.clientBindNodeValuesResultPayload !== 'function') return fail();
-  const physical = database.observePhysical();
   const store = database.store;
-  function current(): undefined {
-    requireCurrent();
-    if (database.observePhysical() !== physical) return fail();
-    return undefined;
-  }
+  const current = requireCurrent;
   return (original: object, initial: Initial) => {
     const {material, namespace, body, bytes, bodyLimit, fileName, digest} = initial;
     const initialRecord = Uint8Array.from(body);

@@ -37,12 +37,7 @@ export function bindNodeValuesPublicationCommit(moon: unknown, database: Databas
   const runtime = moon as Runtime;
   if (typeof runtime?.clientWithNodeLocalPublicationCommit !== 'function')
     return fail('ClientNodeValuesPublicationCommitUnavailable');
-  const physical = database.observePhysical();
   const {store} = database;
-  const current = () => {
-    requireCurrent();
-    if (database.observePhysical() !== physical) fail('PublicationStoreOwnershipLost');
-  };
   const authorizeReturn = () => authorize('return_committed');
   let acknowledged: CommittedPublication | undefined;
   return Object.freeze({
@@ -51,7 +46,7 @@ export function bindNodeValuesPublicationCommit(moon: unknown, database: Databas
         : runtime.clientWithNodeSerializedPublicationCommit;
       const {original, key, recovered} = checkedNodePublicationWrite(runtime, checked(commit(
         validation.value, first, originalStore, schemas, sealed, limits.maxWireBytes, limits.maxNodes, limits.maxDepth,
-        store, current, () => authorize('commit'), authorizeReturn,
+        store, requireCurrent, () => authorize('commit'), authorizeReturn,
       ))) as CommitReply;
       acknowledged = original;
       return Object.freeze({key, recovered});
@@ -59,7 +54,7 @@ export function bindNodeValuesPublicationCommit(moon: unknown, database: Databas
     confirmCommittedOriginal(ref: Ref) {
       if (acknowledged === undefined) return fail('PublicationStoreOriginalChanged');
       return checkedNodePublicationWrite(runtime, runtime.clientConfirmNodeLocalPublication(
-        acknowledged, ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, store, current, authorizeReturn,
+        acknowledged, ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, store, requireCurrent, authorizeReturn,
       )) as string;
     },
   });
