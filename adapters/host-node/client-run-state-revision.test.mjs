@@ -431,3 +431,51 @@ test('state revision old private row layout is refused before original database 
   assert.throws(() => openClientRequestJournal(path), {code:'UnknownClientRequestJournalFormat'});
   assert.deepEqual(await readFile(file), before);
 });
+
+const savedWaitState = {version:'actql-run-state/0.1', run_id:'original', status:'needs_reconciliation',
+    revision:7, updated_at:'2026-10-16T00:00:00.000Z', result_available:false,
+    result_availability:{}, next_action:{kind:'reconcile_run', reason:'execution_unknown'},
+    control:{revision:99, cancellation_requested:true, physical_stop:'unknown'}};
+
+test('configured Local wait checks the request and authority before reading the saved status', async () => {
+  const request = {until: null, since: null};
+  const state = savedWaitState;
+  const unexpected = () => assert.fail('Unauthorized wait must not read work or status');
+  const failure = (code) => ({failure: Object.assign(new Error(code), {code})});
+  assert.deepEqual(await moon.clientNodeWaitRun({...request, until: 'other', since: -1},
+    unexpected, unexpected, unexpected), failure('InvalidWaitCondition'));
+  assert.deepEqual(await moon.clientNodeWaitRun({...request, since: -1},
+    unexpected, unexpected, unexpected), failure('InvalidWaitRevision'));
+  assert.deepEqual(await moon.clientNodeWaitRun(request, async () => false, unexpected, unexpected),
+    failure('RunStateAccessDenied'));
+  assert.deepEqual(await moon.clientNodeWaitRun({...request, since: 7}, async () => true,
+    () => undefined, async () => state), failure('RunStateObservationUnavailable'));
+  assert.deepEqual(await moon.clientNodeWaitRun({...request, since: 8}, async () => true,
+    () => undefined, async () => state), failure('InvalidWaitRevision'));
+  const returned = await moon.clientNodeWaitRun({...request, until: 'terminal'}, async () => true, () => undefined, async () => state);
+  assert('state' in returned);
+  assert.strictEqual(returned.state, state);
+});
+
+test('configured Local wait can stop during publication without consuming work or observing status', async () => {
+  const entered = Promise.withResolvers();
+  const work = Promise.withResolvers();
+  const controller = new AbortController();
+  const pending = moon.clientNodeWaitRun({until: null, since: null, signal: controller.signal},
+    async () => true, () => {entered.resolve(); return work.promise;},
+    () => assert.fail('Interrupted wait must not observe status'));
+  await entered.promise;
+  controller.abort(new DOMException('Deadline', 'TimeoutError'));
+  const result = await pending;
+  assert('failure' in result);
+  assert.equal(result.failure.code, 'WaitTimeout');
+  work.resolve();
+  await work.promise;
+
+  const original = new Error('Publication failure');
+  const rejected = await moon.clientNodeWaitRun({until: null, since: null},
+    async () => true, () => Promise.reject(original),
+    () => assert.fail('Failed publication must not observe status'));
+  assert('failure' in rejected);
+  assert.strictEqual(rejected.failure, original);
+});

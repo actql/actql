@@ -17,12 +17,16 @@ import {createInstalledRowEffectCaptureValues} from './installed-row-effect-capt
 import {prepareInstalledRowEffectCaptureInputs} from './installed-row-effect-capture-inputs.mjs';
 import {createInstalledRowEffectCaptureRows} from './installed-row-effect-capture-rows.mjs';
 import {createInstalledRowEffectRequests} from './installed-row-effect-members.mjs';
-import {createInstalledRowEffectCapability, createInstalledRowEffectTargetAuthorization} from './installed-row-effect-authorization.mjs';
+import {createInstalledRowEffectCapability, createInstalledRowEffectReadDecision, createInstalledRowEffectTargetAuthorization} from './installed-row-effect-authorization.mjs';
 import {createInstalledRowEffectPhysicalOperation, createInstalledRowEffectReadChild, createInstalledRowEffectReadOperations} from './installed-row-effect-physical-read.mjs';
 import {runtimeField, runtimeTupleFromFields} from '../host-common/compiler-binding.generated.mjs';
 import {prepareInstalledRowCaptureChild, releaseInstalledRowCapture} from './installed-row-capture-cleanup.mjs';
 import {captureClaimedEffectResponse} from './effect-physical-dispatch.mjs';
-import {clientEffectRequestFactsAdmit, clientEffectMappedRowMatches, clientEffectRowRequestMatches, clientEffectPreviewSourceIndexes} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import * as commonMoon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {createAuthorizationGate} from '../host-common/authorization-gate.mjs';
+
+const {clientEffectRequestFactsAdmit, clientEffectMappedRowMatches, clientEffectRowRequestMatches,
+  clientEffectPreviewSourceIndexes, clientReadEffectTargetMembers} = commonMoon;
 import {registerInstalledEffectDependencyOriginal, retireInstalledEffectDependencyOriginal} from '../host-common/installed-effect-dependency-original.mjs';
 import {prepareInstalledEffectRequestChild, prepareInstalledEffectCredentialChild, captureInstalledEffectPlanRecipe, prepareInstalledEffectControlConstruction} from './installed-effect-plan.mjs';
 
@@ -58,13 +62,14 @@ const readPorts = (ownerOf, resourceFields = () => ({}), recipeOf = recipePort(o
   return {recipeOf, managedReadChild, describeMember, observeRows};
 };
 const checkRowsFixture = ({ownerOf, readDecision}) => createInstalledRowEffectReadOperations({
-  ownerOf, recipeOf: recipePort(ownerOf), readDecision, fail, managedReadChild: unusedReadPort,
+  moon: commonMoon, ownerOf, recipeOf: recipePort(ownerOf), readDecision, fail, managedReadChild: unusedReadPort,
   resourceFields: unusedReadPort, sameValue: same, cidPattern: /^sha256:[0-9a-f]{64}$/,
 }).checkRows;
 const routeFixture = ports => {
   const recipeOf = recipePort(ports.ownerOf);
   return createInstalledRowEffectPhysicalRoute({
     ...readPorts(ports.ownerOf, ports.resourceFields, recipeOf), ...ports,
+    moon: {...ports.moon, clientReadEffectTargetMembers},
   });
 };
 const expression=(name,ports)=>{
@@ -77,9 +82,11 @@ const captureSource=await readFile(new URL('./installed-row-effect-capture-stage
 const captureOwner=parse(captureSource,{ecmaVersion:'latest',sourceType:'module'}).body
   .find(node=>node.declaration?.id?.name==='createInstalledRowEffectCaptureStage').declaration;
 const capture=captureOwner.body.body.find(node=>node.type==='FunctionDeclaration'&&node.id.name==='captureStage');
-const loops=capture.body.body.filter(n=>n.type==='ForOfStatement'&&n.body.body.some(statement=>statement.type==='VariableDeclaration'&&statement.declarations.some(d=>d.id.name==='description')));
-assert.equal(loops.length,1);
-const loop=loops[0];
+const visits=capture.body.body.filter(statement=>statement.type==='ExpressionStatement' &&
+  statement.expression.type==='AwaitExpression' &&
+  statement.expression.argument.callee?.property?.name==='clientReadEffectTargetMembers');
+assert.equal(visits.length,1);
+const visit=visits[0];
 const fail=code=>{throw Object.assign(new Error(code),{code});};
 const checked=value=>{if(value.error)throw value.error;return value.ok;};
 const cid=character=>`sha256:${character.repeat(64)}`;
@@ -178,7 +185,7 @@ function fixture({child=false,inventoryError,managed=false,constructorFailureAt,
   let activeConstructor;
   let projecting = false, projections = 0;
   let inventoryCalls=0;
-  const moon={clientProgramEffectCreateRowInventory(wires,count,bytes,nodes,depth){
+  const moon={clientReadEffectTargetMembers,clientProgramEffectCreateRowInventory(wires,count,bytes,nodes,depth){
     inventoryCalls++;events.push('inventory');
     assert.deepEqual(wires,input.map(value=>JSON.stringify({state:'present',value})));
     assert.deepEqual([count,bytes,nodes,depth],[3,10000,100,10]);
@@ -246,7 +253,7 @@ function fixture({child=false,inventoryError,managed=false,constructorFailureAt,
   } : undefined,physicalOperations:()=>assert.fail('No physical call in constructor-only fixture'),
     moon,members:[member],ownerOf,assertCurrent(){events.push('current');},
     proposals:[input.map(value=>({changesWire:JSON.stringify({state:'present',value})}))],
-    runInvocationCid:cid('c'),dispatches:[cid('d')],reads:[undefined],signal:undefined,
+    runInvocationCid:cid('c'),dispatches:[cid('d')],signal:undefined,
     resourceFields,currents:[],rowsOf:[],observations:[],commandContentBorrower:()=>assert.fail('No Command borrow'),
     control:{},prepared,identity,inputs:{},sourceSet:{members:[{payload:{}}]},limits,
     contentBorrowers:[],targeted:()=>false,guarded:()=>false,contentOwner:undefined,
@@ -259,7 +266,7 @@ function fixture({child=false,inventoryError,managed=false,constructorFailureAt,
     workspaceEvents.push(['project', row]);
     return ports.controlConstruction(receiver, method, args);
   };
-  const run=()=>Function(...Object.keys(ports),`return (async()=>{${captureSource.slice(loop.start,loop.end)};return {rowsOf,observations,currents};})();`)(...Object.values(ports));
+  const run=()=>Function(...Object.keys(ports),`return (async()=>{${captureSource.slice(visit.start,visit.end)};return {rowsOf,observations,currents};})();`)(...Object.values(ports));
   return {run,contexts,events,requestChildren,workspaceEvents,activeConstructor:()=>activeConstructor,projections:()=>projections,inventoryCalls:()=>inventoryCalls,entryOf,ownerOf,owned,runOriginal,debits,settlements,managedEffect};
 }
 
@@ -360,12 +367,13 @@ test('actual route retirement waits for its active refresh before severing reque
   let proceed,entered;
   const observed=new Promise(resolve=>{entered=resolve;});
   const gate=new Promise(resolve=>{proceed=resolve;});
-  // All admission/grant/provider ports are explicit. No member or physical
-  // operation is fabricated to exercise the real enclosing async borrow fence.
+  // Keep a selected CREATE member's existing validation port unsettled.
+  const selected = {kind:'create', memberIndex:0, resource:'rows', mapping:{}};
+  const owner = {owned:{}, installed:[selected.mapping]};
   const route=routeFixture({fail,guarded:()=>false,
-    checkRows:async()=>{entered();await gate;},ownerOf:()=>assert.fail('No member'),
-    admitCapability:()=>assert.fail('No capability'),routeOf:()=>assert.fail('No route')})({
-      members:[],entries:[[{}]],previewRows:[],dispatches:[],subjectCid:'subject'});
+    checkRows:async()=>{entered();await gate;},ownerOf:()=>owner,
+    admitCapability:()=>({identity:'capability'}),routeOf:()=> 'single_serial'})({
+      members:[selected],entries:[[{}]],previewRows:[],dispatches:['dispatch'],subjectCid:'subject'});
   let entries=Object.freeze([[{}]]), finish;
   let createOriginals=[Object.freeze({})];
   const captureInputs=prepareInstalledRowEffectCaptureInputs({
@@ -403,31 +411,72 @@ test('a constructor Plan from another captured preparation refuses before native
   }
 });
 
-test('actual create check forwards the same issued authorization into its selected managed physical occurrence',async()=>{
-  const selected={kind:'create',memberIndex:3},request={},raw=Object.freeze({grant:{original:true},scope:{}});
-  const decision={},events=[],selectedRecipe={credentialOperations:[{phase:'capture-check'}]};
-  const originalCredential={},originalResource=()=>{},boundCredential={},boundResource=()=>{};
-  const site={credential:originalCredential,callResource:originalResource,
-    issueReadGrant(facts){assert.equal(facts.decision,decision);events.push('grant');return raw;}};
-  const owned={check:{operation:'form-read',resource:'rows'},checkRequest(context){
-    assert.equal(context.request,request);assert.equal(context.authorization.grant,raw.grant);
-    assert.equal(context.credential,boundCredential);assert.equal(context.callResource,boundResource);
-    events.push('provider');return {checked:true};}};
-  const checkRows=checkRowsFixture({ownerOf:()=>({owned,site,managedPlanRecipe:selectedRecipe}),
-    readDecision:async()=>decision});
-  let forwarded;
-  await checkRows({members:[selected],entries:[[{request}]],runInvocationCid:'run',dispatches:['dispatch'],
-    subjectOf:()=> 'subject',assertCurrent(){},operationPhase:'capture',
-    physicalOperations:async facts=>{
-      forwarded=facts;events.push('managed');assert.equal(facts.originalAuthorization,raw);
-      assert.equal(facts.site,site);assert.equal(facts.phase,'capture-check');
-      return facts.invoke({authorization:Object.freeze({...raw,useId:facts.useId}),
-        credential:boundCredential,callResource:boundResource});
+function createCheckAccount(t) {
+  const scope = {connection: 'fixture', resource: 'rows', operation: 'read'};
+  const configuration = JSON.stringify({version: 'actql-execution-account-config/0.1',
+    account_id: 'create-check', entries: [{entry_id: 'read', outcome: 'allow',
+      principal: {all: true}, connection: {any_of: [scope.connection]},
+      resource: {any_of: [scope.resource]}, operation: {any_of: [scope.operation]}, exclusions: []}]});
+  const gate = createAuthorizationGate({runtime: commonMoon, configuration,
+    context: {principal: 'principal', contextCid: cid('a')}});
+  t.after(() => gate.close());
+  return {gate, scope, subjectCid: cid('b')};
+}
+
+test('actual managed CREATE check uses one scoped grant for both original row occurrences', async t => {
+  const selected = {kind: 'create', memberIndex: 3}, request = {};
+  const raw = Object.freeze({grant: {original: true}, scope: {}});
+  const {gate, scope, subjectCid} = createCheckAccount(t);
+  const events = [], managedPlanRecipe = {credentialOperations: [{phase: 'capture-check'}]};
+  const boundCredential = {}, boundResource = () => {};
+  const site = {issueReadGrant(facts) {
+    assert.equal(facts.decision.action, 'dispatch');
+    assert.equal(facts.decision.tuple.resource, scope.resource);
+    assert.equal(facts.maxUses, 2);
+    events.push('grant'); return raw;
+  }};
+  const owned = {check: {operation: 'form-read', resource: scope.resource}, checkRequest(context) {
+    assert.equal(context.request, request);
+    assert.equal(context.authorization.grant, raw.grant);
+    assert.equal(context.credential, boundCredential);
+    assert.equal(context.callResource, boundResource);
+    events.push('provider');
+  }};
+  const ownerOf = () => ({owned, site, managedPlanRecipe, authorization: gate, connection: scope.connection});
+  const decide = createInstalledRowEffectReadDecision({ownerOf});
+  const checkRows = checkRowsFixture({ownerOf, readDecision(...args) {
+    events.push('authorize'); return decide(...args);
+  }});
+  await checkRows({members: [selected], entries: [[{request}, {request}]],
+    runInvocationCid: 'run', dispatches: ['dispatch'], subjectOf: () => subjectCid,
+    assertCurrent() {}, operationPhase: 'capture',
+    async physicalOperations(facts) {
+      events.push('managed'); assert.equal(facts.originalAuthorization, raw);
+      assert.equal(facts.site, site); assert.equal(facts.phase, 'capture-check');
+      assert.equal(facts.member, selected);
+      assert.equal(facts.operation, 'form-read'); assert.equal(facts.purpose, 'read');
+      assert.equal(facts.useId, `dispatch-check-${subjectCid}-${facts.rowIndex}`);
+      assert.equal(facts.boundedReadUse, facts.useId);
+      return facts.invoke({authorization: Object.freeze({...raw, useId: facts.useId}),
+        credential: boundCredential, callResource: boundResource});
     }});
-  assert.deepEqual(events,['grant','managed','provider']);
-  assert.equal(forwarded.member,selected);assert.equal(forwarded.rowIndex,0);
-  assert.equal(forwarded.operation,'form-read');assert.equal(forwarded.purpose,'read');
-  assert.equal(forwarded.useId,'dispatch-check-subject-0');
+  assert.deepEqual(events, ['authorize', 'grant', 'managed', 'provider', 'managed', 'provider']);
+});
+
+test('actual CREATE check refuses a retired Account during the first read without starting the next row', async t => {
+  const {gate, scope, subjectCid} = createCheckAccount(t);
+  const member = {kind: 'create'}, entry = {request: {}}, grant = {grant: {}, scope: {}};
+  const site = {issueReadGrant: () => grant};
+  let reads = 0;
+  const owned = {check: {operation: 'form-read', resource: scope.resource}, async checkRequest() {
+    reads++;
+    gate.close();
+  }};
+  const ownerOf = () => ({owned, site, authorization: gate, connection: scope.connection});
+  const checkRows = checkRowsFixture({ownerOf, readDecision: createInstalledRowEffectReadDecision({ownerOf})});
+  await assert.rejects(checkRows({members: [member], entries: [[entry, entry]], runInvocationCid: 'run',
+    dispatches: ['dispatch'], subjectOf: () => subjectCid}), {code: 'AuthorizationDecisionScopeClosed'});
+  assert.equal(reads, 1);
 });
 
 test('actual capture operation retains the original bound child before invoking its separately selected read',async()=>{
@@ -707,8 +756,10 @@ function sameControlFrame() {
   return {work,events,active:()=>active};
 }
 
-test('actual CREATE read grant uses its original control frame and returns workspace before physical dispatch', async () => {
-  const f=sameControlFrame(),selected={kind:'create',resource:'rows'},entry={request:{}},decision={},grant={grant:{},scope:{}};
+test('actual CREATE read grant uses its original control frame and returns workspace before physical dispatch', async t => {
+  const {gate, scope, subjectCid} = createCheckAccount(t);
+  const decision = await gate.authorize('acquisition', scope, {subjectCid});
+  const f=sameControlFrame(),selected={kind:'create',resource:'rows'},entry={request:{}},grant={grant:{},scope:{}};
   const site={issueReadGrant(facts){assert.equal(this,site);assert(f.active());assert.equal(facts.decision,decision);f.events.push('grant');return grant;}};
   const owned={check:{operation:'read',resource:'form'},checkRequest(context){assert.equal(context.authorization,grant);assert.equal(context.controlConstruction,f.work);f.events.push('physical');}};
   const check=checkRowsFixture({ownerOf:()=>({owned,site,managedPlanRecipe:{credentialOperations:[]}}),
@@ -1299,4 +1350,58 @@ test('actual Ledger family refusal preserves primary and mutable callers keep th
   assert.equal(Object.isFrozen(mutable), false);
   assert.deepEqual(f.calls.map(value => value.kind), ['family', 'generic']);
   assert.strictEqual(f.calls[1].args[1], mutable);
+});
+
+test('Node target refresh reads A before taking a single current decision for B', async () => {
+  const members = ['A', 'B'].map((resource, memberIndex) => ({
+    memberIndex, resource, kind: 'update', mapping: {},
+  }));
+  const selected = [['a1', 'a2'], ['b1']];
+  const entries = selected.map(rows => rows.map(target => ({target})));
+  const previewRows = selected.map(rows => rows.map(target => ({row_preview_cid: target,
+    before: {state: 'present'}})));
+  const events = [];
+  let bAllowed = true;
+  const owners = members.map(member => ({
+    connection: 'same-original-site',
+    installed: [member.mapping],
+    authorization: {async authorize(boundary, tuple) {
+      assert.equal(boundary, 'acquisition');
+      assert.equal(tuple.resource, member.resource);
+      const action = member.resource === 'A' || bAllowed ? 'dispatch' : 'deny';
+      events.push(['decision', member.resource, action]);
+      return {action};
+    }},
+    site: {issueReadGrant: facts => {assert.equal(facts.decision.action, 'dispatch'); return {}; }},
+    owned: {
+      targetRead: {operation: 'observe'},
+      async observeTargets({entries: rows, authorizationForRow}) {
+        const observed = [];
+        for (const [index, row] of rows.entries()) {
+          await authorizationForRow(index);
+          events.push(['physical read', member.resource, row.target]);
+          observed.push({identity: row.target, versionCid: cid('a'), before: {id: row.target}});
+          if (row.target === 'a2') {
+            bAllowed = false;
+            events.push(['revoke', 'B']);
+          }
+        }
+        return observed;
+      },
+    },
+  }));
+  const ownerOf = member => owners[member.memberIndex];
+  const decideTargetRead = createInstalledRowEffectTargetAuthorization({
+    ownerOf, targetPlanOf: () => undefined, recipeOf: () => undefined, fail,
+  });
+  const route = routeFixture({ownerOf, fail, guarded: () => true, decideTargetRead,
+    checkRows: unusedReadPort, admitCapability: unusedReadPort, routeOf: unusedReadPort})({
+    members, entries, previewRows, runInvocationCid: 'run', dispatches: ['a', 'b'], subjectCid: 'subject',
+  });
+  await assert.rejects(route.current({preflight: {observedRows: selected.flat()}}),
+    {code: 'InstalledRowEffectCheckNotAuthorized', action: 'deny'});
+  assert.deepEqual(events, [
+    ['decision', 'A', 'dispatch'], ['physical read', 'A', 'a1'], ['physical read', 'A', 'a2'],
+    ['revoke', 'B'], ['decision', 'B', 'deny'],
+  ]);
 });

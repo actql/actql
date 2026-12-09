@@ -29,7 +29,6 @@ type UpdateSlot = Parameters<typeof invokeDeclaredRowUpdate>[3] & Readonly<{oper
 type UpdateDeclaration = Parameters<typeof invokeDeclaredRowUpdate>[0];
 type CredentialInvocation = Parameters<typeof invokeDeclaredRowUpdate>[1];
 type ReadAuthorization<Member extends MemberRef> = ReturnType<typeof createInstalledRowEffectTargetAuthorization<Member>>;
-type TargetRead<Member extends MemberRef> = Awaited<ReturnType<ReadAuthorization<Member>>>;
 type ReadPorts<Member extends MemberRef> = ReturnType<typeof createInstalledRowEffectReadOperations<Member>>;
 type CommitPorts<Member extends MemberRef> = Pick<ReturnType<typeof createInstalledRowEffectCommit<Member>>,
   'scopeKey' | 'commitDecisions' | 'admitRow' | 'settle'>;
@@ -72,7 +71,12 @@ type ConfirmationInput = Readonly<{
   memberIndex: number; rowIndex: number; projected: Projection | undefined; current: unknown; signal?: AbortSignal;
 }>;
 type ConfirmationPhase = 'apply-confirm' | 'resume-confirm';
-type ConfirmationRuntime = Readonly<{
+export type EffectTargetMemberRuntime = Readonly<{
+  clientReadEffectTargetMembers<Member, Decision>(count: number, select: (index: number) => Member,
+    authorize: (member: Member, index: number) => Promise<Decision>,
+    observe: (member: Member, decision: Decision, index: number) => Promise<void>): Promise<void>;
+}>;
+type ConfirmationRuntime = EffectTargetMemberRuntime & Readonly<{
   clientStartEffectResponseConfirmation(hook: Hook | undefined, projection: Projection | undefined, phase: string,
     start: (hook: Hook, projection: Projection, requirePhase: () => ConfirmationPhase,
       adopt: (confirmed: unknown) => Projection) => Promise<Projection>,
@@ -155,36 +159,33 @@ export function createInstalledRowEffectPhysicalRoute<Member extends MemberRef>(
             reject('InstalledRowEffectMappingNotInstalled');
           }
         }
-        // Every read is decided before this refresh's provider I/O.
-        const reads: (TargetRead<Member> | undefined)[] = [];
-        for (const [index, member] of members.entries()) {
-          reads.push(!guarded(member.kind) ? undefined :
-            await decideTargetRead({member, runInvocationCid,
-              dispatchRequestCid: dispatches[index], rowCount: entries![index].length, subjectCid, signal,
-              targetReads, assertCurrent, controlConstruction}));
-          assertCurrent?.();
-        }
         const fresh: unknown[] = [];
-        for (const [index, member] of members.entries()) {
+        const currentVersions = new Map<string, string | undefined>();
+        await moon.clientReadEffectTargetMembers(members.length, index => members[index], async (member, index) => {
+          assertCurrent?.();
+          return guarded(member.kind) ? decideTargetRead({member, runInvocationCid,
+            dispatchRequestCid: dispatches[index], rowCount: entries![index].length, subjectCid, signal,
+            targetReads, assertCurrent, controlConstruction}) : undefined;
+        }, async (member, read, index) => {
           const {owned} = ownerOf(member);
           assertCurrent?.();
-          const description = await describeMember({member, maxRows: entries![index].length, runInvocationCid,
+          const memberEntries = entries![index];
+          const description = await describeMember({member, maxRows: memberEntries.length, runInvocationCid,
             dispatchRequestCid: dispatches[index], label: `apply-${index}`,
-            approval: reads[index]?.approval, signal, assertCurrent, physicalOperations, operationPhase, controlConstruction});
+            approval: read?.approval, signal, assertCurrent, physicalOperations, operationPhase, controlConstruction});
           assertCurrent?.();
-          await owned.recheckRequests?.({member, entries: entries![index],
+          await owned.recheckRequests?.({member, entries: memberEntries,
             current: description, controlConstruction, ...resourceFields(member)});
           assertCurrent?.();
           fresh.push(description);
-        }
-        await checkRows({members, entries: entries!, runInvocationCid, dispatches,
-          subjectOf: () => subjectCid, signal, assertCurrent, physicalOperations, controlConstruction, operationPhase});
-        assertCurrent?.();
-        const currentVersions = new Map<string, string | undefined>();
-        for (const [index, member] of members.entries()) {
-          if (!guarded(member.kind)) continue;
-          const observed = await observeRows({member, entries: entries![index],
-            current: fresh[index], read: reads[index]!, signal, assertCurrent, physicalOperations, operationPhase,
+          if (read === undefined) {
+            await checkRows({members: [member], entries: [memberEntries], runInvocationCid, dispatches: [dispatches[index]],
+              subjectOf: () => subjectCid, signal, assertCurrent, physicalOperations, controlConstruction, operationPhase});
+            assertCurrent?.();
+            return;
+          }
+          const observed = await observeRows({member, entries: memberEntries,
+            current: description, read, signal, assertCurrent, physicalOperations, operationPhase,
             runInvocationCid, dispatchRequestCid: dispatches[index]});
           assertCurrent?.();
           for (const [rowIndex, row] of observed.entries()) {
@@ -196,7 +197,7 @@ export function createInstalledRowEffectPhysicalRoute<Member extends MemberRef>(
             }
             if (row.state !== 'absent') currentVersions.set(original.row_preview_cid, row.versionCid);
           }
-        }
+        });
         const capabilities = members.map((member, index) => admitCapability(
           member, entries![index], fresh[index], runInvocationCid,
           dispatches[index], controlConstruction));

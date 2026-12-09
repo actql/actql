@@ -48,7 +48,9 @@ import {acquiredTaskRunAdmission, acquiredTaskPublicationPlan,
   acquiredEffectPublicationAdmission, acquiredEffectPublicationPlan} from
   './local-values-plan.mjs';
 import {openAcquiredEffectComputation} from './acquired-effect-computation.mjs';
-import {createInstalledDuckDBSource} from './installed-duckdb-source.mjs';
+import {createInstalledDuckDBSource, INSTALLED_DUCKDB_SOURCE_VERSION} from './installed-duckdb-source.mjs';
+import {installedConnectors} from '../connectors-builtin/installations.generated.mjs';
+import {installedSourceEffectAcquisition} from './installed-connectors.mjs';
 import {bindInstalledManagedSources} from './installed-managed-source.mjs';
 import {prepareInstalledEffectManagedPlan, captureInstalledEffectPlanRecipe} from './installed-effect-plan.mjs';
 import {prepareInstalledEffectManagedPlanRun, readInstalledEffectManagedPlanRun} from './installed-effect-managed-run.mjs';
@@ -2916,11 +2918,14 @@ async function acquiredEffectOwnerFixture(t, phase) {
         maxTransportBytes: 100000, maxSqlBytes: 10000,
         maxParameters: 10, maxColumns: 10,
         memoryBytes: 128 * 1024 * 1024, threads: 1}};
+    const installation = installedConnectors.find(entry => entry.source?.profileVersion === INSTALLED_DUCKDB_SOURCE_VERSION);
+    assert.ok(installation);
     adapter = await createInstalledDuckDBSource({...sourceOptions,
       sourceRef: sourceAccess.sourceRef, environmentWire: wire}, moon,
-    {root: directory, principalId: FIXTURE_CONTEXT.principal});
+    {root: directory, principalId: FIXTURE_CONTEXT.principal, installation});
     let managedRun;
-    const sourceProfile = bindInstalledManagedSources(adapter, original => {
+    const sourceProfile = bindInstalledManagedSources(Object.freeze({...adapter,
+      effectAcquisition: installedSourceEffectAcquisition(installation)}), original => {
       assert.strictEqual(original, prepared);
       checked(moon.clientProgramInstalledEffectManagedRunCheck(managedRun, prepared, request));
       return managedRun;

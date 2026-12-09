@@ -24,7 +24,7 @@ static actql_filesystem_scoped_acquisition *actql_filesystem_new_acquisition(boo
 
 MOONBIT_FFI_EXPORT int32_t actql_native_filesystem_current_read_available(void) {
 #ifdef ACTQL_SCOPED_READ_ALLOCATOR
-  return actql_bootstrap_current_read_context() != NULL;
+  return actql_filesystem_current_read() != NULL;
 #else
   return 0;
 #endif
@@ -43,7 +43,7 @@ MOONBIT_FFI_EXPORT int32_t actql_native_filesystem_root_read_available(actql_nat
 #ifdef ACTQL_SCOPED_READ_ALLOCATOR
   if (root->read_context != NULL)
     return root->read_context_user &&
-      actql_bootstrap_current_read_context() == root->read_context;
+      actql_filesystem_current_read() == root->read_context;
 #else
   (void)root;
 #endif
@@ -54,7 +54,7 @@ MOONBIT_FFI_EXPORT int32_t actql_native_filesystem_reader_read_available(actql_n
 #ifdef ACTQL_SCOPED_READ_ALLOCATOR
   if (reader->read_context != NULL)
     return reader->read_context_user &&
-      actql_bootstrap_current_read_context() == reader->read_context;
+      actql_filesystem_current_read() == reader->read_context;
 #else
   (void)reader;
 #endif
@@ -89,7 +89,7 @@ MOONBIT_FFI_EXPORT void *actql_native_filesystem_acquire_scoped_reader(
 ) {
   actql_filesystem_scoped_acquisition *result = actql_filesystem_new_acquisition(true);
 #ifdef ACTQL_SCOPED_READ_ALLOCATOR
-  if (root->read_context_user && actql_bootstrap_current_read_context() == root->read_context) {
+  if (root->read_context_user && actql_filesystem_current_read() == root->read_context) {
     actql_native_filesystem_reader *reader = NULL;
     result->status = actql_native_filesystem_scoped_open_reader(root, name, length,
       device, inode, size, &reader);

@@ -238,6 +238,7 @@ pub fn open_resident_effect_source_compute(
   observe? : (ResidentSourceComputeEvent) -> Bool,
   acquisition_limits? : @duckdb_host.NativeHostLimits,
   materials? : @host.ClientEffectRunMaterials,
+  selected_registration? : String,
 ) -> Result[
   ResidentSourceCompute,
   (ResidentSourceComputeIssue, @output.NativeRemoteStandardInputFailure),
@@ -249,6 +250,7 @@ pub fn open_resident_effect_source_compute(
     observe,
     acquisition_limits,
     materials.map(value => (value, run)),
+    selected_registration~,
   )
 }
 
@@ -263,6 +265,7 @@ fn open_resident_source_compute_owned(
     @host.ClientEffectRunMaterials,
     @host.PreparedClientEffectRun,
   )?,
+  selected_registration~ : String? = None,
 ) -> Result[
   ResidentSourceCompute,
   (ResidentSourceComputeIssue, @output.NativeRemoteStandardInputFailure),
@@ -425,6 +428,7 @@ fn open_resident_source_compute_owned(
       estimates,
       close_source,
       observe,
+      selected_registration~,
       acquired_source=Some({ requirement, capture, }),
       effect_materials~,
       effect_source=match prepared {
@@ -703,6 +707,7 @@ fn open_resident_captured_compute(
     @host.ClientEffectRunMaterials,
     @host.PreparedClientEffectRun,
   )? = None,
+  selected_registration~ : String? = None,
 ) -> Result[
   ResidentSourceCompute,
   (ResidentSourceComputeIssue, @output.NativeRemoteStandardInputFailure),
@@ -804,6 +809,7 @@ fn open_resident_captured_compute(
       dispatch,
       estimates,
       configuration.search,
+      selected_registration~,
     ) {
     Ok(_) => ()
     Err(issue) => return reject(Dispatch(issue), close_run)

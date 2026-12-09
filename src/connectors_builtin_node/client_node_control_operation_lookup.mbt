@@ -1,55 +1,36 @@
 ///|
-/// Project configured Node history only after current authorization.
+/// Bind the shared operation to the configured Journal's physical read.
 #export_name("clientNodeLookupControlOperation")
 pub fn client_node_lookup_control_operation(
   operation_wire : String,
   current : () -> Bool,
-  select : (@identity.CanonicalValue) -> Result[
-    @publication.ControlOperationHistory,
-    String,
-  ],
+  read : NodeControlHistoryRead,
+  fund_metadata : (Int32) -> Unit,
+  fund_construction : (Int64) -> Unit,
+  max_definition_bytes : Int32,
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, String] {
-  guard current() else { return Err("RunObservationAccessDenied") }
-  let (bytes, nodes, depth) = @publication.local_debug_control_evidence_limits()
-  guard @publication.parse_interactive_run_control_shape(
-      "control_operation_ref", operation_wire, bytes, nodes, depth,
-    )
-    is Ok(reference) else {
-    return Err("InvalidClientHostControlOperationLookup")
-  }
-  let history = match select(reference) {
-    Ok(history) => history
-    Err(issue) => return Err(issue)
-  }
-  @publication.project_control_operation_lookup(
-    reference, history, max_wire_bytes, max_nodes, max_depth,
+  @publication.read_control_operation_history(
+    operation_wire,
+    current,
+    reference => {
+      read_configured_control_history(
+        reference, read, current, fund_metadata, fund_construction, max_definition_bytes,
+      )
+    },
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
   ).map_err(issue => {
     match issue {
-      @publication.ControlReadContract(Encoding) => "RunControlReadLimit"
-      @publication.ControlReadContract(InvalidField(_)) =>
-        if history is @publication.ControlOperationReceiptRetained(_) {
-          "ClientRunDebugEntryCorrupt"
-        } else {
-          "InvalidClientHostControlOperationLookup"
-        }
-      @publication.ControlReadContract(
-        UnknownContract
-        | InvalidLimits
-        | InvalidWire
-        | InvalidObject
-        | MissingField(_)
-        | UnknownField(_)
-        | IdentityAlreadyPresent
-        | IdentityMissing
-        | IdentityMismatch
-        | ConditionalField(_),
-      )
-      | @publication.RunStateVersionUnsupported
-      | @publication.LegacyProjectionMismatch(_) =>
+      @publication.ControlHistoryReadDenied => "RunObservationAccessDenied"
+      @publication.InvalidControlHistoryLookup =>
         "InvalidClientHostControlOperationLookup"
+      @publication.ControlHistoryReadLimit => "RunControlReadLimit"
+      @publication.CorruptControlHistoryReceipt => "ClientRunDebugEntryCorrupt"
+      @publication.ControlHistoryOriginalIssue(code) => code
     }
   })
 }
@@ -58,6 +39,112 @@ pub fn client_node_lookup_control_operation(
 #export_name("clientNodeLocalDebugEvidenceLimits")
 pub fn client_node_local_debug_evidence_limits() -> (Int32, Int32, Int32) {
   @publication.local_debug_control_evidence_limits()
+}
+
+///|
+#external
+type NodeLocalDebugResumeReply
+
+///|
+#external
+type NodeLocalDebugResumeDispatch
+
+///|
+#external
+type NodeLocalDebugResumeDelivery
+
+///|
+extern "js" fn node_debug_resume_dispatch(
+  start : () -> NodeLocalDebugResumeDispatch,
+  complete : (String, String, Double) -> NodeLocalDebugResumeDelivery,
+) -> NodeLocalDebugResumeDelivery =
+  #|(start, complete) => {
+  #|  const received = (value) => {
+  #|    const kind = value?.kind;
+  #|    if (kind === 'resume_accepted') return complete(kind, value.commandCid, value.revision);
+  #|    return complete(kind === 'expired' ? 'expired' : '', '', 0);
+  #|  };
+  #|  const rejected = (cause) => {
+  #|    if (cause?.code === 'ClientRunDebugEntryDenied') return complete('denied', '', 0);
+  #|    if (cause?.outcome === 'unknown' || cause?.code === 'ClientRunDebugEntryReconciliationRequired') return complete('unknown', '', 0);
+  #|    throw cause;
+  #|  };
+  #|  let result;
+  #|  try { result = start(); }
+  #|  catch (cause) { return rejected(cause); }
+  #|  if (result instanceof Promise) return (async () => {
+  #|    let value;
+  #|    try { value = await result; }
+  #|    catch (cause) { return rejected(cause); }
+  #|    return received(value);
+  #|  })();
+  #|  return received(result);
+  #|}
+
+///|
+extern "js" fn NodeLocalDebugResumeReply::found(self : Self) -> Bool = "(reply) => reply.state === 'found'"
+
+///|
+extern "js" fn node_debug_resume_unknown(
+  wire : String,
+) -> NodeLocalDebugResumeReply = "(wire) => Object.freeze(JSON.parse(wire))"
+
+///|
+extern "js" fn node_debug_resume_refuse(
+  code : String,
+) -> NodeLocalDebugResumeDelivery = "(code) => { throw Object.assign(new Error(code), {code}); }"
+
+///|
+#export_name("clientNodeProjectDebugResumeReply")
+pub fn client_node_project_debug_resume_reply(
+  command_cid : String,
+  accepted_from_revision : Double,
+  start : () -> NodeLocalDebugResumeDispatch,
+  finish_command : () -> Unit,
+  read_receipt : () -> NodeLocalDebugResumeReply,
+  deliver : (NodeLocalDebugResumeReply) -> NodeLocalDebugResumeDelivery,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> NodeLocalDebugResumeDelivery {
+  node_debug_resume_dispatch(start, (kind, observed_cid, observed_revision) => {
+    let observed : @publication.LocalDebugResumeCompletion = match kind {
+      "resume_accepted" => ResumeAccepted(observed_cid, observed_revision)
+      "expired" => ResumeExpired
+      "denied" => ResumeDenied
+      "unknown" => ResumeAcceptanceUnknown
+      _ => InvalidResumeAcceptance
+    }
+    match
+      @publication.project_local_debug_resume_reply(
+        command_cid,
+        accepted_from_revision,
+        observed,
+        finish_command,
+        () => {
+          let reply = read_receipt()
+          if reply.found() {
+            Some(reply)
+          } else {
+            None
+          }
+        },
+        node_debug_resume_unknown,
+        max_bytes,
+        max_nodes,
+        max_depth,
+      ) {
+      Ok(reply) => deliver(reply)
+      Err(@publication.InvalidLocalDebugResumeReply) =>
+        node_debug_resume_refuse("InvalidClientHostControlOperationLookup")
+      Err(@publication.LocalDebugResumeExpired) =>
+        node_debug_resume_refuse("ClientRunDebugEntryExpired")
+      Err(@publication.LocalDebugResumeDenied) =>
+        node_debug_resume_refuse("RunObservationAccessDenied")
+      Err(@publication.LocalDebugResumeReplyLimit) =>
+        node_debug_resume_refuse("RunControlReadLimit")
+    }
+  })
 }
 
 ///|
@@ -200,8 +287,7 @@ fn valid_control_history_row(row : NodeControlHistoryRow) -> Bool {
 /// Select the original from the configured journal's existing committed SQL
 /// read. A second, length-constrained read is allowed only after funding both
 /// bodies, and must match the original selection before either is admitted.
-#export_name("clientNodeReadConfiguredControlHistory")
-pub fn client_node_read_configured_control_history(
+fn read_configured_control_history(
   reference : @identity.CanonicalValue,
   read : NodeControlHistoryRead,
   current : () -> Bool,

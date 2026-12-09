@@ -24,10 +24,32 @@ struct ClientDuckDBAcquisitionSelection {
 }
 
 ///|
+/// The exact connector offers and the data needed to configure the winning
+/// implementation. Only the Planner turns the offers into a choice.
+struct ClientDuckDBAcquisitionOffers {
+  registry : @connector.CapabilityRegistry
+  requirement : @planning.QueryRequirement
+  contracts : @planning.QueryEvidenceContracts
+  receipts : @planning.QueryTwoReceiptContract
+  candidates : Array[@planning.AcquisitionCandidate[@planning.QueryRequirement]]
+  names : Array[String]
+  native : @planning.PreparedAcquisition[
+    @planning.QueryRequirement,
+    @duckdb_query.DuckDBNativePreparation,
+  ]?
+  broad : @planning.PreparedAcquisition[
+    @planning.QueryRequirement,
+    @duckdb_query.DuckDBQueryPreparation,
+  ]?
+  estimates : Json
+  missing : Array[String]
+}
+
+///|
 /// Prepare both real paths before choosing once. Unsupported Native work is
 /// excluded before comparison; malformed estimates fail instead of silently
 /// becoming capability absence. No I/O or execution-time fallback occurs here.
-pub fn select_client_duckdb_acquisition(
+pub fn prepare_client_duckdb_acquisition_offers(
   requirement : @planning.QueryRequirement,
   database_schema : String,
   table : String,
@@ -36,18 +58,14 @@ pub fn select_client_duckdb_acquisition(
   two_receipt_contract_body : String,
   native_estimate : ClientDuckDBAcquisitionEstimate,
   broad_estimate : ClientDuckDBAcquisitionEstimate,
-  host_priority~ : Array[String]? = None,
-) -> Result[ClientDuckDBAcquisitionSelection, ClientDuckDBAcquisitionIssue] {
-  let (contracts, receipts, preparation, registry) = match
+) -> Result[ClientDuckDBAcquisitionOffers, ClientDuckDBAcquisitionIssue] {
+  let (contracts, receipts, preparation, registry, registration) = match
     prepare_client_duckdb_acquisition_parts(
       requirement, database_schema, table, query_contract_body, evidence_contract_body,
       two_receipt_contract_body,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
-  }
-  guard @connector.capability_registration_at(registry, 0) is Some(registration) else {
-    return Err(Registration)
   }
   guard validate_client_duckdb_estimate(native_estimate, 11) &&
     validate_client_duckdb_estimate(broad_estimate, 8) else {
@@ -105,28 +123,6 @@ pub fn select_client_duckdb_acquisition(
     candidates.push(@planning.prepared_acquisition_candidate(candidate))
     names.push("broadQuery")
   }
-  // A sole eligible implementation does not require a relative cost claim.
-  // Explicit priority is mapped only after eligibility filtering, never used
-  // to insert an unsupported candidate into the comparison.
-  let priority = match host_priority {
-    Some(order) => {
-      if order.length() != 2 ||
-        !(order == ["nativeQuery", "broadQuery"] ||
-        order == ["broadQuery", "nativeQuery"]) {
-        return Err(Selection)
-      }
-      let positions = []
-      for name in order {
-        for index in 0..<names.length() {
-          if names[index] == name {
-            positions.push(index)
-          }
-        }
-      }
-      Some(positions)
-    }
-    None => if candidates.length() == 1 { Some([0]) } else { None }
-  }
   let missing = []
   for index in 0..<candidates.length() {
     let estimate = if names[index] == "nativeQuery" {
@@ -149,46 +145,15 @@ pub fn select_client_duckdb_acquisition(
       }
     }
   }
-  let outcome = match
-    @planning.choose_acquisition_candidate(
-      registry, requirement, candidates, priority, 100,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(Selection)
-  }
-  let mut native = None
-  let mut broad = None
-  if outcome is Proposed(choice) {
-    if native_candidate is Some(candidate) &&
-      @planning.acquisition_choice_payload(choice, candidate) is Some(_) {
-      native = Some(
-        configure_client_duckdb_native(requirement, receipts, choice, candidate),
-      )
-    } else if broad_candidate is Some(candidate) &&
-      @planning.acquisition_choice_payload(choice, candidate) is Some(_) {
-      broad = Some(
-        configure_client_duckdb_broad(requirement, contracts, choice, candidate),
-      )
-    } else {
-      return Err(Selection)
-    }
-  }
   Ok({
+    registry,
     requirement,
+    contracts,
+    receipts,
     candidates,
     names,
-    outcome,
-    native,
-    broad,
-    native_supported: native_candidate is Some(_),
-    broad_supported: broad_candidate is Some(_),
-    selection_basis: if candidates.length() == 1 {
-      "onlyEligible"
-    } else if host_priority is Some(_) {
-      "explicitPriority"
-    } else {
-      "estimatedLatency"
-    },
+    native: native_candidate,
+    broad: broad_candidate,
     missing,
     estimates: {
       "nativeQuery": client_duckdb_estimate_json(native_estimate),
@@ -198,26 +163,84 @@ pub fn select_client_duckdb_acquisition(
 }
 
 ///|
-pub fn client_duckdb_selection_native(
-  selected : ClientDuckDBAcquisitionSelection,
-) -> @duckdb_host.NativeHostConfiguration? {
-  selected.native
+pub fn client_duckdb_acquisition_inventory(
+  offers : ClientDuckDBAcquisitionOffers,
+) -> (
+  @connector.CapabilityRegistry,
+  @planning.QueryRequirement,
+  Array[@planning.AcquisitionCandidate[@planning.QueryRequirement]],
+  Array[String],
+) {
+  (
+    offers.registry,
+    offers.requirement,
+    offers.candidates.copy(),
+    offers.names.copy(),
+  )
 }
 
 ///|
-pub fn client_duckdb_selection_broad(
-  selected : ClientDuckDBAcquisitionSelection,
-) -> @duckdb_host.BroadHostConfiguration? {
-  selected.broad
+pub fn bind_client_duckdb_acquisition_choice(
+  offers : ClientDuckDBAcquisitionOffers,
+  outcome : @planning.AcquisitionSelection[@planning.QueryRequirement],
+  explicit_priority : Bool,
+) -> Result[ClientDuckDBAcquisitionSelection, ClientDuckDBAcquisitionIssue] {
+  let requirement = offers.requirement
+  let mut native = None
+  let mut broad = None
+  if outcome is Proposed(choice) {
+    if offers.native is Some(candidate) &&
+      @planning.acquisition_choice_payload(choice, candidate) is Some(_) {
+      native = Some(
+        configure_client_duckdb_native(
+          requirement,
+          offers.receipts,
+          choice,
+          candidate,
+        ),
+      )
+    } else if offers.broad is Some(candidate) &&
+      @planning.acquisition_choice_payload(choice, candidate) is Some(_) {
+      broad = Some(
+        configure_client_duckdb_broad(
+          requirement,
+          offers.contracts,
+          choice,
+          candidate,
+        ),
+      )
+    } else {
+      return Err(Selection)
+    }
+  }
+  Ok({
+    requirement,
+    candidates: offers.candidates,
+    names: offers.names,
+    outcome,
+    native,
+    broad,
+    native_supported: offers.native is Some(_),
+    broad_supported: offers.broad is Some(_),
+    selection_basis: if offers.candidates.length() == 1 {
+      "onlyEligible"
+    } else if explicit_priority {
+      "explicitPriority"
+    } else {
+      "estimatedLatency"
+    },
+    missing: offers.missing,
+    estimates: offers.estimates,
+  })
 }
 
 ///|
 /// Bounded diagnostic projection of the actual common choice. Candidate names
 /// identify physical realizations; positions are local comparison addresses.
 /// Neither is a canonical identity or a substitute for the live typed owner.
-pub fn client_duckdb_selection_document(
+fn client_duckdb_selection_fields(
   selected : ClientDuckDBAcquisitionSelection,
-) -> String {
+) -> Map[String, Json] {
   let candidates : Array[Json] = []
   for index in 0..<selected.candidates.length() {
     let candidate = selected.candidates[index]
@@ -274,7 +297,10 @@ pub fn client_duckdb_selection_document(
     "estimates": selected.estimates,
     "candidates": candidates,
   }
-  document.stringify()
+  guard document is Object(fields) else {
+    abort("DuckDB selection document is an object")
+  }
+  fields
 }
 
 ///|
@@ -311,39 +337,6 @@ fn client_duckdb_estimate_json(
       "moneyUnits": client_duckdb_quantity_json(estimate.quantities.money_units),
     },
   }
-}
-
-///|
-/// Bounded structural ABI for the trusted Host. The common estimator validates
-/// slot coverage; this constructor only preserves the supplied typed inputs.
-pub fn client_duckdb_acquisition_estimate(
-  work_slots : Array[Array[Int32]],
-  milliseconds : Array[Int64?],
-  quantities : Array[Int64?],
-) -> Result[ClientDuckDBAcquisitionEstimate, ClientDuckDBAcquisitionIssue] {
-  if work_slots.length() != milliseconds.length() ||
-    work_slots.length() > 100 ||
-    quantities.length() != 3 {
-    return Err(Candidate)
-  }
-  let estimates : Array[@cost.SerialEstimateLine] = []
-  for index in 0..<work_slots.length() {
-    if work_slots[index].length() > 11 {
-      return Err(Candidate)
-    }
-    estimates.push({
-      work_slots: work_slots[index].copy(),
-      milliseconds: milliseconds[index],
-    })
-  }
-  Ok({
-    estimates,
-    quantities: {
-      transfer_bytes: quantities[0],
-      retained_bytes: quantities[1],
-      money_units: quantities[2],
-    },
-  })
 }
 
 ///|

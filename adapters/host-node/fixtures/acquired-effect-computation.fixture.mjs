@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import {openAcquiredEffectComputation as openEffectComputation} from '../acquired-effect-computation.mjs';
 
+export function fixtureEffectInstallation(connectorRegistration, capture) {
+  return {connectorRegistration, effectAcquisition: Object.freeze({key: connectorRegistration, capture})};
+}
+
+export function fixtureEffectCapturePorts(installed, declared, capture) {
+  if (installed !== declared) return undefined;
+  return {native_query: [true, true, false], row_query: [false, false, false],
+    row: [false, true, true]}[capture];
+}
+
 // These failure fixtures stop before the compiled runtime. Their nominal
 // Plan, Request and Ledger ports do not issue real funding or provider custody.
 export const openAcquiredEffectComputation = options => {
@@ -15,6 +25,7 @@ export const openAcquiredEffectComputation = options => {
   };
   const moon = original.moon ?? {};
   const defaults = {clientProgramEffectAcquisitionCount: () => 1,
+    clientProgramInstalledEffectCapturePorts: fixtureEffectCapturePorts,
     clientProgramEffectDirectSourceCoordinates: () => ({$tag: 1,
       _0: sourceRefs.map((_, index) => [index, 0, index, index])}),
     clientProgramInstalledEffectManagedPlanSourceCoordinates(actual, owner, identity) {
@@ -65,7 +76,8 @@ export const openAcquiredEffectComputation = options => {
       enumerable: true, writable: true, configurable: true});
   }
   const sourceProfile = original.sourceProfile?.sources === undefined
-    ? {realizationKey: 'duckdb-acquired', admitsSource: ref => ref === 'selected', ...original.sourceProfile}
+    ? {realizationKey: 'duckdb-acquired', ...fixtureEffectInstallation('fixture_native', 'native_query'),
+      admitsSource: ref => ref === 'selected', ...original.sourceProfile}
     : original.sourceProfile;
   for (const adapter of sourceProfile.sources ?? [sourceProfile]) {
     if (typeof adapter.ledgerCapacity !== 'function') Object.defineProperty(adapter, 'ledgerCapacity', {value(value) {

@@ -21,6 +21,7 @@ import {analyticFrameParameterCapacity, analyticFrameParameterSuccesses}
 import {userInfo} from 'node:os';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {DatabaseSync} from 'node:sqlite';
+import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import test, {after} from 'node:test';
 import './request-memory-policy.test.mjs';
 import {connect as connectRemote} from '../../packages/sdk/index.mjs';
@@ -236,10 +237,18 @@ test('public HTTPS restart keeps selected request identity and separates changed
   assert.equal(selectedDefault.ref.authorityScopeCid, expectedScope(directory, policy));
   assert.notEqual(selectedDefault.ref.authorityScopeCid, historical.ref.authorityScopeCid,
     '[host-policy:explicit-default-is-selected]');
-  const journal = new DatabaseSync(join(directory, 'requests/client-requests.sqlite3'), {readOnly: true});
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const journal = new DatabaseSync(join(directory, stateDirectory, journalDatabaseFile), {readOnly: true});
   try {
-    const requests = journal.prepare('SELECT authority_scope_cid, caller_request_id FROM client_requests').all();
-    const intents = journal.prepare('SELECT authority_scope_cid, submission_id, nonce, phase FROM client_submitted_intents').all();
+    const select = journal.prepare(
+      'SELECT record_key, CAST(body AS TEXT) AS body FROM actql_records WHERE namespace = ?');
+    const requests = select.all('client_runs').map(row => JSON.parse(JSON.parse(row.body).request));
+    const intents = select.all('client_submitted_intents').map(row => {
+      const body = JSON.parse(row.body);
+      const reference = JSON.parse(body.reference);
+      return {authority_scope_cid: reference.epoch.authorityScopeCid,
+        submission_id: row.record_key, nonce: reference.nonce, phase: body.phase};
+    });
     const expectedScopes = new Set([expectedScope(directory, selected), expectedScope(directory, changed),
       expectedScope(directory, undefined), expectedScope(directory, policy)]);
     assert.equal(requests.length, 4);

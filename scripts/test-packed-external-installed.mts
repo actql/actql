@@ -141,6 +141,7 @@ async function acceptance() {
   await writeFile(join(scratch.path, 'moon.work'), 'members = [\n' +
     [coreRoot, hostRoot, ...providers.map(entry => entry.root!)]
       .map(path => `  ${JSON.stringify(relative(scratch.path, path))},\n`).join('') + ']\n');
+  run(process.execPath, [join(coreRoot, 'scripts/build-sdk-package.mjs'), '--prepare'], coreRoot, environment);
   const destination = join(hostRoot, 'distribution'); await mkdir(destination);
   const packageSource = join(coreRoot, 'packages/local-node');
   const manifest = JSON.parse(await readFile(join(packageSource, 'package.json'), 'utf8'));

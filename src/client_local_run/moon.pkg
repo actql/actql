@@ -13,7 +13,6 @@ import {
   "actql/actql/execution_authorization" @authorization,
   "actql/actql/physical_strategy_host" @strategy,
   "actql/actql/client_local_host" @local,
-  "actql/actql/client_row_source_host" @row_host,
   "actql/actql/connectors_builtin" @builtin,
   "actql/actql/physical_host_dispatch" @driver,
   "actql/actql/connectors/local/driver" @managed,

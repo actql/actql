@@ -35,6 +35,7 @@ type Runtime = Readonly<{
   clientReadJournalSavedRunOriginal: ReadOriginal;
   clientNodeSavedRunReadError(issue: unknown): unknown;
   clientProjectNodeSavedRunAttachment(result: unknown): unknown;
+  clientProjectJournalSavedRunExplanation(result: unknown, facts: PublicationRead | undefined): unknown;
   clientNodeSavedRunLookupUnknown(cause: unknown): unknown;
   clientJournalSavedRunSupported(saved: object): boolean;
 }> & JournalPointRuntime;
@@ -76,6 +77,28 @@ export function bindJournalSavedRunRead(moon: unknown) {
     const original = runtimeField(answer, 0) as object;
     return Object.freeze({original, snapshot: runtimeField(answer, 1) as object,
       supported: runtime.clientJournalSavedRunSupported(original)});
+  };
+}
+
+export function bindJournalSavedRunExplanation(moon: unknown) {
+  const runtime = journalRuntime(moon);
+  return (ref: Reference, rows: ReadRows, current: () => boolean, fund: Funding,
+      policy: NodeValuesInstalledPolicy, evidence: SavedReadSelection, context: boolean) => {
+    const saved = readOriginal(runtime, ref, rows, current, fund, policy, evidence);
+    const projected = runtimeUnboxedReferenceOption(checked(runtime.clientProjectJournalSavedRunExplanation(saved,
+      context ? undefined : runtime.clientBindNodePublicationRead(rows.recordLoan(), fund.body, evidence))));
+    if (projected === undefined) return undefined;
+    const plan = runtimeUnboxedReferenceOption(runtimeField(projected, 3));
+    return Object.freeze({
+      definitionWire: runtimeField(projected, 0) as string,
+      programDefinitionCid: runtimeField(projected, 1) as string,
+      parameterValuesCid: runtimeField(projected, 2) as string,
+      ...(plan === undefined ? {} : {
+        compiledPlanWire: runtimeField(plan, 0) as string,
+        planViewWire: runtimeField(plan, 1) as string,
+        factsWire: runtimeField(plan, 2) as string,
+      }),
+    });
   };
 }
 

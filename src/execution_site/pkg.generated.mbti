@@ -24,10 +24,6 @@ pub fn failed_site_operation_action_code(FailedSiteOperationAction) -> Int32
 
 pub fn managed_candidate_fallback_projection(ManagedCandidateFallbackResult) -> Int32
 
-pub fn plan_site_candidate(Int64?, Int64?, Bool, Bool, Bool, Int64?, Array[Bool], Array[Bool], Array[Bool], Array[Bool], Array[Int64], Array[Int64], Array[Int64]) -> SiteCandidatePlanResult
-
-pub fn plan_site_candidate_view(Int64?, Int64?, Bool, Bool, Bool, Int64?, ArrayView[Bool], ArrayView[Bool], ArrayView[Bool], ArrayView[Bool], ArrayView[Int64], ArrayView[Int64], ArrayView[Int64]) -> SiteCandidatePlanResult
-
 pub fn prepare_failed_site_operation_progress_step(FailedSiteOperationProgress) -> FailedSiteOperationAction
 
 pub fn prepare_failed_site_operation_step(Bool, Bool, Bool) -> FailedSiteOperationAction
@@ -74,8 +70,6 @@ pub fn retained_site_holding_action_code(RetainedSiteHoldingAction) -> Int32
 
 pub fn revoke_site(ExecutionSite) -> Unit
 
-pub fn select_site_candidate_index(ArrayView[Int64], ArrayView[String]) -> Int32
-
 pub fn settle_site_operation(SiteOperation) -> Bool
 
 pub fn settle_site_transfer_destination(SiteTransfer) -> Bool
@@ -85,8 +79,6 @@ pub fn settle_site_transfer_source(SiteTransfer) -> Bool
 pub fn site_available(ExecutionSite) -> Bool
 
 pub fn site_binding_current(ExecutionSite, Int32, String) -> Bool
-
-pub fn site_candidate_plan_projection(SiteCandidatePlanResult) -> (Int32, Int64)
 
 pub fn site_capacity_supports(ExecutionSite, Int64, Int64) -> Bool
 
@@ -155,18 +147,6 @@ pub(all) enum RetainedSiteHoldingAction {
 }
 
 type RetainedSiteHoldingProgress
-
-#derive(Eq, @debug.Debug)
-pub(all) enum SiteCandidatePlanResult {
-  SiteCandidateAccepted(Int64)
-  SiteCandidateMissingDuration
-  SiteCandidateCapacityExceeded
-  SiteCandidateTransferUnsupported
-  SiteCandidateTransferProviderMissing
-  SiteCandidateSourceRevoked
-  SiteCandidateTransferEstimateMissing
-  SiteCandidateInvalid
-}
 
 type SiteCleanup
 

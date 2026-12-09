@@ -9,7 +9,7 @@ import {providerBundleUrl} from '../adapters/host-node/installed-connectors.mjs'
 import {build} from 'esbuild';
 import {npmInterfaceRoots} from './distribution-interface-roots.mjs';
 import {runtimePackageInputs} from './runtime-package-inputs.mjs';
-import {builtinSourceInstallationModule, localNodeModelHttpCopySources, localNodePackageInputs} from './local-node-package-inputs.mjs';
+import {localNodeModelHttpCopySources, localNodePackageInputs} from './local-node-package-inputs.mjs';
 import {nativeCliPackageInputs} from './native-cli-package-inputs.mjs';
 import {javascriptInterface} from './interface-inventory.mjs';
 import {moonInterfaceClosure} from './moon-interface-inventory.mjs';
@@ -242,10 +242,6 @@ export async function sourceInterfaceClosure(root: string, {distributionRoots = 
           }
           if (value?.kind === 'import' && value.name === 'installedConnectors' &&
               importedFrom(value, 'adapters/connectors-builtin/installations.generated.mjs')) return declared();
-          // The checked Core binder emits only in-process entries. Its
-          // rendered declaration is verified by Local's input inventory.
-          if (local && value?.kind === 'owner-call' && value.name === 'bindBuiltinSourceInstallations' &&
-              value.arguments.length === 1 && importedFrom(value, builtinSourceInstallationModule)) return [];
           if (value?.kind === 'array') {
             const parts = value.values.map(part => entries(part?.kind === 'spread' ? part.value : part));
             return parts.every(Array.isArray) ? parts.flat() as ProviderEntry[] : undefined;
