@@ -1034,7 +1034,7 @@ test('the installed Journal lists Checkpoints for registered reviewers without g
   await client.close();
 });
 
-test('combined HTTPS review and answers require the original Checkpoint and their own roles', async t => {
+test('HTTPS review and answers require the original Checkpoint and their own roles', async t => {
   const host = await remoteHost(t, protectedHost('allow'));
   const reviewer = await host.as('reviewer-token');
   const reader = await host.as('reader-token');
@@ -1058,7 +1058,7 @@ test('combined HTTPS review and answers require the original Checkpoint and thei
   }]);
   const wrongActor = await signedAnswer(summary, 'rejected', {...signing, reviewerId: 'foreign'}, decidedAt);
   assert.deepEqual((await reviewer.resolveCheckpoints([wrongActor])).results, [{
-    checkpointCid: summary.checkpointCid, status: 'invalid', reason: 'AnswerPrincipalMismatch',
+    checkpointCid: summary.checkpointCid, status: 'invalid', reason: 'CheckpointNotFound',
   }]);
   assert.deepEqual((await reviewer.checkpoints()).items, []);
   assert.equal(host.dispatches(), 0);

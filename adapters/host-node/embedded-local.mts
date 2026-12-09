@@ -1042,7 +1042,7 @@ import {installLocalRetainedStore, installLocalSnapshotStore} from
   '../local-node/retained-store.mjs';
 import {INSTALLED_EFFECT_CHECKPOINT_LIMITS} from '../host-common/installed-checkpoint-codec-limits.mjs';
 import {checkpointSigner, installHostRunAcceptance, openInstalledEffectCheckpointAuthorization,
-  withCombinedCheckpointDecision} from './client-checkpoints.mjs';
+  selectsInstalledCheckpointServices, withCombinedCheckpointDecision} from './client-checkpoints.mjs';
 import {checkpointRoles, trustedReviewers} from './client-checkpoint-admission-inputs.mjs';
 import {createLocalCheckpointAnswer, createLocalSigningOriginalReader} from './local-checkpoint-answer.mjs';
 import {installClientOwnerObservations} from './client-owner-observations.mjs';
@@ -2616,7 +2616,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     (mode === 'local' || configuredAccount !== undefined) &&
       originalSourcePreparation === undefined && selectedSourcePaths.length === 0 && selectedEffectPaths.length === 0 &&
       effectInstallation === undefined && modelInstallation === undefined &&
-      registerModelProviders === undefined && (authorization === undefined || configuredAccount !== undefined) &&
+      registerModelProviders === undefined && (authorization === undefined || configuredAccount !== undefined &&
+        (mode === 'local' || !selectsInstalledCheckpointServices(configuredAccount))) &&
       observationConnection === undefined;
   const rootCreation = useCanonicalResult ? undefined : await preparation.admitRootFormat(root);
   if (rootCreation !== undefined && !mockSourceInstallation && mode === 'local') {
