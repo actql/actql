@@ -3601,6 +3601,35 @@ pub fn client_program_read_request_explanation_context(
 }
 
 ///|
+#export_name("clientProgramSameSavedRunExplanationOriginal")
+pub fn client_program_same_saved_run_explanation_original(
+  definition : String,
+  admission : String?,
+  program : String,
+  parameters : String,
+  facts : String?,
+  compiled_plan : String?,
+  plan_view : String?,
+  context : String?,
+  template : String?,
+  current_definition : String,
+  current_admission : String?,
+  current_program : String,
+  current_parameters : String,
+  current_facts : String?,
+  current_compiled_plan : String?,
+  current_plan_view : String?,
+  current_context : String?,
+  current_template : String?,
+) -> Bool {
+  @publication_host.same_retained_run_explanation_original(
+    definition, admission, program, parameters, facts, compiled_plan, plan_view,
+    context, template, current_definition, current_admission, current_program, current_parameters,
+    current_facts, current_compiled_plan, current_plan_view, current_context, current_template,
+  )
+}
+
+///|
 #export_name("clientProgramRequestExplanationReadIssueCode")
 pub fn client_program_request_explanation_read_issue_code(
   issue : @client_local_host.ClientRequestExplanationReadIssue,
