@@ -10,6 +10,28 @@ fn local_values_command_diagnostic(
 }
 
 ///|
+// Keep the original failure and its submission correlation; only its typed
+// resource refusal may contribute a budget explanation.
+fn local_values_capacity_message(
+  message : String,
+  issue : @local_host.NativeClientValuesWorkIssue,
+) -> String {
+  match issue {
+    Execution(Driver(original)) =>
+      match @local_driver.local_managed_failure_budget(original) {
+        Some((dimension, true, requested, available, limit)) =>
+          local_byte_limit_message(
+            message, dimension, requested, available, limit,
+          )
+        _ => message
+      }
+    OriginalOperation(Some(original), _) =>
+      local_values_capacity_message(message, original)
+    _ => message
+  }
+}
+
+///|
 // Existing failed Work variants only. Keep the actual failed occurrence and
 // its cleanup with the caller; counters carry no document, identity or handle.
 fn local_values_failure_tags(

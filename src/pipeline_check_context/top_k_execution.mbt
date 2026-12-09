@@ -12,7 +12,7 @@ pub struct TopKExecutionCheck {
   operation : @relation.CheckedOperation
   count : @relation.CountValue
   policy : @policy.Policy
-  output_ceiling : @policy.Ceiling
+  output_ceiling : @policy.Ceiling?
   rule : TopKExecutionRule
 }
 
@@ -58,10 +58,6 @@ fn top_k_execution_check(
   } else {
     SelectOrderedPrefix
   }
-  guard @policy.ceiling(policy, "max_relation_output_rows")
-    is Some(output_ceiling) else {
-    return Err(ForeignOccurrence(site.step))
-  }
   Ok(
     Some(
       TopKExecution({
@@ -71,7 +67,7 @@ fn top_k_execution_check(
         operation,
         count,
         policy,
-        output_ceiling,
+        output_ceiling: @policy.ceiling(policy, "max_relation_output_rows"),
         rule,
       }),
     ),

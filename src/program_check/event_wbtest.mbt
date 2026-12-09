@@ -59,7 +59,7 @@ test "formal Event paths close admission selection and output envelopes through 
           assert_eq(envelope.site.stage, 1)
           assert_true(physical_equal(envelope.site.pipeline, pipeline))
           assert_eq(
-            @policy.ceiling_field(envelope.ceiling),
+            @policy.ceiling_field(envelope.ceiling.unwrap()),
             if event_carrier {
               "max_temporal_output_rows"
             } else {

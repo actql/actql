@@ -639,14 +639,14 @@ pub fn constrain_generated_analytic_envelope(
   output_wire_bytes : Int64,
   partition_wire_bytes : Int64,
   frame_memberships : Int64,
-  output_rows : Int64,
+  output_rows : Int64?,
 ) -> Result[GeneratedSequence, SequenceRunIssue] {
   if step < 0 ||
     input_wire_bytes < 0L ||
     output_wire_bytes < 0L ||
     partition_wire_bytes < 0L ||
     frame_memberships < 0L ||
-    output_rows < 0L {
+    (output_rows is Some(rows) && rows < 0L) {
     return Err(InvalidLimits)
   }
   guard @lower.sequence_step(generated.sequence, step)

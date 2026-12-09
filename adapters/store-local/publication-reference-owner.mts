@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import type {Stats} from 'node:fs';
 import {lstat, readdir, unlink} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import type {createPhysicalHoldingRecordReader} from './physical-holding-record-reader.mjs';
+import {physicalHoldingReferencesMaterial, type createPhysicalHoldingRecordReader} from './physical-holding-record-reader.mjs';
 import type {createPublicationContractStore, PublicationContract} from './publication-contract-store.mjs';
 import type {createPublicationIndexReader, PublicationIndexEntry} from './publication-index-reader.mjs';
 import type {createPublicationMetadataDeletionMarkers} from './publication-metadata-deletion-markers.mjs';
@@ -198,18 +198,7 @@ export function createPublicationReferenceOwner<Contract extends PublicationCont
     withSemanticCommit(() => reclaimMetadataContractInternal(...args));
 
   const materialHasLiveReference = async (materialCid: unknown) => {
-    for (const name of await readdir(physicalHoldingsDirectory)) {
-      if (!/^[0-9a-f]{64}\.json$/u.test(name)) {
-        fail('InvalidPublicationPhysicalHoldingStore');
-      }
-      const holding = await readPhysicalHoldingAt(
-        resolve(physicalHoldingsDirectory, name),
-        `sha256:${name.slice(0, -5)}`,
-      );
-      if (holding!.objects.some(object => object.cid === materialCid)) {
-        return true;
-      }
-    }
+    if (await physicalHoldingReferencesMaterial(physicalHoldingsDirectory, materialCid, readPhysicalHoldingAt)) return true;
     const bindings = new Map<string, ReturnType<typeof readContract>>();
     const bindingOriginal = (cid: string) => {
       if (!bindings.has(cid)) bindings.set(cid,readContract(cid,'durable_result_binding'));

@@ -1,10 +1,12 @@
 # Snowflake
 
-The Snowflake Connector reads tables, views and staged files from a Snowflake
-database, writes rows and tables back, loads content into stages, and runs
-procedures and tasks. It is the warehouse in the churn-risk example: product
-usage lives there, and the Connector lets Snowflake do the heavy part of the
-work — filtering and aggregating — before the rows reach the engine.
+The installed Source reads declared tables and views through Snowflake SQL.
+Features marked ○ are
+[planned](../reference/status.md#status-by-environment).
+
+The churn-risk example reads product usage from Snowflake, where filtering
+and aggregation run before rows reach the engine. ○ Staged file reads,
+writes, and procedure and task commands are planned.
 
 ## Sources
 
@@ -16,7 +18,7 @@ those constraints on standard tables, so the Connector treats them as a claim
 to verify, not a fact (see [Effects](#effects-and-operations)).
 
 Files on an internal or external stage are sources too:
-`LIST_FILES(snowflake, glob => r'@exports/*.csv')` lists them with `resource`,
+○ `LIST_FILES(snowflake, glob => r'@exports/*.csv')` lists them with `resource`,
 `version` (the file's MD5) and `path`, and `snowflake.contents` joined on
 `resource` and `version` reads a file as a `content_ref`.
 
@@ -48,11 +50,11 @@ known statically and the item otherwise, never silently truncates.
 
 Record Effects write by key:
 
-- **insert** — `EFFECT INSERT snowflake.account_scores (col, …)`.
-- **update** — `EFFECT UPDATE snowflake.account_scores ID account_id SET (…)`.
-- **upsert** — `EFFECT UPSERT snowflake.account_scores ID account_id SET (…)`,
+- ○ **insert** — `EFFECT INSERT snowflake.account_scores (col, …)`.
+- ○ **update** — `EFFECT UPDATE snowflake.account_scores ID account_id SET (…)`.
+- ○ **upsert** — `EFFECT UPSERT snowflake.account_scores ID account_id SET (…)`,
   applied as `MERGE`.
-- **delete** — `EFFECT DELETE snowflake.account_scores ID account_id`.
+- ○ **delete** — `EFFECT DELETE snowflake.account_scores ID account_id`.
 
 The key named by `ID` must identify exactly one row. The Connector's Mapping
 for the table declares which columns form the key; because Snowflake does not
@@ -63,17 +65,17 @@ different values for the same key is refused at `check`.
 
 Tables and content:
 
-- **create table** — `|> CREATE [OR REPLACE] TABLE snowflake.active_usage`
+- ○ **create table** — `|> CREATE [OR REPLACE] TABLE snowflake.active_usage`
   writes the rows as a whole table.
-- **store** — `EFFECT STORE snowflake.stages SET (stage = '@exports', path = …, content = content)`
+- ○ **store** — `EFFECT STORE snowflake.stages SET (stage = '@exports', path = …, content = content)`
   puts the row's `content` (from `SERIALIZE` or a `contents` source) onto a
   stage.
 
 Operations:
 
-- **call** — `EFFECT COMMAND snowflake.call ID key INPUT (procedure = 'ANALYTICS.REBUILD', args = [...])`
+- ○ **call** — `EFFECT COMMAND snowflake.call ID key INPUT (procedure = 'ANALYTICS.REBUILD', args = [...])`
   calls a stored procedure.
-- **execute_task** — `EFFECT COMMAND snowflake.execute_task TARGET task_name ID key`
+- ○ **execute_task** — `EFFECT COMMAND snowflake.execute_task TARGET task_name ID key`
   runs a task once.
 
 Logical items and physical statements are different things. The Connector may
@@ -121,6 +123,8 @@ Engine `Snowflake SQL`; what Snowflake cannot do with ActQL's meaning intact
 runs on the Host, and a Cloud or remote Host may choose DuckDB for it.
 
 ## Preview and reconciliation
+
+○ This section describes the planned write lifecycle.
 
 **Preview.** Updates, upserts and deletes are previewed as `full_diff`: the
 Connector reads the target rows by key, records the current values, and the
@@ -170,7 +174,7 @@ FROM snowflake.usage_30d
 |> ORDER BY accounts DESC;
 ```
 
-Keep a scores table current with a model's judgement:
+○ Keep a scores table current with a model's judgement:
 
 ```sql
 SELECT a.id AS account_id, a.description AS notes, u.active_users, u.trend

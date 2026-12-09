@@ -1,3 +1,5 @@
+import {readdir} from 'node:fs/promises';
+import {resolve} from 'node:path';
 import {cidPattern, exactKeys, fail, quantity, readBounded} from './publication-store-io.mjs';
 import type {createPublicationObjectConsumer} from './publication-object-consumer.mjs';
 
@@ -142,6 +144,18 @@ export function createPhysicalHoldingObjectVerifier<Physical extends Readonly<{b
 }
 
 export type ReadPhysicalHolding = (holdingCid: string) => Promise<SelectedPhysicalHoldingRecord | undefined>;
+
+export async function physicalHoldingReferencesMaterial(
+  directory: string, cid: unknown,
+  readPhysicalHoldingAt: ReturnType<typeof createPhysicalHoldingRecordReader>['readPhysicalHoldingAt'],
+) {
+  for (const name of await readdir(directory)) {
+    if (!/^[0-9a-f]{64}\.json$/u.test(name)) fail('InvalidPublicationPhysicalHoldingStore');
+    const holding = await readPhysicalHoldingAt(resolve(directory, name), `sha256:${name.slice(0, -5)}`);
+    if (holding!.objects.some(object => object.cid === cid)) return true;
+  }
+  return false;
+}
 type ConsumeObject = ReturnType<typeof createPublicationObjectConsumer>;
 type AcceptPiece = Parameters<ConsumeObject>[1];
 
