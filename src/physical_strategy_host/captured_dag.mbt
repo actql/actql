@@ -150,9 +150,12 @@ fn analytic_envelopes_satisfied(
       @connector.analytic_envelope_partition_wire_bytes(actual) >
       @connector.analytic_envelope_partition_wire_bytes(selected) ||
       @connector.analytic_envelope_frame_memberships(actual) >
-      @connector.analytic_envelope_frame_memberships(selected) ||
-      @connector.analytic_envelope_output_rows(actual) >
-      @connector.analytic_envelope_output_rows(selected) {
+      @connector.analytic_envelope_frame_memberships(selected) {
+      return false
+    }
+    if @connector.analytic_envelope_output_rows(selected) is Some(maximum) &&
+      !(@connector.analytic_envelope_output_rows(actual) is Some(rows) &&
+      rows <= maximum) {
       return false
     }
   }

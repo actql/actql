@@ -1929,6 +1929,32 @@ pub fn client_program_effectful_static_plan_view(
 }
 
 ///|
+#external
+type NodeInspectProjection
+
+///|
+extern "js" fn node_inspect_projection(
+  limits : (Double, Double, Double) -> Bool,
+  park_bytes : (Double, Double) -> Double,
+  park_wire : (String, String, String) -> String,
+) -> NodeInspectProjection =
+  #|(limits, parkBytes, parkWire) => ({
+  #|  limitsValid: (bytes, nodes, depth) =>
+  #|    typeof bytes === 'number' && typeof nodes === 'number' && typeof depth === 'number' &&
+  #|    limits(bytes, nodes, depth),
+  #|  parkBytes, parkWire,
+  #|})
+
+///|
+#export_name("clientNodeInspectProjection")
+pub fn client_node_inspect_projection() -> NodeInspectProjection {
+  node_inspect_projection(
+    @publication_host.client_inspect_limits_valid, @publication_host.client_inspect_park_bytes,
+    @publication_host.client_inspect_park_wire,
+  )
+}
+
+///|
 #export_name("clientProgramCurrentRunView")
 pub fn client_program_current_run_view(
   run : @publication.PublicationContract,
@@ -5185,38 +5211,17 @@ fn client_program_configure_local_host(
     measurement,
     max_work: 100,
   }
-  let bundle : @connector.CapabilityBundle[
-    Unit,
-    @local_driver.LocalComputeConfiguration,
-    Unit,
-  ] = {
-    name: "local",
-    acquisition: None,
-    fixed_compute: Some((_, _) => local_configuration),
-    effect: None,
-  }
-  let installed_bundles = match @connector.install_bundles([bundle], 1, 100) {
-    Ok(value) => value
-    Err(_) => return reject_client_local_run(run)
-  }
-  let sequence_contracts = @connector.installed_bundle_registry(
-    installed_bundles,
-  )
-  guard @connector.capability_registration_at(sequence_contracts, 0)
+  let declared = @builtin.local_compute_capability
+  guard @connector.prepare_capability_registry([declared], 1, 100)
+    is Ok(registry) &&
+    @connector.capability_registration_for_key(registry, declared.name)
     is Some(local_registration) else {
-    return reject_client_local_run(run)
-  }
-  guard @connector.capability_implementation(
-      @connector.installed_compute_implementations(installed_bundles),
-      local_registration,
-    )
-    is Some(local_configuration) else {
     return reject_client_local_run(run)
   }
   let modules = match
     @builtin.configure_compute_modules(
       @host_driver.open_dispatch_driver(run),
-      sequence_contracts,
+      registry,
       1,
       _ => @strategy.RunIssue::ForeignCandidate,
       with_local=Some(
@@ -5276,7 +5281,7 @@ fn client_program_configure_local_host(
   }
   match
     @builtin.open_configured_compute_host(
-      modules, sequence_contracts, capacity, 100, 10000, 1,
+      modules, registry, capacity, 100, 10000, 1,
     ) {
     Ok(value) => Some(value)
     Err(_) => reject_client_local_run(run)

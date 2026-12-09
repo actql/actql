@@ -1177,7 +1177,7 @@ pub fn[I] prepare_host_initialization_account_read(ClientHostInitializationPrepa
 
 pub fn[I, P] prepare_installed_account_read(@physical_resources.PreparationCapacity[I, P], I) -> Result[@physical_resources.PreparationAccountRead, @physical_resources.PreparationCapacityIssue]
 
-pub fn prepare_installed_catalog_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisition, ClientInstalledSequenceContracts, @client_row_source_host.RowInputLimits, serialization? : @run_publication_host.ClientSerializationPlanGraph?) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
+pub fn prepare_installed_catalog_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisition, ClientInstalledSequenceContracts, String, @client_row_source_host.RowInputLimits, serialization? : @run_publication_host.ClientSerializationPlanGraph?) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
 
 pub fn prepare_installed_effect_capture_extent(String, @execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity) -> Result[ClientInstalledEffectOperationExtent, ClientInstalledManagedRunIssue]
 
@@ -2172,6 +2172,7 @@ pub(all) enum ClientClosedValuesPreparationIssue {
   Capacity(@physical_resources.PreparationCapacityIssue)
   Work(@physical_resources.PreparationWorkIssue)
   CapacityExceeded(ClientPreparationCapacityRefusal)
+  PublicationCapacityExceeded(@physical_resources.PublicationByteRefusal)
   Intent(@run_publication_host.ClientSubmittedIntentIssue)
   PublicationInvocation(@run_publication.RunEvidenceValueIssue)
   PublicationCapture(@run_publication.CapturedRunIssuanceIssue)

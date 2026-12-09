@@ -67,7 +67,7 @@ test "construction input uses the same slots across working complete Run retirem
   )
   assert_false(owner.inventory_growth_active)
   assert_true(
-    (holder.reserve_phase_original)(data, 100L, 80L, Publication)
+    (holder.reserve_phase_original)(data, 100L, 80L, Publication(None))
     is Err(ForeignOriginal),
   )
   assert_true(

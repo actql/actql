@@ -129,10 +129,11 @@ type KeyedOptions = PublicationContext & Readonly<{
   originalPreparation?: Readonly<{scope?: unknown}>;
   plan?: KeyedPlan; sourceProfile: SourceProfile; ledger: unknown; contentRun?: ContentRun;
   store?: Store; principalId?: string; retain(owner: Custody): void; requestJournal?: Journal;
+  keyedRawStore?: HoldingStore;
   runRef?: Activation[0]; originalHost?: unknown;
   sourcePreparation?: KeyedPlan & Readonly<{acquisition: unknown}>;
 }>;
-type NativePublication = PublicationContext & Pick<KeyedOptions, 'moon' | 'infer' | 'requestJournal' | 'runRef' | 'store'> &
+type NativePublication = PublicationContext & Pick<KeyedOptions, 'moon' | 'infer' | 'requestJournal' | 'runRef' | 'store' | 'keyedRawStore'> &
   Readonly<{plan: KeyedPlan; sourceOriginal: unknown; capacity: KeyedCapacity; fileReadDeclarations?: readonly unknown[]}>;
 
 
@@ -151,7 +152,7 @@ export async function prepareAcquiredEffectKeyedCapture(options: KeyedOptions) {
 
 async function prepareOriginalEffectKeyedInput({moon, acquired, managedRun,
   infer, selected, originalPreparation, plan, captures, sources, sourceProfile, ledger,
-  contentRun, store, principalId, signal, now, current, retain, requestJournal, runRef, originalHost,
+  contentRun, store, keyedRawStore, principalId, signal, now, current, retain, requestJournal, runRef, originalHost,
   sourcePreparation}: KeyedOptions) {
   plan ??= sourcePreparation;
   const acquisition = sourcePreparation === undefined
@@ -277,7 +278,7 @@ async function prepareOriginalEffectKeyedInput({moon, acquired, managedRun,
   publication = generic
     ? originalGenericKeyedLookupPublication({acquired, sourceOriginal, captures, sources, signal, now, current})
     : originalKeyedLookupPublication({moon, acquired, plan, infer, sourceOriginal,
-      captures, sources, requestJournal, runRef, capacity, signal, now, current, store,
+      captures, sources, requestJournal, runRef, capacity, signal, now, current, store, keyedRawStore,
       fileReadDeclarations: sourceProfile.fileReadDeclarations});
   try {
     lookup = await adapter.openKeyedLookup({preparedEffect: acquired.prepared,
@@ -320,12 +321,15 @@ async function prepareOriginalEffectKeyedInput({moon, acquired, managedRun,
 // Same lookup/Source/Journal originals, not a second acquisition owner. The
 // installing Source calls initialize before planning and activate before send.
 function originalKeyedLookupPublication({moon, acquired, plan, infer, sourceOriginal, captures, sources,
-  requestJournal, runRef, capacity, signal, now, current, store, fileReadDeclarations}: NativePublication) {
+  requestJournal, runRef, capacity, signal, now, current, store, keyedRawStore, fileReadDeclarations}: NativePublication) {
+  const rawStore = keyedRawStore ?? store;
+  const storeAuthorityCid = store?.storeAuthorityCid;
   if (typeof requestJournal?.persistOriginalKeyedLookupActivation !== 'function' ||
       typeof requestJournal?.persistOriginalKeyedLookupPage !== 'function' ||
-      typeof store?.prepareLookupRawEvidence !== 'function' ||
-      typeof store?.confirmLookupRawEvidence !== 'function' ||
-      typeof store?.commitPhysicalHolding !== 'function' ||
+      storeAuthorityCid === undefined ||
+      typeof rawStore?.prepareLookupRawEvidence !== 'function' ||
+      typeof rawStore?.confirmLookupRawEvidence !== 'function' ||
+      typeof rawStore?.commitPhysicalHolding !== 'function' ||
       runRef?.runDefinitionCid !== acquired.runDefinition.identity ||
       typeof acquired.control.prepareKeyedLookupSourceMetadata !== 'function' ||
       typeof acquired.control.prepareKeyedLookupRawCapture !== 'function' ||
@@ -333,6 +337,9 @@ function originalKeyedLookupPublication({moon, acquired, plan, infer, sourceOrig
       !Array.isArray(sources) || sources.length !== captures.length) {
     throw new TypeError('OriginalKeyedLookupJournalUnavailable');
   }
+  const prepareLookupRawEvidence = rawStore.prepareLookupRawEvidence.bind(rawStore);
+  const confirmLookupRawEvidence = rawStore.confirmLookupRawEvidence.bind(rawStore);
+  const commitPhysicalHolding = rawStore.commitPhysicalHolding.bind(rawStore);
   let lookup: unknown, retention: unknown, storage: Storage;
   const holdings: ReturnType<typeof preparePrivatePublicationHolding>[] = [];
   let storeReadCleanup: ReadCleanup | undefined, storeReadFlight: Promise<boolean> | undefined;
@@ -340,7 +347,7 @@ function originalKeyedLookupPublication({moon, acquired, plan, infer, sourceOrig
   // Cleanup retries that same close handle; it does not reopen/read as cleanup.
   const confirmRaw: NonNullable<HoldingStore['confirmLookupRawEvidence']> = async binding => {
     if (storeReadFlight !== undefined || storeReadCleanup !== undefined) throw new TypeError('LookupRawReaderCleanupPending');
-    try { return await store.confirmLookupRawEvidence(binding); }
+    try { return await confirmLookupRawEvidence(binding); }
     catch (error) {
       if ((error as {cleanupHandle?: ReadCleanup} | null | undefined)?.cleanupHandle !== undefined) storeReadCleanup = (error as {cleanupHandle: ReadCleanup}).cleanupHandle;
       throw error;
@@ -368,8 +375,8 @@ function originalKeyedLookupPublication({moon, acquired, plan, infer, sourceOrig
       if (lookup !== undefined) throw new TypeError('OriginalKeyedLookupAlreadyInitialized');
       lookup = original;
       const selection = keyedInputRetentionSelection(acquired);
-      storage = Object.freeze({namespaceId:runRef.namespaceId, storeAuthorityCid:store?.storeAuthorityCid,
-        ...originalLocalContentStoragePolicy({storeAuthorityCid:store?.storeAuthorityCid,
+      storage = Object.freeze({namespaceId:runRef.namespaceId, storeAuthorityCid,
+        ...originalLocalContentStoragePolicy({storeAuthorityCid,
           authorityScopeCid:acquired.authorityScopeCid, runDefinitionCid:acquired.runDefinition.identity,
           expiresAt:selection.expiresAt})});
       retention = acquired.control.prepareKeyedLookupSourceMetadata(lookup,
@@ -399,8 +406,7 @@ function originalKeyedLookupPublication({moon, acquired, plan, infer, sourceOrig
     },
     async retainRawResponse(original: unknown, request: unknown, attempt: unknown, bytes: Uint8Array) {
       originalCurrent();
-      if (lookup !== original || retention === undefined || !(bytes instanceof Uint8Array) ||
-          typeof store?.prepareLookupRawEvidence !== 'function') {
+      if (lookup !== original || retention === undefined || !(bytes instanceof Uint8Array)) {
         throw new TypeError('ForeignOriginalKeyedRawResponse');
       }
       const captured = acquired.control.prepareKeyedLookupRawCapture(request, plan.compiled,
@@ -410,8 +416,8 @@ function originalKeyedLookupPublication({moon, acquired, plan, infer, sourceOrig
       originalCurrent();
       const holding = preparePrivatePublicationHolding({
         confirmLookupRawEvidence: confirmRaw,
-        prepareLookupRawEvidence: (...args) => store.prepareLookupRawEvidence(...args),
-        commitPhysicalHolding: (...args) => store.commitPhysicalHolding(...args),
+        prepareLookupRawEvidence,
+        commitPhysicalHolding,
       }, captured.binding, bytes);
       // Retain the original partial writer/commit owner BEFORE its first await.
       holdings.push(holding);

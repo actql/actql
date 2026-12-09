@@ -11,6 +11,7 @@ pub(all) enum ClientClosedValuesPreparationIssue {
   Capacity(@resources.PreparationCapacityIssue)
   Work(@resources.PreparationWorkIssue)
   CapacityExceeded(ClientPreparationCapacityRefusal)
+  PublicationCapacityExceeded(@resources.PublicationByteRefusal)
   Intent(@publication_host.ClientSubmittedIntentIssue)
   PublicationInvocation(@publication.RunEvidenceValueIssue)
   PublicationCapture(@publication.CapturedRunIssuanceIssue)

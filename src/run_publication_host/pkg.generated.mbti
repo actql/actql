@@ -52,6 +52,8 @@ import {
 }
 
 // Values
+pub const CLIENT_CANCELLATION_ATTEMPT_UNCONSUMED : String = "attempt_uncommitted_unconsumed"
+
 pub const CLIENT_CANCELLATION_JOURNAL_BODY_BYTES : Int32 = 262144
 
 pub const CLIENT_CAPTURED_CONTENT_CUSTODY_VERSION : String = "actql-native-captured-content-custody/0.1"
@@ -511,6 +513,10 @@ pub fn[R] client_cancellation_append_record(ClientCancellationJournalAppend[R]) 
 pub fn[R] client_cancellation_append_rows(ClientCancellationJournalAppend[R]) -> (String, Bytes, Bytes, Int64, Bytes)?
 
 pub fn client_cancellation_append_saved_physical_mutations(ClientCancellationJournalAppend[ClientLocalSavedRunOriginal], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[Array[ClientJournalPhysicalMutation], ClientJournalEncodingIssue]
+
+pub fn client_cancellation_attempt_kind(ClientRunCancellationAction) -> String
+
+pub fn client_cancellation_attempt_rejection_kind(String) -> String?
 
 pub fn client_cancellation_attempt_wire(ClientCancellationJournalEncoding, String) -> String?
 
@@ -1232,6 +1238,12 @@ pub fn client_infer_whole_result_reader_matches(ClientInferOccurrence, Int32, Cl
 
 pub fn client_infer_whole_result_reader_retained(ClientInferWholeResultReaderOriginal) -> Bool
 
+pub fn client_inspect_limits_valid(Double, Double, Double) -> Bool
+
+pub fn client_inspect_park_bytes(Double, Double) -> Double
+
+pub fn client_inspect_park_wire(String, String, String) -> String
+
 pub fn[O] client_journal_epoch_opening_observation(Bool, O?) -> O?
 
 pub fn client_journal_genesis_counter_writes(ClientJournalGenesisCounters) -> Array[ClientJournalPhysicalMutation]
@@ -1257,6 +1269,12 @@ pub fn client_journal_read_operation_idle() -> ClientJournalReadOperation
 pub fn[Record] client_journal_run_row_observation(String, Bytes, Int64, ClientJournalRunRowPolicyValidation, Record) -> ClientJournalRunRowObservation[Record]
 
 pub fn client_journal_snapshot_invalidation(String?) -> ClientJournalSnapshotInvalidation
+
+pub fn client_journal_submit_epoch_problem(String) -> String?
+
+pub fn client_journal_submit_observation(String, Bool) -> ClientJournalSubmitDisposition
+
+pub fn client_journal_submit_retained_problem(String?) -> String?
 
 pub fn client_journal_transaction_disposition(ClientJournalPhysicalTransactionStep, ClientJournalTransactionScopeResult, ClientJournalPhysicalTransactionState?) -> ClientJournalTransactionDisposition
 
@@ -1343,6 +1361,10 @@ pub fn client_keyed_request_remaining_ms(ClientKeyedRequest, Int64) -> Result[In
 pub fn client_keyed_request_value(ClientKeyedRequest, ClientKeyedAcquisition) -> @sourceview_resolution.KeyedRowRequest?
 
 pub fn client_keyed_request_wire(ClientKeyedRequest, Int32, Int32, Int32) -> Result[String, ClientKeyedRequestIssue]
+
+pub fn client_keyed_run_journal_current(ClientKeyedRunJournalWrite, Bytes) -> Bool
+
+pub fn client_keyed_run_journal_usage(ClientKeyedRunJournalWrite, ClientJournalPhysicalCapacity, Int64, Int64) -> ClientJournalPhysicalCapacity?
 
 pub fn client_keyed_source_response_encoding(ClientKeyedRequest) -> String?
 
@@ -1714,6 +1736,28 @@ pub fn client_original_keyed_lookup_available(ClientModelReadScope, ClientCompil
 
 pub fn client_original_keyed_prefix_lookup_input(ClientOriginalKeyedPrefixLookup) -> ClientKeyedLookupInput?
 
+pub fn client_owner_observation_acquisition_bytes(Int32, Int32) -> Int32
+
+pub fn client_owner_observation_disclose(FixedArray[String], FixedArray[Int32], FixedArray[String], FixedArray[String]) -> String
+
+pub fn client_owner_observation_fit(Int32, Int32, (Int32) -> Int32) -> Int32
+
+pub fn client_owner_observation_history(String, String, Int32, Int32) -> String
+
+pub fn client_owner_observation_history_problem(String) -> Bool
+
+pub fn client_owner_observation_key(String) -> String
+
+pub fn client_owner_observation_match_cursor(FixedArray[String], String, Bool) -> Int32
+
+pub fn client_owner_observation_position_valid(String) -> Bool
+
+pub fn client_owner_observation_slot_bytes(Int32, Int32, Int32) -> Int32
+
+pub fn client_owner_observation_snapshot_cid(String) -> String
+
+pub fn client_owner_observation_sources_valid(FixedArray[String], FixedArray[String], FixedArray[String]) -> Bool
+
 pub fn client_pending_captured_content_storage(String, Bytes, Int32) -> ClientCapturedContentStoragePlan?
 
 pub fn client_program_query_lowering_limits(ClientProgramPreparationLimits) -> @query_program.Limits
@@ -1842,6 +1886,8 @@ pub fn client_request_intent_cid(ClientRequestIdentity) -> String
 
 pub fn client_request_logical_scope(ClientRequestIdentity) -> @logical_request_scope.LogicalRequestScope
 
+pub fn client_request_lookup_label_valid(String) -> Bool
+
 pub fn client_request_parameters_cid(ClientRequestIdentity) -> String
 
 pub fn client_request_program_cid(ClientRequestIdentity) -> String
@@ -1879,6 +1925,8 @@ pub fn client_result_transformation_name(ClientResultTransformation) -> String
 pub fn client_result_transformation_plan(ClientResultTransformation) -> ClientResultPlanIdentity
 
 pub fn client_result_transformation_task(ClientResultTransformation) -> Int32
+
+pub fn client_retained_cancellation_write_advances(ClientRetainedCancellationWrite) -> Bool
 
 pub fn client_retained_input_capture_owner_matches(ClientRetainedInputEdge, @execution_query.QuerySequence, @pipeline_check_context.ProgramSourceIdentity) -> Bool
 
@@ -1946,7 +1994,7 @@ pub fn client_run_state_storage_update_plan(ClientRunStateStorageUpdate) -> Clie
 
 pub fn client_run_state_storage_update_retained_wire(ClientRunStateStorageUpdate) -> String?
 
-pub fn client_save_cancellation_cadence() -> ClientSaveCancellationCadence
+pub fn client_save_cancellation_cadence(advance_limit? : Int32) -> ClientSaveCancellationCadence
 
 pub fn client_saved_run_id_locator_matches_candidate(ClientSavedRunIdLocatorPlan, ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract) -> Bool
 
@@ -2086,6 +2134,8 @@ pub fn client_submission_epoch_token_tag(ClientSubmissionEpochToken) -> Bytes
 
 pub fn client_submission_epoch_token_wire(ClientSubmissionEpochToken) -> String
 
+pub fn client_submission_lookup_problem_code(String?) -> String?
+
 pub fn client_submission_reference_matches_request(ClientSubmissionReferenceRecord, ClientRequestIdentity) -> Bool
 
 pub fn client_submission_reference_record_epoch(ClientSubmissionReferenceRecord) -> ClientSubmissionEpochToken
@@ -2093,6 +2143,10 @@ pub fn client_submission_reference_record_epoch(ClientSubmissionReferenceRecord)
 pub fn client_submission_reference_record_request_id(ClientSubmissionReferenceRecord) -> String
 
 pub fn client_submission_reference_record_wire(ClientSubmissionReferenceRecord) -> String
+
+pub fn client_submit_attempt_rejected(String) -> Bool
+
+pub fn client_submit_retained_attempt_kind(String?, String, Bool) -> String?
 
 pub fn client_submitted_intent_attempt_kind(ClientSubmittedIntentObservation, Bool) -> String?
 
@@ -2290,6 +2344,14 @@ pub fn client_values_run_binding_task_key(ClientValuesRunBinding) -> String
 
 pub fn client_values_static_plan_view(PreparedClientProgram, ClientValuesCompilation, Int32, Int32, Int32, inspect_installed? : Bool) -> Result[String, ClientInteractivePlanIssue]
 
+pub fn client_values_submit_admission_matches(String, String, String, String, Bool) -> Bool
+
+pub fn client_values_submit_after_unused_flight(Bool, String, String?, String?, String?, String) -> ClientValuesSubmitWaitDisposition
+
+pub fn client_values_submit_observed(ClientValuesSubmitObservationPoint, String) -> ClientValuesSubmitObservationDisposition
+
+pub fn client_values_submit_original_disposition(String?, String?, Bool, String) -> ClientValuesSubmitOriginalDisposition
+
 pub async fn[State, Cause] client_wait_run(Result[String?, Unit], () -> Result[Int64?, Unit], ClientWaitPorts[State, Cause]) -> Result[State, ClientWaitIssue[Cause]]
 
 pub fn client_whole_local_result_artifact_cid(ClientLocalResultArtifact[ClientWholeLocalUnitOriginal, ClientLocalUnitResultDefinition[ClientWholeLocalUnitOriginal], @physical_strategy_host.CapturedCompletedUnitResultHandoff]) -> String
@@ -2397,6 +2459,12 @@ pub fn encode_client_local_read_evidence_body(String, String, String, String) ->
 pub fn encode_client_local_read_preimage(Array[(String, ClientLocalReadEvidenceValue)]) -> Result[String, ClientLocalReadPreimageIssue]
 
 pub fn encode_client_local_sdk_read_preimages(@run_publication.LocalSDKResultReadSelection, ClientLocalSDKReadPreimageFacts) -> Result[ClientLocalSDKReadPreimages, ClientLocalReadPreimageIssue]
+
+pub fn encode_client_lookup_activation_original(ClientKeyedNativeActivation, String, String, Int32, ClientKeyedRecordEncoding) -> String raise @encode_core.EncodeFailure
+
+pub fn encode_client_lookup_page_original(ClientKeyedNativeCapturedPage, String, String, Int32, ClientKeyedRecordEncoding) -> String raise @encode_core.EncodeFailure
+
+pub fn encode_client_retained_cancellation_write(ClientRetainedCancellationWrite) -> (String, String)?
 
 pub fn encode_client_source_free_policy_originals(@run_publication.CapturedEffectDependencyBody, before_wire? : ((Int32, Int32, Int32) -> Bool)?) -> Result[String, ClientRunPolicyOriginalsIssue]
 
@@ -2898,6 +2966,8 @@ pub fn[E] observe_client_local_sdk_live_return(ClientLocalSDKLiveReturn, (Client
 
 pub fn[E] observe_client_publication_delivery_record(@run_publication.PublicationContract, ClientJournalPhysicalRow, Int32, Int32, Int32, (String, String, Int32) -> Result[ClientJournalPhysicalRow?, E], require_streaming_original? : Bool) -> Result[(@run_publication.PublicationContract, @run_publication.PublicationContract?), ClientPublicationDeliveryRecordIssue[E]]
 
+pub fn[Record] observe_client_request_lookup(Bool, Record?) -> ClientRequestLookupObservation[Record]
+
 pub fn observe_client_source_input_query(ClientSourceInput, source_path? : String, calls_out? : @ref.Ref[Int64]?, limits? : @query_syntax.QueryLimits?) -> Result[(Result[@query_syntax.Query, @source_frontend.Issue], Int64, Bool), ClientSourcePreparationIssue]
 
 pub fn observe_client_submitted_intent(ClientSubmittedIntent, (ClientSubmittedIntent, String)?) -> Result[ClientSubmittedIntentObservation, ClientSubmittedIntentIssue]
@@ -2937,6 +3007,8 @@ pub fn packaged_client_compilation_manifests() -> ClientCompilationManifests
 pub fn park_client_model_read_consumer(ClientModelReadScope, ClientModelReadConsumer, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph) -> Result[@physical_resources.OriginalResourcePark[ClientModelReadOrigin], ClientModelReadPreparationIssue]
 
 pub fn park_client_model_read_consumer_for_state_write(ClientModelReadScope, ClientModelReadConsumer, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph) -> Result[@physical_resources.OriginalResourcePark[ClientModelReadOrigin], ClientModelReadPreparationIssue]
+
+pub fn parse_client_cancellation_receipt_kind(String) -> ClientRunCancellationAction?
 
 pub fn[E] plan_client_content_evidence_key(ClientPublicationLogicalStoreBinding, ClientContentKeySource, publication_contract? : Bytes) -> ClientContentKeyStep[E]
 
@@ -3100,6 +3172,10 @@ pub fn prepare_client_keyed_native_raw_response(ClientCompiledRun, @run_publicat
 
 pub fn prepare_client_keyed_native_whole_source_evidence(ClientKeyedLookupInput, Int32, @sourceview_resolution.SourceAcquisition, @client_row_source_host.RowInputAcquisition, @client_row_source_host.RowSourceCapture, ClientRequestIdentity, @run_publication.PublicationContract, String, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int32, Int32, Int32, Int32, Int32) -> Result[ClientKeyedNativeSourceEvidence, ClientKeyedRequestIssue]
 
+pub fn prepare_client_keyed_run_journal_activation(ClientKeyedNativeActivation, ClientCompiledRun, Int32) -> Result[ClientKeyedRunJournalWrite, ClientKeyedRequestIssue]
+
+pub fn prepare_client_keyed_run_journal_page(ClientKeyedNativeCapturedPage, ClientKeyedRequest, ClientKeyedRunJournalWrite, ClientRequestIdentity, ClientCompiledRun, @run_publication.PublicationContract, Int32) -> Result[ClientKeyedRunJournalWrite, ClientKeyedRequestIssue]
+
 pub fn prepare_client_keyed_serialization_inputs(PreparedClientProgram, ClientKeyedLookupInput, @execution_query.CapturedInputSource, @physical_resources.Ledger, @execution_relation.GeneratedSequence) -> Result[(@execution_relation.ProducerRead, @execution_relation.SuppliedRelationRead), ClientKeyedRequestIssue]
 
 pub fn prepare_client_local_checkpoint_proof(String, String) -> Result[ClientLocalCheckpointProof, ClientLocalCheckpointProofIssue]
@@ -3179,6 +3255,8 @@ pub fn[E] prepare_client_request_cancellation_run_transfer(ClientRequestCancella
 pub fn prepare_client_request_identity(PreparedClientProgram, String, String, String) -> Result[ClientRequestIdentity, ClientRequestIdentityIssue]
 
 pub fn prepare_client_result_transformation(PreparedClientProgram, Int32, Int32, Int32, Int32) -> Result[ClientResultTransformation, ClientResultTransformationIssue]
+
+pub fn prepare_client_retained_cancellation_write(ClientCancellationIdentity, @run_publication.PublicationContract, Int32, Bool, Bool, Bool) -> Result[ClientRetainedCancellationWrite, ClientCancellationOperationIssue]
 
 pub fn prepare_client_retained_input_cleanup(@remote_site_protocol.RemoteInputBinding, @remote_site_protocol.DispatchRecord, @remote_site_protocol.RemoteExecutionEvidence, @remote_site_protocol.RemoteManagedOutputSubject, @remote_site_protocol.RemoteManagedOutputMeasurement, @remote_site_protocol.DispatchRecord, @remote_site_protocol.RemoteExecutionEvidence, @remote_site_protocol.RemoteManagedOutputSubject, @remote_site_protocol.RemoteManagedOutputMeasurement, Int32, Int32, Int32, Int64) -> Result[ClientRetainedInputCleanup, ClientRetainedTaskInputIssue]
 
@@ -5809,6 +5887,13 @@ pub(all) enum ClientJournalSnapshotInvalidation {
 type ClientJournalStampedWrite
 pub fn ClientJournalStampedWrite::follows(Self, ClientJournalOriginalDataStamp) -> Bool
 
+pub(all) enum ClientJournalSubmitDisposition {
+  ContinueOriginal
+  ReplayReady
+  Disclose
+  HistoryUnresolvable
+}
+
 pub(all) enum ClientJournalTransactionDisposition {
   TransactionAcknowledged
   TransactionDefinitelyNotStarted
@@ -5935,6 +6020,11 @@ pub struct ClientKeyedNativeSourceEvidence {
   // private fields
 }
 
+pub(all) enum ClientKeyedRecordEncoding {
+  DeclaredFile
+  NativeJournal
+}
+
 type ClientKeyedRequest
 
 pub(all) enum ClientKeyedRequestIssue {
@@ -5966,6 +6056,19 @@ pub enum ClientKeyedRequestPoll {
 }
 
 type ClientKeyedRequestPreparation
+
+pub struct ClientKeyedRunJournalWrite {
+  run : ClientJournalPhysicalKey
+  mutation : ClientJournalPhysicalMutation
+  usage : ClientJournalPhysicalKey
+  other_usage : ClientJournalPhysicalKey
+  activation : ClientJournalPhysicalExactRow?
+  activation_cid : String
+  wire : String
+  batch_index : Int64
+  batch_count : Int64
+  // private fields
+}
 
 type ClientLegacyCancellationHeads
 pub fn ClientLegacyCancellationHeads::select(Self, ClientRequestIdentity, @run_publication.PublicationContract, Int64) -> ClientAcceptedCancellationHead?
@@ -7268,6 +7371,12 @@ pub(all) enum ClientRequestIdentityRelation {
   ChangedIntent
 }
 
+pub(all) enum ClientRequestLookupObservation[Record] {
+  StoreUnavailable
+  NotFound
+  Found(Record)
+}
+
 type ClientRequestedEffectStop
 
 pub(all) enum ClientRequestedEffectStopIssue {
@@ -7377,6 +7486,8 @@ pub fn ClientResultTransformationPreparation::advance_progress(Self, Int32) -> (
 pub fn ClientResultTransformationPreparation::cancel(Self) -> Bool
 pub fn ClientResultTransformationPreparation::finish(Self) -> Result[PublicationOutputExport, ClientResultTransformationIssue]
 pub fn ClientResultTransformationPreparation::matches_serialization_export(Self, PublicationOutputExport, ClientSerializationGeneration, @run_publication.PublicationContract) -> Bool
+
+type ClientRetainedCancellationWrite
 
 pub struct ClientRetainedExplanationContext {
   plan : @canonical_json.CanonicalValue
@@ -7683,7 +7794,8 @@ type ClientRunStateStorageUpdate
 
 type ClientSaveCancellationCadence
 pub fn ClientSaveCancellationCadence::observed(Self) -> Unit
-pub fn ClientSaveCancellationCadence::record(Self, Int32, Int32) -> Bool
+pub fn ClientSaveCancellationCadence::record(Self, Int32, Int32, incomplete_work? : Int32) -> Bool
+pub fn ClientSaveCancellationCadence::remaining_advances(Self) -> Int32
 pub fn ClientSaveCancellationCadence::remaining_write_bytes(Self) -> Int32
 
 type ClientSavedAttachmentFacts
@@ -8697,6 +8809,32 @@ pub(all) struct ClientValuesSiteSelection {
   grant_cid : String
 }
 
+pub(all) enum ClientValuesSubmitObservationDisposition {
+  Proceed
+  Unresolvable
+  Recorded
+  AlreadySatisfied
+}
+
+pub(all) enum ClientValuesSubmitObservationPoint {
+  JoinedFlight
+  RetainedIntent
+  BeforeDispatch
+  LostReply
+}
+
+pub(all) enum ClientValuesSubmitOriginalDisposition {
+  Dispatch
+  Observe
+  CustodyLost
+}
+
+pub(all) enum ClientValuesSubmitWaitDisposition {
+  HistoryUnresolvable
+  CapacityRefused
+  RetryUnused
+}
+
 pub(all) enum ClientValuesUnitSourceIssue {
   Pipeline(ClientValuesAoAIdentityIssue)
   UnsupportedSource
@@ -8786,6 +8924,7 @@ type PreparedClientProgram
 type PublicationOutputExport
 pub fn PublicationOutputExport::admit_captured_snapshot(Self, Int32, Int32, Int32) -> Result[@run_publication.CapturedResultSnapshot, PublicationOutputExportIssue]
 pub fn PublicationOutputExport::advance(Self, Int32, batch? : Bool) -> (@execution_relation.CompletedOutputExportAdvance?, Int32, PublicationOutputExportIssue?)
+pub fn PublicationOutputExport::advance_whole_rows(Self, Int32, Int32) -> (@execution_relation.CompletedOutputExportAdvance?, Int32, Int32, PublicationOutputExportIssue?)
 pub fn PublicationOutputExport::cancel(Self) -> Unit
 pub fn PublicationOutputExport::captured_effect_metadata_geometry(Self, @run_publication.PublicationContract, @run_publication.PublicationContract, (String, Array[String], String, String, String), Int32, Int32, Int32) -> Result[Array[(String, @encode_core.EncodingConstructionGeometry)], PublicationOutputExportIssue]
 pub fn PublicationOutputExport::captured_effect_metadata_retained_bytes(Self, Int32, Int32) -> Int64?
@@ -8796,6 +8935,7 @@ pub fn PublicationOutputExport::content_cid(Self) -> Result[String, PublicationO
 pub fn PublicationOutputExport::content_nodes(Self) -> Result[Int32, PublicationOutputExportIssue]
 pub fn PublicationOutputExport::definition(Self) -> Result[@run_publication.PublicationContract, PublicationOutputExportIssue]
 pub fn PublicationOutputExport::derivation(Self) -> Result[@run_publication.PublicationContract, PublicationOutputExportIssue]
+pub fn PublicationOutputExport::emitted_bytes(Self) -> Int32
 pub fn PublicationOutputExport::finish(Self) -> Result[String, PublicationOutputExportIssue]
 pub fn PublicationOutputExport::fixed_measurement(Self) -> Result[@execution_relation.CompletedRelationExportFixedMeasurement, PublicationOutputExportIssue]
 pub fn PublicationOutputExport::fixed_result_fields(Self) -> Result[FixedArray[String], PublicationOutputExportIssue]
@@ -8819,6 +8959,7 @@ pub fn PublicationOutputExport::rows_complete(Self) -> Result[Bool, PublicationO
 pub fn PublicationOutputExport::schema_usage(Self) -> Result[(Int32, Int32, Int32), PublicationOutputExportIssue]
 pub fn PublicationOutputExport::snapshot_original_extent(Self, @physical_strategy_host.CapturedDAG, @execution_relation.ManagedResultOccurrence) -> Result[(Int32, Int32, Int32, Int32), PublicationOutputExportIssue]
 pub fn PublicationOutputExport::start_captured_snapshot(Self, Int32, Int32, Int32) -> Result[PublicationOutputSnapshotPreparation, PublicationOutputExportIssue]
+pub fn PublicationOutputExport::start_identity(Self) -> Result[Unit, PublicationOutputExportIssue]
 
 pub(all) enum PublicationOutputExportIssue {
   InvalidState
@@ -8856,6 +8997,7 @@ pub(all) enum PublicationOutputPayloadIssue {
 
 type PublicationOutputReplay
 pub fn PublicationOutputReplay::advance(Self, Int32) -> (@execution_relation.CompletedOutputExportAdvance?, Int32, PublicationOutputExportIssue?)
+pub fn PublicationOutputReplay::advance_whole_rows(Self, Int32, Int32) -> (@execution_relation.CompletedOutputExportAdvance?, Int32, Int32, PublicationOutputExportIssue?)
 pub fn PublicationOutputReplay::cancel(Self) -> Unit
 pub fn PublicationOutputReplay::finish(Self) -> Result[String, PublicationOutputExportIssue]
 pub fn PublicationOutputReplay::next(Self, batch? : Bool) -> Result[String?, PublicationOutputExportIssue]

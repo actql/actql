@@ -14,20 +14,27 @@ import {createInstalledHostServices, retireInstalledSourceInitialization,
 import {loadInstalledSource} from './installed-source.mjs';
 import {duckDBPhysicalTarget} from './duckdb-physical-target.mjs';
 import {clientProgramCheckInstalledDuckDBPlanning} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {checkInstalledDuckDBSourceProfile} from './installed-duckdb-source.mjs';
+import {checkInstalledDuckDBSourceProfile, INSTALLED_DUCKDB_SOURCE_VERSION} from './installed-duckdb-source.mjs';
+import {installedConnectors} from '../connectors-builtin/installations.generated.mjs';
 
 // Actual loader, Source owner and configuration FD. Semantic Resource and
 // Environment admission remain explicit ports; this stops before Account,
 // native-library loading, a DuckDB connection or a Request can be constructed.
-test('builtin Source enters its original checked Environment before native construction', async t => {
+test('declared DuckDB Source enters its original checked Environment before native construction', async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-builtin-source-owner-'));
   t.after(() => rm(root, {recursive: true, force: true}));
   const f = await publishedFixture(() => {}, () => {}, root);
   const {moon, services, events, baseWire, sourceWire} = f;
   const {clientProgramInstallAcquisitionProfiles, clientProgramSelectAcquisitionProfile} =
     await import('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
-  Object.assign(moon, {clientProgramInstallAcquisitionProfiles, clientProgramSelectAcquisitionProfile,
-    clientProgramCheckInstalledDuckDBPlanning});
+  moon.clientProgramInstallAcquisitionProfiles = (names, versions) => {
+    const slot = versions.indexOf('actql-installed-duckdb-source/0.1');
+    assert.notEqual(slot, -1);
+    assert.equal(names[slot], 'duckdb');
+    return clientProgramInstallAcquisitionProfiles(names, versions);
+  };
+  moon.clientProgramSelectAcquisitionProfile = clientProgramSelectAcquisitionProfile;
+  moon.clientProgramCheckInstalledDuckDBPlanning = clientProgramCheckInstalledDuckDBPlanning;
   const profile = {version: 'actql-installed-duckdb-source/0.1',
     database: '/UNOPENED/builtin-source.duckdb', schema: 'main', table: 'records',
     sourceRef: 'connector://crm/main/r#v', checkEnvironmentWire: sourceWire,
@@ -138,9 +145,9 @@ async function nativeConstructor(ports) {
   // Keep the original module URL for its actual contract paths. The selected
   // native-library and semantic/Account ports are explicit, not imported code.
   const body = text.slice(at).replaceAll('import.meta.url', 'moduleURL');
-  return Function(...Object.keys(ports), 'moduleURL',
+  return Function(...Object.keys(ports), 'moduleURL', 'installedConnectors', 'INSTALLED_DUCKDB_SOURCE_VERSION',
     body.replace('export async function', 'async function') + '\nreturn createInstalledDuckDBSource;')
-  (...Object.values(ports), moduleURL);
+  (...Object.values(ports), moduleURL, installedConnectors, INSTALLED_DUCKDB_SOURCE_VERSION);
 }
 
 test('builtin native constructor keeps original Environment contracts and pending gate retirement', async () => {
@@ -304,8 +311,13 @@ test('native capture-only entry forwards the same original Ledger and acquisitio
   const adapter = await construct(profile, moon, {root: '/UNOPENED/original', principalId: 'fixture'});
   assert.throws(() => adapter.managedWholeSourceCapacity({}), /InstalledSourceRegistrationMismatch/);
   const foreign = await construct(profile, moon, {root: '/UNOPENED/original', principalId: 'fixture',
-    installation: {registration: 'duckdb', revision: 'duckdb/0.1'}});
+    installation: {registration: 'other', revision: 'other/0.1'}});
   assert.throws(() => foreign.managedWholeSourceCapacity({}), /InstalledSourceRegistrationMismatch/);
+  const original = installedConnectors.find(entry => entry.source?.profileVersion === INSTALLED_DUCKDB_SOURCE_VERSION);
+  assert.ok(original);
+  const stale = await construct(profile, moon, {root: '/UNOPENED/original', principalId: 'fixture',
+    installation: {registration: original.registration, revision: original.registration + '/0.0'}});
+  assert.throws(() => stale.managedWholeSourceCapacity({}), /InstalledSourceRegistrationMismatch/);
   const ledger = {}, preparedProgram = {}, preparedSource = {}, signal = new AbortController().signal;
   const options = {preparedProgram, preparedSource, sourceAccess: profile.sourceAccess, ledger, signal};
   assert.strictEqual(adapter.openCapture(options), completion);

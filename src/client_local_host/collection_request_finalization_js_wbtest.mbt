@@ -3464,7 +3464,11 @@ fn collection_request_publication_case(
     ).unwrap()
     assert_true(
       begin_program_snapshot(publication, stream)
-      is Err(Capacity(Resource(RetentionLimit))),
+      is Err(
+        PublicationCapacityExceeded(
+          { dimension: RetentionLimit, available: 0L, .. },
+        ),
+      ),
     )
     assert_true(publication.snapshot is None)
     assert_eq(publication.completed_snapshots.length(), 0)
