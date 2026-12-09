@@ -5,7 +5,7 @@ import {localSqliteCombinedFormat, localSqliteFormat} from './local-sqlite-forma
 import {assertLocalSqliteCatalog, assertLocalSqliteStoreProfile, captureLocalSqliteStoreFormat,
   localSqliteFormatErrorCode, type LocalSqliteStoreFormatSelection} from './local-sqlite-format-inspection.mjs';
 import {prepareLocalSqliteRecordRows, type LocalSqliteConnection} from './local-sqlite-record-rows.mjs';
-import {bindPublicationPhysicalObjects, readPublicationPhysicalHeader} from './publication-physical-objects.mjs';
+import {bindPublicationPhysicalObjects, publicationPhysicalRecoveryRequired} from './publication-physical-objects.mjs';
 import {cidPattern, fail} from './publication-store-io.mjs';
 
 export const localSqliteReadStampSql = 'PRAGMA main.data_version';
@@ -82,30 +82,41 @@ export function bindLocalSqliteStore(
   const mark = (raw: number): LocalSqliteReadStamp => Object.freeze({...original!.identity, dataVersionRaw: raw});
   let physicalObjects: ReturnType<typeof bindPublicationPhysicalObjects> | undefined;
   function bindPhysicalObjects(maxEntries: number, maxWireBytes: number) {
-    if (physicalObjects !== undefined) fail('DeliveryAttemptIndexBusy');
+    if (physicalObjects !== undefined || original === undefined) fail('DeliveryAttemptIndexBusy');
     const prepare = <Row extends object>(sql: string) => {
       const statement = database.prepare(sql);
       return {get: (...args: Parameters<typeof statement.get>) => statement.get(...args) as Row | undefined,
         run: (...args: Parameters<typeof statement.run>) => statement.run(...args),
         all: (...args: Parameters<typeof statement.all>) => statement.all(...args) as readonly Row[]};
     };
-    const recovering = run(false, false, () => readPublicationPhysicalHeader(sql => database.prepare(sql), fail) === 1);
-    let unknown = false, usable = true;
+    const recovering = run(false, false, () => publicationPhysicalRecoveryRequired(sql => database.prepare(sql), fail));
+    let unknown = false, usable = true, writing = false;
+    const mutating = () => writing || database.isTransaction !== false;
     const retryOriginal = () => {
-      if (!usable) fail('DeliveryAttemptIndexCleanupPending');
+      original.assertCurrent();
+      if (!usable || mutating()) fail('DeliveryAttemptIndexCleanupPending');
     };
     const requireOpen = () => {
-      retryOriginal();
+      original.assertCurrent();
+      if (physicalObjects?.sealing) fail('DeliveryAttemptIndexCleanupPending');
+      if (mutating()) fail('DeliveryAttemptIndexBusy');
       if (unknown) fail('DeliveryAttemptIndexCommitOutcomeUnknown');
+      if (!usable) fail('DeliveryAttemptIndexCleanupPending');
     };
     physicalObjects = bindPublicationPhysicalObjects({
       prepare, exec: sql => database.exec(sql), recovering, maxEntries, maxWireBytes, fail,
       cid: (value): value is string => typeof value === 'string' && cidPattern.test(value),
       transactions: {
-        run: body => run(true, false, body, undefined, (_cause, connectionUsable) => {
-          unknown = true;
-          usable = connectionUsable;
-        }),
+        run(body) {
+          if (writing) fail('DeliveryAttemptIndexCleanupPending');
+          writing = true;
+          try {
+            return run(true, false, body, undefined, (_cause, connectionUsable) => {
+              unknown = true;
+              usable = connectionUsable;
+            });
+          } finally { writing = false; }
+        },
         requireOpen, requireComplete: requireOpen, retryOriginal,
         settleUnknown() { unknown = false; },
         get unknown() { return unknown; },

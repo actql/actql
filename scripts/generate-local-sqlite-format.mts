@@ -21,6 +21,8 @@ type LocalFormat = {
     applicationId: number;
     resultRecordNamespace: string;
     pendingContentIndex: CatalogEntry;
+    physicalObjectRecovery: Readonly<{pragma: 'user_version'; sealed: 0; unsealed: 1;
+      owner: 'node-keyed-raw'; nativeOpen: 'preserve'}>;
     physicalObjectTables: Readonly<Record<'physical_objects' | 'physical_object_preparations' | 'physical_object_usage', string>>;
   }>;
   readonly publicationStore: Readonly<{
@@ -238,6 +240,11 @@ const combinedAdditions = [...combinedIndexes, ...Object.values(physicalObjectCa
 const combinedCatalog = [...entries, ...combinedAdditions];
 const combinedReadCatalog = readCatalog(combinedCatalog);
 const seedPhysicalObjectUsage = 'INSERT INTO physical_object_usage VALUES(1,1,0,0,1)';
+const {pragma: recoveryPragma, sealed, unsealed, owner, nativeOpen} = definition.combinedStore.physicalObjectRecovery;
+const physicalObjectRecovery = {
+  read: `PRAGMA ${recoveryPragma}`, sealed, unsealed, owner, nativeOpen,
+  seal: `PRAGMA ${recoveryPragma}=${sealed}`, begin: `PRAGMA ${recoveryPragma}=${unsealed}`,
+};
 const readPendingContent = `SELECT record_key, CASE WHEN length(body) <= ? THEN body END AS body FROM main.${pendingContentIndex.table} ` +
   `INDEXED BY ${pendingContentIndex.name} WHERE ${pendingContent} AND record_key >= ? ORDER BY record_key LIMIT 1`;
 const {journalMode, lockingMode, synchronous} = connectionProfile;
@@ -284,6 +291,7 @@ generated('adapters/store-local/local-sqlite-format.generated.mts',
   ', ...Object.values(localSqlitePhysicalObjectCatalog)],\n' +
   `  readCatalog: ${quoted(combinedReadCatalog)},\n` +
   `  seedPhysicalObjectUsage: ${quoted(seedPhysicalObjectUsage)},\n` +
+  `  physicalObjectRecovery: ${JSON.stringify(physicalObjectRecovery)},\n` +
   `  readPendingContent: ${quoted(readPendingContent)},\n` +
   '  readEvidenceForScope: localSqlitePublicationFormat.readEvidenceForScope,\n' +
   '} as const;\n');
@@ -319,6 +327,7 @@ generated('src/platform_native/sqlite/local_sqlite_format_generated.h',
   `#define ACTQL_LOCAL_SQLITE_COMBINED_CATALOG_COUNT ${combinedCatalog.length}\n` +
   `#define ACTQL_LOCAL_SQLITE_COMBINED_READ_CATALOG ${quoted(combinedReadCatalog)}\n` +
   `#define ACTQL_LOCAL_SQLITE_SEED_PHYSICAL_OBJECT_USAGE ${quoted(seedPhysicalObjectUsage)}\n` +
+  `/* ${recoveryPragma} ${sealed}/${unsealed} records ${owner} quota custody. Native open must ${nativeOpen} it. */\n` +
   '#define ACTQL_LOCAL_SQLITE_COMBINED_CATALOG_ENTRIES \\\n' +
   '  ACTQL_LOCAL_SQLITE_JOURNAL_CATALOG_ENTRIES \\\n' +
   cRows(combinedAdditions).replaceAll('\n', ' \\\n') + '\n' +

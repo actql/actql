@@ -194,7 +194,7 @@ export async function openDeliveryAttemptIndex(path: string, {
     const transaction = createSqliteTransaction({exec,
       get isTransaction() { return Reflect.apply(transactionState!,database,[]); }},
     'DeliveryAttemptIndex');
-    const {state, selected, readResultRecovery, resultRecovery: initialResultRecovery, physicalHeader} =
+    const {state, selected, readResultRecovery, resultRecovery: initialResultRecovery, physicalRecoveryRequired} =
       admitDeliveryIndexSchema(initialize, initializeEmpty, maxEntries, prepare, exec, transaction, fail);
     let resultRecovery = initialResultRecovery;
     let complete = selected.complete === 1;
@@ -346,7 +346,7 @@ export async function openDeliveryAttemptIndex(path: string, {
       if (!complete) fail('DeliveryAttemptIndexUnavailable');
     };
     const physical = bindPublicationPhysicalObjects({
-      prepare, exec, recovering: physicalHeader === 1, maxEntries, maxWireBytes, fail, cid,
+      prepare, exec, recovering: physicalRecoveryRequired, maxEntries, maxWireBytes, fail, cid,
       transactions: {
         run, requireOpen, requireComplete,
         retryOriginal() {

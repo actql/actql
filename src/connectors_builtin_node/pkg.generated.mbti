@@ -379,6 +379,8 @@ pub fn client_new_node_journal_point_selection() -> @run_publication_host.Client
 
 pub fn client_node_attach_run(NodeAttachInput, () -> @js_async.Promise[NodeAttachScope], () -> NodeAttachOriginal, (NodeAttachDefinition) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[NodeAttachOutcome]
 
+pub fn client_node_check_keyed_run_journal_write(@run_publication_host.ClientKeyedRunJournalWrite, Bytes, Int64, Int64, Int64, Int64) -> NodeKeyedJournalUsage
+
 pub fn client_node_effect_checkpoint_review_matches(@run_publication.RunEvidenceValue, String?, String, FixedArray[String], String?) -> Bool
 
 pub fn client_node_installed_host_profile(Bool, String, String, Bool) -> String
@@ -392,6 +394,10 @@ pub fn client_node_local_publication_store_matches_run(@run_publication_host.Cli
 pub fn client_node_lookup_control_operation(String, () -> Bool, NodeControlHistoryRead, (Int32) -> Unit, (Int64) -> Unit, Int32, Int32, Int32, Int32) -> Result[String, String]
 
 pub fn client_node_owner_observation_control() -> NodeOwnerObservationControl
+
+pub fn client_node_prepare_keyed_run_journal_activation(@run_publication_host.ClientKeyedNativeActivation, @run_publication_host.ClientCompiledRun, Int32) -> Result[NodeKeyedJournalWrite, @run_publication_host.ClientKeyedRequestIssue]
+
+pub fn client_node_prepare_keyed_run_journal_page(@run_publication_host.ClientKeyedNativeCapturedPage, @run_publication_host.ClientKeyedRequest, @run_publication_host.ClientKeyedRunJournalWrite, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, Int32) -> Result[NodeKeyedJournalWrite, @run_publication_host.ClientKeyedRequestIssue]
 
 pub fn client_node_project_debug_resume_reply(String, Double, () -> NodeLocalDebugResumeDispatch, () -> Unit, () -> NodeLocalDebugResumeReply, (NodeLocalDebugResumeReply) -> NodeLocalDebugResumeDelivery, Int32, Int32, Int32) -> NodeLocalDebugResumeDelivery
 
@@ -8477,6 +8483,10 @@ type NodeControlHistoryRead
 
 #external
 pub type NodeCredentialHttpOutcome
+
+type NodeKeyedJournalUsage
+
+type NodeKeyedJournalWrite
 
 type NodeLocalDebugResumeDelivery
 

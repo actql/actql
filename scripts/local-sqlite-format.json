@@ -9,6 +9,13 @@
   "combinedStore": {
     "applicationId": 1095846995,
     "resultRecordNamespace": "committed_result",
+    "physicalObjectRecovery": {
+      "pragma": "user_version",
+      "sealed": 0,
+      "unsealed": 1,
+      "owner": "node-keyed-raw",
+      "nativeOpen": "preserve"
+    },
     "physicalObjectTables": {
       "physical_objects": "CREATE TABLE physical_objects (\n  cid TEXT PRIMARY KEY, byte_count INTEGER NOT NULL CHECK(byte_count>=0),\n  device TEXT NOT NULL, inode TEXT NOT NULL\n) WITHOUT ROWID",
       "physical_object_preparations": "CREATE TABLE physical_object_preparations (\n  cid TEXT NOT NULL, byte_count INTEGER NOT NULL CHECK(byte_count>=0),\n  device TEXT NOT NULL, inode TEXT NOT NULL, semantic_cid TEXT,\n  PRIMARY KEY(cid,device,inode)\n) WITHOUT ROWID",

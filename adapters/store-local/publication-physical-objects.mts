@@ -1,5 +1,6 @@
 import type {SQLInputValue, SQLOutputValue} from 'node:sqlite';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
+import {localSqliteCombinedFormat} from './local-sqlite-format.generated.mjs';
 
 type SqlRow = Record<string, SQLOutputValue>;
 type UncheckedRow = Readonly<Record<string, unknown>>;
@@ -15,11 +16,13 @@ type CoverageState = Readonly<{complete: 0 | 1; ack_revision: number}>;
 type Fail = (code: string, cause?: unknown) => never;
 type IsCid = (value: unknown) => value is string;
 
-export function readPublicationPhysicalHeader(prepare: (sql: string) => Pick<BoundStatement, 'get'>, reject: Fail) {
+const recovery = localSqliteCombinedFormat.physicalObjectRecovery;
+
+export function publicationPhysicalRecoveryRequired(prepare: (sql: string) => Pick<BoundStatement, 'get'>, reject: Fail) {
   const fail: Fail = reject;
-  const marker = prepare('PRAGMA user_version').get()?.user_version;
-  if (marker !== 0 && marker !== 1) fail('DeliveryAttemptIndexUnavailable');
-  return marker;
+  const marker = prepare(recovery.read).get()?.user_version;
+  if (marker !== recovery.sealed && marker !== recovery.unsealed) fail('DeliveryAttemptIndexUnavailable');
+  return marker === recovery.unsealed;
 }
 type PhysicalTransactions = Readonly<{
   run<Result extends SynchronousRuntimeData>(body: () => Result): Result;
@@ -184,7 +187,7 @@ export function bindPublicationPhysicalObjects({
         }
         if(prepare(`UPDATE physical_object_usage SET objects=?,bytes=?,ack_revision=ack_revision+1 WHERE id=1 AND complete=1`)
           .run(original.objects,original.bytes).changes!==1)fail('DeliveryAttemptIndexUnavailable');
-        exec('PRAGMA user_version=0');
+        exec(recovery.seal);
       });
       physicalLifetime.sealed=true;uncertainPhysicalSeal=false;settleUnknown();
     }catch(error){if((error as TransactionObservation)?.outcome==='unknown')uncertainPhysicalSeal=true;throw error;}
@@ -327,7 +330,7 @@ export function bindPublicationPhysicalObjects({
           for(const row of originals)insertPhysicalObject.run(row.cid,row.byte_count,row.device,row.inode);
           if(prepare(`UPDATE physical_object_usage SET objects=?,bytes=?,ack_revision=ack_revision+1 WHERE id=1 AND complete=1`)
             .run(originals.length,bytes).changes!==1)fail('DeliveryAttemptIndexUnavailable');
-          exec('PRAGMA user_version=0');
+          exec(recovery.seal);
         });
         physicalRecoveryRequired=false;return physicalState();
       },
@@ -341,7 +344,7 @@ export function bindPublicationPhysicalObjects({
           const row=preparationOriginal(value);
           return [preparationKey(row),Object.freeze({...row,durable:true})];
         }));
-        run(()=>exec('PRAGMA user_version=1'));
+        run(()=>exec(recovery.begin));
         physicalLifetime={base,objects:base.objects,bytes:base.bytes,changes:new Map(),preparations,retiring:new Map(),sealing:false,sealed:false};
       },
       retainPhysicalRemoval(value: UncheckedRow) {

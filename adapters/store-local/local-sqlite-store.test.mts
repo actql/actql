@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import fs, {copyFileSync, lstatSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync} from 'node:fs';
 import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir} from 'node:os';
@@ -12,6 +13,8 @@ import {boundJournalDatabaseExtent, boundedJournalWalFrames, createJournalPrimar
 import {localSqliteCombinedFormat, localSqliteFormat as format, localSqlitePhysicalObjectCatalog}
   from './local-sqlite-format.generated.mjs';
 import {bindLocalSqliteStore, localSqliteReadStampSql} from './local-sqlite-store.mjs';
+import {bindCombinedKeyedRawPublication} from './combined-keyed-raw-publication.mjs';
+import {preparePrivatePublicationHolding} from '../host-common/private-publication-holding.mjs';
 
 type Rows = ReturnType<typeof bindLocalSqliteRecordRows>;
 const target = {namespace: 'client_test', key: 'issued'};
@@ -690,6 +693,7 @@ test('the selected primary bootstraps and reopens Run and Publication rows in on
   const physical = first.bindPhysicalObjects!(2, 4096);
   assert.deepEqual(physical.rows.physicalObjectUsage(), {id: 1, complete: 1, objects: 0, bytes: 0, ack_revision: 1});
   assert.equal(physical.rows.physicalObjectRecoveryRequired(), false);
+  first.write(() => assert.throws(() => physical.rows.physicalObjectUsage(), {code: 'DeliveryAttemptIndexBusy'}));
   const content = {cid: 'sha256:' + '1'.repeat(64), byte_count: 256, device: '1', inode: '2'};
   const descriptor = {cid: 'sha256:' + '2'.repeat(64), byte_count: 192, device: '1', inode: '3'};
   const expected = Uint8Array.of(24);
@@ -714,6 +718,7 @@ test('the selected primary bootstraps and reopens Run and Publication rows in on
   assert.deepEqual([installed.objects, installed.bytes], [2, 448]);
   // Close the same connection before its physical lifetime seals, as on interruption.
   original.close();
+  assert.throws(() => physical.rows.physicalObjectUsage(), {code: 'LocalSqlitePhysicalConnectionUnavailable'});
   const bytes = readFileSync(path);
   const inspection = {maxSourceBytes: maxDatabaseBytes, validateSource() {
     const selected = lstatSync(path, {bigint: true});
@@ -738,6 +743,7 @@ test('the selected primary bootstraps and reopens Run and Publication rows in on
   recovered.rows.beginPhysicalObjectLifetime();
   recovered.rows.finishPhysicalPreparations([content, descriptor]);
   recovered.seal();
+  assert.throws(() => recovered.rows.physicalObjectUsage(), {code: 'DeliveryAttemptIndexCleanupPending'});
   assert.equal(cold.physicalOriginal!.database.prepare('PRAGMA user_version').get()?.user_version, 0);
   saved.readStamped((rows, stamp) => {
     assert.notEqual(stamp.connection, predecessor.connection);
@@ -748,6 +754,52 @@ test('the selected primary bootstraps and reopens Run and Publication rows in on
   const usage = saved.write(rows => rows.readPublicationEvidenceUsage(logicalScope, {rows: 2n, bodyBytes: 1024n}));
   assert.deepEqual(usage, {rows: 1n, bodyBytes: BigInt(evidenceBody.byteLength)});
   assert.equal(cold.close(), undefined);
+});
+
+test('keyed Raw commits and recovers the same two encrypted objects on the combined Store', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'actql-combined-keyed-raw-'));
+  const path = join(directory, 'client-requests.sqlite3');
+  const current = () => undefined;
+  const first = createJournalPrimaryConnection(path, current);
+  const cold = createJournalPrimaryConnection(path, current);
+  t.after(() => { cold.close(); first.close(); rmSync(directory, {recursive: true}); });
+  const file = first.selectFreshFile();
+  const options = () => ({file, maxDatabaseBytes: 1024 * 1024,
+    limits: {maxPreparedStatements: 60, maxSqlBytes: 4096, maxTotalSqlBytes: 24000},
+    executionLimits: {maxParameters: 7, maxParameterBytes: 4096, maxResultRows: 15},
+    walFrames: boundedJournalWalFrames(100000, lstatSync(path).size, 1024 * 1024)!});
+  const admitted = first.openStore({...options(), selection: {role: 'combined', kind: 'fresh', profile, seed: seedUsage}});
+  const digest = (data: string | Uint8Array) => `sha256:${createHash('sha256').update(data).digest('hex')}`;
+  const maximum = {maxObjects: 2, maxObjectBytes: 4096, capacityBytes: 8192};
+  const publication = join(directory, 'publication');
+  const configuration = () => ({...maximum, directory: publication, storeAuthorityCid: digest('original authority'),
+    privateEvidenceKey: Buffer.alloc(32, 42)});
+  const raw = bindCombinedKeyedRawPublication(configuration(), admitted.bindPhysicalObjects!(2, 4096), current);
+  const bytes = Buffer.from('original raw payload');
+  const binding = {wire: '{"original":"descriptor"}',
+    semanticCid: digest('original semantic reference'), holdingCid: digest('original physical holding'),
+    contentCid: digest(bytes), byteCount: bytes.byteLength};
+  const holding = await preparePrivatePublicationHolding(raw, {...binding, name: 'lookup_raw_response'}, bytes).commit();
+  assert.equal(holding.objects.length, 2);
+  for (const original of holding.objects) {
+    const envelope = readFileSync(join(publication, 'objects', original.cid.slice(7)), 'utf8');
+    assert.equal(JSON.parse(envelope).version, 'actql-private-publication-evidence/0.1');
+    assert.equal(envelope.includes(bytes.toString()), false);
+    assert.equal(digest(envelope), original.cid);
+  }
+  // Simulate a process interruption between the holding ACK and quota seal.
+  first.close();
+  const restored = cold.openStore({...options(), inspection: {maxSourceBytes: 1024 * 1024, validateSource: () => true},
+    selection: {role: 'combined', kind: 'existing', profile}});
+  const index = restored.bindPhysicalObjects!(2, 4096);
+  assert.equal(index.rows.physicalObjectRecoveryRequired(), true);
+  const reopened = bindCombinedKeyedRawPublication(configuration(), index, current);
+  assert.deepEqual((await reopened.confirmLookupRawEvidence(binding))?.record, holding);
+  assert.equal(index.rows.physicalObjectUsage().objects, 2);
+  await assert.rejects(reopened.prepareLookupRawEvidence({...binding, semanticCid: digest('another reference')}, bytes),
+    {code: 'PublicationStoreObjectLimit'});
+  assert.equal(readdirSync(publication).some(name => name.endsWith('.sqlite3')), false);
+  assert.equal(await reopened.close(), true);
 });
 
 const epochKey = {namespace: 'client_submission_epoch', key: 'authority'};

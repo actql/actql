@@ -166,6 +166,8 @@ static int actql_initialize_local_catalog(actql_native_sqlite_database *database
 static int actql_read_local_catalog(actql_native_sqlite_database *database,
     const actql_local_catalog_profile *profile) {
   actql_clear_result(database);
+  /* The combined store's user_version belongs to Node's keyed Raw quota.
+   * Native neither consumes those objects nor acknowledges their recovery. */
   int code = actql_pragma_text_result(database, "PRAGMA main.application_id", profile->application_id);
   if (code == SQLITE_OK) code = actql_observe_local_catalog(database, profile, false);
   if (code == SQLITE_OK) code = actql_local_journal_store_usage(database, false);

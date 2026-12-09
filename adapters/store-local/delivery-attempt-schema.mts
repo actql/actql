@@ -1,7 +1,7 @@
 import type {SQLInputValue, SQLOutputValue} from 'node:sqlite';
 import type {createSqliteTransaction} from '../host-common/sqlite-transaction.mjs';
 import {localSqlitePhysicalObjectCatalog} from './local-sqlite-format.generated.mjs';
-import {readPublicationPhysicalHeader} from './publication-physical-objects.mjs';
+import {publicationPhysicalRecoveryRequired} from './publication-physical-objects.mjs';
 
 type SqlRow = Record<string, SQLOutputValue>;
 type Prepare = (sql: string) => Readonly<{
@@ -227,6 +227,6 @@ export function admitDeliveryIndexSchema(
   // derived physical-quota cleanliness, not a Run/Account or file ACK.
   if (prepare("SELECT sql FROM sqlite_schema WHERE type='table' AND name='physical_object_preparations'")
     .get()?.sql !== physicalPreparationsTable) fail('DeliveryAttemptIndexUnavailable');
-  const physicalHeader = readPublicationPhysicalHeader(prepare, fail);
-  return {state, selected, readResultRecovery, resultRecovery, physicalHeader};
+  const physicalRecoveryRequired = publicationPhysicalRecoveryRequired(prepare, fail);
+  return {state, selected, readResultRecovery, resultRecovery, physicalRecoveryRequired};
 }

@@ -22,6 +22,22 @@ export const fail: (code: string, cause?: unknown) => never = (code, cause) => {
   throw new PublicationStoreError(code, cause);
 };
 export const cidPattern = /^sha256:([0-9a-f]{64})$/u;
+export const cidHex = (value: unknown) => {
+  const match = typeof value === 'string' ? cidPattern.exec(value) : null;
+  if (!match) fail('InvalidPublicationObjectCid');
+  return match[1];
+};
+// Keep this comparison workspace synchronous and dedicated: a short wire
+// must not borrow an unrelated Buffer pool backing across the Store phase.
+// Compare encoded bytes, not decoded replacement text or normalized strings.
+export const exactUtf8WireMatches = (bytes: Buffer, wire: string) => {
+  const length = Buffer.byteLength(wire, 'utf8');
+  if (bytes.byteLength !== length) return false;
+  const expected = Buffer.allocUnsafeSlow(length);
+  expected.write(wire, 0, length, 'utf8');
+  return bytes.equals(expected);
+};
+
 export const quantity = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 
 export const exactKeys = <Key extends string>(value: unknown, keys: readonly Key[]):
