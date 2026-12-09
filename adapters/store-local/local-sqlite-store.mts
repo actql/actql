@@ -5,6 +5,8 @@ import {localSqliteCombinedFormat, localSqliteFormat} from './local-sqlite-forma
 import {assertLocalSqliteCatalog, assertLocalSqliteStoreProfile, captureLocalSqliteStoreFormat,
   localSqliteFormatErrorCode, type LocalSqliteStoreFormatSelection} from './local-sqlite-format-inspection.mjs';
 import {prepareLocalSqliteRecordRows, type LocalSqliteConnection} from './local-sqlite-record-rows.mjs';
+import {bindPublicationPhysicalObjects, readPublicationPhysicalHeader} from './publication-physical-objects.mjs';
+import {cidPattern, fail} from './publication-store-io.mjs';
 
 export const localSqliteReadStampSql = 'PRAGMA main.data_version';
 export type LocalSqliteFileIdentity = Readonly<{device: bigint; inode: bigint}>;
@@ -78,8 +80,43 @@ export function bindLocalSqliteStore(
       return prepare();
     });
   const mark = (raw: number): LocalSqliteReadStamp => Object.freeze({...original!.identity, dataVersionRaw: raw});
+  let physicalObjects: ReturnType<typeof bindPublicationPhysicalObjects> | undefined;
+  function bindPhysicalObjects(maxEntries: number, maxWireBytes: number) {
+    if (physicalObjects !== undefined) fail('DeliveryAttemptIndexBusy');
+    const prepare = <Row extends object>(sql: string) => {
+      const statement = database.prepare(sql);
+      return {get: (...args: Parameters<typeof statement.get>) => statement.get(...args) as Row | undefined,
+        run: (...args: Parameters<typeof statement.run>) => statement.run(...args),
+        all: (...args: Parameters<typeof statement.all>) => statement.all(...args) as readonly Row[]};
+    };
+    const recovering = run(false, false, () => readPublicationPhysicalHeader(sql => database.prepare(sql), fail) === 1);
+    let unknown = false, usable = true;
+    const retryOriginal = () => {
+      if (!usable) fail('DeliveryAttemptIndexCleanupPending');
+    };
+    const requireOpen = () => {
+      retryOriginal();
+      if (unknown) fail('DeliveryAttemptIndexCommitOutcomeUnknown');
+    };
+    physicalObjects = bindPublicationPhysicalObjects({
+      prepare, exec: sql => database.exec(sql), recovering, maxEntries, maxWireBytes, fail,
+      cid: (value): value is string => typeof value === 'string' && cidPattern.test(value),
+      transactions: {
+        run: body => run(true, false, body, undefined, (_cause, connectionUsable) => {
+          unknown = true;
+          usable = connectionUsable;
+        }),
+        requireOpen, requireComplete: requireOpen, retryOriginal,
+        settleUnknown() { unknown = false; },
+        get unknown() { return unknown; },
+        get connectionUsable() { return usable; },
+      },
+    });
+    return physicalObjects;
+  }
   return Object.freeze({
     physicalIdentity: original?.identity,
+    bindPhysicalObjects: role === 'combined' ? bindPhysicalObjects : undefined,
     bindUnstampedWrite: scope.bindUnstampedWrite,
     readStamped: <Result extends SynchronousRuntimeData>(
       body: (rows: ReadRows, stamp: LocalSqliteReadStamp) => Result,

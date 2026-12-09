@@ -681,14 +681,17 @@ test('the selected primary bootstraps and reopens Run and Publication rows in on
     for (const {name, ddl} of Object.values(localSqlitePhysicalObjectCatalog)) {
       assert.equal(physicalTable.get(name)?.sql, ddl);
     }
-    const usage = selected.prepare('SELECT * FROM main.physical_object_usage WHERE id=1').get();
-    assert.deepEqual({...usage}, {id: 1, complete: 1, objects: 0, bytes: 0, ack_revision: 1});
   };
   const role = 'combined';
   const first = original.openStore({...options(), selection: {role, kind: 'fresh', profile, seed(rows) {
     admitModes(original);
     seedUsage(rows);
   }}});
+  const physical = first.bindPhysicalObjects!(2, 4096);
+  assert.deepEqual(physical.rows.physicalObjectUsage(), {id: 1, complete: 1, objects: 0, bytes: 0, ack_revision: 1});
+  assert.equal(physical.rows.physicalObjectRecoveryRequired(), false);
+  const content = {cid: 'sha256:' + '1'.repeat(64), byte_count: 256, device: '1', inode: '2'};
+  const descriptor = {cid: 'sha256:' + '2'.repeat(64), byte_count: 192, device: '1', inode: '3'};
   const expected = Uint8Array.of(24);
   const publicationHead = {namespace: 'public_index', key: 'head'};
   const evidence = {namespace: 'client_local_read_evidence', key: 'evidence'};
@@ -703,6 +706,13 @@ test('the selected primary bootstraps and reopens Run and Publication rows in on
     assert.equal(rows.insert(evidence, evidenceBody), 0n);
     return stamp;
   });
+  physical.rows.beginPhysicalObjectLifetime();
+  physical.rows.stagePhysicalObjects([content, descriptor], {durable: true});
+  assert.throws(() => physical.rows.stagePhysicalObjects([{...descriptor, cid: 'sha256:' + '3'.repeat(64)}]),
+    {code: 'DeliveryAttemptIndexLimit'});
+  const installed = physical.rows.recordPhysicalObjects([content, descriptor], {retainPreparations: true});
+  assert.deepEqual([installed.objects, installed.bytes], [2, 448]);
+  // Close the same connection before its physical lifetime seals, as on interruption.
   original.close();
   const bytes = readFileSync(path);
   const inspection = {maxSourceBytes: maxDatabaseBytes, validateSource() {
@@ -720,6 +730,15 @@ test('the selected primary bootstraps and reopens Run and Publication rows in on
   assert.deepEqual(readFileSync(path), bytes);
   const saved = cold.openStore({...options(), inspection, selection: {role, kind: 'existing', profile}});
   admitModes(cold);
+  const recovered = saved.bindPhysicalObjects!(2, 4096);
+  assert.equal(recovered.rows.physicalObjectRecoveryRequired(), true);
+  const restored = recovered.rows.recoverPhysicalObjects([content, descriptor]);
+  assert.deepEqual([restored.objects, restored.bytes], [2, 448]);
+  assert.deepEqual(recovered.rows.pendingPhysicalObjects(), [content, descriptor]);
+  recovered.rows.beginPhysicalObjectLifetime();
+  recovered.rows.finishPhysicalPreparations([content, descriptor]);
+  recovered.seal();
+  assert.equal(cold.physicalOriginal!.database.prepare('PRAGMA user_version').get()?.user_version, 0);
   saved.readStamped((rows, stamp) => {
     assert.notEqual(stamp.connection, predecessor.connection);
     assert.deepEqual([stamp.device, stamp.inode], [device, inode]);
