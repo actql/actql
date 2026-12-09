@@ -1,4 +1,69 @@
 ///|
+test "Values keeps the original incremental execution request and selected limit visible" {
+  let prefix = "LocalOriginalValuesWorkUnavailable"
+  let issue : @local_host.NativeClientValuesWorkIssue = Execution(
+    Driver(ExecutionCapacityRefusal(ExecutionLimit, 1048L, 402L, 536870912L)),
+  )
+  assert_eq(
+    local_values_capacity_message(prefix, issue),
+    prefix +
+    ": execution_bytes limit (requested 1048 additional bytes, 402 bytes available, limit 536870912 bytes)",
+  )
+  assert_eq(local_values_capacity_message(prefix, Execution(Fenced)), prefix)
+}
+
+///|
+test "Native Result publication reports the original balance refusal through cleanup" {
+  let budget : @initial_resources.PublicationByteRefusal = {
+    dimension: RetentionLimit,
+    requested: 31L,
+    available: 30L,
+    limit: 100L,
+  }
+  let issue : @local_values.ClientClosedValuesPreparationIssue = PublicationCapacityExceeded(
+    budget,
+  )
+  let primary : @local_publication.NativeCapturedRunPublicationPrimaryIssue = Output(
+    0,
+    Preparation(issue),
+  )
+  let failure : @local_publication.NativeCapturedRunPublicationPreparationIssue = PrepareCleanup(
+    primary,
+    [{ result: 0, issue: Closed, }],
+  )
+  let prefix = "LocalResultPublicationNotReady"
+  let expected = prefix +
+    ": retained_bytes limit (requested 31 additional bytes, 30 bytes available, limit 100 bytes)"
+  assert_eq(
+    local_values_publication_failure_message(Preparation(issue)),
+    expected,
+  )
+  assert_eq(
+    local_values_publication_failure_message(Publication(failure)),
+    expected,
+  )
+  assert_eq(
+    local_file_result_publication_failure_message(Work(Preparation(issue))),
+    expected,
+  )
+  assert_eq(
+    local_file_result_publication_failure_message(CapturedPublication(failure)),
+    expected,
+  )
+  assert_eq(
+    local_captured_publication_failure_message(prefix, failure),
+    expected,
+  )
+  assert_eq(local_values_publication_failure_message(BindingMismatch), prefix)
+  assert_eq(
+    local_values_publication_failure_message(
+      Preparation(Capacity(Resource(RetentionLimit))),
+    ),
+    prefix,
+  )
+}
+
+///|
 test "Values command projects only the original typed row execution limit" {
   local_command_diagnostic_reset()
   local_values_command_diagnostic(
