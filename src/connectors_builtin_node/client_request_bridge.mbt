@@ -38,6 +38,40 @@ pub fn client_request_caller_id(
 }
 
 ///|
+#export_name("clientNodeObservationRequestId")
+pub fn client_node_observation_request_id(
+  wire : String,
+  authority_scope_cid : String,
+) -> String? {
+  guard @publication_host.admit_client_request_identity_record_wire(wire)
+    is Ok(request) &&
+    @publication_host.client_request_authority_scope_cid(request) ==
+    authority_scope_cid else {
+    return None
+  }
+  Some(@publication_host.client_request_caller_id(request))
+}
+
+///|
+#export_name("clientNodeObservationRunId")
+pub fn client_node_observation_run_id(
+  wire : String,
+  definition_cid : String,
+  namespace_id : String,
+) -> String? {
+  guard @publication.admit_publication_contract(
+      "run_definition", wire, 65536, 8192, 64,
+    ) is Ok(definition) &&
+    @publication.publication_contract_identity(definition) == definition_cid &&
+    @publication.publication_contract_run_definition_scope(definition) ==
+    Some(namespace_id) &&
+    @publication.run_definition_run_id(definition) is Ok(run_id) else {
+    return None
+  }
+  Some(run_id)
+}
+
+///|
 #export_name("clientRequestScopeCid")
 pub fn client_request_scope_cid(
   value : @publication_host.ClientRequestIdentity,

@@ -66,7 +66,7 @@ export function bindLocalSqliteStore(
           database.prepare(format.readCatalog).get() !== undefined) formatMismatch();
       database.exec('PRAGMA main.application_id = ' + format.applicationId);
       for (const entry of format.catalog) database.exec(entry.ddl);
-      if (role === 'combined') database.exec(localSqliteCombinedFormat.seedPhysicalObjectUsage);
+      if (role === 'combined') database.exec(localSqliteCombinedFormat.seed);
       const prepareRows = prepare();
       if (selection.seed(prepareRows.write(loan)) !== undefined) {
         throw new TypeError('LocalSqliteStoreSeedMustBeSynchronous');

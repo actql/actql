@@ -469,8 +469,8 @@ async function configuredLocal(t: TestContext) {
     ],
   }), {mode: 0o600});
   await writeAccount('allow');
-  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {
-    directory, authorization: {accountConfig, siteKey},
+  const open = (observation?: ReturnType<typeof createHostObservationConnection>) => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {
+    directory, authorization: {accountConfig, siteKey}, observation,
   }});
   return {accountConfig, directory, open, writeAccount};
 }
@@ -1323,6 +1323,60 @@ test('actual Mock adopted Store cannot be recreated from surviving config or key
     await assert.rejects(stat(path), {code: 'ENOENT'});
     binding.evidenceKey.key.fill(0);
   } finally {await f.close();}
+});
+
+for (const configured of [false, true]) test(
+  `${configured ? 'ordinary configured Local' : 'ordinary actual Host'} uses the combined observation budget without fencing the Run on lost observation commit`, async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-host-observation-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const local = configured ? await configuredLocal(t) : undefined;
+  const state = local?.directory ?? join(directory, 'local');
+  const cwd = process.cwd();
+  const records: string[] = [];
+  const observation = createHostObservationConnection({include: ['run'],
+    deliver(record) {records.push(record.event);}});
+  const prepare = DatabaseSync.prototype.prepare, exec = DatabaseSync.prototype.exec;
+  let observer: DatabaseSync | undefined, lose = false, faults = 0, client;
+  t.mock.method(DatabaseSync.prototype, 'prepare', function (this: DatabaseSync, sql: string) {
+    if (sql === 'SELECT * FROM client_observation_format') observer = this;
+    return prepare.call(this, sql);
+  });
+  t.mock.method(DatabaseSync.prototype, 'exec', function (this: DatabaseSync, sql: string) {
+    const result = exec.call(this, sql);
+    if (lose && this === observer && sql === 'COMMIT') {
+      lose = false;
+      faults++;
+      throw new Error('lost observation commit acknowledgement');
+    }
+    return result;
+  });
+  try {
+    process.chdir(directory);
+    client = local === undefined
+      ? await connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: state, observation}})
+      : await local.open(observation);
+    assert.ok(observer);
+    const first = await client.startSource('SELECT 17 AS id |> RESULT answer;', {format: 'aql'});
+    assert.equal((await first.wait()).status, 'succeeded');
+    const database = new DatabaseSync(join(state, 'state', 'client.sqlite3'), {readOnly: true});
+    try {
+      const budget = database.prepare('SELECT records FROM client_observation_runs WHERE run_definition_cid = ?');
+      assert.ok(Number(budget.get(first.ref.runDefinitionCid)?.records) > 0);
+      lose = true;
+      const second = await client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+      assert.equal(faults, 1);
+      assert.ok(budget.get(second.ref.runDefinitionCid));
+      assert.equal((await second.wait()).status, 'succeeded');
+      assert.deepEqual(await second.result('answer').all(), [{id: 19}]);
+    } finally {database.close();}
+    await client.close();
+    assert.deepEqual((await readdir(state, {recursive: true})).filter(name => name.endsWith('.sqlite3')),
+      [join('state', 'client.sqlite3')]);
+    assert.ok(records.includes('definition_admitted'));
+    assert.ok(observation.status()!.budgetUnavailable > 0);
+  } finally {
+    try {await client?.close();} finally {process.chdir(cwd);}
+  }
 });
 
 test('ordinary actual Mock Host consumes the original Quickstart two-Source JOIN', async () => {

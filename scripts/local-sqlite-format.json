@@ -9,6 +9,23 @@
   "combinedStore": {
     "applicationId": 1095846995,
     "resultRecordNamespace": "committed_result",
+    "observation": {
+      "version": "actql-client-observation-custody/0.1",
+      "catalog": [
+        {
+          "kind": "table",
+          "name": "client_observation_format",
+          "table": "client_observation_format",
+          "ddl": "CREATE TABLE client_observation_format (\n        singleton INTEGER PRIMARY KEY CHECK (singleton = 1),\n        version TEXT NOT NULL\n      ) STRICT"
+        },
+        {
+          "kind": "table",
+          "name": "client_observation_runs",
+          "table": "client_observation_runs",
+          "ddl": "CREATE TABLE client_observation_runs (\n        namespace_id TEXT NOT NULL, authority_scope_cid TEXT NOT NULL,\n        run_definition_cid TEXT NOT NULL, caller_request_id TEXT NOT NULL,\n        scope TEXT NOT NULL, configuration_revision TEXT NOT NULL,\n        context_json TEXT, records INTEGER NOT NULL CHECK (records >= 0),\n        bytes INTEGER NOT NULL CHECK (bytes >= 0), owner_fact_key TEXT,\n        PRIMARY KEY (namespace_id, authority_scope_cid, run_definition_cid)\n      ) STRICT"
+        }
+      ]
+    },
     "physicalObjectRecovery": {
       "pragma": "user_version",
       "sealed": 0,

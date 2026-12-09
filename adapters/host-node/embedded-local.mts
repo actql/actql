@@ -2584,13 +2584,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const originalSourcePreparation = preparation.sourcePreparation();
   const configuredAccount = authorization?.accountConfig !== undefined || authorization?.accountConfiguration !== undefined
     ? authorization : undefined;
-  const useCanonicalResult = (mode === 'local' || configuredAccount !== undefined) &&
+  const useCanonicalResult = (mode === 'local' || configuredAccount !== undefined && observationConnection === undefined) &&
       originalSourcePreparation === undefined &&
       selectedSourcePaths.length === 0 && selectedEffectPaths.length === 0 &&
       effectInstallation === undefined && modelInstallation === undefined &&
       registerModelProviders === undefined &&
-      (authorization === undefined || configuredAccount !== undefined && !selectsInstalledCheckpointServices(configuredAccount)) &&
-      observationConnection === undefined;
+      (authorization === undefined || configuredAccount !== undefined && !selectsInstalledCheckpointServices(configuredAccount));
   const rootCreation = useCanonicalResult ? undefined : await preparation.admitRootFormat(root);
   const mockSourceInstallation = originalSourcePreparation !== undefined &&
     projectProfile?.originalsForRuntime(projectRuntime).selected === 'mock';
@@ -3616,7 +3615,18 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         return undefined;
       },
     });
-    const diagnostic = createDiagnosticObserver(authorization?.observe);
+    const observation = installHostObservation(observationConnection, {journal: local.journal,
+      runId: ref => ref.namespaceId === scope.namespaceId && ref.authorityScopeCid === scope.authorityScopeCid
+        ? local.journal.observationStorage().runId?.(ref) : undefined});
+    const delivery = createDiagnosticObserver(authorization?.observe);
+    const diagnostic = Object.assign((event: unknown, detail: unknown) => {
+      observation?.diagnostic(event as Parameters<NonNullable<typeof observation>['diagnostic']>[0],
+        detail as Parameters<NonNullable<typeof observation>['diagnostic']>[1]);
+      delivery(event, detail);
+    }, {close: delivery.close, status: delivery.status});
+    const withOperation = observation === undefined ? undefined :
+      (operation: Parameters<BootstrapPort['perform']>[0], run: () => Promise<unknown>) =>
+        observation.run(operation, undefined, run);
     const dispatch = installNodeValuesClientDispatchOwner({moon, control: control as DispatchInstallation['control'],
       store: local.publisher.view, storeAuthorityCid: authorityCid(), ...scope, now, hostConnection, beforeDispatch,
       observed: diagnostic,
@@ -3632,6 +3642,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     };
     const submit = installOrdinaryValuesRunSubmission({journal: local.journal, moon, control,
       publisher: local.publisher.view, publicationOwner: local.publisher.owner, namespaceId: scope.namespaceId,
+      observeAdmission: observation === undefined ? undefined : (ref, requestId) => {
+        observation.accepted({ref, inserted: true}, requestId);
+        observation.emit('run', 'definition_admitted', {ref, revision: 0});
+      },
       now, observePublication() {
         throw clientOperationError('ClientNodeValuesPublicationOriginalUnavailable');
       },
@@ -4099,7 +4113,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       observe: diagnostic,
     } satisfies HttpHost['hostOperations'];
     const lifespan = {
-      diagnostic,
+      diagnostic, observation,
       initialControl: preparation.initialControl, retireModelRuntime,
       async prepareShutdown() {
         await dispatch.drain();
@@ -4120,7 +4134,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       authenticate: () => { current(); return local.principal; },
       bindOwnedRequest: preparation.bindSourceRequest,
       maxRowBytes: resultReadLimits.maxRowWireBytes,
-    }]);
+    }], withOperation === undefined ? undefined : {withOperation});
     return Object.assign(host, lifespan, {
       port,
     });
