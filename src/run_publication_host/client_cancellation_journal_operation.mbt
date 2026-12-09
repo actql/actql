@@ -280,7 +280,8 @@ pub fn client_cancel_paused_effect(
 ] {
   let saved = plan.run
   guard plan.record.action == AcceptCancellation &&
-    saved.paused_effect is Some(checkpoint) else {
+    saved.cancellable_effect is Some(checkpoint) &&
+    checkpoint.state.status == @publication.WaitingCheckpoint else {
     return Ok(None)
   }
   let (row, run) = saved.run()

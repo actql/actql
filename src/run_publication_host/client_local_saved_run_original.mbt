@@ -8,7 +8,7 @@ struct ClientLocalSavedRunOriginal {
   run_policy_wire : String
   run_observation_wire : String
   checkpoint_status_original : @checkpoint.RunStateView?
-  paused_effect : ClientCheckpointJournalRecord?
+  cancellable_effect : ClientCheckpointJournalRecord?
   published_effect_preview : String?
   owner_required : ClientLocalSavedRunSupport?
 }
@@ -161,14 +161,21 @@ pub fn[E] inspect_client_local_saved_run_reference(
   } else {
     None
   }
-  let paused_effect = checkpoint.bind(value => {
+  let cancellable_effect = checkpoint.bind(value => {
     if companion &&
-      value.state.status == @publication.WaitingCheckpoint &&
       value.artifact.checkpoint.kind == @checkpoint.EffectSet &&
       value.effect_authorization is Some(_) &&
       value.resume_intent is None &&
       value.unknown_effects.is_empty() &&
-      value.effect_ledger.all(entry => entry.state is @effect.Prepared) {
+      value.effect_ledger.all(entry => entry.state is @effect.Prepared) &&
+      (
+        value.state.status == @publication.WaitingCheckpoint ||
+        (
+          value.state.status == @publication.Cancelled &&
+          value.resolution_cid is None &&
+          run.cancellation_requested()
+        )
+      ) {
       Some(value)
     } else {
       None
@@ -218,7 +225,7 @@ pub fn[E] inspect_client_local_saved_run_reference(
           run_policy_wire,
           run_observation_wire,
           checkpoint_status_original,
-          paused_effect,
+          cancellable_effect,
           published_effect_preview,
           owner_required,
         })
@@ -380,9 +387,7 @@ pub fn ClientLocalSavedRunOriginal::checkpoint_is_terminal(self : Self) -> Bool 
 
 ///|
 pub fn ClientLocalSavedRunOriginal::supports_cancellation(self : Self) -> Bool {
-  self.check_projection() is Ok(_) ||
-  self.paused_effect is Some(_) ||
-  self.checkpoint_status_original is Some({ status: Cancelled, .. })
+  self.check_projection() is Ok(_) || self.cancellable_effect is Some(_)
 }
 
 ///|
