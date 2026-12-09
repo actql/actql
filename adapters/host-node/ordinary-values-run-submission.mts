@@ -41,6 +41,7 @@ type Installation = Readonly<{
   publicationOwner: object;
   namespaceId: string;
   now(): string;
+  observeAdmission?(ref: Reference, requestId: string): void;
   prepare(submission: Submission, installedPolicy: InstalledPolicy): BoundPlan;
   authorizeStart(submission: Submission, run: AuthorizeStart): unknown;
   stopFacts(ref: Reference, failureObserved: boolean): ReturnType<StopFacts>;
@@ -109,6 +110,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       if (sourceFreePlanExecutionOwner(bound.plan)?.program !== originalProgram) throw unavailable();
       accepted = firstWrite(bound.plan, {...admission, compilation: bound.compilation});
     }
+    original.observeAdmission?.(ref, prepared.request.requestId);
     const publication = original.completePublication?.(submission, accepted, {current, fundBody});
     const valuesDispatch = bindNodeValuesDispatch(reserve, claim, {
       accepted, requested, facts: journal.facts, referenceWire, ref, current, selectPublicationBinding, fundBody, fundSubmission,

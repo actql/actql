@@ -21,6 +21,7 @@ type LocalFormat = {
     applicationId: number;
     resultRecordNamespace: string;
     pendingContentIndex: CatalogEntry;
+    observation: Readonly<{version: string; catalog: readonly CatalogEntry[]}>;
     physicalObjectRecovery: Readonly<{pragma: 'user_version'; sealed: 0; unsealed: 1;
       owner: 'node-keyed-raw'; nativeOpen: 'preserve'}>;
     physicalObjectTables: Readonly<Record<'physical_objects' | 'physical_object_preparations' | 'physical_object_usage', string>>;
@@ -236,10 +237,19 @@ const physicalObjectCatalog = Object.fromEntries(
     kind: 'table' as const, name, table: name, ddl,
   }]),
 );
-const combinedAdditions = [...combinedIndexes, ...Object.values(physicalObjectCatalog)];
+const observation = definition.combinedStore.observation;
+const observationSeed = `INSERT INTO client_observation_format VALUES (1, '${observation.version}')`;
+const combinedAdditions = [...combinedIndexes, ...Object.values(physicalObjectCatalog), ...observation.catalog];
+const observationRun = `FROM main.actql_records INDEXED BY actql_client_run_definition_unique ` +
+  `WHERE namespace = '${runDefinition.namespace}' AND ${runDefinition.expression} = ?1 ` +
+  `AND json_extract(json_extract(CAST(body AS TEXT),'$.run_definition'),'$.scope_id') = ?2`;
+const observationRunRequest = `SELECT CASE WHEN length(CAST(json_extract(CAST(body AS TEXT),'$.request') AS BLOB)) <= 4096 ` +
+  `THEN json_extract(CAST(body AS TEXT),'$.request') END AS request ${observationRun}`;
+const observationRunDefinition = `SELECT CASE WHEN length(CAST(json_extract(CAST(body AS TEXT),'$.run_definition') AS BLOB)) <= 65536 ` +
+  `THEN json_extract(CAST(body AS TEXT),'$.run_definition') END AS definition ${observationRun}`;
 const combinedCatalog = [...entries, ...combinedAdditions];
 const combinedReadCatalog = readCatalog(combinedCatalog);
-const seedPhysicalObjectUsage = 'INSERT INTO physical_object_usage VALUES(1,1,0,0,1)';
+const seedCombined = 'INSERT INTO physical_object_usage VALUES(1,1,0,0,1);' + observationSeed;
 const {pragma: recoveryPragma, sealed, unsealed, owner, nativeOpen} = definition.combinedStore.physicalObjectRecovery;
 const physicalObjectRecovery = {
   read: `PRAGMA ${recoveryPragma}`, sealed, unsealed, owner, nativeOpen,
@@ -284,13 +294,15 @@ generated('adapters/store-local/local-sqlite-format.generated.mts',
   JSON.stringify(storage, null, 2) + ' as const;\n\nexport const localSqlitePublicationFormat = ' +
   JSON.stringify(publication, null, 2) + ' as const;\n\n' +
   'export const localSqlitePhysicalObjectCatalog = ' + JSON.stringify(physicalObjectCatalog, null, 2) + ' as const;\n\n' +
+  'export const localSqliteObservationFormat = ' +
+  JSON.stringify({...observation, seed: observationSeed, readRunRequest: observationRunRequest, readRunDefinition: observationRunDefinition}, null, 2) + ' as const;\n\n' +
   'export const localSqliteCombinedFormat = {\n' +
   '  ...localSqliteFormat,\n' +
   `  applicationId: ${combinedId},\n` +
   '  catalog: [...localSqliteFormat.catalog, ' + combinedIndexes.map(entry => quoted(entry)).join(', ') +
-  ', ...Object.values(localSqlitePhysicalObjectCatalog)],\n' +
+  ', ...Object.values(localSqlitePhysicalObjectCatalog), ...localSqliteObservationFormat.catalog],\n' +
   `  readCatalog: ${quoted(combinedReadCatalog)},\n` +
-  `  seedPhysicalObjectUsage: ${quoted(seedPhysicalObjectUsage)},\n` +
+  `  seed: ${quoted(seedCombined)},\n` +
   `  physicalObjectRecovery: ${JSON.stringify(physicalObjectRecovery)},\n` +
   `  readPendingContent: ${quoted(readPendingContent)},\n` +
   '  readEvidenceForScope: localSqlitePublicationFormat.readEvidenceForScope,\n' +
@@ -326,7 +338,7 @@ generated('src/platform_native/sqlite/local_sqlite_format_generated.h',
   `#define ACTQL_LOCAL_SQLITE_COMBINED_APPLICATION_ID ${combinedId}\n` +
   `#define ACTQL_LOCAL_SQLITE_COMBINED_CATALOG_COUNT ${combinedCatalog.length}\n` +
   `#define ACTQL_LOCAL_SQLITE_COMBINED_READ_CATALOG ${quoted(combinedReadCatalog)}\n` +
-  `#define ACTQL_LOCAL_SQLITE_SEED_PHYSICAL_OBJECT_USAGE ${quoted(seedPhysicalObjectUsage)}\n` +
+  `#define ACTQL_LOCAL_SQLITE_SEED_COMBINED ${quoted(seedCombined)}\n` +
   `/* ${recoveryPragma} ${sealed}/${unsealed} records ${owner} quota custody. Native open must ${nativeOpen} it. */\n` +
   '#define ACTQL_LOCAL_SQLITE_COMBINED_CATALOG_ENTRIES \\\n' +
   '  ACTQL_LOCAL_SQLITE_JOURNAL_CATALOG_ENTRIES \\\n' +
