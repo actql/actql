@@ -212,12 +212,17 @@ test('analytic call bounds distinguish each frame from total memberships and gro
 
 test('Graph input preflight has Unit-scoped limit and enforced witness identities', () => {
   const corpus = read('../portability/corpus/unit-graph-input-proofs.json');
+  // The MoonBit Graph input vectors use the explicit relation ceiling.
+  const explicitPolicy = Object.fromEntries(policyContract.schema.required
+    .filter(key => key !== 'version').map(key => [key, vectors.host_policy_all_limits]));
+  const policyCid = cid({...explicitPolicy, max_relation_output_rows: vectors.host_policy_all_limits,
+    version: policyContract.schema.properties.version.const});
   for (const vector of corpus.cases) {
     const { input_name: name, measure } = vector;
     const host = {
-      dependencies: [vectors.expected_policy_cid], derivation: { op: 'source' },
+      dependencies: [policyCid], derivation: { op: 'source' },
       law_id: `actql.host.graph-input-${measure}`, role: 'host_ceiling',
-      source: { field: `max_graph_input_${measure}`, kind: 'host_policy', policy_cid: vectors.expected_policy_cid },
+      source: { field: `max_graph_input_${measure}`, kind: 'host_policy', policy_cid: policyCid },
       unit: measure, value: 1000, version: 'actql-bound-witness/0.1',
     };
     (host as typeof host & {witness_cid: string}).witness_cid = cid(host);
