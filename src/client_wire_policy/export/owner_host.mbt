@@ -8,8 +8,10 @@ extern "js" fn named_value(kind : String) -> WireValue = "kind => ({kind})"
 extern "js" fn wire_true(value : WireValue) -> Bool = "value => value === true"
 
 ///|
-extern "js" fn snapshot_projection(snapshot : WireValue, problem : WireValue) -> WireValue =
-  "(snapshot, snapshotProblem) => ({snapshot, snapshotProblem})"
+extern "js" fn snapshot_projection(
+  snapshot : WireValue,
+  problem : WireValue,
+) -> WireValue = "(snapshot, snapshotProblem) => ({snapshot, snapshotProblem})"
 
 ///|
 #export_name("projectOwnerSnapshot")
@@ -39,7 +41,12 @@ pub fn owner_disclosure(
   value : WireValue,
   cursor_keys : FixedArray[String],
   owner_key : (WireValue) -> String,
-  select : (FixedArray[String], FixedArray[Int32], FixedArray[String], FixedArray[String]) -> WireValue,
+  select : (
+    FixedArray[String],
+    FixedArray[Int32],
+    FixedArray[String],
+    FixedArray[String],
+  ) -> WireValue,
 ) -> WireValue {
   let kinds : Array[String] = []
   let dispositions : Array[Int32] = []
@@ -81,7 +88,10 @@ fn owner_wire_fields(value : WireValue, fields : FixedArray[String]) -> Bool {
 
 ///|
 #export_name("ownerHostKey")
-pub fn owner_host_key(value : WireValue, admit : (WireValue) -> String) -> String {
+pub fn owner_host_key(
+  value : WireValue,
+  admit : (WireValue) -> String,
+) -> String {
   let fields : FixedArray[String] = ["kind", "scopeCid", "streamCid"]
   if owner_wire_fields(value, fields) &&
     fields.iter().all(key => wire_is_text(wire_field(value, key))) {
@@ -93,7 +103,10 @@ pub fn owner_host_key(value : WireValue, admit : (WireValue) -> String) -> Strin
 
 ///|
 #export_name("validOwnerPosition")
-pub fn valid_owner_position(value : WireValue, admit : (WireValue) -> Bool) -> Bool {
+pub fn valid_owner_position(
+  value : WireValue,
+  admit : (WireValue) -> Bool,
+) -> Bool {
   owner_wire_fields(value, ["generation", "revision", "entryCid"]) &&
   wire_is_text(wire_field(value, "generation")) &&
   !wire_number(wire_field(value, "revision")).is_nan() &&
@@ -112,7 +125,10 @@ pub fn valid_owner_host_cursors(
   }
   guard wire_is_array(cursors) else { return false }
   let cursors = wire_array(cursors)
-  cursors.length() <= 5 && cursors.iter().all(cursor => {
+  cursors.length() <= 5 &&
+  cursors
+  .iter()
+  .all(cursor => {
     guard owner_wire_fields(cursor, ["owner", "value"]) &&
       owner_key(wire_field(cursor, "owner")) != "" else {
       return false
@@ -132,9 +148,9 @@ pub fn prepare_owner_sources(
   sources_valid : (FixedArray[String], FixedArray[String], FixedArray[String]) -> Bool,
 ) -> WireValue {
   guard wire_is_array(supplied) else { return missing_attachment() }
-  let sources = wire_array(supplied).map(source =>
-    capture(source, wire_string(wire_field(source, "kind")) == "problem"),
-  )
+  let sources = wire_array(supplied).map(source => {
+    capture(source, wire_string(wire_field(source, "kind")) == "problem")
+  })
   let kinds : Array[String] = []
   let keys : Array[String] = []
   let problems : Array[String] = []
@@ -149,8 +165,14 @@ pub fn prepare_owner_sources(
     } else {
       let history = wire_string(wire_field(source, "history"))
       guard wire_function(wire_field(source, "readSnapshot")) &&
-        (history == "not_provided" || (history == "formal" &&
-          wire_function(wire_field(source, "readPage")) && codec_available)) else {
+        (
+          history == "not_provided" ||
+          (
+            history == "formal" &&
+            wire_function(wire_field(source, "readPage")) &&
+            codec_available
+          )
+        ) else {
         return missing_attachment()
       }
       kinds.push("")
@@ -176,8 +198,11 @@ extern "js" fn owner_source_array(values : FixedArray[WireValue]) -> WireValue =
 extern "js" fn owner_null_value() -> WireValue = "() => null"
 
 ///|
-extern "js" fn history_plan(history : WireValue, read : Bool, after : WireValue) -> WireValue =
-  "(history, read, after) => ({history, read, after})"
+extern "js" fn history_plan(
+  history : WireValue,
+  read : Bool,
+  after : WireValue,
+) -> WireValue = "(history, read, after) => ({history, read, after})"
 
 ///|
 #export_name("planOwnerHistory")
@@ -187,7 +212,11 @@ pub fn plan_owner_history(
   decode : () -> WireValue,
 ) -> WireValue {
   if index == -2 {
-    return history_plan(named_value("cursor_mismatch"), false, owner_null_value())
+    return history_plan(
+      named_value("cursor_mismatch"),
+      false,
+      owner_null_value(),
+    )
   }
   if !formal {
     return history_plan(named_value("not_provided"), false, owner_null_value())
@@ -198,23 +227,31 @@ pub fn plan_owner_history(
   let cursor = decode()
   let kind = wire_string(wire_field(cursor, "kind"))
   if kind == "matched" {
-    history_plan(named_value("not_provided"), true, wire_field(cursor, "position"))
+    history_plan(
+      named_value("not_provided"),
+      true,
+      wire_field(cursor, "position"),
+    )
   } else {
     history_plan(named_value(kind), false, owner_null_value())
   }
 }
 
 ///|
-extern "js" fn owner_history_result(history : WireValue, head : WireValue) -> WireValue =
-  "(history, head) => ({history, head})"
+extern "js" fn owner_history_result(
+  history : WireValue,
+  head : WireValue,
+) -> WireValue = "(history, head) => ({history, head})"
 
 ///|
-extern "js" fn owner_history_page(entries : WireValue) -> WireValue =
-  "entries => ({kind: 'page', entries})"
+extern "js" fn owner_history_page(entries : WireValue) -> WireValue = "entries => ({kind: 'page', entries})"
 
 ///|
-extern "js" fn set_owner_cursor(page : WireValue, owner : WireValue, value : WireValue) -> Unit =
-  "(page, owner, value) => {page.cursor = {owner, value}}"
+extern "js" fn set_owner_cursor(
+  page : WireValue,
+  owner : WireValue,
+  value : WireValue,
+) -> Unit = "(page, owner, value) => {page.cursor = {owner, value}}"
 
 ///|
 #export_name("projectOwnerHistory")
@@ -243,15 +280,21 @@ pub fn project_owner_history(
 }
 
 ///|
-extern "js" fn wire_set(value : WireValue, key : String, data : WireValue) -> Unit =
-  "(value, key, data) => {value[key] = data}"
+extern "js" fn wire_set(
+  value : WireValue,
+  key : String,
+  data : WireValue,
+) -> Unit = "(value, key, data) => {value[key] = data}"
 
 ///|
-extern "js" fn wire_delete(value : WireValue, key : String) -> Unit =
-  "(value, key) => {delete value[key]}"
+extern "js" fn wire_delete(value : WireValue, key : String) -> Unit = "(value, key) => {delete value[key]}"
 
 ///|
-fn apply_owner_budget_drop(step : String, view : WireValue, vector : WireValue) -> Unit {
+fn apply_owner_budget_drop(
+  step : String,
+  view : WireValue,
+  vector : WireValue,
+) -> Unit {
   match step {
     "drop_history" => {
       wire_set(view, "history", named_value("limit_exceeded"))
@@ -267,20 +310,27 @@ fn apply_owner_budget_drop(step : String, view : WireValue, vector : WireValue) 
 }
 
 ///|
-extern "js" fn observed_owner_view(owner : WireValue) -> WireValue =
-  "ownerRef => ({owner:ownerRef.kind, ownerRef, kind:'observed'})"
+extern "js" fn observed_owner_view(owner : WireValue) -> WireValue = "ownerRef => ({owner:ownerRef.kind, ownerRef, kind:'observed'})"
 
 ///|
 extern "js" fn observed_owner_vector(owner : WireValue) -> WireValue = "owner => ({owner})"
 
 ///|
-extern "js" fn observed_owner_record(view : WireValue, vector : WireValue) -> WireValue =
-  "(view, vector) => ({view, vector})"
+extern "js" fn observed_owner_record(
+  view : WireValue,
+  vector : WireValue,
+) -> WireValue = "(view, vector) => ({view, vector})"
 
 ///|
 #export_name("projectObservedOwner")
-pub fn project_observed_owner(owner : WireValue, snapshot : WireValue, problem : WireValue,
-  history : WireValue, head : WireValue, digest : () -> WireValue) -> WireValue {
+pub fn project_observed_owner(
+  owner : WireValue,
+  snapshot : WireValue,
+  problem : WireValue,
+  history : WireValue,
+  head : WireValue,
+  digest : () -> WireValue,
+) -> WireValue {
   let view = observed_owner_view(owner)
   let vector = observed_owner_vector(owner)
   if wire_undefined(snapshot) {
@@ -297,12 +347,16 @@ pub fn project_observed_owner(owner : WireValue, snapshot : WireValue, problem :
 }
 
 ///|
-extern "js" fn unmatched_owner_cursors(indices : FixedArray[Int32]) -> WireValue =
-  "indices => indices.map(index => ({index, kind:'unavailable'}))"
+extern "js" fn unmatched_owner_cursors(
+  indices : FixedArray[Int32],
+) -> WireValue = "indices => indices.map(index => ({index, kind:'unavailable'}))"
 
 ///|
 #export_name("setUnmatchedOwnerCursors")
-pub fn set_unmatched_owner_cursors(envelope : WireValue, indices : FixedArray[Int32]) -> Unit {
+pub fn set_unmatched_owner_cursors(
+  envelope : WireValue,
+  indices : FixedArray[Int32],
+) -> Unit {
   if indices.length() == 0 {
     wire_delete(envelope, "unmatchedCursors")
   } else {
@@ -312,19 +366,26 @@ pub fn set_unmatched_owner_cursors(envelope : WireValue, indices : FixedArray[In
 
 ///|
 #export_name("fitOwnerProjection")
-pub fn fit_owner_projection(view : WireValue, vector : WireValue, slot_bytes : Int32,
-  fit : (Int32, Bool, Bool, (String) -> Double) -> Bool, measure : () -> Double,
-  append_view : () -> Unit, append_vector : () -> Unit) -> Bool {
+pub fn fit_owner_projection(
+  view : WireValue,
+  vector : WireValue,
+  slot_bytes : Int32,
+  fit : (Int32, Bool, Bool, (String) -> Double) -> Bool,
+  measure : () -> Double,
+  append_view : () -> Unit,
+  append_vector : () -> Unit,
+) -> Bool {
   if wire_string(wire_field(view, "kind")) == "unavailable" {
     append_view()
     return true
   }
-  let has_history = wire_string(wire_field(wire_field(view, "history"), "kind")) == "page"
+  let has_history = wire_string(wire_field(wire_field(view, "history"), "kind")) ==
+    "page"
   let has_snapshot = !wire_undefined(wire_field(view, "snapshot"))
   guard fit(slot_bytes, has_history, has_snapshot, step => {
-      apply_owner_budget_drop(step, view, vector)
-      measure()
-    }) else {
+    apply_owner_budget_drop(step, view, vector)
+    measure()
+  }) else {
     return false
   }
   append_view()

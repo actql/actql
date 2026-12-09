@@ -5,8 +5,10 @@ extern "js" fn wire_undefined(value : WireValue) -> Bool = "value => value === u
 extern "js" fn wire_equal(left : WireValue, right : WireValue) -> Bool = "(left, right) => left === right"
 
 ///|
-extern "js" fn optional_wire_field(value : WireValue, key : String) -> WireValue =
-  "(value, key) => value?.[key]"
+extern "js" fn optional_wire_field(
+  value : WireValue,
+  key : String,
+) -> WireValue = "(value, key) => value?.[key]"
 
 ///|
 extern "js" fn wire_text(
@@ -17,7 +19,10 @@ extern "js" fn wire_text(
 
 ///|
 #export_name("validInspectHostInput")
-pub fn valid_inspect_host_input(valid_ref : Bool, valid_limits : () -> Bool) -> Bool {
+pub fn valid_inspect_host_input(
+  valid_ref : Bool,
+  valid_limits : () -> Bool,
+) -> Bool {
   valid_ref && valid_limits()
 }
 
@@ -29,13 +34,17 @@ pub fn read_bounded_inspect_wire(
   measure : (String) -> Double,
   parse : (String) -> WireValue,
 ) -> WireValue {
-  wire_text(wire, text => {
-    if measure(text) > max_bytes {
-      missing_attachment()
-    } else {
-      parse(text)
-    }
-  }, missing_attachment)
+  wire_text(
+    wire,
+    text => {
+      if measure(text) > max_bytes {
+        missing_attachment()
+      } else {
+        parse(text)
+      }
+    },
+    missing_attachment,
+  )
 }
 
 ///|
@@ -47,7 +56,8 @@ pub fn valid_run_inspect_view(
 ) -> Bool {
   shape(view) &&
   !wire_undefined(expected) &&
-  run_reference_facts(wire_field(view, "run_ref")) == run_reference_facts(expected)
+  run_reference_facts(wire_field(view, "run_ref")) ==
+  run_reference_facts(expected)
 }
 
 ///|
