@@ -145,7 +145,18 @@ test "retained validation failed growth can clear slot without releasing sibling
   let failed : Result[Unit, ClientProgramValidationIssue] = validation_failure(
     value, issue,
   )
-  assert_true(failed is Err(Owner(Capacity(_))))
+  let demand = @execution.preparation_representation_cost(
+    program_validation_inventory_layout(6L, 6).unwrap(),
+  ).unwrap()
+  guard failed is Err(Owner(PublicationCapacityExceeded(refusal))) else {
+    fail("Expected the publication retention refusal")
+  }
+  assert_eq(refusal, {
+    dimension: RetentionLimit,
+    requested: demand,
+    available: 0L,
+    limit: 536870912L,
+  })
   assert_true(value.closed && capture.validation is None)
   assert_eq(capture.validation_retained, 0L)
   assert_eq(
