@@ -1551,6 +1551,7 @@ pub fn native_run_publication_journal_commit_access(
     @publication_host.CommittedReadContext,
     NativeRunPublicationIssue,
   ],
+  retain_confirmation~ : ((@publication.CommittedPublicationConfirmation) -> Unit)? = None,
 ) -> NativeRunPublicationCommitAccess {
   {
     apply: (request, attempt, write) => {
@@ -1561,6 +1562,7 @@ pub fn native_run_publication_journal_commit_access(
               journal,
               write,
               committed_context=Some(context),
+              retain_confirmation~,
             ),
             request,
             attempt,

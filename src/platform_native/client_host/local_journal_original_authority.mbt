@@ -348,7 +348,7 @@ fn NativeLocalJournalOriginalResources::borrow_combined_journal_queries(
   .map_err(journal_store_operation_issue)
   .map(write => {
     (
-      BorrowedJournalWrite({ rows: write, }),
+      BorrowedJournalWrite({ rows: write, publication_confirmation: None, }),
       () => {
         route
         .finish_captured_journal_read()
