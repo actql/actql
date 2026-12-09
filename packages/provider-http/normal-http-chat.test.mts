@@ -67,7 +67,7 @@ function fixture() {
       return {
         tasks:[task],
         async verifyChatConfiguration(...original) {
-          assert.deepEqual(original,[task.name,task.modelSelector,options.modelId,options.endpoint,'portable-http']);
+          assert.deepEqual(original,[task.name,task.modelSelector,options.modelId,options.endpoint,key]);
           seen.push('verify');
         },
         async responseProfileFor(name, template) {

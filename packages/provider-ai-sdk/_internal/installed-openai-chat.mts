@@ -96,14 +96,7 @@ export function createConfiguredUndiciRegisteredSdkRegistration(physical: unknow
       ![observeAt,observeEgress].every(value=>typeof value==='function')) {
     issue('InvalidInstalledOpenAIChatConfiguration');
   }
-  const endpointText = route.endpoint;
-  let endpoint!: URL;
-  try {endpoint=new URL(endpointText);}
-  catch {issue('InvalidInstalledOpenAIChatEndpoint');}
-  if (endpoint.href!==endpointText || endpoint.protocol!=='https:' ||
-      endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
-    issue('InvalidInstalledOpenAIChatEndpoint');
-  }
+  const endpoint = transport.originalModelHttpEndpoint(route.endpoint, 'InvalidInstalledOpenAIChatEndpoint');
   const projectionLimits=snapshotData(config.projectionLimits,
     'maxBytes,maxDepth,maxFrames,maxNodes,maxWork','InvalidInstalledOpenAIChatProjection') as unknown as Preflight['projectionLimits'];
   if (!Object.entries(projectionLimits).every(([name,value])=>int(value,name==='maxWork'?0:1))) {

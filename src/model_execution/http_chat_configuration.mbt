@@ -84,7 +84,8 @@ pub fn read_portable_model_http_chat_file_route(
 ) -> ResolvedStructuredModel? {
   guard read_portable_model_http_configuration_value(body, limits)
     is Some(value) &&
-    @decode.open_object(value) is Ok(object) else {
+    @decode.open_object(value) is Ok(object) &&
+    @decode.lookup(object, "credential_reference") is None else {
     return None
   }
   for

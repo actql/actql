@@ -79,7 +79,7 @@ pub fn model_physical_saved_structured_response(
   if state.stop_requested || call.cancel_requested {
     return Err(Cancelled)
   }
-  if status < 200 || status >= 300 {
+  if !@io.http_status_succeeded(status) {
     let failure = model_http_rejected_response_failure(status)
     return Ok(
       PhysicalSavedStructuredResponse({
