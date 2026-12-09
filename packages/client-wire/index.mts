@@ -2,7 +2,6 @@ import {validWireSampleSelectorShape, validWireControlCommandShape, validWireCon
   validWireControlOperationLookupShape} from './interactive-control.generated.js';
 import type {WireControlCommand, WireControlOperationLookup, WireControlOperationRef} from './interactive-control.generated.js';
 import type * as Public from './index.js';
-import {validWaitWireFields} from './policy.generated.js';
 
 // Unchecked private field views derive from the existing public DTO union.
 // The original runtime validators below remain the sole structural admission.
@@ -19,7 +18,7 @@ export * from './interactive-control.generated.js';
 // identities, authorization, state transitions, publication and retry.
 import {validDeliveryAttempt, validDeliveryRecord,
   validHostReleaseReceipt} from './publication.generated.js';
-import {clientHostOperations, clientHostRequestKeys, validClientRequestOptionalFields,
+import {clientHostOperations, clientHostRequestKeys, validClientRequestOptionalFields, validWaitWireFields,
   validProfileContract, validAdmissionContract, validCancellationShape,
   validCancellationRefShape, validCancellationLookupShape, validCheckpointReviewShape,
   validCheckpointSummaryShape, validConnectionShape, validHeldContract,
