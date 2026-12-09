@@ -2204,7 +2204,7 @@ jobs:
           python: 'true'
       - name: Install selected Linux compiler
         timeout-minutes: 10
-        run: bash scripts/ci-install-linux-clang.sh
+        uses: ./.github/actions/install-linux-clang
       - name: Install existing component producer Python dependencies
         run: python3 -m pip install --disable-pip-version-check httpx==0.28.1 rfc8785==0.1.4
       - name: Restore pinned Linux component archives

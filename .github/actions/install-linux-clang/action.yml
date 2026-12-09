@@ -1,0 +1,39 @@
+name: Install pinned Ubuntu clang-19
+description: Reuse verified Ubuntu compiler archives across Linux Native jobs.
+inputs:
+  reuse-installed:
+    description: Keep an existing compiler when the caller already accepts it.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - id: compiler
+      shell: bash
+      env:
+        REUSE_INSTALLED: ${{ inputs.reuse-installed }}
+      run: |
+        if [ "$REUSE_INSTALLED" = true ] && test -x /usr/bin/clang-19; then
+          printf 'install=false\n' >> "$GITHUB_OUTPUT"
+        else
+          printf 'install=true\n' >> "$GITHUB_OUTPUT"
+        fi
+    - name: Restore pinned Ubuntu compiler archives
+      id: clang-cache
+      if: steps.compiler.outputs.install == 'true'
+      continue-on-error: true
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+      with:
+        path: ${{ runner.temp }}/actql-linux-clang-archives/*.deb
+        key: native-linux-clang-noble-v1-${{ runner.arch }}-${{ hashFiles('scripts/ci-linux-clang-19.lock') }}
+    - name: Verify and install the Ubuntu compiler
+      id: clang-install
+      if: steps.compiler.outputs.install == 'true'
+      shell: bash
+      run: bash scripts/ci-install-linux-clang.sh --archive-cache "$RUNNER_TEMP/actql-linux-clang-archives"
+    - name: Save verified Ubuntu compiler archives from main
+      if: ${{ github.ref == 'refs/heads/main' && steps.clang-install.outcome == 'success' && steps.clang-cache.outcome == 'success' && steps.clang-cache.outputs.cache-hit != 'true' }}
+      continue-on-error: true
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+      with:
+        path: ${{ runner.temp }}/actql-linux-clang-archives/*.deb
+        key: ${{ steps.clang-cache.outputs.cache-primary-key }}
