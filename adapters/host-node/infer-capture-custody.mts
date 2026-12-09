@@ -82,8 +82,9 @@ type RetirableOptions<Value extends Publication> = Omit<CustodyOptions<Value>, R
 type UsageCall = Readonly<{slotCid: string; outcome: string}>;
 type UsageInventory = Readonly<{count: number; calls: readonly UsageCall[]; cid: string | undefined}>;
 type EvaluationBundle = Readonly<Omit<UsageInventory, 'calls'> & {
-  wire: string; usage?: unknown; calls: readonly (UsageCall & Readonly<{callWire: string}>)[];
+  wire: string; wireBytes: number; usage?: unknown; calls: readonly (UsageCall & Readonly<{callWire: string}>)[];
 }>;
+type EvaluationInventory = Omit<EvaluationBundle, 'wire' | 'cid'>;
 type CaptureCustody<Value extends Publication> = Readonly<{
   custody: Readonly<{cleanup(): Promise<boolean>; retirePublication(): Promise<boolean>;
     cleanupPending(): boolean; close(): Promise<void>}>;
@@ -94,6 +95,7 @@ type CaptureCustody<Value extends Publication> = Readonly<{
   modelEvidence(): readonly Evidence[] | undefined;
   usageInventory(current: () => void): UsageInventory | undefined;
   beginUsage(maxBytes: number, current: () => void): unknown;
+  evaluationInventory(): EvaluationInventory | undefined;
   evaluationBundle(): EvaluationBundle | undefined;
   configureModelJournal(journal: EntryJournal): void;
   persistSettlement(settlement: unknown, entry: ModelEntry): Promise<EntryObservation>;
@@ -133,7 +135,7 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
   let publicationCleaned = false, publicationRetired = false;
   let storedCaptureWireLimit: number | undefined;
   let captureInventory: object | undefined, publicationFunding: Operation | undefined,
-    evaluation: EvaluationBundle | undefined, projectedModelEvidence: readonly Evidence[] | undefined;
+    evaluationCalls: EvaluationInventory | undefined, evaluation: EvaluationBundle | undefined, projectedModelEvidence: readonly Evidence[] | undefined;
 
   // Same immutable original Store extent, before constructing its exporter.
   // This scalar is not funding, persistence, currentness or a cleanup ACK.
@@ -172,7 +174,7 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
     publicationFor = undefined;
     faultInjection = undefined;
     storedCaptureWireLimit = undefined;
-    captureInventory = publicationFunding = evaluation = projectedModelEvidence = undefined;
+    captureInventory = publicationFunding = evaluationCalls = evaluation = projectedModelEvidence = undefined;
     publicationRetired = true;
   }
   function retireAliases() {
@@ -574,6 +576,26 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
     }
     captureStored = true;
   };
+  // The original inventory conveys call metadata only. Reading the capture
+  // bundle is a separate step after the caller admits the whole disclosure.
+  function evaluationInventory(): EvaluationInventory | undefined {
+    if (!captureStored || !exportComplete || reclaimed || publicationCleaned) return undefined;
+    if (evaluationCalls !== undefined) return evaluationCalls;
+    const funded = fundInferCaptureInventory(operation, publicationFunding);
+    if (count! > 128 && fundedInferCaptureInventoryCount(funded, operation) !== count) return undefined;
+    const calls = [];
+    for (let slot = 0; slot < count!; slot++) {
+      const call = moon!.clientProgramInferCaptureCall(capture, slot);
+      const outcome = moon!.clientProgramInferCaptureOutcome(capture, slot);
+      if (call === undefined || outcome === undefined) return undefined;
+      calls.push(Object.freeze({slotCid: moon!.strategyRunEvidenceIdentity(call),
+        callWire: moon!.strategyRunEvidenceJson(call), outcome}));
+    }
+    const usage = typeof moon!.clientProgramInferCaptureExportWireUsage === 'function'
+      ? checked(moon!.clientProgramInferCaptureExportWireUsage(exporter)) : undefined;
+    return evaluationCalls = Object.freeze({count: count!, calls: Object.freeze(calls),
+      wireBytes: usage === undefined ? Buffer.byteLength(wire) : runtimeField(usage, 0) as number, usage});
+  }
   return Object.freeze({custody, retainCompleted, persistStoppedAttempts,
     // Count of the actual retained completed capture, not a persistence proof
     // or publication grant. The same Core issuer verifies the complete slots.
@@ -614,26 +636,12 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
       // child to its consumer: refusal there could orphan a funded action.
       return publicationFunding.beginOriginalUsage(operation!, capture, count!, maxBytes);
     },
-    // This immutable original is available only after the existing Store
-    // commit. It conveys no read/capture permission and retains no new owner.
+    evaluationInventory,
     evaluationBundle() {
-      if (!captureStored || !exportComplete || reclaimed || publicationCleaned) return undefined;
+      const inventory = evaluationInventory();
+      if (inventory === undefined) return undefined;
       if (evaluation !== undefined) return evaluation;
-      const funded = fundInferCaptureInventory(operation, publicationFunding);
-      if (count! > 128 && fundedInferCaptureInventoryCount(funded, operation) !== count) return undefined;
-      const calls = [];
-      for (let slot = 0; slot < count!; slot++) {
-        const call = moon!.clientProgramInferCaptureCall(capture, slot);
-        const outcome = moon!.clientProgramInferCaptureOutcome(capture, slot);
-        if (call === undefined || outcome === undefined) return undefined;
-        calls.push(Object.freeze({slotCid: moon!.strategyRunEvidenceIdentity(call),
-          callWire: moon!.strategyRunEvidenceJson(call), outcome}));
-      }
-      const usage = typeof moon!.clientProgramInferCaptureExportWireUsage === 'function'
-        ? checked(moon!.clientProgramInferCaptureExportWireUsage(exporter)) : undefined;
-      return evaluation = Object.freeze({wire, cid: moon!.clientProgramInferCaptureExportIdentity(exporter), count: count!,
-        ...(usage === undefined ? {} : {usage}),
-        calls: Object.freeze(calls)});
+      return evaluation = Object.freeze({...inventory, wire, cid: moon!.clientProgramInferCaptureExportIdentity(exporter)});
     },
     configureModelJournal({observe, entry, runEvidence: selectedEvidence, persistOriginalSettlement: selectedSettlement}) {
       if (publicationCleaned || reclaimed || !durableCalls || typeof observe !== 'function' || observeModelEntry !== undefined) {

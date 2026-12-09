@@ -287,6 +287,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
     const facts = operation.preparedFacts(preparedCallSet) as CapturedFacts;
     const run = JSON.parse(plan.runDefinition.wire) as Readonly<{run_id: string; valid_until: string}>;
     let token: Token;
+    let preparedEvidenceDecision: Parameters<PreparedEvidence['consume']>[1];
     let originals: Originals | Snapshot['originals'];
     let scope: ReturnType<Control['admitRunEvidence']>;
     let bound: ReturnType<Operation['bindModelScope']>;
@@ -412,8 +413,10 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       // mandatory original fixed-input snapshot and its receipt stay exact.
       const receipt = await withPreparedInferEvidence({configuration: preserveEvidenceInputs ? inferEvidence : undefined,
         moon, control, plan, selected, preparedCallSet, operation, authorityScopeCid,
+        runId: run.run_id, slotCids, current: () => !signal?.aborted && exported.current(),
         retainCopy: retainEvidenceCopy,
-        consume(providerInputs) {
+        consume(providerInputs, decision) {
+          preparedEvidenceDecision = decision;
           if (providerInputs !== undefined) {
             const candidate = {...snapshot, providerInputs};
             const candidateWire = canonicalJson(candidate);
@@ -1028,6 +1031,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
         return receipt;
       },
       hasResponseReconciliation: unreconciled.size > 0,
+      evidenceRunId: run.run_id, preparedEvidenceDecision,
       evaluationInventory() {
         if (!owner.available || !token.available) fail('ModelContinuationClosed');
         const current = callJournal.readModelCalls(inventory);
