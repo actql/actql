@@ -280,6 +280,9 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
     if self.closing || self.closed || self.advancing != under_advance {
       return Err(ForeignOriginal)
     }
+    let observe_account = physical ||
+      !(self.prepared is Some(prepared) &&
+      @model.prepared_model_send_authorized(prepared))
     let account = mock_model_require(
       self.capture
       .with_current_adoption_material_in_original_read((
@@ -301,10 +304,14 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
           @publication.publication_contract_identity(self.definition) {
           return Err(Journal(ForeignRun))
         }
-        let current = match
-          @host.client_local_adopted_current_account(material, host.database) {
-          Ok(value) => value
-          Err(issue) => return Err(local_current_material_issue(issue))
+        let current = if observe_account {
+          match
+            @host.client_local_adopted_current_account(material, host.database) {
+            Ok(value) => Some(value)
+            Err(issue) => return Err(local_current_material_issue(issue))
+          }
+        } else {
+          None
         }
         if physical {
           host.journal
@@ -320,7 +327,7 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
     if self.closing || self.closed || self.advancing != under_advance {
       return Err(ForeignOriginal)
     }
-    self.account = Some(account)
+    self.account = account
     self.observation_time = Some(at)
     Ok(())
   } catch {
@@ -681,6 +688,7 @@ fn NativeClientMockModelWork::bind_prepared(
         self.principal,
         at,
         model_scope=Some(bound),
+        observe_clock=self.current_time,
         observe_current=() => {
           // Entered Raw custody keeps its own current observation after a
           // successful task retires the staged input. Only dispatch needs
@@ -855,7 +863,6 @@ fn[T] NativeClientMockModelWork::with_observed_step(
   guard !self.closing &&
     !self.closed &&
     !self.advancing &&
-    self.account is Some(_) &&
     self.observation_time is Some(_) &&
     self.settlement is None &&
     self.active is Some(active) else {
@@ -896,7 +903,6 @@ pub fn NativeClientMockModelWork::enter_managed_model_step(
   guard !self.closing &&
     !self.closed &&
     !self.advancing &&
-    self.account is Some(_) &&
     self.observation_time is Some(_) &&
     self.active is Some(original) &&
     physical_equal(original, active) else {

@@ -13,6 +13,7 @@ test "original Model IO access reference survives pending cleanup and retires af
   let prepared : ModelPreparedCallSet = {
     owner: active,
     scope: None,
+    send_authorized: false,
     io_access: Some(access),
   }
   active.state.prepared_call_set = Some(prepared)

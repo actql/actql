@@ -651,7 +651,7 @@ fn advance_model(
   } else {
     None
   }
-  if state.egress_admission is Some(admission) {
+  if !state.durable_calls && state.egress_admission is Some(admission) {
     match @publication_host.check_client_infer_egress_current(admission) {
       Err(issue) => return @bounded.Failed(Egress(issue), 1, 1)
       Ok(_) => ()
