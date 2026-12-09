@@ -10,6 +10,7 @@ priv enum BoundedIndexSortPhase {
 priv struct BoundedIndexSortState {
   count : Int32
   compare : (Int32, Int32) -> Result[Int32?, RowIssue]
+  before_step : (() -> Bool)?
   mut phase : BoundedIndexSortPhase
   mut source : Array[Int32]
   mut target : Array[Int32]
@@ -26,6 +27,7 @@ priv struct BoundedIndexSortState {
 priv struct BoundedIndexSort {
   session : @bounded.Session[BoundedIndexSortState, Array[Int32], RowIssue]
   mut token : @bounded.Token?
+  mut reported_work : Int64
 }
 
 ///|
@@ -44,9 +46,18 @@ fn bounded_index_sort_step(
 ) -> @bounded.KernelStep[Array[Int32], RowIssue] {
   let mut used = 0
   let mut progress = 0
+  let mut admitted_step = -1
   while used < quantum {
     if @bounded.stop_requested(reader) is Some(reason) {
       return @bounded.Stopped(reason, progress, used)
+    }
+    // Phase changes with no work remain part of the same logical step.
+    // A larger resume must not pay twice or amortize the caller's budget.
+    if state.before_step is Some(check) && admitted_step != used {
+      if !check() {
+        return @bounded.Failed(RowLimit, progress, used)
+      }
+      admitted_step = used
     }
     match state.phase {
       Initialize => {
@@ -138,6 +149,7 @@ fn start_bounded_index_sort_stepped(
   control : @bounded.Control,
   count : Int32,
   compare : (Int32, Int32) -> Result[Int32?, RowIssue],
+  before_step~ : (() -> Bool)? = None,
 ) -> BoundedIndexSort? {
   if count < 0 {
     return None
@@ -145,6 +157,7 @@ fn start_bounded_index_sort_stepped(
   let state : BoundedIndexSortState = {
     count,
     compare,
+    before_step,
     phase: Initialize,
     source: [],
     target: [],
@@ -167,7 +180,7 @@ fn start_bounded_index_sort_stepped(
     },
     _ => true,
   )
-  Some({ session, token: Some(token), })
+  Some({ session, token: Some(token), reported_work: 0L, })
 }
 
 ///|
@@ -178,20 +191,24 @@ fn advance_bounded_index_sort(
   guard value.token is Some(token) else { return Err(InvalidRows) }
   match @bounded.advance(value.session, token, quantum) {
     Err(_) => Err(InvalidRows)
-    Ok(@bounded.ContinueWith(next, ..)) => {
+    Ok(@bounded.ContinueWith(next, work~, ..)) => {
       value.token = Some(next)
+      value.reported_work = work
       Ok(BoundedIndexSortContinue)
     }
-    Ok(@bounded.Completed(indices, ..)) => {
+    Ok(@bounded.Completed(indices, work~, ..)) => {
       value.token = None
+      value.reported_work = work
       Ok(BoundedIndexSortComplete(indices))
     }
-    Ok(@bounded.FailedWith(issue, ..)) => {
+    Ok(@bounded.FailedWith(issue, work~, ..)) => {
       value.token = None
+      value.reported_work = work
       Ok(BoundedIndexSortFailed(issue))
     }
-    Ok(@bounded.StoppedWith(reason, ..)) => {
+    Ok(@bounded.StoppedWith(reason, work~, ..)) => {
       value.token = None
+      value.reported_work = work
       Ok(BoundedIndexSortStopped(reason))
     }
   }
