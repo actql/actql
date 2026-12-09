@@ -281,6 +281,45 @@ pub fn[E] CommittedPublicationPlan::apply(
 }
 
 ///|
+pub(all) enum CommittedPublicationAcknowledgement {
+  CommitReported
+  CommitRecovered
+}
+
+///|
+/// Stage one publication in the original write. A lost reply is confirmed
+/// only when that attempt's complete plan matches in the original read.
+pub fn[E] CommittedPublicationPlan::commit(
+  self : CommittedPublicationPlan,
+  invalid : (CommittedPublicationIssue) -> E,
+  index_conflict : E,
+  write : (
+    (
+      (String, String, Bytes) -> Result[Bool, E],
+      (String, String, Bytes) -> Result[Unit, E],
+    ) -> Result[Unit, E],
+  ) -> PublicationPublisherPhysicalCommit[
+    CommittedPublicationAcknowledgement,
+    E,
+  ],
+  read : (((String, String, Bytes) -> Result[Unit, E]) -> Result[Unit, E]) -> Result[
+    Unit,
+    E,
+  ],
+) -> Result[CommittedPublicationAcknowledgement, E] {
+  confirm_publication_store_commit(
+    write((insert, existing) => {
+      self.apply(invalid, index_conflict, insert, existing)
+    }),
+    confirm_attempt=Some(() => {
+      read(existing => self.visit_store_rows(invalid, existing)).map(_ => {
+        CommitRecovered
+      })
+    }),
+  )
+}
+
+///|
 /// Reopen uses the fully checked audit view to compare the stored head and
 /// every Result record. Each operation validates the schema it actually uses
 /// when selecting its record. Keep this admission only after the physical
