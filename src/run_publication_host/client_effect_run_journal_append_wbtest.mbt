@@ -908,6 +908,60 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     (_, _, _) => Ok(()),
     Some(configured),
   ).unwrap()
+  let resumed = @checkpoint.issue_lifecycle_run_state(
+      hosted_waiting.checkpoint.state.run_id,
+      @publication.Resuming,
+      at,
+      hosted_waiting.checkpoint.declared_results,
+      cp_limits,
+    )
+    .bind(wire => @checkpoint.admit_run_state_wire(wire, cp_limits))
+    .unwrap()
+  let active : ClientEffectClosedOriginal = {
+    request: hosted_waiting.run.request,
+    current: Some((waiting, (hosted_waiting.run, policy, observation))),
+    checkpoint: {
+      ..hosted_waiting.checkpoint,
+      state: resumed,
+      resume_intent_id: Some("original-intent"),
+      resume_intent: Some({
+        state: @checkpoint.ResumeClaimed,
+        generation: 2L,
+        claimant: "current-owner",
+        lease_expires_ms: 2000L,
+      }),
+    },
+    approval: None,
+    companion: true,
+  }
+  let previous : @checkpoint.ResumeClaim = {
+    claimant: "old-owner",
+    generation: 1L,
+  }
+  let current : @checkpoint.ResumeClaim = {
+    claimant: "current-owner",
+    generation: 2L,
+  }
+  assert_false(active.owns_resume_claim("original-intent", previous))
+  assert_false(active.owns_resume_claim("another-intent", current))
+  assert_true(active.owns_resume_claim("original-intent", current))
+  let mut reserved = 0
+  for (claim, now) in [(previous, 1999L), (current, 2000L)] {
+    assert_true(
+      active.prepare_unsent_refusal(
+        definition_cid,
+        "original-intent",
+        claim,
+        now,
+        (_, _, _) => {
+          reserved += 1
+          Ok(())
+        },
+      )
+      is Err(ResumeFenceStale),
+    )
+  }
+  assert_eq(reserved, 0)
   let proof = first_effect_fixture_rejection_proof(
     partial_review, definition_cid, "reviewer", at, cp_limits,
   )
@@ -1175,6 +1229,17 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     "client_runs", "client_run_reference_index", "client_submitted_intents", "client_effect_custody",
   ])
   assert_true(view.pending_page_original(until) is None)
+  let expired_listing = @encode.writer(8192, 54, 8)
+  page
+  .write(
+    expired_listing,
+    [indexed],
+    _ => Ok(view.pending_index_original().unwrap()),
+    "custody",
+    observed_at=Some(until),
+  )
+  .unwrap()
+  assert_eq(@encode.finish(expired_listing), "{\"items\":[]}")
   assert_true(
     observe(actual_rows, binding + "foreign", (_, _, _) => Ok(()), None)
     is Err("custody"),

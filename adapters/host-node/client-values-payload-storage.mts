@@ -9,6 +9,7 @@ type ReadRows = Parameters<Parameters<Store['read']>[0]>[0];
 type Key = Readonly<{namespace: string; key: string}>;
 type Row = Readonly<{revision: bigint; body: Uint8Array}>;
 type Area = ReturnType<typeof prepareLocalPayloadArea>;
+export class PayloadAreaStartRefused extends Error {}
 type File = ReturnType<Area['openFile']>;
 type SealedFile = Awaited<ReturnType<File['finalize']>>;
 type PayloadReleaseStatus = Readonly<{pending: boolean; errors: readonly unknown[]}>;
@@ -306,10 +307,15 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
       });
     }
     return Object.freeze({
-      allocate() {
+      async allocate() {
         const {name} = saveAllocation('allocation-intent');
         const area = prepareArea(name);
-        area.start();
+        try {
+          area.start();
+        } catch (cause) {
+          if (!await area.close()) throw cause;
+          throw new PayloadAreaStartRefused('LocalPublicationPayloadAreaUnavailable', {cause});
+        }
         area.sync();
         const acquired = saveAllocation('allocation-owner', area);
         if (acquired.name !== name) return fail();

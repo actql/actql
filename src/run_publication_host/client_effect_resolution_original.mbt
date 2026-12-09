@@ -13,6 +13,7 @@ pub(all) enum ClientEffectResolutionOriginalIssue {
   Resolution(@checkpoint.ResolutionIssue)
   State(@checkpoint.RunStateWireIssue)
   Resume(@checkpoint.ResumeIssue)
+  ResumeFenceStale
   Encoding
 }
 
@@ -350,16 +351,29 @@ pub fn ClientEffectResolutionAttestationOriginal::pending_approved_resume(
 ) -> (String, String)? {
   guard self.original is ConfiguredClosed(closed) &&
     self.admitted.decision == @checkpoint.Approved &&
-    closed.checkpoint.resolution_cid == Some(self.admitted.resolution_cid) &&
-    closed.checkpoint.state.status == @publication.Resuming &&
-    closed.checkpoint.resume_intent is Some(intent) &&
+    closed.checkpoint.resolution_cid == Some(self.admitted.resolution_cid) else {
+    return None
+  }
+  closed.pending_approved_run().map(value => (value.0, value.2))
+}
+
+///|
+/// Discovery grants no execution authority. The claimant must reopen the
+/// same approval and acquire its original resume intent before dispatch.
+pub fn ClientEffectClosedOriginal::pending_approved_run(
+  self : Self,
+) -> (String, String, String)? {
+  guard self.approval is Some(_) &&
+    self.checkpoint.state.status == @publication.Resuming &&
+    self.checkpoint.resume_intent is Some(intent) &&
     intent.state != @checkpoint.ResumeCompleted &&
-    closed.current is Some((_, (run, _, _))) else {
+    self.current is Some((_, (run, _, _))) else {
     return None
   }
   Some(
     (
-      closed.checkpoint.artifact.checkpoint.checkpoint_id,
+      self.checkpoint.artifact.checkpoint.checkpoint_id,
+      self.checkpoint.artifact.checkpoint_cid,
       @publication.publication_contract_identity(run.definition),
     ),
   )

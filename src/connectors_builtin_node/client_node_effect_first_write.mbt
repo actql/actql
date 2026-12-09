@@ -617,23 +617,73 @@ pub fn client_read_node_effect_checkpoint_page(
                   if exact.namespace_name != "client_checkpoint_id_index" {
                     continue
                   }
-                  let admitted = @publication_host.read_client_effect_checkpoint_original(
+                  fn read(namespace_name, key) {
+                    Ok(selection.read(namespace_name, key))
+                  }
+                  if selection.originals.any(row => {
+                      row.namespace_name == "client_effect_custody"
+                    }) {
+                    return @publication_host.read_client_effect_checkpoint_original(
+                      namespace_id,
+                      authority_scope_cid,
+                      store_binding,
+                      exact.row,
+                      read,
+                      row => decode_node_effect_waiting_run(access, row),
+                      Changed,
+                      fund,
+                      @publication_host.ConfiguredMetadata,
+                    ).bind(value => {
+                      guard value
+                        is Some(@publication_host.PendingEffect(pending)) &&
+                        pending.pending_index_original() is Some(original) else {
+                        return Err(Changed)
+                      }
+                      Ok(original)
+                    })
+                  }
+                  let mut observation = None
+                  let mut definition = ""
+                  return @publication_host.read_client_waiting_model_checkpoint_locator(
                     namespace_id,
                     authority_scope_cid,
                     store_binding,
                     exact.row,
-                    (namespace_name, key) => {
-                      Ok(selection.read(namespace_name, key))
+                    read,
+                    row => {
+                      decode_node_effect_waiting_run(access, row).map(decoded => {
+                        let (run, _, original, _) = decoded
+                        observation = original
+                        definition = @publication.publication_contract_identity(
+                          run.definition,
+                        )
+                        run
+                      })
                     },
-                    row => decode_node_effect_waiting_run(access, row),
+                    access.current,
                     Changed,
                     fund,
-                    @publication_host.ConfiguredMetadata,
-                  )
-                  return admitted.bind(value => {
-                    guard value
-                      is Some(@publication_host.PendingEffect(pending)) &&
-                      pending.pending_page_original(at) is Some(original) else {
+                  ).bind(waiting => {
+                    let (_, checkpoint) = @publication_host.client_model_waiting_originals(
+                      waiting,
+                    )
+                    guard observation is Some(wire) &&
+                      node_model_scope_index_point(
+                        rows.record_reader(),
+                        definition,
+                        access.fund_body,
+                      )
+                      is Ok(Some(index)) &&
+                      @model.read_model_scope_index(index.revision, index.body)
+                      is Some(scopes) &&
+                      scopes.any(scope => {
+                        scope.scope_cid ==
+                        checkpoint.artifact.checkpoint.required_artifact_cid
+                      }) &&
+                      waiting.pending_index_original(wire, (bytes, nodes, depth) => {
+                        fund(bytes, nodes, depth) is Ok(_)
+                      })
+                      is Some(original) else {
                       return Err(Changed)
                     }
                     Ok(original)
@@ -642,6 +692,7 @@ pub fn client_read_node_effect_checkpoint_page(
                 Err(Changed)
               },
               Changed,
+              observed_at=Some(at),
             )
           })
         })
@@ -1313,13 +1364,12 @@ pub fn client_bind_node_effect_signing_records(
 #export_name("clientRefuseUnsentNodeEffectResume")
 pub fn client_refuse_unsent_node_effect_resume(
   journal : @node_journal.Journal,
-  scope : ClientNodeEffectCheckpointScope,
-  checkpoint_id : String,
-  checkpoint_cid : String,
+  input : ClientNodeEffectResumeAdmissionInput,
   definition_cid : String,
   access : ClientNodeEffectJournalAccess,
   clock : () -> Int64,
 ) -> Result[String?, ClientNodeEffectResolutionIssue] {
+  let { scope, checkpoint_id, checkpoint_cid, .. } = input
   let mut proposal = None
   let outcome = journal.commit_run_write(
     rows => {
@@ -1334,11 +1384,13 @@ pub fn client_refuse_unsent_node_effect_resume(
           @publication_host.ClosedEffect(original) if original.checkpoint.artifact.checkpoint_cid ==
             checkpoint_cid =>
             original
-            .prepare_unsent_refusal(definition_cid, clock(), (
-              bytes,
-              nodes,
-              depth,
-            ) => access.fund_output(bytes, nodes, depth))
+            .prepare_unsent_refusal(
+              definition_cid,
+              input.intent_id,
+              input.claim,
+              clock(),
+              (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
+            )
             .map_err(issue => Resolution(issue))
           @publication_host.PendingEffect(original) if original.checkpoint.artifact.checkpoint_cid ==
             checkpoint_cid &&
@@ -1575,6 +1627,142 @@ pub(all) struct ClientNodeEffectResumeTarget {
   checkpoint_id : String
   checkpoint_cid : String
   run_definition_cid : String
+}
+
+///|
+pub(all) struct ClientNodeEffectResumePage {
+  targets : FixedArray[ClientNodeEffectResumeTarget]
+  next : String
+}
+
+///|
+/// Locate approved Effects after a lost answer or Host restart. An ID index
+/// key is only an address. The original Run and closed Checkpoint must agree.
+#export_name("clientReadNodeEffectResumePage")
+pub fn client_read_node_effect_resume_page(
+  journal : @node_journal.Journal,
+  namespace_id : String,
+  authority_scope_cid : String,
+  store_authority_cid : String,
+  device : UInt64,
+  inode : UInt64,
+  after : String,
+  access : ClientNodeEffectJournalAccess,
+) -> Result[ClientNodeEffectResumePage, ClientNodeEffectResolutionIssue] {
+  guard @publication_host.client_publication_store_binding_body(
+      namespace_id, store_authority_cid, device, inode,
+    )
+    is Ok(store_binding) &&
+    (access.current)() else {
+    return Err(Changed)
+  }
+  let scope = { namespace_id, authority_scope_cid, store_binding, }
+  let table = "client_checkpoint_id_index"
+  journal
+  .read((rows, _) => {
+    let loan = rows.record_reader()
+    let keys = loan.keys_after(table, after, 16)
+    let records = client_bind_node_publication_read(
+      loan,
+      access.fund_body,
+      None,
+    )
+    fn read(name, key) {
+      let bound = if name ==
+        @publication_host.CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE {
+        @publication_host.client_effect_ledger_wire_limits().max_wire_bytes
+      } else {
+        @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES
+      }
+      records.point(name, key, bound.to_int64()).map_err(issue => Read(issue))
+    }
+    fn fund(bytes, nodes, depth) {
+      access.fund_output(bytes, nodes, depth).map_err(_ => Capacity)
+    }
+    let targets = []
+    for key in keys {
+      let locator = match
+        records.point(
+          table,
+          key,
+          @publication_host.CLIENT_CHECKPOINT_LOCATOR_BYTES.to_int64(),
+        ) {
+        Ok(Some(row)) => row
+        Ok(None) => return Err(Changed)
+        Err(issue) => return Err(Read(issue))
+      }
+      if locator.revision != 0L {
+        continue
+      }
+      guard fund(locator.body.length(), 4096, 64) is Ok(_) &&
+        @publication_host.decode_client_checkpoint_locator(locator)
+        is Ok(original) else {
+        return Err(Changed)
+      }
+      let request = original.request
+      if @publication_host.client_request_authority_scope_cid(request) !=
+        authority_scope_cid {
+        continue
+      }
+      let run_key = @publication_host.client_request_scope_cid(request)
+      let row = match read("client_runs", run_key) {
+        Ok(Some(row)) => row
+        Ok(None) => return Err(Changed)
+        Err(issue) => return Err(issue)
+      }
+      if row.revision == original.waiting_revision {
+        continue
+      }
+      let decoded = match decode_node_effect_waiting_run(access, row) {
+        Ok(decoded) => decoded
+        Err(issue) => return Err(issue)
+      }
+      if decoded.0.effect_material_originals is None {
+        continue
+      }
+      match
+        @publication_host.read_client_effect_checkpoint_original(
+          namespace_id,
+          authority_scope_cid,
+          store_binding,
+          locator,
+          (name, key) => {
+            if name == "client_runs" && key == run_key {
+              Ok(Some(row))
+            } else {
+              read(name, key)
+            }
+          },
+          _ => Ok(decoded),
+          Changed,
+          fund,
+          @publication_host.ConfiguredMetadata,
+        ) {
+        Ok(Some(@publication_host.ClosedEffect(closed))) =>
+          if closed.pending_approved_run()
+            is Some((checkpoint_id, checkpoint_cid, run_definition_cid)) {
+            targets.push({
+              scope,
+              checkpoint_id,
+              checkpoint_cid,
+              run_definition_cid,
+            })
+          }
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+    }
+    Ok({
+      next: if keys.length() == 16 {
+        keys[15]
+      } else {
+        ""
+      },
+      targets: FixedArray::from_array(targets),
+    })
+  })
+  .map_err(issue => Loan(issue))
+  .bind(result => result)
 }
 
 ///|

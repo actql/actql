@@ -1041,6 +1041,8 @@ pub fn[I] issue_request_model_run_materials(ClientRequestPreparation[I], I, @run
 
 pub fn[I] issue_request_portable_model_run_metadata(ClientRequestPreparation[I], I, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple) -> Unit raise ClientRequestPortableModelMetadataIssue
 
+pub fn[I] issue_request_serialization_journal_materials(ClientRequestPreparation[I], I, ClientInstalledManagedSerializationPreparation, (String, Int32, Int32, Int32) -> Bool) -> Result[@run_publication_host.ClientCapturedTaskRunMaterials, @run_publication_host.ClientTaskRunMaterialsIssue]
+
 pub fn[I] issue_request_whole_file_run_materials(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, (String, Int32, Int32, Int32) -> Bool) -> Result[@run_publication_host.ClientCapturedTaskRunMaterials, @run_publication_host.ClientTaskRunMaterialsIssue]
 
 pub fn local_values_execution_failure_cleanup_pending(LocalValuesExecutionFailure) -> Bool

@@ -235,7 +235,8 @@ export async function installNodeModelContinuation({moon, control, store, storeA
   const custody = createInstalledModelContinuationCustody({moon, control, store, storeAuthorityCid, namespaceId,
     authorityScopeCid, runtime, getCheckpoints, observeDiagnostic});
   const {live, originalResourceCuts, diagnostic, retain, ownedInput, release, usage, leaseReceiptWire,
-    retireReceipt, checkpoints, installOriginalJournal, admittedInventory, readSettled, verifier, prime, observe} = custody;
+    retireReceipt, checkpoints, installOriginalJournal, admittedInventory, readSettled, verifier, prime, observe,
+    projectObservation} = custody;
 
   async function openOwned({operation, preparedCallSet, plan, selected, principalId,
     declaredResults, submission, signal, existing, inputToken, claim, parentResume, journalPort, selectModelJournal,
@@ -701,9 +702,12 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       beforeDefer: async () => { if (!token.available) fail('ModelFixedInputCustodyUnavailable'); },
       attachImmediate: view?.checkpointCid === null,
       ...(selectedJournal === undefined ? {} : {journalPort: selectedJournal})};
+    const persistSettlement = selectedOriginal?.persistOriginalSettlement;
     const continuationView = Object.freeze({originals: originals as Originals, inventory, token, scope, preparedCallSet,
       runEvidence: selectedOriginal?.runEvidence,
-      persistOriginalSettlement: selectedOriginal?.persistOriginalSettlement,
+      persistOriginalSettlement: persistSettlement === undefined ? undefined :
+        async (...args: Parameters<PersistOriginalModelSettlement>) =>
+          projectObservation(args[1], await persistSettlement(...args)),
       originalJournalInstallation,
       prepareOriginalResourcesForDispatch() {
         const cp = originalCheckpoint();

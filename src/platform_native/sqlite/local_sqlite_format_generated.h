@@ -71,6 +71,8 @@ static const actql_local_sqlite_catalog_entry actql_local_sqlite_publication_cat
 #define ACTQL_LOCAL_SQLITE_COMBINED_CATALOG_COUNT 17
 #define ACTQL_LOCAL_SQLITE_COMBINED_READ_CATALOG "SELECT type, CASE WHEN length(CAST(name AS BLOB)) <= 960 THEN name END, CASE WHEN length(CAST(tbl_name AS BLOB)) <= 960 THEN tbl_name END, CASE WHEN length(CAST(sql AS BLOB)) <= 960 THEN sql END FROM main.sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY name COLLATE BINARY LIMIT 18"
 #define ACTQL_LOCAL_SQLITE_SEED_COMBINED "INSERT INTO physical_object_usage VALUES(1,1,0,0,1);INSERT INTO client_observation_format VALUES (1, 'actql-client-observation-custody/0.1')"
+#define ACTQL_LOCAL_SQLITE_EFFECT_EXPLANATION_TRIGGER_NAME "actql_client_effect_run_explanation_delete"
+#define ACTQL_LOCAL_SQLITE_EFFECT_EXPLANATION_TRIGGER_DDL "CREATE TRIGGER actql_client_effect_run_explanation_delete AFTER DELETE ON actql_records WHEN OLD.namespace='client_runs' BEGIN DELETE FROM actql_records WHERE namespace='client_effect_run_explanation' AND record_key=OLD.record_key;END"
 /* user_version 0/1 records node-keyed-raw quota custody. Native open must preserve it. */
 #define ACTQL_LOCAL_SQLITE_COMBINED_CATALOG_ENTRIES \
   ACTQL_LOCAL_SQLITE_JOURNAL_CATALOG_ENTRIES \
@@ -81,5 +83,5 @@ static const actql_local_sqlite_catalog_entry actql_local_sqlite_publication_cat
   {"table", "physical_object_usage", "physical_object_usage", "CREATE TABLE physical_object_usage (\n  id INTEGER PRIMARY KEY CHECK(id=1), complete INTEGER NOT NULL CHECK(complete IN (0,1)),\n  objects INTEGER NOT NULL CHECK(objects>=0), bytes INTEGER NOT NULL CHECK(bytes>=0),\n  ack_revision INTEGER NOT NULL CHECK(ack_revision>=1 AND ack_revision<=9007199254740991)\n)"}, \
   {"table", "client_observation_format", "client_observation_format", "CREATE TABLE client_observation_format (\n        singleton INTEGER PRIMARY KEY CHECK (singleton = 1),\n        version TEXT NOT NULL\n      ) STRICT"}, \
   {"table", "client_observation_runs", "client_observation_runs", "CREATE TABLE client_observation_runs (\n        namespace_id TEXT NOT NULL, authority_scope_cid TEXT NOT NULL,\n        run_definition_cid TEXT NOT NULL, caller_request_id TEXT NOT NULL,\n        scope TEXT NOT NULL, configuration_revision TEXT NOT NULL,\n        context_json TEXT, records INTEGER NOT NULL CHECK (records >= 0),\n        bytes INTEGER NOT NULL CHECK (bytes >= 0), owner_fact_key TEXT,\n        PRIMARY KEY (namespace_id, authority_scope_cid, run_definition_cid)\n      ) STRICT"}, \
-  {"trigger", "actql_client_effect_run_explanation_delete", "actql_records", "CREATE TRIGGER actql_client_effect_run_explanation_delete AFTER DELETE ON actql_records WHEN OLD.namespace='client_runs' BEGIN DELETE FROM actql_records WHERE namespace='client_effect_run_explanation' AND record_key=OLD.record_key;END"},
+  {"trigger", ACTQL_LOCAL_SQLITE_EFFECT_EXPLANATION_TRIGGER_NAME, "actql_records", ACTQL_LOCAL_SQLITE_EFFECT_EXPLANATION_TRIGGER_DDL},
 #endif

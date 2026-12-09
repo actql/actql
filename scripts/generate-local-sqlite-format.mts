@@ -247,8 +247,7 @@ const {effectRunExplanation} = definition.records;
 replacements.set('effectRunExplanation.namespace', effectRunExplanation.namespace);
 const originalExplanationRetirement = definition.combinedStore.effectRunExplanationRetirement;
 const explanationRetirement = {...originalExplanationRetirement, ddl: expandFormatReferences(originalExplanationRetirement.ddl)};
-const combinedAdditions = [...combinedIndexes, ...Object.values(physicalObjectCatalog), ...observation.catalog,
-  explanationRetirement];
+const combinedAdditions = [...combinedIndexes, ...Object.values(physicalObjectCatalog), ...observation.catalog];
 const observationRun = `FROM main.actql_records INDEXED BY actql_client_run_definition_unique ` +
   `WHERE namespace = '${runDefinition.namespace}' AND ${runDefinition.expression} = ?1 ` +
   `AND json_extract(json_extract(CAST(body AS TEXT),'$.run_definition'),'$.scope_id') = ?2`;
@@ -256,7 +255,7 @@ const observationRunRequest = `SELECT CASE WHEN length(CAST(json_extract(CAST(bo
   `THEN json_extract(CAST(body AS TEXT),'$.request') END AS request ${observationRun}`;
 const observationRunDefinition = `SELECT CASE WHEN length(CAST(json_extract(CAST(body AS TEXT),'$.run_definition') AS BLOB)) <= 65536 ` +
   `THEN json_extract(CAST(body AS TEXT),'$.run_definition') END AS definition ${observationRun}`;
-const combinedCatalog = [...entries, ...combinedAdditions];
+const combinedCatalog = [...entries, ...combinedAdditions, explanationRetirement];
 const combinedReadCatalog = readCatalog(combinedCatalog);
 const seedCombined = 'INSERT INTO physical_object_usage VALUES(1,1,0,0,1);' + observationSeed;
 const {pragma: recoveryPragma, sealed, unsealed, owner, nativeOpen} = definition.combinedStore.physicalObjectRecovery;
@@ -389,10 +388,14 @@ generated('src/platform_native/sqlite/local_sqlite_format_generated.h',
   `#define ACTQL_LOCAL_SQLITE_COMBINED_CATALOG_COUNT ${combinedCatalog.length}\n` +
   `#define ACTQL_LOCAL_SQLITE_COMBINED_READ_CATALOG ${quoted(combinedReadCatalog)}\n` +
   `#define ACTQL_LOCAL_SQLITE_SEED_COMBINED ${quoted(seedCombined)}\n` +
+  `#define ACTQL_LOCAL_SQLITE_EFFECT_EXPLANATION_TRIGGER_NAME ${quoted(explanationRetirement.name)}\n` +
+  `#define ACTQL_LOCAL_SQLITE_EFFECT_EXPLANATION_TRIGGER_DDL ${quoted(explanationRetirement.ddl)}\n` +
   `/* ${recoveryPragma} ${sealed}/${unsealed} records ${owner} quota custody. Native open must ${nativeOpen} it. */\n` +
   '#define ACTQL_LOCAL_SQLITE_COMBINED_CATALOG_ENTRIES \\\n' +
   '  ACTQL_LOCAL_SQLITE_JOURNAL_CATALOG_ENTRIES \\\n' +
-  cRows(combinedAdditions).replaceAll('\n', ' \\\n') + '\n' +
+  cRows(combinedAdditions).replaceAll('\n', ' \\\n') + ' \\\n' +
+  `  {${quoted(explanationRetirement.kind)}, ACTQL_LOCAL_SQLITE_EFFECT_EXPLANATION_TRIGGER_NAME, ` +
+  `${quoted(explanationRetirement.table)}, ACTQL_LOCAL_SQLITE_EFFECT_EXPLANATION_TRIGGER_DDL},\n` +
   '#endif\n');
 generated('src/run_publication_host/client_local_journal_location_generated.mbt',
   '// Generated from scripts/local-sqlite-format.json.\n\n' +

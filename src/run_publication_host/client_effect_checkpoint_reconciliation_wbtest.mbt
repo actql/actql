@@ -207,14 +207,25 @@ test "Effect settlement retains the receipt and terminal head in the same origin
     cid("8"),
     cid("9"),
   ).unwrap()
-  let checkpoint = { ..checkpoint, artifact: fixture.checkpoint, }
-  guard client_plan_effect_row_dispatch_batch(run.request, checkpoint, [
+  let ledger_limits = client_effect_ledger_wire_limits()
+  let prepared = @effect.issue_prepared_effect_ledger_entry(
+    basis,
+    ledger_limits.max_wire_bytes,
+    ledger_limits.max_nodes,
+    ledger_limits.max_depth,
+  ).unwrap()
+  let checkpoint = {
+    ..checkpoint,
+    artifact: fixture.checkpoint,
+    effect_ledger: [prepared],
+  }
+  guard plan_prepared_effect_dispatch_batch(run.request, checkpoint, [
       { locator, key, basis, },
     ])
-    is Ok(AppendEffectDispatchBatch(entries, [dispatch], _)) else {
+    is Ok(AppendEffectDispatchBatch(_, [dispatch], _)) else {
     fail("original dispatch must be reserved")
   }
-  let checkpoint = { ..checkpoint, effect_ledger: entries, }
+  let checkpoint = { ..checkpoint, effect_ledger: [prepared, dispatch], }
   let run = {
     ..run,
     dispatch_reserved: true,
@@ -388,7 +399,7 @@ test "Effect settlement retains the receipt and terminal head in the same origin
   let advanced = records
     .get({ namespace_name: "client_runs", key: run_key, })
     .unwrap()
-  let next = { ..checkpoint, effect_ledger: [entries[0], dispatch, terminal], }
+  let next = { ..checkpoint, effect_ledger: [prepared, dispatch, terminal], }
   let reopened = {
     ..original,
     current: Some((advanced, (run, None, None))),

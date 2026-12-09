@@ -435,6 +435,7 @@ type ContentPreparation = Omit<OrdinarySourceArgs<'retainContentPreparation'>[2]
   releaseAliases(managed: EmbeddedComputeRun | undefined, inputHolder?: unknown): undefined;
   managed?: EmbeddedComputeRun; localPreparation?: {hostRun?: EmbeddedComputeRun};
   contentControl?: ContentControl; plan?: ContentPlan;
+  fundJournal?: Parameters<ReturnType<typeof installNodeContentRun>['prepareRun']>[0]['fundJournal'];
 };
 type LocalModelPlan = OrdinarySourceArgs<'prepareModelRun'>[3] & {
   control: ReturnType<typeof runtimeCore>['publicationControl'];
@@ -493,7 +494,7 @@ type ComputeRunRetention = {
   begin?: PreparationRuntime['clientProgramInstalledManagedSourceFreeBegin'];
   sourceCapacities?: readonly CaptureCapacity[];
   preparedSequences?: unknown; queryInvocation?: RetainedQueryInvocation; queryTimePreparation?: unknown;
-  content?: ContentControl; contentPreparation?: ContentPreparation; contentPlan?: ContentPlan;
+  content?: ContentControl; contentPreparation?: ContentPreparation; contentPlan?: ContentPlan; journalMaterial?: object;
   contentLimits?: SerializationArgs[3]; contentWorkspace?: SerializationArgs[4];
   contentGraph?: KeyedContentArgs[2]; contentRecipe?: KeyedContentArgs[3];
   selectedKeyed?: unknown; contentCompilation?: unknown; serialization?: ReturnType<ContentControl['prepareRequestPrefix']>;
@@ -1010,7 +1011,8 @@ import {createDiagnosticObserver} from
 import {createClientHttpHandler} from './client-http.mjs';
 import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {installHostObservation, observationTraceParent,
-  captureManagedRunObservation} from '../host-common/observation.mjs';
+  captureManagedRunObservation, projectEffectPreflightFailure} from '../host-common/observation.mjs';
+import {effectApplyPreflightFailureObservation} from './effect-run-apply.mjs';
 import {installNodeClientDispatchOwner, installNodeValuesClientDispatchOwner, installNodeRelationSampleStart, installNodeRelationSampleDebugEntry,
   observeNodeRunCancellation, cancelNodeRunContinuation,
   observeNodeRestoredModelStop, observeNodeRestoredLocalStop, recordNodeRunPhysicalStop} from './client-dispatch-owner.mjs';
@@ -4368,11 +4370,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       if ((await closeCanonicalJournal!()).pending) {
         throw clientOperationError('InstalledHostJournalCleanupPending');
       }
+      mockAccount?.evidenceKey.key.fill(0);
     }
     async function initializeCanonicalPublication() {
     const local = {...installation, publisher: publisher ?? await installation.openPublisher()};
     if (mockAccount !== undefined) await mockAccount.adoptStore(local.publisher.view);
     const privateEvidenceKey = installedResultEvidenceKey({effectInstallation, mockAccount});
+    const withModelEvidenceKey = local.publisher.bindModelEvidenceKey(privateEvidenceKey);
+    const {withCheckpointEvidenceKey} = local.publisher;
     let keyedRaw: ReturnType<typeof local.publisher.bindKeyedRawEvidence> | undefined;
     if (privateEvidenceKey !== undefined && local.publisher.keyedRawRecoveryRequired()) {
       keyedRaw = local.publisher.bindKeyedRawEvidence(privateEvidenceKey);
@@ -4467,7 +4472,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const originalStoreAuthorityCid = authorityCid();
       const models = await installNodeModelContinuation({moon, control,
         storeAuthorityCid: originalStoreAuthorityCid, ...scope, now, observe: diagnostic,
-        inferEvidence: evidenceConfiguration, modelActivation: {
+        observation, inferEvidence: evidenceConfiguration, modelActivation: {
           modelContext,
           assertCurrent() {
             current();
@@ -4492,6 +4497,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       sourceProfile: sourceProfile as DispatchInstallation['sourceProfile'],
       preparationCustody: localPreparationCustody, retainedRelationOutput,
       runInfer: runValuesInfer,
+      prepareOrdinaryAcquiredContentLedger: input => installedContent().prepareOrdinaryAcquiredLedger(
+        input as Parameters<ReturnType<typeof installNodeContentRun>['prepareOrdinaryAcquiredLedger']>[0]),
       beforePublication: prepared => preparation.managedComputeReservePublication(moon, prepared as object)});
     const currentSubmission = (request: HostConnectionInput) => {
       if (!hostConnection(request)) return false;
@@ -4594,14 +4601,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         observation.accepted({ref, inserted: true}, requestId);
         observation.emit('run', 'definition_admitted', {ref, revision: 0});
       },
-      withModelEvidenceKey: local.publisher.withModelEvidenceKey,
+      withModelEvidenceKey, withCheckpointEvidenceKey,
       fundModelEvidence: (prepared, bytes) => requireSubmissionWork(prepared.request).fund.construction(bytes),
       bindModelJournal(prepared, {compiled, request, definition, publication}, {preparedCallSet, scope: modelScope}) {
         return bindNodeModelContinuationCalls(moon, local.journal, {compiled, request, definition,
           current: prepared.current, fundBody: bytes => prepared.fundBody(encodeJournalWord64(bytes, 'i64')),
           fundRun: prepared.fundRun, fundEntry: bytes => prepared.fundEncode(bytes, 12, 2),
           maxScopeBytes: BigInt(MAX_MODEL_INPUT_BYTES),
-        }, preparedCallSet, publication, modelScope.identity, local.publisher.withModelEvidenceKey,
+        }, preparedCallSet, publication, modelScope.identity, withModelEvidenceKey,
         bytes => requireSubmissionWork(prepared.request).fund.construction(bytes),
         bytes => prepared.fundEncode(bytes, 48, 4));
       },
@@ -4682,11 +4689,16 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               preparation.prepareManagedContentGraph(moon, prepared, selected, component),
             compileSerialization: graph => preparation.prepareManagedContentCompilation(moon, prepared, graph),
           });
-          const managedRun = installedContent().prepareRun({
+          const managed = installedContent().prepareRun({
             preparedProgram: prepared, plan: admitted as ContentPlan, request: requested,
-          })?.value;
-          if (managedRun == null) throw clientOperationError('InstalledContentRunPreparationUnavailable');
-          return {plan: admitted, requested, managedRun, terminal: true as const};
+            ordinarySource: acquisitionCount > 0,
+            fundJournal: acquisitionCount === 0 ? undefined : (_purpose, bytes, nodes, depth) =>
+              original.fundEncode(bytes, nodes, depth),
+          });
+          if (managed?.value == null) throw clientOperationError('InstalledContentRunPreparationUnavailable');
+          return {plan: admitted, requested, managedRun: managed.value, terminal: true as const,
+            journalMaterial: managed.journalMaterial,
+            prepareSources: acquisitionCount === 0 ? undefined : prepareInputSources};
         }
         if (acquisitionCount > 0) {
           if (acquisitionCount > 2) throw clientOperationError('ClientProgramUnsupported');
@@ -4796,9 +4808,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             resultSource: host => ({host}),
           }),
           completeModelPublication: completePlanned,
-          runTerminalContent: ({preparedProgram, plan, ...dispatch}) => installedContent()({
+          runTerminalContent: ({preparedProgram, plan, acquiredContent, ...dispatch}) => installedContent()({
             ...dispatch, preparedProgram: preparedProgram as Parameters<ReturnType<typeof installNodeContentRun>>[0]['preparedProgram'],
             plan: plan as ContentPlan,
+            acquiredContent: acquiredContent as Parameters<ReturnType<typeof installNodeContentRun>>[0]['acquiredContent'],
             canonical: {
               retention: borrowNodeContentFirstWriteRetention(accepted, plan),
               view: local.publisher.view,
@@ -4992,7 +5005,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                   keyedRawStore,
                   store: sourceContent === undefined ? runStore : {...runStore, ...sourceContent},
                   contentRun: installedContent() as EffectComputationInput['contentRun'],
+                  faultInjection: authorization?.faultInjection,
                   modelController, selectModelJournal, infer: selection as EffectComputationInput['infer'],
+                  inferEvidence: evidenceConfiguration,
                   modelClaim: undefined, parentResume: undefined, modelJournalPort: undefined,
                   submission: originalSubmission, originalContent: managed.contentOriginal as EffectComputationInput['originalContent'],
                   originalModelComponent: managed.modelComponent,
@@ -5016,6 +5031,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               if (waiting !== undefined) return {...result, checkpoint: waiting};
               if ('checkpoint' in result) return {...result, checkpoint: result.checkpoint as Readonly<{checkpointCid: string}>};
             }
+            if (result?.status === 'failed_without_effect_dispatch') return result;
             return undefined;
           },
         }));
@@ -5330,7 +5346,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       try {
         const {body, run, nested, construction} = bindNodeJournalReadFunding(workspace, request);
         const {authorityCid, device, inode} = observeOriginalLocalPublisherDatabase(local.publisher.view);
-        return await local.publisher.withModelEvidenceKey(evidence => {
+        return await withCheckpointEvidenceKey(evidence => {
           const storage = {...evidence, fund: construction};
           const access = {current: authorized, fund_body: body, fund_run: run, fund_nested: nested};
           const codec = INSTALLED_EFFECT_CHECKPOINT_LIMITS;
@@ -5404,8 +5420,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             preview: unknown, members: readonly unknown[], services: typeof access): unknown;
           clientCloseNodeEffectUnpublishedResume(journal: typeof local.journal.scopedFacts, resumeInput: object,
             receipts: object, services: typeof record, sampleTime: typeof clock): unknown;
-          clientRefuseUnsentNodeEffectResume(journal: typeof local.journal.scopedFacts, scope: object,
-            checkpointId: string, checkpointCid: string, definitionCid: string, services: typeof record,
+          clientRefuseUnsentNodeEffectResume(journal: typeof local.journal.scopedFacts, resumeInput: object,
+            definitionCid: string, services: typeof record,
             sampleTime: typeof clock): unknown;
           clientPrepareNodeResumedEffectPublication(opened: OpenedEffect, receipts: object, capture: object,
             preview: unknown, request: object, attempt: object, clock: bigint, limits: object, maxWorkspace: number): unknown;
@@ -5413,7 +5429,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         return await withCombinedCheckpointDecision(checkpointInstallation(config), checkpointSigning!, local.principal, async authority => {
           const binding = {authorization_context_cid: authority.binding.authorizationContextCid,
             environment_binding_cid: authority.binding.environmentBindingCid};
-          const opened = await local.publisher.withModelEvidenceKey(evidence => checked(runtime.clientOpenNodeEffectResume(
+          const opened = await withCheckpointEvidenceKey(evidence => checked(runtime.clientOpenNodeEffectResume(
             local.journal.scopedFacts, target, effectClaimant, BigInt(config.leaseMs ?? 60_000), binding, access,
             submission, {...evidence, fund: construction}, clock)) as OpenedEffect | undefined);
           if (opened === undefined) return;
@@ -5528,11 +5544,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               return gate as unknown as Awaited<ReturnType<Parameters<typeof runRecoveredJournalEffect>[0]['authorize']>>;
             },
             interrupted(stage, cause) {
+              projectEffectPreflightFailure(observation, ref, effectApplyPreflightFailureObservation(cause));
               const settled = settleUnpublished(readReceipts(stage));
               if (settled !== undefined || !isEffectPreSendRefusal(cause)) return settled;
-              const {scope, checkpoint_id, checkpoint_cid} = opened.input;
               const status = checked(runtime.clientRefuseUnsentNodeEffectResume(local.journal.scopedFacts,
-                scope, checkpoint_id, checkpoint_cid, ref.runDefinitionCid, record, clock));
+                opened.input, ref.runDefinitionCid, record, clock));
               return runtimeUnboxedReferenceOption(status) === 'failed' ? {status: 'failed'} : undefined;
             },
             async complete(stage, progress) {
@@ -5576,7 +5592,37 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         observeStopped: () => observeRun({ref, principalId: local.principal, connection}),
       });
       const previous = dispatch.operation(ref);
-      resumeOperations.retain(Promise.resolve(previous).then(begin));
+      resumeOperations.retain(Promise.resolve(previous).then(begin, begin));
+    }
+    function recoverApprovedEffects() {
+      if (authorization == null || checkpointSigning === undefined || authorization.resumeAfterAnswer === false) return;
+      const physical = observeOriginalLocalPublisherDatabase(local.publisher.view);
+      const connectionFields = {consentRefs: [], runners: [], workspaceId};
+      const connection: WireConnection = mode === 'local'
+        ? {...connectionFields, mode, owner: mode}
+        : {...connectionFields, mode, owner: mode};
+      const runtime = moon as typeof moon & Readonly<{
+        clientReadNodeEffectResumePage(journal: typeof local.journal.scopedFacts, namespaceId: string,
+          authorityScopeCid: string, storeAuthorityCid: string, device: bigint, inode: bigint, after: string,
+          access: Readonly<{current(): boolean; fund_body: ReturnType<typeof bindNodeJournalReadFunding>['body'];
+            fund_run: ReturnType<typeof bindNodeJournalReadFunding>['run'];
+            fund_nested: ReturnType<typeof bindNodeJournalReadFunding>['nested']}>): unknown;
+      }>;
+      let after = '';
+      do {
+        const work: HostRequest<'checkpoints'> = {principalId: local.principal, connection, after, limit: 16};
+        workspace.begin(work);
+        let page: Readonly<{next: string; targets: readonly EffectResumeTarget[]}>;
+        try {
+          const {body, run, nested} = bindNodeJournalReadFunding(workspace, work);
+          page = checked(runtime.clientReadNodeEffectResumePage(local.journal.scopedFacts, scope.namespaceId,
+            scope.authorityScopeCid, physical.authorityCid, physical.device, physical.inode, after, {
+              current() {current(); return true;}, fund_body: body, fund_run: run, fund_nested: nested,
+            })) as typeof page;
+        } finally {workspace.close(work, undefined);}
+        for (const target of page.targets) launchApprovedEffect(target, connection);
+        after = page.next;
+      } while (after !== '');
     }
     async function resolveCheckpoints(request: HostRequest<'resolve'>) {
       const config = authorization;
@@ -5657,7 +5703,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                   request: unknown; definition: unknown; checkpoint: Readonly<{wire: string}>;
                   materials: Readonly<{submission_reference: string}>;
                 }>; summary_wire: string; capture: string}>;
-                const selected = await local.publisher.withModelEvidenceKey(evidence => {
+                const selected = await withCheckpointEvidenceKey(evidence => {
                   const storage = {...evidence, fund: construction};
                   const runtime = moon as typeof moon & Readonly<{
                     clientReadNodeEffectSigningOriginal(journal: typeof local.journal.scopedFacts,
@@ -5731,7 +5777,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         return withCancellation(request, authorized, ({target, fund, current}) => {
           const observed = publication.withStoredPublicationObservation(request.ref, current, fund, () => true);
           return cancellation.cancel(target, request.attemptRef.attemptId, fund, current,
-            {terminal: observed.stored.kind === 'found', withCurrent: observed.withCurrent},
+            {terminal: observed.stored.kind === 'found', withCurrent: observed.withCurrent}, now(),
             () => {dispatch.cancel(request.ref);});
         });
       },
@@ -5828,6 +5874,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       closeRequestJournal: closeValuesJournal,
       closePublicationStore: local.publisher.view.close,
     };
+    recoverApprovedEffects();
     return {hostOperations, lifespan, answerScopedCheckpoint,
       ingress: {...localConnectionPorts, ...hostOperations, ...bindInstalledResultObservation(preparation, observation)}};
     }
@@ -10898,6 +10945,14 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
                 });
             run.serialization = content.prepareRequestPrefix(parent, input, request,
               plan.compiled, plan.runDefinition, limits, workspace, sourcePlan);
+            if (contentPreparation.fundJournal !== undefined) {
+              const journal = runtime as PreparationRuntime & Readonly<{
+                clientProgramIssueRequestSerializationJournalMaterials(parent: unknown, input: object, selected: unknown,
+                  fund: NonNullable<ContentPreparation['fundJournal']>): unknown;
+              }>;
+              run.journalMaterial = checked(journal.clientProgramIssueRequestSerializationJournalMaterials(
+                parent, input, run.serialization, contentPreparation.fundJournal)) as object;
+            }
             return run.serialization;
           }, contentPreparation);
         run.original = adopted.original; run.value = adopted.value; run.preparationFunded = true;

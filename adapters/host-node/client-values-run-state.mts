@@ -94,7 +94,9 @@ export function bindNodeValuesRunState(moon: unknown,
             sameStamp(savedStamp, stamp)) return saved.snapshot;
         const selected = readSaved(ref, rows, current, fund, policy);
         const retained = selected.supported || settled !== undefined ? undefined : restoreUnpublished(selected.original);
-        if (!selected.supported && retained?.kind !== 'retained') throw fail('ClientOperationUnavailable');
+        if (settled === undefined && !selected.supported && retained?.kind !== 'retained') {
+          throw fail('ClientOperationUnavailable');
+        }
         saved = {...selected, retained};
         savedStamp = stamp;
         return selected.snapshot;

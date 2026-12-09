@@ -375,7 +375,8 @@ pub fn ClientEffectDispatchReceiptSet::prepare_unpublished_run(
   self : Self,
   intent_id : String,
   claim : @checkpoint.ResumeClaim,
-  clock : () -> Int64,
+  binding : @checkpoint.ResumeBinding,
+  now : Int64,
   before_encode : (Int32, Int32, Int32) -> Result[
     Unit,
     ClientJournalEncodingIssue,
@@ -393,14 +394,16 @@ pub fn ClientEffectDispatchReceiptSet::prepare_unpublished_run(
   }
   let checkpoint = self.original.checkpoint
   guard self.original.current is Some((row, (run, policy, observation))) &&
+    checkpoint.binding == binding &&
     checkpoint.resume_intent_id == Some(intent_id) &&
     checkpoint.state.status == @publication.Resuming &&
     checkpoint.resume_intent is Some(intent) &&
-    intent.state == @checkpoint.ResumeClaimed &&
-    intent.claimant == claim.claimant &&
-    intent.generation == claim.generation &&
-    @values.epoch_milliseconds_timestamp(clock()) is Some(at) else {
+    @values.epoch_milliseconds_timestamp(now) is Some(at) else {
     return Err(InvalidOriginal)
+  }
+  guard @checkpoint.decide_resume_fence(intent, claim, now) ==
+    @checkpoint.FenceCurrent else {
+    return Err(ResumeFenceStale)
   }
   let limits = client_checkpoint_journal_limits()
   let run_id = checkpoint.state.run_id

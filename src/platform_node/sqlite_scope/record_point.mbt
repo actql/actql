@@ -77,6 +77,25 @@ pub fn SqliteRecordLoan::read(
 }
 
 ///|
+/// Select the next bounded set of keys from one borrowed Read. The caller
+/// reads and funds the corresponding bodies only when it needs them.
+pub fn SqliteRecordLoan::keys_after(
+  self : Self,
+  namespace_name : String,
+  after : String,
+  limit : Int32,
+) -> FixedArray[String] {
+  self.require_current()
+  let scan = sqlite_prepare_record(
+    self.database,
+    "SELECT record_key FROM actql_records WHERE namespace = ? AND record_key > ? ORDER BY record_key LIMIT ?",
+  )
+  sqlite_linked_page_rows(scan, namespace_name, after, limit).map(row => {
+    sqlite_text_value(sqlite_header_key(row))
+  })
+}
+
+///|
 pub fn SqliteRecordLoan::matches(
   self : Self,
   namespace_name : String,

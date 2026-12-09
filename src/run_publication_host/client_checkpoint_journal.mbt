@@ -35,6 +35,16 @@ pub(all) enum ClientCheckpointJournalIssue {
 }
 
 ///|
+fn ClientCheckpointJournalRecord::is_unapproved_effect_cancellation(
+  self : Self,
+) -> Bool {
+  self.state.status == Cancelled &&
+  self.resolution_cid is None &&
+  self.effect_authorization is Some(_) &&
+  @checkpoint.checkpoint_expired_at(self.artifact, self.updated_at) == Ok(false)
+}
+
+///|
 fn client_checkpoint_journal_limits() -> @checkpoint.WireLimits {
   { max_wire_bytes: 65536, max_nodes: 4096, max_depth: 64, }
 }
@@ -43,6 +53,7 @@ fn client_checkpoint_journal_limits() -> @checkpoint.WireLimits {
 fn checkpoint_journal_status_wire(
   state : @checkpoint.RunStateView,
   revision : Int64,
+  control~ : @publication.RunControlFacts? = None,
 ) -> Result[String, ClientCheckpointJournalIssue] {
   @publication.prepare_run_state_observation(
     state.wire,
@@ -51,6 +62,7 @@ fn checkpoint_journal_status_wire(
     65536,
     8192,
     64,
+    control~,
   )
   .bind(observation => observation.wire(revision))
   .map_err(_ => InvalidMaterial)
@@ -589,6 +601,14 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
   }
   let mut approval = None
   let expected = match (resolution_cid, verified_wire) {
+    (None, None) if companion &&
+      state.status == Cancelled &&
+      resume_intent_id is None &&
+      effect_authorization is Some(_) &&
+      unknown_effects.is_empty() =>
+      @checkpoint.issue_waiting_exit_run_state(
+        run_id, updated_at, declared_results, unknown_effects, limits,
+      )
     (None, None) if resume_intent_id is None &&
       effect_authorization is Some(_) &&
       @checkpoint.checkpoint_expired_at(artifact, updated_at) == Ok(true) =>

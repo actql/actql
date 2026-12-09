@@ -7,6 +7,7 @@ import {checked} from '../host-common/runtime-result.mjs';
 import {fundInferCaptureInventory, fundedInferCaptureInventoryCount, fundedInferStoppedAttemptCount} from './infer-operation.mjs';
 import type {openNodeComposedInferProvider} from './infer-operation.mjs';
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
+import type {ModelCallObservationJournal} from './installed-model-continuation-custody.mjs';
 import type {NodeModelRunEvidence} from './model-entry-journal.mjs';
 import {preparePrivatePublicationHolding} from
   '../host-common/private-publication-holding.mjs';
@@ -19,7 +20,7 @@ type Store = ModelEvidenceLimit & Parameters<typeof preparePrivatePublicationHol
 type Evidence = Readonly<{wire: string; identity: string}>;
 type HoldingControl = ReturnType<typeof runtimeCore>['publicationControl'];
 type ModelEntry = Parameters<HoldingControl['modelScopedPrivateHoldingCid']>[2] &
-  Parameters<Awaited<ReturnType<typeof import('./installed-model-continuation.mjs').installNodeModelContinuation>>['observe']>[0];
+  Parameters<ModelCallObservationJournal['observeImmediateModelCall']>[0];
 type EntryObservation = Readonly<{state: string}>;
 type ObserveEntry = (entry: ModelEntry) => Awaitable<EntryObservation | undefined>;
 type ReadEntry = (slot: number) => ModelEntry | undefined;

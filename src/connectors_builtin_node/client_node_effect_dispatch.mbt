@@ -1,52 +1,4 @@
 ///|
-pub(all) enum ClientNodeEffectDispatch {
-  DispatchAcknowledged(@effect.EffectLedgerEntry)
-  DispatchRetained(@effect.EffectLedgerEntry)
-}
-
-///|
-/// Claim an Effect row in the installed Run's Journal. A recovered COMMIT
-/// proves the durable original but supplies no fresh send authority.
-#export_name("clientCommitNodeEffectDispatch")
-pub fn client_commit_node_effect_dispatch(
-  journal : @node_journal.Journal,
-  input : ClientNodeEffectResumeAdmissionInput,
-  locator : @effect.LogicalItemLocator,
-  key : @effect.EffectDispatchKey,
-  basis : @effect.EffectLedgerBasis,
-  access : ClientNodeEffectJournalAccess,
-  clock : () -> Int64,
-) -> Result[ClientNodeEffectDispatch, ClientNodeEffectResolutionIssue] {
-  commit_node_effect_write_original(
-    journal,
-    input,
-    access,
-    IssueDispatch(clock),
-    (original, records) => {
-      original
-      .prepare_dispatch_write(
-        locator,
-        key,
-        basis,
-        (namespace_name, key, bound) => {
-          records.point(namespace_name, key, bound)
-        },
-        (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
-      )
-      .map_err(issue => ClientNodeEffectResolutionIssue::Dispatch(issue))
-      .map(decision => {
-        match decision {
-          @publication_host.AppendEffectDispatch(plan, entry) =>
-            (DispatchAcknowledged(entry), Some(plan))
-          @publication_host.RetainEffectDispatch(entry) =>
-            (DispatchRetained(entry), None)
-        }
-      })
-    },
-  )
-}
-
-///|
 pub(all) enum ClientNodeEffectDispatchBatch {
   DispatchBatchAcknowledged(
     FixedArray[@effect.EffectLedgerEntry],
@@ -344,14 +296,6 @@ pub fn client_recover_node_effect_progress(
     for entry in ledger {
       heads[@effect.effect_ledger_entry_locator_cid(entry)] = entry
     }
-    let preceding_dispatches : Set[String] = Set([])
-    for locator, head in heads {
-      match head.state {
-        @effect.Dispatching | @effect.Unknown =>
-          preceding_dispatches.insert(locator)
-        _ => ()
-      }
-    }
     let locators = bindings.map(rows => {
       rows.map(@effect.effect_recovery_binding_locator_cid)
     })
@@ -394,7 +338,9 @@ pub fn client_recover_node_effect_progress(
         let count = recovered.length()
         {
           members,
-          has_saved_dispatches: !preceding_dispatches.is_empty(),
+          has_saved_dispatches: heads
+          .iter()
+          .any(pair => pair.1.state is (@effect.Dispatching | @effect.Unknown)),
           frontier: work => {
             @effect.effect_set_frontier_from_preview_ledger_entries(
               preview,
@@ -407,16 +353,7 @@ pub fn client_recover_node_effect_progress(
               count,
               max_rows,
               work,
-            ).map(frontier => {
-              if admission.claim.generation <= 1L ||
-                preceding_dispatches.is_empty() {
-                frontier
-              } else {
-                // The previous generation may already have sent these rows.
-                // Its exact response must settle before any fresh send.
-                { ready: [], outcome: @effect.SetNeedsReconciliation, }
-              }
-            })
+            )
           },
           target_guards: work => {
             @effect.recover_effect_target_guards(
@@ -436,11 +373,6 @@ pub fn client_recover_node_effect_progress(
             for entry in entries {
               let locator = @effect.effect_ledger_entry_locator_cid(entry)
               heads[locator] = entry
-              match entry.state {
-                @effect.Applied | @effect.Accepted | @effect.Failed =>
-                  preceding_dispatches.remove(locator)
-                _ => ()
-              }
             }
           },
         }
@@ -671,28 +603,40 @@ pub fn client_close_node_effect_unpublished_resume(
   record : ClientNodeEffectJournalAccess,
   clock : () -> Int64,
 ) -> Result[String?, ClientNodeEffectResolutionIssue] {
-  match
-    receipts.prepare_unpublished_run(input.intent_id, input.claim, clock, (
-      bytes,
-      nodes,
-      depth,
-    ) => record.fund_output(bytes, nodes, depth)) {
-    Err(issue) => Err(Resolution(issue))
-    Ok(None) => Ok(None)
-    Ok(Some(plan)) => {
-      let outcome = journal.commit_run_write(_ => Some(plan), () => {
-        record.assert_current()
-      })
-      @node_journal.attempt(() => {
-        require_node_effect_journal_commit(
-          outcome, "EffectTerminalCommitUnknown",
-        )
-        Some(
-          @publication.effect_set_apply_receipt_run_status(receipts.outcomes),
-        )
-      }).map_err(cause => Commit(cause))
-    }
+  let mut proposal = None
+  let outcome = journal.commit_run_write(
+    _ => {
+      let result = receipts.prepare_unpublished_run(
+        input.intent_id,
+        input.claim,
+        input.resume_binding,
+        clock(),
+        (bytes, nodes, depth) => record.fund_output(bytes, nodes, depth),
+      )
+      proposal = Some(result)
+      match result {
+        Ok(plan) => plan
+        Err(_) => {
+          @node_journal.abort_write(
+            node_effect_journal_error("EffectTerminalOriginalUnavailable"),
+          )
+          None
+        }
+      }
+    },
+    () => record.assert_current(),
+  )
+  if proposal is Some(Err(issue)) {
+    return Err(Resolution(issue))
   }
+  @node_journal.attempt(() => {
+    require_node_effect_journal_commit(outcome, "EffectTerminalCommitUnknown")
+    if proposal is Some(Ok(Some(_))) {
+      Some(@publication.effect_set_apply_receipt_run_status(receipts.outcomes))
+    } else {
+      None
+    }
+  }).map_err(cause => Commit(cause))
 }
 
 ///|
@@ -732,15 +676,21 @@ fn[Reply] commit_node_effect_write_original(
     rows => {
       let loan = rows.record_reader()
       let result = read_node_effect_resume_original(loan, input, access).bind(original => {
-        if write is IssueDispatch(clock) &&
-          original.admit_resume(
-            input.intent_id,
-            input.claim,
-            input.resume_binding,
-            clock(),
-          )
-          is Err(issue) {
-          return Err(ResumeAdmission(issue))
+        match write {
+          IssueDispatch(clock) =>
+            if original.admit_resume(
+                input.intent_id,
+                input.claim,
+                input.resume_binding,
+                clock(),
+              )
+              is Err(issue) {
+              return Err(ResumeAdmission(issue))
+            }
+          _ =>
+            if !original.owns_resume_claim(input.intent_id, input.claim) {
+              return Err(ResumeAdmission(@publication_host.ResumeClaimStale))
+            }
         }
         prepare(
           original,
@@ -761,7 +711,9 @@ fn[Reply] commit_node_effect_write_original(
   if proposal is Some(Err(issue)) {
     return Err(issue)
   }
-  if write is IssueDispatch(_) && outcome is @publication_host.Committed(None) {
+  if write is IssueDispatch(_) &&
+    proposal is Some(Ok((_, Some(_)))) &&
+    outcome is @publication_host.Committed(None) {
     return Err(Commit(node_effect_journal_error(unknown)))
   }
   @node_journal.attempt(() => {

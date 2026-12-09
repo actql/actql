@@ -147,7 +147,7 @@ type Held = {
   preparedSources?: readonly PreparedMember[]; managedRun?: unknown;
   valuesDispatch?: ReturnType<typeof bindNodeValuesDispatch>;
   completePublication?: NonNullable<Parameters<typeof runPublishedCapturedStrategy>[11]>;
-  runTerminalContent?: (input: Omit<PhysicalDispatch, 'store'>) => Promise<unknown>;
+  runTerminalContent?: (input: Omit<PhysicalDispatch, 'store'> & Readonly<{acquiredContent?: unknown}>) => Promise<unknown>;
   completeModelPublication?: import('./client-values-publication-installation.mjs').CompleteNodeValuesPublication;
   selectModelJournal?: SelectNodeModelJournal;
   sampleProfile?: string;
@@ -789,7 +789,7 @@ type ValuesDispatchOptions = Pick<Options, 'moon' | 'control' | 'hostConnection'
   'observed' | 'observation' | 'registry' | 'values' | 'fragment' | 'ordered' | 'namespaceId' | 'authorityScopeCid' |
   'storeAuthorityCid' | 'now' | 'preparationCustody' | 'beforePublication' |
   'retainedRelationOutput' | 'computeConfigurations' | 'sourceProfile' | 'faultInjection' | 'authorizeLogicalObservation'> &
-  Readonly<{store: object; runInfer?: RunInfer<object>}>;
+  Readonly<{store: object; runInfer?: RunInfer<object>; prepareOrdinaryAcquiredContentLedger?: PrepareLedger}>;
 
 export function installNodeClientDispatchOwner(options: Options) {
   return installClientDispatchOwner(options, options);
@@ -810,6 +810,8 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
     assertInstalledModelPreflight, managedComputeRequired = installedJournal === undefined,
     runPublished = runPublishedCapturedStrategy} = installedJournal ?? {};
   const runInfer = runValuesInfer ?? runInstalledInfer;
+  const prepareOrdinaryAcquiredContentLedger = 'prepareOrdinaryAcquiredContentLedger' in options
+    ? options.prepareOrdinaryAcquiredContentLedger : runContent?.prepareOrdinaryAcquiredLedger;
   function requireInstalledJournal() {
     if (installedJournal === undefined) throw new Error('ClientNodeValuesDispatchOriginalUnavailable');
     return installedJournal;
@@ -1258,11 +1260,11 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
           // Do not replace it with the legacy scalar accounting constructor,
           // even when another Source has equal capacities or matching CIDs.
           if (ordinaryContent) {
-            if (typeof runContent!.prepareOrdinaryAcquiredLedger !== 'function') {
+            if (prepareOrdinaryAcquiredContentLedger === undefined) {
               throw new Error('InstalledContentAcquiredDispatchUnavailable');
             }
             retainDispatchPreparationHost(entry, moon, managedRun, preparedProgram, requested, preparationLease !== undefined);
-            ledger = runContent!.prepareOrdinaryAcquiredLedger!({preparedProgram, plan: held!.plan!, sourceCapacities: capacities});
+            ledger = prepareOrdinaryAcquiredContentLedger({preparedProgram, plan: held!.plan!, sourceCapacities: capacities});
             entry.borrowedSources = true;
           } else if (inferring) {
             if (held!.managedRun !== managedRun || typeof runInfer!.prepareAcquiredLedger !== 'function') {
@@ -1304,7 +1306,7 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
       if ((generatingContent || requestModelAcquired) && acquiring && keyedSelection === undefined &&
           !(multiple && ordinaryContent)) {
         if (multiple ||
-            (ordinaryContent ? typeof runContent!.prepareOrdinaryAcquiredLedger !== 'function'
+            (ordinaryContent ? prepareOrdinaryAcquiredContentLedger === undefined
               : typeof (requestModelAcquired ? runInfer! : runContent!).prepareAcquiredLedger !== 'function') ||
             typeof installedSource?.ledgerCapacity !== 'function') {
           throw new Error('InstalledContentAcquiredDispatchUnavailable');
@@ -1323,7 +1325,7 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
           entry.borrowedSources = true;
         } else if (ordinaryContent) {
           retainDispatchPreparationHost(entry, moon, held!.managedRun, preparedProgram, requested, preparationLease !== undefined);
-          ledger = runContent!.prepareOrdinaryAcquiredLedger!({preparedProgram, plan: held!.plan!,
+          ledger = prepareOrdinaryAcquiredContentLedger!({preparedProgram, plan: held!.plan!,
             sourceCapacities: [installedSource!.ledgerCapacity!(held!.preparedSource!)]});
           entry.borrowedSources = true;
         } else ledger = runContent!.prepareAcquiredLedger!({preparedProgram, plan: held!.plan!,
@@ -1876,7 +1878,7 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
             throw new Error('InstalledContentPublicationIncomplete');
           }
         } else {
-          await runTerminalContent(content);
+          await runTerminalContent({...content, acquiredContent});
         }
         if (entry.cleanupOwner === undefined) throw new Error('InstalledContentPublicationIncomplete');
         entry.publicationCommitted = true;

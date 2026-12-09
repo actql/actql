@@ -6,7 +6,7 @@ import {syncBuiltinESMExports} from 'node:module';
 import {writeFileSync} from 'node:fs';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
-import {createHash, createPublicKey, verify} from 'node:crypto';
+import {createCipheriv, createDecipheriv, createHash, createPublicKey, verify} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
@@ -410,6 +410,51 @@ test('ordinary combined Journal retries a pending Publisher return before retiri
   }
   assert.deepEqual(reader.status(), {pending: false});
 });
+
+for (const profile of ['explicit Result key', 'Mock key', 'default key'] as const) {
+  test(`ordinary combined Model evidence decrypts with its original ${profile}`, async t => {
+    const root = await mkdtemp(join(tmpdir(), 'actql-combined-model-key-'));
+    const journal = prepareOrdinaryHostJournal({host: {}, installation: {root}, generation: {}});
+    const accountMoon = moon as unknown as Parameters<typeof journal.openCanonicalValuesInstallation>[1]['moon'];
+    const mock = profile === 'Mock key' ? await accountFixture() : undefined;
+    const mockAccount = mock === undefined ? undefined : await initializeOrdinaryMockAccount(mock.options);
+    const supplied = profile === 'explicit Result key' ? Buffer.alloc(32, 7) : mockAccount?.evidenceKey.key;
+    t.after(async () => {
+      supplied?.fill(0);
+      await mock?.close();
+      assert.equal((await journal.closeValuesJournal()).pending, false);
+      assert.equal((await journal.close()).pending, false);
+      await rm(root, {recursive: true, force: true});
+    });
+    const {openPublisher} = await journal.openCanonicalValuesInstallation({
+      directory: join(root, 'publication'), capacityBytes: 1024 * 1024, maxObjects: 16,
+      maxObjectBytes: 4096, maxContractNodes: 4096, maxContractDepth: 64,
+    }, {profile: 'standard', moon: accountMoon, principal: 'ordinary-test', observedAt: '2026-10-13T00:00:04.000Z',
+      subjects: {controlConnection: 'actql-remote-host', configuredConnections: [], modelTasks: []}});
+    const publisher = await openPublisher();
+    const checkpoint = await readFile(join(root, 'checkpoints', 'private-evidence.key'));
+    const original = supplied ?? checkpoint;
+    try {
+      const plain = Buffer.from('{"fixture":"retained Model evidence"}');
+      const nonce = Buffer.alloc(12), cid = createHash('sha256').update(plain).digest('hex');
+      const aad = Buffer.from(`actql-private-publication-evidence/0.1\0model_slot_capture\0sha256:${cid}`);
+      const [data, tag] = await publisher.bindModelEvidenceKey(supplied)(({key}) => {
+        const cipher = createCipheriv('aes-256-gcm', key, nonce);
+        cipher.setAAD(aad);
+        return [Buffer.concat([cipher.update(plain), cipher.final()]), cipher.getAuthTag()] as const;
+      });
+      const decode = (key: Uint8Array) => {
+        const decipher = createDecipheriv('aes-256-gcm', key, nonce);
+        decipher.setAAD(aad);
+        decipher.setAuthTag(tag);
+        return Buffer.concat([decipher.update(data), decipher.final()]);
+      };
+      assert.deepEqual(decode(original), plain);
+      if (supplied !== undefined) assert.throws(() => decode(checkpoint));
+      assert.equal(await publisher.withCheckpointEvidenceKey(({key}) => Buffer.from(key).equals(checkpoint)), true);
+    } finally {checkpoint.fill(0);}
+  });
+}
 
 test('ordinary configured Account adoption reopens its combined Journal and rejects foreign or changed originals', async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-configured-account-'));
@@ -1530,11 +1575,42 @@ test('ordinary actual Mock Host approves and publishes the original Quickstart E
     const effectLedger = (database: DatabaseSync) => database.prepare(
       'SELECT record_key, revision, body FROM actql_records WHERE namespace = ? ORDER BY record_key',
     ).all('client_effect_ledger_entries');
+    const modelKey = Buffer.from(await readFile(join('.actql', 'mock-account', 'continuation.key'), 'utf8'), 'base64');
+    const checkpointKey = await readFile(join('.actql', 'checkpoints', 'private-evidence.key'));
     const waitingStore = new DatabaseSync(journalPath, {readOnly: true});
     const prepared = (() => {
       try {
         const budget = waitingStore.prepare('SELECT records FROM client_observation_runs WHERE run_definition_cid = ?');
         assert.ok(Number(budget.get(execution.ref.runDefinitionCid)?.records) > 0);
+        type Leaf = {cid: string; role: string; holding_cid: string};
+        type Envelope = {nonce: string; ciphertext: string; tag: string};
+        const model = waitingStore.prepare('SELECT body FROM actql_records WHERE namespace = ? LIMIT 1')
+          .get('client_model_call_settlements');
+        assert.ok(model?.body instanceof Uint8Array);
+        const {evidence} = JSON.parse(Buffer.from(model.body).toString('utf8')) as {evidence: Leaf[]};
+        const evidencePoint = waitingStore.prepare('SELECT body FROM actql_records WHERE namespace = ? AND record_key = ?');
+        function decrypt(envelope: Envelope, key: Buffer, role: string, cid: string) {
+          const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(envelope.nonce, 'base64'));
+          decipher.setAAD(Buffer.from(`actql-private-publication-evidence/0.1\0${role}\0${cid}`));
+          decipher.setAuthTag(Buffer.from(envelope.tag, 'base64'));
+          return Buffer.concat([decipher.update(Buffer.from(envelope.ciphertext, 'base64')), decipher.final()]);
+        }
+        const leaf = evidence.find(item => item.role === 'model_slot_capture');
+        assert.ok(leaf);
+        const encrypted = evidencePoint.get('model_evidence_custody', leaf.holding_cid);
+        assert.ok(encrypted?.body instanceof Uint8Array);
+        const envelope = JSON.parse(Buffer.from(encrypted.body).toString('utf8')) as Envelope;
+        const modelWire = decrypt(envelope, modelKey, leaf.role, leaf.cid);
+        assert.equal(JSON.parse(modelWire.toString('utf8')).self_cid, leaf.cid);
+        assert.throws(() => decrypt(envelope, checkpointKey, leaf.role, leaf.cid));
+        const captured = waitingStore.prepare('SELECT record_key, body FROM actql_records WHERE namespace = ? AND record_key GLOB ?')
+          .get('model_evidence_custody', `captured-input:${execution.ref.runDefinitionCid}:*`);
+        assert.ok(typeof captured?.record_key === 'string' && captured.body instanceof Uint8Array);
+        const input = JSON.parse(Buffer.from(captured.body).toString('utf8')) as Envelope;
+        const inputCid = captured.record_key.slice(`captured-input:${execution.ref.runDefinitionCid}:`.length);
+        const inputWire = decrypt(input, checkpointKey, 'captured_input', inputCid);
+        assert.equal('sha256:' + createHash('sha256').update(inputWire).digest('hex'), inputCid);
+        assert.throws(() => decrypt(input, modelKey, 'captured_input', inputCid));
         const rows = effectLedger(waitingStore);
         const entries = rows.map(row => ({
           key: row.record_key as string,
@@ -1553,7 +1629,7 @@ test('ordinary actual Mock Host approves and publishes the original Quickstart E
           assert.equal(entry.attempt_sequence, 0);
         }
         return rows;
-      } finally {waitingStore.close();}
+      } finally {waitingStore.close(); modelKey.fill(0); checkpointKey.fill(0);}
     })();
     const waitingOwners = await execution.observeOwners({maxEntries: 1});
     const cursors = waitingOwners.owners.flatMap(owner => {
@@ -1715,6 +1791,85 @@ test('ordinary actual Mock Host preserves an uncertain Effect after reopening', 
     try {await client?.close();} finally {process.chdir(cwd);}
   }
 });
+
+for (const cut of ['approval', 'dispatch'] as const) {
+  test(`ordinary actual Mock Host ${cut === 'approval'
+    ? 'resumes an approval committed before the process stops'
+    : 'does not resend a dispatch committed before the process stops'}`, async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-mock-effect-approval-'));
+    t.after(() => rm(directory, {recursive: true, force: true}));
+    const project = scaffoldProject(join(directory, 'project'), 'churn-risk-mock');
+    const data = join(project.directory, 'mock', 'data.json');
+    const original = await readFile(data);
+    const reference = join(directory, 'run.json');
+    const options = {mode: 'local', owner: 'local', installation: {directory: join(project.directory, '.actql')}, profile: 'mock'} as const;
+    const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
+      import assert from 'node:assert/strict';
+      import {readFile, writeFile} from 'node:fs/promises';
+      import {DatabaseSync} from 'node:sqlite';
+      import {connectEmbeddedLocal} from ${JSON.stringify(new URL('./embedded-local.mjs', import.meta.url).href)};
+
+      const exec = DatabaseSync.prototype.exec;
+      const cut = ${JSON.stringify(cut)};
+      let armed = false;
+      DatabaseSync.prototype.exec = function(sql) {
+        const result = exec.call(this, sql);
+        if (armed && sql === 'COMMIT' &&
+            this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() &&
+            (cut === 'approval'
+              ? this.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace GLOB 'client_pending_checkpoints/*'").get().n === 0
+              : this.prepare("SELECT body FROM actql_records WHERE namespace = 'client_effect_ledger_entries'")
+                .all().some(({body}) => JSON.parse(Buffer.from(body)).state === 'dispatching'))) {
+          process.kill(process.pid, 'SIGKILL');
+        }
+        return result;
+      };
+      const client = await connectEmbeddedLocal(${JSON.stringify(options)});
+      const run = await client.startSource(await readFile('churn-risk.aql', 'utf8'), {format: 'aql', stopBefore: 'commit'});
+      const waiting = await run.wait();
+      assert.equal(waiting.status, 'waiting_checkpoint');
+      await writeFile(${JSON.stringify(reference)}, JSON.stringify(run.ref));
+      armed = true;
+      await client.approve(waiting.checkpoint.id);
+      if (cut === 'dispatch') await run.wait({signal: AbortSignal.timeout(15000)});
+      assert.fail('the process survived the ' + cut + ' COMMIT');
+    `], {cwd: project.directory, encoding: 'utf8', timeout: 40000});
+    if (child.error) throw child.error;
+    assert.equal(child.signal, 'SIGKILL', child.stderr + child.stdout);
+    assert.deepEqual(await readFile(data), original, 'the stopped process sent nothing');
+
+    const ref = JSON.parse(await readFile(reference, 'utf8'));
+    const rename = fs.rename;
+    const now = Date.now;
+    const cwd = process.cwd();
+    let sends = 0;
+    let restored;
+    process.chdir(project.directory);
+    try {
+      if (cut === 'dispatch') Date.now = () => now() + 80_000;
+      fs.rename = async (source, destination) => {
+        if (destination === data) sends++;
+        return rename(source, destination);
+      };
+      syncBuiltinESMExports();
+      restored = await connectEmbeddedLocal(options);
+      const run = await restored.attach(ref);
+      const state = await run.wait({signal: AbortSignal.timeout(15000)});
+      if (cut === 'dispatch') {
+        assert.equal(state.status, 'needs_reconciliation');
+        assert.equal(sends, 0);
+        assert.deepEqual(await readFile(data), original);
+      } else {
+        assert.equal(state.status, 'succeeded');
+        assert.equal(sends, 2);
+        assert.deepEqual((await run.result('updates').all()).map(row => row.id).sort(), ['001Acme', '001Globex']);
+      }
+    } finally {
+      try {await restored?.close();}
+      finally {Date.now = now; fs.rename = rename; syncBuiltinESMExports(); process.chdir(cwd);}
+    }
+  });
+}
 
 test('ordinary actual Mock Host recovers a saved response after the process stops', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-mock-effect-resume-'));
