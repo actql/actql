@@ -32,7 +32,8 @@ fn start_model_attempt(
   call : @publication.RunEvidenceValue,
   request : ModelRequest,
 ) -> Result[ModelAttemptTrace, ModelExecutionIssue] {
-  if @publication_host.check_client_infer_dispatch_current(admission)
+  if !state.durable_calls &&
+    @publication_host.check_client_infer_dispatch_current(admission)
     is Err(issue) {
     return Err(Authorization(issue))
   }

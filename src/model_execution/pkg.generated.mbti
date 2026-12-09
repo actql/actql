@@ -429,6 +429,8 @@ pub fn prepared_model_request(ModelPreparedCallSet, Int32) -> ModelRequest?
 
 pub fn prepared_model_scope(ModelPreparedCallSet) -> @run_publication.BoundModelInvocationScope?
 
+pub fn prepared_model_send_authorized(ModelPreparedCallSet) -> Bool
+
 pub fn project_http_chat_request(AdmittedModelProvider, ModelRequest, String, Int32, Int32, Int32, Int32, Int32) -> Result[(String, String, String, String, String), OpenAIChatProjectionIssue]
 
 pub fn project_model_call_entry_journal(ModelCallEntry, ModelPreparedCallSet, @run_publication_host.ClientInferDispatchAdmission, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, Int32) -> Result[ModelCallEntryJournalProjection, ModelCallEntryJournalIssue]
@@ -956,6 +958,7 @@ pub(all) struct ModelPhysicalUsage {
 pub struct ModelPreparedCallSet {
   owner : ModelExecution
   mut scope : @run_publication.BoundModelInvocationScope?
+  mut send_authorized : Bool
   mut io_access : @physical_resources.ModelIoAccess?
 }
 

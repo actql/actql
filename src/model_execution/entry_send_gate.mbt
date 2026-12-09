@@ -63,18 +63,6 @@ fn model_call_start_current(
   if state.stop_requested {
     return Err(Cancelled)
   }
-  // Observe the original current authorities again after entry persistence,
-  // including immediate acknowledgements. Do not reuse its pre-await result.
-  match @publication_host.check_client_infer_dispatch_current(entry.admission) {
-    Err(issue) => return Err(Authorization(issue))
-    Ok(_) => ()
-  }
-  if state.egress_admission is Some(admission) {
-    match @publication_host.check_client_infer_egress_current(admission) {
-      Err(issue) => return Err(Egress(issue))
-      Ok(_) => ()
-    }
-  }
   guard model_call_entry_current(entry, entry.prepared) &&
     !entry.send_started &&
     model_slot_send_eligible(state, entry.slot) &&
@@ -91,8 +79,6 @@ fn model_call_start_current(
       return Err(RequestIdentity)
     }
   }
-  // This final read follows every installed authority/egress callback and
-  // precedes one-shot consumption and the original fixed transport start.
   check_model_original_resources_mutable(state)
 }
 
@@ -123,10 +109,30 @@ fn consume_model_call_send_gate(
   if entry.acknowledgement is None || !entry.gate_issued || entry.send_started {
     return Err(CallEntryRefused)
   }
+  let prepared = entry.prepared
+  // Authorize this exact finite invocation after the first Entry is durable,
+  // at the last boundary before dispatch. Each later Entry still goes through
+  // cancellation, original-request, reservation and one-shot start checks.
+  if !prepared.send_authorized {
+    match
+      @publication_host.check_client_infer_dispatch_current(entry.admission) {
+      Err(issue) => return Err(Authorization(issue))
+      Ok(_) => ()
+    }
+    if prepared.owner.state.egress_admission is Some(admission) {
+      match @publication_host.check_client_infer_egress_current(admission) {
+        Err(issue) => return Err(Egress(issue))
+        Ok(_) => ()
+      }
+    }
+  }
+  // The initial authority observations can synchronously cancel or release
+  // the original resources. Check those originals again after the callbacks.
   match model_call_start_current(entry, reader) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
+  prepared.send_authorized = true
   entry.send_started = true
   Ok(())
 }
