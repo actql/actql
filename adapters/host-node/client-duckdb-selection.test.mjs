@@ -281,7 +281,7 @@ test('one accounted Broad capture holds the original residual until confirmed cl
   const base = join(root, '_build/duckdb-fixtures');
   await mkdir(base, {recursive: true});
   const directory = await mkdtemp(join(base, 'broad-ledger-'));
-  let captured;
+  let captured, replacement;
   let cleanupAllowed = false;
   try {
     const database = join(directory, 'source.duckdb');
@@ -300,7 +300,7 @@ test('one accounted Broad capture holds the original residual until confirmed cl
     const preparedSource = await prepareCapturedDuckDBSource(options);
     assert.equal(preparedSource.selection.selectedCandidate, 'broadQuery');
     const ledger = checked(app.applicationBoundedLedger({planning_work: 100000,
-      attempts: 2, holdings: 2, transfer_bytes: 100000n,
+      attempts: 2, holdings: 1, transfer_bytes: 2n * BigInt(sourceLimits.maxTransportBytes),
       retained_bytes: 1000000000n, execution_bytes: 2000000000n}));
     captured = await openCapturedDuckDBSource({...options, preparedSource, ledger});
     const observation = JSON.parse(captured.capture.document());
@@ -309,29 +309,51 @@ test('one accounted Broad capture holds the original residual until confirmed cl
     assert.throws(() => captured.capture.bindInput(undefined, 0),
       {code: 'MoonBitHostFailure'});
     assert.equal(captured.acquisition.selection.selectedCandidate, 'broadQuery');
-    const usage = () => moon.clientProgramMultiCapturedLedgerUsage(ledger);
-    assert.equal(ledgerUsageSnapshot(usage()).attempts, 1n);
-    assert.equal(ledgerUsageSnapshot(usage()).holdings, 1n);
-    assert.ok(ledgerUsageSnapshot(usage()).transferredBytes > 0n);
-    assert.ok(ledgerUsageSnapshot(usage()).heldBytes > 0n);
-    assert.equal(ledgerUsageSnapshot(usage()).reservedRetentionBytes, 0n);
-    assert.equal(ledgerUsageSnapshot(usage()).reservedExecutionBytes, 0n);
-    assert.equal(ledgerUsageSnapshot(usage()).uncertainTransferBytes, 0n);
+    const usage = () => ledgerUsageSnapshot(moon.clientProgramMultiCapturedLedgerUsage(ledger));
+    const live = usage();
+    assert.equal(live.attempts, 1n);
+    assert.equal(live.holdings, 1n);
+    assert.ok(live.transferredBytes > 0n);
+    assert.ok(live.heldBytes > 0n);
+    assert.equal(live.reservedRetentionBytes, 0n);
+    assert.equal(live.reservedExecutionBytes, 0n);
+    assert.equal(live.uncertainTransferBytes, 0n);
     assert.throws(() => captured.close(), {code: 'ResidualCleanupPending'});
-    assert.equal(ledgerUsageSnapshot(usage()).holdings, 1n);
-    assert.ok(ledgerUsageSnapshot(usage()).heldBytes > 0n);
+    assert.deepEqual(usage(), live, 'unconfirmed cleanup keeps the original holding and charges');
     cleanupAllowed = true;
     await captured.close();
     // Confirmed cleanup releases the live holding and its bytes.
-    assert.equal(ledgerUsageSnapshot(usage()).holdings, 0n);
-    assert.equal(ledgerUsageSnapshot(usage()).heldBytes, 0n);
-    assert.equal(ledgerUsageSnapshot(usage()).reservedRetentionBytes, 0n);
-    assert.equal(ledgerUsageSnapshot(usage()).reservedExecutionBytes, 0n);
+    const released = usage();
+    assert.equal(released.holdings, 0n);
+    assert.equal(released.heldBytes, 0n);
+    assert.equal(released.reservedRetentionBytes, 0n);
+    assert.equal(released.reservedExecutionBytes, 0n);
+    assert.equal(released.attempts, live.attempts);
+    assert.equal(released.transferredBytes, live.transferredBytes);
     assert.throws(() => captured.capture.source(), {code: 'ClosedSourceCapture'});
+
+    const nextSource = await prepareCapturedDuckDBSource(options);
+    replacement = await openCapturedDuckDBSource({...options, preparedSource: nextSource, ledger});
+    assert.equal(JSON.parse(replacement.capture.document()).output.rows_cid, observation.output.rows_cid);
+    const reused = usage();
+    assert.equal(reused.holdings, 1n);
+    assert.ok(reused.heldBytes > 0n);
+    assert.equal(reused.attempts, 2n);
+    assert.ok(reused.transferredBytes > released.transferredBytes);
     await captured.close();
+    assert.deepEqual(usage(), reused, 'closing the retired capture leaves the replacement holding intact');
+    await replacement.close();
+    const retired = usage();
+    assert.equal(retired.holdings, 0n);
+    assert.equal(retired.heldBytes, 0n);
+    assert.equal(retired.attempts, reused.attempts);
+    assert.equal(retired.transferredBytes, reused.transferredBytes);
   } finally {
     cleanupAllowed = true;
-    await captured?.close();
-    await rm(directory, {recursive: true, force: true});
+    try { await replacement?.close(); }
+    finally {
+      try { await captured?.close(); }
+      finally { await rm(directory, {recursive: true, force: true}); }
+    }
   }
 });

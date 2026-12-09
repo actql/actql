@@ -1,12 +1,14 @@
 # Local files
 
-The Local files Connector reads CSV, Parquet and JSON-lines tables
-from the file system, lists and reads files as content, writes tables and
-files back, creates new tables, deletes and moves files. It is the Connector
-for data that is already on the machine — exports, fixtures, the output of
-other tools — and for Programs you develop before pointing them at a
-warehouse. Everything it does runs on the Host itself: its Site is always
-`host:local`.
+The installed Project connection reads declared CSV tables and File listing
+and content. It also supports a scoped, long-form file STORE Effect. Features
+marked ○ are
+[planned](../reference/status.md#status-by-environment).
+
+Use the Local files Connector for exports, fixtures, and output from tools
+on the same machine. Its Site is `host:local`. ○ Parquet and JSON-lines
+table reads, table writes, general file STORE, deletions, and moves are
+planned.
 
 ## Node Local availability
 
@@ -27,13 +29,13 @@ Effects below describe the Connector design.
 ## Sources
 
 Each table you declare in the connection is a source: `local.orders`,
-`local.customers`. A table is a file (or a directory of files with the same
-schema) and a format:
+`local.customers`. A table has a file and a format. ○ A directory of files with the
+same schema is planned.
 
 - **CSV** — the header row gives column names; types are declared in the
-  connection or inferred from a sample and then fixed.
-- **Parquet** — columns and types come from the file.
-- **JSON lines** — one object per line; columns and types are declared.
+  connection. ○ Inferring the types from a sample is planned.
+- ○ **Parquet** — columns and types come from the file.
+- ○ **JSON lines** — one object per line; columns and types are declared.
 
 A table's key is the one declared in the connection (`"key": ["id"]`); a
 table without a declared key has none, and Effects that need one are refused
@@ -72,26 +74,26 @@ corresponding storage Connector is configured; the file is read through it.
 
 Tables:
 
-- **store rows** — `EFFECT STORE local.<table>` writes the Program's rows to
+- ○ **store rows** — `EFFECT STORE local.<table>` writes the Program's rows to
   a declared CSV, Parquet or JSON-lines table. The rows replace the table's
   contents. The connection supplies the path and format.
-- **create table** — `|> CREATE [OR REPLACE] TABLE local.<name>` writes the
+- ○ **create table** — `|> CREATE [OR REPLACE] TABLE local.<name>` writes the
   rows as a new table under the root, in the connection's default format
   (`"default_format": "parquet"`), and declares it so later Programs can read
   it. `CREATE` fails if the table exists; `CREATE OR REPLACE` replaces it.
-- **delete rows** — `EFFECT DELETE local.<table> ID key` removes rows by the
+- ○ **delete rows** — `EFFECT DELETE local.<table> ID key` removes rows by the
   table's declared key by rewriting the table with the remaining rows.
 
 Files:
 
-- **write file** — `EFFECT STORE local.files SET (path = …, content = content [, overwrite = TRUE])`
+- ○ **write file (short form)** — `EFFECT STORE local.files SET (path = …, content = content [, overwrite = TRUE])`
   writes the row's `content` (from `SERIALIZE` or a `contents` source) to a
   path under the root.
-- **delete file** — `EFFECT DELETE local.files ID path` removes a file.
+- ○ **delete file** — `EFFECT DELETE local.files ID path` removes a file.
 
 Operations:
 
-- **move** — `EFFECT COMMAND local.move TARGET path ID key INPUT (destination = …)`
+- ○ **move** — `EFFECT COMMAND local.move TARGET path ID key INPUT (destination = …)`
   renames or moves a file under the root; the destination must not exist
   unless `overwrite = TRUE` is also given.
 
@@ -169,7 +171,7 @@ JOIN local.customers AS c ON o.customer_id = c.id
 |> ORDER BY total DESC;
 ```
 
-Classify customers from their notes and write the result as a Parquet table:
+○ Classify customers from their notes and write the result as a Parquet table:
 
 ```sql
 FROM local.customers
@@ -179,7 +181,7 @@ FROM local.customers
 |> EFFECT STORE local.customer_segments;
 ```
 
-Archive the inbound files that a Run has processed:
+○ Archive the inbound files that a Run has processed:
 
 ```sql
 FROM LIST_FILES(local, glob => r'inbound/*.csv') AS f
