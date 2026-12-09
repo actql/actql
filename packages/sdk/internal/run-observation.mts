@@ -8,7 +8,7 @@ import {captureResponse, freezeInput, structuralKey} from './data.mjs';
 import {ClientError, fail, ownedClientFailure, requestCancellationCause} from './errors.mjs';
 import {createResultFactory} from './result-read.mjs';
 import {createRunObservation} from './client-observation.generated.mjs';
-import {ownerObservationLimits, resumeControlOperationRef, snapshotClientRequest, validCancellationAttempt,
+import {defaultOwnerWireRequest, ownerSnapshotChecks, ownerSnapshotMatches, resumeControlOperationRef, snapshotClientRequest, validCancellationAttempt,
   validCancellationLookup, validCancellationRef, validClientBody,
   validOperationAttemptRef, validOwnerObservations, validWireRunPlanViewShape,
   validRunInspectView, validInspectLegacyState, validWireRunExplanationViewShape, validWireRunExplanationContextViewShape,
@@ -175,8 +175,8 @@ export function createExecutionFactory(selected: SelectedConnection & {redactCre
     }
     const handle = Object.freeze<Execution>({
       ref, profile: runProfile, result,
-      observeOwners: async ({signal,cursors=[],maxEntries=100,maxWireBytes=ownerObservationLimits.maxWireBytes} = {}) => {
-        const input = freezeInput(snapshotClientRequest({ref,cursors,maxEntries,maxWireBytes}) as OwnerInput);
+      observeOwners: async ({signal,cursors,maxEntries,maxWireBytes} = {}) => {
+        const input = freezeInput(snapshotClientRequest({ref,...defaultOwnerWireRequest(cursors,maxEntries,maxWireBytes)}) as OwnerInput);
         if (!validClientBody('owner-observations',{connection:selected.wire,...input})) {
           fail('InvalidOwnerObservationRequest');
         }
@@ -185,15 +185,9 @@ export function createExecutionFactory(selected: SelectedConnection & {redactCre
         try {answer=captureResponse(await responseValue(response));}
         catch {fail('InvalidHostOwnerObservations');}
         if (!validOwnerObservations(answer,ref,input)) fail('InvalidHostOwnerObservations');
-        for (const vector of answer.revisionVector) {
-          if (vector.snapshotCid === undefined) continue;
-          const view=answer.owners.find(value=>value.kind==='observed' &&
-            value.ownerRef.kind===vector.owner.kind && value.ownerRef.scopeCid===vector.owner.scopeCid &&
-            value.ownerRef.streamCid===vector.owner.streamCid);
-          if (await bytesCid(new TextEncoder().encode(canonicalJson({version:'actql-owner-snapshot/0.1',ref,
-            owner:vector.owner,snapshot:(view as Extract<WireOwnerObservations['owners'][number], {snapshot: unknown}>).snapshot},{dataKeys:true}))) !== vector.snapshotCid) {
-            fail('InvalidHostOwnerObservations');
-          }
+        for (const {claim, expected} of ownerSnapshotChecks(answer, ref)) {
+          const computed = await bytesCid(new TextEncoder().encode(canonicalJson(claim,{dataKeys:true})));
+          if (!ownerSnapshotMatches(computed, expected)) fail('InvalidHostOwnerObservations');
         }
         freezeInput(answer);
         retainOwnerObservations(answer, input,
