@@ -4858,6 +4858,29 @@ extern "js" fn node_submission_lookup_problem(
 extern "js" fn node_submission_lookup_unmapped() -> NodeSubmissionLookupData = "() => undefined"
 
 ///|
+#export_name("clientSubmissionEpochIssueScopeProblem")
+pub fn client_submission_epoch_issue_scope_problem(
+  authority_scope : NodeValuesSubmitData,
+  current : NodeValuesSubmitData,
+) -> String? {
+  @publication_host.client_node_submission_epoch_scope_issue(
+    node_submit_observation_label(authority_scope),
+    original_epoch_authorization(current),
+  )
+}
+
+///|
+extern "js" fn original_epoch_authorization(
+  value : NodeValuesSubmitData,
+) -> Bool = "value => value === true"
+
+///|
+#export_name("clientNodeSubmissionEpochClockAccepts")
+pub fn client_node_submission_epoch_clock_accepts(now : Double) -> Bool {
+  @publication_host.client_node_submission_epoch_clock_accepts(now)
+}
+
+///|
 #export_name("clientProjectSubmissionLookupMiss")
 pub fn client_project_submission_lookup_miss(
   submission_ref : NodeSubmissionLookupData,

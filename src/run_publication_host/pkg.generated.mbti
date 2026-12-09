@@ -1722,7 +1722,11 @@ pub fn client_native_product_placement_root(ClientNativeProductPlacement, Client
 
 pub fn client_node_model_state_read(ClientNodeModelStateWriter) -> Result[ClientModelReadPreparation, ClientNodeModelStateIssue]
 
+pub fn client_node_submission_epoch_clock_accepts(Double) -> Bool
+
 pub fn client_node_submission_epoch_clock_values(ClientNodeSubmissionEpochClock) -> (Int64, Int64, @logical_request_scope.SubmissionEpochValidity)
+
+pub fn client_node_submission_epoch_scope_issue(String?, Bool) -> String?
 
 pub fn client_node_submission_preparing_guards(ClientNodeSubmissionPreparing) -> Array[ClientJournalPhysicalExactRow]
 
