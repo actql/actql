@@ -63,6 +63,21 @@ test('source-free existing work counters distinguish actual SQL work from Saved 
   }
 });
 
+test('source-free structured Programs check and compile once without entering the SQL frontend', () => {
+  const rows = sourceFreeCounterRows().map(row => row.tag === 66 || row.tag === 67 ? {...row, count: 0} : row);
+  const {measured} = requireNativeSourceFreeWorkCounts('run', rows, 'program');
+  assert.deepEqual([measured.requestQueryParseCalls, measured.requestQueryLowerCalls,
+    measured.requestSemanticCheckCalls, measured.requestProgramCompileCalls], [0, 0, 1, 1]);
+  assert.throws(() => requireNativeSourceFreeWorkCounts('run', rows), /requestQueryParseCalls/u);
+  for (const [tag, count, name] of [
+    [66, 1, 'requestQueryParseCalls'], [67, 1, 'requestQueryLowerCalls'],
+    [68, 0, 'requestSemanticCheckCalls'], [69, 2, 'requestProgramCompileCalls'],
+  ] as const) {
+    assert.throws(() => requireNativeSourceFreeWorkCounts('run',
+      rows.map(row => row.tag === tag ? {...row, count} : row), 'program'), new RegExp(`Repeated or missing ${name}`, 'u'));
+  }
+});
+
 test('source-free existing work counters refuse doubled missing and duplicate actual admission work', () => {
   for (const tag of [21, 31, 59, 66, 67, 68, 69]) {
     for (const count of [0, 2]) {

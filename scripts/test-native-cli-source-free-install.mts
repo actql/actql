@@ -36,6 +36,7 @@ import {assertRelationEqualityRows, relationCountCapacityProgram, relationEquali
   from './fixtures/relation-count-capacity.mjs';
 
 type WorkCounter = {tag: number; count: number};
+type SourceFreeInput = 'query-text' | 'program';
 type NativePhase = {tag: number; name: string; begins: number; ends: number; active: number; unmatched_end: number};
 type WorkReceipt = ReturnType<typeof requireNativeSourceFreeWorkCounts> & {pid: number};
 type NativeReply = {
@@ -106,8 +107,10 @@ const repository = fileURLToPath(new URL('../', import.meta.url));
 // Existing process counters measure these actual call sites, not SQL compiler
 // internals. In particular tag 17 counts a legacy JSON/submitted-intent helper;
 // zero there does not establish zero SQL parse, check or compilation work.
-export function requireNativeSourceFreeWorkCounts(operation: string, counters: readonly WorkCounter[]) {
+export function requireNativeSourceFreeWorkCounts(operation: string, counters: readonly WorkCounter[],
+    input: SourceFreeInput = 'query-text') {
   assert(['check', 'run', 'sql', 'result'].includes(operation));
+  assert(input === 'query-text' || operation === 'check' || operation === 'run');
   const selected = (tag: number) => {
     const rows = counters.filter(row => row.tag === tag);
     assert.equal(rows.length, 1, `Missing or duplicate Native work counter ${tag}`);
@@ -128,8 +131,13 @@ export function requireNativeSourceFreeWorkCounts(operation: string, counters: r
     'Repeated or missing checking Environment admission');
   for (const name of ['runInstallationAdmissions',
     'packagedRuntimeOriginalChecks'] as const) assert.equal(measured[name], 1, `Repeated or missing ${name}`);
-  for (const name of ['requestQueryParseCalls', 'requestQueryLowerCalls', 'requestSemanticCheckCalls'] as const)
-    assert.equal(measured[name], operation === 'result' ? 0 : 1, `Repeated or missing ${name}`);
+  // A structured Program still requires a check and compilation. Only query
+  // text has a query parse and lower step.
+  const expectedQueryCalls = operation === 'result' || input === 'program' ? 0 : 1;
+  for (const name of ['requestQueryParseCalls', 'requestQueryLowerCalls'] as const)
+    assert.equal(measured[name], expectedQueryCalls, `Repeated or missing ${name}`);
+  assert.equal(measured.requestSemanticCheckCalls, operation === 'result' ? 0 : 1,
+    'Repeated or missing requestSemanticCheckCalls');
   assert.equal(measured.requestProgramCompileCalls, operation === 'run' || operation === 'sql' ? 1 : 0,
     'Repeated or missing requestProgramCompileCalls');
   return {operation, measured, unmeasured: {
@@ -137,7 +145,8 @@ export function requireNativeSourceFreeWorkCounts(operation: string, counters: r
   }};
 }
 
-export async function observeNativeSourceFreeCommand({args, cwd, cli, environment}: WithEnvironment & {args: readonly string[]; cwd: string; cli: Cli}) {
+export async function observeNativeSourceFreeCommand({args, cwd, cli, environment, input = 'query-text'}:
+    WithEnvironment & {args: readonly string[]; cwd: string; cli: Cli; input?: SourceFreeInput}) {
   assert(['check', 'run', 'sql', 'result'].includes(args[0]));
   const flags = ['ACTQL_NATIVE_TIMINGS', 'ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS'];
   const previous = flags.map(key => [key, environment[key]] as const);
@@ -168,7 +177,8 @@ export async function observeNativeSourceFreeCommand({args, cwd, cli, environmen
     'stack_overflows']) assert.equal(meta[key], 0, `Incomplete Native counter recording: ${key}`);
   assert.equal(meta.overflow, false, 'Overflowed Native work counters');
   record.sourceFreeWork = {pid: groups[0].pid,
-    ...requireNativeSourceFreeWorkCounts(args[0], rows.filter(row => row.marker === 'ACTQL_NATIVE_COUNTER').map(row => row.value as WorkCounter))};
+    ...requireNativeSourceFreeWorkCounts(args[0], rows.filter(row => row.marker === 'ACTQL_NATIVE_COUNTER')
+      .map(row => row.value as WorkCounter), input)};
   return record;
 }
 
@@ -1658,6 +1668,9 @@ async function observeInstalledSourceFree(input: string, observationPath: string
     // to count work. Invalid-input controls retain their original failure path.
     const sourceFreeCli = (args: readonly string[], cwd = project, code = 0) => code === 0 && ['check', 'run', 'sql', 'result'].includes(args[0])
       ? observeNativeSourceFreeCommand({args, cwd, cli, environment: env}) : cli(args, cwd, code);
+    const sourceFreeProgramRun = (file: string) => observeNativeSourceFreeCommand({
+      args: ['run', file, '--format', 'json', '--json'], cwd: project, cli, environment: env, input: 'program',
+    });
     // Bounded phase progress survives in the parent's captured output if its
     // enclosing watchdog expires. It is not a success or cleanup receipt.
     const phase = async <Value,>(name: string, observe: () => Value | Promise<Value>): Promise<Value> => {
@@ -1728,7 +1741,7 @@ async function observeInstalledSourceFree(input: string, observationPath: string
         writeFile(programPath, JSON.stringify(relationCountCapacityProgram(width, maximum)));
       const runArgs = ['run', 'relation-count-capacity.json', '--format', 'json', '--json'];
       await writeProgram(1);
-      const accepted = JSON.parse((await sourceFreeCli(runArgs)).stdout) as NativeRunState;
+      const accepted = JSON.parse((await sourceFreeProgramRun('relation-count-capacity.json')).stdout) as NativeRunState;
       assert.equal(accepted.status, 'succeeded');
       assert.deepEqual(rows((await sourceFreeCli(['result', accepted.run_id, '--format', 'jsonl'])).stdout),
         [{payload: 'x'}]);
@@ -1744,9 +1757,7 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       const programPath = join(project, 'relation-equality-capacity.json');
       for (const count of [10000, 50000] as const) {
         await writeFile(programPath, JSON.stringify(relationEqualityCapacityProgram(count)));
-        const accepted = JSON.parse((await sourceFreeCli(
-          ['run', 'relation-equality-capacity.json', '--format', 'json', '--json'],
-        )).stdout) as NativeRunState;
+        const accepted = JSON.parse((await sourceFreeProgramRun('relation-equality-capacity.json')).stdout) as NativeRunState;
         assert.equal(accepted.status, 'succeeded');
         assertRelationEqualityRows(rows((await sourceFreeCli(['result', accepted.run_id, '--format', 'jsonl'])).stdout), count);
       }
