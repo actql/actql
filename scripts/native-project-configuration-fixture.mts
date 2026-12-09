@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 import {dirname, join} from 'node:path';
 import {projectTemplateFiles} from '../packages/native-cli/lib/project-template.mjs';
 import {mixedDeleteUpdateMockProject, threeWriteMockProject,
-  sameResourceMixedMockProject} from '../adapters/host-node/fixtures/mock-multiple-targets.fixture.mjs';
+  sameResourceMixedMockProject, secondTargetDecisionMockProject} from '../adapters/host-node/fixtures/mock-multiple-targets.fixture.mjs';
 import {fileCreateMockProject} from '../adapters/host-node/fixtures/mock-file-create.fixture.mjs';
 import {files as nullableMockFiles} from '../adapters/host-node/fixtures/mock-nullable-update.fixture.mjs';
 
@@ -226,6 +226,7 @@ export function nativeProjectConfigurationFixture(namespace: string) {
     ['model-leading-delete', {files: nativeModelLeadingDeleteFiles()}],
     ['shared-file-mixed-delete-update', mixedDeleteUpdateMockProject()],
     ['same-resource-mixed-delete-update', sameResourceMixedMockProject()],
+    ['second-target-decision', secondTargetDecisionMockProject()],
   ] as const) {
     const projectRoot = directory(name);
     for (const [file, contents] of Object.entries(project.files)) {
