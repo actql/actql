@@ -1,5 +1,5 @@
 ///|
-test "values row selection retains the exact count independently of the Host output ceiling" {
+test "values row selection retains the exact count and applies the selected Host ceiling" {
   let wire = @pipeline_check_context.resolve_values_wire_limit(
     wire_bound_cells(),
     0,
@@ -31,15 +31,19 @@ test "values row selection retains the exact count independently of the Host out
     "sha256:4eeab1520aae127f1de078042f0ec9a4dd9d9841e6b78cf3dbfd23ba7f727554",
   )
   assert_eq(@wire.value(witness), 3L)
-  assert_eq(@derivation.minimum_value(@wire.limit_minimum(result.limit)), 3L)
-  assert_eq(@wire.claim_count(@wire.limit_claims(result.limit)), 1)
+  assert_eq(
+    @wire.limit_cid(result.limit),
+    "sha256:5f7e6e782681fe6844158d635b2d3f1644baf671eb2e23203d1afb4c9309391a",
+  )
+  assert_eq(@derivation.minimum_value(@wire.limit_minimum(result.limit)), 1L)
+  assert_eq(@wire.claim_count(@wire.limit_claims(result.limit)), 2)
   assert_eq(@wire.limit_enforcement(result.limit), @wire.EngineAtomic)
   // Exact row evidence preserves the independent payload byte count.
   assert_eq(result.wire.bound.bytes, 25)
   for
     short in [
-      { ..limits, max_bytes: 1, },
-      { ..limits, max_candidates: 0, },
+      { ..limits, max_bytes: 1258, },
+      { ..limits, max_candidates: 1, },
       { ..limits, max_nodes: 0, },
       { ..limits, max_depth: 0, },
       { ..limits, max_bytes: -1, },
@@ -77,6 +81,6 @@ test "empty values select the zero Program count" {
   ).unwrap()
   let result = @pipeline_check_context.resolve_values_row_limit(wire, limits).unwrap()
   assert_eq(@derivation.minimum_value(@wire.limit_minimum(result.limit)), 0L)
-  assert_eq(@wire.claim_count(@wire.limit_claims(result.limit)), 1)
+  assert_eq(@wire.claim_count(@wire.limit_claims(result.limit)), 2)
   assert_eq(result.wire.bound.bytes, 2)
 }

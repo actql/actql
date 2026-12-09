@@ -4,7 +4,7 @@ const freeze = value => { if (value && typeof value === "object") {Object.values
 const info = freeze({
   "version": "actql-check-reason-catalog/0.1",
   "revision": "2026-11-23.2",
-  "reasonSchemaCid": "sha256:a2bf0f2824052a62a9b501094edd89888c8a5b1ce9530c5d28a6dcee33ce816f"
+  "reasonSchemaCid": "sha256:1219e852c57e9be2fc5191702a52bb3f5295be72a0a07c135ef67a99d56213b1"
 });
 const entries = freeze({
   "analysis_budget_exhausted": {

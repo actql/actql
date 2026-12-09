@@ -7,6 +7,7 @@ pub(all) enum ValuesRowLimitIssue {
   Encoding(@encode.EncodeFailure)
   Admission(@wire.Issue)
   Application(@step_bounds.Issue)
+  Host(@host.Issue)
   Arithmetic(@wire.ClosureIssue)
 }
 
@@ -40,7 +41,9 @@ fn resolve_values_row_limit_metered(
     limits.max_candidates < 0 {
     return Err(InvalidLimits)
   }
-  if limits.max_candidates < 1 {
+  let ceiling = @policy.ceiling(wire.policy, "max_relation_output_rows")
+  let candidate_count = if ceiling is Some(_) { 2 } else { 1 }
+  if limits.max_candidates < candidate_count {
     return Err(BudgetExceeded)
   }
   let pipeline = values_resource_pipeline(wire.bound.owner)
@@ -79,10 +82,41 @@ fn resolve_values_row_limit_metered(
   let witness = @wire.program_proof_witness(@step_bounds.checked_proof(rows))
   let count = @wire.value(witness)
   try {
-    let candidates = [witness]
+    let (candidates, maximum) = match ceiling {
+      None => ([witness], count)
+      Some(ceiling) => {
+        let host = match
+          @host.create(ceiling, {
+            max_bytes: values_metadata_bytes(meter, limits),
+            max_nodes: values_metadata_nodes(meter, limits),
+            max_depth: limits.max_depth,
+          }) {
+          Ok(v) => v
+          Err(e) => return Err(Host(e))
+        }
+        reserve_values_metadata(meter, limits, out => @host.emit(host, out))
+        let out = writer(false)
+        @host.emit(host, out)
+        let host_wire = match
+          @wire.admit(@wire_utf8.encode(@encode.finish(out)), @host.cid(host), {
+            max_bytes: limits.max_bytes,
+            max_nodes: limits.max_nodes,
+            max_depth: limits.max_depth,
+          }) {
+          Ok(v) => v
+          Err(e) => return Err(Admission(e))
+        }
+        let candidates = if @wire.cid(witness) < @wire.cid(host_wire) {
+          [witness, host_wire]
+        } else {
+          [host_wire, witness]
+        }
+        (candidates, count.min(@policy.ceiling_value(ceiling)))
+      }
+    }
     let claims = match
       @wire.check_arithmetic_claims(candidates, {
-        max_witnesses: 1,
+        max_witnesses: candidate_count,
         max_references: limits.max_nodes,
       }) {
       Ok(v) => v
@@ -104,7 +138,7 @@ fn resolve_values_row_limit_metered(
       }
       @encode.end_array(out)
       @encode.key(out, "effective_max")
-      @encode.number_value(out, count.to_double())
+      @encode.number_value(out, maximum.to_double())
       @encode.key(out, "enforcement")
       @encode.string_value(out, "engine_atomic")
       if cid is Some(cid) {
@@ -141,4 +175,12 @@ fn resolve_values_row_limit_metered(
   } catch {
     e => Err(Encoding(e))
   }
+}
+
+///|
+fn values_rows_fit_selected_limit(rows : ValuesRowLimit) -> Bool {
+  @wire.value(
+    @wire.program_proof_witness(@step_bounds.checked_proof(rows.rows)),
+  ) <=
+  @derivation.minimum_value(@wire.limit_minimum(rows.limit))
 }

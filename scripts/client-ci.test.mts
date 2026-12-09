@@ -543,7 +543,7 @@ test('packed composition Source publications retain the authored Host policy bef
       error => (error as HookFault).code === 'InstalledCheckEnvironmentConflict' && (error as HookFault).cause === 'EnvironmentBase');
     const {evidence_bundle_cid: ignored, ...differentHost} = structuredClone(base);
     void ignored;
-    differentHost.host_policy_profile.capacity.max_relation_output_rows++;
+    differentHost.host_policy_profile.capacity.max_relation_output_rows = 1001;
     const differentHostWire = canonicalText({...differentHost,
       evidence_bundle_cid: contentCid(differentHost)});
     assert.throws(() => composeInstalledCheckEnvironment(moon, differentHostWire, canonicalText(unbound)),
@@ -605,7 +605,7 @@ test('public check Source fixture retains independently supplied Remote Effect p
   const original = structuredClone(source);
   const body = JSON.parse(readFileSync(new URL('../spec/local-check-environment.json', import.meta.url), 'utf8'));
   delete body.evidence_bundle_cid;
-  body.host_policy_profile.capacity.max_relation_output_rows += 1;
+  body.host_policy_profile.capacity.max_relation_output_rows = 1001;
   const selected = canonicalText({...body, evidence_bundle_cid:contentCid(body)});
   const document = clientCheckSourceEnvironment(source, selected);
   const moon = {clientProgramCheckEnvironment(wire: string, cid: string) {

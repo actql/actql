@@ -213,7 +213,7 @@ test "authoring Values use the existing wire and row selectors without bound cel
       authoring_capacity(rows=2),
       limits,
     )
-    is Ok(_),
+    is Err(RowsExceeded(0)),
   )
   for step in [-1, 1] {
     assert_true(

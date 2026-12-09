@@ -36,6 +36,14 @@ fn derive_join_limits(
   }
   let materials = derived.materials.copy()
   let wiring = @stage_results.local_source_wiring(prepared)
+  let relation_ceiling = @policy.ceiling(
+    selected_policy, "max_relation_output_rows",
+  )
+  let temporal_ceiling = if relation_ceiling is None {
+    @policy.ceiling(selected_policy, "max_temporal_output_rows")
+  } else {
+    relation_ceiling
+  }
   for stage in 0..<materials.length() {
     if !spend(1) {
       return Err(BudgetExceeded)
@@ -79,7 +87,9 @@ fn derive_join_limits(
       }
       let uses_temporal_envelope = step.operation is @pipeline.IntervalJoin(..) ||
         step.operation is @pipeline.AsOfJoin(..)
-      if !uses_temporal_envelope && candidates.is_empty() {
+      if !uses_temporal_envelope &&
+        relation_ceiling is None &&
+        candidates.is_empty() {
         // The actual-row executor prices each output before adding it. Keep
         // unknown output evidence unknown rather than installing a Host count.
         continue
@@ -101,9 +111,9 @@ fn derive_join_limits(
     let consumers = material.consumers.copy()
     let mut sources = material.sources
     for
-      (pending, uses_temporal_envelope) in [
-        (relational, false),
-        (temporal, true),
+      (pending, ceiling) in [
+        (relational, relation_ceiling),
+        (temporal, temporal_ceiling),
       ] {
       if pending.is_empty() {
         continue
@@ -115,11 +125,7 @@ fn derive_join_limits(
         max_nodes: metadata.max_nodes - nodes,
         max_depth: metadata.max_depth,
       }
-      let issued = if uses_temporal_envelope {
-        guard @policy.ceiling(selected_policy, "max_relation_output_rows")
-          is Some(ceiling) else {
-          return Err(MissingJoinCeiling(stage))
-        }
+      let issued = if ceiling is Some(ceiling) {
         @host.extend_resolved_limits(
           sources,
           ceiling,

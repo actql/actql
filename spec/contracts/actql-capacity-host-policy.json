@@ -84,7 +84,6 @@
       "max_model_total_duration_ms",
       "max_nested_value_bytes",
       "max_nested_value_depth",
-      "max_relation_output_rows",
       "max_temporal_matches_per_key",
       "max_temporal_output_rows",
       "version"

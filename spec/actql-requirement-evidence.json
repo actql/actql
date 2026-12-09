@@ -14920,7 +14920,7 @@
     },
     {
       "requirement_id": "actql.protocol.contracts/capacity-host-policy.machine-contract",
-      "statement_sha256": "ceaccd43c6aa255e37abcc1a16a74ae4606012f3e0ce39f558e9095eee14ed07",
+      "statement_sha256": "5a8bae3390af8e8f71f6dcafde2fa41c73ebbbab4625cdcdc5c2fbc7fe98ffe7",
       "status": "pending",
       "reason": "implementation_evidence_required",
       "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
@@ -18440,7 +18440,7 @@
     },
     {
       "requirement_id": "actql.protocol.contracts/machine-contracts.exact-artifacts",
-      "statement_sha256": "a23f696b6b694a9a6224822cfc073ec06edab0ea9cbf507f0a19afd1d03eb556",
+      "statement_sha256": "e30cf8c03bfd67c643a3d532c76ed03b92d5fa77e1ebb0ab63e13bcf1b1f3b3b",
       "status": "pending",
       "reason": "implementation_evidence_required",
       "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",

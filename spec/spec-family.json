@@ -497,7 +497,7 @@
         {
           "path": "spec/contracts/actql-check-environment.json",
           "pointer": "",
-          "cid": "sha256:5be3f143890cfe9cc4f2b387ce09da5113e05518334886c06df7b3d406fe0076",
+          "cid": "sha256:63d97cb983c6adfcd62b4ecead16e2506c31209bf347b0644ae3423bc88f70ca",
           "version": "actql-check-environment-contract/0.1"
         },
         {
@@ -605,7 +605,7 @@
         {
           "path": "spec/contracts/actql-capacity-host-policy.json",
           "pointer": "",
-          "cid": "sha256:6a419d77cad73380825177f80901a12e24eb742055e89bbb27ffa5a3cc9e7da9",
+          "cid": "sha256:49b444eaf495bcef870e0db3dad409e8f194a2c184926fea5b7e9976ef544b0e",
           "version": "actql-capacity-host-policy-contract/0.1"
         },
         {
@@ -761,13 +761,13 @@
         {
           "path": "spec/contracts/actql-protocol-schemas.json",
           "pointer": "/artifact_schemas/check_reason",
-          "cid": "sha256:a2bf0f2824052a62a9b501094edd89888c8a5b1ce9530c5d28a6dcee33ce816f",
+          "cid": "sha256:1219e852c57e9be2fc5191702a52bb3f5295be72a0a07c135ef67a99d56213b1",
           "version": "actql-protocol-schema-registry/0.1"
         },
         {
           "path": "spec/contracts/actql-protocol-schemas.json",
           "pointer": "/artifact_schemas/check_outcome",
-          "cid": "sha256:12497b50d1f2a20ef355b6a3a59ae497bd8dd86ebaca33797ed47af4e2f08423",
+          "cid": "sha256:74b8975084cd700f7e276579d818974c638ba136a23cb344ff5fe5f3a752598e",
           "version": "actql-protocol-schema-registry/0.1"
         },
         {
@@ -2192,7 +2192,7 @@
         {
           "owner": "actql.protocol.contracts",
           "version": "actql/0.1",
-          "document_cid": "sha256:619d0291d04dd65cfd6a511f3229a211bf6a475347a7b1062f3faa3909729dea"
+          "document_cid": "sha256:c8a02ea3babfe87ad7ede15cc750e0de67eac370860814763d754406d50a5d5a"
         },
         {
           "owner": "actql.protocol.artifacts",
@@ -2265,7 +2265,7 @@
         {
           "owner": "actql.protocol.contracts",
           "version": "actql/0.1",
-          "document_cid": "sha256:619d0291d04dd65cfd6a511f3229a211bf6a475347a7b1062f3faa3909729dea"
+          "document_cid": "sha256:c8a02ea3babfe87ad7ede15cc750e0de67eac370860814763d754406d50a5d5a"
         }
       ]
     },
@@ -2401,7 +2401,7 @@
         {
           "owner": "actql.protocol.contracts",
           "version": "actql/0.1",
-          "document_cid": "sha256:619d0291d04dd65cfd6a511f3229a211bf6a475347a7b1062f3faa3909729dea"
+          "document_cid": "sha256:c8a02ea3babfe87ad7ede15cc750e0de67eac370860814763d754406d50a5d5a"
         },
         {
           "owner": "actql.protocol.artifacts",
@@ -2594,7 +2594,7 @@
         {
           "owner": "actql.protocol.contracts",
           "version": "actql/0.1",
-          "document_cid": "sha256:619d0291d04dd65cfd6a511f3229a211bf6a475347a7b1062f3faa3909729dea"
+          "document_cid": "sha256:c8a02ea3babfe87ad7ede15cc750e0de67eac370860814763d754406d50a5d5a"
         },
         {
           "owner": "actql.protocol.artifacts",

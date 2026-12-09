@@ -13,7 +13,7 @@ test "policy constructor inventory bounds all optional original scalar fields" {
   @encode.end_array(schema)
   assert_eq(
     @encode.finish_hash(schema),
-    "8a77a1f9054adbf7ba7acd9a5141ac85a676fa0b1308d392e2261cbce4899c66",
+    "ee96acd5592821a83ae9d421089f648e3522155dc67e525c26bf3391488c2fc4",
   )
   let inventory = policy_construction_inventory().unwrap()
   let values : Map[String, Int64] = Map([])

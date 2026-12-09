@@ -683,7 +683,8 @@ test('Native numeric operator retains low defaults and authors an explicit finit
   const before = structuredClone(inputs);
   const selected = await prepareNativeNumericOperator({project, ...inputs, maxRows: 100000});
   assert.deepEqual(inputs, before, 'Installed assets and libraries must not be changed');
-  assert.equal(JSON.parse(inputs.assets.environment).host_policy_profile.capacity.max_relation_output_rows, 1000);
+  assert.equal(Object.hasOwn(JSON.parse(inputs.assets.environment).host_policy_profile.capacity,
+    'max_relation_output_rows'), false);
   const environment = JSON.parse(await readFile(join(project, 'environment.json'), 'utf8'));
   const {evidence_bundle_cid: identity, ...body} = environment;
   verifyIdentity(body, identity);

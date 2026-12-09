@@ -232,12 +232,12 @@ test('composition: exact Unicode source and received-input fallback have fixed r
   async () => {
     const texts = ["SELECT 'caf\u00e9' AS label", "SELECT 'cafe\u0301' AS label"];
     const vectors = [{parameterDeclarations: undefined, refs: [
-      'ctx:95cb359c2818b0c86b57d53288bbf5677bac7e1d7a5171ea0af2a84747932bd5',
-      'ctx:56c586f57e8c6d01d210398248f7d88627abd9ce43a62635c36c9af5fd003179',
+      'ctx:a146a45865d1a4c24b378ad8598e4b41eb2a0571f94770e68d699b23fc6fe623',
+      'ctx:770fcc785c20a4142c59d5e871f54aece5faa39aea833c4ac3569778548d61d8',
     ]}, {parameterDeclarations: {'\u00e9': {type: 'string'}, 'e\u0301': {type: 'string'}},
       refs: [
-        'ctx:9f4ff806ddeb6d5ff8faa178634b0fb201b3a2c9964495b310c920490c7c1cf9',
-        'ctx:7b387a40f50186e88b1d1e5fbc238da663832f9e2a5ac20836cb5ad9289061e4',
+        'ctx:f275eded2de5407a31676552b430c98e40b2c3afc50f17f88ff4e89edc1d184a',
+        'ctx:d011c80dc6c44d96e4ee4d919720acba11606f4f49936e5a800896b75af00a69',
       ]}];
     const f = fixture([], []);
     for (const {parameterDeclarations, refs} of vectors) {

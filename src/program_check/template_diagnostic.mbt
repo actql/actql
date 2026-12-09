@@ -69,7 +69,8 @@ fn template_values_diagnostic_category(
     | Rows(_, BudgetExceeded | Encoding(OutputLimit))
     | Wire(_, Encoding(OutputLimit) | Measurement(Encoding(OutputLimit))) =>
       CompileLimit
-    Recursive(_, DepthExceeded | BytesExceeded) => InvalidInput
+    RowsExceeded(_) | Recursive(_, DepthExceeded | BytesExceeded) =>
+      InvalidInput
     Recursive(_, MissingCeiling) => MissingInput
     Wire(_, Measurement(NeedsBinding(_, _)))
     | Recursive(_, Measurement(NeedsBinding(_, _))) => MissingInput

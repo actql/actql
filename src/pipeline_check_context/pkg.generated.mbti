@@ -1719,7 +1719,6 @@ pub enum CapacityStageIssue {
   Values(Int32, ValuesCapacityIssue)
   RowCapacity(RowCapacityIssue)
   ResolvedJoinLimits(Int32, @capacity_host_witness.ResolvedLimitIssue)
-  MissingJoinCeiling(Int32)
   ResolvedTraversalLimits(Int32, Int32, @capacity_host_witness.ResolvedLimitIssue)
   MissingTraversalCeiling(Int32, String)
   ResolvedSequenceLimits(Int32, Int32, @capacity_host_witness.ResolvedLimitIssue)
@@ -2960,6 +2959,7 @@ pub(all) enum OperationResolutionIndexIssue {
   ForeignOccurrence(Int32)
   DuplicateResolution(Int32)
   MissingAnalyticCeiling(Int32, String)
+  MissingTextRankOutputCeiling(Int32)
 }
 
 #derive(Eq, @debug.Debug)
@@ -4080,6 +4080,7 @@ pub(all) enum ValuesPublicationIssue {
   InvalidLimits
   BudgetExceeded
   ForeignOccurrence(Int32)
+  RowsExceeded(Int32)
   Wire(Int32, ValuesWireResolutionIssue)
   Rows(Int32, ValuesRowLimitIssue)
   Recursive(Int32, ValuesRecursiveIssue)
@@ -4145,6 +4146,7 @@ pub(all) enum ValuesRowLimitIssue {
   Encoding(@encode_core.EncodeFailure)
   Admission(@capacity_witness.Issue)
   Application(@capacity_program_step.Issue)
+  Host(@capacity_host_witness.Issue)
   Arithmetic(@capacity_witness.ClosureIssue)
 }
 

@@ -39,5 +39,6 @@ test('window consumers select existing row-unit Host laws without changing polic
   const c = read<HostPolicy>('spec/contracts/actql-capacity-host-policy.json');
   assert.deepEqual(c.host_witness_laws.max_relation_output_rows, {unit:'rows',law_id:'actql.host.relation-output'});
   assert.deepEqual(c.host_witness_laws.max_temporal_output_rows, {unit:'rows',law_id:'actql.host.temporal-output'});
-  for (const field of ['max_relation_output_rows','max_temporal_output_rows']) assert(c.schema.required.includes(field));
+  assert(!c.schema.required.includes('max_relation_output_rows'));
+  assert(c.schema.required.includes('max_temporal_output_rows'));
 });

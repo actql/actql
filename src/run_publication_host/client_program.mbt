@@ -104,7 +104,10 @@ pub fn prepared_client_values_sequence_limits(
     original,
     value.sequence_preparation_demand.full_sequence_steps,
     value.local_values_max_rows,
-    value.sequence_preparation_demand.authored_literal_cells,
+    Int32::max(
+      original.max_cells,
+      value.sequence_preparation_demand.authored_literal_cells,
+    ),
   )
 }
 
@@ -126,7 +129,10 @@ pub fn prepared_client_values_task_sequence_limits(
       original,
       @lower.node_count(@lower.bound_preparation(owner)),
       value.local_values_max_rows,
-      value.sequence_preparation_demand.authored_literal_cells,
+      Int32::max(
+        original.max_cells,
+        value.sequence_preparation_demand.authored_literal_cells,
+      ),
     ),
   )
 }

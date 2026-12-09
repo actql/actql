@@ -47,6 +47,7 @@ test('partition wire ceilings are per partition while input and output scopes ar
 test('optional analytic policy fields affect identity without reinterpreting old policies',()=>{
   const contract: typeof import('../spec/contracts/actql-capacity-host-policy.json')=JSON.parse(readFileSync('spec/contracts/actql-capacity-host-policy.json','utf8'));
   const base=Object.fromEntries(contract.schema.required.map(k=>[k,k==='version'?'actql-capacity-host-policy/0.1':1]));
+  base.max_relation_output_rows = 1;
   assert.equal(machineCid(base),'sha256:dfa8818d1752320593a6de63173a99ab23b8b17cd3786df87003aafcfbd04f63');
   const names=Object.keys(contract.schema.properties).filter(k=>k.startsWith('max_analytic_'));
   assert.equal(names.length,4);

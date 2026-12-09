@@ -60,7 +60,7 @@ export type HostCapacityPolicy = Readonly<{
   max_model_total_duration_ms: number;
   max_nested_value_bytes: number;
   max_nested_value_depth: number;
-  max_relation_output_rows: number;
+  max_relation_output_rows?: number;
   max_temporal_matches_per_key: number;
   max_temporal_output_rows: number;
   version: "actql-capacity-host-policy/0.1";

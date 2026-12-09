@@ -62,7 +62,7 @@ fn local_join_capacity_fixture(
 }
 
 ///|
-test "formal joins admit unknown inner output and still require full-join identity" {
+test "formal join rejects missing capacity and missing full-join identity atomically" {
   for full in [false, true] {
     let checked : Array[CheckedProgram] = []
     let kind = if full { "full" } else { "inner" }
@@ -89,12 +89,26 @@ test "formal joins admit unknown inner output and still require full-join identi
         second_join_step=if full { 2 } else { 0 },
       )
     catch {
+      LocalConstructionFailure::Source(
+        SourceFailure::SourceView(
+          Context(
+            Stages(
+              Capacity(stage, visit, JoinCollection(MissingApplication(step))),
+            ),
+          ),
+        ),
+      ) => {
+        assert_false(full)
+        assert_eq(stage, 1)
+        assert_eq(visit, 0)
+        assert_eq(step, 0)
+      }
       LocalConstructionFailure::Closure(Joins(MissingStableIdentity(_))) =>
         assert_true(full)
       error => raise error
     } noraise {
-      _ => assert_false(full)
+      _ => fail("incomplete join escaped the formal entry")
     }
-    assert_eq(checked.length(), if full { 0 } else { 1 })
+    assert_eq(checked.length(), 0)
   }
 }

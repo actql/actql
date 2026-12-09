@@ -28,9 +28,9 @@ struct JoinApplications {
 }
 
 ///|
-/// Keep selected limits on one proof/source owner. Ordinary joins may rely on
-/// the bounded executor when no output proof is available. Temporal joins
-/// keep their separately selected envelopes.
+/// Keep selected limits on one proof/source owner. Ordinary joins require an
+/// application when the Host supplies a ceiling. Temporal joins keep their
+/// separately selected envelopes.
 pub fn check_join_applications(
   pipeline : @pipeline.CheckedPipeline,
   sources : @host.HostSources,
@@ -81,9 +81,12 @@ pub fn check_join_applications(
     entries[app.step] = Some(app)
     consumed[app.index] = true
   }
+  let relation_ceiling = @policy.ceiling(policy, "max_relation_output_rows")
   for i in 0..<n {
     let required = match @pipeline.step_at(pipeline, i).unwrap().operation {
       @pipeline.IntervalJoin(..) | @pipeline.AsOfJoin(..) => true
+      @pipeline.Join(..) | @pipeline.CrossJoin(..) =>
+        relation_ceiling is Some(_)
       _ => false
     }
     if required && entries[i] is None {
