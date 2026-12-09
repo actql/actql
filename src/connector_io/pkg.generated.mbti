@@ -32,6 +32,8 @@ pub fn credential_request_target(String) -> CredentialRequestTarget?
 
 pub fn credential_response_header_names(Array[String]) -> CredentialResponseHeaderNames?
 
+pub fn http_status_succeeded(Int32) -> Bool
+
 pub fn reserved_credential_header(String) -> Bool
 
 pub fn valid_credential_request_bytes(Method, Int32, Int32) -> Bool

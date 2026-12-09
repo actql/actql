@@ -1,94 +1,4 @@
 ///|
-// One emitter supplies both the allocation-free measurement and exact private
-// continuation bytes. It borrows the already captured originals; it performs
-// no semantic checking, Source read, compilation, Model or Result execution.
-fn emit_native_mock_effect_review(
-  writer : @encode.Writer,
-  request : @host.ClientRequestIdentity,
-  definition : @publication.PublicationContract,
-  invocation : @publication.PublicationContract,
-  definitions : Array[@publication.PublicationContract],
-  artifacts : Array[@publication.PublicationContract],
-  derivations : Array[@publication.PublicationContract],
-  orderings : Array[@publication.PublicationContract],
-  retentions : Array[@publication.PublicationContract],
-  schema_wires : Array[String],
-  codec_cids : Array[String],
-  manifest : @publication.PublicationContract,
-  receipt : @publication.PublicationContract,
-  captured : @publication.PublicationContract,
-  review_wire : String,
-  authoring_cid : String,
-) -> Unit raise @encode.EncodeFailure {
-  @encode.begin_object(writer)
-  for
-    (key, value) in [
-      ("version", "actql-native-local-effect-review-reference/0.1"),
-      ("provider", "native-local-project-mock"),
-      ("request_scope_cid", @host.client_request_scope_cid(request)),
-      ("authority_scope_cid", @host.client_request_authority_scope_cid(request)),
-      ("request_id", @host.client_request_caller_id(request)),
-      (
-        "run_definition_wire",
-        @publication.publication_contract_json(definition),
-      ),
-      ("invocation_wire", @publication.publication_contract_json(invocation)),
-      ("result_manifest_wire", @publication.publication_contract_json(manifest)),
-      (
-        "computation_receipt_wire",
-        @publication.publication_contract_json(receipt),
-      ),
-      ("captured_run_cid", @publication.publication_contract_identity(captured)),
-      ("review_wire", review_wire),
-      ("authoring_context_cid", authoring_cid),
-    ] {
-    @encode.key(writer, key)
-    @encode.string_value(writer, value)
-  }
-  @encode.key(writer, "result_definition_wires")
-  @encode.begin_array(writer)
-  for value in definitions {
-    @encode.string_value(writer, @publication.publication_contract_json(value))
-  }
-  @encode.end_array(writer)
-  @encode.key(writer, "result_artifact_wires")
-  @encode.begin_array(writer)
-  for value in artifacts {
-    @encode.string_value(writer, @publication.publication_contract_json(value))
-  }
-  @encode.end_array(writer)
-  for
-    (name, originals) in [
-      ("result_derivation_wires", derivations),
-      ("result_ordering_wires", orderings),
-      ("result_retention_wires", retentions),
-    ] {
-    @encode.key(writer, name)
-    @encode.begin_array(writer)
-    for original in originals {
-      @encode.string_value(
-        writer,
-        @publication.publication_contract_json(original),
-      )
-    }
-    @encode.end_array(writer)
-  }
-  for
-    (name, originals) in [
-      ("result_schema_wires", schema_wires),
-      ("result_codec_cids", codec_cids),
-    ] {
-    @encode.key(writer, name)
-    @encode.begin_array(writer)
-    for original in originals {
-      @encode.string_value(writer, original)
-    }
-    @encode.end_array(writer)
-  }
-  @encode.end_object(writer)
-}
-
-///|
 /// Existing original ModelWork -> paired Store custody -> original Journal
 /// waiting. The same checked computation/Preview supplies all private bytes.
 /// This neither approves nor applies an Effect and never creates a Resident
@@ -238,7 +148,7 @@ pub fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
       ).map_err(issue => Review(Binding(issue))),
     )
     let measure = @encode.measuring_writer(max_bytes, max_nodes, max_depth)
-    emit_native_mock_effect_review(
+    @mock_review.emit_effect_review_reference(
       measure,
       first.request,
       definition,
@@ -276,7 +186,7 @@ pub fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
       .map_err(issue => Original(issue)),
     )
     let writer = @encode.writer(bytes, nodes, depth)
-    emit_native_mock_effect_review(
+    @mock_review.emit_effect_review_reference(
       writer,
       first.request,
       definition,

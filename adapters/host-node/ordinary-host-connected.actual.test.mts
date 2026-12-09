@@ -9,8 +9,8 @@ import {spawnSync} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {ClientError, getSubmissionAttempt} from '../../packages/sdk/index.mjs';
+import type {ObservationRecord} from '../../packages/local-node/observation.js';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
-import {openNodeEvidenceKey} from './local-continuation-evidence.mjs';
 import {createHostObservationConnection} from '../host-common/observation.mjs';
 import {prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
 import {initializeOrdinaryMockAccount} from './ordinary-mock-account.mjs';
@@ -469,8 +469,8 @@ async function configuredLocal(t: TestContext) {
     ],
   }), {mode: 0o600});
   await writeAccount('allow');
-  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {
-    directory, authorization: {accountConfig, siteKey},
+  const open = (observation?: ReturnType<typeof createHostObservationConnection>) => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {
+    directory, authorization: {accountConfig, siteKey}, observation,
   }});
   return {accountConfig, directory, open, writeAccount};
 }
@@ -666,6 +666,9 @@ test('ordinary configured Local retains explanation views and denies both lookup
     const observations = await saved.observeOwners();
     assert.deepEqual(observations.ref, ref);
     assert.equal(observations.owners[0]?.kind, 'observed');
+    const inspected = await saved.inspect();
+    assert.deepEqual(inspected.run_ref, ref);
+    assert.equal(inspected.run_state.status, 'succeeded');
     assert.deepEqual((await saved.explainContext()).explanation, {state: 'not_projected', reason: 'not_retained'});
     assert.equal((await client.lookupRequest(requestId)).kind, 'found');
     assert.equal((await client.lookupSubmission(submissionRef)).kind, 'ready');
@@ -676,6 +679,7 @@ test('ordinary configured Local retains explanation views and denies both lookup
     await writeAccount('allow', 'allow', 'deny');
     await assert.rejects(client.attach(ref), {code: 'ClientRunAttachDenied'});
     await assert.rejects(saved.observeOwners(), {code: 'RunObservationAccessDenied'});
+    await assert.rejects(saved.inspect(), {code: 'RunObservationAccessDenied'});
     await assert.rejects(client.lookupRequest(requestId), {code: 'ClientConnectionDenied'});
     await assert.rejects(client.lookupSubmission(submissionRef), {code: 'ClientConnectionDenied'});
     assert.equal(reads, 0);
@@ -1035,26 +1039,26 @@ test('ordinary actual Content reopens its saved Run and bound key without genera
   if (primary !== undefined) throw primary;
 });
 
-test('ordinary actual Content reopens the configured key without crossing Store installations', async t => {
-  const directory = await mkdtemp(join(tmpdir(), 'actql-evidence-cross-root-'));
+test('ordinary actual Content reopens the same key with or without observation', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-evidence-observation-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
   const cwd = process.cwd();
   const program = await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8');
-  function connect(root: string, configured: boolean) {
-    const observation = configured ? {observation: createHostObservationConnection({deliver() {}})} : {};
-    return connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: root, ...observation}});
+  function connect(root: string, observed: boolean) {
+    const observation = observed ? createHostObservationConnection({deliver() {}}) : undefined;
+    return connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: root, observation}});
   }
   process.chdir(directory);
   try {
-    for (const configured of [true, false]) {
-      const root = join(directory, configured ? 'configured' : 'canonical');
+    for (const observed of [false, true]) {
+      const root = join(directory, observed ? 'observed' : 'ordinary');
       const files = join(root, 'checkpoints');
-      const first = await connect(root, configured);
+      const first = await connect(root, observed);
+      let ref;
       try {
-        if (configured) {
-          const run = await first.startSource(program, {format: 'json'});
-          assert.equal((await run.wait()).status, 'succeeded');
-        }
+        const run = await first.startSource(program, {format: 'json'});
+        assert.equal((await run.wait()).status, 'succeeded');
+        ref = run.ref;
       } finally {await first.close();}
       const bindingPath = join(files, 'private-evidence-binding');
       const keyPath = join(files, 'private-evidence.key');
@@ -1062,21 +1066,9 @@ test('ordinary actual Content reopens the configured key without crossing Store 
       const key = await readFile(keyPath);
       try {
         assert.match(binding.toString('ascii'), /^(?:sha256:[a-f0-9]{64}){2}Asha256:[a-f0-9]{64}$/u);
-        await assert.rejects(async () => {
-          const foreign = await connect(root, !configured);
-          await foreign.close();
-        }, {code: configured ? 'LocalAccountJournalOriginalUnavailable' : 'LegacyHostRootFormat'});
-        const authority = 'sha256:' + createHash('sha256').update(JSON.stringify({
-          version: 'actql-local-store-owner/0.1', root, principalId: userInfo().username,
-        })).digest('hex');
-        const reopenCheckpoint = () => openNodeEvidenceKey(files, authority,
-          {mode: 'checkpoint', publicationBound: true});
-        if (configured) {
-          const reopened = await reopenCheckpoint();
-          try {assert.deepEqual(reopened, key);} finally {reopened.fill(0);}
-        } else {
-          await assert.rejects(reopenCheckpoint, {code: 'PrivateEvidenceKeyUnavailable'});
-        }
+        const reopened = await connect(root, !observed);
+        try {assert.equal((await (await reopened.attach(ref)).status()).status, 'succeeded');}
+        finally {await reopened.close();}
         assert.deepEqual(await readFile(bindingPath), binding);
         assert.deepEqual(await readFile(keyPath), key);
       } finally {key.fill(0);}
@@ -1323,6 +1315,73 @@ test('actual Mock adopted Store cannot be recreated from surviving config or key
     await assert.rejects(stat(path), {code: 'ENOENT'});
     binding.evidenceKey.key.fill(0);
   } finally {await f.close();}
+});
+
+for (const configured of [false, true]) test(
+  `${configured ? 'ordinary configured Local' : 'ordinary actual Host'} uses the combined observation budget without fencing the Run on lost observation commit`, async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-host-observation-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const local = configured ? await configuredLocal(t) : undefined;
+  const state = local?.directory ?? join(directory, 'local');
+  const cwd = process.cwd();
+  const records: ObservationRecord[] = [];
+  const observation = createHostObservationConnection({include: ['run', 'compute'],
+    correlation: {include: ['run', 'task']}, deliver(record) {records.push(record);}});
+  const prepare = DatabaseSync.prototype.prepare, exec = DatabaseSync.prototype.exec;
+  let observer: DatabaseSync | undefined, lose = false, faults = 0, client;
+  t.mock.method(DatabaseSync.prototype, 'prepare', function (this: DatabaseSync, sql: string) {
+    if (sql === 'SELECT * FROM client_observation_format') observer = this;
+    return prepare.call(this, sql);
+  });
+  t.mock.method(DatabaseSync.prototype, 'exec', function (this: DatabaseSync, sql: string) {
+    const result = exec.call(this, sql);
+    if (lose && this === observer && sql === 'COMMIT') {
+      lose = false;
+      faults++;
+      throw new Error('lost observation commit acknowledgement');
+    }
+    return result;
+  });
+  try {
+    process.chdir(directory);
+    client = local === undefined
+      ? await connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: state, observation}})
+      : await local.open(observation);
+    assert.ok(observer);
+    const first = await client.startSource('SELECT 17 AS id |> RESULT answer;', {format: 'aql'});
+    assert.equal((await first.wait()).status, 'succeeded');
+    assert.deepEqual(await first.result('answer').all(), [{id: 17}]);
+    const database = new DatabaseSync(join(state, 'state', 'client.sqlite3'), {readOnly: true});
+    try {
+      const budget = database.prepare('SELECT records FROM client_observation_runs WHERE run_definition_cid = ?');
+      assert.ok(Number(budget.get(first.ref.runDefinitionCid)?.records) > 0);
+      lose = true;
+      const second = await client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+      assert.equal(faults, 1);
+      assert.ok(budget.get(second.ref.runDefinitionCid));
+      assert.equal((await second.wait()).status, 'succeeded');
+      assert.deepEqual(await second.result('answer').all(), [{id: 19}]);
+    } finally {database.close();}
+    await client.close();
+    assert.deepEqual((await readdir(state, {recursive: true})).filter(name => name.endsWith('.sqlite3')),
+      [join('state', 'client.sqlite3')]);
+    const firstRecords = records.filter(record => record.attributes['actql.run.definition_cid'] === first.ref.runDefinitionCid);
+    const events = firstRecords.map(record => record.event);
+    for (const event of ['definition_admitted', 'task_started', 'task_completed', 'owner_observed', 'resources_observed']) {
+      assert.ok(events.includes(event), `Missing observation: ${event}`);
+    }
+    const task = firstRecords.find(record => record.event === 'task_started')?.attributes['actql.task.ordinal'];
+    assert.equal(typeof task, 'number');
+    const boundaries = firstRecords.filter(record => record.event === 'logical_boundary_unavailable');
+    assert.deepEqual(boundaries.map(record => [record.attributes['actql.task.ordinal'],
+      record.attributes['actql.logical_boundary.reason']]), [[task, 'not_projected'], [task, 'not_projected']]);
+    assert.ok(firstRecords.some(record => record.event === 'resources_observed' &&
+      record.attributes['actql.resource.scope'] === 'managed-run-ledger'));
+    assert.equal(observation.status()!.cleanupPending, false);
+    assert.ok(observation.status()!.budgetUnavailable > 0);
+  } finally {
+    try {await client?.close();} finally {process.chdir(cwd);}
+  }
 });
 
 test('ordinary actual Mock Host consumes the original Quickstart two-Source JOIN', async () => {

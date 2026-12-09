@@ -385,6 +385,8 @@ pub fn client_node_effect_checkpoint_review_matches(@run_publication.RunEvidence
 
 pub fn client_node_inspect_projection() -> NodeInspectProjection
 
+pub fn client_node_inspect_run(String, String, () -> @js_async.Promise[NodeInspectValue], () -> Unit, () -> NodeInspectOriginal, () -> @js_async.Promise[NodeInspectValue]) -> @js_async.Promise[NodeInspectOutcome]
+
 pub fn client_node_installed_host_profile(Bool, String, String, Bool) -> String
 
 pub fn client_node_journal_points_match(@sqlite_scope.SqliteRecordLoan, @run_publication_host.ClientJournalPointSelection) -> Bool
@@ -394,6 +396,10 @@ pub fn client_node_local_debug_evidence_limits() -> (Int32, Int32, Int32)
 pub fn client_node_local_publication_store_matches_run(@run_publication_host.ClientLocalPublicationStoreOriginal, ClientNodeLocalJournalInstallation, @run_publication.PublicationContract, String, String, String, FixedArray[Double]) -> Bool
 
 pub fn client_node_lookup_control_operation(String, () -> Bool, NodeControlHistoryRead, (Int32) -> Unit, (Int64) -> Unit, Int32, Int32, Int32, Int32) -> Result[String, String]
+
+pub fn client_node_observation_request_id(String, String) -> String?
+
+pub fn client_node_observation_run_id(String, String, String) -> String?
 
 pub fn client_node_owner_observation_control() -> NodeOwnerObservationControl
 
@@ -1060,6 +1066,8 @@ pub fn client_program_check_recovered_effect_apply_semantics__js(@run_publicatio
 pub fn client_program_check_recovered_table_schema_wire(@run_publication_host.RecoveredClientTablePreview, String, Int32, Int32, Int32) -> Result[Unit, @run_publication_host.ClientTableInputIssue]
 
 pub fn client_program_check_relation_sample_profile(@client_local_host.ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @client_local_host.ClientLogicalObservation, String, @client_local_host.InstalledRelationSampleProfileEvidence, Int32, Int32, Int32) -> Result[(@client_local_host.ClientCheckedRelationSampleProfile, String, String, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, String), @client_local_host.InstalledRelationSampleProfileIssue]
+
+pub fn client_program_check_report_input_binding(String, String, String, String, FixedArray[@client_local_preparation.CheckReportInput], FixedArray[@client_local_preparation.CheckReportInput]) -> Bool
 
 pub fn client_program_check_resource_aliases(@program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, FixedArray[CheckPublishedResourceSource], FixedArray[CheckAuthorizedResourceRead], FixedArray[CheckPublishedResourceAlias]) -> FixedArray[Int32]?
 
@@ -8486,7 +8494,13 @@ type NodeControlHistoryRead
 #external
 pub type NodeCredentialHttpOutcome
 
+type NodeInspectOriginal
+
+type NodeInspectOutcome
+
 type NodeInspectProjection
+
+type NodeInspectValue
 
 type NodeKeyedJournalUsage
 

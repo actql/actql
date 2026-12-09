@@ -9,7 +9,8 @@ import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {createClientHttpHandler} from './client-http.mjs';
 import {fundedClientPreparation} from './funded-client-preparation.fixture.mjs';
 import {installClientRunInspect} from './client-run-inspect.mjs';
-import {clientNodeInspectProjection} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {clientNodeInspectProjection, clientNodeInspectRun} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {checked} from '../host-common/runtime-result.mjs';
 import {prepareClientHostRequest} from '../../packages/client-wire/index.mjs';
 import {cid, ref, legacyState, paused as fixturePaused} from '../../scripts/fixtures/interactive-run-control-vectors.mjs';
 
@@ -56,7 +57,8 @@ test('Run Inspect projects existing original evidence and rechecks access after 
   const observations = () => ({owners: [{owner: 'run', kind: 'observed',
     snapshot: {value: legacyState}}], revisionVector: [{owner: {kind: 'run' as const,
       scopeCid: ref.authorityScopeCid, streamCid: ref.runDefinitionCid}, snapshotCid: cid('7')}]});
-  const install = (changes: Partial<Installation>) => installClientRunInspect({projection: clientNodeInspectProjection(), authorize: () => allowed,
+  const install = (changes: Partial<Installation>) => installClientRunInspect({
+    projection: clientNodeInspectProjection(), selectOriginal: clientNodeInspectRun, authorize: () => allowed,
     authorizeCurrent: () => allowed,
     lookupOriginal: () => ({runDefinition: definition, runAdmissionEvidence: evidence}),
     observeOwners: async () => {reads++; return observations();},
@@ -71,6 +73,10 @@ test('Run Inspect projects existing original evidence and rechecks access after 
     }}, ...changes});
   assert.deepEqual(await install({})(request(), consumeView), view());
   assert.equal(reads, 1); assert.equal(projections, 1);
+  const foreign = observations();
+  foreign.revisionVector[0].owner.streamCid = cid('0');
+  await assert.rejects(install({observeOwners: () => foreign})(request(), consumeView),
+    {code: 'ClientOperationUnavailable'});
   allowed = false;
   await assert.rejects(install({})(request(), consumeView), {code: 'RunObservationAccessDenied'});
   assert.equal(reads, 1);
@@ -86,7 +92,9 @@ test('Run Inspect enters its sink under the same synchronous current decision', 
   let staleAtProjection = false, consumed = 0, finished = false;
   const held = Promise.withResolvers<void>();
   const inspect = installClientRunInspect({
-    projection: clientNodeInspectProjection(),    authorize: async (selected, operation) => {
+    projection: clientNodeInspectProjection(),
+    selectOriginal: clientNodeInspectRun,
+    authorize: async (selected, operation) => {
       assert.deepEqual(operation, {principalId: 'viewer', indexKey: ref, purpose: 'inspect'});
       assert.equal(operation.indexKey, selected.ref);
       assert(Object.isFrozen(operation));
@@ -135,7 +143,9 @@ test('absent original policy evidence and unavailable observations do not trigge
   let reads = 0, projects = 0;
   const control = {admitRunEvidence() {throw new Error('unexpected evidence');},
     readCurrentClientRunView() {projects++; throw new Error('unexpected project');}};
-  const install = (original: Original) => installClientRunInspect({projection: clientNodeInspectProjection(), authorize: () => true, authorizeCurrent: () => true, control,
+  const install = (original: Original) => installClientRunInspect({
+    projection: clientNodeInspectProjection(), selectOriginal: clientNodeInspectRun,
+    authorize: () => true, authorizeCurrent: () => true, control,
     lookupOriginal: () => original,
     observeOwners: async () => {reads++; return {owners: [], revisionVector: []};}});
   await assert.rejects(install(undefined)(request(), consumeView), {code: 'RunObservationAccessDenied'});
@@ -155,13 +165,23 @@ test('Common Inspect limits and Park projection preserve the wire boundaries', (
   }
   const pausedAt = '2026-10-11T00:05:00.000Z', expiresAt = '2026-10-11T00:10:00.000Z';
   const entry = {runRef: ref, revision: 17, logicalMapCid: null, resumeAvailable: false};
-  assert.deepEqual(JSON.parse(projection.parkWire(JSON.stringify(entry), pausedAt, expiresAt)), {
+  assert.deepEqual(JSON.parse(checked(projection.parkWire(JSON.stringify(entry), pausedAt, expiresAt)) as string), {
     kind: 'entry', run_ref: ref, revision: 17, logical_map_cid: null,
     paused_at: pausedAt, expires_at: expiresAt, resume_available: false,
   });
-  const step = JSON.parse(projection.parkWire(JSON.stringify({...entry, controlRevision: 2}), pausedAt, expiresAt));
+  const step = JSON.parse(checked(projection.parkWire(
+    JSON.stringify({...entry, controlRevision: 2}), pausedAt, expiresAt)) as string);
   assert.equal(step.kind, 'logical_step');
   assert.equal(step.next_step_id, null);
+});
+
+test('Common Inspect rejects invalid Park JSON and non-object Park values as host failures', () => {
+  const projection = clientNodeInspectProjection();
+  for (const wire of ['{', '[]']) {
+    assert.throws(() => checked(projection.parkWire(
+      wire, '2026-10-11T00:05:00.000Z', '2026-10-11T00:10:00.000Z')),
+    {code: 'MoonBitHostFailure', cause: 'InvalidClientInspectPark'});
+  }
 });
 
 test('Run Inspect sends funded scalars to Common and rechecks the same original park before delivery', async () => {
@@ -179,7 +199,8 @@ test('Run Inspect sends funded scalars to Common and rechecks the same original 
   const charges: number[] = [];
   const parkBytes = 2 * (2112 + 6 * (ref.namespaceId.length + legacyState.run_id.length));
   const paused = {...view(), logical_map_cid: cid('8'), run_state: {...fixturePaused, control_revision: 17}};
-  const inspect = installClientRunInspect({projection: clientNodeInspectProjection(), authorize: () => true, authorizeCurrent: () => true,
+  const inspect = installClientRunInspect({projection: clientNodeInspectProjection(),
+    selectOriginal: clientNodeInspectRun, authorize: () => true, authorizeCurrent: () => true,
     authorizeResume: () => resumeAllowed,
     lookupOriginal: () => retained,
     observeOwners: async () => ({owners: [{owner: 'run', kind: 'observed', snapshot: {value: legacyState}}],

@@ -51,6 +51,13 @@ scope, attempt, part, content, original capture and policy identities. Missing,
 expired, denied, cross-subject or altered originals cannot become scores. No
 missing content is filled by executing, retrieving context or resending a Model.
 
+The Host calls `inferEvidence.authorizeCapture(scope)` once for each original
+call set it may disclose. The immutable scope contains the Run, destination,
+evidence kind, policy, call identities and copy bounds. Before dispatch, call
+identities have no attempt CID. A refusal or exception leaves the optional
+evidence incomplete and does not affect the INFER result. The example sink's
+separate authorization still controls later reads and external evaluation.
+
 The opt-in Host `inferEvidence.maxBytes` bounds the optional projection and
 reserves a conservative copy envelope in the existing physical Ledger before
 serialization (64 times the content cap plus 128 KiB). Only one such projection

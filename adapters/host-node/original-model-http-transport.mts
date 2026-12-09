@@ -240,11 +240,7 @@ export function createOriginalUndiciFetch({endpoint, requestLimits, responseLimi
 }) {
   const acquisition = fixedOriginalAcquisitionLimits(physicalAcquisitionLimits);
   const timeouts = fixedOriginalTransportTimeouts(transportTimeouts);
-  let url;
-  try { url = new URL(endpoint); } catch { throw issue('UndiciOriginalEndpointUnavailable'); }
-  if (typeof endpoint !== 'string' || url.href !== endpoint ||
-      !['http:', 'https:'].includes(url.protocol) || url.username || url.password ||
-      url.hash || url.search) throw issue('UndiciOriginalEndpointUnavailable');
+  const url = originalModelHttpEndpoint(endpoint, 'UndiciOriginalEndpointUnavailable', {allowHttp: true});
   const credential = registeredCredential === undefined ? undefined :
     snapshotRegisteredCredential(registeredCredential, endpoint, url.protocol);
   const {maxBytes, maxHeaderBytes, maxHeaders} = requestLimits ?? {};
@@ -264,6 +260,17 @@ export function createOriginalUndiciFetch({endpoint, requestLimits, responseLimi
   if (credential !== undefined) original.credential = credential;
   installations.set(fetch, Object.freeze(original));
   return fetch;
+}
+
+// Normalize neither the installed path nor its authority. The connector and
+// SDK must hand the exact selected endpoint to the same physical transport.
+export function originalModelHttpEndpoint(endpoint: string, code: string, {allowHttp = false} = {}): URL {
+  let url: URL;
+  try { url = new URL(endpoint); } catch { throw issue(code); }
+  if (typeof endpoint !== 'string' || url.href !== endpoint ||
+      (url.protocol !== 'https:' && !(allowHttp && url.protocol === 'http:')) ||
+      url.username || url.password || url.hash || url.search) throw issue(code);
+  return url;
 }
 
 // Undefined means the existing generic/native fetch path, not a fallback for

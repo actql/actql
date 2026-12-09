@@ -768,7 +768,8 @@ test('keyed Raw commits and recovers the same two encrypted objects on the combi
   const file = first.selectFreshFile();
   const options = () => ({file, maxDatabaseBytes: 1024 * 1024,
     limits: {maxPreparedStatements: 60, maxSqlBytes: 4096, maxTotalSqlBytes: 24000},
-    executionLimits: {maxParameters: 7, maxParameterBytes: 4096, maxResultRows: 15},
+    executionLimits: {maxParameters: 7, maxParameterBytes: 4096,
+      maxResultRows: localSqliteCombinedFormat.catalog.length + 1},
     walFrames: boundedJournalWalFrames(100000, lstatSync(path).size, 1024 * 1024)!});
   const admitted = first.openStore({...options(), selection: {role: 'combined', kind: 'fresh', profile, seed: seedUsage}});
   const digest = (data: string | Uint8Array) => `sha256:${createHash('sha256').update(data).digest('hex')}`;

@@ -543,6 +543,14 @@ type InstallationAuthorization = Readonly<{
 }>;
 type InstallationIdentityInput = Omit<LocalInstallationSnapshot, 'calendarArtifact' | 'authorization'> &
   Readonly<{authorization?: InstallationAuthorization; calendarArtifact?: CalendarSnapshot}>;
+
+function snapshotLlmInstallation(llm: LocalInstallationSnapshot['llm']) {
+  if (llm === undefined) return undefined;
+  const transport = llm?.transport;
+  if (typeof transport !== 'function') throw new TypeError('InvalidInstalledModelProviderRegistration');
+  return Object.freeze({transport});
+}
+
 type SourceInitializationSelection = {
   runtime: PreparationRuntime; root: string; principalId: string; projectOriginal: unknown;
   hostCurrent?: () => void;
@@ -623,7 +631,7 @@ type EmbeddedEffectSite = Omit<ReturnType<typeof createInstalledEffectSite>, 'qu
 type ReadyEmbeddedInstallation = Omit<EmbeddedInstallation, 'root' | 'effectInstallation'> &
   Pick<LocalInstallationSnapshot, 'connectorTable' | 'sourceNamespace' | 'sourceSelectorNamespace' |
     'effectProfilePath' | 'effectProfilePaths' | 'resolveSourceSecret' | 'resolveEffectSecret' |
-    'registerModelProviders' |
+    'llm' |
     'inferEvidence' | 'verifyRequestValuePolicy' | 'observation'> &
   Readonly<{
     root: string; mode?: 'local' | 'remote'; workspaceId?: RemoteHostInput['workspaceId'];
@@ -914,8 +922,7 @@ import {installNodeClientProgramPreparation, retainPreparedSubmissionFailure} fr
 import {sourceAliasPublication, sourceAliasPublicationOriginal,
   retireSourceAliasPublicationOriginal} from './source-alias-publication.mjs';
 import {installedModelEnvironment, readInstalledModelExecution, consumeInstalledModelPreparationRefusal,
-  readInstalledModelDependencies,
-  admitInstalledModelProvider, admitInstalledModelProviderBinding} from
+  readInstalledModelDependencies, admitInstalledModelProviderBinding} from
   './installed-model.mjs';
 import {loadInstalledProjectConfiguration, installedProjectOriginalsForRuntime,
   retireInstalledProjectConfiguration}
@@ -2268,7 +2275,7 @@ async function embeddedInstallationIdentity(root: string, installation: Installa
   return Object.freeze({identity, connectorTable, callbacks: Object.freeze({
     resolveSourceSecret: installation?.resolveSourceSecret,
     resolveEffectSecret: installation?.resolveEffectSecret,
-    registerModelProviders: installation?.registerModelProviders,
+    llmTransport: installation?.llm?.transport,
     verifyRequestValuePolicy: installation?.verifyRequestValuePolicy,
     inferEvidence: installation?.inferEvidence,
     observation: installation?.observation,
@@ -2371,6 +2378,44 @@ function bindInstalledHostConnection(mode: 'local' | 'remote', principalId: stri
   };
 }
 
+type InstalledObservation = ReturnType<typeof installHostObservation>;
+
+function bindInstalledResultObservation(preparation: EmbeddedHostPreparation, observation: InstalledObservation):
+    Pick<InProcessInstall, 'captureResultObservation' | 'captureResultOperation'> {
+  if (observation === undefined) return {};
+  return {
+    captureResultObservation(ref) {
+      if (!observation.canMeasureResources()) return undefined;
+      const readUsage = preparation.managedComputeUsageReader(ref);
+      if (readUsage === undefined) return undefined;
+      return captureManagedRunObservation(observation, ref, readUsage);
+    },
+    captureResultOperation: () => observation.captureCurrentOperation(),
+  };
+}
+
+function observeInstalledRunFact(moon: Parameters<typeof issueInstalledRunObservationKey>[0],
+    observation: NonNullable<InstalledObservation>, ref: WireRunRef,
+    facts: Parameters<typeof issueInstalledRunObservationKey>[1]) {
+  try {
+    const ownerFactKey = issueInstalledRunObservationKey(moon, facts);
+    if (ownerFactKey === undefined) { observation.noteLoss(); return; }
+    const {outcome, revision, physicalCloseConfirmed, cleanupPending} = facts;
+    observation.emit('run', 'owner_observed', {ref, outcome, revision,
+      physicalStop: physicalCloseConfirmed === true ? 'confirmed' : undefined, cleanupPending}, {ownerFactKey});
+  } catch { observation.noteLoss(); }
+}
+
+function bindInstalledLogicalObservationAuthorization(hostConnection: ReturnType<typeof bindInstalledHostConnection>,
+    authorizeRun: ReturnType<typeof createLocalReadAuthorizations>['runImmediate']):
+    NonNullable<DispatchInstallation['authorizeLogicalObservation']> {
+  return (operation, connection) => {
+    const selected = {principalId: operation.principalId!, connection, ref: operation.indexKey};
+    return hostConnection(selected) && authorizeRun(operation as Parameters<typeof authorizeRun>[0],
+      operation as Parameters<typeof authorizeRun>[1]) === true && hostConnection(selected);
+  };
+}
+
 function bindInstalledLocalPort(sourcePreparation: ReturnType<EmbeddedHostPreparation['requestPreparation']>,
     ingress: Parameters<typeof createNodeInProcessClientHost>, options?: Readonly<{
       answerCheckpoint?: LocalCheckpointAnswer;
@@ -2400,7 +2445,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   let {root, mode = 'local', beforeDispatch, workspaceId,
   authorization, connectorTable, sourceProfilePath, sourceProfilePaths, sourceNamespace, sourceSelectorNamespace, resolveSourceSecret,
   effectProfilePath, effectProfilePaths, resolveEffectSecret, effectInstallation,
-  modelInstallation, registerModelProviders, project, projectProfile, projectRuntime,
+  modelInstallation, llm, project, projectProfile, projectRuntime,
   calendarArtifact, resultDataPolicy, inferEvidence, hostCapacityPolicy,
   hostLookupExecutionPolicy, verifyRequestValuePolicy,
   retainedRelationOutput = false, valuesMaxRows, sourceFreeMaxWork, requestMemory, observation: observationConnection} = originalInstallation!;
@@ -2448,7 +2493,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     `/openssl:${process.versions.openssl}/v8:${process.versions.v8}`;
   const runtimeOriginals = () => ({host, supplier: openInstalledHost,
     installation: originalInstallation!, generation: host, runtime: process,
-    moduleLifetime: import.meta, transport: registerModelProviders, target: runtimeTarget()});
+    moduleLifetime: import.meta, transport: llm?.transport, target: runtimeTarget()});
   function assertModelRuntime() {
     checkInferTrustedRuntimeView(modelRuntimeView, runtimeOriginals());
     if (modelRuntimeStartupView !== undefined) {
@@ -2505,7 +2550,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     // Drop the installer's borrowed configuration/callback and table links
     // only at the same final cleanup boundary. This is NOT process/native ACK.
     originalInstallation = undefined;
-    registerModelProviders = undefined;
+    llm = undefined;
     modelProviders?.clear();
     // This drops DATA/backreferences only after the same Host shutdown duties
     // retire. It is not physical read/Provider/Store or numerical release ACK.
@@ -2584,13 +2629,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const originalSourcePreparation = preparation.sourcePreparation();
   const configuredAccount = authorization?.accountConfig !== undefined || authorization?.accountConfiguration !== undefined
     ? authorization : undefined;
-  const useCanonicalResult = (mode === 'local' || configuredAccount !== undefined) &&
+  const useCanonicalResult = (mode === 'local' || configuredAccount !== undefined && observationConnection === undefined) &&
       originalSourcePreparation === undefined &&
       selectedSourcePaths.length === 0 && selectedEffectPaths.length === 0 &&
       effectInstallation === undefined && modelInstallation === undefined &&
-      registerModelProviders === undefined &&
-      (authorization === undefined || configuredAccount !== undefined && !selectsInstalledCheckpointServices(configuredAccount)) &&
-      observationConnection === undefined;
+      llm === undefined &&
+      (authorization === undefined || configuredAccount !== undefined && !selectsInstalledCheckpointServices(configuredAccount));
   const rootCreation = useCanonicalResult ? undefined : await preparation.admitRootFormat(root);
   const mockSourceInstallation = originalSourcePreparation !== undefined &&
     projectProfile?.originalsForRuntime(projectRuntime).selected === 'mock';
@@ -2601,7 +2645,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     standardAccountPreparation = await preparation.prepareStandardAccount(
       principalId, authorization as StandardAccountOptions['operatorAuthorization'], rootCreation);
   }
-  if (!mockSourceInstallation && registerModelProviders !== undefined) {
+  if (!mockSourceInstallation && llm !== undefined) {
     // The normal Host trusts its supported platform and embedding application.
     // Retain the actual installation/currentness identity, not an exact patch,
     // preload ancestry, process-once lifetime or whole-runtime allocation proof.
@@ -2715,13 +2759,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const modelTaskLimits = Object.freeze({maxBytes: 65536, maxNodes: 4096, maxDepth: 64,
     maxMembers: 256, contractNodes: 4096, contractDepth: 64,
     contractTextBytes: 65536, maxWork: 2097152});
-  if (!mockSourceInstallation) {
+  if (!mockSourceInstallation && llm !== undefined) {
     const configured = await installConfiguredModelProviders({moon,
-      register: registerModelProviders, project, taskLimits: modelTaskLimits, runtimeUrl: runtimeUrl.href,
+      register: llm.transport, project, taskLimits: modelTaskLimits, runtimeUrl: runtimeUrl.href,
       installationServices, assertCurrent: assertProjectRuntime,
-      assertHostRuntime: modelRuntimeView === undefined ? undefined : assertModelRuntime,
-      assertNewHostRuntime: modelRuntimeView === undefined ? undefined : assertNewModelRuntime,
-      bindSdkStaticOriginals: modelRuntimeView === undefined ? undefined : bindModelSdkStaticOriginals,
+      assertHostRuntime: assertModelRuntime, assertNewHostRuntime: assertNewModelRuntime,
+      bindSdkStaticOriginals: bindModelSdkStaticOriginals,
       ...preparation?.modelSdkInstallation()});
     modelProviders = configured.providers;
     projectTasks = configured.projectTasks;
@@ -3551,9 +3594,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const publication = bindNodeValuesPublicationInstallation(moon, local.journal, local.publisher.database,
       scope.namespaceId, authorityCid(), authorityCid, maxResults, resultReadLimits.maxReadWireBytes, currentAccount,
       local.publisher.authorityInScope);
-    const readAuthorization = createLocalReadAuthorizations({moon, authorization: localAuthorization,
-      principalId: local.principal, ...scope});
-    const selectedAuthorization = publication.resultAuthorization(readAuthorization);
     await preparation.prepareManagedCompute();
     const requestPreparation = preparation.requestPreparation();
     const readRunState = bindNodeValuesRunState(moon, local.journal);
@@ -3597,10 +3637,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       }
     }
     const prepareSubmit = installSubmissionPreparation(undefined, configuredAccount === undefined ? undefined : local.journal);
-    const authorizeStaticPlan = (request: HostConnectionInput) =>
-      hostConnection(request) && readAuthorization.staticPlanImmediate(request) === true;
-    const {plan, staticEffectExplanation} = installStaticOperations(hostConnection,
-      authorizeStaticPlan, {kind: 'values'});
     const localPreparationCustody = installPreparationOwner(prepareSubmit, 'values', prepared =>
       moon.clientProgramAcquisitionCount(prepared) === 0);
     const sequenceContracts = preparation.readSequenceContracts();
@@ -3616,10 +3652,30 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         return undefined;
       },
     });
-    const diagnostic = createDiagnosticObserver(authorization?.observe);
+    const observation = installHostObservation(observationConnection, {journal: local.journal,
+      runId: ref => ref.namespaceId === scope.namespaceId && ref.authorityScopeCid === scope.authorityScopeCid
+        ? local.journal.observationStorage().runId?.(ref) : undefined});
+    const readAuthorization = createLocalReadAuthorizations({moon, authorization: localAuthorization,
+      principalId: local.principal, ...scope, observation});
+    const selectedAuthorization = publication.resultAuthorization(readAuthorization);
+    const authorizeStaticPlan = (request: HostConnectionInput) =>
+      hostConnection(request) && readAuthorization.staticPlanImmediate(request) === true;
+    const {plan, staticEffectExplanation} = installStaticOperations(hostConnection,
+      authorizeStaticPlan, {kind: 'values'});
+    const delivery = createDiagnosticObserver(authorization?.observe);
+    const diagnostic = Object.assign((event: unknown, detail: unknown) => {
+      observation?.diagnostic(event as Parameters<NonNullable<typeof observation>['diagnostic']>[0],
+        detail as Parameters<NonNullable<typeof observation>['diagnostic']>[1]);
+      delivery(event, detail);
+    }, {close: delivery.close, status: delivery.status});
+    const withOperation = observation === undefined ? undefined :
+      (operation: Parameters<BootstrapPort['perform']>[0], run: () => Promise<unknown>) =>
+        observation.run(operation, undefined, run);
     const dispatch = installNodeValuesClientDispatchOwner({moon, control: control as DispatchInstallation['control'],
       store: local.publisher.view, storeAuthorityCid: authorityCid(), ...scope, now, hostConnection, beforeDispatch,
-      observed: diagnostic,
+      observed: diagnostic, observation,
+      authorizeLogicalObservation: observation === undefined ? undefined
+        : bindInstalledLogicalObservationAuthorization(hostConnection, readAuthorization.runImmediate),
       registry: sequenceContracts.admission, values: sequenceContracts.contracts.values,
       fragment: sequenceContracts.contracts.expression, ordered: sequenceContracts.contracts.ordered,
       preparationCustody: localPreparationCustody, retainedRelationOutput,
@@ -3632,6 +3688,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     };
     const submit = installOrdinaryValuesRunSubmission({journal: local.journal, moon, control,
       publisher: local.publisher.view, publicationOwner: local.publisher.owner, namespaceId: scope.namespaceId,
+      observeAdmission: observation === undefined ? undefined : (ref, requestId) => {
+        observation.accepted({ref, inserted: true}, requestId);
+        observation.emit('run', 'definition_admitted', {ref, revision: 0});
+      },
       now, observePublication() {
         throw clientOperationError('ClientNodeValuesPublicationOriginalUnavailable');
       },
@@ -3686,6 +3746,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       },
       start(submission, requested, admission, held) {
         const original = requireSubmissionWork(submission!);
+        if (held?.managedRun !== undefined && observation?.canMeasureResources()) {
+          try {preparation.bindManagedComputeRunObservation(submission!.preparedProgram as object, admission!.ref);}
+          catch {observation.noteLoss();}
+        }
         const started = dispatch.start(submission, requested, admission, held);
         original.operation = dispatch.operation(admission!.ref);
         return started;
@@ -3880,7 +3944,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       request.signal?.throwIfAborted();
       workspace.begin(request);
       let failure: unknown;
-      try {return await observeSelectedRun(request.ref, request, settled, readOnly);}
+      try {
+        const result = await observeSelectedRun(request.ref, request, settled, readOnly);
+        if (observation !== undefined && result.control !== undefined) {
+          observeInstalledRunFact(moon, observation, request.ref, {outcome: result.status,
+            revision: result.control.revision, physicalCloseConfirmed: result.control.physical_stop === 'confirmed'});
+        }
+        return result;
+      }
       catch (cause) {failure = cause; throw cause;}
       finally {workspace.close(request, failure);}
     }
@@ -4070,6 +4141,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         }})(request)),
       inspectRun: (request, consume) => withRunMetadata(request, owner => installClientRunInspect({control,
         projection: moon.clientNodeInspectProjection(),
+        selectOriginal: moon.clientNodeInspectRun,
         authorize: owner.authorize, authorizeCurrent: owner.current, observeOwners: owner.observe,
         lookupOriginal() {
           const evidence = owner.read();
@@ -4099,7 +4171,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       observe: diagnostic,
     } satisfies HttpHost['hostOperations'];
     const lifespan = {
-      diagnostic,
+      diagnostic, observation,
       initialControl: preparation.initialControl, retireModelRuntime,
       async prepareShutdown() {
         await dispatch.drain();
@@ -4119,8 +4191,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       ...hostOperations,
       authenticate: () => { current(); return local.principal; },
       bindOwnedRequest: preparation.bindSourceRequest,
+      ...bindInstalledResultObservation(preparation, observation),
       maxRowBytes: resultReadLimits.maxRowWireBytes,
-    }]);
+    }], withOperation === undefined ? undefined : {withOperation});
     return Object.assign(host, lifespan, {
       port,
     });
@@ -4443,21 +4516,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             sourceRef: access.sourceRef, ...source.readAuthorization})))})}));
   const projectRunObservation = (ref: WireRunRef, state: Readonly<{status: string; cleanupPending?: boolean}>,
       retained: NonNullable<JournalObservationFrame>) => {
-    if (observation === undefined) return;
-    try {
-      // MoonBit fixes the projection equivalence. SQLite only retains this
-      // bounded key; it cannot authorize a transition or reinterpret a Run.
-      const ownerFactKey = issueInstalledRunObservationKey(moon, {
-        outcome: state.status, revision: retained.revision,
-        cleanupPending: state.cleanupPending,
-        physicalCloseConfirmed: retained.physicalCloseConfirmed,
-      });
-      if (ownerFactKey === undefined) { observation.noteLoss(); return; }
-      observation.emit('run', 'owner_observed', {ref, outcome: state.status,
-        revision: retained.revision,
-        physicalStop: retained.physicalCloseConfirmed === true ? 'confirmed' : undefined,
-        cleanupPending: state.cleanupPending}, {ownerFactKey});
-    } catch { observation.noteLoss(); }
+    if (observation !== undefined) observeInstalledRunFact(moon, observation, ref,
+      {outcome: state.status, revision: retained.revision, cleanupPending: state.cleanupPending,
+        physicalCloseConfirmed: retained.physicalCloseConfirmed});
   };
   const readRequestRunStatus = bindNodeRequestRunStatus({
     journal: journal!, requestControl: moon, publicationControl: control,
@@ -4872,11 +4933,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         if (original) missingModelExecutionRefusals.add(error);
         throw error;
       }
-      let admittedProvider;
+      let admittedProvider, physicalBase: ReturnType<typeof modelProviders.get>;
       try {
         if (mockModels === undefined) {
-          admittedProvider = admitInstalledModelProvider(moon, execution, dependencies,
-            modelProviders);
+          physicalBase = modelProviders.get(moon.clientProgramInferProviderId(execution));
+          if (physicalBase === undefined) throw clientOperationError('InstalledInferModelProviderUnavailable');
+          admittedProvider = checked(moon.clientProgramAdmitModelProvider(physicalBase.provider,
+            execution, dependencies, physicalBase.validatePrompt));
         } else {
           // The existing Model owner validates its own original Task, prompt,
           // execution and dependencies. No JS validator, always-true callback
@@ -4939,7 +5002,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         if (retain) inferSelections.set(preparedProgram, selection);
         return selection;
       }
-      const physicalBase = modelProviders.get(moon.clientProgramInferProviderId(execution));
       const physicalTaskCid = occurrence === undefined
         ? moon.clientProgramInferModelTaskCid(preparedProgram, selectedStep)
         : moon.clientProgramInferOccurrenceModelTaskCid(occurrence);
@@ -5976,11 +6038,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     assertInstalledModelPreflight: prepared => assertInstalledModelPreflight(inferSelections.get(prepared as object)),
     preparationCustody: localPreparationCustody,
     beforePublication: prepared => preparation.managedComputeReservePublication(moon, prepared as object),
-    authorizeLogicalObservation: (operation, connection) => {
-      const selected = {principalId: operation.principalId!, connection, ref: operation.indexKey};
-      if (!hostConnection(selected) || authorizeLocalRunImmediate(operation as Parameters<typeof authorizeLocalRunImmediate>[0], operation as Parameters<typeof authorizeLocalRunImmediate>[1]) !== true) return false;
-      return hostConnection(selected);
-    },
+    authorizeLogicalObservation: bindInstalledLogicalObservationAuthorization(hostConnection, authorizeLocalRunImmediate),
     prepareSampleStart: installNodeRelationSampleStart(moon,
       () => observeInstalledAccount(moon, authorization, accountConstruction),
       hostConnection, authorization?.siteKey ?? 'actql-remote-host'),
@@ -8123,7 +8181,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       publicKey:createPublicKey(authorization.hostKey.privateKey as Parameters<typeof createPublicKey>[0])});
   const authorizeObservation = (value: HostConnectionInput & RunObservationInput) => hostConnection(value) &&
     journal!.lookupRunDefinition(value.ref,moon,control) !== undefined;
-  ownerViews=installedEffect === undefined ? undefined : installClientEffectObservations({moon,
+  ownerViews=installedEffect === undefined ? undefined : installClientEffectObservations({moon, projection:ownerObservationControl,
     root:join(root,'state','effects','ledger'),authorize:authorizeObservation});
   const observeOwners = installClientOwnerObservations({
     control:ownerObservationControl, authorizeRun:authorizeObservation, codec:ownerCursorCodec,maxEntries:1000,maxWireBytes:65536,
@@ -8135,9 +8193,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       return [{owner:{kind:'run',scopeCid:ref.authorityScopeCid,streamCid:ref.runDefinitionCid},
         history:'not_provided',authorize:authorizeObservation,
         readSnapshot:async () => ({value:await observeRun({ref,principalId:actual})})},
-        ...(ownerViews === undefined ? [] : owned === undefined ? [{kind:'problem',
-          ownerKind:'effect',problem:'acquisition_failed',authorize:authorizeObservation} as const] :
-          ownerViews.sources(owned.requestIdentity,value as Parameters<NonNullable<typeof ownerViews>['sources']>[1]))];
+        ...(ownerViews?.sources(owned,value as Parameters<NonNullable<typeof ownerViews>['sources']>[1]) ?? [])];
     },
   });
   const runPlan = installClientRunPlan({authorize: authorizeObservation, control,
@@ -8288,6 +8344,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   type RunInspectOriginal = NonNullable<ReturnType<ClientJournal['lookupRunDefinition']>>;
   const inspectRun = installClientRunInspect<RunDefinitionProjection, unknown, unknown, unknown, RunInspectOriginal>({
     projection: moon.clientNodeInspectProjection(),
+    selectOriginal: moon.clientNodeInspectRun,
     authorize: (request, operation) => hostConnection(request) && authorizeLocalRun(operation, operation),
     authorizeCurrent: (request, operation) => hostConnection(request) &&
       authorizeCurrentLocalRun(operation, operation) === true && hostConnection(request),
@@ -8363,15 +8420,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const installation = Object.freeze<InProcessInstall>({
     authenticate: () => principalId,
     bindOwnedRequest,
-    captureResultObservation: observation === undefined ? undefined : ref => {
-      if (!observation!.canMeasureResources()) return undefined;
-      // A Saved Result can be read by a Host that never owned its live Run.
-      const readUsage = preparation?.managedComputeUsageReader(ref);
-      if (readUsage === undefined) return undefined;
-      return captureManagedRunObservation(observation, ref, readUsage);
-    },
-    captureResultOperation: observation === undefined ? undefined
-      : () => observation!.captureCurrentOperation(),
+    ...bindInstalledResultObservation(preparation, observation),
     ...hostOperations, maxRowBytes: resultReadLimits.maxRowWireBytes,
   });
   if (preparation.requestPreparation() !== selectedRequestPreparation) {
@@ -10804,7 +10853,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
     let {directory, authenticate, beforeDispatch, authorization, workspaceId, connectorTable,
       sourceProfilePath, sourceProfilePaths, sourceNamespace, sourceSelectorNamespace,
       loopbackHttp = false, maxRequestBytes = 65536, resolveSourceSecret, effectProfilePath, effectProfilePaths,
-      resolveEffectSecret, effectInstallation, modelInstallation, registerModelProviders,
+      resolveEffectSecret, effectInstallation, modelInstallation, llm,
       calendarArtifact, resultDataPolicy, inferEvidence, retainedRelationOutput,
       hostCapacityPolicy, hostLookupExecutionPolicy, verifyRequestValuePolicy,
       valuesMaxRows, sourceFreeMaxWork, requestMemory, observation} = options as RemoteHostInput;
@@ -10821,7 +10870,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       initialControl: control, workspaceId, beforeDispatch, authorization, connectorTable,
       sourceProfilePath, sourceProfilePaths, sourceNamespace, sourceSelectorNamespace,
       resolveSourceSecret, effectProfilePath, effectProfilePaths, resolveEffectSecret,
-      effectInstallation, modelInstallation, registerModelProviders, calendarArtifact,
+      effectInstallation, modelInstallation, llm: snapshotLlmInstallation(llm), calendarArtifact,
       resultDataPolicy, inferEvidence,
       retainedRelationOutput: retainedRelationOutput === undefined ? false : retainedRelationOutput,
       hostCapacityPolicy, hostLookupExecutionPolicy, verifyRequestValuePolicy, valuesMaxRows, sourceFreeMaxWork,
@@ -10926,13 +10975,14 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
   }
   if (installation !== undefined) {
     const {hostCapacityPolicy: selected, hostLookupExecutionPolicy: lookupSelected,
-      calendarArtifact: suppliedCalendar, valuesMaxRows, sourceFreeMaxWork, requestMemory: suppliedMemory, ...rest} = installation;
+      calendarArtifact: suppliedCalendar, valuesMaxRows, sourceFreeMaxWork, llm, requestMemory: suppliedMemory, ...rest} = installation;
     validateValuesMaxRows(valuesMaxRows);
     validateSourceFreeMaxWork(sourceFreeMaxWork);
     const hostCapacityPolicy = snapshotHostCapacityPolicy(selected);
     const hostLookupExecutionPolicy = snapshotHostLookupExecutionPolicy(lookupSelected);
     const calendarArtifact = snapshotInstalledCalendar(suppliedCalendar);
     installation = {...rest, hostCapacityPolicy, hostLookupExecutionPolicy, calendarArtifact, valuesMaxRows, sourceFreeMaxWork,
+      llm: snapshotLlmInstallation(llm),
       requestMemory: snapshotRequestMemory(suppliedMemory)};
     if (installation.effectProfilePaths !== undefined) {
       installation.effectProfilePaths = installedEffectPaths(installation) as
@@ -10970,7 +11020,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
     resolveEffectSecret: installation?.resolveEffectSecret,
     modelInstallation: installation?.modelInstallation,
     calendarArtifact: installation?.calendarArtifact,
-    registerModelProviders: installation?.registerModelProviders,
+    llm: installation?.llm,
     verifyRequestValuePolicy: installation?.verifyRequestValuePolicy,
     resultDataPolicy: installation?.resultDataPolicy,
     inferEvidence: installation?.inferEvidence,

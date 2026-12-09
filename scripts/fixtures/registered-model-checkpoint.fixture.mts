@@ -183,7 +183,7 @@ try {
     version: '1', kind: 'request_data_handling', body: {accepted_classifications: ['public'], allowed_regions: ['global'],
       retention: 'provider_contract', training_use: 'forbidden'},
     cid: 'sha256:2c582952a0c9a6de0dc7fd58b1411207a0eac0c02fe75c2c61a39bf2e6942c54'});
-  const registerModelProviders = createRegisteredSdkProvider({providerId, dataHandlingContractWire,
+  const modelTransport = createRegisteredSdkProvider({providerId, dataHandlingContractWire,
     generation: {temperature: 0, topP: 1, maxOutputTokens: 100},
     transportTimeouts: {connectMs: 1000, headersMs: 1000, bodyMs: 1000, callMs: 1000},
     budget: {maxCalls: 2n, maxRows: 2, maxTokens: 1000n, maxCostUnits: 100000n, maxDurationMs: 1000n},
@@ -195,7 +195,7 @@ try {
     wire: '{"classification":"unknown","source_data_policy_cids":[],"source_response_policy_cids":[],"unknown_provenance":true,"version":"actql-effective-data-policy/0.1"}',
     cid: 'sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563'};
   const inferEvidence: UsageSink = {kind: 'usage', target: 'inferred', destination: 'local:checkpoint-usage', maxBytes: 4096,
-    authorize(binding) {
+    authorizeCapture(binding) {
       usageCounts.authorize++;
       assert.equal(binding.kind, 'usage');
       assert.equal(binding.target, 'inferred');
@@ -229,7 +229,7 @@ try {
       },
     }};
   const client = await open({stateDir: '.state', installation: {
-    modelSdkRegistrations, registerModelProviders, authorization, resultDataPolicy, inferEvidence,
+    modelSdkRegistrations, llm: {transport: modelTransport}, authorization, resultDataPolicy, inferEvidence,
   }});
   try {
     assert.equal(credentialReads, 0);

@@ -106,7 +106,7 @@ import {createRegisteredSdkProvider} from '@actql/provider-ai-sdk';
 const client = await open({installation: {
   authorization: configuredAuthorization,
   modelSdkRegistrations,
-  registerModelProviders: createRegisteredSdkProvider({
+  llm: {transport: createRegisteredSdkProvider({
     providerId: 'models/openai',
     dataHandlingContractWire,
     generation: {temperature: 0, topP: 1, maxOutputTokens: 100},
@@ -114,7 +114,7 @@ const client = await open({installation: {
     budget: {maxCalls: 1n, maxRows: 1, maxTokens: 1000n,
       maxCostUnits: 100_000n, maxDurationMs: 15_000n},
     observeEgress: observeOpenAIEgress,
-  }),
+  })},
 }});
 try {
   const run = await client.startSource(program, {format: 'aql'});

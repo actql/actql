@@ -1,0 +1,12 @@
+# SHA-256 from the signed Ubuntu noble-updates/universe amd64 package index.
+# Package, epoch-qualified version, SHA-256.
+clang-19 1:19.1.1-1ubuntu1~24.04.2 1b5db5ca78b9a4fa965c8f43b13770224f5cc8f05f691bbde95622c5de667ffb
+libclang-common-19-dev 1:19.1.1-1ubuntu1~24.04.2 951e803e3540e2d1513f44fad07d179a85dc82b8cbb060f09ae3c602e47a8695
+libclang-cpp19 1:19.1.1-1ubuntu1~24.04.2 c0e5aba5eea37be41d0b46ddd96a2f582eae96b1f445bcf09eae44429f3effea
+libclang-rt-19-dev 1:19.1.1-1ubuntu1~24.04.2 6ed9c282a6277e3ccc6619e334f4ace026a9db3087a5ca7cf297664d8da7746b
+libclang1-19 1:19.1.1-1ubuntu1~24.04.2 ca0340e157ab40939d40b88eb17bb14532854df631bd6fa7c6fe538401d2080e
+llvm-19 1:19.1.1-1ubuntu1~24.04.2 603a76ebfcbb9c9dfcc86fae23f54a7174fdae8b4c8519b6d38057f7087d70e1
+llvm-19-dev 1:19.1.1-1ubuntu1~24.04.2 bfb3cf542fbd9f6ad7977956bb6a4ebf409ac65d89df8701fb2dfab2189ffe36
+llvm-19-linker-tools 1:19.1.1-1ubuntu1~24.04.2 206e9d78735080e2604011f78ad7ae63fe74f18b34cd3c85ea1be0e2b0c86af1
+llvm-19-runtime 1:19.1.1-1ubuntu1~24.04.2 2aa55713edfc8f0be44987075dbced8bf9971047af786b9246d1600419bda605
+llvm-19-tools 1:19.1.1-1ubuntu1~24.04.2 3fdcc1fb4021a78498d9f9b82f4ca5bfaccee35ac35094dd85635a45857c2f72

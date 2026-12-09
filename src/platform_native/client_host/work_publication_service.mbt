@@ -169,10 +169,18 @@ fn[E] install_native_client_work_publication_service(
   let borrowed_commit = (write : NativeClientBorrowedJournalWrite) => {
     committed_context
     .map(context => {
+      let rows = write.rows
       @native_publication.native_run_publication_journal_commit_access(
         store,
-        write.rows,
+        rows,
         context,
+        retain_confirmation=write.publication_confirmation.map(slot => {
+          expected => {
+            slot.val = Some(() => {
+              store.confirm_journal_publication(rows, expected)
+            })
+          }
+        }),
       )
     })
     .unwrap_or(refused)

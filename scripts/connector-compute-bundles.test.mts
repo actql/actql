@@ -48,7 +48,7 @@ test('explicit composition never reads an unselected broken connector manifest',
 });
 
 test('typed assembly is reproducible from connector declarations', () => {
-  assert.equal(checkComputeAssembly(process.cwd()), 3);
+  assert.equal(checkComputeAssembly(process.cwd()), 4);
   const generated = generateComputeAssembly([entry('duckdb'), entry('local')]);
   assert.match(generated.source, /with_local\?.*= None/);
   assert.match(generated.source, /registry_order=true/);

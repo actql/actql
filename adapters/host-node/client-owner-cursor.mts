@@ -2,12 +2,11 @@
 // neither authority nor a new history store. Callers reauthorize before read.
 import {KeyObject, createPrivateKey, createPublicKey, sign, verify} from 'node:crypto';
 import {validRunRef, snapshotClientRequest} from '../../packages/client-wire/index.mjs';
-import type {WireRunRef} from '@actql/client-wire';
 import type {OwnerObservationControl} from './client-owner-observations.mjs';
 
 interface Position {generation: string; revision: number; entryCid: string}
 interface CursorConfiguration {
-  control: Pick<OwnerObservationControl, 'ownerKey' | 'positionValid'>;
+  control: Pick<OwnerObservationControl, 'ownerKey' | 'positionValid' | 'cursorExpiry'>;
   privateKey: KeyObject | Parameters<typeof createPrivateKey>[0];
   publicKey: KeyObject | Parameters<typeof createPublicKey>[0];
   now?: () => unknown; maxAgeMs?: number;
@@ -17,8 +16,6 @@ interface CursorConfiguration {
 const domain = 'actql-owner-observation-cursor/0.1';
 const exact = (value: unknown, keys: readonly string[]): value is Record<string, unknown> => value !== null && typeof value === 'object' &&
   !Array.isArray(value) && Object.keys(value).sort().join(',') === [...keys].sort().join(',');
-const sameRef = (a: WireRunRef,b: WireRunRef) => a.namespaceId === b.namespaceId &&
-  a.authorityScopeCid === b.authorityScopeCid && a.runDefinitionCid === b.runDefinitionCid;
 const mismatch = () => Object.freeze({kind:'cursor_mismatch'});
 
 export function createClientOwnerCursorCodec({control, privateKey, publicKey, now=Date.now, maxAgeMs=300000}: CursorConfiguration) {
@@ -70,13 +67,13 @@ export function createClientOwnerCursorCodec({control, privateKey, publicKey, no
         const bytes = Buffer.from(body, 'base64url'), seal = Buffer.from(signature, 'base64url');
         if (bytes.toString('base64url') !== body || seal.toString('base64url') !== signature ||
             seal.length !== 64 || !verify(null, bytes, selected, seal)) return mismatch();
-        const claim: unknown = JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(bytes));
-        if (!exact(claim, ['version','expiresAt','ref','owner','position']) || claim.version !== domain ||
-            !Number.isSafeInteger(claim.expiresAt) || (claim.expiresAt as number) < 0 ||
-            !validRunRef(claim.ref) || !validPosition(claim.position) ||
-            !sameRef(claim.ref, ref) || ownerKey(claim.owner) !== key) return mismatch();
-        if(clock() >= (claim.expiresAt as number))return Object.freeze({kind:'cursor_expired'});
-        return Object.freeze({kind:'matched', position:Object.freeze({...claim.position})});
+        const wire = new TextDecoder('utf-8', {fatal:true}).decode(bytes);
+        const claim: {ref?: unknown; position?: unknown} | null = JSON.parse(wire);
+        if (!validRunRef(claim?.ref)) return mismatch();
+        const expiresAt = control.cursorExpiry(wire, domain, ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, key);
+        if (expiresAt < 0) return mismatch();
+        if (clock() >= expiresAt) return Object.freeze({kind:'cursor_expired'});
+        return Object.freeze({kind:'matched', position:Object.freeze({...claim.position as Position})});
       } catch {return mismatch();}
     },
   });

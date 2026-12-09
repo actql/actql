@@ -5746,9 +5746,9 @@ for (const entrance of ['local', 'http']) {
           connection: {any_of: ['actql-remote-host']}, resource: {any_of: ['duckdb-acquired']},
           operation: {any_of: ['write']}, exclusions: []}],
       })}} : {}),
-      registerModelProviders: () => [{providerId: 'models/authoring-fixture',
+      llm: {transport: () => [{providerId: 'models/authoring-fixture',
         validatePrompt: () => false,
-        invoke() {modelCalls++; throw new Error('UnexpectedAuthoringModelExecution');}}],
+        invoke() {modelCalls++; throw new Error('UnexpectedAuthoringModelExecution');}}]},
       effectInstallation: {environmentWire: await checkOnlyEffectEnvironment(),
         execute() {effectCalls++; throw new Error('UnexpectedAuthoringEffectExecution');},
         resume() {resumes++; throw new Error('UnexpectedAuthoringEffectResume');}}};
@@ -5986,9 +5986,9 @@ for (const entrance of ['local', 'http']) {
   test(`${entrance}: installed scoped protected checks retain safe reasons without execution`, async t => {
     let modelCalls = 0, effectCalls = 0;
     const installed = {
-      registerModelProviders: () => [{providerId: 'models/protected-authoring-fixture',
+      llm: {transport: () => [{providerId: 'models/protected-authoring-fixture',
         validatePrompt: () => false,
-        invoke() {modelCalls++; throw new Error('UnexpectedProtectedAuthoringModelExecution');}}],
+        invoke() {modelCalls++; throw new Error('UnexpectedProtectedAuthoringModelExecution');}}]},
       effectInstallation: {environmentWire: await checkOnlyEffectEnvironment(),
         execute() {effectCalls++; throw new Error('UnexpectedProtectedAuthoringEffectExecution');},
         resume() {effectCalls++; throw new Error('UnexpectedProtectedAuthoringEffectResume');}}};
@@ -6052,9 +6052,9 @@ for (const entrance of ['local', 'http']) {
     effectEnvironment.host_policy_profile = JSON.parse(hostEnvironment).host_policy_profile;
     delete effectEnvironment.evidence_bundle_cid;
     effectEnvironment.evidence_bundle_cid = contentCid(effectEnvironment);
-    const installed = {registerModelProviders: () => [{providerId: 'models/diagnostic-fixture',
+    const installed = {llm: {transport: () => [{providerId: 'models/diagnostic-fixture',
       validatePrompt: () => false,
-      invoke() {modelCalls++; throw new Error('UnexpectedDiagnosticModelExecution');}}],
+      invoke() {modelCalls++; throw new Error('UnexpectedDiagnosticModelExecution');}}]},
     effectInstallation: {environmentWire: canonicalText(effectEnvironment),
       execute() {effectCalls++; throw new Error('UnexpectedDiagnosticEffectExecution');},
       resume() {resumes++; throw new Error('UnexpectedDiagnosticEffectResume');}}};

@@ -277,7 +277,7 @@ pub fn model_http_rejected_response_failure(
 ) -> ModelProviderFailure {
   if status == 429 {
     RateLimit
-  } else if status >= 200 && status < 300 {
+  } else if @io.http_status_succeeded(status) {
     SchemaInvalid
   } else {
     ProviderError

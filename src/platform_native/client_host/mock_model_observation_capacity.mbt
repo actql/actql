@@ -122,71 +122,21 @@ fn NativeClientMockModelWork::grow_observation_capacity(
 }
 
 ///|
-// Closed eight-member metadata, not row payload. Six original CIDs plus one
-// ordinal determine its actual String bound; nine nodes and one container
-// follow the existing protocol. Admission remains 16KiB/1024 nodes/depth20.
 fn NativeClientMockModelWork::local_observation_projection_capacity(
   self : Self,
   receipt : @execution.CompletedRelationExportReceipt,
 ) -> @execution.ExecutionCapacity? {
   guard self.active is Some(active) &&
     active.call_scope is Some(scope) &&
-    @publication.model_input_artifact_relation_identities(
-      @host.client_infer_call_scope_artifact(scope),
-    )
-    is Some((logical, schema)) else {
-    return None
-  }
-  let (unit, _) = @host.client_infer_call_scope_local_coordinate(scope)
-  let output = @execution.logical_relation_cid(
-    @execution.completed_relation_export_identity(receipt),
-  )
-  let output_schema = @execution.relation_schema_cid(
-    @execution.completed_relation_export_schema_identity(receipt),
-  )
-  // Six escaped bytes per original UTF16 unit; 512 covers fixed vocabulary,
-  // version, punctuation and safe-Int ordinal. The self CID is this producer's
-  // original SHA256 spelling (71 units), never fabricated relation data.
-  let strings = unit.length().to_int64() +
-    logical.length().to_int64() +
-    schema.length().to_int64() +
-    output.length().to_int64() +
-    output_schema.length().to_int64() +
-    71L
-  let bytes = Int64::min(16384L, 512L + 6L * strings).to_int()
-  guard @encode.hash_writer_construction_inventory(9, 1) is Some(hash) &&
-    @encode.text_writer_construction_inventory(bytes, 9, 1) is Some(text) &&
-    @execution.preparation_execution_capacity({
-      retained: {
-        record_headers: 6L + hash.record_headers + text.record_headers,
-        reference_slots: 16L + hash.reference_slots + text.reference_slots,
-        scalar_words: 8L + hash.scalar_words + text.scalar_words,
-        owned_utf16_units: hash.owned_utf16_units + text.owned_utf16_units,
-        owned_wire_bytes: hash.owned_wire_bytes,
-      },
-      workspace: {
-        record_headers: 0L,
-        reference_slots: 0L,
-        scalar_words: 0L,
-        owned_utf16_units: 0L,
-        owned_wire_bytes: 0L,
-      },
-      retained_nodes: 0L,
-      workspace_nodes: 0L,
-      retained_bytes: 0L,
-      workspace_bytes: 0L,
-    })
-    is Some(writers) &&
     @execution.execution_capacity(
       self.publication_retained,
       self.publication_execution,
     )
-    is Some(held) &&
-    @execution.add_execution_capacity(held, writers) is Some(complete) else {
+    is Some(held) else {
     return None
   }
-  @local.installed_json_effect_request_construction_capacity(
-    complete, bytes, 9, 1,
+  @infer.local_model_observation_projection_capacity(
+    scope, receipt, 16384, held,
   )
 }
 

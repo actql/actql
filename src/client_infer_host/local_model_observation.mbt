@@ -143,8 +143,47 @@ fn original_model_observation_construction_capacity(
   receipt : @relation.CompletedRelationExportReceipt,
   max_wire_bytes : Int32,
 ) -> @relation.ExecutionCapacity? {
+  guard held.owner.call_scope is Some(scope) else { return None }
+  // Installed observations also retain task and step for failure diagnostics.
+  model_observation_projection_capacity(
+    scope,
+    receipt,
+    max_wire_bytes,
+    diagnostic_words=2L,
+  )
+}
+
+///|
+/// Price the original local observation's metadata writers while its host
+/// still holds the body and identity scan. This does not authorize the scope
+/// or reserve the returned bytes.
+pub fn local_model_observation_projection_capacity(
+  scope : @publication_host.ClientInferCallScope,
+  receipt : @relation.CompletedRelationExportReceipt,
+  max_wire_bytes : Int32,
+  held_capacity : @relation.ExecutionCapacity,
+) -> @relation.ExecutionCapacity? {
+  model_observation_projection_capacity(
+    scope,
+    receipt,
+    max_wire_bytes,
+    diagnostic_words=0L,
+    held_capacity=Some(held_capacity),
+  )
+}
+
+///|
+// The closed eight-member observation has nine nodes and one container.
+// Six escaped bytes per UTF-16 unit and 512 fixed bytes cover the CID strings,
+// protocol vocabulary and ordinal. The self CID is the 71-unit SHA-256 spelling.
+fn model_observation_projection_capacity(
+  scope : @publication_host.ClientInferCallScope,
+  receipt : @relation.CompletedRelationExportReceipt,
+  max_wire_bytes : Int32,
+  diagnostic_words~ : Int64,
+  held_capacity~ : @relation.ExecutionCapacity? = None,
+) -> @relation.ExecutionCapacity? {
   guard max_wire_bytes >= 0 &&
-    held.owner.call_scope is Some(scope) &&
     @publication.model_input_artifact_relation_identities(
       @publication_host.client_infer_call_scope_artifact(scope),
     )
@@ -173,9 +212,10 @@ fn original_model_observation_construction_capacity(
       retained: {
         record_headers: 6L + hash.record_headers + text.record_headers,
         reference_slots: 16L + hash.reference_slots + text.reference_slots,
-        // The existing JS Model observation also retains its already-read
-        // task and step beside Unit for optional failure diagnostics.
-        scalar_words: 10L + hash.scalar_words + text.scalar_words,
+        scalar_words: 8L +
+        diagnostic_words +
+        hash.scalar_words +
+        text.scalar_words,
         owned_utf16_units: hash.owned_utf16_units + text.owned_utf16_units,
         owned_wire_bytes: hash.owned_wire_bytes,
       },
@@ -194,9 +234,15 @@ fn original_model_observation_construction_capacity(
     is Some(writers) else {
     return None
   }
-  @input.installed_json_effect_request_construction_capacity(
-    writers, bytes, 9, 1,
-  )
+  let complete = match held_capacity {
+    Some(held) => @relation.add_execution_capacity(held, writers)
+    None => Some(writers)
+  }
+  complete.bind(capacity => {
+    @input.installed_json_effect_request_construction_capacity(
+      capacity, bytes, 9, 1,
+    )
+  })
 }
 
 ///|

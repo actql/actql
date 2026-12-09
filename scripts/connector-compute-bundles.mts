@@ -320,11 +320,22 @@ export function checkComputeAssembly(root: string, write = false, options: Compu
       resolve(root) !== buildInputs.host.root)) {
     throw new Error('InvalidResolvedComputeBuildSelection');
   }
-  const entries = buildInputs?.computeEntries ??
-    (options.selection ?? connectorManifestSelection(root, {names: options.names}))
-      .flatMap(entry => entry.compute === undefined ? [] : [{name: entry.name, manifest: entry.compute,
-        hasSource: entry.host?.installation.source !== undefined}]);
+  const selection = buildInputs?.entries ?? options.selection ?? connectorManifestSelection(root, {names: options.names});
+  const entries = buildInputs?.computeEntries ?? selection
+    .flatMap(entry => entry.compute === undefined ? [] : [{name: entry.name, manifest: entry.compute,
+      hasSource: entry.host?.installation.source !== undefined}]);
   const generated = generateComputeAssembly(entries, {buildInputs});
+  const managed = selection.filter(entry => entry.managedCompute).map(entry => entry.name);
+  if (managed.some(name => !identifier(name)) || new Set(managed).size !== managed.length) {
+    throw new Error('Invalid managed Compute bundle declaration');
+  }
+  generated.source += `\n///|\npub fn[C] managed_compute_bundles(\n` +
+    `  ${managed.length === 0 ? '_factory' : 'factory'} : (String) -> ((@connector.CapabilityRegistry, @connector.CapabilityRegistration) -> C)?,\n` +
+    ') -> Array[@connector.CapabilityBundle[Unit, C, Unit]] {\n' +
+    '  let bundles : Array[@connector.CapabilityBundle[Unit, C, Unit]] = []\n' +
+    managed.map(name => `  if factory("${name}") is Some(install) {\n` +
+      `    bundles.push({ name: "${name}", acquisition: None, fixed_compute: Some(install), effect: None })\n` +
+      '  }\n').join('') + '  bundles\n}\n';
   // Use the pinned formatter as a pure stdin/stdout transformation. Check mode
   // never edits the source tree or invokes contribution factories.
   const formatter = process.env.MOON_HOME ? join(process.env.MOON_HOME, 'bin/moonfmt') : 'moonfmt';
@@ -357,7 +368,7 @@ export function checkComputeAssembly(root: string, write = false, options: Compu
       throw new Error(`Typed Compute bundle assembly is stale: ${file}`);
     }
   }
-  return entries.length;
+  return entries.length + managed.length;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

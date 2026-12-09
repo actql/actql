@@ -908,8 +908,9 @@ jobs:
           ACTQL_TEST_BOUND_CONSTRUCTION_RUNTIME: ${{ github.workspace }}/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js
           ACTQL_METADATA_COMMON_RUNTIME: ${{ github.workspace }}/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js
           ACTQL_TEST_PROJECT_PROFILE_RUNTIME: ${{ github.workspace }}/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js
+          ACTQL_TEST_ORIGINAL_MOCK_MODEL_RUNTIME: ${{ github.workspace }}/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js
         run: |
-          node scripts/local-checks.mjs test node -- adapters/host-node/installed-project-model-task-funding.actual.test.mjs adapters/host-node/account-construction.test.mjs adapters/host-node/installed-model-configuration.test.mjs adapters/host-node/model-task-candidate-binding.actual.test.mjs
+          node scripts/local-checks.mjs test node -- adapters/host-node/installed-project-model-task-funding.actual.test.mjs adapters/host-node/account-construction.test.mjs adapters/host-node/installed-model-configuration.test.mjs adapters/host-node/model-task-candidate-binding.actual.test.mjs adapters/host-node/host-project-mock-model-assembly.actual.test.mjs
           node scripts/ci-rest-actual-common.mjs
           node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- --test-name-pattern '^declared catalogue Common projection binds' adapters/local-node/declared-project-catalog.actual.test.mjs
       - name: Test original Model HTTP Common and Saved
@@ -1029,7 +1030,7 @@ jobs:
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         run: >-
           node scripts/local-checks.mjs test node --
-          --test-name-pattern '^(ordinary (actual (Host (SELECT all|delivers the same attempt|rejects a changed committed Result|retains accepted cancellation|serializes bounded CSV)|Content reopens)|combined Journal retries a pending Publisher return|configured (Account adoption|Local))|installed Local SDK Debug steps one original and a cold process reads its Sample and receipt$)'
+          --test-name-pattern '^(ordinary (actual (Host (SELECT all|uses the combined observation|delivers the same attempt|rejects a changed committed Result|retains accepted cancellation|serializes bounded CSV)|Content reopens)|combined Journal retries a pending Publisher return|configured (Account adoption|Local))|installed Local SDK Debug steps one original and a cold process reads its Sample and receipt$)'
           adapters/host-node/ordinary-host-connected.actual.test.mjs adapters/host-node/client-interactive-read-public.test.mjs
       - name: Test owner-bound private evidence key initialization
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
@@ -2203,7 +2204,7 @@ jobs:
           python: 'true'
       - name: Install selected Linux compiler
         timeout-minutes: 10
-        run: bash scripts/ci-install-linux-clang.sh
+        uses: ./.github/actions/install-linux-clang
       - name: Install existing component producer Python dependencies
         run: python3 -m pip install --disable-pip-version-check httpx==0.28.1 rfc8785==0.1.4
       - name: Restore pinned Linux component archives

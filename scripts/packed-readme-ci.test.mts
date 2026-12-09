@@ -2402,9 +2402,9 @@ test('joined input oracle consumes bounded original typed input and refuses swap
     const values = deliveries(variant), positive = make(variant);
     const authorized = {kind: 'typed-input', subject, target: 'assessment', purpose: 'capture',
       destination: 'local:packed-joined-model-inputs', policy: {wire: '{"unknown_provenance":true}'}};
-    assert.equal(positive.configuration.authorize(authorized), true);
-    assert.equal(positive.configuration.authorize({...authorized, destination: 'foreign'}), false);
-    assert.equal(positive.configuration.authorize({...authorized, policy: {wire: '{"unknown_provenance":false}'}}), false);
+    assert.equal(positive.configuration.authorizeCapture(authorized), true);
+    assert.equal(positive.configuration.authorizeCapture({...authorized, destination: 'foreign'}), false);
+    assert.equal(positive.configuration.authorizeCapture({...authorized, policy: {wire: '{"unknown_provenance":false}'}}), false);
     for (const value of values) assert.deepEqual(await positive.configuration.sink.capture(value), {status: 'complete'});
     for (const group of [values.slice(0, 2), values.slice(2)]) {
       await positive.configuration.sink.record({subject, target: 'assessment', manifest: {

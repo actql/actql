@@ -12,9 +12,9 @@ const moon: unknown = await import(new URL(
 const root = await mkdtemp(join(tmpdir(), 'actql-http-materials-host-'));
 let host: {close(): Promise<unknown>} | undefined, callbacks = 0, completed = false;
 try {
-  const options = {directory:root, authenticate:() => 'owner', registerModelProviders:(actual: Parameters<typeof register>[0]) => {
+  const options = {directory:root, authenticate:() => 'owner', llm: {transport: (actual: Parameters<typeof register>[0]) => {
     callbacks++; assert.strictEqual(actual, moon); return register(actual);
-  }};
+  }}};
   host = await openInstalledRemoteHttpHost(options);
   await host!.close(); await host!.close(); host = undefined;
   await assert.rejects(openInstalledRemoteHttpHost(options), error =>

@@ -11,9 +11,9 @@ import {createInstalledHttpChatRegistration} from '@actql/provider-http';
 // Host integration skeleton, not a runnable live-provider example.
 // trustedHostOptions retains the installed Host's actual original profile,
 // read/funding/raw policy/binding/quantity and secret selections.
-const registerModelProviders = createInstalledHttpChatRegistration(trustedHostOptions);
+const transport = createInstalledHttpChatRegistration(trustedHostOptions);
 // Supply this callback through @actql/node's existing
-// installation.registerModelProviders with its admitted modelInstallation.
+// installation.llm.transport with its admitted modelInstallation.
 ```
 
 The existing Host supplies the consuming runtime to this callback; an application
@@ -123,7 +123,7 @@ before send rather than trigger fallback. Formal packing, external installation
 and all public/live acceptance remain incomplete M4a/M5 work.
 
 The private `createInstalledHttpChatRegistration` connects this SDK-free port
-to the existing Host `registerModelProviders` entry. It returns only the
+to the Host's `llm.transport` entry. It returns only the
 existing exclusive async form, with original read installation, raw capture
 selection, canonical binding originals and quantity selection borrowed from
 their existing Owners. Missing originals/runtime/context refuse before
