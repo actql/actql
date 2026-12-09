@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {before,test} from 'node:test';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
+import {setTimeout as delay} from 'node:timers/promises';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {verifyLocalSourceRuntime,assertSourceRuntimeReceiptCurrent} from '../../scripts/verify-local-source-runtime.mjs';
@@ -61,8 +62,10 @@ test('Node Local JOIN uses byte capacity and honors authored output bounds', asy
   const small = await start(1);
   assert.equal((await small.wait({signal: AbortSignal.timeout(60000)})).status, 'succeeded');
   assert.deepEqual(await small.result('answer').all(), [{payload: 'x'}]);
+  const runs = [small];
   for (const [width, maximum] of [[8192, undefined], [1, 1000]]) {
    const attempted = await start(width, maximum);
+   runs.push(attempted);
    const state = await attempted.wait({signal: AbortSignal.timeout(60000)});
    assert.equal(state.status, 'failed');
    assert.equal(state.result_available, false);
@@ -70,6 +73,13 @@ test('Node Local JOIN uses byte capacity and honors authored output bounds', asy
    assert.match(state.terminal_error.message, maximum === undefined
     ? /^Budget exceeded:.*dimension=execution_bytes;.*policy=536870912; unit=logical_bytes;/u
     : /cause=rows\.row_limit\./u);
+  }
+  // A terminal result can be published while its physical release still runs.
+  const signal = AbortSignal.timeout(60000);
+  for (const run of runs) {
+   while ((await run.status({signal})).control.physical_stop !== 'confirmed') {
+    await delay(10, undefined, {signal});
+   }
   }
   completed = true;
  } finally {
