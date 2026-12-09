@@ -4,10 +4,10 @@ test "portable Host reporting identity retains independent reason and outcome sc
   // Independent current normative pins. This also rejects swapping two valid
   // CID strings, rather than merely checking their syntax or equal copies.
   assert_eq(
-    reason, "sha256:a2bf0f2824052a62a9b501094edd89888c8a5b1ce9530c5d28a6dcee33ce816f",
+    reason, "sha256:fa9d831272851c7ac22ba6e2e54005708ea3c45fe2af04226b49f3692556b453",
   )
   assert_eq(
-    outcome, "sha256:12497b50d1f2a20ef355b6a3a59ae497bd8dd86ebaca33797ed47af4e2f08423",
+    outcome, "sha256:30c3d3ced436ec50cb4cd3c818883df516fe9f44f6827c14f58e93ecd3e6c637",
   )
   assert_true(reason != outcome)
   let unavailable = client_program_check_unavailable("corr:reporting-identity")

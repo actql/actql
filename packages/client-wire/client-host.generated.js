@@ -9941,10 +9941,10 @@ const schemas = {
                                                     "additionalProperties": false,
                                                     "properties": {
                                                         "contract_cid": {
-                                                            "const": "sha256:6a419d77cad73380825177f80901a12e24eb742055e89bbb27ffa5a3cc9e7da9"
+                                                            "const": "sha256:bd84013ad28c4dbd2d3afac24d2f1cb587e1835a94513d3b95b5770b627f6b87"
                                                         },
                                                         "schema_cid": {
-                                                            "const": "sha256:3cc98bb9d2850a8070a6c9e66f6e3baf52e5f32e997488a3d91dd809fe95b265"
+                                                            "const": "sha256:9edfe1ddae873bc5b80888fcd96c8ace89c2ac0ec4843f3bf774f7403d65cf6f"
                                                         },
                                                         "schema_pointer": {
                                                             "const": "/schema"
@@ -10370,10 +10370,10 @@ const schemas = {
                                                         "additionalProperties": false,
                                                         "properties": {
                                                             "contract_cid": {
-                                                                "const": "sha256:6a419d77cad73380825177f80901a12e24eb742055e89bbb27ffa5a3cc9e7da9"
+                                                                "const": "sha256:bd84013ad28c4dbd2d3afac24d2f1cb587e1835a94513d3b95b5770b627f6b87"
                                                             },
                                                             "schema_cid": {
-                                                                "const": "sha256:3cc98bb9d2850a8070a6c9e66f6e3baf52e5f32e997488a3d91dd809fe95b265"
+                                                                "const": "sha256:9edfe1ddae873bc5b80888fcd96c8ace89c2ac0ec4843f3bf774f7403d65cf6f"
                                                             },
                                                             "schema_pointer": {
                                                                 "const": "/schema"
@@ -12330,10 +12330,10 @@ const schemas = {
                                                     "additionalProperties": false,
                                                     "properties": {
                                                         "contract_cid": {
-                                                            "const": "sha256:6a419d77cad73380825177f80901a12e24eb742055e89bbb27ffa5a3cc9e7da9"
+                                                            "const": "sha256:bd84013ad28c4dbd2d3afac24d2f1cb587e1835a94513d3b95b5770b627f6b87"
                                                         },
                                                         "schema_cid": {
-                                                            "const": "sha256:3cc98bb9d2850a8070a6c9e66f6e3baf52e5f32e997488a3d91dd809fe95b265"
+                                                            "const": "sha256:9edfe1ddae873bc5b80888fcd96c8ace89c2ac0ec4843f3bf774f7403d65cf6f"
                                                         },
                                                         "schema_pointer": {
                                                             "const": "/schema"
@@ -12759,10 +12759,10 @@ const schemas = {
                                                         "additionalProperties": false,
                                                         "properties": {
                                                             "contract_cid": {
-                                                                "const": "sha256:6a419d77cad73380825177f80901a12e24eb742055e89bbb27ffa5a3cc9e7da9"
+                                                                "const": "sha256:bd84013ad28c4dbd2d3afac24d2f1cb587e1835a94513d3b95b5770b627f6b87"
                                                             },
                                                             "schema_cid": {
-                                                                "const": "sha256:3cc98bb9d2850a8070a6c9e66f6e3baf52e5f32e997488a3d91dd809fe95b265"
+                                                                "const": "sha256:9edfe1ddae873bc5b80888fcd96c8ace89c2ac0ec4843f3bf774f7403d65cf6f"
                                                             },
                                                             "schema_pointer": {
                                                                 "const": "/schema"
@@ -14268,7 +14268,7 @@ const schemas = {
                         "pattern": "^sha256:[0-9a-f]{64}$"
                     },
                     "reason_schema_cid": {
-                        "const": "sha256:a2bf0f2824052a62a9b501094edd89888c8a5b1ce9530c5d28a6dcee33ce816f"
+                        "const": "sha256:fa9d831272851c7ac22ba6e2e54005708ea3c45fe2af04226b49f3692556b453"
                     },
                     "version": {
                         "const": "actql-check-outcome/0.1"
@@ -15229,10 +15229,10 @@ const schemas = {
                                                     "additionalProperties": false,
                                                     "properties": {
                                                         "contract_cid": {
-                                                            "const": "sha256:6a419d77cad73380825177f80901a12e24eb742055e89bbb27ffa5a3cc9e7da9"
+                                                            "const": "sha256:bd84013ad28c4dbd2d3afac24d2f1cb587e1835a94513d3b95b5770b627f6b87"
                                                         },
                                                         "schema_cid": {
-                                                            "const": "sha256:3cc98bb9d2850a8070a6c9e66f6e3baf52e5f32e997488a3d91dd809fe95b265"
+                                                            "const": "sha256:9edfe1ddae873bc5b80888fcd96c8ace89c2ac0ec4843f3bf774f7403d65cf6f"
                                                         },
                                                         "schema_pointer": {
                                                             "const": "/schema"
@@ -15658,10 +15658,10 @@ const schemas = {
                                                         "additionalProperties": false,
                                                         "properties": {
                                                             "contract_cid": {
-                                                                "const": "sha256:6a419d77cad73380825177f80901a12e24eb742055e89bbb27ffa5a3cc9e7da9"
+                                                                "const": "sha256:bd84013ad28c4dbd2d3afac24d2f1cb587e1835a94513d3b95b5770b627f6b87"
                                                             },
                                                             "schema_cid": {
-                                                                "const": "sha256:3cc98bb9d2850a8070a6c9e66f6e3baf52e5f32e997488a3d91dd809fe95b265"
+                                                                "const": "sha256:9edfe1ddae873bc5b80888fcd96c8ace89c2ac0ec4843f3bf774f7403d65cf6f"
                                                             },
                                                             "schema_pointer": {
                                                                 "const": "/schema"
@@ -17618,10 +17618,10 @@ const schemas = {
                                                     "additionalProperties": false,
                                                     "properties": {
                                                         "contract_cid": {
-                                                            "const": "sha256:6a419d77cad73380825177f80901a12e24eb742055e89bbb27ffa5a3cc9e7da9"
+                                                            "const": "sha256:bd84013ad28c4dbd2d3afac24d2f1cb587e1835a94513d3b95b5770b627f6b87"
                                                         },
                                                         "schema_cid": {
-                                                            "const": "sha256:3cc98bb9d2850a8070a6c9e66f6e3baf52e5f32e997488a3d91dd809fe95b265"
+                                                            "const": "sha256:9edfe1ddae873bc5b80888fcd96c8ace89c2ac0ec4843f3bf774f7403d65cf6f"
                                                         },
                                                         "schema_pointer": {
                                                             "const": "/schema"
@@ -18047,10 +18047,10 @@ const schemas = {
                                                         "additionalProperties": false,
                                                         "properties": {
                                                             "contract_cid": {
-                                                                "const": "sha256:6a419d77cad73380825177f80901a12e24eb742055e89bbb27ffa5a3cc9e7da9"
+                                                                "const": "sha256:bd84013ad28c4dbd2d3afac24d2f1cb587e1835a94513d3b95b5770b627f6b87"
                                                             },
                                                             "schema_cid": {
-                                                                "const": "sha256:3cc98bb9d2850a8070a6c9e66f6e3baf52e5f32e997488a3d91dd809fe95b265"
+                                                                "const": "sha256:9edfe1ddae873bc5b80888fcd96c8ace89c2ac0ec4843f3bf774f7403d65cf6f"
                                                             },
                                                             "schema_pointer": {
                                                                 "const": "/schema"
@@ -19574,7 +19574,7 @@ const schemas = {
                         "pattern": "^sha256:[0-9a-f]{64}$"
                     },
                     "reason_schema_cid": {
-                        "const": "sha256:a2bf0f2824052a62a9b501094edd89888c8a5b1ce9530c5d28a6dcee33ce816f"
+                        "const": "sha256:fa9d831272851c7ac22ba6e2e54005708ea3c45fe2af04226b49f3692556b453"
                     },
                     "version": {
                         "const": "actql-check-outcome/0.1"
@@ -19620,7 +19620,7 @@ const schemas = {
                         "pattern": "^sha256:[0-9a-f]{64}$"
                     },
                     "reason_schema_cid": {
-                        "const": "sha256:a2bf0f2824052a62a9b501094edd89888c8a5b1ce9530c5d28a6dcee33ce816f"
+                        "const": "sha256:fa9d831272851c7ac22ba6e2e54005708ea3c45fe2af04226b49f3692556b453"
                     },
                     "version": {
                         "const": "actql-check-outcome/0.1"
@@ -22358,8 +22358,8 @@ const requestRules = {
     }
 };
 const reportRules = ["unique_document_ids", "input_document_kinds", "locations_match_input", "fix_targets_match_exact_eof"];
-export const checkReasonSchemaCid = "sha256:a2bf0f2824052a62a9b501094edd89888c8a5b1ce9530c5d28a6dcee33ce816f";
-export const checkOutcomeSchemaCid = "sha256:12497b50d1f2a20ef355b6a3a59ae497bd8dd86ebaca33797ed47af4e2f08423";
+export const checkReasonSchemaCid = "sha256:fa9d831272851c7ac22ba6e2e54005708ea3c45fe2af04226b49f3692556b453";
+export const checkOutcomeSchemaCid = "sha256:30c3d3ced436ec50cb4cd3c818883df516fe9f44f6827c14f58e93ecd3e6c637";
 export const checkOutcomeProtocol = Object.freeze({ version: "actql-check-outcome/0.1", reasonSchemaCid: checkReasonSchemaCid, outcomeSchemaCid: checkOutcomeSchemaCid, outcomes: Object.freeze(["completed", "failed", "unavailable"]) });
 export const runStateProtocol = Object.freeze({ version: "actql-run-state/0.1", statuses: Object.freeze(["preparing", "running", "waiting_checkpoint", "resuming", "needs_reconciliation", "succeeded", "failed", "cancelled"]) });
 const valid = structuralWireValidator({ schemas });
