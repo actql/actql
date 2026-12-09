@@ -12,6 +12,7 @@ import {createLocalReadAuthorizations, createLocalReadConnectionAuthorization} f
 import {canonicalJson, observeInstalledAccount, sourceReadAccountConfiguration} from './local-account-config.mjs';
 import {loadExecutionAuthorizationRuntime} from './authorization.mjs';
 import {installClientRunInspect} from './client-run-inspect.mjs';
+import {clientNodeInspectProjection} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 type ConnectionAuthorization = Parameters<typeof createLocalReadConnectionAuthorization>[0];
 type ReadOutcome = NonNullable<Parameters<typeof sourceReadAccountConfiguration>[0]['outcome']>;
@@ -72,6 +73,7 @@ test('packed Salesforce fixtures grant only the owner original Run and named Res
 
 function entrance(authorizeLocalRun: ConnectionAuthorization['authorizeLocalRun']) {
   return createLocalReadConnectionAuthorization({
+    profile: 'retained',
     checkpointOperation: new Set(['checkpoints']),
     checkpointConnection: value => value.ref === undefined && value.principalId === 'reviewer',
     hostConnection: value => value.principalId === 'person' && value.connection.owner === 'local',
@@ -209,7 +211,7 @@ test('actual Account keeps Run-read and named-Result-read distinct and current',
   let inspectAdmissions = 0;
   const noRead = () => assert.fail('Denied Inspect reached an original read or the sink');
   const inspect = installClientRunInspect({
-    authorize(selected, operation) {
+    projection: clientNodeInspectProjection(),    authorize(selected, operation) {
       inspectAdmissions++;
       assert.equal(operation.purpose, 'inspect');
       assert.equal(operation.indexKey, selected.ref);

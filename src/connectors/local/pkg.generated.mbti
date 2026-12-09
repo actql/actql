@@ -73,6 +73,8 @@ pub fn local_import_next_copy_extent(LocalImportLimits, Int64, Int64, Int64, Int
 
 pub fn local_import_next_retention_extent(LocalImportLimits, Int64, Int64, Int64, Int64, pending_value_nodes? : Int64?, pending_value_text? : Int64?) -> (Int64, Int64, Int64, Int64)?
 
+pub fn local_import_next_typed_retention_extent(LocalImportLimits, Int64, Int64, Int64, Int64, Int64, Int64) -> (Int64, Int64, Int64, Int64)?
+
 pub fn local_import_retention_capacity(LocalImportLimits) -> Int64?
 
 pub fn local_import_start_retention_capacity(LocalImportLimits) -> Int64?

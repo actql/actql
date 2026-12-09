@@ -74,7 +74,7 @@ fn captured_effect_command_key_origin(
 ) -> Bool {
   if value.revoked ||
     !captured_effect_command_key_original_retained(value) ||
-    captured_effect_input_at(value.inputs, value.member_index).map(input => {
+    captured_effect_input_available_at(value.inputs, value.member_index).map(input => {
       physical_equal(input, value.input)
     }) !=
     Some(true) {

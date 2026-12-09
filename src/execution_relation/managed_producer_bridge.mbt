@@ -9,6 +9,7 @@ struct ManagedProducerBridge[T] {
   rows : Ref[AdmittedOutputRows?]
   port : TrustedOutputPort[Unit]
   live : Ref[Bool]
+  mut typed_rows : ManagedProducerTypedRows?
   mut imported_rows : Int32
   mut finished : Bool
   mut handed_off : Bool
@@ -138,6 +139,7 @@ pub fn[T] prepare_managed_producer_bridge(
     rows,
     port,
     live,
+    typed_rows: None,
     imported_rows: 0,
     finished: false,
     handed_off: false,
@@ -152,7 +154,7 @@ pub fn[T] append_managed_producer_bridge_wire(
   text : String,
   limits : RetainedRowDecodeLimits,
 ) -> Result[Unit, ManagedProducerBridgeIssue] {
-  if !bridge.live.val || bridge.finished {
+  if !bridge.live.val || bridge.finished || bridge.typed_rows is Some(_) {
     return Err(Closed)
   }
   if !managed_producer_read_available(bridge.input) {
@@ -252,6 +254,7 @@ pub fn[T] finish_managed_producer_bridge(
     bridge.imported_rows != bridge.input.output.material.receipt.rows {
     return Err(Closed)
   }
+  bridge.typed_rows = None
   bridge.finished = true
   let rows = match finish_admitted_output(bridge.admitted) {
     Ok(value) => value
@@ -309,6 +312,7 @@ pub fn[T] finish_managed_producer_bridge(
 pub fn[T] close_managed_producer_bridge(
   bridge : ManagedProducerBridge[T],
 ) -> Unit {
+  bridge.typed_rows = None
   if bridge.live.val {
     bridge.live.val = false
     if !bridge.finished {

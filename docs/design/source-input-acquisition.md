@@ -397,8 +397,8 @@ The pending and installed envelope entry points share one acceptance predicate.
 The Source also forwards its same three retained acquisition/evidence contract
 originals; Run preparation does not reopen and parse those installation files.
 
-The builtin DuckDB installation supplies its registered `builtin_source/0.1`
-identity. Its private preparation map binds the original prepared object,
+The DuckDB installation supplies its registered `duckdb/0.1` identity from
+the connector bundle declaration. Its private preparation map binds the original prepared object,
 exact physical target and selected catalogue view to that installation's
 binding CID. A copied or foreign preparation, retired installation or partial
 bound inventory cannot become ordinary Saved custody.

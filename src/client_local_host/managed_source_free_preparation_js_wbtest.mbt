@@ -319,6 +319,10 @@ fn check_source_free_task_driver(
       ["{\"id\":1}", "{\"id\":2}"]
     }
     assert_eq(execution.rows().unwrap(), expected)
+    if typed_values {
+      // The typed handoff pays the same UTF-8 bytes including escaped text.
+      assert_eq(@resources.ledger_usage(ledger).transferred_bytes, 88L)
+    }
     if decision is RevokeBeforeRows {
       authorized.val = false
       assert_true(execution.rows() is Err(Fenced))

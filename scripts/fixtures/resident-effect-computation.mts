@@ -47,13 +47,13 @@ type ResidentExecution<Site extends ExecutionSite> = {
   within: <T>(promise: Promise<T>, purpose: string) => Promise<T>;
   waitFor: (predicate: () => boolean, purpose: string) => Promise<void>;
   entries: () => Promise<string[]>; settledQuery: (request: Dispatch, purpose: string) => Promise<QueryReply>;
-  gateway: Gateway; ensureOutputReceiver: (request: Dispatch) => Promise<unknown>;
+  gateway: Gateway; ensureOutputReceiver: (request: Dispatch) => void;
   dispatchFor: (id: string, attempt: number) => Dispatch; materialsEnvelope: (request: Dispatch) => string;
   bindingBody: string; materials: string; preparedEffect: ReturnType<typeof prepareResidentEffectComputation>;
   definition: Readonly<{identity: string}>; validUntil: string; coordinatorAuthority: string;
   siteKey: string; runtimeBundleCid: string; physicalCid: (name: string) => string;
   budget: Parameters<SiteControl['budgetIdentity']>[0]; issuerCapability: string; operationCapability: string;
-  expectedRows: unknown; expectedSchemaCid: string; retainedCoordinatorRecords: ReadonlyMap<string, {wire: string}>;
+  expectedRows: unknown; expectedSchemaCid: string; coordinatorDispatchWire: (dispatchCid: string) => string;
   reservedPayloadBytes: () => number; pendingIntents: () => readonly unknown[];
 };
 
@@ -119,7 +119,7 @@ export async function runResidentEffectComputation<Site extends ExecutionSite>({
   settledQuery, gateway, ensureOutputReceiver, dispatchFor, materialsEnvelope,
   bindingBody, materials, preparedEffect, definition, validUntil, coordinatorAuthority,
   siteKey, runtimeBundleCid, physicalCid, budget, issuerCapability, operationCapability,
-  expectedRows, expectedSchemaCid, retainedCoordinatorRecords, reservedPayloadBytes,
+  expectedRows, expectedSchemaCid, coordinatorDispatchWire, reservedPayloadBytes,
   pendingIntents}: ResidentExecution<Site>) {
   const sourceGrantCid = physicalCid('retained-source-grant');
   const destinationGrantCid = physicalCid('retained-destination-grant');
@@ -140,7 +140,7 @@ export async function runResidentEffectComputation<Site extends ExecutionSite>({
   assert.equal((await entries()).length, 1);
   const producer = runHost.prepareRetainedInputProducer(preparedEffect.edge, () => ({
     authority: coordinatorAuthority,
-    durableRecordWire: retainedCoordinatorRecords.get(siteControl.identity(producerDispatch))!.wire}));
+    durableRecordWire: coordinatorDispatchWire(siteControl.identity(producerDispatch))}));
   const current: Omit<Scope, 'readTransfer'> = {
     siteBindingCurrent: (key, generation, bundle) => key === siteKey && generation === 1 &&
       bundle === runtimeBundleCid && site.child.exitCode === null && site.child.signalCode === null,

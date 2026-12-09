@@ -63,6 +63,7 @@ fn terminal_serialization_whole_capture_fixture(split : Bool) -> Unit raise {
     prepared,
     original,
     contracts,
+    "duckdb",
     installed_row_input_policy(100, 4096, 4096, 2, 5000),
     serialization=if split { None } else { Some(component) },
   ).unwrap()

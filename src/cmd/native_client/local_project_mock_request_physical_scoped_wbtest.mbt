@@ -2226,13 +2226,20 @@ test "Native shared-file Effect joins and binds both original Source observation
 ///|
 fn native_shared_file_effect_observes_and_previews(
   deleting : Bool,
+  deny_second_member~ : Bool = false,
 ) -> Unit raise {
-  let fixture = if deleting {
+  let fixture = if deny_second_member {
+    "second-target-decision"
+  } else if deleting {
     "shared-file-mixed-delete-update"
   } else {
     "shared-file-empty-models"
   }
-  let selectors = if deleting { ["a1", "c1"] } else { ["a1", "c1", "a2"] }
+  let selectors = if deleting || deny_second_member {
+    ["a1", "c1"]
+  } else {
+    ["a1", "c1", "a2"]
+  }
   let project = native_project_mock_model_fixture(fixture, operation="run")
   defer project.retire()
   project.prepare_source_declarations().unwrap()
@@ -2359,7 +2366,13 @@ fn native_shared_file_effect_observes_and_previews(
     original.request,
   ).native_file_route_value("adopt same Model-free Plan")
   state.source_started_at = Some("2026-10-10T00:00:01.000Z")
-  let source_rows = if deleting { [2, 2] } else { [3, 2] }
+  let source_rows = if deny_second_member {
+    [3, 3]
+  } else if deleting {
+    [2, 2]
+  } else {
+    [3, 2]
+  }
   for index, rows in source_rows {
     let capture = state
       .prepare_mock_effect_source_capture(
@@ -2444,8 +2457,56 @@ fn native_shared_file_effect_observes_and_previews(
       )
     },
   ).native_file_route_value("compute original file Effect Result")
+  fn close_run() -> Unit raise {
+    assert_true(executed.close())
+    assert_true(
+      @local_values.retire_installed_effect_captured_consumers(run).unwrap(),
+    )
+    state.effect_host = None
+    state.effect_capture = None
+    assert_true(state.stop_mock_effect_direct_source_scan())
+    for capture in state.sources {
+      assert_true(capture.close().unwrap())
+    }
+    for read in state.source_reads {
+      @local_values.retire_installed_source_read(read).unwrap()
+    }
+    state.sources.clear()
+    state.sources.shrink_to_fit()
+    state.source_reads.clear()
+    state.source_reads.shrink_to_fit()
+    state.captured_inputs.clear()
+    state.captured_inputs.shrink_to_fit()
+    state.input_originals.clear()
+    state.input_originals.shrink_to_fit()
+    @local_values.quiesce_installed_managed_run(run).unwrap()
+    state
+    .retire_mock_effect_direct_sources()
+    .native_file_route_value("settle original Source evidence backing")
+    // Release the logical holder in the original frame first. Its final ACK
+    // becomes available only after the same native execution closes.
+    match @local_values.retire_installed_managed_run(run) {
+      Err(@local_values.Resource(@initial_resources.Unavailable)) => ()
+      _ => fail("unexpected Model-free retirement before native frame exit")
+    }
+    facility.arena
+    .leave_domain_retained_execution(facility.physical)
+    .native_file_route_value("leave original Effect execution")
+    facility.arena
+    .close_domain_retained_execution(facility.physical)
+    .native_file_route_value("close original native Effect execution")
+    @local_values.retire_installed_managed_run(run).native_file_route_value(
+      "retire original Effect Run after physical ACK",
+    )
+    facility.arena
+    .close_domain_after_owner_ack(facility.domain)
+    .native_file_route_value("close original Effect domain")
+    facility.arena
+    .try_close()
+    .native_file_route_value("close original Effect host")
+  }
   let rows = executed.rows().unwrap()
-  assert_eq(rows.length(), 1)
+  assert_eq(rows.length(), if deny_second_member { 2 } else { 1 })
   let expected_row : Json = {
     "account_id": "a1",
     "contact_id": "c1",
@@ -2454,11 +2515,13 @@ fn native_shared_file_effect_observes_and_previews(
     "account_next": "A-new",
     "contact_next": "C-new",
   }
-  if !deleting && expected_row is Object(fields) {
+  if !deleting && !deny_second_member && expected_row is Object(fields) {
     fields["second_account_id"] = Json::string("a2")
     fields["second_account_next"] = Json::string("A2-new")
   }
-  assert_eq(@json.parse(rows[0]), expected_row)
+  if !deny_second_member {
+    assert_eq(@json.parse(rows[0]), expected_row)
+  }
   {
     let original_policy = @run_host.client_local_product_bootstrap_originals(
       "/fixture/mock-original", "2026-10-10T00:00:00.000Z",
@@ -2495,6 +2558,122 @@ fn native_shared_file_effect_observes_and_previews(
     }
     let proposals = state.proposals.unwrap()
     assert_eq(proposals.members.length(), selectors.length())
+    @local_values.yield_installed_effect_operation_construction_workspace(
+      proposals.construction.unwrap().operation,
+    ).native_file_route_value(
+      "yield proposal workspace before original target reads",
+    )
+    let root = @env.get_env_var("ACTQL_TEST_NATIVE_PROJECT_CONFIGURATION_ROOT").unwrap() +
+      "/" +
+      fixture +
+      "/mock"
+    let read_file = fn() raise {
+      @files.read_bounded_text_file(
+        root,
+        "data.json",
+        file_limits.page.max_bytes.to_int64(),
+      ).native_file_route_value("read independent target file")
+    }
+    let before = read_file()
+    let selected_reads : Array[String] = []
+    let mut target_access_checks = 0
+    let mut target_progress_checks = 0
+    let target_issue : Ref[LocalCommandPreparationIssue?] = Ref(None)
+    // The CLI restores the captured Read between Request phases. Checking
+    // the live Result borrow for a target must reenter that same Request.
+    facility.arena.leave_domain_retained_execution(facility.physical).unwrap()
+    assert_true(@strategy.captured_effect_input_at(proposals.inputs, 0) is None)
+    let mut in_request = false
+    let with_target_request = (task : () -> Unit raise ClientStop) => {
+      if in_request {
+        stop("fixture entered the same Request twice")
+      }
+      facility.arena.enter_domain_retained_execution(facility.physical).unwrap()
+      in_request = true
+      defer {
+        in_request = false
+        facility.arena
+        .leave_domain_retained_execution(facility.physical)
+        .unwrap()
+      }
+      @local_values.check_installed_effect_managed_run(
+        run,
+        prepared,
+        original.request,
+      ).unwrap()
+      task()
+    }
+    if deny_second_member {
+      assert_eq(proposals.members.map(entry => entry.rows.length()), [2, 2])
+      // Give the target-read port one Contact proposal from the exact checked
+      // original. The separate Source and retained Request remain unchanged.
+      assert_true(proposals.members[1].rows.pop() is Some(_))
+      assert_eq(proposals.members.map(entry => entry.rows.length()), [2, 1])
+      let events : Array[String] = []
+      let mut completed_a = 0
+      let mut b_allowed = true
+      let refused = Ok(
+        state.observe_mock_effect_targets_in_original_request(
+          run,
+          proposals,
+          installations,
+          (_, resource) => {
+            if in_request {
+              stop("fixture Account or progress ran inside the Request")
+            }
+            if resource == "Account" {
+              events.push("decide A")
+            } else {
+              if resource != "Contact" {
+                stop("fixture selected a foreign target")
+              }
+              events.push("decide B")
+              if !b_allowed {
+                stop("fixture B denied")
+              }
+            }
+          },
+          () => {
+            if in_request {
+              stop("fixture Account or progress ran inside the Request")
+            }
+            if state.targets.get(completed_a) is Some(target) &&
+              target.observed is Some(_) {
+              completed_a += 1
+              events.push("read A " + completed_a.to_string())
+              if completed_a == 2 {
+                b_allowed = false
+                events.push("revoke B")
+              }
+            }
+          },
+          with_target_request,
+          issue => target_issue.val = Some(issue),
+        ),
+      ) catch {
+        ClientStop(message) => Err(message)
+      }
+      assert_eq(refused, Err("fixture B denied"))
+      assert_eq(events, [
+        "decide A", "read A 1", "read A 2", "revoke B", "decide B",
+      ])
+      assert_true(target_issue.val is None)
+      assert_eq(state.targets.length(), 2)
+      assert_true(state.preview is None)
+      assert_eq(read_file(), before)
+      facility.arena.enter_domain_retained_execution(facility.physical).unwrap()
+      for target in state.targets {
+        assert_true(target.child is None && target.observed is None)
+        assert_true(target._retained_request is Some(_))
+        assert_true(target.close().unwrap())
+      }
+      state.targets.clear()
+      assert_true(proposals.close())
+      state.proposals = None
+      state.suffix = None
+      close_run()
+      return
+    }
     assert_eq(proposals.unit_results.length(), 1)
     let unit = proposals.unit_results[0]
     let artifact = unit.artifact.unwrap()
@@ -2548,51 +2727,6 @@ fn native_shared_file_effect_observes_and_previews(
         [artifact],
       ),
     )
-    @local_values.yield_installed_effect_operation_construction_workspace(
-      proposals.construction.unwrap().operation,
-    ).native_file_route_value(
-      "yield proposal workspace before original target reads",
-    )
-    let root = @env.get_env_var("ACTQL_TEST_NATIVE_PROJECT_CONFIGURATION_ROOT").unwrap() +
-      "/" +
-      fixture +
-      "/mock"
-    let read_file = fn() raise {
-      @files.read_bounded_text_file(
-        root,
-        "data.json",
-        file_limits.page.max_bytes.to_int64(),
-      ).native_file_route_value("read independent target file")
-    }
-    let before = read_file()
-    let selected_reads : Array[String] = []
-    let mut target_access_checks = 0
-    let mut target_progress_checks = 0
-    let target_issue : Ref[LocalCommandPreparationIssue?] = Ref(None)
-    // The CLI restores the captured Read between Request phases. Checking
-    // the live Result borrow for a target must reenter that same Request.
-    facility.arena.leave_domain_retained_execution(facility.physical).unwrap()
-    assert_true(@strategy.captured_effect_input_at(proposals.inputs, 0) is None)
-    let mut in_request = false
-    let with_target_request = (task : () -> Unit raise ClientStop) => {
-      if in_request {
-        stop("fixture entered the same Request twice")
-      }
-      facility.arena.enter_domain_retained_execution(facility.physical).unwrap()
-      in_request = true
-      defer {
-        in_request = false
-        facility.arena
-        .leave_domain_retained_execution(facility.physical)
-        .unwrap()
-      }
-      @local_values.check_installed_effect_managed_run(
-        run,
-        prepared,
-        original.request,
-      ).unwrap()
-      task()
-    }
     let mut refused_checks = 0
     let refused = Ok(
       state.observe_mock_effect_targets_in_original_request(
@@ -2947,52 +3081,7 @@ fn native_shared_file_effect_observes_and_previews(
     state.proposals = None
     state.suffix = None
   }
-  assert_true(executed.close())
-  assert_true(
-    @local_values.retire_installed_effect_captured_consumers(run).unwrap(),
-  )
-  state.effect_host = None
-  state.effect_capture = None
-  assert_true(state.stop_mock_effect_direct_source_scan())
-  for capture in state.sources {
-    assert_true(capture.close().unwrap())
-  }
-  for read in state.source_reads {
-    @local_values.retire_installed_source_read(read).unwrap()
-  }
-  state.sources.clear()
-  state.sources.shrink_to_fit()
-  state.source_reads.clear()
-  state.source_reads.shrink_to_fit()
-  state.captured_inputs.clear()
-  state.captured_inputs.shrink_to_fit()
-  state.input_originals.clear()
-  state.input_originals.shrink_to_fit()
-  @local_values.quiesce_installed_managed_run(run).unwrap()
-  state
-  .retire_mock_effect_direct_sources()
-  .native_file_route_value("settle original Source evidence backing")
-  // Release the logical holder in the original frame first. Its final ACK
-  // becomes available only after the same native execution closes.
-  match @local_values.retire_installed_managed_run(run) {
-    Err(@local_values.Resource(@initial_resources.Unavailable)) => ()
-    _ => fail("unexpected Model-free retirement before native frame exit")
-  }
-  facility.arena
-  .leave_domain_retained_execution(facility.physical)
-  .native_file_route_value("leave original Effect execution")
-  facility.arena
-  .close_domain_retained_execution(facility.physical)
-  .native_file_route_value("close original native Effect execution")
-  @local_values.retire_installed_managed_run(run).native_file_route_value(
-    "retire original Effect Run after physical ACK",
-  )
-  facility.arena
-  .close_domain_after_owner_ack(facility.domain)
-  .native_file_route_value("close original Effect domain")
-  facility.arena
-  .try_close()
-  .native_file_route_value("close original Effect host")
+  close_run()
 }
 
 ///|
@@ -4151,4 +4240,12 @@ test "Native leading DELETE compiles with the exact selected File and Model orig
   @local_values.abort_request_preparation_after_cleanup(facility.parent).unwrap()
   facility.arena.close_domain_after_owner_ack(facility.domain).unwrap()
   facility.arena.try_close().unwrap()
+}
+
+///|
+test "Native target reads finish both A rows before taking one decision to deny B" {
+  native_shared_file_effect_observes_and_previews(
+    false,
+    deny_second_member=true,
+  )
 }

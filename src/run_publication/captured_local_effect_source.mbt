@@ -671,24 +671,3 @@ pub fn captured_local_effect_source_json(
 ) -> String? {
   canonical_value_wire(evidence.value, max_wire_bytes, max_nodes, max_depth)
 }
-
-///|
-/// Count the original admitted tree without recreating its canonical wire.
-/// The awaiting Capture owns this complete tree until it transfers or closes.
-pub fn captured_local_effect_source_representation_extent(
-  evidence : CapturedLocalEffectSourceEvidence,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_utf16_units : Int32,
-) -> @json.CanonicalRepresentationExtent? {
-  Some(
-    @json.representation_extent(
-      evidence.value,
-      max_nodes,
-      max_depth,
-      max_utf16_units,
-    ),
-  ) catch {
-    _ => None
-  }
-}

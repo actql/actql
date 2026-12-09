@@ -450,52 +450,6 @@ pub fn open_installed_effect_managed_host(
 }
 
 ///|
-/// The serialized Wasm Host calls this after the original synchronous open
-/// has unwound, before returning any of its caller-owned Source Reads. An
-/// interrupted opening latch is not a stop acknowledgment. The original
-/// Core DAG must settle its actual tasks, ports and borrows before they close.
-pub fn stop_installed_effect_managed_host_after_unwind(
-  owner : ClientInstalledManagedRun,
-  stop_tasks : () -> Bool,
-) -> Bool {
-  guard owner.original is Some(original) &&
-    physical_equal(owner, original) &&
-    owner.preparation is Some(PlannedEffectManaged(_, plan)) &&
-    physical_equal(owner.request, plan.request) &&
-    plan.model is None &&
-    !plan.whole_sources.is_empty() &&
-    owner.ledger is Some(ledger) else {
-    return false
-  }
-  if owner.source_free_captured is Some(run) &&
-    (
-      !physical_equal(plan.graph, @strategy.captured_dag_graph(run)) ||
-      !physical_equal(ledger, @strategy.captured_dag_ledger(run))
-    ) {
-    return false
-  }
-  owner.effect_operation_closing = true
-  owner.source_free_opening = false
-  // The same trusted call also fences an interrupted Source evidence issuer.
-  // The held controls still require quiesce after real Source acknowledgments.
-  owner.effect_operation_opening = false
-  if owner.effect_operation_controls is Some(control) &&
-    !retire_installed_effect_dependency_inputs(control) {
-    return false
-  }
-  if !stop_tasks() {
-    return false
-  }
-  match owner.source_free_captured {
-    None => true
-    Some(run) =>
-      close_local_values_tasks(run, []) &&
-      !@strategy.captured_task_retirement_pending(run) &&
-      !@strategy.captured_task_boundary_cleanup_pending(run)
-  }
-}
-
-///|
 pub fn open_installed_effect_managed_keyed_host(
   owner : ClientInstalledManagedRun,
   bound : @publication_host.PreparedClientEffectRun,

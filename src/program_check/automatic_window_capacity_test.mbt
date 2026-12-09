@@ -20,7 +20,10 @@ test "window demand retains unpublished input bounds and imported producers" {
     )
     let retained = @program_check.unit_window_limit_at(program, 1, 0).unwrap()
     let expected = if generated { 4L } else { 12L }
-    assert_eq(@program_check.window_limit_selection(retained).maximum, expected)
+    assert_eq(
+      @program_check.window_limit_selection(retained).maximum.unwrap(),
+      expected,
+    )
     assert_true(@program_check.window_limit_proof_count(retained) > 0)
     let proof = @program_check.window_limit_proof_at(retained, 0).unwrap()
     assert_eq(

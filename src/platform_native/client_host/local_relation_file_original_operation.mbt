@@ -67,18 +67,13 @@ fn NativeLocalRelationOriginalAccess::require_start_current(
 ) -> Result[Unit, NativeClientValuesWorkIssue] {
   self.base.in_original_read(
     (operations, current) => {
-      let journal = self.base.host.journal
-      // A different Local connection can commit cancellation during this
-      // File Work. The command's retained Run is only a snapshot.
-      if observe_fresh_run {
-        journal.invalidate_operation_run()
-      }
       start
       .require_current(
-        journal,
+        self.base.host.journal,
         self.base.request,
         current,
         reads=Some(operations.reads),
+        observe_fresh_run~,
       )
       .map_err(issue => Start(issue))
     },

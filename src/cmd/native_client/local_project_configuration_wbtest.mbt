@@ -1250,7 +1250,10 @@ test "Native Project Mock installs original typed answer Model once and retires 
   let profile = original.model_profile.unwrap()
   let normalized = entry.normalized.unwrap()
   let installation = entry.installation.unwrap()
-  assert_eq(@model.model_mock_answer_count(answers, entry.declaration), Ok(2))
+  assert_eq(
+    @mock_model.model_mock_answer_count(answers, entry.declaration),
+    Ok(2),
+  )
   assert_true(
     @compiler_environment.normalized_public_mock_model_task_original_for(
       normalized,
@@ -1281,8 +1284,8 @@ test "Native Project Mock installs original typed answer Model once and retires 
     is Err(@model.ModelMockInstallationIssue::Retired),
   )
   assert_true(
-    @model.model_mock_answer_count(answers, entry.declaration)
-    is Err(@model.ModelMockAnswerIssue::Retired),
+    @mock_model.model_mock_answer_count(answers, entry.declaration)
+    is Err(@mock_model.ModelMockAnswerIssue::Retired),
   )
   assert_false(@compiler_environment.model_mock_profile_current(profile))
 }
@@ -1302,7 +1305,7 @@ test "Native Project Mock preserves partial typed answer failure without reinsta
       local_project_mock_answer_limits(),
       now,
     )
-    is Err(Answers(@model.ModelMockAnswerIssue::OutputValue)),
+    is Err(Answers(@mock_model.ModelMockAnswerIssue::OutputValue)),
   )
   assert_true(original.model_profile is Some(_))
   assert_eq(original.models.length(), 1)
@@ -1314,7 +1317,7 @@ test "Native Project Mock preserves partial typed answer failure without reinsta
       local_project_mock_answer_limits(),
       now,
     )
-    is Err(Answers(@model.ModelMockAnswerIssue::OutputValue)),
+    is Err(Answers(@mock_model.ModelMockAnswerIssue::OutputValue)),
   )
   assert_eq(original.models.length(), 1)
   assert_eq(clocks, 0)

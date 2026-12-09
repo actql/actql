@@ -24,7 +24,7 @@ priv enum Frame {
 priv enum OutputSink {
   TextOutput(StringBuilder)
   MeasureOutput
-  MeasureRowOutput(Ref[Int32])
+  MeasureRowOutput(Int32, Ref[Int32])
   GeometryOutput(ConstructionGeometryState)
   // Only the closed managed dependency measurer uses this sink. Its keys
   // must already be in canonical order; the existing ordered lane verifies
@@ -89,7 +89,7 @@ pub fn comparing_writer(
 // Draining transfers bytes, not permission to publish a completed document.
 priv struct BufferedHash {
   hash : @sha256.Hasher
-  text : StringBuilder
+  mut text : StringBuilder?
   limit : Int32
   mut bytes : Int32
 }
@@ -154,7 +154,7 @@ pub fn measuring_row_writer(
     max_bytes,
     max_nodes,
     max_depth,
-    MeasureRowOutput(Ref(max_text_bytes)),
+    MeasureRowOutput(max_text_bytes, Ref(max_text_bytes)),
   )
 }
 
@@ -213,7 +213,7 @@ pub fn buffered_hashing_writer(
     max_depth,
     BufferedHashOutput({
       hash: @sha256.hasher(),
-      text: StringBuilder(),
+      text: Some(StringBuilder()),
       limit: max_buffer_bytes,
       bytes: 0,
     }),
@@ -280,6 +280,17 @@ pub fn finish_buffered_usage(
 }
 
 ///|
+/// Drop the provisional text backing while preserving the same cumulative and
+/// per-batch byte limits and SHA-256 state.
+pub fn keep_buffered_hash_only(w : Writer) -> Unit raise EncodeFailure {
+  active(w)
+  guard w.output is BufferedHashOutput(buffer) else {
+    fail(w, InvalidStructure)
+  }
+  buffer.text = None
+}
+
+///|
 /// Provisional canonical UTF-8 text only. Concatenate in drain order; draining
 /// neither finalizes the document nor resets aggregate byte/node/depth limits.
 /// All pending text must be drained before finish_hash[_usage].
@@ -288,10 +299,15 @@ pub fn drain_hash_output(w : Writer) -> String raise EncodeFailure {
   guard w.output is BufferedHashOutput(buffer) else {
     fail(w, InvalidStructure)
   }
-  let text = buffer.text.to_string()
-  buffer.text.reset()
   buffer.bytes = 0
-  text
+  match buffer.text {
+    Some(text) => {
+      let part = text.to_string()
+      text.reset()
+      part
+    }
+    None => ""
+  }
 }
 
 ///|
@@ -307,7 +323,7 @@ pub fn cancel_writer(w : Writer) -> Unit {
   match w.output {
     TextOutput(text) | WorkTextOutput(text, _) => text.reset()
     BufferedHashOutput(buffer) => {
-      buffer.text.reset()
+      buffer.text = None
       buffer.bytes = 0
     }
     BufferedTextOutput(buffer) => {
@@ -316,7 +332,7 @@ pub fn cancel_writer(w : Writer) -> Unit {
     }
     CompareOutput(output) | WorkCompareOutput(output, _) => output.expected = ""
     MeasureOutput
-    | MeasureRowOutput(_)
+    | MeasureRowOutput(_, _)
     | GeometryOutput(_)
     | WorkGeometryOutput(_, _, _)
     | HashOutput(_)
@@ -427,7 +443,7 @@ fn ascii(w : Writer, text : String) -> Unit raise EncodeFailure {
   match w.output {
     TextOutput(output) | WorkTextOutput(output, _) => output.write_string(text)
     MeasureOutput
-    | MeasureRowOutput(_)
+    | MeasureRowOutput(_, _)
     | GeometryOutput(_)
     | WorkGeometryOutput(_, _, _) => ()
     CompareOutput(output) | WorkCompareOutput(output, _) =>
@@ -437,7 +453,9 @@ fn ascii(w : Writer, text : String) -> Unit raise EncodeFailure {
       hash_ascii_range(w, h, text, 0, text.length())
     BufferedHashOutput(buffer) => {
       hash_ascii_range(w, buffer.hash, text, 0, text.length())
-      buffer.text.write_string(text)
+      if buffer.text is Some(output) {
+        output.write_string(text)
+      }
     }
   }
 }
@@ -463,7 +481,7 @@ fn quoted_contents(
   prefix~ : String = "",
 ) -> Int32 raise EncodeFailure {
   let decoded_text = match w.output {
-    MeasureRowOutput(remaining) => Some(remaining)
+    MeasureRowOutput(_, remaining) => Some(remaining)
     _ => None
   }
   let mut i = start
@@ -556,7 +574,7 @@ fn quoted_contents(
           TextOutput(output) | WorkTextOutput(output, _) =>
             output.write_char(scalar.unsafe_to_char())
           MeasureOutput
-          | MeasureRowOutput(_)
+          | MeasureRowOutput(_, _)
           | GeometryOutput(_)
           | WorkGeometryOutput(_, _, _) => ()
           CompareOutput(output) | WorkCompareOutput(output, _) =>
@@ -571,7 +589,9 @@ fn quoted_contents(
           HashOutput(h) | WorkHashOutput(h, _) => hash_scalar(w, h, scalar)
           BufferedHashOutput(buffer) => {
             hash_scalar(w, buffer.hash, scalar)
-            buffer.text.write_char(scalar.unsafe_to_char())
+            if buffer.text is Some(output) {
+              output.write_char(scalar.unsafe_to_char())
+            }
           }
         }
       }
@@ -620,7 +640,7 @@ fn ascii_span(
   w.remaining_bytes -= size
   match w.output {
     MeasureOutput
-    | MeasureRowOutput(_)
+    | MeasureRowOutput(_, _)
     | GeometryOutput(_)
     | WorkGeometryOutput(_, _, _) => ()
     CompareOutput(output) | WorkCompareOutput(output, _) =>
@@ -633,7 +653,9 @@ fn ascii_span(
       hash_ascii_range(w, hash, text, start, end)
     BufferedHashOutput(buffer) => {
       hash_ascii_range(w, buffer.hash, text, start, end)
-      buffer.text.write_view(ascii_span_view(text, start, end))
+      if buffer.text is Some(output) {
+        output.write_view(ascii_span_view(text, start, end))
+      }
     }
   }
 }
@@ -1147,7 +1169,7 @@ pub fn finish_measurement_usage(
 ) -> (Int32, Int32, Int32) raise EncodeFailure {
   active(w)
   guard w.output is MeasureOutput ||
-    w.output is MeasureRowOutput(_) ||
+    w.output is MeasureRowOutput(_, _) ||
     w.output is GeometryOutput(_) ||
     w.output is WorkGeometryOutput(_, _, _) else {
     fail(w, InvalidStructure)
@@ -1158,6 +1180,18 @@ pub fn finish_measurement_usage(
     w.max_nodes - w.remaining_nodes,
     w.peak_depth,
   )
+}
+
+///|
+/// Finish a measured row and report its bytes, nodes and decoded UTF-8 text.
+pub fn finish_row_measurement_usage(
+  w : Writer,
+) -> (Int32, Int32, Int32) raise EncodeFailure {
+  guard w.output is MeasureRowOutput(limit, remaining) else {
+    fail(w, InvalidStructure)
+  }
+  let (bytes, nodes, _) = finish_measurement_usage(w)
+  (bytes, nodes, limit - remaining.val)
 }
 
 ///|
@@ -1244,7 +1278,7 @@ pub fn finish_hash_metrics(
     }
     TextOutput(_)
     | MeasureOutput
-    | MeasureRowOutput(_)
+    | MeasureRowOutput(_, _)
     | GeometryOutput(_)
     | WorkGeometryOutput(_, _, _)
     | WorkTextOutput(_, _)

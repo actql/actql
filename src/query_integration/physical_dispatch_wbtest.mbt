@@ -294,7 +294,7 @@ test "dispatch rejects another Run ticket even when checked graph identity is sh
 }
 
 ///|
-test "standard module prepares before any captured Run and charges static planning once" {
+test "declared Resident modules prepare before any captured Run and charge static planning once" {
   let checked = query_checked_program_fixture(dag=true)
   let graph = @strategy.prepare_checked_dag(
     checked,
@@ -305,7 +305,6 @@ test "standard module prepares before any captured Run and charges static planni
   let generated = Array::makei(@strategy.graph_task_count(graph) - 1, index => {
     task_test_generated(@strategy.graph_task_owner(graph, index + 1).unwrap())
   })
-  let registry = search_registry()
   let limits = dispatch_test_limits()
   let work = generated.length() * limits.candidate_work
   for budget in [work - 1, work] {
@@ -317,14 +316,8 @@ test "standard module prepares before any captured Run and charges static planni
       retained_bytes: 32000000L,
       execution_bytes: 134217728L,
     }).unwrap()
-    let prepared = @dbhost.prepare_strategy_dispatch(
-      graph,
-      ledger,
-      registry,
-      @connector.capability_registration_at(registry, 0).unwrap(),
-      @connector.capability_registration_at(registry, 1).unwrap(),
-      generated,
-      limits,
+    let prepared = @dbhost.prepare_declared_strategy_dispatch(
+      graph, ledger, generated, limits,
     )
     if budget == work - 1 {
       assert_true(prepared is Err(Run(Physical(PlanningLimit))))
@@ -353,7 +346,6 @@ test "standard module prepares before any captured Run and charges static planni
     assert_eq(usage.holdings, 0)
     assert_eq(usage.transferred_bytes, 0L)
   }
-  @connector.close_capability_registry(registry)
 }
 
 ///|

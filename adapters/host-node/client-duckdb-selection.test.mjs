@@ -50,16 +50,26 @@ async function requirement(capabilities = [nativeCapability, broadCapability], d
 }
 
 function estimate(slots, duration, quantities = [137n, 103n, undefined]) {
-  return checked(moon.clientProgramDuckDBAcquisitionEstimate(
-    [Array.from({length: slots}, (_, index) => index)], [duration], quantities));
+  return {estimates: [{workSlots: Array.from({length: slots}, (_, index) => index),
+    milliseconds: duration === undefined ? null : Number(duration)}],
+  quantities: Object.fromEntries(['transferBytes', 'retainedBytes', 'moneyUnits']
+    .map((key, index) => [key, quantities[index] === undefined ? null : Number(quantities[index])]))};
 }
 
 function choose(required, native, broad) {
-  const selected = checked(moon.clientProgramSelectDuckDBAcquisition(required,
-    'main', 'records', ...contracts, native, broad, []));
-  return {selected, report: JSON.parse(moon.clientProgramDuckDBSelectionDocument(selected)),
-    native: moon.clientProgramDuckDBSelectionNative(selected),
-    broad: moon.clientProgramDuckDBSelectionBroad(selected)};
+  const source = {database: '/fixture/source.duckdb', schema: 'main', table: 'records',
+    sourceRef: 'connector://crm/main/r#v'};
+  const withSource = estimate => ({...estimate, basis: 'Test fixture', unit: 'milliseconds',
+    inputConditions: {requirementCid: moon.clientProgramQueryRequirementCid(required), source}});
+  const policy = moon.clientProgramCheckInstalledDuckDBPlanning({policy: 'estimatedLatency',
+    candidates: {nativeQuery: withSource(native), broadQuery: withSource(broad)}});
+  assert.notEqual(policy, undefined, 'the estimate must first be admitted');
+  const result = checked(moon.clientProgramSelectInstalledDuckDBAcquisition(required,
+    source.database, source.schema, source.table, source.sourceRef, ...contracts, policy));
+  const dispatch = moon.clientProgramInstalledDuckDBDispatch(result);
+  return {report: JSON.parse(moon.clientProgramInstalledDuckDBSelectionDocument(result)),
+    native: dispatch.broad === false ? dispatch.acquisition : undefined,
+    broad: dispatch.broad === true ? dispatch.acquisition : undefined};
 }
 
 test('one real requirement compares Native and Broad and keeps the exact selected payload', async () => {
@@ -72,6 +82,7 @@ test('one real requirement compares Native and Broad and keeps the exact selecte
   assert.ok(nativeWins.native);
   assert.equal(nativeWins.broad, undefined);
   assert.equal(nativeWins.report.candidates.length, 2);
+  assert.deepEqual(nativeWins.report.candidates.map(({registration}) => registration), ['duckdb', 'duckdb']);
   assert.deepEqual(nativeWins.report.candidates.map(({candidate, milliseconds,
     transferBytes, retainedBytes, moneyUnits}) => ({candidate, milliseconds,
     transferBytes, retainedBytes, moneyUnits})), [
@@ -144,9 +155,8 @@ test('unsupported native compilation cannot win a cheap estimate with both capab
 
 test('malformed estimates do not silently remove a valid physical capability', async () => {
   const required = await requirement();
-  const duplicate = checked(moon.clientProgramDuckDBAcquisitionEstimate(
-    [Array.from({length: 11}, (_, index) => index), [0]], [10n, 1n],
-    [undefined, undefined, undefined]));
+  const duplicate = estimate(11, 10n);
+  duplicate.estimates.push({workSlots: [0], milliseconds: 1});
   for (const invalid of [duplicate, estimate(11, -1n),
     estimate(11, 1n, [-1n, undefined, undefined])]) {
     assert.throws(() => choose(required, invalid, estimate(8, 20n)));
@@ -154,8 +164,9 @@ test('malformed estimates do not silently remove a valid physical capability', a
   assert.throws(() => choose(required, estimate(11, 10n), estimate(8, -1n)));
   const broadOnly = await requirement([broadCapability]);
   assert.throws(() => choose(broadOnly, duplicate, estimate(8, 20n)));
-  assert.throws(() => checked(moon.clientProgramDuckDBAcquisitionEstimate(
-    [[0]], [], [undefined, undefined, undefined])));
+  const missingDuration = estimate(11, 10n);
+  delete missingDuration.estimates[0].milliseconds;
+  assert.throws(() => choose(required, missingDuration, estimate(8, 20n)));
 });
 
 const sourceLimits = {maxRows: 100, maxCells: 1000, maxTransportBytes: 100000,
@@ -180,9 +191,9 @@ async function sourceOptions(required, observedMoon, outcome) {
 
 test('mandatory resource information and current authorization precede any priority or cost comparison', async () => {
   let comparisons = 0;
-  const observedMoon = {...moon, clientProgramSelectDuckDBAcquisition(...args) {
+  const observedMoon = {...moon, clientProgramSelectInstalledDuckDBAcquisition(...args) {
     comparisons++;
-    return moon.clientProgramSelectDuckDBAcquisition(...args);
+    return moon.clientProgramSelectInstalledDuckDBAcquisition(...args);
   }};
   for (const capabilities of [[nativeCapability, broadCapability], [broadCapability]]) {
     const required = await requirement(capabilities);
@@ -232,6 +243,8 @@ test('a prepared source binds its immutable mandatory transport policy', async (
   options.transportLimits = {...sourceLimits};
   const preparedSource = await prepareCapturedDuckDBSource(options);
   assert.equal(preparedSource.selection.reason, 'HostPreferred');
+  assert(preparedSource.selection.candidates.every(candidate => candidate.milliseconds === null &&
+    candidate.transferBytes === null && candidate.retainedBytes === null && candidate.moneyUnits === null));
   options.transportLimits.memoryBytes *= 2;
   let ended;
   await assert.rejects(openCapturedDuckDBSource({...options, preparedSource,
@@ -268,7 +281,7 @@ test('one accounted Broad capture holds the original residual until confirmed cl
   const base = join(root, '_build/duckdb-fixtures');
   await mkdir(base, {recursive: true});
   const directory = await mkdtemp(join(base, 'broad-ledger-'));
-  let captured;
+  let captured, replacement;
   let cleanupAllowed = false;
   try {
     const database = join(directory, 'source.duckdb');
@@ -287,7 +300,7 @@ test('one accounted Broad capture holds the original residual until confirmed cl
     const preparedSource = await prepareCapturedDuckDBSource(options);
     assert.equal(preparedSource.selection.selectedCandidate, 'broadQuery');
     const ledger = checked(app.applicationBoundedLedger({planning_work: 100000,
-      attempts: 2, holdings: 2, transfer_bytes: 100000n,
+      attempts: 2, holdings: 1, transfer_bytes: 2n * BigInt(sourceLimits.maxTransportBytes),
       retained_bytes: 1000000000n, execution_bytes: 2000000000n}));
     captured = await openCapturedDuckDBSource({...options, preparedSource, ledger});
     const observation = JSON.parse(captured.capture.document());
@@ -296,29 +309,51 @@ test('one accounted Broad capture holds the original residual until confirmed cl
     assert.throws(() => captured.capture.bindInput(undefined, 0),
       {code: 'MoonBitHostFailure'});
     assert.equal(captured.acquisition.selection.selectedCandidate, 'broadQuery');
-    const usage = () => moon.clientProgramMultiCapturedLedgerUsage(ledger);
-    assert.equal(ledgerUsageSnapshot(usage()).attempts, 1n);
-    assert.equal(ledgerUsageSnapshot(usage()).holdings, 1n);
-    assert.ok(ledgerUsageSnapshot(usage()).transferredBytes > 0n);
-    assert.ok(ledgerUsageSnapshot(usage()).heldBytes > 0n);
-    assert.equal(ledgerUsageSnapshot(usage()).reservedRetentionBytes, 0n);
-    assert.equal(ledgerUsageSnapshot(usage()).reservedExecutionBytes, 0n);
-    assert.equal(ledgerUsageSnapshot(usage()).uncertainTransferBytes, 0n);
+    const usage = () => ledgerUsageSnapshot(moon.clientProgramMultiCapturedLedgerUsage(ledger));
+    const live = usage();
+    assert.equal(live.attempts, 1n);
+    assert.equal(live.holdings, 1n);
+    assert.ok(live.transferredBytes > 0n);
+    assert.ok(live.heldBytes > 0n);
+    assert.equal(live.reservedRetentionBytes, 0n);
+    assert.equal(live.reservedExecutionBytes, 0n);
+    assert.equal(live.uncertainTransferBytes, 0n);
     assert.throws(() => captured.close(), {code: 'ResidualCleanupPending'});
-    assert.equal(ledgerUsageSnapshot(usage()).holdings, 1n);
-    assert.ok(ledgerUsageSnapshot(usage()).heldBytes > 0n);
+    assert.deepEqual(usage(), live, 'unconfirmed cleanup keeps the original holding and charges');
     cleanupAllowed = true;
     await captured.close();
-    // Holdings counts issued allocations; released bytes must return to zero.
-    assert.equal(ledgerUsageSnapshot(usage()).holdings, 1n);
-    assert.equal(ledgerUsageSnapshot(usage()).heldBytes, 0n);
-    assert.equal(ledgerUsageSnapshot(usage()).reservedRetentionBytes, 0n);
-    assert.equal(ledgerUsageSnapshot(usage()).reservedExecutionBytes, 0n);
+    // Confirmed cleanup releases the live holding and its bytes.
+    const released = usage();
+    assert.equal(released.holdings, 0n);
+    assert.equal(released.heldBytes, 0n);
+    assert.equal(released.reservedRetentionBytes, 0n);
+    assert.equal(released.reservedExecutionBytes, 0n);
+    assert.equal(released.attempts, live.attempts);
+    assert.equal(released.transferredBytes, live.transferredBytes);
     assert.throws(() => captured.capture.source(), {code: 'ClosedSourceCapture'});
+
+    const nextSource = await prepareCapturedDuckDBSource(options);
+    replacement = await openCapturedDuckDBSource({...options, preparedSource: nextSource, ledger});
+    assert.equal(JSON.parse(replacement.capture.document()).output.rows_cid, observation.output.rows_cid);
+    const reused = usage();
+    assert.equal(reused.holdings, 1n);
+    assert.ok(reused.heldBytes > 0n);
+    assert.equal(reused.attempts, 2n);
+    assert.ok(reused.transferredBytes > released.transferredBytes);
     await captured.close();
+    assert.deepEqual(usage(), reused, 'closing the retired capture leaves the replacement holding intact');
+    await replacement.close();
+    const retired = usage();
+    assert.equal(retired.holdings, 0n);
+    assert.equal(retired.heldBytes, 0n);
+    assert.equal(retired.attempts, reused.attempts);
+    assert.equal(retired.transferredBytes, reused.transferredBytes);
   } finally {
     cleanupAllowed = true;
-    await captured?.close();
-    await rm(directory, {recursive: true, force: true});
+    try { await replacement?.close(); }
+    finally {
+      try { await captured?.close(); }
+      finally { await rm(directory, {recursive: true, force: true}); }
+    }
   }
 });

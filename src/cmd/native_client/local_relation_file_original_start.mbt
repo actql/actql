@@ -177,7 +177,7 @@ fn local_execute_original_publish_file_source(
       )
     Err(issue) => {
       business.file_publication_failure = Some(issue)
-      stop("LocalResultPublicationNotReady")
+      stop(local_file_result_publication_failure_message(issue))
     }
   }
   business.publication_pending = Some(pending)

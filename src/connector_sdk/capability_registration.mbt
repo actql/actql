@@ -94,6 +94,23 @@ pub fn capability_registration_at(
 }
 
 ///|
+/// Borrow the exact live registration for this registry's stable key.
+pub fn capability_registration_for_key(
+  registry : CapabilityRegistry,
+  key : String,
+) -> CapabilityRegistration? {
+  if !registry.owner.live {
+    return None
+  }
+  for registration in registry.entries {
+    if capability_registration_selection_key(registration) == key {
+      return Some(registration)
+    }
+  }
+  None
+}
+
+///|
 pub fn capability_description(
   value : CapabilityRegistration,
 ) -> CapabilityDescription {

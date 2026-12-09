@@ -152,7 +152,7 @@ fn grow_program_validation(
   let total = publication.retained_quote + delta
   let peak = Int64::max(publication.execution_quote, execution)
   match
-    reserve_program_publication_phase(
+    reserve_program_publication_growth(
       capture.publication.holder,
       prepared,
       total,

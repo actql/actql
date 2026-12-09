@@ -257,7 +257,13 @@ fn LocalEffectTaskExecution::transfer_input(
     return Err(MissingOutput)
   }
   if cursor.row < @execution.managed_completed_output_row_count(output) {
-    match (from.operations.transfer_original_row)(transfer, cursor.row) {
+    if cursor.row == 0 {
+      match (from.operations.transfer_original_row)(transfer, None) {
+        Ok(_) => ()
+        Err(issue) => return Err(Driver(issue))
+      }
+    }
+    match (from.operations.transfer_original_row)(transfer, Some(cursor.row)) {
       Ok(_) => ()
       Err(issue) => return Err(Driver(issue))
     }
