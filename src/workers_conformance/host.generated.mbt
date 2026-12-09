@@ -26323,21 +26323,12 @@ pub fn workers_finite_open(
     is None {
     raise InvalidInstallation
   }
-  let registry = match
-    @connector.prepare_capability_registry(
-      [
-        {
-          name: "in-process",
-          acquisition: false,
-          fixed_compute: true,
-          effect: false,
-        },
-      ],
-      1,
-      max_work,
-    ) {
-    Ok(value) => value
-    Err(_) => raise InvalidInstallation
+  let declared = @builtin.local_compute_capability
+  guard @connector.prepare_capability_registry([declared], 1, max_work)
+    is Ok(registry) &&
+    @connector.capability_registration_for_key(registry, declared.name)
+    is Some(local_registration) else {
+    raise InvalidInstallation
   }
   let graph = @publication_host.prepared_client_graph(prepared)
   let run = match @strategy.open_source_free_dag(graph, ledger) {
@@ -26357,7 +26348,7 @@ pub fn workers_finite_open(
       _ => @strategy.RunIssue::ForeignCandidate,
       with_local=Some(
         (
-          @connector.capability_registration_at(registry, 0).unwrap(),
+          local_registration,
           {
             sequences: [sequence],
             managed_providers: [],

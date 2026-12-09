@@ -37,7 +37,6 @@ import {captureSourceAliasConstruction,
 import {createHash, randomUUID} from 'node:crypto';
 import {isAbsolute} from 'node:path';
 import {canonicalJson, contentCid} from './local-account-config.mjs';
-import {duckDBPhysicalTarget} from './duckdb-physical-target.mjs';
 import {retainInstalledHostInitializationFailure, retainInstalledHostRuntimeFailure}
   from './installed-host-cleanup.mjs';
 import {readSourceProfileJson, installedRuntimeBundleCid, captureConfigurationReaders,
@@ -46,12 +45,10 @@ import {retainInstalledHostServiceInstallation, installedSourceConfigurationRead
 import {splitSourceAliasProfile} from './source-alias-publication.mjs';
 import {createInstalledSourcePublicationRequests} from './installed-source-publication.mjs';
 import {createInstalledSourceInventoryLoader} from './installed-source-inventory.mjs';
-import {installDuckDBSourceProfile, checkInstalledDuckDBSourceProfile, createInstalledDuckDBSource} from './installed-duckdb-source.mjs';
 
-import {bindBuiltinSourceInstallations} from '../connectors-builtin/builtin-source-installations.generated.mjs';
 import {installedConnectors} from '../connectors-builtin/installations.generated.mjs';
 import {bindInstalledAcquisitionSelector, installedConnectorForTable,
-  loadInstalledConnectorModule, providerBundleUrl, selectInstalledAcquisition,
+  installedSourceEffectAcquisition, loadInstalledConnectorModule, providerBundleUrl, selectInstalledAcquisition,
   verifyInstalledConnectorRegistration} from './installed-connectors.mjs';
 
 import type {ConfigurationReader} from './source-alias-construction.mjs';
@@ -78,30 +75,8 @@ type CleanupFault = Readonly<{cleanupHandle?: unknown; cleanupPending?: unknown}
 type PublicationFacts = Readonly<{path: string; revision: string; aliases: QueryAliases}>;
 type PublishOptions = Pick<LoadOptions, 'root' | 'principalId' | 'runtimeUrl' | 'resolveSecret' | 'connectorTable'> &
   Readonly<{moon: unknown; signal?: AbortSignal}>;
-type SourceCheck = Readonly<{sourceRef?: unknown; checkEnvironmentWire?: unknown; connectorId?: unknown}>;
-type DuckDBLoadOptions = Pick<LoadOptions, 'root' | 'principalId'> & Readonly<{
-  moon: unknown;
-  construction?: {createDuckDBSource(): unknown};
-  sourceInitialization?: unknown;
-  installation: Installation;
-}>;
-
-// Supply the original in-process implementation to its generated binding.
-const duckdbSourceModule = Object.freeze({
-  check: checkInstalledDuckDBSourceProfile,
-  // Logical profile canonicalization must not alias distinct provider names.
-  identityParts: (profile: Parameters<typeof duckDBPhysicalTarget>[0]) => [profile, duckDBPhysicalTarget(profile)],
-  load: async (profile: unknown, {root, principalId, moon, construction, sourceInitialization, installation}: DuckDBLoadOptions) => {
-    if (construction !== undefined) return construction.createDuckDBSource();
-    if (sourceInitialization !== undefined) throw new TypeError('InstalledSourceConstructorUnavailable');
-    return createInstalledDuckDBSource(await installDuckDBSourceProfile(profile, {root, principalId}),
-      moon as Parameters<typeof createInstalledDuckDBSource>[1],
-      {root, principalId, installation});
-  },
-});
-const builtinAcquisition = bindInstalledAcquisitionSelector([
-  ...bindBuiltinSourceInstallations({duckdbSourceModule}), ...installedConnectors,
-]);
+type SourceCheck = Readonly<{connectorId?: unknown}>;
+const builtinAcquisition = bindInstalledAcquisitionSelector(installedConnectors);
 
 // Original adapters whose metadata generation was stable through installation.
 // This is process-local custody, not a second catalog or a durable certificate.
@@ -335,11 +310,12 @@ async function loadInstalledSourceMember(path: string, {root, principalId, moon,
     : reserveInstalledSourceRuntimeIdentity(installationServices);
   const runtime = await providerRuntime(entry, runtimeUrl, readRuntimeIdentity);
   retainInstalledHostServiceInstallation(installationServices, entry, runtime.runtimeBundleCid);
+  const publication = installationServices === undefined ? undefined : module.publishedEnvironment?.(checked);
   const sourceInitialization = installationServices === undefined ? undefined
-    : module === duckdbSourceModule
-      ? beginInstalledPublishedSourceInitialization(installationServices, entry,
-        checked.sourceRef, checked.checkEnvironmentWire, baseEnvironmentWire)
-      : beginInstalledSourceInitialization(installationServices, entry, checked.connectorId, baseEnvironmentWire);
+    : publication === undefined
+      ? beginInstalledSourceInitialization(installationServices, entry, checked.connectorId, baseEnvironmentWire)
+      : beginInstalledPublishedSourceInitialization(installationServices, entry,
+        publication.sourceRef, publication.wire, baseEnvironmentWire);
   let adapter: InventoryMember | undefined;
   try {
     adapter = await module.load(checked, {root, principalId, moon,
@@ -349,7 +325,9 @@ async function loadInstalledSourceMember(path: string, {root, principalId, moon,
         : bindInstalledSourceConstruction(installationServices as BoundSource[0],
           sourceInitialization, checked, construction), ...runtime}) as InventoryMember;
     verifyInstalledConnectorRegistration(entry, adapter);
-    const source = Object.freeze({...adapter, queryAliases});
+    const source = Object.freeze({...adapter, queryAliases,
+      effectAcquisition: installedSourceEffectAcquisition(entry),
+    });
     if (publicationRevision !== undefined) {
       let current;
       if (configurationReader === undefined) {

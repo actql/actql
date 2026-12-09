@@ -717,7 +717,7 @@ pub fn[I] prepare_request_portable_model_whole_source_capacity(
   prepare_installed_whole_source_capacity_original(
     prepared,
     selected.source,
-    Some(declaration),
+    Row(declaration),
     contracts,
     limits,
     None,
