@@ -26,6 +26,9 @@ pub fn[E] prepare_client_request_cancellation_journal_write(
     ClientJournalEncodingIssue,
   ],
   current : () -> Bool,
+  policy : ClientLocalNodeValuesInstalledPolicy,
+  fund_nested : (Int32, Int32, Int32) -> Result[Unit, E],
+  fund_tasks : (Int64) -> Result[Unit, E],
 ) -> Result[
   ClientRequestCancellationJournalWrite,
   ClientRequestCancellationTransferIssue[E],
@@ -86,6 +89,9 @@ pub fn[E] prepare_client_request_cancellation_journal_write(
           fund_run,
           fund_encode,
           current,
+          policy,
+          fund_nested,
+          fund_tasks,
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)

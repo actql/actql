@@ -41,7 +41,8 @@ let client: Client | undefined, execution: Execution | undefined, primary: Error
   failed = false, terminal: RunState | undefined;
 let closeFailure: ErrorCode | undefined, closeFailed = false, closeReturned = false;
 let reportFailure: ErrorCode | undefined, reportFailed = false;
-const staging = resolve('.actql/publication/staging');
+// The combined Local Store creates payload allocations in this directory.
+const staging = resolve('.actql/results');
 function restoreStaging() {
   if (!armed || restored) return;
   const current = lstatSync(staging);

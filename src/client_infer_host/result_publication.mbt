@@ -132,6 +132,27 @@ pub fn finish_result_publication(
 }
 
 ///|
+/// The Store borrows the completed exporter from this same issued Invocation.
+pub fn result_publication_matches_export(
+  value : ResultPublication,
+  output : @publication_host.PublicationOutputExport,
+  definition : @publication.PublicationContract,
+  invocation : @publication.PublicationContract,
+) -> Bool {
+  guard !value.cancelled &&
+    invocation_binding_available(value.binding) &&
+    value.exported is Some(original) &&
+    value.binding.issuance is Some(issued) else {
+    return false
+  }
+  physical_equal(original, output) &&
+  @publication.publication_contract_identity(issued.state.definition) ==
+  @publication.publication_contract_identity(definition) &&
+  @publication.publication_contract_identity(value.binding.invocation) ==
+  @publication.publication_contract_identity(invocation)
+}
+
+///|
 /// Cancellation closes this export, not the already completed model operation
 /// or another consumer. The adapter must first stop its Store reader/writer;
 /// requesting cancellation alone is not permission to release shared custody.

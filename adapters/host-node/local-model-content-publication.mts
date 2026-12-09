@@ -104,7 +104,7 @@ type InferPublication<Retention, Issued extends IssuedPublication & {binding: un
     };
     issuance: unknown;
     modelEvidence: readonly unknown[];
-    acceptedRetention?: Readonly<{dataPolicyCid: string; retention: Retention}>;
+    acceptedRetention?: Readonly<{dataPolicyCid: string; forPublication(): Retention}>;
   };
 
 // The model graph belongs to the original prepared Program. Compilation
@@ -277,9 +277,10 @@ export function inferTaskPublicationPlan<Retention, Issued extends IssuedPublica
       managedProgramPublicationCurrent(moon, preparedProgram, admitted, managedPublication,
         managedPublication.value, managedPublication.request);
     }
-    const originalRetention = acceptedRetention?.retention ?? (managedPublication === undefined ? undefined :
-      managedProgramInitialRetention(moon, control, preparedProgram, admitted, managedPublication,
-        observation.data_policy_cid, now, assertCurrent));
+    const originalRetention = acceptedRetention !== undefined ? acceptedRetention.forPublication()
+      : managedPublication === undefined ? undefined
+      : managedProgramInitialRetention(moon, control, preparedProgram, admitted, managedPublication,
+        observation.data_policy_cid, now, assertCurrent);
     const plan = localPublicationPlan({control, originalRetention,
       admission: admitted.admission, runDefinition: admitted.runDefinition,
       invocation: issued.invocation, observation: issued.observation,

@@ -642,7 +642,7 @@ pub fn[E] read_committed_publication_request(
 }
 
 ///|
-fn[E] read_committed_publication_contract(
+pub fn[E] read_committed_publication_contract(
   contract_name : String,
   key : String,
   read : (String, String) -> Result[Bytes?, E],

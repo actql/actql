@@ -1,16 +1,19 @@
 import assert from 'node:assert/strict';
 import test, {type TestContext} from 'node:test';
 import {chmod, mkdir, mkdtemp, readdir, readFile, writeFile, rename, rm, stat, symlink} from 'node:fs/promises';
+import fs from 'node:fs/promises';
+import {syncBuiltinESMExports} from 'node:module';
 import {writeFileSync} from 'node:fs';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
-import {createHash} from 'node:crypto';
+import {createCipheriv, createDecipheriv, createHash, createPublicKey, verify} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {ClientError, getSubmissionAttempt} from '../../packages/sdk/index.mjs';
 import type {ObservationRecord} from '../../packages/local-node/observation.js';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
+import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 import {createHostObservationConnection} from '../host-common/observation.mjs';
 import {prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
 import {initializeOrdinaryMockAccount} from './ordinary-mock-account.mjs';
@@ -21,6 +24,7 @@ import {canonicalJson, observeInstalledAccountBinding} from './local-account-con
 import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import {localSqliteCombinedFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
+import {preparePrivatePublicationHolding} from '../host-common/private-publication-holding.mjs';
 import {scaffoldProject} from '../../packages/native-cli/lib/project-scaffold.mjs';
 import {checkStoredResultRetentionVariants} from '../../scripts/fixtures/saved-result-retention-variants.mjs';
 
@@ -314,16 +318,74 @@ test('ordinary actual Host rejects a changed committed Result after admitting th
   } finally {try {await client?.close();} finally {process.chdir(cwd);}}
 });
 
+test('ordinary combined Journal shares one byte and object limit with keyed Raw', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-combined-raw-capacity-'));
+  const journals: ReturnType<typeof prepareOrdinaryHostJournal>[] = [];
+  t.after(async () => {
+    for (const journal of journals) {
+      assert.equal((await journal.closeValuesJournal()).pending, false);
+      assert.equal((await journal.close()).pending, false);
+    }
+    await rm(directory, {recursive: true, force: true});
+  });
+  const capacityBytes = 4096, maxObjects = 3;
+  async function open(name: string) {
+    const root = join(directory, name);
+    const journal = prepareOrdinaryHostJournal({host: {}, installation: {root}, generation: {}});
+    const accountMoon = moon as unknown as Parameters<typeof journal.openCanonicalValuesInstallation>[1]['moon'];
+    journals.push(journal);
+    const {openPublisher} = await journal.openCanonicalValuesInstallation({
+      directory: join(root, 'publication'), capacityBytes, maxObjects,
+      maxObjectBytes: capacityBytes, maxContractNodes: 4096, maxContractDepth: 64,
+    }, {profile: 'standard', moon: accountMoon, principal: 'ordinary-test', observedAt: '2026-10-13T00:00:04.000Z',
+      subjects: {controlConnection: 'actql-remote-host', configuredConnections: [], modelTasks: []}});
+    const publisher = await openPublisher();
+    const key = Buffer.alloc(32, 42);
+    try {return {publisher, raw: publisher.bindKeyedRawEvidence(key)};}
+    finally {key.fill(0);}
+  }
+  const digest = (body: string | Uint8Array) => 'sha256:' + createHash('sha256').update(body).digest('hex');
+  const body = Buffer.from('original keyed Raw bytes');
+  const binding = {name: 'lookup_raw_response' as const, wire: '{"original":"descriptor"}',
+    semanticCid: digest('semantic'), holdingCid: digest('holding'), contentCid: digest(body), byteCount: body.length};
+
+  const rawFirst = await open('raw-first');
+  const holding = await preparePrivatePublicationHolding(rawFirst.raw, binding, body).commit();
+  const rawBytes = holding.objects.reduce((total, object) => total + object.byte_count, 0);
+  const remaining = capacityBytes - rawBytes;
+  assert.equal(holding.objects.length, 2);
+  const supports = (requiredBytes: number, objectCount = 1) =>
+    rawFirst.publisher.view.publicationCapacitySupports({requiredBytes, objectCount, maxObjectBytes: requiredBytes});
+  assert.equal(supports(remaining), true);
+  assert.equal(supports(remaining + 1), false);
+  assert.equal(supports(remaining, 2), false);
+
+  const valuesFirst = await open('values-first');
+  const usage = {bytes: BigInt(remaining + 1), objects: 1n, reservations: 1n};
+  valuesFirst.publisher.database.store.write(rows => rows.insertNamespaceUsage('publication_payload', usage));
+  const rejected = preparePrivatePublicationHolding(valuesFirst.raw, binding, body);
+  await assert.rejects(rejected.commit(), {code: 'PublicationStoreCapacity'});
+  assert.equal(await rejected.abort(), true);
+  assert.deepEqual(valuesFirst.raw.usage(), {bytes: 0n, objects: 0n});
+
+  valuesFirst.publisher.database.store.write(rows =>
+    rows.replaceNamespaceUsage('publication_payload', usage, {...usage, bytes: BigInt(remaining)}));
+  const exact = await preparePrivatePublicationHolding(valuesFirst.raw, binding, body).commit();
+  assert.equal(exact.objects.reduce((total, object) => total + object.byte_count, 0), rawBytes);
+  assert.equal(valuesFirst.publisher.view.publicationCapacitySupports({requiredBytes: 1, objectCount: 0, maxObjectBytes: 1}), false);
+});
+
 test('ordinary combined Journal retries a pending Publisher return before retiring SQLite', async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-combined-return-'));
   const journal = prepareOrdinaryHostJournal({host: {}, installation: {root}, generation: {}});
   const accountMoon = moon as unknown as Parameters<typeof journal.openCanonicalValuesInstallation>[1]['moon'];
   t.after(async () => { await journal.close(); await rm(root, {recursive: true, force: true}); });
-  const {publisher} = await journal.openCanonicalValuesInstallation({
+  const {openPublisher} = await journal.openCanonicalValuesInstallation({
     directory: join(root, 'publication'), capacityBytes: 1024 * 1024, maxObjects: 16,
     maxObjectBytes: 4096, maxContractNodes: 4096, maxContractDepth: 64,
   }, {profile: 'standard', moon: accountMoon, principal: 'ordinary-test', observedAt: '2026-10-13T00:00:04.000Z',
     subjects: {controlConnection: 'actql-remote-host', configuredConnections: [], modelTasks: []}});
+  const publisher = await openPublisher();
   const release = Promise.withResolvers<void>(), entered = Promise.withResolvers<void>();
   const name = 'fixture-content', bytes = Buffer.from('test result');
   const file = join(root, 'results', name);
@@ -348,6 +410,51 @@ test('ordinary combined Journal retries a pending Publisher return before retiri
   }
   assert.deepEqual(reader.status(), {pending: false});
 });
+
+for (const profile of ['explicit Result key', 'Mock key', 'default key'] as const) {
+  test(`ordinary combined Model evidence decrypts with its original ${profile}`, async t => {
+    const root = await mkdtemp(join(tmpdir(), 'actql-combined-model-key-'));
+    const journal = prepareOrdinaryHostJournal({host: {}, installation: {root}, generation: {}});
+    const accountMoon = moon as unknown as Parameters<typeof journal.openCanonicalValuesInstallation>[1]['moon'];
+    const mock = profile === 'Mock key' ? await accountFixture() : undefined;
+    const mockAccount = mock === undefined ? undefined : await initializeOrdinaryMockAccount(mock.options);
+    const supplied = profile === 'explicit Result key' ? Buffer.alloc(32, 7) : mockAccount?.evidenceKey.key;
+    t.after(async () => {
+      supplied?.fill(0);
+      await mock?.close();
+      assert.equal((await journal.closeValuesJournal()).pending, false);
+      assert.equal((await journal.close()).pending, false);
+      await rm(root, {recursive: true, force: true});
+    });
+    const {openPublisher} = await journal.openCanonicalValuesInstallation({
+      directory: join(root, 'publication'), capacityBytes: 1024 * 1024, maxObjects: 16,
+      maxObjectBytes: 4096, maxContractNodes: 4096, maxContractDepth: 64,
+    }, {profile: 'standard', moon: accountMoon, principal: 'ordinary-test', observedAt: '2026-10-13T00:00:04.000Z',
+      subjects: {controlConnection: 'actql-remote-host', configuredConnections: [], modelTasks: []}});
+    const publisher = await openPublisher();
+    const checkpoint = await readFile(join(root, 'checkpoints', 'private-evidence.key'));
+    const original = supplied ?? checkpoint;
+    try {
+      const plain = Buffer.from('{"fixture":"retained Model evidence"}');
+      const nonce = Buffer.alloc(12), cid = createHash('sha256').update(plain).digest('hex');
+      const aad = Buffer.from(`actql-private-publication-evidence/0.1\0model_slot_capture\0sha256:${cid}`);
+      const [data, tag] = await publisher.bindModelEvidenceKey(supplied)(({key}) => {
+        const cipher = createCipheriv('aes-256-gcm', key, nonce);
+        cipher.setAAD(aad);
+        return [Buffer.concat([cipher.update(plain), cipher.final()]), cipher.getAuthTag()] as const;
+      });
+      const decode = (key: Uint8Array) => {
+        const decipher = createDecipheriv('aes-256-gcm', key, nonce);
+        decipher.setAAD(aad);
+        decipher.setAuthTag(tag);
+        return Buffer.concat([decipher.update(data), decipher.final()]);
+      };
+      assert.deepEqual(decode(original), plain);
+      if (supplied !== undefined) assert.throws(() => decode(checkpoint));
+      assert.equal(await publisher.withCheckpointEvidenceKey(({key}) => Buffer.from(key).equals(checkpoint)), true);
+    } finally {checkpoint.fill(0);}
+  });
+}
 
 test('ordinary configured Account adoption reopens its combined Journal and rejects foreign or changed originals', async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-configured-account-'));
@@ -1441,15 +1548,19 @@ test('ordinary actual Mock Host runs original Quickstart INFER without applying 
   }
 });
 
-test('ordinary actual Mock Host captures the original Quickstart Effect without writing before approval', async t => {
+test('ordinary actual Mock Host approves and publishes the original Quickstart Effect after reopening', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-mock-effect-'));
   const project = scaffoldProject(join(directory, 'project'), 'churn-risk-mock');
   const cwd = process.cwd(); let client, primaryFailure;
   t.diagnostic(JSON.stringify({project: project.directory}));
   process.chdir(project.directory);
   try {
-    client = await connectEmbeddedLocal({mode: 'local', owner: 'local',
-      installation: {directory: '.actql'}, profile: 'mock'});
+    const observation = createHostObservationConnection({include: ['run'], deliver() {}});
+    const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local',
+      installation: {directory: '.actql', observation, authorization: {observe(name: string, facts: unknown) {
+        if (name === 'dispatch_failed') t.diagnostic(JSON.stringify({name, facts}));
+      }}}, profile: 'mock'});
+    client = await open();
     const before = await readFile('mock/data.json', 'utf8');
     const source = await readFile('churn-risk.aql', 'utf8');
     const execution = await client.startSource(source, {format: 'aql', stopBefore: 'commit'});
@@ -1459,9 +1570,83 @@ test('ordinary actual Mock Host captures the original Quickstart Effect without 
     const checkpoint = state.checkpoint;
     assert.ok(checkpoint && typeof checkpoint.id === 'string');
     assert.equal(await readFile('mock/data.json', 'utf8'), before);
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const journalPath = join('.actql', stateDirectory, journalDatabaseFile);
+    const effectLedger = (database: DatabaseSync) => database.prepare(
+      'SELECT record_key, revision, body FROM actql_records WHERE namespace = ? ORDER BY record_key',
+    ).all('client_effect_ledger_entries');
+    const modelKey = Buffer.from(await readFile(join('.actql', 'mock-account', 'continuation.key'), 'utf8'), 'base64');
+    const checkpointKey = await readFile(join('.actql', 'checkpoints', 'private-evidence.key'));
+    const waitingStore = new DatabaseSync(journalPath, {readOnly: true});
+    const prepared = (() => {
+      try {
+        const budget = waitingStore.prepare('SELECT records FROM client_observation_runs WHERE run_definition_cid = ?');
+        assert.ok(Number(budget.get(execution.ref.runDefinitionCid)?.records) > 0);
+        type Leaf = {cid: string; role: string; holding_cid: string};
+        type Envelope = {nonce: string; ciphertext: string; tag: string};
+        const model = waitingStore.prepare('SELECT body FROM actql_records WHERE namespace = ? LIMIT 1')
+          .get('client_model_call_settlements');
+        assert.ok(model?.body instanceof Uint8Array);
+        const {evidence} = JSON.parse(Buffer.from(model.body).toString('utf8')) as {evidence: Leaf[]};
+        const evidencePoint = waitingStore.prepare('SELECT body FROM actql_records WHERE namespace = ? AND record_key = ?');
+        function decrypt(envelope: Envelope, key: Buffer, role: string, cid: string) {
+          const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(envelope.nonce, 'base64'));
+          decipher.setAAD(Buffer.from(`actql-private-publication-evidence/0.1\0${role}\0${cid}`));
+          decipher.setAuthTag(Buffer.from(envelope.tag, 'base64'));
+          return Buffer.concat([decipher.update(Buffer.from(envelope.ciphertext, 'base64')), decipher.final()]);
+        }
+        const leaf = evidence.find(item => item.role === 'model_slot_capture');
+        assert.ok(leaf);
+        const encrypted = evidencePoint.get('model_evidence_custody', leaf.holding_cid);
+        assert.ok(encrypted?.body instanceof Uint8Array);
+        const envelope = JSON.parse(Buffer.from(encrypted.body).toString('utf8')) as Envelope;
+        const modelWire = decrypt(envelope, modelKey, leaf.role, leaf.cid);
+        assert.equal(JSON.parse(modelWire.toString('utf8')).self_cid, leaf.cid);
+        assert.throws(() => decrypt(envelope, checkpointKey, leaf.role, leaf.cid));
+        const captured = waitingStore.prepare('SELECT record_key, body FROM actql_records WHERE namespace = ? AND record_key GLOB ?')
+          .get('model_evidence_custody', `captured-input:${execution.ref.runDefinitionCid}:*`);
+        assert.ok(typeof captured?.record_key === 'string' && captured.body instanceof Uint8Array);
+        const input = JSON.parse(Buffer.from(captured.body).toString('utf8')) as Envelope;
+        const inputCid = captured.record_key.slice(`captured-input:${execution.ref.runDefinitionCid}:`.length);
+        const inputWire = decrypt(input, checkpointKey, 'captured_input', inputCid);
+        assert.equal('sha256:' + createHash('sha256').update(inputWire).digest('hex'), inputCid);
+        assert.throws(() => decrypt(input, modelKey, 'captured_input', inputCid));
+        const rows = effectLedger(waitingStore);
+        const entries = rows.map(row => ({
+          key: row.record_key as string,
+          revision: row.revision,
+          entry: JSON.parse(Buffer.from(row.body as Uint8Array).toString('utf8')) as Readonly<{
+            state: string; attempt_sequence: number; self_cid: string; canonical_request_cid: string;
+          }>,
+        }));
+        assert.equal(entries.length, 2);
+        assert.equal(new Set(entries.map(({entry}) => entry.canonical_request_cid)).size, 2);
+        for (const {key, revision, entry} of entries) {
+          assert.equal(key.split('/')[1], checkpoint.checkpoint_cid);
+          assert.equal(key.split('/')[2], entry.self_cid);
+          assert.equal(revision, 0);
+          assert.equal(entry.state, 'prepared');
+          assert.equal(entry.attempt_sequence, 0);
+        }
+        return rows;
+      } finally {waitingStore.close(); modelKey.fill(0); checkpointKey.fill(0);}
+    })();
+    const waitingOwners = await execution.observeOwners({maxEntries: 1});
+    const cursors = waitingOwners.owners.flatMap(owner => {
+      if (owner.owner !== 'effect') return [];
+      assert.equal(owner.kind, 'observed');
+      assert.ok('snapshot' in owner);
+      assert.deepEqual(owner.snapshot.value, {state: 'prepared'});
+      assert.equal(owner.history.kind, 'page');
+      assert.deepEqual(owner.history.entries.map(entry => entry.state), ['prepared']);
+      assert.ok(owner.history.cursor);
+      return [owner.history.cursor];
+    });
+    assert.equal(cursors.length, 2);
     const page = await client.checkpoints({checkpointId: checkpoint.id});
     assert.equal(page.items.length, 1);
     assert.equal(page.items[0].checkpointCid, checkpoint.checkpoint_cid);
+    assert.deepEqual((await client.checkpoints()).items, page.items);
     const review = await client.reviewCheckpoint(page.items[0]);
     const body: {version: unknown; displayed_rows: {target_row_identity: string}[]; encryption_required: unknown} =
       JSON.parse(Buffer.from(review.bytes).toString('utf8'));
@@ -1469,7 +1654,72 @@ test('ordinary actual Mock Host captures the original Quickstart Effect without 
     assert.equal(body.displayed_rows.length, 2);
     assert.equal(body.encryption_required, true);
     assert.deepEqual(body.displayed_rows.map(row => row.target_row_identity).sort(), ['001Acme', '001Globex']);
-    assert.equal(await readFile('mock/data.json', 'utf8'), before);
+    await client.close();
+    client = await open();
+    const resumed = await client.attach(execution.ref);
+    const reopened = await resumed.status();
+    assert.equal(reopened.status, 'waiting_checkpoint');
+    assert.equal(reopened.checkpoint?.checkpoint_cid, checkpoint.checkpoint_cid);
+    const retained = await client.checkpoints({checkpointId: checkpoint.id});
+    assert.equal(retained.items.length, 1);
+    assert.equal(retained.items[0].checkpointCid, checkpoint.checkpoint_cid);
+    assert.deepEqual((await client.reviewCheckpoint(retained.items[0])).bytes, review.bytes);
+    const approved = await client.approve(checkpoint.id);
+    assert.equal(approved.results.length, 1);
+    assert.equal(approved.results[0].checkpointCid, checkpoint.checkpoint_cid);
+    assert.equal(approved.results[0].status, 'committed');
+    assert.equal(approved.results[0].decision, 'approved');
+    const completed = await resumed.wait();
+    assert.equal(completed.status, 'succeeded');
+    assert.ok(completed.revision > reopened.revision);
+    const appliedOwners = await resumed.observeOwners({cursors});
+    const effects = appliedOwners.owners.filter(owner => owner.owner === 'effect');
+    assert.equal(effects.length, 2);
+    for (const owner of effects) {
+      assert.equal(owner.kind, 'observed');
+      assert.ok('snapshot' in owner);
+      assert.deepEqual(owner.snapshot, {revision: 3, value: {state: 'applied'}});
+      assert.equal(owner.history.kind, 'page');
+      assert.deepEqual(owner.history.entries.map(entry => [entry.revision, entry.state]),
+        [[2, 'dispatching'], [3, 'applied']]);
+    }
+    const rows = await resumed.result('updates').all();
+    assert.deepEqual(rows.map(row => row['id']).sort(), ['001Acme', '001Globex']);
+    const db = new DatabaseSync(journalPath, {readOnly: true});
+    try {
+      const states = effectLedger(db).map(row => ({row,
+        state: JSON.parse(Buffer.from(row.body as Uint8Array).toString('utf8')).state}));
+      assert.deepEqual(states.filter(entry => entry.state === 'prepared').map(entry => entry.row), prepared);
+      assert.deepEqual(states.map(entry => entry.state).sort(),
+        ['applied', 'applied', 'dispatching', 'dispatching', 'prepared', 'prepared']);
+      assert.equal(db.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'public_index'").get()?.n, 1);
+      const run = db.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").get();
+      const saved = JSON.parse(Buffer.from(run!.body as Uint8Array).toString('utf8'));
+      const {verified_wire} = JSON.parse(saved.checkpoint);
+      const {host_attestation, verified_reviewer_id} = JSON.parse(verified_wire);
+      const runtime = await loadCheckpointRuntime();
+      const attestation = JSON.parse(runtime.verifiedAttestationPreimage(verified_wire));
+      const hostPublicKey = createPublicKey(await readFile(join('.actql', 'mock-account', 'host.pem')));
+      assert.equal(verified_reviewer_id, 'local-mock');
+      assert.equal(host_attestation.host_key_id, 'local-mock-host');
+      assert.equal(attestation.ok, true);
+      assert.equal(verify(null, Buffer.from(attestation.preimage),
+        hostPublicKey, Buffer.from(host_attestation.signature, 'base64')), true);
+      const readSigningRevision = db.prepare("SELECT revision FROM actql_records WHERE namespace = 'client_local_signing' AND record_key = ?");
+      const signing = readSigningRevision.get(checkpoint.checkpoint_cid);
+      assert.ok(signing);
+      const sent = await readFile('mock/data.json', 'utf8');
+      const accounts = JSON.parse(sent).salesforce.Account.rows as readonly {id: string; Churn_Risk__c: string}[];
+      assert.deepEqual(accounts.map(row => [row.id, row.Churn_Risk__c]).sort(),
+        [['001Acme', 'high'], ['001Globex', 'high']]);
+      assert.equal((await client.resolveCheckpoints(approved.signed)).results[0].status, 'duplicate');
+      assert.deepEqual(readSigningRevision.get(checkpoint.checkpoint_cid), signing);
+      assert.equal(await readFile('mock/data.json', 'utf8'), sent);
+    } finally {db.close();}
+    assert.deepEqual((await client.checkpoints({checkpointId: checkpoint.id})).items, []);
+    await client.close();
+    client = await open();
+    assert.deepEqual(await (await client.attach(execution.ref)).result('updates').all(), rows);
   } catch (error) {
     t.diagnostic(JSON.stringify({originalFailure: describeFailure(error)}));
     primaryFailure = error; throw error;
@@ -1485,4 +1735,289 @@ test('ordinary actual Mock Host captures the original Quickstart Effect without 
       throw cleanupFailure;
     } finally {process.chdir(cwd);}
   }
+});
+
+test('ordinary actual Mock Host preserves an uncertain Effect after reopening', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-mock-effect-uncertain-'));
+  const project = scaffoldProject(join(directory, 'project'), 'churn-risk-mock');
+  const cwd = process.cwd();
+  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local',
+    installation: {directory: '.actql'}, profile: 'mock'});
+  const replace = fs.rename;
+  let replacements = 0;
+  let client;
+  process.chdir(project.directory);
+  try {
+    client = await open();
+    const source = await readFile('churn-risk.aql', 'utf8');
+    const execution = await client.startSource(source, {format: 'aql', stopBefore: 'commit'});
+    const {checkpoint} = await execution.wait();
+    assert.ok(checkpoint && typeof checkpoint.id === 'string');
+    await client.close();
+    const pathname = join(project.directory, 'mock', 'data.json');
+    fs.rename = async (from, to) => {
+      await replace(from, to);
+      if (to === pathname && ++replacements === 1) throw new Error('Mock Effect write acknowledgment lost');
+    };
+    syncBuiltinESMExports();
+    client = await open();
+    const approved = await client.approve(checkpoint.id);
+    assert.equal(approved.results[0].status, 'committed');
+    const resumed = await client.attach(execution.ref);
+    assert.equal((await resumed.wait({signal: AbortSignal.timeout(15000)})).status, 'needs_reconciliation');
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const database = new DatabaseSync(join('.actql', stateDirectory, journalDatabaseFile), {readOnly: true});
+    try {
+      const stored = database.prepare('SELECT body FROM actql_records WHERE namespace = ?');
+      const states = stored.all('client_effect_ledger_entries').map(({body}) =>
+        JSON.parse(Buffer.from(body as Uint8Array).toString('utf8')).state).sort();
+      assert.deepEqual(states, ['dispatching', 'prepared', 'prepared', 'unknown']);
+      assert.equal(stored.all('public_index').length, 0);
+    } finally {database.close();}
+    assert.equal(replacements, 1);
+    const delivered = await readFile(pathname);
+    await client.close();
+    client = await open();
+    assert.equal((await (await client.attach(execution.ref)).status()).status, 'needs_reconciliation');
+    assert.equal((await client.resolveCheckpoints(approved.signed)).results[0].status, 'duplicate');
+    assert.deepEqual(await readFile(pathname), delivered);
+    assert.equal(replacements, 1);
+  } catch (cause) {
+    t.diagnostic(JSON.stringify(describeFailure(cause)));
+    throw cause;
+  } finally {
+    fs.rename = replace;
+    syncBuiltinESMExports();
+    try {await client?.close();} finally {process.chdir(cwd);}
+  }
+});
+
+for (const cut of ['approval', 'dispatch'] as const) {
+  test(`ordinary actual Mock Host ${cut === 'approval'
+    ? 'resumes an approval committed before the process stops'
+    : 'does not resend a dispatch committed before the process stops'}`, async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-mock-effect-approval-'));
+    t.after(() => rm(directory, {recursive: true, force: true}));
+    const project = scaffoldProject(join(directory, 'project'), 'churn-risk-mock');
+    const data = join(project.directory, 'mock', 'data.json');
+    const original = await readFile(data);
+    const reference = join(directory, 'run.json');
+    const options = {mode: 'local', owner: 'local', installation: {directory: join(project.directory, '.actql')}, profile: 'mock'} as const;
+    const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
+      import assert from 'node:assert/strict';
+      import {readFile, writeFile} from 'node:fs/promises';
+      import {DatabaseSync} from 'node:sqlite';
+      import {connectEmbeddedLocal} from ${JSON.stringify(new URL('./embedded-local.mjs', import.meta.url).href)};
+
+      const exec = DatabaseSync.prototype.exec;
+      const cut = ${JSON.stringify(cut)};
+      let armed = false;
+      DatabaseSync.prototype.exec = function(sql) {
+        const result = exec.call(this, sql);
+        if (armed && sql === 'COMMIT' &&
+            this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() &&
+            (cut === 'approval'
+              ? this.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace GLOB 'client_pending_checkpoints/*'").get().n === 0
+              : this.prepare("SELECT body FROM actql_records WHERE namespace = 'client_effect_ledger_entries'")
+                .all().some(({body}) => JSON.parse(Buffer.from(body)).state === 'dispatching'))) {
+          process.kill(process.pid, 'SIGKILL');
+        }
+        return result;
+      };
+      const client = await connectEmbeddedLocal(${JSON.stringify(options)});
+      const run = await client.startSource(await readFile('churn-risk.aql', 'utf8'), {format: 'aql', stopBefore: 'commit'});
+      const waiting = await run.wait();
+      assert.equal(waiting.status, 'waiting_checkpoint');
+      await writeFile(${JSON.stringify(reference)}, JSON.stringify(run.ref));
+      armed = true;
+      await client.approve(waiting.checkpoint.id);
+      if (cut === 'dispatch') await run.wait({signal: AbortSignal.timeout(15000)});
+      assert.fail('the process survived the ' + cut + ' COMMIT');
+    `], {cwd: project.directory, encoding: 'utf8', timeout: 40000});
+    if (child.error) throw child.error;
+    assert.equal(child.signal, 'SIGKILL', child.stderr + child.stdout);
+    assert.deepEqual(await readFile(data), original, 'the stopped process sent nothing');
+
+    const ref = JSON.parse(await readFile(reference, 'utf8'));
+    const rename = fs.rename;
+    const now = Date.now;
+    const cwd = process.cwd();
+    let sends = 0;
+    let restored;
+    process.chdir(project.directory);
+    try {
+      if (cut === 'dispatch') Date.now = () => now() + 80_000;
+      fs.rename = async (source, destination) => {
+        if (destination === data) sends++;
+        return rename(source, destination);
+      };
+      syncBuiltinESMExports();
+      restored = await connectEmbeddedLocal(options);
+      const run = await restored.attach(ref);
+      const state = await run.wait({signal: AbortSignal.timeout(15000)});
+      if (cut === 'dispatch') {
+        assert.equal(state.status, 'needs_reconciliation');
+        assert.equal(sends, 0);
+        assert.deepEqual(await readFile(data), original);
+      } else {
+        assert.equal(state.status, 'succeeded');
+        assert.equal(sends, 2);
+        assert.deepEqual((await run.result('updates').all()).map(row => row.id).sort(), ['001Acme', '001Globex']);
+      }
+    } finally {
+      try {await restored?.close();}
+      finally {Date.now = now; fs.rename = rename; syncBuiltinESMExports(); process.chdir(cwd);}
+    }
+  });
+}
+
+test('ordinary actual Mock Host recovers a saved response after the process stops', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-mock-effect-resume-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const project = scaffoldProject(join(directory, 'project'), 'churn-risk-mock');
+  const data = join(project.directory, 'mock', 'data.json');
+  const replay = join(directory, 'resolution.json');
+  const options = {mode: 'local', owner: 'local', installation: {directory: join(project.directory, '.actql')}, profile: 'mock'} as const;
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import fs, {readFile, writeFile} from 'node:fs/promises';
+    import {syncBuiltinESMExports} from 'node:module';
+    import {DatabaseSync} from 'node:sqlite';
+    import {connectEmbeddedLocal} from ${JSON.stringify(new URL('./embedded-local.mjs', import.meta.url).href)};
+
+    const releaseSend = Promise.withResolvers();
+    const rename = fs.rename;
+    fs.rename = async (source, destination) => {
+      if (destination === ${JSON.stringify(data)}) await releaseSend.promise;
+      return rename(source, destination);
+    };
+    syncBuiltinESMExports();
+    const exec = DatabaseSync.prototype.exec;
+    DatabaseSync.prototype.exec = function(sql) {
+      const result = exec.call(this, sql);
+      if (sql === 'COMMIT' && this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() &&
+          this.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'client_effect_response_meta'").get().n === 1) {
+        process.kill(process.pid, 'SIGKILL');
+      }
+      return result;
+    };
+    const client = await connectEmbeddedLocal(${JSON.stringify(options)});
+    const run = await client.startSource(await readFile('churn-risk.aql', 'utf8'), {format: 'aql', stopBefore: 'commit'});
+    const waiting = await run.wait();
+    assert.equal(waiting.status, 'waiting_checkpoint');
+    const approved = await client.approve(waiting.checkpoint.id);
+    assert.equal(approved.results[0].status, 'committed');
+    await writeFile(${JSON.stringify(replay)}, JSON.stringify({ref: run.ref, signed: approved.signed}));
+    releaseSend.resolve();
+    await run.wait({signal: AbortSignal.timeout(15000)});
+    assert.fail('process reached a terminal Run instead of stopping after the response COMMIT');
+  `], {cwd: project.directory, encoding: 'utf8', timeout: 40000});
+  if (child.error) throw child.error;
+  assert.equal(child.signal, 'SIGKILL', child.stderr + child.stdout);
+
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const counts = () => {
+    const database = new DatabaseSync(join(project.directory, '.actql', stateDirectory, journalDatabaseFile), {readOnly: true});
+    try {
+      const count = database.prepare('SELECT count(*) AS total FROM actql_records WHERE namespace = ?');
+      return ['client_effect_response_meta', 'client_effect_row_receipt', 'public_index']
+        .map(namespace => count.get(namespace)?.total);
+    } finally {database.close();}
+  };
+  assert.deepEqual(counts(), [1, 0, 0]);
+  const {ref, signed} = JSON.parse(await readFile(replay, 'utf8'));
+  const now = Date.now;
+  const rename = fs.rename;
+  let sends = 0;
+  let client;
+  const cwd = process.cwd();
+  process.chdir(project.directory);
+  try {
+    Date.now = () => now() + 80_000; // The stopped process's original claim had a 60-second lease.
+    fs.rename = async (source, destination) => {
+      if (destination === data) sends++;
+      return rename(source, destination);
+    };
+    syncBuiltinESMExports();
+    client = await connectEmbeddedLocal(options);
+    assert.equal((await client.resolveCheckpoints(signed)).results[0].status, 'duplicate');
+    const run = await client.attach(ref);
+    assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+    assert.equal(sends, 1);
+    assert.deepEqual(counts(), [2, 2, 1]);
+    assert.deepEqual((await run.result('updates').all()).map(row => row.id).sort(), ['001Acme', '001Globex']);
+  } finally {
+    try {await client?.close();}
+    finally {Date.now = now; fs.rename = rename; syncBuiltinESMExports(); process.chdir(cwd);}
+  }
+});
+
+test('ordinary actual Mock Host closes a refused publication startup and reopens', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-mock-publication-refusal-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const project = scaffoldProject(join(directory, 'project'), 'churn-risk-mock');
+  const cwd = process.cwd();
+  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local',
+    installation: {directory: '.actql'}, profile: 'mock'});
+  const receipt = '.actql/mock-account/adopted.json';
+  const ownership = '.actql/publication/owner/owner.json';
+  let client;
+  process.chdir(project.directory);
+  try {
+    client = await open();
+    const original = await readFile(ownership);
+    await mkdir(receipt);
+    try {
+      await assert.rejects(client.startSource('SELECT 1 AS id |> RESULT answer;', {format: 'aql'}),
+        cause => cause instanceof ClientError && cause.code === 'SubmissionUnknown' &&
+          cause.cause instanceof ClientError && cause.cause.code === 'ClientHostFailure');
+      assert.deepEqual(await readFile(ownership), original);
+      await client.close();
+      client = undefined;
+      await assert.rejects(stat(ownership), {code: 'ENOENT'});
+    } finally { await fs.rmdir(receipt); }
+    client = await open();
+    const run = await client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+    assert.equal((await run.wait()).status, 'succeeded');
+    assert.deepEqual(await run.result('answer').all(), [{id: 19}]);
+    assert.ok((await readFile(receipt)).length > 0);
+  } finally {try {await client?.close();} finally {process.chdir(cwd);}}
+});
+
+test('ordinary actual Mock Host closes a refused Effect before dispatch', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-mock-effect-refusal-'));
+  const project = scaffoldProject(join(directory, 'project'), 'churn-risk-mock');
+  const cwd = process.cwd();
+  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local',
+    installation: {directory: '.actql'}, profile: 'mock'});
+  let client;
+  process.chdir(project.directory);
+  try {
+    client = await open();
+    const source = await readFile('churn-risk.aql', 'utf8');
+    const execution = await client.startSource(source, {format: 'aql', stopBefore: 'commit'});
+    const {checkpoint} = await execution.wait();
+    assert.ok(checkpoint && typeof checkpoint.id === 'string');
+    await client.close();
+    const data = JSON.parse(await readFile('mock/data.json', 'utf8')) as MockData;
+    data.salesforce.Account.rows[0].Churn_Risk__c = 'changed-after-review';
+    const changed = canonicalJson(data);
+    await writeFile('mock/data.json', changed);
+    client = await open();
+    assert.equal((await client.approve(checkpoint.id)).results[0].status, 'committed');
+    const resumed = await client.attach(execution.ref);
+    assert.equal((await resumed.wait({signal: AbortSignal.timeout(15000)})).status, 'failed');
+    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+    const database = new DatabaseSync(join('.actql', stateDirectory, journalDatabaseFile), {readOnly: true});
+    try {
+      const stored = database.prepare('SELECT body FROM actql_records WHERE namespace = ?');
+      assert.deepEqual(stored.all('client_effect_ledger_entries').map(({body}) =>
+        JSON.parse(Buffer.from(body as Uint8Array).toString('utf8')).state), ['prepared', 'prepared']);
+      assert.equal(stored.all('public_index').length, 0);
+    } finally {database.close();}
+    assert.equal(await readFile('mock/data.json', 'utf8'), changed);
+  } catch (cause) {
+    t.diagnostic(JSON.stringify(describeFailure(cause)));
+    throw cause;
+  } finally {try {await client?.close();} finally {process.chdir(cwd);}}
 });

@@ -29,7 +29,8 @@ pub fn model_call_entry_journal_capacity_successor(
 ) -> Result[ModelCallEntryJournalCapacity, ModelCallEntryJournalIssue] {
   model_call_journal_capacity_successor(
     plan,
-    plan.projection.body.length().to_int64(),
+    plan.projection.body.length().to_int64() +
+    plan.ordinal.body.length().to_int64(),
     0L,
     previous,
     namespace_totals,

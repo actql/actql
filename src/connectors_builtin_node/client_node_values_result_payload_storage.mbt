@@ -94,8 +94,7 @@ pub fn client_prepare_node_values_payload_record_write(
         physical_words.length() == 4 &&
         node_local_journal_fixed_identity(physical_words, 0)
         is Some((device, inode)) &&
-        value.output.content_cid() is Ok(digest) &&
-        digest == sealed_digest &&
+        (value.confirm_digest)(sealed_digest) &&
         sealed_bytes.to_int64() ==
         @payload.publication_payload_request_max_bytes(value.request) else {
         return Err(ForeignOriginal)

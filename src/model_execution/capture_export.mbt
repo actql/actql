@@ -348,6 +348,42 @@ pub fn model_capture_export_wire_usage(
 }
 
 ///|
+/// Admit the wire of this completed export while its settlement is still
+/// held. The existing caller funds the parse and retains the admitted bytes
+/// until the same settlement Write and its confirmation have returned.
+pub fn admit_model_call_settlement_bundle(
+  exporter : ModelCaptureExport,
+  settlement : ModelCallSettlement,
+  wire : String,
+  fund : (Int64) -> Bool,
+) -> Result[(@publication.RunEvidenceValue, Int64), ModelCallEntryJournalIssue] {
+  guard exporter.state.settlement is Some(original) &&
+    physical_equal(original.owner, settlement.owner) &&
+    physical_equal(original.progress, settlement.progress) &&
+    original.slot == settlement.slot &&
+    model_call_settlement_slot(settlement) is Some(_) &&
+    model_capture_export_identity(exporter) is Some(cid) &&
+    model_capture_export_wire_usage(exporter) is Some((bytes, nodes, depth)) else {
+    return Err(ForeignOriginal)
+  }
+  let input = 2L * bytes.to_int64()
+  guard quote_model_journal_evidence(bytes, nodes, depth)
+    is Some((retained, working)) &&
+    fund(working + input) else {
+    return Err(Limit)
+  }
+  guard @publication.admit_run_evidence_value(
+      "model_capture_bundle", wire, bytes, nodes, depth,
+    )
+    is Ok(bundle) &&
+    @publication.run_evidence_value_identity(bundle) == cid &&
+    @publication.run_evidence_value_json(bundle) == wire else {
+    return Err(ForeignOriginal)
+  }
+  Ok((bundle, retained + input))
+}
+
+///|
 /// A physical progress observation, not evidence or a completion token.
 pub fn model_capture_export_response_pending(
   active : ModelCaptureExport,

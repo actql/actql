@@ -29,6 +29,16 @@ pub type SqliteDatabase
 #external
 pub type SqliteError
 
+pub struct SqliteLinkedPageRow {
+  key : String
+  revision : Int64
+  pointer : Bytes?
+  owner_namespace : String
+  owner_key : String
+  owner_revision : Int64
+  owner_body : Bytes
+}
+
 #external
 pub type SqlitePointBindings
 
@@ -39,8 +49,10 @@ pub(all) enum SqlitePointIssue {
 }
 
 type SqliteRecordLoan
+pub fn SqliteRecordLoan::keys_after(Self, String, String, Int32) -> FixedArray[String]
 pub fn SqliteRecordLoan::matches(Self, String, String, SqliteRecordPoint?) -> Bool
 pub fn SqliteRecordLoan::read(Self, String, String, Int64, (Int64) -> Bool) -> Result[SqliteRecordPoint?, SqlitePointIssue]
+pub fn SqliteRecordLoan::read_linked_page(Self, String, String, Int32, (Int64, Int32) -> Bool) -> Result[FixedArray[SqliteLinkedPageRow], SqlitePointIssue]
 
 pub(all) struct SqliteRecordPoint {
   revision : Int64
@@ -50,6 +62,8 @@ pub(all) struct SqliteRecordPoint {
 type SqliteRecordWriteLoan
 pub fn SqliteRecordWriteLoan::insert_if_absent(Self, String, String, Bytes) -> Bool
 pub fn SqliteRecordWriteLoan::matches(Self, String, String, SqliteRecordPoint) -> Bool
+pub fn SqliteRecordWriteLoan::remove_exact(Self, String, String, SqliteRecordPoint) -> Bool
+pub fn SqliteRecordWriteLoan::replace_exact_at(Self, String, String, SqliteRecordPoint, Int64, Bytes) -> Bool
 pub fn SqliteRecordWriteLoan::scan_pending_content(Self, Int32) -> (String) -> Result[(String, Bytes)?, SqlitePointIssue]
 pub fn SqliteRecordWriteLoan::stage(Self, String, String, Int64?, Bytes) -> Bool
 

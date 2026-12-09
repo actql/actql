@@ -30,7 +30,7 @@ export type NodeValuesPublicationEvidence = Readonly<{
   receipt: unknown;
   capturedRun: unknown;
 }>;
-export type NodeCommitValidation = Readonly<{kind: 'program' | 'serialized'; value: object}>;
+export type NodeCommitValidation = Readonly<{kind: 'program' | 'retained'; value: object}>;
 
 type CommitInputs = [definition: unknown, invocation: unknown, definitions: unknown,
   artifacts: unknown, derivations: unknown, orderings: unknown, retentions: unknown,
@@ -72,7 +72,7 @@ type CommonPublicationValidationBindings = Readonly<{
   clientProgramStartValidation(validation: unknown): unknown;
   clientStoreAdvanceOriginalValidation(value: unknown, quantum: number): unknown;
   clientStoreBeginOriginalCommitValidation(...inputs: CommitInputs): unknown;
-  clientStoreBeginSerializedCommitValidation(capture: unknown, ...inputs: CommitInputs): unknown;
+  clientStoreBeginNodeRetainedCommitValidation(first: object, capture: unknown, ...inputs: CommitInputs): unknown;
   clientStoreCancelOriginalValidation(value: unknown): undefined;
   clientStoreFinishOriginalValidation(value: unknown): unknown;
   strategyBeginEffectFreeChainCheck(prepare: PrepareEffectFreeChainCheck): unknown;
@@ -263,7 +263,7 @@ export function createPublicationValidationControls(moon: CommonPublicationValid
       });
     },
     async withNodeValuesCommitValidation<Value extends SynchronousRuntimeData>(
-      evidence: NodeValuesPublicationEvidence, request: unknown, attempt: unknown, index: unknown,
+      first: object, evidence: NodeValuesPublicationEvidence, request: unknown, attempt: unknown, index: unknown,
       requireCurrent: () => undefined, consume: (validation: NodeCommitValidation) => Value,
     ): Promise<Value> {
       requireCurrent();
@@ -276,8 +276,8 @@ export function createPublicationValidationControls(moon: CommonPublicationValid
         token(evidence.manifest), token(evidence.receipt), token(evidence.capturedRun), token(request), token(attempt), token(index),
       ];
       if (retained.program === undefined) {
-        const validation = checked(moon.clientStoreBeginSerializedCommitValidation(retained, ...inputs)) as object;
-        return withStoreValidation(validation, requireCurrent, () => consume({kind: 'serialized', value: validation}));
+        const validation = checked(moon.clientStoreBeginNodeRetainedCommitValidation(first, retained, ...inputs)) as object;
+        return withStoreValidation(validation, requireCurrent, () => consume({kind: 'retained', value: validation}));
       }
       const validation = checked(moon.clientProgramPrepareCommitValidation(retained.program, ...inputs));
       if (typeof validation !== 'object' || validation === null) {

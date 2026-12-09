@@ -360,6 +360,8 @@ pub fn check_model_invocation_attempt(BoundModelInvocationScope, Int32, RunEvide
 
 pub fn check_model_invocation_binding(RunEvidenceValue, RunEvidenceValue, PublicationContract, RunEvidenceValue, String, source? : ModelSourceObservation?, sources? : Array[ModelSourceObservation]) -> Result[Unit, RunEvidenceValueIssue]
 
+pub fn check_model_invocation_entry_original(BoundModelInvocationScope, Int32, String, RunEvidenceValue, RunEvidenceValue) -> Result[Unit, RunEvidenceValueIssue]
+
 pub fn check_model_invocation_review(BoundModelInvocationScope, RunEvidenceValue) -> Result[Unit, RunEvidenceValueIssue]
 
 pub fn check_model_observation_binding(RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, String, source? : ModelSourceObservation?, sources? : Array[ModelSourceObservation]) -> Result[Unit, RunEvidenceValueIssue]
@@ -440,7 +442,7 @@ pub fn decode_committed_publication_head(Bytes, CommittedPublicationLimits) -> R
 
 pub fn decode_committed_result_record(Bytes, CommittedPublicationLimits) -> Result[CommittedResultRecord, CommittedPublicationIssue]
 
-pub fn decode_private_evidence_envelope(Bytes) -> Bytes?
+pub fn decode_private_evidence_envelope(Bytes, extent? : PrivateEvidenceExtent) -> Bytes?
 
 pub fn decode_run_state_wire(@json.Json) -> Result[RunStateWire, RunStateWireIssue]
 
@@ -646,6 +648,8 @@ pub fn effect_set_apply_receipt_matches_members(EffectSetApplyReceiptEvidence, E
 
 pub fn effect_set_apply_receipt_run_status(EffectSetApplyReceiptEvidence) -> String
 
+pub fn effect_set_apply_reconciliation_effects(EffectSetApplyReceiptEvidence) -> Result[Array[String], RunStateIssue]
+
 pub fn effect_set_receipt_run_disposition(EffectPreviewIdentity, String, Array[String], Int32, Int32, Int32) -> Result[Int32, EffectSetApplyReceiptBindingIssue]
 
 pub fn effect_source_artifact_holding_cid(PublicationContract, String, String, String) -> String?
@@ -678,7 +682,7 @@ pub fn empty_normalization_validation_layout() -> EmptyNormalizationValidationLa
 
 pub fn encode_model_original_resource_document(String, String, String, String, Int32, Int32, Int32) -> Result[String, PublicationContractIssue]
 
-pub fn encode_private_evidence_envelope(Bytes) -> Bytes?
+pub fn encode_private_evidence_envelope(Bytes, extent? : PrivateEvidenceExtent) -> Bytes?
 
 pub fn existing_delivery_attempt_action_code(ExistingDeliveryAttemptAction) -> Int32
 
@@ -792,7 +796,7 @@ pub fn issue_effect_free_run_receipt(RunPublicationAdmission, PublicationContrac
 
 pub fn issue_effect_free_run_receipt_from_views(RunPublicationAdmission, PublicationContract, PublicationContract, RunEvidenceValue, PublicationContract, RunEvidenceValue, EffectFreeRunReceiptViews, Int32, Int32, Int32) -> Result[PublicationContract, RunReceiptIssuanceIssue]
 
-pub fn issue_effect_free_unpublished_run_state_wire(String, String, Array[String], Bool, Bool, Int32, Int32, Int32, cancelled_before_start? : Bool, observed_terminal_outcome? : RunOutcomeStatus?, execution_unknown? : Bool) -> Result[String, RunStateIssue]
+pub fn issue_effect_free_unpublished_run_state_wire(String, String, Array[String], Bool, Bool, Int32, Int32, Int32, cancelled_before_start? : Bool, observed_terminal_outcome? : RunOutcomeStatus?, execution_unknown? : Bool, failure_message? : String?) -> Result[String, RunStateIssue]
 
 pub fn issue_effect_reconciliation_run_state_wire(EffectPreviewIdentity, String, Array[String], String, String, Array[String], Int32, Int32, Int32) -> Result[String, RunStateIssue]
 
@@ -803,6 +807,8 @@ pub fn issue_effect_row_outcome_receipt_from_file(EffectPreviewIdentity, Int32, 
 pub fn issue_effect_row_outcome_receipt_from_local(EffectPreviewIdentity, Int32, Int32, String, EffectLocalOperationReceipt, Int32, Int32, Int32) -> Result[PublicationContract, EffectRowOutcomeIssue]
 
 pub fn issue_effect_row_outcome_receipt_from_response(EffectPreviewIdentity, Int32, Int32, String, EffectSavedResponseEvidence, String, Int32, Int32, Int32) -> Result[PublicationContract, EffectRowOutcomeIssue]
+
+pub fn issue_effect_set_apply_receipt_evidence(EffectPreviewIdentity, Array[PublicationContract], ArrayView[Bool], Int32, Int32, Int32) -> Result[EffectSetApplyReceiptEvidence, EffectSetApplyReceiptIssuanceIssue]
 
 pub fn issue_effect_set_apply_receipt_from_members(EffectPreviewIdentity, Array[PublicationContract], Array[Bool], Int32, Int32, Int32) -> Result[PublicationContract, EffectSetApplyReceiptIssuanceIssue]
 
@@ -885,6 +891,8 @@ pub fn issue_result_retention_extension(PublicationContract, String, String, Int
 pub fn issue_result_retention_for_data_policy(PublicationContract, String, Int32, Int32, Int32) -> Result[PublicationContract, PublicationContractIssue]
 
 pub fn issue_retained_effectful_final_run_evidence(RetainedEffectfulComputation, Array[PublicationContract], Array[PublicationContract], Array[PublicationContract], String, Array[String], Int32, Int32, Int32) -> Result[EffectfulFinalRunEvidence, EffectfulPublicationCommitIssue]
+
+pub fn issue_retained_effectful_final_run_from_outcomes(RetainedEffectfulComputation, Array[PublicationContract], Array[PublicationContract], Array[PublicationContract], EffectSetApplyReceiptEvidence, Int32, Int32, Int32) -> Result[EffectfulFinalRunEvidence, EffectfulPublicationCommitIssue]
 
 pub fn issue_run_control_observation_wire(Int32, Bool, Bool, Bool, Bool) -> Result[String, RunStateIssue]
 
@@ -1202,6 +1210,8 @@ pub fn private_evidence_aad(String, String) -> Bytes?
 
 pub fn private_evidence_plaintext_limit(Int32) -> Int32
 
+pub fn private_evidence_record_bytes(Int32, extent? : PrivateEvidenceExtent) -> Int32?
+
 pub fn project_committed_result_read(PublicationContract, PublicationContract, String, Array[PublicationContract]) -> Result[CommittedResultRead, DeliveryIssuanceIssue]
 
 pub fn project_control_operation_lookup(@canonical_json.CanonicalValue, ControlOperationHistory, Int32, Int32, Int32) -> Result[String, RunControlReadIssue]
@@ -1329,6 +1339,8 @@ pub fn query_evaluation_time_matches(QueryEvaluationTime, RunPublicationAdmissio
 pub fn query_evaluation_time_value(QueryEvaluationTime) -> @value_admission.CheckedValue
 
 pub fn[E] read_committed_publication(CommittedPublicationHead, Int32, PublicationRequestContext, (String, String) -> Result[Bytes?, E], () -> Result[Unit, E], Int32, Int32, CommittedPublicationLimits, Int32, effect_preview? : String?, read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?, read_captured_run? : ((String, Int32) -> Result[Bytes?, E])?, fund_capture? : (Int32, (EffectPreviewIdentityConstructionInventory) -> Bool)?, fund_inventory? : (Int32, (PublicationContract, (Int64, Int64, Int64)) -> Result[Bool, E])?, original_request? : PublicationContract?) -> Result[PublicationCommitPreparation, StoredPublicationReadIssue[E]]
+
+pub fn[E] read_committed_publication_contract(String, String, (String, String) -> Result[Bytes?, E], CommittedPublicationLimits) -> Result[PublicationContract, StoredPublicationReadIssue[E]]
 
 pub fn[E] read_committed_publication_request(CommittedPublicationHead, (String, String) -> Result[Bytes?, E], CommittedPublicationLimits) -> Result[PublicationContract, StoredPublicationReadIssue[E]]
 
@@ -2746,6 +2758,12 @@ type PreparedCapturedEffectRun
 
 type PreparedEffectPreviewDispatch
 
+pub(all) enum PrivateEvidenceExtent {
+  EvidenceLeaf
+  ModelInput
+}
+pub fn PrivateEvidenceExtent::limit(Self) -> Int32
+
 pub(all) struct PublicIndexRead {
   namespace_id : String
   authority_scope_cid : String
@@ -2830,8 +2848,10 @@ pub fn PublicationCommitPreparation::is_stored_effectful_read(Self, PublicationC
 pub fn PublicationCommitPreparation::observed_result_limit(Self, PublicationCommitReadView, Int32) -> Int32
 pub fn PublicationCommitPreparation::observed_result_read_materials(Self, PublicationCommitReadView, String, Int32) -> Result[ObservedResultReadMaterials, ObservedResultReadIssue]
 pub fn PublicationCommitPreparation::observed_run_state_wire(Self, PublicationCommitReadView, String, Int32, Int32, Int32) -> Result[String, ObservedPublicationRunStateIssue]
+pub fn PublicationCommitPreparation::prepare_committed_run_state_wire(Self, PublicationCommitReadView, String, Int32, Int32, Int32) -> Result[String, ObservedPublicationRunStateIssue]
 pub fn PublicationCommitPreparation::prepare_store_commit_rows(Self, PublicationCommitReadView, Array[String], Int32, Int32, Int32) -> Result[PublicationCommitStoreRows, PublicationCommitIssue]
 pub fn PublicationCommitPreparation::prepare_store_commit_rows_from_fixed_schemas(Self, PublicationCommitReadView, FixedArray[String], Int32, Int32, Int32) -> Result[PublicationCommitStoreRows, PublicationCommitIssue]
+pub fn PublicationCommitPreparation::prepared_result_payloads(Self, PublicationCommitReadView) -> Result[Array[(CommittedResultRead, PublicationContract)], ObservedResultReadIssue]
 pub fn PublicationCommitPreparation::release_observed_commit(Self, PublicationCommitReadView) -> Result[Unit, PublicationCommitIssue]
 pub fn PublicationCommitPreparation::release_view(Self, PublicationCommitReadView) -> Result[Unit, PublicationCommitIssue]
 pub fn PublicationCommitPreparation::view_binding(Self, PublicationCommitReadView, Int32) -> Result[PublicationContract, PublicationCommitIssue]
@@ -2843,6 +2863,7 @@ pub fn PublicationCommitPreparation::view_store_contract_window(Self, Publicatio
 type PublicationCommitReadView
 
 type PublicationCommitStoreRows
+pub fn PublicationCommitStoreRows::captured_result_retention(Self, (String) -> Bool) -> Result[PublicationContract, CommittedPublicationIssue]
 pub fn PublicationCommitStoreRows::prepare_committed_publication(Self, PublicationRequestContext, String, CommittedPublicationLimits) -> Result[CommittedPublicationPlan, CommittedPublicationIssue]
 pub fn[E] PublicationCommitStoreRows::visit(Self, (PublicationCommitIssue) -> E, (PublicationStoreWindowKind, String, Bytes) -> Result[Unit, E]) -> Result[Unit, E]
 

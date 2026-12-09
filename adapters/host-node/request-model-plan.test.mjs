@@ -745,7 +745,7 @@ test('multiple Model request selection reuses its original ordered components af
   let branch;
   const visit = node => {
     if (!node || typeof node !== 'object') return;
-    if (node.type === 'VariableDeclarator' && node.id.name === 'prepareComposedInferSelection') {
+    if (node.type === 'FunctionDeclaration' && node.id?.name === 'prepareComposedInferSelection') {
       assert.equal(branch, undefined); branch = node;
     }
     for (const value of Object.values(node)) {
@@ -763,7 +763,7 @@ test('multiple Model request selection reuses its original ordered components af
     calls++; return Object.freeze({occurrence, quantityCapacity, graph: {}});
   };
   const select = Function('inferSelections', 'prepareInferSelection', 'prepareSubmit',
-    'return (' + source.slice(branch.init.start, branch.init.end) + ');')(inferSelections, prepareInferSelection,
+    'return (' + source.slice(branch.start, branch.end) + ');')(inferSelections, prepareInferSelection,
     {originalInferRun: () => undefined});
   const run = () => select(preparedProgram, occurrences, sourceCoordinates);
   run(); const original = inferSelections.get(preparedProgram); adopted = true; run();

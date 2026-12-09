@@ -1,15 +1,17 @@
 ///|
-/// The paid settlement index and its two exact original predecessors. A
+/// The paid settlement index and its exact original predecessors. A
 /// prepared mutation is data and grants no settlement acknowledgement.
 struct ModelCallSettlementJournalWrite {
   entry : @model.ModelCallEntryJournalWrite
   guards : Array[@publication_host.ClientJournalPhysicalExactRow]
   mutation : @publication_host.ClientJournalPhysicalMutation
+  holdings : Array[(String, @publication.RunEvidenceValue)]
+  outcome : @model.ModelCallSettlementOutcome
 }
 
 ///|
-/// The installed caller supplies its exact authenticated Publisher binding
-/// and returns the Store proof leaves separately before offering the Write.
+/// The installed caller offers the index with its evidence holdings under
+/// the same authenticated Publisher binding.
 pub fn prepare_call_settlement_journal_write(
   active : Execution,
   proof : ModelCallSettlementOriginal,
@@ -36,7 +38,7 @@ pub fn prepare_call_settlement_journal_write(
     is Some((authority, binding)) else {
     return Err(@model.ForeignOriginal)
   }
-  let (entry_run, original_entry) = @model.model_call_entry_journal_write_rows(
+  let (entry_run, original_entry, ordinal) = @model.model_call_entry_journal_write_rows(
     entry,
   )
   guard entry_run.row.key == run_row.key &&
@@ -72,7 +74,7 @@ pub fn prepare_call_settlement_journal_write(
   if !absent(target) {
     return Ok(None)
   }
-  let index_limit = 4096
+  let index_limit = @model.MODEL_CALL_SETTLEMENT_INDEX_BYTES
   if !before_index(index_limit) {
     return Err(@model.Limit)
   }
@@ -96,7 +98,7 @@ pub fn prepare_call_settlement_journal_write(
     "sha256:" + @sha.hex(entry_row.body),
     proof.leaves,
     index_limit,
-  ).map(body => {
+  ).map(encoded => {
     Some({
       entry,
       guards: [
@@ -105,10 +107,30 @@ pub fn prepare_call_settlement_journal_write(
           namespace_name: original_entry.target.namespace_name,
           row: entry_row,
         },
+        {
+          namespace_name: ordinal.target.namespace_name,
+          row: { key: ordinal.target.key, revision: 0L, body: ordinal.body, },
+        },
       ],
-      mutation: { target, expected_revision: None, body, },
+      mutation: { target, expected_revision: None, body: encoded.body, },
+      holdings: encoded.holdings,
+      outcome: proof.outcome,
     })
   })
+}
+
+///|
+pub fn ModelCallSettlementJournalWrite::outcome(
+  self : Self,
+) -> @model.ModelCallSettlementOutcome {
+  self.outcome
+}
+
+///|
+pub fn ModelCallSettlementJournalWrite::holdings(
+  self : Self,
+) -> Array[(String, @publication.RunEvidenceValue)] {
+  self.holdings.copy()
 }
 
 ///|

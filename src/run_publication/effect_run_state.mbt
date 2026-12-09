@@ -105,15 +105,17 @@ fn reconciliation_run_state_inputs(
 }
 
 ///|
-fn reconciliation_run_state_from_set(
+/// Names of the original members whose admitted rows require reconciliation.
+pub fn effect_set_apply_reconciliation_effects(
+  outcomes : EffectSetApplyReceiptEvidence,
+) -> Result[Array[String], RunStateIssue] {
+  reconciliation_effects_from_set(outcomes.receipt)
+}
+
+///|
+fn reconciliation_effects_from_set(
   set : PublicationContract,
-  run_id : String,
-  updated_at : String,
-  declared_results : Array[String],
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[String, RunStateIssue] {
+) -> Result[Array[String], RunStateIssue] {
   if contract_string(set, "status") != Some("unknown_outcome") {
     return Err(ActionStatusMismatch)
   }
@@ -140,6 +142,23 @@ fn reconciliation_run_state_from_set(
     return Err(ActionStatusMismatch)
   }
   effects.sort_by(@canonical.compare_utf16)
+  Ok(effects)
+}
+
+///|
+fn reconciliation_run_state_from_set(
+  set : PublicationContract,
+  run_id : String,
+  updated_at : String,
+  declared_results : Array[String],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, RunStateIssue] {
+  let effects = match reconciliation_effects_from_set(set) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   let names = declared_results.copy()
   names.sort_by(@canonical.compare_utf16)
   let observations : Array[ResultAvailability] = []

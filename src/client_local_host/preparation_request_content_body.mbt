@@ -400,6 +400,43 @@ pub fn[I] prepare_request_serialization_plan(
 }
 
 ///|
+/// Issue the existing captured Task material while the Content plan still
+/// owns the original Request and its parameters.
+pub fn[I] issue_request_serialization_journal_materials(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  selected : ClientInstalledManagedSerializationPreparation,
+  fund : (String, Int32, Int32, Int32) -> Bool,
+) -> Result[
+  @publication_host.ClientCapturedTaskRunMaterials,
+  @publication_host.ClientTaskRunMaterialsIssue,
+] {
+  fn current() -> Bool {
+    owner.phase == ContentPlanReserved &&
+    owner.input is Some(original) &&
+    physical_equal(original, input) &&
+    owner.program_content is SerializationContent(plan) &&
+    physical_equal(plan, selected)
+  }
+  guard current() &&
+    owner.native_parameters_ready &&
+    selected.whole_plan is Some(plan) &&
+    plan.serialization is Some(component) else {
+    return Err(RunMismatch)
+  }
+  @publication_host.issue_original_client_captured_task_run_materials(
+    selected.request,
+    selected._observed_compiled,
+    selected._observed_definition,
+    owner.native_parameters,
+    (purpose, bytes, nodes, depth) => {
+      current() && fund(purpose, bytes, nodes, depth) && current()
+    },
+    serialization=Some(component),
+  )
+}
+
+///|
 /// Construct this Model input prefix under the SAME Request before module,
 /// Scope or physical generation. The actual compiler retains the component.
 pub fn[I] prepare_request_model_serialization_plan(

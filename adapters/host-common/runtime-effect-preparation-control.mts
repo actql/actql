@@ -162,6 +162,8 @@ type CommonEffectPreparationBindings = Readonly<{
     maxBytes: number, maxNodes: number, maxDepth: number): unknown;
   clientProgramIssueNodeValuesInstalledRetention(owner: unknown, prepared: unknown, request: unknown,
     original: object, createdAt: string, maxBytes: number, maxNodes: number, maxDepth: number): unknown;
+  clientProgramRebindAcceptedModelResultRetention(owner: unknown, prepared: unknown, request: unknown,
+    first: object, policy: string, maxBytes: number, maxNodes: number, maxDepth: number): unknown;
   clientProgramPrepareCombinedEffectSourceUnit(publication: unknown, unit: number,
     retention: unknown, maxBytes: number, maxNodes: number, maxDepth: number): unknown;
   clientProgramPrepareInstalledEffectDirectSourcesPublication(plan: unknown, prepared: unknown,
@@ -509,6 +511,12 @@ export function createEffectPreparationControls(moon: CommonEffectPreparationBin
       limits = captureContractLimits(limits, 'Initial Program retention');
       return inspect(checked(moon.clientProgramIssueNodeValuesInstalledRetention(owner, prepared, request, original,
         createdAt, limits.maxWireBytes, limits.maxNodes, limits.maxDepth)), limits);
+    },
+    rebindAcceptedModelResultRetention(owner: object, prepared: object, request: object,
+      first: object, policy: string, limits: Limits) {
+      limits = captureContractLimits(limits, 'Original Model result retention');
+      return inspect(checked(moon.clientProgramRebindAcceptedModelResultRetention(owner, prepared, request, first,
+        policy, limits.maxWireBytes, limits.maxNodes, limits.maxDepth)), limits);
     },
     issueInstalledEffectInitialRetention(owner: unknown, prepared: unknown, request: unknown, plan: unknown,
       policy: string, selection: EffectRetentionSelection, limits: Limits) {

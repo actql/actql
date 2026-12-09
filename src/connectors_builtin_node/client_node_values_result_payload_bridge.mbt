@@ -8,12 +8,17 @@ priv enum ClientNodeValuesResultReplay {
 
 ///|
 struct ClientNodeValuesResultPayload {
-  output : @publication_host.PublicationOutputExport
   request : @payload.PublicationPayloadRequest
   record : @payload.PublicationPayloadRecord
-  definition : @publication.PublicationContract
-  invocation : @publication.PublicationContract
-  retention : @publication.PublicationContract
+  confirm_digest : (String) -> Bool
+  start_replay : () -> Result[
+    @publication_host.PublicationOutputReplay,
+    ClientNodeValuesResultPayloadIssue,
+  ]
+  bind_result : ((@payload.PublicationPayloadRecord, Int32, Int32, Int32) -> Result[
+    @publication.PublicationContract,
+    ClientNodeValuesResultPayloadIssue,
+  ])?
   mut allocation_owner : (Int32, Bytes)?
   mut replay : ClientNodeValuesResultReplay
 }
@@ -25,6 +30,7 @@ pub(all) enum ClientNodeValuesResultPayloadIssue {
   Request(@publication_host.PublicationOutputPayloadIssue)
   Record(@payload.PublicationPayloadIssue)
   Replay(@publication_host.PublicationOutputExportIssue)
+  EffectSource(@publication_host.ClientEffectSourcePayloadIssue)
 }
 
 ///|
@@ -106,6 +112,45 @@ pub fn client_prepare_node_serialized_result_payload(
 }
 
 ///|
+#export_name("clientPrepareNodeInferResultPayload")
+pub fn client_prepare_node_infer_result_payload(
+  original : @infer_host.ResultPublication,
+  output : StrategyHostOutputExport,
+  publisher : @publication.PublicationPublisherPort,
+  request : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+  definition : @publication.PublicationContract,
+  invocation : @publication.PublicationContract,
+  retention : @publication.PublicationContract,
+  authority : String,
+  material : String,
+  max_bytes : Int32,
+  accept : (String, Bytes, Int32, Int32, String, String, String) -> Bool,
+) -> Result[ClientNodeValuesResultPayload, ClientNodeValuesResultPayloadIssue] {
+  guard @infer_host.result_publication_matches_export(
+    original,
+    output.core,
+    definition,
+    invocation,
+  ) else {
+    return Err(ForeignOriginal)
+  }
+  prepare_node_values_result_payload(
+    output.core,
+    publisher,
+    request,
+    attempt,
+    definition,
+    invocation,
+    retention,
+    authority,
+    material,
+    max_bytes,
+    accept,
+  )
+}
+
+///|
 fn prepare_node_values_result_payload(
   output : @publication_host.PublicationOutputExport,
   publisher : @publication.PublicationPublisherPort,
@@ -143,13 +188,48 @@ fn prepare_node_values_result_payload(
     Ok(value) => value
     Err(issue) => return Err(Request(issue))
   }
+  guard output.content_cid() is Ok(digest) else { return Err(ForeignOriginal) }
+  prepare_node_publication_payload(
+    request,
+    digest,
+    observed_digest => {
+      output.content_cid() is Ok(current) && current == observed_digest
+    },
+    () => {
+      output.replay_payload_request(request).map_err(issue => Request(issue))
+    },
+    Some((record, max_wire_bytes, max_nodes, max_depth) => {
+      output
+      .issue_sealed_durable_binding(
+        definition, invocation, retention, record, max_wire_bytes, max_nodes, max_depth,
+      )
+      .map_err(issue => Request(issue))
+    }),
+    accept,
+  )
+}
+
+///|
+fn prepare_node_publication_payload(
+  request : @payload.PublicationPayloadRequest,
+  digest : String,
+  confirm_digest : (String) -> Bool,
+  start_replay : () -> Result[
+    @publication_host.PublicationOutputReplay,
+    ClientNodeValuesResultPayloadIssue,
+  ],
+  bind_result : ((@payload.PublicationPayloadRecord, Int32, Int32, Int32) -> Result[
+    @publication.PublicationContract,
+    ClientNodeValuesResultPayloadIssue,
+  ])?,
+  accept : (String, Bytes, Int32, Int32, String, String, String) -> Bool,
+) -> Result[ClientNodeValuesResultPayload, ClientNodeValuesResultPayloadIssue] {
   let intent = @payload.prepare_publication_payload_record(request)
   let body = match @payload.publication_payload_record_durable_json(intent) {
     Ok(value) => @utf8.encode(value)
     Err(issue) => return Err(Record(issue))
   }
   let bytes = @payload.publication_payload_request_max_bytes(request).to_int()
-  guard output.content_cid() is Ok(digest) else { return Err(ForeignOriginal) }
   if !accept(
       @payload.publication_payload_material_identity(request),
       body,
@@ -162,15 +242,126 @@ fn prepare_node_values_result_payload(
     return Err(ForeignOriginal)
   }
   Ok({
-    output,
     request,
     record: intent,
-    definition,
-    invocation,
-    retention,
+    confirm_digest,
+    start_replay,
+    bind_result,
     allocation_owner: None,
     replay: Pending,
   })
+}
+
+///|
+#export_name("clientPrepareNodeEffectSourcePayload")
+pub fn client_prepare_node_effect_source_payload(
+  claim : ClientNodeValuesPhysicalClaim,
+  publisher : @publication.PublicationPublisherPort,
+  request : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+  authority : String,
+  inputs : @strategy.CapturedEffectInputs,
+  member_index : Int32,
+  artifact : @publication_host.ClientEffectLocalResultArtifact,
+  source : @publication.CapturedEffectSourceArtifact,
+  stream : @execution.CompletedOutputExport,
+  receipt : @execution.CompletedRelationExportReceipt,
+  limits : @publication_host.PublicationOutputExportLimits,
+  max_bytes : Int32,
+  max_record_bytes : Int32,
+  accept : (String, Bytes, Int32, Int32, String, String, String, String, Bytes) -> Bool,
+) -> Result[ClientNodeValuesResultPayload, ClientNodeValuesResultPayloadIssue] {
+  match publisher.check(request, attempt, authority, Request, None) {
+    Ok(_) => ()
+    Err(issue) => return Err(Publisher(issue))
+  }
+  let selected = match
+    claim.step.prepare_effect_source_payload(
+      inputs,
+      member_index,
+      artifact,
+      source,
+      stream,
+      receipt,
+      limits,
+      @publication.publication_contract_identity(attempt),
+      max_bytes,
+      max_record_bytes,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(EffectSource(issue))
+  }
+  prepare_node_publication_payload(
+    selected.request,
+    selected.digest,
+    observed_digest => {
+      observed_digest == selected.digest &&
+      @execution.completed_relation_export_receipt_live(receipt)
+    },
+    () => (selected.replay)().map_err(issue => EffectSource(issue)),
+    None,
+    (key, body, bytes, cap, file, digest, record_namespace) => {
+      accept(
+        key,
+        body,
+        bytes,
+        cap,
+        file,
+        digest,
+        record_namespace,
+        selected.custody.target.namespace_name,
+        selected.custody.body,
+      )
+    },
+  )
+}
+
+///|
+#export_name("clientPrepareNodeEffectDependencyPayload")
+pub fn client_prepare_node_effect_dependency_payload(
+  claim : ClientNodeValuesPhysicalClaim,
+  publisher : @publication.PublicationPublisherPort,
+  request : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+  authority : String,
+  inputs : @strategy.CapturedEffectInputs,
+  local_result : Int32,
+  artifact : @publication_host.ClientEffectLocalResultArtifact,
+  stream : @execution.CompletedOutputExport,
+  receipt : @execution.CompletedRelationExportReceipt,
+  limits : @publication_host.PublicationOutputExportLimits,
+  max_bytes : Int32,
+  accept : (String, Bytes, Int32, Int32, String, String, String) -> Bool,
+) -> Result[ClientNodeValuesResultPayload, ClientNodeValuesResultPayloadIssue] {
+  match publisher.check(request, attempt, authority, Request, None) {
+    Ok(_) => ()
+    Err(issue) => return Err(Publisher(issue))
+  }
+  let (payload, digest, replay) = match
+    claim.step.prepare_effect_dependency_payload(
+      inputs,
+      local_result,
+      artifact,
+      stream,
+      receipt,
+      limits,
+      @publication.publication_contract_identity(attempt),
+      max_bytes,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(EffectSource(issue))
+  }
+  prepare_node_publication_payload(
+    payload,
+    digest,
+    observed => {
+      observed == digest &&
+      @execution.completed_relation_export_receipt_live(receipt)
+    },
+    () => replay().map_err(issue => Replay(issue)),
+    None,
+    accept,
+  )
 }
 
 ///|
@@ -186,9 +377,9 @@ pub fn client_advance_node_values_result_payload(
         value.record,
       )
       is Some(_) => {
-      let replay = match value.output.replay_payload_request(value.request) {
+      let replay = match (value.start_replay)() {
         Ok(replay) => replay
-        Err(issue) => return Err(Request(issue))
+        Err(issue) => return Err(issue)
       }
       value.replay = Active(replay)
       Ok(None)
@@ -231,6 +422,42 @@ pub fn client_bind_node_values_result_payload(
   @publication.PublicationContract,
   ClientNodeValuesResultPayloadIssue,
 ] {
+  guard value.bind_result is Some(bind_result) else {
+    return Err(ForeignOriginal)
+  }
+  confirm_node_publication_payload(
+    value, body, revision, identity_words, size, digest,
+  ).bind(record => bind_result(record, max_wire_bytes, max_nodes, max_depth))
+}
+
+///|
+#export_name("clientConfirmNodeEffectSourcePayload")
+pub fn client_confirm_node_effect_source_payload(
+  value : ClientNodeValuesResultPayload,
+  body : Bytes,
+  revision : Int32,
+  identity_words : FixedArray[Double],
+  size : Int32,
+  digest : String,
+) -> Result[Unit, ClientNodeValuesResultPayloadIssue] {
+  guard value.bind_result is None else { return Err(ForeignOriginal) }
+  confirm_node_publication_payload(
+    value, body, revision, identity_words, size, digest,
+  ).map(_ => ())
+}
+
+///|
+fn confirm_node_publication_payload(
+  value : ClientNodeValuesResultPayload,
+  body : Bytes,
+  revision : Int32,
+  identity_words : FixedArray[Double],
+  size : Int32,
+  digest : String,
+) -> Result[
+  @payload.PublicationPayloadRecord,
+  ClientNodeValuesResultPayloadIssue,
+] {
   guard value.replay is Finished &&
     node_values_payload_row_current(value, revision, body) &&
     identity_words.length() == 4 &&
@@ -240,40 +467,12 @@ pub fn client_bind_node_values_result_payload(
     revision >= 0 else {
     return Err(ForeignOriginal)
   }
-  let durable = match @payload.admit_durable_publication_payload_record(body) {
-    Ok(value) => value
-    Err(issue) => return Err(Record(issue))
-  }
-  let record = match
-    @payload.restore_durable_publication_payload_record(durable) {
-    Ok(value) => value
-    Err(issue) => return Err(Record(issue))
-  }
-  let request = @payload.publication_payload_record_request(record)
-  guard @payload.publication_payload_record_revision(record) == revision &&
-    @payload.publication_payload_request_json(request) is Ok(actual) &&
-    @payload.publication_payload_request_json(value.request) is Ok(expected) &&
-    actual == expected else {
-    return Err(ForeignOriginal)
-  }
-  match
-    @payload.validate_publication_payload_sealed_generation(
-      record,
-      { device, inode, size: size.to_int64(), },
-      digest,
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(Record(issue))
-  }
-  value.output
-  .issue_sealed_durable_binding(
-    value.definition,
-    value.invocation,
-    value.retention,
-    record,
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
+  // The physical row already matches this original record byte for byte.
+  @payload.validate_publication_payload_sealed_generation(
+    value.record,
+    { device, inode, size: size.to_int64(), },
+    digest,
   )
-  .map_err(issue => Request(issue))
+  .map(_ => value.record)
+  .map_err(issue => Record(issue))
 }

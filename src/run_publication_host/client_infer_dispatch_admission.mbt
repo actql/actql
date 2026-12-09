@@ -235,6 +235,51 @@ fn emit_client_infer_dispatch_authority_body(
 }
 
 ///|
+/// Measure the AccountAllow authority for a future original Model Scope.
+/// The completed Scope CID has the fixed canonical width used here. Nothing
+/// is signed or admitted during this text-free measurement.
+pub fn measure_client_infer_account_dispatch_authority(
+  compiled : ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  plan : ClientInferPlanGraph,
+  account : @authorization.AdmittedAccountConfiguration,
+  principal : String,
+  connection : String,
+  resource : String,
+  entry : String,
+) -> (Int32, Int32, Int32)? {
+  try {
+    let writer = @encode.measuring_writer(16384, 256, 8)
+    emit_client_infer_dispatch_authority_body(
+      writer,
+      compiled,
+      definition,
+      plan,
+      account.configuration_cid(),
+      @publication.run_publication_execution_context(compiled.admission),
+      @publication.run_publication_host_policy(compiled.admission),
+      principal,
+      connection,
+      resource,
+      entry,
+      "account_allow",
+      None,
+      [],
+      "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    )
+    let (bytes, nodes, depth) = @encode.finish_measurement_usage(writer)
+    // One comma plus the quoted name, colon and canonical quoted CID.
+    if bytes <= 16384 - 85 && nodes < 256 {
+      Some((bytes + 85, nodes + 1, depth))
+    } else {
+      None
+    }
+  } catch {
+    _ => None
+  }
+}
+
+///|
 /// The physical provider boundary re-reads environment observations after
 /// bounded input preparation. Changed account policy cannot reuse a permit.
 pub fn check_client_infer_dispatch_current(

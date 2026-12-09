@@ -33,11 +33,13 @@ type Runtime = Readonly<{
   clientObserveNodeValuesStartStep(step: RuntimeObject, reference: string, read: ReadBody,
     fundSubmission: FundDecode, current: () => boolean): unknown;
 }>;
-type Reserved = Readonly<{
-  kind: 'reserved';
+export type NodeValuesPendingStart = Readonly<{
   ref: Ref;
   definition: RuntimeObject;
   pending: RuntimeObject;
+}>;
+type Reserved = NodeValuesPendingStart & Readonly<{
+  kind: 'reserved';
   dispatch: RuntimeObject;
 }>;
 type PhysicalClaimRuntime = Readonly<{
@@ -54,8 +56,9 @@ type StopCauses = Omit<RunCancellationFacts, 'publicationCommitted' |
   Readonly<{failureObserved: boolean}>;
 type PhysicalExecution = Parameters<typeof settleOriginalDispatchExecution>[1];
 type WaitingCheckpoint = Parameters<typeof observeNodeModelWaitingDecision>[0];
+type ObserveWaitingCheckpoint = (checkpointCid: string) => boolean | undefined;
 type StopStatus = 'observed';
-type StopExecutionBinding = (execution: PhysicalExecution) =>
+type StopExecutionBinding = (execution: PhysicalExecution, observeWaiting?: ObserveWaitingCheckpoint) =>
   (settled: object, outcome: Readonly<{causes: StopCauses}> |
     Readonly<{checkpoint: WaitingCheckpoint}>) => Promise<StopStatus>;
 type Publisher = Pick<Awaited<ReturnType<typeof openLocalPublicationStore>>, 'confirmCommittedIndex'>;
@@ -80,7 +83,6 @@ export function borrowNodeValuesSettledStop(stop: NodeValuesSettledStop, ref: Re
 }
 
 type Input = Readonly<{
-  accepted: AcceptedNodeValuesFirstWrite;
   requested: object;
   facts: NodeValuesJournal['facts'];
   referenceWire: string;
@@ -93,13 +95,21 @@ type Input = Readonly<{
   fundDecode: FundDecode;
   fundEncode: FundEncode;
   settle?(stop: NodeValuesSettledStop): Promise<void>;
-}>;
+}> & (Readonly<{accepted: AcceptedNodeValuesFirstWrite}> |
+  Readonly<{committed: NodeValuesPendingStart}>);
 
 function original(value: unknown): RuntimeObject {
   if (typeof value !== 'object' || value === null || Reflect.has(value, 'then')) {
     throw new TypeError('InvalidClientNodeValuesStartOriginal');
   }
   return value as RuntimeObject;
+}
+
+export function nodeValuesPendingStart(value: unknown): NodeValuesPendingStart {
+  const selected = original(value);
+  return Object.freeze({pending: original(runtimeField(selected, 0)), definition: original(runtimeField(selected, 1)),
+    ref: Object.freeze({namespaceId: runtimeField(selected, 2) as string,
+      authorityScopeCid: runtimeField(selected, 3) as string, runDefinitionCid: runtimeField(selected, 4) as string})});
 }
 
 function createRead(rows: Rows, fund: FundBody): ReadBody {
@@ -128,20 +138,14 @@ export function installNodeValuesDispatchReservation(moon: unknown, store: Store
     throw new TypeError('ClientNodeValuesDispatchReservationUnavailable');
   }
   return async (input: Input) => {
-    const {accepted, requested, referenceWire, current, authorizeRunStart, fundBody, fundSubmission, fundDecode, fundEncode} = input;
-    const {namespaceId, authorityScopeCid, runDefinitionCid} = input.ref;
-    const ref = Object.freeze({namespaceId, authorityScopeCid, runDefinitionCid});
+    const {requested, referenceWire, current, authorizeRunStart, fundBody, fundSubmission, fundDecode, fundEncode} = input;
     if (current() !== true) throw denied();
     const isCurrent = (rows: Rows) => currentLoan(rows, current);
-    const {pending, definition} = store.readStamped(rows => {
-      const selected = checked(runtime.clientReadNodeValuesPendingStart(accepted, referenceWire, requested,
-        createRead(rows, fundBody), fundSubmission, isCurrent(rows)));
-      if (runtimeField(selected, 2) !== ref.namespaceId ||
-          runtimeField(selected, 3) !== ref.authorityScopeCid ||
-          runtimeField(selected, 4) !== ref.runDefinitionCid) throw denied();
-      return Object.freeze({pending: original(runtimeField(selected, 0)),
-        definition: original(runtimeField(selected, 1))});
-    });
+    const {pending, definition, ref} = 'committed' in input ? input.committed : store.readStamped(rows =>
+      nodeValuesPendingStart(checked(runtime.clientReadNodeValuesPendingStart(input.accepted,
+        referenceWire, requested, createRead(rows, fundBody), fundSubmission, isCurrent(rows)))));
+    if (ref.namespaceId !== input.ref.namespaceId || ref.authorityScopeCid !== input.ref.authorityScopeCid ||
+        ref.runDefinitionCid !== input.ref.runDefinitionCid) throw denied();
     let authorized;
     try { authorized = await authorizeRunStart(Object.freeze({ref, definition})); }
     catch { authorized = false; }
@@ -173,12 +177,15 @@ type PhysicalClaimInput = Pick<Input, 'requested' | 'facts' | 'referenceWire' | 
 type PhysicalEntry<Output> = Readonly<{kind: 'entered'; output: Output}> |
   Readonly<{kind: 'not_entered'}>;
 
+export type NodeValuesPhysicalContinuation<Output> = (bindStop: StopExecutionBinding,
+  committed: RuntimeObject, assertSameOwner: () => void) => Output;
+
 // The installed dispatch supervisor owns scheduling and settlement. This
 // continuation supplies the two exact Journal boundaries for one live call.
 export function bindNodeValuesDispatch(
   reserve: ReturnType<typeof installNodeValuesDispatchReservation>,
   claim: ReturnType<typeof installNodeValuesPhysicalClaim>,
-  input: Input & Pick<PhysicalClaimInput, 'observePublication'>,
+  input: Extract<Input, {accepted: AcceptedNodeValuesFirstWrite}> & Pick<PhysicalClaimInput, 'observePublication'>,
   stopCauses: (failureObserved: boolean) => Omit<StopCauses, 'failureObserved'>,
 ) {
   let reservation: Reserved | undefined;
@@ -227,7 +234,7 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
     return async (ref: Ref) => await Reflect.apply(confirm, legacy, [ref]) !== undefined;
   })();
   return <Output,>(reservation: Reserved, input: PhysicalClaimInput,
-    enter: (bindStop: StopExecutionBinding) => Output): PhysicalEntry<Output> => {
+    enter: NodeValuesPhysicalContinuation<Output>): PhysicalEntry<Output> => {
     if (typeof enter !== 'function') throw new TypeError('ClientNodeValuesPhysicalEntryUnavailable');
     const {requested, referenceWire, current, fundBody, fundSubmission, fundDecode, fundEncode} = input;
     if (current() !== true) throw denied();
@@ -266,7 +273,7 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
     if (current() !== true) throw denied();
     assertSameOwner();
     let bound = false;
-    const bindStop: StopExecutionBinding = execution => {
+    const bindStop: StopExecutionBinding = (execution, observeWaiting) => {
       if (bound) throw new Error('ClientRunStopOriginalAlreadyBound');
       bound = true;
       let observing = false;
@@ -282,10 +289,11 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
           if ('checkpoint' in outcome) {
             // Confirm the original waiting state after physical cleanup.
             if (current() !== true) throw denied();
-            const waiting = observeNodeModelWaitingDecision(outcome.checkpoint, {
-              facts: input.facts, request: requested, definition: reservation.definition,
-            });
-            if (waiting === undefined || current() !== true) {
+            const waiting = observeWaiting?.(outcome.checkpoint.checkpointCid) ??
+              (observeNodeModelWaitingDecision(outcome.checkpoint, {
+                facts: input.facts, request: requested, definition: reservation.definition,
+              }) !== undefined);
+            if (!waiting || current() !== true) {
               throw new Error('InstalledInferWaitingNotCommitted');
             }
             assertSameOwner();
@@ -320,6 +328,6 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
         }
       };
     };
-    return Object.freeze({kind: 'entered', output: enter(bindStop)});
+    return Object.freeze({kind: 'entered', output: enter(bindStop, committed, assertSameOwner)});
   };
 }

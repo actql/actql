@@ -80,7 +80,7 @@ fn prepare_client_run_state_update_body(
     _ => None
   }
   guard snapshot.inspection is Some(original) &&
-    snapshot.run is Some(_) &&
+    snapshot.run is Some(run) &&
     snapshot.record.run_admission is Some(_) else {
     return Err(OriginalUnavailable)
   }
@@ -143,6 +143,21 @@ fn prepare_client_run_state_update_body(
   let next = match observation.next_revision(prior_key, revision) {
     Ok(value) => value
     Err(issue) => return Err(Observation(issue))
+  }
+  // Waiting and resuming are projected at the Run row revision. The first
+  // published observation continues that order when it switches to submission
+  // storage. Later observations use the counter saved with the manifest.
+  let prior_manifest = prior.bind(state => state.original_manifest())
+  let next = if manifest is Some(_) &&
+    original.checkpoint is Some(_) &&
+    prior_manifest is None {
+    if next < run.revision {
+      run.revision
+    } else {
+      next
+    }
+  } else {
+    next
   }
   // Reobserving the same fact retains its exact durable original. Clock-only
   // changes do not create another metadata write or observation revision.

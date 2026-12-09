@@ -571,11 +571,27 @@ pub fn prepare_all_captured_result_publication_exports(
 pub fn PublicationOutputExport::replay(
   self : PublicationOutputExport,
 ) -> Result[PublicationOutputReplay, PublicationOutputExportIssue] {
-  guard self.receipt is Some(receipt) &&
-    @execution.completed_output_export_workspace_slots(
-      self.replay_values,
-      self.replay_wire,
-    )
+  guard self.receipt is Some(receipt) else { return Err(InvalidState) }
+  replay_completed_publication_relation(
+    self.stream,
+    receipt,
+    self.replay_values,
+    self.replay_wire,
+    self.max_batch_bytes,
+  )
+}
+
+///|
+/// Use the same bounded replay for an already identified Result or Effect
+/// source. The child verifies the original physical digest at finish.
+pub fn replay_completed_publication_relation(
+  stream : @execution.CompletedOutputExport,
+  receipt : @execution.CompletedRelationExportReceipt,
+  values : @execution.ValueLimits,
+  wire : @execution.RowWireLimits,
+  max_batch_bytes : Int32,
+) -> Result[PublicationOutputReplay, PublicationOutputExportIssue] {
+  guard @execution.completed_output_export_workspace_slots(values, wire)
     is Some(workspace_slots) else {
     return Err(InvalidState)
   }
@@ -583,11 +599,7 @@ pub fn PublicationOutputExport::replay(
     @execution.completed_relation_export_content(receipt),
   )
   @execution.replay_completed_relation_export(
-    self.stream,
-    receipt,
-    self.replay_values,
-    self.replay_wire,
-    self.max_batch_bytes,
+    stream, receipt, values, wire, max_batch_bytes,
   )
   .map(stream => {
     origin: Completed(stream, expected, workspace_slots),

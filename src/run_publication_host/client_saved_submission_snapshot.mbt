@@ -286,6 +286,7 @@ fn[Plan, E] read_decoded_client_saved_submission_row(
   expected_reference~ : ClientSubmissionReferenceRecord? = None,
   fund_task_read~ : ((Int64) -> Result[Unit, E])? = None,
   read_task_slots~ : ((String, Int32) -> Result[ClientJournalPhysicalRow?, E])? = None,
+  internally_accepted~ : (ClientJournalPhysicalRow, ClientRunJournalInspection)? = None,
 ) -> Result[ClientSavedSubmissionSnapshot, E] {
   if row.revision < 0L ||
     row.key != client_submission_reference_record_request_id(record.reference) {
@@ -297,7 +298,11 @@ fn[Plan, E] read_decoded_client_saved_submission_row(
     return Err(custody_lost)
   }
   let (run, inspection) = match record.run_admission {
-    None => (None, None)
+    None =>
+      match internally_accepted {
+        Some((retained, selected)) => (Some(retained), Some(selected))
+        None => (None, None)
+      }
     Some(admission) => {
       let key = client_request_scope_cid(admission.0)
       let retained = match read("client_runs", key) {

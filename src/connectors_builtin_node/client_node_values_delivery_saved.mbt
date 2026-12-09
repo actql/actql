@@ -210,7 +210,7 @@ fn bind_node_saved_result_journal(
         return Err(SavedResultOriginalMismatch)
       }
       let physical = client_bind_node_publication_read(
-        node_publication_journal_loan(rows),
+        rows.record_reader(),
         fund_body,
         None,
       )

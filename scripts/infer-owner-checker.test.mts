@@ -478,9 +478,10 @@ async function originalSdkStoreConnection(t: TestContext, journalAck: boolean, l
         fetch(...args) {
           if (journalAck) {
             const entry = continuation!.entry(0);
-            assert.equal(entry.state, 'EnteredUnknown', 'durable Entry precedes transport');
-            assert.equal(checkpoints!.journal.readModelCalls(continuation!.inventory)
-              .slots[0].state, 'EnteredUnknown');
+            assert.ok(entry, 'a physical send has an issued Entry');
+            const slot = checkpoints!.journal.readModelCalls(continuation!.inventory).slots[0];
+            assert.equal(slot.state, 'EnteredUnknown', 'durable Entry precedes transport');
+            assert.equal(slot.attempts[0]?.attemptCid, entry.attemptCid);
           }
           fetches++;
           return fetch(...args);
@@ -657,6 +658,7 @@ async function originalSdkStoreConnection(t: TestContext, journalAck: boolean, l
   assert.deepEqual(saved!.bytes, Buffer.from(wire));
   if (journalAck) {
     const entry = continuation!.entry(0);
+    assert.ok(entry);
     if (loseCommitResponse) {
       await assert.rejects(captureOwner!.persistSettlement(settled!.settlement, entry),
         /FixtureSettlementCommitResponseLost/u);

@@ -1376,8 +1376,10 @@ function retainedHostPreparationFixture({reuse = false, failPrepare = false, cle
       calls.push('same-original-constructor'); return originalBinding;
     }},
     clientOperationError: code => Object.assign(new Error(code), {code})};
-  const source = ['prepareEffectInferSelection', 'restoreEffectManagedPreparation']
-    .map(name => 'const ' + retainedRequestSourceMember('./embedded-local.mjs', name, 'VariableDeclarator') + ';').join('');
+  const host = './embedded-local.mjs';
+  const source = retainedRequestSourceMember(host, 'withRetainedEffectPreparation', 'FunctionDeclaration') +
+    ['prepareEffectInferSelection', 'restoreEffectManagedPreparation']
+      .map(name => 'const ' + retainedRequestSourceMember(host, name, 'VariableDeclarator') + ';').join('');
   const restore = new Function(...Object.keys(ports), source + 'return restoreEffectManagedPreparation;')(...Object.values(ports));
   return {restore: () => restore(ref), calls, managed, originalBinding};
 }
@@ -1413,11 +1415,11 @@ function ordinaryEffectDefinitionFixture({target = false, stop = false, submitte
   const prepared = {}, identity = {}, compilation = {}, allowed = {}, definition = {}, targetOriginal = {};
   const calls = [], runDefinition = {identity: 'original-definition'}, wire = 'original-full-materials';
   const reserveOriginal = () => assert.fail('Only the original converter owns reservation');
+  const unused = () => assert.fail('Definition acceptance must not dispatch physical work');
   const moon = {
     clientProgramIssueAllowedEffectRun(c) {assert.strictEqual(c, compilation); return ok(allowed);},
     clientProgramIssueEffectRunDefinition(a) {assert.strictEqual(a, allowed); return ok(definition);},
     clientProgramEffectRunStartCurrent(a, d) {assert.strictEqual(a, allowed); assert.strictEqual(d, definition); return true;},
-    strategyPublicationContractJson: d => {assert.strictEqual(d, definition); return 'original-definition-wire';},
     clientProgramEffectCompilationResultNames: c => {assert.strictEqual(c, compilation); return ['answer'];},
     clientProgramAllowedEffectRunPrepared: a => {assert.strictEqual(a, allowed); return 'prepared-evidence';},
     clientProgramAllowedEffectRunAuthorization: a => {assert.strictEqual(a, allowed); return 'authorization-evidence';},
@@ -1428,8 +1430,8 @@ function ordinaryEffectDefinitionFixture({target = false, stop = false, submitte
     policy: {createdAt: 'original-time', expiresAt: 'original-expiry'}, namespaceId: 'original-scope',
     randomUUID: () => 'original-run', now: () => 'current-time', expired: () => new Error('expired'),
     compiled: () => compilation, contentPolicies: new WeakMap(), resultPolicyOriginalFor: undefined,
-    inferPlanFor: undefined, control: {admit(kind, original) {
-      assert.equal(kind, 'run_definition'); assert.equal(original, 'original-definition-wire'); return runDefinition;
+    inferPlanFor: undefined, control: {admit: unused, originalCheckedClientEffectPublication(a, d) {
+      assert.strictEqual(a, allowed); assert.strictEqual(d, definition); return {runDefinition};
     }}, updateTargetOriginals: {captureRun(facts, reserve) {
       assert.strictEqual(reserve, reserveOriginal);
       assert.strictEqual(facts.prepared, prepared); assert.strictEqual(facts.allowed, allowed);
@@ -1446,7 +1448,6 @@ function ordinaryEffectDefinitionFixture({target = false, stop = false, submitte
       assert.strictEqual(facts.prepared, prepared); assert.strictEqual(facts.compilation, compilation);
       assert.strictEqual(facts.identity, identity); calls.push('same-parent-constructor');
     }};
-  const unused = () => assert.fail('Definition acceptance must not dispatch physical work');
   Object.assign(moon, {
     clientProgramEffectCompilationIssueCode: () => undefined,
     clientProgramCompileLocalEffects(value) {assert.strictEqual(value, prepared);return ok(compilation);},
@@ -1852,6 +1853,7 @@ test('ordinary material inverse receives the same installed text-time and calend
   })(parse(source,{ecmaVersion:'latest',sourceType:'module'}));
   assert.equal(calls.length,1);
   const expression=source.slice(calls[0].arguments[0].start,calls[0].arguments[0].end);
+  const features=retainedRequestSourceMember('./embedded-local.mjs','installedEffectFeatures','VariableDeclarator');
   for(const textTimeEnabled of [false,true])for(const calendarArtifact of [undefined,{}]){
     const prepared={},compilation={},allowed={},definition={},identity={},materials={},seen=[];
     const moon={
@@ -1866,7 +1868,7 @@ test('ordinary material inverse receives the same installed text-time and calend
       seen.push(features);return materials;
     }};
     const ports={moon,control:{},installedEffect:{},localContractLimits:{},textTimeEnabled,calendarArtifact,preparation};
-    const options=new Function(...Object.keys(ports),'return ('+expression+');')(...Object.values(ports));
+    const options=new Function(...Object.keys(ports),'const '+features+';return ('+expression+');')(...Object.values(ports));
     const owner=installUpdateTargetOriginals(options);
     assert.strictEqual(owner.restoreEffectMaterials('same-wire',{identity:'same-run'},identity,compilation,prepared).materials,materials);
     assert.deepEqual(seen,[[textTimeEnabled,true,true,true,true,calendarArtifact!==undefined,false]]);

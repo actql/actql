@@ -27,6 +27,7 @@ import {types as utilTypes} from 'node:util';
 import {errorMonitor} from 'node:events';
 import {connect, RequestHeld, explainRequestLookup, explainSubmission, explainRequestCancellation,
   getSubmissionOutcome, getSubmissionAttempt} from '../../packages/sdk/index.mjs';
+import {signedAnswer} from '../../packages/sdk/checkpoints.mjs';
 import {openInstalledRemoteHttpHost} from './embedded-local.mjs';
 import {createInstalledEffectSite} from './installed-effect-site.mjs';
 import {openEffectLedger} from './effect-ledger.mjs';
@@ -1014,6 +1015,55 @@ const protectedHost = (outcome, extra = {}) => ({
   ...(outcome === undefined ? {} :
     {accountConfiguration: runAcceptanceConfiguration(outcome)}),
   reviewers, reviewReaders: ['reader-principal'], hostKey, ...extra,
+});
+
+test('the installed Journal lists Checkpoints for registered reviewers without granting Run access', async t => {
+  const host = await remoteHost(t, protectedHost('allow'));
+  const client = await host.as('owner-token');
+  assert.ok(client.newSubmission({nonce: 'owner'}));
+  assert.deepEqual((await client.checkpoints()).items, []);
+  for (const token of ['reader-token', 'reviewer-token']) {
+    const reviewer = await host.as(token);
+    assert.deepEqual((await reviewer.checkpoints()).items, []);
+    assert.throws(() => reviewer.newSubmission({nonce: token}), {code: 'SubmissionEpochUnavailable'});
+    await assert.rejects(reviewer.lookupRequest('owner-request'), {code: 'ClientConnectionDenied'});
+    await reviewer.close();
+  }
+  await assert.rejects(host.as('stranger-token'), {code: 'ClientConnectionDenied'});
+  assert.equal(host.dispatches(), 0);
+  await client.close();
+});
+
+test('HTTPS review and answers require the original Checkpoint and their own roles', async t => {
+  const host = await remoteHost(t, protectedHost('allow'));
+  const reviewer = await host.as('reviewer-token');
+  const reader = await host.as('reader-token');
+  const sampleTime = Date.now();
+  const asCid = digit => 'sha256:' + digit.repeat(64);
+  const summary = {checkpointId: 'missing-effect-commit', checkpointCid: asCid('1'),
+    kind: 'effect_set', phase: 'commit', subject: {
+      kind: 'run_unit', runId: 'missing-run', runDefinitionCid: asCid('2'),
+    }, requiredArtifact: {type: 'effect_set_preview', cid: asCid('3')},
+    reviewProjectionCid: asCid('4'), requirements: ['effect_scope_approved'],
+    humanSummary: 'No matching original', createdAt: new Date(sampleTime - 1000).toISOString(),
+    expiresAt: new Date(sampleTime + 60000).toISOString()};
+  const signing = {...signer, authorityScopeCid: reviewer.profile.scopeRef};
+  const decidedAt = new Date(sampleTime).toISOString();
+  const signed = await signedAnswer(summary, 'rejected', signing, decidedAt);
+  await assert.rejects(reviewer.reviewCheckpoint(summary), {code: 'CheckpointReviewDenied'});
+  await assert.rejects(reader.reviewCheckpoint(summary), {code: 'CheckpointReviewDenied'});
+  await assert.rejects(reader.resolveCheckpoints([signed]), {code: 'CheckpointAnswerDenied'});
+  assert.deepEqual((await reviewer.resolveCheckpoints([signed])).results, [{
+    checkpointCid: summary.checkpointCid, status: 'invalid', reason: 'CheckpointNotFound',
+  }]);
+  const wrongActor = await signedAnswer(summary, 'rejected', {...signing, reviewerId: 'foreign'}, decidedAt);
+  assert.deepEqual((await reviewer.resolveCheckpoints([wrongActor])).results, [{
+    checkpointCid: summary.checkpointCid, status: 'invalid', reason: 'CheckpointNotFound',
+  }]);
+  assert.deepEqual((await reviewer.checkpoints()).items, []);
+  assert.equal(host.dispatches(), 0);
+  await reviewer.close();
+  await reader.close();
 });
 
 // A bounded wait for a Host-driven outcome (lease retries and restarts take

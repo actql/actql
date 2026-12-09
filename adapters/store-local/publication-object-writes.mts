@@ -19,6 +19,7 @@ type PhysicalOriginal = Readonly<{cid: string; byte_count: number; device: strin
 type StoreWriteState = {
   readonly storedBytes: number;
   readonly objectCount: number;
+  otherUsage?(): Readonly<{bytes: bigint; objects: bigint}>;
   reservedBytes: number;
   reservedObjects: number;
   materialRetentionBusy: Promise<unknown>;
@@ -53,11 +54,15 @@ export function createPublicationObjectWrites(
     if (!quantity(maxBytes) || maxBytes > configuration.maxObjectBytes) {
       fail('PublicationObjectLimit');
     }
-    if (storeState.objectCount + storeState.reservedObjects >= configuration.maxObjects) {
+    const other = storeState.otherUsage?.();
+    const objects = storeState.objectCount + storeState.reservedObjects;
+    const bytes = storeState.storedBytes + storeState.reservedBytes + maxBytes;
+    if (objects >= configuration.maxObjects ||
+        other !== undefined && other.objects >= BigInt(configuration.maxObjects - objects)) {
       fail('PublicationStoreObjectLimit');
     }
-    if (storeState.storedBytes + storeState.reservedBytes + maxBytes >
-        configuration.capacityBytes) {
+    if (bytes > configuration.capacityBytes ||
+        other !== undefined && other.bytes > BigInt(configuration.capacityBytes - bytes)) {
       fail('PublicationStoreCapacity');
     }
     storeState.reservedBytes += maxBytes;

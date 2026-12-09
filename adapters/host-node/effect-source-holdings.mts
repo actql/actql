@@ -1,6 +1,8 @@
 import {createHash} from 'node:crypto';
 import type {issueCompletedEffectfulComputationEvidence} from '../host-common/completed-run-publication.mjs';
 import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
+import type {EffectSourceRetention} from './effect-source-payload.mjs';
+import type {EffectSourceExportLoan} from './effect-source-stream.mjs';
 
 type Awaitable<Value> = Value | PromiseLike<Value>;
 type Capture = Parameters<typeof issueCompletedEffectfulComputationEvidence>[0];
@@ -17,12 +19,14 @@ type Store = Pick<Capture['store'], 'storeAuthorityCid' | 'commitPhysicalHolding
   sharePhysicalHolding?(from: string, record: Record): Awaitable<unknown>;
 }>;
 type SetStore = Store & Pick<Capture['store'], 'retainEffectCaptureCustody'>;
+type SetStorage = Pick<SetStore, 'storeAuthorityCid'> & Partial<Omit<SetStore, 'storeAuthorityCid'>>;
 type ReadStore = Pick<Awaited<ReturnType<typeof openLocalPublicationStore>>, 'consumePhysicalHolding'>;
 type RecoveredStore = ReadStore & Pick<Capture['store'], 'storeAuthorityCid' | 'inspectPhysicalHolding'>;
 type Payload = Readonly<{
   summary: Readonly<{artifact?: Contract; logicalCid: string; rowCount: number}>;
   schema?: Holding['schema'];
-  localResultDefinition: Wire; localInvocation: Wire; localResultArtifact: Wire; localManifest: Wire;
+  localResultDefinition: Wire; localInvocation: Wire; localManifest: Wire;
+  localResultArtifact: Parameters<EffectSourceRetention>[0]['artifact'];
   physical: Physical; prepared: Prepared;
 }>;
 type SourceSet = Readonly<{
@@ -32,6 +36,7 @@ type SourceSet = Readonly<{
 type PayloadOwner = Readonly<{
   store: unknown; checkedOwner: unknown; inputs: unknown; localInvocationToken: unknown;
   tableInput: boolean; contractLimits: Limits;
+  borrowed?: Readonly<{loan: EffectSourceExportLoan; retain: EffectSourceRetention; maxBytes: number}>;
 }>;
 type SetOwner = Readonly<{store: unknown; control: unknown; runDefinition: Contract; contractLimits: Limits}>;
 type CustodyPorts = Readonly<{
@@ -62,7 +67,7 @@ type HoldingOptions = Readonly<{
   memberIndex: number; resultArtifact?: Wire; shareFromHoldingCid?: string;
 }>;
 type HoldingsOptions = Readonly<{
-  sources: SourceSet; store: SetStore; control: SetControl; preview: Preview;
+  sources: SourceSet; store: SetStorage; control: SetControl; preview: Preview;
   invocation: Contract; resultArtifacts?: readonly Wire[];
 }>;
 type LiveRead = Readonly<{
@@ -142,10 +147,9 @@ export function createPinnedEffectSourceHoldings({
   // Admission creates no physical holding and performs no Store I/O.
   function admitPinnedEffectSourceHolding({
     payload, store, control, preview, memberIndex, invocation, resultArtifact,
-  }: HoldingOptions) {
+  }: Omit<HoldingOptions, 'store'> & Readonly<{store: Pick<Store, 'storeAuthorityCid'>}>) {
     const owner = preparedEffectSourceOwners.get(payload);
     if (owner?.store !== store ||
-        typeof store?.commitPhysicalHolding !== 'function' ||
         typeof control?.admitCapturedEffectSourceArtifact !== 'function' ||
         typeof control?.capturedEffectSourceHoldingCid !== 'function' ||
         typeof control?.localEffectSourceMatches !== 'function' ||
@@ -187,7 +191,11 @@ export function createPinnedEffectSourceHoldings({
       localEvidence,
       holdingCid, record});
     pinnedEffectSourceHoldings.set(holding, Object.freeze({payload, store, control}));
-    return holding;
+    const borrowed = owner.borrowed;
+    return {holding, retain: borrowed === undefined ? undefined :
+      (shareFromHoldingCid?: string) => borrowed.retain({source, artifact: payload.localResultArtifact,
+        inputs: owner.inputs, memberIndex, loan: borrowed.loan, maxBytes: borrowed.maxBytes,
+        ...(shareFromHoldingCid === undefined ? {} : {shareFromHoldingCid})})};
   }
 
   // Read only the exact source occurrence admitted and durably retained above.
@@ -215,9 +223,11 @@ export function createPinnedEffectSourceHoldings({
    * retry or explicit cleanup; it never authorizes another Compute attempt.
    */
   async function commitPinnedEffectSourceHolding(options: HoldingOptions) {
-    const holding = admitPinnedEffectSourceHolding(options);
+    const {holding, retain} = admitPinnedEffectSourceHolding(options);
     const {store, payload, shareFromHoldingCid} = options;
-    if (shareFromHoldingCid === undefined) {
+    if (retain !== undefined) {
+      await retain(shareFromHoldingCid);
+    } else if (shareFromHoldingCid === undefined) {
       await store.commitPhysicalHolding(holding.record, [payload.prepared]);
     } else {
       if (typeof store.sharePhysicalHolding !== 'function' ||
@@ -238,14 +248,10 @@ export function createPinnedEffectSourceHoldings({
   }: HoldingsOptions) {
     const owner = preparedEffectSourceSets.get(sources);
     if (owner?.store !== store || owner?.control !== control ||
-        typeof store?.commitPhysicalHolding !== 'function' ||
-        typeof store?.sharePhysicalHolding !== 'function' ||
         typeof control?.capturedEffectSourceRecoveryInventoryValid !==
           'function') {
       throw new TypeError('InvalidEffectSourceSetOwner');
     }
-    const commit = store.commitPhysicalHolding.bind(store);
-    const share = store.sharePhysicalHolding.bind(store);
     const memberPayloads = new Set(sources.members.map(member => member.payload));
     if (sources.payloads.some(payload => !memberPayloads.has(payload)) &&
         !adoptedEffectSourceDependencies.has(sources)) {
@@ -259,12 +265,19 @@ export function createPinnedEffectSourceHoldings({
       throw new TypeError('IncompleteEffectSourceResults');
     }
     const entries = sources.members.map(({memberIndex, payload}) => {
-      const holding = admitPinnedEffectSourceHolding({payload, store, control,
+      const {holding, retain} = admitPinnedEffectSourceHolding({payload, store, control,
         preview, memberIndex, invocation, resultArtifact: resultArtifacts?.[memberIndex]});
       const first = firstByPayload.get(payload);
       if (first === undefined) firstByPayload.set(payload, holding.holdingCid);
-      return Object.freeze({holding, payload, first});
+      return Object.freeze({holding, payload, first, retain});
     });
+    const borrowed = entries[0]?.retain !== undefined;
+    if (entries.some(entry => (entry.retain !== undefined) !== borrowed) ||
+        (!borrowed && (typeof store.commitPhysicalHolding !== 'function' ||
+          typeof store.sharePhysicalHolding !== 'function' ||
+          typeof store.retainEffectCaptureCustody !== 'function'))) {
+      throw new TypeError('InvalidEffectSourceSetOwner');
+    }
     const holdings = Object.freeze(entries.map(entry => entry.holding));
     const inventory = holdings.map(({memberIndex, artifact}) => ({memberIndex, artifact,
       ...(resultArtifacts === undefined ? {} : {result: resultArtifacts[memberIndex]})}));
@@ -281,13 +294,15 @@ export function createPinnedEffectSourceHoldings({
       commit() {
         if (flight !== undefined) return flight;
         flight = (async () => {
-          await store.retainEffectCaptureCustody(owner.runDefinition,
+          if (!borrowed) await store.retainEffectCaptureCustody!(owner.runDefinition,
             holdings.map(holding => holding.record));
-          for (const {holding, payload, first} of entries) {
-            if (first === undefined) {
-              await commit(holding.record, [payload.prepared]);
+          for (const {holding, payload, first, retain} of entries) {
+            if (retain !== undefined) {
+              await retain(first);
+            } else if (first === undefined) {
+              await store.commitPhysicalHolding!(holding.record, [payload.prepared]);
             } else {
-              await share(first, holding.record);
+              await store.sharePhysicalHolding!(first, holding.record);
             }
           }
           return holdings;

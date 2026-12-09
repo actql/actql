@@ -229,7 +229,7 @@ pub fn client_run_state_storage_update_plan(
     (Some(change), None) | (None, Some(change)) => [change]
     (None, None) => []
   }
-  { guards, mutations, }
+  { guards, mutations, exact_replacement: None, }
 }
 
 ///|

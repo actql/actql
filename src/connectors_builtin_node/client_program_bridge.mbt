@@ -7103,6 +7103,18 @@ pub fn client_program_effect_input_export_schema_cid(
 }
 
 ///|
+/// Physical byte identity from the same completed relation export receipt.
+#export_name("clientProgramEffectInputExportExtent")
+pub fn client_program_effect_input_export_extent(
+  receipt : @execution.CompletedRelationExportReceipt,
+) -> (String, Int32) {
+  let (cid, bytes, _, _) = @execution.output_stream_identity(
+    @execution.completed_relation_export_content(receipt),
+  )
+  (cid, bytes)
+}
+
+///|
 #export_name("clientProgramEffectInputExportRowCount")
 pub fn client_program_effect_input_export_row_count(
   receipt : @execution.CompletedRelationExportReceipt,
@@ -10976,11 +10988,12 @@ pub fn client_program_select_effect_profile(
 }
 
 ///|
-#export_name("clientCheckNodeSubmissionJournalCapacity")
-pub fn client_check_node_submission_journal_capacity(
-  prepared : @publication_host.PreparedClientProgram,
+fn check_node_submission_journal_capacity(
   reference_wire : String,
-  intent : @publication_host.ClientSubmittedIntent,
+  measure : (@publication_host.ClientSubmissionReferenceRecord) -> Result[
+    Unit,
+    @publication_host.ClientJournalEncodingIssue,
+  ],
 ) -> String? {
   guard @publication_host.admit_client_submission_reference_record(
       reference_wire,
@@ -10988,15 +11001,43 @@ pub fn client_check_node_submission_journal_capacity(
     is Ok(reference) else {
     return Some("invalid")
   }
-  match
+  match measure(reference) {
+    Ok(_) => None
+    Err(@publication_host.CapacityExceeded) => Some("capacity")
+    Err(_) => Some("invalid")
+  }
+}
+
+///|
+#export_name("clientCheckNodeSubmissionJournalCapacity")
+pub fn client_check_node_submission_journal_capacity(
+  prepared : @publication_host.PreparedClientProgram,
+  reference_wire : String,
+  intent : @publication_host.ClientSubmittedIntent,
+) -> String? {
+  check_node_submission_journal_capacity(reference_wire, reference => {
     @publication_host.check_client_submission_journal_capacity(
       prepared,
       reference,
       intent,
       node_status=true,
-    ) {
-    Ok(_) => None
-    Err(@publication_host.CapacityExceeded) => Some("capacity")
-    Err(_) => Some("invalid")
-  }
+    )
+  })
+}
+
+///|
+#export_name("clientCheckNodeEffectSubmissionJournalCapacity")
+pub fn client_check_node_effect_submission_journal_capacity(
+  prepared : @publication_host.PreparedClientEffectComputation,
+  reference_wire : String,
+  intent : @publication_host.ClientSubmittedIntent,
+) -> String? {
+  check_node_submission_journal_capacity(reference_wire, reference => {
+    @publication_host.check_client_effect_submission_journal_capacity(
+      prepared,
+      reference,
+      intent,
+      node_status=true,
+    )
+  })
 }

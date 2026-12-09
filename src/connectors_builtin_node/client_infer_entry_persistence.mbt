@@ -22,372 +22,543 @@ pub fn client_program_begin_infer_call_entry_persistence(
 }
 
 ///|
-/// The same original Entry can enter from immediate dispatch or an admitted
-/// resume. The Node Store supplies the already selected Run row in its Write.
-#export_name("clientProgramPrepareInferEntryJournalWrite")
-pub fn client_program_prepare_infer_entry_journal_write(
-  entry : @model.ModelCallEntry,
-  prepared : @model.ModelPreparedCallSet,
+pub(all) struct ClientNodeModelJournalRun {
+  compiled : @publication_host.ClientCompiledRun
+  request : @publication_host.ClientRequestIdentity
+  definition : @publication.PublicationContract
+  current : () -> Bool
+  fund_body : (Int64) -> Bool
+  fund_run : ClientNodeJournalDecodeFunding
+  max_scope_bytes : Int64
+  max_reservations : Int64
+}
+
+///|
+#export_name("clientNodeModelJournalOriginal")
+pub fn client_node_model_journal_original(
+  first : @publication_host.ClientLocalNodeValuesFirstWrite,
+) -> @publication_host.ClientLocalNodeModelJournalOriginal? {
+  @publication_host.client_model_journal_original(first)
+}
+
+///|
+#export_name("clientNodeEffectModelJournalOriginal")
+pub fn client_node_effect_model_journal_original(
+  claim : ClientNodeValuesPhysicalClaim,
   compiled : @publication_host.ClientCompiledRun,
-  request : @publication_host.ClientRequestIdentity,
-  definition : @publication.PublicationContract,
-  read : ClientNodeSubmissionPhysicalRead,
-  absent : (String, String) -> Bool,
-  fund_run : ClientNodeJournalDecodeFunding,
-  fund_entry : (Int32) -> Bool,
+) -> @publication_host.ClientLocalNodeModelJournalOriginal? {
+  claim.step.effect_model_journal_original(compiled)
+}
+
+///|
+type NodeModelCapacity = @model.ModelCallEntryJournalCapacity
+
+///|
+type NodeModelQuota = @publication_host.ClientJournalPhysicalKey
+
+///|
+type NodeModelCapacityPlan = ((Int64, Int64)?, (Int64, Int64, Int64), Int64) -> Result[
+  NodeModelCapacity,
+  @model.ModelCallEntryJournalIssue,
+]
+
+///|
+type NodeModelChange[Plan] = (
+  Plan,
+  FixedArray[@publication_host.ClientJournalPhysicalExactRow],
+  FixedArray[@publication_host.ClientJournalPhysicalMutation],
+  NodeModelQuota,
+  NodeModelCapacityPlan,
+)
+
+///|
+type NodeModelStaged[Plan] = (
+  Plan,
+  FixedArray[@publication_host.ClientJournalPhysicalMutation],
+  NodeModelQuota,
+  NodePublicationReservation,
+)
+
+///|
+type NodeModelJournalWrite[Plan] = (
+  () -> Result[Plan, @node_journal.HostError],
+  () -> Result[Bool, @node_journal.HostError],
+)
+
+///|
+fn node_model_entry_unavailable() -> @node_journal.HostError {
+  node_publication_coded_error("ModelCallEntryJournalOriginalUnavailable")
+}
+
+///|
+fn ClientNodeModelJournalRun::require_current(self : Self) -> Unit {
+  if !(self.current)() {
+    @node_journal.abort_write(node_model_entry_unavailable())
+  }
+}
+
+///|
+fn ClientNodeModelJournalRun::read_row(
+  self : Self,
+  reader : @node_sqlite.SqliteRecordLoan,
+  key : NodeModelQuota,
+  maximum : Int64,
 ) -> Result[
-  @model.ModelCallEntryJournalWrite?,
+  @publication_host.ClientJournalPhysicalRow?,
   @model.ModelCallEntryJournalIssue,
 ] {
-  guard client_node_submission_read_point(
-      read,
-      "client_runs",
-      @publication_host.client_request_scope_cid(request),
-      @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
-    )
-    is Ok(Some(run)) else {
+  client_bind_node_publication_read(reader, self.fund_body, None)
+  .point(key.namespace_name, key.key, maximum)
+  .map_err(_ => @model.ForeignOriginal)
+}
+
+///|
+fn observe_node_model_scope(
+  rows : @node_journal.ReadRows,
+  key : NodeModelQuota,
+) -> NodePublicationReservation? {
+  node_read_publication_reservation(rows, key.namespace_name, key.key, None, (
+    bytes,
+    objects,
+  ) => Some({ bytes, objects, }))
+}
+
+///|
+/// The Model plan determines the debit. Apply it to the same capacity rows
+/// used by Content and Result with the original record in this SQLite Write.
+fn stage_node_model_capacity(
+  rows : @node_journal.WriteRows,
+  key : NodeModelQuota,
+  select : NodeModelCapacityPlan,
+) -> Result[NodePublicationReservation, @model.ModelCallEntryJournalIssue] {
+  let { namespace_name, key: record_key, } = key
+  let prior = observe_node_model_scope(delivery_read_loan(rows), key)
+  guard read_node_journal_capacity(rows, namespace_name) is Some(usage) &&
+    !usage.records_present &&
+    !usage.payload_bytes_present else {
     return Err(@model.ForeignOriginal)
   }
-  @model.prepare_model_call_entry_journal_write(
-    entry,
-    prepared,
-    compiled,
-    request,
-    definition,
-    run,
-    stage => client_fund_node_run_journal_decode(stage, fund_run),
-    point => absent(point.namespace_name, point.key),
-    fund_entry,
-  )
+  let before = usage.in_namespace.unwrap_or({
+    bytes: 0L,
+    objects: 0L,
+    count: 0L,
+  })
+  select(
+    prior.map(value => (value.bytes, value.objects)),
+    (before.count, before.bytes, before.objects),
+    usage.total,
+  ).map(after => {
+    let (bytes, objects) = after.scope
+    match prior {
+      None =>
+        insert_node_delivery_reservation(
+          rows, namespace_name, record_key, bytes, objects,
+        )
+      Some(value) =>
+        replace_node_journal_reservation(
+          rows,
+          namespace_name,
+          record_key,
+          value.bytes,
+          value.objects,
+          bytes,
+          objects,
+        )
+    }
+    let (count, used_bytes, used_objects) = after.namespace_totals
+    if usage.in_namespace is None {
+      insert_node_delivery_namespace_usage(
+        rows, namespace_name, used_bytes, used_objects, count,
+      )
+    } else {
+      advance_node_delivery_namespace_usage(
+        rows,
+        namespace_name,
+        before.bytes,
+        before.objects,
+        before.count,
+        used_bytes,
+        used_objects,
+        count,
+      )
+    }
+    if usage.total != after.store_reservations {
+      advance_node_delivery_total(rows, usage.total, after.store_reservations)
+    }
+    { bytes, objects, }
+  })
 }
 
 ///|
-fn client_program_model_journal_capacity(
-  exists : Bool,
-  words : Array[Double],
-  select : ((Int64, Int64)?, (Int64, Int64, Int64), Int64) -> Result[
-    @model.ModelCallEntryJournalCapacity,
+/// A lost reply keeps the same attempt and its exact staged Plan for recovery.
+fn[Plan] bind_node_model_journal_write(
+  journal : @node_journal.Journal,
+  run : ClientNodeModelJournalRun,
+  prepare : (@node_journal.WriteRows, @node_sqlite.SqliteRecordLoan) -> Result[
+    NodeModelChange[Plan],
     @model.ModelCallEntryJournalIssue,
   ],
-) -> Array[Double] {
-  guard words.length() == 12 &&
-    client_node_submission_nonnegative_word64(words[0], words[1]) is Some(bytes) &&
-    client_node_submission_nonnegative_word64(words[2], words[3])
-    is Some(objects) &&
-    client_node_submission_nonnegative_word64(words[4], words[5])
-    is Some(namespace_count) &&
-    client_node_submission_nonnegative_word64(words[6], words[7])
-    is Some(namespace_bytes) &&
-    client_node_submission_nonnegative_word64(words[8], words[9])
-    is Some(namespace_objects) &&
-    client_node_submission_nonnegative_word64(words[10], words[11])
-    is Some(store_count) &&
-    (exists || (bytes == 0L && objects == 0L)) else {
-    return []
+  confirm : (
+    @node_journal.ReadRows,
+    Plan,
+    FixedArray[@publication_host.ClientJournalPhysicalMutation],
+  ) -> Bool,
+) -> (
+  () -> Result[Plan, @node_journal.HostError],
+  () -> Result[Plan?, @node_journal.HostError],
+) {
+  let mut entered = false
+  let mut staged : NodeModelStaged[Plan]? = None
+  let mut unknown : @node_journal.HostError? = None
+  fn observe(rows : @node_journal.ReadRows, original : NodeModelStaged[Plan]) {
+    run.require_current()
+    let (selected, changes, quota, expected) = original
+    confirm(rows, selected, changes) &&
+    observe_node_model_scope(rows, quota) is Some(actual) &&
+    actual.bytes == expected.bytes &&
+    actual.objects == expected.objects
   }
-  let previous = if exists { Some((bytes, objects)) } else { None }
-  guard select(
-      previous,
-      (namespace_count, namespace_bytes, namespace_objects),
-      store_count,
+  let save = () => {
+    guard !entered else { return Err(node_model_entry_unavailable()) }
+    entered = true
+    let result = journal.drive_write(
+      (rows, stage) => {
+        run.require_current()
+        guard prepare(rows, rows.record_reader())
+          is Ok((selected, guards, changes, key, capacity)) &&
+          stage_node_model_capacity(rows, key, capacity) is Ok(reserved) else {
+          @node_journal.abort_write(node_model_entry_unavailable())
+          return
+        }
+        stage({ guards, mutations: changes, exact_replacement: None, })
+        staged = Some((selected, changes, key, reserved))
+      },
+      () => (),
+      failure => JournalFailed(failure),
     )
-    is Ok(successor) else {
-    return []
+    match result {
+      Committed(_) => {
+        guard staged is Some(original) else {
+          return Err(node_model_entry_unavailable())
+        }
+        match journal.read((rows, _) => observe(rows, original)) {
+          Ok(true) => Ok(original.0)
+          Ok(false) => Err(node_model_entry_unavailable())
+          Err(cause) => Err(cause)
+        }
+      }
+      OutcomeUnknown(Some(attempt), Some(cause)) => {
+        unknown = Some(attempt)
+        Err(cause)
+      }
+      Conflict(cause)
+      | DefinitelyNotCommitted(cause)
+      | Unavailable(cause)
+      | OutcomeUnknown(_, Some(cause)) => Err(cause)
+      OutcomeUnknown(_, None) => Err(node_model_entry_unavailable())
+    }
   }
-  client_node_delivery_words([
-    successor.scope.0,
-    successor.scope.1,
-    successor.namespace_totals.0,
-    successor.namespace_totals.1,
-    successor.namespace_totals.2,
-    successor.store_reservations,
-  ])
+  let recover = () => {
+    guard unknown is Some(attempt) && staged is Some(original) else {
+      return Ok(None)
+    }
+    // Keep the original physical uncertainty if the exact Read is refused.
+    match journal.recover(attempt, rows => observe(rows, original)) {
+      Ok(true) => {
+        unknown = None
+        Ok(Some(original.0))
+      }
+      Ok(false) | Err(_) => Err(attempt)
+    }
+  }
+  (save, recover)
 }
 
 ///|
-pub fn client_program_visit_infer_entry_journal_write(
-  selected : @model.ModelCallEntryJournalWrite,
-  maximum_words : Array[Double],
-  guard_run : (String, String, Double, Double, Bytes) -> Bool,
-  reserve : (String, String, (Bool, Array[Double]) -> Array[Double]) -> Bool,
-  mutation : (String, String, Bool, Double, Double, Bytes) -> Bool,
-) -> Bool {
-  let (run, write) = @model.model_call_entry_journal_write_rows(selected)
-  let scope = @model.model_call_entry_journal_capacity_target(selected)
-  client_program_visit_infer_model_journal_write(
-    [run],
-    write,
-    scope,
-    maximum_words,
-    guard_run,
-    reserve,
-    mutation,
-    (previous, totals, count, max_scope, max_reservations) => {
-      @model.model_call_entry_journal_capacity_successor(
-        selected, previous, totals, count, max_scope, max_reservations,
+#export_name("clientBindNodeModelEntryWrite")
+pub fn client_bind_node_model_entry_write(
+  journal : @node_journal.Journal,
+  run : ClientNodeModelJournalRun,
+  entry : @model.ModelCallEntry,
+  prepared : @model.ModelPreparedCallSet,
+  fund_entry : (Int32) -> Bool,
+) -> NodeModelJournalWrite[@model.ModelCallEntryJournalWrite] {
+  let run_key : NodeModelQuota = {
+    namespace_name: "client_runs",
+    key: @publication_host.client_request_scope_cid(run.request),
+  }
+  let (save, recover) = bind_node_model_journal_write(
+    journal,
+    run,
+    (_, reader) => {
+      guard run.read_row(
+          reader,
+          run_key,
+          @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
+        )
+        is Ok(Some(original)) &&
+        @model.prepare_model_call_entry_journal_write(
+          entry,
+          prepared,
+          run.compiled,
+          run.request,
+          run.definition,
+          original,
+          value => client_fund_node_run_journal_decode(value, run.fund_run),
+          point => reader.matches(point.namespace_name, point.key, None),
+          fund_entry,
+        )
+        is Ok(Some(selected)) else {
+        return Err(@model.ForeignOriginal)
+      }
+      let (before, change, ordinal) = @model.model_call_entry_journal_write_rows(
+        selected,
+      )
+      Ok(
+        (
+          selected,
+          [before],
+          [change, ordinal],
+          @model.model_call_entry_journal_capacity_target(selected),
+          (prior, totals, count) => {
+            @model.model_call_entry_journal_capacity_successor(
+              selected,
+              prior,
+              totals,
+              count,
+              run.max_scope_bytes,
+              run.max_reservations,
+            )
+          },
+        ),
+      )
+    },
+    (rows, selected, changes) => {
+      let entry = changes[0]
+      let ordinal = changes[1]
+      rows.matches_exact(
+        ordinal.target.namespace_name,
+        ordinal.target.key,
+        0L,
+        ordinal.body,
+      ) &&
+      run.read_row(
+        rows.record_reader(),
+        entry.target,
+        entry.body.length().to_int64(),
+      )
+      is Ok(Some(actual)) &&
+      @model.model_call_entry_journal_write_matches_saved(
+        selected, prepared, actual,
       )
     },
   )
+  // Only the acknowledged Entry supplies authority to send.
+  (save, () => recover().map(value => value is Some(_)))
 }
 
 ///|
-fn client_program_visit_infer_model_journal_write(
-  guards : Array[@publication_host.ClientJournalPhysicalExactRow],
-  write : @publication_host.ClientJournalPhysicalMutation,
-  scope : @publication_host.ClientJournalPhysicalKey,
-  maximum_words : Array[Double],
-  guard_original : (String, String, Double, Double, Bytes) -> Bool,
-  reserve : (String, String, (Bool, Array[Double]) -> Array[Double]) -> Bool,
-  mutation : (String, String, Bool, Double, Double, Bytes) -> Bool,
-  select : ((Int64, Int64)?, (Int64, Int64, Int64), Int64, Int64, Int64) -> Result[
-    @model.ModelCallEntryJournalCapacity,
-    @model.ModelCallEntryJournalIssue,
-  ],
-) -> Bool {
-  guard maximum_words.length() == 4 &&
-    client_node_submission_nonnegative_word64(
-      maximum_words[0],
-      maximum_words[1],
-    )
-    is Some(maximum_scope_bytes) &&
-    client_node_submission_nonnegative_word64(
-      maximum_words[2],
-      maximum_words[3],
-    )
-    is Some(maximum_reservations) else {
-    return false
+fn read_node_model_call_entry_rows(
+  run : ClientNodeModelJournalRun,
+  reader : @node_sqlite.SqliteRecordLoan,
+  scope : @publication.BoundModelInvocationScope,
+  slot : Int32,
+  fund_decode : (Int64) -> Bool,
+) -> Result[
+  (@publication_host.ClientJournalPhysicalRow, @model.SavedModelCallEntry)?,
+  @node_journal.HostError,
+] {
+  let unavailable = node_model_entry_unavailable()
+  let ordinal = @model.model_call_entry_journal_ordinal_key(scope, slot)
+  match run.read_row(reader, ordinal, 71L) {
+    Ok(None) => Ok(None)
+    Ok(Some(pointer)) => {
+      let cid = @utf8.decode(pointer.body) catch {
+        _ => return Err(unavailable)
+      }
+      guard pointer.revision == 0L &&
+        @publication.valid_contract_cid(cid) &&
+        run.read_row(
+          reader,
+          { namespace_name: "client_model_call_originals", key: cid, },
+          @model.MODEL_CALL_ENTRY_JOURNAL_BODY_BYTES.to_int64(),
+        )
+        is Ok(Some(original)) &&
+        @model.read_saved_model_call_entry(
+          scope,
+          slot,
+          run.request,
+          original,
+          fund_decode,
+        )
+        is Ok(saved) else {
+        return Err(unavailable)
+      }
+      Ok(Some((original, saved)))
+    }
+    Err(_) => Err(unavailable)
   }
-  client_visit_node_submission_exact_rows(guards, guard_original) &&
-  reserve(scope.namespace_name, scope.key, (exists, words) => {
-    client_program_model_journal_capacity(exists, words, (
-      previous,
-      totals,
-      count,
-    ) => {
-      select(previous, totals, count, maximum_scope_bytes, maximum_reservations)
-    })
-  }) &&
-  client_visit_node_submission_mutation(
-    write.target.namespace_name,
-    write.target.key,
-    write.expected_revision,
-    write.body,
-    mutation,
-  )
 }
 
 ///|
-/// The installed owner lends the still-active INFER and its known Entry
-/// original after holding the response and evidence in the original Store.
-#export_name("clientProgramPrepareInferSettlementJournalWrite")
-pub fn client_program_prepare_infer_settlement_journal_write(
+#export_name("clientReadNodeModelCallEntry")
+pub fn client_read_node_model_call_entry(
+  journal : @node_journal.Journal,
+  run : ClientNodeModelJournalRun,
+  prepared : @model.ModelPreparedCallSet,
+  slot : Int32,
+) -> Result[@model.SavedModelCallEntry?, @node_journal.HostError] {
+  let unavailable = node_model_entry_unavailable()
+  guard @model.prepared_model_scope(prepared) is Some(scope) &&
+    @publication.model_invocation_scope_slot(scope, slot) is Some(_) else {
+    return Err(unavailable)
+  }
+  journal
+  .read((rows, _) => {
+    run.require_current()
+    read_node_model_call_entry_rows(
+      run,
+      rows.record_reader(),
+      scope,
+      slot,
+      run.fund_body,
+    ).map(entry => entry.map(pair => pair.1))
+  })
+  .bind(result => result)
+}
+
+///|
+#export_name("clientBindNodeModelSettlementWrite")
+pub fn client_bind_node_model_settlement_write(
+  journal : @node_journal.Journal,
+  run : ClientNodeModelJournalRun,
   active : @infer_host.Execution,
   prepared : @model.ModelPreparedCallSet,
   entry : @model.ModelCallEntryJournalWrite,
-  request : @publication_host.ClientRequestIdentity,
   publisher : @publication_host.ClientLocalNodeValuesPublicationBinding,
-  read : ClientNodeSubmissionPhysicalRead,
-  absent : (String, String) -> Bool,
-  fund_run : ClientNodeJournalDecodeFunding,
+  capture : @model.ModelCaptureExport,
+  wire : String,
   fund_index : (Int32) -> Bool,
-) -> Result[
-  @infer_host.ModelCallSettlementJournalWrite?,
-  @model.ModelCallEntryJournalIssue,
-] {
-  let (run_target, entry_target) = @model.model_call_entry_journal_write_rows(
+  evidence : ClientNodeModelEvidenceStorage,
+) -> () -> Result[String, @node_journal.HostError] {
+  let (run_target, entry_target, _) = @model.model_call_entry_journal_write_rows(
     entry,
   )
-  guard @model.prepared_model_scope(prepared) is Some(scope) &&
-    client_node_submission_read_point(
-      read,
-      run_target.namespace_name,
-      run_target.row.key,
-      @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
-    )
-    is Ok(Some(run)) &&
-    client_node_submission_read_point(
-      read,
-      entry_target.target.namespace_name,
-      entry_target.target.key,
-      entry_target.body.length().to_int64(),
-    )
-    is Ok(Some(original_entry)) &&
-    @infer_host.prepare_call_settlement_original(active, prepared, scope)
-    is Ok(proof) else {
-    return Err(@model.ForeignOriginal)
-  }
-  @infer_host.prepare_call_settlement_journal_write(
-    active,
-    proof,
-    entry,
-    request,
-    publisher,
+  let (save, recover) = bind_node_model_journal_write(
+    journal,
     run,
-    original_entry,
-    stage => client_fund_node_run_journal_decode(stage, fund_run),
-    fund_index,
-    point => absent(point.namespace_name, point.key),
-  )
-}
-
-///|
-pub fn client_program_visit_infer_settlement_journal_write(
-  selected : @infer_host.ModelCallSettlementJournalWrite,
-  maximum_words : Array[Double],
-  guard_original : (String, String, Double, Double, Bytes) -> Bool,
-  reserve : (String, String, (Bool, Array[Double]) -> Array[Double]) -> Bool,
-  mutation : (String, String, Bool, Double, Double, Bytes) -> Bool,
-) -> Bool {
-  let (guards, write) = @infer_host.call_settlement_journal_write_rows(selected)
-  let scope = @infer_host.call_settlement_journal_capacity_target(selected)
-  client_program_visit_infer_model_journal_write(
-    guards,
-    write,
-    scope,
-    maximum_words,
-    guard_original,
-    reserve,
-    mutation,
-    (previous, totals, count, max_scope, max_reservations) => {
-      @infer_host.call_settlement_journal_capacity_successor(
-        selected, previous, totals, count, max_scope, max_reservations,
+    (rows, reader) => {
+      let original : NodeModelQuota = {
+        namespace_name: run_target.namespace_name,
+        key: run_target.row.key,
+      }
+      guard @model.prepared_model_scope(prepared) is Some(scope) &&
+        run.read_row(
+          reader,
+          original,
+          @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
+        )
+        is Ok(Some(run_row)) &&
+        run.read_row(
+          reader,
+          entry_target.target,
+          entry_target.body.length().to_int64(),
+        )
+        is Ok(Some(original_entry)) &&
+        @infer_host.prepare_call_settlement_original(active, prepared, scope)
+        is Ok(proof) else {
+        return Err(@model.ForeignOriginal)
+      }
+      let (bundle, held) = match
+        @model.admit_model_call_settlement_bundle(
+          capture,
+          proof.settlement,
+          wire,
+          evidence.fund,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      proof.leaves.push(bundle)
+      guard @infer_host.prepare_call_settlement_journal_write(
+          active,
+          proof,
+          entry,
+          run.request,
+          publisher,
+          run_row,
+          original_entry,
+          value => client_fund_node_run_journal_decode(value, run.fund_run),
+          fund_index,
+          point => reader.matches(point.namespace_name, point.key, None),
+        )
+        is Ok(Some(selected)) else {
+        return Err(@model.ForeignOriginal)
+      }
+      let (guards, change) = @infer_host.call_settlement_journal_write_rows(
+        selected,
+      )
+      let leaves = match
+        stage_node_model_settlement_evidence(
+          rows,
+          selected,
+          evidence,
+          run.max_reservations,
+          held,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      let mutations = Array(capacity=1 + leaves.length())
+      mutations.push(change)
+      mutations.append(leaves)
+      Ok(
+        (
+          selected,
+          FixedArray::from_array(guards),
+          FixedArray::from_array(mutations),
+          @infer_host.call_settlement_journal_capacity_target(selected),
+          (prior, totals, count) => {
+            @infer_host.call_settlement_journal_capacity_successor(
+              selected,
+              prior,
+              totals,
+              count,
+              run.max_scope_bytes,
+              run.max_reservations,
+            )
+          },
+        ),
       )
     },
-  )
-}
-
-///|
-/// This observes exact durable data and does not acknowledge the settlement.
-#export_name("clientProgramObserveInferSettlementJournalWrite")
-pub fn client_program_observe_infer_settlement_journal_write(
-  selected : @infer_host.ModelCallSettlementJournalWrite,
-  read : ClientNodeSubmissionPhysicalRead,
-) -> Result[Bool, Int32] {
-  let (_, write) = @infer_host.call_settlement_journal_write_rows(selected)
-  client_node_submission_read_point(
-    read,
-    write.target.namespace_name,
-    write.target.key,
-    write.body.length().to_int64(),
-  ).map(row => {
-    row is Some(actual) &&
-    @infer_host.call_settlement_journal_matches_saved(selected, actual)
-  })
-}
-
-///|
-/// Read back the same attempt using its original funded extent. The receipt
-/// stays data. The existing poll/send gate still owns permission and cleanup.
-#export_name("clientProgramObserveInferEntryJournalWrite")
-pub fn client_program_observe_infer_entry_journal_write(
-  selected : @model.ModelCallEntryJournalWrite,
-  prepared : @model.ModelPreparedCallSet,
-  read : ClientNodeSubmissionPhysicalRead,
-) -> Result[Bool, Int32] {
-  let (_, write) = @model.model_call_entry_journal_write_rows(selected)
-  client_node_submission_read_point(
-    read,
-    write.target.namespace_name,
-    write.target.key,
-    write.body.length().to_int64(),
-  ).map(row => {
-    row is Some(actual) &&
-    @model.model_call_entry_journal_write_matches_saved(
-      selected, prepared, actual,
-    )
-  })
-}
-
-///|
-#export_name("clientProgramVisitInferEntryJournalWrite")
-pub fn client_program_visit_infer_entry_journal_write__js(
-  js_arg_0 : @model.ModelCallEntryJournalWrite,
-  js_arg_1 : FixedArray[Double],
-  js_arg_2 : (String, String, Double, Double, Bytes) -> Bool,
-  js_arg_3 : (String, String, (Bool, FixedArray[Double]) -> FixedArray[Double]) -> Bool,
-  js_arg_4 : (String, String, Bool, Double, Double, Bytes) -> Bool,
-) -> Bool {
-  let js_boundary_export_result = client_program_visit_infer_entry_journal_write(
-    js_arg_0,
-    Array::from_fixed_array(js_arg_1),
-    js_arg_2,
-    {
-      let js_boundary_callback_0 = js_arg_3
-      let js_boundary_callback_wrapper_1 = fn(
-        js_boundary_argument_2 : String,
-        js_boundary_argument_3 : String,
-        js_boundary_argument_4 : (Bool, Array[Double]) -> Array[Double],
-      ) -> Bool {
-        let js_boundary_returned_5 = js_boundary_callback_0(
-          js_boundary_argument_2,
-          js_boundary_argument_3,
-          {
-            let js_boundary_callback_6 = js_boundary_argument_4
-            let js_boundary_callback_wrapper_7 = fn(
-              js_boundary_argument_8 : Bool,
-              js_boundary_argument_9 : FixedArray[Double],
-            ) -> FixedArray[Double] {
-              let js_boundary_returned_10 = js_boundary_callback_6(
-                js_boundary_argument_8,
-                Array::from_fixed_array(js_boundary_argument_9),
-              )
-              FixedArray::from_array(js_boundary_returned_10[:])
-            }
-            js_boundary_callback_wrapper_7
-          },
+    (rows, selected, changes) => {
+      let change = changes[0]
+      guard run.read_row(
+          rows.record_reader(),
+          change.target,
+          change.body.length().to_int64(),
         )
-        js_boundary_returned_5
+        is Ok(Some(actual)) &&
+        @infer_host.call_settlement_journal_matches_saved(selected, actual) else {
+        return false
       }
-      js_boundary_callback_wrapper_1
-    },
-    js_arg_4,
-  )
-  js_boundary_export_result
-}
-
-///|
-#export_name("clientProgramVisitInferSettlementJournalWrite")
-pub fn client_program_visit_infer_settlement_journal_write__js(
-  js_arg_0 : @infer_host.ModelCallSettlementJournalWrite,
-  js_arg_1 : FixedArray[Double],
-  js_arg_2 : (String, String, Double, Double, Bytes) -> Bool,
-  js_arg_3 : (String, String, (Bool, FixedArray[Double]) -> FixedArray[Double]) -> Bool,
-  js_arg_4 : (String, String, Bool, Double, Double, Bytes) -> Bool,
-) -> Bool {
-  let js_boundary_export_result = client_program_visit_infer_settlement_journal_write(
-    js_arg_0,
-    Array::from_fixed_array(js_arg_1),
-    js_arg_2,
-    {
-      let js_boundary_callback_0 = js_arg_3
-      let js_boundary_callback_wrapper_1 = fn(
-        js_boundary_argument_2 : String,
-        js_boundary_argument_3 : String,
-        js_boundary_argument_4 : (Bool, Array[Double]) -> Array[Double],
-      ) -> Bool {
-        let js_boundary_returned_5 = js_boundary_callback_0(
-          js_boundary_argument_2,
-          js_boundary_argument_3,
-          {
-            let js_boundary_callback_6 = js_boundary_argument_4
-            let js_boundary_callback_wrapper_7 = fn(
-              js_boundary_argument_8 : Bool,
-              js_boundary_argument_9 : FixedArray[Double],
-            ) -> FixedArray[Double] {
-              let js_boundary_returned_10 = js_boundary_callback_6(
-                js_boundary_argument_8,
-                Array::from_fixed_array(js_boundary_argument_9),
-              )
-              FixedArray::from_array(js_boundary_returned_10[:])
-            }
-            js_boundary_callback_wrapper_7
-          },
-        )
-        js_boundary_returned_5
+      for index in 1..<changes.length() {
+        if !node_model_settlement_evidence_matches(rows, changes[index]) {
+          return false
+        }
       }
-      js_boundary_callback_wrapper_1
+      true
     },
-    js_arg_4,
   )
-  js_boundary_export_result
+  () => {
+    let settled = match save() {
+      Ok(saved) => saved
+      Err(cause) =>
+        match recover() {
+          Ok(Some(saved)) => saved
+          _ => return Err(cause)
+        }
+    }
+    Ok(node_model_settlement_state(settled.outcome()))
+  }
 }

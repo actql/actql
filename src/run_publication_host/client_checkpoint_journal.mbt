@@ -14,6 +14,18 @@ pub(all) struct ClientCheckpointJournalRecord {
   settlement_only : Bool
   effect_ledger : Array[@effect.EffectLedgerEntry]
   binding : @checkpoint.ResumeBinding
+  effect_authorization : ClientEffectCheckpointAuthorization?
+}
+
+///|
+/// The installed gate's approval inputs for the original Effect decision.
+/// The Checkpoint and the decision's original authority are stored together.
+#derive(Eq, Debug)
+pub(all) struct ClientEffectCheckpointAuthorization {
+  authorities : Array[@checkpoint.ReviewerAuthority]
+  decision_subject_cid : String
+  requested_claims : Array[@checkpoint.CheckpointRequirement]
+  configuration_cid : String?
 }
 
 ///|
@@ -23,8 +35,37 @@ pub(all) enum ClientCheckpointJournalIssue {
 }
 
 ///|
+fn ClientCheckpointJournalRecord::is_unapproved_effect_cancellation(
+  self : Self,
+) -> Bool {
+  self.state.status == Cancelled &&
+  self.resolution_cid is None &&
+  self.effect_authorization is Some(_) &&
+  @checkpoint.checkpoint_expired_at(self.artifact, self.updated_at) == Ok(false)
+}
+
+///|
 fn client_checkpoint_journal_limits() -> @checkpoint.WireLimits {
   { max_wire_bytes: 65536, max_nodes: 4096, max_depth: 64, }
+}
+
+///|
+fn checkpoint_journal_status_wire(
+  state : @checkpoint.RunStateView,
+  revision : Int64,
+  control~ : @publication.RunControlFacts? = None,
+) -> Result[String, ClientCheckpointJournalIssue] {
+  @publication.prepare_run_state_observation(
+    state.wire,
+    state.run_id,
+    revision,
+    65536,
+    8192,
+    64,
+    control~,
+  )
+  .bind(observation => observation.wire(revision))
+  .map_err(_ => InvalidMaterial)
 }
 
 ///|
@@ -32,9 +73,21 @@ fn client_checkpoint_cursor(
   wire : String,
   companion~ : Bool = false,
 ) -> @decode.Cursor? {
-  let max_nodes = if companion { 1024 } else { 4096 }
+  client_checkpoint_bytes_cursor(@utf8.encode(wire), companion)
+}
+
+///|
+fn client_checkpoint_bytes_cursor(
+  wire : Bytes,
+  companion : Bool,
+) -> @decode.Cursor? {
+  let max_nodes = if companion {
+    CLIENT_EFFECT_LEDGER_COMPANION_NODES
+  } else {
+    4096
+  }
   let max_depth = if companion { 4 } else { 64 }
-  @source.parse_json_bytes_preserving(@utf8.encode(wire), {
+  @source.parse_json_bytes_preserving(wire, {
     max_input_bytes: 262144,
     max_nodes,
     max_depth,
@@ -66,46 +119,149 @@ fn client_checkpoint_optional_text(
 }
 
 ///|
-fn client_checkpoint_wrapper_identity_valid(wire : String) -> Bool {
-  try {
-    let source = match
-      @source.parse_json_bytes_preserving(@utf8.encode(wire), {
-        max_input_bytes: 65536,
-        max_nodes: 4096,
-        max_depth: 64,
-      }) {
-      Ok(value) => value
-      Err(_) => return false
-    }
-    let wrapper = @canonical.from_source(source, 4096, 64, 65536)
-    guard @canonical.object_field(wrapper, "verified_resolution_cid")
-      is Some(String(wrapper_cid)) &&
-      @canonical.object_without_field(wrapper, "verified_resolution_cid")
-      is Some(body) &&
-      @canonical.object_field(wrapper, "resolution") is Some(resolution) &&
-      @canonical.object_field(resolution, "resolution_cid")
-      is Some(String(resolution_cid)) &&
-      @canonical.object_without_field(resolution, "resolution_cid")
-      is Some(resolution_body) else {
-      return false
-    }
-    @canonical.cid_value(body, 65536, 4096, 64) == wrapper_cid &&
-    @canonical.cid_value(resolution_body, 65536, 4096, 64) == resolution_cid
-  } catch {
-    _ => false
+fn encode_client_effect_checkpoint_authorization(
+  writer : @encode.Writer,
+  value : ClientEffectCheckpointAuthorization,
+) -> Unit raise @encode.EncodeFailure {
+  @encode.begin_object(writer)
+  @encode.key(writer, "authorities")
+  @encode.begin_array(writer)
+  for authority in value.authorities {
+    @encode.begin_object(writer)
+    @encode.key(writer, "key_id")
+    @encode.string_value(writer, authority.key_id)
+    @encode.key(writer, "reviewer_id")
+    @encode.string_value(writer, authority.reviewer_id)
+    @encode.end_object(writer)
   }
+  @encode.end_array(writer)
+  @encode.key(writer, "configuration_cid")
+  match value.configuration_cid {
+    Some(cid) => @encode.string_value(writer, cid)
+    None => @encode.null_value(writer)
+  }
+  @encode.key(writer, "decision_subject_cid")
+  @encode.string_value(writer, value.decision_subject_cid)
+  @encode.key(writer, "requested_claims")
+  @encode.begin_array(writer)
+  for claim in value.requested_claims {
+    @encode.string_value(
+      writer,
+      @checkpoint.checkpoint_requirement_token(claim),
+    )
+  }
+  @encode.end_array(writer)
+  @encode.end_object(writer)
+}
+
+///|
+fn decode_client_effect_checkpoint_authorization(
+  cursor : @decode.Cursor,
+  checkpoint : @checkpoint.SealedCheckpoint,
+) -> ClientEffectCheckpointAuthorization? {
+  guard checkpoint.checkpoint.kind == @checkpoint.EffectSet &&
+    @decode.closed_object(cursor, [
+      "authorities", "configuration_cid", "decision_subject_cid", "requested_claims",
+    ])
+    is Ok(object) &&
+    client_checkpoint_text(object, "decision_subject_cid")
+    is Some(decision_subject_cid) &&
+    valid_client_request_cid(decision_subject_cid) &&
+    client_checkpoint_optional_text(object, "configuration_cid")
+    is Ok(configuration_cid) &&
+    configuration_cid.map_or(true, valid_client_request_cid) &&
+    @decode.lookup(object, "authorities") is Some(reviewers) &&
+    @decode.elements(reviewers) is Ok(reviewers) &&
+    !reviewers.is_empty() &&
+    client_checkpoint_texts(object, "requested_claims") is Some(claims) else {
+    return None
+  }
+  let authorities : Array[@checkpoint.ReviewerAuthority] = []
+  for reviewer in reviewers {
+    guard @decode.closed_object(reviewer, ["key_id", "reviewer_id"])
+      is Ok(identity) &&
+      client_checkpoint_text(identity, "key_id") is Some(key_id) &&
+      client_checkpoint_text(identity, "reviewer_id") is Some(reviewer_id) &&
+      !key_id.is_empty() &&
+      !reviewer_id.is_empty() else {
+      return None
+    }
+    authorities.push({ key_id, reviewer_id, })
+  }
+  let requested_claims : Array[@checkpoint.CheckpointRequirement] = []
+  let mut prior = ""
+  for name in claims {
+    guard name > prior &&
+      @checkpoint.parse_checkpoint_requirement(name) is Some(claim) &&
+      checkpoint.checkpoint.requirements.contains(claim) else {
+      return None
+    }
+    requested_claims.push(claim)
+    prior = name
+  }
+  Some({
+    authorities,
+    decision_subject_cid,
+    requested_claims,
+    configuration_cid,
+  })
+}
+
+///|
+/// Admit the configured gate's Checkpoint body and original approval inputs
+/// with the same codecs used by the durable waiting row.
+pub fn admit_client_effect_checkpoint_gate(
+  body : String,
+  authorization : String,
+  continuation : String,
+  continuation_limit : Int32,
+  fund_continuation : (Int32) -> Bool,
+  fund : (Int32, Int32, Int32) -> Bool,
+) -> Result[
+  (@checkpoint.SealedCheckpoint, ClientEffectCheckpointAuthorization, Bytes),
+  ClientEffectWaitingStepIssue,
+] {
+  let limits = client_checkpoint_journal_limits()
+  guard @scalar.admit_utf8_length(body, limits.max_wire_bytes) is Ok(body_bytes) &&
+    @scalar.admit_utf8_length(authorization, 262144) is Ok(approval_bytes) else {
+    return Err(Encoding(CapacityExceeded))
+  }
+  let nodes = Int32::min(body_bytes, limits.max_nodes) +
+    Int32::min(approval_bytes, limits.max_nodes)
+  if !fund(body_bytes + approval_bytes, nodes, limits.max_depth) {
+    return Err(Encoding(CapacityExceeded))
+  }
+  guard @checkpoint.seal_checkpoint_body(body, limits) is Ok(checkpoint) &&
+    client_checkpoint_cursor(authorization) is Some(cursor) &&
+    decode_client_effect_checkpoint_authorization(cursor, checkpoint)
+    is Some(gate) else {
+    return Err(Waiting(InvalidMaterial))
+  }
+  guard @scalar.admit_utf8_length(continuation, continuation_limit)
+    is Ok(extent) &&
+    extent > 0 &&
+    fund_continuation(extent) else {
+    return Err(Encoding(CapacityExceeded))
+  }
+  let retained = @utf8.encode(continuation)
+  guard "sha256:" + @sha.hex(retained) ==
+    checkpoint.checkpoint.continuation_state_cid else {
+    return Err(Waiting(InvalidMaterial))
+  }
+  Ok((checkpoint, gate, retained))
 }
 
 ///|
 fn client_checkpoint_texts(
   object : @decode.ObjectView,
   key : String,
+  maximum~ : Int32 = 128,
 ) -> Array[String]? {
   @decode.lookup(object, key).bind(value => {
     @decode.elements(value)
     .to_option()
     .bind(values => {
-      if values.length() > 128 {
+      if values.length() > maximum {
         return None
       }
       let texts : Array[String] = []
@@ -141,20 +297,24 @@ fn client_checkpoint_journal_row_body_in_format(
   record : ClientCheckpointJournalRecord,
   companion : Bool,
 ) -> Result[String, ClientCheckpointJournalIssue] {
+  let maximum = if companion {
+    CLIENT_EFFECT_LEDGER_COMPANION_RECORDS
+  } else {
+    128
+  }
   if record.declared_results.length() > 128 ||
     record.unknown_effects.length() > 128 ||
-    record.effect_ledger.length() > 128 ||
+    record.effect_ledger.length() > maximum ||
     (companion && record.effect_ledger.is_empty()) {
     return Err(InvalidMaterial)
   }
   try {
-    if companion {
-      // Keep the original expanded Checkpoint limit without making a copy of
-      // its embedded entry wires. The Run row still has its own legacy cap.
-      let measured = @encode.measuring_writer(262144, 1024, 4)
-      write_client_checkpoint_journal(record, measured, false)
+    let nodes = if companion {
+      CLIENT_EFFECT_LEDGER_COMPANION_NODES
+    } else {
+      1024
     }
-    let writer = @encode.writer(262144, 1024, 4)
+    let writer = @encode.writer(262144, nodes, 4)
     write_client_checkpoint_journal(record, writer, companion)
     Ok(@encode.finish(writer))
   } catch {
@@ -179,6 +339,10 @@ fn write_client_checkpoint_journal(
     @encode.string_value(writer, name)
   }
   @encode.end_array(writer)
+  if record.effect_authorization is Some(value) {
+    @encode.key(writer, "effect_authorization")
+    encode_client_effect_checkpoint_authorization(writer, value)
+  }
   @encode.key(writer, "environment_binding_cid")
   @encode.string_value(writer, record.binding.environment_binding_cid)
   @encode.key(writer, "effect_ledger")
@@ -240,6 +404,20 @@ pub fn decode_client_checkpoint_journal_row(
   definition : @publication.PublicationContract,
   ledger_limits : @checkpoint.WireLimits,
 ) -> Result[ClientCheckpointJournalRecord, ClientCheckpointJournalIssue] {
+  decode_client_checkpoint_journal_row_and_approval(
+    wire, definition, ledger_limits,
+  ).map(decoded => decoded.0)
+}
+
+///|
+fn decode_client_checkpoint_journal_row_and_approval(
+  wire : String,
+  definition : @publication.PublicationContract,
+  ledger_limits : @checkpoint.WireLimits,
+) -> Result[
+  (ClientCheckpointJournalRecord, @checkpoint.ResumedApproval?),
+  ClientCheckpointJournalIssue,
+] {
   decode_client_checkpoint_journal_row_in_format(
     wire,
     definition,
@@ -266,7 +444,36 @@ pub fn[E] decode_client_checkpoint_journal_companion_row(
     client_checkpoint_journal_limits(),
     invalid,
     Some(load_entry),
-  )
+  ).map(decoded => decoded.0)
+}
+
+///|
+fn[E] client_effect_checkpoint_entry_reader(
+  scope : String,
+  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  fund : (Int32, Int32, Int32) -> Result[Unit, E],
+  invalid : E,
+) -> (String, String) -> Result[@effect.EffectLedgerEntry, E] {
+  let limits = client_effect_ledger_wire_limits()
+  (checkpoint, cid) => {
+    let key = client_effect_ledger_entry_key(scope, checkpoint, cid)
+    read(CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE, key).bind(original => {
+      guard original is Some(original) &&
+        original.key == key &&
+        original.revision == 0L &&
+        original.body.length() <= limits.max_wire_bytes else {
+        return Err(invalid)
+      }
+      fund(original.body.length() * 3, limits.max_nodes, limits.max_depth).bind(_ => {
+          match
+            admit_client_effect_ledger_entry_original(original.body, scope, cid) {
+            Some(entry) => Ok(entry)
+            None => Err(invalid)
+          }
+        },
+      )
+    })
+  }
 }
 
 ///|
@@ -276,18 +483,23 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
   ledger_limits : @checkpoint.WireLimits,
   invalid : E,
   load_entry : ((String, String) -> Result[@effect.EffectLedgerEntry, E])?,
-) -> Result[ClientCheckpointJournalRecord, E] {
-  guard client_checkpoint_cursor(wire, companion=load_entry is Some(_))
-    is Some(cursor) &&
+) -> Result[(ClientCheckpointJournalRecord, @checkpoint.ResumedApproval?), E] {
+  let companion = load_entry is Some(_)
+  let maximum = if companion {
+    CLIENT_EFFECT_LEDGER_COMPANION_RECORDS
+  } else {
+    128
+  }
+  guard client_checkpoint_cursor(wire, companion~) is Some(cursor) &&
     @decode.closed_object(cursor, [
       "version", "checkpoint", "declared_results", "unknown_effects", "state", "updated_at",
       "authorization_context_cid", "environment_binding_cid", "resolution_cid", "verified_wire",
-      "resume_intent_id", "resume_intent", "settlement_only", "effect_ledger",
+      "resume_intent_id", "resume_intent", "settlement_only", "effect_ledger", "effect_authorization",
     ])
     is Ok(object) &&
     client_checkpoint_text(object, "version") ==
     Some(
-      if load_entry is Some(_) {
+      if companion {
         "actql-native-client-checkpoint-row-with-effect-ledger/0.1"
       } else {
         "actql-native-client-checkpoint-row/0.1"
@@ -303,7 +515,8 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     client_checkpoint_texts(object, "declared_results")
     is Some(declared_results) &&
     client_checkpoint_texts(object, "unknown_effects") is Some(unknown_effects) &&
-    client_checkpoint_texts(object, "effect_ledger") is Some(ledger_wires) else {
+    client_checkpoint_texts(object, "effect_ledger", maximum~)
+    is Some(ledger_wires) else {
     return Err(invalid)
   }
   let limits = client_checkpoint_journal_limits()
@@ -315,6 +528,17 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
   let state = match @checkpoint.admit_run_state_wire(state_wire, limits) {
     Ok(value) => value
     Err(_) => return Err(invalid)
+  }
+  let effect_authorization = match
+    @decode.lookup(object, "effect_authorization") {
+    None => None
+    Some(value) => {
+      guard decode_client_effect_checkpoint_authorization(value, artifact)
+        is Some(authorization) else {
+        return Err(invalid)
+      }
+      Some(authorization)
+    }
   }
   guard @publication.run_definition_run_id(definition) is Ok(run_id) &&
     artifact.checkpoint.run_id() == Some(run_id) &&
@@ -345,7 +569,14 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
         decode_client_checkpoint_resume_row_for_state(
           wire,
           { authorization_context_cid, environment_binding_cid, },
-          state.status == Succeeded,
+          state.status == Succeeded ||
+          (
+            effect_authorization is Some(_) &&
+            (
+              state.status == Failed ||
+              (companion && state.status == NeedsReconciliation)
+            )
+          ),
         ) {
         Some(intent) => Some(intent)
         None => return Err(invalid)
@@ -368,7 +599,22 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     ) {
     return Err(invalid)
   }
+  let mut approval = None
   let expected = match (resolution_cid, verified_wire) {
+    (None, None) if companion &&
+      state.status == Cancelled &&
+      resume_intent_id is None &&
+      effect_authorization is Some(_) &&
+      unknown_effects.is_empty() =>
+      @checkpoint.issue_waiting_exit_run_state(
+        run_id, updated_at, declared_results, unknown_effects, limits,
+      )
+    (None, None) if resume_intent_id is None &&
+      effect_authorization is Some(_) &&
+      @checkpoint.checkpoint_expired_at(artifact, updated_at) == Ok(true) =>
+      @checkpoint.issue_waiting_exit_run_state(
+        run_id, updated_at, declared_results, unknown_effects, limits,
+      )
     (None, None) if resume_intent_id is None => {
       let persisted = @checkpoint.confirm_checkpoint_persisted(
         artifact,
@@ -379,20 +625,15 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
       )
     }
     (Some(cid), Some(verified)) => {
-      guard client_checkpoint_wrapper_identity_valid(verified) &&
-        @checkpoint.verified_resolution_attestation_preimage(verified, limits)
-        is Ok(_) &&
-        client_checkpoint_cursor(verified) is Some(wrapper) &&
-        @decode.open_object(wrapper) is Ok(wrapper) &&
-        @decode.lookup(wrapper, "resolution") is Some(resolution) &&
-        @decode.open_object(resolution) is Ok(resolution) &&
-        client_checkpoint_text(resolution, "resolution_cid") == Some(cid) &&
-        client_checkpoint_text(resolution, "checkpoint_cid") ==
-        Some(artifact.checkpoint_cid) else {
+      guard @checkpoint.inspect_stored_checkpoint_decision(verified, limits)
+        is Ok(decision) &&
+        decision.resolution_cid == cid &&
+        decision.checkpoint_cid == artifact.checkpoint_cid else {
         return Err(invalid)
       }
-      match client_checkpoint_text(resolution, "decision") {
-        Some("approved") if resume_intent_id is Some(_) &&
+      approval = decision.approval
+      match decision.decision {
+        @checkpoint.Approved if resume_intent_id is Some(_) &&
           resume_intent_id ==
           @checkpoint.resume_intent_id(artifact.checkpoint_cid, cid, limits) =>
           if resume_intent.map(value => value.state) !=
@@ -400,6 +641,25 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
             @checkpoint.issue_lifecycle_run_state(
               run_id,
               Resuming,
+              updated_at,
+              declared_results,
+              limits,
+            )
+          } else if state.status == NeedsReconciliation &&
+            companion &&
+            effect_authorization is Some(_) &&
+            !unknown_effects.is_empty() {
+            @checkpoint.issue_waiting_exit_run_state(
+              run_id, updated_at, declared_results, unknown_effects, limits,
+            )
+          } else if state.status == Failed &&
+            effect_authorization is Some(_) &&
+            !settlement_only &&
+            unknown_effects.is_empty() &&
+            (companion || ledger_wires.is_empty()) {
+            @checkpoint.issue_lifecycle_run_state(
+              run_id,
+              Failed,
               updated_at,
               declared_results,
               limits,
@@ -425,7 +685,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
             }
             Ok(state.wire)
           }
-        Some("rejected") if resume_intent_id is None =>
+        @checkpoint.Rejected if resume_intent_id is None =>
           @checkpoint.issue_waiting_exit_run_state(
             run_id, updated_at, declared_results, unknown_effects, limits,
           )
@@ -438,6 +698,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     return Err(invalid)
   }
   let effect_ledger : Array[@effect.EffectLedgerEntry] = []
+  let heads : Map[String, @effect.EffectLedgerEntry] = Map([])
   for stored in ledger_wires {
     let entry = match load_entry {
       Some(load) => {
@@ -468,18 +729,35 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     if entry.effect_preview_cid != artifact.checkpoint.required_artifact_cid {
       return Err(invalid)
     }
-    let prior = client_checkpoint_ledger_head(
-      effect_ledger,
-      entry.logical_item_locator_cid,
-    )
+    let prior = heads.get(entry.logical_item_locator_cid)
     if !@effect.effect_ledger_entry_follows(prior, entry) {
       return Err(invalid)
     }
     effect_ledger.push(entry)
+    heads[entry.logical_item_locator_cid] = entry
+  }
+  if (state.status == Failed || state.status == NeedsReconciliation) &&
+    resume_intent.map(value => value.state) == Some(@checkpoint.ResumeCompleted) {
+    let uncertain = heads
+      .iter()
+      .any(entry => {
+        match entry.1.state {
+          @effect.Dispatching | @effect.Unknown => true
+          _ => false
+        }
+      })
+    match state.status {
+      NeedsReconciliation if !uncertain => return Err(invalid)
+      Failed if !effect_ledger.all(entry => entry.state is @effect.Prepared) &&
+        (!companion || uncertain) => return Err(invalid)
+      _ => ()
+    }
   }
   if !effect_ledger.is_empty() {
     match resume_intent.map(value => value.state) {
       Some(@checkpoint.ResumeClaimed | @checkpoint.ResumeCompleted) => ()
+      _ if companion &&
+        effect_ledger.all(entry => entry.state is @effect.Prepared) => ()
       _ => return Err(invalid)
     }
   }
@@ -496,6 +774,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     settlement_only,
     effect_ledger,
     binding: { authorization_context_cid, environment_binding_cid, },
+    effect_authorization,
   }
   guard client_checkpoint_cursor(
       @publication.publication_contract_json(definition),
@@ -528,9 +807,8 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     is Err(_) {
     return Err(invalid)
   }
-  match
-    client_checkpoint_journal_row_body_in_format(record, load_entry is Some(_)) {
-    Ok(expected) if expected == wire => Ok(record)
+  match client_checkpoint_journal_row_body_in_format(record, companion) {
+    Ok(expected) if expected == wire => Ok((record, approval))
     _ => Err(invalid)
   }
 }
@@ -672,48 +950,185 @@ pub fn client_checkpoint_locator_key(scope : String, id : String) -> String {
 }
 
 ///|
+pub const CLIENT_CHECKPOINT_LOCATOR_BYTES : Int32 = 262144
+
+///|
+pub(all) enum ClientCheckpointLocatorState {
+  ActiveCheckpointLocator
+  ArchivedCheckpointLocator(String)
+}
+
+///|
+pub struct ClientCheckpointLocator {
+  request : ClientRequestIdentity
+  checkpoint_id : String
+  checkpoint_cid : String
+  waiting_revision : Int64
+  state : ClientCheckpointLocatorState
+}
+
+///|
+pub(all) enum ClientCheckpointLocatorIssue {
+  InvalidCheckpointLocator
+  CheckpointLocatorCapacityExceeded
+}
+
+///|
 pub fn client_checkpoint_locator_body(
   request : ClientRequestIdentity,
   checkpoint : @checkpoint.SealedCheckpoint,
+  waiting_revision : Int64,
 ) -> Result[Bytes, ClientCheckpointJournalIssue] {
+  encode_client_checkpoint_locator(
+    request,
+    checkpoint,
+    waiting_revision,
+    ActiveCheckpointLocator,
+  ).map_err(_ => InvalidMaterial)
+}
+
+///|
+fn encode_client_checkpoint_locator(
+  request : ClientRequestIdentity,
+  checkpoint : @checkpoint.SealedCheckpoint,
+  waiting_revision : Int64,
+  state : ClientCheckpointLocatorState,
+  fund~ : ((Int32, Int32, Int32) -> Bool)? = None,
+) -> Result[Bytes, ClientCheckpointLocatorIssue] {
+  if waiting_revision < 0L {
+    return Err(InvalidCheckpointLocator)
+  }
   let request_wire = match client_request_identity_record_wire(request) {
     Ok(value) => value
-    Err(_) => return Err(InvalidMaterial)
+    Err(_) => return Err(InvalidCheckpointLocator)
   }
   try {
-    let writer = @encode.writer(262144, 16, 4)
-    @encode.begin_object(writer)
-    @encode.key(writer, "checkpoint_cid")
-    @encode.string_value(writer, checkpoint.checkpoint_cid)
-    @encode.key(writer, "checkpoint_id")
-    @encode.string_value(writer, checkpoint.checkpoint.checkpoint_id)
-    @encode.key(writer, "request")
-    @encode.string_value(writer, request_wire)
-    @encode.end_object(writer)
+    let capacity = match fund {
+      Some(reserve) => {
+        if !reserve(0, 16, 4) {
+          return Err(CheckpointLocatorCapacityExceeded)
+        }
+        let measure = @encode.measuring_writer(
+          CLIENT_CHECKPOINT_LOCATOR_BYTES,
+          16,
+          4,
+        )
+        write_client_checkpoint_locator(
+          measure, request_wire, checkpoint, waiting_revision, state,
+        )
+        let (bytes, nodes, depth) = @encode.finish_measurement_usage(measure)
+        if !reserve(bytes, nodes, depth) {
+          return Err(CheckpointLocatorCapacityExceeded)
+        }
+        bytes
+      }
+      None => CLIENT_CHECKPOINT_LOCATOR_BYTES
+    }
+    let writer = @encode.writer(capacity, 16, 4)
+    write_client_checkpoint_locator(
+      writer, request_wire, checkpoint, waiting_revision, state,
+    )
     Ok(@utf8.encode(@encode.finish(writer)))
   } catch {
-    _ => Err(InvalidMaterial)
+    @encode.OutputLimit => Err(CheckpointLocatorCapacityExceeded)
+    _ => Err(InvalidCheckpointLocator)
   }
 }
 
 ///|
+fn write_client_checkpoint_locator(
+  writer : @encode.Writer,
+  request_wire : String,
+  checkpoint : @checkpoint.SealedCheckpoint,
+  waiting_revision : Int64,
+  state : ClientCheckpointLocatorState,
+) -> Unit raise @encode.EncodeFailure {
+  @encode.begin_object(writer)
+  @encode.key(writer, "archived_checkpoint")
+  let status = match state {
+    ActiveCheckpointLocator => {
+      @encode.null_value(writer)
+      "current"
+    }
+    ArchivedCheckpointLocator(wire) => {
+      @encode.string_value(writer, wire)
+      "closed"
+    }
+  }
+  @encode.key(writer, "checkpoint_cid")
+  @encode.string_value(writer, checkpoint.checkpoint_cid)
+  @encode.key(writer, "checkpoint_id")
+  @encode.string_value(writer, checkpoint.checkpoint.checkpoint_id)
+  @encode.key(writer, "request")
+  @encode.string_value(writer, request_wire)
+  @encode.key(writer, "state")
+  @encode.string_value(writer, status)
+  @encode.key(writer, "waiting_revision")
+  @encode.string_value(writer, waiting_revision.to_string())
+  @encode.end_object(writer)
+}
+
+///|
 pub fn decode_client_checkpoint_locator(
-  body : Bytes,
-) -> Result[
-  (ClientRequestIdentity, String, String),
-  ClientCheckpointJournalIssue,
-] {
-  let text = @utf8.decode(body) catch { _ => return Err(InvalidMaterial) }
-  guard client_checkpoint_cursor(text) is Some(cursor) &&
-    @decode.closed_object(cursor, ["checkpoint_cid", "checkpoint_id", "request"])
+  row : ClientJournalPhysicalRow,
+) -> Result[ClientCheckpointLocator, ClientCheckpointJournalIssue] {
+  guard client_checkpoint_bytes_cursor(row.body, true) is Some(cursor) &&
+    @decode.closed_object(cursor, [
+      "archived_checkpoint", "checkpoint_cid", "checkpoint_id", "request", "state",
+      "waiting_revision",
+    ])
     is Ok(object) else {
     return Err(InvalidMaterial)
   }
   guard client_checkpoint_text(object, "request") is Some(wire) &&
     admit_client_request_identity_record_wire(wire) is Ok(request) &&
     client_checkpoint_text(object, "checkpoint_id") is Some(id) &&
-    client_checkpoint_text(object, "checkpoint_cid") is Some(cid) else {
+    client_checkpoint_text(object, "checkpoint_cid") is Some(cid) &&
+    client_checkpoint_text(object, "waiting_revision") is Some(revision) &&
+    valid_client_request_cid(cid) &&
+    row.key ==
+    client_checkpoint_locator_key(
+      client_request_authority_scope_cid(request),
+      id,
+    ) &&
+    client_checkpoint_optional_text(object, "archived_checkpoint")
+    is Ok(archived) else {
     return Err(InvalidMaterial)
   }
-  Ok((request, id, cid))
+  let waiting_revision = @string.parse_int64(revision) catch {
+    _ => return Err(InvalidMaterial)
+  }
+  if waiting_revision < 0L || waiting_revision.to_string() != revision {
+    return Err(InvalidMaterial)
+  }
+  let state = match
+    (client_checkpoint_text(object, "state"), archived, row.revision) {
+    (Some("current"), None, 0L) => ActiveCheckpointLocator
+    (Some("closed"), Some(wire), 1L) if !wire.is_empty() =>
+      ArchivedCheckpointLocator(wire)
+    _ => return Err(InvalidMaterial)
+  }
+  Ok({
+    request,
+    checkpoint_id: id,
+    checkpoint_cid: cid,
+    waiting_revision,
+    state,
+  })
+}
+
+///|
+/// Admission compares the original bytes and rejects a locator issued for a
+/// later Run revision than the current physical owner.
+pub fn ClientCheckpointLocator::matches_active(
+  self : Self,
+  body : Bytes,
+  request : ClientRequestIdentity,
+  checkpoint : @checkpoint.SealedCheckpoint,
+  run_revision : Int64,
+) -> Bool {
+  self.state is ActiveCheckpointLocator &&
+  self.waiting_revision <= run_revision &&
+  client_checkpoint_locator_body(request, checkpoint, self.waiting_revision) ==
+  Ok(body)
 }

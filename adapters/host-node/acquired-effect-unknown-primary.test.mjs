@@ -36,9 +36,12 @@ const siteUnknown = selectedBranch(site, "opened?.status === 'needs_reconciliati
 
 function modelUnknown({component, modelGroup, failure}) {
   const execution = {status: 'host-tasks-failed', failure}, checkedHost = {}, custody = {};
-  const ports = {component, modelGroup, execution, checkedHost, custody,
+  const selectModelJournal = () => assert.fail('The observation does not open a second Model journal');
+  const ports = {component, modelGroup, execution, checkedHost, custody, selectModelJournal,
     acquired: {runDefinition: {}, control: {runDefinitionRunId: () => 'same-run'}},
-    modelController: {unresolved(run) {assert.equal(run, 'same-run');return true;}}};
+    modelController: {unresolved(run, journal) {
+      assert.equal(run, 'same-run');assert.strictEqual(journal, selectModelJournal);return true;
+    }}};
   const result = new Function(...Object.keys(ports), unknown)(...Object.values(ports));
   assert.equal(result.status, 'needs_reconciliation');assert.equal(result.modelUnknown, true);
   assert.strictEqual(result.execution, execution);assert.strictEqual(result.checkedHost, checkedHost);

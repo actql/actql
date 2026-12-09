@@ -22,14 +22,22 @@ pub(all) struct ClientJournalPhysicalMutation {
 }
 
 ///|
-/// Immutable Publication contracts are content-addressed. If their insert
-/// finds an original, keep it only on an exact match at revision zero.
+/// Immutable contracts and response bodies can share exact saved bytes.
+/// A conflicting insert may retain the original at revision zero.
 pub fn ClientJournalPhysicalMutation::retains_exact_original(
   self : Self,
 ) -> Bool {
   self.expected_revision is None &&
-  self.target.namespace_name ==
-  @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE
+  (
+    self.target.namespace_name ==
+    @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE ||
+    self.target.namespace_name == "client_effect_response_bytes"
+  )
+}
+
+///|
+pub fn ClientJournalPhysicalMutation::successor_revision(self : Self) -> Int64 {
+  self.expected_revision.unwrap_or(-1L) + 1L
 }
 
 ///|
@@ -64,11 +72,43 @@ pub(all) struct ClientJournalPhysicalExactRow {
 }
 
 ///|
+/// A counted row advances to the revision selected by its operation.
+pub(all) struct ClientJournalPhysicalExactReplacement {
+  original : ClientJournalPhysicalExactRow
+  revision : Int64
+  body : Bytes
+}
+
+///|
 /// The exact guards and changes offered in one original Journal write.
 /// Describing a plan supplies neither a transaction nor a commit observation.
 pub(all) struct ClientJournalPhysicalWritePlan {
   guards : FixedArray[ClientJournalPhysicalExactRow]
   mutations : FixedArray[ClientJournalPhysicalMutation]
+  exact_replacement : ClientJournalPhysicalExactReplacement?
+}
+
+///|
+/// Confirm the exact successor of a staged Write inside its same-attempt Read.
+pub fn ClientJournalPhysicalWritePlan::matches_successor(
+  self : Self,
+  matches : (String, String, Int64, Bytes) -> Bool,
+) -> Bool {
+  match self.exact_replacement {
+    Some({ original, revision, body, }) =>
+      if !matches(original.namespace_name, original.row.key, revision, body) {
+        return false
+      }
+    None => if self.mutations.is_empty() { return false }
+  }
+  self.mutations.all(mutation => {
+    matches(
+      mutation.target.namespace_name,
+      mutation.target.key,
+      mutation.successor_revision(),
+      mutation.body,
+    )
+  })
 }
 
 ///|
