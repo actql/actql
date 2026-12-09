@@ -49,48 +49,6 @@ pub fn client_effect_file_request_wire(
 }
 
 ///|
-/// Compose an UPDATE from the original typed target and checked change
-/// documents. The caller keeps the selected Mapping and row version in
-/// custody. This function emits DATA only, with no approval or write claim.
-pub fn emit_client_effect_file_update(
-  writer : @encode.Writer,
-  binding : String,
-  mapping : String,
-  target : String,
-  changes : @encode.EncodedDocument,
-  before : @encode.EncodedDocument,
-  version : String,
-) -> Unit raise @encode.EncodeFailure {
-  emit_client_effect_file_request_body(
-    writer,
-    binding,
-    mapping,
-    target,
-    Some(changes),
-    before,
-    version,
-    emit_client_effect_file_target_text,
-    emit_client_effect_file_document,
-  )
-}
-
-///|
-fn emit_client_effect_file_target_text(
-  value : String,
-  writer : @encode.Writer,
-) -> Unit raise @encode.EncodeFailure {
-  @encode.string_value(writer, value)
-}
-
-///|
-fn emit_client_effect_file_document(
-  value : @encode.EncodedDocument,
-  writer : @encode.Writer,
-) -> Unit raise @encode.EncodeFailure {
-  @encode.emit_document(writer, value)
-}
-
-///|
 // One protocol body for measurement and emission. Original canonical subtrees
 // remain borrowed; measuring cannot issue a request, CID, grant or text body.
 fn emit_client_effect_file_request(

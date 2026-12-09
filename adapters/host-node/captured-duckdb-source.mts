@@ -5,7 +5,7 @@ import {runtimeField, runtimeIsOk} from '../host-common/compiler-binding.generat
 import {readFile} from 'node:fs/promises';
 import {duckDBPhysicalTarget} from './duckdb-physical-target.mjs';
 import {validateLimits} from '../connectors/duckdb/node/configuration.mjs';
-import {checkDuckDBAcquisitionPlanning, freezeAcquisitionDiagnostic, selectInstalledDuckDBAcquisition} from '../connectors/duckdb/node/acquisition-planning.mjs';
+import {checkDuckDBAcquisitionPlanning, freezeAcquisitionDiagnostic, selectInstalledDuckDBAcquisition} from './installed-duckdb-planning.mjs';
 import {computePhysicalCapacity} from '../connectors/duckdb/node/physical-capacity.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {prepareOriginalSourceQuery} from './original-query-preparation.mjs';
@@ -39,6 +39,7 @@ type Runtime = QueryOptions['moon'] & SelectionInputs['moon'] & Readonly<{
   clientProgramMatchesRequestIdentity(owner: unknown, request: unknown): boolean;
   clientProgramPrepareLocalQueryRequirement: NonNullable<QueryOptions['moon']['clientProgramPrepareLocalQueryRequirement']>;
   clientProgramQueryRequirementSourceEvidenceFacts(requirement: unknown): unknown;
+  clientProgramQueryRequirementCid(requirement: unknown): string;
   clientProgramQueryRequirementInputContractCid(requirement: unknown): string;
   clientProgramQueryRequirementOutputContractCid(requirement: unknown): string;
   clientProgramPrepareDuckDBSourceEvidenceContext(requirement: unknown): unknown;
@@ -148,17 +149,6 @@ async function currentReadDecision(database: string, access: SourceAccess | unde
   }, {subjectCid: access.subjectCid, signal});
 }
 
-function selectAcquisition(inputs: SelectionInputs) {
-  const chosen = selectInstalledDuckDBAcquisition(inputs);
-  if (chosen.native === undefined && chosen.broad === undefined) {
-    const code = chosen.selection.status === 'deferred'
-      ? 'InstalledSourceSelectionDeferred' : 'InstalledSourceNoEligibleCandidate';
-    throw Object.assign(new Error(code), {code, selection: chosen.selection});
-  }
-  return {acquisition: chosen.native ?? chosen.broad,
-    broad: chosen.native === undefined, selection: chosen.selection};
-}
-
 function checkedSourceForRequirement(moon: Runtime, requirement: unknown, sourceAccess: SourceAccess | undefined) {
   const sourceFacts = checked(
     moon.clientProgramQueryRequirementSourceEvidenceFacts(requirement));
@@ -186,7 +176,7 @@ function checkedSourceForRequirement(moon: Runtime, requirement: unknown, source
 
 function describeCapturedSource(checkedSource: ReturnType<typeof checkedSourceForRequirement>,
   selection: Selection | undefined, admittedLimits: TransportLimits,
-  planning: ReturnType<typeof checkDuckDBAcquisitionPlanning> | undefined, occurrence: Occurrence,
+  planning: unknown, occurrence: Occurrence,
   sourceAccess: SourceAccess, database: string, schema: string, table: string) {
   return Object.freeze({checkedSource, selection,
     physicalPolicy: Object.freeze({transportLimits: admittedLimits,
@@ -214,8 +204,8 @@ export function prepareRetainedCapturedDuckDBSource({moon, preparedProgram, requ
   const checkedSource = checkedSourceForRequirement(moon, requirement, sourceAccess);
   const admittedLimits = admittedTransportPolicy(transportLimits);
   const planning = acquisitionPlanning === undefined ? undefined
-    : checkDuckDBAcquisitionPlanning(acquisitionPlanning);
-  const prepared = describeCapturedSource(checkedSource, undefined, admittedLimits, planning,
+    : checkDuckDBAcquisitionPlanning(acquisitionPlanning, moon);
+  const prepared = describeCapturedSource(checkedSource, undefined, admittedLimits, planning?.data,
     occurrence, sourceAccess, database, schema, table);
   // Retain only this checked requirement for explicit saved-capture restoration.
   // This record has no acquisition, physical configuration or new-read owner.
@@ -261,9 +251,9 @@ export async function prepareCapturedDuckDBSource({moon, preparedProgram,
   // optional cost/quantity evidence. Validate them before any comparison.
   const admittedLimits = admittedTransportPolicy(transportLimits);
   const planning = acquisitionPlanning === undefined ? undefined
-    : checkDuckDBAcquisitionPlanning(acquisitionPlanning);
-  const selectionInputs = {moon, requirement, schema, table, contracts,
-    source: {database, schema, table, sourceRef}, planning};
+    : checkDuckDBAcquisitionPlanning(acquisitionPlanning, moon);
+  const selectionInputs = {moon, requirement, contracts,
+    source: {database, schema, table, sourceRef}, policy: planning?.policy};
   // A bounded capacity envelope is preparation, not a selected acquisition
   // or a read grant. It lets the existing pair ledger retain a completed
   // first input while the second input still awaits its own authorization.
@@ -273,7 +263,7 @@ export async function prepareCapturedDuckDBSource({moon, preparedProgram,
   let acquisition: unknown, broad = false, selection: Selection | undefined;
   const decision = await currentReadDecision(database, sourceAccess);
   if (decision.action === 'dispatch') {
-    ({acquisition, broad, selection} = selectAcquisition(selectionInputs));
+    ({acquisition, broad, selection} = selectInstalledDuckDBAcquisition(selectionInputs));
   } else if (decision.action === 'deny' ||
       requireImmediateReadAuthorization && decision.action === 'unsupported') {
     // This requirement only stops pre-Run preparation when no later Host
@@ -288,7 +278,7 @@ export async function prepareCapturedDuckDBSource({moon, preparedProgram,
   // read. Physical names are bound by their exact UTF-8 bytes (hex): the
   // database distinguishes names that ActQL's logical text normalization
   // treats as equal. The readable names are display only.
-  const prepared = describeCapturedSource(checkedSource, selection, admittedLimits, planning,
+  const prepared = describeCapturedSource(checkedSource, selection, admittedLimits, planning?.data,
     occurrence, sourceAccess, database, schema, table);
   preparations.set(prepared, Object.freeze({moon, checkedOwner, effectful, registry,
     values, fragment, ordered, database, schema, table, sourceAccess,
@@ -326,7 +316,7 @@ export async function openCapturedDuckDBSource({moon, preparedProgram,
   let prepared: ReturnType<typeof describeCapturedSource>;
   let grant: Awaited<ReturnType<NativeRuntime['session']['authorizeLocalDatabase']>>;
   let native: NativeRuntime;
-  let authorizedSelection: ReturnType<typeof selectAcquisition> | undefined;
+  let authorizedSelection: ReturnType<typeof selectInstalledDuckDBAcquisition> | undefined;
   try {
     prepared = preparedSource ?? await prepareCapturedDuckDBSource({moon,
       preparedProgram, preparedEffect, registry, values, fragment, ordered,
@@ -353,7 +343,7 @@ export async function openCapturedDuckDBSource({moon, preparedProgram,
     const decision = await currentReadDecision(database, sourceAccess, signal);
     if (decision.action !== 'dispatch') throw new ExecutionAuthorizationError(decision);
     if (owner.acquisition === undefined) {
-      authorizedSelection = selectAcquisition(owner.selectionInputs);
+      authorizedSelection = selectInstalledDuckDBAcquisition(owner.selectionInputs);
     }
     if (owner.capacityEnvelope !== undefined) {
       const selected = authorizedSelection ?? owner;

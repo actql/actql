@@ -159,6 +159,35 @@ struct StrategyDispatchPreparation {
 }
 
 ///|
+/// The Resident Site selects the declared Local and DuckDB implementations
+/// in the original registry order.
+pub fn prepare_declared_strategy_dispatch(
+  graph : @strategy.CheckedDAG,
+  ledger : @resources.Ledger,
+  generated : Array[@execution.GeneratedSequence],
+  limits : TaskDispatchLimits,
+) -> Result[StrategyDispatchPreparation, DispatchIssue] {
+  let local_capability = @builtin.local_compute_capability
+  let duckdb_capability = @builtin.duckdb_compute_capability
+  guard @connector.prepare_capability_registry(
+      [local_capability, duckdb_capability],
+      2,
+      100,
+    )
+    is Ok(registry) &&
+    @connector.capability_registration_for_key(registry, local_capability.name)
+    is Some(local_registration) &&
+    @connector.capability_registration_for_key(registry, duckdb_capability.name)
+    is Some(duckdb_registration) else {
+    return Err(InvalidConfiguration)
+  }
+  prepare_strategy_dispatch(
+    graph, ledger, registry, local_registration, duckdb_registration, generated,
+    limits,
+  )
+}
+
+///|
 pub fn prepare_strategy_dispatch(
   graph : @strategy.CheckedDAG,
   ledger : @resources.Ledger,

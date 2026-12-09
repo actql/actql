@@ -666,31 +666,6 @@ fn bind_request_multiple_model_read_scopes(
 }
 
 ///|
-/// Fund and bind the complete ordered group on this same VM Request.
-pub fn[P, C, I] prepare_request_portable_models_read_scopes(
-  owner : ClientRequestPreparation[I],
-  input : I,
-  plan : ClientInstalledManagedModelPlan,
-  access : @resources.BackedExecutionLiveAccess[P, C, I],
-  quantity_limits : @resources.QuantityAmounts,
-) -> Result[
-  Array[@publication_host.ClientModelReadScope],
-  ClientInstalledManagedRunIssue,
-] {
-  guard plan.models is Some(_) else { return Err(ForeignOriginal) }
-  prepare_request_model_read_scopes_owned(
-    owner,
-    input,
-    plan,
-    Some(quantity_limits),
-    bind_request_multiple_model_read_scopes,
-    fund_run=Some(() => {
-      fund_request_portable_model_run(owner, input, plan, access)
-    }),
-  )
-}
-
-///|
 pub fn[I] prepare_request_models_read_scopes(
   owner : ClientRequestPreparation[I],
   input : I,

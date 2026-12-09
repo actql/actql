@@ -108,6 +108,7 @@ pub fn NativeClientRelationFileWorkFailure::close(
     }
   }
   self.access = None
+  native_file_work_observe(5)
   true
 }
 
@@ -483,60 +484,43 @@ fn open_original_relation_file_work_selected(
     Ok(value) => value
   }
   let source_cleanup = () => source.close() is Ok(true)
-  let mut complete = false
-  for _ in 0..<max_rounds {
-    match access.require_start_current(start) {
-      Err(issue) =>
-        return Err(
-          relation_file_work_failure(
-            OriginalOperation(issue),
-            access=Some(access.base),
-            entry=Some(entry),
-            cleanup=Some(source_cleanup),
-          ),
-        )
-      Ok(_) => ()
+  let acquisition_cleanup = () => {
+    // The original Whole DAG may already retain the admitted input when
+    // the completion fence denies handoff, even though no Compute opened.
+    let ports_closed = match selected {
+      WholeFileSelection(managed, _, _, _) =>
+        @local.retire_installed_whole_source_ports(managed, prepared, request)
+      QueryFileSelection(_, _, _, _, _) => true
     }
-    match source.advance(quantum) {
-      Err(failure) =>
-        return Err(
-          relation_file_work_failure(
-            RelationFile(failure.issue()),
-            access=Some(access.base),
-            entry=Some(entry),
-            cleanup=Some(source_cleanup),
-          ),
-        )
-      Ok(true) => {
-        complete = true
-        break
-      }
-      Ok(false) => ()
-    }
+    ports_closed &&
+    source.close_with_input_cleanup(@local.whole_file_current_work())
+    is Ok(true)
   }
-  if !complete {
-    return Err(
-      relation_file_work_failure(
-        Configuration,
-        access=Some(access.base),
-        entry=Some(entry),
-        cleanup=Some(source_cleanup),
-      ),
-    )
+  match access.advance_file_acquisition(start, source, quantum, max_rounds) {
+    Err(issue) =>
+      return Err(
+        relation_file_work_failure(
+          issue,
+          access=Some(access.base),
+          entry=Some(entry),
+          cleanup=Some(acquisition_cleanup),
+        ),
+      )
+    Ok(_) => ()
   }
   let source_usage = @resources.ledger_usage(ledger)
   let capture_times = match (started_at, selected) {
     (Some(started), WholeFileSelection(_, _, _, now)) => Some((started, now()))
     _ => None
   }
-  match access.require_start_current(start) {
+  match access.require_start_current(start, observe_fresh_run=true) {
     Err(issue) =>
       return Err(
         relation_file_work_failure(
           OriginalOperation(issue),
           access=Some(access.base),
           entry=Some(entry),
-          cleanup=Some(source_cleanup),
+          cleanup=Some(acquisition_cleanup),
         ),
       )
     Ok(_) => ()
@@ -548,7 +532,7 @@ fn open_original_relation_file_work_selected(
           RelationFile(issue),
           access=Some(access.base),
           entry=Some(entry),
-          cleanup=Some(source_cleanup),
+          cleanup=Some(acquisition_cleanup),
         ),
       )
     Ok(value) => value
@@ -560,7 +544,7 @@ fn open_original_relation_file_work_selected(
           CaptureIdentity(issue),
           access=Some(access.base),
           entry=Some(entry),
-          cleanup=Some(source_cleanup),
+          cleanup=Some(acquisition_cleanup),
         ),
       )
     Ok(value) => value
@@ -619,8 +603,8 @@ fn open_original_relation_file_work_selected(
           requirements,
           quantum,
           max_rounds,
-          () => access.require_start_current(start) is Ok(_),
-          require_live=Some(() => access.poll_execution_original(start)),
+          () => access.require_execution_current(start) is Ok(_),
+          cleanup_ready=Some(() => access.base.cleanup_entered()),
         )
       ManagedSourceFileExecution(_, _, _) =>
         return Err(unstarted(Configuration))
@@ -638,7 +622,13 @@ fn open_original_relation_file_work_selected(
           setup,
           quantum,
           max_rounds,
-          () => access.require_start_current(start) is Ok(_),
+          () => access.require_execution_current(start) is Ok(_),
+          on_first_compute_yield=if native_file_compute_observation_enabled() {
+            Some(observe_whole_file_compute)
+          } else {
+            None
+          },
+          cleanup_ready=Some(() => access.base.cleanup_entered()),
         )
       }
     }) {
@@ -703,11 +693,12 @@ fn open_original_relation_file_work_selected(
 ///|
 fn NativeClientRelationFileWork::require_current(
   self : NativeClientRelationFileWork,
+  observe_fresh_run~ : Bool = false,
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
   if !self.entry.arena.matches_business_scope(false) {
     return self.entry.unavailable_current
   }
-  self.require_bound_source_current()
+  self.require_bound_source_current(observe_fresh_run~)
 }
 
 ///|
@@ -726,6 +717,7 @@ fn NativeClientRelationFileWork::require_publication_current(
 ///|
 fn NativeClientRelationFileWork::require_bound_source_current(
   self : NativeClientRelationFileWork,
+  observe_fresh_run~ : Bool = false,
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
   if self.stopping ||
     !relation_file_prepared_binding_current(
@@ -751,7 +743,7 @@ fn NativeClientRelationFileWork::require_bound_source_current(
     Ok(_) => ()
   }
   self.access
-  .require_start_current(self.start)
+  .require_start_current(self.start, observe_fresh_run~)
   .map_err(issue => OriginalOperation(issue))
 }
 

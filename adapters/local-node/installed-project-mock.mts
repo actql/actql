@@ -943,6 +943,7 @@ export async function installPreparedProjectMockSources({moon, mockPreparation,
           ...(Object.hasOwn(alias, 'request') ? {request: alias.request} : {})});
       }));
       sources.push(Object.freeze({...adapter, queryAliases,
+        effectAcquisition: original.sourceMember.effectAcquisition,
         ...(original.fileBindings.length === 0 ? {} : {requiresRunContentCapture: true}),
         async prepare(facts: SourceFacts) {
           const owner = facts.preparedEffect ?? facts.preparedProgram;

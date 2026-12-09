@@ -1,156 +1,41 @@
 ///|
-fn mock_selection_text(value : String) -> @admitted.CheckedValue {
-  @admitted.checked_text_value(
-    value,
-    @contract.primitive(@contract.StringType, nullable=false),
+fn mock_answer_task() -> @environment.PublicModelTaskDeclaration {
+  @environment.read_public_model_task_document(
+    (
+      #|{"task":"model-task:original.v1","input":{"text":"string"},"output":{"enabled":"boolean"},"instructions":"original"}
+    ),
+    "json",
+    {
+      bodies: {
+        max_bytes: 10000,
+        max_nodes: 1000,
+        max_depth: 16,
+        max_members: 100,
+      },
+      contracts: { max_nodes: 100, max_depth: 16, max_text_bytes: 1000, },
+      max_work: 100000,
+    },
   ).unwrap()
 }
 
 ///|
-fn mock_selection_enabled(value : @admitted.CheckedValue) -> Bool {
-  value.value is @admitted.Object(fields) &&
-  @admitted.element_at(fields, 0) is Some(("enabled", @admitted.Boolean(true)))
+fn mock_answer_limits() -> @mock_model.ModelMockAnswerLimits {
+  {
+    document: {
+      max_bytes: 10000,
+      max_nodes: 1000,
+      max_depth: 16,
+      max_members: 100,
+    },
+    values: { max_nodes: 100, max_depth: 16, max_text_bytes: 1000, },
+    max_entries: 10,
+    max_work: 100000,
+  }
 }
 
 ///|
-test "mock exact single Text overrides never convert numeric or composite keys" {
-  let task = mock_answer_task()
-  let answers = read_model_mock_answer_document(
-    task,
-    mock_answer_wire(
-      "{\"default\":{\"enabled\":false},\"by_key\":{\"1\":{\"enabled\":true},\"a|b\":{\"enabled\":true}}}",
-    ),
-    "json",
-    mock_answer_limits(),
-  ).unwrap()
-  assert_true(
-    mock_selection_enabled(
-      select_mock_answer(answers, task, [mock_selection_text("1")]).unwrap(),
-    ),
-  )
-  let number = @admitted.recheck_runtime_value(
-    @admitted.number_value(1).unwrap(),
-    @contract.primitive(@contract.NumberType, nullable=false),
-    mock_answer_limits().values,
-  ).unwrap()
-  let integer = @admitted.recheck_runtime_value(
-    @admitted.signed64_value(1L),
-    @contract.primitive(@contract.Signed64Type, nullable=false),
-    mock_answer_limits().values,
-  ).unwrap()
-  assert_false(
-    mock_selection_enabled(select_mock_answer(answers, task, [number]).unwrap()),
-  )
-  assert_false(
-    mock_selection_enabled(
-      select_mock_answer(answers, task, [integer]).unwrap(),
-    ),
-  )
-  assert_false(
-    mock_selection_enabled(
-      select_mock_answer(answers, task, [
-        mock_selection_text("a"),
-        mock_selection_text("b"),
-      ]).unwrap(),
-    ),
-  )
-  assert_true(
-    mock_selection_enabled(
-      select_mock_answer(answers, task, [mock_selection_text("a|b")]).unwrap(),
-    ),
-  )
-}
-
-///|
-test "mock Unicode and JSON-looking Text labels remain literal and distinct" {
-  let task = mock_answer_task()
-  let answers = read_model_mock_answer_document(
-    task,
-    mock_answer_wire(
-      "{\"default\":{\"enabled\":false},\"by_key\":{\"é\":{\"enabled\":true},\"[1,2]\":{\"enabled\":true}}}",
-    ),
-    "json",
-    mock_answer_limits(),
-  ).unwrap()
-  assert_true(
-    mock_selection_enabled(
-      select_mock_answer(answers, task, [mock_selection_text("é")]).unwrap(),
-    ),
-  )
-  assert_false(
-    mock_selection_enabled(
-      select_mock_answer(answers, task, [mock_selection_text("e\u{0301}")]).unwrap(),
-    ),
-  )
-  assert_false(
-    mock_selection_enabled(
-      select_mock_answer(answers, task, [mock_selection_text(" é")]).unwrap(),
-    ),
-  )
-  assert_true(
-    mock_selection_enabled(
-      select_mock_answer(answers, task, [mock_selection_text("[1,2]")]).unwrap(),
-    ),
-  )
-}
-
-///|
-test "mock explicit default supports valid tuples without an override grammar" {
-  let task = mock_answer_task()
-  let answers = read_model_mock_answer_document(
-    task,
-    mock_answer_wire("{\"default\":{\"enabled\":true}}"),
-    "json",
-    mock_answer_limits(),
-  ).unwrap()
-  let number = @admitted.recheck_runtime_value(
-    @admitted.number_value(1).unwrap(),
-    @contract.primitive(@contract.NumberType, nullable=false),
-    mock_answer_limits().values,
-  ).unwrap()
-  assert_true(
-    mock_selection_enabled(select_mock_answer(answers, task, [number]).unwrap()),
-  )
-  assert_true(
-    mock_selection_enabled(
-      select_mock_answer(answers, task, [mock_selection_text("a"), number]).unwrap(),
-    ),
-  )
-}
-
-///|
-test "mock missing answer and foreign copied or retired originals do not gain default" {
-  let task = mock_answer_task()
-  let empty = read_model_mock_answer_document(
-    task,
-    mock_answer_wire("{}"),
-    "json",
-    mock_answer_limits(),
-  ).unwrap()
-  assert_true(
-    select_mock_answer(empty, task, [mock_selection_text("missing")])
-    is Err(MissingAnswer),
-  )
-  let answers = read_model_mock_answer_document(
-    task,
-    mock_answer_wire("{\"default\":{\"enabled\":true}}"),
-    "json",
-    mock_answer_limits(),
-  ).unwrap()
-  assert_true(
-    select_mock_answer(answers, mock_answer_task(), [mock_selection_text("x")])
-    is Err(Answers(ForeignOriginal)),
-  )
-  let copied = { ..answers, }
-  assert_true(
-    select_mock_answer(copied, task, [mock_selection_text("x")])
-    is Err(Answers(ForeignOriginal)),
-  )
-  retire_model_mock_answers(answers, task).unwrap()
-  assert_true(
-    select_mock_answer(answers, task, [mock_selection_text("x")])
-    is Err(Answers(Retired)),
-  )
+fn mock_answer_wire(body : String) -> String {
+  "{\"task\":\"model-task:original.v1\",\"answers\":" + body + "}"
 }
 
 ///|
@@ -165,7 +50,7 @@ fn mock_installation_test_original() -> ModelMockInstallation {
   let normalized = @environment.normalize_public_mock_model_task(
     task, profile, limits,
   ).unwrap()
-  let answers = read_model_mock_answer_document(
+  let answers = @mock_model.read_model_mock_answer_document(
     task,
     mock_answer_wire("{\"default\":{\"enabled\":true}}"),
     "json",
@@ -202,7 +87,7 @@ test "mock installation refuses copied and foreign originals and retires its clo
 ///|
 test "mock retired child DATA cannot prevent the original installation cleanup" {
   let original = mock_installation_test_original()
-  retire_model_mock_answers(
+  @mock_model.retire_model_mock_answers(
     original.answers.unwrap(),
     original.declaration.unwrap(),
   ).unwrap()

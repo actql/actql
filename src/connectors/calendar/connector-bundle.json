@@ -8,6 +8,7 @@
   "acquisition": {
     "node": {
       "profileVersion": "actql-installed-calendar-source/0.1",
+      "effectCapture": "row",
       "module": "adapters/connectors/calendar/host/installed-calendar-source.mjs",
       "exports": {
         "check": "checkInstalledCalendarSourceProfile",
