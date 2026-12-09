@@ -8,10 +8,10 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import * as rawMoon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {runtimeCore} from '../host-common/runtime-core.mjs';
+import {checked} from '../host-common/runtime-result.mjs';
 import {withFixtureConnector} from '../host-common/connector-manifest.fixture.mjs';
 import {canonicalText} from '../../scripts/check-canonical-json.mjs';
-import {installNodeClientProgramPreparation} from './client-program-preparation.mjs';
+import {fundedClientPreparation} from './funded-client-preparation.fixture.mjs';
 import {installClientStaticPlan} from './client-interactive-plan.mjs';
 import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {createClientHttpHandler} from './client-http.mjs';
@@ -28,7 +28,7 @@ const program = {version: 'actql/0.1', id: 'readonly-update', stages: [{id: 'sou
   effects: {save: {update: {target: 'connector://crm/account', mapping: 'mapping:crm.account.v1',
     from: {result: 'out'}, id: 'id', set: {Name: {field: 'value'}}}}}}],
   results: {published: {from: {stage: 'source', result: 'out'}}}};
-async function fixture() {
+async function fixture(t) {
   const environmentBody = JSON.parse(await readFile(new URL('../../packages/sdk/fixtures/values.environment.json', import.meta.url)));
   const targetSchema = {additional_properties: false, fields: {Id: {nullable: false, type: 'string'},
     Name: {nullable: true, type: 'number'}}, nullable: false, type: 'object'};
@@ -47,28 +47,31 @@ async function fixture() {
   let starts = 0;
   // Observe every exported execution/acquisition entry, without installing a
   // replacement executor, Store or permit. The ordinary checker/compiler run.
-  const moon = new Proxy(rawMoon, {get(target, name) {
-    const value = target[name];
+  const moon = {...rawMoon};
+  for (const [name, value] of Object.entries(rawMoon)) {
     if (typeof value === 'function' && /^(?:clientProgram(?:Start|Open|IssueAcquired|Dispatch)|run)/u.test(name)) {
-      return (...args) => {starts++; return value(...args);};
+      moon[name] = (...args) => {starts++; return value(...args);};
     }
-    return value;
-  }});
+  }
+  Object.freeze(moon);
   const environment = moon.clientProgramCheckEnvironment(canonicalText(environmentBody), environmentCid,
     false, false, true, false, false, false, false);
   assert.ok(environment);
-  const prepare = installNodeClientProgramPreparation({moon, environment, allowEffects: true});
+  const prepare = await fundedClientPreparation(t, {moon, environment, allowEffects: true});
   let allowed = true, currentCalls = 0, corrupt = false;
-  const ordinary = runtimeCore(moon).publicationControl;
-  const plan = installClientStaticPlan({moon, prepare,
+  const plan = installClientStaticPlan({
     authorize: () => {currentCalls++; return allowed;},
-    control: {readCheckedClientStaticPlan(...args) {
-      const wire = ordinary.readCheckedClientStaticPlan(...args);
+    async readOriginal(request) {
+      const prepared = await prepare(request);
+      prepare.assertOwned(prepared);
+      const compiled = checked(moon.clientProgramCompileLocalEffects(prepared));
+      const wire = checked(moon.clientProgramEffectfulStaticPlanView(prepared, compiled,
+        request.maxWireBytes, request.maxNodes, request.maxDepth));
       if (!corrupt) return wire;
       const changed = JSON.parse(wire);
       changed.program_definition_cid = `sha256:${'f'.repeat(64)}`;
       return JSON.stringify(changed);
-    }}});
+    }});
   return {plan, prepare, moon, mappingCid, environmentCid, starts: () => starts, currentCalls: () => currentCalls,
     revoke: () => {allowed = false;}, corrupt: () => {corrupt = true;}};
 }
@@ -77,9 +80,9 @@ const profile = {version: 'actql-client-host/0.1', mode: 'local', owner: 'local'
   limits: {maxReadWireBytes: 65536, maxRowWireBytes: 1024, maxRowRetainedValueBytes: 1024,
     maxRetainedValueBytes: 65536, maxRows: 10, maxBatchRows: 10, maxBatchRetainedValueBytes: 2048}};
 
-test('read-only admission uses the same complete Common preparation and refuses copied or foreign owners', async () => {
-  const f = await fixture();
-  const g = await fixture();
+test('read-only admission uses the same complete Common preparation and refuses copied or foreign owners', async t => {
+  const f = await fixture(t);
+  const g = await fixture(t);
   const read = rawMoon.clientSubmittedIntent(JSON.stringify({kind: 'program', input: program,
     parameters: null, readOnly: true}), 1048576, 65536, 64);
   const ordinary = rawMoon.clientSubmittedIntent(JSON.stringify({kind: 'program', input: program,
@@ -97,7 +100,7 @@ test('read-only admission uses the same complete Common preparation and refuses 
 
 for (const entrance of ['local', 'https']) {
   test(`${entrance}: actual checked Effectful static projection reaches SDK and Explorer with execution zero`, async t => {
-    const f = await fixture(); let submits = 0, server, client;
+    const f = await fixture(t); let submits = 0, server, client;
     const root = await mkdtemp(join(tmpdir(), 'actql-effect-static-public-'));
     const trust = getCACertificates('default');
     const operations = {authenticate: () => 'static-reader', authorizeConnection: () => true,
@@ -116,7 +119,8 @@ for (const entrance of ['local', 'https']) {
     } else {
       const cert = await fixtureCertificates(root);
       setDefaultCACertificates([...trust, cert.ca.toString('utf8')]);
-      server = createServer({key: cert.key, cert: cert.cert}, createClientHttpHandler(operations));
+      server = createServer({key: cert.key, cert: cert.cert}, createClientHttpHandler({...operations,
+        prepareRequest: (_operation, body) => ({body, bindRequest() {}, beforeReply() {}, finish() {}})}));
       await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
       client = await connect({mode: 'remote', token: 'static-fixture',
         endpoint: `https://127.0.0.1:${server.address().port}/`});

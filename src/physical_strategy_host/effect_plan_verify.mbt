@@ -205,7 +205,7 @@ fn captured_effect_proposal_plan_current(
     value.member_index,
     value.command,
   ) &&
-  captured_effect_input_at(value.inputs, value.member_index).map(input => {
+  captured_effect_input_available_at(value.inputs, value.member_index).map(input => {
     physical_equal(input, value.input)
   }) ==
   Some(true) &&
@@ -569,7 +569,11 @@ pub fn check_captured_effect_plan_row(
       value.input_key.map(key => key.member_index).unwrap_or(-1),
       value.command,
     ) ||
-    captured_effect_preview_input_at(value.preview, value.preview_index) is None {
+    captured_effect_preview_input_available_at(
+      value.preview,
+      value.preview_index,
+    )
+    is None {
     value.live = false
     return Err(NotReady)
   }

@@ -34,14 +34,17 @@ test "formal top k retains count binding order completion and partition semantic
           Some(ExecutionCheck(TopKExecution(check))) => {
             assert_true(physical_equal(check.site.pipeline, pipeline))
             assert_eq(check.input, @pipeline.Input(0))
-            assert_eq(@policy.ceiling_value(check.output_ceiling), 1000L)
             assert_eq(
-              @policy.ceiling_field(check.output_ceiling),
+              @policy.ceiling_value(check.output_ceiling.unwrap()),
+              1000L,
+            )
+            assert_eq(
+              @policy.ceiling_field(check.output_ceiling.unwrap()),
               "max_relation_output_rows",
             )
             assert_true(
               physical_equal(
-                @policy.ceiling_policy(check.output_ceiling),
+                @policy.ceiling_policy(check.output_ceiling.unwrap()),
                 check.policy,
               ),
             )

@@ -22,11 +22,13 @@ type DeliveryGroup<Contract extends PublicationContract> = Readonly<{
   value: Parameters<DeliveryPorts<Contract>['deliveryIndexRow']>[1];
   contract: Contract;
 }>;
-type StartupIndex<Contract extends PublicationContract> = Readonly<{
+type PhysicalIndex = Readonly<{
   physicalObjectUsage(): IndexUsage & Readonly<{complete: 0 | 1}>;
   physicalObjectRecoveryRequired(): boolean;
-  migratePhysicalObjects(originals: readonly PhysicalOriginal[]): unknown;
-  recoverPhysicalObjects(originals: readonly PhysicalOriginal[]): unknown;
+  migratePhysicalObjects(originals: readonly PhysicalOriginal[]): IndexUsage;
+  recoverPhysicalObjects(originals: readonly PhysicalOriginal[]): IndexUsage;
+}>;
+type StartupIndex<Contract extends PublicationContract> = PhysicalIndex & Readonly<{
   needsMigration(): boolean;
   migrate(rows: readonly ReturnType<DeliveryPorts<Contract>['deliveryIndexRow']>[]): unknown;
   publicationUsage(): IndexUsage;
@@ -67,6 +69,37 @@ type StartupPorts<Contract extends PublicationContract, Index extends StartupInd
       Promise<Readonly<{public_index_entry_cid: unknown}> | undefined>;
     metadataDeletionPath(keyHash: string): string;
   }>;
+
+export async function recoverPublicationPhysicalUsage(
+  index: PhysicalIndex,
+  configuration: Readonly<{maxObjects: number; maxObjectBytes: number; capacityBytes: number}>,
+  objectsDirectory: string,
+  readOpeningDirectory: (path: string) => Promise<readonly string[]>,
+  syncDirectory: (path: string) => unknown,
+  physicalOriginal: (cid: string, bytes: number, state: Stats) => PhysicalOriginal,
+): Promise<IndexUsage> {
+  const usage = index.physicalObjectUsage();
+  const migrate = usage.complete === 0;
+  const recover = index.physicalObjectRecoveryRequired();
+  if (migrate && recover) fail('DeliveryAttemptIndexUnavailable');
+  if (!migrate && !recover) return usage;
+
+  // Only first adoption or an unsealed prior lifetime scans the objects.
+  const originals: PhysicalOriginal[] = [];
+  let bytes = 0;
+  for (const name of await readOpeningDirectory(objectsDirectory)) {
+    if (!/^[0-9a-f]{64}$/u.test(name)) fail('InvalidPublicationStoreObject');
+    const state = await lstat(resolve(objectsDirectory, name));
+    if (!state.isFile() || !quantity(state.size) || state.size > configuration.maxObjectBytes ||
+        bytes + state.size > configuration.capacityBytes) fail('InvalidPublicationStoreObject');
+    if (originals.length === configuration.maxObjects) fail('PublicationStoreObjectLimit');
+    bytes += state.size;
+    originals.push(physicalOriginal(`sha256:${name}`, state.size, state));
+  }
+  if (migrate) return index.migratePhysicalObjects(originals);
+  await syncDirectory(objectsDirectory);
+  return index.recoverPhysicalObjects(originals);
+}
 
 export function createPublicationIndexStartup<Contract extends PublicationContract, Index extends StartupIndex<Contract>>(
   configuration: Readonly<{maxObjects: number; maxObjectBytes: number; capacityBytes: number}>,
@@ -115,31 +148,9 @@ export function createPublicationIndexStartup<Contract extends PublicationContra
       maxWireBytes: configuration.maxObjectBytes,
       initializeEmpty: createdStore,
     });
-    const migratePhysical=indexState.deliveryIndex!.physicalObjectUsage().complete===0;
-    const recoverPhysical=indexState.deliveryIndex!.physicalObjectRecoveryRequired();
-    if(migratePhysical&&recoverPhysical)fail('DeliveryAttemptIndexUnavailable');
-    if (migratePhysical || recoverPhysical) {
-      const originals = [];
-      let bytes = 0;
-      // Only first adoption or an actually unsealed prior owned lifetime
-      // permits this bounded physical census. Clean opening uses its index;
-      // missing adopted metadata never requests reconstruction.
-      for (const name of await readOpeningDirectory(objectsDirectory)) {
-        if (!/^[0-9a-f]{64}$/u.test(name)) fail('InvalidPublicationStoreObject');
-        const state = await lstat(resolve(objectsDirectory, name));
-        if (!state.isFile() || !quantity(state.size) || state.size > configuration.maxObjectBytes ||
-            bytes + state.size > configuration.capacityBytes) fail('InvalidPublicationStoreObject');
-        if (originals.length === configuration.maxObjects) fail('PublicationStoreObjectLimit');
-        bytes += state.size;
-        originals.push(physicalOriginal(`sha256:${name}`, state.size, state));
-      }
-      if(migratePhysical)indexState.deliveryIndex!.migratePhysicalObjects(originals);
-      else{
-        await syncDirectory(objectsDirectory);
-        indexState.deliveryIndex!.recoverPhysicalObjects(originals);
-      }
-    }
-    accountPhysicalUsage(indexState.deliveryIndex!.physicalObjectUsage());
+    accountPhysicalUsage(await recoverPublicationPhysicalUsage(
+      indexState.deliveryIndex, configuration, objectsDirectory, readOpeningDirectory, syncDirectory, physicalOriginal,
+    ));
     if (indexState.deliveryIndex!.needsMigration()) {
       if (coverage.phase !== 'building') fail('DeliveryAttemptIndexUnavailable');
       const rows: ReturnType<DeliveryPorts<Contract>['deliveryIndexRow']>[] = [], grants = new Map<string, DeliveryGroup<Contract>>(), uses = new Map<string, number>();

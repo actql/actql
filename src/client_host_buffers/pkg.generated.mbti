@@ -56,8 +56,6 @@ pub fn open_pool_on_imported_vm_capacity(@physical_resources.ImportedChildLedger
 
 pub fn open_pool_on_ledger(@physical_resources.Ledger, Int64, Int32, Int32) -> Result[BufferPool, BufferIssue]
 
-pub fn open_pool_on_platform_vm_capacity(@physical_resources.PlatformVMCapacity, @physical_resources.Ledger, @physical_resources.SharedCapacity, Int64, Int32, Int32) -> Result[BufferPool, BufferIssue]
-
 pub fn reserve_buffer(BufferPool, Int32, Int64, () -> Bool) -> Result[BufferSlot, BufferIssue]
 
 pub fn reserve_output_buffer(BufferPool, Int32, Int64, () -> Bool, framing_bytes? : Int32) -> Result[BufferSlot, BufferIssue]
@@ -71,8 +69,6 @@ pub fn[T] retire_workspace_original_read(OriginalWorkspaceRead[T], T, WorkspaceL
 pub fn return_buffer_borrow(BufferPool, BufferBorrow) -> Result[Unit, BufferIssue]
 
 pub fn seal_buffer(BufferPool, BufferSlot, Int32, Int32) -> Result[Unit, BufferIssue]
-
-pub fn snapshot_filled_raw_input(BufferPool, BufferSlot, Int32) -> Bytes?
 
 pub fn supply_buffer_output(BufferPool, BufferSlot, Bytes, exact_vm_transfer? : Bool) -> Result[Unit, BufferIssue]
 

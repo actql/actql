@@ -21,7 +21,7 @@ export function durableOutputRecordFixture(coordinator: typeof Coordinator, runt
     taskKey: 'task-a', taskAttempt: 1, dispatchId, siteKey: 'site-a',
     siteGeneration: 1, runtimeBundleCid: cid('a'),
     connectorRegistration: 'local', connectorRevision: 'local/1',
-    strategyRevision: 'strategy/1', inputBindingCid: cid('1'),
+    strategyRevision: 'strategy/1', inputBindingCid: control.inputBindingIdentity(control.prepareInputBinding('{}', 65_536)),
     obligationsCid: cid('2'), budgetCid: cid('3'),
     evidenceIssuerCapabilityCid: cid('b'), grantCid: cid('4'),
   });
@@ -47,6 +47,7 @@ export function durableOutputRecordFixture(coordinator: typeof Coordinator, runt
   const siteRequest = control.prepare(input);
   const siteRecord = control.commitAdmission(
     control.prepareAdmission(control.createJournal(site), siteRequest), true);
+  const acceptedReply = control.replyJson(siteRecord);
   const capability = control.registerExecutionCapability(Object.freeze({
     site, runtimeBundleCid: cid('a'), connectorRegistration: 'local',
     connectorRevision: 'local/1', strategyRevision: 'strategy/1',
@@ -154,6 +155,6 @@ export function durableOutputRecordFixture(coordinator: typeof Coordinator, runt
     transferOrigin: 'https://transfer.example.invalid/output',
   });
   return Object.freeze({request, requestCid: coordinator.dispatchCid(request),
-    durable, outputDurable, pollBody, planOutput, control, siteRequest,
-    siteIntent, reply, transferRequest, payloadRequest, transferControl});
+    durable, outputDurable, pollBody, planBody, resultDefinitionCid, planOutput, control, siteRequest,
+    siteIntent, reply, acceptedReply, transferRequest, payloadRequest, transferControl});
 }

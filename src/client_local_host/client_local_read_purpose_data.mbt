@@ -234,9 +234,21 @@ pub fn admit_client_local_read_purpose_data(
       "file" => File
       _ => return Err(UnsupportedSink)
     }
-    let formats = local_read_data_list(fields, "formats", 3, 8)
+    let formats = local_read_data_list(
+      fields,
+      "formats",
+      if sink is Stdout {
+        4
+      } else {
+        3
+      },
+      8,
+    )
     for format in formats {
-      if format != "json" && format != "jsonl" && format != "csv" {
+      if format != "json" &&
+        format != "jsonl" &&
+        format != "csv" &&
+        !(format == "arrow" && sink is Stdout) {
         return Err(UnsupportedFormat)
       }
     }

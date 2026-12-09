@@ -9,7 +9,7 @@ import {createReadStream, type ReadStream} from 'node:fs';
 import {lstat, mkdir, readFile, readdir, writeFile, unlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {isAbsolute, join, resolve} from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
 import {createInterface} from 'node:readline';
 import {DatabaseSync} from 'node:sqlite';
@@ -49,6 +49,7 @@ type OperatorLibraries = {sqlite: string; crypto: string};
 type OperatorMaterials = {project: string; assets: OperatorAssets; libraries: OperatorLibraries; runtimeWire: string};
 type OperatorOptions = OperatorMaterials & {
   maxRows: number; journalRecordLimit?: number; includeSqlResult?: boolean; additionalResultNames?: readonly string[];
+  stdoutFormats?: readonly string[];
 };
 type ExpectedNumeric = {name: string; sql: string; rows: readonly unknown[] | undefined; unordered?: boolean; parameters?: boolean};
 type ResourceRow = Readonly<Record<string, unknown>>;
@@ -774,7 +775,8 @@ export async function observeNativeNumericScale({project, cli, outputDirectory =
 // same installed assets/libraries remain originals; no product default changes
 // and no accepted Host is reconfigured. The actual Owners still decide admission.
 export async function prepareNativeNumericOperator({project, assets, libraries, runtimeWire, maxRows,
-  journalRecordLimit = 8, includeSqlResult = false, additionalResultNames = []}: OperatorOptions) {
+  journalRecordLimit = 8, includeSqlResult = false, additionalResultNames = [],
+  stdoutFormats = ['jsonl']}: OperatorOptions) {
   assert(Number.isSafeInteger(maxRows) && maxRows > 0 && maxRows <= 100000);
   assert.equal(typeof includeSqlResult, 'boolean');
   assert(Array.isArray(additionalResultNames));
@@ -839,7 +841,7 @@ export async function prepareNativeNumericOperator({project, assets, libraries, 
         ordered: assets.ordered, result_policy_cid: policyCid, result_policy_wire: assets['result-policy']},
     }}},
     'read.json': {version: 'actql-config/0.1', native: {result_read: {
-      enabled: true, principal, connection, result_names: resultNames, formats: ['jsonl'],
+      enabled: true, principal, connection, result_names: resultNames, formats: stdoutFormats,
       purpose: 'cli-read', sink: 'stdout', data_policy_cids: [policyCid], max_bytes: 16777216,
       max_uses: 1, run_policy_profile_cid: cid(profile),
       run_file: 'run.json', retention_file: 'retention.json', store_file: 'store.json',
@@ -858,7 +860,7 @@ export async function prepareNativeNumericOperator({project, assets, libraries, 
   // File output has its own adopted selection; a later --output destination
   // cannot manufacture it from the stdout read original.
   const fileRead = structuredClone(files['read.json']);
-  Object.assign(fileRead.native.result_read, {sink: 'file', purpose: 'cli-file'});
+  Object.assign(fileRead.native.result_read, {sink: 'file', purpose: 'cli-file', formats: ['jsonl']});
   await mkdir(project, {mode: 0o700});
   for (const [name, value] of Object.entries({...files, 'file-read.json': fileRead})) {
     await writeFile(join(project, name), canonicalText(value), {flag: 'wx', mode: 0o600});
@@ -950,6 +952,77 @@ async function observeNativeTerminalContent({project, binary, environment, asset
   return {runId: state.run_id, phases, result: saved,
     programSha256: createHash('sha256').update(source).digest('hex'), originalPayloadBytes: bytes.length,
     originalPayloadSha256: createHash('sha256').update(bytes).digest('hex'), coldSavedWithoutProgram: true};
+}
+
+// This golden stream was independently decoded with Apache PyArrow 21.0.0
+// to verify the ordered schema and values, including the full Int64 range.
+export async function observeNativeSavedArrow({project, assets, libraries, runtimeWire, cli, readArrow}:
+  OperatorMaterials & {cli: Cli; readArrow: (args: readonly string[], cwd: string) => Promise<Buffer>}) {
+  const {configuration} = await prepareNativeNumericOperator({project, assets, libraries, runtimeWire,
+    maxRows: 16, stdoutFormats: ['arrow', 'jsonl']});
+  const program = {version: 'actql/0.1', id: 'arrow-delivery', stages: [{id: 'main', inputs: {},
+    steps: [{as: 'v', values: {
+      schema: {s: {type: 'string', nullable: true}, i: {type: 'int64', nullable: true},
+        b: {type: 'boolean', nullable: true}, n: {type: 'number', nullable: true}},
+      rows: [{s: '\ufeff🌙\0', i: '9223372036854775807', b: true, n: 1.5},
+        {s: '', i: '-9223372036854775808', b: false, n: -2.25},
+        {s: null, i: null, b: null, n: null}],
+    }}], results: {rows: {from: 'v', fields: ['s', 'i', 'b', 'n']}}}],
+    results: {answer0: {from: {stage: 'main', result: 'rows'}}}};
+  const input = join(project, 'arrow-source.json');
+  await writeFile(input, JSON.stringify(program), {flag: 'wx', mode: 0o600});
+  await cli([...configuration, 'adopt', '--initialize-signing', '--json'], project);
+  const reply = await cli([...configuration, 'run', 'arrow-source.json', '--format', 'json', '--json'], project);
+  const run = JSON.parse(reply.stdout) as NativeRunState;
+  assert.equal(run.status, 'succeeded');
+  await unlink(input);
+  const store = join(project, 'results');
+  const payloads = (await readdir(store)).filter(name => /^payload-[0-9a-f]{64}$/u.test(name));
+  assert.equal(payloads.length, 1);
+  const payload = join(store, payloads[0]);
+  const physical = await readFile(payload);
+  const before = await lstat(payload, {bigint: true});
+  const selection = [...configuration, 'result', run.run_id, '--result', 'answer0', '--format'];
+  const text = await cli([...selection, 'jsonl'], project);
+  assert.deepEqual(text.stdout.trimEnd().split('\n').map(line => JSON.parse(line)),
+    program.stages[0].steps[0].values.rows);
+  const arrow = await readArrow([...selection, 'arrow'], project);
+  const arrowSha256 = createHash('sha256').update(arrow).digest('hex');
+  assert.equal(arrow.length, 712);
+  assert.equal(arrowSha256, '94bd427d51c28f567b48c93164dd034c9441fb209601e79c108d02e902405720');
+  assert.deepEqual(arrow.subarray(-8), Buffer.from('ffffffff00000000', 'hex'));
+  const after = await lstat(payload, {bigint: true});
+  assert.deepEqual([after.dev, after.ino, after.ctimeNs, after.mtimeNs],
+    [before.dev, before.ino, before.ctimeNs, before.mtimeNs]);
+  assert.deepEqual(await readFile(payload), physical);
+  assert.deepEqual((await readdir(store)).filter(name => /^payload-[0-9a-f]{64}$/u.test(name)), payloads);
+  const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+  const database = pathToFileURL(join(project, stateDirectory, journalDatabaseFile));
+  database.searchParams.set('immutable', '1');
+  // All CLI children have exited. Observe the durable receipts without
+  // creating another Read attempt or writing to the fixture's Journal.
+  const journal = new DatabaseSync(database, {readOnly: true});
+  try {
+    const receipts = journal.prepare(`SELECT CAST(body AS TEXT) AS receipt FROM actql_records
+      WHERE namespace = 'publication_contract'
+        AND json_extract(CAST(body AS TEXT), '$.version') = 'actql-result-delivery-receipt/0.1'`)
+      .all().map(({receipt}) => JSON.parse(String(receipt)) as {
+        delivered_byte_count: number; delivered_sha256: string; result_artifact_cid: string;
+        result_manifest_cid: string; serialization_contract_cid: string
+      });
+    assert.equal(receipts.length, 2);
+    const delivered = receipts.find(receipt => receipt.delivered_sha256 === arrowSha256);
+    const jsonl = receipts.find(receipt => receipt.delivered_sha256 === createHash('sha256').update(text.stdout).digest('hex'));
+    assert(delivered && jsonl, 'Both outputs have a durable receipt over the exact byte stream');
+    assert.equal(delivered.delivered_byte_count, arrow.length);
+    assert.equal(delivered.result_artifact_cid, jsonl.result_artifact_cid);
+    assert.equal(delivered.result_manifest_cid, jsonl.result_manifest_cid);
+    assert.notEqual(delivered.serialization_contract_cid, jsonl.serialization_contract_cid);
+  } finally {
+    journal.close();
+  }
+  return {runId: run.run_id, arrowBytes: arrow.length, arrowSha256,
+    physicalSha256: createHash('sha256').update(physical).digest('hex'), coldSavedWithoutProgram: true};
 }
 
 // This reads the original closed typed diagnostic from this deliberately
@@ -1695,6 +1768,14 @@ async function observeInstalledSourceFree(input: string, observationPath: string
         ACTQL_NATIVE_TIMINGS: '1', ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS: '1',
       }});
     const binary = join(platformRoot, 'bin/actql-native-client');
+    const savedArrow = await phase('Native saved Result delivers Arrow IPC without another physical generation', () =>
+      observeNativeSavedArrow({project: join(root, 'saved-arrow'), assets: numericAssets,
+        libraries: numericLibraries, runtimeWire, cli, readArrow: async (args, cwd) => {
+          const result = await execute(process.execPath, [launcher, ...args], {
+            cwd, env, encoding: 'buffer', timeout: 90_000, maxBuffer: 65_536,
+          });
+          return result.stdout;
+        }}));
     const terminalContent = await phase('terminal-content', async () => observeNativeTerminalContent({
       project: join(root, 'terminal-content'), binary, environment, assets: numericAssets,
       libraries: numericLibraries, runtimeWire, records,
@@ -1750,7 +1831,7 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       cliPackages: manifest.packages.map(({name, version, sha256}) => ({name, version, sha256})),
       registry: 'private-loopback-fixed-RC', registryRequests: registry.requested,
       mockInitialization, catalogOnlyMockRefusal, plainInitialization, defaultNumeric, defaultUnionMetadata, defaultUnionRows, fileSourceNumeric, fileTaskBoundary,
-      controlledModel, terminalContent, namedResults, journalExhaustion, inlineValuesJournal, numericScale, resourceShapes,
+      controlledModel, terminalContent, savedArrow, namedResults, journalExhaustion, inlineValuesJournal, numericScale, resourceShapes,
       sourceFreeWork: records.filter(record => record.sourceFreeWork).map(record => record.sourceFreeWork),
       publicRegistryPublication: 'not-tested', records,
       unverified: ['Mock or live Connector bindings',

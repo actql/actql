@@ -35,7 +35,8 @@ type Holding = Cleanup & {bytes: bigint};
 type Candidate = Readonly<{
   durationMilliseconds: bigint | null;
   startupMilliseconds: bigint | null;
-  capacitySupported: boolean;
+  site: Site;
+  capacity: Readonly<{retainedBytes: bigint; executionBytes: bigint}>;
   acceptsSiteTransfer: boolean;
   transferProviderAvailable: boolean;
   transferMilliseconds: bigint | null;
@@ -76,6 +77,10 @@ type HostTaskSuccess = {
 
 export function createExecutionSiteControlFixture() {
   const available = (site: Site) => site.accepting && !site.revoked;
+  const capacitySupports = (site: Site, retained: bigint, execution: bigint) =>
+    retained >= 0n && execution >= 0n &&
+    retained <= site.maxRetainedBytes &&
+    execution <= site.maxExecutionBytes;
   const status = (site: Site) => [
     available(site) ? 1n : 0n,
     site.revoked ? 1n : 0n,
@@ -111,10 +116,7 @@ export function createExecutionSiteControlFixture() {
     },
     available,
     revoked: (site: Site) => site.revoked,
-    capacitySupports: (site: Site, retained: bigint, execution: bigint) =>
-      retained >= 0n && execution >= 0n &&
-      retained <= site.maxRetainedBytes &&
-      execution <= site.maxExecutionBytes,
+    capacitySupports,
     bindingCurrent: (site: Site, generation: number, revision: string) =>
       available(site) && site.generation === generation &&
       site.runtimeRevision === revision,
@@ -268,7 +270,10 @@ export function createExecutionSiteControlFixture() {
       }
       if (value.durationMilliseconds === null ||
           value.startupMilliseconds === null) return [1, 0n];
-      if (!value.capacitySupported) return [2, 0n];
+      const {executionBytes} = value.capacity;
+      let {retainedBytes} = value.capacity;
+      let transferExecutionPeak = 0n;
+      if (!capacitySupports(value.site, retainedBytes, executionBytes)) return [2, 0n];
       let duration = value.durationMilliseconds + value.startupMilliseconds;
       for (let index = 0; index < length; index++) {
         if (!value.transferRequired[index]) continue;
@@ -279,9 +284,14 @@ export function createExecutionSiteControlFixture() {
         if (!value.sharedTransfer[index]) {
           if (value.transferMilliseconds === null) return [1, 0n];
           duration += value.transferMilliseconds;
+          retainedBytes += value.retainedBytes[index];
+          if (value.executionBytes[index] > transferExecutionPeak) {
+            transferExecutionPeak = value.executionBytes[index];
+          }
         }
       }
-      return [0, duration];
+      return capacitySupports(value.site, retainedBytes, executionBytes + transferExecutionPeak)
+        ? [0, duration] : [2, 0n];
     },
     managedCandidateFallback(retainedInputCount: number, exclusionCodes: readonly number[]) {
       if (!Number.isSafeInteger(retainedInputCount) || retainedInputCount < 0 ||

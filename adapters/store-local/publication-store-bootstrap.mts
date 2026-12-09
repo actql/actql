@@ -155,10 +155,8 @@ type OpeningNamespaces = Readonly<{
   clocksDirectory: string;
 }>;
 
-export async function readOpeningStoreInventory(
-  {stagingDirectory, custodyDirectory, preparedSchemasDirectory, metadataDeletionsDirectory,
-    physicalHoldingDeletionsDirectory, clocksDirectory}: OpeningNamespaces,
-  custodyNamePattern: RegExp,
+export async function recoverPublicationObjectStaging(
+  stagingDirectory: string,
   readOpeningDirectory: (path: string) => Promise<readonly string[]>,
   syncDirectory: (path: string) => unknown,
 ) {
@@ -173,6 +171,16 @@ export async function readOpeningStoreInventory(
     removedStaging = true;
   }
   if (removedStaging) await syncDirectory(stagingDirectory);
+}
+
+export async function readOpeningStoreInventory(
+  {stagingDirectory, custodyDirectory, preparedSchemasDirectory, metadataDeletionsDirectory,
+    physicalHoldingDeletionsDirectory, clocksDirectory}: OpeningNamespaces,
+  custodyNamePattern: RegExp,
+  readOpeningDirectory: (path: string) => Promise<readonly string[]>,
+  syncDirectory: (path: string) => unknown,
+) {
+  await recoverPublicationObjectStaging(stagingDirectory, readOpeningDirectory, syncDirectory);
 
   for (const name of await readOpeningDirectory(custodyDirectory)) {
     const path = resolve(custodyDirectory, name);

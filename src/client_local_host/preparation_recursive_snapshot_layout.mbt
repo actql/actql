@@ -183,12 +183,106 @@ pub fn original_recursive_result_snapshot_capacity(
       @schema.field_count(schema),
       @schema.field_reference_name_bytes(schema),
     )
-    is Some(layout) &&
-    @execution.preparation_representation_cost(layout.retained) is Some(body) &&
+    is Some(layout) else {
+    return None
+  }
+  snapshot_layout_capacity(layout)
+}
+
+///|
+fn snapshot_layout_capacity(layout : ScalarSnapshotLayout) -> (Int64, Int64)? {
+  guard @execution.preparation_representation_cost(layout.retained)
+    is Some(body) &&
     @execution.checked_preparation_add_product(body, 1L, 96L) is Some(retained) &&
     @execution.preparation_representation_cost(layout.temporary)
     is Some(temporary) else {
     return None
   }
   Some((retained, temporary))
+}
+
+///|
+/// The receipt's logical writer supplies the width-independent node count and
+/// the actual wire length. The admitted schema proves each present cell is a
+/// JSON leaf. The enclosing relation adds two nodes and one open container to
+/// the bare rows. Key strings are extra parser nodes, not logical value nodes.
+fn completed_scalar_snapshot_layout(
+  schema : @schema.Schema,
+  bytes : Int32,
+  nodes : Int32,
+  rows : Int32,
+  depth : Int32,
+) -> ScalarSnapshotLayout? {
+  if bytes < 1 || rows < 0 || depth != (if rows == 0 { 2 } else { 3 }) {
+    return None
+  }
+  let fields = @schema.field_count(schema)
+  let name_bytes = @schema.field_reference_name_bytes(schema)
+  let cells = nodes.to_int64() - 3L - rows.to_int64()
+  let lexical = nodes.to_int64() - 2L + cells
+  if name_bytes < 0 ||
+    cells < 0L ||
+    cells > rows.to_int64() * fields.to_int64() ||
+    lexical > 2147483647L {
+    return None
+  }
+  let may_hold_text = if client_local_scalar_schema_width(schema) is Some(_) {
+    false
+  } else {
+    if !client_local_json_leaf_schema(schema) {
+      return None
+    }
+    true
+  }
+  let quoted_units = if may_hold_text {
+    bytes.to_int64()
+  } else {
+    Int64::min(bytes.to_int64(), rows.to_int64() * name_bytes.to_int64())
+  }
+  let facts : ClosedValuesLexicalFacts = {
+    input_bytes: bytes,
+    node_upper: lexical.to_int(),
+    objects: rows,
+    arrays: 1,
+    fields_upper: cells.to_int(),
+    quoted_tokens: (if may_hold_text { 2L * cells } else { cells }).to_int(),
+    quoted_utf16_units: quoted_units.to_int(),
+    longest_quoted_utf16: if may_hold_text {
+      bytes
+    } else {
+      name_bytes
+    },
+    longest_atom_utf16: 25,
+    depth_upper: 2,
+  }
+  scalar_snapshot_layout_from_facts(fields, name_bytes, facts)
+}
+
+///|
+fn completed_snapshot_capacity_estimate(
+  schema : @schema.Schema,
+  bytes : Int32,
+  nodes : Int32,
+  rows : Int32,
+  depth : Int32,
+) -> @counts.CapacityEstimate[(Int64, Int64)]? {
+  guard recursive_snapshot_layout(
+      bytes,
+      nodes,
+      depth,
+      @schema.field_count(schema),
+      @schema.field_reference_name_bytes(schema),
+    ).bind(snapshot_layout_capacity)
+    is Some(upper_bound) else {
+    return None
+  }
+  let estimate = match
+    completed_scalar_snapshot_layout(schema, bytes, nodes, rows, depth).bind(
+      snapshot_layout_capacity,
+    ) {
+    Some((retained, temporary)) if retained <= upper_bound.0 &&
+      temporary <= upper_bound.1 => Some((retained, temporary))
+    _ => None
+  }
+  Some({ upper_bound, estimate, })
 }

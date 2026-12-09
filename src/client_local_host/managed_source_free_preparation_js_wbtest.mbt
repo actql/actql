@@ -1,16 +1,61 @@
 ///|
 test "managed ledger preparation retains its first capacity original through open and retirement" {
-  check_source_free_task_driver(false)
+  check_source_free_task_driver(Allow)
 }
 
 ///|
 test "Host task failure keeps its original cleanup while the Compute scope is unavailable" {
-  check_source_free_task_driver(true)
+  check_source_free_task_driver(RevokeOnReturn)
 }
 
 ///|
-fn check_source_free_task_driver(fail_after_advance : Bool) -> Unit raise {
-  let prepared = single_source_free_capacity_prepared()
+test "Host callback revocation refuses the next provider advance before it consumes work" {
+  check_source_free_task_driver(RevokeOnReentry)
+}
+
+///|
+test "Local Result handoff refuses revocation after task completion" {
+  check_source_free_task_driver(RevokeBeforeRows)
+}
+
+///|
+test "ORDER BY checks current at Compute entry and return without checking inside the sort" {
+  for decision in [Allow, RevokeOnSortEntry, RevokeOnSortReturn] {
+    check_source_free_task_driver(decision, ordered=true)
+  }
+}
+
+///|
+priv enum SortCurrentPhase {
+  OutsideSort
+  EnteringSort
+  ReturningSort
+}
+
+///|
+priv enum SourceFreeTaskDriverDecision {
+  Allow
+  RevokeOnReturn
+  RevokeOnReentry
+  RevokeBeforeRows
+  RevokeOnSortEntry
+  RevokeOnSortReturn
+}
+
+///|
+fn check_source_free_task_driver(
+  decision : SourceFreeTaskDriverDecision,
+  ordered~ : Bool = false,
+) -> Unit raise {
+  let prepared = if ordered {
+    single_source_free_capacity_prepared(
+      document=(
+        #|{"version":"actql/0.1","id":"sort-check-borders","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false},"label":{"type":"string","nullable":false}},"rows":[{"id":3,"label":"d"},{"id":1,"label":"b"},{"id":3,"label":"c"},{"id":1,"label":"a"}]},"as":"values"}],"results":{"rows":{"from":"values","fields":["id","label"]}}},{"id":"ordered","inputs":{"source":{"result":{"stage":"seed","result":"rows"}}},"steps":[{"from":"source","sort":[{"field":"id","dir":"asc","nulls":"first"},{"field":"label","dir":"asc","nulls":"first"}],"as":"sorted"}],"results":{"rows":{"from":"sorted","fields":["id","label"]}}}],"results":{"answer":{"from":{"stage":"ordered","result":"rows"}}}}
+      ),
+    )
+  } else {
+    single_source_free_capacity_prepared()
+  }
   let assets = @publication_host.client_local_product_assets()
   let installed = prepare_installed_sequence_contracts(
     assets.registry,
@@ -98,24 +143,81 @@ fn check_source_free_task_driver(fail_after_advance : Bool) -> Unit raise {
   assert_true(physical_equal(first.sequences, sequences))
   assert_eq(@resources.ledger_usage(ledger).attempts, before.attempts)
   let seen = []
-  let cleanup_ready = Ref(!fail_after_advance)
+  let revoked_during_compute = decision is RevokeOnReturn ||
+    decision is RevokeOnReentry
+  let cleanup_ready = Ref(!revoked_during_compute)
+  let authorized = Ref(true)
+  let refused_on_reentry = Ref(false)
+  let sort_phase : Ref[SortCurrentPhase] = Ref(OutsideSort)
+  let sort_entry_checks = Ref(0)
+  let sort_return_checks = Ref(0)
+  let sort_stopped_without_advancing = Ref(false)
   let result = execute_source_free_local_tasks_guarded(
     setup,
     64,
     100000,
-    () => true,
+    () => {
+      match sort_phase.val {
+        OutsideSort => authorized.val
+        EnteringSort => {
+          sort_entry_checks.val += 1
+          !(decision is RevokeOnSortEntry)
+        }
+        ReturningSort => {
+          sort_phase.val = OutsideSort
+          sort_return_checks.val += 1
+          !(decision is RevokeOnSortReturn)
+        }
+      }
+    },
     cleanup_ready=Some(() => cleanup_ready.val),
     drive_task=Some((index, operations) => {
       seen.push(index)
+      if ordered {
+        let sorting = index == 1
+        let before = if sorting && decision is RevokeOnSortEntry {
+          (operations.cumulative_provider_work)().to_option()
+        } else {
+          None
+        }
+        if sorting {
+          sort_phase.val = EnteringSort
+        }
+        let computed = (operations.execute)()
+        if sorting {
+          if computed is Ok(_) {
+            sort_phase.val = ReturningSort
+          } else {
+            sort_phase.val = OutsideSort
+            sort_stopped_without_advancing.val = computed
+              is Err(Execution(Stopped)) &&
+              before is Some(_) &&
+              before == (operations.cumulative_provider_work)().to_option()
+          }
+        }
+        return computed.map_err(issue => Driver(issue))
+      }
       // Host-pumped mode advances the exact already selected operations.
+      if decision is RevokeOnReentry {
+        match (operations.advance)(1) {
+          Err(issue) => return Err(Driver(issue))
+          Ok(_) => ()
+        }
+        let used = (operations.cumulative_provider_work)().unwrap_or(-1L)
+        authorized.val = false
+        refused_on_reentry.val = (operations.advance)(64)
+          is Err(Execution(Stopped))
+        if !refused_on_reentry.val ||
+          (operations.cumulative_provider_work)().unwrap_or(-1L) != used {
+          return Err(UnsupportedGraph)
+        }
+        return Ok(())
+      }
       let mut complete = false
       for _ in 0..<1024 {
         match (operations.advance)(64) {
           Err(issue) => return Err(Driver(issue))
           Ok(value) => {
-            if fail_after_advance {
-              return Err(Fenced)
-            }
             if value.waiting || value.await_io || value.settlement is Some(_) {
               return Err(UnsupportedGraph)
             }
@@ -127,25 +229,73 @@ fn check_source_free_task_driver(fail_after_advance : Bool) -> Unit raise {
         }
       }
       if complete {
+        if decision is RevokeOnReturn {
+          authorized.val = false
+        }
         Ok(())
       } else {
         Err(FinalizationLimit)
       }
     }),
   )
-  assert_eq(seen, [0])
-  if fail_after_advance {
+  if ordered {
+    assert_eq(seen, [0, 1])
+    assert_eq(sort_entry_checks.val, 1)
+    assert_eq(
+      sort_return_checks.val,
+      if decision is RevokeOnSortEntry {
+        0
+      } else {
+        1
+      },
+    )
+    assert_eq(sort_stopped_without_advancing.val, decision is RevokeOnSortEntry)
+  } else {
+    assert_eq(seen, [0])
+  }
+  if decision is (RevokeOnSortEntry | RevokeOnSortReturn) {
+    guard result is Err(failure) else {
+      fail("a fenced sort must not produce an execution to publish")
+    }
+    assert_true(local_values_execution_failure_issue(failure) is Fenced)
+    assert_false(
+      @strategy.captured_task_completed(
+        @host_driver.dispatch_driver_run(@builtin.configured_host_driver(setup)),
+        1,
+      ),
+    )
+    assert_true(retry_local_values_execution_failure_cleanup(failure))
+  } else if revoked_during_compute {
     guard result is Err(failure) else {
       fail("the same task must retain its primary refusal")
     }
     assert_true(local_values_execution_failure_issue(failure) is Fenced)
+    assert_eq(refused_on_reentry.val, decision is RevokeOnReentry)
+    assert_false(
+      @strategy.captured_task_completed(
+        @host_driver.dispatch_driver_run(@builtin.configured_host_driver(setup)),
+        0,
+      ),
+    )
     assert_true(local_values_execution_failure_cleanup_pending(failure))
     assert_false(retry_local_values_execution_failure_cleanup(failure))
     cleanup_ready.val = true
     assert_true(retry_local_values_execution_failure_cleanup(failure))
   } else {
     let execution = result.unwrap()
-    assert_eq(execution.rows().unwrap(), ["{\"id\":1}", "{\"id\":2}"])
+    let expected = if ordered {
+      [
+        "{\"id\":1,\"label\":\"a\"}", "{\"id\":1,\"label\":\"b\"}", "{\"id\":3,\"label\":\"c\"}",
+        "{\"id\":3,\"label\":\"d\"}",
+      ]
+    } else {
+      ["{\"id\":1}", "{\"id\":2}"]
+    }
+    assert_eq(execution.rows().unwrap(), expected)
+    if decision is RevokeBeforeRows {
+      authorized.val = false
+      assert_true(execution.rows() is Err(Fenced))
+    }
     assert_true(execution.close())
   }
   retire_installed_managed_run(run).unwrap()

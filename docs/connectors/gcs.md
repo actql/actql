@@ -1,9 +1,11 @@
 # Google Cloud Storage
 
-The Google Cloud Storage Connector lists objects in a bucket, reads their
-contents, writes and replaces objects, changes their metadata, deletes them,
-and copies and composes them. It is how a Program picks up files other
-systems drop in a bucket, and how it leaves exports behind.
+The installed Source provides object listings and versioned content reads.
+Features marked ○ are
+[planned](../reference/status.md#status-by-environment).
+
+A Program can pick up files other systems drop in a bucket. ○ Upload,
+replacement, metadata changes, deletion, copy, and composition are planned.
 
 ## Sources
 
@@ -38,16 +40,16 @@ listed even if the object was overwritten in between.
 
 Record Effects write by `name`:
 
-- **update** — `EFFECT UPDATE gcs.objects ID name SET (content_type = …, storage_class = …, metadata = …)`
+- ○ **update** — `EFFECT UPDATE gcs.objects ID name SET (content_type = …, storage_class = …, metadata = …)`
   rewrites the object's metadata or storage class without changing its
   content. A storage class change is a rewrite in place that produces a new
   generation.
-- **delete** — `EFFECT DELETE gcs.objects ID name` deletes the object
+- ○ **delete** — `EFFECT DELETE gcs.objects ID name` deletes the object
   (the generation it was previewed at).
 
 Content:
 
-- **upload** — `EFFECT STORE gcs.objects SET (name = …, content = content [, content_type = …, overwrite = TRUE])`
+- ○ **upload** — `EFFECT STORE gcs.objects SET (name = …, content = content [, content_type = …, overwrite = TRUE])`
   creates an object from the row's `content` (a `content_ref` from
   `SERIALIZE` or from a `contents` source). Without `overwrite` the write
   requires that no object of that name exists; with it, the write replaces
@@ -55,10 +57,10 @@ Content:
 
 Operations:
 
-- **copy** — `EFFECT COMMAND gcs.copy TARGET name ID key INPUT (destination = 'other-bucket/path/file.csv')`
+- ○ **copy** — `EFFECT COMMAND gcs.copy TARGET name ID key INPUT (destination = 'other-bucket/path/file.csv')`
   copies an object, within the bucket or to another bucket the account can
   write.
-- **compose** — `EFFECT COMMAND gcs.compose TARGET destination ID key INPUT (sources = ['part-1.csv', 'part-2.csv'])`
+- ○ **compose** — `EFFECT COMMAND gcs.compose TARGET destination ID key INPUT (sources = ['part-1.csv', 'part-2.csv'])`
   concatenates up to 32 objects into one.
 
 ## Setup
@@ -99,6 +101,8 @@ is stored in the Cloud's secret store; the connection fields are the same.
 | Aggregation, `JOIN` | Never; they run on the Host. |
 
 ## Preview and reconciliation
+
+○ This section describes the planned write lifecycle.
 
 **Preview.** Metadata updates and deletes are `full_diff`: the Connector
 reads the object's metadata, records its generation and metageneration, and
@@ -161,7 +165,7 @@ FROM gcs.objects
 |> ORDER BY updated DESC;
 ```
 
-Export high-risk accounts as a JSON-lines object:
+○ Export high-risk accounts as a JSON-lines object:
 
 ```sql
 SELECT a.id, a.name, risk.value.level AS level, risk.value.reason AS reason
@@ -184,7 +188,7 @@ FROM LIST_FILES(gcs, glob => r'invoices/*.pdf') AS f
 |> SELECT f.path, inv.value.supplier, inv.value.total, inv.value.due_date;
 ```
 
-Move processed inbound files to cold storage:
+○ Move processed inbound files to cold storage:
 
 ```sql
 FROM gcs.objects

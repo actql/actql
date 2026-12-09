@@ -22,13 +22,13 @@ pub fn aggregate_output_ceiling_unit(AggregateOutputCeiling) -> AggregateOutputU
 
 pub fn aggregate_output_unit_name(AggregateOutputUnit) -> String
 
-pub fn analytic_envelope(Int32, Int64, Int64, Int64, Int64, Int64) -> Result[AnalyticEnvelope, FixedComputeIssue]
+pub fn analytic_envelope(Int32, Int64, Int64, Int64, Int64, Int64?) -> Result[AnalyticEnvelope, FixedComputeIssue]
 
 pub fn analytic_envelope_frame_memberships(AnalyticEnvelope) -> Int64
 
 pub fn analytic_envelope_input_wire_bytes(AnalyticEnvelope) -> Int64
 
-pub fn analytic_envelope_output_rows(AnalyticEnvelope) -> Int64
+pub fn analytic_envelope_output_rows(AnalyticEnvelope) -> Int64?
 
 pub fn analytic_envelope_output_wire_bytes(AnalyticEnvelope) -> Int64
 
@@ -59,6 +59,8 @@ pub fn[T] capability_implementations_registry(CapabilityImplementations[T]) -> C
 pub fn capability_registration_at(CapabilityRegistry, Int32) -> CapabilityRegistration?
 
 pub fn capability_registration_available(CapabilityRegistration) -> Bool
+
+pub fn capability_registration_for_key(CapabilityRegistry, String) -> CapabilityRegistration?
 
 pub fn capability_registration_matches(CapabilityRegistration, CapabilityRegistry) -> Bool
 
@@ -258,7 +260,7 @@ pub struct AnalyticEnvelope {
   output_wire_bytes : Int64
   partition_wire_bytes : Int64
   frame_memberships : Int64
-  output_rows : Int64
+  output_rows : Int64?
 }
 
 pub(all) struct CapabilityBundle[A, C, E] {

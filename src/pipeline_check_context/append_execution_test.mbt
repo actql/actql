@@ -36,7 +36,7 @@ test "append binds all four obligations to exact operands and selected policy" {
               BeforeOperationOutput,
             )
           }
-          EnforceOutputEnvelope(ceiling) => {
+          EnforceOutputEnvelope(Some(ceiling)) => {
             envelopes += 1
             assert_eq(
               @policy.ceiling_field(ceiling),
@@ -52,6 +52,8 @@ test "append binds all four obligations to exact operands and selected policy" {
               BeforeOperationOutput,
             )
           }
+          EnforceOutputEnvelope(None) =>
+            fail("expected the selected Host ceiling")
           AdmitBothInputs => {
             admissions += 1
             assert_eq(
