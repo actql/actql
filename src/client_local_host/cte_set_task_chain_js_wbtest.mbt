@@ -20,7 +20,7 @@ test "set expression complete task chain keeps original Source and duplicate res
   }
   let policy = installed_row_input_policy(10000, 10000000, 110101, 2, 10000)
   let source = prepare_installed_catalog_whole_source_capacity(
-    prepared, original, contracts, policy,
+    prepared, original, contracts, "duckdb", policy,
   ).unwrap()
   let plan = prepare_installed_managed_whole_source_plan(
     prepared,

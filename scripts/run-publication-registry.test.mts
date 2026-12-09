@@ -111,6 +111,7 @@ test('grants bind an exact committed Manifest without wildcards', () => {
     'json',
     'jsonl',
     'csv',
+    'arrow',
   ]);
 });
 

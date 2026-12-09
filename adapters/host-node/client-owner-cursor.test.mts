@@ -1,3 +1,4 @@
+import {clientNodeOwnerObservationControl} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {generateKeyPairSync} from 'node:crypto';
@@ -9,7 +10,7 @@ const position = {generation:cid('1'), revision:2, entryCid:cid('2')};
 const keys = generateKeyPairSync('ed25519');
 const open = async () => {
   const {createClientOwnerCursorCodec} = await import('./client-owner-cursor.mjs');
-  return createClientOwnerCursorCodec({privateKey:keys.privateKey, publicKey:keys.publicKey});
+  return createClientOwnerCursorCodec({control:clientNodeOwnerObservationControl(),privateKey:keys.privateKey, publicKey:keys.publicKey});
 };
 
 test('Owner cursor preserves the original scoped prefix across codec recreation', async () => {
@@ -52,14 +53,14 @@ test('a changed signing installation cannot adopt an old cursor', async () => {
   const cursor = codec.issue({ref, owner, position});
   const changed = generateKeyPairSync('ed25519');
   const {createClientOwnerCursorCodec} = await import('./client-owner-cursor.mjs');
-  const other = createClientOwnerCursorCodec({privateKey:changed.privateKey, publicKey:changed.publicKey});
+  const other = createClientOwnerCursorCodec({control:clientNodeOwnerObservationControl(),privateKey:changed.privateKey, publicKey:changed.publicKey});
   assert.deepEqual(other.read(cursor, {ref, owner}), {kind:'cursor_mismatch'});
 });
 
 test('a signed cursor expiry is distinct from mismatch and Owner retention expiry', async () => {
   const {createClientOwnerCursorCodec} = await import('./client-owner-cursor.mjs');
   let clock=1000;
-  const codec=createClientOwnerCursorCodec({...keys,now:()=>clock,maxAgeMs:50});
+  const codec=createClientOwnerCursorCodec({control:clientNodeOwnerObservationControl(),...keys,now:()=>clock,maxAgeMs:50});
   const cursor=codec.issue({ref,owner,position});
   clock=1049;
   assert.deepEqual(codec.read(cursor,{ref,owner}),{kind:'matched',position});
@@ -67,6 +68,6 @@ test('a signed cursor expiry is distinct from mismatch and Owner retention expir
   assert.deepEqual(codec.read(cursor,{ref,owner}),{kind:'cursor_expired'});
   // A foreign scope is still a mismatch; expiry is not an existence oracle.
   assert.deepEqual(codec.read(cursor,{ref:{...ref,runDefinitionCid:cid('e')},owner}),{kind:'cursor_mismatch'});
-  const restarted=createClientOwnerCursorCodec({...keys,now:()=>clock,maxAgeMs:50});
+  const restarted=createClientOwnerCursorCodec({control:clientNodeOwnerObservationControl(),...keys,now:()=>clock,maxAgeMs:50});
   assert.deepEqual(restarted.read(cursor,{ref,owner}),{kind:'cursor_expired'});
 });

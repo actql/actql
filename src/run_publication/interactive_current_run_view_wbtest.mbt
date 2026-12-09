@@ -1193,3 +1193,82 @@ test "Effect Inspect and confirmation share the original write hold" {
   assert_true(issue(park, 18, "2026-10-11T00:04:59.999Z", 65536) is Err(_))
   assert_true(issue(park, 18, "2026-10-11T00:10:00.000Z", 65536) is Err(_))
 }
+
+///|
+test "resume checks the acknowledged command and revision before finishing the charge and reading the receipt" {
+  let command = inspect_fixture_cid("a")
+  let events : Array[String] = []
+  let project = (observed, receipt) => {
+    project_local_debug_resume_reply(
+      command,
+      17.0,
+      observed,
+      () => events.push("finish"),
+      () => {
+        events.push("history")
+        receipt
+      },
+      value => value,
+      1024,
+      64,
+      8,
+    )
+  }
+  for
+    mismatch in [
+      ResumeAccepted(inspect_fixture_cid("b"), 18.0),
+      ResumeAccepted(command, 19.0),
+    ] {
+    assert_true(
+      project(mismatch, Some("receipt")) is Err(InvalidLocalDebugResumeReply),
+    )
+  }
+  assert_true(
+    project(ResumeExpired, Some("receipt")) is Err(LocalDebugResumeExpired),
+  )
+  assert_true(
+    project(ResumeDenied, Some("receipt")) is Err(LocalDebugResumeDenied),
+  )
+  assert_true(events.is_empty())
+  assert_eq(
+    project(ResumeAccepted(command, 18.0), Some("receipt")).unwrap(),
+    "receipt",
+  )
+  assert_eq(events, ["finish", "history"])
+  events.clear()
+  assert_true(
+    project(ResumeAccepted(command, 18.0), None)
+    is Err(InvalidLocalDebugResumeReply),
+  )
+  assert_eq(events, ["finish", "history"])
+}
+
+///|
+test "resume with unknown acceptance finishes the charge and projects only a bounded unknown reply" {
+  let expected = "{\"reason\":\"control_acceptance_unknown\",\"state\":\"unknown\"}"
+  let mut finishes = 0
+  let mut reads = 0
+  let project = (bytes, nodes, depth) => {
+    project_local_debug_resume_reply(
+      inspect_fixture_cid("a"),
+      17.0,
+      ResumeAcceptanceUnknown,
+      () => finishes += 1,
+      () => {
+        reads += 1
+        Some("receipt")
+      },
+      value => value,
+      bytes,
+      nodes,
+      depth,
+    )
+  }
+  let bytes = expected.length()
+  assert_eq(project(bytes, 5, 2).unwrap(), expected)
+  assert_true(project(bytes - 1, 5, 2) is Err(LocalDebugResumeReplyLimit))
+  assert_true(project(bytes, 4, 2) is Err(LocalDebugResumeReplyLimit))
+  assert_true(project(bytes, 5, 1) is Err(LocalDebugResumeReplyLimit))
+  assert_eq(finishes, 4)
+  assert_eq(reads, 0)
+}

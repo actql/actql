@@ -104,12 +104,13 @@ pub fn assess_serial(
 /// If any estimate is unknown, no global fastest claim is possible: use a
 /// supplied complete permutation of candidate positions, or defer.
 /// Equal complete estimates use Host priority when supplied; otherwise they
-/// retain candidate enumeration order. A full ordering can rank any tied subset.
+/// use the supplied stable tie breaker, defaulting to enumeration order.
 /// No I/O, acquisition, fallback execution, or resource reservation occurs here.
 pub fn choose_serial(
   estimates : Array[DurationEstimate],
   host_priority : Array[Int32]?,
   max_entries : Int32,
+  before~ : (Int32, Int32) -> Bool = (_, _) => false,
 ) -> Result[CostChoice, CostIssue] {
   if max_entries < 0 {
     return Err(InvalidLimit)
@@ -148,7 +149,7 @@ pub fn choose_serial(
         if value < 0L {
           return Err(NegativeDuration(i))
         }
-        if value < duration {
+        if value < duration || (value == duration && before(i, best)) {
           duration = value
           best = i
         }

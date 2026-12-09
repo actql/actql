@@ -355,31 +355,6 @@ fn derive_client_request_identity(
 }
 
 ///|
-/// Derive identity from a single nominal Submission snapshot. The caller
-/// retains the same physical Read and must have checked this snapshot's intent
-/// under its independently validated authority scope.
-pub fn prepare_client_submitted_effect_request_identity(
-  prepared : PreparedClientEffectComputation,
-  authority_scope_cid : String,
-  snapshot : ClientSavedSubmissionSnapshot,
-) -> Result[ClientRequestIdentity, ClientRequestIdentityIssue] {
-  let original = client_saved_submission_record(snapshot)
-  let reference = original.reference
-  if client_submission_epoch_token_authority_scope_cid(
-      client_submission_reference_record_epoch(reference),
-    ) !=
-    authority_scope_cid {
-    return Err(IdentityMismatch)
-  }
-  prepare_client_effect_request_identity(
-    prepared,
-    authority_scope_cid,
-    client_submission_reference_record_request_id(reference),
-    client_submitted_intent_cid(original.intent),
-  )
-}
-
-///|
 /// Backing of the fixed Request constructor alone. Its authority, request and
 /// input CIDs stay borrowed. The two copied checked CIDs and the two issued
 /// CIDs remain live; bounded validation, canonical writers and hash are scratch.

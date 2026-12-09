@@ -4516,7 +4516,7 @@ pub fn strategy_site_select_candidate(
   durations : FixedArray[Int64],
   selection_keys : FixedArray[String],
 ) -> Int32 {
-  @site.select_site_candidate_index(
+  @strategy.plan_placement_index(
     durations.exact_view(),
     selection_keys.exact_view(),
   )
@@ -4527,7 +4527,9 @@ pub fn strategy_site_select_candidate(
 pub fn strategy_site_plan_candidate(
   duration_milliseconds : Int64?,
   startup_milliseconds : Int64?,
-  capacity_supported : Bool,
+  site : @site.ExecutionSite,
+  task_retained : Int64,
+  task_execution : Int64,
   accepts_site_transfer : Bool,
   transfer_provider_available : Bool,
   transfer_milliseconds : Int64?,
@@ -4539,11 +4541,11 @@ pub fn strategy_site_plan_candidate(
   retained_bytes : FixedArray[Int64],
   execution_bytes : FixedArray[Int64],
 ) -> (Int32, Int64) {
-  @site.site_candidate_plan_projection(
-    @site.plan_site_candidate_view(
+  @strategy.site_candidate_plan_projection(
+    @strategy.plan_site_candidate_view(
       duration_milliseconds,
       startup_milliseconds,
-      capacity_supported,
+      @site.site_capacity_supports(site, task_retained, task_execution),
       accepts_site_transfer,
       transfer_provider_available,
       transfer_milliseconds,
@@ -4554,6 +4556,15 @@ pub fn strategy_site_plan_candidate(
       transfer_bytes.exact_view(),
       retained_bytes.exact_view(),
       execution_bytes.exact_view(),
+      placement_capacity=Some(
+        (
+          task_retained,
+          task_execution,
+          (retained, execution) => {
+            @site.site_capacity_supports(site, retained, execution)
+          },
+        ),
+      ),
     ),
   )
 }
@@ -17498,7 +17509,7 @@ pub fn async_strategy_site_select_candidate(
   durations : FixedArray[Int64],
   selection_keys : FixedArray[String],
 ) -> Int32 {
-  @site.select_site_candidate_index(
+  @strategy.plan_placement_index(
     durations.exact_view(),
     selection_keys.exact_view(),
   )
@@ -17509,7 +17520,9 @@ pub fn async_strategy_site_select_candidate(
 pub fn async_strategy_site_plan_candidate(
   duration_milliseconds : Int64?,
   startup_milliseconds : Int64?,
-  capacity_supported : Bool,
+  site : @site.ExecutionSite,
+  task_retained : Int64,
+  task_execution : Int64,
   accepts_site_transfer : Bool,
   transfer_provider_available : Bool,
   transfer_milliseconds : Int64?,
@@ -17521,11 +17534,11 @@ pub fn async_strategy_site_plan_candidate(
   retained_bytes : FixedArray[Int64],
   execution_bytes : FixedArray[Int64],
 ) -> (Int32, Int64) {
-  @site.site_candidate_plan_projection(
-    @site.plan_site_candidate_view(
+  @strategy.site_candidate_plan_projection(
+    @strategy.plan_site_candidate_view(
       duration_milliseconds,
       startup_milliseconds,
-      capacity_supported,
+      @site.site_capacity_supports(site, task_retained, task_execution),
       accepts_site_transfer,
       transfer_provider_available,
       transfer_milliseconds,
@@ -17536,6 +17549,15 @@ pub fn async_strategy_site_plan_candidate(
       transfer_bytes.exact_view(),
       retained_bytes.exact_view(),
       execution_bytes.exact_view(),
+      placement_capacity=Some(
+        (
+          task_retained,
+          task_execution,
+          (retained, execution) => {
+            @site.site_capacity_supports(site, retained, execution)
+          },
+        ),
+      ),
     ),
   )
 }
@@ -26301,21 +26323,12 @@ pub fn workers_finite_open(
     is None {
     raise InvalidInstallation
   }
-  let registry = match
-    @connector.prepare_capability_registry(
-      [
-        {
-          name: "in-process",
-          acquisition: false,
-          fixed_compute: true,
-          effect: false,
-        },
-      ],
-      1,
-      max_work,
-    ) {
-    Ok(value) => value
-    Err(_) => raise InvalidInstallation
+  let declared = @builtin.local_compute_capability
+  guard @connector.prepare_capability_registry([declared], 1, max_work)
+    is Ok(registry) &&
+    @connector.capability_registration_for_key(registry, declared.name)
+    is Some(local_registration) else {
+    raise InvalidInstallation
   }
   let graph = @publication_host.prepared_client_graph(prepared)
   let run = match @strategy.open_source_free_dag(graph, ledger) {
@@ -26335,7 +26348,7 @@ pub fn workers_finite_open(
       _ => @strategy.RunIssue::ForeignCandidate,
       with_local=Some(
         (
-          @connector.capability_registration_at(registry, 0).unwrap(),
+          local_registration,
           {
             sequences: [sequence],
             managed_providers: [],

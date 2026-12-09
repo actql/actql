@@ -19,7 +19,7 @@ fn native_project_mock_model_in_original_read(
   assert_eq(original.models.length(), 1)
   if partial {
     assert_true(
-      result is Err(Answers(@model.ModelMockAnswerIssue::OutputValue)),
+      result is Err(Answers(@mock_model.ModelMockAnswerIssue::OutputValue)),
     )
     assert_true(original.model_profile is Some(_))
     assert_true(original.models[0].installation is None)
