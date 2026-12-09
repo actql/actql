@@ -5,7 +5,7 @@ import type {HostInstallation} from '../local-node/index.js';
 
 declare const options: RegisteredSdkProviderOptions;
 const configured: ConfiguredModelProviderRegistration = createRegisteredSdkProvider(options);
-const host: HostInstallation['registerModelProviders'] = configured;
+const host: NonNullable<HostInstallation['llm']>['transport'] = configured;
 void host;
 // @ts-expect-error Configuration needs the actual Host context as well as runtime.
 configured({});

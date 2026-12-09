@@ -1,6 +1,6 @@
 import {connect, type EmbeddedHostInstallation} from '@actql/node';
 const installation: EmbeddedHostInstallation = {
-  modelInstallation: {}, registerModelProviders: () => [],
+  modelInstallation: {}, llm: {transport: () => []},
   inferEvidence: {
     target: 'named', destination: 'local:independent-evaluator', maxBytes: 65536,
     authorize: binding => binding.purpose === 'capture',

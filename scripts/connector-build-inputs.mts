@@ -387,7 +387,7 @@ export function resolveConnectorBuildInputs(configuration: UncheckedConfiguratio
     if (entry.builtinSource !== undefined && module !== core) {
       throw new Error('External Connector cannot select an in-process Host binding');
     }
-    if (npm && (entry.compute !== undefined || entry.node !== undefined ||
+    if (npm && (entry.compute !== undefined || entry.managedCompute || entry.node !== undefined ||
         entry.host?.installation.providerBundle !== undefined)) {
       throw new Error('npm-only Connector cannot select a MoonBit contribution');
     }

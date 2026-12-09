@@ -177,7 +177,7 @@ for (const phase of ['schema', 'prepare']) {
       // failure, pending cleanup and repeated retry. No Model/Provider runs.
       let registrations=0;
       const options = {directory, authenticate: () => 'owner',
-        registerModelProviders:()=>{registrations++;return [];}};
+        llm: {transport: ()=>{registrations++;return [];}}};
       if (phase === 'prepare') {
         const initial = await openInstalledRemoteHttpHost(options);
         await initial.close();

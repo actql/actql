@@ -15,10 +15,10 @@ let host;
 let registrations = 0;
 let fault;
 let completed = false;
-const options = {directory, authenticate: () => 'owner', registerModelProviders() {
+const options = {directory, authenticate: () => 'owner', llm: {transport() {
   registrations++;
   return [];
-}};
+}}};
 try {
   host = await openInstalledRemoteHttpHost(options);
   // The real Host has associated its startup original. A later private fake

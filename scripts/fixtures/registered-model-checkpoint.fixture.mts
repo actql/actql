@@ -183,7 +183,7 @@ try {
     version: '1', kind: 'request_data_handling', body: {accepted_classifications: ['public'], allowed_regions: ['global'],
       retention: 'provider_contract', training_use: 'forbidden'},
     cid: 'sha256:2c582952a0c9a6de0dc7fd58b1411207a0eac0c02fe75c2c61a39bf2e6942c54'});
-  const registerModelProviders = createRegisteredSdkProvider({providerId, dataHandlingContractWire,
+  const modelTransport = createRegisteredSdkProvider({providerId, dataHandlingContractWire,
     generation: {temperature: 0, topP: 1, maxOutputTokens: 100},
     transportTimeouts: {connectMs: 1000, headersMs: 1000, bodyMs: 1000, callMs: 1000},
     budget: {maxCalls: 2n, maxRows: 2, maxTokens: 1000n, maxCostUnits: 100000n, maxDurationMs: 1000n},
@@ -229,7 +229,7 @@ try {
       },
     }};
   const client = await open({stateDir: '.state', installation: {
-    modelSdkRegistrations, registerModelProviders, authorization, resultDataPolicy, inferEvidence,
+    modelSdkRegistrations, llm: {transport: modelTransport}, authorization, resultDataPolicy, inferEvidence,
   }});
   try {
     assert.equal(credentialReads, 0);

@@ -614,3 +614,22 @@ pub fn[E] execute_configured_in_process(
   }
   Err(MissingImplementation)
 }
+
+///|
+pub fn[C] managed_compute_bundles(
+  factory : (String) -> ((
+    @connector.CapabilityRegistry,
+    @connector.CapabilityRegistration,
+  ) -> C)?,
+) -> Array[@connector.CapabilityBundle[Unit, C, Unit]] {
+  let bundles : Array[@connector.CapabilityBundle[Unit, C, Unit]] = []
+  if factory("llm") is Some(install) {
+    bundles.push({
+      name: "llm",
+      acquisition: None,
+      fixed_compute: Some(install),
+      effect: None,
+    })
+  }
+  bundles
+}

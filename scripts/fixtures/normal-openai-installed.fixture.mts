@@ -298,7 +298,7 @@ if (phase === 'registered-invalid') {
   let registrations = 0;
   await writeFile('actql.config.json', '{"version":"actql-config/0.1"}', {flag: 'wx', mode: 0o600});
   await assert.rejects(open({stateDir: '.rejected-state', installation: {modelSdkRegistrations: invalid,
-    registerModelProviders() {registrations++; return [];}}}), {code: 'InvalidInstalledModelSdkInstallation'});
+    llm: {transport() {registrations++; return [];}}}}), {code: 'InvalidInstalledModelSdkInstallation'});
   assert.equal(registrations, 0);
   assert.equal(registerHooks, initialRegisterHooks);
   await assert.rejects(access('.rejected-state'), {code: 'ENOENT'});
@@ -322,7 +322,7 @@ if (phase === 'registered-too-late') {
   const late = Object.freeze([Object.freeze({...original, sdk})]) as readonly Registration[];
   let registrations = 0;
   await assert.rejects(open({stateDir: '.state', installation: {modelSdkRegistrations: late,
-    registerModelProviders() {registrations++; return [];}}}), {code: 'InitialControlSdkImageUnavailable'});
+    llm: {transport() {registrations++; return [];}}}}), {code: 'InitialControlSdkImageUnavailable'});
   assert.equal(registrations, 0);
   await assert.rejects(access('.state'), {code: 'ENOENT'});
   process.stdout.write(JSON.stringify({phase, startupRefused: true, registrations, calls: 0}) + '\n');
@@ -769,9 +769,9 @@ const inferEvidence = usageMode === undefined ? undefined : {
     },
   },
 };
-const registerModelProviders = directHttp ? configureDirectProvider(await import(providerModule!)) : registerSdkProviders;
+const modelTransport = directHttp ? configureDirectProvider(await import(providerModule!)) : registerSdkProviders;
 const openOptions = {stateDir: '.state', installation: {
-  registerModelProviders, authorization, observation: work.connection,
+  llm: {transport: modelTransport}, authorization, observation: work.connection,
   ...(directHttp ? {} : {modelSdkRegistrations}),
   ...(inferEvidence === undefined ? {} : {inferEvidence, resultDataPolicy: policy})}} as unknown as OpenOptions;
 const checkpointPath = '.state/checkpoints/journal/checkpoint-journal.sqlite3';

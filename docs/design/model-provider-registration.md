@@ -1134,7 +1134,7 @@ consumed Model work.
 
 ### Initial configured Provider assembly
 
-The installed Host invokes one trusted `registerModelProviders` callback. Its
+The installed Host invokes one trusted physical callback at `llm.transport`. Its
 optional initialization context reads bounded secret text through the existing
 configuration reader and prepares project Tasks against the same retained
 Provider defaults before physical registration. Common emits Task, prompt and

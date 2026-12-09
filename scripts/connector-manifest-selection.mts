@@ -12,6 +12,7 @@ export type BuiltinSourceDeclaration = {
 };
 export type ConnectorDeclarations = {
   compute?: UncheckedComputeManifest;
+  managedCompute?: true;
   node?: NodeContribution;
   host?: {installation: JsonObject};
   builtinSource?: BuiltinSourceDeclaration;
@@ -69,13 +70,16 @@ export function readConnectorBundle(path: string): ConnectorDeclarations {
   }
   const result: ConnectorDeclarations = {};
   if (value.compute !== undefined) {
-    if (!record(value.compute) || !hasOnly(value.compute, ['moonbit', 'node']) ||
-        (value.compute.moonbit !== undefined && !record(value.compute.moonbit))) {
+    if (!record(value.compute) || !hasOnly(value.compute, ['moonbit', 'node', 'managed']) ||
+        (value.compute.moonbit !== undefined && !record(value.compute.moonbit)) ||
+        (Object.hasOwn(value.compute, 'managed') && (value.compute.managed !== true ||
+          value.compute.moonbit !== undefined || value.compute.node !== undefined))) {
       throw new Error(`Invalid Compute bundle manifest: ${path}`);
     }
     if (value.compute.moonbit !== undefined) {
       result.compute = value.compute.moonbit as unknown as UncheckedComputeManifest;
     }
+    if (value.compute.managed === true) result.managedCompute = true;
     const entry = value.compute.node;
     if (entry !== undefined) {
       if (!record(entry) || !hasOnly(entry, ['module', 'export']) ||

@@ -57,6 +57,8 @@ pub fn[E] install_configured_estimate_policy(ConfiguredEstimatePolicy[E]) -> Res
 
 pub fn local_estimate_work_slots() -> Int32
 
+pub fn[C] managed_compute_bundles((String) -> ((@connector_sdk.CapabilityRegistry, @connector_sdk.CapabilityRegistration) -> C)?) -> Array[@connector_sdk.CapabilityBundle[Unit, C, Unit]]
+
 pub fn[E] open_configured_compute_host(ConfiguredComputeModules[E], @connector_sdk.CapabilityRegistry, @connector_sdk.FixedComputeCapacity, Int32, Int32, Int32) -> Result[ConfiguredComputeHost[E], @physical_host_dispatch.ComputeHostIssue[E]]
 
 pub fn[E] prepare_duckdb_estimate_policy(ConfiguredComputeModules[E], @actql/actql/connectors/duckdb/driver.DuckDBEstimateSettings) -> Result[ConfiguredEstimatePolicy[E], ConfiguredDispatchIssue[E]]

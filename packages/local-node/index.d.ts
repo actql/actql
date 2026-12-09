@@ -89,7 +89,7 @@ export type HostInstallation = Readonly<{
   authorization?: Readonly<Record<string, unknown>>;
   modelInstallation?: Readonly<Record<string, unknown>>;
   calendarArtifact?: CalendarArtifactInstallation;
-  registerModelProviders?: (...args: any[]) => any;
+  llm?: Readonly<{transport: (...args: any[]) => any}>;
   verifyRequestValuePolicy?: HostRequestValuePolicyVerifier;
   resultDataPolicy?: Readonly<Record<string, unknown>>;
   inferEvidence?: Readonly<{
@@ -113,9 +113,9 @@ export declare function connect(options: Readonly<{
   consentRefs?: readonly string[]; profile?: string; installation?: HostInstallation;
 }>): Promise<Client>;
 /** Configure SDK-free Chat for one protected Local Host deployment. Supply the
- * returned callback as installation.registerModelProviders. */
+ * returned callback as installation.llm.transport. */
 export declare function createHttpChatProvider(options: HttpChatProviderOptions):
-  NonNullable<HostInstallation['registerModelProviders']>;
+  NonNullable<HostInstallation['llm']>['transport'];
 export type HttpChatProviderOptions = Readonly<{
   providerId: string; modelSelector: string; modelId: string; endpoint: string;
   credentialEnvironment: string;

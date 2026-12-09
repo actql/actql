@@ -74,7 +74,7 @@ export type EmbeddedHostInstallation = Readonly<{
   authorization?: Readonly<Record<string, unknown>>;
   modelInstallation?: HostInstallation['modelInstallation'];
   calendarArtifact?: HostInstallation['calendarArtifact'];
-  registerModelProviders?: HostInstallation['registerModelProviders'];
+  llm?: HostInstallation['llm'];
   /** Trusted registrations selected before Node imports the Local Host. Supply a frozen array of frozen records. */
   modelSdkRegistrations?: readonly InstalledModelSdkRegistration[];
   verifyRequestValuePolicy?: HostInstallation['verifyRequestValuePolicy'];
