@@ -1,9 +1,11 @@
-import {validWireSampleSelectorShape, validWireControlCommandShape, validWireControlOperationRefShape,
+import {validWireRunViewShape, validWireSampleSelectorShape, validWireControlCommandShape, validWireControlOperationRefShape,
   validWireControlOperationLookupShape} from './interactive-control.generated.js';
 import type {WireControlCommand, WireControlOperationLookup, WireControlOperationRef} from './interactive-control.generated.js';
 import type * as Public from './index.js';
 import {admitAttachReference as admitWireAttachReference, admitAttachedRun as admitWireAttachedRun,
-  validWaitWireFields} from './policy.generated.js';
+  validRunInspectView as validInspectReply, validWaitWireFields} from './policy.generated.js';
+export {validInspectHostInput, readBoundedInspectWire, validInspectLegacyState, inspectHasPark}
+  from './policy.generated.js';
 
 // Unchecked private field views derive from the existing public DTO union.
 // The original runtime validators below remain the sole structural admission.
@@ -634,6 +636,8 @@ export const admitAttachReference: typeof Public.admitAttachReference =
   value => admitWireAttachReference(value, validRunRefShape);
 export const admitAttachedRun: typeof Public.admitAttachedRun =
   (value, selected, requested) => admitWireAttachedRun(value, selected, requested, validAdmissionContract);
+export const validRunInspectView: typeof Public.validRunInspectView =
+  (view, expected) => validInspectReply(view, expected, validWireRunViewShape);
 
 // A request the Host holds before any Run exists: waiting on a
 // `prepare_attempt` Checkpoint, resuming after an approval, or ended without

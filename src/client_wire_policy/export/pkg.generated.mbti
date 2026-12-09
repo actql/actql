@@ -6,6 +6,16 @@ pub fn admit_attach_reference(WireValue, (WireValue) -> Bool) -> WireValue
 
 pub fn admit_attached_run(WireValue, WireValue, WireValue, (WireValue, WireValue) -> Bool) -> WireValue
 
+pub fn inspect_has_park(WireValue) -> Bool
+
+pub fn read_bounded_inspect_wire(WireValue, Double, (String) -> Double, (String) -> WireValue) -> WireValue
+
+pub fn valid_inspect_host_input(Bool, () -> Bool) -> Bool
+
+pub fn valid_inspect_legacy_state(WireValue) -> Bool
+
+pub fn valid_run_inspect_view(WireValue, WireValue, (WireValue) -> Bool) -> Bool
+
 pub fn valid_wait_wire_fields(WireValue, WireValue) -> Bool
 
 // Errors

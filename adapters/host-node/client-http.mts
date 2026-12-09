@@ -15,7 +15,7 @@ import {clientHostOperations, clientWorkspaceMatches, validCheckpointPage, valid
   validCheckOutcome,
   validSubmissionAttempt, validNamedSubmissionAttempt, validSubmissionLookup} from
   '../../packages/client-wire/index.mjs';
-import {validWireEffectfulStaticPlanViewShape, validWirePlanViewShape, validWireRunViewShape,
+import {validWireEffectfulStaticPlanViewShape, validWirePlanViewShape, validRunInspectView,
   validWireRunPlanViewShape, validWireRunExplanationViewShape, validWireRunExplanationContextViewShape, validWireRunSampleShape, validWireStaticExplanationViewShape,
   resumeControlOperationRef, validControlOperationLookup, withinResultDescriptionLimits} from '../../packages/client-wire/index.mjs';
 
@@ -513,10 +513,7 @@ export function createClientHttpHandler({
                   (ref === undefined || (Object.keys(ref) as (keyof WireRunRef)[])
                     .some(key => view.source.run_ref[key] !== ref[key]))) invalid('InvalidClientHostRunSample');
             } else if (inspectRead) {
-              if (!validWireRunViewShape(view) || ref === undefined ||
-                  (Object.keys(ref) as (keyof WireRunRef)[]).some(key => view.run_ref[key] !== ref[key])) {
-                invalid('InvalidClientHostRunView');
-              }
+              if (!validRunInspectView(view, ref)) invalid('InvalidClientHostRunView');
             } else if (staticRead) {
               if (!validWireStaticExplanationViewShape(view)) invalid('InvalidClientHostStaticExplanationView');
             } else if (!validateRun(view) ||
