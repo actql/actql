@@ -10,6 +10,8 @@ import {runtimeField, runtimeTupleFromFields} from '../host-common/compiler-bind
 import type {createAccountConstruction} from './account-construction.mjs';
 import type {loadExecutionAuthorizationRuntime} from './authorization.mjs';
 
+export const mockAccountDirectory = 'mock-account';
+
 type Construction = ReturnType<typeof createAccountConstruction>;
 type Frame = ReturnType<Construction['begin']>;
 type Pair = readonly [string, string];
@@ -247,7 +249,7 @@ async function initialize({moon, root, principal, subject, sources, modelTasks, 
   const publicKeyOriginal = moon.clientLocalSigningPublicKeyOriginal;
   const profileKnown = moon.clientProgramLocalMockAccountProfileKnown;
   if (typeof profileKnown !== 'function') fail('InvalidHostRuntimeResult');
-  const directory = join(root, 'mock-account');
+  const directory = join(root, mockAccountDirectory);
   const intentPath = join(directory, 'initialization.json');
   const receiptPath = join(directory, 'adopted.json');
   const configPath = join(directory, 'account.json');

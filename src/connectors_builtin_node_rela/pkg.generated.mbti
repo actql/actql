@@ -82,6 +82,8 @@ pub fn client_calendar_events_schema_wire(Int32, Int32, Int32) -> Result[String,
 
 pub fn client_calendar_project_events(Bytes, @actql/actql/connectors/calendar/catalog.CalendarEventsQuery, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[@actql/actql/connectors/calendar/catalog.CalendarEventsPage, @actql/actql/connectors/calendar/catalog.CalendarEventsIssue]
 
+pub fn client_check_node_effect_submission_journal_capacity(@run_publication_host.PreparedClientEffectComputation, String, @run_publication_host.ClientSubmittedIntent) -> String?
+
 pub fn client_check_node_submission_journal_capacity(@run_publication_host.PreparedClientProgram, String, @run_publication_host.ClientSubmittedIntent) -> String?
 
 pub fn client_continue_effect_response_recovery(JsEffectSettlementValue, (JsEffectSettlementValue) -> JsEffectSettlementValue) -> JsEffectSettlementValue
@@ -836,6 +838,8 @@ pub fn client_program_effect_input_export_cancel(@execution_relation.CompletedOu
 
 pub fn client_program_effect_input_export_cancel_preparation(@execution_relation.CompletedResultRelationExportPreparation) -> Bool
 
+pub fn client_program_effect_input_export_extent(@execution_relation.CompletedRelationExportReceipt) -> (String, Int32)
+
 pub fn client_program_effect_input_export_fields(@execution_relation.CompletedRelationExportReceipt) -> Array[String]
 
 pub fn client_program_effect_input_export_fields__js(@execution_relation.CompletedRelationExportReceipt) -> FixedArray[String]
@@ -1549,6 +1553,8 @@ pub fn client_program_issue_publication_plan_facts(@run_publication_host.Prepare
 pub fn client_program_issue_publication_witnesses(@run_publication_host.PreparedClientProgram) -> Result[@run_publication_host.ClientPublicationWitnesses, @run_publication_host.ClientPublicationWitnessIssue]
 
 pub fn client_program_issue_relation_sample_profile(@client_local_host.ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @client_local_host.ClientLogicalObservation, String, String, Int32, Int32, Int32) -> Result[(@client_local_host.ClientCheckedRelationSampleProfile, String, String, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, String), @client_local_host.InstalledRelationSampleProfileIssue]
+
+pub fn client_program_issue_request_effect_journal_materials(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectAllowedRun, @run_publication.PublicationContract, @run_publication_host.ClientRequestIdentity) -> ClientNodeReply[@run_publication_host.ClientEffectJournalMaterials, ClientRequestProgramModuleBridgeIssue]
 
 pub fn client_program_issue_request_effect_prepared_original(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectCompilation) -> ClientNodeReply[String, ClientRequestProgramModuleBridgeIssue]
 
