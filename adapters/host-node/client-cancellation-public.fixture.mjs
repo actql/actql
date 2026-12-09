@@ -99,6 +99,8 @@ try {
     const before = await run.status();
     assert.equal(before.status, 'running');
     const revision = before.control.revision;
+    const cancelRef = {...run.ref, cancelId, expectedRevision: revision};
+    assert.deepEqual(await run.lookupCancellation(cancelRef), {kind: 'unknown', cancelRef});
     const conflict = await run.cancel({cancelId: 'stale-operation', expectedRevision: revision - 1,
       attemptId: 'stale-invocation'});
     assert.deepEqual(conflict, {kind: 'conflict', reason: 'control_revision',
@@ -124,7 +126,6 @@ try {
     assert.equal(observations.owners[0].history.kind, 'not_provided');
     assert.equal(database.prepare('SELECT COUNT(*) AS count FROM client_requests').get().count, 1);
     assert.equal(database.prepare('SELECT COUNT(*) AS count FROM client_submitted_intents').get().count, 1);
-    const cancelRef = {...run.ref, cancelId, expectedRevision: revision};
     assert.deepEqual(accepted, {kind: 'accepted', attemptRef: {operation: 'cancel', attemptId: 'accepted-invocation'},
       cancellation: {kind: 'accepted', ref: run.ref, cancelRef, revision: revision + 1}});
     const already = await run.cancel({cancelId: 'already-operation', expectedRevision: revision + 1,
@@ -235,6 +236,10 @@ try {
     const lookup = await run.lookupCancellation(callerRef);
     callerRef.cancelId = 'edited-after-lookup';
     const repeated = await run.lookupCancellation(originalRef);
+    if (lookup.kind === 'found') {
+      await assert.rejects(run.lookupCancellation({...originalRef, expectedRevision: originalRef.expectedRevision + 1}),
+        {code: 'ClientCancellationIntentConflict'});
+    }
     console.log('INSTALLED_CANCEL_PHASE', 'looked-up', lookup.kind);
     assert.deepEqual(repeated, lookup);
     assert.deepEqual(snapshot(), before);

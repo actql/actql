@@ -70,6 +70,7 @@ pub fn client_prepare_node_values_first_write(
   fund_construction : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
   infer_materials : @publication_host.ClientLocalNodeInferFirstWriteMaterials?,
+  explanation_facts : String?,
 ) -> Result[
   @publication_host.ClientLocalNodeValuesFirstWrite,
   @publication_host.ClientRunJournalAppendIssue[Int32],
@@ -123,6 +124,7 @@ pub fn client_prepare_node_values_first_write(
     },
     2,
     infer_materials~,
+    explanation_facts~,
   )
   if !current() {
     return Err(@publication_host.Observation(1))

@@ -290,6 +290,138 @@ pub fn client_cancellation_intent_cid(
 }
 
 ///|
+#export_name("clientCancellationReadRetainedLookup")
+pub fn client_cancellation_read_retained_lookup(
+  identity : @publication_host.ClientCancellationIdentity,
+  intent_cid : String,
+  outcome_wire : String?,
+  outcome_cid : String?,
+  current_revision : Int32,
+  cancellation_requested : Bool,
+) -> String? {
+  @publication_host.read_retained_client_cancellation_lookup_wire(
+    identity, intent_cid, outcome_wire, outcome_cid, current_revision, cancellation_requested,
+  )
+}
+
+///|
+#external
+type NodeCancellationData
+
+///|
+extern "js" fn node_retained_cancellation_write(
+  advance : Bool,
+  receipt : () -> NodeCancellationData,
+) -> NodeCancellationData = "(advance, receipt) => ({advance, receipt})"
+
+///|
+extern "js" fn node_retained_cancellation_receipt(
+  wire : String,
+  cid : String,
+) -> NodeCancellationData = "(wire, cid) => ({wire, cid})"
+
+///|
+extern "js" fn fail_node_cancellation(code : String) -> NodeCancellationData = "(code) => { throw Object.assign(new Error(code), {code}); }"
+
+///|
+#export_name("clientCancellationPrepareRetainedWrite")
+pub fn client_cancellation_prepare_retained_write(
+  identity : @publication_host.ClientCancellationIdentity,
+  run_definition : @publication.PublicationContract,
+  current_revision : Int32,
+  current_authorization : Bool,
+  terminal_observed : Bool,
+  cancellation_requested : Bool,
+) -> NodeCancellationData {
+  match
+    @publication_host.prepare_client_retained_cancellation_write(
+      identity, run_definition, current_revision, current_authorization, terminal_observed,
+      cancellation_requested,
+    ) {
+    Ok(plan) =>
+      node_retained_cancellation_write(
+        @publication_host.client_retained_cancellation_write_advances(plan),
+        () => {
+          match
+            @publication_host.encode_client_retained_cancellation_write(plan) {
+            Some((wire, cid)) => node_retained_cancellation_receipt(wire, cid)
+            None => fail_node_cancellation("ClientRequestJournalCorrupt")
+          }
+        },
+      )
+    Err(RevisionConflict) =>
+      fail_node_cancellation("ClientCancellationRevisionConflict")
+    Err(_) => fail_node_cancellation("ClientCancellationDenied")
+  }
+}
+
+///|
+extern "js" fn node_project_cancellation_attempt(
+  kind : String,
+  attempt_id : String,
+  cancellation : NodeCancellationData,
+  recorded : Bool,
+) -> NodeCancellationData =
+  #|(kind, attemptId, cancellation, recorded) => Object.freeze({kind,
+  #|  attemptRef: Object.freeze({operation: 'cancel', attemptId}), cancellation, recorded})
+
+///|
+extern "js" fn node_project_cancellation_rejection(
+  kind : String,
+  attempt_id : String,
+  reason : String,
+  guarantee : String,
+  cancel_ref : NodeCancellationData,
+) -> NodeCancellationData =
+  #|(kind, attemptId, reason, guarantee, cancelRef) => Object.freeze({kind,
+  #|  attemptRef: Object.freeze({operation: 'cancel', attemptId}), reason,
+  #|  ...(guarantee === '' ? {} : {guarantee}), ...(cancelRef === undefined ? {} : {cancelRef})})
+
+///|
+#export_name("clientCancellationProjectAttempt")
+pub fn client_cancellation_project_attempt(
+  attempt_id : String,
+  outcome_kind : String,
+  cancellation : NodeCancellationData,
+  recorded : Bool,
+) -> NodeCancellationData {
+  guard @publication_host.parse_client_cancellation_receipt_kind(outcome_kind)
+    is Some(action) else {
+    return fail_node_cancellation("ClientRequestJournalCorrupt")
+  }
+  node_project_cancellation_attempt(
+    @publication_host.client_cancellation_attempt_kind(action),
+    attempt_id,
+    cancellation,
+    recorded,
+  )
+}
+
+///|
+#export_name("clientCancellationProjectRejection")
+pub fn client_cancellation_project_rejection(
+  attempt_id : String,
+  reason : String,
+  cancel_ref : NodeCancellationData,
+) -> NodeCancellationData {
+  guard @publication_host.client_cancellation_attempt_rejection_kind(reason)
+    is Some(kind) else {
+    return fail_node_cancellation("ClientRequestJournalCorrupt")
+  }
+  node_project_cancellation_rejection(
+    kind,
+    attempt_id,
+    reason,
+    if kind == "refused" {
+      @publication_host.CLIENT_CANCELLATION_ATTEMPT_UNCONSUMED
+    } else {
+      ""
+    },
+    cancel_ref,
+  )
+}
+
+///|
 #export_name("clientCancellationOperationAction")
 pub fn client_cancellation_operation_action(
   requested : @publication_host.ClientCancellationIdentity,

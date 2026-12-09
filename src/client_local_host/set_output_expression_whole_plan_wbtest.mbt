@@ -77,6 +77,7 @@ test "set output expression Whole Source preparation retains its original graph"
     prepared,
     original,
     contracts,
+    "duckdb",
     installed_row_input_policy(10000, 10000000, 110101, 2, 10000),
   ).unwrap()
   let graph = @strategy.prepare_source_inputs_dag(

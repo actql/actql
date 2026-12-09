@@ -388,10 +388,8 @@ test "publication capture handle failed payload growth retains owned plan until 
       @execution.preparation_representation_cost(layout.temporary).unwrap(),
     )
     is Err(
-      Capacity(
-        @resources.PreparationCapacityIssue::Resource(
-          @resources.LedgerIssue::RetentionLimit,
-        ),
+      PublicationCapacityExceeded(
+        { dimension: RetentionLimit, available: 120L, limit: 536870912L, .. },
       ),
     ),
   )

@@ -39,7 +39,7 @@ test "formal Calendar Program retains artifact ownership through series and buck
       assert_true(physical_equal(check.operation, check.selection.operation))
       assert_true(physical_equal(check.selection.selected, selected))
       assert_eq(
-        @policy.ceiling_field(check.ceiling),
+        @policy.ceiling_field(check.ceiling.unwrap()),
         "max_relation_output_rows",
       )
     }

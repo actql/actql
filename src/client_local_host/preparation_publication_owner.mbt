@@ -141,7 +141,7 @@ pub fn reserve_program_publication(
     prior_execution, publication_projection_execution,
   )
   match
-    reserve_program_publication_phase(
+    reserve_program_publication_growth(
       holder, prepared, controls_retained, quote_execution,
     ) {
     Err(issue) => return Err(issue)
@@ -232,7 +232,7 @@ pub fn reserve_program_publication(
     total_r = controls_retained
     total_e = quote_execution
   }
-  match reserve_program_publication_phase(holder, prepared, total_r, total_e) {
+  match reserve_program_publication_growth(holder, prepared, total_r, total_e) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
@@ -317,7 +317,7 @@ fn reserve_publication_constructor(
     temporary + publication_projection_execution,
   )
   match
-    reserve_program_publication_phase(
+    reserve_program_publication_growth(
       value.holder,
       prepared,
       retained,
@@ -346,13 +346,44 @@ fn reserve_program_publication_phase(
   prepared : @publication_host.PreparedClientProgram,
   retained : Int64,
   execution : Int64,
+  refusal? : Ref[@resources.PublicationByteRefusal?],
 ) -> Result[Unit, ClientClosedValuesPreparationIssue] {
   @resources.reserve_preparation_publication_phase(
-    holder, prepared, retained, execution,
+    holder,
+    prepared,
+    retained,
+    execution,
+    refusal?,
   ).map_err(issue => {
     match issue {
       BorrowReturned => ForeignOriginal
       _ => Capacity(issue)
+    }
+  })
+}
+
+///|
+// Capture quantities only for a constructor growth. Currentness-only
+// refreshes continue to use the same reserve without a diagnostic slot.
+fn reserve_program_publication_growth(
+  holder : @resources.PreparationBodyBorrow[
+    @publication_host.PreparedClientProgram,
+  ],
+  prepared : @publication_host.PreparedClientProgram,
+  retained : Int64,
+  execution : Int64,
+) -> Result[Unit, ClientClosedValuesPreparationIssue] {
+  let refusal = Ref(None)
+  reserve_program_publication_phase(
+    holder,
+    prepared,
+    retained,
+    execution,
+    refusal~,
+  ).map_err(issue => {
+    match refusal.val {
+      Some(value) => PublicationCapacityExceeded(value)
+      None => issue
     }
   })
 }

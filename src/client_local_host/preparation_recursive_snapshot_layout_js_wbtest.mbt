@@ -14,16 +14,14 @@ test "recursive snapshot one byte short refuses before constructor and exact fit
     536870912L - before.reserved_retention_bytes - retained + 1L,
     0L,
   ).unwrap()
-  assert_true(
-    reserve_publication_constructor(value, retained, temporary)
-    is Err(
-      Capacity(
-        @resources.PreparationCapacityIssue::Resource(
-          @resources.LedgerIssue::RetentionLimit,
-        ),
-      ),
-    ),
-  )
+  guard reserve_publication_constructor(value, retained, temporary)
+    is Err(PublicationCapacityExceeded(refusal)) else {
+    fail("one byte short must report the original retention refusal")
+  }
+  assert_eq(refusal.dimension, @resources.RetentionLimit)
+  assert_eq(refusal.requested, retained)
+  assert_eq(refusal.available, retained - 1L)
+  assert_eq(refusal.limit, 536870912L)
   assert_eq(value.retained_quote, 1000000L)
   assert_true(value.snapshot is None)
   assert_true(value.completed_snapshots.is_empty())

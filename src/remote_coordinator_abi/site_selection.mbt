@@ -17,8 +17,8 @@ pub fn coordinator_plan_site_candidate(
   retained_bytes : FixedArray[Int64],
   execution_bytes : FixedArray[Int64],
 ) -> (Int32, Int64) {
-  @site.site_candidate_plan_projection(
-    @site.plan_site_candidate_view(
+  @strategy.site_candidate_plan_projection(
+    @strategy.plan_site_candidate_view(
       duration,
       startup,
       capacity_supported,
@@ -42,5 +42,5 @@ pub fn coordinator_select_site_candidate(
   durations : FixedArray[Int64],
   keys : FixedArray[String],
 ) -> Int32 {
-  @site.select_site_candidate_index(durations.exact_view(), keys.exact_view())
+  @strategy.plan_placement_index(durations.exact_view(), keys.exact_view())
 }

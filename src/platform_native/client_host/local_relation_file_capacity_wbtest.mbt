@@ -130,15 +130,15 @@ test "relation Work composes the Common captured control exactly once" {
   let common = @local.captured_local_tasks_control_capacity().unwrap()
   let (selection, limits) = relation_work_capacity_inputs()
   let combined = native_relation_file_work_control_capacity(selection, limits).unwrap()
-  assert_eq(@execution.execution_capacity_retained_bytes(common), 128L)
-  assert_eq(@execution.execution_capacity_execution_bytes(common), 128L)
+  assert_eq(@execution.execution_capacity_retained_bytes(common), 48L)
+  assert_eq(@execution.execution_capacity_execution_bytes(common), 48L)
   assert_eq(
     @execution.execution_capacity_retained_bytes(combined) - native - 23084238L,
-    128L,
+    48L,
   )
   assert_eq(
     @execution.execution_capacity_execution_bytes(combined) - native - 23084238L,
-    128L,
+    48L,
   )
 }
 
@@ -200,17 +200,20 @@ test "relation entry authored minimum fixture and maximum constructor totals" {
     items_path: Array::make(16, "items"),
     key_path: Some(Array::make(16, "key")),
   }
+  // The native and Source constructors below exclude the Common current closure.
+  let captured_current = 16L + 4L * 8L
   for
     (selected, bounded, work_bytes, read_bytes) in [
-      (selection, minimum, 270925L, 29426L),
-      (selection, limits, 23132600L, 29426L),
-      (paths, maximal, 296590232L, 32850L),
+      (selection, minimum, 270797L, 29426L),
+      (selection, limits, 23132472L, 29426L),
+      (paths, maximal, 296590104L, 32850L),
     ] {
     let work = native_relation_file_work_control_capacity(selected, bounded).unwrap()
     let read = native_relation_file_entry_read_capacity(selected, bounded).unwrap()
     assert_eq(
       @execution.execution_capacity_retained_bytes(work),
       work_bytes +
+      captured_current +
       collection_tag +
       publication_failure_borrow +
       export_vectors +
@@ -219,6 +222,7 @@ test "relation entry authored minimum fixture and maximum constructor totals" {
     assert_eq(
       @execution.execution_capacity_execution_bytes(work),
       work_bytes +
+      captured_current +
       collection_tag +
       publication_failure_borrow +
       export_vectors +

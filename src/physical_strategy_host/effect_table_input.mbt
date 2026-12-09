@@ -9,6 +9,17 @@ pub fn captured_effect_table_input_at(
   value : CapturedEffectInputs,
   index : Int32,
 ) -> CapturedEffectTableInput? {
+  if !captured_effect_inputs_current(value) {
+    return None
+  }
+  captured_effect_table_input_available_at(value, index)
+}
+
+///|
+fn captured_effect_table_input_available_at(
+  value : CapturedEffectInputs,
+  index : Int32,
+) -> CapturedEffectTableInput? {
   if !value.live {
     return None
   }

@@ -21,19 +21,24 @@ type ExplanationOriginal = Readonly<{
   contextWire?: string;
   invocationTemplateWire?: string;
 }>;
+type OriginalFields = [definition: string, admission: string | undefined, program: string, parameters: string,
+  facts: string | undefined, compiledPlan: string | undefined, planView: string | undefined,
+  context: string | undefined, template: string | undefined];
 type ExplanationInstallation<Operation, Extent extends Readonly<{storedBytes: number}>, Context extends boolean> = Readonly<{
   context?: Context;
   authorizeCurrent?(request: ExplanationRequest, operation: Operation): unknown;
   authorize(request: ExplanationRequest, operation: Operation): boolean | PromiseLike<boolean>;
   authorizeEgress(request: ExplanationRequest, operation: Operation): boolean | PromiseLike<boolean>;
-  probeOriginal(ref: WireRunRef): Extent | undefined;
+  probeOriginal(ref: WireRunRef, request: ExplanationRequest, operation: Operation): Extent | undefined;
   lookupOriginal(ref: WireRunRef, extent: Extent): ExplanationOriginal | undefined;
+  recheckOriginal?(ref: WireRunRef, extent: Extent, request: ExplanationRequest, operation: Operation): ExplanationOriginal | undefined;
   readWorkspace: Readonly<{
     beginExplanation?(request: ExplanationRequest): Operation;
     beginExplanationContext?(request: ExplanationRequest): Operation;
     explanationRequest(request: ExplanationRequest): ExplanationRequest;
     prepareExplanation(request: ExplanationRequest, original: Context extends true ? Extent : number): undefined;
     renderExplanation(request: ExplanationRequest, original: ExplanationOriginal): string;
+    sameExplanationOriginal(...fields: [...OriginalFields, ...OriginalFields]): boolean;
     close(request: ExplanationRequest, primary: unknown): undefined;
   }>;
 }>;
@@ -44,14 +49,16 @@ type Consume<Value, Context extends boolean> = (view: ExplanationView<Context>) 
 const failure = (code: string) => Object.assign(new Error(code), {code});
 
 export function installClientRunExplanation<Operation, Extent extends Readonly<{storedBytes: number}>, Context extends boolean = false>({authorize, authorizeEgress,
-  probeOriginal, lookupOriginal, readWorkspace, context = false as Context, authorizeCurrent}: ExplanationInstallation<Operation, Extent, Context>) {
+  probeOriginal, lookupOriginal, recheckOriginal, readWorkspace,
+  context = false as Context, authorizeCurrent}: ExplanationInstallation<Operation, Extent, Context>) {
   const kind = context ? 'run-explanation-context' : 'run-explanation';
   const begin = context ? readWorkspace?.beginExplanationContext : readWorkspace?.beginExplanation;
   const selectedRequest = readWorkspace?.explanationRequest,
     prepare = readWorkspace?.prepareExplanation, render = readWorkspace?.renderExplanation,
+    sameOriginal = readWorkspace?.sameExplanationOriginal,
     close = readWorkspace?.close;
   if (![authorize, authorizeEgress, probeOriginal, lookupOriginal,
-    begin, selectedRequest, prepare, render, close].every(value => typeof value === 'function') ||
+    begin, selectedRequest, prepare, render, sameOriginal, close].every(value => typeof value === 'function') ||
       context && typeof authorizeCurrent !== 'function') {
     throw new TypeError('InvalidClientRunExplanationInstallation');
   }
@@ -87,7 +94,7 @@ export function installClientRunExplanation<Operation, Extent extends Readonly<{
     }
     await authorized(request, selected, operation);
     assertCurrentAccess(request, selected, operation);
-    const extent = probeOriginal(ref);
+    const extent = probeOriginal(ref, request, operation);
     assertCurrentAccess(request, selected, operation);
     if (extent === undefined) throw failure('RunObservationAccessDenied');
     Reflect.apply(prepare, readWorkspace, [request, context ? extent : extent.storedBytes]);
@@ -121,16 +128,15 @@ export function installClientRunExplanation<Operation, Extent extends Readonly<{
     assertCurrentAccess(request, selected, operation);
     // The second native projection uses the SAME admitted bounds. Compare
     // the complete immutable originals, not wrapper equality as permission.
-    const current = lookupOriginal(ref, extent);
-    if (current === undefined ||
-        current.definitionWire !== definitionWire ||
-        current.admissionEvidenceWire !== admissionEvidenceWire ||
-        current.programDefinitionCid !== programDefinitionCid ||
-        current.parameterValuesCid !== parameterValuesCid ||
-        current.factsWire !== factsWire ||
-        current.compiledPlanWire !== compiledPlanWire || current.planViewWire !== planViewWire ||
-        context && (current.contextWire !== contextWire ||
-          current.invocationTemplateWire !== templateWire)) throw failure('RunExplanationEncodingRejected');
+    const current = recheckOriginal === undefined ? lookupOriginal(ref, extent) :
+      recheckOriginal(ref, extent, request, operation);
+    if (current === undefined || sameOriginal(definitionWire, admissionEvidenceWire, programDefinitionCid,
+        parameterValuesCid, factsWire, compiledPlanWire, planViewWire, contextWire, templateWire,
+        current.definitionWire, current.admissionEvidenceWire, current.programDefinitionCid, current.parameterValuesCid,
+        current.factsWire, current.compiledPlanWire, current.planViewWire,
+        context ? current.contextWire : undefined, context ? current.invocationTemplateWire : undefined) !== true) {
+      throw failure('RunExplanationEncodingRejected');
+    }
     // No await can separate synchronous installed Account observation from
     // entering the consumer. The same Request remains owned during output.
     assertCurrentAccess(request, selected, operation);

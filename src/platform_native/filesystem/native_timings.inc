@@ -50,6 +50,7 @@ static _Atomic bool actql_acceptance_invalid;
 static bool actql_acceptance_selected;
 static bool actql_model_confirmation_selected;
 static bool actql_save_header_race_selected;
+static int actql_file_work_race;
 static _Atomic unsigned actql_model_confirmation_count[2];
 static _Atomic uint32_t actql_model_preview_failure;
 static _Atomic uint32_t actql_model_dependency_failure;
@@ -236,6 +237,11 @@ static bool actql_timing_enabled(void) {
       const char *acceptance = getenv("ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS");
       actql_model_confirmation_selected = enabled && acceptance && strcmp(acceptance, "model-confirmations") == 0;
       actql_save_header_race_selected = enabled && acceptance && strcmp(acceptance, "save-header-race") == 0;
+      if (enabled && acceptance) {
+        if (strcmp(acceptance, "file-compute-race") == 0) actql_file_work_race = 1;
+        else if (strcmp(acceptance, "file-export-race") == 0) actql_file_work_race = 2;
+        else if (strcmp(acceptance, "file-acquisition-race") == 0) actql_file_work_race = 3;
+      }
       actql_acceptance_selected = actql_model_confirmation_selected ||
         (enabled && acceptance && strcmp(acceptance, "1") == 0);
       actql_timing_process = getpid();
@@ -265,6 +271,46 @@ void actql_native_save_header_race_barrier(void) {
       static const char marker[] = "ACTQL_NATIVE_SAVE_HEADER_PROBED\n";
       actql_timing_emit(marker, sizeof(marker) - 1);
       (void)getchar();
+    }
+  }
+  errno = saved_errno;
+}
+
+int32_t actql_native_file_compute_observation_enabled(void) {
+  int saved_errno = errno;
+  bool enabled = actql_timing_enabled() && actql_file_work_race == 1 &&
+      getpid() == actql_timing_process;
+  errno = saved_errno;
+  return enabled;
+}
+
+/* The installed test's pipe synchronizes a second real Local connection.
+ * Each call site is between physical operations; the selected observation
+ * never supplies a decision, a cleanup acknowledgement or a replacement Read. */
+void actql_native_file_work_observe(int32_t stage) {
+  int saved_errno = errno;
+  if (actql_timing_enabled() && actql_file_work_race &&
+      getpid() == actql_timing_process) {
+    const bool compute = actql_file_work_race == 1;
+    const bool exporting = actql_file_work_race == 2;
+    const bool acquiring = actql_file_work_race == 3;
+    if ((compute && (stage == 1 || stage == 2)) || (exporting && stage == 3) ||
+        (acquiring && stage == 6)) {
+      static _Atomic bool entered;
+      if (!atomic_exchange_explicit(&entered, true, memory_order_relaxed)) {
+        const char *text = stage == 1 ? "ACTQL_NATIVE_WHOLE_FILE_COMPUTE\n" :
+            stage == 2 ? "ACTQL_NATIVE_WHOLE_SET_COMPUTE\n" :
+            stage == 3 ? "ACTQL_NATIVE_FILE_EXPORT_BUILT\n" :
+            "ACTQL_NATIVE_FILE_ACQUISITION_PROGRESS\n";
+        actql_timing_emit(text, strlen(text));
+        (void)getchar();
+      }
+    } else if (exporting && stage == 4) {
+      static const char closed[] = "ACTQL_NATIVE_FILE_EXPORT_CLOSED\n";
+      actql_timing_emit(closed, sizeof(closed) - 1);
+    } else if ((compute || acquiring) && stage == 5) {
+      static const char ack[] = "ACTQL_NATIVE_FILE_STOP_ACK\n";
+      actql_timing_emit(ack, sizeof(ack) - 1);
     }
   }
   errno = saved_errno;
