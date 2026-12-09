@@ -235,26 +235,12 @@ pub fn bind_client_duckdb_acquisition_choice(
 }
 
 ///|
-pub fn client_duckdb_selection_native(
-  selected : ClientDuckDBAcquisitionSelection,
-) -> @duckdb_host.NativeHostConfiguration? {
-  selected.native
-}
-
-///|
-pub fn client_duckdb_selection_broad(
-  selected : ClientDuckDBAcquisitionSelection,
-) -> @duckdb_host.BroadHostConfiguration? {
-  selected.broad
-}
-
-///|
 /// Bounded diagnostic projection of the actual common choice. Candidate names
 /// identify physical realizations; positions are local comparison addresses.
 /// Neither is a canonical identity or a substitute for the live typed owner.
-pub fn client_duckdb_selection_document(
+fn client_duckdb_selection_fields(
   selected : ClientDuckDBAcquisitionSelection,
-) -> String {
+) -> Map[String, Json] {
   let candidates : Array[Json] = []
   for index in 0..<selected.candidates.length() {
     let candidate = selected.candidates[index]
@@ -311,7 +297,10 @@ pub fn client_duckdb_selection_document(
     "estimates": selected.estimates,
     "candidates": candidates,
   }
-  document.stringify()
+  guard document is Object(fields) else {
+    abort("DuckDB selection document is an object")
+  }
+  fields
 }
 
 ///|
@@ -348,39 +337,6 @@ fn client_duckdb_estimate_json(
       "moneyUnits": client_duckdb_quantity_json(estimate.quantities.money_units),
     },
   }
-}
-
-///|
-/// Bounded structural ABI for the trusted Host. The common estimator validates
-/// slot coverage; this constructor only preserves the supplied typed inputs.
-pub fn client_duckdb_acquisition_estimate(
-  work_slots : Array[Array[Int32]],
-  milliseconds : Array[Int64?],
-  quantities : Array[Int64?],
-) -> Result[ClientDuckDBAcquisitionEstimate, ClientDuckDBAcquisitionIssue] {
-  if work_slots.length() != milliseconds.length() ||
-    work_slots.length() > 100 ||
-    quantities.length() != 3 {
-    return Err(Candidate)
-  }
-  let estimates : Array[@cost.SerialEstimateLine] = []
-  for index in 0..<work_slots.length() {
-    if work_slots[index].length() > 11 {
-      return Err(Candidate)
-    }
-    estimates.push({
-      work_slots: work_slots[index].copy(),
-      milliseconds: milliseconds[index],
-    })
-  }
-  Ok({
-    estimates,
-    quantities: {
-      transfer_bytes: quantities[0],
-      retained_bytes: quantities[1],
-      money_units: quantities[2],
-    },
-  })
 }
 
 ///|

@@ -22,7 +22,7 @@ pub fn admit_calendar_profile(CalendarSelection, Bytes, @calendar_profile.Limits
 
 pub fn admit_text_rank_profile(TextRankSelection, Bytes, Array[(@text_rank_profile.Dependency, Bytes)], @text_rank_profile.Limits) -> Result[SelectedTextRankProfile, @text_rank_profile.Issue]
 
-pub fn assess_pushdown_candidate(SourcePushdown?, PushdownOperation, ResourceCatalogMetadata?, ArrayView[String]) -> PushdownCandidateDecision
+pub fn assess_pushdown_candidate(SourcePushdown?, PushdownOperation, ArrayView[String], (String) -> Bool?) -> PushdownCandidateDecision
 
 pub fn bind_store_command(MappingContractShape, CatalogContents, Int32) -> Result[StoreCommandBinding, StoreCommandIssue]
 
@@ -865,8 +865,6 @@ pub fn resolved_model_provider_defaults_model(ResolvedModelProviderDefaults) -> 
 pub fn resolved_model_provider_defaults_work(ResolvedModelProviderDefaults) -> Int32
 
 pub fn resource_catalog_absence(ResourceCatalogCoverage) -> ResourceCatalogLookupIssue
-
-pub fn resource_catalog_column(ResourceCatalogMetadata, String) -> ResourceCatalogColumnCapabilities?
 
 pub fn[B] resource_catalog_describe(ResourceCatalogSnapshot[B], String) -> Result[ResourceCatalogMetadata, ResourceCatalogLookupIssue]
 
@@ -1866,7 +1864,7 @@ pub(all) struct PushdownLimits {
 
 pub(all) enum PushdownOperation {
   Filter
-  OrderBy
+  Projection
 }
 
 #derive(Eq, @debug.Debug)

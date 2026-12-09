@@ -13,6 +13,7 @@ import {createInstalledHostServices, retireInstalledSourceInitialization,
   closeInstalledSourceConstruction, readInstalledSourceAcquisitionContract} from './installed-host-services.mjs';
 import {loadInstalledSource} from './installed-source.mjs';
 import {duckDBPhysicalTarget} from './duckdb-physical-target.mjs';
+import {clientProgramCheckInstalledDuckDBPlanning} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {checkInstalledDuckDBSourceProfile, INSTALLED_DUCKDB_SOURCE_VERSION} from './installed-duckdb-source.mjs';
 import {installedConnectors} from '../connectors-builtin/installations.generated.mjs';
 
@@ -33,6 +34,7 @@ test('declared DuckDB Source enters its original checked Environment before nati
     return clientProgramInstallAcquisitionProfiles(names, versions);
   };
   moon.clientProgramSelectAcquisitionProfile = clientProgramSelectAcquisitionProfile;
+  moon.clientProgramCheckInstalledDuckDBPlanning = clientProgramCheckInstalledDuckDBPlanning;
   const profile = {version: 'actql-installed-duckdb-source/0.1',
     database: '/UNOPENED/builtin-source.duckdb', schema: 'main', table: 'records',
     sourceRef: 'connector://crm/main/r#v', checkEnvironmentWire: sourceWire,
@@ -279,7 +281,8 @@ for (const kind of ['backing-refusal', 'original-Account']) {
       database: '/UNOPENED/builtin-owner/original.duckdb', schema: 'main', table: 'records',
       sourceRef: 'connector://crm/main/r#v', checkEnvironmentWire: f.sourceWire,
       accountConfigurationWire: '{"originalAccount":true}',
-      acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']}});
+      acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']}},
+    {clientProgramCheckInstalledDuckDBPlanning});
     const bound = bindInstalledSourceConstruction(f.services, context, profile);
     // Environment parse/model constructors already own their separate
     // reservations. Select this actual constructor phase, not their ordinal.
