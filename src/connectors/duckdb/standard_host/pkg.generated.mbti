@@ -22,7 +22,7 @@ pub fn commit_dispatch_offline_policy_choice(StrategyHostDispatch) -> Result[Uni
 
 pub fn commit_dispatch_policy_response_json(StrategyHostDispatch, @physical_strategy_host.PolicyRequest, String, String, Int64) -> Result[Unit, DispatchIssue]
 
-pub fn configure_dispatch_estimates(StrategyHostDispatch, Array[DispatchEstimateProfile], @physical_strategy_host.SearchLimits, local_eligible? : Array[Bool]) -> Result[Unit, DispatchIssue]
+pub fn configure_dispatch_estimates(StrategyHostDispatch, Array[DispatchEstimateProfile], @physical_strategy_host.SearchLimits, local_eligible? : Array[Bool], selected_registration? : String?) -> Result[Unit, DispatchIssue]
 
 pub fn configure_dispatch_local_retained_output(StrategyHostDispatch, @local.LocalImportLimits, @local.LocalExportLimits, Int64?) -> Result[Unit, DispatchIssue]
 
@@ -63,6 +63,8 @@ pub fn dispatch_run(StrategyHostDispatch) -> @physical_strategy_host.CapturedDAG
 pub fn dispatch_task(TaskDispatch) -> Int32
 
 pub fn execute_synchronous_dispatch(TaskDispatch) -> Result[Unit, DispatchIssue]
+
+pub fn prepare_declared_strategy_dispatch(@physical_strategy.CheckedDAG, @physical_resources.Ledger, Array[@execution_relation.GeneratedSequence], TaskDispatchLimits) -> Result[StrategyDispatchPreparation, DispatchIssue]
 
 pub fn prepare_dispatch_local_offer(StrategyHostDispatch, Int32, Int64?) -> Result[@physical_strategy_host.TaskOffer, DispatchIssue]
 

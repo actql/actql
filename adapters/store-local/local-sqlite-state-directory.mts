@@ -23,7 +23,7 @@ export type LocalSqliteStartupFiles = Readonly<{
 export type LocalSqliteProjectSourceFiles = Readonly<{
   identity(): DirectoryIdentity;
   resultsIdentity(): DirectoryIdentity;
-  read(name: SourceFileName, maxBytes: number): StartupFile;
+  read(name: SourceFileName, maxBytes: number, reserve?: (bytes: number) => void): StartupFile;
 }>;
 type LocalSqliteProjectSourceBootstrap = LocalSqliteProjectSourceFiles & Readonly<{
   create(name: SourceFileName, body: Uint8Array): StartupFile;
@@ -126,10 +126,12 @@ export function openLocalSqliteStateDirectory(native: unknown, installationRoot:
         throw cause;
       }
     }
-    function readOpenedFile(maxBytes: number): StartupFile {
+    function readOpenedFile(maxBytes: number, reserve?: (bytes: number) => void): StartupFile {
       const before = metadata(file);
       if (before.links !== 1n || before.size === 0n || before.size > BigInt(maxBytes)) fail('LocalSqliteStateFileUnavailable');
-      const body = Buffer.allocUnsafe(Number(before.size));
+      const size = Number(before.size);
+      reserve?.(size);
+      const body = Buffer.allocUnsafe(size);
       for (let offset = 0; offset < body.length;) {
         current();
         const requested = Math.min(65536, body.length - offset);
@@ -148,10 +150,10 @@ export function openLocalSqliteStateDirectory(native: unknown, installationRoot:
       current();
       return Object.freeze({device: dev, inode: ino});
     }
-    function read(directory: unknown, name: string, maxBytes: number): StartupFile {
+    function read(directory: unknown, name: string, maxBytes: number, reserve?: (bytes: number) => void): StartupFile {
       if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 2147483647)
         return fail('LocalSqliteStateFileUnavailable');
-      return withFile(() => perform('openRootFile', directory, name), () => readOpenedFile(maxBytes));
+      return withFile(() => perform('openRootFile', directory, name), () => readOpenedFile(maxBytes, reserve));
     }
     function create(openWriter: (maximum: number) => unknown, body: Uint8Array): StartupFile {
       current();
@@ -206,9 +208,9 @@ export function openLocalSqliteStateDirectory(native: unknown, installationRoot:
       const original: LocalSqliteProjectSourceFiles = Object.freeze({
         identity() {return directoryIdentity(source);},
         resultsIdentity() {return directoryIdentity(results);},
-        read(name: SourceFileName, maxBytes: number) {
+        read(name: SourceFileName, maxBytes: number, reserve?: (bytes: number) => void) {
           if (!localSqliteProjectSourceFileNames.includes(name)) return fail('LocalSqliteStateFileUnavailable');
-          return read(source, name, maxBytes);
+          return read(source, name, maxBytes, reserve);
         },
       });
       if (selected.kind === 'project-source') return selected.use(original);

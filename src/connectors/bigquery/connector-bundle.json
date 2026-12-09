@@ -9,6 +9,7 @@
   "acquisition": {
     "node": {
       "profileVersion": "actql-installed-bigquery-source/0.1",
+      "effectCapture": "row",
       "module": "adapters/connectors/bigquery/host/installed-bigquery-source.mjs",
       "exports": {
         "check": "checkInstalledBigQuerySourceProfile",

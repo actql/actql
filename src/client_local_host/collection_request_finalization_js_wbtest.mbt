@@ -2500,7 +2500,6 @@ fn collection_request_publication_case(
       32,
       100000,
       () => true,
-      require_live=None,
       first=0,
       component_compute_quantum=256,
       component_after_commit=Some((_, task) => {
@@ -3110,7 +3109,6 @@ fn collection_request_publication_case(
     32,
     100000,
     () => true,
-    require_live=None,
     first=0,
     component_compute_quantum=256,
     on_relation_commit~,
@@ -3759,14 +3757,12 @@ fn collection_node_snapshot_failure(
 }
 
 ///|
-// Existing component driver body moved byte-exactly into this whitebox fixture.
-// It calls the same original owners; no product callback or public API is added.
+// Exercise component callback ordering on the same original owners as Local dispatch.
 fn collection_node_callback_order(
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   finalization_quantum : Int32,
   max_finalization_rounds : Int32,
   require_current : () -> Bool,
-  require_live~ : (() -> Bool)?,
   first~ : Int32,
   retained_effect~ : @strategy.CapturedEffectRunDAG? = None,
   component_compute_quantum~ : Int32 = 0,
@@ -3801,19 +3797,7 @@ fn collection_node_callback_order(
   let tasks : Array[LocalValuesTaskExecution?] = Array::make(count, None)
   let available = Ref(true)
   let current = () => available.val && require_current()
-  // Legacy callers retain their original callback at each poll. A trusted
-  // caller may separate cheap original-lifetime polling from its currentness
-  // guard, which still runs at dispatch and callback-return boundaries below.
-  // Neither callback establishes Account authorization in this adapter.
-  let live = () => {
-    if !available.val {
-      return false
-    }
-    match require_live {
-      Some(check) => check()
-      None => require_current()
-    }
-  }
+  let retained = () => available.val
   let reject = fn(
     issue : LocalValuesExecutionIssue,
   ) -> Result[LocalValuesExecution, LocalValuesExecutionFailure] {
@@ -3822,9 +3806,6 @@ fn collection_node_callback_order(
     Err(LocalValuesExecutionFailure::{ issue, cleanup, cleaned: cleanup(), })
   }
   if !current() {
-    return reject(Fenced)
-  }
-  if require_live is Some(poll) && !poll() {
     return reject(Fenced)
   }
   let continuation = retained_effect is Some(original) &&
@@ -3973,9 +3954,6 @@ fn collection_node_callback_order(
         return reject(MissingOutput)
       }
       for row in 0..<@execution.managed_completed_output_row_count(output) {
-        if !live() {
-          return reject(Fenced)
-        }
         let wire = match (producer.operations.output_row)(row) {
           Ok(value) => value
           Err(issue) => return reject(Driver(issue))
@@ -4007,7 +3985,7 @@ fn collection_node_callback_order(
     } else {
       let mut executed = false
       for _ in 0..<max_finalization_rounds {
-        if !live() {
+        if !current() {
           return reject(Fenced)
         }
         let progress = match (operations.advance)(component_compute_quantum) {
@@ -4039,7 +4017,11 @@ fn collection_node_callback_order(
       return reject(Fenced)
     }
     match
-      (operations.prepare_finalization)(index, operations.storage_bytes, live) {
+      (operations.prepare_finalization)(
+        index,
+        operations.storage_bytes,
+        retained,
+      ) {
       Ok(_) => ()
       Err(issue) => {
         println("node-component prepare-finalization task=" + index.to_string())
@@ -4051,7 +4033,7 @@ fn collection_node_callback_order(
     }
     let mut complete = false
     for _ in 0..<max_finalization_rounds {
-      if !live() {
+      if !current() {
         return reject(Fenced)
       }
       let progress = match
@@ -4086,7 +4068,7 @@ fn collection_node_callback_order(
       return reject(Fenced)
     }
     task.completed = match
-      (operations.complete)(index, operations.storage_bytes, live) {
+      (operations.complete)(index, operations.storage_bytes, retained) {
       Ok(value) => Some(value)
       Err(issue) => return reject(Driver(issue))
     }
@@ -4128,6 +4110,7 @@ fn collection_node_callback_order(
     operations: primary.operations,
     completed,
     available,
+    require_current,
     tasks: Some((lookup, cleanup)),
   })
 }

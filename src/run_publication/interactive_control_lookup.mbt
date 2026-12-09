@@ -13,6 +13,114 @@ pub fn local_debug_control_evidence_limits() -> (Int32, Int32, Int32) {
 }
 
 ///|
+pub(all) enum ControlHistoryReadIssue[OriginalIssue] {
+  ControlHistoryReadDenied
+  InvalidControlHistoryLookup
+  ControlHistoryReadLimit
+  CorruptControlHistoryReceipt
+  ControlHistoryOriginalIssue(OriginalIssue)
+}
+
+///|
+/// Read and project one original operation under the caller's current authorization.
+pub fn[OriginalIssue] read_control_operation_history(
+  operation_wire : String,
+  current : () -> Bool,
+  select : (@json.CanonicalValue) -> Result[
+    ControlOperationHistory,
+    OriginalIssue,
+  ],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, ControlHistoryReadIssue[OriginalIssue]] {
+  guard current() else { return Err(ControlHistoryReadDenied) }
+  let (bytes, nodes, depth) = local_debug_control_evidence_limits()
+  guard parse_interactive_run_control_shape(
+      "control_operation_ref", operation_wire, bytes, nodes, depth,
+    )
+    is Ok(reference) else {
+    return Err(InvalidControlHistoryLookup)
+  }
+  let history = match select(reference) {
+    Ok(history) => history
+    Err(issue) => return Err(ControlHistoryOriginalIssue(issue))
+  }
+  project_control_operation_lookup(
+    reference, history, max_wire_bytes, max_nodes, max_depth,
+  ).map_err(issue => {
+    match issue {
+      ControlReadContract(Encoding) => ControlHistoryReadLimit
+      ControlReadContract(InvalidField(_)) if history
+        is ControlOperationReceiptRetained(_) => CorruptControlHistoryReceipt
+      _ => InvalidControlHistoryLookup
+    }
+  })
+}
+
+///|
+pub(all) enum LocalDebugResumeCompletion {
+  ResumeAccepted(String, Double)
+  ResumeAcceptanceUnknown
+  ResumeExpired
+  ResumeDenied
+  InvalidResumeAcceptance
+}
+
+///|
+pub(all) enum LocalDebugResumeReplyIssue {
+  InvalidLocalDebugResumeReply
+  LocalDebugResumeExpired
+  LocalDebugResumeDenied
+  LocalDebugResumeReplyLimit
+}
+
+///|
+/// Finish command accounting after checking the owner's acknowledgment. An
+/// unknown commit can be observed separately via history, never here.
+pub fn[Reply] project_local_debug_resume_reply(
+  command_cid : String,
+  accepted_from_revision : Double,
+  completion : LocalDebugResumeCompletion,
+  finish_command : () -> Unit,
+  read_accepted : () -> Reply?,
+  unknown_reply : (String) -> Reply,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[Reply, LocalDebugResumeReplyIssue] {
+  match completion {
+    ResumeAccepted(cid, revision) => {
+      guard cid == command_cid && revision == accepted_from_revision + 1.0 else {
+        return Err(InvalidLocalDebugResumeReply)
+      }
+      finish_command()
+      guard read_accepted() is Some(reply) else {
+        return Err(InvalidLocalDebugResumeReply)
+      }
+      Ok(reply)
+    }
+    ResumeAcceptanceUnknown => {
+      finish_command()
+      try {
+        let writer = @encode.writer(max_bytes, max_nodes, max_depth)
+        @encode.begin_ordered_object(writer)
+        emit_control_lookup_without_receipt(
+          writer, "unknown", "control_acceptance_unknown", max_nodes, max_depth,
+        )
+        @encode.end_object(writer)
+        Ok(unknown_reply(@encode.finish(writer)))
+      } catch {
+        _ => Err(LocalDebugResumeReplyLimit)
+      }
+    }
+    ResumeExpired => Err(LocalDebugResumeExpired)
+    ResumeDenied => Err(LocalDebugResumeDenied)
+    InvalidResumeAcceptance => Err(InvalidLocalDebugResumeReply)
+  }
+}
+
+///|
 /// Project the selected history for an admitted control_operation_ref. The
 /// observation comes from the original receipt, independently of live state.
 pub fn project_control_operation_lookup(

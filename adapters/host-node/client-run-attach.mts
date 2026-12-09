@@ -3,7 +3,7 @@
 import type {WireRequestLookup, WireRunRef} from '../../packages/client-wire/index.js';
 import {installJournalSavedRunAttach} from './client-saved-run-original.mjs';
 
-type RequestControlPort = Readonly<{clientRequestAdmitRecord: unknown}>;
+type RequestControlPort = Readonly<{clientRequestAdmitRecord: unknown; clientNodeAttachRun: NodeRunAttach}>;
 type PublicationControlPort = Readonly<{admit: unknown}>;
 type Durability = Extract<WireRequestLookup, {kind: 'found'}>['durability'];
 type Retained<Definition> = Readonly<{ref: WireRunRef; durability: Durability; revision: number;
@@ -24,13 +24,11 @@ type AttachInstallation<Connection, RequestControl, PublicationControl, Definiti
   publicationControl: PublicationControl;
 }>;
 
-const cid = (value: unknown): value is string => typeof value === 'string' &&
-  /^sha256:[0-9a-f]{64}$/u.test(value);
-const text = (value: unknown): value is string => typeof value === 'string' &&
-  value.length > 0 && value.length <= 256 &&
-  !/[\u0000-\u001f\u007f]/u.test(value);
-const denied = () => Object.assign(new Error('ClientRunAttachDenied'),
-  {code: 'ClientRunAttachDenied'});
+export type NodeRunAttach = <Connection, Definition>(input: AttachInput<Connection>,
+  scope: () => ReturnType<AttachAuthority<Connection, Definition>['authorizedScope']>,
+  lookup: () => Retained<Definition> | undefined, authorize: (original: Definition) => unknown,
+  current: () => boolean) => Promise<{attachment: Omit<Retained<Definition>, 'runDefinition' | 'operationUnavailable'>} |
+    {failure: unknown}>;
 
 export function installNodeClientRunAttach<Connection, RequestControl extends RequestControlPort,
   PublicationControl extends PublicationControlPort, Definition>({journal, requestControl,
@@ -40,13 +38,13 @@ export function installNodeClientRunAttach<Connection, RequestControl extends Re
       typeof publicationControl?.admit !== 'function') {
     throw new TypeError('InvalidClientRunAttachInstallation');
   }
-  return installRunAttach({authorizedScope, authorizeRun},
+  return installRunAttach(requestControl.clientNodeAttachRun, {authorizedScope, authorizeRun},
     ({ref}: AttachInput<Connection>) => journal.lookupRunDefinition(ref, requestControl, publicationControl));
 }
 
 type ValuesAttachRead = typeof installJournalSavedRunAttach;
 type ValuesAttachInstallation<Connection> = AttachAuthority<Connection, object> & Readonly<{
-  moon: Parameters<ValuesAttachRead>[0];
+  moon: Pick<RequestControlPort, 'clientNodeAttachRun'>;
   journal: Parameters<ValuesAttachRead>[1];
   fund: Parameters<ReturnType<ValuesAttachRead>>[2];
   current(input: AttachInput<Connection>): boolean;
@@ -58,47 +56,23 @@ export function installNodeValuesRunAttach<Connection>({moon, journal, fund, cur
     throw new TypeError('InvalidClientRunAttachInstallation');
   }
   const read = installJournalSavedRunAttach(moon, journal);
-  return installRunAttach<Connection, object>({
-    authorizedScope,
-    authorizeRun: async input => await authorizeRun(input) === true && current(input) === true,
-  }, input => read(input.ref, () => current(input), fund));
+  return installRunAttach(moon.clientNodeAttachRun, {authorizedScope, authorizeRun},
+    input => read(input.ref, () => current(input), fund), current);
 }
 
-function installRunAttach<Connection, Definition>({authorizedScope, authorizeRun}: AttachAuthority<Connection, Definition>,
-  lookup: (input: AttachInput<Connection>) => Retained<Definition> | undefined) {
-  if (typeof authorizedScope !== 'function' || typeof authorizeRun !== 'function') {
+function installRunAttach<Connection, Definition>(attach: NodeRunAttach,
+  {authorizedScope, authorizeRun}: AttachAuthority<Connection, Definition>,
+  lookup: (input: AttachInput<Connection>) => Retained<Definition> | undefined,
+  current: (input: AttachInput<Connection>) => boolean = () => true) {
+  if (typeof attach !== 'function' || typeof authorizedScope !== 'function' || typeof authorizeRun !== 'function') {
     throw new TypeError('InvalidClientRunAttachInstallation');
   }
   return async ({principalId, connection, ref}: AttachInput<Connection>) => {
-    if (!text(principalId) || !text(ref?.namespaceId) ||
-        !cid(ref?.authorityScopeCid) || !cid(ref?.runDefinitionCid)) {
-      throw new TypeError('InvalidClientRunAttach');
-    }
     const requested = Object.freeze({...ref});
-    let selected;
-    try {
-      selected = await authorizedScope(Object.freeze({
-        principalId, connection, ref: requested,
-      }));
-    } catch { throw denied(); }
-    if (selected?.namespaceId !== requested.namespaceId ||
-        selected?.authorityScopeCid !== requested.authorityScopeCid) {
-      throw denied();
-    }
-    const retained = lookup(Object.freeze({principalId, connection, ref: requested}));
-    if (retained === undefined) throw denied();
-    let allowed;
-    try {
-      allowed = await authorizeRun(Object.freeze({
-        principalId, connection, ref: requested,
-        runDefinition: retained.runDefinition,
-      }));
-    } catch { throw denied(); }
-    if (allowed !== true) throw denied();
-    if (retained.operationUnavailable === true) {
-      throw Object.assign(new Error('ClientOperationUnavailable'), {code: 'ClientOperationUnavailable'});
-    }
-    return Object.freeze({ref: retained.ref,
-      durability: retained.durability, revision: retained.revision});
+    const input = () => Object.freeze({principalId, connection, ref: requested});
+    const outcome = await attach(input(), () => authorizedScope(input()), () => lookup(input()),
+      runDefinition => authorizeRun(Object.freeze({...input(), runDefinition})), () => current(input()));
+    if ('failure' in outcome) throw outcome.failure;
+    return outcome.attachment;
   };
 }

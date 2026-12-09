@@ -3,6 +3,13 @@ test "generated assembly registry ordering preserves Host preference and input o
   let registry = installation_registry()
   let first = capability_registration_at(registry, 0).unwrap()
   let third = capability_registration_at(registry, 2).unwrap()
+  assert_true(
+    physical_equal(
+      capability_registration_for_key(registry, "first").unwrap(),
+      first,
+    ),
+  )
+  assert_true(capability_registration_for_key(registry, "missing") is None)
   let input = [(third, 30), (first, 10)]
   let installed = install_capability_implementations(
     registry,
@@ -36,6 +43,7 @@ test "generated assembly registry ordering preserves Host preference and input o
     is Err(EntryLimit),
   )
   close_capability_registry(registry)
+  assert_true(capability_registration_for_key(registry, "first") is None)
   assert_true(capability_implementation(installed, first) is None)
 }
 

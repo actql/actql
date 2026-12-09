@@ -599,13 +599,3 @@ pub fn prepared_client_effect_update_target_count(
   }
   Some(count)
 }
-
-///|
-/// Borrow one already admitted entry in canonical selection order. No target
-/// alias, publication or installation body is read a second time.
-pub fn prepared_client_effect_target_selection_at(
-  prepared : PreparedClientEffectComputation,
-  index : Int32,
-) -> ClientEffectUpdateTargetSelection? {
-  prepared.target_selections.bind(selection => selection.entries.get(index))
-}

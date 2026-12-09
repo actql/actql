@@ -60,6 +60,8 @@ pub fn capability_registration_at(CapabilityRegistry, Int32) -> CapabilityRegist
 
 pub fn capability_registration_available(CapabilityRegistration) -> Bool
 
+pub fn capability_registration_for_key(CapabilityRegistry, String) -> CapabilityRegistration?
+
 pub fn capability_registration_matches(CapabilityRegistration, CapabilityRegistry) -> Bool
 
 pub fn capability_registration_selection_key(CapabilityRegistration) -> String

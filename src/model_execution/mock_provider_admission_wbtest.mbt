@@ -141,7 +141,7 @@ test "original Mock Content dependencies retain opaque input and strict physical
   let normalized = @environment.normalize_public_mock_model_task(
     task, profile, limits,
   ).unwrap()
-  let answers = read_model_mock_answer_document(
+  let answers = @mock_model.read_model_mock_answer_document(
     task,
     mock_answer_wire("{\"default\":{\"enabled\":true}}"),
     "json",

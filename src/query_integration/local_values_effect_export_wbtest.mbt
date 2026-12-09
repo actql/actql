@@ -3,6 +3,7 @@
 // This supplies no normal Native backing, authorization or Provider resource.
 fn values_effect_export_fixture(
   empty~ : Bool = false,
+  require_current~ : () -> Bool = () => true,
 ) -> (
   @strategy.CapturedEffectRunDAG,
   @strategy.CapturedEffectInputs,
@@ -20,13 +21,34 @@ fn values_effect_export_fixture(
     None,
   ).unwrap()
   let execution = @client_local_host.execute_source_free_values_guarded(
-    setup,
-    64,
-    1000,
-    () => true,
+    setup, 64, 1000, require_current,
   ).unwrap()
   let inputs = @strategy.pin_captured_effect_sources(captured, 2).unwrap()
   (captured, inputs, execution)
+}
+
+///|
+test "single-task Local Effect refuses borrow outside the original Request" {
+  let request_active = Ref(true)
+  let (captured, inputs, execution) = values_effect_export_fixture(require_current=() => {
+    request_active.val
+  })
+  let original = @strategy.captured_effect_input_at(inputs, 0).unwrap()
+  request_active.val = false
+  assert_true(@strategy.captured_effect_input_at(inputs, 0) is None)
+  assert_true(
+    @strategy.pin_captured_effect_sources(captured, 2) is Err(NotReady),
+  )
+  assert_true(@strategy.captured_effect_input_retained(inputs, 0, original))
+  request_active.val = true
+  assert_true(
+    physical_equal(
+      @strategy.captured_effect_input_at(inputs, 0).unwrap(),
+      original,
+    ),
+  )
+  assert_true(@strategy.release_captured_effect_inputs(inputs))
+  assert_true(execution.close())
 }
 
 ///|

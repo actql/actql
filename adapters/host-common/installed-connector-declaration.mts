@@ -1,6 +1,13 @@
 // The finite declarations shared by generated Host manifests and trusted
 // process-local installation tables. These checks never load a connector.
 import {reservedHttpHeader} from './http-exchange.mjs';
+import type {InstalledConnectorEntry} from '../../packages/local-node/index.d.ts';
+
+type EffectCapture = NonNullable<NonNullable<InstalledConnectorEntry['source']>['effectCapture']>;
+
+export function validInstalledSourceEffectCapture(value: unknown): value is EffectCapture {
+  return value === 'native_query' || value === 'row_query' || value === 'row';
+}
 
 const identityProfileKeys = ['continuation', 'continuationBinding', 'dispatch',
   'recovery', 'source', 'targetCheck', 'unit'];

@@ -887,7 +887,7 @@ priv struct RunningHolder {
   request : @remote.DispatchRequest
   mut next_report_ms : UInt64
   mut reported_revision : Int32?
-  releases : Map[String, @remote.DispatchRequest]
+  releases : Map[String, HolderRelease]
 }
 
 ///|
@@ -1884,7 +1884,9 @@ fn run_control(
               // present read authority; the frame supplies no materials,
               // report, approval or execution permission. Reuse the existing
               // progress-report interval instead of an additional retry timer.
-              ignore(current.channel.send("effect-review"))
+              relay_holder_progress(current.releases, line => {
+                current.channel.send(line)
+              })
               match open_control_replay_journal(environment, replay_journal) {
                 Some(journal) => {
                   match journal.require(current.request) {
@@ -2433,14 +2435,15 @@ fn run_control(
               current.releases,
               request,
               admission.limits.preparation.max_tasks,
-            ) else {
+            )
+            is Some(release) else {
             report("release-failed", [("reason", "original-release-custody")])
             close_control_replay_journal(replay_journal)
             continue
           }
-          if current.channel.send("release " + identity) {
-            report("release-relayed", [("request_cid", identity)])
-          } else {
+          if !relay_holder_release(identity, release, line => {
+              current.channel.send(line)
+            }) {
             report("release-unrelayed", [("request_cid", identity)])
           }
           close_control_replay_journal(replay_journal)

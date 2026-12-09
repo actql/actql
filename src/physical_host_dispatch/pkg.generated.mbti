@@ -55,7 +55,7 @@ pub fn[C, E] compute_host_policy_search_diagnostics(ComputeHost[C, E]) -> @physi
 
 pub fn[C, E] compute_host_resident_inputs(ComputeHost[C, E], Int32) -> Array[(Int32, Int64, Int32, Int32)]?
 
-pub fn[C, E] configure_compute_host_estimates(ComputeHost[C, E], Array[Int32?], @physical_strategy_host.SearchLimits, Int32) -> Result[Unit, AdaptiveEstimateIssue[E]]
+pub fn[C, E] configure_compute_host_estimates(ComputeHost[C, E], Array[Int32?], @physical_strategy_host.SearchLimits, Int32, selected_registration? : @connector_sdk.CapabilityRegistration?) -> Result[Unit, AdaptiveEstimateIssue[E]]
 
 pub fn consume_dispatch_ticket(DispatchDriver, DispatchTicket) -> Result[Unit, DispatchIssue]
 
@@ -73,7 +73,7 @@ pub fn[C, E, T] execute_materializing_compute_author_work_with_completion_admiss
 
 pub fn[T] managed_task_estimate_quantities(Array[@execution_relation.ManagedProducerRead[T]]) -> @physical_host.TaskEstimateQuantities
 
-pub fn[E] open_adaptive_dispatch(DispatchDriver, @connector_sdk.CapabilityRegistry, @connector_sdk.CapabilityImplementations[(Unit, Int32, @physical_host.TaskEstimateQuantities) -> Result[Array[@physical_strategy_host.TaskOffer], E]], Array[Int32?], @physical_strategy_host.SearchLimits, Int32) -> Result[AdaptiveDispatch[E], AdaptiveEstimateIssue[E]]
+pub fn[E] open_adaptive_dispatch(DispatchDriver, @connector_sdk.CapabilityRegistry, @connector_sdk.CapabilityImplementations[(Unit, Int32, @physical_host.TaskEstimateQuantities) -> Result[Array[@physical_strategy_host.TaskOffer], E]], Array[Int32?], @physical_strategy_host.SearchLimits, Int32, fixed_registration? : Bool) -> Result[AdaptiveDispatch[E], AdaptiveEstimateIssue[E]]
 
 pub fn[C, E] open_compute_host(DispatchDriver, @connector_sdk.CapabilityRegistry, @connector_sdk.CapabilityImplementations[ComputeContribution[C, E]], @connector_sdk.FixedComputeCapacity, Int32, Int32, Int32) -> Result[ComputeHost[C, E], ComputeHostIssue[E]]
 

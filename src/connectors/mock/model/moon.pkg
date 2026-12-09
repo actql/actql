@@ -1,0 +1,11 @@
+supported_targets = "+js+wasm+native"
+
+import {
+  "actql/actql/check_environment" @environment,
+  "actql/actql/decode_core" @decode,
+  "actql/actql/decode_scalar" @scalar,
+  "actql/actql/source_value" @source,
+  "actql/actql/value_admission" @admitted,
+  "actql/actql/value_contract" @contract,
+  "moonbitlang/core/encoding/utf8",
+}

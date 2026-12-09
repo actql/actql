@@ -17,7 +17,7 @@ import './local-node-declared-exports.test.mjs';
 import './external-installed-helper-types.test.mjs';
 import {resolveConnectorBuildInputs} from './connector-build-inputs.mjs';
 import {checkNodeAssembly} from './connector-node-bundles.mjs';
-import {builtinSourceInstallationModule, localNodePackageInputs,
+import {localNodePackageInputs,
   type ExternalLocalNodePackageInputs} from './local-node-package-inputs.mjs';
 import {buildLocalNodeAdapters, inspectExternalLocalNodeAdapterGraph} from './build-local-node-adapters.mjs';
 import {buildExternalLocalNodeRuntime} from './build-runtime-packages.mjs';
@@ -192,10 +192,9 @@ test('external adapter graph preserves own helpers and generated installation ed
   const graph = await inspectExternalLocalNodeAdapterGraph(inputs);
   assert.ok(Object.keys(graph.metafile.inputs).some(path => path.endsWith('/external_read/host/helper.mjs')));
   assert.ok(Object.keys(graph.metafile.inputs).some(path => path.endsWith('/external_effect/host/installation.mjs')));
-  const builtinSource = Object.keys(graph.metafile.inputs).map(path => resolve(f.host, path))
-    .find(path => path === join(repository, builtinSourceInstallationModule));
-  assert.ok(builtinSource, 'external graph uses the original Core binder');
-  assert.equal(inputs.destinationForAdapter(builtinSource), builtinSourceInstallationModule);
+  assert.ok(!Object.keys(graph.metafile.inputs).some(path => path.endsWith('/duckdb/host/installed-source.mjs')),
+    'external composition does not install an unselected DuckDB Source');
+
 });
 
 test('cross-owner adapter and runtime imports refuse before a producer-relative path can be copied', async t => {

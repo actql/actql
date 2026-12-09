@@ -5,15 +5,20 @@ fn native_publication_workspace_fixture(
   rows : Int32,
   expanded_text~ : Bool = false,
   two_results~ : Bool = false,
+  program~ : String? = None,
 ) -> (
   ClientRequestPreparation[Array[Int32]],
   Array[Int32],
   @publication_host.PreparedClientProgram,
 ) raise {
-  let document = if expanded_text {
-    original_cross_text_working_program()
-  } else {
-    request_native_numeric_public_program(rows)
+  let document = match program {
+    Some(program) => program
+    None =>
+      if expanded_text {
+        original_cross_text_working_program()
+      } else {
+        request_native_numeric_public_program(rows)
+      }
   }
   let document = if two_results {
     let source = @json.parse(document)
@@ -44,9 +49,8 @@ fn native_publication_workspace_fixture(
       rows
     },
   )
-  let wire = if expanded_text {
-    // The original Native resource-shape operator selects 1024 rows and
-    // 16MiB artifacts; preserve that exact profile for this Common isolation.
+  let wire = if expanded_text || program is Some(_) {
+    // Match the existing Native operator's separately selected artifact bound.
     let parsed = @json.parse(wire)
     guard parsed is Object(base) &&
       base["host_policy_profile"] is Object(profile) &&
@@ -55,6 +59,9 @@ fn native_publication_workspace_fixture(
     }
     base.remove("evidence_bundle_cid")
     capacity["max_artifact_bytes"] = Json::number(16777216.0)
+    if program is Some(_) {
+      capacity["max_graph_output_rows"] = Json::number(rows.to_double())
+    }
     let body = @identity.stringify_value(
       @identity.from_json(parsed, 100000, 100, 1000000),
       1000000,
@@ -134,21 +141,36 @@ fn native_publication_workspace_component(
   second_bridge_refusal~ : Bool = false,
   expanded_text~ : Bool = false,
   read_validation~ : Int32 = 0,
+  program~ : String? = None,
 ) -> Unit raise {
   let (parent, _input, prepared) = native_publication_workspace_fixture(
     rows,
     expanded_text~,
     two_results=second_bridge_refusal,
+    program~,
   )
   let assets = @publication_host.client_local_product_assets()
-  let contracts = parent.program_source_free.unwrap().installed_contracts
-  let requirements = prepare_source_free_local_requirements(
-    prepared,
-    contracts,
-    assets.values,
-    Some(assets.fragment),
-    assets.ordered,
-  ).unwrap()
+  guard parent.program_source_free is Some(original) else {
+    fail("Native request did not retain its original preparation")
+  }
+  let contracts = original.installed_contracts
+  let requirements = if program is Some(_) {
+    prepare_source_free_runtime_requirements(
+      prepared,
+      contracts,
+      assets.values,
+      Some(assets.fragment),
+      assets.ordered,
+    ).unwrap()
+  } else {
+    prepare_source_free_local_requirements(
+      prepared,
+      contracts,
+      assets.values,
+      Some(assets.fragment),
+      assets.ordered,
+    ).unwrap()
+  }
   let before = requirements.maximum_limits()
   let (bridge_entries, evidence_entries) = requirements
     .publication_entry_limits(prepared)
@@ -494,6 +516,13 @@ fn native_publication_workspace_component(
     // the same identified original available to its funded continuation.
     if read_validation == 0 {
       assert_true(stream.admit_captured_snapshot(65536, 8192, 64) is Err(_))
+    }
+    if program is Some(_) {
+      assert_false(publication.snapshot_prequoted)
+      assert_eq(
+        @resources.ledger_limits(parent.ledger).execution_bytes,
+        536870912L,
+      )
     }
     let cursor = match begin_program_snapshot(publication, stream) {
       Ok(value) => value
@@ -965,6 +994,28 @@ test "Native publication phase entry bounds refuse foreign preparation without c
 ///|
 test "same original 100000 Result snapshot uses its funded continuation instead of metadata limits" {
   native_publication_workspace_component(100000, false, snapshot=true)
+}
+
+///|
+extern "js" fn two_column_snapshot_program() -> String =
+  #|() => JSON.stringify({version:'actql/0.1',id:'snapshot-scale',
+  #| stages:[{id:'main',inputs:{},steps:[
+  #|   {as:'a',values:{schema:{x:{type:'number',nullable:false},g:{type:'number',nullable:false}},
+  #|     rows:Array.from({length:100},(_,i)=>({x:99-i,g:(99-i)%10}))}},
+  #|   {as:'b',values:{schema:{y:{type:'number',nullable:false}},
+  #|     rows:Array.from({length:1000},(_,i)=>({y:999-i}))}},
+  #|   {as:'joined',from:'a',cross_join:{with:'b',select:{x:'left.x',y:'right.y',g:'left.g'}}}
+  #| ],results:{answer0:{from:'joined',fields:['x','y']}}}],
+  #| results:{answer0:{from:{stage:'main',result:'answer0'}}}})
+
+///|
+test "completed 100000 two-column Result enters its original snapshot under the existing capacity" {
+  native_publication_workspace_component(
+    100000,
+    false,
+    snapshot=true,
+    program=Some(two_column_snapshot_program()),
+  )
 }
 
 ///|

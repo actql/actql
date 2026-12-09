@@ -4,6 +4,7 @@ import {
   "actql/actql/carrier_contract" @carrier,
   "actql/actql/logical_request_scope" @request_scope,
   "actql/actql/capacity_policy" @capacity,
+  "actql/actql/capacity_arithmetic" @counts,
   "actql/actql/decode_shape" @shape,
   "actql/actql/parameter_binding" @parameters,
   "actql/actql/client_source_publication" @source_publication,
@@ -72,6 +73,11 @@ import {
   "actql/actql/connectors/kintone/host" @kintone_host,
   "actql/actql/connectors/kintone/catalog" @kintone_catalog,
   "actql/actql/connectors/hubspot/catalog" @hubspot_catalog,
+} for "wbtest"
+
+#cfg(target="js")
+import {
+  "actql/actql/connectors/mock/model" @mock_model,
 } for "wbtest"
 
 options(
