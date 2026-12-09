@@ -96,7 +96,7 @@ pub fn client_program_install_original_mock(
   profile : @check_environment.ModelMockProfile,
   task : @check_environment.PublicModelTaskDeclaration,
   normalized : @check_environment.NormalizedPublicModelTask,
-  answers : @model.ModelMockAnswers,
+  answers : @mock_model.ModelMockAnswers,
   now : () -> String,
 ) -> Result[@model.ModelMockInstallation, @model.ModelMockInstallationIssue] {
   @model.install_original_model_mock(profile, task, normalized, answers, now)
@@ -119,7 +119,7 @@ pub fn client_program_prepare_original_mock(
 #export_name("clientProgramBindOriginalMockAnswers")
 pub fn client_program_bind_original_mock_answers(
   original : @model.ModelMockInstallation,
-  answers : @model.ModelMockAnswers,
+  answers : @mock_model.ModelMockAnswers,
 ) -> Result[Unit, @model.ModelMockInstallationIssue] {
   @model.bind_original_model_mock_answers(original, answers)
 }

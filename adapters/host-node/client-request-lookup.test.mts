@@ -5,7 +5,9 @@ import {installNodeClientRequestLookup} from './client-request-lookup.mjs';
 const authorityScopeCid = `sha256:${'a'.repeat(64)}`;
 const ref = {namespaceId: 'namespace-a', authorityScopeCid,
   runDefinitionCid: `sha256:${'b'.repeat(64)}`};
-const control = {clientRequestAdmitRecord() {}};
+const control = await import(process.env.ACTQL_TEST_COMMON_RUNTIME ?? new URL(
+  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
+  import.meta.url).href);
 const request = {principalId: 'principal-a', requestId: 'saved-request',
   connection: {mode: 'local', owner: 'local'}};
 
@@ -41,4 +43,29 @@ test('request lookup separates absent, unavailable, and denied', async () => {
   await assert.rejects(install({lookup() {
     assert.fail('denied lookup reached the journal');
   }}, () => undefined)(request), /ClientRequestLookupDenied/u);
+});
+
+
+test('request lookup refuses invalid input before authorization and invalid scope before Journal', async () => {
+  let authorizations = 0, reads = 0;
+  let scope = {namespaceId: 'namespace-a', authorityScopeCid};
+  const lookup = installNodeClientRequestLookup({control, authorizedScope() {
+    authorizations++;
+    return scope;
+  }, journal: {lookup() {reads++; return undefined;}}});
+  for (const requestId of ['', 'nul\u0000', 'del\u007f', '😀'.repeat(129)]) {
+    await assert.rejects(lookup({...request, requestId}), /InvalidClientRequestLookup/u);
+  }
+  assert.equal(authorizations, 0);
+  assert.equal(reads, 0);
+  assert.deepEqual(await lookup({...request, requestId: '😀'.repeat(128)}), {kind: 'not_found'});
+  assert.equal(authorizations, 1);
+  assert.equal(reads, 1);
+  for (const invalid of [{namespaceId: 'control\u001f', authorityScopeCid},
+    {namespaceId: 'namespace-a', authorityScopeCid: authorityScopeCid.toUpperCase()}]) {
+    scope = invalid;
+    await assert.rejects(lookup(request), {code: 'ClientRequestLookupDenied'});
+  }
+  assert.equal(authorizations, 3);
+  assert.equal(reads, 1);
 });

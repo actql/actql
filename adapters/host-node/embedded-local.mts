@@ -75,7 +75,7 @@ import {installNodeClientRunStart} from './client-run-start.mjs';
 import {installNodeClientEffectRun} from './client-effect-run.mjs';
 import {runCapturedEffectComputation} from './entry.mjs';
 import {openAcquiredEffectComputation} from './acquired-effect-computation.mjs';
-import {selectAcquiredEffectSources} from './acquired-effect-sources.mjs';
+import {matchesAcquiredEffectRefusal, selectAcquiredEffectSources} from './acquired-effect-sources.mjs';
 import {withLocalExecutionPauseHandler} from '../local-node/retained-store.mjs';
 import {acquiredEffectContinuation} from './acquired-effect-continuation.mjs';
 import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.mjs';
@@ -3957,7 +3957,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           moon.clientNodeJournalPointsMatch(rows.recordLoan(), evidence)));
       }
       const authorize = async () => hostConnection(request) && await readAuthorization.run(facts, facts) === true && current();
-      const observe = installClientOwnerObservations({authorizeRun: authorize, maxEntries: 1000, maxWireBytes: 65536,
+      const observe = installClientOwnerObservations({control:moon.clientNodeOwnerObservationControl(), authorizeRun: authorize, maxEntries: 1000, maxWireBytes: 65536,
         sourcesFor: () => [{owner: {kind: 'run', scopeCid: ref.authorityScopeCid, streamCid: ref.runDefinitionCid},
           history: 'not_provided', authorize,
           async readSnapshot() {
@@ -7283,14 +7283,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               selected.count !== 2 || moon.clientProgramEffectAcquisitionCount(original.prepared) !== selected.count ||
               selected.adapter !== source.adapter ||
               selected.sourceRef !== source.sourceRef ||
-              installedSourceFor(sourceProfile, selected.sourceRef) !== selected.adapter ||
-              selected.adapter.realizationKey !== selected.realization ||
-              selected.previousAdapter !== undefined &&
-                installedSourceFor(sourceProfile, selected.previousRef!) !== selected.previousAdapter ||
-              (selected.reason === 'duplicate-owner'
-                ? selected.adapter !== selected.previousAdapter
-                : selected.reason !== 'unsupported-realization' ||
-                  ['duckdb-acquired', 'row-source-acquired'].includes(selected.realization)) ||
+              !matchesAcquiredEffectRefusal(moon, sourceProfile, selected) ||
               journal!.resolveDefinition(source.request, {namespaceId}, moon, control) !== undefined) return false;
           preparation.assertUnadmittedSourceRequest(moon, original.prepared, source.request);
           return true;
@@ -8124,15 +8117,16 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     return busy;
   };
+  const ownerObservationControl = moon.clientNodeOwnerObservationControl();
   const ownerCursorCodec = authorization?.hostKey === undefined ? undefined :
-    createClientOwnerCursorCodec({privateKey:authorization.hostKey.privateKey,
+    createClientOwnerCursorCodec({control:ownerObservationControl, privateKey:authorization.hostKey.privateKey,
       publicKey:createPublicKey(authorization.hostKey.privateKey as Parameters<typeof createPublicKey>[0])});
   const authorizeObservation = (value: HostConnectionInput & RunObservationInput) => hostConnection(value) &&
     journal!.lookupRunDefinition(value.ref,moon,control) !== undefined;
   ownerViews=installedEffect === undefined ? undefined : installClientEffectObservations({moon,
     root:join(root,'state','effects','ledger'),authorize:authorizeObservation});
   const observeOwners = installClientOwnerObservations({
-    authorizeRun:authorizeObservation, codec:ownerCursorCodec,maxEntries:1000,maxWireBytes:65536,
+    control:ownerObservationControl, authorizeRun:authorizeObservation, codec:ownerCursorCodec,maxEntries:1000,maxWireBytes:65536,
     sourcesFor:(value): Awaited<ReturnType<Parameters<typeof installClientOwnerObservations>[0]['sourcesFor']>> => {
       const {ref,principalId:actual}=value;
       const retained=journal!.lookupRunDefinition(ref,moon,control);

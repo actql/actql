@@ -38,7 +38,7 @@ function profile(name, changes = {}) {
 // Authored member modules supply inert or deliberately malformed inventory
 // DATA. The actual fold owns composition and cleanup; this component does not
 // establish bound module initialization or physical provider admission.
-async function installation(t) {
+async function installation(t, effectCapture) {
   const root = await mkdtemp(join(tmpdir(), 'actql-source-inventory-'));
   let component;
   t.after(async () => {await component?.close(); await rm(root, {recursive: true, force: true});});
@@ -61,6 +61,7 @@ async function installation(t) {
     export const installedConnectors = Object.freeze([Object.freeze({name: 'inventory_fixture',
       registration: 'inventory_fixture', revision: 'inventory_fixture/0.1',
       source: Object.freeze({profileVersion: 'actql-installed-inventory-fixture/0.1',
+        effectCapture: ${JSON.stringify(effectCapture)},
         load: async () => fixture})})]);
   `);
   await writeFile(join(connectors, 'fixture.mjs'), `
@@ -78,6 +79,7 @@ async function installation(t) {
       const adapter = {
         connectorRegistration: profile.registrationMismatch ? 'other' : 'inventory_fixture',
         connectorRevision: 'inventory_fixture/0.1', realizationKey: 'fixture',
+        effectAcquisition: Object.freeze({key: 'adapter-claim', capture: 'native_query'}),
         environmentWire: profile.environmentWire,
         connectorBindings: profile.connectorBindings,
         sourceAccess: accesses[0], sourceReadAccesses: accesses,
@@ -117,6 +119,20 @@ const primary = message => error => {
   assert.equal(error.cleanupPending, false);
   return true;
 };
+
+for (const [effectCapture, realization] of [['native_query', 'fixture'], ['row', 'installed-multi-acquired']]) {
+  test(`plural ${effectCapture} uses the installation declaration and preserves its authorization key`, async t => {
+    const fixture = await installation(t, effectCapture);
+    const loaded = await fixture.loadInstalledSources(await fixture.paths([
+      profile('first'), profile('second'),
+    ]), fixture.options);
+    assert.equal(loaded.realizationKey, realization);
+    assert.deepEqual(loaded.sources.map(source => source.effectAcquisition),
+      Array(2).fill({key: 'inventory_fixture', capture: effectCapture}));
+    assert.deepEqual(fixture.events, [['first', 'load'], ['second', 'load']]);
+    await loaded.close();
+  });
+}
 
 test('plural profile paths admit the complete unique range and preserve other entry paths', () => {
   const paths = Array.from({length: 129}, (_, index) => `/source-${index}.json`);

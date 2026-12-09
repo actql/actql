@@ -311,6 +311,8 @@ pub fn captured_local_tasks_control_capacity() -> @execution_relation.ExecutionC
 
 pub fn charge_installed_effect_operation(ClientInstalledEffectOperationBorrow, Int64) -> Result[Unit, ClientInstalledManagedRunIssue]
 
+pub fn check_installed_duckdb_planning(@json.Json) -> InstalledDuckDBPlanning?
+
 pub fn check_installed_effect_managed_run(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity) -> Result[Unit, ClientInstalledManagedRunIssue]
 
 pub fn check_installed_effect_operation_extent(ClientInstalledManagedRun, ClientInstalledEffectOperationExtent) -> Result[Unit, ClientInstalledManagedRunIssue]
@@ -373,8 +375,6 @@ pub fn client_composed_source_root_control_bytes(@execution_relation.GeneratedSe
 
 pub fn client_content_local_provider(@run_publication_host.PreparedClientProgram, Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, ClientSerializationWorkspaceLimits, ClientLocalContentPhysicalPort, (ClientLocalContentStep) -> Bool, recovery? : ClientRetainedContentOutput?) -> @local.ManagedProvider?
 
-pub fn client_duckdb_acquisition_estimate(Array[Array[Int32]], Array[Int64?], Array[Int64?]) -> Result[ClientDuckDBAcquisitionEstimate, ClientDuckDBAcquisitionIssue]
-
 pub fn client_duckdb_acquisition_inventory(ClientDuckDBAcquisitionOffers) -> (@connector_sdk.CapabilityRegistry, @query_planning.QueryRequirement, Array[@query_planning.AcquisitionCandidate[@query_planning.QueryRequirement]], Array[String])
 
 pub fn client_duckdb_capture_capacity_accepts(ClientDuckDBCaptureCapacity, @host.CaptureConfiguration) -> Bool
@@ -382,12 +382,6 @@ pub fn client_duckdb_capture_capacity_accepts(ClientDuckDBCaptureCapacity, @host
 pub fn client_duckdb_capture_capacity_matches_requirement(ClientDuckDBCaptureCapacity, @query_planning.QueryRequirement) -> Bool
 
 pub fn client_duckdb_capture_capacity_values(ClientDuckDBCaptureCapacity) -> Array[Int64]
-
-pub fn client_duckdb_selection_broad(ClientDuckDBAcquisitionSelection) -> @host.BroadHostConfiguration?
-
-pub fn client_duckdb_selection_document(ClientDuckDBAcquisitionSelection) -> String
-
-pub fn client_duckdb_selection_native(ClientDuckDBAcquisitionSelection) -> @host.NativeHostConfiguration?
 
 pub fn client_effect_content_local_provider(@run_publication_host.PreparedClientEffectComputation, Int32, Int32, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, ClientSerializationWorkspaceLimits, ClientLocalContentPhysicalPort, (ClientLocalContentStep) -> Bool, recovery? : ClientRetainedContentOutput?) -> @local.ManagedProvider?
 
@@ -698,6 +692,10 @@ pub fn installed_described_effect_recipe_capacities(Array[(@execution_relation.E
 pub fn installed_duckdb_capture_capacity(@host.CaptureConfiguration) -> ClientInstalledCaptureCapacity?
 
 pub fn installed_duckdb_capture_capacity_accepts(ClientInstalledCaptureCapacity, @host.CaptureConfiguration) -> Bool
+
+pub fn installed_duckdb_dispatch(InstalledDuckDBAcquisition) -> InstalledDuckDBDispatch
+
+pub fn installed_duckdb_selection_document(InstalledDuckDBAcquisition) -> String
 
 pub fn installed_effect_canonical_body_capacity(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
@@ -1179,7 +1177,7 @@ pub fn[I] prepare_host_initialization_account_read(ClientHostInitializationPrepa
 
 pub fn[I, P] prepare_installed_account_read(@physical_resources.PreparationCapacity[I, P], I) -> Result[@physical_resources.PreparationAccountRead, @physical_resources.PreparationCapacityIssue]
 
-pub fn prepare_installed_catalog_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisition, ClientInstalledSequenceContracts, @client_row_source_host.RowInputLimits, serialization? : @run_publication_host.ClientSerializationPlanGraph?) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
+pub fn prepare_installed_catalog_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisition, ClientInstalledSequenceContracts, String, @client_row_source_host.RowInputLimits, serialization? : @run_publication_host.ClientSerializationPlanGraph?) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
 
 pub fn prepare_installed_effect_capture_extent(String, @execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity) -> Result[ClientInstalledEffectOperationExtent, ClientInstalledManagedRunIssue]
 
@@ -1892,6 +1890,8 @@ pub fn return_installed_task_continuation_capacity(InstalledTaskContinuationCapa
 pub fn return_logical_observation_record(ClientLogicalObservationRecord) -> Unit
 
 pub fn[I] return_request_original_explanation(ClientRequestOriginalExplanation[I]) -> Result[Bool, @physical_resources.PreparationCapacityIssue]
+
+pub fn select_installed_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, String, String, String, InstalledDuckDBPlanning?) -> Result[InstalledDuckDBAcquisition, ClientDuckDBAcquisitionIssue]
 
 pub fn select_installed_effect_source_input(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int32, Int32) -> Result[@sourceview_resolution.SourceAcquisitionRoute, ClientInstalledManagedRunIssue]
 
@@ -2814,6 +2814,17 @@ pub(all) struct ClientWholeModelPublicationSources {
 
 #derive(Eq, @debug.Debug)
 type ClosedValuesLexicalFacts
+
+type InstalledDuckDBAcquisition
+
+pub(all) enum InstalledDuckDBDispatch {
+  Native(@host.NativeHostConfiguration)
+  Broad(@host.BroadHostConfiguration)
+  Deferred
+  Unavailable
+}
+
+type InstalledDuckDBPlanning
 
 type InstalledEffectPreviewDispatchKeys
 

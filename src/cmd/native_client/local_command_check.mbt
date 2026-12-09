@@ -852,6 +852,9 @@ async fn LocalCommandPreparationOriginal::execute_adopted_command(
     return self.read_selected_status(configuration, runtime, input_root, child)
   }
   if operation == "read" {
+    if optional(child, "format") == Some("arrow") {
+      stop("LocalArrowResultRequiresResultCommand")
+    }
     return self.read_saved_stdout((host, capture) => {
       require_configuration(capture)
       guard self.host is Some(physical) &&
