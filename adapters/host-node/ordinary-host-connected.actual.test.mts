@@ -9,6 +9,7 @@ import {spawnSync} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {ClientError, getSubmissionAttempt} from '../../packages/sdk/index.mjs';
+import type {ObservationRecord} from '../../packages/local-node/observation.js';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
 import {createHostObservationConnection} from '../host-common/observation.mjs';
 import {prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
@@ -1323,9 +1324,9 @@ for (const configured of [false, true]) test(
   const local = configured ? await configuredLocal(t) : undefined;
   const state = local?.directory ?? join(directory, 'local');
   const cwd = process.cwd();
-  const records: {event: string; run: unknown}[] = [];
+  const records: ObservationRecord[] = [];
   const observation = createHostObservationConnection({include: ['run', 'compute'],
-    deliver(record) {records.push({event: record.event, run: record.attributes['actql.run.definition_cid']});}});
+    correlation: {include: ['run', 'task']}, deliver(record) {records.push(record);}});
   const prepare = DatabaseSync.prototype.prepare, exec = DatabaseSync.prototype.exec;
   let observer: DatabaseSync | undefined, lose = false, faults = 0, client;
   t.mock.method(DatabaseSync.prototype, 'prepare', function (this: DatabaseSync, sql: string) {
@@ -1364,10 +1365,19 @@ for (const configured of [false, true]) test(
     await client.close();
     assert.deepEqual((await readdir(state, {recursive: true})).filter(name => name.endsWith('.sqlite3')),
       [join('state', 'client.sqlite3')]);
-    for (const event of ['definition_admitted', 'task_started', 'task_completed']) {
-      assert.ok(records.some(record => record.event === event && record.run === first.ref.runDefinitionCid),
-        `Missing observation: ${event}`);
+    const firstRecords = records.filter(record => record.attributes['actql.run.definition_cid'] === first.ref.runDefinitionCid);
+    const events = firstRecords.map(record => record.event);
+    for (const event of ['definition_admitted', 'task_started', 'task_completed', 'owner_observed', 'resources_observed']) {
+      assert.ok(events.includes(event), `Missing observation: ${event}`);
     }
+    const task = firstRecords.find(record => record.event === 'task_started')?.attributes['actql.task.ordinal'];
+    assert.equal(typeof task, 'number');
+    const boundaries = firstRecords.filter(record => record.event === 'logical_boundary_unavailable');
+    assert.deepEqual(boundaries.map(record => [record.attributes['actql.task.ordinal'],
+      record.attributes['actql.logical_boundary.reason']]), [[task, 'not_projected'], [task, 'not_projected']]);
+    assert.ok(firstRecords.some(record => record.event === 'resources_observed' &&
+      record.attributes['actql.resource.scope'] === 'managed-run-ledger'));
+    assert.equal(observation.status()!.cleanupPending, false);
     assert.ok(observation.status()!.budgetUnavailable > 0);
   } finally {
     try {await client?.close();} finally {process.chdir(cwd);}
