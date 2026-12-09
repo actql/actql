@@ -42,6 +42,7 @@ fn replay_sealed_relation(
               SaveCancelled => SaveCancellationCleanup(None, cleanup)
               SaveCancellationObservation(original) =>
                 SaveCancellationCleanup(Some(original), cleanup)
+              Snapshot(original) => SnapshotCleanup(original, cleanup)
               Store(original) => StoreCleanup(original, cleanup)
               _ => StoreCleanup(@store.StateCollision, cleanup)
             },
@@ -93,7 +94,8 @@ fn replay_sealed_relation_reader(
       return Err(Store(@store.DigestMismatch))
     }
   } catch {
-    _ => return Err(Store(@store.StateCollision))
+    @sha.ClosedHasher | @sha.MessageTooLong | @sha.InvalidAsciiRange =>
+      return Err(Snapshot(@publication.CaptureIssuanceEncoding))
   }
   reader
   .finish()
