@@ -57,3 +57,26 @@ pub fn client_submit_retained_attempt_kind(
 pub fn client_submit_attempt_rejected(kind : String) -> Bool {
   kind == "refused" || kind == "conflict"
 }
+
+///|
+/// Only an expired reference with no retained outcome is eligible for an
+/// explicit restart. The selected Journal supplies its original lookup.
+pub fn client_restart_prior_unresolvable(
+  validity : String,
+  retained : () -> Bool,
+) -> Bool {
+  validity == "expired" && !retained()
+}
+
+///|
+pub fn client_restart_expiry_advances(prior : Double, fresh : Double) -> Bool {
+  !(prior >= fresh)
+}
+
+///|
+pub fn client_restart_acknowledged(
+  acknowledgement : String?,
+  actor_valid : Bool,
+) -> Bool {
+  acknowledgement == Some("possible_prior_execution_and_effects") && actor_valid
+}

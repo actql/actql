@@ -5056,6 +5056,33 @@ pub fn client_journal_submit_check_retained(observation : String?) -> Unit {
 }
 
 ///|
+#export_name("clientRestartPriorUnresolvable")
+pub fn client_restart_prior_unresolvable(
+  validity : String,
+  retained : () -> Bool,
+) -> Bool {
+  @publication_host.client_restart_prior_unresolvable(validity, retained)
+}
+
+///|
+#export_name("clientRestartExpiryAdvances")
+pub fn client_restart_expiry_advances(prior : Double, fresh : Double) -> Bool {
+  @publication_host.client_restart_expiry_advances(prior, fresh)
+}
+
+///|
+#export_name("clientRestartAcknowledged")
+pub fn client_restart_acknowledged(
+  acknowledgement : NodeValuesSubmitData,
+  actor_valid : Bool,
+) -> Bool {
+  @publication_host.client_restart_acknowledged(
+    node_submit_observation_label(acknowledgement),
+    actor_valid,
+  )
+}
+
+///|
 #export_name("clientJournalSubmitCheckEpoch")
 pub fn client_journal_submit_check_epoch(validity : String) -> Unit {
   if @publication_host.client_journal_submit_epoch_problem(validity)

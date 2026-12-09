@@ -1912,6 +1912,12 @@ pub fn client_requested_effect_stop_intent_cid(ClientRequestedEffectStop) -> Str
 
 pub fn client_requested_effect_stop_lifetime(ClientRequestedEffectStop) -> Result[(String, String), ClientRequestedEffectStopIssue]
 
+pub fn client_restart_acknowledged(String?, Bool) -> Bool
+
+pub fn client_restart_expiry_advances(Double, Double) -> Bool
+
+pub fn client_restart_prior_unresolvable(String, () -> Bool) -> Bool
+
 pub fn client_result_delivery_receipt_file(Array[String], Int32) -> Result[String, ClientResultDeliveryReceiptIssue]
 
 pub fn client_result_plan_cid(ClientResultPlanIdentity) -> String
