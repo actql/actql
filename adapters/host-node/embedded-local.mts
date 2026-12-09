@@ -2458,6 +2458,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   let localSigningMetadata: ReturnType<ReturnType<typeof runtimeCore>['localSigningMetadata']> | undefined;
   const localSigningRecoveries = new Set<RecoveredEffect>();
   let store: InstalledPublicationStore | undefined;
+  let projectCanonicalHost: Awaited<ReturnType<OpenCanonicalValuesInstallation>> | undefined;
   let mockEffectObservation: MockEffectObservation | undefined;
   let mockEffectObservationMethods: Pick<MockEffectObservation, 'limits' | 'statusFor' | 'closeFor'> | undefined;
   let localFileEffectInstallation;
@@ -2479,11 +2480,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     if (modelRuntimeStartupView !== undefined) {
       requireInferTrustedStartupView(modelRuntimeStartupView, runtimeOriginals());
     }
-    if (store !== undefined) {
-      checkInferTrustedStore(modelRuntimeView, runtimeOriginals(), store, publicationStoreModule);
-      // This is the SAME Store's existing lifetime fact, not a caller flag or
-      // native release ACK. Pending close still retains the original duties.
-      if (store.status().closed) throw clientOperationError('InferTrustedStoreClosed');
+    const selectedStore = projectCanonicalHost?.publisher.view ?? store;
+    if (selectedStore !== undefined) {
+      checkInferTrustedStore(modelRuntimeView, runtimeOriginals(), selectedStore, publicationStoreModule);
+      if (selectedStore.status().closed) throw clientOperationError('InferTrustedStoreClosed');
     }
   }
   function assertNewModelRuntime() {
@@ -2614,8 +2614,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const useCanonicalResult = mockSourceInstallation ||
     (mode === 'local' || configuredAccount !== undefined) &&
       originalSourcePreparation === undefined && selectedSourcePaths.length === 0 && selectedEffectPaths.length === 0 &&
-      effectInstallation === undefined && modelInstallation === undefined &&
-      registerModelProviders === undefined && (authorization === undefined || configuredAccount !== undefined) &&
+      effectInstallation === undefined && (authorization === undefined || configuredAccount !== undefined) &&
       observationConnection === undefined;
   const rootCreation = useCanonicalResult ? undefined : await preparation.admitRootFormat(root);
   if (rootCreation !== undefined && !mockSourceInstallation && mode === 'local') {
@@ -2739,7 +2738,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         httpsScope: mode === 'remote' ? configuredHostScope() : undefined,
         authorization: {...account, siteKey: account.siteKey ?? 'actql-remote-host'}}, epoch, accountConstruction);
   }
-  let projectCanonicalHost: Awaited<ReturnType<typeof openCanonicalHost>> | undefined;
   async function releaseLocalSigningRecovery(recovered: RecoveredEffect | undefined) {
     // Recovery acquired real prepared-schema owners. Signing only borrows the
     // authenticated metadata, so relinquish those temporary owners without
@@ -3882,7 +3880,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         const physicalPreflight = structuredPreflight === undefined ? physical.physicalPreflight
           : structuredPreflight.kind === 'ready' ? structuredPreflight.prepare : undefined;
         admissionBoundary = 'compute_suffix';
-        const durableModel = modelController !== undefined && checkpoints?.configured === true;
+        const durableModel = modelController !== undefined &&
+          (projectCanonicalHost !== undefined || checkpoints?.configured === true);
         const step = selectedStep as number;
         // Intermediate Content owns its physical prefix separately from the
         // ordinary pure-Compute prefix. Select the common checked component
@@ -3950,7 +3949,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           egressFailure = error;
         }
         admissionBoundary = 'account';
-        const observeAccount = () => observeInstalledAccount(moon, authorization, accountConstruction);
+        const observeAccount = () => observeInstalledAccount(moon,
+          projectCanonicalHost?.authorization ?? authorization, accountConstruction);
         const account = observeAccount();
         if (!durableModel) {
           const decision = moon.executionAuthorizationEvaluate(account, principalId,
@@ -4159,6 +4159,98 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       selection as Parameters<NonNullable<InstalledHostSourceProfile['prepareManagedMockModelRun']>>[4],
       publicationCapacity);
   }
+  type ModelRunSubmission = Readonly<{preparedProgram: object; requestId: string}>;
+  type PrepareModelContent = ReturnType<typeof installContentRunner>['prepareModelRun'];
+  function prepareInstalledModelRun(submission: ModelRunSubmission, requested: unknown,
+      selection: EmbeddedInferSelection, compile: (original: EarlyModelOriginal) => InstalledInferPlan,
+      prepareContent: PrepareModelContent, publicationCapacity?: LocalModelPlan['publicationCapacity']) {
+    const prepared = submission.preparedProgram;
+    const acquisitionCount = moon.clientProgramAcquisitionCount(prepared);
+    const group = selection.components !== undefined;
+    if (preparation === undefined || typeof preparation.prepareManagedModelRun !== 'function' ||
+        inferSelections.get(prepared) !== selection || selection.localMock ||
+        !group && selection.originalReadInstallation === undefined &&
+          (acquisitionCount > 1 || selection.serializationGraph !== undefined) ||
+        (!group && selection.occurrence === undefined) ||
+        (group && (!Array.isArray(selection.components) || !Object.isFrozen(selection.components) ||
+          selection.components.length < 2 || !Array.isArray(selection.graph) ||
+          selection.graph.length !== selection.components.length ||
+          selection.components!.some((member, index) => member.occurrence === undefined || member.graph !== (selection.graph as readonly unknown[])[index]))) ||
+        acquisitionCount > (group ? 2 : 1)) {
+      throw clientOperationError('HostResultPublicationPurposeUnavailable');
+    }
+    let early = earlyMockInferPlans.get(prepared);
+    if (early !== undefined) {
+      if (Object.hasOwn(early, 'failure')) throw early.failure;
+      if (early.selecting) throw clientOperationError('InstalledModelPlanSelectionPending');
+      if (early.requestId !== submission.requestId || early.requested !== requested ||
+          early.model?.graph !== selection.graph || early.model?.originalReadInstallation !== selection.originalReadInstallation ||
+          early.model?.closed || early.managed === undefined) throw clientOperationError('ForeignInstalledModelPreparation');
+      if (preparation.prepareManagedModelRun(moon, prepared, requested as object, early.model!) !== early.managed) {
+        throw clientOperationError('ForeignInstalledModelPreparation');
+      }
+      return early.model!;
+    }
+    early = {prepared, requestId: submission.requestId, requested, plan: undefined, model: undefined,
+      managed: undefined, selecting: true, aliasesReleased: false};
+    const model: LocalModelPlan = {prepared, control, compiled: undefined, runDefinition: undefined,
+      graph: selection.graph, occurrence: selection.occurrence, serializationGraph: selection.serializationGraph,
+      originalReadInstallation: selection.originalReadInstallation, selection, component: undefined,
+      scope: undefined, read: undefined,
+      publicationCapacity: publicationCapacity ?? (() => preparation.modelPublicationCapacity(prepared)),
+      releaseAliases() {
+        if (this !== model) throw clientOperationError('ForeignInstalledModelPreparation');
+        if (early.aliasesReleased) return;
+        if (earlyMockInferPlans.get(early.prepared!) !== early || early.model !== model ||
+            model.scope !== undefined && model.scopeFinished !== true || model.read !== undefined) {
+          throw clientOperationError('InstalledModelCleanupPending');
+        }
+        if (group && (model.components!.some(member => member.read !== undefined ||
+            member.scope !== undefined && member.scopeFinished !== true) ||
+            model.scopes !== undefined && model.scopeFinished !== true)) {
+          throw clientOperationError('InstalledModelCleanupPending');
+        }
+        if (group) for (const member of model.components!) {
+          for (const key of Object.keys(member)) (member as Record<string, unknown>)[key] = undefined;
+          member.closed = true;
+        }
+        // Called only after checked same-Run retirement, or original failed
+        // Request cleanup. No physical child or Scope is released by this cut.
+        for (const key of Object.keys(model)) (model as Record<string, unknown>)[key] = undefined;
+        model.closed = true;
+        early.prepared = early.requestId = early.requested = early.plan = early.managed = early.failure = undefined;
+        early.aliasesReleased = true;
+      }};
+    if (group) {
+      model.scopes = undefined;
+      model.components = Object.freeze(selection.components!.map(member => ({prepared, control,
+        compiled: undefined, runDefinition: undefined, graph: member.graph, occurrence: member.occurrence,
+        serializationGraph: member.serializationGraph, originalReadInstallation: member.originalReadInstallation,
+        selection: member, group: model, scope: undefined, read: undefined, component: undefined,
+        runtimeBorrow: undefined,
+        publicationCapacity: model.publicationCapacity})));
+    }
+    early.model = model;
+    earlyMockInferPlans.set(prepared, early); // Retain before compiler/Definition/Plan can fail.
+    try {
+      early.plan = compile(early);
+      model.compiled = early.plan.compiled; model.runDefinition = early.plan.runDefinition;
+      model.queryTimePreparation = early.plan.queryTimePreparation;
+      if (group) for (const member of model.components!) {
+        member.compiled = model.compiled; member.runDefinition = model.runDefinition;
+      }
+      if (model.serializationGraph !== undefined) {
+        prepareContent({preparedProgram: prepared, plan: early.plan, request: requested,
+          model: model as Parameters<PrepareModelContent>[0]['model']});
+        early.managed = model.contentPreparation?.managed;
+      } else early.managed = preparation.prepareManagedModelRun(moon, prepared, requested as object, model);
+      if (early.managed === undefined) throw clientOperationError('NodeManagedRunAdmissionUnavailable');
+      model.managed = early.managed;
+      if (group) for (const member of model.components!) member.managed = early.managed;
+      return model;
+    } catch (cause) {early.failure = cause; throw cause;}
+    finally {early.selecting = false;}
+  }
   function prepareOriginalMockRun(...[prepared, plan]: Parameters<NonNullable<InferRunInstall['prepareOriginalMockRun']>>) {
     const early = earlyMockInferPlans.get(prepared as object);
     if (early === undefined || early.plan !== plan ||
@@ -4240,7 +4332,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         authorization.hostKey === undefined && authorization.reviewers === undefined ? undefined : {
         trusted: trustedReviewers(authorization.reviewers), attest: checkpointSigner(authorization.hostKey),
       };
-    const local = projectCanonicalHost ??= await openCanonicalHost(sourceProfile?.realizationKey ?? REALIZATION_KEY);
+    if (projectCanonicalHost === undefined) {
+      projectCanonicalHost = await openCanonicalHost(sourceProfile?.realizationKey ?? REALIZATION_KEY);
+      if (modelRuntimeView !== undefined) {
+        bindInferTrustedStore(modelRuntimeView, runtimeOriginals(), projectCanonicalHost.publisher.view, publicationStoreModule);
+      }
+    }
+    const local = projectCanonicalHost;
+    if (persistModelOriginals !== undefined) throw clientOperationError('InstalledModelOriginalStoreUnavailable');
     if (mockAccount !== undefined) await mockAccount.adoptStore(local.publisher.view);
     authorityScopeCid = local.authorityScopeCid;
     const scope = Object.freeze({namespaceId, authorityScopeCid});
@@ -4350,8 +4449,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     fragment = sequenceContracts.contracts.expression;
     ordered = sequenceContracts.contracts.ordered;
     const sequences = {registry, values, fragment, ordered};
+    const prepareModel = (input: ModelRunSubmission, requested: unknown, selection: EmbeddedInferSelection,
+        publicationCapacity?: LocalModelPlan['publicationCapacity']) =>
+      prepareInstalledModelRun(input, requested, selection, () =>
+        compileSelectedInfer(installedRunAdmissionOriginals(input.preparedProgram, requested), selection, true) as InstalledInferPlan,
+      value => installedContent().prepareModelRun(value), publicationCapacity);
     let runValuesInfer: Parameters<typeof installNodeValuesClientDispatchOwner>[0]['runInfer'];
-    if (mockModels !== undefined) {
+    if (modelInstallation !== undefined) {
       const gate = await createLocalAuthorizationGate({...localAuthorization, principal: local.principal});
       const modelContext = {accountId: gate.accountId, configurationCid: gate.configurationCid, contextCid: gate.contextCid};
       gate.close();
@@ -4370,7 +4474,15 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       modelController = models;
       const run = installNodeInferRun({moon, core: runtimeCore(moon), ...sequences,
         selections: inferSelections, ...scope, storeAuthorityCid: originalStoreAuthorityCid,
-        now, modelController: models, inferEvidence: evidenceConfiguration, prepareOriginalMockRun});
+        now, modelController: models, inferEvidence: evidenceConfiguration, prepareOriginalMockRun,
+        prepareOriginalModelRun(prepared, plan, selection) {
+          const original = earlyMockInferPlans.get(prepared as object);
+          if (original === undefined || original.plan !== plan || original.model === undefined) {
+            throw clientOperationError('InstalledModelOperationalAdmissionUnavailable');
+          }
+          return prepareModel({preparedProgram: prepared as object, requestId: original.requestId!},
+            original.requested, selection as EmbeddedInferSelection) as ReturnType<NonNullable<InferRunInstall['prepareOriginalModelRun']>>;
+        }});
       runValuesInfer = Object.assign((facts: Omit<Parameters<typeof run>[0], 'store'>) =>
         run({...facts, store: local.publisher.view}), {prepareAcquiredLedger: run.prepareAcquiredLedger}) as
         typeof runValuesInfer;
@@ -4523,7 +4635,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           }
           return {preparedSources: Object.freeze([first, second])};
         }
-        if (mockModels !== undefined) {
+        if (runValuesInfer !== undefined) {
           const occurrences = checked(moon.clientProgramComposedInferOccurrences(prepared)) as readonly unknown[];
           if (occurrences.length !== 0) {
             const coordinates = preparation.managedModelSourceCoordinates(moon, prepared);
@@ -4533,7 +4645,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             if (occurrences.length === 1) prepareInferSelection(prepared, occurrences[0], true, coordinates);
             else prepareComposedInferSelection(prepared, occurrences, coordinates);
             const selection = inferSelections.get(prepared);
-            if (selection?.localMock !== true || selection.serializationGraph !== undefined) {
+            if (selection === undefined || selection.serializationGraph !== undefined) {
               throw clientOperationError('InstalledModelOperationalAdmissionUnavailable');
             }
             if (selection.egressFailure !== undefined) {
@@ -4544,8 +4656,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             // The pending admission still owns this prepared Program. The
             // running Model reserves these immutable bounds on its Run Ledger.
             const capacity = preparation.modelPublicationCapacity(prepared);
-            const managedRun = prepareInstalledMockInferRun(input, requested, selection as EmbeddedInferMember,
-              () => capacity);
+            const managedRun = selection.localMock === true && selection.components === undefined
+              ? prepareInstalledMockInferRun(input, requested, selection, () => capacity)
+              : prepareModel(input, requested, selection, () => capacity).managed?.value;
             const plan = earlyMockInferPlans.get(prepared)?.plan;
             if (plan === undefined || typeof plan.originalInferRun !== 'object' || plan.originalInferRun === null ||
                 typeof managedRun !== 'object' || managedRun === null) {
@@ -6828,93 +6941,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     } catch (cause) {early.failure = cause; throw cause;}
     finally {early.selecting = false;}
   }
-  function prepareInstalledRequestModelRun(submission: Readonly<{preparedProgram: object; requestId: string}>,
-      requested: unknown, selection: EmbeddedInferSelection) {
-    const prepared = submission.preparedProgram;
-    const acquisitionCount = moon.clientProgramAcquisitionCount(prepared);
-    const group = selection.components !== undefined;
-    if (preparation === undefined || typeof preparation.prepareManagedModelRun !== 'function' ||
-        inferSelections.get(prepared) !== selection || selection.localMock ||
-        !group && selection.originalReadInstallation === undefined &&
-          (acquisitionCount > 1 || selection.serializationGraph !== undefined) ||
-        (!group && selection.occurrence === undefined) ||
-        (group && (!Array.isArray(selection.components) || !Object.isFrozen(selection.components) ||
-          selection.components.length < 2 || !Array.isArray(selection.graph) ||
-          selection.graph.length !== selection.components.length ||
-          selection.components!.some((member, index) => member.occurrence === undefined || member.graph !== (selection.graph as readonly unknown[])[index]))) ||
-        acquisitionCount > (group ? 2 : 1)) {
-      throw clientOperationError('HostResultPublicationPurposeUnavailable');
-    }
-    let early = earlyMockInferPlans.get(prepared);
-    if (early !== undefined) {
-      if (Object.hasOwn(early, 'failure')) throw early.failure;
-      if (early.selecting) throw clientOperationError('InstalledModelPlanSelectionPending');
-      if (early.requestId !== submission.requestId || early.requested !== requested ||
-          early.model?.graph !== selection.graph || early.model?.originalReadInstallation !== selection.originalReadInstallation ||
-          early.model?.closed || early.managed === undefined) throw clientOperationError('ForeignInstalledModelPreparation');
-      if (preparation.prepareManagedModelRun(moon, prepared, requested as object, early.model!) !== early.managed) {
-        throw clientOperationError('ForeignInstalledModelPreparation');
-      }
-      return early.model!;
-    }
-    early = {prepared, requestId: submission.requestId, requested, plan: undefined, model: undefined,
-      managed: undefined, selecting: true, aliasesReleased: false};
-    const model: LocalModelPlan = {prepared, control, compiled: undefined, runDefinition: undefined,
-      graph: selection.graph, occurrence: selection.occurrence, serializationGraph: selection.serializationGraph,
-      originalReadInstallation: selection.originalReadInstallation, selection, component: undefined,
-      scope: undefined, read: undefined,
-      publicationCapacity: () => preparation.modelPublicationCapacity(prepared),
-      releaseAliases() {
-        if (this !== model) throw clientOperationError('ForeignInstalledModelPreparation');
-        if (early.aliasesReleased) return;
-        if (earlyMockInferPlans.get(early.prepared!) !== early || early.model !== model ||
-            model.scope !== undefined && model.scopeFinished !== true || model.read !== undefined) {
-          throw clientOperationError('InstalledModelCleanupPending');
-        }
-        if (group && (model.components!.some(member => member.read !== undefined ||
-            member.scope !== undefined && member.scopeFinished !== true) ||
-            model.scopes !== undefined && model.scopeFinished !== true)) {
-          throw clientOperationError('InstalledModelCleanupPending');
-        }
-        if (group) for (const member of model.components!) {
-          for (const key of Object.keys(member)) (member as Record<string, unknown>)[key] = undefined;
-          member.closed = true;
-        }
-        // Called only after checked same-Run retirement, or original failed
-        // Request cleanup. No physical child or Scope is released by this cut.
-        for (const key of Object.keys(model)) (model as Record<string, unknown>)[key] = undefined;
-        model.closed = true;
-        early.prepared = early.requestId = early.requested = early.plan = early.managed = early.failure = undefined;
-        early.aliasesReleased = true;
-      }};
-    if (group) {
-      model.scopes = undefined;
-      model.components = Object.freeze(selection.components!.map(member => ({prepared, control,
-        compiled: undefined, runDefinition: undefined, graph: member.graph, occurrence: member.occurrence,
-        serializationGraph: member.serializationGraph, originalReadInstallation: member.originalReadInstallation,
-        selection: member, group: model, scope: undefined, read: undefined, component: undefined,
-        runtimeBorrow: undefined,
-        publicationCapacity: model.publicationCapacity})));
-    }
-    early.model = model;
-    earlyMockInferPlans.set(prepared, early); // Retain before compiler/Definition/Plan can fail.
-    try {
-      early.plan = planFor(submission, undefined, requested, undefined, early, true) as InstalledInferPlan;
-      model.compiled = early.plan.compiled; model.runDefinition = early.plan.runDefinition;
-      model.queryTimePreparation = early.plan.queryTimePreparation;
-      if (group) for (const member of model.components!) {
-        member.compiled = model.compiled; member.runDefinition = model.runDefinition;
-      }
-      if (model.serializationGraph !== undefined) {
-        runContent.prepareModelRun({preparedProgram: prepared, plan: early.plan, request: requested, model: model as Parameters<typeof runContent.prepareModelRun>[0]['model']});
-        early.managed = model.contentPreparation?.managed;
-      } else early.managed = preparation.prepareManagedModelRun(moon, prepared, requested as object, model);
-      if (early.managed === undefined) throw clientOperationError('NodeManagedRunAdmissionUnavailable');
-      model.managed = early.managed;
-      if (group) for (const member of model.components!) member.managed = early.managed;
-      return model;
-    } catch (cause) {early.failure = cause; throw cause;}
-    finally {early.selecting = false;}
+  function prepareInstalledRequestModelRun(submission: ModelRunSubmission, requested: unknown,
+      selection: EmbeddedInferSelection) {
+    return prepareInstalledModelRun(submission, requested, selection, original =>
+      planFor(submission, undefined, requested, undefined, original, true) as InstalledInferPlan,
+    runContent.prepareModelRun);
   }
   const runInfer = installNodeInferRun({moon, core: runtimeCore(moon), fragment, ordered,
     registry, values, selections: inferSelections, namespaceId, authorityScopeCid,

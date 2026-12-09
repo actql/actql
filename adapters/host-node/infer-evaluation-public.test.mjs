@@ -246,6 +246,19 @@ for (const [transport, observationMode] of [['local', 'disabled'], ['https', 'di
     assert.equal(limitReceipt.manifest.status, 'incomplete');
     assert.equal(limitReceipt.manifest.reason, 'EvaluationBudgetExceeded');
     assert.equal(physicalCalls, 4);
+    if (observationMode === 'disabled') {
+      let settlements = 0, publications = 0;
+      for (const {hostDirectory} of contexts.values()) {
+        const journal = new DatabaseSync(join(hostDirectory, 'state', 'client.sqlite3'), {readOnly: true});
+        try {
+          const count = journal.prepare('SELECT count(*) AS rows FROM actql_records WHERE namespace = ?');
+          settlements += count.get('client_model_call_settlements').rows;
+          publications += count.get('public_index').rows;
+        } finally {journal.close();}
+      }
+      assert.equal(settlements, physicalCalls);
+      assert.equal(publications, physicalCalls);
+    }
     let observedRecords = 0;
     for (const context of contexts.values()) {
       if (context.telemetry === undefined) continue;
