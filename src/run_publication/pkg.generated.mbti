@@ -164,10 +164,6 @@ pub fn author_effect_preview_semantic_wire(String, String, String, Int32, Int32,
 
 pub fn authored_effect_preview_identity(AuthoredEffectPreview) -> EffectPreviewIdentity
 
-pub fn authored_effect_preview_retained_inventory(AuthoredEffectPreview) -> EffectPreviewIdentityConstructionInventory?
-
-pub fn authored_effect_preview_usage(AuthoredEffectPreview) -> (Int32, Int32, Int32)
-
 pub fn authorize_local_publication_namespace(PublicationPublisherAuthorization) -> Bool
 
 pub fn begin_result_access_progress() -> ResultAccessProgress
@@ -332,8 +328,6 @@ pub fn captured_effective_data_policy_classification(CapturedEffectDependencyBod
 
 pub fn captured_local_effect_source_json(CapturedLocalEffectSourceEvidence, Int32, Int32, Int32) -> String?
 
-pub fn captured_local_effect_source_representation_extent(CapturedLocalEffectSourceEvidence, Int32, Int32, Int32) -> @canonical_json.CanonicalRepresentationExtent?
-
 pub fn captured_result_snapshot_artifact(CapturedResultSnapshot) -> PublicationContract
 
 pub fn captured_result_snapshot_definition(CapturedResultSnapshot) -> PublicationContract
@@ -385,6 +379,8 @@ pub fn check_retained_model_call_entry_scope(PublicationContract, String, RunEvi
 pub fn check_run_publication_program_binding(RunPublicationAdmission, PublicationContract, String, String, String) -> Result[Unit, RunProgramBindingIssue]
 
 pub fn check_saved_model_observation(RunPublicationAdmission, PublicationContract, RunEvidenceValue, RunEvidenceValue, String, String, String, String, source? : ModelSourceObservation?, sources? : Array[ModelSourceObservation]) -> Result[Unit, RunEvidenceValueIssue]
+
+pub fn check_saved_run_plan_binding(PublicationContract, PublicationContract, String, String, () -> RunEvidenceValue, Int32, Int32, Int32) -> Result[Bool, RunEvidenceValueIssue]
 
 pub fn check_saved_source_free_model_observation(RunPublicationAdmission, PublicationContract, RunEvidenceValue, RunEvidenceValue, String, String, String, String) -> Result[Unit, RunEvidenceValueIssue]
 
@@ -652,11 +648,7 @@ pub fn effect_set_apply_receipt_run_status(EffectSetApplyReceiptEvidence) -> Str
 
 pub fn effect_set_receipt_run_disposition(EffectPreviewIdentity, String, Array[String], Int32, Int32, Int32) -> Result[Int32, EffectSetApplyReceiptBindingIssue]
 
-pub fn effect_source_artifact_construction_inventory(@encode_core.EncodingConstructionGeometry) -> (EffectPreviewIdentityConstructionInventory, EffectPreviewIdentityConstructionInventory)?
-
 pub fn effect_source_artifact_holding_cid(PublicationContract, String, String, String) -> String?
-
-pub fn effect_source_artifact_measurement_inventory(Int32) -> EffectPreviewIdentityConstructionInventory?
 
 pub fn effect_source_artifact_preview_binding(PublicationContract, String, String, String) -> Result[(String, String), EffectSourceArtifactIssue]
 
@@ -1336,6 +1328,8 @@ pub fn[E] read_committed_publication(CommittedPublicationHead, Int32, Publicatio
 
 pub fn[E] read_committed_publication_request(CommittedPublicationHead, (String, String) -> Result[Bytes?, E], CommittedPublicationLimits) -> Result[PublicationContract, StoredPublicationReadIssue[E]]
 
+pub fn[OriginalIssue] read_control_operation_history(String, () -> Bool, (@canonical_json.CanonicalValue) -> Result[ControlOperationHistory, OriginalIssue], Int32, Int32, Int32) -> Result[String, ControlHistoryReadIssue[OriginalIssue]]
+
 pub fn read_installation_publication_storage_binding(String, String, Int32, Int32, Int32) -> Result[InstallationPublicationStorageBinding, PublicationContractIssue]
 
 pub fn read_model_capture_bundle(String, String, Int32, Int32, Int32) -> Result[ModelCaptureBundleRead, RunEvidenceValueIssue]
@@ -1985,6 +1979,14 @@ pub(all) enum ContentSerializationIssue {
 }
 
 type ContentSerializationProfile
+
+pub(all) enum ControlHistoryReadIssue[OriginalIssue] {
+  ControlHistoryReadDenied
+  InvalidControlHistoryLookup
+  ControlHistoryReadLimit
+  CorruptControlHistoryReceipt
+  ControlHistoryOriginalIssue(OriginalIssue)
+}
 
 pub(all) enum ControlOperationHistory {
   ControlOperationUnobserved

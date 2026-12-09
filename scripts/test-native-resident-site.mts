@@ -33,11 +33,7 @@ import {prepareResidentEffectComputation, runResidentEffectComputation,
 import {runtimeCore} from '../adapters/host-common/runtime-core.mjs';
 import {startHttpsOutboundSiteGateway} from
   '../adapters/host-node/outbound-site-gateway.mjs';
-import {openSqliteCoordinatorDispatchJournal} from
-  '../adapters/host-node/sqlite-coordinator-journal.mjs';
-import {createRemoteSiteCoordinator} from
-  '../adapters/host-node/remote-site-coordinator.mjs';
-import {allowAllAuthorization} from '../adapters/host-node/authorization-fixture.mjs';
+import {residentCoordinator} from './fixtures/resident-coordinator.mjs';
 import {cancellationAckMatches, observationAckLossProxy} from './fixtures/observation-ack-loss-proxy.mjs';
 import {prepareMaintenanceTestExecutable} from './fixtures/native-maintenance-executable.mjs';
 import {signRemoteRuntimeBundle} from
@@ -74,8 +70,6 @@ type Dispatch = Parameters<Gateway['dispatch']>[0]['dispatch'];
 type DispatchAnswer = Awaited<ReturnType<Gateway['query']>>;
 type SiteControl = ReturnType<typeof runtimeCore>['remoteSiteControl'];
 type GatewayObservation = Parameters<NonNullable<Parameters<typeof startHttpsOutboundSiteGateway>[0]['receiveObservation']>>[0];
-type RetainedCoordinatorRecord = {request: ReturnType<Coordinator['admitDispatchJson']>;
-  wire: string; record: ReturnType<Coordinator['commitIntent']>};
 type ResidentLine = {kind: string; text?: string; operation?: string; sent?: string; reason?: string;
   boundary?: string; attempt?: string; payloads?: string; point?: string; request_cid?: string;
   scope?: string; step?: string; claimant?: string};
@@ -197,16 +191,10 @@ let receiver!: Awaited<ReturnType<typeof startHttpsDirectTransferReceiver>>;
 let receiverStore!: Awaited<ReturnType<typeof createLocalRetainedStore>>;
 let receiverJournal!: ReturnType<typeof openSqliteTransferJournal>;
 let currentSite: ResidentSite | undefined;
-let observationStore: ReturnType<typeof openSqliteCoordinatorDispatchJournal> | undefined;
-let observationReceiver: ReturnType<typeof createRemoteSiteCoordinator> | undefined;
 let ackLossProxy: Awaited<ReturnType<typeof observationAckLossProxy>> | undefined;
 let crashOutputReceiver: ((observation: GatewayObservation) => Promise<void>) | undefined;
 const observationBodies: string[] = [];
 const observationFailures: ObservationFailure[] = [];
-// A test projection through the existing durable Coordinator owner, using
-// only real reports after the SQLite receiver has confirmed their custody.
-// It is not another production ledger or independent execution authority.
-const retainedCoordinatorRecords = new Map<string, RetainedCoordinatorRecord>();
 const running = new Set<ChildProcess>();
 // Select the same original Site environment as the bundle/application callers;
 // build tools retain their separate producer environment.
@@ -235,9 +223,9 @@ try {
   const moonModule = await import(pathToFileURL(join(repository,
     '_build/js/release/build/connectors_builtin_node/' +
     'connectors_builtin_node.js')).href);
-  const coordinator = await import(pathToFileURL(
-    process.env.ACTQL_TEST_COORDINATOR_CORE_MODULE ?? join(repository,
-      'packages/coordinator-core/index.mjs')).href) as Coordinator;
+  const coordinatorModule = process.env.ACTQL_TEST_COORDINATOR_CORE_MODULE ??
+    join(repository, 'packages/coordinator-core/index.mjs');
+  const coordinator = await import(pathToFileURL(coordinatorModule).href) as Coordinator;
   const runHost = await import(pathToFileURL(
     process.env.ACTQL_TEST_RUN_HOST_CORE_MODULE ??
       join(repository, 'packages/run-host-core/index.mjs')).href) as RunHost;
@@ -272,6 +260,14 @@ try {
   await writeFile(tokenFile, `${token}\n`, {mode: 0o600});
   await chmod(tokenFile, 0o600);
   const siteKey = 'resident-site';
+  const coordinatorRoot = join(root, 'resident-coordinator');
+  const coordinatorFixture = residentCoordinator(coordinator, coordinatorRoot, coordinatorAuthority);
+  const retainedDispatches = new Set<string>();
+  const retainedDispatchWires = () => [...retainedDispatches].map(coordinatorFixture.dispatchWire);
+  const outputAdmissions = new Map<string, ReturnType<typeof coordinatorFixture.acceptOutput>>();
+  const dispatchCid = (dispatch: Dispatch) => siteControl.identity(dispatch);
+  const dispatchState = (dispatch: Dispatch) =>
+    coordinator.recordStateCodes(coordinatorFixture.dispatch(dispatchCid(dispatch)).record);
   const startGateway = async (port?: number) => {
   const transport = await startHttpsOutboundSiteGateway({
     ...(port === undefined ? {} : {port}),
@@ -308,8 +304,7 @@ try {
             const saved = await readFile(join(root,
               `${operation}-${createHash('sha256').update(value.body).digest('hex')}.json`), 'utf8');
             assert.equal(saved, value.body);
-            const original = retainedCoordinatorRecords.get(hint.dispatch_request_cid);
-            assert.ok(original);
+            const original = coordinatorFixture.dispatch(hint.dispatch_request_cid);
             const scope = siteControl.journalKey(siteControl.admitJson(
               coordinator.dispatchJson(original.request), hint.dispatch_request_cid));
             assert.equal(scope[1], value.binding.siteKey);
@@ -329,22 +324,10 @@ try {
             crashOutputReceiver = undefined;
             await crash(value);
           }
-          const receipt = await observationReceiver!.receiveObservation(value);
-          if (retainedConsumerMode) {
-            const current = retainedCoordinatorRecords.get(hint.dispatch_request_cid);
-            if (current !== undefined &&
-                ['actql-remote-dispatch-status/0.1', 'actql-remote-dispatch-response/0.1']
-                  .includes(hint.version)) {
-              const response = coordinator.admitResponseJson(value.body, current.request,
-                hint.version === 'actql-remote-dispatch-status/0.1');
-              const transition = coordinator.prepareResponseObservation(current.record, response);
-              const next = coordinator.responseDurableJson(coordinator.admitDurableJson(current.wire),
-                transition, response);
-              coordinator.admitDurableJson(next);
-              coordinator.commitTransition(transition);
-              current.wire = next;
-            }
-          }
+          const isOutput = hint.version === 'actql-remote-output-result/0.1';
+          const output = isOutput ? outputAdmissions.get(hint.intent_cid) : undefined;
+          if (isOutput) assert.ok(output, 'Output report must match a checked plan');
+          const receipt = coordinatorFixture.observe(value, output);
           observationBodies.push(value.body);
           return receipt;
         } catch (error) {
@@ -363,7 +346,7 @@ try {
       // Admit the same original Coordinator intent before transport can send
       // this dispatch. Status and Release then share its real current owner;
       // a fixture callback without that owner is not a cleanup receipt.
-      await ensureOutputReceiver(value.dispatch);
+      ensureOutputReceiver(value.dispatch);
       return transport.dispatch(value);
     },
   });
@@ -580,29 +563,10 @@ try {
   const materialsEnvelope = (dispatch: Dispatch) => coordinator.pollDispatchMaterialsJson(
     coordinator.admitDispatchJson(siteControl.requestJson(dispatch),
       siteControl.identity(dispatch)), bindingBody, 8192, materials);
-  const ensureOutputReceiver = async (dispatch: Dispatch) => {
-    if (observationStore?.contains(dispatch, siteControl)) return;
-    observationStore ??= openSqliteCoordinatorDispatchJournal(
-      join(root, 'foundation-coordinator-output'),
-      {coordinatorAuthority});
-    observationStore.accept(siteControl.prepareCoordinatorIntent(
-      siteControl.createCoordinatorJournal(coordinatorAuthority), dispatch),
-    dispatch, siteControl);
-    if (retainedConsumerMode) {
-      const request = coordinator.admitDispatchJson(siteControl.requestJson(dispatch), siteControl.identity(dispatch));
-      const admission = coordinator.prepareIntent(coordinator.createJournal(coordinatorAuthority), request);
-      const wire = coordinator.admissionDurableJson(admission);
-      retainedCoordinatorRecords.set(siteControl.identity(dispatch), {
-        request, wire, record: coordinator.commitIntent(admission)});
-    }
-    observationReceiver = createRemoteSiteCoordinator({
-      control: siteControl,
-      journal: siteControl.createCoordinatorJournal(coordinatorAuthority),
-      store: observationStore,
-      authorization: await allowAllAuthorization(),
-      output: value => gateway.output(value as Parameters<Gateway['output']>[0]),
-      transferControl,
-    });
+  const ensureOutputReceiver = (dispatch: Dispatch, delivery?: string) => {
+    const cid = dispatchCid(dispatch);
+    coordinatorFixture.accept(coordinator.admitDispatchJson(siteControl.requestJson(dispatch), cid), delivery);
+    if (retainedConsumerMode) retainedDispatches.add(cid);
   };
   // The Result the Coordinator publishes, from the ordinary Client owners.
   residentPhase('result-definition-enter');
@@ -626,7 +590,7 @@ try {
   // the direct route, and releases the holder's retained output.
   const planOutput = async (dispatch: Dispatch, terminal: DispatchAnswer, tag: string,
     origin = receiver.origin) => {
-    await ensureOutputReceiver(dispatch);
+    ensureOutputReceiver(dispatch);
     const intent = siteControl.prepareOutputIntent(dispatch, {
       storeAuthorityCid: physicalCid('resident-publication-store'),
       publicationAttemptCid: physicalCid(`resident-publication-${tag}`),
@@ -647,11 +611,15 @@ try {
     const planned = await within(gateway.plan({dispatch, intent,
       subject: terminal.subject, maxChunks: 8, maxManifestBytes: 65536,
       maxReferencedBytes: 1048576n}), `${tag} plan`);
-    return {intent, planned};
+    const expected = coordinatorFixture.acceptOutput(dispatchCid(dispatch),
+      siteControl.pollOutputPlanJson(dispatch, intent), siteControl.outputPlanJson(planned.plan),
+      resultDefinitionCid!);
+    outputAdmissions.set(expected.intentCid, expected);
+    return {intent, planned, expected};
   };
-  const requestOutput = (dispatch: Dispatch, {intent, planned}: Awaited<ReturnType<typeof planOutput>>) => observationReceiver!.output({
-    dispatch, intent, payloadRequest: planned.payloadRequest,
-    transferRequest: planned.transferRequest});
+  const requestOutput = (dispatch: Dispatch, {intent, planned}: Awaited<ReturnType<typeof planOutput>>) =>
+    gateway.output({dispatch, intent, payloadRequest: planned.payloadRequest,
+      transferRequest: planned.transferRequest});
   const deliverAndRelease = async (dispatch: Dispatch, terminal: DispatchAnswer, tag: string) => {
     const delivered = await within(requestOutput(dispatch,
       await planOutput(dispatch, terminal, tag)), `${tag} output`);
@@ -1025,7 +993,7 @@ try {
       let lostReply = false;
       const cancelOffers: string[] = [];
       const dispatch = dispatchFor(`resident-cancel-${mode}`, 400 + index);
-      await ensureOutputReceiver(dispatch);
+      ensureOutputReceiver(dispatch);
       if (mode === 'lost-reply' || mode === 'running-lost-reply') {
         ackLossProxy = await observationAckLossProxy({origin: gateway.origin,
           key: await readFile(join(root, 'server.key')),
@@ -1119,10 +1087,7 @@ try {
         assert.deepEqual(repeated.state, late.state);
         assert.equal(repeated.revision, revision);
       }
-      const coordinatorRecord = observationStore!.recoverJournal(
-        siteControl.createCoordinatorJournal(coordinatorAuthority), siteControl)
-        .find(value => siteControl.identity(value.request) === siteControl.identity(dispatch))!.record;
-      const coordinatorState = siteControl.coordinatorRecordStatus(coordinatorRecord) as readonly string[];
+      const coordinatorState = dispatchState(dispatch);
       assert.equal(coordinatorState[3], String(late.state[0]), 'the common Coordinator owner must admit the original execution disposition');
       assert.equal(coordinatorState[5], '2', 'the common Coordinator owner must admit released cleanup');
       site.child.kill('SIGTERM'); await site.exited;
@@ -1190,7 +1155,7 @@ try {
         definition, validUntil, coordinatorAuthority, siteKey, runtimeBundleCid: envelope.runtimeBundleCid,
         physicalCid, budget, issuerCapability, operationCapability,
         expectedRows: retainedSourceRows, expectedSchemaCid: retainedSourceSchemaCid,
-        retainedCoordinatorRecords, reservedPayloadBytes, pendingIntents});
+        coordinatorDispatchWire: coordinatorFixture.dispatchWire, reservedPayloadBytes, pendingIntents});
       return;
     }
     if (retainedConsumerMode) {
@@ -1265,20 +1230,20 @@ try {
       };
       let interruptedReceiver;
       const producerDispatch = dispatchFor('retained-producer', 1);
-      await ensureOutputReceiver(producerDispatch);
+      ensureOutputReceiver(producerDispatch);
       let cancellationRequested = false;
       const rootRequest = runHost.prepareTaskRequest(retainedPrepared as PreparedProgram,
         retainedCompilation as TaskCompilation, coordinatorAuthority, 'retained-request');
       const prepareTaskStart = (dispatch: Dispatch, task: number) => runHost.prepareTaskPhysicalStart(
         retainedPrepared as PreparedProgram, retainedCompilation as TaskCompilation, retainedAdmission as RunAdmission, retainedDefinition,
-        coordinatorAuthority, [...retainedCoordinatorRecords.values()].map(value => value.wire),
+        coordinatorAuthority, retainedDispatchWires(),
         rootRequest, rootRequest, {taskKey: runHost.taskKeys(retainedPrepared as PreparedProgram, retainedCompilation as TaskCompilation)[task],
           dispatchCid: siteControl.identity(dispatch), definitionCid: definition.identity,
           reserved: true, unstarted: true, authorized: true,
           cancelled: cancellationRequested, failed: false});
       const inspectProgress = () => runHost.projectTaskSiteRun(retainedPrepared as PreparedProgram,
         retainedCompilation as TaskCompilation, retainedAdmission as RunAdmission, retainedDefinition, coordinatorAuthority,
-        [...retainedCoordinatorRecords.values()].map(value => value.wire),
+        retainedDispatchWires(),
         new Date().toISOString(), cancellationRequested);
       assert.equal(inspectProgress().nextTask, undefined,
         'persisted producer intent cannot be selected for another start');
@@ -1304,7 +1269,7 @@ try {
         retainedAdmission as RunAdmission, retainedDefinition, 1, 0);
       const producerCurrent = () => ({
         authority: coordinatorAuthority,
-        durableRecordWire: retainedCoordinatorRecords.get(siteControl.identity(producerDispatch))!.wire,
+        durableRecordWire: coordinatorFixture.dispatchWire(dispatchCid(producerDispatch)),
       });
       let producer = runHost.prepareRetainedInputProducer(edge, producerCurrent);
       const current = {
@@ -1383,37 +1348,23 @@ try {
         assert.equal(gateway.pending(), 0);
         const origin = gateway.origin;
         await within(gateway.close(), 'retained Coordinator listener stop');
-        // The SQLite owner remains authoritative. This synchronized snapshot
-        // records its already-admitted common ABI projection for the test's
-        // fresh Coordinator handles; it is not a production recovery ledger.
-        const original = retainedCoordinatorRecords.get(siteControl.identity(producerDispatch));
+        // Reopen the exact dispatch wire through the common Coordinator.
+        // This separate snapshot saves the accompanying Retained Input intent.
+        const original = coordinatorFixture.dispatchWire(dispatchCid(producerDispatch));
         const intentSaved = runHost.retainedInputIntentFacts(intent);
         const planSaved = runHost.retainedInputPlanFacts(plan);
         const resultSaved = runHost.retainedInputResultFacts(result);
         const snapshotPath = join(root, 'retained-coordinator-projection.json');
         const snapshot = await open(snapshotPath, 'wx', 0o600);
         try {
-          await snapshot.writeFile(JSON.stringify({durableWire: original!.wire, intent: intentSaved}));
+          await snapshot.writeFile(JSON.stringify({intent: intentSaved}));
           await snapshot.sync();
         } finally { await snapshot.close(); }
-        observationStore!.close();
-        observationReceiver = undefined;
-        retainedCoordinatorRecords.clear();
-        observationStore = openSqliteCoordinatorDispatchJournal(
-          join(root, 'foundation-coordinator-output'), {coordinatorAuthority});
-        const physicalRecords = observationStore.recoverJournal(
-          siteControl.createCoordinatorJournal(coordinatorAuthority), siteControl);
-        assert.equal(physicalRecords.length, 1);
-        assert.equal(siteControl.identity(physicalRecords[0].request), siteControl.identity(producerDispatch));
         const saved = JSON.parse(await readFile(snapshotPath, 'utf8'));
-        const durable = coordinator.admitDurableJson(saved.durableWire);
-        assert.equal(coordinator.durableDispatchCid(durable), siteControl.identity(producerDispatch));
-        const record = coordinator.restoreDurable(coordinator.createJournal(coordinatorAuthority), durable);
-        retainedCoordinatorRecords.set(coordinator.durableDispatchCid(durable), {
-          request: coordinator.durableRequest(durable), record, wire: saved.durableWire});
-        observationReceiver = createRemoteSiteCoordinator({control: siteControl,
-          journal: siteControl.createCoordinatorJournal(coordinatorAuthority), store: observationStore,
-          authorization: await allowAllAuthorization(), output: value => gateway.output(value as Parameters<Gateway['output']>[0]), transferControl});
+        const recovered = residentCoordinator(coordinator, coordinatorRoot, coordinatorAuthority);
+        const restored = recovered.dispatch(dispatchCid(producerDispatch));
+        const durable = restored.durable;
+        assert.equal(recovered.dispatchWire(dispatchCid(producerDispatch)), original);
         gateway = await startGateway(Number(new URL(origin).port));
         assert.equal(gateway.origin, origin);
         // Saved generation is insufficient. A fresh authenticated query to
@@ -1472,7 +1423,7 @@ try {
           evidenceIssuerCapabilityCid: issuerCapability, grantCid: operationCapability}, input);
       let consumerDispatch = siteControl.admitJson(issued.wire, issued.cid);
       const middleDispatch = consumerDispatch;
-      await ensureOutputReceiver(consumerDispatch);
+      ensureOutputReceiver(consumerDispatch);
       assert.equal(inspectProgress().nextTask, undefined,
         'persisted consumer intent owns its original attempt');
       let consumerEnvelope = coordinator.pollDispatchMaterialsJson(
@@ -1590,7 +1541,7 @@ try {
             retainedCompilation as TaskCompilation, retainedAdmission as RunAdmission, retainedDefinition, 2, 0);
           const middleProducer = runHost.prepareRetainedInputProducer(nextEdge, () => ({
             authority: coordinatorAuthority,
-            durableRecordWire: retainedCoordinatorRecords.get(siteControl.identity(middleDispatch))!.wire,
+            durableRecordWire: coordinatorFixture.dispatchWire(dispatchCid(middleDispatch)),
           }));
           const nextCurrent = {...current,
             authorized: (dispatchCid: string, wire: string) => dispatchCid === siteControl.identity(middleDispatch) &&
@@ -1631,7 +1582,7 @@ try {
               evidenceIssuerCapabilityCid: issuerCapability, grantCid: operationCapability,
             }, nextInput);
           consumerDispatch = siteControl.admitJson(issued.wire, issued.cid);
-          await ensureOutputReceiver(consumerDispatch);
+          ensureOutputReceiver(consumerDispatch);
           consumerEnvelope = coordinator.pollDispatchMaterialsJson(
             coordinator.admitDispatchJson(issued.wire, issued.cid), consumerBinding, 1048576, materials);
           assert.equal(prepareTaskStart(consumerDispatch, 2), true);
@@ -2124,10 +2075,8 @@ try {
     }
   } else if (process.argv.includes('--output-report-only')) {
     // Exercise the complete report path with the real native holder and the
-    // existing Coordinator/SQLite owner. The proxy drops only the first
-    // typed ACK; no receipt map or synthetic result is used.
-    const coordinatorRoot = join(root, 'coordinator-output-report');
-    const authorization = await allowAllAuthorization();
+    // common Coordinator owner. The proxy drops only the first
+    // typed ACK. The holder sends the original report after cleanup.
     let dropOutputAck = true;
     let invalidAck: InvalidAck | undefined;
     let holdOutputReply: ((upstream: UpstreamReply) => Promise<UpstreamReply>) | undefined;
@@ -2157,30 +2106,16 @@ try {
         return invalidAck.reply(upstream);
       },
     });
-    const openOutputReceiver = () => {
-      observationStore = openSqliteCoordinatorDispatchJournal(coordinatorRoot,
-        {coordinatorAuthority: 'cloud-coordinator', maxDeliveryBytes: 1_048_576});
-      observationReceiver = createRemoteSiteCoordinator({
-        control: siteControl,
-        journal: siteControl.createCoordinatorJournal('cloud-coordinator'),
-        store: observationStore,
-        authorization,
-        send: value => gateway.dispatch(value as Parameters<Gateway['dispatch']>[0]),
-        query: value => gateway.query(value),
-        cancel: value => gateway.cancel(value),
-        release: value => gateway.release(value),
-        output: value => gateway.output(value as Parameters<Gateway['output']>[0]),
-        transferControl,
-      });
-    };
-    openOutputReceiver();
     crashOutputReceiver = async value => {
+      const hint = JSON.parse(value.body);
+      const expected = outputAdmissions.get(hint.intent_cid);
+      assert.ok(expected);
       const inputPath = join(root, 'receiver-crash-input.json');
-      await writeFile(inputPath, JSON.stringify(value));
+      await writeFile(inputPath, JSON.stringify({observation: value, expected}));
       const child = spawn(process.execPath, [join(repository,
-        'scripts/fixtures/output-report-receiver-crash.mjs'), join(repository,
-        '_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js'),
-      coordinatorRoot, inputPath], {stdio: ['ignore', 'pipe', 'pipe']});
+        'scripts/fixtures/output-report-receiver-crash.mjs'),
+        coordinatorModule, coordinatorRoot, coordinatorAuthority, inputPath],
+      {stdio: ['ignore', 'pipe', 'pipe']});
       running.add(child);
       let diagnostics = '';
       child.stderr.on('data', chunk => { diagnostics += chunk; });
@@ -2194,7 +2129,7 @@ try {
     });
     currentSite = site;
     const dispatch = dispatchFor('resident-output-report-custody', 1);
-    const dispatched = await within(observationReceiver!.dispatch({
+    const dispatched = await within(gateway.dispatch({
       dispatch, inputBindingBody: '{}',
       dispatchEnvelope: materialsEnvelope(dispatch),
     }), 'output report dispatch');
@@ -2203,13 +2138,9 @@ try {
       'output report executor');
     const terminal = await settledQuery(dispatch, 'output report terminal');
     const planned = await planOutput(dispatch, terminal, 'output-report-custody');
-    const delivered = await within(observationReceiver!.output({
-      dispatch, intent: planned.intent, subject: terminal.subject,
-      payloadRequest: planned.planned.payloadRequest,
-      transferRequest: planned.planned.transferRequest,
-    }), 'output report delivery');
+    const delivered = await within(requestOutput(dispatch, planned), 'output report delivery');
     assert.ok(delivered);
-    await within(observationReceiver!.release({dispatch}), 'output report release');
+    await within(gateway.release({dispatch}), 'output report release');
     await waitFor(() => reportBodies.length === 1,
       'first output ACK loss');
     await waitFor(() => site.lines.some(line =>
@@ -2223,10 +2154,8 @@ try {
     site.child.kill('SIGTERM');
     await site.exited;
     dropOutputAck = false;
-    observationStore!.close();
-    openOutputReceiver();
-    const originalReceiverFact = observationStore!.inspectOutput(
-      observationReceiver!.recoveredOutputs[0].record, siteControl);
+    const recoveredReceiver = residentCoordinator(coordinator, coordinatorRoot, coordinatorAuthority);
+    const originalReceiverFact = recoveredReceiver.outputWire(dispatchCid(dispatch), planned.expected);
     for (const invalid of [
       {name: 'legacy-200', reply: () => ({status: 200, body: '{"accepted":true}'})},
       {name: 'empty-200', reply: () => ({status: 200, body: ''})},
@@ -2330,8 +2259,7 @@ try {
     // Replay reuses the already terminal Coordinator fact and the retained
     // report; it must not start a new holder. Physical release was confirmed
     // before the first Site process was stopped.
-    assert.equal(observationStore!.inspectOutput(
-      observationReceiver!.recoveredOutputs[0].record, siteControl)!.progress, 2);
+    assert.equal(recoveredReceiver.outputWire(dispatchCid(dispatch), planned.expected), originalReceiverFact);
     assert.equal((await entries()).length, 1);
     assert.equal(reservedPayloadBytes(), 0);
     assert.equal(pendingIntents().length, 0);
@@ -2351,8 +2279,7 @@ try {
     'inspection performs no output report delivery');
     assert.deepEqual((await readdir(publicationRoot)).filter(name => name.startsWith('alloc-')), [],
       'physical allocation directories are gone independently of report custody');
-    assert.deepEqual(observationStore!.inspectOutput(
-      observationReceiver!.recoveredOutputs[0].record, siteControl), originalReceiverFact,
+    assert.equal(recoveredReceiver.outputWire(dispatchCid(dispatch), planned.expected), originalReceiverFact,
     'ACK-only replays do not alter receiver state or revision');
     const outputBodies = observationBodies.filter(body =>
       JSON.parse(body).version === 'actql-remote-output-result/0.1');
@@ -2372,8 +2299,6 @@ try {
       receiverFactUnchanged: true, reservedPayloadBytes: 0,
       pendingOutputIntents: 0, pendingOutputReports: 0}));
   } else if (process.argv.includes('--redelivery-only')) {
-    const coordinatorRoot = join(root, 'coordinator-redelivery');
-    const authorization = await allowAllAuthorization();
     let blockDispatch = false;
     let loseDispatchCid: string | undefined;
     let lostBody: string | undefined;
@@ -2417,23 +2342,26 @@ try {
     };
     let beforeSend: ((value: GatewayDispatch) => Promise<void>) | undefined;
     let sends = 0;
-    const openCoordinator = () => {
-      observationStore = openSqliteCoordinatorDispatchJournal(coordinatorRoot,
-        {coordinatorAuthority: 'cloud-coordinator', maxDeliveryBytes: 1_048_576});
-      observationReceiver = createRemoteSiteCoordinator({control: siteControl,
-        journal: siteControl.createCoordinatorJournal('cloud-coordinator'),
-        store: observationStore, authorization, currentDispatchContext: currentContext,
-        query: gateway.query, release: gateway.release,
-        output: value => gateway.output(value as Parameters<Gateway['output']>[0]), transferControl,
-        send: async value => {
-          assert.equal(value.dispatchEnvelope, observationStore!.deliveryEnvelope(value.dispatch, siteControl));
-          sends++;
-          if (beforeSend !== undefined) await beforeSend(value as GatewayDispatch);
-          blockDispatch = false;
-          return gateway.dispatch(value as GatewayDispatch);
-        }});
+    const send = async (value: GatewayDispatch) => {
+      assert.ok(value.dispatchEnvelope);
+      ensureOutputReceiver(value.dispatch, value.dispatchEnvelope);
+      sends++;
+      if (beforeSend !== undefined) await beforeSend(value);
+      blockDispatch = false;
+      return gateway.dispatch(value);
     };
-    openCoordinator();
+    const recoverDispatch = async (dispatch: Dispatch) => {
+      await gateway.query({dispatch});
+      const cid = dispatchCid(dispatch);
+      const {record, request} = coordinatorFixture.dispatch(cid);
+      const envelope = coordinatorFixture.delivery(cid);
+      assert.ok(envelope, 'Recovery requires its exact original delivery');
+      if (!coordinator.redeliveryEligible(record, request, '', currentContext(dispatch, envelope))) {
+        return {action: 'reconciled'};
+      }
+      await send({dispatch, inputBindingBody: '{}', dispatchEnvelope: envelope});
+      return {action: 'redelivered'};
+    };
     // The Site reports a record only to an exact arrival or a query. Holding
     // the executor after it starts makes a redelivered arrival observe Running
     // and settle the recovery before execution ends, as on a slow runner; the
@@ -2450,13 +2378,14 @@ try {
       const publicRequest = coordinator.admitDispatchJson(siteControl.requestJson(dispatch),
         siteControl.identity(dispatch));
       const originalEnvelope = coordinator.deliveryEnvelopeJson(publicRequest, materialsEnvelope(dispatch));
-      const pending = observationReceiver!.dispatch({dispatch, inputBindingBody: '{}',
+      const pending = send({dispatch, inputBindingBody: '{}',
         dispatchEnvelope: originalEnvelope}).catch(error => error);
       await waitFor(() => lostBody !== undefined && site.lines.filter(line =>
         line.kind === 'accept-failed' && line.reason === 'client-transport').length > failures,
       'lost durable acceptance ACK');
       assert.equal((await entries()).length, previousEntries);
-      assert.equal(observationStore!.inspectState(dispatch, siteControl)![3], 0);
+      assert.equal(dispatchState(dispatch)[3], '0');
+      assert.equal(coordinatorFixture.delivery(dispatchCid(dispatch)), originalEnvelope);
       // Public package decisions are checked with an actual native response,
       // not hand-authored Accepted bytes or a second executor/state machine.
       const initial = coordinator.prepareIntent(coordinator.createJournal('cloud-coordinator'), publicRequest);
@@ -2473,8 +2402,6 @@ try {
     };
     const first = dispatchFor('r2-ack-loss-concurrent', 1);
     const firstAccepted = await loseAcceptance(first, 0);
-    observationStore!.close();
-    openCoordinator();
     loseTerminal = first;
     let parallelSends = 0;
     let permitParallelSend!: () => void;
@@ -2486,8 +2413,8 @@ try {
     // Both recoveries query the durable Accepted record, then exact delivery
     // converges on the same existing Site admission/start claim.
     const recovered = await within(Promise.all([
-      observationReceiver!.recoverDispatch({dispatch: first}),
-      observationReceiver!.recoverDispatch({dispatch: first}),
+      recoverDispatch(first),
+      recoverDispatch(first),
     ]), 'R2 concurrent exact recovery');
     assert.ok(recovered.every(value => value.action === 'redelivered'));
     assert.equal(parallelSends, 2);
@@ -2498,10 +2425,10 @@ try {
     // query resolves before the proxy sees the 200 it then drops.
     const firstTerminal = await settledQuery(first, 'R2 first terminal');
     await waitFor(() => terminalAckLosses.length === 1, 'R2 terminal ACK loss after execution');
-    const terminalState = observationStore!.inspectState(first, siteControl);
-    observationReceiver!.receiveObservation({body: firstAccepted, binding: {siteKey, siteGeneration: 1}});
-    assert.deepEqual(observationStore!.inspectState(first, siteControl), terminalState);
-    assert.equal((await observationReceiver!.recoverDispatch({dispatch: first})).action, 'reconciled');
+    const terminalState = dispatchState(first);
+    coordinatorFixture.observe({body: firstAccepted, binding: {siteKey, siteGeneration: 1}});
+    assert.deepEqual(dispatchState(first), terminalState);
+    assert.equal((await recoverDispatch(first)).action, 'reconciled');
     await deliverAndRelease(first, firstTerminal, 'r2-first');
     await waitFor(() => site.lines.some(line => line.kind === 'holder-released'), 'R2 first physical release');
 
@@ -2519,15 +2446,15 @@ try {
       await waitFor(async () => (await entries()).length === 2,
         'R2 start after Accepted query before recovered delivery');
     };
-    const racedRecovery = await within(observationReceiver!.recoverDispatch({dispatch: second}),
+    const racedRecovery = await within(recoverDispatch(second),
       'R2 Accepted/start arrival race');
     assert.equal(racedRecovery.action, 'redelivered');
     await within(parallelDispatch, 'R2 competing exact arrival');
     beforeSend = undefined;
     const secondTerminal = await settledQuery(second, 'R2 second terminal');
-    const state = observationStore!.inspectState(second, siteControl);
-    observationReceiver!.receiveObservation({body: secondAccepted, binding: {siteKey, siteGeneration: 1}});
-    assert.deepEqual(observationStore!.inspectState(second, siteControl), state);
+    const state = dispatchState(second);
+    coordinatorFixture.observe({body: secondAccepted, binding: {siteKey, siteGeneration: 1}});
+    assert.deepEqual(dispatchState(second), state);
     await deliverAndRelease(second, secondTerminal, 'r2-second');
     await waitFor(() => site.lines.filter(line => line.kind === 'holder-released').length === 2,
       'R2 final physical release');
@@ -2557,32 +2484,16 @@ try {
       startedBetweenQueryAndArrival: true, historicalAcceptedDoesNotRewind: true,
       reservedPayloadBytes: 0, pendingOutputIntents: 0}));
   } else if (process.argv.includes('--observation-replay-only')) {
-    // R1's receiver is the existing Coordinator owner/journal, not a test
-    // receipt map. The retained bodies below are actual native Site reports;
-    // their authority is checked again by the gateway on each HTTPS request.
+    // Every incoming HTTPS request restores and advances the common owner
+    // from its exact saved wire. Historical arrivals must not revise it.
     const dispatch = dispatchFor('resident-observation-replay', 1);
-    const coordinatorRoot = join(root, 'coordinator-observations');
-    const openObservationReceiver = () => {
-      observationStore = openSqliteCoordinatorDispatchJournal(coordinatorRoot,
-        {coordinatorAuthority: 'cloud-coordinator'});
-      observationReceiver = createRemoteSiteCoordinator({control: siteControl,
-        journal: siteControl.createCoordinatorJournal('cloud-coordinator'),
-        store: observationStore});
-    };
-    observationStore = openSqliteCoordinatorDispatchJournal(coordinatorRoot,
-      {coordinatorAuthority: 'cloud-coordinator'});
-    observationStore.accept(siteControl.prepareCoordinatorIntent(
-      siteControl.createCoordinatorJournal('cloud-coordinator'), dispatch),
-    dispatch, siteControl);
-    observationStore!.close();
-    openObservationReceiver();
     const site = startSite();
     currentSite = site;
     await within(gateway.dispatch({dispatch, inputBindingBody: '{}',
       dispatchEnvelope: materialsEnvelope(dispatch)}), 'R1 native dispatch');
     await waitFor(async () => (await entries()).length === 1, 'R1 native executor');
     await settledQuery(dispatch, 'R1 native settled');
-    const savedState = observationStore!.inspectState(dispatch, siteControl);
+    const savedState = coordinatorFixture.dispatchWire(dispatchCid(dispatch));
     const firstBody = observationBodies[0];
     const latestBody = observationBodies.at(-1);
     const observationCa = await readFile(join(root, 'ca.crt'));
@@ -2610,12 +2521,10 @@ try {
       request.end(body);
     });
     assert.equal(await submitObservation(firstBody, true), 'lost');
-    assert.deepEqual(observationStore!.inspectState(dispatch, siteControl), savedState);
-    observationStore!.close();
-    openObservationReceiver();
+    assert.deepEqual(coordinatorFixture.dispatchWire(dispatchCid(dispatch)), savedState);
     for (const body of [firstBody, latestBody]) {
       assert.equal(await submitObservation(body), 200);
-      assert.deepEqual(observationStore!.inspectState(dispatch, siteControl), savedState);
+      assert.deepEqual(coordinatorFixture.dispatchWire(dispatchCid(dispatch)), savedState);
       assert.equal((await entries()).length, 1);
     }
     await within(gateway.release({dispatch}), 'R1 physical release');
@@ -3605,7 +3514,6 @@ try {
   residentPhase('receiver-close-enter');
   if (receiver !== undefined) await receiver.close().catch(() => {});
   receiverJournal?.close();
-  observationStore?.close();
   receiverStore?.close();
   residentPhase('store-cleanup-enter');
   await receiverStore?.cleanup();

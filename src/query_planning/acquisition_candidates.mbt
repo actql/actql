@@ -128,6 +128,51 @@ pub fn[Q] choose_acquisition_candidate(
 }
 
 ///|
+/// Resolve a declared preference against the eligible placement inventory.
+/// A single eligible offer may proceed even when its estimate is unknown.
+pub fn[Q] plan_named_acquisition(
+  registry : @connector.CapabilityRegistry,
+  requirement : Q,
+  candidates : Array[AcquisitionCandidate[Q]],
+  eligible_keys : Array[String],
+  declared_keys : Array[String],
+  preferred : Array[String]?,
+  max_entries : Int32,
+) -> Result[AcquisitionSelection[Q], QueryPlanningIssue] {
+  if eligible_keys.length() != candidates.length() ||
+    declared_keys.length() > max_entries {
+    return Err(InvalidLimits)
+  }
+  let declared : Map[String, Unit] = Map([])
+  for key in declared_keys {
+    if key.is_empty() || declared.contains(key) {
+      return Err(InvalidLimits)
+    }
+    declared[key] = ()
+  }
+  let positions : Map[String, Int32] = Map([])
+  for index, key in eligible_keys {
+    if !declared.contains(key) || positions.contains(key) {
+      return Err(InvalidLimits)
+    }
+    positions[key] = index
+  }
+  let priority = match preferred {
+    Some(order) => {
+      if order.length() != declared_keys.length() ||
+        declared_keys.any(key => !order.contains(key)) {
+        return Err(InvalidLimits)
+      }
+      Some(order.filter_map(key => positions.get(key)))
+    }
+    None => if candidates.length() == 1 { Some([0]) } else { None }
+  }
+  choose_acquisition_candidate(
+    registry, requirement, candidates, priority, max_entries,
+  )
+}
+
+///|
 pub fn[Q] acquisition_choice_candidate(
   choice : AcquisitionChoice[Q],
 ) -> AcquisitionCandidate[Q] {
