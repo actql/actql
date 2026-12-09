@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {setImmediate} from 'node:timers/promises';
 import {createHostObservationConnection} from '../host-common/observation.mjs';
+import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
 import {flowPresentation} from '../../packages/explorer-ui/flow-model.mjs';
 import {staticExplanationReadModel} from '../../packages/explorer-ui/read-model.mjs';
@@ -25,6 +26,15 @@ type RenderExplanation = Parameters<typeof staticExplanationReadModel>[1]['rende
 
 function errorCode(error: unknown) {
   return error instanceof Error && 'code' in error ? error.code : undefined;
+}
+
+function assertNoRunAdmission(root: string) {
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const journal = new DatabaseSync(join(root, stateDirectory, journalDatabaseFile), {readOnly: true});
+  try {
+    assert.equal(journal.prepare(`SELECT COUNT(*) AS total FROM actql_records
+      WHERE namespace = 'client_runs'`).get()?.total, 0);
+  } finally {journal.close();}
 }
 
 // Actual imported installed static service, original public template and
@@ -303,9 +313,7 @@ test('installed static SDK plans SQL and Source JOIN and explains without starti
     assert.equal(status.dropped, 0);
     assert(!records.some(record => record.attributes['actql.run.definition_cid'] !== undefined ||
       ['attempt_started', 'task_started', 'application_observed', 'write_observed'].includes(record.event)));
-    const journal = new DatabaseSync(join('.actql-node', 'requests', 'client-requests.sqlite3'), {readOnly: true});
-    try {assert.equal(journal.prepare('SELECT COUNT(*) AS total FROM client_requests').get()?.total, 0);}
-    finally {journal.close();}
+    assertNoRunAdmission('.actql-node');
   } catch (error) {
     primary = error;
     t.diagnostic(JSON.stringify({phase, retainedScratch: scratch.path, code: errorCode(error)}));
@@ -512,10 +520,7 @@ test('public Effectful Explain projects one checked parameter, field and redacte
 
   // Read the actual normal Journal after its first close. Provider I/O=0 and
   // absence of delivery markers alone cannot prove no durable Run was admitted.
-  const journal = new DatabaseSync(join(project.directory, '.actql-node', 'requests', 'client-requests.sqlite3'),
-    {readOnly: true});
-  try {assert.equal(journal.prepare('SELECT COUNT(*) AS total FROM client_requests').get()?.total, 0);}
-  finally {journal.close();}
+  assertNoRunAdmission(join(project.directory, '.actql-node'));
   scratch.passed();
   scratch.close();
 });

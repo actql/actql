@@ -5057,7 +5057,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       workspace.begin(request);
       let failure: unknown;
       try {return await observeSelectedRun(request.ref, request, settled, readOnly);}
-      catch (cause) {failure = cause; throw cause;}
+      catch (cause) {
+        failure = cause;
+        if (mode === 'local' && settled === undefined && cause instanceof Error &&
+            'code' in cause && cause.code === 'RunStateAccessDenied') {
+          throw clientOperationError('ClientConnectionDenied', cause);
+        }
+        throw cause;
+      }
       finally {workspace.close(request, failure);}
     }
     const readSaved = bindJournalSavedRunRead(moon);
