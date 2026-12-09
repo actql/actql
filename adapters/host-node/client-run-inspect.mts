@@ -32,8 +32,14 @@ type InspectOriginal<Definition> = Readonly<{
   runDefinition: Definition;
   runAdmissionEvidence?: Readonly<{prepared?: string; authorization?: string}>;
 }>;
+export type InspectProjection = Readonly<{
+  limitsValid(bytes: number, nodes: number, depth: number): boolean;
+  parkBytes(namespaceUnits: number, runIdUnits: number): number;
+  parkWire(wire: string, pausedAt: string, expiresAt: string): string;
+}>;
 type InspectInstallation<Definition, Prepared, Authorization, RunState,
   Original extends InspectOriginal<Definition>> = Readonly<{
+  projection: InspectProjection;
   authorize(request: InspectRequest, operation: InspectOperation): boolean | PromiseLike<boolean>;
   authorizeCurrent(request: InspectRequest, operation: InspectOperation): boolean | PromiseLike<boolean> | undefined;
   authorizeResume?(request: InspectRequest): boolean | undefined;
@@ -56,11 +62,13 @@ const sameDebugPause = (original: DebugPause, current: DebugPause | undefined): 
 
 export function installClientRunInspect<Definition, Prepared, Authorization, RunState,
   Original extends InspectOriginal<Definition> = InspectOriginal<Definition>>(
-  {authorize, authorizeCurrent, observeOwners, lookupOriginal, control, observeDebugPause, authorizeResume, readWorkspace}:
+  {projection, authorize, authorizeCurrent, observeOwners, lookupOriginal, control, observeDebugPause, authorizeResume, readWorkspace}:
     InspectInstallation<Definition, Prepared, Authorization, RunState, Original>) {
   if (typeof authorize !== 'function' || typeof authorizeCurrent !== 'function' || typeof observeOwners !== 'function' ||
       typeof lookupOriginal !== 'function' || typeof control?.readCurrentClientRunView !== 'function' ||
       typeof control?.admitRunEvidence !== 'function' ||
+      typeof projection?.limitsValid !== 'function' || typeof projection.parkBytes !== 'function' ||
+      typeof projection.parkWire !== 'function' ||
       observeDebugPause !== undefined && [observeDebugPause, readWorkspace?.begin, readWorkspace?.metadata,
         readWorkspace?.close].some(method => typeof method !== 'function')) {
     throw new TypeError('InvalidClientRunInspectInstallation');
@@ -73,10 +81,7 @@ export function installClientRunInspect<Definition, Prepared, Authorization, Run
     if (typeof consume !== 'function') throw new TypeError('InvalidClientRunInspectConsumer');
     const {signal, ...data} = request;
     const selected = Object.freeze({...snapshotClientRequest(data) as typeof data, ...(signal === undefined ? {} : {signal})});
-    if (!validRunRef(selected.ref) || !Number.isSafeInteger(selected.maxWireBytes) ||
-        selected.maxWireBytes < 1024 || selected.maxWireBytes > 65536 ||
-        !Number.isSafeInteger(selected.maxNodes) || selected.maxNodes < 1 || selected.maxNodes > 10000 ||
-        !Number.isSafeInteger(selected.maxDepth) || selected.maxDepth < 1 || selected.maxDepth > 64) {
+    if (!validRunRef(selected.ref) || !projection.limitsValid(selected.maxWireBytes, selected.maxNodes, selected.maxDepth)) {
       throw new TypeError('InvalidClientRunInspectRequest');
     }
     signal?.throwIfAborted();
@@ -131,12 +136,8 @@ export function installClientRunInspect<Definition, Prepared, Authorization, Run
     let primary;
     readWorkspace!.begin(request);
     try {
-      // Bound the two nested RunRefs and shown run ID using their actual
-      // string lengths. Six bytes per UTF-16 unit covers JSON escapes.
-      // Fixed space includes scalar framing, CIDs, timestamps and delivery.
       const {run_id: runId} = state as {run_id?: unknown};
-      const names = selected.ref.namespaceId.length + (typeof runId === 'string' ? runId.length : 0);
-      const parkBytes = 2 * (2112 + 6 * names);
+      const parkBytes = projection.parkBytes(selected.ref.namespaceId.length, typeof runId === 'string' ? runId.length : 0);
       readWorkspace!.metadata(request, parkBytes);
       requireCurrent();
       const canResume = authorizeResume === undefined ? undefined : () => authorizeResume(selected) === true;
@@ -145,16 +146,8 @@ export function installClientRunInspect<Definition, Prepared, Authorization, Run
       const capability = canResume === undefined ? pause :
         observeDebugPause!(selected, current, canResume, original, reserveOriginal);
       if (capability === undefined || !sameDebugPause(pause, capability)) throw unavailable();
-      const step = capability.controlRevision !== undefined;
-      const debugParkWire = JSON.stringify({kind: step ? 'logical_step' : 'entry',
-        run_ref: capability.runRef, revision: capability.revision, logical_map_cid: capability.logicalMapCid,
-        paused_at: new Date(capability.pausedAt).toISOString(), expires_at: new Date(capability.expiresAt).toISOString(),
-        ttl_policy: capability.ttlPolicy,
-        ...(capability.resumeAvailable === undefined ? {} : {resume_available: capability.resumeAvailable}),
-        ...(step ? {start_revision: capability.startRevision, control_revision: capability.controlRevision,
-          committed_generation: capability.committedGeneration, completed_step_id: capability.completedStepId,
-          next_step_id: capability.nextStepId ?? null}
-          : capability.nextStepId === undefined ? {} : {next_step_id: capability.nextStepId})});
+      const debugParkWire = projection.parkWire(JSON.stringify(capability),
+        new Date(capability.pausedAt).toISOString(), new Date(capability.expiresAt).toISOString());
       const view = project(debugParkWire);
       const live = observeDebugPause!(selected, current, canResume, original, reserveOriginal);
       if (!sameDebugPause(capability, live)) throw unavailable();

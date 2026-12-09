@@ -65,6 +65,7 @@ declare module '*/adapters/host-node/embedded-local.mjs' {
 }
 
 declare module '*_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js' {
+  export function clientProgramCheckInstalledDuckDBPlanning(value: unknown): unknown;
   // The clean TypeScript prepare runs before MoonBit emits this module. Use
   // the same narrow runtime ports as the installed adapters and their tests.
   type Representation = Parameters<typeof import('../../adapters/store-local/managed-physical-representation.mjs').managedPhysicalRepresentation>[5];
@@ -91,6 +92,7 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
   export const clientProgramCheckEnvironment: CheckEnvironment['clientProgramCheckEnvironment'];
   export function clientNodeOwnerObservationControl(): import('../../adapters/host-node/client-owner-observations.mjs').OwnerObservationControl;
   export const clientNodeAttachRun: import('../../adapters/host-node/client-run-attach.mjs').NodeRunAttach;
+  export function clientNodeInspectProjection(): import('../../adapters/host-node/client-run-inspect.mjs').InspectProjection;
   export function clientNodeWaitRun<State extends import('@actql/client-wire').WireRunState>(
     request: Readonly<{until: unknown; since: unknown; signal?: AbortSignal}>,
     authorize: () => Promise<boolean>,

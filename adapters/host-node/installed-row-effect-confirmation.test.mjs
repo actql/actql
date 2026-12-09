@@ -9,7 +9,7 @@ import {createInstalledRowEffectReadDecision} from './installed-row-effect-autho
 import {parse} from 'acorn';
 import * as providerMoon from '../../_build/js/release/build/connectors/github/host_node/host_node.js';
 import {clientCredentialHttpObserveResponseHeaders, clientStartEffectResponseConfirmation,
-  clientRecoverEffectResponseProjection, clientContinueEffectResponseRecovery}
+  clientRecoverEffectResponseProjection, clientContinueEffectResponseRecovery, clientReadEffectTargetMembers}
   from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {commentWrite} from '../connectors/github/host/github-effect-ports.mjs';
 import {captureInstalledStandardCreateLimits, prepareInstalledEffectControlConstruction} from './installed-effect-plan.mjs';
@@ -127,7 +127,7 @@ function fixture(options = {}) {
     }}};
   const ownerOf = original => {assert.strictEqual(original, member); return owner;};
   const readDecision = createInstalledRowEffectReadDecision({ownerOf});
-  const routeControls = {moon: {clientStartEffectResponseConfirmation}, ownerOf, fail, readDecision};
+  const routeControls = {moon: {clientStartEffectResponseConfirmation, clientReadEffectTargetMembers}, ownerOf, fail, readDecision};
   const routeInput = {
     members: [member], entries: [[{request: originalRequest, requestCid: originalRequest.requestCid, value}]],
     previewRows: [[{}]], runInvocationCid: 'original invocation', dispatches: ['original dispatch'],

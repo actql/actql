@@ -1,11 +1,13 @@
 # Google Sheets
 
-The Google Sheets Connector reads a declared range of a spreadsheet as a typed
-table, appends, updates, upserts and deletes rows by a key column you declare,
-replaces a range with a result, creates sheets and clears ranges. Spreadsheets
-are where a lot of business data actually lives — lists people maintain by
-hand, exports, lookup tables — and a Program can read them like any other
-source and write results back where people will see them.
+The installed Source reads declared grid rows. Installed Effects support
+mapped append and configured `update_range` and `clear_range` commands.
+Features marked ○ are
+[planned](../reference/status.md#status-by-environment).
+
+A Program can read a declared spreadsheet range as a typed table and write
+back through configured Effects. ○ Keyed row updates, upserts, deletions,
+and new sheets are planned.
 
 ## Sources
 
@@ -14,8 +16,8 @@ Each sheet you declare in the connection is a source: `sheets.accounts`,
 with a header row, typed columns and a **declared key column**. Row numbers
 are not identifiers: they change when someone sorts, inserts or deletes rows,
 so the Connector never uses them as a key. A sheet without a key column is
-readable and appendable, and cannot be the target of an update, upsert or
-delete.
+readable and appendable. ○ The planned keyed row update, upsert, and
+delete operations require a key.
 
 Blank rows inside the range are skipped; a cell error (`#REF!`, `#N/A`, …)
 in the range fails the read rather than becoming NULL. Formulas are read by
@@ -23,7 +25,7 @@ their computed value.
 
 - `sheets.<sheet>` — the declared range, one row per spreadsheet row, with
   the declared columns and types. Key: the declared key column.
-- `sheets.sheets` — the tabs of the spreadsheet: `id`, `title`, `index`,
+- ○ `sheets.sheets` — the tabs of the spreadsheet: `id`, `title`, `index`,
   `row_count`, `column_count`. Key `id`.
 
 ## Types
@@ -46,13 +48,13 @@ when it begins with `=`.
 
 Record Effects write by the declared key:
 
-- **insert** — `EFFECT INSERT sheets.<sheet> (col, …)` appends rows after the
+- ○ **insert (short form)** — `EFFECT INSERT sheets.<sheet> (col, …)` appends rows after the
   last row of the declared range at the time of sending.
-- **update** — `EFFECT UPDATE sheets.<sheet> ID key SET (…)` sets cells of
+- ○ **update** — `EFFECT UPDATE sheets.<sheet> ID key SET (…)` sets cells of
   the row whose key column holds `key`.
-- **upsert** — `EFFECT UPSERT sheets.<sheet> ID key SET (…)` updates that
+- ○ **upsert** — `EFFECT UPSERT sheets.<sheet> ID key SET (…)` updates that
   row, or appends it when no row has the key.
-- **delete** — `EFFECT DELETE sheets.<sheet> ID key` removes the row.
+- ○ **delete** — `EFFECT DELETE sheets.<sheet> ID key` removes the row.
 
 The Connector locates the row by key at apply time, not by the row number it
 had when the Preview was built; a key that matches several rows makes the
@@ -60,14 +62,15 @@ item `failed`, never a change to the first match.
 
 Tables and content:
 
-- **replace** — `EFFECT STORE sheets.<sheet>` replaces the declared range
+- ○ **replace** — `EFFECT STORE sheets.<sheet>` replaces the declared range
   (below the header) with the current rows.
-- **new sheet** — `EFFECT STORE sheets.sheets SET (title = …)` creates a tab
+- ○ **new sheet** — `EFFECT STORE sheets.sheets SET (title = …)` creates a tab
   with the current rows and a header row from their column names.
 
 Operations:
 
-- **clear_range** — `EFFECT COMMAND sheets.clear_range TARGET range ID key`
+- **clear_range** — available as an installed long-form command.
+  ○ The short form `EFFECT COMMAND sheets.clear_range TARGET range ID key`
   clears the cells of a range such as `'Review log'!A2:F`; values are
   removed, formatting stays.
 
@@ -157,7 +160,7 @@ FROM sheets.accounts
 |> ORDER BY seats DESC;
 ```
 
-Keep a review log current, one row per account:
+○ Keep a review log current, one row per account:
 
 ```sql
 SELECT a.name AS account, risk.value.level AS level, risk.value.reason AS reason
@@ -170,7 +173,7 @@ JOIN snowflake.usage_30d AS u ON a.id = u.account_id
 |> EFFECT UPSERT sheets.review_log ID account SET (level = level, reason = reason, reviewed_at = reviewed_at);
 ```
 
-Fill in the owner of every account from the CRM:
+○ Fill in the owner of every account from the CRM:
 
 ```sql
 FROM sheets.accounts AS s

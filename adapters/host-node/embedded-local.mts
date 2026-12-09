@@ -75,7 +75,7 @@ import {installNodeClientRunStart} from './client-run-start.mjs';
 import {installNodeClientEffectRun} from './client-effect-run.mjs';
 import {runCapturedEffectComputation} from './entry.mjs';
 import {openAcquiredEffectComputation} from './acquired-effect-computation.mjs';
-import {selectAcquiredEffectSources} from './acquired-effect-sources.mjs';
+import {matchesAcquiredEffectRefusal, selectAcquiredEffectSources} from './acquired-effect-sources.mjs';
 import {withLocalExecutionPauseHandler} from '../local-node/retained-store.mjs';
 import {acquiredEffectContinuation} from './acquired-effect-continuation.mjs';
 import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.mjs';
@@ -4069,6 +4069,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             programDefinitionCid: evidence.programDefinitionCid, runAdmissionEvidence: evidence};
         }})(request)),
       inspectRun: (request, consume) => withRunMetadata(request, owner => installClientRunInspect({control,
+        projection: moon.clientNodeInspectProjection(),
         authorize: owner.authorize, authorizeCurrent: owner.current, observeOwners: owner.observe,
         lookupOriginal() {
           const evidence = owner.read();
@@ -7282,14 +7283,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               selected.count !== 2 || moon.clientProgramEffectAcquisitionCount(original.prepared) !== selected.count ||
               selected.adapter !== source.adapter ||
               selected.sourceRef !== source.sourceRef ||
-              installedSourceFor(sourceProfile, selected.sourceRef) !== selected.adapter ||
-              selected.adapter.realizationKey !== selected.realization ||
-              selected.previousAdapter !== undefined &&
-                installedSourceFor(sourceProfile, selected.previousRef!) !== selected.previousAdapter ||
-              (selected.reason === 'duplicate-owner'
-                ? selected.adapter !== selected.previousAdapter
-                : selected.reason !== 'unsupported-realization' ||
-                  ['duckdb-acquired', 'row-source-acquired'].includes(selected.realization)) ||
+              !matchesAcquiredEffectRefusal(moon, sourceProfile, selected) ||
               journal!.resolveDefinition(source.request, {namespaceId}, moon, control) !== undefined) return false;
           preparation.assertUnadmittedSourceRequest(moon, original.prepared, source.request);
           return true;
@@ -8283,6 +8277,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       lookupControlOperation: installClientControlHistoryLookup(history),
       resumeRun: installClientRunResume({...history, commandMaxWireBytes: controlHistoryLimits.maxWireBytes,
         authorizeResume: authorizeDebugResume,
+        completeResume: moon.clientNodeProjectDebugResumeReply,
         resumeOriginal(ref, actor, wire) {
           if (reopeningDebugEntries.has(ref.runDefinitionCid)) throw clientOperationError('ClientRunDebugEntryRevisionConflict');
           return dispatch.live(ref) ? dispatch.resumeDebugTask(ref, actor, wire) : reopenDebugEntry(ref, actor, wire);
@@ -8292,6 +8287,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   }
   type RunInspectOriginal = NonNullable<ReturnType<ClientJournal['lookupRunDefinition']>>;
   const inspectRun = installClientRunInspect<RunDefinitionProjection, unknown, unknown, unknown, RunInspectOriginal>({
+    projection: moon.clientNodeInspectProjection(),
     authorize: (request, operation) => hostConnection(request) && authorizeLocalRun(operation, operation),
     authorizeCurrent: (request, operation) => hostConnection(request) &&
       authorizeCurrentLocalRun(operation, operation) === true && hostConnection(request),

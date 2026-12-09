@@ -13,6 +13,7 @@
   "acquisition": {
     "node": {
       "profileVersion": "actql-installed-gcs-source/0.1",
+      "effectCapture": "row",
       "module": "adapters/connectors/gcs/host/installed-gcs-source.mjs",
       "exports": {
         "check": "checkInstalledGcsSourceProfile",

@@ -206,6 +206,12 @@ pub fn client_installed_source_responses_new() -> JsInstalledSourceResponses
 
 pub fn client_installed_source_responses_retain(JsInstalledSourceResponses, JsInstalledSourceResponse, Double) -> Bool
 
+pub fn client_journal_submit_check_epoch(String) -> Unit
+
+pub fn client_journal_submit_check_retained(String?) -> Unit
+
+pub fn client_journal_submit_observation(String, Bool) -> String
+
 pub fn client_local_checkpoint_proof_actor(@run_publication_host.ClientLocalCheckpointProof) -> String
 
 pub fn client_local_checkpoint_proof_effect_subject(@run_publication_host.ClientEffectRunMaterials, String, String) -> Result[(String, String), @run_publication_host.ClientLocalCheckpointProofIssue]
@@ -253,6 +259,8 @@ pub fn client_local_signing_use_prepare(@remote_credential.LocalSigningCredentia
 pub fn client_local_signing_use_wire(@remote_credential.LocalSigningCredentialUse) -> String raise NodeHostFailure
 
 pub fn client_node_effect_checkpoint_review_matches(@run_publication.RunEvidenceValue, String?, String, FixedArray[String], String?) -> Bool
+
+pub fn client_node_inspect_projection() -> NodeInspectProjection
 
 pub fn client_node_owner_observation_control() -> NodeOwnerObservationControl
 
@@ -596,6 +604,8 @@ pub fn client_program_check_environment_with_request_value_policies(@program_che
 
 pub fn client_program_check_environment_with_request_value_policies__js(@program_check.CheckEnvironment, FixedArray[@program_check.HostRequestValuePolicyEvidence]) -> @program_check.CheckEnvironment
 
+pub fn client_program_check_installed_duckdb_planning(NativeJsonValue) -> @client_local_host.InstalledDuckDBPlanning?
+
 pub fn client_program_check_plan_fact_manifest_identity(String, String) -> Result[String, @run_publication_host.PlanFactManifestIdentityIssue]
 
 pub fn client_program_check_recovered_effect_apply_semantics(@run_publication.EffectPreviewIdentity, @effect_application.RecoveredEffectTargetGuards, Array[String], Array[String], Array[String], Array[String], Array[String], Array[String], Array[@effect_application.EffectApplyCapabilityObservation], @effect_application.EffectRiskAcceptanceBody?, Bool, String, String, String, String, String, String, String, String, @logical_request_scope.LogicalRequestScope, Array[Array[@effect_application.EffectDispatchKey]], Int32, Int32, Int32, Int32) -> Result[Unit, @physical_strategy_host.CapturedEffectApplyPreflightIssue]
@@ -702,10 +712,6 @@ pub fn client_program_discard_effect_run_explanation(@client_local_host.ClientRe
 
 pub fn client_program_discover_salesforce_resources(@actql/actql/connectors/salesforce/host.InstalledSalesforceResourceCatalog, SalesforceDiscoveryInput, (String, String) -> @js_async.Promise[SalesforceDiscoveryDecision], () -> Unit, (SalesforceDiscoveryDecision, String, FixedArray[String], Int32, Int32) -> @js_async.Promise[SalesforcePeekOutput]) -> @js_async.Promise[SalesforceDiscoveryReply]
 
-pub fn client_program_duckdb_acquisition_estimate(Array[Array[Int32]], Array[Int64?], Array[Int64?]) -> Result[@client_local_host.ClientDuckDBAcquisitionEstimate, @client_local_host.ClientDuckDBAcquisitionIssue]
-
-pub fn client_program_duckdb_acquisition_estimate__js(FixedArray[FixedArray[Int32]], FixedArray[Int64?], FixedArray[Int64?]) -> Result[@client_local_host.ClientDuckDBAcquisitionEstimate, @client_local_host.ClientDuckDBAcquisitionIssue]
-
 pub fn client_program_duckdb_capture_capacity_accepts(@client_local_host.ClientDuckDBCaptureCapacity, @actql/actql/connectors/duckdb/host.CaptureConfiguration) -> Bool
 
 pub fn client_program_duckdb_capture_capacity_values(@client_local_host.ClientDuckDBCaptureCapacity) -> Array[Int64]
@@ -713,12 +719,6 @@ pub fn client_program_duckdb_capture_capacity_values(@client_local_host.ClientDu
 pub fn client_program_duckdb_capture_capacity_values__js(@client_local_host.ClientDuckDBCaptureCapacity) -> FixedArray[Int64]
 
 pub fn client_program_duckdb_native_candidate_unavailable(Result[@actql/actql/connectors/duckdb/host.NativeHostConfiguration, @client_local_host.ClientDuckDBAcquisitionIssue]) -> Bool
-
-pub fn client_program_duckdb_selection_broad(@client_local_host.ClientDuckDBAcquisitionSelection) -> @actql/actql/connectors/duckdb/host.BroadHostConfiguration?
-
-pub fn client_program_duckdb_selection_document(@client_local_host.ClientDuckDBAcquisitionSelection) -> String
-
-pub fn client_program_duckdb_selection_native(@client_local_host.ClientDuckDBAcquisitionSelection) -> @actql/actql/connectors/duckdb/host.NativeHostConfiguration?
 
 pub fn client_program_duckdb_whole_source_accept_page(@client_row_source_host.RowRun, @client_row_source_host.RowInputAcquisition, @client_row_source_host.RowPageCharge, String, String, Int32) -> Result[Int32, @client_row_source_host.RowHostIssue]
 
@@ -1275,6 +1275,12 @@ pub fn client_program_installed_chat_configuration_matches(@run_publication.RunE
 pub fn client_program_installed_duckdb_capture_capacity(@actql/actql/connectors/duckdb/host.CaptureConfiguration) -> @client_local_host.ClientInstalledCaptureCapacity?
 
 pub fn client_program_installed_duckdb_capture_capacity_accepts(@client_local_host.ClientInstalledCaptureCapacity, @actql/actql/connectors/duckdb/host.CaptureConfiguration) -> Bool
+
+pub fn client_program_installed_duckdb_dispatch(@client_local_host.InstalledDuckDBAcquisition) -> InstalledDuckDBDispatchValue
+
+pub fn client_program_installed_duckdb_selection_document(@client_local_host.InstalledDuckDBAcquisition) -> String
+
+pub fn client_program_installed_effect_capture_ports(String?, String, String) -> FixedArray[Bool]?
 
 pub fn client_program_installed_effect_capture_publication_input_limit(@client_local_host.ClientInstalledEffectCaptureRecovery) -> Result[Int32, @client_local_host.ClientInstalledManagedRunIssue]
 
@@ -2240,7 +2246,7 @@ pub fn client_program_prepare_duckdb_capture_capacity(@query_planning.QueryRequi
 
 pub fn client_program_prepare_duckdb_source_evidence_context(@query_planning.QueryRequirement) -> Result[@actql/actql/connectors/duckdb/host.NativeSourceEvidenceContext, @actql/actql/connectors/duckdb/host.NativeSourceEvidenceIssue]
 
-pub fn client_program_prepare_duckdb_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisitionRoute, @client_local_host.ClientInstalledSequenceContracts, Int32, Int32, Int32, Int32, Int32) -> Result[@client_local_host.ClientInstalledWholeSourceCapacity, @client_local_host.ClientInstalledManagedRunIssue]
+pub fn client_program_prepare_duckdb_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisitionRoute, @client_local_host.ClientInstalledSequenceContracts, String, Int32, Int32, Int32, Int32, Int32) -> Result[@client_local_host.ClientInstalledWholeSourceCapacity, @client_local_host.ClientInstalledManagedRunIssue]
 
 pub fn client_program_prepare_effect_computation_in_public_environment(String, String, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, String?, Array[@pipeline_check_context.StageCapacityInput]) -> ClientEffectProgramBridgeOutcome
 
@@ -3152,13 +3158,13 @@ pub fn client_program_salesforce_source_target(@actql/actql/connectors/salesforc
 
 pub fn client_program_salesforce_source_target__js(@actql/actql/connectors/salesforce/host.InstalledSalesforceDeclaration, @query_planning.QueryRequirement) -> Result[FixedArray[String], @actql/actql/connectors/salesforce/host.InstalledSalesforceIssue]
 
+pub fn client_program_same_saved_run_explanation_original(String, String?, String, String, String?, String?, String?, String?, String?, String, String?, String, String, String?, String?, String?, String?, String?) -> Bool
+
 pub fn client_program_select_acquisition_profile(@connector_sdk.InstalledCapabilityProfiles[Int32], String) -> Int32
 
-pub fn client_program_select_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, String, @client_local_host.ClientDuckDBAcquisitionEstimate, @client_local_host.ClientDuckDBAcquisitionEstimate, Array[String]) -> Result[@client_local_host.ClientDuckDBAcquisitionSelection, @client_local_host.ClientDuckDBAcquisitionIssue]
-
-pub fn client_program_select_duckdb_acquisition__js(@query_planning.QueryRequirement, String, String, String, String, String, @client_local_host.ClientDuckDBAcquisitionEstimate, @client_local_host.ClientDuckDBAcquisitionEstimate, FixedArray[String]) -> Result[@client_local_host.ClientDuckDBAcquisitionSelection, @client_local_host.ClientDuckDBAcquisitionIssue]
-
 pub fn client_program_select_effect_profile(@connector_sdk.InstalledCapabilityProfiles[Int32], String) -> Int32
+
+pub fn client_program_select_installed_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, String, String, String, @client_local_host.InstalledDuckDBPlanning?) -> Result[@client_local_host.InstalledDuckDBAcquisition, @client_local_host.ClientDuckDBAcquisitionIssue]
 
 pub fn client_program_select_installed_effect_source_input(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int32, Int32) -> Result[@sourceview_resolution.SourceAcquisitionRoute, @client_local_host.ClientInstalledManagedRunIssue]
 
@@ -3446,11 +3452,19 @@ pub fn client_project_profile_select(@run_publication_host.ClientProjectConfigur
 
 pub fn client_project_profile_selected_name(@run_publication_host.ClientProjectProfileSelection) -> Result[String?, @run_publication_host.ClientProjectProfileIssue]
 
+pub fn client_project_request_lookup(String, String, String, () -> NodeRequestLookupRow) -> NodeRequestLookupReply
+
+pub fn client_project_submission_lookup_miss(NodeSubmissionLookupData, String?) -> NodeSubmissionLookupData
+
 pub fn client_publication_capacity_fits(FixedArray[Int64]) -> Bool
 
 pub fn client_read_effect_create_checks(String, Bool, Bool, Bool, String, Int32, Int32, () -> @js_async.Promise[JsEffectCreateCheckValue], (JsEffectCreateCheckValue, Int32) -> @js_async.Promise[JsEffectCreateCheckValue], (JsEffectCreateCheckValue, String, Int32) -> @js_async.Promise[JsEffectCreateCheckValue]) -> @js_async.Promise[JsEffectCreateCheckValue]
 
+pub fn client_read_effect_target_members(Int32, (Int32) -> JsEffectTargetMember, (JsEffectTargetMember, Int32) -> @js_async.Promise[JsEffectTargetDecision], (JsEffectTargetMember, JsEffectTargetDecision, Int32) -> @js_async.Promise[Unit]) -> @js_async.Promise[Unit]
+
 pub fn client_recover_effect_response_projection(JsEffectSettlementValue, () -> Bool, () -> Unit, () -> JsEffectSettlementValue) -> JsEffectSettlementValue
+
+pub fn client_request_lookup_label_valid(String) -> Bool
 
 pub fn client_run_control_observation(Int32, Bool, Bool, Bool, Bool) -> String raise ClientProgramRunStateIssue
 
@@ -3461,6 +3475,18 @@ pub fn client_select_local_node_read_clock(String) -> Result[(@run_publication_h
 pub fn client_settle_effect_response(String, JsEffectSettlementPorts) -> JsEffectSettlementValue
 
 pub fn client_start_effect_response_confirmation(JsEffectSettlementValue, JsEffectSettlementValue, String, (JsEffectSettlementValue, JsEffectSettlementValue, () -> String, (JsEffectSettlementValue) -> JsEffectSettlementValue) -> JsEffectSettlementValue, () -> String) -> JsEffectSettlementValue
+
+pub fn client_submit_attempt_rejected(String) -> Bool
+
+pub fn client_submit_retained_attempt_kind(NodeValuesSubmitData, String, Bool) -> String
+
+pub fn client_values_submit_admission(NodeValuesSubmitData, String, String) -> NodeValuesSubmitData
+
+pub fn client_values_submit_after_unused_flight(Bool, NodeValuesSubmitData, String) -> Bool
+
+pub fn client_values_submit_dispatch_original(NodeValuesSubmitData, String) -> NodeValuesSubmitData
+
+pub fn client_values_submit_observed(String, String) -> String?
 
 pub fn duckdb_dispatch(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_host_dispatch.PreparedTaskDispatch) -> @actql/actql/connectors/duckdb/driver.StrategyComputeHostConfiguration raise NodeHostFailure
 
@@ -5428,6 +5454,8 @@ pub(all) enum ClientSourcePreparationIssue {
   ArrayProfile(@source_frontend.ArrayProfileIssue)
 }
 
+type InstalledDuckDBDispatchValue
+
 pub enum JsCapturedRunPreparationLimits {
   LimitsUnavailable
   LimitsAvailable(FixedArray[Int32])
@@ -5466,6 +5494,12 @@ pub type JsEffectSettlementPorts
 #external
 pub type JsEffectSettlementValue
 
+#external
+pub type JsEffectTargetDecision
+
+#external
+pub type JsEffectTargetMember
+
 type JsInstalledSourceResponse
 
 type JsInstalledSourceResponses
@@ -5475,7 +5509,21 @@ type NativeJsonValue
 #external
 pub type NodeCredentialHttpOutcome
 
+type NodeInspectProjection
+
 type NodeOwnerObservationControl
+
+#external
+pub type NodeRequestLookupReply
+
+#external
+pub type NodeRequestLookupRow
+
+#external
+pub type NodeSubmissionLookupData
+
+#external
+pub type NodeValuesSubmitData
 
 #external
 pub type SalesforceDiscoveryDecision

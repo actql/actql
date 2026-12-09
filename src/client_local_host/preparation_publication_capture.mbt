@@ -190,7 +190,7 @@ fn[D, S, M] prepare_program_capture_observing(
   }
   let array_retained = value.retained_quote + arrays
   match
-    reserve_program_publication_phase(
+    reserve_program_publication_growth(
       value.holder,
       prepared,
       array_retained,

@@ -1,6 +1,7 @@
 supported_targets = "+js+wasm+native"
 
 import {
+  "actql/actql/connectors/mock/model" @mock_model,
   "actql/actql/bounded_execution" @bounded,
   "actql/actql/capacity_arithmetic" @journal_capacity,
   "actql/actql/check_environment" @environment,
@@ -18,7 +19,6 @@ import {
   "actql/actql/value_contract" @contract,
   "actql/actql/source_value" @source,
   "actql/actql/decode_core" @decode,
-  "actql/actql/decode_scalar" @scalar,
   "actql/actql/decode_shape" @shape,
   "moonbitlang/core/encoding/utf8",
   "actql/actql/sha256" @sha,

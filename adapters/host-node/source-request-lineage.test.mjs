@@ -6,6 +6,9 @@ import {installNodeClientSubmission} from './client-submission.mjs';
 import {sourcePreparationPort} from '../../packages/sdk/internal/private-source-preparation.mjs';
 import {submissionEpoch, originalSubmission} from '../../packages/sdk/submission-fixture.mjs';
 
+const common = await import(process.env.ACTQL_TEST_COMMON_RUNTIME ?? new URL(
+  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url));
+
 const cid = digit => `sha256:${digit.repeat(64)}`;
 const profile = {version: 'actql-client-host/0.1', mode: 'local', owner: 'local',
   durability: 'volatile', scopeRef: 'source-lineage', capabilities: ['aql-document'], submissionEpoch,
@@ -32,7 +35,7 @@ async function fixture(t, inspect, deferredIngress = false) {
       writes++; throw interrupted;
     }};
   const service = installNodeClientSubmission({journal,
-    moon: {clientSubmittedIntent: () => ({}), clientSubmittedIntentCid: () => cid('d')},
+    moon: {...common, clientSubmittedIntent: () => ({}), clientSubmittedIntentCid: () => cid('d')},
     authorizedScope: () => ({authorityScopeCid: cid('a'), namespaceId: 'original'}),
     async prepareSubmit(request) {
       preparations++;
@@ -135,7 +138,7 @@ test('read-only submission lookup keeps the original live Host ingress lineage',
     },
     lookupSubmittedIntent() {calls.lookup++; return undefined;}};
   const service = installNodeClientSubmission({journal,
-    moon: {clientSubmittedIntent() {assert.fail('NoCompiler');}},
+    moon: {...common, clientSubmittedIntent() {assert.fail('NoCompiler');}},
     authorizedScope: () => ({authorityScopeCid: 'sha256:' + 'a'.repeat(64), namespaceId: 'lookup-lineage'}),
     prepareSubmit() {assert.fail('NoPreparation');}, submit() {assert.fail('NoDispatch');},
     lookupRequest() {assert.fail('NoRunLookup');}, bindOwnedRequest,

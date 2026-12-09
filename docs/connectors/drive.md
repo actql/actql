@@ -1,5 +1,7 @@
 # Google Drive
 
+[○ Planned](../reference/status.md#status-by-environment).
+
 The Google Drive Connector lists files and folders in a Drive, reads their
 content and comments, uploads and replaces files, renames and moves them,
 trashes them, and copies and shares them. A Program uses it to find
@@ -74,6 +76,8 @@ identifies each operation in the Preview and the status.
 
 ## Setup
 
+○ This configuration describes the planned installation.
+
 ```json
 "drive": {
   "connector": "drive",
@@ -102,6 +106,8 @@ grant; the same connection fields apply otherwise.
 | Aggregation, `JOIN` | Never; they run on the Host. |
 
 ## Preview and reconciliation
+
+○ This section describes the planned write lifecycle.
 
 **Preview.** Updates and deletes are `full_diff`: the Connector reads the
 file's current metadata (name, parents, description, trashed state) and

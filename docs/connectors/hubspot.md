@@ -1,10 +1,12 @@
 # HubSpot
 
-The HubSpot Connector reads CRM objects, their associations and engagements
-from a HubSpot account, writes records back, links records to each other and
-enrols them in workflows. Use it to score companies and deals with data from
-elsewhere, keep CRM properties current, and hand records to HubSpot's own
-automation.
+The installed Source reads declared CRM objects. The installed Effect updates
+mapped rows by record ID. Features marked ○ are
+[planned](../reference/status.md#status-by-environment).
+
+Use the HubSpot Connector to score companies and deals using data from other
+systems and keep CRM properties current. ○ Dedicated association and
+engagement reads, record links, and workflow enrolment are planned.
 
 ## Sources
 
@@ -14,12 +16,12 @@ their name. Columns are the object's properties, discovered from the account's
 schema, so a property added in HubSpot becomes a column without any change to
 the Connector. The key of every object is `id`.
 
-- `hubspot.associations` — one row per association between two records:
+- ○ `hubspot.associations` — one row per association between two records:
   `from_object`, `from_id`, `to_object`, `to_id`, `type`. A deal's company or
   a ticket's contact is a row here, so a join between two HubSpot objects is
   an ordinary `JOIN` through it. Each object also carries its primary
   associations as id columns (`company_id` on a deal) for the common case.
-- `hubspot.engagements` — notes, calls, emails, meetings and tasks:
+- ○ `hubspot.engagements` — notes, calls, emails, meetings and tasks:
   `id`, `type`, `timestamp`, `owner_id`, `body`, and the ids of the records
   they are associated with.
 
@@ -46,13 +48,13 @@ otherwise.
 
 Record Effects write by key:
 
-- **insert** — `EFFECT INSERT hubspot.companies (name, domain, …) VALUES (…)`.
+- ○ **insert** — `EFFECT INSERT hubspot.companies (name, domain, …) VALUES (…)`.
 - **update** — `EFFECT UPDATE hubspot.companies ID id SET (…)`.
-- **upsert** — `EFFECT UPSERT hubspot.contacts ID email SET (…)`, where the
+- ○ **upsert** — `EFFECT UPSERT hubspot.contacts ID email SET (…)`, where the
   key is a property HubSpot treats as unique (`email` on contacts, `domain`
   on companies, or a custom property marked unique); HubSpot matches on it as
   the `idProperty` and creates the record when none matches.
-- **delete** — `EFFECT DELETE hubspot.companies ID id` (HubSpot archives the
+- ○ **delete** — `EFFECT DELETE hubspot.companies ID id` (HubSpot archives the
   record; it stays recoverable in the recycle bin).
 
 The key named by `ID` must identify exactly one record. `id` always does; a
@@ -63,7 +65,7 @@ source rows carry two different values for the same key is refused at
 
 Operations:
 
-- **associate** — `EFFECT COMMAND hubspot.associate TARGET deal_id ID key INPUT (to_object = 'companies', to_id = company_id, type = 'deal_to_company')`
+- ○ **associate** — `EFFECT COMMAND hubspot.associate TARGET deal_id ID key INPUT (to_object = 'companies', to_id = company_id, type = 'deal_to_company')`
   links two records with a labelled association.
 - **enroll** — `EFFECT COMMAND hubspot.enroll TARGET contact_id ID key INPUT (workflow = @workflow_id)`
   enrols a contact in a workflow.

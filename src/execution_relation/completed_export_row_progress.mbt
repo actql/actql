@@ -21,9 +21,7 @@ priv enum CompletedExportRowPhase {
 priv struct CompletedExportRowProgress {
   workspace : RowWorkspace
   mut column : Int32
-  mut wire_bound : Int32
   mut full_wire_bound : Int32
-  mut wire_fits_batch : Bool
   mut phase : CompletedExportRowPhase
   mut closed : Bool
 }
@@ -233,11 +231,9 @@ fn advance_completed_export_row_frame(
             let column = cursor.column
             // Reuse this actual cell's existing wire measurement. Six bytes
             // per UTF-16 key unit bounds escaping without walking it again;
-            // quotes, colon and a separator add four. Saturate at the SAME
-            // batch ceiling instead of overflowing or admitting a larger row.
-            // A sound measured row/frame construction bound is independent
-            // of the earlier-drain hint, which may stop growing at its ceiling.
-            // Int saturation is safe because no physical frame can exceed it.
+            // quotes, colon and a separator add four. Use the same bound
+            // for the construction quote and for draining before a row.
+            // Saturation is safe since no physical frame can exceed Int32.
             cursor.full_wire_bound = Int64::min(
               2147483647L,
               cursor.full_wire_bound.to_int64() +
@@ -245,15 +241,6 @@ fn advance_completed_export_row_frame(
               4L +
               6L * stream.order.columns[column].0.length().to_int64(),
             ).to_int()
-            if stream.batch_mode == 2 && cursor.wire_fits_batch {
-              let room = stream.max_batch_bytes - cursor.wire_bound
-              let units = stream.order.columns[column].0.length()
-              if room < 4 || bytes > room - 4 || units > (room - 4 - bytes) / 6 {
-                cursor.wire_fits_batch = false
-              } else {
-                cursor.wire_bound += bytes + 4 + 6 * units
-              }
-            }
             if bytes > 2147483647 - stream.column_bytes[column] ||
               nodes > 2147483647 - stream.column_nodes[column] {
               return Err(Admission(CaptureLimit))
@@ -523,6 +510,52 @@ pub fn advance_completed_output_export(
 }
 
 ///|
+/// Commit an untouched export to the physical identity pass. Both payload
+/// receipts still use the canonical writer and the same per-row byte ceiling.
+pub fn start_completed_output_hash_only(
+  stream : CompletedOutputExport,
+) -> Result[Unit, CompletedExportIssue] {
+  guard stream.batch_mode == 0 && !stream.reading && stream.source is Some(_) else {
+    return Err(Closed)
+  }
+  try {
+    @encode.keep_buffered_hash_only(stream.writer)
+    Ok(())
+  } catch {
+    issue => Err(Wire(Encoding(issue)))
+  }
+}
+
+///|
+/// Observe bytes already admitted by the original payload writer.
+pub fn completed_output_export_emitted_bytes(
+  stream : CompletedOutputExport,
+) -> Int32 {
+  @encode.observed_writer_usage(stream.writer).0
+}
+
+///|
+/// Batch complete rows under the original per-row and transport wire ceiling.
+/// The save owner may stop at a row observation boundary before draining.
+pub fn advance_completed_output_export_whole_rows(
+  stream : CompletedOutputExport,
+  quantum : Int32,
+  max_workspace_slots : Int32,
+  max_rows : Int32,
+) -> Result[(CompletedOutputExportAdvance, Int32), CompletedExportIssue] {
+  let start_row = stream.row
+  advance_completed_output_export_with_row_start(
+    stream,
+    quantum,
+    max_workspace_slots,
+    true,
+    None,
+    None,
+    whole_rows=Some(max_rows),
+  ).map(progress => (progress, stream.row - start_row))
+}
+
+///|
 /// Advance the same stepped row writer with the original live traversal and
 /// measured emission funded before their first allocation. This consumer
 /// retains the canonical export and does not decode the emitted row again.
@@ -567,6 +600,7 @@ fn advance_completed_output_export_with_row_start(
   batch : Bool,
   before_batch_growth : ((Int32) -> Result[Bool, CompletedExportIssue])?,
   before_row_start : (() -> Result[Bool, CompletedExportIssue])?,
+  whole_rows~ : Int32? = None,
 ) -> Result[CompletedOutputExportAdvance, CompletedExportIssue] {
   if stream.reading {
     return Err(Closed)
@@ -575,9 +609,12 @@ fn advance_completed_output_export_with_row_start(
   if quantum <= 0 {
     return Err(Closed)
   }
-  if max_workspace_slots < 0 {
+  let row_count = IndexedRows::row_count(stream.rows)
+  let row_limit = whole_rows.unwrap_or(2147483647)
+  if max_workspace_slots < 0 || row_limit < 1 {
     return Err(Admission(InvalidCaptureLimits))
   }
+  let stop_row = stream.row + Int32::min(row_count - stream.row, row_limit)
   stream.reading = true
   let result = (fn() -> Result[
     CompletedOutputExportAdvance,
@@ -590,12 +627,12 @@ fn advance_completed_output_export_with_row_start(
     if stream.source is None {
       return Err(Closed)
     }
-    let mode = if batch { 2 } else { 1 }
+    let mode = if !batch { 1 } else if whole_rows is Some(_) { 3 } else { 2 }
     if stream.batch_mode != 0 && stream.batch_mode != mode {
       return Err(Closed)
     }
     stream.batch_mode = mode
-    if stream.row == IndexedRows::row_count(stream.rows) {
+    if stream.row == row_count {
       return Ok({ batch: None, complete: true, steps: 0, })
     }
     for step in 0..<quantum {
@@ -626,19 +663,29 @@ fn advance_completed_output_export_with_row_start(
             return Err(Admission(CaptureLimit))
           }
         }
-        let workspace = row_workspace(max_workspace_slots)
-        if !reserve_slots(workspace, 1) {
+        let cursor = match stream.spare_row {
+          Some(cursor) if cursor.workspace.limit == max_workspace_slots => {
+            cursor.workspace.peak = 0
+            cursor.column = 0
+            cursor.full_wire_bound = 3
+            cursor.phase = Begin
+            cursor.closed = false
+            cursor
+          }
+          _ =>
+            {
+              workspace: row_workspace(max_workspace_slots),
+              column: 0,
+              full_wire_bound: 3,
+              phase: Begin,
+              closed: false,
+            }
+        }
+        stream.spare_row = None
+        if !reserve_slots(cursor.workspace, 1) {
           return Err(Admission(CaptureLimit))
         }
-        stream.pending_row = Some({
-          workspace,
-          column: 0,
-          wire_bound: 3,
-          full_wire_bound: 3,
-          wire_fits_batch: stream.max_batch_bytes >= 3,
-          phase: Begin,
-          closed: false,
-        })
+        stream.pending_row = Some(cursor)
       }
       let cursor = stream.pending_row.unwrap()
       if max_workspace_slots != cursor.workspace.limit {
@@ -648,10 +695,7 @@ fn advance_completed_output_export_with_row_start(
         let pending = @encode.observed_writer_usage(stream.writer).0 -
           stream.drained_bytes
         if pending > 0 &&
-          (
-            !cursor.wire_fits_batch ||
-            cursor.wire_bound > stream.max_batch_bytes - pending
-          ) {
+          cursor.full_wire_bound > stream.max_batch_bytes - pending {
           let part = @encode.drain_hash_output(stream.writer) catch {
             issue => return Err(Wire(Encoding(issue)))
           }
@@ -690,7 +734,9 @@ fn advance_completed_output_export_with_row_start(
           return Err(Admission(CaptureLimit))
         }
       }
-      if batch && cursor.full_wire_bound > stream.max_batch_bytes {
+      if batch &&
+        whole_rows is None &&
+        cursor.full_wire_bound > stream.max_batch_bytes {
         let pending = @encode.observed_writer_usage(stream.writer).0 -
           stream.drained_bytes
         // Physical fragments keep the SAME bounded writer whether its caller
@@ -722,15 +768,23 @@ fn advance_completed_output_export_with_row_start(
         close_completed_export_row(cursor)
         stream.pending_row = None
         stream.row += 1
+        if batch && stream.row < row_count {
+          // Only completed scratch is retained. Later rows still reserve the
+          // original slots and measure using their own current value.
+          stream.spare_row = Some(cursor)
+        }
         let bytes = @encode.observed_writer_usage(stream.writer).0
         if !batch ||
-          stream.row == IndexedRows::row_count(stream.rows) ||
+          stream.row == row_count ||
           bytes - stream.drained_bytes == stream.max_batch_bytes {
           let part = @encode.drain_hash_output(stream.writer) catch {
             issue => return Err(Wire(Encoding(issue)))
           }
           stream.drained_bytes = bytes
           return Ok({ batch: Some(part), complete: false, steps: step + 1, })
+        }
+        if stream.row == stop_row {
+          return Ok({ batch: None, complete: false, steps: step + 1, })
         }
       }
     }

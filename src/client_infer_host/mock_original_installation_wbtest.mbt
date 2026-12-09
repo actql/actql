@@ -65,7 +65,7 @@ fn original_mock_fixture(
     None,
     @publication_host.client_standard_program_preparation_limits(),
   ).unwrap()
-  let answers = @model.read_model_mock_answer_document(
+  let answers = @mock_model.read_model_mock_answer_document(
     declaration,
     (
       #|{"task":"model-task:mock.v1","answers":{"default":{"reason":null,"risk":"high"},"by_key":{"a":{"reason":null,"risk":"low"}}}}

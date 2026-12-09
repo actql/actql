@@ -1,0 +1,43 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/arrow_ipc"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn append_bits64(Array[Byte], UInt64) -> Unit
+
+pub fn append_i32(Array[Byte], Int32) -> Unit
+
+pub fn batch_message(Int32, ArrayView[Int32], ArrayView[Buffer], Int64) -> Bytes
+
+pub fn end_message() -> Bytes
+
+pub fn schema_message(ArrayView[Field]) -> Bytes
+
+// Errors
+
+// Types and methods
+pub(all) struct Buffer {
+  offset : Int64
+  length : Int64
+}
+
+pub(all) struct Field {
+  name : Bytes
+  nullable : Bool
+  kind : FieldType
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FieldType {
+  Boolean
+  Signed64
+  Float64
+  Utf8
+}
+
+// Type aliases
+
+// Traits
