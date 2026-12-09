@@ -1604,6 +1604,8 @@ pub fn client_model_handed_off_preparation_capacity_available(ClientModelReadPre
 
 pub fn client_model_handed_off_read_capacity_available(ClientModelReadScope, ClientModelReadConsumer, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, Int64, Int64) -> Bool
 
+pub fn client_model_http_environment_configuration_matches(@run_publication.RunEvidenceValue, String, String, String, String, String, String) -> Bool
+
 pub fn client_model_input_materialization_matches(ClientModelReadPreparation, ClientModelReadConsumer, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientInferCallScope, @execution_relation.PreparedInferRows, @execution_relation.CompletedOutput) -> Bool
 
 pub fn client_model_original_credential_reference(@run_publication.RunEvidenceValue, String, String) -> String?

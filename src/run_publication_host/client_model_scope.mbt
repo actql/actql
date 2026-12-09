@@ -200,8 +200,54 @@ fn original_client_model_provider_configuration(
 }
 
 ///|
-/// Read a credential reference only from the exact provider configuration
-/// retained by its original binding. The installed Host selects its secret.
+/// Validate the name of a Model HTTP installation's environment reference.
+/// The reference is configuration data. Its value is read at the physical port.
+fn valid_model_http_credential_environment(name : String) -> Bool {
+  if name.is_empty() || name.length() > 256 {
+    return false
+  }
+  for index, c in name {
+    if !((c >= 'A' && c <= 'Z') ||
+      c == '_' ||
+      (index > 0 && c >= '0' && c <= '9')) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Validate the fixed route and credential name against a single inspection of
+/// the exact configuration whose CID was retained by the Provider binding.
+pub fn client_model_http_environment_configuration_matches(
+  binding : @publication.RunEvidenceValue,
+  configuration_wire : String,
+  provider_id : String,
+  selector : String,
+  model_id : String,
+  endpoint : String,
+  credential_environment : String,
+) -> Bool {
+  guard valid_model_http_credential_environment(credential_environment) &&
+    original_client_model_provider_configuration(
+      binding, provider_id, configuration_wire,
+    )
+    is Some(configuration) &&
+    @canonical.object_field(configuration, "credential_ref") is None &&
+    client_model_configuration_string_matches(
+      configuration, "credential_reference", credential_environment,
+    ) else {
+    return false
+  }
+  client_model_configuration_route_matches(
+    configuration, provider_id, selector, model_id, "portable-http", "chat-completions",
+    endpoint,
+  )
+}
+
+///|
+/// Borrow a private-file reference from the same bound configuration reader
+/// used for environment credentials. Native retains its own private file.
 pub fn client_model_original_credential_reference(
   binding : @publication.RunEvidenceValue,
   provider_id : String,
@@ -211,9 +257,11 @@ pub fn client_model_original_credential_reference(
       binding, provider_id, configuration_wire,
     )
     is Some(configuration) &&
+    @canonical.object_field(configuration, "credential_reference") is None &&
     @canonical.object_field(configuration, "credential_ref")
     is Some(@canonical.String(reference)) &&
-    !reference.is_empty() else {
+    reference.has_prefix("file:") &&
+    reference.length() > "file:".length() else {
     return None
   }
   Some(reference)

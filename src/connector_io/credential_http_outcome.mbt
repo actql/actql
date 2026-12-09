@@ -24,6 +24,11 @@ pub fn credential_http_is_redirect(status : Int32) -> Bool {
 }
 
 ///|
+pub fn http_status_succeeded(status : Int32) -> Bool {
+  200 <= status && status < 300
+}
+
+///|
 pub fn classify_credential_http_outcome(
   verb : Method,
   evidence : CredentialHttpEvidence,
@@ -31,7 +36,7 @@ pub fn classify_credential_http_outcome(
   match (verb, evidence) {
     (_, DefinitelyNotSent) => Unsent
     (_, PossiblySent) => Unknown(None)
-    (_, Received(status)) if 200 <= status && status < 300 => Succeeded(status)
+    (_, Received(status)) if http_status_succeeded(status) => Succeeded(status)
     (Get, Received(status)) => Failed(status)
     (_, Received(status)) if credential_http_is_redirect(status) =>
       Unknown(Some(status))

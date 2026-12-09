@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {generateKeyPairSync} from 'node:crypto';
-import {clientNodeOwnerObservationControl} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import * as runtime from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {checked} from '../host-common/runtime-result.mjs';
+import {installClientEffectObservations} from './client-effect-observations.mjs';
 import {createClientOwnerCursorCodec} from './client-owner-cursor.mjs';
+const {clientNodeOwnerObservationControl} = runtime;
 const cid = digit => `sha256:${digit.repeat(64)}`;
 const ref = {namespaceId:'ns', authorityScopeCid:cid('a'), runDefinitionCid:cid('b')};
 const effectOwner = {kind:'effect', scopeCid:cid('c'), streamCid:cid('d')};
@@ -47,6 +52,49 @@ test('Effect Owner state projection rejects an entry without state as a host fai
   const control = clientNodeOwnerObservationControl();
   assert.throws(() => checked(control.effectState('{"revision":1}')),
     {code:'MoonBitHostFailure', cause:'InvalidClientEffectOwnerObservationState'});
+});
+
+test('Effect observations disclose neither an absent Store nor the details of a failed Ledger read', async t => {
+  const {installClientOwnerObservations} = await import('./client-owner-observations.mjs');
+  const root = await mkdtemp(join(tmpdir(), 'actql-effect-observation-inventory-'));
+  let scopeReads = 0, original, allowed = true;
+  const moon = {...runtime,
+    clientRequestAuthorityScopeCid() {scopeReads++; return ref.authorityScopeCid;},
+    clientRequestCallerId() {return 'owner-inventory-request';},
+  };
+  const control = clientNodeOwnerObservationControl();
+  const authorize = () => allowed;
+  const effect = installClientEffectObservations({moon, root, projection:control, authorize});
+  t.after(async () => {
+    try {await effect.close();}
+    finally {await rm(root, {recursive:true, force:true});}
+  });
+  const observe = installClientOwnerObservations({control, codec, authorizeRun:authorize,
+    sourcesFor: request => effect.sources(original, request), maxEntries:8, maxWireBytes:8192});
+  const read = () => observe({ref, maxWireBytes:8192, cursors:[{owner:effectOwner, value:'unadmitted'}]});
+  const unavailable = [{kind:'unavailable', owner:'effect', problem:{kind:'acquisition_failed'}}];
+
+  const missingOriginal = await read();
+  assert.deepEqual(missingOriginal.owners, unavailable);
+  assert.equal(scopeReads, 0);
+  original = {requestIdentity:{}};
+  const missingStore = await read();
+  assert.deepEqual(missingStore.owners, []);
+  assert.deepEqual(missingStore.unmatchedCursors, [{index:0,kind:'unavailable'}]);
+  assert.equal(scopeReads, 0);
+
+  const privateDetail = 'BROKEN_LEDGER_PHYSICAL_DETAIL';
+  await writeFile(join(root, 'effect-ledger.sqlite3'), privateDetail);
+  const failedRead = await read();
+  assert.deepEqual(failedRead.owners, unavailable);
+  assert.deepEqual(failedRead.unmatchedCursors, missingStore.unmatchedCursors);
+  assert.deepEqual(failedRead.revisionVector, []);
+  assert(!JSON.stringify(failedRead).includes(privateDetail));
+  assert(scopeReads > 0);
+  const previousScopeReads = scopeReads;
+  allowed = false;
+  await assert.rejects(read(), {code:'RunObservationAccessDenied'});
+  assert.equal(scopeReads, previousScopeReads);
 });
 
 test('mixed formal and current-only Owners report independent non-atomic observations', async () => {
