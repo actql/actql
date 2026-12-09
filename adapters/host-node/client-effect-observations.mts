@@ -4,6 +4,7 @@ import {existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {openEffectLedger} from './effect-ledger.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
+import {checked} from '../host-common/runtime-result.mjs';
 import type {effectApplicationControl} from '../host-common/effect-application-control.mjs';
 import type {WireOwnerRef} from '@actql/client-wire';
 import type {OwnerObservationControl, OwnerObservationRequest, OwnerObservationSource} from './client-owner-observations.mjs';
@@ -71,7 +72,8 @@ export function installClientEffectObservations({moon,root,projection,authorize,
         readSnapshot:()=>withLedger(identity,ledger=>{
           const current=ledger.current(owner.streamCid);
           if (current === undefined)throw new Error('EffectObservationHistoryUnrecoverable');
-          return {revision:current.revision,value:JSON.parse(projection.effectState(current.entryJson))};
+          const wire = checked(projection.effectState(current.entryJson)) as string;
+          return {revision:current.revision,value:JSON.parse(wire)};
         }),
         readPage:options=>withLedger(identity,ledger=>ledger.historyPage(owner.streamCid,options))}))
         .concat(unavailable === null ? [] : [problem(unavailable)]);

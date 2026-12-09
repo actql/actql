@@ -487,8 +487,12 @@ pub fn client_effect_owner_observation_sources(
 }
 
 ///|
-pub fn client_effect_owner_observation_state(entry_wire : String) -> String {
+pub fn client_effect_owner_observation_state(
+  entry_wire : String,
+) -> Result[String, String] {
   let entry = owner_observation_json(entry_wire)
-  guard owner_observation_get(entry, "state") is Some(state) else { return "" }
-  ({ "state": state } : Json).stringify()
+  guard owner_observation_get(entry, "state") is Some(state) else {
+    return Err("InvalidClientEffectOwnerObservationState")
+  }
+  Ok(({ "state": state } : Json).stringify())
 }

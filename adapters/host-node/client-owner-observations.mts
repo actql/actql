@@ -53,7 +53,7 @@ export type OwnerObservationControl = Readonly<{
   cursorExpiry(wire: string, domain: string, namespaceId: string, authorityScopeCid: string,
     runDefinitionCid: string, ownerKey: string): number;
   effectSources(scopeCid: string, outcome: string, locators: readonly string[], hasMore: boolean): string;
-  effectState(entryWire: string): string;
+  effectState(entryWire: string): unknown;
 }>;
 type InstallOptions = Readonly<{
   control: OwnerObservationControl;

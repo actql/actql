@@ -26,7 +26,7 @@ extern "js" fn node_owner_observation_control(
   snapshot_cid : (String) -> String,
   cursor_expiry : (String, String, String, String, String, String) -> Double,
   effect_sources : (String, String, FixedArray[String], Bool) -> String,
-  effect_state : (String) -> String,
+  effect_state : (String) -> Result[String, String],
 ) -> NodeOwnerObservationControl =
   #|(sourcesValid, positionValid, ownerKey, matchCursor, historyProblem, history, disclose, limits, snapshotProblem, acquisitionBytes, slotBytes, fit, snapshotCid, cursorExpiry, effectSources, effectState) =>
   #|  ({sourcesValid, positionValid, ownerKey, matchCursor, historyProblem, history, disclose, limits, snapshotProblem, acquisitionBytes, slotBytes, fit, snapshotCid, cursorExpiry, effectSources, effectState})

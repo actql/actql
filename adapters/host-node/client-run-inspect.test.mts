@@ -10,6 +10,7 @@ import {createClientHttpHandler} from './client-http.mjs';
 import {fundedClientPreparation} from './funded-client-preparation.fixture.mjs';
 import {installClientRunInspect} from './client-run-inspect.mjs';
 import {clientNodeInspectProjection} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {checked} from '../host-common/runtime-result.mjs';
 import {prepareClientHostRequest} from '../../packages/client-wire/index.mjs';
 import {cid, ref, legacyState, paused as fixturePaused} from '../../scripts/fixtures/interactive-run-control-vectors.mjs';
 
@@ -155,13 +156,23 @@ test('Common Inspect limits and Park projection preserve the wire boundaries', (
   }
   const pausedAt = '2026-10-11T00:05:00.000Z', expiresAt = '2026-10-11T00:10:00.000Z';
   const entry = {runRef: ref, revision: 17, logicalMapCid: null, resumeAvailable: false};
-  assert.deepEqual(JSON.parse(projection.parkWire(JSON.stringify(entry), pausedAt, expiresAt)), {
+  assert.deepEqual(JSON.parse(checked(projection.parkWire(JSON.stringify(entry), pausedAt, expiresAt)) as string), {
     kind: 'entry', run_ref: ref, revision: 17, logical_map_cid: null,
     paused_at: pausedAt, expires_at: expiresAt, resume_available: false,
   });
-  const step = JSON.parse(projection.parkWire(JSON.stringify({...entry, controlRevision: 2}), pausedAt, expiresAt));
+  const step = JSON.parse(checked(projection.parkWire(
+    JSON.stringify({...entry, controlRevision: 2}), pausedAt, expiresAt)) as string);
   assert.equal(step.kind, 'logical_step');
   assert.equal(step.next_step_id, null);
+});
+
+test('Common Inspect rejects invalid Park JSON and non-object Park values as host failures', () => {
+  const projection = clientNodeInspectProjection();
+  for (const wire of ['{', '[]']) {
+    assert.throws(() => checked(projection.parkWire(
+      wire, '2026-10-11T00:05:00.000Z', '2026-10-11T00:10:00.000Z')),
+    {code: 'MoonBitHostFailure', cause: 'InvalidClientInspectPark'});
+  }
 });
 
 test('Run Inspect sends funded scalars to Common and rechecks the same original park before delivery', async () => {

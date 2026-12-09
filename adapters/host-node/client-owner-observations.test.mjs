@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {generateKeyPairSync} from 'node:crypto';
 import {clientNodeOwnerObservationControl} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {checked} from '../host-common/runtime-result.mjs';
 import {createClientOwnerCursorCodec} from './client-owner-cursor.mjs';
 const cid = digit => `sha256:${digit.repeat(64)}`;
 const ref = {namespaceId:'ns', authorityScopeCid:cid('a'), runDefinitionCid:cid('b')};
@@ -39,7 +40,13 @@ test('Effect Owner projection preserves locator order and reports incomplete inv
   assert.deepEqual(JSON.parse(control.effectSources(scope, 'history_unrecoverable', [], false)), {
     owners:[], problem:'history_unrecoverable',
   });
-  assert.deepEqual(JSON.parse(control.effectState('{"state":"unknown","secret":"not disclosed"}')), {state:'unknown'});
+  assert.deepEqual(JSON.parse(checked(control.effectState('{"state":"unknown","secret":"not disclosed"}'))), {state:'unknown'});
+});
+
+test('Effect Owner state projection rejects an entry without state as a host failure', () => {
+  const control = clientNodeOwnerObservationControl();
+  assert.throws(() => checked(control.effectState('{"revision":1}')),
+    {code:'MoonBitHostFailure', cause:'InvalidClientEffectOwnerObservationState'});
 });
 
 test('mixed formal and current-only Owners report independent non-atomic observations', async () => {
