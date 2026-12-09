@@ -416,8 +416,7 @@ fn adopt_invalid_saved_model_answer(
       ) &&
       model_chat_response_original(raw, call) &&
       raw.transport_eof &&
-      raw.status >= 200 &&
-      raw.status < 300 => {
+      @io.http_status_succeeded(raw.status) => {
       guard cursor.observation is Some(observation) &&
         state.physical_plans.get(state.progress.slot) is Some(plan) &&
         plan.response_profile is Some(profile) else {

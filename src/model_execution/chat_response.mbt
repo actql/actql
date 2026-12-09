@@ -82,7 +82,7 @@ fn advance_chat_model_response(
     physical_equal(original, raw) else {
     return @bounded.Failed(RequestIdentity, 1, 1)
   }
-  let provider_refused = raw.status < 200 || raw.status >= 300
+  let provider_refused = !@io.http_status_succeeded(raw.status)
   // Keep quantities already read from the admitted original even when a
   // later stop or child work failure prevents shape or answer completion.
   if chat.facts is Some(facts) {
