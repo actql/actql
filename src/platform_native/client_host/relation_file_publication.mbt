@@ -502,7 +502,12 @@ pub fn NativeClientRelationFileWork::prepare_local_publication(
     return Err(SourceBindingMismatch)
   }
   if self.publication is None {
-    match @local.reserve_program_publication(owner, self.prepared) {
+    match
+      @local.reserve_program_publication(
+        owner,
+        self.prepared,
+        sealed_replay=service.uses_sealed_result_replay(),
+      ) {
       Err(issue) => return Err(Work(Preparation(issue)))
       Ok(value) => self.publication = Some(value)
     }

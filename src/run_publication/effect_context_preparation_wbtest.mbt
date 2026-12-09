@@ -1,7 +1,7 @@
 ///|
 fn context_test_body() -> String {
   let body =
-    #|{"authoring_context":{"k":7},"effect_dependency_inventory":[],"effect_plan_logical_cids":{},"effect_plans":{},"effect_source_artifacts":{},"effect_source_holding_cids":{},"effect_source_local_inventory":{},"effects":{},"model_invocation_evidence":[],"model_invocation_evidence_cids":[],"pending_source_state_advances":[],"result_artifacts":{},"result_fields":{},"result_values":{},"version":"actql-run-effect-context/0.1"}
+    #|{"authoring_context":{"k":7},"effect_dependency_inventory":[],"effect_plan_logical_cids":{},"effect_plans":{},"effect_source_artifacts":{},"effect_source_holding_cids":{},"effect_source_local_inventory":{},"effects":{},"model_invocation_evidence":[],"model_invocation_evidence_cids":[],"pending_source_state_advances":[],"result_artifacts":{},"result_fields":{},"result_payloads":{},"version":"actql-run-effect-context/0.1"}
   body
 }
 
@@ -150,7 +150,10 @@ test "Effect context cancellation inside emitted Text keeps the original snapsho
   assert_true(preparation.finish() is Err(CaptureIssuanceEncoding))
   assert_eq(snapshots.length(), 1)
   assert_eq(snapshot.fields, ["s"])
-  assert_eq(@json.stringify_value(snapshot.rows, 10000, 1000, 16), wire)
+  assert_eq(
+    @json.stringify_value(snapshot.rows.unwrap(), 10000, 1000, 16),
+    wire,
+  )
 }
 
 ///|
@@ -352,4 +355,62 @@ test "Effect context streams the exact admitted dependency subtree with independ
   }
   assert_eq(inventory.wire, expected_inventory)
   assert_eq(body.wire, wire)
+}
+
+///|
+test "Sealed row replay preserves the original context bytes and identity" {
+  let row = "{\"s\":\"é😀\"}"
+  let snapshot = snapshot_admission_finish(
+    snapshot_admission_fixture("[" + row + "]", ["s"], 1),
+    1,
+  ).unwrap()
+  let pending = Ref(true)
+  let closed = Ref(false)
+  let replay = captured_result_replay(
+    () => {
+      if pending.val {
+        pending.val = false
+        Ok(ReplayRow(row))
+      } else {
+        Ok(ReplayComplete)
+      }
+    },
+    () => closed.val = true,
+  )
+  let replayed = { ..snapshot, rows: None, replay: Some(replay), }
+  let (actual, _) = context_test_finish(
+    context_test_start(snapshots=[replayed]),
+    1,
+  ).unwrap()
+  let (expected, _) = context_test_finish(
+    context_test_start(snapshots=[snapshot]),
+    1,
+  ).unwrap()
+  assert_eq(
+    @json.stringify_value(actual, 10000, 1000, 16),
+    @json.stringify_value(expected, 10000, 1000, 16),
+  )
+  assert_true(closed.val)
+}
+
+///|
+test "Inexact sealed row bytes stop capture and close the replay" {
+  let snapshot = snapshot_admission_finish(
+    snapshot_admission_fixture("[{\"s\":\"x\"}]", ["s"], 1),
+    1,
+  ).unwrap()
+  let closed = Ref(false)
+  let physical = "[{ \"s\":\"x\"}]"
+  let replay = captured_result_replay(() => Ok(ReplayRow("{ \"s\":\"x\"}")), () => {
+    closed.val = true
+  })
+  let replayed = { ..snapshot, rows: None, replay: Some(replay), }
+  ignore(
+    context_test_finish(context_test_start(snapshots=[replayed]), 1).unwrap(),
+  )
+  assert_true(closed.val)
+  assert_true(
+    admit_captured_result_payload(replayed, physical, 4096, 1024, 16)
+    is Err(CaptureIssuanceInvalidRows(_)),
+  )
 }

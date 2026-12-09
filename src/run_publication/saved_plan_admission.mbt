@@ -21,7 +21,7 @@ pub fn admit_saved_compiled_plan_value(
     max_depth,
   )
   match admitted {
-    Ok(value) if value.wire == wire => Ok(value)
+    Ok(value) if value.wire == Some(wire) => Ok(value)
     Ok(_) => Err(InvalidWire)
     Err(issue) => Err(issue)
   }

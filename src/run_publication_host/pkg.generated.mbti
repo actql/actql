@@ -3948,6 +3948,8 @@ pub fn[T] start_captured_managed_result_publication_export(@physical_strategy_ho
 
 pub fn[T] start_captured_managed_result_transformation(ClientResultTransformation, @physical_strategy_host.CapturedDAG, Int32, @execution_relation.ManagedCompletedOutput[T], @execution_relation.ManagedPublicationBridge[T], @execution_relation.CompletedOutput, PublicationOutputExportLimits, max_pins? : Int32) -> Result[CapturedClientResultTransformation, CapturedClientResultTransformationIssue]
 
+pub fn[T] start_captured_original_managed_result_publication_export(@physical_strategy_host.CapturedDAG, Int32, @execution_relation.ManagedCompletedOutput[T], @execution_relation.CompletedOutput, PublicationOutputExportLimits) -> Result[CapturedClientResultTransformation, CapturedClientResultTransformationIssue]
+
 pub fn start_captured_result_publication_export(@physical_strategy_host.CapturedDAG, Int32, PublicationOutputExportLimits, converted_output? : @execution_relation.CompletedOutput, max_pins? : Int32) -> Result[CapturedClientResultTransformation, CapturedClientResultTransformationIssue]
 
 pub fn start_client_composed_keyed_file_locator(ClientKeyedLookupInput, ClientKeyedRequest, Array[@execution_query.CapturedInputSource], Array[@execution_relation.SuppliedRelationRead?]) -> Result[ClientKeyedFileLocator, ClientKeyedRequestIssue]

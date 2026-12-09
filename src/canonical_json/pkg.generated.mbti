@@ -57,6 +57,8 @@ pub fn material_pending_frames(CanonicalMaterial) -> Int32
 
 pub fn material_progress(CanonicalMaterial) -> (Int32, Int32, Int32) raise @encode_core.EncodeFailure
 
+pub fn material_replay_canonical_object(CanonicalMaterial, String, @source_value.ParseLimits, Int32) -> Unit raise @encode_core.EncodeFailure
+
 pub fn material_text(CanonicalMaterial, String) -> Unit raise @encode_core.EncodeFailure
 
 pub fn material_value(CanonicalMaterial, CanonicalValue) -> Unit raise @encode_core.EncodeFailure
@@ -76,6 +78,8 @@ pub fn object_with_replaced_fields(CanonicalValue, Array[(String, CanonicalValue
 pub fn object_with_string_field(CanonicalValue, String, String) -> CanonicalValue?
 
 pub fn object_without_field(CanonicalValue, String) -> CanonicalValue?
+
+pub fn replayed_array(Int32, () -> CanonicalArrayReader) -> CanonicalValue
 
 pub fn representation_extent(CanonicalValue, Int32, Int32, Int32) -> CanonicalRepresentationExtent raise CanonicalFailure
 
@@ -101,6 +105,22 @@ pub(all) suberror CanonicalFailure {
 }
 
 // Types and methods
+pub(all) struct CanonicalArrayReader {
+  poll : () -> CanonicalArrayReplayStep raise @encode_core.EncodeFailure
+  close : () -> Unit
+}
+
+pub struct CanonicalArrayReplay {
+  count : Int32
+  open : () -> CanonicalArrayReader
+}
+
+pub(all) enum CanonicalArrayReplayStep {
+  ArrayReplayProgress
+  ArrayReplayItem(CanonicalValue)
+  ArrayReplayEnd
+}
+
 type CanonicalEmit
 
 type CanonicalMaterial
@@ -123,6 +143,7 @@ pub enum CanonicalValue {
   Number(Double)
   String(String)
   Array(FrozenArray[CanonicalValue])
+  ReplayedArray(CanonicalArrayReplay)
   Object(FrozenArray[(String, CanonicalValue)])
 }
 
