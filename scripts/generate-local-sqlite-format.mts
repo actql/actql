@@ -17,7 +17,16 @@ type LocalFormat = {
   readonly maximumRevision: string;
   readonly ordinaryReservationLimit: number;
   readonly storeLocation: Readonly<{stateDirectory: string; journalDatabaseFile: string}>;
-  readonly combinedStore: Readonly<{applicationId: number; resultRecordNamespace: string; pendingContentIndex: CatalogEntry}>;
+  readonly combinedStore: Readonly<{
+    applicationId: number;
+    resultRecordNamespace: string;
+    effectRunExplanationRetirement: CatalogEntry;
+    pendingContentIndex: CatalogEntry;
+    observation: Readonly<{version: string; catalog: readonly CatalogEntry[]}>;
+    physicalObjectRecovery: Readonly<{pragma: 'user_version'; sealed: 0; unsealed: 1;
+      owner: 'node-keyed-raw'; nativeOpen: 'preserve'}>;
+    physicalObjectTables: Readonly<Record<'physical_objects' | 'physical_object_preparations' | 'physical_object_usage', string>>;
+  }>;
   readonly publicationStore: Readonly<{
     applicationId: number;
     resultsDirectory: string;
@@ -32,6 +41,7 @@ type LocalFormat = {
     release: 'after-all-opened-sqlite-connections-close';
   }>;
   readonly records: Readonly<{
+    effectRunExplanation: RecordRole<'journal'>;
     capturedContent: RecordRole<'journal'>;
     adoption: RecordRole<'journal'> & {readonly key: string; readonly bodyVersion: string};
     settings: RecordRole<'journal'> & {
@@ -226,8 +236,33 @@ replacements.set('pendingContent.table', pendingIndexOriginal.table);
 replacements.set('pendingContent.predicate', pendingContent);
 const pendingContentIndex = {...pendingIndexOriginal, ddl: expandFormatReferences(pendingIndexOriginal.ddl)};
 const combinedIndexes = [publicationScopeIndex, pendingContentIndex];
-const combinedCatalog = [...entries, ...combinedIndexes];
+const physicalObjectCatalog = Object.fromEntries(
+  Object.entries(definition.combinedStore.physicalObjectTables).map(([name, ddl]) => [name, {
+    kind: 'table' as const, name, table: name, ddl,
+  }]),
+);
+const observation = definition.combinedStore.observation;
+const observationSeed = `INSERT INTO client_observation_format VALUES (1, '${observation.version}')`;
+const {effectRunExplanation} = definition.records;
+replacements.set('effectRunExplanation.namespace', effectRunExplanation.namespace);
+const originalExplanationRetirement = definition.combinedStore.effectRunExplanationRetirement;
+const explanationRetirement = {...originalExplanationRetirement, ddl: expandFormatReferences(originalExplanationRetirement.ddl)};
+const combinedAdditions = [...combinedIndexes, ...Object.values(physicalObjectCatalog), ...observation.catalog];
+const observationRun = `FROM main.actql_records INDEXED BY actql_client_run_definition_unique ` +
+  `WHERE namespace = '${runDefinition.namespace}' AND ${runDefinition.expression} = ?1 ` +
+  `AND json_extract(json_extract(CAST(body AS TEXT),'$.run_definition'),'$.scope_id') = ?2`;
+const observationRunRequest = `SELECT CASE WHEN length(CAST(json_extract(CAST(body AS TEXT),'$.request') AS BLOB)) <= 4096 ` +
+  `THEN json_extract(CAST(body AS TEXT),'$.request') END AS request ${observationRun}`;
+const observationRunDefinition = `SELECT CASE WHEN length(CAST(json_extract(CAST(body AS TEXT),'$.run_definition') AS BLOB)) <= 65536 ` +
+  `THEN json_extract(CAST(body AS TEXT),'$.run_definition') END AS definition ${observationRun}`;
+const combinedCatalog = [...entries, ...combinedAdditions, explanationRetirement];
 const combinedReadCatalog = readCatalog(combinedCatalog);
+const seedCombined = 'INSERT INTO physical_object_usage VALUES(1,1,0,0,1);' + observationSeed;
+const {pragma: recoveryPragma, sealed, unsealed, owner, nativeOpen} = definition.combinedStore.physicalObjectRecovery;
+const physicalObjectRecovery = {
+  read: `PRAGMA ${recoveryPragma}`, sealed, unsealed, owner, nativeOpen,
+  seal: `PRAGMA ${recoveryPragma}=${sealed}`, begin: `PRAGMA ${recoveryPragma}=${unsealed}`,
+};
 const readPendingContent = `SELECT record_key, CASE WHEN length(body) <= ? THEN body END AS body FROM main.${pendingContentIndex.table} ` +
   `INDEXED BY ${pendingContentIndex.name} WHERE ${pendingContent} AND record_key >= ? ORDER BY record_key LIMIT 1`;
 // The first link is the Run. The page key ends in the Checkpoint CID, so its
@@ -304,11 +339,18 @@ generated('adapters/store-local/local-sqlite-format.generated.mts',
   '// Generated from scripts/local-sqlite-format.json.\nexport const localSqliteFormat = ' +
   JSON.stringify({...storage, replaceExactRecord}, null, 2) + ' as const;\n\nexport const localSqlitePublicationFormat = ' +
   JSON.stringify(publication, null, 2) + ' as const;\n\n' +
+  'export const localSqlitePhysicalObjectCatalog = ' + JSON.stringify(physicalObjectCatalog, null, 2) + ' as const;\n\n' +
+  'export const localSqliteObservationFormat = ' +
+  JSON.stringify({...observation, seed: observationSeed, readRunRequest: observationRunRequest, readRunDefinition: observationRunDefinition}, null, 2) + ' as const;\n\n' +
   'export const localSqliteCombinedFormat = {\n' +
   '  ...localSqliteFormat,\n' +
   `  applicationId: ${combinedId},\n` +
-  '  catalog: [...localSqliteFormat.catalog, ' + combinedIndexes.map(entry => quoted(entry)).join(', ') + '],\n' +
+  '  catalog: [...localSqliteFormat.catalog, ' + combinedIndexes.map(entry => quoted(entry)).join(', ') +
+  ', ...Object.values(localSqlitePhysicalObjectCatalog), ...localSqliteObservationFormat.catalog, ' +
+  quoted(explanationRetirement) + '],\n' +
   `  readCatalog: ${quoted(combinedReadCatalog)},\n` +
+  `  seed: ${quoted(seedCombined)},\n` +
+  `  physicalObjectRecovery: ${JSON.stringify(physicalObjectRecovery)},\n` +
   `  readPendingContent: ${quoted(readPendingContent)},\n` +
   `  readPendingCheckpointExtent: ${quoted(pendingCheckpointExtent)},\n` +
   `  readPendingCheckpointBodies: ${quoted(pendingCheckpointBodies)},\n` +
@@ -345,9 +387,15 @@ generated('src/platform_native/sqlite/local_sqlite_format_generated.h',
   `#define ACTQL_LOCAL_SQLITE_COMBINED_APPLICATION_ID ${combinedId}\n` +
   `#define ACTQL_LOCAL_SQLITE_COMBINED_CATALOG_COUNT ${combinedCatalog.length}\n` +
   `#define ACTQL_LOCAL_SQLITE_COMBINED_READ_CATALOG ${quoted(combinedReadCatalog)}\n` +
+  `#define ACTQL_LOCAL_SQLITE_SEED_COMBINED ${quoted(seedCombined)}\n` +
+  `#define ACTQL_LOCAL_SQLITE_EFFECT_EXPLANATION_TRIGGER_NAME ${quoted(explanationRetirement.name)}\n` +
+  `#define ACTQL_LOCAL_SQLITE_EFFECT_EXPLANATION_TRIGGER_DDL ${quoted(explanationRetirement.ddl)}\n` +
+  `/* ${recoveryPragma} ${sealed}/${unsealed} records ${owner} quota custody. Native open must ${nativeOpen} it. */\n` +
   '#define ACTQL_LOCAL_SQLITE_COMBINED_CATALOG_ENTRIES \\\n' +
   '  ACTQL_LOCAL_SQLITE_JOURNAL_CATALOG_ENTRIES \\\n' +
-  cRows(combinedIndexes).replaceAll('\n', ' \\\n') + '\n' +
+  cRows(combinedAdditions).replaceAll('\n', ' \\\n') + ' \\\n' +
+  `  {${quoted(explanationRetirement.kind)}, ACTQL_LOCAL_SQLITE_EFFECT_EXPLANATION_TRIGGER_NAME, ` +
+  `${quoted(explanationRetirement.table)}, ACTQL_LOCAL_SQLITE_EFFECT_EXPLANATION_TRIGGER_DDL},\n` +
   '#endif\n');
 generated('src/run_publication_host/client_local_journal_location_generated.mbt',
   '// Generated from scripts/local-sqlite-format.json.\n\n' +
@@ -363,6 +411,7 @@ generated('src/run_publication_host/client_local_journal_location_generated.mbt'
   moonConstant('CLIENT_LOCAL_JOURNAL_ADOPTION_KEY', 'String', adoption.key) +
   moonConstant('CLIENT_LOCAL_JOURNAL_CUSTODY_VERSION', 'String', adoption.bodyVersion) +
   moonConstant('CLIENT_CAPTURED_CONTENT_NAMESPACE', 'String', capturedContent.namespace, 'pub ') +
+  moonConstant('CLIENT_EFFECT_RUN_EXPLANATION_NAMESPACE', 'String', effectRunExplanation.namespace) +
   moonConstant('CLIENT_LOCAL_SETTINGS_NAMESPACE', 'String', settings.namespace) +
   moonConstant('CLIENT_LOCAL_SETTINGS_MANIFEST_KEY', 'String', settings.manifestKey) +
   moonConstant('CLIENT_LOCAL_SETTINGS_MANIFEST_VERSION', 'String', settings.manifestBodyVersion) +

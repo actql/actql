@@ -9,6 +9,90 @@ pub(all) struct ClientEffectDispatchOutcome {
 }
 
 ///|
+pub struct ClientEffectUnsettledResponse {
+  member_index : Int32
+  row_index : Int32
+  dispatch : @effect.EffectLedgerEntry
+  response : ClientEffectJournalResponse
+}
+
+///|
+/// Return only witnessed responses whose original dispatch still lacks a
+/// terminal receipt. The caller may project and record them without sending.
+pub fn[E] ClientEffectClosedOriginal::read_unsettled_responses(
+  self : Self,
+  members : FixedArray[FixedArray[ClientEffectDispatchClaim]],
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+) -> Result[
+  FixedArray[ClientEffectUnsettledResponse],
+  ClientEffectDispatchWriteIssue[E],
+] {
+  guard self.current is Some((row, (run, _, _))) && self.companion else {
+    return Err(DispatchOriginalChanged)
+  }
+  let checkpoint = self.checkpoint
+  let heads : Map[String, @effect.EffectLedgerEntry] = Map([])
+  let dispatches : Map[String, @effect.EffectLedgerEntry] = Map([])
+  for entry in checkpoint.effect_ledger {
+    heads[entry.logical_item_locator_cid] = entry
+    if entry.state is @effect.Dispatching {
+      dispatches[entry.logical_item_locator_cid] = entry
+    }
+  }
+  let targets = []
+  let scope = client_request_scope_cid(run.request)
+  let preview = checkpoint.artifact.checkpoint.required_artifact_cid
+  let selected : ClientEffectResponseSelection = {
+    dispatches: Map([]),
+    bodies: Map([]),
+  }
+  for member_index, claims in members {
+    for row_index, claim in claims {
+      guard claim.belongs_to(scope, preview) else {
+        return Err(DispatchOriginalChanged)
+      }
+      guard heads.get(claim.locator.cid) is Some(head) else { continue }
+      guard @effect.effect_ledger_entry_matches_basis(head, claim.basis) else {
+        return Err(DispatchOriginalChanged)
+      }
+      match head.state {
+        @effect.Dispatching | @effect.Unknown => {
+          guard dispatches.get(claim.locator.cid) is Some(dispatch) &&
+            @effect.effect_ledger_entry_matches_basis(dispatch, claim.basis) &&
+            !selected.dispatches.contains(dispatch.cid) else {
+            return Err(DispatchOriginalChanged)
+          }
+          selected.dispatches[dispatch.cid] = None
+          targets.push((member_index, row_index, dispatch))
+        }
+        _ => ()
+      }
+    }
+  }
+  if targets.is_empty() {
+    return Ok([])
+  }
+  read_effect_dispatch_witness(
+    run,
+    checkpoint,
+    row.key,
+    read,
+    responses=Some(selected),
+  ).map(_ => {
+    FixedArray::from_array(
+      targets.filter_map(target => {
+        let (member_index, row_index, dispatch) = target
+        match selected.dispatches.get(dispatch.cid) {
+          Some(Some(response)) =>
+            Some({ member_index, row_index, dispatch, response, })
+          _ => None
+        }
+      }),
+    )
+  })
+}
+
+///|
 /// Retain the admitted receipts and their terminal Ledger entries together
 /// on the Run that owns the saved response. An exact replay changes no rows.
 pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_outcomes(
@@ -291,7 +375,8 @@ pub fn ClientEffectDispatchReceiptSet::prepare_unpublished_run(
   self : Self,
   intent_id : String,
   claim : @checkpoint.ResumeClaim,
-  clock : () -> Int64,
+  binding : @checkpoint.ResumeBinding,
+  now : Int64,
   before_encode : (Int32, Int32, Int32) -> Result[
     Unit,
     ClientJournalEncodingIssue,
@@ -309,14 +394,16 @@ pub fn ClientEffectDispatchReceiptSet::prepare_unpublished_run(
   }
   let checkpoint = self.original.checkpoint
   guard self.original.current is Some((row, (run, policy, observation))) &&
+    checkpoint.binding == binding &&
     checkpoint.resume_intent_id == Some(intent_id) &&
     checkpoint.state.status == @publication.Resuming &&
     checkpoint.resume_intent is Some(intent) &&
-    intent.state == @checkpoint.ResumeClaimed &&
-    intent.claimant == claim.claimant &&
-    intent.generation == claim.generation &&
-    @values.epoch_milliseconds_timestamp(clock()) is Some(at) else {
+    @values.epoch_milliseconds_timestamp(now) is Some(at) else {
     return Err(InvalidOriginal)
+  }
+  guard @checkpoint.decide_resume_fence(intent, claim, now) ==
+    @checkpoint.FenceCurrent else {
+    return Err(ResumeFenceStale)
   }
   let limits = client_checkpoint_journal_limits()
   let run_id = checkpoint.state.run_id

@@ -160,3 +160,20 @@ pub fn client_saved_submission_preparation_failure_body(
   })
   .map_err(_ => Encoding)
 }
+
+///|
+/// An absent retained entry, or a loss of the custody required to read it,
+/// leaves the original attempt unresolved. Other read failures keep their
+/// prior error, including authorization and physical store failures.
+pub fn client_submission_lookup_problem_code(read_error : String?) -> String? {
+  match read_error {
+    None
+    | Some(
+      "ClientSubmittedIntentCorrupt"
+      | "ClientSubmissionEpochCustodyLost"
+      | "ClientSubmissionRestartCorrupt"
+      | "ClientSubmissionRestartCustodyLost",
+    ) => Some("submission_history_unresolvable")
+    Some(_) => None
+  }
+}

@@ -295,7 +295,8 @@ test('internal composed entry preserves the original fifth cleanup envelope with
 
 async function composedPublicationHandoff({complete = true, preflight = false} = {}) {
   const events = [], setup = {}, preparedProgram = {}, graph = {}, occurrence = {};
-  const operation = {}, issuance = {}, sourceEvidence = {}, modelEvidence = {}, store = {}, control = {};
+  const operation = {}, issuance = {}, sourceEvidence = {}, modelEvidence = {}, control = {};
+  const store = {putPublicationContract() {assert.fail('The original holding commits at the supplied port');}};
   const captured = {capture: {retainTask(actual, task) {assert.strictEqual(actual, setup); assert.equal(task, 0);}}};
   const selection = {graph, occurrence}, component = {provider: {}};
   const original = {selection, component};

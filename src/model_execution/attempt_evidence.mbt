@@ -170,8 +170,8 @@ fn saved_failure_report(
     Some(PhysicalSavedStructuredResponse(saved)) =>
       (saved.receipt, saved.observation)
     Some(PhysicalChatResponse(chat)) if chat.transport_eof &&
-      chat.status >= 200 &&
-      chat.status < 300 => (chat.saved_raw, chat.failure_observation)
+      @io.http_status_succeeded(chat.status) =>
+      (chat.saved_raw, chat.failure_observation)
     _ => return None
   }
   guard physical_equal(receipt.original, raw) &&

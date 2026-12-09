@@ -466,7 +466,7 @@ fn completed_preparation_retirement() -> Result[Bool, PreparationCapacityIssue] 
 // Closed operations on the same retained body adapter. Publication keeps its
 // existing API; Run census growth cannot be confused with a publication call.
 priv enum PreparationBodyGrowth {
-  Publication
+  Publication(Ref[PublicationByteRefusal?]?)
   ReturnedPublicationScratch
   PublicationProofWork(Int64, Ref[PreparationPhaseWorkContinuation64?])
   NativeWork
@@ -565,7 +565,7 @@ fn[I, P] make_preparation_body_borrow(
             }
           }
         }
-        Publication | NativeWork | NativeWorkBacking =>
+        Publication(_) | NativeWork | NativeWorkBacking =>
           reserve_original_preparation_running_phase(
             value, body, retained, execution, inventory,
           )

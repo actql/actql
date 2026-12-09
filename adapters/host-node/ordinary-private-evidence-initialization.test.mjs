@@ -520,9 +520,11 @@ test('ordinary Journal retains the same exclusion until a partial key FD closes 
 test('ordinary Result projects the original Effect key before opening the same Store', async () => {
   const f = await fixture(undefined, false);
   const source = readFileSync(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
-  const declaration = parse(source, {ecmaVersion: 'latest', sourceType: 'module'}).body
-    .find(node => node.type === 'ExportNamedDeclaration' &&
-      node.declaration?.id?.name === 'readHostResultPublicationPreparation').declaration;
+  const declarations = parse(source, {ecmaVersion: 'latest', sourceType: 'module'}).body;
+  const declaration = declarations.find(node => node.type === 'ExportNamedDeclaration' &&
+    node.declaration?.id?.name === 'readHostResultPublicationPreparation').declaration;
+  const keySelection = declarations.find(node => node.type === 'FunctionDeclaration' &&
+    node.id?.name === 'installedResultEvidenceKey');
   const key = Buffer.alloc(32, 7), mockKey = Buffer.alloc(32, 8);
   const runtime = Object.freeze({}), control = createPublicationContractControlFixture();
   f.originals.installation.projectRuntime = runtime;
@@ -530,6 +532,7 @@ test('ordinary Result projects the original Effect key before opening the same S
   f.originals.installation.mockAccount = {evidenceKey: {key: mockKey}};
   let current = true;
   const read = new Function('readHostJournalPreparation', 'runtimeCore', 'localPublicationStoreAuthorityCid',
+    source.slice(keySelection.start, keySelection.end) + '\n' +
     source.slice(declaration.start, declaration.end) + ';return readHostResultPublicationPreparation;')(
     originals => {
       assert.strictEqual(originals, f.originals);

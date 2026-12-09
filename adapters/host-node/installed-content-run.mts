@@ -61,10 +61,15 @@ type PrepareGraph = Family['plan']['serializationGraph'];
 type RunDefinition = PublicationPlan['admitted']['runDefinition'];
 type RunPlan = PublicationPlan['admitted'] & Readonly<{serializationGraph?: PrepareGraph; inferGraph?: unknown}>;
 type PreparationInputs = Readonly<{preparedProgram: CommonObject; plan: RunPlan; request: unknown}>;
+type SerializationPreparationInputs = PreparationInputs & Readonly<{
+  ordinarySource?: boolean;
+  fundJournal?: (purpose: string, bytes: number, nodes: number, depth: number) => boolean;
+}>;
 type Managed = Parameters<typeof managedProgramInitialRetention>[4] & Readonly<{
   selectedKeyed?: unknown;
   serialization?: unknown;
   contentCompilation?: unknown;
+  journalMaterial?: object;
 }>;
 type ModelPreparation = {
   compiled: RunPlan['compiled'];
@@ -89,6 +94,7 @@ type Preparation = {
   failure?: unknown;
   model?: ModelPreparation;
   ordinarySource?: boolean;
+  fundJournal?: SerializationPreparationInputs['fundJournal'];
   prefixLimits?: PrefixLimits;
   generationLimits?: GenerationLimits;
   outputLimits?: OutputLimits;
@@ -175,7 +181,7 @@ type EffectSelection = Readonly<{
   preparation: ReturnType<typeof installEffectContentFamily>['preparation'];
 }>;
 type ContentRun = ((options: ExecuteOptions) => Promise<Generated | undefined>) & Readonly<{
-  prepareRun(options: PreparationInputs & {ordinarySource?: boolean}): Managed | undefined;
+  prepareRun(options: SerializationPreparationInputs): Managed | undefined;
   prepareModelRun(options: PreparationInputs & Readonly<{model: ModelPreparation}>): void;
   generate(options: ExecuteOptions): Promise<Generated | undefined>;
   prepareManagedKeyedCompilation(options: KeyedCompilationInputs): unknown;
@@ -610,7 +616,7 @@ export function installNodeContentRun({moon, core, registry, values, fragment, o
       publication = serializationTaskPublicationPlan<Complete['results'][number]['retention']>({moon, control: publications,
         preparedProgram, admitted: plan, generation, authorityScopeCid,
         namespaceId, storeAuthorityCid, now, managedPublication: managed, assertCurrent: assertRunCurrent,
-        sourceEvidence, acceptedRetention: canonical?.retention}) as Publication;
+        sourceEvidence, acceptedRetention: acquiredContent === undefined ? canonical?.retention : undefined}) as Publication;
       const execution = serializationPublicationExecution({moon, core, compiled: plan.compiled,
         preparedProgram, generation, contractLimits: localContractLimits, remainingWork, chargeWork});
       if (canonical === undefined) {
@@ -647,7 +653,7 @@ export function installNodeContentRun({moon, core, registry, values, fragment, o
   // admission. This Ledger expresses managed limits; platform allocation is
   // the supplier, and no successful allocation, authority or physical ACK is
   // inferred from these numbers. Store/native children keep their own duties.
-  run.prepareRun = ({preparedProgram, plan, request, ordinarySource = false}: PreparationInputs & {ordinarySource?: boolean}) => {
+  run.prepareRun = ({preparedProgram, plan, request, ordinarySource = false, fundJournal}: SerializationPreparationInputs) => {
     if (!preparedRunRequired || typeof assertRunCurrent !== 'function' ||
         typeof prepareSerializationManagedRun !== 'function' || typeof retainPreparation !== 'function' || request === undefined) {
       throw new TypeError('InstalledContentRunPreparationUnavailable');
@@ -666,7 +672,7 @@ export function installNodeContentRun({moon, core, registry, values, fragment, o
     }
     if (preparedRunCount === 4096) throw new TypeError('InstalledContentRunLimit');
     preparedRunCount++;
-    const original: Preparation = {prepared: preparedProgram, plan, request, ordinarySource, attempted: false, capacity: undefined, managed: undefined,
+    const original: Preparation = {prepared: preparedProgram, plan, request, ordinarySource, fundJournal, attempted: false, capacity: undefined, managed: undefined,
       inputHolder: undefined, localPreparation: undefined, releaseSelection: undefined, contentControl: control,
       retired: false, failed: false, failure: undefined};
     preparedRuns.set(preparedProgram, original);

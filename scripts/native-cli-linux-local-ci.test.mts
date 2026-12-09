@@ -308,6 +308,26 @@ test('mandatory Local installation retains ingress controls on its actual instal
 const compilerStep = job.steps.find(step => step.name === 'Install selected Linux compiler')!;
 const compilerCommands = readFileSync(new URL('./ci-install-linux-clang.sh', import.meta.url), 'utf8');
 
+test('both Linux Native jobs reuse the same checked compiler input cache', () => {
+  const action = (name: string) => (parse(readFileSync(new URL(`../.github/actions/${name}/action.yml`, import.meta.url),
+    'utf8')) as {runs: {steps: WorkflowStep[]}}).runs.steps;
+  const installAction = './.github/actions/install-linux-clang';
+  assert.equal(compilerStep.uses, installAction);
+  const python = action('prepare-python-native-test-http').find(step => step.uses === installAction);
+  assert.equal(python?.with['reuse-installed'], 'true');
+  assert.equal(python?.if, "inputs.platform == 'linux-x64-gnu'");
+  const steps = action('install-linux-clang');
+  const restore = steps.find(step => step.id === 'clang-cache')!;
+  const install = steps.find(step => step.id === 'clang-install')!;
+  const save = steps.find(step => step.uses?.startsWith('actions/cache/save@'))!;
+  assert(steps.indexOf(restore) < steps.indexOf(install) && steps.indexOf(install) < steps.indexOf(save));
+  assert.match(String(restore.with.key), /hashFiles\('scripts\/ci-linux-clang-19\.lock'\)/u);
+  assert.equal(restore.with['restore-keys'], undefined);
+  assert.match(install.run, /ci-install-linux-clang\.sh --archive-cache/u);
+  assert.equal(save.with.path, restore.with.path);
+  assert.match(save.if, /github\.ref == 'refs\/heads\/main'.*clang-install\.outcome == 'success'/u);
+});
+
 // Exercise only the selected shell control flow. No APT, network, compiler or
 // system repository is invoked; the absolute paths use private fixtures.
 function compilerAcquisitionControl(failure: string, {closedDiagnostic = false, args = []}:

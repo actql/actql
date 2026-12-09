@@ -39,7 +39,8 @@ type AuthorizeStart = Parameters<Parameters<ReturnType<typeof installNodeValuesD
 type StopFacts = Parameters<typeof bindNodeValuesDispatch>[3];
 type BoundPlan = Readonly<{requested: object; managedRun: object}> & (
   | Readonly<{plan: ValuesPlan; compilation: object; model?: undefined; terminal?: undefined}>
-  | Readonly<{plan: ContentPlan; terminal: true; model?: undefined}>
+  | Readonly<{plan: ContentPlan; terminal: true; model?: undefined;
+      journalMaterial?: object; prepareSources?: () => Promise<PreparedSources>}>
   | Readonly<{plan: CapturedTaskPlan; capturedTask: Parameters<FirstWrite['capturedTask']>[2];
       prepareSources(): Promise<PreparedSources>; terminal?: undefined; model?: undefined}>
   | Readonly<{plan: ModelPlan; model: true; terminal?: undefined;
@@ -84,7 +85,7 @@ type EffectStart = Readonly<{
     persistCheckpoint: PersistEffectCheckpoint;
     selectModelJournal?: SelectModelJournal;
     retainExecution(execution: Parameters<PhysicalEffect[0]>[0]): void;
-  }>): Promise<Readonly<{checkpoint?: Readonly<{checkpointCid: string}>}> | undefined>;
+  }>): Promise<Readonly<{checkpoint?: Readonly<{checkpointCid: string}>; status?: string}> | undefined>;
   observeBeforeStart: TrackOptions['observeStopped'];
   observePublication(ref: Reference): boolean | Promise<boolean>;
 }>;
@@ -103,12 +104,14 @@ type Installation = Readonly<{
   publicationOwner: object;
   namespaceId: string;
   now(): string;
+  observeAdmission?(ref: Reference, requestId: string): void;
   prepare(submission: Submission, installedPolicy: InstalledPolicy, original: NodeValuesSubmissionOriginal): BoundPlan;
   authorizeStart(submission: Submission, run: AuthorizeStart): unknown;
   stopFacts(ref: Reference, failureObserved: boolean): ReturnType<StopFacts>;
   start: Start;
   track(submission: Submission, ...args: Parameters<Track>): void;
   withModelEvidenceKey: NodeModelEvidenceLoan;
+  withCheckpointEvidenceKey: NodeModelEvidenceLoan;
   fundModelEvidence(prepared: NodeValuesSubmissionOriginal, bytes: bigint): boolean;
   bindModelJournal?(prepared: NodeValuesSubmissionOriginal, original: NodeModelJournalOriginal,
     input: Parameters<SelectModelJournal>[0]): Omit<ReturnType<SelectModelJournal>, 'retainModelInput' | 'runEvidence'>;
@@ -155,7 +158,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       if (port.modelWaitingCheckpoint !== undefined &&
           !isBoundNodeModelWaitingCheckpoint(port.modelWaitingCheckpoint, journal.facts)) throw unavailable();
       const captured = bindNodeModelCapturedInput(moon, journal, modelOriginal, input.preparedCallSet, inputRun,
-        original.withModelEvidenceKey, input.coversCapturedInputWorkspace);
+        original.withCheckpointEvidenceKey, input.coversCapturedInputWorkspace);
       const selected = Object.freeze({...port, runEvidence, retainModelInput: captured.retainModelInput});
       ports.push(selected);
       return selected;
@@ -188,7 +191,8 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       accepted = firstWrite.model(bound.plan, {...admission, prepared: originalProgram, installedPolicy: policy, managedRun});
     } else if (bound.terminal === true) {
       if (typeof originalProgram !== 'object' || originalProgram === null) throw unavailable();
-      accepted = firstWrite.content(bound.plan, {...admission, prepared: originalProgram, installedPolicy: policy, managedRun});
+      accepted = firstWrite.content(bound.plan, {...admission, prepared: originalProgram, installedPolicy: policy, managedRun},
+        bound.journalMaterial);
     } else if ('capturedTask' in bound) {
       if (typeof originalProgram !== 'object' || originalProgram === null) throw unavailable();
       accepted = firstWrite.capturedTask(bound.plan,
@@ -197,6 +201,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       if (sourceFreePlanExecutionOwner(bound.plan)?.program !== originalProgram) throw unavailable();
       accepted = firstWrite(bound.plan, {...admission, compilation: bound.compilation});
     }
+    original.observeAdmission?.(ref, prepared.request.requestId);
     const publication = original.completePublication?.(submission, accepted, {current, fundBody});
     const valuesDispatch = bindNodeValuesDispatch(reserve, claim, {
       accepted, requested, facts: journal.facts, referenceWire, ref, current, selectPublicationBinding, fundBody, fundSubmission,
@@ -231,7 +236,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     const {bound, policy} = withInstalledPolicy(submission, prepared, policy =>
       ({bound: prepare(submission, policy, prepared), policy}));
     if (bound.model === true && original.bindModelJournal === undefined) throw unavailable();
-    return 'prepareSources' in bound
+    return 'prepareSources' in bound && bound.prepareSources !== undefined
       ? bound.prepareSources().then(sources => admitAndStart(submission, prepared, bound, policy, sources))
       : admitAndStart(submission, prepared, bound, policy);
   }
@@ -241,7 +246,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     const {current, fundRun, fundEncode} = prepared;
     const runtime = moon as EffectWaitingRuntime;
     let confirmed: Readonly<{cid: string; observe(): boolean}> | undefined;
-    const persist: PersistEffectCheckpoint = (gate, continuation, review, capture) => original.withModelEvidenceKey(evidence => {
+    const persist: PersistEffectCheckpoint = (gate, continuation, review, capture) => original.withCheckpointEvidenceKey(evidence => {
       const {body, binding, authorities, decisionSubjectCid, requestedClaims, configurationCid} = gate;
       const receipt = control.withCheckpointReview(review, admitted => runtime.clientCommitNodeEffectWaiting(journal.scopedFacts, claim,
         typeof body === 'string' ? body : JSON.stringify(body), {
@@ -281,6 +286,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
         return {effect, committed};
       });
       const {ref} = committed;
+      original.observeAdmission?.(ref, prepared.request.requestId);
       const {referenceWire, current, fundBody, fundSubmission, fundRun, fundEncode} = prepared;
       const input = {
         committed, ref, requested: effect.requested, referenceWire, current,

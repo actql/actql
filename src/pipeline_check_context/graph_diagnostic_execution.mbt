@@ -12,7 +12,7 @@ pub struct GraphDiagnosticCheck {
   input : @pipeline.Target
   rule : GraphDiagnosticRule
   policy : @policy.Policy
-  output_rows : @policy.Ceiling
+  output_rows : @policy.Ceiling?
 }
 
 ///|
@@ -71,9 +71,7 @@ fn graph_diagnostic_execution_check(
   if !exact {
     return Err(ForeignOccurrence(site.step))
   }
-  guard @policy.ceiling(policy, "max_relation_output_rows") is Some(output_rows) else {
-    return Ok(None)
-  }
+  let output_rows = @policy.ceiling(policy, "max_relation_output_rows")
   Ok(
     Some(
       GraphDiagnosticExecution({ site, step, input, rule, policy, output_rows, }),

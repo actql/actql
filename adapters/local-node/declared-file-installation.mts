@@ -2,7 +2,7 @@
 // select logical Catalog namespaces; configured providers remain separate DATA.
 // This entry supplies no Account decision, physical read or Effect approval.
 import {createInstalledConnectorTable, installedConnectorForTable,
-  loadInstalledConnectorModule, loadInstalledEffectModule,
+  installedSourceEffectAcquisition, loadInstalledConnectorModule, loadInstalledEffectModule,
   verifyInstalledConnectorRegistration} from '../host-node/installed-connectors.mjs';
 import {beginInstalledSourceInitialization, finishInstalledSourceInitialization,
   retainInstalledHostServiceInstallation, reserveInstalledSourceRuntimeIdentity,
@@ -58,6 +58,7 @@ type Member = Readonly<{
   providerNamespace: string | undefined;
   registration?: string;
   revision?: string;
+  effectAcquisition: ReturnType<typeof installedSourceEffectAcquisition>;
   runtimeBundleCid: string;
   sourceInitialization: Context;
   prepareNativeInput: OmitThisParameter<Context['prepareNativeInput']>;
@@ -135,7 +136,7 @@ const effectModule = Object.freeze({
 // entries. Never register a copied descriptor or a profile label as a service.
 const table = createInstalledConnectorTable([{
   name: registration, registration, revision,
-  source: {profileVersion: versions.source, load: async () => sourceModule},
+  source: {profileVersion: versions.source, effectCapture: 'row', load: async () => sourceModule},
   effect: {profileVersion: versions.effect, load: async () => effectModule},
 }]);
 
@@ -242,6 +243,7 @@ export function createDeclaredFileInstallationInventory({moon, project, services
         };
         const member: Member = Object.freeze({connection, connectorId: connection, providerNamespace,
           registration: entry.registration, revision: entry.revision,
+          effectAcquisition: installedSourceEffectAcquisition(entry),
           runtimeBundleCid, sourceInitialization: context,
           prepareNativeInput: prepare('prepareNativeInput', false),
           prepareNativeDeclaration: prepare('prepareNativeDeclaration'),

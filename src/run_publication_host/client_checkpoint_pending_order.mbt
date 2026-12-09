@@ -44,13 +44,14 @@ fn[E] read_pending_model_metadata(
   waiting : ClientModelWaitingOriginal,
   run : ClientRunJournalEncoding,
   observation : String?,
-  observed_at : String,
+  observed_at : String?,
   read_model_scope : (String, String) -> Result[Bool, E],
   custody_lost : E,
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
 ) -> Result[ClientCheckpointPendingOriginal?, E] {
   let artifact = waiting.checkpoint.artifact
-  guard @checkpoint.checkpoint_expired_at(artifact, observed_at) is Ok(false) else {
+  if observed_at is Some(at) &&
+    !(@checkpoint.checkpoint_expired_at(artifact, at) is Ok(false)) {
     return Ok(None)
   }
   guard observation is Some(wire) else { return Err(custody_lost) }
@@ -95,10 +96,10 @@ pub fn[E] read_client_pending_run_checkpoint(
     E,
   ],
   read_model_scope : (String, String) -> Result[Bool, E],
-  observed_at : String,
   custody_lost : E,
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
   fund_task_read : (Int64) -> Result[Unit, E],
+  observed_at~ : String? = None,
 ) -> Result[ClientCheckpointPendingOriginal?, E] {
   let (location, row, decoded) = match
     read_checkpoint_locator_run(
@@ -125,7 +126,10 @@ pub fn[E] read_client_pending_run_checkpoint(
     ).map(original => {
       match original {
         Some(PendingEffect(waiting)) =>
-          waiting.pending_page_original(observed_at)
+          match observed_at {
+            Some(at) => waiting.pending_page_original(at)
+            None => waiting.pending_index_original()
+          }
         _ => None
       }
     })
@@ -409,6 +413,7 @@ pub fn[E] ClientCheckpointPendingPage::write(
     E,
   ],
   custody_lost : E,
+  observed_at~ : String? = None,
 ) -> Result[Unit, E] {
   if rows.length() > self.count {
     return Err(custody_lost)
@@ -440,7 +445,15 @@ pub fn[E] ClientCheckpointPendingPage::write(
         return Err(custody_lost)
       }
       if ordinal < limit {
-        if !original.write_summary(writer) {
+        let visible = match observed_at {
+          None => true
+          Some(at) =>
+            match @checkpoint.checkpoint_expired_at(original.checkpoint, at) {
+              Ok(expired) => !expired
+              Err(_) => return Err(custody_lost)
+            }
+        }
+        if visible && !original.write_summary(writer) {
           return Err(custody_lost)
         }
         after_key = row.order.key

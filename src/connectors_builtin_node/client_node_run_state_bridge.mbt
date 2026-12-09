@@ -88,7 +88,11 @@ pub fn client_restore_journal_saved_run_state(
   saved : @publication_host.ClientLocalSavedRunOriginal,
 ) -> Result[String?, Int32] {
   if saved.check_projection() is Err(_) {
-    return saved.checkpoint_status().map_err(_ => 2)
+    match saved.checkpoint_status(project_control=true) {
+      Ok(None) => ()
+      Ok(Some(wire)) => return Ok(Some(wire))
+      Err(_) => return Err(2)
+    }
   }
   let restored : Result[
     @publication_host.ClientSavedRunState?,

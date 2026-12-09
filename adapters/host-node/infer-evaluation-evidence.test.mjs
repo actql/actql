@@ -5,12 +5,12 @@ import {parse} from 'acorn';
 import {installNodeModelContinuation} from './installed-model-continuation.mjs';
 import {configureInferEvidence, projectInferEvidence, withPreparedInferEvidence} from './infer-evaluation-evidence.mjs';
 
-function fixture({kind, authorize = () => true, capture = async () => ({status: 'complete', references: {}}), releaseFails = false, maxBytes = 4096,
+function fixture({kind, authorizeCapture = () => true, capture = async () => ({status: 'complete', references: {}}), releaseFails = false, maxBytes = 4096,
   structuredResponse = {risk: 'high'}} = {}) {
   const trace = [], retained = [], manifests = [];
   const record = {model_call_slot_cid: 'slot', semantic_request_cid: 'request', structured_response: structuredResponse,
     evidence: {model_call_slot_cid: 'slot', model_task_contract_cid: 'task', validated_structured_output_cid: 'output'}};
-  const config = configureInferEvidence({...(kind === undefined ? {} : {kind}), target: 'named', destination: 'local:evaluator', maxBytes, authorize,
+  const config = configureInferEvidence({...(kind === undefined ? {} : {kind}), target: 'named', destination: 'local:evaluator', maxBytes, authorizeCapture,
     sink: {capture: async input => {trace.push('copy handed to sink'); return capture(input);}, record: async input => manifests.push(input)}});
   const moon = {clientProgramInferTargetName: () => 'named',
     clientProgramReserveInferEvidenceCopy: () => {trace.push('reserved'); return {$tag: 1, _0: {_0: 'ledger', _1: 'reservation'}};},
@@ -18,9 +18,12 @@ function fixture({kind, authorize = () => true, capture = async () => ({status: 
     clientProgramModelRequestInputFrame: () => {trace.push('serialize'); return '{}';}, clientProgramDefinitionCid: () => 'program'};
   const facts = {configuration: config, moon, control: {compiledInferEvaluationPolicy: () => ({kind: 'data_policy', cid: 'policy', wire: '{}'})},
     plan: {runDefinition: {identity: 'run'}, compiled: {}}, selected: {step: 0, providerBinding: {identity: 'provider'}},
-    captureOwner: {evaluationBundle: () => ({count: 1, cid: 'bundle', wire: JSON.stringify({captures: [record]}),
+    captureOwner: {evaluationInventory() {
+      const {calls, count, wire} = this.evaluationBundle();
+      return {calls, count, wireBytes: Buffer.byteLength(wire)};
+    }, evaluationBundle: () => ({count: 1, cid: 'bundle', wire: JSON.stringify({captures: [record]}),
       calls: [{slotCid: 'slot', callWire: '{"model_call_slot_cid":"slot","model_task_cid":"task"}', outcome: 'ok'}]})},
-    operation: {evaluationRequest: () => ({_0: {}, _1: '{}', _2: '{}'})}, continuation: {entry: () => ({slotCid: 'slot', attemptCid: 'attempt'})},
+    operation: {evaluationRequest: () => ({_0: {}, _1: '{}', _2: '{}'})}, continuation: {evidenceRunId: 'original-run', entry: () => ({slotCid: 'slot', attemptCid: 'attempt'})},
     authorityScopeCid: 'scope', retainCopy: value => retained.push(value)};
   return {trace, retained, manifests, facts, config};
 }
@@ -38,6 +41,8 @@ function preparedFixture(options) {
   });
   f.facts.selected.occurrence = {};
   f.facts.preparedCallSet = {};
+  f.facts.runId = 'original-run';
+  f.facts.slotCids = ['slot'];
   f.facts.operation.preparedPhysicalRequest = () => ({_0: {}, _1: originalPreparedProviderInput, _2: '{"unknown":true}'});
   return {...f, original: originalPreparedProviderInput};
 }
@@ -47,7 +52,7 @@ test('fresh Effect omission skips only optional provider input preservation and 
   const rows = [['same original']];
   for (const preserveEvidenceInputs of [true, false]) {
     let authorizations = 0;
-    const f = preparedFixture({authorize() {authorizations++; return true;}});
+    const f = preparedFixture({authorizeCapture() {authorizations++; return true;}});
     const {moon, control, plan, selected, preparedCallSet, operation, authorityScopeCid} = f.facts;
     Object.assign(moon, {
       executionAuthorizationEvaluate: () => ({}),
@@ -77,7 +82,7 @@ test('fresh Effect omission skips only optional provider input preservation and 
       exportPreparedInput(actual, binding) {
         assert.strictEqual(actual, preparedCallSet);
         assert.equal(JSON.parse(binding).run_definition_cid, plan.runDefinition.identity);
-        return {descriptorWire: 'original-descriptor', rows};
+        return {descriptorWire: 'original-descriptor', rows, current: () => true};
       },
     });
     // Observe the real controller's Store handoff before a provider or Store is needed.
@@ -128,7 +133,7 @@ function partialFixture(options = {}) {
       evidence: {model_call_slot_cid: 'saved', model_task_contract_cid: 'task', validated_structured_output_cid: 'output'},
     }]})};
   }};
-  f.facts.continuation = {evaluationInventory: () => inventory};
+  f.facts.continuation = {...f.facts.continuation, evaluationInventory: () => inventory};
   f.facts.partial = true;
   return {...f, inventory};
 }
@@ -149,7 +154,7 @@ test('partial Evidence reserves before private reading and retains the original 
 });
 
 test('denied partial Evidence cannot decode private captures or disclose typed key identities', async () => {
-  const f = partialFixture({authorize: () => false});
+  const f = partialFixture({authorizeCapture: () => false});
   await projectInferEvidence(f.facts);
   assert.deepEqual(f.trace, ['reserved', 'release']);
   assert.equal(f.manifests[0].manifest.items.length, 2);
@@ -221,7 +226,7 @@ test('prepared originals reserve copy custody before persistence and retain exac
 });
 
 test('capture denial omits optional originals before reserving or serializing', async () => {
-  const f = preparedFixture({authorize: facts => {
+  const f = preparedFixture({authorizeCapture: facts => {
     assert.equal(facts.purpose, 'capture'); return false;
   }});
   let count = 0;
@@ -271,7 +276,7 @@ test('persistence rejection releases optional copy custody and propagates the ac
 });
 
 test('concurrent capture authorization cannot acquire two persistence flights', async () => {
-  const authorize = [], f = preparedFixture({authorize: () => new Promise(resolve => authorize.push(resolve))});
+  const authorize = [], f = preparedFixture({authorizeCapture: () => new Promise(resolve => authorize.push(resolve))});
   let finish, copied, omitted = 0;
   const entered = new Promise(resolve => {copied = resolve;});
   const first = withPreparedInferEvidence({...f.facts, consume: inputs => {
@@ -332,7 +337,7 @@ test('original Effect funding refusal records incomplete without serializing or 
 test('Effect external authorization and Sink returns recheck original current before any later capture', async () => {
   for (const boundary of ['authorize', 'sink']) {
     let closed = false, captures = 0;
-    const f = fixture({authorize: async () => {if (boundary === 'authorize') closed = true; return true;},
+    const f = fixture({authorizeCapture: async () => {if (boundary === 'authorize') closed = true; return true;},
       capture: async () => {captures++; closed = true; return {status: 'complete'};}});
     f.facts.moon.clientProgramReserveInferEvidenceCopy = () => assert.fail('No independent copy Ledger');
     const first = f.facts.captureOwner.evaluationBundle();
@@ -344,7 +349,8 @@ test('Effect external authorization and Sink returns recheck original current be
     f.facts.continuation.entry = slot => ({slotCid: slot === 0 ? 'slot' : 'slot-2', attemptCid: 'attempt-' + slot});
     await projectInferEvidence({...f.facts, copyFunding() {}, current() {if (closed) throw new Error('OriginalClosed');}});
     assert.equal(captures, boundary === 'authorize' ? 0 : 1);
-    assert.equal(f.retained[0].cleanupPending(), false);
+    if (boundary === 'authorize') assert.equal(f.retained.length, 0);
+    else assert.equal(f.retained[0].cleanupPending(), false);
     const manifest = f.manifests[0].manifest;
     assert.equal(manifest.status, 'incomplete'); assert.equal(manifest.items.length, 2);
     assert.deepEqual(manifest.items.map(item => item.status), boundary === 'authorize'
@@ -486,7 +492,7 @@ test('named occurrence capture supports two explicit targets without acquiring a
   const f = fixture();
   const captures = [];
   f.facts.configuration = configureInferEvidence({target: ['first', 'second'], destination: 'local:evaluator',
-    maxBytes: 4096, authorize: () => true,
+    maxBytes: 4096, authorizeCapture: () => true,
     sink: {capture: async input => {captures.push(input.target); return {status: 'complete'};},
       record: async input => f.manifests.push(input)}});
   f.facts.moon.clientProgramInferOccurrenceTargetName = occurrence => occurrence.name;
@@ -496,7 +502,7 @@ test('named occurrence capture supports two explicit targets without acquiring a
   assert.deepEqual(captures, ['first', 'second']);
   assert.deepEqual(f.manifests.map(item => item.target), ['first', 'second']);
   assert.throws(() => configureInferEvidence({target: ['first', 'first'], destination: 'local:evaluator',
-    maxBytes: 4096, authorize: () => true, sink: {capture() {}, record() {}}}),
+    maxBytes: 4096, authorizeCapture: () => true, sink: {capture() {}, record() {}}}),
   {name: 'TypeError', message: 'InvalidInferEvidenceConfiguration'});
 });
 
@@ -547,7 +553,7 @@ test('typed-input projection refuses missing foreign denied and revoked original
       f.facts.current = () => {if (!current) throw new Error('OriginalCurrentLost');};
       f.facts.configuration = configureInferEvidence({kind: 'typed-input', target: 'named',
         destination: 'local:evaluator', maxBytes: 4096,
-        authorize: async () => {
+        authorizeCapture: async () => {
           if (mode === 'revoked') current = false;
           if (mode === 'changed-request') f.facts.operation.evaluationInput = () => ({request: {}, callWire: f.bundle.calls[0].callWire});
           return mode !== 'denied';
@@ -593,7 +599,7 @@ test('typed-input projection requires its existing parent funding and explicit s
   assert.deepEqual(f.manifests[0].manifest, {kind: 'typed-input', status: 'incomplete', reason: 'RequiredEvidenceUnavailable'});
   assert.deepEqual(f.trace, []);
   assert.throws(() => configureInferEvidence({kind: 'physical-reconstruction', target: 'named',
-    destination: 'local:test', maxBytes: 100, authorize: () => true,
+    destination: 'local:test', maxBytes: 100, authorizeCapture: () => true,
     sink: {capture: async () => ({}), record: async () => {}}}), {name: 'TypeError'});
 });
 
@@ -647,4 +653,52 @@ test('typed-input Effect manifest preserves the original Effect definition witho
   assert.equal(f.manifests[0].manifest.status, 'complete');
   assert.equal(f.manifests[0].manifest.programCid, 'original-effect-program');
   assert.equal(f.manifests[0].manifest.providerBindingCid, 'provider');
+});
+
+
+test('one immutable capture scope covers two partial calls before either body is read', async () => {
+  for (const decision of ['accept', 'deny', 'throw']) {
+    const scopes = [];
+    const f = partialFixture({authorizeCapture(scope) {
+      scopes.push(scope);
+      assert.equal(f.trace.includes('private decode'), false);
+      assert.equal(scope.runId, 'original-run');
+      assert.equal(scope.kind, 'full');
+      assert.equal(scope.maxCalls, 2);
+      assert.equal(scope.maxBytes, 4096);
+      assert.deepEqual(scope.calls, [{modelCallSlotCid: 'saved', attemptCid: 'attempt-0'},
+        {modelCallSlotCid: 'unknown', attemptCid: 'attempt-1'}]);
+      assert(Object.isFrozen(scope) && Object.isFrozen(scope.subject) && Object.isFrozen(scope.policy) &&
+        Object.isFrozen(scope.calls) && scope.calls.every(Object.isFrozen));
+      if (decision === 'throw') throw new Error('PolicyFailed');
+      return decision === 'accept';
+    }});
+    await projectInferEvidence(f.facts);
+    assert.equal(scopes.length, 1);
+    assert.equal(f.trace.includes('private decode'), decision === 'accept');
+    assert.equal(f.trace.includes('copy handed to sink'), decision === 'accept');
+  }
+});
+
+test('prepared evidence permission is used once and cannot cover another Run or slot set', async () => {
+  for (const change of ['none', 'run', 'slots']) {
+    const scopes = [];
+    const f = preparedFixture({authorizeCapture(scope) {scopes.push(scope); return true;}});
+    let preparedEvidenceDecision;
+    await withPreparedInferEvidence({...f.facts, consume(inputs, decision) {
+      assert.equal(inputs.length, 1);
+      preparedEvidenceDecision = decision;
+    }});
+    f.facts.continuation.preparedEvidenceDecision = preparedEvidenceDecision;
+    if (change === 'run') f.facts.continuation.evidenceRunId = 'other-run';
+    if (change === 'slots') {
+      const old = f.facts.captureOwner.evaluationBundle();
+      f.facts.captureOwner.evaluationInventory = () => ({count: 1, calls: [{...old.calls[0], slotCid: 'other-slot'}]});
+    }
+    await projectInferEvidence(f.facts);
+    assert.equal(scopes.length, 1);
+    assert.deepEqual(scopes[0].calls, [{modelCallSlotCid: 'slot'}]);
+    assert.equal(f.trace.includes('copy handed to sink'), change === 'none');
+    assert.equal(f.manifests[0].manifest.status, change === 'none' ? 'complete' : 'incomplete');
+  }
 });

@@ -254,7 +254,10 @@ fn observed_state_publication_case(
             rows.read_access().belongs_to(journal.database) else {
             return Err(@native_publication.CommitFenceUnavailable)
           }
-          let loan : NativeClientBorrowedJournalWrite = { rows, }
+          let loan : NativeClientBorrowedJournalWrite = {
+            rows,
+            publication_confirmation: None,
+          }
           let chosen = loan.publication_commit(
             store.uses_combined_publication(),
             () => {

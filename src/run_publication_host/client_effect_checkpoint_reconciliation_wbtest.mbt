@@ -207,14 +207,25 @@ test "Effect settlement retains the receipt and terminal head in the same origin
     cid("8"),
     cid("9"),
   ).unwrap()
-  let checkpoint = { ..checkpoint, artifact: fixture.checkpoint, }
-  guard client_plan_effect_row_dispatch_batch(run.request, checkpoint, [
+  let ledger_limits = client_effect_ledger_wire_limits()
+  let prepared = @effect.issue_prepared_effect_ledger_entry(
+    basis,
+    ledger_limits.max_wire_bytes,
+    ledger_limits.max_nodes,
+    ledger_limits.max_depth,
+  ).unwrap()
+  let checkpoint = {
+    ..checkpoint,
+    artifact: fixture.checkpoint,
+    effect_ledger: [prepared],
+  }
+  guard plan_prepared_effect_dispatch_batch(run.request, checkpoint, [
       { locator, key, basis, },
     ])
-    is Ok(AppendEffectDispatchBatch(entries, [dispatch], _)) else {
+    is Ok(AppendEffectDispatchBatch(_, [dispatch], _)) else {
     fail("original dispatch must be reserved")
   }
-  let checkpoint = { ..checkpoint, effect_ledger: entries, }
+  let checkpoint = { ..checkpoint, effect_ledger: [prepared, dispatch], }
   let run = {
     ..run,
     dispatch_reserved: true,
@@ -301,6 +312,32 @@ test "Effect settlement retains the receipt and terminal head in the same origin
     }
     Ok(records.get({ namespace_name: table, key, }))
   }
+  let claims : FixedArray[FixedArray[ClientEffectDispatchClaim]] = [
+    [{ locator, key, basis, }],
+  ]
+  let saved : Result[_, ClientEffectDispatchWriteIssue[String]] = original.read_unsettled_responses(
+    claims, read,
+  )
+  guard saved is Ok([recovered]) else {
+    fail("the original response must be recoverable")
+  }
+  assert_eq(raw_reads, 1)
+  assert_eq(recovered.dispatch.cid, dispatch.cid)
+  assert_eq(recovered.member_index, 0)
+  assert_eq(recovered.row_index, 0)
+  assert_eq(recovered.response.body, bytes)
+  assert_true(
+    recovered.response.protocol is HttpOriginal(credential, 200) &&
+    credential == use_cid,
+  )
+  let custody_key = { namespace_name: "client_effect_custody", key: run_key, }
+  let custody = records[custody_key]
+  records[custody_key] = { ..custody, body: @utf8.encode(base), }
+  let missing_witness : Result[_, ClientEffectDispatchWriteIssue[String]] = original.read_unsettled_responses(
+    claims, read,
+  )
+  assert_true(missing_witness is Err(DispatchOriginalChanged))
+  records[custody_key] = custody
   fn prepare(selected : ClientEffectClosedOriginal, use_id, body, outcome) {
     let result : Result[_, ClientEffectDispatchWriteIssue[String]] = selected.prepare_dispatch_batch_outcomes(
       preview,
@@ -362,7 +399,7 @@ test "Effect settlement retains the receipt and terminal head in the same origin
   let advanced = records
     .get({ namespace_name: "client_runs", key: run_key, })
     .unwrap()
-  let next = { ..checkpoint, effect_ledger: [entries[0], dispatch, terminal], }
+  let next = { ..checkpoint, effect_ledger: [prepared, dispatch, terminal], }
   let reopened = {
     ..original,
     current: Some((advanced, (run, None, None))),

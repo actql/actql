@@ -158,22 +158,28 @@ test('Mock submit retains the actual returned parent for its existing dispatch c
   try {
     const text = readFileSync(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
     const branches = [];
+    let prepare;
     (function visit(node) {
       if (!node || typeof node !== 'object') return;
       if (node.type === 'IfStatement' && text.slice(node.test.start, node.test.end) === 'selectedModel?.localMock') branches.push(node);
+      if (node.type === 'FunctionDeclaration' && node.id?.name === 'prepareInstalledMockInferRun') prepare = node;
       for (const value of Object.values(node)) if (Array.isArray(value)) value.forEach(visit);
       else if (value && typeof value === 'object') visit(value);
     })(parse(text, {ecmaVersion: 'latest', sourceType: 'module'}));
     assert.equal(branches.length, 1);
+    assert(prepare);
     const body = text.slice(branches[0].consequent.start, branches[0].consequent.end);
-    const ports = {selectedModel: f.selected, submission: {preparedProgram: f.prepared}, requested: f.request,
-      earlyMockInferPlans: new Map([[f.prepared, {plan: f.plan}]]), control: f.control,
+    const requestId = 'fixture-request';
+    const ports = {selectedModel: f.selected, submission: {preparedProgram: f.prepared, requestId}, requested: f.request,
+      moon: {clientProgramAcquisitionCount: () => 2},
+      earlyMockInferPlans: new Map([[f.prepared, {plan: f.plan, requestId, requested: f.request}]]), control: f.control,
       sourceProfile: {prepareManagedMockModelRun(p, r, c, plan, selected) {
         assert.strictEqual(p, f.prepared); assert.strictEqual(r, f.request); assert.strictEqual(c, f.control);
         assert.strictEqual(plan, f.plan); assert.strictEqual(selected, f.selected); return f.adopt();
       }}, preparation: {modelPublicationCapacity() {assert.fail('not borrowed before dispatch');}},
       clientOperationError() {assert.fail('the original plan is present');}};
-    const actual = Function(...Object.keys(ports), `let managedSourceRun;${body};return managedSourceRun;`)(...Object.values(ports));
+    const actual = Function(...Object.keys(ports),
+      `${text.slice(prepare.start, prepare.end)};let managedSourceRun;${body};return managedSourceRun;`)(...Object.values(ports));
     assert.strictEqual(actual, f.native); assert.deepEqual(f.calls, ['adopt Model']);
   } finally {await f.close();}
 });

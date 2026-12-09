@@ -6,6 +6,7 @@ import {types} from 'node:util';
 import {canonicalJson as sdkCanonicalJson} from '../../packages/sdk/host-port.mjs';
 import {inferCopyFundingOriginal, inferEvidenceCopyFunded} from './infer-operation.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
+import type {InferEvidenceCaptureScope} from '../../packages/local-node/index.js';
 
 // Results and non-scalar values stay opaque at the Common boundary.
 type Runtime = Readonly<{
@@ -34,27 +35,28 @@ type Runtime = Readonly<{
 
 type Awaitable<Value> = Value | PromiseLike<Value>;
 type EvidenceKind = 'typed-input' | 'usage';
-type Subject = Readonly<{runDefinitionCid: string; authorityScopeCid: string}>;
+type Subject = InferEvidenceCaptureScope['subject'];
+type Policy = InferEvidenceCaptureScope['policy'];
 type Origin = Readonly<{captureBundleCid?: string; modelCallSlotCid: string;
   semanticRequestCid?: string; modelTaskCid?: string}>;
-type Authorization = Readonly<{subject: Subject; target: string | undefined;
-  policy: unknown; destination: string; purpose: string; kind?: EvidenceKind;
+type EvidenceHandoff = Readonly<{subject: Subject; target: string | undefined;
+  policy: Policy; destination: string; purpose: string; kind?: EvidenceKind;
   original?: Origin; attemptCid?: string}>;
 type EvidenceReceipt = Readonly<Record<string, unknown> & {status?: string; reason?: string}>;
 type Manifest = EvidenceReceipt & Readonly<{items?: readonly EvidenceReceipt[]; cleanupPending?: boolean}>;
 type Sink = Readonly<{
-  capture(handoff: Partial<Authorization> & Readonly<{wires: Readonly<Record<string, string | undefined>>}>):
+  capture(handoff: Partial<EvidenceHandoff> & Readonly<{wires: Readonly<Record<string, string | undefined>>}>):
     Awaitable<EvidenceReceipt>;
   record(receipt: Readonly<{subject: Subject | undefined; target: string | undefined; manifest: Manifest | undefined}>):
     Awaitable<unknown>;
 }>;
-type Configuration = Readonly<{authorize(binding: Authorization): Awaitable<boolean>;
+type Configuration = Readonly<{authorizeCapture(scope: InferEvidenceCaptureScope): Awaitable<boolean>;
   destination: string; kind?: EvidenceKind; maxBytes: number; sink: Sink; target: string | readonly string[]}>;
 type Configured = Omit<Configuration, 'target'> & Readonly<{targets: readonly string[]}> & {pending: boolean};
 type CopyOwner = Readonly<{cleanupPending(): boolean; close(): Promise<boolean>; cleanup(): Promise<boolean>}>;
 type RetainCopy = (copy: CopyOwner) => void;
 type Plan = Readonly<{compiled: unknown; runDefinition: Readonly<{identity: string}>}>;
-type Control = Readonly<{compiledInferEvaluationPolicy(compiled: unknown): unknown}>;
+type Control = Readonly<{compiledInferEvaluationPolicy(compiled: unknown): Policy | undefined}>;
 type Selected = Readonly<{occurrence?: unknown; step: number; providerBinding?: Readonly<{identity: string}>}>;
 type PreparedInput = Readonly<{callWire: string; typedInputWire: string; renderedInput: string; contextManifest: string}>;
 type Entry = Readonly<{slotCid: string; attemptCid: string}>;
@@ -66,10 +68,13 @@ type Inventory = Pick<CaptureBundle, 'count' | 'calls'> & Readonly<{
   readBundle?(slot: number, count: (bytes: number) => void): Awaitable<StoredBundle | undefined>;
 }>;
 type UsageInventory = Readonly<{cid?: string; count: number; calls: readonly Readonly<{slotCid: string}>[]}>;
-type CaptureOwner = Readonly<{evaluationBundle(): CaptureBundle | undefined;
+type CaptureOwner = Readonly<{evaluationInventory(): Pick<CaptureBundle, 'calls' | 'count'> & Readonly<{wireBytes: number}> | undefined;
+  evaluationBundle(): CaptureBundle | undefined;
   usageInventory?(current: () => void): UsageInventory | undefined;
   beginUsage?(maxBytes: number, current: () => void): unknown}>;
-type Continuation = Readonly<{evaluationInventory(): Inventory | undefined; entry(slot: number): Entry | undefined}>;
+type Continuation = Readonly<{evidenceRunId: string; preparedEvidenceDecision?: PreparedDecision;
+  evaluationInventory(): Inventory | undefined; entry(slot: number): Entry | undefined}>;
+type PreparedDecision = Readonly<{scope: InferEvidenceCaptureScope; configuration: object; allowed: boolean}>;
 type CaptureRecord = Readonly<{model_call_slot_cid: string; semantic_request_cid: string;
   structured_response: unknown; evidence?: Readonly<{model_call_slot_cid: string;
     model_task_contract_cid: string; validated_structured_output_cid: string}>}>;
@@ -79,8 +84,8 @@ type Identity = {modelCallSlotCid: string; attemptCid?: string; inputKeyCid?: st
 type PreparedOptions<Result> = Readonly<{configuration?: object; moon: Runtime; control: Control;
   plan: Plan; selected: Pick<Selected, 'occurrence'>; preparedCallSet: unknown;
   operation: Readonly<{preparedPhysicalRequest(prepared: unknown, slot: number): unknown}>;
-  authorityScopeCid: string; retainCopy?: RetainCopy;
-  consume(inputs: readonly PreparedInput[] | undefined): Awaitable<Result>}>;
+  authorityScopeCid: string; runId: string; slotCids: readonly string[]; current?(): boolean; retainCopy?: RetainCopy;
+  consume(inputs: readonly PreparedInput[] | undefined, decision?: PreparedDecision): Awaitable<Result>}>;
 type ProjectionOptions = Readonly<{configuration?: object; moon: Runtime; control: Control;
   preparedProgram: unknown; plan: Plan; selected: Selected; captureOwner: CaptureOwner;
   operation: Readonly<{evaluationRequest(slot: number): unknown;
@@ -90,7 +95,7 @@ type ProjectionOptions = Readonly<{configuration?: object; moon: Runtime; contro
   current?: () => void; programDefinitionCid?: string; usageCurrent?: () => void}>;
 type UsageOptions = Readonly<{configured: Configured; moon: Runtime; plan: Plan; captureOwner: CaptureOwner;
   continuation?: Continuation; authorityScopeCid: string; retainCopy: RetainCopy;
-  current: () => void; target: string | undefined; policy: unknown; inventory: UsageInventory}>;
+  current: () => void; target: string; policy: Policy; inventory: UsageInventory}>;
 
 // Evidence contains opaque data keys, not configuration member names.
 const canonicalJson = (value: unknown) => sdkCanonicalJson(value, {dataKeys: true});
@@ -98,6 +103,31 @@ const canonicalJson = (value: unknown) => sdkCanonicalJson(value, {dataKeys: tru
 const cid = (wire: string) => `sha256:${createHash('sha256').update(wire).digest('hex')}`;
 const missing = (reason: string) => Object.freeze({status: 'incomplete', reason});
 const configurations = new WeakMap<object, Configured>();
+
+function captureScope(configured: Configured, runId: string | undefined, subject: Subject, target: string,
+  policy: Policy, calls: readonly InferEvidenceCaptureScope['calls'][number][]): InferEvidenceCaptureScope {
+  if (typeof runId !== 'string' || !runId || new Set(calls.map(call => call.modelCallSlotCid)).size !== calls.length ||
+      calls.some(call => typeof call.modelCallSlotCid !== 'string' || !call.modelCallSlotCid)) {
+    throw Object.assign(new Error('RequiredEvidenceUnavailable'), {code: 'RequiredEvidenceUnavailable'});
+  }
+  return Object.freeze({runId, subject: Object.freeze(subject), target, policy: Object.freeze(policy),
+    destination: configured.destination, kind: configured.kind ?? 'full', purpose: 'capture',
+    calls: Object.freeze(calls), maxCalls: calls.length, maxBytes: configured.maxBytes});
+}
+
+async function allowCapture(configured: Configured, scope: InferEvidenceCaptureScope): Promise<boolean> {
+  try {return await configured.authorizeCapture(scope) === true;}
+  catch {return false;}
+}
+
+function coversPreparedCapture(decision: PreparedDecision, configuration: object, scope: InferEvidenceCaptureScope) {
+  const original = decision.scope;
+  return decision.configuration === configuration && decision.allowed && original.runId === scope.runId &&
+    original.subject.runDefinitionCid === scope.subject.runDefinitionCid &&
+    original.subject.authorityScopeCid === scope.subject.authorityScopeCid && original.target === scope.target &&
+    original.policy.cid === scope.policy.cid && original.maxCalls === scope.maxCalls &&
+    original.calls.every((call, slot) => call.modelCallSlotCid === scope.calls[slot].modelCallSlotCid);
+}
 
 // Measure these fixed string fields before allocating their JSON copy. The
 // existing canonicalizer remains the sole encoder and preserves original text.
@@ -127,14 +157,14 @@ function preparedEvidenceBytes(item: PreparedInput, maxBytes: number) {
 export function configureInferEvidence(configuration: Configuration | undefined) {
   if (configuration === undefined) return undefined;
   if (configuration === null || typeof configuration !== 'object' ||
-    !['authorize,destination,maxBytes,sink,target', 'authorize,destination,kind,maxBytes,sink,target']
+    !['authorizeCapture,destination,maxBytes,sink,target', 'authorizeCapture,destination,kind,maxBytes,sink,target']
       .includes(Object.keys(configuration).sort().join(',')) ||
     configuration.kind !== undefined && !['typed-input', 'usage'].includes(configuration.kind) ||
     !(typeof configuration.target === 'string' || Array.isArray(configuration.target as unknown)) ||
     typeof configuration.destination !== 'string' ||
     !configuration.destination || configuration.destination.length > 1024 ||
     !Number.isSafeInteger(configuration.maxBytes) || configuration.maxBytes < 1 ||
-    configuration.maxBytes > 1048576 || typeof configuration.authorize !== 'function' ||
+    configuration.maxBytes > 1048576 || typeof configuration.authorizeCapture !== 'function' ||
     typeof configuration.sink?.capture !== 'function' || typeof configuration.sink?.record !== 'function') {
     throw new TypeError('InvalidInferEvidenceConfiguration');
   }
@@ -155,37 +185,39 @@ export function configureInferEvidence(configuration: Configuration | undefined)
 // Optional bounded preservation before a send. The same private fixed-input
 // receipt retains these originals; this creates no executable Model owner.
 export async function withPreparedInferEvidence<Result>({configuration, moon, control, plan,
-  selected, preparedCallSet, operation, authorityScopeCid, retainCopy, consume}: PreparedOptions<Result>) {
+  selected, preparedCallSet, operation, authorityScopeCid, runId, slotCids, current, retainCopy, consume}: PreparedOptions<Result>) {
   const configured = configurations.get(configuration!);
   const target = selected.occurrence === undefined ? undefined
     : moon.clientProgramInferOccurrenceTargetName(selected.occurrence);
   if (configured === undefined || ['typed-input', 'usage'].includes(configured.kind!) ||
       !configured.targets.includes(target!) || configured.pending ||
       typeof retainCopy !== 'function') return consume(undefined);
-  let copy: unknown, copying = true, inputs: PreparedInput[] | undefined;
+  let copy: unknown, copying = true, inputs: PreparedInput[] | undefined, decision: PreparedDecision | undefined;
   const release = () => {
     if (copy === undefined) return true;
     if (copying) return false;
     if (!runtimeIsOkRequired(moon.clientProgramReleaseInferEvidenceCopy(runtimeField(copy, 0), runtimeField(copy, 1)))) return false;
     copy = undefined; configured.pending = false; return true;
   };
-  try {
+  const prepare = async () => {
     const policy = control.compiledInferEvaluationPolicy(plan.compiled);
-    if (policy === undefined || await configured.authorize({subject: {
-      runDefinitionCid: plan.runDefinition.identity, authorityScopeCid}, target,
-      policy, destination: configured.destination, purpose: 'capture'}) !== true) return consume(undefined);
-    // Authorization can yield to another Run using this same capture sink.
-    // Recheck the existing single-copy flight before acquiring reservation.
-    if (configured.pending) return consume(undefined);
+    const count = moon.clientProgramInferPreparedCallCount(preparedCallSet);
+    if (policy === undefined || target === undefined || count !== slotCids.length || count < 1 || count > 128) {
+      return;
+    }
+    const scope = captureScope(configured, runId, {runDefinitionCid: plan.runDefinition.identity, authorityScopeCid},
+      target, policy, slotCids.map(modelCallSlotCid => Object.freeze({modelCallSlotCid})));
+    const allowed = await allowCapture(configured, scope);
+    decision = Object.freeze({scope, configuration: configuration!, allowed});
+    // Another Run can acquire the same bounded copy window while the SDK yields.
+    if (!allowed || configured.pending || current?.() === false) return;
     const reserved = moon.clientProgramReserveInferEvidenceCopy(configured.maxBytes);
-    if (!runtimeIsOkRequired(reserved)) return consume(undefined);
+    if (!runtimeIsOkRequired(reserved)) return;
     copy = runtimeField(reserved, 0); configured.pending = true;
     retainCopy({cleanupPending: () => copy !== undefined, close: async () => release(), cleanup: async () => release()});
-    const count = moon.clientProgramInferPreparedCallCount(preparedCallSet);
-    if (!Number.isSafeInteger(count) || count! < 0 || count! > 128) throw new Error('RequiredEvidenceUnavailable');
     const saved = [];
     let bytes = 2;
-    for (let slot = 0; slot < count!; slot++) {
+    for (let slot = 0; slot < count; slot++) {
       const physical = operation.preparedPhysicalRequest(preparedCallSet, slot);
       const call = moon.clientProgramInferPreparedCallAt(preparedCallSet, slot);
       if (physical === undefined || call === undefined) continue;
@@ -203,8 +235,9 @@ export async function withPreparedInferEvidence<Result>({configuration, moon, co
       saved.push(item);
     }
     inputs = saved;
-  } catch { inputs = undefined; }
-  try {return await consume(inputs);}
+  };
+  try {await prepare();} catch {inputs = undefined;}
+  try {return await consume(inputs, decision);}
   finally {copying = false; release();}
 }
 
@@ -231,7 +264,7 @@ export async function projectInferEvidence({configuration, moon, control, prepar
       const target = selected.occurrence === undefined
         ? moon.clientProgramInferTargetName(preparedProgram, selected.step)
         : moon.clientProgramInferOccurrenceTargetName(selected.occurrence);
-      if (!configured.targets.includes(target!)) return;
+      if (target === undefined || !configured.targets.includes(target)) return;
       const policy = control.compiledInferEvaluationPolicy(plan.compiled);
       actualCurrent();
       if (policy === undefined) return Object.freeze({kind: 'usage', ...missing('RequiredEvidenceUnavailable')});
@@ -262,30 +295,66 @@ export async function projectInferEvidence({configuration, moon, control, prepar
     }
     copy = undefined; configured.pending = false; return true;
   };
+  const retain = () => retainCopy({cleanupPending: () => copy !== undefined,
+    close: async () => releaseCopy(), cleanup: async () => releaseCopy()});
   try {
     target = selected.occurrence === undefined
       ? moon.clientProgramInferTargetName(preparedProgram, selected.step)
       : moon.clientProgramInferOccurrenceTargetName(selected.occurrence);
-    if (!configured.targets.includes(target!)) return;
+    if (target === undefined || !configured.targets.includes(target)) return;
     if (typedInputOnly && typeof copyFunding !== 'function') throw Object.assign(new Error('RequiredEvidenceUnavailable'),
       {code: 'RequiredEvidenceUnavailable'});
     if (typedInputOnly && partial) throw Object.assign(new Error('RequiredEvidenceUnavailable'),
       {code: 'RequiredEvidenceUnavailable'});
-    const bundle = partial ? undefined : captureOwner.evaluationBundle();
-    const inventory = partial ? continuation?.evaluationInventory() : bundle;
+    const completed = partial ? undefined : captureOwner.evaluationInventory();
+    const inventory = partial ? continuation?.evaluationInventory() : completed;
     if (inventory === undefined || !Number.isSafeInteger(inventory.count) || inventory.count < 1 ||
         inventory.count > 2147483647 ||
         (inventory.count > 128 && (partial || !inferCopyFundingOriginal(copyFunding))) ||
         !Array.isArray(inventory.calls as unknown) || inventory.calls.length !== inventory.count) {
       manifest = missing('RequiredEvidenceUnavailable');
     } else {
-      if (configured.pending || bundle !== undefined && (bundle.wire.length > configured.maxBytes ||
-          Buffer.byteLength(bundle.wire) > configured.maxBytes)) throw Object.assign(new Error('EvaluationBudgetExceeded'), {code: 'EvaluationBudgetExceeded'});
+      if (configured.pending || completed !== undefined && completed.wireBytes > configured.maxBytes) {
+        throw Object.assign(new Error('EvaluationBudgetExceeded'), {code: 'EvaluationBudgetExceeded'});
+      }
       if (copyFunding === undefined) {
         const reserved = moon.clientProgramReserveInferEvidenceCopy(configured.maxBytes);
         if (!runtimeIsOkRequired(reserved)) throw Object.assign(new Error('EvaluationBudgetExceeded'), {code: 'EvaluationBudgetExceeded'});
         copy = runtimeField(reserved, 0); configured.pending = true;
-      } else {
+        retain();
+      }
+      const policy = control.compiledInferEvaluationPolicy(plan.compiled);
+      if (policy === undefined) throw Object.assign(new Error('RequiredEvidenceUnavailable'), {code: 'RequiredEvidenceUnavailable'});
+      const entries = inventory.calls.map((call, slot) => call.entry ?? continuation?.entry(slot));
+      const scope = captureScope(configured, continuation?.evidenceRunId, subject, target, policy,
+        inventory.calls.map((call, slot) => Object.freeze({modelCallSlotCid: call.slotCid,
+          ...(entries[slot]?.slotCid !== call.slotCid ? {} : {attemptCid: entries[slot].attemptCid})})));
+      checkOriginalCurrent();
+      // Borrow only opaque logical request handles before the async decision;
+      // the body is encoded only after that same handle is checked again.
+      const logicalInputs = typedInputOnly ? inventory.calls.map((_, slot) => operation.evaluationInput?.(slot)) : undefined;
+      const prepared = continuation?.preparedEvidenceDecision;
+      configured.pending = true;
+      let allowed: boolean;
+      try {
+        allowed = prepared === undefined ? await allowCapture(configured, scope)
+          : coversPreparedCapture(prepared, configuration, scope);
+        try {checkOriginalCurrent();} catch {allowed = false;}
+      } finally {if (copy === undefined) configured.pending = false;}
+      if (!allowed) {
+        const reason = currentUnavailable ? 'RequiredEvidenceUnavailable' : 'EvidenceReadDenied';
+        manifest = Object.freeze({...missing(reason), items: Object.freeze(scope.calls.map(call => Object.freeze({...call, ...missing(reason)})))});
+        throw new Error(reason);
+      }
+      const bundle = partial ? undefined : captureOwner.evaluationBundle();
+      if (!partial && (bundle === undefined || bundle.count !== inventory.count ||
+          bundle.calls.some((call, slot) => call.slotCid !== inventory.calls[slot].slotCid ||
+            call.callWire !== inventory.calls[slot].callWire || call.outcome !== inventory.calls[slot].outcome))) {
+        throw Object.assign(new Error('RequiredEvidenceUnavailable'), {code: 'RequiredEvidenceUnavailable'});
+      }
+      if (bundle !== undefined && (bundle.wire.length > configured.maxBytes ||
+          Buffer.byteLength(bundle.wire) > configured.maxBytes)) throw Object.assign(new Error('EvaluationBudgetExceeded'), {code: 'EvaluationBudgetExceeded'});
+      if (copyFunding !== undefined) {
         // The Effect child owns its actual Model publication funding already.
         // Reuse one bounded window, not a policy-sized new Ledger. Mark this
         // same flight before the original current callback can reenter it.
@@ -298,26 +367,23 @@ export async function projectInferEvidence({configuration, moon, control, prepar
             throw Object.assign(new Error('RequiredEvidenceUnavailable'), {code: 'RequiredEvidenceUnavailable'});
           }
           copy = Object.freeze({});
+          retain();
         } catch (cause) {configured.pending = false; throw cause;}
       }
-      retainCopy({cleanupPending: () => copy !== undefined,
-        close: async () => releaseCopy(), cleanup: async () => releaseCopy()});
       const records = bundle === undefined ? [] : (JSON.parse(bundle.wire) as CaptureBody).captures;
       if (!Array.isArray(records) || records.length > inventory.count ||
-          new Set(inventory.calls.map(call => call.slotCid)).size !== inventory.count ||
           new Set(records.map(record => record.model_call_slot_cid)).size !== records.length ||
           records.some(record => !inventory.calls.some(call => call.slotCid === record.model_call_slot_cid))) {
         throw Object.assign(new Error('RequiredEvidenceUnavailable'), {code: 'RequiredEvidenceUnavailable'});
       }
       const bySlot = new Map(records.map(record => [record.model_call_slot_cid, record]));
-      const policy = control.compiledInferEvaluationPolicy(plan.compiled);
       const items = [];
       let copiedBytes = 0;
       // The accepted common owner's inventory includes response-less calls.
       // Successful capture order and physical delivery order have no authority
       // to renumber logical slots or silently remove a required case.
       for (const [slot, call] of inventory.calls.entries()) {
-        const entry = call.entry ?? continuation?.entry(slot);
+        const entry = entries[slot];
         const identity: Identity = {modelCallSlotCid: call.slotCid, attemptCid: entry?.attemptCid};
         let record = bySlot.get(call.slotCid), originalBundle: StoredBundle | undefined = bundle;
         if (currentUnavailable) {
@@ -327,24 +393,20 @@ export async function projectInferEvidence({configuration, moon, control, prepar
         // Existing Effect-free callers retain their original eager lookup.
         // Only this Effect boundary defers lookup until its supplied current
         // fence succeeds; it must not inspect a later call after close.
-        let physical = !typedInputOnly && current === undefined ? operation.evaluationRequest(slot) : undefined;
-        if (policy === undefined || typeof call.callWire !== 'string' ||
-            entry !== undefined && entry.slotCid !== call.slotCid) {
+        let physical: unknown;
+        if (typeof call.callWire !== 'string' || entry !== undefined && entry.slotCid !== call.slotCid) {
           items.push(Object.freeze({...identity, ...missing('RequiredEvidenceUnavailable')}));
           continue;
         }
         try {
           checkOriginalCurrent();
-          if (!typedInputOnly && current !== undefined) physical = operation.evaluationRequest(slot);
+          const currentEntry = call.entry ?? continuation?.entry(slot);
+          if (currentEntry?.slotCid !== entry?.slotCid || currentEntry?.attemptCid !== entry?.attemptCid) {
+            throw Object.assign(new Error('EvidenceSubjectMismatch'), {code: 'EvidenceSubjectMismatch'});
+          }
+          if (!typedInputOnly) physical = operation.evaluationRequest(slot);
           const callBody = JSON.parse(call.callWire) as CallBody;
           if (partial) {
-            const authorized = await configured.authorize({subject, attemptCid: entry?.attemptCid,
-              original: {captureBundleCid: call.captureBundleCid,
-                modelCallSlotCid: call.slotCid, semanticRequestCid: callBody.fixed_request_cid,
-                modelTaskCid: callBody.model_task_cid}, policy, target,
-              destination: configured.destination, purpose: 'capture'});
-            checkOriginalCurrent();
-            if (authorized !== true) throw Object.assign(new Error('EvidenceReadDenied'), {code: 'EvidenceReadDenied'});
             identity.inputKeyCid = callBody.input_key_cid;
             identity.callState = call.state;
             if (call.state === 'EnteredUnknown' || call.state === 'Unsent') {
@@ -365,6 +427,7 @@ export async function projectInferEvidence({configuration, moon, control, prepar
               }
               copiedBytes += bytes;
             });
+            checkOriginalCurrent();
             if (originalBundle === undefined) throw Object.assign(new Error('RequiredEvidenceUnavailable'), {code: 'RequiredEvidenceUnavailable'});
             const originals = (JSON.parse(originalBundle.wire) as CaptureBody).captures;
             if (originalBundle.count !== 1 || !Array.isArray(originals) || originals.length !== 1 ||
@@ -372,7 +435,7 @@ export async function projectInferEvidence({configuration, moon, control, prepar
             record = originals[0];
           }
           if (typedInputOnly) {
-            const logical = operation.evaluationInput?.(slot);
+            const logical = logicalInputs?.[slot];
             if (call.outcome !== 'ok' || entry === undefined || logical === undefined ||
                 record?.evidence?.model_call_slot_cid !== call.slotCid || logical.callWire !== call.callWire) {
               items.push(Object.freeze({...identity, ...missing('RequiredEvidenceUnavailable')}));
@@ -384,12 +447,6 @@ export async function projectInferEvidence({configuration, moon, control, prepar
               modelTaskCid: record.evidence.model_task_contract_cid});
             const binding = Object.freeze({kind: 'typed-input', subject, attemptCid: entry.attemptCid,
               original, policy, target, destination: configured.destination, purpose: 'capture'});
-            const authorized = await configured.authorize(binding);
-            checkOriginalCurrent();
-            if (authorized !== true) {
-              items.push(Object.freeze({...identity, ...missing('EvidenceReadDenied')}));
-              continue;
-            }
             const retained = operation.evaluationInput?.(slot);
             if (retained === undefined || retained.request !== logical.request || retained.callWire !== logical.callWire) {
               items.push(Object.freeze({...identity, ...missing('RequiredEvidenceUnavailable')}));
@@ -430,12 +487,6 @@ export async function projectInferEvidence({configuration, moon, control, prepar
           if (bytes > configured.maxBytes - copiedBytes) {
             items.push(Object.freeze({...identity, ...missing('EvaluationBudgetExceeded')}));
           } else {
-            const authorized = await configured.authorize(binding);
-            checkOriginalCurrent();
-            if (authorized !== true) {
-              items.push(Object.freeze({...identity, ...missing('EvidenceReadDenied')}));
-              continue;
-            }
             // Charge the entire handoff before copying, including failed sink
             // attempts. A later item cannot consume the same copy budget again.
             copiedBytes += bytes;
@@ -458,7 +509,7 @@ export async function projectInferEvidence({configuration, moon, control, prepar
         ...(partial ? {policy} : {}),
         providerBindingCid: selected.providerBinding!.identity, items: Object.freeze(items)});
     }
-  } catch (error) {manifest = missing((error as {code?: string}).code ?? 'EvidenceSinkFailure');}
+  } catch (error) {manifest ??= missing((error as {code?: string}).code ?? 'EvidenceSinkFailure');}
   finally {
     copying = false;
     if (!releaseCopy()) manifest = {...manifest, ...missing('EvidenceCopyCleanupPending'), cleanupPending: true};
@@ -484,7 +535,9 @@ function usagePhysicalCompletion(value: unknown) {
 async function projectInferUsage({configured, moon, plan, captureOwner, continuation, authorityScopeCid,
   retainCopy, current, target, policy, inventory}: UsageOptions) {
   let usage: unknown, action: unknown, retirement: unknown, copying = true,
-    manifest: Manifest | undefined, subject: Subject | undefined, binding: Authorization | undefined;
+    manifest: Manifest | undefined, subject: Subject | undefined, binding: EvidenceHandoff | undefined;
+  let allowed: boolean | undefined;
+  let scope: InferEvidenceCaptureScope | undefined;
   let currentUnavailable = false, finished = false;
   const observe = (original: unknown, outcome: string) =>
     checked(moon.clientProgramObserveOriginalInferUsageAction(usage, original, outcome));
@@ -578,8 +631,18 @@ async function projectInferUsage({configured, moon, plan, captureOwner, continua
           binding = Object.freeze({subject, attemptCid: entry.attemptCid,
             original: Object.freeze({captureBundleCid: inventory.cid, modelCallSlotCid: entry.slotCid}),
             policy, target, destination: configured.destination, purpose: 'capture', kind: 'usage'});
-          const authorized = await configured.authorize(binding);
-          observe(action, authorized === true ? 'authorized' : 'denied');
+          if (scope === undefined) {
+            scope = captureScope(configured, continuation?.evidenceRunId, subject, target, policy,
+              inventory.calls.map((call, index) => {
+                const original = continuation?.entry(index);
+                return Object.freeze({modelCallSlotCid: call.slotCid,
+                  ...(original?.slotCid === call.slotCid && typeof original.attemptCid === 'string'
+                    ? {attemptCid: original.attemptCid} : {})});
+              }));
+            allowed = await allowCapture(configured, scope);
+            check();
+          }
+          observe(action, allowed === true && scope.calls[slot!].attemptCid === entry.attemptCid ? 'authorized' : 'denied');
         } else if (kind === 'capture') {
           const wire = moon.clientProgramOriginalInferUsageActionWire(action);
           const captured = await configured.sink.capture({...binding, wires: Object.freeze({usage: wire})});

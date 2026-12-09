@@ -156,13 +156,31 @@ type SavedTarget = Readonly<Record<string, unknown> & {
 const MAX_REVIEW_BYTES = INSTALLED_EFFECT_CHECKPOINT_LIMITS.maxWireBytes;
 const PAGE = 100;
 
-const checkpointFields = ['reviewers', 'hostKey', 'reviewReaders',
-  'answeringAuthorities', 'effectRequiredClaims', 'checkpointTtlMs',
-  'leaseMs', 'maxReviewBytes', 'resumeAfterAnswer', 'faultInjection',
-  'sweepPage', 'decide'];
+const modelCheckpointFields = ['reviewers', 'hostKey', 'reviewReaders', 'checkpointTtlMs',
+  'leaseMs', 'maxReviewBytes', 'resumeAfterAnswer', 'faultInjection'];
+const legacyCheckpointFields = ['answeringAuthorities', 'effectRequiredClaims', 'sweepPage', 'decide'];
 
-function selectsInstalledCheckpointServices(authorization: object) {
-  return checkpointFields.some(name => name in authorization);
+// The remaining pre-Run, Source and Target settings move with stage 4b.
+export function requiresLegacyCheckpointServices(authorization: Authorization, model: object | undefined) {
+  return legacyCheckpointFields.some(name => name in authorization) ||
+    (model === undefined || authorization.hostKey === undefined) &&
+      modelCheckpointFields.some(name => name in authorization);
+}
+
+export function installedCheckpointLimits({checkpointTtlMs = 24 * 60 * 60 * 1000,
+    leaseMs = 60_000, maxReviewBytes = MAX_REVIEW_BYTES, decisionTimeoutMs = 30_000,
+    resumeAfterAnswer = true, observe, faultInjection}: Authorization) {
+  if (!Number.isSafeInteger(checkpointTtlMs) || checkpointTtlMs < 1000 ||
+      !Number.isSafeInteger(leaseMs) || leaseMs < 1000 ||
+      !Number.isSafeInteger(maxReviewBytes) || maxReviewBytes < 1 ||
+      maxReviewBytes > 1024 * 1024 ||
+      !Number.isSafeInteger(decisionTimeoutMs) || decisionTimeoutMs < 1 ||
+      typeof resumeAfterAnswer !== 'boolean' ||
+      observe !== undefined && typeof observe !== 'function' ||
+      faultInjection !== undefined && typeof faultInjection !== 'function') {
+    fail('InvalidRemoteHostAuthorization');
+  }
+  return {checkpointTtlMs, leaseMs, maxReviewBytes, decisionTimeoutMs, resumeAfterAnswer};
 }
 
 type EffectAuthorizationOriginal = Readonly<{
@@ -449,7 +467,7 @@ export async function installHostRunAcceptance(options: Installation) {
   }>;
   if (authorization === null || typeof authorization !== 'object' ||
       Array.isArray(authorization) ||
-      selectsInstalledCheckpointServices(authorization)) {
+      requiresLegacyCheckpointServices(authorization, undefined)) {
     const checkpoints = await installRemoteCheckpoints(options);
     return Object.freeze({checkpoints, runAcceptance: checkpoints});
   }
@@ -743,11 +761,8 @@ export async function installRemoteCheckpoints({root, namespaceId,
   });
   const {accountConfig, accountConfiguration, accountConstruction, reviewers, reviewReaders,
     hostKey, decide, answeringAuthorities, effectRequiredClaims = [],
-    checkpointTtlMs = 24 * 60 * 60 * 1000,
-    leaseMs = 60_000, maxReviewBytes = MAX_REVIEW_BYTES,
-    decisionTimeoutMs = 30_000, maxInFlightDecisions = 16,
-    maxRetainedDecisions = 1024,
-    resumeAfterAnswer = true, observe, faultInjection,
+    maxInFlightDecisions = 16, maxRetainedDecisions = 1024,
+    observe, faultInjection,
     sweepPage = PAGE} = authorization;
   const trusted = trustedReviewers(reviewers);
   if (!Array.isArray(effectRequiredClaims) ||
@@ -759,15 +774,9 @@ export async function installRemoteCheckpoints({root, namespaceId,
   const effectClaims = Object.freeze([...effectRequiredClaims]);
   const roles = checkpointRoles(ownerPrincipal, trusted, reviewReaders);
   const attestResolution = checkpointSigner(hostKey);
-  if (!Number.isSafeInteger(checkpointTtlMs) || checkpointTtlMs < 1000 ||
-      !Number.isSafeInteger(leaseMs) || leaseMs < 1000 ||
-      !Number.isSafeInteger(maxReviewBytes) || maxReviewBytes < 1 ||
-      maxReviewBytes > 1024 * 1024 ||
-      !Number.isSafeInteger(decisionTimeoutMs) || decisionTimeoutMs < 1 ||
-      typeof resumeAfterAnswer !== 'boolean' ||
-      observe !== undefined && typeof observe !== 'function' ||
-      faultInjection !== undefined && typeof faultInjection !== 'function' ||
-      !Number.isSafeInteger(sweepPage) || sweepPage < 1 || sweepPage > 1000) {
+  const {checkpointTtlMs, leaseMs, maxReviewBytes, decisionTimeoutMs, resumeAfterAnswer} =
+    installedCheckpointLimits(authorization);
+  if (!Number.isSafeInteger(sweepPage) || sweepPage < 1 || sweepPage > 1000) {
     fail('InvalidRemoteHostAuthorization');
   }
   const decisionBudget = createAuthorizationDecisionBudget({

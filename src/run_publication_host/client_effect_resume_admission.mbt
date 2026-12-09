@@ -64,6 +64,23 @@ pub fn ClientEffectClosedOriginal::admit_resume(
 }
 
 ///|
+/// Retaining the result of a physical send does not extend its lease. The
+/// claimed generation must still own the Run when the observation is stored.
+pub fn ClientEffectClosedOriginal::owns_resume_claim(
+  self : Self,
+  intent_id : String,
+  claim : @checkpoint.ResumeClaim,
+) -> Bool {
+  let checkpoint = self.checkpoint
+  checkpoint.resume_intent_id == Some(intent_id) &&
+  checkpoint.state.status == @publication.Resuming &&
+  checkpoint.resume_intent is Some(intent) &&
+  intent.state == @checkpoint.ResumeClaimed &&
+  intent.claimant == claim.claimant &&
+  intent.generation == claim.generation
+}
+
+///|
 /// The original submitted input and compilation packet retained with a
 /// resumed Checkpoint. The host still owns the authenticated computation.
 pub struct ClientEffectResumeSubmission {
@@ -156,6 +173,8 @@ pub(all) enum ClientEffectUnsentRefusal {
 pub fn ClientEffectClosedOriginal::prepare_unsent_refusal(
   self : Self,
   definition_cid : String,
+  intent_id : String,
+  claim : @checkpoint.ResumeClaim,
   now_ms : Int64,
   before_encode : (Int32, Int32, Int32) -> Result[
     Unit,
@@ -179,12 +198,16 @@ pub fn ClientEffectClosedOriginal::prepare_unsent_refusal(
     !checkpoint.settlement_only else {
     return Ok((EffectNoLongerResuming, None))
   }
+  guard checkpoint.resume_intent_id == Some(intent_id) &&
+    @checkpoint.decide_resume_fence(intent, claim, now_ms) ==
+    @checkpoint.FenceCurrent else {
+    return Err(ResumeFenceStale)
+  }
   if !checkpoint.effect_ledger.all(entry => entry.state is @effect.Prepared) ||
     !checkpoint.unknown_effects.is_empty() {
     return Ok((EffectAlreadyEntered, None))
   }
   guard now_ms > 0L &&
-    intent.generation < 9223372036854775806L &&
     @values.epoch_milliseconds_timestamp(now_ms) is Some(at) &&
     client_effect_ledger_base_witness(run.request, run.definition, checkpoint)
     is Some(witness) else {
@@ -205,12 +228,7 @@ pub fn ClientEffectClosedOriginal::prepare_unsent_refusal(
       ..checkpoint,
       updated_at: at,
       state,
-      resume_intent: Some({
-        state: @checkpoint.ResumeCompleted,
-        generation: intent.generation + 1L,
-        claimant: "preparation-refusal",
-        lease_expires_ms: now_ms,
-      }),
+      resume_intent: Some({ ..intent, state: @checkpoint.ResumeCompleted, }),
     }
     encode_effect_checkpoint_on_run(
       run,

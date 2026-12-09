@@ -1,5 +1,5 @@
 import {types} from 'node:util';
-import {createOriginalUndiciFetch, fixedOriginalTransportTimeouts, prepareOriginalUndiciFetch}
+import {createOriginalUndiciFetch, fixedOriginalTransportTimeouts, originalModelHttpEndpoint, prepareOriginalUndiciFetch}
   from '@actql/local-node/_internal/model-http-transport';
 import {runtimeTupleFromFields} from './compiler-binding.generated.mjs';
 import {createInstalledPreparedHttpChatRegistration} from './installed-http-chat.mjs';
@@ -17,7 +17,7 @@ interface Task {
 }
 interface SelectedTasks {
   tasks: readonly Task[];
-  verifyChatConfiguration(name: string, selector: string, modelId: string, endpoint: string, transport: 'portable-http'): Promise<void>;
+  verifyChatConfiguration(name: string, selector: string, modelId: string, endpoint: string, credentialEnvironment: string): Promise<void>;
   responseProfileFor(name: string, originalTemplate: () => string): Promise<{profile: unknown}>;
   executionOriginalsFor(name: string, policy: Readonly<Record<string, bigint>>): Promise<unknown>;
   bindingOriginalsFor(id: string): unknown;
@@ -80,10 +80,7 @@ function readConfiguration(value: unknown, moon: Runtime) {
       generation.seed !== undefined && !Number.isSafeInteger(generation.seed) ||
       !Number.isSafeInteger(budget.maxRows) || budget.maxRows < 1 || budget.maxRows > 64 ||
       ![budget.maxCalls, budget.maxTokens, budget.maxCostUnits, budget.maxDurationMs].every(amount)) fail(invalid);
-  let endpoint: URL;
-  try { endpoint = new URL(selected.endpoint); } catch { fail(invalid); }
-  if (endpoint.href !== selected.endpoint || endpoint.protocol !== 'https:' || endpoint.username ||
-      endpoint.password || endpoint.hash || endpoint.search) fail(invalid);
+  originalModelHttpEndpoint(selected.endpoint, invalid);
   const timeouts = fixedOriginalTransportTimeouts(selected.transportTimeouts);
   if (timeouts?.callMs === undefined || Object.values(timeouts).some(ms => BigInt(ms) > budget.maxDurationMs)) fail(invalid);
   const transfer = moon.clientProgramStandardInferModelTransferBytes(budget.maxCalls);
@@ -142,7 +139,7 @@ export function createHttpChatProvider(options: HttpChatProviderOptions) {
     const prepared = await context.prepareConfiguration((): {task: Task; profile: unknown}[] => []);
     for (const task of tasks) {
       if (task.modelSelector !== config.modelSelector) fail('InstalledModelResolvedConfigurationMismatch');
-      await selected.verifyChatConfiguration(task.name, task.modelSelector, config.modelId, config.endpoint, 'portable-http');
+      await selected.verifyChatConfiguration(task.name, task.modelSelector, config.modelId, config.endpoint, config.credentialEnvironment);
       const {profile} = await selected.responseProfileFor(task.name, () => JSON.stringify({
         version:'actql-model-response-profile/0.1',
         adapter:{builder_id:builderId,builder_revision:'1',codec_id:codecId,codec_revision:'1',

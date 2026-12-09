@@ -1152,7 +1152,7 @@ const packageEntrances = {kind: 'registered source Host control; packed proof is
 const count = (records, operation, event) => records.filter(record =>
   record.operation === operation && record.event === event).length;
 const storedObjects = async root => {
-  try { return await readdir(join(root, 'publication', 'objects')); }
+  try { return (await readdir(join(root, 'results'))).filter(name => name.startsWith('payload-')); }
   catch (error) { if (error.code !== 'ENOENT') throw error; return []; }
 };
 const lifecycle = records => Object.fromEntries(['definition_admitted',

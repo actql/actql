@@ -111,3 +111,30 @@ test "bounded index sort can stop during a pending comparison" {
   assert_eq(visits.val, 1)
   assert_true(cleanup_bounded_index_sort(execution))
 }
+
+///|
+test "bounded index sort stops within an advance before charging another step" {
+  let control = @bounded.control()
+  let charges = Ref(0)
+  let comparisons = Ref(0)
+  let execution = start_bounded_index_sort_stepped(
+    control,
+    2,
+    (_, _) => {
+      comparisons.val += 1
+      @bounded.request_cancel(control) |> ignore
+      Ok(None)
+    },
+    before_step=Some(() => {
+      charges.val += 1
+      true
+    }),
+  ).unwrap()
+  let poll = advance_bounded_index_sort(execution, 64).unwrap()
+  assert_true(poll is BoundedIndexSortStopped(@bounded.Cancelled))
+  assert_eq(comparisons.val, 1)
+  // Two index slots, one merge group, then the pending comparison.
+  assert_eq(charges.val, 4)
+  assert_eq(execution.reported_work, 4L)
+  assert_true(cleanup_bounded_index_sort(execution))
+}

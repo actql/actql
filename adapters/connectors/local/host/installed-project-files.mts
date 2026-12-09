@@ -715,6 +715,7 @@ export async function installPreparedProjectLocalFiles({moon,preparation,sourceM
       // Keyed Local contents are captured by the existing Run-owned Store
       // frame. Dispatch must retain that frame before opening file bytes.
       sources.push(Object.freeze({...adapter,queryAliases,requiresRunContentCapture:true,
+        effectAcquisition:Object.freeze({key:adapter.connectorRegistration,capture:'row' as const}),
         managedCaptureCapacity(requirement: unknown){
           current();
           // The actual shared Plan retains this one original acquisition.

@@ -66,7 +66,7 @@ import {createResultRetirement} from './result-deletion-owner.mjs';
 import {createPublicationIndexCommit} from './publication-index-commit.mjs';
 import {retainFirstAndLatestCleanupError} from '../host-common/managed-failure.mjs';
 import {openDeliveryAttemptIndex} from './delivery-attempt-index.mjs';
-import {cidPattern, exactKeys, fail, localDurability, PublicationStoreError, quantity, readBounded,
+import {cidHex, cidPattern, exactKeys, exactUtf8WireMatches, fail, localDurability, PublicationStoreError, quantity, readBounded,
   retainStoreOpeningFailure, syncDirectoryPath, writeExclusive} from './publication-store-io.mjs';
 import {readOpeningStoreInventory, recoverPublicationStoreOnOpen, storeBootstrapAcquisition} from './publication-store-bootstrap.mjs';
 import {acquireStoreOwnership} from './publication-store-ownership.mjs';
@@ -167,22 +167,6 @@ const custodyNamePattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/u;
 const timestampPattern =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u;
-
-const cidHex = (value: unknown) => {
-  const match = typeof value === 'string' ? cidPattern.exec(value) : null;
-  if (!match) fail('InvalidPublicationObjectCid');
-  return match[1];
-};
-// Keep this comparison workspace synchronous and dedicated: a short wire
-// must not borrow an unrelated Buffer pool backing across the Store phase.
-// Compare encoded bytes, not decoded replacement text or normalized strings.
-const exactUtf8WireMatches = (bytes: Buffer, wire: string) => {
-  const length = Buffer.byteLength(wire, 'utf8');
-  if (bytes.byteLength !== length) return false;
-  const expected = Buffer.allocUnsafeSlow(length);
-  expected.write(wire, 0, length, 'utf8');
-  return bytes.equals(expected);
-};
 
 export async function openLocalPublicationStore(
   supplied: unknown,
@@ -467,21 +451,26 @@ async function openOriginalLocalPublicationStore(
     },
   );
 
-  const {createPreparedObjectWriter, confirmPreparedMaterials, adoptPreparedObjects, beginPreparedCommit} =
+  const {createPreparedObjectWriter, confirmPreparedMaterials, adoptPreparedObjects, beginPreparedCommit: beginCommit} =
     createPreparedObjectOwnership<Removal>(preparedObjects, preparedObjectOwners, withPreparedCustody, writeState, {
       createObjectWriter, objectPath, confirmPhysicalRemovals, rememberPhysicalRemoval, verifyObject,
       removeCustodyRecord: (...args) => removeCustodyRecord(...args),
       reclaimCustody: (...args) => reclaimCustody(...args),
       materialHasLiveReference: (...args) => materialHasLiveReference(...args),
-      confirmCommittedIndex: (...args) => confirmCommittedIndex(...args),
     });
+  const beginPreparedCommit = beginCommit(key => confirmCommittedIndex(key));
 
   const {putSemanticBatch, putSemantic} = createPublicationSemanticWrites(
     configuration, {stagingDirectory, objectsDirectory, contractsDirectory}, activePhysicalRecordWriters,
     reclaimingMaterialCids, physicalRetirementFences, {
       active, cidHex, currentDeliveryIndex, objectPath, contractPath, physicalOriginal, accountPhysicalInstall,
       settlePhysicalInstalls, confirmPhysicalCapacity, syncDirectory, reserveObjectCapacity, verifyObject, exactUtf8WireMatches,
-      publicationRecoveryValue, reclaimNativePreparation: (...args) => reclaimNativePreparation(...args),
+      admitRecoveryInventory(inventory) {
+        const retained = currentDeliveryIndex()!.pendingPublication(inventory.public_index_cid);
+        if (retained?.inventory_wire !== inventory.inventory_wire) fail('InvalidPublicationMetadataInventoryStore');
+        return publicationRecoveryValue(retained);
+      },
+      reclaimNativePreparation: (...args) => reclaimNativePreparation(...args),
     },
   );
 
@@ -640,12 +629,14 @@ async function openOriginalLocalPublicationStore(
   const {privateEvidenceKey, readPrivateEvidence, readModelRawResponseDescriptor,
     preparePrivateEvidence, prepareModelRawEvidence, prepareLookupRawEvidence,
     readModelRawEvidence, confirmModelRawEvidence, readLookupRawEvidence, confirmLookupRawEvidence,
-    confirmModelRawCaptureOriginals, confirmPrivateEvidence} =
+    confirmModelRawCaptureOriginals: confirmRawOriginals, confirmPrivateEvidence} =
     createPrivatePublicationEvidence(configuration, localContinuationEvidenceNames, {
       active, cidHex, readPhysicalHolding, readPhysicalHoldingDeletion, consumeSelectedPhysicalHolding,
       retainPhysicalHoldingReader, confirmPhysicalHoldingDirectory, materialRetentionCurrent, retainMaterialOperation,
-      createPreparedObjectWriter, exactUtf8WireMatches, readSemanticBytes,
+      createPreparedObjectWriter, exactUtf8WireMatches,
     });
+  const confirmModelRawCaptureOriginals = (originals: unknown, authority: unknown) =>
+    confirmRawOriginals(readSemanticBytes, originals, authority);
 
   const {readEffectCaptureCustody, retainEffectCaptureCustody, listEffectCaptureCustodies,
     forgetEffectCaptureCustody, retireEffectCaptureCustody, clearEffectCaptureCustodyObservation} =

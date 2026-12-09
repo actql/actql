@@ -181,7 +181,7 @@ type Inputs = Omit<CustodyPorts, 'moon' | 'control' | 'store' | 'runtime' | 'get
   observe?: unknown; observation?: PhysicalObservation; inferEvidence?: PreparedEvidence['configuration'];
 }> & (
   | Readonly<{store: Store; getCheckpoints(): CheckpointInstallation | undefined; modelActivation?: undefined}>
-  | Readonly<{store?: undefined; getCheckpoints?: undefined; modelActivation: ModelActivation & Readonly<{assertCurrent(): void}>}>
+  | Readonly<{store?: undefined; getCheckpoints?: undefined; modelActivation: ModelActivation & Readonly<{assertCurrent(): void; rawStore?: RawTransport['store']}>}>
 );
 type Owner = {
   operation: Operation; preparedCallSet: object; available: boolean; pending?: EntryOriginal; decision?: Decision;
@@ -239,8 +239,10 @@ export async function installNodeModelContinuation({moon, control, store, storeA
   const runtime = await loadCheckpointRuntime();
   const custody = createInstalledModelContinuationCustody({moon, control, store, storeAuthorityCid, namespaceId,
     authorityScopeCid, runtime, getCheckpoints, observeDiagnostic});
+  const rawStore = modelActivation?.rawStore ?? store;
   const {live, originalResourceCuts, diagnostic, retain, ownedInput, release, usage, leaseReceiptWire,
-    retireReceipt, checkpoints, installOriginalJournal, admittedInventory, readSettled, verifier, prime, retainApprovedInput, observe} = custody;
+    retireReceipt, checkpoints, installOriginalJournal, admittedInventory, readSettled, verifier, prime, retainApprovedInput, observe,
+    projectObservation} = custody;
 
   async function openOwned({operation, preparedCallSet, plan, selected, principalId,
     declaredResults, submission, signal, existing, inputToken, claim, parentResume, journalPort, selectModelJournal,
@@ -264,7 +266,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
           typeof control.installedModelRawSelectionOriginals !== 'function' ||
           (['confirmModelRawCaptureOriginals', 'confirmModelRawEvidence',
             'prepareModelRawEvidence', 'commitPhysicalHolding'] as const).some(name =>
-            typeof store?.[name] !== 'function'))) {
+            typeof rawStore?.[name] !== 'function'))) {
       fail('InstalledModelRawStoreUnavailable');
     }
     // The Host's Checkpoint installation is created after this controller.
@@ -292,6 +294,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
     const facts = operation.preparedFacts(preparedCallSet) as CapturedFacts;
     const run = JSON.parse(plan.runDefinition.wire) as Readonly<{run_id: string; valid_until: string}>;
     let token: Token;
+    let preparedEvidenceDecision: Parameters<PreparedEvidence['consume']>[1];
     let originals: Originals | Snapshot['originals'];
     let scope: ReturnType<Control['admitRunEvidence']>;
     let bound: ReturnType<Operation['bindModelScope']>;
@@ -417,8 +420,10 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       // mandatory original fixed-input snapshot and its receipt stay exact.
       const receipt = await withPreparedInferEvidence({configuration: preserveEvidenceInputs ? inferEvidence : undefined,
         moon, control, plan, selected, preparedCallSet, operation, authorityScopeCid,
+        runId: run.run_id, slotCids, current: () => !signal?.aborted && exported.current(),
         retainCopy: retainEvidenceCopy,
-        consume(providerInputs) {
+        consume(providerInputs, decision) {
+          preparedEvidenceDecision = decision;
           if (providerInputs !== undefined) {
             const candidate = {...snapshot, providerInputs};
             const candidateWire = canonicalJson(candidate);
@@ -622,7 +627,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       rawBinding.originalsPending = true;
       rawBinding.originalsFlight = (async () => {
         try {
-          await store!.confirmModelRawCaptureOriginals(originals, storeAuthorityCid);
+          await rawStore!.confirmModelRawCaptureOriginals(originals, storeAuthorityCid);
           rawOriginalsCurrent();
         } catch (error) {
           const handle = (error as Readonly<{cleanupHandle?: CleanupHandle}> | null | undefined)?.cleanupHandle;
@@ -707,9 +712,12 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       attachImmediate: view?.checkpointCid === null,
       modelWaitingCheckpoint: selectedOriginal?.modelWaitingCheckpoint,
       ...(selectedJournal === undefined ? {} : {journalPort: selectedJournal})};
+    const persistSettlement = selectedOriginal?.persistOriginalSettlement;
     const continuationView = Object.freeze({originals: originals as Originals, inventory, token, scope, preparedCallSet,
       runEvidence: selectedOriginal?.runEvidence, restored,
-      persistOriginalSettlement: selectedOriginal?.persistOriginalSettlement,
+      persistOriginalSettlement: persistSettlement === undefined ? undefined :
+        async (...args: Parameters<PersistOriginalModelSettlement>) =>
+          projectObservation(args[1], await persistSettlement(...args)),
       originalJournalInstallation,
       prepareOriginalResourcesForDispatch() {
         const cp = originalCheckpoint();
@@ -1037,6 +1045,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
         return receipt;
       },
       hasResponseReconciliation: unreconciled.size > 0,
+      evidenceRunId: run.run_id, preparedEvidenceDecision,
       evaluationInventory() {
         if (!owner.available || !token.available) fail('ModelContinuationClosed');
         const current = callJournal.readModelCalls(inventory);
@@ -1223,7 +1232,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
                   observeAccount: selected.observeAccount, observeAt: now});
               // Use this continuation's actual selected Store, not a Provider
               // supplied CID, replacement Store or another retention Owner.
-              const persistence = createModelRawTransportPersistenceFactory({store: store!, moon, operation,
+              const persistence = createModelRawTransportPersistenceFactory({store: rawStore!, moon, operation,
                 registration, notify: (operation.ioNotification?.notify)!,
                 retainHolding(value) {
                   if (!rawBinding.holdings!.includes(value)) rawBinding.holdings!.push(value);

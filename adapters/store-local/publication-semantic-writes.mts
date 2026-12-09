@@ -43,7 +43,6 @@ type StagedBody = SemanticBody & {
   created: boolean;
 };
 type NativeSemanticIndex = Readonly<{
-  pendingPublication(cid: unknown): InventoryOriginal | undefined;
   beginPhysicalObjectLifetime(): unknown;
   stagePhysicalObjects(originals: readonly NativePreparation[], options: Readonly<{durable: boolean}>): unknown;
   finishPhysicalPreparations(originals: readonly NativePreparation[]): unknown;
@@ -54,8 +53,9 @@ type SemanticWriteDirectories = Readonly<{
   contractsDirectory: string;
 }>;
 type SemanticWritePorts =
-  Pick<ReturnType<typeof createPublicationMetadataInventory>, 'publicationRecoveryValue'> &
   Pick<ReturnType<typeof createPublicationCustodyRecords>, 'reclaimNativePreparation'> & Readonly<{
+    admitRecoveryInventory?(inventory: InventoryOriginal):
+      ReturnType<ReturnType<typeof createPublicationMetadataInventory>['publicationRecoveryValue']>;
     active(): unknown;
     cidHex(value: unknown): string;
     currentDeliveryIndex(): NativeSemanticIndex | undefined;
@@ -79,7 +79,7 @@ export function createPublicationSemanticWrites(
   physicalRetirementFences: ReadonlyMap<unknown, unknown>,
   {active, cidHex, currentDeliveryIndex, objectPath, contractPath, physicalOriginal, accountPhysicalInstall,
     settlePhysicalInstalls, confirmPhysicalCapacity, syncDirectory, reserveObjectCapacity, verifyObject, exactUtf8WireMatches,
-    publicationRecoveryValue, reclaimNativePreparation}: SemanticWritePorts,
+    admitRecoveryInventory, reclaimNativePreparation}: SemanticWritePorts,
 ) {
   // Semantic contract identities exclude their self-CID field and therefore
   // are deliberately not the physical digest of the stored complete body.
@@ -110,11 +110,8 @@ export function createPublicationSemanticWrites(
         accounted: false, objectCreated: false, created: true};
     });
     if (recoveryInventory !== undefined) {
-      const retained = currentDeliveryIndex()!.pendingPublication(recoveryInventory.public_index_cid);
-      if (retained?.inventory_wire !== recoveryInventory.inventory_wire) {
+      const inventory = admitRecoveryInventory?.(recoveryInventory) ??
         fail('InvalidPublicationMetadataInventoryStore');
-      }
-      const inventory = publicationRecoveryValue(retained);
       for (const item of items) {
         const member = inventory.contract_objects.find(value => value.semantic_cid === item.semanticCid);
         if (member?.physical_cid !== item.cid || member.byte_count !== item.bytes.byteLength) {

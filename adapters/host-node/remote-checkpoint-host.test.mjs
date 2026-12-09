@@ -1034,7 +1034,7 @@ test('the installed Journal lists Checkpoints for registered reviewers without g
   await client.close();
 });
 
-test('combined HTTPS review and answers require the original Checkpoint and their own roles', async t => {
+test('HTTPS review and answers require the original Checkpoint and their own roles', async t => {
   const host = await remoteHost(t, protectedHost('allow'));
   const reviewer = await host.as('reviewer-token');
   const reader = await host.as('reader-token');
@@ -1058,7 +1058,7 @@ test('combined HTTPS review and answers require the original Checkpoint and thei
   }]);
   const wrongActor = await signedAnswer(summary, 'rejected', {...signing, reviewerId: 'foreign'}, decidedAt);
   assert.deepEqual((await reviewer.resolveCheckpoints([wrongActor])).results, [{
-    checkpointCid: summary.checkpointCid, status: 'invalid', reason: 'AnswerPrincipalMismatch',
+    checkpointCid: summary.checkpointCid, status: 'invalid', reason: 'CheckpointNotFound',
   }]);
   assert.deepEqual((await reviewer.checkpoints()).items, []);
   assert.equal(host.dispatches(), 0);
@@ -1240,12 +1240,19 @@ test('delegate immediate permit runs and immediate reject records nothing',
 test('a synthetic historical held request is reviewed, answered and resumed by the Host',
   async t => {
     const resumeFailures = [];
-    const host = await remoteHost(t, protectedHost('delegate', {faultInjection(name, detail) {
+    const directory = await mkdtemp(join(scratch, 'held-reviewer-restart-'));
+    let host;
+    t.after(async () => {
+      await host?.close();
+      await rm(directory, {recursive: true, force: true});
+    });
+    const authorization = protectedHost('delegate', {faultInjection(name, detail) {
       if (name === 'resume_failed' && /^[A-Za-z][A-Za-z0-9_]{0,100}$/u.test(detail?.code ?? '')) {
         resumeFailures.push(detail.code);
       }
-    }}));
-    const client = await host.as('owner-token');
+    }});
+    host = await remoteHost(t, authorization, {directory});
+    let client = await host.as('owner-token');
     await historicalFixtureWriters.get(client)([{requestId: 'held-a', document}]);
     const held = await client.lookupRequest('held-a');
     assert.equal(held.kind, 'held');
@@ -1272,7 +1279,7 @@ test('a synthetic historical held request is reviewed, answered and resumed by t
       lookupContext: {endpoint: host.options('owner-token').endpoint, scopeRef: client.profile.scopeRef}});
     assert.equal(explainRequestLookup({...waitingLookup}), undefined);
 
-    const reviewer = await host.as('reviewer-token');
+    let reviewer = await host.as('reviewer-token');
     const reader = await host.as('reader-token');
     const {items: [summary]} = await reviewer.checkpoints();
     assert.equal(summary.checkpointCid, held.checkpoint.checkpointCid);
@@ -1313,7 +1320,18 @@ test('a synthetic historical held request is reviewed, answered and resumed by t
     // Still nothing ran.
     assert.equal(host.dispatches(), 0);
 
-    const answered = await reviewer.resolveCheckpoints([{checkpoint: summary,
+    await Promise.all([client.close(), reviewer.close(), reader.close()]);
+    await host.close();
+    host = await remoteHost(t, authorization, {directory});
+    client = await host.as('owner-token');
+    reviewer = await host.as('reviewer-token');
+    const {items: [retained]} = await reviewer.checkpoints();
+    assert.deepEqual(retained, summary);
+    const reopenedReader = await host.as('reader-token');
+    assert.deepEqual((await reopenedReader.reviewCheckpoint(retained)).bytes, review.bytes);
+    await reopenedReader.close();
+
+    const answered = await reviewer.resolveCheckpoints([{checkpoint: retained,
       decision: 'approved'}], {signer});
     assert.deepEqual(answered.results.map(item => item.status),
       ['committed']);

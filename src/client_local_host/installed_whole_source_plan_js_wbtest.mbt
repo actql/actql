@@ -77,6 +77,7 @@ test "one original Request Plan captures whole unfiltered Source and leaves auth
     prepared,
     original,
     contracts,
+    "duckdb",
     @row_source_host.row_input_acquisition_limits(source.acquisition),
   ).unwrap()
   assert_true(physical_equal(catalog_source.original, source.original))

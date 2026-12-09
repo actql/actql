@@ -540,6 +540,43 @@ pub fn client_node_model_resume_lease(
 }
 
 ///|
+#export_name("clientRenewNodeModelResume")
+pub fn client_renew_node_model_resume(
+  journal : @node_journal.Journal,
+  target : ClientNodeCheckpointResumeTarget,
+  lease : @publication_host.ClientModelResumeLease,
+  clock : () -> Int64,
+  lease_ms : Int64,
+  access : ClientNodeEffectJournalAccess,
+) -> Result[Unit, ClientNodeEffectResolutionIssue] {
+  @node_journal.attempt(() => {
+    let outcome = journal.commit_run_write(
+      rows => {
+        guard read_node_configured_checkpoint(
+            delivery_read_loan(rows),
+            target.scope,
+            target.checkpoint_id,
+            access,
+          )
+          is Ok(Some(ClosedModelReview(original))) &&
+          original.renew_resume(lease, clock(), lease_ms, (bytes, nodes, depth) => {
+            access.fund_output(bytes, nodes, depth)
+          })
+          is Ok(plan) else {
+          @node_journal.abort_write(
+            node_effect_journal_error("ResumeClaimStale"),
+          )
+          panic()
+        }
+        Some(plan)
+      },
+      () => access.assert_current(),
+    )
+    require_node_effect_journal_commit(outcome, "CheckpointResumeCommitUnknown")
+  }).map_err(cause => Commit(cause))
+}
+
+///|
 /// Prepare the original executor's send mask in one Journal snapshot. Any
 /// durable Entry suppresses send, even if there is no saved settlement.
 #export_name("clientReadNodeModelResumeSendMask")

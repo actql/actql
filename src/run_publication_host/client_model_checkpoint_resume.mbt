@@ -127,10 +127,20 @@ fn ClientModelResumeLease::matches_current_claim(
   scope_cid : String,
   at_ms : Int64,
 ) -> Bool {
-  guard scope_cid == self.scope_cid &&
-    at_ms >= 0L &&
-    at_ms < self.grant_expires_ms &&
-    checkpoint.state.status == @publication.Resuming &&
+  scope_cid == self.scope_cid &&
+  at_ms >= 0L &&
+  at_ms < self.grant_expires_ms &&
+  self.matches_resume_fence(checkpoint, approval, at_ms)
+}
+
+///|
+fn ClientModelResumeLease::matches_resume_fence(
+  self : Self,
+  checkpoint : ClientCheckpointJournalRecord,
+  approval : @checkpoint.ResumedApproval,
+  at_ms : Int64,
+) -> Bool {
+  guard checkpoint.state.status == @publication.Resuming &&
     checkpoint.artifact.checkpoint_cid == self.checkpoint_cid &&
     approval.verified_resolution_cid == self.verified_resolution_cid &&
     checkpoint.resume_intent_id == Some(self.intent_id) &&
@@ -158,6 +168,35 @@ pub fn ClientClosedModelCheckpointOriginal::observe_resume_authorization(
     return None
   }
   Some((authorization, approval))
+}
+
+///|
+/// Renew the same live generation. The original approval and its deadline
+/// stay in force, including while a resumed provider call is outstanding.
+pub fn ClientClosedModelCheckpointOriginal::renew_resume(
+  self : Self,
+  lease : ClientModelResumeLease,
+  now_ms : Int64,
+  lease_ms : Int64,
+  fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
+) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue] {
+  guard self.current is Some((row, (run, policy, observation))) &&
+    self.approval is Some(approval) &&
+    lease.matches_resume_fence(self.checkpoint, approval, now_ms) else {
+    return Err(InvalidOriginal)
+  }
+  let next = effect_resume_claimed_checkpoint(
+    self.checkpoint,
+    lease.claim,
+    now_ms + lease_ms,
+    self.checkpoint.settlement_only,
+  )
+  encode_effect_checkpoint_on_run(run, policy, observation, next, Some(fund)).map(body => {
+      effect_run_checkpoint_plan(row, body, [
+        { namespace_name: "client_runs", row, },
+      ])
+    },
+  )
 }
 
 ///|

@@ -9,6 +9,7 @@ pub(all) enum ClientEffectRowDispatchIssue {
   InvalidEffectDispatch
   EffectDispatchLedger(@effect.EffectLedgerIssue)
   EffectDispatchCapacity
+  EffectDispatchNeedsReconciliation
 }
 
 ///|
@@ -182,9 +183,8 @@ pub fn client_effect_unknown_successor(
 }
 
 ///|
-/// Claims come from one admitted physical request. A retained row leaves
-/// the entire batch unchanged and preserves the actions in request order.
-pub fn client_plan_effect_row_dispatch_batch(
+/// Only a transaction's already prepared rows can get a fresh send permit.
+fn plan_prepared_effect_dispatch_batch(
   request : ClientRequestIdentity,
   checkpoint : ClientCheckpointJournalRecord,
   claims : FixedArray[ClientEffectDispatchClaim],
@@ -202,12 +202,15 @@ pub fn client_plan_effect_row_dispatch_batch(
   for entry in checkpoint.effect_ledger {
     heads[entry.logical_item_locator_cid] = entry
   }
+  if heads
+    .iter()
+    .any(pair => pair.1.state is (@effect.Dispatching | @effect.Unknown)) {
+    return Err(EffectDispatchNeedsReconciliation)
+  }
   let locators : Set[String] = Set([])
   let keys : Set[String] = Set([])
   let actions : Array[@effect.EffectRowAction] = []
-  let new_entries : Array[@effect.EffectLedgerEntry] = []
   let dispatching : Array[@effect.EffectLedgerEntry] = []
-  let mut rows = heads.length()
   for claim in claims {
     guard claim.basis.canonical_request_cid == first.basis.canonical_request_cid &&
       !locators.contains(claim.locator.cid) &&
@@ -223,14 +226,12 @@ pub fn client_plan_effect_row_dispatch_batch(
     locators.insert(claim.locator.cid)
     keys.insert(claim.key.cid)
     let prior = heads.get(claim.locator.cid)
+    if prior is None {
+      return Err(InvalidEffectDispatch)
+    }
     match effect_row_dispatch_transition(scope, preview, claim, prior) {
-      Ok(ClaimRow(action, prepared, dispatch)) => {
+      Ok(ClaimRow(action, _, dispatch)) => {
         actions.push(action)
-        if prepared is Some(entry) {
-          rows += 1
-          new_entries.push(entry)
-        }
-        new_entries.push(dispatch)
         dispatching.push(dispatch)
       }
       Ok(KeepRow(action, _)) => actions.push(action)
@@ -241,12 +242,12 @@ pub fn client_plan_effect_row_dispatch_batch(
   if dispatching.length() != claims.length() {
     return Ok(RetainEffectDispatchBatch(actions))
   }
-  if rows > CLIENT_EFFECT_DISPATCH_RUN_ROWS {
+  if heads.length() > CLIENT_EFFECT_DISPATCH_RUN_ROWS {
     return Err(EffectDispatchCapacity)
   }
   Ok(
     AppendEffectDispatchBatch(
-      new_entries,
+      dispatching,
       FixedArray::from_array(dispatching),
       actions,
     ),
@@ -259,81 +260,6 @@ pub(all) enum ClientEffectDispatchWriteIssue[E] {
   DispatchOriginalChanged
   DispatchPlanRefused(ClientEffectRowDispatchIssue)
   DispatchEncoding(ClientEffectResolutionOriginalIssue)
-}
-
-///|
-/// Plan both original Run changes after admission in the same Journal Write.
-/// The old response and receipt suffix is authenticated once on that loan.
-pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_write(
-  self : Self,
-  locator : @effect.LogicalItemLocator,
-  key : @effect.EffectDispatchKey,
-  basis : @effect.EffectLedgerBasis,
-  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
-  before_encode : (Int32, Int32, Int32) -> Result[
-    Unit,
-    ClientJournalEncodingIssue,
-  ],
-) -> Result[
-  ClientEffectRowDispatch[ClientJournalPhysicalWritePlan],
-  ClientEffectDispatchWriteIssue[E],
-] {
-  guard self.current is Some((row, (run, policy, observation))) else {
-    return Err(DispatchOriginalChanged)
-  }
-  let checkpoint = self.checkpoint
-  let (witness, _, suffix) = match
-    read_effect_dispatch_witness(run, checkpoint, row.key, read) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  client_plan_effect_row_dispatch(run.request, checkpoint, locator, key, basis)
-  .map_err(issue => DispatchPlanRefused(issue))
-  .bind(action => {
-    match action {
-      RetainEffectDispatch(entry) => Ok(RetainEffectDispatch(entry))
-      AppendEffectDispatch(entries, dispatch) => {
-        let next = { ..checkpoint, effect_ledger: entries, }
-        guard client_effect_ledger_base_text(run.request, run.definition, next)
-          is Some(next_base) else {
-          return Err(DispatchOriginalChanged)
-        }
-        encode_effect_checkpoint_on_run(
-          run,
-          policy,
-          observation,
-          next,
-          Some(before_encode),
-        )
-        .map_err(issue => DispatchEncoding(issue))
-        .map(body => {
-          let plan : ClientJournalPhysicalWritePlan = {
-            exact_replacement: None,
-            guards: [
-              { namespace_name: "client_runs", row, },
-              { namespace_name: "client_effect_custody", row: witness, },
-            ],
-            mutations: [
-              {
-                target: { namespace_name: "client_runs", key: row.key, },
-                expected_revision: Some(row.revision),
-                body,
-              },
-              {
-                target: {
-                  namespace_name: "client_effect_custody",
-                  key: row.key,
-                },
-                expected_revision: Some(witness.revision),
-                body: @utf8.encode(next_base + suffix),
-              },
-            ],
-          }
-          AppendEffectDispatch(plan, dispatch)
-        })
-      }
-    }
-  })
 }
 
 ///|
@@ -363,7 +289,7 @@ pub fn[E] ClientEffectClosedOriginal::prepare_dispatch_batch_write(
     Err(issue) => return Err(issue)
   }
   let (entries, dispatching, actions) = match
-    client_plan_effect_row_dispatch_batch(run.request, checkpoint, claims) {
+    plan_prepared_effect_dispatch_batch(run.request, checkpoint, claims) {
     Ok(AppendEffectDispatchBatch(entries, dispatching, actions)) =>
       (entries, dispatching, actions)
     Ok(RetainEffectDispatchBatch(actions)) =>
@@ -479,6 +405,7 @@ fn[E] read_effect_dispatch_witness(
     @effect.EffectLedgerEntry,
     @publication.PublicationContract,
   ) -> Unit)? = None,
+  responses~ : ClientEffectResponseSelection? = None,
 ) -> Result[
   (ClientJournalPhysicalRow, String, String),
   ClientEffectDispatchWriteIssue[E],
@@ -497,7 +424,7 @@ fn[E] read_effect_dispatch_witness(
   let (suffix, revision) = match
     client_effect_ledger_original_suffix(
       checkpoint,
-      client_effect_response_witness_reader(
+      client_effect_witness_response_reader(
         run.request,
         checkpoint,
         CLIENT_EFFECT_SAVED_RESPONSE_BYTES,
@@ -506,6 +433,7 @@ fn[E] read_effect_dispatch_witness(
           read(table, key, bound).map_err(issue => DispatchRead(issue))
         },
         DispatchOriginalChanged,
+        responses,
       ),
       entry => {
         guard entry.outcome_receipt_cid is Some(cid) else {

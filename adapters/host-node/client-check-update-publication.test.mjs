@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {installNodeClientCheck} from './client-check.mjs';
+import {clientProgramCheckReportInputBinding} from
+  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 const cid = digit => 'sha256:' + digit.repeat(64);
 const target = Object.freeze({name: 'salesforce.Account',
@@ -12,6 +14,7 @@ const target = Object.freeze({name: 'salesforce.Account',
 function setup(disclose, targets = [target]) {
   const calls = [];
   const moon = {
+    clientProgramCheckReportInputBinding,
     clientProgramCheckingEnvironmentCid: () => cid('3'),
     clientProgramCheckCompilerIdentity: () => '{}',
     clientProgramCheckContextIdentity: () => '{}',

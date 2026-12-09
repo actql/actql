@@ -128,7 +128,7 @@ const client = await connect({mode: 'local', owner: 'local',
     sourceProfilePath: join(root, 'source-profile.json'),
     hostCapacityPolicy: base.host_policy_profile.capacity,
     modelInstallation: installation, authorization,
-    registerModelProviders: (moon: FixtureModelPorts) => [{providerId: 'models/packed',
+    llm: {transport: (moon: FixtureModelPorts) => [{providerId: 'models/packed',
       bindingOriginals: providerBindingOriginals('models/packed', {selector: 'packed-acquired-risk-model'}),
       invoke() { throw new Error('UnpreparedModelCall'); },
       validatePrompt(actual: string, selector: string, wire: string) {
@@ -153,7 +153,7 @@ const client = await connect({mode: 'local', owner: 'local',
                 '{"reason":null,"risk":"high"}', 'packed-acquired-risk-model',
                 'packed-acquired-request', 1n, 2n, new Date().toISOString());
             }))}), () => true),
-    }],
+    }]},
   }});
 const program = {version: 'actql/0.1', id: 'packed-acquired-infer',
   stages: [{id: 'main', inputs: {source: {connector: 'crm/main', resource: 'r'}},

@@ -259,6 +259,20 @@ pub fn program_identity_stage_requests(
 }
 
 ///|
+/// Borrow the pushdown declaration retained by this checked Program.
+pub fn program_identity_source_pushdown(
+  v : ProgramSourceIdentity,
+  view : @environment.SourceViewRequestContract,
+) -> @environment.SourcePushdown? {
+  source_request_pushdowns(v.requests).bind(pushdowns => {
+    @environment.source_pushdown(
+      pushdowns,
+      @environment.source_request_member(view),
+    )
+  })
+}
+
+///|
 pub fn program_identity_stage_count(v : ProgramSourceIdentity) -> Int32 {
   v.stages.length()
 }

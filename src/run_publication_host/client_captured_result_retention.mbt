@@ -40,11 +40,14 @@ pub fn ClientLocalNodeValuesPublicationOriginal::captured_result_retention(
   guard prepared_client_publication_data_policy_cid(prepared) is Some(policy) else {
     return Err(CommittedPublicationRetention)
   }
-  captured_result_retention_write(self.request, rows, policy)
+  rows
+  .captured_result_retention(selected => selected == policy)
+  .map(retention => captured_result_retention_write(self.request, retention))
 }
 
 ///|
-/// The resumed Run keeps the Policy packet written at original acceptance.
+/// The validated Result may use a contributor to the accepted Policy graph.
+/// Retain its exact sealed contract when its policy was admitted.
 pub fn ClientEffectDispatchReceiptSet::captured_result_retention(
   self : Self,
   rows : @publication.PublicationCommitStoreRows,
@@ -57,34 +60,30 @@ pub fn ClientEffectDispatchReceiptSet::captured_result_retention(
     return Err(CommittedPublicationOriginal)
   }
   guard run.publication_policy_originals is Some(wire) else { return Ok(None) }
-  guard read_client_run_policy_originals(wire, fund=Some(fund)) is Ok(bodies) &&
-    bodies.get(0) is Some(root) else {
+  guard read_client_run_policy_originals(wire, fund=Some(fund)) is Ok(bodies) else {
     return Err(CommittedPublicationRetention)
   }
-  captured_result_retention_write(
-    run.request,
-    rows,
-    @publication.captured_effect_dependency_body_cid(root),
-  )
+  rows
+  .captured_result_retention(selected => {
+    bodies
+    .iter()
+    .any(body => {
+      @publication.captured_effect_dependency_body_kind(body) == "data_policy" &&
+      @publication.captured_effect_dependency_body_cid(body) == selected
+    })
+  })
+  .map(retention => captured_result_retention_write(run.request, retention))
 }
 
 ///|
 fn captured_result_retention_write(
   request : ClientRequestIdentity,
-  rows : @publication.PublicationCommitStoreRows,
-  policy : String,
-) -> Result[
-  ClientJournalPhysicalMutation?,
-  @publication.CommittedPublicationIssue,
-] {
-  rows
-  .captured_result_retention(policy)
-  .map(retention => {
-    Some({
-      target: captured_result_retention_key(request),
-      expected_revision: None,
-      body: @publication.publication_store_contract_pointer(retention),
-    })
+  retention : @publication.PublicationContract,
+) -> ClientJournalPhysicalMutation? {
+  Some({
+    target: captured_result_retention_key(request),
+    expected_revision: None,
+    body: @publication.publication_store_contract_pointer(retention),
   })
 }
 

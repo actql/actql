@@ -5,10 +5,16 @@ priv enum NativeDeliveryTerminalWrite {
 }
 
 ///|
+priv enum NativeFencedStoreLookupOriginal {
+  SavedResultRows(FixedArray[@run_host.ClientJournalPhysicalMutation])
+  PublicationRows
+}
+
+///|
 priv enum NativeSavedResultLookup {
   SavedResultLookupActive
   SavedResultLookupCleanup(
-    FixedArray[@run_host.ClientJournalPhysicalMutation],
+    NativeFencedStoreLookupOriginal,
     @sqlite.NativeLookupRead,
   )
 }
@@ -42,59 +48,100 @@ pub fn Store::observe_saved_result_commit(
   }
   match self.saved_result_lookup {
     Some(SavedResultLookupActive) => return Err(StateCollision)
-    Some(SavedResultLookupCleanup(original, _)) if !physical_equal(
+    Some(SavedResultLookupCleanup(SavedResultRows(original), _)) if physical_equal(
         original, mutations,
-      ) => return Err(StateCollision)
-    _ => ()
+      ) => ()
+    Some(_) => return Err(StateCollision)
+    None => ()
   }
   self.with_write(
-    fn(_) {
-      self
-      .require_original_publication_database_file()
-      .bind(_ => self.retire_saved_result_lookup())
-      .bind(_ => {
-        let lookup = match self.database.prepare_lookup_read() {
-          Ok(@sqlite.ReadyLookupRead(value)) => value
-          Ok(@sqlite.PendingLookupRead(value, issue)) => {
-            self.saved_result_lookup = Some(
-              SavedResultLookupCleanup(mutations, value),
-            )
-            return Err(Database(issue))
-          }
-          Err(issue) => return Err(Database(issue))
-        }
-        self.saved_result_lookup = Some(SavedResultLookupActive)
-        let observed = observe_saved_result_commit_rows(lookup, mutations).map(
-          confirm,
-        )
-        match lookup.finish() {
-          Err(issue) => {
-            self.saved_result_lookup = Some(
-              SavedResultLookupCleanup(mutations, lookup),
-            )
-            Err(
-              OperationCleanup(
-                match observed {
-                  Ok(_) => None
-                  Err(primary) => Some(primary)
-                },
-                Database(issue),
-              ),
-            )
-          }
-          Ok(_) => {
-            self.saved_result_lookup = None
-            observed.bind(value => {
-              self.require_original_publication_database_file().map(_ => value)
-            })
-          }
-        }
+    _ => {
+      self.observe_fenced_store_rows(SavedResultRows(mutations), lookup => {
+        observe_saved_result_commit_rows(lookup, mutations).map(confirm)
       })
     },
     cleanup_work=true,
     final_close=true,
     physical_cleanup=true,
   )
+}
+
+///|
+/// Keep the fenced Journal and its existing borrowed Store mark. This only
+/// inspects the durable rows. It cannot grant another Write or Run state ACK.
+pub fn Store::confirm_journal_publication(
+  self : Self,
+  write : @sqlite.NativeStoreWrite,
+  expected : @publication.CommittedPublicationConfirmation,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  guard write.read_access().belongs_to(self.database) else {
+    return Err(StateCollision)
+  }
+  guard self.saved_result_lookup is None else { return Err(CleanupPending) }
+  self.with_borrowed_journal_write(write, _ => {
+    self.observe_fenced_store_rows(PublicationRows, lookup => {
+      expected.compare(_ => StateCollision, (namespace_name, key, body) => {
+        match
+          lookup.read_with_body_limit(
+            namespace_name,
+            key,
+            body.length().to_int64(),
+          ) {
+          Ok(row) if row.revision == 0L && row.body == body => Ok(())
+          Ok(_) | Err(@sqlite.NotFound) | Err(@sqlite.Collision) =>
+            Err(StateCollision)
+          Err(issue) => Err(Database(issue))
+        }
+      })
+    })
+  })
+}
+
+///|
+fn[T] Store::observe_fenced_store_rows(
+  self : Store,
+  original : NativeFencedStoreLookupOriginal,
+  read : (@sqlite.NativeLookupRead) -> Result[T, NativePublicationStoreIssue],
+) -> Result[T, NativePublicationStoreIssue] {
+  self
+  .require_original_publication_database_file()
+  .bind(_ => self.retire_saved_result_lookup())
+  .bind(_ => {
+    let lookup = match self.database.prepare_lookup_read() {
+      Ok(@sqlite.ReadyLookupRead(value)) => value
+      Ok(@sqlite.PendingLookupRead(value, issue)) => {
+        self.saved_result_lookup = Some(
+          SavedResultLookupCleanup(original, value),
+        )
+        return Err(Database(issue))
+      }
+      Err(issue) => return Err(Database(issue))
+    }
+    self.saved_result_lookup = Some(SavedResultLookupActive)
+    let observed = read(lookup)
+    match lookup.finish() {
+      Err(issue) => {
+        self.saved_result_lookup = Some(
+          SavedResultLookupCleanup(original, lookup),
+        )
+        Err(
+          OperationCleanup(
+            match observed {
+              Ok(_) => None
+              Err(primary) => Some(primary)
+            },
+            Database(issue),
+          ),
+        )
+      }
+      Ok(_) => {
+        self.saved_result_lookup = None
+        observed.bind(value => {
+          self.require_original_publication_database_file().map(_ => value)
+        })
+      }
+    }
+  })
 }
 
 ///|

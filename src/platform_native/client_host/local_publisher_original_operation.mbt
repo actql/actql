@@ -57,7 +57,7 @@ fn[T] NativeLocalStoreOperation::with_publisher_journal_entries(
     match host.database.enter_store_operation(Some(bridge)) {
       Ok(access) => {
         let loan = if host.database.matches_original_store_operation(bridge) {
-          BorrowedJournalWrite({ rows: access, })
+          BorrowedJournalWrite({ rows: access, publication_confirmation: None, })
         } else {
           IndependentJournalRead
         }

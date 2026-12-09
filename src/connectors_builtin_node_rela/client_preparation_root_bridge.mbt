@@ -3601,6 +3601,35 @@ pub fn client_program_read_request_explanation_context(
 }
 
 ///|
+#export_name("clientProgramSameSavedRunExplanationOriginal")
+pub fn client_program_same_saved_run_explanation_original(
+  definition : String,
+  admission : String?,
+  program : String,
+  parameters : String,
+  facts : String?,
+  compiled_plan : String?,
+  plan_view : String?,
+  context : String?,
+  template : String?,
+  current_definition : String,
+  current_admission : String?,
+  current_program : String,
+  current_parameters : String,
+  current_facts : String?,
+  current_compiled_plan : String?,
+  current_plan_view : String?,
+  current_context : String?,
+  current_template : String?,
+) -> Bool {
+  @publication_host.same_retained_run_explanation_original(
+    definition, admission, program, parameters, facts, compiled_plan, plan_view,
+    context, template, current_definition, current_admission, current_program, current_parameters,
+    current_facts, current_compiled_plan, current_plan_view, current_context, current_template,
+  )
+}
+
+///|
 #export_name("clientProgramRequestExplanationReadIssueCode")
 pub fn client_program_request_explanation_read_issue_code(
   issue : @client_local_host.ClientRequestExplanationReadIssue,
@@ -4728,4 +4757,426 @@ pub fn client_program_effect_run_explanation_wires__js(
       Ok(FixedArray::from_array(js_boundary_success_0[:]))
     Err(js_boundary_error_1) => Err(js_boundary_error_1)
   }
+}
+
+///|
+#export_name("clientRequestLookupLabelValid")
+pub fn client_request_lookup_label_valid(value : String) -> Bool {
+  @publication_host.client_request_lookup_label_valid(value)
+}
+
+///|
+#external
+pub type NodeRequestLookupRow
+
+///|
+#external
+pub type NodeRequestLookupReply
+
+///|
+priv struct NodeRequestLookupRead {
+  succeeded : Bool
+  record : NodeRequestLookupRow
+}
+
+///|
+extern "js" fn observe_node_request_lookup(
+  read : () -> NodeRequestLookupRow,
+) -> NodeRequestLookupRead =
+  #|(read) => {
+  #|  try {return {succeeded: true, record: read()};}
+  #|  catch {return {succeeded: false, record: undefined};}
+  #|}
+
+///|
+extern "js" fn node_request_lookup_row_present(
+  row : NodeRequestLookupRow,
+) -> Bool = "row => row !== undefined"
+
+///|
+extern "js" fn node_request_lookup_denied() -> NodeRequestLookupReply = "() => undefined"
+
+///|
+extern "js" fn node_request_lookup_found(
+  request_id : String,
+  row : NodeRequestLookupRow,
+) -> NodeRequestLookupReply =
+  #|(requestId, row) => Object.freeze({
+  #|  kind: 'found', requestId, ref: row.ref,
+  #|  durability: row.durability, lookupExpiresAt: row.lookupExpiresAt,
+  #|})
+
+///|
+extern "js" fn node_request_lookup_missing() -> NodeRequestLookupReply = "() => Object.freeze({kind: 'not_found'})"
+
+///|
+extern "js" fn node_request_lookup_unavailable() -> NodeRequestLookupReply = "() => Object.freeze({kind: 'unknown', reason: 'request_store_unavailable'})"
+
+///|
+#export_name("clientProjectRequestLookup")
+pub fn client_project_request_lookup(
+  namespace_id : String,
+  authority_scope_cid : String,
+  request_id : String,
+  read : () -> NodeRequestLookupRow,
+) -> NodeRequestLookupReply {
+  guard @publication_host.client_request_lookup_label_valid(namespace_id) &&
+    @publication.valid_contract_cid(authority_scope_cid) else {
+    return node_request_lookup_denied()
+  }
+  let read = observe_node_request_lookup(read)
+  // The JS callback returns a raw row or undefined. Keep that representation
+  // at the boundary and construct the Common Option only after checking it.
+  let record = if node_request_lookup_row_present(read.record) {
+    Some(read.record)
+  } else {
+    None
+  }
+  match
+    @publication_host.observe_client_request_lookup(read.succeeded, record) {
+    StoreUnavailable => node_request_lookup_unavailable()
+    NotFound => node_request_lookup_missing()
+    Found(original) => node_request_lookup_found(request_id, original)
+  }
+}
+
+///|
+#external
+pub type NodeSubmissionLookupData
+
+///|
+extern "js" fn node_submission_lookup_problem(
+  submission_ref : NodeSubmissionLookupData,
+  code : String,
+) -> NodeSubmissionLookupData =
+  #|(submissionRef, code) => {
+  #|  Object.freeze(submissionRef.epoch);
+  #|  return Object.freeze({
+  #|    kind: 'unresolvable', submissionRef: Object.freeze(submissionRef), problem: Object.freeze({code}),
+  #|  });
+  #|}
+
+///|
+extern "js" fn node_submission_lookup_unmapped() -> NodeSubmissionLookupData = "() => undefined"
+
+///|
+#export_name("clientSubmissionEpochIssueScopeProblem")
+pub fn client_submission_epoch_issue_scope_problem(
+  authority_scope : NodeValuesSubmitData,
+  current : NodeValuesSubmitData,
+) -> String? {
+  @publication_host.client_node_submission_epoch_scope_issue(
+    node_submit_observation_label(authority_scope),
+    original_epoch_authorization(current),
+  )
+}
+
+///|
+extern "js" fn original_epoch_authorization(
+  value : NodeValuesSubmitData,
+) -> Bool = "value => value === true"
+
+///|
+#export_name("clientNodeSubmissionEpochClockAccepts")
+pub fn client_node_submission_epoch_clock_accepts(now : Double) -> Bool {
+  @publication_host.client_node_submission_epoch_clock_accepts(now)
+}
+
+///|
+#export_name("clientProjectSubmissionLookupMiss")
+pub fn client_project_submission_lookup_miss(
+  submission_ref : NodeSubmissionLookupData,
+  read_error : String?,
+) -> NodeSubmissionLookupData {
+  match @publication_host.client_submission_lookup_problem_code(read_error) {
+    None => node_submission_lookup_unmapped()
+    Some(code) => node_submission_lookup_problem(submission_ref, code)
+  }
+}
+
+///|
+extern "js" fn fail_submit_observation(code : String) -> Unit = "code => {throw Object.assign(new Error(code), {code});}"
+
+///|
+extern "js" fn node_values_submit_kind(
+  outcome : NodeValuesSubmitData,
+) -> String = "outcome => outcome.kind"
+
+///|
+extern "js" fn node_values_submit_reason(
+  outcome : NodeValuesSubmitData,
+) -> String? = "outcome => outcome.reason"
+
+///|
+extern "js" fn node_values_submit_guarantee(
+  outcome : NodeValuesSubmitData,
+) -> String? = "outcome => outcome.guarantee"
+
+///|
+#export_name("clientValuesSubmitAfterUnusedFlight")
+pub fn client_values_submit_after_unused_flight(
+  originally_retained : Bool,
+  outcome : NodeValuesSubmitData,
+  requested_intent : String,
+) -> Bool {
+  match
+    @publication_host.client_values_submit_after_unused_flight(
+      originally_retained,
+      node_values_submit_kind(outcome),
+      node_values_submit_reason(outcome),
+      node_values_submit_guarantee(outcome),
+      node_values_submit_intent(outcome),
+      requested_intent,
+    ) {
+    HistoryUnresolvable => {
+      fail_submit_observation("ClientSubmissionUnresolvable")
+      false
+    }
+    CapacityRefused => true
+    RetryUnused => false
+  }
+}
+
+///|
+fn values_submit_point(
+  name : String,
+) -> @publication_host.ClientValuesSubmitObservationPoint? {
+  match name {
+    "joined" => Some(JoinedFlight)
+    "retained" => Some(RetainedIntent)
+    "dispatch" => Some(BeforeDispatch)
+    "lost_reply" => Some(LostReply)
+    _ => None
+  }
+}
+
+///|
+#export_name("clientValuesSubmitObserved")
+pub fn client_values_submit_observed(point : String, kind : String) -> String? {
+  guard values_submit_point(point) is Some(point) else {
+    fail_submit_observation("InvalidClientHostSubmissionOutcome")
+    return None
+  }
+  match @publication_host.client_values_submit_observed(point, kind) {
+    Unresolvable => {
+      fail_submit_observation("ClientSubmissionUnresolvable")
+      None
+    }
+    Proceed => None
+    Recorded => Some("recorded")
+    AlreadySatisfied => Some("already_satisfied")
+  }
+}
+
+///|
+#external
+pub type NodeValuesSubmitData
+
+///|
+extern "js" fn node_values_submit_intent(
+  original : NodeValuesSubmitData,
+) -> String? = "original => original?.intentCid"
+
+///|
+extern "js" fn node_values_submit_phase(
+  original : NodeValuesSubmitData,
+) -> String? = "original => original?.phase"
+
+///|
+extern "js" fn node_values_submit_accepted(
+  original : NodeValuesSubmitData,
+) -> Bool = "original => original?.internallyAccepted !== undefined"
+
+///|
+extern "js" fn node_values_submit_original(
+  retained : NodeValuesSubmitData,
+  observe : Bool,
+) -> NodeValuesSubmitData = "(retained, observe) => ({retained, observe})"
+
+///|
+#export_name("clientValuesSubmitDispatchOriginal")
+pub fn client_values_submit_dispatch_original(
+  retained : NodeValuesSubmitData,
+  intent : String,
+) -> NodeValuesSubmitData {
+  match
+    @publication_host.client_values_submit_original_disposition(
+      node_values_submit_intent(retained),
+      node_values_submit_phase(retained),
+      node_values_submit_accepted(retained),
+      intent,
+    ) {
+    CustodyLost => {
+      fail_submit_observation("ClientSubmittedIntentCustodyLost")
+      retained
+    }
+    Dispatch => node_values_submit_original(retained, false)
+    Observe => node_values_submit_original(retained, true)
+  }
+}
+
+///|
+extern "js" fn node_values_submit_has_run(reply : NodeValuesSubmitData) -> Bool = "reply => 'ref' in reply"
+
+///|
+extern "js" fn node_values_submit_namespace(
+  reply : NodeValuesSubmitData,
+) -> String = "reply => reply.ref.namespaceId"
+
+///|
+extern "js" fn node_values_submit_scope(reply : NodeValuesSubmitData) -> String = "reply => reply.ref.authorityScopeCid"
+
+///|
+extern "js" fn node_values_submit_exact_revision(
+  reply : NodeValuesSubmitData,
+) -> Bool = "reply => Number.isSafeInteger(reply.revision)"
+
+///|
+#export_name("clientValuesSubmitAdmission")
+pub fn client_values_submit_admission(
+  reply : NodeValuesSubmitData,
+  namespace_id : String,
+  scope : String,
+) -> NodeValuesSubmitData {
+  if !node_values_submit_has_run(reply) ||
+    !@publication_host.client_values_submit_admission_matches(
+      namespace_id,
+      scope,
+      node_values_submit_namespace(reply),
+      node_values_submit_scope(reply),
+      node_values_submit_exact_revision(reply),
+    ) {
+    fail_submit_observation("InvalidClientHostSubmissionOutcome")
+  }
+  reply
+}
+
+///|
+#export_name("clientJournalSubmitObservation")
+pub fn client_journal_submit_observation(
+  kind : String,
+  before_dispatch : Bool,
+) -> String {
+  match
+    @publication_host.client_journal_submit_observation(kind, before_dispatch) {
+    ContinueOriginal => "continue"
+    ReplayReady => "replay_ready"
+    Disclose => "disclose"
+    HistoryUnresolvable => {
+      fail_submit_observation("ClientSubmissionUnresolvable")
+      "disclose"
+    }
+  }
+}
+
+///|
+#export_name("clientJournalSubmitCheckRetained")
+pub fn client_journal_submit_check_retained(observation : String?) -> Unit {
+  if @publication_host.client_journal_submit_retained_problem(observation)
+    is Some(code) {
+    fail_submit_observation(code)
+  }
+}
+
+///|
+#export_name("clientRestartPriorUnresolvable")
+pub fn client_restart_prior_unresolvable(
+  validity : String,
+  retained : () -> Bool,
+) -> Bool {
+  @publication_host.client_restart_prior_unresolvable(validity, retained)
+}
+
+///|
+#export_name("clientRestartExpiryAdvances")
+pub fn client_restart_expiry_advances(prior : Double, fresh : Double) -> Bool {
+  @publication_host.client_restart_expiry_advances(prior, fresh)
+}
+
+///|
+#export_name("clientRestartAcknowledged")
+pub fn client_restart_acknowledged(
+  acknowledgement : NodeValuesSubmitData,
+  actor_valid : Bool,
+) -> Bool {
+  @publication_host.client_restart_acknowledged(
+    node_submit_observation_label(acknowledgement),
+    actor_valid,
+  )
+}
+
+///|
+#export_name("clientJournalSubmitCheckEpoch")
+pub fn client_journal_submit_check_epoch(validity : String) -> Unit {
+  if @publication_host.client_journal_submit_epoch_problem(validity)
+    is Some(code) {
+    fail_submit_observation(code)
+  }
+}
+
+///|
+extern "js" fn node_submit_observation_label(
+  value : NodeValuesSubmitData,
+) -> String? = "value => typeof value === 'string' ? value : undefined"
+
+///|
+#export_name("clientSubmitRetainedAttemptKind")
+pub fn client_submit_retained_attempt_kind(
+  observed : NodeValuesSubmitData,
+  previous : String,
+  recorded : Bool,
+) -> String {
+  match
+    @publication_host.client_submit_retained_attempt_kind(
+      node_submit_observation_label(observed),
+      previous,
+      recorded,
+    ) {
+    Some(kind) => kind
+    None => {
+      fail_submit_observation("ClientSubmittedIntentCorrupt")
+      previous
+    }
+  }
+}
+
+///|
+#export_name("clientSubmitAttemptRejected")
+pub fn client_submit_attempt_rejected(kind : String) -> Bool {
+  @publication_host.client_submit_attempt_rejected(kind)
+}
+
+///|
+#export_name("clientProgramCheckReportInputBinding")
+pub fn client_program_check_report_input_binding(
+  context : String,
+  scope : String,
+  report_context : String,
+  report_scope : String,
+  expected : FixedArray[@local_preparation.CheckReportInput],
+  actual : FixedArray[@local_preparation.CheckReportInput],
+) -> Bool {
+  @local_preparation.check_report_matches_input(
+    context, scope, report_context, report_scope, expected, actual,
+  )
+}
+
+///|
+#export_name("clientProgramSameSavedRunPlanOriginal")
+pub fn client_program_same_saved_run_plan_original(
+  definition : String,
+  admission : String?,
+  program : String,
+  compiled_plan : String?,
+  plan_view : String?,
+  current_definition : String,
+  current_admission : String?,
+  current_program : String,
+  current_compiled_plan : String?,
+  current_plan_view : String?,
+) -> Bool {
+  @publication_host.same_retained_run_plan_original(
+    definition, admission, program, compiled_plan, plan_view, current_definition,
+    current_admission, current_program, current_compiled_plan, current_plan_view,
+  )
 }

@@ -591,6 +591,46 @@ fn ClientModelWaitingOriginal::public_summary_invocation(
 }
 
 ///|
+/// The public list projects the original prepared invocation from the same
+/// admitted Run. Review and resolution retain their own proof requirements.
+pub fn ClientModelWaitingOriginal::pending_index_original(
+  self : Self,
+  observation : String,
+  funded : (Int32, Int32, Int32) -> Bool,
+) -> ClientCheckpointPendingOriginal? {
+  guard client_saved_submission_run_identity(self.submission)
+    is Some((request, definition)) &&
+    funded(observation.length() * 3, 8192, 64) &&
+    restore_client_run_observation_originals_wire(
+      definition,
+      observation,
+      CLIENT_RUN_JOURNAL_BODY_BYTES,
+      8192,
+      64,
+      program=Some(client_request_program_cid(request)),
+    )
+    is Ok(original) &&
+    client_checkpoint_pending_run_targets(
+      request,
+      definition,
+      self.checkpoint.artifact,
+    )
+    is Some(targets) else {
+    return None
+  }
+  Some({
+    scope: client_request_authority_scope_cid(request),
+    persisted_at: self.checkpoint.updated_at,
+    checkpoint: self.checkpoint.artifact,
+    request_id: None,
+    prepared_invocation_cid: Some(
+      @publication.run_evidence_value_identity(original.prepared),
+    ),
+    targets,
+  })
+}
+
+///|
 /// Use the original Model summary proof before projecting an ordered entry.
 pub fn ClientModelWaitingOriginal::pending_page_original(
   self : Self,

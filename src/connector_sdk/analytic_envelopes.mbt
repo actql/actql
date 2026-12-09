@@ -7,7 +7,7 @@ pub struct AnalyticEnvelope {
   output_wire_bytes : Int64
   partition_wire_bytes : Int64
   frame_memberships : Int64
-  output_rows : Int64
+  output_rows : Int64?
 }
 
 ///|
@@ -17,14 +17,14 @@ pub fn analytic_envelope(
   output_wire_bytes : Int64,
   partition_wire_bytes : Int64,
   frame_memberships : Int64,
-  output_rows : Int64,
+  output_rows : Int64?,
 ) -> Result[AnalyticEnvelope, FixedComputeIssue] {
   if step < 0 ||
     input_wire_bytes < 0L ||
     output_wire_bytes < 0L ||
     partition_wire_bytes < 0L ||
     frame_memberships < 0L ||
-    output_rows < 0L {
+    (output_rows is Some(rows) && rows < 0L) {
     return Err(InvalidLimits)
   }
   Ok({
@@ -65,7 +65,7 @@ pub fn analytic_envelope_frame_memberships(value : AnalyticEnvelope) -> Int64 {
 }
 
 ///|
-pub fn analytic_envelope_output_rows(value : AnalyticEnvelope) -> Int64 {
+pub fn analytic_envelope_output_rows(value : AnalyticEnvelope) -> Int64? {
   value.output_rows
 }
 

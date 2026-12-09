@@ -92,7 +92,7 @@ function joinedModelInputEvidence(selectedVariant) {
     left.authorityScopeCid === right.authorityScopeCid;
   const configuration = {
     kind: 'typed-input', target: 'assessment', destination, maxBytes: 262144,
-    authorize(binding) {
+    authorizeCapture(binding) {
       return binding.kind === 'typed-input' && binding.destination === destination &&
         binding.target === 'assessment' && binding.purpose === 'capture' &&
         C.test(binding.subject?.runDefinitionCid) && C.test(binding.subject?.authorityScopeCid) &&

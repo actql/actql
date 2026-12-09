@@ -49,7 +49,10 @@ fn local_result_name(
 ///|
 fn local_result_format(child : @argparse.Matches) -> String raise ClientStop {
   let format = optional(child, "format").unwrap_or("jsonl")
-  if !(format == "jsonl" || format == "json" || format == "csv") {
+  if !(format == "jsonl" ||
+    format == "json" ||
+    format == "csv" ||
+    format == "arrow") {
     stop("InvalidLocalReadSelection")
   }
   format

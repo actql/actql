@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
 import test from 'node:test';
 import {readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -6,6 +7,7 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {setImmediate} from 'node:timers/promises';
 import {createHostObservationConnection} from '../host-common/observation.mjs';
+import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
 import {flowPresentation} from '../../packages/explorer-ui/flow-model.mjs';
 import {staticExplanationReadModel} from '../../packages/explorer-ui/read-model.mjs';
@@ -16,7 +18,7 @@ import {projectTemplateFiles} from '../../packages/native-cli/lib/project-templa
 import {twoModelDealReviewProgram} from '../../scripts/fixtures/deal-review-two-models.mjs';
 import {startExplorerGateway} from '../../packages/explorer/gateway.mjs';
 import {createExplorerBrowserSource} from '../../packages/explorer/browser-source.mjs';
-import type {Client, Execution} from '../../packages/sdk/index.mjs';
+import type {Client} from '../../packages/sdk/index.mjs';
 
 type RecordObservation = Parameters<NonNullable<NonNullable<
   Parameters<typeof createHostObservationConnection>[0]>['deliver']>>[0];
@@ -27,10 +29,13 @@ function errorCode(error: unknown) {
   return error instanceof Error && 'code' in error ? error.code : undefined;
 }
 
-async function originalFacts(run: Execution) {
-  const {explanation} = await run.explain();
-  assert(explanation.state === 'projected');
-  return explanation.facts;
+function assertNoRunAdmission(root: string) {
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const journal = new DatabaseSync(join(root, stateDirectory, journalDatabaseFile), {readOnly: true});
+  try {
+    assert.equal(journal.prepare(`SELECT COUNT(*) AS total FROM actql_records
+      WHERE namespace = 'client_runs'`).get()?.total, 0);
+  } finally {journal.close();}
 }
 
 // Actual imported installed static service, original public template and
@@ -309,9 +314,7 @@ test('installed static SDK plans SQL and Source JOIN and explains without starti
     assert.equal(status.dropped, 0);
     assert(!records.some(record => record.attributes['actql.run.definition_cid'] !== undefined ||
       ['attempt_started', 'task_started', 'application_observed', 'write_observed'].includes(record.event)));
-    const journal = new DatabaseSync(join('.actql-node', 'requests', 'client-requests.sqlite3'), {readOnly: true});
-    try {assert.equal(journal.prepare('SELECT COUNT(*) AS total FROM client_requests').get()?.total, 0);}
-    finally {journal.close();}
+    assertNoRunAdmission('.actql-node');
   } catch (error) {
     primary = error;
     t.diagnostic(JSON.stringify({phase, retainedScratch: scratch.path, code: errorCode(error)}));
@@ -370,11 +373,16 @@ for (const [name, declaredSources] of [['churn-risk', 2], ['deal-review', 3]] as
         [...Array(declaredSources).fill('source'), 'model_task', 'result', 'effect_set']);
       assert(context.stage_result_links);
       assert.equal(context.stage_result_links.length, 2);
-      assert.deepEqual((await run.plan()).plan_view, plan);
+      const warmPlan = await run.plan();
+      assert.deepEqual(warmPlan.run_ref, ref);
+      assert.deepEqual(warmPlan.plan_view, plan);
       assert.equal(context.binding.logical_map_cid, plan.logical_map.self_cid);
       assert.equal(facts.logical_map_cid, plan.logical_map.self_cid);
       phase = 'warm legacy Facts';
-      assert.deepEqual(await originalFacts(run), facts);
+      const warmFacts = await run.explain();
+      assert.deepEqual(warmFacts.run_ref, ref);
+      assert(warmFacts.explanation.state === 'projected');
+      assert.deepEqual(warmFacts.explanation.facts, facts);
       phase = 'original Host close';
       await close();
       const starts = originalStarts();
@@ -385,9 +393,9 @@ for (const [name, declaredSources] of [['churn-risk', 2], ['deal-review', 3]] as
       const saved = await client.attach(ref);
       phase = 'cold Saved Context';
       assert.deepEqual(await saved.explainContext(), warm);
-      assert.deepEqual((await saved.plan()).plan_view, plan);
+      assert.deepEqual(await saved.plan(), warmPlan);
       phase = 'cold legacy Facts';
-      assert.deepEqual(await originalFacts(saved), facts);
+      assert.deepEqual(await saved.explain(), warmFacts);
       phase = 'cold Explorer Saved Context';
       const gateway = await startExplorerGateway({client});
       let cookie: string | undefined;
@@ -413,6 +421,35 @@ for (const [name, declaredSources] of [['churn-risk', 2], ['deal-review', 3]] as
         assert.match(model.text, /を各入力行に適用/u);
       } finally {browser.close(); await gateway.close();}
       await close();
+      phase = 'separate process Saved Context';
+      const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
+        import {connectEmbeddedLocal} from ${JSON.stringify(new URL('./embedded-local.mjs', import.meta.url).href)};
+        const client = await connectEmbeddedLocal({mode: 'local', owner: 'local', profile: 'mock',
+          installation: {directory: '.actql-node'}});
+        try {
+          const run = await client.attach(JSON.parse(process.argv[1]));
+          process.stdout.write(JSON.stringify(await run.explainContext()));
+        } finally {
+          await client.close();
+        }
+      `, JSON.stringify(ref)], {encoding: 'utf8', timeout: 30_000, maxBuffer: 65536});
+      assert.ifError(child.error);
+      assert.equal(child.status, 0, child.stderr);
+      assert.deepEqual(JSON.parse(child.stdout), warm);
+      const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+      const database = new DatabaseSync(join('.actql-node', stateDirectory, journalDatabaseFile));
+      try {
+        const saved = database.prepare("SELECT record_key FROM actql_records WHERE namespace = 'client_effect_run_explanation'");
+        const beforeRetire = saved.all();
+        assert.equal(beforeRetire.length, 1);
+        database.exec('BEGIN');
+        try {
+          assert.equal(database.prepare("DELETE FROM actql_records WHERE namespace = 'client_runs' AND record_key = ?")
+            .run(beforeRetire[0].record_key).changes, 1);
+          assert.deepEqual(saved.all(), []);
+        } finally {database.exec('ROLLBACK');}
+        assert.deepEqual(saved.all(), beforeRetire);
+      } finally {database.close();}
       assert.deepEqual(originalStarts(), starts);
       assert.deepEqual(await readFile('mock/data.json'), before);
     } catch (error) {
@@ -513,10 +550,7 @@ test('public Effectful Explain projects one checked parameter, field and redacte
 
   // Read the actual normal Journal after its first close. Provider I/O=0 and
   // absence of delivery markers alone cannot prove no durable Run was admitted.
-  const journal = new DatabaseSync(join(project.directory, '.actql-node', 'requests', 'client-requests.sqlite3'),
-    {readOnly: true});
-  try {assert.equal(journal.prepare('SELECT COUNT(*) AS total FROM client_requests').get()?.total, 0);}
-  finally {journal.close();}
+  assertNoRunAdmission(join(project.directory, '.actql-node'));
   scratch.passed();
   scratch.close();
 });

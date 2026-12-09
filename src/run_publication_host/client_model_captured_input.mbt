@@ -175,10 +175,8 @@ pub fn client_model_captured_input_receipt(
 ///|
 pub fn ClientModelCapturedInputReceipt::aad(self : Self) -> Bytes? {
   guard self.owner_id == "model-" + self.run_id &&
-    @publication.valid_contract_cid(self.cid) &&
-    @publication.private_evidence_aad("captured_input", self.run_definition_cid)
-    is Some(aad) else {
+    @publication.valid_contract_cid(self.run_definition_cid) else {
     return None
   }
-  Some(aad + b"\x00" + @utf8.encode(self.run_id))
+  @publication.private_evidence_aad("captured_input", self.cid)
 }

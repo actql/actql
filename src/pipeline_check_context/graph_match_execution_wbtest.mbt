@@ -115,10 +115,13 @@ test "keyed MATCH retains validation ordering capacity and exact checked owners"
           assert_true(physical_equal(check.policy, policy))
           assert_eq(check.input, @pipeline.Input(0))
           assert_true(
-            physical_equal(@policy.ceiling_policy(check.output_rows), policy),
+            physical_equal(
+              @policy.ceiling_policy(check.output_rows.unwrap()),
+              policy,
+            ),
           )
           assert_eq(
-            @policy.ceiling_field(check.output_rows),
+            @policy.ceiling_field(check.output_rows.unwrap()),
             "max_relation_output_rows",
           )
           assert_eq(
@@ -166,7 +169,7 @@ test "keyed MATCH retains validation ordering capacity and exact checked owners"
           assert_false(physical_equal(check.policy, other.policy))
           assert_true(
             physical_equal(
-              @policy.ceiling_policy(other.output_rows),
+              @policy.ceiling_policy(other.output_rows.unwrap()),
               other_policy,
             ),
           )
