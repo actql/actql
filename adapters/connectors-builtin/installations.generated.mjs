@@ -40,7 +40,6 @@ export const installedConnectors = Object.freeze([
     implementationFiles: Object.freeze([
       Object.freeze({path: "adapters/connectors/duckdb/environment-contract.json", href: new URL("../connectors/duckdb/environment-contract.json", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/duckdb/host/installed-source.mjs", href: new URL("../connectors/duckdb/host/installed-source.mjs", import.meta.url).href}),
-      Object.freeze({path: "adapters/connectors/duckdb/node/acquisition-planning.mjs", href: new URL("../connectors/duckdb/node/acquisition-planning.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/duckdb/node/bounded-vector.mjs", href: new URL("../connectors/duckdb/node/bounded-vector.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/duckdb/node/broad-acquisition.mjs", href: new URL("../connectors/duckdb/node/broad-acquisition.mjs", import.meta.url).href}),
       Object.freeze({path: "adapters/connectors/duckdb/node/broad-host-query.mjs", href: new URL("../connectors/duckdb/node/broad-host-query.mjs", import.meta.url).href}),
