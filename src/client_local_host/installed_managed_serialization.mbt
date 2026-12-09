@@ -940,7 +940,8 @@ pub fn installed_managed_serialization_run_matches(
 ) -> Bool {
   owner.original is Some(original) &&
   physical_equal(owner, original) &&
-  owner.preparation is Some(PreparationContentManaged(_, current)) &&
+  owner.preparation
+  is Some(PreparationContentManaged(_, current) | PureManaged(_, current)) &&
   physical_equal(prepared, current) &&
   physical_equal(owner.request, request) &&
   owner.content is SerializationContent(plan) &&
@@ -962,6 +963,7 @@ pub fn terminal_serialization_run_matches(
   installed_managed_serialization_run_matches(
     owner, request, prepared, compiled, definition,
   ) &&
+  owner.preparation is Some(PreparationContentManaged(_, _)) &&
   owner.content is SerializationContent(plan) &&
   plan.terminal_output is Some(demand) &&
   demand.result_limits is Some(_)

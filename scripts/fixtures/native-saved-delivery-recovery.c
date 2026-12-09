@@ -8,6 +8,12 @@
  * the same original CLI implementation, compiled under a private name. */
 int32_t recovery_real_commit(void *);
 int32_t recovery_real_lookup_start(void *, int64_t);
+int32_t recovery_real_lookup_stop(void *, int64_t);
+int32_t recovery_real_insert(void *, unsigned char *, int32_t,
+                             unsigned char *, int32_t, unsigned char *,
+                             int32_t, int64_t);
+void recovery_real_fence(void *);
+void actql_native_sqlite_test_fail_commit_after(void *, int32_t, int32_t);
 int32_t recovery_real_read(void *, unsigned char *, int32_t,
                            unsigned char *, int32_t, int64_t);
 int64_t recovery_real_revision(void *);
@@ -17,11 +23,39 @@ void actql_native_sqlite_test_fail_commit_reply(void *, int32_t);
 void actql_native_sqlite_test_lookup_fault(void *, int32_t);
 
 static void *terminal_database;
+static void *publication_database;
+static int publication_lookup;
 static uintptr_t result_writer;
 static int foreign_revision;
 
 static void observation(const char *event, int32_t value) {
   fprintf(stderr, "ACTQL_TEST_SAVED_DELIVERY %s %d\n", event, value);
+}
+
+static int is_scope(const unsigned char *scope, int32_t length, const char *name) {
+  return (size_t)length == strlen(name) && memcmp(scope, name, (size_t)length) == 0;
+}
+
+int32_t actql_native_sqlite_database_insert_with_body_extent(
+    void *database, unsigned char *scope, int32_t scope_length,
+    unsigned char *key, int32_t key_length, unsigned char *body,
+    int32_t body_length, int64_t body_extent) {
+  int32_t reply = recovery_real_insert(database, scope, scope_length,
+      key, key_length, body, body_length, body_extent);
+  const char *mode = getenv("ACTQL_TEST_PUBLICATION_COMMIT");
+  if (reply == 0 && mode != NULL && is_scope(scope, scope_length, "public_index")) {
+    if (publication_database == NULL) {
+      publication_database = database;
+      actql_native_sqlite_test_fail_commit_after(database, 0, strcmp(mode, "after") == 0);
+    }
+    observation("publication-insert", reply);
+  }
+  return reply;
+}
+
+void actql_native_sqlite_database_fence_original_store(void *database) {
+  recovery_real_fence(database);
+  if (database == publication_database) observation("publication-fence", 1);
 }
 
 int32_t actql_native_sqlite_database_commit(void *database) {
@@ -35,12 +69,26 @@ int32_t actql_native_sqlite_database_commit(void *database) {
   }
   int32_t reply = recovery_real_commit(database);
   if (terminal_database != NULL) observation("commit", reply);
+  if (database == publication_database) observation("publication-commit", reply);
   return reply;
 }
 
 int32_t actql_native_sqlite_lookup_start(void *database, int64_t generation) {
   int32_t reply = recovery_real_lookup_start(database, generation);
   if (terminal_database == database) observation("lookup-start", reply);
+  if (publication_database == database) {
+    publication_lookup = reply == 0;
+    observation("publication-lookup-start", reply);
+  }
+  return reply;
+}
+
+int32_t actql_native_sqlite_lookup_stop(void *database, int64_t generation) {
+  int32_t reply = recovery_real_lookup_stop(database, generation);
+  if (publication_database == database) {
+    publication_lookup = 0;
+    observation("publication-lookup-stop", reply);
+  }
   return reply;
 }
 
@@ -49,6 +97,10 @@ int32_t actql_native_sqlite_database_read_with_body_limit(
     unsigned char *key, int32_t key_length, int64_t limit) {
   int32_t reply = recovery_real_read(database, scope, scope_length,
                                      key, key_length, limit);
+  if (publication_database == database && publication_lookup) {
+    if (is_scope(scope, scope_length, "committed_result")) observation("publication-result", reply);
+    if (is_scope(scope, scope_length, "public_index")) observation("publication-head", reply);
+  }
   const char *mode = getenv("ACTQL_TEST_SAVED_DELIVERY_MODE");
   static const char head[] = "delivery_record_head";
   foreign_revision = reply == 0 && terminal_database == database &&

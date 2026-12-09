@@ -161,7 +161,7 @@ const checkpointFields = ['reviewers', 'hostKey', 'reviewReaders',
   'leaseMs', 'maxReviewBytes', 'resumeAfterAnswer', 'faultInjection',
   'sweepPage', 'decide'];
 
-function selectsInstalledCheckpointServices(authorization: object) {
+export function selectsInstalledCheckpointServices(authorization: object) {
   return checkpointFields.some(name => name in authorization);
 }
 

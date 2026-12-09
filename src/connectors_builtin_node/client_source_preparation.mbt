@@ -1,4 +1,41 @@
 ///|
+priv enum InstalledEffectCapture {
+  NativeQuery
+  RowQuery
+  Row
+}
+
+///|
+/// The installation has already bound the declaration to its original adapter.
+/// Compare the exact key again before projecting the three Host ports.
+#export_name("clientProgramInstalledEffectCapturePorts")
+pub fn client_program_installed_effect_capture_ports(
+  installed_key : String?,
+  declared_key : String,
+  capture : String,
+) -> FixedArray[Bool]? {
+  let selected : InstalledEffectCapture? = if installed_key !=
+    Some(declared_key) ||
+    declared_key.is_empty() {
+    None
+  } else {
+    match capture {
+      "native_query" => Some(NativeQuery)
+      "row_query" => Some(RowQuery)
+      "row" => Some(Row)
+      _ => None
+    }
+  }
+  // Native Query getter, multiple captures, whole-input capture.
+  match selected {
+    Some(NativeQuery) => Some([true, true, false])
+    Some(Row) => Some([false, true, true])
+    Some(RowQuery) => Some([false, false, false])
+    None => None
+  }
+}
+
+///|
 /// Host-local source preparation. Publication input is installation metadata,
 /// not Client-supplied schema, an acquisition receipt or a read grant.
 pub(all) enum ClientSourcePreparationIssue {

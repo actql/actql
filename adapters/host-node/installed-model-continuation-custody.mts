@@ -338,18 +338,22 @@ export function createInstalledModelContinuationCustody<Installation extends Che
       return token;
     } catch (error) { release(token); throw error; }
   }
-  async function observe(entry: Entry, journal: ModelCallObservationJournal = checkpoints().journal) {
-    const result = await (entry.provenance === 'immediate'
-      ? journal.observeImmediateModelCall(entry)
-      : journal.observeResumedCall(entry));
+  function projectObservation<Observed extends CallObservation>(entry: Entry, result: Observed): Observed {
     diagnostic('model_call_observed', {ref: {namespaceId, authorityScopeCid,
       runDefinitionCid: entry.runDefinitionCid}, task: entry.taskIndex,
       attempt: entry.attemptIndex, attemptCid: entry.attemptCid, slot: entry.ordinal,
       outcome: {SavedSuccess: 'succeeded', SavedFailure: 'failed',
-        EnteredUnknown: 'unknown', Unsent: 'pending'}[result?.state!]});
+        EnteredUnknown: 'unknown', Unsent: 'pending'}[result.state]});
     return result;
+  }
+  async function observe(entry: Entry, journal: ModelCallObservationJournal = checkpoints().journal) {
+    const result = await (entry.provenance === 'immediate'
+      ? journal.observeImmediateModelCall(entry)
+      : journal.observeResumedCall(entry));
+    return projectObservation(entry, result);
   }
   return Object.freeze({live, originalResourceCuts, diagnostic, retain, ownedInput, release, usage, leaseReceiptWire,
     retireReceipt, checkpoints, installOriginalJournal, admittedInventory, readSettled, verifier, prime, observe,
+    projectObservation,
     get checkpointInstallation() { return checkpointInstallation; }});
 }

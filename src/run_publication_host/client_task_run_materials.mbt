@@ -124,6 +124,7 @@ pub fn issue_original_client_captured_task_run_materials(
   definition : @publication.PublicationContract,
   supplied : @decode.Cursor?,
   before_body : (String, Int32, Int32, Int32) -> Bool,
+  serialization~ : ClientSerializationPlanGraph? = None,
 ) -> Result[ClientCapturedTaskRunMaterials, ClientTaskRunMaterialsIssue] {
   let prepared = compiled.owner
   let identity = prepared_client_identity(prepared)
@@ -133,7 +134,11 @@ pub fn issue_original_client_captured_task_run_materials(
     physical_equal(compilation.owner, prepared) &&
     !@strategy.graph_source_free_inputs_complete(prepared.graph) &&
     compilation.infers.is_empty() &&
-    compilation.serialization is None &&
+    (match (compilation.serialization, serialization) {
+      (None, None) => true
+      (Some(component), Some(selected)) => physical_equal(component, selected)
+      _ => false
+    }) &&
     client_compiled_run_has_original_definition(compiled, definition) else {
     return Err(RunMismatch)
   }

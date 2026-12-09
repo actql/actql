@@ -9,6 +9,7 @@ type ReadRows = Parameters<Parameters<Store['read']>[0]>[0];
 type Key = Readonly<{namespace: string; key: string}>;
 type Row = Readonly<{revision: bigint; body: Uint8Array}>;
 type Area = ReturnType<typeof prepareLocalPayloadArea>;
+export class PayloadAreaStartRefused extends Error {}
 type File = ReturnType<Area['openFile']>;
 type SealedFile = Awaited<ReturnType<File['finalize']>>;
 type PayloadReleaseStatus = Readonly<{pending: boolean; errors: readonly unknown[]}>;
@@ -58,7 +59,8 @@ function physicalRevision(value: bigint) {
 // The Common handle owns each transition. This adapter only observes or
 // writes the exact physical row on the admitted AQLP connection.
 export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, capacity: Capacity,
-  requireCurrent: () => undefined, fundBody: (bytes: bigint) => boolean, prepareArea: (name: string) => Area) {
+  requireCurrent: () => undefined, fundBody: (bytes: bigint) => boolean,
+  rawUsage: () => Readonly<{bytes: bigint; objects: bigint}>, prepareArea: (name: string) => Area) {
   const runtime = moon as Runtime;
   if (typeof runtime?.clientVisitNodeValuesPayloadReservation !== 'function' ||
       typeof runtime.clientPrepareNodeValuesPayloadRecordWrite !== 'function' ||
@@ -305,10 +307,15 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
       });
     }
     return Object.freeze({
-      allocate() {
+      async allocate() {
         const {name} = saveAllocation('allocation-intent');
         const area = prepareArea(name);
-        area.start();
+        try {
+          area.start();
+        } catch (cause) {
+          if (!await area.close()) throw cause;
+          throw new PayloadAreaStartRefused('LocalPublicationPayloadAreaUnavailable', {cause});
+        }
         area.sync();
         const acquired = saveAllocation('allocation-owner', area);
         if (acquired.name !== name) return fail();
@@ -330,8 +337,12 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
           const namespace = rows.namespaceUsage(reservation.namespace);
           const total = rows.storeUsage(1n);
           if (total?.records !== null || total.payloadBytes !== null) return fail();
+          const raw = rawUsage();
+          const remainingBytes = capacity.maxBytes - raw.bytes;
+          const remainingObjects = capacity.maxObjects - raw.objects;
           const words = [namespace?.bytes ?? 0n, namespace?.objects ?? 0n, namespace?.reservations ?? 0n,
-            total.reservations, capacity.maxBytes, capacity.maxObjects, capacity.maxReservations]
+            total.reservations, remainingBytes > 0n ? remainingBytes : 0n,
+            remainingObjects > 0n ? remainingObjects : 0n, capacity.maxReservations]
             .flatMap(value => [...encodeJournalWord64(value, 'i64')]);
           type Usage = NonNullable<ReturnType<ReadRows['namespaceUsage']>>;
           let next: Readonly<{namespace: Usage; total: typeof total}> | undefined;

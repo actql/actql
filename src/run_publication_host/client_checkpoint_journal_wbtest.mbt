@@ -124,7 +124,7 @@ fn checkpoint_journal_test_original() -> (
 }
 
 ///|
-test "Effect reservation plans all 200 rows or leaves every row untouched" {
+async test "Effect reservation plans all 200 rows or leaves every row untouched" {
   let (checkpoint, _) = checkpoint_journal_test_original()
   let request = journal_encoding_original().request
   let scope = client_request_logical_scope(request)
@@ -157,47 +157,85 @@ test "Effect reservation plans all 200 rows or leaves every row untouched" {
     ClientEffectDispatchClaim::{ locator, key, basis, }
   }
   let claims = FixedArray::makei(200, claim)
-  guard client_plan_effect_row_dispatch_batch(request, checkpoint, claims)
+  let limits = client_effect_ledger_wire_limits()
+  let prepared_entries = claims
+    .iter()
+    .map(item => {
+      @effect.issue_prepared_effect_ledger_entry(
+        item.basis,
+        limits.max_wire_bytes,
+        limits.max_nodes,
+        limits.max_depth,
+      ).unwrap()
+    })
+    .collect()
+  let prepared = { ..checkpoint, effect_ledger: prepared_entries, }
+  guard plan_prepared_effect_dispatch_batch(request, prepared, claims)
     is Ok(AppendEffectDispatchBatch(entries, dispatching, actions)) else {
-    fail("all 200 rows must be admitted")
+    fail("all 200 existing Prepared rows must be admitted")
   }
-  assert_eq(entries.length(), 400)
+  assert_eq(entries.length(), 200)
   for index in 0..<claims.length() {
     let dispatch = dispatching[index]
-    assert_true(actions[index] is @effect.PersistPrepared)
-    assert_eq(dispatch.cid, entries[2 * index + 1].cid)
+    assert_true(actions[index] is @effect.ClaimPrepared)
+    assert_eq(dispatch.cid, entries[index].cid)
     assert_eq(dispatch.logical_item_locator_cid, claims[index].locator.cid)
   }
-  let prior = { ..checkpoint, effect_ledger: [entries[0], entries[1]], }
   assert_true(
-    client_plan_effect_row_dispatch_batch(request, prior, [claims[0], claims[1]])
-    is Ok(
-      RetainEffectDispatchBatch(
-        [@effect.ReconcilePossibleDispatch, @effect.PersistPrepared],
-      ),
-    ),
-  )
-  assert_true(
-    client_plan_effect_row_dispatch_batch(request, checkpoint, [
+    plan_prepared_effect_dispatch_batch(request, prepared, [
       claims[0],
       claims[0],
     ])
     is Err(InvalidEffectDispatch),
   )
   assert_true(
-    client_plan_effect_row_dispatch_batch(
+    plan_prepared_effect_dispatch_batch(
       request,
-      checkpoint,
+      prepared,
       FixedArray::makei(201, claim),
     )
     is Err(EffectDispatchCapacity),
   )
-  assert_true(checkpoint.effect_ledger.is_empty())
-  assert_eq(prior.effect_ledger.length(), 2)
+  // Once the first row's dispatch is committed, neither a second start of
+  // that row nor a start of a different Prepared row gains a send permit.
+  let committed_entries = prepared_entries.copy()
+  committed_entries.push(dispatching[0])
+  let committed = { ..checkpoint, effect_ledger: committed_entries, }
+  let mut sends = 0
+  let send : async (Unit) -> Result[Unit, @effect.EffectSendFailure[Unit]] noraise = _ => {
+    sends += 1
+    Ok(())
+  }
+  fn record(_ : Unit, _ : Unit) -> Result[Unit, ClientEffectRowDispatchIssue] {
+    Ok(())
+  }
+  let second = @effect.send_effect_once(
+    () => {
+      plan_prepared_effect_dispatch_batch(request, committed, [claims[0]]).map(plan => {
+        match plan {
+          AppendEffectDispatchBatch(_, _, _) => @effect.Acquired(())
+          RetainEffectDispatchBatch(actions) => @effect.Retained(actions)
+        }
+      })
+    },
+    send,
+    record,
+    record,
+    record,
+  )
+  assert_true(second is Err(EffectDispatchNeedsReconciliation))
+  assert_eq(sends, 0)
+  assert_true(
+    plan_prepared_effect_dispatch_batch(request, committed, [claims[1]])
+    is Err(EffectDispatchNeedsReconciliation),
+  )
+  assert_true(
+    plan_prepared_effect_dispatch_batch(request, checkpoint, [claims[0]])
+    is Err(InvalidEffectDispatch),
+  )
   let completed = []
-  let limits = client_effect_ledger_wire_limits()
   for index in 0..<claims.length() {
-    let prepared = entries[2 * index]
+    let prepared = prepared_entries[index]
     let dispatch = dispatching[index]
     let unknown = @effect.issue_next_effect_ledger_entry(
       dispatch,
@@ -222,6 +260,10 @@ test "Effect reservation plans all 200 rows or leaves every row untouched" {
   }
   assert_eq(completed.length(), 800)
   let retained = { ..checkpoint, effect_ledger: completed, }
+  assert_true(
+    plan_prepared_effect_dispatch_batch(request, retained, [claims[0]])
+    is Ok(RetainEffectDispatchBatch([@effect.ReturnApplied])),
+  )
   let body = client_checkpoint_journal_companion_row_body(retained).unwrap()
   assert_true(@utf8.encode(body).length() < 131072)
   assert_true(client_checkpoint_cursor(body, companion=true) is Some(_))

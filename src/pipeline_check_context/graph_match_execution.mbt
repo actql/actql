@@ -38,7 +38,7 @@ pub struct GraphMatchCheck {
   operation : @graph.CheckedMatch
   rule : GraphMatchRule
   policy : @policy.Policy
-  output_rows : @policy.Ceiling
+  output_rows : @policy.Ceiling?
 }
 
 ///|
@@ -94,9 +94,6 @@ fn graph_match_execution_check(
   if edge.role != @pipeline.Primary || edge.target != input {
     return Err(ForeignOccurrence(site.step))
   }
-  guard @policy.ceiling(policy, "max_relation_output_rows") is Some(output_rows) else {
-    return Ok(None)
-  }
   Ok(
     Some(
       GraphMatchExecution({
@@ -106,7 +103,7 @@ fn graph_match_execution_check(
         operation,
         rule,
         policy,
-        output_rows,
+        output_rows: @policy.ceiling(policy, "max_relation_output_rows"),
       }),
     ),
   )

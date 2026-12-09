@@ -9,13 +9,13 @@ struct PublicationCommitStoreRows {
 /// Borrow the single retention contract issued for the captured results.
 pub fn PublicationCommitStoreRows::captured_result_retention(
   self : Self,
-  data_policy_cid : String,
+  accepts_policy : (String) -> Bool,
 ) -> Result[PublicationContract, CommittedPublicationIssue] {
   let inputs = self.preparation.read_view_inputs(self.view)
   guard inputs is Ok(original) &&
     original.retentions is [retention] &&
-    contract_string(retention, "effective_data_policy_cid") ==
-    Some(data_policy_cid) else {
+    contract_string(retention, "effective_data_policy_cid") is Some(policy) &&
+    accepts_policy(policy) else {
     return Err(CommittedPublicationRetention)
   }
   Ok(retention)

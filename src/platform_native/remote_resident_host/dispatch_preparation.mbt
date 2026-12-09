@@ -43,25 +43,9 @@ fn prepare_resident_compute_dispatch(
     selected.push(sequence)
     estimates.push(profile)
   }
-  let registry = @connector.prepare_capability_registry(
-    [
-      { name: "local", acquisition: false, fixed_compute: true, effect: false, },
-      {
-        name: "duckdb",
-        acquisition: false,
-        fixed_compute: true,
-        effect: false,
-      },
-    ],
-    2,
-    100,
-  ).unwrap()
-  @standard.prepare_strategy_dispatch(
+  @standard.prepare_declared_strategy_dispatch(
     graph,
     ledger,
-    registry,
-    @connector.capability_registration_at(registry, 0).unwrap(),
-    @connector.capability_registration_at(registry, 1).unwrap(),
     selected,
     configuration.dispatch,
   )

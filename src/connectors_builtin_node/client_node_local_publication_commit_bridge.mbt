@@ -177,61 +177,61 @@ fn NodeCommittedPublication::apply(
   store : NodePublicationStore,
   current : () -> Unit,
   run_write? : @publication_host.ClientJournalPhysicalWritePlan,
-) -> Result[Bool, ClientNodePublicationWriteIssue] {
-  let written = store.write((original, read, write) => {
-    let staged = self
-      .verify_payloads(original, read, current)
-      .bind(_ => {
-        plan.apply(
-          node_committed_publication_issue,
-          IndexConflict,
-          (namespace_name, key, body) => {
-            Ok(write.insert_if_absent(namespace_name, key, body))
-          },
-          (namespace_name, key, body) => {
-            exact_publication_row(read, namespace_name, key, body)
-          },
-        )
-      })
-      .bind(_ => {
-        match self.captured_retention {
-          None => Ok(())
-          Some(reference) if write.insert_if_absent(
-              reference.target.namespace_name,
-              reference.target.key,
-              reference.body,
-            ) => Ok(())
-          Some(_) => Err(OriginalChanged)
+) -> Result[
+  @publication.CommittedPublicationAcknowledgement,
+  ClientNodePublicationWriteIssue,
+] {
+  plan.commit(
+    node_committed_publication_issue,
+    IndexConflict,
+    stage => {
+      let written = store.write((original, read, write) => {
+        let staged = self
+          .verify_payloads(original, read, current)
+          .bind(_ => {
+            stage(
+              (namespace_name, key, body) => {
+                Ok(write.insert_if_absent(namespace_name, key, body))
+              },
+              (namespace_name, key, body) => {
+                exact_publication_row(read, namespace_name, key, body)
+              },
+            )
+          })
+          .bind(_ => {
+            match self.captured_retention {
+              None => Ok(())
+              Some(reference) if write.insert_if_absent(
+                  reference.target.namespace_name,
+                  reference.target.key,
+                  reference.body,
+                ) => Ok(())
+              Some(_) => Err(OriginalChanged)
+            }
+          })
+        if staged is Err(issue) {
+          @node_journal.abort_write(client_node_publication_write_error(issue))
+          return
         }
+        if run_write is Some(completion) &&
+          !@node_journal.stage_publication_run_write(write, completion) {
+          @node_journal.abort_write(
+            client_node_publication_write_error(OriginalChanged),
+          )
+          return
+        }
+        for payload in self.payloads {
+          payload.require_current()
+        }
+        current()
       })
-    if staged is Err(issue) {
-      @node_journal.abort_write(client_node_publication_write_error(issue))
-      return
-    }
-    if run_write is Some(completion) &&
-      !@node_journal.stage_publication_run_write(write, completion) {
-      @node_journal.abort_write(
-        client_node_publication_write_error(OriginalChanged),
-      )
-      return
-    }
-    for payload in self.payloads {
-      payload.require_current()
-    }
-    current()
-  })
-  @publication.confirm_publication_store_commit(
-    node_publication_sqlite_outcome(written, false),
-    confirm_attempt=Some(() => {
-      self
-      .inspect(store, current, loan => {
-        plan
-        .visit_store_rows(node_committed_publication_issue, (
-          namespace_name,
-          key,
-          body,
-        ) => exact_publication_row(loan, namespace_name, key, body))
-        .bind(_ => {
+      node_publication_sqlite_outcome(written, @publication.CommitReported)
+    },
+    compare => {
+      self.inspect(store, current, loan => {
+        compare((namespace_name, key, body) => {
+          exact_publication_row(loan, namespace_name, key, body)
+        }).bind(_ => {
           match run_write {
             Some(completion) if !completion.matches_successor((
                 namespace_name,
@@ -244,8 +244,7 @@ fn NodeCommittedPublication::apply(
           }
         })
       })
-      .map(_ => true)
-    }),
+    },
   )
 }
 
@@ -369,10 +368,11 @@ fn apply_node_local_publication_commit(
         }
         original
         .apply(plan, store, current)
-        .bind(recovered => {
+        .bind(acknowledgement => {
           @node_journal.attempt(() => {
             current()
             authorize_return()
+            let recovered = acknowledgement is @publication.CommitRecovered
             node_publication_commit_reply(original, key, recovered)
           }).map_err(cause => HostFailure(cause))
         })
@@ -685,7 +685,8 @@ pub fn client_commit_node_resumed_effect_publication(
           () => access.journal.assert_current(),
           run_write=terminal,
         )
-        .bind(recovered => {
+        .bind(acknowledgement => {
+          let recovered = acknowledgement is @publication.CommitRecovered
           port
           .check(request, attempt, authority, ReturnCommitted, Some(index))
           .map_err(issue => PublisherRefused(issue))

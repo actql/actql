@@ -1,16 +1,35 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {installNodeClientRunAttach} from './client-run-attach.mjs';
+import {clientNodeAttachRun} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 const scope = `sha256:${'a'.repeat(64)}`;
 const ref = {namespaceId: 'namespace-a', authorityScopeCid: scope,
   runDefinitionCid: `sha256:${'b'.repeat(64)}`};
-const requestControl = {clientRequestAdmitRecord() {}};
+const requestControl = {clientNodeAttachRun, clientRequestAdmitRecord() {}};
 const publicationControl = {admit() {}};
 const request = {principalId: 'principal-a', connection: {mode: 'local'}, ref};
 
 type Installation = Parameters<typeof installNodeClientRunAttach<typeof request.connection,
   typeof requestControl, typeof publicationControl, {identity: string}>>[0];
+
+test('attach rejects malformed identity before consulting policy or storage', async () => {
+  const attached = installNodeClientRunAttach({
+    journal: {lookupRunDefinition: () => assert.fail('malformed identity reached storage')},
+    requestControl, publicationControl,
+    authorizedScope: () => assert.fail('malformed identity reached scope policy'),
+    authorizeRun: () => assert.fail('malformed identity reached Run policy'),
+  });
+  for (const invalid of [
+    {...request, principalId: ''},
+    {...request, principalId: 'p'.repeat(257)},
+    {...request, ref: {...ref, namespaceId: 'bad\u007fnamespace'}},
+    {...request, ref: {...ref, authorityScopeCid: scope.toUpperCase()}},
+    {...request, ref: {...ref, runDefinitionCid: ref.runDefinitionCid.slice(1)}},
+  ]) {
+    await assert.rejects(attached(invalid), {name: 'TypeError', message: 'InvalidClientRunAttach'});
+  }
+});
 
 test('attach denies foreign scope, absent Run and current policy revocation',
   async () => {
@@ -52,8 +71,10 @@ test('attach returns only the original Run reference and durability',
         authorityScopeCid: scope}),
       authorizeRun: ({runDefinition}) => runDefinition === definition,
     });
-    assert.deepEqual(await attached(request),
-      {ref, durability: 'durable', revision: 4});
+    const result = await attached(request);
+    assert.deepEqual(result, {ref, durability: 'durable', revision: 4});
+    assert.equal(result.ref, ref);
+    assert.equal(Object.isFrozen(result), true);
   });
 
 test('attach reports an unsupported original only after Run authorization', async () => {
@@ -82,7 +103,7 @@ test('attach reports an unsupported original only after Run authorization', asyn
   authorized = true;
   await assert.rejects(attached(request), {code: 'ClientOperationUnavailable'});
   readable = false;
-  await assert.rejects(attached(request), {code: 'ClientRequestJournalCorrupt'});
+  await assert.rejects(attached(request), cause => cause === corrupt);
   assert.equal(reads, 3);
   assert.deepEqual(decisions, ['deny', 'allow']);
 });

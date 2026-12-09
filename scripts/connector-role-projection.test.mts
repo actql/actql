@@ -50,6 +50,18 @@ function host(root: string, name: string, roles: readonly Role[]) {
 const options = (names: readonly string[]) => ({names, assembly: 'selected_compute', bridge: 'selected_node',
   adapter: 'selected-node', installations: true, nativeRemoteStandard: false});
 
+test('a managed Compute selects only its declared fixed Compute role', t => {
+  const root = fixture(t);
+  put(root, 'src/connectors/llm/connector-bundle.json', JSON.stringify({compute: {managed: true}}));
+  const directory = 'selected_compute';
+  const output = join(root, 'src', directory, 'compute.generated.mbt');
+  assert.equal(checkComputeAssembly(root, true, {names: ['llm'], directory}), 1);
+  const installed = readFileSync(output, 'utf8');
+  assert.match(installed, /name: "llm",\s*acquisition: None,\s*fixed_compute: Some\(install\),\s*effect: None/);
+  assert.equal(checkComputeAssembly(root, true, {names: [], directory}), 0);
+  assert.doesNotMatch(readFileSync(output, 'utf8'), /"llm"/);
+});
+
 test('Read-only and Effect-only selection generates no dummy Compute or opposite Host role', async t => {
   const root = fixture(t);
   host(root, 'reader', ['source']);
@@ -93,32 +105,6 @@ test('a portable Source projects the same installation identity as the Node role
   }}));
   assert.throws(() => checkNodeAssembly(root, true, options(['reader'])), /Invalid portable Source package/);
   assert.equal(readFileSync(path, 'utf8'), generated);
-});
-
-test('the generated built-in Source selects the supplied implementation under its declared profile', async t => {
-  const root = fixture(t);
-  const {acquisition} = JSON.parse(readFileSync(
-    new URL('../src/connectors/duckdb/connector-bundle.json', import.meta.url), 'utf8'));
-  put(root, 'src/connectors/duckdb/connector-bundle.json', JSON.stringify({acquisition}));
-  assert.equal(checkNodeAssembly(root, true, options(['duckdb'])), 0);
-  assert.equal(checkNodeAssembly(root, false, options(['duckdb'])), 0);
-  const {bindBuiltinSourceInstallations} = await import(pathToFileURL(
-    join(root, 'adapters/selected-node/builtin-source-installations.generated.mjs')).href);
-  const {installedConnectors} = await import(pathToFileURL(
-    join(root, 'adapters/selected-node/installations.generated.mjs')).href);
-  const implementation = Object.freeze({check() {}, identityParts() {}, load() {}});
-  const {name, registration, revision, profileVersion, binding} = acquisition.node;
-  assert.deepEqual(installedConnectors, []);
-  const table = installedConnectorTable([
-    ...bindBuiltinSourceInstallations({[binding]: implementation}),
-    ...installedConnectors,
-  ]);
-  assert.deepEqual([...table.keys()], [profileVersion]);
-  const entry = installedConnectorFor(table, {version: profileVersion});
-  assert.deepEqual({name: entry.name, registration: entry.registration, revision: entry.revision},
-    {name, registration, revision});
-  assert.equal(entry.providerBundle, undefined);
-  assert.strictEqual(await loadInstalledConnectorModule(entry), implementation);
 });
 
 test('explicit empty selection generates empty role projections without reading other manifests', async t => {

@@ -387,11 +387,19 @@ pub fn ClientEffectWaitingOriginal::pending_page_original(
   self : Self,
   observed_at : String,
 ) -> ClientCheckpointPendingOriginal? {
-  let checkpoint = self.checkpoint
-  guard @checkpoint.checkpoint_expired_at(checkpoint.artifact, observed_at)
+  guard @checkpoint.checkpoint_expired_at(self.checkpoint.artifact, observed_at)
     is Ok(false) else {
     return None
   }
+  self.pending_index_original()
+}
+
+///|
+/// The ordered page authenticates an index row before applying its expiry.
+pub fn ClientEffectWaitingOriginal::pending_index_original(
+  self : Self,
+) -> ClientCheckpointPendingOriginal? {
+  let checkpoint = self.checkpoint
   client_checkpoint_pending_run_targets(
     self.run.request,
     self.run.definition,
@@ -639,6 +647,9 @@ pub fn[E] read_client_effect_checkpoint_original(
   }
   guard checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
     checkpoint.state.status != @publication.WaitingCheckpoint &&
+    !(companion &&
+    checkpoint.is_unapproved_effect_cancellation() &&
+    !run.cancellation_requested()) &&
     (match waiting_binding {
       ExactResumeBinding(expected) => expected == checkpoint.binding
       NativeWaitingScope | ConfiguredMetadata => true

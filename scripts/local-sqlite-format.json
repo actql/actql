@@ -9,6 +9,41 @@
   "combinedStore": {
     "applicationId": 1095846995,
     "resultRecordNamespace": "committed_result",
+    "effectRunExplanationRetirement": {
+      "kind": "trigger",
+      "name": "actql_client_effect_run_explanation_delete",
+      "table": "actql_records",
+      "ddl": "CREATE TRIGGER actql_client_effect_run_explanation_delete AFTER DELETE ON actql_records WHEN OLD.namespace='{{runDefinition.namespace}}' BEGIN DELETE FROM actql_records WHERE namespace='{{effectRunExplanation.namespace}}' AND record_key=OLD.record_key;END"
+    },
+    "observation": {
+      "version": "actql-client-observation-custody/0.1",
+      "catalog": [
+        {
+          "kind": "table",
+          "name": "client_observation_format",
+          "table": "client_observation_format",
+          "ddl": "CREATE TABLE client_observation_format (\n        singleton INTEGER PRIMARY KEY CHECK (singleton = 1),\n        version TEXT NOT NULL\n      ) STRICT"
+        },
+        {
+          "kind": "table",
+          "name": "client_observation_runs",
+          "table": "client_observation_runs",
+          "ddl": "CREATE TABLE client_observation_runs (\n        namespace_id TEXT NOT NULL, authority_scope_cid TEXT NOT NULL,\n        run_definition_cid TEXT NOT NULL, caller_request_id TEXT NOT NULL,\n        scope TEXT NOT NULL, configuration_revision TEXT NOT NULL,\n        context_json TEXT, records INTEGER NOT NULL CHECK (records >= 0),\n        bytes INTEGER NOT NULL CHECK (bytes >= 0), owner_fact_key TEXT,\n        PRIMARY KEY (namespace_id, authority_scope_cid, run_definition_cid)\n      ) STRICT"
+        }
+      ]
+    },
+    "physicalObjectRecovery": {
+      "pragma": "user_version",
+      "sealed": 0,
+      "unsealed": 1,
+      "owner": "node-keyed-raw",
+      "nativeOpen": "preserve"
+    },
+    "physicalObjectTables": {
+      "physical_objects": "CREATE TABLE physical_objects (\n  cid TEXT PRIMARY KEY, byte_count INTEGER NOT NULL CHECK(byte_count>=0),\n  device TEXT NOT NULL, inode TEXT NOT NULL\n) WITHOUT ROWID",
+      "physical_object_preparations": "CREATE TABLE physical_object_preparations (\n  cid TEXT NOT NULL, byte_count INTEGER NOT NULL CHECK(byte_count>=0),\n  device TEXT NOT NULL, inode TEXT NOT NULL, semantic_cid TEXT,\n  PRIMARY KEY(cid,device,inode)\n) WITHOUT ROWID",
+      "physical_object_usage": "CREATE TABLE physical_object_usage (\n  id INTEGER PRIMARY KEY CHECK(id=1), complete INTEGER NOT NULL CHECK(complete IN (0,1)),\n  objects INTEGER NOT NULL CHECK(objects>=0), bytes INTEGER NOT NULL CHECK(bytes>=0),\n  ack_revision INTEGER NOT NULL CHECK(ack_revision>=1 AND ack_revision<=9007199254740991)\n)"
+    },
     "pendingContentIndex": {
       "kind": "index",
       "name": "actql_captured_content_pending",
@@ -48,6 +83,10 @@
     "release": "after-all-opened-sqlite-connections-close"
   },
   "records": {
+    "effectRunExplanation": {
+      "store": "journal",
+      "namespace": "client_effect_run_explanation"
+    },
     "capturedContent": {
       "store": "journal",
       "namespace": "captured_content"

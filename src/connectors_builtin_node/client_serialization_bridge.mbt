@@ -422,6 +422,24 @@ pub fn client_program_prepare_request_serialization_plan(
 }
 
 ///|
+#export_name("clientProgramIssueRequestSerializationJournalMaterials")
+pub fn client_program_issue_request_serialization_journal_materials(
+  parent : @client_local_host.ClientRequestPreparation[
+    ClientLocalPreparationInputOriginal,
+  ],
+  input : ClientLocalPreparationInputOriginal,
+  selected : @client_local_host.ClientInstalledManagedSerializationPreparation,
+  fund : (String, Int32, Int32, Int32) -> Bool,
+) -> Result[
+  @publication_host.ClientCapturedTaskRunMaterials,
+  @publication_host.ClientTaskRunMaterialsIssue,
+] {
+  @client_local_host.issue_request_serialization_journal_materials(
+    parent, input, selected, fund,
+  )
+}
+
+///|
 /// Same Request compiler and Content input constructor; the seven existing prefix
 /// configuration fields keep their original conversion. No bare Ledger or
 /// reconstructed graph crosses this entry.

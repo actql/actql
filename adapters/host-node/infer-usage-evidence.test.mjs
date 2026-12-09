@@ -62,14 +62,15 @@ function fixture({actions = ['retain', 'authorize', 'capture', 'record', 'retire
       },
       evaluationBundle() {assert.fail('FullBundleForbidden');},
     },
-    continuation: {entry: () => ({slotCid: 'original-slot', attemptCid: 'original-attempt'})},
+    continuation: {evidenceRunId: 'original-run-id',
+      entry: () => ({slotCid: 'original-slot', attemptCid: 'original-attempt'})},
     retainCopy(child) {children.push(child);},
   };
   facts.configuration = configureInferEvidence({kind: 'usage', target: 'answer', destination: 'local:usage', maxBytes: 4096,
-    authorize: async binding => {
+    authorizeCapture: async scope => {
       trace.push('authorize'); assert.equal(children.length, 1);
       assert.equal(children[0].cleanupPending(), true);
-      return authorize ? authorize(binding, facts) : true;
+      return authorize ? authorize(scope, facts) : true;
     },
     sink: {
       capture: async value => {captured.push(value); return capture ? capture(value, facts) : {status: 'complete'};},
@@ -147,11 +148,14 @@ test('usage reports only own DATA Sink completion without enumerating callback p
 
 test('usage current loss after authorize reports stop and retires without capture record or resend', async () => {
   let lost = false;
-  const f = fixture({current() {if (lost) throw Error('OriginalRetired');},
+  const f = fixture({actions: ['retain', 'authorize', 'retire'],
+    observations: ['retained', 'failed', 'cleaned'],
+    current() {if (lost) throw Error('OriginalRetired');},
     authorize() {lost = true; return true;}});
   assert.equal((await projectInferEvidence(f.facts)).status, 'incomplete');
+  assert.equal(lost, true);
   assert.equal(f.captured.length, 0); assert.equal(f.recorded.length, 0);
-  assert.deepEqual(f.observed, ['retained', 'authorized', 'cleaned']);
+  assert.deepEqual(f.observed, ['retained', 'failed', 'cleaned']);
   assert.equal(f.children[0].cleanupPending(), false);
 });
 

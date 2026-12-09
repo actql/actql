@@ -65,28 +65,6 @@ priv struct ClientEffectResponseOriginal {
 }
 
 ///|
-pub fn[E] read_client_effect_journal_response(
-  scope : String,
-  dispatch : String,
-  response_limit : Int32,
-  receipt_limits : @checkpoint.WireLimits,
-  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
-  invalid : E,
-) -> Result[ClientEffectJournalResponse?, E] {
-  read_client_effect_response_original(
-    scope, dispatch, response_limit, receipt_limits, read, invalid,
-  ).bind(value => {
-    match value {
-      None => Ok(None)
-      Some(original) =>
-        original
-        .read_body(dispatch, response_limit, receipt_limits, read, invalid)
-        .map(response => Some(response))
-    }
-  })
-}
-
-///|
 fn[E] read_client_effect_response_original(
   scope : String,
   dispatch : String,
@@ -165,6 +143,33 @@ pub fn[E] client_effect_response_witness_reader(
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
   invalid : E,
 ) -> (@effect.EffectLedgerEntry) -> Result[Bytes?, E] {
+  client_effect_witness_response_reader(
+    request,
+    checkpoint,
+    response_limit,
+    receipt_limits,
+    read,
+    invalid,
+    None,
+  )
+}
+
+///|
+priv struct ClientEffectResponseSelection {
+  dispatches : Map[String, ClientEffectJournalResponse?]
+  bodies : Map[String, Bytes]
+}
+
+///|
+fn[E] client_effect_witness_response_reader(
+  request : ClientRequestIdentity,
+  checkpoint : ClientCheckpointJournalRecord,
+  response_limit : Int32,
+  receipt_limits : @checkpoint.WireLimits,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  invalid : E,
+  selected : ClientEffectResponseSelection?,
+) -> (@effect.EffectLedgerEntry) -> Result[Bytes?, E] {
   let scope = client_request_scope_cid(request)
   let observed : Set[String] = Set([])
   entry => {
@@ -177,9 +182,28 @@ pub fn[E] client_effect_response_witness_reader(
       invalid,
     ).bind(value => {
       guard value is Some(original) else { return Ok(None) }
-      if original.selection is EffectHttpResponseBody(key, _) &&
+      let capture = match selected {
+        Some(selection) if selection.dispatches.contains(entry.cid) =>
+          Some(selection)
+        _ => None
+      }
+      if original.selection is EffectHttpResponseBody(key, metadata) &&
         observed.contains(key) {
-        return Ok(Some(original.metadata))
+        match capture {
+          None => return Ok(Some(original.metadata))
+          Some(selection) =>
+            if selection.bodies.get(key) is Some(body) {
+              selection.dispatches[entry.cid] = Some({
+                metadata: original.metadata,
+                body,
+                protocol: HttpOriginal(
+                  metadata.credential_use_cid,
+                  metadata.status_code,
+                ),
+              })
+              return Ok(Some(original.metadata))
+            }
+        }
       }
       original
       .read_body(entry.cid, response_limit, receipt_limits, read, invalid)
@@ -193,6 +217,12 @@ pub fn[E] client_effect_response_witness_reader(
         }
         if original.selection is EffectHttpResponseBody(key, _) {
           observed.insert(key)
+          if capture is Some(selection) {
+            selection.bodies[key] = response.body
+          }
+        }
+        if capture is Some(selection) {
+          selection.dispatches[entry.cid] = Some(response)
         }
         Ok(Some(response.metadata))
       })

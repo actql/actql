@@ -89,9 +89,12 @@ test "formal unpivot closes occurrence and envelope checks without dropping repe
         EmitUnpivotOccurrences => emitted += 1
         EnforceOutputEnvelope(ceiling) => {
           envelopes += 1
-          assert_eq(@policy.ceiling_value(ceiling), 1000L)
+          assert_eq(@policy.ceiling_value(ceiling.unwrap()), 1000L)
           assert_true(
-            physical_equal(@policy.ceiling_policy(ceiling), check.policy),
+            physical_equal(
+              @policy.ceiling_policy(ceiling.unwrap()),
+              check.policy,
+            ),
           )
         }
         _ => fail("wrong expansion rule")
@@ -267,9 +270,12 @@ test "formal unnest preserves outer nullability and optional array bounds" {
           EmitArrayOccurrences => emitted += 1
           EnforceOutputEnvelope(ceiling) => {
             envelopes += 1
-            assert_eq(@policy.ceiling_value(ceiling), 1000L)
+            assert_eq(@policy.ceiling_value(ceiling.unwrap()), 1000L)
             assert_true(
-              physical_equal(@policy.ceiling_policy(ceiling), check.policy),
+              physical_equal(
+                @policy.ceiling_policy(ceiling.unwrap()),
+                check.policy,
+              ),
             )
           }
           _ => fail("wrong expansion rule")

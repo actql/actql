@@ -3,9 +3,9 @@ import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {isAbsolute} from 'node:path';
 import {types as nodeTypes} from 'node:util';
-import {createNodeAuthorizationGate} from './authorization.mjs';
+import {createNodeAuthorizationGate, loadExecutionAuthorizationRuntime} from './authorization.mjs';
 import {createAuthorizationGate} from '../host-common/authorization-gate.mjs';
-import {checkDuckDBAcquisitionPlanning} from '../connectors/duckdb/node/acquisition-planning.mjs';
+import {checkDuckDBAcquisitionPlanning} from './installed-duckdb-planning.mjs';
 
 type CheckedProfile = Readonly<{
   version: typeof INSTALLED_DUCKDB_SOURCE_VERSION;
@@ -15,7 +15,7 @@ type CheckedProfile = Readonly<{
   sourceRef: string;
   checkEnvironmentWire: string;
   accountConfigurationWire: string;
-  acquisitionPlanning: ReturnType<typeof checkDuckDBAcquisitionPlanning>;
+  acquisitionPlanning: unknown;
 }>;
 type ProfileData = Readonly<Record<string, unknown>>;
 type InstallationIdentity = Readonly<{root: string; principalId: string}>;
@@ -51,7 +51,7 @@ export async function loadInstalledDuckDBSource(path: unknown, {root, principalI
 // Original checked DATA snapshots are reusable only by identity. This neither
 // admits an Environment nor issues an Account decision or Source construction.
 const checkedProfiles = new WeakSet<object>();
-export function checkInstalledDuckDBSourceProfile(profile: unknown): CheckedProfile {
+export function checkInstalledDuckDBSourceProfile(profile: unknown, runtime: unknown): CheckedProfile {
   if (checkedProfiles.has(profile as object)) return profile as CheckedProfile;
   if (profile === null || typeof profile !== 'object' || nodeTypes.isProxy(profile) ||
       Array.isArray(profile) ||
@@ -69,7 +69,7 @@ export function checkInstalledDuckDBSourceProfile(profile: unknown): CheckedProf
         (profile as Readonly<Record<string, string>>)[key].length > 0)) {
     throw new TypeError('InvalidInstalledSourceProfile');
   }
-  const acquisitionPlanning = checkDuckDBAcquisitionPlanning((profile as ProfileData).acquisitionPlanning);
+  const {data: acquisitionPlanning} = checkDuckDBAcquisitionPlanning((profile as ProfileData).acquisitionPlanning, runtime);
   const checked = Object.freeze({...profile, acquisitionPlanning});
   checkedProfiles.add(checked);
   return checked as CheckedProfile;
@@ -79,7 +79,8 @@ export function checkInstalledDuckDBSourceProfile(profile: unknown): CheckedProf
 // bound Source owner retains this gate before another fallible constructor.
 export async function installDuckDBSourceProfile(profile: unknown,
   {root, principalId, runtime, retainAuthorization}: InstallationOptions) {
-  const checkedProfile = checkInstalledDuckDBSourceProfile(profile);
+  const checkedProfile = checkInstalledDuckDBSourceProfile(profile,
+    runtime ?? await loadExecutionAuthorizationRuntime());
   const acquisitionPlanning = checkedProfile.acquisitionPlanning;
   const context = Object.freeze({principal: principalId,
     contextCid: cid({version: 'actql-installed-source-context/0.1',

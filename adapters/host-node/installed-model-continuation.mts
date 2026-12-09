@@ -235,7 +235,8 @@ export async function installNodeModelContinuation({moon, control, store, storeA
   const custody = createInstalledModelContinuationCustody({moon, control, store, storeAuthorityCid, namespaceId,
     authorityScopeCid, runtime, getCheckpoints, observeDiagnostic});
   const {live, originalResourceCuts, diagnostic, retain, ownedInput, release, usage, leaseReceiptWire,
-    retireReceipt, checkpoints, installOriginalJournal, admittedInventory, readSettled, verifier, prime, observe} = custody;
+    retireReceipt, checkpoints, installOriginalJournal, admittedInventory, readSettled, verifier, prime, observe,
+    projectObservation} = custody;
 
   async function openOwned({operation, preparedCallSet, plan, selected, principalId,
     declaredResults, submission, signal, existing, inputToken, claim, parentResume, journalPort, selectModelJournal,
@@ -287,6 +288,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
     const facts = operation.preparedFacts(preparedCallSet) as CapturedFacts;
     const run = JSON.parse(plan.runDefinition.wire) as Readonly<{run_id: string; valid_until: string}>;
     let token: Token;
+    let preparedEvidenceDecision: Parameters<PreparedEvidence['consume']>[1];
     let originals: Originals | Snapshot['originals'];
     let scope: ReturnType<Control['admitRunEvidence']>;
     let bound: ReturnType<Operation['bindModelScope']>;
@@ -412,8 +414,10 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       // mandatory original fixed-input snapshot and its receipt stay exact.
       const receipt = await withPreparedInferEvidence({configuration: preserveEvidenceInputs ? inferEvidence : undefined,
         moon, control, plan, selected, preparedCallSet, operation, authorityScopeCid,
+        runId: run.run_id, slotCids, current: () => !signal?.aborted && exported.current(),
         retainCopy: retainEvidenceCopy,
-        consume(providerInputs) {
+        consume(providerInputs, decision) {
+          preparedEvidenceDecision = decision;
           if (providerInputs !== undefined) {
             const candidate = {...snapshot, providerInputs};
             const candidateWire = canonicalJson(candidate);
@@ -698,9 +702,12 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       beforeDefer: async () => { if (!token.available) fail('ModelFixedInputCustodyUnavailable'); },
       attachImmediate: view?.checkpointCid === null,
       ...(selectedJournal === undefined ? {} : {journalPort: selectedJournal})};
+    const persistSettlement = selectedOriginal?.persistOriginalSettlement;
     const continuationView = Object.freeze({originals: originals as Originals, inventory, token, scope, preparedCallSet,
       runEvidence: selectedOriginal?.runEvidence,
-      persistOriginalSettlement: selectedOriginal?.persistOriginalSettlement,
+      persistOriginalSettlement: persistSettlement === undefined ? undefined :
+        async (...args: Parameters<PersistOriginalModelSettlement>) =>
+          projectObservation(args[1], await persistSettlement(...args)),
       originalJournalInstallation,
       prepareOriginalResourcesForDispatch() {
         const cp = originalCheckpoint();
@@ -1028,6 +1035,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
         return receipt;
       },
       hasResponseReconciliation: unreconciled.size > 0,
+      evidenceRunId: run.run_id, preparedEvidenceDecision,
       evaluationInventory() {
         if (!owner.available || !token.available) fail('ModelContinuationClosed');
         const current = callJournal.readModelCalls(inventory);

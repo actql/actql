@@ -118,6 +118,8 @@ pub fn advance_completed_output_export_original_row_measured(CompletedOutputExpo
 
 pub fn advance_completed_output_export_preparation(CompletedOutputExportPreparation, Int32) -> Result[(Bool, Int32), CompletedExportIssue]
 
+pub fn advance_completed_output_export_whole_rows(CompletedOutputExport, Int32, Int32, Int32) -> Result[(CompletedOutputExportAdvance, Int32), CompletedExportIssue]
+
 pub fn advance_completed_relation_identity_scan(CompletedRelationIdentityScan, Int32, construction_capacity? : ExecutionCapacity?) -> Result[(Bool, Int32), CompletedExportIssue]
 
 pub fn advance_completed_result_key_validation(CompletedResultKeyValidation, Int32) -> Result[@bounded_execution.Observation[Int32, CompletedResultKeyIssue], @bounded_execution.Issue]
@@ -204,6 +206,8 @@ pub fn append_managed_output_values(ManagedOutputValues, Int32, (Int32) -> @valu
 
 pub fn[T] append_managed_producer_bridge_wire(ManagedProducerBridge[T], String, RetainedRowDecodeLimits) -> Result[Unit, ManagedProducerBridgeIssue]
 
+pub fn[T] append_managed_producer_typed_row(MeasuredManagedProducerRow[T]) -> Result[Unit, ManagedProducerBridgeIssue]
+
 pub fn[T] append_managed_publication_bridge_wire(ManagedPublicationBridge[T], String, RetainedRowDecodeLimits) -> Result[Unit, ManagedProducerBridgeIssue]
 
 pub fn append_retained_content_read(RetainedContentRead, String, RetainedRowDecodeLimits, reference_issuer? : @value_admission.ReferenceIssuer) -> Result[Unit, RetainedContentReadIssue]
@@ -261,6 +265,8 @@ pub fn bind_live_completed_input(@lowering_relation.BoundPrepared, Int32, @lower
 pub fn[P, T] bind_managed_completion_attempt(ManagedCompletionPort[P, T], ManagedExecutionAttempt) -> Bool
 
 pub fn[T] bind_managed_identity_issuer(ManagedIdentityAttemptPermit, ManagedRetainedOutput[T], (ManagedRetainedOutput[T]) -> String?) -> ManagedIdentityIssuer[T]
+
+pub fn[T] bind_managed_producer_typed_rows(ManagedProducerBridge[T], CompletedOutput, RetainedRowDecodeLimits, (Int64) -> Bool) -> Bool
 
 pub fn bind_managed_result_occurrence(@lowering_relation.BoundPrepared, String, @relation_results.ResultPort) -> Result[ManagedResultOccurrence, ManagedResultOccurrenceIssue]
 
@@ -552,6 +558,8 @@ pub fn completed_output(CompletedSequence, @pipeline_typing.Target) -> Completed
 
 pub fn completed_output_available(CompletedOutput) -> Bool
 
+pub fn completed_output_export_emitted_bytes(CompletedOutputExport) -> Int32
+
 pub fn completed_output_export_original_row_available(CompletedOutputExportOriginalRow) -> Bool
 
 pub fn completed_output_export_original_row_canonical(CompletedOutputExportOriginalRow) -> @canonical_json.CanonicalValue?
@@ -714,7 +722,7 @@ pub fn confirm_bounded_join_stop(BoundedJoinExecution) -> Bool
 
 pub fn constrain_generated_aggregate_output(GeneratedSequence, Int32, String, AggregateOutputUnit, Int64) -> Result[GeneratedSequence, SequenceRunIssue]
 
-pub fn constrain_generated_analytic_envelope(GeneratedSequence, Int32, Int64, Int64, Int64, Int64, Int64) -> Result[GeneratedSequence, SequenceRunIssue]
+pub fn constrain_generated_analytic_envelope(GeneratedSequence, Int32, Int64, Int64, Int64, Int64, Int64?) -> Result[GeneratedSequence, SequenceRunIssue]
 
 pub fn constrain_generated_asof_search(GeneratedSequence, Int32, Int64) -> Result[GeneratedSequence, SequenceRunIssue]
 
@@ -1170,7 +1178,11 @@ pub fn[T] managed_view_selection_row(ManagedViewSelection[T], Int32) -> Int32?
 
 pub fn measure_completed_relation_sample_schema(CompletedOutput, RelationSchemaIdentityLimits, (Int32) -> Bool) -> Result[RelationSchemaIdentityLimits, RelationSamplePrefixIssue]
 
+pub fn[T] measure_managed_producer_typed_row(ManagedProducerBridge[T], Int32) -> MeasuredManagedProducerRow[T]?
+
 pub fn measure_relation_schema_identity(@relation_schema.Schema, RelationSchemaIdentityLimits) -> Result[(Int32, Int32, Int32), RelationSchemaIdentityIssue]
+
+pub fn[T] measured_managed_producer_row_usage(MeasuredManagedProducerRow[T]) -> (Int64, Int64, Int64, Int64)
 
 pub fn nest_attached_bytes_output_unit() -> AggregateOutputUnit
 
@@ -1639,6 +1651,8 @@ pub fn start_bounded_unpivot_supplied(@bounded_execution.Control, GeneratedSeque
 pub fn start_bounded_values(@bounded_execution.Control, GeneratedSequence, Int32, ValueLimits, ValueLimits, Int32, Int32, Int32, Int32) -> Result[BoundedValuesExecution, BoundedValuesIssue]
 
 pub fn start_completed_output_export(CompletedOutput, Int32, ValueLimits, RowWireLimits, Int32, Int32) -> Result[CompletedOutputExportPreparation, CompletedExportIssue]
+
+pub fn start_completed_output_hash_only(CompletedOutputExport) -> Result[Unit, CompletedExportIssue]
 
 pub fn start_completed_record_guard(@bounded_execution.Control, CompletedOutput, Int32, FixedInputGuardMeasureLimits, Int32) -> Result[FixedRecordGuardScan, FixedInputGuardIssue]
 
@@ -2766,6 +2780,8 @@ pub(all) enum ManagedViewRows {
 type ManagedViewSelection[T]
 
 type ManagedViewSelectionPreparation[T]
+
+type MeasuredManagedProducerRow[T]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum NestEnvelopeScope {

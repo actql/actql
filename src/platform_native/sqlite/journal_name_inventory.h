@@ -52,15 +52,10 @@ int32_t actql_native_client_submission_name_schema(
   int count = 0;
   bool exact = true;
   while ((code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, database->library->step)(statement)) == SQLITE_ROW) {
-    if (count >= 2) { exact = false; break; }
-    const void *name = database->library->column_blob(statement, 0);
-    const void *body = database->library->column_blob(statement, 1);
-    int name_size = database->library->column_bytes(statement, 0);
-    int body_size = database->library->column_bytes(statement, 1);
-    if (name == NULL || body == NULL || name_size != (int)strlen(names[count]) ||
-        body_size != (int)strlen(sql[count]) ||
-        memcmp(name, names[count], (size_t)name_size) != 0 ||
-        memcmp(body, sql[count], (size_t)body_size) != 0) { exact = false; break; }
+    if (actql_catalog_matches_column(database->library, statement, 0, ACTQL_LOCAL_SQLITE_EFFECT_EXPLANATION_TRIGGER_NAME) &&
+        actql_catalog_matches_column(database->library, statement, 1, ACTQL_LOCAL_SQLITE_EFFECT_EXPLANATION_TRIGGER_DDL)) continue;
+    if (count >= 2 || !actql_catalog_matches_column(database->library, statement, 0, names[count]) ||
+        !actql_catalog_matches_column(database->library, statement, 1, sql[count])) { exact = false; break; }
     count++;
   }
   int finalized = database->library->finalize(statement);

@@ -169,3 +169,44 @@ test "prepared selector range keeps the original admitted Catalog depth bound" {
     assert_true(if depth == 64 { range is Some(_) } else { range is None })
   }
 }
+
+///|
+test "check report binding retains exact original context scope revision and physical byte length" {
+  let source : CheckReportInput = {
+    document_id: "source",
+    kind: "text",
+    revision: "source-revision",
+    byte_length: 9.0,
+  }
+  let parameters : CheckReportInput = {
+    document_id: "parameters",
+    kind: "structured",
+    revision: "parameter-revision",
+    byte_length: 21.0,
+  }
+  let expected : FixedArray[CheckReportInput] = [source, parameters]
+  assert_true(
+    check_report_matches_input(
+      "context",
+      "bound_input",
+      "context",
+      "bound_input",
+      expected,
+      [parameters, source],
+    ),
+  )
+  for
+    (context, scope, inputs) in [
+      ("foreign", "bound_input", expected),
+      ("context", "template_only", expected),
+      ("context", "bound_input", [source]),
+      ("context", "bound_input", [source, { ..parameters, revision: "other", }]),
+      ("context", "bound_input", [source, { ..parameters, byte_length: 20.0, }]),
+    ] {
+    assert_false(
+      check_report_matches_input(
+        "context", "bound_input", context, scope, expected, inputs,
+      ),
+    )
+  }
+}

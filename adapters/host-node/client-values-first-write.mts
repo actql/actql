@@ -290,7 +290,7 @@ export function installNodeValuesPlanFirstWrite(moon: unknown,
     return accepted;
   };
   const admitManaged = (plan: ContentPlan | CapturedTaskPlan, input: ManagedPlanAdmission,
-      capture?: CapturedTaskOriginal) => {
+      capture?: Readonly<{original: object; compilation?: object}>) => {
     const {prepared, request, managedRun, installedPolicy} = input;
     const {accepted, retention} = journal.withPublisherInstallation(moon, (_, selectedPolicy) => {
       if (selectedPolicy !== installedPolicy || input.current() !== true) {
@@ -304,14 +304,15 @@ export function installNodeValuesPlanFirstWrite(moon: unknown,
       const accepted = control.withNodeValuesFirstWriteOriginals(plan.compiled, plan.runDefinition, retention,
         (compiled, definition, originalRetention) => write({...input, compiled, compilation: capture?.compilation,
           definition, retention: originalRetention, runStartedAt: plan.createdAt, capturedTask,
-          terminalRun: capture === undefined ? managedRun : undefined}));
+          terminalRun: capture?.compilation === undefined ? managedRun : undefined}));
       return {accepted, retention};
     });
-    acceptedPlanOriginals.set(accepted, {plan, request, contentRetention: capture === undefined ? retention : undefined});
+    acceptedPlanOriginals.set(accepted, {plan, request, contentRetention: capture?.compilation === undefined ? retention : undefined});
     return accepted;
   };
   return Object.assign(admitValues, {
-    content: (plan: ContentPlan, input: ManagedPlanAdmission) => admitManaged(plan, input),
+    content: (plan: ContentPlan, input: ManagedPlanAdmission, original?: object) =>
+      admitManaged(plan, input, original === undefined ? undefined : {original}),
     capturedTask: (plan: CapturedTaskPlan, input: ManagedPlanAdmission, capture: CapturedTaskOriginal) =>
       admitManaged(plan, input, capture),
     model(plan: ModelPlan, input: ManagedPlanAdmission): AcceptedNodeValuesFirstWrite {

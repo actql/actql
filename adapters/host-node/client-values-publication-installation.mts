@@ -110,6 +110,7 @@ type PublisherAdmission<Original> = (original: Original, store: object, request:
   authorize: (stage: string, namespaceId: string, authorityScopeCid: string, runDefinitionCid: string,
     requestCid: string, indexCid?: string) => boolean) => unknown;
 type BindPayloadStorage = ReturnType<Awaited<ReturnType<typeof openOrdinaryValuesPublisher>>['bindPayloadStorage']>;
+type PayloadAllocation = Awaited<ReturnType<ReturnType<BindPayloadStorage>['allocate']>>;
 type PayloadRequestArguments = [
   output: object, publisher: object, request: object, attempt: object,
   definition: object, invocation: object, retention: object, authority: string,
@@ -375,15 +376,16 @@ export function bindNodeValuesPublicationInstallation(
     }};
   }
 
-  function writePayload(bindStorage: BindPayloadStorage, original: object, initial: Parameters<BindPayloadStorage>[1]) {
+  async function writePayload<Sealed>(bindStorage: BindPayloadStorage, original: object,
+    initial: Parameters<BindPayloadStorage>[1], seal: (file: ReturnType<PayloadAllocation['acquireFile']>) => Promise<Sealed>) {
     const payload = bindStorage(original, initial);
     payload.saveIntent();
     payload.reserveCapacity();
     payload.saveReserved();
     payload.startWriting();
-    const file = payload.allocate().acquireFile();
+    const file = (await payload.allocate()).acquireFile();
     while (!file.copyNext()) { /* The same synchronous file and export loan. */ }
-    return file;
+    return seal(file);
   }
 
   function sealResultPayload({request, attempt, control}: PublisherContext, port: object,
@@ -425,7 +427,7 @@ export function bindNodeValuesPublicationInstallation(
       signal?.throwIfAborted();
       assertCurrent();
       enteredOutputs.add(output);
-      const sealed = await writePayload(bindStorage, selected, initial).sealResult(limits);
+      const sealed = await writePayload(bindStorage, selected, initial, file => file.sealResult(limits));
       signal?.throwIfAborted();
       assertCurrent();
       return sealed;
@@ -547,7 +549,7 @@ export function bindNodeValuesPublicationInstallation(
                   return true;
                 })) as object & Readonly<{then?: never}>));
           if (initial === undefined) throw new TypeError('InvalidClientNodeEffectDependencyPayload');
-          const sealed = await writePayload(bindStorage, original, initial).sealEffectSource();
+          const sealed = await writePayload(bindStorage, original, initial, file => file.sealEffectSource());
           signal?.throwIfAborted();
           assertCurrent();
           return sealed;
@@ -569,7 +571,7 @@ export function bindNodeValuesPublicationInstallation(
                   return true;
                 })) as object & Readonly<{then?: never}>));
           if (initial === undefined) throw new TypeError('InvalidClientNodeEffectSourcePayload');
-          const sealed = await writePayload(bindStorage, original, initial).sealEffectSource();
+          const sealed = await writePayload(bindStorage, original, initial, file => file.sealEffectSource());
           signal?.throwIfAborted();
           assertCurrent();
           return sealed;

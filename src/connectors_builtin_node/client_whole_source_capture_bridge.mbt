@@ -983,6 +983,7 @@ pub fn client_program_prepare_duckdb_whole_source_capacity(
   prepared : @publication_host.PreparedClientProgram,
   selection : @acquisition.SourceAcquisitionRoute,
   contracts : @client_local_host.ClientInstalledSequenceContracts,
+  registration : String,
   max_rows : Int32,
   max_page_bytes : Int32,
   max_page_nodes : Int32,
@@ -1002,6 +1003,7 @@ pub fn client_program_prepare_duckdb_whole_source_capacity(
     prepared,
     original,
     contracts,
+    registration,
     @client_local_host.installed_row_input_policy(
       max_rows, max_page_bytes, max_page_nodes, max_page_depth, max_page_rows,
     ),

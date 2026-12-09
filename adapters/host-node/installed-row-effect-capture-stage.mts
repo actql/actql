@@ -14,7 +14,7 @@ import type {createInstalledRowEffectCaptureValues} from './installed-row-effect
 import type {createInstalledRowEffectClaims} from './installed-row-effect-claims.mjs';
 import type {InstalledRowPreviewMatches} from './installed-row-effect-commit.mjs';
 import type {EffectDispatchClaim} from './effect-physical-dispatch.mjs';
-import type {createInstalledRowEffectPhysicalRoute} from './installed-row-effect-physical-route.mjs';
+import type {createInstalledRowEffectPhysicalRoute, EffectTargetMemberRuntime} from './installed-row-effect-physical-route.mjs';
 import type {createInstalledRowEffectReadOperations} from './installed-row-effect-physical-read.mjs';
 import type {createInstalledRowEffectFootprint, createInstalledRowEffectPreview,
   createInstalledRowEffectPreviewContext} from './installed-row-effect-preview.mjs';
@@ -50,7 +50,7 @@ type Entries = readonly (readonly Entry[])[];
 type Limits = ReturnType<BaseCapture['runLimits']> & PreviewInput['limits'] & Readonly<{maxFrontierWork: number}>;
 type Control = BaseCapture['control'] & EffectCapture['control'] & PreviewInput['control'] &
   Parameters<Values['commandContentBorrower']>[0]['control'] & SourceHolding['control'] & DependencyRetention['control'];
-type Runtime = BaseCapture['moon'] & RowOptions['moon'] & VerifyPlan['moon'] & Readonly<{
+type Runtime = BaseCapture['moon'] & RowOptions['moon'] & VerifyPlan['moon'] & EffectTargetMemberRuntime & Readonly<{
   strategyPublicationContractIdentity(value: unknown): string;
   clientProgramEffectInputAt(inputs: unknown, index: number): unknown;
   clientProgramEffectInputStage(input: unknown): number;
@@ -193,24 +193,19 @@ export function createInstalledRowEffectCaptureStage({
     sourceSet = await sourceExport;
     own(sourceSet);
     assertCurrent?.();
-    // Reads of each update member's targets are decided before any provider
-    // I/O: a held or denied read authors no Preview.
-    const reads: (Awaited<ReturnType<StageControls['decideTargetRead']>> | undefined)[] = [];
-    for (const [index, member] of members.entries()) {
-      reads.push(!guarded(member.kind) ? undefined :
-        await decideTargetRead({member, runInvocationCid,
-          dispatchRequestCid: dispatches[index], rowCount: proposals[index].length,
-          subjectCid: checkSubject(runInvocationCid, member), signal,
-          targetReads, assertCurrent, controlConstruction}));
+    await moon.clientReadEffectTargetMembers(members.length, index => members[index], async (member, index) => {
       assertCurrent?.();
-    }
-    for (const [index, member] of members.entries()) {
+      return guarded(member.kind) ? decideTargetRead({member, runInvocationCid,
+        dispatchRequestCid: dispatches[index], rowCount: proposals[index].length,
+        subjectCid: checkSubject(runInvocationCid, member), signal,
+        targetReads, assertCurrent, controlConstruction}) : undefined;
+    }, async (member, read, index) => {
       const {owned, updateWriteSlot} = ownerOf(member);
       assertCurrent?.();
       if (proposals[index].length === 0) fail('InstalledRowEffectEmptyMember');
       const description = await describeMember({member, maxRows: proposals[index].length, runInvocationCid,
         dispatchRequestCid: dispatches[index], label: `preview-${index}`,
-        approval: reads[index]?.approval, signal, assertCurrent, physicalOperations, operationPhase: 'capture', controlConstruction});
+        approval: read?.approval, signal, assertCurrent, physicalOperations, operationPhase: 'capture', controlConstruction});
       assertCurrent?.();
       currents.push(description);
       const contentOf = member.kind !== 'command' ? undefined : commandContentBorrower({
@@ -234,7 +229,7 @@ export function createInstalledRowEffectCaptureStage({
       }
       const {constructRows, recoverObservedRows} = createInstalledRowEffectCaptureRows({
         member, index, owned, updateWriteSlot, description, contentOf, moon, proposals, limits, recipeOf,
-        managedEffect, prepared, identity, reads, controlConstruction, runInvocationCid, dispatches, signal,
+        managedEffect, prepared, identity, read, controlConstruction, runInvocationCid, dispatches, signal,
         assertCurrent, contentOwner, fileCreateIdentity, resourceFields, physicalOperations, guarded, targeted, requestChildren,
         rowsOf, observations, prepareInstalledCreateRows, commandContentRow, requestEntry, requestsOf,
         observeRows, retireRequestAliases, fail,
@@ -247,7 +242,7 @@ export function createInstalledRowEffectCaptureStage({
         rowsOf[index] = recoverObservedRows;
         observations[index] = await memberCaptures[index].prepare();
       } else await constructRows();
-    }
+    });
     entries = Object.freeze(rowsOf.map(rows =>
       Object.freeze((rows as readonly {entry: Entry}[]).map(row => row.entry))));
     // Every create row passes the provider check before a Preview.

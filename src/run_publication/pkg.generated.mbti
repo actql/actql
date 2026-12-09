@@ -382,6 +382,8 @@ pub fn check_run_publication_program_binding(RunPublicationAdmission, Publicatio
 
 pub fn check_saved_model_observation(RunPublicationAdmission, PublicationContract, RunEvidenceValue, RunEvidenceValue, String, String, String, String, source? : ModelSourceObservation?, sources? : Array[ModelSourceObservation]) -> Result[Unit, RunEvidenceValueIssue]
 
+pub fn check_saved_run_plan_binding(PublicationContract, PublicationContract, String, String, () -> RunEvidenceValue, Int32, Int32, Int32) -> Result[Bool, RunEvidenceValueIssue]
+
 pub fn check_saved_source_free_model_observation(RunPublicationAdmission, PublicationContract, RunEvidenceValue, RunEvidenceValue, String, String, String, String) -> Result[Unit, RunEvidenceValueIssue]
 
 pub fn check_source_free_model_invocation_binding(RunEvidenceValue, RunEvidenceValue, PublicationContract, RunEvidenceValue, String) -> Result[Unit, RunEvidenceValueIssue]
@@ -1164,6 +1166,8 @@ pub fn prepare_recorded_run_publication(RunPublicationAdmission, PublicationCont
 
 pub fn prepare_recovered_captured_effect_run(PublicationContract, Int32, Int32, Int32, (Int32) -> Bool) -> Result[PreparedCapturedEffectRun, CapturedEffectDependencyIssue]
 
+pub fn prepare_result_arrow_delivery(String, Array[String], Int32, Int32, Int32, Int32) -> Result[ResultArrowDelivery, DeliverySerializationIssue]
+
 pub fn prepare_result_definition(String, String) -> Result[ResultDefinition, ResultDefinitionIssue]
 
 pub fn prepare_result_delivery_serializer(String, String, Array[String], Int32, Int32, Int32) -> Result[ResultDeliverySerializer, DeliverySerializationIssue]
@@ -1223,6 +1227,8 @@ pub fn project_effect_preview_changes(EffectPreviewIdentity, String, (Int32, Int
 pub fn project_effect_review_projection(EffectPreviewIdentity, String, String, Array[String], String, Int32, Int32, Int32, preview_limits? : (Int32, Int32, Int32)?, before_emission? : ((@encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[RunEvidenceValue, EffectReviewProjectionIssue]
 
 pub fn project_interactive_legacy_state(String, Int32, Int32, Int32) -> Result[String, RunControlReadIssue]
+
+pub fn[Reply] project_local_debug_resume_reply(String, Double, LocalDebugResumeCompletion, () -> Unit, () -> Reply?, (String) -> Reply, Int32, Int32, Int32) -> Result[Reply, LocalDebugResumeReplyIssue]
 
 pub fn project_public_index_read(PublicationContract) -> Result[PublicIndexRead, DeliveryIssuanceIssue]
 
@@ -1832,6 +1838,14 @@ pub fn CapturedSnapshotPayload::next(Self) -> Result[String?, CapturedRunIssuanc
 
 type CheckedPublicationInventory
 
+pub(all) enum CommittedPublicationAcknowledgement {
+  CommitReported
+  CommitRecovered
+}
+
+type CommittedPublicationConfirmation
+pub fn[E] CommittedPublicationConfirmation::compare(Self, (CommittedPublicationIssue) -> E, (String, String, Bytes) -> Result[Unit, E]) -> Result[Unit, E]
+
 #derive(Eq)
 type CommittedPublicationHead
 pub fn CommittedPublicationHead::attempt_cid(Self) -> String
@@ -1858,6 +1872,8 @@ pub(all) struct CommittedPublicationLimits {
 
 type CommittedPublicationPlan
 pub fn[E] CommittedPublicationPlan::apply(Self, (CommittedPublicationIssue) -> E, E, (String, String, Bytes) -> Result[Bool, E], (String, String, Bytes) -> Result[Unit, E]) -> Result[Unit, E]
+pub fn[E] CommittedPublicationPlan::commit(Self, (CommittedPublicationIssue) -> E, E, (((String, String, Bytes) -> Result[Bool, E], (String, String, Bytes) -> Result[Unit, E]) -> Result[Unit, E]) -> PublicationPublisherPhysicalCommit[CommittedPublicationAcknowledgement, E], (((String, String, Bytes) -> Result[Unit, E]) -> Result[Unit, E]) -> Result[Unit, E]) -> Result[CommittedPublicationAcknowledgement, E]
+pub fn CommittedPublicationPlan::confirmation(Self) -> Result[CommittedPublicationConfirmation, CommittedPublicationIssue]
 pub fn CommittedPublicationPlan::head_row(Self) -> (String, Bytes)
 pub fn[E] CommittedPublicationPlan::visit_store_rows(Self, (CommittedPublicationIssue) -> E, (String, String, Bytes) -> Result[Unit, E]) -> Result[Unit, E]
 
@@ -2612,6 +2628,21 @@ pub(all) struct InteractiveRelationSampleLimits {
 
 type InteractiveRelationSampleSelection
 
+pub(all) enum LocalDebugResumeCompletion {
+  ResumeAccepted(String, Double)
+  ResumeAcceptanceUnknown
+  ResumeExpired
+  ResumeDenied
+  InvalidResumeAcceptance
+}
+
+pub(all) enum LocalDebugResumeReplyIssue {
+  InvalidLocalDebugResumeReply
+  LocalDebugResumeExpired
+  LocalDebugResumeDenied
+  LocalDebugResumeReplyLimit
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum LocalSDKReadSelectionIssue {
   InvalidBinding
@@ -2832,7 +2863,7 @@ pub fn PublicationCommitPreparation::view_store_contract_window(Self, Publicatio
 type PublicationCommitReadView
 
 type PublicationCommitStoreRows
-pub fn PublicationCommitStoreRows::captured_result_retention(Self, String) -> Result[PublicationContract, CommittedPublicationIssue]
+pub fn PublicationCommitStoreRows::captured_result_retention(Self, (String) -> Bool) -> Result[PublicationContract, CommittedPublicationIssue]
 pub fn PublicationCommitStoreRows::prepare_committed_publication(Self, PublicationRequestContext, String, CommittedPublicationLimits) -> Result[CommittedPublicationPlan, CommittedPublicationIssue]
 pub fn[E] PublicationCommitStoreRows::visit(Self, (PublicationCommitIssue) -> E, (PublicationStoreWindowKind, String, Bytes) -> Result[Unit, E]) -> Result[Unit, E]
 
@@ -3078,6 +3109,11 @@ pub(all) enum ResultAccessProgressIssue {
   ResultAccessInvalidState
 }
 
+type ResultArrowDelivery
+pub fn ResultArrowDelivery::batch(Self, ArrayView[String]) -> Result[(Bytes, Int32), DeliverySerializationIssue]
+pub fn ResultArrowDelivery::finish(Self) -> Result[Bytes, DeliverySerializationIssue]
+pub fn ResultArrowDelivery::prefix(Self) -> Bytes
+
 #derive(Eq, @debug.Debug)
 pub(all) enum ResultArtifactEvidenceIssue {
   ArtifactWrongContract
@@ -3199,6 +3235,7 @@ pub(all) struct ResultDeliveryRowWorkspace {
 }
 
 type ResultDeliveryRows
+pub fn[E] ResultDeliveryRows::drive_result_delivery_batches(Self, (ArrayView[String]) -> Result[(Bytes, Int32), E], () -> Result[Bytes, E], E) -> Result[ResultDeliveryRowOutput, E]
 pub fn[E] ResultDeliveryRows::drive_result_delivery_rows(Self, (String) -> Result[Bytes, E], () -> Result[Bytes, E]) -> Result[ResultDeliveryRowOutput, E]
 pub fn ResultDeliveryRows::end_input(Self) -> Unit
 pub fn ResultDeliveryRows::finished(Self) -> Bool

@@ -8,6 +8,29 @@ const CLIENT_NODE_SUBMISSION_EPOCH_MAX_CLOCK : Int64 = 9007199254740991L -
   CLIENT_NODE_SUBMISSION_EPOCH_MAX_TTL
 
 ///|
+/// Before entering the issuing Write, the Host must supply its current scope.
+pub fn client_node_submission_epoch_scope_issue(
+  scope : String?,
+  current : Bool,
+) -> String? {
+  if !current {
+    Some("ClientSubmissionEpochUnauthorized")
+  } else if scope is Some(scope) && @publication.valid_contract_cid(scope) {
+    None
+  } else {
+    Some("InvalidClientSubmissionEpochOperation")
+  }
+}
+
+///|
+/// Validate the raw clock result before the Host obtains a fresh nonce.
+pub fn client_node_submission_epoch_clock_accepts(now : Double) -> Bool {
+  now >= 0.0 &&
+  now <= CLIENT_NODE_SUBMISSION_EPOCH_MAX_CLOCK.to_double() &&
+  now == now.floor()
+}
+
+///|
 /// Plan issuance from the scoped authority loan, with the original Node
 /// floor and versioned epoch wire. Host RNG, HMAC and durable ACK are separate.
 pub fn prepare_client_node_submission_epoch_issue(

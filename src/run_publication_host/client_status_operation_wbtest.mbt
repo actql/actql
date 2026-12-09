@@ -261,16 +261,10 @@ async test "status keeps revisions for a reread and writes one new availability 
   )
   assert_eq(saved.run.unwrap().revision, 3L)
   assert_eq(saved.run.unwrap().body, prior.run.unwrap().body)
-  let at = "2026-10-21T00:00:03.000Z"
-  let sampled = fixture.status(true, CommitReturned, at~).unwrap()
-  status_contract_assert(sampled, 8L, true)
-  guard @json.parse(sampled) is Object(fields) &&
-    fields.get("result_availability") is Some(Object(results)) &&
-    results.get("answer") is Some(Object(answer)) else {
-    fail("status has no published Result availability")
-  }
-  assert_eq(fields.get("updated_at"), Some(Json(at)))
-  assert_eq(answer.get("observed_at"), Some(Json(at)))
+  assert_eq(
+    fixture.status(true, CommitReturned, at="2026-10-21T00:00:03.000Z").unwrap(),
+    changed,
+  )
   assert_eq(fixture.original().submission.body, saved.submission.body)
   assert_eq((fixture.writes, fixture.readbacks, fixture.releases), (1, 0, 4))
 }

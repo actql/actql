@@ -39,7 +39,7 @@ type ValuesSource = Readonly<{
 type ValuesState = ReturnType<typeof openOrdinaryValuesState>;
 type ValuesPublication = Awaited<ReturnType<typeof openOrdinaryValuesPublisher>>;
 type ValuesInstallation = Readonly<{
-  publisher: ValuesPublication;
+  openPublisher(): Promise<ValuesPublication>;
   journal: ValuesJournal;
   policy: NodeValuesInstalledPolicy;
   authorityScopeCid: string;
@@ -66,7 +66,7 @@ type OrdinaryJournalView = Readonly<{
   assertCurrent(): undefined;
   close(): Promise<CloseState>;
   admitRootFormat(directory: string): Promise<RootAdmission>;
-  prepareCanonicalRoot(profile?: 'mock'): Promise<CanonicalRootAdmission>;
+  prepareCanonicalRoot(optionalDirectory?: string): Promise<CanonicalRootAdmission>;
   openRequestJournal(directory: string, options: object): Promise<Journal>;
   openCanonicalValuesInstallation(options: unknown, source: ValuesSource,
     epochOptions?: ValuesEpochOptions,
@@ -88,7 +88,7 @@ function noAccountOriginal(): never {
   throw Object.assign(new Error('LocalAccountJournalOriginalUnavailable'), {code: 'LocalAccountJournalOriginalUnavailable'});
 }
 
-function requireDirectoryEntries(path: string, expected: readonly string[], optionalDirectory?: 'mock-account') {
+function requireDirectoryEntries(path: string, expected: readonly string[], optionalDirectory?: string) {
   const entries = opendirSync(path, {bufferSize: 1});
   try {
     const unseen = new Set(expected);
@@ -357,15 +357,14 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
     });
   }
   async function openValuesPublisherDatabase(state: ValuesState, prepared: object, options: unknown, moon: unknown,
-      selectedPrincipal: string, journal: ValuesJournal) {
-    const selectedAuthority = state.publisher.selectStoreAuthority(moon, selectedPrincipal);
+      selectedAuthority: string, journal: ValuesJournal) {
     const selectedOptions = Object.freeze({...options as object, storeAuthorityCid: selectedAuthority});
     const publisher = await openOrdinaryValuesPublisher(state.publisher, prepared, selectedOptions,
       selectedAuthority, current, moon, journal.scopedFacts);
     valuesPublisher = publisher;
     return publisher;
   }
-  function prepareCanonicalRoot(profile?: 'mock'): Promise<CanonicalRootAdmission> {
+  function prepareCanonicalRoot(optionalDirectory?: string): Promise<CanonicalRootAdmission> {
     current();
     if (canonicalRootFlight !== undefined) return canonicalRootFlight;
     if (rootFormatAttempted || selectedJournal !== undefined) {
@@ -384,10 +383,8 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
       const selected = lstatSync(directory, {bigint: true, throwIfNoEntry: false});
       if (selected !== undefined && !selected.isDirectory()) noAccountOriginal();
       if (selected === undefined || emptyDirectory(directory)) {
-        // A Mock installer can already hold its Account intent under the
-        // same root even if it stopped before creating State.
         requireDirectoryEntries(root, selected === undefined ? ['publication'] : ['publication', stateDirectory],
-          profile === 'mock' ? 'mock-account' : undefined);
+          optionalDirectory);
         requireDirectoryEntries(join(root, 'publication'), ['owner', 'owner-lease']);
         if (selected !== undefined) emptyState = {device: selected.dev, inode: selected.ino};
         return 'fresh';
@@ -445,10 +442,17 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
       const policy = valuesPolicy(journal, moon);
       if (configured === undefined && state.kind === 'fresh') selectStandardAuthorization(policy);
       const {authorityScopeCid, principal, connection} = policy;
-      valuesPublisherFlight = openValuesPublisherDatabase(state, prepared, options, moon, principal, journal);
-      const publisher = await valuesPublisherFlight;
+      // The durable key belongs to installation, even if the caller closes
+      // before its first publication operation.
+      const selectedAuthority = state.publisher.selectStoreAuthority(moon, principal);
+      (await state.publisher.prepareContentEvidenceKey(moon, selectedAuthority)).fill(0);
       current();
-      return Object.freeze({publisher, journal, policy, authorityScopeCid, principal, connection,
+      function openPublisher() {
+        current();
+        return valuesPublisherFlight ??= openValuesPublisherDatabase(
+          state, prepared, options, moon, selectedAuthority, journal);
+      }
+      return Object.freeze({openPublisher, journal, policy, authorityScopeCid, principal, connection,
         authorization: authorization ?? noAccountOriginal()});
     });
     valuesInstallationFlight = flight;

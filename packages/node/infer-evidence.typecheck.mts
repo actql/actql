@@ -1,9 +1,9 @@
 import {connect, type EmbeddedHostInstallation} from '@actql/node';
 const installation: EmbeddedHostInstallation = {
-  modelInstallation: {}, registerModelProviders: () => [],
+  modelInstallation: {}, llm: {transport: () => []},
   inferEvidence: {
     target: 'named', destination: 'local:independent-evaluator', maxBytes: 65536,
-    authorize: binding => binding.purpose === 'capture',
+    authorizeCapture: binding => binding.purpose === 'capture',
     sink: {capture: async () => ({status: 'incomplete', reason: 'RequiredEvidenceUnavailable'}), record: async () => {}},
   },
 };
@@ -29,3 +29,10 @@ const invalidKind: EmbeddedHostInstallation = {...installation, inferEvidence: {
   kind: 'reconstructed-physical',
 }};
 void invalidKind;
+
+const obsolete: EmbeddedHostInstallation = {...installation, inferEvidence: {
+  ...installation.inferEvidence!,
+  // @ts-expect-error Capture permissions are for the whole call set.
+  authorize: () => true,
+}};
+void obsolete;

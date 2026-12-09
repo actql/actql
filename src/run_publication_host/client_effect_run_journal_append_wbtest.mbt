@@ -108,11 +108,11 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   let foreign_binding = select_client_local_node_values_publication_binding(
     foreign_definition, "local", store_authority, 11UL, 22UL,
   ).unwrap()
-  fn project(current, cancel, publication_store) {
+  fn project_with_material(current, cancel, publication_store, material) {
     prepare_client_effect_run_journal_append(
       snapshot,
       intent,
-      journal_material,
+      material,
       profile,
       retention,
       "sha256:" + "b".repeat(64),
@@ -126,6 +126,9 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       "custody",
       publication_store~,
     )
+  }
+  fn project(current, cancel, publication_store) {
+    project_with_material(current, cancel, publication_store, journal_material)
   }
   assert_true(
     project(
@@ -202,6 +205,50 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   assert_eq(write.mutations[3].target.key, locator.0)
   assert_eq(write.mutations[4].expected_revision, Some(before.revision))
   assert_eq(write.mutations[4].body, ready)
+  if !normalized {
+    let wires : ClientEffectRunExplanationWires = {
+      compiled_plan: "{}",
+      plan: "{}",
+      facts: "{}",
+      context: "{}",
+      invocation_template: "{}",
+    }
+    assert_true(
+      journal_material.with_explanation({
+        ..wires,
+        facts: "x".repeat(CLIENT_EFFECT_RUN_EXPLANATION_BYTES),
+      })
+      is Err(CapacityExceeded),
+    )
+    let extended = project_with_material(
+        read,
+        () => Ok(()),
+        Some(binding),
+        journal_material.with_explanation(wires).unwrap(),
+      )
+      .unwrap()
+      .write_plan(locators)
+      .unwrap()
+    assert_eq(extended.mutations.length(), 6)
+    let original = extended.mutations[4]
+    assert_eq(extended.mutations[5].body, ready)
+    let point = client_effect_run_explanation_point(request)
+    assert_eq(original.target.namespace_name, point.namespace_name)
+    assert_eq(original.target.key, point.key)
+    assert_eq(original.expected_revision, None)
+    let stored = inventory_row(original.target.key, original.body, revision=0L)
+    let retained = read_client_effect_run_explanation_record(
+      stored, request, definition,
+    ).unwrap()
+    assert_eq(retained.facts, wires.facts)
+    assert_eq(retained.context, wires.context)
+    assert_true(
+      read_client_effect_run_explanation_record(
+        stored, request, foreign_definition,
+      )
+      is Err(InvalidOriginal),
+    )
+  }
   let authority = inventory_row(
     "authority",
     epoch_authority_fixture_body("1200"),
@@ -497,6 +544,14 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     legacy_start(legacy, false, None) is Err(Observation(AuthorizationDenied)),
   )
   assert_true(legacy_start(located, true, None) is Err(InvalidOriginal))
+  let changed_legacy_run = inventory_row(
+    key,
+    mutate_first_effect_row_body(legacy_body),
+  )
+  assert_true(
+    legacy_start({ ..legacy, run: Some(changed_legacy_run), }, true, None)
+    is Err(InvalidOriginal),
+  )
   assert_true(
     legacy_start(
       { ..legacy, submission: changed_submission.submission, },
@@ -853,6 +908,60 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     (_, _, _) => Ok(()),
     Some(configured),
   ).unwrap()
+  let resumed = @checkpoint.issue_lifecycle_run_state(
+      hosted_waiting.checkpoint.state.run_id,
+      @publication.Resuming,
+      at,
+      hosted_waiting.checkpoint.declared_results,
+      cp_limits,
+    )
+    .bind(wire => @checkpoint.admit_run_state_wire(wire, cp_limits))
+    .unwrap()
+  let active : ClientEffectClosedOriginal = {
+    request: hosted_waiting.run.request,
+    current: Some((waiting, (hosted_waiting.run, policy, observation))),
+    checkpoint: {
+      ..hosted_waiting.checkpoint,
+      state: resumed,
+      resume_intent_id: Some("original-intent"),
+      resume_intent: Some({
+        state: @checkpoint.ResumeClaimed,
+        generation: 2L,
+        claimant: "current-owner",
+        lease_expires_ms: 2000L,
+      }),
+    },
+    approval: None,
+    companion: true,
+  }
+  let previous : @checkpoint.ResumeClaim = {
+    claimant: "old-owner",
+    generation: 1L,
+  }
+  let current : @checkpoint.ResumeClaim = {
+    claimant: "current-owner",
+    generation: 2L,
+  }
+  assert_false(active.owns_resume_claim("original-intent", previous))
+  assert_false(active.owns_resume_claim("another-intent", current))
+  assert_true(active.owns_resume_claim("original-intent", current))
+  let mut reserved = 0
+  for (claim, now) in [(previous, 1999L), (current, 2000L)] {
+    assert_true(
+      active.prepare_unsent_refusal(
+        definition_cid,
+        "original-intent",
+        claim,
+        now,
+        (_, _, _) => {
+          reserved += 1
+          Ok(())
+        },
+      )
+      is Err(ResumeFenceStale),
+    )
+  }
+  assert_eq(reserved, 0)
   let proof = first_effect_fixture_rejection_proof(
     partial_review, definition_cid, "reviewer", at, cp_limits,
   )
@@ -1120,6 +1229,17 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     "client_runs", "client_run_reference_index", "client_submitted_intents", "client_effect_custody",
   ])
   assert_true(view.pending_page_original(until) is None)
+  let expired_listing = @encode.writer(8192, 54, 8)
+  page
+  .write(
+    expired_listing,
+    [indexed],
+    _ => Ok(view.pending_index_original().unwrap()),
+    "custody",
+    observed_at=Some(until),
+  )
+  .unwrap()
+  assert_eq(@encode.finish(expired_listing), "{\"items\":[]}")
   assert_true(
     observe(actual_rows, binding + "foreign", (_, _, _) => Ok(()), None)
     is Err("custody"),

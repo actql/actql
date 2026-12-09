@@ -1,0 +1,7 @@
+supported_targets = "+js+wasm+native"
+
+import {
+  "actql/actql/encode_core" @encode,
+  "actql/actql/run_publication" @publication,
+  "actql/actql/run_publication_host" @host,
+}

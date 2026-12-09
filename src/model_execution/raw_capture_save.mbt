@@ -200,7 +200,7 @@ pub fn model_call_settlement_success_raw(
     return None
   }
   let (status, _, _) = @publication.model_raw_response_transport_facts(raw)
-  if status >= 200 && status < 300 {
+  if @io.http_status_succeeded(status) {
     Some(raw)
   } else {
     None

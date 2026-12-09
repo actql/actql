@@ -1,5 +1,6 @@
 // Prove an implementation addition in an isolated tree, not by inferring
 // extensibility from names or a successful test against an already-built core.
+import assert from 'node:assert/strict';
 import {cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync, symlinkSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -9,8 +10,8 @@ import type {BinaryLike} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {assertTestExecution, nodeTestArguments} from './test-execution.mjs';
 import {checkComputeAssembly} from './connector-compute-bundles.mjs';
+import {connectorManifestSelection} from './connector-manifest-selection.mjs';
 import {checkNodeAssembly} from './connector-node-bundles.mjs';
-import {builtinSourceInstallationModule} from './local-node-package-inputs.mjs';
 import {assertClientWireDependency} from
   './connector-addition-wire-dependency.mjs';
 import {
@@ -89,15 +90,10 @@ if (realpathSync(sdkRequire.resolve('@actql/client-wire')) !==
   throw new Error('ForeignClientWireDependency');
 }
 // Host module-graph resolution imports these inputs before the isolated
-// assembly regenerates them from its selected manifests.
-mkdirSync(join(isolated, 'adapters/connectors-builtin'), {recursive: true});
-const generatedInstallationInputs = [
-  'adapters/connectors-builtin/installations.generated.mjs',
-  builtinSourceInstallationModule,
-];
-for (const path of generatedInstallationInputs) {
-  cpSync(join(root, path), join(isolated, path));
-}
+// assembly regenerates the table from its selected manifests.
+const installationTable = 'adapters/connectors-builtin/installations.generated.mjs';
+mkdirSync(dirname(join(isolated, installationTable)), {recursive: true});
+cpSync(join(root, installationTable), join(isolated, installationTable));
 mkdirSync(join(isolated, 'vendor/duckdb'), {recursive:true});
 cpSync(join(root, 'vendor/duckdb/2.0.1'), join(isolated, 'vendor/duckdb/2.0.1'), {
   recursive: true,
@@ -167,7 +163,18 @@ function run(label: string, args: readonly string[], executable = 'moon') {
   return totals;
 }
 
-if (checkComputeAssembly(isolated, true) !== 2) throw new Error('Expected the declared two-implementation baseline');
+function assembleCompute() {
+  const selection = connectorManifestSelection(isolated);
+  checkComputeAssembly(isolated, true, {selection});
+  return {
+    fixed: selection.filter(entry => entry.compute !== undefined).map(entry => entry.name),
+    managed: selection.filter(entry => entry.managedCompute).map(entry => entry.name),
+  };
+}
+
+const baselineCompute = assembleCompute();
+assert.deepEqual(baselineCompute.fixed, ['duckdb', 'local'], 'Expected the two fixed Compute implementations');
+assert.ok(baselineCompute.managed.includes('llm'), 'Expected the managed LLM declaration in the baseline');
 checkNodeAssembly(isolated, true);
 assertConnectorAdditionHostSource(isolated,commonHostInputs);
 if (existsSync(join(isolated, 'src/connectors/reference_compute'))) throw new Error('Third implementation leaked into baseline');
@@ -189,7 +196,10 @@ run('baseline-check', ['check', '--target', 'all', '--deny-warn']);
 for (const path of ['src/connectors/reference_compute', 'src/query_integration', 'src/connector_conformance', 'src/connectors/duckdb/conformance', 'adapters/reference-compute-node']) {
   cpSync(join(root, path), join(isolated, path), {recursive: true});
 }
-if (checkComputeAssembly(isolated, true) !== 3) throw new Error('Third declaration was not assembled');
+const extendedCompute = assembleCompute();
+assert.deepEqual(extendedCompute.fixed, [...baselineCompute.fixed, 'reference_compute'],
+  'Only the independent fixed Compute implementation may be added');
+assert.deepEqual(extendedCompute.managed, baselineCompute.managed, 'Managed Compute declarations must be unchanged');
 checkNodeAssembly(isolated, true);
 assertConnectorAdditionHostSource(isolated,commonHostInputs);
 const after = snapshot();

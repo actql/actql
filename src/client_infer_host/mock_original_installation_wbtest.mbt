@@ -65,7 +65,7 @@ fn original_mock_fixture(
     None,
     @publication_host.client_standard_program_preparation_limits(),
   ).unwrap()
-  let answers = @model.read_model_mock_answer_document(
+  let answers = @mock_model.read_model_mock_answer_document(
     declaration,
     (
       #|{"task":"model-task:mock.v1","answers":{"default":{"reason":null,"risk":"high"},"by_key":{"a":{"reason":null,"risk":"low"}}}}
@@ -287,14 +287,7 @@ fn original_mock_fixture(
     prepared_program,
     2,
     execution_contract,
-    () => {
-      Some({
-        classification: @environment.Public,
-        region: "host-local-fixture",
-        provider_retention: false,
-        training_use: false,
-      })
-    },
+    () => @mock_model.observe_model_egress(profile, "host-local-fixture"),
   ).unwrap()
   bind_egress_admission(active, egress).unwrap()
   let prefix_work = match fixture_finish(active) {
@@ -638,4 +631,31 @@ test "declared Mock without physical answers cannot dispatch a new original Mode
   @model.retire_original_model_mock(installation).unwrap() |> ignore
   assert_true(@environment.retire_model_mock_profile(profile))
   @publication_host.settle_client_model_read(read, true).unwrap() |> ignore
+}
+
+///|
+test "original Mock egress loses its observation when the installed profile retires" {
+  let calls = Ref(0)
+  let (active, installation, profile, read, ledger, _, _) = original_mock_fixture(
+    calls,
+  )
+  let admission = active.egress_admission.unwrap()
+  assert_eq(
+    @publication_host.check_client_infer_egress_current(admission),
+    Ok(()),
+  )
+  assert_true(@environment.retire_model_mock_profile(profile))
+  assert_eq(
+    @publication_host.check_client_infer_egress_current(admission),
+    Err(@publication_host.MissingObservation),
+  )
+  assert_true(cancel(active))
+  assert_true(fixture_finish(active, initial_work=active.work) is Stopped(_))
+  assert_eq(calls.val, 0)
+  assert_true(cleanup(active).unwrap())
+  assert_eq(@model.retire_original_model_mock(installation), Ok(true))
+  @publication_host.settle_client_model_read(read, true).unwrap()
+  assert_true(
+    @resources.finish_original_ledger_inventory(ledger, true).unwrap(),
+  )
 }

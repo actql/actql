@@ -10,6 +10,7 @@ pub struct ClientEffectRunJournalAppend {
   preparing : ClientJournalPhysicalRow
   ready : ClientJournalPhysicalMutation
   locator : (String, Bytes)
+  explanation : ClientJournalPhysicalMutation?
   node_original : (
     ClientLocalNodeValuesPublicationBinding,
     ClientEffectRunMaterials,
@@ -21,6 +22,26 @@ pub struct ClientEffectRunJournalAppend {
 struct ClientEffectJournalMaterials {
   originals : ClientEffectRunMaterials
   wire : String
+  cid : String
+  explanation : ClientJournalPhysicalMutation?
+}
+
+///|
+pub fn ClientEffectJournalMaterials::with_explanation(
+  self : Self,
+  wires : ClientEffectRunExplanationWires,
+) -> Result[Self, ClientJournalEncodingIssue] {
+  guard self.originals.request is Some(request) else { return Err(Encoding) }
+  prepare_client_effect_run_explanation_record(
+    request,
+    self.originals.run_definition,
+    wires,
+  ).map(explanation => { ..self, explanation: Some(explanation), })
+}
+
+///|
+pub fn ClientEffectJournalMaterials::cid(self : Self) -> String {
+  self.cid
 }
 
 ///|
@@ -35,10 +56,11 @@ pub fn client_normalized_effect_journal_materials(
   originals : ClientEffectRunMaterials,
 ) -> ClientEffectJournalMaterials? {
   guard originals.normalization is Some(custody) &&
-    custody.issued is Some(issued) else {
+    custody.issued is Some(issued) &&
+    client_effect_normalization_materials_cid(originals) is Some(cid) else {
     return None
   }
-  Some({ originals, wire: issued.wire, })
+  Some({ originals, wire: issued.wire, cid, explanation: None, })
 }
 
 ///|
@@ -67,6 +89,8 @@ pub fn issue_client_effect_journal_materials(
         request: Some(request),
       },
       wire,
+      cid: "sha256:" + @sha.hex(@utf8.encode(wire)),
+      explanation: None,
     }
   })
 }
@@ -91,11 +115,17 @@ pub fn ClientEffectRunJournalAppend::write_plan(
     return None
   }
   let (issued, run) = self.run.mutations()
+  let mutations : FixedArray[ClientJournalPhysicalMutation] = match
+    self.explanation {
+    Some(explanation) =>
+      [issued, run, by_id, by_definition, explanation, self.ready]
+    None => [issued, run, by_id, by_definition, self.ready]
+  }
   Some({
     guards: [
       { namespace_name: self.ready.target.namespace_name, row: self.preparing, },
     ],
-    mutations: [issued, run, by_id, by_definition, self.ready],
+    mutations,
     exact_replacement: None,
   })
 }
@@ -364,14 +394,6 @@ pub fn[E] prepare_client_effect_run_journal_append(
     is Ok(observation) else {
     return Err(InvalidOriginal)
   }
-  let materials_cid = match materials.normalization {
-    Some(_) =>
-      match client_effect_normalization_materials_cid(materials) {
-        Some(value) => value
-        None => return Err(InvalidOriginal)
-      }
-    None => "sha256:" + @sha.hex(@utf8.encode(material.wire))
-  }
   let publication_policy = if prepared_client_effect_publication_data_policy_cid(
       materials.prepared,
     )
@@ -389,7 +411,7 @@ pub fn[E] prepare_client_effect_run_journal_append(
   let packet = match
     client_effect_material_journal_packet_wire({
       intent_cid: client_submitted_intent_cid(intent),
-      materials_cid,
+      materials_cid: material.cid,
       materials_wire: material.wire,
       request_scope_cid: client_request_scope_cid(request),
       run_definition_cid: definition_cid,
@@ -442,6 +464,7 @@ pub fn[E] prepare_client_effect_run_journal_append(
     preparing,
     ready,
     locator,
+    explanation: material.explanation,
     node_original: publication_store.map(binding => (binding, materials)),
   })
 }

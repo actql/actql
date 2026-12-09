@@ -1,4 +1,81 @@
 ///|
+fn local_byte_limit_message(
+  message : String,
+  dimension : String,
+  requested : Int64,
+  available : Int64,
+  limit : Int64,
+) -> String {
+  "\{message}: \{dimension} limit (requested \{requested} additional bytes, \{available} bytes available, limit \{limit} bytes)"
+}
+
+///|
+fn local_publication_byte_message(
+  message : String,
+  issue : @local_values.ClientClosedValuesPreparationIssue,
+) -> String {
+  guard issue is PublicationCapacityExceeded(refusal) else { return message }
+  let dimension = match refusal.dimension {
+    RetentionLimit => "retained_bytes"
+    ExecutionLimit => "execution_bytes"
+    _ => return message
+  }
+  local_byte_limit_message(
+    message,
+    dimension,
+    refusal.requested,
+    refusal.available,
+    refusal.limit,
+  )
+}
+
+///|
+fn local_captured_publication_failure_message(
+  message : String,
+  issue : @local_publication.NativeCapturedRunPublicationPreparationIssue,
+) -> String {
+  let primary = match issue {
+    Prepare(original) | PrepareCleanup(original, _) => original
+  }
+  match primary {
+    TerminalInvocation(issue)
+    | Output(_, Preparation(issue))
+    | Assembly(Preparation(issue))
+    | Publication(Preparation(Owner(issue))) =>
+      local_publication_byte_message(message, issue)
+    _ => message
+  }
+}
+
+///|
+fn local_values_publication_failure_message(
+  issue : @local_host.NativeClientValuesPublicationIssue,
+) -> String {
+  let message = "LocalResultPublicationNotReady"
+  match issue {
+    Preparation(original) => local_publication_byte_message(message, original)
+    Publication(original) =>
+      local_captured_publication_failure_message(message, original)
+    Work(original) => local_values_capacity_message(message, original)
+    _ => message
+  }
+}
+
+///|
+fn local_file_result_publication_failure_message(
+  issue : @local_host.NativeClientSourcePublicationIssue,
+) -> String {
+  let message = "LocalResultPublicationNotReady"
+  match issue {
+    Work(Preparation(original)) =>
+      local_publication_byte_message(message, original)
+    CapturedPublication(original) =>
+      local_captured_publication_failure_message(message, original)
+    _ => message
+  }
+}
+
+///|
 // Closed existing publication error kinds. Messages, result identities, Store
 // paths and cleanup capabilities remain solely with the original failed owner.
 fn local_publication_export_tag(

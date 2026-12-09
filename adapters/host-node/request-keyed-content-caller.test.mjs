@@ -209,11 +209,13 @@ test('Request keyed child history and original request are not refilled by physi
 });
 
 test('actual planFor forwards its original keyed selection through adoption before the Task issuer',async()=>{
-  const f=await fixture(),source=readFileSync(new URL('./embedded-local.mjs',import.meta.url),'utf8');let selected;
+  const f=await fixture(),source=readFileSync(new URL('./embedded-local.mjs',import.meta.url),'utf8');
+  let selected, originals;
   const walk=n=>{if(!n||typeof n!=='object')return;
     if(n.type==='VariableDeclarator'&&n.id?.name==='planFor')selected=n.init;
+    if(n.type==='FunctionDeclaration'&&n.id?.name==='installedRunAdmissionOriginals')originals=n;
     for(const v of Object.values(n)){if(Array.isArray(v))v.forEach(walk);else if(v&&typeof v==='object')walk(v);}};
-  walk(parse(source,{ecmaVersion:'latest',sourceType:'module'}));assert(selected);
+  walk(parse(source,{ecmaVersion:'latest',sourceType:'module'}));assert(selected);assert(originals);
   const ports={prepareSubmit:{assertOwned:p=>assert.equal(p,f.prepared),originalInferRun:()=>undefined},
     earlyMockInferPlans:new WeakMap(),earlyContentPlans:new WeakMap(),inferSelections:new WeakMap(),
     preparation:{},moon:{clientProgramSerializationOccurrences:()=>[{}],clientProgramAcquisitionCount:()=>2},
@@ -228,7 +230,8 @@ test('actual planFor forwards its original keyed selection through adoption befo
     },
     diagnostic: (_label, {cause}) => { throw cause; },
     clientOperationError:code=>Object.assign(new Error(code),{code})};
-  const planFor=Function(...Object.keys(ports),`return (${source.slice(selected.start,selected.end)});`)(...Object.values(ports));
+  const planFor=Function(...Object.keys(ports),
+    `${source.slice(originals.start,originals.end)};return (${source.slice(selected.start,selected.end)});`)(...Object.values(ports));
   assert.equal(planFor({preparedProgram:f.prepared,requestId:'original-request'},undefined,f.request,f.keyed),f.plan);
   assert.deepEqual(f.calls,['selected','compile','complete','adopt','task-run']);await f.profile.close();
 });

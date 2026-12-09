@@ -45,13 +45,13 @@ try {
   }
   const {task, installation, hostCapacityPolicy} = await mediaInstallation({requestBytes: 4096, contentBytes: 32});
   let calls = 0, generations = 0, preparations = 0, physicalIssue;
-  const registerModelProviders = generatedContentModelProviders({root: config.root,
+  const modelTransport = generatedContentModelProviders({root: config.root,
     task, expected, sourceWire: original.description.wire,
     onPrepare: () => preparations++, onSend: () => calls++,
     onFailure: error => { physicalIssue = error; }});
   host = await openContentCommandHost({scratch: {path: config.root}, generated: original,
     keys, entrance: config.entrance, modelInstallation: installation,
-    registerModelProviders, hostCapacityPolicy, modelApprovalRequired: true,
+    llm: {transport: modelTransport}, hostCapacityPolicy, modelApprovalRequired: true,
     allowSourceRead: phase === 'capture',
     faultInjection: step => { if (step === 'content_workspace_reserved') generations++; }});
   const {client} = host;

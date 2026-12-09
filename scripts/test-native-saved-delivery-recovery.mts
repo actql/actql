@@ -56,6 +56,9 @@ for (const [unit, replacements] of [
   ['sqlite', [
     ['actql_native_sqlite_database_commit', 'recovery_real_commit'],
     ['actql_native_sqlite_lookup_start', 'recovery_real_lookup_start'],
+    ['actql_native_sqlite_lookup_stop', 'recovery_real_lookup_stop'],
+    ['actql_native_sqlite_database_insert_with_body_extent', 'recovery_real_insert'],
+    ['actql_native_sqlite_database_fence_original_store', 'recovery_real_fence'],
     ['actql_native_sqlite_database_read_with_body_limit', 'recovery_real_read'],
     ['actql_native_sqlite_database_result_revision', 'recovery_real_revision'],
   ]],
@@ -150,4 +153,34 @@ for (const [mode, title] of [
     passed++;
   });
 }
-if (passed === 2) scratch.passed();
+for (const [mode, title] of [
+  ['before', 'Native CLI keeps publication unresolved when COMMIT never ran'],
+  ['after', 'Native CLI compares the original publication on the fenced connection without returning a Run state ACK'],
+] as const) {
+  await test(title, async () => {
+    const project = scaffoldProject(join(scratch.path, `publication-${mode}`));
+    cli(project.directory, projectInitialAdoptionArguments(project));
+    await copyFile(join(repository, 'packages/sdk/fixtures/values.json'), join(project.directory, 'values.json'));
+    const result = spawnSync(binary, ['run', 'values.json', '--format', 'json', '--json'], {
+      cwd: project.directory, encoding: 'utf8', timeout: 30_000,
+      env: {...environment, ACTQL_TEST_PUBLICATION_COMMIT: mode},
+    });
+    assert.ifError(result.error);
+    assert.equal(result.signal, null);
+    assert.equal(result.status, 1, result.stderr);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /LocalPublicationNeedsReconciliation/u);
+    const physical = [...result.stderr.matchAll(/^ACTQL_TEST_SAVED_DELIVERY publication-(\S+) (-?\d+)$/gmu)]
+      .map(([, step, reply]) => [step, Number(reply)]);
+    assert.deepEqual(physical, mode === 'before'
+      ? [['insert', 0], ['commit', -5], ['fence', 1]]
+      : [['insert', 0], ['commit', -3], ['fence', 1], ['lookup-start', 0],
+        ['result', 0], ['head', 0], ['lookup-stop', 0]]);
+    using database = new DatabaseSync(join(project.stateDirectory, 'state/client.sqlite3'), {readOnly: true});
+    const rows = database.prepare("SELECT namespace, revision FROM actql_records WHERE namespace IN ('committed_result', 'public_index') ORDER BY namespace").all();
+    assert.deepEqual(rows.map(({namespace, revision}) => [namespace, revision]), mode === 'before'
+      ? [] : [['committed_result', 0], ['public_index', 0]]);
+    passed++;
+  });
+}
+if (passed === 4) scratch.passed();

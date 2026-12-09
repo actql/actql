@@ -948,7 +948,11 @@ fn validate_rule(value : @json.CanonicalValue, rule : FieldRule) -> Bool {
     ResultList =>
       validate_unique_named_array(value, "result_name", "result_artifact_cid")
     FormatList =>
-      validate_string_array(value, Some(["json", "jsonl", "csv"]), false)
+      validate_string_array(
+        value,
+        Some(["json", "jsonl", "csv", "arrow"]),
+        false,
+      )
     ManifestResults => {
       guard object_fields(value) is Ok(results) else { return false }
       let artifact_spec = contract_spec("result_artifact").unwrap()

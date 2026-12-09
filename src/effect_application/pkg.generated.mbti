@@ -209,6 +209,8 @@ pub fn project_table_commit_outcome(TableOperation, String, Int32, Int64, Int32,
 
 pub async fn[Decision, Grant, Issue] read_effect_create_checks(String, Bool, Bool, Bool, String, Int32, Int32, async () -> Result[Decision, Issue] noraise, async (Decision, Int32) -> Result[Grant, Issue] noraise, async (Grant, String?, Int32) -> Result[Unit, Issue] noraise, () -> Issue) -> Result[Unit, Issue]
 
+pub fn[Member, Decision, Work] read_effect_target_member(Int32, (Member, (Decision) -> Work raise?) -> Work raise?, (Int32) -> Member raise?, (Member, Decision) -> Work raise?) -> Work raise?
+
 pub fn recover_effect_claims_from_heads(Array[Array[EffectRecoveryBinding]], Array[Array[EffectLedgerEntry?]], Int32) -> Result[Array[Array[EffectRecoveredClaim]], EffectRecoveredClaimIssue]
 
 pub fn recover_effect_preview_apply_keys(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[Array[Array[EffectDispatchKey]], EffectPreviewRecoveryKeysIssue]

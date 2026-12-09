@@ -15,15 +15,19 @@ pub fn client_program_compiled_run_static_plan_view(
 }
 
 ///|
-#export_name("clientProgramCheckLogicalMapBinding")
-pub fn client_program_check_logical_map_binding(
-  map : @publication.RunEvidenceValue,
+#export_name("clientProgramCheckSavedRunPlanBinding")
+pub fn client_program_check_saved_run_plan_binding(
   plan : @publication.PublicationContract,
+  definition : @publication.PublicationContract,
+  view_plan_cid : String,
+  program_cid : String,
+  read_map : () -> @publication.RunEvidenceValue,
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-) -> Result[Unit, @publication.RunEvidenceValueIssue] {
-  @publication.check_interactive_logical_map_binding(
-    map, plan, max_bytes, max_nodes, max_depth,
+) -> Result[Bool, @publication.RunEvidenceValueIssue] {
+  @publication.check_saved_run_plan_binding(
+    plan, definition, view_plan_cid, program_cid, read_map, max_bytes, max_nodes,
+    max_depth,
   )
 }

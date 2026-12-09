@@ -440,9 +440,6 @@ pub fn NativeClientMockModelWork::open(
     )
     let execution = @host.client_infer_plan_graph_execution_contract(self.graph)
     let task = @environment.model_execution_task(execution)
-    // The original installed Mock profile declares its actual local-only region
-    // and no retention/training. Core combines this observation with ALL checked
-    // source policies; the provider can never lower an unknown classification.
     let region = @environment.model_task_region_at(task, 0).unwrap_or("")
     let egress = match self.provider_role {
       Mock(profile) =>
@@ -451,16 +448,10 @@ pub fn NativeClientMockModelWork::open(
             self.graph.occurrence,
             execution,
             () => {
-              if self.closing ||
-                !@environment.model_mock_profile_current(profile) {
+              if self.closing {
                 None
               } else {
-                Some({
-                  classification: @environment.Public,
-                  region,
-                  provider_retention: false,
-                  training_use: false,
-                })
+                @mock_model.observe_model_egress(profile, region)
               }
             },
           ).map_err(issue => NativeClientMockModelIssue::Egress(issue)),

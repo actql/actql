@@ -16,13 +16,11 @@ struct SalesforceReadPreparation {
 }
 
 ///|
-/// An optional exact prefilter is derived only from the bound checked filter.
-/// An unsupported expression retains the broad query and the full residual.
+/// Derive an exact integer prefilter from the bound checked filter.
 fn exact_int_prefilter(
   owner : @lower.BoundPrepared,
   filter_index : Int32,
-  plan : @catalog.ReadProjection,
-) -> @catalog.ReadProjection? {
+) -> (String, @catalog.ExactIntComparison, Int32)? {
   guard @lower.lower_expression(owner, filter_index, 0, {
       max_nodes: 3,
       max_work: 16,
@@ -51,7 +49,25 @@ fn exact_int_prefilter(
     @lower.GreaterEqual => @catalog.ExactIntComparison::GreaterEqual
     _ => return None
   }
-  @catalog.with_exact_int_comparison(plan, name, comparison, threshold)
+  Some((name, comparison, threshold))
+}
+
+///|
+/// Without a declared filter, the Site receives the broad plan and the
+/// original checked predicate stays with Local execution.
+fn salesforce_provider_projection(
+  plan : @catalog.ReadProjection,
+  declaration : @environment.SourcePushdown?,
+  prefilter : (String, @catalog.ExactIntComparison, Int32)?,
+) -> @catalog.ReadProjection {
+  guard prefilter is Some((name, comparison, threshold)) &&
+    @environment.assess_pushdown_candidate(declaration, Filter, [], _ => None)
+    is IncludeCandidate else {
+    return plan
+  }
+  @catalog.with_exact_int_comparison(plan, name, comparison, threshold).unwrap_or(
+    plan,
+  )
 }
 
 ///|
@@ -78,7 +94,8 @@ pub fn prepare_salesforce_row_projection(
     is Some(@sourcequery.Direct(mode, _)) else {
     return Err(ForeignSource)
   }
-  let declaration = @sourcequery.declaration(@sourcequery.mode_input(mode))
+  let selected = @sourcequery.mode_input(mode)
+  let declaration = @sourcequery.declaration(selected)
   if declaration.connector != connector_instance ||
     declaration.resource != @catalog.read_projection_resource(plan) {
     return Err(ForeignSource)
@@ -109,12 +126,18 @@ pub fn prepare_salesforce_row_projection(
     Ok(_) => ()
     Err(issue) => return Err(Undeclared(issue))
   }
-  let filtered = exact_int_prefilter(
+  let pushdown = @context.program_identity_source_pushdown(
+    @planning.query_requirement_program(requirement),
+    @sourcequery.selected_contract(selected),
+  )
+  let prefilter = exact_int_prefilter(
     owner,
     @sourcequery.query_acquisition_filter_index(query),
-    bound,
-  ).unwrap_or(bound)
-  Ok({ requirement, plan: filtered, })
+  )
+  Ok({
+    requirement,
+    plan: salesforce_provider_projection(bound, pushdown, prefilter),
+  })
 }
 
 ///|

@@ -36,7 +36,11 @@ pub fn[C, E] dispatch_reference_compute_with_completion_admission(ConfiguredComp
 
 pub fn[E] execute_configured_in_process(ConfiguredComputeHost[E], @physical_host_dispatch.PreparedTaskDispatch) -> Result[Unit, ConfiguredDispatchIssue[E]]
 
+pub fn[C] managed_compute_bundles((String) -> ((@connector_sdk.CapabilityRegistry, @connector_sdk.CapabilityRegistration) -> C)?) -> Array[@connector_sdk.CapabilityBundle[Unit, C, Unit]]
+
 pub fn[E] open_configured_compute_host(ConfiguredComputeModules[E], @connector_sdk.CapabilityRegistry, @connector_sdk.FixedComputeCapacity, Int32, Int32, Int32) -> Result[ConfiguredComputeHost[E], @physical_host_dispatch.ComputeHostIssue[E]]
+
+pub let reference_compute_compute_capability : @connector_sdk.CapabilityDescription
 
 // Errors
 

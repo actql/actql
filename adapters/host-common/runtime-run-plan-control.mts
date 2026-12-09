@@ -11,6 +11,8 @@ type ControlHistoryJournal = Readonly<{
   controlHistoryDefinitionLimit: number;
 }>;
 type PlanWires = Readonly<{compiledPlanWire: string; planViewWire: string}>;
+export type SavedRunPlanOriginal = Readonly<{definitionWire: string; programDefinitionCid: string;
+  admissionEvidenceWire?: string; compiledPlanWire?: string; planViewWire?: string}>;
 type PlanEvidence = Readonly<{prepared: unknown; authorization: unknown}>;
 type CompiledPlan = Readonly<{
   compiledPlan: Readonly<{wire: string}>;
@@ -58,8 +60,12 @@ type CommonRunPlanBindings = Readonly<{
   clientProgramCaptureRequestOriginalExplanation(original: unknown, compiled: unknown,
     definition: unknown): unknown;
   clientProgramCheckCompiledRunDefinition(compiled: unknown, definition: unknown): boolean;
-  clientProgramCheckLogicalMapBinding(map: unknown, plan: unknown, maxBytes: number,
-    maxNodes: number, maxDepth: number): unknown;
+  clientProgramCheckSavedRunPlanBinding(plan: unknown, definition: unknown, viewPlanCid: string,
+    programCid: string, readMap: () => unknown, maxBytes: number, maxNodes: number, maxDepth: number): unknown;
+  clientProgramSameSavedRunPlanOriginal(definition: string, admission: string | undefined, program: string,
+    compiledPlan: string | undefined, planView: string | undefined, currentDefinition: string,
+    currentAdmission: string | undefined, currentProgram: string, currentCompiledPlan: string | undefined,
+    currentPlanView: string | undefined): boolean;
   clientProgramCompiledRunMatches(value: unknown, prepared: unknown): boolean;
   clientProgramCompiledRunStaticPlanView(compiled: unknown, original: unknown, maxBytes: number,
     maxNodes: number, maxDepth: number): unknown;
@@ -306,8 +312,13 @@ export function createRunPlanControls(moon: CommonRunPlanBindings, {
           explanation.scope === undefined || typeof observeOriginalDispatchFailure !== 'function') return undefined;
       return checked(Reflect.apply(observeOriginalDispatchFailure, moon, [explanation.scope, host]));
     },
+    sameStoredRunPlanOriginal(original: SavedRunPlanOriginal, current: SavedRunPlanOriginal) {
+      return moon.clientProgramSameSavedRunPlanOriginal(original.definitionWire, original.admissionEvidenceWire,
+        original.programDefinitionCid, original.compiledPlanWire, original.planViewWire, current.definitionWire,
+        current.admissionEvidenceWire, current.programDefinitionCid, current.compiledPlanWire, current.planViewWire);
+    },
     readStoredRunPlanOriginal(original: PlanWires, definition: Contract, programCid: string, limits: Limits) {
-      token(definition);
+      const run = token(definition);
       issuanceLimits(limits, 'Original Run plan');
       if (original === null || typeof original !== 'object' || Array.isArray(original) ||
           Object.keys(original).sort().join(',') !== 'compiledPlanWire,planViewWire' ||
@@ -316,20 +327,17 @@ export function createRunPlanControls(moon: CommonRunPlanBindings, {
             typeof original[field as keyof PlanWires] !== 'string' || Buffer.byteLength(original[field as keyof PlanWires]) > limits.maxWireBytes)) {
         throw new TypeError('Invalid Client original plan evidence');
       }
-      const plan = currentControl().admit('compiled_plan', original.compiledPlanWire, limits);
+      const plan = token(currentControl().admit('compiled_plan', original.compiledPlanWire, limits));
       const view = JSON.parse(original.planViewWire);
-      if (!validWirePlanViewShape(view) ||
-          plan.identity !== JSON.parse(definition.wire).compiled_plan_cid ||
-          view.compiled_plan_cid !== plan.identity ||
-          JSON.parse(plan.wire).program_definition_cid !== programCid) {
-        throw new TypeError('Foreign Client original plan evidence');
-      }
-      if (typeof moon.clientProgramCheckLogicalMapBinding !== 'function') {
+      if (!validWirePlanViewShape(view)) throw new TypeError('Foreign Client original plan evidence');
+      if (typeof moon.clientProgramCheckSavedRunPlanBinding !== 'function') {
         throw Object.assign(new Error('ClientOperationUnavailable'), {code: 'ClientOperationUnavailable'});
       }
-      const map = currentControl().admitRunEvidence('logical_map', JSON.stringify(view.logical_map), limits);
-      compiledRunResult(moon.clientProgramCheckLogicalMapBinding(evidenceToken(map), token(plan),
-        limits.maxWireBytes, limits.maxNodes, limits.maxDepth), 'RunHostOriginalMapRejected');
+      const readMap = () => evidenceToken(currentControl().admitRunEvidence('logical_map', JSON.stringify(view.logical_map), limits));
+      if (compiledRunResult(moon.clientProgramCheckSavedRunPlanBinding(plan, run, view.compiled_plan_cid, programCid,
+        readMap, limits.maxWireBytes, limits.maxNodes, limits.maxDepth), 'RunHostOriginalMapRejected') !== true) {
+        throw new TypeError('Foreign Client original plan evidence');
+      }
       return original.planViewWire;
     },
   };

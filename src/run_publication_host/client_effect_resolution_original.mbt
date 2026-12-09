@@ -13,6 +13,7 @@ pub(all) enum ClientEffectResolutionOriginalIssue {
   Resolution(@checkpoint.ResolutionIssue)
   State(@checkpoint.RunStateWireIssue)
   Resume(@checkpoint.ResumeIssue)
+  ResumeFenceStale
   Encoding
 }
 
@@ -340,6 +341,42 @@ pub fn ClientEffectResolutionAttestationOriginal::closed_answer(
     Some(_) => Some(ConflictingAnswer)
     None => Some(ExpiredAnswer)
   }
+}
+
+///|
+/// A verified duplicate can identify the same incomplete Run for the existing
+/// claim operation. It neither creates an intent nor extends its lease.
+pub fn ClientEffectResolutionAttestationOriginal::pending_approved_resume(
+  self : Self,
+) -> (String, String)? {
+  guard self.original is ConfiguredClosed(closed) &&
+    self.admitted.decision == @checkpoint.Approved &&
+    closed.checkpoint.resolution_cid == Some(self.admitted.resolution_cid) else {
+    return None
+  }
+  closed.pending_approved_run().map(value => (value.0, value.2))
+}
+
+///|
+/// Discovery grants no execution authority. The claimant must reopen the
+/// same approval and acquire its original resume intent before dispatch.
+pub fn ClientEffectClosedOriginal::pending_approved_run(
+  self : Self,
+) -> (String, String, String)? {
+  guard self.approval is Some(_) &&
+    self.checkpoint.state.status == @publication.Resuming &&
+    self.checkpoint.resume_intent is Some(intent) &&
+    intent.state != @checkpoint.ResumeCompleted &&
+    self.current is Some((_, (run, _, _))) else {
+    return None
+  }
+  Some(
+    (
+      self.checkpoint.artifact.checkpoint.checkpoint_id,
+      self.checkpoint.artifact.checkpoint_cid,
+      @publication.publication_contract_identity(run.definition),
+    ),
+  )
 }
 
 ///|

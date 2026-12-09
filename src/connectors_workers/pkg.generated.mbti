@@ -35,7 +35,11 @@ pub fn[E] execute_configured_in_process(ConfiguredComputeHost[E], @physical_host
 
 pub fn[E] install_configured_estimate_policy(ConfiguredEstimatePolicy[E]) -> Result[Unit, E]
 
+pub let local_compute_capability : @connector_sdk.CapabilityDescription
+
 pub fn local_estimate_work_slots() -> Int32
+
+pub fn[C] managed_compute_bundles((String) -> ((@connector_sdk.CapabilityRegistry, @connector_sdk.CapabilityRegistration) -> C)?) -> Array[@connector_sdk.CapabilityBundle[Unit, C, Unit]]
 
 pub fn[E] open_configured_compute_host(ConfiguredComputeModules[E], @connector_sdk.CapabilityRegistry, @connector_sdk.FixedComputeCapacity, Int32, Int32, Int32) -> Result[ConfiguredComputeHost[E], @physical_host_dispatch.ComputeHostIssue[E]]
 

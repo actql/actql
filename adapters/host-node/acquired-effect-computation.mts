@@ -174,7 +174,8 @@ type Moon = GroupInputs['moon'] & KeyedOptions['moon'] & SourceSelection['moon']
 type Fault = NonNullable<GroupInputs['faultInjection']> &
   ((name: 'infer_capture_committed', facts: Readonly<Record<string, never>>) => unknown);
 type Options = Pick<GroupInputs, 'principalId' | 'signal' | 'inferEvidence' | 'submission' |
-  'modelClaim' | 'parentResume' | 'modelJournalPort' | 'selectModelJournal'> & Pick<KeyedOptions, 'requestJournal' | 'runRef'> &
+  'modelClaim' | 'parentResume' | 'modelJournalPort' | 'selectModelJournal'> &
+  Pick<KeyedOptions, 'requestJournal' | 'runRef' | 'keyedRawStore'> &
   Pick<SourceSelection, 'registry' | 'values' | 'fragment' | 'ordered'> &
   Readonly<{
     moon: Moon; owner: unknown; acquired: Acquired; managedRun: unknown;
@@ -201,7 +202,7 @@ export async function openAcquiredEffectComputation({moon, owner, acquired, mana
   submission, existingModel, modelClaim, parentResume, modelJournalPort, selectModelJournal, contentRun,
   assertUpdateSelectionCurrent, assertContinuationCurrent, originalPreparation, originalModelPlan,
   originalModelComponent, originalModelComponents, originalModelSelection, originalContent,
-  sourceSelection, sourceSelectionPlan, sourceKeyedPreparation, requestJournal, runRef}: Options) {
+  sourceSelection, sourceSelectionPlan, sourceKeyedPreparation, requestJournal, runRef, keyedRawStore}: Options) {
   const preparedOriginal = acquired.prepared, requestOriginal = acquired.requestIdentity;
   const count = moon?.clientProgramEffectAcquisitionCount?.(acquired.prepared) as number;
   const sourceFree = count === 0;
@@ -805,7 +806,7 @@ export async function openAcquiredEffectComputation({moon, owner, acquired, mana
       keyedFamily = pluralModels && member === undefined || deferredKeyedMember !== undefined ? undefined : await prepareAcquiredEffectKeyedPrefix({moon, acquired, managedRun, infer: member?.selection ?? infer,
         selected: member?.originalSelection ?? originalModelSelection,
         originalPreparation: member?.originalPreparation ?? originalPreparation, plan: modelPlan as KeyedOptions['plan'], captures, sources: evidence as KeyedEvidenceSources, requestJournal, runRef,
-        sourceProfile: sourceProfile!, ledger, contentRun, store, principalId, signal, now, current,
+        sourceProfile: sourceProfile!, ledger, contentRun, store, keyedRawStore, principalId, signal, now, current,
         retain(child) {
           if (keyedCleanup !== undefined) throw new Error('InstalledComposedKeyedAlreadyRetained');
           keyedCleanup = child;
@@ -816,7 +817,7 @@ export async function openAcquiredEffectComputation({moon, owner, acquired, mana
         sourceKeyedPreparation !== undefined) {
       keyedFamily = await prepareAcquiredEffectKeyedCapture({moon, acquired, managedRun,
         sourcePreparation: sourceKeyedPreparation, captures, sources: evidence as KeyedEvidenceSources,
-        requestJournal, runRef, sourceProfile: sourceProfile!, ledger, contentRun, store, principalId,
+        requestJournal, runRef, sourceProfile: sourceProfile!, ledger, contentRun, store, keyedRawStore, principalId,
         signal, now, current,
         retain(child) {
           if (keyedCleanup !== undefined) throw new Error('InstalledComposedKeyedAlreadyRetained');
@@ -972,7 +973,7 @@ export async function openAcquiredEffectComputation({moon, owner, acquired, mana
           keyedFamily = await prepareAcquiredEffectKeyedPrefix({moon, acquired, managedRun,
             infer: member.selection, selected: member.originalSelection,
             originalPreparation: member.originalPreparation, plan: modelPlan as KeyedOptions['plan'], captures, sources: evidence as KeyedEvidenceSources,
-            requestJournal, runRef, sourceProfile: sourceProfile!, ledger, contentRun, store, principalId, signal, now,
+            requestJournal, runRef, sourceProfile: sourceProfile!, ledger, contentRun, store, keyedRawStore, principalId, signal, now,
             current, originalHost: checkedHost,
             retain(child) {
               if (keyedCleanup !== undefined) throw new Error('InstalledComposedKeyedAlreadyRetained');

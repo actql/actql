@@ -19,8 +19,7 @@ import {installRemoteCheckpoints} from './fixtures/checkpoint-evidence.fixture.m
 import {installNodeModelContinuation} from './installed-model-continuation.mjs';
 import {openNodeInferOperation} from './infer-operation.mjs';
 import {createInferIoNotification} from './infer-io-notification.mjs';
-import {installModelProviders,admitInstalledModelProvider,
-  admitInstalledModelProviderBinding} from './installed-model.mjs';
+import {installModelProviders,admitInstalledModelProviderBinding} from './installed-model.mjs';
 
 const source=readFileSync(new URL('../../src/client_infer_host/fixture.generated_wbtest.mbt',import.meta.url),'utf8');
 const input=name=>source.match(new RegExp(`let ${name} : String =\\n\\s+#\\|([^\\n]+)`,'u'))[1];
@@ -315,7 +314,8 @@ async function originalCommonFixture(t,moon,{responseWire,signal=new AbortContro
     }}]).get('models/fixture');
   const dependencies=checked(moon.clientProgramReadInferModelDependencies(
     execution,prompt.wire,retry.wire,backoff.wire));
-  const admittedProvider=admitInstalledModelProvider(moon,execution,dependencies,new Map([['models/fixture',registered]]));
+  const admittedProvider=checked(moon.clientProgramAdmitModelProvider(registered.provider,
+    execution,dependencies,registered.validatePrompt));
   const providerBinding=admitInstalledModelProviderBinding(moon,'models/fixture',registered);
   if (registeredSdkMode) {
     const capability=checked(moon.clientProgramPrepareInstalledStructuredSdkCapability(

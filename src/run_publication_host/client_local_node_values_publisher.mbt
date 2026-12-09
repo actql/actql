@@ -112,6 +112,7 @@ pub fn ClientEffectDispatchReceiptSet::install_resumed_effect_publisher(
     connection,
     read_account,
     current,
+    // The resume receipt binds the request. The publisher's current check enforces the live grant.
     _ => true,
   )
 }

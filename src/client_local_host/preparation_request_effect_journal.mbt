@@ -113,6 +113,69 @@ pub fn[I, E] prepare_request_effect_journal_append(
 }
 
 ///|
+/// Copy the original compiler facets under their existing working reservation.
+/// Only the prepared Journal row remains after the capture scope returns.
+pub fn[I] prepare_installed_node_effect_explanation(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  allowed : @publication_host.ClientEffectAllowedRun,
+  definition : @publication.PublicationContract,
+  material : @publication_host.ClientEffectJournalMaterials,
+) -> @publication_host.ClientEffectJournalMaterials raise ClientRequestProgramPlanIssue {
+  let preparation_issue = (issue : ClientRequestStaticContextIssue) => {
+    match issue {
+      Preparation(issue) => ClientRequestProgramPlanIssue::Preparation(issue)
+      Encoding(issue) =>
+        EffectMaterials(
+          Input(MaterialsEncoding("run_explanation_original", issue)),
+        )
+      _ => EffectMaterials(Input(MaterialsEvidence("run_explanation_original")))
+    }
+  }
+  let original = match
+    try_capture_request_effect_run_explanation(
+      owner,
+      input,
+      allowed,
+      definition,
+      @publication_host.CLIENT_EFFECT_RUN_EXPLANATION_BYTES,
+      100000,
+      64,
+      10000,
+    ) {
+    Ok(Some(value)) => value
+    Ok(None) => return material
+    Err(issue) => raise preparation_issue(issue)
+  }
+  let record = original_effect_run_explanation_facets(original, definition).bind(facets => {
+      material
+      .with_explanation({
+        compiled_plan: facets.compiled_plan,
+        plan: facets.plan,
+        facts: facets.facts,
+        context: facets.context,
+        invocation_template: facets.invocation_template,
+      })
+      .map_err(issue => {
+        match issue {
+          @publication_host.CapacityExceeded => Encoding(@encode.OutputLimit)
+          _ => Preparation(ForeignOriginal)
+        }
+      })
+    },
+  )
+  match
+    discard_original_effect_run_explanation(
+      original,
+      definition,
+      reclaim=record is Err(_),
+    ).bind(_ => record) {
+    Ok(material) => material
+    Err(issue) => raise preparation_issue(issue)
+  }
+}
+
+///|
 /// Use the adopted Effect Plan and authenticated Submission for the combined
 /// Store. The caller enters the Write after adopting that Plan.
 pub fn[E] prepare_installed_node_effect_first_write(

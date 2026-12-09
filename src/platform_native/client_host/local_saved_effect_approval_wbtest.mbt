@@ -222,3 +222,64 @@ test "Native saved review admits exactly one version-bound original Capture" {
     assert_true(saved_effect_review_fields(wire, limits) is Err(CustodyLost))
   }
 }
+
+///|
+test "Native Mock review reference keeps the measured wire and saved reader shape" {
+  // Nominal Request and contract originals serve as codec DATA here. The
+  // saved reader still admits the Effect semantics under its separate owner.
+  let (request, prepared, _, first) = journal_test_run(
+    "mock-review-wire-request", "mock-review-wire-first",
+  )
+  let (_, _, _, second) = journal_test_prepared_run(
+    prepared, "mock-review-wire-second-request", "mock-review-wire-second",
+  )
+  let review = "Preview \"雪\" \\\n"
+  let authoring = "sha256:" + "c".repeat(64)
+  let emit = writer => {
+    @mock_review.emit_effect_review_reference(
+      writer,
+      request,
+      first,
+      second,
+      [first, second],
+      [second, first],
+      [first, first],
+      [second, second],
+      [first, second],
+      ["schema 雪", "schema two"],
+      ["codec one", "codec two"],
+      first,
+      second,
+      first,
+      review,
+      authoring,
+    )
+  }
+  let measure = @encode.measuring_writer(65536, 128, 4)
+  emit(measure)
+  let (bytes, nodes, depth) = @encode.finish_measurement_usage(measure)
+  let writer = @encode.writer(bytes, nodes, depth)
+  emit(writer)
+  let wire = @encode.finish(writer)
+  assert_eq(@utf8.encode(wire).length(), bytes)
+  // Recorded with the original Native emitter before moving the codec.
+  assert_eq((bytes, nodes, depth), (10825, 34, 2))
+  assert_eq(
+    @sha.hex(@utf8.encode(wire)),
+    "e2e31e0687d82518b827e207d560f187006f7243b39b485d46af3e0d92f4f5f1",
+  )
+  let fields = saved_effect_review_fields(wire, {
+    max_wire_bytes: bytes,
+    max_nodes: nodes,
+    max_depth: depth,
+  }).unwrap()
+  assert_eq(epoch_text(fields, "request_id"), Some("mock-review-wire-request"))
+  assert_eq(
+    epoch_text(fields, "captured_run_cid"),
+    Some(@publication.publication_contract_identity(first)),
+  )
+  assert_eq(epoch_text(fields, "review_wire"), Some(review))
+  assert_eq(saved_effect_review_texts(fields, "result_schema_wires").unwrap(), [
+    "schema 雪", "schema two",
+  ])
+}

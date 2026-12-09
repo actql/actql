@@ -51,6 +51,7 @@ async function fixture({publicationSuccess=false,deferPublication=false}={}){
     moon,acquired:{control:{runDefinitionRunId:()=> 'fixture',modelPrivateHoldingCid:(_definition,_authority,name)=>name}},infer:{components:selections},
     originalModelComponents:components,originalModelSelection:{components:selections},
     originalPreparation:{components:preparations},plan,modelController:{},current(){},
+    store:{commitPhysicalHolding(){assert.fail('The injected holding owns the commit');}},
   });
   group.bind({captures:[],evidence:[]});
   for(const [index,context] of contexts.entries())context.retainOperation({index,physicalStopped:()=>stopped[index],

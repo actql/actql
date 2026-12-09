@@ -196,6 +196,7 @@ pub fn[E] ClientCheckpointPendingPage::write(
     E,
   ],
   custody_lost : E,
+  observed_at~ : String? = None,
 ) -> Result[Unit, E] {
   if rows.length() > self.count {
     return Err(custody_lost)
@@ -227,7 +228,16 @@ pub fn[E] ClientCheckpointPendingPage::write(
         return Err(custody_lost)
       }
       if ordinal < limit {
-        if !write_client_checkpoint_summary(
+        let visible = match observed_at {
+          None => true
+          Some(at) =>
+            match @checkpoint.checkpoint_expired_at(original.checkpoint, at) {
+              Ok(expired) => !expired
+              Err(_) => return Err(custody_lost)
+            }
+        }
+        if visible &&
+          !write_client_checkpoint_summary(
             original.checkpoint,
             writer,
             original.request_id,

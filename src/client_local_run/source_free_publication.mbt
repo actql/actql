@@ -119,21 +119,6 @@ fn validate_local_run_invocation_current(
     return Err(AuthorizationMismatch)
   }
   match invocation.origin {
-    Captured(source) => {
-      if !physical_equal(source.host, invocation.host) {
-        return Err(ForeignCompute)
-      }
-      match authorize_local_native_source(source.configuration, account) {
-        Err(issue) => return Err(Source(Authorization(issue)))
-        Ok(_) => ()
-      }
-      if !@acquisition_host.native_host_source_capture_identity_matches(
-          source.capture,
-          source.identity,
-        ) {
-        return Err(Source(Source(@query.Unavailable)))
-      }
-    }
     WholeSourceModel(start, binding, source, logical, _) => {
       let host = invocation.host
       guard physical_equal(start.host, host) &&
@@ -182,8 +167,6 @@ fn local_run_invocation_source_cids(
   value : LocalRunInvocation,
 ) -> Array[String] {
   match value.origin {
-    Captured(source) =>
-      [@query.captured_source_relation_logical_cid(source.identity)]
     WholeSourceModel(_, _, _, _, identity) =>
       [@query.captured_source_relation_logical_cid(identity)]
     SourceFree(_) | SourceFreeModel(_, _) => []
@@ -195,7 +178,6 @@ fn local_run_invocation_source_evidence(
   value : LocalRunInvocation,
 ) -> Array[@publication.RunEvidenceValue] {
   match value.origin {
-    Captured(source) => [source.evidence]
     WholeSourceModel(_, _, source, _, _) => [source]
     SourceFree(_) | SourceFreeModel(_, _) => []
   }
