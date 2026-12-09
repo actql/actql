@@ -301,6 +301,32 @@ test "Effect settlement retains the receipt and terminal head in the same origin
     }
     Ok(records.get({ namespace_name: table, key, }))
   }
+  let claims : FixedArray[FixedArray[ClientEffectDispatchClaim]] = [
+    [{ locator, key, basis, }],
+  ]
+  let saved : Result[_, ClientEffectDispatchWriteIssue[String]] = original.read_unsettled_responses(
+    claims, read,
+  )
+  guard saved is Ok([recovered]) else {
+    fail("the original response must be recoverable")
+  }
+  assert_eq(raw_reads, 1)
+  assert_eq(recovered.dispatch.cid, dispatch.cid)
+  assert_eq(recovered.member_index, 0)
+  assert_eq(recovered.row_index, 0)
+  assert_eq(recovered.response.body, bytes)
+  assert_true(
+    recovered.response.protocol is HttpOriginal(credential, 200) &&
+    credential == use_cid,
+  )
+  let custody_key = { namespace_name: "client_effect_custody", key: run_key, }
+  let custody = records[custody_key]
+  records[custody_key] = { ..custody, body: @utf8.encode(base), }
+  let missing_witness : Result[_, ClientEffectDispatchWriteIssue[String]] = original.read_unsettled_responses(
+    claims, read,
+  )
+  assert_true(missing_witness is Err(DispatchOriginalChanged))
+  records[custody_key] = custody
   fn prepare(selected : ClientEffectClosedOriginal, use_id, body, outcome) {
     let result : Result[_, ClientEffectDispatchWriteIssue[String]] = selected.prepare_dispatch_batch_outcomes(
       preview,

@@ -1136,15 +1136,21 @@ export function readHostJournalPreparation(originals: unknown) {
     originals.generation) as JournalPreparationOriginal;
 }
 
+function installedResultEvidenceKey({effectInstallation, mockAccount}:
+    Pick<HostStartupInstallation, 'mockAccount'> &
+    Readonly<{effectInstallation?: Readonly<{privateEvidenceKey?: Uint8Array}>}>) {
+  return effectInstallation?.privateEvidenceKey ?? mockAccount?.evidenceKey.key;
+}
+
 // Original Common/control and authority correspondence, not a factory for a
 // resource service. The actual Root must already hold its separate purpose.
 export function readHostResultPublicationPreparation(originals: HostJournalOriginals) {
   const journal = readHostJournalPreparation(originals);
-  const runtime = (originals.installation as HostStartupInstallation).projectRuntime;
+  const installation = originals.installation as HostStartupInstallation;
+  const runtime = installation.projectRuntime;
   const control = runtimeCore(runtime).publicationControl;
   return Object.freeze({runtime, control, root: journal.root, principalId: journal.principalId,
-    privateEvidenceKey: (originals.installation as HostStartupInstallation).effectInstallation?.privateEvidenceKey ??
-      (originals.installation as HostStartupInstallation).mockAccount?.evidenceKey.key,
+    privateEvidenceKey: installedResultEvidenceKey(installation),
     storeAuthorityCid: localPublicationStoreAuthorityCid(journal.root, journal.principalId)});
 }
 
@@ -4303,6 +4309,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     async function initializeCanonicalPublication() {
     const local = {...installation, publisher: publisher ?? await installation.openPublisher()};
     if (mockAccount !== undefined) await mockAccount.adoptStore(local.publisher.view);
+    let keyedRaw: ReturnType<typeof local.publisher.bindKeyedRawEvidence> | undefined;
+    const keyedJournal = local.journal.bindKeyedSourceJournal(BigInt(resultReadLimits.maxReadWireBytes));
     const workspace = preparation.resultReadWorkspace(moon);
     const authorityCid = () => observeOriginalLocalPublisherDatabase(local.publisher.view).authorityCid;
     const currentAccount = () => observeInstalledAccount(moon, localAuthorization);
@@ -4428,9 +4436,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       inferPlanFor: prepared => inferSelections.get(prepared as object)?.graph,
       resultPolicyOriginalFor: effectResultPolicy,
     });
+    type LiveEffectMaterials = Readonly<{cid: string; materials: unknown}>;
+    const liveEffectMaterials = new WeakMap<object, LiveEffectMaterials>();
     type EffectResumeOriginal = Readonly<{
       request: unknown; definition: unknown; intent: RetainEffectInputArgs[1];
-      materials: Readonly<{materials_wire: string; submission_reference: string}>;
+      materials: Readonly<{materials_cid: string; materials_wire: string; submission_reference: string}>;
     }>;
     async function restoreApprovedEffect(original: EffectResumeOriginal, assertCurrent: () => undefined,
         signal: AbortSignal | undefined) {
@@ -4444,16 +4454,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const live = preparation.retainedEffectManagedPlan(moon, identity, runDefinition);
       if (live !== undefined) {
         const {allowed, definition, compilation} = live.definitionOriginal!;
-        const restored = restore(live.prepared, compilation);
-        if (moon.strategyPublicationContractJson(definition) !== runDefinition.wire ||
-            moon.strategyRunEvidenceJson(moon.clientProgramAllowedEffectRunPrepared(allowed)) !==
-              moon.strategyRunEvidenceJson(moon.clientProgramAllowedEffectRunPrepared(restored.allowed)) ||
-            moon.strategyRunEvidenceJson(moon.clientProgramAllowedEffectRunAuthorization(allowed)) !==
-              moon.strategyRunEvidenceJson(moon.clientProgramAllowedEffectRunAuthorization(restored.allowed))) {
+        const originalMaterials = liveEffectMaterials.get(live.prepared);
+        if (originalMaterials?.cid !== original.materials.materials_cid ||
+            moon.strategyPublicationContractJson(definition) !== runDefinition.wire) {
           throw clientOperationError('ForeignInstalledEffectManagedRun');
         }
         return {managed: live, identity: live.request, runDefinition, originalSubmittedIntent: submitted,
-          ...restored, allowed, definition};
+          materials: originalMaterials.materials, prepared: live.prepared, compilation, allowed, definition};
       }
       if (effectCompiler === undefined) throw clientOperationError('ClientProgramUnsupported');
       return withRetainedEffectPreparation(moon.clientRequestCallerId(identity), signal, original.intent,
@@ -4502,6 +4509,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const {publicationCapacity} = prepareManagedEffectDefinition(facts);
       if (publicationCapacity === undefined) throw clientOperationError('HostEffectResultPublicationUnavailable');
       const managed = preparation.effectManagedPlanRun(moon, prepared, identity);
+      const runtime = moon as typeof moon & {clientNodeEffectLiveMaterials(issued: unknown): LiveEffectMaterials};
+      liveEffectMaterials.set(prepared, runtime.clientNodeEffectLiveMaterials(materials));
       const {fund} = requireSubmissionWork(submission);
       return Object.freeze({requested: identity as object, definition, facts, managed, publicationCapacity, modelCompiled,
         firstWrite: {
@@ -4893,12 +4902,20 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 assertCurrent();
                 const sourceSelectionPlan = checked(moon.clientProgramInstalledEffectManagedOperationPlan(
                   managed.value, prepared, identity));
+                const privateEvidenceKey = installedResultEvidenceKey({effectInstallation, mockAccount});
+                const keyedRawStore = privateEvidenceKey === undefined ? undefined :
+                  keyedRaw ??= local.publisher.bindKeyedRawEvidence(privateEvidenceKey);
+                const sourceContent = await keyedRawStore?.capturedContent();
                 return openAcquiredEffectComputation({moon, owner, acquired, managedRun: managed.value,
                   sourceProfile: sourceProfile as EffectComputationInput['sourceProfile'], sourceSelectionPlan,
                   ...sequences, sourceAccess: sourceProfile?.sourceAccess,
                   sourceKeyedPreparation: managed.keyedPreparation as EffectComputationInput['sourceKeyedPreparation'],
                   runRef: ref, signal, now, principalId: local.principal, retainComputationOwner,
-                  store: runStore, modelController, selectModelJournal, infer: selection as EffectComputationInput['infer'],
+                  requestJournal: keyedJournal,
+                  keyedRawStore,
+                  store: sourceContent === undefined ? runStore : {...runStore, ...sourceContent},
+                  contentRun: installedContent() as EffectComputationInput['contentRun'],
+                  modelController, selectModelJournal, infer: selection as EffectComputationInput['infer'],
                   modelClaim: undefined, parentResume: undefined, modelJournalPort: undefined,
                   submission: originalSubmission, originalContent: managed.contentOriginal as EffectComputationInput['originalContent'],
                   originalModelComponent: managed.modelComponent,
@@ -5754,7 +5771,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       initialControl: preparation.initialControl, retireModelRuntime,
       async prepareShutdown() {
         modelRuntimeClosing = true;
-        if (publicationFlight !== undefined) {try {await publicationFlight;} catch {}}
+        if (publicationFlight !== undefined) {
+          // Activation returns its rejection to the requester. Shutdown waits for custody transfer, then the original Journal closes any Publisher already opened.
+          await Promise.allSettled([publicationFlight]);
+        }
         await active?.lifespan.prepareShutdown();
       },
       async closeRequestJournal() {
@@ -6039,7 +6059,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           selectedJournalOwner.assertCurrent();
           preparation.assertResultPublicationCurrent();
         };
-        const supplied = effectInstallation?.privateEvidenceKey ?? mockAccount?.evidenceKey.key;
+        const supplied = installedResultEvidenceKey({effectInstallation, mockAccount});
         // A supplied Result key leaves Checkpoint key creation with the new Root.
         return {storeAuthorityCid, runtime: moon, assertCurrent,
           rootAdmission: rootCreation, hasSuppliedResultKey: supplied !== undefined};

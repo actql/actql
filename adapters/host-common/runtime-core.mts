@@ -43,6 +43,13 @@ import {
 } from './result-output-limits.mjs';
 
 type WireLimits = Readonly<{maxWireBytes: number; maxNodes: number; maxDepth: number}>;
+type JournalKey = Readonly<{namespace: string; key: string}>;
+export type NodeKeyedRunJournalWrite = Readonly<{
+  plan: object; wire: string; run: JournalKey; target: JournalKey; body: Uint8Array;
+  usage: JournalKey; other: JournalKey;
+  original?: Readonly<{key: JournalKey; revision: bigint; body: Uint8Array}>;
+  maxRunBytes: number;
+}>;
 type ContentLimits = Readonly<{maxBytes: number; maxNodes: number; maxDepth: number; maxTextUnits: number}>;
 type KeyedCaptureLimits = Readonly<{maxEntries: number; maxNameBytes: number; maxBytes: number; maxWork: number}>;
 type Contract = Readonly<{name: string; identityField: string; identity: string; wire: string}>;
@@ -211,6 +218,9 @@ type DirectCommonBindings = Readonly<{
     max_bytes: number): unknown;
   clientProgramEffectKeyedDeclaredFilePageRecord(page: unknown, keyed_request: unknown, request: unknown,
     original: unknown, max_bytes: number): unknown;
+  clientNodePrepareKeyedRunJournalActivation(activation: unknown, compiled: unknown, maxBytes: number): unknown;
+  clientNodePrepareKeyedRunJournalPage(page: unknown, lookup: unknown, activation: object, request: unknown,
+    compiled: unknown, definition: unknown, maxBytes: number): unknown;
   clientProgramEffectKeyedGenericPublicationInput(parent: unknown, lookup: unknown, observed_at: string,
     max_bytes: number, max_nodes: number, max_depth: number): unknown;
   clientProgramEffectKeyedGenericSourceMetadata(parent: unknown, lookup: unknown, identity: unknown,
@@ -1731,6 +1741,15 @@ function publicationControl(moon: RuntimeBindings) {
         slotCid: runtimeField(fields, 1), batchIndex: runtimeField(fields, 2),
         batchCount: runtimeField(fields, 3)});
     },
+    prepareKeyedRunJournalActivation(activation: unknown, compiled: CompiledRun, limits: WireLimits) {
+      const value = compiledRunTokens.get(compiled);
+      if (value === undefined) throw new TypeError('Foreign Client compiled preparation');
+      const selected = checked(moon.clientNodePrepareKeyedRunJournalActivation(activation, value,
+        captureContractLimits(limits, 'keyed lookup activation').maxWireBytes)) as NodeKeyedRunJournalWrite;
+      const fields = moon.clientProgramKeyedLookupActivationFields(activation);
+      return Object.freeze({...selected, batchCid: runtimeField(fields, 0), slotCid: runtimeField(fields, 1),
+        batchIndex: runtimeField(fields, 2), batchCount: runtimeField(fields, 3)});
+    },
     keyedLookupActivationJournalCurrent(original: unknown, request: unknown, compiled: CompiledRun, definition: unknown, graph: unknown, sourceOriginal?: unknown) {
       const value = compiledRunTokens.get(compiled);
       if (value === undefined) return false;
@@ -1782,6 +1801,16 @@ function publicationControl(moon: RuntimeBindings) {
       return Object.freeze({wire, batchCid: runtimeField(fields, 0),
         slotCid: runtimeField(fields, 1), activationCid: runtimeField(fields, 2),
         batchIndex: runtimeField(fields, 3)});
+    },
+    prepareKeyedRunJournalPage(page: unknown, lookup: unknown, request: unknown, compiled: CompiledRun,
+      definition: unknown, activation: object, limits: WireLimits) {
+      const value = compiledRunTokens.get(compiled);
+      if (value === undefined) throw new TypeError('Foreign Client compiled preparation');
+      const selected = checked(moon.clientNodePrepareKeyedRunJournalPage(page, lookup, activation, request, value,
+        token(definition), captureContractLimits(limits, 'keyed lookup page').maxWireBytes)) as NodeKeyedRunJournalWrite;
+      const fields = moon.clientProgramKeyedLookupCapturedPageFields(page);
+      return Object.freeze({...selected, batchCid: runtimeField(fields, 0), slotCid: runtimeField(fields, 1),
+        activationCid: runtimeField(fields, 2), batchIndex: runtimeField(fields, 3)});
     },
     keyedLookupPageJournalCurrent(page: unknown, keyedRequest: unknown, request: unknown, compiled: CompiledRun, definition: unknown, graph: unknown, sourceOriginal?: unknown) {
       const value = compiledRunTokens.get(compiled);

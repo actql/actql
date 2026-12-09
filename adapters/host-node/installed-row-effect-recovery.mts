@@ -96,6 +96,7 @@ type Runtime = (NativeRun & CredentialRun)['runtime'] &
 }>;
 type JournalProgress = Readonly<{
   members: ReturnType<Ledger['recoverClaimFacts']>['members'];
+  has_saved_dispatches: boolean;
   frontier(work: number): unknown;
   targetGuards(work: number): unknown;
   recorded(entries: readonly unknown[]): void;
@@ -103,6 +104,10 @@ type JournalProgress = Readonly<{
 export type RunJournalEffectRecovery = Readonly<{
   prepare(facts: Parameters<Ledger['recoverClaimFacts']>[0], keys: Keys): JournalProgress;
   dispatch(recorded: JournalProgress['recorded']): RunJournalRowDispatch;
+  recover(facts: ReconcileFacts, recorded: JournalProgress['recorded'],
+    project: (memberIndex: number, rowIndex: number, observation: Readonly<{
+      useCid: string; statusCode: number; body: Uint8Array;
+    }>) => Promise<ReadProjection>): Promise<void>;
   confirmSources(): unknown;
 }>;
 type Facts<Member extends MemberRef> = Readonly<{
@@ -376,7 +381,7 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
           runInvocationCid, dispatches,
           subjectCid: control.effectComputationPreviewSemanticCid(preview),
           applyPreview, targetReads, assertCurrent, physicalOperations, controlConstruction, operationPhase: 'resume'});
-        const reconcileStoredResponses = ledger === undefined ? undefined : async ({members: claims,
+        const reconcileStoredResponses = ledger === undefined && !progress?.has_saved_dispatches ? undefined : async ({members: claims,
           preview: ledgerPreview, signal: recoverySignal = signal}: ReconcileFacts) => {
           if (closing || closed) reject('InstalledRowEffectRouteRetired');
           reconciling++;
@@ -385,8 +390,30 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
             route!.assertClaimedCurrent();
             if (closing || closed) reject('InstalledRowEffectRouteRetired');
           };
+          const projectStoredResponse = (memberIndex: number, rowIndex: number, observation: Readonly<{
+            useCid: string; statusCode: number; body: Uint8Array;
+          }>) => {
+            assertRecoveredCurrent();
+            const sourceIndex = dispatchIndexes[memberIndex][rowIndex];
+            return projectOwnedResponse(members[memberIndex], {member: members[memberIndex], memberIndex, rowIndex,
+              preview: ledgerPreview, request: entries![memberIndex][sourceIndex].request,
+              current: currents![memberIndex], observation, headers: undefined}, controlConstruction);
+          };
           try {
             assertRecoveredCurrent();
+            if (journalRecovery !== undefined) {
+              return await journalRecovery.recover({members: claims, preview: ledgerPreview, signal: recoverySignal},
+                progress!.recorded, async (memberIndex, rowIndex, observation) => {
+                  const projected = projectStoredResponse(memberIndex, rowIndex, observation);
+                  const confirmation = route!.startResponseConfirmation({memberIndex, rowIndex, projected,
+                    current: currents![memberIndex], signal: recoverySignal});
+                  if (confirmation === undefined) return projected;
+                  const confirmed = await confirmation;
+                  assertRecoveredCurrent();
+                  return confirmed;
+                });
+            }
+            if (ledger === undefined) return;
             for (const [memberIndex, member] of claims.entries()) {
               for (const [rowIndex, claim] of member.claims.entries()) {
                 assertRecoveredCurrent();
@@ -413,11 +440,8 @@ export function createInstalledRowEffectRecovery<Member extends MemberRef, Insta
                         ledger.commitAdmittedRowOutcome({claim: ownedClaim, preview: ledgerPreview,
                           memberIndex, previewRowIndex: rowIndex});
                       }, () => {
-                        const projectionFacts = {member: members[memberIndex], memberIndex, rowIndex,
-                          preview: ledgerPreview, request: entry.request, current: currents![memberIndex],
-                          observation: Object.freeze({useCid: stored.credentialUseCid,
-                            statusCode: stored.statusCode, body: stored.responseBytes}), headers: undefined};
-                        return projectOwnedResponse(members[memberIndex], projectionFacts, controlConstruction);
+                        return projectStoredResponse(memberIndex, rowIndex, {useCid: stored.credentialUseCid,
+                          statusCode: stored.statusCode, body: stored.responseBytes});
                       });
                   }});
                 assertRecoveredCurrent();

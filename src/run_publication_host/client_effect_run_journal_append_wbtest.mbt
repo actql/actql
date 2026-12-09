@@ -497,6 +497,14 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     legacy_start(legacy, false, None) is Err(Observation(AuthorizationDenied)),
   )
   assert_true(legacy_start(located, true, None) is Err(InvalidOriginal))
+  let changed_legacy_run = inventory_row(
+    key,
+    mutate_first_effect_row_body(legacy_body),
+  )
+  assert_true(
+    legacy_start({ ..legacy, run: Some(changed_legacy_run), }, true, None)
+    is Err(InvalidOriginal),
+  )
   assert_true(
     legacy_start(
       { ..legacy, submission: changed_submission.submission, },

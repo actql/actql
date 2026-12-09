@@ -179,6 +179,69 @@ pub fn client_record_node_effect_dispatch_batch_outcomes(
 }
 
 ///|
+pub(all) struct ClientNodeUnsettledEffectResponse {
+  member_index : Int32
+  row_index : Int32
+  dispatch : @effect.EffectLedgerEntry
+  credential_use_cid : String
+  status_code : Int32
+  body : Bytes
+}
+
+///|
+#export_name("clientReadNodeUnsettledEffectResponses")
+pub fn client_read_node_unsettled_effect_responses(
+  journal : @node_journal.Journal,
+  input : ClientNodeEffectResumeAdmissionInput,
+  members : FixedArray[FixedArray[@publication_host.ClientEffectDispatchClaim]],
+  access : ClientNodeEffectJournalAccess,
+) -> Result[
+  FixedArray[ClientNodeUnsettledEffectResponse],
+  ClientNodeEffectResolutionIssue,
+] {
+  journal
+  .read_snapshot(rows => {
+    access.assert_current()
+    let loan = rows.record_reader()
+    read_node_effect_resume_original(loan, input, access).bind(original => {
+      let records = client_bind_node_publication_read(
+        loan,
+        access.fund_body,
+        None,
+      )
+      original
+      .read_unsettled_responses(members, (table, key, bound) => {
+        records.point(table, key, bound)
+      })
+      .map_err(issue => ClientNodeEffectResolutionIssue::Dispatch(issue))
+      .map(saved => {
+        FixedArray::from_array(
+          saved
+          .iter()
+          .filter_map(entry => {
+            guard entry.response.protocol
+              is @publication_host.HttpOriginal(credential_use_cid, status_code) else {
+              return None
+            }
+            Some({
+              member_index: entry.member_index,
+              row_index: entry.row_index,
+              dispatch: entry.dispatch,
+              credential_use_cid,
+              status_code,
+              body: entry.response.body,
+            })
+          })
+          .collect(),
+        )
+      })
+    })
+  })
+  .map_err(cause => Loan(cause))
+  .bind(value => value)
+}
+
+///|
 #export_name("clientReadNodeEffectDispatchReceiptSet")
 pub fn client_read_node_effect_dispatch_receipt_set(
   journal : @node_journal.Journal,
@@ -234,6 +297,7 @@ pub(all) struct ClientNodeRecoveredEffectMember {
 ///|
 pub(all) struct ClientNodeRecoveredEffectProgress {
   members : FixedArray[ClientNodeRecoveredEffectMember]
+  has_saved_dispatches : Bool
   frontier : (Int32) -> Result[
     @effect.EffectSetFrontier,
     @effect.EffectSetProgressIssue,
@@ -280,6 +344,14 @@ pub fn client_recover_node_effect_progress(
     for entry in ledger {
       heads[@effect.effect_ledger_entry_locator_cid(entry)] = entry
     }
+    let preceding_dispatches : Set[String] = Set([])
+    for locator, head in heads {
+      match head.state {
+        @effect.Dispatching | @effect.Unknown =>
+          preceding_dispatches.insert(locator)
+        _ => ()
+      }
+    }
     let locators = bindings.map(rows => {
       rows.map(@effect.effect_recovery_binding_locator_cid)
     })
@@ -322,6 +394,7 @@ pub fn client_recover_node_effect_progress(
         let count = recovered.length()
         {
           members,
+          has_saved_dispatches: !preceding_dispatches.is_empty(),
           frontier: work => {
             @effect.effect_set_frontier_from_preview_ledger_entries(
               preview,
@@ -334,7 +407,16 @@ pub fn client_recover_node_effect_progress(
               count,
               max_rows,
               work,
-            )
+            ).map(frontier => {
+              if admission.claim.generation <= 1L ||
+                preceding_dispatches.is_empty() {
+                frontier
+              } else {
+                // The previous generation may already have sent these rows.
+                // Its exact response must settle before any fresh send.
+                { ready: [], outcome: @effect.SetNeedsReconciliation, }
+              }
+            })
           },
           target_guards: work => {
             @effect.recover_effect_target_guards(
@@ -352,7 +434,13 @@ pub fn client_recover_node_effect_progress(
           },
           recorded: entries => {
             for entry in entries {
-              heads[@effect.effect_ledger_entry_locator_cid(entry)] = entry
+              let locator = @effect.effect_ledger_entry_locator_cid(entry)
+              heads[locator] = entry
+              match entry.state {
+                @effect.Applied | @effect.Accepted | @effect.Failed =>
+                  preceding_dispatches.remove(locator)
+                _ => ()
+              }
             }
           },
         }

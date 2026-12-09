@@ -88,7 +88,7 @@ pub fn client_node_saved_effect_snapshot(
     @effect.Failed => "failed"
     @effect.Unknown => "unknown"
   }
-  { revision, state }
+  { revision, state, }
 }
 
 ///|

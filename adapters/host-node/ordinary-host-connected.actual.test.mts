@@ -1596,6 +1596,119 @@ test('ordinary actual Mock Host preserves an uncertain Effect after reopening', 
   }
 });
 
+test('ordinary actual Mock Host recovers a saved response after the process stops', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-mock-effect-resume-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const project = scaffoldProject(join(directory, 'project'), 'churn-risk-mock');
+  const data = join(project.directory, 'mock', 'data.json');
+  const replay = join(directory, 'resolution.json');
+  const options = {mode: 'local', owner: 'local', installation: {directory: join(project.directory, '.actql')}, profile: 'mock'} as const;
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import fs, {readFile, writeFile} from 'node:fs/promises';
+    import {syncBuiltinESMExports} from 'node:module';
+    import {DatabaseSync} from 'node:sqlite';
+    import {connectEmbeddedLocal} from ${JSON.stringify(new URL('./embedded-local.mjs', import.meta.url).href)};
+
+    const releaseSend = Promise.withResolvers();
+    const rename = fs.rename;
+    fs.rename = async (source, destination) => {
+      if (destination === ${JSON.stringify(data)}) await releaseSend.promise;
+      return rename(source, destination);
+    };
+    syncBuiltinESMExports();
+    const exec = DatabaseSync.prototype.exec;
+    DatabaseSync.prototype.exec = function(sql) {
+      const result = exec.call(this, sql);
+      if (sql === 'COMMIT' && this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() &&
+          this.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'client_effect_response_meta'").get().n === 1) {
+        process.kill(process.pid, 'SIGKILL');
+      }
+      return result;
+    };
+    const client = await connectEmbeddedLocal(${JSON.stringify(options)});
+    const run = await client.startSource(await readFile('churn-risk.aql', 'utf8'), {format: 'aql', stopBefore: 'commit'});
+    const waiting = await run.wait();
+    assert.equal(waiting.status, 'waiting_checkpoint');
+    const approved = await client.approve(waiting.checkpoint.id);
+    assert.equal(approved.results[0].status, 'committed');
+    await writeFile(${JSON.stringify(replay)}, JSON.stringify({ref: run.ref, signed: approved.signed}));
+    releaseSend.resolve();
+    await run.wait({signal: AbortSignal.timeout(15000)});
+    assert.fail('process reached a terminal Run instead of stopping after the response COMMIT');
+  `], {cwd: project.directory, encoding: 'utf8', timeout: 40000});
+  if (child.error) throw child.error;
+  assert.equal(child.signal, 'SIGKILL', child.stderr + child.stdout);
+
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const counts = () => {
+    const database = new DatabaseSync(join(project.directory, '.actql', stateDirectory, journalDatabaseFile), {readOnly: true});
+    try {
+      const count = database.prepare('SELECT count(*) AS total FROM actql_records WHERE namespace = ?');
+      return ['client_effect_response_meta', 'client_effect_row_receipt', 'public_index']
+        .map(namespace => count.get(namespace)?.total);
+    } finally {database.close();}
+  };
+  assert.deepEqual(counts(), [1, 0, 0]);
+  const {ref, signed} = JSON.parse(await readFile(replay, 'utf8'));
+  const now = Date.now;
+  const rename = fs.rename;
+  let sends = 0;
+  let client;
+  const cwd = process.cwd();
+  process.chdir(project.directory);
+  try {
+    Date.now = () => now() + 80_000; // The stopped process's original claim had a 60-second lease.
+    fs.rename = async (source, destination) => {
+      if (destination === data) sends++;
+      return rename(source, destination);
+    };
+    syncBuiltinESMExports();
+    client = await connectEmbeddedLocal(options);
+    assert.equal((await client.resolveCheckpoints(signed)).results[0].status, 'duplicate');
+    const run = await client.attach(ref);
+    assert.equal((await run.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
+    assert.equal(sends, 1);
+    assert.deepEqual(counts(), [2, 2, 1]);
+    assert.deepEqual((await run.result('updates').all()).map(row => row.id).sort(), ['001Acme', '001Globex']);
+  } finally {
+    try {await client?.close();}
+    finally {Date.now = now; fs.rename = rename; syncBuiltinESMExports(); process.chdir(cwd);}
+  }
+});
+
+test('ordinary actual Mock Host closes a refused publication startup and reopens', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-mock-publication-refusal-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const project = scaffoldProject(join(directory, 'project'), 'churn-risk-mock');
+  const cwd = process.cwd();
+  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local',
+    installation: {directory: '.actql'}, profile: 'mock'});
+  const receipt = '.actql/mock-account/adopted.json';
+  const ownership = '.actql/publication/owner/owner.json';
+  let client;
+  process.chdir(project.directory);
+  try {
+    client = await open();
+    const original = await readFile(ownership);
+    await mkdir(receipt);
+    try {
+      await assert.rejects(client.startSource('SELECT 1 AS id |> RESULT answer;', {format: 'aql'}),
+        cause => cause instanceof ClientError && cause.code === 'SubmissionUnknown' &&
+          cause.cause instanceof ClientError && cause.cause.code === 'ClientHostFailure');
+      assert.deepEqual(await readFile(ownership), original);
+      await client.close();
+      client = undefined;
+      await assert.rejects(stat(ownership), {code: 'ENOENT'});
+    } finally { await fs.rmdir(receipt); }
+    client = await open();
+    const run = await client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+    assert.equal((await run.wait()).status, 'succeeded');
+    assert.deepEqual(await run.result('answer').all(), [{id: 19}]);
+    assert.ok((await readFile(receipt)).length > 0);
+  } finally {try {await client?.close();} finally {process.chdir(cwd);}}
+});
+
 test('ordinary actual Mock Host closes a refused Effect before dispatch', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-mock-effect-refusal-'));
   const project = scaffoldProject(join(directory, 'project'), 'churn-risk-mock');

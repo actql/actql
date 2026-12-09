@@ -148,9 +148,14 @@ fn prepare_client_run_state_update_body(
   // published observation continues that order when it switches to submission
   // storage. Later observations use the counter saved with the manifest.
   let prior_manifest = prior.bind(state => state.original_manifest())
-  let next = if manifest is Some(_) && original.checkpoint is Some(_) &&
+  let next = if manifest is Some(_) &&
+    original.checkpoint is Some(_) &&
     prior_manifest is None {
-    if next < run.revision { run.revision } else { next }
+    if next < run.revision {
+      run.revision
+    } else {
+      next
+    }
   } else {
     next
   }

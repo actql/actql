@@ -479,6 +479,7 @@ fn[E] read_effect_dispatch_witness(
     @effect.EffectLedgerEntry,
     @publication.PublicationContract,
   ) -> Unit)? = None,
+  responses~ : ClientEffectResponseSelection? = None,
 ) -> Result[
   (ClientJournalPhysicalRow, String, String),
   ClientEffectDispatchWriteIssue[E],
@@ -497,7 +498,7 @@ fn[E] read_effect_dispatch_witness(
   let (suffix, revision) = match
     client_effect_ledger_original_suffix(
       checkpoint,
-      client_effect_response_witness_reader(
+      client_effect_witness_response_reader(
         run.request,
         checkpoint,
         CLIENT_EFFECT_SAVED_RESPONSE_BYTES,
@@ -506,6 +507,7 @@ fn[E] read_effect_dispatch_witness(
           read(table, key, bound).map_err(issue => DispatchRead(issue))
         },
         DispatchOriginalChanged,
+        responses,
       ),
       entry => {
         guard entry.outcome_receipt_cid is Some(cid) else {

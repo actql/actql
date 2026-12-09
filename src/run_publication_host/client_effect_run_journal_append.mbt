@@ -21,6 +21,12 @@ pub struct ClientEffectRunJournalAppend {
 struct ClientEffectJournalMaterials {
   originals : ClientEffectRunMaterials
   wire : String
+  cid : String
+}
+
+///|
+pub fn ClientEffectJournalMaterials::cid(self : Self) -> String {
+  self.cid
 }
 
 ///|
@@ -35,10 +41,11 @@ pub fn client_normalized_effect_journal_materials(
   originals : ClientEffectRunMaterials,
 ) -> ClientEffectJournalMaterials? {
   guard originals.normalization is Some(custody) &&
-    custody.issued is Some(issued) else {
+    custody.issued is Some(issued) &&
+    client_effect_normalization_materials_cid(originals) is Some(cid) else {
     return None
   }
-  Some({ originals, wire: issued.wire, })
+  Some({ originals, wire: issued.wire, cid, })
 }
 
 ///|
@@ -67,6 +74,7 @@ pub fn issue_client_effect_journal_materials(
         request: Some(request),
       },
       wire,
+      cid: "sha256:" + @sha.hex(@utf8.encode(wire)),
     }
   })
 }
@@ -364,14 +372,6 @@ pub fn[E] prepare_client_effect_run_journal_append(
     is Ok(observation) else {
     return Err(InvalidOriginal)
   }
-  let materials_cid = match materials.normalization {
-    Some(_) =>
-      match client_effect_normalization_materials_cid(materials) {
-        Some(value) => value
-        None => return Err(InvalidOriginal)
-      }
-    None => "sha256:" + @sha.hex(@utf8.encode(material.wire))
-  }
   let publication_policy = if prepared_client_effect_publication_data_policy_cid(
       materials.prepared,
     )
@@ -389,7 +389,7 @@ pub fn[E] prepare_client_effect_run_journal_append(
   let packet = match
     client_effect_material_journal_packet_wire({
       intent_cid: client_submitted_intent_cid(intent),
-      materials_cid,
+      materials_cid: material.cid,
       materials_wire: material.wire,
       request_scope_cid: client_request_scope_cid(request),
       run_definition_cid: definition_cid,

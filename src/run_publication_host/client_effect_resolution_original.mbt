@@ -343,6 +343,29 @@ pub fn ClientEffectResolutionAttestationOriginal::closed_answer(
 }
 
 ///|
+/// A verified duplicate can identify the same incomplete Run for the existing
+/// claim operation. It neither creates an intent nor extends its lease.
+pub fn ClientEffectResolutionAttestationOriginal::pending_approved_resume(
+  self : Self,
+) -> (String, String)? {
+  guard self.original is ConfiguredClosed(closed) &&
+    self.admitted.decision == @checkpoint.Approved &&
+    closed.checkpoint.resolution_cid == Some(self.admitted.resolution_cid) &&
+    closed.checkpoint.state.status == @publication.Resuming &&
+    closed.checkpoint.resume_intent is Some(intent) &&
+    intent.state != @checkpoint.ResumeCompleted &&
+    closed.current is Some((_, (run, _, _))) else {
+    return None
+  }
+  Some(
+    (
+      closed.checkpoint.artifact.checkpoint.checkpoint_id,
+      @publication.publication_contract_identity(run.definition),
+    ),
+  )
+}
+
+///|
 /// Produce the exact successor candidate after Host signing and current
 /// reobservation. The caller retains this once across the actual Store CAS
 /// and separately confirms the physical successor after COMMIT.

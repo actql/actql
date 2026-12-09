@@ -863,7 +863,12 @@ pub(all) struct ClientNodeEffectResolutionServices {
 ///|
 pub(all) enum ClientNodeEffectResolutionReply {
   ResolvedEffect(@publication_host.ClientEffectResolutionJournalDecision)
-  DuplicateEffect(@checkpoint.ResolutionDecision, String, String)
+  DuplicateEffect(
+    @checkpoint.ResolutionDecision,
+    String,
+    String,
+    ClientNodeEffectResumeTarget?,
+  )
 }
 
 ///|
@@ -1509,8 +1514,20 @@ pub fn client_submit_node_effect_resolution(
 ) -> Result[ClientNodeEffectResolutionReply, ClientNodeEffectResolutionIssue] {
   client_prepare_node_effect_resolution(journal, input, services, limits).bind(original => {
     match original.closed_answer() {
-      Some(@publication_host.RepeatAnswer(decision, checkpoint, resolution)) =>
-        Ok(DuplicateEffect(decision, checkpoint, resolution))
+      Some(@publication_host.RepeatAnswer(decision, checkpoint, resolution)) => {
+        let target = original
+          .pending_approved_resume()
+          .map(value => {
+            let (checkpoint_id, run_definition_cid) = value
+            {
+              scope: input.scope,
+              checkpoint_id,
+              checkpoint_cid: checkpoint,
+              run_definition_cid,
+            }
+          })
+        Ok(DuplicateEffect(decision, checkpoint, resolution, target))
+      }
       Some(@publication_host.ConflictingAnswer) => Err(ConflictingAnswer)
       Some(@publication_host.ExpiredAnswer) => Err(ExpiredAnswer)
       None =>
@@ -1536,6 +1553,20 @@ pub(all) struct ClientNodeEffectAnswerInput {
   checkpointCid : String
   resolutionWire : String
   approvalEvidenceWire : String
+}
+
+///|
+pub(all) struct ClientNodeEffectLiveMaterials {
+  cid : String
+  materials : @publication_host.ClientEffectRunMaterials
+}
+
+///|
+#export_name("clientNodeEffectLiveMaterials")
+pub fn client_node_effect_live_materials(
+  issued : @publication_host.ClientEffectJournalMaterials,
+) -> ClientNodeEffectLiveMaterials {
+  { cid: issued.cid(), materials: issued.originals(), }
 }
 
 ///|
@@ -1753,8 +1784,8 @@ pub fn client_resolve_node_effect_checkpoint(
           ),
         }),
       )
-    Ok(DuplicateEffect(decision, _, cid)) =>
-      answered("duplicate", decision, cid, None)
+    Ok(DuplicateEffect(decision, _, cid, target)) =>
+      answered("duplicate", decision, cid, target)
     Err(ConflictingAnswer) =>
       refused("conflicting", "CheckpointResolutionConflict")
     Err(ExpiredAnswer) => refused("expired", "CheckpointExpired")
