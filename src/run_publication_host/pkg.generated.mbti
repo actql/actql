@@ -1724,13 +1724,15 @@ pub fn client_owner_observation_cursor_expiry(String, String, String, String, St
 
 pub fn client_owner_observation_disclose(FixedArray[String], FixedArray[Int32], FixedArray[String], FixedArray[String]) -> String
 
-pub fn client_owner_observation_fit(Int32, Int32, (Int32) -> Int32) -> Int32
+pub fn client_owner_observation_fit(Int32, Bool, Bool, (String) -> Double) -> Bool
 
 pub fn client_owner_observation_history(String, String, Int32, Int32) -> String
 
 pub fn client_owner_observation_history_problem(String) -> Bool
 
 pub fn client_owner_observation_key(String) -> String
+
+pub fn client_owner_observation_limits(Double, Double, Double, Double) -> FixedArray[Int32]
 
 pub fn client_owner_observation_match_cursor(FixedArray[String], String, Bool) -> Int32
 
@@ -1739,6 +1741,8 @@ pub fn client_owner_observation_position_valid(String) -> Bool
 pub fn client_owner_observation_slot_bytes(Int32, Int32, Int32) -> Int32
 
 pub fn client_owner_observation_snapshot_cid(String) -> String
+
+pub fn client_owner_observation_snapshot_problem(FixedArray[String], () -> Double, Int32, () -> Double) -> String
 
 pub fn client_owner_observation_sources_valid(FixedArray[String], FixedArray[String], FixedArray[String]) -> Bool
 

@@ -312,6 +312,69 @@ pub fn client_owner_observation_disclose(
 }
 
 ///|
+fn owner_observation_whole(
+  value : Double,
+  minimum : Double,
+  maximum : Double,
+) -> Bool {
+  value >= minimum && value <= maximum && value == value.to_int64().to_double()
+}
+
+///|
+pub fn client_owner_observation_limits(
+  installed_entries : Double,
+  installed_bytes : Double,
+  requested_entries : Double,
+  requested_bytes : Double,
+) -> FixedArray[Int32] {
+  guard owner_observation_whole(installed_entries, 1.0, 1000.0) &&
+    owner_observation_whole(installed_bytes, 1024.0, 65536.0) else {
+    return []
+  }
+  let entries = if requested_entries >= installed_entries {
+    installed_entries
+  } else {
+    requested_entries
+  }
+  let bytes = if requested_bytes >= installed_bytes {
+    installed_bytes
+  } else {
+    requested_bytes
+  }
+  guard owner_observation_whole(entries, 1.0, installed_entries) &&
+    owner_observation_whole(bytes, 1024.0, installed_bytes) else {
+    return []
+  }
+  [entries.to_int(), bytes.to_int()]
+}
+
+///|
+pub fn client_owner_observation_snapshot_problem(
+  fields : FixedArray[String],
+  revision : () -> Double,
+  limit : Int32,
+  measure : () -> Double,
+) -> String {
+  let valid = match fields.length() {
+    1 => fields[0] == "value"
+    2 =>
+      (
+        (fields[0] == "value" && fields[1] == "revision") ||
+        (fields[0] == "revision" && fields[1] == "value")
+      ) &&
+      owner_observation_whole(revision(), 0.0, 9007199254740991.0)
+    _ => false
+  }
+  if !valid {
+    "acquisition_failed"
+  } else if measure() > limit.to_double() {
+    "limit_exceeded"
+  } else {
+    ""
+  }
+}
+
+///|
 pub fn client_owner_observation_acquisition_bytes(
   limit : Int32,
   envelope_bytes : Int32,
@@ -341,19 +404,18 @@ pub fn client_owner_observation_slot_bytes(
 }
 
 ///|
-/// Candidate 0 is the full projection. The next candidates drop a page and
-/// then a snapshot, when present. Measure only until one fits.
+/// Measure the intact projection, then remove a history page and finally a
+/// snapshot, when present. Each operation updates the last measured projection.
 pub fn client_owner_observation_fit(
   slot_bytes : Int32,
-  candidates : Int32,
-  measure : (Int32) -> Int32,
-) -> Int32 {
-  for index = 0; index < candidates; index = index + 1 {
-    if measure(index) <= slot_bytes {
-      return index
-    }
-  }
-  -1
+  has_history : Bool,
+  has_snapshot : Bool,
+  measure : (String) -> Double,
+) -> Bool {
+  let limit = slot_bytes.to_double()
+  measure("full") <= limit ||
+  (has_history && measure("drop_history") <= limit) ||
+  (has_snapshot && measure("drop_snapshot") <= limit)
 }
 
 ///|

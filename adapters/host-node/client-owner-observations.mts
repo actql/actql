@@ -44,9 +44,11 @@ export type OwnerObservationControl = Readonly<{
   historyProblem(kind: string | undefined): boolean;
   history(wire: string, after: string, maxEntries: number, maxWireBytes: number): string;
   disclose(kinds: readonly Owner[], dispositions: readonly number[], keys: readonly string[], cursorKeys: readonly string[]): string;
+  limits(installedEntries: number, installedBytes: number, requestedEntries: number, requestedBytes: number): readonly number[];
+  snapshotProblem(fields: readonly string[], revision: () => number, limit: number, measure: () => number): '' | 'acquisition_failed' | 'limit_exceeded';
   acquisitionBytes(limit: number, envelopeBytes: number): number;
   slotBytes(limit: number, baseBytes: number, owners: number): number;
-  fit(slotBytes: number, candidates: number, measure: (index: number) => number): number;
+  fit(slotBytes: number, hasHistory: boolean, hasSnapshot: boolean, measure: (step: 'full' | 'drop_history' | 'drop_snapshot') => number): boolean;
   snapshotCid(canonicalWire: string): string;
   cursorExpiry(wire: string, domain: string, namespaceId: string, authorityScopeCid: string,
     runDefinitionCid: string, ownerKey: string): number;
@@ -74,8 +76,7 @@ type ProjectedHistory = {kind: HistoryProblem | 'acquisition_failed'} | {
   position: Position | null; head: Position | null;
 };
 
-const count = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
-const positive = (value: unknown): value is number => count(value) && value > 0;
+const numberOrNaN = (value: unknown) => typeof value === 'number' ? value : NaN;
 const wireBytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value), 'utf8');
 const exact = (value: unknown, fields: readonly string[]): value is Record<string, unknown> => value !== null && typeof value === 'object' &&
   !Array.isArray(value) && Object.keys(value).sort().join(',') === [...fields].sort().join(',');
@@ -96,8 +97,8 @@ export function installClientOwnerObservations({control, authorizeRun, sourcesFo
   maxEntries:installedMaxEntries, maxWireBytes:installedMaxWireBytes}: InstallOptions) {
   if (typeof authorizeRun !== 'function' || typeof sourcesFor !== 'function' ||
       codec !== undefined && (typeof codec.issue !== 'function' || typeof codec.read !== 'function') ||
-      !positive(installedMaxEntries) || installedMaxEntries > 1000 ||
-      !positive(installedMaxWireBytes) || installedMaxWireBytes < 1024 || installedMaxWireBytes > 65536) {
+      !control.limits(numberOrNaN(installedMaxEntries), numberOrNaN(installedMaxWireBytes),
+        installedMaxEntries, installedMaxWireBytes).length) {
     throw new TypeError('InvalidClientOwnerObservationInstallation');
   }
   const ownerKey = (value: unknown) => exact(value, ['kind', 'scopeCid', 'streamCid']) &&
@@ -112,9 +113,9 @@ export function installClientOwnerObservations({control, authorizeRun, sourcesFo
     }
     const {signal,...data}=request;
     const selected = Object.freeze({...own(data),...(signal === undefined ? {} : {signal})});
-    const maxEntries=Math.min(installedMaxEntries,selected.maxEntries ?? installedMaxEntries);
-    const maxWireBytes=Math.min(installedMaxWireBytes,selected.maxWireBytes ?? installedMaxWireBytes);
-    if (!positive(maxEntries) || !positive(maxWireBytes) || maxWireBytes < 1024) {
+    const [maxEntries, maxWireBytes] = control.limits(installedMaxEntries, installedMaxWireBytes,
+      +(selected.maxEntries ?? installedMaxEntries), +(selected.maxWireBytes ?? installedMaxWireBytes));
+    if (maxEntries === undefined || maxWireBytes === undefined) {
       throw new TypeError('InvalidClientOwnerObservationRequest');
     }
     if (await authorizeRun(selected) !== true) throw denied();
@@ -159,11 +160,11 @@ export function installClientOwnerObservations({control, authorizeRun, sourcesFo
       let snapshot: Snapshot | undefined, snapshotProblem: Extract<View, {kind: 'observed'}>['snapshotProblem'];
       try {
         const value = await source.readSnapshot({...selected,maxWireBytes:acquisitionBytes});
-        if (!(exact(value,['value']) || exact(value,['revision','value']) && count(value.revision))) {
-          throw new Error('InvalidOwnerSnapshot');
-        }
-        if (wireBytes(value) > acquisitionBytes) snapshotProblem = {kind:'limit_exceeded'};
-        else snapshot = own(value as Snapshot);
+        const fields = value !== null && typeof value === 'object' && !Array.isArray(value) ? Object.keys(value) : [];
+        const problem = control.snapshotProblem(fields, () => numberOrNaN(value.revision),
+          acquisitionBytes, () => wireBytes(value));
+        if (problem) snapshotProblem = {kind:problem};
+        else snapshot = own(value);
       } catch {snapshotProblem = {kind:'acquisition_failed'};}
       if (!await permitted()) {unavailable(owner.kind); continue;}
       const cursorIndex = control.matchCursor(cursorKeys, ownerKey(owner), source.history === 'formal');
@@ -227,21 +228,19 @@ export function installClientOwnerObservations({control, authorizeRun, sourcesFo
     for (const index of disclosure.selected) {
       const {view, vector} = collected[index];
       if (view.kind === 'unavailable') {owners.push(view); continue;}
-      const candidates = [[view, vector!] as const];
-      if (view.history.kind === 'page') {
-        const {historyHead: _, ...withoutHead} = vector!;
-        candidates.push([{...view, history:{kind:'limit_exceeded'}}, withoutHead]);
-      }
-      const [lastView, lastVector] = candidates.at(-1)!;
-      if (lastView.snapshot !== undefined) {
-        const {snapshot: _, ...withoutSnapshot} = lastView;
-        const {snapshotCid: _cid, ...withoutCid} = lastVector;
-        candidates.push([{...withoutSnapshot, snapshotProblem:{kind:'limit_exceeded'}}, withoutCid]);
-      }
-      const fit = control.fit(slotBytes, candidates.length, index => wireBytes(candidates[index][0]) + wireBytes(candidates[index][1]));
-      if (fit < 0) throw limited();
-      const [ownerView, revision] = candidates[fit];
-      owners.push(ownerView);
+      const revision = vector!;
+      if (!control.fit(slotBytes, view.history.kind === 'page', view.snapshot !== undefined, step => {
+        if (step === 'drop_history') {
+          view.history = {kind:'limit_exceeded'};
+          delete revision.historyHead;
+        } else if (step === 'drop_snapshot') {
+          delete view.snapshot;
+          view.snapshotProblem = {kind:'limit_exceeded'};
+          delete revision.snapshotCid;
+        }
+        return wireBytes(view) + wireBytes(revision);
+      })) throw limited();
+      owners.push(view);
       revisionVector.push(revision);
     }
     if (await authorizeRun(selected) !== true) throw denied();
