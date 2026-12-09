@@ -8137,7 +8137,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       publicKey:createPublicKey(authorization.hostKey.privateKey as Parameters<typeof createPublicKey>[0])});
   const authorizeObservation = (value: HostConnectionInput & RunObservationInput) => hostConnection(value) &&
     journal!.lookupRunDefinition(value.ref,moon,control) !== undefined;
-  ownerViews=installedEffect === undefined ? undefined : installClientEffectObservations({moon,
+  ownerViews=installedEffect === undefined ? undefined : installClientEffectObservations({moon, projection:ownerObservationControl,
     root:join(root,'state','effects','ledger'),authorize:authorizeObservation});
   const observeOwners = installClientOwnerObservations({
     control:ownerObservationControl, authorizeRun:authorizeObservation, codec:ownerCursorCodec,maxEntries:1000,maxWireBytes:65536,
