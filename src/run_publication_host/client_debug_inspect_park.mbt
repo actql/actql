@@ -33,9 +33,13 @@ pub fn client_inspect_park_wire(
   wire : String,
   paused_at : String,
   expires_at : String,
-) -> String {
-  let material = @json.parse(wire) catch { _ => return "{}" }
-  guard material is Object(fields) else { return "{}" }
+) -> Result[String, String] {
+  let material = @json.parse(wire) catch {
+    _ => return Err("InvalidClientInspectPark")
+  }
+  guard material is Object(fields) else {
+    return Err("InvalidClientInspectPark")
+  }
   let step = fields.contains("controlRevision")
   let output : Map[String, Json] = {
     "kind": Json::string(if step { "logical_step" } else { "entry" }),
@@ -70,5 +74,5 @@ pub fn client_inspect_park_wire(
   } else if fields.get("nextStepId") is Some(value) {
     output["next_step_id"] = value
   }
-  Json::object(output).stringify()
+  Ok(Json::object(output).stringify())
 }

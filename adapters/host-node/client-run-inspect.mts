@@ -1,6 +1,7 @@
 // Reuse authorized current-only Owner observations and retained original Run
 // evidence. No preparation, acquisition, dispatch or control mutation is used.
 import {validRunRef, snapshotClientRequest, validWireRunViewShape} from '../../packages/client-wire/index.mjs';
+import {checked} from '../host-common/runtime-result.mjs';
 
 import type {WireClientBodyByOperation, WireOwnerCursor, WireOwnerRef, WireRunRef, WireRunView} from
   '../../packages/client-wire/index.js';
@@ -40,7 +41,7 @@ export type NodeInspectRun = <Original, State>(scopeCid: string, runDefinitionCi
 export type InspectProjection = Readonly<{
   limitsValid(bytes: number, nodes: number, depth: number): boolean;
   parkBytes(namespaceUnits: number, runIdUnits: number): number;
-  parkWire(wire: string, pausedAt: string, expiresAt: string): string;
+  parkWire(wire: string, pausedAt: string, expiresAt: string): unknown;
 }>;
 type InspectInstallation<Definition, Prepared, Authorization, RunState,
   Original extends InspectOriginal<Definition>> = Readonly<{
@@ -143,8 +144,8 @@ export function installClientRunInspect<Definition, Prepared, Authorization, Run
       const capability = canResume === undefined ? pause :
         observeDebugPause!(selected, current, canResume, original, reserveOriginal);
       if (capability === undefined || !sameDebugPause(pause, capability)) throw unavailable();
-      const debugParkWire = projection.parkWire(JSON.stringify(capability),
-        new Date(capability.pausedAt).toISOString(), new Date(capability.expiresAt).toISOString());
+      const debugParkWire = checked(projection.parkWire(JSON.stringify(capability),
+        new Date(capability.pausedAt).toISOString(), new Date(capability.expiresAt).toISOString())) as string;
       const view = project(debugParkWire);
       const live = observeDebugPause!(selected, current, canResume, original, reserveOriginal);
       if (!sameDebugPause(capability, live)) throw unavailable();
