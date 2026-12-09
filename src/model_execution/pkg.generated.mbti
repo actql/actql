@@ -43,8 +43,6 @@ pub fn admit_structured_model_provider(StructuredModelCapability, ResolvedStruct
 
 pub fn admitted_model_http_chat_provider(AdmittedStructuredModelProvider, @check_environment.ModelExecutionContract, @check_environment.ModelResponseProfileInstallation) -> ModelProvider?
 
-pub fn admitted_model_invocation_provider_binding(AdmittedStructuredModelProvider) -> @run_publication.RunEvidenceValue
-
 pub fn admitted_model_provider_for(AdmittedModelProvider, @check_environment.ModelExecutionContract) -> ModelProvider?
 
 pub fn admitted_structured_model_provider_for(AdmittedStructuredModelProvider, StructuredModelCapability, @run_publication.RunEvidenceValue, ResolvedStructuredModel, @check_environment.ModelExecutionContract) -> ModelProvider?
@@ -82,8 +80,6 @@ pub fn bind_original_model_mock_answers(ModelMockInstallation, ModelMockAnswers)
 pub fn bind_prepared_model_dispatch(ModelPreparedCallSet, @run_publication_host.ClientInferDispatchAdmission, (ModelCallEntry) -> Bool) -> Result[Unit, ModelExecutionIssue]
 
 pub fn bind_prepared_model_entry_persistence(ModelPreparedCallSet, @run_publication_host.ClientInferDispatchAdmission, (ModelCallEntry) -> ModelCallEntryPersistence?) -> Result[Unit, ModelExecutionIssue]
-
-pub fn bind_prepared_model_http_chat_transport(ModelPreparedCallSet, AdmittedStructuredModelProvider, (PreparedModelHttpChatRequest, ModelCallEntry) -> ModelPhysicalCall?) -> Result[Unit, ModelExecutionIssue]
 
 pub fn bind_prepared_model_io_access(ModelPreparedCallSet, @physical_resources.ModelIoAccess) -> Result[Unit, ModelExecutionIssue]
 
@@ -125,8 +121,6 @@ pub fn encode_model_call_entry_journal(@run_publication_host.ClientRequestIdenti
 
 pub fn encode_model_call_settlement_journal(@run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, Int32, String, String, String, String, String, String, Array[@run_publication.RunEvidenceValue], Int32) -> Result[Bytes, ModelCallEntryJournalIssue]
 
-pub fn entered_model_http_chat_material(ModelPhysicalCall, @run_publication_host.ClientModelRawCaptureRegistration) -> Result[(String, @check_environment.ModelResponseProfile, Bytes), ModelPhysicalDispatchReadIssue]
-
 pub fn finish_model_content_bytes(ModelContentByteCheck) -> Result[ModelContentAdmission, ModelContentIssue]
 
 pub fn funded_stopped_model_attempt_count(ModelExecution) -> Int32?
@@ -140,8 +134,6 @@ pub fn install_async_model_provider(String) -> Result[ModelProvider, ModelExecut
 pub fn install_model_provider(String, (ModelRequest) -> Result[ModelResponse, ModelProviderFailure]) -> Result[ModelProvider, ModelExecutionIssue]
 
 pub fn install_original_model_mock(@check_environment.ModelMockProfile, @check_environment.PublicModelTaskDeclaration, @check_environment.NormalizedPublicModelTask, ModelMockAnswers, () -> String) -> Result[ModelMockInstallation, ModelMockInstallationIssue]
-
-pub fn install_portable_model_http_chat_capability(PortableModelHttpChatTask, @check_environment.ModelResponseProfileInstallation) -> Result[StructuredModelCapability, StructuredModelCapabilityIssue]
 
 pub fn model_async_native_decision_request_plan(ModelRequest, NativeDecisionRequest, AdmittedModelProvider, Int64, @physical_resources.QuantityAmounts, @check_environment.ModelResponseProfile, @check_environment.ModelResponseProfileInstallation, @check_environment.DecisionProbabilityProfile, (ModelCallEntry) -> ModelPhysicalCall?) -> Result[ModelPhysicalRequestPlan, ModelExecutionIssue]
 
@@ -158,8 +150,6 @@ pub fn model_attempt_outcome(ModelAttemptEvidence) -> @run_publication.RunEviden
 pub fn model_call_entry_acknowledgement_current(ModelCallEntryAcknowledgement, ModelPreparedCallSet) -> Bool
 
 pub fn model_call_entry_current(ModelCallEntry, ModelPreparedCallSet) -> Bool
-
-pub fn model_call_entry_http_request_bytes(ModelCallEntry, ModelPreparedCallSet) -> Int32?
 
 pub fn model_call_entry_journal_bound(@run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, Int64) -> Int32?
 
@@ -303,8 +293,6 @@ pub fn model_raw_capture_save_matches_run(ModelRawCaptureSave, @run_publication_
 
 pub fn model_raw_capture_save_originals(ModelRawCaptureSave) -> Array[@run_publication.CapturedEffectDependencyBody]
 
-pub fn model_raw_capture_save_portable_input(ModelRawCaptureSave, ModelPhysicalCall, Bytes, Int32) -> Result[(Bytes, Bytes), ModelRawCaptureSaveIssue]
-
 pub fn model_saved_raw_chat_response(ModelSavedRawReceipt, String, @canonical_json.CanonicalValue?) -> Result[ModelPhysicalChatResponse, ModelRawCaptureSaveIssue]
 
 pub fn model_saved_raw_receipt_matches(ModelSavedRawReceipt, ModelPhysicalCall, @run_publication.RunEvidenceValue) -> Bool
@@ -379,8 +367,6 @@ pub fn poll_model_call_entry_persistence(ModelCallEntryPersistence, ModelCallEnt
 
 pub fn portable_model_http_configuration_construction_extent(Int32, Int32, Int32, Int32, normalize_keys? : Bool) -> @execution_relation.PreparationRepresentationUnits?
 
-pub fn portable_model_saved_chat_response(ModelRawCaptureSave, ModelPhysicalCall, Bytes, Int32) -> Result[(ModelSavedRawReceipt, ModelPhysicalCallPoll), ModelRawCaptureSaveIssue]
-
 pub fn prepare_model_call_entry_journal_write(ModelCallEntry, ModelPreparedCallSet, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.ClientJournalPhysicalRow, (@run_publication_host.ClientRunJournalConstruction) -> Result[Unit, @run_publication_host.ClientJournalDecodingIssue], (@run_publication_host.ClientJournalPhysicalKey) -> Bool, (Int32) -> Bool) -> Result[ModelCallEntryJournalWrite?, ModelCallEntryJournalIssue]
 
 pub fn prepare_model_http_chat_request(AdmittedStructuredModelProvider, ModelRequest, @check_environment.ModelResponseProfileInstallation, Int32) -> Result[PreparedModelHttpChatRequest, OpenAIChatProjectionIssue]
@@ -398,8 +384,6 @@ pub fn prepare_original_model_mock(@check_environment.ModelMockProfile, @check_e
 pub fn prepare_original_model_provider_consumer_startup(@run_publication_host.ClientModelReadConsumer, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientInferCallScope, @execution_relation.PreparedInferRows, ModelProvider, ModelExecutionLimits, Int64, Int64) -> Result[OriginalModelStartup, @run_publication_host.ClientModelInputCapacityIssue]
 
 pub fn prepare_original_model_startup(@run_publication_host.ClientModelReadPreparation, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientInferCallScope, @execution_relation.PreparedInferRows, Int64, Int64) -> Result[OriginalModelStartup, @run_publication_host.ClientModelInputCapacityIssue]
-
-pub fn prepare_portable_model_http_chat_task(@run_publication_host.ClientProjectModelRegistry, @check_environment.PublicModelTaskDeclaration, @run_publication_host.ClientProjectModelTaskSelection, Bytes, Bytes, Bytes, Bytes, String, String, @check_environment.ModelTaskLimits, (Int64) -> Bool) -> Result[PortableModelHttpChatTask, PortableModelHttpChatTaskIssue]
 
 pub fn prepared_model_awaits_portable_http(ModelPreparedCallSet) -> Bool
 
@@ -437,8 +421,6 @@ pub fn project_openai_chat_request(AdmittedModelProvider, ModelRequest, Int32, I
 
 pub fn project_original_model_capture_usage(ModelExecution, OriginalModelPublicationCapacity, VerifiedModelCapture, Int32, Int64, Int64, Int32) -> Result[(String, Int64, Int64), ModelExecutionIssue]
 
-pub fn project_prepared_model_invocation_scope(@run_publication.PublicationContract, ModelPreparedCallSet, @run_publication.RunEvidenceValue, @run_publication.ModelInvocationBoundary, Int32, Int32, Int32) -> Result[@run_publication.RunEvidenceValue, PreparedModelInvocationScopeIssue]
-
 pub fn read_model_mock_answer_document(@check_environment.PublicModelTaskDeclaration, String, String, ModelMockAnswerLimits) -> Result[ModelMockAnswers, ModelMockAnswerIssue]
 
 pub fn read_model_slot_replay(@run_publication.RunEvidenceValue, Array[@run_publication.RunEvidenceValue], @run_publication.ModelCaptureBundleRead, Int32, Int32) -> Result[ModelSlotReplayRead, ModelExecutionIssue]
@@ -446,8 +428,6 @@ pub fn read_model_slot_replay(@run_publication.RunEvidenceValue, Array[@run_publ
 pub fn read_original_model_mock_dependencies(ModelMockInstallation, @check_environment.ModelExecutionContract, Bytes?, Bytes?, Bytes?, @check_environment.Limits, Int32) -> Result[@check_environment.SingleAttemptModelDependencies, @check_environment.ModelDependencyIssue]
 
 pub fn read_portable_model_http_chat_file_route(Bytes, String, String, String, String, String, @check_environment.Limits) -> ResolvedStructuredModel?
-
-pub fn read_portable_model_http_execution(@run_publication_host.ClientInferOccurrence, Bytes, @check_environment.ModelTaskLimits, (@execution_relation.PreparationRepresentationUnits, @execution_relation.PreparationRepresentationUnits) -> Bool) -> Result[(@check_environment.ModelExecutionContract, @check_environment.SingleAttemptModelDependencies), PortableModelHttpExecutionIssue]
 
 pub fn read_portable_model_http_execution_wires(Bytes, @check_environment.Limits) -> (String, String, String, String, String)?
 
@@ -902,7 +882,7 @@ pub struct ModelPhysicalRequestPlan {
   request : ModelRequest
   wire_bytes : Int64
   quantities : @physical_resources.QuantityAmounts
-  mut invocation : ModelPhysicalInvocation
+  invocation : ModelPhysicalInvocation
   response_profile : @check_environment.ModelResponseProfile?
   evidence : ModelPhysicalRequestEvidence?
   attachments : Array[ModelContentAdmission]
@@ -1125,21 +1105,6 @@ pub(all) enum OpenAIChatProjectionIssue {
 type OriginalModelPublicationCapacity
 
 type OriginalModelStartup
-
-pub struct PortableModelHttpChatTask {
-  task : @check_environment.NormalizedPublicModelTask
-  defaults : @run_publication_host.ClientModelProviderDefaults
-  route : ResolvedStructuredModel
-  profile : @check_environment.ModelResponseProfile
-  provider_wire : String
-  retained_bytes : Int64
-}
-
-pub(all) enum PortableModelHttpChatTaskIssue {
-  Capacity
-  ForeignConfiguration
-  Task(@check_environment.ModelTaskIssue)
-}
 
 pub(all) enum PortableModelHttpExecutionIssue {
   Capacity

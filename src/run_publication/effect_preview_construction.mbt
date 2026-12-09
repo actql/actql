@@ -165,16 +165,6 @@ fn preview_authored_emission_inventory(
 }
 
 ///|
-/// Bound only the wire and identity returned by the author, after all parser,
-/// overlay and independent validation scratch has retired. Counts come from
-/// the admitted value; equal byte lengths alone cannot supply this proof.
-pub fn authored_effect_preview_retained_inventory(
-  authored : AuthoredEffectPreview,
-) -> EffectPreviewIdentityConstructionInventory? {
-  completed_effect_preview_retained_inventory(authored.identity, authored.wire)
-}
-
-///|
 /// Bounds the wire and admitted identity kept together after the compiler
 /// returns. This is accounting-only and does not join independently supplied
 /// parts or admit a Preview.

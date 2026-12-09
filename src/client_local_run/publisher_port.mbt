@@ -85,36 +85,3 @@ fn install_original_local_publisher_port(
     authorize,
   )
 }
-
-///|
-/// Use the same publisher port under an installed File preflight. The
-/// trusted Host observes the correct Run journal inside Request/Commit.
-pub fn[Store, E] install_local_captured_task_preflight_publisher_port(
-  preflight : LocalCapturedTaskPublicationPreflight[Store, E],
-  original_account : @authorization.AdmittedAccountConfiguration,
-  current_account : () -> @authorization.AdmittedAccountConfiguration,
-  require_current_host : () -> Bool,
-  authorize : (@publication.PublicationPublisherAuthorization) -> Bool,
-) -> Result[
-  @publication.PublicationPublisherPort,
-  @publication.PublicationPublisherIssue,
-] {
-  let binding = preflight.observed.step.publication.step
-  let (request, attempt) = local_captured_task_publication_preflight_contracts(
-    preflight,
-  )
-  install_original_local_publisher_port(
-    request,
-    attempt,
-    binding.store_authority_cid,
-    binding.account_id,
-    binding.tuple,
-    original_account,
-    current_account,
-    require_current_host,
-    current => {
-      current.configuration_cid() == original_account.configuration_cid()
-    },
-    authorize,
-  )
-}

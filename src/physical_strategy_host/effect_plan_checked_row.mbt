@@ -49,7 +49,7 @@ fn captured_effect_checked_proposal_plan_current(
     plan.member_index,
     plan.command,
   ) &&
-  captured_effect_input_at(plan.inputs, plan.member_index).map(input => {
+  captured_effect_input_available_at(plan.inputs, plan.member_index).map(input => {
     physical_equal(input, plan.input)
   }) ==
   Some(true) &&

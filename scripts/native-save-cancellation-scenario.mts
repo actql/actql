@@ -601,3 +601,140 @@ export async function runNativeSaveCancellationScenario({root, binary, environme
     await original.completed;
   }
 }
+
+// The pipe is open only after the installed binary completed an incomplete
+// kernel advance (or built the actual export bridge). The independent CLI
+// commits cancellation on the regular Local connection before releasing it.
+export async function runNativeFileCurrentnessScenarios({root, binary, environment, run}: {
+  root: string; binary: string; environment: NodeJS.ProcessEnv;
+  run: (args: readonly string[], cwd: string) => Promise<CommandResult>;
+}) {
+  const reports = [];
+  const fixture = await readFile(new URL('./fixtures/native-file-task-boundary.json', import.meta.url), 'utf8');
+  for (const caseName of ['whole-file', 'whole-set', 'export', 'acquisition'] as const) {
+    const project = join(root, 'file-currentness-' + caseName);
+    const init = await run(['init', '--template', 'churn-risk-mock', project], root);
+    assert.equal(init.signal, null, init.stderr);
+    assert.equal(init.code, 0, init.stderr);
+    const program = JSON.parse(fixture);
+    if (caseName === 'export') {
+      // Keep the real two-stage capture/compute route and its Named Result.
+      // The stop cases use the longer chain to expose a kernel yield.
+      program.stages.length = 2;
+      program.results.answer.from.stage = 'main';
+    }
+    // Preserve the admitted file's schema and read policy. The retained
+    // input is a real expanded Project file rather than a fixture driver.
+    const path = join(project, 'mock/data.json');
+    const data = JSON.parse(await readFile(path, 'utf8'));
+    const table = data.snowflake.usage_30d;
+    const count = caseName === 'export' ? table.rows.length : 24;
+    const seed = table.rows;
+    table.rows = Array.from({length: count}, (_, index) => ({
+      ...seed[index % seed.length],
+      account_id: index < seed.length ? seed[index].account_id
+        : 'account-' + '-'.repeat(512) + String(count - index).padStart(3, '0'),
+    }));
+    const file = 'file-currentness.json';
+    if (caseName === 'whole-set') {
+      const second = structuredClone(program.stages[0]);
+      second.id = 'capture_second';
+      second.inputs.records.connector = 'salesforce';
+      second.inputs.records.resource = 'Account';
+      second.steps[0].select = ['id'];
+      second.results.rows.fields = ['id'];
+      const main = program.stages[1];
+      main.inputs.accounts = {result: {stage: second.id, result: 'rows'}};
+      main.steps = [{from: 'records', join: {with: 'accounts', kind: 'inner',
+        on: [{left: 'account_id', right: 'id'}], max_output_rows: count,
+        select: {account_id: 'left.account_id'}}, as: 'matched'},
+      {...main.steps.at(-1), from: 'matched'}];
+      program.stages.splice(1, 0, second);
+    }
+    if (caseName !== 'export') {
+      const main = program.stages.find((stage: {id: string}) => stage.id === 'main');
+      for (const step of main.steps) {
+        if (step.from === 'records') step.from = 'ordered';
+      }
+      main.steps.unshift({from: 'records', sort: [{account_id: 'asc'}], as: 'ordered'});
+    }
+    const source = JSON.stringify(data);
+    await writeFile(path, source);
+    await writeFile(join(project, file), JSON.stringify(program), {mode: 0o600, flag: 'wx'});
+    const {report} = json(await run(['check', file, '--format', 'json', '--json'], project));
+    assert.equal(report.runnable.verdict, 'yes');
+    const database = new DatabaseSync(join(project, '.actql', 'state', 'client.sqlite3'), {readOnly: true});
+    const child = stoppedNative(binary, ['run', file, '--format', 'json', '--json'], project, {
+      ...environment, ACTQL_NATIVE_TIMINGS: '1',
+      ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS: caseName === 'export' ? 'file-export-race'
+        : caseName === 'acquisition' ? 'file-acquisition-race' : 'file-compute-race',
+    }, true);
+    const originalResults = () => database.prepare(
+      "SELECT namespace FROM actql_records WHERE namespace IN ('client_cancellable_save','publication_payload','public_index')",
+    ).all();
+    try {
+      const phase = {['whole-file']: 'ACTQL_NATIVE_WHOLE_FILE_COMPUTE', ['whole-set']: 'ACTQL_NATIVE_WHOLE_SET_COMPUTE',
+        export: 'ACTQL_NATIVE_FILE_EXPORT_BUILT', acquisition: 'ACTQL_NATIVE_FILE_ACQUISITION_PROGRESS'}[caseName];
+      const deadline = Date.now() + 30_000;
+      while (child.child.exitCode === null && child.child.signalCode === null &&
+          !child.stderrText().includes(phase + '\n') && Date.now() < deadline) await pause(2);
+      assert(child.stderrText().includes(phase + '\n'), child.stderrText() || 'Physical File Work did not reach ' + phase);
+      assert.equal(child.child.exitCode, null);
+      assert.deepEqual(originalResults(), []);
+      const runs = database.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").all();
+      assert.equal(runs.length, 1);
+      assert.equal(JSON.parse(Buffer.from(asBody(runs[0]!.body)).toString()).physical_start_claimed, true);
+      const indexes = database.prepare("SELECT body FROM actql_records WHERE namespace = 'client_run_id_index'").all();
+      assert.equal(indexes.length, 1);
+      const submission = 'original-submission.json', reference = 'original-run.json';
+      await writeFile(join(project, submission), asBody(indexes[0]!.body), {mode: 0o600, flag: 'wx'});
+      const command = (args: string[]) => run(['--mode', 'local', ...args], project);
+      const original = json(await command(['lookup-submission', '--submission-ref-file', submission])) as Lookup;
+      await writeFile(join(project, reference), JSON.stringify(original.ref), {mode: 0o600, flag: 'wx'});
+      const selector = ['--submission-ref-file', submission, '--ref-file', reference];
+      const requestedAt = performance.now();
+      const cancel = json(await command(['cancel', ...selector, '--expected-revision', original.controlRevision,
+        '--cancel-id', 'cancel-file-original', '--operation-attempt-id', 'cancel-file-original-attempt']));
+      assert.equal(cancel.action, 'accepted');
+      assert.deepEqual(cancel.ref, original.ref);
+      assert.equal(child.child.exitCode, null, 'Cancellation acceptance precedes the Work acknowledgement');
+      const acceptedAt = performance.now();
+      const ack = caseName === 'export' ? 'ACTQL_NATIVE_FILE_EXPORT_CLOSED' : 'ACTQL_NATIVE_FILE_STOP_ACK';
+      let acknowledgedAt: number | undefined;
+      child.child.stderr!.on('data', () => {
+        if (acknowledgedAt === undefined && child.stderrText().includes(ack + '\n')) {
+          acknowledgedAt = performance.now();
+        }
+      });
+      child.child.stdin!.end('\n');
+      const stopped = await Promise.race([child.completed, pause(30_000, undefined, {ref: false}).then(() => {
+        assert.fail('Physical File Work did not close: ' + child.stderrText());
+      })]);
+      assert.equal(stopped.signal, null, stopped.stderr);
+      assert.equal(stopped.code, 1, JSON.stringify({stdout: stopped.stdout, stderr: stopped.stderr}));
+      assert.equal(stopped.stdout, '');
+      assert.doesNotMatch(stopped.stderr, /CleanupPending|CleanupFailed/u);
+      if (caseName === 'acquisition') {
+        assert.match(stopped.stderr, /LocalOriginalSourceWorkUnavailable:original-operation/u);
+      } else if (caseName !== 'export') {
+        assert.match(stopped.stderr, /LocalOriginalSourceWorkUnavailable:(?:original-operation|compute-fenced)/u);
+      }
+      assert.equal(stopped.stderr.split('\n').filter(line => line === ack).length, 1, stopped.stderr);
+      assert(acknowledgedAt !== undefined, stopped.stderr);
+      const pending = json(await command(['status', ...selector, '--json']));
+      assert.equal(pending.cancellation_requested, true);
+      assert.deepEqual(originalResults(), [], 'The revoked execution did not enter the Save or publish a Result');
+      assert.deepEqual(await readFile(path, 'utf8'), source);
+      const report = {caseName, sourceRows: count, sourceBytes: Buffer.byteLength(source), stoppedAndReturned: true,
+        requestToAcknowledgedCloseMs: acknowledgedAt - requestedAt, acceptedToAcknowledgedCloseMs: acknowledgedAt - acceptedAt,
+        saved: false};
+      console.log('ACTQL_NATIVE_FILE_CURRENTNESS ' + JSON.stringify(report));
+      reports.push(report);
+    } finally {
+      database.close();
+      if (child.child.exitCode === null && child.child.signalCode === null) child.child.kill('SIGKILL');
+      await child.completed;
+    }
+  }
+  return reports;
+}

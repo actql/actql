@@ -55,3 +55,21 @@ extern "C" fn native_file_capacity_observation(
   limit : Int64,
   reserved : Int64,
 ) -> Unit = "actql_resource_capacity_observation"
+
+///|
+// Installed acceptance synchronization for the actual Work and bridge.
+// No condition or ACK from this recorder participates in the decision.
+extern "C" fn native_file_work_observe(stage : Int32) -> Unit = "actql_native_file_work_observe"
+
+///|
+extern "C" fn native_file_compute_observation_enabled() -> Bool = "actql_native_file_compute_observation_enabled"
+
+///|
+fn observe_whole_file_compute() -> Unit {
+  native_file_work_observe(1)
+}
+
+///|
+fn observe_whole_set_compute() -> Unit {
+  native_file_work_observe(2)
+}

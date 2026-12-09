@@ -1,55 +1,36 @@
 ///|
-/// Project configured Node history only after current authorization.
+/// Bind the shared operation to the configured Journal's physical read.
 #export_name("clientNodeLookupControlOperation")
 pub fn client_node_lookup_control_operation(
   operation_wire : String,
   current : () -> Bool,
-  select : (@identity.CanonicalValue) -> Result[
-    @publication.ControlOperationHistory,
-    String,
-  ],
+  read : NodeControlHistoryRead,
+  fund_metadata : (Int32) -> Unit,
+  fund_construction : (Int64) -> Unit,
+  max_definition_bytes : Int32,
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, String] {
-  guard current() else { return Err("RunObservationAccessDenied") }
-  let (bytes, nodes, depth) = @publication.local_debug_control_evidence_limits()
-  guard @publication.parse_interactive_run_control_shape(
-      "control_operation_ref", operation_wire, bytes, nodes, depth,
-    )
-    is Ok(reference) else {
-    return Err("InvalidClientHostControlOperationLookup")
-  }
-  let history = match select(reference) {
-    Ok(history) => history
-    Err(issue) => return Err(issue)
-  }
-  @publication.project_control_operation_lookup(
-    reference, history, max_wire_bytes, max_nodes, max_depth,
+  @publication.read_control_operation_history(
+    operation_wire,
+    current,
+    reference => {
+      read_configured_control_history(
+        reference, read, current, fund_metadata, fund_construction, max_definition_bytes,
+      )
+    },
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
   ).map_err(issue => {
     match issue {
-      @publication.ControlReadContract(Encoding) => "RunControlReadLimit"
-      @publication.ControlReadContract(InvalidField(_)) =>
-        if history is @publication.ControlOperationReceiptRetained(_) {
-          "ClientRunDebugEntryCorrupt"
-        } else {
-          "InvalidClientHostControlOperationLookup"
-        }
-      @publication.ControlReadContract(
-        UnknownContract
-        | InvalidLimits
-        | InvalidWire
-        | InvalidObject
-        | MissingField(_)
-        | UnknownField(_)
-        | IdentityAlreadyPresent
-        | IdentityMissing
-        | IdentityMismatch
-        | ConditionalField(_),
-      )
-      | @publication.RunStateVersionUnsupported
-      | @publication.LegacyProjectionMismatch(_) =>
+      @publication.ControlHistoryReadDenied => "RunObservationAccessDenied"
+      @publication.InvalidControlHistoryLookup =>
         "InvalidClientHostControlOperationLookup"
+      @publication.ControlHistoryReadLimit => "RunControlReadLimit"
+      @publication.CorruptControlHistoryReceipt => "ClientRunDebugEntryCorrupt"
+      @publication.ControlHistoryOriginalIssue(code) => code
     }
   })
 }
@@ -200,8 +181,7 @@ fn valid_control_history_row(row : NodeControlHistoryRow) -> Bool {
 /// Select the original from the configured journal's existing committed SQL
 /// read. A second, length-constrained read is allowed only after funding both
 /// bodies, and must match the original selection before either is admitted.
-#export_name("clientNodeReadConfiguredControlHistory")
-pub fn client_node_read_configured_control_history(
+fn read_configured_control_history(
   reference : @identity.CanonicalValue,
   read : NodeControlHistoryRead,
   current : () -> Bool,
