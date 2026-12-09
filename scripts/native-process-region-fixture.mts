@@ -4,7 +4,7 @@ import {execFileSync, type ExecFileSyncOptionsWithStringEncoding} from 'node:chi
 import {closeSync, ftruncateSync, mkdirSync, openSync} from 'node:fs';
 import {join} from 'node:path';
 
-const labels = ['prepared', 'capture-refusal', 'startup', 'process-channel-foreign',
+const labels = ['prepared', 'capture-refusal', 'process-channel-foreign',
   'process-channel-unstarted', 'process-channel-started', 'process-channel-pending',
   'process-channel-read-context'];
 
