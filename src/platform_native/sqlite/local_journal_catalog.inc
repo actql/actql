@@ -15,7 +15,7 @@ static const actql_local_catalog_profile actql_journal_catalog_profile = {
   actql_combined_catalog, ACTQL_LOCAL_SQLITE_COMBINED_CATALOG_COUNT,
   ACTQL_LOCAL_SQLITE_COMBINED_READ_CATALOG, ACTQL_SQLITE_STRINGIFY(ACTQL_LOCAL_SQLITE_COMBINED_APPLICATION_ID),
   "PRAGMA main.application_id=" ACTQL_SQLITE_STRINGIFY(ACTQL_LOCAL_SQLITE_COMBINED_APPLICATION_ID) ";"
-  ACTQL_LOCAL_SQLITE_SEED_PHYSICAL_OBJECT_USAGE
+  ACTQL_LOCAL_SQLITE_SEED_COMBINED
 };
 static const actql_local_catalog_profile actql_publication_catalog_profile = {
   actql_local_sqlite_publication_catalog, ACTQL_LOCAL_SQLITE_PUBLICATION_CATALOG_COUNT,

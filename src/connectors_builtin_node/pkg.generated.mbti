@@ -397,6 +397,10 @@ pub fn client_node_local_publication_store_matches_run(@run_publication_host.Cli
 
 pub fn client_node_lookup_control_operation(String, () -> Bool, NodeControlHistoryRead, (Int32) -> Unit, (Int64) -> Unit, Int32, Int32, Int32, Int32) -> Result[String, String]
 
+pub fn client_node_observation_request_id(String, String) -> String?
+
+pub fn client_node_observation_run_id(String, String, String) -> String?
+
 pub fn client_node_owner_observation_control() -> NodeOwnerObservationControl
 
 pub fn client_node_prepare_keyed_run_journal_activation(@run_publication_host.ClientKeyedNativeActivation, @run_publication_host.ClientCompiledRun, Int32) -> Result[NodeKeyedJournalWrite, @run_publication_host.ClientKeyedRequestIssue]

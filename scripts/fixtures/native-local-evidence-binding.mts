@@ -56,8 +56,8 @@ async function requireAdoptedBinding(path: string) {
   return body;
 }
 
-function connectNode(project: Project, configured: boolean) {
-  const observation = configured ? {observation: createHostObservationConnection({deliver() {}})} : {};
+function connectNode(project: Project, observed: boolean) {
+  const observation = observed ? {observation: createHostObservationConnection({deliver() {}})} : {};
   return connect({mode: 'local', owner: 'local', installation: {directory: project.stateDirectory, ...observation}});
 }
 
@@ -97,27 +97,22 @@ test('Native and Node refuse each other’s Local roots without replacing eviden
   const nativeKey = await snapshot(nativeFiles.key);
   const nativeBinding = await snapshot(nativeFiles.binding);
 
-  for (const [writer, configured, nodeRefusal, nativeRefusal] of [
-    ['canonical', false, 'LocalFileOriginalChanged', /: LocalRunInstallationRequired$/u],
-    ['configured', true, 'LegacyHostRootFormat', /: LocalCommandPreparationUnavailable:retained-installation:adoption$/u],
-  ] as const) {
+  for (const observed of [false, true]) {
     await assert.rejects(async () => {
-      const wrongOwner = await connectNode(native, configured);
+      const wrongOwner = await connectNode(native, observed);
       await wrongOwner.close();
-    }, {code: nodeRefusal});
+    }, {code: 'LocalFileOriginalChanged'});
     await requireUnchanged(nativeFiles.key, nativeKey);
     await requireUnchanged(nativeFiles.binding, nativeBinding);
     const foreignNode = evidenceFiles(native, 'checkpoints');
     await assert.rejects(lstat(foreignNode.key), {code: 'ENOENT'});
     await assert.rejects(lstat(foreignNode.binding), {code: 'ENOENT'});
 
-    const node = scaffoldProject(join(root, 'node-' + writer));
-    const owner = await connectNode(node, configured);
+    const node = scaffoldProject(join(root, observed ? 'node-observed' : 'node-ordinary'));
+    const owner = await connectNode(node, observed);
     try {
-      if (configured) {
-        const run = await owner.startSource(program, {format: 'json'});
-        assert.equal((await run.wait()).status, 'succeeded');
-      }
+      const run = await owner.startSource(program, {format: 'json'});
+      assert.equal((await run.wait()).status, 'succeeded');
     } finally {
       await owner.close();
     }
@@ -125,7 +120,7 @@ test('Native and Node refuse each other’s Local roots without replacing eviden
     await requireAdoptedBinding(nodeFiles.binding);
     const nodeKey = await snapshot(nodeFiles.key);
     const nodeBinding = await snapshot(nodeFiles.binding);
-    runNative(node, projectInitialAdoptionArguments(node), nativeRefusal);
+    runNative(node, projectInitialAdoptionArguments(node), /: LocalRunInstallationRequired$/u);
     await requireUnchanged(nodeFiles.key, nodeKey);
     await requireUnchanged(nodeFiles.binding, nodeBinding);
     const foreignNative = evidenceFiles(node, 'state');

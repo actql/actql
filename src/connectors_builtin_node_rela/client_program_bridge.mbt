@@ -1938,7 +1938,7 @@ type NodeInspectProjection
 extern "js" fn node_inspect_projection(
   limits : (Double, Double, Double) -> Bool,
   park_bytes : (Double, Double) -> Double,
-  park_wire : (String, String, String) -> String,
+  park_wire : (String, String, String) -> Result[String, String],
 ) -> NodeInspectProjection =
   #|(limits, parkBytes, parkWire) => ({
   #|  limitsValid: (bytes, nodes, depth) =>

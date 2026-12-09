@@ -197,12 +197,33 @@ export const localSqlitePhysicalObjectCatalog = {
   }
 } as const;
 
+export const localSqliteObservationFormat = {
+  "version": "actql-client-observation-custody/0.1",
+  "catalog": [
+    {
+      "kind": "table",
+      "name": "client_observation_format",
+      "table": "client_observation_format",
+      "ddl": "CREATE TABLE client_observation_format (\n        singleton INTEGER PRIMARY KEY CHECK (singleton = 1),\n        version TEXT NOT NULL\n      ) STRICT"
+    },
+    {
+      "kind": "table",
+      "name": "client_observation_runs",
+      "table": "client_observation_runs",
+      "ddl": "CREATE TABLE client_observation_runs (\n        namespace_id TEXT NOT NULL, authority_scope_cid TEXT NOT NULL,\n        run_definition_cid TEXT NOT NULL, caller_request_id TEXT NOT NULL,\n        scope TEXT NOT NULL, configuration_revision TEXT NOT NULL,\n        context_json TEXT, records INTEGER NOT NULL CHECK (records >= 0),\n        bytes INTEGER NOT NULL CHECK (bytes >= 0), owner_fact_key TEXT,\n        PRIMARY KEY (namespace_id, authority_scope_cid, run_definition_cid)\n      ) STRICT"
+    }
+  ],
+  "seed": "INSERT INTO client_observation_format VALUES (1, 'actql-client-observation-custody/0.1')",
+  "readRunRequest": "SELECT CASE WHEN length(CAST(json_extract(CAST(body AS TEXT),'$.request') AS BLOB)) <= 4096 THEN json_extract(CAST(body AS TEXT),'$.request') END AS request FROM main.actql_records INDEXED BY actql_client_run_definition_unique WHERE namespace = 'client_runs' AND json_extract(json_extract(CAST(body AS TEXT),'$.run_definition'),'$.run_definition_cid') = ?1 AND json_extract(json_extract(CAST(body AS TEXT),'$.run_definition'),'$.scope_id') = ?2",
+  "readRunDefinition": "SELECT CASE WHEN length(CAST(json_extract(CAST(body AS TEXT),'$.run_definition') AS BLOB)) <= 65536 THEN json_extract(CAST(body AS TEXT),'$.run_definition') END AS definition FROM main.actql_records INDEXED BY actql_client_run_definition_unique WHERE namespace = 'client_runs' AND json_extract(json_extract(CAST(body AS TEXT),'$.run_definition'),'$.run_definition_cid') = ?1 AND json_extract(json_extract(CAST(body AS TEXT),'$.run_definition'),'$.scope_id') = ?2"
+} as const;
+
 export const localSqliteCombinedFormat = {
   ...localSqliteFormat,
   applicationId: 1095846995,
-  catalog: [...localSqliteFormat.catalog, {"kind":"index","name":"actql_publication_read_evidence_scope","table":"actql_records","ddl":"CREATE INDEX actql_publication_read_evidence_scope ON actql_records((json_extract((CASE WHEN json_valid(CAST(body AS TEXT)) THEN CASE WHEN revision=0 AND typeof(revision)='integer' AND typeof(body)='blob' AND length(body)>0 AND length(body)<=65536 AND json_type(CAST(body AS TEXT))='object' AND json_type(CAST(body AS TEXT),'$.authorization_context')='text' AND json_type(CAST(body AS TEXT),'$.data_ceiling')='text' AND json_type(CAST(body AS TEXT),'$.egress_admission')='text' AND json_type(CAST(body AS TEXT),'$.request')='text' AND length(CAST(json_extract(CAST(body AS TEXT),'$.request') AS BLOB)) BETWEEN 1 AND 4096 AND json_remove(CAST(body AS TEXT),'$.authorization_context','$.data_ceiling','$.egress_admission','$.request')='{}' THEN json_extract(CAST(body AS TEXT),'$.request') ELSE json('invalid read evidence') END ELSE json('invalid read evidence') END), '$.logical_request_scope_cid')) COLLATE BINARY) WHERE namespace='client_local_read_evidence'"}, {"kind":"index","name":"actql_captured_content_pending","table":"actql_records","ddl":"CREATE INDEX actql_captured_content_pending ON actql_records(record_key) WHERE namespace = 'captured_content' AND revision = 0"}, ...Object.values(localSqlitePhysicalObjectCatalog)],
-  readCatalog: "SELECT type, CASE WHEN length(CAST(name AS BLOB)) <= 960 THEN name END, CASE WHEN length(CAST(tbl_name AS BLOB)) <= 960 THEN tbl_name END, CASE WHEN length(CAST(sql AS BLOB)) <= 960 THEN sql END FROM main.sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY name COLLATE BINARY LIMIT 15",
-  seedPhysicalObjectUsage: "INSERT INTO physical_object_usage VALUES(1,1,0,0,1)",
+  catalog: [...localSqliteFormat.catalog, {"kind":"index","name":"actql_publication_read_evidence_scope","table":"actql_records","ddl":"CREATE INDEX actql_publication_read_evidence_scope ON actql_records((json_extract((CASE WHEN json_valid(CAST(body AS TEXT)) THEN CASE WHEN revision=0 AND typeof(revision)='integer' AND typeof(body)='blob' AND length(body)>0 AND length(body)<=65536 AND json_type(CAST(body AS TEXT))='object' AND json_type(CAST(body AS TEXT),'$.authorization_context')='text' AND json_type(CAST(body AS TEXT),'$.data_ceiling')='text' AND json_type(CAST(body AS TEXT),'$.egress_admission')='text' AND json_type(CAST(body AS TEXT),'$.request')='text' AND length(CAST(json_extract(CAST(body AS TEXT),'$.request') AS BLOB)) BETWEEN 1 AND 4096 AND json_remove(CAST(body AS TEXT),'$.authorization_context','$.data_ceiling','$.egress_admission','$.request')='{}' THEN json_extract(CAST(body AS TEXT),'$.request') ELSE json('invalid read evidence') END ELSE json('invalid read evidence') END), '$.logical_request_scope_cid')) COLLATE BINARY) WHERE namespace='client_local_read_evidence'"}, {"kind":"index","name":"actql_captured_content_pending","table":"actql_records","ddl":"CREATE INDEX actql_captured_content_pending ON actql_records(record_key) WHERE namespace = 'captured_content' AND revision = 0"}, ...Object.values(localSqlitePhysicalObjectCatalog), ...localSqliteObservationFormat.catalog],
+  readCatalog: "SELECT type, CASE WHEN length(CAST(name AS BLOB)) <= 960 THEN name END, CASE WHEN length(CAST(tbl_name AS BLOB)) <= 960 THEN tbl_name END, CASE WHEN length(CAST(sql AS BLOB)) <= 960 THEN sql END FROM main.sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY name COLLATE BINARY LIMIT 17",
+  seed: "INSERT INTO physical_object_usage VALUES(1,1,0,0,1);INSERT INTO client_observation_format VALUES (1, 'actql-client-observation-custody/0.1')",
   physicalObjectRecovery: {"read":"PRAGMA user_version","sealed":0,"unsealed":1,"owner":"node-keyed-raw","nativeOpen":"preserve","seal":"PRAGMA user_version=0","begin":"PRAGMA user_version=1"},
   readPendingContent: "SELECT record_key, CASE WHEN length(body) <= ? THEN body END AS body FROM main.actql_records INDEXED BY actql_captured_content_pending WHERE namespace = 'captured_content' AND revision = 0 AND record_key >= ? ORDER BY record_key LIMIT 1",
   readEvidenceForScope: localSqlitePublicationFormat.readEvidenceForScope,
