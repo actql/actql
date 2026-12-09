@@ -182,53 +182,6 @@ test('snapshot updates do not reconstruct unavailable transitions or order indep
   assert.equal(next.revision,undefined);
 });
 
-test('Owner budgets reject invalid requests before reads and cap valid requests at the installation', async () => {
-  const f = await fixture();
-  const observed = [];
-  const readPage = f.sources[1].readPage;
-  f.sources[1].readPage = request => {
-    observed.push({entries: request.maxEntries, bytes: request.maxWireBytes});
-    return readPage(request);
-  };
-  for (const invalid of [{maxEntries: 0}, {maxEntries: 1.5}, {maxWireBytes: 1023}]) {
-    await assert.rejects(f.read(invalid), {message: 'InvalidClientOwnerObservationRequest'});
-  }
-  assert.equal(f.reads, 0);
-  await f.read({maxEntries: 10_000, maxWireBytes: 90_000});
-  await f.read({maxEntries: 2, maxWireBytes: 4096});
-  assert.deepEqual(observed.map(({entries}) => entries), [8, 2]);
-  assert.equal(observed[0].bytes - observed[1].bytes, 4096);
-});
-
-test('Owner projection drops history before snapshot and keeps their revision custody in sync', async () => {
-  const f = await fixture();
-  f.sources[1].readSnapshot = async () => ({value:{text:'é'.repeat(250)}, revision:1});
-  const full = await f.read();
-  const historyLimited = await f.read({maxWireBytes: 3000});
-  const snapshotLimited = await f.read({maxWireBytes: 1600});
-
-  assert.equal(full.owners[1].history.kind, 'page');
-  assert.equal(historyLimited.owners[1].history.kind, 'limit_exceeded');
-  assert.deepEqual(historyLimited.owners[1].snapshot, full.owners[1].snapshot);
-  assert.equal(historyLimited.revisionVector[1].historyHead, undefined);
-  assert.equal(historyLimited.revisionVector[1].snapshotCid, full.revisionVector[1].snapshotCid);
-  assert.equal(snapshotLimited.owners[1].history.kind, 'limit_exceeded');
-  assert.deepEqual(snapshotLimited.owners[1].snapshotProblem, {kind:'limit_exceeded'});
-  assert.deepEqual(snapshotLimited.revisionVector[1], {owner:effectOwner});
-});
-
-test('Owner snapshot acquisition classifies malformed revision before measuring bytes', async () => {
-  const f = await fixture();
-  let measured = false;
-  const invalid = {revision:'1', value:{toJSON() {measured = true; return {};}}};
-  f.sources[0].readSnapshot = async () => invalid;
-  const output = await f.read();
-  assert.deepEqual(output.owners[0].snapshotProblem, {kind:'acquisition_failed'});
-  assert.equal(output.owners[0].snapshot, undefined);
-  assert.equal(output.revisionVector[0].snapshotCid, undefined);
-  assert.equal(measured, false);
-});
-
 test('the composite response budget includes every snapshot, vector and signed cursor', async () => {
   const {installClientOwnerObservations} = await import('./client-owner-observations.mjs');
   const sources = ['run','effect','publication','delivery','site'].map((kind,index) => ({

@@ -1,10 +1,11 @@
 # Slack
 
-The Slack Connector reads channels, messages, users and files from a
-workspace, posts and edits messages, shares files and archives channels. It
-is how a Program tells people about what it found or did — a summary of
-high-risk accounts in a channel, a thread reply with a model's answer — and
-how it reads what people said.
+The installed Source reads channels, conversations, message history, and
+users. Features marked ○ are
+[planned](../reference/status.md#status-by-environment).
+
+A Program can read what people said in a workspace. ○ File reads, sharing,
+message writes, replies, reactions, and channel archival are planned.
 
 ## Sources
 
@@ -26,10 +27,10 @@ how it reads what people said.
   range; reading a whole workspace's history is not a Program-sized read.
 - `slack.users` — members: `id`, `name`, `real_name`, `display_name`,
   `email` (when the scope allows), `tz`, `is_bot`, `deleted`. Key `id`.
-- `slack.files` — files shared in the workspace: `resource`, `version` (the
+- ○ `slack.files` — files shared in the workspace: `resource`, `version` (the
   file id), `name`, `media_type`, `size`, `user`, `channels` (an array),
   `created`. Filter by channel or user.
-- `slack.contents` — a file's bytes as a `content_ref`: `resource`, `version`,
+- ○ `slack.contents` — a file's bytes as a `content_ref`: `resource`, `version`,
   `media_type`, `content`. Join it on `resource` and `version` from
   `slack.files`; the Connector downloads only the files the join names.
 
@@ -72,9 +73,9 @@ full keyed Content remain required capabilities.
 Messages are records once they exist, so editing and deleting them are
 record Effects keyed by `channel` and `ts`:
 
-- **update** — `EFFECT UPDATE slack.messages ID id SET (text = …)`
+- ○ **update** — `EFFECT UPDATE slack.messages ID id SET (text = …)`
   edits a message the app posted (`chat.update`).
-- **delete** — `EFFECT DELETE slack.messages ID id` deletes it
+- ○ **delete** — `EFFECT DELETE slack.messages ID id` deletes it
   (`chat.delete`).
 
 The key must identify exactly one message; `channel` + `ts` always does.
@@ -83,18 +84,18 @@ carries admin scopes.
 
 Content:
 
-- **store** — `EFFECT STORE slack.files SET (channel = …, name = …, content = content [, thread_ts = …])`
+- ○ **store** — `EFFECT STORE slack.files SET (channel = …, name = …, content = content [, thread_ts = …])`
   uploads the row's `content` (a `content_ref` from `SERIALIZE` or a
   `contents` source) and shares it in the channel.
 
 Operations — posting is an operation, not a record write, because it creates
 a message and notifies people:
 
-- **post** — `EFFECT COMMAND slack.post TARGET channel ID key INPUT (text = …)`.
-- **reply** — `EFFECT COMMAND slack.reply TARGET channel ID key INPUT (thread_ts = …, text = …)`
+- ○ **post** — `EFFECT COMMAND slack.post TARGET channel ID key INPUT (text = …)`.
+- ○ **reply** — `EFFECT COMMAND slack.reply TARGET channel ID key INPUT (thread_ts = …, text = …)`
   posts into a thread.
-- **react** — `EFFECT COMMAND slack.react TARGET channel ID key INPUT (ts = …, name = 'white_check_mark')`.
-- **archive_channel** — `EFFECT COMMAND slack.archive_channel TARGET channel ID key`.
+- ○ **react** — `EFFECT COMMAND slack.react TARGET channel ID key INPUT (ts = …, name = 'white_check_mark')`.
+- ○ **archive_channel** — `EFFECT COMMAND slack.archive_channel TARGET channel ID key`.
 
 `TARGET` is the channel the operation acts on and `ID` the row's key, which
 identifies each operation in the Preview and the status; it is never the
@@ -131,6 +132,8 @@ directly.
 | `GROUP BY`, `JOIN` | Never; they run on the Host. |
 
 ## Preview and reconciliation
+
+○ This section describes the planned write lifecycle.
 
 **Preview.** Updates and deletes are `full_diff`: the Connector reads the
 message by `channel` and `ts`, records its current text and `edited`
@@ -182,7 +185,7 @@ FROM slack.messages
 |> ORDER BY messages DESC;
 ```
 
-Post one summary message about high-risk accounts:
+○ Post one summary message about high-risk accounts:
 
 ```sql
 SELECT a.name, risk.value.reason AS reason
@@ -197,7 +200,7 @@ JOIN snowflake.usage_30d AS u ON a.id = u.account_id
      INPUT (text = CONCAT('High churn risk today:\n', body));
 ```
 
-Answer unanswered questions in a support channel with a model's reply, in
+○ Answer unanswered questions in a support channel with a model's reply, in
 the thread:
 
 ```sql

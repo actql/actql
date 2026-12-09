@@ -1,5 +1,5 @@
 ///|
-/// Original mock answer DATA inside the existing Model owner. These limits
+/// Original typed answers for the Mock connector. These limits
 /// bound document/typing work, not an installation, grant or physical funds.
 pub(all) struct ModelMockAnswerLimits {
   document : @environment.Limits
@@ -250,7 +250,8 @@ pub fn read_model_mock_answer_document(
 }
 
 ///|
-fn ModelMockAnswers::require_original(
+/// Require the same live answer document and the same checked Task declaration.
+pub fn ModelMockAnswers::require_original(
   self : Self,
   task : @environment.PublicModelTaskDeclaration,
 ) -> Result[Unit, ModelMockAnswerIssue] {
@@ -316,4 +317,27 @@ pub fn retire_model_mock_answers(
       Ok(())
     }
   }
+}
+
+///|
+/// Select DATA after the caller admits the original request and key.
+/// An object property names exactly one Text component. Default is explicit
+/// and applies equally to valid non-Text and composite keys without conversion.
+pub fn select_mock_answer(
+  answers : ModelMockAnswers,
+  declaration : @environment.PublicModelTaskDeclaration,
+  key : Array[@admitted.CheckedValue],
+) -> Result[@admitted.CheckedValue?, ModelMockAnswerIssue] {
+  match answers.require_original(declaration) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  if key.length() == 1 && key[0].value is @admitted.Text(label) {
+    for (name, value) in answers.entries {
+      if label == name {
+        return Ok(Some(value))
+      }
+    }
+  }
+  Ok(answers.fallback)
 }

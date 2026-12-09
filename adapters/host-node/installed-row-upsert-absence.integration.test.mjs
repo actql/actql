@@ -35,7 +35,8 @@ async function fixture(t, {kind = 'upsert', observation = 'absent', targetSubsti
   const parent = new URL('../../_build/generic-row-upsert-fixtures/', import.meta.url);
   await mkdir(parent, {recursive: true});
   const root = await mkdtemp(join(parent.pathname, 'capture-'));
-  const closes = [], state = {observation, grants: [], observations: 0, sends: 0, version: cid('original version')};
+  const closes = [], state = {observation, grants: [], readDecisions: [], observations: 0,
+    sends: 0, version: cid('original version')};
   const creating = kind === 'create';
   const checkedRows = [];
   let site;
@@ -89,14 +90,19 @@ async function fixture(t, {kind = 'upsert', observation = 'absent', targetSubsti
     resolveSecret: async () => assert.fail('This capture test performs no Provider I/O')});
   const requestCid = request => cid(request);
   const countedSite = Object.freeze({...site, issueReadGrant(facts) {
-    state.grants.push(facts.maxUses);
+    state.grants.push({maxUses: facts.maxUses, decision: facts.decision});
     return site.issueReadGrant(facts);
+  }});
+  const countedAuthorization = Object.freeze({...authorization, async authorize(phase, scope, options) {
+    const decision = await authorization.authorize(phase, scope, options);
+    if (phase === 'acquisition' && scope.operation === 'read') state.readDecisions.push(decision);
+    return decision;
   }});
   const effect = await createInstalledRowEffect({moon, environmentWire,
     mappings: [{resource: 'records', mappingRef: mapping.mapping_ref,
       mappingCid: mapping.mapping_contract_cid, body: canonicalJson(mapping)}],
     connectorId: 'archive', connectorRegistration: 'fixture', connectorRevision: 'fixture-1',
-    connection: 'fixture:archive', site: countedSite, authorization, runtimeBundleCid,
+    connection: 'fixture:archive', site: countedSite, authorization: countedAuthorization, runtimeBundleCid,
     bindingCid: cid('original fixture installation'), ledgerRoot: join(root, 'effect-ledger'),
     driver: {
       kinds: Object.freeze([kind]),
@@ -163,22 +169,31 @@ test('installed Node Host captures two CREATE rows under one grant for the decla
   const result = await f.host.run(program(f.mapping, {kind: 'create', rows}), 'create-check-two-rows');
   assert.equal(result.started.kind, 'started');
   assert.equal(result.started.value.status, 'captured');
-  assert.deepEqual(f.state.grants, [2]);
+  assert.deepEqual(f.state.grants.map(grant => grant.maxUses), [2]);
   assert.equal(f.checkedRows.length, 2);
   assert.strictEqual(f.checkedRows[0].grant, f.checkedRows[1].grant);
   assert.notEqual(f.checkedRows[0].useId, f.checkedRows[1].useId);
   assert.equal(f.state.sends, 0);
 });
 
-test('Node target observation issues one bounded grant per member for capture and refresh', async t => {
+test('Node target observation makes one decision per member with one-use grants for capture and refresh', async t => {
   for (const count of [2, 7]) {
     const f = await fixture(t);
     const rows = Array.from({length: count}, (_, index) => ({id: `record-${index}`, value: `value-${index}`}));
     await f.host.run(program(f.mapping, {rows}), `target-grants-${count}`);
     const stage = f.host.outcomes[0].stage;
+    assert.equal(f.state.readDecisions.length, 1);
+    assert.equal(f.state.grants.length, count);
     await stage.apply.refreshPreflight({preflight: stage.apply.preflight});
-    t.diagnostic(JSON.stringify({rows: count, grants: f.state.grants, observations: f.state.observations}));
-    assert.deepEqual(f.state.grants, [count, count]);
+    const grants = f.state.grants.map(grant => grant.maxUses);
+    t.diagnostic(JSON.stringify({rows: count, decisions: f.state.readDecisions.length,
+      grants, observations: f.state.observations}));
+    assert.equal(f.state.readDecisions.length, 2);
+    assert.notEqual(f.state.readDecisions[0], f.state.readDecisions[1]);
+    assert.deepEqual(grants, Array(2 * count).fill(1));
+    for (const [index, grant] of f.state.grants.entries()) {
+      assert.equal(grant.decision, f.state.readDecisions[index < count ? 0 : 1]);
+    }
     assert.equal(f.state.observations, 2 * count);
     assert.equal(f.state.sends, 0);
   }

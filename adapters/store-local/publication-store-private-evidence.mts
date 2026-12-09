@@ -192,7 +192,6 @@ type PrivatePublicationEvidencePorts = Readonly<{
   retainMaterialOperation(operation: Promise<unknown>): void;
   createPreparedObjectWriter(maxBytes: number): PreparedPrivateWriter;
   exactUtf8WireMatches(bytes: Uint8Array, wire: string): boolean;
-  readSemanticBytes(cid: unknown): Promise<Uint8Array>;
 }>;
 
 export function createPrivatePublicationEvidence(
@@ -200,7 +199,7 @@ export function createPrivatePublicationEvidence(
   localContinuationEvidenceNames: readonly string[],
   {active, cidHex, readPhysicalHolding, readPhysicalHoldingDeletion, consumeSelectedPhysicalHolding,
     retainPhysicalHoldingReader, confirmPhysicalHoldingDirectory, materialRetentionCurrent, retainMaterialOperation,
-    createPreparedObjectWriter, exactUtf8WireMatches, readSemanticBytes}: PrivatePublicationEvidencePorts,
+    createPreparedObjectWriter, exactUtf8WireMatches}: PrivatePublicationEvidencePorts,
 ) {
   // Private evidence uses the prepared-object and physical-holding custody
   // already used by Transfer. A semantic alias before a durable owner would
@@ -647,7 +646,9 @@ export function createPrivatePublicationEvidence(
   // Availability of exact common-owner-admitted originals, not policy
   // selection or permission. Keep this check separate from raw-cell commit:
   // semantic adoption and physical persistence are different observations.
-  const confirmModelRawCaptureOriginals = async (originals: unknown, storeAuthorityCid: unknown) => {
+  const confirmModelRawCaptureOriginals = async (
+    readSemanticBytes: (cid: string) => Promise<Uint8Array>, originals: unknown, storeAuthorityCid: unknown,
+  ) => {
     active();
     const kinds = ['retention_contract', 'metadata_retention_policy',
       'clock_contract', 'data_policy'];

@@ -1,8 +1,11 @@
 # DuckDB
 
-The DuckDB Connector reads and writes tables in a DuckDB database file and
-copies content to files next to it. As a Connector it is the quickest way to
-run Programs over local data: point a connection at a file and query it. The
+The installed Node Source reads declared DuckDB tables and views. Features
+marked ○ are
+[planned](../reference/status.md#status-by-environment).
+
+○ DuckDB table writes and copying content to files are planned. Point a
+DuckDB connection at a database file to query its declared relations. The
 same DuckDB, bundled in the standard `@actql/node`, `actql` and CLI packages,
 is also an engine the Host can use for work no single source can do — a join across
 Salesforce and Snowflake, say — and `explain` shows it in the Engine column,
@@ -52,11 +55,11 @@ item otherwise, never silently truncates.
 
 Record Effects write by key:
 
-- **insert** — `EFFECT INSERT duckdb.customer_sentiment (col, …)`.
-- **update** — `EFFECT UPDATE duckdb.customer_sentiment ID customer_id SET (…)`.
-- **upsert** — `EFFECT UPSERT duckdb.customer_sentiment ID customer_id SET (…)`,
+- ○ **insert** — `EFFECT INSERT duckdb.customer_sentiment (col, …)`.
+- ○ **update** — `EFFECT UPDATE duckdb.customer_sentiment ID customer_id SET (…)`.
+- ○ **upsert** — `EFFECT UPSERT duckdb.customer_sentiment ID customer_id SET (…)`,
   applied as `INSERT … ON CONFLICT DO UPDATE`.
-- **delete** — `EFFECT DELETE duckdb.customer_sentiment ID customer_id`.
+- ○ **delete** — `EFFECT DELETE duckdb.customer_sentiment ID customer_id`.
 
 The key named by `ID` must identify exactly one row. A declared `PRIMARY KEY`
 or `UNIQUE` constraint guarantees that; for a key the connection declares
@@ -67,9 +70,9 @@ source rows carry two different values for the same key is refused at
 
 Tables and content:
 
-- **create table** — `|> CREATE [OR REPLACE] TABLE duckdb.active_usage`
+- ○ **create table** — `|> CREATE [OR REPLACE] TABLE duckdb.active_usage`
   writes the rows as a whole table in the database file.
-- **store** — `EFFECT STORE duckdb.files SET (path = 'exports/' || name, content = content)`
+- ○ **store** — `EFFECT STORE duckdb.files SET (path = 'exports/' || name, content = content)`
   copies the row's `content` (from `SERIALIZE` or a `contents` source) to a
   file under the connection's `root`, through DuckDB's `COPY`. The path is
   resolved under `root`; a Program cannot name a path outside it.
@@ -111,6 +114,8 @@ for you; the Program is the same.
 `DuckDB`; the two lines differ in the Site, not the Engine.
 
 ## Preview and reconciliation
+
+○ This section describes the planned write lifecycle.
 
 **Preview.** Updates, upserts and deletes are previewed as `full_diff`: the
 Connector reads the target rows by key inside a transaction, records the
@@ -158,7 +163,7 @@ FROM duckdb.orders
 |> LIMIT 20;
 ```
 
-Keep a local table of model judgements current:
+○ Keep a local table of model judgements current:
 
 ```sql
 SELECT c.id AS customer_id, c.notes
@@ -169,7 +174,7 @@ FROM duckdb.customers AS c
 |> EFFECT UPSERT duckdb.customer_sentiment ID customer_id SET (sentiment = sentiment);
 ```
 
-Export the result as a CSV file next to the database:
+○ Export the result as a CSV file next to the database:
 
 ```sql
 FROM duckdb.customer_sentiment

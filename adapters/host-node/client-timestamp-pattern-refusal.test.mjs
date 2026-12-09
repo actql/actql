@@ -5,6 +5,9 @@ import {checkedRequestProgramPreparation, requestProgramPreparationProblemCode,
   requestProgramPreparationRefusalCode} from './client-program-preparation.mjs';
 import {installNodeClientSubmission} from './client-submission.mjs';
 
+const common = await import(process.env.ACTQL_TEST_COMMON_RUNTIME ?? new URL(
+  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url));
+
 const problemCode = 'ClientProgramTimestampPatternInvalid';
 // An explicit audience-bound report port isolates disclosure from the original
 // typed cause. The actual Request/parser test owns that cause qualification.
@@ -64,6 +67,7 @@ function serviceFixture({phase = 'not_accepted', available = true, changeAudienc
     },
     checkSubmissionInput() {checks++; return available ? invalid : undefined;},
     moon: {
+      ...common,
       clientSubmittedIntent(actual) {assert.deepEqual(JSON.parse(actual), source); return input;},
       clientSubmittedIntentCid(actual) {assert.strictEqual(actual, input); return intentCid;},
       clientSubmittedIntentWire(actual) {assert.strictEqual(actual, input); return wire;},

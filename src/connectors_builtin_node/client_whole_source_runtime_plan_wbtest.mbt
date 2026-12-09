@@ -47,6 +47,7 @@ test "Node Whole Source Plan uses finite runtime admission for set output expres
     prepared,
     original,
     contracts,
+    "duckdb",
     @client_local_host.installed_row_input_policy(
       10000, 10000000, 110101, 2, 10000,
     ),

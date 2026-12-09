@@ -2,37 +2,32 @@
 
 A Connector connects ActQL to one external system. In a Program you only see
 names such as `salesforce.accounts`; authentication, paging, rate limits and
-the shape of each API stay inside the Connector. This page lists the
-Connectors that ship with ActQL, shows how a Connector is configured, and
-explains what every Connector page has in common.
-
-Every Connector reads **and** writes, and all seventeen use the same model:
-typed sources that `check` validates, Effects and operations that are
-previewed and approved, and outcomes that are recorded and reconciled the
-same way whether the target is a warehouse table, a CRM record, a Slack
-channel or a bucket.
+the shape of each API stay inside the Connector. This page lists Connector
+capabilities and explains how to configure a connection. The
+[○ Planned](../reference/status.md#status-by-environment) mark identifies
+capabilities that still need an installed implementation.
 
 ## The Connectors
 
 | Group | Connector | Reads | Record Effects | Tables and content | Operations |
 | --- | --- | --- | --- | --- | --- |
-| Databases & warehouses | [Snowflake](snowflake.md) | tables, views, staged files | insert, update, upsert, delete | create table, store to a stage | call, execute task |
-| Databases & warehouses | [BigQuery](bigquery.md) | tables, views | insert, update, upsert, delete | create table, load from GCS | call, run a query job |
-| Databases & warehouses | [DuckDB](duckdb.md) | tables, views | insert, update, upsert, delete | create table, copy to a file | — |
-| SaaS | [Salesforce](salesforce.md) | objects, files | insert, update, upsert, delete | store a file | convert lead, send email |
-| SaaS | [HubSpot](hubspot.md) | objects, associations, engagements | insert, update, upsert, delete | — | associate, enroll in a workflow |
-| SaaS | [Notion](notion.md) | databases, pages, page content | insert, update, upsert, archive | store a file block | append blocks |
-| SaaS | [kintone](kintone.md) | apps, subtables, attachments | insert, update, upsert, delete | store an attachment | update status |
-| SaaS | [Slack](slack.md) | channels, messages, users, files | update, delete messages | share a file | post, reply, react, archive channel |
-| SaaS | [GitHub](github.md) | issues, pull requests, comments, repository files | insert, update, delete | commit a file | merge, close, request review, add labels |
-| SaaS | [Tableau](tableau.md) | workbooks, data sources, views, view data, flows | update, delete | publish a data source | refresh, run flow |
-| Google | [Google Sheets](sheets.md) | declared ranges | insert, update, upsert, delete rows by a declared key | replace a range, new sheet | clear range |
-| Google | [Google Drive](drive.md) | files, folders, contents, comments | update, delete (trash) | upload | copy, share, purge |
-| Google | [Gmail](gmail.md) | messages, threads, labels, drafts, attachments | update labels, trash, create drafts | attach to a draft | send, reply, forward, purge |
-| Google | [Google Calendar](calendar.md) | calendars, events, free/busy | insert, update, upsert, delete | — | respond, move |
-| Storage & files | [Google Cloud Storage](gcs.md) | objects, contents | update metadata, delete | upload | copy, compose |
-| Storage & files | [Amazon S3](s3.md) | objects, contents | update metadata, delete | upload | copy, restore |
-| Storage & files | [Local files](local-files.md) | declared tables, files, contents | delete | create table, store, write a file | move |
+| Databases & warehouses | [Snowflake](snowflake.md) | tables, views, ○ staged files | ○ insert, update, upsert, delete | ○ create table, store to a stage | ○ call, execute task |
+| Databases & warehouses | [BigQuery](bigquery.md) | tables, views | ○ insert, update, upsert, delete | ○ create table, load from GCS | ○ call, run a query job |
+| Databases & warehouses | [DuckDB](duckdb.md) | declared tables and views | ○ insert, update, upsert, delete | ○ create table, copy to a file | — |
+| SaaS | [Salesforce](salesforce.md) | objects, ○ files | Result-backed create, update, upsert, ○ direct insert and delete | ○ store a file | ○ convert lead, send email |
+| SaaS | [HubSpot](hubspot.md) | declared objects, ○ associations and engagements | mapped update, ○ insert, upsert, delete | — | ○ associate, enroll in a workflow |
+| SaaS | [Notion](notion.md) | users, ○ databases, pages, page content | ○ insert, update, upsert, archive | ○ store a file block | ○ append blocks |
+| SaaS | [kintone](kintone.md) | app records and subtable fields, ○ attachments and contents | mapped update, keyed upsert, revision-guarded delete, ○ standalone insert | ○ store an attachment | ○ update status |
+| SaaS | [Slack](slack.md) | channels, conversations, message history, users, ○ files and contents | ○ update, delete messages | ○ share a file | ○ post, reply, react, archive channel |
+| SaaS | [GitHub](github.md) | issues, pull requests, issue comments, ○ repositories, commits, repository files | create an issue comment, ○ create issues or pull requests, update, delete | ○ commit a file | ○ merge, close, request review, add labels |
+| SaaS | [Tableau](tableau.md) | ○ workbooks, data sources, views, view data, flows | ○ update, delete | ○ publish a data source | ○ refresh, run flow |
+| Google | [Google Sheets](sheets.md) | declared ranges, ○ list tabs | append, ○ keyed update, upsert, delete | configured range update, ○ generic STORE and new sheet | configured clear range |
+| Google | [Google Drive](drive.md) | ○ files, folders, contents, comments | ○ update, delete (trash) | ○ upload | ○ copy, share, purge |
+| Google | [Gmail](gmail.md) | threads, labels, ○ messages, drafts, attachments and contents | ○ update labels, trash, create drafts | ○ attach to a draft | ○ send, reply, forward, purge |
+| Google | [Google Calendar](calendar.md) | calendars, ○ events and free/busy | ○ insert, update, upsert, delete | — | ○ respond, move |
+| Storage & files | [Google Cloud Storage](gcs.md) | objects, listings, versioned contents | ○ update metadata, delete | ○ upload | ○ copy, compose |
+| Storage & files | [Amazon S3](s3.md) | ○ objects, contents | ○ update metadata, delete | ○ upload | ○ copy, restore |
+| Storage & files | [Local files](local-files.md) | declared CSV, file listing and contents, ○ additional table formats and type inference | ○ delete | scoped long-form file STORE, ○ create table and general STORE | ○ move |
 
 ## Three things with similar names
 
@@ -66,8 +61,9 @@ key:
      ID id SET (Churn_Risk__c = risk.value.level)
 ```
 
-Operations — sending, posting, refreshing, starting a job — are Effects too,
-declared with `EFFECT COMMAND` and the operation's name:
+Operations such as sending, posting, and starting a job are Effects. They
+use `EFFECT COMMAND` and the operation name. ○ The Slack example below is
+planned.
 
 ```sql
 FROM notifications
@@ -77,18 +73,17 @@ FROM notifications
      INPUT (text = message);
 ```
 
-`slack.post` resolves to one versioned Command contract the Connector
-publishes: its input fields and types, the resource it acts on, the permission
-it needs, what its Preview shows and how its outcome is confirmed. Gmail's
-`send`, Tableau's `refresh`, Slack's `post` and a Drive upload all go through
-this one model, so every Effect — record write or operation — is previewed,
-decided and recorded the same way. See [Effects and approvals](../guides/effects-and-approvals.md).
+In the planned example, `slack.post` resolves to one versioned Command
+contract: its input fields and types, the resource it acts on, the permission
+it needs, what its Preview shows and how its outcome is confirmed. ○ The planned Gmail `send`, Tableau `refresh`, Slack `post`, and Drive
+upload follow this design for preview, approval, and recording. See [Effects and approvals](../guides/effects-and-approvals.md).
 
 ## Files and content
 
-Four Connectors deal in files — Google Drive, Google Cloud Storage, Amazon S3
-and Local files — and Snowflake, Salesforce, Notion, kintone, Slack, GitHub
-and Gmail expose file content as well. They all follow one set of rules:
+Google Cloud Storage and Local files expose file content. File content for
+○ Google Drive, Amazon S3, Snowflake, Salesforce, Notion, kintone, Slack,
+GitHub, and Gmail is planned. The same authoring model applies to these
+connectors.
 
 | Step | Role |
 | --- | --- |
@@ -151,9 +146,11 @@ says what the account needs. Which Connectors run today is on
 
 ## What `catalog show` tells you
 
-`actql catalog show salesforce` prints everything a Program can rely on for a
-connection, from the Catalog the Host has stored (`catalog refresh` asks the
-system again):
+`actql catalog show salesforce` describes a configured connection using the
+Catalog the Host has stored. `catalog refresh` asks the system again.
+
+○ This illustrative output includes planned delete, file STORE, and
+command capabilities.
 
 ```text
 Connection  salesforce  (Salesforce, catalog revision 2026-10-14T09:12Z)

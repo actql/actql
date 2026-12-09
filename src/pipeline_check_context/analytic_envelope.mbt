@@ -12,7 +12,7 @@ pub struct AnalyticEnvelopeCheck {
   output_wire_bytes : @policy.Ceiling
   partition_wire_bytes : @policy.Ceiling
   frame_memberships : @policy.Ceiling
-  output_rows : @policy.Ceiling
+  output_rows : @policy.Ceiling?
 }
 
 ///|
@@ -49,8 +49,8 @@ pub fn analytic_envelope_frame_memberships(
 }
 
 ///|
-pub fn analytic_envelope_output_rows(check : AnalyticEnvelopeCheck) -> Int64 {
-  @policy.ceiling_value(check.output_rows)
+pub fn analytic_envelope_output_rows(check : AnalyticEnvelopeCheck) -> Int64? {
+  check.output_rows.map(@policy.ceiling_value)
 }
 
 ///|
@@ -86,8 +86,7 @@ fn analytic_envelope_check(
     @policy.ceiling(policy, "max_analytic_partition_wire_bytes")
     is Some(partition_wire_bytes) &&
     @policy.ceiling(policy, "max_analytic_frame_memberships")
-    is Some(frame_memberships) &&
-    @policy.ceiling(policy, "max_relation_output_rows") is Some(output_rows) else {
+    is Some(frame_memberships) else {
     return Ok(None)
   }
   Ok(
@@ -103,7 +102,7 @@ fn analytic_envelope_check(
         output_wire_bytes,
         partition_wire_bytes,
         frame_memberships,
-        output_rows,
+        output_rows: @policy.ceiling(policy, "max_relation_output_rows"),
       }),
     ),
   )

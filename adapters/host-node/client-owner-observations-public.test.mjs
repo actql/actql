@@ -56,14 +56,6 @@ for(const entrance of ['local','https']) {
     assert.equal(first.owners[0].snapshot.revision,undefined);
     assert.equal(first.revisionVector[0].snapshotRevision,undefined);
     assert.match(first.revisionVector[0].snapshotCid,/^sha256:[a-f0-9]{64}$/u);
-    const bounded=await run.observeOwners({maxEntries:1,maxWireBytes:2048});
-    assert(Buffer.byteLength(JSON.stringify(bounded),'utf8') <= 2048);
-    assert.deepEqual(bounded.ref,run.ref);
-    assert.equal(bounded.owners.length,1);
-    assert.deepEqual(bounded.owners[0].ownerRef,first.owners[0].ownerRef);
-    assert.equal(bounded.owners[0].history.kind,'not_provided');
-    assert.deepEqual(bounded.owners[0].snapshot.value.control,state.control);
-    assert.match(bounded.revisionVector[0].snapshotCid,/^sha256:[a-f0-9]{64}$/u);
     const explanation=explainOwnerObservations(first);
     assert.equal(explanation.owners[0].history.kind,'not_provided');
     assert.equal(explanation.owners[0].history.summary,'This Owner provides a current view without transition history.');

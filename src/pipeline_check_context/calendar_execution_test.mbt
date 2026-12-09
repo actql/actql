@@ -41,11 +41,14 @@ test "Calendar execution retains selected artifacts and exact producer occurrenc
       assert_eq(check.selection.producer_visit, site.producer_visit)
       assert_eq(check.selection.step, site.step)
       assert_eq(
-        @policy.ceiling_field(check.ceiling),
+        @policy.ceiling_field(check.ceiling.unwrap()),
         "max_relation_output_rows",
       )
       assert_true(
-        physical_equal(@policy.ceiling_policy(check.ceiling), check.policy),
+        physical_equal(
+          @policy.ceiling_policy(check.ceiling.unwrap()),
+          check.policy,
+        ),
       )
       if bound && site.step == 0 {
         let range = check.range.unwrap()

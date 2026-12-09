@@ -74,7 +74,7 @@ test "current Graph matches preserve original Source policy and typed selector p
         if check.rule == EnforceMatchResources {
           resources += 1
           assert_eq(@context.graph_match_resource_count(check), 3)
-          assert_eq(@policy.ceiling_value(check.output_rows), 1000L)
+          assert_eq(@policy.ceiling_value(check.output_rows.unwrap()), 1000L)
         }
       }
     }

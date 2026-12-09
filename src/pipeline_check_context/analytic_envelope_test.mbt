@@ -145,7 +145,7 @@ test "analytic envelope binds distinct policy scopes through imported producer v
       )
       assert_eq(
         @pipeline_check_context.analytic_envelope_output_rows(check),
-        1L,
+        Some(1L),
       )
       for
         (ceiling, name, value) in [
@@ -153,7 +153,7 @@ test "analytic envelope binds distinct policy scopes through imported producer v
           (check.input_wire_bytes, "max_analytic_input_wire_bytes", 3L),
           (check.output_wire_bytes, "max_analytic_output_wire_bytes", 4L),
           (check.partition_wire_bytes, "max_analytic_partition_wire_bytes", 5L),
-          (check.output_rows, "max_relation_output_rows", 1L),
+          (check.output_rows.unwrap(), "max_relation_output_rows", 1L),
         ] {
         assert_eq(@policy.ceiling_field(ceiling), name)
         assert_eq(@policy.ceiling_value(ceiling), value)

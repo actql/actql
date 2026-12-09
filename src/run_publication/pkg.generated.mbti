@@ -1158,6 +1158,8 @@ pub fn prepare_recorded_run_publication(RunPublicationAdmission, PublicationCont
 
 pub fn prepare_recovered_captured_effect_run(PublicationContract, Int32, Int32, Int32, (Int32) -> Bool) -> Result[PreparedCapturedEffectRun, CapturedEffectDependencyIssue]
 
+pub fn prepare_result_arrow_delivery(String, Array[String], Int32, Int32, Int32, Int32) -> Result[ResultArrowDelivery, DeliverySerializationIssue]
+
 pub fn prepare_result_definition(String, String) -> Result[ResultDefinition, ResultDefinitionIssue]
 
 pub fn prepare_result_delivery_serializer(String, String, Array[String], Int32, Int32, Int32) -> Result[ResultDeliverySerializer, DeliverySerializationIssue]
@@ -1215,6 +1217,8 @@ pub fn project_effect_preview_changes(EffectPreviewIdentity, String, (Int32, Int
 pub fn project_effect_review_projection(EffectPreviewIdentity, String, String, Array[String], String, Int32, Int32, Int32, preview_limits? : (Int32, Int32, Int32)?, before_emission? : ((@encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[RunEvidenceValue, EffectReviewProjectionIssue]
 
 pub fn project_interactive_legacy_state(String, Int32, Int32, Int32) -> Result[String, RunControlReadIssue]
+
+pub fn[Reply] project_local_debug_resume_reply(String, Double, LocalDebugResumeCompletion, () -> Unit, () -> Reply?, (String) -> Reply, Int32, Int32, Int32) -> Result[Reply, LocalDebugResumeReplyIssue]
 
 pub fn project_public_index_read(PublicationContract) -> Result[PublicIndexRead, DeliveryIssuanceIssue]
 
@@ -2602,6 +2606,21 @@ pub(all) struct InteractiveRelationSampleLimits {
 
 type InteractiveRelationSampleSelection
 
+pub(all) enum LocalDebugResumeCompletion {
+  ResumeAccepted(String, Double)
+  ResumeAcceptanceUnknown
+  ResumeExpired
+  ResumeDenied
+  InvalidResumeAcceptance
+}
+
+pub(all) enum LocalDebugResumeReplyIssue {
+  InvalidLocalDebugResumeReply
+  LocalDebugResumeExpired
+  LocalDebugResumeDenied
+  LocalDebugResumeReplyLimit
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum LocalSDKReadSelectionIssue {
   InvalidBinding
@@ -3059,6 +3078,11 @@ pub(all) enum ResultAccessProgressIssue {
   ResultAccessInvalidState
 }
 
+type ResultArrowDelivery
+pub fn ResultArrowDelivery::batch(Self, ArrayView[String]) -> Result[(Bytes, Int32), DeliverySerializationIssue]
+pub fn ResultArrowDelivery::finish(Self) -> Result[Bytes, DeliverySerializationIssue]
+pub fn ResultArrowDelivery::prefix(Self) -> Bytes
+
 #derive(Eq, @debug.Debug)
 pub(all) enum ResultArtifactEvidenceIssue {
   ArtifactWrongContract
@@ -3180,6 +3204,7 @@ pub(all) struct ResultDeliveryRowWorkspace {
 }
 
 type ResultDeliveryRows
+pub fn[E] ResultDeliveryRows::drive_result_delivery_batches(Self, (ArrayView[String]) -> Result[(Bytes, Int32), E], () -> Result[Bytes, E], E) -> Result[ResultDeliveryRowOutput, E]
 pub fn[E] ResultDeliveryRows::drive_result_delivery_rows(Self, (String) -> Result[Bytes, E], () -> Result[Bytes, E]) -> Result[ResultDeliveryRowOutput, E]
 pub fn ResultDeliveryRows::end_input(Self) -> Unit
 pub fn ResultDeliveryRows::finished(Self) -> Bool

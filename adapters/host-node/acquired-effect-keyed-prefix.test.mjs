@@ -392,7 +392,7 @@ function sameHostContinuation({failure, lostCurrent = false} = {}) {
   let settle, pending = new Promise(resolve => {settle = resolve;}), calls = 0, binds = 0, adopts = 0;
   let current = true;
   const host = {}, run = {}, member = {selection: {graph: {}}, originalSelection: {}, originalPreparation: {}};
-  const original = {lookup: {}}, acquired = {}, controller = new AbortController();
+  const original = {lookup: {}}, acquired = {}, keyedRawStore = {}, controller = new AbortController();
   const ports = {deferredKeyedMember: member, moon: {
     clientProgramInferPlanBoundary: graph => {assert.strictEqual(graph, member.selection.graph); return {_0: 4};},
     clientProgramInstalledEffectManagedKeyedHostBind(actualRun, actualHost, lookup) {
@@ -403,11 +403,12 @@ function sameHostContinuation({failure, lostCurrent = false} = {}) {
       assert.equal(value.$tag, 1); return value._0;
     }, async prepareAcquiredEffectKeyedPrefix(options) {
       calls++; assert.strictEqual(options.originalHost, host); assert.strictEqual(options.acquired, acquired);
+      assert.strictEqual(options.keyedRawStore, keyedRawStore);
       options.retain({pending: true}); entered(); await pending;
       if (failure) throw failure.value;
       return original;
     }, managedRun: run, modelPlan: {}, captures: [], evidence: [], requestJournal: {}, runRef: {},
-    sourceProfile: {}, ledger: {}, contentRun: {}, store: {}, principalId: 'explicit', signal: controller.signal,
+    sourceProfile: {}, ledger: {}, contentRun: {}, store: {}, keyedRawStore, principalId: 'explicit', signal: controller.signal,
     now: () => 'original time', checkedHost: host, acquired,
     modelGroup: {prepareNext(task) {assert([3, 4].includes(task));},
       bindKeyedFamily(value) {assert.strictEqual(value, original); adopts++;}}};

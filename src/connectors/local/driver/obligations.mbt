@@ -269,45 +269,46 @@ fn local_task_expansion_output_ceilings(
     return None
   }
   let expansion_steps : Array[Int32] = []
-  let ceilings : Array[(Int32, Int64)] = []
+  let envelopes : Array[(Int32, @policy.Ceiling?)] = []
   for index in 0..<count {
     let requirement = @strategy.graph_task_operation_at(graph, task, index).unwrap()
-    if requirement.disposition is ExecutionCheck(AppendRows(check)) {
-      let step = requirement.site.step
-      if !expansion_steps.contains(step) {
-        expansion_steps.push(step)
-      }
-      if check.rule is EnforceOutputEnvelope(ceiling) {
-        let maximum = @policy.ceiling_value(ceiling)
-        if maximum < 0L || ceilings.any(entry => entry.0 == step) {
-          return None
+    let ceiling = match requirement.disposition {
+      ExecutionCheck(AppendRows(check)) =>
+        match check.rule {
+          EnforceOutputEnvelope(ceiling) => Some(ceiling)
+          _ => None
         }
-        ceilings.push((step, maximum))
-      }
+      ExecutionCheck(ExpansionExecution(check)) =>
+        match check.rule {
+          EnforceOutputEnvelope(ceiling) => Some(ceiling)
+          _ => None
+        }
+      _ => continue
     }
-    if requirement.disposition is ExecutionCheck(ExpansionExecution(check)) {
-      let step = requirement.site.step
-      match check.rule {
-        EmitUnpivotOccurrences | EmitArrayOccurrences =>
-          if !expansion_steps.contains(step) {
-            expansion_steps.push(step)
-          }
-        EnforceOutputEnvelope(ceiling) => {
-          let maximum = @policy.ceiling_value(ceiling)
-          if maximum < 0L || ceilings.any(entry => entry.0 == step) {
-            return None
-          }
-          ceilings.push((step, maximum))
-          if !expansion_steps.contains(step) {
-            expansion_steps.push(step)
-          }
-        }
+    let step = requirement.site.step
+    if !expansion_steps.contains(step) {
+      expansion_steps.push(step)
+    }
+    if ceiling is Some(ceiling) {
+      if envelopes.any(entry => entry.0 == step) {
+        return None
       }
+      envelopes.push((step, ceiling))
     }
   }
   for step in expansion_steps {
-    if !ceilings.any(entry => entry.0 == step) {
+    if !envelopes.any(entry => entry.0 == step) {
       return None
+    }
+  }
+  let ceilings = []
+  for (step, ceiling) in envelopes {
+    if ceiling is Some(ceiling) {
+      let maximum = @policy.ceiling_value(ceiling)
+      if maximum < 0L {
+        return None
+      }
+      ceilings.push((step, maximum))
     }
   }
   Some(ceilings)
@@ -351,8 +352,9 @@ fn local_task_session_output_ceilings(
   let ceilings : Array[(Int32, Int64)] = []
   for index in 0..<count {
     let requirement = @strategy.graph_task_operation_at(graph, task, index).unwrap()
-    if requirement.disposition is ExecutionCheck(EventEnvelope(check)) {
-      let maximum = @policy.ceiling_value(check.ceiling)
+    if requirement.disposition is ExecutionCheck(EventEnvelope(check)) &&
+      check.ceiling is Some(ceiling) {
+      let maximum = @policy.ceiling_value(ceiling)
       let step = requirement.site.step
       if maximum < 0L || ceilings.any(entry => entry.0 == step) {
         return None
@@ -681,11 +683,12 @@ fn local_task_constrain_calendar(
         ) else {
         return None
       }
+      guard check.ceiling is Some(ceiling) else { continue }
       constrained = match
         @execution.constrain_generated_calendar_output(
           constrained,
           requirement.site.step,
-          @policy.ceiling_value(check.ceiling),
+          @policy.ceiling_value(ceiling),
         ) {
         Ok(value) => value
         Err(_) => return None

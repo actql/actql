@@ -52,7 +52,7 @@ type Options<Member extends RequestMember> = Readonly<{
   contentOf?: ReturnType<Values['commandContentBorrower']>;
   moon: Runtime; proposals: readonly (readonly Proposal[])[];
   limits: Limits; recipeOf(member: Member): InstalledEffectPlanRecipe | undefined;
-  managedEffect?: DirectRequest['run']; prepared: unknown; identity: unknown; reads: readonly (Read | undefined)[];
+  managedEffect?: DirectRequest['run']; prepared: unknown; identity: unknown; read: Read | undefined;
   controlConstruction?: ReturnType<typeof prepareInstalledEffectControlConstruction>;
   runInvocationCid: string; dispatches: readonly string[]; signal?: AbortSignal; assertCurrent?: Current;
   contentOwner?: unknown; fileCreateIdentity?: FileCreateIdentity; resourceFields(member: Member): Readonly<{runOriginal?: object}>;
@@ -66,7 +66,7 @@ type Options<Member extends RequestMember> = Readonly<{
 
 export function createInstalledRowEffectCaptureRows<Member extends RequestMember>({
   member, index, owned, updateWriteSlot, description, contentOf, moon, proposals, limits, recipeOf,
-  managedEffect, prepared, identity, reads, controlConstruction, runInvocationCid, dispatches, signal,
+  managedEffect, prepared, identity, read, controlConstruction, runInvocationCid, dispatches, signal,
   assertCurrent, contentOwner, fileCreateIdentity, resourceFields, physicalOperations, guarded, targeted, requestChildren,
   rowsOf, observations, prepareInstalledCreateRows, commandContentRow, requestEntry, requestsOf,
   observeRows, retireRequestAliases, fail,
@@ -103,8 +103,8 @@ export function createInstalledRowEffectCaptureRows<Member extends RequestMember
           ...resourceFields(member),
           ...(guarded(member.kind) ? {rowIndex, assertCurrent,
             ...(updateWriteSlot === undefined ?
-              {authorizationForRow: () => reads[index]!.authorizationForRow(rowIndex)} : {})} :
-            {authorizationForRow: reads[index]?.authorizationForRow})};
+              {authorizationForRow: () => read!.authorizationForRow(rowIndex)} : {})} :
+            {authorizationForRow: read?.authorizationForRow})};
         const preparedRequest = await prepareInstalledRowCaptureChild({children: requestChildren,
           create: () => constructor === undefined ? owned.prepareRequestChild!(context) :
             ((owned.prepareRequestChild === undefined ? prepareInstalledEffectRequestChild :
@@ -149,7 +149,7 @@ export function createInstalledRowEffectCaptureRows<Member extends RequestMember
       return;
     }
     const observed: readonly ObservedRow[] = await observeRows({member, entries,
-      current: description, read: reads[index]!, signal, assertCurrent, physicalOperations, operationPhase: 'capture',
+      current: description, read: read!, signal, assertCurrent, physicalOperations, operationPhase: 'capture',
       runInvocationCid, dispatchRequestCid: dispatches[index]});
     assertCurrent?.();
     observations[index] = observed;

@@ -1809,6 +1809,7 @@ test('public Resume returns the funded original receipt with one live handoff ov
       commandMaxWireBytes: debugEvidenceLimits.maxWireBytes,
       authorize: matches,
       authorizeResume: request => matches(request) && mayResume,
+      completeResume: moon.clientNodeProjectDebugResumeReply,
       resumeOriginal(ref, actor, wire) {
         assert.deepEqual(ref, d.ref);
         assert.equal(wire, command.wire);
@@ -2372,7 +2373,7 @@ test('the installed Next receiver reads two original input generations and check
   const runId = JSON.parse(original.definitionWire).run_id;
   const runReader = ({principalId, ref}: {principalId: string; ref: WireRunRef}) =>
     viewerReads.runImmediate({principalId, indexKey: ref}, undefined) === true;
-  const inspect = installClientRunInspect({authorize: runReader, authorizeCurrent: runReader,
+  const inspect = installClientRunInspect({projection: moon.clientNodeInspectProjection(), authorize: runReader, authorizeCurrent: runReader,
     lookupOriginal: ref => d.f.journal.lookupRunDefinition(ref, moon, publication),
     async observeOwners({ref}) {
       const row = d.f.readRow();

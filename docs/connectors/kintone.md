@@ -1,9 +1,12 @@
 # kintone
 
-The kintone Connector reads records, subtables and attachments from kintone
-apps, and writes records, attachments and process statuses back. A Program
-uses it to classify inquiries, keep an app in step with a CRM or warehouse,
-and move records through an app's workflow.
+The installed Source reads declared records. Installed Effects support mapped
+update, revision-guarded delete, and keyed upsert. Features marked ○ are
+[planned](../reference/status.md#status-by-environment).
+
+A Program can use records and subtable fields to classify inquiries and
+keep an app in step with a CRM or warehouse. ○ Attachment reads and
+writes, standalone inserts, and process status updates are planned.
 
 ## Sources
 
@@ -13,9 +16,9 @@ and move records through an app's workflow.
   modifier and their times. The key is `$id`; a field the app marks "prohibit
   duplicate values" can also serve as the key for `UPSERT`. Subtables are
   read as arrays of objects, one object per subtable row.
-- `kintone.attachments` — files in attachment fields: `resource`, `version`
+- ○ `kintone.attachments` — files in attachment fields: `resource`, `version`
   (the file key), `record_id`, `app`, `field`, `name`, `media_type`, `size`.
-- `kintone.contents` — the bytes of an attachment as a `content_ref`:
+- ○ `kintone.contents` — the bytes of an attachment as a `content_ref`:
   `resource`, `version`, `media_type`, `content`. Join it on `resource` and
   `version` from `kintone.attachments`; the Connector downloads only the
   files the join names.
@@ -63,7 +66,7 @@ Saved Result use the captured values, not another provider read.
 
 Record Effects write records of an app by key:
 
-- **insert** — `EFFECT INSERT kintone.inquiries (subject, body, assignee) VALUES (…)`.
+- ○ **insert** — `EFFECT INSERT kintone.inquiries (subject, body, assignee) VALUES (…)`.
 - **update** — ``EFFECT UPDATE kintone.inquiries ID `$id` SET (category = …)``.
 - **upsert** — `EFFECT UPSERT kintone.customers ID customer_code SET (…)`.
   A complete lookup by the unique Text field selects Create Records for an
@@ -110,13 +113,13 @@ identities.
 
 Content:
 
-- **store** — ``EFFECT STORE kintone.attachments SET (record = `$id`, field = 'attachments', content = content)``
+- ○ **store** — ``EFFECT STORE kintone.attachments SET (record = `$id`, field = 'attachments', content = content)``
   uploads the row's `content` (a `content_ref` from `SERIALIZE` or a
   `contents` source) and attaches it to the record's field.
 
 Operations:
 
-- **update_status** — ``EFFECT COMMAND kintone.update_status TARGET `$id` ID `$id` INPUT (action = 'Resolve', assignee = owner)``
+- ○ **update_status** — ``EFFECT COMMAND kintone.update_status TARGET `$id` ID `$id` INPUT (action = 'Resolve', assignee = owner)``
   runs a process-management action on the record, moving it to the action's
   next status.
 
@@ -220,7 +223,7 @@ FROM kintone.inquiries
      ID `$id` SET (category = c.value.category);
 ```
 
-Resolve the inquiries a model judged answered, moving them through the
+○ Resolve the inquiries a model judged answered, moving them through the
 app's workflow:
 
 ```sql
