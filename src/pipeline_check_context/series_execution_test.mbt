@@ -120,11 +120,14 @@ test "series execution retains exact bound ranges and counts without generating 
           assert_eq(scalar.site.producer_visit, check.site.producer_visit)
         }
         assert_eq(
-          @policy.ceiling_field(check.ceiling),
+          @policy.ceiling_field(check.ceiling.unwrap()),
           "max_relation_output_rows",
         )
         assert_true(
-          physical_equal(@policy.ceiling_policy(check.ceiling), check.policy),
+          physical_equal(
+            @policy.ceiling_policy(check.ceiling.unwrap()),
+            check.policy,
+          ),
         )
         assert_eq(
           @pipeline_check_context.operation_execution_phase(

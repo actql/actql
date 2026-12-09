@@ -27,15 +27,15 @@ test "event output envelopes follow the Carrier and retain the selected policy" 
       found += 1
       assert_true(physical_equal(check.policy, selected))
       assert_true(
-        physical_equal(@policy.ceiling_policy(check.ceiling), selected),
+        physical_equal(@policy.ceiling_policy(check.ceiling.unwrap()), selected),
       )
       let field = if tail.contains("to_events") {
         "max_temporal_output_rows"
       } else {
         "max_relation_output_rows"
       }
-      assert_eq(@policy.ceiling_field(check.ceiling), field)
-      assert_eq(@policy.ceiling_value(check.ceiling), 1L)
+      assert_eq(@policy.ceiling_field(check.ceiling.unwrap()), field)
+      assert_eq(@policy.ceiling_value(check.ceiling.unwrap()), 1L)
       assert_true(
         physical_equal(
           check.site,

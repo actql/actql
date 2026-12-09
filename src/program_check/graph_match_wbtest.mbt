@@ -97,13 +97,13 @@ test "formal Graph matches retain definition labels selectors and resources thro
           @graph.match_type_at(check.operation, types.unwrap_or(0)) is None,
         )
         assert_eq(
-          @policy.ceiling_field(check.output_rows),
+          @policy.ceiling_field(check.output_rows.unwrap()),
           "max_relation_output_rows",
         )
-        assert_eq(@policy.ceiling_value(check.output_rows), 1000L)
+        assert_eq(@policy.ceiling_value(check.output_rows.unwrap()), 1000L)
         assert_true(
           physical_equal(
-            @policy.ceiling_policy(check.output_rows),
+            @policy.ceiling_policy(check.output_rows.unwrap()),
             check.policy,
           ),
         )

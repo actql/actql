@@ -18,7 +18,7 @@ pub struct SeriesExecutionCheck {
   step_resolution : OperationScalarResolution?
   row_count : Int64
   policy : @policy.Policy
-  ceiling : @policy.Ceiling
+  ceiling : @policy.Ceiling?
   rule : SeriesExecutionRule
 }
 
@@ -47,8 +47,7 @@ fn series_execution_check(
     step.input is None &&
     @pipeline.input_occurrence_count(step) == 0 &&
     @pipeline.operation_obligations_scope(site.obligations) == @pipeline.Body &&
-    @series.pending_validation_at(series, site.index) == Some(pending) &&
-    @policy.ceiling(policy, "max_relation_output_rows") is Some(ceiling) else {
+    @series.pending_validation_at(series, site.index) == Some(pending) else {
     return (Err(ForeignOccurrence(occurrence)), 0)
   }
   let budget = { remaining: max_work, }
@@ -89,7 +88,7 @@ fn series_execution_check(
           step_resolution,
           row_count,
           policy,
-          ceiling,
+          ceiling: @policy.ceiling(policy, "max_relation_output_rows"),
           rule,
         }),
       ),

@@ -7,7 +7,7 @@ pub struct EventOutputEnvelope {
   input : @pipeline.Target
   operation : @event.CheckedEvent
   policy : @policy.Policy
-  ceiling : @policy.Ceiling
+  ceiling : @policy.Ceiling?
 }
 
 ///|
@@ -36,8 +36,6 @@ fn event_output_envelope_check(
     @carrier.EventValue(_) => "max_temporal_output_rows"
     _ => return Err(ForeignOccurrence(site.step))
   }
-  guard @policy.ceiling(policy, field) is Some(ceiling) else {
-    return Err(ForeignOccurrence(site.step))
-  }
+  let ceiling = @policy.ceiling(policy, field)
   Ok(Some(EventEnvelope({ site, step, input, operation, policy, ceiling, })))
 }
