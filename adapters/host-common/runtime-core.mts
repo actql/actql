@@ -948,6 +948,9 @@ function publicationControl(moon: RuntimeBindings) {
     describeNodeAdmittedRunDefinition(original: unknown) {
       return inspect(original);
     },
+    describeNodeRetainedModelResultPolicy(original: unknown) {
+      return inspect(original, {maxWireBytes: 8192, maxNodes: 512, maxDepth: 8});
+    },
     // SAME private opaque contract and original READ capacity. These are
     // representation observations, not copied DATA admission or authority.
     retainResultReadMetadata(parent: unknown, input: unknown, slot: number, original: unknown, mode: number) {

@@ -398,7 +398,9 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
     child.token = await modelController.prime(child.record) as ModelToken;
     assertCurrent();
     child.restoredInput = {token: child.token, snapshot: child.token.snapshot,
-      sendSlots: () => modelController.state(child.record!.inventory).slots,
+      ...(child.record.restored === undefined
+        ? {sendSlots: () => modelController.state(child.record!.inventory).slots}
+        : {sendMask: child.record.restored.sendMask}),
       savedScope: modelController.savedScope(plan, preparedProgram, child.selection, child.token)};
   }
   if (matched.size !== records.length) throw new Error('ModelResumeForeignInventory');
@@ -614,7 +616,7 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
         ...(sourceContinuation === undefined ? {} : {sourceContinuation: await sourceContinuation.retainAll()})});
       child.capture.configureModelJournal({observe: child.continuation.observe, entry: child.continuation.entry,
         runEvidence: child.continuation.runEvidence,
-        persistOriginalSettlement: child.continuation.persistOriginalSettlement});
+        persistOriginalSettlement: child.continuation.persistOriginalSettlement, restored: child.continuation.restored});
       // Restore saved/unknown slots through Core before considering new send
       // permission. The Local component pauses again for any unsent work.
       if (child.record !== undefined && !child.continuation.hasResponseReconciliation) return {action: 'resume'};

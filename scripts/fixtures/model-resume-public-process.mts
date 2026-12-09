@@ -22,7 +22,7 @@ type FixtureArguments = {
     'contextManager' | 'root', string>;
   root: string; phase: string; transport?: 'local' | 'https'; count?: number; acquired?: boolean;
   checkpointTtlMs?: number; providerRevision?: string; inputTexts?: string[]; onNonSuccess?: string;
-  permitModel?: boolean; denyInfer?: boolean; immediate?: boolean; denyEgress?: boolean;
+  combined?: boolean; permitModel?: boolean; denyInfer?: boolean; immediate?: boolean; denyEgress?: boolean;
   changeSource?: boolean; sourceDelegate?: boolean; historicalSource?: boolean; usageOverflow?: boolean;
   expectedModelUnknown?: boolean; assertModelInputReleased?: boolean; expectedPriorCalls?: number;
   providerReplyLoss?: string; commitLoss?: 'before' | 'after';
@@ -217,6 +217,18 @@ const crash = (boundary: string, detail: unknown) => {
   output({boundary, detail});
   process.exit(77);
 };
+if (options.combined && phase === 'immediate-crash-saved') {
+  // Use the real pre-captured SQLite call. The ordinary Host configuration
+  // has no Checkpoint hooks, so kill after its first settlement COMMIT.
+  DatabaseSync.prototype.exec = function(sql) {
+    const settlement = sql === 'COMMIT' &&
+      this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() !== undefined &&
+      this.prepare("SELECT record_key FROM actql_records WHERE namespace = 'client_model_call_settlements'").get();
+    const outcome = originalSqliteExec.call(this, sql);
+    if (settlement) crash('infer_model_settlement_committed', {attemptCid: settlement.record_key});
+    return outcome;
+  };
+}
 const authorization = {accountConfiguration, checkpointTtlMs, leaseMs: 1000,
   ...(options.permitModel ? {decide: (view: {subject: unknown; requiredClaims: readonly unknown[]}) => ({decision: 'permit', subject: view.subject,
     authority: 'model-reviewer', claims: [...view.requiredClaims]})} : {}),
@@ -252,7 +264,8 @@ const authorization = {accountConfiguration, checkpointTtlMs, leaseMs: 1000,
   }};
 let diagnosticMoon: ModelRuntime | undefined;
 const checked = <T,>(value: {$tag: number; _0: T}) => { assert.equal(value?.$tag, 1); return value._0; };
-const installation: EmbeddedHostInstallation & {directory: string; observation?: EmbeddedHostInstallation['observation']} = {directory: path('host'), modelInstallation, authorization,
+const installation: EmbeddedHostInstallation & {directory: string; observation?: EmbeddedHostInstallation['observation']} = {directory: path('host'), modelInstallation,
+  authorization: options.combined ? {accountConfiguration} : authorization,
   hostCapacityPolicy: base.host_policy_profile.capacity,
   ...(sourceProfilePath === undefined ? {} : {sourceProfilePath}),
   llm: {transport: (moon: ModelRuntime) => {

@@ -59,18 +59,18 @@ pub fn ClientLocalSavedRunOriginal::committed_read_context(
 /// Use the policy already accepted in the original first Run Write.
 pub fn bind_client_committed_node_write_context(
   store : ClientLocalPublicationStoreOriginal,
-  first : ClientLocalNodeValuesFirstWrite,
+  original : ClientLocalNodeValuesPublicationOriginal,
   request : @publication.PublicationContract,
   limits : @publication.CommittedPublicationLimits,
 ) -> Result[CommittedReadContext, @publication.CommittedPublicationIssue] {
-  if first.publication.body != store.binding {
+  if original.binding != store.binding {
     return Err(CommittedPublicationOriginal)
   }
   bind_client_committed_context(
     store,
-    first.original.request,
-    @publication.publication_contract_identity(first.original.definition),
-    @sha.hex_bytes(first.policy_digest),
+    original.request,
+    @publication.publication_contract_identity(original.definition),
+    original.policy_digest,
     request,
     limits,
   )

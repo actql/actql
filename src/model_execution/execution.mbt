@@ -527,11 +527,10 @@ fn advance_model(
       Err(issue) => return @bounded.Failed(issue, 1, 1)
       Ok(None) => return @bounded.Continue(1, 1)
       Ok(Some(evidence)) => {
-        if (
-            state.source is Restored(_) ||
-            state.source is RestoredSlots(_) ||
-            state.restored_calls.contains(state.progress.slot)
-          ) &&
+        let restored_slot = state.source is RestoredSlots(_) ||
+          state.restored_calls.contains(state.progress.slot)
+        let restored = state.source is Restored(_) || restored_slot
+        if restored &&
           (
             state.restored_evidence is None ||
             @publication.run_evidence_value_identity(
@@ -541,8 +540,7 @@ fn advance_model(
           ) {
           return @bounded.Failed(OutputIdentity, 1, 1)
         }
-        if state.source is RestoredSlots(_) ||
-          state.restored_calls.contains(state.progress.slot) {
+        if restored_slot {
           guard state.restored_binding is Some(binding) else {
             return @bounded.Failed(OutputIdentity, 1, 1)
           }
@@ -568,6 +566,7 @@ fn advance_model(
           preparation.response,
           preparation.key_cid,
           preparation.checked,
+          restored~,
         )
       }
     }

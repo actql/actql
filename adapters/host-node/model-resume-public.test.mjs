@@ -191,6 +191,60 @@ function savedModelContinuation(f) {
   } finally { key.fill(0); }
 }
 
+test('public Model: combined direct Allow publishes from saved responses after restart', async t => {
+  const f = await fixture(t, {immediate: true, combined: true, count: 3});
+  const saved = f.phase('immediate-crash-saved', {}, 77);
+  assert.equal(saved.boundary, 'infer_model_settlement_committed');
+  assertSends(f, ['alpha']);
+  const resumed = f.phase('resume');
+  assert.deepEqual(resumed.ref, saved.ref);
+  assert.equal(resumed.status, 'succeeded');
+  assert.deepEqual(resumed.rows, expectedRows(3));
+  assertSends(f, ['alpha', 'bravo', 'charlie']);
+  const replay = f.phase('resume-again');
+  assertSameRun(resumed, replay);
+  assert.deepEqual(replay.rows, resumed.rows);
+  assertSends(f, ['alpha', 'bravo', 'charlie']);
+});
+
+for (const transport of ['local', 'https']) for (const onNonSuccess of ['outcomes', 'fail']) {
+  test(`public Model ${transport}: combined direct Allow recovers only unsent work after response loss under ${onNonSuccess}`, async t => {
+    const f = await fixture(t, {transport, immediate: true, combined: true, count: 3, onNonSuccess});
+    const lost = f.phase('immediate-crash-unknown', {}, 77);
+    assert.equal(lost.boundary, 'provider_response_lost');
+    assertSends(f, ['alpha', 'bravo']);
+    assert.equal(existsSync(join(f.root, 'host/state/client.sqlite3')), true);
+    const readEntries = () => {
+      const db = new DatabaseSync(join(f.root, 'host/state/client.sqlite3'), {readOnly: true});
+      try {
+        return db.prepare(`SELECT ordinal.record_key AS slot, entry.record_key AS attempt,
+          settlement.record_key IS NOT NULL AS settled FROM actql_records ordinal
+          JOIN actql_records entry ON entry.namespace = 'client_model_call_originals'
+            AND entry.record_key = CAST(ordinal.body AS TEXT)
+          LEFT JOIN actql_records settlement ON settlement.namespace = 'client_model_call_settlements'
+            AND settlement.record_key = entry.record_key
+          WHERE ordinal.namespace = 'client_model_call_ordinals' ORDER BY ordinal.record_key`).all();
+      } finally { db.close(); }
+    };
+    const before = readEntries();
+    assert.deepEqual(before.map(value => value.settled), [1, 0]);
+    const resumed = f.phase('resume');
+    assert.deepEqual(resumed.ref, lost.ref);
+    assert.equal(resumed.status, 'needs_reconciliation');
+    assert.equal(resumed.rows, undefined);
+    const expected = onNonSuccess === 'outcomes' ? ['alpha', 'bravo', 'charlie'] : ['alpha', 'bravo'];
+    assertSends(f, expected);
+    const after = readEntries();
+    assert.deepEqual(after.slice(0, 2), before);
+    assert.deepEqual(after.map(value => value.settled), onNonSuccess === 'outcomes' ? [1, 0, 1] : [1, 0]);
+    const replay = f.phase('resume-again');
+    assertSameRun(resumed, replay);
+    assert.equal(replay.status, 'needs_reconciliation');
+    assertSends(f, expected);
+    assert.deepEqual(readEntries(), after);
+  });
+}
+
 for (const transport of ['local', 'https']) {
   for (const [name, inputTexts] of [
     ['Unicode and CR', ['e\u0301', '\u00e9', '\r']],

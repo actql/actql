@@ -300,7 +300,7 @@ pub fn bind_captured_client_effect_preview(ClientEffectRunMaterials, @physical_s
 
 pub fn bind_client_acquired_serialization_input_identity(ClientCompiledRun, ClientSerializationInput, @execution_relation.CompletedRelationExportReceipt, ClientSerializationCapturedInput, Int32, Int32, Int32) -> Result[ClientSerializationInputEvidence, @run_publication.RunEvidenceValueIssue]
 
-pub fn bind_client_committed_node_write_context(ClientLocalPublicationStoreOriginal, ClientLocalNodeValuesFirstWrite, @run_publication.PublicationContract, @run_publication.CommittedPublicationLimits) -> Result[CommittedReadContext, @run_publication.CommittedPublicationIssue]
+pub fn bind_client_committed_node_write_context(ClientLocalPublicationStoreOriginal, ClientLocalNodeValuesPublicationOriginal, @run_publication.PublicationContract, @run_publication.CommittedPublicationLimits) -> Result[CommittedReadContext, @run_publication.CommittedPublicationIssue]
 
 pub fn bind_client_committed_read_context(ClientLocalPublicationStoreOriginal, ClientSavedRunOriginal, ClientLocalRunPolicyOriginal, @run_publication.PublicationContract, @run_publication.CommittedPublicationLimits) -> Result[CommittedReadContext, @run_publication.CommittedPublicationIssue]
 
@@ -2646,7 +2646,7 @@ pub fn[E] inspect_client_submitted_name_inventory_with_retained(ClientSubmittedN
 
 pub fn[E] inspect_client_submitted_name_selection(ClientSubmittedNameKey, ClientSubmittedNameInventory, String, ClientSubmittedIntent, (Bytes) -> Result[Bytes, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (Bytes) -> Result[ClientSubmittedJournalEncoding, E], E) -> Result[ClientSubmittedNameSelection, E]
 
-pub fn install_client_local_node_values_publisher(ClientLocalNodeValuesFirstWrite, ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, () -> @execution_authorization.AdmittedAccountConfiguration?, () -> Bool, (@run_publication.PublicationPublisherAuthorization) -> Bool) -> Result[@run_publication.PublicationPublisherPort, @run_publication.PublicationPublisherIssue]
+pub fn install_client_local_node_values_publisher(ClientLocalNodeValuesPublicationOriginal, ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, () -> @execution_authorization.AdmittedAccountConfiguration?, () -> Bool, (@run_publication.PublicationPublisherAuthorization) -> Bool) -> Result[@run_publication.PublicationPublisherPort, @run_publication.PublicationPublisherIssue]
 
 pub fn install_client_retained_input_current(() -> @execution_site.ExecutionSite, () -> String, () -> Int64, (ClientRetainedInputProducer, @remote_transfer.RemoteTransferRequest) -> Bool) -> ClientRetainedInputCurrent
 
@@ -6687,8 +6687,8 @@ pub(all) enum ClientLocalNodeValuesAdmissionIssue {
 type ClientLocalNodeValuesExecutionOwnerReceipt
 
 type ClientLocalNodeValuesFirstWrite
-pub fn ClientLocalNodeValuesFirstWrite::captured_result_retention(Self, @run_publication.PublicationCommitStoreRows) -> Result[ClientJournalPhysicalMutation?, @run_publication.CommittedPublicationIssue]
 pub fn ClientLocalNodeValuesFirstWrite::model_source_retention(Self, PreparedClientProgram, ClientRequestIdentity, String) -> @run_publication.PublicationContract?
+pub fn ClientLocalNodeValuesFirstWrite::publication_original(Self) -> ClientLocalNodeValuesPublicationOriginal
 
 type ClientLocalNodeValuesInstalledPolicy
 pub fn ClientLocalNodeValuesInstalledPolicy::account_file(Self) -> String?
@@ -6701,6 +6701,12 @@ type ClientLocalNodeValuesObservedStartStep
 type ClientLocalNodeValuesPendingStart
 
 type ClientLocalNodeValuesPublicationBinding
+
+pub struct ClientLocalNodeValuesPublicationOriginal {
+  // private fields
+}
+pub fn ClientLocalNodeValuesPublicationOriginal::captured_result_retention(Self, @run_publication.PublicationCommitStoreRows) -> Result[ClientJournalPhysicalMutation?, @run_publication.CommittedPublicationIssue]
+pub fn ClientLocalNodeValuesPublicationOriginal::matches_model_definition(Self, @run_publication.PublicationContract) -> Bool
 
 pub(all) enum ClientLocalNodeValuesReadyIssue {
   ChangedOriginal
@@ -6953,12 +6959,14 @@ pub struct ClientLocalSDKReadPreimages {
 
 type ClientLocalSavedRunOriginal
 pub fn ClientLocalSavedRunOriginal::can_attach(Self) -> Bool
+pub fn ClientLocalSavedRunOriginal::can_recover_direct_model(Self) -> Result[Bool, ClientSavedRunStateUpdateIssue]
 pub fn ClientLocalSavedRunOriginal::cancellation_run(Self) -> ClientRequestCancellationRun
 pub fn ClientLocalSavedRunOriginal::captured_result_retention_key(Self) -> ClientJournalPhysicalKey?
 pub fn ClientLocalSavedRunOriginal::check_projection(Self) -> Result[Unit, ClientLocalSavedRunSupport]
 pub fn ClientLocalSavedRunOriginal::checkpoint_is_terminal(Self) -> Bool
 pub fn ClientLocalSavedRunOriginal::checkpoint_status(Self, project_control? : Bool) -> Result[String?, ClientCheckpointJournalIssue]
 pub fn ClientLocalSavedRunOriginal::committed_read_context(Self, ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.CommittedPublicationLimits) -> Result[CommittedReadContext, @run_publication.CommittedPublicationIssue]
+pub fn ClientLocalSavedRunOriginal::direct_model_publication(Self, ClientLocalNodeValuesInstalledPolicy, ClientCompiledRun, ClientLocalNodeValuesPublicationBinding, (Int32, Int32, Int32) -> Bool) -> (ClientLocalNodeModelJournalOriginal, ClientLocalNodeValuesPublicationOriginal, @run_publication.PublicationContract, String)?
 pub fn ClientLocalSavedRunOriginal::effect_ledger_entries(Self) -> ArrayView[@effect_application.EffectLedgerEntry]
 pub fn ClientLocalSavedRunOriginal::originals(Self) -> (ClientSavedSubmissionSnapshot, ClientLocalRunPolicyOriginal, ClientRunObservationOriginals)
 pub fn ClientLocalSavedRunOriginal::publication_binding(Self) -> String?

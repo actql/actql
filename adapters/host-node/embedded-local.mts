@@ -973,7 +973,9 @@ import {openNodeComposedInferProvider, finishNodeInferOriginalReadScopes,
 import {bindInferOriginalReadRecipe} from './infer-original-installation.mjs';
 import {installNodeModelContinuation} from './installed-model-continuation.mjs';
 import {openInstalledModelAuthorization} from './client-checkpoint-model-authorization.mjs';
-import {bindNodeModelContinuationCalls} from './model-entry-journal.mjs';
+import {bindNodeModelCapturedInput, bindNodeModelContinuationCalls, bindNodeModelRunEvidence,
+  readNodeModelCapturedInput, type NodeModelJournalOriginal} from './model-entry-journal.mjs';
+import {installNodeValuesPublicationBinding} from './client-values-first-write.mjs';
 import {MAX_MODEL_INPUT_BYTES} from './installed-model-input-custody.mjs';
 import {assertInstalledModelPreflight, assertOriginalModelPlanReplay, assertRestoredModelRunSelection,
   originalModelPlanReplayRefusal, originalModelRunWire, prepareOriginalEffectReadCurrent, prepareOriginalEffectReadRequest,
@@ -3583,6 +3585,111 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       },
       faultInjection: authorization?.faultInjection});
   }
+  // Preadmission and submission revisit the same Prepared through different
+  // packet wrappers. Retain its original Request identity, not an equivalent
+  // reconstruction that the live Run's exact-original fence must refuse.
+  // Weak ownership neither keeps the Prepared alive nor grants another Run.
+  const sourceFreeRequestIdentities = new WeakMap<object, Readonly<{requestId: string; requested: object}>>();
+  const retainRestoredSourceFreeRequest = (preparedProgram: object, requestId: string, requested: unknown) => {
+    const original = sourceFreeRequestIdentities.get(preparedProgram);
+    if (requested === undefined || !moon.clientProgramMatchesRequestIdentity(preparedProgram, requested) ||
+        original !== undefined && (original.requestId !== requestId || original.requested !== requested)) {
+      throw clientOperationError('ForeignInstalledComputeRun');
+    }
+    if (original === undefined) sourceFreeRequestIdentities.set(preparedProgram,
+      Object.freeze({requestId, requested: requested as object}));
+    return requested as object;
+  };
+  function prepareInstalledModelRecovery(prepared: object, plan: InstalledInferPlan, selection: EmbeddedInferSelection) {
+    const restored = prepareSubmit.originalInferRun(prepared) as RestoredInferOriginal | undefined;
+    const requested = sourceFreeRequestIdentities.get(prepared)?.requested;
+    if (restored === undefined || selection.restoredRun !== restored ||
+        selection.graph !== restored.graph || plan.inferGraph !== restored.graph ||
+        plan.compiled !== restored.compiled || plan.runDefinition !== restored.runDefinition ||
+        inferSelections.get(prepared) !== selection || requested === undefined ||
+        typeof preparation.prepareManagedModelRecoveryPlan !== 'function') {
+      throw clientOperationError('ForeignInstalledModelRecovery');
+    }
+    control.checkRestoredClientInferRunOwner(restored, prepared);
+    // The combined owner funds this restored Program directly. The older
+    // Result service registers the same Program before funding publication.
+    if (projectCanonicalHost === undefined) preparation.admitResultPublicationRun(prepared);
+    let early = earlyMockInferPlans.get(prepared);
+    if (early !== undefined) {
+      if (Object.hasOwn(early, 'failure')) throw early.failure;
+      if (!early.recovery || early.selecting || early.plan !== plan || early.restored !== restored ||
+          early.requested !== requested || early.model?.selection !== selection || early.model!.closed ||
+          early.view === undefined) throw clientOperationError('ForeignInstalledModelRecovery');
+      early.view.assertRuntimeCurrent();
+      return early.view as InstalledModelRecoveryView & InstalledInferRecovery;
+    }
+    early = {recovery: true, prepared, requested, restored, plan,
+      model: undefined, view: undefined, selecting: true, aliasesReleased: false};
+    const model: LocalModelPlan & Pick<InstalledModelRecoveryArgs[4], 'prepared'> = {prepared, control, compiled: plan.compiled, runDefinition: plan.runDefinition,
+      graph: selection.graph, occurrence: selection.occurrence, selection,
+      scope: undefined, read: undefined,
+      publicationCapacity: () => preparation.modelPublicationCapacity(prepared),
+      releaseAliases() {
+        if (this !== model) throw clientOperationError('ForeignInstalledModelRecovery');
+        if (early.aliasesReleased) return;
+        if (earlyMockInferPlans.get(prepared) !== early || early.model !== model ||
+            model.read !== undefined || model.scope !== undefined && model.scopeFinished !== true ||
+            model.components?.some(member => member.read !== undefined ||
+              member.scope !== undefined && member.scopeFinished !== true)) {
+          throw clientOperationError('InstalledModelCleanupPending');
+        }
+        if (model.components !== undefined) for (const member of model.components!) {
+          for (const key of Object.keys(member)) (member as Record<string, unknown>)[key] = undefined;
+          member.closed = true;
+        }
+        for (const key of Object.keys(model)) (model as Record<string, unknown>)[key] = undefined;
+        model.closed = true;
+        early.prepared = early.requested = early.restored = early.plan = early.view = undefined;
+        early.aliasesReleased = true;
+      }};
+    if (selection.components !== undefined) {
+      model.scopes = undefined;
+      model.components = Object.freeze(selection.components!.map(member => ({prepared, control,
+        compiled: plan.compiled, runDefinition: plan.runDefinition, graph: member.graph,
+        occurrence: member.occurrence, selection: member, group: model, scope: undefined, read: undefined,
+        originalReadInstallation: member.originalReadInstallation,
+        publicationCapacity: model.publicationCapacity})));
+    } else model.originalReadInstallation = selection.originalReadInstallation;
+    early.model = model;
+    earlyMockInferPlans.set(prepared, early); // Retain partial inputs before a projection or Scope can fail.
+    try {
+      const count = moon.clientProgramAcquisitionCount(prepared);
+      if (model.components === undefined) retainRequestModelBoundsAndBudget(moon, count, model);
+      else {
+        const census = {maxReservations: 0, maxHoldings: 0, maxDelegations: 0};
+        for (const member of model.components!) {
+          retainRequestModelBoundsAndBudget(moon, count, member);
+          // Same whole-group census fold as the existing native Model Plan.
+          // These are coexisting original members, not future row estimates.
+          for (const name of Object.keys(census) as (keyof ModelBudgetCensus)[]) {
+            const next = census[name] + member.budget![name];
+            if (!Number.isSafeInteger(next) || next > 2147483647) {
+              throw clientOperationError('InstalledModelRecoveryCapacityUnavailable');
+            }
+            census[name] = next;
+          }
+        }
+        model.budget = Object.freeze(census);
+      }
+      early.view = preparation.prepareManagedModelRecoveryPlan(moon, prepared, requested, plan, selection as InstalledModelRecoveryArgs[3], model as InstalledModelRecoveryArgs[4]);
+      return early.view as InstalledModelRecoveryView & InstalledInferRecovery;
+    } catch (cause) {early.failure = cause; throw cause;}
+    finally {early.selecting = false;}
+  }
+  const restoreInferOriginal: RestoreSubmitOriginals['restoreInferOriginal'] =
+    (original, definition, request, evidence, restorationRequest) =>
+      preparation.restoreManagedModelOriginal(moon, restorationRequest as object,
+        original as InstalledModelRestoreArgs[1], definition as InstalledModelRestoreArgs[2],
+        request as InstalledModelRestoreArgs[3], (parent: unknown, input: object) =>
+          control.admitStoredClientInferRunOriginal(original as RestoreInferArguments[0],
+            definition as RestoreInferArguments[1], request, evidence as RestoreInferArguments[3],
+            [false, true, true, true, true, calendarArtifact !== undefined, false], localContractLimits,
+            {parent, input}) as ReturnType<InstalledModelRestoreArgs[4]> & ReturnType<typeof control.admitStoredClientInferRunOriginal>);
   function installSubmissionPreparation(configured?: Readonly<{journal: ClientJournal; restore: RestoreSubmitOriginals}>,
       allowEffects = configured !== undefined && effectInstallation !== undefined,
       explanationJournal: OrdinaryFundedArgs[4] = configured?.journal) {
@@ -3590,7 +3697,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       allowEffects,
       getFundedPreparation: (request, selected, verifier, signal) =>
         preparation.fundedPreparation(request, selected, verifier, signal, explanationJournal) as ReturnType<FundedSubmitPreparation>,
-      verifyRequestValuePolicy: verifyRequestValuePolicy as OrdinaryFundedArgs[2], ...configured?.restore});
+      verifyRequestValuePolicy: verifyRequestValuePolicy as OrdinaryFundedArgs[2], restoreInferOriginal, ...configured?.restore});
   }
   function installStaticOperations(connection: (request: HostConnectionInput) => boolean,
       accountMetadata: (request: HostRequest<'plan' | 'static-explanation'>) => boolean | undefined,
@@ -4580,6 +4687,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       prepareInstalledModelRun(input, requested, selection, () =>
         compileSelectedInfer(installedRunAdmissionOriginals(input.preparedProgram, requested), selection, true) as InstalledInferPlan,
       value => installedContent().prepareModelRun(value), publicationCapacity);
+    let runDirectModel: ReturnType<typeof installNodeInferRun> | undefined;
     let runValuesInfer: Parameters<typeof installNodeValuesClientDispatchOwner>[0]['runInfer'];
     if (modelInstallation !== undefined) {
       const gate = await createLocalAuthorizationGate({...localAuthorization, principal: local.principal});
@@ -4601,6 +4709,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const run = installNodeInferRun({moon, core: runtimeCore(moon), ...sequences,
         selections: inferSelections, ...scope, storeAuthorityCid: originalStoreAuthorityCid,
         now, modelController: models, inferEvidence: evidenceConfiguration, prepareOriginalMockRun,
+        prepareModelRecoveryPlan: prepareInstalledModelRecovery as NonNullable<InferRunInstall['prepareModelRecoveryPlan']>,
         prepareOriginalModelRun(prepared, plan, selection) {
           const original = earlyMockInferPlans.get(prepared as object);
           if (original === undefined || original.plan !== plan || original.model === undefined) {
@@ -4609,6 +4718,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           return prepareModel({preparedProgram: prepared as object, requestId: original.requestId!},
             original.requested, selection as EmbeddedInferSelection) as ReturnType<NonNullable<InferRunInstall['prepareOriginalModelRun']>>;
         }});
+      runDirectModel = run;
       runValuesInfer = Object.assign((facts: Omit<Parameters<typeof run>[0], 'store'>) =>
         run({...facts, store: local.publisher.view}), {prepareAcquiredLedger: run.prepareAcquiredLedger}) as
         typeof runValuesInfer;
@@ -4907,7 +5017,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           return undefined;
         };
         const publisherOptions = {
-          first: accepted, control, now,
+          accepted: publication.accepted(accepted), control, now,
           principal: local.principal, connection: local.connection, account: currentAccount,
           current: funds.current,
           authorize: (facts: Readonly<{namespaceId: string; authorityScopeCid: string}>) =>
@@ -5719,6 +5829,147 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const previous = dispatch.operation(ref);
       resumeOperations.retain(Promise.resolve(previous).then(begin, begin));
     }
+    function recoverDirectModels() {
+      const models = modelController;
+      const execute = runDirectModel;
+      if (models === undefined || execute === undefined) return;
+      type Scoped = typeof local.journal.scopedFacts;
+      type Recovery = Readonly<{
+        request: object; definition: object; run_id: string;
+        prepared_wire: string; authorization_wire: string; materials_wire: string;
+        policy_wire: string; policy_cid: string;
+        locations: readonly Readonly<{scope_cid: string; input_cid: string}>[];
+      }>;
+      const runtime = moon as typeof moon & Readonly<{
+        clientListNodeDirectModelRecovery(journal: Scoped, after: string): unknown;
+        clientReadNodeDirectModelRecovery(saved: object, records: unknown, fund: (bytes: bigint) => boolean): unknown;
+        clientReadNodeDirectModelSendMask(journal: Scoped, scope: string, count: number): unknown;
+        clientSelectNodeDirectModelPublication(saved: object, policy: object, compiled: object, binding: object,
+          fund: (bytes: number, nodes: number, depth: number) => boolean): unknown;
+      }>;
+      const connect = {mode, owner: mode, consentRefs: [], runners: [], workspaceId} as WireConnection;
+      const publisherBinding = installNodeValuesPublicationBinding(moon, local.publisher.view, namespaceId);
+      async function open(ref: WireRunRef) {
+        const work: HostRequest<'wait'> = {ref, principalId: local.principal, connection: connect,
+          since: null, until: null};
+        workspace.begin(work);
+        let failure: unknown;
+        const held: ReturnType<NonNullable<typeof models>['retainDirectInput']>[] = [];
+        try {
+          return await runWithRestoredModelInput(async retain => dispatch.track(ref, {
+            async run(physical) {
+              const checkCurrent = () => {
+                physical.signal.throwIfAborted();
+                current();
+                local.publisher.authorityInScope();
+                return hostConnection(work);
+              };
+              const assertCurrent = (): undefined => {
+                if (!checkCurrent()) throw clientOperationError('ClientConnectionDenied');
+              };
+              const fund = bindNodeJournalReadFunding(workspace, work);
+              const {body, run, nested, construction} = fund;
+              const selected = local.journal.scopedFacts.read(rows =>
+                local.journal.withPublisherInstallation(moon, (_, policy) => {
+                  if (policy === undefined) throw clientOperationError('ClientModelRecoveryOriginalUnavailable');
+                  const {original} = readSaved(ref, rows, checkCurrent, fund, policy);
+                  const records = moon.clientBindNodePublicationRead(rows.recordLoan(), body, undefined);
+                  const recovery = runtimeUnboxedReferenceOption(checked(runtime.clientReadNodeDirectModelRecovery(original,
+                    records, construction))) as Recovery | undefined;
+                  return recovery === undefined ? undefined : {original, recovery, policy: policy.original};
+                }));
+              if (selected === undefined) return;
+              const {original, recovery, policy} = selected;
+              for (const {scope_cid: scopeCid, input_cid: cid} of recovery.locations) {
+                const receipt = {ownerId: 'model-' + recovery.run_id, cid, runId: recovery.run_id,
+                  runDefinitionCid: ref.runDefinitionCid};
+                const bytes = await readNodeModelCapturedInput(moon, local.journal, receipt,
+                  withCheckpointEvidenceKey, construction);
+                try {held.push(models!.retainDirectInput(scopeCid, receipt, bytes, count => checked(
+                  runtime.clientReadNodeDirectModelSendMask(local.journal.scopedFacts, scopeCid, count)) as readonly boolean[]));}
+                finally {bytes.fill(0);}
+              }
+              const first = held[0]!;
+              const submission = JSON.parse(canonicalValueJson(first.restored.token.snapshot!.submission));
+              const definition = control.describeNodeAdmittedRunDefinition(recovery.definition);
+              const materials = {materialsWire: recovery.materials_wire,
+                resultPolicyOriginal: {kind: 'data_policy', cid: recovery.policy_cid, wire: recovery.policy_wire}};
+              const evidence = {prepared: recovery.prepared_wire, authorization: recovery.authorization_wire};
+              retain(preparation.retainModelRecoveryInput(moon, submission,
+                recovery.request as ModelRecoveryInputArgs[1], definition, assertCurrent, () => false));
+              const prepared = prepareSubmit.restoreInferOriginal(materials, definition, recovery.request, evidence, submission);
+              const requested = retainRestoredSourceFreeRequest(prepared, submission.requestId, recovery.request);
+              if (moon.clientProgramAcquisitionCount(prepared) !== 0) throw clientOperationError('ClientModelRecoveryOriginalUnavailable');
+              preparation.bindSourceRequest(submission, prepared);
+              const occurrences = checked(moon.clientProgramComposedInferOccurrences(prepared)) as readonly unknown[];
+              if (occurrences.length === 1) prepareInferSelection(prepared, occurrences[0]);
+              else prepareComposedInferSelection(prepared, occurrences);
+              const restored = prepareSubmit.originalInferRun(prepared) as RestoredInferOriginal;
+              const plan = restoreInferTaskRunAdmission({control, preparedProgram: prepared, restored, requestIdentity: requested});
+              const binding = publisherBinding(recovery.definition);
+              const [journalOriginal, accepted, retention, dataPolicyCid] =
+                control.withNodeEffectCompiledRun(plan.compiled, compiled => {
+                  const publication = checked(runtime.clientSelectNodeDirectModelPublication(original, policy, compiled, binding, nested));
+                  return [runtimeField(publication, 0) as NodeModelJournalOriginal, runtimeField(publication, 1) as object,
+                    control.describeNodeRetainedModelResultPolicy(runtimeField(publication, 2)),
+                    runtimeField(publication, 3) as string] as const;
+                });
+              const runEvidence = bindNodeModelRunEvidence(moon, local.journal, journalOriginal,
+                {current: checkCurrent, fundBody: body, fundRun: run}, control, withModelEvidenceKey, construction);
+              type SelectModel = NonNullable<Parameters<NonNullable<typeof execute>>[0]['selectModelJournal']>;
+              const ports: ReturnType<SelectModel>[] = [];
+              const selectModelJournal: SelectModel = Object.assign(({preparedCallSet, scope: selectedScope,
+                coversCapturedInputWorkspace}: Parameters<SelectModel>[0]) => {
+                const calls = bindNodeModelContinuationCalls(moon, local.journal, {...journalOriginal, current: checkCurrent,
+                  fundBody: body, fundRun: run, fundEntry: bytes => nested(bytes, 12, 2), maxScopeBytes: BigInt(MAX_MODEL_INPUT_BYTES)},
+                preparedCallSet, journalOriginal.publication, selectedScope.identity, withModelEvidenceKey,
+                construction, bytes => nested(bytes, 48, 4));
+                const input = bindNodeModelCapturedInput(moon, local.journal, journalOriginal, preparedCallSet,
+                  {current: checkCurrent, fundBody: body, fundRun: run}, withCheckpointEvidenceKey, coversCapturedInputWorkspace);
+                const port = {...calls, runEvidence, retainModelInput: input.retainModelInput};
+                ports.push(port);
+                return port;
+              }, {readRunScopes: () => recovery.locations, restoredRunScopes: () => held,
+                unresolved: () => ports.some(port => port.unresolved())});
+              const publicationCurrent = () => checkCurrent() && moon.clientAuthorizeNodeLocalSubmission(local.policy.original,
+                currentAccount(), sourceProfile?.realizationKey ?? REALIZATION_KEY) === true;
+              const completeModelPublication: CompleteNodeValuesPublication = async (plan, execution, signal) => {
+                const publicationPreflight = prepareCompletedEffectFreeRunPublication({store: local.publisher.view, control,
+                  plan, publicationInventory: {...execution.publicationInventory,
+                    programDefinitionCid: moon.clientProgramDefinitionCid(prepared)}});
+                return publication.publishCompleted({accepted, control, now, signal,
+                  principal: local.principal, connection: local.connection, account: currentAccount,
+                  current: publicationCurrent, authorize: () => publicationCurrent(), retainPublisher() {},
+                  execution: {...execution, publicationPreflight}, resource: undefined, resultSource: value => value,
+                  bindStorage: local.publisher.bindPayloadStorage(moon, () => {
+                    if (!publicationCurrent()) throw clientOperationError('ClientConnectionDenied');
+                  }, body),
+                });
+              };
+              return await execute!({store: local.publisher.view, preparedProgram: prepared, plan: plan as InstalledInferPlan, principalId: local.principal,
+                signal: physical.signal, retainExecution: physical.retainExecution, beginPhysicalWork: physical.beginPhysicalWork,
+                submission, existingModel: first, selectModelJournal, assertCurrent, completeModelPublication,
+                acceptedRetention: {dataPolicyCid, forPublication: () => retention}});
+            },
+            observeStopped: () => observeRun({ref, principalId: local.principal, connection: connect}),
+          }));
+        } catch (cause) {failure = cause; throw cause;}
+        finally {
+          for (const original of held) models!.release(original.restored.token);
+          workspace.close(work, failure);
+        }
+      }
+      let after = '';
+      for (;;) {
+        const definitions = checked(runtime.clientListNodeDirectModelRecovery(local.journal.scopedFacts, after)) as readonly string[];
+        for (const runDefinitionCid of definitions) {
+          const ref = {...scope, runDefinitionCid};
+          void open(ref).catch(cause => diagnostic('model_resume_failed', {ref, cause}));
+        }
+        if (definitions.length < 16) return;
+        after = definitions.at(-1)!;
+      }
+    }
     function recoverApprovedEffects() {
       if (authorization == null || checkpointSigning === undefined || authorization.resumeAfterAnswer === false) return;
       const physical = observeOriginalLocalPublisherDatabase(local.publisher.view);
@@ -6000,6 +6251,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       closePublicationStore: local.publisher.view.close,
     };
     recoverApprovedEffects();
+    recoverDirectModels();
     return {hostOperations, lifespan, answerScopedCheckpoint,
       ingress: {...localConnectionPorts, ...hostOperations, ...bindInstalledResultObservation(preparation, observation)}};
     }
@@ -6254,12 +6506,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const {check, checkSource} = checkForConnection(hostConnection, authorization, observation);
   prepareSubmit = installSubmissionPreparation({journal: journal!, restore: {
     restoreEffectOriginal: updateTargetOriginals.restorePrepared as NonNullable<Parameters<typeof installNodeClientProgramPreparation>[0]['restoreEffectOriginal']>,
-    restoreInferOriginal: (original, definition, request, evidence, restorationRequest) =>
-      preparation.restoreManagedModelOriginal(moon, restorationRequest as object, original as InstalledModelRestoreArgs[1], definition as InstalledModelRestoreArgs[2], request as InstalledModelRestoreArgs[3],
-        (parent: unknown, input: object) => control.admitStoredClientInferRunOriginal(
-          original as RestoreInferArguments[0], definition as RestoreInferArguments[1], request, evidence as RestoreInferArguments[3],
-          [false, true, true, true, true, calendarArtifact !== undefined, false], localContractLimits,
-          {parent, input}) as ReturnType<InstalledModelRestoreArgs[4]> & ReturnType<typeof control.admitStoredClientInferRunOriginal>),
   }});
   // The same complete dispatch retirement predicate covers installed ordinary
   // Sources using this Host's managed parent. Other purposes keep their owner.
@@ -6647,21 +6893,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         for (const unsubscribe of subscriptions.values()) unsubscribe();
       }
     }
-  };
-  // Preadmission and submission revisit the same Prepared through different
-  // packet wrappers. Retain its original Request identity, not an equivalent
-  // reconstruction that the live Run's exact-original fence must refuse.
-  // Weak ownership neither keeps the Prepared alive nor grants another Run.
-  const sourceFreeRequestIdentities = new WeakMap<object, Readonly<{requestId: string; requested: object}>>();
-  const retainRestoredSourceFreeRequest = (preparedProgram: object, requestId: string, requested: unknown) => {
-    const original = sourceFreeRequestIdentities.get(preparedProgram);
-    if (requested === undefined || !moon.clientProgramMatchesRequestIdentity(preparedProgram, requested) ||
-        original !== undefined && (original.requestId !== requestId || original.requested !== requested)) {
-      throw clientOperationError('ForeignInstalledComputeRun');
-    }
-    if (original === undefined) sourceFreeRequestIdentities.set(preparedProgram,
-      Object.freeze({requestId, requested: requested as object}));
-    return requested as object;
   };
   const originalSourceFreeRequest = (preparedProgram: object, requestId: string, effectful = false) => {
     let original = sourceFreeRequestIdentities.get(preparedProgram);
@@ -7088,88 +7319,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     authorize: actual => hostConnection({principalId: actual, connection: {mode, owner: mode}}),
     assertRunCurrent: preparation.assertContentRunCurrent.bind(preparation),
   });
-  function prepareInstalledModelRecovery(prepared: object, plan: InstalledInferPlan, selection: EmbeddedInferSelection) {
-    const restored = prepareSubmit.originalInferRun(prepared) as RestoredInferOriginal | undefined;
-    const requested = sourceFreeRequestIdentities.get(prepared)?.requested;
-    if (restored === undefined || selection.restoredRun !== restored ||
-        selection.graph !== restored.graph || plan.inferGraph !== restored.graph ||
-        plan.compiled !== restored.compiled || plan.runDefinition !== restored.runDefinition ||
-        inferSelections.get(prepared) !== selection || requested === undefined ||
-        typeof preparation.prepareManagedModelRecoveryPlan !== 'function') {
-      throw clientOperationError('ForeignInstalledModelRecovery');
-    }
-    control.checkRestoredClientInferRunOwner(restored, prepared);
-    // This process owns a newly restored checked Program object. Admit that
-    // exact original to the existing Result service before its same Model
-    // owner asks for terminal publication capacity; no Run is reissued.
-    preparation.admitResultPublicationRun(prepared);
-    let early = earlyMockInferPlans.get(prepared);
-    if (early !== undefined) {
-      if (Object.hasOwn(early, 'failure')) throw early.failure;
-      if (!early.recovery || early.selecting || early.plan !== plan || early.restored !== restored ||
-          early.requested !== requested || early.model?.selection !== selection || early.model!.closed ||
-          early.view === undefined) throw clientOperationError('ForeignInstalledModelRecovery');
-      early.view.assertRuntimeCurrent();
-      return early.view as InstalledModelRecoveryView & InstalledInferRecovery;
-    }
-    early = {recovery: true, prepared, requested, restored, plan,
-      model: undefined, view: undefined, selecting: true, aliasesReleased: false};
-    const model: LocalModelPlan & Pick<InstalledModelRecoveryArgs[4], 'prepared'> = {prepared, control, compiled: plan.compiled, runDefinition: plan.runDefinition,
-      graph: selection.graph, occurrence: selection.occurrence, selection,
-      scope: undefined, read: undefined,
-      publicationCapacity: () => preparation.modelPublicationCapacity(prepared),
-      releaseAliases() {
-        if (this !== model) throw clientOperationError('ForeignInstalledModelRecovery');
-        if (early.aliasesReleased) return;
-        if (earlyMockInferPlans.get(prepared) !== early || early.model !== model ||
-            model.read !== undefined || model.scope !== undefined && model.scopeFinished !== true ||
-            model.components?.some(member => member.read !== undefined ||
-              member.scope !== undefined && member.scopeFinished !== true)) {
-          throw clientOperationError('InstalledModelCleanupPending');
-        }
-        if (model.components !== undefined) for (const member of model.components!) {
-          for (const key of Object.keys(member)) (member as Record<string, unknown>)[key] = undefined;
-          member.closed = true;
-        }
-        for (const key of Object.keys(model)) (model as Record<string, unknown>)[key] = undefined;
-        model.closed = true;
-        early.prepared = early.requested = early.restored = early.plan = early.view = undefined;
-        early.aliasesReleased = true;
-      }};
-    if (selection.components !== undefined) {
-      model.scopes = undefined;
-      model.components = Object.freeze(selection.components!.map(member => ({prepared, control,
-        compiled: plan.compiled, runDefinition: plan.runDefinition, graph: member.graph,
-        occurrence: member.occurrence, selection: member, group: model, scope: undefined, read: undefined,
-        originalReadInstallation: member.originalReadInstallation,
-        publicationCapacity: model.publicationCapacity})));
-    } else model.originalReadInstallation = selection.originalReadInstallation;
-    early.model = model;
-    earlyMockInferPlans.set(prepared, early); // Retain partial inputs before a projection or Scope can fail.
-    try {
-      const count = moon.clientProgramAcquisitionCount(prepared);
-      if (model.components === undefined) retainRequestModelBoundsAndBudget(moon, count, model);
-      else {
-        const census = {maxReservations: 0, maxHoldings: 0, maxDelegations: 0};
-        for (const member of model.components!) {
-          retainRequestModelBoundsAndBudget(moon, count, member);
-          // Same whole-group census fold as the existing native Model Plan.
-          // These are coexisting original members, not future row estimates.
-          for (const name of Object.keys(census) as (keyof ModelBudgetCensus)[]) {
-            const next = census[name] + member.budget![name];
-            if (!Number.isSafeInteger(next) || next > 2147483647) {
-              throw clientOperationError('InstalledModelRecoveryCapacityUnavailable');
-            }
-            census[name] = next;
-          }
-        }
-        model.budget = Object.freeze(census);
-      }
-      early.view = preparation.prepareManagedModelRecoveryPlan(moon, prepared, requested, plan, selection as InstalledModelRecoveryArgs[3], model as InstalledModelRecoveryArgs[4]);
-      return early.view as InstalledModelRecoveryView & InstalledInferRecovery;
-    } catch (cause) {early.failure = cause; throw cause;}
-    finally {early.selecting = false;}
-  }
   function prepareInstalledRequestModelRun(submission: ModelRunSubmission, requested: unknown,
       selection: EmbeddedInferSelection) {
     return prepareInstalledModelRun(submission, requested, selection, original =>

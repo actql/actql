@@ -40,13 +40,18 @@ pub(all) struct SqliteRecordPoint {
 }
 
 ///|
-pub fn SqliteRecordLoan::read(
+pub struct SqliteRecordHeader {
+  revision : Int64
+  body_bytes : Int64
+}
+
+///|
+/// Observe the physical row's key, revision and size without loading its body.
+pub fn SqliteRecordLoan::observe(
   self : Self,
   namespace_name : String,
   key : String,
-  max_body_bytes : Int64,
-  fund : (Int64) -> Bool,
-) -> Result[SqliteRecordPoint?, SqlitePointIssue] {
+) -> Result[SqliteRecordHeader?, SqlitePointIssue] {
   self.require_current()
   let header = sqlite_point_header(self.header, namespace_name, key)
   if sqlite_row_missing(header) {
@@ -64,6 +69,23 @@ pub fn SqliteRecordLoan::read(
   let extent = sqlite_integer_value(extent)
   guard sqlite_text_value(observed_key) == key && revision >= 0L && extent >= 0L else {
     return Err(PointHeaderInvalid)
+  }
+  Ok(Some({ revision, body_bytes: extent, }))
+}
+
+///|
+pub fn SqliteRecordLoan::read(
+  self : Self,
+  namespace_name : String,
+  key : String,
+  max_body_bytes : Int64,
+  fund : (Int64) -> Bool,
+) -> Result[SqliteRecordPoint?, SqlitePointIssue] {
+  let { revision, body_bytes: extent, } = match
+    self.observe(namespace_name, key) {
+    Ok(None) => return Ok(None)
+    Ok(Some(header)) => header
+    Err(issue) => return Err(issue)
   }
   guard extent <= max_body_bytes && fund(extent) else {
     return Err(PointUnfunded)

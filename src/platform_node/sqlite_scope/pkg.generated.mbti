@@ -48,9 +48,15 @@ pub(all) enum SqlitePointIssue {
   PointUnfunded
 }
 
+pub struct SqliteRecordHeader {
+  revision : Int64
+  body_bytes : Int64
+}
+
 type SqliteRecordLoan
 pub fn SqliteRecordLoan::keys_after(Self, String, String, Int32) -> FixedArray[String]
 pub fn SqliteRecordLoan::matches(Self, String, String, SqliteRecordPoint?) -> Bool
+pub fn SqliteRecordLoan::observe(Self, String, String) -> Result[SqliteRecordHeader?, SqlitePointIssue]
 pub fn SqliteRecordLoan::read(Self, String, String, Int64, (Int64) -> Bool) -> Result[SqliteRecordPoint?, SqlitePointIssue]
 pub fn SqliteRecordLoan::read_linked_page(Self, String, String, Int32, (Int64, Int32) -> Bool) -> Result[FixedArray[SqliteLinkedPageRow], SqlitePointIssue]
 

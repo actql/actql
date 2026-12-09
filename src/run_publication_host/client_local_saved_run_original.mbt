@@ -348,6 +348,25 @@ pub fn ClientLocalSavedRunOriginal::cancellation_run(
 }
 
 ///|
+/// A stopped Run, cancelled Run, or Checkpoint-owned Run has its own owner.
+pub fn ClientLocalSavedRunOriginal::can_recover_direct_model(
+  self : Self,
+) -> Result[Bool, ClientSavedRunStateUpdateIssue] {
+  let (_, run) = self.run()
+  if client_request_input_cid(run.request) !=
+    source_free_caller_input_intent_cid() ||
+    !run.dispatch_reserved ||
+    !run.physical_start_claimed ||
+    run.cancellation_requested() ||
+    run.checkpoint is Some(_) {
+    return Ok(false)
+  }
+  client_run_state_storage_retained_control(self.snapshot).map(state => {
+    state is None || state is Some((_, false))
+  })
+}
+
+///|
 /// The admitted Checkpoint supplies status independently of access to its
 /// private evidence or permission to continue the Run.
 pub fn ClientLocalSavedRunOriginal::checkpoint_status(

@@ -249,9 +249,20 @@ pub fn model_call_entry_journal_ordinal_key(
   scope : @publication.BoundModelInvocationScope,
   slot : Int32,
 ) -> @publication_host.ClientJournalPhysicalKey {
+  model_call_entry_journal_scope_ordinal_key(
+    @publication.model_invocation_scope_cid(scope),
+    slot,
+  )
+}
+
+///|
+pub fn model_call_entry_journal_scope_ordinal_key(
+  scope_cid : String,
+  slot : Int32,
+) -> @publication_host.ClientJournalPhysicalKey {
   {
     namespace_name: "client_model_call_ordinals",
-    key: @publication.model_invocation_scope_cid(scope) + ":" + slot.to_string(),
+    key: scope_cid + ":" + slot.to_string(),
   }
 }
 

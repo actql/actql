@@ -43,7 +43,8 @@ type StoredInput = Parameters<InputCustody['retain']>;
 type Receipt = StoredInput[1];
 type Snapshot = StoredInput[2];
 type SourceInventory = Readonly<{originals: Originals; inventory: Inventory;
-  scopeCid: string; checkpointCid: string | null}>;
+  scopeCid: string; checkpointCid: string | null;
+  restored?: Readonly<{token: Token; sendMask: readonly boolean[]}>}>;
 type PendingEntry = Readonly<{entry: unknown; slot: number; callWire: string; attemptWire: string; authorityWire: string}>;
 type LiveOwner = Readonly<{
   available: boolean; decision?: unknown; pending?: PendingEntry;
@@ -319,7 +320,30 @@ export function createInstalledModelContinuationCustody<Installation extends Che
     },
     verifySettlement: readSettled,
   });
+  function retainDirectInput(scopeCid: string, receipt: Receipt, bytes: Uint8Array,
+      readMask: (count: number) => readonly boolean[]) {
+    const snapshot = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes)) as Snapshot;
+    if (snapshot.version !== 'actql-installed-model-input/0.1' || snapshot.scopeCid !== scopeCid) {
+      fail('ModelSnapshotBindingMismatch');
+    }
+    checkCapturedInventory(snapshot.capturedContent, receipt.runDefinitionCid,
+      snapshot.capturedContentBinding, fail);
+    const fixedInputReceiptWire = canonicalJson(receipt);
+    const originals = {...snapshot.originals, fixedInputReceiptWire};
+    const token = retain(fixedInputReceiptWire, receipt, snapshot, bytes.byteLength);
+    try {
+      const inventory = admittedInventory(originals, true, token);
+      return Object.freeze({originals, inventory, scopeCid, checkpointCid: null,
+        restored: {token, sendMask: readMask(inventory.slots.length)}});
+    } catch (cause) { release(token); throw cause; }
+  }
   async function prime(record: SourceInventory) {
+    if (record.restored !== undefined) {
+      const {token} = record.restored;
+      ownedInput(token, record.inventory.runDefinitionCid);
+      if (leaseReceiptWire(token) !== record.originals.fixedInputReceiptWire) fail('ModelFixedInputCustodyUnavailable');
+      return token;
+    }
     const receiptWire = record.originals.fixedInputReceiptWire;
     const receipt = JSON.parse(receiptWire) as Receipt;
     if (receipt.runId !== record.inventory.runId ||
@@ -353,7 +377,7 @@ export function createInstalledModelContinuationCustody<Installation extends Che
     return projectObservation(entry, result);
   }
   return Object.freeze({live, originalResourceCuts, diagnostic, retain, ownedInput, release, usage, leaseReceiptWire,
-    retireReceipt, checkpoints, installOriginalJournal, admittedInventory, readSettled, verifier, prime, observe,
+    retireReceipt, checkpoints, installOriginalJournal, admittedInventory, readSettled, verifier, prime, retainDirectInput, observe,
     projectObservation,
     get checkpointInstallation() { return checkpointInstallation; }});
 }
