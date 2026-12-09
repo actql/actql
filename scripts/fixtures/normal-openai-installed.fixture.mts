@@ -31,7 +31,7 @@ type ModelRoute = ReturnType<typeof route>;
 type ModelIssue = Error & {code?: string; cause?: {$tag?: number; kind?: string}};
 type BindingProjection = () => [revision: unknown, contract: unknown, wire: string];
 type RegisteringContext = {registeredSdkSelected(id: string): boolean; prepareBindingOriginals(project: BindingProjection): unknown};
-type UsageAuthorization = {kind: string;target: string;destination: string;policy: object;subject: object};
+type UsageAuthorization = Parameters<NonNullable<NonNullable<OpenOptions['installation']>['inferEvidence']>['authorizeCapture']>[0];
 type UsageCapture = {wires: Record<string,string>;original: {modelCallSlotCid: string;captureBundleCid: string}; attemptCid: string};
 type UsageReceipt = {manifest: {kind: string;status: string;items: {status: string}[]}};
 const phase = process.argv[2];
@@ -723,7 +723,7 @@ const policy = {kind: 'data_policy',
   cid: 'sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563'};
 const inferEvidence = usageMode === undefined ? undefined : {
   kind: 'usage', target: 'inferred', destination: 'local:installed-usage', maxBytes: 4096,
-  authorize(binding: UsageAuthorization) {
+  authorizeCapture(binding: UsageAuthorization) {
     usageAuthorizations++;
     assert.equal(binding.kind, 'usage'); assert.equal(binding.target, 'inferred');
     assert.equal(binding.destination, 'local:installed-usage');

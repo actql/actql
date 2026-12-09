@@ -28,7 +28,7 @@ createRegisteredSdkProvider({...options, observeEgress() {}});
 
 const usage: NonNullable<HostInstallation['inferEvidence']> = {
   kind: 'usage', target: 'answer', destination: 'local:usage', maxBytes: 4096,
-  authorize: async () => true,
+  authorizeCapture: async () => true,
   sink: {capture: async () => ({status: 'complete'}), record: async () => {}},
 };
 void usage;

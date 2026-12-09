@@ -139,14 +139,17 @@ try {
     assert.equal(telemetry.configuration().signals.traces.enabled, true);
     assert.equal(telemetry.configuration().signals.traces.sampleRate, 0);
   } else assert.equal(observationMode, 'disabled');
+  const captureScopes = [];
   const installation = {
     ...(telemetry === undefined ? {} : {observation: telemetry.connection}),
     directory: join(root, 'host'), sourceProfilePath, modelInstallation: installed.installation,
     // Both publications retain the same finite Host policy across processes.
     hostCapacityPolicy: base.host_policy_profile.capacity,
     inferEvidence: {target: ['first_assessment', 'second_assessment'], destination,
-      maxBytes: 262144, sink, authorize: binding =>
-        JSON.parse(binding.policy.wire).unknown_provenance === true},
+      maxBytes: 262144, sink, authorizeCapture(scope) {
+        captureScopes.push(scope);
+        return JSON.parse(scope.policy.wire).unknown_provenance === true;
+      }},
     authorization: {accountConfiguration,
       ...(phase === 'resume-denied' ? {decide: view => {
         observed.push({name: 'current_infer_rejected', detail: view.subject});
@@ -441,6 +444,11 @@ try {
     const receipt = await sink.lookup(subject, target);
     assert.equal(receipt.manifest.status, 'complete');
     assert.equal(receipt.manifest.items.length, 2);
+    const scopes = captureScopes.filter(scope => scope.target === target && scope.subject.runDefinitionCid === subject.runDefinitionCid);
+    assert.equal(scopes.length, 1);
+    assert.equal(scopes[0].maxCalls, 2);
+    assert.deepEqual(scopes[0].calls.map(call => call.modelCallSlotCid),
+      receipt.manifest.items.map(item => item.modelCallSlotCid));
     manifests.push(receipt);
   }
   assert.equal(sink.pendingBytes(), 0);
