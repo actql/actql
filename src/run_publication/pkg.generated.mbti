@@ -1831,6 +1831,9 @@ pub(all) enum CommittedPublicationAcknowledgement {
   CommitRecovered
 }
 
+type CommittedPublicationConfirmation
+pub fn[E] CommittedPublicationConfirmation::compare(Self, (CommittedPublicationIssue) -> E, (String, String, Bytes) -> Result[Unit, E]) -> Result[Unit, E]
+
 #derive(Eq)
 type CommittedPublicationHead
 pub fn CommittedPublicationHead::attempt_cid(Self) -> String
@@ -1858,6 +1861,7 @@ pub(all) struct CommittedPublicationLimits {
 type CommittedPublicationPlan
 pub fn[E] CommittedPublicationPlan::apply(Self, (CommittedPublicationIssue) -> E, E, (String, String, Bytes) -> Result[Bool, E], (String, String, Bytes) -> Result[Unit, E]) -> Result[Unit, E]
 pub fn[E] CommittedPublicationPlan::commit(Self, (CommittedPublicationIssue) -> E, E, (((String, String, Bytes) -> Result[Bool, E], (String, String, Bytes) -> Result[Unit, E]) -> Result[Unit, E]) -> PublicationPublisherPhysicalCommit[CommittedPublicationAcknowledgement, E], (((String, String, Bytes) -> Result[Unit, E]) -> Result[Unit, E]) -> Result[Unit, E]) -> Result[CommittedPublicationAcknowledgement, E]
+pub fn CommittedPublicationPlan::confirmation(Self) -> Result[CommittedPublicationConfirmation, CommittedPublicationIssue]
 pub fn CommittedPublicationPlan::head_row(Self) -> (String, Bytes)
 pub fn[E] CommittedPublicationPlan::visit_store_rows(Self, (CommittedPublicationIssue) -> E, (String, String, Bytes) -> Result[Unit, E]) -> Result[Unit, E]
 

@@ -9,6 +9,17 @@ struct CommittedPublicationPlan {
 }
 
 ///|
+/// Exact row expectations for the just-staged attempt. Only the approved
+/// original inputs are retained, with no Store or publisher authority.
+struct CommittedPublicationConfirmation {
+  inputs : PublicationCommitInputs
+  schemas : Array[(String, Bytes)]
+  head : CommittedPublicationHead
+  head_row : (String, Bytes)
+  limits : CommittedPublicationLimits
+}
+
+///|
 /// Admission does not hold the live publication view. The Store owns its
 /// lifetime and retains it only under the original Store mark after return.
 struct AdmittedCommittedPublication {
@@ -145,18 +156,13 @@ fn prepare_committed_result_record(
 ///|
 /// Derive each private record from the live plan. The existing contract and
 /// schema rows precede these rows, and the head stays the last offer.
-fn[E] visit_committed_result_records(
-  preparation : PublicationCommitPreparation,
-  view : PublicationCommitReadView,
+fn[E] visit_commit_input_result_records(
+  inputs : PublicationCommitInputs,
   head : CommittedPublicationHead,
   limits : CommittedPublicationLimits,
   invalid : (CommittedPublicationIssue) -> E,
   consume : (String, String, Bytes) -> Result[Unit, E],
 ) -> Result[Unit, E] {
-  let inputs = match preparation.read_view_inputs(view) {
-    Ok(value) => value
-    Err(issue) => return Err(invalid(CommittedPublicationValidation(issue)))
-  }
   let chain = inputs.computation
   let definitions = Map::from_array(
     chain.definitions.map(contract => (contract.identity, contract)),
@@ -202,10 +208,28 @@ fn[E] visit_committed_result_records(
       return Err(issue)
     }
   }
-  if preparation.read_view_inputs(view) is Err(issue) {
-    return Err(invalid(CommittedPublicationValidation(issue)))
-  }
   Ok(())
+}
+
+///|
+fn[E] visit_committed_result_records(
+  preparation : PublicationCommitPreparation,
+  view : PublicationCommitReadView,
+  head : CommittedPublicationHead,
+  limits : CommittedPublicationLimits,
+  invalid : (CommittedPublicationIssue) -> E,
+  consume : (String, String, Bytes) -> Result[Unit, E],
+) -> Result[Unit, E] {
+  let checked = () => {
+    preparation
+    .read_view_inputs(view)
+    .map_err(issue => invalid(CommittedPublicationValidation(issue)))
+  }
+  checked()
+  .bind(inputs => {
+    visit_commit_input_result_records(inputs, head, limits, invalid, consume)
+  })
+  .bind(_ => checked().map(_ => ()))
 }
 
 ///|
@@ -277,6 +301,62 @@ pub fn[E] CommittedPublicationPlan::apply(
         existing(namespace_name, key, body)
       }
     })
+  })
+}
+
+///|
+/// Retain just the expectations before returning the validated checker. A
+/// physical owner can compare these after its enclosing Write has returned.
+pub fn CommittedPublicationPlan::confirmation(
+  self : Self,
+) -> Result[CommittedPublicationConfirmation, CommittedPublicationIssue] {
+  let inputs = match
+    self.original.preparation.read_view_inputs(self.original.view) {
+    Ok({ origin: OwnedInputs, .. } as inputs) => inputs
+    Ok(_) => return Err(CommittedPublicationOriginal)
+    Err(issue) => return Err(CommittedPublicationValidation(issue))
+  }
+  Ok({
+    inputs,
+    schemas: self.original.schemas,
+    head: self.head,
+    head_row: self.head_row,
+    limits: self.limits,
+  })
+}
+
+///|
+/// Compare the complete frozen plan without reopening the validator's live
+/// view. Compare revision zero and the exact body within the original Read.
+pub fn[E] CommittedPublicationConfirmation::compare(
+  self : Self,
+  invalid : (CommittedPublicationIssue) -> E,
+  exact : (String, String, Bytes) -> Result[Unit, E],
+) -> Result[Unit, E] {
+  let bad_input = issue => invalid(CommittedPublicationValidation(issue))
+  let count = match self.inputs.store_row_contract_count() {
+    Ok(count) => count
+    Err(issue) => return Err(bad_input(issue))
+  }
+  retain_publication_store_materials(
+    count,
+    ordinal => self.inputs.store_row_contract(ordinal).map_err(bad_input),
+    self.schemas.length(),
+    ordinal => Ok(self.schemas[ordinal]),
+    (kind, key, body) => exact(kind.namespace_name(), key, body),
+  )
+  .bind(_ => {
+    visit_commit_input_result_records(
+      self.inputs,
+      self.head,
+      self.limits,
+      invalid,
+      exact,
+    )
+  })
+  .bind(_ => {
+    let (key, body) = self.head_row
+    exact(PUBLICATION_STORE_INDEX_NAMESPACE, key, body)
   })
 }
 
