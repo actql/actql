@@ -2404,6 +2404,44 @@ function bindInstalledCheckpointConnection(mode: 'local' | 'remote', admits: (pr
     admits(principalId);
 }
 
+type InstalledObservation = ReturnType<typeof installHostObservation>;
+
+function bindInstalledResultObservation(preparation: EmbeddedHostPreparation, observation: InstalledObservation):
+    Pick<InProcessInstall, 'captureResultObservation' | 'captureResultOperation'> {
+  if (observation === undefined) return {};
+  return {
+    captureResultObservation(ref) {
+      if (!observation.canMeasureResources()) return undefined;
+      const readUsage = preparation.managedComputeUsageReader(ref);
+      if (readUsage === undefined) return undefined;
+      return captureManagedRunObservation(observation, ref, readUsage);
+    },
+    captureResultOperation: () => observation.captureCurrentOperation(),
+  };
+}
+
+function observeInstalledRunFact(moon: Parameters<typeof issueInstalledRunObservationKey>[0],
+    observation: NonNullable<InstalledObservation>, ref: WireRunRef,
+    facts: Parameters<typeof issueInstalledRunObservationKey>[1]) {
+  try {
+    const ownerFactKey = issueInstalledRunObservationKey(moon, facts);
+    if (ownerFactKey === undefined) { observation.noteLoss(); return; }
+    const {outcome, revision, physicalCloseConfirmed, cleanupPending} = facts;
+    observation.emit('run', 'owner_observed', {ref, outcome, revision,
+      physicalStop: physicalCloseConfirmed === true ? 'confirmed' : undefined, cleanupPending}, {ownerFactKey});
+  } catch { observation.noteLoss(); }
+}
+
+function bindInstalledLogicalObservationAuthorization(hostConnection: ReturnType<typeof bindInstalledHostConnection>,
+    authorizeRun: ReturnType<typeof createLocalReadAuthorizations>['runImmediate']):
+    NonNullable<DispatchInstallation['authorizeLogicalObservation']> {
+  return (operation, connection) => {
+    const selected = {principalId: operation.principalId!, connection, ref: operation.indexKey};
+    return hostConnection(selected) && authorizeRun(operation as Parameters<typeof authorizeRun>[0],
+      operation as Parameters<typeof authorizeRun>[1]) === true && hostConnection(selected);
+  };
+}
+
 function bindInstalledLocalPort(sourcePreparation: ReturnType<EmbeddedHostPreparation['requestPreparation']>,
     ingress: Parameters<typeof createNodeInProcessClientHost>, options?: Readonly<{
       answerCheckpoint?: LocalCheckpointAnswer;
@@ -4281,14 +4319,15 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     if (originalSourcePreparation === undefined) await preparation.prepareManagedCompute();
     const localAuthorization = accountConstruction === undefined ? installation.authorization
       : Object.freeze({...installation.authorization, accountConstruction});
-    const readAuthorization = createLocalReadAuthorizations({moon, authorization: localAuthorization, principalId: principal, ...scope});
     const requestPreparation = preparation.requestPreparation();
     const sequenceContracts = preparation.readSequenceContracts();
-    const authorizeReadConnection = createLocalReadConnectionAuthorization({profile: mode === 'remote' ? 'remote-values' : 'values', hostConnection,
-      authorizeLocalRun: readAuthorization.run, ...scope});
     const observation = installHostObservation(observationConnection, {journal: canonicalJournal,
       runId: ref => ref.namespaceId === scope.namespaceId && ref.authorityScopeCid === scope.authorityScopeCid
         ? canonicalJournal.observationStorage().runId?.(ref) : undefined});
+    const readAuthorization = createLocalReadAuthorizations({moon, authorization: localAuthorization,
+      principalId: principal, ...scope, observation});
+    const authorizeReadConnection = createLocalReadConnectionAuthorization({profile: mode === 'remote' ? 'remote-values' : 'values', hostConnection,
+      authorizeLocalRun: readAuthorization.run, ...scope});
     const delivery = createDiagnosticObserver(authorization?.observe);
     diagnostic = Object.assign((event: unknown, detail: unknown) => {
       observation?.diagnostic(event as Parameters<NonNullable<typeof observation>['diagnostic']>[0],
@@ -4441,6 +4480,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const dispatch = installNodeValuesClientDispatchOwner({moon, control: control as DispatchInstallation['control'],
       store: local.publisher.view, storeAuthorityCid: authorityCid(), ...scope, now, hostConnection, beforeDispatch,
       observed: diagnostic, observation, faultInjection: authorization?.faultInjection, ...sequences,
+      authorizeLogicalObservation: observation === undefined ? undefined
+        : bindInstalledLogicalObservationAuthorization(hostConnection, readAuthorization.runImmediate),
       sourceProfile: sourceProfile as DispatchInstallation['sourceProfile'],
       preparationCustody: localPreparationCustody, retainedRelationOutput,
       runInfer: runValuesInfer,
@@ -4703,6 +4744,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       },
       start(submission, requested, admission, held) {
         const original = requireSubmissionWork(submission!);
+        if (held?.managedRun !== undefined && observation?.canMeasureResources()) {
+          try {preparation.bindManagedComputeRunObservation(submission!.preparedProgram as object, admission!.ref);}
+          catch {observation.noteLoss();}
+        }
         const started = dispatch.start(submission, requested, admission, held);
         original.operation = dispatch.operation(admission!.ref);
         return started;
@@ -5102,7 +5147,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       request.signal?.throwIfAborted();
       workspace.begin(request);
       let failure: unknown;
-      try {return await observeSelectedRun(request.ref, request, settled, readOnly);}
+      try {
+        const result = await observeSelectedRun(request.ref, request, settled, readOnly);
+        if (observation !== undefined && result.control !== undefined) {
+          observeInstalledRunFact(moon, observation, request.ref, {outcome: result.status,
+            revision: result.control.revision, physicalCloseConfirmed: result.control.physical_stop === 'confirmed'});
+        }
+        return result;
+      }
       catch (cause) {
         failure = cause;
         if (mode === 'local' && settled === undefined && cause instanceof Error &&
@@ -5769,7 +5821,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       closeRequestJournal: closeValuesJournal,
       closePublicationStore: local.publisher.view.close,
     };
-    return {hostOperations, lifespan, answerScopedCheckpoint, ingress: {...localConnectionPorts, ...hostOperations}};
+    return {hostOperations, lifespan, answerScopedCheckpoint,
+      ingress: {...localConnectionPorts, ...hostOperations, ...bindInstalledResultObservation(preparation, observation)}};
     }
     if (!deferPublication) {
       const {hostOperations, lifespan, answerScopedCheckpoint, ingress} = await initializeCanonicalPublication();
@@ -6098,21 +6151,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         {...authorization, observe: diagnostic}}));
   const projectRunObservation = (ref: WireRunRef, state: Readonly<{status: string; cleanupPending?: boolean}>,
       retained: NonNullable<JournalObservationFrame>) => {
-    if (observation === undefined) return;
-    try {
-      // MoonBit fixes the projection equivalence. SQLite only retains this
-      // bounded key; it cannot authorize a transition or reinterpret a Run.
-      const ownerFactKey = issueInstalledRunObservationKey(moon, {
-        outcome: state.status, revision: retained.revision,
-        cleanupPending: state.cleanupPending,
-        physicalCloseConfirmed: retained.physicalCloseConfirmed,
-      });
-      if (ownerFactKey === undefined) { observation.noteLoss(); return; }
-      observation.emit('run', 'owner_observed', {ref, outcome: state.status,
-        revision: retained.revision,
-        physicalStop: retained.physicalCloseConfirmed === true ? 'confirmed' : undefined,
-        cleanupPending: state.cleanupPending}, {ownerFactKey});
-    } catch { observation.noteLoss(); }
+    if (observation !== undefined) observeInstalledRunFact(moon, observation, ref,
+      {outcome: state.status, revision: retained.revision, cleanupPending: state.cleanupPending,
+        physicalCloseConfirmed: retained.physicalCloseConfirmed});
   };
   const readRequestRunStatus = bindNodeRequestRunStatus({
     journal: journal!, requestControl: moon, publicationControl: control,
@@ -7089,11 +7130,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     assertInstalledModelPreflight: prepared => assertInstalledModelPreflight(inferSelections.get(prepared as object)),
     preparationCustody: localPreparationCustody,
     beforePublication: prepared => preparation.managedComputeReservePublication(moon, prepared as object),
-    authorizeLogicalObservation: (operation, connection) => {
-      const selected = {principalId: operation.principalId!, connection, ref: operation.indexKey};
-      if (!hostConnection(selected) || authorizeLocalRunImmediate(operation as Parameters<typeof authorizeLocalRunImmediate>[0], operation as Parameters<typeof authorizeLocalRunImmediate>[1]) !== true) return false;
-      return hostConnection(selected);
-    },
+    authorizeLogicalObservation: bindInstalledLogicalObservationAuthorization(hostConnection, authorizeLocalRunImmediate),
     prepareSampleStart: installNodeRelationSampleStart(moon,
       () => observeInstalledAccount(moon, authorization, accountConstruction),
       hostConnection, authorization?.siteKey ?? 'actql-remote-host'),
@@ -9419,15 +9456,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const installation = Object.freeze<InProcessInstall>({
     authenticate: () => principalId,
     bindOwnedRequest,
-    captureResultObservation: observation === undefined ? undefined : ref => {
-      if (!observation!.canMeasureResources()) return undefined;
-      // A Saved Result can be read by a Host that never owned its live Run.
-      const readUsage = preparation?.managedComputeUsageReader(ref);
-      if (readUsage === undefined) return undefined;
-      return captureManagedRunObservation(observation, ref, readUsage);
-    },
-    captureResultOperation: observation === undefined ? undefined
-      : () => observation!.captureCurrentOperation(),
+    ...bindInstalledResultObservation(preparation, observation),
     ...hostOperations, maxRowBytes: resultReadLimits.maxRowWireBytes,
   });
   if (preparation.requestPreparation() !== selectedRequestPreparation) {
