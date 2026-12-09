@@ -87,6 +87,7 @@ type CommonOptions = Readonly<{
   explicitSelection: boolean;
   assertExclusiveCurrent(): void;
   operatorAuthorization?: unknown;
+  storeDirectory?: 'publication' | 'source';
 }>;
 type InitializeOptions = CommonOptions & (
   | (Subjects & Readonly<{accountConstruction?: Construction; prepareSubjects?: undefined}>)
@@ -216,7 +217,8 @@ async function initializeConstructed({accountConstruction, prepareSubjects, ...o
 }
 
 async function initialize({moon, root, principal, subject, sources, modelTasks, requestTarget,
-  updateTarget, updateTargets, explicitSelection, assertExclusiveCurrent, operatorAuthorization}: CommonOptions & Subjects,
+  updateTarget, updateTargets, explicitSelection, assertExclusiveCurrent, operatorAuthorization,
+  storeDirectory = 'publication'}: CommonOptions & Subjects,
   frame?: Frame) {
   let constructing = true;
   assertExclusiveCurrent();
@@ -431,7 +433,7 @@ async function initialize({moon, root, principal, subject, sources, modelTasks, 
   const receiptFields = {attempt: intent.attempt, subjectCid,
     profile: identity, configurationCid: intent.configurationCid,
     reviewerResource: intent.reviewerResource, intentCid: bytesCid(Buffer.from(intentWire))};
-  const storeContractPath = join(root, 'source', 'store.json');
+  const storeContractPath = join(root, storeDirectory, 'store.json');
   if (adoptedWire !== undefined) {
     const storeWire = await readOptional(storeContractPath);
     if (storeWire === undefined) fail('LocalMockAdoptedStateMissing');

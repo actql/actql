@@ -799,7 +799,8 @@ type EmbeddedHostPreparation = Readonly<{
   prepareStandardAccount: (principal: string, operatorAuthorization: StandardAccountOptions['operatorAuthorization'],
     rootCreation: StandardAccountOptions['rootCreation']) => ReturnType<typeof prepareOrdinaryLocalAccount>;
   initializeMockAccount: (runtime: PreparationRuntime, principal: string,
-    operatorAuthorization: MockAccountOptions['operatorAuthorization'], models: InstalledMockModels) => Promise<MockAccountBinding>;
+    operatorAuthorization: MockAccountOptions['operatorAuthorization'], models: InstalledMockModels,
+    storeDirectory: NonNullable<MockAccountOptions['storeDirectory']>) => Promise<MockAccountBinding>;
   installMockModels: (runtime: PreparationRuntime) => Promise<InstalledMockModels>;
   readEnvironmentSource: () => string;
   readSequenceContracts: () => SequenceContractOriginal;
@@ -3135,7 +3136,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       }
       await selectedJournalOwner.prepareCanonicalRoot(mockAccountDirectory);
       mockModels = await preparation.installMockModels(moon);
-      mockAccount = await preparation.initializeMockAccount(moon, principalId, authorization, mockModels);
+      mockAccount = await preparation.initializeMockAccount(moon, principalId, authorization, mockModels, 'source');
       if (mockAccount !== undefined) authorization = mockAccount.authorization;
       sourceProfile = await preparation.installMockSources(moon, baseEnvironmentWire,
         () => createLocalAuthorizationGate({...authorization, principal: principalId, accountConstruction}) as ReturnType<MockSourceInstallation['authorizationFor']>,
@@ -4867,8 +4868,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                   ...sequences, sourceAccess: sourceProfile?.sourceAccess,
                   sourceKeyedPreparation: managed.keyedPreparation as EffectComputationInput['sourceKeyedPreparation'],
                   runRef: ref, signal, now, principalId: local.principal, retainComputationOwner,
-                  store: runStore, contentRun: installedContent(), modelController, selectModelJournal,
-                  infer: selection as EffectComputationInput['infer'],
+                  store: runStore, modelController, selectModelJournal, infer: selection as EffectComputationInput['infer'],
                   modelClaim: undefined, parentResume: undefined, modelJournalPort: undefined,
                   submission: originalSubmission, originalContent: managed.contentOriginal as EffectComputationInput['originalContent'],
                   originalModelComponent: managed.modelComponent,
@@ -11636,7 +11636,8 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       return prepared;
     },
     async initializeMockAccount(runtime: PreparationRuntime, principal: string,
-        operatorAuthorization: MockAccountOptions['operatorAuthorization'], models: InstalledMockModels) {
+        operatorAuthorization: MockAccountOptions['operatorAuthorization'], models: InstalledMockModels,
+        storeDirectory: NonNullable<MockAccountOptions['storeDirectory']>) {
       if (runtime !== moon || mockPreparation === undefined || project === undefined) {
         throw clientOperationError('ForeignInstalledMockPreparation');
       }
@@ -11659,7 +11660,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
         },
         explicitSelection: record.explicitMockSelection!,
         assertExclusiveCurrent: () => {assertInitialControlHostPreparation(originals); journal.assertInitializationCurrent();},
-        operatorAuthorization});
+        operatorAuthorization, storeDirectory});
       // Retain the actual initialized keys/configuration before the following
       // current fence. A failed caller still owns this same preparation.
       record.mockAccount = originalInstallation!.mockAccount = binding;
