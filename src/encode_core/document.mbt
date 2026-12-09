@@ -48,6 +48,7 @@ pub fn emit_document(
     TextOutput(output) | WorkTextOutput(output, _) =>
       output.write_string(value.text)
     MeasureOutput | GeometryOutput(_) | WorkGeometryOutput(_, _, _) => ()
+    MeasureRowOutput(_, _) => fail(w, InvalidStructure)
     CompareOutput(output) | WorkCompareOutput(output, _) =>
       compare_range(output, value.text, 0, value.text.length())
     BufferedTextOutput(buffer) => buffer.text.write_string(value.text)
@@ -60,7 +61,9 @@ pub fn emit_document(
       for scalar in value.text.iter() {
         hash_scalar(w, buffer.hash, scalar.to_int())
       }
-      buffer.text.write_string(value.text)
+      if buffer.text is Some(output) {
+        output.write_string(value.text)
+      }
     }
   }
 }

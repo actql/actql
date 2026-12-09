@@ -80,8 +80,6 @@ pub fn bind_model_scope(Execution, @model_execution.ModelPreparedCallSet, @run_p
 
 pub fn bind_original_model_preparation(Execution, @run_publication_host.ClientModelReadPreparation, Int64, Int64) -> Result[Unit, Issue]
 
-pub fn bind_original_portable_chat_preflight(Execution, @model_execution.AdmittedStructuredModelProvider, @check_environment.ModelResponseProfile, @check_environment.ModelResponseProfileInstallation, ((@model_execution.PreparedModelHttpChatRequest, @model_execution.ModelCallEntry) -> @model_execution.ModelPhysicalCall?)?) -> Result[Unit, Issue]
-
 pub fn bind_physical_preflight(Execution, (@model_execution.ModelRequest) -> Result[@model_execution.ModelRequestPreflight, @model_execution.ModelExecutionIssue]) -> Result[Unit, Issue]
 
 pub fn bind_preconsumer_model_unit_observation(InvocationBinding, PreconsumerModelUnitEvidence) -> LocalModelObservation?
@@ -409,8 +407,6 @@ pub fn start_restored_replay(@run_publication_host.PreparedClientProgram, Int32,
 pub fn start_restored_slot_replay(@run_publication_host.PreparedClientProgram, Int32, @client_local_host.ClientInstalledSequenceContracts, String, @model_execution.ModelSlotReplayRead, Limits, @run_publication_host.ClientInferPlanGraph, acquired_input? : @run_publication_host.ClientInferCapturedInput?, fragment_body? : String?, ordered_body? : String?) -> Result[Execution, Issue]
 
 pub fn start_result_publication(InvocationBinding, Int32, @run_publication_host.PublicationOutputExportLimits) -> Result[ResultPublication, ResultPublicationIssue]
-
-pub fn start_scoped_portable_chat_composed(@run_publication_host.ClientInferOccurrence, @run_publication_host.ClientInferPlanGraph, @execution_relation.GeneratedSequence, Array[@local.ManagedProviderInput], @model_execution.AdmittedStructuredModelProvider, @check_environment.ModelResponseProfileInstallation, Limits, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientModelReadScope, Int64, Int64, Int64, Int64, (@run_publication_host.ClientModelReadPreparation) -> Unit, sources? : @run_publication_host.ClientInferComposedSources?, prior_input_work? : Int64) -> Result[Execution, Issue]
 
 pub fn start_serialized(@run_publication_host.PreparedClientProgram, Int32, @run_publication_host.ClientInferPlanGraph, @execution_relation.CompletedOutput, @model_execution.ModelProvider, Limits) -> Result[Execution, Issue]
 

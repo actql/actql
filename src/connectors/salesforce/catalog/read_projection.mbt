@@ -187,18 +187,20 @@ pub fn with_exact_int_comparison(
   operator : ExactIntComparison,
   threshold : Int32,
 ) -> ReadProjection? {
-  let mut eligible = false
-  for field in plan.fields {
-    if field.name == field_name &&
-      field.native_type == "int" &&
-      field.filterable.enabled() {
-      eligible = true
-    }
+  if plan.prefiltered || plan.ordered_by_id || plan.row_limit is Some(_) {
+    return None
   }
-  if !eligible ||
-    plan.prefiltered ||
-    plan.ordered_by_id ||
-    plan.row_limit is Some(_) {
+  let selected = for field in plan.fields {
+    if field.name == field_name {
+      break Some(field)
+    }
+  } nobreak {
+    None
+  }
+  guard selected is Some(field) && field.native_type == "int" else {
+    return None
+  }
+  if !field.filterable.enabled() {
     return None
   }
   let symbol = match operator {
@@ -208,7 +210,7 @@ pub fn with_exact_int_comparison(
     Greater => " > "
     GreaterEqual => " >= "
   }
-  let suffix = " WHERE " + field_name + symbol + threshold.to_string()
+  let suffix = " WHERE " + field.name + symbol + threshold.to_string()
   if suffix.length() > plan.max_soql_bytes - plan.soql.length() {
     return None
   }

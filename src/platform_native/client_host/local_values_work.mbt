@@ -292,20 +292,18 @@ fn open_native_client_local_values_work(
       finalization_quantum,
       max_finalization_rounds,
       () => {
+        let entered = match original_access {
+          Some(access) => access.require_execution_scope() is Ok(_)
+          None => true
+        }
+        entered &&
         values_original_current(
           original_access, start, journal, request, current,
         )
         is Ok(_)
       },
       drive_task~,
-      cleanup_ready=if model {
-        Some(() => values_original_cleanup_entered(original_access))
-      } else {
-        None
-      },
-      require_live=original_access.map(access => {
-        () => access.poll_execution_original(start)
-      }),
+      cleanup_ready=original_access.map(access => () => access.cleanup_entered()),
     ) {
     Ok(value) => value
     Err(failure) =>

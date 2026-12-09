@@ -34,6 +34,10 @@ pub fn estimate_local_module_offers(LocalEstimateModule, Int32, @physical_host.T
 
 pub fn[C, E] execute_local_dispatch(LocalDispatchModule, @physical_host_dispatch.DispatchHost[C, E], @physical_host_dispatch.PreparedTaskDispatch) -> Result[Unit, LocalDispatchIssue]
 
+pub fn[T] execute_local_managed_dispatch_guarded(LocalManagedDispatchOperations[T], () -> Bool, on_first_yield? : (() -> Unit)?) -> Result[Bool, LocalDispatchIssue]
+
+pub fn[T] guard_local_managed_compute_entry(LocalManagedDispatchOperations[T], () -> Bool, observe_synchronous~ : Bool) -> LocalManagedDispatchOperations[T]
+
 pub fn install_local_dispatch_estimates(LocalDispatchModule, LocalEstimateModule) -> Result[Unit, LocalEstimateIssue]
 
 pub fn[E] local_compute_contribution(LocalDispatchModule, (LocalDispatchIssue) -> E, (LocalEstimateIssue) -> E) -> @physical_host_dispatch.ComputeContribution[Unit, E]
@@ -263,6 +267,7 @@ pub struct LocalManagedDispatchOperations[T] {
   complete_carrier : () -> Result[@execution_relation.CarrierManagedCompletedOutput, LocalDispatchIssue]
   output_rows : () -> Int32
   output_row : (Int32) -> Result[String, LocalDispatchIssue]
+  transfer_original_row : (LocalManagedInputTransfer[T], Int32?) -> Result[Unit, LocalDispatchIssue]
   visit_continuation_relation : (((@execution_relation.ManagedCompletedOutput[T], @execution_relation.CompletedOutput, () -> Bool) -> Unit) -> Bool)?
   material : () -> @execution_relation.ManagedRetainedOutput[T]?
   carrier_material : () -> @managed_carrier_runtime.Material?
@@ -279,6 +284,7 @@ pub struct LocalManagedInputTransfer[T] {
   input : @execution_relation.ManagedProducerRead[T]
   append : (String) -> Result[Unit, LocalDispatchIssue]
   finish : () -> Result[Unit, LocalDispatchIssue]
+  // private fields
 }
 
 pub(all) struct LocalManagedMetadataLimits {

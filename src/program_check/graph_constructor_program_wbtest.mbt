@@ -47,10 +47,10 @@ test "Graph diagnostics bind relation capacity before publication" {
         assert_true(physical_equal(check.site.pipeline, pipeline))
         assert_eq(check.input, @pipeline.Step(2))
         assert_eq(
-          @policy.ceiling_field(check.output_rows),
+          @policy.ceiling_field(check.output_rows.unwrap()),
           "max_relation_output_rows",
         )
-        assert_eq(@policy.ceiling_value(check.output_rows), 1000L)
+        assert_eq(@policy.ceiling_value(check.output_rows.unwrap()), 1000L)
       }
     }
     assert_eq(checks, 2)

@@ -14,6 +14,7 @@ pub fn configure_dispatch_estimates(
   profiles : Array[DispatchEstimateProfile],
   limits : @strategy.SearchLimits,
   local_eligible~ : Array[Bool] = [],
+  selected_registration~ : String? = None,
 ) -> Result[Unit, DispatchIssue] {
   if @host_driver.compute_host_has_estimates(host.runtime) ||
     @host_driver.dispatch_driver_pending(host.driver) ||
@@ -26,6 +27,23 @@ pub fn configure_dispatch_estimates(
     limits.max_strategies < 1 ||
     limits.max_revisions < 1 {
     return Err(InvalidConfiguration)
+  }
+  let selected = match selected_registration {
+    None => None
+    Some(key) =>
+      if key ==
+        @connector.capability_registration_selection_key(
+          host.local_registration,
+        ) {
+        Some(host.local_registration)
+      } else if key ==
+        @connector.capability_registration_selection_key(
+          host.native_registration,
+        ) {
+        Some(host.native_registration)
+      } else {
+        return Err(ForeignSelection)
+      }
   }
   let mut work = limits.max_work
   if profiles.length() > work {
@@ -115,6 +133,7 @@ pub fn configure_dispatch_estimates(
       profiles.map(profile => profile.output_rows_per_mille),
       limits,
       limits.max_work - work,
+      selected_registration=selected,
     ) {
     Ok(_) => ()
     Err(issue) => return Err(adaptive_estimate_issue(issue))

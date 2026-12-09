@@ -22,7 +22,7 @@ test "owned window construction retains membership and Result publication requir
     assert_eq(unit_window_limit_count(checked[0], 1), Some(1))
     let limit = unit_window_limit_at(checked[0], 1, 0).unwrap()
     assert_eq(window_limit_proof_count(limit), 0)
-    assert_eq(window_limit_selection(limit).maximum, 1000L)
+    assert_eq(window_limit_selection(limit).maximum.unwrap(), 1000L)
     assert_eq(
       window_limit_source(limit).unit_definition_cid,
       units[1].definition_cid,
@@ -46,7 +46,7 @@ test "owned window construction retains membership and Result publication requir
       assert_true(
         physical_equal(link.site.obligations, link.membership.site.obligations),
       )
-      assert_eq(link.membership.maximum, 1000L)
+      assert_eq(link.membership.maximum.unwrap(), 1000L)
       assert_true(
         @context.window_membership_bound_maximum(link.membership.bounds) is None,
       )

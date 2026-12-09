@@ -1,31 +1,33 @@
 # Notion
 
-The Notion Connector reads databases, pages and page content from a workspace,
-and writes pages, properties and blocks back. A Program uses it to keep a
-database in step with other systems — a task per high-risk account, a status
-that follows a CRM record — and to read the text people wrote in Notion.
+The installed Source lists users. Features marked ○ are
+[planned](../reference/status.md#status-by-environment).
+
+○ Database, page, and content reads, and page, property, and block writes
+are planned. They would let a Program keep a database in step with another
+system, for example by creating a task for each high-risk account.
 
 ## Sources
 
-- `notion.<database>` — each database shared with the integration is a
+- ○ `notion.<database>` — each database shared with the integration is a
   source, named by the alias you give it in the connection (`notion.tasks`).
   Columns are the database's properties plus `id` (the page id), `url`,
   `created_time`, `created_by`, `last_edited_time` and `last_edited_by`. The
   key is `id`; a database can also declare one of its properties as a
   unique key for `UPSERT` (see [Effects](#effects-and-operations)).
-- `notion.pages` — every page the integration can see, inside or outside a
+- ○ `notion.pages` — every page the integration can see, inside or outside a
   database: `id`, `title`, `parent` (a database or page id), `url`,
   `archived`, created and edited times, plus `resource` (the page id) and
   `version` (its `last_edited_time`) for joining `notion.contents`. Key
   `id`. Database sources carry the same `resource` and `version`.
 - `notion.users` — workspace members and bots: `id`, `name`, `type`, `email`
   (people, when the integration may read it). Key `id`.
-- `notion.contents` — the content of a page as a `content_ref`: `resource`,
+- ○ `notion.contents` — the content of a page as a `content_ref`: `resource`,
   `version` (the page's `last_edited_time`), `media_type` (`text/markdown`)
   and `content`. Join it on `resource` and `version` from `notion.pages` or a
   database source; the Connector fetches only the pages the join names, and
   renders blocks to Markdown.
-- `notion.files` — files and images attached to pages and file properties:
+- ○ `notion.files` — files and images attached to pages and file properties:
   `resource`, `version`, `page_id`, `name`, `media_type`, `size`; their bytes
   come through `notion.contents` the same way.
 
@@ -51,30 +53,30 @@ that follows a CRM record — and to read the text people wrote in Notion.
 
 Record Effects write pages of a database by key:
 
-- **insert** — `EFFECT INSERT notion.tasks (title, status, notes) VALUES (…)`
+- ○ **insert** — `EFFECT INSERT notion.tasks (title, status, notes) VALUES (…)`
   creates a page with those properties.
-- **update** — `EFFECT UPDATE notion.tasks ID id SET (status = 'Done')`.
-- **upsert** — `EFFECT UPSERT notion.tasks ID external_id SET (…)`, keyed
+- ○ **update** — `EFFECT UPDATE notion.tasks ID id SET (status = 'Done')`.
+- ○ **upsert** — `EFFECT UPSERT notion.tasks ID external_id SET (…)`, keyed
   by a property the connection declares unique for that database (a text,
   number or unique_id property). The Connector verifies uniqueness when it
   builds the Preview; a key that matches several pages makes the item
   `failed`.
-- **delete** — `EFFECT DELETE notion.tasks ID id` archives the page. Notion
-  has no permanent delete through the API; an archived page can be restored
-  in Notion, and `notion.pages` shows it with `archived = TRUE`.
+- ○ **archive** — `EFFECT DELETE notion.tasks ID id` archives the page. You
+  can restore the page in Notion. The planned `notion.pages` Source would
+  show it with `archived = TRUE`.
 
 The key named by `ID` must identify exactly one page: `id` always does; a
 declared unique property does once verified.
 
 Content:
 
-- **store** — `EFFECT STORE notion.blocks SET (page = id, content = content)`
+- ○ **store** — `EFFECT STORE notion.blocks SET (page = id, content = content)`
   appends a file or image block to a page from the row's `content` (a
   `content_ref` from `SERIALIZE` or a `contents` source).
 
 Operations:
 
-- **append_blocks** — `EFFECT COMMAND notion.append_blocks TARGET page_id ID key INPUT (markdown = text)`
+- ○ **append_blocks** — `EFFECT COMMAND notion.append_blocks TARGET page_id ID key INPUT (markdown = text)`
   appends blocks rendered from Markdown to the end of a page.
 
 ## Setup
@@ -110,6 +112,8 @@ token works there too.
 | `GROUP BY`, `JOIN` | Never; they run on the Host. |
 
 ## Preview and reconciliation
+
+○ This section describes the planned write lifecycle.
 
 **Preview.** Updates, upserts and archives are `full_diff`: the Connector
 reads each target page, records its properties and `last_edited_time`, and
@@ -147,7 +151,7 @@ them.
 
 ## Example
 
-Overdue tasks by owner:
+○ Overdue tasks by owner:
 
 ```sql
 FROM notion.tasks
@@ -156,7 +160,7 @@ FROM notion.tasks
 |> ORDER BY overdue DESC;
 ```
 
-Keep one task per high-risk account, creating or updating it by the
+○ Keep one task per high-risk account, creating or updating it by the
 account's id:
 
 ```sql
@@ -170,7 +174,7 @@ JOIN snowflake.usage_30d AS u ON a.id = u.account_id
      SET (title = CONCAT('Call ', name), status = 'To do', notes = reason);
 ```
 
-Summarise a meeting page and append the summary to it:
+○ Summarise a meeting page and append the summary to it:
 
 ```sql
 FROM notion.pages AS p

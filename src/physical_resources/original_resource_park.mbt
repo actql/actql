@@ -32,11 +32,19 @@ struct OriginalResourcePark[T] {
 pub fn check_original_resources_mutable(
   ledger : Ledger,
 ) -> Result[Unit, LedgerIssue] {
-  match check_imported_child_ledger(ledger) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
+  match original_resources_mutable_issue(ledger) {
+    Some(issue) => Err(issue)
+    None => Ok(())
   }
-  check_original_resources_mutable_current(ledger)
+}
+
+///|
+fn original_resources_mutable_issue(ledger : Ledger) -> LedgerIssue? {
+  if imported_child_ledger_issue(ledger) is Some(issue) {
+    Some(issue)
+  } else {
+    original_resources_park_issue(ledger)
+  }
 }
 
 ///|
@@ -45,10 +53,18 @@ pub fn check_original_resources_mutable(
 fn check_original_resources_mutable_current(
   ledger : Ledger,
 ) -> Result[Unit, LedgerIssue] {
+  match original_resources_park_issue(ledger) {
+    Some(issue) => Err(issue)
+    None => Ok(())
+  }
+}
+
+///|
+fn original_resources_park_issue(ledger : Ledger) -> LedgerIssue? {
   if ledger.original_inventory is Some(inventory) && inventory.park is Some(_) {
-    Err(ResourceParked)
+    Some(ResourceParked)
   } else {
-    Ok(())
+    None
   }
 }
 

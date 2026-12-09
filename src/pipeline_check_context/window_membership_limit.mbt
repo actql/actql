@@ -3,8 +3,8 @@ pub struct WindowMembershipLimit {
   site : OperationRequirementSite
   bounds : WindowMembershipBounds
   policy : @policy.Policy
-  host : @policy.Ceiling
-  maximum : Int64
+  host : @policy.Ceiling?
+  maximum : Int64?
 }
 
 ///|
@@ -34,36 +34,43 @@ pub fn link_program_window_membership_limits(
       is @pipeline.WindowRequirement(@window.ResolveMembershipBound) else {
       continue
     }
-    if links == max_links || candidates == max_candidates {
+    if links == max_links {
       return Err(BudgetExceeded)
     }
     guard states[i] is Unresolved else { return Err(ForeignEvidence) }
+    guard @pipeline.step_at(site.pipeline, site.step) is Some(step) &&
+      step.operation is @pipeline.Window(window) else {
+      return Err(ForeignEvidence)
+    }
+    let policy = @capacity.application_closure_policy(
+      stages.contexts[site.stage].context.capacity,
+    )
+    let field = match @window.input(window) {
+      @carrier.Relation(_) => "max_relation_output_rows"
+      @carrier.EventValue(_) => "max_temporal_output_rows"
+      _ => return Err(ForeignEvidence)
+    }
+    let host = @policy.ceiling(policy, field)
+    let host_candidates = if host is Some(_) { 1 } else { 0 }
+    if host_candidates > max_candidates - candidates {
+      return Err(BudgetExceeded)
+    }
     let bounds = match
       collect_window_membership_bounds(
         index,
         i,
         index.work + (max_work - work),
-        max_candidates - candidates - 1,
+        max_candidates - candidates - host_candidates,
       ) {
       Ok(v) => v
       Err(e) => return Err(e)
     }
     work += bounds.work - index.work
-    candidates += bounds.candidates.length() + 1
-    let policy = @capacity.application_closure_policy(
-      stages.contexts[site.stage].context.capacity,
-    )
-    let field = match @window.input(bounds.execution.window) {
-      @carrier.Relation(_) => "max_relation_output_rows"
-      @carrier.EventValue(_) => "max_temporal_output_rows"
-      _ => return Err(ForeignEvidence)
-    }
-    guard @policy.ceiling(policy, field) is Some(host) else {
-      return Err(ForeignEvidence)
-    }
-    let maximum = match bounds.maximum {
-      Some(n) => Int64::min(n, @policy.ceiling_value(host))
-      None => @policy.ceiling_value(host)
+    candidates += bounds.candidates.length() + host_candidates
+    let maximum = match (bounds.maximum, host) {
+      (Some(n), Some(host)) => Some(n.min(@policy.ceiling_value(host)))
+      (None, Some(host)) => Some(@policy.ceiling_value(host))
+      (maximum, None) => maximum
     }
     states[i] = Execution(
       WindowMembershipLimit({ site, bounds, policy, host, maximum, }),

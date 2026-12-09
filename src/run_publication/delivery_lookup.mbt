@@ -70,7 +70,7 @@ pub fn delivery_attempt_lookup_matches_scope(
   }
   let serialization = contract_string(attempt, "serialization_contract_cid")
   let mut permitted_format = false
-  for format in ["json", "jsonl", "csv"] {
+  for format in ["json", "jsonl", "csv", "arrow"] {
     let cid = match result_serialization_contract_cid(format, 4096, 128, 8) {
       Ok(value) => value
       Err(issue) => return Err(issue)

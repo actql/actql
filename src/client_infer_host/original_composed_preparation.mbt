@@ -84,67 +84,6 @@ pub fn start_original_composed(
 }
 
 ///|
-/// Start the installed Chat component with the original managed prefix and
-/// its Scope. The Host retains that exact Read even if claim or startup
-/// refuses. No Entry, transport or dispatch is opened by this operation.
-pub fn start_scoped_portable_chat_composed(
-  occurrence : @publication_host.ClientInferOccurrence,
-  plan : @publication_host.ClientInferPlanGraph,
-  prefix : @relation.GeneratedSequence,
-  inputs : Array[@local.ManagedProviderInput],
-  admitted : @model.AdmittedStructuredModelProvider,
-  installation : @environment.ModelResponseProfileInstallation,
-  limits : Limits,
-  compiled : @publication_host.ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  scope : @publication_host.ClientModelReadScope,
-  read_retained_bytes : Int64,
-  read_execution_bytes : Int64,
-  model_retained_bytes : Int64,
-  model_execution_bytes : Int64,
-  retain_read : (@publication_host.ClientModelReadPreparation) -> Unit,
-  sources~ : @publication_host.ClientInferComposedSources? = None,
-  prior_input_work~ : Int64 = 0L,
-) -> Result[Execution, Issue] {
-  guard physical_equal(plan.occurrence, occurrence) &&
-    original_composed_source_matches(occurrence, sources) &&
-    @model.admitted_model_http_chat_provider(
-      admitted,
-      @publication_host.client_infer_plan_graph_execution_contract(plan),
-      installation,
-    )
-    is Some(provider) else {
-    return Err(OriginalCapacity(@publication_host.ForeignInput))
-  }
-  let (read, consumer) = match
-    @publication_host.prepare_claimed_client_model_read(
-      scope, compiled, definition, plan, read_retained_bytes, read_execution_bytes,
-      retain_read,
-    ) {
-    Err(issue) => return Err(OriginalCapacity(@publication_host.Read(issue)))
-    Ok(value) => value
-  }
-  start_original_composed(
-    occurrence,
-    plan,
-    prefix,
-    inputs,
-    provider,
-    limits,
-    compiled,
-    definition,
-    consumer,
-    read_retained_bytes,
-    read_execution_bytes,
-    model_retained_bytes,
-    model_execution_bytes,
-    sources~,
-    prior_input_work~,
-    input_body_read=Some(read),
-  )
-}
-
-///|
 /// Restore authenticated input on the same already funded read consumer.
 /// The saved call scope remains its original Run binding; it is not a new
 /// dispatch grant, a replacement Ledger or permission to resend a call.

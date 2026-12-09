@@ -12,6 +12,34 @@ pub fn local_import_start_retention_capacity(
 }
 
 ///|
+fn local_import_next_copy_counts(
+  limits : LocalImportLimits,
+  rows : Int64,
+  nodes : Int64,
+  text : Int64,
+  value_nodes : Int64,
+  value_text : Int64,
+) -> (Int64, Int64, Int64)? {
+  let max_rows = limits.max_rows.to_int64()
+  let max_nodes = limits.values.max_nodes.to_int64()
+  let max_text = limits.values.max_text_bytes.to_int64()
+  guard rows >= 0L &&
+    rows <= max_rows &&
+    nodes >= 0L &&
+    nodes <= max_nodes &&
+    text >= 0L &&
+    text <= max_text &&
+    value_nodes >= 0L &&
+    value_text >= 0L else {
+    return None
+  }
+  let next_rows = rows + Int64::min(1L, max_rows - rows)
+  let next_nodes = nodes + Int64::min(value_nodes, max_nodes - nodes)
+  let next_text = text + Int64::min(value_text, max_text - text)
+  Some((next_rows, next_nodes, next_text))
+}
+
+///|
 // The default copies the previous wire-based bound. Presence-aware consumers
 // can supply an independently bounded retained row inventory without changing
 // the decoder's complete wire extent. Each bridge keeps its own prefix.
@@ -24,25 +52,18 @@ pub fn local_import_next_retention_extent(
   pending_value_nodes~ : Int64? = None,
   pending_value_text~ : Int64? = None,
 ) -> (Int64, Int64, Int64, Int64)? {
-  let max_rows = limits.max_rows.to_int64()
-  let max_nodes = limits.values.max_nodes.to_int64()
-  let max_text = limits.values.max_text_bytes.to_int64()
-  let value_nodes = pending_value_nodes.unwrap_or(wire_bytes)
-  let value_text = pending_value_text.unwrap_or(wire_bytes)
-  guard rows >= 0L &&
-    rows <= max_rows &&
-    nodes >= 0L &&
-    nodes <= max_nodes &&
-    text >= 0L &&
-    text <= max_text &&
-    wire_bytes >= 0L &&
-    value_nodes >= 0L &&
-    value_text >= 0L else {
+  guard wire_bytes >= 0L &&
+    local_import_next_copy_counts(
+      limits,
+      rows,
+      nodes,
+      text,
+      pending_value_nodes.unwrap_or(wire_bytes),
+      pending_value_text.unwrap_or(wire_bytes),
+    )
+    is Some((next_rows, next_nodes, next_text)) else {
     return None
   }
-  let next_rows = rows + Int64::min(1L, max_rows - rows)
-  let next_nodes = nodes + Int64::min(value_nodes, max_nodes - nodes)
-  let next_text = text + Int64::min(value_text, max_text - text)
   guard local_import_start_retention_capacity(limits) is Some(start) &&
     local_import_retention_capacity({
       max_rows: next_rows.to_int(),
@@ -81,6 +102,33 @@ pub fn local_import_next_retention_extent(
     return None
   }
   Some((next_rows, next_nodes, next_text, quoted - start))
+}
+
+///|
+/// Same retained import prefix, with only the typed row construction scratch.
+/// The independent transfer debit is still the original encoded row length.
+pub fn local_import_next_typed_retention_extent(
+  limits : LocalImportLimits,
+  rows : Int64,
+  nodes : Int64,
+  text : Int64,
+  row_nodes : Int64,
+  row_text : Int64,
+  scratch : Int64,
+) -> (Int64, Int64, Int64, Int64)? {
+  guard local_import_next_copy_counts(
+      limits, rows, nodes, text, row_nodes, row_text,
+    )
+    is Some((next_rows, next_nodes, next_text)) &&
+    @execution.checked_preparation_add_product(
+      local_import_prefix_capacity(next_rows, next_nodes, next_text),
+      scratch,
+      1L,
+    )
+    is Some(total) else {
+    return None
+  }
+  Some((next_rows, next_nodes, next_text, total))
 }
 
 ///|

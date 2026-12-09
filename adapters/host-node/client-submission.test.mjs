@@ -602,6 +602,8 @@ test('restart verification refuses an altered retained epoch tag with the same p
 
   f.restart();
   assert.throws(() => f.journal.lookupSubmittedIntent(fresh, fields, moon), {code: 'ClientSubmissionRestartCorrupt'});
+  assert.deepEqual(await f.port().perform('lookup-submission', {connection, submissionRef: fresh}),
+    {kind: 'unresolvable', submissionRef: fresh, problem: {code: 'submission_history_unresolvable'}});
   assert.deepEqual(f.counts, {prepare: 2, submit: 1});
 });
 

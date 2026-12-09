@@ -13,7 +13,8 @@ import {parse} from 'acorn';
 import {graphResultDataPolicy} from '../../scripts/fixtures/graph-infer-effect-input.mjs';
 import {acquisitionEndHandoff, acquisitionFailure} from
   '../host-common/acquisition-outcome.mjs';
-import {openAcquiredEffectComputation} from './fixtures/acquired-effect-computation.fixture.mjs';
+import {fixtureEffectInstallation, openAcquiredEffectComputation}
+  from './fixtures/acquired-effect-computation.fixture.mjs';
 import {openAcquiredEffectComputation as openEffectComputation} from './acquired-effect-computation.mjs';
 import {selectRestoredKeyedSource} from './acquired-effect-model-group.mjs';
 
@@ -348,6 +349,7 @@ test('two-of-three Effect preparation retains custody before either selected rea
     const access = {name: `source-${task}`};
     return {
       realizationKey: 'duckdb-acquired', sourceAccess: access,
+      ...fixtureEffectInstallation('fixture_native', 'native_query'),
       admitsSource: ref => ref === `source-${task}`,
       async prepare(options) {
         assert.equal(custody.cleanupPending(), true);
@@ -397,6 +399,7 @@ test('one-of-three Effect opens only its checked Source and preserves its access
     open() { operations.push(`${ref}:read`); assert.fail('UnusedRead'); },
     resolveSecret() { operations.push(`${ref}:secret`); assert.fail('UnusedSecret'); }});
   const source = {realizationKey: 'duckdb-acquired', sourceAccess: access,
+    ...fixtureEffectInstallation('fixture_native', 'native_query'),
     admitsSource: ref => ref === 'selected',
     prepare(options) {
       operations.push('prepare');
@@ -439,13 +442,14 @@ for (const fault of ['unsupported-realization', 'ambiguous-owner', 'missing-owne
   test(`selected Effect ${fault} rejects before any preparation or provider I/O`, async () => {
     let custody;
     const calls = [];
-    const adapter = (name, refs, realizationKey = 'duckdb-acquired') => ({realizationKey,
+    const adapter = (name, refs, capture = 'native_query') => ({realizationKey: 'same-host-realization',
+      ...fixtureEffectInstallation(name, capture),
       admitsSource: ref => refs.includes(ref),
       prepare() { calls.push(`${name}:prepare`); }, open() { calls.push(`${name}:open`); },
       resolveSecret() { calls.push(`${name}:secret`); }});
     const first = adapter('first', ['first']);
     const second = adapter('second', fault === 'missing-owner'
-      ? ['other'] : ['second'], fault === 'unsupported-realization' ? 'installed-row-source' : undefined);
+      ? ['other'] : ['second'], fault === 'unsupported-realization' ? 'row_query' : undefined);
     const unused = adapter('unused', fault === 'ambiguous-owner' ? ['second'] : ['unused']);
     await assert.rejects(openAcquiredEffectComputation({
       moon: {clientProgramEffectAcquisitionCount: () => 2},
@@ -467,6 +471,7 @@ test('three Effect acquisitions retain custody and all exact preparations before
   const failure = new Error('ThirdOriginalSourceRefused'), events = [];
   let custody;
   const adapter = Object.freeze({realizationKey: 'row-source-acquired',
+    ...fixtureEffectInstallation('fixture_row', 'row'),
     admitsSource: ref => ref === 'same-source',
     ledgerCapacity() {assert.fail('The third preparation refuses before resource construction');},
     prepare({occurrence}) {

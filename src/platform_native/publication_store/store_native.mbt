@@ -1156,10 +1156,16 @@ struct PayloadReader {
 }
 
 ///|
+priv enum NativePayloadSerialization {
+  SavedText(@publication.ResultDeliverySerializer)
+  SavedArrow(@publication.ResultArrowDelivery)
+}
+
+///|
 struct PayloadDelivery {
   reader : PayloadReader
   frames : @publication.DurableResultRowFrames
-  serializer : @publication.ResultDeliverySerializer
+  serializer : NativePayloadSerialization
   rows : @publication.ResultDeliveryRows
   input_chunk_bytes : Int32
   expected_rows : Int64
@@ -1167,7 +1173,7 @@ struct PayloadDelivery {
   hash : @sha.Hasher?
   mut pending : Bytes
   mut pending_offset : Int32
-  mut pending_is_row : Bool
+  mut pending_rows : Int64
   mut input_finished : Bool
   mut produced_bytes : Int64
   mut emitted_bytes : Int64
@@ -4476,7 +4482,7 @@ fn append_next_delivery_record(
 fn queue_delivery_output(
   stream : PayloadDelivery,
   bytes : Bytes,
-  is_row : Bool,
+  rows : Int64,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let size = bytes.length().to_int64()
   if size > stream.max_delivery_bytes - stream.produced_bytes {
@@ -4485,7 +4491,7 @@ fn queue_delivery_output(
   stream.produced_bytes += size
   stream.pending = bytes
   stream.pending_offset = 0
-  stream.pending_is_row = is_row
+  stream.pending_rows = rows
   Ok(())
 }
 
@@ -4590,22 +4596,54 @@ fn Store::open_payload_delivery_in_scope(
   // Verified immutable payload bounds the eager backing and every decoded
   // row. Admit the complete coheld serializer/row/output peak BEFORE either
   // constructor. No payload byte read, grant or new Read is manufactured.
+  let row_bound = Int64::max(
+    1L,
+    Int64::min(max_row_bytes.to_int64(), info.generation.size),
+  )
+  let arrow = format == "arrow" && selected is Some(_)
+  // Include the decoded row and the IPC column/framing window in the same
+  // installed Read reservation. The physical input and sink chunk stay fixed.
+  let workspace_frame = if arrow {
+    Int64::min(
+      16777216L,
+      Int64::max(
+        input_chunk_bytes.to_int64(),
+        2L * row_bound + 96L * fields.length().to_int64() + 128L,
+      ),
+    ).to_int()
+  } else {
+    input_chunk_bytes
+  }
   match
     self.prepare_result_read_workspace_in_scope(
-      Int64::max(1L, Int64::min(max_row_bytes.to_int64(), info.generation.size)).to_int(),
-      input_chunk_bytes,
+      row_bound.to_int(),
+      workspace_frame,
       schema_units.to_int(),
       max_nodes,
     ) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  let serializer = match
-    @publication.prepare_result_delivery_serializer(
-      format, schema_wire, fields, max_row_bytes, max_nodes, max_depth,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Delivery(issue))
+  let (serializer, prefix_bytes) : (NativePayloadSerialization, Bytes) = if arrow {
+    match
+      @publication.prepare_result_arrow_delivery(
+        schema_wire, fields, max_row_bytes, max_nodes, max_depth, workspace_frame,
+      ) {
+      Ok(value) => (SavedArrow(value), value.prefix())
+      Err(issue) => return Err(Delivery(issue))
+    }
+  } else {
+    let serializer = match
+      @publication.prepare_result_delivery_serializer(
+        format, schema_wire, fields, max_row_bytes, max_nodes, max_depth,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(Delivery(issue))
+    }
+    match delivery(@publication.begin_result_delivery_bytes(serializer)) {
+      Ok(value) => (SavedText(serializer), value)
+      Err(issue) => return Err(issue)
+    }
   }
   let frames = match
     @publication.prepare_durable_result_row_frames(
@@ -4617,11 +4655,6 @@ fn Store::open_payload_delivery_in_scope(
     ) {
     Ok(value) => value
     Err(issue) => return Err(RowFrame(issue))
-  }
-  let prefix_bytes = match
-    delivery(@publication.begin_result_delivery_bytes(serializer)) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
   }
   if prefix_bytes.length().to_int64() > max_delivery_bytes {
     return Err(DeliveryLimit)
@@ -4645,7 +4678,7 @@ fn Store::open_payload_delivery_in_scope(
     },
     pending: b"",
     pending_offset: 0,
-    pending_is_row: false,
+    pending_rows: 0L,
     input_finished: false,
     produced_bytes: 0L,
     emitted_bytes: 0L,
@@ -4739,8 +4772,8 @@ pub fn Store::open_saved_result_material(
 ///|
 fn PayloadDelivery::completed_material_rows(self : PayloadDelivery) -> Int64 {
   let encoded = self.rows.row_count()
-  if self.pending_is_row && self.pending_offset < self.pending.length() {
-    encoded - 1L
+  if self.pending_offset < self.pending.length() {
+    encoded - self.pending_rows
   } else {
     encoded
   }
@@ -4829,18 +4862,17 @@ fn finish_delivery_input(
     }
     stream.input_finished = true
   }
-  delivery(@publication.finish_result_delivery_bytes(stream.serializer))
+  match stream.serializer {
+    SavedText(serializer) =>
+      delivery(@publication.finish_result_delivery_bytes(serializer))
+    SavedArrow(serializer) => delivery(serializer.finish())
+  }
 }
 
 ///|
 fn fill_delivery_pending(
   stream : PayloadDelivery,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  fn encode(row : String) {
-    delivery(
-      @publication.next_result_delivery_row_bytes(stream.serializer, row),
-    )
-  }
   fn finish() {
     finish_delivery_input(stream)
   }
@@ -4848,16 +4880,34 @@ fn fill_delivery_pending(
         !stream.rows.finished() {
     stream.pending = b""
     stream.pending_offset = 0
-    match stream.rows.drive_result_delivery_rows(encode, finish) {
+    let before = stream.rows.row_count()
+    let output = match stream.serializer {
+      SavedText(serializer) =>
+        stream.rows.drive_result_delivery_rows(
+          row => {
+            delivery(
+              @publication.next_result_delivery_row_bytes(serializer, row),
+            )
+          },
+          finish,
+        )
+      SavedArrow(serializer) =>
+        stream.rows.drive_result_delivery_batches(
+          rows => delivery(serializer.batch(rows)),
+          finish,
+          DeliveryIncomplete,
+        )
+    }
+    match output {
       Err(issue) => return Err(issue)
       Ok(
         @publication.DeliveryRowBytes(bytes)
-        | @publication.DeliveryRowFraming(bytes) as output,
+        | @publication.DeliveryRowFraming(bytes),
       ) =>
         if queue_delivery_output(
             stream,
             bytes,
-            output is @publication.DeliveryRowBytes(_),
+            stream.rows.row_count() - before,
           )
           is Err(issue) {
           return Err(issue)

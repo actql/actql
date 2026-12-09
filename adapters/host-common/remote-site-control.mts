@@ -60,14 +60,6 @@ type DeliveryContext = Readonly<{
   authorizationCurrent: boolean;
   cancellationRequested: boolean;
 }>;
-type SiteObservation = Readonly<{
-  revision: number;
-  state: readonly number[];
-  evidence?: unknown;
-  subject?: unknown;
-  measurement?: unknown;
-}>;
-type ErrorDetails = Readonly<{code?: unknown; cause?: unknown}>;
 type RuntimeRegistration = Readonly<{
   site: unknown;
   runtimeBundleCid: string;
@@ -223,66 +215,15 @@ type CommonSiteBindings = {
   strategyRemoteDispatchJournalKey(request: unknown): readonly string[];
   strategyRemoteDispatchExecutionScope(request: unknown): unknown;
   strategyRemoteManagedRuntimeRegistrationScope(capability: unknown, issuer: unknown): unknown;
-  strategyRemoteCoordinatorJournalCreate(authority: string): unknown;
-  strategyRemoteCoordinatorIntentPrepare(journal: unknown, request: unknown): unknown;
   strategyRemoteCoordinatorIntentIsNew(admission: unknown): boolean;
-  strategyRemoteCoordinatorIntentJson(admission: unknown): unknown;
-  strategyRemoteCoordinatorIntentCommit(admission: unknown, durable: boolean): unknown;
-  strategyRemoteCoordinatorIntentMatches(record: unknown, request: unknown): boolean;
   strategyRemoteCoordinatorDeliveryEnvelopeJson(request: unknown, body: string): unknown;
-  strategyRemoteCoordinatorDeliveryContextCurrent(
-    request: unknown, expectedAuthority: string, expectedSite: string, expectedGeneration: number,
-    authorizationCurrent: boolean, cancellationRequested: boolean,
-  ): unknown;
   strategyRemoteCoordinatorRedeliveryEligible(
     record: unknown, request: unknown, notSeenBody: string, expectedAuthority: string,
     expectedSite: string, expectedGeneration: number, authorizationCurrent: boolean,
     cancellationRequested: boolean,
   ): unknown;
-  strategyRemoteCoordinatorIntentRestore(journal: unknown, request: unknown): unknown;
-  strategyRemoteCoordinatorPrepareUnknown(record: unknown): unknown;
-  strategyRemoteCoordinatorPrepareObservation(
-    record: unknown, siteRevision: number, execution: number, evidence: number, cleanup: number,
-    materialAvailable: boolean, quarantinedCapacity: boolean, admittedEvidence: unknown,
-    admittedSubject: unknown, admittedMeasurement: unknown,
-  ): unknown;
-  strategyRemoteCoordinatorTransitionProjection(transition: unknown): unknown;
-  strategyRemoteCoordinatorTransitionKey(transition: unknown): unknown;
-  strategyRemoteCoordinatorTransitionExpectedHistoryJson(transition: unknown): unknown;
-  strategyRemoteCoordinatorTransitionHistoryJson(transition: unknown): unknown;
   strategyRemoteCoordinatorTransitionIsReplay(transition: unknown): boolean;
-  strategyRemoteCoordinatorObservationIssueCode(failure: unknown): string;
-  strategyRemoteCoordinatorRecordHistoryJson(record: unknown): unknown;
-  strategyRemoteCoordinatorHistoryRestore(record: unknown, body: string, evidence: unknown): unknown;
-  strategyRemoteCoordinatorTransitionCommit(transition: unknown, durable: boolean): unknown;
-  strategyRemoteCoordinatorRecordStatus(record: unknown): unknown;
-  strategyRemoteCoordinatorRecordRevision(record: unknown): number;
-  strategyRemoteCoordinatorRecordRestore(
-    record: unknown, revision: number, progress: number, siteRevision: number, execution: number,
-    evidence: number, cleanup: number, materialAvailable: boolean, quarantinedCapacity: boolean,
-    evidenceCid: string, subjectCid: string, measurementCid: string,
-  ): unknown;
-  strategyRemoteCoordinatorCompletionEvidenceAvailable(record: unknown): boolean;
-  strategyRemoteCoordinatorOutputPrepare(
-    journal: unknown, output: unknown, payloadRequest: unknown, transferRequest: unknown,
-  ): unknown;
-  strategyRemoteCoordinatorOutputIsNew(admission: unknown): boolean;
-  strategyRemoteCoordinatorOutputAdmissionKey(admission: unknown): unknown;
-  strategyRemoteCoordinatorOutputAdmissionJson(admission: unknown): unknown;
-  strategyRemoteCoordinatorOutputCommit(admission: unknown, durable: boolean): unknown;
-  strategyRemoteCoordinatorOutputPrepareUnknown(record: unknown): unknown;
-  strategyRemoteCoordinatorOutputPrepareSuccess(record: unknown, result: unknown): unknown;
-  strategyRemoteCoordinatorOutputTransitionKey(transition: unknown): unknown;
-  strategyRemoteCoordinatorOutputTransitionProjection(transition: unknown): unknown;
-  strategyRemoteCoordinatorOutputTransitionCommit(transition: unknown, durable: boolean): unknown;
-  strategyRemoteCoordinatorOutputRecordKey(record: unknown): unknown;
   strategyRemoteCoordinatorOutputRecordStatus(record: unknown): unknown;
-  strategyRemoteCoordinatorOutputRecordRevision(record: unknown): number;
-  strategyRemoteCoordinatorOutputRecordResultJson(record: unknown): unknown;
-  strategyRemoteCoordinatorOutputRecordResultProjection(record: unknown): unknown;
-  strategyRemoteCoordinatorOutputRecordRestore(
-    record: unknown, revision: number, progress: number, resultJson: string,
-  ): unknown;
   strategyRemoteJournalCreate(site: unknown): unknown;
   strategyRemoteAdmissionPrepare(journal: unknown, request: unknown): unknown;
   strategyRemoteAdmissionIsNew(admission: unknown): boolean;
@@ -739,29 +680,10 @@ function createRemoteSiteControl(moon: CommonSiteBindings) {
     managedRuntimeRegistrationScope: (capability: unknown, issuer: unknown) => checked(
       moon.strategyRemoteManagedRuntimeRegistrationScope(capability, issuer),
     ),
-    createCoordinatorJournal: (authority: string) => checked(
-      moon.strategyRemoteCoordinatorJournalCreate(authority),
-    ),
-    prepareCoordinatorIntent: (journal: unknown, request: unknown) => checked(
-      moon.strategyRemoteCoordinatorIntentPrepare(journal, request),
-    ),
     coordinatorIntentIsNew: moon.strategyRemoteCoordinatorIntentIsNew,
-    coordinatorIntentJson: (value: unknown) => checked(
-      moon.strategyRemoteCoordinatorIntentJson(value),
-    ) as string,
-    commitCoordinatorIntent: (value: unknown, durable: boolean) => checked(
-      moon.strategyRemoteCoordinatorIntentCommit(value, durable),
-    ),
-    coordinatorIntentMatches:
-      moon.strategyRemoteCoordinatorIntentMatches,
     coordinatorDeliveryEnvelopeJson: (request: unknown, body: string) => checked(
       moon.strategyRemoteCoordinatorDeliveryEnvelopeJson(request, body),
     ) as string,
-    coordinatorDeliveryContextCurrent: (request: unknown, context: DeliveryContext) => checked(
-      moon.strategyRemoteCoordinatorDeliveryContextCurrent(request,
-        context.coordinatorAuthority, context.siteKey, context.siteGeneration,
-        context.authorizationCurrent, context.cancellationRequested),
-    ) as boolean,
     coordinatorRedeliveryEligible: (
       record: unknown,
       request: unknown,
@@ -773,125 +695,9 @@ function createRemoteSiteControl(moon: CommonSiteBindings) {
         context.siteGeneration, context.authorizationCurrent,
         context.cancellationRequested),
     ) as boolean,
-    restoreCoordinatorIntent: (journal: unknown, request: unknown) => checked(
-      moon.strategyRemoteCoordinatorIntentRestore(journal, request),
-    ),
-    prepareCoordinatorUnknown: (record: unknown) => checked(
-      moon.strategyRemoteCoordinatorPrepareUnknown(record),
-    ),
-    prepareCoordinatorObservation(record: unknown, observation: SiteObservation) {
-      if (observation === null || typeof observation !== 'object' ||
-          !Number.isSafeInteger(observation.revision) ||
-          !Array.isArray(observation.state) ||
-          observation.state.length !== 5) {
-        throw new TypeError('Invalid remote Site observation');
-      }
-      const [execution, evidence, cleanup, available, quarantined] =
-        observation.state;
-      return checked(
-        moon.strategyRemoteCoordinatorPrepareObservation(
-          record,
-          observation.revision,
-          execution,
-          evidence,
-          cleanup,
-          available === 1,
-          quarantined === 1,
-          observation.evidence,
-          observation.subject,
-          observation.measurement,
-        ),
-      );
-    },
-    coordinatorTransitionProjection:
-      moon.strategyRemoteCoordinatorTransitionProjection,
-    coordinatorTransitionKey: moon.strategyRemoteCoordinatorTransitionKey,
-    coordinatorTransitionExpectedHistoryJson: (transition: unknown) => checked(
-      moon.strategyRemoteCoordinatorTransitionExpectedHistoryJson(transition)) as string,
-    coordinatorTransitionHistoryJson: (transition: unknown) => checked(
-      moon.strategyRemoteCoordinatorTransitionHistoryJson(transition)) as string,
     coordinatorTransitionIsReplay: moon.strategyRemoteCoordinatorTransitionIsReplay,
-    coordinatorObservationIssueCode: (error: unknown) => (error as ErrorDetails | null | undefined)?.code === 'MoonBitHostFailure'
-      ? moon.strategyRemoteCoordinatorObservationIssueCode((error as ErrorDetails).cause) : '',
-    coordinatorRecordHistoryJson: (record: unknown) => checked(
-      moon.strategyRemoteCoordinatorRecordHistoryJson(record)) as string,
-    restoreCoordinatorHistoryJson: (record: unknown, body: string, evidence: unknown) => checked(
-      moon.strategyRemoteCoordinatorHistoryRestore(record, body, evidence)) as undefined,
-    commitCoordinatorTransition: (transition: unknown, durable: boolean) => checked(
-      moon.strategyRemoteCoordinatorTransitionCommit(transition, durable),
-    ) as undefined,
-    coordinatorRecordStatus: moon.strategyRemoteCoordinatorRecordStatus,
-    coordinatorRecordRevision: moon.strategyRemoteCoordinatorRecordRevision,
-    restoreCoordinatorRecord: (record: unknown, state: unknown) => {
-      if (!Array.isArray(state) || state.length !== 11) {
-        throw new TypeError('Invalid remote Coordinator state');
-      }
-      return checked(
-        moon.strategyRemoteCoordinatorRecordRestore(record, ...state as Tail<Parameters<CommonSiteBindings['strategyRemoteCoordinatorRecordRestore']>>),
-      );
-    },
-    coordinatorCompletionEvidenceAvailable:
-      moon.strategyRemoteCoordinatorCompletionEvidenceAvailable,
-    prepareCoordinatorOutput: (
-      journal: unknown,
-      output: unknown,
-      payloadRequest: unknown,
-      transferRequest: unknown,
-    ) => checked(moon.strategyRemoteCoordinatorOutputPrepare(
-      journal,
-      output,
-      payloadRequest,
-      transferRequest,
-    )),
-    coordinatorOutputIsNew:
-      moon.strategyRemoteCoordinatorOutputIsNew,
-    coordinatorOutputAdmissionKey:
-      moon.strategyRemoteCoordinatorOutputAdmissionKey,
-    coordinatorOutputAdmissionJson: (admission: unknown) => checked(
-      moon.strategyRemoteCoordinatorOutputAdmissionJson(admission),
-    ) as string,
-    commitCoordinatorOutput: (admission: unknown, durable: boolean) => checked(
-      moon.strategyRemoteCoordinatorOutputCommit(admission, durable),
-    ),
-    prepareCoordinatorOutputUnknown: (record: unknown) => checked(
-      moon.strategyRemoteCoordinatorOutputPrepareUnknown(record),
-    ),
-    prepareCoordinatorOutputSuccess: (record: unknown, result: unknown) => checked(
-      moon.strategyRemoteCoordinatorOutputPrepareSuccess(record, result),
-    ),
-    coordinatorOutputTransitionKey:
-      moon.strategyRemoteCoordinatorOutputTransitionKey,
-    coordinatorOutputTransitionProjection:
-      moon.strategyRemoteCoordinatorOutputTransitionProjection,
-    commitCoordinatorOutputTransition: (transition: unknown, durable: boolean) => checked(
-      moon.strategyRemoteCoordinatorOutputTransitionCommit(
-        transition,
-        durable,
-      ),
-    ) as undefined,
-    coordinatorOutputRecordKey:
-      moon.strategyRemoteCoordinatorOutputRecordKey,
     coordinatorOutputRecordStatus:
       moon.strategyRemoteCoordinatorOutputRecordStatus,
-    coordinatorOutputRecordRevision:
-      moon.strategyRemoteCoordinatorOutputRecordRevision,
-    coordinatorOutputRecordResultJson: (record: unknown) => checked(
-      moon.strategyRemoteCoordinatorOutputRecordResultJson(record),
-    ) as string,
-    coordinatorOutputRecordResultProjection: (record: unknown) => checked(
-      moon.strategyRemoteCoordinatorOutputRecordResultProjection(record),
-    ),
-    restoreCoordinatorOutputRecord: (
-      record: unknown,
-      revision: number,
-      progress: number,
-      resultJson: string,
-    ) => checked(moon.strategyRemoteCoordinatorOutputRecordRestore(
-      record,
-      revision,
-      progress,
-      resultJson,
-    )) as undefined,
     createJournal: (value: unknown) => checked(moon.strategyRemoteJournalCreate(value)),
     prepareAdmission: (journal: unknown, request: unknown) => checked(
       moon.strategyRemoteAdmissionPrepare(journal, request),
