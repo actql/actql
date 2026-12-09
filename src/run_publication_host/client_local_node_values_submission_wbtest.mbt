@@ -1,6 +1,7 @@
 ///|
 fn verify_node_values_submission_completion(
   first : ClientLocalNodeValuesAdmission,
+  installed : ClientLocalNodeValuesInstalledPolicy,
   rows : Array[(String, ClientJournalPhysicalRow)],
 ) -> Unit raise {
   let (preparing, reference, _, definition, intent, _) = client_local_node_values_admission_originals(
@@ -43,6 +44,7 @@ fn verify_node_values_submission_completion(
       _ => Ok(()),
       _ => Ok(()),
       "custody",
+      retained=Some((installed, (_, _, _) => Ok(()), _ => Ok(()))),
     )
   }
   let only_preparing = read_original([rows[3]], namespace_id, false)
