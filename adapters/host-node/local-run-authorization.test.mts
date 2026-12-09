@@ -72,6 +72,7 @@ test('packed Salesforce fixtures grant only the owner original Run and named Res
 
 function entrance(authorizeLocalRun: ConnectionAuthorization['authorizeLocalRun']) {
   return createLocalReadConnectionAuthorization({
+    profile: 'retained',
     checkpointOperation: new Set(['checkpoints']),
     checkpointConnection: value => value.ref === undefined && value.principalId === 'reviewer',
     hostConnection: value => value.principalId === 'person' && value.connection.owner === 'local',

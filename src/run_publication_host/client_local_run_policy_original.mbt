@@ -43,8 +43,10 @@ fn local_run_policy_original_intervals(
   definition : @publication.PublicationContract,
   issued_at : String,
 ) -> Bool {
-  guard client_local_run_policy_retention_deadlines(issued_at)
-    is Some((available, deletion, metadata)) &&
+  guard client_local_run_policy_retention_deadlines(profile, issued_at)
+    is Some((available, deletion, extension, metadata)) &&
+    @values.timestamp_epoch_milliseconds(issued_at) is Some(at) &&
+    @values.epoch_milliseconds_timestamp(at + 86400000L) is Some(valid_until) &&
     @publication.publication_contract_name(retention) ==
     "result_retention_policy" &&
     @publication.result_retention_intervals_valid(retention) &&
@@ -65,10 +67,10 @@ fn local_run_policy_original_intervals(
   Some(profile.clock_contract_cid) &&
   run_profile_text(policy, "available_until") == Some(available) &&
   run_profile_text(policy, "delete_by") == Some(deletion) &&
-  run_profile_text(policy, "extension_ceiling_at") == Some(deletion) &&
+  run_profile_text(policy, "extension_ceiling_at") == Some(extension) &&
   run_profile_text(policy, "metadata_delete_by") == Some(metadata) &&
   run_profile_text(run, "created_at") == Some(issued_at) &&
-  run_profile_text(run, "valid_until") == Some(available)
+  run_profile_text(run, "valid_until") == Some(valid_until)
 }
 
 ///|
@@ -299,7 +301,6 @@ pub fn validate_client_local_run_policy_original_run(
     is Some(metadata) &&
     run_profile_text(profile_value, "clock_contract_cid") is Some(clock) &&
     [policy, retention_cid, metadata, clock].all(local_run_policy_original_cid) &&
-    run_profile_wire(policy, retention_cid, metadata, clock) == Ok(fields[2]) &&
     @publication.admit_publication_contract(
       "result_retention_policy",
       fields[5],
@@ -310,6 +311,16 @@ pub fn validate_client_local_run_policy_original_run(
     is Ok(retention) else {
     return Err(InvalidOriginal)
   }
+  let bootstrap = match
+    @canonical.object_field(profile_value, "available_for_ms") {
+    Some(@canonical.Number(3600000.0)) => ConfiguredHttpsHost
+    Some(@canonical.Number(86400000.0)) => StandardLocal
+    _ => return Err(InvalidOriginal)
+  }
+  guard run_profile_wire(policy, retention_cid, metadata, clock, bootstrap) ==
+    Ok(fields[2]) else {
+    return Err(InvalidOriginal)
+  }
   // This temporary value is used only for structural interval correspondence;
   // it is never returned as an admitted original dependency/profile.
   let profile : ClientLocalRunPolicyProfile = {
@@ -318,6 +329,7 @@ pub fn validate_client_local_run_policy_original_run(
     retention_contract_cid: retention_cid,
     metadata_retention_policy_cid: metadata,
     clock_contract_cid: clock,
+    bootstrap,
   }
   if local_run_policy_original_intervals(
       profile,

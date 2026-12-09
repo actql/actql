@@ -182,6 +182,78 @@ pub fn client_journal_saved_run_metadata(
 }
 
 ///|
+/// Select the same saved Run for both readers. Source-free Values retain
+/// Facts only. The Context view does not project Facts as Context.
+#export_name("clientProjectJournalSavedRunExplanation")
+pub fn client_project_journal_saved_run_explanation(
+  observed : Result[NodeSavedRunSelection, ClientNodeSavedRunIssue],
+  facts_read : ClientNodePublicationRead?,
+) -> Result[
+  (String, String, String, (String, String, String)?)?,
+  @node_journal.HostError,
+] {
+  let saved = match observed {
+    Ok((saved, _, _, _)) => saved
+    Err(SavedRunMissing | SavedRunNotCurrent) => return Ok(None)
+    Err(issue) => return Err(client_node_saved_run_read_error(issue))
+  }
+  let (_, run) = saved.run()
+  let (_, _, observation) = saved.originals()
+  let detail = match facts_read {
+    None => None
+    Some(read) => {
+      let point = @publication_host.client_local_run_explanation_facts_point(
+        @publication_host.client_request_scope_cid(run.request),
+      )
+      match
+        read.point(
+          point.namespace_name,
+          point.key,
+          @publication_host.client_local_run_explanation_facts_limit.to_int64(),
+        ) {
+        Ok(None) => None
+        Ok(Some(row)) => {
+          guard row.revision == 0L && observation.plan() is Some(plan) else {
+            return Err(
+              node_publication_coded_error("RunExplanationEncodingRejected"),
+            )
+          }
+          let facts = @utf8.decode(row.body) catch {
+            _ =>
+              return Err(
+                node_publication_coded_error("RunExplanationEncodingRejected"),
+              )
+          }
+          Some(
+            (
+              @publication.publication_contract_json(plan.plan),
+              plan.view,
+              facts,
+            ),
+          )
+        }
+        Err(ReadRefused(issue)) =>
+          return Err(node_publication_point_error(issue))
+        Err(_) =>
+          return Err(
+            node_publication_coded_error("RunExplanationEncodingRejected"),
+          )
+      }
+    }
+  }
+  Ok(
+    Some(
+      (
+        @publication.publication_contract_json(run.definition),
+        @publication_host.client_request_program_cid(run.request),
+        @publication_host.client_request_parameters_cid(run.request),
+        detail,
+      ),
+    ),
+  )
+}
+
+///|
 fn client_fund_node_run_journal_decode(
   stage : @publication_host.ClientRunJournalConstruction,
   fund : ClientNodeJournalDecodeFunding,

@@ -380,6 +380,8 @@ pub fn check_run_publication_program_binding(RunPublicationAdmission, Publicatio
 
 pub fn check_saved_model_observation(RunPublicationAdmission, PublicationContract, RunEvidenceValue, RunEvidenceValue, String, String, String, String, source? : ModelSourceObservation?, sources? : Array[ModelSourceObservation]) -> Result[Unit, RunEvidenceValueIssue]
 
+pub fn check_saved_run_plan_binding(PublicationContract, PublicationContract, String, String, () -> RunEvidenceValue, Int32, Int32, Int32) -> Result[Bool, RunEvidenceValueIssue]
+
 pub fn check_saved_source_free_model_observation(RunPublicationAdmission, PublicationContract, RunEvidenceValue, RunEvidenceValue, String, String, String, String) -> Result[Unit, RunEvidenceValueIssue]
 
 pub fn check_source_free_model_invocation_binding(RunEvidenceValue, RunEvidenceValue, PublicationContract, RunEvidenceValue, String) -> Result[Unit, RunEvidenceValueIssue]
@@ -1326,6 +1328,8 @@ pub fn[E] read_committed_publication(CommittedPublicationHead, Int32, Publicatio
 
 pub fn[E] read_committed_publication_request(CommittedPublicationHead, (String, String) -> Result[Bytes?, E], CommittedPublicationLimits) -> Result[PublicationContract, StoredPublicationReadIssue[E]]
 
+pub fn[OriginalIssue] read_control_operation_history(String, () -> Bool, (@canonical_json.CanonicalValue) -> Result[ControlOperationHistory, OriginalIssue], Int32, Int32, Int32) -> Result[String, ControlHistoryReadIssue[OriginalIssue]]
+
 pub fn read_installation_publication_storage_binding(String, String, Int32, Int32, Int32) -> Result[InstallationPublicationStorageBinding, PublicationContractIssue]
 
 pub fn read_model_capture_bundle(String, String, Int32, Int32, Int32) -> Result[ModelCaptureBundleRead, RunEvidenceValueIssue]
@@ -1975,6 +1979,14 @@ pub(all) enum ContentSerializationIssue {
 }
 
 type ContentSerializationProfile
+
+pub(all) enum ControlHistoryReadIssue[OriginalIssue] {
+  ControlHistoryReadDenied
+  InvalidControlHistoryLookup
+  ControlHistoryReadLimit
+  CorruptControlHistoryReceipt
+  ControlHistoryOriginalIssue(OriginalIssue)
+}
 
 pub(all) enum ControlOperationHistory {
   ControlOperationUnobserved
