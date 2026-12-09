@@ -5095,6 +5095,21 @@ pub fn client_submit_attempt_rejected(kind : String) -> Bool {
 }
 
 ///|
+#export_name("clientProgramCheckReportInputBinding")
+pub fn client_program_check_report_input_binding(
+  context : String,
+  scope : String,
+  report_context : String,
+  report_scope : String,
+  expected : FixedArray[@local_preparation.CheckReportInput],
+  actual : FixedArray[@local_preparation.CheckReportInput],
+) -> Bool {
+  @local_preparation.check_report_matches_input(
+    context, scope, report_context, report_scope, expected, actual,
+  )
+}
+
+///|
 #export_name("clientProgramSameSavedRunPlanOriginal")
 pub fn client_program_same_saved_run_plan_original(
   definition : String,

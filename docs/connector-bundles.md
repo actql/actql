@@ -25,6 +25,11 @@ returns `physical_host.ComputeContribution`, providing pure proposal, preparatio
 and exclusion-diagnostic entrypoints over the same installed module. It must not perform transport or
 construct unchecked completion evidence.
 
+`compute.managed: true` declares a fixed Compute implementation whose lifecycle
+is supplied by the Host. The generated `managed_compute_bundles` uses it only
+when the build selects the connector and the Host supplies its factory. The
+managed provider retains the checked inputs, workspace and retirement rules.
+
 With the pinned MoonBit tools on `PATH`, regenerate and check the assembly:
 
 ```sh

@@ -543,6 +543,14 @@ type InstallationAuthorization = Readonly<{
 }>;
 type InstallationIdentityInput = Omit<LocalInstallationSnapshot, 'calendarArtifact' | 'authorization'> &
   Readonly<{authorization?: InstallationAuthorization; calendarArtifact?: CalendarSnapshot}>;
+
+function snapshotLlmInstallation(llm: LocalInstallationSnapshot['llm']) {
+  if (llm === undefined) return undefined;
+  const transport = llm?.transport;
+  if (typeof transport !== 'function') throw new TypeError('InvalidInstalledModelProviderRegistration');
+  return Object.freeze({transport});
+}
+
 type SourceInitializationSelection = {
   runtime: PreparationRuntime; root: string; principalId: string; projectOriginal: unknown;
   hostCurrent?: () => void;
@@ -623,7 +631,7 @@ type EmbeddedEffectSite = Omit<ReturnType<typeof createInstalledEffectSite>, 'qu
 type ReadyEmbeddedInstallation = Omit<EmbeddedInstallation, 'root' | 'effectInstallation'> &
   Pick<LocalInstallationSnapshot, 'connectorTable' | 'sourceNamespace' | 'sourceSelectorNamespace' |
     'effectProfilePath' | 'effectProfilePaths' | 'resolveSourceSecret' | 'resolveEffectSecret' |
-    'registerModelProviders' |
+    'llm' |
     'inferEvidence' | 'verifyRequestValuePolicy' | 'observation'> &
   Readonly<{
     root: string; mode?: 'local' | 'remote'; workspaceId?: RemoteHostInput['workspaceId'];
@@ -914,8 +922,7 @@ import {installNodeClientProgramPreparation, retainPreparedSubmissionFailure} fr
 import {sourceAliasPublication, sourceAliasPublicationOriginal,
   retireSourceAliasPublicationOriginal} from './source-alias-publication.mjs';
 import {installedModelEnvironment, readInstalledModelExecution, consumeInstalledModelPreparationRefusal,
-  readInstalledModelDependencies,
-  admitInstalledModelProvider, admitInstalledModelProviderBinding} from
+  readInstalledModelDependencies, admitInstalledModelProviderBinding} from
   './installed-model.mjs';
 import {loadInstalledProjectConfiguration, installedProjectOriginalsForRuntime,
   retireInstalledProjectConfiguration}
@@ -2268,7 +2275,7 @@ async function embeddedInstallationIdentity(root: string, installation: Installa
   return Object.freeze({identity, connectorTable, callbacks: Object.freeze({
     resolveSourceSecret: installation?.resolveSourceSecret,
     resolveEffectSecret: installation?.resolveEffectSecret,
-    registerModelProviders: installation?.registerModelProviders,
+    llmTransport: installation?.llm?.transport,
     verifyRequestValuePolicy: installation?.verifyRequestValuePolicy,
     inferEvidence: installation?.inferEvidence,
     observation: installation?.observation,
@@ -2438,7 +2445,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   let {root, mode = 'local', beforeDispatch, workspaceId,
   authorization, connectorTable, sourceProfilePath, sourceProfilePaths, sourceNamespace, sourceSelectorNamespace, resolveSourceSecret,
   effectProfilePath, effectProfilePaths, resolveEffectSecret, effectInstallation,
-  modelInstallation, registerModelProviders, project, projectProfile, projectRuntime,
+  modelInstallation, llm, project, projectProfile, projectRuntime,
   calendarArtifact, resultDataPolicy, inferEvidence, hostCapacityPolicy,
   hostLookupExecutionPolicy, verifyRequestValuePolicy,
   retainedRelationOutput = false, valuesMaxRows, sourceFreeMaxWork, requestMemory, observation: observationConnection} = originalInstallation!;
@@ -2486,7 +2493,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     `/openssl:${process.versions.openssl}/v8:${process.versions.v8}`;
   const runtimeOriginals = () => ({host, supplier: openInstalledHost,
     installation: originalInstallation!, generation: host, runtime: process,
-    moduleLifetime: import.meta, transport: registerModelProviders, target: runtimeTarget()});
+    moduleLifetime: import.meta, transport: llm?.transport, target: runtimeTarget()});
   function assertModelRuntime() {
     checkInferTrustedRuntimeView(modelRuntimeView, runtimeOriginals());
     if (modelRuntimeStartupView !== undefined) {
@@ -2543,7 +2550,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     // Drop the installer's borrowed configuration/callback and table links
     // only at the same final cleanup boundary. This is NOT process/native ACK.
     originalInstallation = undefined;
-    registerModelProviders = undefined;
+    llm = undefined;
     modelProviders?.clear();
     // This drops DATA/backreferences only after the same Host shutdown duties
     // retire. It is not physical read/Provider/Store or numerical release ACK.
@@ -2626,7 +2633,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       originalSourcePreparation === undefined &&
       selectedSourcePaths.length === 0 && selectedEffectPaths.length === 0 &&
       effectInstallation === undefined && modelInstallation === undefined &&
-      registerModelProviders === undefined &&
+      llm === undefined &&
       (authorization === undefined || configuredAccount !== undefined && !selectsInstalledCheckpointServices(configuredAccount));
   const rootCreation = useCanonicalResult ? undefined : await preparation.admitRootFormat(root);
   const mockSourceInstallation = originalSourcePreparation !== undefined &&
@@ -2638,7 +2645,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     standardAccountPreparation = await preparation.prepareStandardAccount(
       principalId, authorization as StandardAccountOptions['operatorAuthorization'], rootCreation);
   }
-  if (!mockSourceInstallation && registerModelProviders !== undefined) {
+  if (!mockSourceInstallation && llm !== undefined) {
     // The normal Host trusts its supported platform and embedding application.
     // Retain the actual installation/currentness identity, not an exact patch,
     // preload ancestry, process-once lifetime or whole-runtime allocation proof.
@@ -2752,13 +2759,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const modelTaskLimits = Object.freeze({maxBytes: 65536, maxNodes: 4096, maxDepth: 64,
     maxMembers: 256, contractNodes: 4096, contractDepth: 64,
     contractTextBytes: 65536, maxWork: 2097152});
-  if (!mockSourceInstallation) {
+  if (!mockSourceInstallation && llm !== undefined) {
     const configured = await installConfiguredModelProviders({moon,
-      register: registerModelProviders, project, taskLimits: modelTaskLimits, runtimeUrl: runtimeUrl.href,
+      register: llm.transport, project, taskLimits: modelTaskLimits, runtimeUrl: runtimeUrl.href,
       installationServices, assertCurrent: assertProjectRuntime,
-      assertHostRuntime: modelRuntimeView === undefined ? undefined : assertModelRuntime,
-      assertNewHostRuntime: modelRuntimeView === undefined ? undefined : assertNewModelRuntime,
-      bindSdkStaticOriginals: modelRuntimeView === undefined ? undefined : bindModelSdkStaticOriginals,
+      assertHostRuntime: assertModelRuntime, assertNewHostRuntime: assertNewModelRuntime,
+      bindSdkStaticOriginals: bindModelSdkStaticOriginals,
       ...preparation?.modelSdkInstallation()});
     modelProviders = configured.providers;
     projectTasks = configured.projectTasks;
@@ -4927,11 +4933,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         if (original) missingModelExecutionRefusals.add(error);
         throw error;
       }
-      let admittedProvider;
+      let admittedProvider, physicalBase: ReturnType<typeof modelProviders.get>;
       try {
         if (mockModels === undefined) {
-          admittedProvider = admitInstalledModelProvider(moon, execution, dependencies,
-            modelProviders);
+          physicalBase = modelProviders.get(moon.clientProgramInferProviderId(execution));
+          if (physicalBase === undefined) throw clientOperationError('InstalledInferModelProviderUnavailable');
+          admittedProvider = checked(moon.clientProgramAdmitModelProvider(physicalBase.provider,
+            execution, dependencies, physicalBase.validatePrompt));
         } else {
           // The existing Model owner validates its own original Task, prompt,
           // execution and dependencies. No JS validator, always-true callback
@@ -4994,7 +5002,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         if (retain) inferSelections.set(preparedProgram, selection);
         return selection;
       }
-      const physicalBase = modelProviders.get(moon.clientProgramInferProviderId(execution));
       const physicalTaskCid = occurrence === undefined
         ? moon.clientProgramInferModelTaskCid(preparedProgram, selectedStep)
         : moon.clientProgramInferOccurrenceModelTaskCid(occurrence);
@@ -10846,7 +10853,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
     let {directory, authenticate, beforeDispatch, authorization, workspaceId, connectorTable,
       sourceProfilePath, sourceProfilePaths, sourceNamespace, sourceSelectorNamespace,
       loopbackHttp = false, maxRequestBytes = 65536, resolveSourceSecret, effectProfilePath, effectProfilePaths,
-      resolveEffectSecret, effectInstallation, modelInstallation, registerModelProviders,
+      resolveEffectSecret, effectInstallation, modelInstallation, llm,
       calendarArtifact, resultDataPolicy, inferEvidence, retainedRelationOutput,
       hostCapacityPolicy, hostLookupExecutionPolicy, verifyRequestValuePolicy,
       valuesMaxRows, sourceFreeMaxWork, requestMemory, observation} = options as RemoteHostInput;
@@ -10863,7 +10870,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       initialControl: control, workspaceId, beforeDispatch, authorization, connectorTable,
       sourceProfilePath, sourceProfilePaths, sourceNamespace, sourceSelectorNamespace,
       resolveSourceSecret, effectProfilePath, effectProfilePaths, resolveEffectSecret,
-      effectInstallation, modelInstallation, registerModelProviders, calendarArtifact,
+      effectInstallation, modelInstallation, llm: snapshotLlmInstallation(llm), calendarArtifact,
       resultDataPolicy, inferEvidence,
       retainedRelationOutput: retainedRelationOutput === undefined ? false : retainedRelationOutput,
       hostCapacityPolicy, hostLookupExecutionPolicy, verifyRequestValuePolicy, valuesMaxRows, sourceFreeMaxWork,
@@ -10968,13 +10975,14 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
   }
   if (installation !== undefined) {
     const {hostCapacityPolicy: selected, hostLookupExecutionPolicy: lookupSelected,
-      calendarArtifact: suppliedCalendar, valuesMaxRows, sourceFreeMaxWork, requestMemory: suppliedMemory, ...rest} = installation;
+      calendarArtifact: suppliedCalendar, valuesMaxRows, sourceFreeMaxWork, llm, requestMemory: suppliedMemory, ...rest} = installation;
     validateValuesMaxRows(valuesMaxRows);
     validateSourceFreeMaxWork(sourceFreeMaxWork);
     const hostCapacityPolicy = snapshotHostCapacityPolicy(selected);
     const hostLookupExecutionPolicy = snapshotHostLookupExecutionPolicy(lookupSelected);
     const calendarArtifact = snapshotInstalledCalendar(suppliedCalendar);
     installation = {...rest, hostCapacityPolicy, hostLookupExecutionPolicy, calendarArtifact, valuesMaxRows, sourceFreeMaxWork,
+      llm: snapshotLlmInstallation(llm),
       requestMemory: snapshotRequestMemory(suppliedMemory)};
     if (installation.effectProfilePaths !== undefined) {
       installation.effectProfilePaths = installedEffectPaths(installation) as
@@ -11012,7 +11020,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
     resolveEffectSecret: installation?.resolveEffectSecret,
     modelInstallation: installation?.modelInstallation,
     calendarArtifact: installation?.calendarArtifact,
-    registerModelProviders: installation?.registerModelProviders,
+    llm: installation?.llm,
     verifyRequestValuePolicy: installation?.verifyRequestValuePolicy,
     resultDataPolicy: installation?.resultDataPolicy,
     inferEvidence: installation?.inferEvidence,

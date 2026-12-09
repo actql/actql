@@ -69,7 +69,7 @@ const checked = (result: {$tag: number; _0: unknown}) => {
   assert.equal(result.$tag, 1, 'physical request must pass common admission');
   return result._0;
 };
-const registerModelProviders = (moon: FixtureModelPorts) => [{providerId: 'models/packed',
+const modelTransport = (moon: FixtureModelPorts) => [{providerId: 'models/packed',
   bindingOriginals: providerBindingOriginals('models/packed',
     {selector: 'packed-risk-model'}),
   invoke() { throw new Error('UnpreparedModelCall'); },
@@ -107,7 +107,7 @@ try {
     host = await openInstalledRemoteHttpHost({directory: root,
       hostCapacityPolicy: baseEnvironment.host_policy_profile.capacity,
       authenticate: () => userInfo().username, authorization,
-      modelInstallation: installation, registerModelProviders});
+      modelInstallation: installation, llm: {transport: modelTransport}});
     server = createServer({cert: readFileSync('remote.crt'),
       key: readFileSync('remote.key')}, host.handler);
     await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
@@ -117,7 +117,7 @@ try {
     client = await connect({mode: 'local', owner: 'local', durability: 'durable',
       installation: {directory: root, authorization,
         hostCapacityPolicy: baseEnvironment.host_policy_profile.capacity,
-        modelInstallation: installation, registerModelProviders}});
+        modelInstallation: installation, llm: {transport: modelTransport}}});
   }
   // Persist the original epoch-bound identity before submit/capture. Replay
   // must use this reference, never create new work under a reconnect's epoch.

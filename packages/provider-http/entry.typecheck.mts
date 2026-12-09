@@ -5,10 +5,10 @@ import type {HostInstallation} from '../local-node/index.js';
 
 declare const options: HttpChatRegistrationOptions;
 const registration: ModelProviderRegistration = createInstalledHttpChatRegistration(options);
-const installed: HostInstallation['registerModelProviders'] = registration;
+const installed: NonNullable<HostInstallation['llm']>['transport'] = registration;
 void installed;
 declare const materials: HttpChatMaterialsRegistrationOptions;
-const installedMaterials: HostInstallation['registerModelProviders'] =
+const installedMaterials: NonNullable<HostInstallation['llm']>['transport'] =
   createInstalledHttpChatRegistration(materials);
 void installedMaterials;
 // @ts-expect-error The opaque and material selection paths are mutually exclusive.

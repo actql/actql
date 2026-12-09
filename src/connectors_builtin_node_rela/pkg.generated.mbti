@@ -8,6 +8,7 @@ import {
   "actql/actql/check_environment",
   "actql/actql/client_infer_host",
   "actql/actql/client_local_host",
+  "actql/actql/client_local_preparation",
   "actql/actql/client_row_source_host",
   "actql/actql/client_source_publication",
   "actql/actql/connector_sdk",
@@ -615,6 +616,8 @@ pub fn client_program_check_recovered_effect_apply_semantics__js(@run_publicatio
 pub fn client_program_check_recovered_table_schema_wire(@run_publication_host.RecoveredClientTablePreview, String, Int32, Int32, Int32) -> Result[Unit, @run_publication_host.ClientTableInputIssue]
 
 pub fn client_program_check_relation_sample_profile(@client_local_host.ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @client_local_host.ClientLogicalObservation, String, @client_local_host.InstalledRelationSampleProfileEvidence, Int32, Int32, Int32) -> Result[(@client_local_host.ClientCheckedRelationSampleProfile, String, String, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, String), @client_local_host.InstalledRelationSampleProfileIssue]
+
+pub fn client_program_check_report_input_binding(String, String, String, String, FixedArray[@client_local_preparation.CheckReportInput], FixedArray[@client_local_preparation.CheckReportInput]) -> Bool
 
 pub fn client_program_check_resource_aliases(@program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, FixedArray[CheckPublishedResourceSource], FixedArray[CheckAuthorizedResourceRead], FixedArray[CheckPublishedResourceAlias]) -> FixedArray[Int32]?
 

@@ -235,3 +235,30 @@ pub fn client_program_project_original_check_outcome(
     parameters_bytes,
   })
 }
+
+///|
+#derive(Eq)
+pub(all) struct CheckReportInput {
+  document_id : String
+  kind : String
+  revision : String
+  byte_length : Double
+}
+
+///|
+/// Bind an admitted complete or partial report to the actual check input.
+/// The audience, opaque revisions and admitted document shapes are supplied
+/// by the same check owner. Document order has no effect on the match.
+pub fn check_report_matches_input(
+  context : String,
+  scope : String,
+  report_context : String,
+  report_scope : String,
+  expected : FixedArray[CheckReportInput],
+  actual : FixedArray[CheckReportInput],
+) -> Bool {
+  context == report_context &&
+  scope == report_scope &&
+  expected.length() == actual.length() &&
+  expected.all(document => actual.any(input => input == document))
+}

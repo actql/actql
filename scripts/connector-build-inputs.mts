@@ -384,7 +384,7 @@ export function resolveConnectorBuildInputs(configuration: UncheckedConfiguratio
     const declarations = readConnectorBundle(path);
     const entry: ConnectorEntry = {...declarations, name: selected.name, namespace: module.namespace,
       root: module.root, sourceRoot: module.sourceRoot, directory, path};
-    if (npm && (entry.compute !== undefined || entry.node !== undefined ||
+    if (npm && (entry.compute !== undefined || entry.managedCompute || entry.node !== undefined ||
         entry.host?.installation.providerBundle !== undefined)) {
       throw new Error('npm-only Connector cannot select a MoonBit contribution');
     }

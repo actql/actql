@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {checkReasonSchemaCid, checkOutcomeSchemaCid} from '../../packages/client-wire/index.mjs';
 import {installNodeClientCheck} from './client-check.mjs';
+import {clientProgramCheckReportInputBinding} from
+  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {sourceAliasPublication} from './source-alias-publication.mjs';
 
 const environment = Object.freeze({});
@@ -19,6 +21,7 @@ function fixture(states = [], publication = aliases) {
   const calls = [], checked = [];
   const prepared = Object.freeze({});
   const moon = {
+    clientProgramCheckReportInputBinding,
     clientProgramPreparePublicSourceEnvironment: () => prepared,
     clientProgramCheckResourceAliases: (owner, original, sources, authorized, candidates) => {
       assert.equal(owner, environment);

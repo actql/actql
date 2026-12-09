@@ -26,9 +26,9 @@ test('absent actual startup refuses before options getters or Common import', as
 test('missing startup does not select a profile or observe an installation supplier', async () => {
   let profiles = 0, installations = 0;
   const options = {get profile() {profiles++; return 'mock';},
-    get installation() {installations++; return {registerModelProviders() {
+    get installation() {installations++; return {llm: {transport() {
       assert.fail('No Provider setup without the original startup');
-    }};}};
+    }}};}};
   await assert.rejects(connectEmbeddedLocal(options), {code: 'NodeInitialControlAdmissionUnavailable'});
   assert.equal(profiles, 0); assert.equal(installations, 0);
 });

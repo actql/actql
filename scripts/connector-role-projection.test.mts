@@ -50,6 +50,18 @@ function host(root: string, name: string, roles: readonly Role[]) {
 const options = (names: readonly string[]) => ({names, assembly: 'selected_compute', bridge: 'selected_node',
   adapter: 'selected-node', installations: true, nativeRemoteStandard: false});
 
+test('a managed Compute selects only its declared fixed Compute role', t => {
+  const root = fixture(t);
+  put(root, 'src/connectors/llm/connector-bundle.json', JSON.stringify({compute: {managed: true}}));
+  const directory = 'selected_compute';
+  const output = join(root, 'src', directory, 'compute.generated.mbt');
+  assert.equal(checkComputeAssembly(root, true, {names: ['llm'], directory}), 1);
+  const installed = readFileSync(output, 'utf8');
+  assert.match(installed, /name: "llm",\s*acquisition: None,\s*fixed_compute: Some\(install\),\s*effect: None/);
+  assert.equal(checkComputeAssembly(root, true, {names: [], directory}), 0);
+  assert.doesNotMatch(readFileSync(output, 'utf8'), /"llm"/);
+});
+
 test('Read-only and Effect-only selection generates no dummy Compute or opposite Host role', async t => {
   const root = fixture(t);
   host(root, 'reader', ['source']);
