@@ -51,7 +51,12 @@ test "nested Artifact lookup retains canonical originals and reordered fallback"
 ///|
 test "nested Artifact lookup admits copied values and refuses a foreign nested CID" {
   let original = inventory_fixture(1).artifacts[0]
-  let copied = parse_contract_wire(original.wire, 65536, 4096, 32).unwrap()
+  let copied = parse_contract_wire(
+    publication_contract_json(original),
+    65536,
+    4096,
+    32,
+  ).unwrap()
   assert_false(physical_equal(copied, original.value))
   let spec = contract_spec("result_manifest").unwrap()
   assert_eq(
@@ -66,7 +71,10 @@ test "nested Artifact lookup admits copied values and refuses a foreign nested C
     Ok(()),
   )
   let foreign = parse_contract_wire(
-    original.wire.replace(old=original.identity, new=inventory_fixture_cid("f")),
+    publication_contract_json(original).replace(
+      old=original.identity,
+      new=inventory_fixture_cid("f"),
+    ),
     65536,
     4096,
     32,

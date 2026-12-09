@@ -17439,7 +17439,7 @@
       }
     }
   },
-  "artifact_registry_cid": "sha256:6b07eba85307496a4fe07b85b359854a9bd46fa7f1a40efc32b202f6e414a2ac",
+  "artifact_registry_cid": "sha256:22f2c12f24d39f5c37bfdee54ef17303ec894e1fc196dfa9314974cdac484e25",
   "artifact_schema_cids": {
     "authoring_context": "sha256:930efa0eff6819f19378cc397c0f268de71d9fcbb5f1543aa0ac4be30f676398",
     "parameter_values": "sha256:cf421ba9a3d602be0bf53fc646eb822c0fa96151a2c5cf72a2f271cc7c3a6d77",
@@ -17476,7 +17476,7 @@
     "plan_document": "sha256:acd9139ef8b35163040b2bf87ee2bb94978476f8cb98b14db45691e2e9028ea8",
     "plan_result": "sha256:30b762e781c467c305110ca83ad9b724275422380eb060b3c6654d7d6807583b",
     "run_state": "sha256:3fbfc2cc5a79449fd05fce58e0fad25f6eef0ecde8314a222417a2e233db28c2",
-    "captured_run": "sha256:aa479d8c10e61bd10667a81df180bdf17a58c474b09ab3fa298fef6b96afe4b5",
+    "captured_run": "sha256:87532723dcbb7c4a545288d9d1ca37bb4ae31ca4edd33262271b63cdf1979a94",
     "execution_account_config": "sha256:12fabf23550cc9bb9ab5023865de0a8e6393a271d7f8c68d31fc1f6dfa41db20",
     "caller_input_intent": "sha256:513e966082bc64cdc0e6bfd0aa05b0bab90cfd37cd429ddef21a3052e037263d",
     "initial_input_artifact_set": "sha256:ee4569cb2e67186da874a8115acf455276927362d6ee724cdca7ec3389b0176d",
@@ -89717,7 +89717,7 @@
             "effects",
             "effect_plans",
             "effect_plan_logical_cids",
-            "result_values",
+            "result_payloads",
             "result_artifacts",
             "result_fields",
             "pending_source_state_advances",
@@ -89747,8 +89747,38 @@
                 "pattern": "^sha256:[0-9a-f]{64}$"
               }
             },
-            "result_values": {
-              "type": "object"
+            "result_payloads": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "byte_length",
+                  "logical_relation_cid",
+                  "physical_sha256",
+                  "row_count"
+                ],
+                "properties": {
+                  "byte_length": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "maximum": 9007199254740991
+                  },
+                  "logical_relation_cid": {
+                    "type": "string",
+                    "pattern": "^sha256:[0-9a-f]{64}$"
+                  },
+                  "physical_sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "row_count": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                }
+              }
             },
             "result_artifacts": {
               "type": "object",

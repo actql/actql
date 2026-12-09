@@ -142,6 +142,7 @@ pub fn prepare_captured_effect_free_run_publication_native(
 /// completion. The caller retains each bridge until this call returns.
 /// Every export is consumed or cancelled here. Store cleanup remains owned by
 /// the same preparation result, including failure and unknown commit paths.
+/// The optional callback runs once, after every seal and before Capture.
 pub fn prepare_exported_effect_free_run_publication_native(
   service : NativeRunPublicationService,
   run : @strategy.CapturedDAG,
@@ -151,6 +152,7 @@ pub fn prepare_exported_effect_free_run_publication_native(
   intent : NativeRunPublicationIntent,
   occurrence : NativeRunPublicationOccurrence,
   publication~ : @local.ClientProgramPublication? = None,
+  after_all_results_sealed~ : (() -> Unit)? = None,
 ) -> Result[
   NativePreparedCapturedRunPublication,
   NativeCapturedRunPublicationPreparationIssue,
@@ -164,6 +166,7 @@ pub fn prepare_exported_effect_free_run_publication_native(
     intent,
     occurrence,
     publication~,
+    after_all_results_sealed~,
   )
 }
 
@@ -179,6 +182,7 @@ fn prepare_exported_effect_free_original_graph(
   publication~ : @local.ClientProgramPublication? = None,
   content~ : Array[@publication.BoundContentGeneration] = [],
   work_remaining~ : Ref[Int32]? = None,
+  after_all_results_sealed~ : (() -> Unit)? = None,
 ) -> Result[
   NativePreparedCapturedRunPublication,
   NativeCapturedRunPublicationPreparationIssue,
@@ -285,6 +289,9 @@ fn prepare_exported_effect_free_original_graph(
         )
       }
     }
+  }
+  if after_all_results_sealed is Some(retire) {
+    retire()
   }
   let (evidence, capture) = match
     assemble_native_effect_free_publication_owned(

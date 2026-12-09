@@ -70,12 +70,8 @@ fn commit_read_fixture(row_count~ : Int32 = 1) -> CommitReadFixture {
     ordering_test_cid("2"),
     ordering_test_cid("3"),
     row_count.to_int64(),
-    if row_count == 1 {
-      13L
-    } else {
-      12L * row_count.to_int64()
-    },
-    "4".repeat(64),
+    rows.length().to_int64(),
+    @sha.hex(@utf8.encode(rows)),
     65536,
     4096,
     32,

@@ -1641,6 +1641,8 @@ pub fn[I, P] reconcile_program_json_preparation_structure(ClientProgramJsonPrepa
 
 pub fn[I] reconcile_request_result_read_serializer(ClientRequestPreparation[I], I, @run_publication.ResultDeliverySerializer) -> Result[Unit, ClientRequestPreparationIssue]
 
+pub fn register_program_replayed_snapshot(ClientProgramPublication, @run_publication_host.PublicationOutputExport, @run_publication.PublicationContract, @run_publication.CapturedResultReplay, replay_window? : (Int32, Int32)?) -> Result[@run_publication.CapturedResultSnapshot, ClientClosedValuesPreparationIssue]
+
 pub fn[I] release_request_result_metadata(ClientRequestPreparation[I], I, Int32) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn render_installed_catalog_source_sql(ClientInstalledWholeSourceCapacity, String, String, Int32) -> Result[String, @client_row_source_host.RowHostIssue]
@@ -1747,7 +1749,7 @@ pub fn reserve_installed_task_continuation_capacity(ClientInstalledManagedRun, C
 
 pub fn reserve_installed_task_continuation_relation(ClientInstalledManagedRun, ClientCheckedRelationSampleProfile, @physical_strategy_host.CapturedDAG, Int32, (String, String, String), InstalledRestoredTaskOccurrence, @execution_relation.RetainedLogicalRelationIdentity, @physical_strategy_host.CapturedContinuationRelationLimits, Int64, () -> Bool) -> Result[InstalledRestoredTaskRelation, InstalledTaskContinuationReadIssue]
 
-pub fn reserve_program_publication(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram) -> Result[ClientProgramPublication, ClientClosedValuesPreparationIssue]
+pub fn reserve_program_publication(ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, sealed_replay? : Bool) -> Result[ClientProgramPublication, ClientClosedValuesPreparationIssue]
 
 pub fn[I] reserve_request_effect_capture_decoded(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, String) -> Result[Unit, ClientRequestPreparationIssue]
 
@@ -3044,7 +3046,7 @@ pub fn LocalValuesExecution::completed_output(Self) -> @execution_relation.Manag
 pub fn LocalValuesExecution::material(Self) -> @execution_relation.ManagedRetainedOutput[Int32]?
 pub fn LocalValuesExecution::prepare_captured_result_export(Self, @physical_strategy_host.CapturedDAG, Int32, @execution_relation.RetainedRowDecodeLimits, Int32, Int32, @run_publication_host.PublicationOutputExportLimits, before_row? : ((String) -> Bool)?, reserve_row_copy? : ((Int64, Int64) -> Bool)?) -> Result[LocalValuesResultExport, LocalValuesResultExportIssue]
 pub fn LocalValuesExecution::prepare_effect_result_export(Self, @physical_strategy_host.CapturedEffectRunDAG, @physical_strategy_host.CapturedEffectInputs, Int32, @execution_relation.RetainedRowDecodeLimits, Int32, Int32, @run_publication_host.PublicationOutputExportLimits, before_row? : ((String) -> Bool)?, reserve_row_copy? : ((Int64, Int64) -> Bool)?) -> Result[LocalValuesEffectResultExport, LocalValuesEffectResultExportIssue]
-pub fn LocalValuesExecution::prepare_result_export(Self, Int32, @execution_relation.RetainedRowDecodeLimits, Int32, Int32, @run_publication_host.PublicationOutputExportLimits, publication? : ClientProgramPublication?, fund_additional_bridge? : Bool) -> Result[LocalValuesResultExport, LocalValuesResultExportIssue]
+pub fn LocalValuesExecution::prepare_result_export(Self, Int32, @execution_relation.RetainedRowDecodeLimits, Int32, Int32, @run_publication_host.PublicationOutputExportLimits, publication? : ClientProgramPublication?, fund_additional_bridge? : Bool, borrow_original? : Bool) -> Result[LocalValuesResultExport, LocalValuesResultExportIssue]
 pub fn LocalValuesExecution::rows(Self) -> Result[Array[String], LocalValuesExecutionIssue]
 
 pub struct LocalValuesExecutionFailure {

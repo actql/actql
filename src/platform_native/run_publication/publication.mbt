@@ -238,6 +238,13 @@ struct NativeRunPublicationService {
 }
 
 ///|
+pub fn NativeRunPublicationService::uses_sealed_result_replay(
+  self : NativeRunPublicationService,
+) -> Bool {
+  self.store.supports_capture_wire_replay()
+}
+
+///|
 pub fn install_native_run_publication_authority(
   authorize : (NativeRunPublicationAuthorization) -> Bool,
 ) -> NativeRunPublicationAuthority {
@@ -574,43 +581,37 @@ pub fn persist_publication_output_native(
     output.cancel()
     return Err(InvalidOutputConfiguration)
   }
+  let sealed_result : Ref[@store.NativePublicationPayloadInfo?] = Ref(None)
   let snapshot_result = match publication {
     None =>
       output
       .admit_captured_snapshot(max_wire_bytes, max_nodes, max_depth)
       .map_err(issue => NativePublicationOutputIssue::Output(issue))
     Some(original) => {
-      // The same adopted preparation funds and retains the full Result copy;
-      // service B/N/depth continue to bound only metadata issuers below.
-      let cursor = match @local.begin_program_snapshot(original, output) {
-        Ok(value) => value
-        Err(issue) => {
-          output.cancel()
-          return Err(Preparation(issue))
-        }
+      guard content_bytes <= 2147483647L &&
+        sealed_capture_row_bound(output, fields, content_bytes)
+        is Some(row_bytes) else {
+        output.cancel()
+        return Err(InvalidOutputConfiguration)
       }
-      let mut done = false
-      while !done {
-        match @local.advance_program_snapshot(cursor, 256) {
-          Ok((ready, _)) => {
-            if cancellation.check(0, 1) is Err(issue) {
-              @local.cancel_program_snapshot(cursor)
-              output.cancel()
-              return Err(issue)
-            }
-            done = ready
-          }
-          Err(issue) => {
-            @local.cancel_program_snapshot(cursor)
-            output.cancel()
-            return Err(Preparation(issue))
-          }
-        }
+      let replay : SealedResultCapture = {
+        store,
+        seal: sealed_result,
+        cancellation,
+        row_bytes,
+        depth: Int32::min(max_depth, 64),
       }
-      @local.finish_program_snapshot(cursor).map_err(issue => {
-        @local.cancel_program_snapshot(cursor)
-        NativePublicationOutputIssue::Preparation(issue)
-      })
+      @local.register_program_replayed_snapshot(
+        original,
+        output,
+        artifact,
+        replay.replay(),
+        replay_window=if store.supports_capture_wire_replay() {
+          Some((row_bytes, CAPTURE_REPLAY_CHUNK_BYTES))
+        } else {
+          None
+        },
+      ).map_err(issue => NativePublicationOutputIssue::Preparation(issue))
     }
   }
   let snapshot = match snapshot_result {
@@ -722,7 +723,11 @@ pub fn persist_publication_output_native(
       return Err(cancel_writer_after_store_failure(writer, issue))
     }
   }
-  if payload.generation.size != content_bytes {
+  let physical_matches = match output.content_cid() {
+    Ok(expected) => expected == payload.physical_digest
+    Err(_) => false
+  }
+  if payload.generation.size != content_bytes || !physical_matches {
     output.cancel()
     return Err(
       reclaim_after_store_failure(
@@ -764,6 +769,7 @@ pub fn persist_publication_output_native(
       )
     }
   }
+  sealed_result.val = Some(payload)
   output.cancel()
   Ok({
     definition,

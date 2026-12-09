@@ -21,6 +21,16 @@ pub fn NativePublicationStoreOpenFailure::retry_cleanup(
 type Store
 
 ///|
+pub fn Store::supports_capture_wire_replay(_self : Store) -> Bool {
+  false
+}
+
+///|
+pub fn Store::capture_wire_replay_in_write(_self : Store) -> Bool {
+  false
+}
+
+///|
 pub fn Store::select_committed_publication_store(
   _self : Store,
   _installation : @run_host.ClientLocalJournalInstallationOriginal,
@@ -230,7 +240,9 @@ pub fn Store::reconcile_payload(
 pub fn Store::open_payload_reader(
   _self : Store,
   _material_generation_cid : String,
+  expected_seal? : NativePublicationPayloadInfo,
 ) -> Result[PayloadReader, NativePublicationStoreIssue] {
+  ignore(expected_seal)
   Err(UnsupportedTarget)
 }
 

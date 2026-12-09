@@ -8,18 +8,25 @@ test "Effect context original phase work preserves independently assembled wire"
     ).unwrap()
     // These are scoped snapshot fixtures, not an admitted public Run chain.
     // The expected context body is assembled independently of its issuer.
+    let physical = @sha.text_hex(rows).unwrap()
+    let logical = @sha.text_hex(
+      "{\"sort\":\"relation\",\"value\":" + rows + "}",
+    ).unwrap()
+    let reference = "{\"byte_length\":\{rows.length()},\"logical_relation_cid\":\"sha256:\{logical}\",\"physical_sha256\":\"\{physical}\",\"row_count\":1}"
     let body = context_test_body()
       .replace(
         old="\"result_artifacts\":{}",
-        new="\"result_artifacts\":{\"answer\":" + snapshot.artifact.wire + "}",
+        new="\"result_artifacts\":{\"answer\":" +
+          publication_contract_json(snapshot.artifact) +
+          "}",
       )
       .replace(
         old="\"result_fields\":{}",
         new="\"result_fields\":{\"answer\":[\"s\"]}",
       )
       .replace(
-        old="\"result_values\":{}",
-        new="\"result_values\":{\"answer\":" + rows + "}",
+        old="\"result_payloads\":{}",
+        new="\"result_payloads\":{\"answer\":" + reference + "}",
       )
     let identity = "sha256:" + @sha.text_hex(body).unwrap()
     let expected = body.replace(
@@ -52,7 +59,10 @@ test "Effect context original phase work preserves independently assembled wire"
     let peak = preparation.peak
     let value = preparation.finish().unwrap()
     assert_eq(@json.stringify_value(value, 10000, 1000, 16), expected)
-    assert_eq(@json.stringify_value(snapshot.rows, 10000, 1000, 16), rows)
+    assert_eq(
+      @json.stringify_value(snapshot.rows.unwrap(), 10000, 1000, 16),
+      rows,
+    )
     assert_eq(preparation.live, 0)
     assert_true(preparation.inputs is None && preparation.writer is None)
     println(

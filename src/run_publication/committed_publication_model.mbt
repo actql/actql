@@ -346,7 +346,7 @@ pub fn CommittedResultRecord::encode(
         value.codec_contract_cid,
         value.physical_sha256,
         record.context_cid,
-        record.retention.wire,
+        publication_contract_json(record.retention),
       ] {
       @encode.string_value(writer, item)
     }

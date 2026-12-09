@@ -71,6 +71,8 @@ pub fn parse_yaml_measured(String, ParseLimits, source_path? : String) -> Result
 
 pub fn preflight_json_source_with_width(String, ParseLimits, data_keys? : Bool) -> (JsonSourceGeometry, Int32?)?
 
+pub fn replay_canonical_object(String, ParseLimits, (CanonicalObjectToken) -> Unit raise @encode_core.EncodeFailure) -> Unit raise @encode_core.EncodeFailure
+
 pub fn representation_extent(Node, Int32, Int32, Int32) -> Result[SourceRepresentationExtent, SourceRepresentationExtentIssue]
 
 pub fn start_json_document_parse(@encode_core.EncodedDocument, ParseLimits, source_path? : String, data_keys? : Bool) -> Result[JsonParse, ParseError]
@@ -88,6 +90,18 @@ pub fn yaml_literal_construction_extent(Int32, Int32, Int32, Int32) -> JsonLiter
 // Errors
 
 // Types and methods
+pub(all) enum CanonicalObjectToken {
+  OpenObject
+  OpenArray
+  CloseObject
+  CloseArray
+  Name(String)
+  Text(String)
+  NumberValue(Double)
+  BooleanValue(Bool)
+  NullValue
+}
+
 #derive(@debug.Debug)
 pub(all) struct Field {
   key : String

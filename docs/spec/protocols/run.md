@@ -826,6 +826,16 @@ cleanup remains independently operable, including after payload release.
 
 <a id="captured-effect-dependencies"></a>
 
+## Captured Result payloads
+
+The Captured Run Effect context MUST include `result_payloads`, keyed by the
+same Result names as `result_artifacts` and `result_fields`. Each reference
+contains the logical Relation CID, the physical SHA-256 of the canonical rows,
+their UTF-8 byte length, and the row count. Readers MUST bind the reference to
+the exact Result, verify the stored bytes and check the Result's schema and
+ordering before use. The referenced bytes inherit the original Run's access and
+retention rules.
+
 ## Captured Effect dependency inventory
 
 <!-- requirement-block: captured-effect-dependencies.explicit-inventory -->
@@ -928,7 +938,7 @@ closure only after its typed correspondence and authority have been admitted.
 ../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/verified_checkpoint_resolution sha256:6dc98be34ae34a02069f644651abbf9eb90ac3117495895e83362faf32c12b76
 ../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/run_state sha256:3fbfc2cc5a79449fd05fce58e0fad25f6eef0ecde8314a222417a2e233db28c2
 ../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/execution_account_config sha256:12fabf23550cc9bb9ab5023865de0a8e6393a271d7f8c68d31fc1f6dfa41db20
-../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/captured_run sha256:aa479d8c10e61bd10667a81df180bdf17a58c474b09ab3fa298fef6b96afe4b5
+../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/captured_run sha256:87532723dcbb7c4a545288d9d1ca37bb4ae31ca4edd33262271b63cdf1979a94
 ../../../spec/contracts/actql-production-profile-schemas.json#/schemas/lookup_evidence sha256:4e50bf4d62354e45aca753d9f436e1002721c78604bcf2a7bfcf6365f8200dc5
 ```
 

@@ -1694,7 +1694,7 @@
         {
           "path": "spec/contracts/actql-protocol-schemas.json",
           "pointer": "/artifact_schemas/captured_run",
-          "cid": "sha256:aa479d8c10e61bd10667a81df180bdf17a58c474b09ab3fa298fef6b96afe4b5",
+          "cid": "sha256:87532723dcbb7c4a545288d9d1ca37bb4ae31ca4edd33262271b63cdf1979a94",
           "version": "actql-protocol-schema-registry/0.1"
         },
         {

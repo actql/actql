@@ -644,10 +644,16 @@ function physicalCapturedArtifacts(invocationValue: Invocation, request: Publica
     program_definition_cid: cids.run,
     annotations: [],
   });
+  const payload = wire([{answer: 'fixture durable Result payload'}]);
   const context = identified('effect_context_cid', {
     version: 'actql-run-effect-context/0.1',
     effects: {}, effect_plans: {}, effect_plan_logical_cids: {},
-    result_values: {[selected.result_name]: [{answer: 'fixture durable Result payload'}]},
+    result_payloads: {[selected.result_name]: {
+      logical_relation_cid: artifact.logical_result_cid,
+      physical_sha256: digest(payload).slice(7),
+      byte_length: Buffer.byteLength(payload),
+      row_count: 1,
+    }},
     result_artifacts: {[selected.result_name]: artifact},
     result_fields: {[selected.result_name]: ['answer']},
     pending_source_state_advances: [], authoring_context: authoring,

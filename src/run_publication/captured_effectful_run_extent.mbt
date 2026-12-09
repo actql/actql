@@ -133,21 +133,17 @@ fn captured_effectful_run_construction_extent(
     }
     bytes += 3L * capture_map_key_extent(snapshot.name) +
       artifact.bytes.to_int64() +
-      snapshot.row_wire_bytes.to_int64() +
+      captured_result_payload_wire_bound +
       2L
     nodes += artifact.nodes.to_int64() +
-      snapshot.row_nodes.to_int64() +
-      1L +
+      6L +
       snapshot.fields.length().to_int64()
     metadata_nodes += artifact.nodes.to_int64() +
-      1L +
+      6L +
       snapshot.fields.length().to_int64()
     fields += snapshot.fields.length().to_int64()
     max_fields = Int32::max(max_fields, snapshot.fields.length())
-    depth = Int32::max(
-      depth,
-      Int32::max(artifact.depth, snapshot.row_depth) + 3,
-    )
+    depth = Int32::max(depth, Int32::max(artifact.depth, 1) + 3)
     for field in snapshot.fields {
       if !work(1) {
         return None
