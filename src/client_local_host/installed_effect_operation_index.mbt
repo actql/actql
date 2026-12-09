@@ -67,6 +67,7 @@ priv struct ClientEffectOperationControls {
   mut native_output_retained : Int64
   // Runtime inventory belongs to this Run, never the reusable immutable Plan.
   mut captured_rows : Int32?
+  mut captured_children : Int32?
   // One same-Run Preview input; its existing producer retains wire storage.
   mut host_input : (String, @execution.ExecutionCapacity)?
   // Dependency DATA remains with this SAME control reservation. The input

@@ -431,7 +431,7 @@ test "staged Effect input resolves the same two rows and grows one original cons
   let (prepared, request, plan, owner, ledger) = staged_effect_input_fixture(current=() => {
     calls.val += 1
   })
-  assert_eq(plan.rows, 2)
+  assert_eq(plan.rows, Some(2))
   let child = retain_installed_effect_operation_construction(
     owner, prepared, request, plan, 0, false, 0, 0, "capture",
   ).unwrap()

@@ -485,7 +485,7 @@ test('actual capture operation retains the original bound child before invoking 
   const scope=Object.freeze({runtimeBundleCid:'runtime',connectorRegistration:'connector',connectorRevision:'revision',
     runInvocationCid:'run',dispatchRequestCid:'dispatch',operation:'form-read'});
   const raw=Object.freeze({grant,scope});let retired=false;
-  const moon={clientProgramInstalledEffectManagedPlanCaptureChildren:original=>{assert.equal(original,plan);return 1;},
+  const moon={clientProgramInstalledEffectManagedPlanCaptureChildren:(owner,original)=>{assert.equal(owner,parent);assert.equal(original,plan);return 1;},
     clientProgramInstalledEffectManagedOperationPlan:()=>({$tag:1,_0:plan}),
     clientProgramInstalledEffectManagedPlanOperation:(original,memberIndex,perRow,index,operation)=>{
       assert.equal(original,plan);assert.deepEqual([memberIndex,perRow,index,operation],[2,true,3,'form-read']);return {$tag:1,_0:extent};},

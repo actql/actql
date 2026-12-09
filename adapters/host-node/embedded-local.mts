@@ -2965,12 +2965,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         // recovery still fund actual rows on this Run's existing controls.
         const shape = managed.controlConstruction(moon,
           moon.clientProgramInstalledEffectManagedPlanShape, [managed.operationPlan]);
-        const rows = runtimeField(shape, 0) as number, members = runtimeField(shape, 1) as number;
-        if (!Number.isSafeInteger(rows) || rows < 0 || rows > 2147483647 ||
+        const rows = runtimeField(shape, 0) as number | undefined, members = runtimeField(shape, 1) as number;
+        if ((rows !== undefined && (!Number.isSafeInteger(rows) || rows < 0 || rows > 2147483647)) ||
             !Number.isSafeInteger(members) || members < 1 || members > 2147483647) {
           throw clientOperationError('InstalledLocalFileEffectResourcesUnavailable');
         }
-        limits = Object.freeze({...baseLimits, maxRows: Math.min(2147483647, rows * members),
+        limits = Object.freeze({...baseLimits, maxRows: rows === undefined ? 2147483647 : Math.min(2147483647, rows * members),
           maxEffects: members});
       }
       let retained = localFileEffectRuns.get(prepared);

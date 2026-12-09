@@ -44,7 +44,7 @@ test "serialized Effect endpoints do not multiply file operations by their input
     provider_factory=_ => [],
   ).unwrap()
   assert_eq(plan.capacity_plan.demand_inventory.unwrap().closed_rows, Some(100))
-  assert_eq(plan.rows, 1)
+  assert_eq(plan.rows, Some(1))
   assert_eq(
     plan.limits.transfer_bytes - plan._observed_compute_limits.transfer_bytes,
     17L,
