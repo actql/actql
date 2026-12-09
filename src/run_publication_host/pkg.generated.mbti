@@ -1238,6 +1238,12 @@ pub fn client_infer_whole_result_reader_matches(ClientInferOccurrence, Int32, Cl
 
 pub fn client_infer_whole_result_reader_retained(ClientInferWholeResultReaderOriginal) -> Bool
 
+pub fn client_inspect_limits_valid(Double, Double, Double) -> Bool
+
+pub fn client_inspect_park_bytes(Double, Double) -> Double
+
+pub fn client_inspect_park_wire(String, String, String) -> String
+
 pub fn[O] client_journal_epoch_opening_observation(Bool, O?) -> O?
 
 pub fn client_journal_genesis_counter_writes(ClientJournalGenesisCounters) -> Array[ClientJournalPhysicalMutation]
