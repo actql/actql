@@ -15,13 +15,16 @@ fn runtime_operator_fixture(wire : String) -> String raise {
 }
 
 ///|
-fn runtime_with_explicit_relation_ceiling(wire : String, ceiling : String) -> String raise {
+fn runtime_with_explicit_relation_ceiling(
+  wire : String,
+  ceiling : String,
+) -> String raise {
   let capacity = "\"capacity\":{"
-  let member = "\"max_relation_output_rows\":"
+  let field = "\"max_relation_output_rows\":"
   assert_true(wire.contains(capacity))
-  assert_false(wire.contains(member))
-  let changed = wire.replace(old=capacity, new=capacity + member + ceiling + ",")
-  assert_true(changed.contains(member + ceiling + ","))
+  assert_false(wire.contains(field))
+  let changed = wire.replace(old=capacity, new=capacity + field + ceiling + ",")
+  assert_true(changed.contains(field + ceiling + ","))
   changed
 }
 
