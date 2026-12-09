@@ -25,7 +25,7 @@ fn assert_carrier_dependencies(
   assert_eq(grammar.role, GoverningGrammar)
   assert_eq(
     grammar.cid,
-    "sha256:5be3f143890cfe9cc4f2b387ce09da5113e05518334886c06df7b3d406fe0076",
+    "sha256:63d97cb983c6adfcd62b4ecead16e2506c31209bf347b0644ae3423bc88f70ca",
   )
   let value = @check_environment.catalog_body_dependency_at(dependencies, 1).unwrap()
   assert_eq(value.role, ValueGrammar)
@@ -159,7 +159,7 @@ test "Catalog dependency dispatch retains admitted owners and rejects uninterpre
               )
               assert_eq(
                 @check_environment.catalog_body_dependency_at(dependencies, 0).unwrap().cid,
-                "sha256:5be3f143890cfe9cc4f2b387ce09da5113e05518334886c06df7b3d406fe0076",
+                "sha256:63d97cb983c6adfcd62b4ecead16e2506c31209bf347b0644ae3423bc88f70ca",
               )
             }
           }
