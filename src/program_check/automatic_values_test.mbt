@@ -56,7 +56,7 @@ test "standard check derives values evidence without caller proof material" {
     assert_eq(
       @context.publication_row_limit_maximum(
         @program_check.publication_selection(publication),
-      ),
+      ).unwrap(),
       1L,
     )
     let identity = @program_check.unit_definition_cid(automatic, stage).unwrap()
@@ -70,8 +70,8 @@ test "standard check derives values evidence without caller proof material" {
     )
     let expected = @program_check.unit_publication_at(explicit, stage, 0).unwrap()
     assert_eq(
-      @wire.limit_cid(@program_check.publication_rows(publication)),
-      @wire.limit_cid(@program_check.publication_rows(expected)),
+      @wire.limit_cid(@program_check.publication_rows(publication).unwrap()),
+      @wire.limit_cid(@program_check.publication_rows(expected).unwrap()),
     )
     let root = @program_check.publication_proof_at(publication, 0).unwrap()
     assert_eq(
@@ -110,7 +110,7 @@ test "standard values count preserves empty and repeated authored rows" {
     assert_eq(
       @context.publication_row_limit_maximum(
         @program_check.publication_selection(publication),
-      ),
+      ).unwrap(),
       expected,
     )
     assert_eq(

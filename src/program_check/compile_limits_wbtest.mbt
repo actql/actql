@@ -205,7 +205,7 @@ test "artifact work ceiling funds actual original Host wire projection and keeps
   }
   let (_, _, _, _, units) = local_construction_fixture(construction)
   let host = @host.create(
-    @context.publication_row_limit_host(units[0].publication_rows[0]),
+    @context.publication_row_limit_host(units[0].publication_rows[0]).unwrap(),
     { max_bytes: 10000, max_nodes: 1000, max_depth: 100, },
   ).unwrap()
   let (bytes, nodes, _) = @host.measure(host, 10000, 1000, 100)

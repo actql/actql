@@ -76,17 +76,20 @@ test "publication row candidates retain target policy and proof membership" {
     @pipeline_check_context.publication_row_limit_program_count(selected),
     1,
   )
-  assert_eq(@pipeline_check_context.publication_row_limit_maximum(selected), 1L)
+  assert_eq(
+    @pipeline_check_context.publication_row_limit_maximum(selected).unwrap(),
+    1L,
+  )
   assert_eq(
     @policy.ceiling_value(
-      @pipeline_check_context.publication_row_limit_host(selected),
+      @pipeline_check_context.publication_row_limit_host(selected).unwrap(),
     ),
     2L,
   )
   assert_true(
     physical_equal(
       @policy.ceiling_policy(
-        @pipeline_check_context.publication_row_limit_host(selected),
+        @pipeline_check_context.publication_row_limit_host(selected).unwrap(),
       ),
       @capacity.application_closure_policy(
         @pipeline_check_context.checked_capacity(publication.context),
@@ -154,10 +157,10 @@ test "publication without a Program row bound retains an owned Host restriction"
       prefix + 1,
       1,
     ).unwrap()
-    let host = @pipeline_check_context.publication_row_limit_host(selected)
+    let host = @pipeline_check_context.publication_row_limit_host(selected).unwrap()
     assert_eq(@policy.ceiling_field(host), "max_artifact_rows")
     assert_eq(
-      @pipeline_check_context.publication_row_limit_maximum(selected),
+      @pipeline_check_context.publication_row_limit_maximum(selected).unwrap(),
       @policy.ceiling_value(host),
     )
     assert_eq(
@@ -236,7 +239,7 @@ test "publication scans sparse claims without renumbering proof membership" {
         2,
       ).unwrap()
       assert_eq(
-        @pipeline_check_context.publication_row_limit_maximum(selected),
+        @pipeline_check_context.publication_row_limit_maximum(selected).unwrap(),
         1L,
       )
       assert_eq(

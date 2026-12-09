@@ -276,8 +276,15 @@ fn LocalCommandBusinessPreparation::request_compilation(
       let policy = @checked.checked_host_capacity_policy(
         @strategy.graph_program(@run_host.prepared_client_graph(prepared)),
       )
-      let rows = local_serialization_host_ceiling(policy, "max_artifact_rows")
       let bytes = local_serialization_host_ceiling(policy, "max_artifact_bytes")
+      // Every completed CSV or JSONL record emits its line ending. The
+      // existing byte allowance implies a row bound when none is authored
+      // by the Host policy. SERIALIZE still tightens both authored bounds.
+      let rows = local_serialization_host_ceiling(
+        policy,
+        "max_artifact_rows",
+        fallback=Some(bytes),
+      )
       let graph = @local_values.prepare_request_serialization_graph(
         parent,
         input,
@@ -333,9 +340,12 @@ fn LocalCommandBusinessPreparation::request_compilation(
 fn local_serialization_host_ceiling(
   policy : @capacity_policy.Policy,
   field : String,
+  fallback~ : Int32? = None,
 ) -> Int32 raise ClientStop {
   guard @capacity_policy.ceiling(policy, field) is Some(original) else {
-    stop("LocalSerializationLimitUnavailable")
+    return fallback.unwrap_or_else(() => {
+      stop("LocalSerializationLimitUnavailable")
+    })
   }
   let value = @capacity_policy.ceiling_value(original)
   guard value >= 0L && value <= 2147483647L else {

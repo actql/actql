@@ -36,13 +36,13 @@ test "standard check constructs the repeated imported append capacity proof" {
   assert_eq(
     @context.publication_row_limit_maximum(
       @program_check.publication_selection(published),
-    ),
+    ).unwrap(),
     2L,
   )
   let explicit = @program_check.unit_publication_at(supplied, 1, 0).unwrap()
   assert_eq(
-    @wire.limit_cid(@program_check.publication_rows(published)),
-    @wire.limit_cid(@program_check.publication_rows(explicit)),
+    @wire.limit_cid(@program_check.publication_rows(published).unwrap()),
+    @wire.limit_cid(@program_check.publication_rows(explicit).unwrap()),
   )
   for stage in 0..<2 {
     assert_eq(
@@ -89,7 +89,7 @@ test "automatic append construction shares Result demands and skips unused appen
     assert_eq(
       @context.publication_row_limit_maximum(
         @program_check.publication_selection(publication),
-      ),
+      ).unwrap(),
       2L,
     )
   }
@@ -116,7 +116,7 @@ test "automatic append construction shares Result demands and skips unused appen
   assert_eq(
     @context.publication_row_limit_maximum(
       @program_check.publication_selection(publication),
-    ),
+    ).unwrap(),
     1L,
   )
 }
@@ -151,7 +151,7 @@ test "automatic append binds local and imported equal-CID count occurrences sepa
   assert_eq(
     @context.publication_row_limit_maximum(
       @program_check.publication_selection(publication),
-    ),
+    ).unwrap(),
     2L,
   )
   assert_eq(@program_check.publication_proof_count(publication), 1)

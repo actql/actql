@@ -5,7 +5,7 @@
 // independent white-box wire oracle also borrows this exact original context.
 #warnings("-unused_field")
 priv struct PreparedPublicationRowBody {
-  _host : @host.Witness
+  _host : @host.Witness?
   candidates : Array[(String, @wire.WireWitness?)]
   subject : String
   maximum : Int64
@@ -18,12 +18,25 @@ fn publication_result_subject(definition_cid : String, name : String) -> String 
 }
 
 ///|
+fn publication_row_host_matches(
+  selected : @context.PublicationRowLimit,
+  host : @host.Witness?,
+) -> Bool {
+  match (@context.publication_row_limit_host(selected), host) {
+    (Some(ceiling), Some(witness)) =>
+      physical_equal(@host.ceiling(witness), ceiling)
+    (None, None) => true
+    _ => false
+  }
+}
+
+///|
 // Prepare the original candidate membership, ordering and subject once.
 // The Unit owns both its definition identity and the selected Result limit.
 fn prepare_publication_row_body(
   unit : BuiltUnit,
   index : Int32,
-  host : @host.Witness,
+  host : @host.Witness?,
   budget : IdentityBudget,
   proofs~ : Array[ReidentifiedStep]? = None,
   on_body_preparation~ : (() -> Unit)? = None,
@@ -31,10 +44,8 @@ fn prepare_publication_row_body(
   guard unit.publication_rows.get(index) is Some(selected) else {
     raise ForeignOwner
   }
-  if !physical_equal(
-      @host.ceiling(host),
-      @context.publication_row_limit_host(selected),
-    ) {
+  guard @context.publication_row_limit_maximum(selected) is Some(maximum) &&
+    publication_row_host_matches(selected, host) else {
     raise ForeignOwner
   }
   if on_body_preparation is Some(observe) {
@@ -53,9 +64,10 @@ fn prepare_publication_row_body(
   identity_charge(budget, 1)
   // CIDs order wire candidates, not source occurrences. Repeated proof uses
   // remain retained in the owning closure even when their wire body is shared.
-  let candidates : Array[(String, @wire.WireWitness?)] = [
-    (@host.cid(host), None),
-  ]
+  let candidates : Array[(String, @wire.WireWitness?)] = []
+  if host is Some(witness) {
+    candidates.push((@host.cid(witness), None))
+  }
   for i in 0..<count {
     let candidate = @context.publication_row_limit_program_at(selected, i).unwrap()
     let bound = require_step_target_rows(
@@ -76,10 +88,5 @@ fn prepare_publication_row_body(
   // JSON Pointer escaping makes arbitrary authored Result names unambiguous.
   // No process-local stage/step index is part of this protected subject.
   let subject = publication_result_subject(unit.definition_cid, name)
-  {
-    _host: host,
-    candidates,
-    subject,
-    maximum: @context.publication_row_limit_maximum(selected),
-  }
+  { _host: host, candidates, subject, maximum, }
 }

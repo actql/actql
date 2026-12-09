@@ -202,7 +202,14 @@ pub fn admit_prepared_client_publication_binding_set(
       return Err(CheckedBinding(MissingPublication))
     }
     for index in 0..<count {
+      guard @checked.unit_publication_at(program, unit, index)
+        is Some(publication) else {
+        return Err(CheckedBinding(MissingPublication))
+      }
       for scope in [Rows, Bytes] {
+        if client_publication_limit_claim(publication, scope) is None {
+          continue
+        }
         if expected.length() >= max_bindings {
           return Err(BudgetExceeded)
         }

@@ -91,12 +91,11 @@ pub fn measure_prepared_client_publication_plan_facts(
         return Err(Limits(CheckedLimit(MissingPublication)))
       }
       for scope in [Rows, Bytes] {
+        guard client_publication_limit_claim(publication, scope) is Some(claim) else {
+          continue
+        }
         if limits.length() >= max_facts {
           return Err(Limits(BudgetExceeded))
-        }
-        let claim = match scope {
-          Rows => @checked.publication_rows(publication)
-          Bytes => @checked.publication_bytes(publication)
         }
         let limit = @capacity.measure_limit(
           claim, max_wire_bytes, max_nodes, max_depth,

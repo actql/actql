@@ -18,9 +18,9 @@ test "imported Result retains an admitted producer row bound without consumer co
   let program = checked[0]
   let producer = program.units[0].publication_rows[0]
   let consumer = program.units[1].publication_rows[0]
-  assert_eq(@context.publication_row_limit_maximum(producer), 1L)
+  assert_eq(@context.publication_row_limit_maximum(producer).unwrap(), 1L)
   assert_true(@context.publication_row_limit_program_count(producer) > 0)
-  assert_eq(@context.publication_row_limit_maximum(consumer), 1L)
+  assert_eq(@context.publication_row_limit_maximum(consumer).unwrap(), 1L)
   assert_true(@context.publication_row_limit_program_count(consumer) > 0)
   assert_eq(@context.publication_row_limit_program_count(consumer), 2)
   for i in 0..<2 {
@@ -123,6 +123,6 @@ test "unrelated imported producer proofs cannot bound a separate consumer values
     ),
   )
   let consumer = checked[0].units[1].publication_rows[0]
-  assert_eq(@context.publication_row_limit_maximum(consumer), 1000L)
+  assert_eq(@context.publication_row_limit_maximum(consumer).unwrap(), 1000L)
   assert_eq(@context.publication_row_limit_program_count(consumer), 0)
 }

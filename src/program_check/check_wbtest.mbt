@@ -109,7 +109,7 @@ test "checked Program publication consumer uses only indexed public reads" {
     let publication = unit_publication_at(program, unit, 0).unwrap()
     assert_true(publication_phase(publication) is BeforeResultPublication)
     assert_true(publication_failure(publication) is PreventResultPublication)
-    let _ = publication_rows(publication)
+    let _ = publication_rows(publication).unwrap()
     let _ = publication_bytes(publication)
     let _ = publication_selection(publication)
     assert_true(unit_publication_at(program, unit, -1) is None)

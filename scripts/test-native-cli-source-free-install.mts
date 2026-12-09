@@ -49,6 +49,7 @@ type OperatorLibraries = {sqlite: string; crypto: string};
 type OperatorMaterials = {project: string; assets: OperatorAssets; libraries: OperatorLibraries; runtimeWire: string};
 type OperatorOptions = OperatorMaterials & {
   maxRows: number; journalRecordLimit?: number; includeSqlResult?: boolean; additionalResultNames?: readonly string[];
+  maxArtifactRows?: number | null;
   stdoutFormats?: readonly string[];
 };
 type ExpectedNumeric = {name: string; sql: string; rows: readonly unknown[] | undefined; unordered?: boolean; parameters?: boolean};
@@ -774,7 +775,7 @@ export async function observeNativeNumericScale({project, cli, outputDirectory =
 // Explicit operator configuration through the existing Native adopt path. The
 // same installed assets/libraries remain originals; no product default changes
 // and no accepted Host is reconfigured. The actual Owners still decide admission.
-export async function prepareNativeNumericOperator({project, assets, libraries, runtimeWire, maxRows,
+export async function prepareNativeNumericOperator({project, assets, libraries, runtimeWire, maxRows, maxArtifactRows = maxRows,
   journalRecordLimit = 8, includeSqlResult = false, additionalResultNames = [],
   stdoutFormats = ['jsonl']}: OperatorOptions) {
   assert(Number.isSafeInteger(maxRows) && maxRows > 0 && maxRows <= 100000);
@@ -790,9 +791,10 @@ export async function prepareNativeNumericOperator({project, assets, libraries, 
   const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(canonicalText(value)).digest('hex');
   const environment = JSON.parse(assets.environment) as ConfigurationEnvironment;
   delete environment.evidence_bundle_cid;
-  Object.assign(environment.host_policy_profile.capacity, {
-    max_relation_output_rows: maxRows, max_artifact_rows: maxRows, max_artifact_bytes: 16777216,
+  const capacity = Object.assign(environment.host_policy_profile.capacity, {
+    max_relation_output_rows: maxRows, max_artifact_rows: maxArtifactRows, max_artifact_bytes: 16777216,
   });
+  if (maxArtifactRows === null) Reflect.deleteProperty(capacity, 'max_artifact_rows');
   environment.evidence_bundle_cid = cid(environment);
   const policy: unknown = JSON.parse(assets['result-policy']), policyCid = cid(policy);
   const dependencies = [['retention_contract', 'local-result-retention'],
@@ -1759,6 +1761,24 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       [item.role, join(platformRoot, item.path)]));
     const numericLibraries = installedLibraries as Record<string, string> & {sqlite: string; crypto: string};
     const runtimeWire = await readFile(join(platformRoot, artifact.localRuntime!.path), 'utf8');
+    await phase('Native Named Result publishes all 1001 rows without an artifact row policy', async () => {
+      const project = join(root, 'named-result-with-byte-policy');
+      const {configuration} = await prepareNativeNumericOperator({project, assets: numericAssets,
+        libraries: numericLibraries, runtimeWire, maxRows: 1001, maxArtifactRows: null});
+      const command = (args: readonly string[]) => cli([...configuration, ...args], project);
+      await command(['adopt', '--initialize-signing', '--json']);
+      const expected = Array.from({length: 1001}, (_, n) => ({n}));
+      const source = {version: 'actql/0.1', id: 'named-result-with-byte-policy',
+        stages: [{id: 'main', inputs: {}, steps: [{as: 'v', values: {
+          schema: {n: {type: 'number', nullable: false}}, rows: expected,
+        }}], results: {rows: {from: 'v', fields: ['n']}}}],
+        results: {answer0: {from: {stage: 'main', result: 'rows'}}}};
+      await writeFile(join(project, 'values.json'), JSON.stringify(source));
+      const runState = JSON.parse((await command(['run', 'values.json', '--format', 'json', '--json'])).stdout) as NativeRunState;
+      assert.equal(runState.status, 'succeeded');
+      const result = await command(['result', runState.run_id, '--format', 'jsonl']);
+      assert.deepEqual(rows(result.stdout), expected);
+    });
     const platformFacts = platform === 'darwin-arm64'
       ? {macOS: (await execute('/usr/bin/sw_vers', ['-productVersion'], {timeout: 5000})).stdout.trim()}
       : {glibc};
