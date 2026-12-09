@@ -12,6 +12,7 @@ import {createLocalReadAuthorizations, createLocalReadConnectionAuthorization} f
 import {canonicalJson, observeInstalledAccount, sourceReadAccountConfiguration} from './local-account-config.mjs';
 import {loadExecutionAuthorizationRuntime} from './authorization.mjs';
 import {installClientRunInspect} from './client-run-inspect.mjs';
+import {clientNodeInspectProjection, clientNodeInspectRun} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 type ConnectionAuthorization = Parameters<typeof createLocalReadConnectionAuthorization>[0];
 type ReadOutcome = NonNullable<Parameters<typeof sourceReadAccountConfiguration>[0]['outcome']>;
@@ -210,6 +211,8 @@ test('actual Account keeps Run-read and named-Result-read distinct and current',
   let inspectAdmissions = 0;
   const noRead = () => assert.fail('Denied Inspect reached an original read or the sink');
   const inspect = installClientRunInspect({
+    projection: clientNodeInspectProjection(),
+    selectOriginal: clientNodeInspectRun,
     authorize(selected, operation) {
       inspectAdmissions++;
       assert.equal(operation.purpose, 'inspect');

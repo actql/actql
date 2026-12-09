@@ -5,7 +5,8 @@ import {join} from 'node:path';
 import {openEffectLedger} from './effect-ledger.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import type {effectApplicationControl} from '../host-common/effect-application-control.mjs';
-import type {OwnerObservationRequest, OwnerObservationSource} from './client-owner-observations.mjs';
+import type {WireOwnerRef} from '@actql/client-wire';
+import type {OwnerObservationControl, OwnerObservationRequest, OwnerObservationSource} from './client-owner-observations.mjs';
 
 type Ledger = ReturnType<typeof openEffectLedger>;
 type Control = ReturnType<typeof effectApplicationControl>;
@@ -13,14 +14,16 @@ type Moon = Parameters<typeof openEffectLedger>[0]['moon'] & Readonly<{
   clientRequestAuthorityScopeCid(identity: unknown): string;
   clientRequestCallerId(identity: unknown): string;
 }>;
+type SourceProblem = Extract<OwnerObservationSource, {kind:'problem'}>['problem'];
 type Options = Readonly<{moon: Moon; root: string;
+  projection: Pick<OwnerObservationControl, 'effectSources' | 'effectState'>;
   authorize(request: OwnerObservationRequest): unknown; maxPending?: number}>;
 type CloseOwner = Pick<Ledger, 'close'> | Readonly<{close(): Promise<void>}>;
 type OpenFailure = Readonly<{cleanupPending?: boolean; cleanupHandle?: Readonly<{
   retry(): unknown; status(): {pending?: boolean};
 }>}>;
 
-export function installClientEffectObservations({moon,root,authorize,maxPending=4}: Options) {
+export function installClientEffectObservations({moon,root,projection,authorize,maxPending=4}: Options) {
   if (typeof authorize !== 'function' || !Number.isSafeInteger(maxPending) || maxPending < 1 || maxPending > 4) {
     throw new TypeError('InvalidClientEffectObservations');
   }
@@ -48,7 +51,7 @@ export function installClientEffectObservations({moon,root,authorize,maxPending=
   };
   return Object.freeze({
     sources(identity: unknown, request: OwnerObservationRequest & {maxWireBytes: number}): OwnerObservationSource[] {
-      const problem=(kind: Extract<OwnerObservationSource, {kind:'problem'}>['problem']): OwnerObservationSource=>({kind:'problem',ownerKind:'effect',problem:kind,authorize});
+      const problem=(kind: SourceProblem): OwnerObservationSource=>({kind:'problem',ownerKind:'effect',problem:kind,authorize});
       if (!existsSync(join(root,'effect-ledger.sqlite3'))) {
         // A caller's unadmitted token cannot certify that this stream ever
         // existed or that history was lost. The collector reports its request
@@ -61,19 +64,17 @@ export function installClientEffectObservations({moon,root,authorize,maxPending=
       let page;
       try {page=withLedger(identity,ledger=>ledger.currentScopePage({maxItems:3,maxWireBytes:request.maxWireBytes}));}
       catch {return [problem('acquisition_failed')];}
-      if (page.kind !== 'page') return [problem(page.kind)];
-      const result=page.entries.map((row): OwnerObservationSource=>{
-        const streamCid=row.logicalItemLocatorCid;
-        return {owner:{kind:'effect',scopeCid,streamCid},history:'formal',authorize,
-          readSnapshot:()=>withLedger(identity,ledger=>{
-            const current=ledger.current(streamCid);
-            if (current === undefined)throw new Error('EffectObservationHistoryUnrecoverable');
-            return {revision:current.revision,value:{state:JSON.parse(current.entryJson).state}};
-          }),
-          readPage:options=>withLedger(identity,ledger=>ledger.historyPage(streamCid,options))};
-      });
-      if (page.hasMore)result.push(problem('limit_exceeded'));
-      return result;
+      const {owners, problem: unavailable}: {owners: WireOwnerRef[]; problem: SourceProblem | null} = JSON.parse(
+        projection.effectSources(scopeCid, page.kind, page.kind === 'page'
+          ? page.entries.map(row => row.logicalItemLocatorCid) : [], page.kind === 'page' && page.hasMore));
+      return owners.map((owner): OwnerObservationSource => ({owner, history:'formal', authorize,
+        readSnapshot:()=>withLedger(identity,ledger=>{
+          const current=ledger.current(owner.streamCid);
+          if (current === undefined)throw new Error('EffectObservationHistoryUnrecoverable');
+          return {revision:current.revision,value:JSON.parse(projection.effectState(current.entryJson))};
+        }),
+        readPage:options=>withLedger(identity,ledger=>ledger.historyPage(owner.streamCid,options))}))
+        .concat(unavailable === null ? [] : [problem(unavailable)]);
     },
     async close() {
       let failure;

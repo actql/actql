@@ -41,6 +41,7 @@ fn assemble_window_limit(
   units : Array[BuiltUnit],
   source : UnitOperationSource,
   selected : @context.WindowMembershipLimit,
+  maximum : Int64,
   budget : IdentityBudget,
   conversion~ : ProofConversion? = None,
 ) -> WindowLimit raise UnitBuildFailure {
@@ -51,11 +52,12 @@ fn assemble_window_limit(
     physical_equal(step, execution.step) else {
     raise ForeignOwner
   }
-  let host = publication_host(selected.host, budget)
-  let host_witness = publication_host_wire(host, budget)
-  let candidates : Array[(String, @wire.WireWitness)] = [
-    (@wire.cid(host_witness), host_witness),
-  ]
+  let candidates : Array[(String, @wire.WireWitness)] = []
+  if selected.host is Some(ceiling) {
+    let host = publication_host(ceiling, budget)
+    let host_witness = publication_host_wire(host, budget)
+    candidates.push((@wire.cid(host_witness), host_witness))
+  }
   let proofs : Array[WindowInputProof] = []
   let inputs : Array[ReidentifiedStep] = []
   let count = @context.window_membership_bound_candidate_count(selected.bounds)
@@ -79,8 +81,8 @@ fn assemble_window_limit(
     candidates,
     inputs,
     None,
-    Some(selected.maximum),
-    selected.maximum,
+    Some(maximum),
+    maximum,
     "rows",
     budget,
   )
@@ -133,10 +135,12 @@ fn prepare_program_window_limits(
     guard unit_operation_source(unit, site.pipeline, site.step) is Some(source) else {
       raise ForeignOwner
     }
+    guard selected.maximum is Some(maximum) else { continue }
     let value = assemble_window_limit(
       units,
       source,
       selected,
+      maximum,
       remaining,
       conversion~,
     )

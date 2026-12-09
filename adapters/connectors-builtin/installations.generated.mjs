@@ -13,6 +13,7 @@ export const installedConnectors = Object.freeze([
     responseHeaders: Object.freeze(["content-encoding"]),
     source: Object.freeze({
       profileVersion: "actql-installed-bigquery-source/0.1",
+      effectCapture: "row",
       load: () => import("../connectors/bigquery/host/installed-bigquery-source.mjs")
         .then(module => Object.freeze({check: module.checkInstalledBigQuerySourceProfile, identityParts: module.installedBigQuerySourceIdentityParts, load: module.loadInstalledBigQuerySource})),
     }),
@@ -28,8 +29,53 @@ export const installedConnectors = Object.freeze([
     responseHeaders: Object.freeze([]),
     source: Object.freeze({
       profileVersion: "actql-installed-calendar-source/0.1",
+      effectCapture: "row",
       load: () => import("../connectors/calendar/host/installed-calendar-source.mjs")
         .then(module => Object.freeze({check: module.checkInstalledCalendarSourceProfile, identityParts: module.installedCalendarSourceIdentityParts, load: module.loadInstalledCalendarSource})),
+    }),
+  }),
+  Object.freeze({
+    name: "duckdb", registration: "duckdb",
+    revision: "duckdb/0.1",
+    implementationFiles: Object.freeze([
+      Object.freeze({path: "adapters/connectors/duckdb/environment-contract.json", href: new URL("../connectors/duckdb/environment-contract.json", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/host/installed-source.mjs", href: new URL("../connectors/duckdb/host/installed-source.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/bounded-vector.mjs", href: new URL("../connectors/duckdb/node/bounded-vector.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/broad-acquisition.mjs", href: new URL("../connectors/duckdb/node/broad-acquisition.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/broad-host-query.mjs", href: new URL("../connectors/duckdb/node/broad-host-query.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/broad-query.mjs", href: new URL("../connectors/duckdb/node/broad-query.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/configuration.mjs", href: new URL("../connectors/duckdb/node/configuration.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/failure-envelope.mjs", href: new URL("../connectors/duckdb/node/failure-envelope.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/fixed-compute.mjs", href: new URL("../connectors/duckdb/node/fixed-compute.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/host.mjs", href: new URL("../connectors/duckdb/node/host.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/import-batch.mjs", href: new URL("../connectors/duckdb/node/import-batch.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/managed-column-codec.mjs", href: new URL("../connectors/duckdb/node/managed-column-codec.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/managed-failure.mjs", href: new URL("../connectors/duckdb/node/managed-failure.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/managed-output-finish.mjs", href: new URL("../connectors/duckdb/node/managed-output-finish.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/managed-parquet-codec.mjs", href: new URL("../connectors/duckdb/node/managed-parquet-codec.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/managed-strategy-compute.mjs", href: new URL("../connectors/duckdb/node/managed-strategy-compute.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/native-acquisition.mjs", href: new URL("../connectors/duckdb/node/native-acquisition.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/native-host-query.mjs", href: new URL("../connectors/duckdb/node/native-host-query.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/native-query.mjs", href: new URL("../connectors/duckdb/node/native-query.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/native-runtime.mjs", href: new URL("../connectors/duckdb/node/native-runtime.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/physical-appender.mjs", href: new URL("../connectors/duckdb/node/physical-appender.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/physical-capacity.mjs", href: new URL("../connectors/duckdb/node/physical-capacity.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/physical-values.mjs", href: new URL("../connectors/duckdb/node/physical-values.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/resident-environment.mjs", href: new URL("../connectors/duckdb/node/resident-environment.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/retained-configuration.mjs", href: new URL("../connectors/duckdb/node/retained-configuration.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/runtime-result.mjs", href: new URL("../connectors/duckdb/node/runtime-result.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/session.mjs", href: new URL("../connectors/duckdb/node/session.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/settled-query.mjs", href: new URL("../connectors/duckdb/node/settled-query.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/source-acquisition.mjs", href: new URL("../connectors/duckdb/node/source-acquisition.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/source-evidence-original.mjs", href: new URL("../connectors/duckdb/node/source-evidence-original.mjs", import.meta.url).href}),
+      Object.freeze({path: "adapters/connectors/duckdb/node/transport-bounds.mjs", href: new URL("../connectors/duckdb/node/transport-bounds.mjs", import.meta.url).href}),
+    ]),
+    responseHeaders: Object.freeze([]),
+    source: Object.freeze({
+      profileVersion: "actql-installed-duckdb-source/0.1",
+      effectCapture: "native_query",
+      load: () => import("../connectors/duckdb/host/installed-source.mjs")
+        .then(module => Object.freeze({check: module.checkProfile, identityParts: module.identityParts, load: module.load, publishedEnvironment: module.publishedEnvironment})),
     }),
   }),
   Object.freeze({
@@ -50,6 +96,7 @@ export const installedConnectors = Object.freeze([
     responseHeaders: Object.freeze(["content-encoding","content-range","x-goog-generation","x-goog-metageneration"]),
     source: Object.freeze({
       profileVersion: "actql-installed-gcs-source/0.1",
+      effectCapture: "row",
       load: () => import("../connectors/gcs/host/installed-gcs-source.mjs")
         .then(module => Object.freeze({check: module.checkInstalledGcsSourceProfile, identityParts: module.installedGcsSourceIdentityParts, load: module.loadInstalledGcsSource})),
     }),
@@ -69,6 +116,7 @@ export const installedConnectors = Object.freeze([
     responseHeaders: Object.freeze(["link","retry-after","x-ratelimit-limit","x-ratelimit-remaining","x-ratelimit-reset","x-ratelimit-resource"]),
     source: Object.freeze({
       profileVersion: "actql-installed-github-source/0.1",
+      effectCapture: "row",
       load: () => import("../connectors/github/host/installed-github-source.mjs")
         .then(module => Object.freeze({check: module.checkInstalledGitHubSourceProfile, identityParts: module.installedGitHubSourceIdentityParts, publish: module.publishInstalledGitHubSource, load: module.loadInstalledGitHubSource})),
     }),
@@ -94,6 +142,7 @@ export const installedConnectors = Object.freeze([
     responseHeaders: Object.freeze([]),
     source: Object.freeze({
       profileVersion: "actql-installed-gmail-source/0.1",
+      effectCapture: "row",
       load: () => import("../connectors/gmail/host/installed-gmail-source.mjs")
         .then(module => Object.freeze({check: module.checkInstalledGmailSourceProfile, identityParts: module.installedGmailSourceIdentityParts, load: module.loadInstalledGmailSource})),
     }),
@@ -119,6 +168,7 @@ export const installedConnectors = Object.freeze([
     responseHeaders: Object.freeze([]),
     source: Object.freeze({
       profileVersion: "actql-installed-hubspot-source/0.1",
+      effectCapture: "row",
       load: () => import("../connectors/hubspot/host/installed-hubspot-source.mjs")
         .then(module => Object.freeze({check: module.checkInstalledHubSpotSourceProfile, identityParts: module.installedHubSpotSourceIdentityParts, load: module.loadInstalledHubSpotSource})),
     }),
@@ -147,6 +197,7 @@ export const installedConnectors = Object.freeze([
     responseHeaders: Object.freeze([]),
     source: Object.freeze({
       profileVersion: "actql-installed-kintone-source/0.1",
+      effectCapture: "row",
       load: () => import("../connectors/kintone/host/installed-kintone-source.mjs")
         .then(module => Object.freeze({check: module.checkInstalledKintoneSourceProfile, identityParts: module.installedKintoneSourceIdentityParts, load: module.loadInstalledKintoneSource})),
     }),
@@ -169,6 +220,7 @@ export const installedConnectors = Object.freeze([
     responseHeaders: Object.freeze([]),
     source: Object.freeze({
       profileVersion: "actql-installed-notion-source/0.1",
+      effectCapture: "row",
       load: () => import("../connectors/notion/host/installed-notion-source.mjs")
         .then(module => Object.freeze({check: module.checkInstalledNotionSourceProfile, identityParts: module.installedNotionSourceIdentityParts, load: module.loadInstalledNotionSource})),
     }),
@@ -201,6 +253,7 @@ export const installedConnectors = Object.freeze([
     responseHeaders: Object.freeze([]),
     source: Object.freeze({
       profileVersion: "actql-installed-salesforce-source/0.1",
+      effectCapture: "row_query",
       load: () => import("../connectors/salesforce/host/installed-salesforce-source.mjs")
         .then(module => Object.freeze({check: module.checkInstalledSalesforceSourceProfile, identityParts: module.installedSalesforceSourceIdentityParts, publish: module.publishInstalledSalesforceSource, load: module.loadInstalledSalesforceSource})),
     }),
@@ -227,6 +280,7 @@ export const installedConnectors = Object.freeze([
     responseHeaders: Object.freeze([]),
     source: Object.freeze({
       profileVersion: "actql-installed-sheets-source/0.1",
+      effectCapture: "row",
       load: () => import("../connectors/sheets/host/installed-sheets.mjs")
         .then(module => Object.freeze({check: module.checkInstalledSheetsSourceProfile, identityParts: module.installedSheetsSourceIdentityParts, publish: module.publishInstalledSheetsSource, load: module.loadInstalledSheetsSource})),
     }),
@@ -248,6 +302,7 @@ export const installedConnectors = Object.freeze([
     responseHeaders: Object.freeze([]),
     source: Object.freeze({
       profileVersion: "actql-installed-slack-source/0.1",
+      effectCapture: "row",
       load: () => import("../connectors/slack/host/installed-slack-source.mjs")
         .then(module => Object.freeze({check: module.checkInstalledSlackSourceProfile, identityParts: module.installedSlackSourceIdentityParts, load: module.loadInstalledSlackSource})),
     }),
@@ -263,6 +318,7 @@ export const installedConnectors = Object.freeze([
     responseHeaders: Object.freeze(["content-encoding"]),
     source: Object.freeze({
       profileVersion: "actql-installed-snowflake-source/0.1",
+      effectCapture: "row",
       load: () => import("../connectors/snowflake/host/installed-snowflake-source.mjs")
         .then(module => Object.freeze({check: module.checkInstalledSnowflakeSourceProfile, identityParts: module.installedSnowflakeSourceIdentityParts, load: module.loadInstalledSnowflakeSource})),
     }),

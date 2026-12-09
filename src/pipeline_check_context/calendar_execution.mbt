@@ -15,7 +15,7 @@ pub struct CalendarExecutionCheck {
   selection : OperationCalendarResolution
   range : OperationRangeResolution?
   policy : @policy.Policy
-  ceiling : @policy.Ceiling
+  ceiling : @policy.Ceiling?
   rule : CalendarExecutionRule
 }
 
@@ -48,8 +48,7 @@ fn calendar_execution_check(
     selection.step == site.step &&
     physical_equal(selection.operation, operation) &&
     @pipeline.operation_obligations_scope(site.obligations) == @pipeline.Body &&
-    @calendar.pending_validation_at(operation, site.index) == Some(pending) &&
-    @policy.ceiling(policy, "max_relation_output_rows") is Some(ceiling) else {
+    @calendar.pending_validation_at(operation, site.index) == Some(pending) else {
     return (Err(ForeignOccurrence(occurrence)), 0)
   }
   let count = @pipeline.operation_obligations_count(site.obligations)
@@ -87,7 +86,7 @@ fn calendar_execution_check(
           selection,
           range,
           policy,
-          ceiling,
+          ceiling: @policy.ceiling(policy, "max_relation_output_rows"),
           rule,
         }),
       ),

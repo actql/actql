@@ -812,7 +812,7 @@ fn command_preparation_cleanup_cause(
 // Closed original Model issue labels only, not Task/document strings or
 // execution/refusal classification. The retained issue remains authoritative.
 fn local_project_mock_answer_cleanup_cause(
-  issue : @model.ModelMockAnswerIssue,
+  issue : @mock_model.ModelMockAnswerIssue,
 ) -> String {
   match issue {
     InvalidLimits => "ProjectMockAnswerInvalidLimits"

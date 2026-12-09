@@ -42,15 +42,22 @@ test "window limits select the Carrier Host scope without discarding Program can
         i,
       )
       assert_eq(
-        @policy.ceiling_field(limit.host),
+        @policy.ceiling_field(limit.host.unwrap()),
         if events {
           "max_temporal_output_rows"
         } else {
           "max_relation_output_rows"
         },
       )
-      assert_eq(@policy.ceiling_value(limit.host), if events { 7L } else { 1L })
-      assert_eq(limit.maximum, if events { 4L } else { 1L })
+      assert_eq(
+        @policy.ceiling_value(limit.host.unwrap()),
+        if events {
+          7L
+        } else {
+          1L
+        },
+      )
+      assert_eq(limit.maximum.unwrap(), if events { 4L } else { 1L })
       assert_eq(
         @pipeline_check_context.window_membership_bound_maximum(limit.bounds),
         Some(4L),
@@ -158,7 +165,10 @@ test "window output Host enforcement does not invent an input bound" {
       ),
       0,
     )
-    assert_eq(limit.maximum, @policy.ceiling_value(limit.host))
+    assert_eq(
+      limit.maximum.unwrap(),
+      @policy.ceiling_value(limit.host.unwrap()),
+    )
   }
   assert_eq(found, 3)
 }
