@@ -79,7 +79,7 @@ pub fn client_store_begin_original_commit_validation(
 ///|
 #export_name("clientStoreBeginNodeRetainedCommitValidation")
 pub fn client_store_begin_node_retained_commit_validation(
-  first : @publication_host.ClientLocalNodeValuesFirstWrite,
+  publication : ClientNodeValuesPublication,
   retained : @publication.CapturedRunIssuancePreparation,
   definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
@@ -100,7 +100,7 @@ pub fn client_store_begin_node_retained_commit_validation(
   ClientStorePublicationValidationIssue,
 ] {
   guard @publication.captured_content_generation_count(captured_run) is Some(1) ||
-    @publication_host.client_model_definition_is_original(first, definition) else {
+    publication.accepted.matches_model_definition(definition) else {
     return Err(InvalidOriginal)
   }
   let plan = @publication.prepare_fixed_original_effect_free_commit_validation(

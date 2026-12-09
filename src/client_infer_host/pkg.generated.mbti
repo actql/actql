@@ -104,7 +104,7 @@ pub fn call_scope_snapshot(Execution) -> Result[String, @run_publication_host.Cl
 
 pub fn call_settlement(Execution) -> @model_execution.ModelCallSettlement?
 
-pub fn call_settlement_journal_capacity_successor(ModelCallSettlementJournalWrite, (Int64, Int64)?, (Int64, Int64, Int64), Int64, Int64, Int64) -> Result[@model_execution.ModelCallEntryJournalCapacity, @model_execution.ModelCallEntryJournalIssue]
+pub fn call_settlement_journal_capacity_successor(ModelCallSettlementJournalWrite, (Int64, Int64)?, (Int64, Int64, Int64), Int64, Int64, Int64, preceding_slot? : ((Int32) -> Result[Bool, @model_execution.ModelCallEntryJournalIssue])?) -> Result[@model_execution.ModelCallEntryJournalCapacity, @model_execution.ModelCallEntryJournalIssue]
 
 pub fn call_settlement_journal_capacity_target(ModelCallSettlementJournalWrite) -> @run_publication_host.ClientJournalPhysicalKey
 

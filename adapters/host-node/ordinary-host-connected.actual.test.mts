@@ -2091,6 +2091,13 @@ test('ordinary actual Mock Host recovers a saved response after the process stop
   };
   assert.deepEqual(counts(), [1, 0, 0]);
   const {ref, signed} = JSON.parse(await readFile(replay, 'utf8'));
+  const originalJournal = new DatabaseSync(join(project.directory, '.actql', stateDirectory, journalDatabaseFile));
+  try {
+    // Give the direct scanner the same candidate key as the approved Effect
+    // recovery. The retained Checkpoint still owns the dispatch.
+    originalJournal.prepare(`INSERT OR IGNORE INTO actql_records (namespace, record_key, revision, body)
+      VALUES ('client_model_call_scopes', ?, 0, ?)`).run(ref.runDefinitionCid, Buffer.from('must not open direct Model scope'));
+  } finally {originalJournal.close();}
   const now = Date.now;
   const rename = fs.rename;
   let sends = 0;
