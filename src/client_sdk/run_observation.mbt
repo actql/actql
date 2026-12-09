@@ -31,22 +31,13 @@ pub fn make_wait_request(
 ) -> Result[RunObservationRequest, WaitRequestIssue] {
   let until = match until {
     Null => None
-    String(value) if value.length() > 0 && value.length() <= 128 => {
-      for index = 0; index < value.length(); index = index + 1 {
-        let unit = value[index].to_int()
-        if unit < 32 || unit == 127 {
-          return Err(InvalidWaitInput)
-        }
-      }
+    String(value) if @wire_policy.valid_wait_condition_text(value) =>
       Some(value)
-    }
     _ => return Err(InvalidWaitInput)
   }
   let since = match since {
     Null => None
-    Number(value, ..) if value >= 0.0 &&
-      value <= 9007199254740991.0 &&
-      value.to_int64().to_double() == value => Some(value)
+    Number(value, ..) if @wire_policy.valid_wait_revision(value) => Some(value)
     _ => return Err(InvalidWaitInput)
   }
   Ok(Wait(reference, { until, since, }))

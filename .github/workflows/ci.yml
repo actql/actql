@@ -237,6 +237,12 @@ jobs:
       - name: Prepare the SDK runtime for source consumers
         if: needs.select-targets.outputs.profile != 'documentation'
         run: node scripts/build-sdk-package.mjs --prepare
+      - name: Check shared Client wire policies
+        if: needs.select-targets.outputs.profile != 'documentation'
+        run: |
+          moon build --target js --release --frozen src/client_wire_policy/export
+          cmp _build/js/release/build/client_wire_policy/export/export.js packages/client-wire/policy.generated.js
+          node scripts/local-checks.mjs test node -- --test-name-pattern '^wait wire ingress' packages/client-wire/index.test.mjs
       - name: Test source-only Client wire contracts
         if: ${{ needs.select-targets.outputs.profile != 'documentation' && (needs.select-targets.outputs.profile == 'full') }}
         run: node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- packages/client-wire/cancel-identity.test.mjs packages/client-wire/submission-check-semantics.test.mjs

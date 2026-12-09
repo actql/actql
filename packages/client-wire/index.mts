@@ -2,6 +2,7 @@ import {validWireSampleSelectorShape, validWireControlCommandShape, validWireCon
   validWireControlOperationLookupShape} from './interactive-control.generated.js';
 import type {WireControlCommand, WireControlOperationLookup, WireControlOperationRef} from './interactive-control.generated.js';
 import type * as Public from './index.js';
+import {validWaitWireFields} from './policy.generated.js';
 
 // Unchecked private field views derive from the existing public DTO union.
 // The original runtime validators below remain the sole structural admission.
@@ -601,8 +602,7 @@ export function validClientBody<O extends Public.ClientHostOperation>(operation:
     ['json', 'jsonl', 'csv'].includes((body as RequestFields).format);
   if (operation === 'delivery-attempt') return boundedText((body as RequestFields).resultName) &&
     boundedText((body as RequestFields).attemptId);
-  if (operation === 'wait') return ((body as RequestFields).until === null || boundedText((body as RequestFields).until, 128)) &&
-    ((body as RequestFields).since === null || Number.isSafeInteger((body as RequestFields).since) && ((body as RequestFields).since as number) >= 0);
+  if (operation === 'wait') return validWaitWireFields((body as RequestFields).until, (body as RequestFields).since);
   return true;
 }
 
