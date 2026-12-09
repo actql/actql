@@ -37,7 +37,7 @@ type CapabilityRuntime = Parameters<ProviderInstaller>[0] & Parameters<TaskPrepa
       bytes: number, nodes: number, depth: number): unknown;
     clientProgramNormalizedPublicModelTaskProviderData(task: unknown, bytes: number, nodes: number, depth: number, work: number): unknown;
     clientProgramInstalledChatConfigurationMatches(binding: unknown, configuration: string, provider: string,
-      selector: string, modelId: string, endpoint: string, transport: string): unknown;
+      selector: string, modelId: string, endpoint: string, credentialEnvironment: string): unknown;
     clientProgramNormalizedPublicModelTaskResponseProfile(task: unknown, profile: unknown,
       bytes: number, nodes: number, depth: number, work: number): unknown;
     clientProgramNormalizedPublicModelTaskNoRetryMaterials(task: unknown, ...limits: (bigint | number)[]): unknown;
@@ -494,7 +494,7 @@ export async function installConfiguredModelProviders({moon, register, project,
         taskSelections = Object.freeze(tasks);
         return Object.freeze({tasks: taskSelections,
           verifyChatConfiguration(name: string, selector: string, modelId: string, endpoint: string,
-            transport: 'portable-http') {
+            credentialEnvironment: string) {
             return track(async () => {
               const original = taskFor(name);
               if (typeof moon.clientProgramInstalledChatConfigurationMatches !== 'function') {
@@ -509,7 +509,7 @@ export async function installConfiguredModelProviders({moon, register, project,
                 project() {
                   if (moon.clientProgramInstalledChatConfigurationMatches(binding.value,
                     binding.originals.configuration.wire, original.providerId,
-                    selector, modelId, endpoint, transport) !== true) fail('InstalledModelResolvedConfigurationMismatch');
+                    selector, modelId, endpoint, credentialEnvironment) !== true) fail('InstalledModelResolvedConfigurationMismatch');
                   return Object.freeze({});
                 },
                 retained: () => capacity(4n),

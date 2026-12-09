@@ -74,6 +74,7 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
     host : NativeLocalHostConnection,
     queries : NativeLocalJournalReadQueries,
     commit : () -> NativeClientPublicationFenceResult,
+    confirmation : Ref[NativeJournalPublicationConfirmation?],
   ) -> Result[Unit, NativeLocalAdoptionIssue] {
     let material = match
       capture.current_original_adoption_material(host, queries) {
@@ -108,18 +109,40 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
         Ok(())
       }
       Err(issue) => {
+        let issue = match issue {
+          JournalStepFailed(SqlStep(@sqlite.Commit, physical) as step, None) if physical.result
+            is Err(failure) &&
+            failure.reply == @sqlite.SqlReplyLost &&
+            physical.state is Some(Ok(@sqlite.NoActiveSqliteTransaction)) &&
+            confirmation.val is Some(observe) =>
+            // The original connection is fenced. Exact rows confirm only the
+            // publication, never the later Run state Write or command success.
+            match observe() {
+              Ok(_) => issue
+              Err(cause) =>
+                JournalStepFailed(step, Some(PublicationObservation(cause)))
+            }
+          _ => issue
+        }
         self.retain(Journal(issue)) |> ignore
         Err(Journal(issue))
       }
     }
   }
+  let confirmation = Ref(None)
+  defer {
+    confirmation.val = None
+  }
   let captured = capture.with_original_journal_entries(
-    (host, queries) => fence(host, queries, independent),
+    (host, queries) => fence(host, queries, independent, confirmation),
     (host, queries, write) => {
+      if atomic_publication {
+        write.publication_confirmation = Some(confirmation)
+      }
       let commit = write.publication_commit(
         atomic_publication, independent, borrowed,
       )
-      fence(host, queries, commit)
+      fence(host, queries, commit, confirmation)
     },
   )
   if captured is Err(issue) {

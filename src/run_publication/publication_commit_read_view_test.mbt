@@ -480,6 +480,31 @@ test "private head and selected Result match the live commit and preserve issued
     is Err(CommittedPublicationWire),
   )
   assert_eq(existing.val, rows.length() - 1)
+  for missing_result in [false, true] {
+    let acknowledgement = plan.commit(
+      issue => issue,
+      index_conflict,
+      stage => {
+        stage((_, _, _) => Ok(true), (_, _, _) => abort("unexpected collision")).unwrap()
+        Unknown(@run_publication.CommittedPublicationBounds)
+      },
+      confirm => {
+        confirm((namespace_name, key, body) => {
+          if (missing_result && namespace_name == result_namespace) ||
+            rows.get((namespace_name, key)) != Some(body) {
+            Err(CommittedPublicationOriginal)
+          } else {
+            Ok(())
+          }
+        })
+      },
+    )
+    if missing_result {
+      assert_true(acknowledgement is Err(CommittedPublicationBounds))
+    } else {
+      assert_true(acknowledgement is Ok(CommitRecovered))
+    }
+  }
   assert_eq(
     head_key,
     @run_publication.publication_index_storage_key(index, 65536, 4096, 32).unwrap(),
@@ -1008,5 +1033,74 @@ test "private head and selected Result match the live commit and preserve issued
   assert_true(
     selected.issue_attempt(grant, "csv", "attempt-1", at, limits)
     is Err(DeliveryIssuanceUnsupportedFormat("csv")),
+  )
+}
+
+///|
+test "owned publication comparison survives the checker return and requires every original row" {
+  let contracts = commit_read_fixture().originals
+  let owned = @run_publication.prepare_original_effect_free_commit_validation(
+    contracts[0],
+    contracts[1],
+    [contracts[8]],
+    [contracts[9]],
+    [contracts[10]],
+    [contracts[11]],
+    [contracts[12]],
+    [contracts[13]],
+    contracts[2],
+    contracts[3],
+    contracts[4],
+    contracts[5],
+    contracts[6],
+    contracts[7],
+  ).unwrap()
+  let preparation = @run_publication.start_planned_commit_validation(owned).unwrap()
+  commit_read_complete(preparation, 32) |> ignore
+  let view = preparation.finish_view().unwrap()
+  let limits = committed_model_test_limits()
+  let request = @run_publication.project_publication_request_context(
+    contracts[5],
+  ).unwrap()
+  let plan = preparation
+    .prepare_store_commit_rows_from_fixed_schemas(
+      view,
+      ["{\"value\":{\"nullable\":false,\"type\":\"integer\"}}"],
+      limits.wire_bytes,
+      limits.nodes,
+      limits.depth,
+    )
+    .unwrap()
+    .prepare_committed_publication(request, ordering_test_cid("f"), limits)
+    .unwrap()
+  let invalid = (issue : @run_publication.CommittedPublicationIssue) => issue
+  let rows : Array[(String, String, Bytes)] = []
+  plan
+  .visit_store_rows(invalid, (namespace_name, key, body) => {
+    rows.push((namespace_name, key, body))
+    Ok(())
+  })
+  .unwrap()
+  let confirmation = plan.confirmation().unwrap()
+  preparation.release_view(view).unwrap()
+  assert_true(plan.confirmation() is Err(CommittedPublicationValidation(_)))
+  let read = (namespace_name : String, key : String, expected : Bytes) => {
+    if rows.contains((namespace_name, key, expected)) {
+      Ok(())
+    } else {
+      Err(@run_publication.CommittedPublicationOriginal)
+    }
+  }
+  confirmation.compare(invalid, read).unwrap()
+  let committed_result = @run_publication.COMMITTED_RESULT_RECORD_NAMESPACE
+  let i = rows.search_by(row => row.0 == committed_result).unwrap()
+  let (namespace_name, key, _) = rows[i]
+  rows[i] = (namespace_name, key, b"different original")
+  assert_true(
+    confirmation.compare(invalid, read) is Err(CommittedPublicationOriginal),
+  )
+  rows.remove(i) |> ignore
+  assert_true(
+    confirmation.compare(invalid, read) is Err(CommittedPublicationOriginal),
   )
 }

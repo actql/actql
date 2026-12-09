@@ -64,6 +64,9 @@ test "portable Model HTTP route requires the same adopted file identities" {
       ("portable-http", "node-ai-sdk"),
       ("chat-completions", "responses"),
       ("\"model_id\":\"deployed-model\",", ""),
+      (
+        "\"credential_ref\":\"file:provider.key\",", "\"credential_ref\":\"file:provider.key\",\"credential_reference\":\"MODEL_KEY\",",
+      ),
       ("https://", "http://"),
     ] {
     assert_true(

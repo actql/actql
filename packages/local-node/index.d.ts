@@ -61,6 +61,21 @@ export type CalendarArtifactInstallation = Readonly<{
   maxSelectionWork: number;
 }>;
 
+/** One optional disclosure of an original INFER call set. The callback sees
+ * identities and policy only. An attempt is absent before physical dispatch. */
+export type InferEvidenceCaptureScope = Readonly<{
+  runId: string;
+  subject: Readonly<{runDefinitionCid: string; authorityScopeCid: string}>;
+  target: string;
+  destination: string;
+  purpose: 'capture';
+  kind: 'full' | 'typed-input' | 'usage';
+  policy: Readonly<{kind: string; cid: string; wire: string}>;
+  calls: readonly Readonly<{modelCallSlotCid: string; attemptCid?: string}>[];
+  maxCalls: number;
+  maxBytes: number;
+}>;
+
 export type HostInstallation = Readonly<{
   directory?: string;
   connectorTable?: InstalledConnectorTable;
@@ -103,7 +118,7 @@ export type HostInstallation = Readonly<{
      * Neither reconstructs unavailable originals or implies disclosure permission. */
     kind?: 'typed-input' | 'usage';
     target: string | readonly string[]; destination: string; maxBytes: number;
-    authorize: (binding: Readonly<Record<string, unknown>>) => boolean | Promise<boolean>;
+    authorizeCapture: (scope: InferEvidenceCaptureScope) => boolean | Promise<boolean>;
     sink: Readonly<{
       capture: (originals: Readonly<Record<string, unknown>>) => Promise<Readonly<Record<string, unknown>>>;
       record: (receipt: Readonly<Record<string, unknown>>) => Promise<void>;

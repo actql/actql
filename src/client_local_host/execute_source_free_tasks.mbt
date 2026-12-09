@@ -598,6 +598,12 @@ fn execute_local_tasks_guarded(
       // Borrow the immutable predecessor in the original transfer slices.
       // A durable observation follows its own completed-work budget.
       let rows = @execution.managed_completed_output_row_count(output)
+      if rows > 0 {
+        match (producer.operations.transfer_original_row)(transfer, None) {
+          Ok(_) => ()
+          Err(issue) => return reject(Driver(issue))
+        }
+      }
       let transfer_quantum = if supplied_whole {
         finalization_quantum
       } else {
@@ -607,11 +613,8 @@ fn execute_local_tasks_guarded(
       for offset = 0; offset < rows; {
         let end = offset + Int32::min(transfer_quantum, rows - offset)
         for row in offset..<end {
-          let wire = match (producer.operations.output_row)(row) {
-            Ok(value) => value
-            Err(issue) => return reject(Driver(issue))
-          }
-          match (transfer.append)(wire) {
+          match
+            (producer.operations.transfer_original_row)(transfer, Some(row)) {
             Ok(_) => ()
             Err(issue) => return reject(Driver(issue))
           }

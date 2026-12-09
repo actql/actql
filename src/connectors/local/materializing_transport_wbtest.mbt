@@ -52,6 +52,12 @@ test "materializing transport starts independently of unallocated future wire st
     13L,
   ).unwrap()
   assert_eq((first.0, first.1, first.2), (1L, 13L, 13L))
+  let typed = local_import_next_typed_retention_extent(
+    larger, 0L, 0L, 0L, 3L, 2L, 256L,
+  ).unwrap()
+  assert_eq(typed, (1L, 3L, 2L, 64L * 4L + 8L * 2L + 256L))
+  assert_true(typed.3 < first.3)
+
   // One additional row header, one admitted-value node per wire byte and
   // retained text; independent parser/frame peak is reused, not summed.
   assert_eq(second.3 - first.3, 64L * 14L + 8L * 13L)

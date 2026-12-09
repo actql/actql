@@ -126,6 +126,7 @@ fn Store::check_original_commit_in_read(
     Unit,
     @publication.PublicationCommitIssue,
   ])? = None,
+  retains_confirmation~ : Bool = false,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let selected = match self.operation_original {
     None => None
@@ -185,19 +186,23 @@ fn Store::check_original_commit_in_read(
     attempt,
     index,
     demand => {
+      // The original plan keeps its validated arrays. Budget only the added
+      // comparison descriptor, callback and result carriers (H8/R16/W4).
+      let caller_bytes = publication_read_caller_bytes +
+        (if retains_confirmation { 288L } else { 0L })
       guard demand.retained_bytes >= 0L &&
         demand.execution_bytes >= 0L &&
         demand.copied_slots >= 0 &&
         demand.copied_arrays >= 0 &&
         demand.metadata_nodes >= 0 &&
         @execution.checked_preparation_add_product(
-          publication_read_caller_bytes,
+          caller_bytes,
           demand.retained_bytes,
           1L,
         )
         is Some(r) &&
         @execution.checked_preparation_add_product(
-          publication_read_caller_bytes,
+          caller_bytes,
           demand.execution_bytes,
           1L,
         )

@@ -30,14 +30,13 @@ pub fn client_program_installed_chat_configuration_matches(
   selector : String,
   model_id : String,
   endpoint : String,
-  transport : String,
+  credential_environment : String,
 ) -> Bool {
-  if transport != "portable-http" || !endpoint.has_prefix("https://") {
+  if !endpoint.has_prefix("https://") {
     return false
   }
-  @publication_host.client_model_resolved_configuration_matches(
-    binding, configuration_wire, provider_id, selector, model_id, "portable-http",
-    "chat-completions", endpoint,
+  @publication_host.client_model_http_environment_configuration_matches(
+    binding, configuration_wire, provider_id, selector, model_id, endpoint, credential_environment,
   )
 }
 
