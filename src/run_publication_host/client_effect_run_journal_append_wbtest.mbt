@@ -472,25 +472,42 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   }
   assert_true(admit(located, changed_locator) is Err(CustodyLost))
 
-  fn start(saved, authority, dispatch) {
+  // The existing entry binds Publication when it persists the Checkpoint.
+  // Its start must use the unbound original, while Local starts the bound Run.
+  let legacy_candidate = project(read, () => Ok(()), None).unwrap()
+  let (legacy_run, _, legacy_ready, legacy_locator) = client_effect_run_journal_append_rows(
+    legacy_candidate,
+  )
+  let (_, legacy_body, _, _) = client_run_journal_append_rows(legacy_run)
+  assert_eq(legacy_ready, ready)
+  assert_eq(legacy_locator, locator)
+  let legacy = { ..located, run: Some(inventory_row(key, legacy_body)), }
+  fn legacy_start(saved, authority, dispatch) {
     prepare_client_effect_first_start_step(
       snapshot,
       saved,
       materials,
-      candidate,
+      legacy_candidate,
       original_locator,
       authority,
       dispatch~,
     )
   }
   assert_true(
-    start(located, false, None) is Err(Observation(AuthorizationDenied)),
+    legacy_start(legacy, false, None) is Err(Observation(AuthorizationDenied)),
   )
-  assert_true(start(changed_run, true, None) is Err(InvalidOriginal))
-  assert_true(start(changed_submission, true, None) is Err(InvalidOriginal))
-  let dispatch = start(located, true, None).unwrap()
+  assert_true(legacy_start(located, true, None) is Err(InvalidOriginal))
+  assert_true(
+    legacy_start(
+      { ..legacy, submission: changed_submission.submission, },
+      true,
+      None,
+    )
+    is Err(InvalidOriginal),
+  )
+  let dispatch = legacy_start(legacy, true, None).unwrap()
   let (first, dispatch_body) = client_effect_first_start_step_row(dispatch)
-  assert_eq((first.key, first.revision, first.body), (key, 0L, body))
+  assert_eq((first.key, first.revision, first.body), (key, 0L, legacy_body))
   let dispatched = inventory_row(key, dispatch_body, revision=1L)
   assert_true(confirm_client_effect_first_start_step(dispatch, dispatched))
   assert_false(confirm_client_effect_first_start_step(dispatch, first))
@@ -500,25 +517,35 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       body: mutate_first_effect_row_body(dispatched.body),
     }),
   )
-  let reserved = { ..located, run: Some(dispatched), }
-  assert_true(start(located, true, Some(dispatch)) is Err(InvalidOriginal))
-  assert_true(start(reserved, true, None) is Err(InvalidOriginal))
-  let claim = start(reserved, true, Some(dispatch)).unwrap()
-  let (claimed_before, claim_body) = client_effect_first_start_step_row(claim)
+  let reserved = { ..legacy, run: Some(dispatched), }
+  assert_true(
+    legacy_start(legacy, true, Some(dispatch)) is Err(InvalidOriginal),
+  )
+  assert_true(legacy_start(reserved, true, None) is Err(InvalidOriginal))
+  let claim = legacy_start(reserved, true, Some(dispatch)).unwrap()
+  let (claimed_before, legacy_claim_body) = client_effect_first_start_step_row(
+    claim,
+  )
   assert_eq((claimed_before.revision, claimed_before.body), (1L, dispatch_body))
-  let (claimed, _, _) = decode_client_run_journal_row_with_observation_originals(
-    claim_body,
+  let (legacy_claimed, _, _) = decode_client_run_journal_row_with_observation_originals(
+    legacy_claim_body,
   ).unwrap()
-  assert_true(claimed.dispatch_reserved && claimed.physical_start_claimed)
-  assert_eq(claimed.effect_material_originals, row.effect_material_originals)
+  assert_true(
+    legacy_claimed.dispatch_reserved && legacy_claimed.physical_start_claimed,
+  )
+  assert_eq(
+    legacy_claimed.effect_material_originals,
+    row.effect_material_originals,
+  )
   assert_true(
     confirm_client_effect_first_start_step(
       claim,
-      inventory_row(key, claim_body, revision=2L),
+      inventory_row(key, legacy_claim_body, revision=2L),
     ),
   )
-  assert_true(start(reserved, true, Some(claim)) is Err(InvalidOriginal))
+  assert_true(legacy_start(reserved, true, Some(claim)) is Err(InvalidOriginal))
 
+  assert_eq(legacy_claimed.publication_binding, None)
   assert_eq(claimed.publication_binding, row.publication_binding)
   let binding = client_publication_store_binding_body(
     "local", store_authority, 11UL, 22UL,
@@ -554,10 +581,10 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     artifact,
     artifact.wire,
   ).unwrap()
-  let claimed_row = inventory_row(key, claim_body, revision=2L)
+  let claimed_row = inventory_row(key, legacy_claim_body, revision=2L)
   let waiting_step = prepare_client_effect_waiting_step(
     materials,
-    candidate,
+    legacy_candidate,
     claim,
     claimed_row,
     artifact,
@@ -593,17 +620,11 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     ).unwrap(),
   )
   assert_eq(
-    (
-      node_waiting.before.key,
-      node_waiting.before.revision,
-      node_waiting.before.body,
-    ),
-    (
-      waiting_step.before.key,
-      waiting_step.before.revision,
-      waiting_step.before.body,
-    ),
+    (node_waiting.before.key, node_waiting.before.revision),
+    (waiting_step.before.key, waiting_step.before.revision),
   )
+  assert_eq(node_waiting.before.body, claim_body)
+  assert_eq(waiting_step.before.body, legacy_claim_body)
   assert_eq(node_waiting.body, waiting_step.body)
   assert_eq(
     (node_waiting.witness.key, node_waiting.witness.body),
@@ -690,12 +711,12 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   assert_true(
     prepare_client_effect_waiting_step(
       materials,
-      candidate,
+      legacy_candidate,
       claim,
       claimed_row,
       artifact,
       persisted,
-      ("local", store_authority, 11UL, 23UL),
+      ("foreign", store_authority, 11UL, 22UL),
       at,
       true,
     )
@@ -704,7 +725,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   assert_true(
     prepare_client_effect_waiting_step(
       materials,
-      candidate,
+      legacy_candidate,
       claim,
       { ..claimed_row, revision: 3L, },
       artifact,
