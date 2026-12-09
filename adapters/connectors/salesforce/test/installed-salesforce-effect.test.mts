@@ -419,9 +419,11 @@ test('a rejected row fails, halts its member and is never retried',
     assert.equal(run.started?.value?.status, 'failed',
       String(run.error?.code));
     assert.equal(writesOf(installation.org).length, 2);
-    const [, rejected] = (host.outcomes[0]!.stage as Captured).receipt.members[0]!.rowOwners;
-    const entry = (host.outcomes[0]!.stage as Captured).apply.ledger.readClaimedOutcome(
-      rejected!.claim);
+    const stage = host.outcomes[0]!.stage as Captured;
+    const [, rejected] = stage.receipt.members[0]!.rowOwners;
+    const ledger = stage.apply.ledger;
+    assert.ok('readClaimedOutcome' in ledger);
+    const entry = ledger.readClaimedOutcome(rejected!.claim);
     assert.deepEqual(JSON.parse(entry!.outcomeJson).typed_outcome, {state: 'failed',
       error: {code: 'SalesforceWriteRejected',
         message: 'Salesforce rejected the write before saving it',
@@ -607,8 +609,9 @@ test('non-success Salesforce write replies settle only on documented rejections'
       // The first row was sent once; under halt the second never was.
       assert.equal(writesOf(installation.org).length, 1, label);
       const {stage} = host.outcomes[0]! as {stage: Captured};
-      const outcome = stage.apply.ledger.readClaimedOutcome(
-        stage.receipt.members[0]!.rowOwners[0]!.claim);
+      const ledger = stage.apply.ledger;
+      assert.ok('readClaimedOutcome' in ledger);
+      const outcome = ledger.readClaimedOutcome(stage.receipt.members[0]!.rowOwners[0]!.claim);
       if (failure === undefined) {
         assert.equal(outcome, undefined, label);
       } else {
@@ -651,8 +654,9 @@ test('an upsert 300 stays unknown: the transport refuses it as a redirect',
     assert.equal(run.error?.code, 'RemoteCredentialRedirectRejected');
     assert.equal(writesOf(installation.org).length, 1);
     const {stage} = host.outcomes[0]! as {stage: Captured};
-    assert.equal(stage.apply.ledger.readClaimedOutcome(
-      stage.receipt.members[0]!.rowOwners[0]!.claim), undefined);
+    const ledger = stage.apply.ledger;
+    assert.ok('readClaimedOutcome' in ledger);
+    assert.equal(ledger.readClaimedOutcome(stage.receipt.members[0]!.rowOwners[0]!.claim), undefined);
     await host.close();
     const second = await effectHost(t, installation, state);
     const resumed = await second.resume('upsert-300',
