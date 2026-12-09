@@ -135,6 +135,12 @@ pub fn client_cancellation_intent_cid(@run_publication_host.ClientCancellationId
 
 pub fn client_cancellation_operation_action(@run_publication_host.ClientCancellationIdentity, @run_publication_host.ClientCancellationIdentity, Bool, @run_publication.PublicationContract, Int32, Bool, Bool, Bool) -> Int32
 
+pub fn client_cancellation_prepare_retained_write(@run_publication_host.ClientCancellationIdentity, @run_publication.PublicationContract, Int32, Bool, Bool, Bool) -> NodeCancellationData
+
+pub fn client_cancellation_project_attempt(String, String, NodeCancellationData, Bool) -> NodeCancellationData
+
+pub fn client_cancellation_project_rejection(String, String, NodeCancellationData) -> NodeCancellationData
+
 pub fn client_cancellation_read_retained_lookup(@run_publication_host.ClientCancellationIdentity, String, String?, String?, Int32, Bool) -> String?
 
 pub fn client_captured_content_generation_count(@run_publication.PublicationContract) -> Result[Int32, String]
@@ -8460,6 +8466,8 @@ type NodeAttachOriginal
 type NodeAttachOutcome
 
 type NodeAttachScope
+
+type NodeCancellationData
 
 type NodeCommittedPublication
 
