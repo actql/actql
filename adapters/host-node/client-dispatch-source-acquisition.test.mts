@@ -23,7 +23,8 @@ function sourceAcquisition(open: Open, control: Ports['control']) {
     now: () => 'time',
     step() {},
     registry: {}, values: {}, fragment: {}, ordered: {},
-    store: {}, journal: {}, retainedRelationOutput: false,
+    bindOperation() {assert.fail('This fixture does not lend a Source operation scope');},
+    retainedRelationOutput: false,
     authorityScopeCid: 'authority', control,
   });
   const entry: Entry = {ref: {runDefinitionCid: 'original-run'}, abort: new AbortController()};
