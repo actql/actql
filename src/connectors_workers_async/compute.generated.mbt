@@ -308,3 +308,14 @@ pub fn[E] execute_configured_in_process(
   }
   Err(MissingImplementation)
 }
+
+///|
+pub fn[C] managed_compute_bundles(
+  _factory : (String) -> ((
+    @connector.CapabilityRegistry,
+    @connector.CapabilityRegistration,
+  ) -> C)?,
+) -> Array[@connector.CapabilityBundle[Unit, C, Unit]] {
+  let bundles : Array[@connector.CapabilityBundle[Unit, C, Unit]] = []
+  bundles
+}
