@@ -510,7 +510,7 @@ pub fn unresolved_analytic_policy_issue(
   for
     field in [
       "max_analytic_input_wire_bytes", "max_analytic_output_wire_bytes", "max_analytic_partition_wire_bytes",
-      "max_analytic_frame_memberships", "max_relation_output_rows",
+      "max_analytic_frame_memberships",
     ] {
     if @policy.ceiling(policy, field) is None {
       return Some(Index(MissingAnalyticCeiling(site.step, field)))

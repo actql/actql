@@ -33,8 +33,11 @@ test "formal Event windows preserve membership limits and producer Units through
     assert_eq(unit_window_limit_count(p, 1), Some(0))
     let limit = unit_window_limit_at(p, 0, 0).unwrap()
     let selection = window_limit_selection(limit)
-    assert_eq(selection.maximum, factor)
-    assert_eq(@policy.ceiling_field(selection.host), "max_temporal_output_rows")
+    assert_eq(selection.maximum.unwrap(), factor)
+    assert_eq(
+      @policy.ceiling_field(selection.host.unwrap()),
+      "max_temporal_output_rows",
+    )
     assert_eq(
       @wire.limit_subject(window_limit_claim(limit)),
       "unit:" + unit_definition_cid(p, 0).unwrap() + "#/steps/3",

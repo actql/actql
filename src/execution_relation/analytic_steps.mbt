@@ -512,7 +512,9 @@ fn[T : RelationRows] advance_analytic_evaluation_impl(
       if count > s.max_rows {
         return Err(RowLimit)
       }
-      if s.envelope is Some(value) && count.to_int64() > value.output_rows {
+      if s.envelope is Some(value) &&
+        value.output_rows is Some(maximum) &&
+        count.to_int64() > maximum {
         return Err(AnalyticEnvelope(OutputRows))
       }
       match s.envelope {

@@ -7,7 +7,7 @@ priv struct SelectedAnalyticEnvelope {
   output_wire_bytes : Int64
   partition_wire_bytes : Int64
   frame_memberships : Int64
-  output_rows : Int64
+  output_rows : Int64?
 }
 
 ///|

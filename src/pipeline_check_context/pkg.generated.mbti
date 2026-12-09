@@ -66,7 +66,7 @@ pub fn analytic_envelope_frame_memberships(AnalyticEnvelopeCheck) -> Int64
 
 pub fn analytic_envelope_input_wire_bytes(AnalyticEnvelopeCheck) -> Int64
 
-pub fn analytic_envelope_output_rows(AnalyticEnvelopeCheck) -> Int64
+pub fn analytic_envelope_output_rows(AnalyticEnvelopeCheck) -> Int64?
 
 pub fn analytic_envelope_output_wire_bytes(AnalyticEnvelopeCheck) -> Int64
 
@@ -1528,7 +1528,7 @@ pub struct AnalyticEnvelopeCheck {
   output_wire_bytes : @capacity_policy.Ceiling
   partition_wire_bytes : @capacity_policy.Ceiling
   frame_memberships : @capacity_policy.Ceiling
-  output_rows : @capacity_policy.Ceiling
+  output_rows : @capacity_policy.Ceiling?
 }
 
 pub struct AnalyticExecutionCheck {
@@ -1578,7 +1578,7 @@ pub(all) enum AppendRowsRule {
   AdmitBothInputs
   PreserveLeftThenRight
   RetainIdentityAndCompleteness
-  EnforceOutputEnvelope(@capacity_policy.Ceiling)
+  EnforceOutputEnvelope(@capacity_policy.Ceiling?)
 }
 
 pub struct AsOfExecutionCheck {
@@ -1684,7 +1684,7 @@ pub struct CalendarExecutionCheck {
   selection : OperationCalendarResolution
   range : OperationRangeResolution?
   policy : @capacity_policy.Policy
-  ceiling : @capacity_policy.Ceiling
+  ceiling : @capacity_policy.Ceiling?
   rule : CalendarExecutionRule
 }
 
@@ -1937,7 +1937,7 @@ pub struct EventOutputEnvelope {
   input : @pipeline_typing.Target
   operation : @event_typing.CheckedEvent
   policy : @capacity_policy.Policy
-  ceiling : @capacity_policy.Ceiling
+  ceiling : @capacity_policy.Ceiling?
 }
 
 #derive(Eq, @debug.Debug)
@@ -1963,7 +1963,7 @@ pub struct ExpansionExecutionCheck {
 pub enum ExpansionExecutionRule {
   EmitUnpivotOccurrences
   EmitArrayOccurrences
-  EnforceOutputEnvelope(@capacity_policy.Ceiling)
+  EnforceOutputEnvelope(@capacity_policy.Ceiling?)
 }
 
 #derive(Eq, @debug.Debug)
@@ -2085,7 +2085,7 @@ pub struct GraphDiagnosticCheck {
   input : @pipeline_typing.Target
   rule : GraphDiagnosticRule
   policy : @capacity_policy.Policy
-  output_rows : @capacity_policy.Ceiling
+  output_rows : @capacity_policy.Ceiling?
 }
 
 #derive(Eq, @debug.Debug)
@@ -2117,7 +2117,7 @@ pub struct GraphMatchCheck {
   operation : @graph_typing.CheckedMatch
   rule : GraphMatchRule
   policy : @capacity_policy.Policy
-  output_rows : @capacity_policy.Ceiling
+  output_rows : @capacity_policy.Ceiling?
 }
 
 #derive(Eq, @debug.Debug)
@@ -3574,7 +3574,7 @@ pub struct SeriesExecutionCheck {
   step_resolution : OperationScalarResolution?
   row_count : Int64
   policy : @capacity_policy.Policy
-  ceiling : @capacity_policy.Ceiling
+  ceiling : @capacity_policy.Ceiling?
   rule : SeriesExecutionRule
 }
 
@@ -4017,7 +4017,7 @@ pub struct TopKExecutionCheck {
   operation : @relation_typing.CheckedOperation
   count : @relation_typing.CountValue
   policy : @capacity_policy.Policy
-  output_ceiling : @capacity_policy.Ceiling
+  output_ceiling : @capacity_policy.Ceiling?
   rule : TopKExecutionRule
 }
 
@@ -4271,8 +4271,8 @@ pub struct WindowMembershipLimit {
   site : OperationRequirementSite
   bounds : WindowMembershipBounds
   policy : @capacity_policy.Policy
-  host : @capacity_policy.Ceiling
-  maximum : Int64
+  host : @capacity_policy.Ceiling?
+  maximum : Int64?
 }
 
 pub struct WindowMembershipOptions {

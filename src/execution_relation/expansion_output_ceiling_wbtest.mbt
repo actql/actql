@@ -12,6 +12,20 @@ test "checked append ceiling is step-specific, monotone and enforced by generate
     1000,
   ).unwrap()
   let limits = { rows: run_limits(), max_work: 100000, max_frames: 100, }
+  let without_host_ceiling = execute_generated_sequence(generated, [], limits).unwrap()
+  assert_eq(
+    completed_row_count(
+      completed_output(without_host_ceiling, Step(1)).unwrap(),
+    ),
+    2,
+  )
+  assert_true(
+    execute_generated_sequence(generated, [], {
+      ..limits,
+      rows: { ..limits.rows, max_rows: 1, },
+    })
+    is Err(Rows(1, RowLimit)),
+  )
   let exact = constrain_generated_expansion_output(generated, 1, 2L).unwrap()
   let output = execute_generated_sequence(exact, [], limits).unwrap()
   assert_eq(completed_row_count(completed_output(output, Step(1)).unwrap()), 2)
@@ -40,6 +54,24 @@ test "checked unpivot ceiling binds the exact generated step" {
   let exact = constrain_generated_expansion_output(generated, 0, 3L).unwrap()
   assert_eq(selected_step_ceiling(exact.expansion_ceilings, 0), Some(3L))
   let limits = { rows: run_limits(), max_work: 100000, max_frames: 100, }
+  let without_host_ceiling = execute_generated_sequence(
+    generated,
+    [input],
+    limits,
+  ).unwrap()
+  assert_eq(
+    completed_row_count(
+      completed_output(without_host_ceiling, Step(0)).unwrap(),
+    ),
+    3,
+  )
+  assert_true(
+    execute_generated_sequence(generated, [input], {
+      ..limits,
+      rows: { ..limits.rows, max_rows: 2, },
+    })
+    is Err(Rows(0, RowLimit)),
+  )
   let result = execute_generated_sequence(exact, [input], limits).unwrap()
   assert_eq(completed_row_count(completed_output(result, Step(0)).unwrap()), 3)
   let short = constrain_generated_expansion_output(exact, 0, 2L).unwrap()
@@ -82,6 +114,24 @@ test "checked unnest ceiling rejects excess output without narrowing input" {
     run_limits().input_values,
   ).unwrap()
   let limits = { rows: run_limits(), max_work: 100000, max_frames: 100, }
+  let without_host_ceiling = execute_generated_sequence(
+    generated,
+    [input],
+    limits,
+  ).unwrap()
+  assert_eq(
+    completed_row_count(
+      completed_output(without_host_ceiling, Step(0)).unwrap(),
+    ),
+    2,
+  )
+  assert_true(
+    execute_generated_sequence(generated, [input], {
+      ..limits,
+      rows: { ..limits.rows, max_rows: 1, },
+    })
+    is Err(Rows(0, RowLimit)),
+  )
   let exact = constrain_generated_expansion_output(generated, 0, 2L).unwrap()
   let result = execute_generated_sequence(exact, [input], limits).unwrap()
   assert_eq(completed_row_count(completed_output(result, Step(0)).unwrap()), 2)
