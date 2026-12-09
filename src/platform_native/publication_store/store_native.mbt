@@ -1167,6 +1167,7 @@ struct PayloadDelivery {
   reader : PayloadReader
   frames : @publication.DurableResultRowFrames
   serializer : NativePayloadSerialization
+  read_workspace : PayloadDeliveryReadWorkspace?
   rows : @publication.ResultDeliveryRows
   input_chunk_bytes : Int32
   expected_rows : Int64
@@ -1184,6 +1185,12 @@ struct PayloadDelivery {
   mut chunk_construction : ((Int32) -> Result[Unit, NativePublicationStoreIssue])?
   mut funded_chunk_bytes : Int32
   mut closed : Bool
+}
+
+///|
+priv struct PayloadDeliveryReadWorkspace {
+  nodes : Int32
+  mut row_bytes : Int32
 }
 
 ///|
@@ -4669,14 +4676,21 @@ fn Store::open_payload_delivery_in_scope(
   if schema_units > 2147483647L {
     return Err(InvalidConfiguration)
   }
-  // Verified immutable payload bounds the eager backing and every decoded
-  // row. Admit the complete coheld serializer/row/output peak BEFORE either
-  // constructor. No payload byte read, grant or new Read is manufactured.
+  // Text delivery grows on actual input frames. The entire payload bounds a
+  // single row only for the eager paths, including Arrow's IPC window.
+  let arrow = format == "arrow" && selected is Some(_)
+  let incremental = !arrow && self.operation_original is Some(_)
   let row_bound = Int64::max(
     1L,
-    Int64::min(max_row_bytes.to_int64(), info.generation.size),
+    Int64::min(
+      (if incremental {
+        Int32::min(input_chunk_bytes, max_row_bytes)
+      } else {
+        max_row_bytes
+      }).to_int64(),
+      info.generation.size,
+    ),
   )
-  let arrow = format == "arrow" && selected is Some(_)
   // Include the decoded row and the IPC column/framing window in the same
   // installed Read reservation. The physical input and sink chunk stay fixed.
   let workspace_frame = if arrow {
@@ -4721,8 +4735,13 @@ fn Store::open_payload_delivery_in_scope(
       Err(issue) => return Err(issue)
     }
   }
+  let frame_constructor = if incremental {
+    @publication.prepare_growing_durable_result_row_frames
+  } else {
+    @publication.prepare_durable_result_row_frames
+  }
   let frames = match
-    @publication.prepare_durable_result_row_frames(
+    frame_constructor(
       info.generation.size,
       info.row_count,
       max_row_bytes,
@@ -4743,6 +4762,11 @@ fn Store::open_payload_delivery_in_scope(
     reader,
     frames,
     serializer,
+    read_workspace: if incremental {
+      Some({ nodes: max_nodes, row_bytes: row_bound.to_int(), })
+    } else {
+      None
+    },
     rows: @publication.result_delivery_rows(prefix_bytes),
     input_chunk_bytes,
     expected_rows: info.row_count,
@@ -4994,6 +5018,10 @@ fn fill_delivery_pending(
           Ok(value) => value
           Err(issue) => return Err(issue)
         }
+        if stream.grow_delivery_row_in_scope(physical.bytes.length())
+          is Err(issue) {
+          return Err(issue)
+        }
         let batch = match
           @publication.feed_durable_result_row_frames(
             stream.frames,
@@ -5010,6 +5038,45 @@ fn fill_delivery_pending(
     }
   }
   Ok(())
+}
+
+///|
+fn PayloadDelivery::grow_delivery_row_in_scope(
+  self : PayloadDelivery,
+  chunk_bytes : Int32,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  guard self.read_workspace is Some(workspace) else { return Ok(()) }
+  let desired = match
+    @publication.durable_result_row_frame_growth(self.frames, chunk_bytes) {
+    Ok(value) => value
+    Err(issue) => return Err(RowFrame(issue))
+  }
+  if desired > workspace.row_bytes {
+    let store = self.reader.store
+    guard store.operation_original is Some(_) else {
+      return Err(InvalidConfiguration)
+    }
+    // The existing Read charges this constructor additively. Its previous
+    // loan still covers the old backing through the copy. The fixed schema
+    // was funded at open and its outstanding bytes stay on the same Read.
+    if store.prepare_result_read_workspace_in_scope(
+        desired,
+        self.input_chunk_bytes,
+        0,
+        workspace.nodes,
+      )
+      is Err(issue) {
+      return Err(issue)
+    }
+    if self.closed || self.reader.closed {
+      return Err(Closed)
+    }
+    workspace.row_bytes = desired
+  }
+  @publication.grow_durable_result_row_frame_buffer(self.frames, desired).map_err(issue => {
+      RowFrame(issue)
+    },
+  )
 }
 
 ///|
