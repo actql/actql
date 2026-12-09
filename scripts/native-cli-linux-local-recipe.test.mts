@@ -21,7 +21,7 @@ type CryptoReceipt = ComponentReceipt & {source: string; license: FileIdentity;
 type RuntimeProjection = {libraries: {abi: unknown; dependencies: string[]}[]};
 
 const sourceSha = 'a'.repeat(40), target = 'x86_64-unknown-linux-gnu';
-const darwinCryptoHeader = 'src/platform_native/host_bootstrap/read_lifetime.h';
+const commandReadHeader = 'src/platform_native/host_bootstrap/read_lifetime.h';
 const hash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 const identity = (bytes: Uint8Array) => ({bytes: bytes.length, sha256: hash(bytes)});
 const wire = (value: unknown) => Buffer.from(JSON.stringify(value) + '\n');
@@ -39,10 +39,9 @@ function fixture(t: TestContext, platform = 'linux-x64-gnu') {
   const notice = Buffer.from('Synthetic SQLite original notice\r\n');
   const cryptoNotice = Buffer.from('Synthetic Crypto original notice\r\n');
   const copyright = Buffer.from('Synthetic OpenSSL original copyright\n');
-  const capacityPath = 'packages/python-local-runtime/native/pre-root/owned_capacity.h';
   const providerPath = 'src/platform_native/host_bootstrap/bootstrap_stub.c';
   const providerInputs = {
-    [capacityPath]: put(join(sourceRoot, capacityPath), Buffer.from('synthetic capacity header\n')),
+    [commandReadHeader]: put(join(sourceRoot, commandReadHeader), Buffer.from('synthetic command read lifetime header\n')),
     [providerPath]: put(join(sourceRoot, providerPath), Buffer.from('synthetic bootstrap source\n')),
   };
   const sqliteRecipe = {provider_inputs: Object.keys(providerInputs), target: 'aarch64-apple-darwin', deployment_target: '11.0', local: ['NOTICE']};
@@ -73,14 +72,10 @@ function fixture(t: TestContext, platform = 'linux-x64-gnu') {
   ] as const) {
     for (const name of [...names, 'scripts/linux_component_headers.py']) receipt.inputs[join(sourceRoot, name)] =
       put(join(sourceRoot, name), Buffer.from(`synthetic source: ${name}\n`));
-    receipt.inputs[join(sourceRoot, capacityPath)] = providerInputs[capacityPath];
+    receipt.inputs[join(sourceRoot, commandReadHeader)] = providerInputs[commandReadHeader];
   }
   if (!linux) {
-    const path = join(sourceRoot, darwinCryptoHeader);
-    const selectedHeader = put(path, Buffer.from('synthetic command read lifetime header\n'));
-    delete crypto.inputs[join(sourceRoot, capacityPath)];
-    crypto.inputs[path] = selectedHeader;
-    crypto.compiled_inputs = {[path]: selectedHeader};
+    crypto.compiled_inputs = {[join(sourceRoot, commandReadHeader)]: providerInputs[commandReadHeader]};
   }
   for (const [role, receipt] of [['sqlite', sqlite], ['crypto', crypto]] as const) receipt.links =
     `synthetic:\n\t@rpath/libactql_${role}_component.dylib (compatibility version 0.0.0, current version 0.0.0)\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1.0.0)\n`;
@@ -215,10 +210,10 @@ test('missing and contradictory guaranteed producer source inputs are refused', 
     ['sqlite', 'packages/python-local-runtime/native/sqlite-component/source.json'],
     ['sqlite', 'scripts/produce-python-sqlite-component.py'],
     ['sqlite', 'packages/python-local-runtime/native/sqlite-component/prepare.py'],
-    ['sqlite', 'packages/python-local-runtime/native/pre-root/owned_capacity.h'],
+    ['sqlite', commandReadHeader],
     ['crypto', 'packages/python-local-runtime/native/crypto-component/source.json'],
     ['crypto', 'scripts/produce-native-crypto-component.py'],
-    ['crypto', 'packages/python-local-runtime/native/pre-root/owned_capacity.h'],
+    ['crypto', commandReadHeader],
     ['crypto', 'packages/python-local-runtime/native/crypto-component/NOTICE'],
   ] as const) for (const missing of [true, false]) {
     const f = fixture(t), path = join(f.options.sourceRoot, relative);
@@ -275,13 +270,13 @@ test('Darwin recipe binds source-built components, actual Mach-O ABI and both or
 
 test('Darwin recipe requires the exact compiled command lifetime header path, size and digest', t => {
   const f = fixture(t, 'darwin-arm64');
-  const path = join(f.options.sourceRoot, darwinCryptoHeader);
+  const path = join(f.options.sourceRoot, commandReadHeader);
   const header = f.crypto.compiled_inputs![path];
-  const previousPath = join(f.options.sourceRoot, 'packages/python-local-runtime/native/pre-root/owned_capacity.h');
+  const previousPath = join(f.options.sourceRoot, 'src/platform_native/host_bootstrap/owned_capacity.h');
   for (const compiled of [
     undefined,
-    {[previousPath]: f.sqlite.inputs[previousPath]},
-    {[join(f.root, darwinCryptoHeader)]: header},
+    {[previousPath]: header},
+    {[join(f.root, commandReadHeader)]: header},
     {[path]: {...header, bytes: header.bytes + 1}},
     {[path]: {...header, sha256: 'b'.repeat(64)}},
   ]) {

@@ -209,7 +209,7 @@ static actql_heap_wal_fn actql_original_journal_wal_port(
   actql_native_sqlite_library *, const char *);
 
 #ifdef ACTQL_SCOPED_READ_ALLOCATOR
-#include "../../../packages/python-local-runtime/native/pre-root/owned_capacity.h"
+#include "../host_bootstrap/owned_capacity.h"
 #if !defined(ACTQL_SQLITE_NATIVE_READ_CUSTODY)
 extern actql_read_context *actql_bootstrap_current_read_context(void);
 extern void *actql_native_file_scoped_allocate(size_t);

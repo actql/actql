@@ -59,7 +59,7 @@ async function fixture(t: TestContext, inCheckoutToolchain = false, platform = '
   }
   inputs.push(await original(recipePath, JSON.stringify(recipe)));
   const contents = 'synthetic-component-header:owned_capacity.h';
-  inputs.push(await original(join(repository, 'packages/python-local-runtime/native/pre-root/owned_capacity.h'), contents),
+  inputs.push(await original(join(repository, 'src/platform_native/host_bootstrap/owned_capacity.h'), contents),
     await original(join(provider, 'component-include', 'owned_capacity.h'), contents));
   inputs.push(runtimeSource, runtimeHeader, runtimeLibrary, backtrace);
   const build = join(provider, 'emission/native/release/build/cmd/native_client');

@@ -139,7 +139,7 @@ def build(source: str, archive: Path, provider_receipt: Path, clang: Path,
     require({'_' + name for name in PROVIDER_IMPORTS} <= observed,
             'Original CLI lacks required same-process provider exports')
     stage = destination / 'source'
-    staged = SQLITE.STAGE.prepare(archive, stage)
+    staged = SQLITE.STAGE.prepare(archive, stage, command_heap=True)
     bundle = destination / 'bundle'
     bundle.mkdir()
     obj, library = destination / 'component.o', bundle / SQLITE.LIBRARY

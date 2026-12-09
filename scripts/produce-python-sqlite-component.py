@@ -146,7 +146,7 @@ def selected_provider(record: Any, source: str, retained_source: str | None) -> 
             'Invalid original Native provider descriptor')
     require(type(allocator.get('outputs')) is dict, 'Invalid original provider allocation outputs')
     original_header = allocator['outputs'].get('owned_capacity.h')
-    expected_header = identity(ROOT / 'packages/python-local-runtime/native/pre-root/owned_capacity.h', 65536)
+    expected_header = identity(SCOPED_CAPACITY_HEADER, 65536)
     require(original_header == expected_header,
             'Original provider allocation ABI header differs from this component')
     return Path(library['path']), library
@@ -298,7 +298,7 @@ def build(source: str, archive: Path, provider_receipt: Path, clang: Path, sdk: 
         (Path('/usr/bin/codesign'), 16 * 1024 * 1024),
         (provider_receipt, 65536), (SOURCE / 'source.json', 65536),
         (ROOT / 'scripts/produce-python-sqlite-component.py', 65536),
-        (ROOT / 'packages/python-local-runtime/native/pre-root/owned_capacity.h', 65536))}
+        (SCOPED_CAPACITY_HEADER, 65536))}
     (destination / 'inputs.json').write_text(json.dumps(inputs, indent=2) + '\n')
     deadline = time.monotonic() + seconds
     steps = []
@@ -319,7 +319,7 @@ def build(source: str, archive: Path, provider_receipt: Path, clang: Path, sdk: 
 
     common = [str(clang), '-std=c11', staged['optimization'], '-fPIC', '-fvisibility=hidden',
               '-mmacosx-version-min=11.0', '-isysroot', str(sdk), '-I' + str(stage),
-              '-I' + str(ROOT / 'packages/python-local-runtime/native/pre-root')]
+              '-I' + str(COMMAND_READ_HEADER.parent)]
     obj, library = destination / 'component.o', bundle / LIBRARY
     run('compile', common + ['-MD', '-MF', str(destination / 'component.d'),
                             '-c', str(stage / 'component.c'), '-o', str(obj)])
@@ -376,6 +376,7 @@ COMMAND_IMPORTS = frozenset(('actql_native_read_is_current',))
 COMMAND_EXPORTS = (EXPORTS - {'_actql_sqlite_component_bind'}) | {
     '_actql_sqlite_component_bind_command_heap'}
 COMMAND_READ_HEADER = ROOT / 'src/platform_native/host_bootstrap/read_lifetime.h'
+SCOPED_CAPACITY_HEADER = COMMAND_READ_HEADER.with_name('owned_capacity.h')
 
 def inspect_process_component(library: Path, *, command_heap: bool = False,
                               execute: Any = subprocess.check_output) -> dict[str, Any]:
@@ -424,14 +425,12 @@ def build_process_import(source: str, archive: Path, clang: Path, sdk: Path,
     require(not destination.exists() and not destination.is_symlink(), 'SQLite output already exists')
     destination.mkdir(parents=True, exist_ok=False)
     stage = destination / 'source'
-    staged = STAGE.prepare(archive, stage)
+    staged = STAGE.prepare(archive, stage, command_heap=command_heap)
     inputs = {str(path): identity(path, maximum) for path, maximum in (
         (archive, 5 * 1024 * 1024), (clang, 512 * 1024 * 1024),
         (sdk / 'SDKSettings.json', 1024 * 1024), (SOURCE / 'source.json', 65536),
         (ROOT / 'scripts/produce-python-sqlite-component.py', 65536),
-        (ROOT / 'packages/python-local-runtime/native/pre-root/owned_capacity.h', 65536))}
-    if command_heap:
-        inputs[str(COMMAND_READ_HEADER)] = identity(COMMAND_READ_HEADER, 65536)
+        (COMMAND_READ_HEADER if command_heap else SCOPED_CAPACITY_HEADER, 65536))}
     deadline = time.monotonic() + seconds
     steps: list[dict[str, Any]] = []
     environment = {'PATH': '/usr/bin:/bin:/usr/sbin:/sbin', 'SDKROOT': str(sdk),
@@ -449,9 +448,9 @@ def build_process_import(source: str, archive: Path, clang: Path, sdk: Path,
     obj, library = destination / 'component.o', destination / LIBRARY
     common = [str(clang), '-std=c11', staged['optimization'], '-fPIC', '-fvisibility=hidden',
               '-mmacosx-version-min=11.0', '-isysroot', str(sdk), '-I' + str(stage),
-              '-I' + str(ROOT / 'packages/python-local-runtime/native/pre-root')]
+              '-I' + str(COMMAND_READ_HEADER.parent)]
     if command_heap:
-        common += ['-DACTQL_SQLITE_COMMAND_HEAP', '-I' + str(COMMAND_READ_HEADER.parent)]
+        common.append('-DACTQL_SQLITE_COMMAND_HEAP')
     run('compile', common + ['-MD', '-MF', str(destination / 'component.d'),
                             '-c', str(stage / 'component.c'), '-o', str(obj)])
     run('link-process-imports', common + ['-dynamiclib', str(obj),
@@ -579,9 +578,7 @@ def build_linux_process_import(source: str, archive: Path, clang: Path,
         (SOURCE / 'source.json', 65536), (SOURCE / 'prepare.py', 65536),
         (ROOT / 'scripts/produce-python-sqlite-component.py', 65536),
         (ROOT / 'scripts/linux_component_headers.py', 65536),
-        (ROOT / 'packages/python-local-runtime/native/pre-root/owned_capacity.h', 65536))}
-    if command_heap:
-        inputs[str(COMMAND_READ_HEADER)] = identity(COMMAND_READ_HEADER, 65536)
+        (COMMAND_READ_HEADER if command_heap else SCOPED_CAPACITY_HEADER, 65536))}
     destination.mkdir(parents=True, exist_ok=False)
     deadline, steps = time.monotonic() + seconds, []
     environment = {'PATH': '/usr/bin:/bin', 'LANG': 'C', 'LC_ALL': 'C'}
@@ -602,14 +599,14 @@ def build_linux_process_import(source: str, archive: Path, clang: Path,
     resource = Path(run('compiler-resource-dir', [str(clang), '-print-resource-dir']).strip())
     require(resource.is_absolute() and resource.is_dir(), 'Invalid compiler resource directory')
     stage = destination / 'source'
-    staged = STAGE.prepare(archive, stage, process_target=process_target)
+    staged = STAGE.prepare(archive, stage, process_target=process_target, command_heap=command_heap)
     obj, library = destination / 'component.o', destination / LINUX_LIBRARY
     common = [str(clang), '-std=c11', staged['optimization'], '-fPIC', '-fvisibility=hidden']
     if process_target == 'linux-arm64-gnu':
         common.append('-mno-outline-atomics')
-    common += ['-I' + str(stage), '-I' + str(ROOT / 'packages/python-local-runtime/native/pre-root')]
+    common += ['-I' + str(stage), '-I' + str(COMMAND_READ_HEADER.parent)]
     if command_heap:
-        common += ['-DACTQL_SQLITE_COMMAND_HEAP', '-I' + str(COMMAND_READ_HEADER.parent)]
+        common.append('-DACTQL_SQLITE_COMMAND_HEAP')
     run('compile', common + ['-MD', '-MF', str(destination / 'component.d'),
                             '-c', str(stage / 'component.c'), '-o', str(obj)])
     exports = destination / 'component.exports'
