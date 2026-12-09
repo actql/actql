@@ -1427,6 +1427,18 @@ test('ordinary actual Mock Host approves and publishes the original Quickstart E
         return rows;
       } finally {waitingStore.close();}
     })();
+    const waitingOwners = await execution.observeOwners({maxEntries: 1});
+    const cursors = waitingOwners.owners.flatMap(owner => {
+      if (owner.owner !== 'effect') return [];
+      assert.equal(owner.kind, 'observed');
+      assert.ok('snapshot' in owner);
+      assert.deepEqual(owner.snapshot.value, {state: 'prepared'});
+      assert.equal(owner.history.kind, 'page');
+      assert.deepEqual(owner.history.entries.map(entry => entry.state), ['prepared']);
+      assert.ok(owner.history.cursor);
+      return [owner.history.cursor];
+    });
+    assert.equal(cursors.length, 2);
     const page = await client.checkpoints({checkpointId: checkpoint.id});
     assert.equal(page.items.length, 1);
     assert.equal(page.items[0].checkpointCid, checkpoint.checkpoint_cid);
@@ -1456,6 +1468,17 @@ test('ordinary actual Mock Host approves and publishes the original Quickstart E
     const completed = await resumed.wait();
     assert.equal(completed.status, 'succeeded');
     assert.ok(completed.revision > reopened.revision);
+    const appliedOwners = await resumed.observeOwners({cursors});
+    const effects = appliedOwners.owners.filter(owner => owner.owner === 'effect');
+    assert.equal(effects.length, 2);
+    for (const owner of effects) {
+      assert.equal(owner.kind, 'observed');
+      assert.ok('snapshot' in owner);
+      assert.deepEqual(owner.snapshot, {revision: 3, value: {state: 'applied'}});
+      assert.equal(owner.history.kind, 'page');
+      assert.deepEqual(owner.history.entries.map(entry => [entry.revision, entry.state]),
+        [[2, 'dispatching'], [3, 'applied']]);
+    }
     const rows = await resumed.result('updates').all();
     assert.deepEqual(rows.map(row => row['id']).sort(), ['001Acme', '001Globex']);
     const db = new DatabaseSync(journalPath, {readOnly: true});

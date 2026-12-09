@@ -291,6 +291,27 @@ pub fn ClientLocalSavedRunOriginal::run(
 }
 
 ///|
+/// The scoped Saved Read has already checked the checkpoint and each linked
+/// ledger entry against the original Run, including its predecessor.
+pub fn ClientLocalSavedRunOriginal::effect_ledger_entries(
+  self : Self,
+) -> ArrayView[@effect.EffectLedgerEntry] {
+  match self.snapshot.inspection {
+    Some({ checkpoint: Some(entries), .. }) => entries[:]
+    _ => []
+  }
+}
+
+///|
+/// Measure an admitted Effect entry without encoding a second copy.
+pub fn client_effect_observation_wire_bytes(
+  wire : String,
+  limit : Int32,
+) -> Int32? {
+  @scalar.utf8_length_within(wire, limit)
+}
+
+///|
 /// Retain the same publication authority operand used by request cancellation.
 pub fn ClientLocalSavedRunOriginal::cancellation_run(
   self : ClientLocalSavedRunOriginal,

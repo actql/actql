@@ -1050,7 +1050,7 @@ import {installClientOwnerObservations} from './client-owner-observations.mjs';
 import {installClientStaticEffectExplanation, installClientStaticPlan} from './client-interactive-plan.mjs';
 import {installClientRunInspect} from './client-run-inspect.mjs';
 import {createClientOwnerCursorCodec} from './client-owner-cursor.mjs';
-import {installClientEffectObservations} from './client-effect-observations.mjs';
+import {bindSavedEffectObservations, installClientEffectObservations} from './client-effect-observations.mjs';
 import {assertEffectTargetReadBinding, effectTargetReadContinuation} from
   './effect-target-read-continuation.mjs';
 import {EFFECT_TARGET_CONTINUATION} from './effect-target-read-inventory.mjs';
@@ -4220,6 +4220,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     if (mockEffectObservation !== undefined) retainMockEffectRunOriginal(facts);
     return {original, publicationCapacity};
   }
+  const selectOwnerCursorCodec = () => authorization?.hostKey === undefined ? undefined :
+    createClientOwnerCursorCodec({privateKey: authorization.hostKey.privateKey,
+      publicKey: createPublicKey(authorization.hostKey.privateKey as Parameters<typeof createPublicKey>[0])});
   function checkpointSourceOptions() {
     return {
       ...(installedEffect?.effects === undefined
@@ -5097,6 +5100,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         },
       });
     }
+    const savedEffectObservations = bindSavedEffectObservations(moon);
+    const savedOwnerCursorCodec = selectOwnerCursorCodec();
     type MetadataRequest = HostRequest<'inspect-run' | 'owner-observations'>;
     async function withRunMetadata<Value>(request: MetadataRequest, use: (original: Readonly<{
       authorize(): Promise<boolean>;
@@ -5108,10 +5113,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const {ref, principalId, connection, signal} = request;
       const facts = Object.freeze({principalId, indexKey: ref, purpose: 'inspect'});
       const evidence = moon.clientNewNodeJournalPointSelection();
-      const load = () => local.journal.facts.read(rows => local.journal.withPublisherInstallation(moon, (_, policy) => {
-        if (policy === undefined || !authorizedCurrent()) throw clientOperationError('RunObservationAccessDenied');
-        const saved = readSaved(ref, rows, authorizedCurrent, bindNodeJournalReadFunding(workspace, request), policy,
-          evidence);
+      const loadSaved = <Value extends SynchronousRuntimeData>(project: (saved: ReturnType<typeof readSaved>) => Value) =>
+        local.journal.facts.read(rows => local.journal.withPublisherInstallation(moon, (_, policy) => {
+          if (policy === undefined || !authorizedCurrent()) throw clientOperationError('RunObservationAccessDenied');
+          return project(readSaved(ref, rows, authorizedCurrent, bindNodeJournalReadFunding(workspace, request), policy,
+            evidence));
+        }));
+      const load = () => loadSaved(saved => {
         if (!saved.supported) throw clientOperationError('ClientOperationUnavailable');
         const raw = moon.clientJournalSavedRunMetadata(saved.original);
         const definitionWire = runtimeField(raw, 0), programDefinitionCid = runtimeField(raw, 1);
@@ -5130,7 +5138,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           ...(typeof compiledPlanWire === 'string' && typeof planViewWire === 'string' ? {
             logicalPlanOriginal: Object.freeze({compiledPlanWire, planViewWire}),
           } : {})});
-      }));
+      });
       function authorizedCurrent() {
         signal?.throwIfAborted();
         return hostConnection(request) && readAuthorization.runCurrent(facts, facts) === true;
@@ -5140,13 +5148,24 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           moon.clientNodeJournalPointsMatch(rows.recordLoan(), evidence)));
       }
       const authorize = async () => hostConnection(request) && await readAuthorization.run(facts, facts) === true && current();
-      const observe = installClientOwnerObservations({authorizeRun: authorize, maxEntries: 1000, maxWireBytes: 65536,
-        sourcesFor: () => [{owner: {kind: 'run', scopeCid: ref.authorityScopeCid, streamCid: ref.runDefinitionCid},
+      const effectSources = (maxWireBytes: number): ReturnType<typeof savedEffectObservations> => {
+        if (installedEffect === undefined) return [];
+        try {
+          return loadSaved(saved => savedEffectObservations(saved.original, maxWireBytes, authorize,
+            savedOwnerCursorCodec !== undefined));
+        } catch {
+          signal?.throwIfAborted();
+          return [{kind: 'problem', ownerKind: 'effect', problem: 'acquisition_failed', authorize}];
+        }
+      };
+      const observe = installClientOwnerObservations({authorizeRun: authorize, codec: savedOwnerCursorCodec,
+        maxEntries: 1000, maxWireBytes: 65536,
+        sourcesFor: ({maxWireBytes}) => [{owner: {kind: 'run', scopeCid: ref.authorityScopeCid, streamCid: ref.runDefinitionCid},
           history: 'not_provided', authorize,
           async readSnapshot() {
             const state = await observeRun(Object.freeze({principalId, connection, ref, signal}), undefined, true);
             return {value: state};
-          }}]});
+          }}, ...effectSources(maxWireBytes ?? 65536)]});
       let original: ReturnType<typeof load> | undefined;
       workspace.begin(request);
       let failure: unknown;
@@ -9109,9 +9128,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     return busy;
   };
-  const ownerCursorCodec = authorization?.hostKey === undefined ? undefined :
-    createClientOwnerCursorCodec({privateKey:authorization.hostKey.privateKey,
-      publicKey:createPublicKey(authorization.hostKey.privateKey as Parameters<typeof createPublicKey>[0])});
+  const ownerCursorCodec = selectOwnerCursorCodec();
   const authorizeObservation = (value: HostConnectionInput & RunObservationInput) => hostConnection(value) &&
     journal!.lookupRunDefinition(value.ref,moon,control) !== undefined;
   ownerViews=installedEffect === undefined ? undefined : installClientEffectObservations({moon,

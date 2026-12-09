@@ -435,6 +435,12 @@ pub fn client_node_project_debug_resume_reply(String, Double, () -> NodeLocalDeb
 
 pub fn client_node_publication_write_error(ClientNodePublicationWriteIssue) -> @journal.HostError
 
+pub fn client_node_saved_effect_history(NodeSavedEffectStream, NodeSavedEffectPosition?, Int32, Int32) -> NodeSavedEffectHistoryReply
+
+pub fn client_node_saved_effect_inventory(@run_publication_host.ClientLocalSavedRunOriginal, Int32) -> NodeSavedEffectInventory
+
+pub fn client_node_saved_effect_snapshot(NodeSavedEffectStream) -> NodeSavedEffectSnapshot
+
 pub fn client_node_saved_run_lookup_unknown(@journal.HostError) -> @journal.HostError
 
 pub fn client_node_saved_run_read_error(ClientNodeSavedRunIssue) -> @journal.HostError
@@ -8851,6 +8857,37 @@ pub type NodeRequestLookupReply
 pub type NodeRequestLookupRow
 
 type NodeSavedDeliveryReply
+
+pub struct NodeSavedEffectHistoryEntry {
+  revision : Int32
+  entryCid : String
+  entryJson : String
+}
+
+#external
+pub type NodeSavedEffectHistoryReply
+
+pub struct NodeSavedEffectInventory {
+  streams : FixedArray[NodeSavedEffectStream]
+  limited : Bool
+}
+
+pub struct NodeSavedEffectPosition {
+  generation : String
+  revision : Int32
+  entryCid : String
+}
+
+pub struct NodeSavedEffectSnapshot {
+  revision : Int32
+  state : String
+}
+
+pub struct NodeSavedEffectStream {
+  scopeCid : String
+  streamCid : String
+  entries : Array[@effect_application.EffectLedgerEntry]
+}
 
 #external
 pub type NodeSavedResultIO
