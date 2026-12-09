@@ -216,6 +216,7 @@ fn bounded_binding_rows_fixture(
   fragment_rows~ : Int64 = 2L,
   logical_limits~ : LogicalLimits? = None,
   constrain~ : ((GeneratedSequence) -> GeneratedSequence)? = None,
+  source_current~ : ((@bounded.Control) -> Bool)? = None,
 ) -> (@bounded.Control, BoundedBindingRowsExecution, ProducerRead) raise {
   let (source_owner, source) = bounded_binding_rows_source(
     rows,
@@ -302,9 +303,13 @@ fn bounded_binding_rows_fixture(
     Some(constrain) => constrain(generated)
     None => generated
   }
+  let control = @bounded.control()
+  let source = match source_current {
+    None => source
+    Some(current) => restrict_completed_output(source, () => current(control))
+  }
   let bound = bind_completed_input(receiver, 0, source_owner, source).unwrap()
   let input = prepare_producer_read(receiver, bound, 100, 10000).unwrap()
-  let control = @bounded.control()
   let execution = start_bounded_binding_rows(
     control,
     generated,
@@ -1214,6 +1219,42 @@ test "bounded text cursor admits a scalar before bytewise charging" {
   assert_true(advance_bounded_text_charge(cursor, short, "𠮷") is Err(Limit))
   assert_eq(short.remaining, 3)
   assert_eq(cursor.offset, 0)
+}
+
+///|
+test "bounded selected sort charges the same work when cancelled inside a batch" {
+  let rows = "[{\"id\":2,\"left\":[1,2],\"right\":[3,4]}," +
+    "{\"id\":1,\"left\":[1,2],\"right\":[3,4]}]"
+  for quantum in [1, 64] {
+    let armed = Ref(false)
+    let (_, execution, input) = bounded_binding_rows_fixture(rows, sort=true, source_current=control => {
+      if armed.val {
+        @bounded.request_cancel(control) |> ignore
+      }
+      true
+    })
+    let mut before = 0L
+    for _ in 0..<1000 {
+      if execution.state.phase is SortRows {
+        break
+      }
+      match advance_bounded_binding_rows(execution, 1).unwrap() {
+        BoundedBindingRowsContinue(work~, ..) => before = work
+        _ => fail("sort stopped before its first index step")
+      }
+    }
+    assert_true(execution.state.phase is SortRows)
+    // Cancel through the real input observation inside the index advance.
+    armed.val = true
+    match advance_bounded_binding_rows(execution, quantum).unwrap() {
+      BoundedBindingRowsStopped(@bounded.Cancelled, work~, ..) =>
+        assert_eq(work - before, 1L)
+      _ => fail("sort did not stop before publishing")
+    }
+    armed.val = false
+    assert_true(cleanup_bounded_binding_rows(execution).unwrap())
+    assert_true(producer_read_available(input))
+  }
 }
 
 ///|

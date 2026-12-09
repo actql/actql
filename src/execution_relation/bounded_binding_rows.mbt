@@ -2150,12 +2150,8 @@ fn bounded_binding_rows_step(
               progress,
               used,
             )
-          BoundedIndexSortStopped(reason) => {
-            if used < quantum {
-              used += 1
-            }
+          BoundedIndexSortStopped(reason) =>
             return @bounded.Stopped(reason, progress, used)
-          }
           BoundedIndexSortContinue => ()
           BoundedIndexSortComplete(indices) => {
             cleanup_bounded_index_sort(execution) |> ignore
