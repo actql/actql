@@ -83,23 +83,19 @@ export function installClientEffectObservations({moon,root,projection,authorize,
     }
   };
   return Object.freeze({
-    sources(identity: unknown, request: OwnerObservationRequest & {maxWireBytes: number}): OwnerObservationSource[] {
-      const problem=(kind: SourceProblem): OwnerObservationSource=>({kind:'problem',ownerKind:'effect',problem:kind,authorize});
-      if (!existsSync(join(root,'effect-ledger.sqlite3'))) {
-        // A caller's unadmitted token cannot certify that this stream ever
-        // existed or that history was lost. The collector reports its request
-        // position as unavailable, without inventing a retention/absence fact.
-        return [];
-      }
-      const scope=control.logicalRequestScope(moon.clientRequestAuthorityScopeCid(identity),
-        moon.clientRequestCallerId(identity),256);
-      const scopeCid=control.logicalRequestScopeCid(scope);
+    sources(original: Readonly<{requestIdentity:unknown}> | undefined,
+      request: OwnerObservationRequest & {maxWireBytes: number}): OwnerObservationSource[] {
+      const identity = original?.requestIdentity;
+      const hasStore = original !== undefined && existsSync(join(root,'effect-ledger.sqlite3'));
+      const scopeCid = hasStore ? control.logicalRequestScopeCid(control.logicalRequestScope(
+        moon.clientRequestAuthorityScopeCid(identity), moon.clientRequestCallerId(identity), 256)) : '';
       let page;
-      try {page=withLedger(identity,ledger=>ledger.currentScopePage({maxItems:3,maxWireBytes:request.maxWireBytes}));}
-      catch {return [problem('acquisition_failed')];}
-      const {owners, problem: unavailable}: {owners: WireOwnerRef[]; problem: SourceProblem | null} = JSON.parse(
-        projection.effectSources(scopeCid, page.kind, page.kind === 'page'
-          ? page.entries.map(row => row.logicalItemLocatorCid) : [], page.kind === 'page' && page.hasMore));
+      try {if (hasStore) page = withLedger(identity, ledger => ledger.currentScopePage({maxItems:3,maxWireBytes:request.maxWireBytes}));}
+      catch { /* The shared projection classifies a failed inventory read. */ }
+      const outcome = page?.kind ?? (original === undefined ? 'original_missing' : hasStore ? 'read_failed' : 'store_missing');
+      const {owners, problem}: {owners: WireOwnerRef[]; problem: SourceProblem | null} = JSON.parse(
+        projection.effectSources(scopeCid, outcome, page?.kind === 'page'
+          ? page.entries.map(row => row.logicalItemLocatorCid) : [], page?.kind === 'page' && page.hasMore));
       return owners.map((owner): OwnerObservationSource => ({owner, history:'formal', authorize,
         readSnapshot:()=>withLedger(identity,ledger=>{
           const current=ledger.current(owner.streamCid);
@@ -107,7 +103,7 @@ export function installClientEffectObservations({moon,root,projection,authorize,
           return {revision:current.revision,value:JSON.parse(projection.effectState(current.entryJson))};
         }),
         readPage:options=>withLedger(identity,ledger=>ledger.historyPage(owner.streamCid,options))}))
-        .concat(unavailable === null ? [] : [problem(unavailable)]);
+        .concat(problem === null ? [] : [{kind:'problem',ownerKind:'effect',problem,authorize}]);
     },
     async close() {
       let failure;
