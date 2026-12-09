@@ -1,6 +1,7 @@
 ///|
 fn verify_node_values_pending_start(
   original : ClientLocalNodeValuesAdmission,
+  installed : ClientLocalNodeValuesInstalledPolicy,
   first : ClientLocalNodeValuesFirstWrite,
   committed : Array[(String, ClientJournalPhysicalRow)],
 ) -> Unit raise {
@@ -204,7 +205,7 @@ fn verify_node_values_pending_start(
     body: ready(0L, Some((0L, None))),
   }
   rows[3] = ("client_submitted_intents", confirmed_ready)
-  verify_request_cancellation_run_transfer(original, rows)
+  verify_request_cancellation_run_transfer(original, installed, rows)
   let claim = select(pending, true, Some(dispatch)).unwrap()
   let (claim_guards, _, _) = client_local_node_values_start_step_rows(claim)
   assert_eq(claim_guards[0].row.key, confirmed_ready.key)
