@@ -4,6 +4,7 @@ import {
   "actql/actql/bounded_execution" @bounded,
   "actql/actql/capacity_arithmetic" @journal_capacity,
   "actql/actql/check_environment" @environment,
+  "actql/actql/connector_io" @io,
   "actql/actql/execution_relation" @relation,
   "actql/actql/infer_typing" @infer,
   "actql/actql/value_admission" @admitted,
