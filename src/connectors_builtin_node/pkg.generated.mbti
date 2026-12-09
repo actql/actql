@@ -6097,6 +6097,8 @@ pub fn client_publication_capacity_fits(FixedArray[Int64]) -> Bool
 
 pub fn client_read_effect_create_checks(String, Bool, Bool, Bool, String, Int32, Int32, () -> @js_async.Promise[JsEffectCreateCheckValue], (JsEffectCreateCheckValue, Int32) -> @js_async.Promise[JsEffectCreateCheckValue], (JsEffectCreateCheckValue, String, Int32) -> @js_async.Promise[JsEffectCreateCheckValue]) -> @js_async.Promise[JsEffectCreateCheckValue]
 
+pub fn client_read_effect_target_members(Int32, (Int32) -> JsEffectTargetMember, (JsEffectTargetMember, Int32) -> @js_async.Promise[JsEffectTargetDecision], (JsEffectTargetMember, JsEffectTargetDecision, Int32) -> @js_async.Promise[Unit]) -> @js_async.Promise[Unit]
+
 pub fn client_read_journal_fact_stamp(@run_publication_host.ClientJournalFactGeneration, @run_publication_host.ClientJournalPhysicalReadStamp) -> Result[@run_publication_host.ClientJournalOriginalDataStamp, Unit]
 
 pub fn client_read_journal_saved_run_original(String, String, String, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, ClientNodePublicationRead, (String, Int32, Double, Double, Int32, Int32) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int64) -> Bool, (Int32, Int32, Int32) -> Bool, () -> Bool) -> Result[(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication.PublicationContract, Int64), ClientNodeSavedRunIssue]
@@ -8793,6 +8795,12 @@ pub type JsEffectSettlementPorts
 
 #external
 pub type JsEffectSettlementValue
+
+#external
+pub type JsEffectTargetDecision
+
+#external
+pub type JsEffectTargetMember
 
 type JsInstalledSourceResponse
 

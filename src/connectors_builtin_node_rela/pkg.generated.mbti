@@ -3460,6 +3460,8 @@ pub fn client_publication_capacity_fits(FixedArray[Int64]) -> Bool
 
 pub fn client_read_effect_create_checks(String, Bool, Bool, Bool, String, Int32, Int32, () -> @js_async.Promise[JsEffectCreateCheckValue], (JsEffectCreateCheckValue, Int32) -> @js_async.Promise[JsEffectCreateCheckValue], (JsEffectCreateCheckValue, String, Int32) -> @js_async.Promise[JsEffectCreateCheckValue]) -> @js_async.Promise[JsEffectCreateCheckValue]
 
+pub fn client_read_effect_target_members(Int32, (Int32) -> JsEffectTargetMember, (JsEffectTargetMember, Int32) -> @js_async.Promise[JsEffectTargetDecision], (JsEffectTargetMember, JsEffectTargetDecision, Int32) -> @js_async.Promise[Unit]) -> @js_async.Promise[Unit]
+
 pub fn client_recover_effect_response_projection(JsEffectSettlementValue, () -> Bool, () -> Unit, () -> JsEffectSettlementValue) -> JsEffectSettlementValue
 
 pub fn client_request_lookup_label_valid(String) -> Bool
@@ -5491,6 +5493,12 @@ pub type JsEffectSettlementPorts
 
 #external
 pub type JsEffectSettlementValue
+
+#external
+pub type JsEffectTargetDecision
+
+#external
+pub type JsEffectTargetMember
 
 type JsInstalledSourceResponse
 
