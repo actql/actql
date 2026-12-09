@@ -317,3 +317,8 @@ export function verifyInstalledConnectorRegistration<T>(entry: Pick<DeclaredEntr
   }
   return adapter;
 }
+
+export function installedSourceEffectAcquisition(entry: Pick<DeclaredEntry, 'registration' | 'source'>) {
+  const capture = entry.source?.effectCapture;
+  return capture === undefined ? undefined : Object.freeze({key: entry.registration!, capture});
+}

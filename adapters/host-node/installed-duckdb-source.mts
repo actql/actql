@@ -10,6 +10,8 @@ import {AcquisitionOpenError, acquisitionFailure} from '../host-common/acquisiti
 import {contentCid} from './local-account-config.mjs';
 import {duckDBPhysicalTarget} from './duckdb-physical-target.mjs';
 import {validInstallationBinding} from './ordinary-source-binding.mjs';
+import {installedConnectors} from '../connectors-builtin/installations.generated.mjs';
+import {INSTALLED_DUCKDB_SOURCE_VERSION} from './installed-duckdb-profile.mjs';
 import {computePhysicalCapacity} from '../connectors/duckdb/node/physical-capacity.mjs';
 import {loadDuckDBNativeRuntime} from '../connectors/duckdb/node/native-runtime.mjs';
 import {assertInstalledSourceConstruction, retainInstalledSourceConstruction, closeInstalledSourceConstruction, readInstalledSourceAcquisitionContract} from './installed-host-services.mjs';
@@ -388,13 +390,15 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
     managedWholeSourceCapacity({preparedProgram, sourceSelection, installedContracts}: Readonly<{
       preparedProgram: object; sourceSelection: unknown; installedContracts: unknown}>) {
       current();
-      if (installation?.registration !== 'duckdb' || installation?.revision !== 'duckdb/0.1') {
+      const declared = installedConnectors.find(entry => entry.source?.profileVersion === INSTALLED_DUCKDB_SOURCE_VERSION);
+      const registration = installation?.registration;
+      if (registration === undefined || registration !== declared?.registration || installation?.revision !== declared.revision) {
         throw new TypeError('InstalledSourceRegistrationMismatch');
       }
       prepareWholeLimits();
       if (moon.clientProgramSelectedSourceInputRef(sourceSelection) !== profile.sourceRef) throw new TypeError('InstalledSourceProgramMismatch');
       const capacity = checked(moon.clientProgramPrepareDuckDBWholeSourceCapacity(preparedProgram,
-        sourceSelection, installedContracts, installation.registration, wholeLimits!.maxRows, wholeLimits!.maxBytes, wholeLimits!.maxPageNodes, wholeLimits!.maxPageDepth, wholeLimits!.maxPageRows));
+        sourceSelection, installedContracts, registration, wholeLimits!.maxRows, wholeLimits!.maxBytes, wholeLimits!.maxPageNodes, wholeLimits!.maxPageDepth, wholeLimits!.maxPageRows));
       const facts = moon.clientProgramWholeSourceFacts(moon.clientProgramWholeSourceCapacityAcquisition(capacity));
       const declaredCatalogs = catalogs.filter(catalog => catalog.source_views.some(view => view.contract_cid === facts?.[5]));
       if (!Array.isArray(facts) || facts[0] !== profile.sourceRef || declaredCatalogs.length !== 1 ||

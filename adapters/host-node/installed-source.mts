@@ -48,7 +48,7 @@ import {createInstalledSourceInventoryLoader} from './installed-source-inventory
 
 import {installedConnectors} from '../connectors-builtin/installations.generated.mjs';
 import {bindInstalledAcquisitionSelector, installedConnectorForTable,
-  loadInstalledConnectorModule, providerBundleUrl, selectInstalledAcquisition,
+  installedSourceEffectAcquisition, loadInstalledConnectorModule, providerBundleUrl, selectInstalledAcquisition,
   verifyInstalledConnectorRegistration} from './installed-connectors.mjs';
 
 import type {ConfigurationReader} from './source-alias-construction.mjs';
@@ -325,11 +325,8 @@ async function loadInstalledSourceMember(path: string, {root, principalId, moon,
         : bindInstalledSourceConstruction(installationServices as BoundSource[0],
           sourceInitialization, checked, construction), ...runtime}) as InventoryMember;
     verifyInstalledConnectorRegistration(entry, adapter);
-    const effectCapture = entry.source?.effectCapture;
     const source = Object.freeze({...adapter, queryAliases,
-      effectAcquisition: effectCapture === undefined ? undefined : Object.freeze({
-        key: entry.registration!, capture: effectCapture,
-      }),
+      effectAcquisition: installedSourceEffectAcquisition(entry),
     });
     if (publicationRevision !== undefined) {
       let current;

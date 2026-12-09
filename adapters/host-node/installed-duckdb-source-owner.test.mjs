@@ -13,7 +13,8 @@ import {createInstalledHostServices, retireInstalledSourceInitialization,
   closeInstalledSourceConstruction, readInstalledSourceAcquisitionContract} from './installed-host-services.mjs';
 import {loadInstalledSource} from './installed-source.mjs';
 import {duckDBPhysicalTarget} from './duckdb-physical-target.mjs';
-import {checkInstalledDuckDBSourceProfile} from './installed-duckdb-source.mjs';
+import {checkInstalledDuckDBSourceProfile, INSTALLED_DUCKDB_SOURCE_VERSION} from './installed-duckdb-source.mjs';
+import {installedConnectors} from '../connectors-builtin/installations.generated.mjs';
 
 // Actual loader, Source owner and configuration FD. Semantic Resource and
 // Environment admission remain explicit ports; this stops before Account,
@@ -142,9 +143,9 @@ async function nativeConstructor(ports) {
   // Keep the original module URL for its actual contract paths. The selected
   // native-library and semantic/Account ports are explicit, not imported code.
   const body = text.slice(at).replaceAll('import.meta.url', 'moduleURL');
-  return Function(...Object.keys(ports), 'moduleURL',
+  return Function(...Object.keys(ports), 'moduleURL', 'installedConnectors', 'INSTALLED_DUCKDB_SOURCE_VERSION',
     body.replace('export async function', 'async function') + '\nreturn createInstalledDuckDBSource;')
-  (...Object.values(ports), moduleURL);
+  (...Object.values(ports), moduleURL, installedConnectors, INSTALLED_DUCKDB_SOURCE_VERSION);
 }
 
 test('builtin native constructor keeps original Environment contracts and pending gate retirement', async () => {
@@ -309,6 +310,11 @@ test('native capture-only entry forwards the same original Ledger and acquisitio
   const foreign = await construct(profile, moon, {root: '/UNOPENED/original', principalId: 'fixture',
     installation: {registration: 'other', revision: 'other/0.1'}});
   assert.throws(() => foreign.managedWholeSourceCapacity({}), /InstalledSourceRegistrationMismatch/);
+  const original = installedConnectors.find(entry => entry.source?.profileVersion === INSTALLED_DUCKDB_SOURCE_VERSION);
+  assert.ok(original);
+  const stale = await construct(profile, moon, {root: '/UNOPENED/original', principalId: 'fixture',
+    installation: {registration: original.registration, revision: original.registration + '/0.0'}});
+  assert.throws(() => stale.managedWholeSourceCapacity({}), /InstalledSourceRegistrationMismatch/);
   const ledger = {}, preparedProgram = {}, preparedSource = {}, signal = new AbortController().signal;
   const options = {preparedProgram, preparedSource, sourceAccess: profile.sourceAccess, ledger, signal};
   assert.strictEqual(adapter.openCapture(options), completion);
