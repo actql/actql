@@ -716,6 +716,27 @@ pub fn persist_publication_output_native(
       ),
     )
   }
+  if publication is Some(_) {
+    match replay_sealed_relation(store, payload, cancellation, _ => Ok(())) {
+      Ok(_) => ()
+      Err(issue) => {
+        output.cancel()
+        return Err(
+          match store.reclaim_payload(payload.material_generation_cid) {
+            Ok(_) => issue
+            Err(cleanup) =>
+              match issue {
+                SaveCancelled => SaveCancellationCleanup(None, cleanup)
+                SaveCancellationObservation(original) =>
+                  SaveCancellationCleanup(Some(original), cleanup)
+                Store(original) => StoreCleanup(original, cleanup)
+                _ => issue
+              }
+          },
+        )
+      }
+    }
+  }
   let binding = match
     @publication.issue_durable_result_binding(
       context.run_definition,

@@ -263,6 +263,14 @@ pub fn Store::open_payload_reader(
 }
 
 ///|
+pub fn Store::open_sealed_payload_reader(
+  _self : Store,
+  _original : NativePublicationPayloadInfo,
+) -> Result[PayloadReader, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn PayloadReader::next(
   _self : PayloadReader,
   _max_bytes : Int32,

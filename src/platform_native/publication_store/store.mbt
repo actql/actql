@@ -68,6 +68,7 @@ pub(all) enum NativePublicationStoreOpenError {
 }
 
 ///|
+#derive(Eq)
 pub(all) struct NativePublicationPayloadInfo {
   material_generation_cid : String
   publication_attempt_cid : String

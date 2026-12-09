@@ -2875,6 +2875,26 @@ pub fn Store::open_payload_reader(
 }
 
 ///|
+/// Open the original sealed file, with its complete Store record checked in
+/// the same read scope as the physical generation acquisition.
+pub fn Store::open_sealed_payload_reader(
+  self : Store,
+  original : NativePublicationPayloadInfo,
+) -> Result[PayloadReader, NativePublicationStoreIssue] {
+  self.with_read(fn(store_read) {
+    self
+    .inspect_payload_in_scope(store_read, original.material_generation_cid)
+    .bind(actual => {
+      if actual != original {
+        Err(StateCollision)
+      } else {
+        self.open_inspected_payload_reader(actual)
+      }
+    })
+  })
+}
+
+///|
 fn Store::open_payload_reader_in_scope(
   self : Store,
   store_read : @sqlite.NativeStoreRead,
