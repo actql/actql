@@ -502,6 +502,8 @@ pub fn clear_prepared_client_effect_custody_after_cleanup(PreparedClientEffectCo
 
 pub fn client_acquired_infer_prefix_owner(PreparedClientProgram, Int32, Int32) -> @lowering_relation.BoundPrepared?
 
+pub async fn[Original, Cause] client_attach_run(ClientAttachRequest, ClientAttachPorts[Original, Cause]) -> Result[Original, ClientAttachIssue[Cause]]
+
 pub fn[R] client_cancellation_append_accepted_head(ClientCancellationJournalAppend[R]) -> ClientAcceptedCancellationHead?
 
 pub fn[R] client_cancellation_append_original(ClientCancellationJournalAppend[R]) -> R
@@ -3698,6 +3700,8 @@ pub fn return_client_logical_task_boundary(ClientLogicalTaskBoundary) -> Result[
 
 pub fn reuse_client_keyed_lookup_response(ClientKeyedLookupInput, ClientKeyedRequest, Int32) -> Result[Unit, ClientKeyedRequestIssue]
 
+pub fn same_retained_run_explanation_original(String, String?, String, String, String?, String?, String?, String?, String?, String, String?, String, String, String?, String?, String?, String?, String?) -> Bool
+
 pub fn seal_client_requested_effect_stop(ClientRequestedEffectStop, @checkpoint_runtime.CheckpointRequest, String, @checkpoint_runtime.WireLimits) -> Result[@checkpoint_runtime.SealedCheckpoint, ClientRequestedEffectStopIssue]
 
 pub fn seal_client_requested_effect_stop_body(ClientRequestedEffectStop, String, String, @checkpoint_runtime.WireLimits) -> Result[String, ClientRequestedEffectStopIssue]
@@ -3940,6 +3944,33 @@ pub(all) enum ClientAcquisitionIssue {
 pub(all) enum ClientAllowedRunEvidenceIssue {
   Prepared(@run_publication.RunEvidenceValueIssue)
   Authorization(@run_publication.RunEvidenceValueIssue)
+}
+
+pub(all) enum ClientAttachIssue[Cause] {
+  InvalidClientRunAttach
+  ClientRunAttachDenied
+  ClientOperationUnavailable
+  AttachHostFailure(Cause)
+}
+
+pub(all) struct ClientAttachPorts[Original, Cause] {
+  authorized_scope : async () -> Result[ClientAttachScope?, Cause]
+  lookup : () -> Result[Original?, Cause]
+  authorize : async (Original) -> Bool
+  is_current : () -> Bool
+  operation_unavailable : (Original) -> Bool
+}
+
+pub(all) struct ClientAttachRequest {
+  principal_id : String
+  scope : ClientAttachScope
+  run_definition_cid : String
+}
+
+#derive(Eq)
+pub(all) struct ClientAttachScope {
+  namespace_id : String
+  authority_scope_cid : String
 }
 
 #derive(Eq, @debug.Debug)

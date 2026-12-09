@@ -33,14 +33,6 @@ pub fn resource_catalog_metadata(
 }
 
 ///|
-pub fn resource_catalog_column(
-  metadata : ResourceCatalogMetadata,
-  name : String,
-) -> ResourceCatalogColumnCapabilities? {
-  metadata.columns.get(name)
-}
-
-///|
 pub(all) enum ResourceCatalogDescribe {
   Described(ResourceCatalogMetadata)
   DescribeUnavailable
