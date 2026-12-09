@@ -4,26 +4,6 @@
 /* Same original Database and actql_records table. These physical controls do
  * not authenticate a name, grant access, begin/commit a transaction or repair
  * an existing database. The Native Journal owns its HMAC, issued CAS and scope. */
-#define ACTQL_NAME_INSERT_TRIGGER \
-  "CREATE TRIGGER actql_submission_names_insert AFTER INSERT ON actql_records " \
-  "WHEN NEW.namespace='client_submission_names' BEGIN " \
-  "UPDATE actql_records SET revision=revision+1," \
-  "body=CAST(CAST(body AS INTEGER)+1 AS BLOB) " \
-  "WHERE namespace='client_submission_name_custody' AND record_key='retained' " \
-  "AND revision<9223372036854775807 AND CAST(body AS INTEGER)>=0 " \
-  "AND CAST(body AS INTEGER)<1024 " \
-  "AND CAST(CAST(body AS INTEGER) AS TEXT)=CAST(body AS TEXT);" \
-  "SELECT CASE WHEN changes()=1 THEN 1 ELSE RAISE(ABORT,'name retained custody unavailable') END;END"
-#define ACTQL_NAME_DELETE_TRIGGER \
-  "CREATE TRIGGER actql_submission_names_delete AFTER DELETE ON actql_records " \
-  "WHEN OLD.namespace='client_submission_names' BEGIN " \
-  "UPDATE actql_records SET revision=revision+1," \
-  "body=CAST(CAST(body AS INTEGER)-1 AS BLOB) " \
-  "WHERE namespace='client_submission_name_custody' AND record_key='retained' " \
-  "AND revision<9223372036854775807 AND CAST(body AS INTEGER)>0 " \
-  "AND CAST(body AS INTEGER)<=1024 " \
-  "AND CAST(CAST(body AS INTEGER) AS TEXT)=CAST(body AS TEXT);" \
-  "SELECT CASE WHEN changes()=1 THEN 1 ELSE RAISE(ABORT,'name retained custody unavailable') END;END"
 
 static bool actql_name_inventory_database_current(
     actql_native_sqlite_database *database) {
@@ -47,8 +27,14 @@ int32_t actql_native_client_submission_name_schema(
     if (statement != NULL) database->library->finalize(statement);
     return -1;
   }
-  const char *names[] = {"actql_submission_names_delete", "actql_submission_names_insert"};
-  const char *sql[] = {ACTQL_NAME_DELETE_TRIGGER, ACTQL_NAME_INSERT_TRIGGER};
+  const char *names[] = {
+    ACTQL_LOCAL_SQLITE_SUBMISSION_NAME_DELETE_TRIGGER_NAME,
+    ACTQL_LOCAL_SQLITE_SUBMISSION_NAME_INSERT_TRIGGER_NAME,
+  };
+  const char *sql[] = {
+    ACTQL_LOCAL_SQLITE_SUBMISSION_NAME_DELETE_TRIGGER_DDL,
+    ACTQL_LOCAL_SQLITE_SUBMISSION_NAME_INSERT_TRIGGER_DDL,
+  };
   int count = 0;
   bool exact = true;
   while ((code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, database->library->step)(statement)) == SQLITE_ROW) {
@@ -118,8 +104,8 @@ int32_t actql_native_client_submission_name_install(
   if (code == SQLITE_ROW) code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, database->library->step)(statement);
   int finalized = database->library->finalize(statement);
   if (!original || code != SQLITE_DONE || finalized != SQLITE_OK) return 0;
-  return actql_exec(database, ACTQL_NAME_INSERT_TRIGGER) == SQLITE_OK &&
-    actql_exec(database, ACTQL_NAME_DELETE_TRIGGER) == SQLITE_OK &&
+  return actql_exec(database, ACTQL_LOCAL_SQLITE_SUBMISSION_NAME_INSERT_TRIGGER_DDL) == SQLITE_OK &&
+    actql_exec(database, ACTQL_LOCAL_SQLITE_SUBMISSION_NAME_DELETE_TRIGGER_DDL) == SQLITE_OK &&
     actql_native_client_submission_name_schema(database) == 1;
 }
 
@@ -132,12 +118,13 @@ void actql_native_client_test_submission_name_scan_refusal(
 int32_t actql_native_client_test_submission_name_drop_trigger(
     actql_native_sqlite_database *database) {
   return actql_name_inventory_database_current(database) &&
-    actql_exec(database, "DROP TRIGGER actql_submission_names_delete") == SQLITE_OK;
+    actql_exec(database, "DROP TRIGGER " ACTQL_LOCAL_SQLITE_SUBMISSION_NAME_DELETE_TRIGGER_NAME) == SQLITE_OK;
 }
 int32_t actql_native_client_test_submission_name_replace_trigger(
     actql_native_sqlite_database *database) {
   return actql_native_client_test_submission_name_drop_trigger(database) &&
-    actql_exec(database, "CREATE TRIGGER actql_submission_names_delete AFTER DELETE ON actql_records "
+    actql_exec(database, "CREATE TRIGGER " ACTQL_LOCAL_SQLITE_SUBMISSION_NAME_DELETE_TRIGGER_NAME
+      " AFTER DELETE ON actql_records "
       "WHEN OLD.namespace='client_submission_names' BEGIN SELECT 1;END") == SQLITE_OK;
 }
 #endif

@@ -707,13 +707,15 @@ test('Request Model Graph keeps constructor failure or changed Content on the sa
 
 
 function installedModelRequestFixture({serialized = false, refusePlan, refuseScope, acquisitions = 0, multiple = false} = {}) {
-  let constructor;
+  let constructor, sharedConstructor;
   const walk = n => {
     if (!n || typeof n !== 'object') return;
     if (n.type === 'FunctionDeclaration' && n.id.name === 'prepareInstalledRequestModelRun') constructor = n;
+    if (n.type === 'FunctionDeclaration' && n.id.name === 'prepareInstalledModelRun') sharedConstructor = n;
     for (const v of Object.values(n)) {if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') walk(v);}
   };
-  walk(parse(hostSource, {ecmaVersion: 'latest', sourceType: 'module'})); assert(constructor);
+  walk(parse(hostSource, {ecmaVersion: 'latest', sourceType: 'module'}));
+  assert(constructor); assert(sharedConstructor);
   const prepared = {}, request = {}, graph = {}, compilation = {}, definition = {}, scope = {}, queryTime = {}, calls = [];
   const members = multiple ? Object.freeze([{graph: {}, occurrence: {}}, {graph: {}, occurrence: {}}]) : undefined;
   const selected = multiple ? {components: members, graph: Object.freeze(members.map(member => member.graph))}
@@ -755,7 +757,8 @@ function installedModelRequestFixture({serialized = false, refusePlan, refuseSco
       assert.throws(invoke, {code: 'InstalledModelPlanSelectionPending'}); calls.push('compile/Definition');
       if (refusePlan !== undefined) throw refusePlan; return plan;
     }};
-  const construct = Function(...Object.keys(ports), 'return ' + hostSource.slice(constructor.start, constructor.end))(...Object.values(ports));
+  const construct = Function(...Object.keys(ports), hostSource.slice(sharedConstructor.start, sharedConstructor.end) +
+    '\nreturn ' + hostSource.slice(constructor.start, constructor.end))(...Object.values(ports));
   const submission = {preparedProgram: prepared, requestId: 'original-request'};
   invoke = () => construct(submission, request, selected);
   let admission;
