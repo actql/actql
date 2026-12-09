@@ -280,14 +280,14 @@ pub fn source_pushdown(v : PushdownContracts, item : Member) -> SourcePushdown? 
 ///|
 pub(all) enum PushdownOperation {
   Filter
-  OrderBy
+  Projection
 }
 
 ///|
 fn PushdownOperation::declared_name(operation : PushdownOperation) -> String {
   match operation {
     Filter => "filter"
-    OrderBy => "order_by"
+    Projection => "projection"
   }
 }
 
@@ -307,28 +307,20 @@ pub(all) enum PushdownCandidateDecision {
 }
 
 ///|
-/// Shortlist an operation for validation by the acquisition implementation.
-/// The caller supplies the declaration and resolved metadata for the same
-/// source. Inclusion leaves semantic equivalence and execution to that caller.
+/// Decide using the admitted Source and the selected implementation's original
+/// observation. An unobserved column is distinct from an explicit refusal.
 pub fn assess_pushdown_candidate(
   source : SourcePushdown?,
   operation : PushdownOperation,
-  metadata : ResourceCatalogMetadata?,
   columns : ArrayView[String],
+  capability : (String) -> Bool?,
 ) -> PushdownCandidateDecision {
   guard source is Some(source) &&
     source.contract.operations.contains(operation.declared_name()) else {
     return KeepResidual(OperationUndeclared)
   }
   for column in columns {
-    let observed = metadata.bind(value => resource_catalog_column(value, column))
-    let supported = observed.bind(value => {
-      match operation {
-        Filter => value.filterable
-        OrderBy => value.sortable
-      }
-    })
-    match supported {
+    match capability(column) {
       Some(true) => ()
       Some(false) => return KeepResidual(ColumnCapabilityUnsupported(column))
       None => return KeepResidual(ColumnCapabilityUnknown(column))

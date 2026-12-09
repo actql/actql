@@ -930,6 +930,8 @@ pub fn program_identity_producer_count(ProgramSourceIdentity, Int32) -> Int32?
 
 pub fn program_identity_producer_is_local(ProgramSourceIdentity, Int32, Int32) -> Bool?
 
+pub fn program_identity_source_pushdown(ProgramSourceIdentity, @check_environment.SourceViewRequestContract) -> @check_environment.SourcePushdown?
+
 pub fn program_identity_sources(ProgramSourceIdentity) -> ProgramSourceChecks
 
 pub fn program_identity_stage_at(ProgramSourceIdentity, Int32) -> StageSourceIdentity?

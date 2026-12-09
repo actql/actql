@@ -2,7 +2,6 @@
 pub(all) enum LocalResultPublicationIssue {
   ForeignCompute
   AuthorizationMismatch
-  Source(LocalSourcePublicationIssue)
   MissingFacts
   ForeignPublication
   Manifest(@publication.ResultManifestIssuanceIssue)
@@ -15,10 +14,9 @@ pub(all) enum LocalResultPublicationIssue {
 }
 
 ///|
-/// Original captured-Source or source-free invocation. Both retain the same
-/// configured Compute Host and use the existing publication/Receipt Owners.
+/// Original source-free or Whole Source Model invocation. Each retains the same
+/// configured Compute Host and uses the existing publication/Receipt Owners.
 pub enum LocalInvocationOrigin {
-  Captured(LocalSourcePublication)
   SourceFree(LocalComputeStart)
   SourceFreeModel(LocalComputeStart, @infer.InvocationBinding)
   WholeSourceModel(
@@ -47,71 +45,6 @@ fn local_publication_current(
   account.account_id() == host.plan.account_id &&
   @authorization.evaluate_account(account, host.plan.tuple)
   is @authorization.Allow(_)
-}
-
-///|
-pub fn issue_local_source_invocation(
-  host : LocalComputeHost,
-  source : LocalSourcePublication,
-  account : @authorization.AdmittedAccountConfiguration,
-  capture_started_at : String,
-  capture_completed_at : String,
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[LocalRunInvocation, LocalResultPublicationIssue] {
-  if !physical_equal(host, source.host) {
-    return Err(ForeignCompute)
-  }
-  if !local_publication_current(host, account) {
-    return Err(AuthorizationMismatch)
-  }
-  match authorize_local_native_source(source.configuration, account) {
-    Err(issue) => return Err(Source(Authorization(issue)))
-    Ok(_) => ()
-  }
-  if !@acquisition_host.native_host_source_capture_identity_matches(
-      source.capture,
-      source.identity,
-    ) {
-    return Err(Source(Source(@query.Unavailable)))
-  }
-  guard @planning.query_requirement_source_evidence_facts(
-      source.configuration.requirement,
-    )
-    is Some(facts) else {
-    return Err(MissingFacts)
-  }
-  let values = @planning.query_source_evidence_fact_values(facts)
-  let plan = host.plan
-  let (observation, invocation) = match
-    @host.issue_client_task_invocation(
-      plan.prepared,
-      plan.compilation,
-      plan.admission,
-      plan.definition,
-      @publication.run_evidence_value_json(source.evidence),
-      @publication.run_evidence_value_json(source.logical),
-      values[0],
-      values[1],
-      @host.client_request_authority_scope_cid(plan.request),
-      values[3],
-      capture_started_at,
-      capture_completed_at,
-      max_wire_bytes,
-      max_nodes,
-      max_depth,
-    ) {
-    Ok(issued) => issued
-    Err(issue) => return Err(Invocation(issue))
-  }
-  Ok({
-    host,
-    origin: Captured(source),
-    observation,
-    invocation,
-    data_policy_cid: values[3],
-  })
 }
 
 ///|
@@ -192,15 +125,6 @@ pub fn issue_local_result_publication(
       retention,
     },
   )
-}
-
-///|
-priv struct LocalResultPublicationMaterial {
-  definition : @publication.PublicationContract
-  artifact : @publication.PublicationContract
-  derivation : @publication.PublicationContract
-  ordering : @publication.PublicationContract
-  retention : @publication.PublicationContract
 }
 
 ///|
