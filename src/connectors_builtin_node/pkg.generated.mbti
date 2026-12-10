@@ -6256,6 +6256,8 @@ pub fn client_request_scope_cid(@run_publication_host.ClientRequestIdentity) -> 
 
 pub fn client_require_effect_batch_response(JsEffectSendValue) -> JsEffectSendValue
 
+pub fn client_require_node_published_result(@run_publication_host.ClientLocalNodeValuesInstalledPolicy) -> @run_publication_host.ClientLocalNodeValuesInstalledPolicy
+
 pub fn client_resolve_node_checkpoint(@journal.Journal, String, String, String, UInt64, UInt64, @checkpoint_runtime.ResumeBinding, ClientNodeEffectAnswerInput, ClientNodeEffectResolutionServices, ClientNodeModelEvidenceStorage?) -> ClientNodeEffectAnswer
 
 pub fn client_restart_acknowledged(NodeValuesSubmitData, Bool) -> Bool

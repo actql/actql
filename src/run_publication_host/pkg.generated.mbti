@@ -6737,6 +6737,7 @@ pub fn ClientLocalNodeValuesFirstWrite::publication_original(Self) -> ClientLoca
 type ClientLocalNodeValuesInstalledPolicy
 pub fn ClientLocalNodeValuesInstalledPolicy::account_file(Self) -> String?
 pub fn ClientLocalNodeValuesInstalledPolicy::matches_configured_run_scope(Self, String) -> Bool
+pub fn ClientLocalNodeValuesInstalledPolicy::require_published_result(Self) -> Self
 pub fn ClientLocalNodeValuesInstalledPolicy::saved_policy(Self) -> (ClientLocalRunPolicyProfile, String, String)
 pub fn[Cause] ClientLocalNodeValuesInstalledPolicy::unpublished_result_read_issue(Self) -> ClientSavedResultReadIssue[Cause]
 

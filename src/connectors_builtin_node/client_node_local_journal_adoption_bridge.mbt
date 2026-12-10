@@ -433,6 +433,14 @@ pub fn client_authorize_node_local_submission(
 }
 
 ///|
+#export_name("clientRequireNodePublishedResult")
+pub fn client_require_node_published_result(
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+) -> @publication_host.ClientLocalNodeValuesInstalledPolicy {
+  policy.require_published_result()
+}
+
+///|
 /// Delegate is a durable refusal at preparation, never permission to start.
 #export_name("clientProjectNodeLocalModelPreparation")
 pub fn client_project_node_local_model_preparation(

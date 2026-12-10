@@ -7,6 +7,7 @@ struct ClientLocalNodeValuesInstalledPolicy {
   adoption_cid : String
   authority_scope_cid : String
   account : ClientLocalNodePolicyAccount
+  published_result_required : Bool
 }
 
 ///|
@@ -166,6 +167,7 @@ pub fn select_client_local_node_values_installed_policy(
         adoption_cid,
         authority_scope_cid,
         account,
+        published_result_required: false,
       },
       profile.result_policy_cid,
     ),
@@ -194,11 +196,19 @@ pub fn ClientLocalNodeValuesInstalledPolicy::matches_configured_run_scope(
 }
 
 ///|
+pub fn ClientLocalNodeValuesInstalledPolicy::require_published_result(
+  self : Self,
+) -> Self {
+  { ..self, published_result_required: true, }
+}
+
+///|
 pub fn[Cause] ClientLocalNodeValuesInstalledPolicy::unpublished_result_read_issue(
   self : ClientLocalNodeValuesInstalledPolicy,
 ) -> ClientSavedResultReadIssue[Cause] {
   match self.profile.bootstrap {
     ConfiguredHttpsHost => SavedResultAccessDenied
+    ConfiguredHost if self.published_result_required => SavedResultAccessDenied
     StandardLocal | ConfiguredHost => SavedResultUnavailable
   }
 }
