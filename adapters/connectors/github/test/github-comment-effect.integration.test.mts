@@ -33,7 +33,7 @@ import {commentSends} from './github-graphql.fixture.mjs';
 import {INSTALLED_GITHUB_SITE_VERSION} from
   '../host/installed-github-source.mjs';
 const observer = new URL('../../../host-node/fixtures/sqlite-open-record.fixture.mjs', import.meta.url);
-const {observeCombinedRunJournal, registerSqliteOpenRecorder} = await import(observer.href);
+const {observeCombinedRunJournal, registerSqliteOpenRecorder, sqliteOpens} = await import(observer.href);
 const sqliteRecorder = registerSqliteOpenRecorder();
 after(() => sqliteRecorder.deregister());
 const {openInstalledRemoteHttpHost, publishInstalledEffect} = await import('../../../host-node/embedded-local.mjs');
@@ -177,11 +177,12 @@ async function installation(t: TestContext, {faults = [], commit, existingCombin
   const hostRoot = join(root, 'state');
   let modelCalls = 0;
   const model = existingCombined ? await savedModelHost(() => modelCalls++) : undefined;
-  const openHost = async (enableEffect = true) => {
+  const openHost = async (enableEffect = true, selectAuthorization?: (accountConfiguration: string) =>
+      Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization']) => {
     const host = await openInstalledRemoteHttpHost({directory: hostRoot,
       authenticate: header => tokens.get(header?.replace(/^Bearer /u, '') as string),
       ...(enableEffect ? {effectProfilePath, resolveEffectSecret: secret} : {}),
-      ...model, authorization: checkpointAuthorization(configuration)});
+      ...model, authorization: (selectAuthorization ?? checkpointAuthorization)(configuration)});
     const server = createServer({key: tlsKey, cert: tlsCertificate},
       host.handler);
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -415,6 +416,25 @@ test('an existing combined Host publishes and observes a GitHub Effect with zero
   [{subjectId: 'I_7', body: 'hello from actql'}]);
   t.diagnostic(`SQLite open/create attempts: publisher and Hosts ${JSON.stringify(setup.observeJournal!())}, cold Host ${JSON.stringify(saved.journal)}`);
 });
+
+for (const existingCombined of [false, true]) {
+  const rootKind = existingCombined ? 'a retained combined root' : 'a new Effect root';
+  test(`${rootKind} rejects incomplete checkpoint options before opening the combined journal`, async t => {
+    const setup = await installation(t, {existingCombined});
+    const before = sqliteOpens.length;
+    await assert.rejects(setup.openHost(true, accountConfiguration => ({
+      accountConfiguration, reviewReaders: ['reviewer-principal'], leaseMs: 10_000, resumeAfterAnswer: false,
+    })), (failure: unknown) => {
+      const issue = failure as {code?: string; primaryFailure?: {code?: string}};
+      assert.equal(issue.code, 'InstalledHostInitializationFailed');
+      assert.equal(issue.primaryFailure?.code, 'InvalidCheckpointReviewers');
+      return true;
+    });
+    assert.deepEqual(sqliteOpens.slice(before).filter((path: string) => basename(path) === 'client.sqlite3'), []);
+    assert.deepEqual(commentSends(setup.api), []);
+    t.diagnostic('InvalidCheckpointReviewers; combined SQLite opens=0; GitHub sends=0');
+  });
+}
 
 for (const fullDatabaseId of ['7362838366', '9007199254740993']) {
   test(`an approved comment with ID ${fullDatabaseId} is sent once and survives a process restart`,

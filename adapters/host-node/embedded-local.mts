@@ -1056,7 +1056,7 @@ import {createLocalRetainedStore} from '../store-local/files.mjs';
 import {installLocalRetainedStore, installLocalSnapshotStore} from
   '../local-node/retained-store.mjs';
 import {INSTALLED_EFFECT_CHECKPOINT_LIMITS} from '../host-common/installed-checkpoint-codec-limits.mjs';
-import {checkpointSigner, installHostRunAcceptance, openInstalledEffectCheckpointAuthorization,
+import {checkpointSigner, hasInstalledCheckpointOptions, installHostRunAcceptance, openInstalledEffectCheckpointAuthorization,
   selectInstalledCheckpointRoute, installedCheckpointLimits, withCombinedCheckpointDecision} from './client-checkpoints.mjs';
 import {checkpointRoles, trustedReviewers} from './client-checkpoint-admission-inputs.mjs';
 import {createLocalCheckpointAnswer, createLocalSigningOriginalReader} from './local-checkpoint-answer.mjs';
@@ -4530,10 +4530,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     };
   }
   if (useCanonicalResult) {
-    const checkpointSigning = authorization == null ||
-        authorization.hostKey === undefined && authorization.reviewers === undefined ? undefined : {
+    const checkpointSigning = authorization != null &&
+        (authorization.hostKey !== undefined || authorization.reviewers !== undefined ||
+          retainedEffectRoot && checkpointRoute === 'combined' && hasInstalledCheckpointOptions(authorization)) ? {
         trusted: trustedReviewers(authorization.reviewers), attest: checkpointSigner(authorization.hostKey),
-      };
+      } : undefined;
     const checkpointLimits = checkpointSigning === undefined ? undefined : installedCheckpointLimits(authorization!);
     const installation = projectCanonicalHost ??= await openCanonicalHost(sourceProfile?.realizationKey ?? REALIZATION_KEY);
     const {principal, journal: canonicalJournal} = installation;
