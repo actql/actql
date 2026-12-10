@@ -16,6 +16,9 @@ import {bindLocalSqliteStore, localSqliteReadStampSql} from './local-sqlite-stor
 import {bindCombinedKeyedRawPublication} from './combined-keyed-raw-publication.mjs';
 import {preparePrivatePublicationHolding} from '../host-common/private-publication-holding.mjs';
 import {bindCombinedKeyedSourceJournal} from '../host-node/combined-keyed-source-journal.mjs';
+import {bindCombinedMockSeedStore} from '../host-node/combined-mock-seed-store.mjs';
+import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
+import {acquireInstalledMockSeed} from '../local-node/installed-mock-seed-read.mjs';
 import type {NodeKeyedRunJournalWrite} from '../host-common/runtime-core.mjs';
 
 type Rows = ReturnType<typeof bindLocalSqliteRecordRows>;
@@ -42,6 +45,114 @@ function fixture(t: TestContext) {
   };
   return {path, database, sameFile};
 }
+
+function mockSeedStorePort(selected: ReturnType<typeof bindLocalSqliteStore>) {
+  return {read: selected.read,
+    write<Result extends SynchronousRuntimeData>(body: (rows: Rows) => Result) {
+      return {result: selected.write(body)};
+    },
+    recoverConfirmedWrite: () => false,
+  };
+}
+
+test('Mock seed revisions survive reopen and are isolated by installation, connection and resource', t => {
+  const {database, path} = fixture(t);
+  const store = bindLocalSqliteStore(database, () => undefined, {role: 'combined', kind: 'fresh',
+    profile, seed: seedUsage});
+  const bind = (selected: typeof store, scope: {installationCid: string; connection: string; resource: string}) =>
+    bindCombinedMockSeedStore(mockSeedStorePort(selected), scope, 72);
+  const scope = {installationCid: 'sha256:' + '1'.repeat(64), connection: 'crm', resource: 'Account'};
+  const seed = (digit: string) => Uint8Array.from(Buffer.from('sha256:' + digit.repeat(64) + '0'));
+  const first = bind(store, scope);
+  const absent = first.observe();
+  assert.equal(absent.body, null);
+  assert.equal(first.observe().replace(seed('a')), true);
+  assert.equal(absent.replace(seed('b')), false);
+  const stale = first.observe();
+  const observed = first.observe();
+  assert.throws(() => observed.replace(Uint8Array.of(3)), /InvalidMockSeedRevision/u);
+  observed.body!.fill(0);
+  assert.equal(observed.replace(seed('b')), true, 'The copied view cannot change the original comparison');
+  assert.equal(stale.replace(seed('a')), false);
+  database.close();
+
+  using reopened = new DatabaseSync(path);
+  const cold = bindLocalSqliteStore(reopened, () => undefined, {role: 'combined', kind: 'existing', profile});
+  assert.deepEqual(bind(cold, scope).observe().body, seed('b'));
+  for (const foreign of [{...scope, installationCid: 'sha256:' + '2'.repeat(64)},
+    {...scope, connection: 'second-crm'}, {...scope, resource: 'Opportunity'}]) {
+    assert.equal(bind(cold, foreign).observe().body, null);
+  }
+  const exact = bind(cold, {...scope, connection: '\u00E9'});
+  assert.equal(exact.observe().replace(seed('c')), true);
+  assert.equal(bind(cold, {...scope, connection: 'e\u0301'}).observe().body, null);
+});
+
+test('Node Mock Read projects the selected seed and keeps the prior revision on refusal', async t => {
+  type MockRuntime = Parameters<typeof acquireInstalledMockSeed>[0]['runtime'] & {
+    clientProgramMockSeedRevisionBytes(): number;
+    clientProgramRowSourceTypedJsonPageRowCount(page: unknown): number;
+  };
+  const runtime = (await import('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js')) as unknown as MockRuntime;
+  const {database} = fixture(t);
+  const store = bindLocalSqliteStore(database, () => undefined, {role: 'combined', kind: 'fresh',
+    profile, seed: seedUsage});
+  const seedStore = bindCombinedMockSeedStore(mockSeedStorePort(store),
+    {installationCid: 'sha256:' + '1'.repeat(64), connection: 'crm', resource: 'Account'},
+    runtime.clientProgramMockSeedRevisionBytes());
+  const snapshot = Buffer.from('{"other":{"Account":[{},{}]},"crm":{"Account":[{"Id":"1"}]}}');
+  const changed = Buffer.concat([snapshot, Buffer.from('\n')]);
+  const limits = {maxBytes: 512, maxNodes: 64, maxDepth: 8, maxRows: 2};
+  const read = (bytes: Uint8Array, admit = (page: unknown) => runtime.clientProgramRowSourceTypedJsonPageRowCount(page)) =>
+    acquireInstalledMockSeed({runtime, store: seedStore, snapshot: bytes, limits}, admit);
+  let writes = 0;
+  store.bindUnstampedWrite(() => {writes++;});
+  assert.equal(read(snapshot), 1);
+  assert.equal(read(snapshot), 1);
+  assert.equal(writes, 1, 'An unchanged seed uses its existing record');
+  const refused = new Error('row admission refused');
+  assert.throws(() => read(changed, () => {throw refused;}), error => error === refused);
+  assert.equal(writes, 1, 'A rejected typed page cannot import a revision');
+  assert.equal(read(changed), 1);
+  assert.equal(writes, 2);
+  const original = seedStore.observe();
+  const written = Uint8Array.from(original.body!);
+  written[written.length - 1] = 49;
+  assert.equal(original.replace(written), true);
+  assert.throws(() => read(snapshot), {code: 'MockSeedResetRequired'});
+  assert.throws(() => acquireInstalledMockSeed({runtime, store: seedStore, snapshot: changed,
+    limits: {...limits, maxBytes: changed.length - 1}}, () => assert.fail('Oversized seed reached row admission')),
+  {cause: 'InvalidMockSeedRows'});
+  assert.equal(writes, 3);
+});
+
+test('Mock seed revision confirms only an exact original record after a commit reply is lost', t => {
+  const {database} = fixture(t);
+  const store = bindLocalSqliteStore(database, () => undefined, {role: 'combined', kind: 'fresh',
+    profile, seed: seedUsage});
+  const lost = new Error('MockSeedCommitReplyLost');
+  const confirmed: boolean[] = [];
+  const seed = Uint8Array.from(Buffer.from('sha256:' + 'a'.repeat(64) + '0'));
+  const scope = {installationCid: 'sha256:' + '1'.repeat(64), connection: 'crm', resource: 'Account'};
+  let commit = true;
+  const selected = bindCombinedMockSeedStore({
+    read: store.read,
+    write<Result extends SynchronousRuntimeData>(body: (rows: Rows) => Result): {result: Result} {
+      if (commit) store.write(body);
+      throw lost;
+    },
+    recoverConfirmedWrite(primary, check) {
+      assert.equal(primary, lost);
+      const result = store.read(check);
+      confirmed.push(result);
+      return result;
+    },
+  }, scope, seed.byteLength);
+  assert.equal(selected.observe().replace(seed), true);
+  commit = false;
+  assert.throws(() => selected.observe().replace(seed), error => error === lost);
+  assert.deepEqual(confirmed, [true, false]);
+});
 
 test('both unstamped write forms invalidate the marked Store on its original connection', t => {
   const {database} = fixture(t);

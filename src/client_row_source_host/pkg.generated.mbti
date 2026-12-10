@@ -27,6 +27,8 @@ import {
 }
 
 // Values
+pub const MOCK_SEED_REVISION_BYTES : Int32 = 72
+
 pub fn abort_row_run(RowRun) -> Unit
 
 pub fn accept_charged_relation_document(RowRun, RowPageCharge, RowAcquisition, RelationTargetDocument, Int32) -> Result[Int32, RowHostIssue]
@@ -167,6 +169,8 @@ pub fn declared_file_read_profile_construction_inventory(RowDeclaration, RowDecl
 
 pub fn declared_row_view(String, String, String, Array[String], String, String) -> RowDeclaredView
 
+pub fn decode_mock_seed_revision(Bytes) -> MockSeedRevision?
+
 pub fn discard_relation_document_original(RelationDocument) -> Bool
 
 pub fn discard_relation_target_document_original(RelationTargetDocument) -> Bool
@@ -176,6 +180,8 @@ pub fn discard_relation_target_row_original(RelationTargetRow) -> Bool
 pub fn emit_relation_target_key(RelationTargetKey, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
 pub fn encode_local_csv_page(Bytes, Array[String], Array[Bool], Array[String], Int32, Int32, Int32, Int32) -> Result[String, LocalCsvPageIssue]
+
+pub fn encode_mock_seed_revision(MockSeedRevision) -> Bytes?
 
 pub fn ensure_row_run_response_transfer_capacity(RowRunResponseBorrow, Int64) -> Result[Unit, RowHostIssue]
 
