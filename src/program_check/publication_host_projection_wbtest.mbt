@@ -29,7 +29,7 @@ test "compiler typed Host projection preserves original bytes and every logical 
   }
   let (_, _, _, _, units) = local_construction_fixture(construction)
   let host = @host.create(
-    @context.publication_row_limit_host(units[0].publication_rows[0]),
+    @context.publication_row_limit_host(units[0].publication_rows[0]).unwrap(),
     { max_bytes: 10000, max_nodes: 1000, max_depth: 100, },
   ).unwrap()
   let original = IdentityBudget::{

@@ -1744,7 +1744,7 @@ test "external consumer reads formal Program decisions without private construct
     let publication = @program_check.unit_publication_at(program, stage, 0).unwrap()
     let selected = @program_check.publication_selection(publication)
     assert_eq(
-      @context.publication_row_limit_maximum(selected),
+      @context.publication_row_limit_maximum(selected).unwrap(),
       if stage == 0 {
         1000L
       } else {

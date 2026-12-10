@@ -53,7 +53,7 @@ test "lookup component admission does not silently interpret fact extensions" {
         assert_eq(dependency.role, GoverningGrammar)
         assert_eq(
           dependency.cid,
-          "sha256:5be3f143890cfe9cc4f2b387ce09da5113e05518334886c06df7b3d406fe0076",
+          "sha256:4fb7888bc7458ace889c607798a2296b9e63e5ed4e5f647bb3cef06ca9bda7d5",
         )
         for index in [-2147483648, -1, 1, 2147483647] {
           assert_true(

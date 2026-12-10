@@ -225,14 +225,23 @@ test "Native saved review admits exactly one version-bound original Capture" {
 
 ///|
 test "Native Mock review reference keeps the measured wire and saved reader shape" {
-  // Nominal Request and contract originals serve as codec DATA here. The
-  // saved reader still admits the Effect semantics under its separate owner.
-  let (request, prepared, _, first) = journal_test_run(
-    "mock-review-wire-request", "mock-review-wire-first",
-  )
-  let (_, _, _, second) = journal_test_prepared_run(
-    prepared, "mock-review-wire-second-request", "mock-review-wire-second",
-  )
+  // Keep the original codec inputs fixed across changes to the compiler.
+  let request = @host.admit_source_free_client_request_identity_record(
+    "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "mock-review-wire-request",
+    "sha256:df7cd69afb575ed9b04e2fdeae1488114efb9cd1a39a77545c47415c5b247103", "sha256:c183484727a250f184812053fce437f9b9c90ca889a7a7505a9f9791d84a7b52",
+    "sha256:6ae68bff5e3ede5f6636cec5d87431d3a84b2c2b11af0698dd555a27e4c59d1f", "sha256:20ccdae11d8a223309f26fc7da8c86fc404b51872eb3b32f766bbc2f7e523857",
+    "sha256:0fb59608a9bec7204203dc2d027ea8c01b1fb4d73c5d13582fa9481552bc2071",
+  ).unwrap()
+  let first_wire =
+    #|{"authorization_context_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","compiled_plan_cid":"sha256:a564d4d1724c859ad6bd04afe377d34f89fdc615804c237773baeb2f7cbe847b","created_at":"2026-10-10T00:00:00.000Z","input_artifact_set_cid":"sha256:ca6f3f743acfb4611a89a9e85d33ba472bc0aad7acb37ac3821aedc1229d58df","invocation_template_cid":"sha256:d3e68e5ad2727704dc1f922ca8378a6d9b429fbfa76d5340e54f96723eef8681","run_definition_cid":"sha256:3816711473682c1d5af7d1b4321e81143190388fef5ba165b32ece7b6312911e","run_id":"mock-review-wire-first","scope_id":"local-test","valid_until":"2099-01-01T00:00:00.000Z","version":"actql-run-definition/0.1"}
+  let first = @publication.admit_publication_contract(
+    "run_definition", first_wire, 100000, 10000, 100,
+  ).unwrap()
+  let second_wire =
+    #|{"authorization_context_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","compiled_plan_cid":"sha256:a564d4d1724c859ad6bd04afe377d34f89fdc615804c237773baeb2f7cbe847b","created_at":"2026-10-10T00:00:00.000Z","input_artifact_set_cid":"sha256:ca6f3f743acfb4611a89a9e85d33ba472bc0aad7acb37ac3821aedc1229d58df","invocation_template_cid":"sha256:d3e68e5ad2727704dc1f922ca8378a6d9b429fbfa76d5340e54f96723eef8681","run_definition_cid":"sha256:d844a08ad9c3d90863a49740f6febce51db0e2cc39feb9989744fe0b3394911f","run_id":"mock-review-wire-second","scope_id":"local-test","valid_until":"2099-01-01T00:00:00.000Z","version":"actql-run-definition/0.1"}
+  let second = @publication.admit_publication_contract(
+    "run_definition", second_wire, 100000, 10000, 100,
+  ).unwrap()
   let review = "Preview \"雪\" \\\n"
   let authoring = "sha256:" + "c".repeat(64)
   let emit = writer => {

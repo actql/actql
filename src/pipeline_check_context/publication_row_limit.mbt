@@ -15,8 +15,8 @@ pub(all) enum PublicationRowLimitIssue {
 struct PublicationRowLimit {
   owner : ProgramPublicationClosure
   result : Int32
-  host : @policy.Ceiling
-  maximum : Int64
+  host : @policy.Ceiling?
+  maximum : Int64?
   first : Int32
   count : Int32
   work : Int32
@@ -39,17 +39,15 @@ pub fn select_publication_row_limit(
     return Err(InvalidResult)
   }
   let (first, count) = owner.row_ranges[result]
-  if max_work <= owner.work ||
-    count > max_work - owner.work - 1 ||
-    max_candidates == 0 ||
-    count > max_candidates - 1 {
-    return Err(BudgetExceeded)
-  }
   let policy = @capacity.application_closure_policy(
     publication.context.capacity,
   )
-  guard @policy.ceiling(policy, "max_artifact_rows") is Some(host) else {
-    return Err(MissingHostCeiling)
+  let host = @policy.ceiling(policy, "max_artifact_rows")
+  let host_count = if host is Some(_) { 1 } else { 0 }
+  if max_work <= owner.work ||
+    count > max_work - owner.work - 1 ||
+    count > max_candidates - host_count {
+    return Err(BudgetExceeded)
   }
   let maximum = publication_row_candidate_minimum(host, count, index => {
     owner.rows[first + index].membership
@@ -69,14 +67,17 @@ pub fn select_publication_row_limit(
 // Both prebinding and bound publication select the same scope-correct numeric
 // minimum. Indexed access retains all candidates without copying their arrays.
 fn publication_row_candidate_minimum(
-  host : @policy.Ceiling,
+  host : @policy.Ceiling?,
   count : Int32,
   candidate_at : (Int32) -> @capacity.TargetMembership,
-) -> Int64 {
-  let mut maximum = @policy.ceiling_value(host)
+) -> Int64? {
+  let mut maximum = host.map(@policy.ceiling_value)
   for index in 0..<count {
     let rows = @capacity.target_membership_rows(candidate_at(index))
-    maximum = Int64::min(maximum, @step_bounds.target_rows_value(rows))
+    let candidate = @step_bounds.target_rows_value(rows)
+    maximum = Some(
+      maximum.map(value => Int64::min(value, candidate)).unwrap_or(candidate),
+    )
   }
   maximum
 }
@@ -96,12 +97,12 @@ pub fn publication_row_limit_result(
 }
 
 ///|
-pub fn publication_row_limit_host(v : PublicationRowLimit) -> @policy.Ceiling {
+pub fn publication_row_limit_host(v : PublicationRowLimit) -> @policy.Ceiling? {
   v.host
 }
 
 ///|
-pub fn publication_row_limit_maximum(v : PublicationRowLimit) -> Int64 {
+pub fn publication_row_limit_maximum(v : PublicationRowLimit) -> Int64? {
   v.maximum
 }
 

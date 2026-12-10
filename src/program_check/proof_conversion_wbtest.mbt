@@ -283,7 +283,10 @@ test "proof conversion session is consumed by publication construction across ro
   for i in 0..<first.proofs.length() {
     assert_true(physical_equal(first.proofs[i], second.proofs[i]))
   }
-  assert_eq(@wire.limit_cid(first.rows), @wire.limit_cid(second.rows))
+  assert_eq(
+    @wire.limit_cid(first.rows.unwrap()),
+    @wire.limit_cid(second.rows.unwrap()),
+  )
 }
 
 ///|

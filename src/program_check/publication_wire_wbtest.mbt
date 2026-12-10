@@ -23,7 +23,7 @@ fn emit_prepared_publication_row_body(
       }
       previous = cid
       match witness {
-        None => @host.emit(body._host, writer)
+        None => @host.emit(body._host.unwrap(), writer)
         Some(value) => @wire.emit(value, writer)
       }
     }
@@ -75,7 +75,7 @@ test "publication row preimage has an independent Host-only vector" {
     publication_result_subject(unit.definition_cid, "a~/b"),
     "unit:" + unit.definition_cid + "#/results/a~0~1b/rows",
   )
-  let ceiling = @context.publication_row_limit_host(unit.publication_rows[0])
+  let ceiling = @context.publication_row_limit_host(unit.publication_rows[0]).unwrap()
   let host = @host.create(ceiling, {
     max_bytes: 10000,
     max_nodes: 100,
@@ -97,7 +97,10 @@ test "publication row preimage has an independent Host-only vector" {
     depth: 100,
   }
   let artifact = prepare_publication_row_artifact(
-    unit, 0, host, artifact_budget,
+    unit,
+    0,
+    Some(host),
+    artifact_budget,
   )
   assert_eq(@wire.limit_cid(artifact), expected_cid)
   let spent = 1000000 - artifact_budget.work
@@ -107,7 +110,7 @@ test "publication row preimage has an independent Host-only vector" {
     nodes: 10000,
     depth: 100,
   }
-  try prepare_publication_row_artifact(unit, 0, host, short) catch {
+  try prepare_publication_row_artifact(unit, 0, Some(host), short) catch {
     UnitBuildFailure::BudgetExceeded => ()
     e => raise e
   } noraise {
@@ -182,7 +185,7 @@ test "publication row preimage has an independent Host-only vector" {
   }
   let (_, _, _, _, other) = local_construction_fixture(other_budget)
   let other_host = @host.create(
-    @context.publication_row_limit_host(other[0].publication_rows[0]),
+    @context.publication_row_limit_host(other[0].publication_rows[0]).unwrap(),
     { max_bytes: 10000, max_nodes: 100, max_depth: 10, },
   ).unwrap()
   for (candidate, accept) in [(foreign, true), (other_host, false)] {
@@ -206,12 +209,16 @@ test "publication arithmetic context comes from retained application membership"
   }
   let (_, _, _, _, units) = remote_construction_fixture(budget)
   let selected = units[0].publication_rows[0]
-  let host = @host.create(@context.publication_row_limit_host(selected), {
-    max_bytes: 10000,
-    max_nodes: 1000,
-    max_depth: 100,
-  }).unwrap()
-  let artifact = prepare_publication_row_artifact(units[0], 0, host, budget)
+  let host = @host.create(
+    @context.publication_row_limit_host(selected).unwrap(),
+    { max_bytes: 10000, max_nodes: 1000, max_depth: 100, },
+  ).unwrap()
+  let artifact = prepare_publication_row_artifact(
+    units[0],
+    0,
+    Some(host),
+    budget,
+  )
   assert_eq(
     @wire.limit_subject(artifact),
     publication_result_subject(units[0].definition_cid, "out"),
@@ -219,7 +226,7 @@ test "publication arithmetic context comes from retained application membership"
   assert_true(@context.publication_row_limit_program_count(selected) > 0)
   let execution = units[0].publications[0]
   let wire_writer = @encode.writer(100000, 10000, 100)
-  @wire.emit_limit(execution.rows, wire_writer)
+  @wire.emit_limit(execution.rows.unwrap(), wire_writer)
   let wire_text = @encode.finish(wire_writer)
   assert_false(wire_text.contains("checked-step:"))
   assert_true(
@@ -295,6 +302,12 @@ fn emit_publication_row_body(
   cid~ : String? = None,
   proofs~ : Array[ReidentifiedStep]? = None,
 ) -> Unit raise UnitBuildFailure {
-  let body = prepare_publication_row_body(unit, index, host, budget, proofs~)
+  let body = prepare_publication_row_body(
+    unit,
+    index,
+    Some(host),
+    budget,
+    proofs~,
+  )
   emit_prepared_publication_row_body(body, writer, budget, cid~)
 }

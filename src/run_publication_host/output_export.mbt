@@ -120,11 +120,14 @@ pub fn borrow_captured_effect_result_publication_export(
     Ok(value) => value
     Err(issue) => return Err(Output(issue))
   }
-  let ceiling = captured_result_publication_row_ceiling(
-    @strategy.captured_dag_graph(run),
-    result,
-    occurrence,
-  )
+  guard captured_result_publication_row_ceiling(
+      @strategy.captured_dag_graph(run),
+      result,
+      occurrence,
+    )
+    is Ok(ceiling) else {
+    return Err(Output(Admission(CaptureLimit)))
+  }
   let (_, payload_bytes, payload_nodes, payload_depth, fields) = @execution.completed_relation_export_scalar_geometry(
     receipt,
   )
@@ -132,7 +135,7 @@ pub fn borrow_captured_effect_result_publication_export(
     @execution.completed_relation_export_content(receipt),
   )
   if rows > limits.max_rows ||
-    rows.to_int64() > ceiling ||
+    (ceiling is Some(maximum) && rows.to_int64() > maximum) ||
     bytes > limits.logical_wire.max_bytes ||
     nodes > limits.logical_wire.max_nodes ||
     depth > limits.logical_wire.max_depth ||
@@ -323,7 +326,7 @@ fn captured_result_publication_row_ceiling(
   graph : @strategy.CheckedDAG,
   result : Int32,
   occurrence : @execution.ManagedResultOccurrence,
-) -> Int64 {
+) -> Result[Int64?, Unit] {
   guard @strategy.graph_result_task(graph, result) is Some(task) &&
     @strategy.graph_task_unit_index(graph, task) is Some(unit) &&
     @strategy.graph_task_owner(graph, task) is Some(owner) &&
@@ -331,26 +334,29 @@ fn captured_result_publication_row_ceiling(
       @execution.managed_result_occurrence_owner(occurrence),
       owner,
     ) else {
-    return -1L
+    return Err(())
   }
   let program = @strategy.graph_program(graph)
   guard @checked.unit_publication_count(program, unit) is Some(count) else {
-    return -1L
+    return Err(())
   }
   let port = @execution.managed_result_occurrence_port(occurrence)
-  let mut maximum = -1L
+  let mut selected_limit = None
   for index in 0..<count {
     let publication = @checked.unit_publication_at(program, unit, index).unwrap()
     let selected = @checked.publication_selection(publication)
     let resolution = @context.publication_row_limit_result(selected)
     if resolution.stage == unit && physical_equal(resolution.port, port) {
-      if maximum >= 0L {
-        return -1L
+      if selected_limit is Some(_) {
+        return Err(())
       }
-      maximum = @context.publication_row_limit_maximum(selected)
+      selected_limit = Some(selected)
     }
   }
-  maximum
+  match selected_limit {
+    Some(selected) => Ok(@context.publication_row_limit_maximum(selected))
+    None => Err(())
+  }
 }
 
 ///|
@@ -373,10 +379,8 @@ pub fn prepare_captured_result_publication_export(
   guard @strategy.graph_result_name(graph, result) is Some(result_name) else {
     return Err(UnknownResult)
   }
-  let row_ceiling = captured_result_publication_row_ceiling(
-    graph, result, occurrence,
-  )
-  if row_ceiling < 0L {
+  guard captured_result_publication_row_ceiling(graph, result, occurrence)
+    is Ok(row_ceiling) else {
     return Err(UnknownResult)
   }
   let definition = match
@@ -412,7 +416,7 @@ pub fn prepare_captured_result_publication_export(
       @strategy.release_captured_any_result_borrow(borrow) |> ignore
       return Err(Output(Unavailable))
     }
-    if rows.to_int64() > row_ceiling {
+    if row_ceiling is Some(maximum) && rows.to_int64() > maximum {
       @strategy.release_captured_any_result_borrow(borrow) |> ignore
       return Err(Output(Admission(CaptureLimit)))
     }
@@ -491,7 +495,8 @@ pub fn prepare_captured_result_publication_export(
     Err(issue) => return Err(Retain(issue))
   }
   let materialized = @strategy.captured_result_borrow_output(borrow)
-  if @execution.completed_row_count(materialized).to_int64() > row_ceiling {
+  if row_ceiling is Some(maximum) &&
+    @execution.completed_row_count(materialized).to_int64() > maximum {
     @strategy.release_captured_result_borrow(borrow) |> ignore
     return Err(Output(Admission(CaptureLimit)))
   }

@@ -909,7 +909,7 @@ pub fn publication_result_name(PublicationExecution) -> String
 
 pub fn publication_row_value_contract(PublicationExecution) -> @value_contract.Contract?
 
-pub fn publication_rows(PublicationExecution) -> @capacity_witness.LimitClaim
+pub fn publication_rows(PublicationExecution) -> @capacity_witness.LimitClaim?
 
 pub fn publication_selection(PublicationExecution) -> @pipeline_check_context.PublicationRowLimit
 

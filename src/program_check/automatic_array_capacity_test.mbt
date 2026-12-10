@@ -49,7 +49,7 @@ test "array consumers demand input bounds independently of published row targets
     assert_eq(
       @context.publication_row_limit_maximum(
         @program_check.publication_selection(publication),
-      ),
+      ).unwrap(),
       1000L,
     )
   }
