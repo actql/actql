@@ -17,6 +17,38 @@ struct ClientModelWaitingCheckpointWrite {
   locator : ClientJournalPhysicalRow
   pending : ClientJournalPhysicalMutation
   checkpoint : ClientCheckpointJournalRecord
+  publication_binding : String?
+}
+
+///|
+/// Keep the Run's original execution context in the Journal binding. The
+/// installation half also covers the Accounts used by the approval gate.
+pub fn client_model_checkpoint_resume_binding(
+  compiled : ClientCompiledRun,
+  installed : @checkpoint.ResumeBinding,
+) -> @checkpoint.ResumeBinding {
+  model_checkpoint_resume_binding(
+    @publication.run_publication_execution_context(compiled.admission),
+    installed,
+  )
+}
+
+///|
+fn model_checkpoint_resume_binding(
+  execution_context : String,
+  installed : @checkpoint.ResumeBinding,
+) -> @checkpoint.ResumeBinding {
+  {
+    authorization_context_cid: execution_context,
+    environment_binding_cid: "sha256:" +
+    @sha.hex(
+      @utf8.encode(
+        installed.authorization_context_cid +
+        "\n" +
+        installed.environment_binding_cid,
+      ),
+    ),
+  }
 }
 
 ///|
@@ -44,6 +76,7 @@ pub fn prepare_client_model_waiting_checkpoint_write(
     Unit,
     ClientJournalEncodingIssue,
   ],
+  authorization~ : ClientEffectCheckpointAuthorization? = None,
 ) -> Result[
   ClientModelWaitingCheckpointWrite,
   ClientModelWaitingCheckpointIssue,
@@ -134,6 +167,7 @@ pub fn prepare_client_model_waiting_checkpoint_write(
       binding,
       updated_at,
       client_checkpoint_journal_limits(),
+      effect_authorization=authorization,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Waiting(issue))
@@ -169,7 +203,15 @@ pub fn prepare_client_model_waiting_checkpoint_write(
     locator,
     pending,
     checkpoint,
+    publication_binding: run.publication_binding,
   })
+}
+
+///|
+pub fn ClientModelWaitingCheckpointWrite::publication_binding(
+  self : Self,
+) -> String? {
+  self.publication_binding
 }
 
 ///|
@@ -259,6 +301,7 @@ pub fn prepare_client_model_waiting_checkpoint_body(
     Unit,
     ClientJournalEncodingIssue,
   ],
+  authorization~ : ClientEffectCheckpointAuthorization? = None,
 ) -> Result[
   ClientModelWaitingCheckpointWrite,
   ClientModelWaitingCheckpointIssue,
@@ -294,6 +337,7 @@ pub fn prepare_client_model_waiting_checkpoint_body(
     before_artifact,
     before_checkpoint,
     before_encode,
+    authorization~,
   )
 }
 
@@ -311,13 +355,30 @@ pub fn client_model_waiting_checkpoint_projection(
 }
 
 ///|
+pub fn ClientModelWaitingCheckpointWrite::projection(
+  self : Self,
+) -> (String, String, String, String) {
+  client_model_waiting_checkpoint_projection(self.checkpoint)
+}
+
+///|
 /// The pending Model Checkpoint and the original admitted Submission that owns
 /// its Run. A metadata observation grants no access to the review holding and
 /// does not admit a resolution or resume.
 pub struct ClientModelWaitingOriginal {
   submission : ClientSavedSubmissionSnapshot
+  run : ClientRunJournalEncoding
   checkpoint : ClientCheckpointJournalRecord
   publication_binding : String
+  waiting_revision : Int64
+  cancellation_guards : Array[ClientJournalPhysicalExactRow]
+}
+
+///|
+pub fn ClientModelWaitingOriginal::expiry_milliseconds(self : Self) -> Int64? {
+  @values.timestamp_epoch_milliseconds(
+    self.checkpoint.artifact.checkpoint.expires_at,
+  )
 }
 
 ///|
@@ -346,13 +407,7 @@ pub fn[E] read_client_waiting_model_checkpoint_locator(
   }
   guard decode_client_checkpoint_locator(locator)
     is Ok(
-      {
-        request,
-        checkpoint_id: id,
-        checkpoint_cid: cid,
-        waiting_revision,
-        state: ActiveCheckpointLocator,
-      },
+      { request, waiting_revision, state: ActiveCheckpointLocator, .. } as location,
     ) &&
     client_request_authority_scope_cid(request) == authority_scope_cid &&
     current() else {
@@ -371,12 +426,35 @@ pub fn[E] read_client_waiting_model_checkpoint_locator(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  read_active_model_waiting(
+    namespace_id, authority_scope_cid, store_binding, locator, location, run_row,
+    run, read, current, custody_lost, fund,
+  )
+}
+
+///|
+fn[E] read_active_model_waiting(
+  namespace_id : String,
+  authority_scope_cid : String,
+  store_binding : String,
+  locator : ClientJournalPhysicalRow,
+  location : ClientCheckpointLocator,
+  run_row : ClientJournalPhysicalRow,
+  run : ClientRunJournalEncoding,
+  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  current : () -> Bool,
+  custody_lost : E,
+  fund : (Int32, Int32, Int32) -> Result[Unit, E],
+  fund_task_read~ : ((Int64) -> Result[Unit, E])? = None,
+  cancelled~ : Bool = false,
+) -> Result[ClientModelWaitingOriginal, E] {
+  let { request, checkpoint_id: id, checkpoint_cid: cid, waiting_revision, .. } = location
   guard client_request_identity_relation(request, run.request) == SameRequest &&
     @publication.run_definition_namespace(run.definition) == Some(namespace_id) &&
     run.publication_binding == Some(store_binding) &&
     run.dispatch_reserved &&
     run.physical_start_claimed &&
-    !run.cancellation_requested() &&
+    run.cancellation_requested() == cancelled &&
     run.effect_material_originals is None &&
     run.checkpoint is Some(wire) &&
     !wire.is_empty() &&
@@ -414,16 +492,92 @@ pub fn[E] read_client_waiting_model_checkpoint_locator(
     locator.body == expected else {
     return Err(custody_lost)
   }
+  let cancellation_guards = []
+  if cancelled {
+    guard run.cancellation_head is Some(head) &&
+      head.observed_revision == run_row.revision &&
+      observe_client_accepted_cancellation_head(
+        head,
+        namespace_id,
+        {
+          request: run.request,
+          definition: run.definition,
+          revision: run_row.revision,
+          cancellation_requested: true,
+          publication_binding: run.publication_binding,
+        },
+        (namespace_name, key) => {
+          let row = read(namespace_name, key)
+          if row is Ok(Some(row)) {
+            cancellation_guards.push({ namespace_name, row, })
+          }
+          row
+        },
+        custody_lost,
+      )
+      is Ok(_) else {
+      return Err(custody_lost)
+    }
+  }
+  read_model_checkpoint_submission(
+    namespace_id, authority_scope_cid, run_row, run, checkpoint, read, current, custody_lost,
+    fund_task_read,
+  ).bind(value => {
+    if current() {
+      Ok({
+        submission: value,
+        run,
+        checkpoint,
+        publication_binding: store_binding,
+        waiting_revision,
+        cancellation_guards,
+      })
+    } else {
+      Err(custody_lost)
+    }
+  })
+}
+
+///|
+/// Reuse the selected Run when resolving its canonical submission and task
+/// materials. All remaining rows belong to the caller's original Read.
+fn[E] read_model_checkpoint_submission(
+  namespace_id : String,
+  authority_scope_cid : String,
+  run_row : ClientJournalPhysicalRow,
+  run : ClientRunJournalEncoding,
+  checkpoint : ClientCheckpointJournalRecord,
+  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  current : () -> Bool,
+  custody_lost : E,
+  fund_task_read : ((Int64) -> Result[Unit, E])?,
+) -> Result[ClientSavedSubmissionSnapshot, E] {
   let definition_cid = @publication.publication_contract_identity(
     run.definition,
   )
-  let submission = read_client_saved_run_reference(
+  let mut refusal = None
+  let before_construction = fund_task_read.map(fund => {
+    stage => {
+      guard client_submitted_journal_decode_construction(stage)
+        is Some((_, peak, _)) else {
+        return Err(ClientJournalDecodingIssue::CustodyLost)
+      }
+      match fund(peak) {
+        Ok(_) => Ok(())
+        Err(issue) => {
+          refusal = Some(issue)
+          Err(ClientJournalDecodingIssue::CustodyLost)
+        }
+      }
+    }
+  })
+  let original = read_client_saved_run_reference(
     namespace_id,
     authority_scope_cid,
     definition_cid,
     (table, key) => {
       guard current() else { return Err(custody_lost) }
-      if table == "client_runs" && key == scope {
+      if table == "client_runs" && key == run_row.key {
         // The same physical Read already owns this exact funded Run body.
         Ok(Some(run_row))
       } else {
@@ -431,7 +585,7 @@ pub fn[E] read_client_waiting_model_checkpoint_locator(
       }
     },
     row => {
-      guard row.key == scope &&
+      guard row.key == run_row.key &&
         row.revision == run_row.revision &&
         row.body == run_row.body else {
         return Err(custody_lost)
@@ -445,14 +599,14 @@ pub fn[E] read_client_waiting_model_checkpoint_locator(
       })
     },
     custody_lost,
+    fund_task_read~,
+    before_construction~,
   )
-  submission.bind(value => {
-    if current() {
-      Ok({ submission: value, checkpoint, publication_binding: store_binding, })
-    } else {
-      Err(custody_lost)
-    }
-  })
+  if refusal is Some(issue) {
+    Err(issue)
+  } else {
+    original
+  }
 }
 
 ///|
@@ -555,10 +709,20 @@ pub fn ClientModelWaitingOriginal::pending_page_original(
   observed_at : String,
   current : () -> Bool,
 ) -> ClientCheckpointPendingOriginal? {
-  let checkpoint = self.checkpoint
   guard self.public_summary_invocation(scope, review, observed_at, current)
-    is Some(prepared) &&
-    client_saved_submission_run_identity(self.submission)
+    is Some(prepared) else {
+    return None
+  }
+  self.pending_metadata(prepared)
+}
+
+///|
+fn ClientModelWaitingOriginal::pending_metadata(
+  self : ClientModelWaitingOriginal,
+  prepared : String,
+) -> ClientCheckpointPendingOriginal? {
+  let checkpoint = self.checkpoint
+  guard client_saved_submission_run_identity(self.submission)
     is Some((request, definition)) &&
     client_checkpoint_pending_run_targets(
       request,
@@ -608,27 +772,28 @@ pub fn ClientModelWaitingOriginal::review_opening(
 /// Exact review object selected by the original sealed continuation. The
 /// check retains the storage digest separately from the public evidence CID.
 pub struct ClientModelSavedReviewReference {
-  waiting : ClientModelWaitingOriginal
+  artifact : @checkpoint.SealedCheckpoint
   review_storage_cid : String
+  continuation_wire : String
 }
 
 ///|
 /// Admit the existing continuation record after authenticated opening. The
 /// continuation CID covers the complete original bytes and selects only the
 /// review associated with this Model Checkpoint and Run.
-pub fn ClientModelWaitingOriginal::admit_review_continuation(
-  self : ClientModelWaitingOriginal,
+pub fn admit_client_model_review_continuation(
+  artifact : @checkpoint.SealedCheckpoint,
   bytes : Bytes,
   max_bytes : Int32,
   fund : (Int32, Int32, Int32) -> Bool,
   observed_at : String,
   current : () -> Bool,
 ) -> Result[ClientModelSavedReviewReference, ClientCheckpointJournalIssue] {
-  let checkpoint = self.checkpoint.artifact.checkpoint
+  let checkpoint = artifact.checkpoint
   let extent = bytes.length()
   guard current() &&
-    @checkpoint.checkpoint_expired_at(self.checkpoint.artifact, observed_at)
-    is Ok(false) &&
+    checkpoint.kind == @checkpoint.ModelInvocation &&
+    @checkpoint.checkpoint_expired_at(artifact, observed_at) is Ok(false) &&
     max_bytes > 0 &&
     max_bytes <= 1048576 &&
     extent > 0 &&
@@ -671,7 +836,7 @@ pub fn ClientModelWaitingOriginal::admit_review_continuation(
     current() else {
     return Err(InvalidMaterial)
   }
-  Ok({ waiting: self, review_storage_cid, })
+  Ok({ artifact, review_storage_cid, continuation_wire: wire, })
 }
 
 ///|
@@ -679,6 +844,48 @@ pub fn ClientModelSavedReviewReference::storage_cid(
   self : ClientModelSavedReviewReference,
 ) -> String {
   self.review_storage_cid
+}
+
+///|
+/// The sealed continuation names the original fixed input for this Run.
+pub fn ClientModelSavedReviewReference::captured_input(
+  self : Self,
+) -> Result[
+  (ClientModelCapturedInputReceipt, Bytes),
+  ClientCheckpointJournalIssue,
+] {
+  let checkpoint = self.artifact.checkpoint
+  guard checkpoint.subject
+    is @checkpoint.RunUnit(run_id~, run_definition_cid~, ..) else {
+    return Err(InvalidMaterial)
+  }
+  let receipt : ClientModelCapturedInputReceipt = try {
+    let wire = @checkpoint.parse_model_original(self.continuation_wire)
+    if @checkpoint.model_original_text(wire, "version") !=
+      "actql-installed-model-continuation/0.1" ||
+      @checkpoint.model_original_text(wire, "scopeCid") !=
+      checkpoint.required_artifact_cid {
+      return Err(InvalidMaterial)
+    }
+    let value = @checkpoint.model_original_field(wire, "receipt")
+    {
+      owner_id: @checkpoint.model_original_text(value, "ownerId"),
+      cid: @checkpoint.model_original_text(value, "cid"),
+      run_id: @checkpoint.model_original_text(value, "runId"),
+      run_definition_cid: @checkpoint.model_original_text(
+        value, "runDefinitionCid",
+      ),
+    }
+  } catch {
+    _ => return Err(InvalidMaterial)
+  }
+  if receipt.run_id == run_id &&
+    receipt.run_definition_cid == run_definition_cid &&
+    receipt.aad() is Some(aad) {
+    Ok((receipt, aad))
+  } else {
+    Err(InvalidMaterial)
+  }
 }
 
 ///|
@@ -694,7 +901,62 @@ pub fn ClientModelSavedReviewReference::confirm_review(
   observed_at : String,
   current : () -> Bool,
 ) -> Result[Bytes, ClientCheckpointJournalIssue] {
-  let artifact = self.waiting.checkpoint.artifact
+  self
+  .bind_review(scope, bytes, max_bytes, fund, observed_at, current)
+  .map(_ => bytes)
+}
+
+///|
+/// A signed answer uses the same binding as an immediate Model authorization.
+pub fn ClientModelSavedReviewReference::bind_review(
+  self : Self,
+  scope : @publication.BoundModelInvocationScope,
+  bytes : Bytes,
+  max_bytes : Int32,
+  fund : (Int32, Int32, Int32) -> Bool,
+  observed_at : String,
+  current : () -> Bool,
+) -> Result[
+  (@checkpoint.ModelCheckpointBinding, @publication.RunEvidenceValue),
+  ClientCheckpointJournalIssue,
+] {
+  self
+  .admit_public_review(bytes, max_bytes, fund, observed_at, current)
+  .bind(review => {
+    guard @checkpoint.bind_model_checkpoint(self.artifact, scope, review)
+      is Ok(binding) &&
+      current() else {
+      return Err(InvalidMaterial)
+    }
+    Ok((binding, review))
+  })
+}
+
+///|
+/// Open the original public Review without loading the Model's execution inputs.
+pub fn ClientModelSavedReviewReference::confirm_public_review(
+  self : Self,
+  bytes : Bytes,
+  max_bytes : Int32,
+  fund : (Int32, Int32, Int32) -> Bool,
+  observed_at : String,
+  current : () -> Bool,
+) -> Result[String, ClientCheckpointJournalIssue] {
+  self
+  .admit_public_review(bytes, max_bytes, fund, observed_at, current)
+  .map(review => @publication.run_evidence_value_identity(review))
+}
+
+///|
+fn ClientModelSavedReviewReference::admit_public_review(
+  self : Self,
+  bytes : Bytes,
+  max_bytes : Int32,
+  fund : (Int32, Int32, Int32) -> Bool,
+  observed_at : String,
+  current : () -> Bool,
+) -> Result[@publication.RunEvidenceValue, ClientCheckpointJournalIssue] {
+  let artifact = self.artifact
   let extent = bytes.length()
   guard current() &&
     @checkpoint.checkpoint_expired_at(artifact, observed_at) is Ok(false) &&
@@ -712,9 +974,11 @@ pub fn ClientModelSavedReviewReference::confirm_review(
       "run_review_projection", wire, max_bytes, 10000, 64,
     )
     is Ok(review) &&
-    @checkpoint.bind_model_checkpoint(artifact, scope, review) is Ok(_) &&
+    @publication.run_evidence_value_json(review) == wire &&
+    @publication.run_evidence_value_identity(review) ==
+    artifact.checkpoint.review_projection_cid &&
     current() else {
     return Err(InvalidMaterial)
   }
-  Ok(bytes)
+  Ok(review)
 }

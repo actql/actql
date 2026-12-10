@@ -1,282 +1,30 @@
 ///|
-priv suberror ModelBridgeFailure {
-  ModelBridgeFailed(String)
-}
-
-///|
-fn model_member(value : Json, name : String) -> String raise ModelBridgeFailure {
-  match text_member(value, name) {
-    Some(text) => text
-    None => raise ModelBridgeFailed("MissingModelOriginal:" + name)
-  }
-}
-
-///|
-fn model_parse(text : String) -> Json raise ModelBridgeFailure {
-  let bounds = limits()
-  if @source.parse_json(text, {
-      max_input_bytes: bounds.max_wire_bytes,
-      max_nodes: bounds.max_nodes,
-      max_depth: bounds.max_depth,
-    })
-    is Err(_) {
-    raise ModelBridgeFailed("ModelOriginalLimits")
-  }
-  match parse(text) {
-    Some(value) => value
-    None => raise ModelBridgeFailed("InvalidModelOriginal")
-  }
-}
-
-///|
-fn model_evidence(
-  name : String,
-  wire : String,
-) -> @publication.RunEvidenceValue raise ModelBridgeFailure {
-  let bounds = limits()
-  match
-    @publication.admit_run_evidence_value(
-      name,
-      wire,
-      bounds.max_wire_bytes,
-      bounds.max_nodes,
-      bounds.max_depth,
-    ) {
-    Ok(value) => {
-      if @publication.run_evidence_value_json(value) != wire {
-        raise ModelBridgeFailed("NoncanonicalModelOriginal:" + name)
-      }
-      value
-    }
-    Err(issue) => raise ModelBridgeFailed(@debug.to_string(issue))
-  }
-}
-
-///|
-fn model_contract(
-  name : String,
-  wire : String,
-) -> @publication.PublicationContract raise ModelBridgeFailure {
-  let bounds = limits()
-  match
-    @publication.admit_publication_contract(
-      name,
-      wire,
-      bounds.max_wire_bytes,
-      bounds.max_nodes,
-      bounds.max_depth,
-    ) {
-    Ok(value) => {
-      if @publication.publication_contract_json(value) != wire {
-        raise ModelBridgeFailed("NoncanonicalModelOriginal:" + name)
-      }
-      value
-    }
-    Err(issue) => raise ModelBridgeFailed(@debug.to_string(issue))
-  }
-}
-
-///|
-fn model_original_run(
-  text : String,
-) -> (@publication.RunPublicationAdmission, @publication.PublicationContract) raise ModelBridgeFailure {
-  let original = model_parse(text)
-  let template = model_evidence(
-    "bound_invocation_template",
-    model_member(original, "boundInvocationTemplateWire"),
-  )
-  let prepared = model_evidence(
-    "prepared_invocation",
-    model_member(original, "preparedInvocationWire"),
-  )
-  let authorization = model_evidence(
-    "run_authorization",
-    model_member(original, "runAuthorizationWire"),
-  )
-  let plan = model_contract(
-    "compiled_plan",
-    model_member(original, "compiledPlanWire"),
-  )
-  let definition = model_contract(
-    "run_definition",
-    model_member(original, "runDefinitionWire"),
-  )
-  let admission = match
-    @publication.admit_run_publication(template, prepared, authorization, plan) {
-    Ok(value) => value
-    Err(issue) => raise ModelBridgeFailed(@debug.to_string(issue))
-  }
-  if @publication.check_model_original_run_binding(admission, definition)
-    is Err(_) {
-    raise ModelBridgeFailed("ModelRunBindingMismatch")
-  }
-  (admission, definition)
-}
-
-///|
-fn model_integer(value : Json, name : String) -> Int64 raise ModelBridgeFailure {
-  guard number_member(value, name) is Some(number) &&
-    safe_integer(number) is Some(integer) else {
-    raise ModelBridgeFailed("InvalidModelInteger:" + name)
-  }
-  integer
-}
-
-///|
-fn model_boundary(
-  value : Json,
-) -> @publication.ModelInvocationBoundary raise ModelBridgeFailure {
-  {
-    unit_id: model_member(value, "unit_id"),
-    task_index: model_integer(value, "task_index"),
-    strategy_revision: model_integer(value, "strategy_revision"),
-    inference_barrier_cid: model_member(value, "inference_barrier_cid"),
-    account_id: model_member(value, "account_id"),
-    configuration_cid: model_member(value, "configuration_cid"),
-    entry_id: model_member(value, "entry_id"),
-    principal: model_member(value, "principal"),
-    connection: model_member(value, "connection"),
-    resource: model_member(value, "resource"),
-    context_cid: model_member(value, "context_cid"),
-    installation_revision_cid: model_member(value, "installation_revision_cid"),
-    configuration_contract_cid: model_member(
-      value, "configuration_contract_cid",
-    ),
-    provider_configuration_cid: model_member(
-      value, "provider_configuration_cid",
-    ),
-  }
-}
-
-///|
-fn model_field(value : Json, name : String) -> Json raise ModelBridgeFailure {
-  guard value is Object(map) && map.get(name) is Some(item) else {
-    raise ModelBridgeFailed("MissingModelOriginal:" + name)
-  }
-  item
-}
-
-///|
-fn model_scope_originals(
-  request_wire : String,
-) -> @publication.BoundModelInvocationScope raise ModelBridgeFailure {
-  let request = model_parse(request_wire)
-  let (admission, definition) = model_original_run(
-    model_member(request, "originalRunWire"),
-  )
-  let prepared_wire = model_member(request, "preparedInvocationWire")
-  if prepared_wire !=
-    @publication.run_evidence_value_json(
-      @publication.run_publication_prepared(admission),
-    ) {
-    raise ModelBridgeFailed("ModelPreparedInvocationMismatch")
-  }
-  let scope = model_evidence(
-    "model_invocation_scope",
-    model_member(request, "scopeWire"),
-  )
-  let provider = model_evidence(
-    "model_provider_binding",
-    model_member(request, "providerBindingWire"),
-  )
-  let input = model_evidence(
-    "model_input_artifact",
-    model_member(request, "inputArtifactWire"),
-  )
-  guard model_field(request, "slotWires") is Array(wires) else {
-    raise ModelBridgeFailed("MissingModelInventory")
-  }
-  if wires.length() > limits().max_nodes {
-    raise ModelBridgeFailed("ModelOriginalLimits")
-  }
-  let slots : Array[@publication.RunEvidenceValue] = []
-  for wire in wires {
-    guard wire is String(text) else {
-      raise ModelBridgeFailed("InvalidModelInventory")
-    }
-    slots.push(model_evidence("model_call_slot", text))
-  }
-  let boundary = model_boundary(model_field(request, "expectedBoundary"))
-  let bound = match
-    @publication.bind_model_invocation_scope(
-      admission, definition, scope, provider, input, slots, boundary,
-    ) {
-    Ok(value) => value
-    Err(issue) => raise ModelBridgeFailed(@debug.to_string(issue))
-  }
-  bound
-}
-
-///|
 fn model_call_set(
   request_wire : String,
 ) -> (
   @publication.BoundModelInvocationScope,
   @checkpoint.ModelCheckpointBinding,
-) raise ModelBridgeFailure {
-  let request = model_parse(request_wire)
-  let bound = model_scope_originals(request_wire)
-  let review = model_evidence(
+) raise @checkpoint.ModelOriginalFailure {
+  let request = @checkpoint.parse_model_original(request_wire)
+  let bound = @checkpoint.read_model_scope_originals(request)
+  let review = @checkpoint.admit_model_original_evidence(
     "run_review_projection",
-    model_member(request, "reviewWire"),
+    @checkpoint.model_original_text(request, "reviewWire"),
   )
   let checkpoint = match
     @checkpoint.admit_checkpoint_wire(
-      model_member(request, "checkpointWire"),
+      @checkpoint.model_original_text(request, "checkpointWire"),
       limits(),
     ) {
     Ok(value) => value
-    Err(issue) => raise ModelBridgeFailed(@debug.to_string(issue))
+    Err(issue) => raise @checkpoint.ModelOriginalFailed(@debug.to_string(issue))
   }
   let binding = match
     @checkpoint.bind_model_checkpoint(checkpoint, bound, review) {
     Ok(value) => value
-    Err(issue) => raise ModelBridgeFailed(@debug.to_string(issue))
+    Err(issue) => raise @checkpoint.ModelOriginalFailed(@debug.to_string(issue))
   }
   (bound, binding)
-}
-
-///|
-fn model_scope_fields(
-  scope : @publication.BoundModelInvocationScope,
-) -> Map[String, Json] {
-  let (run_id, run_definition_cid, unit_id) = @publication.model_invocation_scope_run(
-    scope,
-  )
-  let boundary = @publication.model_invocation_scope_boundary(scope)
-  let ids = @publication.model_invocation_scope_slots(scope)
-  let slots : Array[Json] = []
-  for ordinal in 0..<ids.length() {
-    let (slot_cid, model_task_cid, fixed_request_cid) = @publication.model_invocation_scope_slot(
-      scope, ordinal,
-    ).unwrap()
-    slots.push(
-      Json::object({
-        "ordinal": Json::number(ordinal.to_double()),
-        "slotCid": Json::string(slot_cid),
-        "modelTaskCid": Json::string(model_task_cid),
-        "fixedRequestCid": Json::string(fixed_request_cid),
-      }),
-    )
-  }
-  {
-    "runId": Json::string(run_id),
-    "runDefinitionCid": Json::string(run_definition_cid),
-    "unitId": Json::string(unit_id),
-    "preparedInvocationCid": Json::string(
-      @publication.model_invocation_scope_prepared_cid(scope),
-    ),
-    "scopeCid": Json::string(@publication.model_invocation_scope_cid(scope)),
-    "inputArtifactCid": Json::string(
-      @publication.model_invocation_scope_input_cid(scope),
-    ),
-    "providerBindingCid": Json::string(
-      @publication.model_invocation_scope_provider_cid(scope),
-    ),
-    "taskIndex": Json::number(boundary.task_index.to_double()),
-    "strategyRevision": Json::number(boundary.strategy_revision.to_double()),
-    "slots": Json::array(slots),
-  }
 }
 
 ///|
@@ -284,10 +32,14 @@ fn model_scope_fields(
 #export_name("modelOriginalRunAdmit")
 pub fn model_original_run_admit(original_run_wire : String) -> String {
   try {
-    let (admission, definition) = model_original_run(original_run_wire)
-    let wire = model_parse(@publication.publication_contract_json(definition))
+    let (admission, definition) = @checkpoint.read_model_original_run(
+      original_run_wire,
+    )
+    let wire = @checkpoint.parse_model_original(
+      @publication.publication_contract_json(definition),
+    )
     ok({
-      "runId": Json::string(model_member(wire, "run_id")),
+      "runId": Json::string(@checkpoint.model_original_text(wire, "run_id")),
       "runDefinitionCid": Json::string(
         @publication.publication_contract_identity(definition),
       ),
@@ -298,7 +50,8 @@ pub fn model_original_run_admit(original_run_wire : String) -> String {
       ),
     })
   } catch {
-    ModelBridgeFailed(issue) => fail_detail("InvalidModelOriginal", issue)
+    @checkpoint.ModelOriginalFailed(issue) =>
+      fail_detail("InvalidModelOriginal", issue)
   }
 }
 
@@ -309,16 +62,17 @@ pub fn model_original_run_admit(original_run_wire : String) -> String {
 pub fn model_call_set_admit(request_wire : String) -> String {
   try {
     let (scope, _) = model_call_set(request_wire)
-    let fields = model_scope_fields(scope)
-    let request = model_parse(request_wire)
+    let fields = @checkpoint.model_scope_fields(scope)
+    let request = @checkpoint.parse_model_original(request_wire)
     let checkpoint = @checkpoint.admit_checkpoint_wire(
-      model_member(request, "checkpointWire"),
+      @checkpoint.model_original_text(request, "checkpointWire"),
       limits(),
     ).unwrap()
     fields["checkpointCid"] = Json::string(checkpoint.checkpoint_cid)
     ok(fields)
   } catch {
-    ModelBridgeFailed(issue) => fail_detail("InvalidModelCallSet", issue)
+    @checkpoint.ModelOriginalFailed(issue) =>
+      fail_detail("InvalidModelCallSet", issue)
   }
 }
 
@@ -334,10 +88,14 @@ pub fn model_call_attempt_admit(
   try {
     let (scope, _) = model_call_set(request_wire)
     guard safe_integer(attempt_index) is Some(index) else {
-      raise ModelBridgeFailed("InvalidModelAttemptIndex")
+      raise @checkpoint.ModelOriginalFailed("InvalidModelAttemptIndex")
     }
-    let attempt = model_evidence("model_call_attempt", attempt_wire)
-    let authority = model_evidence("model_dispatch_authority", authority_wire)
+    let attempt = @checkpoint.admit_model_original_evidence(
+      "model_call_attempt", attempt_wire,
+    )
+    let authority = @checkpoint.admit_model_original_evidence(
+      "model_dispatch_authority", authority_wire,
+    )
     match
       @publication.check_model_invocation_attempt(
         scope, ordinal, attempt, authority, index,
@@ -352,7 +110,8 @@ pub fn model_call_attempt_admit(
       Err(issue) => fail_detail("InvalidModelAttempt", @debug.to_string(issue))
     }
   } catch {
-    ModelBridgeFailed(issue) => fail_detail("InvalidModelAttempt", issue)
+    @checkpoint.ModelOriginalFailed(issue) =>
+      fail_detail("InvalidModelAttempt", issue)
   }
 }
 
@@ -389,7 +148,8 @@ pub fn model_resolution_admit(
       Err(issue) => fail_detail(issue.code, issue.detail)
     }
   } catch {
-    ModelBridgeFailed(issue) => fail_detail("InvalidModelCallSet", issue)
+    @checkpoint.ModelOriginalFailed(issue) =>
+      fail_detail("InvalidModelCallSet", issue)
   }
 }
 
@@ -468,7 +228,8 @@ pub fn model_resolution_decide(
       "resume_intent_id": optional_text(verified.resume_intent_id),
     })
   } catch {
-    ModelBridgeFailed(issue) => fail_detail("InvalidModelCallSet", issue)
+    @checkpoint.ModelOriginalFailed(issue) =>
+      fail_detail("InvalidModelCallSet", issue)
   }
 }
 
@@ -505,7 +266,8 @@ pub fn model_resolution_admit_immediate(
       Err(issue) => fail_detail(issue.code, issue.detail)
     }
   } catch {
-    ModelBridgeFailed(issue) => fail_detail("InvalidModelCallSet", issue)
+    @checkpoint.ModelOriginalFailed(issue) =>
+      fail_detail("InvalidModelCallSet", issue)
   }
 }
 
@@ -557,7 +319,8 @@ pub fn model_resolution_seal_immediate(
       Err(issue) => fail_resolution(issue)
     }
   } catch {
-    ModelBridgeFailed(issue) => fail_detail("InvalidModelCallSet", issue)
+    @checkpoint.ModelOriginalFailed(issue) =>
+      fail_detail("InvalidModelCallSet", issue)
   }
 }
 
@@ -571,9 +334,10 @@ fn model_invocation_grant_at_impl(
 ) -> String {
   try {
     let (_, binding) = model_call_set(request_wire)
-    let request = model_parse(request_wire)
-    if model_member(request, "checkpointWire") != checkpoint_wire {
-      raise ModelBridgeFailed("ModelCheckpointReadbackMismatch")
+    let request = @checkpoint.parse_model_original(request_wire)
+    if @checkpoint.model_original_text(request, "checkpointWire") !=
+      checkpoint_wire {
+      raise @checkpoint.ModelOriginalFailed("ModelCheckpointReadbackMismatch")
     }
     let grant = if immediate {
       @checkpoint.confirm_immediate_model_invocation_grant_wire(
@@ -603,7 +367,7 @@ fn model_invocation_grant_at_impl(
     }
     match grant {
       Ok(grant) => {
-        let fields = model_scope_fields(
+        let fields = @checkpoint.model_scope_fields(
           @checkpoint.model_invocation_grant_scope(grant),
         )
         fields["checkpointCid"] = Json::string(
@@ -626,7 +390,8 @@ fn model_invocation_grant_at_impl(
       Err(issue) => fail_resolution(issue)
     }
   } catch {
-    ModelBridgeFailed(issue) => fail_detail("InvalidModelGrant", issue)
+    @checkpoint.ModelOriginalFailed(issue) =>
+      fail_detail("InvalidModelGrant", issue)
   }
 }
 
@@ -668,14 +433,17 @@ pub fn model_immediate_invocation_grant_at(
 #export_name("modelImmediateCallSetAdmit")
 pub fn model_immediate_call_set_admit(request_wire : String) -> String {
   try {
-    let scope = model_scope_originals(request_wire)
-    let fields = model_scope_fields(scope)
+    let scope = @checkpoint.read_model_scope_originals(
+      @checkpoint.parse_model_original(request_wire),
+    )
+    let fields = @checkpoint.model_scope_fields(scope)
     fields["runValidUntil"] = Json::string(
       @publication.model_invocation_scope_valid_until(scope),
     )
     ok(fields)
   } catch {
-    ModelBridgeFailed(issue) => fail_detail("InvalidModelCallSet", issue)
+    @checkpoint.ModelOriginalFailed(issue) =>
+      fail_detail("InvalidModelCallSet", issue)
   }
 }
 
@@ -689,12 +457,18 @@ pub fn model_immediate_call_attempt_admit(
   attempt_index : Double,
 ) -> String {
   try {
-    let scope = model_scope_originals(request_wire)
+    let scope = @checkpoint.read_model_scope_originals(
+      @checkpoint.parse_model_original(request_wire),
+    )
     guard safe_integer(attempt_index) is Some(index) else {
-      raise ModelBridgeFailed("InvalidModelAttemptIndex")
+      raise @checkpoint.ModelOriginalFailed("InvalidModelAttemptIndex")
     }
-    let attempt = model_evidence("model_call_attempt", attempt_wire)
-    let authority = model_evidence("model_dispatch_authority", authority_wire)
+    let attempt = @checkpoint.admit_model_original_evidence(
+      "model_call_attempt", attempt_wire,
+    )
+    let authority = @checkpoint.admit_model_original_evidence(
+      "model_dispatch_authority", authority_wire,
+    )
     match
       @publication.check_model_invocation_attempt(
         scope, ordinal, attempt, authority, index,
@@ -709,7 +483,8 @@ pub fn model_immediate_call_attempt_admit(
       Err(issue) => fail_detail("InvalidModelAttempt", @debug.to_string(issue))
     }
   } catch {
-    ModelBridgeFailed(issue) => fail_detail("InvalidModelAttempt", issue)
+    @checkpoint.ModelOriginalFailed(issue) =>
+      fail_detail("InvalidModelAttempt", issue)
   }
 }
 
@@ -729,65 +504,85 @@ pub fn model_saved_call_admit(
   raw_descriptor_wire : String?,
 ) -> String {
   try {
-    let scope = model_scope_originals(request_wire)
-    let request = model_parse(request_wire)
-    let (admission, definition) = model_original_run(
-      model_member(request, "originalRunWire"),
+    let scope = @checkpoint.read_model_scope_originals(
+      @checkpoint.parse_model_original(request_wire),
     )
-    guard model_field(request, "slotWires") is Array(wires) &&
+    let request = @checkpoint.parse_model_original(request_wire)
+    let (admission, definition) = @checkpoint.read_model_original_run(
+      @checkpoint.model_original_text(request, "originalRunWire"),
+    )
+    guard @checkpoint.model_original_field(request, "slotWires") is Array(wires) &&
       wires.get(ordinal) is Some(String(call_wire)) else {
-      raise ModelBridgeFailed("InvalidModelSlot")
+      raise @checkpoint.ModelOriginalFailed("InvalidModelSlot")
     }
-    let call = model_evidence("model_call_slot", call_wire)
-    let capture = model_evidence("model_slot_capture", capture_wire)
-    let attempt = model_evidence("model_call_attempt", attempt_wire)
-    let authority = model_evidence("model_dispatch_authority", authority_wire)
-    let accounting = model_evidence("model_attempt_accounting", accounting_wire)
-    let outcome = model_evidence("model_attempt_outcome", outcome_wire)
+    let call = @checkpoint.admit_model_original_evidence(
+      "model_call_slot", call_wire,
+    )
+    let capture = @checkpoint.admit_model_original_evidence(
+      "model_slot_capture", capture_wire,
+    )
+    let attempt = @checkpoint.admit_model_original_evidence(
+      "model_call_attempt", attempt_wire,
+    )
+    let authority = @checkpoint.admit_model_original_evidence(
+      "model_dispatch_authority", authority_wire,
+    )
+    let accounting = @checkpoint.admit_model_original_evidence(
+      "model_attempt_accounting", accounting_wire,
+    )
+    let outcome = @checkpoint.admit_model_original_evidence(
+      "model_attempt_outcome", outcome_wire,
+    )
     if @publication.check_model_invocation_attempt(
         scope, ordinal, attempt, authority, 1L,
       )
       is Err(_) {
-      raise ModelBridgeFailed("InvalidModelAttempt")
+      raise @checkpoint.ModelOriginalFailed("InvalidModelAttempt")
     }
     let binding = match @publication.bind_model_slot_capture(call, capture) {
       Ok(value) => value
-      Err(issue) => raise ModelBridgeFailed(@debug.to_string(issue))
+      Err(issue) =>
+        raise @checkpoint.ModelOriginalFailed(@debug.to_string(issue))
     }
     let proof = match
       @publication.bind_model_slot_attempt_evidence(
         binding, attempt, accounting, outcome, authority, admission, definition,
       ) {
       Ok(value) => value
-      Err(_) => raise ModelBridgeFailed("InvalidModelSavedProof")
+      Err(_) => raise @checkpoint.ModelOriginalFailed("InvalidModelSavedProof")
     }
     let raw = match raw_descriptor_wire {
-      Some(wire) => Some(model_evidence("model_raw_response", wire))
+      Some(wire) =>
+        Some(
+          @checkpoint.admit_model_original_evidence("model_raw_response", wire),
+        )
       None => None
     }
     if @publication.verify_model_attempt_reported_raw(proof, scope, raw)
       is Err(_) {
-      raise ModelBridgeFailed("InvalidModelSavedRawObservation")
+      raise @checkpoint.ModelOriginalFailed("InvalidModelSavedRawObservation")
     }
     guard @publication.bound_model_slot_capture_outcome(binding) is Some(result) else {
-      raise ModelBridgeFailed("InvalidModelSavedOutcome")
+      raise @checkpoint.ModelOriginalFailed("InvalidModelSavedOutcome")
     }
     if result == "ok" {
       guard observation_wire is Some(wire) else {
-        raise ModelBridgeFailed("MissingModelResponse")
+        raise @checkpoint.ModelOriginalFailed("MissingModelResponse")
       }
       if @publication.verify_model_slot_success_observation(
           binding,
-          model_evidence("model_invocation_evidence", wire),
+          @checkpoint.admit_model_original_evidence(
+            "model_invocation_evidence", wire,
+          ),
         )
         is Err(_) {
-        raise ModelBridgeFailed("InvalidModelResponse")
+        raise @checkpoint.ModelOriginalFailed("InvalidModelResponse")
       }
     } else if @publication.verify_model_slot_no_response_failure(
         binding, result,
       )
       is Err(_) {
-      raise ModelBridgeFailed("InvalidModelFailure")
+      raise @checkpoint.ModelOriginalFailed("InvalidModelFailure")
     }
     ok({
       "state": Json::string(
@@ -806,7 +601,8 @@ pub fn model_saved_call_admit(
       ),
     })
   } catch {
-    ModelBridgeFailed(issue) => fail_detail("InvalidModelSavedCall", issue)
+    @checkpoint.ModelOriginalFailed(issue) =>
+      fail_detail("InvalidModelSavedCall", issue)
   }
 }
 
@@ -823,22 +619,35 @@ pub fn model_stopped_call_admit(
   outcome_wire : String,
 ) -> String {
   try {
-    let scope = model_scope_originals(request_wire)
-    let attempt = model_evidence("model_call_attempt", attempt_wire)
-    let authority = model_evidence("model_dispatch_authority", authority_wire)
-    let accounting = model_evidence("model_attempt_accounting", accounting_wire)
-    let outcome = model_evidence("model_attempt_outcome", outcome_wire)
+    let scope = @checkpoint.read_model_scope_originals(
+      @checkpoint.parse_model_original(request_wire),
+    )
+    let attempt = @checkpoint.admit_model_original_evidence(
+      "model_call_attempt", attempt_wire,
+    )
+    let authority = @checkpoint.admit_model_original_evidence(
+      "model_dispatch_authority", authority_wire,
+    )
+    let accounting = @checkpoint.admit_model_original_evidence(
+      "model_attempt_accounting", accounting_wire,
+    )
+    let outcome = @checkpoint.admit_model_original_evidence(
+      "model_attempt_outcome", outcome_wire,
+    )
     match
       @publication.check_stopped_model_attempt(
         scope, ordinal, attempt, accounting, outcome, authority,
       ) {
       Ok(_) => ()
-      Err(InvalidAttempt) => raise ModelBridgeFailed("InvalidModelAttempt")
-      Err(InvalidProof) => raise ModelBridgeFailed("InvalidModelStoppedProof")
-      Err(StillUnknown) => raise ModelBridgeFailed("ModelAttemptStillUnknown")
+      Err(InvalidAttempt) =>
+        raise @checkpoint.ModelOriginalFailed("InvalidModelAttempt")
+      Err(InvalidProof) =>
+        raise @checkpoint.ModelOriginalFailed("InvalidModelStoppedProof")
+      Err(StillUnknown) =>
+        raise @checkpoint.ModelOriginalFailed("ModelAttemptStillUnknown")
     }
-    let call = model_parse(attempt_wire)
-    let slot_cid = model_member(call, "slot_cid")
+    let call = @checkpoint.parse_model_original(attempt_wire)
+    let slot_cid = @checkpoint.model_original_text(call, "slot_cid")
     let attempt_cid = @publication.run_evidence_value_identity(attempt)
     ok({
       "state": Json::string("SavedFailure"),
@@ -852,6 +661,7 @@ pub fn model_stopped_call_admit(
       ),
     })
   } catch {
-    ModelBridgeFailed(issue) => fail_detail("InvalidModelStoppedProof", issue)
+    @checkpoint.ModelOriginalFailed(issue) =>
+      fail_detail("InvalidModelStoppedProof", issue)
   }
 }

@@ -340,7 +340,7 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
           completeModelPublication, ...journalSelection,
           prepareAcquisition, prepareRetainedCaptureAcquisition, sourceAccessFor, sourceAdapterFor, namespaceId, authorityScopeCid, storeAuthorityCid,
           now, faultInjection, registry, values, fragment, ordered, computeConfigurations,
-          originalPreparation: restoredRequestModel, restoredRetention: recoveredPublication});
+          originalPreparation: restoredRequestModel, acceptedRetention: restoredRetention, restoredRetention: recoveredPublication});
       }
     }
     const originalInstallation = restoredRequestModel === undefined ? selected.originalReadInstallation : undefined;
@@ -1010,7 +1010,7 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
       ioNotification: (composedInput === undefined || directRequestModel !== undefined || restoredRequestModel !== undefined) &&
         selected.entryPersistence === 'async' ? createInferIoNotification() : undefined,
       retainOperation(value) { operation = value; }});
-    const acceptedRetention = borrowRetention(managedPublication);
+    const acceptedRetention = restoredRetention ?? borrowRetention(managedPublication);
     captureOwner = openNodeInferCaptureCustody({moon, control, operation: operation!,
       plan, store, storeAuthorityCid, replay: false, durableCalls: true, faultInjection,
       sourceEvidence: sources,

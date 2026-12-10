@@ -69,7 +69,7 @@ function fixture({plural = false, failAt, cause} = {}) {
       return view;
     },
   };
-  const ports = {moon, control, preparation, earlyMockInferPlans,
+  const ports = {moon, control, preparation, earlyMockInferPlans, projectCanonicalHost: undefined,
     prepareSubmit: {originalInferRun: owner => owner === prepared ? restored : undefined},
     sourceFreeRequestIdentities: new WeakMap([[prepared, {requested: request}]]),
     inferSelections: new WeakMap([[prepared, selection]]),
@@ -133,6 +133,9 @@ test('single Model request keeps its original checked Source coordinates at sele
   let selected=0;
   const ports={prepareSubmit:{assertOwned(actual){assert.equal(actual,prepared);},kindOf:()=> 'effect_free'},
     moon:{clientProgramAcquisitionCount:()=>1,clientProgramSelectSingleKeyedAcquisition:()=>({$tag:1,_0:undefined}),
+      clientProgramDirectSourceCoordinates(actual) {
+        assert.equal(actual, prepared); return {$tag: 1, _0: [[4, 6, 0, 0]]};
+      },
       clientProgramSelectedSourceInputKind:()=> 'query',clientProgramSelectedSourceInputRef:()=> 'original-source',
       clientProgramComposedInferOccurrences:()=>({$tag:1,_0:[occurrence]}),clientProgramResultCount:()=>1,clientProgramResultName:()=> 'answer'},
     checked:value=>value._0,sourceProfile:{},originalSourceFreeRequest:()=>identity,earlyContentPlans:new WeakMap(),
@@ -142,7 +145,8 @@ test('single Model request keeps its original checked Source coordinates at sele
     inferSelections:new WeakMap(),prepareInferSelection(p,o,retain,actualCoordinates) {
       assert.equal(p,prepared);assert.equal(o,occurrence);assert.equal(retain,true);assert.equal(actualCoordinates,coordinates);selected++;
     },clientOperationError:code=>new Error(code)};
-  const requestOf=Function(...Object.keys(ports),'return ('+source.slice(requestNode.start,requestNode.end)+');')(...Object.values(ports));
+  const requestOf=Function(...Object.keys(ports), body('installedDirectSourceCoordinates') +
+    '\nreturn ('+source.slice(requestNode.start,requestNode.end)+');')(...Object.values(ports));
   const result=requestOf({preparedProgram:prepared,requestId:'original-request'});
   assert.equal(result.requested,identity);assert.equal(selected,1);
 });

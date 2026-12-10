@@ -495,20 +495,20 @@ test('ordinary combined Journal shares one byte and object limit with keyed Raw'
     await rm(directory, {recursive: true, force: true});
   });
   const capacityBytes = 4096, maxObjects = 3;
-  async function open(name: string, limits = {capacityBytes, maxObjects}) {
+  async function open(name: string, {capacityBytes: bytes = capacityBytes, maxObjects: maximum = maxObjects, withKey = true} = {}) {
     const root = join(directory, name);
     const journal = prepareOrdinaryHostJournal({host: {}, installation: {root}, generation: {}});
     const accountMoon = moon as unknown as Parameters<typeof journal.openCanonicalValuesInstallation>[1]['moon'];
     journals.push(journal);
     const {openPublisher} = await journal.openCanonicalValuesInstallation({
-      directory: join(root, 'publication'), ...limits,
-      maxObjectBytes: limits.capacityBytes, maxContractNodes: 4096, maxContractDepth: 64,
+      directory: join(root, 'publication'), capacityBytes: bytes, maxObjects: maximum,
+      maxObjectBytes: bytes, maxContractNodes: 4096, maxContractDepth: 64,
     }, {profile: 'standard', moon: accountMoon, principal: 'ordinary-test', observedAt: '2026-10-13T00:00:04.000Z',
       subjects: {controlConnection: 'actql-remote-host', configuredConnections: [], modelTasks: []}});
     const publisher = await openPublisher();
-    const key = Buffer.alloc(32, 42);
-    try {return {root, publisher, raw: publisher.bindKeyedRawEvidence(key)};}
-    finally {key.fill(0);}
+    const key = withKey ? Buffer.alloc(32, 42) : undefined;
+    try {return {root, publisher, raw: publisher.bindPrivateEvidence(key)};}
+    finally {key?.fill(0);}
   }
   const digest = (body: string | Uint8Array) => 'sha256:' + createHash('sha256').update(body).digest('hex');
   const body = Buffer.from('original keyed Raw bytes');
@@ -543,6 +543,48 @@ test('ordinary combined Journal shares one byte and object limit with keyed Raw'
   const exact = await preparePrivatePublicationHolding(valuesFirst.raw, binding, body).commit();
   assert.equal(exact.objects.reduce((total, object) => total + object.byte_count, 0), rawBytes);
   assert.equal(valuesFirst.publisher.view.publicationCapacitySupports({requiredBytes: 1, objectCount: 0, maxObjectBytes: 1}), false);
+
+  const originals = ['retention_contract', 'metadata_retention_policy', 'clock_contract', 'data_policy'].map(kind => {
+    const wire = JSON.stringify({fixture: kind});
+    return {kind, cid: digest(kind), wire};
+  });
+  const {name: _lookupName, ...rawBinding} = binding;
+  const modelBinding = {...rawBinding, name: 'model_raw_response' as const};
+  const model = (await open('model-raw', {maxObjects: 8})).raw;
+  for (const {cid, wire} of originals) await model.putSemantic(wire, cid);
+  assert.equal(await model.confirmModelRawCaptureOriginals(originals, model.storeAuthorityCid), true);
+  await assert.rejects(model.confirmModelRawCaptureOriginals(
+    [{...originals[0], wire: '{}'}, ...originals.slice(1)], model.storeAuthorityCid), {code: 'PublicationModelRawOriginalMismatch'});
+  await t.test('Model Raw keeps the legacy key, AAD, envelope and holding kind', async () => {
+    const modelHolding = await preparePrivatePublicationHolding(model, modelBinding, body).commit();
+    assert.equal(modelHolding.version, 'actql-local-physical-holding/0.1');
+    assert.equal(modelHolding.namespace, 'publication-private');
+    assert.equal(modelHolding.holding_cid, rawBinding.holdingCid);
+    assert.equal(modelHolding.manifest_cid, rawBinding.semanticCid);
+    assert.equal(modelHolding.objects.length, 2);
+
+    const roles = ['model_raw_descriptor', 'model_raw_content'];
+    const plaintext = [Buffer.from(rawBinding.wire), body];
+    const key = Buffer.alloc(32, 42);
+    try {
+      for (const [index, object] of modelHolding.objects.entries()) {
+        const envelope = JSON.parse(await readFile(join(directory, 'model-raw', 'publication', 'objects', object.cid.slice(7)), 'utf8'));
+        assert.equal(envelope.version, 'actql-private-publication-evidence/0.1');
+        const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(envelope.nonce, 'base64'));
+        decipher.setAAD(Buffer.from(`actql-private-publication-evidence/0.1\0${roles[index]}\0${rawBinding.semanticCid}`));
+        decipher.setAuthTag(Buffer.from(envelope.tag, 'base64'));
+        assert.deepEqual(Buffer.concat([decipher.update(Buffer.from(envelope.ciphertext, 'base64')), decipher.final()]), plaintext[index]);
+      }
+    } finally {key.fill(0);}
+    assert.deepEqual((await model.confirmModelRawEvidence(rawBinding))?.bytes, body);
+    await assert.rejects(model.confirmLookupRawEvidence(rawBinding), {code: 'PublicationPrivateEvidenceCorrupt'});
+  });
+
+  const withoutKey = (await open('missing-raw-key', {withKey: false})).raw;
+  const unkeyed = preparePrivatePublicationHolding(withoutKey, modelBinding, body);
+  await assert.rejects(unkeyed.commit(), {code: 'PublicationPrivateEvidenceKeyUnavailable'});
+  assert.equal(await unkeyed.abort(), true);
+  assert.deepEqual(withoutKey.usage(), {bytes: 0n, objects: 0n});
 
   const {createGeneratedContentFixture, generatedContentFixtureControl} =
     await import(new URL('./fixtures/generated-content.fixture.mjs', import.meta.url).href);

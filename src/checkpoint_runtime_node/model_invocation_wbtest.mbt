@@ -34,6 +34,32 @@ test "Model ABI returns pure bounded originals without opaque custody or retry f
     text_member(call_set, "preparedInvocationCid"),
     text_member(original, "preparedInvocationCid"),
   )
+  let scope_cid = text_member(call_set, "scopeCid").unwrap()
+  let snapshot = {
+    "version": Json::string("actql-installed-model-input/0.1"),
+    "scopeCid": Json::string(scope_cid),
+    "inputArtifactCid": Json::string(
+      text_member(call_set, "inputArtifactCid").unwrap(),
+    ),
+    "originals": parse(model_fixture_wire("call_set_request")).unwrap(),
+  }
+  let retained = @checkpoint.read_captured_model_scope(
+    Json::object(snapshot),
+    scope_cid,
+  )
+  assert_eq(@publication.model_invocation_scope_cid(retained), scope_cid)
+  let other_input = text_member(call_set, "providerBindingCid").unwrap()
+  snapshot["inputArtifactCid"] = Json::string(other_input)
+  let binding_mismatch = try {
+    ignore(
+      @checkpoint.read_captured_model_scope(Json::object(snapshot), scope_cid),
+    )
+    false
+  } catch {
+    @checkpoint.ModelOriginalFailed("ModelSnapshotBindingMismatch") => true
+    _ => false
+  }
+  assert_true(binding_mismatch)
   guard call_set is Object(fields) else { abort("Expected object") }
   assert_true(!fields.contains("fixedInputCustody"))
   assert_true(!fields.contains("retryBinding"))
@@ -247,7 +273,7 @@ test "Model live grant rejects substituted committed identity and corrupted wrap
     model_test_refuses(live("{}", checkpoint, verified, at))
     let granted = model_test_ok(live(request, checkpoint, verified, at))
     let wrapper = parse(verified).unwrap()
-    let resolution = model_field(wrapper, "resolution") catch {
+    let resolution = @checkpoint.model_original_field(wrapper, "resolution") catch {
       _ => abort("Expected resolution")
     }
     assert_eq(

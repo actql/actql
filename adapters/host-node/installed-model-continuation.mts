@@ -119,6 +119,7 @@ type SelectedModelContinuationJournalPort =
   Pick<CheckpointInstallation, 'retainModelInput'> & Readonly<{calls: ModelCallJournal; runEvidence?: NodeModelRunEvidence;
     modelWaitingCheckpoint?: ReturnType<typeof bindNodeModelWaitingCheckpoint>;
     checkpoint?: ModelContinuationJournalPort;
+    resumeAuthorization?: NonNullable<Parameters<Gate['resume']>[2]>['modelCallJournal'];
     unresolved(): boolean;
     restoreCalls?(sendMask: readonly boolean[]): Promise<readonly RestoredModelCall[]>;
     readRestoredBundle?(call: Extract<RestoredModelCall, {bundleCid: string}>, beforeRead?: (bytes: number) => void):
@@ -153,6 +154,7 @@ type GateOptions = Readonly<{
   tuple: Readonly<{connection: string; resource: string; operation: 'infer'}>;
   declaredResults: readonly string[]; modelCallSet: Originals; reviewWire: string; continuationWire: string;
   beforeDefer(): Promise<void>; attachImmediate: boolean; journalPort?: OpenOptions['journalPort'];
+  modelWaitingCheckpoint?: SelectedModelContinuationJournalPort['modelWaitingCheckpoint'];
 }>;
 type RetainedCutFacts = ReturnType<CheckpointCustody['originalModelStateSavedFacts']>;
 type StorageBinding = Awaited<ReturnType<InstalledModelCheckpoint['observeModelOriginalStorageBindingSelected']>>;
@@ -180,7 +182,7 @@ type Inputs = Omit<CustodyPorts, 'moon' | 'control' | 'store' | 'runtime' | 'get
   observe?: unknown; observation?: PhysicalObservation; inferEvidence?: PreparedEvidence['configuration'];
 }> & (
   | Readonly<{store: Store; getCheckpoints(): CheckpointInstallation | undefined; modelActivation?: undefined}>
-  | Readonly<{store?: undefined; getCheckpoints?: undefined; modelActivation: ModelActivation & Readonly<{assertCurrent(): void}>}>
+  | Readonly<{store?: undefined; getCheckpoints?: undefined; modelActivation: ModelActivation & Readonly<{assertCurrent(): void; rawStore?: RawTransport['store']}>}>
 );
 type Owner = {
   operation: Operation; preparedCallSet: object; available: boolean; pending?: EntryOriginal; decision?: Decision;
@@ -238,8 +240,9 @@ export async function installNodeModelContinuation({moon, control, store, storeA
   const runtime = await loadCheckpointRuntime();
   const custody = createInstalledModelContinuationCustody({moon, control, store, storeAuthorityCid, namespaceId,
     authorityScopeCid, runtime, getCheckpoints, observeDiagnostic});
+  const rawStore = modelActivation?.rawStore ?? store;
   const {live, originalResourceCuts, diagnostic, retain, ownedInput, release, usage, leaseReceiptWire,
-    retireReceipt, checkpoints, installOriginalJournal, admittedInventory, readSettled, verifier, prime, retainDirectInput, observe,
+    retireReceipt, checkpoints, installOriginalJournal, admittedInventory, readSettled, verifier, prime, retainApprovedInput, retainDirectInput, observe,
     projectObservation} = custody;
 
   async function openOwned({operation, preparedCallSet, plan, selected, principalId,
@@ -264,7 +267,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
           typeof control.installedModelRawSelectionOriginals !== 'function' ||
           (['confirmModelRawCaptureOriginals', 'confirmModelRawEvidence',
             'prepareModelRawEvidence', 'commitPhysicalHolding'] as const).some(name =>
-            typeof store?.[name] !== 'function'))) {
+            typeof rawStore?.[name] !== 'function'))) {
       fail('InstalledModelRawStoreUnavailable');
     }
     // The Host's Checkpoint installation is created after this controller.
@@ -446,7 +449,8 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       token = ownership.token = retain(receiptWire, receipt, snapshot, Buffer.byteLength(bodyWire));
     }
     if (bound === undefined) bound = bindScope();
-    const inventory = admittedInventory(originals as Originals, existing?.checkpointCid == null, token);
+    const inventory = existing?.restored?.input === token
+      ? existing.inventory : admittedInventory(originals as Originals, existing?.checkpointCid == null, token);
     const originalSlots = inventory.slots.map(slot => slot.slotCid);
     if (selectModelJournal !== undefined && selectedOriginal === undefined) {
       selectedOriginal = selectOriginalJournal(originalSlots);
@@ -624,7 +628,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       rawBinding.originalsPending = true;
       rawBinding.originalsFlight = (async () => {
         try {
-          await store!.confirmModelRawCaptureOriginals(originals, storeAuthorityCid);
+          await rawStore!.confirmModelRawCaptureOriginals(originals, storeAuthorityCid);
           rawOriginalsCurrent();
         } catch (error) {
           const handle = (error as Readonly<{cleanupHandle?: CleanupHandle}> | null | undefined)?.cleanupHandle;
@@ -707,6 +711,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
         scopeCid: scope.identity, receipt: token.receipt, submission: token.snapshot!.submission}),
       beforeDefer: async () => { if (!token.available) fail('ModelFixedInputCustodyUnavailable'); },
       attachImmediate: view?.checkpointCid === null,
+      modelWaitingCheckpoint: selectedOriginal?.modelWaitingCheckpoint,
       ...(selectedJournal === undefined ? {} : {journalPort: selectedJournal})};
     const persistSettlement = selectedOriginal?.persistOriginalSettlement;
     const continuationView = Object.freeze({originals: originals as Originals, inventory, token, scope, preparedCallSet,
@@ -1111,7 +1116,8 @@ export async function installNodeModelContinuation({moon, control, store, storeA
         signal?.throwIfAborted();
         const decision = claim === undefined
           ? await gate!.authorize({signal})
-          : await gate!.resume({signal, resumption: {claim: {checkpointCid: existing!.checkpointCid!, claim}}});
+          : await gate!.resume({signal, resumption: {claim: {checkpointCid: existing!.checkpointCid!, claim}},
+              modelCallJournal: selectedOriginal?.resumeAuthorization});
         assertActivationCurrent();
         if (decision.action === 'waiting') {
           const waiting = selectedOriginal?.modelWaitingCheckpoint ?? selectedJournal?.modelWaitingCheckpoint;
@@ -1128,7 +1134,8 @@ export async function installNodeModelContinuation({moon, control, store, storeA
           operation.prepareModelCredentials(preparedCallSet, owner.entries, () => {
             assertAuthorizationAccountCurrent(decision);
             if (claim !== undefined) {
-              const current = (selectedJournal ?? originalCheckpoint().journal).admitResume(claim,
+              const current = (selectedOriginal?.resumeAuthorization ?? selectedJournal ?? originalCheckpoint().journal)
+                .admitResume(claim,
                 {checkpointCid: existing!.checkpointCid!});
               if (current.resolutionCid !== decision.admission!.resolutionCid ||
                   current.configurationCid !== gate!.configurationCid) {
@@ -1226,7 +1233,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
                   observeAccount: selected.observeAccount, observeAt: now});
               // Use this continuation's actual selected Store, not a Provider
               // supplied CID, replacement Store or another retention Owner.
-              const persistence = createModelRawTransportPersistenceFactory({store: store!, moon, operation,
+              const persistence = createModelRawTransportPersistenceFactory({store: rawStore!, moon, operation,
                 registration, notify: (operation.ioNotification?.notify)!,
                 retainHolding(value) {
                   if (!rawBinding.holdings!.includes(value)) rawBinding.holdings!.push(value);
@@ -1290,19 +1297,20 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       throw error;
     }
   }
-  return Object.freeze({verifier, open, prime, retainDirectInput, release, usage, observe,
+  return Object.freeze({verifier, open, prime, retainApprovedInput, retainDirectInput, release, usage, observe,
     capturedContent: (token: Token, runDefinitionCid: string) =>
       ownedInput(token, runDefinitionCid).capturedContent,
     capturedContentBinding: (token: Token, runDefinitionCid: string) =>
       ownedInput(token, runDefinitionCid).capturedContentBinding,
     retire: (record: Pick<SourceInventory, 'originals'>) => retireReceipt(record.originals.fixedInputReceiptWire),
-    discover(runId: string, selected?: SelectNodeModelJournal): readonly SourceInventory[] {
+    discover(runId: string, selected?: SelectNodeModelJournal, resumed?: SourceInventory): readonly SourceInventory[] {
       if (modelActivation === undefined) return checkpoints().journal.discoverModelCallSets({runId, limit: 100}) as readonly SourceInventory[];
       if (selected === undefined) fail('InstalledModelOriginalInventoryUnavailable');
+      if (resumed !== undefined && resumed.inventory.runId !== runId) fail('InstalledModelOriginalInventoryUnavailable');
       const scopes = selected.readRunScopes();
       const restored = selected.restoredRunScopes?.() ?? [];
       if (restored.length !== scopes.length || !scopes.every(({scope_cid, input_cid}) =>
-          restored.some(record => record.scopeCid === scope_cid && record.restored?.token.receipt.cid === input_cid))) {
+          restored.some(record => record.scopeCid === scope_cid && record.restored?.input.receipt.cid === input_cid))) {
         fail('InstalledModelOriginalInventoryUnavailable');
       }
       return restored;

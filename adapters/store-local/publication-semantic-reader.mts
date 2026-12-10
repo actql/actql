@@ -34,45 +34,14 @@ type SemanticReadPorts<Contract> = Readonly<{
   parseContract(contract: Contract): unknown;
 }>;
 
-export function createPublicationSemanticReader<Contract extends SemanticContract>(
+export function createPhysicalPublicationSemanticReader(
   configuration: Readonly<{maxObjectBytes: number}>,
   activeSemanticReaders: Set<SemanticReader>,
   physicalContentReadWindowBytes: number,
-  {contractPath, objectPath, active, currentDeliveryIndex, admitContract, admitOriginalContract,
-    nativeContractRead, parseContract}: SemanticReadPorts<Contract>,
+  {contractPath, objectPath}: Pick<SemanticReadPorts<never>, 'contractPath' | 'objectPath'>,
 ) {
-  const admitNativeContract = (native: NativeContractRow | undefined, cid: string, name?: string, retained?: Contract) => {
-    if (native === undefined) return undefined;
-    if (name !== undefined && native.name !== name) fail('InvalidDeliveryAttemptIndex');
-    const contract = retained?.identity === cid && retained.name === native.name && retained.wire === native.wire
-      ? retained : admitContract(native.name,native.wire);
-    if (contract.identity !== cid) fail('InvalidDeliveryAttemptIndex');
-    return contract;
-  };
-  const nativeDeliveryContract = (cid: string, name?: string, retained?: Contract) =>
-    admitNativeContract(currentDeliveryIndex()?.contract(cid), cid, name, retained);
-
-  const readSemanticOriginal = async function readSemanticBytes(
-    cid: string, includeNative: NativeSelection = true, retainGeneration = false,
-    retained?: Contract, readDemand?: ReadDemand,
-  ): Promise<SemanticOriginal<Contract>> {
+  return async (cid: string, retainGeneration = false, readDemand?: ReadDemand): Promise<PhysicalSemanticOriginal> => {
     const path = contractPath(cid);
-    active();
-    // A typed publication read already selected its table. A missing row may
-    // fall back to the original file, without probing unrelated deliveries.
-    const nativeRecord = includeNative === 'publication'
-      ? currentDeliveryIndex()?.publicationContract(cid, readDemand)
-      : includeNative ? currentDeliveryIndex()?.contract(cid, readDemand) : undefined;
-    // A commit may already hold this same immutable issued contract. Compare
-    // the actual selected row before asking its original control to reuse it;
-    // changed rows and unknown/copy/legacy originals keep full admission.
-    const native = nativeRecord !== undefined && retained?.identity === cid &&
-      retained.name === nativeRecord.name && retained.wire === nativeRecord.wire
-      ? admitOriginalContract(nativeRecord.name, nativeRecord.wire, retained)
-      : admitNativeContract(nativeRecord,cid);
-    if (native !== undefined && native.identity !== cid) fail('InvalidDeliveryAttemptIndex');
-    if (native !== undefined) return Object.freeze({bytes: Buffer.from(native.wire,'utf8'), native,
-      publication: includeNative === 'publication' || nativeRecord!.publication === true});
     // This is the original read duty in the same Store lifetime. Keep its
     // private failure reachable even when a public ingress redacts the Error.
     const reader: SemanticReader = {cleanup: undefined, failure: undefined};
@@ -185,6 +154,50 @@ export function createPublicationSemanticReader<Contract extends SemanticContrac
         throw failure;
       }
     }
+  };
+}
+
+export function createPublicationSemanticReader<Contract extends SemanticContract>(
+  configuration: Readonly<{maxObjectBytes: number}>,
+  activeSemanticReaders: Set<SemanticReader>,
+  physicalContentReadWindowBytes: number,
+  {contractPath, objectPath, active, currentDeliveryIndex, admitContract, admitOriginalContract,
+    nativeContractRead, parseContract}: SemanticReadPorts<Contract>,
+) {
+  const readPhysical = createPhysicalPublicationSemanticReader(configuration, activeSemanticReaders,
+    physicalContentReadWindowBytes, {contractPath, objectPath});
+  const admitNativeContract = (native: NativeContractRow | undefined, cid: string, name?: string, retained?: Contract) => {
+    if (native === undefined) return undefined;
+    if (name !== undefined && native.name !== name) fail('InvalidDeliveryAttemptIndex');
+    const contract = retained?.identity === cid && retained.name === native.name && retained.wire === native.wire
+      ? retained : admitContract(native.name,native.wire);
+    if (contract.identity !== cid) fail('InvalidDeliveryAttemptIndex');
+    return contract;
+  };
+  const nativeDeliveryContract = (cid: string, name?: string, retained?: Contract) =>
+    admitNativeContract(currentDeliveryIndex()?.contract(cid), cid, name, retained);
+
+  const readSemanticOriginal = async function readSemanticBytes(
+    cid: string, includeNative: NativeSelection = true, retainGeneration = false,
+    retained?: Contract, readDemand?: ReadDemand,
+  ): Promise<SemanticOriginal<Contract>> {
+    active();
+    // A typed publication read already selected its table. A missing row may
+    // fall back to the original file, without probing unrelated deliveries.
+    const nativeRecord = includeNative === 'publication'
+      ? currentDeliveryIndex()?.publicationContract(cid, readDemand)
+      : includeNative ? currentDeliveryIndex()?.contract(cid, readDemand) : undefined;
+    // A commit may already hold this same immutable issued contract. Compare
+    // the actual selected row before asking its original control to reuse it;
+    // changed rows and unknown/copy/legacy originals keep full admission.
+    const native = nativeRecord !== undefined && retained?.identity === cid &&
+      retained.name === nativeRecord.name && retained.wire === nativeRecord.wire
+      ? admitOriginalContract(nativeRecord.name, nativeRecord.wire, retained)
+      : admitNativeContract(nativeRecord,cid);
+    if (native !== undefined && native.identity !== cid) fail('InvalidDeliveryAttemptIndex');
+    if (native !== undefined) return Object.freeze({bytes: Buffer.from(native.wire,'utf8'), native,
+      publication: includeNative === 'publication' || nativeRecord!.publication === true});
+    return readPhysical(cid, retainGeneration, readDemand);
   };
 
   // Public callers receive their own mutable bytes. The private observation

@@ -1,48 +1,61 @@
-import {runtimeField, runtimeIsError} from '../host-common/compiler-binding.generated.mjs';
-import {bindDeliveryStorageRead, stageSdkDeliveryStoragePlan} from '../host-common/runtime-result-delivery-control.mjs';
-import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
+import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import type {NodeValuesJournal} from './client-values-journal-bootstrap.mjs';
+import type {NodeModelEvidenceLoan} from './model-entry-journal.mjs';
 
-type Facts = NodeValuesJournal['facts'];
-type Rows = Parameters<Parameters<Facts['read']>[0]>[0];
-type ReadBody = (namespace: string, key: string, low: number, high: number,
-  present: (key: string, revisionLow: number, revisionHigh: number, body: Uint8Array) => SynchronousRuntimeData,
-  absent: SynchronousRuntimeData) => SynchronousRuntimeData;
-type Visit = Parameters<typeof stageSdkDeliveryStoragePlan>[1];
-type Observe = (read: ReadBody, current: Run['current']) => unknown;
-type FundWire = (bytes: number, nodes: number, depth: number) => boolean;
+type Journal = Pick<NodeValuesJournal, 'facts' | 'scopedFacts'>;
 type Run = Readonly<{
-  compiled: object; request: object; definition: object;
+  compiled: object; request: object; definition: object; scope: object; review: object;
   current(): boolean;
-  fundBody: Parameters<typeof bindDeliveryStorageRead>[1];
+  fundBody(bytes: bigint): boolean;
   fundRun(stage: string, bytes: number, retainedLow: number, retainedHigh: number, nodes: number, depth: number): boolean;
-  fundArtifact: FundWire;
-  fundCheckpoint(): boolean;
-  fundEncode: FundWire;
+  fundNested(bytes: number, nodes: number, depth: number): boolean;
+  fundEvidence(bytes: bigint): boolean;
 }>;
 type GateBody = Readonly<{
-  scope: object; review: object; bodyWire: string; at: string;
-  binding: Readonly<{authorizationContextCid: string; environmentBindingCid: string}>;
+  bodyWire: string;
+  continuation: string;
+  at: string;
+  binding: Readonly<{authorization_context_cid: string; environment_binding_cid: string}>;
+  authorities: readonly Readonly<{key_id: string; reviewer_id: string}>[];
+  decisionSubjectCid: string;
+  configurationCid?: string;
 }>;
 type Waiting = Readonly<{checkpointCid: string; checkpointId: string; runId: string; runState: string}>;
 type Checkpoint = Pick<Waiting, 'checkpointCid'>;
-type Expected = Pick<Run, 'request' | 'definition'> & {facts: Facts};
+type Expected = Pick<Run, 'request' | 'definition'> & {facts: Journal['facts']};
 type ObserveCommitted = (checkpointCid: string, expected: Expected) => Waiting | undefined;
-const observers = new WeakMap<object, {facts: Facts; observe: ObserveCommitted; scope?: object}>();
+type Authority = Pick<Run, 'current'> & Readonly<{
+  fund_body: Run['fundBody']; fund_run: Run['fundRun']; fund_nested: Run['fundNested'];
+  fund_construction: Run['fundEvidence'];
+}>;
+type Storage = Parameters<Parameters<NodeModelEvidenceLoan>[0]>[0] & {fund: Run['fundEvidence']};
+type Predecessor = Readonly<{
+  previous_id: string; store_binding: string; lease: object; clock(): bigint;
+}>;
+type Input = Pick<Run, 'compiled' | 'request' | 'definition' | 'scope' | 'review'> &
+  Pick<GateBody, 'continuation' | 'at' | 'authorities' | 'binding'> & Readonly<{
+    body: string; decision_subject_cid: string; configuration_cid?: string; replaces?: Predecessor;
+  }>;
+type Runtime = Readonly<{
+  clientCommitNodeModelWaitingCheckpoint(journal: Journal['scopedFacts'], input: Input,
+    access: Authority, storage: Storage, reservationLimit: bigint): Readonly<{
+      _0: string; _1: string; _2: string; _3: string; _4(at: string): boolean;
+    }>;
+}>;
+const observers = new WeakMap<object, Readonly<{
+  facts: Journal['facts']; scope: object; observe: ObserveCommitted;
+}>>();
 const waitingDecisions = new WeakMap<Checkpoint, (expected: Expected) => Waiting | undefined>();
 
 export function isBoundNodeModelWaitingCheckpoint(
-  port: unknown, facts?: Facts,
+  port: unknown, facts?: Journal['facts'],
 ): port is ReturnType<typeof bindNodeModelWaitingCheckpoint> {
   const original = typeof port === 'function' ? observers.get(port) : undefined;
   return original !== undefined && (facts === undefined || facts === original.facts);
 }
 
 export function bindNodeModelWaitingCheckpointScope(port: object, scope: object): boolean {
-  const original = observers.get(port);
-  if (original === undefined || (original.scope !== undefined && original.scope !== scope)) return false;
-  original.scope = scope;
-  return true;
+  return observers.get(port)?.scope === scope;
 }
 
 export function bindNodeModelWaitingDecision(
@@ -60,125 +73,33 @@ export function observeNodeModelWaitingDecision(checkpoint: Checkpoint, expected
   return waitingDecisions.get(checkpoint)?.(expected);
 }
 
-type Runtime = Readonly<{
-  clientPrepareNodeModelWaitingCheckpoint(compiled: object, request: object, definition: object,
-    scope: object, review: object, bodyWire: string, authorizationContextCid: string,
-    environmentBindingCid: string, at: string, read: ReadBody, current: Run['current'],
-    fundArtifact: FundWire, fundRun: Run['fundRun'], fundCheckpoint: Run['fundCheckpoint'], fundEncode: FundWire): unknown;
-}>;
-
-function waitingOriginal(raw: unknown): Waiting {
-  const checkpointCid = runtimeField(raw, 0);
-  const checkpointId = runtimeField(raw, 1);
-  const runId = runtimeField(raw, 2);
-  const runState = runtimeField(raw, 3);
-  if (typeof checkpointCid !== 'string' || typeof checkpointId !== 'string' ||
-      typeof runId !== 'string' || typeof runState !== 'string') {
-    throw new TypeError('InvalidModelWaitingCheckpointOriginal');
-  }
-  return Object.freeze({checkpointCid, checkpointId, runId, runState});
-}
-
-// The existing authorization gate supplies an already chosen Model body and
-// owns admission. This transport takes the original Store loan and releases
-// the waiting projection only after the exact successors are read back.
-export function bindNodeModelWaitingCheckpoint(moon: unknown, {facts}: Pick<NodeValuesJournal, 'facts'>, run: Run) {
+export function bindNodeModelWaitingCheckpoint(moon: unknown, {facts, scopedFacts}: Journal,
+    run: Run, withEvidence: NodeModelEvidenceLoan, now: () => string, onWaiting?: () => void,
+    replaces?: Predecessor) {
   const runtime = moon as Runtime;
-  if (typeof runtime?.clientPrepareNodeModelWaitingCheckpoint !== 'function') {
-    throw new TypeError('ModelWaitingCheckpointJournalUnavailable');
-  }
-  function readBody(rows: Rows): ReadBody {
-    const read = bindDeliveryStorageRead(rows, run.fundBody);
-    return (namespace, key, low, high, present, absent) => {
-      const row = read(namespace, key, [low, high]);
-      return row === undefined ? absent : present(row.key, ...row.revision, row.body);
-    };
-  }
-  function current(rows: Rows): boolean {
-    return rows.matchExact([]) && run.current() === true;
-  }
-  function requireCurrent(rows: Rows): void {
-    if (!current(rows)) throw new Error('ModelWaitingCheckpointRunChanged');
-  }
-
-  let confirmed: Readonly<{checkpoint: Waiting; read: Observe}> | undefined;
-  const persist = (gate: GateBody): Waiting => {
-    const scope = observers.get(port)?.scope;
-    if (scope !== undefined && gate.scope !== scope) {
-      throw new Error('ModelWaitingCheckpointOriginalUnavailable');
-    }
-    let staged: Observe | undefined;
-    let rolledBack = false;
-    const observe = (rows: Rows, original: Observe) => {
-      requireCurrent(rows);
-      const result = waitingOriginal(checked(original(readBody(rows), () => current(rows))));
-      requireCurrent(rows);
-      return result;
-    };
-    let original: Observe;
-    try {
-      const acknowledged = facts.write(rows => {
-        requireCurrent(rows);
-        const selected = checked(runtime.clientPrepareNodeModelWaitingCheckpoint(run.compiled, run.request,
-          run.definition, gate.scope, gate.review, gate.bodyWire, gate.binding.authorizationContextCid,
-          gate.binding.environmentBindingCid, gate.at, readBody(rows), () => current(rows),
-          run.fundArtifact, run.fundRun, run.fundCheckpoint, run.fundEncode));
-        const visit = runtimeField(selected, 0);
-        const readBack = runtimeField(selected, 1);
-        if (typeof visit !== 'function' || typeof readBack !== 'function') {
-          throw new TypeError('InvalidModelWaitingCheckpointPlan');
-        }
-        stageSdkDeliveryStoragePlan(rows, visit as Visit);
-        requireCurrent(rows);
-        staged = readBack as Observe;
-        return Object.freeze({read: staged});
-      }, () => {
-        rolledBack = true;
-        return undefined;
-      });
-      original = acknowledged.result.read;
-    } catch (primary) {
-      const exact = staged;
-      if (exact === undefined || rolledBack) throw primary;
-      let recovered: Waiting | undefined;
-      try {
-        const confirmed = facts.recoverConfirmedWrite(primary, rows => {
-          recovered = observe(rows, exact);
-          return true;
-        });
-        if (confirmed && recovered !== undefined) {
-          return retain(recovered, exact);
-        }
-      } catch {
-        // Preserve the original uncertainty if the exact Read is refused.
-      }
-      throw primary;
-    }
-    return retain(facts.read(rows => observe(rows, original)), original);
-  };
-
-  function retain(checkpoint: Waiting, read: Observe): Waiting {
-    confirmed = {checkpoint, read};
+  const {compiled, request, definition, scope, review} = run;
+  const access = {current: run.current, fund_body: run.fundBody, fund_run: run.fundRun, fund_nested: run.fundNested, fund_construction: run.fundEvidence};
+  let confirmed: Readonly<{checkpoint: Waiting; observe(): boolean}> | undefined;
+  const persist = (gate: GateBody) => withEvidence(evidence => {
+    const {continuation, at, binding, authorities, decisionSubjectCid, configurationCid, bodyWire} = gate;
+    const result = runtime.clientCommitNodeModelWaitingCheckpoint(scopedFacts,
+      {compiled, request, definition, scope, review, body: bodyWire, continuation, binding, authorities,
+        decision_subject_cid: decisionSubjectCid, configuration_cid: configurationCid, at, replaces},
+      access, {...evidence, fund: run.fundEvidence}, BigInt(localSqliteFormat.ordinaryReservationLimit));
+    const checkpoint = Object.freeze({checkpointCid: result._0, checkpointId: result._1,
+      runId: result._2, runState: result._3});
+    confirmed = {checkpoint, observe: () => result._4(now())};
+    onWaiting?.();
     return checkpoint;
-  }
-
-  // The gate projects its result into a new object after an await. A CID can
-  // select only this Run's already confirmed write in this bound Journal.
+  });
   const observeCommitted: ObserveCommitted = (checkpointCid, expected) => {
     const saved = confirmed;
-    if (saved === undefined || saved.checkpoint.checkpointCid !== checkpointCid ||
-        expected.facts !== facts || expected.request !== run.request || expected.definition !== run.definition) {
-      return undefined;
+    if (saved?.checkpoint.checkpointCid === checkpointCid && expected.facts === facts &&
+        expected.request === request && expected.definition === definition && saved.observe()) {
+      return saved.checkpoint;
     }
-    return facts.read(rows => {
-      if (!current(rows)) return undefined;
-      const result = saved.read(readBody(rows), () => current(rows));
-      if (runtimeIsError(result) || !current(rows)) return undefined;
-      const observed = waitingOriginal(checked(result));
-      return observed.checkpointCid === checkpointCid ? observed : undefined;
-    });
   };
-  const port = Object.freeze(Object.assign(persist, {observeCommitted}));
-  observers.set(port, {facts, observe: observeCommitted});
+  const port = Object.freeze(persist);
+  observers.set(port, {facts, scope, observe: observeCommitted});
   return port;
 }

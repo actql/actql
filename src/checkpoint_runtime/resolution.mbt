@@ -587,7 +587,7 @@ fn check_evidence(
   actor : String,
   expected_authority_scope_cid : String,
   limits : WireLimits,
-  model_binding : ModelCheckpointBinding?,
+  model_prepared : String?,
 ) -> @json.CanonicalValue raise ResolutionFailure {
   let value = match parse_wire(wire, limits) {
     Some(value) => value
@@ -636,12 +636,10 @@ fn check_evidence(
       }
       let prepared = cid_field(approval, "prepared_invocation_cid", nested)
       if request.kind == ModelInvocation {
-        guard model_binding is Some(binding) &&
-          binding.checkpoint.checkpoint_cid == checkpoint.checkpoint_cid else {
+        guard model_prepared is Some(expected) else {
           raise ResolutionFailed(EvidenceMismatch("model_checkpoint_binding"))
         }
-        if prepared !=
-          @publication.model_invocation_scope_prepared_cid(binding.scope) {
+        if prepared != expected {
           raise ResolutionFailed(EvidenceMismatch("prepared_invocation_cid"))
         }
       }
@@ -721,9 +719,21 @@ fn admit_resolution_body(
     authorities,
     verified_at,
     limits,
-    model_binding,
+    model_resolution_prepared(checkpoint, model_binding),
     None,
   )
+}
+
+///|
+fn model_resolution_prepared(
+  checkpoint : SealedCheckpoint,
+  binding : ModelCheckpointBinding?,
+) -> String? {
+  guard binding is Some(binding) &&
+    binding.checkpoint.checkpoint_cid == checkpoint.checkpoint_cid else {
+    return None
+  }
+  Some(@publication.model_invocation_scope_prepared_cid(binding.scope))
 }
 
 ///|
@@ -735,7 +745,7 @@ fn admit_parsed_resolution_body(
   authorities : Array[ReviewerAuthority],
   verified_at : String,
   limits : WireLimits,
-  model_binding : ModelCheckpointBinding?,
+  model_prepared : String?,
   proof_preimage : String?,
 ) -> AdmittedResolution raise ResolutionFailure {
   let resolution = decode_resolution(value, checkpoint, limits, proof_preimage~)
@@ -785,7 +795,7 @@ fn admit_parsed_resolution_body(
           resolution.actor,
           authentication.expected_authority_scope_cid,
           limits,
-          model_binding,
+          model_prepared,
         ),
       )
     (Some(_), None) => raise ResolutionFailed(EvidenceRequired)
@@ -884,6 +894,7 @@ pub fn CheckpointResolutionProofInput::admit(
   authentication : HostAuthentication,
   authorities : Array[ReviewerAuthority],
   verified_at : String,
+  model_binding? : ModelCheckpointBinding,
 ) -> Result[AdmittedResolution, ResolutionIssue] {
   if !valid_timestamp(verified_at) {
     return Err(ResolutionInvalidField("verified_at"))
@@ -897,12 +908,67 @@ pub fn CheckpointResolutionProofInput::admit(
       authorities,
       verified_at,
       self.limits,
-      None,
+      model_resolution_prepared(checkpoint, model_binding),
       Some(self.preimage),
     ),
   ) catch {
     ResolutionFailed(issue) => Err(issue)
   }
+}
+
+///|
+/// Proof material for an answer to a closed Model Checkpoint. It cannot
+/// authorize a second attestation, commit, or dispatch.
+pub struct ClosedModelAnswerProof {
+  decision : ResolutionDecision
+  resolution_cid : String
+  approval_proof : (String, String, String)?
+}
+
+///|
+pub fn CheckpointResolutionProofInput::closed_model_proof(
+  self : Self,
+  checkpoint : SealedCheckpoint,
+  approval_evidence_wire : String?,
+  authentication : HostAuthentication,
+  authorities : Array[ReviewerAuthority],
+  verified_at : String,
+  original : String?,
+) -> Result[ClosedModelAnswerProof, ResolutionIssue] {
+  if checkpoint.checkpoint.kind != ModelInvocation ||
+    !valid_timestamp(verified_at) {
+    return Err(ResolutionInvalidWire)
+  }
+  let model_prepared = if approval_evidence_wire is Some(_) &&
+    original is Some(wire) &&
+    parse_wire(wire, self.limits) is Some(wrapper) &&
+    @json.object_field(wrapper, "approval_evidence") is Some(evidence) &&
+    string_field(evidence, "checkpoint_cid") == Some(checkpoint.checkpoint_cid) &&
+    @json.object_field(evidence, "compatibility_approval") is Some(approval) {
+    string_field(approval, "prepared_invocation_cid")
+  } else {
+    None
+  }
+  let admitted = admit_parsed_resolution_body(
+    checkpoint,
+    self.value,
+    approval_evidence_wire,
+    authentication,
+    authorities,
+    verified_at,
+    self.limits,
+    model_prepared,
+    Some(self.preimage),
+  ) catch {
+    ResolutionFailed(issue) => return Err(issue)
+  }
+  admitted
+  .approval_proof_materials(self.limits)
+  .map(approval_proof => {
+    decision: admitted.decision,
+    resolution_cid: admitted.resolution_cid,
+    approval_proof,
+  })
 }
 
 ///|

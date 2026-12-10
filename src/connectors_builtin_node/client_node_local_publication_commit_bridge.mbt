@@ -27,6 +27,13 @@ pub enum ClientNodePublicationWriteIssue {
 ///|
 pub struct ClientNodeValuesPublication {
   accepted : @publication_host.ClientLocalNodeValuesPublicationOriginal
+  prepare_terminal : (
+    @publication.PublicationCommitPreparation,
+    @publication.PublicationCommitReadView,
+  ) -> Result[
+    @publication_host.ClientJournalPhysicalWritePlan?,
+    ClientNodePublicationWriteIssue,
+  ]
 }
 
 ///|
@@ -373,8 +380,8 @@ fn apply_node_local_publication_commit(
           identity: @publication.publication_contract_identity(index),
           contract: @utf8.encode(@publication.publication_contract_json(index)),
         }
-        original
-        .apply(plan, store, current)
+        (publication.prepare_terminal)(preparation, view)
+        .bind(run_write => original.apply(plan, store, current, run_write?))
         .bind(acknowledgement => {
           @node_journal.attempt(() => {
             current()

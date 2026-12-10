@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import type {FixtureModelPorts} from './source-multi-infer-evidence.mjs';
 import {generateKeyPairSync} from 'node:crypto';
-import {appendFileSync, readFileSync, writeFileSync} from 'node:fs';
+import {appendFileSync, existsSync, readFileSync, writeFileSync} from 'node:fs';
 import {createServer, type Server} from 'node:https';
 import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
@@ -130,9 +130,12 @@ try {
       {mode: 0o600, flag: 'wx'});
   }
   const journalCount = () => {
-    const journal = new DatabaseSync(join(root, 'requests', 'client-requests.sqlite3'),
-      {readOnly: true});
-    try { return journal.prepare('SELECT COUNT(*) AS count FROM client_requests').get()!.count as number; }
+    assert.equal(existsSync(join(root, 'requests', 'client-requests.sqlite3')), false);
+    const journal = new DatabaseSync(join(root, 'state', 'client.sqlite3'), {readOnly: true});
+    try {
+      return journal.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'client_runs'")
+        .get()!.count as number;
+    }
     finally { journal.close(); }
   };
   if (phase === 'refusal') {
@@ -221,12 +224,7 @@ try {
     assert.deepEqual(lookup.admission.ref, run.ref);
     assert.deepEqual(await resent.result(resultName).all({signal}), fixture.rows);
     assert.equal(calls, phase === 'replay' ? 0 : fixture.calls);
-    const journal = new DatabaseSync(join(root, 'requests', 'client-requests.sqlite3'),
-      {readOnly: true});
-    try {
-      assert.equal(journal.prepare('SELECT COUNT(*) AS count FROM client_requests')
-        .get()!.count, 1, 'reread, attach and resend must not create another Run');
-    } finally { journal.close(); }
+    assert.equal(journalCount(), 1, 'reread, attach and resend must not create another Run');
     console.log(JSON.stringify({transport, phase, caseName, status: terminal.status,
       calls, ref: run.ref, columns: description.columns, rows: fixture.rows}));
   }

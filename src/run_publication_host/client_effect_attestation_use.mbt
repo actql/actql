@@ -108,12 +108,15 @@ pub fn ClientEffectResolutionAttestationOriginal::prepare_use(
     is Ok(key_public) else {
     return Err(InvalidOriginal)
   }
+  guard self.admitted_answer() is Some(admitted) else {
+    return Err(InvalidOriginal)
+  }
   let scope : @credential.LocalSigningCredentialScope = {
     account_configuration_cid: @authorization.account_configuration_cid(
       selected.account,
     ),
     account_id: selected.account.account_id(),
-    attempt_id: self.admitted.resolution_cid,
+    attempt_id: admitted.resolution_cid,
     authority_scope_cid: client_request_authority_scope_cid(request),
     checkpoint_cid: artifact.checkpoint_cid,
     checkpoint_id: checkpoint.checkpoint_id,
@@ -123,7 +126,7 @@ pub fn ClientEffectResolutionAttestationOriginal::prepare_use(
     key_generation_cid: selected.key_generation_cid,
     key_id: selected.key_id,
     key_public_key_cid: key_public.cid(),
-    preimage: self.admitted.attestation_preimage,
+    preimage: admitted.attestation_preimage,
     principal: selected.principal,
     request_cid: client_request_intent_cid(request),
     request_scope_cid: client_request_scope_cid(request),
@@ -146,7 +149,7 @@ pub fn ClientEffectResolutionAttestationOriginal::prepare_use(
     is Ok(grant) &&
     @credential.prepare_local_signing_credential_use(
       grant,
-      self.admitted.resolution_cid,
+      admitted.resolution_cid,
       sampled_at,
       0,
       false,
@@ -180,7 +183,7 @@ pub fn ClientEffectHostAttestationUse::originals(
       grant,
       @credential.local_signing_credential_use_cid(self.use_entry),
       use_entry,
-      self.attestation.attestation_preimage(),
+      @credential.local_signing_credential_grant_scope(self.grant).preimage,
     ),
   )
 }
@@ -230,7 +233,7 @@ pub fn ClientEffectHostAttestationUse::prepare_decision(
 ] {
   let scope = @credential.local_signing_credential_grant_scope(self.grant)
   if scope.purpose != @credential.HostAttestation ||
-    scope.preimage != self.attestation.attestation_preimage() {
+    Some(scope.preimage) != self.attestation.attestation_preimage() {
     return Err(InvalidOriginal)
   }
   self.attestation.prepare_journal_decision(

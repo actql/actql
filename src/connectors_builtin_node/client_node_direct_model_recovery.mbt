@@ -160,7 +160,14 @@ pub fn client_select_node_direct_model_publication(
       node_publication_coded_error("ClientModelRecoveryOriginalUnavailable"),
     )
   }
-  Ok((journal, { accepted, }, retention, policy_cid))
+  Ok(
+    (
+      journal,
+      { accepted, prepare_terminal: (_, _) => Ok(None), },
+      retention,
+      policy_cid,
+    ),
+  )
 }
 
 ///|
