@@ -241,10 +241,9 @@ fn native_bootstrap() -> Array[Namespace] {
     namespace_row(
       "client_local_read_evidence",
       BothByRow(
-        "Local acquisition evidence indexed by egress CID and the request-scope capacity reservation",
-        "Delivery evidence written at the attempt key with the original Run's Delivery",
+        "Local acquisition evidence indexed by egress CID", "Delivery evidence written at the attempt key with the original Run's Delivery",
       ),
-      "Read egress CID, Delivery attempt key, or request scope CID for capacity reservation",
+      "Read egress CID or Delivery attempt key; actql_capacity separately reserves by request scope CID",
       "Local read evidence and Delivery writers",
       format_binding="LocalReadEvidence",
     ),
@@ -342,9 +341,9 @@ fn other_namespaces() -> Array[Namespace] {
       "client_request_cancellations",
       BothByRow(
         "Pre-Run cancellation receipt tied to the preparing Submission and attempt",
-        "Receipt joined to the admitted Run by the cancellation transfer writer under the original scope key",
+        "Transfer receipt linked by the admitted Run's cancellation head",
       ),
-      "Logical request scope CID",
+      "Logical request scope CID for the request receipt; SHA-256 hex of the transfer body for the transfer receipt",
       "Request cancellation and Run transfer writers",
     ),
     namespace_row(
@@ -793,8 +792,8 @@ fn other_namespaces() -> Array[Namespace] {
     namespace_row(
       "native-credential-use:",
       BothByRow(
-        "Grant-level claim ordinal or use for an operation without a Run owner",
-        "Original use record linked by its grant to an identified Run operation",
+        "Grant-wide ordinal in actql_claims, or an actql_records use for an operation without a Run owner",
+        "Original actql_records use linked by its grant to an identified Run operation",
       ),
       "Credential use ID; namespace suffix is grant CID",
       "Native Credential claim and use writers",
