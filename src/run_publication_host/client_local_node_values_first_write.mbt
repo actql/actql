@@ -1,4 +1,33 @@
 ///|
+priv struct ClientFirstRunKey {
+  scope : String
+}
+
+///|
+fn ClientFirstRunKey::record(self : Self) -> ClientJournalPhysicalKey {
+  { namespace_name: "client_runs", key: self.scope, }
+}
+
+///|
+fn ClientFirstRunKey::material_slots(self : Self) -> Array[String] {
+  client_task_material_read_keys(self.scope)
+}
+
+///|
+priv struct ClientFirstRunControlWrites {
+  issued : ClientJournalPhysicalRow
+  by_id : ClientJournalPhysicalMutation
+  max_records : Int32
+}
+
+///|
+priv struct ClientFirstRunOwnedWrites {
+  key : ClientFirstRunKey
+  materials : Array[(String, Bytes)]
+  explanation : ClientJournalPhysicalMutation?
+}
+
+///|
 /// The first internal acceptance owns Preparing, the Run and both Saved locators.
 /// The public Submission owner still holds Preparing after this Write.
 struct ClientLocalNodeValuesFirstWrite {
@@ -7,13 +36,11 @@ struct ClientLocalNodeValuesFirstWrite {
   account : ClientLocalNodePolicyAccount
   policy_digest : Bytes
   model_retention : @publication.PublicationContract?
-  issued : ClientJournalPhysicalRow
+  // The pending-start reader also holds these original Run and locator rows.
   run : ClientRunJournalAppend
   locator : ClientJournalPhysicalMutation
-  by_id : ClientJournalPhysicalMutation
-  task_materials : Array[(String, Bytes)]
-  explanation : ClientJournalPhysicalMutation?
-  max_records : Int32
+  control : ClientFirstRunControlWrites
+  owned : ClientFirstRunOwnedWrites
 }
 
 ///|
@@ -102,10 +129,13 @@ pub fn[E] prepare_client_local_node_values_first_write(
   if count == max_records || issued.revision == 9223372036854775807L {
     return Err(CapacityExceeded)
   }
-  let key = client_request_scope_cid(original.request)
-  match observe_header("client_runs", key) {
+  let run_key : ClientFirstRunKey = {
+    scope: client_request_scope_cid(original.request),
+  }
+  let record = run_key.record()
+  match observe_header(record.namespace_name, record.key) {
     Ok(None) => ()
-    Ok(Some(header)) if header.key == key &&
+    Ok(Some(header)) if header.key == record.key &&
       header.revision >= 0L &&
       header.body_bytes >= 0L &&
       header.body_bytes <= CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64() =>
@@ -170,7 +200,17 @@ pub fn[E] prepare_client_local_node_values_first_write(
         Err(_) => return Err(InvalidOriginal)
       }
     Some((policy, cid, rows)) => {
-      for chunk_key in client_task_material_read_keys(key) {
+      let keys = run_key.material_slots()
+      // The last slot is reserved for proving absence. A chunk selected for
+      // another Run must never reach the write visitor, even from a paired
+      // materials candidate.
+      if rows.is_empty() || rows.length() >= keys.length() {
+        return Err(ForeignRun)
+      }
+      for index, chunk_key in keys {
+        if index < rows.length() && rows[index].0 != chunk_key {
+          return Err(ForeignRun)
+        }
         match observe_header("client_task_run_materials", chunk_key) {
           Ok(None) => ()
           Ok(Some(_)) => return Err(Observation(custody_lost))
@@ -213,7 +253,7 @@ pub fn[E] prepare_client_local_node_values_first_write(
         return Err(Encoding(CapacityExceeded))
       }
       Some({
-        target: client_local_run_explanation_facts_point(key),
+        target: client_local_run_explanation_facts_point(run_key.scope),
         expected_revision: None,
         body: @utf8.encode(wire),
       })
@@ -225,13 +265,10 @@ pub fn[E] prepare_client_local_node_values_first_write(
     account: selected_policy.account,
     policy_digest: policy.body_digest,
     model_retention: original.infer_materials.map(_ => retention),
-    issued,
     run,
     locator,
-    by_id,
-    task_materials,
-    explanation,
-    max_records,
+    control: { issued, by_id, max_records, },
+    owned: { key: run_key, materials: task_materials, explanation, },
   })
 }
 
@@ -244,7 +281,7 @@ pub fn client_local_node_values_first_write_guards(
   )
   [
     { namespace_name: preparing.namespace_name, row: value.original.preparing, },
-    { namespace_name: "client_run_custody", row: value.issued, },
+    { namespace_name: "client_run_custody", row: value.control.issued, },
   ]
 }
 
@@ -253,7 +290,8 @@ pub fn visit_client_local_node_values_first_writes(
   value : ClientLocalNodeValuesFirstWrite,
   write : (String, String, Int64?, Bytes) -> Bool,
 ) -> Bool {
-  let (issued, run) = value.run.mutations()
+  let issued = value.run.issued_mutation()
+  let record = value.owned.key.record()
   let write_mutation = (row : ClientJournalPhysicalMutation) => {
     write(
       row.target.namespace_name,
@@ -263,14 +301,14 @@ pub fn visit_client_local_node_values_first_writes(
     )
   }
   write_mutation(issued) &&
-  write_mutation(run) &&
+  write(record.namespace_name, record.key, None, value.run.body) &&
   write_mutation(value.locator) &&
-  write_mutation(value.by_id) &&
+  write_mutation(value.control.by_id) &&
   (
-    value.explanation is None ||
-    (value.explanation is Some(row) && write_mutation(row))
+    value.owned.explanation is None ||
+    (value.owned.explanation is Some(row) && write_mutation(row))
   ) &&
-  value.task_materials.all(row => {
+  value.owned.materials.all(row => {
     write("client_task_run_materials", row.0, None, row.1)
   })
 }
@@ -338,10 +376,16 @@ fn[E] confirm_node_values_first_run_rows(
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
   custody_lost : E,
 ) -> Result[Unit, E] {
-  let (key, body, revision, issued) = client_run_journal_append_rows(value.run)
+  let (_, body, revision, issued) = client_run_journal_append_rows(value.run)
+  let record = value.owned.key.record()
   match
     confirm_node_values_exact_row(
-      read, "client_runs", key, 0L, body, custody_lost,
+      read,
+      record.namespace_name,
+      record.key,
+      0L,
+      body,
+      custody_lost,
     ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -361,16 +405,16 @@ fn[E] confirm_node_values_first_run_rows(
   match
     confirm_node_values_exact_row(
       read,
-      value.by_id.target.namespace_name,
-      value.by_id.target.key,
+      value.control.by_id.target.namespace_name,
+      value.control.by_id.target.key,
       0L,
-      value.by_id.body,
+      value.control.by_id.body,
       custody_lost,
     ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  if value.explanation is Some(row) {
+  if value.owned.explanation is Some(row) {
     match
       confirm_node_values_exact_row(
         read,
@@ -384,10 +428,10 @@ fn[E] confirm_node_values_first_run_rows(
       Err(issue) => return Err(issue)
     }
   }
-  if !value.task_materials.is_empty() {
-    for index, chunk_key in client_task_material_read_keys(key) {
-      if index < value.task_materials.length() {
-        let (expected_key, expected_body) = value.task_materials[index]
+  if !value.owned.materials.is_empty() {
+    for index, chunk_key in value.owned.key.material_slots() {
+      if index < value.owned.materials.length() {
+        let (expected_key, expected_body) = value.owned.materials[index]
         if expected_key != chunk_key {
           return Err(custody_lost)
         }
@@ -408,7 +452,7 @@ fn[E] confirm_node_values_first_run_rows(
     }
   }
   let (target, bound) = client_local_node_values_first_write_issued_point(
-    value.max_records,
+    value.control.max_records,
   ).unwrap()
   let observed = match read(target.namespace_name, target.key, bound) {
     Ok(Some(row)) if row.key == target.key &&
@@ -420,8 +464,10 @@ fn[E] confirm_node_values_first_run_rows(
   if observed.revision == revision + 1L {
     return if observed.body == issued { Ok(()) } else { Err(custody_lost) }
   }
-  guard client_journal_issuance_count(issued, value.max_records) is Ok(expected) &&
-    client_journal_issuance_count(observed.body, value.max_records) is Ok(count) &&
+  guard client_journal_issuance_count(issued, value.control.max_records)
+    is Ok(expected) &&
+    client_journal_issuance_count(observed.body, value.control.max_records)
+    is Ok(count) &&
     (count - expected).to_int64() == observed.revision - (revision + 1L) else {
     return Err(custody_lost)
   }

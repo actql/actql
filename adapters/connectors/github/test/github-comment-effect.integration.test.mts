@@ -10,9 +10,10 @@ import {once} from 'node:events';
 import {mkdir, mkdtemp, readdir, readFile, rm, writeFile} from
   'node:fs/promises';
 import {createServer} from 'node:https';
+import {realpathSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {userInfo} from 'node:os';
-import {join} from 'node:path';
+import {basename, isAbsolute, join, relative, sep} from 'node:path';
 import test, {after, type TestContext} from 'node:test';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
@@ -21,6 +22,7 @@ import {connect, type RunReference} from '../../../../packages/sdk/index.mjs';
 import type {ColdSavedInput, ColdSavedReceipt} from './github-comment-saved-child.fixture.mjs';
 import {openInstalledRemoteHttpHost, publishInstalledEffect} from
   '../../../host-node/embedded-local.mjs';
+import {observeHostSqlite} from '../../../host-node/fixtures/host-sqlite-observation.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {assertOneCommentAfterLostReply, githubCommentProgram, logicalCommentBody, loseCommentReply,
   openGithubCommentExchange, requireGithubCommentPreview, requireUnresolvedGithubComment,
@@ -192,7 +194,7 @@ async function installation(t: TestContext, {faults = [], commit}: {faults?: Fau
     effectProfilePath, authorization: checkpointAuthorization(configuration),
     key: tlsKey.toString('utf8'), cert: tlsCertificate.toString('utf8'),
     owner, ref, readResult});
-  return {api, state, mapping, openHost, coldSaved, alterEffectInput,
+  return {api, state, mapping, hostRoot, openHost, coldSaved, alterEffectInput,
     program: (rows: readonly GithubCommentRow[]) => githubCommentProgram(mapping, rows)};
 }
 
@@ -363,6 +365,32 @@ test('signed rejection cancels the original comment without a provider mutation'
   assert.equal(commentSends(setup.api).length, 0);
 });
 
+test('the SQLite observer faults only the used ledger and its original close can be retried', async t => {
+  const directory = await mkdtemp(join(scratch, 'ledger-observer-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const ledgerPath = join(realpathSync(directory), 'effect-ledger.sqlite3');
+  const stalePath = join(realpathSync(directory), 'stale.sqlite3');
+  const stale = new DatabaseSync(stalePath);
+  const injected = new Error('InjectedLedgerCloseFailure');
+  let attempts = 0;
+  const read = observeHostSqlite(t, path => path === ledgerPath, close => {
+    if (++attempts === 1) throw injected;
+    close();
+  });
+  stale.prepare('SELECT 0').get();
+  stale.close();
+  assert.throws(() => read(prepare => prepare('SELECT 0').get()), /found none/);
+  const ledger = new DatabaseSync(ledgerPath);
+  ledger.exec("CREATE TABLE effect_ledger_entries(body TEXT); INSERT INTO effect_ledger_entries VALUES ('original')");
+  ledger.prepare('SELECT 1').get();
+  assert.equal(read(prepare => prepare('SELECT body FROM effect_ledger_entries').get()?.body), 'original');
+  assert.throws(() => ledger.close(), error => error === injected);
+  assert.equal(ledger.isOpen, true);
+  ledger.close();
+  assert.equal(attempts, 2);
+  assert.equal(ledger.isOpen, false);
+});
+
 test('a recovered Ledger whose first close fails is retried by its Host owner, once',
   async t => {
     const setup = await installation(t);
@@ -370,24 +398,19 @@ test('a recovered Ledger whose first close fails is retried by its Host owner, o
     const {execution} = await submitted(setup, first, 'comment-close-retry',
       [{node_id: 'I_7', comment: 'hello from actql'}]);
     await approvedAndStopped(setup, first, execution);
-    // The resumed Host's first Effect Ledger close fails.
-    const original = DatabaseSync.prototype.close;
+    // Interrupt the physical close of the ledger the resumed Host used.
+    const root = realpathSync(setup.hostRoot);
     const counts = {attempts: 0, closes: 0};
-    let failures = 1;
-    DatabaseSync.prototype.close = function () {
-      if (!new Error().stack!.includes('effect-ledger.mjs')) {
-        return original.call(this);
-      }
+    observeHostSqlite(t, path => {
+      const fromRoot = relative(root, path);
+      return !isAbsolute(fromRoot) && !fromRoot.split(sep).includes('..') &&
+        basename(path) === 'effect-ledger.sqlite3';
+    }, close => {
       counts.attempts++;
-      if (failures > 0) {
-        failures--;
-        throw new Error('InjectedLedgerCloseFailure');
-      }
-      const closed = original.call(this);
+      if (counts.attempts === 1) throw new Error('InjectedLedgerCloseFailure');
+      close();
       counts.closes++;
-      return closed;
-    };
-    t.after(() => { DatabaseSync.prototype.close = original; });
+    });
     const {host, state} = await resumed(setup, execution);
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
     await waitFor(async () => counts.closes === 1);

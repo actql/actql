@@ -86,6 +86,7 @@ type NodeModelStaged[Plan] = (
   FixedArray[@publication_host.ClientJournalPhysicalMutation],
   NodeModelQuota,
   NodePublicationReservation,
+  NodeModelCapacity,
 )
 
 ///|
@@ -139,7 +140,10 @@ fn stage_node_model_capacity(
   rows : @node_journal.WriteRows,
   key : NodeModelQuota,
   select : NodeModelCapacityPlan,
-) -> Result[NodePublicationReservation, @model.ModelCallEntryJournalIssue] {
+) -> Result[
+  (NodePublicationReservation, NodeModelCapacity),
+  @model.ModelCallEntryJournalIssue,
+] {
   let { namespace_name, key: record_key, } = key
   let prior = observe_node_model_scope(delivery_read_loan(rows), key)
   guard read_node_journal_capacity(rows, namespace_name) is Some(usage) &&
@@ -194,7 +198,7 @@ fn stage_node_model_capacity(
     if usage.total != after.store_reservations {
       advance_node_delivery_total(rows, usage.total, after.store_reservations)
     }
-    { bytes, objects, }
+    ({ bytes, objects, }, after)
   })
 }
 
@@ -225,7 +229,7 @@ fn[Plan] bind_node_model_journal_write(
   let mut unknown : @node_journal.HostError? = None
   fn observe(rows : @node_journal.ReadRows, original : NodeModelStaged[Plan]) {
     run.require_current()
-    let (selected, changes, quota, expected) = original
+    let (selected, changes, quota, expected, _) = original
     confirm(rows, selected, changes) &&
     observe_node_model_scope(rows, quota) is Some(actual) &&
     actual.bytes == expected.bytes &&
@@ -241,13 +245,14 @@ fn[Plan] bind_node_model_journal_write(
         run.require_current()
         guard prepare(rows, rows.record_reader())
           is Ok((selected, guards, changes, key, capacity)) &&
-          stage_node_model_capacity(rows, key, capacity) is Ok(reserved) else {
+          stage_node_model_capacity(rows, key, capacity)
+          is Ok((reserved, after)) else {
           @node_journal.abort_write(node_model_entry_unavailable())
           return
         }
         staging = true
         stage({ guards, mutations: changes, exact_replacement: None, })
-        staged = Some((selected, changes, key, reserved))
+        staged = Some((selected, changes, key, reserved, after))
       },
       () => rolled_back = true,
       failure => JournalFailed(failure),
@@ -260,7 +265,10 @@ fn[Plan] bind_node_model_journal_write(
         }
         match
           journal.read((rows, _) => observe(rows, original) && after_save(rows)) {
-          Ok(true) => Ok(original.0)
+          Ok(true) => {
+            original.4.acknowledge()
+            Ok(original.0)
+          }
           Ok(false) => Err(node_model_entry_unavailable())
           Err(cause) => Err(cause)
         }
@@ -291,6 +299,7 @@ fn[Plan] bind_node_model_journal_write(
       Ok(true) => {
         finish_files(KeepCommittedEvidenceFiles)
         unknown = None
+        original.4.acknowledge()
         Ok(Some(original.0))
       }
       Ok(false) | Err(_) => Err(attempt)
