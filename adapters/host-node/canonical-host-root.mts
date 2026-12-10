@@ -11,8 +11,10 @@ import {readHostRootAccountAdoption} from './host-root-format.mjs';
 import {PRIVATE_EVIDENCE_BINDING_FILE, PRIVATE_EVIDENCE_KEY_FILE} from './local-continuation-evidence.mjs';
 import {mockAccountDirectory} from './ordinary-mock-account.mjs';
 
-export type CanonicalRootRoster = Readonly<{kind: 'mock'}> | Readonly<{
-  kind: 'configured'; files: readonly string[]; publicationAuthority?: string;
+export type CanonicalRootRoster = Readonly<{
+  kind?: never; accountDirectory: typeof mockAccountDirectory;
+}> | Readonly<{
+  kind: 'configured'; files: readonly string[]; publicationAuthority?: string; accountDirectory?: never;
 }>;
 type Entry = readonly [name: string, kind: 'directory' | 'file'];
 
@@ -62,7 +64,7 @@ export async function admitFreshCanonicalHostRoot(root: string, stateDirectory: 
   const required: Entry[] = [['publication', 'directory']];
   if (stateDirectory !== undefined) required.push([stateDirectory, 'directory']);
   const optional: Entry[] = [];
-  if (roster?.kind === 'mock') optional.push([mockAccountDirectory, 'directory']);
+  if (roster?.accountDirectory === mockAccountDirectory) optional.push([mockAccountDirectory, 'directory']);
   if (roster?.kind === 'configured') {
     for (const selected of roster.files) {
       const name = basename(selected);
