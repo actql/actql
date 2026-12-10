@@ -21,11 +21,11 @@ type OriginalRun = Readonly<{
   current: Run['current']; fund_body: Run['fundBody']; fund_run: Run['fundRun'];
   max_scope_bytes: bigint; max_reservations: bigint;
 }>;
+export type NodeRemainingPublicationCapacity = () => Readonly<{bytes: bigint; objects: bigint}>;
 type EvidenceStorage = Readonly<{
   key: Uint8Array;
   max_record_bytes: number;
-  capacity_bytes: bigint;
-  capacity_objects: bigint;
+  remaining_capacity: NodeRemainingPublicationCapacity;
   fund(bytes: bigint): boolean;
 }>;
 type InputReceipt = Readonly<{ownerId: string; cid: string; runId: string; runDefinitionCid: string}>;
