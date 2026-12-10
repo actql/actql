@@ -1,8 +1,9 @@
 // One broad row receipt; filter/select are the acquisition's Local residual.
 // The trusted MoonBit port owns catalog, value and retention validation.
 import {receiveSourceMetadata, receiveSourceRows, withSourceAcquisition} from './source-acquisition.mjs';
+import {runSettledQuery, type PrepareQuery} from './settled-query.mjs';
 import type {
-  SourceAccounting, SourceChunk, SourceFields, SourceLimits, SourceParameters, SourceReceiptPort,
+  SourceAccounting, SourceChunk, SourceFields, SourceLimits, SourceReceiptPort,
 } from './source-acquisition.mjs';
 
 export type BroadAcquisitionPort = SourceReceiptPort & Readonly<{
@@ -23,4 +24,12 @@ export async function runBroadAcquisition(grant: object, port: BroadAcquisitionP
     });
     return Object.freeze({readView, accepted, transport});
   }, accounting);
+}
+
+export function runBroadQuery<Attempt, Observation, InputArgs extends unknown[], BoundInput>(
+  grant: object, prepare: PrepareQuery<BroadAcquisitionPort, Attempt, Observation, InputArgs, BoundInput>,
+  limits: SourceLimits, signal?: AbortSignal, accounting?: SourceAccounting,
+) {
+  return runSettledQuery(grant, prepare, limits, signal, runBroadAcquisition,
+    (value, attempt) => value.accepted === attempt, accounting);
 }
