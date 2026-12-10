@@ -1579,7 +1579,9 @@ test "wide genuine Program keeps ordinary finite10M compiler resource refusal be
           EffectInput(
             @checked.EffectComputationIssue::Computation(
               @checked.LocalConstructionFailure::Units(
-                @checked.UnitBuildFailure::Encoding(@encode.OutputLimit),
+                @checked.UnitBuildFailure::ImportType(
+                  @context.Hash(@encode.OutputLimit),
+                ),
               ),
             ),
           ),
@@ -1588,6 +1590,10 @@ test "wide genuine Program keeps ordinary finite10M compiler resource refusal be
     ),
   )
   assert_true(parent.compiled_effect is None)
+  assert_true(parent.effect_plan is None)
+  let check = parent.program_check.unwrap()
+  assert_eq(check._observed_semantic_check_calls, 1L)
+  assert_eq(check._observed_program_compile_calls, 0L)
   abort_request_preparation_after_cleanup(parent).unwrap()
   retire_installed_managed_run(original.run).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)

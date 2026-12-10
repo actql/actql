@@ -451,16 +451,17 @@ pub fn client_program_installed_effect_managed_plan_requirements(
 ///|
 #export_name("clientProgramInstalledEffectManagedPlanCaptureChildren")
 pub fn client_program_installed_effect_managed_plan_capture_children(
+  owner : @client_local_host.ClientInstalledManagedRun,
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
-) -> Int32 {
-  @client_local_host.prepared_installed_effect_managed_capture_children(plan)
+) -> Int32? {
+  @client_local_host.installed_effect_operation_child_ceiling(owner, plan)
 }
 
 ///|
 #export_name("clientProgramInstalledEffectManagedPlanShape")
 pub fn client_program_installed_effect_managed_plan_shape(
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
-) -> (Int32, Int32, Int32) {
+) -> (Int32?, Int32, Int32?) {
   @client_local_host.prepared_installed_effect_managed_shape(plan)
 }
 

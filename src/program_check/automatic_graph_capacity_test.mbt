@@ -68,7 +68,7 @@ test "Graph MATCH derives quantity bounds through Result imports" {
       assert_eq(
         @context.publication_row_limit_maximum(
           @program_check.publication_selection(publication),
-        ),
+        ).unwrap(),
         if empty {
           0L
         } else {

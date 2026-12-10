@@ -70,7 +70,7 @@ test "formal time series binds exact counts to Unit-owned publication proofs" {
       let p = programs[0]
       let publication = unit_publication_at(p, 1, 0).unwrap()
       assert_eq(
-        @context.publication_row_limit_maximum(publication.selection),
+        @context.publication_row_limit_maximum(publication.selection).unwrap(),
         expected.to_int64(),
       )
       assert_true(publication_proof_count(publication) > 0)
@@ -91,7 +91,7 @@ test "formal time series binds exact counts to Unit-owned publication proofs" {
         )
       }
       let out = @encode.writer(100000, 10000, 100)
-      @wire.emit_limit(publication_rows(publication), out)
+      @wire.emit_limit(publication_rows(publication).unwrap(), out)
       let text = @encode.finish(out)
       assert_false(text.contains("checked-step:"))
       assert_true(

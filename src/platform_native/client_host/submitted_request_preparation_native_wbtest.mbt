@@ -22,7 +22,6 @@ fn native_request_checked_cause_label(
     Closure(Values(InvalidLimits)) => "closure-values-invalid-limits"
     Closure(Values(BudgetExceeded)) => "closure-values-budget"
     Closure(Values(ForeignOccurrence(_))) => "closure-values-foreign"
-    Closure(Values(RowsExceeded(_))) => "closure-values-row-count"
     Closure(Values(Wire(_, _))) => "closure-values-wire"
     Closure(Values(Rows(_, _))) => "closure-values-rows"
     Closure(Values(Recursive(_, _))) => "closure-values-recursive"

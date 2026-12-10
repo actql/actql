@@ -23,6 +23,8 @@ export {prepareInstalledEffectCredentialChild} from './installed-effect-credenti
 
 type CoreResult = Extract<SynchronousRuntimeData, object>;
 type OriginalInput = [owner: unknown, prepared: unknown, request: unknown, plan: unknown];
+export type InstalledEffectManagedShape = (plan: unknown) => readonly [
+  rows: number | undefined, operations: number, heldChildren: number | undefined];
 type OriginalPort<Args extends unknown[] = []> = (...args: [...OriginalInput, ...Args]) => CoreResult;
 type RequestProjection = [member: number, operation: number, row: number];
 type FootprintProjection = [member: number, operation: number];
@@ -46,8 +48,7 @@ type Runtime = Readonly<{
   clientProgramInstalledEffectOperationLedgerCodecComplete?: OriginalPort;
   clientProgramInstalledEffectManagedPlanHasHostInput?(plan: unknown): boolean;
   clientProgramInstalledEffectCapturedInputInventoryRetain?: OriginalPort<[inputs: unknown]>;
-  clientProgramInstalledEffectManagedPlanShape?(plan: unknown): readonly [
-    rows: number, operations: number, heldChildren: number];
+  clientProgramInstalledEffectManagedPlanShape?: InstalledEffectManagedShape;
   clientProgramAuthorInstalledEffectPreview?: OriginalPort<[allowed: unknown, definition: unknown,
     invocation: unknown, templateWire: string, expectedRunIdentityCid: string, expectedAuthoringContextCid: string,
     requestScope: unknown, maxWireBytes: number, maxNodes: number, maxDepth: number, maxMembers: number,

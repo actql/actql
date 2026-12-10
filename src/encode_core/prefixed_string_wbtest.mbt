@@ -146,7 +146,7 @@ test "prefixed string cancellation retains exclusive writer custody" {
   )
   cancel_string_value(cursor)
   cancel_string_value(cursor)
-  assert_true(w.closed)
+  assert_true(w.is_closed())
   assert_true(w.frames.is_empty())
   assert_true(
     try {

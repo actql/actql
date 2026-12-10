@@ -53,7 +53,7 @@ pub fn buffered_writer_next_construction_inventory(
   fragment_bytes : Int32,
   retained_fragment_utf16 : Int32,
 ) -> BufferedWriterConstructionInventory? {
-  guard !writer.closed &&
+  guard !writer.is_closed() &&
     writer.output is BufferedTextOutput(buffer) &&
     buffer.bytes == 0 &&
     fragment_bytes >= 0 &&
@@ -119,7 +119,7 @@ pub fn buffered_hash_writer_next_construction_inventory(
   additional_nodes : Int32,
   additional_depth : Int32,
 ) -> HashWriterConstructionInventory? {
-  guard !writer.closed &&
+  guard !writer.is_closed() &&
     writer.output is BufferedHashOutput(buffer) &&
     fragment_bytes >= 0 &&
     retained_fragment_utf16 >= 0 &&

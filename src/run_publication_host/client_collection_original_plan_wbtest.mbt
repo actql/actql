@@ -3,6 +3,17 @@
 // Keep its original Task compiler/owner and the existing issuance metadata
 // bounds. An explicit smaller inspection still refuses the complete map.
 test "collection original Plan keeps the actual Task owner and metadata bounds" {
+  let limits = client_standard_pure_compilation_limits()
+  let environment = client_local_product_assets().environment
+  let environment_value = parse_plan_identity_value(
+    environment,
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  ).unwrap()
+  let environment_cid = product_test_text(
+    product_test_field(environment_value, ["evidence_bundle_cid"]),
+  )
   let digits : Array[String] = []
   for n in 0..<10 {
     digits.push("SELECT " + n.to_string() + " AS n")
@@ -12,8 +23,10 @@ test "collection original Plan keeps the actual Task owner and metadata bounds" 
       digits.join(" UNION ALL ") +
       ") SELECT 0 AS n FROM d a CROSS JOIN d b CROSS JOIN d c CROSS JOIN d e CROSS JOIN d f WHERE a.n + 10*b.n + 100*c.n + 1000*e.n + 10000*f.n < " +
       count.to_string()
-    let owner = local_explicit_cast_original(text=sql)
-    let limits = client_standard_pure_compilation_limits()
+    let owner = local_explicit_cast_original(
+      text=sql,
+      check_environment=(environment, environment_cid),
+    )
     let tasks = issue_prepared_client_task_compilation(
       owner,
       run_materials_manifests(),

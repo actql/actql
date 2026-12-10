@@ -16,6 +16,7 @@ pub(all) enum JoinLimitIssue {
   UnsupportedCandidate(Int32)
   CandidateScopeMismatch(Int32)
   MissingHostCandidate
+  HostRowsExceeded
   MissingProgramCandidate(Int32)
 }
 
@@ -36,7 +37,7 @@ struct JoinLimit {
 
 ///|
 /// Bind a join-family limit to all applicable registered local Program proofs
-/// and the selected Host field. Authored guards require a later source boundary.
+/// and any selected Host field. Authored guards require a later source boundary.
 pub fn check_join_limit(
   pipeline : @pipeline.CheckedPipeline,
   step : Int32,
@@ -114,6 +115,14 @@ pub fn check_join_limit(
       return Err(MissingGuard)
     }
   }
+  let relation_ceiling = @policy.ceiling(policy, "max_relation_output_rows")
+  let temporal = checked.operation is @pipeline.IntervalJoin(..) ||
+    checked.operation is @pipeline.AsOfJoin(..)
+  let ceiling = if temporal && relation_ceiling is None {
+    @policy.ceiling(policy, "max_temporal_output_rows")
+  } else {
+    relation_ceiling
+  }
   let candidate_work = match
     check_limit_candidates(
       pipeline,
@@ -123,7 +132,7 @@ pub fn check_join_limit(
       policy,
       limit,
       @arithmetic.Rows,
-      Some("max_relation_output_rows"),
+      ceiling.map(@policy.ceiling_field),
       false,
       // A resolved output depends on this minimum; it is not an independent
       // candidate for the minimum that produced it.
@@ -138,6 +147,12 @@ pub fn check_join_limit(
     Err(MissingHostCandidate) => return Err(MissingHostCandidate)
     Err(MissingProgramCandidate(i)) => return Err(MissingProgramCandidate(i))
     Err(MissingProgramEvidence) => return Err(MissingHostCandidate)
+  }
+  if ceiling is Some(ceiling) &&
+    @pipeline.row_count(pipeline, @pipeline.Step(step))
+    is Some({ exact: true, upper, }) &&
+    upper > @policy.ceiling_value(ceiling) {
+    return Err(HostRowsExceeded)
   }
   work += candidate_work
   Ok({

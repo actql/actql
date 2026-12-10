@@ -63,7 +63,7 @@ test "text writer inventory binds zero initial storage and finite boundary quant
       _ => false
     },
   )
-  assert_true(output.closed)
+  assert_true(output.is_closed())
 }
 
 ///|
@@ -91,7 +91,7 @@ test "original text writer Unicode spans finish and one short retain their own s
       } else {
         assert_true(value is None)
       }
-      assert_true(output.closed)
+      assert_true(output.is_closed())
     }
   }
 }
@@ -159,6 +159,6 @@ test "wide ordered values retain literal unordered keys and identical text hash 
       _ => false
     },
   )
-  assert_true(short.closed)
+  assert_true(short.is_closed())
   assert_true(text_writer_live_key_inventory(bytes, -1, 4) is None)
 }

@@ -321,6 +321,8 @@ fn source_diagnostic_category(issue : SourceFailure) -> DiagnosticCategory {
     SourceView(Binding(Binding(error))) => parameter_diagnostic_category(error)
     SourceView(Context(Stages(RowCapacity(InvalidTakeCountBinding(_, _))))) =>
       InvalidInput
+    SourceView(Context(Stages(Capacity(_, _, Join(_, HostRowsExceeded))))) =>
+      InvalidInput
     SourceView(
       Context(
         Stages(
@@ -461,7 +463,8 @@ fn closure_diagnostic_category(
   match issue {
     Operations(problem) =>
       match problem {
-        InvalidLimits | Index(MissingAnalyticCeiling(_, _)) =>
+        InvalidLimits
+        | Index(MissingAnalyticCeiling(_, _) | MissingTextRankOutputCeiling(_)) =>
           InvalidConfiguration
         Expressions(BudgetExceeded)
         | Inventory(BudgetExceeded)

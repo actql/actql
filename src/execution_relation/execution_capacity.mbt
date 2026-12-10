@@ -36,6 +36,41 @@ pub fn execution_capacity_execution_bytes(value : ExecutionCapacity) -> Int64 {
 }
 
 ///|
+/// Price the declared simultaneous input inventory with the existing ledger
+/// tariffs. A measured shape can select a reservation; it cannot grant one.
+pub fn estimate_execution_input_capacity(
+  retained : Array[ExecutionCapacityItem],
+  workspace : Array[ExecutionCapacityItem],
+  overlap : ExecutionCapacityOverlap,
+  observed~ : (Array[ExecutionCapacityItem], Array[ExecutionCapacityItem])? = None,
+) -> @preparation_counts.CapacityEstimate[ExecutionCapacity]? {
+  guard execution_capacity_inventory(retained, workspace, overlap)
+    is Some(upper_bound) else {
+    return None
+  }
+  match observed {
+    None => Some({ upper_bound, estimate: None, })
+    Some((retained, workspace)) => {
+      guard execution_capacity_inventory(retained, workspace, overlap)
+        is Some(estimate) else {
+        return None
+      }
+      let upper_bound = {
+        retained_bytes: Int64::max(
+          upper_bound.retained_bytes,
+          estimate.retained_bytes,
+        ),
+        execution_bytes: Int64::max(
+          upper_bound.execution_bytes,
+          estimate.execution_bytes,
+        ),
+      }
+      Some({ upper_bound, estimate: Some(estimate), })
+    }
+  }
+}
+
+///|
 /// A selected sequence keeps the original context inventory for exact owner
 /// validation, but only its selected operations can allocate fragment state.
 fn capacity_uses_fragment_step(
@@ -837,32 +872,19 @@ pub fn generated_bounded_sequence_capacity(
       // measurement frame: F+3 <= 2F+2 for F>=1. The configured semantic cap
       // still governs every reserve; unused capacity is not constructor DATA.
       // Parameters/optional presence retain the full original workspace quote.
-      let workspace = if borrowed_values &&
-        literal_nodes >= 0L &&
-        literal_text >= 0L {
-        Int64::min(
-          limits.rows.operation_entries.to_int64(),
-          2L * @schema.field_count(schema).to_int64() + 2L,
-        )
-      } else {
-        limits.rows.operation_entries.to_int64()
-      }
-      guard execution_capacity_inventory_bytes([
-          { unit: CursorRootSlots, count: workspace, copies: 1, },
+      let full_workspace = limits.rows.operation_entries.to_int64()
+      let checked_row_slots = 2L * @schema.field_count(schema).to_int64() + 2L
+      let workspace_items = slots => {
+        [
+          { unit: CursorRootSlots, count: slots, copies: 1, },
           { unit: CursorRootSlots, count: roots, copies: 1, },
           {
             unit: CursorRootSlots,
             count: limits.max_frames.to_int64(),
             copies: 1,
           },
-          {
-            unit: CursorRootSlots,
-            count: 2L * @schema.field_count(schema).to_int64() + 2L,
-            copies: 1,
-          },
-        ])
-        is Some(execution) else {
-        return None
+          { unit: CursorRootSlots, count: checked_row_slots, copies: 1, },
+        ]
       }
       guard @lower.node_values_row_count(node) is Some(count) &&
         count >= 0 &&
@@ -884,15 +906,27 @@ pub fn generated_bounded_sequence_capacity(
       // owner remains reachable until its existing cleanup acknowledges it.
       // Active workspace coexists with this retained output; the canonical
       // constructor preserves execution >= retention for every later caller.
-      return execution_capacity_inventory(
-        [
-          { unit: QuotedBytes, count: row_bytes, copies: 1, },
-          { unit: CursorRootSlots, count: roots, copies: 1, },
-          { unit: QuotedBytes, count: execution, copies: 1, },
-        ],
-        [{ unit: QuotedBytes, count: execution, copies: 1, }],
+      let inventory = slots => {
+        let workspace = workspace_items(slots)
+        let retained = workspace.copy()
+        retained.push({ unit: QuotedBytes, count: row_bytes, copies: 1, })
+        retained.push({ unit: CursorRootSlots, count: roots, copies: 1, })
+        (retained, workspace)
+      }
+      let (retained, workspace) = inventory(full_workspace)
+      let observed = if borrowed_values &&
+        literal_nodes >= 0L &&
+        literal_text >= 0L {
+        Some(inventory(Int64::min(full_workspace, checked_row_slots)))
+      } else {
+        None
+      }
+      return estimate_execution_input_capacity(
+        retained,
+        workspace,
         RetainedAlongsideExecution,
-      )
+        observed~,
+      ).map(quote => quote.for_reservation())
     }
   }
   if whole_distinct || whole_set {

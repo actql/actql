@@ -22,7 +22,7 @@ test "standard row capacity uses bound counts with and without input evidence" {
       assert_eq(
         @context.publication_row_limit_maximum(
           @program_check.publication_selection(publication),
-        ),
+        ).unwrap(),
         if generated {
           1L
         } else {
@@ -84,7 +84,7 @@ test "standard row capacity composes expansion and additive bounds through Resul
     assert_eq(
       @context.publication_row_limit_maximum(
         @program_check.publication_selection(publication),
-      ),
+      ).unwrap(),
       expected,
     )
     let proof = @program_check.publication_proof_at(publication, 0).unwrap()

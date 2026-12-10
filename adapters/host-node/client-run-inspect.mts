@@ -1,6 +1,7 @@
 // Reuse authorized current-only Owner observations and retained original Run
 // evidence. No preparation, acquisition, dispatch or control mutation is used.
-import {validRunRef, snapshotClientRequest, validWireRunViewShape} from '../../packages/client-wire/index.mjs';
+import {inspectHasPark, readBoundedInspectWire, snapshotClientRequest, validInspectHostInput,
+  validRunInspectView, validRunRef} from '../../packages/client-wire/index.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 
 import type {WireClientBodyByOperation, WireOwnerCursor, WireOwnerRef, WireRunRef, WireRunView} from
@@ -89,7 +90,8 @@ export function installClientRunInspect<Definition, Prepared, Authorization, Run
     if (typeof consume !== 'function') throw new TypeError('InvalidClientRunInspectConsumer');
     const {signal, ...data} = request;
     const selected = Object.freeze({...snapshotClientRequest(data) as typeof data, ...(signal === undefined ? {} : {signal})});
-    if (!validRunRef(selected.ref) || !projection.limitsValid(selected.maxWireBytes, selected.maxNodes, selected.maxDepth)) {
+    if (!validInspectHostInput(validRunRef(selected.ref), () =>
+      projection.limitsValid(selected.maxWireBytes, selected.maxNodes, selected.maxDepth))) {
       throw new TypeError('InvalidClientRunInspectRequest');
     }
     signal?.throwIfAborted();
@@ -114,19 +116,15 @@ export function installClientRunInspect<Definition, Prepared, Authorization, Run
     const project = (debugParkWire: string) => {
       const wire = control.readCurrentClientRunView(original.runDefinition, prepared, authorization,
         selected.ref, state, snapshotCid, selected, debugParkWire);
-      if (typeof wire !== 'string' || Buffer.byteLength(wire, 'utf8') > selected.maxWireBytes) {
-        throw new TypeError('InvalidClientHostRunView');
-      }
-      const view = JSON.parse(wire);
-      if (!validWireRunViewShape(view) ||
-          (Object.keys(selected.ref) as (keyof WireRunRef)[]).some(key => view.run_ref[key] !== selected.ref[key])) {
+      const view = readBoundedInspectWire(wire, selected.maxWireBytes, Buffer.byteLength, JSON.parse);
+      if (!validRunInspectView(view, selected.ref)) {
         throw new TypeError('InvalidClientHostRunView');
       }
       return view;
     };
     const current = () => {requireCurrent(); return true;};
     const pause = observeDebugPause?.(selected, current, undefined, original);
-    if (pause === undefined || pause.logicalMapCid === undefined) {
+    if (!inspectHasPark(pause)) {
       const view = project('');
       requireCurrent();
       return await consume(view);

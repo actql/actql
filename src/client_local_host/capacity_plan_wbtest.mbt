@@ -22,7 +22,7 @@ test "capacity plan quote funds metadata and narrows only scalar wire" {
   let assets = @publication_host.client_local_product_assets()
   let environment = @publication_host.admit_client_check_environment(
     assets.environment,
-    "sha256:42e2125d9fbac72912fd67d8f619769810d5d4c606a362a4e569a89f32be54e0",
+    "sha256:9c9829b971a20a4486015c2c79ce82fd16139bbd66017d48e49ea6ccc1ec93ce",
     { text_time: true, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()
@@ -55,7 +55,7 @@ test "capacity plan quote funds metadata and narrows only scalar wire" {
       Some(
         @frontend.bind_query_context(
           [],
-          "sha256:42e2125d9fbac72912fd67d8f619769810d5d4c606a362a4e569a89f32be54e0",
+          "sha256:9c9829b971a20a4486015c2c79ce82fd16139bbd66017d48e49ea6ccc1ec93ce",
         ).unwrap(),
       ),
       public_primary=true,
@@ -286,7 +286,7 @@ test "scalar wire capacity byte proof bounds empty rows and checked arithmetic" 
 ///|
 test "capacity plan derives task inventory from charged graph work beyond thirty two" {
   let assets = @publication_host.client_local_product_assets()
-  let evidence = "sha256:42e2125d9fbac72912fd67d8f619769810d5d4c606a362a4e569a89f32be54e0"
+  let evidence = "sha256:9c9829b971a20a4486015c2c79ce82fd16139bbd66017d48e49ea6ccc1ec93ce"
   let environment = @publication_host.admit_client_check_environment(
     assets.environment,
     evidence,
@@ -315,7 +315,10 @@ test "capacity plan derives task inventory from charged graph work beyond thirty
     )
     assert_true(ordinary is Ok(_))
     let prepared = ordinary.unwrap()
-    assert_eq(@publication_host.prepared_client_values_max_rows(prepared), 100)
+    let admitted_rows = @publication_host.prepared_client_values_max_rows(
+      prepared,
+    )
+    assert_eq(admitted_rows, terms)
     let tasks = @strategy.graph_task_count(
       @publication_host.prepared_client_graph(prepared),
     )
@@ -341,11 +344,11 @@ test "capacity plan derives task inventory from charged graph work beyond thirty
     assert_eq(inventory.closed_rows, Some(terms))
     let plan = client_local_capacity_plan(
       sequences,
-      100,
+      admitted_rows,
       scalar_values=true,
       graph=Some(@publication_host.prepared_client_graph(prepared)),
     )
-    assert_eq(plan.admitted_rows, 100)
+    assert_eq(plan.admitted_rows, terms)
     assert_eq(plan.execution.rows.max_rows, terms)
     assert_true(plan.dispatch_entries >= 2)
     assert_true(plan.dispatch_name_bytes >= inventory.names)
@@ -357,8 +360,8 @@ test "capacity plan derives task inventory from charged graph work beyond thirty
       ),
       (20604, 30906),
     )
-    assert_true(client_local_capacity_plan_matches(plan, sequences, 100))
-    assert_false(client_local_capacity_plan_matches(plan, sequences, 99))
+    assert_true(client_local_capacity_plan_matches(plan, sequences, terms))
+    assert_false(client_local_capacity_plan_matches(plan, sequences, terms - 1))
     assert_true(inventory._observed_owner_count < tasks)
     assert_true(inventory._observed_work_used > 0)
     assert_true(

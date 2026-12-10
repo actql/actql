@@ -188,11 +188,10 @@ fn client_pure_measurement_storage_owned(
         is Some(publication) else {
         return None
       }
-      for
-        claim in [
-          @checked.publication_rows(publication),
-          @checked.publication_bytes(publication),
-        ] {
+      for scope in [Rows, Bytes] {
+        guard client_publication_limit_claim(publication, scope) is Some(claim) else {
+          continue
+        }
         let count = @capacity.claim_count(@capacity.limit_claims(claim))
         guard @execution.checked_preparation_add_product(
             witnesses,

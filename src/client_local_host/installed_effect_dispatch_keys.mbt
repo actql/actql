@@ -86,7 +86,7 @@ pub fn retain_installed_effect_dispatch_key_construction(
       Some(@syntax.effect_header_kind(header)) &&
       @publication.effect_preview_row_count(preview, index) is Some(count) &&
       count >= 0 &&
-      count <= plan.rows else {
+      !(plan.rows is Some(maximum) && count > maximum) else {
       return Err(ForeignOriginal)
     }
     if @syntax.effect_header_kind(header) == "command" && count > 1 {

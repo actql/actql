@@ -6,14 +6,12 @@ import {clientCheckSourceEnvironment} from './fixtures/client-check-source-envir
 import './client-check-composition.test.mjs';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {existsSync} from 'node:fs';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {createRequire} from 'node:module';
 import {createHash, createHmac, generateKeyPairSync} from 'node:crypto';
 import {userInfo} from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
-import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {join} from 'node:path';
 import test, {after} from 'node:test';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
@@ -35,6 +33,8 @@ import {connectInProcess} from '../../packages/sdk/host-port.mjs';
 import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {createClientHttpHandler} from './client-http.mjs';
 import {createHostObservationConnection} from '../host-common/observation.mjs';
+import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
+import {observeSourceRequestJournal} from './fixtures/source-request-journal-observation.mjs';
 import {fundedClientPreparation} from './funded-client-preparation.fixture.mjs';
 
 const repository = fileURLToPath(new URL('../../', import.meta.url));
@@ -161,34 +161,8 @@ function observeCheckOnly(t, root) {
         database.endsWith('records.duckdb')) sourceOpens++;
     return Reflect.apply(original, this, [database, ...args]);
   });
-  const counts = () => {
-    const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
-    const canonicalPath = join(root, 'state', stateDirectory, journalDatabaseFile);
-    const canonical = existsSync(canonicalPath);
-    const journal = new DatabaseSync(canonical ? canonicalPath :
-      join(root, 'state', 'requests', 'client-requests.sqlite3'), {readOnly: true});
-    try {
-      if (canonical) {
-        assert.equal(journal.prepare('PRAGMA application_id').get().application_id, localSqliteCombinedFormat.applicationId);
-        const runs = journal.prepare(`SELECT COUNT(*) AS runs,
-          COALESCE(SUM(json_extract(CAST(body AS TEXT), '$.dispatch_reserved')), 0) AS dispatchReservations,
-          COALESCE(SUM(json_extract(CAST(body AS TEXT), '$.physical_start_claimed')), 0) AS physicalReservations
-          FROM actql_records WHERE namespace = 'client_runs'`).get();
-        return {...runs, sourceOpens, dispatches,
-          submissions: journal.prepare(`SELECT COUNT(*) AS count FROM actql_records
-            WHERE namespace = 'client_submitted_intents'`).get().count,
-          issuedSubmissions: Number(journal.prepare(`SELECT CAST(body AS TEXT) AS issued FROM actql_records
-            WHERE namespace = 'client_submitted_intent_custody' AND record_key = 'issued'`).get().issued)};
-      }
-      const runs = journal.prepare(`SELECT COUNT(*) AS runs,
-        COALESCE(SUM(dispatch_reserved), 0) AS dispatchReservations,
-        COALESCE(SUM(physical_start_reserved), 0) AS physicalReservations
-        FROM client_requests`).get();
-      return {...runs, sourceOpens, dispatches,
-        submissions: journal.prepare('SELECT COUNT(*) AS count FROM client_submitted_intents').get().count,
-        issuedSubmissions: journal.prepare('SELECT issued_count FROM client_submitted_intent_custody').get().issued_count};
-    } finally { journal.close(); }
-  };
+  const readJournalCounts = observeSourceRequestJournal(t, root);
+  const counts = () => ({...readJournalCounts(), sourceOpens, dispatches});
   return {
     counts,
     permitExplicitExecution: () => { explicitExecution = true; },
@@ -204,6 +178,33 @@ function observeCheckOnly(t, root) {
     },
   };
 }
+
+test('request journal counts ignore a stale database outside the observed Host path', async t => {
+  const root = await mkdtemp(join(scratch, 'source-journal-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  await mkdir(join(root, 'state', stateDirectory), {recursive: true});
+  await mkdir(join(root, 'state', 'requests'), {recursive: true});
+  const separate = new DatabaseSync(join(root, 'state', 'requests', 'client-requests.sqlite3'));
+  const combined = new DatabaseSync(join(root, 'state', stateDirectory, journalDatabaseFile));
+  t.after(() => { separate.close(); combined.close(); });
+  separate.exec(`
+    CREATE TABLE client_requests(dispatch_reserved, physical_start_reserved);
+    INSERT INTO client_requests VALUES(1, 0);
+    CREATE TABLE client_submitted_intents(id);
+    INSERT INTO client_submitted_intents VALUES('source-request');
+    CREATE TABLE client_submitted_intent_custody(issued_count);
+    INSERT INTO client_submitted_intent_custody VALUES(2);
+  `);
+
+  const counts = observeSourceRequestJournal(t, root);
+  assert.throws(counts, /found none/);
+  separate.prepare('SELECT 1').get();
+  assert.deepEqual(counts(), {runs: 1, dispatchReservations: 1, physicalReservations: 0,
+    submissions: 1, issuedSubmissions: 2});
+  combined.prepare('SELECT 1').get();
+  assert.throws(counts, /Expected one Source request journal/);
+});
 
 async function localClient(t, configuration, installed = {}) {
   const root = await mkdtemp(join(scratch, 'local-'));
@@ -5409,8 +5410,8 @@ for (const entrance of ['local', 'http']) {
 }
 
 const expectedCapacityRequirement = Object.freeze({code: 'host_capacity_policy_required', facts: {
-  contract_cid: 'sha256:6a419d77cad73380825177f80901a12e24eb742055e89bbb27ffa5a3cc9e7da9',
-  schema_cid: 'sha256:3cc98bb9d2850a8070a6c9e66f6e3baf52e5f32e997488a3d91dd809fe95b265',
+  contract_cid: 'sha256:06bf3a01df4ba3997bb8379ff9e07a2be0d340b75f888533a826456e4c91c395',
+  schema_cid: 'sha256:1fcb08219e801ee9a2e78296e8e048669de86b0e479ce54069b944f9ebbf5de6',
   schema_pointer: '/schema', supplier: 'checking_context_owner', stage: 'checking'}});
 for (const entrance of ['local', 'http']) {
   test(`${entrance}: known context requirements retain Owner conditions without input blame`, async t => {

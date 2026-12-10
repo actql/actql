@@ -207,7 +207,7 @@ test "Effect occurrence refuses foreign Plan request name and row before reservi
       0,
       true,
       0,
-      plan.rows,
+      plan.rows.unwrap(),
       "operation",
     )
     is Err(ForeignOriginal),
@@ -829,7 +829,7 @@ test "standard capture extent resolves same checked zero and three rows before i
       [demand],
       provider_factory=_ => [],
     ).unwrap()
-    assert_eq(plan.rows, count)
+    assert_eq(plan.rows, Some(count))
     assert_true(
       physical_equal(
         plan.capacity_plan,
@@ -853,7 +853,7 @@ test "standard capture extent resolves same checked zero and three rows before i
       @execution.execution_capacity_retained_bytes(template.capacity),
       13L,
     )
-    assert_eq(prepared_installed_effect_managed_capture_children(plan), 1)
+    assert_eq(prepared_installed_effect_managed_capture_children(plan), Some(1))
     assert_eq(plan.limits.attempts, plan._observed_compute_limits.attempts)
     assert_eq(
       plan.limits.transfer_bytes,

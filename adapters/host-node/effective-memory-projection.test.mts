@@ -34,7 +34,8 @@ test('selected memory reaches Common for both collection and checking, including
   assert.equal(selectInstalledLocalMaterializationEnvironment(moon, baseWire,
     undefined, undefined, {...memory}), selected);
   const capacity = JSON.parse(selected).host_policy_profile.capacity;
-  for (const name of ['max_relation_output_rows', 'max_artifact_rows', 'max_file_listing_items']) {
+  assert.equal(Object.hasOwn(capacity, 'max_relation_output_rows'), false);
+  for (const name of ['max_artifact_rows', 'max_file_listing_items']) {
     assert.equal(capacity[name], 12345);
   }
   assert.deepEqual(calls, Array.from({length: 3}, () => [67108864n, 134217728n]));

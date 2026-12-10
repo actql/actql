@@ -59,7 +59,7 @@ type OperationInput<Member> = PhysicalFacts<Member> & Readonly<{
 type PhysicalOperations<Member> = (facts: PhysicalFacts<Member>) => unknown;
 type RecipeOf<Member> = (member: Member) => InstalledEffectPlanRecipe | undefined;
 type PhysicalControls<Member> = Readonly<{
-  moon: Readonly<{clientProgramInstalledEffectManagedPlanCaptureChildren?(plan: unknown): number}>;
+  moon: Readonly<{clientProgramInstalledEffectManagedPlanCaptureChildren?(owner: unknown, plan: unknown): number | undefined}>;
   recipeOf: RecipeOf<Member>;
   fail(code: string): never;
   installedRowCredentialOperationSite: typeof installedRowCredentialOperationSite;
@@ -194,8 +194,8 @@ export function createInstalledRowEffectPhysicalOperation<Member extends Physica
     }
     const readChildren = moon.clientProgramInstalledEffectManagedPlanCaptureChildren;
     if (typeof readChildren !== 'function') reject('InstalledEffectOperationRuntimeUnavailable');
-    const maxChildren = Reflect.apply(readChildren, moon, [managedEffect.operationPlan]);
-    if (!Number.isSafeInteger(maxChildren) || maxChildren < 1 || requestChildren.length >= maxChildren) {
+    const maxChildren = Reflect.apply(readChildren, moon, [managedEffect.value, managedEffect.operationPlan]);
+    if (maxChildren === undefined || !Number.isSafeInteger(maxChildren) || maxChildren < 1 || requestChildren.length >= maxChildren) {
       reject('InstalledEffectPhysicalChildLimit');
     }
     // Lookup recognizes only the original credential returned by this Site.

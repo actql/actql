@@ -2434,7 +2434,7 @@ pub fn client_program_installed_effect_managed_keyed_host_open__js(@client_local
 
 pub fn client_program_installed_effect_managed_operation_plan(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity) -> Result[@client_local_host.ClientInstalledEffectManagedPlan, @client_local_host.ClientInstalledManagedRunIssue]
 
-pub fn client_program_installed_effect_managed_plan_capture_children(@client_local_host.ClientInstalledEffectManagedPlan) -> Int32
+pub fn client_program_installed_effect_managed_plan_capture_children(@client_local_host.ClientInstalledManagedRun, @client_local_host.ClientInstalledEffectManagedPlan) -> Int32?
 
 pub fn client_program_installed_effect_managed_plan_has_host_input(@client_local_host.ClientInstalledEffectManagedPlan) -> Bool
 
@@ -2450,7 +2450,7 @@ pub fn client_program_installed_effect_managed_plan_prepare_at_query_time__js(@r
 
 pub fn client_program_installed_effect_managed_plan_requirements(@client_local_host.ClientInstalledEffectManagedPlan) -> FixedArray[Int64]
 
-pub fn client_program_installed_effect_managed_plan_shape(@client_local_host.ClientInstalledEffectManagedPlan) -> (Int32, Int32, Int32)
+pub fn client_program_installed_effect_managed_plan_shape(@client_local_host.ClientInstalledEffectManagedPlan) -> (Int32?, Int32, Int32?)
 
 pub fn client_program_installed_effect_managed_plan_source(@client_local_host.ClientInstalledEffectManagedPlan, Int32) -> Result[(@client_row_source_host.RowDeclaration, @query_planning.QueryRequirement, @client_row_source_host.RowAcquisition, @client_local_host.ClientInstalledCaptureCapacity), @client_local_host.ClientInstalledManagedRunIssue]
 

@@ -27,6 +27,15 @@ const read = <Path extends keyof FixtureFiles,>(path: Path): FixtureFiles[Path] 
   JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const vectors = read('../portability/corpus/publication-limit-subjects.json');
 const policyContract = read('../spec/contracts/actql-capacity-host-policy.json');
+// These fixed witnesses use a policy that explicitly supplies the artifact row ceiling.
+function fixedPolicy(allLimits: number): Record<string, number | string> {
+  return {
+    ...Object.fromEntries(policyContract.schema.required.filter(key => key !== 'version')
+      .map(key => [key, allLimits])),
+    max_artifact_rows: allLimits,
+    version: 'actql-capacity-host-policy/0.1',
+  };
+}
 // This oracle uses Node's serializer and crypto, not a compiler/lowerer emitter.
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical);
@@ -38,8 +47,8 @@ function canonical(value: unknown): unknown {
 const cid = (value: unknown) => `sha256:${createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex')}`;
 
 test('shortest limits preserve Unit scopes, guards and candidate occurrences', () => {
-  const policy=Object.fromEntries(policyContract.schema.required.filter(k=>k!=='version').map(k=>[k,1000]));
-  Object.assign(policy,{version:'actql-capacity-host-policy/0.1',max_graph_construction_input_rows:1000,max_graph_construction_nodes:1000,max_graph_construction_edges:1000});
+  const policy=fixedPolicy(1000);
+  Object.assign(policy,{max_graph_construction_input_rows:1000,max_graph_construction_nodes:1000,max_graph_construction_edges:1000});
   for (const {unit,guard,...expected} of read('../portability/corpus/shortest-limit-subjects.json').cases) {
     const actual=shortestLimitModel(policy as GraphLimits,unit,guard);
     assert.deepEqual(actual,expected);
@@ -60,8 +69,8 @@ test('shortest limits preserve Unit scopes, guards and candidate occurrences', (
 
 test('reach capacity retains its authored operation namespace rather than a synthetic traverse', () => {
   for (const {unit,cap,...expected} of read('../portability/corpus/reach-limit-subjects.json').cases) {
-    const policy=Object.fromEntries(policyContract.schema.required.filter(k=>k!=='version').map(k=>[k,1000]));
-    Object.assign(policy,{version:'actql-capacity-host-policy/0.1',max_graph_construction_input_rows:1000,max_graph_construction_nodes:1000,max_graph_construction_edges:1000,max_graph_output_rows:cap});
+    const policy=fixedPolicy(1000);
+    Object.assign(policy,{max_graph_construction_input_rows:1000,max_graph_construction_nodes:1000,max_graph_construction_edges:1000,max_graph_output_rows:cap});
     const {limits,...actual}=reachLimitModel(policy as GraphLimits,unit);
     assert.deepEqual(actual,expected);
     const expanded=traversalLimitModel(policy as GraphLimits,unit);
@@ -74,8 +83,8 @@ test('reach capacity retains its authored operation namespace rather than a synt
 });
 
 test('traversal authored guards preserve non-binding candidates and independent search scopes', () => {
-  const policy=Object.fromEntries(policyContract.schema.required.filter(k=>k!=='version').map(k=>[k,1000]));
-  Object.assign(policy,{version:'actql-capacity-host-policy/0.1',max_graph_construction_input_rows:1000,max_graph_construction_nodes:1000,max_graph_construction_edges:1000});
+  const policy=fixedPolicy(1000);
+  Object.assign(policy,{max_graph_construction_input_rows:1000,max_graph_construction_nodes:1000,max_graph_construction_edges:1000});
   for (const {unit,guard,...expected} of read('../portability/corpus/traversal-guard-subjects.json').cases) {
     const actual=traversalLimitModel(policy as GraphLimits,unit,false,guard);
     assert.deepEqual(actual,expected);
@@ -89,8 +98,8 @@ test('traversal authored guards preserve non-binding candidates and independent 
 
 test('traversal limits retain independent scopes and producer Unit namespaces', () => {
   for (const v of read('../portability/corpus/traversal-limit-subjects.json').cases) {
-    const policy = Object.fromEntries(policyContract.schema.required.filter(k=>k!=='version').map(k=>[k,1000]));
-    Object.assign(policy,{version:'actql-capacity-host-policy/0.1',max_graph_construction_input_rows:1000,
+    const policy = fixedPolicy(1000);
+    Object.assign(policy,{max_graph_construction_input_rows:1000,
       max_graph_construction_nodes:1000,max_graph_construction_edges:1000,max_graph_output_rows:v.cap});
     const {limits,...actual}=traversalLimitModel(policy as GraphLimits,v.unit);
     const {unit,cap,...expected}=v;
@@ -109,8 +118,8 @@ test('traversal limits retain independent scopes and producer Unit namespaces', 
 test('components limits rebuild Unit candidates while retaining Host identity and repetitions', () => {
   const corpus = read('../portability/corpus/components-limit-subjects.json');
   for (const v of corpus.cases) {
-    const policy = Object.fromEntries(policyContract.schema.required.filter(k=>k!=='version').map(k=>[k,1000]));
-    Object.assign(policy, {version:'actql-capacity-host-policy/0.1', max_graph_construction_input_rows:1000,
+    const policy = fixedPolicy(1000);
+    Object.assign(policy, {max_graph_construction_input_rows:1000,
       max_graph_construction_nodes:1000, max_graph_construction_edges:1000, max_graph_output_rows:v.cap});
     const {limits,...actual} = componentLimitModel(policy as GraphLimits,v.unit,v.rows);
     const {unit,rows,cap,...expected} = v;
@@ -212,12 +221,16 @@ test('analytic call bounds distinguish each frame from total memberships and gro
 
 test('Graph input preflight has Unit-scoped limit and enforced witness identities', () => {
   const corpus = read('../portability/corpus/unit-graph-input-proofs.json');
+  // The MoonBit Graph input vectors use the explicit relation ceiling.
+  const explicitPolicy = fixedPolicy(vectors.host_policy_all_limits);
+  const policyCid = cid({...explicitPolicy, max_relation_output_rows: vectors.host_policy_all_limits,
+    version: policyContract.schema.properties.version.const});
   for (const vector of corpus.cases) {
     const { input_name: name, measure } = vector;
     const host = {
-      dependencies: [vectors.expected_policy_cid], derivation: { op: 'source' },
+      dependencies: [policyCid], derivation: { op: 'source' },
       law_id: `actql.host.graph-input-${measure}`, role: 'host_ceiling',
-      source: { field: `max_graph_input_${measure}`, kind: 'host_policy', policy_cid: vectors.expected_policy_cid },
+      source: { field: `max_graph_input_${measure}`, kind: 'host_policy', policy_cid: policyCid },
       unit: measure, value: 1000, version: 'actql-bound-witness/0.1',
     };
     (host as typeof host & {witness_cid: string}).witness_cid = cid(host);
@@ -268,9 +281,7 @@ test('operation output proofs retain their Unit namespace and source ordinal', (
 });
 
 test('publication subjects and Host-only resolved-limit identities are fixed independently', () => {
-  const policy = Object.fromEntries(policyContract.schema.required
-    .filter((key) => key !== 'version').map((key) => [key, vectors.host_policy_all_limits]));
-  (policy as Record<string, number | string>).version = 'actql-capacity-host-policy/0.1';
+  const policy = fixedPolicy(vectors.host_policy_all_limits);
   assert.equal(cid(policy), vectors.expected_policy_cid);
   for (const [unit, cases, expectedWitness] of [
     ['rows', vectors.cases, vectors.expected_host_witness_cid],

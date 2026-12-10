@@ -23,7 +23,6 @@ pub enum CapacityStageIssue {
   Values(Int32, ValuesCapacityIssue)
   RowCapacity(RowCapacityIssue)
   ResolvedJoinLimits(Int32, @host.ResolvedLimitIssue)
-  MissingJoinCeiling(Int32)
   ResolvedTraversalLimits(Int32, Int32, @host.ResolvedLimitIssue)
   MissingTraversalCeiling(Int32, String)
   ResolvedSequenceLimits(Int32, Int32, @host.ResolvedLimitIssue)

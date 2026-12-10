@@ -43,7 +43,7 @@ test "positional JOIN operands preserve WITH bindings and multi-JOIN ceilings" {
     let program = @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       join_order_context(),
-      { ..construction_limits(), max_join_output_rows: 7L, },
+      { ..construction_limits(), max_join_output_rows: Some(7L), },
     ).unwrap()
     // The original Values pair bound is four; a later non-Values JOIN
     // retains the context ceiling. Explicit per-JOIN guards are independent.
@@ -56,7 +56,7 @@ test "positional JOIN operands preserve WITH bindings and multi-JOIN ceilings" {
     let explicit_program = @query_program.compile_query_script(
       @query.parse_query_script(explicit, syntax_limits()).unwrap(),
       join_order_context(),
-      { ..construction_limits(), max_join_output_rows: 7L, },
+      { ..construction_limits(), max_join_output_rows: Some(7L), },
     ).unwrap()
     assert_eq(
       set_join_checked_ceilings(explicit_program),
