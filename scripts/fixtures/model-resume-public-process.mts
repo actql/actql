@@ -26,6 +26,8 @@ type FixtureArguments = {
   checkpointTtlMs?: number; providerRevision?: string; inputTexts?: string[]; onNonSuccess?: string;
   combined?: boolean; composed?: boolean; permitModel?: boolean; denyInfer?: boolean; immediate?: boolean; denyEgress?: boolean;
   changeSource?: boolean; sourceDelegate?: boolean; historicalSource?: boolean; usageOverflow?: boolean;
+  usageOverflowInput?: string;
+  permitCancellation?: boolean;
   expectedModelUnknown?: boolean; assertModelInputReleased?: boolean; expectedPriorCalls?: number;
   providerReplyLoss?: string; commitLoss?: 'before' | 'after';
   observation?: {endpoint: string; parent: import('@opentelemetry/api').SpanContext};
@@ -148,6 +150,8 @@ const accountConfiguration = canonical({version: 'actql-execution-account-config
   account_id: 'public-model-owner', entries: [entry('run', 'write', 'allow'),
     entry('model', 'infer', options.denyInfer ? 'deny' : options.immediate ? 'allow' : 'delegate'),
     entry('effect', 'effect', 'delegate'),
+    ...(options.permitCancellation ? [{...entry('cancel-run', 'cancel', 'allow'),
+      principal: {any_of: [owner]}, resource: {any_of: ['run']}}] : []),
     {entry_id: 'read-original', outcome: 'allow', principal: {any_of: [owner]},
       connection: {all: true}, resource: {any_of: ['result/answer', 'run']},
       operation: {any_of: ['read']}, exclusions: []}].sort((left, right) =>
@@ -232,15 +236,21 @@ const crash = (boundary: string, detail: unknown, runId?: string) => {
   output({boundary, detail, runId});
   process.exit(77);
 };
+let recoveryCommitRefusals = 0;
 if (options.combined && phase === 'immediate-crash-saved') {
   // Use the real pre-captured SQLite call. The ordinary Host configuration
-  // has no Checkpoint hooks, so kill after its first settlement COMMIT.
+  // has no Checkpoint hooks. A composed Run only stops after its overrun
+  // settlement, allowing the other scope to establish its durable originals.
+  const settledAttempts = new Set<unknown>();
   DatabaseSync.prototype.exec = function(sql) {
-    const settlement = sql === 'COMMIT' &&
-      this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() !== undefined &&
-      this.prepare("SELECT record_key, body FROM actql_records WHERE namespace = 'client_model_call_settlements'").get();
+    const settlements = sql === 'COMMIT' &&
+      this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() !== undefined
+      ? this.prepare("SELECT record_key, body FROM actql_records WHERE namespace = 'client_model_call_settlements'").all()
+      : [];
+    const settlement = settlements.find(row => !settledAttempts.has(row.record_key));
     const outcome = originalSqliteExec.call(this, sql);
-    if (settlement) {
+    for (const row of settlements) settledAttempts.add(row.record_key);
+    if (settlement && (options.usageOverflowInput === undefined || calls().at(-1)?.text === options.usageOverflowInput)) {
       const evidence = JSON.parse(Buffer.from(settlement.body as Uint8Array).toString('utf8'));
       const storedRun = this.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs' AND record_key = ?")
         .get(evidence.request_scope_cid);
@@ -251,6 +261,21 @@ if (options.combined && phase === 'immediate-crash-saved') {
       crash('infer_model_settlement_committed', {attemptCid: settlement.record_key}, definition.run_id);
     }
     return outcome;
+  };
+}
+if (phase === 'cancel-recovery-commit-refused') {
+  DatabaseSync.prototype.exec = function(sql) {
+    // Fail only the recovered failure's physical COMMIT, after Core has
+    // checked the stopped settlement and prepared its failed Run update.
+    // Leave the real public cancellation and its possible stop write alone.
+    if (sql === 'COMMIT' &&
+        this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() !== undefined &&
+        this.prepare(`SELECT 1 FROM actql_records WHERE namespace = 'client_submitted_intents'
+          AND json_extract(json_extract(CAST(body AS TEXT), '$.run_state_key'), '$.status') = 'failed'`).get() !== undefined) {
+      log('recovery-order.jsonl', {event: 'recovery_commit_refused', attempt: ++recoveryCommitRefusals});
+      throw new Error('FixtureRecoveredModelFailureCommitRefused');
+    }
+    return originalSqliteExec.call(this, sql);
   };
 }
 const authorization = {accountConfiguration, checkpointTtlMs, leaseMs: 1000,
@@ -288,6 +313,7 @@ const authorization = {accountConfiguration, checkpointTtlMs, leaseMs: 1000,
   }};
 let diagnosticMoon: ModelRuntime | undefined;
 const checked = <T,>(value: {$tag: number; _0: T}) => { assert.equal(value?.$tag, 1); return value._0; };
+const providerAttempts = options.usageOverflowInput === undefined ? count : count * program.stages.length;
 const installation: EmbeddedHostInstallation & {directory: string; observation?: EmbeddedHostInstallation['observation']} = {directory: path('host'), modelInstallation,
   authorization: options.combined ? {accountConfiguration, observe: authorization.observe} : authorization,
   hostCapacityPolicy: base.host_policy_profile.capacity,
@@ -302,7 +328,7 @@ const installation: EmbeddedHostInstallation & {directory: string; observation?:
       return actual === taskCid && selector === 'packed-risk-model' &&
         JSON.parse(wire).format === 'packed-risk/0.1';
     },
-    quantityCapacity: {limits: {tokens: BigInt(33 * count), costUnits: 0n, durationMs: BigInt(500 * count)},
+    quantityCapacity: {limits: {tokens: BigInt(33 * providerAttempts), costUnits: 0n, durationMs: BigInt(500 * providerAttempts)},
       perAttempt: {tokens: 33n, costUnits: 0n, durationMs: 500n}},
     observeEgress: () => ({_0: options.denyEgress ? 'unknown' : 'public', _1: 'fixture-region', _2: false, _3: false}),
     physicalPreflight: (request: unknown) => moon.clientProgramModelRequestPreflight(
@@ -325,7 +351,8 @@ const installation: EmbeddedHostInstallation & {directory: string; observation?:
           }
           return moon.clientProgramModelResponse(request, JSON.stringify({reason: null, risk: fixtureRisk.get(text)}),
             'packed-risk-model', options.inputTexts === undefined ? `public-request-${text}` :
-              `public-request-${fixtureInputs.indexOf(text)}`, 1n, options.usageOverflow ? 1000n : 2n, new Date().toISOString());
+              `public-request-${fixtureInputs.indexOf(text)}`, 1n,
+            options.usageOverflow || options.usageOverflowInput === text ? 1000n : 2n, new Date().toISOString());
         }))}), () => true),
   }];
   }}};
@@ -617,7 +644,25 @@ const execute = async () => { try {
       assert.deepEqual(second, first);
       cancellationRecovery = {cancelRef, first, second};
     }
-    if (cancellationRecovery !== undefined) {
+    if (phase === 'cancel-recovery-commit-refused') {
+      await until(() => recoveryCommitRefusals > 0, {allowFailed: true});
+      // Use the durable revision to submit the public control even if a
+      // status request would first retry the faulted recovery cleanup.
+      const database = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
+      let expectedRevision;
+      try {
+        const row = database.prepare("SELECT revision, body FROM actql_records WHERE namespace = 'client_runs'").get();
+        assert.ok(row);
+        assert.equal(JSON.parse(Buffer.from(row.body as Uint8Array).toString('utf8')).cancellation_head, null);
+        expectedRevision = Number(row.revision);
+      } finally { database.close(); }
+      log('recovery-order.jsonl', {event: 'cancellation_requested', expectedRevision});
+      const cancellation = await run!.cancel({expectedRevision});
+      log('recovery-order.jsonl', {event: 'cancellation_returned', cancellation});
+      assert.equal(cancellation.kind, 'accepted');
+      const terminal = await run!.wait({until: 'terminal', signal: AbortSignal.timeout(20_000)});
+      output({runId: terminal.run_id, status: terminal.status, control: terminal.control, cancellation});
+    } else if (cancellationRecovery !== undefined) {
       const state = await run!.status();
       output({runId: state.run_id, status: state.status, control: state.control, cancellationRecovery});
     } else if (phase === 'approve-source') {
@@ -672,7 +717,10 @@ const execute = async () => { try {
     }
   }
 } catch (error) {
-  output({state: await run?.status(), error: {name: (error as ErrorDetail).name, code: (error as ErrorDetail).code, message: (error as ErrorDetail).message,
+  const state = phase === 'cancel-recovery-commit-refused' ? await run?.status().catch(statusError => ({
+    error: (statusError as ErrorDetail).code ?? (statusError as ErrorDetail).message,
+  })) : await run?.status();
+  output({state, error: {name: (error as ErrorDetail).name, code: (error as ErrorDetail).code, message: (error as ErrorDetail).message,
     cause: String((error as ErrorDetail).cause?.message ?? (error as ErrorDetail).cause ?? '')}});
   throw error;
 } finally {
@@ -682,7 +730,8 @@ const execute = async () => { try {
     await new Promise(resolve => server!.close(resolve));
   }
   await host?.close();
-  if (options.commitLoss !== undefined) DatabaseSync.prototype.exec = originalSqliteExec;
+  if (options.commitLoss !== undefined || phase === 'cancel-recovery-commit-refused')
+    DatabaseSync.prototype.exec = originalSqliteExec;
   if (telemetry !== undefined) {
     save(`${phase}-telemetry.json`, telemetry.status());
     await telemetry.close();

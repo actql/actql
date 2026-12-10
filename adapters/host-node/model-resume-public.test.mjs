@@ -879,6 +879,34 @@ test('public Model: a durable terminal contract violation fails the Run without 
 
 
 for (const transport of ['local', 'https']) {
+  test(`public Model ${transport}: a stopped scope prevents any send when a two-scope Run restarts`, async t => {
+    const f = await fixture(t, {transport, immediate: true, combined: true, composed: true,
+      count: 2, usageOverflowInput: 'second-alpha'});
+    const stopped = f.phase('immediate-crash-saved', {}, 77);
+    assert.equal(stopped.boundary, 'infer_model_settlement_committed');
+    const sent = f.lines('provider-calls.jsonl').map(call => call.text);
+    assert.ok(sent.includes('alpha'), 'the other scope sent a successful call');
+    assert.equal(sent.at(-1), 'second-alpha');
+    assert.ok(!sent.includes('second-bravo'), 'one slot in the stopped scope remains unsent');
+    const db = new DatabaseSync(join(f.root, 'host/state/client.sqlite3'), {readOnly: true});
+    try {
+      const index = db.prepare(`SELECT record_key, revision, length(body) AS bytes FROM actql_records
+        WHERE namespace = 'client_model_call_scopes'`).all();
+      assert.deepEqual(index.map(row => ({...row})), [
+        {record_key: stopped.ref.runDefinitionCid, revision: 1, bytes: 284},
+      ]);
+      const settlement = db.prepare(`SELECT 1 AS present FROM actql_records
+        WHERE namespace = 'client_model_call_settlements' AND record_key = ?`).get(stopped.detail.attemptCid);
+      assert.equal(settlement?.present, 1, 'the overrun settlement survived the crash');
+    } finally { db.close(); }
+    let recovered;
+    try { recovered = f.phase('resume'); }
+    finally { assertSends(f, sent); }
+    assertSameRun(stopped, recovered);
+    assert.equal(recovered.status, 'failed', JSON.stringify(recovered));
+    assert.equal(recovered.rows, undefined);
+  });
+
   test(`public Model ${transport}: combined direct usage overrun fails once and remains failed after restart`, async t => {
     const options = {transport, immediate: true, combined: true, count: 3, usageOverflow: true};
     const f = await fixture(t, options);
@@ -912,6 +940,22 @@ for (const transport of ['local', 'https']) {
     assertSends(interrupted, ['alpha']);
   });
 }
+
+test('public Model local: cancellation finishes a Run when its stopped Model recovery cannot commit', async t => {
+  const f = await fixture(t, {immediate: true, combined: true, usageOverflow: true, permitCancellation: true});
+  const stopped = f.phase('immediate-crash-saved', {}, 77);
+  assert.equal(stopped.boundary, 'infer_model_settlement_committed');
+  assertSends(f, ['alpha']);
+  let cancelled;
+  try { cancelled = f.phase('cancel-recovery-commit-refused'); }
+  finally { assertSends(f, ['alpha']); }
+  assertSameRun(stopped, cancelled);
+  const order = f.lines('recovery-order.jsonl').map(entry => entry.event);
+  assert.equal(order[0], 'recovery_commit_refused');
+  assert.ok(order.includes('cancellation_returned'));
+  assert.equal(cancelled.status, 'cancelled', JSON.stringify(cancelled));
+  assert.equal(cancelled.control.physical_stop, 'confirmed');
+});
 
 test('public Model: immediate running cancellation waits for stop and retains the saved response across restart', async t => {
   const f = await fixture(t, {immediate: true, count: 3});

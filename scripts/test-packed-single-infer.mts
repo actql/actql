@@ -118,8 +118,8 @@ async ({root, directory, run, recordTarball}) => {
       pattern: '^public Model (local|https): (?:cancellation of a waiting Run fences all sends across restart|lost fence acknowledgement retains original pending cancellation across restart|(?:before|after) COMMIT reply loss separates original cancellation from physical stop|original cancellation survives (?:before|after) final COMMIT reply loss|sent unknown retains original cancellation after (?:before|after) final COMMIT reply loss|cancellation retains a sent unknown across restart|cancellation after one saved response retains it and prevents later sends)$', count: 20}]
       : approvalOnly ? [{name: 'approval',
         pattern: '^public Model (local|https): cancellation retains a sent unknown across restart$', count: 2}]
-      : [{name: 'Local and shared', pattern: '^public Model(?: local)?:', count: 38},
-        {name: 'HTTPS', pattern: '^public Model https:', count: 27}];
+      : [{name: 'Local and shared', pattern: '^public Model(?: local)?:', count: 40},
+        {name: 'HTTPS', pattern: '^public Model https:', count: 28}];
     const passedNames: string[] = [];
     for (const {name, pattern, count} of recoveryGroups) {
       const args = nodeTestArguments(['--test-name-pattern', pattern,
@@ -145,8 +145,8 @@ async ({root, directory, run, recordTarball}) => {
       // Baseline names from the previous unsplit public Model execution.
       const originalNames: string[] = JSON.parse(await readFile(join(repository,
         'scripts/fixtures/packed-model-recovery-cases.json'), 'utf8'));
-      assert.equal(originalNames.length, 65);
-      assert.equal(new Set(originalNames).size, 65);
+      assert.equal(originalNames.length, 68);
+      assert.equal(new Set(originalNames).size, 68);
       assert.deepEqual(passedNames.sort(), originalNames.sort(),
         'Both recovery groups must execute the original set of public Model cases');
     }
