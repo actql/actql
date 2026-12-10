@@ -6,7 +6,7 @@
 #define ACTQL_RUN_DEFINITION_INDEX \
   "CREATE UNIQUE INDEX actql_client_run_definition_unique ON actql_records(" \
   "json_extract(json_extract(CAST(body AS TEXT),'$.run_definition')," \
-  "'$.run_definition_cid')) WHERE namespace='client_runs'"
+  "'$.run_definition_cid')) WHERE namespace='" ACTQL_LOCAL_SQLITE_NAMESPACE_RUNS "'"
 
 static bool actql_run_definition_database_current(
     actql_native_sqlite_database *database) {

@@ -145,22 +145,7 @@ fn check_native_journal_bootstrap_empty(
   canonical_catalog~ : Bool,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   // Refuse preexisting or partially lost custody before generating any key.
-  for
-    record_namespace in [
-      "client_local_adoption", "client_local_settings", "client_submission_epoch",
-      "client_run_custody", "client_runs", "client_submitted_intent_usage", "client_checkpoint_id_index",
-      "client_run_id_index", "client_task_run_materials", "client_run_id_index_coverage",
-      "client_run_reference_index", "client_effect_custody", effect_ledger_entry_table,
-      "client_effect_response_meta", "client_effect_response_bytes", "client_effect_row_receipt",
-      "client_cancellations", "client_cancel_custody", "client_cancel_originals",
-      "client_submitted_intent_custody", "client_submitted_intents", "client_submission_names",
-      "client_submission_name_custody", "client_local_read_custody", "client_local_read_evidence",
-      "client_local_grant_custody", "client_local_grant_originals", "client_local_preparation_target_originals",
-      "client_local_signing_result_originals", "client_local_signing_candidate_originals",
-      "client_local_installation_custody", "client_local_installation_originals",
-      "client_worker_provisioning_custody", "client_worker_provisioning", "client_model_call_originals",
-      "client_model_call_settlements",
-    ] {
+  for record_namespace in native_bootstrap_namespace_names() {
     match
       scan_client_journal_value(
         database,
