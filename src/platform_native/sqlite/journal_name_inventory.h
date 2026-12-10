@@ -50,7 +50,7 @@ int32_t actql_native_client_submission_name_schema(
   if (count != 2) return -1;
   statement = NULL;
   code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, database->library->prepare_v2)(database->database,
-    "SELECT 1 FROM actql_records WHERE namespace='client_submission_name_custody' "
+    "SELECT 1 FROM actql_records WHERE namespace='" ACTQL_LOCAL_SQLITE_NAMESPACE_SUBMISSION_NAME_CUSTODY "' "
     "AND record_key NOT IN ('issued','retained') LIMIT 1", -1, &statement, NULL);
   if (code != SQLITE_OK) {
     if (statement != NULL) database->library->finalize(statement);
@@ -69,7 +69,7 @@ int64_t actql_native_client_submission_name_census(
       database->library->get_autocommit(database->database)) return -1;
   sqlite3_stmt *statement = NULL;
   int code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, database->library->prepare_v2)(database->database,
-    "SELECT count(*) FROM actql_records WHERE namespace='client_submission_names'",
+    "SELECT count(*) FROM actql_records WHERE namespace='" ACTQL_LOCAL_SQLITE_NAMESPACE_SUBMISSION_NAMES "'",
     -1, &statement, NULL);
   if (code != SQLITE_OK) {
     if (statement != NULL) database->library->finalize(statement);
@@ -92,7 +92,7 @@ int32_t actql_native_client_submission_name_install(
       actql_native_client_submission_name_census(database) != 0) return 0;
   sqlite3_stmt *statement = NULL;
   int code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, database->library->prepare_v2)(database->database,
-    "SELECT count(*) FROM actql_records WHERE namespace='client_submission_name_custody' "
+    "SELECT count(*) FROM actql_records WHERE namespace='" ACTQL_LOCAL_SQLITE_NAMESPACE_SUBMISSION_NAME_CUSTODY "' "
     "AND record_key IN ('issued','retained') AND revision=0 AND body=X'30'",
     -1, &statement, NULL);
   if (code != SQLITE_OK) {
@@ -125,6 +125,6 @@ int32_t actql_native_client_test_submission_name_replace_trigger(
   return actql_native_client_test_submission_name_drop_trigger(database) &&
     actql_exec(database, "CREATE TRIGGER " ACTQL_LOCAL_SQLITE_SUBMISSION_NAME_DELETE_TRIGGER_NAME
       " AFTER DELETE ON actql_records "
-      "WHEN OLD.namespace='client_submission_names' BEGIN SELECT 1;END") == SQLITE_OK;
+      "WHEN OLD.namespace='" ACTQL_LOCAL_SQLITE_NAMESPACE_SUBMISSION_NAMES "' BEGIN SELECT 1;END") == SQLITE_OK;
 }
 #endif
