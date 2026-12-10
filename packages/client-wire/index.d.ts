@@ -261,7 +261,7 @@ export declare function admitAttachedRun(value: unknown, selected: WireConnectio
   requested: WireRunRef): WireAttachedRun;
 export declare function validRunInspectView(view: unknown, expected: WireRunRef | undefined): view is WireRunView;
 export {validInspectHostInput, readBoundedInspectWire, validInspectLegacyState, inspectHasPark}
-  from './policy.generated.js';
+  from './client-host.generated.js';
 export declare function validRequestLookup(value: unknown,
   expectedRequestId: string):
   value is WireRequestLookup;
