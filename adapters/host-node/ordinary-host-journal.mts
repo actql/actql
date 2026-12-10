@@ -70,6 +70,8 @@ type OrdinaryJournalView = Readonly<{
   close(): Promise<CloseState>;
   admitRootFormat(directory: string): Promise<RootAdmission>;
   prepareCanonicalRoot(roster?: CanonicalRootRoster): Promise<CanonicalRootAdmission>;
+  openRetainedPublicationJournal(moon: Parameters<ValuesState['publisher']['readRetainedProjectSource']>[0],
+    principal: string): Promise<void>;
   openRequestJournal(directory: string, options: object): Promise<Journal>;
   openCanonicalValuesInstallation(options: unknown, source: ValuesSource,
     epochOptions?: ValuesEpochOptions,
@@ -469,6 +471,15 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
   }
 
   const view: OrdinaryJournalView = Object.freeze({assertCurrent: current, close, prepareCanonicalRoot,
+    async openRetainedPublicationJournal(moon, principal) {
+      if (await prepareCanonicalRoot() !== 'retained') noAccountOriginal();
+      const state = openValuesState(false);
+      state.publisher.readRetainedProjectSource(moon, selectNodeValuesAccountSubject(moon, principal));
+      const authority = state.publisher.selectStoreAuthority(moon, principal);
+      await openSelectedValuesJournal(() => state.openRetainedPublicationJournal(moon, journalRecipe()));
+      (await state.publisher.prepareContentEvidenceKey(moon, authority)).fill(0);
+      current();
+    },
     async admitRootFormat(directory: string) {
       current(); if (directory !== root) throw new TypeError('ForeignInstalledHostRoot');
       if (!rootFormatAttempted && canonicalRootFlight !== undefined) {

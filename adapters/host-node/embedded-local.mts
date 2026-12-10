@@ -1021,6 +1021,7 @@ import {installNodeClientDispatchOwner, installNodeValuesClientDispatchOwner, in
   observeNodeRunCancellation, cancelNodeRunContinuation,
   observeNodeRestoredModelStop, observeNodeRestoredLocalStop, recordNodeRunPhysicalStop} from './client-dispatch-owner.mjs';
 import {prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
+import {hasCanonicalHostDatabase} from './canonical-host-root.mjs';
 import {prepareOrdinaryHostResult} from './ordinary-host-result.mjs';
 import {originalInitialControlClose, retainInstalledHostInitializationFailure, retainInstalledHostRuntimeFailure} from
   './installed-host-cleanup.mjs';
@@ -2678,13 +2679,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const checkpointModel = modelInstallation ?? modelSdkInstallation?.verifiedSdkInstallations ??
     (llm !== undefined && project !== undefined &&
       installedProjectOriginalsForRuntime(project, projectRuntime).modelRegistry !== undefined ? project : undefined);
+  const retainedEffectRoot = selectedEffectPaths.length !== 0 && hasCanonicalHostDatabase(root);
   const checkpointRoute = configuredAccount === undefined ? undefined :
-    selectInstalledCheckpointRoute(configuredAccount, checkpointModel);
-  const eligibleForCanonicalResult = mockSourceInstallation ||
-    (mode === 'local' || configuredAccount !== undefined && observationConnection === undefined) &&
-      originalSourcePreparation === undefined && selectedSourcePaths.length === 0 && selectedEffectPaths.length === 0 &&
-      effectInstallation === undefined && (authorization === undefined || configuredAccount !== undefined &&
-        checkpointRoute !== 'legacy');
+    selectInstalledCheckpointRoute(configuredAccount, checkpointModel, retainedEffectRoot);
+  const canonicalAccount = (mode === 'local' || configuredAccount !== undefined && observationConnection === undefined) &&
+    (authorization === undefined || configuredAccount !== undefined && checkpointRoute !== 'legacy');
+  const eligibleForCanonicalResult = mockSourceInstallation || canonicalAccount &&
+    (retainedEffectRoot || originalSourcePreparation === undefined && selectedSourcePaths.length === 0 &&
+      selectedEffectPaths.length === 0 && effectInstallation === undefined);
   async function admitExistingStoreLayout() {
     const admission = await preparation.admitRootFormat(root);
     if (!mockSourceInstallation && mode === 'local') {
@@ -2854,7 +2856,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     (sourceNamespace !== undefined || sourceSelectorNamespace !== undefined ||
       modelProviders.size === 0 || [...modelProviders.values()].some(provider =>
       (provider.taskOriginals?.() ?? [provider]).some(original => !installedModelDispatchReady(original))));
-  const useCanonicalResult = eligibleForCanonicalResult && (mockSourceInstallation || !requiresLegacyModelPreparation);
+  const useCanonicalResult = eligibleForCanonicalResult &&
+    (retainedEffectRoot || mockSourceInstallation || !requiresLegacyModelPreparation);
   if (eligibleForCanonicalResult && !useCanonicalResult) {
     rootCreation = await admitExistingStoreLayout();
     await selectedJournalOwner.preparePublicationEvidence?.(moon, storeAuthorityCid);
@@ -10565,14 +10568,31 @@ export async function publishInstalledEffect({effectProfilePath, directory,
   hostLookupExecutionPolicy = snapshotHostLookupExecutionPolicy(hostLookupExecutionPolicy);
   const root = directory === undefined ? localStateRoot() : resolve(directory);
   const principalId = userInfo().username;
-  const moon = await preparePublicationRoot(root, principalId);
-  const baseEnvironmentWire = selectInstalledHostEnvironment(moon, (await readFile(join(packageRoot,
-    'spec/local-check-environment.json'), 'utf8')).trimEnd(), hostCapacityPolicy,
-    hostLookupExecutionPolicy);
-  return publishInstalledEffectProfile(
-    effectProfilePath ?? process.env.ACTQL_LOCAL_EFFECT_PROFILE, {root,
-      principalId, moon, runtimeUrl,
-      baseEnvironmentWire, resolveSecret: resolveEffectSecret, signal, connectorTable});
+  async function publish(moon: Awaited<ReturnType<typeof preparePublicationRoot>>) {
+    const baseEnvironmentWire = selectInstalledHostEnvironment(moon, (await readFile(join(packageRoot,
+      'spec/local-check-environment.json'), 'utf8')).trimEnd(), hostCapacityPolicy,
+      hostLookupExecutionPolicy);
+    return publishInstalledEffectProfile(
+      effectProfilePath ?? process.env.ACTQL_LOCAL_EFFECT_PROFILE, {root,
+        principalId, moon, runtimeUrl,
+        baseEnvironmentWire, resolveSecret: resolveEffectSecret, signal, connectorTable});
+  }
+  if (!hasCanonicalHostDatabase(root)) return publish(await preparePublicationRoot(root, principalId));
+
+  const host = {};
+  const journal = prepareOrdinaryHostJournal({host, installation: {root}, generation: host,
+    supplier: publishInstalledEffect, moduleLifetime: import.meta});
+  const closeJournal = originalInitialControlClose(journal);
+  try {
+    const moon = await import(runtimeUrl.href);
+    await journal.openRetainedPublicationJournal(moon, principalId);
+    const published = await publish(moon);
+    journal.assertInitializationCurrent();
+    await closeJournal();
+    return published;
+  } catch (cause) {
+    throw await retainInstalledHostInitializationFailure(cause, {journal, closeJournal});
+  }
 }
 
 // Only the actual early startup captures this operation. It admits the selected
