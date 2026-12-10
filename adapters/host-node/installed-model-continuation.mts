@@ -1183,17 +1183,14 @@ export async function installNodeModelContinuation({moon, control, store, storeA
         if (!owner.available) fail('ModelContinuationClosed');
         signal?.throwIfAborted();
         if (operation.hasModelCredentialPreparation?.()) {
+          assertAuthorizationAccountCurrent(decision);
+          if (claim !== undefined) {
+            const current = (selectedOriginal?.resumeAuthorization ?? selectedJournal ?? originalCheckpoint().journal)
+              .admitResume(claim, {checkpointCid: existing!.checkpointCid!});
+            if (current.resolutionCid !== decision.admission!.resolutionCid ||
+                current.configurationCid !== gate!.configurationCid) fail('ModelCredentialResumeChanged');
+          }
           operation.prepareModelCredentials(preparedCallSet, owner.entries, () => {
-            assertAuthorizationAccountCurrent(decision);
-            if (claim !== undefined) {
-              const current = (selectedOriginal?.resumeAuthorization ?? selectedJournal ?? originalCheckpoint().journal)
-                .admitResume(claim,
-                {checkpointCid: existing!.checkpointCid!});
-              if (current.resolutionCid !== decision.admission!.resolutionCid ||
-                  current.configurationCid !== gate!.configurationCid) {
-                fail('ModelCredentialResumeChanged');
-              }
-            }
             assertActivationCurrent();
             if (!owner.available || !token.available ||
                 live.get(preparedCallSet) !== owner || !owner.currentProvider()) {

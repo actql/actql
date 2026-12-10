@@ -1161,7 +1161,8 @@ struct PayloadReader {
   material_generation_cid : String
   physical : @filesystem.Reader
   hash : @sha.Hasher
-  expected_digest : String
+  proof : @payload.PayloadReadCursor
+  expected_digest : @payload.PayloadDigest
   mut closed : Bool
 }
 
@@ -2885,6 +2886,10 @@ fn Store::open_inspected_payload_reader(
   self : Store,
   info : NativePublicationPayloadInfo,
 ) -> Result[PayloadReader, NativePublicationStoreIssue] {
+  guard @payload.PayloadByteCount::admit(info.generation.size) is Some(size) &&
+    @payload.PayloadDigest::admit(info.physical_digest) is Some(digest) else {
+    return Err(StateCollision)
+  }
   let physical = match
     filesystem(self.root.open_reader(info.object_name, info.generation)) {
     Ok(value) => value
@@ -2900,7 +2905,8 @@ fn Store::open_inspected_payload_reader(
     material_generation_cid,
     physical,
     hash: @sha.hasher(),
-    expected_digest: info.physical_digest,
+    proof: @payload.PayloadReadCursor::new(size),
+    expected_digest: digest,
     closed: false,
   })
 }
@@ -2921,14 +2927,46 @@ fn PayloadReader::next_in_scope(
   if self.closed {
     return Err(Closed)
   }
-  let chunk = match filesystem(self.physical.next(max_bytes)) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  @sha.update(self.hash, chunk.bytes) catch {
+  let result = self.proof.verify_next(self, max_bytes) catch {
+    PayloadReadPhysicalFailure(issue) => return Err(issue)
     _ => return Err(StateCollision)
   }
-  Ok(chunk)
+  match result {
+    Ok(chunk) => Ok({ bytes: chunk.bytes, eof: chunk.eof, })
+    Err(InvalidPayloadChunk) => Err(Filesystem(@filesystem.GenerationMismatch))
+    Err(PayloadDigestMismatch) => Err(DigestMismatch)
+  }
+}
+
+///|
+priv suberror NativePayloadReadFailure {
+  PayloadReadPhysicalFailure(NativePublicationStoreIssue)
+}
+
+///|
+impl @payload.PayloadReader for PayloadReader with fn read_payload(
+  self,
+  _offset,
+  window,
+) {
+  match filesystem(self.physical.next(window)) {
+    Ok(chunk) => { bytes: chunk.bytes, eof: chunk.eof, }
+    Err(issue) => raise PayloadReadPhysicalFailure(issue)
+  }
+}
+
+///|
+impl @payload.PayloadReader for PayloadReader with fn hash_payload(self, bytes) {
+  @sha.update(self.hash, bytes)
+}
+
+///|
+impl @payload.PayloadReader for PayloadReader with fn payload_digest(self) {
+  let wire = "sha256:" + @sha.finish_hex(self.hash)
+  guard @payload.PayloadDigest::admit(wire) is Some(digest) else {
+    raise PayloadReadPhysicalFailure(StateCollision)
+  }
+  digest
 }
 
 ///|
@@ -2962,14 +3000,13 @@ fn PayloadReader::finish_in_scope(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let actual = "sha256:" +
-    (@sha.finish_hex(self.hash) catch { _ => return Err(StateCollision) })
-  self.release_pin()
-  if actual != self.expected_digest {
-    Err(DigestMismatch)
-  } else {
-    Ok(())
+  let actual = @payload.PayloadReader::payload_digest(self) catch {
+    _ => return Err(StateCollision)
   }
+  self.release_pin()
+  @payload.verify_payload_digest(actual, self.expected_digest).map_err(_ => {
+    DigestMismatch
+  })
 }
 
 ///|

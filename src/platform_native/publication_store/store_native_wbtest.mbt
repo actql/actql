@@ -220,6 +220,64 @@ test "native publication writes a fragmented Result with the existing custody ch
 }
 
 ///|
+test "reads a fragmented Result with the existing custody checks" {
+  let measured = @env.get_env_var("ACTQL_NATIVE_TIMINGS") == Some("1")
+  guard native_payload_fixture("fragmented-result-read", 16L)
+    is Some((store, authority, _, _)) else {
+    if measured {
+      fail("Native Store fixture is required for the reader counters")
+    }
+    return
+  }
+  let bytes = b"[{\"id\":19}]"
+  let writer = store
+    .begin_payload(
+      native_payload_request(
+        authority,
+        "fragmented-result-read",
+        11L,
+        row_count=1L,
+      ),
+    )
+    .unwrap()
+  writer.append(bytes).unwrap()
+  let selected = writer.seal().unwrap()
+  let reader = store
+    .open_payload_reader(selected.material_generation_cid)
+    .unwrap()
+  let counters = [
+    PUBLICATION_STORE_CURRENT_COUNT,
+    PUBLICATION_STORE_SCOPE_COUNT,
+    2,
+    1,
+  ]
+  let before = counters.map(payload_writer_counter)
+  assert_eq(reader.next(4).unwrap().bytes, b"[{\"i")
+  assert_eq(reader.next(4).unwrap().bytes, b"d\":1")
+  assert_eq(reader.next(4).unwrap().bytes, b"9}]")
+  assert_true(reader.next(4).unwrap().eof)
+  reader.finish().unwrap()
+  if measured {
+    let after = counters.map(payload_writer_counter)
+    assert_eq(after.mapi((index, count) => count - before[index]), [
+      0L, 5L, 0L, 0L,
+    ])
+  }
+  assert_eq(selected.physical_digest, "sha256:" + @sha.hex(bytes))
+  let corrupt = store
+    .open_inspected_payload_reader({
+      ..selected,
+      physical_digest: native_payload_cid("different-bytes"),
+    })
+    .unwrap()
+  assert_eq(corrupt.next(16).unwrap().bytes, bytes)
+  assert_true(corrupt.next(16).unwrap().eof)
+  assert_true(corrupt.finish() is Err(DigestMismatch))
+  store.reclaim_payload(selected.material_generation_cid).unwrap()
+  assert_true(store.close().unwrap())
+}
+
+///|
 test "native publication payload survives restart and recovers cancellation" {
   guard native_payload_fixture("restart", 32L)
     is Some((store, authority, library, root)) else {

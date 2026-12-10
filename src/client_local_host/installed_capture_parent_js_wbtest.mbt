@@ -20,7 +20,25 @@ extern "js" fn capture_parent_contract(
 ///|
 test "ordinary DuckDB capture demand uses the same admitted parent Ledger and refuses one-short capacity" {
   let prepared = installed_source_read_prepared_fixture()
-  let requirement = original_row_requirement(prepared)
+  let contracts = prepare_installed_sequence_contracts(
+    source_query_original_registry,
+    source_query_original_values,
+    Some(source_query_original_fragment),
+    None,
+  ).unwrap()
+  let (source_ref, _) = @planning.query_requirement_source(
+    original_row_requirement(prepared),
+  )
+  let requirement = prepare_local_query_requirement(
+    prepared,
+    0,
+    0,
+    contracts,
+    source_query_original_values,
+    Some(source_query_original_fragment),
+    None,
+    duckdb_source_ref=Some(source_ref),
+  ).unwrap()
   let loader = publication_test_loader(publication_test_url())
   let pending = prepare_client_duckdb_capture_capacity(
     requirement,
@@ -31,12 +49,6 @@ test "ordinary DuckDB capture demand uses the same admitted parent Ledger and re
     capture_parent_contract(loader, "actql-query-two-receipt.json"),
   ).unwrap()
   let capacity = installed_pending_duckdb_capture_capacity(pending)
-  let contracts = prepare_installed_sequence_contracts(
-    source_query_original_registry,
-    source_query_original_values,
-    Some(source_query_original_fragment),
-    None,
-  ).unwrap()
   let quote = installed_managed_capture_run_requirements(
     prepared,
     [capacity],

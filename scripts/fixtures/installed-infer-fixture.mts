@@ -33,7 +33,7 @@ export const program = {
 export const expected = [{assessment: {input_key: {id: 'a'}, outcome: 'ok',
   value: {reason: null, risk: 'high'}}}];
 
-export function configuration(base: Record<string, unknown>, {instructions = 'Classify urgency.'} = {}) {
+export function configuration(base: Record<string, unknown>, {instructions = 'Classify urgency.', callCount = 1} = {}) {
   const input = {additional_properties: false,
     fields: {text: {nullable: true, type: 'string'}},
     nullable: false, type: 'object'};
@@ -70,9 +70,9 @@ export function configuration(base: Record<string, unknown>, {instructions = 'Cl
     model_task_contract_cid: taskCid,
     retry_classification_contract_cid: bodies[1].cid,
     backoff_contract_cid: bodies[2].cid,
-    max_attempts_per_slot: 1, max_total_attempts: 1,
-    max_total_cost_units: 0, max_total_duration_ms: 500,
-    max_total_wire_bytes: 66536, max_total_token_reservation: 33,
+    max_attempts_per_slot: 1, max_total_attempts: callCount,
+    max_total_cost_units: 0, max_total_duration_ms: 500 * callCount,
+    max_total_wire_bytes: 66536 * callCount, max_total_token_reservation: 33 * callCount,
     media_input_contracts: {}, default_publication: 'outcomes'};
   // Caller-owned authored originals enter the funded Request reader frozen.
   // Freezing changes no wire/CID and does not replace its actual admission.
