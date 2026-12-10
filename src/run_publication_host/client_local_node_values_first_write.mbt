@@ -26,6 +26,7 @@ priv struct ClientFirstRunOwnedWrites {
   materials : Array[(String, Bytes)]
   explanation : ClientJournalPhysicalMutation?
   source_original : ClientJournalPhysicalMutation?
+  lookup_deadline : ClientJournalPhysicalMutation?
 }
 
 ///|
@@ -293,6 +294,28 @@ pub fn[E] prepare_client_local_node_values_first_write(
     }
     _ => return Err(InvalidOriginal)
   }
+  let lookup_deadline = match source_original {
+    None => None
+    Some(_) => {
+      guard @values.epoch_milliseconds_timestamp(
+          original.submission_observed_at.to_int64(),
+        )
+        is Some(at) else {
+        return Err(InvalidOriginal)
+      }
+      match
+        prepare_client_request_lookup_deadline(
+          original.reference,
+          original.request,
+          @publication.publication_contract_identity(original.definition),
+          at,
+          before_construction,
+        ) {
+        Ok(row) => Some(row)
+        Err(issue) => return Err(Encoding(issue))
+      }
+    }
+  }
   Ok({
     original,
     publication,
@@ -307,6 +330,7 @@ pub fn[E] prepare_client_local_node_values_first_write(
       materials: task_materials,
       explanation,
       source_original,
+      lookup_deadline,
     },
   })
 }
@@ -350,6 +374,10 @@ pub fn visit_client_local_node_values_first_writes(
   (
     value.owned.source_original is None ||
     (value.owned.source_original is Some(row) && write_mutation(row))
+  ) &&
+  (
+    value.owned.lookup_deadline is None ||
+    (value.owned.lookup_deadline is Some(row) && write_mutation(row))
   ) &&
   value.owned.materials.all(row => {
     write("client_task_run_materials", row.0, None, row.1)
@@ -457,32 +485,25 @@ fn[E] confirm_node_values_first_run_rows(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  if value.owned.explanation is Some(row) {
-    match
-      confirm_node_values_exact_row(
-        read,
-        row.target.namespace_name,
-        row.target.key,
-        0L,
-        row.body,
-        custody_lost,
-      ) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
-  }
-  if value.owned.source_original is Some(row) {
-    match
-      confirm_node_values_exact_row(
-        read,
-        row.target.namespace_name,
-        row.target.key,
-        0L,
-        row.body,
-        custody_lost,
-      ) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
+  for
+    original in [
+      value.owned.explanation,
+      value.owned.source_original,
+      value.owned.lookup_deadline,
+    ] {
+    if original is Some(row) {
+      match
+        confirm_node_values_exact_row(
+          read,
+          row.target.namespace_name,
+          row.target.key,
+          0L,
+          row.body,
+          custody_lost,
+        ) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
     }
   }
   if !value.owned.materials.is_empty() {

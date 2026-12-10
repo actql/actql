@@ -102,11 +102,13 @@ type ValuesObservation = Parameters<ReturnType<typeof installNodeValuesSubmissio
 type ValuesRetained = NonNullable<ReturnType<ReturnType<typeof installNodeValuesSubmission>['observe']>>;
 type ValuesEffectWrite = ReturnType<typeof installNodeValuesSubmission>['effectFirstWrite'];
 type ValuesEffectAdmission = Omit<Parameters<ValuesEffectWrite>[0], keyof ValuesObservation | 'intent' | 'requestObservedAt'>;
-export type NodeValuesSubmissionOriginal = ValuesObservation & Readonly<{
+export type NodeValuesSourceSubmissionOriginal = ValuesObservation & Readonly<{
   journal: ReturnType<typeof openNodeValuesJournal>;
   request: Submission;
   intent: ValuesPreparing['intent'];
   observeUnadmittedPreparationFailure?(error: unknown): never;
+}>;
+export type NodeValuesSubmissionOriginal = NodeValuesSourceSubmissionOriginal & Readonly<{
   effectFirstWrite(input: ValuesEffectAdmission): ReturnType<ValuesEffectWrite>['pending'];
 }>;
 type ValuesLookupInstallation = Pick<Installation, 'authorizedScope' | 'preparationCustody' | 'bindOwnedRequest' | 'checkSubmissionInput'> & Readonly<{
@@ -126,6 +128,8 @@ type ValuesInstallation = ValuesLookupInstallation &
   submittedIntentOriginal(request: Actor): unknown;
   finishNamedPreparation?(request: NamedRequest): void;
   verifyRetainedModelReplay?(request: AttemptRequest, ref: WireRunRef, prepare: () => Promise<object>): Promise<void>;
+  resumeRetainedSource?(request: AttemptRequest, ref: WireRunRef,
+    prepare: () => Promise<NodeValuesSourceSubmissionOriginal>): Promise<void>;
   submit(request: Submission, original: NodeValuesSubmissionOriginal): MaybePromise<WireSubmitReply>;
 }>;
 type ValuesSubmissionService = Pick<SubmissionService, 'lookupSubmission' | 'submitNamedAttempt'> & Readonly<{
@@ -428,7 +432,8 @@ type ValuesSubmitObservationPort = Readonly<{
 
 function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, submit, authorizeRetainedRun,
   bindOwnedRequest, admitPreparedSubmission, preparationCustody, submittedIntentOriginal,
-  finishNamedPreparation, verifyRetainedModelReplay, checkSubmissionInput, observeOriginalPreparationFailure}: ValuesInstallation): ValuesSubmissionService {
+  finishNamedPreparation, verifyRetainedModelReplay, resumeRetainedSource, checkSubmissionInput,
+  observeOriginalPreparationFailure}: ValuesInstallation): ValuesSubmissionService {
   if (typeof prepareSubmit.checkSubmissionJournalCapacity !== 'function') {
     fail('ClientSubmissionJournalCapacityUnavailable');
   }
@@ -468,6 +473,19 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
   };
   const projectRetained = async (value: AttemptRequest, scope: Scope, requestId: string, intent: unknown,
       kind: 'recorded' | 'already_satisfied', outcome: WireSubmissionLookup) => {
+    if (outcome.kind === 'ready' && resumeRetainedSource !== undefined) {
+      await resumeRetainedSource(value, outcome.admission.ref, async () => {
+        const prepared = await prepareOriginal(value, scope, requestId, intent, false);
+        if (prepared === undefined) fail('ClientPreparedSubmissionUnavailable');
+        if (prepared.kind === 'failed') throw prepared.error;
+        await assertScope(value, scope);
+        const request = own(value, preparedSubmission(copyRequest(value, {requestId,
+          submission: {...value.submissionRef, intentCid: value.intentCid, currentAuthorization: true}}), prepared.value));
+        return Object.freeze({...observation(value, scope), request, journal: values.journal,
+          intent: intent as ValuesPreparing['intent']});
+      });
+      await assertScope(value, scope);
+    }
     if (outcome.kind === 'ready' && verifyRetainedModelReplay !== undefined) {
       const {ref} = outcome.admission;
       try {

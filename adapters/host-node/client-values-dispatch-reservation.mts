@@ -189,7 +189,7 @@ export type NodeValuesPhysicalContinuation<Output> = (bindStop: StopExecutionBin
 export function bindNodeValuesDispatch(
   reserve: ReturnType<typeof installNodeValuesDispatchReservation>,
   claim: ReturnType<typeof installNodeValuesPhysicalClaim>,
-  input: Extract<Input, {accepted: AcceptedNodeValuesFirstWrite}> & Pick<PhysicalClaimInput, 'observePublication'>,
+  input: Input & Pick<PhysicalClaimInput, 'observePublication'> & Readonly<{plan: object}>,
   stopCauses: (failureObserved: boolean) => Omit<StopCauses, 'failureObserved'>,
   failPreDispatch?: (reserved: NodeValuesDispatchReservation) => void,
 ) {
@@ -198,10 +198,10 @@ export function bindNodeValuesDispatch(
   const matches = (plan: object, request: unknown, ref: Ref) => !reservationAttempted &&
     request === input.requested && ref.namespaceId === input.ref.namespaceId &&
     ref.authorityScopeCid === input.ref.authorityScopeCid && ref.runDefinitionCid === input.ref.runDefinitionCid &&
-    matchesNodeValuesFirstWritePlan(input.accepted, plan, request);
+    ('accepted' in input ? matchesNodeValuesFirstWritePlan(input.accepted, plan, request) : input.plan === plan);
   return Object.freeze({
     matches,
-    acceptedForObservation: () => input.accepted,
+    acceptedForObservation: (): AcceptedNodeValuesFirstWrite | undefined => 'accepted' in input ? input.accepted : undefined,
     async reserve(plan: object, request: unknown, ref: Ref) {
       if (!matches(plan, request, ref)) throw denied();
       reservationAttempted = true;

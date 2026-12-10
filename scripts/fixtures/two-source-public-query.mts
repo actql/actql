@@ -60,10 +60,12 @@ type FixtureLocalOptions = EmbeddedLocalOptions & {
   installation: NonNullable<EmbeddedLocalOptions['installation']> & {retainedRelationOutput: boolean};
 };
 type OpenInput = HostInputs & {
-  mode: Mode; directory: string; sourceProfilePaths: NonNullable<HostInstallation['sourceProfilePaths']>;
+  mode: Mode; directory: string;
   hostCapacityPolicy: Installation['hostCapacityPolicy']; retainedRelationOutput?: boolean;
-};
-type Retained = Pick<OpenInput, 'mode' | 'directory' | 'sourceProfilePaths' | 'hostCapacityPolicy'> & {
+} & ({sourceProfilePaths: NonNullable<HostInstallation['sourceProfilePaths']>; sourceProfilePath?: undefined} |
+  {sourceProfilePath: string; sourceProfilePaths?: undefined});
+type Retained = Pick<OpenInput, 'mode' | 'directory' | 'hostCapacityPolicy'> & {
+  sourceProfilePaths: NonNullable<OpenInput['sourceProfilePaths']>;
   variant: string; ref: RunReference; submissionRef: ReturnType<Client['newSubmission']>;
   submission: {document: string; format: 'json' | 'aql-text'};
 };
@@ -235,14 +237,15 @@ export function expectedTwoSourceResults(fixture: Pick<TwoSourceFixture, 'expect
 }
 
 export async function openTwoSourcePublicHost({connect, openInstalledRemoteHttpHost,
-  mode, directory, sourceProfilePaths, tls, authorization,
+  mode, directory, sourceProfilePath, sourceProfilePaths, tls, authorization,
   hostCapacityPolicy, retainedRelationOutput = false}: OpenInput) {
   let host: Awaited<ReturnType<typeof openRemote>> | undefined, server: Server | undefined;
+  const profiles = sourceProfilePath === undefined ? {sourceProfilePaths} : {sourceProfilePath};
   let options: NodeConnectionOptions = {mode: 'local', owner: 'local', durability: 'durable',
-    installation: {directory, sourceProfilePaths, retainedRelationOutput, hostCapacityPolicy,
+    installation: {directory, ...profiles, retainedRelationOutput, hostCapacityPolicy,
       ...(authorization === undefined ? {} : {authorization})}} as FixtureLocalOptions;
   if (mode === 'https') {
-    host = await openInstalledRemoteHttpHost({directory, sourceProfilePaths, authorization, hostCapacityPolicy,
+    host = await openInstalledRemoteHttpHost({directory, ...profiles, authorization, hostCapacityPolicy,
       retainedRelationOutput,
       authenticate: header => header === 'Bearer fixture-token' ? userInfo().username : undefined});
     server = createServer(tls, host.handler);

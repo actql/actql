@@ -14,8 +14,9 @@ struct ClientLocalNodeValuesPendingStart {
   definition : @publication.PublicationContract
   publication : ClientLocalNodeValuesPublicationBinding
   account : ClientLocalNodePolicyAccount
-  run : ClientRunJournalAppend
+  run : ClientJournalPhysicalRow
   locator : ClientJournalPhysicalMutation
+  source_original : ClientJournalPhysicalExactRow?
   submission : ClientJournalPhysicalRow
   preparing_revision : Int64?
   companion : ClientLocalNodeRunCompanion
@@ -25,6 +26,7 @@ struct ClientLocalNodeValuesPendingStart {
 struct ClientLocalNodeValuesStartStep {
   pending : ClientLocalNodeValuesPendingStart
   physical : Bool
+  retained_reservation : Bool
   before : ClientJournalPhysicalRow
   submission : ClientJournalPhysicalRow
   body : Bytes
@@ -87,8 +89,12 @@ pub fn[E] read_client_local_node_values_pending_start(
     definition: original.definition,
     publication: first.publication,
     account: first.account,
-    run: first.run,
+    run: { key: first.run.key, revision: 0L, body: first.run.body, },
     locator: first.locator,
+    source_original: first.owned.source_original.map(row => {
+      namespace_name: row.target.namespace_name,
+      row: { key: row.target.key, revision: 0L, body: row.body, },
+    }),
     submission: original.preparing,
     preparing_revision: Some(original.preparing.revision),
     companion: Compiled(original.compiled),
@@ -117,6 +123,104 @@ pub fn client_local_node_values_pending_start_originals(
   @publication.PublicationContract,
 ) {
   (value.reference, value.request, value.definition)
+}
+
+///|
+/// Only the exact retained unstarted Source Run can re-enter dispatch.
+pub fn client_local_saved_source_resume_available(
+  saved : ClientLocalSavedRunOriginal,
+) -> Bool {
+  let (_, run) = saved.run()
+  let control = client_run_state_storage_retained_control(saved.snapshot)
+  saved.owner_required is Some(SavedSourceOwnerRequired) &&
+  !run.physical_start_claimed &&
+  !run.cancellation_requested() &&
+  !(saved.snapshot.state_original is Some(state) &&
+  state.original.is_unpublished_terminal()) &&
+  (control is Ok(None) || control is Ok(Some((_, false))))
+}
+
+///|
+pub fn[E] restore_client_local_node_values_source_start(
+  saved : ClientLocalSavedRunOriginal,
+  compiled : ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  request : ClientRequestIdentity,
+  publication : ClientLocalNodeValuesPublicationBinding,
+  selected : ClientLocalNodeValuesInstalledPolicy,
+  proposed : ClientSourceAcquisitionOriginals,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  before_construction : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+  custody_lost : E,
+) -> Result[
+  ClientLocalNodeValuesPendingStart,
+  ClientLocalNodeValuesStartIssue[E],
+] {
+  let (row, original) = saved.run()
+  guard client_local_saved_source_resume_available(saved) &&
+    client_request_identity_relation(request, original.request) is SameRequest &&
+    @publication.publication_contract_identity(definition) ==
+    @publication.publication_contract_identity(original.definition) &&
+    client_compiled_run_has_original_definition(compiled, definition) &&
+    selected.authority_scope_cid == client_request_authority_scope_cid(request) &&
+    physical_equal(publication.definition, definition) &&
+    original.publication_binding == Some(publication.body) &&
+    prepared_client_acquisition_count(compiled.owner) ==
+    proposed.acquisitions.length() &&
+    capture_client_run_observation_originals(compiled, definition)
+    is Ok(observation) else {
+    return Err(ChangedOriginal)
+  }
+  let saved_observation = saved.original.evidence.observation
+  if @publication.run_evidence_value_json(observation.prepared()) !=
+    @publication.run_evidence_value_json(saved_observation.prepared()) ||
+    @publication.run_evidence_value_json(observation.authorization()) !=
+    @publication.run_evidence_value_json(saved_observation.authorization()) {
+    return Err(ChangedOriginal)
+  }
+  let original_source = match
+    read_client_saved_source_acquisition_original(saved, read, custody_lost) {
+    Ok(value) => value
+    Err(issue) => return Err(Observation(issue))
+  }
+  match
+    encode_client_source_acquisition_originals(
+      request, definition, proposed, before_construction,
+    ) {
+    Ok(body) if body == original_source.row.body => ()
+    Ok(_) => return Err(ChangedOriginal)
+    Err(issue) => return Err(Encoding(issue))
+  }
+  let snapshot = saved.snapshot
+  let reference = snapshot.record.reference
+  guard client_saved_run_reference_locator(reference, request, definition)
+    is Ok((key, body)) else {
+    return Err(ChangedOriginal)
+  }
+  Ok({
+    request,
+    reference,
+    intent: snapshot.record.intent,
+    definition,
+    publication,
+    account: selected.account,
+    run: row,
+    locator: {
+      target: {
+        namespace_name: CLIENT_LOCAL_RUN_REFERENCE_INDEX_NAMESPACE,
+        key,
+      },
+      expected_revision: None,
+      body,
+    },
+    source_original: Some(original_source),
+    submission: snapshot.submission,
+    preparing_revision: None,
+    companion: Compiled(compiled),
+  })
 }
 
 ///|
@@ -194,6 +298,20 @@ fn[E] read_node_values_start_original(
   ],
   custody_lost : E,
 ) -> Result[(ClientJournalPhysicalRow, ClientJournalPhysicalRow), E] {
+  if first.source_original is Some(original) {
+    match
+      confirm_node_values_exact_row(
+        read,
+        original.namespace_name,
+        original.row.key,
+        original.row.revision,
+        original.row.body,
+        custody_lost,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+  }
   read_node_values_start_submission(
     first, submission, revision, read, fund_submission, custody_lost,
   ).bind(submission => {
@@ -255,7 +373,7 @@ pub fn[E] prepare_client_local_node_values_start_step(
     return Err(ChangedOriginal)
   }
   let (submission, revision, expected) = match dispatch {
-    None => (pending.submission, 0L, pending.run.body)
+    None => (pending.submission, pending.run.revision, pending.run.body)
     Some(observed) => {
       if !physical_equal(observed.selected.pending, pending) ||
         observed.selected.physical {
@@ -312,6 +430,16 @@ pub fn[E] prepare_client_local_node_values_start_step(
         current_authorization,
       ) {
       Ok(ReserveDispatch) => { ..record, dispatch_reserved: true, }
+      Ok(ReconcileReservedDispatch) if pending.preparing_revision is None &&
+        pending.source_original is Some(_) =>
+        return Ok({
+          pending,
+          physical: false,
+          retained_reservation: true,
+          before,
+          submission,
+          body: before.body,
+        })
       Ok(ReconcileReservedDispatch) => return Err(ChangedOriginal)
       Err(issue) => return Err(Start(issue))
     }
@@ -342,7 +470,14 @@ pub fn[E] prepare_client_local_node_values_start_step(
     if body.length() > CLIENT_RUN_JOURNAL_BODY_BYTES {
       Err(CapacityExceeded)
     } else {
-      Ok({ pending, physical: dispatch is Some(_), before, submission, body, })
+      Ok({
+        pending,
+        physical: dispatch is Some(_),
+        retained_reservation: false,
+        before,
+        submission,
+        body,
+      })
     }
   })
   .map_err(issue => Encoding(issue))
@@ -359,14 +494,21 @@ pub fn client_local_node_values_start_step_rows(
     revision: 0L,
     body: first.locator.body,
   }
-  (
-    [
-      { namespace_name: preparing.namespace_name, row: value.submission, },
-      { namespace_name: first.locator.target.namespace_name, row: locator, },
-    ],
-    value.before,
-    value.body,
-  )
+  let guards : Array[ClientJournalPhysicalExactRow] = [
+    { namespace_name: preparing.namespace_name, row: value.submission, },
+    { namespace_name: first.locator.target.namespace_name, row: locator, },
+  ]
+  if first.source_original is Some(row) {
+    guards.push(row)
+  }
+  (guards, value.before, value.body)
+}
+
+///|
+pub fn ClientLocalNodeValuesStartStep::retained_reservation(
+  self : Self,
+) -> Bool {
+  self.retained_reservation
 }
 
 ///|
@@ -390,7 +532,7 @@ pub fn[E] observe_client_local_node_values_start_step(
   read_node_values_start_original(
     first,
     value.submission,
-    value.before.revision + 1L,
+    value.before.revision + (if value.retained_reservation { 0L } else { 1L }),
     value.body,
     read,
     fund_submission,

@@ -7,6 +7,7 @@ import {readFile, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {userInfo} from 'node:os';
 import {resolve} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {canonical, expectedTwoSourceResults, loadTwoSourceFixtures, observeTwoSourceProvider,
   readTwoSourceJournal, openTwoSourcePublicHost, exerciseTwoSourcePublicQuery,
@@ -113,7 +114,125 @@ function inventory(row: Journal[number]): string {
   return wire;
 }
 
-if (action === 'public-success') {
+if (action.startsWith('combined-')) {
+  const directory = resolve(root, `${caseName}-state`);
+  const journalPath = resolve(directory, 'state/client.sqlite3');
+  const mode = caseName.startsWith('local-') ? 'local' : 'https';
+  const profilePath = resolve(root, `${caseName}.profile.json`);
+  const single = !caseName.includes('same-profile');
+  const program = JSON.parse(single ? fixture.leftOnly : fixture.program);
+  if (!single) {
+    program.stages[1].inputs.remote.connector = program.stages[0].inputs.remote.connector;
+    program.stages[1].steps[0].filter = 'id >= 1';
+  }
+  const document = JSON.stringify(program);
+  const crashFirst = caseName.endsWith('started');
+  let submissionRef: SubmissionRef;
+  function journalRows() {
+    const db = new DatabaseSync(journalPath, {readOnly: true});
+    try {
+      return db.prepare('SELECT namespace, record_key, revision, body FROM actql_records WHERE namespace IN (?, ?) ORDER BY namespace')
+        .all('client_runs', 'client_source_acquisition_originals') as {namespace: string; record_key: string; revision: number; body: Uint8Array}[];
+    } finally {db.close();}
+  }
+  if (action === 'combined-crash') {
+    const profile = JSON.parse(await readFile(installation.profiles.left, 'utf8'));
+    const account = JSON.parse(profile.accountConfigurationWire);
+    account.entries[0].resource = {all: true};
+    profile.accountConfigurationWire = canonical(account);
+    await writeFile(profilePath, canonical(profile));
+  } else if (action === 'combined-refuse-tuple') {
+    const [run, original] = journalRows();
+    assert.equal(run.namespace, 'client_runs');
+    assert.equal(original.namespace, 'client_source_acquisition_originals');
+    const saved = JSON.parse(Buffer.from(original.body).toString('utf8'));
+    const binding = saved.acquisitions[0].physical_binding_cid;
+    const tupleCid = (resource: string) => 'sha256:' + createHash('sha256')
+      .update(canonical({connection: 'local-database', resource, operation: 'read'})).digest('hex');
+    assert.equal(saved.acquisitions[0].read_tuple_cid, tupleCid(installation.databases.left));
+    // Simulate the same immutable original acquired with the other Account-
+    // allowed resource. Neither the target CID nor the selected provider changes.
+    saved.acquisitions[0].read_tuple_cid = tupleCid(installation.databases.left + '-alternate-resource');
+    assert.equal(saved.acquisitions[0].physical_binding_cid, binding);
+    const db = new DatabaseSync(journalPath);
+    try {
+      assert.equal(db.prepare('UPDATE actql_records SET body = ? WHERE namespace = ? AND record_key = ? AND revision = 0')
+        .run(Buffer.from(JSON.stringify(saved)), original.namespace, original.record_key).changes, 1);
+    } finally {db.close();}
+  }
+  const accountConfiguration = baseAuthorization?.accountConfiguration;
+  assert.ok(typeof accountConfiguration === 'string');
+  const configuredAccount = JSON.parse(accountConfiguration);
+  configuredAccount.entries.find((entry: {entry_id: string}) => entry.entry_id === 'read-owned-test-run-results').connection = {all: true};
+  const authorization = {...baseAuthorization, accountConfiguration: canonical(configuredAccount),
+    async faultInjection(name: string, detail: ObservationDetail) {
+    if (action !== 'combined-crash' || (crashFirst
+      ? name !== 'acquisition_completed' || detail.task !== 0 : name !== 'dispatch_reserved')) return;
+    const [run, original] = journalRows();
+    assert.equal(run.namespace, 'client_runs');
+    const state = JSON.parse(Buffer.from(run.body).toString('utf8'));
+    assert.equal(state.dispatch_reserved, true);
+    assert.equal(state.physical_start_claimed, crashFirst);
+    assert.equal(original.namespace, 'client_source_acquisition_originals');
+    assert.equal(original.revision, 0);
+    const source = JSON.parse(Buffer.from(original.body).toString('utf8'));
+    assert.equal(source.acquisitions.length, single ? 1 : 2);
+    if (crashFirst) assert.equal(provider.snapshot().sourceReadSessions, 1);
+    else noIo();
+    writeFileSync(reportPath, JSON.stringify({ref: detail.ref, submissionRef,
+      requestId: JSON.parse(state.request).caller_request_id, provider: provider.snapshot()}));
+    process.kill(process.pid, 'SIGKILL');
+    await new Promise(() => {});
+  }};
+  const running = await openTwoSourcePublicHost({connect, openInstalledRemoteHttpHost, mode, directory,
+    sourceProfilePath: profilePath, tls, authorization, hostCapacityPolicy: installation.hostCapacityPolicy});
+  const client = await running.connect();
+  try {
+    if (action === 'combined-crash') {
+      submissionRef = client.newSubmission({nonce: caseName});
+      const run = await client.startSource(document, {format: 'json', submissionRef});
+      await run.wait({signal: AbortSignal.timeout(30_000)});
+      throw new Error('Source crash checkpoint did not run');
+    }
+    const crash = JSON.parse(await readFile(resolve(root, `${caseName}.combined-crash.json`), 'utf8'));
+    const lookup = await client.lookupSubmission(crash.submissionRef);
+    assert.equal(lookup.kind, 'ready');
+    assert.deepEqual(lookup.admission.ref, crash.ref);
+    const inspect = running.host?.inspectAcquisition as InspectAcquisition | undefined;
+    const inspectOriginal = () => inspect?.({requestId: crash.requestId, principalId: userInfo().username,
+      connection: {mode: 'remote', owner: 'remote'}});
+    if (inspect !== undefined) assert.equal((await inspectOriginal())?.state, crashFirst ? 'started_unknown' : 'not_started');
+    if (action === 'combined-refuse-tuple') {
+      await assert.rejects(client.startSource(document, {format: 'json', submissionRef: crash.submissionRef}), error => {
+        assert.equal((error as SubmissionFailure).code, 'SubmissionUnknown');
+        assert.equal((error as SubmissionFailure).cause?.code, 'ClientRunStartDenied');
+        return true;
+      });
+      noIo();
+    } else if (action === 'combined-cancel') {
+      const attached = await client.attach(crash.ref);
+      await attached.cancel();
+      const state = await attached.status();
+      assert.equal(state.status, 'cancelled');
+      assert.equal(state.control?.physical_stop, 'confirmed');
+      noIo();
+    } else {
+      const run = await client.startSource(document, {format: 'json', submissionRef: crash.submissionRef});
+      assert.deepEqual(run.ref, crash.ref);
+      if (crashFirst) {
+        noIo();
+        if (inspect !== undefined) assert.equal((await inspectOriginal())?.state, 'started_unknown');
+      } else {
+        assert.equal((await run.wait({signal: AbortSignal.timeout(30_000)})).status, 'succeeded');
+        assert.equal((await run.result(single ? 'single_source' : 'joined').all()).length, single ? 4 : 6);
+        assert.equal(provider.snapshot().sourceReadSessions, single ? 1 : 2);
+        if (inspect !== undefined) assert.equal((await inspectOriginal())?.state, 'completed_retained');
+      }
+    }
+    assert.equal(journalRows().filter(row => row.namespace === 'client_runs').length, 1);
+    await report({ref: crash.ref, provider: provider.snapshot()});
+  } finally {client.close(); await running.close();}
+} else if (action === 'public-success') {
   const retained = await exerciseTwoSourcePublicQuery({connect, openInstalledRemoteHttpHost,
     root, fixture, installation, provider, tls, authorization: baseAuthorization});
   await writeFile(resolve(root, 'retained-two-source.json'), JSON.stringify(retained, null, 2) + '\n');

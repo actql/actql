@@ -907,7 +907,7 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
     return controlledDebugTask(ref, actor, (owner, allowed) => owner.resumeTask(commandWire, allowed, actor.reserve));
   };
   const operation = (ref: Ref) => current(ref)?.promise;
-  const acceptedForObservation = (ref: Ref) => {
+  const acceptedForObservation = (ref: Ref): import('./client-values-first-write.mjs').AcceptedNodeValuesFirstWrite | undefined => {
     const entry = current(ref);
     if (entry === undefined || entry.settled || entry.ref.namespaceId !== ref.namespaceId ||
         entry.ref.authorityScopeCid !== ref.authorityScopeCid) return undefined;

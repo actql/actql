@@ -145,6 +145,28 @@ fn prepare_client_source_acquisition_originals(
     ) {
     return Err(CapacityExceeded)
   }
+  let target = client_source_acquisition_original_point(
+    original.request,
+    original.definition,
+  )
+  encode_client_source_acquisition_originals(
+    original.request,
+    original.definition,
+    source,
+    before_construction,
+  ).map(body => { target, expected_revision: None, body, })
+}
+
+///|
+fn encode_client_source_acquisition_originals(
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  source : ClientSourceAcquisitionOriginals,
+  before_construction : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+) -> Result[Bytes, ClientJournalEncodingIssue] {
   let items : Array[Json] = []
   for index, item in source.acquisitions {
     guard source_acquisition_original_json(item) is Some(json) &&
@@ -153,16 +175,12 @@ fn prepare_client_source_acquisition_originals(
     }
     items.push(json)
   }
-  let target = client_source_acquisition_original_point(
-    original.request,
-    original.definition,
-  )
   let document : Json = {
     "authority_scope_cid": Json::string(
-      client_request_authority_scope_cid(original.request),
+      client_request_authority_scope_cid(request),
     ),
     "run_definition_cid": Json::string(
-      @publication.publication_contract_identity(original.definition),
+      @publication.publication_contract_identity(definition),
     ),
     "environment_cid": Json::string(source.environment_cid),
     "acquisitions": Json::array(items),
@@ -185,13 +203,92 @@ fn prepare_client_source_acquisition_originals(
     }
     let writer = @encode.writer(size, used_nodes, used_depth)
     @encode.emit_json(document, writer)
-    Ok({
-      target,
-      expected_revision: None,
-      body: @utf8.encode(@encode.finish(writer)),
-    })
+    Ok(@utf8.encode(@encode.finish(writer)))
   } catch {
     @encode.OutputLimit => Err(CapacityExceeded)
     _ => Err(Encoding)
   }
+}
+
+///|
+fn[E] read_client_saved_source_acquisition_original(
+  saved : ClientLocalSavedRunOriginal,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  custody_lost : E,
+) -> Result[ClientJournalPhysicalExactRow, E] {
+  let (_, run) = saved.run()
+  let point = client_source_acquisition_original_point(
+    run.request,
+    run.definition,
+  )
+  match
+    read(
+      point.namespace_name,
+      point.key,
+      CLIENT_SOURCE_ADMISSION_EVIDENCE_BYTES.to_int64(),
+    ) {
+    Ok(Some(row)) if row.key == point.key &&
+      row.revision == 0L &&
+      !row.body.is_empty() &&
+      row.body.length() <= CLIENT_SOURCE_ADMISSION_EVIDENCE_BYTES =>
+      Ok({ namespace_name: point.namespace_name, row, })
+    Err(issue) => Err(issue)
+    _ => Err(custody_lost)
+  }
+}
+
+///|
+/// Observation uses the same authenticated Run and immutable Source row.
+/// Neither the Source's preparation nor its private binding is exposed.
+pub fn[E] inspect_client_saved_source_physical_start(
+  saved : ClientLocalSavedRunOriginal,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  fund : (Int32, Int32, Int32) -> Bool,
+  custody_lost : E,
+) -> Result[Bool, E] {
+  let (_, run) = saved.run()
+  if client_request_input_cid(run.request) ==
+    source_free_caller_input_intent_cid() {
+    return Ok(false)
+  }
+  let row = match
+    read_client_saved_source_acquisition_original(saved, read, custody_lost) {
+    Ok(original) => original.row
+    Err(issue) => return Err(issue)
+  }
+  let maximum = CLIENT_SOURCE_ADMISSION_EVIDENCE_BYTES
+  guard fund(row.body.length(), 128, 5) &&
+    @source.parse_json_bytes_preserving(row.body, {
+      max_input_bytes: maximum,
+      max_nodes: 128,
+      max_depth: 5,
+    })
+    is Ok(value) &&
+    @decode.admit(value, {
+      max_nodes: 128,
+      max_depth: 5,
+      max_string_bytes: maximum,
+      max_total_string_bytes: maximum,
+    })
+    is Ok(cursor) &&
+    @decode.closed_object(cursor, [
+      "authority_scope_cid", "run_definition_cid", "environment_cid", "acquisitions",
+    ])
+    is Ok(document) &&
+    @decode.lookup(document, "authority_scope_cid") is Some(scope) &&
+    @decode.text(scope) is Ok(scope_cid) &&
+    scope_cid == client_request_authority_scope_cid(run.request) &&
+    @decode.lookup(document, "run_definition_cid") is Some(definition) &&
+    @decode.text(definition) is Ok(definition_cid) &&
+    definition_cid == @publication.publication_contract_identity(run.definition) &&
+    @decode.lookup(document, "environment_cid") is Some(environment) &&
+    @decode.text(environment) is Ok(cid) &&
+    valid_client_request_cid(cid) &&
+    @decode.lookup(document, "acquisitions") is Some(acquisitions) &&
+    @decode.array_length(acquisitions) is Some(count) &&
+    count > 0 &&
+    count <= 2 else {
+    return Err(custody_lost)
+  }
+  Ok(run.physical_start_claimed)
 }

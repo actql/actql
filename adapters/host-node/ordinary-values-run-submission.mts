@@ -1,6 +1,6 @@
-import {installNodeValuesPlanFirstWrite, installNodeValuesPublicationBinding}
+import {installNodeValuesPlanFirstWrite, installNodeValuesPublicationBinding, restoreNodeValuesSourceStart}
   from './client-values-first-write.mjs';
-import {bindNodeValuesDispatch, installNodeValuesDispatchReservation, installNodeValuesPhysicalClaim}
+import {bindNodeValuesDispatch, installNodeValuesDispatchReservation, installNodeValuesPhysicalClaim, nodeValuesPendingStart}
   from './client-values-dispatch-reservation.mjs';
 import type {NodeValuesDispatchReservation, NodeValuesPhysicalContinuation, NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
 import {sourceFreePlanExecutionOwner, type sourceFreeValuesPlan} from './local-source-free-plan.mjs';
@@ -10,7 +10,7 @@ import {bindNodeModelCapturedInput, bindNodeModelRunEvidence, nodeEffectModelJou
   type NodeModelEvidenceLoan, type NodeModelJournalOriginal} from './model-entry-journal.mjs';
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {encodeJournalWord64} from '../host-common/runtime-result-delivery-control.mjs';
-import type {NodeValuesSubmissionOriginal} from './client-submission.mjs';
+import type {NodeValuesSourceSubmissionOriginal, NodeValuesSubmissionOriginal} from './client-submission.mjs';
 import type {EffectDispatchClaim} from './effect-physical-dispatch.mjs';
 import type {installNodeClientDispatchOwner} from './client-dispatch-owner.mjs';
 import type {openNodeValuesJournal} from './client-values-journal-bootstrap.mjs';
@@ -100,6 +100,7 @@ type Installation = Readonly<{
   moon: unknown;
   control: Parameters<typeof installNodeValuesPlanFirstWrite>[2] & Parameters<typeof bindNodeModelRunEvidence>[4] &
     Parameters<typeof nodeEffectModelJournalOriginal>[1] &
+    Pick<ReturnType<typeof import('../host-common/runtime-core.mjs').runtimeCore>['publicationControl'], 'withNodeCapturedTaskJournalOriginals'> &
     Readonly<{withCheckpointReview<Value extends SynchronousRuntimeData>(review: unknown,
       use: (review: unknown) => Value): Value}>;
   publicationOwner: object;
@@ -107,21 +108,22 @@ type Installation = Readonly<{
   now(): string;
   observeAdmission?(ref: Reference, requestId: string): void;
   authorizeAdmission?(submission: Submission): void;
-  prepare(submission: Submission, installedPolicy: InstalledPolicy, original: NodeValuesSubmissionOriginal): BoundPlan;
+  prepare(submission: Submission, installedPolicy: InstalledPolicy, original: NodeValuesSourceSubmissionOriginal,
+    retainedDefinitionWire?: string): BoundPlan;
   authorizeStart(submission: Submission, run: AuthorizeStart): unknown;
   stopFacts(ref: Reference, failureObserved: boolean): ReturnType<StopFacts>;
   start: Start;
   track(submission: Submission, ...args: Parameters<Track>): void;
   withModelEvidenceKey: NodeModelEvidenceLoan;
   withCheckpointEvidenceKey: NodeModelEvidenceLoan;
-  fundModelEvidence(prepared: NodeValuesSubmissionOriginal, bytes: bigint): boolean;
-  withCapturedInputScratch(prepared: NodeValuesSubmissionOriginal,
+  fundModelEvidence(prepared: NodeValuesSourceSubmissionOriginal, bytes: bigint): boolean;
+  withCapturedInputScratch(prepared: NodeValuesSourceSubmissionOriginal,
     use: Parameters<Parameters<typeof bindNodeModelCapturedInput>[7]>[0]):
     ReturnType<Parameters<typeof bindNodeModelCapturedInput>[7]>;
-  bindModelJournal?(prepared: NodeValuesSubmissionOriginal, original: NodeModelJournalOriginal,
+  bindModelJournal?(prepared: NodeValuesSourceSubmissionOriginal, original: NodeModelJournalOriginal,
     input: Parameters<SelectModelJournal>[0]): Omit<ReturnType<SelectModelJournal>, 'retainModelInput' | 'runEvidence'>;
-  completePublication?(submission: Submission, accepted: AcceptedNodeValuesFirstWrite,
-    funding: Pick<NodeValuesSubmissionOriginal, 'current' | 'fundBody'>): Readonly<{
+  completePublication?(submission: Submission, accepted: AcceptedNodeValuesFirstWrite | undefined,
+    funding: Pick<NodeValuesSubmissionOriginal, 'current' | 'fundBody'>, retainedPublication?: object): Readonly<{
       complete: NonNullable<Parameters<Start>[3]['completePublication']>;
       completeModelPublication?: Parameters<Start>[3]['completeModelPublication'];
       runTerminalContent?: NonNullable<Parameters<Start>[3]['runTerminalContent']>;
@@ -151,7 +153,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     : installNodeValuesPhysicalClaim(moon, journal.store, publicationOwner, publisher, original.observePublication);
   const selectPublicationBinding = installNodeValuesPublicationBinding(moon, publisher, namespaceId);
 
-  function selectModelJournalFor(prepared: NodeValuesSubmissionOriginal,
+  function selectModelJournalFor(prepared: NodeValuesSourceSubmissionOriginal,
       modelOriginal: NodeModelJournalOriginal, ref: Reference): SelectModelJournal {
     const modelJournal = original.bindModelJournal;
     if (modelJournal === undefined) throw unavailable();
@@ -177,8 +179,8 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     });
   }
 
-  function admitAndStart(submission: Submission, prepared: NodeValuesSubmissionOriginal, bound: BoundPlan,
-      policy: InstalledPolicy, sources?: PreparedSources) {
+  function admitAndStart(submission: Submission, prepared: NodeValuesSourceSubmissionOriginal, bound: BoundPlan,
+      policy: InstalledPolicy, sources?: PreparedSources, retained?: Readonly<{saved: object; ref: Reference}>) {
     const {plan, requested, managedRun} = bound;
     const definition = plan.runDefinition;
     if (!isDispatchDefinition(definition) ||
@@ -186,6 +188,10 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     const {referenceWire, intent, authorityScopeCid, observedAt, maxRecords,
       current, fundBody, fundSubmission, fundRun, fundEncode} = prepared;
     const ref = Object.freeze({namespaceId, authorityScopeCid, runDefinitionCid: definition.identity});
+    if (retained !== undefined && (retained.ref.namespaceId !== ref.namespaceId ||
+        retained.ref.authorityScopeCid !== ref.authorityScopeCid || retained.ref.runDefinitionCid !== ref.runDefinitionCid)) {
+      throw unavailable();
+    }
     try {
       original.authorizeAdmission?.(submission);
     } catch (error) {
@@ -203,8 +209,15 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     };
     const originalProgram = submission.preparedProgram;
     const modelJournal = bound.model === true ? original.bindModelJournal : undefined;
-    let accepted: ReturnType<FirstWrite>;
-    if (bound.model === true) {
+    let accepted: ReturnType<FirstWrite> | undefined;
+    let restored: ReturnType<typeof restoreNodeValuesSourceStart> | undefined;
+    if (retained !== undefined) {
+      if (!('capturedTask' in bound) || admission.sourceOriginals === undefined) throw unavailable();
+      const source = admission.sourceOriginals.originals;
+      restored = control.withNodeCapturedTaskJournalOriginals(bound.plan.compiled, definition,
+        (compiled, original) => restoreNodeValuesSourceStart(moon, journal.store, retained.saved, compiled, original,
+          requested, selectPublicationBinding(original), policy.original, source, fundBody, fundEncode, current));
+    } else if (bound.model === true) {
       if (typeof originalProgram !== 'object' || originalProgram === null ||
           modelJournal === undefined) throw unavailable();
       accepted = firstWrite.model(bound.plan, {...admission, prepared: originalProgram, installedPolicy: policy, managedRun});
@@ -220,12 +233,15 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       if (sourceFreePlanExecutionOwner(bound.plan)?.program !== originalProgram) throw unavailable();
       accepted = firstWrite(bound.plan, {...admission, compilation: bound.compilation});
     }
-    original.observeAdmission?.(ref, prepared.request.requestId);
-    const publication = original.completePublication?.(submission, accepted, {current, fundBody});
-    const selectModelJournal = modelJournal === undefined ? undefined :
+    if (retained === undefined) original.observeAdmission?.(ref, prepared.request.requestId);
+    const publication = original.completePublication?.(submission, accepted, {current, fundBody}, restored?.acceptedPublication);
+    const selectModelJournal = modelJournal === undefined || accepted === undefined ? undefined :
       selectModelJournalFor(prepared, nodeModelJournalOriginal(moon, accepted), ref);
+    const dispatchOriginal = restored !== undefined ? {committed: nodeValuesPendingStart(restored.pending)} :
+      accepted === undefined ? undefined : {accepted};
+    if (dispatchOriginal === undefined) throw unavailable();
     const valuesDispatch = bindNodeValuesDispatch(reserve, claim, {
-      accepted, requested, facts: journal.facts, referenceWire, ref, current, selectPublicationBinding, fundBody, fundSubmission,
+      ...dispatchOriginal, plan, requested, facts: journal.facts, referenceWire, ref, current, selectPublicationBinding, fundBody, fundSubmission,
       fundDecode: fundRun, fundEncode,
       authorizeRunStart: selected => authorizeStart(submission, selected),
       ...(publication === undefined ? {} : {observePublication: publication.observe}),
@@ -245,7 +261,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
             runTerminalContent: bound.terminal === true ? publication.runTerminalContent : undefined})});
     return Object.freeze({ref, durability: 'durable' as const, revision: 0});
   }
-  function withInstalledPolicy<Value extends SynchronousRuntimeData>(submission: Submission, prepared: NodeValuesSubmissionOriginal,
+  function withInstalledPolicy<Value extends SynchronousRuntimeData>(submission: Submission, prepared: NodeValuesSourceSubmissionOriginal,
       use: (policy: InstalledPolicy) => Value): Value {
     if (prepared.request !== submission || prepared.journal !== journal || prepared.namespaceId !== namespaceId ||
         prepared.current() !== true) throw unavailable();
@@ -269,6 +285,14 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     return 'prepareSources' in bound && bound.prepareSources !== undefined
       ? bound.prepareSources().then(sources => admitAndStart(submission, prepared, bound, policy, sources), observeFailure)
       : admitAndStart(submission, prepared, bound, policy);
+  }
+
+  async function resumeSource(prepared: NodeValuesSourceSubmissionOriginal, ref: Reference, saved: object, definitionWire: string) {
+    const {request} = prepared;
+    const {bound, policy} = withInstalledPolicy(request, prepared, policy =>
+      ({bound: prepare(request, policy, prepared, definitionWire), policy}));
+    if (!('capturedTask' in bound)) throw unavailable();
+    await admitAndStart(request, prepared, bound, policy, await bound.prepareSources(), {saved, ref});
   }
 
   function bindEffectCheckpoint(prepared: NodeValuesSubmissionOriginal, claim: PhysicalEffect[1],
@@ -306,6 +330,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
   }
 
   return Object.freeze(Object.assign(submit, {
+    resumeSource,
     effect(submission: Submission, prepared: NodeValuesSubmissionOriginal,
         prepare: (policy: InstalledPolicy) => EffectStart) {
       const {effect, committed} = withInstalledPolicy(submission, prepared, policy => {

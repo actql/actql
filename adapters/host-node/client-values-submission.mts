@@ -55,7 +55,7 @@ type Runtime = NameRuntime & Readonly<{
     code: string, classification: string, fund: FundEncode): unknown;
   clientPrepareNodeValuesReadyWrite(observed: RuntimeObject, expected: RuntimeObject,
     intentCid: string, definitionCid: string, admittedLow: number, admittedHigh: number,
-    fund: FundEncode, requestObservedAt: string): unknown;
+    fund: FundEncode, requestObservedAt: string, read: ReadBody): unknown;
   clientVisitNodeValuesReadyWriteStorage(plan: RuntimeObject, ...callbacks: Parameters<VisitStorage>): boolean;
   clientNodeValuesReadySuccessor(plan: RuntimeObject): unknown;
   clientNodeValuesReadyMatchesReference(plan: RuntimeObject, reference: string): boolean;
@@ -629,7 +629,8 @@ export function installNodeValuesSubmission(moon: unknown, journal: Journal) {
           if (observed === undefined) throw issue('ClientSubmittedIntentCustodyLost');
           const plan = optional(committedData(runtime.clientPrepareNodeValuesReadyWrite(observed,
             input.expectedPreparing, input.intentCid, input.definitionCid,
-            ...encodeJournalWord64(input.admissionRevision, 'i64'), input.fundEncode, input.requestObservedAt ?? '')));
+            ...encodeJournalWord64(input.admissionRevision, 'i64'), input.fundEncode, input.requestObservedAt ?? '',
+            submissionPhysicalRead(rows, input.fundBody))));
           if (plan === undefined) return original(runtimeField(runtime.clientNodeValuesSubmissionOriginals(observed), 0));
           stageSdkDeliveryStoragePlan(rows, (guard, mutate) =>
             runtime.clientVisitNodeValuesReadyWriteStorage(plan, guard, mutate));

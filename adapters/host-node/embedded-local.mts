@@ -974,7 +974,7 @@ import {installNodeModelContinuation} from './installed-model-continuation.mjs';
 import {installedModelCheckpointDeferral, openInstalledModelAuthorization} from './client-checkpoint-model-authorization.mjs';
 import {bindNodeModelCapturedInput, bindNodeModelContinuationCalls, bindNodeModelResumeAuthorization, bindNodeModelRunEvidence,
   nodeResumedModelJournalOriginal, readNodeModelCapturedInput, readNodeModelScopes, type NodeModelJournalOriginal} from './model-entry-journal.mjs';
-import {installNodeValuesPublicationBinding} from './client-values-first-write.mjs';
+import {inspectNodeSourcePhysicalStart, installNodeValuesPublicationBinding} from './client-values-first-write.mjs';
 import {bindNodeModelWaitingCheckpoint} from './model-checkpoint-waiting-journal.mjs';
 import {MAX_MODEL_INPUT_BYTES} from './installed-model-input-custody.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
@@ -4963,7 +4963,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       now, observePublication() {
         throw clientOperationError('ClientNodeValuesPublicationOriginalUnavailable');
       },
-      prepare(submission, installedValuesPolicy, original) {
+      prepare(submission, installedValuesPolicy, original, retainedDefinitionWire) {
         if (typeof submission.preparedProgram !== 'object' || submission.preparedProgram === null ||
             !(configuredSourceOnly ? hostConnection(submission) : currentSubmission(submission))) {
           throw clientOperationError('ClientNodeValuesSubmissionOriginalUnavailable');
@@ -5053,14 +5053,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const prepareSourceRun = captureInstalledManagedRunRoute({sourceProfile, preparation, moon,
             prepareInvocation: (preparedProgram, requestIdentity, compilationOriginal, retainedInvocation) => {
               const invocation = prepareTimedClientInvocation({control, preparedProgram, requestIdentity, compilationOriginal,
-                kind: 'tasks', ...scope, now, retainedInvocation});
+                kind: 'tasks', ...scope, now, retainedInvocation, retainedDefinitionWire});
               retained = invocation.retained as NonNullable<typeof retained>;
               return invocation;
             }});
           const managedRun = prepareSourceRun({preparedProgram: prepared, requestIdentity: requested,
             acquisitionCount, serializationCount: 0, captureJournal(compilationOriginal, issue) {
               const plan = acquiredTaskRunAdmission({control, preparedProgram: prepared,
-                requestIdentity: requested, ...scope, now, compilationOriginal, invocationOriginal: retained});
+                requestIdentity: requested, ...scope, now, compilationOriginal, invocationOriginal: retained, retainedDefinitionWire});
               const material = control.withNodeCapturedTaskJournalOriginals(plan.compiled, plan.runDefinition, (compiled, definition) => {
                 const selected = checked(issue(compiled, definition,
                   (_purpose, bytes, nodes, depth) => original.fundEncode(bytes, nodes, depth)));
@@ -5139,14 +5139,16 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         const original = requireSubmissionWork(submission);
         original.operation = dispatch.track(ref, options);
       },
-      completePublication(submission, accepted, funds) {
+      completePublication(submission, accepted, funds, retainedPublication) {
         let publisher: Readonly<{confirmCommittedOriginal(ref: WireRunRef): string | undefined}> | undefined;
         const requireCurrent = () => {
           if (funds.current() !== true) throw clientOperationError('ClientNodeValuesPublicationOriginalUnavailable');
           return undefined;
         };
+        const acceptedPublication = retainedPublication ?? (accepted === undefined ? undefined : publication.accepted(accepted));
+        if (acceptedPublication === undefined) throw clientOperationError('ClientNodeValuesPublicationOriginalUnavailable');
         const publisherOptions = {
-          accepted: publication.accepted(accepted), control, now,
+          accepted: acceptedPublication, control, now,
           principal: local.principal, connection: local.connection, account: currentAccount,
           current: funds.current,
           authorize: (facts: Readonly<{namespaceId: string; authorityScopeCid: string}>) =>
@@ -5172,7 +5174,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             resultSource: host => ({host}),
           }),
           completeModelPublication: completePlanned,
-          runTerminalContent: ({preparedProgram, plan, acquiredContent, ...dispatch}) => installedContent()({
+          runTerminalContent: accepted === undefined ? undefined : ({preparedProgram, plan, acquiredContent, ...dispatch}) => installedContent()({
             ...dispatch, preparedProgram: preparedProgram as Parameters<ReturnType<typeof installNodeContentRun>>[0]['preparedProgram'],
             plan: plan as ContentPlan,
             acquiredContent: acquiredContent as Parameters<ReturnType<typeof installNodeContentRun>>[0]['acquiredContent'],
@@ -5206,6 +5208,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       return runtimeField(access, 0) === true ? scope : undefined;
     }
     const {check, checkSource} = checkForConnection(hostConnection, local.authorization);
+    const sourceResumeFlights = new Map<string, Promise<void>>();
     const submission = installNodeClientSubmission({moon, authorizedScope: submissionScope,
       authorizeRetainedRun: input => {
         const facts = Object.freeze({principalId: input.principalId, indexKey: input.ref});
@@ -5215,6 +5218,32 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       ...(configuredSourceOnly ? {
         checkSubmissionInput: check as NonNullable<SubmissionPort['checkSubmissionInput']>,
         observeOriginalPreparationFailure: observeOriginalPreparationFailure(hostConnection, checkSource),
+        async resumeRetainedSource(request, ref, prepare) {
+          if (dispatch.live(ref)) return;
+          const active = sourceResumeFlights.get(ref.runDefinitionCid);
+          if (active !== undefined) return active;
+          const {fund} = requireSubmissionWork(request);
+          const replayCurrent = () => {
+            current();
+            local.publisher.authorityInScope();
+            return hostConnection(request);
+          };
+          const selected = local.journal.scopedFacts.read(rows => local.journal.withPublisherInstallation(moon, (_, policy) => {
+            if (policy === undefined) throw clientOperationError('ClientSubmissionUnresolvable');
+            const {original: saved} = readSaved(ref, rows, replayCurrent, fund, policy);
+            const runtime = moon as typeof moon & Readonly<{clientLocalSavedSourceResumeDefinition(saved: object): string | undefined}>;
+            const definitionWire = runtime.clientLocalSavedSourceResumeDefinition(saved);
+            return definitionWire === undefined ? undefined : {saved, definitionWire};
+          }));
+          if (selected === undefined) return;
+          const flight = Promise.resolve().then(async () => {
+            const prepared = await prepare();
+            if (!dispatch.live(ref)) await submit.resumeSource(prepared, ref, selected.saved, selected.definitionWire);
+          });
+          sourceResumeFlights.set(ref.runDefinitionCid, flight);
+          try { await flight; }
+          finally { sourceResumeFlights.delete(ref.runDefinitionCid); }
+        },
       } : {}),
       ...(checkpointRoute !== 'combined-model' ? {} : {async verifyRetainedModelReplay(request, ref, prepare) {
         const {fund} = requireSubmissionWork(request);
@@ -5613,6 +5642,34 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       finally {workspace.close(request, failure);}
     }
     const readSaved = bindJournalSavedRunRead(moon);
+    async function inspectAcquisition(input: HostConnectionInput & Readonly<{requestId: string}>): Promise<AcquisitionInspection> {
+      if (sourceProfile === undefined || !hostConnection(input)) throw clientOperationError('AcquisitionInspectionDenied');
+      const request = input as HostRequest<'lookup-request'>;
+      return withSubmissionWork(request, async owned => {
+        const found = await submission.lookupRequest(owned);
+        if (found.kind === 'not_found' || found.kind === 'held') return {state: 'not_started'};
+        if (found.kind !== 'found') throw clientOperationError('AcquisitionInspectionDenied');
+        const {ref} = found;
+        const {fund} = requireSubmissionWork(owned);
+        const checkCurrent = () => {
+          current();
+          local.publisher.authorityInScope();
+          return hostConnection({...owned, ref});
+        };
+        const started = local.journal.scopedFacts.read(rows => local.journal.withPublisherInstallation(moon, (_, policy) => {
+          if (policy === undefined) throw clientOperationError('AcquisitionInspectionDenied');
+          const {original: saved} = readSaved(ref, rows, checkCurrent, fund, policy);
+          return inspectNodeSourcePhysicalStart(moon, saved, rows, words => fund.body(journalNonnegativeI64(words)),
+            fund.nested, checkCurrent);
+        }));
+        if (!started) return {state: 'not_started'};
+        const state = await observeRun({...owned, ref});
+        const availability = Object.values(state.result_availability);
+        return state.status === 'succeeded' && availability.length !== 0 && availability.every(result => result.state === 'available')
+          ? {state: 'completed_retained', ref, resultNames: Object.keys(state.result_availability)}
+          : {state: 'started_unknown', ref};
+      });
+    }
     const readExplanation = bindJournalSavedRunExplanation(moon);
     type ExplanationRequest = Parameters<typeof workspace.beginExplanation>[0];
     function valuesExplanation<Context extends boolean>(context: Context) {
@@ -6808,14 +6865,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     };
     recoverApprovedContinuations(true);
     recoverDirectModels();
-    return {hostOperations, lifespan, answerScopedCheckpoint,
+    return {hostOperations, lifespan, answerScopedCheckpoint, inspectAcquisition,
       ingress: {...localConnectionPorts, ...hostOperations, ...bindInstalledResultObservation(preparation, observation)}};
     }
     if (!deferPublication) {
-      const {hostOperations, lifespan, answerScopedCheckpoint, ingress} = await initializeCanonicalPublication();
+      const {hostOperations, lifespan, answerScopedCheckpoint, inspectAcquisition, ingress} = await initializeCanonicalPublication();
       if (mode === 'remote') return Object.assign(host, lifespan, {
         hostOperations,
-        async inspectAcquisition() { throw new Error('AcquisitionInspectionDenied'); },
+        inspectAcquisition,
       });
       const port = bindInstalledLocalPort(requestPreparation, [ingress], {answerCheckpoint: answerScopedCheckpoint, withOperation});
       return Object.assign(host, lifespan, {port});

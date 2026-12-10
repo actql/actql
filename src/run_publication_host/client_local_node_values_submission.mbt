@@ -15,6 +15,7 @@ struct ClientLocalNodeValuesReadyWrite {
   ready : ClientJournalPhysicalMutation
   next_authority : Bytes?
   lookup_deadline : ClientJournalPhysicalMutation?
+  retained_lookup_deadline : ClientJournalPhysicalRow?
 }
 
 ///|
@@ -81,6 +82,7 @@ pub fn[E] read_client_local_node_values_submission(
     inspection: None,
     state_original: None,
     task_materials: None,
+    source_physically_unstarted: false,
   }
   if record.preparation_problem is Some(_) {
     return confirm_client_saved_initial_problem_attempt(
@@ -257,6 +259,10 @@ pub fn prepare_client_local_node_values_ready_write(
     ClientJournalEncodingIssue,
   ],
   request_observed_at~ : String? = None,
+  read_deadline~ : ((String, String, Int64) -> Result[
+    ClientJournalPhysicalRow?,
+    Unit,
+  ])? = None,
 ) -> Result[ClientLocalNodeValuesReadyWrite?, ClientLocalNodeValuesReadyIssue] {
   let current = observed.snapshot
   let record = current.record
@@ -309,9 +315,34 @@ pub fn prepare_client_local_node_values_ready_write(
     Ok(_) => return Err(Encoding(CapacityExceeded))
     Err(issue) => return Err(Encoding(issue))
   }
-  let lookup_deadline = match request_observed_at {
-    None => None
-    Some(observed_at) =>
+  // Source Runs bind the lookup deadline at the first Write, before acquisition.
+  let retained_lookup_deadline = if read_deadline is Some(read) &&
+    client_request_input_cid(inspection.request) !=
+    source_free_caller_input_intent_cid() {
+    let key = client_request_scope_cid(inspection.request)
+    match
+      read(
+        CLIENT_REQUEST_LOOKUP_DEADLINE_NAMESPACE,
+        key,
+        CLIENT_REQUEST_LOOKUP_DEADLINE_BODY_BYTES.to_int64(),
+      ) {
+      Ok(None) => None
+      Ok(Some(row)) if row.key == key &&
+        row.revision == 0L &&
+        row.body.length() == CLIENT_REQUEST_LOOKUP_DEADLINE_BODY_BYTES &&
+        client_request_lookup_deadline_expiry(
+          record.reference,
+          definition_cid,
+          row,
+        )
+        is Some(_) => Some(row)
+      _ => return Err(ChangedOriginal)
+    }
+  } else {
+    None
+  }
+  let lookup_deadline = match (retained_lookup_deadline, request_observed_at) {
+    (None, Some(observed_at)) =>
       match
         prepare_client_request_lookup_deadline(
           record.reference,
@@ -323,6 +354,7 @@ pub fn prepare_client_local_node_values_ready_write(
         Ok(value) => Some(value)
         Err(issue) => return Err(Encoding(issue))
       }
+    _ => None
   }
   let successor = {
     ..current,
@@ -340,6 +372,7 @@ pub fn prepare_client_local_node_values_ready_write(
       ready,
       next_authority,
       lookup_deadline,
+      retained_lookup_deadline,
     }),
   )
 }
@@ -353,7 +386,7 @@ pub fn client_local_node_values_ready_write_guards(
   let (target, _) = client_local_node_values_preparing_point(
     current.record.reference,
   )
-  [
+  let guards : Array[ClientJournalPhysicalExactRow] = [
     { namespace_name: authority.namespace_name, row: value.original.authority, },
     { namespace_name: target.namespace_name, row: current.submission, },
     { namespace_name: "client_runs", row: current.run.unwrap(), },
@@ -362,6 +395,13 @@ pub fn client_local_node_values_ready_write_guards(
       row: value.original.locator.unwrap(),
     },
   ]
+  if value.retained_lookup_deadline is Some(row) {
+    guards.push({
+      namespace_name: CLIENT_REQUEST_LOOKUP_DEADLINE_NAMESPACE,
+      row,
+    })
+  }
+  guards
 }
 
 ///|
@@ -446,8 +486,9 @@ pub fn[E] prepare_client_local_node_effect_first_write(
     definition: candidate.definition,
     publication,
     account: installed_policy.account,
-    run: candidate.run,
+    run: { key: candidate.run.key, revision: 0L, body: candidate.run.body, },
     locator,
+    source_original: None,
     submission: {
       key: candidate.ready.target.key,
       revision: candidate.ready.successor_revision(),
@@ -541,16 +582,21 @@ pub fn confirm_client_local_node_values_ready_write(
       value.next_authority,
       observed.authority,
     ) {
-    if value.lookup_deadline is Some(expected) {
+    let deadline = match value.lookup_deadline {
+      Some(expected) =>
+        Some({ key: expected.target.key, revision: 0L, body: expected.body, })
+      None => value.retained_lookup_deadline
+    }
+    if deadline is Some(expected) {
       guard read_deadline is Some(read) &&
         read(
-          expected.target.namespace_name,
-          expected.target.key,
+          CLIENT_REQUEST_LOOKUP_DEADLINE_NAMESPACE,
+          expected.key,
           expected.body.length().to_int64(),
         )
         is Some(row) &&
-        row.key == expected.target.key &&
-        row.revision == 0L &&
+        row.key == expected.key &&
+        row.revision == expected.revision &&
         row.body == expected.body else {
         return None
       }
