@@ -108,6 +108,12 @@ pub fn client_restore_journal_saved_run_state(
 }
 
 ///|
+pub(all) struct ClientNodeUnpublishedStopFacts {
+  failure_observed : Bool
+  unresolved_model_calls : Bool
+}
+
+///|
 /// The original Publisher confirmed absence in this observation. The Run's
 /// cancellation head and the actual execution owner determine unpublished
 /// outcomes through the existing portable state issuer.
@@ -117,7 +123,7 @@ pub fn client_observe_node_unpublished_run_state(
   at : String,
   live : Bool,
   claim : ClientNodeValuesPhysicalClaim?,
-  failed : Bool,
+  stop : ClientNodeUnpublishedStopFacts?,
   failure_message : String?,
 ) -> Result[String, Int32] {
   let (_, record) = saved.run()
@@ -125,13 +131,18 @@ pub fn client_observe_node_unpublished_run_state(
     return Err(2)
   }
   let settled = claim is Some(_)
+  guard settled == (stop is Some(_)) else { return Err(2) }
   let cancelled = record.cancellation_requested()
-  let outcome = if settled && cancelled {
-    Some(@publication.RunOutcomeStatus::Cancelled)
-  } else if settled && failed {
-    Some(@publication.RunOutcomeStatus::Failed)
-  } else {
-    None
+  let unresolved = stop
+    .map(facts => facts.unresolved_model_calls)
+    .unwrap_or(false)
+  // Stopping the local worker cannot resolve an entered Model response.
+  let outcome = match stop {
+    Some(_) if unresolved => None
+    Some(_) if cancelled => Some(@publication.RunOutcomeStatus::Cancelled)
+    Some(facts) if facts.failure_observed =>
+      Some(@publication.RunOutcomeStatus::Failed)
+    _ => None
   }
   @publication.issue_effect_free_unpublished_run_state_wire(
     run_id,
@@ -146,7 +157,8 @@ pub fn client_observe_node_unpublished_run_state(
     64,
     cancelled_before_start=cancelled && !record.physical_start_claimed,
     observed_terminal_outcome=outcome,
-    execution_unknown=record.physical_start_claimed && !live && outcome is None,
+    execution_unknown=record.physical_start_claimed &&
+      (unresolved || (!live && outcome is None)),
     failure_message~,
   ).map_err(_ => 2)
 }

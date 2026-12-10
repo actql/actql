@@ -2671,15 +2671,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const configuredAccount = authorization?.accountConfig !== undefined || authorization?.accountConfiguration !== undefined
     ? authorization : undefined;
   const modelSdkInstallation = llm === undefined ? undefined : preparation.modelSdkInstallation();
-  // Project Model registries select the Node resource layout, including direct
-  // HTTP providers with no registered SDK. Its durable cut moves in stage 1b-2.
-  const requiresRegisteredModelResourceCut = modelSdkInstallation?.verifiedSdkInstallations !== undefined ||
-    llm !== undefined && project !== undefined &&
-      installedProjectOriginalsForRuntime(project, projectRuntime).modelRegistry !== undefined;
+  const checkpointModel = modelInstallation ?? modelSdkInstallation?.verifiedSdkInstallations ??
+    (llm !== undefined && project !== undefined &&
+      installedProjectOriginalsForRuntime(project, projectRuntime).modelRegistry !== undefined ? project : undefined);
   const checkpointRoute = configuredAccount === undefined ? undefined :
-    selectInstalledCheckpointRoute(configuredAccount, modelInstallation);
+    selectInstalledCheckpointRoute(configuredAccount, checkpointModel);
   const eligibleForCanonicalResult = mockSourceInstallation ||
-    !requiresRegisteredModelResourceCut && (mode === 'local' || configuredAccount !== undefined && observationConnection === undefined) &&
+    (mode === 'local' || configuredAccount !== undefined && observationConnection === undefined) &&
       originalSourcePreparation === undefined && selectedSourcePaths.length === 0 && selectedEffectPaths.length === 0 &&
       effectInstallation === undefined && (authorization === undefined || configuredAccount !== undefined &&
         checkpointRoute !== 'legacy');
@@ -2920,6 +2918,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   let checkpoints: CheckpointServices | undefined;
   let modelController: ConfiguredModelContinuation | undefined;
   const missingModelExecutionRefusals = new WeakSet();
+  const unavailableRestoredModelProviders = new WeakSet<object>();
   let prepareSubmit: InstalledSubmitPreparation;
   let environmentWire: string, effectiveHostCapacityPolicyCid: string | undefined;
   let environmentBody, environmentEvidenceCid, composedEnvironment, finalEnvironmentOriginal;
@@ -3903,12 +3902,19 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           mockModels.originalsForRuntime(moon);
         }
       } catch (cause) {
-        diagnostic('infer_preparation_rejected', {boundary: 'model_provider',
-          code: (cause as ModelFault).code, cause: (cause as ModelFault).cause ?? cause,
-          typedCause: (cause as ModelFault).code === 'MoonBitHostFailure' ?
-            moon.clientProgramModelProviderAdmissionIssueKind((cause as ModelFault).cause) :
-            undefined});
-        throw clientOperationError('ClientProgramUnsupported', cause);
+        const code = (cause as ModelFault).code;
+        const typedCause = code === 'MoonBitHostFailure' ?
+          moon.clientProgramModelProviderAdmissionIssueKind((cause as ModelFault).cause) : undefined;
+        diagnostic('infer_preparation_rejected', {boundary: 'model_provider', code,
+          cause: (cause as ModelFault).cause ?? cause, typedCause});
+        const error = clientOperationError('ClientProgramUnsupported', cause);
+        // On resume the Prompt is the immutable admitted original. A missing
+        // Provider or removal of its Prompt route leaves no current selection.
+        if (restoredInfer !== undefined &&
+            (code === 'InstalledInferModelProviderUnavailable' || typedCause === 'unsupported_prompt')) {
+          unavailableRestoredModelProviders.add(error);
+        }
+        throw error;
       }
       if (mockModels !== undefined) {
         // Original Mock is a separate no-I/O purpose. Select only its checked
@@ -4606,6 +4612,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     if (mockAccount !== undefined) await mockAccount.adoptStore(local.publisher.view);
     const privateEvidenceKey = installedResultEvidenceKey({effectInstallation, mockAccount});
     const withModelEvidenceKey = local.publisher.bindModelEvidenceKey(privateEvidenceKey);
+    const withModelResourceCutEvidence = local.publisher.bindModelResourceCutEvidenceKey(privateEvidenceKey);
     const {withCheckpointEvidenceKey} = local.publisher;
     const modelRawSelected = persistModelOriginals !== undefined ||
       [...modelProviders.values()].some(provider => provider.rawCaptureSelection !== undefined);
@@ -4782,6 +4789,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         : bindInstalledLogicalObservationAuthorization(hostConnection, readAuthorization.runImmediate),
       sourceProfile: sourceProfile as DispatchInstallation['sourceProfile'],
       preparationCustody: localPreparationCustody, retainedRelationOutput,
+      assertInstalledModelPreflight: prepared => assertInstalledModelPreflight(inferSelections.get(prepared as object)),
       runInfer: runValuesInfer,
       prepareOrdinaryAcquiredContentLedger: input => installedContent().prepareOrdinaryAcquiredLedger(
         input as Parameters<ReturnType<typeof installNodeContentRun>['prepareOrdinaryAcquiredLedger']>[0]),
@@ -4825,10 +4833,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const prepared = prepareSubmit.restoreInferOriginal(materials, definition, original.request, evidence, submission);
       const requested = retainRestoredSourceFreeRequest(prepared, submission.requestId, original.request);
       preparation.bindSourceRequest(submission, prepared);
-      selectModelReplayProgram(prepared);
+      try {selectModelReplayProgram(prepared);}
+      catch (cause) {
+        if (unavailableRestoredModelProviders.has(cause as object)) return {kind: 'provider_unavailable'} as const;
+        throw cause;
+      }
       const restored = prepareSubmit.originalInferRun(prepared) as RestoredInferOriginal;
       const plan = restoreInferTaskRunAdmission({control, preparedProgram: prepared, restored, requestIdentity: requested});
-      return {prepared, plan};
+      return {kind: 'ready', prepared, plan} as const;
     }
     type EffectResumeOriginal = Readonly<{
       request: unknown; definition: unknown; intent: RetainEffectInputArgs[1];
@@ -4931,7 +4943,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           maxScopeBytes: BigInt(MAX_MODEL_INPUT_BYTES),
         }, preparedCallSet, publication, modelScope.identity, withModelEvidenceKey,
         fundEvidence,
-        bytes => prepared.fundEncode(bytes, 48, 4));
+        bytes => prepared.fundEncode(bytes, 48, 4), undefined, undefined, withModelResourceCutEvidence, publicationEvidence);
         if (checkpointSigning === undefined) return ports;
         return control.withCheckpointReview(review, admitted => ({...ports,
           modelWaitingCheckpoint: bindNodeModelWaitingCheckpoint(moon, local.journal,
@@ -4989,7 +5001,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             if (selection.egressFailure !== undefined) {
               throw clientOperationError('ClientProgramUnsupported', selection.egressFailure);
             }
-            assertInstalledModelPreflight(selection);
             const input = {preparedProgram: prepared, requestId: submission.requestId};
             // The pending admission still owns this prepared Program. The
             // running Model reserves these immutable bounds on its Run Ledger.
@@ -5079,6 +5090,19 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       stopFacts(_ref, failureObserved) {
         return {cancellationRequested: false, modelFenceRequired: false, modelFenced: false,
           unresolvedModelCalls: false, unresolvedEffects: false, reconciliationRequired: false, failureObserved};
+      },
+      failModelPreDispatch(submission, {ref, dispatch: reserved}, current, policy) {
+        const {principalId, connection} = requireSubmissionWork(submission).request;
+        const work = Object.freeze({principalId, connection, ref});
+        workspace.begin(work);
+        let failure: unknown;
+        try {
+          const {body, run, submission: fundSubmission, construction, nested} = bindNodeJournalReadFunding(workspace, work);
+          checked(moon.clientRecordNodeModelPreDispatchRefusal(local.journal.scopedFacts, reserved,
+            ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, policy.original, now(), current,
+            body, fundSubmission, run, construction, nested));
+        } catch (cause) {failure = cause; throw cause;}
+        finally {workspace.close(work, failure);}
       },
       async settle(submission, stopped) {
         const original = requireSubmissionWork(submission);
@@ -5175,7 +5199,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       ...(checkpointRoute !== 'combined-model' ? {} : {async verifyRetainedModelReplay(request, ref, prepare) {
         const {fund} = requireSubmissionWork(request);
         const runtime = moon as typeof moon & Readonly<{
-          clientReadNodeModelReplayOriginal(rows: unknown, saved: object, storage: object): unknown;
+          clientReadNodeModelReplayOriginal(rows: unknown, saved: object, storage: object, unavailable: () => never): unknown;
           clientCheckNodeModelReplayProviders(original: object, selected: readonly ModelProviderSelectionRow[],
             changed: () => never, unavailable: () => never): void;
         }>;
@@ -5189,7 +5213,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             if (policy === undefined) throw clientOperationError('ClientSubmissionUnresolvable');
             const {original: saved} = readSaved(ref, rows, replayCurrent, fund, policy);
             const value = checked(runtime.clientReadNodeModelReplayOriginal(rows, saved,
-              {...evidence, fund: fund.construction}));
+              {...evidence, fund: fund.construction},
+              () => rejectModelPlanReplay(ref, 'model_provider_selection_unavailable')));
             return runtimeUnboxedReferenceOption(value) as object | undefined;
           })));
         if (original === undefined) return;
@@ -5521,8 +5546,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               if (retainedState !== undefined) {
                 return Object.freeze({issue: retainedState.kind, withCurrent: observation.withCurrent});
               }
+              const stop = settled === undefined ? undefined : {
+                failure_observed: settled.causes.failureObserved,
+                unresolved_model_calls: settled.causes.unresolvedModelCalls,
+              };
               const wire = checked(moon.clientObserveNodeUnpublishedRunState(savedOriginal, at,
-                dispatch.live(ref), stopped, settled?.causes.failureObserved === true,
+                dispatch.live(ref), stopped, stop,
                 stopped === undefined ? undefined : dispatch.failureMessage(ref)));
               if (typeof wire !== 'string') throw clientOperationError('RunStateObservationUnavailable');
               return Object.freeze({wire, withCurrent: observation.withCurrent});
@@ -5999,7 +6028,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             Readonly<{checkpoint_wire: string; review_wire: string; inventory_wire: string}>;
           clientClaimNodeModelResume(journal: typeof local.journal.scopedFacts, target: ModelResumeTarget,
             approved: Approved, binding: object, claimant: string, leaseMs: bigint, now: () => string,
-            providers: readonly ModelProviderSelectionRow[], providerInvalidated: () => void, access: object): unknown;
+            providers: readonly ModelProviderSelectionRow[], providerInvalidated: () => void,
+            providerUnavailable: () => void, access: object): unknown;
           clientNodeModelResumeLease(claimed: unknown): ResumeLease | undefined;
           clientRenewNodeModelResume(journal: typeof local.journal.scopedFacts, target: ModelResumeTarget,
             lease: ResumeLease, clock: () => bigint, leaseMs: bigint, access: object): unknown;
@@ -6054,14 +6084,18 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             const submission = JSON.parse(canonicalValueJson(material.input.snapshot!.submission));
             retain(preparation.retainModelRecoveryInput(moon, submission,
               approved.request as ModelRecoveryInputArgs[1], definition, assertCurrent, () => false));
-            const {prepared, plan} = restoreModelPlan(submission, metadata, definition);
-            // Restoring the immutable Program has no send authority and
-            // finishes before the original claimant starts its lease.
+            const restored = restoreModelPlan(submission, metadata, definition);
+            // Restoring the immutable Program has no send authority. The
+            // same claim revalidates the approved original even if its
+            // installed Provider is unavailable.
+            const providers = restored.kind === 'ready' ? modelProviderSelections(restored.prepared) : [];
             const claim = checked(runtime.clientClaimNodeModelResume(local.journal.scopedFacts, target,
-              approved, resumeBinding, effectClaimant, BigInt(leaseMs), now, modelProviderSelections(prepared),
-              () => diagnostic('model_resume_failed', {ref, code: 'ClientModelProviderSelectionChanged'}), access));
+              approved, resumeBinding, effectClaimant, BigInt(leaseMs), now, providers,
+              () => diagnostic('model_resume_failed', {ref, code: 'ClientModelProviderSelectionChanged'}),
+              () => diagnostic('model_resume_failed', {ref, code: 'ClientModelProviderSelectionUnavailable'}), access));
             const heldLease = runtime.clientNodeModelResumeLease(claim);
-            if (heldLease === undefined) return;
+            if (heldLease === undefined || restored.kind !== 'ready') return;
+            const {prepared, plan} = restored;
             lease = heldLease;
             renewal = setInterval(() => {
               if (originalCutHeld) return;
@@ -6105,7 +6139,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                   maxScopeBytes: BigInt(MAX_MODEL_INPUT_BYTES),
                 }, preparedCallSet, original.publication, selectedScope.identity, withModelEvidenceKey,
                 construction, bytes => nested(bytes, 48, 4),
-                selectedScope.identity === fixed.scopeCid ? {lease: heldLease, clock, journal: resume.journal} : undefined);
+                selectedScope.identity === fixed.scopeCid ? {lease: heldLease, clock, journal: resume.journal} : undefined,
+                undefined, withModelResourceCutEvidence, publicationEvidence);
                 const captured = bindNodeModelCapturedInput(moon, local.journal, original, preparedCallSet,
                   {current: currentRun, fundBody: body, fundRun: run}, withCheckpointEvidenceKey, construction, use => {
                     if (!coversCapturedInputWorkspace(0n)) throw clientOperationError('InvalidModelInputCustody');
@@ -6301,7 +6336,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 construction, bytes => nested(bytes, 48, 4), undefined, proof => {
                   stopped = proof;
                   throw stoppedFailure;
-                });
+                }, withModelResourceCutEvidence, publicationEvidence);
                 const input = bindNodeModelCapturedInput(moon, local.journal, journalOriginal, preparedCallSet,
                   {current: checkCurrent, fundBody: body, fundRun: run}, withCheckpointEvidenceKey, construction, use => {
                     if (!coversCapturedInputWorkspace(0n)) throw clientOperationError('InvalidModelInputCustody');

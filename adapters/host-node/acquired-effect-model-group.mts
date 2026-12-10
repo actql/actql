@@ -49,7 +49,7 @@ type Continuation = Omit<ProjectionContinuation, 'entry'> & Readonly<{
   observe: Parameters<Capture['configureModelJournal']>[0]['observe'];
   entry(slot: number): Entry | undefined;
   authorize(): Promise<Readonly<{status: string; checkpoint?: unknown}>>;
-}> & Pick<Parameters<Capture['configureModelJournal']>[0], 'runEvidence' | 'persistOriginalSettlement'>;
+}> & Pick<Parameters<Capture['configureModelJournal']>[0], 'runEvidence' | 'persistOriginalSettlement' | 'retainStoppedModelEvidence'>;
 type ModelController = Readonly<{
   discover(runId: string, journal?: ConfiguredOpen['selectModelJournal']): readonly SavedRecord[];
   prime(record: SavedRecord): Promise<SavedToken>;

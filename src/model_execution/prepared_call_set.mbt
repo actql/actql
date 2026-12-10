@@ -310,6 +310,7 @@ fn check_prepared_model_dispatch(
 pub fn model_call_entry_current(
   entry : ModelCallEntry,
   prepared : ModelPreparedCallSet,
+  observed_at~ : Ref[String]? = None,
 ) -> Bool {
   let state = prepared.owner.state
   physical_equal(entry.prepared, prepared) &&
@@ -322,7 +323,8 @@ pub fn model_call_entry_current(
   physical_equal(current, entry) &&
   state.dispatch_admission is Some(admission) &&
   physical_equal(admission, entry.admission) &&
-  @publication_host.check_client_infer_dispatch_current(admission) is Ok(_) &&
+  @publication_host.check_client_infer_dispatch_current(admission, observed_at~)
+  is Ok(_) &&
   (
     state.egress_admission is None ||
     @publication_host.check_client_infer_egress_current(

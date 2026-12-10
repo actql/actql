@@ -2,6 +2,29 @@
 extern "js" fn model_evidence_test_files() -> ClientNodeModelEvidenceFiles = "() => null"
 
 ///|
+test "original Model state opens the legacy envelope with the Checkpoint key" {
+  let cid = "sha256:4ba69735ca53765ed6a709edb56c6ea236b7193a3b29a6b390c346f0f4340e4e"
+  let wire = b"{\"version\":\"actql-private-publication-evidence/0.1\",\"nonce\":\"ERERERERERERERER\",\"tag\":\"xuK4L8XIeZAMMK8OAenveA==\",\"ciphertext\":\"Fpi+8AU=\"}"
+  let extent = @publication.OriginalModelState
+  let key = Bytes::make(32, b'\x1f')
+  let aad = @publication.original_model_state_evidence_aad(cid).unwrap()
+  assert_eq(open_node_private_evidence(wire, aad, key, extent), Some(b"state"))
+  assert_true(
+    @node_journal.attempt(() => {
+      open_node_private_evidence(wire, aad, Bytes::make(32, b'\x20'), extent)
+    })
+    is Err(_),
+  )
+  let other_aad = @publication.private_evidence_aad("model_raw_response", cid).unwrap()
+  assert_true(
+    @node_journal.attempt(() => {
+      open_node_private_evidence(wire, other_aad, key, extent)
+    })
+    is Err(_),
+  )
+}
+
+///|
 extern "js" fn model_evidence_capacity_test_rows() -> @node_journal.WriteRows =
   #|() => {
   #|  let usage = {bytes: 7n, objects: 1n, reservations: 1n};
@@ -73,6 +96,63 @@ test "Checkpoint evidence reservation includes existing Raw bytes and objects" {
 }
 
 ///|
+extern "js" fn model_state_test_directory() -> String =
+  #|() => process.getBuiltinModule('node:fs').mkdtempSync(process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:os').tmpdir(), 'actql-model-state-files-'))
+
+///|
+extern "js" fn remove_model_state_test_directory(path : String) -> Unit =
+  #|path => process.getBuiltinModule('node:fs').rmSync(path, {recursive: true, force: true})
+
+///|
+extern "js" fn unopened_model_state_test_journal() -> @node_journal.Journal =
+  #|() => ({read() { throw new Error('A fresh Model state directory has no pending original to read'); }})
+
+///|
+test "original Model state shares the bounded file staging and rollback" {
+  let parent = model_state_test_directory()
+  defer remove_model_state_test_directory(parent)
+  let files = client_bind_node_original_model_state_files(
+    unopened_model_state_test_journal(),
+    parent,
+    4096L,
+    21L,
+  ).unwrap()
+  let key = "sha256:" +
+    "a".repeat(64) +
+    ":sha256:" +
+    "b".repeat(64) +
+    ":sha256:" +
+    "c".repeat(64)
+  let name = files.layout.file_name(key).unwrap()
+  assert_eq(files.layout.file_key(name), Some(key))
+  assert_true(files.layout.file_name("sha256:" + "a".repeat(64)) is None)
+  let publication_layout : ModelEvidenceFileLayout = PublicationEvidenceFiles
+  assert_true(publication_layout.file_name(key) is None)
+  assert_eq(
+    files.layout.record_namespace(),
+    @publication_host.CLIENT_MODEL_RESOURCE_CUT_NAMESPACE,
+  )
+  assert_eq(
+    (files.capacity.bytes, files.capacity.objects),
+    (1_073_741_824L, 100_000L),
+  )
+  let write = files.begin()
+  let maximum = 4 * 1048576
+  assert_true(write.stage(key, Bytes::make(maximum + 1, b'\x00')) is Err(_))
+  assert_false(model_evidence_directory_exists(files.root))
+  let body = Bytes::make(maximum, b'\x83')
+  let body_ref = NodeModelEvidenceFileReference::decode(
+    write.stage(key, body).unwrap(),
+    maximum,
+  ).unwrap()
+  write.seal().unwrap()
+  assert_true(files.read(key, body_ref) is Ok(saved) && saved == body)
+  write.finish(DiscardUncommittedEvidenceFiles)
+  assert_true(files.read(key, body_ref) is Err(_))
+  assert_true(write.pending.is_empty())
+}
+
+///|
 extern "js" fn model_evidence_aggregate_test_rows(
   bytes : Int64,
   objects : Int64,
@@ -103,16 +183,17 @@ extern "js" fn model_evidence_aggregate_test_rows(
 ///|
 extern "js" fn model_evidence_capacity_test_files(
   capacity : ClientNodePublicationCapacity,
-) -> ClientNodeModelEvidenceFiles = "capacity => ({capacity})"
+  layout : ModelEvidenceFileLayout,
+) -> ClientNodeModelEvidenceFiles = "(capacity, layout) => ({capacity, layout})"
 
 ///|
 test "Model files retain both installed capacity boundaries in one reservation" {
   let maximum_bytes = 536870912L
   let maximum_objects = 10000L
-  let files = model_evidence_capacity_test_files({
-    bytes: maximum_bytes,
-    objects: maximum_objects,
-  })
+  let files = model_evidence_capacity_test_files(
+    { bytes: maximum_bytes, objects: maximum_objects, },
+    PublicationEvidenceFiles,
+  )
   for
     (bytes, objects, accepted) in [
       (1L, 1L, true),

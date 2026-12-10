@@ -172,6 +172,7 @@ type Entry = FailureFields & Parameters<typeof releaseDispatchPreparationHost>[0
   reserved?: boolean; physicalStarted?: boolean; physicalStartClaimAttempted?: boolean;
   physicalWorkMayHaveStarted?: boolean; computeStartAttempted?: boolean; stopObserved?: boolean;
   stopObservationPending?: boolean; failureObservationPending?: boolean; finishPending?: boolean;
+  recordPreDispatchFailure?: () => void;
   releasePending?: boolean; unresolvedCleanup?: boolean; borrowedSources?: boolean; publicationCommitted?: boolean;
   promise?: Promise<unknown>; publicationWait?: Promise<void>; finished?: () => unknown; retirePreparation?: () => void;
   observeStopped?: (outcome: Terminal) => unknown; terminalOutcome?: Terminal;
@@ -788,7 +789,8 @@ function selectedSampleAdoption(entry: Entry | undefined, visit: SampleProfile['
 type ValuesDispatchOptions = Pick<Options, 'moon' | 'control' | 'hostConnection' | 'beforeDispatch' |
   'observed' | 'observation' | 'registry' | 'values' | 'fragment' | 'ordered' | 'namespaceId' | 'authorityScopeCid' |
   'storeAuthorityCid' | 'now' | 'preparationCustody' | 'beforePublication' |
-  'retainedRelationOutput' | 'computeConfigurations' | 'sourceProfile' | 'faultInjection' | 'authorizeLogicalObservation'> &
+  'retainedRelationOutput' | 'computeConfigurations' | 'sourceProfile' | 'faultInjection' | 'authorizeLogicalObservation' |
+  'assertInstalledModelPreflight'> &
   Readonly<{store: object; runInfer?: RunInfer<object>; prepareOrdinaryAcquiredContentLedger?: PrepareLedger}>;
 
 export function installNodeClientDispatchOwner(options: Options) {
@@ -804,10 +806,10 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
   const {moon, control, store, hostConnection, beforeDispatch, observed, registry, values, fragment,
     ordered, namespaceId, authorityScopeCid, storeAuthorityCid, now, preparationCustody, beforePublication,
     computeConfigurations = {}, retainedRelationOutput = false, sourceProfile, faultInjection,
-    observation, authorizeLogicalObservation} = options;
+    observation, authorizeLogicalObservation, assertInstalledModelPreflight} = options;
   const {checkpoints, runInfer: runInstalledInfer, runContent,
     authorizeSampleCapture, prepareSampleStart, prepareDebugEntryResume,
-    assertInstalledModelPreflight, managedComputeRequired = installedJournal === undefined,
+    managedComputeRequired = installedJournal === undefined,
     runPublished = runPublishedCapturedStrategy} = installedJournal ?? {};
   const runInfer = runValuesInfer ?? runInstalledInfer;
   const prepareOrdinaryAcquiredContentLedger = 'prepareOrdinaryAcquiredContentLedger' in options
@@ -1108,7 +1110,20 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
       // connection must consume this exact plan and transfer physical custody
       // before advancing; this supervisor still owns the one Run-start claim.
       if (inferring) {
-        assertInstalledModelPreflight?.(preparedProgram);
+        try {
+          assertInstalledModelPreflight?.(preparedProgram);
+        } catch (cause) {
+          const record = valuesDispatch?.recordPreDispatchFailure;
+          if (record !== undefined) {
+            try {record();}
+            catch (failure) {
+              entry.cleanupFailure = failure;
+              entry.recordPreDispatchFailure = record;
+              entry.failureObservationPending = true;
+            }
+          }
+          throw cause;
+        }
         if (typeof runInfer !== 'function') throw new Error('InstalledInferDispatchUnavailable');
       }
       if ((serializing || generatingContent) && runTerminalContent === undefined && typeof runContent !== 'function') {
@@ -1947,6 +1962,17 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
           return;
         }
         if (result?.status === 'needs_reconciliation') {
+          if (entry.valuesStop !== undefined) {
+            if (entry.cleanupOwner === undefined || held!.selectModelJournal?.unresolved() !== true) {
+              throw new Error('InstalledInferUnknownNotRecorded');
+            }
+            retainDispatchPrimaryFailure(entry, result);
+            entry.stopObservationPending = true;
+            await step('infer_needs_reconciliation', {ref: accepted!.ref});
+            await settleCleanup(entry);
+            await finishRun(entry);
+            return;
+          }
           const runId = control.runDefinitionRunId(accepted!.runDefinition!);
           if (entry.cleanupOwner === undefined ||
               checkpoints?.journal.hasUnresolvedModelCalls(runId) !== true) {

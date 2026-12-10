@@ -180,3 +180,58 @@ pub fn prepare_stopped_call_settlement_original(
     leaves,
   })
 }
+
+///|
+struct StoppedUnknownModelOriginal {
+  entry : @model.ModelCallEntryJournalWrite
+  scope_cid : String
+  slot_cid : String
+  attempt_cid : String
+  leaves : Array[@publication.RunEvidenceValue]
+}
+
+///|
+/// A stopped original can retain its evidence even after cancellation made
+/// the prepared inventory unavailable for dispatch.
+pub fn prepare_stopped_unknown_model_original(
+  active : Execution,
+  entry : @model.ModelCallEntryJournalWrite,
+) -> Result[StoppedUnknownModelOriginal, ModelCallSettlementOriginalIssue] {
+  let slot = entry.ordinal()
+  guard active.model is Some(model) &&
+    stopped_attempt_count(active) is Some(_) &&
+    @model.stopped_model_call_entry_scope(model, entry) is Some(scope) &&
+    @publication.model_invocation_scope_slot(scope, slot)
+    is Some((slot_cid, _, _)) else {
+    return Err(ForeignOriginal)
+  }
+  let proof = match attempt_evidence(active, slot) {
+    Ok(value) => value
+    Err(issue) => return Err(Capture(issue))
+  }
+  let attempt = @model.model_attempt_identity(proof)
+  let accounting = @model.model_attempt_accounting(proof)
+  let outcome = @model.model_attempt_outcome(proof)
+  let authority = @model.model_attempt_authority(proof)
+  let attachment = match issued_attachment_admission(active, slot) {
+    Ok(value) => value
+    Err(issue) => return Err(Capture(issue))
+  }
+  guard @publication.check_stopped_unknown_model_attempt(
+      scope, slot, attempt, accounting, outcome, authority, attachment,
+    )
+    is Ok(_) else {
+    return Err(ForeignOriginal)
+  }
+  let leaves = [attempt, accounting, outcome, authority]
+  if attachment is Some(leaf) {
+    leaves.push(leaf)
+  }
+  Ok({
+    entry,
+    scope_cid: @publication.model_invocation_scope_cid(scope),
+    slot_cid,
+    attempt_cid: @publication.run_evidence_value_identity(attempt),
+    leaves,
+  })
+}
