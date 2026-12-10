@@ -108,6 +108,7 @@ type EffectAdmissionOptions<Moon extends EffectAdmissionBindings, Control extend
   storeAuthorityCid: string;
   now(): string;
   resultDataPolicy: unknown;
+  acceptedPolicyCid?: string;
   queryTimePreparation?: unknown;
   queryTime?: unknown;
   identity: unknown;
@@ -245,7 +246,7 @@ export function buildLocalPublicationPlan<Retention>({control, admission, runDef
 // waiting, so retention covers the admitted Run's validity window.
 export function effectPublicationAdmission<Moon extends EffectAdmissionBindings, Control extends EffectAdmissionControl, Compilation>({moon, control, prepared,
   compilation, allowed, definition, authorityScopeCid, namespaceId,
-  storeAuthorityCid, now, resultDataPolicy, queryTimePreparation, queryTime, identity}: EffectAdmissionOptions<Moon, Control, Compilation>) {
+  storeAuthorityCid, now, resultDataPolicy, acceptedPolicyCid, queryTimePreparation, queryTime, identity}: EffectAdmissionOptions<Moon, Control, Compilation>) {
   const compiledPlan = control.admit('compiled_plan',
     moon.clientProgramEffectCompilationCompiledPlanWire(compilation), limits);
   let admission, runDefinition;
@@ -262,7 +263,7 @@ export function effectPublicationAdmission<Moon extends EffectAdmissionBindings,
       template, preparedEvidence, authorization, compiledPlan);
     runDefinition = control.admit('run_definition', moon.strategyPublicationContractJson(definition), limits);
   }
-  const dataPolicyCid = policyCid('local-result-data');
+  const dataPolicyCid = acceptedPolicyCid ?? policyCid('local-result-data');
   // Retention is immutable Run DATA, selected at its original first-use
   // boundary and reused after Model awaits. Keep the live permission/current
   // clock below unchanged; this selection never grants or extends access.
@@ -272,8 +273,9 @@ export function effectPublicationAdmission<Moon extends EffectAdmissionBindings,
     if (retentionFailed) throw retentionFailure;
     if (retentionSelection !== undefined) return retentionSelection;
     try {
-      const run = JSON.parse(runDefinition.wire) as {valid_until?: string};
-      retentionSelection = Object.freeze({...control.selectLocalNodePublicationClock(now(), run.valid_until),
+      const run = JSON.parse(runDefinition.wire) as {created_at: string; valid_until: string};
+      const observedAt = acceptedPolicyCid === undefined ? now() : run.created_at;
+      retentionSelection = Object.freeze({...control.selectLocalNodePublicationClock(observedAt, run.valid_until),
         expiresAt: run.valid_until,
         retentionContractCid: retentionDependencies[0].cid,
         metadataRetentionPolicyCid: retentionDependencies[1].cid,
