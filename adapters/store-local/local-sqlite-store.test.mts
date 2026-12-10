@@ -196,6 +196,78 @@ test('losing the original scope before COMMIT leaves the original durable rows u
   assert(store.read(rows => rows.matchExact([{key: target, revision: 0n, body: wire}])));
 });
 
+test('the combined Store checks persisted Model cut originals before every COMMIT', async t => {
+  const {path, database, sameFile} = fixture(t);
+  const {dev, ino} = lstatSync(path, {bigint: true});
+  const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
+  const run = {namespace: 'client_runs', key: cid('a')};
+  const scope = {namespace: 'client_model_call_scopes', key: cid('d')};
+  const cut = {namespace: 'client_model_resource_cut', key: `${run.key}:${cid('b')}`};
+  const holding = {...cut, key: `${cut.key}:${cid('c')}`};
+  const scopeBody = Buffer.from(`${cid('b')}${cid('c')}`);
+  const runBody = Buffer.from('{}');
+  const empty = {namespace: 'client_model_call_ordinals', key: `${cid('b')}:0`};
+  const digest = (body: Uint8Array) => `sha256:${createHash('sha256').update(body).digest('hex')}`;
+  const operation = '78bf098c-f616-4f7f-94e0-2b24ddfa8a05';
+  const cutRecord = (phase: 'ready' | 'prepared' | 'attempted' | 'confirmed') => Buffer.from(JSON.stringify({
+    operation_id: operation,
+    identity: {runId: 'parked-model', runDefinitionCid: scope.key, preparedInvocationCid: cid('e'),
+      scopeCid: cid('b'), providerBindingCid: cid('f'), inputArtifactCid: cid('0'), taskIndex: 0, strategyRevision: 1},
+    linked_cut_wire: JSON.stringify({link: '{}', resourceStateCid: cid('c'), originalFacts: [
+      [run.namespace, run.key, 0, digest(runBody)], [scope.namespace, scope.key, 0, digest(scopeBody)],
+      [empty.namespace, empty.key],
+    ]}),
+    request_binding: phase === 'ready' ? null : {operation_id: operation, resource_state_cid: cid('c')},
+    phase,
+  }));
+  const store = bindLocalSqliteStore(database, () => undefined, {
+    role: 'combined', kind: 'fresh', profile,
+    physicalOriginal: {
+      database, identity: {device: dev, inode: ino, connection: {}},
+      assertCurrent() {assert(sameFile()); return undefined;},
+    },
+    seed(rows) {
+      rows.insert(run, runBody);
+      rows.insert(scope, scopeBody);
+      rows.insert(cut, cutRecord('ready'));
+      rows.insert(holding, Buffer.alloc(68));
+      seedUsage(rows);
+    },
+  });
+  const runtime = await import(new URL(
+    '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url,
+  ).href);
+  assert(store.bindModelResourceCutCheck);
+  let checks = 0;
+  store.bindModelResourceCutCheck(rows => {
+    checks++;
+    assert.equal(database.isTransaction, true);
+    runtime.clientCheckNodeModelResourceCutsBeforeCommit(rows, 1);
+  });
+  const changed = {code: 'ModelOriginalCurrentCutInvalidationRequired'};
+  const changedBody = Buffer.from(scopeBody);
+  changedBody[changedBody.length - 1] = 100;
+  assert.throws(() => store.write(() => {
+    database.prepare('UPDATE actql_records SET body = ? WHERE namespace = ? AND record_key = ?')
+      .run(changedBody, scope.namespace, scope.key);
+    return undefined;
+  }), changed);
+  assert.throws(() => store.writeStamped(rows => rows.compareExchange(scope, 0n, scopeBody)), changed);
+  const outcome = store.writeObserved(rows => rows.insert(empty, wire));
+  assert.throws(() => store.confirmWrite(outcome, () => assert.fail('Refusal must precede COMMIT')), changed);
+  assert.equal(database.isTransaction, false);
+  store.read(rows => {
+    assert(rows.matchExact([{key: scope, revision: 0n, body: scopeBody}]));
+    assert.equal(rows.observe({kind: 'key', key: empty}), undefined);
+    return undefined;
+  });
+  assert.equal(checks, 3);
+  store.write(rows => rows.compareExchange(cut, 0n, cutRecord('prepared')));
+  store.write(rows => rows.compareExchange(cut, 1n, cutRecord('attempted')));
+  store.write(rows => rows.compareExchange(cut, 2n, cutRecord('confirmed')));
+  assert.equal(store.write(rows => rows.compareExchange(scope, 0n, changedBody)), 1n);
+});
+
 test('an asynchronous seed rolls back and its leaked rows cannot use a later loan', async t => {
   const {database} = fixture(t);
   let expired: Rows | undefined, work: Promise<void> | undefined;

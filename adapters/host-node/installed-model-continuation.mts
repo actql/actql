@@ -21,6 +21,7 @@ import {createInferPhysicalObservation} from './infer-physical-observation.mjs';
 import {snapshotModelRawCaptureSelection} from './infer-raw-selection.mjs';
 import {createModelRawTransportPersistenceFactory} from './infer-raw-capture.mjs';
 import {setImmediate as yieldEventLoop} from 'node:timers/promises';
+import {selectOriginalInferStoreBootstrapAcquisition} from './infer-operation.mjs';
 import {selectedInferOriginalCurrentStateCodec,
   snapshotInferOriginalCurrentStateCodec as originalCurrentCodecLimits} from './infer-original-installation.mjs';
 
@@ -28,8 +29,9 @@ import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import type {installHostRunAcceptance} from './client-checkpoints.mjs';
 import type {createLocalAuthorizationGate} from './local-account-config.mjs';
 import type {openNodeInferOperation} from './infer-operation.mjs';
-import type {NodeModelRunEvidence, readNodeModelScopes, RestoredModelCall} from './model-entry-journal.mjs';
-import type {PersistOriginalModelSettlement} from './infer-capture-custody.mjs';
+import type {NodeModelResourceCutJournal, NodeModelRunEvidence, readNodeModelScopes, RestoredModelCall}
+  from './model-entry-journal.mjs';
+import type {PersistOriginalModelSettlement, RetainStoppedModelEvidence} from './infer-capture-custody.mjs';
 
 type Custody = ReturnType<typeof createInstalledModelContinuationCustody>;
 type CustodyPorts = Parameters<typeof createInstalledModelContinuationCustody>[0];
@@ -117,6 +119,7 @@ export type ModelCallJournal = ModelCallEntryJournal & ModelCallObservationJourn
 }>;
 type SelectedModelContinuationJournalPort =
   Pick<CheckpointInstallation, 'retainModelInput'> & Readonly<{calls: ModelCallJournal; runEvidence?: NodeModelRunEvidence;
+    resourceCut?: NodeModelResourceCutJournal;
     modelWaitingCheckpoint?: ReturnType<typeof bindNodeModelWaitingCheckpoint>;
     checkpoint?: ModelContinuationJournalPort;
     resumeAuthorization?: NonNullable<Parameters<Gate['resume']>[2]>['modelCallJournal'];
@@ -127,7 +130,8 @@ type SelectedModelContinuationJournalPort =
     readBundle?(entry: Entry, beforeRead?: (bytes: number) => void): Promise<Readonly<{
       wire: string; cid: string; count: number;
     }> | undefined>;
-    persistOriginalSettlement?: PersistOriginalModelSettlement}>;
+    persistOriginalSettlement?: PersistOriginalModelSettlement;
+    retainStoppedModelEvidence?: RetainStoppedModelEvidence}>;
 export type SelectNodeModelJournal = ((original: Readonly<{
   plan: Plan;
   preparedCallSet: object;
@@ -471,13 +475,14 @@ export async function installNodeModelContinuation({moon, control, store, storeA
     let originalSave: OriginalSave | undefined;
     let originalDispatchCut: OriginalDispatchCut | undefined;
     function originalResourceReadCurrent(park: unknown, acquisition?: object) {
-      const cp = originalCheckpoint();
       const originalScope = operation.originalResourceScope?.();
       if (!owner.available || originalPreparation === undefined ||
           originalScope === undefined || originalScope !== originalPreparation.scope ||
-          checkpoints() !== cp || operation.originalResourceParkCurrent(park) !== park) {
+          modelActivation === undefined && checkpoints() !== originalCheckpoint() ||
+          operation.originalResourceParkCurrent(park) !== park) {
         fail('ModelOriginalResourceReadUnavailable');
       }
+      if (modelActivation !== undefined) assertActivationCurrent();
       // Repeat the same original token's complete envelope/currentness after
       // every physical wait, including the later Store custody recheck. A
       // current park alone does not replace cancellation or capacity covers.
@@ -485,6 +490,56 @@ export async function installNodeModelContinuation({moon, control, store, storeA
         fail('InferOriginalMetadataAcquisitionUnavailable');
       }
       return originalScope;
+    }
+    async function writeOriginalResourceState(park: unknown, acquisition: object,
+        limits: ReturnType<typeof originalCurrentCodecLimits>) {
+      const {max_input_bytes: maxWireBytes, max_nodes: maxNodes, max_depth: maxDepth} = limits.decode.parse;
+      originalResourceReadCurrent(park, acquisition);
+      const writer = operation.prepareOriginalCurrentStateWriter(park, {maxWireBytes, maxNodes, maxDepth});
+      try {
+        for (;;) {
+          originalResourceReadCurrent(park, acquisition);
+          const poll = operation.advanceOriginalCurrentStateWriter(park, writer, limits.quantum);
+          if (poll.kind === 'complete') return operation.finishOriginalCurrentStateWriter(park, writer) as string;
+          if (poll.kind !== 'continue' || (poll.work as number) < 1) fail('ModelOriginalCurrentStateWriteFailed');
+          await yieldEventLoop();
+        }
+      } finally {
+        operation.cancelOriginalCurrentStateWriter(writer);
+      }
+    }
+    async function prepareCombinedOriginalResourceCut(resourceCut: NodeModelResourceCutJournal,
+        dispatch: OriginalDispatchCut, codec: object, bootstrap: object) {
+      const originalScope = operation.originalResourceScope?.();
+      const layout = originalPreparation?.nodeInstallation;
+      if (originalScope === undefined || layout === undefined) fail('ModelOriginalResourceOriginUnavailable');
+      const observed = () => {
+        assertActivationCurrent();
+        if (!owner.available || operation.originalResourceScope() !== originalScope ||
+            operation.originalStoreBootstrapAcquisition() !== bootstrap) fail('ModelOriginalCurrentCutUnavailable');
+      };
+      const storeBounds = selectOriginalInferStoreBootstrapAcquisition(bootstrap,
+        `model-${run.run_id}`, plan.runDefinition.identity)!;
+      const limits = originalCurrentCodecLimits(codec);
+      const envelope = {maxWireBytes: limits.decode.parse.max_input_bytes,
+        maxNodes: limits.decode.parse.max_nodes, maxDepth: limits.decode.parse.max_depth};
+      const origin = await resourceCut.open(originalScope as object, selected.graph, layout, envelope, storeBounds, observed);
+      observed();
+      const park = dispatch.park = operation.parkOriginalResourcesForStateWrite();
+      const acquisition = operation.originalMetadataAcquisition(park);
+      const parked = () => { originalResourceReadCurrent(park, acquisition); };
+      const parkedStoreBounds = selectOriginalInferStoreBootstrapAcquisition(acquisition,
+        `model-${run.run_id}`, plan.runDefinition.identity)!;
+      const cut = await resourceCut.capture(parkedStoreBounds, parked);
+      const stateWire = await writeOriginalResourceState(park, acquisition, limits);
+      const saved = await resourceCut.save(cut, origin, park, stateWire, envelope, parkedStoreBounds, parked);
+      parked();
+      operation.withMatchedSavedOriginalState(park, saved, limits, matched => {
+        const resumed = claim === undefined ? undefined : {...claim, checkpointCid: existing!.checkpointCid!,
+          resolutionCid: owner.decision!.admission!.resolutionCid};
+        resourceCut.finish(matched, resumed);
+        return undefined;
+      });
     }
     async function selectedOriginalStorageEvidence(park: unknown, storageBinding: StorageBinding, acquisition: object) {
       originalResourceReadCurrent(park, acquisition);
@@ -716,19 +771,18 @@ export async function installNodeModelContinuation({moon, control, store, storeA
     const persistSettlement = selectedOriginal?.persistOriginalSettlement;
     const continuationView = Object.freeze({originals: originals as Originals, inventory, token, scope, preparedCallSet,
       runEvidence: selectedOriginal?.runEvidence, restored,
+      retainStoppedModelEvidence: selectedOriginal?.retainStoppedModelEvidence,
       persistOriginalSettlement: persistSettlement === undefined ? undefined :
         async (...args: Parameters<PersistOriginalModelSettlement>) =>
           projectObservation(args[1], await persistSettlement(...args)),
       originalJournalInstallation,
       prepareOriginalResourcesForDispatch() {
-        const cp = originalCheckpoint();
-        if (!owner.available || checkpoints()!==cp) fail('ModelOriginalCurrentCutUnavailable');
+        assertActivationCurrent();
+        if (!owner.available) fail('ModelOriginalCurrentCutUnavailable');
         if (originalDispatchCut!==undefined) return originalDispatchCut.flight;
         const codec=selectedInferOriginalCurrentStateCodec(originalPreparation?.metadataInstallation!,
           originalPreparation?.nodeInstallation);
-        if (typeof operation.originalStoreBootstrapAcquisition !== 'function' ||
-            typeof cp.observeModelOriginalStorageBindingSelected !== 'function' ||
-            typeof cp.modelOriginalStorageBindingBootstrapSelected !== 'function') {
+        if (typeof operation.originalStoreBootstrapAcquisition !== 'function') {
           fail('InferOriginalMetadataAcquisitionUnavailable');
         }
         const acquisition=operation.originalStoreBootstrapAcquisition();
@@ -737,6 +791,17 @@ export async function installNodeModelContinuation({moon, control, store, storeA
         const original: OriginalDispatchCut=originalDispatchCut={park:undefined,flight:undefined,pending:true};
         original.flight=(async()=>{
           try {
+            if (modelActivation !== undefined) {
+              const resourceCut = selectedOriginal?.resourceCut;
+              if (resourceCut === undefined) fail('ModelOriginalCurrentCutUnavailable');
+              await prepareCombinedOriginalResourceCut(resourceCut, original, codec, acquisition);
+              return;
+            }
+            const cp = originalCheckpoint();
+            if (typeof cp.observeModelOriginalStorageBindingSelected !== 'function' ||
+                typeof cp.modelOriginalStorageBindingBootstrapSelected !== 'function') {
+              fail('InferOriginalMetadataAcquisitionUnavailable');
+            }
             const storageBinding=await cp.observeModelOriginalStorageBindingSelected(
               {runDefinition:plan.runDefinition},acquisition);
             if (!owner.available || checkpoints()!==cp) fail('ModelOriginalCurrentCutUnavailable');
@@ -786,25 +851,13 @@ export async function installNodeModelContinuation({moon, control, store, storeA
         const original: OriginalSave = originalSave = {storageBinding, originWire, codec: new WeakRef(codec),
           park, promise: undefined, receipt: undefined, reference: undefined, pending: true};
         original.promise = (async () => {
-          let writer;
           try {
             const observation = cp.journal.observeOriginalModelJournal(inventory);
             const facts = cp.journal.originalModelJournalObservationFacts(observation);
             const cutWire = canonicalJson(verifier.projectOriginalCurrentCut({facts}));
             const envelope = {maxWireBytes: limits.decode.parse.max_input_bytes,
               maxNodes: limits.decode.parse.max_nodes, maxDepth: limits.decode.parse.max_depth};
-            originalResourceReadCurrent(park, acquisition);
-            writer = operation.prepareOriginalCurrentStateWriter(park, envelope);
-            for (;;) {
-              originalResourceReadCurrent(park, acquisition);
-              const poll = operation.advanceOriginalCurrentStateWriter(park, writer, limits.quantum);
-              if (poll.kind === 'complete') break;
-              if (poll.kind !== 'continue' || (poll.work as number) < 1) fail('ModelOriginalCurrentStateWriteFailed');
-              await yieldEventLoop();
-            }
-            let stateWire = operation.finishOriginalCurrentStateWriter(park, writer) as string | undefined;
-            operation.cancelOriginalCurrentStateWriter(writer);
-            writer = undefined;
+            let stateWire: string | undefined = await writeOriginalResourceState(park, acquisition, limits);
             const bodyWire = control.encodeModelOriginalResourceDocument(originWire,
               stateWire!, cutWire, 'parked', envelope);
             stateWire = undefined;
@@ -831,7 +884,6 @@ export async function installNodeModelContinuation({moon, control, store, storeA
             originalResourceReadCurrent(park, acquisition);
             return Object.freeze({park, receipt: original.receipt, reference: original.reference});
           } finally {
-            if (writer !== undefined) operation.cancelOriginalCurrentStateWriter(writer);
             original.pending = false;
           }
         })();

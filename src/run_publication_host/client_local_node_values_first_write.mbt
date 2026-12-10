@@ -94,7 +94,7 @@ pub fn[E] prepare_client_local_node_values_first_write(
   if !physical_equal(publication.definition, original.definition) {
     return Err(InvalidOriginal)
   }
-  if original.result_policy is Some(compiled_policy) &&
+  if original.compiled.source_free_result_policy is Some(compiled_policy) &&
     @publication.captured_effect_dependency_body_cid(compiled_policy) !=
     selected_policy.profile.result_policy_cid {
     return Err(InvalidOriginal)

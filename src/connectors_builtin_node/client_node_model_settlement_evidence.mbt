@@ -116,6 +116,7 @@ fn read_node_model_evidence_bytes(
   storage : ClientNodeModelEvidenceStorage,
   cover : (Int64) -> Bool,
   extent~ : @publication.PrivateEvidenceExtent = @publication.EvidenceLeaf,
+  observe_reference~ : ((@publication_host.ClientJournalPhysicalExactRow) -> Unit)? = None,
 ) -> Bytes? {
   let maximum = @publication.private_evidence_record_bytes(
       extent.limit(),
@@ -123,21 +124,14 @@ fn read_node_model_evidence_bytes(
     )
     .unwrap()
     .min(storage.max_record_bytes)
-  let read = client_bind_node_publication_read(
-    rows.record_reader(),
-    cover,
-    None,
-  )
-  guard read.point(
-      model_evidence_namespace,
+  guard storage.files.read_committed(
+      rows,
       key,
-      MODEL_EVIDENCE_FILE_REFERENCE_BYTES.to_int64(),
+      maximum,
+      cover,
+      observe_reference~,
     )
-    is Ok(Some(row)) &&
-    row.revision == 0L &&
-    NodeModelEvidenceFileReference::decode(row.body, maximum) is Some(reference) &&
-    cover(7L * reference.bytes.to_int64() + 512L) &&
-    storage.files.read(key, reference) is Ok(body) else {
+    is Some(body) else {
     return None
   }
   open_node_private_evidence(body, aad, storage.key, extent)

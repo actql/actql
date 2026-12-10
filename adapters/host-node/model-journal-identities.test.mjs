@@ -190,6 +190,17 @@ test('actual journal Common cut projects original latest Entry and unsent Slot w
     {ordinal: 1, slot_cid: JSON.parse(request.slotWires[1]).model_call_slot_cid,
       attempt_index: 0, state: 'Unsent', entry_identity_cid: null, settlement_identity_cid: null}]});
   assert.equal(Object.hasOwn(actual, 'park'), false);
+  const resuming = structuredClone(facts);
+  resuming.run.status = 'resuming';
+  const continuation = {checkpoint_cid: hash({checkpoint: true}),
+    intent_id: 'resume-cut-fixture', claimant: 'owner-é', generation: 2,
+    resolution_cid: hash({resolution: true})};
+  resuming.currentIntent = {...continuation, run_id: identity.runId,
+    state: 'claimed', lease_expires_ms: Date.parse(instant)};
+  assert.deepEqual(checked(runtime.modelOriginalJournalCutData(JSON.stringify(resuming))).cut.continuation,
+    continuation);
+  resuming.currentIntent.generation = 0;
+  assert.equal(JSON.parse(runtime.modelOriginalJournalCutData(JSON.stringify(resuming))).ok, false);
   const changed = structuredClone(facts); changed.slots[0].attempt_index = 0;
   assert.equal(JSON.parse(runtime.modelOriginalJournalCutData(JSON.stringify(changed))).ok, false);
   changed.slots = []; assert.equal(JSON.parse(runtime.modelOriginalJournalCutData(JSON.stringify(changed))).ok, false);

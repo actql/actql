@@ -18,7 +18,7 @@ import {createPhysicalPublicationSemanticReader} from './publication-semantic-re
 import {createPublicationSemanticWrites} from './publication-semantic-writes.mjs';
 import {recoverPublicationObjectStaging} from './publication-store-bootstrap.mjs';
 import {cidHex, exactUtf8WireMatches, fail, syncDirectoryPath} from './publication-store-io.mjs';
-import {createPrivatePublicationEvidence} from './publication-store-private-evidence.mjs';
+import {createPrivatePublicationEvidence, type ReadModelRawResponseDescriptor} from './publication-store-private-evidence.mjs';
 import {physicalContentReadWindowBytes} from './publication-store.mjs';
 
 type PhysicalObjects = ReturnType<typeof bindPublicationPhysicalObjects>;
@@ -122,7 +122,7 @@ export function bindCombinedKeyedRawPublication(
   const readPhysicalSemantic = createPhysicalPublicationSemanticReader(configuration, activeSemanticReaders,
     physicalContentReadWindowBytes, {contractPath, objectPath});
   const {prepareLookupRawEvidence, confirmLookupRawEvidence, prepareModelRawEvidence,
-    confirmModelRawEvidence, confirmModelRawCaptureOriginals} = createPrivatePublicationEvidence(configuration, [], {
+    confirmModelRawEvidence, confirmModelRawCaptureOriginals, readModelRawResponseDescriptor} = createPrivatePublicationEvidence(configuration, [], {
     active, cidHex, readPhysicalHolding, readPhysicalHoldingDeletion, ...holdingReaders, ...holding,
     materialRetentionCurrent, retainMaterialOperation, ...prepared, exactUtf8WireMatches,
   });
@@ -144,6 +144,10 @@ export function bindCombinedKeyedRawPublication(
       }
     })();
   }
+  const readModelRawDescriptor: ReadModelRawResponseDescriptor = async (semanticCid, holdingCid, consume, beforeRead) => {
+    await initialize();
+    return readModelRawResponseDescriptor(semanticCid, holdingCid, consume, beforeRead);
+  };
   return Object.freeze({
     storeAuthorityCid: configuration.storeAuthorityCid,
     initialize,
@@ -173,6 +177,7 @@ export function bindCombinedKeyedRawPublication(
       await initialize();
       return confirmModelRawEvidence(...args);
     },
+    readModelRawResponseDescriptor: readModelRawDescriptor,
     async confirmModelRawCaptureOriginals(originals: unknown, authority: string | undefined) {
       await initialize();
       return confirmModelRawCaptureOriginals(async cid => {

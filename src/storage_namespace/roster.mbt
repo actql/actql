@@ -415,6 +415,13 @@ fn other_namespaces() -> Array[Namespace] {
       "Node Model captured input writer",
     ),
     namespace_row(
+      "client_model_resource_cut",
+      Run,
+      "Logical request scope CID : Model scope CID; encrypted original state references append the holding CID",
+      "Model Resource cut journal and original state Store",
+      format_binding="ModelResourceCut",
+    ),
+    namespace_row(
       "client_local_signing",
       Run,
       "Checkpoint CID",

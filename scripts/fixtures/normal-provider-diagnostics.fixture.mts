@@ -86,54 +86,6 @@ export async function closedModelRawEvidence({publication, keyPath, storeAuthori
   }
 }
 
-import assert from 'node:assert/strict';
-import {DatabaseSync} from 'node:sqlite';
-
-const requestJournal = '.state/requests/client-requests.sqlite3';
-
-type FixtureReference = {namespaceId: string; authorityScopeCid: string; runDefinitionCid: string};
-function fixtureAdmissionStatement(database: DatabaseSync, reference: FixtureReference) {
-  const where = ' WHERE namespace_id = ? AND authority_scope_cid = ? AND run_definition_cid = ?';
-  const key = [reference.namespaceId, reference.authorityScopeCid, reference.runDefinitionCid];
-  const read = () => database.prepare('SELECT run_admission_evidence_json FROM client_requests' + where)
-    .get(...key)!.run_admission_evidence_json as string;
-  return {where, key, read};
-}
-
-export function modelPlanFixtureDigest(value: BinaryLike) {
-  return 'sha256:' + createHash('sha256').update(value).digest('hex');
-}
-
-export function omitFixtureModelPlanBinding(reference: FixtureReference, taskCid?: string) {
-  // Change exactly one optional association in the closed fixture's genuine
-  // Run. Every other admission field and the parked or settled rows stay put.
-  const database = new DatabaseSync(requestJournal);
-  try {
-    const {where, key, read} = fixtureAdmissionStatement(database, reference);
-    const original = read();
-    const {modelPlanBindings, ...remaining} = JSON.parse(original);
-    assert.equal(modelPlanBindings.runDefinitionCid, reference.runDefinitionCid);
-    assert.equal(modelPlanBindings.bindings.length, 1);
-    const [member] = modelPlanBindings.bindings;
-    if (taskCid !== undefined) assert.equal(member.taskCid, taskCid);
-    assert.equal(typeof remaining.modelOriginalRunWire, 'string');
-    const wire = JSON.stringify(remaining);
-    const updated = database.prepare('UPDATE client_requests SET run_admission_evidence_json = ?' + where +
-      ' AND run_admission_evidence_json = ?').run(wire, ...key, original);
-    assert.equal(updated.changes, 1);
-    assert.equal(read(), wire);
-    const evidence = {originalSha256: modelPlanFixtureDigest(original), admittedSha256: modelPlanFixtureDigest(wire)};
-    return {member, evidence};
-  } finally { database.close(); }
-}
-
-export function verifyFixtureModelPlanBindingStillAbsent(reference: FixtureReference, evidence: {admittedSha256: string}) {
-  const database = new DatabaseSync(requestJournal, {readOnly: true});
-  try {
-    assert.equal(modelPlanFixtureDigest(fixtureAdmissionStatement(database, reference).read()), evidence.admittedSha256);
-  } finally { database.close(); }
-}
-
 function ownData(value: unknown, key: string): unknown {
   if (value === null || typeof value !== 'object' || nodeTypes.isProxy(value)) return undefined;
   const field = Object.getOwnPropertyDescriptor(value, key);

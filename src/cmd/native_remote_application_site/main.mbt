@@ -423,6 +423,7 @@ fn execution_limits(
 fn output_limits(
   max_rows : Int32,
   max_bytes : Int64,
+  max_transfers : Int32,
 ) -> @application.NativeRemoteApplicationTaskProfile {
   {
     task_key: "application-task",
@@ -464,6 +465,7 @@ fn output_limits(
       },
       max_manifest_bytes: 1048576,
       max_retained_bytes: max_bytes,
+      transfer_chunk_target: max_transfers,
     },
   }
 }
@@ -841,7 +843,7 @@ fn execute_checked(matches : @argparse.Matches) -> Unit raise CommandStop {
       stop("input codec registration failed")
     }
   }
-  let task = output_limits(max_rows, max_bytes)
+  let task = output_limits(max_rows, max_bytes, max_transfers)
   let task = { ..task, task_key, expected_task, }
   let budget = match
     @remote.prepare_remote_dispatch_budget(max_bytes, max_bytes) {
