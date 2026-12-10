@@ -2802,6 +2802,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const options = {directory: join(root, 'publication'), ...hostResultStorePolicy};
     const account = mockAccount?.authorization ?? configuredAccount;
     const source = {moon, principal: principalId, observedAt: now(),
+      ...(mode === 'local' && configuredSourceOnly ? {configuredSourceScope: configuredHostScope()} : {}),
       ...(mockSourceInstallation ? {} : {rootRoster: {kind: 'configured' as const,
         files: [...selectedSourcePaths, ...selectedEffectPaths,
           ...(typeof account?.accountConfig === 'string' ? [account.accountConfig] : [])],
@@ -4635,7 +4636,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const {maxResults} = hostResultReadPolicy;
     const publication = bindNodeValuesPublicationInstallation(moon, local.journal, local.publisher.database,
       scope.namespaceId, authorityCid(), authorityCid, maxResults, resultReadLimits.maxReadWireBytes, currentAccount,
-      local.publisher.authorityInScope, checkpointRoute === 'combined-model'
+      local.publisher.authorityInScope, configuredSourceOnly || checkpointRoute === 'combined-model'
         ? policy => moon.clientRequireNodePublishedResult(policy) : undefined);
     const selectedAuthorization = publication.resultAuthorization(readAuthorization);
     const readRunState = bindNodeValuesRunState(moon, local.journal);
@@ -6760,7 +6761,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         const outcome = await moon.clientNodeWaitRun(request, async () =>
           hostConnection(request) && await readAuthorization.run(facts, facts) === true,
         async () => {
-          await (pendingModelResumes.get(request.ref.runDefinitionCid) ?? dispatch.waitForPublication(request.ref));
+          // A configured Source wait also observes the provider's physical stop.
+          await (pendingModelResumes.get(request.ref.runDefinitionCid) ??
+            (configuredSourceOnly ? dispatch.operation(request.ref) : dispatch.waitForPublication(request.ref)));
           await dispatch.settleCredentialRefusal(request.ref);
         },
         () => observeRun(request));

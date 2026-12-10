@@ -266,6 +266,7 @@ struct ClientNodeLocalAccountSubject {
   configured : (String, @authorization.AdmittedAccountConfiguration)?
   bootstrap : @publication_host.ClientLocalProductBootstrapProfile
   https_scope : String?
+  configured_source_scope : String?
 }
 
 ///|
@@ -275,6 +276,7 @@ pub fn client_select_node_local_account_subject(
   connection : String?,
   account : AuthorizationAccount?,
   https_scope : String?,
+  configured_source_scope : String?,
 ) -> Result[
   (ClientNodeLocalAccountSubject, (String) -> Int32),
   @publication_host.ClientLocalProductConfigurationIssue,
@@ -298,7 +300,13 @@ pub fn client_select_node_local_account_subject(
   }
   Ok(
     (
-      { principal, configured, bootstrap, https_scope, },
+      {
+        principal,
+        configured,
+        bootstrap,
+        https_scope,
+        configured_source_scope,
+      },
       bootstrap.source_file_byte_limit(),
     ),
   )
@@ -401,6 +409,7 @@ pub fn client_select_node_values_installed_policy(
     adoption,
     bootstrap=subject.bootstrap,
     https_scope=subject.https_scope,
+    configured_source_scope=subject.configured_source_scope,
     current_account~,
   ).map(value => {
     let (policy, data_policy) = value

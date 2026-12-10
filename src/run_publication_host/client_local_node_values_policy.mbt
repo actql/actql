@@ -56,6 +56,7 @@ pub fn select_client_local_node_values_installed_policy(
   adoption : Bytes,
   bootstrap~ : ClientLocalProductBootstrapProfile = StandardLocal,
   https_scope~ : String? = None,
+  configured_source_scope~ : String? = None,
   current_account~ : @authorization.AdmittedAccountConfiguration? = None,
 ) -> Result[
   (ClientLocalNodeValuesInstalledPolicy, String),
@@ -137,10 +138,13 @@ pub fn select_client_local_node_values_installed_policy(
     }
   }
   let adoption_cid = "sha256:" + @sha.hex(adoption)
-  let authority_scope_cid = match (bootstrap, https_scope) {
-    (ConfiguredHttpsHost, Some(scope)) if local_run_policy_original_cid(scope) =>
-      scope
-    (StandardLocal | ConfiguredHost, None) =>
+  let authority_scope_cid = match
+    (bootstrap, https_scope, configured_source_scope) {
+    (ConfiguredHttpsHost, Some(scope), None)
+    | (StandardLocal | ConfiguredHost, None, Some(scope)) if local_run_policy_original_cid(
+        scope,
+      ) => scope
+    (StandardLocal | ConfiguredHost, None, None) =>
       match
         client_local_authority_scope_body(
           installation.account,
@@ -208,7 +212,8 @@ pub fn[Cause] ClientLocalNodeValuesInstalledPolicy::unpublished_result_read_issu
 ) -> ClientSavedResultReadIssue[Cause] {
   match self.profile.bootstrap {
     ConfiguredHttpsHost => SavedResultAccessDenied
-    ConfiguredHost if self.published_result_required => SavedResultAccessDenied
+    StandardLocal | ConfiguredHost if self.published_result_required =>
+      SavedResultAccessDenied
     StandardLocal | ConfiguredHost => SavedResultUnavailable
   }
 }
