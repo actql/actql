@@ -22,6 +22,7 @@ pub(all) enum NativeRunPublicationIssue {
 /// physical cleanup observation.
 pub(all) enum NativePublicationOutputIssue {
   InvalidOutputConfiguration
+  ResultByteLimit(@encode.OutputByteRefusal)
   Snapshot(@publication.CapturedRunIssuanceIssue)
   SnapshotCleanup(
     @publication.CapturedRunIssuanceIssue,
@@ -435,6 +436,19 @@ fn native_result_next(
 }
 
 ///|
+fn native_result_output_issue(
+  output : @publication_host.PublicationOutputExport,
+  issue : @publication_host.PublicationOutputExportIssue,
+) -> NativePublicationOutputIssue {
+  if issue is Output(Wire(Encoding(@encode.OutputLimit))) &&
+    output.byte_refusal() is Some(refusal) {
+    ResultByteLimit(refusal)
+  } else {
+    Output(issue)
+  }
+}
+
+///|
 /// Persist one exact checked Result without routing its cells through an
 /// environment-owned semantic implementation. The first bounded traversal
 /// establishes identity. Only then does the Store receive a second bounded
@@ -492,8 +506,9 @@ pub fn persist_publication_output_native(
       Ok(Some(_)) => ()
       Ok(None) => identified = true
       Err(NativeResultCursorFailure(issue)) => {
+        let failure = native_result_output_issue(output, issue)
         output.cancel()
-        return Err(Output(issue))
+        return Err(failure)
       }
       Err(NativeResultCursorCancellation(issue)) => {
         output.cancel()
@@ -512,8 +527,9 @@ pub fn persist_publication_output_native(
   match output.finish() {
     Ok(_) => ()
     Err(issue) => {
+      let failure = native_result_output_issue(output, issue)
       output.cancel()
-      return Err(Output(issue))
+      return Err(failure)
     }
   }
   match

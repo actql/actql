@@ -1770,14 +1770,23 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       }
       await unlink(programPath);
     });
-    await phase('Native Local equal-key JOIN publishes 10,000 rows and reaches its 50,000th match', async () => {
+    await phase('Native Local equal-key JOIN reports the default Result byte limit and leaves no partial payload', async () => {
       const programPath = join(project, 'relation-equality-capacity.json');
-      for (const count of [10000, 50000] as const) {
-        await writeFile(programPath, JSON.stringify(relationEqualityCapacityProgram(count)));
-        const accepted = JSON.parse((await sourceFreeProgramRun('relation-equality-capacity.json')).stdout) as NativeRunState;
-        assert.equal(accepted.status, 'succeeded');
-        assertRelationEqualityRows(rows((await sourceFreeCli(['result', accepted.run_id, '--format', 'jsonl'])).stdout), count);
-      }
+      await writeFile(programPath, JSON.stringify(relationEqualityCapacityProgram(10000)));
+      const store = join(project, '.actql', 'results');
+      const before = await unchangedDirectory(store);
+      const refused = await cli(['run', 'relation-equality-capacity.json', '--format', 'json', '--json'], project, 1);
+      assert.equal(refused.stdout, '');
+      const {code, message} = JSON.parse(refused.stderr) as {code: string; message: string};
+      assert.equal(code, 'ACTQL_E_EXECUTION_LIMIT');
+      const limit = /result_wire_bytes limit \(requested ([0-9]+) additional bytes, ([0-9]+) bytes available, limit 65536 bytes\)/u
+        .exec(message);
+      assert(limit, refused.stderr);
+      assert(Number(limit[1]) > Number(limit[2]));
+      assert.match(message, /originalSubmissionRequestId=sha256:[a-f0-9]{64}/u);
+      assert.match(message, /originalOperationAttemptId=cli-[a-f0-9]{64}/u);
+      assert.match(message, /reconcile with lookup-request; do not resend this operation/u);
+      assert.deepEqual(await unchangedDirectory(store), before);
       await unlink(programPath);
     });
     const state = JSON.parse((await sourceFreeCli(['run', 'query.sql', '--format', 'sql', '--json'])).stdout) as NativeRunState;
@@ -1819,6 +1828,27 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       [item.role, join(platformRoot, item.path)]));
     const numericLibraries = installedLibraries as Record<string, string> & {sqlite: string; crypto: string};
     const runtimeWire = await readFile(join(platformRoot, artifact.localRuntime!.path), 'utf8');
+    await phase('Native Local equal-key JOIN publishes 10,000 rows and reaches its 50,000th match with a 16 MiB Result limit',
+      async () => {
+        const project = join(root, 'relation-equality-capacity');
+        const {configuration} = await prepareNativeNumericOperator({project, assets: numericAssets,
+          libraries: numericLibraries, runtimeWire, maxRows: 50000, maxArtifactRows: null, includeSqlResult: true});
+        const configuredCli: Cli = (args, cwd) => cli([...configuration, ...args], cwd);
+        await configuredCli(['adopt', '--initialize-signing', '--json'], project);
+        const file = 'relation-equality-capacity.json';
+        const programPath = join(project, file);
+        for (const count of [10000, 50000] as const) {
+          await writeFile(programPath, JSON.stringify(relationEqualityCapacityProgram(count)));
+          const run = await observeNativeSourceFreeCommand({args: ['run', file, '--format', 'json', '--json'],
+            cwd: project, cli: configuredCli, environment: env, input: 'program'});
+          const accepted = JSON.parse(run.stdout) as NativeRunState;
+          assert.equal(accepted.status, 'succeeded');
+          await unlink(programPath);
+          const result = await observeNativeSourceFreeCommand({args: ['result', accepted.run_id, '--format', 'jsonl'],
+            cwd: project, cli: configuredCli, environment: env});
+          assertRelationEqualityRows(rows(result.stdout), count);
+        }
+      });
     await phase('Native Named Result publishes all 1001 rows without an artifact row policy', async () => {
       const project = join(root, 'named-result-with-byte-policy');
       const {configuration} = await prepareNativeNumericOperator({project, assets: numericAssets,

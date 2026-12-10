@@ -803,6 +803,14 @@ pub fn PublicationOutputExport::start_identity(
 }
 
 ///|
+/// Report the original export's byte limit failure without reopening it.
+pub fn PublicationOutputExport::byte_refusal(
+  self : PublicationOutputExport,
+) -> @encode.OutputByteRefusal? {
+  @execution.completed_output_export_byte_refusal(self.stream)
+}
+
+///|
 /// Observe the actual UTF-8 work of the identity pass.
 pub fn PublicationOutputExport::emitted_bytes(
   self : PublicationOutputExport,

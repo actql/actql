@@ -559,6 +559,8 @@ pub fn completed_output(CompletedSequence, @pipeline_typing.Target) -> Completed
 
 pub fn completed_output_available(CompletedOutput) -> Bool
 
+pub fn completed_output_export_byte_refusal(CompletedOutputExport) -> @encode_core.OutputByteRefusal?
+
 pub fn completed_output_export_emitted_bytes(CompletedOutputExport) -> Int32
 
 pub fn completed_output_export_original_row_available(CompletedOutputExportOriginalRow) -> Bool

@@ -77,7 +77,7 @@ pub fn text_writer_next_construction_inventory(
   additional_nodes : Int32,
   additional_depth : Int32,
 ) -> TextWriterConstructionInventory? {
-  guard !writer.closed &&
+  guard !writer.is_closed() &&
     writer.output is TextOutput(_) &&
     fragment_bytes >= 0 &&
     additional_nodes >= 0 &&

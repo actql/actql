@@ -27,7 +27,7 @@ test "bounded text sink preserves exact drained bytes and cumulative hash-sink l
     let (_, bytes, nodes, depth) = finish_hash_metrics(hash)
     assert_eq(finish_buffered_usage(text), (bytes, nodes, depth))
     assert_eq((bytes, nodes, depth), (15, 3, 1))
-    assert_true(text.closed && hash.closed)
+    assert_true(text.is_closed() && hash.is_closed())
   }
 }
 
@@ -42,7 +42,7 @@ test "bounded text sink refuses incomplete undrained wrong sink and overflow aft
     InvalidStructure => true
     _ => false
   }
-  assert_true(refused && undrained.closed)
+  assert_true(refused && undrained.is_closed())
   let wrong = buffered_writer(4, 1, 0, 4)
   null_value(wrong)
   assert_eq(drain_buffered_output(wrong), "null")
@@ -53,7 +53,7 @@ test "bounded text sink refuses incomplete undrained wrong sink and overflow aft
     InvalidStructure => true
     _ => false
   }
-  assert_true(refused && wrong.closed)
+  assert_true(refused && wrong.is_closed())
   let short = buffered_writer(4, 1, 0, 3)
   let refused = try {
     null_value(short)
@@ -62,7 +62,7 @@ test "bounded text sink refuses incomplete undrained wrong sink and overflow aft
     OutputLimit => true
     _ => false
   }
-  assert_true(refused && short.closed)
+  assert_true(refused && short.is_closed())
   cancel_writer(short)
   cancel_writer(short)
   let refused = try {
@@ -83,5 +83,5 @@ test "bounded text sink refuses incomplete undrained wrong sink and overflow aft
     InvalidStructure => true
     _ => false
   }
-  assert_true(refused && incomplete.closed)
+  assert_true(refused && incomplete.is_closed())
 }

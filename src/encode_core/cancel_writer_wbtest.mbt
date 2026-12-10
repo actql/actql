@@ -11,7 +11,7 @@ test "writer cancellation discards partial text and rejects all completion paths
     string_value(output, "not-completed")
     cancel_writer(output)
     cancel_writer(output)
-    assert_true(output.closed)
+    assert_true(output.is_closed())
     assert_eq(output.frames.length(), 0)
     if output.output is BufferedHashOutput(buffer) {
       assert_eq(buffer.bytes, 0)

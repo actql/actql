@@ -29,12 +29,14 @@ fn[T] local_terminal_content_stop(
     TerminalContentStore(_) => stop("LocalContentStoreUnavailable")
     TerminalContentReference(_) | TerminalContentGeneration(_) =>
       stop("LocalContentReferenceUnavailable")
-    TerminalContentPublication(original) =>
+    TerminalContentPublication(original) => {
+      local_captured_publication_command_diagnostic(original)
       stop(
         local_captured_publication_failure_message(
           "LocalResultPublicationNotReady", original,
         ),
       )
+    }
     TerminalContentOriginal => stop("LocalBusinessOriginalUnavailable")
   }
 }
@@ -150,6 +152,7 @@ fn local_execute_original_publish_terminal_content(
       )
       business.publication_failure = Some(original)
       local_publication_failure_tags(original, native_timing_amount)
+      local_captured_publication_command_diagnostic(issue)
       stop(local_values_publication_failure_message(original))
     }
     Err(issue) => local_terminal_content_stop(issue)
