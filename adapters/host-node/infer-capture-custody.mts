@@ -21,12 +21,12 @@ type Evidence = Readonly<{wire: string; identity: string}>;
 type HoldingControl = ReturnType<typeof runtimeCore>['publicationControl'];
 type ModelEntry = Parameters<HoldingControl['modelScopedPrivateHoldingCid']>[2] &
   Parameters<ModelCallObservationJournal['observeImmediateModelCall']>[0];
-type EntryObservation = Readonly<{state: string}>;
+type EntryObservation = Readonly<{state: string; reportRecoveredFailure?(): void}>;
 type ObserveEntry = (entry: ModelEntry) => Awaitable<EntryObservation | undefined>;
 type ReadEntry = (slot: number) => ModelEntry | undefined;
 export type PersistOriginalModelSettlement = (operation: Operation, entry: ModelEntry, capture?: Readonly<{
   settlement: unknown; exporter: unknown; wire: string;
-}>) => Promise<Readonly<{state: 'SavedSuccess' | 'SavedFailure'}>>;
+}>) => Promise<Readonly<{state: 'SavedSuccess' | 'SavedFailure'; reportRecoveredFailure?(): void}>>;
 type EntryJournal = Readonly<{observe: ObserveEntry; entry: ReadEntry; runEvidence?: NodeModelRunEvidence;
   persistOriginalSettlement?: PersistOriginalModelSettlement; restored?: readonly RestoredModelCall[]}>;
 type HoldingPhase = 'entered' | 'settled';
@@ -485,6 +485,7 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
     current.exporter = undefined;
     current.wire = '';
     settling = undefined;
+    observed?.reportRecoveredFailure?.();
     return observed!;
   }
   let modelEvidence: Evidence[] | undefined = [];

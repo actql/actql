@@ -465,7 +465,12 @@ async function openOriginalLocalPublicationStore(
     reclaimingMaterialCids, physicalRetirementFences, {
       active, cidHex, currentDeliveryIndex, objectPath, contractPath, physicalOriginal, accountPhysicalInstall,
       settlePhysicalInstalls, confirmPhysicalCapacity, syncDirectory, reserveObjectCapacity, verifyObject, exactUtf8WireMatches,
-      publicationRecoveryValue, reclaimNativePreparation: (...args) => reclaimNativePreparation(...args),
+      admitRecoveryInventory(inventory) {
+        const retained = currentDeliveryIndex()!.pendingPublication(inventory.public_index_cid);
+        if (retained?.inventory_wire !== inventory.inventory_wire) fail('InvalidPublicationMetadataInventoryStore');
+        return publicationRecoveryValue(retained);
+      },
+      reclaimNativePreparation: (...args) => reclaimNativePreparation(...args),
     },
   );
 
@@ -749,7 +754,6 @@ async function openOriginalLocalPublicationStore(
     putSemantic,
     preparePrivateEvidence,
     privateEvidenceWireLimit,
-    originalModelStorageDimensions: storageBindings.originalModelStorageDimensions,
     confirmPrivateEvidence,
     prepareModelRawEvidence,
     readModelRawEvidence,

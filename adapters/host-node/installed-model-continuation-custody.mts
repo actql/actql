@@ -42,9 +42,12 @@ type Token = ReturnType<InputCustody['retain']>;
 type StoredInput = Parameters<InputCustody['retain']>;
 type Receipt = StoredInput[1];
 type Snapshot = StoredInput[2];
-type SourceInventory = Readonly<{originals: Originals; inventory: Inventory;
+type SourceInventory = Readonly<{originals: Originals & ModelInputOriginal; inventory: Inventory;
   scopeCid: string; checkpointCid: string | null;
-  restored?: Readonly<{token: Token; sendMask: readonly boolean[]}>}>;
+  restored?: Readonly<{input: Token; sendMask: readonly boolean[]}>}>;
+type ApprovedFixedInput = Readonly<{
+  body: Uint8Array; receipt: Receipt; checkpointWire: string; reviewWire: string; inventoryWire: string;
+}>;
 type PendingEntry = Readonly<{entry: unknown; slot: number; callWire: string; attemptWire: string; authorityWire: string}>;
 type LiveOwner = Readonly<{
   available: boolean; decision?: unknown; pending?: PendingEntry;
@@ -182,7 +185,10 @@ export function createInstalledModelContinuationCustody<Installation extends Che
     if (retained !== undefined && getCheckpoints !== undefined) {
       inventories.set(originals.fixedInputReceiptWire, admitted);
     }
-    return JSON.parse(canonicalJson({...facts, fixedInputCustody: {...admitted.receipt, inputArtifactCid: facts.inputArtifactCid},
+    return inventoryWithInput(facts, admitted.receipt);
+  }
+  function inventoryWithInput(facts: CallSetFacts, receipt: Receipt): Inventory {
+    return JSON.parse(canonicalJson({...facts, fixedInputCustody: {...receipt, inputArtifactCid: facts.inputArtifactCid},
       retryBinding: {owner: 'single_attempt_model_execution', maxAttempts: 1},
       slots: facts.slots.map(slot => ({...slot, maxAttempts: 1}))})) as Inventory;
   }
@@ -320,43 +326,75 @@ export function createInstalledModelContinuationCustody<Installation extends Che
     },
     verifySettlement: readSettled,
   });
-  function retainDirectInput(scopeCid: string, receipt: Receipt, bytes: Uint8Array,
+  // The canonical Journal has already checked the approval, Review and the
+  // complete immutable scope. The installed execution borrows that same
+  // inventory and retains only the decoded fixed input it consumes.
+  function retainApprovedInput(input: ApprovedFixedInput) {
+    const {body, receipt, checkpointWire, reviewWire, inventoryWire} = input;
+    const snapshot = decodeSnapshot(body);
+    const facts = JSON.parse(inventoryWire) as CallSetFacts;
+    const {scopeCid, checkpointCid} = facts;
+    const fixedInputReceiptWire = canonicalJson(receipt);
+    if (checkpointCid === undefined || snapshot.scopeCid !== scopeCid ||
+        snapshot.inputArtifactCid !== facts.inputArtifactCid || receipt.runId !== facts.runId ||
+        receipt.runDefinitionCid !== facts.runDefinitionCid) fail('ModelSnapshotBindingMismatch');
+    const originals = Object.freeze({...snapshot.originals, fixedInputReceiptWire, checkpointWire, reviewWire});
+    const inventory = inventoryWithInput(facts, receipt);
+    const retained = retainSnapshot(fixedInputReceiptWire, receipt, snapshot, body.byteLength);
+    return Object.freeze({input: retained, restore(sendMask: readonly boolean[]): SourceInventory {
+      if (sendMask.length !== inventory.slots.length) fail('ModelSnapshotBindingMismatch');
+      return Object.freeze({originals, inventory, scopeCid, checkpointCid,
+        restored: Object.freeze({input: retained, sendMask: Object.freeze(sendMask)})});
+    }});
+  }
+  function retainDirectInput(scopeCid: string, receipt: Receipt, body: Uint8Array,
       readMask: (count: number) => readonly boolean[]) {
-    const snapshot = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes)) as Snapshot;
+    const snapshot = decodeSnapshot(body);
     if (snapshot.version !== 'actql-installed-model-input/0.1' || snapshot.scopeCid !== scopeCid) {
       fail('ModelSnapshotBindingMismatch');
     }
+    const fixedInputReceiptWire = canonicalJson(receipt);
+    const originals = Object.freeze({...snapshot.originals, fixedInputReceiptWire});
+    const input = retainSnapshot(fixedInputReceiptWire, receipt, snapshot, body.byteLength);
+    try {
+      const inventory = admittedInventory(originals as Originals, true, input);
+      const sendMask = readMask(inventory.slots.length);
+      if (inventory.runId !== receipt.runId ||
+          inventory.runDefinitionCid !== receipt.runDefinitionCid || sendMask.length !== inventory.slots.length) {
+        fail('ModelSnapshotBindingMismatch');
+      }
+      return Object.freeze({originals, inventory, scopeCid, checkpointCid: null,
+        restored: Object.freeze({input, sendMask: Object.freeze(sendMask)})});
+    } catch (error) { release(input); throw error; }
+  }
+  function decodeSnapshot(body: Uint8Array<ArrayBufferLike>): Snapshot {
+    const wire = new TextDecoder('utf-8', {fatal: true}).decode(body);
+    return JSON.parse(wire) as Snapshot;
+  }
+  function retainSnapshot(receiptWire: string, receipt: Receipt, snapshot: Snapshot, bytes: number): Token {
     checkCapturedInventory(snapshot.capturedContent, receipt.runDefinitionCid,
       snapshot.capturedContentBinding, fail);
-    const fixedInputReceiptWire = canonicalJson(receipt);
-    const originals = {...snapshot.originals, fixedInputReceiptWire};
-    const token = retain(fixedInputReceiptWire, receipt, snapshot, bytes.byteLength);
-    try {
-      const inventory = admittedInventory(originals, true, token);
-      return Object.freeze({originals, inventory, scopeCid, checkpointCid: null,
-        restored: {token, sendMask: readMask(inventory.slots.length)}});
-    } catch (cause) { release(token); throw cause; }
+    return retain(receiptWire, receipt, snapshot, bytes);
   }
   async function prime(record: SourceInventory) {
     if (record.restored !== undefined) {
-      const {token} = record.restored;
-      ownedInput(token, record.inventory.runDefinitionCid);
-      if (leaseReceiptWire(token) !== record.originals.fixedInputReceiptWire) fail('ModelFixedInputCustodyUnavailable');
-      return token;
+      const {input} = record.restored;
+      ownedInput(input, record.inventory.runDefinitionCid);
+      if (leaseReceiptWire(input) !== record.originals.fixedInputReceiptWire) {
+        fail('ModelFixedInputCustodyUnavailable');
+      }
+      return input;
     }
     const receiptWire = record.originals.fixedInputReceiptWire;
     const receipt = JSON.parse(receiptWire) as Receipt;
     if (receipt.runId !== record.inventory.runId ||
         receipt.runDefinitionCid !== record.inventory.runDefinitionCid) fail('ModelSnapshotBindingMismatch');
     const bytes = await checkpoints().readModelInput(receipt);
-    const wire = new TextDecoder('utf-8', {fatal: true}).decode(bytes);
-    const snapshot = JSON.parse(wire) as Snapshot;
+    const snapshot = decodeSnapshot(bytes);
     if (snapshot.version !== 'actql-installed-model-input/0.1' ||
         snapshot.scopeCid !== record.scopeCid || receipt.runId !== record.inventory.runId ||
         receipt.runDefinitionCid !== record.inventory.runDefinitionCid) fail('ModelSnapshotBindingMismatch');
-    checkCapturedInventory(snapshot.capturedContent, receipt.runDefinitionCid,
-      snapshot.capturedContentBinding, fail);
-    const token = retain(receiptWire, receipt, snapshot, bytes.byteLength);
+    const token = retainSnapshot(receiptWire, receipt, snapshot, bytes.byteLength);
     try {
       admittedInventory(record.originals, record.checkpointCid === null, token);
       return token;
@@ -377,7 +415,7 @@ export function createInstalledModelContinuationCustody<Installation extends Che
     return projectObservation(entry, result);
   }
   return Object.freeze({live, originalResourceCuts, diagnostic, retain, ownedInput, release, usage, leaseReceiptWire,
-    retireReceipt, checkpoints, installOriginalJournal, admittedInventory, readSettled, verifier, prime, retainDirectInput, observe,
+    retireReceipt, checkpoints, installOriginalJournal, admittedInventory, readSettled, verifier, prime, retainApprovedInput, retainDirectInput, observe,
     projectObservation,
     get checkpointInstallation() { return checkpointInstallation; }});
 }

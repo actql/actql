@@ -1805,7 +1805,7 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       assert(Number(limit[1]) > Number(limit[2]));
       assert.match(message, /originalSubmissionRequestId=sha256:[a-f0-9]{64}/u);
       assert.match(message, /originalOperationAttemptId=cli-[a-f0-9]{64}/u);
-      assert.match(message, /reconcile with lookup-request; do not resend this operation/u);
+      assert.doesNotMatch(message, /reconcile with lookup-request|do not resend/u);
       assert.deepEqual(await unchangedDirectory(store), before);
       await unlink(programPath);
     });

@@ -16,6 +16,8 @@ import {validCheckOutcome} from '../../packages/client-wire/index.mjs';
 import {createInstalledConnectorTable} from './installed-connectors.mjs';
 import {canonicalJson, contentCid, createLocalAuthorizationGate} from './local-account-config.mjs';
 import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from './embedded-local.mjs';
+import {configuration as modelConfiguration} from '../../scripts/fixtures/installed-infer-fixture.mjs';
+import {providerBindingOriginals} from '../../scripts/fixtures/model-provider-binding-fixture.mjs';
 
 const scratch = new URL('../../_build/source-selector-check/', import.meta.url);
 await mkdir(scratch, {recursive: true});
@@ -53,7 +55,7 @@ const absentReason = (result, selector, pointer = '/stages/0/inputs/rows/view', 
 
 async function fixture(t, entrance, {registered = false, namespace = 'registrations',
   grant = 'allow', grantNamespace = namespace, unstable = false, accountFile, omitNamespace = false,
-  submissionRead = false} = {}) {
+  submissionRead = false, configuredModel = false} = {}) {
   const root = await mkdtemp(new URL(`${entrance}-`, scratch).pathname);
   const counts = {sourcePages: 0, physicalTarget: 0, credentials: 0, model: 0, effect: 0, resume: 0, dispatch: 0};
   let sourceProfilePath, connectorTable, client, host, server;
@@ -91,14 +93,24 @@ async function fixture(t, entrance, {registered = false, namespace = 'registrati
         },
       })}}]);
   }
+  const modelEnvironment = configuredModel ? JSON.parse(baseWire) : undefined;
   const installation = {directory: join(root, 'state'), sourceProfilePath, connectorTable,
     ...(omitNamespace ? {} : {sourceSelectorNamespace: namespace}),
     resolveSourceSecret() {counts.credentials++; assert.fail('Check must not resolve credentials');},
-    llm: {transport: () => [{providerId: 'selector-test-model', validatePrompt: () => false,
+    llm: {transport: () => [{providerId: configuredModel ? 'models/packed' : 'selector-test-model', validatePrompt: () => false,
+      ...(configuredModel ? {
+        bindingOriginals: providerBindingOriginals('models/packed', {selector: 'packed-risk-model'}),
+        physicalPreflight() {assert.fail('Check must not prepare Model dispatch');},
+        observeEgress() {assert.fail('Check must not observe Model I/O');},
+        quantityCapacity: {limits: {tokens: 1n, costUnits: 0n, durationMs: 1n},
+          perAttempt: {tokens: 1n, costUnits: 0n, durationMs: 1n}},
+      } : {}),
       invoke() {counts.model++; assert.fail('Check must not invoke Model');}}]},
-    effectInstallation: {environmentWire: baseWire,
+    ...(configuredModel ? {modelInstallation: modelConfiguration(modelEnvironment).installation,
+      hostCapacityPolicy: modelEnvironment.host_policy_profile.capacity} :
+      {effectInstallation: {environmentWire: baseWire,
       execute() {counts.effect++; assert.fail('Check must not execute Effect');},
-      resume() {counts.resume++; assert.fail('Check must not resume Effect');}},
+      resume() {counts.resume++; assert.fail('Check must not resume Effect');}}}),
     authorization: {...(accountFile ? {accountConfig: accountFile} : {accountConfiguration: account(grant, grantNamespace, submissionRead)}),
       hostKey: {keyId: 'selector-host', privateKey: keys.privateKey.export({format: 'pem', type: 'pkcs8'})},
       reviewers: [{keyId: 'selector-reviewer', reviewerId: 'selector-reviewer', principalId: principal,
@@ -131,10 +143,12 @@ async function fixture(t, entrance, {registered = false, namespace = 'registrati
 }
 
 for (const entrance of ['local', 'https']) {
-  test(`${entrance}: original Program refusal exposes passive selector diagnostics without Run admission`, async t => {
+  for (const configuredModel of [false, true]) test(
+    `${entrance}: original Program refusal exposes passive selector diagnostics without Run admission${configuredModel ? ' with Model installed' : ''}`,
+    async t => {
     // Same-intent lookup needs its own Host read permission; this grants no
     // Source read, Model call, physical start or Run acceptance.
-    const f = await fixture(t, entrance, {submissionRead: true}), input = program();
+    const f = await fixture(t, entrance, {submissionRead: true, configuredModel}), input = program();
     let rejection;
     try {await f.client.start(input);} catch (error) {rejection = error;}
     assert.equal(rejection?.code, 'SubmissionNotAccepted');

@@ -105,6 +105,7 @@ type ResumeJournal = Readonly<{
   enterResumedDispatch?(claim: Claim, options: EntryOptions): JournalEntry;
   enterResumedReconciliation?(claim: Claim, options: EntryOptions): JournalEntry;
 }>;
+type ModelCallResumeJournal = Required<Pick<ResumeJournal, 'admitResume'>>;
 type ResumeAdmission = JournalAdmission & Readonly<{
   configurationCid: string;
   enter(dispatchIdentity?: string): JournalEntry;
@@ -183,7 +184,7 @@ type Core = AccountPorts & Readonly<{
 }>;
 type AuthorizeOptions = Readonly<{subjectCid?: string; signal?: AbortSignal; sealDeferredSubject?: SealSubject; allowDeferral?: boolean}>;
 type ResumeOptions = Readonly<{subjectCid?: string; signal?: AbortSignal; resumption?: Resumption;
-  sealedSubjectCid?: string; setApproval?: Decision}>;
+  sealedSubjectCid?: string; setApproval?: Decision; modelCallJournal?: ModelCallResumeJournal}>;
 type Gate = Readonly<{
   accountId: string | undefined; configurationCid: string | undefined; principal: string; contextCid: string;
   authorize(boundary: Boundary, scope: Scope, options?: AuthorizeOptions): Promise<Decision>;
@@ -867,7 +868,7 @@ function gateFor(core: Core, context: Context): Gate {
 
   async function evaluateResumed(boundary: Boundary, tuple: Tuple, subjectCid: string | undefined,
     resumption: Resumption | undefined, sealedSubjectCid = subjectCid, signal: AbortSignal | undefined = undefined,
-    setApproval: Decision | undefined = undefined): Promise<Decision> {
+    setApproval: Decision | undefined = undefined, modelCallJournal?: ModelCallResumeJournal): Promise<Decision> {
     const base = {boundary, tuple, subjectCid, contextCid: context.contextCid};
     count('evaluations');
     if (core.moon === undefined) {
@@ -899,7 +900,7 @@ function gateFor(core: Core, context: Context): Gate {
       // the resumed Checkpoint still valid, same configuration. No approval
       // claim is asked of an allow.
       const owned = admitResumedDispatch(core.deferral?.journal, resumption,
-        {configurationCid: core.configurationCid, approvalClaims: false});
+        {configurationCid: core.configurationCid, approvalClaims: false, modelCallJournal});
       if (owned.detail !== undefined) {
         return frozenDecision({...decided, action: 'failure',
           reason: 'adapter_error', detail: owned.detail, error: owned.error});
@@ -912,7 +913,7 @@ function gateFor(core: Core, context: Context): Gate {
         runtimeDecision});
     }
     const withEntry = {...base, entryId: outcome.entry_id, basis: 'resumed'};
-    if (core.deferral === undefined) {
+    if (core.deferral === undefined && modelCallJournal === undefined) {
       return frozenDecision({...withEntry, action: 'unsupported',
         reason: 'checkpoint_journal_not_configured'});
     }
@@ -932,9 +933,8 @@ function gateFor(core: Core, context: Context): Gate {
     // From here on nothing awaits: the admission read below and the answer
     // it produces describe the journal at one Host trusted instant. The
     // caller still enters the admission immediately before its send.
-    const admitted = admitResumedDispatch(core.deferral.journal, resumption,
-      {requiredClaims: bound.required_claims,
-        configurationCid: core.configurationCid});
+    const admitted = admitResumedDispatch(core.deferral?.journal, resumption,
+      {requiredClaims: bound.required_claims, configurationCid: core.configurationCid, modelCallJournal});
     if (admitted.detail !== undefined) {
       return frozenDecision({...withEntry, action: 'failure',
         reason: 'adapter_error', detail: admitted.detail,
@@ -1228,7 +1228,7 @@ function gateFor(core: Core, context: Context): Gate {
     // caller may only re-send that exact durable dispatch identity through
     // `admission.reconcile(identity)`, or leave the intent unresolved.
     async resume(boundary, scope, {subjectCid, signal, resumption,
-      sealedSubjectCid, setApproval}: ResumeOptions = {}) {
+      sealedSubjectCid, setApproval, modelCallJournal}: ResumeOptions = {}) {
       ensureOpen();
       if (!AUTHORIZATION_BOUNDARIES.includes(boundary)) {
         fail('InvalidAuthorizationBoundary');
@@ -1242,6 +1242,9 @@ function gateFor(core: Core, context: Context): Gate {
       if (setApproval !== undefined && boundary !== 'effect_commit') {
         fail('InvalidAuthorizationSubject');
       }
+      if (modelCallJournal !== undefined && (boundary !== 'activation' || scope.operation !== 'infer')) {
+        fail('InvalidAuthorizationBoundary');
+      }
       signal?.throwIfAborted();
       const tuple = Object.freeze({
         principal: context.principal,
@@ -1250,7 +1253,7 @@ function gateFor(core: Core, context: Context): Gate {
         operation: scope.operation,
       });
       return record(await evaluateResumed(boundary, tuple, subjectCid,
-        resumption, sealedSubjectCid ?? subjectCid, signal, setApproval));
+        resumption, sealedSubjectCid ?? subjectCid, signal, setApproval, modelCallJournal));
     },
 
     // Explicit no-protected-scope coverage for pure compute over captured
@@ -1349,12 +1352,16 @@ const heldClaim = (resumption: Resumption | undefined) => {
 // preparation, Checkpoint, intent, Resolution, claimant, generation and
 // lease; its `enter()` must be called immediately before the protected send
 // and succeeds at most once per claim generation.
-export function admitResumedDispatch(journal: ResumeJournal | undefined, resumption: Resumption | undefined, {
-  requiredClaims = [], configurationCid, approvalClaims = true,
-}: Readonly<{requiredClaims?: readonly string[]; configurationCid?: string; approvalClaims?: boolean}> = {}): ResumeResult {
+export function admitResumedDispatch(dispatchJournal: ResumeJournal | undefined, resumption: Resumption | undefined, {
+  requiredClaims = [], configurationCid, approvalClaims = true, modelCallJournal,
+}: Readonly<{requiredClaims?: readonly string[]; configurationCid?: string; approvalClaims?: boolean;
+    modelCallJournal?: ModelCallResumeJournal}> = {}): ResumeResult {
+  // Model sends enter through their own slot's durable Entry, not through the
+  // single-dispatch journal. This port supplies only the current approval.
+  const journal: ResumeJournal | undefined = modelCallJournal ?? dispatchJournal;
   if (journal === null || typeof journal !== 'object' ||
       typeof journal.admitResume !== 'function' ||
-      typeof journal.enterResumedDispatch !== 'function') {
+      modelCallJournal === undefined && typeof journal.enterResumedDispatch !== 'function') {
     return {detail: 'ResumeJournalUnavailable'};
   }
   const held = heldClaim(resumption);
@@ -1366,6 +1373,9 @@ export function admitResumedDispatch(journal: ResumeJournal | undefined, resumpt
   } catch (error) {
     return {detail: typeof (error as {code?: unknown} | undefined)?.code === 'string' ? (error as {code: string}).code
       : 'ResumeAdmissionFailed', error};
+  }
+  if (modelCallJournal !== undefined && admitted.kind !== 'model_invocation') {
+    return {detail: 'ResumeJournalUnavailable'};
   }
   // A configuration change while the Run waited revokes the continuation:
   // no resume under another (or an unrecorded) configuration.
@@ -1396,12 +1406,12 @@ export function admitResumedDispatch(journal: ResumeJournal | undefined, resumpt
       throw Object.assign(new Error('ResumeAdmissionConsumed'),
         {code: 'ResumeAdmissionConsumed'});
     }
-    if (method === 'enterResumedReconciliation' &&
-        typeof journal[method] !== 'function') {
+    const enter = journal[method];
+    if (typeof enter !== 'function') {
       throw Object.assign(new Error('ResumeJournalUnavailable'),
         {code: 'ResumeJournalUnavailable'});
     }
-    const entered = journal[method]!({
+    const entered = enter.call(journal, {
       intentId: admitted.intentId,
       claimant: admitted.claimant,
       generation: admitted.generation,
