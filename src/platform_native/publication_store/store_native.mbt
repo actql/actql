@@ -3853,7 +3853,8 @@ pub fn NativePublicationWrite::commit_publication(
       depth: max_depth,
     }
     let stage = preparation => {
-      self.stage_checked_publication(
+      self
+      .stage_checked_publication(
         store_write,
         preparation,
         context,
