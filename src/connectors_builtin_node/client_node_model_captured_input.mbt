@@ -92,6 +92,7 @@ pub fn client_retain_node_model_captured_input(
     namespace_name: model_evidence_namespace,
     key,
   }
+  let files = storage.files.begin()
   let outcome = journal.commit_run_write(
     rows => {
       let reader = rows.record_reader()
@@ -140,34 +141,23 @@ pub fn client_retain_node_model_captured_input(
         }
       }
       guard reader.matches(model_evidence_namespace, key, None) &&
-        reserve_node_model_evidence(
-          rows,
-          storage,
-          (extent, 1L),
-          run.max_reservations,
-        )
-        is Ok(_) &&
+        storage.files.reserve(rows, (extent, 1L), run.max_reservations) is Ok(_) &&
         seal_node_private_evidence_bytes(
           storage.key,
           aad,
           body,
           extent=@publication.ModelInput,
         )
-        is Some(encrypted) else {
+        is Some(encrypted) &&
+        files.stage(key, encrypted) is Ok(reference) &&
+        files.seal() is Ok(_) else {
         @node_journal.abort_write(invalid)
         return None
       }
-      insert_node_delivery_reservation(
-        rows,
-        model_evidence_quota,
-        model_evidence_reservation_key(key),
-        extent,
-        1L,
-      )
       Some({
         guards: [],
         mutations: [
-          { target, expected_revision: None, body: encrypted, },
+          { target, expected_revision: None, body: reference, },
           {
             target: {
               namespace_name: node_model_scope_index_namespace,
@@ -183,11 +173,15 @@ pub fn client_retain_node_model_captured_input(
     () => if !(run.current)() { @node_journal.abort_write(invalid) },
   )
   match outcome {
-    Committed(_) => Ok(receipt)
-    Conflict(cause)
-    | Unavailable(cause)
-    | DefinitelyNotCommitted(cause)
-    | OutcomeUnknown(_, Some(cause)) => Err(cause)
+    Committed(_) => {
+      files.finish(KeepCommittedEvidenceFiles)
+      Ok(receipt)
+    }
+    Conflict(cause) | Unavailable(cause) | DefinitelyNotCommitted(cause) => {
+      files.finish(DiscardUncommittedEvidenceFiles)
+      Err(cause)
+    }
+    OutcomeUnknown(_, Some(cause)) => Err(cause)
     OutcomeUnknown(_, None) => Err(invalid)
   }
 }

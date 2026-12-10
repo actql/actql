@@ -9,6 +9,7 @@ import {join} from 'node:path';
 import {createCipheriv, createDecipheriv, createHash, createPublicKey, Hash, verify} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
+import {readCombinedModelEvidenceFile} from '../../scripts/fixtures/model-custody-fixture.mjs';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {ClientError, getSubmissionAttempt} from '../../packages/sdk/index.mjs';
 import type {ObservationRecord} from '../../packages/local-node/observation.js';
@@ -1955,14 +1956,14 @@ test('ordinary actual Mock Host approves and publishes the original Quickstart E
         assert.ok(leaf);
         const encrypted = evidencePoint.get('model_evidence_custody', leaf.holding_cid);
         assert.ok(encrypted?.body instanceof Uint8Array);
-        const envelope = JSON.parse(Buffer.from(encrypted.body).toString('utf8')) as Envelope;
+        const envelope = JSON.parse(readCombinedModelEvidenceFile('.actql', leaf.holding_cid, encrypted.body).toString('utf8')) as Envelope;
         const modelWire = decrypt(envelope, modelKey, leaf.role, leaf.cid);
         assert.equal(JSON.parse(modelWire.toString('utf8')).self_cid, leaf.cid);
         assert.throws(() => decrypt(envelope, checkpointKey, leaf.role, leaf.cid));
         const captured = waitingStore.prepare('SELECT record_key, body FROM actql_records WHERE namespace = ? AND record_key GLOB ?')
           .get('model_evidence_custody', `captured-input:${execution.ref.runDefinitionCid}:*`);
         assert.ok(typeof captured?.record_key === 'string' && captured.body instanceof Uint8Array);
-        const input = JSON.parse(Buffer.from(captured.body).toString('utf8')) as Envelope;
+        const input = JSON.parse(readCombinedModelEvidenceFile('.actql', captured.record_key, captured.body).toString('utf8')) as Envelope;
         const inputCid = captured.record_key.slice(`captured-input:${execution.ref.runDefinitionCid}:`.length);
         const inputWire = decrypt(input, checkpointKey, 'captured_input', inputCid);
         assert.equal('sha256:' + createHash('sha256').update(inputWire).digest('hex'), inputCid);

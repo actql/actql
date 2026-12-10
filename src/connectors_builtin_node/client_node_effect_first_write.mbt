@@ -285,7 +285,7 @@ pub fn client_commit_node_effect_waiting(
         is Ok(review_body) &&
         @publication.private_evidence_record_bytes(review_body.length())
         is Some(review_extent) &&
-        reserve_node_model_evidence(
+        reserve_node_checkpoint_evidence(
           rows,
           storage,
           (

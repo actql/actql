@@ -24,6 +24,7 @@ type OriginalRun = Readonly<{
 export type NodeRemainingPublicationCapacity = () => Readonly<{bytes: bigint; objects: bigint}>;
 type EvidenceStorage = Readonly<{
   key: Uint8Array;
+  files: object;
   max_record_bytes: number;
   remaining_capacity: NodeRemainingPublicationCapacity;
   fund(bytes: bigint): boolean;
