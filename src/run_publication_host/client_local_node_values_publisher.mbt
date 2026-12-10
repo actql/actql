@@ -51,6 +51,70 @@ pub fn ClientLocalNodeValuesPublicationOriginal::matches_model_definition(
 }
 
 ///|
+/// Recover the publisher from the already admitted Run and restored compiler.
+pub fn ClientLocalSavedRunOriginal::direct_model_publication(
+  self : Self,
+  installed : ClientLocalNodeValuesInstalledPolicy,
+  compiled : ClientCompiledRun,
+  selected : ClientLocalNodeValuesPublicationBinding,
+  fund : (Int32, Int32, Int32) -> Bool,
+) -> (
+  ClientLocalNodeModelJournalOriginal,
+  ClientLocalNodeValuesPublicationOriginal,
+  @publication.PublicationContract,
+  String,
+)? {
+  let (_, run) = self.run()
+  let definition = selected.definition
+  let retention = self.policy.retention
+  guard self.can_recover_direct_model() is Ok(true) &&
+    !prepared_client_has_checked_sources(compiled.owner) &&
+    installed.authority_scope_cid ==
+    client_request_authority_scope_cid(run.request) &&
+    run.publication_binding == Some(selected.body) &&
+    @publication.publication_contract_identity(run.definition) ==
+    @publication.publication_contract_identity(definition) &&
+    client_compiled_run_has_infers(compiled) &&
+    validate_client_run_binding(
+      run.request,
+      compiled.owner,
+      compiled,
+      definition,
+    )
+    is Ok(_) &&
+    client_compiled_run_infer_observation_policy(compiled) is Some(policy_cid) &&
+    @publication.result_retention_policy_construction_geometry(
+      retention, policy_cid, 8192, 512, 8,
+    )
+    is Ok(geometry) &&
+    geometry
+    .map(value => fund(value.bytes, value.nodes, value.depth))
+    .unwrap_or(true) &&
+    @publication.issue_result_retention_for_data_policy(
+      retention, policy_cid, 8192, 512, 8,
+    )
+    is Ok(retention) else {
+    return None
+  }
+  Some(
+    (
+      { compiled, request: run.request, definition, publication: selected, },
+      {
+        request: run.request,
+        definition,
+        binding: selected.body,
+        account: installed.account,
+        policy_digest: @sha.hex_bytes(self.policy.body_digest),
+        retained_source: None,
+        model_compiled: Some(compiled),
+      },
+      retention,
+      policy_cid,
+    ),
+  )
+}
+
+///|
 /// Bind the actual Node Values Run and its selected Store to the shared
 /// publication port. The trusted Host supplies current Run/Store custody and
 /// the live Account. An unchanged policy CID does not imply current consent.

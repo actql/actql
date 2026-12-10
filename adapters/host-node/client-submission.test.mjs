@@ -11,7 +11,7 @@ const moon = await import(process.env.ACTQL_TEST_COMMON_RUNTIME ?? new URL(
 import {openClientRequestJournal} from './client-request-journal.mjs';
 import {boundedPrimarySql} from './client-request-journal-sql.mjs';
 import {rejectModelPlanReplay} from './installed-model-originals.mjs';
-import {installNodeClientSubmission} from './client-submission.mjs';
+import {installNodeClientSubmission, issueNodeClientSubmissionEpoch} from './client-submission.mjs';
 import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {validSubmissionLookup, validCheckOutcome, snapshotClientRequest} from '../../packages/client-wire/index.mjs';
 import {installNodeClientCheck} from './client-check.mjs';
@@ -41,8 +41,9 @@ async function fixture(t, callbacks = {}) {
   let authorized = true;
   let prepareCount = 0, submitCount = 0;
   let service;
-  const install = () => service = installNodeClientSubmission({journal, moon,
-    authorizedScope: () => authorized ? fields : undefined,
+  const authorizedScope = () => authorized ? fields : undefined;
+  const issueEpoch = request => issueNodeClientSubmissionEpoch({journal, moon, authorizedScope}, request);
+  const install = () => service = installNodeClientSubmission({journal, moon, authorizedScope,
     prepareSubmit: async value => {prepareCount++; return callbacks.prepare?.(value) ?? {};},
     submit: async (value, replayRef) => {submitCount++; return await callbacks.submit(value, replayRef);},
     retainedModelReplay: callbacks.retainedModelReplay,
@@ -52,7 +53,7 @@ async function fixture(t, callbacks = {}) {
     observeOriginalPreparationFailure: callbacks.originalObservation,
   });
   install();
-  const ref = {epoch: await service.issueEpoch({principalId, connection}), nonce: 'original-nonce'};
+  const ref = {epoch: await issueEpoch({principalId, connection}), nonce: 'original-nonce'};
   const body = (text = 'SELECT 1 AS value', parameters = null) => {
     const source = {kind: 'aql', input: {format: 'aql-text', text}, parameters};
     const intent = moon.clientSubmittedIntent(JSON.stringify(source), 1048576, 65536, 64);
@@ -63,7 +64,7 @@ async function fixture(t, callbacks = {}) {
     authorizeConnection: () => authorized, negotiate: () => undefined,
     submitIntent: service.submitAttempt, submitNamedIntent: service.submitNamedAttempt,
     lookupSubmission: service.lookupSubmission, maxRowBytes: 65536});
-  return {root, ref, body, port, get journal() {return journal;}, get service() {return service;},
+  return {root, ref, body, port, issueEpoch, get journal() {return journal;}, get service() {return service;},
     get counts() {return {prepare: prepareCount, submit: submitCount};},
     authorize: value => {authorized = value;}, restart() {journal.close(); journal = openClientRequestJournal(root, callbacks.journalOptions); install();}};
 }
@@ -288,7 +289,7 @@ test('named submission observes the same original Run after reopening without re
   assert.equal(first.outcome.kind, 'ready');
   assert.deepEqual(first.outcome.submissionRef, f.ref);
   f.restart();
-  const candidate = {epoch: await f.service.issueEpoch({principalId, connection}), nonce: 'fresh-connection'};
+  const candidate = {epoch: await f.issueEpoch({principalId, connection}), nonce: 'fresh-connection'};
   assert.notDeepEqual(candidate.epoch, f.ref.epoch);
   const repeated = await f.port().perform('submit-named-intent', {...request, submissionRef: candidate,
     attemptRef: {operation: 'submit', attemptId: 'second-connection'}});
@@ -311,7 +312,7 @@ test('named submission cannot enter another preparation while its original is st
   const first = f.service.submitNamedAttempt(value);
   try {
     await started;
-    const candidate = {epoch: await f.service.issueEpoch(value), nonce: 'competing-connection'};
+    const candidate = {epoch: await f.issueEpoch(value), nonce: 'competing-connection'};
     const observed = await f.service.submitNamedAttempt({...value, submissionRef: candidate});
     assert.equal(observed.kind, 'observed');
     assert.equal(observed.outcome.kind, 'preparing');
@@ -328,7 +329,7 @@ test('named submission preserves an unknown original and does not certify a forg
   await assert.rejects(f.service.submitNamedAttempt(value), error => error === interruption);
   f.restart();
   const observed = await f.service.submitNamedAttempt({...value, submissionRef: {
-    epoch: await f.service.issueEpoch(value), nonce: 'new-connection-after-loss'}});
+    epoch: await f.issueEpoch(value), nonce: 'new-connection-after-loss'}});
   assert.equal(observed.kind, 'observed');
   assert.equal(observed.outcome.kind, 'preparing');
   assert.deepEqual(observed.outcome.submissionRef, f.ref);
@@ -394,7 +395,7 @@ async function unresolvedSubmissionFixture(t, prepare) {
   assert.equal((await f.service.submitIntent(f.body('SELECT ('))).kind, 'not_accepted');
   now = start + 1000;
   f.journal.retireSubmittedIntent(f.ref, {...fields, expectedRevision: 0}, moon);
-  const fresh = {epoch: await f.service.issueEpoch({principalId, connection}), nonce: 'explicit-fresh-intent'};
+  const fresh = {epoch: await f.issueEpoch({principalId, connection}), nonce: 'explicit-fresh-intent'};
   const value = {...f.body(), submissionRef: fresh, unresolvedHistory: {
     submissionRef: f.ref, acknowledgement: 'possible_prior_execution_and_effects'}};
   return {f, fresh, value};

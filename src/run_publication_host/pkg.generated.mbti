@@ -3350,6 +3350,8 @@ pub fn prepare_client_query_requirement_at_query_time(PreparedClientProgram, @ex
 
 pub fn prepare_client_query_time(PreparedClientProgram, ClientRequestIdentity, String) -> Result[ClientQueryTimePreparation, ClientQueryTimeIssue]
 
+pub fn prepare_client_recovered_direct_model_stop(ClientLocalSavedRunOriginal, ClientJournalPhysicalRow, (ClientLocalExecutionOwnerOriginal) -> Bool, String, (Int64, Int64) -> Bool) -> Result[ClientRunStateStorageUpdate, ClientSavedRunStateUpdateIssue]
+
 pub fn prepare_client_recovered_source_content_candidate(ClientEffectKeyedOriginal, PreparedClientEffectComputation, ClientRequestIdentity, String, String, @value_admission.ReferenceLimits) -> Result[ClientCapturedContent, @run_publication.GeneratedContentReferenceIssue]
 
 pub fn prepare_client_remote_effect_task_physical_start(ClientRemoteEffectTaskProgress, String, String, ClientRequestIdentity, ClientRequestIdentity, String, Bool, Bool, Bool, Bool, Bool) -> Result[Bool, ClientRemoteTaskStartIssue]
@@ -6998,12 +7000,14 @@ pub struct ClientLocalSDKReadPreimages {
 
 type ClientLocalSavedRunOriginal
 pub fn ClientLocalSavedRunOriginal::can_attach(Self) -> Bool
+pub fn ClientLocalSavedRunOriginal::can_recover_direct_model(Self) -> Result[Bool, ClientSavedRunStateUpdateIssue]
 pub fn ClientLocalSavedRunOriginal::cancellation_run(Self) -> ClientRequestCancellationRun
 pub fn ClientLocalSavedRunOriginal::captured_result_retention_key(Self) -> ClientJournalPhysicalKey?
 pub fn ClientLocalSavedRunOriginal::check_projection(Self) -> Result[Unit, ClientLocalSavedRunSupport]
 pub fn ClientLocalSavedRunOriginal::checkpoint_is_terminal(Self) -> Bool
 pub fn ClientLocalSavedRunOriginal::checkpoint_status(Self, project_control? : Bool) -> Result[String?, ClientCheckpointJournalIssue]
 pub fn ClientLocalSavedRunOriginal::committed_read_context(Self, ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.CommittedPublicationLimits) -> Result[CommittedReadContext, @run_publication.CommittedPublicationIssue]
+pub fn ClientLocalSavedRunOriginal::direct_model_publication(Self, ClientLocalNodeValuesInstalledPolicy, ClientCompiledRun, ClientLocalNodeValuesPublicationBinding, (Int32, Int32, Int32) -> Bool) -> (ClientLocalNodeModelJournalOriginal, ClientLocalNodeValuesPublicationOriginal, @run_publication.PublicationContract, String)?
 pub fn ClientLocalSavedRunOriginal::effect_ledger_entries(Self) -> ArrayView[@effect_application.EffectLedgerEntry]
 pub fn ClientLocalSavedRunOriginal::originals(Self) -> (ClientSavedSubmissionSnapshot, ClientLocalRunPolicyOriginal, ClientRunObservationOriginals)
 pub fn ClientLocalSavedRunOriginal::publication_binding(Self) -> String?

@@ -87,7 +87,7 @@ pub fn read_model_call_settlement_locations(
     @decode.int32(ordinal) == Ok(slot) &&
     @decode.lookup(fields, "evidence") is Some(evidence) &&
     @decode.array_length(evidence) is Some(count) &&
-    count >= 6 &&
+    count >= 4 &&
     count <= 8 else {
     return Err(ForeignOriginal)
   }

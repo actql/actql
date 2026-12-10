@@ -24,6 +24,8 @@ pub const MODEL_CALL_ENTRY_JOURNAL_BODY_BYTES : Int32 = 65536
 
 pub const MODEL_CALL_SETTLEMENT_INDEX_BYTES : Int32 = 4096
 
+pub const MODEL_SCOPE_INDEX_CID_BYTES : Int32 = 71
+
 pub const MODEL_SCOPE_INDEX_MAX_BYTES : Int32 = 14200
 
 pub fn acknowledge_model_call_entry(ModelCallEntry, ModelPreparedCallSet) -> ModelCallEntryAcknowledgement?
@@ -172,7 +174,11 @@ pub fn model_call_entry_journal_matches_saved(ModelCallEntryJournalProjection, M
 
 pub fn model_call_entry_journal_matches_settlement(ModelCallEntryJournalWrite, ModelCallSettlement, String, String) -> Bool
 
+pub fn model_call_entry_journal_matches_stopped_attempt(ModelCallEntryJournalWrite, ModelPreparedCallSet, Int32, String, String) -> Bool
+
 pub fn model_call_entry_journal_ordinal_key(@run_publication.BoundModelInvocationScope, Int32) -> @run_publication_host.ClientJournalPhysicalKey
+
+pub fn model_call_entry_journal_scope_ordinal_key(String, Int32) -> @run_publication_host.ClientJournalPhysicalKey
 
 pub fn model_call_entry_journal_write_matches_saved(ModelCallEntryJournalWrite, ModelPreparedCallSet, @run_publication_host.ClientJournalPhysicalRow) -> Bool
 
@@ -476,7 +482,7 @@ pub fn request_model_cancel(ModelExecution) -> Bool
 
 pub fn reserve_original_model_publication_capacity(ModelExecution, @run_publication_host.ClientInferCallScope, Int64, Int64) -> Result[OriginalModelPublicationCapacity, ModelExecutionIssue]
 
-pub fn restore_prepared_model_call(ModelPreparedCallSet, Int32, @run_publication.RunEvidenceValue, ModelAttemptRecords, @run_publication.ModelCaptureBundleRead?, @run_publication.RunEvidenceValue?) -> Result[Unit, ModelExecutionIssue]
+pub fn restore_prepared_model_call(ModelPreparedCallSet, Int32, @run_publication.RunEvidenceValue, ModelAttemptRecords, @run_publication.ModelCaptureBundleRead?, @run_publication.RunEvidenceValue?, settlement? : ModelRestoredCallSettlement) -> Result[Unit, ModelExecutionIssue]
 
 pub fn restore_prepared_model_unknown(ModelPreparedCallSet, Int32, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue) -> Result[Unit, ModelExecutionIssue]
 
@@ -615,6 +621,7 @@ pub struct ModelCallEntryJournalProjection {
 }
 
 type ModelCallEntryJournalWrite
+pub fn ModelCallEntryJournalWrite::ordinal(Self) -> Int32
 
 pub struct ModelCallEntryPersistence {
   mut entry : ModelCallEntry?
@@ -1002,6 +1009,11 @@ pub struct ModelResponseReconciliation {
   attempt : @run_publication.RunEvidenceValue
   authority : @run_publication.RunEvidenceValue
   mut adopted : Bool
+}
+
+pub(all) enum ModelRestoredCallSettlement {
+  ObserveSettlement
+  ConfirmedSettlement
 }
 
 pub struct ModelSavedRawReceipt {

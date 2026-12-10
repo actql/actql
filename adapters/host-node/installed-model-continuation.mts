@@ -242,7 +242,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
     authorityScopeCid, runtime, getCheckpoints, observeDiagnostic});
   const rawStore = modelActivation?.rawStore ?? store;
   const {live, originalResourceCuts, diagnostic, retain, ownedInput, release, usage, leaseReceiptWire,
-    retireReceipt, checkpoints, installOriginalJournal, admittedInventory, readSettled, verifier, prime, retainApprovedInput, retainOtherInput, observe,
+    retireReceipt, checkpoints, installOriginalJournal, admittedInventory, readSettled, verifier, prime, retainApprovedInput, retainDirectInput, observe,
     projectObservation} = custody;
 
   async function openOwned({operation, preparedCallSet, plan, selected, principalId,
@@ -565,8 +565,8 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       if (!installed) observation.noteLoss();
     }
     const unreconciled = new Map<number, UnreconciledEntry>();
-    const retained = existing?.restored;
-    const restored = retained === undefined ? undefined : await selectedOriginal!.restoreCalls!(retained.sendMask);
+    const restored = existing?.restored === undefined
+      ? undefined : await selectedOriginal!.restoreCalls!(existing.restored.sendMask);
     let view = existing === undefined || restored !== undefined ? undefined : callJournal.readModelCalls(existing.inventory);
     let registered = selectedOriginal !== undefined || view !== undefined;
     if (view !== undefined) {
@@ -1297,7 +1297,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       throw error;
     }
   }
-  return Object.freeze({verifier, open, prime, retainApprovedInput, retainOtherInput, release, usage, observe,
+  return Object.freeze({verifier, open, prime, retainApprovedInput, retainDirectInput, release, usage, observe,
     capturedContent: (token: Token, runDefinitionCid: string) =>
       ownedInput(token, runDefinitionCid).capturedContent,
     capturedContentBinding: (token: Token, runDefinitionCid: string) =>
@@ -1306,12 +1306,14 @@ export async function installNodeModelContinuation({moon, control, store, storeA
     discover(runId: string, selected?: SelectNodeModelJournal, resumed?: SourceInventory): readonly SourceInventory[] {
       if (modelActivation === undefined) return checkpoints().journal.discoverModelCallSets({runId, limit: 100}) as readonly SourceInventory[];
       if (selected === undefined) fail('InstalledModelOriginalInventoryUnavailable');
-      if (resumed?.restored !== undefined && resumed.inventory.runId === runId) {
-        const records = selected.restoredRunScopes?.();
-        if (records !== undefined) return records;
+      if (resumed !== undefined && resumed.inventory.runId !== runId) fail('InstalledModelOriginalInventoryUnavailable');
+      const scopes = selected.readRunScopes();
+      const restored = selected.restoredRunScopes?.() ?? [];
+      if (restored.length !== scopes.length || !scopes.every(({scope_cid, input_cid}) =>
+          restored.some(record => record.scopeCid === scope_cid && record.restored?.input.receipt.cid === input_cid))) {
+        fail('InstalledModelOriginalInventoryUnavailable');
       }
-      if (selected.readRunScopes().length !== 0 || resumed !== undefined) fail('InstalledModelOriginalInventoryUnavailable');
-      return [];
+      return restored;
     },
     unresolved: (runId: string, selected?: SelectNodeModelJournal) =>
       selected === undefined ? checkpoints().journal.hasUnresolvedModelCalls(runId) : selected.unresolved(),

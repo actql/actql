@@ -560,13 +560,19 @@ fn advance_model(
           trace.response_cid = preparation.response_cid
           trace.output_cid = preparation.output_cid
         }
+        // The combined Journal confirms the original settlement during restore.
+        // External Checkpoint custody still observes it on resume.
+        let settlement = match state.restored_calls.get(state.progress.slot) {
+          Some(call) => call.settlement
+          None => ObserveSettlement
+        }
         return accept_model_slot(
           state,
           preparation.request,
           preparation.response,
           preparation.key_cid,
           preparation.checked,
-          restored~,
+          settlement~,
         )
       }
     }

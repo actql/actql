@@ -111,3 +111,50 @@ pub fn[E] read_client_local_node_values_settled_owner(
     _ => Err(custody_lost)
   }
 }
+
+///|
+/// Observe a recovered direct Model after the Host returns its physical
+/// execution and confirms that the same exclusion has replaced the old owner.
+pub fn prepare_client_recovered_direct_model_stop(
+  saved : ClientLocalSavedRunOriginal,
+  owner : ClientJournalPhysicalRow,
+  prior_stopped : (ClientLocalExecutionOwnerOriginal) -> Bool,
+  at : String,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[ClientRunStateStorageUpdate, ClientSavedRunStateUpdateIssue] {
+  guard saved.can_recover_direct_model() is Ok(true) else {
+    return Err(OriginalUnavailable)
+  }
+  let (row, run) = saved.run()
+  let (snapshot, _, _) = saved.originals()
+  let (point, _) = client_local_node_values_execution_owner_point(run.request)
+  guard admit_client_local_node_values_execution_owner_receipt(
+      run.request,
+      run.definition,
+      owner,
+    )
+    is Ok(receipt) &&
+    prior_stopped(client_local_node_values_execution_owner_original(receipt)) &&
+    @publication.run_definition_run_id(run.definition) is Ok(run_id) &&
+    @publication.issue_effect_free_unpublished_run_state_wire(
+      run_id,
+      at,
+      [],
+      true,
+      false,
+      65536,
+      8192,
+      64,
+      observed_terminal_outcome=Some(@publication.Failed),
+    )
+    is Ok(wire) else {
+    return Err(OriginalUnavailable)
+  }
+  let stopped : ClientLocalNodeValuesSettledOwner = {
+    run: row,
+    submission: snapshot.submission,
+    owner: { namespace_name: point.namespace_name, row: owner, },
+    advance: true,
+  }
+  prepare_client_run_state_storage_stop(snapshot, stopped, None, wire, fund)
+}

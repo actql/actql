@@ -1,0 +1,6 @@
+supported_targets = "native"
+
+import {
+  "actql/actql/platform_native/sqlite",
+  "moonbitlang/core/env",
+} for "wbtest"

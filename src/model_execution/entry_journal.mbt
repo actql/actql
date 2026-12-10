@@ -239,7 +239,7 @@ struct ModelCallEntryJournalWrite {
   meter_scope : String
   slot : Int32
   count : Int32
-  resumed : Bool
+  restored_unknown_prefix : Bool
   projection : ModelCallEntryJournalProjection
 }
 
@@ -250,9 +250,20 @@ pub fn model_call_entry_journal_ordinal_key(
   scope : @publication.BoundModelInvocationScope,
   slot : Int32,
 ) -> @publication_host.ClientJournalPhysicalKey {
+  model_call_entry_journal_scope_ordinal_key(
+    @publication.model_invocation_scope_cid(scope),
+    slot,
+  )
+}
+
+///|
+pub fn model_call_entry_journal_scope_ordinal_key(
+  scope_cid : String,
+  slot : Int32,
+) -> @publication_host.ClientJournalPhysicalKey {
   {
     namespace_name: "client_model_call_ordinals",
-    key: @publication.model_invocation_scope_cid(scope) + ":" + slot.to_string(),
+    key: scope_cid + ":" + slot.to_string(),
   }
 }
 
@@ -352,7 +363,7 @@ pub fn prepare_model_call_entry_journal_write(
       meter_scope: @publication.model_invocation_scope_cid(scope),
       slot,
       count,
-      resumed: resume_claim is Some(_),
+      restored_unknown_prefix: !prepared.owner.state.unknown_calls.is_empty(),
       projection,
     })
   })
@@ -396,6 +407,11 @@ pub fn model_call_entry_journal_write_matches_saved(
 }
 
 ///|
+pub fn ModelCallEntryJournalWrite::ordinal(self : Self) -> Int32 {
+  self.slot
+}
+
+///|
 /// The settled Call must still own the exact Entry saved by this Write.
 /// This checks lineage only and acknowledges neither record.
 pub fn model_call_entry_journal_matches_settlement(
@@ -404,10 +420,43 @@ pub fn model_call_entry_journal_matches_settlement(
   scope_cid : String,
   attempt_cid : String,
 ) -> Bool {
-  let entry = selected.projection.entry
   model_call_settlement_slot(settlement) == Some(selected.slot) &&
-  physical_equal(settlement.owner, entry.prepared.owner) &&
-  settlement.owner.state.attempts.get(entry.slot) is Some(trace) &&
+  matches_issued_model_call_entry(
+    selected,
+    settlement.owner,
+    scope_cid,
+    attempt_cid,
+  )
+}
+
+///|
+pub fn model_call_entry_journal_matches_stopped_attempt(
+  selected : ModelCallEntryJournalWrite,
+  prepared : ModelPreparedCallSet,
+  slot : Int32,
+  scope_cid : String,
+  attempt_cid : String,
+) -> Bool {
+  slot == selected.slot &&
+  @bounded.session_stopped(prepared.owner.session) &&
+  matches_issued_model_call_entry(
+    selected,
+    prepared.owner,
+    scope_cid,
+    attempt_cid,
+  )
+}
+
+///|
+fn matches_issued_model_call_entry(
+  selected : ModelCallEntryJournalWrite,
+  execution : ModelExecution,
+  scope_cid : String,
+  attempt_cid : String,
+) -> Bool {
+  let entry = selected.projection.entry
+  physical_equal(execution, entry.prepared.owner) &&
+  execution.state.attempts.get(entry.slot) is Some(trace) &&
   physical_equal(trace, entry.trace) &&
   entry.gate_issued &&
   entry.send_started &&

@@ -237,6 +237,12 @@ jobs:
       - name: Prepare the SDK runtime for source consumers
         if: needs.select-targets.outputs.profile != 'documentation'
         run: node scripts/build-sdk-package.mjs --prepare
+      - name: Check shared Client wire policies
+        if: needs.select-targets.outputs.profile != 'documentation'
+        run: |
+          moon build --target js --release --frozen src/client_wire_policy/export
+          cmp _build/js/release/build/client_wire_policy/export/export.js packages/client-wire/policy.generated.js
+          node scripts/local-checks.mjs test node -- --test-name-pattern '^wait wire ingress' packages/client-wire/index.test.mjs
       - name: Test source-only Client wire contracts
         if: ${{ needs.select-targets.outputs.profile != 'documentation' && (needs.select-targets.outputs.profile == 'full') }}
         run: node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- packages/client-wire/cancel-identity.test.mjs packages/client-wire/submission-check-semantics.test.mjs
@@ -1030,7 +1036,7 @@ jobs:
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}
         run: >-
           node scripts/local-checks.mjs test node --
-          --test-name-pattern '^(ordinary (actual (Host (SELECT all|uses the combined observation|delivers the same attempt|rejects a changed committed Result|retains accepted cancellation|serializes bounded CSV)|Content reopens|Mock Host (approves and publishes|preserves an uncertain|recovers a saved response|resumes an approval committed|does not resend a dispatch committed|closes a refused))|combined (Journal (retries a pending Publisher return|shares one byte and object limit)|Model evidence decrypts)|configured (Account adoption|Local))|installed Local SDK Debug steps one original and a cold process reads its Sample and receipt$)'
+          --test-name-pattern '^(ordinary (actual (Host (SELECT all|uses the combined observation|verifies combined Result bytes|delivers the same attempt|rejects a changed committed Result|retains accepted cancellation|serializes bounded CSV)|Content reopens|Mock Host (approves and publishes|preserves an uncertain|recovers a saved response|resumes an approval committed|does not resend a dispatch committed|closes a refused))|combined (Journal (retries a pending Publisher return|shares one byte and object limit)|Model evidence decrypts)|configured (Account adoption|Local))|installed Local SDK Debug steps one original and a cold process reads its Sample and receipt$)'
           adapters/host-node/ordinary-host-connected.actual.test.mjs adapters/host-node/client-interactive-read-public.test.mjs
       - name: Test owner-bound private evidence key initialization
         if: ${{ !cancelled() && steps.cold-runtime-preparation.outcome == 'success' }}

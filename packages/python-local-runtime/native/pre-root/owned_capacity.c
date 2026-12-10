@@ -21,8 +21,8 @@
 #error "Owned backing requires Darwin arm64 or explicitly selected Linux arm64"
 #endif
 
-#include "owned_capacity.h"
-#include "owned_region.h"
+#include "../../../../src/platform_native/host_bootstrap/owned_capacity.h"
+#include "../../../../src/platform_native/host_bootstrap/owned_region.h"
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <string.h>

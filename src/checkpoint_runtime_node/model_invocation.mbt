@@ -634,29 +634,21 @@ pub fn model_stopped_call_admit(
     let outcome = @checkpoint.admit_model_original_evidence(
       "model_attempt_outcome", outcome_wire,
     )
-    if @publication.check_model_invocation_attempt(
-        scope, ordinal, attempt, authority, 1L,
-      )
-      is Err(_) {
-      raise @checkpoint.ModelOriginalFailed("InvalidModelAttempt")
+    match
+      @publication.check_stopped_model_attempt(
+        scope, ordinal, attempt, accounting, outcome, authority,
+      ) {
+      Ok(_) => ()
+      Err(InvalidAttempt) =>
+        raise @checkpoint.ModelOriginalFailed("InvalidModelAttempt")
+      Err(InvalidProof) =>
+        raise @checkpoint.ModelOriginalFailed("InvalidModelStoppedProof")
+      Err(StillUnknown) =>
+        raise @checkpoint.ModelOriginalFailed("ModelAttemptStillUnknown")
     }
-    let attempt_cid = @publication.run_evidence_value_identity(attempt)
     let call = @checkpoint.parse_model_original(attempt_wire)
     let slot_cid = @checkpoint.model_original_text(call, "slot_cid")
-    for wire in [accounting_wire, outcome_wire] {
-      let body = @checkpoint.parse_model_original(wire)
-      if @checkpoint.model_original_text(body, "attempt_cid") != attempt_cid ||
-        @checkpoint.model_original_text(body, "slot_cid") != slot_cid {
-        raise @checkpoint.ModelOriginalFailed("InvalidModelStoppedProof")
-      }
-    }
-    let body = @checkpoint.parse_model_original(outcome_wire)
-    if @checkpoint.model_original_text(body, "category") != "contract_violation" ||
-      !["budget_exceeded", "output_identity", "output_value"].contains(
-        @checkpoint.model_original_text(body, "failure"),
-      ) {
-      raise @checkpoint.ModelOriginalFailed("ModelAttemptStillUnknown")
-    }
+    let attempt_cid = @publication.run_evidence_value_identity(attempt)
     ok({
       "state": Json::string("SavedFailure"),
       "attemptCid": Json::string(attempt_cid),

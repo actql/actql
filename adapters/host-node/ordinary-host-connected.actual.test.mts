@@ -2,17 +2,18 @@ import assert from 'node:assert/strict';
 import test, {type TestContext} from 'node:test';
 import {chmod, mkdir, mkdtemp, readdir, readFile, writeFile, rename, rm, stat, symlink} from 'node:fs/promises';
 import fs from 'node:fs/promises';
-import {syncBuiltinESMExports} from 'node:module';
-import {writeFileSync} from 'node:fs';
+import {createRequire, syncBuiltinESMExports} from 'node:module';
+import {renameSync, writeFileSync} from 'node:fs';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
-import {createCipheriv, createDecipheriv, createHash, createPublicKey, verify} from 'node:crypto';
+import {createCipheriv, createDecipheriv, createHash, createPublicKey, Hash, verify} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {ClientError, getSubmissionAttempt} from '../../packages/sdk/index.mjs';
 import type {ObservationRecord} from '../../packages/local-node/observation.js';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
+import {localProjectFilesystem} from './local-files-native.mjs';
 import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 import {createHostObservationConnection} from '../host-common/observation.mjs';
 import {prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
@@ -188,6 +189,170 @@ test('ordinary actual Host SELECT all close reopen and independent instances wit
     await assert.rejects(attached.result('absent').deliveryAttempt(reader.attemptId), {code: 'ClientHostFailure'});
     assert.deepEqual(await a.sql('SELECT 4 AS id').all(), [{id: 4}]);
   } finally {try {await a?.close();} finally {try {await b?.close();} finally {process.chdir(cwd);}}}
+});
+
+test('ordinary actual Host verifies combined Result bytes before delivery', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-combined-result-bytes-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const cwd = process.cwd();
+  const root = join(directory, 'host');
+  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {directory: root}});
+  const label = 'x'.repeat(2048);
+  // GENERATE_ARRAY yields INT64, which the JSONL contract represents as text.
+  const rows = Array.from({length: 96}, (_, index) => ({id: String(index + 1), label}));
+  const expected = Buffer.from(rows.map(row => JSON.stringify(row) + '\n').join(''));
+  const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
+  let client;
+  process.chdir(directory);
+  try {
+    client = await open();
+    const original = await client.startSource(
+      `SELECT id, '${label}' AS label FROM UNNEST(GENERATE_ARRAY(1, ${rows.length})) AS id ORDER BY id |> RESULT answer;`,
+      {format: 'aql'},
+    );
+    assert.equal((await original.wait()).status, 'succeeded');
+    await client.close();
+    client = undefined;
+    const results = join(root, 'results');
+    const payloads = (await readdir(results)).filter(name => name.startsWith('payload-'));
+    assert.equal(payloads.length, 1);
+    const filename = join(results, payloads[0]);
+    const payload = await readFile(filename);
+    const payloadSha = sha256(payload);
+    const outputSha = sha256(expected);
+    assert.notEqual(payloadSha, outputSha, 'the fixture distinguishes storage and delivery digests');
+
+    // The native image freezes its exports. Wrap the checkout's cached module
+    // before reopen and delegate every operation to the same native image.
+    const files = localProjectFilesystem() as {
+      openRootFile(root: unknown, name: string): object;
+      fileRootRead(file: object, offset: number, length: number): Buffer;
+    };
+    const addon = Object.values(createRequire(import.meta.url).cache).find(entry => entry?.exports === files);
+    assert.ok(addon, 'the source checkout loads Local Files through the Node module cache');
+    const descriptors = new WeakSet<object>();
+    let bytesRead = 0, hashes = 0;
+    addon.exports = Object.freeze({
+      ...files,
+      openRootFile(parent: unknown, name: string) {
+        const file = files.openRootFile(parent, name);
+        if (name === payloads[0]) descriptors.add(file);
+        return file;
+      },
+      fileRootRead(file: object, offset: number, length: number) {
+        const bytes = files.fileRootRead(file, offset, length);
+        if (descriptors.has(file)) bytesRead += bytes.length;
+        return bytes;
+      },
+    });
+    t.after(() => {addon.exports = files;});
+    client = await open();
+    const run = await client.attach(original.ref);
+    const result = run.result('answer');
+    bytesRead = 0;
+    const digest = Hash.prototype.digest;
+    t.mock.method(Hash.prototype, 'digest', function (this: Hash, encoding?: BufferEncoding) {
+      const computed = Reflect.apply(digest, this, encoding === undefined ? [] : [encoding]) as Buffer | string;
+      const hex = typeof computed === 'string' ? Buffer.from(computed, encoding).toString('hex') : computed.toString('hex');
+      if (hex === payloadSha) hashes++;
+      return computed;
+    });
+    for (const observe of [() => run.status(), () => run.wait()]) {
+      const state = await observe();
+      assert.equal(state.status, 'succeeded');
+      assert.equal(state.result_availability.answer.state, 'available');
+      assert.deepEqual({bytesRead, hashes}, {bytesRead: 0, hashes: 0});
+    }
+
+    // This is the Local SDK's delivery sink. Capture offered bytes even if
+    // decoding subsequently fails or the reader stops consuming.
+    const delivered: Buffer[] = [];
+    let afterFirstWrite: (() => void) | undefined;
+    const write = WritableStreamDefaultWriter.prototype.write;
+    t.mock.method(WritableStreamDefaultWriter.prototype, 'write',
+      async function (this: WritableStreamDefaultWriter<Uint8Array>, chunk: Uint8Array) {
+        const first = delivered.length === 0;
+        delivered.push(Buffer.from(chunk));
+        await write.call(this, chunk);
+        if (first) afterFirstWrite?.();
+      });
+    const readRows = async (reader: ReturnType<typeof result.rows>) => {
+      const found = [];
+      for await (const row of reader) found.push(row);
+      return found;
+    };
+    const reader = result.rows();
+    const found = await readRows(reader);
+    assert.deepEqual(found.map(row => row.id), rows.map(row => row.id));
+    assert.ok(found.every(row => row.label === label), 'the SDK yields each complete label');
+    assert.deepEqual({bytesRead, hashes}, {bytesRead: payload.length * 2, hashes: 1});
+    assert.deepEqual(delivered.pop(), Buffer.of(0x1e), 'transport completion marker');
+    assert.ok(Buffer.concat(delivered).equals(expected), 'the offered JSONL matches the selected rows');
+    const completed = await result.deliveryAttempt(reader.attemptId);
+    assert.equal(completed.kind, 'found');
+    assert.equal(completed.record?.state, 'succeeded');
+    assert.equal(completed.record?.confirmed_byte_count, expected.length);
+    assert.equal(completed.record?.delivered_sha256, outputSha);
+    const receiptCid = completed.record?.result_delivery_receipt_cid;
+    assert.ok(receiptCid);
+    const originalStore = new DatabaseSync(join(root, 'state', 'client.sqlite3'), {readOnly: true});
+    try {
+      const row = originalStore.prepare("SELECT body FROM actql_records WHERE namespace = 'publication_contract' AND record_key = ?")
+        .get(receiptCid);
+      assert.ok(row?.body instanceof Uint8Array);
+      const receipt = JSON.parse(Buffer.from(row.body).toString('utf8'));
+      assert.equal(receipt.delivered_byte_count, expected.length);
+      assert.equal(receipt.delivered_sha256, outputSha);
+    } finally {originalStore.close();}
+
+    delivered.length = 0;
+    const corrupt = Buffer.from(payload);
+    const text = corrupt.lastIndexOf(label);
+    assert.ok(text >= 0);
+    corrupt[text] = 'y'.charCodeAt(0); // Same length and still a valid serialized row.
+    await writeFile(filename, corrupt);
+    try {
+      const refused = result.rows();
+      await assert.rejects(readRows(refused), {attemptId: refused.attemptId});
+      assert.equal(delivered.length, 0);
+      const attempt = await result.deliveryAttempt(refused.attemptId);
+      assert.equal(attempt.kind, 'found');
+      assert.equal(attempt.record?.state, 'failed');
+      assert.equal(attempt.record?.confirmed_byte_count, 0);
+    } finally {
+      await writeFile(filename, payload);
+    }
+
+    const withheld = join(directory, 'withheld-result');
+    for (const stop of ['generation change', 'cancellation'] as const) {
+      delivered.length = 0;
+      const controller = new AbortController();
+      let stopped = false;
+      afterFirstWrite = () => {
+        if (stop === 'generation change') renameSync(filename, withheld);
+        else controller.abort();
+        stopped = true;
+      };
+      const interrupted = result.rows({signal: controller.signal});
+      try {
+        await assert.rejects(readRows(interrupted), {attemptId: interrupted.attemptId}, stop);
+        assert.equal(stopped, true, stop);
+        assert.equal(delivered.length, 1, stop);
+        assert.ok(delivered[0].length > 0 && delivered[0].length < expected.length, stop);
+        assert.ok(delivered[0].equals(expected.subarray(0, delivered[0].length)), stop);
+        const attempt = await result.deliveryAttempt(interrupted.attemptId);
+        assert.equal(attempt.kind, 'found');
+        assert.equal(attempt.record?.state, stop === 'cancellation' ? 'cancelled' : 'failed');
+        assert.equal(attempt.record?.result_delivery_receipt_cid, undefined);
+      } finally {
+        afterFirstWrite = undefined;
+        if (stopped && stop === 'generation change') await rename(withheld, filename);
+      }
+    }
+  } catch (cause) {
+    t.diagnostic(JSON.stringify(describeFailure(cause)));
+    throw cause;
+  } finally {try {await client?.close();} finally {process.chdir(cwd);}}
 });
 
 test('ordinary actual Host delivers the same attempt once across concurrent readers', async t => {
@@ -1968,6 +2133,13 @@ test('ordinary actual Mock Host recovers a saved response after the process stop
   };
   assert.deepEqual(counts(), [1, 0, 0]);
   const {ref, signed} = JSON.parse(await readFile(replay, 'utf8'));
+  const originalJournal = new DatabaseSync(join(project.directory, '.actql', stateDirectory, journalDatabaseFile));
+  try {
+    // Give the direct scanner the same candidate key as the approved Effect
+    // recovery. The retained Checkpoint still owns the dispatch.
+    originalJournal.prepare(`INSERT OR IGNORE INTO actql_records (namespace, record_key, revision, body)
+      VALUES ('client_model_call_scopes', ?, 0, ?)`).run(ref.runDefinitionCid, Buffer.from('must not open direct Model scope'));
+  } finally {originalJournal.close();}
   const now = Date.now;
   const rename = fs.rename;
   let sends = 0;

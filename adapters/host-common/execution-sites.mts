@@ -19,7 +19,6 @@ type RetainedCloseProgress = CoreHandle<'RetainedCloseProgress'>;
 type RetainedHoldingProgress = CoreHandle<'RetainedHoldingProgress'>;
 type HostCleanupProgress = CoreHandle<'HostCleanupProgress'>;
 type HostSuccessProgress = CoreHandle<'HostSuccessProgress'>;
-type RemoteJournalHandle = CoreHandle<'RemoteJournal'>;
 type Optional<Value> = Value | null | undefined;
 
 type Capacity = Readonly<{retainedBytes: bigint; executionBytes: bigint}>;
@@ -530,17 +529,6 @@ export function planExecutionSitePlacement(
 export function executionSiteTransferProvider(installation: object) {
   return (installations.get(installation) ??
     fail('ForeignExecutionSiteInstallation')).policy.transferProvider;
-}
-
-// The physical adapter receives only the opaque MoonBit Site authority. Site
-// generation, revocation, and capacity remain owned by the portable control.
-export function createExecutionSiteRemoteJournal(site: unknown, remoteControl: Readonly<{createJournal(site: SiteHandle): RemoteJournalHandle}>) {
-  const state = controlled(siteState(site));
-  if (remoteControl === null || typeof remoteControl !== 'object' ||
-      typeof remoteControl.createJournal !== 'function') {
-    fail('MissingRemoteSiteControl');
-  }
-  return remoteControl.createJournal(state.handle);
 }
 
 export function executionSiteCandidate<Input extends SiteInput>({

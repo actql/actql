@@ -347,15 +347,19 @@ export function createInstalledModelContinuationCustody<Installation extends Che
         restored: Object.freeze({input: retained, sendMask: Object.freeze(sendMask)})});
     }});
   }
-  function retainOtherInput({body, receipt, scopeCid, sendMask}: Pick<ApprovedFixedInput, 'body' | 'receipt'> &
-      Readonly<{scopeCid: string; sendMask: readonly boolean[]}>): SourceInventory {
+  function retainDirectInput(scopeCid: string, receipt: Receipt, body: Uint8Array,
+      readMask: (count: number) => readonly boolean[]) {
     const snapshot = decodeSnapshot(body);
+    if (snapshot.version !== 'actql-installed-model-input/0.1' || snapshot.scopeCid !== scopeCid) {
+      fail('ModelSnapshotBindingMismatch');
+    }
     const fixedInputReceiptWire = canonicalJson(receipt);
     const originals = Object.freeze({...snapshot.originals, fixedInputReceiptWire});
     const input = retainSnapshot(fixedInputReceiptWire, receipt, snapshot, body.byteLength);
     try {
       const inventory = admittedInventory(originals as Originals, true, input);
-      if (scopeCid !== snapshot.scopeCid || inventory.runId !== receipt.runId ||
+      const sendMask = readMask(inventory.slots.length);
+      if (inventory.runId !== receipt.runId ||
           inventory.runDefinitionCid !== receipt.runDefinitionCid || sendMask.length !== inventory.slots.length) {
         fail('ModelSnapshotBindingMismatch');
       }
@@ -411,7 +415,7 @@ export function createInstalledModelContinuationCustody<Installation extends Che
     return projectObservation(entry, result);
   }
   return Object.freeze({live, originalResourceCuts, diagnostic, retain, ownedInput, release, usage, leaseReceiptWire,
-    retireReceipt, checkpoints, installOriginalJournal, admittedInventory, readSettled, verifier, prime, retainApprovedInput, retainOtherInput, observe,
+    retireReceipt, checkpoints, installOriginalJournal, admittedInventory, readSettled, verifier, prime, retainApprovedInput, retainDirectInput, observe,
     projectObservation,
     get checkpointInstallation() { return checkpointInstallation; }});
 }

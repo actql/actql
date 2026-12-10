@@ -7,6 +7,7 @@ import test from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {openClientRequestJournal} from './client-request-journal.mjs';
+import {issueNodeClientSubmissionEpoch} from './client-submission.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 
 const authorityScopeCid = `sha256:${'a'.repeat(64)}`;
@@ -49,6 +50,27 @@ function verify(journal, epoch, fields = {}) {
     authorityScopeCid, currentAuthorization: true, purpose: 'admit', ...fields,
   }, moon);
 }
+
+test('Node epoch issuance passes boolean authorization and rejects truthy non-booleans', async t => {
+  const f = await fixture(t);
+  const epoch = await issueNodeClientSubmissionEpoch({
+    moon,
+    authorizedScope: () => ({authorityScopeCid, namespaceId: 'epoch-scope'}),
+    journal: {
+      issueSubmissionEpoch(fields, runtime) {
+        assert.equal(fields.currentAuthorization, true);
+        return f.journal.issueSubmissionEpoch(fields, runtime);
+      },
+    },
+  }, {principalId: 'epoch-user',
+    connection: {mode: 'local', owner: 'local', durability: 'durable', consentRefs: [], runners: []}});
+  assert.equal(verify(f.journal, epoch).validity, 'admissible');
+
+  for (const currentAuthorization of [1, 'true', {}]) {
+    assert.throws(() => f.journal.issueSubmissionEpoch({authorityScopeCid, currentAuthorization}, moon),
+      {code: 'ClientSubmissionEpochUnauthorized'});
+  }
+});
 
 test('submission epoch expiry survives restart and a backwards clock', async t => {
   const f = await fixture(t);

@@ -25,7 +25,7 @@ test('process input preparation selects fresh original private backings only onc
   const selected = fixture();
   const directory = join(namespace, 'process-region');
   assert.deepEqual(selected, {ACTQL_TEST_NATIVE_PROCESS_REGION_ROOT: directory});
-  const names = ['prepared', 'capture-refusal', 'startup', 'process-channel-foreign',
+  const names = ['prepared', 'capture-refusal', 'process-channel-foreign',
     'process-channel-unstarted', 'process-channel-started', 'process-channel-pending',
     'process-channel-read-context'];
   assert.deepEqual(readdirSync(directory).sort(), names.map(name => name + '.backing').sort());

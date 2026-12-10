@@ -225,8 +225,7 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
   const control = core.publicationControl;
   const run = async ({preparedProgram, plan, store, principalId, signal,
     retainExecution, acquiredInfer, acquiredContent, replay = false, beginPhysicalWork = () => {},
-    submission, existingModel, modelClaim, selectModelJournal, completeModelPublication, acceptedRetention: restoredRetention,
-    assertCurrent, originalPreparation, preparationHolder}: RunInput): RunResult => {
+    submission, existingModel, modelClaim, selectModelJournal, completeModelPublication, acceptedRetention: restoredRetention, assertCurrent, originalPreparation, preparationHolder}: RunInput): RunResult => {
     const selected = selections.get(preparedProgram);
     if (selected === undefined || selected.graph !== plan.inferGraph) {
       throw new Error('InstalledInferSelectionMissing');
@@ -254,7 +253,8 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
         originalPreparation: original, managedPublication: model.managed, acceptedRetention: borrowRetention(model.managed)});
     }
     let directRequestModel: PreparedModelView | undefined, restoredRequestModel: ModelRecovery | undefined,
-      managedPublication: PublicationInputs['managedPublication'];
+      managedPublication: PublicationInputs['managedPublication'],
+      recoveredPublication: PublicationInputs['restoredRetention'];
     const configuredModel = selected.restoredRun === undefined && !selected.localMock && selected.originalReadInstallation === undefined &&
       selected.occurrence !== undefined && selected.components === undefined &&
       selected.serializationGraph === undefined && moon.clientProgramAcquisitionCount(preparedProgram) <= 1;
@@ -307,12 +307,13 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
           managedPublication, acceptedRetention: borrowRetention(managedPublication)});
       }
     }
-    if (selected.restoredRun !== undefined) {
+    const restoredRun = selected.restoredRun;
+    if (restoredRun !== undefined) {
       // The restored typed owner is the same Journal-selected compilation,
       // not a fresh ordinary Request module or an unbacked legacy admission.
-      control.checkRestoredClientInferRunOwner(selected.restoredRun, preparedProgram);
-      if (selected.restoredRun.compiled !== plan.compiled || selected.restoredRun.graph !== selected.graph ||
-          selected.restoredRun.runDefinition !== plan.runDefinition || existingModel === undefined) {
+      control.checkRestoredClientInferRunOwner(restoredRun, preparedProgram);
+      if (restoredRun.compiled !== plan.compiled || restoredRun.graph !== selected.graph ||
+          restoredRun.runDefinition !== plan.runDefinition || existingModel === undefined) {
         throw new TypeError('ForeignRestoredInferOriginal');
       }
       if (originalPreparation !== undefined || typeof prepareModelRecoveryPlan !== 'function') {
@@ -324,6 +325,13 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
           (['retain', 'retire', 'assertRuntimeCurrent'] as const).some(name => typeof restoredRequestModel![name] !== 'function')) {
         throw new TypeError('ForeignRestoredInferOriginalPreparation');
       }
+      if (restoredRetention !== undefined) {
+        const original = restoredRequestModel;
+        recoveredPublication = {...restoredRetention, assertOwnerCurrent() {
+          original.assertRuntimeCurrent();
+          control.checkRestoredClientInferRunOwner(restoredRun, preparedProgram);
+        }};
+      }
       if (selected.components !== undefined || moon.clientProgramTaskCount(preparedProgram) !== 1) {
         return runInstalledComposedInfers({moon, control, preparedProgram, plan,
           selected: selected.components === undefined ? {...selected, components: [selected]} : selected,
@@ -332,7 +340,7 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
           completeModelPublication, ...journalSelection,
           prepareAcquisition, prepareRetainedCaptureAcquisition, sourceAccessFor, sourceAdapterFor, namespaceId, authorityScopeCid, storeAuthorityCid,
           now, faultInjection, registry, values, fragment, ordered, computeConfigurations,
-          originalPreparation: restoredRequestModel, acceptedRetention: restoredRetention});
+          originalPreparation: restoredRequestModel, acceptedRetention: restoredRetention, restoredRetention: recoveredPublication});
       }
     }
     const originalInstallation = restoredRequestModel === undefined ? selected.originalReadInstallation : undefined;
@@ -1009,7 +1017,7 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
       publicationFor: ({issuance, modelEvidence}) => inferTaskPublicationPlan({
         moon, control, preparedProgram, admitted: plan, operation: operation! as Operation & PublicationInputs['operation'], issuance,
         modelEvidence, namespaceId, sourceEvidence: sources,
-        authorityScopeCid, storeAuthorityCid, now, managedPublication, acceptedRetention,
+        authorityScopeCid, storeAuthorityCid, now, managedPublication, acceptedRetention, restoredRetention: recoveredPublication,
         assertCurrent() {
           assertCurrent?.(); assertOriginalRuntime();
           if (directRequestModel !== undefined) {

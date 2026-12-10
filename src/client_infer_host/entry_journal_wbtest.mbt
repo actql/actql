@@ -406,7 +406,9 @@ test "settled original Model grows the same reserved scope and guards its Entry 
   assert_false(
     call_settlement_journal_matches_saved(plan, { ..saved, revision: 1L, }),
   )
-  assert_true(@model.acknowledge_model_call_settlement(proof.settlement))
+  assert_true(
+    @model.acknowledge_model_call_settlement(proof.settlement.unwrap()),
+  )
   cancel(active) |> ignore
   assert_true(fixture_finish(active, initial_work=settled) is Stopped(_))
   assert_true(cleanup(active).unwrap())

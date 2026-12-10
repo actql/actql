@@ -46,13 +46,19 @@
   ],
   "provider_inputs": [
     "src/platform_native/host_bootstrap/bootstrap_stub.c",
-    "packages/python-local-runtime/native/pre-root/scoped-read-review.patch",
-    "packages/python-local-runtime/native/pre-root/scoped-read-source.json",
-    "packages/python-local-runtime/native/pre-root/owned_capacity.h",
+    "src/platform_native/host_bootstrap/command_scope.inc",
+    "src/platform_native/host_bootstrap/owned_capacity.h",
+    "src/platform_native/host_bootstrap/owned_region.h",
+    "src/platform_native/host_bootstrap/read_lifetime.h",
+    "src/platform_native/host_bootstrap/read_lifetime.inc",
     "src/platform_native/host_bootstrap/command_platform.h",
     "src/platform_native/host_bootstrap/command_platform_unavailable.h",
     "src/platform_native/host_bootstrap/component_domain_minimum.h",
     "src/platform_native/host_bootstrap/working_origin.inc"
+  ],
+  "scoped_provider_inputs": [
+    "packages/python-local-runtime/native/pre-root/scoped-read-review.patch",
+    "packages/python-local-runtime/native/pre-root/scoped-read-source.json"
   ],
   "memory": {
     "implementation": "upstream-memsys5",

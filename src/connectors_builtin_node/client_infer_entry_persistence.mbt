@@ -322,8 +322,10 @@ pub fn client_bind_node_model_entry_write(
     journal,
     run,
     (_, reader) => {
-      guard @model.prepared_model_scope(prepared) is Some(scope) &&
-        run.read_row(
+      guard @model.prepared_model_scope(prepared) is Some(scope) else {
+        return Err(@model.ForeignOriginal)
+      }
+      guard run.read_row(
           reader,
           run_key,
           @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
@@ -427,6 +429,41 @@ pub fn client_bind_node_model_entry_write(
 }
 
 ///|
+fn read_node_model_call_entry_point(
+  run : ClientNodeModelJournalRun,
+  reader : @node_sqlite.SqliteRecordLoan,
+  scope : @publication.BoundModelInvocationScope,
+  slot : Int32,
+) -> Result[
+  @publication_host.ClientJournalPhysicalRow?,
+  @model.ModelCallEntryJournalIssue,
+] {
+  let ordinal = @model.model_call_entry_journal_ordinal_key(scope, slot)
+  match run.read_row(reader, ordinal, 71L) {
+    Ok(None) => Ok(None)
+    Ok(Some(pointer)) => {
+      let cid = @utf8.decode(pointer.body) catch {
+        _ => return Err(@model.ForeignOriginal)
+      }
+      guard pointer.revision == 0L &&
+        @publication.valid_contract_cid(cid) &&
+        run.read_row(
+          reader,
+          { namespace_name: "client_model_call_originals", key: cid, },
+          @model.MODEL_CALL_ENTRY_JOURNAL_BODY_BYTES.to_int64(),
+        )
+        is Ok(Some(original)) &&
+        original.revision == 0L &&
+        original.body.length() > 0 else {
+        return Err(@model.ForeignOriginal)
+      }
+      Ok(Some(original))
+    }
+    Err(issue) => Err(issue)
+  }
+}
+
+///|
 fn read_node_model_call_entry_rows(
   run : ClientNodeModelJournalRun,
   reader : @node_sqlite.SqliteRecordLoan,
@@ -437,35 +474,42 @@ fn read_node_model_call_entry_rows(
   (@publication_host.ClientJournalPhysicalRow, @model.SavedModelCallEntry)?,
   @node_journal.HostError,
 ] {
-  let unavailable = node_model_entry_unavailable()
-  let ordinal = @model.model_call_entry_journal_ordinal_key(scope, slot)
-  match run.read_row(reader, ordinal, 71L) {
+  match read_node_model_call_entry_point(run, reader, scope, slot) {
     Ok(None) => Ok(None)
-    Ok(Some(pointer)) => {
-      let cid = @utf8.decode(pointer.body) catch {
-        _ => return Err(unavailable)
-      }
-      guard pointer.revision == 0L &&
-        @publication.valid_contract_cid(cid) &&
-        run.read_row(
-          reader,
-          { namespace_name: "client_model_call_originals", key: cid, },
-          @model.MODEL_CALL_ENTRY_JOURNAL_BODY_BYTES.to_int64(),
-        )
-        is Ok(Some(original)) &&
-        @model.read_saved_model_call_entry(
-          scope,
-          slot,
-          run.request,
-          original,
-          fund_decode,
-        )
-        is Ok(saved) else {
-        return Err(unavailable)
-      }
-      Ok(Some((original, saved)))
-    }
-    Err(_) => Err(unavailable)
+    Ok(Some(original)) =>
+      @model.read_saved_model_call_entry(
+        scope,
+        slot,
+        run.request,
+        original,
+        fund_decode,
+      )
+      .map(saved => Some((original, saved)))
+      .map_err(_ => node_model_entry_unavailable())
+    Err(_) => Err(node_model_entry_unavailable())
+  }
+}
+
+///|
+fn observe_node_model_preceding_slot(
+  run : ClientNodeModelJournalRun,
+  reader : @node_sqlite.SqliteRecordLoan,
+  scope : @publication.BoundModelInvocationScope,
+  slot : Int32,
+) -> Result[Bool, @model.ModelCallEntryJournalIssue] {
+  guard read_node_model_call_entry_point(run, reader, scope, slot)
+    is Ok(Some(entry)) else {
+    return Err(@model.ForeignOriginal)
+  }
+  match
+    run.read_row(
+      reader,
+      { namespace_name: "client_model_call_settlements", key: entry.key, },
+      @model.MODEL_CALL_SETTLEMENT_INDEX_BYTES.to_int64(),
+    ) {
+    Ok(None) => Ok(false)
+    Ok(Some(row)) if row.revision == 0L && row.body.length() > 0 => Ok(true)
+    _ => Err(@model.ForeignOriginal)
   }
 }
 
@@ -504,21 +548,6 @@ fn observe_node_model_call_records(
 }
 
 ///|
-fn observe_node_model_preceding_slot(
-  run : ClientNodeModelJournalRun,
-  reader : @node_sqlite.SqliteRecordLoan,
-  scope : @publication.BoundModelInvocationScope,
-  slot : Int32,
-) -> Result[Bool, @model.ModelCallEntryJournalIssue] {
-  observe_node_model_call_records(reader, scope, slot, run.fund_body).bind(value => {
-    match value {
-      Some(settled) => Ok(settled)
-      None => Err(@model.ForeignOriginal)
-    }
-  })
-}
-
-///|
 #export_name("clientReadNodeModelCallEntry")
 pub fn client_read_node_model_call_entry(
   journal : @node_journal.Journal,
@@ -554,7 +583,7 @@ pub fn client_bind_node_model_settlement_write(
   prepared : @model.ModelPreparedCallSet,
   entry : @model.ModelCallEntryJournalWrite,
   publisher : @publication_host.ClientLocalNodeValuesPublicationBinding,
-  capture : @model.ModelCaptureExport,
+  capture : @model.ModelCaptureExport?,
   wire : String,
   fund_index : (Int32) -> Bool,
   evidence : ClientNodeModelEvidenceStorage,
@@ -582,22 +611,45 @@ pub fn client_bind_node_model_settlement_write(
           entry_target.target,
           entry_target.body.length().to_int64(),
         )
-        is Ok(Some(original_entry)) &&
-        @infer_host.prepare_call_settlement_original(active, prepared, scope)
-        is Ok(proof) else {
+        is Ok(Some(original_entry)) else {
         return Err(@model.ForeignOriginal)
       }
-      let (bundle, held) = match
-        @model.admit_model_call_settlement_bundle(
-          capture,
-          proof.settlement,
-          wire,
-          evidence.fund,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
+      let (proof, held) = match capture {
+        Some(capture) => {
+          guard @infer_host.prepare_call_settlement_original(
+              active, prepared, scope,
+            )
+            is Ok(proof) &&
+            proof.settlement is Some(settlement) else {
+            return Err(@model.ForeignOriginal)
+          }
+          match
+            @model.admit_model_call_settlement_bundle(
+              capture,
+              settlement,
+              wire,
+              evidence.fund,
+            ) {
+            Ok((bundle, held)) => {
+              proof.leaves.push(bundle)
+              (proof, held)
+            }
+            Err(issue) => return Err(issue)
+          }
+        }
+        None => {
+          guard @infer_host.prepare_stopped_call_settlement_original(
+              active,
+              prepared,
+              scope,
+              entry.ordinal(),
+            )
+            is Ok(proof) else {
+            return Err(@model.ForeignOriginal)
+          }
+          (proof, 0L)
+        }
       }
-      proof.leaves.push(bundle)
       guard @infer_host.prepare_call_settlement_journal_write(
           active,
           proof,

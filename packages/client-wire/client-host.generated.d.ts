@@ -2329,3 +2329,6 @@ export declare function validAdmissionContract(value: unknown, selected: WireCon
 export declare function validHeldContract(value: unknown, expected: string): value is WireHeldShape;
 export declare function validRequestLookupContract(value: unknown, expected: string): value is WireLookupFoundShape | WireLookupNotFoundShape | WireLookupUnknownShape | WireHeldShape;
 export declare function validCheckOutcomeContract(value: unknown): value is WireCheckOutcomeShape;
+
+// Linked MoonBit wire policy.
+export declare function validWaitWireFields(until: unknown, since: unknown): boolean;

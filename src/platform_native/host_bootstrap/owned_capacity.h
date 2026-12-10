@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Review-only native preparation. This is not an installed runtime API. */
+/* Private Native command and scoped diagnostics share these physical ABI declarations. */
 typedef struct actql_owned_capacity actql_owned_capacity;
 
 enum actql_owned_status {

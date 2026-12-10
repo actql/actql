@@ -86,7 +86,6 @@ type SubmissionService = Readonly<{
   submitAttempt(request: AttemptRequest): Promise<AttemptResult | ObservedAttempt | RejectedAttempt>;
   submitNamedAttempt(request: NamedRequest): Promise<WireNamedSubmissionAttempt>;
   lookupSubmission(request: LookupRequest): Promise<WireSubmissionLookup>;
-  issueEpoch(request: Actor): Promise<ReturnType<Journal['issueSubmissionEpoch']>>;
 }>;
 type Ready = Extract<WireSubmissionOutcome, {kind: 'ready'}>;
 type Disclosed = WireSubmissionLookup & Readonly<{checkObservation?: WireCheckOutcome}>;
@@ -126,7 +125,7 @@ type ValuesInstallation = ValuesLookupInstallation &
   finishNamedPreparation?(request: NamedRequest): void;
   submit(request: Submission, original: NodeValuesSubmissionOriginal): MaybePromise<WireSubmitReply>;
 }>;
-type ValuesSubmissionService = Pick<SubmissionService, 'lookupSubmission' | 'issueEpoch' | 'submitNamedAttempt'> & Readonly<{
+type ValuesSubmissionService = Pick<SubmissionService, 'lookupSubmission' | 'submitNamedAttempt'> & Readonly<{
   lookupRequest: Installation['lookupRequest'];
   submitAttempt(request: AttemptRequest): Promise<WireSubmissionAttempt>;
 }>;
@@ -301,13 +300,6 @@ function installValuesSubmissionObservation({values, moon, authorizedScope, auth
   }});
   return {submission, observation, reauthorize, assertScope, ready, observeOutcome, lookupSubmission, lookupRequest,
     operation, retainRequestTime};
-}
-
-// A retained Host can answer the same original Reference without installing
-// preparation or submission callbacks. The existing owner still controls
-// epoch observation and the recovery of an already admitted Run.
-export function installNodeValuesSubmissionLookup(options: ValuesLookupInstallation) {
-  return installValuesSubmissionObservation(options).lookupSubmission;
 }
 
 type ValuesSubmitObservationPort = Readonly<{
@@ -586,7 +578,6 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
     submitNamedAttempt,
     lookupSubmission,
     lookupRequest,
-    issueEpoch(request: Actor) {return issueNodeClientSubmissionEpoch({journal: values.journal, moon, authorizedScope}, request);},
   });
 }
 
@@ -1111,6 +1102,5 @@ function installJournalSubmission({journal, moon, authorizedScope,
     return immutable(answer);
   };
   return Object.freeze({submitIntent: operation(submitIntent), submitAttempt: operation(submitAttempt),
-    submitNamedAttempt: operation(submitNamedAttempt), lookupSubmission: operation(lookupSubmission, false),
-    issueEpoch(request: Actor) {return issueNodeClientSubmissionEpoch({journal,moon,authorizedScope},request);}});
+    submitNamedAttempt: operation(submitNamedAttempt), lookupSubmission: operation(lookupSubmission, false)});
 }

@@ -17,8 +17,8 @@ pub fn model_call_entry_journal_capacity_target(
 }
 
 ///|
-/// Every preceding slot has its original Entry. A resumed scope may still
-/// have an unresolved Entry, which contributes one row rather than two.
+/// A preceding unanswered Entry contributes one row to the same reservation.
+/// The original Write checks the prefix whenever execution restored an unknown Entry.
 pub fn model_call_entry_journal_capacity_successor(
   plan : ModelCallEntryJournalWrite,
   previous : (Int64, Int64)?,
@@ -86,7 +86,7 @@ fn model_call_journal_capacity_successor(
       plan.slot,
       phase,
       previous,
-      plan.resumed,
+      plan.restored_unknown_prefix,
       preceding_slot,
     ) {
     Ok(value) => value
@@ -128,11 +128,12 @@ fn admit_entry_capacity_predecessor(
   slot : Int32,
   phase : Int64,
   previous : (Int64, Int64)?,
-  resumed : Bool,
+  restored_unknown_prefix : Bool,
   preceding_slot : ((Int32) -> Result[Bool, ModelCallEntryJournalIssue])?,
 ) -> Result[(Int64, Int64), ModelCallEntryJournalIssue] {
   let mut expected = slot.to_int64() * 2L + phase
-  if resumed {
+  let before = previous.unwrap_or((0L, 0L))
+  if restored_unknown_prefix {
     guard preceding_slot is Some(observe) else { return Err(ForeignOriginal) }
     for prior in 0..<slot {
       match observe(prior) {
@@ -142,7 +143,6 @@ fn admit_entry_capacity_predecessor(
       }
     }
   }
-  let before = previous.unwrap_or((0L, 0L))
   guard before.1 == expected &&
     (if expected == 0L { previous is None } else { before.0 > 0L }) else {
     return Err(ForeignOriginal)

@@ -1,6 +1,6 @@
 #ifndef ACTQL_OWNED_DOMAIN_BORROW_H
 #define ACTQL_OWNED_DOMAIN_BORROW_H
-#include "owned_capacity.h"
+#include "../../../../src/platform_native/host_bootstrap/owned_capacity.h"
 
 /* Physical transport only, called by the trusted child bootstrap AFTER original
  * Core child/loan/current/durable validation and independent startup funding.
