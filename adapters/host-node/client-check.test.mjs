@@ -14,6 +14,7 @@ import {userInfo} from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
 import {join} from 'node:path';
 import test, {after} from 'node:test';
+import {setTimeout as delay} from 'node:timers/promises';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {connect, getCheckInput, resolveCheckLocation, resolveCheckTextRange, explainCheckReason} from '../../packages/sdk/index.mjs';
@@ -22,6 +23,7 @@ import * as frontierSDK from '../../packages/sdk/index.mjs';
 import * as sdk from '../../packages/sdk/index.mjs';
 import {validCheckOutcome, checkReasonSchemaCid, checkOutcomeSchemaCid} from '../../packages/client-wire/index.mjs';
 import {canonicalText} from '../../scripts/check-canonical-json.mjs';
+import {observeTwoSourceProvider} from '../../scripts/fixtures/two-source-public-query.mjs';
 import {createNodeAuthorizationGate} from './authorization.mjs';
 import {installNodeClientCheck} from './client-check.mjs';
 import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from
@@ -60,8 +62,9 @@ setDefaultCACertificates([...getCACertificates('default'),
   tlsCertificate.toString('utf8')]);
 after(() => rm(tlsRoot, {recursive: true, force: true}));
 const owner = userInfo().username;
-const {DuckDBInstance} = createRequire(join(repository,
+const duckdb = createRequire(join(repository,
   'adapters/connectors/duckdb/node/package.json'))('@duckdb/node-api');
+const {DuckDBInstance} = duckdb;
 
 const sourceEnvironment = JSON.parse(await readFile(join(repository,
   'adapters/host-node/fixtures/query-amount-environment.json'), 'utf8'));
@@ -317,29 +320,36 @@ async function submissionObservationClient(t, entrance, configuration) {
 }
 
 const entrances = Object.freeze({local: localClient, http: httpClient});
+const configuredSources = [{...leftConfiguration, seedAuthoringRows: true},
+  {...rightConfiguration('allowed'), seedAuthoringRows: 3}];
+const configuredSourceJoin = await readFile(new URL('./fixtures/two-source/two-source-join.program.json', import.meta.url), 'utf8');
+const configuredSourceJoinRows = [{id: 1, left_amount: 23, right_amount: 0},
+  {id: 2, left_amount: 5, right_amount: 0}];
+const configuredSourceAccount = canonicalJson({
+  version: 'actql-execution-account-config/0.1', account_id: 'configured-source-host',
+  entries: [{entry_id: 'source-and-run', outcome: 'allow',
+    principal: {any_of: [owner]}, connection: {all: true}, resource: {all: true},
+    operation: {any_of: ['read', 'write']}, exclusions: []}],
+});
 
-for (const entrance of ['local', 'http']) {
+async function configuredSourceClient(t, entrance, configuration, options = {}) {
+  const installed = {...options, authorization: {accountConfiguration: configuredSourceAccount, ...options.authorization}};
+  const client = entrance === 'local' ? await localClient(t, configuration, installed)
+    : await httpClient(t, configuration, undefined, installed);
+  client.permitExplicitExecution();
+  return client;
+}
+
+for (const entrance of Object.keys(entrances)) {
   for (const profileCount of [1, 2]) {
     test(`${entrance}: configured Source with ${profileCount} installed profile(s) uses the combined Journal`, async t => {
       const assertJournal = observeConfiguredSourceJournal(t);
-      const configuration = profileCount === 1 ? {...configurations.allowed, seedAuthoringRows: true}
-        : [{...leftConfiguration, seedAuthoringRows: true},
-          {...rightConfiguration('allowed'), seedAuthoringRows: 3}];
-      const installed = {authorization: {accountConfiguration: canonicalJson({
-        version: 'actql-execution-account-config/0.1', account_id: 'configured-source-host',
-        entries: [{entry_id: 'source-and-run', outcome: 'allow',
-          principal: {any_of: [owner]}, connection: {all: true}, resource: {all: true},
-          operation: {any_of: ['read', 'write']}, exclusions: []}],
-      })}};
-      const client = entrance === 'local' ? await localClient(t, configuration, installed)
-        : await httpClient(t, configuration, undefined, installed);
-      const text = profileCount === 1 ? 'SELECT id FROM records ORDER BY id'
-        : await readFile(new URL('./fixtures/two-source/two-source-join.program.json', import.meta.url), 'utf8');
+      const configuration = profileCount === 1 ? {...configurations.allowed, seedAuthoringRows: true} : configuredSources;
+      const client = await configuredSourceClient(t, entrance, configuration);
+      const text = profileCount === 1 ? 'SELECT id FROM records ORDER BY id' : configuredSourceJoin;
       const format = profileCount === 1 ? 'sql' : 'json';
       const result = profileCount === 1 ? 'main' : 'joined';
-      const expected = profileCount === 1 ? [{id: 1}, {id: 2}]
-        : [{id: 1, left_amount: 23, right_amount: 0}, {id: 2, left_amount: 5, right_amount: 0}];
-      client.permitExplicitExecution();
+      const expected = profileCount === 1 ? [{id: 1}, {id: 2}] : configuredSourceJoinRows;
       const run = await client.startSource(text, {format});
       assert.equal((await run.wait()).status, 'succeeded');
       assert.deepEqual(await run.result(result).all(), expected);
@@ -351,6 +361,101 @@ for (const entrance of ['local', 'http']) {
     });
   }
 }
+
+function observeConfiguredJoinProviders(t, root) {
+  const provider = observeTwoSourceProvider(duckdb, {left: join(root, 'source-0/records.duckdb'),
+    right: join(root, 'source-1/records.duckdb')});
+  t.after(() => provider.restore());
+  return provider;
+}
+
+test('configured Source JOIN retains file output on the combined Journal across restart', async t => {
+  for (const entrance of Object.keys(entrances)) {
+    await t.test(entrance, {timeout: 60_000}, async t => {
+      const assertJournal = observeConfiguredSourceJournal(t);
+      const representations = [];
+      const client = await configuredSourceClient(t, entrance, configuredSources, {retainedRelationOutput: true,
+        authorization: {observe(name, detail) {
+          if (name === 'computed') representations.push(...detail.outputRepresentations);
+        }}});
+      const provider = observeConfiguredJoinProviders(t, client.root);
+      const run = await client.startSource(configuredSourceJoin, {format: 'json'});
+      assert.equal((await run.wait({signal: AbortSignal.timeout(30_000)})).status, 'succeeded');
+      assert.ok(representations.some(output => output.representation === 'retained-file'),
+        'the combined Host published a retained-file Result');
+      assert.equal(provider.snapshot().sourceReadSessions, 2);
+      assert.deepEqual(await run.result('joined').all(), configuredSourceJoinRows);
+      const before = provider.snapshot();
+      const reader = await client.reopen();
+      const saved = await reader.attach(run.ref);
+      assert.equal((await saved.status()).status, 'succeeded');
+      assert.deepEqual(await saved.result('joined').all(), configuredSourceJoinRows);
+      assert.deepEqual(provider.snapshot(), before, 'cold attach never reopens either Source');
+      assertJournal(join(client.root, 'state'));
+    });
+  }
+});
+
+test('configured Source JOIN cancellation returns the acquired physical holding on the combined Journal', async t => {
+  for (const entrance of Object.keys(entrances)) {
+    await t.test(entrance, {timeout: 60_000}, async t => {
+      const assertJournal = observeConfiguredSourceJournal(t);
+      const second = Promise.withResolvers(), release = Promise.withResolvers();
+      const cleaned = Promise.withResolvers();
+      const completed = [], returned = [];
+      const keys = generateKeyPairSync('ed25519');
+      const client = await configuredSourceClient(t, entrance, configuredSources, {authorization: {
+        reviewers: [{keyId: 'fixture-reviewer-key', reviewerId: 'fixture-reviewer', principalId: owner,
+          publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
+        hostKey: {keyId: 'fixture-host-key', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})},
+        observe(name, detail) {
+          if (name === 'acquisition_completed') completed.push(detail);
+          if (name === 'acquisition_cleanup_completed') returned.push(detail);
+          if (name === 'dispatch_cleanup_completed') cleaned.resolve(detail.resourceUsage);
+        },
+        async faultInjection(step, detail) {
+          if (step === 'acquisition_started' && detail.task === 1) {
+            second.resolve(detail.resourceUsage);
+            await release.promise;
+          }
+        },
+      }});
+      const provider = observeConfiguredJoinProviders(t, client.root);
+      const run = await client.startSource(configuredSourceJoin, {format: 'json'});
+      const terminal = run.wait({signal: AbortSignal.timeout(30_000)});
+      let opened;
+      try {
+        const pending = await Promise.race([second.promise, terminal.then(state => {
+          assert.fail(`Run ended before the second Source boundary: ${JSON.stringify(state)}`);
+        })]);
+        assert.ok(BigInt(pending.heldBytes) > 0n);
+        const physical = provider.snapshot();
+        assert.equal(physical.sourceReadSessions, 1);
+        opened = physical.sourceProviderOpens;
+        assert.ok(opened.length > 0 && opened.every(path => path === join(client.root, 'source-0/records.duckdb')));
+        await run.cancel();
+      } finally {release.resolve();}
+      const state = await terminal;
+      assert.equal(state.status, 'cancelled');
+      assert.equal(state.control.physical_stop, 'confirmed');
+      const usage = await Promise.race([cleaned.promise, delay(30_000, undefined, {ref: false}).then(() => {
+        assert.fail('The original dispatch did not release its physical resources');
+      })]);
+      assert.deepEqual(completed.map(detail => detail.task), [0]);
+      assert.deepEqual(returned.map(detail => detail.task), [0], 'the original holding was returned exactly once');
+      for (const field of ['holdings', 'heldBytes', 'reservedTransferBytes', 'reservedRetentionBytes',
+        'reservedExecutionBytes', 'uncertainTransferBytes']) assert.equal(usage[field], '0', field);
+      assert.ok(BigInt(usage.peakRetentionBytes) > 0n);
+      assert.deepEqual(provider.snapshot().sourceProviderOpens, opened, 'cancellation does not open the second Source');
+      const before = provider.snapshot();
+      const saved = await (await client.reopen()).attach(run.ref);
+      assert.equal((await saved.status()).status, 'cancelled');
+      await assert.rejects(saved.result('joined').all(), {code: 'ResultAccessDenied'});
+      assert.deepEqual(provider.snapshot(), before, 'cancelled attach cannot reopen either Source');
+      assertJournal(join(client.root, 'state'));
+    });
+  }
+});
 
 for (const entrance of ['local', 'http']) {
   test(`${entrance}: published Source facts preserve the selected Host capacity and lookup policy`, async t => {
