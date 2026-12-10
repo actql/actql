@@ -2,6 +2,28 @@
 // each real Source preparation with that same parent; it owns no Ledger,
 // physical reader, retry engine or replacement cleanup acknowledgement.
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
+import {capturedDuckDBConfiguration} from './captured-duckdb-source.mjs';
+import type {installNodeClientDispatchOwner} from './client-dispatch-owner.mjs';
+
+type Dispatch = Parameters<ReturnType<typeof installNodeClientDispatchOwner>['start']>[3];
+type PreparedSourceInputs = Pick<Dispatch, 'preparedSource' | 'preparedSourceAccess' | 'preparedSources'>;
+type PreparedMember = NonNullable<Dispatch['preparedSources']>[number];
+type SelectedMember = PreparedMember & Readonly<{prepared: Readonly<{selection?: unknown}>}>;
+
+// The Host supplies its checked occurrence and authorized preparation for each member.
+export async function prepareConfiguredSourceInputs(count: 0 | 1 | 2,
+    prepare: (index: 0 | 1) => Promise<SelectedMember>): Promise<PreparedSourceInputs> {
+  if (count === 0) return {};
+  const first = await prepare(0);
+  if (count === 1) {
+    return {preparedSource: first.prepared, preparedSourceAccess: first.sourceAccess};
+  }
+  const second = await prepare(1);
+  for (const member of [first, second]) {
+    if (member.prepared.selection !== undefined) capturedDuckDBConfiguration(member.prepared);
+  }
+  return {preparedSources: Object.freeze([first, second])};
+}
 
 type RunParent = Extract<SynchronousRuntimeData, object>;
 type Method = (...args: never[]) => unknown;

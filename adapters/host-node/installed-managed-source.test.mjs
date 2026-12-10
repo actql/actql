@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import {parse} from 'acorn';
-import {bindInstalledManagedSources} from './installed-managed-source.mjs';
+import {bindInstalledManagedSources, prepareConfiguredSourceInputs} from './installed-managed-source.mjs';
 import {computePhysicalCapacity} from '../connectors/duckdb/node/physical-capacity.mjs';
 import {contentCid} from './local-account-config.mjs';
 import {duckDBPhysicalTarget} from './duckdb-physical-target.mjs';
@@ -13,6 +13,37 @@ import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {captureSourceAliasConstruction} from './source-alias-construction.mjs';
 import {createInstalledRowSourcePreparation} from './installed-row-source-preparation.mjs';
 import {createInstalledRowSource} from './installed-row-source.mjs';
+
+test('configured Source dispatch keeps the original members and authored order', async () => {
+  const members = [{prepared: {}, sourceAccess: {}}, {prepared: {}, sourceAccess: {}}];
+  const indexes = [];
+  const prepare = async index => {
+    indexes.push(index);
+    return members[index];
+  };
+  assert.deepEqual(await prepareConfiguredSourceInputs(0, prepare), {});
+  assert.deepEqual(indexes.splice(0), []);
+  const single = await prepareConfiguredSourceInputs(1, prepare);
+  assert.strictEqual(single.preparedSource, members[0].prepared);
+  assert.strictEqual(single.preparedSourceAccess, members[0].sourceAccess);
+  assert.deepEqual(indexes.splice(0), [0]);
+  const {preparedSources} = await prepareConfiguredSourceInputs(2, prepare);
+  assert.deepEqual(indexes, [0, 1]);
+  assert.equal(Object.isFrozen(preparedSources), true);
+  assert.strictEqual(preparedSources[0], members[0]);
+  assert.strictEqual(preparedSources[1], members[1]);
+});
+
+test('configured Source dispatch stops at a refused preparation and rejects a foreign selection', async () => {
+  const refusal = new Error('SourceReadRefused');
+  await assert.rejects(prepareConfiguredSourceInputs(2, async index => {
+    assert.equal(index, 0);
+    throw refusal;
+  }), error => error === refusal);
+  await assert.rejects(prepareConfiguredSourceInputs(2, async index => ({
+    prepared: index === 0 ? {selection: {}} : {},
+  })), /InstalledSourcePreparationMismatch/);
+});
 
 test('managed Source Plan selection captures the original declaration method and receiver', () => {
   const selection = Object.freeze({declaration: {}, provider: {}, transferBytes: 1n, executionBytes: 2n});
