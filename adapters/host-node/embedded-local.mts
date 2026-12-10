@@ -2841,10 +2841,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     persistModelOriginals = configured.persistOriginals;
     configuredModelInstallation = configured.modelInstallationForRuntime;
   } else modelProviders = new Map();
-  // A validation-only registration uses the original preparation order.
-  // Stage 4b moves that refusal path with the rest of the Host admission.
+  // Stage 2 moves the original Source disclosure receipt. Stage 4b moves
+  // the preparation refusal for a registration without physical dispatch.
   const requiresLegacyModelPreparation = checkpointRoute === 'combined-model' &&
-    (modelProviders.size === 0 || [...modelProviders.values()].some(provider =>
+    (sourceNamespace !== undefined || sourceSelectorNamespace !== undefined ||
+      modelProviders.size === 0 || [...modelProviders.values()].some(provider =>
       (provider.taskOriginals?.() ?? [provider]).some(original => !installedModelDispatchReady(original))));
   const useCanonicalResult = eligibleForCanonicalResult && (mockSourceInstallation || !requiresLegacyModelPreparation);
   if (eligibleForCanonicalResult && !useCanonicalResult) {
