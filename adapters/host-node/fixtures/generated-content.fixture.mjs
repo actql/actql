@@ -100,7 +100,7 @@ export async function createGeneratedContentFixture(t, options = {}) {
     candidate, holdingCid: holding.holding_cid, workspaceScopeCid: token('2'),
     effectiveDataPolicyCid: token('4'), available: () => available,
     authorize: () => { authorityChecks++; return allowed; }, limits, ...overrides});
-  return {store, configuration, barrier, encoder, bindInput, binding, holding, physical, candidate, description, issue,
+  return {store, configuration, prepared, barrier, encoder, bindInput, binding, holding, physical, candidate, description, issue,
     admitsContent: (media, wire) => available && store.status().closed === false &&
       media === description.mediaType && wire === description.wire,
     authorizesReference: wire => available && allowed && store.status().closed === false &&

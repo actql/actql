@@ -390,6 +390,8 @@ pub fn check_source_free_model_invocation_binding(RunEvidenceValue, RunEvidenceV
 
 pub fn check_source_free_model_observation_binding(RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, String) -> Result[Unit, RunEvidenceValueIssue]
 
+pub fn check_stopped_model_attempt(BoundModelInvocationScope, Int32, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, attachment? : RunEvidenceValue?) -> Result[Unit, StoppedModelAttemptIssue]
+
 pub fn checked_publication_inventory_count(CheckedPublicationInventory) -> Int32
 
 pub fn checked_publication_inventory_definition(CheckedPublicationInventory, Int32) -> Result[PublicationContract, PublicationInventoryIssue]
@@ -3613,6 +3615,12 @@ pub(all) struct StaticPlanValidationConstruction {
   unique_item_bytes : Int32
   unique_item_nodes : Int32
   unique_item_depth : Int32
+}
+
+pub(all) enum StoppedModelAttemptIssue {
+  InvalidAttempt
+  InvalidProof
+  StillUnknown
 }
 
 pub(all) struct StoredCommittedResult {

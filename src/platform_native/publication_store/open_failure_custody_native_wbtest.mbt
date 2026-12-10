@@ -97,13 +97,14 @@ test "Store preparation cleanup keeps original Root and lock while database clos
   assert_true(failure.root is None)
   failure.retry_cleanup().unwrap()
   assert_true(failure.issue() is StateCollision)
-  let restored = open_existing_store_with_custody(
+  let restored = open_store_owned_with_custody(
     library,
     path,
     native_payload_cid("store-open-pending-authority"),
     128L,
     4L,
     4096L,
+    true,
     diagnostic_ceiling=Some(256),
   ).unwrap()
   assert_eq(
@@ -134,13 +135,14 @@ test "existing Store failed-open custody refuses missing schema without repair" 
   assert_true(original.lock.close())
   original.root.close().unwrap()
   let failure = match
-    open_existing_store_with_custody(
+    open_store_owned_with_custody(
       library,
       path,
       authority,
       128L,
       4L,
       4096L,
+      true,
       diagnostic_ceiling=Some(256),
     ) {
     Err(CleanupRequired(value)) => value

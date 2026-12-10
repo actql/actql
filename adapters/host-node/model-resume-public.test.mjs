@@ -878,6 +878,41 @@ test('public Model: a durable terminal contract violation fails the Run without 
 });
 
 
+for (const transport of ['local', 'https']) {
+  test(`public Model ${transport}: combined direct usage overrun fails once and remains failed after restart`, async t => {
+    const options = {transport, immediate: true, combined: true, count: 3, usageOverflow: true};
+    const f = await fixture(t, options);
+    const failed = f.phase('immediate');
+    assert.equal(failed.status, 'failed', JSON.stringify(failed));
+    assert.equal(failed.rows, undefined);
+    assertSends(f, ['alpha']);
+    const replay = f.phase('resume');
+    assertSameRun(failed, replay);
+    assert.equal(replay.status, 'failed', JSON.stringify(replay));
+    assert.equal(replay.rows, undefined);
+    assertSends(f, ['alpha']);
+
+    const interrupted = await fixture(t, options);
+    const stopped = interrupted.phase('immediate-crash-saved', {}, 77);
+    assert.equal(stopped.boundary, 'infer_model_settlement_committed');
+    assertSends(interrupted, ['alpha']);
+    const db = new DatabaseSync(join(interrupted.root, 'host/state/client.sqlite3'), {readOnly: true});
+    try {
+      const row = db.prepare(`SELECT record_key, body FROM actql_records
+        WHERE namespace = 'client_model_call_settlements'`).get();
+      assert.equal(row.record_key, stopped.detail.attemptCid);
+      const proof = JSON.parse(Buffer.from(row.body).toString('utf8'));
+      assert.deepEqual(proof.evidence.map(leaf => leaf.role), ['model_call_attempt',
+        'model_attempt_accounting', 'model_attempt_outcome', 'model_dispatch_authority']);
+    } finally {db.close();}
+    const recovered = interrupted.phase('resume');
+    assertSameRun(stopped, recovered);
+    assert.equal(recovered.status, 'failed', JSON.stringify(recovered));
+    assert.equal(recovered.rows, undefined);
+    assertSends(interrupted, ['alpha']);
+  });
+}
+
 test('public Model: immediate running cancellation waits for stop and retains the saved response across restart', async t => {
   const f = await fixture(t, {immediate: true, count: 3});
   const cancelled = f.phase('immediate-cancel-saved');

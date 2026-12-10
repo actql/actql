@@ -78,13 +78,14 @@ test "Store close retains original owners and durable reservation through databa
   assert_false(store.close().unwrap())
   // Store handle retirement does not reclaim separately retained data/holding.
   let restored = match
-    open_existing_store_with_custody(
+    open_store_owned_with_custody(
       library,
       path,
       authority,
       128L,
       4L,
       4096L,
+      true,
       diagnostic_ceiling=Some(256),
     ) {
     Ok(value) => value
