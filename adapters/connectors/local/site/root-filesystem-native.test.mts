@@ -4,6 +4,7 @@ import {closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, ren
 import {createRequire} from 'node:module';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {DatabaseSync, StatementSync} from 'node:sqlite';
 import test, {type TestContext} from 'node:test';
 import {createHash} from 'node:crypto';
 import {createOwnedScratch, type OwnedScratch} from '../../../../scripts/owned-scratch.mjs';
@@ -652,6 +653,47 @@ test('observes exact payload content without returning bytes and fences the same
   assert.equal(reader.close().pending, false);
   assert.throws(observation.assertCurrent, {code: 'LocalFileReadClosing'});
   assert.equal(root.close().pending, false);
+});
+
+test('reads a fragmented Result with the existing custody checks', async t => {
+  const path = directory('fragmented-result-read');
+  const name = 'result';
+  const bytes = Buffer.from('[{"id":19}]');
+  const digest = 'sha256:' + createHash('sha256').update(bytes).digest('hex');
+  writeFileSync(join(path, name), bytes);
+  const original = lstatSync(join(path, name), {bigint: true});
+  const requests: [number, number][] = [];
+  const root = openLocalFileRoot({path, assertCurrent: () => undefined, native: {...native,
+    fileRootRead(file: unknown, offset: number, length: number) {
+      requests.push([offset, length]);
+      return native.fileRootRead(file, offset, length);
+    },
+  }});
+  let current = 0;
+  const reader = root.openReader({limits: {maxEntries: 1, maxDepth: 1, maxPathBytes: 32, maxFiles: 1,
+    maxFileBytes: bytes.length, maxReadBytes: 2 * bytes.length}, assertCurrent() {current++; return undefined;}});
+  const scopes = t.mock.method(DatabaseSync.prototype, 'exec');
+  const get = t.mock.method(StatementSync.prototype, 'get');
+  const all = t.mock.method(StatementSync.prototype, 'all');
+  const run = t.mock.method(StatementSync.prototype, 'run');
+  const delivered: Buffer[] = [];
+  try {
+    const proof = await reader.observeContent(name, {
+      device: original.dev, inode: original.ino, size: original.size, digest,
+    }, {windowBytes: 4, currentWindow: () => 4, accept(chunk) {
+      assert.ok(requests.length > 3, 'delivery starts after the entire verification pass');
+      delivered.push(chunk);
+    }});
+    assert.equal(proof.digest, digest);
+    assert.deepEqual(Buffer.concat(delivered), bytes);
+    assert.deepEqual(requests, [[0, 4], [4, 4], [8, 3], [0, 4], [4, 4], [8, 3]]);
+    const counts = [current, scopes.mock.callCount(), get.mock.callCount() + all.mock.callCount() +
+      run.mock.callCount(), get.mock.callCount()];
+    assert.deepEqual(counts, [17, 0, 0, 0], 'current, SQLite scopes, steps, and point reads');
+  } finally {
+    assert.equal(reader.close().pending, false);
+    assert.equal(root.close().pending, false);
+  }
 });
 
 test('retains the exclusive payload area through sync and refuses a reused name', async () => {
