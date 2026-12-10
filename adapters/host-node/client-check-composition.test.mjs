@@ -1,6 +1,7 @@
 // Adapter-only checks: the common checker is a recording seam, not a second
 // checker. Public Local/HTTP verdict expectations live in client-check.test.
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {checkReasonSchemaCid, checkOutcomeSchemaCid} from '../../packages/client-wire/index.mjs';
 import {installNodeClientCheck} from './client-check.mjs';
@@ -234,22 +235,19 @@ test('composition: missing read tuples and failed read owners preserve checking'
 test('composition: exact Unicode source and received-input fallback have fixed references',
   async () => {
     const texts = ["SELECT 'caf\u00e9' AS label", "SELECT 'cafe\u0301' AS label"];
-    const vectors = [{parameterDeclarations: undefined, refs: [
-      'ctx:95cb359c2818b0c86b57d53288bbf5677bac7e1d7a5171ea0af2a84747932bd5',
-      'ctx:56c586f57e8c6d01d210398248f7d88627abd9ce43a62635c36c9af5fd003179',
-    ]}, {parameterDeclarations: {'\u00e9': {type: 'string'}, 'e\u0301': {type: 'string'}},
-      refs: [
-        'ctx:9f4ff806ddeb6d5ff8faa178634b0fb201b3a2c9964495b310c920490c7c1cf9',
-        'ctx:7b387a40f50186e88b1d1e5fbc238da663832f9e2a5ac20836cb5ad9289061e4',
-      ]}];
+    const {currentStructuredCheckContexts: contexts} = JSON.parse(readFileSync(
+      new URL('../../scripts/fixtures/check-domain-carrier-identities.json', import.meta.url), 'utf8'));
+    const declarations = [undefined, {'\u00e9': {type: 'string'}, 'e\u0301': {type: 'string'}}];
+    assert.equal(contexts.length, texts.length * declarations.length);
     const f = fixture([], []);
-    for (const {parameterDeclarations, refs} of vectors) {
-      for (const [index, text] of texts.entries()) {
+    let index = 0;
+    for (const parameterDeclarations of declarations) {
+      for (const text of texts) {
         const input = {text, format: 'sql',
           ...(parameterDeclarations === undefined ? {} : {parameterDeclarations})};
         const call = {principalId: 'owner', kind: 'text', scope: 'bound_input', input, parameters: null};
         const outcome = await f.check(call);
-        assert.equal(outcome.report.context_ref, refs[index], '[check-mutation:context-schema-vector]');
+        assert.equal(outcome.report.context_ref, contexts[index++].reference, '[check-mutation:context-schema-vector]');
         assert.deepEqual(await f.check(call), outcome);
         assert.equal(f.checked.at(-1)[0], text, 'checker receives the authored spelling');
       }
