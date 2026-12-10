@@ -468,7 +468,10 @@ fn read_node_model_call_entry_point(
   scope : @publication.BoundModelInvocationScope,
   slot : Int32,
 ) -> Result[
-  @publication_host.ClientJournalPhysicalRow?,
+  (
+    @publication_host.ClientJournalPhysicalRow,
+    @publication_host.ClientJournalPhysicalRow,
+  )?,
   @model.ModelCallEntryJournalIssue,
 ] {
   let ordinal = @model.model_call_entry_journal_ordinal_key(scope, slot)
@@ -490,7 +493,7 @@ fn read_node_model_call_entry_point(
         original.body.length() > 0 else {
         return Err(@model.ForeignOriginal)
       }
-      Ok(Some(original))
+      Ok(Some((pointer, original)))
     }
     Err(issue) => Err(issue)
   }
@@ -509,7 +512,7 @@ fn read_node_model_call_entry_rows(
 ] {
   match read_node_model_call_entry_point(run, reader, scope, slot) {
     Ok(None) => Ok(None)
-    Ok(Some(original)) =>
+    Ok(Some((_, original))) =>
       @model.read_saved_model_call_entry(
         scope,
         slot,
@@ -531,7 +534,7 @@ fn observe_node_model_preceding_slot(
   slot : Int32,
 ) -> Result[Bool, @model.ModelCallEntryJournalIssue] {
   guard read_node_model_call_entry_point(run, reader, scope, slot)
-    is Ok(Some(entry)) else {
+    is Ok(Some((_, entry))) else {
     return Err(@model.ForeignOriginal)
   }
   match
@@ -608,6 +611,92 @@ pub fn client_read_node_model_call_entry(
 }
 
 ///|
+#export_name("clientRetainNodeStoppedUnknownModelEvidence")
+pub fn client_retain_node_stopped_unknown_model_evidence(
+  journal : @node_journal.Journal,
+  run : ClientNodeModelJournalRun,
+  active : @infer_host.Execution,
+  entry : @model.ModelCallEntryJournalWrite,
+  publisher : @publication_host.ClientLocalNodeValuesPublicationBinding,
+  storage : ClientNodeModelEvidenceStorage,
+) -> Result[Unit, @node_journal.HostError] {
+  let unavailable = node_model_entry_unavailable()
+  guard @infer_host.prepare_stopped_unknown_model_original(active, entry)
+    is Ok(proof) else {
+    return Err(unavailable)
+  }
+  let (run_target, entry_target, ordinal) = @model.model_call_entry_journal_write_rows(
+    entry,
+  )
+  retain_node_model_evidence_files(
+    journal,
+    run.current,
+    run.max_reservations,
+    storage,
+    unavailable,
+    rows => {
+      let reader = rows.record_reader()
+      let run_key : NodeModelQuota = {
+        namespace_name: run_target.namespace_name,
+        key: run_target.row.key,
+      }
+      guard run.read_row(
+          reader,
+          run_key,
+          @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
+        )
+        is Ok(Some(run_row)) &&
+        run.read_row(
+          reader,
+          entry_target.target,
+          entry_target.body.length().to_int64(),
+        )
+        is Ok(Some(entry_row)) &&
+        reader.matches(
+          ordinal.target.namespace_name,
+          ordinal.target.key,
+          Some({ revision: 0L, body: ordinal.body, }),
+        ) &&
+        reader.matches(
+          "client_model_call_settlements",
+          entry_target.target.key,
+          None,
+        ) &&
+        @infer_host.prepare_stopped_unknown_model_holdings(
+          active,
+          proof,
+          run.request,
+          publisher,
+          run_row,
+          entry_row,
+          value => client_fund_node_run_journal_decode(value, run.fund_run),
+        )
+        is Some(holdings) else {
+        return None
+      }
+      let originals = Array(capacity=holdings.length())
+      for (key, leaf) in holdings {
+        guard @publication.run_evidence_value_wire_usage(leaf)
+          is Some((bytes, _, _)) &&
+          node_model_evidence_leaf(
+            key,
+            @publication.run_evidence_value_name(leaf),
+            @publication.run_evidence_value_identity(leaf),
+            @publication.run_evidence_value_json(leaf),
+            bytes,
+          )
+          is Some(original) &&
+          original.extent <= storage.max_record_bytes else {
+          return None
+        }
+        originals.push(original)
+      }
+      Some(originals)
+    },
+  )
+}
+
+///|
 #export_name("clientBindNodeModelSettlementWrite")
 pub fn client_bind_node_model_settlement_write(
   journal : @node_journal.Journal,
@@ -624,6 +713,7 @@ pub fn client_bind_node_model_settlement_write(
   let (run_target, entry_target, _) = @model.model_call_entry_journal_write_rows(
     entry,
   )
+  let clock = @node_journal.host_clock()
   let files = evidence.files.begin()
   let (save, recover, retry_after_rollback) = bind_node_model_journal_write(
     journal,
@@ -695,6 +785,7 @@ pub fn client_bind_node_model_settlement_write(
           value => client_fund_node_run_journal_decode(value, run.fund_run),
           fund_index,
           point => reader.matches(point.namespace_name, point.key, None),
+          () => (clock.read)(@publication_host.UnixMilliseconds).to_option(),
         )
         is Ok(Some(selected)) else {
         return Err(@model.ForeignOriginal)

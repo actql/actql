@@ -288,7 +288,7 @@ pub fn preconsumer_model_unit_identity_start_capacity(OutputUse, @run_publicatio
 
 pub fn preconsumer_model_unit_observation_capacity(OutputUse, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @execution_relation.CompletedRelationExportReceipt, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn prepare_call_settlement_journal_write(Execution, ModelCallSettlementOriginal, @model_execution.ModelCallEntryJournalWrite, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientLocalNodeValuesPublicationBinding, @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow, (@run_publication_host.ClientRunJournalConstruction) -> Result[Unit, @run_publication_host.ClientJournalDecodingIssue], (Int32) -> Bool, (@run_publication_host.ClientJournalPhysicalKey) -> Bool) -> Result[ModelCallSettlementJournalWrite?, @model_execution.ModelCallEntryJournalIssue]
+pub fn prepare_call_settlement_journal_write(Execution, ModelCallSettlementOriginal, @model_execution.ModelCallEntryJournalWrite, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientLocalNodeValuesPublicationBinding, @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow, (@run_publication_host.ClientRunJournalConstruction) -> Result[Unit, @run_publication_host.ClientJournalDecodingIssue], (Int32) -> Bool, (@run_publication_host.ClientJournalPhysicalKey) -> Bool, () -> Int64?) -> Result[ModelCallSettlementJournalWrite?, @model_execution.ModelCallEntryJournalIssue]
 
 pub fn prepare_call_settlement_original(Execution, @model_execution.ModelPreparedCallSet, @run_publication.BoundModelInvocationScope) -> Result[ModelCallSettlementOriginal, ModelCallSettlementOriginalIssue]
 
@@ -303,6 +303,10 @@ pub fn prepare_preconsumer_model_unit_observation(OutputUse, @run_publication_ho
 pub fn prepare_preconsumer_whole_model_unit_observation(OutputUse, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @physical_strategy_host.CapturedDAG, @physical_strategy_host.CapturedCompletedUnitResultHandoff, @execution_relation.CompletedRelationExportReceipt, Int32, Int32, Int32) -> @run_publication.CapturedEffectDependencyBody?
 
 pub fn prepare_stopped_call_settlement_original(Execution, @model_execution.ModelPreparedCallSet, @run_publication.BoundModelInvocationScope, Int32) -> Result[ModelCallSettlementOriginal, ModelCallSettlementOriginalIssue]
+
+pub fn prepare_stopped_unknown_model_holdings(Execution, StoppedUnknownModelOriginal, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientLocalNodeValuesPublicationBinding, @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow, (@run_publication_host.ClientRunJournalConstruction) -> Result[Unit, @run_publication_host.ClientJournalDecodingIssue]) -> Array[(String, @run_publication.RunEvidenceValue)]?
+
+pub fn prepare_stopped_unknown_model_original(Execution, @model_execution.ModelCallEntryJournalWrite) -> Result[StoppedUnknownModelOriginal, ModelCallSettlementOriginalIssue]
 
 pub fn prepared_call_set(Execution) -> @model_execution.ModelPreparedCallSet?
 
@@ -639,6 +643,8 @@ pub(all) enum ResultPublicationIssue {
 }
 
 type Source
+
+type StoppedUnknownModelOriginal
 
 // Type aliases
 

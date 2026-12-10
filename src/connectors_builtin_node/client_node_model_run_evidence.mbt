@@ -17,8 +17,21 @@ fn node_model_run_evidence_leaf(
   bytes : Int32,
 ) -> NodeModelRunEvidenceLeaf? {
   guard @publication_host.client_model_run_evidence_address(first, role, slot)
-    is Some(key) &&
-    @publication.private_evidence_aad(role, cid) is Some(aad) &&
+    is Some(key) else {
+    return None
+  }
+  node_model_evidence_leaf(key, role, cid, wire, bytes)
+}
+
+///|
+fn node_model_evidence_leaf(
+  key : String,
+  role : String,
+  cid : String,
+  wire : String,
+  bytes : Int32,
+) -> NodeModelRunEvidenceLeaf? {
+  guard @publication.private_evidence_aad(role, cid) is Some(aad) &&
     @publication.private_evidence_record_bytes(bytes) is Some(extent) else {
     return None
   }
@@ -36,8 +49,12 @@ fn retain_node_model_run_evidence(
 ) -> Result[Unit, @node_journal.HostError] {
   let unavailable = node_publication_coded_error("ModelRunEvidenceUnavailable")
   let run_key = @publication_host.client_model_captured_input_run_key(first)
-  let files = storage.files.begin()
-  let outcome = journal.commit_run_write(
+  retain_node_model_evidence_files(
+    journal,
+    run.current,
+    run.max_reservations,
+    storage,
+    unavailable,
     rows => {
       let reader = rows.record_reader()
       guard client_bind_node_publication_read(reader, run.fund_body, None).point(
@@ -49,9 +66,30 @@ fn retain_node_model_run_evidence(
         @publication_host.client_model_claim_matches_run(first, row, value => {
           client_fund_node_run_journal_decode(value, run.fund_run)
         }) else {
+        return None
+      }
+      Some(originals)
+    },
+  )
+}
+
+///|
+fn retain_node_model_evidence_files(
+  journal : @node_journal.Journal,
+  current : () -> Bool,
+  max_reservations : Int64,
+  storage : ClientNodeModelEvidenceStorage,
+  unavailable : @node_journal.HostError,
+  prepare : (@node_journal.WriteRows) -> Array[NodeModelRunEvidenceLeaf]?,
+) -> Result[Unit, @node_journal.HostError] {
+  let files = storage.files.begin()
+  let outcome = journal.commit_run_write(
+    rows => {
+      guard prepare(rows) is Some(originals) else {
         @node_journal.abort_write(unavailable)
         return None
       }
+      let reader = rows.record_reader()
       let selected = Array(capacity=originals.length())
       let mut bytes = 0L
       let mut working = 0L
@@ -81,7 +119,7 @@ fn retain_node_model_run_evidence(
       guard storage.files.reserve(
           rows,
           (bytes, selected.length().to_int64()),
-          run.max_reservations,
+          max_reservations,
           fund=() => (storage.fund)(bytes + working),
         )
         is Ok(_) else {
@@ -122,7 +160,7 @@ fn retain_node_model_run_evidence(
         exact_replacement: None,
       })
     },
-    () => if !(run.current)() { @node_journal.abort_write(unavailable) },
+    () => if !current() { @node_journal.abort_write(unavailable) },
   )
   match outcome {
     Committed(_) => {

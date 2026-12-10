@@ -242,6 +242,7 @@ test "ordinary AQL values root reaches the installed Local kernel" {
       output_export: export_limits,
       max_manifest_bytes: 10000,
       max_retained_bytes: 100000L,
+      transfer_chunk_target: 4,
     },
     site_budget,
   )
@@ -414,6 +415,7 @@ test "ordinary AQL values root reaches the installed Local kernel" {
         output_export: export_limits,
         max_manifest_bytes: 10000,
         max_retained_bytes: 1048576L,
+        transfer_chunk_target: 4,
       },
     },
   ).unwrap()

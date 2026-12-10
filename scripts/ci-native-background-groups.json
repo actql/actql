@@ -49,6 +49,14 @@
           }
         },
         {
+          "name": "Test Native Resident retained transfer past ten rows",
+          "run": "ulimit -S -s 65536\nnode scripts/test-native-resident-site.mjs --retained-chain-only\n",
+          "id": "native-retained-count",
+          "env": {
+            "ACTQL_TEST_SCRATCH_ROOT": "${{ runner.temp }}/native-tests/native-retained-count"
+          }
+        },
+        {
           "name": "Test Native observation replay",
           "run": "ulimit -S -s 65536\nnode scripts/test-native-resident-site.mjs --observation-replay-only\n",
           "id": "native-observation",

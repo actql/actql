@@ -359,3 +359,66 @@ pub fn client_observe_node_values_physical_claim(
     }
   })
 }
+
+///|
+#export_name("clientRecordNodeModelPreDispatchRefusal")
+pub fn client_record_node_model_pre_dispatch_refusal(
+  journal : @node_journal.Journal,
+  reserved : @publication_host.ClientLocalNodeValuesObservedStartStep,
+  namespace_id : String,
+  authority_scope_cid : String,
+  definition_cid : String,
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  at : String,
+  current : () -> Bool,
+  fund_body : (Int64) -> Bool,
+  fund_submission : ClientNodeJournalDecodeFunding,
+  fund_run : ClientNodeJournalDecodeFunding,
+  fund_retained : (Int64) -> Bool,
+  fund_nested : (Int32, Int32, Int32) -> Bool,
+) -> Result[Unit, @node_journal.HostError] {
+  let unavailable = node_publication_coded_error(
+    "ClientRunFailureObservationDenied",
+  )
+  let outcome = journal.commit_run_write(
+    rows => {
+      let reader = rows.record_reader()
+      let read = client_bind_node_publication_read(reader, fund_body, None)
+      let (saved, _, _, _) = match
+        client_read_journal_saved_run_original(
+          namespace_id, authority_scope_cid, definition_cid, policy, read, fund_submission,
+          fund_run, fund_retained, fund_nested, current,
+        ) {
+        Ok(value) => value
+        Err(issue) => {
+          @node_journal.abort_write(client_node_saved_run_read_error(issue))
+          return None
+        }
+      }
+      let (_, record) = saved.run()
+      let (owner, _) = @publication_host.client_local_node_values_execution_owner_point(
+        record.request,
+      )
+      guard reader.matches(owner.namespace_name, owner.key, None) &&
+        @publication_host.prepare_client_model_pre_dispatch_refusal(
+          reserved,
+          saved,
+          at,
+          (retained, working) => fund_retained(retained + working),
+        )
+        is Ok(change) else {
+        @node_journal.abort_write(unavailable)
+        return None
+      }
+      change
+    },
+    () => if !current() { @node_journal.abort_write(unavailable) },
+  )
+  match outcome {
+    Committed(_) => Ok(())
+    OutcomeUnknown(_, _) =>
+      Err(node_publication_coded_error("ClientRunFailureObservationUnknown"))
+    Unavailable(cause) | Conflict(cause) | DefinitelyNotCommitted(cause) =>
+      Err(cause)
+  }
+}

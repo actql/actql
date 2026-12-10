@@ -10,8 +10,11 @@ pub(all) struct ClientNodeModelInputRun {
 }
 
 ///|
-fn model_captured_input_key(receipt : NodeModelInputReceipt) -> String {
-  "captured-input:" + receipt.run_definition_cid + ":" + receipt.cid
+fn model_captured_input_key(
+  definition_cid : String,
+  input_cid : String,
+) -> String {
+  "captured-input:" + definition_cid + ":" + input_cid
 }
 
 ///|
@@ -21,14 +24,16 @@ fn read_node_model_captured_input_original(
   aad : Bytes,
   storage : ClientNodeModelEvidenceStorage,
   cover : (Int64) -> Bool,
+  observe_reference~ : ((@publication_host.ClientJournalPhysicalExactRow) -> Unit)? = None,
 ) -> Bytes? {
   guard read_node_model_evidence_bytes(
       rows,
-      model_captured_input_key(receipt),
+      model_captured_input_key(receipt.run_definition_cid, receipt.cid),
       aad,
       storage,
       cover,
       extent=@publication.ModelInput,
+      observe_reference~,
     )
     is Some(body) else {
     return None
@@ -87,7 +92,7 @@ pub fn client_retain_node_model_captured_input(
     run_id, run_definition_cid, body,
   )
   guard receipt.aad() is Some(aad) else { return Err(invalid) }
-  let key = model_captured_input_key(receipt)
+  let key = model_captured_input_key(receipt.run_definition_cid, receipt.cid)
   let target : NodeModelQuota = {
     namespace_name: model_evidence_namespace,
     key,

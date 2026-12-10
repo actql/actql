@@ -4501,6 +4501,7 @@ fn run_holder(
           max_batch_bytes: 65536,
         },
         max_manifest_bytes: 65536,
+        transfer_chunk_target: required_int(matches, "max-transfers"),
         max_retained_bytes: output_bytes,
       },
     },

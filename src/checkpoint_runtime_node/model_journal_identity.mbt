@@ -48,25 +48,6 @@ fn model_journal_match(
 }
 
 ///|
-fn model_journal_seal(
-  name : String,
-  fields : Map[String, Json],
-) -> @publication.RunEvidenceValue raise @checkpoint.ModelOriginalFailure {
-  let bounds = limits()
-  match
-    @publication.seal_run_evidence_value(
-      name,
-      Json::object(fields).stringify(),
-      bounds.max_wire_bytes,
-      bounds.max_nodes,
-      bounds.max_depth,
-    ) {
-    Ok(value) => value
-    Err(issue) => raise @checkpoint.ModelOriginalFailed(@debug.to_string(issue))
-  }
-}
-
-///|
 fn model_journal_saved_reference(
   value : Json,
 ) -> Json raise @checkpoint.ModelOriginalFailure {
@@ -203,28 +184,8 @@ pub fn model_original_journal_identity(
       "requiredArtifactCid",
       @checkpoint.model_original_field(entry, "scopeCid"),
     )
-    let fields = model_journal_project(entry, [
-      ("runId", "run_id"),
-      ("runDefinitionCid", "run_definition_cid"),
-      ("preparedInvocationCid", "prepared_invocation_cid"),
-      ("scopeCid", "scope_cid"),
-      ("providerBindingCid", "provider_binding_cid"),
-      ("inputArtifactCid", "input_artifact_cid"),
-      ("taskIndex", "task_index"),
-      ("strategyRevision", "strategy_revision"),
-      ("ordinal", "ordinal"),
-      ("slotCid", "slot_cid"),
-      ("attemptIndex", "attempt_index"),
-      ("attemptCid", "attempt_cid"),
-      ("admittedAt", "admitted_at"),
-      ("modelGrantExpiresAt", "model_grant_expires_at"),
-      ("provenance", "provenance"),
-    ])
-    fields["version"] = Json::string("actql-model-journal-entry/0.1")
-    fields["dispatch_authority_cid"] = Json::string(authority_cid)
-    fields["immediate"] = Json::null()
-    fields["deferred"] = Json::null()
-    if provenance == "immediate" {
+    let admission_identity : @publication.ModelJournalEntryAdmissionIdentity = if provenance ==
+      "immediate" {
       model_journal_closed(
         admission,
         [
@@ -262,7 +223,7 @@ pub fn model_original_journal_identity(
           ]),
         )
       }
-      fields["immediate"] = Json::object(immediate)
+      Immediate(Json::object(immediate))
     } else {
       let (bound, _) = model_call_set(request_wire)
       // Reuse the original checked Checkpoint binding, not a synthetic approval.
@@ -293,28 +254,52 @@ pub fn model_original_journal_identity(
           @checkpoint.model_original_field(entry, key),
         )
       }
-      fields["deferred"] = Json::object(
-        model_journal_project(admission, [
-          ("checkpointCid", "checkpoint_cid"),
-          ("intentId", "intent_id"),
-          ("claimant", "claimant"),
-          ("generation", "generation"),
-          ("resolutionCid", "resolution_cid"),
-          ("verifiedResolutionCid", "verified_resolution_cid"),
-          ("leaseExpiresMs", "lease_expires_ms"),
-          ("prepareAttemptId", "prepare_attempt_id"),
-          ("kind", "kind"),
-          ("requiredArtifactCid", "required_artifact_cid"),
-          ("decisionSubjectCid", "decision_subject_cid"),
-          ("requestedClaims", "requested_claims"),
-          ("configurationCid", "configuration_cid"),
-          ("observedClaims", "observed_claims"),
-          ("authority", "authority"),
-          ("approvalExpiresAt", "approval_expires_at"),
-        ]),
+      Deferred(
+        Json::object(
+          model_journal_project(admission, [
+            ("checkpointCid", "checkpoint_cid"),
+            ("intentId", "intent_id"),
+            ("claimant", "claimant"),
+            ("generation", "generation"),
+            ("resolutionCid", "resolution_cid"),
+            ("verifiedResolutionCid", "verified_resolution_cid"),
+            ("leaseExpiresMs", "lease_expires_ms"),
+            ("prepareAttemptId", "prepare_attempt_id"),
+            ("kind", "kind"),
+            ("requiredArtifactCid", "required_artifact_cid"),
+            ("decisionSubjectCid", "decision_subject_cid"),
+            ("requestedClaims", "requested_claims"),
+            ("configurationCid", "configuration_cid"),
+            ("observedClaims", "observed_claims"),
+            ("authority", "authority"),
+            ("approvalExpiresAt", "approval_expires_at"),
+          ]),
+        ),
       )
     }
-    let entry_identity = model_journal_seal("model_journal_entry", fields)
+    let bounds = limits()
+    let entry_identity = match
+      @publication.seal_model_journal_entry_identity(
+        scope,
+        {
+          ordinal: ordinal.to_int(),
+          attempt_index: index,
+          attempt_cid: @publication.run_evidence_value_identity(attempt),
+          dispatch_authority_cid: authority_cid,
+          admitted_at: @checkpoint.model_original_text(entry, "admittedAt"),
+          model_grant_expires_at: @checkpoint.model_original_text(
+            entry, "modelGrantExpiresAt",
+          ),
+          admission: admission_identity,
+        },
+        bounds.max_wire_bytes,
+        bounds.max_nodes,
+        bounds.max_depth,
+      ) {
+      Ok(value) => value
+      Err(issue) =>
+        raise @checkpoint.ModelOriginalFailed(@debug.to_string(issue))
+    }
     let response : Map[String, Json] = {
       "entryWire": Json::string(
         @publication.run_evidence_value_json(entry_identity),
@@ -392,17 +377,37 @@ pub fn model_original_journal_identity(
       refs["terminal_failure"] = evidence_fields
         .get("terminalFailure")
         .unwrap_or(Json::null())
-      let settlement = model_journal_seal("model_journal_settlement", {
-        "version": Json::string("actql-model-journal-settlement/0.1"),
-        "entry_identity_cid": Json::string(
-          @publication.run_evidence_value_identity(entry_identity),
-        ),
-        "state": @checkpoint.model_original_field(saved, "state"),
-        "durable": @checkpoint.model_original_field(saved, "durable"),
-        "retry_allowed": @checkpoint.model_original_field(saved, "retryAllowed"),
-        "settled_at": @checkpoint.model_original_field(row, "settled_at"),
-        "evidence": Json::object(refs),
-      })
+      let state : @publication.ModelJournalSettlementState = match state {
+        "SavedSuccess" => SavedSuccess
+        "SavedFailure" => SavedFailure
+        _ =>
+          raise @checkpoint.ModelOriginalFailed("InvalidModelJournalSettlement")
+      }
+      let retry = @checkpoint.model_original_field(saved, "retryAllowed")
+      guard @checkpoint.model_original_field(saved, "durable") ==
+        Json::boolean(true) &&
+        (retry == Json::boolean(true) || retry == Json::boolean(false)) else {
+        raise @checkpoint.ModelOriginalFailed("InvalidModelJournalSettlement")
+      }
+      let settlement = match
+        @publication.seal_model_journal_settlement_identity(
+          {
+            entry_identity_cid: @publication.run_evidence_value_identity(
+              entry_identity,
+            ),
+            state,
+            retry_allowed: retry == Json::boolean(true),
+            settled_at: @checkpoint.model_original_text(row, "settled_at"),
+            evidence: Json::object(refs),
+          },
+          bounds.max_wire_bytes,
+          bounds.max_nodes,
+          bounds.max_depth,
+        ) {
+        Ok(value) => value
+        Err(issue) =>
+          raise @checkpoint.ModelOriginalFailed(@debug.to_string(issue))
+      }
       response["settlementWire"] = Json::string(
         @publication.run_evidence_value_json(settlement),
       )
