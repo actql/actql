@@ -161,7 +161,7 @@ function observeCheckOnly(t, root) {
         database.endsWith('records.duckdb')) sourceOpens++;
     return Reflect.apply(original, this, [database, ...args]);
   });
-  const readJournalCounts = observeSourceRequestJournal(t, root);
+  const {counts: readJournalCounts} = observeSourceRequestJournal(t, join(root, 'state'));
   const counts = () => ({...readJournalCounts(), sourceOpens, dispatches});
   return {
     counts,
@@ -189,21 +189,26 @@ test('request journal counts ignore a stale database outside the observed Host p
   const combined = new DatabaseSync(join(root, 'state', stateDirectory, journalDatabaseFile));
   t.after(() => { separate.close(); combined.close(); });
   separate.exec(`
-    CREATE TABLE client_requests(dispatch_reserved, physical_start_reserved);
-    INSERT INTO client_requests VALUES(1, 0);
+    CREATE TABLE client_requests(dispatch_reserved, physical_start_reserved,
+      run_definition_cid, authority_scope_cid, run_admission_evidence_json);
+    INSERT INTO client_requests VALUES(1, 0, 'source-run', 'source-scope', '{"sourceInventory":"original"}');
     CREATE TABLE client_submitted_intents(id);
     INSERT INTO client_submitted_intents VALUES('source-request');
     CREATE TABLE client_submitted_intent_custody(issued_count);
     INSERT INTO client_submitted_intent_custody VALUES(2);
   `);
 
-  const counts = observeSourceRequestJournal(t, root);
+  const {counts, keyedAdmissions} = observeSourceRequestJournal(t, join(root, 'state'));
   assert.throws(counts, /found none/);
+  assert.throws(keyedAdmissions, /found none/);
   separate.prepare('SELECT 1').get();
   assert.deepEqual(counts(), {runs: 1, dispatchReservations: 1, physicalReservations: 0,
     submissions: 1, issuedSubmissions: 2});
+  assert.deepEqual(keyedAdmissions(), [{runDefinitionCid: 'source-run', authorityScopeCid: 'source-scope',
+    admissionEvidence: '{"sourceInventory":"original"}'}]);
   combined.prepare('SELECT 1').get();
   assert.throws(counts, /Expected one Source request journal/);
+  assert.throws(keyedAdmissions, /Expected one Source request journal/);
 });
 
 async function localClient(t, configuration, installed = {}) {

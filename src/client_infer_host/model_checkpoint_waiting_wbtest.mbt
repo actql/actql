@@ -57,6 +57,21 @@ test "Model waiting requires the exact original Run and commits the scoped index
   let review_storage_cid = "sha256:" + @sha.hex(review_bytes)
   let review_cid = @publication.run_evidence_value_identity(review)
   assert_false(review_storage_cid == review_cid)
+  let original_input = @publication_host.client_model_captured_input_receipt(
+    run_id, definition_cid, b"original fixed input",
+  )
+  let continuation_wire = fixture_canonical(
+    Json::object({
+      "version": Json::string("actql-installed-model-continuation/0.1"),
+      "scopeCid": Json::string(scope_cid),
+      "receipt": Json::object({
+        "ownerId": Json::string(original_input.owner_id),
+        "cid": Json::string(original_input.cid),
+        "runId": Json::string(original_input.run_id),
+        "runDefinitionCid": Json::string(original_input.run_definition_cid),
+      }),
+    }),
+  )
   let continuation = @utf8.encode(
     fixture_canonical(
       Json::object({
@@ -65,7 +80,7 @@ test "Model waiting requires the exact original Run and commits the scoped index
         "model_invocation_scope_cid": Json::string(scope_cid),
         "review_projection_cid": Json::string(review_cid),
         "review_storage_cid": Json::string(review_storage_cid),
-        "continuation_wire": Json::string("original continuation for this test"),
+        "continuation_wire": Json::string(continuation_wire),
       }),
     ),
   )
@@ -564,19 +579,24 @@ test "Model waiting requires the exact original Run and commits the scoped index
     funded.val += bytes
     true
   }
-  let selected = original
-    .admit_review_continuation(
-      continuation,
-      continuation.length(),
-      fund,
-      written_at,
-      () => true,
-    )
-    .unwrap()
+  let selected = @publication_host.admit_client_model_review_continuation(
+    checkpoint,
+    continuation,
+    continuation.length(),
+    fund,
+    written_at,
+    () => true,
+  ).unwrap()
+  let (named_input, aad) = selected.captured_input().unwrap()
+  assert_eq(named_input.run_id, original_input.run_id)
+  assert_eq(named_input.run_definition_cid, original_input.run_definition_cid)
+  assert_eq(named_input.cid, original_input.cid)
+  assert_eq(Some(aad), original_input.aad())
   assert_eq(selected.storage_cid(), review_storage_cid)
   assert_eq(funded.val, continuation.length())
   assert_true(
-    original.admit_review_continuation(
+    @publication_host.admit_client_model_review_continuation(
+      checkpoint,
       continuation,
       continuation.length() - 1,
       fund,
@@ -587,7 +607,8 @@ test "Model waiting requires the exact original Run and commits the scoped index
   )
   assert_eq(funded.val, continuation.length())
   assert_true(
-    original.admit_review_continuation(
+    @publication_host.admit_client_model_review_continuation(
+      checkpoint,
       @utf8.encode("{}"),
       continuation.length(),
       fund,

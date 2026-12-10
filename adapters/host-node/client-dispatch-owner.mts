@@ -1923,8 +1923,8 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
               throw new Error('InstalledInferWaitingNotCommitted');
             }
             entry.valuesStop.checkpoint = checkpoint;
-            await settleCleanup(entry);
             await step('infer_waiting_checkpoint', {ref: accepted!.ref, checkpointCid: checkpoint.checkpointCid});
+            await settleCleanup(entry);
             await finishRun(entry);
             return;
           }

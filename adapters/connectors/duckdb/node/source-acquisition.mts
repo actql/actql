@@ -18,6 +18,42 @@ export type SourceReceiptPort = Readonly<{
   acceptMetadata(chunk: SourceChunk, readView: object): unknown;
   finishMetadata(fields: SourceFields, readView: object): unknown;
 }>;
+type RowReceipt = Readonly<{
+  begin(fields: SourceFields): unknown;
+  accept(chunk: SourceChunk): unknown;
+  finish(): unknown;
+}>;
+
+export async function receiveSourceMetadata(session: SourceSession, port: SourceReceiptPort, view: object) {
+  const fields = await session.command(port.metadataSql(), port.metadataParameters(),
+    chunk => port.acceptMetadata(chunk, view));
+  await port.finishMetadata(fields, view);
+}
+
+export async function receiveSourceRows(session: SourceSession, sql: string, parameters: SourceParameters,
+  receipt: RowReceipt, maxSourceRows?: number) {
+  const started = performance.now(), before = session.usage();
+  let began = false, rows = 0;
+  const fields = await session.command(sql, parameters, async chunk => {
+    if (maxSourceRows !== undefined) {
+      if (chunk.rowCount > maxSourceRows - rows) {
+        throw new DuckDBTransportError('SourceRows');
+      }
+      rows += chunk.rowCount;
+    }
+    if (!began) await receipt.begin(chunk.fields);
+    began = true;
+    await receipt.accept(chunk);
+  });
+  // Empty results still receive and validate the original typed metadata.
+  if (!began) await receipt.begin(fields);
+  const accepted = await receipt.finish();
+  const after = session.usage();
+  const transport = Object.freeze(Object.fromEntries(
+    Object.keys(before).map(key => [key, after[key as keyof typeof after] - before[key as keyof typeof before]])));
+  return Object.freeze({accepted, transport, milliseconds: performance.now() - started});
+}
+
 export type SourceRecovery = Readonly<{
   close(): unknown;
   cleanup(): unknown;

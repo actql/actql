@@ -32,7 +32,8 @@ import {checkTerminalMockRows, terminalMockScenario} from '../adapters/host-node
 import {observeNativeResourceOperatorShape} from './native-source-free-resource-shape.mjs';
 import {observeNativeUnionRows, observeNativeUnionRowPolicy} from './native-cli-union-rows.mjs';
 import {nativeModelTerminalCases, observeInstalledNativeModel} from './native-cli-model-scenario.mjs';
-import {assertRelationEqualityRows, relationCountCapacityProgram, relationEqualityCapacityProgram}
+import {assertRelationEqualityRows, groupedCountCapacityProgram, groupedCountCapacityRows,
+  relationCountCapacityProgram, relationEqualityCapacityProgram}
   from './fixtures/relation-count-capacity.mjs';
 import {crossJoinDocument, crossJoinLogicalResultCid, crossJoinRows} from './fixtures/native-workerd-cross-join.mjs';
 
@@ -1772,6 +1773,16 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       assert(counters.find(row => row.tag === 28)!.count > 0);
       assert.equal(counters.find(row => row.tag === 29)!.count, 0);
     });
+    await phase('Native Local counts all and non-null rows across 5,000 grouped inputs', async () => {
+      const file = 'grouped-count-index-capacity.json';
+      const path = join(project, file);
+      await writeFile(path, JSON.stringify(groupedCountCapacityProgram()));
+      const accepted = JSON.parse((await sourceFreeProgramRun(file)).stdout) as NativeRunState;
+      assert.equal(accepted.status, 'succeeded');
+      await unlink(path);
+      assert.deepEqual(rows((await sourceFreeCli(['result', accepted.run_id, '--format', 'jsonl'])).stdout),
+        groupedCountCapacityRows);
+    });
     await phase('Native JOIN uses byte capacity and honors authored output bounds', async () => {
       const programPath = join(project, 'relation-count-capacity.json');
       const writeProgram = (width: number, maximum?: number) =>
@@ -1805,7 +1816,7 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       assert(Number(limit[1]) > Number(limit[2]));
       assert.match(message, /originalSubmissionRequestId=sha256:[a-f0-9]{64}/u);
       assert.match(message, /originalOperationAttemptId=cli-[a-f0-9]{64}/u);
-      assert.match(message, /reconcile with lookup-request; do not resend this operation/u);
+      assert.doesNotMatch(message, /reconcile with lookup-request|do not resend/u);
       assert.deepEqual(await unchangedDirectory(store), before);
       await unlink(programPath);
     });

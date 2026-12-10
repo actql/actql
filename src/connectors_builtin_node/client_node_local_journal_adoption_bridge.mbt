@@ -431,3 +431,32 @@ pub fn client_authorize_node_local_submission(
     selected, account, named_realization,
   )
 }
+
+///|
+#export_name("clientRequireNodePublishedResult")
+pub fn client_require_node_published_result(
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+) -> @publication_host.ClientLocalNodeValuesInstalledPolicy {
+  policy.require_published_result()
+}
+
+///|
+/// Delegate is a durable refusal at preparation, never permission to start.
+#export_name("clientProjectNodeLocalModelPreparation")
+pub fn client_project_node_local_model_preparation(
+  selected : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  current : AuthorizationAccount,
+  named_realization : String,
+) -> Result[Bool, String] {
+  guard current.state is @authorization.Admitted(account) else {
+    return Ok(false)
+  }
+  match
+    @publication_host.client_local_node_values_submission_decision(
+      selected, account, named_realization,
+    ) {
+    Some(@authorization.Allow(_)) => Ok(true)
+    Some(@authorization.Delegate(_)) => Err("ACTQL_E_DELEGATION_UNAVAILABLE")
+    _ => Ok(false)
+  }
+}

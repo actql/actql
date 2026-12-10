@@ -115,11 +115,11 @@ async ({root, directory, run, recordTarball}) => {
         providerFixture: pathToFileURL(join(root, 'model-provider-binding-fixture.mjs')).href,
         environment: join(root, 'base-environment.json')}}));
     const recoveryGroups = cancellationOnly ? [{name: 'cancellation',
-      pattern: '^public Model (local|https): (?:cancellation of a waiting Run fences all sends across restart|lost fence acknowledgement retains original pending cancellation across restart|(?:before|after) COMMIT reply loss separates original cancellation from physical stop|original cancellation survives (?:before|after) final COMMIT reply loss|sent unknown retains original cancellation after (?:before|after) final COMMIT reply loss|cancellation retains a sent unknown across restart|cancellation after one saved response retains it and prevents later sends)$', count: 20}]
+      pattern: '^(?:public Model (local|https): (?:ordinary Local refuses cancellation without run/cancel|cancelled preparation closes after the Host stops during cleanup|cancellation of a waiting Run fences all sends across restart|lost fence acknowledgement retains original pending cancellation across restart|(?:before|after) COMMIT reply loss separates original cancellation from physical stop|original cancellation survives (?:before|after) final COMMIT reply loss|sent unknown retains original cancellation after (?:before|after) final COMMIT reply loss|cancellation retains a sent unknown across restart|cancellation after one saved response retains it and prevents later sends)|public Model: (?:cancellation cannot take over an unexpired Model resume lease|exactly one expired Model cancellation takeover can record reconciliation))$', count: 25}]
       : approvalOnly ? [{name: 'approval',
         pattern: '^public Model (local|https): cancellation retains a sent unknown across restart$', count: 2}]
-      : [{name: 'Local and shared', pattern: '^public Model(?: local)?:', count: 38},
-        {name: 'HTTPS', pattern: '^public Model https:', count: 27}];
+      : [{name: 'Local and shared', pattern: '^public Model(?: local)?:', count: 50},
+        {name: 'HTTPS', pattern: '^public Model https:', count: 30}];
     const passedNames: string[] = [];
     for (const {name, pattern, count} of recoveryGroups) {
       const args = nodeTestArguments(['--test-name-pattern', pattern,
@@ -142,13 +142,12 @@ async ({root, directory, run, recordTarball}) => {
       console.log(`Packed Model recovery (${name}): ${count} passed in ${((performance.now() - start) / 1000).toFixed(3)} s`);
     }
     if (!cancellationOnly && !approvalOnly) {
-      // Baseline names from the previous unsplit public Model execution.
+      // The manifest enumerates every public Model case across both groups.
       const originalNames: string[] = JSON.parse(await readFile(join(repository,
         'scripts/fixtures/packed-model-recovery-cases.json'), 'utf8'));
-      assert.equal(originalNames.length, 65);
-      assert.equal(new Set(originalNames).size, 65);
+      assert.equal(new Set(originalNames).size, originalNames.length);
       assert.deepEqual(passedNames.sort(), originalNames.sort(),
-        'Both recovery groups must execute the original set of public Model cases');
+        'Both recovery groups must execute the manifest of public Model cases');
     }
   }
   if (!recoveryOnly && !cancellationOnly) {

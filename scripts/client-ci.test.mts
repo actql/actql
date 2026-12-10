@@ -789,7 +789,7 @@ test('normal distribution executes all original Explanation consumers once after
   assert(prerequisite && job.steps.indexOf(prerequisite) < job.steps.indexOf(consumer!));
   assert.equal(consumer!.if!, "${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}");
   assert.equal(consumer!['continue-on-error'], undefined);
-  assert.deepEqual(consumer!.env!, prerequisite.env);
+  assert.deepEqual(consumer!.env!, {...prerequisite.env, ACTQL_TEST_LOCAL_NODE_PREBUILT: '1'});
   const directory = mkdtempSync(join(tmpdir(), 'actql-explanation-ci-command-'));
   t.after(() => rmSync(directory, {recursive: true, force: true}));
   writeFileSync(join(directory, 'node'),

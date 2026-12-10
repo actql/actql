@@ -61,7 +61,10 @@ export async function prepareSourceNodeClient({assemble = false, includeOtel = f
     await sourceLink(join(scope, 'node-api'), api);
   }
   if (assemble) {
-    for (const args of [[], ['--check']]) {
+    // Distribution already assembled these shared outputs before starting parallel tests.
+    const commands = process.env.ACTQL_TEST_LOCAL_NODE_PREBUILT === '1'
+      ? [['--check']] : [[], ['--check']];
+    for (const args of commands) {
       execFileSync(process.execPath, ['scripts/build-local-node-adapters.mjs', ...args],
         {cwd: root, stdio: 'inherit'});
     }

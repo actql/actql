@@ -1339,6 +1339,10 @@ if (externalDuplicate) {
 }
 assert.equal(close!.aliveAfterClose, true); assert.equal(close!.scopedStateFd0, true);
 await assert.rejects(access('.state/publication/owner/owner.json'), {code: 'ENOENT'});
+if (directHttp) {
+  // The installed SDK-free provider still needs the original durable resource cut.
+  await assert.rejects(access('.state/state/client.sqlite3'), {code: 'ENOENT'});
+}
 const directJournal = directHttp ? readDirectModelJournal(originalRef!, directUnknown ? 'EnteredUnknown' : 'SavedSuccess')
   : undefined;
 let directRaw, directRawAbsent;

@@ -382,7 +382,7 @@ pub fn portable_model_http_configuration_construction_extent(Int32, Int32, Int32
 
 pub fn portable_model_saved_chat_response(ModelRawCaptureSave, ModelPhysicalCall, Bytes, Int32) -> Result[(ModelSavedRawReceipt, ModelPhysicalCallPoll), ModelRawCaptureSaveIssue]
 
-pub fn prepare_model_call_entry_journal_write(ModelCallEntry, ModelPreparedCallSet, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.ClientJournalPhysicalRow, (@run_publication_host.ClientRunJournalConstruction) -> Result[Unit, @run_publication_host.ClientJournalDecodingIssue], (@run_publication_host.ClientJournalPhysicalKey) -> Bool, (Int32) -> Bool) -> Result[ModelCallEntryJournalWrite?, ModelCallEntryJournalIssue]
+pub fn prepare_model_call_entry_journal_write(ModelCallEntry, ModelPreparedCallSet, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.ClientJournalPhysicalRow, (@run_publication_host.ClientRunJournalConstruction) -> Result[Unit, @run_publication_host.ClientJournalDecodingIssue], (@run_publication_host.ClientJournalPhysicalKey) -> Bool, (Int32) -> Bool, resume_claim? : (@run_publication_host.ClientModelResumeLease, Int64)?) -> Result[ModelCallEntryJournalWrite?, ModelCallEntryJournalIssue]
 
 pub fn prepare_model_http_chat_request(AdmittedStructuredModelProvider, ModelRequest, @check_environment.ModelResponseProfileInstallation, Int32) -> Result[PreparedModelHttpChatRequest, OpenAIChatProjectionIssue]
 
@@ -607,7 +607,9 @@ pub struct ModelCallEntryJournalCapacity {
   scope : (Int64, Int64)
   namespace_totals : (Int64, Int64, Int64)
   store_reservations : Int64
+  verified_prefix : (ModelRestoredEntryPrefix, Int32, Int64)?
 }
+pub fn ModelCallEntryJournalCapacity::acknowledge(Self) -> Unit
 
 pub(all) enum ModelCallEntryJournalIssue {
   ForeignOriginal
@@ -1015,6 +1017,8 @@ pub(all) enum ModelRestoredCallSettlement {
   ObserveSettlement
   ConfirmedSettlement
 }
+
+type ModelRestoredEntryPrefix
 
 pub struct ModelSavedRawReceipt {
   // private fields

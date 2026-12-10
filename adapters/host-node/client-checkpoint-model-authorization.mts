@@ -59,13 +59,60 @@ export async function openInstalledModelAuthorization(
   });
 }
 
+export function installedModelCheckpointDeferral({contractControl, evidence, authorities,
+  binding, maxReviewBytes, checkpointTtlMs, now}: Pick<Installation, 'contractControl' |
+  'authorities' | 'binding' | 'maxReviewBytes' | 'checkpointTtlMs' | 'now'> & Readonly<{
+    evidence: Pick<Installation['evidence'], 'hold'> & Readonly<{
+      reference(...args: Parameters<Installation['evidence']['reference']>): Readonly<{semantic_cid: string}>;
+    }>;
+  }>, {runId, runDefinitionCid, unitId, scopeCid, declaredResults, modelCallSet,
+    reviewWire, continuationWire, beforeDefer}: ModelAuthorization, journal: Deferral['journal']): Deferral {
+  const review = contractControl.admitRunEvidence('run_review_projection',
+    reviewWire, {maxWireBytes: maxReviewBytes, maxNodes: 10000, maxDepth: 64});
+  if (review.wire !== reviewWire || modelCallSet.reviewWire !== undefined &&
+      modelCallSet.reviewWire !== reviewWire) fail('ModelReviewProjectionMismatch');
+  return {journal, authorities, binding, async describe(view) {
+    if (view.boundary !== 'activation' || view.tuple.operation !== 'infer' ||
+        view.subject.subject_cid !== scopeCid) fail('InvalidModelCheckpointBoundary');
+    await beforeDefer();
+    if (Buffer.byteLength(reviewWire) > maxReviewBytes) fail('CheckpointReviewTooLarge');
+    const evidenceId = `model-${runId}`;
+    // The review's semantic CID excludes its self field. The retained
+    // continuation binds that identity to the full-byte storage digest.
+    const storedReview = evidence.reference(evidenceId, 'review_projection', reviewWire).semantic_cid;
+    const storedContinuation = canonicalValueJson({version: MODEL_CHECKPOINT_STORAGE,
+      run_definition_cid: runDefinitionCid, model_invocation_scope_cid: scopeCid,
+      review_projection_cid: review.identity, review_storage_cid: storedReview,
+      continuation_wire: continuationWire});
+    const refs = await evidence.hold(evidenceId, runDefinitionCid, [
+      {name: 'review_projection', wire: reviewWire},
+      {name: 'continuation_record', wire: storedContinuation},
+    ]);
+    const created = now();
+    return {priorStatus: 'running', declaredResults: [...declaredResults],
+      modelCallSet: {...modelCallSet, reviewWire}, body: {
+        checkpoint_id: `model-${hex(scopeCid)}`,
+        run_id: runId, run_definition_cid: runDefinitionCid,
+        continuation_state_cid: refs[1],
+        subject: {kind: 'run_unit', run_id: runId, unit_id: unitId, continuation: 'resume_unit'},
+        kind: 'model_invocation',
+        required_artifact: {artifact_type: 'model_invocation_scope', artifact_cid: scopeCid},
+        review_projection_cid: review.identity,
+        human_summary: `Approve fixed Model calls for Run ${runId}`,
+        created_at: new Date(created).toISOString(),
+        expires_at: new Date(created + checkpointTtlMs).toISOString(),
+      }};
+  }};
+}
+
 // Model activation owns its fixed approval subject independently of the
 // installed Journal and the physical custody of its review and continuation.
 export function bindInstalledModelAuthorization({account, gate, principal, contractControl, evidence,
   journal, authorities, binding, maxReviewBytes, checkpointTtlMs, now}: Installation) {
-  return async function modelAuthorization({runId, runDefinitionCid, unitId, scopeCid, tuple,
+  return async function modelAuthorization(inputs: ModelAuthorization) {
+    const {runId, runDefinitionCid, unitId, scopeCid, tuple,
     declaredResults, modelCallSet, reviewWire, continuationWire, beforeDefer,
-    journalPort = journal, attachImmediate = false}: ModelAuthorization) {
+      journalPort = journal, attachImmediate = false} = inputs;
     if (!IDENTIFIER.test(runId ?? '') || typeof unitId !== 'string' || unitId.length === 0 ||
         typeof runDefinitionCid !== 'string' || typeof scopeCid !== 'string' ||
         tuple?.operation !== 'infer' || typeof tuple.connection !== 'string' ||
@@ -75,13 +122,6 @@ export function bindInstalledModelAuthorization({account, gate, principal, contr
         modelCallSet === null || typeof modelCallSet !== 'object') {
       fail('InvalidInstalledModelContinuation');
     }
-    tuple = Object.freeze({connection: tuple.connection,
-      resource: tuple.resource, operation: 'infer'});
-    declaredResults = Object.freeze([...declaredResults]);
-    const review = contractControl.admitRunEvidence('run_review_projection',
-      reviewWire, {maxWireBytes: maxReviewBytes, maxNodes: 10000, maxDepth: 64});
-    if (review.wire !== reviewWire || modelCallSet.reviewWire !== undefined &&
-        modelCallSet.reviewWire !== reviewWire) fail('ModelReviewProjectionMismatch');
     if (attachImmediate && journalPort !== journal &&
         (!Object.hasOwn(journalPort, 'modelParentResume') ||
          journalPort.modelParentResume?.claim?.runId !== runId ||
@@ -93,47 +133,11 @@ export function bindInstalledModelAuthorization({account, gate, principal, contr
     }
     const port = !attachImmediate ? journalPort : {...journalPort,
       persistCheckpoint: (checkpoint: Parameters<Journal['attachModelCallSetCheckpoint']>[0]) => journalPort.attachModelCallSetCheckpoint!(checkpoint)};
+    const deferral = installedModelCheckpointDeferral({contractControl, evidence, authorities,
+      binding, maxReviewBytes, checkpointTtlMs, now}, {...inputs, declaredResults: Object.freeze([...declaredResults])},
+      port as JournalPort & Deferral['journal']);
     return openInstalledModelAuthorization({gate, principal,
       account: {...account, answeringAuthorities: account.answeringAuthorities ?? authorities.map(item => item.reviewerId)}},
-      {scopeCid, tuple}, {journal: port as JournalPort & Deferral['journal'], authorities, binding,
-        async describe(view) {
-          if (view.boundary !== 'activation' || view.tuple.operation !== 'infer' ||
-              view.subject.subject_cid !== scopeCid) {
-            fail('InvalidModelCheckpointBoundary');
-          }
-          await beforeDefer();
-          if (Buffer.byteLength(reviewWire) > maxReviewBytes) fail('CheckpointReviewTooLarge');
-          // The review's common semantic CID excludes its self field. The
-          // existing encrypted continuation store uses a full-byte digest;
-          // retain their exact association instead of confusing identities.
-          const storedReview = evidence.reference(`model-${runId}`,
-            'review_projection', reviewWire).semantic_cid;
-          const storedContinuation = canonicalValueJson({version: MODEL_CHECKPOINT_STORAGE,
-            run_definition_cid: runDefinitionCid,
-            model_invocation_scope_cid: scopeCid,
-            review_projection_cid: review.identity, review_storage_cid: storedReview,
-            continuation_wire: continuationWire});
-          const refs = await evidence.hold(`model-${runId}`, runDefinitionCid, [
-            {name: 'review_projection', wire: reviewWire},
-            {name: 'continuation_record', wire: storedContinuation},
-          ]);
-          const created = now();
-          return {priorStatus: 'running', declaredResults: [...declaredResults],
-            modelCallSet: {...modelCallSet, reviewWire}, body: {
-              checkpoint_id: `model-${hex(scopeCid)}`,
-              run_id: runId, run_definition_cid: runDefinitionCid,
-              continuation_state_cid: refs[1],
-              subject: {kind: 'run_unit', run_id: runId, unit_id: unitId,
-                continuation: 'resume_unit'},
-              kind: 'model_invocation',
-              required_artifact: {artifact_type: 'model_invocation_scope',
-                artifact_cid: scopeCid},
-              review_projection_cid: review.identity,
-              human_summary: `Approve fixed Model calls for Run ${runId}`,
-              created_at: new Date(created).toISOString(),
-              expires_at: new Date(created + checkpointTtlMs).toISOString(),
-            }};
-        },
-      });
+      {scopeCid, tuple: {connection: tuple.connection, resource: tuple.resource, operation: 'infer'}}, deferral);
   };
 }

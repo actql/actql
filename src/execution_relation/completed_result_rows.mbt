@@ -53,6 +53,8 @@ priv struct CompletedResultRowsPreparation {
   mut advancing : Bool
   mut projection : Int32
   mut order_term : Int32
+  mut order_pair_work : Int64?
+  mut order_check_row : Int32
   mut initializing : Int32
   mut scratch_initializing : Int32
   mut rows : Array[Int32]
@@ -161,6 +163,18 @@ fn result_reference_roles_match(
 }
 
 ///|
+fn result_order_term_work(contract : @contract.Contract) -> Int64? {
+  match contract.shape {
+    @contract.Number | @contract.Boolean => Some(1L)
+    @contract.Text(bounds) =>
+      bounds.max_utf8_bytes.bind(bytes => {
+        checked_preparation_add_product(1L, bytes, 2L)
+      })
+    _ => None
+  }
+}
+
+///|
 fn advance_result_column_mapping(
   value : CompletedResultRowsPreparation,
   projection : Bool,
@@ -251,6 +265,16 @@ fn advance_result_column_mapping(
               column: value.mapping_index,
               descending: term.direction == @order.Desc,
               nulls_first: term.nulls == @order.First,
+            })
+            value.order_pair_work = value.order_pair_work.bind(work => {
+              @schema.lookup(
+                completed_output_relation_schema(value.source),
+                term.field,
+              )
+              .bind(result_order_term_work)
+              .bind(term_work => {
+                checked_preparation_add_product(work, term_work, 1L)
+              })
             })
             value.order_term += 1
           }
@@ -348,6 +372,8 @@ fn start_completed_result_rows(
     advancing: false,
     projection: 0,
     order_term: 0,
+    order_pair_work: Some(0L),
+    order_check_row: 0,
     initializing: 0,
     scratch_initializing: 0,
     rows: [],
@@ -414,6 +440,56 @@ fn advance_completed_result_rows(
 }
 
 ///|
+fn completed_result_order_check_fits(
+  value : CompletedResultRowsPreparation,
+  count : Int32,
+) -> Bool {
+  guard value.order_pair_work is Some(pair_work) else { return false }
+  // The merge performs one full pass for each power-of-two width through
+  // count, including the final copy pass when count is itself a power of two.
+  // Allow one scratch initialization and at most one comparison per emitted
+  // index per merge pass, plus the adjacent comparisons. Probe only when
+  // both paths fit the original remaining order budget.
+  let mut rows = count
+  let mut passes = 0L
+  while rows > 0 {
+    passes += 1L
+    rows /= 2
+  }
+  let index_work = count.to_int64() * (passes + 1L)
+  let remaining = value.order_work.remaining.to_int64() - index_work
+  remaining >= 0L && pair_work <= remaining / (index_work - 1L)
+}
+
+///|
+fn compare_completed_result_rows(
+  value : CompletedResultRowsPreparation,
+  left : Int32,
+  right : Int32,
+) -> Result[Int32?, OrderingIssue] {
+  bounded_row_comparison_step_with(
+    value.comparison,
+    value.terms,
+    value.order_work,
+    (row, column) => Some(IndexedRows::read_cell(value.table, row, column)),
+    left,
+    right,
+    value.terms.length(),
+  )
+}
+
+///|
+fn completed_result_order_issue(
+  issue : OrderingIssue,
+) -> CompletedResultViewIssue {
+  match issue {
+    InvalidInput => InvalidProjection
+    Limit => Limit
+    Scalar(issue) => Comparison(issue)
+  }
+}
+
+///|
 fn advance_completed_result_rows_impl(
   value : CompletedResultRowsPreparation,
   quantum : Int32,
@@ -460,6 +536,33 @@ fn advance_completed_result_rows_impl(
     }
     if count < 2 || value.terms.is_empty() {
       value.done = true
+      continue
+    }
+    if value.order_check_row == 0 {
+      value.order_check_row = if completed_result_order_check_fits(value, count) {
+        1
+      } else {
+        -1
+      }
+    }
+    if value.order_check_row > 0 {
+      let row = value.order_check_row
+      if row == count {
+        value.done = true
+        continue
+      }
+      spent += 1
+      value.poll_work = spent
+      let compared = compare_completed_result_rows(value, row - 1, row)
+      if value.closed {
+        return Err(Unavailable)
+      }
+      match compared {
+        Ok(Some(order)) =>
+          value.order_check_row = if order <= 0 { row + 1 } else { -1 }
+        Ok(None) => ()
+        Err(issue) => return Err(completed_result_order_issue(issue))
+      }
       continue
     }
     if value.scratch_initializing < count {
@@ -509,14 +612,10 @@ fn advance_completed_result_rows_impl(
     } else if value.right == value.end {
       true
     } else {
-      let compared = bounded_row_comparison_step_with(
-        value.comparison,
-        value.terms,
-        value.order_work,
-        (row, column) => Some(IndexedRows::read_cell(value.table, row, column)),
+      let compared = compare_completed_result_rows(
+        value,
         value.rows[value.left],
         value.rows[value.right],
-        value.terms.length(),
       )
       if value.closed {
         return Err(Unavailable)
@@ -524,9 +623,7 @@ fn advance_completed_result_rows_impl(
       match compared {
         Ok(Some(comparison)) => comparison <= 0
         Ok(None) => continue
-        Err(InvalidInput) => return Err(InvalidProjection)
-        Err(Limit) => return Err(Limit)
-        Err(Scalar(issue)) => return Err(Comparison(issue))
+        Err(issue) => return Err(completed_result_order_issue(issue))
       }
     }
     if choose_left {

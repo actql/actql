@@ -8,7 +8,7 @@ struct ClientLocalSavedRunOriginal {
   run_policy_wire : String
   run_observation_wire : String
   checkpoint_status_original : @checkpoint.RunStateView?
-  cancellable_effect : ClientCheckpointJournalRecord?
+  cancellable_checkpoint : ClientCheckpointJournalRecord?
   published_effect_preview : String?
   owner_required : ClientLocalSavedRunSupport?
 }
@@ -134,9 +134,16 @@ pub fn[E] inspect_client_local_saved_run_reference(
         Ok(_) | Err(_) => return Err(custody_lost)
       }
   }
-  if companion &&
-    checkpoint is Some(value) &&
-    value.is_unapproved_effect_cancellation() &&
+  if checkpoint is Some(value) &&
+    (
+      value.is_unapproved_cancellation() ||
+      (
+        value.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+        value.state.status == @publication.Cancelled &&
+        value.resume_intent.map(intent => intent.state) ==
+        Some(@checkpoint.ResumeCompleted)
+      )
+    ) &&
     !run.cancellation_requested() {
     return Err(custody_lost)
   }
@@ -147,10 +154,16 @@ pub fn[E] inspect_client_local_saved_run_reference(
   } else {
     None
   }
-  // A completed companion and its publication were written together. The
-  // normal saved Result reader still has to open and verify the publication.
+  let published_model = checkpoint is Some(value) &&
+    value.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+    value.state.status == @publication.Succeeded &&
+    value.resume_intent.map(intent => intent.state) ==
+    Some(@checkpoint.ResumeCompleted)
+  // The Model or Effect terminal record and publication share one Write.
+  // The saved reader opens and verifies the selected publication as usual.
   let owner_required : ClientLocalSavedRunSupport? = if published_effect_preview
-    is Some(_) {
+    is Some(_) ||
+    published_model {
     None
   } else if checkpoint is Some(_) {
     Some(SavedCheckpointOwnerRequired)
@@ -161,9 +174,32 @@ pub fn[E] inspect_client_local_saved_run_reference(
   } else {
     None
   }
-  let cancellable_effect = checkpoint.bind(value => {
-    if companion &&
-      value.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+  let cancellable_checkpoint = checkpoint.bind(value => {
+    let cancellable_kind = match value.artifact.checkpoint.kind {
+      @checkpoint.EffectSet => companion
+      @checkpoint.ModelInvocation => !companion
+      _ => false
+    }
+    if !companion &&
+      value.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+      value.effect_authorization is Some(_) &&
+      (
+        (
+          value.state.status == @publication.Resuming &&
+          value.resume_intent is Some(_)
+        ) ||
+        (
+          (
+            value.state.status == @publication.Cancelled ||
+            value.state.status == @publication.NeedsReconciliation
+          ) &&
+          value.resume_intent.map(intent => intent.state) ==
+          Some(@checkpoint.ResumeCompleted) &&
+          run.cancellation_requested()
+        )
+      ) {
+      Some(value)
+    } else if cancellable_kind &&
       value.effect_authorization is Some(_) &&
       value.resume_intent is None &&
       value.unknown_effects.is_empty() &&
@@ -225,7 +261,7 @@ pub fn[E] inspect_client_local_saved_run_reference(
           run_policy_wire,
           run_observation_wire,
           checkpoint_status_original,
-          cancellable_effect,
+          cancellable_checkpoint,
           published_effect_preview,
           owner_required,
         })
@@ -410,7 +446,7 @@ pub fn ClientLocalSavedRunOriginal::checkpoint_is_terminal(self : Self) -> Bool 
 
 ///|
 pub fn ClientLocalSavedRunOriginal::supports_cancellation(self : Self) -> Bool {
-  self.check_projection() is Ok(_) || self.cancellable_effect is Some(_)
+  self.check_projection() is Ok(_) || self.cancellable_checkpoint is Some(_)
 }
 
 ///|

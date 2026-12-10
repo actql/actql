@@ -718,17 +718,18 @@ test('registered Checkpoint acceptance binds one approval send and requires a fr
   const approved = {caseId, phase: 'approve', pid: 42, reference, settlement, taskCid, usageEvidence,
     usageCounts: {authorize: 1, capture: 1, record: 1},
     approval: {runDefinitionCid: reference.runDefinitionCid}, firstClose: 'closed', scopedStateFd0: true,
-    tlsAttempts: 1, peerConnections: 1, posts: 1, credentialReads: 1,
+    tlsAttempts: 1, peerConnections: 1, posts: 1, credentialReads: 1, resourceCutBeforeSend: true,
     attempts: [{attempt_cid: settlement.attemptCid, state: 'SavedSuccess'}],
     typedResult: [{id: 'original-text', outcome: 'ok', value: {answer: true}}]};
   const check = (phase: string, pid: number, observation: Observation) =>
     checkPackedProviderObservation({caseId, phase, pid, originalPid: 41, observation});
   check('approve', 42, approved);
-  const saved = {...approved, phase: 'cold', pid: 43, approval: undefined,
+  assert.throws(() => check('approve', 42, {...approved, resourceCutBeforeSend: false}), {code: 'ERR_ASSERTION'});
+  const saved = {...approved, phase: 'cold', pid: 43, approval: undefined, resourceCutBeforeSend: false,
     usageCounts: {authorize: 0, capture: 0, record: 0},
     tlsAttempts: 0, peerConnections: 0, posts: 0, credentialReads: 0};
   check('cold', 43, saved);
-  for (const wrong of [{posts: 1}, {credentialReads: 1}, {firstClose: 'ClientCleanupPending'},
+  for (const wrong of [{posts: 1}, {credentialReads: 1}, {resourceCutBeforeSend: true}, {firstClose: 'ClientCleanupPending'},
     {settlement: {...settlement, attemptCid: cid('4')}}, {typedResult: []},
     {usageCounts: approved.usageCounts}, {usageEvidence: {...usageEvidence, raw: {...raw, manifest_cid: cid('a')}}},
     {usageEvidence: {...usageEvidence, receipt: {...receipt, subject: {...reference, authorityScopeCid: cid('a')}}}}]) {
@@ -794,13 +795,13 @@ test('registered checkpoint without a selected binding cannot resume the origina
   const missingBindingEvidence = {originalSha256: cid('3'), admittedSha256: cid('4')};
   const observation = {caseId, phase: 'approve', pid: 22, firstClose: 'closed', scopedStateFd0: true,
     reference, approval, taskCid: cid('5'), terminalCause: 'ClientModelProviderSelectionUnavailable',
-    tlsAttempts: 0, peerConnections: 0, posts: 0, credentialReads: 0, attempts: [],
+    resourceCutBeforeSend: false, tlsAttempts: 0, peerConnections: 0, posts: 0, credentialReads: 0, attempts: [],
     usageCounts: {authorize: 0, capture: 0, record: 0}, missingBindingEvidence};
   const check = (value: Observation) => checkPackedProviderObservation({
     caseId, phase: 'approve', pid: 22, originalPid: 21, observation: value,
   });
   check(observation);
-  for (const wrong of [{missingBindingEvidence: undefined},
+  for (const wrong of [{missingBindingEvidence: undefined}, {resourceCutBeforeSend: true},
     {missingBindingEvidence: {...missingBindingEvidence, admittedSha256: missingBindingEvidence.originalSha256}},
     {terminalCause: 'ClientModelProviderSelectionChanged'}, {posts: 1}, {credentialReads: 1},
     {attempts: [{state: 'EnteredUnknown'}]}, {approval: {runDefinitionCid: cid('6')}}]) {

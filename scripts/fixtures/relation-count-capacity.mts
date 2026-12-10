@@ -82,3 +82,26 @@ export function assertRelationEqualityRows(rows: readonly unknown[], count: 1000
   }
   assert(pairs.every(occurrences => occurrences === 10));
 }
+
+
+// 5,000 scalar input rows exercise two overlapping COUNT sort arrays.
+// In each of four groups, exactly half the inputs have a non-null value.
+export const groupedCountCapacityRows = Array.from({length: 4}, (_, k) => ({k, total: 1250, present: 625}));
+
+export function groupedCountCapacityProgram() {
+  return {
+    version: 'actql/0.1', id: 'grouped-count-index-capacity',
+    stages: [{
+      id: 'main', inputs: {}, steps: [
+        {as: 'keys', values: {schema: {k: number}, rows: groupedCountCapacityRows.map(({k}) => ({k}))}},
+        {as: 'measures', values: {schema: {v: {...number, nullable: true}},
+          rows: Array.from({length: 1250}, (_, index) => ({v: index % 2 === 0 ? null : index}))}},
+        {as: 'input', from: 'keys', cross_join: {with: 'measures', select: {k: 'left.k', v: 'right.v'}}},
+        {as: 'grouped', from: 'input', group: {by: ['k'],
+          aggregates: {total: {fn: 'count'}, present: {fn: 'count', field: 'v'}}}},
+      ],
+      results: {rows: {from: 'grouped', fields: ['k', 'total', 'present']}},
+    }],
+    results: {answer: {from: {stage: 'main', result: 'rows'}}},
+  };
+}

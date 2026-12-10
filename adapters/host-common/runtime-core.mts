@@ -1019,7 +1019,7 @@ function publicationControl(moon: RuntimeBindings) {
       }, sources.map(effectSourceToken));
     },
     withNodeEffectLocalArtifact,
-    withEffectCheckpointReview<Value extends SynchronousRuntimeData>(review: unknown,
+    withCheckpointReview<Value extends SynchronousRuntimeData>(review: unknown,
         use: (original: unknown) => Value): Value {
       return use(evidenceToken(review));
     },

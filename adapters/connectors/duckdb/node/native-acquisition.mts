@@ -2,7 +2,7 @@
 // MoonBit schema/value/guard checks; this module never substitutes SQL typing
 // or row-count equality for those checks and does not issue capture evidence.
 import { DuckDBTransportError } from './session.mjs';
-import { withSourceAcquisition } from './source-acquisition.mjs';
+import {receiveSourceMetadata, receiveSourceRows, withSourceAcquisition} from './source-acquisition.mjs';
 import type {
   SourceAccounting, SourceChunk, SourceFields, SourceLimits, SourceParameters, SourceReceiptPort,
 } from './source-acquisition.mjs';
@@ -24,40 +24,15 @@ export async function runNativeAcquisition(grant: object, port: NativeAcquisitio
     const started = performance.now();
     // The trusted adapter supplies catalog-only SQL, not a source-row query.
     // Metadata transport remains in the session ledger, outside both receipts.
-    const metadataFields = await session.command(port.metadataSql(),
-      port.metadataParameters(), chunk => port.acceptMetadata(chunk, readView));
-    await port.finishMetadata(metadataFields, readView);
+    await receiveSourceMetadata(session, port, readView);
     const metadataMilliseconds = performance.now() - started;
-    const receive = async (role: ReceiptRole, sql: string, parameters: SourceParameters) => {
-      const receiptStarted = performance.now();
-      let begun = false;
-      let sourceRows = 0;
-      const begin = async (fields: SourceFields) => {
-        await port.beginReceipt(role, fields, readView);
-        begun = true;
-      };
-      const before = session.usage();
-      const fields = await session.command(sql, parameters, async chunk => {
-        if (role === 'validation_scan' && limits.maxSourceRows !== undefined) {
-          if (chunk.rowCount > limits.maxSourceRows - sourceRows) {
-            throw new DuckDBTransportError('SourceRows');
-          }
-          sourceRows += chunk.rowCount;
-        }
-        if (!begun) await begin(chunk.fields);
-        await port.acceptChunk(role, chunk, readView);
-      });
-      // Empty result metadata still undergoes MoonBit type compatibility.
-      if (!begun) await begin(fields);
-      const accepted = await port.finishReceipt(role, readView);
-      const after = session.usage();
-      const transport = Object.freeze(Object.fromEntries(
-        Object.keys(before).map(key => [key, after[key as keyof typeof after] - before[key as keyof typeof before]]),
-      ));
-      return Object.freeze({ accepted, transport,
-        milliseconds: performance.now() - receiptStarted });
-    };
-    const validation = await receive('validation_scan', port.validationSql(), []);
+    const receive = (role: ReceiptRole, sql: string, parameters: SourceParameters, maxRows?: number) =>
+      receiveSourceRows(session, sql, parameters, {
+        begin: fields => port.beginReceipt(role, fields, readView),
+        accept: chunk => port.acceptChunk(role, chunk, readView),
+        finish: () => port.finishReceipt(role, readView),
+      }, maxRows);
+    const validation = await receive('validation_scan', port.validationSql(), [], limits.maxSourceRows);
     // Await complete pinned validation before starting native filtering.
     if (signal?.aborted) throw new DuckDBTransportError('Cancelled');
     const native = await receive('native_result', port.nativeSql(), port.nativeParameters());
