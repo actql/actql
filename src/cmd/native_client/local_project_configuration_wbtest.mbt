@@ -1374,28 +1374,41 @@ test "Native default Model policy retains original assets and explicit lower env
       _ => abort("invalid original policy bytes")
     }
   }
-  let ceiling = fn(value : String) -> Json {
+  let capacity_field = fn(value : String, field : String) -> Json? {
     guard (@json.parse(value) catch { _ => abort("invalid policy JSON") })
       is Object(body) &&
       body.get("host_policy_profile") is Some(Object(host)) &&
       host.get("capacity") is Some(Object(capacity)) else {
       abort("missing original capacity")
     }
-    capacity["max_model_request_bytes_per_item"]
+    capacity.get(field)
+  }
+  let ceiling = value => {
+    capacity_field(value, "max_model_request_bytes_per_item").unwrap()
   }
   let environment = text(originals, "environment.json")
   let config = text(originals, "config.json")
   assert_eq(ceiling(environment), Json::number(1000))
-  let explicit = local_product_model_policy_originals(originals, None)
+  let explicit = local_product_policy_originals(originals, None)
   assert_true(physical_equal(explicit, originals))
   assert_eq(text(explicit, "environment.json"), environment)
   assert_eq(text(explicit, "config.json"), config)
-  let selected = local_product_model_policy_originals(
+  let selected = local_product_policy_originals(
     originals,
     Some(@local_values.client_local_resource_policy()),
+    ordinary=true,
   )
   let selected_environment = text(selected, "environment.json")
   assert_eq(ceiling(selected_environment), Json::number(65536))
+  assert_eq(capacity_field(selected_environment, "max_artifact_rows"), None)
+  assert_eq(
+    capacity_field(environment, "max_artifact_rows"),
+    Some(Json::number(1000)),
+  )
+  assert_eq(
+    capacity_field(selected_environment, "max_artifact_bytes"),
+    capacity_field(environment, "max_artifact_bytes"),
+  )
   assert_eq(ceiling(assets.environment), Json::number(1000))
   assert_eq(text(originals, "environment.json"), environment)
   assert_eq(text(originals, "config.json"), config)
@@ -1414,7 +1427,7 @@ test "Native default Model policy retains original assets and explicit lower env
   )
   // A retained installation restores its exact selected tuple; it does not
   // regenerate a default under the current Resource/Model policy.
-  let retained = local_product_model_policy_originals(selected, None)
+  let retained = local_product_policy_originals(selected, None)
   assert_true(physical_equal(retained, selected))
   assert_eq(text(retained, "environment.json"), selected_environment)
 }

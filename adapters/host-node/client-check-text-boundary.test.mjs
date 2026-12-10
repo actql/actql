@@ -1858,8 +1858,8 @@ for (const entrance of ['local', 'http']) {
       assert.deepEqual(outcome.report.scope, {kind: 'template_only'});
       const expected = {code: 'host_capacity_policy_required', facts: {
         // Independent current contract/schema pins, adopted by #2456.
-        contract_cid: 'sha256:49b444eaf495bcef870e0db3dad409e8f194a2c184926fea5b7e9976ef544b0e',
-        schema_cid: 'sha256:0bf93d8e82c334826a9d033002adda7760b8721d5fa3d44441625abe22cc637a',
+        contract_cid: 'sha256:06bf3a01df4ba3997bb8379ff9e07a2be0d340b75f888533a826456e4c91c395',
+        schema_cid: 'sha256:1fcb08219e801ee9a2e78296e8e048669de86b0e479ce54069b944f9ebbf5de6',
         schema_pointer: '/schema', supplier: 'checking_context_owner', stage: 'checking'}};
       assert.deepEqual(getCheckContextRequirements(outcome), [expected]);
       assert.deepEqual(outcome.report.reasons, []);

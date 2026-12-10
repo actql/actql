@@ -2,7 +2,7 @@ import test from 'node:test';
 import './workspace-binding.test.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {snapshotClientRequest, snapshotCheckRequest, prepareClientHostRequest,
+import {admitAttachedRun, snapshotClientRequest, snapshotCheckRequest, prepareClientHostRequest,
   checkpointLimits, clientHostOperations, clientSourceFormats, isClientSubmitRejection,
   validCheckpointPage, validCheckOutcome,
   validCheckpointReview, validClientAdmission, validClientBody,
@@ -23,6 +23,36 @@ const connection = Object.freeze({mode: 'remote', owner: 'remote',
 const ref = Object.freeze({namespaceId: 'namespace-a',
   authorityScopeCid: `sha256:${'a'.repeat(64)}`,
   runDefinitionCid: `sha256:${'b'.repeat(64)}`});
+
+test('wait wire ingress preserves the shared condition and revision bounds', () => {
+  for (const selected of [connection, {...connection, mode: 'local', owner: 'local'}]) {
+    const request = {connection: selected, ref, until: null, since: null};
+    for (const until of [null, 'terminal', 'x'.repeat(128), '😀'.repeat(64)]) {
+      for (const since of [null, 0, Number.MAX_SAFE_INTEGER]) {
+        assert.ok(prepareClientHostRequest('wait', {...request, until, since}));
+      }
+    }
+    for (const until of [undefined, {}, '', 'x'.repeat(129), '😀'.repeat(65), 'a\u001fb', 'a\u007fb']) {
+      assert.equal(prepareClientHostRequest('wait', {...request, until}), undefined);
+    }
+    for (const since of [undefined, '1', -1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+      assert.equal(prepareClientHostRequest('wait', {...request, since}), undefined);
+    }
+  }
+});
+
+test('attach wire admission distinguishes malformed and foreign replies', () => {
+  const admission = {ref, revision: 1, durability: 'volatile'};
+  assert.deepEqual(admitAttachedRun(admission, connection as WireConnection, ref),
+    {kind: 'admitted', admission});
+  assert.deepEqual(admitAttachedRun({...admission, revision: -1}, connection as WireConnection, ref),
+    {kind: 'invalid'});
+  for (const field of ['namespaceId', 'authorityScopeCid', 'runDefinitionCid'] as const) {
+    const replacement = field === 'namespaceId' ? 'foreign' : `sha256:${'f'.repeat(64)}`;
+    assert.deepEqual(admitAttachedRun({...admission, ref: {...ref, [field]: replacement}},
+      connection as WireConnection, ref), {kind: 'foreign'});
+  }
+});
 
 type NativeJSON = typeof JSON & {
   rawJSON(value: string): {readonly rawJSON: string};

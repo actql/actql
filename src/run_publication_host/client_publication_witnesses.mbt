@@ -101,9 +101,8 @@ fn[T] collect_client_publication_witnesses(
         return Err(MissingPublication)
       }
       for scope in [Rows, Bytes] {
-        let claim = match scope {
-          Rows => @checked.publication_rows(publication)
-          Bytes => @checked.publication_bytes(publication)
+        guard client_publication_limit_claim(publication, scope) is Some(claim) else {
+          continue
         }
         let claims = @capacity.limit_claims(claim)
         for witness_index in 0..<@capacity.claim_count(claims) {

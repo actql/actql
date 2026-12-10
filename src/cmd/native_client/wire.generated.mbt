@@ -2268,7 +2268,7 @@ fn wire_rule_198(value : Json) -> Bool {
 fn wire_rule_204(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text ==
-    "sha256:49b444eaf495bcef870e0db3dad409e8f194a2c184926fea5b7e9976ef544b0e") {
+    "sha256:06bf3a01df4ba3997bb8379ff9e07a2be0d340b75f888533a826456e4c91c395") {
     return false
   }
   true
@@ -2278,7 +2278,7 @@ fn wire_rule_204(value : Json) -> Bool {
 fn wire_rule_205(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text ==
-    "sha256:0bf93d8e82c334826a9d033002adda7760b8721d5fa3d44441625abe22cc637a") {
+    "sha256:1fcb08219e801ee9a2e78296e8e048669de86b0e479ce54069b944f9ebbf5de6") {
     return false
   }
   true
@@ -9591,7 +9591,7 @@ fn wire_rule_864(value : Json) -> Bool {
 fn wire_rule_865(value : Json) -> Bool {
   guard value is String(text) else { return false }
   if !(text ==
-    "sha256:1219e852c57e9be2fc5191702a52bb3f5295be72a0a07c135ef67a99d56213b1") {
+    "sha256:b76465d38c3fdd2a24ad3c42a5ad04e9aa5fcad23dd2d834019c3d04d7d060f4") {
     return false
   }
   true
@@ -9945,7 +9945,7 @@ fn wire_rule_64(value : Json) -> Bool {
   if fields.get("reason_schema_cid") !=
     Some(
       Json::string(
-        "sha256:1219e852c57e9be2fc5191702a52bb3f5295be72a0a07c135ef67a99d56213b1",
+        "sha256:b76465d38c3fdd2a24ad3c42a5ad04e9aa5fcad23dd2d834019c3d04d7d060f4",
       ),
     ) {
     return false
@@ -9953,7 +9953,7 @@ fn wire_rule_64(value : Json) -> Bool {
   if fields.get("outcome_schema_cid") !=
     Some(
       Json::string(
-        "sha256:74b8975084cd700f7e276579d818974c638ba136a23cb344ff5fe5f3a752598e",
+        "sha256:cc69bc07407ad96d74916e2c51f74ddddda24e60a267bccd2f13fcc3d56eb463",
       ),
     ) {
     return false

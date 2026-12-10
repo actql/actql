@@ -72,7 +72,6 @@
     "required": [
       "max_aggregate_array_items",
       "max_artifact_bytes",
-      "max_artifact_rows",
       "max_effect_items",
       "max_graph_input_edges",
       "max_graph_input_nodes",

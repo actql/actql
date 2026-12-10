@@ -3,7 +3,7 @@
 ///|
 pub fn catalog_grammar_cid(body : CatalogGrammar) -> String {
   match body {
-    EnvironmentBody => "sha256:63d97cb983c6adfcd62b4ecead16e2506c31209bf347b0644ae3423bc88f70ca"
+    EnvironmentBody => "sha256:b1765b7143e028cfd091811c877455fb9b7280bbb5e99cf2fce1af2ac3f1978f"
     ValueGrammarBody =>
       "sha256:0d5ed4927156362554b6ac4fe442158f28063afad953c27755c0f5b5e4c3c7c1"
     GraphLawBody =>
@@ -13,7 +13,7 @@ pub fn catalog_grammar_cid(body : CatalogGrammar) -> String {
     TextPolicyGrammarBody =>
       "sha256:0297fb74f0ff4e55b4ededfe5f0968a6d1f3f1231f84d7d4122f2cb7dfee077a"
     CapacityGrammarBody =>
-      "sha256:49b444eaf495bcef870e0db3dad409e8f194a2c184926fea5b7e9976ef544b0e"
+      "sha256:06bf3a01df4ba3997bb8379ff9e07a2be0d340b75f888533a826456e4c91c395"
     ExpressionGrammar(body) => expression_contract_body_cid(body)
   }
 }

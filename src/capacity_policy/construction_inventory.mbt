@@ -26,7 +26,7 @@ pub(all) struct PolicyConstructionInventory {
 /// Unsupported future schema layouts fail closed until their constructor bound
 /// is updated. No authored policy values or newly constructed output are read.
 pub fn policy_construction_inventory() -> PolicyConstructionInventory? {
-  if fields.length() != 16 || optional_fields.length() != 10 {
+  if fields.length() != 15 || optional_fields.length() != 11 {
     return None
   }
   let mut key_units = 7 // version

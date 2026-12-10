@@ -2,8 +2,7 @@
 pub(all) struct ClientNodeModelEvidenceStorage {
   key : Bytes
   max_record_bytes : Int32
-  capacity_bytes : Int64
-  capacity_objects : Int64
+  remaining_capacity : () -> ClientNodePublicationCapacity
   fund : (Int64) -> Bool
 }
 
@@ -269,10 +268,11 @@ fn reserve_node_model_evidence(
     return Err(@model.ForeignOriginal)
   }
   let used = usage.in_namespace.unwrap_or({ bytes: 0L, objects: 0L, count: 0L, })
+  let capacity = (storage.remaining_capacity)()
   guard @capacity_arithmetic.journal_reservation_fits(
       (used.bytes, used.objects),
       amount,
-      (storage.capacity_bytes, storage.capacity_objects),
+      (capacity.bytes, capacity.objects),
     ) &&
     @capacity_arithmetic.journal_reservation_fits(
       (usage.total, 0L),

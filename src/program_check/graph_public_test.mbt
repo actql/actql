@@ -122,7 +122,7 @@ test "public Graph checking derives Result capacity without interpreting the leg
       assert_eq(
         @context.publication_row_limit_maximum(
           @program_check.publication_selection(publication),
-        ),
+        ).unwrap(),
         if empty {
           0L
         } else {

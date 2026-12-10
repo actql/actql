@@ -3745,7 +3745,7 @@
       "contract": {
         "path": "spec/contracts/actql-capacity-host-policy.json",
         "pointer": "",
-        "cid": "sha256:49b444eaf495bcef870e0db3dad409e8f194a2c184926fea5b7e9976ef544b0e"
+        "cid": "sha256:06bf3a01df4ba3997bb8379ff9e07a2be0d340b75f888533a826456e4c91c395"
       },
       "identity": "full_canonical_component_body_no_exclusions",
       "absent": "unresolved_no_implicit_defaults",

@@ -8,14 +8,14 @@ import {observeClientAuthorizationFailure} from
   './client-authentication-observation.mjs';
 import type {describeAuthorizedResult, deliverAuthorizedResult} from './result-access.mjs';
 import {clientHostOperations, clientWorkspaceMatches, validCheckpointPage, validCheckpointLookup, validCheckpointReview,
-  validClientAdmission, prepareClientHostRequest, validClientProfile, validCancellationAttempt, validCancellationLookup,
+  admitAttachedRun, prepareClientHostRequest, validClientProfile, validCancellationAttempt, validCancellationLookup,
   validDeliveryAttemptLookup, validRequestLookup, validResolveResults,
   validRequestCancellation, validResourceInspection, validResourceListing,
   validResourcePeek, validResultDescription, validOwnerObservations,
   validCheckOutcome,
   validSubmissionAttempt, validNamedSubmissionAttempt, validSubmissionLookup} from
   '../../packages/client-wire/index.mjs';
-import {validWireEffectfulStaticPlanViewShape, validWirePlanViewShape, validWireRunViewShape,
+import {validWireEffectfulStaticPlanViewShape, validWirePlanViewShape, validRunInspectView,
   validWireRunPlanViewShape, validWireRunExplanationViewShape, validWireRunExplanationContextViewShape, validWireRunSampleShape, validWireStaticExplanationViewShape,
   resumeControlOperationRef, validControlOperationLookup, withinResultDescriptionLimits} from '../../packages/client-wire/index.mjs';
 
@@ -448,14 +448,9 @@ export function createClientHttpHandler({
           sendJson(answer);
         } finally { observation.release(); }
       } else if (operation === 'attach') {
-        const admission = await invoke(attach);
-        if (!validClientAdmission(admission, connection) ||
-            admission.ref.namespaceId !== ref!.namespaceId ||
-            admission.ref.authorityScopeCid !== ref!.authorityScopeCid ||
-            admission.ref.runDefinitionCid !== ref!.runDefinitionCid) {
-          invalid('InvalidClientHostAdmission');
-        }
-        sendJson(admission);
+        const attached = admitAttachedRun(await invoke(attach), connection, ref!);
+        if (attached.kind !== 'admitted') invalid('InvalidClientHostAdmission');
+        sendJson(attached.admission);
       } else if (operation === 'lookup-request') {
         const lookup = await invoke(lookupRequest);
         if (!validRequestLookup(lookup, body.requestId)) {
@@ -518,10 +513,7 @@ export function createClientHttpHandler({
                   (ref === undefined || (Object.keys(ref) as (keyof WireRunRef)[])
                     .some(key => view.source.run_ref[key] !== ref[key]))) invalid('InvalidClientHostRunSample');
             } else if (inspectRead) {
-              if (!validWireRunViewShape(view) || ref === undefined ||
-                  (Object.keys(ref) as (keyof WireRunRef)[]).some(key => view.run_ref[key] !== ref[key])) {
-                invalid('InvalidClientHostRunView');
-              }
+              if (!validRunInspectView(view, ref)) invalid('InvalidClientHostRunView');
             } else if (staticRead) {
               if (!validWireStaticExplanationViewShape(view)) invalid('InvalidClientHostStaticExplanationView');
             } else if (!validateRun(view) ||

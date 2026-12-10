@@ -24,6 +24,15 @@
 
 --- a/owned_capacity.c
 +++ b/owned_capacity.c
+@@ -22,6 +22,6 @@
+ #endif
+
+-#include "../../../../src/platform_native/host_bootstrap/owned_capacity.h"
+-#include "../../../../src/platform_native/host_bootstrap/owned_region.h"
++#include "owned_capacity.h"
++#include "owned_region.h"
+ #include <stdatomic.h>
+ #include <stdbool.h>
 @@ -33,6 +33,7 @@
  #include <pthread.h>
 
@@ -180,6 +189,11 @@
 +#include "scoped_read.inc"
 --- a/owned_region.inc
 +++ b/owned_region.inc
+@@ -1,3 +1,3 @@
+-#include "../../../../src/platform_native/host_bootstrap/owned_region.h"
++#include "owned_region.h"
+
+ static bool region_fd_identity(int fd, size_t capacity, struct stat *status) {
 @@ -498,6 +498,7 @@
          return ACTQL_OWNED_IMAGE_MISMATCH;
      lock_capacity(lease);
@@ -188,6 +202,15 @@
          lease->domain_borrow_attempted ||
          atomic_load_explicit(&lease->domain_borrower_pid, memory_order_relaxed) != 0) {
          unlock_capacity(lease);
+--- a/owned_domain_borrow.h
++++ b/owned_domain_borrow.h
+@@ -1,5 +1,5 @@
+ #ifndef ACTQL_OWNED_DOMAIN_BORROW_H
+ #define ACTQL_OWNED_DOMAIN_BORROW_H
+-#include "../../../../src/platform_native/host_bootstrap/owned_capacity.h"
++#include "owned_capacity.h"
+
+ /* Physical transport only, called by the trusted child bootstrap AFTER original
 --- /dev/null
 +++ b/scoped_read.h
 @@ -0,0 +1,49 @@

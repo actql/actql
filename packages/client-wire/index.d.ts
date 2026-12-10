@@ -1,7 +1,7 @@
 import type {WireSampleSelector, WireControlCommand, WireControlOperationRef, WireControlOperationLookup}
   from './interactive-control.generated.js';
 export * from './interactive-control.generated.js';
-import type {WireStaticExplanationView} from './interactive-control.generated.js';
+import type {WireRunView, WireStaticExplanationView} from './interactive-control.generated.js';
 import type {ClientHostOperation, WireAdmissionShape, WireCancellationShape,
   WireOperationAttemptRefShape, WireCancellationAttemptShape,
   WireCancellationRefShape, WireCancellationLookupShape,
@@ -254,6 +254,14 @@ export declare function validClientProfile(value: unknown,
   selected: WireConnection): value is WireClientProfile;
 export declare function validClientAdmission(value: unknown,
   selected: WireConnection): value is WireClientAdmission;
+export type WireAttachedRun = Readonly<{kind: 'invalid' | 'foreign'}> |
+  Readonly<{kind: 'admitted'; admission: WireClientAdmission}>;
+export declare function admitAttachReference(value: unknown): WireRunRef | undefined;
+export declare function admitAttachedRun(value: unknown, selected: WireConnection,
+  requested: WireRunRef): WireAttachedRun;
+export declare function validRunInspectView(view: unknown, expected: WireRunRef | undefined): view is WireRunView;
+export {validInspectHostInput, readBoundedInspectWire, validInspectLegacyState, inspectHasPark}
+  from './client-host.generated.js';
 export declare function validRequestLookup(value: unknown,
   expectedRequestId: string):
   value is WireRequestLookup;

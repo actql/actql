@@ -1741,8 +1741,8 @@ export type WireCheckOutcomeShape = Readonly<{
             }> | Readonly<{
                 issue: "unexpected_end" | "unexpected_token" | "invalid_escape" | "invalid_scalar" | "empty_identifier" | "unterminated_comment" | "invalid_number" | "invalid_parameter" | "unknown_reference" | "invalid_arguments" | "expected_boolean" | "invalid_bounds" | "function_lowering_unresolved" | "missing_field" | "wrong_type" | "unexpected_null" | "invalid_structure";
             }> | Readonly<{
-                contract_cid: "sha256:49b444eaf495bcef870e0db3dad409e8f194a2c184926fea5b7e9976ef544b0e";
-                schema_cid: "sha256:0bf93d8e82c334826a9d033002adda7760b8721d5fa3d44441625abe22cc637a";
+                contract_cid: "sha256:06bf3a01df4ba3997bb8379ff9e07a2be0d340b75f888533a826456e4c91c395";
+                schema_cid: "sha256:1fcb08219e801ee9a2e78296e8e048669de86b0e479ce54069b944f9ebbf5de6";
                 schema_pointer: "/schema";
                 supplier: "checking_context_owner";
                 stage: "checking";
@@ -1874,8 +1874,8 @@ export type WireCheckOutcomeShape = Readonly<{
             }> | Readonly<{
                 issue: "unexpected_end" | "unexpected_token" | "invalid_escape" | "invalid_scalar" | "empty_identifier" | "unterminated_comment" | "invalid_number" | "invalid_parameter" | "unknown_reference" | "invalid_arguments" | "expected_boolean" | "invalid_bounds" | "function_lowering_unresolved" | "missing_field" | "wrong_type" | "unexpected_null" | "invalid_structure";
             }> | Readonly<{
-                contract_cid: "sha256:49b444eaf495bcef870e0db3dad409e8f194a2c184926fea5b7e9976ef544b0e";
-                schema_cid: "sha256:0bf93d8e82c334826a9d033002adda7760b8721d5fa3d44441625abe22cc637a";
+                contract_cid: "sha256:06bf3a01df4ba3997bb8379ff9e07a2be0d340b75f888533a826456e4c91c395";
+                schema_cid: "sha256:1fcb08219e801ee9a2e78296e8e048669de86b0e479ce54069b944f9ebbf5de6";
                 schema_pointer: "/schema";
                 supplier: "checking_context_owner";
                 stage: "checking";
@@ -1920,7 +1920,7 @@ export type WireCheckOutcomeShape = Readonly<{
         verdict: "invalid" | "undetermined" | "verified";
     }>;
     outcome_schema_cid: string;
-    reason_schema_cid: "sha256:1219e852c57e9be2fc5191702a52bb3f5295be72a0a07c135ef67a99d56213b1";
+    reason_schema_cid: "sha256:b76465d38c3fdd2a24ad3c42a5ad04e9aa5fcad23dd2d834019c3d04d7d060f4";
     version: "actql-check-outcome/0.1";
 }> | Readonly<{
     outcome: "failed";
@@ -2064,8 +2064,8 @@ export type WireCheckOutcomeShape = Readonly<{
             }> | Readonly<{
                 issue: "unexpected_end" | "unexpected_token" | "invalid_escape" | "invalid_scalar" | "empty_identifier" | "unterminated_comment" | "invalid_number" | "invalid_parameter" | "unknown_reference" | "invalid_arguments" | "expected_boolean" | "invalid_bounds" | "function_lowering_unresolved" | "missing_field" | "wrong_type" | "unexpected_null" | "invalid_structure";
             }> | Readonly<{
-                contract_cid: "sha256:49b444eaf495bcef870e0db3dad409e8f194a2c184926fea5b7e9976ef544b0e";
-                schema_cid: "sha256:0bf93d8e82c334826a9d033002adda7760b8721d5fa3d44441625abe22cc637a";
+                contract_cid: "sha256:06bf3a01df4ba3997bb8379ff9e07a2be0d340b75f888533a826456e4c91c395";
+                schema_cid: "sha256:1fcb08219e801ee9a2e78296e8e048669de86b0e479ce54069b944f9ebbf5de6";
                 schema_pointer: "/schema";
                 supplier: "checking_context_owner";
                 stage: "checking";
@@ -2197,8 +2197,8 @@ export type WireCheckOutcomeShape = Readonly<{
             }> | Readonly<{
                 issue: "unexpected_end" | "unexpected_token" | "invalid_escape" | "invalid_scalar" | "empty_identifier" | "unterminated_comment" | "invalid_number" | "invalid_parameter" | "unknown_reference" | "invalid_arguments" | "expected_boolean" | "invalid_bounds" | "function_lowering_unresolved" | "missing_field" | "wrong_type" | "unexpected_null" | "invalid_structure";
             }> | Readonly<{
-                contract_cid: "sha256:49b444eaf495bcef870e0db3dad409e8f194a2c184926fea5b7e9976ef544b0e";
-                schema_cid: "sha256:0bf93d8e82c334826a9d033002adda7760b8721d5fa3d44441625abe22cc637a";
+                contract_cid: "sha256:06bf3a01df4ba3997bb8379ff9e07a2be0d340b75f888533a826456e4c91c395";
+                schema_cid: "sha256:1fcb08219e801ee9a2e78296e8e048669de86b0e479ce54069b944f9ebbf5de6";
                 schema_pointer: "/schema";
                 supplier: "checking_context_owner";
                 stage: "checking";
@@ -2247,7 +2247,7 @@ export type WireCheckOutcomeShape = Readonly<{
     }>;
     correlation_ref: string;
     outcome_schema_cid: string;
-    reason_schema_cid: "sha256:1219e852c57e9be2fc5191702a52bb3f5295be72a0a07c135ef67a99d56213b1";
+    reason_schema_cid: "sha256:b76465d38c3fdd2a24ad3c42a5ad04e9aa5fcad23dd2d834019c3d04d7d060f4";
     version: "actql-check-outcome/0.1";
 }> | Readonly<{
     correlation_ref: string;
@@ -2256,7 +2256,7 @@ export type WireCheckOutcomeShape = Readonly<{
         code: string;
     }>;
     outcome_schema_cid: string;
-    reason_schema_cid: "sha256:1219e852c57e9be2fc5191702a52bb3f5295be72a0a07c135ef67a99d56213b1";
+    reason_schema_cid: "sha256:b76465d38c3fdd2a24ad3c42a5ad04e9aa5fcad23dd2d834019c3d04d7d060f4";
     version: "actql-check-outcome/0.1";
 }>;
 export type WireCheckLocationShape = Readonly<{
@@ -2329,3 +2329,18 @@ export declare function validAdmissionContract(value: unknown, selected: WireCon
 export declare function validHeldContract(value: unknown, expected: string): value is WireHeldShape;
 export declare function validRequestLookupContract(value: unknown, expected: string): value is WireLookupFoundShape | WireLookupNotFoundShape | WireLookupUnknownShape | WireHeldShape;
 export declare function validCheckOutcomeContract(value: unknown): value is WireCheckOutcomeShape;
+
+// Linked MoonBit wire policy.
+import type {WireRunView} from './interactive-control.generated.js';
+import type {WireAttachedRun, WireConnection, WireRunRef} from './index.js';
+export declare function validWaitWireFields(until: unknown, since: unknown): boolean;
+export declare function admitAttachReference(ref: unknown, check: (ref: unknown) => boolean): WireRunRef | undefined;
+export declare function admitAttachedRun(value: unknown, selected: WireConnection, requested: WireRunRef,
+  check: (value: unknown, selected: WireConnection) => boolean): WireAttachedRun;
+export declare function validInspectHostInput(validRef: boolean, validLimits: () => boolean): boolean;
+export declare function readBoundedInspectWire(wire: unknown, maxBytes: number,
+  measure: (text: string) => number, parse: (text: string) => unknown): unknown;
+export declare function validRunInspectView(view: unknown, expected: WireRunRef | undefined,
+  shape: (view: unknown) => boolean): view is WireRunView;
+export declare function validInspectLegacyState(view: WireRunView): boolean;
+export declare function inspectHasPark<T>(pause: T | undefined): pause is T;

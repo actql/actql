@@ -23,7 +23,7 @@ test "standard check constructs cross join product capacity" {
   assert_eq(
     @context.publication_row_limit_maximum(
       @program_check.publication_selection(publication),
-    ),
+    ).unwrap(),
     4L,
   )
 }

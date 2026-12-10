@@ -174,7 +174,7 @@ pub fn publication_row_value_contract(
 }
 
 ///|
-pub fn publication_rows(value : PublicationExecution) -> @wire.LimitClaim {
+pub fn publication_rows(value : PublicationExecution) -> @wire.LimitClaim? {
   value.rows
 }
 

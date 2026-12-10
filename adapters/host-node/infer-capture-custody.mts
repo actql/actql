@@ -24,7 +24,7 @@ type ModelEntry = Parameters<HoldingControl['modelScopedPrivateHoldingCid']>[2] 
 type EntryObservation = Readonly<{state: string}>;
 type ObserveEntry = (entry: ModelEntry) => Awaitable<EntryObservation | undefined>;
 type ReadEntry = (slot: number) => ModelEntry | undefined;
-export type PersistOriginalModelSettlement = (operation: Operation, entry: ModelEntry, capture: Readonly<{
+export type PersistOriginalModelSettlement = (operation: Operation, entry: ModelEntry, capture?: Readonly<{
   settlement: unknown; exporter: unknown; wire: string;
 }>) => Promise<Readonly<{state: 'SavedSuccess' | 'SavedFailure'}>>;
 type EntryJournal = Readonly<{observe: ObserveEntry; entry: ReadEntry; runEvidence?: NodeModelRunEvidence;
@@ -389,6 +389,15 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
         if (['ok', 'provider_failure'].includes(outcome.category)) continue;
         terminalFailure = outcome.category === 'contract_violation';
         if (entry === undefined) throw new Error('InferStoppedAttemptEntryMissing');
+        if (terminalFailure && persistOriginalSettlement !== undefined) {
+          const saved = await persistOriginalSettlement(operation!, entry);
+          if (saved.state !== 'SavedFailure') throw new Error('InferSettlementNotDurable');
+          durableSettlements!.set(slot, entry.attemptCid);
+          await faultInjection?.('infer_model_settlement_committed', {
+            slot, scopeCid: entry.scopeCid, attemptCid: entry.attemptCid, state: saved.state,
+          });
+          continue;
+        }
       }
       for (const [kind, name] of [
         ['attempt', 'model_call_attempt'],

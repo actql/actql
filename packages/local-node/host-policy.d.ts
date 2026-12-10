@@ -48,7 +48,7 @@ export type HostCapacityPolicy = Readonly<{
   max_analytic_output_wire_bytes?: number;
   max_analytic_partition_wire_bytes?: number;
   max_artifact_bytes: number;
-  max_artifact_rows: number;
+  max_artifact_rows?: number;
   max_effect_items: number;
   max_graph_input_edges: number;
   max_graph_input_nodes: number;

@@ -138,7 +138,7 @@ pub fn authoring_publication_candidate_count(AuthoringPublicationSelection) -> I
 
 pub fn authoring_publication_count(AuthoringPublicationChecks) -> Int32
 
-pub fn authoring_publication_maximum_rows(AuthoringPublicationSelection) -> Int64
+pub fn authoring_publication_maximum_rows(AuthoringPublicationSelection) -> Int64?
 
 pub fn authoring_publication_owner(AuthoringPublicationChecks) -> PipelineAuthoringContext
 
@@ -146,7 +146,7 @@ pub fn authoring_publication_port(AuthoringPublicationSelection) -> @relation_re
 
 pub fn authoring_publication_ports(AuthoringPublicationChecks) -> @relation_results.ResultPorts
 
-pub fn authoring_publication_row_host(AuthoringPublicationSelection) -> @capacity_policy.Ceiling
+pub fn authoring_publication_row_host(AuthoringPublicationSelection) -> @capacity_policy.Ceiling?
 
 pub fn authoring_publication_work(AuthoringPublicationChecks) -> Int32
 
@@ -1002,9 +1002,9 @@ pub fn publication_row_candidate_at(ProgramPublicationClosure, Int32) -> Publica
 
 pub fn publication_row_candidate_count(ProgramPublicationClosure) -> Int32
 
-pub fn publication_row_limit_host(PublicationRowLimit) -> @capacity_policy.Ceiling
+pub fn publication_row_limit_host(PublicationRowLimit) -> @capacity_policy.Ceiling?
 
-pub fn publication_row_limit_maximum(PublicationRowLimit) -> Int64
+pub fn publication_row_limit_maximum(PublicationRowLimit) -> Int64?
 
 pub fn publication_row_limit_owner(PublicationRowLimit) -> ProgramPublicationClosure
 

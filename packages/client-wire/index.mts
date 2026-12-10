@@ -1,7 +1,11 @@
-import {validWireSampleSelectorShape, validWireControlCommandShape, validWireControlOperationRefShape,
+import {validWireRunViewShape, validWireSampleSelectorShape, validWireControlCommandShape, validWireControlOperationRefShape,
   validWireControlOperationLookupShape} from './interactive-control.generated.js';
 import type {WireControlCommand, WireControlOperationLookup, WireControlOperationRef} from './interactive-control.generated.js';
 import type * as Public from './index.js';
+import {admitAttachReference as admitWireAttachReference, admitAttachedRun as admitWireAttachedRun,
+  validRunInspectView as validInspectReply, validWaitWireFields} from './client-host.generated.js';
+export {validInspectHostInput, readBoundedInspectWire, validInspectLegacyState, inspectHasPark}
+  from './client-host.generated.js';
 
 // Unchecked private field views derive from the existing public DTO union.
 // The original runtime validators below remain the sole structural admission.
@@ -601,8 +605,7 @@ export function validClientBody<O extends Public.ClientHostOperation>(operation:
     ['json', 'jsonl', 'csv'].includes((body as RequestFields).format);
   if (operation === 'delivery-attempt') return boundedText((body as RequestFields).resultName) &&
     boundedText((body as RequestFields).attemptId);
-  if (operation === 'wait') return ((body as RequestFields).until === null || boundedText((body as RequestFields).until, 128)) &&
-    ((body as RequestFields).since === null || Number.isSafeInteger((body as RequestFields).since) && ((body as RequestFields).since as number) >= 0);
+  if (operation === 'wait') return validWaitWireFields((body as RequestFields).until, (body as RequestFields).since);
   return true;
 }
 
@@ -629,6 +632,12 @@ export function validStaticExplanationBinding(view: Public.WireStaticExplanation
 export const validClientProfile: typeof Public.validClientProfile = (value: unknown, selected: Public.WireConnection): value is Public.WireClientProfile => validProfileContract(value, selected) &&
   (value.submissionEpoch === undefined || validSubmissionEpoch(value.submissionEpoch));
 export const validClientAdmission: typeof Public.validClientAdmission = validAdmissionContract;
+export const admitAttachReference: typeof Public.admitAttachReference =
+  value => admitWireAttachReference(value, validRunRefShape);
+export const admitAttachedRun: typeof Public.admitAttachedRun =
+  (value, selected, requested) => admitWireAttachedRun(value, selected, requested, validAdmissionContract);
+export const validRunInspectView: typeof Public.validRunInspectView =
+  (view, expected) => validInspectReply(view, expected, validWireRunViewShape);
 
 // A request the Host holds before any Run exists: waiting on a
 // `prepare_attempt` Checkpoint, resuming after an approval, or ended without

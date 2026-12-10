@@ -11,7 +11,7 @@ import {createRunObservation} from './client-observation.generated.mjs';
 import {ownerObservationLimits, resumeControlOperationRef, snapshotClientRequest, validCancellationAttempt,
   validCancellationLookup, validCancellationRef, validClientBody,
   validOperationAttemptRef, validOwnerObservations, validWireRunPlanViewShape,
-  validWireRunViewShape, validWireRunExplanationViewShape, validWireRunExplanationContextViewShape,
+  validRunInspectView, validInspectLegacyState, validWireRunExplanationViewShape, validWireRunExplanationContextViewShape,
   validWireRunSampleShape, validControlOperationLookup, withinResultDescriptionLimits} from '@actql/client-wire';
 
 async function validateExplanationFacts(facts: WireExplanationFacts) {
@@ -324,12 +324,7 @@ export function createExecutionFactory(selected: SelectedConnection & {redactCre
         }
         const response = await runRequest('inspect-run', input, signal);
         const view = captureResponse(await responseValue(response));
-        if (!validWireRunViewShape(view) || structuralKey(view.run_ref) !== structuralKey(ref) ||
-            view.run_state.legacy_state !== undefined &&
-            (view.run_state.legacy_state.run_id !== view.run_state.run_id ||
-             view.run_state.legacy_state.status !== view.run_state.status ||
-             view.run_state.legacy_state.updated_at !== view.run_state.updated_at ||
-             view.run_state.legacy_state.control?.revision !== view.run_state.control_revision)) {
+        if (!validRunInspectView(view, ref) || !validInspectLegacyState(view)) {
           fail('InvalidClientHostRunView');
         }
         return freezeInput(view);

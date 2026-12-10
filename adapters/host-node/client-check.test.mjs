@@ -5409,8 +5409,8 @@ for (const entrance of ['local', 'http']) {
 }
 
 const expectedCapacityRequirement = Object.freeze({code: 'host_capacity_policy_required', facts: {
-  contract_cid: 'sha256:49b444eaf495bcef870e0db3dad409e8f194a2c184926fea5b7e9976ef544b0e',
-  schema_cid: 'sha256:0bf93d8e82c334826a9d033002adda7760b8721d5fa3d44441625abe22cc637a',
+  contract_cid: 'sha256:06bf3a01df4ba3997bb8379ff9e07a2be0d340b75f888533a826456e4c91c395',
+  schema_cid: 'sha256:1fcb08219e801ee9a2e78296e8e048669de86b0e479ce54069b944f9ebbf5de6',
   schema_pointer: '/schema', supplier: 'checking_context_owner', stage: 'checking'}});
 for (const entrance of ['local', 'http']) {
   test(`${entrance}: known context requirements retain Owner conditions without input blame`, async t => {

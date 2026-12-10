@@ -1290,28 +1290,6 @@ pub fn open_store_with_custody(
 }
 
 ///|
-pub fn open_existing_store_with_custody(
-  library : @sqlite.Library,
-  root_path : String,
-  authority_cid : String,
-  capacity_bytes : Int64,
-  max_objects : Int64,
-  max_record_bytes : Int64,
-  diagnostic_ceiling~ : Int32? = None,
-) -> Result[Store, NativePublicationStoreOpenError] {
-  open_store_owned_with_custody(
-    library,
-    root_path,
-    authority_cid,
-    capacity_bytes,
-    max_objects,
-    max_record_bytes,
-    true,
-    diagnostic_ceiling~,
-  )
-}
-
-///|
 /// Check the adopted publication directory's physical layout before using
 /// the combined Journal. This operation acquires no writer lock.
 pub fn require_combined_publication_layout(

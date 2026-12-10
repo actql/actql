@@ -471,6 +471,7 @@ fn effect_source_cleanup_work(
     custody.confirm_payload().unwrap().physical_digest,
     payload.physical_digest,
   )
+  let location = store.custody_location().unwrap()
   assert_true(store.close().unwrap())
   original.close_checked().unwrap()
 
@@ -478,7 +479,7 @@ fn effect_source_cleanup_work(
     @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY").unwrap(),
     diagnostic_ceiling=Some(256),
   ).unwrap()
-  let standalone = @store.open_existing_store_with_custody(
+  let standalone = @store.open_store_with_custody(
     standalone_library,
     path,
     authority,
@@ -487,6 +488,7 @@ fn effect_source_cleanup_work(
     65536L,
     diagnostic_ceiling=Some(256),
   ).unwrap()
+  assert_eq(standalone.custody_location().unwrap(), location)
   let restored = standalone
     .restore_effect_source_custody(
       fixture.run_definition,

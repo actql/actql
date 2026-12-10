@@ -30,7 +30,7 @@ test "nest demands parent and child bounds independently of publication" {
   assert_eq(
     @context.publication_row_limit_maximum(
       @program_check.publication_selection(publication),
-    ),
+    ).unwrap(),
     1000L,
   )
 }
