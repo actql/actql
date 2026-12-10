@@ -46,7 +46,11 @@ wait fields. To refresh its standalone JavaScript with the pinned toolchain:
 ```sh
 moon build --target js --release --frozen src/client_wire_policy/export
 cp _build/js/release/build/client_wire_policy/export/export.js packages/client-wire/policy.generated.js
+node scripts/generate-client-host-wire.mjs --write
 ```
+
+The generator checks that the fragment has no dependencies or runtime I/O
+and embeds it in the existing Client–Host wire module.
 
 A local-owned Hybrid connection names an existing registered Cloud assistance
 connection with `cloudConnectionRef` and a separate `movementPolicyRef`.

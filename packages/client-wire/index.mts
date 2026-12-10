@@ -3,7 +3,7 @@ import {validWireSampleSelectorShape, validWireControlCommandShape, validWireCon
 import type {WireControlCommand, WireControlOperationLookup, WireControlOperationRef} from './interactive-control.generated.js';
 import type * as Public from './index.js';
 import {admitAttachReference as admitWireAttachReference, admitAttachedRun as admitWireAttachedRun,
-  validWaitWireFields} from './policy.generated.js';
+  validWaitWireFields} from './client-host.generated.js';
 
 // Unchecked private field views derive from the existing public DTO union.
 // The original runtime validators below remain the sole structural admission.
