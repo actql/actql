@@ -347,6 +347,7 @@ pub(all) struct NativeRemoteStandardTaskLimits {
   output_export : @run_publication_host.PublicationOutputExportLimits
   max_manifest_bytes : Int32
   max_retained_bytes : Int64
+  transfer_chunk_target : Int32
 }
 
 pub(all) struct NativeRemoteStandardTransferBindingLimits {

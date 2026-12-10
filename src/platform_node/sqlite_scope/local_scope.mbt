@@ -42,6 +42,7 @@ pub fn client_bind_node_sqlite_scope(
   let busy = Ref(false)
   let current_loan : Ref[(() -> NodeSqliteLoanIdentity)?] = Ref(None)
   let invalidate_unstamped = Ref(() => ())
+  let before_commit : Ref[((() -> NodeSqliteLoanIdentity) -> Unit)?] = Ref(None)
   let run = fn(
     write : Bool,
     sample : Bool,
@@ -97,6 +98,9 @@ pub fn client_bind_node_sqlite_scope(
               current_loan.val = None
             })
             sqlite_check_current(current)
+            if write && before_commit.val is Some(check) {
+              sqlite_check_current(() => check(loan))
+            }
           },
           () => {
             release()
@@ -142,9 +146,20 @@ pub fn client_bind_node_sqlite_scope(
       Err(cause) => ScopeWriteRefused(cause)
     }
   }
-  sqlite_scope_facade(run, borrow_read, observe_write, confirm_sqlite_write, invalidate => {
-    invalidate_unstamped.val = invalidate
-  })
+  sqlite_scope_facade(
+    run,
+    borrow_read,
+    observe_write,
+    confirm_sqlite_write,
+    invalidate => invalidate_unstamped.val = invalidate,
+    check => {
+      if busy.val || before_commit.val is Some(_) {
+        sqlite_scope_refusal("LocalSqliteWriteCheckAlreadyBound")
+      } else {
+        before_commit.val = Some(check)
+      }
+    },
+  )
 }
 
 ///|
@@ -176,11 +191,12 @@ extern "js" fn sqlite_scope_facade(
   observe_write : (NodeSqliteBody, (SqliteCommitError, Bool) -> Unit) -> NodeSqliteWriteOutcome,
   confirm_write : (NodeSqliteWriteOutcome, () -> Unit) -> Unit,
   bind_unstamped_write : (() -> Unit) -> Unit,
+  bind_before_commit : ((() -> NodeSqliteLoanIdentity) -> Unit) -> Unit,
 ) -> NodeSqliteScope =
-  #|(run, borrowRead, observeWrite, confirmWrite, bindUnstampedWrite) => ({
+  #|(run, borrowRead, observeWrite, confirmWrite, bindUnstampedWrite, bindBeforeCommit) => ({
   #|  run: (write, sample, use, rollback, commitLost, recover = false) =>
   #|    run(write, sample, use, rollback, commitLost, recover === true),
-  #|  borrowRead, observeWrite, confirmWrite, bindUnstampedWrite})
+  #|  borrowRead, observeWrite, confirmWrite, bindUnstampedWrite, bindBeforeCommit})
 
 ///|
 extern "js" fn sqlite_check_current(current : () -> Unit) -> Unit =

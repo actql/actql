@@ -274,6 +274,7 @@ test "native Values task installation binds the checked Run before Compute" {
       },
       max_manifest_bytes: 10000,
       max_retained_bytes: 100000L,
+      transfer_chunk_target: 4,
     },
   }
   let assets = @host.client_local_product_assets()

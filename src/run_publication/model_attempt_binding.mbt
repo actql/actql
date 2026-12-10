@@ -17,6 +17,58 @@ pub fn check_stopped_model_attempt(
   authority : RunEvidenceValue,
   attachment~ : RunEvidenceValue? = None,
 ) -> Result[Unit, StoppedModelAttemptIssue] {
+  check_stopped_model_attempt_kind(
+    scope,
+    ordinal,
+    attempt,
+    accounting,
+    outcome,
+    authority,
+    attachment,
+    SettledFailure,
+  )
+}
+
+///|
+priv enum StoppedModelAttemptKind {
+  SettledFailure
+  EnteredUnknown
+}
+
+///|
+/// Stopped evidence for an entered call preserves the unknown response.
+pub fn check_stopped_unknown_model_attempt(
+  scope : BoundModelInvocationScope,
+  ordinal : Int32,
+  attempt : RunEvidenceValue,
+  accounting : RunEvidenceValue,
+  outcome : RunEvidenceValue,
+  authority : RunEvidenceValue,
+  attachment : RunEvidenceValue?,
+) -> Result[Unit, StoppedModelAttemptIssue] {
+  check_stopped_model_attempt_kind(
+    scope,
+    ordinal,
+    attempt,
+    accounting,
+    outcome,
+    authority,
+    attachment,
+    EnteredUnknown,
+  )
+}
+
+///|
+fn check_stopped_model_attempt_kind(
+  scope : BoundModelInvocationScope,
+  ordinal : Int32,
+  attempt : RunEvidenceValue,
+  accounting : RunEvidenceValue,
+  outcome : RunEvidenceValue,
+  authority : RunEvidenceValue,
+  attachment : RunEvidenceValue?,
+  kind : StoppedModelAttemptKind,
+) -> Result[Unit, StoppedModelAttemptIssue] {
   guard check_model_invocation_attempt(scope, ordinal, attempt, authority, 1L)
     is Ok(_) else {
     return Err(InvalidAttempt)
@@ -33,12 +85,20 @@ pub fn check_stopped_model_attempt(
       return Err(InvalidProof)
     }
   }
-  guard contract_string_from_value(outcome.value, "category") ==
-    Some("contract_violation") &&
-    contract_string_from_value(outcome.value, "failure")
-    is Some("budget_exceeded" | "output_identity" | "output_value") else {
-    return Err(StillUnknown)
+  let category = contract_string_from_value(outcome.value, "category")
+  let failure = contract_string_from_value(outcome.value, "failure")
+  let matches = match (kind, category, failure) {
+    (
+      SettledFailure,
+      Some("contract_violation"),
+      Some("budget_exceeded" | "output_identity" | "output_value"),
+    )
+    | (EnteredUnknown, Some("result_unknown"), Some("result_unknown"))
+    | (EnteredUnknown, Some("cancelled"), Some("cancelled" | "deadline")) =>
+      true
+    _ => false
   }
+  guard matches else { return Err(StillUnknown) }
   if attachment is Some(record) {
     guard record.name == "model_attachment_admission" &&
       contract_string_from_value(record.value, "authority_evidence_cid") ==
@@ -218,6 +278,19 @@ pub fn verify_model_attempt_reported_raw(
     scope.scope.identity,
     raw,
   )
+}
+
+///|
+/// Select the response named by an admitted outcome before opening its Store
+/// holding. The subsequent settlement read still checks the descriptor.
+pub fn model_attempt_outcome_reported_raw_cid(
+  outcome : RunEvidenceValue,
+) -> String? {
+  guard outcome.name == "model_attempt_outcome" &&
+    @json.object_field(outcome.value, "reported_response") is Some(report) else {
+    return None
+  }
+  contract_string_from_value(report, "raw_response_artifact_cid")
 }
 
 ///|

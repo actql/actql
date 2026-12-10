@@ -1,4 +1,11 @@
 ///|
+fn original_protocol_frontier_cut_wire() -> String {
+  (
+    #|{"continuation":null,"fixed_input_receipt_cid":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","input_artifact_cid":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","run_version":1,"scope_cid":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","slots":[{"attempt_index":0,"entry_identity_cid":null,"ordinal":0,"settlement_identity_cid":null,"slot_cid":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","state":"Unsent"}]}
+  )
+}
+
+///|
 // Independent DATA bytes derived from the existing fixed original vector.
 // The parked record has a completed-output tuple with a null holding serial,
 // exercising the deepest generated alternative. It is not a live Ledger,
@@ -7,9 +14,7 @@ fn original_protocol_frontier_wire() -> String {
   original_resource_document_vector()
   .replace(
     old="\"cut\":null",
-    new=(
-      #|"cut":{"continuation":null,"fixed_input_receipt_cid":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","input_artifact_cid":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","run_version":1,"scope_cid":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","slots":[{"attempt_index":0,"entry_identity_cid":null,"ordinal":0,"settlement_identity_cid":null,"slot_cid":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","state":"Unsent"}]}
-    ),
+    new="\"cut\":" + original_protocol_frontier_cut_wire(),
   )
   .replace(
     old="\"resource_phase\":\"preparation_base\"",
@@ -23,6 +28,48 @@ fn original_protocol_frontier_wire() -> String {
   .replace(
     old="7ed6db2394d7eaa87d65b022a6bc78f722efaf7a0293115de52c09a89893aae9",
     new="b3634928020e48a45973a4a7499890ecc0037ed354d61c8dc7e64eea78bd2097",
+  )
+}
+
+///|
+test "the same projected cut binds the complete resource document and holding" {
+  let wire = original_protocol_frontier_wire().replace(
+    old="original-é\\r\\n",
+    new="original-run-1",
+  )
+  let document = read_model_original_resource_document(wire, 2227, 215, 5).unwrap()
+  let cut = original_protocol_frontier_cut_wire()
+  let identity = model_original_resource_document_identity_for_cut(
+    document, cut, 2227, 215, 5,
+  ).unwrap()
+  assert_eq(identity.document_cid, "sha256:" + @sha.hex(@utf8.encode(wire)))
+  let revised_cut = cut.replace(
+    old="\"run_version\":1",
+    new="\"run_version\":2",
+  )
+  assert_true(
+    model_original_resource_document_identity_for_cut(
+      document, revised_cut, 2227, 215, 5,
+    )
+    is None,
+  )
+  let revised_wire = wire.replace(old=cut, new=revised_cut)
+  let revised = read_model_original_resource_document(
+    revised_wire, 2227, 215, 5,
+  ).unwrap()
+  let revised_identity = model_original_resource_document_identity_for_cut(
+    revised, revised_cut, 2227, 215, 5,
+  ).unwrap()
+  assert_eq(
+    revised_identity.document_cid,
+    "sha256:" + @sha.hex(@utf8.encode(revised_wire)),
+  )
+  let run_id = model_original_resource_origin_field(document, "run_id").unwrap()
+  assert_true(revised_identity.document_cid != identity.document_cid)
+  assert_eq(revised_identity.resource_state_cid, identity.resource_state_cid)
+  assert_true(
+    original_model_state_holding_cid(run_id, revised_identity.document_cid).unwrap() !=
+    original_model_state_holding_cid(run_id, identity.document_cid).unwrap(),
   )
 }
 

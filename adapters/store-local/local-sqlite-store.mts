@@ -130,6 +130,9 @@ export function bindLocalSqliteStore(
     physicalIdentity: original?.identity,
     bindPhysicalObjects: role === 'combined' ? bindPhysicalObjects : undefined,
     bindUnstampedWrite: scope.bindUnstampedWrite,
+    bindModelResourceCutCheck: role === 'combined' ? (check: (rows: ReadRows) => undefined) => {
+      scope.bindBeforeCommit(loan => check(borrow.read(loan)));
+    } : undefined,
     readStamped: <Result extends SynchronousRuntimeData>(
       body: (rows: ReadRows, stamp: LocalSqliteReadStamp) => Result,
       commitLost?: ObserveSqliteCommitLoss,

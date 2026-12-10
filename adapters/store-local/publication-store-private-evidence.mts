@@ -149,6 +149,8 @@ type ScopedBeforeEvidenceRead = ((bytes: number) => void) & Readonly<{
   reserveEnvelope?: (wire: string) => undefined;
 }>;
 type BeforeEvidenceRead = ScopedBeforeEvidenceRead & ((bytes: number) => undefined);
+export type ReadModelRawResponseDescriptor = <Value>(semanticCid: string, holdingCid: string,
+  consume: ConsumeEvidence<Value>, beforeRead?: ScopedBeforeEvidenceRead) => Promise<Value>;
 type ReadPrivateEvidence = {
   (name: string, semanticCid: string, holdingCid: string): Promise<Buffer>;
   <Value>(name: string, semanticCid: string, holdingCid: string,
@@ -437,8 +439,7 @@ export function createPrivatePublicationEvidence(
   };
   // Common caps the plaintext descriptor at 8192 bytes, which fits inside
   // the 12288-byte encrypted envelope of this same two-object Raw holding.
-  const readModelRawResponseDescriptor = <Value,>(semanticCid: string, holdingCid: string,
-    consume: ConsumeEvidence<Value>, beforeRead?: ScopedBeforeEvidenceRead) =>
+  const readModelRawResponseDescriptor: ReadModelRawResponseDescriptor = (semanticCid, holdingCid, consume, beforeRead) =>
     readScopedPrivateEvidence('model_raw_descriptor', semanticCid, holdingCid,
       consume, beforeRead, 2, 12288);
 

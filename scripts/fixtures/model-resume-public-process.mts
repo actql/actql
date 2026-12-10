@@ -22,7 +22,7 @@ type FixtureArguments = {
   runtime: Record<'client' | 'httpHost' | 'environment' | 'inferFixture' | 'providerFixture' |
     'sourceObserver' | 'sourceEnvironment' | 'duckdbPackage' | 'observation' | 'contextApi' |
     'contextManager' | 'root', string>;
-  root: string; phase: string; transport?: 'local' | 'https'; count?: number; acquired?: boolean;
+  root: string; phase: string; batches?: number; transport?: 'local' | 'https'; count?: number; acquired?: boolean;
   secondModelScope?: boolean; modelUnitId?: string;
   checkpointTtlMs?: number; leaseMs?: number; previousGeneration?: string; providerRevision?: string; inputTexts?: string[]; onNonSuccess?: string;
   combined?: boolean; composed?: boolean; permitModel?: boolean; denyInfer?: boolean; immediate?: boolean; denyEgress?: boolean;
@@ -122,7 +122,7 @@ const fixtureInputs = options.inputTexts ?? ['alpha', 'bravo', 'charlie'].slice(
 assert.equal(fixtureInputs.length, count);
 assert.equal(new Set(fixtureInputs).size, count);
 const fixtureRisk = new Map(fixtureInputs.map((text, index) =>
-  [text, ['high', 'low', 'medium'][index]]));
+  [text, ['high', 'low', 'medium'][index % 3]]));
 if (options.secondModelScope) fixtureRisk.set('delta', 'low');
 const modelStage = (id: string, inputs: readonly string[]) => ({id,
   inputs: acquired ? {source: {connector: 'crm/main', resource: 'r'}} : {},
@@ -232,6 +232,8 @@ if (acquired) {
   }));
 }
 
+let capacityBatch: number | undefined;
+const sentDuringCapacityTest = new Set<string>();
 let run: Run | undefined;
 let client: Client | undefined;
 let host: Awaited<ReturnType<typeof openRemoteHost>> | undefined;
@@ -445,15 +447,21 @@ const installation: EmbeddedHostInstallation & {directory: string; observation?:
         request, 1000n, 33n, 0n, 500n, () => {
           const text = JSON.parse(moon.clientProgramModelRequestInput(request, 'text'));
           assert.ok(fixtureRisk.has(text), `The fixed input changed: ${text}`);
-          assert.ok(!calls().some(value => value.text === text), `Duplicate physical send: ${text}`);
-          log('provider-calls.jsonl', {text, providerRevision, phase});
+          if (capacityBatch === undefined) {
+            assert.ok(!calls().some(value => value.text === text), `Duplicate physical send: ${text}`);
+          } else {
+            const sent = `${capacityBatch}:${text}`;
+            assert.ok(!sentDuringCapacityTest.has(sent), `Duplicate physical send: ${sent}`);
+            sentDuringCapacityTest.add(sent);
+          }
+          log('provider-calls.jsonl', {text, providerRevision, phase, capacityBatch});
           if (options.providerReplyLoss === 'crash') crash('provider_response_lost', {text});
           if (['approve-crash-unknown', 'immediate-crash-unknown'].includes(phase) &&
               text === 'bravo') crash('provider_response_lost', {text});
           if (phase === 'resume-contended' && text === 'charlie') checkContendingProcess();
           return moon.clientProgramModelResponse(request, JSON.stringify({reason: null, risk: fixtureRisk.get(text)}),
             'packed-risk-model', options.inputTexts === undefined ? `public-request-${text}` :
-              `public-request-${fixtureInputs.indexOf(text)}`, 1n,
+              `public-request-${capacityBatch === undefined ? '' : capacityBatch + '-'}${fixtureInputs.indexOf(text)}`, 1n,
             options.usageOverflow || options.usageOverflowInput === text ? 1000n : 2n, new Date().toISOString());
         }))}), () => true),
   }];
@@ -565,6 +573,21 @@ const execute = async () => { try {
   };
   if (telemetryContext === undefined) await open();
   else await telemetryContext.context.with(telemetryContext.parent, open);
+  if (phase === 'evidence-capacity') {
+    const {batches} = options;
+    assert.ok(batches !== undefined && Number.isSafeInteger(batches) && batches > 0);
+    for (let batch = 1; batch <= batches; batch++) {
+      capacityBatch = batch;
+      const submissionRef = client!.newSubmission({nonce: `evidence-capacity-${batch}`});
+      run = await client!.start(program, {submissionRef});
+      const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(20_000)});
+      assert.equal(state.status, 'succeeded', `Run ${batch} of ${batches}`);
+      const rows = await run.result('answer').all();
+      assert.equal(rows.length, count);
+    }
+    output({status: 'succeeded', batches});
+    return;
+  }
   if (changePreparationAuthority) {
     changePreparationOnCommit = true;
     try {

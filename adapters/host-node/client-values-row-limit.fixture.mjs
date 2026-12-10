@@ -1,32 +1,75 @@
 // Exercise the installed Host configuration entry, not a post-lowering edit.
+import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
-import {readFile, writeFile} from 'node:fs/promises';
+import {readFile, realpath, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {join} from 'node:path';
 import {userInfo} from 'node:os';
-import {DatabaseSync} from 'node:sqlite';
+import {mock} from 'node:test';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {connect} from '../../packages/sdk/index.mjs';
+import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from './embedded-local.mjs';
+import {observeHostSqlite} from './fixtures/host-sqlite-observation.mjs';
 import {canonicalJson} from './local-account-config.mjs';
 
 const {directory, entrance, output, ref, submissionRef: originalSubmission,
   interruptAfterRows, originalAttemptId} = JSON.parse(process.argv[2]);
-// Observe the Store's actual durable issuance records independently of SDK
-// calls. New START commits keep these originals in the native index, without
-// legacy deliveries/*/attempt.json or contracts/*.json locator copies. This
-// read-only, single-statement snapshot never claims or reopens an attempt.
-// Three rows are enough to expose an unexpected third issue in this fixture.
+const hostDirectory = join(await realpath(directory), 'host');
+const legacyIndex = join(hostDirectory, 'publication', 'delivery-attempts.sqlite3');
+const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+const combinedJournal = join(hostDirectory, stateDirectory, journalDatabaseFile);
+const readAdmissions = observeHostSqlite({mock}, path => path === legacyIndex || path === combinedJournal);
+
+// Read the Store's original START and grant use in one snapshot. A third row
+// exposes an unexpected extra admission. No SDK lookup establishes these facts.
 function savedAdmissions() {
-  const database = new DatabaseSync(join(directory, 'host/publication/delivery-attempts.sqlite3'),
-    {readOnly: true, allowExtension: false});
-  try {
-    return database.prepare(`SELECT a.attempt_cid, a.run_cid, a.grant_cid,
-      a.attempt_wire, a.grant_wire, a.ready, i.initial_cid, u.uses
-      FROM attempts AS a LEFT JOIN initial_records AS i USING(attempt_cid)
-      LEFT JOIN grant_uses AS u USING(grant_cid)
-      ORDER BY a.attempt_cid LIMIT 3`).all();
-  } finally {database.close();}
+  return readAdmissions((prepare, path) => {
+    if (path === legacyIndex) {
+      return prepare(`SELECT a.attempt_cid, a.run_cid, a.grant_cid,
+        a.attempt_wire, a.grant_wire, a.ready, i.initial_cid, u.uses
+        FROM attempts AS a LEFT JOIN initial_records AS i USING(attempt_cid)
+        LEFT JOIN grant_uses AS u USING(grant_cid)
+        ORDER BY a.attempt_cid LIMIT 3`).all();
+    }
+    assert.equal(prepare('PRAGMA application_id').get().application_id, localSqliteCombinedFormat.applicationId);
+    // The combined write group stores the immutable streaming record as a
+    // contract. The head can advance, but the original START and use remain.
+    return prepare(`WITH deliveries AS (
+      SELECT member.record_key AS attempt_key, CAST(member.body AS TEXT) AS attempt_cid,
+        CAST(attempt.body AS TEXT) AS attempt_wire,
+        json_extract(CAST(attempt.body AS TEXT), '$.run_definition_cid') AS run_cid,
+        json_extract(CAST(attempt.body AS TEXT), '$.result_read_grant_cid') AS grant_cid
+      FROM actql_records AS member
+      LEFT JOIN actql_records AS attempt
+        ON attempt.namespace = 'publication_contract' AND attempt.record_key = CAST(member.body AS TEXT)
+      WHERE member.namespace = 'delivery_attempt'
+    )
+    SELECT d.attempt_cid, d.run_cid, d.grant_cid, d.attempt_wire, CAST(grant_record.body AS TEXT) AS grant_wire,
+      CASE WHEN initial.record_key IS NOT NULL AND head.record_key IS NOT NULL AND evidence.record_key IS NOT NULL
+        THEN 1 ELSE 0 END AS ready,
+      initial.record_key AS initial_cid,
+      CASE WHEN EXISTS (SELECT 1 FROM json_each(CAST(usage.body AS TEXT), '$.delivery_attempt_cids')
+        WHERE value = d.attempt_cid) THEN json_array_length(CAST(usage.body AS TEXT), '$.delivery_attempt_cids') END AS uses
+    FROM deliveries AS d
+    LEFT JOIN actql_records AS grant_record
+      ON grant_record.namespace = 'publication_contract' AND grant_record.record_key = d.grant_cid
+    LEFT JOIN actql_records AS initial ON initial.namespace = 'publication_contract'
+      AND json_extract(CAST(initial.body AS TEXT), '$.version') = 'actql-delivery-record/0.1'
+      AND json_extract(CAST(initial.body AS TEXT), '$.delivery_attempt_cid') = d.attempt_cid
+      AND json_extract(CAST(initial.body AS TEXT), '$.sequence') = 0
+      AND json_extract(CAST(initial.body AS TEXT), '$.state') = 'streaming'
+      AND json_extract(CAST(initial.body AS TEXT), '$.delivery_record_cid') = initial.record_key
+    LEFT JOIN actql_records AS head
+      ON head.namespace = 'delivery_record_head' AND head.record_key = d.attempt_cid
+    LEFT JOIN actql_records AS evidence
+      ON evidence.namespace = 'client_local_read_evidence' AND evidence.record_key = d.attempt_key
+    LEFT JOIN actql_records AS usage
+      ON usage.namespace = 'result_read_grant_usage' AND usage.record_key = d.grant_cid
+      AND json_extract(CAST(usage.body AS TEXT), '$.use_count') =
+        json_array_length(CAST(usage.body AS TEXT), '$.delivery_attempt_cids')
+    ORDER BY d.attempt_cid LIMIT 3`).all();
+  });
 }
 const keys = generateKeyPairSync('ed25519');
 let computes = 0;
@@ -106,4 +149,5 @@ try {
   if (server) {server.closeAllConnections(); await new Promise(resolve => server.close(resolve));}
   await host?.close();
   setDefaultCACertificates(originalCAs);
+  mock.restoreAll();
 }

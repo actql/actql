@@ -130,9 +130,9 @@ pub fn cleanup_original_model_startup(OriginalModelStartup) -> Result[Bool, Mode
 
 pub fn complete_model_output(ModelOutputPreparation) -> Result[@execution_relation.CompletedOutput, ModelExecutionIssue]
 
-pub fn encode_model_call_entry_journal(@run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, Int32, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, Int32) -> Result[Bytes, ModelCallEntryJournalIssue]
+pub fn encode_model_call_entry_journal(@run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, Int32, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, Int32) -> Result[Bytes, ModelCallEntryJournalIssue]
 
-pub fn encode_model_call_settlement_journal(@run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, Int32, String, String, String, String, String, String, Array[@run_publication.RunEvidenceValue], Int32) -> Result[ModelCallSettlementJournalRecord, ModelCallEntryJournalIssue]
+pub fn encode_model_call_settlement_journal(@run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, Int32, String, String, String, String, String, String, Array[@run_publication.RunEvidenceValue], Int64, Int32) -> Result[ModelCallSettlementJournalRecord, ModelCallEntryJournalIssue]
 
 pub fn finish_model_content_bytes(ModelContentByteCheck) -> Result[ModelContentAdmission, ModelContentIssue]
 
@@ -162,7 +162,7 @@ pub fn model_attempt_outcome(ModelAttemptEvidence) -> @run_publication.RunEviden
 
 pub fn model_call_entry_acknowledgement_current(ModelCallEntryAcknowledgement, ModelPreparedCallSet) -> Bool
 
-pub fn model_call_entry_current(ModelCallEntry, ModelPreparedCallSet) -> Bool
+pub fn model_call_entry_current(ModelCallEntry, ModelPreparedCallSet, observed_at? : @ref.Ref[String]?) -> Bool
 
 pub fn model_call_entry_journal_bound(@run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, Int64) -> Int32?
 
@@ -430,7 +430,7 @@ pub fn prepared_model_scope(ModelPreparedCallSet) -> @run_publication.BoundModel
 
 pub fn project_http_chat_request(AdmittedModelProvider, ModelRequest, String, Int32, Int32, Int32, Int32, Int32) -> Result[(String, String, String, String, String), OpenAIChatProjectionIssue]
 
-pub fn project_model_call_entry_journal(ModelCallEntry, ModelPreparedCallSet, @run_publication_host.ClientInferDispatchAdmission, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, Int32) -> Result[ModelCallEntryJournalProjection, ModelCallEntryJournalIssue]
+pub fn project_model_call_entry_journal(ModelCallEntry, ModelPreparedCallSet, @run_publication_host.ClientInferDispatchAdmission, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, Int32) -> Result[ModelCallEntryJournalProjection, ModelCallEntryJournalIssue]
 
 pub fn project_native_decision_answers(NativeDecisionRequest, AdmittedModelProvider, ModelRequest, @decode_core.Cursor, Int32, Int32, Int32, Int32) -> Result[(String, Int32), NativeDecisionAnswerIssue]
 
@@ -444,7 +444,7 @@ pub fn quote_model_journal_capture_bundle(Int32, Int32, Int32) -> (Int64, Int64)
 
 pub fn quote_model_journal_evidence(Int32, Int32, Int32) -> (Int64, Int64)?
 
-pub fn read_model_call_settlement_locations(@run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.ClientLocalNodeValuesPublicationBinding, @run_publication.BoundModelInvocationScope, Int32, @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow, (Int64) -> Bool) -> Result[FixedArray[ModelCallSettlementEvidenceLocation], ModelCallEntryJournalIssue]
+pub fn read_model_call_settlement_original(@run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication_host.ClientLocalNodeValuesPublicationBinding, @run_publication.BoundModelInvocationScope, Int32, @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow, (Int64) -> Bool) -> Result[ModelCallSettlementJournalOriginal, ModelCallEntryJournalIssue]
 
 pub fn read_model_scope_index(Int64, Bytes) -> Array[ModelScopeIndexLocation]?
 
@@ -537,6 +537,8 @@ pub fn stop_original_model_usage_publication(ModelUsagePublication) -> Unit
 pub fn stopped_model_attempt_count(ModelExecution) -> Int32?
 
 pub fn stopped_model_attempt_slot(ModelExecution, Int32) -> Int32?
+
+pub fn stopped_model_call_entry_scope(ModelExecution, ModelCallEntryJournalWrite) -> @run_publication.BoundModelInvocationScope?
 
 pub fn structured_model_async_request_plan(AdmittedStructuredModelProvider, StructuredModelCapability, @run_publication.RunEvidenceValue, ResolvedStructuredModel, ModelRequest, Int64, @physical_resources.QuantityAmounts, @check_environment.ModelResponseProfile, @check_environment.ModelResponseProfileInstallation, (ModelCallEntry) -> ModelPhysicalCall?, (ModelPhysicalCall, ModelSavedRawReceipt, Bytes) -> ModelSavedStructuredDecoded?, evidence? : ModelPhysicalRequestEvidence, attachments? : Array[ModelContentAdmission]) -> Result[ModelPhysicalRequestPlan, ModelExecutionIssue]
 
@@ -644,6 +646,12 @@ pub struct ModelCallSettlementEvidenceLocation {
   cid : String
   holding_cid : String
 }
+
+pub struct ModelCallSettlementJournalOriginal {
+  settled_at : String
+  locations : FixedArray[ModelCallSettlementEvidenceLocation]
+}
+pub fn ModelCallSettlementJournalOriginal::identity_facts(Self, SavedModelCallEntry, ModelCallSettlementOutcome?) -> @run_publication.ModelJournalSettlementIdentityFacts?
 
 pub struct ModelCallSettlementJournalRecord {
   body : Bytes
@@ -1171,6 +1179,7 @@ pub(all) struct ResolvedStructuredModel {
 pub struct SavedModelCallEntry {
   attempt : @run_publication.RunEvidenceValue
   authority : @run_publication.RunEvidenceValue
+  identity_cid : String
 }
 
 pub struct SavedModelCallSettlement {

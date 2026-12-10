@@ -55,6 +55,7 @@ pub struct SqliteRecordHeader {
 
 type SqliteRecordLoan
 pub fn SqliteRecordLoan::keys_after(Self, String, String, Int32, max_key_bytes? : Int32) -> FixedArray[String]
+pub fn SqliteRecordLoan::keys_after_except_initial_shape(Self, String, String, Int32, Int32, Int32, Int32) -> FixedArray[String]
 pub fn SqliteRecordLoan::matches(Self, String, String, SqliteRecordPoint?) -> Bool
 pub fn SqliteRecordLoan::observe(Self, String, String) -> Result[SqliteRecordHeader?, SqlitePointIssue]
 pub fn SqliteRecordLoan::read(Self, String, String, Int64, (Int64) -> Bool) -> Result[SqliteRecordPoint?, SqlitePointIssue]
