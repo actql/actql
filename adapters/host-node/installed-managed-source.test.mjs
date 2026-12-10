@@ -268,14 +268,32 @@ test('plural Source preparations forward one original parent and retain original
 });
 
 test('Source preparation cannot install a parent association after cancellation during await', async () => {
-  const checked = {}, parent = {}, prepared = {}; let current = true, capacities = 0;
-  const profile = bindInstalledManagedSources({managedCaptureCapacity() {},
-    async prepare() {await Promise.resolve(); current = false; return prepared;},
-    ledgerCapacity() {capacities++; return {};},
-  }, value => {assert.strictEqual(value, checked); if (!current) throw new Error('CancelledOriginal'); return parent;});
-  await assert.rejects(profile.prepare({preparedProgram: checked}), /CancelledOriginal/);
-  assert.throws(() => profile.ledgerCapacity(prepared), /ForeignInstalledManagedSource/);
-  assert.equal(capacities, 0);
+  for (const retirement of ['returned', 'pending', 'borrowed']) {
+    const checked = {}, parent = {}, prepared = {};
+    const cancellation = new Error('CancelledOriginal');
+    let current = true, capacities = 0;
+    const retired = [];
+    const source = {managedCaptureCapacity() {},
+      async prepare() {await Promise.resolve(); current = false; return prepared;},
+      ledgerCapacity() {capacities++; return {};},
+      retirePreparedSource(value) {
+        assert.strictEqual(this, source);
+        retired.push(value);
+        if (retirement === 'pending') throw new Error('OriginalRetirementPending');
+      },
+    };
+    const profile = bindInstalledManagedSources(source, value => {
+      assert.strictEqual(value, checked);
+      if (!current) throw cancellation;
+      return parent;
+    });
+    const facts = {preparedProgram: checked,
+      ...(retirement === 'borrowed' ? {preparedSource: prepared} : {})};
+    await assert.rejects(profile.prepare(facts), error => error === cancellation);
+    assert.deepEqual(retired, retirement === 'borrowed' ? [] : [prepared], retirement);
+    assert.throws(() => profile.ledgerCapacity(prepared), /ForeignInstalledManagedSource/);
+    assert.equal(capacities, 0);
+  }
 });
 
 test('Source preparation requires the same captured own checked Program across its original await', async () => {

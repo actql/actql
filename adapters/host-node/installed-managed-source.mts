@@ -124,14 +124,27 @@ export function bindInstalledManagedSources(profile: ManagedProfile | undefined,
           throw new TypeError('ForeignInstalledManagedSource');
         }
         const checkedPrepared = field.value, parent = runFor(checkedPrepared);
-        const forwardedFacts = Object.freeze({...facts, managedRun: parent});
+        const forwardedFacts: Readonly<{managedRun: RunParent; preparedSource?: unknown}> =
+          Object.freeze({...facts, managedRun: parent});
         const prepared = await Reflect.apply(prepare!, source, [forwardedFacts]);
         // A cancellation or retirement during preparation cannot publish a
         // new association or upgrade an equal-shaped Source preparation.
-        const after = Object.getOwnPropertyDescriptor(facts, name);
-        if (after === undefined || !Object.hasOwn(after, 'value') ||
-            after.value !== checkedPrepared || runFor(checkedPrepared) !== parent) {
-          throw new TypeError('ForeignInstalledManagedSource');
+        try {
+          const after = Object.getOwnPropertyDescriptor(facts, name);
+          if (after === undefined || !Object.hasOwn(after, 'value') ||
+              after.value !== checkedPrepared || runFor(checkedPrepared) !== parent) {
+            throw new TypeError('ForeignInstalledManagedSource');
+          }
+        } catch (cause) {
+          // The dispatch owner has not received this new preparation. An
+          // existing loan still belongs to its original owner.
+          const retire = forwarded.retirePreparedSource;
+          if (retire !== undefined && forwardedFacts.preparedSource !== prepared &&
+              !preparations.has(prepared)) {
+            try { Reflect.apply(retire, source, [prepared]); }
+            catch { /* The original adapter retains it for installation close. */ }
+          }
+          throw cause;
         }
         preparations.set(prepared, Object.freeze({prepared: checkedPrepared, parent}));
         return prepared;
