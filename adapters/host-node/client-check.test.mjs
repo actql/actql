@@ -6,14 +6,13 @@ import {clientCheckSourceEnvironment} from './fixtures/client-check-source-envir
 import './client-check-composition.test.mjs';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {realpathSync} from 'node:fs';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {createRequire} from 'node:module';
 import {createHash, createHmac, generateKeyPairSync} from 'node:crypto';
 import {userInfo} from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
-import {basename, join, relative, sep} from 'node:path';
+import {join} from 'node:path';
 import test, {after} from 'node:test';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -36,6 +35,7 @@ import {createClientHttpHandler} from './client-http.mjs';
 import {createHostObservationConnection} from '../host-common/observation.mjs';
 import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {observeSourceRequestJournal} from './fixtures/source-request-journal-observation.mjs';
+import {observeConfiguredSourceJournal} from './fixtures/configured-source-journal.fixture.mjs';
 import {fundedClientPreparation} from './funded-client-preparation.fixture.mjs';
 
 const repository = fileURLToPath(new URL('../../', import.meta.url));
@@ -318,27 +318,10 @@ async function submissionObservationClient(t, entrance, configuration) {
 
 const entrances = Object.freeze({local: localClient, http: httpClient});
 
-function observeConfiguredSourceDatabases(t) {
-  const touched = new Set();
-  for (const method of ['prepare', 'exec']) {
-    const original = DatabaseSync.prototype[method];
-    t.mock.method(DatabaseSync.prototype, method, function(...args) {
-      const path = this.location();
-      if (typeof path === 'string') touched.add(path);
-      return Reflect.apply(original, this, args);
-    });
-  }
-  return root => {
-    const directory = realpathSync(root) + sep;
-    return [...touched].filter(path => path.startsWith(directory))
-      .map(path => relative(directory, path)).sort();
-  };
-}
-
 for (const entrance of ['local', 'http']) {
   for (const profileCount of [1, 2]) {
     test(`${entrance}: configured Source with ${profileCount} installed profile(s) uses the combined Journal`, async t => {
-      const observe = observeConfiguredSourceDatabases(t);
+      const assertJournal = observeConfiguredSourceJournal(t);
       const configuration = profileCount === 1 ? {...configurations.allowed, seedAuthoringRows: true}
         : [{...leftConfiguration, seedAuthoringRows: true},
           {...rightConfiguration('allowed'), seedAuthoringRows: 3}];
@@ -364,14 +347,7 @@ for (const entrance of ['local', 'http']) {
       const saved = await reader.attach(run.ref);
       assert.equal((await saved.status()).status, 'succeeded');
       assert.deepEqual(await saved.result(result).all(), expected);
-      const paths = observe(client.root);
-      const obsolete = new Set(['client-requests.sqlite3', 'checkpoint-journal.sqlite3',
-        'effect-ledger.sqlite3', 'delivery-attempts.sqlite3']);
-      assert.deepEqual(paths.filter(path => obsolete.has(basename(path))), [],
-        'Configured Source must leave the old Journals unopened');
-      const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
-      assert.deepEqual(paths.filter(path => basename(path) === journalDatabaseFile),
-        [join('state', stateDirectory, journalDatabaseFile)]);
+      assertJournal(join(client.root, 'state'));
     });
   }
 }
