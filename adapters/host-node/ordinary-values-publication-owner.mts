@@ -11,7 +11,7 @@ import {localSqliteFormat, localSqlitePublicationFormat} from '../store-local/lo
 import {bindNodeValuesPayloadStorage} from './client-values-payload-storage.mjs';
 import type {openOrdinaryValuesState} from './ordinary-values-journal-adoption.mjs';
 import type {ScopedFacts} from './client-values-journal-bootstrap.mjs';
-import type {NodeModelEvidenceLoan} from './model-entry-journal.mjs';
+import type {NodeModelEvidenceLoan, NodeRemainingPublicationCapacity} from './model-entry-journal.mjs';
 
 type State = ReturnType<typeof openOrdinaryValuesState>['publisher'];
 type Physical = ReturnType<State['borrowDatabase']>;
@@ -19,7 +19,7 @@ type ContentRuntime = Readonly<{
   clientNodeModelEvidenceWireLimit(maximum: number): number;
   clientRecoverNodeGeneratedContent(journal: ScopedFacts, root: string): unknown;
   clientBindNodeGeneratedContentStore(journal: ScopedFacts, root: string, authority: string,
-    maxBytes: bigint, maxObjects: bigint, maxReservations: bigint, current: () => undefined): object;
+    remainingCapacity: NodeRemainingPublicationCapacity, maxReservations: bigint, current: () => undefined): object;
 }>;
 
 export async function openOrdinaryValuesPublisher(
@@ -112,8 +112,13 @@ export async function openOrdinaryValuesPublisher(
       () => original.observePhysical().database);
     const capacity = Object.freeze({maxBytes: BigInt(configuration.capacityBytes),
       maxObjects: BigInt(configuration.maxObjects), maxReservations: BigInt(localSqliteFormat.ordinaryReservationLimit)});
+    const remainingCapacity: NodeRemainingPublicationCapacity = () => {
+      const raw = rawUsage();
+      const bytes = capacity.maxBytes - raw.bytes, objects = capacity.maxObjects - raw.objects;
+      return {bytes: bytes > 0n ? bytes : 0n, objects: objects > 0n ? objects : 0n};
+    };
     const generatedContentStorage = runtime.clientBindNodeGeneratedContentStore(journal, results, authorityCid,
-      capacity.maxBytes, capacity.maxObjects, capacity.maxReservations, assertOwnerCurrent);
+      remainingCapacity, capacity.maxReservations, assertOwnerCurrent);
     function evidenceLoan(select: () => Uint8Array | Promise<Uint8Array>): NodeModelEvidenceLoan {
       return async use => {
         assertOwnerCurrent();
@@ -121,7 +126,7 @@ export async function openOrdinaryValuesPublisher(
         try {
           assertOwnerCurrent();
           return use({key, max_record_bytes: Math.min(0x7fff_ffff, configuration.maxObjectBytes),
-            capacity_bytes: capacity.maxBytes, capacity_objects: capacity.maxObjects});
+            remaining_capacity: remainingCapacity});
         } finally {
           key.fill(0);
         }

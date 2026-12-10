@@ -14,6 +14,7 @@ import {ClientError, getSubmissionAttempt} from '../../packages/sdk/index.mjs';
 import type {ObservationRecord} from '../../packages/local-node/observation.js';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
 import {localProjectFilesystem} from './local-files-native.mjs';
+import {selectInstalledSerializationGraph} from './local-model-content-publication.mjs';
 import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 import {createHostObservationConnection} from '../host-common/observation.mjs';
 import {prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
@@ -494,19 +495,19 @@ test('ordinary combined Journal shares one byte and object limit with keyed Raw'
     await rm(directory, {recursive: true, force: true});
   });
   const capacityBytes = 4096, maxObjects = 3;
-  async function open(name: string, {maximum = maxObjects, withKey = true} = {}) {
+  async function open(name: string, {capacityBytes: bytes = capacityBytes, maxObjects: maximum = maxObjects, withKey = true} = {}) {
     const root = join(directory, name);
     const journal = prepareOrdinaryHostJournal({host: {}, installation: {root}, generation: {}});
     const accountMoon = moon as unknown as Parameters<typeof journal.openCanonicalValuesInstallation>[1]['moon'];
     journals.push(journal);
     const {openPublisher} = await journal.openCanonicalValuesInstallation({
-      directory: join(root, 'publication'), capacityBytes, maxObjects: maximum,
-      maxObjectBytes: capacityBytes, maxContractNodes: 4096, maxContractDepth: 64,
+      directory: join(root, 'publication'), capacityBytes: bytes, maxObjects: maximum,
+      maxObjectBytes: bytes, maxContractNodes: 4096, maxContractDepth: 64,
     }, {profile: 'standard', moon: accountMoon, principal: 'ordinary-test', observedAt: '2026-10-13T00:00:04.000Z',
       subjects: {controlConnection: 'actql-remote-host', configuredConnections: [], modelTasks: []}});
     const publisher = await openPublisher();
     const key = withKey ? Buffer.alloc(32, 42) : undefined;
-    try {return {publisher, raw: publisher.bindPrivateEvidence(key)};}
+    try {return {root, publisher, raw: publisher.bindPrivateEvidence(key)};}
     finally {key?.fill(0);}
   }
   const digest = (body: string | Uint8Array) => 'sha256:' + createHash('sha256').update(body).digest('hex');
@@ -515,10 +516,14 @@ test('ordinary combined Journal shares one byte and object limit with keyed Raw'
     semanticCid: digest('semantic'), holdingCid: digest('holding'), contentCid: digest(body), byteCount: body.length};
 
   const rawFirst = await open('raw-first');
+  const evidenceLoan = rawFirst.publisher.bindModelEvidenceKey(undefined);
+  const evidenceCapacity = () => evidenceLoan(({remaining_capacity}) => remaining_capacity());
+  assert.deepEqual(await evidenceCapacity(), {bytes: BigInt(capacityBytes), objects: BigInt(maxObjects)});
   const holding = await preparePrivatePublicationHolding(rawFirst.raw, binding, body).commit();
   const rawBytes = holding.objects.reduce((total, object) => total + object.byte_count, 0);
   const remaining = capacityBytes - rawBytes;
   assert.equal(holding.objects.length, 2);
+  assert.deepEqual(await evidenceCapacity(), {bytes: BigInt(remaining), objects: 1n});
   const supports = (requiredBytes: number, objectCount = 1) =>
     rawFirst.publisher.view.publicationCapacitySupports({requiredBytes, objectCount, maxObjectBytes: requiredBytes});
   assert.equal(supports(remaining), true);
@@ -545,7 +550,7 @@ test('ordinary combined Journal shares one byte and object limit with keyed Raw'
   });
   const {name: _lookupName, ...rawBinding} = binding;
   const modelBinding = {...rawBinding, name: 'model_raw_response' as const};
-  const model = (await open('model-raw', {maximum: 8})).raw;
+  const model = (await open('model-raw', {maxObjects: 8})).raw;
   for (const {cid, wire} of originals) await model.putSemantic(wire, cid);
   assert.equal(await model.confirmModelRawCaptureOriginals(originals, model.storeAuthorityCid), true);
   await assert.rejects(model.confirmModelRawCaptureOriginals(
@@ -580,6 +585,64 @@ test('ordinary combined Journal shares one byte and object limit with keyed Raw'
   await assert.rejects(unkeyed.commit(), {code: 'PublicationPrivateEvidenceKeyUnavailable'});
   assert.equal(await unkeyed.abort(), true);
   assert.deepEqual(withoutKey.usage(), {bytes: 0n, objects: 0n});
+
+  const {createGeneratedContentFixture, generatedContentFixtureControl} =
+    await import(new URL('./fixtures/generated-content.fixture.mjs', import.meta.url).href);
+  const generated = await createGeneratedContentFixture(t);
+  await generated.physical.prepared.release();
+  const control: ReturnType<typeof runtimeCore>['contentGenerationControl'] = generatedContentFixtureControl;
+  const publications = runtimeCore(moon).publicationControl;
+  const graph = selectInstalledSerializationGraph({moon, control: publications, preparedProgram: generated.prepared});
+  const compiled = publications.prepareCheckedClientCompiledRun(generated.prepared, 'serialization',
+    {executionContextCid: digest('execution context'), hostPolicyCid: digest('host policy'),
+      expiresAt: '2026-10-14T00:00:00.000Z'}, graph);
+  const definition = publications.defineCheckedClientCompiledRun(compiled, {namespaceId: 'fixture',
+    runId: 'combined-generated-content', createdAt: '2026-10-13T00:00:04.000Z', validUntil: '2026-10-14T00:00:00.000Z'});
+  const bytes = Buffer.from('id\n');
+  for (const [name, availableBytes, availableObjects] of [
+    ['exact', bytes.length, 1], ['byte-over', bytes.length - 1, 1], ['object-over', bytes.length, 0],
+  ] as const) {
+    const {root, publisher, raw} = await open('content-' + name,
+      {capacityBytes, maxObjects: 3 + availableObjects});
+    const encoder = control.encoder(generated.barrier, {maxRows: 10, maxBytes: 32, maxValueNodes: 100,
+      maxValueDepth: 8, maxFrames: 20});
+    const input = generated.bindInput(encoder);
+    const selected = publications.prepareNodeGeneratedContent(publisher.generatedContentStorage,
+      compiled, definition, encoder);
+    const retained = {bytes: BigInt(remaining - availableBytes), objects: 1n, reservations: 1n};
+    publisher.database.store.write(rows => {
+      rows.insertNamespaceUsage('publication_payload', retained);
+      const total = rows.storeUsage(1n)!;
+      rows.replaceStoreUsage(1n, total, {...total, reservations: 1n});
+    });
+    await preparePrivatePublicationHolding(raw, binding, body).commit();
+    const rawOriginal = {bytes: BigInt(rawBytes), objects: 2n};
+    assert.deepEqual(raw.usage(), rawOriginal);
+    const results = join(root, 'results');
+    const before = await readdir(results);
+    try {
+      const written = control.writeInput(input, 1000, () => true, undefined, {holding: selected});
+      if (name !== 'exact') {
+        await assert.rejects(written, {code: 'PublicationStoreCapacity'});
+        assert.deepEqual(await readdir(results), before);
+        assert.deepEqual(publisher.database.store.read(rows => rows.namespaceUsage('publication_payload')), retained);
+      } else {
+        assert.equal((await written).sizeBytes, bytes.length);
+        const limits = {maxBytes: 4096, maxNodes: 100, maxDepth: 8, maxTextUnits: 4096};
+        const candidate = control.candidate(encoder,
+          {...generated.binding, content_store_cid: publisher.view.storeAuthorityCid}, limits);
+        control.persistNodeContent(selected, candidate, () => true, limits);
+        const files = (await readdir(results)).filter(file => !before.includes(file));
+        assert.equal(files.length, 1);
+        assert.deepEqual(await readFile(join(results, files[0])), bytes);
+        assert.deepEqual(publisher.database.store.read(rows => rows.namespaceUsage('publication_payload')),
+          {bytes: retained.bytes + BigInt(bytes.length), objects: 2n, reservations: 2n});
+      }
+      assert.deepEqual(raw.usage(), rawOriginal);
+    } finally {
+      control.retireNodeContent(selected);
+    }
+  }
 });
 
 test('ordinary combined Journal retries a pending Publisher return before retiring SQLite', async t => {
