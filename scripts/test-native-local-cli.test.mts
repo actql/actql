@@ -10,9 +10,8 @@ import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 import {after, test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {createOwnedScratch} from './owned-scratch.mjs';
-import {nativeMockAcceptanceObservations} from '../packages/native-cli/lib/project-scaffold.mjs';
 import {verifyNativeLocalCheckEnvironmentOriginal} from './test-native-local-source-result.mjs';
-import {nativeLauncherEnvelope} from './native-cli-mock-scenario.mjs';
+import {nativeLauncherEnvelope, nativeProjectAcceptanceObservations} from './native-cli-mock-scenario.mjs';
 import {assertNativeLocalJournalUnchanged, inspectNativeLocalJournal} from './native-local-journal-observation.mjs';
 
 type CheckInput = {document_id: string; kind: string; byte_length: number; revision: string};
@@ -35,7 +34,7 @@ await mkdir(emptyPath);
 console.log(`Native CLI binary sha256:${createHash('sha256').update(await readFile(executable)).digest('hex')}`);
 // Only the installed launcher's actual initialization creates the Product,
 // Account and runtime bindings. Program fixtures do not construct that context.
-const initialized=runNative(['init',project],scratch.path);
+const initialized=runNative(['init','--template','source-free',project],scratch.path);
 assert.equal(initialized.status,0,initialized.stderr);
 assert.match(initialized.stdout,/^Local Host adopted; no Run has been admitted\./u);
 const originalConfiguration=await readFile(join(project,'actql.config.json'));
@@ -205,7 +204,7 @@ function observedResultCommand(args: readonly string[]) {
   });
   assert.equal(original.status, 0, original.stderr);
   const child = nativeLauncherEnvelope(original.stderr, 'required').native;
-  const [observation, ...others] = nativeMockAcceptanceObservations(child);
+  const [observation, ...others] = nativeProjectAcceptanceObservations(child);
   assert.equal(others.length, 0);
   assert.equal(observation.events.length, 0);
   const rows = child.trimEnd().split('\n');
@@ -370,7 +369,7 @@ test('Native Local initial Read refuses an oversized Project and completes its f
   // Validate that envelope before checking the complete child diagnostics.
   const child=nativeLauncherEnvelope(result.stderr,'required').native;
   const rows=child.trimEnd().split('\n').filter(line=>line.startsWith('ACTQL_NATIVE_'));
-  const groups=nativeMockAcceptanceObservations(rows.join('\n')+'\n');
+  const groups=nativeProjectAcceptanceObservations(rows.join('\n')+'\n');
   assert.equal(groups.length,1);
   const values=(prefix: string): (NativePhase & NativeCounter)[]=>rows.filter(line=>line.startsWith(prefix)).map(line=>JSON.parse(line.slice(prefix.length)));
   const close=values('ACTQL_NATIVE_PHASE ').find(value=>value.tag===5);
@@ -434,7 +433,7 @@ test('Native Local refuses an interrupted first adoption and preserves the combi
     const [diagnostic, ...rows] = native.trimEnd().split('\n');
     assert.match(diagnostic, /Use a new, unused --state-dir\./u);
     assert.match(diagnostic, /^actql-native-client: LocalCommandPreparationUnavailable:retained-installation:adoption\b/u);
-    assert.equal(nativeMockAcceptanceObservations(rows.join('\n') + '\n').length, 1);
+    assert.equal(nativeProjectAcceptanceObservations(rows.join('\n') + '\n').length, 1);
     const prefix = 'ACTQL_NATIVE_COUNTER ';
     const opens = rows.filter(line => line.startsWith(prefix))
       .map(line => JSON.parse(line.slice(prefix.length))).filter(row => row.tag === 0);

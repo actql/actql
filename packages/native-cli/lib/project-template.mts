@@ -3,15 +3,26 @@
 const json = (value: unknown) => JSON.stringify(value, null, 2) + '\n';
 
 export function projectTemplateFiles(template?: string): Readonly<Record<string, string>> {
-  if (template !== undefined && !['churn-risk-mock', 'deal-review-mock'].includes(template)) {
+  if (template !== undefined && !['source-free', 'churn-risk-mock', 'deal-review-mock'].includes(template)) {
     throw Object.assign(new Error('Unknown project template.'), {code: 'ACTQL_E_TEMPLATE', exitCode: 2});
   }
   const configuration = {version: 'actql-config/0.1', connectors: './connectors.json',
     model_tasks: './model-tasks.json', state_dir: './.actql'};
-  if (template === undefined) return Object.freeze({
-    'actql.config.json': json(configuration),
+  const emptyDeclarations = {
     'connectors.json': json({version: 'actql-connectors/0.1', connections: {}}),
     'model-tasks.json': json({version: 'actql-model-tasks/0.1', tasks: {}, providers: {}}),
+  };
+  if (template === 'source-free') return Object.freeze({
+    'actql.config.json': json(configuration), ...emptyDeclarations,
+  });
+  if (template === undefined) return Object.freeze({
+    'actql.config.json': json({version: configuration.version, profile: 'mock',
+      profiles: {mock: {connectors: configuration.connectors, model_tasks: configuration.model_tasks,
+        state_dir: configuration.state_dir, mock: {catalog: './mock/catalog.json', data: './mock/data.json'}},
+      dev: {}, prod: {}}}),
+    ...emptyDeclarations,
+    'mock/catalog.json': json({connections: {}}),
+    'mock/data.json': json({}),
   });
   if (template === 'deal-review-mock') return Object.freeze({
     'actql.config.json': json({...configuration, profile: 'mock', mock: {

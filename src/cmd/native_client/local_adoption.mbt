@@ -443,6 +443,10 @@ async fn execute_native_local_adoption(
   if settings.initial_host_signing is Some(_) {
     ignore(original.select_operator_host(matches, false))
   }
+  let profile = original.project.bind(project => project.profile)
+  if profile != Some("mock") && local_project_execution_operation(operation) {
+    local_project_report_connection(profile, "LOCAL", settings.connection)
+  }
   // The operator selects installation originals separately from submitted
   // Program data. Their bytes and generations join the same adoption intent;
   // naming a file installs no Source, Policy, credential or execution grant.

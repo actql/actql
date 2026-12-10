@@ -3,7 +3,7 @@ import test, {type TestContext} from 'node:test';
 import {chmod, mkdir, mkdtemp, readdir, readFile, writeFile, rename, rm, stat, symlink} from 'node:fs/promises';
 import fs from 'node:fs/promises';
 import {createRequire, syncBuiltinESMExports} from 'node:module';
-import {renameSync, writeFileSync} from 'node:fs';
+import nodeFs, {renameSync, writeFileSync} from 'node:fs';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
 import {createCipheriv, createDecipheriv, createHash, createPublicKey, Hash, verify} from 'node:crypto';
@@ -830,11 +830,12 @@ test('ordinary configured Account adoption reopens its combined Journal and reje
   }
 });
 
-async function configuredLocal(t: TestContext) {
+async function configuredLocal(t: TestContext, accountInHostRoot = false) {
   const root = await mkdtemp(join(tmpdir(), 'actql-configured-local-'));
   t.after(() => rm(root, {recursive: true, force: true}));
-  const accountConfig = join(root, 'account.json');
   const directory = join(root, 'state');
+  if (accountInHostRoot) await mkdir(directory, {mode: 0o700});
+  const accountConfig = join(accountInHostRoot ? directory : root, 'account.json');
   const siteKey = 'configured-local-site';
   const subject = {principal: {any_of: [userInfo().username]}, connection: {any_of: [siteKey]}, exclusions: []};
   const writeAccount = (read: 'allow' | 'deny', execute: 'allow' | 'deny' = 'allow', run: 'allow' | 'deny' = 'allow') =>
@@ -862,6 +863,71 @@ function valuesPhysicalClaims(database: DatabaseSync) {
   return database.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'client_runs' " +
     "AND json_extract(CAST(body AS TEXT), '$.physical_start_claimed') = 1").get()?.count;
 }
+
+test('ordinary configured Local writes a fragmented Result with the existing custody checks', async t => {
+  const {directory, open} = await configuredLocal(t);
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const journal = join(directory, stateDirectory, journalDatabaseFile);
+  const {prepare, exec} = DatabaseSync.prototype;
+  const observed = {current: 0, scopes: 0, steps: 0, points: 0};
+  let capturing: DatabaseSync | undefined, completed = false, armed = false;
+  // Start on the actual ownership COMMIT and stop before the seal transaction.
+  // The diagnostic query uses the original prepare, outside the counters.
+  t.mock.method(DatabaseSync.prototype, 'exec', function (this: DatabaseSync, sql: string) {
+    if (capturing === this && sql === 'BEGIN IMMEDIATE') {
+      capturing = undefined;
+      completed = true;
+    }
+    if (capturing === this && sql === 'BEGIN') observed.scopes++;
+    const result = exec.call(this, sql);
+    if (armed && capturing === undefined && !completed && sql === 'COMMIT' &&
+        prepare.call(this, 'PRAGMA application_id').get()?.application_id === localSqliteCombinedFormat.applicationId &&
+        prepare.call(this,
+      "SELECT 1 AS owned FROM actql_records WHERE namespace = 'publication_payload' " +
+      "AND json_extract(CAST(body AS TEXT), '$.state') = 'writing' " +
+      "AND json_extract(CAST(body AS TEXT), '$.ownership_device') <> '' LIMIT 1").get()?.owned === 1) {
+      capturing = this;
+    }
+    return result;
+  });
+  t.mock.method(DatabaseSync.prototype, 'prepare', function (this: DatabaseSync, sql: string) {
+    const connection = this;
+    const statement = prepare.call(connection, sql);
+    const point = /^SELECT .* FROM main\.actql_records WHERE namespace = \?1 AND record_key = \?2/iu.test(sql);
+    for (const method of ['get', 'all', 'run'] as const) {
+      Object.defineProperty(statement, method, {value: new Proxy(statement[method], {
+        apply(target, receiver, parameters) {
+          if (capturing === connection) {
+            observed.steps++;
+            if (point) observed.points++;
+          }
+          return Reflect.apply(target, receiver, parameters);
+        },
+      })});
+    }
+    return statement;
+  });
+  const lstat = nodeFs.lstatSync;
+  const current = t.mock.method(nodeFs, 'lstatSync', (...parameters: Parameters<typeof lstat>) => {
+    if (capturing !== undefined && parameters[0] === journal) observed.current++;
+    return Reflect.apply(lstat, nodeFs, parameters) as ReturnType<typeof lstat>;
+  });
+  syncBuiltinESMExports();
+  t.after(() => { current.mock.restore(); syncBuiltinESMExports(); });
+  const client = await open();
+  try {
+    armed = true;
+    const run = await client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+    assert.equal((await run.wait()).status, 'succeeded');
+    assert.equal(completed, true);
+    assert.deepEqual(observed, {current: 36, scopes: 2, steps: 5, points: 4});
+    const results = join(directory, 'results');
+    const names = (await readdir(results)).filter(name => name.startsWith('payload-'));
+    assert.equal(names.length, 1);
+    assert.equal(await readFile(join(results, names[0]), 'utf8'), '[{"id":19}]');
+    assert.deepEqual(await run.result('answer').all(), [{id: 19}]);
+  } finally {await client.close();}
+});
 
 test('ordinary configured Local submits the same Values Run only once for two concurrent invocations', async t => {
   const {directory, open} = await configuredLocal(t);
@@ -1082,6 +1148,26 @@ test('ordinary configured Local opens and reopens an Account larger than the unf
   try {
     assert.deepEqual(await (await reopened.attach(ref)).result('answer').all(), [{id: 19}]);
   } finally {await reopened.close();}
+});
+
+test('ordinary configured Local uses only the selected Account file inside the Host root', async t => {
+  const {accountConfig, directory, open} = await configuredLocal(t, true);
+  const added = join(directory, 'unselected.json');
+  await writeFile(added, '{}');
+  await assert.rejects(open(), error => {
+    const cause = error as {code?: string; primaryFailure?: {code?: string}};
+    return cause.code === 'LocalAccountJournalOriginalUnavailable' ||
+      cause.primaryFailure?.code === 'LocalAccountJournalOriginalUnavailable';
+  });
+  await rm(added);
+  const original = await readFile(accountConfig);
+  const client = await open();
+  try {
+    const run = await client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+    assert.equal((await run.wait()).status, 'succeeded');
+    assert.deepEqual(await run.result('answer').all(), [{id: 19}]);
+  } finally {await client.close();}
+  assert.deepEqual(await readFile(accountConfig), original);
 });
 
 test('ordinary configured Local resumes initial setup after the empty State directory was created', async t => {

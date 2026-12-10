@@ -1668,3 +1668,49 @@ test "Native Mock readonly JOIN has a record source and a typed listing source" 
   listings.unwrap()[0].retire()
   assert_true(local_command_file_listing(listings, "drive", "files") is None)
 }
+
+///|
+test "project command selects flag then environment then named default" {
+  let previous = @env.get_env_var("ACTQL_PROFILE")
+  defer (match previous {
+    Some(value) => @env.set_env_var("ACTQL_PROFILE", value)
+    None => @env.unset_env_var("ACTQL_PROFILE")
+  })
+  let wire = "{\"version\":\"actql-config/0.1\",\"profile\":\"mock\",\"profiles\":{\"mock\":{\"state_dir\":\"./mock-state\"},\"dev\":{\"state_dir\":\"./dev-state\"},\"prod\":{\"state_dir\":\"./prod-state\"}}}"
+  let project = command().parse(argv=[
+    "--mode", "local", "--config", "actql.config.json", "connect",
+  ])
+  let explicit = command().parse(argv=[
+    "--mode", "local", "--config", "actql.config.json", "--profile", "dev", "connect",
+  ])
+  @env.set_env_var("ACTQL_PROFILE", "prod")
+  let selected = local_project_select_loaded(explicit, "/project", wire)
+  assert_eq(selected.profile, Some("dev"))
+  assert_eq(selected.state_directory, "/project/dev-state")
+  let selected = local_project_select_loaded(project, "/project", wire)
+  assert_eq(selected.profile, Some("prod"))
+  assert_eq(selected.state_directory, "/project/prod-state")
+  for operation in ["status", "result", "adopt", "run"] {
+    let refused = try {
+      ignore(local_project_read_execution_bindings(Some(selected), operation))
+      false
+    } catch {
+      ClientStop(issue) => issue == "LocalProjectBindingsUnavailable"
+    }
+    assert_true(refused)
+  }
+  let unrelated_remote = command().parse(argv=["--mode", "remote", "connect"])
+  assert_true(local_project_read(unrelated_remote) is Ok(None))
+  @env.unset_env_var("ACTQL_PROFILE")
+  let selected = local_project_select_loaded(project, "/project", wire)
+  assert_eq(selected.profile, Some("mock"))
+  assert_eq(selected.state_directory, "/project/mock-state")
+  @env.set_env_var("ACTQL_PROFILE", "missing")
+  let rejected = try {
+    ignore(local_project_select_loaded(project, "/project", wire))
+    false
+  } catch {
+    ClientStop(issue) => issue == "InvalidProjectProfile"
+  }
+  assert_true(rejected)
+}
