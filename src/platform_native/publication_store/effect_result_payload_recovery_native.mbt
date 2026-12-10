@@ -83,6 +83,7 @@ fn decode_private_effect_run(
   store : Store,
   read : @sqlite.NativeStoreRead,
   row : @sqlite.NativeJournalValue,
+  quote : ((@run_host.ClientRunJournalConstruction) -> (Int64, Int64, Int64)?)?,
 ) -> Result[@run_host.ClientRunJournalEncoding, NativePublicationStoreIssue] {
   if row.body.length() <= @run_host.CLIENT_RUN_JOURNAL_BODY_BYTES {
     return @run_host.decode_native_client_run_journal_row_with_checkpoint_companion(
@@ -95,7 +96,8 @@ fn decode_private_effect_run(
   // A canonical Native Run can retain several exact originals in one row.
   // Its existing observed decoder admits that extent only through the
   // current read's construction budget. Recovery keeps this owner local.
-  guard store.operation_body_active &&
+  guard quote is Some(quote) &&
+    store.operation_body_active &&
     store.operation_original is Some(original) &&
     read.matches_original_store_operation(original) else {
     return Err(InvalidConfiguration)
@@ -113,8 +115,7 @@ fn decode_private_effect_run(
         // The decoded Run is consumed during this same recovery step.
         return Ok(())
       }
-      guard journal_run_decode_working(stage)
-        is Some((retained, execution, block)) else {
+      guard quote(stage) is Some((retained, execution, block)) else {
         return Err(CustodyLost)
       }
       match
@@ -140,6 +141,7 @@ fn private_result_checkpoint_visible(
   store : Store,
   read : @sqlite.NativeStoreRead,
   owner : EffectResultPayloadOwner,
+  quote : ((@run_host.ClientRunJournalConstruction) -> (Int64, Int64, Int64)?)?,
 ) -> Result[Bool, NativePublicationStoreIssue] {
   // The exact Native Run row can include the publication and effect
   // originals in addition to the ordinary Journal body. Use the Store's
@@ -155,7 +157,7 @@ fn private_result_checkpoint_visible(
     Err(@sqlite.NotFound) => return Ok(false)
     Err(issue) => return Err(Database(issue))
   }
-  let run = match decode_private_effect_run(store, read, row) {
+  let run = match decode_private_effect_run(store, read, row, quote) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -257,6 +259,7 @@ fn reclaim_private_result_intent(
 fn recover_private_effect_results(
   store : Store,
   write : @sqlite.NativeStoreWrite,
+  quote : ((@run_host.ClientRunJournalConstruction) -> (Int64, Int64, Int64)?)?,
 ) -> Result[Int32, NativePublicationStoreIssue] {
   let read = write.read_access()
   let mut cursor = ""
@@ -275,7 +278,7 @@ fn recover_private_effect_results(
       decode_effect_result_payload_owner(row.body) is Some(owner) else {
       return Err(StateCollision)
     }
-    match private_result_checkpoint_visible(store, read, owner) {
+    match private_result_checkpoint_visible(store, read, owner, quote) {
       Ok(true) => ()
       Err(issue) => return Err(issue)
       Ok(false) =>

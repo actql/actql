@@ -713,7 +713,15 @@ pub fn Store::observe_allocation(
 }
 
 ///|
-pub fn Store::close(_self : Store) -> Result[Bool, NativePublicationStoreIssue] {
+pub fn Store::close(
+  _self : Store,
+  quote_run_journal~ : ((@run_host.ClientRunJournalConstruction) -> (
+    Int64,
+    Int64,
+    Int64,
+  )?)? = None,
+) -> Result[Bool, NativePublicationStoreIssue] {
+  let _ = quote_run_journal
   Err(UnsupportedTarget)
 }
 

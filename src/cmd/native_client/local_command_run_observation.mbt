@@ -243,7 +243,10 @@ fn LocalCommandPreparationOriginal::close_run_observation(
     }
   }
   if original.store is Some(store) {
-    match store.close() {
+    match
+      store.close(
+        quote_run_journal=Some(@local_host.journal_run_decode_working),
+      ) {
       Err(issue) => return Err(CommandRunObservationStore(issue))
       Ok(first) => {
         original.store = None

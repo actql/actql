@@ -354,7 +354,7 @@ pub fn Store::begin_run_payload(Self, @publication_payload.PublicationPayloadReq
 pub fn Store::capacity_usage(Self) -> Result[@sqlite.NativeCapacityUsage, NativePublicationStoreIssue]
 pub fn Store::capture_wire_replay_in_write(Self) -> Bool
 pub fn Store::captured_content_custody_construction_inventory(Self, Int32, candidate? : @run_publication.CapturedContentReference?) -> @execution_relation.PreparationRepresentationUnits?
-pub fn Store::close(Self) -> Result[Bool, NativePublicationStoreIssue]
+pub fn Store::close(Self, quote_run_journal? : ((@run_publication_host.ClientRunJournalConstruction) -> (Int64, Int64, Int64)?)?) -> Result[Bool, NativePublicationStoreIssue]
 pub fn Store::confirm_cancelled_save_before_allocation(Self, String, String) -> Result[Bool, NativePublicationStoreIssue]
 pub fn Store::confirm_journal_publication(Self, @sqlite.NativeStoreWrite, @run_publication.CommittedPublicationConfirmation) -> Result[Unit, NativePublicationStoreIssue]
 pub fn Store::custody_location(Self) -> Result[(String, UInt64, UInt64), NativePublicationStoreIssue]
