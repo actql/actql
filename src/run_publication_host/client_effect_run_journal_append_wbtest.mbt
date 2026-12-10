@@ -275,6 +275,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     adoption_cid: "sha256:" + "b".repeat(64),
     authority_scope_cid: scope,
     account: OriginalConfiguration,
+    published_result_required: false,
   }
   let (pending, admission_wire, offer) = prepare_client_local_node_effect_first_write(
     observed,
