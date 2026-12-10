@@ -398,6 +398,11 @@ pub fn model_call_entry_journal_write_matches_saved(
 }
 
 ///|
+pub fn ModelCallEntryJournalWrite::ordinal(self : Self) -> Int32 {
+  self.slot
+}
+
+///|
 /// The settled Call must still own the exact Entry saved by this Write.
 /// This checks lineage only and acknowledges neither record.
 pub fn model_call_entry_journal_matches_settlement(
@@ -406,10 +411,43 @@ pub fn model_call_entry_journal_matches_settlement(
   scope_cid : String,
   attempt_cid : String,
 ) -> Bool {
-  let entry = selected.projection.entry
   model_call_settlement_slot(settlement) == Some(selected.slot) &&
-  physical_equal(settlement.owner, entry.prepared.owner) &&
-  settlement.owner.state.attempts.get(entry.slot) is Some(trace) &&
+  matches_issued_model_call_entry(
+    selected,
+    settlement.owner,
+    scope_cid,
+    attempt_cid,
+  )
+}
+
+///|
+pub fn model_call_entry_journal_matches_stopped_attempt(
+  selected : ModelCallEntryJournalWrite,
+  prepared : ModelPreparedCallSet,
+  slot : Int32,
+  scope_cid : String,
+  attempt_cid : String,
+) -> Bool {
+  slot == selected.slot &&
+  @bounded.session_stopped(prepared.owner.session) &&
+  matches_issued_model_call_entry(
+    selected,
+    prepared.owner,
+    scope_cid,
+    attempt_cid,
+  )
+}
+
+///|
+fn matches_issued_model_call_entry(
+  selected : ModelCallEntryJournalWrite,
+  execution : ModelExecution,
+  scope_cid : String,
+  attempt_cid : String,
+) -> Bool {
+  let entry = selected.projection.entry
+  physical_equal(execution, entry.prepared.owner) &&
+  execution.state.attempts.get(entry.slot) is Some(trace) &&
   physical_equal(trace, entry.trace) &&
   entry.gate_issued &&
   entry.send_started &&

@@ -18,7 +18,7 @@ def prepare(destination: Path, moon: Path, clang: Path, sdk: Path) -> Path:
              '-DACTQL_NATIVE_COMMAND_STANDARD_MEMORY', '-DACTQL_SQLITE_NATIVE_READ_CUSTODY',
              '-DACTQL_FILE_NATIVE_READ_CUSTODY',
              '-isysroot', str(sdk), '-I' + str(moon / 'include'),
-             '-I' + str(ROOT / 'packages/python-local-runtime/native/pre-root')]
+             '-I' + str(ROOT / 'src/platform_native/host_bootstrap')]
     commands = []
 
     def run(name, command):

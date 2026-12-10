@@ -484,7 +484,7 @@ pub fn client_bind_node_model_settlement_write(
   prepared : @model.ModelPreparedCallSet,
   entry : @model.ModelCallEntryJournalWrite,
   publisher : @publication_host.ClientLocalNodeValuesPublicationBinding,
-  capture : @model.ModelCaptureExport,
+  capture : @model.ModelCaptureExport?,
   wire : String,
   fund_index : (Int32) -> Bool,
   evidence : ClientNodeModelEvidenceStorage,
@@ -512,22 +512,45 @@ pub fn client_bind_node_model_settlement_write(
           entry_target.target,
           entry_target.body.length().to_int64(),
         )
-        is Ok(Some(original_entry)) &&
-        @infer_host.prepare_call_settlement_original(active, prepared, scope)
-        is Ok(proof) else {
+        is Ok(Some(original_entry)) else {
         return Err(@model.ForeignOriginal)
       }
-      let (bundle, held) = match
-        @model.admit_model_call_settlement_bundle(
-          capture,
-          proof.settlement,
-          wire,
-          evidence.fund,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
+      let (proof, held) = match capture {
+        Some(capture) => {
+          guard @infer_host.prepare_call_settlement_original(
+              active, prepared, scope,
+            )
+            is Ok(proof) &&
+            proof.settlement is Some(settlement) else {
+            return Err(@model.ForeignOriginal)
+          }
+          match
+            @model.admit_model_call_settlement_bundle(
+              capture,
+              settlement,
+              wire,
+              evidence.fund,
+            ) {
+            Ok((bundle, held)) => {
+              proof.leaves.push(bundle)
+              (proof, held)
+            }
+            Err(issue) => return Err(issue)
+          }
+        }
+        None => {
+          guard @infer_host.prepare_stopped_call_settlement_original(
+              active,
+              prepared,
+              scope,
+              entry.ordinal(),
+            )
+            is Ok(proof) else {
+            return Err(@model.ForeignOriginal)
+          }
+          (proof, 0L)
+        }
       }
-      proof.leaves.push(bundle)
       guard @infer_host.prepare_call_settlement_journal_write(
           active,
           proof,

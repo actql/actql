@@ -1401,8 +1401,8 @@ test "native visibility insert reconciles a reply lost before or after the write
       is @sqlite.NoActiveSqliteTransaction,
     )
     assert_true(store.close().unwrap())
-    let reopened = open_existing_store_with_custody(
-      library, root, authority, 512L, 8L, 65536L,
+    let reopened = open_store_owned_with_custody(
+      library, root, authority, 512L, 8L, 65536L, true,
     ).unwrap()
     assert_eq(read(reopened) is Some(_), after)
     let recovered = commit_native_fixture(reopened, fixture).unwrap()
@@ -3167,8 +3167,8 @@ test "Native original Store restoration refuses missing marker and database with
   let selected = root_path + "/" + name
   let child = root.open_child(name).unwrap()
   let authority = native_payload_cid("existing-store-authority")
-  guard open_existing_store_with_custody(
-      library, selected, authority, 64L, 8L, 65536L,
+  guard open_store_owned_with_custody(
+      library, selected, authority, 64L, 8L, 65536L, true,
     )
     is Err(CleanupRequired(failure)) else {
     fail("missing Store format marker must retain its open failure")
@@ -3192,8 +3192,8 @@ test "Native original Store restoration refuses missing marker and database with
     .inspect_generation("publication-format.json")
     .unwrap()
     .unwrap()
-  guard open_existing_store_with_custody(
-      library, selected, authority, 64L, 8L, 65536L,
+  guard open_store_owned_with_custody(
+      library, selected, authority, 64L, 8L, 65536L, true,
     )
     is Err(CleanupRequired(failure)) else {
     fail("missing Store database must retain its open failure")
@@ -3229,8 +3229,8 @@ test "Native original Store restoration reuses durable payload and exact databas
   let info = writer.seal().unwrap()
   let custody = original.custody_location().unwrap()
   assert_true(original.close().unwrap())
-  let restored = open_existing_store_with_custody(
-    library, selected, authority, 16L, 8L, 65536L,
+  let restored = open_store_owned_with_custody(
+    library, selected, authority, 16L, 8L, 65536L, true,
   ).unwrap()
   assert_eq(restored.custody_location().unwrap(), custody)
   assert_eq(
