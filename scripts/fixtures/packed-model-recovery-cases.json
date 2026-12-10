@@ -54,6 +54,7 @@
   "public Model local: ordinary Local refuses cancellation without run/cancel",
   "public Model local: original cancellation survives after final COMMIT reply loss",
   "public Model local: original cancellation survives before final COMMIT reply loss",
+  "public Model local: refuses an admitted submission after Allow changes to Delegate",
   "public Model local: rejects a resumed predecessor with additional capacity row",
   "public Model local: rejects a resumed predecessor with missing Entry",
   "public Model local: rejects a resumed predecessor with settlement without Entry",

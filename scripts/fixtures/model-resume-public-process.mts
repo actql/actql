@@ -32,7 +32,7 @@ type FixtureArguments = {
   observation?: {endpoint: string; parent: import('@opentelemetry/api').SpanContext};
 };
 type Run = Awaited<ReturnType<Client['attach']>>;
-type ErrorDetail = Error & {code?: string; cancelRef?: object; cause?: {message?: string}};
+type ErrorDetail = Error & {code?: string; cancelRef?: object; cause?: {message?: string; code?: string}};
 type Observation = {name: string; detail: {slot?: number; retainedInputs?: number; code?: string; issue?: string;
   message?: string; ref?: RunReference}};
 type SubmissionReference = ReturnType<Client['newSubmission']>;
@@ -285,7 +285,27 @@ if (phase === 'resume-cancelled-contended') {
     return result;
   };
 }
-const authorization = {accountConfiguration, checkpointTtlMs, leaseMs: options.leaseMs ?? 1000,
+const changePreparationAuthority = phase === 'preparation-switch-to-delegate';
+const accountConfig = path('live-account.json');
+let changePreparationOnCommit = false;
+let preparationAuthorityChanged = false;
+if (changePreparationAuthority) {
+  const account = JSON.parse(accountConfiguration);
+  const delegated = canonical({...account, entries: account.entries.map((rule: {entry_id: string}) =>
+    rule.entry_id === 'run' ? {...rule, outcome: 'delegate'} : rule)});
+  writeFileSync(accountConfig, accountConfiguration, {mode: 0o600});
+  DatabaseSync.prototype.exec = function(sql) {
+    const result = originalSqliteExec.call(this, sql);
+    if (sql === 'COMMIT' && changePreparationOnCommit && !preparationAuthorityChanged &&
+        this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() !== undefined &&
+        this.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_submitted_intents'").get() !== undefined) {
+      writeFileSync(accountConfig, delegated);
+      preparationAuthorityChanged = true;
+    }
+    return result;
+  };
+}
+const checkpointAuthorization = {checkpointTtlMs, leaseMs: options.leaseMs ?? 1000,
   // The old independent fence is still present for configurations on the old Journal.
   ...(options.legacyFence ? {sweepPage: 100} : {}),
   ...(options.permitModel ? {decide: (view: {subject: unknown; requiredClaims: readonly unknown[]}) => ({decision: 'permit', subject: view.subject,
@@ -325,11 +345,13 @@ const authorization = {accountConfiguration, checkpointTtlMs, leaseMs: options.l
     if (['approve-cancel-saved', 'immediate-cancel-saved'].includes(phase) && name === 'infer_model_settlement_committed' &&
         detail.slot === 0) await run!.cancel();
   }};
+const authorization = {...checkpointAuthorization, accountConfiguration};
 let diagnosticMoon: ModelRuntime | undefined;
 const checked = <T,>(value: {$tag: number; _0: T}) => { assert.equal(value?.$tag, 1); return value._0; };
 const installation: EmbeddedHostInstallation & {directory: string; observation?: EmbeddedHostInstallation['observation']} = {directory: path('host'), modelInstallation,
   authorization: phase === 'ordinary-cancel-denied' ? {accountConfiguration}
-    : options.combined ? {accountConfiguration, observe: authorization.observe} : authorization,
+    : options.combined ? {accountConfiguration, observe: authorization.observe}
+    : changePreparationAuthority ? {...checkpointAuthorization, accountConfig} : authorization,
   hostCapacityPolicy: base.host_policy_profile.capacity,
   ...(sourceProfilePath === undefined ? {} : {sourceProfilePath}),
   llm: {transport: (moon: ModelRuntime) => {
@@ -469,6 +491,28 @@ const execute = async () => { try {
   };
   if (telemetryContext === undefined) await open();
   else await telemetryContext.context.with(telemetryContext.parent, open);
+  if (changePreparationAuthority) {
+    changePreparationOnCommit = true;
+    try {
+      const submissionRef = client!.newSubmission({nonce: 'switch-to-delegate'});
+      await assert.rejects(client!.start(program, {submissionRef}), error => {
+        assert.equal((error as ErrorDetail).code, 'SubmissionUnknown');
+        assert.equal((error as ErrorDetail).cause?.code, 'ClientRequestLookupDenied');
+        return true;
+      });
+      assert.equal(preparationAuthorityChanged, true);
+    } finally {
+      changePreparationOnCommit = false;
+      DatabaseSync.prototype.exec = originalSqliteExec;
+    }
+    const journal = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
+    try {
+      assert.equal(journal.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_runs'").get(), undefined);
+    } finally {journal.close();}
+    assert.equal(calls().length, 0);
+    output({preparationRefused: true});
+    return;
+  }
   if (phase === 'preparation-delegate') {
     const submissionRef = existsSync(path('delegated-submission.json'))
       ? read<SubmissionReference>('delegated-submission.json')

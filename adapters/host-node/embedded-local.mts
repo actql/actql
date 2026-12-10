@@ -56,7 +56,7 @@ import {openClientRequestJournal, observeOriginalClientRequestJournalCustody,
 export {openClientRequestJournal as openOriginalHostRequestJournal,
   observeOriginalClientRequestJournalCustody as observeOriginalHostRequestJournalCustody,
   assertOriginalClientRequestJournalFacilityCurrent as assertOriginalHostRequestJournalFacilityCurrent};
-import {installNodeClientSubmission, issueNodeClientSubmissionEpoch} from './client-submission.mjs';
+import {installNodeClientSubmission, issueNodeClientSubmissionEpoch, nodeSubmissionScopeCurrent} from './client-submission.mjs';
 import type {NodeValuesSubmissionOriginal} from './client-submission.mjs';
 import {admitHostRootFormat} from './host-root-format.mjs';
 export {admitHostRootFormat as admitOriginalHostRootFormat};
@@ -5399,7 +5399,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         const {fund, retainedRead} = requireSubmissionWork(request);
         return {namespaceId: selected.namespaceId, authorityScopeCid: selected.authorityScopeCid,
           ...local.journal.submissionLimits, observedAt: BigInt(Date.now()),
-          current: () => submissionScope(request) !== undefined,
+          current: () => nodeSubmissionScopeCurrent(selected, submissionScope(request)),
           fundBody: words => fund.body(journalNonnegativeI64(words)), fundSubmission: fund.submission, fundRun: fund.run,
           fundEncode: fund.nested, retainedRead};
       }},

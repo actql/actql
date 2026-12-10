@@ -1144,6 +1144,13 @@ test('public Model: a long authored unit retains the installed Checkpoint limits
   assertSends(f, []);
 });
 
+test('public Model local: refuses an admitted submission after Allow changes to Delegate', async t => {
+  const f = await fixture(t);
+  const refused = f.phase('preparation-switch-to-delegate');
+  assert.equal(refused.preparationRefused, true);
+  assertSends(f, []);
+});
+
 test('public Model: cancellation cannot take over an unexpired Model resume lease', async t => {
   const f = await fixture(t, {count: 3, leaseMs: 15_000});
   const waiting = f.phase('wait');

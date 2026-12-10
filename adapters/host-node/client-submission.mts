@@ -33,7 +33,8 @@ type JournalSubmitPort = Readonly<{
   clientSubmitAttemptRejected(kind: AttemptResult['kind']): boolean;
 }>;
 type Retained = NonNullable<ReturnType<Journal['lookupSubmittedIntent']>>;
-type Scope = Readonly<{authorityScopeCid: string; namespaceId: string; currentAuthorization: true}>;
+type Scope = Readonly<{authorityScopeCid: string; namespaceId: string; currentAuthorization: true;
+  preparationProblem?: ProblemOutcome['problem']}>;
 type ScopeCandidate = Readonly<{authorityScopeCid?: unknown; namespaceId?: unknown;
   preparationProblem?: ProblemOutcome['problem']}> | undefined;
 type Actor = Readonly<{principalId: string; connection: WireConnection}>;
@@ -164,8 +165,15 @@ const scopeFields = (selected: ScopeCandidate): Scope => {
   const namespaceId = selected?.namespaceId;
   if (typeof authorityScopeCid !== 'string' || !/^sha256:[0-9a-f]{64}$/u.test(authorityScopeCid) ||
       typeof namespaceId !== 'string' || !namespaceId) fail('ClientRequestLookupDenied');
-  return {authorityScopeCid, namespaceId, currentAuthorization: true};
+  const preparationProblem = selected?.preparationProblem;
+  return {authorityScopeCid, namespaceId, currentAuthorization: true,
+    ...(preparationProblem === undefined ? {} : {preparationProblem})};
 };
+export function nodeSubmissionScopeCurrent(scope: Scope, selected: ScopeCandidate) {
+  return selected !== undefined && scope.namespaceId === selected.namespaceId &&
+    scope.authorityScopeCid === selected.authorityScopeCid &&
+    (selected.preparationProblem === undefined || scope.preparationProblem !== undefined);
+}
 const snapshot = <Value extends Actor>(value: Value): Value => immutable(JSON.parse(canonicalJson(value, {dataKeys: true})) as Value);
 
 function installOwnedSubmissionRequests({bindOwnedRequest, preparationCustody, prepareSubmit}: OwnedPreparation) {
@@ -227,12 +235,8 @@ function installValuesSubmissionObservation({values, moon, authorizedScope, auth
     pendingRequestTimes.set(key, observedAt);
     return {observedAt, release: () => {pendingRequestTimes.delete(key);}};
   };
-  const inScope = (left: Scope, right: Scope) =>
-    left.namespaceId === right.namespaceId && left.authorityScopeCid === right.authorityScopeCid;
-  const reauthorize = async (value: Actor, scope: Scope) => {
-    const selected = await authorizedScope(value);
-    return selected !== undefined && inScope(scopeFields(selected), scope);
-  };
+  const reauthorize = async (value: Actor, scope: Scope) =>
+    nodeSubmissionScopeCurrent(scope, await authorizedScope(value));
   const assertScope = async (value: Actor, scope: Scope) => {
     if (!await reauthorize(value, scope)) fail('ClientRequestLookupDenied');
   };
