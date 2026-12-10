@@ -233,11 +233,11 @@ function projectSalesforcePublication({generation, connectorId, resources}: Publ
 // Restore one published generation without provider I/O. The Site still
 // checks its current binding, recovers the exact evidence and rebuilds the
 // asserted Catalog. Each subsequent Read has its own authorization.
-export function restoreSalesforceGeneration({site, construction, ...selection}: Restore) {
+export function restoreSalesforceGeneration({site, generation, connectorId, resources, construction}: Restore) {
   if (typeof site?.restoreDeclaration !== 'function') {
     fail('InvalidSalesforcePublication');
   }
-  const {resourceStates, ...target} = projectSalesforcePublication(selection);
+  const {resourceStates, ...target} = projectSalesforcePublication({generation, connectorId, resources});
   const declared = site.restoreDeclaration({...target, construction});
   return Object.freeze({
     resourceStates: Object.freeze(resourceStates.map(state => Object.freeze({...state}))),
