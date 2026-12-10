@@ -341,6 +341,23 @@ fn client_fund_node_run_journal_decode(
       client_fund_node_journal_decode(
         "canonical", bytes, retained, nodes, depth, fund,
       )
+    @publication_host.RunJournalDefinition(
+      bytes,
+      definition,
+      longest,
+      nodes,
+      depth,
+    ) =>
+      // This phase uses the existing low/high words for the two Definition
+      // widths. The receiving shared owner prices the resulting geometry.
+      fund(
+        "definition",
+        bytes,
+        definition.to_double(),
+        longest.to_double(),
+        nodes,
+        depth,
+      )
     @publication_host.RunJournalRetained(bytes, retained, nodes, depth) =>
       client_fund_node_journal_decode(
         "retained", bytes, retained, nodes, depth, fund,
