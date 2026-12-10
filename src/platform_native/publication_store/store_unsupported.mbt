@@ -687,13 +687,9 @@ pub fn Store::observe_allocation(
 ///|
 pub fn Store::close(
   _self : Store,
-  quote_run_journal~ : ((@run_host.ClientRunJournalConstruction) -> (
-    Int64,
-    Int64,
-    Int64,
-  )?)? = None,
+  recover_private_results~ : Bool = true,
 ) -> Result[Bool, NativePublicationStoreIssue] {
-  let _ = quote_run_journal
+  let _ = recover_private_results
   Err(UnsupportedTarget)
 }
 
