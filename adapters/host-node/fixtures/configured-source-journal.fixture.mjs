@@ -7,7 +7,7 @@ import {localSqliteCombinedFormat} from '../../store-local/local-sqlite-format.g
 const obsolete = new Set(['client-requests.sqlite3', 'checkpoint-journal.sqlite3',
   'effect-ledger.sqlite3', 'delivery-attempts.sqlite3']);
 
-export function observeConfiguredSourceJournal(t) {
+export function observeConfiguredSourceJournal(t, expectedJournal) {
   const touched = new Set();
   for (const method of ['prepare', 'exec']) {
     const original = DatabaseSync.prototype[method];
@@ -21,11 +21,17 @@ export function observeConfiguredSourceJournal(t) {
     const directory = realpathSync(root) + sep;
     const paths = [...touched].filter(path => path.startsWith(directory))
       .map(path => relative(directory, path)).sort();
-    assert.deepEqual(paths.filter(path => obsolete.has(basename(path))), [],
-      'Configured Source must leave the old Journals unopened');
     const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
-    const expected = join(stateDirectory, journalDatabaseFile);
-    assert.deepEqual(paths.filter(path => basename(path) === journalDatabaseFile), [expected]);
-    return join(directory, expected);
+    const combined = join(stateDirectory, journalDatabaseFile);
+    if (expectedJournal === 'combined') {
+      assert.deepEqual(paths.filter(path => obsolete.has(basename(path))), [],
+        'Single-Source Host leaves the old Journals unopened');
+      assert.deepEqual(paths.filter(path => basename(path) === journalDatabaseFile), [combined]);
+    } else {
+      assert.equal(expectedJournal, 'legacy');
+      assert.ok(paths.includes(join('requests', 'client-requests.sqlite3')),
+        'Multi-Source Host uses the original request Journal');
+      assert.ok(!paths.includes(combined), 'Multi-Source Host does not open the combined Journal');
+    }
   };
 }

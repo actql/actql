@@ -2677,7 +2677,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const checkpointModel = modelInstallation ?? modelSdkInstallation?.verifiedSdkInstallations ??
     (llm !== undefined && project !== undefined &&
       installedProjectOriginalsForRuntime(project, projectRuntime).modelRegistry !== undefined ? project : undefined);
-  const configuredSourceOnly = selectedSourcePaths.length > 0 && selectedEffectPaths.length === 0 &&
+  // Stage 2b removes this split when the combined Journal retains the
+  // original bindings needed to resume a multi-Source Run after restart.
+  const configuredSourceOnly = selectedSourcePaths.length === 1 && selectedEffectPaths.length === 0 &&
     originalSourcePreparation === undefined && effectInstallation === undefined && llm === undefined;
   const checkpointRoute = configuredAccount === undefined ? undefined :
     selectInstalledCheckpointRoute(configuredAccount, checkpointModel, configuredSourceOnly);

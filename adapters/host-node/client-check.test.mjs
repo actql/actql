@@ -346,8 +346,9 @@ async function configuredSourceClient(t, entrance, configuration, options = {}) 
 
 for (const entrance of Object.keys(entrances)) {
   for (const profileCount of [1, 2]) {
-    test(`${entrance}: configured Source with ${profileCount} installed profile(s) uses the combined Journal`, async t => {
-      const assertJournal = observeConfiguredSourceJournal(t);
+    const journal = profileCount === 1 ? 'combined' : 'legacy';
+    test(`${entrance}: configured Source with ${profileCount} installed profile(s) uses the ${journal} Journal`, async t => {
+      const assertJournal = observeConfiguredSourceJournal(t, journal);
       const configuration = profileCount === 1 ? {...configurations.allowed, seedAuthoringRows: true} : configuredSources;
       const client = await configuredSourceClient(t, entrance, configuration);
       const text = profileCount === 1 ? 'SELECT id FROM records ORDER BY id' : configuredSourceJoin;
@@ -374,10 +375,10 @@ function observeConfiguredJoinProviders(t, root) {
   return provider;
 }
 
-test('configured Source JOIN retains file output on the combined Journal across restart', async t => {
+test('configured Source JOIN retains file output on the original Journal across restart', async t => {
   for (const entrance of Object.keys(entrances)) {
     await t.test(entrance, {timeout: 60_000}, async t => {
-      const assertJournal = observeConfiguredSourceJournal(t);
+      const assertJournal = observeConfiguredSourceJournal(t, 'legacy');
       const representations = [];
       const client = await configuredSourceClient(t, entrance, configuredSources, {retainedRelationOutput: true,
         authorization: {observe(name, detail) {
@@ -388,7 +389,7 @@ test('configured Source JOIN retains file output on the combined Journal across 
       const state = await run.wait({signal: AbortSignal.timeout(30_000)});
       assert.equal(state.status, 'succeeded', JSON.stringify(state));
       assert.ok(representations.some(output => output.representation === 'retained-file'),
-        'the combined Host published a retained-file Result');
+        'the Host published a retained-file Result');
       assert.equal(provider.snapshot().sourceReadSessions, 2);
       assert.deepEqual(await run.result('joined').all(), configuredSourceJoinRows);
       const before = provider.snapshot();
@@ -402,10 +403,10 @@ test('configured Source JOIN retains file output on the combined Journal across 
   }
 });
 
-test('configured Source JOIN cancellation returns the acquired physical holding on the combined Journal', async t => {
+test('configured Source JOIN cancellation returns the acquired physical holding on the original Journal', async t => {
   for (const entrance of Object.keys(entrances)) {
     await t.test(entrance, {timeout: 60_000}, async t => {
-      const assertJournal = observeConfiguredSourceJournal(t);
+      const assertJournal = observeConfiguredSourceJournal(t, 'legacy');
       const second = Promise.withResolvers(), release = Promise.withResolvers();
       const cleaned = Promise.withResolvers();
       const completed = [], returned = [];
@@ -459,8 +460,7 @@ test('configured Source JOIN cancellation returns the acquired physical holding 
       const restored = await saved.status();
       assert.equal(restored.status, 'cancelled');
       assert.equal(restored.result_available, false);
-      const code = entrance === 'local' ? 'ResultUnavailable' : 'ResultAccessDenied';
-      await assert.rejects(saved.result('joined').all(), {code});
+      await assert.rejects(saved.result('joined').all(), {code: 'ResultAccessDenied'});
       assert.deepEqual(provider.snapshot(), before, 'cancelled attach cannot reopen either Source');
       assertJournal(join(client.root, 'state'));
     });

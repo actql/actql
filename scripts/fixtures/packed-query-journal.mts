@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import {realpathSync} from 'node:fs';
 import {createRequire, registerHooks} from 'node:module';
-import {basename, dirname, join, resolve} from 'node:path';
+import {basename, dirname, join, resolve, sep} from 'node:path';
 import {DatabaseSync as NativeDatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
 
 export * from 'node:sqlite';
+const legacyJournals = new Set(['client-requests.sqlite3', 'checkpoint-journal.sqlite3',
+  'effect-ledger.sqlite3', 'delivery-attempts.sqlite3']);
 let recordOpen: ((location: string | URL) => void) | undefined;
 export const DatabaseSync = new Proxy(NativeDatabaseSync, {
   construct(target, args, newTarget) {
@@ -46,7 +48,7 @@ export function observePackedQueryJournal() {
     const text = String(location);
     const path = location instanceof URL || text.startsWith('file:') ? fileURLToPath(text) : text;
     // Count attempts too, including a legacy path SQLite could not open.
-    if (basename(path) === 'client-requests.sqlite3') {
+    if (legacyJournals.has(basename(path))) {
       const file = requestedPath(path);
       oldOpens.set(file, (oldOpens.get(file) ?? 0) + 1);
     }
@@ -69,12 +71,14 @@ export function observePackedQueryJournal() {
     const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
     const combined = join(root, stateDirectory, journalDatabaseFile);
     const candidates = [combined, legacy].filter(path => opened.has(path));
-    const legacyOpens = oldOpens.get(legacy) ?? 0;
     assert.equal(candidates.length, 1,
       `Expected one request Journal opened by the Host at ${root}; opened ${candidates.join(', ') || 'none'}`);
     const [path] = candidates;
     if (requireCombined) assert.equal(path, combined, 'configured Source opens the combined Journal');
-    if (path === combined) assert.equal(legacyOpens, 0, 'combined Host never opens the old Request database');
+    if (path === combined) {
+      const legacyOpens = [...oldOpens].filter(([file]) => file.startsWith(root + sep));
+      assert.deepEqual(legacyOpens, [], 'combined Host leaves all four old Journals unopened');
+    }
     const journal = new NativeDatabaseSync(path, {readOnly: true, allowExtension: false});
     try {
       journal.exec('BEGIN');
