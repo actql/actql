@@ -148,16 +148,23 @@ fn LocalCommandBusinessPreparation::select_run_submission(
 fn local_run_submission_failure(
   selection : LocalRunSubmission,
   original : String,
+  publication~ : @local_publication.NativeCapturedRunPublicationPreparationIssue? = None,
 ) -> String {
   if !selection.fresh {
     return original
   }
-  original +
-  " originalSubmissionRequestId=" +
-  @local_host.native_client_submission_request_id(selection.reference) +
-  " originalOperationAttemptId=" +
-  selection.attempt +
-  " (reconcile with lookup-request; do not resend this operation)"
+  let correlated = original +
+    " originalSubmissionRequestId=" +
+    @local_host.native_client_submission_request_id(selection.reference) +
+    " originalOperationAttemptId=" +
+    selection.attempt
+  // The first wire pass refused before opening its payload, and preparation
+  // already reclaimed any preceding payloads. PrepareCleanup still needs
+  // reconciliation, as do failures without this original evidence.
+  if publication is Some(Prepare(Output(_, ResultByteLimit(_)))) {
+    return correlated
+  }
+  correlated + " (reconcile with lookup-request; do not resend this operation)"
 }
 
 ///|
