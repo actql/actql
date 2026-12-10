@@ -174,7 +174,7 @@ export async function observeNativeSourceFreeCommand({args, cwd, cli, environmen
 
 export async function observeNativeNamedResults({root, cli}: RootCli) {
   const project = join(root, 'named-results');
-  await cli(['init', project], root);
+  await cli(['init', '--template', 'source-free', project], root);
   const file = 'named-results.aql';
   const input = join(project, file);
   const fixture = await readFile(new URL('./fixtures/named-result-publication.json', import.meta.url), 'utf8');
@@ -192,7 +192,7 @@ export async function observeNativeNamedResults({root, cli}: RootCli) {
   assert.equal(absent.stdout, '');
   assert.match(absent.stderr, /\bLocalResultNotDeclared\b/u);
   const foreignProject = join(root, 'foreign-named-results');
-  await cli(['init', foreignProject], root);
+  await cli(['init', '--template', 'source-free', foreignProject], root);
   const foreign = await cli(['result', state.run_id, '--result', names[0], '--format', 'jsonl'],
     foreignProject, 1);
   assert.equal(foreign.stdout, '');
@@ -302,7 +302,7 @@ export async function observeNativeSavedFileGroup({project, cli, runId, results}
 
 export async function observeNativeRunAndQueryFileOutputs({root, cli}: RootCli) {
   const project = join(root, 'run-file-presentation');
-  await cli(['init', project], root);
+  await cli(['init', '--template', 'source-free', project], root);
   const input = 'named-results.aql';
   const {aql, results} = JSON.parse(await readFile(new URL('./fixtures/named-result-publication.json', import.meta.url), 'utf8')) as
     {aql: string; results: Record<string, readonly unknown[]>};
@@ -436,7 +436,7 @@ export async function observeNativeDefaultNumericQueries({project, cli, queries 
   const currentProject = join(cases, 'ordinary');
   // Repeated admitted intents share one ordinary installation and its finite
   // Journal policy. A fresh Host per query would conceal cumulative refusal.
-  await cli(['init', currentProject], project);
+  await cli(['init', '--template', 'source-free', currentProject], project);
   for (const entry of queries) {
     const file = `numeric-${entry.name}.sql`;
     await writeFile(join(currentProject, file), entry.sql, {flag: 'wx', mode: 0o600});
@@ -564,7 +564,7 @@ function assertNativeUnionPlan(value: SavedPlan, originalRef: OriginalRef, branc
 
 export async function observeNativeDefaultUnionMetadata({root, cli}: RootCli) {
   const project = join(root, 'ordinary-union-metadata');
-  await cli(['init', project], root);
+  await cli(['init', '--template', 'source-free', project], root);
   const configuration = await readFile(join(project, 'actql.config.json'), 'utf8');
   assert.equal((JSON.parse(configuration) as {profile?: unknown}).profile, undefined, 'Ordinary default profile required');
   const rows = (text: string) => text.trim().split('\n').filter(Boolean).map(line => JSON.parse(line) as unknown);
@@ -1482,7 +1482,7 @@ export async function observeTimingEnabledPlainInitialization({root, cli, enviro
   let result;
   try {
     environment.ACTQL_NATIVE_TIMINGS = '1';
-    result = await cli(['init', 'project'], root);
+    result = await cli(['init', '--template', 'source-free', 'project'], root);
   } finally {
     if (original === undefined) delete environment.ACTQL_NATIVE_TIMINGS;
     else environment.ACTQL_NATIVE_TIMINGS = original;
@@ -1519,7 +1519,7 @@ export async function observeFreshSubmissionFailureDiagnostic({root, cli, enviro
     for (const name of ['home', 'tmp']) await mkdir(join(root, name), {mode: 0o700});
     environment.HOME = join(root, 'home'); environment.TMPDIR = join(root, 'tmp');
     environment.ACTQL_NATIVE_TIMINGS = '1';
-    await cli(['init', 'project'], root);
+    await cli(['init', '--template', 'source-free', 'project'], root);
     const result = await cli(['sql', 'SELECT 2 AS id', '--format', 'jsonl'], root);
     assert.deepEqual(result.stdout.trim().split('\n').map(line => JSON.parse(line) as unknown), [{id: 2}]);
     return {scope: 'fresh-submission-failure-diagnostic-only', newRequests: 1,

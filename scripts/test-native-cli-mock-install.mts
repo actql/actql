@@ -22,7 +22,7 @@ import {preparePackedClientInstallCache} from './prepare-packed-client-install-c
 import {stageOrdinaryParityTransport} from './ordinary-parity-transport.mjs';
 import {approvalCallCounts, assertApprovalCallCounts, approvalResources, approvalPhases, publishNativeApprovalReceipt, nativeApprovalObservationOptions,
   nativeApprovalObservedCommand, retainNativeApprovalObservation, observeNativeMockHarnessPhase} from './native-approval-performance.mjs';
-import {captureNativeMockCommand, mockTemplates, runNativeCliMockScenario, runNativeNullableMockScenarios,
+import {captureNativeMockCommand, mockTemplates, observeDefaultNativeMockProject, runNativeCliMockScenario, runNativeNullableMockScenarios,
   runNativeFileCreateMockScenarios, runNativeFileNamedResults, runNativeMixedFileMockScenarios, runNativeOrderedFileMockScenarios,
   runNativeModelDeleteMockScenarios, runNativeSameResourceMockScenarios, runNativeSharedFileMockScenario} from './native-cli-mock-scenario.mjs';
 import {expectedChanges, nativeLauncherEnvelope, requireNativeMockWork} from './native-cli-mock-scenario.mjs';
@@ -466,6 +466,7 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
         root, launcherTimings: 'required', run: runScenarioCommand,
       }));
     } else {
+      await observeDefaultNativeMockProject(root, runScenarioCommand);
       for (const template of mockTemplates) scenarios.push(await observe('scenario', () => runNativeCliMockScenario({
         root, template, launcherTimings: 'required', run: runScenarioCommand,
         observeWaiting: template === 'deal-review-mock' ? observeWaiting : undefined}), template));

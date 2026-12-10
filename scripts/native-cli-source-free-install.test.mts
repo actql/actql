@@ -122,7 +122,7 @@ test('fresh submission diagnostic uses one independent project and restores its 
       assert.equal(environment.ACTQL_NATIVE_TIMINGS, '1');
       return {stdout: args[0] === 'sql' ? '{"id":2}\n' : ''};
     }});
-  assert.deepEqual(calls, [['init', 'project'], ['sql', 'SELECT 2 AS id', '--format', 'jsonl']]);
+  assert.deepEqual(calls, [['init', '--template', 'source-free', 'project'], ['sql', 'SELECT 2 AS id', '--format', 'jsonl']]);
   assert.deepEqual(environment, original);
   assert.equal(result.newRequests, 1); assert.equal(result.ordinaryAcceptance, false);
 });
@@ -418,7 +418,10 @@ test('named Result harness distinguishes original stdout reads from unknown and 
     result_availability: {before_change: 'available', after_change: 'available'}};
   const report = await (observeNativeNamedResults as WithFixturePort<typeof observeNativeNamedResults>)({root, cli: async (args, cwd, code = 0) => {
     calls.push([args[0], cwd, code]);
-    if (args[0] === 'init') return mkdir(args[1]);
+    if (args[0] === 'init') {
+      assert.deepEqual(args.slice(1, 3), ['--template', 'source-free']);
+      return mkdir(args[3]);
+    }
     if (args[0] === 'run') {
       assert.equal(cwd, project);
       assert.equal(await readFile(input, 'utf8'), fixture.aql);
@@ -541,7 +544,7 @@ test('plain init harness selects timings only for init and restores the caller e
     const environment = initial === undefined ? {} : {ACTQL_NATIVE_TIMINGS: initial};
     const report = await observeTimingEnabledPlainInitialization({root: '/synthetic-root', environment,
       cli: async (args, cwd) => {
-        assert.deepEqual(args, ['init', 'project']); assert.equal(cwd, '/synthetic-root');
+        assert.deepEqual(args, ['init', '--template', 'source-free', 'project']); assert.equal(cwd, '/synthetic-root');
         assert.equal(environment.ACTQL_NATIVE_TIMINGS, '1'); return timingReply;
       }});
     assert.deepEqual(environment, initial === undefined ? {} : {ACTQL_NATIVE_TIMINGS: initial});

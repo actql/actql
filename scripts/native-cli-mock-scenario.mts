@@ -362,6 +362,43 @@ function nativeMockScenarioCommands<Command extends CommandRecord>({project, run
   return {commands, invoke};
 }
 
+export async function observeDefaultNativeMockProject<Command extends CommandRecord>(
+  root: string, run: ScenarioOptions<Command>['run'],
+) {
+  const project = join(root, 'default-mock');
+  const initialized = await run(['init', project], root);
+  assert.equal(initialized.code, 0, initialized.stderr);
+  assert.equal(initialized.signal, null);
+  const config = JSON.parse(await readFile(join(project, 'actql.config.json'), 'utf8'));
+  assert.equal(config.profile, 'mock');
+  assert.deepEqual(config.profiles.dev, {});
+  assert.deepEqual(config.profiles.prod, {});
+  const result = await run(['sql', 'SELECT 1 AS id', '--format', 'jsonl'], project);
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(result.signal, null);
+  assert.deepEqual(JSON.parse(result.stdout), {id: 1});
+  const prefix = 'ACTQL_PROFILE ';
+  const profiles = (stderr: string) => stderr.split('\n').filter(line => line.startsWith(prefix))
+    .map(line => JSON.parse(line.slice(prefix.length)));
+  assert.deepEqual(profiles(result.stderr), [{profile: 'mock', mode: 'MOCK'}]);
+
+  const named = join(root, 'named-mock-connections');
+  const scaffold = await run(['init', '--template', 'deal-review-mock', named], root);
+  assert.equal(scaffold.code, 0, scaffold.stderr);
+  assert.equal(scaffold.signal, null);
+  const seed = join(named, 'mock', 'data.json'), before = await readFile(seed);
+  const check = await run(['check', 'deal-review.aql'], named);
+  assert.equal(check.code, 0, check.stderr);
+  assert.equal(check.signal, null);
+  assert.deepEqual(profiles(check.stderr), [
+    {profile: 'mock', mode: 'MOCK'},
+    {profile: 'mock', mode: 'MOCK', connection: 'salesforce', connector: 'salesforce'},
+    {profile: 'mock', mode: 'MOCK', connection: 'drive', connector: 'drive'},
+  ]);
+  assert.deepEqual(await readFile(seed), before, 'Checking a named profile must not write records');
+  return {configuration: config, stdout: result.stdout, connections: profiles(check.stderr)};
+}
+
 export async function runNativeCliMockScenario<Command extends CommandRecord>(
   {root, template, run, launcherTimings = 'optional', observeWaiting}: ScenarioOptions<Command>,
 ) {
