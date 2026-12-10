@@ -2139,6 +2139,12 @@ pub fn client_program_logical_observation_record_state(@client_local_host.Client
 
 pub fn client_program_lower_request_published_query(@client_local_host.ClientRequestPreparation[ClientLocalPreparationInputOriginal], ClientLocalPreparationInputOriginal, @client_source_publication.PreparedPublishedQueryEnvironment, @program_check.CheckEnvironment, String?, Bool) -> ClientNodeReply[(@source_frontend.Lowered, @program_check.PreparedSourceCatalog, @program_source_builder.Source), @client_local_host.ClientRequestQueryLoweringIssue]
 
+pub fn client_program_mock_seed_revision_bytes() -> Int32
+
+pub fn client_program_mock_seed_revision_for_snapshot(Bytes, Bytes?, Int32) -> Result[Bytes?, String]
+
+pub fn client_program_mock_seed_revision_status(Bytes) -> Result[String, String]
+
 pub fn client_program_model_provider_defaults_read_construction_capacity(String, String, String, String, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn client_program_model_provider_defaults_resolution_capacities(@run_publication_host.ClientModelProviderDefaults, Int64?) -> Array[@execution_relation.ExecutionCapacity?]
@@ -2522,6 +2528,8 @@ pub fn client_program_prepared_request_query_lowering(@client_local_host.ClientR
 pub fn client_program_project_effect_review(@run_publication.EffectPreviewIdentity, String, String, Array[String], String, Int32, Int32, Int32, Int32?, Int32?, Int32?) -> Result[@run_publication.RunEvidenceValue, @run_publication.EffectReviewProjectionIssue]
 
 pub fn client_program_project_effect_review__js(@run_publication.EffectPreviewIdentity, String, String, FixedArray[String], String, Int32, Int32, Int32, Int32?, Int32?, Int32?) -> Result[@run_publication.RunEvidenceValue, @run_publication.EffectReviewProjectionIssue]
+
+pub fn client_program_project_mock_seed_rows(Bytes, String, String, Int32, Int32, Int32, Int32) -> Result[@client_row_source_host.RowSourceProjectedJsonPage, String]
 
 pub fn client_program_project_model_task_selection_construction_capacity(@run_publication_host.ClientProjectModelRegistry) -> @execution_relation.ExecutionCapacity?
 
