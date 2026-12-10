@@ -158,6 +158,7 @@ pub fn call_settlement_journal_capacity_successor(
   store_reservations : Int64,
   maximum_scope_bytes : Int64,
   maximum_reservations : Int64,
+  preceding_slot~ : ((Int32) -> Result[Bool, @model.ModelCallEntryJournalIssue])? = None,
 ) -> Result[
   @model.ModelCallEntryJournalCapacity,
   @model.ModelCallEntryJournalIssue,
@@ -170,6 +171,7 @@ pub fn call_settlement_journal_capacity_successor(
     store_reservations,
     maximum_scope_bytes,
     maximum_reservations,
+    preceding_slot~,
   )
 }
 

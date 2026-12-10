@@ -1695,6 +1695,21 @@ async function observeInstalledSourceFree(input: string, observationPath: string
     }));
     await phase('run-and-query-files', () => observeNativeRunAndQueryFileOutputs({root, cli}));
     const defaultNumeric = await phase('default-numeric', () => observeNativeDefaultNumericQueries({project, cli: sourceFreeCli}));
+    await phase('Native byte refusal finishes cleanup before returning the original error', async () => {
+      const file = 'capacity-cleanup.json';
+      // At 990 rows this fits the standard relation row policy. The expanded
+      // text exhausts the run's original byte allowance before the final TAKE.
+      await writeFile(join(project, file), JSON.stringify(relationCountCapacityProgram(8192, undefined, 90)));
+      const refused = await cli(['run', file, '--format', 'json', '--json'], project, 1);
+      assert.equal(refused.stdout, '');
+      const {code, message} = JSON.parse(refused.stderr) as {code: string; message: string};
+      assert.equal(code, 'ACTQL_E_EXECUTION_LIMIT');
+      assert.match(message, /execution_bytes limit \(requested [0-9]+ additional bytes, [0-9]+ bytes available, limit 536870912 bytes\)/u);
+      assert.match(message, /originalSubmissionRequestId=sha256:[a-f0-9]{64}/u);
+      assert.match(message, /originalOperationAttemptId=cli-[a-f0-9]{64}/u);
+      assert.match(message, /reconcile with lookup-request; do not resend this operation/u);
+      await unlink(join(project, file));
+    });
     const defaultUnionMetadata = await phase('union-metadata', () => observeNativeDefaultUnionMetadata({root, cli: sourceFreeCli}));
     const defaultUnionRows = await phase('union-rows', () => observeNativeUnionRows({root, cli: sourceFreeCli}));
     const fileSourceNumeric = await phase('file-numeric', () => observeNativeFileSourceNumeric({root, cli}));

@@ -170,8 +170,9 @@ class LinuxProcessSQLiteTests(unittest.TestCase):
         def git(command, **kwargs):
             self.assertEqual(command[0], 'git')
             return source if command[1] == 'rev-parse' else ''
-        def stage(original, directory, *, process_target):
+        def stage(original, directory, *, process_target, command_heap=False):
             self.assertEqual(original, archive)
+            self.assertFalse(command_heap)
             directory.mkdir()
             (directory / 'component.c').write_bytes(b'controlled original source')
             (directory / 'NOTICE').write_bytes(b'controlled original notice')

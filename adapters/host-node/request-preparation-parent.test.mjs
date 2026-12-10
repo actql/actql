@@ -2405,7 +2405,10 @@ test('cold Model recovery retains returned Scope through current reentry failure
 
 
 test('cold Model recovery opens captured Local host and observes cleanup on the same original ledger', async () => {
-  const f = await recoveryReadFixture(), ledger = {}, capture = {}, provider = {}, dag = {}, setup = {}, admission = {};
+  const denied = new Error('original recovery is no longer current');
+  let recoveryCurrent = true;
+  const f = await recoveryReadFixture({assertRecoveryCurrent() {if (!recoveryCurrent) throw denied;}});
+  const ledger = {}, capture = {}, provider = {}, dag = {}, setup = {}, admission = {};
   const contracts = Object.freeze({values: 'values', expression: 'fragment', ordered: 'ordered'});
   f.originals.installation = {sequenceContractOriginal: {moon: f.moon, admission, contracts}};
   f.moon.clientProgramAcquisitionCount = actual => {assert.equal(actual, f.prepared); return 1;};
@@ -2429,8 +2432,15 @@ test('cold Model recovery opens captured Local host and observes cleanup on the 
   assert.equal(coordinates,1);assert.equal(original.sourceLedger(),ledger);
   assert.equal(original.openCapturedHost([{capture: {source: () => capture}}],[provider]),setup);
   assert.throws(() => original.openCapturedHost([{capture: {source: () => capture}}],[provider]),{code:'ForeignInstalledModelRecoveryScope'});
-  assert.equal(await original.retire(),true);assert.equal(original.setupUsageIsolated(dag),true);
-  f.view.finishSourceProducer(f.recovery.receipt,'returned');await f.view.close();
+  assert.equal(await original.retire(), true);
+  assert.throws(() => original.assertRuntimeCurrent(), {code: 'ForeignInstalledModelRecoveryScope'});
+  assert.equal(original.setupUsageIsolated(dag), true);
+  recoveryCurrent = false;
+  assert.throws(() => original.setupUsageIsolated(dag), error => error === denied);
+  recoveryCurrent = true;
+  f.view.finishSourceProducer(f.recovery.receipt, 'returned');
+  assert.throws(() => original.setupUsageIsolated(dag), {code: 'ForeignInstalledSourceProducer'});
+  await f.view.close();
 });
 
 

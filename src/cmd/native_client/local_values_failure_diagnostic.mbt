@@ -1,11 +1,18 @@
 ///|
-/// Preserve the original failure family. Only this already typed row executor
-/// refusal selects a closed public resource diagnostic, never message parsing.
+/// Preserve the original failure family. Only typed row and byte executor
+/// refusals select the public execution-limit diagnostic.
 fn local_values_command_diagnostic(
   issue : @local_host.NativeClientValuesWorkIssue,
 ) -> Unit {
-  if issue is Execution(Driver(Configuration(Execution(Rows(_, RowLimit))))) {
-    command_preparation_diagnostic.val = RuntimeRowExecutionLimit
+  match issue {
+    Execution(Driver(Configuration(Execution(Rows(_, RowLimit))))) =>
+      command_preparation_diagnostic.val = RuntimeRowExecutionLimit
+    Execution(Driver(original)) =>
+      if @local_driver.local_managed_failure_budget(original)
+        is Some((_, true, _, _, _)) {
+        command_preparation_diagnostic.val = RuntimeExecutionByteLimit
+      }
+    _ => ()
   }
 }
 

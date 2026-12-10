@@ -84,11 +84,17 @@ pub fn SqliteRecordLoan::keys_after(
   namespace_name : String,
   after : String,
   limit : Int32,
+  max_key_bytes? : Int32,
 ) -> FixedArray[String] {
   self.require_current()
+  let projection = match max_key_bytes {
+    Some(bytes) =>
+      "CASE WHEN length(CAST(record_key AS BLOB)) <= \{bytes} THEN record_key ELSE '' END AS record_key"
+    None => "record_key"
+  }
   let scan = sqlite_prepare_record(
     self.database,
-    "SELECT record_key FROM actql_records WHERE namespace = ? AND record_key > ? ORDER BY record_key LIMIT ?",
+    "SELECT \{projection} FROM actql_records WHERE namespace = ? AND record_key > ? ORDER BY actql_records.record_key LIMIT ?",
   )
   sqlite_linked_page_rows(scan, namespace_name, after, limit).map(row => {
     sqlite_text_value(sqlite_header_key(row))

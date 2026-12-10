@@ -216,6 +216,7 @@ test "restored Model attachment aliases survive stop and pending cleanup then re
     bundle: None,
     attachment_admission: Some(admission),
     outcome: "failed:timeout",
+    settlement: ObserveSettlement,
   }
   assert_true(
     model_execution_issued_attachment_admission(active, 0)

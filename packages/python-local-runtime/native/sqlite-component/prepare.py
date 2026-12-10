@@ -87,7 +87,7 @@ def read_upstream(archive: Path, upstream: dict) -> dict[str, bytes]:
 
 
 def prepare(archive: Path, destination: Path, *, source: Path = HERE,
-            process_target: str | None = None) -> dict:
+            process_target: str | None = None, command_heap: bool = False) -> dict:
     # The recipe is a trusted repository input, not installer-supplied DATA or an
     # authority document. The stage does not acquire any allocation/Host grant.
     recipe_raw = (source / 'source.json').read_bytes()
@@ -102,14 +102,18 @@ def prepare(archive: Path, destination: Path, *, source: Path = HERE,
     if destination.resolve().is_relative_to(source.resolve()):
         raise ValueError('SQLite stage cannot overwrite its source')
     upstream = recipe['upstream']
-    names = recipe['provider_inputs']
-    if (type(names) is not list or not names or len(set(names)) != len(names)
+    common, scoped = recipe['provider_inputs'], recipe['scoped_provider_inputs']
+    if type(common) is not list or not common or type(scoped) is not list or not scoped:
+        raise ValueError('Invalid SQLite repository input selection')
+    names = common + scoped
+    if (len(set(names)) != len(names)
             or any(type(name) is not str or Path(name).is_absolute() or '..' in Path(name).parts
                    for name in names)
             or sorted(recipe['local']) != ['NOTICE', 'api.h', 'component.c', 'component.h']):
         raise ValueError('Invalid SQLite repository input selection')
     # Record the actual repository inputs of this stage. They are not pinned.
-    provider_inputs = {name: _identity(_read(ROOT / name)) for name in names}
+    provider_inputs = {name: _identity(_read(ROOT / name))
+                       for name in (common if command_heap else names)}
     outputs = read_upstream(archive, upstream)
     # Fixed literal output names. No path from a zip entry is extracted.
     for name in ('component.c', 'component.h', 'api.h', 'NOTICE'):
