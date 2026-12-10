@@ -644,10 +644,7 @@ fn LocalCommandPreparationOriginal::close_business_children(
     }
   }
   if business.store is Some(store) {
-    match
-      store.close(
-        quote_run_journal=Some(@local_host.journal_run_decode_working),
-      ) {
+    match store.close() {
       Err(issue) => return Err(CommandBusinessStore(issue))
       Ok(_) => business.store = None
     }
