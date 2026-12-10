@@ -82,9 +82,17 @@ test('copies mixed Sites and modified generation text cannot acquire original pu
 test('restoring exact saved generation evidence never registers another live Describe result', async t => {
   const f = await fixture(t), x = await f.describe();
   const before = f.seen.length;
-  const restored = restoreSalesforceGeneration({site: f.site,
-    generation: JSON.parse(x.body), connectorId: 'crm-main', resources: ['Test_Record__c']});
+  const original = {site: f.site, generation: JSON.parse(x.body) as typeof x.generation,
+    connectorId: 'crm-main', resources: ['Test_Record__c']};
+  const restored = restoreSalesforceGeneration(original);
   assert.equal(restored.declared.catalog_cid, x.declared.catalog_cid);
+  assert.equal(restored.declared.catalog, x.declared.catalog);
+  assert.deepEqual(restored.resourceStates, x.generation!.resource_states);
+  assert.throws(() => restoreSalesforceGeneration({...original, resources: ['Other__c']}),
+    {code: 'SalesforcePublicationTargetMismatch'});
+  assert.throws(() => restoreSalesforceGeneration({
+    ...original, generation: {...original.generation!, catalog_cid: cid('0')},
+  }), {code: 'ForeignSalesforceDeclaration'});
   await assert.rejects(observe(f.site, restored.declared, x.body), {code: 'SalesforcePublicationOriginalUnavailable'});
   assert.throws(() => originals(f.site, restored.declared, x.body, () => {}),
     {code: 'SalesforcePublicationOriginalUnavailable'});

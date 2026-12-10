@@ -609,6 +609,8 @@ pub fn row_update_mapping_construction_capacity(RowDeclaration, String, String, 
 
 pub fn row_write_spec_from_writes(String, String) -> Result[RowWriteSpec, RowMappingIssue]
 
+pub fn select_mock_seed_revision(Bytes, MockSeedRevision?) -> MockSeedSelection
+
 pub fn single_relation_declaration_construction_inventory(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, RowDeclarationLimits) -> @execution_relation.PreparationRepresentationUnits?
 
 pub fn start_accounted_keyed_row_acquisition(RowKeyedAcquisition, String, (RowAttempt) -> Bool, @physical_resources.Ledger, Int64, Int64, (RowAttempt) -> Bool) -> Result[RowRun, RowHostIssue]
@@ -721,6 +723,19 @@ pub struct LocalFileStoreTargetIdentity {
   resource_identity_cid : String
   mapping_cid : String
   command_cid : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MockSeedRevision {
+  digest : String
+  has_writes : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MockSeedSelection {
+  UseCurrent
+  Import(MockSeedRevision)
+  ResetRequired
 }
 
 pub struct PreparedLocalFileSourceDeclaration {

@@ -22,8 +22,9 @@ type PublishedFacts = SiteFacts & Readonly<{generationText: string; generationCi
 type Targets = Readonly<{connectorId: string; resources: readonly string[]; signal?: AbortSignal}>;
 type Observe = Targets & Readonly<{site: Site; retainPublicationOriginals?: boolean}>;
 type Publish = Targets & Readonly<{site: Site; path: string}>;
-type Restore = Pick<Targets, 'connectorId' | 'resources'> & Readonly<{site: Site;
-  generation: PublicationGeneration | null; construction?: SalesforceDeclarationConstruction}>;
+type PublishedTargets = Pick<Targets, 'connectorId' | 'resources'> &
+  Readonly<{generation: PublicationGeneration | null}>;
+type Restore = PublishedTargets & Readonly<{site: Site; construction?: SalesforceDeclarationConstruction}>;
 type PublicationGeneration = Readonly<{
   version: typeof SALESFORCE_PUBLICATION_VERSION; binding: ObservationBinding; catalog_cid: string;
   complete: false; connector_id: string; evidence: NamedEvidence; observation_cid: string;
@@ -203,15 +204,10 @@ export async function publishSalesforceGeneration({site, path, connectorId,
   return Object.freeze({generationCid: bytesCid(body), declared});
 }
 
-// Restore one published generation (its parsed exact text) into `site`
-// without provider I/O. The generation must name the Host profile's
-// connector and target Resources and must be bound to the Site as installed
-// now.
-export function restoreSalesforceGeneration({site, generation, connectorId,
-  resources, construction}: Restore) {
-  if (typeof site?.restoreDeclaration !== 'function') {
-    fail('InvalidSalesforcePublication');
-  }
+// Select the evidence and identity assertions from a saved publication. The
+// returned fields are inputs to declaration construction; they grant no Read
+// authority and carry no assertion that a Site is current.
+function projectSalesforcePublication({generation, connectorId, resources}: PublishedTargets) {
   const targets = targetSet(connectorId, resources);
   if (generation === null || typeof generation !== 'object' ||
       Array.isArray(generation) ||
@@ -229,13 +225,23 @@ export function restoreSalesforceGeneration({site, generation, connectorId,
         canonicalJson(targets)) {
     fail('SalesforcePublicationTargetMismatch');
   }
-  const restored = site.restoreDeclaration({connectorId,
-    resources: targets, evidence: generation.evidence,
-    observationCid: generation.observation_cid,
-    catalogCid: generation.catalog_cid, construction});
+  return {connectorId, resources: targets, evidence: generation.evidence,
+    observationCid: generation.observation_cid, catalogCid: generation.catalog_cid,
+    resourceStates: generation.resource_states};
+}
+
+// Restore one published generation without provider I/O. The Site still
+// checks its current binding, recovers the exact evidence and rebuilds the
+// asserted Catalog. Each subsequent Read has its own authorization.
+export function restoreSalesforceGeneration({site, construction, ...selection}: Restore) {
+  if (typeof site?.restoreDeclaration !== 'function') {
+    fail('InvalidSalesforcePublication');
+  }
+  const {resourceStates, ...target} = projectSalesforcePublication(selection);
+  const declared = site.restoreDeclaration({...target, construction});
   return Object.freeze({
-    resourceStates: Object.freeze(generation.resource_states.map(
-      state => Object.freeze({...state}))), declared: restored});
+    resourceStates: Object.freeze(resourceStates.map(state => Object.freeze({...state}))),
+    declared});
 }
 
 // Restore the published generation at `path` into `site` without provider
