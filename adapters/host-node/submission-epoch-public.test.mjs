@@ -11,6 +11,9 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
+import {realpathSync} from 'node:fs';
+import {observeHostSqlite} from './fixtures/host-sqlite-observation.mjs';
+import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {connect as connectRemote, getSubmissionInput, getSubmissionOutcome,
   getSubmissionAttempt, explainSubmission, formatSubmission} from '../../packages/sdk/index.mjs';
 import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from './embedded-local.mjs';
@@ -22,20 +25,34 @@ import * as moon from '../../_build/js/release/build/connectors_builtin_node/con
 // its public_primary Result `main` (source_frontend/lower.mbt), while the
 // internal stage keeps `rows`; no structured `answer` export is authored here.
 const invocationHint = 'Keep the original submission reference and use a currently authorized lookup. This invocation outcome does not establish another invocation\'s acceptance, grant permission to resubmit, or authorize changed input or a new restart decision.';
-const storedAdmissionCounts = root => {
-  const database = new DatabaseSync(join(root, 'host/requests/client-requests.sqlite3'),
-    {readOnly: true});
-  try {
-    return {...database.prepare(`SELECT
+function observeAdmissionCounts(t, directory) {
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const combined = join(directory, stateDirectory, journalDatabaseFile);
+  const separate = join(directory, 'requests', 'client-requests.sqlite3');
+  const read = observeHostSqlite(t, path => path === combined || path === separate);
+  return () => read((prepare, path) => {
+    if (path === combined) {
+      assert.equal(prepare('PRAGMA application_id').get().application_id, localSqliteCombinedFormat.applicationId);
+      const {intents, issued, requests} = prepare(`SELECT
+        (SELECT COUNT(*) FROM actql_records WHERE namespace = 'client_submitted_intents') AS intents,
+        (SELECT CAST(body AS TEXT) FROM actql_records
+          WHERE namespace = 'client_submitted_intent_custody' AND record_key = 'issued') AS issued,
+        (SELECT COUNT(*) FROM actql_records WHERE namespace = 'client_runs') AS requests`).get();
+      assert.match(issued, /^(0|[1-9][0-9]*)$/u);
+      assert(Number.isSafeInteger(Number(issued)));
+      return {intents, issued: Number(issued), requests};
+    }
+    return {...prepare(`SELECT
       (SELECT COUNT(*) FROM client_submitted_intents) AS intents,
       (SELECT issued_count FROM client_submitted_intent_custody WHERE singleton = 1) AS issued,
       (SELECT COUNT(*) FROM client_requests) AS requests`).get()};
-  } finally {database.close();}
-};
+  });
+}
 
-async function installedFixture(t, entrance, {loseSubmissionReply = false, outcome = 'allow', epochClock} = {}) {
+async function installedFixture(t, entrance, {loseSubmissionReply = false, outcome = 'allow', epochClock, observeAdmission = false} = {}) {
   const root = await mkdtemp(join(tmpdir(), 'actql-d-submission-public-'));
   const directory = join(root, 'host');
+  const storedAdmissionCounts = observeAdmission ? observeAdmissionCounts(t, join(realpathSync(root), 'host')) : undefined;
   const principalId = userInfo().username;
   const keys = generateKeyPairSync('ed25519');
   let computes = 0, client, host, server, port = 0, loseReply = loseSubmissionReply;
@@ -97,14 +114,14 @@ async function installedFixture(t, entrance, {loseSubmissionReply = false, outco
   return {get client() {return client;}, get computes() {return computes;},
     get root() {return root;}, get certificates() {return certificates;},
     get endpoint() {return server && `https://127.0.0.1:${server.address().port}/`;},
-    loseNextReply() {loseReply = true;}, close, open};
+    loseNextReply() {loseReply = true;}, close, open, storedAdmissionCounts};
 }
 
 for (const entrance of ['local', 'https']) {
   test(`${entrance}: preparation authorization denial retains the accepted original submission`, async t => {
-    const f = await installedFixture(t, entrance, {outcome: 'deny'});
+    const f = await installedFixture(t, entrance, {outcome: 'deny', observeAdmission: true});
     const submissionRef = f.client.newSubmission({nonce: 'denied-invocation'});
-    const before = storedAdmissionCounts(f.root);
+    const before = f.storedAdmissionCounts();
     assert.deepEqual(before, {intents: 0, issued: 0, requests: 0});
     await assert.rejects(f.client.startSource('SELECT 1 AS n', {format: 'sql', submissionRef,
       attemptId: 'authorization-invocation'}), error => {
@@ -118,19 +135,19 @@ for (const entrance of ['local', 'https']) {
       assert.deepEqual(JSON.parse(formatSubmission(error, {format: 'json'})).explanation, explainSubmission(error));
       return true;
     });
-    assert.deepEqual(storedAdmissionCounts(f.root), {intents: 1, issued: 1, requests: 0});
+    assert.deepEqual(f.storedAdmissionCounts(), {intents: 1, issued: 1, requests: 0});
     assert.equal(f.computes, 0);
   });
 
   test(`${entrance}: typed Submission Conflict and AlreadySatisfied preserve the installed original Run`, async t => {
-    const f = await installedFixture(t, entrance);
+    const f = await installedFixture(t, entrance, {observeAdmission: true});
     const submissionRef = f.client.newSubmission({nonce: 'typed-original'});
     const original = await f.client.startSource('SELECT 1 AS n', {format: 'sql', submissionRef,
       attemptId: 'typed-first-invocation'});
     assert.equal(getSubmissionAttempt(original).kind, 'recorded');
     assert.equal((await original.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
     assert.deepEqual(await original.result('main').all(), [{n: 1}]);
-    const before = storedAdmissionCounts(f.root);
+    const before = f.storedAdmissionCounts();
     await assert.rejects(f.client.startSource('SELECT 2 AS n', {format: 'sql', submissionRef,
       attemptId: 'typed-changed-invocation'}), error => {
       assert.equal(error.code, 'SubmissionConflict');
@@ -148,7 +165,7 @@ for (const entrance of ['local', 'https']) {
       assert.equal(Object.hasOwn(explainSubmission(error), 'guarantee'), false);
       assert.equal(explainSubmission({...error}), undefined);
       assert.deepEqual(JSON.parse(formatSubmission(error, {format: 'json'})).explanation, expected);
-      assert.deepEqual(storedAdmissionCounts(f.root), before);
+      assert.deepEqual(f.storedAdmissionCounts(), before);
       return true;
     });
     assert.equal(f.computes, 1);
@@ -167,14 +184,14 @@ for (const entrance of ['local', 'https']) {
 
   test(`${entrance}: typed fresh-epoch refusal is distinct from the durable original acceptance`, async t => {
     let now = 1_800_000_000_000;
-    const f = await installedFixture(t, entrance, {epochClock: () => now});
+    const f = await installedFixture(t, entrance, {epochClock: () => now, observeAdmission: true});
     const submissionRef = f.client.newSubmission({nonce: 'accepted-before-expiry'});
     const original = await f.client.startSource('SELECT 1 AS n', {format: 'sql', submissionRef,
       attemptId: 'accepted-invocation'});
     assert.equal((await original.wait({signal: AbortSignal.timeout(15000)})).status, 'succeeded');
     now += 1000;
     const fresh = f.client.newSubmission({nonce: 'fresh-after-expiry'});
-    const before = storedAdmissionCounts(f.root);
+    const before = f.storedAdmissionCounts();
     await assert.rejects(f.client.startSource('SELECT 1 AS n', {format: 'sql', submissionRef: fresh,
       attemptId: 'expired-invocation'}), error => {
       assert.equal(error.code, 'SubmissionRefused');
@@ -193,7 +210,7 @@ for (const entrance of ['local', 'https']) {
       assert.deepEqual(explainSubmission(error), expected, '[check-mutation:submit-attempt-refused]');
       assert.equal(explainSubmission({...error}), undefined);
       assert.deepEqual(JSON.parse(formatSubmission(error, {format: 'json'})).explanation, expected);
-      assert.deepEqual(storedAdmissionCounts(f.root), before);
+      assert.deepEqual(f.storedAdmissionCounts(), before);
       return true;
     });
     assert.equal(f.computes, 1);

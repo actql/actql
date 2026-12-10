@@ -2117,7 +2117,9 @@ jobs:
       # Recovery imports source runtime bridges previously warmed by packing.
       # Rebuild them in this runner rather than sharing another job's _build.
       - name: Build private runtime prerequisites for recovery
-        run: node scripts/build-runtime-packages.mjs local-node
+        run: |
+          node scripts/build-runtime-packages.mjs local-node
+          node --input-type=module -e "import {buildNodeDirectoryNative} from './scripts/build-node-directory-native.mjs'; buildNodeDirectoryNative()"
       - name: Test Salesforce Site Catalog and bounded query acquisition
         run: npm run check:salesforce-site
       - name: Count actual Effect Compute calls across recovery

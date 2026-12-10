@@ -830,11 +830,12 @@ test('ordinary configured Account adoption reopens its combined Journal and reje
   }
 });
 
-async function configuredLocal(t: TestContext) {
+async function configuredLocal(t: TestContext, accountInHostRoot = false) {
   const root = await mkdtemp(join(tmpdir(), 'actql-configured-local-'));
   t.after(() => rm(root, {recursive: true, force: true}));
-  const accountConfig = join(root, 'account.json');
   const directory = join(root, 'state');
+  if (accountInHostRoot) await mkdir(directory, {mode: 0o700});
+  const accountConfig = join(accountInHostRoot ? directory : root, 'account.json');
   const siteKey = 'configured-local-site';
   const subject = {principal: {any_of: [userInfo().username]}, connection: {any_of: [siteKey]}, exclusions: []};
   const writeAccount = (read: 'allow' | 'deny', execute: 'allow' | 'deny' = 'allow', run: 'allow' | 'deny' = 'allow') =>
@@ -1147,6 +1148,26 @@ test('ordinary configured Local opens and reopens an Account larger than the unf
   try {
     assert.deepEqual(await (await reopened.attach(ref)).result('answer').all(), [{id: 19}]);
   } finally {await reopened.close();}
+});
+
+test('ordinary configured Local uses only the selected Account file inside the Host root', async t => {
+  const {accountConfig, directory, open} = await configuredLocal(t, true);
+  const added = join(directory, 'unselected.json');
+  await writeFile(added, '{}');
+  await assert.rejects(open(), error => {
+    const cause = error as {code?: string; primaryFailure?: {code?: string}};
+    return cause.code === 'LocalAccountJournalOriginalUnavailable' ||
+      cause.primaryFailure?.code === 'LocalAccountJournalOriginalUnavailable';
+  });
+  await rm(added);
+  const original = await readFile(accountConfig);
+  const client = await open();
+  try {
+    const run = await client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+    assert.equal((await run.wait()).status, 'succeeded');
+    assert.deepEqual(await run.result('answer').all(), [{id: 19}]);
+  } finally {await client.close();}
+  assert.deepEqual(await readFile(accountConfig), original);
 });
 
 test('ordinary configured Local resumes initial setup after the empty State directory was created', async t => {

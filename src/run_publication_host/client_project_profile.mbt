@@ -29,6 +29,34 @@ pub fn select_client_project_profile(
   requested : String?,
   max_work : Int32,
 ) -> Result[ClientProjectProfileSelection, ClientProjectProfileIssue] {
+  let selected = match
+    resolve_client_project_profile_name(configuration, requested, max_work) {
+    Ok(selected) => selected
+    Err(issue) => return Err(issue)
+  }
+  // Callers retaining a project without selecting its named locators may
+  // borrow only the default, whose locators are already admitted above.
+  if configuration is Some(project) &&
+    project.profiles is Some(_) &&
+    (selected is None || project.selected_profile() != selected) {
+    return Err(InvalidProfile)
+  }
+  let result : ClientProjectProfileSelection = {
+    original: None,
+    configuration,
+    requested,
+    selected,
+  }
+  result.original = Some(result)
+  Ok(result)
+}
+
+///|
+fn resolve_client_project_profile_name(
+  configuration : ClientProjectConfiguration?,
+  requested : String?,
+  max_work : Int32,
+) -> Result[String?, ClientProjectProfileIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
   }
@@ -40,22 +68,16 @@ pub fn select_client_project_profile(
       return Err(InvalidProfile)
     }
   }
-  let selected = match requested {
-    Some(_) => requested
-    None =>
-      match configuration {
-        Some(value) => value.selected_profile()
-        None => None
-      }
-  }
-  let result : ClientProjectProfileSelection = {
-    original: None,
-    configuration,
-    requested,
-    selected,
-  }
-  result.original = Some(result)
-  Ok(result)
+  Ok(
+    match requested {
+      Some(_) => requested
+      None =>
+        match configuration {
+          Some(value) => value.selected_profile()
+          None => None
+        }
+    },
+  )
 }
 
 ///|

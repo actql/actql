@@ -748,12 +748,13 @@ test('A3: an approved read binds the exact physical name, not its NFC form',
 // decides and holds the read, which then resumes to the Results.
 test('A3: a read decided past its resume lease is held by the next claim',
   async t => {
+    const leaseMs = 5_000;
     let slowReads = 1;
     const host = await acquiringHost(t, {runOutcome: 'delegate', extra: {
-      leaseMs: 1000,
+      leaseMs,
       decide: async view => {
         if (view.boundary === 'acquisition' && slowReads-- > 0) {
-          await new Promise(resolve => setTimeout(resolve, 2500));
+          await new Promise(resolve => setTimeout(resolve, leaseMs + 1_500));
         }
         return {decision: 'defer', subject: view.subject,
           authority: 'host-policy'};

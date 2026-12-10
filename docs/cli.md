@@ -130,13 +130,16 @@ Run reference. Do not sign a replacement or resubmit the Program.
 ### Initialize a Local project
 
 ```text
-actql init [--template churn-risk-mock] [<directory>]
+actql init [--template source-free|churn-risk-mock|deal-review-mock] [<directory>]
 ```
 
-`init` creates a project: `actql.config.json`, the connectors and model task
-files, a `.actql` Store with its local signing key, and — with a template —
-a complete Program with mock fixtures that runs without credentials. The
-[Quickstart](getting-started/quickstart.md) starts from
+`init` creates a Local project with a `.actql` Store and its local signing
+key. By default the project selects `mock`, supplies empty Mock declarations
+and seed data, and leaves `dev` and `prod` as empty profile entries.
+`--template source-free` prepares an ordinary Local project with empty connector
+and model registries. An explicit `--host-config` uses that template by
+default. The example templates include a complete Program and fixtures that
+run without credentials. The [Quickstart](getting-started/quickstart.md) starts from
 `actql init --template churn-risk-mock`.
 
 Fresh Native Local projects select the existing finite retained-record count
