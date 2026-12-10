@@ -168,10 +168,31 @@ pub fn validate_publication_payload_allocation_write(PublicationPayloadAllocatio
 
 pub fn validate_publication_payload_sealed_generation(PublicationPayloadRecord, PublicationPayloadGeneration, String) -> Result[Unit, PublicationPayloadIssue]
 
+pub fn[W : PayloadWriter, Issue] write_payload_step(W, () -> Result[PayloadWriteFragment?, Issue], () -> Result[PayloadWriteFragment, Issue]) -> Result[PayloadWriteProgress, Issue] raise
+
 // Errors
 
 // Types and methods
 type DurablePublicationPayloadRecord
+
+#derive(Eq)
+pub struct PayloadByteCount(Int64)
+pub fn PayloadByteCount::admit(Int64) -> Self?
+pub fn PayloadByteCount::value(Self) -> Int64
+
+pub struct PayloadDigest(String)
+pub fn PayloadDigest::admit(String) -> Self?
+pub fn PayloadDigest::wire(Self) -> String
+
+pub(all) enum PayloadWriteFragment {
+  EncodedPayloadBytes(Bytes)
+  PayloadText(String)
+}
+
+pub(all) enum PayloadWriteProgress {
+  PayloadWriteMore
+  PayloadWriteComplete
+}
 
 type PublicationPayloadAllocation
 
@@ -227,3 +248,6 @@ pub(all) enum PublicationPayloadTransitionAcknowledgement {
 // Type aliases
 
 // Traits
+pub(open) trait PayloadWriter {
+  fn append_payload(Self, PayloadWriteFragment) -> Unit raise
+}

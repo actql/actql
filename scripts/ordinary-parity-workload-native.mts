@@ -191,7 +191,7 @@ export async function observeNativeOrdinaryWorkload(workload: Workload, launcher
     return child;
   }
   const project = join(root, 'project');
-  await command('open', ['init', 'project'], root);
+  await command('open', ['init', '--template', 'source-free', 'project'], root);
   const queryFile = control ? 'query.sql' : 'query.aql';
   const stored = join(project, queryFile);
   assert.equal(sha(request.text), request.sqlSha256);

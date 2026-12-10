@@ -133,20 +133,40 @@ pub fn client_observe_node_unpublished_run_state(
   } else {
     None
   }
+  let results = claim
+    .map(value => value.step.captured_result_names(record.definition))
+    .unwrap_or([])
+  let cancelled_before_start = cancelled && !record.physical_start_claimed
+  let execution_unknown = record.physical_start_claimed &&
+    !live &&
+    outcome is None
+  if saved.support() is Some(@publication_host.SavedEffectOwnerRequired) {
+    return @publication.issue_pre_checkpoint_unpublished_run_state_wire(
+      run_id,
+      at,
+      results,
+      record.dispatch_reserved,
+      false,
+      65536,
+      8192,
+      64,
+      cancelled_before_start~,
+      observed_terminal_outcome=outcome,
+      execution_unknown~,
+    ).map_err(_ => 2)
+  }
   @publication.issue_effect_free_unpublished_run_state_wire(
     run_id,
     at,
-    claim
-    .map(value => value.step.captured_result_names(record.definition))
-    .unwrap_or([]),
+    results,
     record.dispatch_reserved,
     false,
     65536,
     8192,
     64,
-    cancelled_before_start=cancelled && !record.physical_start_claimed,
+    cancelled_before_start~,
     observed_terminal_outcome=outcome,
-    execution_unknown=record.physical_start_claimed && !live && outcome is None,
+    execution_unknown~,
     failure_message~,
   ).map_err(_ => 2)
 }

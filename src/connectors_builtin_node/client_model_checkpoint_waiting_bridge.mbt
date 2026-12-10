@@ -231,7 +231,7 @@ pub fn client_commit_node_model_waiting_checkpoint(
         )
         is Ok(Some(before)) &&
         prepare_waiting(read, before) is Some((projection, binding, plan)) &&
-        reserve_node_model_evidence(
+        reserve_node_checkpoint_evidence(
           rows,
           storage,
           (continuation_extent.to_int64() + review_extent.to_int64(), 2L),

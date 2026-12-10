@@ -7461,12 +7461,14 @@ pub(all) enum ClientProjectCatalogIssue {
 
 type ClientProjectConfiguration
 pub fn ClientProjectConfiguration::connectors_file(Self) -> String?
+pub fn ClientProjectConfiguration::has_named_profiles(Self) -> Bool
 pub fn ClientProjectConfiguration::lock_file(Self) -> String?
 pub fn ClientProjectConfiguration::mock_answer_at(Self, Int32) -> (String, String)?
 pub fn ClientProjectConfiguration::mock_answer_count(Self) -> Int32
 pub fn ClientProjectConfiguration::mock_catalog_file(Self) -> String?
 pub fn ClientProjectConfiguration::mock_data_file(Self) -> String?
 pub fn ClientProjectConfiguration::model_tasks_file(Self) -> String?
+pub fn ClientProjectConfiguration::resolve_named_profile(Self, String?, Int32) -> Result[(Self, String?), ClientProjectProfileIssue]
 pub fn ClientProjectConfiguration::selected_profile(Self) -> String?
 pub fn ClientProjectConfiguration::state_directory(Self) -> String
 

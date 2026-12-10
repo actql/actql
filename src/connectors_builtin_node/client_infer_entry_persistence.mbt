@@ -86,6 +86,7 @@ type NodeModelStaged[Plan] = (
   FixedArray[@publication_host.ClientJournalPhysicalMutation],
   NodeModelQuota,
   NodePublicationReservation,
+  NodeModelCapacity,
 )
 
 ///|
@@ -139,7 +140,10 @@ fn stage_node_model_capacity(
   rows : @node_journal.WriteRows,
   key : NodeModelQuota,
   select : NodeModelCapacityPlan,
-) -> Result[NodePublicationReservation, @model.ModelCallEntryJournalIssue] {
+) -> Result[
+  (NodePublicationReservation, NodeModelCapacity),
+  @model.ModelCallEntryJournalIssue,
+] {
   let { namespace_name, key: record_key, } = key
   let prior = observe_node_model_scope(delivery_read_loan(rows), key)
   guard read_node_journal_capacity(rows, namespace_name) is Some(usage) &&
@@ -194,7 +198,7 @@ fn stage_node_model_capacity(
     if usage.total != after.store_reservations {
       advance_node_delivery_total(rows, usage.total, after.store_reservations)
     }
-    { bytes, objects, }
+    ({ bytes, objects, }, after)
   })
 }
 
@@ -213,6 +217,7 @@ fn[Plan] bind_node_model_journal_write(
     FixedArray[@publication_host.ClientJournalPhysicalMutation],
   ) -> Bool,
   after_save~ : (@node_journal.ReadRows) -> Bool = _ => true,
+  finish_files~ : (ModelEvidenceWriteDisposition) -> Unit = _ => (),
 ) -> (
   () -> Result[Plan, @node_journal.HostError],
   () -> Result[Plan?, @node_journal.HostError],
@@ -224,7 +229,7 @@ fn[Plan] bind_node_model_journal_write(
   let mut unknown : @node_journal.HostError? = None
   fn observe(rows : @node_journal.ReadRows, original : NodeModelStaged[Plan]) {
     run.require_current()
-    let (selected, changes, quota, expected) = original
+    let (selected, changes, quota, expected, _) = original
     confirm(rows, selected, changes) &&
     observe_node_model_scope(rows, quota) is Some(actual) &&
     actual.bytes == expected.bytes &&
@@ -240,25 +245,30 @@ fn[Plan] bind_node_model_journal_write(
         run.require_current()
         guard prepare(rows, rows.record_reader())
           is Ok((selected, guards, changes, key, capacity)) &&
-          stage_node_model_capacity(rows, key, capacity) is Ok(reserved) else {
+          stage_node_model_capacity(rows, key, capacity)
+          is Ok((reserved, after)) else {
           @node_journal.abort_write(node_model_entry_unavailable())
           return
         }
         staging = true
         stage({ guards, mutations: changes, exact_replacement: None, })
-        staged = Some((selected, changes, key, reserved))
+        staged = Some((selected, changes, key, reserved, after))
       },
       () => rolled_back = true,
       failure => JournalFailed(failure),
     )
     match result {
       Committed(_) => {
+        finish_files(KeepCommittedEvidenceFiles)
         guard staged is Some(original) else {
           return Err(node_model_entry_unavailable())
         }
         match
           journal.read((rows, _) => observe(rows, original) && after_save(rows)) {
-          Ok(true) => Ok(original.0)
+          Ok(true) => {
+            original.4.acknowledge()
+            Ok(original.0)
+          }
           Ok(false) => Err(node_model_entry_unavailable())
           Err(cause) => Err(cause)
         }
@@ -268,11 +278,15 @@ fn[Plan] bind_node_model_journal_write(
         Err(cause)
       }
       DefinitelyNotCommitted(cause) => {
+        finish_files(DiscardUncommittedEvidenceFiles)
         retryable = staging && rolled_back
         Err(cause)
       }
-      Conflict(cause) | Unavailable(cause) | OutcomeUnknown(_, Some(cause)) =>
+      Conflict(cause) | Unavailable(cause) => {
+        finish_files(DiscardUncommittedEvidenceFiles)
         Err(cause)
+      }
+      OutcomeUnknown(_, Some(cause)) => Err(cause)
       OutcomeUnknown(_, None) => Err(node_model_entry_unavailable())
     }
   }
@@ -283,7 +297,9 @@ fn[Plan] bind_node_model_journal_write(
     // Keep the original physical uncertainty if the exact Read is refused.
     match journal.recover(attempt, rows => observe(rows, original)) {
       Ok(true) => {
+        finish_files(KeepCommittedEvidenceFiles)
         unknown = None
+        original.4.acknowledge()
         Ok(Some(original.0))
       }
       Ok(false) | Err(_) => Err(attempt)
@@ -608,6 +624,7 @@ pub fn client_bind_node_model_settlement_write(
   let (run_target, entry_target, _) = @model.model_call_entry_journal_write_rows(
     entry,
   )
+  let files = evidence.files.begin()
   let (save, recover, retry_after_rollback) = bind_node_model_journal_write(
     journal,
     run,
@@ -690,6 +707,7 @@ pub fn client_bind_node_model_settlement_write(
           rows,
           selected,
           evidence,
+          files,
           run.max_reservations,
           held,
         ) {
@@ -733,12 +751,17 @@ pub fn client_bind_node_model_settlement_write(
         return false
       }
       for index in 1..<changes.length() {
-        if !node_model_settlement_evidence_matches(rows, changes[index]) {
+        if !node_model_settlement_evidence_matches(
+            rows,
+            changes[index],
+            evidence,
+          ) {
           return false
         }
       }
       true
     },
+    finish_files=disposition => files.finish(disposition),
   )
   fn save_or_confirm() {
     match save() {

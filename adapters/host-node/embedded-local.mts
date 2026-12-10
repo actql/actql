@@ -2796,8 +2796,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   function openCanonicalHost(standardRealization: string,
       projectSources?: ReturnType<typeof readInstalledProjectSourcePreparation>['sources']) {
     const options = {directory: join(root, 'publication'), ...hostResultStorePolicy};
-    const source = {moon, principal: principalId, observedAt: now()};
     const account = mockAccount?.authorization ?? configuredAccount;
+    const source = {moon, principal: principalId, observedAt: now(),
+      ...(mockSourceInstallation ? {} : {rootRoster: {kind: 'configured' as const,
+        files: [...selectedSourcePaths, ...selectedEffectPaths,
+          ...(typeof account?.accountConfig === 'string' ? [account.accountConfig] : [])],
+        ...(selectedSourcePaths.length > 0 || selectedEffectPaths.length > 0 || effectInstallation !== undefined
+          ? {publicationAuthority: storeAuthorityCid} : {})}})};
     const epoch = {submissionEpochNow: authorization?.faultInjection?.submissionEpochNow,
       submissionEpochTtlMs: authorization?.faultInjection?.submissionEpochTtlMs};
     return account === undefined
@@ -3209,7 +3214,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       if (!('prepareCanonicalRoot' in selectedJournalOwner)) {
         throw clientOperationError('HostJournalPreparationUnavailable');
       }
-      await selectedJournalOwner.prepareCanonicalRoot(mockAccountDirectory);
+      await selectedJournalOwner.prepareCanonicalRoot({accountDirectory: mockAccountDirectory});
       mockModels = await preparation.installMockModels(moon);
       mockAccount = await preparation.initializeMockAccount(moon, principalId, authorization, mockModels, 'source');
       if (mockAccount !== undefined) authorization = mockAccount.authorization;
@@ -6181,7 +6186,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       void pending.then(retire, retire);
     }
     function launchApprovedEffect(target: EffectResumeTarget, connection: WireConnection) {
-      if (authorization?.resumeAfterAnswer === false) return;
       const ref = Object.freeze({...scope, runDefinitionCid: target.run_definition_cid});
       const begin = () => dispatch.track(ref, {
         run: physical => resumeApprovedEffect(target, ref, connection, physical),
@@ -6508,7 +6512,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               try {observation.emit('approval', 'checkpoint_resolved', {ref: {...scope, runDefinitionCid}, outcome: 'committed'});}
               catch {observation.noteLoss();}
             }
-            if (answered.resume_target !== undefined) launchApprovedEffect(answered.resume_target, request.connection);
+            if (answered.resume_target !== undefined && config.resumeAfterAnswer !== false) {
+              launchApprovedEffect(answered.resume_target, request.connection);
+            }
             if (answered.model_resume_target !== undefined) launchApprovedModel(answered.model_resume_target, request.connection);
             return JSON.parse(answered.wire) as WireResolveResult;
           })});

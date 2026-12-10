@@ -36,6 +36,7 @@ fn retain_node_model_run_evidence(
 ) -> Result[Unit, @node_journal.HostError] {
   let unavailable = node_publication_coded_error("ModelRunEvidenceUnavailable")
   let run_key = @publication_host.client_model_captured_input_run_key(first)
+  let files = storage.files.begin()
   let outcome = journal.commit_run_write(
     rows => {
       let reader = rows.record_reader()
@@ -77,9 +78,8 @@ fn retain_node_model_run_evidence(
       if selected.is_empty() {
         return None
       }
-      guard reserve_node_model_evidence(
+      guard storage.files.reserve(
           rows,
-          storage,
           (bytes, selected.length().to_int64()),
           run.max_reservations,
           fund=() => (storage.fund)(bytes + working),
@@ -98,25 +98,23 @@ fn retain_node_model_run_evidence(
             @utf8.encode(original.wire),
           )
           is Some(body) &&
-          body.length() == original.extent else {
+          body.length() == original.extent &&
+          files.stage(original.key, body) is Ok(reference) else {
           @node_journal.abort_write(unavailable)
           return None
         }
-        insert_node_delivery_reservation(
-          rows,
-          model_evidence_quota,
-          model_evidence_reservation_key(original.key),
-          original.extent.to_int64(),
-          1L,
-        )
         mutations.push({
           target: {
             namespace_name: model_evidence_namespace,
             key: original.key,
           },
           expected_revision: None,
-          body,
+          body: reference,
         })
+      }
+      guard files.seal() is Ok(_) else {
+        @node_journal.abort_write(unavailable)
+        return None
       }
       Some({
         guards: [],
@@ -127,11 +125,15 @@ fn retain_node_model_run_evidence(
     () => if !(run.current)() { @node_journal.abort_write(unavailable) },
   )
   match outcome {
-    Committed(_) => Ok(())
-    Conflict(cause)
-    | Unavailable(cause)
-    | DefinitelyNotCommitted(cause)
-    | OutcomeUnknown(_, Some(cause)) => Err(cause)
+    Committed(_) => {
+      files.finish(KeepCommittedEvidenceFiles)
+      Ok(())
+    }
+    Conflict(cause) | Unavailable(cause) | DefinitelyNotCommitted(cause) => {
+      files.finish(DiscardUncommittedEvidenceFiles)
+      Err(cause)
+    }
+    OutcomeUnknown(_, Some(cause)) => Err(cause)
     OutcomeUnknown(_, None) => Err(unavailable)
   }
 }
