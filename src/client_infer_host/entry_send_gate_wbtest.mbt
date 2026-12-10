@@ -12,6 +12,7 @@ fn entry_gate_fixture(
   start_original~ : (() -> Execution)? = None,
   slots~ : Int32 = 2,
   current_observations~ : Ref[Int32]? = None,
+  egress_observations~ : Ref[Int32]? = None,
   provider_original? : (@publication.RunEvidenceValue, String, String, String),
   prepare_for_entry~ : (Execution) -> Poll raise = active => {
     fixture_finish(active)
@@ -31,19 +32,22 @@ fn entry_gate_fixture(
   let contract = @publication_host.client_infer_plan_graph_execution_contract(
     active.plan.unwrap(),
   )
+  let observe_egress = () => {
+    if egress_observations is Some(counter) {
+      counter.val += 1
+    }
+    egress.val
+  }
   let egress_result = match active.prepared {
     Some(prepared) =>
       @publication_host.admit_prepared_client_infer_egress(
-        prepared,
-        2,
-        contract,
-        () => egress.val,
+        prepared, 2, contract, observe_egress,
       )
     None =>
       @publication_host.admit_client_infer_occurrence_egress(
         active.occurrence,
         contract,
-        () => egress.val,
+        observe_egress,
       )
   }
   let egress_admission = egress_result.unwrap()
@@ -170,6 +174,7 @@ fn entry_gate_fixture(
     "fixture-principal",
     now.val,
     model_scope=Some(bound),
+    observe_clock=() => now.val,
     observe_current=() => {
       if current_observations is Some(counter) {
         counter.val += 1
@@ -242,6 +247,91 @@ test "entry acknowledgement binds the original handle and starts each call once"
   assert_true(active.dispatch_admission is None)
   assert_true(active.egress_admission is None)
   assert_eq(calls.val, 2)
+}
+
+///|
+test "a durable call set observes permission once and keeps cancellation and expiry live" {
+  for
+    (count, interruption) in [
+      (1, "none"),
+      (2, "none"),
+      (2, "cancel"),
+      (2, "expiry"),
+    ] {
+    let calls = Ref(0)
+    let current = Ref(evidence_account(@authorization.Allow))
+    let now = Ref("2026-10-02T00:00:00.000Z")
+    let egress = Ref(Some(egress_fixture_observation()))
+    let account_count = Ref(0)
+    let egress_count = Ref(0)
+    let entries = Ref(0)
+    let start_original = if count == 1 {
+      Some(() => {
+        contract_capacity_start(
+          calls,
+          1,
+          66536L,
+          rows="[{\"id\":\"a\",\"text\":\"hello\"}]",
+        )
+      })
+    } else {
+      None
+    }
+    let (active, prepared, admission, prefix_work) = entry_gate_fixture(
+      calls,
+      current,
+      now,
+      egress,
+      start_original~,
+      slots=count,
+      current_observations=Some(account_count),
+      egress_observations=Some(egress_count),
+    )
+    let prepared_egress_count = egress_count.val
+    bind_model_dispatch(active, prepared, admission, entry => {
+      entries.val += 1
+      if interruption == "expiry" && entries.val == 2 {
+        now.val = "2100-01-01T00:00:00.000Z"
+      }
+      @model.acknowledge_model_call_entry(entry, prepared) is Some(_)
+    }).unwrap()
+    let mut work = prefix_work
+    let sent = if interruption == "none" { count } else { 1 }
+    for slot in 0..<sent {
+      work = match fixture_finish(active, initial_work=work) {
+        Settling(_, work~) => work
+        _ => abort("original Entry must settle")
+      }
+      assert_eq(calls.val, slot + 1)
+      assert_true(
+        @model.acknowledge_model_call_settlement(
+          call_settlement(active).unwrap(),
+        ),
+      )
+      current.val = evidence_account(@authorization.Deny)
+      egress.val = None
+    }
+    match interruption {
+      "cancel" => {
+        cancel(active) |> ignore
+        assert_true(fixture_finish(active, initial_work=work) is Stopped(_))
+      }
+      "expiry" =>
+        assert_true(
+          fixture_finish(active, initial_work=work)
+          is Failed(Model(@model.Authorization(@publication_host.Expired)), ..),
+        )
+      _ =>
+        assert_true(
+          fixture_finish(active, initial_work=work) is Complete(_, ..),
+        )
+    }
+    assert_eq(entries.val, if interruption == "expiry" { 2 } else { sent })
+    assert_eq(calls.val, sent)
+    assert_eq(account_count.val, 2)
+    assert_eq(egress_count.val - prepared_egress_count, 1)
+    assert_true(cleanup(active).unwrap())
+  }
 }
 
 ///|

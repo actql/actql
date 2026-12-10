@@ -468,7 +468,7 @@ pub fn check_client_effect_unit_artifact_export(PreparedClientEffectComputation,
 
 pub fn check_client_effectful_static_plan_view_binding(PreparedClientEffectComputation, ClientEffectCompilation, String, Int32, Int32, Int32) -> Result[Unit, ClientEffectfulStaticPlanIssue]
 
-pub fn check_client_infer_dispatch_current(ClientInferDispatchAdmission, observed_at? : @ref.Ref[String]?) -> Result[Unit, ClientInferDispatchIssue]
+pub fn check_client_infer_dispatch_current(ClientInferDispatchAdmission) -> Result[Unit, ClientInferDispatchIssue]
 
 pub fn check_client_infer_egress_current(ClientInferEgressAdmission) -> Result[Unit, ClientInferEgressIssue]
 
@@ -2764,7 +2764,7 @@ pub fn issue_client_effect_task_fragment(ClientEffectRunMaterials, Int32) -> Res
 
 pub fn issue_client_infer_call_slot(ClientInferCallScope, @run_publication.RunEvidenceValue, Int32, Int32, Int32) -> Result[@run_publication.RunEvidenceValue, ClientInferCallScopeIssue]
 
-pub fn issue_client_infer_dispatch_admission(ClientCompiledRun, @run_publication.PublicationContract, @execution_authorization.AdmittedAccountConfiguration, String, String, delegated_action? : @execution_authorization.RuntimeAction?, model_scope? : @run_publication.BoundModelInvocationScope?, evidence_bytes? : Int32, evidence_nodes? : Int32, evidence_depth? : Int32, observe_current~ : () -> Result[(@execution_authorization.AdmittedAccountConfiguration, String), ClientInferDispatchIssue]) -> Result[ClientInferDispatchAdmission, ClientInferDispatchIssue]
+pub fn issue_client_infer_dispatch_admission(ClientCompiledRun, @run_publication.PublicationContract, @execution_authorization.AdmittedAccountConfiguration, String, String, delegated_action? : @execution_authorization.RuntimeAction?, model_scope? : @run_publication.BoundModelInvocationScope?, evidence_bytes? : Int32, evidence_nodes? : Int32, evidence_depth? : Int32, observe_clock~ : () -> String, observe_current~ : () -> Result[(@execution_authorization.AdmittedAccountConfiguration, String), ClientInferDispatchIssue]) -> Result[ClientInferDispatchAdmission, ClientInferDispatchIssue]
 
 pub fn issue_client_infer_occurrence_call_scope(ClientInferOccurrence, ClientInferPlanGraph, @execution_relation.CompletedOutput, @execution_relation.CompletedRelationExportReceipt, Int32, Int32, Int32, captured? : ClientInferCapturedInput?, sources? : ClientInferComposedSources?, generation? : ClientSerializationGeneration?, result_inputs? : Array[ClientInferResultArtifactInput]) -> Result[ClientInferCallScope, ClientInferCallScopeIssue]
 
@@ -3069,6 +3069,8 @@ pub fn observe_client_authoring_collection_geometry(PreparedClientProgram, Int64
 pub fn[E] observe_client_combined_publication_commit(String, String, String, @run_publication.CommittedPublicationLimits, Int32, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[Bool, E]
 
 pub fn[E] observe_client_decided_effect_checkpoint(String, String, String, ClientJournalPhysicalRow, ClientRunJournalEncoding, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], E, (Int32, Int32, Int32) -> Result[Unit, E], completed? : Bool) -> Result[(ClientRunJournalInspection, String), E]
+
+pub fn observe_client_infer_dispatch_time(ClientInferDispatchAdmission) -> Result[String, ClientInferDispatchIssue]
 
 pub fn observe_client_keyed_request_attempt(ClientKeyedRequest, Int64, Int64) -> Result[Unit, ClientKeyedRequestIssue]
 
@@ -5896,6 +5898,7 @@ pub struct ClientInferDispatchAdmission {
   activation_context_cid : String
   plan : ClientInferPlanGraph
   current : () -> Result[(@execution_authorization.AdmittedAccountConfiguration, String), ClientInferDispatchIssue]
+  // private fields
 }
 
 #derive(Eq, @debug.Debug)

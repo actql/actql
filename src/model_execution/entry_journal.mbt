@@ -361,8 +361,11 @@ pub fn prepare_model_call_entry_journal_write(
     before_construction(bound + target.key.length()) else {
     return Err(Limit)
   }
-  let observed_at = Ref("")
-  guard model_call_entry_current(entry, prepared, observed_at=Some(observed_at)) else {
+  // The Entry has its own timestamp and Run deadline inside this Write.
+  // Account and egress send authorization belong to the invocation's gate.
+  guard @publication_host.observe_client_infer_dispatch_time(entry.admission)
+    is Ok(observed_at) &&
+    model_call_entry_current(entry, prepared) else {
     return Err(ForeignOriginal)
   }
   let (admitted_at, model_grant_expires_at, admission) = match deferred {
@@ -370,7 +373,7 @@ pub fn prepare_model_call_entry_journal_write(
     None => {
       let until = @publication.model_invocation_scope_valid_until(scope)
       (
-        observed_at.val,
+        observed_at,
         until,
         @publication.Immediate(
           Json::object({

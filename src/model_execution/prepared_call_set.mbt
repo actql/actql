@@ -5,8 +5,16 @@
 pub struct ModelPreparedCallSet {
   owner : ModelExecution
   mut scope : @publication.BoundModelInvocationScope?
+  priv mut send_admission : ModelInvocationSendAdmission
   // One installed original admission, not a new Ledger or per-Run pool.
   mut io_access : @resources.ModelIoAccess?
+}
+
+///|
+priv enum ModelInvocationSendAdmission {
+  BeforeFirstEntry
+  FirstEntryAdmitted(@publication_host.ClientInferDispatchAdmission)
+  InvocationAdmitted(@publication_host.ClientInferDispatchAdmission)
 }
 
 ///|
@@ -48,7 +56,12 @@ pub fn prepared_model_call_set(
   if check_model_original_resources_mutable(state) is Err(_) {
     return None
   }
-  let prepared = { owner: execution, scope: None, io_access: None, }
+  let prepared = {
+    owner: execution,
+    scope: None,
+    send_admission: BeforeFirstEntry,
+    io_access: None,
+  }
   state.prepared_call_set = Some(prepared)
   Some(prepared)
 }
@@ -66,6 +79,14 @@ fn prepared_model_current(value : ModelPreparedCallSet) -> Bool {
     state.rows,
     state.fixed_request_cid,
   )
+}
+
+///|
+/// Whether this original invocation has started using its send authority.
+/// Native uses this only to omit the Account observation from plain Core
+/// steps. It must still read the original Run for cancellation and custody.
+pub fn prepared_model_send_authorized(value : ModelPreparedCallSet) -> Bool {
+  prepared_model_current(value) && value.send_admission is InvocationAdmitted(_)
 }
 
 ///|
@@ -191,6 +212,9 @@ pub fn bind_prepared_model_scope(
     prepared_model_input_artifact(value) is Some(input) else {
     return Err(RequestIdentity)
   }
+  if !(value.send_admission is BeforeFirstEntry) {
+    return Err(RequestIdentity)
+  }
   if value.owner.state.source is Provider(provider) &&
     provider.invocation is OriginalMock(original) &&
     !original_mock_scope_matches(original, scope) {
@@ -281,6 +305,7 @@ fn check_prepared_model_dispatch(
   }
   guard prepared_model_current(value) &&
     state.progress.phase is DispatchSlot &&
+    value.send_admission is BeforeFirstEntry &&
     state.progress.entry is None &&
     state.progress.settlement is None &&
     value.scope is Some(scope) &&
@@ -295,13 +320,7 @@ fn check_prepared_model_dispatch(
       return Err(CallEntryRefused)
     }
   }
-  match @publication_host.check_client_infer_dispatch_current(admission) {
-    Err(issue) => return Err(Authorization(issue))
-    Ok(_) => ()
-  }
-  // The authority callback may change the resource fence. Nothing mutable
-  // follows a stale pre-callback observation of that same original Ledger.
-  check_model_original_resources_mutable(state)
+  Ok(())
 }
 
 ///|
@@ -310,7 +329,6 @@ fn check_prepared_model_dispatch(
 pub fn model_call_entry_current(
   entry : ModelCallEntry,
   prepared : ModelPreparedCallSet,
-  observed_at~ : Ref[String]? = None,
 ) -> Bool {
   let state = prepared.owner.state
   physical_equal(entry.prepared, prepared) &&
@@ -322,16 +340,7 @@ pub fn model_call_entry_current(
   entry.progress.entry is Some(current) &&
   physical_equal(current, entry) &&
   state.dispatch_admission is Some(admission) &&
-  physical_equal(admission, entry.admission) &&
-  @publication_host.check_client_infer_dispatch_current(admission, observed_at~)
-  is Ok(_) &&
-  (
-    state.egress_admission is None ||
-    @publication_host.check_client_infer_egress_current(
-      state.egress_admission.unwrap(),
-    )
-    is Ok(_)
-  )
+  physical_equal(admission, entry.admission)
 }
 
 ///|

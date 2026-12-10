@@ -162,7 +162,7 @@ pub fn model_attempt_outcome(ModelAttemptEvidence) -> @run_publication.RunEviden
 
 pub fn model_call_entry_acknowledgement_current(ModelCallEntryAcknowledgement, ModelPreparedCallSet) -> Bool
 
-pub fn model_call_entry_current(ModelCallEntry, ModelPreparedCallSet, observed_at? : @ref.Ref[String]?) -> Bool
+pub fn model_call_entry_current(ModelCallEntry, ModelPreparedCallSet) -> Bool
 
 pub fn model_call_entry_journal_bound(@run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, Int64) -> Int32?
 
@@ -427,6 +427,8 @@ pub fn prepared_model_physical_request(ModelPreparedCallSet, Int32) -> (ModelReq
 pub fn prepared_model_request(ModelPreparedCallSet, Int32) -> ModelRequest?
 
 pub fn prepared_model_scope(ModelPreparedCallSet) -> @run_publication.BoundModelInvocationScope?
+
+pub fn prepared_model_send_authorized(ModelPreparedCallSet) -> Bool
 
 pub fn project_http_chat_request(AdmittedModelProvider, ModelRequest, String, Int32, Int32, Int32, Int32, Int32) -> Result[(String, String, String, String, String), OpenAIChatProjectionIssue]
 
@@ -941,6 +943,7 @@ pub struct ModelPreparedCallSet {
   owner : ModelExecution
   mut scope : @run_publication.BoundModelInvocationScope?
   mut io_access : @physical_resources.ModelIoAccess?
+  // private fields
 }
 
 pub(all) struct ModelProvider {

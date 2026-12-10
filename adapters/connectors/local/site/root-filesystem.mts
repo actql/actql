@@ -159,16 +159,18 @@ export function openLocalFileRoot({native, path, assertCurrent}: RootInput) {
         if (slot.outcome !== 'closed') fail('LocalFileCleanupPending');
         slots.splice(slots.indexOf(slot), 1);
       }
+      function reserveRead(size: bigint) {
+        if (size > BigInt(bounds.maxFileBytes) || size > BigInt(bounds.maxReadBytes - readBytes))
+          fail('LocalFileBytesLimit');
+        readBytes += Number(size);
+      }
       async function content(slot: Slot, metadata: Metadata, collect: true,
         checkContent: () => void): Promise<{version: string; bytes: Buffer}>;
       async function content(slot: Slot, metadata: Metadata, collect: false,
-        checkContent: () => void, window?: number): Promise<{version: string}>;
-      async function content(slot: Slot, metadata: Metadata, collect: boolean, checkContent: () => void,
-        window = 65536):
+        checkContent: () => void): Promise<{version: string}>;
+      async function content(slot: Slot, metadata: Metadata, collect: boolean, checkContent: () => void):
         Promise<{version: string; bytes?: Buffer}> {
-        if (metadata.size > BigInt(bounds.maxFileBytes) ||
-            metadata.size > BigInt(bounds.maxReadBytes - readBytes)) fail('LocalFileBytesLimit');
-        readBytes += Number(metadata.size);
+        reserveRead(metadata.size);
         // One bounded original output buffer avoids retaining one Buffer and
         // array slot per possible short read, then duplicating them at concat.
         // The caller retains its actual raw-buffer holding until capture ends.
@@ -178,7 +180,7 @@ export function openLocalFileRoot({native, path, assertCurrent}: RootInput) {
         let offset = 0n;
         while (offset < metadata.size) {
           checkContent();
-          const request = Math.min(window, Number(metadata.size - offset));
+          const request = Math.min(65536, Number(metadata.size - offset));
           const position = Number(offset);
           const chunk = call('fileRootRead', slot.original, position, request);
           if (!Buffer.isBuffer(chunk) || chunk.length === 0 || chunk.length > request) fail('LocalFileChanged');
@@ -328,36 +330,32 @@ export function openLocalFileRoot({native, path, assertCurrent}: RootInput) {
               }
               return undefined;
             }
-            let previousWindow = windowBytes;
-            const nextWindow = () => {
-              if (currentWindow === undefined) return previousWindow;
-              const available = currentWindow();
-              if (!positive(available) || available > previousWindow) fail('InvalidLocalFileReadLimits');
-              previousWindow = available;
-              return available;
+            const hash = createHash('sha256');
+            const port = {
+              read(offset: number, length: number) {
+                const chunk = call('fileRootRead', file.original, offset, length);
+                return Buffer.isBuffer(chunk) ? chunk : fail('LocalFileChanged');
+              },
+              hash(bytes: Buffer) {hash.update(bytes);},
+              digest: () => 'sha256:' + hash.digest('hex'),
+              reserve: () => reserveRead(size),
+              check, assertCurrent,
+              finishVerification() {
+                check();
+                if (!equalMetadata(metadata, readMetadata(call('fileRootStat', file.original)))) fail('LocalFileChanged');
+              },
+              window() {
+                const available = currentWindow!();
+                return Number.isSafeInteger(available) ? available : fail('InvalidLocalFileReadLimits');
+              },
+              yieldVerification: () => yieldTurn(undefined, {signal}),
+              deliver: async (bytes: Buffer) => accept!(bytes),
             };
-            const {version} = await content(file, metadata, false, check,
-              currentWindow === undefined ? undefined : nextWindow());
-            assertCurrent();
-            if (version !== digest) fail('LocalFileOriginalChanged');
-            if (accept !== undefined) {
-              // The first traversal authenticates the whole original before
-              // disclosure. The second uses that same FD and a single window.
-              readBytes += Number(size);
-              let offset = 0n;
-              while (offset < size) {
-                assertCurrent();
-                const requested = Math.min(nextWindow(), Number(size - offset));
-                const chunk = call('fileRootRead', file.original, Number(offset), requested);
-                if (!Buffer.isBuffer(chunk) || chunk.length === 0 || chunk.length > requested) {
-                  fail('LocalFileChanged');
-                }
-                assertCurrent();
-                await accept(chunk);
-                assertCurrent();
-                offset += BigInt(chunk.length);
-              }
-            }
+            const {clientReadNodeResultPayload} = await import(new URL(
+              '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
+              import.meta.url).href) as {clientReadNodeResultPayload(loan: typeof port, size: bigint,
+                digest: string, windowBytes: number, variableWindow: boolean): Promise<string>};
+            const version = await clientReadNodeResultPayload(port, size, digest, windowBytes, currentWindow !== undefined);
             return Object.freeze({device, inode, size, digest: version, assertCurrent});
           });
         },
