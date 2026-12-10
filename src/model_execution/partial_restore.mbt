@@ -8,12 +8,19 @@ priv struct RestoredModelCall {
   bundle : @publication.ModelCaptureBundleRead?
   attachment_admission : @publication.RunEvidenceValue?
   outcome : String
+  settlement : ModelRestoredCallSettlement
 }
 
 ///|
 priv struct UnknownModelAttempt {
   attempt : @publication.RunEvidenceValue
   authority : @publication.RunEvidenceValue
+}
+
+///|
+pub(all) enum ModelRestoredCallSettlement {
+  ObserveSettlement
+  ConfirmedSettlement
 }
 
 ///|
@@ -24,6 +31,7 @@ pub fn restore_prepared_model_call(
   records : ModelAttemptRecords,
   bundle : @publication.ModelCaptureBundleRead?,
   attachment_admission : @publication.RunEvidenceValue?,
+  settlement~ : ModelRestoredCallSettlement = ObserveSettlement,
 ) -> Result[Unit, ModelExecutionIssue] {
   let state = prepared.owner.state
   guard prepared_model_current(prepared) &&
@@ -106,6 +114,7 @@ pub fn restore_prepared_model_call(
     bundle: retained,
     attachment_admission,
     outcome,
+    settlement,
     proof: {
       attempt: records.attempt,
       accounting: records.accounting,

@@ -42,6 +42,7 @@ static void *concurrent_failed_release(void *value) {
 extern void *actql_native_filesystem_acquire_current_root(moonbit_bytes_t, int32_t, int32_t);
 extern void *actql_native_filesystem_acquisition_root(void *);
 extern int32_t actql_native_filesystem_root_ready(void *);
+extern int32_t actql_native_filesystem_root_read_available(void *);
 extern int32_t actql_native_filesystem_root_close_dispatch(void *);
 extern void *actql_native_crypto_component_load(moonbit_bytes_t, int32_t, int64_t, int32_t);
 extern bool actql_native_crypto_component_ready(void *);
@@ -52,29 +53,120 @@ extern int32_t actql_native_sqlite_library_close_checked(void *);
 extern int32_t actql_native_sqlite_library_ready(void *);
 #endif
 
-static void original_read_identity(const char *image) {
-  const unsigned char recipe[32] = {1};
-  const int64_t domain_bytes = 4 * 1024 * 1024;
-  actql_bootstrap_backing *root = actql_bootstrap_acquire(3 * domain_bytes, 1, recipe);
-  assert(actql_bootstrap_claim(root, 1, recipe) == 0);
-  assert(actql_bootstrap_enter_scope(root) == 0);
+typedef struct {
+  actql_bootstrap_backing *root;
   actql_bootstrap_extent *extent[2];
   actql_bootstrap_region *loan[2];
   actql_bootstrap_view *view[2];
   actql_bootstrap_domain *domain[2];
+} original_read_fixture;
+
+static const int64_t original_read_domain_bytes = 4 * 1024 * 1024;
+
+static original_read_fixture prepare_original_reads(void) {
+  const unsigned char recipe[32] = {1};
+  original_read_fixture fixture = {0};
+  actql_bootstrap_backing *root = actql_bootstrap_acquire(
+    3 * original_read_domain_bytes, 1, recipe);
+  fixture.root = root;
+  assert(actql_bootstrap_claim(root, 1, recipe) == 0);
+  assert(actql_bootstrap_enter_scope(root) == 0);
   for (size_t i = 0; i < 2; ++i) {
-    extent[i] = actql_bootstrap_allocate_in_process_domain(root, domain_bytes);
-    loan[i] = actql_bootstrap_lend_region_in_process(root, extent[i], 0, domain_bytes, 1);
-    view[i] = actql_bootstrap_view_region_in_process(root, extent[i], loan[i], 0, domain_bytes);
-    domain[i] = actql_bootstrap_acquire_domain(view[i]);
-    assert(actql_bootstrap_transfer_domain(domain[i]) == 0);
+    fixture.extent[i] = actql_bootstrap_allocate_in_process_domain(root, original_read_domain_bytes);
+    fixture.loan[i] = actql_bootstrap_lend_region_in_process(
+      root, fixture.extent[i], 0, original_read_domain_bytes, 1);
+    fixture.view[i] = actql_bootstrap_view_region_in_process(
+      root, fixture.extent[i], fixture.loan[i], 0, original_read_domain_bytes);
+    fixture.domain[i] = actql_bootstrap_acquire_domain(fixture.view[i]);
+    assert(actql_bootstrap_transfer_domain(fixture.domain[i]) == 0);
   }
   assert(actql_bootstrap_leave_scope(root) == 0);
   for (size_t i = 0; i < 2; ++i) {
-    assert(Moonbit_rc_count(Moonbit_object_header(domain[i])) == 2);
-    assert(actql_bootstrap_prepare_read_context(domain[i]) == 0);
-    assert(Moonbit_rc_count(Moonbit_object_header(domain[i])) == 3);
+    actql_bootstrap_domain *domain = fixture.domain[i];
+    assert(Moonbit_rc_count(Moonbit_object_header(domain)) == 2);
+    assert(actql_bootstrap_prepare_read_context(domain) == 0);
+    assert(Moonbit_rc_count(Moonbit_object_header(domain)) == 3);
   }
+  return fixture;
+}
+
+static void retire_original_reads(original_read_fixture *fixture) {
+  actql_bootstrap_backing *root = fixture->root;
+  for (size_t i = 0; i < 2; ++i) {
+    actql_bootstrap_domain *domain = fixture->domain[i];
+    assert(actql_bootstrap_close_read_context(domain) == 0);
+    assert(Moonbit_rc_count(Moonbit_object_header(domain)) == 2);
+    assert(actql_bootstrap_close_read_context(domain) == 0);
+    assert(Moonbit_rc_count(Moonbit_object_header(domain)) == 2);
+  }
+  assert(actql_bootstrap_enter_scope(root) == 0);
+  for (size_t i = 0; i < 2; ++i) {
+    actql_bootstrap_domain *domain = fixture->domain[i];
+    actql_bootstrap_view *view = fixture->view[i];
+    actql_bootstrap_extent *extent = fixture->extent[i];
+    actql_bootstrap_region *loan = fixture->loan[i];
+    assert(actql_bootstrap_close_domain(view, domain) == 0);
+    assert(Moonbit_rc_count(Moonbit_object_header(domain)) == 1);
+    assert(actql_bootstrap_close_region_view(root, extent, loan, view) == 0);
+    assert(actql_bootstrap_return_region(root, extent, loan) == 0);
+    assert(actql_bootstrap_retire(root, extent) == 0);
+    moonbit_decref(domain); moonbit_decref(view);
+    moonbit_decref(loan); moonbit_decref(extent);
+  }
+  assert(actql_bootstrap_leave_scope(root) == 0);
+  assert(actql_bootstrap_close(root) == 0);
+  moonbit_decref(root);
+}
+
+static void original_file_read_custody(const char *directory) {
+  original_read_fixture fixture = prepare_original_reads();
+  actql_bootstrap_domain *original = fixture.domain[0];
+  actql_bootstrap_domain *other = fixture.domain[1];
+  assert(actql_bootstrap_enter_read_context(original) == ACTQL_OWNED_OK);
+  moonbit_bytes_t path = bytes(directory);
+  void *acquisition = actql_native_filesystem_acquire_current_root(
+    path, (int32_t)strlen(directory), 256);
+  void *file = actql_native_filesystem_acquisition_root(acquisition);
+  moonbit_decref(acquisition);
+  moonbit_decref(path);
+  assert(actql_native_filesystem_root_ready(file));
+  assert(actql_native_filesystem_root_read_available(file));
+
+  pid_t child_process = fork();
+  assert(child_process >= 0);
+  if (child_process == 0) {
+    assert(actql_bootstrap_enter_read_context(original) == ACTQL_OWNED_INVALID);
+    assert(!actql_native_filesystem_root_read_available(file));
+    assert(actql_native_filesystem_root_close_dispatch(file) == -1);
+    _exit(0);
+  }
+  int status = 0;
+  assert(waitpid(child_process, &status, 0) == child_process);
+  assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+  assert(actql_native_filesystem_root_read_available(file));
+
+  assert(actql_bootstrap_leave_read_context(original) == ACTQL_OWNED_OK);
+  assert(actql_bootstrap_enter_read_context(other) == ACTQL_OWNED_OK);
+  assert(!actql_native_filesystem_root_read_available(file));
+  assert(actql_native_filesystem_root_close_dispatch(file) == -1);
+  assert(actql_bootstrap_leave_read_context(other) == ACTQL_OWNED_OK);
+
+  assert(actql_bootstrap_close_read_context(original) == ACTQL_OWNED_BUSY);
+  int64_t snapshot[16] = {0};
+  assert(actql_bootstrap_read_cleanup_snapshot(original, snapshot, 16) == ACTQL_OWNED_OK);
+  assert(snapshot[0] == 2); // The bootstrap Read and its original File Root.
+  assert(actql_bootstrap_enter_read_context(original) == ACTQL_OWNED_OK);
+  assert(actql_native_filesystem_root_ready(file));
+  assert(actql_native_filesystem_root_read_available(file));
+  assert(actql_native_filesystem_root_close_dispatch(file) == 0);
+  moonbit_decref(file);
+  assert(actql_bootstrap_leave_read_context(original) == ACTQL_OWNED_OK);
+  retire_original_reads(&fixture);
+}
+
+static void original_read_identity(const char *image) {
+  original_read_fixture fixture = prepare_original_reads();
+  actql_bootstrap_domain **domain = fixture.domain;
   assert(actql_bootstrap_enter_read_context(domain[0]) == 0);
   void *retained_buffer = actql_native_read_buffer_allocate(17);
   assert(retained_buffer != NULL);
@@ -113,7 +205,7 @@ static void original_read_identity(const char *image) {
   if (sqlite_image) {
     moonbit_bytes_t sqlite_path = bytes(sqlite_image);
     int32_t length = (int32_t)strlen(sqlite_image);
-    void *refused = actql_native_sqlite_load_current_component(sqlite_path, length, 256, domain_bytes);
+    void *refused = actql_native_sqlite_load_current_component(sqlite_path, length, 256, original_read_domain_bytes);
     assert(refused && !actql_native_sqlite_library_ready(refused));
     assert(actql_native_sqlite_library_close_checked(refused));
     moonbit_decref(refused);
@@ -214,31 +306,18 @@ static void original_read_identity(const char *image) {
   assert(actql_bootstrap_close_read_context(domain[0]) == ACTQL_OWNED_BUSY);
   actql_native_read_buffer_free(retained_buffer);
   moonbit_decref(client); moonbit_decref(library);
-  for (size_t i = 0; i < 2; ++i) {
-    assert(actql_bootstrap_close_read_context(domain[i]) == 0);
-    assert(Moonbit_rc_count(Moonbit_object_header(domain[i])) == 2);
-    assert(actql_bootstrap_close_read_context(domain[i]) == 0);
-    assert(Moonbit_rc_count(Moonbit_object_header(domain[i])) == 2);
-  }
-  assert(actql_bootstrap_enter_scope(root) == 0);
-  for (size_t i = 0; i < 2; ++i) {
-    assert(actql_bootstrap_close_domain(view[i], domain[i]) == 0);
-    assert(Moonbit_rc_count(Moonbit_object_header(domain[i])) == 1);
-    assert(actql_bootstrap_close_region_view(root, extent[i], loan[i], view[i]) == 0);
-    assert(actql_bootstrap_return_region(root, extent[i], loan[i]) == 0);
-    assert(actql_bootstrap_retire(root, extent[i]) == 0);
-    moonbit_decref(domain[i]); moonbit_decref(view[i]);
-    moonbit_decref(loan[i]); moonbit_decref(extent[i]);
-  }
-  assert(actql_bootstrap_leave_scope(root) == 0);
-  assert(actql_bootstrap_close(root) == 0);
-  moonbit_decref(root);
+  retire_original_reads(&fixture);
 }
 #endif
 
 int main(int argc, char **argv) {
   assert(argc == 3);
 #ifdef ACTQL_HTTP_SCOPED_LIFETIME_TEST
+  if (!strcmp(argv[2], "file-original-read")) {
+    original_file_read_custody(argv[1]);
+    puts("PASS file-original-read");
+    return 0;
+  }
   if (!strcmp(argv[2], "scoped-original-read")) {
     original_read_identity(argv[1]);
     puts("PASS scoped-original-read");

@@ -35,7 +35,7 @@ COMMAND_EXPORTS = tuple(name for name in EXPORTS if name != 'actql_crypto_compon
     'actql_crypto_component_bind_command_heap',)
 COMMAND_IMPORTS = frozenset(('actql_native_read_is_current',))
 COMMAND_READ_HEADER = ROOT / 'src/platform_native/host_bootstrap/read_lifetime.h'
-COMMAND_HEAP_FLAGS = ['-DACTQL_CRYPTO_COMMAND_HEAP', '-I' + str(COMMAND_READ_HEADER.parent)]
+SCOPED_CAPACITY_HEADER = COMMAND_READ_HEADER.with_name('owned_capacity.h')
 LINUX_TARGET = 'x86_64-unknown-linux-gnu'
 LINUX_LIBRARY = 'libactql_crypto_component.so'
 LINUX_SYSTEM_LIBRARIES = frozenset(('libc.so.6', 'libm.so.6', 'libdl.so.2', 'libpthread.so.0'))
@@ -110,8 +110,8 @@ def produce(output: Path, openssl: Path, clang: Path, sdk: Path, *,
     recipe_path = SOURCE / 'source.json'
     recipe = json.loads(recipe_path.read_bytes())
     inputs = {str(recipe_path): original(recipe_path)}
-    if command_heap:
-        inputs[str(COMMAND_READ_HEADER)] = original(COMMAND_READ_HEADER)
+    selected_header = COMMAND_READ_HEADER if command_heap else SCOPED_CAPACITY_HEADER
+    inputs[str(selected_header)] = original(selected_header)
     for name in local_sources(recipe['local']):
         inputs[str(SOURCE / name)] = original(SOURCE / name)
     if source_static is None:
@@ -180,9 +180,9 @@ def produce(output: Path, openssl: Path, clang: Path, sdk: Path, *,
     command = [str(clang), '-isysroot', str(sdk), '-std=c11', '-O2',
                '-mmacosx-version-min=' + minimum_macos,
                '-Wall', '-Wextra', '-Werror', '-dynamiclib', '-MD', '-MF', str(dependencies),
-               *(COMMAND_HEAP_FLAGS if command_heap else []),
+               *(['-DACTQL_CRYPTO_COMMAND_HEAP'] if command_heap else []),
                '-I', str(openssl / 'include'),
-               '-I', str(ROOT / 'packages/python-local-runtime/native/pre-root'),
+               '-I', str(COMMAND_READ_HEADER.parent),
                str(SOURCE / 'component.c'), '-Wl,-load_hidden,' + str(archive),
                '-Wl,-undefined,dynamic_lookup', '-Wl,-exported_symbols_list,' + str(exports),
                '-Wl,-install_name,@rpath/' + library.name, '-o', str(library)]
@@ -648,8 +648,8 @@ def produce_linux(output: Path, openssl: Path | None, clang: Path, seconds: int,
     if (package_archives is None) == (openssl is None):
         raise ValueError('Select exactly one Linux OpenSSL source: installed prefix or explicit package archives')
     inputs = {str(recipe_path): original(recipe_path)}
-    if command_heap:
-        inputs[str(COMMAND_READ_HEADER)] = original(COMMAND_READ_HEADER)
+    selected_header = COMMAND_READ_HEADER if command_heap else SCOPED_CAPACITY_HEADER
+    inputs[str(selected_header)] = original(selected_header)
     for name in local_sources(recipe['local']):
         inputs[str(SOURCE / name)] = original(SOURCE / name)
     package_inputs = None
@@ -663,8 +663,7 @@ def produce_linux(output: Path, openssl: Path | None, clang: Path, seconds: int,
         inputs[str(Path('/usr/bin/dpkg-deb').resolve())] = original(Path('/usr/bin/dpkg-deb').resolve())
     for path in (clang, Path('/usr/bin/nm').resolve(), Path('/usr/bin/readelf').resolve(),
                  Path('/usr/bin/dpkg-query').resolve(), Path(__file__).resolve(),
-                 ROOT / 'scripts/linux_component_headers.py',
-                 ROOT / 'packages/python-local-runtime/native/pre-root/owned_capacity.h'):
+                 ROOT / 'scripts/linux_component_headers.py'):
         inputs[str(path)] = original(path, 512 * 1024 * 1024)
     if package_archives is None:
         output.mkdir(parents=True, exist_ok=False)
@@ -688,9 +687,9 @@ def produce_linux(output: Path, openssl: Path | None, clang: Path, seconds: int,
     obj, library = output / 'component.o', output / LINUX_LIBRARY
     run('compile', [str(clang), '-std=c11', '-O2', '-fPIC', '-fvisibility=hidden',
         '-D_GNU_SOURCE', '-Wall', '-Wextra', '-Werror', '-MD', '-MF', str(output / 'component.d'),
-        *(COMMAND_HEAP_FLAGS if command_heap else []),
+        *(['-DACTQL_CRYPTO_COMMAND_HEAP'] if command_heap else []),
         *('-I' + str(openssl / root) for root in ('include', 'include/x86_64-linux-gnu')),
-        '-I' + str(ROOT / 'packages/python-local-runtime/native/pre-root'),
+        '-I' + str(COMMAND_READ_HEADER.parent),
         '-c', str(SOURCE / 'component.c'), '-o', str(obj)])
     exports = output / 'component.exports'
     expected_exports = COMMAND_EXPORTS if command_heap else EXPORTS

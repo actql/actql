@@ -14,6 +14,8 @@ import tempfile
 
 
 HERE = Path(__file__).resolve().parent
+COMMAND = HERE.parents[3] / 'src/platform_native/host_bootstrap'
+COMMAND_HEADERS = {'owned_capacity.h', 'owned_region.h'}
 
 
 def _identity(value: os.stat_result) -> tuple[int, int, int, int, int]:
@@ -144,13 +146,19 @@ def prepare(moonbit: Path, destination: Path, *, provider: Path = HERE,
     patch = _read(provider, manifest['patch']['path'])
     originals: dict[str, bytes] = {}
     for item in manifest['inputs']:
-        if item['root'] not in {'provider', 'moonbit'}:
+        if item['root'] not in {'provider', 'command', 'moonbit'}:
             raise ValueError('Unknown source closure root')
         output = str(_relative(item['output']))
         if len(Path(output).parts) != 1 or output in originals:
             raise ValueError('Duplicate or nested source closure output')
-        originals[output] = (_read(provider, item['path']) if item['root'] == 'provider'
-                             else _read(moonbit, item['path'], item))
+        if item['root'] == 'command':
+            if item['path'] != output or output not in COMMAND_HEADERS:
+                raise ValueError('Unknown shared Native command header')
+            originals[output] = _read(COMMAND, output)
+        elif item['root'] == 'provider':
+            originals[output] = _read(provider, item['path'])
+        else:
+            originals[output] = _read(moonbit, item['path'], item)
     # Patch only disposable copies. The exact derived member set is checked
     # before publishing.
     with tempfile.TemporaryDirectory(prefix='actql-scoped-read-') as temporary:

@@ -448,9 +448,9 @@ fn native_content_physical_case_1(library : @sqlite.Library) -> Unit raise {
   assert_true(custody.matches_confirmed(original))
   assert_true(store.close().captured_content_stage("Content stage 10"))
   assert_false(custody.matches_confirmed(original))
-  let reopened = open_existing_store(library, path, authority, 64L, 8L, 65536L).captured_content_stage(
-    "Content stage 11",
-  )
+  let reopened = open_existing_store_with_custody(
+    library, path, authority, 64L, 8L, 65536L,
+  ).captured_content_stage("Content stage 11")
   let restored = reopened
     .prepare_captured_content_custody(equal_candidate, holding)
     .captured_content_stage("Content stage 12")

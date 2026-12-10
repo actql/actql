@@ -80,6 +80,7 @@ type TaskPublication<Retention> = {
   assertCurrent?: () => undefined;
 };
 type IssuedPublication = {observation: Readonly<{wire: string}>; invocation: unknown};
+type AcceptedModelRetention<Retention> = Readonly<{dataPolicyCid: string; forPublication(): Retention}>;
 type ContentPublication<Retention> = TaskPublication<Retention> & {
   control: PublicationControl<Retention> & {
     issueCheckedClientSerializationInvocation(compiled: Compiled, definition: Definition,
@@ -104,7 +105,8 @@ type InferPublication<Retention, Issued extends IssuedPublication & {binding: un
     };
     issuance: unknown;
     modelEvidence: readonly unknown[];
-    acceptedRetention?: Readonly<{dataPolicyCid: string; forPublication(): Retention}>;
+    acceptedRetention?: AcceptedModelRetention<Retention>;
+    restoredRetention?: AcceptedModelRetention<Retention> & Readonly<{assertOwnerCurrent(): void}>;
   };
 
 // The model graph belongs to the original prepared Program. Compilation
@@ -254,10 +256,14 @@ export function serializationTaskPublicationPlan<Retention>({moon, control, prep
 // caller owns the returned binding until all Store users have settled.
 export function inferTaskPublicationPlan<Retention, Issued extends IssuedPublication & {binding: unknown}>({moon, control, preparedProgram,
   admitted, operation, issuance, modelEvidence, sourceEvidence = [], authorityScopeCid, namespaceId,
-  storeAuthorityCid, now, managedPublication, assertCurrent, acceptedRetention}: InferPublication<Retention, Issued>) {
-  if (managedPublication !== undefined) {
+  storeAuthorityCid, now, managedPublication, assertCurrent, acceptedRetention, restoredRetention}: InferPublication<Retention, Issued>) {
+  const checkOwner = restoredRetention === undefined ? () => {
     managedProgramPublicationCurrent(moon, preparedProgram, admitted, managedPublication,
-      managedPublication.value, managedPublication.request);
+      managedPublication?.value, managedPublication?.request);
+  } : restoredRetention.assertOwnerCurrent;
+  const retention = restoredRetention ?? acceptedRetention;
+  if (managedPublication !== undefined || retention !== undefined) {
+    checkOwner();
     if (typeof assertCurrent !== 'function') throw new TypeError('OriginalProgramRetentionCurrentRequired');
   }
   control.checkClientCompiledRunOwner(admitted.compiled, preparedProgram);
@@ -269,15 +275,14 @@ export function inferTaskPublicationPlan<Retention, Issued extends IssuedPublica
     issued: issuance});
   try {
     const observation = JSON.parse(issued.observation.wire) as {data_policy_cid: string; captured_input_artifact_cids: string[]};
-    if (acceptedRetention !== undefined) {
-      if (managedPublication === undefined || observation.data_policy_cid !== acceptedRetention.dataPolicyCid) {
+    if (retention !== undefined) {
+      if (observation.data_policy_cid !== retention.dataPolicyCid) {
         throw new TypeError('ClientNodeModelFirstWritePolicyMismatch');
       }
       assertCurrent!();
-      managedProgramPublicationCurrent(moon, preparedProgram, admitted, managedPublication,
-        managedPublication.value, managedPublication.request);
+      checkOwner();
     }
-    const originalRetention = acceptedRetention !== undefined ? acceptedRetention.forPublication()
+    const originalRetention = retention !== undefined ? retention.forPublication()
       : managedPublication === undefined ? undefined
       : managedProgramInitialRetention(moon, control, preparedProgram, admitted, managedPublication,
         observation.data_policy_cid, now, assertCurrent);

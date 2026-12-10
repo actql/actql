@@ -7,11 +7,119 @@ fn client_local_node_values_publication_policy_cid() -> String {
 }
 
 ///|
+/// The accepted Run and Store originals needed by the existing publisher.
+/// Preparing a publisher never requires the first Write's issuance rows.
+pub struct ClientLocalNodeValuesPublicationOriginal {
+  priv request : ClientRequestIdentity
+  priv definition : @publication.PublicationContract
+  priv binding : String
+  priv account : ClientLocalNodePolicyAccount
+  priv policy_digest : String
+  priv retained_source : PreparedClientProgram?
+  priv model_compiled : ClientCompiledRun?
+}
+
+///|
+pub fn ClientLocalNodeValuesFirstWrite::publication_original(
+  self : Self,
+) -> ClientLocalNodeValuesPublicationOriginal {
+  let first = self.original
+  let prepared = match (first.captured_task_materials, first.infer_materials) {
+    (Some(task), _) => Some(task.compiled.owner)
+    (_, Some(model)) if prepared_client_has_checked_sources(
+        model.compiled.owner,
+      ) => Some(model.compiled.owner)
+    _ => None
+  }
+  {
+    request: first.request,
+    definition: first.definition,
+    binding: self.publication.body,
+    account: self.account,
+    policy_digest: @sha.hex_bytes(self.policy_digest),
+    retained_source: prepared,
+    model_compiled: first.infer_materials.map(model => model.compiled),
+  }
+}
+
+///|
+pub fn ClientLocalNodeValuesPublicationOriginal::matches_model_definition(
+  self : Self,
+  definition : @publication.PublicationContract,
+) -> Bool {
+  self.model_compiled is Some(_) && physical_equal(self.definition, definition)
+}
+
+///|
+/// Recover the publisher from the already admitted Run and restored compiler.
+pub fn ClientLocalSavedRunOriginal::direct_model_publication(
+  self : Self,
+  installed : ClientLocalNodeValuesInstalledPolicy,
+  compiled : ClientCompiledRun,
+  selected : ClientLocalNodeValuesPublicationBinding,
+  fund : (Int32, Int32, Int32) -> Bool,
+) -> (
+  ClientLocalNodeModelJournalOriginal,
+  ClientLocalNodeValuesPublicationOriginal,
+  @publication.PublicationContract,
+  String,
+)? {
+  let (_, run) = self.run()
+  let definition = selected.definition
+  let retention = self.policy.retention
+  guard self.can_recover_direct_model() is Ok(true) &&
+    !prepared_client_has_checked_sources(compiled.owner) &&
+    installed.authority_scope_cid ==
+    client_request_authority_scope_cid(run.request) &&
+    run.publication_binding == Some(selected.body) &&
+    @publication.publication_contract_identity(run.definition) ==
+    @publication.publication_contract_identity(definition) &&
+    client_compiled_run_has_infers(compiled) &&
+    validate_client_run_binding(
+      run.request,
+      compiled.owner,
+      compiled,
+      definition,
+    )
+    is Ok(_) &&
+    client_compiled_run_infer_observation_policy(compiled) is Some(policy_cid) &&
+    @publication.result_retention_policy_construction_geometry(
+      retention, policy_cid, 8192, 512, 8,
+    )
+    is Ok(geometry) &&
+    geometry
+    .map(value => fund(value.bytes, value.nodes, value.depth))
+    .unwrap_or(true) &&
+    @publication.issue_result_retention_for_data_policy(
+      retention, policy_cid, 8192, 512, 8,
+    )
+    is Ok(retention) else {
+    return None
+  }
+  Some(
+    (
+      { compiled, request: run.request, definition, publication: selected, },
+      {
+        request: run.request,
+        definition,
+        binding: selected.body,
+        account: installed.account,
+        policy_digest: @sha.hex_bytes(self.policy.body_digest),
+        retained_source: None,
+        model_compiled: Some(compiled),
+      },
+      retention,
+      policy_cid,
+    ),
+  )
+}
+
+///|
 /// Bind the actual Node Values Run and its selected Store to the shared
 /// publication port. The trusted Host supplies current Run/Store custody and
 /// the live Account. An unchanged policy CID does not imply current consent.
 pub fn install_client_local_node_values_publisher(
-  first : ClientLocalNodeValuesFirstWrite,
+  original : ClientLocalNodeValuesPublicationOriginal,
   store : ClientLocalPublicationStoreOriginal,
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
@@ -25,10 +133,10 @@ pub fn install_client_local_node_values_publisher(
   @publication.PublicationPublisherIssue,
 ] {
   install_client_local_node_publisher(
-    first.original.request,
-    first.original.definition,
-    first.publication.body,
-    first.account,
+    original.request,
+    original.definition,
+    original.binding,
+    original.account,
     store,
     request,
     attempt,
