@@ -14,6 +14,7 @@ import type {NodeValuesJournal} from './client-values-journal-bootstrap.mjs';
 import type {NodeValuesInstalledPolicy} from './client-values-journal-adoption.mjs';
 import type {inferTaskRunAdmission, serializationTaskRunAdmission} from './local-model-content-publication.mjs';
 import {localContractLimits} from './local-publication-limits.mjs';
+import type {SourceAcquisitionOriginals} from './ordinary-source-binding.mjs';
 
 type Store = Pick<ReturnType<typeof bindLocalSqliteStore>, 'read' | 'writeStamped'>;
 type Epoch = ReturnType<typeof bindNodeSubmissionEpochCustody>;
@@ -57,7 +58,8 @@ type Runtime = Readonly<{
   clientPrepareNodeValuesFirstWrite(admitted: object, installedPolicy: object, retention: object,
     publication: NodeValuesPublicationBinding, maxRecords: number,
     read: ReadBody, header: ReadHeader, fundConstruction: FundConstruction, current: () => boolean,
-    inferMaterials?: object, capturedTaskMaterials?: object, explanationFacts?: string): unknown;
+    inferMaterials?: object, capturedTaskMaterials?: object, explanationFacts?: string,
+    sourceOriginals?: SourceAcquisitionOriginals['originals'], legacySourceInventory?: string): unknown;
   clientVisitNodeValuesFirstWriteStorage(plan: object, ...callbacks: Parameters<VisitStorage>): boolean;
   clientConfirmNodeValuesFirstWrite(plan: object, referenceWire: string, scope: string,
     withAuthentication: (use: (authenticate: Authenticate) => Result) => Result,
@@ -88,6 +90,7 @@ type Admission = Originals & Readonly<{
   capturedTask?: Readonly<{original: object; material: object}>;
   compiledPlanView?: string;
   explanationFacts?: string;
+  sourceOriginals?: SourceAcquisitionOriginals;
   terminalRun?: object;
 }>;
 
@@ -161,7 +164,8 @@ export function installNodeValuesFirstWrite(moon: unknown, store: Store, epoch: 
           capturedTask?.original));
         const plan = rawOriginal(runtime.clientPrepareNodeValuesFirstWrite(admitted, input.installedPolicy.original, input.retention,
           input.selectPublicationBinding(input.definition), maxRecords, read, currentHeader(rows), fundConstruction, authorized,
-          infer?.material, capturedTask?.material, input.explanationFacts));
+          infer?.material, capturedTask?.material, input.explanationFacts, input.sourceOriginals?.originals,
+          input.sourceOriginals?.legacyInventory));
         stageSdkDeliveryStoragePlan(rows, (guard, mutation) =>
           runtime.clientVisitNodeValuesFirstWriteStorage(plan, guard, mutation));
         if (!authorized()) throw new Error('ClientNodeValuesCurrentRefused');

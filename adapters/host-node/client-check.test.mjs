@@ -31,7 +31,7 @@ import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from
 import {canonicalJson, contentCid} from './local-account-config.mjs';
 import {selectInstalledHostEnvironment} from './installed-host-policy.mjs';
 import {sourceAliasPublication} from './source-alias-publication.mjs';
-import {connectInProcess} from '../../packages/sdk/host-port.mjs';
+import {canonicalJson as sdkCanonicalJson, connectInProcess} from '../../packages/sdk/host-port.mjs';
 import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {createClientHttpHandler} from './client-http.mjs';
 import {createHostObservationConnection} from '../host-common/observation.mjs';
@@ -109,13 +109,14 @@ const configurations = Object.freeze({
 });
 
 async function installedSource(root, {readOutcome, aliases,
-  environment = sourceEnvironment, seedAuthoringRows = false, incompatiblePhysicalSchema = false}, hostEnvironmentWire) {
+  environment = sourceEnvironment, seedAuthoringRows = false, incompatiblePhysicalSchema = false,
+  databaseName = 'records.duckdb'}, hostEnvironmentWire) {
   // This is an adapter publication for the installed Host, not a standalone
   // checker profile. Preserve the Host's own policy when adding Source facts.
   const selectedHostWire = hostEnvironmentWire ?? selectInstalledHostEnvironment(moon,
     (await readFile(join(repository, 'spec/local-check-environment.json'), 'utf8')).trimEnd());
   environment = clientCheckSourceEnvironment(environment, selectedHostWire);
-  const database = join(root, 'records.duckdb');
+  const database = join(root, databaseName);
   const instance = await DuckDBInstance.create(database);
   const connection = await instance.connect();
   try {
@@ -349,8 +350,31 @@ for (const entrance of Object.keys(entrances)) {
     const journal = profileCount === 1 ? 'combined' : 'legacy';
     test(`${entrance}: configured Source with ${profileCount} installed profile(s) uses the ${journal} Journal`, async t => {
       const assertJournal = observeConfiguredSourceJournal(t, journal);
-      const configuration = profileCount === 1 ? {...configurations.allowed, seedAuthoringRows: true} : configuredSources;
+      const mailbox = 'support+box@example.test';
+      const databaseName = `${mailbox}-records.duckdb`;
+      const configuration = profileCount === 1 ? {...configurations.allowed, seedAuthoringRows: true, databaseName} : configuredSources;
+      const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+      let journalPath;
+      let lostFirstWriteReply = false;
+      let restoreCommitInjection;
+      if (journal === 'combined' && entrance === 'local') {
+        const exec = DatabaseSync.prototype.exec;
+        const injected = t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+          const result = Reflect.apply(exec, this, [sql]);
+          if (sql !== 'COMMIT' || journalPath === undefined || this.location() !== journalPath || lostFirstWriteReply) return result;
+          const rows = this.prepare('SELECT namespace FROM actql_records WHERE namespace IN (?, ?) ORDER BY namespace')
+            .all('client_runs', 'client_source_acquisition_originals');
+          if (rows.some(row => row.namespace === 'client_runs')) {
+            assert.deepEqual(rows.map(row => row.namespace), ['client_runs', 'client_source_acquisition_originals']);
+            lostFirstWriteReply = true;
+            throw new Error('lost original Source admission COMMIT reply');
+          }
+          return result;
+        });
+        restoreCommitInjection = () => injected.mock.restore();
+      }
       const client = await configuredSourceClient(t, entrance, configuration);
+      journalPath = join(client.root, 'state', stateDirectory, journalDatabaseFile);
       const text = profileCount === 1 ? 'SELECT id FROM records ORDER BY id' : configuredSourceJoin;
       const format = profileCount === 1 ? 'sql' : 'json';
       const result = profileCount === 1 ? 'main' : 'joined';
@@ -359,11 +383,44 @@ for (const entrance of Object.keys(entrances)) {
       const state = await run.wait();
       assert.equal(state.status, 'succeeded', JSON.stringify(state));
       assert.deepEqual(await run.result(result).all(), expected);
+      restoreCommitInjection?.();
       const reader = await client.reopen();
       const saved = await reader.attach(run.ref);
       assert.equal((await saved.status()).status, 'succeeded');
       assert.deepEqual(await saved.result(result).all(), expected);
       assertJournal(join(client.root, 'state'));
+      if (journal === 'combined') {
+        if (entrance === 'local') assert.equal(lostFirstWriteReply, true);
+        const database = join(client.root, databaseName);
+        const store = new DatabaseSync(journalPath, {readOnly: true});
+        try {
+          const rows = store.prepare('SELECT record_key, revision, body FROM actql_records WHERE namespace = ?')
+            .all('client_source_acquisition_originals');
+          assert.equal(rows.length, 1);
+          const [row] = rows;
+          const wire = Buffer.from(row.body).toString('utf8');
+          const original = JSON.parse(wire);
+          assert.equal(row.revision, 0);
+          assert.ok(row.record_key.endsWith(`:${run.ref.runDefinitionCid}`));
+          assert.equal(original.authority_scope_cid, run.ref.authorityScopeCid);
+          assert.equal(original.run_definition_cid, run.ref.runDefinitionCid);
+          assert.equal(original.acquisitions.length, 1);
+          const [acquisition] = original.acquisitions;
+          assert.deepEqual(acquisition.coordinates, [0, 0, 0]);
+          const target = {version: 'actql-installed-duckdb-target/0.1', database, schema: 'main', table: 'records',
+            utf8_hex: {database: Buffer.from(database).toString('hex'), schema: '6d61696e', table: '7265636f726473'}};
+          const canonicalCid = value => `sha256:${createHash('sha256').update(sdkCanonicalJson(value, {dataKeys: true})).digest('hex')}`;
+          assert.equal(acquisition.physical_binding_cid, canonicalCid(target));
+          assert.equal(acquisition.read_tuple_cid,
+            canonicalCid({connection: 'local-database', resource: database, operation: 'read'}));
+          for (const value of [mailbox, database, target.utf8_hex.database]) assert.ok(!wire.includes(value));
+          assert.ok(!Object.hasOwn(acquisition, 'read_tuple'));
+          assert.ok(!Object.hasOwn(acquisition, 'physical_binding'));
+          assert.ok(!Object.hasOwn(acquisition, 'rows'));
+        } finally {
+          store.close();
+        }
+      }
     });
   }
 }

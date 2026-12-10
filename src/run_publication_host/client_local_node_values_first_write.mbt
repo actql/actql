@@ -25,6 +25,7 @@ priv struct ClientFirstRunOwnedWrites {
   key : ClientFirstRunKey
   materials : Array[(String, Bytes)]
   explanation : ClientJournalPhysicalMutation?
+  source_original : ClientJournalPhysicalMutation?
 }
 
 ///|
@@ -103,6 +104,8 @@ pub fn[E] prepare_client_local_node_values_first_write(
   infer_materials~ : ClientLocalNodeInferFirstWriteMaterials? = None,
   captured_task_materials~ : ClientLocalNodeCapturedTaskFirstWriteMaterials? = None,
   explanation_facts~ : String? = None,
+  source_originals~ : ClientSourceAcquisitionOriginals? = None,
+  legacy_source_inventory~ : String? = None,
 ) -> Result[ClientLocalNodeValuesFirstWrite, ClientRunJournalAppendIssue[E]] {
   if !physical_equal(publication.definition, original.definition) {
     return Err(InvalidOriginal)
@@ -272,6 +275,24 @@ pub fn[E] prepare_client_local_node_values_first_write(
       })
     }
   }
+  let source_original = match (source_originals, legacy_source_inventory) {
+    (None, None) => None
+    (Some(source), Some(legacy_inventory)) => {
+      let row = match
+        prepare_client_source_acquisition_originals(
+          original, source, legacy_inventory, before_construction,
+        ) {
+        Ok(row) => row
+        Err(issue) => return Err(Encoding(issue))
+      }
+      match observe_header(row.target.namespace_name, row.target.key) {
+        Ok(None) => Some(row)
+        Ok(Some(_)) => return Err(Observation(custody_lost))
+        Err(issue) => return Err(Observation(issue))
+      }
+    }
+    _ => return Err(InvalidOriginal)
+  }
   Ok({
     original,
     publication,
@@ -281,7 +302,12 @@ pub fn[E] prepare_client_local_node_values_first_write(
     run,
     locator,
     control: { issued, by_id, max_records, },
-    owned: { key: run_key, materials: task_materials, explanation, },
+    owned: {
+      key: run_key,
+      materials: task_materials,
+      explanation,
+      source_original,
+    },
   })
 }
 
@@ -320,6 +346,10 @@ pub fn visit_client_local_node_values_first_writes(
   (
     value.owned.explanation is None ||
     (value.owned.explanation is Some(row) && write_mutation(row))
+  ) &&
+  (
+    value.owned.source_original is None ||
+    (value.owned.source_original is Some(row) && write_mutation(row))
   ) &&
   value.owned.materials.all(row => {
     write("client_task_run_materials", row.0, None, row.1)
@@ -428,6 +458,20 @@ fn[E] confirm_node_values_first_run_rows(
     Err(issue) => return Err(issue)
   }
   if value.owned.explanation is Some(row) {
+    match
+      confirm_node_values_exact_row(
+        read,
+        row.target.namespace_name,
+        row.target.key,
+        0L,
+        row.body,
+        custody_lost,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+  }
+  if value.owned.source_original is Some(row) {
     match
       confirm_node_values_exact_row(
         read,

@@ -3318,7 +3318,7 @@ pub fn prepare_client_local_node_values_admission(PreparedClientProgram, ClientC
 
 pub fn prepare_client_local_node_values_execution_owner_receipt(ClientLocalNodeValuesStartStep, ClientLocalExecutionOwnerOriginal) -> Result[ClientLocalNodeValuesExecutionOwnerReceipt, ClientLocalOriginalCodecIssue]
 
-pub fn[E] prepare_client_local_node_values_first_write(ClientLocalNodeValuesAdmission, ClientLocalNodeValuesInstalledPolicy, @run_publication.PublicationContract, ClientLocalNodeValuesPublicationBinding, Int32, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalHeader?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], E, infer_materials? : ClientLocalNodeInferFirstWriteMaterials?, captured_task_materials? : ClientLocalNodeCapturedTaskFirstWriteMaterials?, explanation_facts? : String?) -> Result[ClientLocalNodeValuesFirstWrite, ClientRunJournalAppendIssue[E]]
+pub fn[E] prepare_client_local_node_values_first_write(ClientLocalNodeValuesAdmission, ClientLocalNodeValuesInstalledPolicy, @run_publication.PublicationContract, ClientLocalNodeValuesPublicationBinding, Int32, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalHeader?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], E, infer_materials? : ClientLocalNodeInferFirstWriteMaterials?, captured_task_materials? : ClientLocalNodeCapturedTaskFirstWriteMaterials?, explanation_facts? : String?, source_originals? : ClientSourceAcquisitionOriginals?, legacy_source_inventory? : String?) -> Result[ClientLocalNodeValuesFirstWrite, ClientRunJournalAppendIssue[E]]
 
 pub fn prepare_client_local_node_values_ready_write(ClientLocalNodeValuesSubmission, ClientJournalPhysicalRow, String, String, Int64, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], request_observed_at? : String?) -> Result[ClientLocalNodeValuesReadyWrite?, ClientLocalNodeValuesReadyIssue]
 
@@ -8772,6 +8772,29 @@ pub(all) enum ClientSourceAcquisitionIssue {
   MissingStage
   MissingRequests
   UnsupportedAcquisition(@sourceview_resolution.SourceAcquisitionIssue)
+}
+
+pub(all) struct ClientSourceAcquisitionOriginal {
+  coordinates : FixedArray[Int32]
+  source_ref : String
+  source_contract_cid : String
+  carrier_schema_contract_cid : String
+  source_data_policy_cid : String
+  data_classification : String
+  source_view_contract_cid : String
+  whole_input : Bool
+  selection_cids : FixedArray[String]
+  read_tuple_cid : String
+  physical_binding_cid : String
+  connector_id : String
+  connector_registration : String
+  connector_revision : String
+  binding_cid : String
+}
+
+pub(all) struct ClientSourceAcquisitionOriginals {
+  environment_cid : String
+  acquisitions : FixedArray[ClientSourceAcquisitionOriginal]
 }
 
 type ClientSourceFreeProjectBindings

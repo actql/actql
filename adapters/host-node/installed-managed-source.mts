@@ -5,9 +5,11 @@ import {ExecutionAuthorizationError} from '../host-common/authorization-gate.mjs
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import {capturedDuckDBConfiguration} from './captured-duckdb-source.mjs';
 import type {installNodeClientDispatchOwner} from './client-dispatch-owner.mjs';
+import {captureOrdinarySourceOriginals, type SourceAcquisitionOriginals} from './ordinary-source-binding.mjs';
 
 type Dispatch = Parameters<ReturnType<typeof installNodeClientDispatchOwner>['start']>[3];
-type PreparedSourceInputs = Pick<Dispatch, 'preparedSource' | 'preparedSourceAccess' | 'preparedSources'>;
+type PreparedSourceInputs = Pick<Dispatch, 'preparedSource' | 'preparedSourceAccess' | 'preparedSources'> &
+  Readonly<{sourceOriginals?: () => SourceAcquisitionOriginals}>;
 type PreparedMember = NonNullable<Dispatch['preparedSources']>[number];
 type SelectedMember = PreparedMember & Readonly<{prepared: Readonly<{selection?: unknown}>}>;
 
@@ -48,11 +50,12 @@ export async function prepareConfiguredSourceMember<Prepared extends SourcePrepa
 
 // The Host supplies its checked occurrence and authorized preparation for each member.
 export async function prepareConfiguredSourceInputs(count: 0 | 1 | 2,
-    prepare: (index: 0 | 1) => Promise<SelectedMember>): Promise<PreparedSourceInputs> {
+    prepare: (index: 0 | 1) => Promise<SelectedMember>, environmentCid?: string): Promise<PreparedSourceInputs> {
   if (count === 0) return {};
   const first = await prepare(0);
   if (count === 1) {
-    return {preparedSource: first.prepared, preparedSourceAccess: first.sourceAccess};
+    return {preparedSource: first.prepared, preparedSourceAccess: first.sourceAccess,
+      ...(environmentCid === undefined ? {} : {sourceOriginals: () => captureOrdinarySourceOriginals([first], environmentCid)})};
   }
   let second: SelectedMember | undefined;
   try {
@@ -60,7 +63,9 @@ export async function prepareConfiguredSourceInputs(count: 0 | 1 | 2,
     for (const member of [first, second]) {
       if (member.prepared.selection !== undefined) capturedDuckDBConfiguration(member.prepared);
     }
-    return {preparedSources: Object.freeze([first, second])};
+    const preparedSources = Object.freeze([first, second]);
+    return {preparedSources, ...(environmentCid === undefined ? {} :
+      {sourceOriginals: () => captureOrdinarySourceOriginals(preparedSources, environmentCid)})};
   } catch (cause) {
     // First write has not admitted a Run, so dispatch cannot retire these reads.
     for (const original of [second, first]) {

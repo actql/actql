@@ -4988,7 +4988,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               ...sequences, requireImmediateReadAuthorization: true,
             }, diagnostic);
           };
-          return prepareConfiguredSourceInputs(acquisitionCount, prepareSource);
+          return prepareConfiguredSourceInputs(acquisitionCount, prepareSource,
+            configuredSourceOnly ? evidenceCid : undefined);
         }
         if (runValuesInfer !== undefined) {
           const occurrences = checked(moon.clientProgramComposedInferOccurrences(prepared)) as readonly unknown[];

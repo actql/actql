@@ -17,6 +17,7 @@ import type {openNodeValuesJournal} from './client-values-journal-bootstrap.mjs'
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import type {AcceptedNodeValuesFirstWrite} from './client-values-first-write.mjs';
+import type {prepareConfiguredSourceInputs} from './installed-managed-source.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import type {WireRunState} from '../../packages/client-wire/index.d.ts';
 
@@ -33,7 +34,7 @@ type FirstWrite = ReturnType<typeof installNodeValuesPlanFirstWrite>;
 type ModelPlan = Parameters<FirstWrite['model']>[0];
 type ContentPlan = Parameters<FirstWrite['content']>[0];
 type CapturedTaskPlan = Parameters<FirstWrite['capturedTask']>[0];
-type PreparedSources = Pick<Parameters<Start>[3], 'preparedSources' | 'preparedSource' | 'preparedSourceAccess'>;
+type PreparedSources = Awaited<ReturnType<typeof prepareConfiguredSourceInputs>>;
 type SelectModelJournal = NonNullable<Parameters<Start>[3]['selectModelJournal']>;
 type AuthorizeStart = Parameters<Parameters<ReturnType<typeof installNodeValuesDispatchReservation>>[0]['authorizeRunStart']>[0];
 type StopFacts = Parameters<typeof bindNodeValuesDispatch>[3];
@@ -185,11 +186,6 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     const {referenceWire, intent, authorityScopeCid, observedAt, maxRecords,
       current, fundBody, fundSubmission, fundRun, fundEncode} = prepared;
     const ref = Object.freeze({namespaceId, authorityScopeCid, runDefinitionCid: definition.identity});
-    const admission = {
-      request: requested, intent, referenceWire, scope: authorityScopeCid,
-      submissionObservedAt: observedAt, maxRecords, current,
-      selectPublicationBinding, fundBody, fundDecode: fundSubmission, fundConstruction: fundEncode,
-    };
     try {
       original.authorizeAdmission?.(submission);
     } catch (error) {
@@ -198,6 +194,13 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       }
       throw error;
     }
+    const {sourceOriginals, ...dispatchSources} = sources ?? {};
+    const admission = {
+      request: requested, intent, referenceWire, scope: authorityScopeCid,
+      submissionObservedAt: observedAt, maxRecords, current,
+      selectPublicationBinding, fundBody, fundDecode: fundSubmission, fundConstruction: fundEncode,
+      sourceOriginals: sourceOriginals?.(),
+    };
     const originalProgram = submission.preparedProgram;
     const modelJournal = bound.model === true ? original.bindModelJournal : undefined;
     let accepted: ReturnType<FirstWrite>;
@@ -235,7 +238,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     }, bound.model !== true || original.failModelPreDispatch === undefined ? undefined :
       reserved => original.failModelPreDispatch!(submission, reserved, current, policy));
     void start(submission, requested, {ref, runDefinition: definition},
-      {plan, managedRun, valuesDispatch, ...sources, ...(selectModelJournal === undefined ? {} : {selectModelJournal}),
+      {plan, managedRun, valuesDispatch, ...dispatchSources, ...(selectModelJournal === undefined ? {} : {selectModelJournal}),
         ...(publication === undefined ? {} :
           {completePublication: publication.complete,
             completeModelPublication: bound.model === true ? publication.completeModelPublication : undefined,
