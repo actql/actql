@@ -320,13 +320,27 @@ fn client_saved_run_retention(
     is Ok(retention) else {
     return Err(InvalidOriginal)
   }
-  let bootstrap = match
-    @canonical.object_field(profile_value, "available_for_ms") {
-    Some(@canonical.Number(3600000.0)) => ConfiguredHttpsHost
-    Some(@canonical.Number(86400000.0)) => StandardLocal
+  let (bootstrap, effect) = match
+    (
+      @canonical.object_field(profile_value, "available_for_ms"),
+      @canonical.object_field(profile_value, "delete_after_ms"),
+    ) {
+    (Some(@canonical.Number(3600000.0)), Some(@canonical.Number(7200000.0))) =>
+      (ConfiguredHttpsHost, false)
+    (Some(@canonical.Number(86400000.0)), Some(@canonical.Number(172800000.0))) =>
+      (StandardLocal, false)
+    (Some(@canonical.Number(86400000.0)), Some(@canonical.Number(90000000.0))) =>
+      (StandardLocal, true)
     _ => return Err(InvalidOriginal)
   }
-  guard run_profile_wire(policy, retention_cid, metadata, clock, bootstrap) ==
+  guard run_profile_wire(
+      policy,
+      retention_cid,
+      metadata,
+      clock,
+      bootstrap,
+      effect~,
+    ) ==
     Ok(fields[2]) else {
     return Err(InvalidOriginal)
   }
@@ -339,6 +353,7 @@ fn client_saved_run_retention(
     metadata_retention_policy_cid: metadata,
     clock_contract_cid: clock,
     bootstrap,
+    effect,
   }
   if local_run_policy_original_intervals(
       profile,
