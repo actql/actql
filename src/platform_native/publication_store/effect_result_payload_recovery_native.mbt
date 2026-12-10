@@ -146,15 +146,26 @@ fn private_result_checkpoint_visible(
   // The exact Native Run row can include the publication and effect
   // originals in addition to the ordinary Journal body. Use the Store's
   // existing bounded extent read and preserve revision and BLOB checks.
+  let maximum = store.max_record_bytes.to_int64()
+  let ordinary = @run_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64()
   let row = match
     read_publication_bounded_row(
       read,
       "client_runs",
       owner.run_key,
-      store.max_record_bytes.to_int64(),
+      if quote is None {
+        maximum.min(ordinary)
+      } else {
+        maximum
+      },
     ) {
     Ok(value) => value
     Err(@sqlite.NotFound) => return Ok(false)
+    // Cleanup-only Store access cannot fund a larger decode. Keep the
+    // exact durable owner for the observation original; absence of a
+    // decoded checkpoint is no evidence that retirement is safe.
+    Err(@sqlite.BodyTooLarge) if quote is None && maximum > ordinary =>
+      return Ok(true)
     Err(issue) => return Err(Database(issue))
   }
   let run = match decode_private_effect_run(store, read, row, quote) {
@@ -289,4 +300,19 @@ fn recover_private_effect_results(
     }
   }
   Ok(reclaimed)
+}
+
+///|
+/// Reconcile the exact private owners while the original command can still
+/// fund a Run decode. The Store may switch only through its existing scope.
+pub fn Store::recover_private_results_in_original_read(
+  self : Store,
+  quote : (@run_host.ClientRunJournalConstruction) -> (Int64, Int64, Int64)?,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  guard self.operation_original is Some(_) else {
+    return Err(InvalidConfiguration)
+  }
+  self.with_write(write => {
+    recover_private_effect_results(self, write, Some(quote)).map(_ => ())
+  })
 }
