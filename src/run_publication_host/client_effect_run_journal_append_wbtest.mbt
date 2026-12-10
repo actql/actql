@@ -13,7 +13,8 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   let now = 1500.0
   let at = @values.epoch_milliseconds_timestamp(now.to_int64()).unwrap()
   let profile = client_local_run_policy_profile(product_common_test_originals()).unwrap()
-  let retention = issue_client_local_run_retention_policy(profile, at).unwrap()
+  let effect_profile = profile.for_effect().unwrap()
+  let retention = issue_client_local_run_retention_policy(effect_profile, at).unwrap()
   let until = @publication.result_retention_available_until(retention).unwrap()
   let reference = saved_snapshot_reference()
   let (prepared, base, _) = original_effect_materials_fixture(normalized~)
@@ -113,7 +114,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       snapshot,
       intent,
       material,
-      profile,
+      effect_profile,
       retention,
       "sha256:" + "b".repeat(64),
       "sha256:" + "c".repeat(64),

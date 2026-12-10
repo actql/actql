@@ -1936,10 +1936,18 @@ test('ordinary actual Mock Host approves and publishes the original Quickstart E
     const modelKey = Buffer.from(await readFile(join('.actql', 'mock-account', 'continuation.key'), 'utf8'), 'base64');
     const checkpointKey = await readFile(join('.actql', 'checkpoints', 'private-evidence.key'));
     const waitingStore = new DatabaseSync(journalPath, {readOnly: true});
-    const prepared = (() => {
+    const {rows: prepared, submittedAt} = (() => {
       try {
         const budget = waitingStore.prepare('SELECT records FROM client_observation_runs WHERE run_definition_cid = ?');
         assert.ok(Number(budget.get(execution.ref.runDefinitionCid)?.records) > 0);
+        const saved = waitingStore.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").get();
+        assert.ok(saved?.body instanceof Uint8Array);
+        const original = JSON.parse(Buffer.from(saved.body).toString('utf8'));
+        const definition = JSON.parse(original.run_definition);
+        const policy = JSON.parse(JSON.parse(original.local_run_policy_originals).retention_policy_wire);
+        const submittedAt = Date.parse(definition.created_at);
+        assert.equal(Date.parse(policy.available_until) - submittedAt, 24 * 3_600_000);
+        assert.equal(Date.parse(policy.delete_by) - submittedAt, 25 * 3_600_000);
         type Leaf = {cid: string; role: string; holding_cid: string};
         type Envelope = {nonce: string; ciphertext: string; tag: string};
         const model = waitingStore.prepare('SELECT body FROM actql_records WHERE namespace = ? LIMIT 1')
@@ -1986,7 +1994,7 @@ test('ordinary actual Mock Host approves and publishes the original Quickstart E
           assert.equal(entry.state, 'prepared');
           assert.equal(entry.attempt_sequence, 0);
         }
-        return rows;
+        return {rows, submittedAt};
       } finally {waitingStore.close(); modelKey.fill(0); checkpointKey.fill(0);}
     })();
     const waitingOwners = await execution.observeOwners({maxEntries: 1});
@@ -2077,7 +2085,23 @@ test('ordinary actual Mock Host approves and publishes the original Quickstart E
     assert.deepEqual((await client.checkpoints({checkpointId: checkpoint.id})).items, []);
     await client.close();
     client = await open();
-    assert.deepEqual(await (await client.attach(execution.ref)).result('updates').all(), rows);
+    const original = await client.attach(execution.ref);
+    assert.deepEqual(await original.result('updates').all(), rows);
+    await t.test('retained Effect Result is available 23.9 hours after submission', async check => {
+      check.mock.timers.enable({apis: ['Date'], now: submittedAt + 23.9 * 3_600_000});
+      const state = await original.status();
+      assert.equal(state.status, 'succeeded');
+      assert.equal(state.result_availability.updates?.state, 'available');
+      assert.deepEqual(await original.result('updates').all(), rows);
+    });
+    await t.test('Effect Result expires after 24 hours while Run status stays succeeded', async check => {
+      check.mock.timers.enable({apis: ['Date'], now: submittedAt + 24.1 * 3_600_000});
+      const state = await original.status();
+      assert.equal(state.status, 'succeeded');
+      assert.equal(state.result_availability.updates?.state, 'unavailable');
+      assert.equal(state.result_availability.updates?.reason, 'retention_expired');
+      await assert.rejects(original.result('updates').all(), {code: 'ResultUnavailable'});
+    });
   } catch (error) {
     t.diagnostic(JSON.stringify({originalFailure: describeFailure(error)}));
     primaryFailure = error; throw error;

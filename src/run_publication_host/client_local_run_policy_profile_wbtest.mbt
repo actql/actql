@@ -208,3 +208,31 @@ test "retention projection preserves all three selected original bodies and refu
     )
   }
 }
+
+///|
+test "an Effect uses the 24 and 25 hour window without changing the HTTPS default" {
+  let (profile, _) = client_local_run_policy_profile_with_result(
+    product_common_test_originals(),
+    bootstrap=ConfiguredHttpsHost,
+  ).unwrap()
+  let issued_at = "2026-10-13T00:00:00.000Z"
+  assert_eq(
+    client_local_run_policy_retention_deadlines(profile, issued_at),
+    Some(
+      (
+        "2026-10-13T01:00:00.000Z", "2026-10-13T02:00:00.000Z", "2026-10-20T00:00:00.000Z",
+        "2026-10-20T00:00:00.000Z",
+      ),
+    ),
+  )
+  let effect = profile.for_effect().unwrap()
+  assert_eq(
+    client_local_run_policy_retention_deadlines(effect, issued_at),
+    Some(
+      (
+        "2026-10-14T00:00:00.000Z", "2026-10-14T01:00:00.000Z", "2026-10-20T00:00:00.000Z",
+        "2026-10-20T00:00:00.000Z",
+      ),
+    ),
+  )
+}
