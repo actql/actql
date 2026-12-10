@@ -2671,18 +2671,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const configuredAccount = authorization?.accountConfig !== undefined || authorization?.accountConfiguration !== undefined
     ? authorization : undefined;
   const modelSdkInstallation = llm === undefined ? undefined : preparation.modelSdkInstallation();
-  // Project Model registries select the Node resource layout, including direct
-  // HTTP providers with no registered SDK. Its durable cut moves in stage 1b-2.
-  const requiresRegisteredModelResourceCut = modelSdkInstallation?.verifiedSdkInstallations !== undefined ||
-    llm !== undefined && project !== undefined &&
-      installedProjectOriginalsForRuntime(project, projectRuntime).modelRegistry !== undefined;
   const checkpointRoute = configuredAccount === undefined ? undefined :
     selectInstalledCheckpointRoute(configuredAccount, modelInstallation);
-  const eligibleForCanonicalResult = mockSourceInstallation ||
-    !requiresRegisteredModelResourceCut && (mode === 'local' || configuredAccount !== undefined && observationConnection === undefined) &&
-      originalSourcePreparation === undefined && selectedSourcePaths.length === 0 && selectedEffectPaths.length === 0 &&
-      effectInstallation === undefined && (authorization === undefined || configuredAccount !== undefined &&
-        checkpointRoute !== 'legacy');
+  const eligibleForCanonicalResult = true;
   async function admitExistingStoreLayout() {
     const admission = await preparation.admitRootFormat(root);
     if (!mockSourceInstallation && mode === 'local') {
@@ -2841,13 +2832,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     persistModelOriginals = configured.persistOriginals;
     configuredModelInstallation = configured.modelInstallationForRuntime;
   } else modelProviders = new Map();
-  // Stage 2 moves the original Source disclosure receipt. Stage 4b moves
-  // the preparation refusal for a registration without physical dispatch.
-  const requiresLegacyModelPreparation = checkpointRoute === 'combined-model' &&
-    (sourceNamespace !== undefined || sourceSelectorNamespace !== undefined ||
-      modelProviders.size === 0 || [...modelProviders.values()].some(provider =>
-      (provider.taskOriginals?.() ?? [provider]).some(original => !installedModelDispatchReady(original))));
-  const useCanonicalResult = eligibleForCanonicalResult && (mockSourceInstallation || !requiresLegacyModelPreparation);
+  const useCanonicalResult = true;
   if (eligibleForCanonicalResult && !useCanonicalResult) {
     rootCreation = await admitExistingStoreLayout();
     await selectedJournalOwner.preparePublicationEvidence?.(moon, storeAuthorityCid);
