@@ -24,7 +24,7 @@ type FixtureArguments = {
     'contextManager' | 'root', string>;
   root: string; phase: string; transport?: 'local' | 'https'; count?: number; acquired?: boolean;
   secondModelScope?: boolean; modelUnitId?: string;
-  checkpointTtlMs?: number; leaseMs?: number; previousGeneration?: number; providerRevision?: string; inputTexts?: string[]; onNonSuccess?: string;
+  checkpointTtlMs?: number; leaseMs?: number; previousGeneration?: string; providerRevision?: string; inputTexts?: string[]; onNonSuccess?: string;
   combined?: boolean; composed?: boolean; permitModel?: boolean; denyInfer?: boolean; immediate?: boolean; denyEgress?: boolean;
   changeSource?: boolean; sourceDelegate?: boolean; historicalSource?: boolean; usageOverflow?: boolean;
   expectedModelUnknown?: boolean; assertModelInputReleased?: boolean; expectedPriorCalls?: number;
@@ -265,8 +265,9 @@ function checkContendingProcess() {
   assert.equal(child.status, 1, child.stderr);
   save('contending-process.json', {status: child.status});
 }
-if (phase === 'cancel-unknown-contended') {
-  assert.ok(Number.isInteger(options.previousGeneration));
+if (phase === 'resume-cancelled-contended') {
+  assert.match(options.previousGeneration ?? '', /^\d+$/u);
+  const generation = BigInt(options.previousGeneration!) + 1n;
   let checkedContender = false;
   DatabaseSync.prototype.exec = function(sql) {
     const candidate = sql === 'COMMIT' && !checkedContender &&
@@ -275,8 +276,8 @@ if (phase === 'cancel-unknown-contended') {
     const result = originalSqliteExec.call(this, sql);
     if (candidate) {
       const run = JSON.parse(Buffer.from(candidate.body as Uint8Array).toString('utf8'));
-      const intent = run.checkpoint === null ? undefined : JSON.parse(run.checkpoint).resume_intent;
-      if (run.cancellation_head != null && intent?.generation === options.previousGeneration! + 1) {
+      const wire = run.checkpoint === null ? null : JSON.parse(run.checkpoint).resume_intent;
+      if (run.cancellation_head != null && typeof wire === 'string' && BigInt(JSON.parse(wire).generation) === generation) {
         checkedContender = true;
         checkContendingProcess();
       }
@@ -537,7 +538,8 @@ const execute = async () => { try {
         else save('run.json', run!.ref);
       }
     } else {
-      const lookupOnly = phase === 'lookup-cancel-fence-loss' || phase === 'lookup-cancel-commit-loss';
+      const lookupOnly = phase === 'lookup-cancel-fence-loss' || phase === 'lookup-cancel-commit-loss' ||
+        phase === 'resume-cancelled-contended';
       if (!existsSync(path('submission-ref.json'))) {
         assert.equal(lookupOnly, false, 'original cancellation lookup must retain submission custody');
         save('submission-ref.json', client!.newSubmission({nonce: 'public-model-resume'}));
@@ -724,7 +726,7 @@ const execute = async () => { try {
     } else if (phase === 'cancel-unknown-during-lease') {
       const state = await run!.status();
       output({runId: state.run_id, status: state.status, control: state.control});
-    } else if (phase.startsWith('cancel-unknown')) {
+    } else if (phase === 'cancel-unknown' || phase === 'resume-cancelled-contended') {
       const state = await until(async () => {
         const current = await run!.status();
         return current.status === 'needs_reconciliation' ? current : undefined;

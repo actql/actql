@@ -583,7 +583,7 @@ pub fn client_claim_node_model_resume(
   installed : @checkpoint.ResumeBinding,
   claimant : String,
   lease_ms : Int64,
-  at : String,
+  now : () -> String,
   providers : FixedArray[@publication_host.ClientModelProviderSelection],
   provider_invalidated : () -> Unit,
   access : ClientNodeEffectJournalAccess,
@@ -637,7 +637,7 @@ pub fn client_claim_node_model_resume(
             installed,
             claimant,
             lease_ms,
-            at,
+            now(),
             existing,
             unresolved,
             providers,
@@ -664,7 +664,7 @@ pub fn client_claim_node_model_resume(
           target,
           lease,
           approved.grant,
-          at,
+          now,
           access,
           RecoveryUnknown,
         ).map(_ => @publication_host.ModelClaimCompleted)
@@ -1089,7 +1089,7 @@ pub fn client_finish_node_model_resume_stop(
     target,
     lease,
     grant,
-    at,
+    () => at,
     access,
     PhysicalStopped,
   )
@@ -1101,7 +1101,7 @@ fn finish_node_model_resume_stop(
   target : ClientNodeCheckpointResumeTarget,
   lease : @publication_host.ClientModelResumeLease,
   grant : @checkpoint.ModelInvocationGrant,
-  at : String,
+  now : () -> String,
   access : ClientNodeEffectJournalAccess,
   mode : NodeModelResumeStop,
 ) -> Result[Unit, ClientNodeEffectResolutionIssue] {
@@ -1143,7 +1143,7 @@ fn finish_node_model_resume_stop(
         match
           original.prepare_resume_stop(
             lease,
-            at,
+            now(),
             unresolved,
             node_checkpoint_reader(reader, access),
             Commit(unavailable),

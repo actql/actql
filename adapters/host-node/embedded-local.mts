@@ -5981,7 +5981,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           clientDescribeNodeApprovedModelPreparation(approved: Approved): ModelResumePreparation &
             Readonly<{checkpoint_wire: string; review_wire: string; inventory_wire: string}>;
           clientClaimNodeModelResume(journal: typeof local.journal.scopedFacts, target: ModelResumeTarget,
-            approved: Approved, binding: object, claimant: string, leaseMs: bigint, at: string,
+            approved: Approved, binding: object, claimant: string, leaseMs: bigint, now: () => string,
             providers: readonly ModelProviderSelectionRow[], providerInvalidated: () => void, access: object): unknown;
           clientNodeModelResumeLease(claimed: unknown): ResumeLease | undefined;
           clientRenewNodeModelResume(journal: typeof local.journal.scopedFacts, target: ModelResumeTarget,
@@ -6041,7 +6041,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             // Restoring the immutable Program has no send authority and
             // finishes before the original claimant starts its lease.
             const claim = checked(runtime.clientClaimNodeModelResume(local.journal.scopedFacts, target,
-              approved, resumeBinding, effectClaimant, BigInt(leaseMs), now(), modelProviderSelections(prepared),
+              approved, resumeBinding, effectClaimant, BigInt(leaseMs), now, modelProviderSelections(prepared),
               () => diagnostic('model_resume_failed', {ref, code: 'ClientModelProviderSelectionChanged'}), access));
             const heldLease = runtime.clientNodeModelResumeLease(claim);
             if (heldLease === undefined) return;

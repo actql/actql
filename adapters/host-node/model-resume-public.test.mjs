@@ -1160,20 +1160,26 @@ test('public Model: cancellation cannot take over an unexpired Model resume leas
 });
 
 test('public Model: exactly one expired Model cancellation takeover can record reconciliation', async t => {
-  const f = await fixture(t, {count: 3});
+  const f = await fixture(t, {count: 3, leaseMs: 8000});
   const waiting = f.phase('wait');
   f.phase('approve-crash-unknown', {}, 77);
-  const former = combinedWaitingClosure(f, waiting.ref).resumeIntent;
-  assert.ok(former);
-  await pause(1100);
-  const cancelled = f.phase('cancel-unknown-contended', {previousGeneration: former.generation});
+  const former = JSON.parse(combinedWaitingClosure(f, waiting.ref).resumeIntent);
+  assert.match(former.generation, /^\d+$/u);
+  const accepted = f.phase('cancel-unknown-during-lease');
+  assertSameRun(waiting, accepted);
+  assert.equal(accepted.status, 'resuming');
+  assert.equal(accepted.control.cancellation_requested, true);
+  assert.deepEqual(JSON.parse(combinedWaitingClosure(f, waiting.ref).resumeIntent), former);
+  await pause(Math.max(0, Number(former.lease_expires_ms) - Date.now()) + 50);
+  const cancelled = f.phase('resume-cancelled-contended', {previousGeneration: former.generation});
   assertSameRun(waiting, cancelled);
   assert.equal(cancelled.status, 'needs_reconciliation');
   assert.equal(f.read('contending-process.json').status, 1);
   assert.equal(f.read('contending-open-result.json').error.code, 'PublicationStoreBusy');
   const written = combinedWaitingClosure(f, waiting.ref);
-  assert.equal(written.resumeIntent.generation, former.generation + 1);
-  assert.notEqual(written.resumeIntent.claimant, former.claimant);
+  const resumed = JSON.parse(written.resumeIntent);
+  assert.equal(BigInt(resumed.generation), BigInt(former.generation) + 1n);
+  assert.notEqual(resumed.claimant, former.claimant);
   assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'EnteredUnknown', 'Unsent']);
   assertSameRun(waiting, f.phase('resume'));
   assert.deepEqual(combinedWaitingClosure(f, waiting.ref), written);
