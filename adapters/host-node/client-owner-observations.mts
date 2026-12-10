@@ -1,6 +1,9 @@
 // Read-only composition of admitted Owner views. No events are synthesized,
 // persisted, or ordered across Owners, and no execution hook is installed.
-import {validRunRef, snapshotClientRequest} from '../../packages/client-wire/index.mjs';
+import {validRunRef, snapshotClientRequest, ownerHostKey, validOwnerHostCursors, prepareOwnerSources,
+  projectOwnerSnapshot, planOwnerHistory, projectOwnerHistory, ownerDisclosure, projectObservedOwner,
+  setUnmatchedOwnerCursors, fitOwnerProjection}
+  from '../../packages/client-wire/index.mjs';
 import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.mjs';
 
 import type {WireOwnerCursor, WireOwnerObservations, WireOwnerRef, WireRunRef} from '@actql/client-wire';
@@ -71,15 +74,8 @@ type View = {owner: Owner; kind: 'unavailable'; problem?: UnavailableProblem} | 
 };
 type Vector = {owner: WireOwnerRef; snapshotCid?: string; historyHead?: Position | null};
 type Collection = {source?: OwnerObservationSource; view: View; vector?: Vector; revoked?: true};
-type ProjectedHistory = {kind: HistoryProblem | 'acquisition_failed'} | {
-  kind: 'page'; entries: Extract<Observed['history'], {kind: 'page'}>['entries'];
-  position: Position | null; head: Position | null;
-};
-
 const numberOrNaN = (value: unknown) => typeof value === 'number' ? value : NaN;
 const wireBytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value), 'utf8');
-const exact = (value: unknown, fields: readonly string[]): value is Record<string, unknown> => value !== null && typeof value === 'object' &&
-  !Array.isArray(value) && Object.keys(value).sort().join(',') === [...fields].sort().join(',');
 const denied = () => Object.assign(new Error('RunObservationAccessDenied'), {code:'RunObservationAccessDenied'});
 const limited = () => Object.assign(new Error('ClientOwnerObservationLimit'),{code:'ClientOwnerObservationLimit'});
 const own = <Value,>(value: Value): Value => {
@@ -101,14 +97,9 @@ export function installClientOwnerObservations({control, authorizeRun, sourcesFo
         installedMaxEntries, installedMaxWireBytes).length) {
     throw new TypeError('InvalidClientOwnerObservationInstallation');
   }
-  const ownerKey = (value: unknown) => exact(value, ['kind', 'scopeCid', 'streamCid']) &&
-    typeof value.kind === 'string' && typeof value.scopeCid === 'string' && typeof value.streamCid === 'string'
-    ? control.ownerKey(JSON.stringify(value)) : '';
+  const ownerKey = (value: unknown) => ownerHostKey(value, owner => control.ownerKey(JSON.stringify(owner)));
   return async (request: OwnerObservationRequest) => {
-    if (!validRunRef(request?.ref) || request.cursors !== undefined &&
-        (!Array.isArray(request.cursors) || request.cursors.length > 5 ||
-          request.cursors.some(cursor => !exact(cursor,['owner','value']) ||
-            ownerKey(cursor.owner) === '' || typeof cursor.value !== 'string' || cursor.value.length > 8192))) {
+    if (!validRunRef(request?.ref) || !validOwnerHostCursors(request.cursors, ownerKey)) {
       throw new TypeError('InvalidClientOwnerObservationRequest');
     }
     const {signal,...data}=request;
@@ -122,17 +113,11 @@ export function installClientOwnerObservations({control, authorizeRun, sourcesFo
     const supplied = await sourcesFor(selected);
     // Installation hooks and identities are one admission snapshot. Their
     // authorization functions still consult live authority on every call.
-    const sources: readonly OwnerObservationSource[] = Array.isArray(supplied) ? supplied.map((source: OwnerObservationSource) =>
-      Object.freeze({...source,...(source.kind === 'problem' ? {} : {owner:own(source.owner)})})) : supplied;
-    if (!Array.isArray(sources) || sources.some(source => typeof source.authorize !== 'function' ||
-        source.kind !== 'problem' && (typeof source.readSnapshot !== 'function' ||
-          !['formal', 'not_provided'].includes(source.history) ||
-          source.history === 'formal' && (typeof source.readPage !== 'function' || codec === undefined))) ||
-        !control.sourcesValid(sources.map(source => source.kind === 'problem' ? source.ownerKind : ''),
-          sources.map(source => source.kind === 'problem' ? '' : ownerKey(source.owner)),
-          sources.map(source => source.kind === 'problem' ? source.problem : ''))) {
-      throw new TypeError('InvalidClientOwnerObservationSources');
-    }
+    const sources = prepareOwnerSources(supplied, codec !== undefined, (source, problem) =>
+      Object.freeze({...source, ...(problem ? {} : {
+        owner:own((source as Extract<OwnerObservationSource, {owner: WireOwnerRef}>).owner),
+      })}), ownerKey, control.sourcesValid.bind(control));
+    if (sources === undefined) throw new TypeError('InvalidClientOwnerObservationSources');
     if (await authorizeRun(selected) !== true) throw denied();
     const cursors = selected.cursors ?? [];
     const cursorKeys = cursors.map(cursor => ownerKey(cursor.owner));
@@ -160,53 +145,31 @@ export function installClientOwnerObservations({control, authorizeRun, sourcesFo
       let snapshot: Snapshot | undefined, snapshotProblem: Extract<View, {kind: 'observed'}>['snapshotProblem'];
       try {
         const value = await source.readSnapshot({...selected,maxWireBytes:acquisitionBytes});
-        const fields = value !== null && typeof value === 'object' && !Array.isArray(value) ? Object.keys(value) : [];
-        const problem = control.snapshotProblem(fields, () => numberOrNaN(value.revision),
-          acquisitionBytes, () => wireBytes(value));
-        if (problem) snapshotProblem = {kind:problem};
-        else snapshot = own(value);
+        ({snapshot, snapshotProblem} = projectOwnerSnapshot(value, acquisitionBytes,
+          control.snapshotProblem.bind(control), () => wireBytes(value), () => own(value)));
       } catch {snapshotProblem = {kind:'acquisition_failed'};}
       if (!await permitted()) {unavailable(owner.kind); continue;}
       const cursorIndex = control.matchCursor(cursorKeys, ownerKey(owner), source.history === 'formal');
-      let history: Observed['history'] = {kind: cursorIndex === -2 ? 'cursor_mismatch' : 'not_provided'};
-      let historyHead: Position | null | undefined;
-      if (source.history === 'formal' && cursorIndex !== -2) {
-        let after: Position | null = null;
-        if (cursorIndex >= 0) {
-          const decoded = codec!.read(cursors[cursorIndex].value, {ref:selected.ref, owner});
-          if (decoded.kind === 'matched') after = decoded.position;
-          else history = {kind: decoded.kind};
-        }
-        if (history.kind === 'not_provided') {
-          try {
-            const page = await source.readPage({...selected, after, maxEntries, maxWireBytes:acquisitionBytes});
-            if (control.historyProblem(page?.kind)) history = {kind: page.kind as HistoryProblem};
-            else {
-              const projection: ProjectedHistory = JSON.parse(control.history(
-                JSON.stringify(page), JSON.stringify(after), maxEntries, acquisitionBytes));
-              if (projection.kind !== 'page') history = {kind: projection.kind};
-              else {
-                const {entries, position, head} = projection;
-                history = {kind:'page', entries, ...(position === null ? {} :
-                  {cursor:{owner, value:codec!.issue({ref:selected.ref, owner, position})}})};
-                historyHead = head;
-              }
-            }
-          } catch {history = {kind:'acquisition_failed'};}
-        }
+      const plan = planOwnerHistory(source.history === 'formal', cursorIndex,
+        () => codec!.read(cursors[cursorIndex].value, {ref:selected.ref, owner}));
+      let history = plan.history, historyHead: Position | null | undefined;
+      if (plan.read && source.history === 'formal') {
+        try {
+          const {after} = plan;
+          const page = await source.readPage({...selected, after, maxEntries, maxWireBytes:acquisitionBytes});
+          ({history, head:historyHead} = projectOwnerHistory(page, owner, control.historyProblem.bind(control),
+            () => JSON.parse(control.history(JSON.stringify(page), JSON.stringify(after), maxEntries, acquisitionBytes)),
+            position => codec!.issue({ref:selected.ref, owner, position})));
+        } catch {history = {kind:'acquisition_failed'};}
       }
       // Authorization may have changed during either asynchronous Owner read.
       // Discard all buffered details instead of revealing a protected gap.
       if (!await permitted()) {unavailable(owner.kind); continue;}
-      const view: View = {owner:owner.kind,ownerRef:owner,kind:'observed',...(snapshot === undefined
-        ? {snapshotProblem} : {snapshot}),history};
-      // A current-only view has no semantic replay revision. Bind its exact
-      // content separately; Run control.revision remains inside its own fact
-      // and is the only revision used by the cancellation operation.
-      const vector: Vector = {owner, ...(snapshot === undefined ? {} : {snapshotCid: control.snapshotCid(
-        canonicalValueJson({version:'actql-owner-snapshot/0.1', ref:selected.ref, owner, snapshot}, {dataKeys:true}))}),
-        ...(historyHead === undefined ? {} : {historyHead})};
-      collected.push({source, view, vector});
+      // Bind exact current content without creating a replay revision.
+      const projected = projectObservedOwner(owner, snapshot, snapshotProblem, history, historyHead,
+        () => control.snapshotCid(canonicalValueJson(
+          {version:'actql-owner-snapshot/0.1', ref:selected.ref, owner, snapshot}, {dataKeys:true})));
+      collected.push({source, ...projected});
     }
     if (await authorizeRun(selected) !== true) throw denied();
     // Retain the original disclosure recheck across all earlier Owner reads.
@@ -219,29 +182,16 @@ export function installClientOwnerObservations({control, authorizeRun, sourcesFo
         delete record.vector;
       }
     }
-    const disclosure: {selected: number[]; unmatched: number[]} = JSON.parse(control.disclose(
-      collected.map(({view}) => view.owner), collected.map(({source, revoked}) => revoked ? 2 : source === undefined ? 1 : 0),
-      collected.map(({view}) => view.kind === 'observed' ? ownerKey(view.ownerRef) : ''), cursorKeys));
-    if (disclosure.unmatched.length) envelope.unmatchedCursors = disclosure.unmatched.map(index => ({index, kind:'unavailable'}));
-    else delete envelope.unmatchedCursors;
+    const disclosure = ownerDisclosure(collected, cursorKeys, ownerKey,
+      (...input): {selected:number[];unmatched:number[]} => JSON.parse(control.disclose(...input)));
+    setUnmatchedOwnerCursors(envelope, disclosure.unmatched);
     const slotBytes = control.slotBytes(maxWireBytes, wireBytes(envelope), disclosure.selected.length);
     for (const index of disclosure.selected) {
       const {view, vector} = collected[index];
-      if (view.kind === 'unavailable') {owners.push(view); continue;}
-      const revision = vector!;
-      if (!control.fit(slotBytes, view.history.kind === 'page', view.snapshot !== undefined, step => {
-        if (step === 'drop_history') {
-          view.history = {kind:'limit_exceeded'};
-          delete revision.historyHead;
-        } else if (step === 'drop_snapshot') {
-          delete view.snapshot;
-          view.snapshotProblem = {kind:'limit_exceeded'};
-          delete revision.snapshotCid;
-        }
-        return wireBytes(view) + wireBytes(revision);
-      })) throw limited();
-      owners.push(view);
-      revisionVector.push(revision);
+      if (!fitOwnerProjection(view, vector, slotBytes, control.fit.bind(control),
+        () => wireBytes(view) + wireBytes(vector), () => owners.push(view), () => revisionVector.push(vector!))) {
+        throw limited();
+      }
     }
     if (await authorizeRun(selected) !== true) throw denied();
     if (wireBytes(envelope) > maxWireBytes) throw limited();

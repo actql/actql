@@ -1,7 +1,8 @@
 // A stateless Host binding for existing Owner history prefixes. The token is
 // neither authority nor a new history store. Callers reauthorize before read.
 import {KeyObject, createPrivateKey, createPublicKey, sign, verify} from 'node:crypto';
-import {validRunRef, snapshotClientRequest} from '../../packages/client-wire/index.mjs';
+import {validRunRef, snapshotClientRequest, ownerHostKey, validOwnerPosition,
+  validOwnerCursorClock, ownerCursorExpiry, ownerCursorTime} from '../../packages/client-wire/index.mjs';
 import type {OwnerObservationControl} from './client-owner-observations.mjs';
 
 interface Position {generation: string; revision: number; entryCid: string}
@@ -14,8 +15,6 @@ interface CursorConfiguration {
 
 
 const domain = 'actql-owner-observation-cursor/0.1';
-const exact = (value: unknown, keys: readonly string[]): value is Record<string, unknown> => value !== null && typeof value === 'object' &&
-  !Array.isArray(value) && Object.keys(value).sort().join(',') === [...keys].sort().join(',');
 const mismatch = () => Object.freeze({kind:'cursor_mismatch'});
 
 export function createClientOwnerCursorCodec({control, privateKey, publicKey, now=Date.now, maxAgeMs=300000}: CursorConfiguration) {
@@ -24,8 +23,8 @@ export function createClientOwnerCursorCodec({control, privateKey, publicKey, no
   }
   const clock=()=>{
     const value=now();
-    if(!Number.isSafeInteger(value) || (value as number) < 0)throw new TypeError('InvalidClientOwnerCursorClock');
-    return value as number;
+    if(!validOwnerCursorClock(value))throw new TypeError('InvalidClientOwnerCursorClock');
+    return value;
   };
   const secret = privateKey instanceof KeyObject ? privateKey : createPrivateKey(privateKey);
   const selected = publicKey instanceof KeyObject ? publicKey : createPublicKey(publicKey);
@@ -35,18 +34,14 @@ export function createClientOwnerCursorCodec({control, privateKey, publicKey, no
         .equals(selected.export({type:'spki', format:'der'}))) {
     throw new TypeError('InvalidClientOwnerCursorKeys');
   }
-  const ownerKey = (value: unknown) => exact(value, ['kind','scopeCid','streamCid']) &&
-    typeof value.kind === 'string' && typeof value.scopeCid === 'string' && typeof value.streamCid === 'string'
-    ? control.ownerKey(JSON.stringify(value)) : '';
-  const validPosition = (value: unknown): value is Position => exact(value, ['generation','revision','entryCid']) &&
-    typeof value.generation === 'string' && typeof value.revision === 'number' && typeof value.entryCid === 'string' &&
-    control.positionValid(JSON.stringify(value));
+  const ownerKey = (value: unknown) => ownerHostKey(value, owner => control.ownerKey(JSON.stringify(owner)));
+  const validPosition = (value: unknown) => validOwnerPosition(value, position => control.positionValid(JSON.stringify(position)));
   return Object.freeze({
     issue({ref, owner, position}: {ref: unknown; owner: unknown; position: unknown}) {
       if (!validRunRef(ref) || !ref.namespaceId.isWellFormed() ||
           ownerKey(owner) === '' || !validPosition(position)) throw new TypeError('InvalidClientOwnerCursorScope');
-      const expiresAt=clock()+maxAgeMs;
-      if(!Number.isSafeInteger(expiresAt))throw new TypeError('InvalidClientOwnerCursorLifetime');
+      const expiresAt=ownerCursorExpiry(clock(), maxAgeMs);
+      if(expiresAt < 0)throw new TypeError('InvalidClientOwnerCursorLifetime');
       const claim = {version:domain, expiresAt, ref:snapshotClientRequest(ref),
         owner:snapshotClientRequest(owner), position:snapshotClientRequest(position)};
       // These fixed fields contain admitted identities and a bounded counter.
@@ -71,8 +66,8 @@ export function createClientOwnerCursorCodec({control, privateKey, publicKey, no
         const claim: {ref?: unknown; position?: unknown} | null = JSON.parse(wire);
         if (!validRunRef(claim?.ref)) return mismatch();
         const expiresAt = control.cursorExpiry(wire, domain, ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, key);
-        if (expiresAt < 0) return mismatch();
-        if (clock() >= expiresAt) return Object.freeze({kind:'cursor_expired'});
+        const kind = ownerCursorTime(expiresAt, clock);
+        if (kind !== 'matched') return Object.freeze({kind});
         return Object.freeze({kind:'matched', position:Object.freeze({...claim.position as Position})});
       } catch {return mismatch();}
     },
