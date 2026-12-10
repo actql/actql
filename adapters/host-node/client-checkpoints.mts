@@ -159,11 +159,15 @@ const PAGE = 100;
 const modelCheckpointFields = ['reviewers', 'hostKey', 'reviewReaders', 'checkpointTtlMs',
   'leaseMs', 'maxReviewBytes', 'resumeAfterAnswer', 'faultInjection'];
 const legacyCheckpointFields = ['answeringAuthorities', 'effectRequiredClaims', 'sweepPage', 'decide'];
+const combinedSourceCheckpointFields = ['reviewers', 'hostKey', 'reviewReaders', 'faultInjection'];
 
 // The remaining pre-Run, Source and Target settings move with stage 4b.
-export function selectInstalledCheckpointRoute(authorization: Authorization, model: object | undefined) {
+export function selectInstalledCheckpointRoute(authorization: Authorization, model: object | undefined,
+    configuredSource = false) {
   if (legacyCheckpointFields.some(name => name in authorization)) return 'legacy';
   if (!modelCheckpointFields.some(name => name in authorization)) return 'combined';
+  if (configuredSource && modelCheckpointFields.every(name =>
+    !(name in authorization) || combinedSourceCheckpointFields.includes(name))) return 'combined';
   return model !== undefined && authorization.hostKey !== undefined ? 'combined-model' : 'legacy';
 }
 

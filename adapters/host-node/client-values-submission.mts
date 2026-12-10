@@ -480,7 +480,9 @@ export function installNodeValuesSubmission(moon: unknown, journal: Journal) {
     if (failure && retainedProblem === undefined) throw issue('InvalidClientNodeValuesSubmissionOriginal');
     const problem = retainedProblem === undefined ? undefined :
       {code: runtimeField(retainedProblem, 0), classification: runtimeField(retainedProblem, 1)} as Problem;
+    const intentWire = failure ? runtimeUnboxedReferenceOption(runtimeField(value, 7)) : undefined;
     return Object.freeze({snapshot, outerRevision: revision(value, 1, 2), phase, intentCid, problem,
+      intentWire: typeof intentWire === 'string' ? intentWire : undefined,
       admissionWire: phase === 'ready' ? admissionWire(snapshot) : undefined,
       // The Run found while Preparing is private evidence for the existing
       // refresh authorizer. It is never an admission reply or start grant.

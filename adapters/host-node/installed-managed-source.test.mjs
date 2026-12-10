@@ -7,8 +7,9 @@ import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {parse} from 'acorn';
 import {ExecutionAuthorizationError} from '../host-common/authorization-gate.mjs';
-import {installLocalHostStore, localRetainedStore, localSnapshotStore} from '../local-node/retained-store.mjs';
-import {bindInstalledManagedSources, prepareConfiguredSourceInputs, prepareConfiguredSourceMember} from './installed-managed-source.mjs';
+import {localRetainedStore, localSnapshotStore} from '../local-node/retained-store.mjs';
+import {bindInstalledManagedSources, installLocalHostStore, prepareConfiguredSourceInputs,
+  prepareConfiguredSourceMember} from './installed-managed-source.mjs';
 import {computePhysicalCapacity} from '../connectors/duckdb/node/physical-capacity.mjs';
 import {contentCid} from './local-account-config.mjs';
 import {duckDBPhysicalTarget} from './duckdb-physical-target.mjs';

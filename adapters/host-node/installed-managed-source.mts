@@ -1,6 +1,11 @@
 // The existing Host Run owns admission and retirement. This view associates
 // each real Source preparation with that same parent; it owns no Ledger,
 // physical reader, retry engine or replacement cleanup acknowledgement.
+import {mkdir} from 'node:fs/promises';
+import {join} from 'node:path';
+import {installLocalRetainedStore, installLocalSnapshotStore, type LocalStoreLeaseFactory}
+  from '../local-node/retained-store.mjs';
+import {createLocalRetainedStore} from '../store-local/files.mjs';
 import {ExecutionAuthorizationError} from '../host-common/authorization-gate.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import {capturedDuckDBConfiguration} from './captured-duckdb-source.mjs';
@@ -169,4 +174,27 @@ export function bindInstalledManagedSources(profile: ManagedProfile | undefined,
     }
   }
   return Object.freeze({...profile, ...forwarded, sources: Object.freeze(sources)});
+}
+
+// Both Host routes use this lease factory after their Compute owner reserves
+// the original output or snapshot capacity. Installing it performs no I/O.
+type InstalledStoreFault = NonNullable<Parameters<typeof installLocalSnapshotStore>[1]> & Readonly<{
+  localSnapshotStoreFactory?(input: Readonly<{key: string; bytes: number; frame: number;
+    parentDirectory: string; signal?: AbortSignal}>): ReturnType<LocalStoreLeaseFactory>;
+}>;
+export function installLocalHostStore(root: string, retainedRelationOutput: boolean, faultInjection?: InstalledStoreFault) {
+  const snapshotFactory = faultInjection?.localSnapshotStoreFactory;
+  if (snapshotFactory !== undefined && (typeof faultInjection !== 'function' || typeof snapshotFactory !== 'function')) {
+    throw new TypeError('InvalidLocalSnapshotStoreFactory');
+  }
+  const directory = join(root, 'carrier-snapshots');
+  const install = retainedRelationOutput ? installLocalRetainedStore : installLocalSnapshotStore;
+  return install(async (key, bytes, frame, signal) => {
+    signal?.throwIfAborted();
+    await mkdir(directory, {recursive: true, mode: 0o700});
+    signal?.throwIfAborted();
+    return snapshotFactory === undefined
+      ? createLocalRetainedStore({parentDirectory: directory, capacityBytes: bytes, maxFrameBytes: frame, maxEntries: 1})
+      : snapshotFactory(Object.freeze({key, bytes, frame, parentDirectory: directory, signal}));
+  }, faultInjection);
 }

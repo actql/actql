@@ -64,6 +64,7 @@ type CleanupEntry<Ref> = DispatchPreparationCustody & DebugCleanup & SampleClean
   sampleProfileObservation?: unknown;
   stopObservationPending?: boolean;
   observeSettledExecution?: (receipt: object) => Promise<unknown>;
+  observeSourceStop?: (confirmed: () => boolean) => Promise<unknown>;
   settledExecutionReceipt?: object;
   failureObservationPending?: boolean;
   finishPending?: boolean;
@@ -349,10 +350,24 @@ export function createClientDispatchCleanup<Ref, Frame extends BudgetFrame>({ent
       if (entry.observeSettledExecution === undefined) await observeStop(entry);
       else {
         const receipt = entry.settledExecutionReceipt;
-        if (receipt === undefined) throw new Error('ClientRunStopCleanupOriginalUnavailable');
-        // A failed durable observation retains the exact acknowledged
-        // execution receipt for the next cleanup, with no second close.
-        await entry.observeSettledExecution(receipt);
+        if (receipt !== undefined) {
+          // Keep the exact acknowledged receipt if the durable observation
+          // fails. A retry must not close the execution a second time.
+          await entry.observeSettledExecution(receipt);
+        } else {
+          // The original claim may cover a Source read before any Compute
+          // entered. Only the same dispatch's confirmed cleanup can settle it.
+          const confirmed = () => entries.get(keyOf(entry.ref)) === entry &&
+            entry.stopObservationPending === true && entry.computeStartAttempted !== true &&
+            entry.sourceCapture === undefined && entry.sourcePreparations === undefined &&
+            entry.pendingSetup === undefined && entry.cleanupOwner === undefined &&
+            entry.cleanupHandle === undefined && !entry.unresolvedCleanup;
+          if (entry.observeSourceStop === undefined || !confirmed()) {
+            throw new Error('ClientRunStopCleanupOriginalUnavailable');
+          }
+          await entry.observeSourceStop(confirmed);
+          entry.observeSourceStop = undefined;
+        }
         entry.settledExecutionReceipt = undefined;
         entry.observeSettledExecution = undefined;
         entry.stopObservationPending = false;

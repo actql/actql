@@ -105,6 +105,7 @@ type Installation = Readonly<{
   namespaceId: string;
   now(): string;
   observeAdmission?(ref: Reference, requestId: string): void;
+  authorizeAdmission?(submission: Submission): void;
   prepare(submission: Submission, installedPolicy: InstalledPolicy, original: NodeValuesSubmissionOriginal): BoundPlan;
   authorizeStart(submission: Submission, run: AuthorizeStart): unknown;
   stopFacts(ref: Reference, failureObserved: boolean): ReturnType<StopFacts>;
@@ -187,6 +188,14 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       submissionObservedAt: observedAt, maxRecords, current,
       selectPublicationBinding, fundBody, fundDecode: fundSubmission, fundConstruction: fundEncode,
     };
+    try {
+      original.authorizeAdmission?.(submission);
+    } catch (error) {
+      if (prepared.observeUnadmittedPreparationFailure !== undefined) {
+        return prepared.observeUnadmittedPreparationFailure(error);
+      }
+      throw error;
+    }
     const originalProgram = submission.preparedProgram;
     const modelJournal = bound.model === true ? original.bindModelJournal : undefined;
     let accepted: ReturnType<FirstWrite>;
@@ -238,11 +247,18 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
   }
 
   function submit(submission: Submission, prepared: NodeValuesSubmissionOriginal) {
-    const {bound, policy} = withInstalledPolicy(submission, prepared, policy =>
-      ({bound: prepare(submission, policy, prepared), policy}));
+    const observeFailure = prepared.observeUnadmittedPreparationFailure ?? ((error: unknown): never => {throw error;});
+    let selected;
+    try {
+      selected = withInstalledPolicy(submission, prepared, policy =>
+        ({bound: prepare(submission, policy, prepared), policy}));
+    } catch (error) {
+      return observeFailure(error);
+    }
+    const {bound, policy} = selected;
     if (bound.model === true && original.bindModelJournal === undefined) throw unavailable();
     return 'prepareSources' in bound && bound.prepareSources !== undefined
-      ? bound.prepareSources().then(sources => admitAndStart(submission, prepared, bound, policy, sources))
+      ? bound.prepareSources().then(sources => admitAndStart(submission, prepared, bound, policy, sources), observeFailure)
       : admitAndStart(submission, prepared, bound, policy);
   }
 

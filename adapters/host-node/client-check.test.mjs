@@ -333,7 +333,11 @@ const configuredSourceAccount = canonicalJson({
 });
 
 async function configuredSourceClient(t, entrance, configuration, options = {}) {
-  const installed = {...options, authorization: {accountConfiguration: configuredSourceAccount, ...options.authorization}};
+  const installed = {...options, authorization: {accountConfiguration: configuredSourceAccount, ...options.authorization,
+    observe(name, detail) {
+      if (name === 'dispatch_failed') t.diagnostic(JSON.stringify(detail));
+      options.authorization?.observe?.(name, detail);
+    }}};
   const client = entrance === 'local' ? await localClient(t, configuration, installed)
     : await httpClient(t, configuration, undefined, installed);
   client.permitExplicitExecution();
@@ -351,7 +355,8 @@ for (const entrance of Object.keys(entrances)) {
       const result = profileCount === 1 ? 'main' : 'joined';
       const expected = profileCount === 1 ? [{id: 1}, {id: 2}] : configuredSourceJoinRows;
       const run = await client.startSource(text, {format});
-      assert.equal((await run.wait()).status, 'succeeded');
+      const state = await run.wait();
+      assert.equal(state.status, 'succeeded', JSON.stringify(state));
       assert.deepEqual(await run.result(result).all(), expected);
       const reader = await client.reopen();
       const saved = await reader.attach(run.ref);
@@ -380,7 +385,8 @@ test('configured Source JOIN retains file output on the combined Journal across 
         }}});
       const provider = observeConfiguredJoinProviders(t, client.root);
       const run = await client.startSource(configuredSourceJoin, {format: 'json'});
-      assert.equal((await run.wait({signal: AbortSignal.timeout(30_000)})).status, 'succeeded');
+      const state = await run.wait({signal: AbortSignal.timeout(30_000)});
+      assert.equal(state.status, 'succeeded', JSON.stringify(state));
       assert.ok(representations.some(output => output.representation === 'retained-file'),
         'the combined Host published a retained-file Result');
       assert.equal(provider.snapshot().sourceReadSessions, 2);
@@ -433,10 +439,11 @@ test('configured Source JOIN cancellation returns the acquired physical holding 
         assert.equal(physical.sourceReadSessions, 1);
         opened = physical.sourceProviderOpens;
         assert.ok(opened.length > 0 && opened.every(path => path === join(client.root, 'source-0/records.duckdb')));
-        await run.cancel();
+        const cancellation = await run.cancel();
+        assert.equal(cancellation.kind, 'accepted', JSON.stringify(cancellation));
       } finally {release.resolve();}
       const state = await terminal;
-      assert.equal(state.status, 'cancelled');
+      assert.equal(state.status, 'cancelled', JSON.stringify(state));
       assert.equal(state.control.physical_stop, 'confirmed');
       const usage = await Promise.race([cleaned.promise, delay(30_000, undefined, {ref: false}).then(() => {
         assert.fail('The original dispatch did not release its physical resources');
@@ -449,8 +456,11 @@ test('configured Source JOIN cancellation returns the acquired physical holding 
       assert.deepEqual(provider.snapshot().sourceProviderOpens, opened, 'cancellation does not open the second Source');
       const before = provider.snapshot();
       const saved = await (await client.reopen()).attach(run.ref);
-      assert.equal((await saved.status()).status, 'cancelled');
-      await assert.rejects(saved.result('joined').all(), {code: 'ResultAccessDenied'});
+      const restored = await saved.status();
+      assert.equal(restored.status, 'cancelled');
+      assert.equal(restored.result_available, false);
+      const code = entrance === 'local' ? 'ResultUnavailable' : 'ResultAccessDenied';
+      await assert.rejects(saved.result('joined').all(), {code});
       assert.deepEqual(provider.snapshot(), before, 'cancelled attach cannot reopen either Source');
       assertJournal(join(client.root, 'state'));
     });

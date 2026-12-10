@@ -176,6 +176,7 @@ type Entry = FailureFields & Parameters<typeof releaseDispatchPreparationHost>[0
   promise?: Promise<unknown>; publicationWait?: Promise<void>; finished?: () => unknown; retirePreparation?: () => void;
   observeStopped?: (outcome: Terminal) => unknown; terminalOutcome?: Terminal;
   observeSettledExecution?: (receipt: object) => Promise<unknown>;
+  observeSourceStop?: (confirmed: () => boolean) => Promise<unknown>;
   valuesStop?: {retainExecution?: (execution: Execution) => void; checkpoint?: InferResult['checkpoint']};
   cleanupOwner?: Execution; cleanupHandle?: FailureHandle;
   acquisitionLedger?: unknown; pendingSetup?: unknown; sourceCapture?: Readonly<{close(): unknown}> | Capture;
@@ -1587,7 +1588,12 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
             entry.observeSettledExecution = async () => {
               throw new Error('ClientRunStopCleanupOriginalUnavailable');
             };
+            if (acquiring && !inferring && !generatingContent && !serializing) {
+              entry.observeSourceStop = confirmed => physical.observeSourceStop(confirmed,
+                !entry.abort.signal.aborted && Object.hasOwn(entry, 'primaryFailure'));
+            }
             valuesStop.retainExecution = execution => {
+              entry.observeSourceStop = undefined;
               const observe = physical.output(execution);
               entry.observeSettledExecution = receipt => {
                 const failureObserved = !entry.abort.signal.aborted && Object.hasOwn(entry, 'primaryFailure');
