@@ -20023,6 +20023,28 @@
       }
     },
     {
+      "requirement_id": "actql.protocol.run/captured-result-payloads.inventory",
+      "statement_sha256": "813f16b8e17456ccead1e49a79cda514a259532511b6551b2f303b589290c0f0",
+      "status": "pending",
+      "reason": "implementation_evidence_required",
+      "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
+      "source": {
+        "anchor": "captured-result-payloads",
+        "kind": "prose"
+      }
+    },
+    {
+      "requirement_id": "actql.protocol.run/captured-result-payloads.verify",
+      "statement_sha256": "273c36c8eb5f3808b4fe92aeb63859e9670643b79e12208023a2a15175b9222e",
+      "status": "pending",
+      "reason": "implementation_evidence_required",
+      "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
+      "source": {
+        "anchor": "captured-result-payloads",
+        "kind": "prose"
+      }
+    },
+    {
       "requirement_id": "actql.protocol.run/captured-effect-dependencies.explicit-inventory",
       "statement_sha256": "c8d06f7cf5bc694222a388e04239fb0c44a3226ac594955a860bf914dc9a5914",
       "status": "pending",
@@ -20112,7 +20134,7 @@
     },
     {
       "requirement_id": "actql.protocol.run/machine-contracts.exact-artifacts",
-      "statement_sha256": "d0b53c6b6b75c7ef7c13b492bcea4306f899d66e9d42a7cf9841c4163ec764bc",
+      "statement_sha256": "e8c306547071ab1d2d33737bed613df72cfe1b1197267aeea6d90eb291ccf052",
       "status": "pending",
       "reason": "implementation_evidence_required",
       "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
