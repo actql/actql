@@ -21,6 +21,15 @@ pub struct ClientNodeSavedModelSettlement {
 pub struct ClientNodeReadModelCall {
   entry : @model.SavedModelCallEntry
   settlement : ClientNodeSavedModelSettlement?
+  stopped : ClientNodeStoppedModelSettlement?
+}
+
+///|
+struct ClientNodeStoppedModelSettlement {
+  request : @publication_host.ClientRequestIdentity
+  definition : @publication.PublicationContract
+  entry : @publication_host.ClientJournalPhysicalRow
+  settlement : @publication_host.ClientJournalPhysicalRow
 }
 
 ///|
@@ -48,13 +57,15 @@ fn read_node_model_saved_settlement(
   run : ClientNodeModelJournalRun,
   scope : @publication.BoundModelInvocationScope,
   call : @publication.RunEvidenceValue,
+  slot : Int32,
   entry : @model.SavedModelCallEntry,
   locations : FixedArray[@model.ModelCallSettlementEvidenceLocation],
   evidence : ClientNodeModelEvidenceStorage,
   raw : @publication.RunEvidenceValue?,
-) -> Result[ClientNodeSavedModelSettlement, @node_journal.HostError] {
+) -> Result[ClientNodeSavedModelSettlement?, @node_journal.HostError] {
   let unavailable = node_publication_coded_error("ModelSettlementCustodyLost")
-  let last = locations.length() - 1
+  let terminal_failure = locations.length() < 6
+  let last = locations.length() - (if terminal_failure { 0 } else { 1 })
   let leaves = Array(capacity=last)
   let mut held = 0L
   for index in 0..<last {
@@ -93,6 +104,21 @@ fn read_node_model_saved_settlement(
       leaves.push(leaf)
     }
   }
+  if terminal_failure {
+    guard @publication.check_stopped_model_attempt(
+        scope,
+        slot,
+        leaves[0],
+        leaves[1],
+        leaves[2],
+        leaves[3],
+        attachment=leaves.get(4),
+      )
+      is Ok(_) else {
+      return Err(unavailable)
+    }
+    return Ok(None)
+  }
   let location = locations[last]
   guard location.role == "model_capture_bundle" &&
     read_node_model_settlement_wire(rows, evidence, location, held)
@@ -126,13 +152,15 @@ fn read_node_model_saved_settlement(
       raw,
     ) {
     Ok(original) =>
-      Ok({
-        state: node_model_settlement_state(original.outcome),
-        original,
-        bundle,
-        bundle_wire,
-        bundle_cid: location.cid,
-      })
+      Ok(
+        Some({
+          state: node_model_settlement_state(original.outcome),
+          original,
+          bundle,
+          bundle_wire,
+          bundle_cid: location.cid,
+        }),
+      )
     Err(_) => {
       ignore(@publication.release_model_capture_bundle_read(bundle))
       Err(unavailable)
@@ -178,7 +206,7 @@ pub fn client_read_node_model_call_slot(
               key,
               @model.MODEL_CALL_SETTLEMENT_INDEX_BYTES.to_int64(),
             ) {
-            Ok(None) => Ok(Some({ entry, settlement: None, }))
+            Ok(None) => Ok(Some({ entry, settlement: None, stopped: None, }))
             Err(_) => Err(unavailable)
             Ok(Some(settlement)) => {
               guard @model.read_model_call_settlement_locations(
@@ -195,10 +223,20 @@ pub fn client_read_node_model_call_slot(
                 return Err(unavailable)
               }
               read_node_model_saved_settlement(
-                rows, run, scope, call, entry, locations, evidence, raw,
+                rows, run, scope, call, slot, entry, locations, evidence, raw,
               ).map(value => {
-                received_bundle = Some(value.bundle)
-                Some({ entry, settlement: Some(value), })
+                received_bundle = value.map(saved => saved.bundle)
+                let stopped = if value is None {
+                  Some({
+                    request: run.request,
+                    definition: run.definition,
+                    entry: row,
+                    settlement,
+                  })
+                } else {
+                  None
+                }
+                Some({ entry, settlement: value, stopped, })
               })
             }
           }
@@ -217,6 +255,7 @@ pub(all) struct ClientNodeRestoredModelCall {
   attempt_cid : String
   state : String
   bundle_cid : String?
+  stopped : ClientNodeStoppedModelSettlement?
 }
 
 ///|
@@ -238,7 +277,16 @@ pub fn client_restore_node_model_call(
   ).bind(saved => {
     match saved {
       None => Ok(None)
-      Some({ entry, settlement: None, }) =>
+      Some({ entry, stopped: Some(stopped), .. }) =>
+        Ok(
+          Some({
+            attempt_cid: @publication.run_evidence_value_identity(entry.attempt),
+            state: "SavedFailure",
+            bundle_cid: None,
+            stopped: Some(stopped),
+          }),
+        )
+      Some({ entry, settlement: None, .. }) =>
         @model.restore_prepared_model_unknown(
           prepared,
           slot,
@@ -251,9 +299,10 @@ pub fn client_restore_node_model_call(
             attempt_cid: @publication.run_evidence_value_identity(entry.attempt),
             state: "EnteredUnknown",
             bundle_cid: None,
+            stopped: None,
           })
         })
-      Some({ entry, settlement: Some(settlement), }) => {
+      Some({ entry, settlement: Some(settlement), .. }) => {
         let { outcome, capture, records, attachment, } = settlement.original
         let restored = @model.restore_prepared_model_call(
           prepared,
@@ -274,6 +323,7 @@ pub fn client_restore_node_model_call(
             attempt_cid: @publication.run_evidence_value_identity(entry.attempt),
             state: node_model_settlement_state(outcome),
             bundle_cid: Some(settlement.bundle_cid),
+            stopped: None,
           })
         })
       }

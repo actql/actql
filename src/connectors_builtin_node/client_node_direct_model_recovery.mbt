@@ -187,3 +187,100 @@ pub fn client_read_node_direct_model_send_mask(
     })
   })
 }
+
+///|
+/// Commit a Run failure only from an authenticated stopped settlement and the
+/// recovered owner's completed cleanup. Reuse the ordinary terminal state
+/// Write and the exact-successor check on a lost COMMIT response.
+#export_name("clientCommitRecoveredNodeDirectModelFailure")
+pub fn client_commit_recovered_node_direct_model_failure(
+  journal : @node_journal.Journal,
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+  stopped : ClientNodeStoppedModelSettlement,
+  at : String,
+  fund_body : (Int64) -> Bool,
+  assert_current : () -> Unit,
+  prior_stopped : (String, String, String, String) -> Bool,
+  fund_state : (Int64, Int64) -> Bool,
+) -> Result[Unit, @node_journal.HostError] {
+  let unavailable = node_publication_coded_error(
+    "ClientModelRecoveryOriginalUnavailable",
+  )
+  let (_, run) = saved.run()
+  guard @publication_host.client_request_identity_relation(
+      run.request,
+      stopped.request,
+    ) ==
+    @publication_host.SameRequest &&
+    @publication.publication_contract_identity(run.definition) ==
+    @publication.publication_contract_identity(stopped.definition) &&
+    @publication.run_definition_namespace(run.definition) is Some(namespace_id) &&
+    @publication.publication_index_scope_storage_key(
+      namespace_id,
+      @publication_host.client_request_authority_scope_cid(run.request),
+      @publication.publication_contract_identity(run.definition),
+      262144,
+      65536,
+      64,
+    )
+    is Ok(storage_key) else {
+    return Err(unavailable)
+  }
+  let (owner_key, owner_extent) = @publication_host.client_local_node_values_execution_owner_point(
+    run.request,
+  )
+  let result = journal.commit_run_write(
+    rows => {
+      let records = rows.record_reader()
+      let read = client_bind_node_publication_read(records, fund_body, None)
+      guard records.matches(
+          @publication.PUBLICATION_STORE_INDEX_NAMESPACE,
+          storage_key,
+          None,
+        ) &&
+        records.matches("metadata_deletion_fences", storage_key, None) &&
+        records.matches(
+          "client_model_call_originals",
+          stopped.entry.key,
+          Some({ revision: stopped.entry.revision, body: stopped.entry.body, }),
+        ) &&
+        records.matches(
+          "client_model_call_settlements",
+          stopped.settlement.key,
+          Some({
+            revision: stopped.settlement.revision,
+            body: stopped.settlement.body,
+          }),
+        ) &&
+        read.point(owner_key.namespace_name, owner_key.key, owner_extent)
+        is Ok(Some(owner)) &&
+        @publication_host.prepare_client_recovered_direct_model_stop(
+          saved,
+          owner,
+          prior => {
+            prior_stopped(
+              prior.token,
+              prior.anchor_identity,
+              prior.anchor_device,
+              prior.anchor_inode,
+            )
+          },
+          at,
+          fund_state,
+        )
+        is Ok(update) else {
+        @node_journal.abort_write(unavailable)
+        return None
+      }
+      Some(@publication_host.client_run_state_storage_update_plan(update))
+    },
+    assert_current,
+  )
+  match result {
+    Committed(_) => Ok(())
+    OutcomeUnknown(_, _) =>
+      Err(node_publication_coded_error("RunStateOutcomeUnknown"))
+    Unavailable(cause) | Conflict(cause) | DefinitelyNotCommitted(cause) =>
+      Err(cause)
+  }
+}

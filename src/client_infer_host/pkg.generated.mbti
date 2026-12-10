@@ -302,6 +302,8 @@ pub fn prepare_preconsumer_model_unit_observation(OutputUse, @run_publication_ho
 
 pub fn prepare_preconsumer_whole_model_unit_observation(OutputUse, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @physical_strategy_host.CapturedDAG, @physical_strategy_host.CapturedCompletedUnitResultHandoff, @execution_relation.CompletedRelationExportReceipt, Int32, Int32, Int32) -> @run_publication.CapturedEffectDependencyBody?
 
+pub fn prepare_stopped_call_settlement_original(Execution, @model_execution.ModelPreparedCallSet, @run_publication.BoundModelInvocationScope, Int32) -> Result[ModelCallSettlementOriginal, ModelCallSettlementOriginalIssue]
+
 pub fn prepared_call_set(Execution) -> @model_execution.ModelPreparedCallSet?
 
 pub fn prepared_composed_bounds(@run_publication_host.ClientInferOccurrence, @run_publication_host.ClientInferPlanGraph) -> Result[Limits, Issue]
@@ -529,7 +531,8 @@ pub fn ModelCallSettlementJournalWrite::holdings(Self) -> Array[(String, @run_pu
 pub fn ModelCallSettlementJournalWrite::outcome(Self) -> @model_execution.ModelCallSettlementOutcome
 
 pub struct ModelCallSettlementOriginal {
-  settlement : @model_execution.ModelCallSettlement
+  settlement : @model_execution.ModelCallSettlement?
+  prepared : @model_execution.ModelPreparedCallSet
   slot : Int32
   count : Int32
   scope_cid : String

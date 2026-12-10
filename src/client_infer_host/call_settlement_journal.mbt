@@ -59,12 +59,7 @@ pub fn prepare_call_settlement_journal_write(
     record.publication_binding == Some(binding) else {
     return Err(@model.ForeignOriginal)
   }
-  guard @model.model_call_entry_journal_matches_settlement(
-    entry,
-    proof.settlement,
-    proof.scope_cid,
-    proof.attempt_cid,
-  ) else {
+  guard matches_call_settlement_entry(entry, proof) else {
     return Err(@model.ForeignOriginal)
   }
   let target : @publication_host.ClientJournalPhysicalKey = {
@@ -78,12 +73,7 @@ pub fn prepare_call_settlement_journal_write(
   if !before_index(index_limit) {
     return Err(@model.Limit)
   }
-  guard @model.model_call_entry_journal_matches_settlement(
-    entry,
-    proof.settlement,
-    proof.scope_cid,
-    proof.attempt_cid,
-  ) else {
+  guard matches_call_settlement_entry(entry, proof) else {
     return Err(@model.ForeignOriginal)
   }
   @model.encode_model_call_settlement_journal(
@@ -184,4 +174,28 @@ pub fn call_settlement_journal_matches_saved(
   row.revision == 0L &&
   row.key == plan.mutation.target.key &&
   row.body == plan.mutation.body
+}
+
+///|
+fn matches_call_settlement_entry(
+  entry : @model.ModelCallEntryJournalWrite,
+  proof : ModelCallSettlementOriginal,
+) -> Bool {
+  match proof.settlement {
+    Some(settlement) =>
+      @model.model_call_entry_journal_matches_settlement(
+        entry,
+        settlement,
+        proof.scope_cid,
+        proof.attempt_cid,
+      )
+    None =>
+      @model.model_call_entry_journal_matches_stopped_attempt(
+        entry,
+        proof.prepared,
+        proof.slot,
+        proof.scope_cid,
+        proof.attempt_cid,
+      )
+  }
 }

@@ -1579,7 +1579,8 @@ export function openNodeInferOperation({moon, preparedProgram, step, graph,
     settlementSlot: (settlement: unknown) => moon.clientProgramInferCallSettlementSlot(settlement),
     withCurrentModelSettlement<Value>(settlement: unknown, use: (execution: object) => Value): Value {
       if (reclaimed || typeof active !== 'object' || active === null ||
-          moon.clientProgramInferCallSettlementSlot(settlement) === undefined) {
+          (settlement === undefined ? moon.clientProgramInferStoppedAttemptCount(active) === undefined
+            : moon.clientProgramInferCallSettlementSlot(settlement) === undefined)) {
         throw new Error('InferSettlementOwnerUnavailable');
       }
       return use(active);

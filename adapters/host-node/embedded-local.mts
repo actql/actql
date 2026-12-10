@@ -5847,6 +5847,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           after: string, limit: number): unknown;
         clientReadNodeDirectModelRecovery(saved: object, records: unknown, fund: (bytes: bigint) => boolean): unknown;
         clientReadNodeDirectModelSendMask(journal: Scoped, scope: string, count: number): unknown;
+        clientCommitRecoveredNodeDirectModelFailure(journal: Scoped, saved: object, stopped: object, at: string,
+          fundBody: (bytes: bigint) => boolean, assertCurrent: () => void,
+          priorStopped: (token: string, identity: string, device: string, inode: string) => boolean,
+          fundState: (retained: bigint, working: bigint) => boolean): unknown;
         clientSelectNodeDirectModelPublication(saved: object, policy: object, compiled: object, binding: object,
           fund: (bytes: number, nodes: number, depth: number) => boolean): unknown;
       }>;
@@ -5882,6 +5886,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             }));
           if (selected === undefined) return;
           const {original, recovery, policy} = selected;
+          const stoppedFailure = new Error('ModelSavedTerminalFailure');
+          let stopped: object | undefined;
           return await runWithRestoredModelInput(async retain => dispatch.track(ref, {
             async run(physical) {
               signal = physical.signal;
@@ -5928,7 +5934,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 const calls = bindNodeModelContinuationCalls(moon, local.journal, {...journalOriginal, current: checkCurrent,
                   fundBody: body, fundRun: run, fundEntry: bytes => nested(bytes, 12, 2), maxScopeBytes: BigInt(MAX_MODEL_INPUT_BYTES)},
                 preparedCallSet, journalOriginal.publication, selectedScope.identity, withModelEvidenceKey,
-                construction, bytes => nested(bytes, 48, 4));
+                construction, bytes => nested(bytes, 48, 4), proof => {
+                  stopped = proof;
+                  throw stoppedFailure;
+                });
                 const input = bindNodeModelCapturedInput(moon, local.journal, journalOriginal, preparedCallSet,
                   {current: checkCurrent, fundBody: body, fundRun: run}, withCheckpointEvidenceKey, coversCapturedInputWorkspace);
                 const port = {...calls, runEvidence, retainModelInput: input.retainModelInput};
@@ -5951,12 +5960,52 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                   }, body),
                 });
               };
-              return await execute!({store: local.publisher.view, preparedProgram: prepared, plan: plan as InstalledInferPlan, principalId: local.principal,
-                signal: physical.signal, retainExecution: physical.retainExecution, beginPhysicalWork: physical.beginPhysicalWork,
-                submission, existingModel: first, selectModelJournal, assertCurrent, completeModelPublication,
-                acceptedRetention: {dataPolicyCid, forPublication: () => retention}});
+              try {
+                const result = await execute!({store: local.publisher.view, preparedProgram: prepared, plan: plan as InstalledInferPlan, principalId: local.principal,
+                  signal: physical.signal, retainExecution: physical.retainExecution, beginPhysicalWork: physical.beginPhysicalWork,
+                  submission, existingModel: first, selectModelJournal, assertCurrent, completeModelPublication,
+                  acceptedRetention: {dataPolicyCid, forPublication: () => retention}});
+                stopped = undefined;
+                return result;
+              } catch (cause) {
+                if (cause !== stoppedFailure) {
+                  stopped = undefined;
+                  throw cause;
+                }
+              }
             },
-            observeStopped: () => observeRun({ref, principalId: local.principal, connection: connect}),
+            async observeStopped() {
+              if (stopped === undefined) {
+                await observeRun({ref, principalId: local.principal, connection: connect});
+                return;
+              }
+              const stopWork = {...work};
+              const stopCurrent = () => {
+                current();
+                local.publisher.authorityInScope();
+                return hostConnection(stopWork);
+              };
+              workspace.begin(stopWork);
+              let failure: unknown;
+              try {
+                const originalFund = bindNodeJournalReadFunding(workspace, stopWork);
+                const saved = local.journal.scopedFacts.read(rows => local.journal.withPublisherInstallation(moon, (_, policy) => {
+                  if (policy === undefined) throw clientOperationError('ClientModelRecoveryOriginalUnavailable');
+                  return readSaved(ref, rows, stopCurrent, originalFund, policy).original;
+                }));
+                checked(runtime.clientCommitRecoveredNodeDirectModelFailure(local.journal.scopedFacts,
+                  saved, stopped, now(), originalFund.body, () => {
+                    if (!stopCurrent()) throw clientOperationError('ClientConnectionDenied');
+                  }, (token: string, identity: string, device: string, inode: string) =>
+                    publicationStoreModule.originalLocalExecutionOwnerStopped(local.publisher.owner,
+                      {token, anchor: {identity, device, inode}}),
+                  (_retained: bigint, working: bigint) => {
+                    workspace.construction(stopWork, Number(working));
+                    return true;
+                  }));
+              } catch (cause) {failure = cause; throw cause;}
+              finally {workspace.close(stopWork, failure);}
+            },
           }));
         } catch (cause) {failure = cause; throw cause;}
         finally {

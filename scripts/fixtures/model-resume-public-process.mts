@@ -228,8 +228,8 @@ let server: Server | undefined;
 const observations: Observation[] = [];
 const output = (value: object) => save(`${phase}-result.json`, {...value, calls: calls().length,
   observations, source: sourceObservation?.snapshot(), ref: run?.ref ?? (existsSync(path('run.json')) ? read<RunReference>('run.json') : undefined)});
-const crash = (boundary: string, detail: unknown) => {
-  output({boundary, detail});
+const crash = (boundary: string, detail: unknown, runId?: string) => {
+  output({boundary, detail, runId});
   process.exit(77);
 };
 if (options.combined && phase === 'immediate-crash-saved') {
@@ -238,9 +238,18 @@ if (options.combined && phase === 'immediate-crash-saved') {
   DatabaseSync.prototype.exec = function(sql) {
     const settlement = sql === 'COMMIT' &&
       this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() !== undefined &&
-      this.prepare("SELECT record_key FROM actql_records WHERE namespace = 'client_model_call_settlements'").get();
+      this.prepare("SELECT record_key, body FROM actql_records WHERE namespace = 'client_model_call_settlements'").get();
     const outcome = originalSqliteExec.call(this, sql);
-    if (settlement) crash('infer_model_settlement_committed', {attemptCid: settlement.record_key});
+    if (settlement) {
+      const evidence = JSON.parse(Buffer.from(settlement.body as Uint8Array).toString('utf8'));
+      const storedRun = this.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs' AND record_key = ?")
+        .get(evidence.request_scope_cid);
+      assert.ok(storedRun);
+      const definition = JSON.parse(JSON.parse(Buffer.from(storedRun.body as Uint8Array).toString('utf8')).run_definition);
+      assert.equal(definition.run_definition_cid, evidence.run_definition_cid);
+      assert.equal(typeof definition.run_id, 'string');
+      crash('infer_model_settlement_committed', {attemptCid: settlement.record_key}, definition.run_id);
+    }
     return outcome;
   };
 }

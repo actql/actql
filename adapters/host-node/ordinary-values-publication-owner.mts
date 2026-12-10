@@ -129,6 +129,7 @@ export async function openOrdinaryValuesPublisher(
     }
     const withCheckpointEvidenceKey = evidenceLoan(() => state.prepareContentEvidenceKey(moon, authorityCid, 'retained'));
     prepared.phase = 'adopted';
+    prepared.recoveryReady = true;
     return Object.freeze({view, database: original, owner, returnDatabase, generatedContentStorage, withCheckpointEvidenceKey,
       bindModelEvidenceKey(key: Uint8Array | undefined) {
         return key === undefined ? withCheckpointEvidenceKey : evidenceLoan(() => Uint8Array.from(key));
