@@ -5551,7 +5551,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 unresolved_model_calls: settled.causes.unresolvedModelCalls,
               };
               const wire = checked(moon.clientObserveNodeUnpublishedRunState(savedOriginal, at,
-                dispatch.live(ref), stopped, stop,
+                dispatch.live(ref) || dispatch.credentialRefusalPending(ref), stopped, stop,
                 stopped === undefined ? undefined : dispatch.failureMessage(ref)));
               if (typeof wire !== 'string') throw clientOperationError('RunStateObservationUnavailable');
               return Object.freeze({wire, withCurrent: observation.withCurrent});
@@ -6743,7 +6743,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         const facts = Object.freeze({principalId: request.principalId, indexKey: request.ref, purpose: 'inspect'});
         const outcome = await moon.clientNodeWaitRun(request, async () =>
           hostConnection(request) && await readAuthorization.run(facts, facts) === true,
-        () => pendingModelResumes.get(request.ref.runDefinitionCid) ?? dispatch.waitForPublication(request.ref),
+        async () => {
+          await (pendingModelResumes.get(request.ref.runDefinitionCid) ?? dispatch.waitForPublication(request.ref));
+          await dispatch.settleCredentialRefusal(request.ref);
+        },
         () => observeRun(request));
         if ('state' in outcome) return outcome.state;
         throw outcome.failure;
