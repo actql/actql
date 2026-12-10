@@ -90,7 +90,7 @@ pub fn client_bind_journal_physical_connection(Double, Double, Double, Double) -
 
 pub fn client_bind_node_effect_signing_records(@journal.Journal, ClientNodeEffectSigningOriginal, ClientNodeEffectJournalAccess) -> ClientNodeEffectSigningRecords
 
-pub fn client_bind_node_generated_content_store(@journal.Journal, String, String, Int64, Int64, Int64, () -> Unit) -> ClientNodeGeneratedContentStore
+pub fn client_bind_node_generated_content_store(@journal.Journal, String, String, () -> ClientNodePublicationCapacity, Int64, () -> Unit) -> ClientNodeGeneratedContentStore
 
 pub fn client_bind_node_model_entry_write(@journal.Journal, ClientNodeModelJournalRun, @model_execution.ModelCallEntry, @model_execution.ModelPreparedCallSet, (Int32) -> Bool) -> (() -> Result[@model_execution.ModelCallEntryJournalWrite, @journal.HostError], () -> Result[Bool, @journal.HostError])
 
@@ -8624,8 +8624,7 @@ type ClientNodeLocalJournalInstallation
 pub(all) struct ClientNodeModelEvidenceStorage {
   key : Bytes
   max_record_bytes : Int32
-  capacity_bytes : Int64
-  capacity_objects : Int64
+  remaining_capacity : () -> ClientNodePublicationCapacity
   fund : (Int64) -> Bool
 }
 
@@ -8645,6 +8644,11 @@ pub(all) struct ClientNodeModelJournalRun {
   fund_run : (String, Int32, Double, Double, Int32, Int32) -> Bool
   max_scope_bytes : Int64
   max_reservations : Int64
+}
+
+pub(all) struct ClientNodePublicationCapacity {
+  bytes : Int64
+  objects : Int64
 }
 
 pub(all) enum ClientNodePublicationIssue {
