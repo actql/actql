@@ -2671,8 +2671,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const configuredAccount = authorization?.accountConfig !== undefined || authorization?.accountConfiguration !== undefined
     ? authorization : undefined;
   const modelSdkInstallation = llm === undefined ? undefined : preparation.modelSdkInstallation();
-  // Registered SDKs still use the original durable Resource cut until stage 1b-2.
-  const requiresRegisteredModelResourceCut = modelSdkInstallation?.verifiedSdkInstallations !== undefined;
+  // Project Model registries select the Node resource layout, including direct
+  // HTTP providers with no registered SDK. Its durable cut moves in stage 1b-2.
+  const requiresRegisteredModelResourceCut = modelSdkInstallation?.verifiedSdkInstallations !== undefined ||
+    llm !== undefined && project !== undefined &&
+      installedProjectOriginalsForRuntime(project, projectRuntime).modelRegistry !== undefined;
   const checkpointRoute = configuredAccount === undefined ? undefined :
     selectInstalledCheckpointRoute(configuredAccount, modelInstallation ?? llm);
   const useCanonicalResult = mockSourceInstallation ||
