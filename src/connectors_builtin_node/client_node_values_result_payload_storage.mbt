@@ -94,15 +94,17 @@ pub fn client_prepare_node_values_payload_record_write(
         physical_words.length() == 4 &&
         node_local_journal_fixed_identity(physical_words, 0)
         is Some((device, inode)) &&
-        (value.confirm_digest)(sealed_digest) &&
-        sealed_bytes.to_int64() ==
+        @payload.PayloadDigest::admit(sealed_digest) is Some(digest) &&
+        (value.confirm_digest)(digest.wire()) &&
+        @payload.PayloadByteCount::admit(sealed_bytes.to_int64()) is Some(size) &&
+        size.value() ==
         @payload.publication_payload_request_max_bytes(value.request) else {
         return Err(ForeignOriginal)
       }
       @payload.prepare_publication_payload_sealed(
         value.record,
-        { device, inode, size: sealed_bytes.to_int64(), },
-        sealed_digest,
+        { device, inode, size: size.value(), },
+        digest.wire(),
       )
     }
     _ => return Err(ForeignOriginal)
