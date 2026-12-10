@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import {createHash, generateKeyPairSync} from 'node:crypto';
-import {mkdir, mkdtemp, readFile, readdir} from 'node:fs/promises';
+import {access, mkdir, mkdtemp, readFile, readdir} from 'node:fs/promises';
 import {createServer, type Server} from 'node:https';
 import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
+import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import test from 'node:test';
 import {graphPublicHostCases} from './fixtures/graph-host-cases.mjs';
@@ -525,32 +527,38 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
     let releaseCancellation: PromiseWithResolvers<void> | undefined;
     // Never leave a fixture-held physical execution blocking Host close.
     t.after(() => releaseCancellation?.resolve());
-    const keys = generateKeyPairSync('ed25519');
+    function recordSnapshots(detail: PhysicalObservation) {
+      snapshots.set(detail.ref.runDefinitionCid, detail.carrierSnapshots);
+      relationSnapshots.set(detail.ref.runDefinitionCid, detail.relationSnapshots);
+      snapshotWaiters.get(detail.ref.runDefinitionCid)?.();
+    }
+    const combinedSnapshots = profile === 'combined-graph-snapshots';
+    const keys = combinedSnapshots ? undefined : generateKeyPairSync('ed25519');
     const authorization = {accountConfiguration:canonicalText({
-      version:'actql-execution-account-config/0.1',account_id:'graph-test-owner',
-      entries:[{entry_id:'graph-test-allow',outcome:'allow',principal:{all:true},
-        connection:{all:true},resource:{all:true},operation:{all:true},exclusions:[]}]}),
-      hostKey:{keyId:'graph-test-host',
-      privateKey:keys.privateKey.export({type:'pkcs8',format:'pem'})},
-      reviewers:[{keyId:'graph-test-reviewer',reviewerId:'graph-test-reviewer',
-        principalId:userInfo().username,
-        publicKey:keys.publicKey.export({type:'spki',format:'pem'})}],
-      observe(name: string, detail: {code?: string}) {
+      version:'actql-execution-account-config/0.1', account_id:'graph-test-owner',
+      entries:[{entry_id:'graph-test-allow', outcome:'allow', principal:{all:true},
+        connection:{all:true}, resource:{all:true}, operation:{all:true}, exclusions:[]}]}),
+      observe(name: string, detail: PhysicalObservation) {
         if (name === 'dispatch_failed') t.diagnostic(`Dispatch failure: ${detail.code}`);
+        if (combinedSnapshots) {
+          physicalSteps.push(name);
+          if (name === 'computed') recordSnapshots(detail);
+        }
       },
-      async faultInjection(name: string, detail: PhysicalObservation) {
-      physicalSteps.push(name);
-      if (name === 'local_compute_advanced' && detail.task === cancellationTask) {
-        assert.ok(BigInt(detail.work) > 0n);
-        cancellationBarrier!.resolve(detail);
-        await releaseCancellation!.promise;
-      }
-      if (name === 'computed') {
-        snapshots.set(detail.ref.runDefinitionCid, detail.carrierSnapshots);
-        relationSnapshots.set(detail.ref.runDefinitionCid, detail.relationSnapshots);
-        snapshotWaiters.get(detail.ref.runDefinitionCid)?.();
-      }
-    }};
+      ...(keys === undefined ? {} : {
+        hostKey:{keyId:'graph-test-host', privateKey:keys.privateKey.export({type:'pkcs8',format:'pem'})},
+        reviewers:[{keyId:'graph-test-reviewer', reviewerId:'graph-test-reviewer',
+          principalId:userInfo().username, publicKey:keys.publicKey.export({type:'spki',format:'pem'})}],
+        async faultInjection(name: string, detail: PhysicalObservation) {
+          physicalSteps.push(name);
+          if (name === 'local_compute_advanced' && detail.task === cancellationTask) {
+            assert.ok(BigInt(detail.work) > 0n);
+            cancellationBarrier!.resolve(detail);
+            await releaseCancellation!.promise;
+          }
+          if (name === 'computed') recordSnapshots(detail);
+        },
+      })};
     const waitForCompletedSnapshots = async (run: Run) => {
       if (relationSnapshots.has(run.ref.runDefinitionCid)) return;
       const signal = AbortSignal.timeout(5_000);
@@ -574,14 +582,8 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
         sourceReleased:true,restored:true,temporaryBodyReclaimed:true}]);
       assert.deepEqual(await readdir(`${directory}/carrier-snapshots`), []);
     };
-    let host: Awaited<ReturnType<EmbeddedModule['openInstalledRemoteHttpHost']>>, server: Server, client: Client;
-    if (mode === 'local') {
-      client = await connectEmbeddedLocal({mode,owner:'local',installation:{directory,authorization}}) as unknown as Client;
-    } else {
-      host = await openInstalledRemoteHttpHost({directory,authorization,
-        authenticate:(header: string | undefined)=>header === 'Bearer synthetic-test-token' ? userInfo().username : undefined});
-      t.after(async () => { await host.close(); });
-      let material;
+    let material: {ca: Buffer; siteKey: Buffer; siteCertificate: Buffer} | undefined;
+    if (mode === 'remote') {
       if (packed) {
         const read = (name: string) => readFile(new URL(`./tls/${name}`, import.meta.url));
         material = {ca:await read('ca.crt'),siteKey:await read('site.key'),siteCertificate:await read('site.crt')};
@@ -592,14 +594,101 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
       }
       const previousCAs = getCACertificates('default');
       // Trust the synthetic fixture CA; TLS and hostname checks stay enabled.
-      setDefaultCACertificates([...previousCAs,material.ca.toString('utf8')]);
+      setDefaultCACertificates([...previousCAs,material!.ca.toString('utf8')]);
       t.after(() => setDefaultCACertificates(previousCAs));
-      server = createServer({key:material.siteKey,cert:material.siteCertificate},host.handler);
-      await new Promise<void>((resolve,reject) => {server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
-      t.after(() => new Promise<void>((resolve,reject) => server.close(error => error ? reject(error) : resolve())));
-      client = await connect({mode,endpoint:`https://127.0.0.1:${(server.address() as AddressInfo).port}/`,token:'synthetic-test-token'});
     }
-    t.after(() => client.close());
+    async function openClient() {
+      let client: Client | undefined;
+      let host: Awaited<ReturnType<EmbeddedModule['openInstalledRemoteHttpHost']>> | undefined;
+      let server: Server | undefined;
+      let closing: Promise<void> | undefined;
+      const close = () => closing ??= (async () => {
+        try {
+          await client?.close();
+        } finally {
+          try {
+            if (server?.listening) {
+              await new Promise<void>((resolve, reject) =>
+                server!.close(error => error ? reject(error) : resolve()));
+            }
+          } finally {
+            await host?.close();
+          }
+        }
+      })();
+      t.after(close);
+      if (mode === 'local') {
+        client = await connectEmbeddedLocal({mode, owner:'local', installation:{directory,authorization}}) as unknown as Client;
+      } else {
+        host = await openInstalledRemoteHttpHost({directory,authorization,
+          authenticate:(header: string | undefined) => header === 'Bearer synthetic-test-token' ? userInfo().username : undefined});
+        server = createServer({key:material!.siteKey, cert:material!.siteCertificate},host.handler);
+        const listening = server;
+        await new Promise<void>((resolve,reject) => {listening.once('error',reject);listening.listen(0,'127.0.0.1',resolve);});
+        const endpoint = `https://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+        client = await connect({mode,endpoint,token:'synthetic-test-token'});
+      }
+      return {client,close};
+    }
+    const {client,close} = await openClient();
+    if (combinedSnapshots) {
+      const snapshotDirectory = join(directory, 'carrier-snapshots');
+      await assert.rejects(access(snapshotDirectory), {code:'ENOENT'});
+      const document = structuredClone(presenceFixture);
+      document.id = 'combined-graph-node-rows';
+      document.stages[0].steps[4] = {from:'g',node_rows:true,as:'rows'};
+      const run = await client.startSource(canonicalText(document),
+        {format:'json',submissionRef:client.newSubmission({nonce:document.id})});
+      const state = await run.wait();
+      assert.equal(state.status, 'succeeded', JSON.stringify(state));
+      const expected = graphIdentityRowWire([{id:presenceIdentity('M',[3],['number']),labels:[]},
+        ...[1,2].map(key => ({id:nodeIdentity(key),labels:['Owner','Person']}))]);
+      assert.deepEqual(await run.result('answer').all(), expected);
+      assert.deepEqual((await run.result('answer').describe()).columns.map(column => column.name), ['id','labels']);
+
+      function assertCombinedRun() {
+        const db = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly:true});
+        try {
+          const rows = db.prepare(
+            "SELECT json_extract(CAST(body AS TEXT), '$.run_definition') AS definition, " +
+            "json_extract(CAST(body AS TEXT), '$.physical_start_claimed') AS claimed " +
+            "FROM actql_records WHERE namespace = 'client_runs'").all();
+          assert.equal(rows.length, 1);
+          assert.equal(rows[0]!.claimed, 1);
+          assert.equal(JSON.parse(String(rows[0]!.definition)).run_definition_cid, run.ref.runDefinitionCid);
+        } finally {
+          db.close();
+        }
+      }
+      assertCombinedRun();
+      await assert.rejects(access(join(directory, 'requests', 'client-requests.sqlite3')), {code:'ENOENT'});
+      await waitForCompletedSnapshots(run);
+      const runWork = () => physicalSteps.filter(name => name === 'physical_start_reserved' || name === 'computed');
+      assert.deepEqual(runWork(), ['physical_start_reserved','computed']);
+      await close();
+      const reopened = await openClient();
+      const attached = await reopened.client.attach(run.ref);
+      assert.deepEqual(attached.ref, run.ref);
+      assert.deepEqual(await attached.result('answer').all(), expected);
+      await reopened.close();
+      assertCombinedRun();
+      assert.deepEqual(runWork(), ['physical_start_reserved','computed']);
+
+      const retainedRows = graphIdentityRowWire(presenceRows.node_rows);
+      const retainedBytes = Buffer.byteLength(canonicalText(retainedRows));
+      const graphBytes = Buffer.byteLength(presenceSnapshot);
+      assert.deepEqual({
+        graph: snapshots.get(run.ref.runDefinitionCid),
+        relation: relationSnapshots.get(run.ref.runDefinitionCid),
+      }, {
+        graph: [{task:3,cid:presenceSnapshotCid,bytes:graphBytes,verifiedReadBytes:graphBytes,
+          sourceReleased:true,restored:true,temporaryBodyReclaimed:true}],
+        relation: [{task:4,cid:cid(retainedRows),bytes:retainedBytes,verifiedReadBytes:retainedBytes,
+          rows:retainedRows.length,sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true}],
+      });
+      assert.deepEqual(await readdir(snapshotDirectory), []);
+      return;
+    }
     async function assertOperationCancellation(sample: {text: string;results: object}, task: number) {
       // The existing driver emits this awaited hook only after positive work
       // from an incomplete bounded advance. Cancel the operation task itself,
