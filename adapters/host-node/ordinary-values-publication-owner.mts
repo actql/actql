@@ -17,6 +17,8 @@ type State = ReturnType<typeof openOrdinaryValuesState>['publisher'];
 type Physical = ReturnType<State['borrowDatabase']>;
 type ContentRuntime = Readonly<{
   clientNodeModelEvidenceWireLimit(maximum: number): number;
+  clientBindNodeModelEvidenceFiles(journal: ScopedFacts, root: string,
+    capacity: ReturnType<NodeRemainingPublicationCapacity>): unknown;
   clientRecoverNodeGeneratedContent(journal: ScopedFacts, root: string): unknown;
   clientBindNodeGeneratedContentStore(journal: ScopedFacts, root: string, authority: string,
     remainingCapacity: NodeRemainingPublicationCapacity, maxReservations: bigint, current: () => undefined): object;
@@ -119,13 +121,15 @@ export async function openOrdinaryValuesPublisher(
     };
     const generatedContentStorage = runtime.clientBindNodeGeneratedContentStore(journal, results, authorityCid,
       remainingCapacity, capacity.maxReservations, assertOwnerCurrent);
+    const files = checked(runtime.clientBindNodeModelEvidenceFiles(journal, results,
+      {bytes: capacity.maxBytes, objects: capacity.maxObjects})) as object;
     function evidenceLoan(select: () => Uint8Array | Promise<Uint8Array>): NodeModelEvidenceLoan {
       return async use => {
         assertOwnerCurrent();
         const key = await select();
         try {
           assertOwnerCurrent();
-          return use({key, max_record_bytes: Math.min(0x7fff_ffff, configuration.maxObjectBytes),
+          return use({key, files, max_record_bytes: Math.min(0x7fff_ffff, configuration.maxObjectBytes),
             remaining_capacity: remainingCapacity});
         } finally {
           key.fill(0);
