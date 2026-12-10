@@ -4482,7 +4482,7 @@ pub struct ClientClosedModelCheckpointOriginal {
 }
 pub fn ClientClosedModelCheckpointOriginal::observe_resume_authorization(Self, ClientModelResumeLease, String, Int64) -> (ClientEffectCheckpointAuthorization, @checkpoint_runtime.ResumedApproval)?
 pub fn ClientClosedModelCheckpointOriginal::prepare_published_run(Self, ClientModelResumeLease, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, Int64, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue]
-pub fn ClientClosedModelCheckpointOriginal::prepare_resume(Self, @checkpoint_runtime.ModelInvocationGrant, @checkpoint_runtime.ResumeBinding, String, Int64, String, () -> Bool, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientModelResumeTransition, ClientEffectResolutionOriginalIssue]
+pub fn ClientClosedModelCheckpointOriginal::prepare_resume(Self, @checkpoint_runtime.ModelInvocationGrant, @checkpoint_runtime.ResumeBinding, String, Int64, String, () -> Bool, () -> Bool, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientModelResumeTransition, ClientEffectResolutionOriginalIssue]
 pub fn[E] ClientClosedModelCheckpointOriginal::prepare_resume_stop(Self, ClientModelResumeLease, String, Bool, (String, String) -> Result[ClientJournalPhysicalRow?, E], E, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientJournalPhysicalWritePlan?, ClientEffectResolutionOriginalIssue]
 pub fn ClientClosedModelCheckpointOriginal::publication_original(Self, ClientModelResumeLease, ClientLocalNodeValuesInstalledPolicy, ClientCompiledRun, @run_publication.PublicationContract, Int64, (Int32, Int32, Int32) -> Bool) -> (ClientLocalNodeValuesPublicationOriginal, @run_publication.PublicationContract, String)?
 pub fn[E] ClientClosedModelCheckpointOriginal::read_preparation(Self, String, String, (String, String) -> Result[ClientJournalPhysicalRow?, E], E, (Int64) -> Result[Unit, E]) -> Result[ClientModelResumePreparationOriginal, E]
@@ -7182,6 +7182,7 @@ type ClientModelReadScope
 
 pub(all) enum ClientModelResumeClaim {
   ModelClaimed(ClientModelResumeLease)
+  ModelClaimedForStop(ClientModelResumeLease)
   ModelClaimBusy
   ModelClaimCompleted
   ModelClaimInvalidated

@@ -24,7 +24,7 @@ type FixtureArguments = {
     'contextManager' | 'root', string>;
   root: string; phase: string; transport?: 'local' | 'https'; count?: number; acquired?: boolean;
   secondModelScope?: boolean; modelUnitId?: string;
-  checkpointTtlMs?: number; providerRevision?: string; inputTexts?: string[]; onNonSuccess?: string;
+  checkpointTtlMs?: number; leaseMs?: number; previousGeneration?: number; providerRevision?: string; inputTexts?: string[]; onNonSuccess?: string;
   combined?: boolean; composed?: boolean; permitModel?: boolean; denyInfer?: boolean; immediate?: boolean; denyEgress?: boolean;
   changeSource?: boolean; sourceDelegate?: boolean; historicalSource?: boolean; usageOverflow?: boolean;
   expectedModelUnknown?: boolean; assertModelInputReleased?: boolean; expectedPriorCalls?: number;
@@ -257,7 +257,34 @@ if (options.combined && phase === 'immediate-crash-saved') {
     return outcome;
   };
 }
-const authorization = {accountConfiguration, checkpointTtlMs, leaseMs: 1000,
+function checkContendingProcess() {
+  const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], {
+    input: JSON.stringify({...options, phase: 'contending-open'}), encoding: 'utf8', timeout: 10_000,
+  });
+  assert.equal(child.error, undefined);
+  assert.equal(child.status, 1, child.stderr);
+  save('contending-process.json', {status: child.status});
+}
+if (phase === 'cancel-unknown-contended') {
+  assert.ok(Number.isInteger(options.previousGeneration));
+  let checkedContender = false;
+  DatabaseSync.prototype.exec = function(sql) {
+    const candidate = sql === 'COMMIT' && !checkedContender &&
+      this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() !== undefined &&
+      this.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").get();
+    const result = originalSqliteExec.call(this, sql);
+    if (candidate) {
+      const run = JSON.parse(Buffer.from(candidate.body as Uint8Array).toString('utf8'));
+      const intent = run.checkpoint === null ? undefined : JSON.parse(run.checkpoint).resume_intent;
+      if (run.cancellation_head != null && intent?.generation === options.previousGeneration! + 1) {
+        checkedContender = true;
+        checkContendingProcess();
+      }
+    }
+    return result;
+  };
+}
+const authorization = {accountConfiguration, checkpointTtlMs, leaseMs: options.leaseMs ?? 1000,
   // The old independent fence is still present for configurations on the old Journal.
   ...(options.legacyFence ? {sweepPage: 100} : {}),
   ...(options.permitModel ? {decide: (view: {subject: unknown; requiredClaims: readonly unknown[]}) => ({decision: 'permit', subject: view.subject,
@@ -327,14 +354,7 @@ const installation: EmbeddedHostInstallation & {directory: string; observation?:
           if (options.providerReplyLoss === 'crash') crash('provider_response_lost', {text});
           if (['approve-crash-unknown', 'immediate-crash-unknown'].includes(phase) &&
               text === 'bravo') crash('provider_response_lost', {text});
-          if (phase === 'resume-contended' && text === 'charlie') {
-            const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], {
-              input: JSON.stringify({...options, phase: 'contending-open'}), encoding: 'utf8', timeout: 10_000,
-            });
-            assert.equal(child.error, undefined);
-            assert.equal(child.status, 1, child.stderr);
-            save('contending-process.json', {status: child.status});
-          }
+          if (phase === 'resume-contended' && text === 'charlie') checkContendingProcess();
           return moon.clientProgramModelResponse(request, JSON.stringify({reason: null, risk: fixtureRisk.get(text)}),
             'packed-risk-model', options.inputTexts === undefined ? `public-request-${text}` :
               `public-request-${fixtureInputs.indexOf(text)}`, 1n, options.usageOverflow ? 1000n : 2n, new Date().toISOString());
@@ -609,7 +629,7 @@ const execute = async () => { try {
       assert.equal(resolution.results[0].status, 'committed');
     } else if (phase === 'duplicate') {
       resolution = await client!.resolveCheckpoints(read<ResolveItem[]>('model_invocation-signed.json'));
-    } else if (phase === 'cancel' || phase === 'cancel-unknown') {
+    } else if (phase === 'cancel' || phase.startsWith('cancel-unknown')) {
       if (phase === 'cancel' && transport === 'https') {
         const state = await run!.status();
         const endpoint = `https://127.0.0.1:${(server!.address() as AddressInfo).port}/actql/client/0.1/cancel`;
@@ -701,7 +721,10 @@ const execute = async () => { try {
       const state = await run!.status();
       assert.equal(state.run_id, (summary.subject as RunSubject).runId);
       output({summary, runId: state.run_id, status: state.status, resolution});
-    } else if (phase === 'cancel-unknown') {
+    } else if (phase === 'cancel-unknown-during-lease') {
+      const state = await run!.status();
+      output({runId: state.run_id, status: state.status, control: state.control});
+    } else if (phase.startsWith('cancel-unknown')) {
       const state = await until(async () => {
         const current = await run!.status();
         return current.status === 'needs_reconciliation' ? current : undefined;

@@ -613,12 +613,22 @@ pub fn client_claim_node_model_resume(
           @node_journal.abort_write(invalid)
           panic()
         }
+        let scope = @checkpoint.model_invocation_grant_scope(approved.grant)
+        let reader = rows.record_reader()
         let existing = () => {
           // Entries advance from ordinal zero under the same scope reservation.
-          // A reservation for a later slot cannot bypass that prefix.
-          let scope = @checkpoint.model_invocation_grant_scope(approved.grant)
           let key = @model.model_call_entry_journal_ordinal_key(scope, 0)
-          !rows.record_reader().matches(key.namespace_name, key.key, None)
+          !reader.matches(key.namespace_name, key.key, None)
+        }
+        let unresolved = () => {
+          match
+            observe_node_model_resume_unknown(reader, scope, access.fund_body) {
+            Ok(value) => value
+            Err(_) => {
+              @node_journal.abort_write(invalid)
+              panic()
+            }
+          }
         }
         guard original.prepare_resume(
             approved.grant,
@@ -627,6 +637,7 @@ pub fn client_claim_node_model_resume(
             lease_ms,
             at,
             existing,
+            unresolved,
             (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
           )
           is Ok(transition) else {
@@ -640,7 +651,23 @@ pub fn client_claim_node_model_resume(
     )
     require_node_effect_journal_commit(outcome, "CheckpointResumeCommitUnknown")
     claimed.unwrap()
-  }).map_err(cause => Commit(cause))
+  })
+  .map_err(cause => ClientNodeEffectResolutionIssue::Commit(cause))
+  .bind(claim => {
+    match claim {
+      @publication_host.ModelClaimedForStop(lease) =>
+        finish_node_model_resume_stop(
+          journal,
+          target,
+          lease,
+          approved.grant,
+          at,
+          access,
+          RecoveryUnknown,
+        ).map(_ => @publication_host.ModelClaimCompleted)
+      _ => Ok(claim)
+    }
+  })
 }
 
 ///|
@@ -927,6 +954,29 @@ pub fn client_read_node_model_resume_authorization(
 }
 
 ///|
+fn observe_node_model_resume_unknown(
+  reader : @node_sqlite.SqliteRecordLoan,
+  scope : @publication.BoundModelInvocationScope,
+  fund : (Int64) -> Bool,
+) -> Result[Bool, @model.ModelCallEntryJournalIssue] {
+  let mut unresolved = false
+  for slot in 0..<@publication.model_invocation_scope_slots(scope).length() {
+    match observe_node_model_call_records(reader, scope, slot, fund) {
+      Ok(Some(false)) => unresolved = true
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+  }
+  Ok(unresolved)
+}
+
+///|
+priv enum NodeModelResumeStop {
+  PhysicalStopped
+  RecoveryUnknown
+}
+
+///|
 #export_name("clientFinishNodeModelResumeStop")
 pub fn client_finish_node_model_resume_stop(
   journal : @node_journal.Journal,
@@ -935,6 +985,27 @@ pub fn client_finish_node_model_resume_stop(
   grant : @checkpoint.ModelInvocationGrant,
   at : String,
   access : ClientNodeEffectJournalAccess,
+) -> Result[Unit, ClientNodeEffectResolutionIssue] {
+  finish_node_model_resume_stop(
+    journal,
+    target,
+    lease,
+    grant,
+    at,
+    access,
+    PhysicalStopped,
+  )
+}
+
+///|
+fn finish_node_model_resume_stop(
+  journal : @node_journal.Journal,
+  target : ClientNodeCheckpointResumeTarget,
+  lease : @publication_host.ClientModelResumeLease,
+  grant : @checkpoint.ModelInvocationGrant,
+  at : String,
+  access : ClientNodeEffectJournalAccess,
+  mode : NodeModelResumeStop,
 ) -> Result[Unit, ClientNodeEffectResolutionIssue] {
   let unavailable = node_effect_journal_error(
     "ClientModelResumeStopUnavailable",
@@ -961,23 +1032,15 @@ pub fn client_finish_node_model_resume_stop(
           @node_journal.abort_write(unavailable)
           return None
         }
-        let mut unresolved = false
-        for
-          slot in 0..<@publication.model_invocation_scope_slots(scope).length() {
-          match
-            observe_node_model_call_records(
-              reader,
-              scope,
-              slot,
-              access.fund_body,
-            ) {
-            Ok(Some(false)) => unresolved = true
-            Ok(_) => ()
-            Err(_) => {
-              @node_journal.abort_write(unavailable)
-              return None
-            }
-          }
+        guard observe_node_model_resume_unknown(reader, scope, access.fund_body)
+          is Ok(unresolved) else {
+          @node_journal.abort_write(unavailable)
+          return None
+        }
+        // Restart owns the new fence, but has no acknowledgement of an old
+        // physical stop. It can retain only the unresolved outcome.
+        if mode is RecoveryUnknown && !unresolved {
+          return None
         }
         match
           original.prepare_resume_stop(

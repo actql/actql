@@ -454,6 +454,7 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_published_run(
 ///|
 pub(all) enum ClientModelResumeClaim {
   ModelClaimed(ClientModelResumeLease)
+  ModelClaimedForStop(ClientModelResumeLease)
   ModelClaimBusy
   ModelClaimCompleted
   ModelClaimInvalidated
@@ -477,6 +478,7 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
   lease_ms : Int64,
   at : String,
   has_entered : () -> Bool,
+  has_unresolved : () -> Bool,
   fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
 ) -> Result[ClientModelResumeTransition, ClientEffectResolutionOriginalIssue] {
   let checkpoint = self.checkpoint
@@ -498,9 +500,7 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
     @values.timestamp_epoch_milliseconds(at) is Some(now_ms) else {
     return Err(InvalidOriginal)
   }
-  if run.cancellation_requested() {
-    return Ok({ claim: ModelClaimNeedsObservation, write: None, })
-  }
+  let cancelled = run.cancellation_requested()
   let current = model_checkpoint_resume_binding(
     @publication.model_invocation_scope_execution_context(
       @checkpoint.model_invocation_grant_scope(grant),
@@ -528,6 +528,9 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
     Ok(@checkpoint.ClaimCompleted) =>
       Ok({ claim: ModelClaimCompleted, write: None, })
     Ok(@checkpoint.ClaimIntent(generation, lease_expires_ms)) => {
+      if cancelled && !has_unresolved() {
+        return Ok({ claim: ModelClaimNeedsObservation, write: None, })
+      }
       guard checkpoint.state.status == @publication.Resuming else {
         return Err(InvalidOriginal)
       }
@@ -537,7 +540,7 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
           checkpoint, claim, lease_expires_ms, false,
         ),
       ).map(write => {
-        claim: ModelClaimed({
+        let lease = {
           claim,
           intent_id,
           lease_expires_ms,
@@ -546,12 +549,19 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
           resolution_cid: approval.resolution_cid,
           verified_resolution_cid: approval.verified_resolution_cid,
           grant_expires_ms,
-        }),
-        write: Some(write),
+        }
+        {
+          claim: if cancelled {
+            ModelClaimedForStop(lease)
+          } else {
+            ModelClaimed(lease)
+          },
+          write: Some(write),
+        }
       })
     }
     Ok(@checkpoint.ClaimInvalidated(generation)) => {
-      if has_entered() {
+      if cancelled || has_entered() {
         return Ok({ claim: ModelClaimNeedsObservation, write: None, })
       }
       guard checkpoint.state.status == @publication.Resuming else {

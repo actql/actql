@@ -779,7 +779,8 @@ for (const transport of ['local', 'https']) {
 
   for (const commitLoss of ['before', 'after']) {
     test(`public Model ${transport}: sent unknown retains original cancellation after ${commitLoss} final COMMIT reply loss`, async t => {
-      const f = await fixture(t, {transport, commitLoss, immediate: true});
+      // This control inspects the independent legacy cancellation fence and receipt.
+      const f = await fixture(t, {transport, commitLoss, immediate: true, legacyFence: true});
       const entered = f.phase('sent-unknown', {providerReplyLoss: 'crash'}, 77);
       assert.equal(entered.boundary, 'provider_response_lost');
       // The send process exits before it can observe public Run state. Bind
@@ -996,7 +997,9 @@ for (const transport of ['local', 'https']) for (const refusal of ['denyInfer', 
 }
 
 test('public Model: a real Checkpoint attaches to an immediate partially saved inventory unchanged', async t => {
-  const f = await fixture(t, {count: 3});
+  // The initial dispatch used the custom decide callback. Reopen the same Host
+  // format when the next process switches from that callback to a signed Review.
+  const f = await fixture(t, {count: 3, legacyFence: true});
   f.phase('immediate-crash-saved', {permitModel: true}, 77);
   assertSends(f, ['alpha']);
   const original = f.journal().scopes[0];
@@ -1017,7 +1020,8 @@ test('public Model: a real Checkpoint attaches to an immediate partially saved i
 
 
 test('public Model: a durable terminal contract violation fails the Run without a fabricated slot or resend', async t => {
-  const f = await fixture(t, {immediate: true, count: 3, usageOverflow: true});
+  // Check the legacy settlement format alongside the combined cases below.
+  const f = await fixture(t, {immediate: true, count: 3, usageOverflow: true, legacyFence: true});
   const failed = f.phase('immediate');
   assert.equal(failed.status, 'failed', JSON.stringify(failed));
   assertSends(f, ['alpha']);
@@ -1075,13 +1079,17 @@ test('public Model: immediate running cancellation waits for stop and retains th
   const cancelled = f.phase('immediate-cancel-saved');
   assert.equal(cancelled.status, 'cancelled', JSON.stringify(cancelled));
   assertSends(f, ['alpha']);
-  assert.deepEqual(slotStates(f.journal()), ['SavedSuccess', 'Unsent', 'Unsent']);
-  assert.equal(f.journal().fences.length, 1);
-  assert.equal(f.journal().checkpoints.length, 0);
-  assert.equal(savedEvidence(f, 0, 'model_slot_capture').outcome, 'ok');
+  assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'Unsent', 'Unsent']);
+  const original = readCombinedModelRun(f);
+  assert.ok(original.cancellation_head);
+  assert.equal(original.checkpoint, null);
+  const saved = combinedModelEvidence(f, 0, 'model_slot_capture');
+  assert.equal(saved.outcome, 'ok');
   const replay = f.phase('resume');
   assertSameRun(cancelled, replay);
   assert.equal(replay.status, 'cancelled');
+  assert.deepEqual(readCombinedModelRun(f).cancellation_head, original.cancellation_head);
+  assert.deepEqual(combinedModelEvidence(f, 0, 'model_slot_capture'), saved);
   assertSends(f, ['alpha']);
 });
 
@@ -1134,4 +1142,40 @@ test('public Model: a long authored unit retains the installed Checkpoint limits
   assert.deepEqual(reopened.summary, waiting.summary);
   assert.deepEqual(reopened.review, waiting.review);
   assertSends(f, []);
+});
+
+test('public Model: cancellation cannot take over an unexpired Model resume lease', async t => {
+  const f = await fixture(t, {count: 3, leaseMs: 15_000});
+  const waiting = f.phase('wait');
+  f.phase('approve-crash-unknown', {}, 77);
+  const former = combinedWaitingClosure(f, waiting.ref).resumeIntent;
+  assert.ok(former);
+  const cancelled = f.phase('cancel-unknown-during-lease');
+  assertSameRun(waiting, cancelled);
+  assert.equal(cancelled.status, 'resuming');
+  assert.equal(cancelled.control.cancellation_requested, true);
+  assert.deepEqual(combinedWaitingClosure(f, waiting.ref).resumeIntent, former);
+  assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'EnteredUnknown', 'Unsent']);
+  assertSends(f, ['alpha', 'bravo']);
+});
+
+test('public Model: exactly one expired Model cancellation takeover can record reconciliation', async t => {
+  const f = await fixture(t, {count: 3});
+  const waiting = f.phase('wait');
+  f.phase('approve-crash-unknown', {}, 77);
+  const former = combinedWaitingClosure(f, waiting.ref).resumeIntent;
+  assert.ok(former);
+  await pause(1100);
+  const cancelled = f.phase('cancel-unknown-contended', {previousGeneration: former.generation});
+  assertSameRun(waiting, cancelled);
+  assert.equal(cancelled.status, 'needs_reconciliation');
+  assert.equal(f.read('contending-process.json').status, 1);
+  assert.equal(f.read('contending-open-result.json').error.code, 'PublicationStoreBusy');
+  const written = combinedWaitingClosure(f, waiting.ref);
+  assert.equal(written.resumeIntent.generation, former.generation + 1);
+  assert.notEqual(written.resumeIntent.claimant, former.claimant);
+  assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'EnteredUnknown', 'Unsent']);
+  assertSameRun(waiting, f.phase('resume'));
+  assert.deepEqual(combinedWaitingClosure(f, waiting.ref), written);
+  assertSends(f, ['alpha', 'bravo']);
 });
