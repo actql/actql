@@ -242,6 +242,25 @@ test "ordered export Transfer admits exact fragmented first middle and last chun
 }
 
 ///|
+test "ordered export Transfer admits several rows in one fragmented chunk" {
+  let releases = Ref(0)
+  let source = ordered_transfer_source_capture(
+    [b"[{\"id\":3},{\"id\":1}", b",{\"id\":2}]"],
+    [2, 1],
+    Ref(true),
+    releases,
+  ).unwrap()
+  assert_eq(
+    @query.captured_source_row_count(
+      native_remote_standard_transfer_captured_source(source),
+    ),
+    Some(3),
+  )
+  assert_true(finish_native_remote_standard_transfer_source(source))
+  assert_eq(releases.val, 1)
+}
+
+///|
 test "ordered export Transfer requires the exact empty array chunk" {
   let source = ordered_transfer_source_capture([b"[]"], [0], Ref(true), Ref(0)).unwrap()
   assert_eq(

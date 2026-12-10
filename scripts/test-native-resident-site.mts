@@ -1294,6 +1294,11 @@ try {
         intent, current, limits: {maxChunks: limits.maxChunks,
           maxManifestBytes: limits.maxManifestBytes,
           maxReferencedBytes: limits.maxReferencedBytes}}), 'retained input plan');
+      if (retainedChainMode) {
+        const {chunks} = JSON.parse(runHost.retainedInputPlanFacts(plan).manifest.wire);
+        assert.deepEqual(chunks.map((chunk: {row_count: number}) => chunk.row_count),
+          [1, 1, 1, retainedChainInput.length - 3]);
+      }
       if (retainedProducerHolderRecreation) {
         assert.ok(site.lines.some(line => line.kind === 'retained-holder-queued' &&
           line.request_cid === siteControl.identity(producerDispatch)));

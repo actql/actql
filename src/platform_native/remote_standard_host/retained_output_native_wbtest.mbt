@@ -38,6 +38,7 @@ fn retained_output_test_limits() -> NativeRemoteStandardTaskLimits {
       max_batch_bytes: 64,
     },
     max_manifest_bytes: 10000,
+    transfer_chunk_target: 1,
     max_retained_bytes: 1000L,
   }
 }
