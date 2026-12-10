@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import {createHash, type BinaryLike} from 'node:crypto';
 import {readFile, writeFile} from 'node:fs/promises';
+import {dirname, join} from 'node:path';
 import test, {type TestContext} from 'node:test';
 import {openSqliteCredentialJournal} from '../../../site-node/sqlite-credential-journal.mjs';
+import {readBoundedConfigurationText} from '../../../host-node/source-profile-json.mjs';
 import * as commonMoon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import * as generatedSalesforce from '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
-import {describeSalesforceGeneration, projectSalesforceMockCatalog, restoreSalesforceGeneration,
+import {describeSalesforceGeneration, projectSalesforceMockCatalog, readSalesforcePublicationGeneration, restoreSalesforceGeneration,
   observeSalesforcePublicationOriginals as observe,
   withSalesforcePublicationOriginals as originals} from '../host/salesforce-publication.mjs';
 import {openSalesforceEffectSiteFixture} from './salesforce-effect-site.fixture.mjs';
@@ -103,8 +105,12 @@ test('Salesforce Mock projects the published Catalog bytes without opening a Sit
   const f = await fixture(t), x = await f.describe();
   const before = f.seen.length;
   const limits = {maxBytes: 4_000_000, maxNodes: 400_000, maxDepth: 64};
-  const generation = JSON.parse(x.body) as NonNullable<typeof x.generation>;
+  const path = join(dirname(f.profilePath), 'published-catalog.json');
+  await writeFile(path, x.body);
   f.site.close();
+  const published = await readSalesforcePublicationGeneration(path, readBoundedConfigurationText, JSON.parse);
+  const generation = published.generation!;
+  assert.equal(published.generationCid, 'sha256:' + digest(Buffer.from(x.body)));
   const input = {generation, connectorId: 'crm-main', resources: ['Test_Record__c']};
   const projected = projectSalesforceMockCatalog(input, salesforceMoon, limits);
   assert.equal(projected.catalog.catalog, x.declared.catalog);
@@ -119,6 +125,9 @@ test('Salesforce Mock projects the published Catalog bytes without opening a Sit
   assert.throws(() => projectSalesforceMockCatalog({
     ...input, generation: {...generation, catalog_cid: cid('0')},
   }, salesforceMoon, limits), {code: 'ForeignSalesforceDeclaration'});
+  await writeFile(path, x.body + '\n');
+  await assert.rejects(readSalesforcePublicationGeneration(path, readBoundedConfigurationText, JSON.parse),
+    {code: 'InvalidSalesforcePublication'});
   assert.equal(f.seen.length, before);
 });
 

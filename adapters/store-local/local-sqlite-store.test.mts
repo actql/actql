@@ -18,7 +18,7 @@ import {preparePrivatePublicationHolding} from '../host-common/private-publicati
 import {bindCombinedKeyedSourceJournal} from '../host-node/combined-keyed-source-journal.mjs';
 import {bindCombinedMockSeedStore} from '../host-node/combined-mock-seed-store.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
-import {acquireInstalledMockSeed} from '../local-node/installed-mock-seed-read.mjs';
+import {acquireInstalledMockSeed, installedMockSeedStatus} from '../local-node/installed-mock-seed-read.mjs';
 import type {NodeKeyedRunJournalWrite} from '../host-common/runtime-core.mjs';
 
 type Rows = ReturnType<typeof bindLocalSqliteRecordRows>;
@@ -91,6 +91,7 @@ test('Mock seed revisions survive reopen and are isolated by installation, conne
 test('Node Mock Read projects the selected seed and keeps the prior revision on refusal', async t => {
   type MockRuntime = Parameters<typeof acquireInstalledMockSeed>[0]['runtime'] & {
     clientProgramMockSeedRevisionBytes(): number;
+    clientProgramMockSeedRevisionStatus(body: Uint8Array): unknown;
     clientProgramRowSourceTypedJsonPageRowCount(page: unknown): number;
   };
   const runtime = (await import('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js')) as unknown as MockRuntime;
@@ -107,6 +108,7 @@ test('Node Mock Read projects the selected seed and keeps the prior revision on 
     acquireInstalledMockSeed({runtime, store: seedStore, snapshot: bytes, limits}, admit);
   let writes = 0;
   store.bindUnstampedWrite(() => {writes++;});
+  assert.equal(installedMockSeedStatus(seedStore, runtime), null);
   assert.equal(read(snapshot), 1);
   assert.equal(read(snapshot), 1);
   assert.equal(writes, 1, 'An unchanged seed uses its existing record');
@@ -120,6 +122,9 @@ test('Node Mock Read projects the selected seed and keeps the prior revision on 
   written[written.length - 1] = 49;
   assert.equal(original.replace(written), true);
   assert.throws(() => read(snapshot), {code: 'MockSeedResetRequired'});
+  assert.deepEqual(JSON.parse(installedMockSeedStatus(seedStore, runtime)!), {
+    digest: 'sha256:' + createHash('sha256').update(changed).digest('hex'), has_writes: true,
+  });
   assert.throws(() => acquireInstalledMockSeed({runtime, store: seedStore, snapshot: changed,
     limits: {...limits, maxBytes: changed.length - 1}}, () => assert.fail('Oversized seed reached row admission')),
   {cause: 'InvalidMockSeedRows'});

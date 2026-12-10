@@ -228,6 +228,22 @@ pub fn client_program_mock_seed_revision_bytes() -> Int32 {
 }
 
 ///|
+#export_name("clientProgramMockSeedRevisionStatus")
+pub fn client_program_mock_seed_revision_status(
+  body : Bytes,
+) -> Result[String, String] {
+  guard @client_row_source_host.decode_mock_seed_revision(body)
+    is Some(revision) else {
+    return Err("InvalidMockSeedRevision")
+  }
+  let status : Json = {
+    "digest": Json::string(revision.digest),
+    "has_writes": Json::boolean(revision.has_writes),
+  }
+  Ok(status.stringify())
+}
+
+///|
 /// Some bytes propose an import. An unchanged original keeps its revision.
 #export_name("clientProgramMockSeedRevisionForSnapshot")
 pub fn client_program_mock_seed_revision_for_snapshot(

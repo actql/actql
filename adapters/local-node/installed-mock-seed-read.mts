@@ -10,6 +10,15 @@ type Runtime = Readonly<{
 }>;
 type SeedRead = Readonly<{runtime: Runtime; store: SeedStore; snapshot: Uint8Array; limits: Limits}>;
 
+export function installedMockSeedStatus(store: SeedStore,
+    runtime: Readonly<{clientProgramMockSeedRevisionStatus(body: Uint8Array): unknown}>) {
+  const {body} = store.observe();
+  if (body === null) return null;
+  const status = checked(runtime.clientProgramMockSeedRevisionStatus(body));
+  if (typeof status !== 'string') throw new TypeError('InvalidMockSeedRevision');
+  return status;
+}
+
 // Run inside the selected managed Read, after admitting the original file and
 // funding the bounded snapshot and page. The caller owns the RowRun admission.
 export function acquireInstalledMockSeed<Result extends SynchronousRuntimeData>(

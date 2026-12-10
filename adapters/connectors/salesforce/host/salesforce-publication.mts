@@ -125,6 +125,14 @@ export async function readPublicationFile(path: string, readText: ReadText = rea
   return Object.freeze({body, generationCid: bytesCid(body)});
 }
 
+export async function readSalesforcePublicationGeneration(path: string, readText: ReadText,
+    parse: (body: string) => unknown) {
+  const {body, generationCid} = await readPublicationFile(path, readText);
+  const generation = parse(body) as PublicationGeneration | null;
+  if (JSON.stringify(generation) !== body) fail('InvalidSalesforcePublication');
+  return Object.freeze({generation, generationCid});
+}
+
 // Describe the target Resources as the Site's generation, without
 // publishing it. A denied Resource refuses the whole generation before any
 // provider I/O; an interrupted describe yields nothing.
