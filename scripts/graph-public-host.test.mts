@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash, generateKeyPairSync} from 'node:crypto';
 import {access, mkdir, mkdtemp, readFile, readdir} from 'node:fs/promises';
 import {createServer, type Server} from 'node:https';
+import {registerHooks} from 'node:module';
 import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
@@ -42,6 +43,24 @@ type PhysicalObservation = {task: number; work: string|number|bigint; ref: Run['
 // tarballs. The packed branch imports no checkout implementation or toolchain.
 const packed = process.env.ACTQL_GRAPH_PACKED === '1';
 const {connect, ClientError, getSubmissionOutcome}: Pick<SdkModule, 'connect'|'ClientError'|'getSubmissionOutcome'> = await import(packed ? '@actql/sdk' : '../packages/sdk/index.mjs');
+const combinedCancellationGate = 'actql.test.graph-combined-cancellation';
+const computeHook = registerHooks({
+  load(url, context, nextLoad) {
+    const loaded = nextLoad(url, context);
+    if (!url.endsWith('/adapters/local-node/strategy-bundle.mjs')) return loaded;
+    computeHook.deregister();
+    const source = String(loaded.source);
+    const advance = /if \(faultInjection !== undefined && observation\.work > 0n &&\s+!observation\.complete\) \{/gu;
+    assert.equal([...source.matchAll(advance)].length, 1);
+    // Hold the same incomplete advance on the ordinary route, whose Host
+    // configuration does not supply the legacy faultInjection option.
+    return {...loaded, source: source.replace(advance, boundary =>
+      `if (observation.work > 0n && !observation.complete) {
+        const gate = globalThis[Symbol.for('${combinedCancellationGate}')];
+        if (gate !== undefined) await gate(task);
+      }\n${boundary}`)};
+  },
+});
 const {connectEmbeddedLocal, openInstalledRemoteHttpHost}: Pick<EmbeddedModule, 'connectEmbeddedLocal'|'openInstalledRemoteHttpHost'> = await import(packed
   ? new URL('./adapters/host-node/embedded-local.mjs', import.meta.resolve('@actql/local-node')) as unknown as string
   : '../adapters/host-node/embedded-local.mjs');
@@ -523,7 +542,7 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
     const snapshotWaiters = new Map<string, () => void>();
     const physicalSteps: string[] = [];
     let cancellationTask: number | undefined;
-    let cancellationBarrier: PromiseWithResolvers<PhysicalObservation> | undefined;
+    let cancellationBarrier: PromiseWithResolvers<number> | undefined;
     let releaseCancellation: PromiseWithResolvers<void> | undefined;
     // Never leave a fixture-held physical execution blocking Host close.
     t.after(() => releaseCancellation?.resolve());
@@ -553,7 +572,7 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
           physicalSteps.push(name);
           if (name === 'local_compute_advanced' && detail.task === cancellationTask) {
             assert.ok(BigInt(detail.work) > 0n);
-            cancellationBarrier!.resolve(detail);
+            cancellationBarrier!.resolve(detail.task);
             await releaseCancellation!.promise;
           }
           if (name === 'computed') recordSnapshots(detail);
@@ -646,16 +665,16 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
       assert.deepEqual(await run.result('answer').all(), expected);
       assert.deepEqual((await run.result('answer').describe()).columns.map(column => column.name), ['id','labels']);
 
-      function assertCombinedRun() {
+      function assertCombinedRun(ref = run.ref, count = 1) {
         const db = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly:true});
         try {
           const rows = db.prepare(
             "SELECT json_extract(CAST(body AS TEXT), '$.run_definition') AS definition, " +
             "json_extract(CAST(body AS TEXT), '$.physical_start_claimed') AS claimed " +
             "FROM actql_records WHERE namespace = 'client_runs'").all();
-          assert.equal(rows.length, 1);
-          assert.equal(rows[0]!.claimed, 1);
-          assert.equal(JSON.parse(String(rows[0]!.definition)).run_definition_cid, run.ref.runDefinitionCid);
+          assert.equal(rows.length, count);
+          const row = rows.find(entry => JSON.parse(String(entry.definition)).run_definition_cid === ref.runDefinitionCid);
+          assert.equal(row?.claimed, 1);
         } finally {
           db.close();
         }
@@ -687,16 +706,29 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
           rows:retainedRows.length,sourceReleased:true,sourceReadRejected:true,restored:true,temporaryBodyReclaimed:true}],
       });
       assert.deepEqual(await readdir(snapshotDirectory), []);
+      const cancellation = await openClient();
+      const stopped = await assertOperationCancellation(graphGraftSourceSuccesses[0], 3, cancellation.client);
+      await cancellation.close();
+      assertCombinedRun(stopped.ref, 2);
+      const afterCancellation = await openClient();
+      const recovered = await afterCancellation.client.attach(stopped.ref);
+      const recoveredState = await recovered.status();
+      assert.equal(recoveredState.status, 'cancelled');
+      assert.equal(recoveredState.control?.physical_stop, 'confirmed');
+      assert.deepEqual(recoveredState.result_availability, stopped.status.result_availability);
+      for (const name of Object.keys(recoveredState.result_availability)) {
+        await assert.rejects(recovered.result(name).all());
+      }
+      await afterCancellation.close();
       return;
     }
-    async function assertOperationCancellation(sample: {text: string;results: object}, task: number) {
-      // The existing driver emits this awaited hook only after positive work
-      // from an incomplete bounded advance. Cancel the operation task itself,
-      // not a preceding VALUES/constructor or already published completion.
+    async function assertOperationCancellation(sample: {text: string;results: object}, task: number,
+      cancellationClient = client) {
+      // Hold after positive work from an incomplete advance of the operation itself.
       const document = JSON.parse(sample.text);
       document.id += '-cancel-operation';
       const text = JSON.stringify(document);
-      const options = {format: 'json' as const, submissionRef: client.newSubmission({
+      const options = {format: 'json' as const, submissionRef: cancellationClient.newSubmission({
         nonce: `${document.id}-${mode}`,
       })};
       cancellationTask = task;
@@ -706,15 +738,22 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
       const completed = () => physicalSteps.filter(name => name === 'computed').length;
       const startsBefore = starts();
       const completedBefore = completed();
-      const cancelled = await client.startSource(text, options);
+      const gate = Symbol.for(combinedCancellationGate);
+      if (combinedSnapshots) Reflect.set(globalThis, gate, (advancedTask: number) => {
+        if (advancedTask !== task) return undefined;
+        cancellationBarrier!.resolve(advancedTask);
+        return releaseCancellation!.promise;
+      });
+      let cancelled: Run;
       try {
-        const observation = await Promise.race([
+        cancelled = await cancellationClient.startSource(text, options);
+        const observedTask = await Promise.race([
           cancellationBarrier.promise,
           cancelled.wait({signal: AbortSignal.timeout(15_000)}).then(state => {
             throw new Error(`Graph operation settled before its cancellation barrier: ${JSON.stringify(state)}`);
           }),
         ]);
-        assert.equal(observation.task, cancellationTask);
+        assert.equal(observedTask, task);
         assert.equal(starts(), startsBefore + 1);
         await cancelled.cancel();
         const pending = await cancelled.status();
@@ -724,6 +763,7 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
         assert.equal(completed(), completedBefore);
         assert.equal(snapshots.has(cancelled.ref.runDefinitionCid), false);
       } finally {
+        if (combinedSnapshots) Reflect.deleteProperty(globalThis, gate);
         cancellationTask = undefined;
         releaseCancellation.resolve();
       }
@@ -731,17 +771,18 @@ for (const {mode,profile,name,partition} of graphPublicHostCases as readonly (ty
       assert.equal(stopped.status, 'cancelled', JSON.stringify(stopped));
       assert.equal(stopped.control!.physical_stop, 'confirmed');
       for (const name of Object.keys(sample.results)) {
-        assert.equal(stopped.result_availability[name].state, 'unavailable');
+        assert.equal(stopped.result_availability[name]?.state, 'unavailable', `missing availability for ${name}`);
         await assert.rejects(cancelled.result(name).all());
       }
       const advanced = physicalSteps.filter(name => name === 'local_compute_advanced').length;
-      const repeated = await client.startSource(text, options);
+      const repeated = await cancellationClient.startSource(text, options);
       assert.deepEqual(repeated.ref, cancelled.ref);
       assert.equal((await repeated.status()).status, 'cancelled');
       assert.equal(starts(), startsBefore + 1);
       assert.equal(completed(), completedBefore);
       assert.equal(physicalSteps.filter(name => name === 'local_compute_advanced').length, advanced);
       assert.deepEqual(await readdir(`${directory}/carrier-snapshots`), []);
+      return {ref: cancelled.ref, status: stopped};
     }
     if (['graph-reach', 'graph-shortest', 'graph-mean'].includes(profile)) {
       const samples = profile === 'graph-reach' ? graphReachSourceSuccesses
