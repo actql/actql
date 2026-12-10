@@ -94,7 +94,7 @@ pub fn client_bind_node_generated_content_store(@journal.Journal, String, String
 
 pub fn client_bind_node_model_entry_write(@journal.Journal, ClientNodeModelJournalRun, @model_execution.ModelCallEntry, @model_execution.ModelPreparedCallSet, (Int32) -> Bool, ClientNodeModelEntryResume?) -> (() -> Result[@model_execution.ModelCallEntryJournalWrite, @journal.HostError], () -> Result[Bool, @journal.HostError])
 
-pub fn client_bind_node_model_settlement_write(@journal.Journal, ClientNodeModelJournalRun, @client_infer_host.Execution, @model_execution.ModelPreparedCallSet, @model_execution.ModelCallEntryJournalWrite, @run_publication_host.ClientLocalNodeValuesPublicationBinding, @model_execution.ModelCaptureExport?, String, (Int32) -> Bool, ClientNodeModelEvidenceStorage) -> () -> Result[(String, (() -> Unit)?), @journal.HostError]
+pub fn client_bind_node_model_settlement_write(@journal.Journal, ClientNodeModelJournalRun, @client_infer_host.Execution, @model_execution.ModelPreparedCallSet, @model_execution.ModelCallEntryJournalWrite, @run_publication_host.ClientLocalNodeValuesPublicationBinding, @model_execution.ModelCaptureExport?, String, (Int32) -> Bool, ClientNodeModelEvidenceStorage, ((ClientNodeRefusedModelStop) -> Unit)?) -> () -> Result[(String, (() -> Unit)?), @journal.HostError]
 
 pub fn client_bind_node_publication_read(@sqlite_scope.SqliteRecordLoan, (Int64) -> Bool, @run_publication_host.ClientJournalPointSelection?) -> ClientNodePublicationRead
 
@@ -188,7 +188,7 @@ pub fn client_commit_node_model_waiting_checkpoint(@journal.Journal, ClientNodeM
 
 pub fn client_commit_node_resumed_effect_publication(ClientNodeResumedEffectPublication, ClientNodeEffectOpenedResume, @run_publication_host.ClientEffectDispatchReceiptSet, @run_publication_host.ClientLocalPublicationStoreOriginal, FixedArray[String], @journal.Journal, (ClientNodeEffectResultGeneration) -> NodePublicationSeal, () -> Int64, @run_publication.CommittedPublicationLimits, NodePublicationStore, ClientNodeEffectPublisherAccess) -> Result[NodePublicationCommitReply, ClientNodePublicationWriteIssue]
 
-pub fn client_commit_recovered_node_direct_model_failure(@journal.Journal, @run_publication_host.ClientLocalSavedRunOriginal, ClientNodeStoppedModelSettlement, String, (Int64) -> Bool, () -> Unit, (String, String, String, String) -> Bool, (Int64, Int64) -> Bool) -> Result[Unit, @journal.HostError]
+pub fn client_commit_recovered_node_direct_model_failure(@journal.Journal, @run_publication_host.ClientLocalSavedRunOriginal, ClientNodeStoppedModelSettlement, @run_publication_host.ClientLocalNodeModelJournalOriginal, FixedArray[ClientNodeRecoveredModelScope], String, (Int64) -> Bool, () -> Unit, (String, String, String, String) -> Bool, (Int64, Int64) -> Bool) -> Result[Bool, @journal.HostError]
 
 pub fn client_confirm_node_content_evidence_store(Bool, Bytes, Bytes?, Bool) -> Result[Unit, @journal.HostError]
 
@@ -8811,6 +8811,16 @@ pub(all) struct ClientNodeRecoveredEffectProgress {
   frontier : (Int32) -> Result[@effect_application.EffectSetFrontier, @effect_application.EffectSetProgressIssue]
   target_guards : (Int32) -> Result[@effect_application.RecoveredEffectTargetGuards, @effect_application.EffectSetProgressIssue]
   recorded : (FixedArray[@effect_application.EffectLedgerEntry]) -> Unit
+}
+
+pub(all) struct ClientNodeRecoveredModelScope {
+  scope_cid : String
+  slots : Int32
+}
+
+pub struct ClientNodeRefusedModelStop {
+  evidence : @client_infer_host.ModelCallSettlementOriginal
+  entry : @run_publication_host.ClientJournalPhysicalRow
 }
 
 pub struct ClientNodeReply[T, E](Result[T, E])

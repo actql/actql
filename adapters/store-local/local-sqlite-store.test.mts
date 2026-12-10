@@ -488,6 +488,38 @@ test('a stamped WAL Read binds the original connection to the same snapshot as i
   assert.equal(cold.close(), undefined);
 });
 
+test('a stamped recovery Read refuses a connection with an open transaction before BEGIN', t => {
+  const {path, database} = fixture(t);
+  bindLocalSqliteStore(database, () => undefined, {kind: 'fresh', profile, seed(rows) {
+    rows.insert(target, wire);
+    seedUsage(rows);
+  }});
+  database.close();
+  const {dev: device, ino: inode} = lstatSync(path, {bigint: true});
+  const opener = createJournalPrimaryConnection(path, () => undefined);
+  t.after(() => opener.close());
+  const selected = opener.open(undefined, undefined, undefined, {device, inode}) as DatabaseSync;
+  const store = bindLocalSqliteStore(selected, () => undefined, {kind: 'existing', profile,
+    physicalOriginal: opener.physicalOriginal!});
+  const exec = selected.exec;
+  exec.call(selected, 'BEGIN');
+  const statements: string[] = [];
+  selected.exec = function(sql) {
+    statements.push(sql);
+    return exec.call(this, sql);
+  };
+  try {
+    assert.throws(() => store.readStamped(() => assert.fail('Read must not lend rows'), undefined, true),
+      {code: 'LocalSqliteStoreScopeActive'});
+    assert.deepEqual(statements, []);
+    assert.equal(selected.isTransaction, true);
+  } finally {
+    selected.exec = exec;
+    exec.call(selected, 'ROLLBACK');
+  }
+  assert(store.readStamped(rows => rows.matchExact([{key: target, revision: 0n, body: wire}])));
+});
+
 test('a stamped Read uses the opened file and refuses its return after path replacement', t => {
   const {path, database} = fixture(t);
   const current = () => undefined;

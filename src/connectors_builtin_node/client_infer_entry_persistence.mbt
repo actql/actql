@@ -217,9 +217,11 @@ fn[Plan] bind_node_model_journal_write(
   () -> Result[Plan, @node_journal.HostError],
   () -> Result[Plan?, @node_journal.HostError],
   () -> Bool,
+  () -> Bool,
 ) {
   let mut entered = false
   let mut retryable = false
+  let mut write_refused = false
   let mut staged : NodeModelStaged[Plan]? = None
   let mut unknown : @node_journal.HostError? = None
   fn observe(rows : @node_journal.ReadRows, original : NodeModelStaged[Plan]) {
@@ -233,6 +235,7 @@ fn[Plan] bind_node_model_journal_write(
   let save = () => {
     guard !entered else { return Err(node_model_entry_unavailable()) }
     entered = true
+    write_refused = false
     let mut staging = false
     let mut rolled_back = false
     let result = journal.drive_write(
@@ -268,6 +271,7 @@ fn[Plan] bind_node_model_journal_write(
         Err(cause)
       }
       DefinitelyNotCommitted(cause) => {
+        write_refused = rolled_back
         retryable = staging && rolled_back
         Err(cause)
       }
@@ -299,6 +303,7 @@ fn[Plan] bind_node_model_journal_write(
       staged = None
       true
     },
+    () => write_refused,
   )
 }
 
@@ -335,7 +340,7 @@ pub fn client_bind_node_model_entry_write(
     ) {
     @node_journal.abort_write(node_model_entry_unavailable())
   }
-  let (save, recover, _) = bind_node_model_journal_write(
+  let (save, recover, _, _) = bind_node_model_journal_write(
     journal,
     run,
     (_, reader) => {
@@ -537,7 +542,24 @@ fn observe_node_model_call_records(
   slot : Int32,
   fund : (Int64) -> Bool,
 ) -> Result[Bool?, @model.ModelCallEntryJournalIssue] {
-  let ordinal = @model.model_call_entry_journal_ordinal_key(scope, slot)
+  observe_node_model_scope_call_records(
+    reader,
+    @publication.model_invocation_scope_cid(scope),
+    slot,
+    fund,
+  )
+}
+
+///|
+fn observe_node_model_scope_call_records(
+  reader : @node_sqlite.SqliteRecordLoan,
+  scope_cid : String,
+  slot : Int32,
+  fund : (Int64) -> Bool,
+) -> Result[Bool?, @model.ModelCallEntryJournalIssue] {
+  let ordinal = @model.model_call_entry_journal_scope_ordinal_key(
+    scope_cid, slot,
+  )
   let pointer = match
     reader.read(ordinal.namespace_name, ordinal.key, 71L, fund) {
     Ok(None) => return Ok(None)
@@ -592,6 +614,12 @@ pub fn client_read_node_model_call_entry(
 }
 
 ///|
+pub struct ClientNodeRefusedModelStop {
+  evidence : @infer_host.ModelCallSettlementOriginal
+  entry : @publication_host.ClientJournalPhysicalRow
+}
+
+///|
 #export_name("clientBindNodeModelSettlementWrite")
 pub fn client_bind_node_model_settlement_write(
   journal : @node_journal.Journal,
@@ -604,14 +632,17 @@ pub fn client_bind_node_model_settlement_write(
   wire : String,
   fund_index : (Int32) -> Bool,
   evidence : ClientNodeModelEvidenceStorage,
+  retain_refused_stop : ((ClientNodeRefusedModelStop) -> Unit)?,
 ) -> () -> Result[(String, (() -> Unit)?), @node_journal.HostError] {
   let (run_target, entry_target, _) = @model.model_call_entry_journal_write_rows(
     entry,
   )
-  let (save, recover, retry_after_rollback) = bind_node_model_journal_write(
+  let mut stopped = None
+  let (save, recover, retry_after_rollback, write_refused) = bind_node_model_journal_write(
     journal,
     run,
     (rows, reader) => {
+      stopped = None
       let original : NodeModelQuota = {
         namespace_name: run_target.namespace_name,
         key: run_target.row.key,
@@ -685,6 +716,11 @@ pub fn client_bind_node_model_settlement_write(
       let (guards, change) = @infer_host.call_settlement_journal_write_rows(
         selected,
       )
+      if capture is None &&
+        @publication_host.client_request_input_cid(run.request) ==
+        @publication_host.source_free_caller_input_intent_cid() {
+        stopped = Some({ evidence: proof, entry: original_entry, })
+      }
       let leaves = match
         stage_node_model_settlement_evidence(
           rows,
@@ -750,21 +786,33 @@ pub fn client_bind_node_model_settlement_write(
         }
     }
   }
+  fn recover_refused_stop(cause) {
+    if write_refused() &&
+      stopped is Some(proof) &&
+      retain_refused_stop is Some(retain) {
+      retain(proof)
+      Ok(("StoppedWriteRefused", None))
+    } else {
+      Err(cause)
+    }
+  }
   () => {
     match save_or_confirm() {
       Ok(saved) => Ok((node_model_settlement_state(saved.outcome()), None))
       Err(first) if retry_after_rollback() =>
         // Close the same response under the same live Run and Entry. The
         // caller receives the first failure even after the evidence is saved.
-        save_or_confirm()
-        .map_err(_ => first)
-        .map(saved => {
-          (
-            node_model_settlement_state(saved.outcome()),
-            Some(() => @node_journal.abort_write(first)),
-          )
-        })
-      Err(cause) => Err(cause)
+        match save_or_confirm() {
+          Ok(saved) =>
+            Ok(
+              (
+                node_model_settlement_state(saved.outcome()),
+                Some(() => @node_journal.abort_write(first)),
+              ),
+            )
+          Err(_) => recover_refused_stop(first)
+        }
+      Err(cause) => recover_refused_stop(cause)
     }
   }
 }

@@ -48,6 +48,7 @@ pub fn client_bind_node_sqlite_scope(
     consume : NodeSqliteBody,
     acknowledge_rollback : () -> Unit,
     commit_unknown : (SqliteCommitError, Bool) -> Unit,
+    recover : Bool,
   ) {
     if busy.val {
       sqlite_scope_refusal("LocalSqliteStoreScopeActive")
@@ -68,6 +69,11 @@ pub fn client_bind_node_sqlite_scope(
       () => {
         sqlite_check_current(current)
         sqlite_check_current(physical)
+        // Reconciliation must not see another transaction's uncommitted rows.
+        if recover && sqlite_active(database) {
+          sqlite_scope_refusal("LocalSqliteStoreScopeActive")
+          return
+        }
         // SQLite data_version does not advance for writes on this connection.
         if write && !sample {
           (invalidate_unstamped.val)()
@@ -119,10 +125,17 @@ pub fn client_bind_node_sqlite_scope(
     let unknown = Ref(false)
     match
       sqlite_attempt(() => {
-        run(true, false, consume, unchanged, (cause, usable) => {
-          unknown.val = true
-          commit_unknown(cause, usable)
-        })
+        run(
+          true,
+          false,
+          consume,
+          unchanged,
+          (cause, usable) => {
+            unknown.val = true
+            commit_unknown(cause, usable)
+          },
+          false,
+        )
       }) {
       Ok(_) => ScopeCommitted
       Err(cause) if unknown.val => ScopeCommitUnknown(cause)
@@ -157,12 +170,17 @@ extern "js" fn sqlite_scope_facade(
     NodeSqliteBody,
     () -> Unit,
     (SqliteCommitError, Bool) -> Unit,
+    Bool,
   ) -> Unit,
   borrow_read : ((() -> NodeSqliteLoanIdentity) -> Unit) -> Bool,
   observe_write : (NodeSqliteBody, (SqliteCommitError, Bool) -> Unit) -> NodeSqliteWriteOutcome,
   confirm_write : (NodeSqliteWriteOutcome, () -> Unit) -> Unit,
   bind_unstamped_write : (() -> Unit) -> Unit,
-) -> NodeSqliteScope = "(run, borrowRead, observeWrite, confirmWrite, bindUnstampedWrite) => ({run, borrowRead, observeWrite, confirmWrite, bindUnstampedWrite})"
+) -> NodeSqliteScope =
+  #|(run, borrowRead, observeWrite, confirmWrite, bindUnstampedWrite) => ({
+  #|  run: (write, sample, use, rollback, commitLost, recover = false) =>
+  #|    run(write, sample, use, rollback, commitLost, recover === true),
+  #|  borrowRead, observeWrite, confirmWrite, bindUnstampedWrite})
 
 ///|
 extern "js" fn sqlite_check_current(current : () -> Unit) -> Unit =
