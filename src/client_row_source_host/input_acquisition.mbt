@@ -312,8 +312,15 @@ pub fn row_input_acquisition_is_listing(value : RowInputAcquisition) -> Bool {
 }
 
 ///|
+/// Maximum rows the existing admitted-input limits can actually retain. Each
+/// row costs one node for the row and at least one for each of its fields.
 pub fn row_input_acquisition_max_rows(value : RowInputAcquisition) -> Int32 {
-  value.preparation.limits.max_rows
+  let limits = value.preparation.limits
+  let nodes_per_row = value.preparation.columns.length().to_int64() + 1L
+  Int32::min(
+    limits.max_rows,
+    (limits.retention.max_nodes.to_int64() / nodes_per_row).to_int(),
+  )
 }
 
 ///|

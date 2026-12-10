@@ -2271,13 +2271,20 @@ pub fn client_program_prepare_local_query_requirement(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
+  duckdb_source_ref : String?,
 ) -> Result[
   @planning.QueryRequirement,
   @client_local_host.ClientLocalQueryIssue,
 ] {
   @client_local_host.prepare_local_query_requirement(
-    prepared, stage, source_index, installed_contracts, values_body, fragment_body,
+    prepared,
+    stage,
+    source_index,
+    installed_contracts,
+    values_body,
+    fragment_body,
     ordered_body,
+    duckdb_source_ref~,
   )
 }
 
@@ -2291,13 +2298,20 @@ pub fn client_program_effect_prepare_local_query_requirement(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
+  duckdb_source_ref : String?,
 ) -> Result[
   @planning.QueryRequirement,
   @client_local_host.ClientLocalQueryIssue,
 ] {
   @client_local_host.prepare_effect_local_query_requirement(
-    prepared, stage, source_index, installed_contracts, values_body, fragment_body,
+    prepared,
+    stage,
+    source_index,
+    installed_contracts,
+    values_body,
+    fragment_body,
     ordered_body,
+    duckdb_source_ref~,
   )
 }
 
@@ -2313,13 +2327,22 @@ pub fn client_program_prepare_local_query_requirement_at_query_time(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
+  duckdb_source_ref : String?,
 ) -> Result[
   @planning.QueryRequirement,
   @client_local_host.ClientLocalQueryIssue,
 ] {
   @client_local_host.prepare_local_query_requirement_at_query_time(
-    prepared, stage, source_index, original, request, installed_contracts, values_body,
-    fragment_body, ordered_body,
+    prepared,
+    stage,
+    source_index,
+    original,
+    request,
+    installed_contracts,
+    values_body,
+    fragment_body,
+    ordered_body,
+    duckdb_source_ref~,
   )
 }
 
@@ -2335,13 +2358,22 @@ pub fn client_program_effect_prepare_local_query_requirement_at_query_time(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
+  duckdb_source_ref : String?,
 ) -> Result[
   @planning.QueryRequirement,
   @client_local_host.ClientLocalQueryIssue,
 ] {
   @client_local_host.prepare_effect_local_query_requirement_at_query_time(
-    prepared, stage, source_index, original, request, installed_contracts, values_body,
-    fragment_body, ordered_body,
+    prepared,
+    stage,
+    source_index,
+    original,
+    request,
+    installed_contracts,
+    values_body,
+    fragment_body,
+    ordered_body,
+    duckdb_source_ref~,
   )
 }
 
@@ -2705,10 +2737,11 @@ fn identify_installed_captured_source(
   source : @query.CapturedInputSource,
   retain_body_bytes : Int32,
   columns~ : Int32 = 100,
+  max_rows~ : Int32 = 10000,
 ) -> Result[@query.CapturedSourceRelationIdentity, @query.CapturedSourceIssue] {
   @query.identify_captured_source_relation(
     source,
-    10000,
+    max_rows,
     {
       max_nodes: 1000000,
       max_text_bytes: 10000000,

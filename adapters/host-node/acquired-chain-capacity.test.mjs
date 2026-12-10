@@ -6,15 +6,37 @@ import {execFileSync} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
 import {mkdir, mkdtemp, readFile, readdir, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
-import {createRequire} from 'node:module';
+import {createRequire, registerHooks} from 'node:module';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {connect} from '../../packages/sdk/index.mjs';
-import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from './embedded-local.mjs';
 import {canonicalJson as canonical} from './local-account-config.mjs';
+import {installDuckDBSourceProfile} from './installed-duckdb-profile.mjs';
+import {authorizeLocalDatabase, withSourceDatabase} from '../connectors/duckdb/node/session.mjs';
 import {machineCid} from '../../scripts/actql-spec-family.mjs';
+import {installedConnectors} from '../connectors-builtin/installations.generated.mjs';
+import {createInstalledConnectorTable} from './installed-connectors.mjs';
+
+// Observe the real requirement where the Host passes it to the selected
+// adapter. Apply the test label to the published snapshot after construction
+// so the underlying adapter, authorization, and registration stay original.
+const observationKey = 'actql.test.acquired-chain-query-requirement';
+const sourceModule = new URL('./installed-source.mjs', import.meta.url).href;
+const observationHook = registerHooks({load(url, context, next) {
+  const loaded = next(url, context);
+  if (url !== sourceModule) return loaded;
+  const seam = 'const source = Object.freeze({ ...adapter, queryAliases,';
+  const source = String(loaded.source);
+  assert.equal(source.split(seam).length, 2);
+  return {...loaded, source: source.replace(seam, seam +
+    ` ...globalThis[Symbol.for(${JSON.stringify(observationKey)})]?.(adapter, moon),`)};
+}});
+const {connectEmbeddedLocal, openInstalledRemoteHttpHost} = await (async () => {
+  try { return await import('./embedded-local.mjs'); }
+  finally { observationHook.deregister(); }
+})();
 
 const root = new URL('../../', import.meta.url).pathname;
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -59,8 +81,13 @@ async function fixture(t, transport, item, cancel) {
   const connection = await instance.connect();
   try {
     await connection.run('CREATE TABLE records(id DOUBLE, amount DOUBLE)');
-    for (const row of item.rows) await connection.run(
-      'INSERT INTO records VALUES (?, ?)', [row.id, row.amount]);
+    if (item.tableRowCount !== undefined) {
+      await connection.run('INSERT INTO records SELECT range + 1, 1 FROM range(?)',
+        [item.tableRowCount]);
+    } else {
+      for (const row of item.rows) await connection.run(
+        'INSERT INTO records VALUES (?, ?)', [row.id, row.amount]);
+    }
   } finally { connection.closeSync(); instance.closeSync(); }
   const environment = JSON.parse(await readFile(new URL(
     './fixtures/query-amount-environment.json', import.meta.url), 'utf8'));
@@ -121,6 +148,12 @@ async function fixture(t, transport, item, cancel) {
     reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: userInfo().username,
       publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
     hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})},
+    observe(event, detail) {
+      if (event === 'dispatch_failed') t.diagnostic(JSON.stringify({
+        code: detail.code, primary: detail.primaryDiagnostic, issue: detail.issueTag,
+        nested: detail.nestedIssueTag, leaf: detail.leafIssueTag,
+      }));
+    },
     async faultInjection(step, detail) {
       if (step !== 'local_compute_advanced') return;
       advances++;
@@ -146,9 +179,11 @@ async function fixture(t, transport, item, cancel) {
     }
     // Keep owned evidence, including failed attempts, for fixed-SHA review.
   });
+  const openLocal = () => connectEmbeddedLocal({mode: 'local', owner: 'local', durability: 'durable',
+    installation: {directory: hostDirectory, sourceProfilePath, authorization, hostCapacityPolicy,
+      ...(item.connectorTable === undefined ? {} : {connectorTable: item.connectorTable})}});
   if (transport === 'local') {
-    client = await connectEmbeddedLocal({mode: 'local', owner: 'local', durability: 'durable',
-      installation: {directory: hostDirectory, sourceProfilePath, authorization, hostCapacityPolicy}});
+    client = await openLocal();
   } else {
     execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
       '-keyout', 'remote.key', '-out', 'remote.crt', '-days', '1', '-subj', '/CN=localhost',
@@ -164,7 +199,13 @@ async function fixture(t, transport, item, cancel) {
     client = await connect({mode: 'remote', durability: 'durable', token: 'fixture-token',
       endpoint: `https://127.0.0.1:${server.address().port}/`});
   }
-  return {client, directory, barrier, release,
+  return {client, directory, sourceProfilePath, barrier, release,
+    async reopenLocal() {
+      assert.equal(transport, 'local');
+      await client.close();
+      client = await openLocal();
+      return client;
+    },
     counts: () => ({sessions, sourceReads, advances}),
     cleaned: async () => {
       try { return await readdir(join(hostDirectory, 'carrier-snapshots')); }
@@ -232,3 +273,141 @@ for (const transport of ['local', 'https']) {
     }
   }
 }
+
+test('Local installed query capacity follows the selected declaration for 101 rows', {timeout: 60_000}, async t => {
+  const expected = Array.from({length: 101}, (_, index) => ({id: index + 1}));
+  const rows = expected.map(({id}) => ({id, amount: 1}));
+  const document = JSON.stringify({version: 'actql/0.1', id: 'capture-past-100', stages: [
+    {id: 'capture', inputs: {source: {connector: 'crm/main', resource: 'r', view: 'v'}},
+      steps: [{from: 'source', filter: {gt: [{field: 'id'}, {literal: 0}]}},
+        {as: 'captured', select: ['id']}],
+      results: {rows: {from: 'captured', fields: ['id']}}},
+    {id: 'compute', inputs: {source: {result: {stage: 'capture', result: 'rows'}}},
+      steps: [{from: 'source', as: 'ordered', sort: [{field: 'id', dir: 'asc', nulls: 'last'}]}],
+      results: {rows: {from: 'ordered', fields: ['id']}}},
+  ], results: {answer: {from: {stage: 'compute', result: 'rows'}}}});
+  const observation = Symbol.for(observationKey);
+  const sourceRef = 'connector://crm/main/r#v';
+  const declared = installedConnectors.find(entry => entry.source?.profileVersion ===
+    'actql-installed-duckdb-source/0.1');
+  assert.equal(declared.source.effectCapture, 'native_query');
+  const rowDeclaration = createInstalledConnectorTable([{...declared,
+    name: 'capacity_fixture', registration: 'capacity_fixture', revision: 'capacity_fixture/0.1',
+    source: {...declared.source, effectCapture: 'row_query'}}]);
+  const refusal = new Error('StopAtRowQueryRequirement');
+  const cids = new Map();
+  for (const scenario of [
+    {name: 'native', label: 'duckdb-acquired'},
+    {name: 'renamed-native', label: 'renamed-duckdb'},
+    {name: 'same-name-row', label: 'duckdb-acquired', connectorTable: rowDeclaration},
+    {name: 'renamed-row', label: 'renamed-row', connectorTable: rowDeclaration},
+  ]) {
+    await t.test(scenario.name, async sub => {
+      const required = [];
+      globalThis[observation] = (adapter, moon) => ({
+        realizationKey: scenario.label,
+        managedCaptureCapacity(requirement) {
+          assert.equal(moon.clientProgramQueryRequirementSourceRef(requirement), sourceRef);
+          const cid = moon.clientProgramQueryRequirementCid(requirement);
+          assert.match(cid, /^sha256:[0-9a-f]{64}$/u);
+          required.push(cid);
+          if (scenario.connectorTable !== undefined) throw refusal;
+          return adapter.managedCaptureCapacity(requirement);
+        },
+      });
+      try {
+        const f = await fixture(sub, 'local', {...scenario, rows}, false);
+        const start = () => f.client.startSource(document, {format: 'json',
+          submissionRef: f.client.newSubmission({nonce: 'capture-past-100'})});
+        if (scenario.connectorTable !== undefined) {
+          // The alternate declaration shares the real query input. Stop at
+          // the observed requirement before invoking a DuckDB-specific port.
+          await assert.rejects(start());
+          assert.equal(f.counts().sessions, 0);
+        } else {
+          const run = await start();
+          const state = await run.wait({signal: AbortSignal.timeout(30_000)});
+          assert.equal(state.status, 'succeeded', JSON.stringify(state));
+          assert.deepEqual(await run.result('answer').all(), expected);
+          const counts = f.counts();
+          assert.equal(counts.sessions, 1);
+          const reopened = await f.reopenLocal();
+          const attached = await reopened.attach(run.ref);
+          assert.deepEqual(await attached.result('answer').all(), expected);
+          assert.deepEqual(f.counts(), counts);
+        }
+        assert.equal(required.length, 1);
+        cids.set(scenario.name, required[0]);
+        sub.diagnostic(`QueryRequirement CID: ${required[0]}`);
+      } finally {
+        delete globalThis[observation];
+      }
+    });
+  }
+  assert.equal(cids.size, 4);
+  assert.equal(cids.get('native'), cids.get('renamed-native'));
+  assert.equal(cids.get('same-name-row'), cids.get('renamed-row'));
+  assert.notEqual(cids.get('same-name-row'), cids.get('native'));
+});
+
+test('installed DuckDB transport reads 10,001 rows with 101 columns and bindings', {timeout: 60_000}, async t => {
+  const f = await fixture(t, 'local', {name: 'physical-counts', rows: []}, false);
+  const {queryAliases, ...source} = JSON.parse(await readFile(f.sourceProfilePath, 'utf8'));
+  assert.equal(queryAliases.length, 1);
+  const profile = await installDuckDBSourceProfile(source,
+    {root: f.directory, principalId: userInfo().username});
+  t.after(() => profile.sourceAccess.authorization.close());
+  const grant = await authorizeLocalDatabase(profile.database, profile.sourceAccess);
+  const names = Array.from({length: 101}, (_, index) => `c${index}`);
+  const bindings = names.map((_, index) => ({type: {id: 'INTEGER'}, value: String(index)}));
+  const sql = 'SELECT ' + names.map(name => `CAST(? AS INTEGER) AS ${name}`).join(', ') +
+    ' FROM range(10001)';
+  let received = 0, frames = 0;
+  const {usage} = await withSourceDatabase(grant, profile.transportLimits, async session => {
+    const columns = await session.command(sql, bindings, frame => {
+      assert.ok(frame.rowCount > 0 && frame.rowCount <= 128);
+      assert.equal(frame.columns.length, names.length);
+      assert.deepEqual(frame.columns.map(column => column[0]), bindings.map(value => value.value));
+      assert.deepEqual(frame.columns.map(column => column.length), names.map(() => frame.rowCount));
+      received += frame.rowCount;
+      frames++;
+    });
+    assert.deepEqual(columns.map(column => column.name), names);
+  });
+  assert.equal(received, 10001);
+  assert.ok(frames > 1);
+  assert.equal(usage.cells, 10001 * names.length);
+  assert.ok(usage.transportBytes <= profile.transportLimits.maxTransportBytes);
+
+  const beyondContainerBudget = 'SELECT ' +
+    Array.from({length: 200}, (_, index) => `1 AS c${index}`).join(', ') + ' FROM range(2048)';
+  await assert.rejects(withSourceDatabase(grant, profile.transportLimits, session =>
+    session.command(beyondContainerBudget, [], () => assert.fail('unfunded vector'))),
+  {code: 'ContainerCapacity'});
+
+  const tooLarge = `SELECT repeat('x', ${profile.transportLimits.maxChunkBytes + 1}) AS body`;
+  await assert.rejects(withSourceDatabase(grant, profile.transportLimits, session =>
+    session.command(tooLarge, [], () => assert.fail('oversize transfer frame'))),
+  {code: 'ChunkBytes'});
+});
+
+test('Local saves a Result derived from 10,001 installed DuckDB rows', {timeout: 60_000}, async t => {
+  const tableRowCount = 10001;
+  const f = await fixture(t, 'local', {name: 'whole-input-past-10000', tableRowCount}, false);
+  const document = JSON.stringify({version: 'actql/0.1', id: 'whole-input-past-10000', stages: [
+    {id: 'compute', inputs: {source: {connector: 'crm/main', resource: 'r', view: 'v'}},
+      steps: [{from: 'source', group: {by: [], aggregates: {n: {fn: 'count'}}}},
+        {as: 'summary', select: ['n']}],
+      results: {rows: {from: 'summary', fields: ['n']}}},
+  ], results: {answer: {from: {stage: 'compute', result: 'rows'}}}});
+  const run = await f.client.startSource(document, {format: 'json',
+    submissionRef: f.client.newSubmission({nonce: 'whole-input-past-10000'})});
+  const state = await run.wait({signal: AbortSignal.timeout(30_000)});
+  assert.equal(state.status, 'succeeded', JSON.stringify(state));
+  const counts = f.counts();
+  assert.equal(counts.sessions, 1);
+  const reopened = await f.reopenLocal();
+  const attached = await reopened.attach(run.ref);
+  assert.deepEqual(await attached.result('answer').all(), [{n: tableRowCount}]);
+  assert.deepEqual(f.counts(), counts);
+});
