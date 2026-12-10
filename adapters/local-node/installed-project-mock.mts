@@ -8,6 +8,7 @@ import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {installedProjectOriginalsForRuntime} from '../host-node/installed-project-configuration.mjs';
 import {loadInstalledProjectConnections} from '../host-node/installed-project-connections.mjs';
 import {loadDeclaredProjectCatalog, inspectDeclaredProjectCatalog} from './declared-project-catalog.mjs';
+import {acquireInstalledMockSeed} from './installed-mock-seed-read.mjs';
 import {assertDeclaredFileInstallationInventory} from './declared-file-installation.mjs';
 import {composeInstalledSourceEnvironment} from '../host-node/installed-funded-environment.mjs';
 import {contentCid} from '../host-node/local-account-config.mjs';
@@ -90,7 +91,10 @@ type LedgerArgs = [value: unknown, prepared: unknown, request: unknown,
 type KeyedRead = [value: unknown, keyed: unknown, request: unknown, declaration: unknown];
 type ReadProfile = [identity: string, name: string, version: string, mediaType: string,
   contentUtf8: string, path: string | undefined, itemsPath: readonly string[], keyPath: readonly string[]];
-type ProducerMoon = EnvironmentArgs[1] & Parameters<typeof createFixtureFileSupplier>[0]['moon'] & Readonly<{
+type SeedRead = Parameters<typeof acquireInstalledMockSeed>[0];
+type ProducerMoon = EnvironmentArgs[1] & Parameters<typeof createFixtureFileSupplier>[0]['moon'] & SeedRead['runtime'] & Readonly<{
+  clientProgramMockSeedRevisionBytes(): number;
+  clientProgramRowSourceAcceptChargedProjectedPage(run: unknown, charge: unknown, page: unknown): unknown;
   clientProgramInstalledManagedRunCheck(value: unknown, prepared: unknown, request: unknown): unknown;
   clientProgramAcquisitionCount(prepared: unknown): number;
   clientProgramEffectAcquisitionCount(prepared: unknown): number;
@@ -127,6 +131,7 @@ type SourceInstallOptions = Readonly<{
   moon: ProducerMoon; mockPreparation: Preparation; sourceManaged: SourceManaged;
   baseEnvironmentWire: EnvironmentArgs[2]; installationServices: EnvironmentArgs[0];
   authorizationFor(connection: string): Authorization | PromiseLike<Authorization>;
+  seedStoreFor?: (connection: string, resource: string, bodyBytes: number) => SeedRead['store'];
   readAsset: (input: unknown) => unknown;
   prepareManagedModelRun?: (prepared: object, request: unknown, model: Model) => HostRun;
   prepareManagedSourceRun: (facts: ManagedSourceFacts) => HostRun;
@@ -336,7 +341,7 @@ async function prepareProjectMockDeclarations<View extends CatalogInspection>(
 // Source/managed-Compute original; neither the profile label nor this factory
 // issues a permission, a runtime parent, or a replacement Run.
 export async function installPreparedProjectMockSources({moon, mockPreparation,
-  sourceManaged, baseEnvironmentWire, authorizationFor, readAsset, prepareManagedModelRun, prepareManagedSourceRun, effectManagedRun, installationServices}: SourceInstallOptions) {
+  sourceManaged, baseEnvironmentWire, authorizationFor, seedStoreFor, readAsset, prepareManagedModelRun, prepareManagedSourceRun, effectManagedRun, installationServices}: SourceInstallOptions) {
   if (typeof authorizationFor !== 'function' || typeof readAsset !== 'function' ||
       typeof prepareManagedSourceRun !== 'function' ||
       typeof sourceManaged?.assertCurrent !== 'function' ||
@@ -926,6 +931,16 @@ export async function installPreparedProjectMockSources({moon, mockPreparation,
           }
           const bytes = await readOriginal(options);
           const charge = chargePage(bytes);
+          if (original.seedRows) {
+            if (seedStoreFor === undefined) fail('InstalledMockSeedStoreUnavailable');
+            const store = seedStoreFor(entry.connection, resource, moon.clientProgramMockSeedRevisionBytes());
+            const limits = {maxBytes: 1048576, maxNodes: mockSourceMaxNodes, maxDepth: 32, maxRows: mockSourceMaxNodes};
+            acquireInstalledMockSeed({runtime: moon, store, snapshot: bytes, limits}, page => {
+              checked(moon.clientProgramRowSourceAcceptChargedProjectedPage(rowRun.run, charge, page));
+            });
+            current();
+            return;
+          }
           const physical = original.physical.find(value => value.resource === resource);
           if (physical === undefined || physical.declaration !== declaration) fail('InstalledMockPhysicalBindingUnavailable');
           const selected = projectOriginal(physical, bytes, options);
