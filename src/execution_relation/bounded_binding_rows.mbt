@@ -778,7 +778,7 @@ fn stable_binding_sort_reader(
 fn bounded_binding_sort_comparator(
   state : BoundedBindingRowsState,
 ) -> (Int32, Int32) -> Result[Int32?, RowIssue] {
-  if state.stable_sort {
+  if state.sort_kernel is Some(kernel) && @lower.kernel_is_sort(kernel) {
     let read_cell = stable_binding_sort_reader(state.input)
     let workspace = Some(state.workspace)
     let positional_at = term => {
@@ -938,7 +938,6 @@ priv struct BoundedBindingRowsState {
   comparison : BoundedRowComparison
   sort_kernel : @lower.PreparedKernel?
   sort_only : Bool
-  stable_sort : Bool
   engine : @bounded.Control
   mut sort_orders : Array[ColumnOrder]
   mut sort_execution : BoundedIndexSort?
@@ -4604,7 +4603,6 @@ fn start_bounded_binding_rows_with_input(
     },
     sort_kernel,
     sort_only,
-    stable_sort: body is Some(@lower.StableSort(_)),
     engine,
     sort_orders: [],
     sort_execution: None,
