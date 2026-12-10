@@ -305,14 +305,11 @@ fn resident_effect_acquisition_limits() -> @acquisition_host.NativeHostLimits {
     max_nodes: 10000,
     max_depth: 100,
   }
-  let received_wire_bytes = measurement.max_bytes
-  // Each row of a typed receipt consumes at least one of its reserved nodes.
-  let receipt_nodes = 1000
   {
     physical: {
-      max_rows: receipt_nodes,
+      max_rows: 100,
       max_cells: 1000,
-      max_nodes: receipt_nodes,
+      max_nodes: 1000,
       max_text_bytes: 10000,
     },
     metadata_work: 10000,
@@ -326,8 +323,8 @@ fn resident_effect_acquisition_limits() -> @acquisition_host.NativeHostLimits {
         max_nodes: 10000,
         max_depth: 100,
       },
-      max_received_rows: receipt_nodes,
-      max_received_bytes: received_wire_bytes,
+      max_received_rows: 100,
+      max_received_bytes: 100000,
       max_retained_wire_bytes: 100000,
       records: {
         max_work: 1000000,
@@ -345,14 +342,14 @@ fn resident_effect_acquisition_limits() -> @acquisition_host.NativeHostLimits {
       max_depth: 100,
       max_work: 1000000,
     },
-    output_rows: receipt_nodes,
+    output_rows: 100,
     output_entries: 100,
     output_name_bytes: 10000,
     transport: {
-      max_bytes: received_wire_bytes,
+      max_bytes: 100000,
       max_nodes: 10000,
       max_columns: 10,
-      max_rows: receipt_nodes,
+      max_rows: 100,
       max_text_bytes: 100000,
     },
   }

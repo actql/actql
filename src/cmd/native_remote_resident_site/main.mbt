@@ -673,8 +673,6 @@ fn run_admission(
     Ok(value) => value
     Err(_) => stop("compiler manifests admission failed")
   }
-  let preparation = @host.client_standard_program_preparation_limits()
-  let compilation = preparation.checking.compilation
   {
     source: match
       (
@@ -697,14 +695,12 @@ fn run_admission(
     },
     manifests,
     limits: {
-      preparation,
+      preparation: @host.client_standard_program_preparation_limits(),
       sequence: {
         max_steps: 64,
-        // Lowering still consumes the admitted preparation on every step.
-        // Inline cells and generated rows share its existing work allowance.
-        max_rows: compilation.work,
-        max_cells: compilation.work,
-        max_bindings: compilation.structure.bindings,
+        max_rows: 10000,
+        max_cells: 100000,
+        max_bindings: 256,
         max_name_bytes: 10000,
         expressions: {
           max_nodes: 10000,
@@ -4444,14 +4440,6 @@ fn run_holder(
         environment, slot, "installed sequence contracts unavailable",
       )
   }
-  let output_wire_bytes = Int64::min(output_bytes, 2147483647L).to_int()
-  let result_schema_bytes = 100000
-  // Each result row uses wire bytes. An ordered view may need two row
-  // indexes at once, plus its terms. Every term/field uses schema bytes.
-  let output_workspace = Int64::min(
-    output_wire_bytes.to_int64() * 2L + result_schema_bytes.to_int64(),
-    2147483647L,
-  ).to_int()
   let execution : @resident_host.ResidentExecution = {
     source,
     site: environment.site,
@@ -4475,15 +4463,15 @@ fn run_holder(
         max_depth: 32,
         max_text_bytes: 65536,
       },
-      bridge_max_entries: result_schema_bytes,
-      bridge_max_name_bytes: result_schema_bytes,
+      bridge_max_entries: 1000,
+      bridge_max_name_bytes: 100000,
       output: {
         output_export: {
-          max_result_fields: result_schema_bytes,
+          max_result_fields: 256,
           max_result_mapping_work: 100000,
           max_result_order_work: 100000,
-          max_result_workspace_entries: output_workspace,
-          max_rows: output_wire_bytes,
+          max_result_workspace_entries: 100000,
+          max_rows: 100000,
           values: {
             max_nodes: 100000,
             max_text_bytes: 1048576,
@@ -4491,22 +4479,22 @@ fn run_holder(
             max_work: 1000000,
           },
           payload_wire: {
-            max_columns: result_schema_bytes,
+            max_columns: 256,
             max_order_work: 100000,
-            max_bytes: output_wire_bytes,
+            max_bytes: output_bytes.to_int(),
             max_nodes: 1000000,
             max_depth: 32,
           },
           logical_wire: {
-            max_columns: result_schema_bytes,
+            max_columns: 256,
             max_order_work: 100000,
-            max_bytes: output_wire_bytes,
+            max_bytes: output_bytes.to_int(),
             max_nodes: 1000000,
             max_depth: 32,
           },
           schema: {
-            max_fields: result_schema_bytes,
-            max_bytes: result_schema_bytes,
+            max_fields: 256,
+            max_bytes: 100000,
             max_nodes: 100000,
             max_depth: 32,
           },
