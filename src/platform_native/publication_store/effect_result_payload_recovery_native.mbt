@@ -79,6 +79,63 @@ fn decode_effect_result_payload_owner(
 }
 
 ///|
+fn decode_private_effect_run(
+  store : Store,
+  read : @sqlite.NativeStoreRead,
+  row : @sqlite.NativeJournalValue,
+) -> Result[@run_host.ClientRunJournalEncoding, NativePublicationStoreIssue] {
+  if row.body.length() <= @run_host.CLIENT_RUN_JOURNAL_BODY_BYTES {
+    return @run_host.decode_native_client_run_journal_row_with_checkpoint_companion(
+        row.body,
+        None,
+      )
+      .map(value => value.0)
+      .map_err(_ => StateCollision)
+  }
+  // A canonical Native Run can retain several exact originals in one row.
+  // Its existing observed decoder admits that extent only through the
+  // current read's construction budget. Recovery keeps this owner local.
+  guard store.operation_body_active &&
+    store.operation_original is Some(original) &&
+    read.matches_original_store_operation(original) else {
+    return Err(InvalidConfiguration)
+  }
+  match original.prepare_publication_scaffold(index=true) {
+    Ok(_) => ()
+    Err(issue) => return Err(Database(issue))
+  }
+  let failure : Ref[@sqlite.NativeSqliteIssue?] = Ref(None)
+  let decoded = @run_host.decode_native_client_run_journal_row_with_checkpoint_companion(
+    row.body,
+    None,
+    before_construction=Some(stage => {
+      if stage is @run_host.RunJournalRetained(_, _, _, _) {
+        // The decoded Run is consumed during this same recovery step.
+        return Ok(())
+      }
+      guard journal_run_decode_working(stage)
+        is Some((retained, execution, block)) else {
+        return Err(CustodyLost)
+      }
+      match
+        original.prepare_publication_construction(
+          retained, execution, block, false,
+        ) {
+        Ok(_) => Ok(())
+        Err(issue) => {
+          failure.val = Some(issue)
+          Err(CustodyLost)
+        }
+      }
+    }),
+  )
+  if failure.val is Some(issue) {
+    return Err(Database(issue))
+  }
+  decoded.map(value => value.0).map_err(_ => StateCollision)
+}
+
+///|
 fn private_result_checkpoint_visible(
   store : Store,
   read : @sqlite.NativeStoreRead,
@@ -98,12 +155,11 @@ fn private_result_checkpoint_visible(
     Err(@sqlite.NotFound) => return Ok(false)
     Err(issue) => return Err(Database(issue))
   }
-  guard @run_host.decode_native_client_run_journal_row_with_checkpoint_companion(
-      row.body,
-      None,
-    )
-    is Ok((run, _, _, _, _)) &&
-    @run_host.client_request_scope_cid(run.request) == owner.run_key &&
+  let run = match decode_private_effect_run(store, read, row) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard @run_host.client_request_scope_cid(run.request) == owner.run_key &&
     @publication.publication_contract_identity(run.definition) ==
     owner.run_definition_cid else {
     return Err(StateCollision)

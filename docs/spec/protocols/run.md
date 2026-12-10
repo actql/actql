@@ -824,10 +824,11 @@ Unknown responses and unconfirmed ACK saves MUST retain report custody;
 only a validated, scoped refusal may suspend automatic retries. Physical
 cleanup remains independently operable, including after payload release.
 
-<a id="captured-effect-dependencies"></a>
+<a id="captured-result-payloads"></a>
 
 ## Captured Result payloads
 
+<!-- requirement-block: captured-result-payloads.inventory captured-result-payloads.verify -->
 The Captured Run Effect context MUST include `result_payloads`, keyed by the
 same Result names as `result_artifacts` and `result_fields`. Each reference
 contains the logical Relation CID, the physical SHA-256 of the canonical rows,
@@ -835,6 +836,8 @@ their UTF-8 byte length, and the row count. Readers MUST bind the reference to
 the exact Result, verify the stored bytes and check the Result's schema and
 ordering before use. The referenced bytes inherit the original Run's access and
 retention rules.
+
+<a id="captured-effect-dependencies"></a>
 
 ## Captured Effect dependency inventory
 
