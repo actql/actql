@@ -750,6 +750,31 @@ test "bounded selected sort preserves stable ties across advance sizes" {
 }
 
 ///|
+test "stable sort operand reuse still checks the producer for each cell" {
+  let available = Ref(true)
+  let checks = Ref(0)
+  let (_, _, input) = bounded_binding_rows_fixture(
+    "[{\"id\":1,\"left\":[1,2],\"right\":[3,4]},{\"id\":2,\"left\":[2,1],\"right\":[4,3]}]",
+    sort=true,
+    source_current=Some(_ => {
+      checks.val += 1
+      available.val
+    }),
+  )
+  let read = stable_binding_sort_reader(CompletedBindingInput(input))
+  checks.val = 0
+  assert_true(read(0, 0) is Some(Number(1.0)))
+  assert_true(read(1, 0) is Some(Number(2.0)))
+  available.val = false
+  assert_true(read(0, 0) is None)
+  assert_true(read(1, 0) is None)
+  available.val = true
+  assert_true(read(1, 0) is Some(Number(2.0)))
+  assert_true(read(0, 0) is Some(Number(1.0)))
+  assert_eq(checks.val, 6)
+}
+
+///|
 test "bounded selected sort cancels after work without publishing rows" {
   let (control, execution, input) = bounded_binding_rows_fixture(
     "[{\"id\":3,\"left\":[1,2],\"right\":[3,4]},{\"id\":1,\"left\":[2,1],\"right\":[4,3]},{\"id\":2,\"left\":[5,6],\"right\":[7,8]}]",
