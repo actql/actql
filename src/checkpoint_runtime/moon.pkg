@@ -6,6 +6,9 @@ import {
   "actql/actql/canonical_value" @canonical,
   "actql/actql/decode_scalar" @scalar,
   "actql/actql/run_publication" @publication,
+  "actql/actql/source_value" @source,
+  "moonbitlang/core/json" @core_json,
+  "moonbitlang/core/debug",
 }
 
 formatter(ignore: [ "signature_vectors.generated_test.mbt" ])

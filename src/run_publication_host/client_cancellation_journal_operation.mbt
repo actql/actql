@@ -264,24 +264,31 @@ pub fn client_cancellation_append_saved_physical_mutations(
     Some(saved.run_policy_wire),
     Some(saved.run_observation_wire),
     fund_encode,
-    companion=checkpoint is Some(_),
+    companion=checkpoint is Some(_) &&
+      saved.cancellable_checkpoint is Some(original) &&
+      original.artifact.checkpoint.kind == @checkpoint.EffectSet,
   )
 }
 
 ///|
 /// Confirm the persisted pause under the same accepted cancellation Write.
 /// Already-approved attempts still use the original physical-stop observer.
-pub fn client_cancel_paused_effect(
+pub fn client_cancel_paused_checkpoint(
   plan : ClientCancellationJournalAppend[ClientLocalSavedRunOriginal],
   at : String,
+  model_stop_confirmed : Bool,
 ) -> Result[
   (String, ClientJournalPhysicalExactRow)?,
   ClientJournalEncodingIssue,
 ] {
   let saved = plan.run
   guard plan.record.action == AcceptCancellation &&
-    saved.cancellable_effect is Some(checkpoint) &&
-    checkpoint.state.status == @publication.WaitingCheckpoint else {
+    saved.cancellable_checkpoint is Some(checkpoint) &&
+    checkpoint.state.status == @publication.WaitingCheckpoint &&
+    (
+      checkpoint.artifact.checkpoint.kind != @checkpoint.ModelInvocation ||
+      model_stop_confirmed
+    ) else {
     return Ok(None)
   }
   let (row, run) = saved.run()
@@ -295,12 +302,6 @@ pub fn client_cancel_paused_effect(
     )
     is Ok(wire) &&
     @checkpoint.admit_run_state_wire(wire, limits) is Ok(state) &&
-    client_checkpoint_journal_companion_row_body({
-      ..checkpoint,
-      state,
-      updated_at: at,
-    })
-    is Ok(checkpoint_body) &&
     client_waiting_checkpoint_indexes(
       run.request,
       run.definition,
@@ -311,6 +312,13 @@ pub fn client_cancel_paused_effect(
     is Ok((_, pending)) else {
     return Err(Encoding)
   }
+  let exited = { ..checkpoint, state, updated_at: at, }
+  let body = if checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet {
+    client_checkpoint_journal_companion_row_body(exited)
+  } else {
+    client_checkpoint_journal_row_body(exited)
+  }
+  guard body is Ok(checkpoint_body) else { return Err(Encoding) }
   Ok(
     Some(
       (

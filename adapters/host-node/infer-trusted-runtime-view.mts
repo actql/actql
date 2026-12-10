@@ -13,11 +13,7 @@ const fields = Object.freeze(['host', 'supplier', 'installation', 'generation',
   'runtime', 'moduleLifetime', 'transport', 'target'] as const);
 type Field = typeof fields[number];
 type Originals = Readonly<Record<Exclude<Field, 'target'>, object> & {target: string}>;
-type StoreDimensions = Readonly<{
-  directoryCodeUnits: number; directoryUtf8Bytes: number;
-  privateNamespaceCodeUnits: number; privateNamespaceUtf8Bytes: number; privateKeyBytes: number;
-}>;
-type StoreBinding = Readonly<{store: object; moduleLifetime: object; dimensions?: StoreDimensions}>;
+type StoreBinding = Readonly<{store: object; moduleLifetime: object}>;
 type Startup = Readonly<{
   associateHost(view: TrustedRuntimeView, originals: unknown): TrustedRuntimeView | undefined;
   borrowScope(hostView: TrustedRuntimeView, scopeView: TrustedRuntimeView, host: object, generation: object): void;
@@ -34,38 +30,6 @@ const fail: (code: string) => never = code => {
 };
 const nominal = (value: unknown): value is object => value !== null &&
   (typeof value === 'object' || typeof value === 'function');
-
-// Private DATA from the actual opened Store, not a caller's size declaration.
-// Preserve the issuer's one immutable record rather than copying its Strings
-// or repeatedly allocating a new projection at every current/Scope check.
-function originalStoreDimensions(store: object): StoreDimensions | undefined {
-  const method = Object.getOwnPropertyDescriptor(store, 'originalModelStorageDimensions');
-  // Legacy/private Store associations remain usable without these observations.
-  // Their absent dimensions are Unavailable, never zero or inferred from caps.
-  if (method === undefined) return undefined;
-  if (!Object.hasOwn(method, 'value') || typeof method.value !== 'function') {
-    fail('InferTrustedStoreDimensionsUnavailable');
-  }
-  const value: unknown = Reflect.apply(method.value, store, []);
-  const fields = ['directoryCodeUnits', 'directoryUtf8Bytes',
-    'privateNamespaceCodeUnits', 'privateNamespaceUtf8Bytes', 'privateKeyBytes'];
-  if (!nominal(value) || Array.isArray(value) || !Object.isFrozen(value)) {
-    fail('InferTrustedStoreDimensionsUnavailable');
-  }
-  const names = Reflect.ownKeys(value);
-  if (names.length !== fields.length || names.some(name => !fields.includes(name as string))) {
-    fail('InferTrustedStoreDimensionsUnavailable');
-  }
-  for (const name of fields) {
-    const descriptor = Object.getOwnPropertyDescriptor(value, name);
-    if (descriptor === undefined || descriptor.enumerable !== true ||
-        !Object.hasOwn(descriptor, 'value') ||
-        !Number.isSafeInteger(descriptor.value) || descriptor.value <= 0) {
-      fail('InferTrustedStoreDimensionsUnavailable');
-    }
-  }
-  return value as StoreDimensions;
-}
 
 // Inspect and retain the same descriptor values, without invoking getters or
 // deep-copying original handles. Reflection does not isolate hostile code.
@@ -164,19 +128,6 @@ class TrustedRuntimeView {
     }
   }
 
-  static storeDimensions(view: unknown, actual: unknown, store: object, moduleLifetime: object) {
-    TrustedRuntimeView.checkStore(view, actual, store, moduleLifetime);
-    if (Object.hasOwn(view.#store!, 'dimensions')) return view.#store!.dimensions!;
-    // Acquire only for this new observation role. Ordinary Store association
-    // does not require a Model private key or create a projected size record.
-    const value = originalStoreDimensions(store);
-    if (value === undefined) fail('InferTrustedStoreDimensionsUnavailable');
-    // A physical method must not replace/retire this Host during observation.
-    TrustedRuntimeView.checkStore(view, actual, store, moduleLifetime);
-    view.#store = Object.freeze({store, moduleLifetime, dimensions: value});
-    return value;
-  }
-
   static forget(view: TrustedRuntimeView, host: unknown, generation: unknown) {
     const retained = TrustedRuntimeView.#binding(view);
     if (retained.host !== host || retained.generation !== generation) {
@@ -222,14 +173,6 @@ export function bindInferTrustedStore(view: unknown, actualOriginals: unknown, s
 // Store close retains the same association; only final Host cleanup forgets it.
 export function checkInferTrustedStore(view: unknown, actualOriginals: unknown, store: unknown, moduleLifetime: unknown) {
   TrustedRuntimeView.checkStore(view, actualOriginals, store, moduleLifetime);
-}
-
-// The same Host selection borrows these immutable size observations. Neither
-// the record nor a matching copy authenticates a Store, observes availability,
-// funds paths/encodings/managed controls or grants read/restore/send. The owning
-// caller still performs its actual Store/Scope current checks at every use.
-export function selectedInferTrustedStoreDimensions(view: unknown, actualOriginals: unknown, store: object, moduleLifetime: object) {
-  return TrustedRuntimeView.storeDimensions(view, actualOriginals, store, moduleLifetime);
 }
 
 // Existing Host cleanup calls this only after its actual duties settle. There

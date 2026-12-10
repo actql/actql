@@ -251,6 +251,7 @@ export function bindNodeValuesPublicationInstallation(
   moon: unknown, journal: Journal, database: Database,
   namespace: string, authority: string, observeAuthority: () => string, maxResults: number, maxCaptureBytes: number,
   observeAccount: () => unknown, savedAuthorityInScope: () => string,
+  selectResultReadPolicy?: (policy: object) => object,
 ) {
   const runtime = moon as Runtime;
   if (typeof runtime?.clientSelectNodeLocalPublicationStore !== 'function' ||
@@ -258,6 +259,9 @@ export function bindNodeValuesPublicationInstallation(
     throw new TypeError('ClientNodeValuesPublicationInstallationUnavailable');
   }
   const journalInstallation = journal.publisherInstallation(moon);
+  const installedReadPolicy = journalInstallation.policy?.original;
+  const deliveryReadPolicy = installedReadPolicy === undefined ? undefined
+    : selectResultReadPolicy === undefined ? installedReadPolicy : selectResultReadPolicy(installedReadPolicy);
   const scopedJournal = journal.scopedFacts;
   const originalPhysicalWords = physicalWords(database);
   const {original, usesInstalledResultAuthority} = journal.withPublisherInstallation(moon, (installation, policy) => {
@@ -698,12 +702,11 @@ export function bindNodeValuesPublicationInstallation(
       if (ref.namespaceId !== namespace || savedAuthorityInScope() !== authority) {
         throw new TypeError('ClientNodeValuesDeliveryOriginalUnavailable');
       }
-      const policy = journalInstallation.policy?.original;
-      if (policy === undefined) throw new TypeError('ClientNodeValuesDeliveryOriginalUnavailable');
+      if (deliveryReadPolicy === undefined) throw new TypeError('ClientNodeValuesDeliveryOriginalUnavailable');
       const {resultName, principal, purpose, attemptId, format, maxRowBytes, maxChunkBytes, maxBytes} = operation;
       const reply = await runtime.clientDriveNodeSavedResult(original, scopedJournal,
         ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, resultName, principal, purpose, attemptId,
-        format, policy, observeAccount, maxRowBytes, maxChunkBytes,
+        format, deliveryReadPolicy, observeAccount, maxRowBytes, maxChunkBytes,
         BigInt(maxBytes), BigInt(localSqliteFormat.ordinaryReservationLimit), fund.body, fund.submission,
         fund.run, fund.construction, fund.nested, io, now);
       if ('cause' in reply) throw reply.cause;

@@ -1,7 +1,7 @@
 ///|
 priv enum ClientLocalNodeRunCompanion {
   NoCompanion
-  CapturedTask(ClientCapturedTaskRunMaterials)
+  Compiled(ClientCompiledRun)
   Effect(ClientEffectRunMaterials)
 }
 
@@ -39,7 +39,7 @@ struct ClientLocalNodeValuesObservedStartStep {
 }
 
 ///|
-/// Read the output inventory from the same captured Task compilation.
+/// Read the output inventory from the original Task or Model compilation.
 pub fn ClientLocalNodeValuesStartStep::captured_result_names(
   self : Self,
   definition : @publication.PublicationContract,
@@ -48,10 +48,10 @@ pub fn ClientLocalNodeValuesStartStep::captured_result_names(
   guard self.physical &&
     @publication.publication_contract_identity(original.definition) ==
     @publication.publication_contract_identity(definition) &&
-    original.companion is CapturedTask(material) else {
+    original.companion is Compiled(compiled) else {
     return []
   }
-  client_compiled_run_result_names(material.compiled)
+  client_compiled_run_result_names(compiled)
 }
 
 ///|
@@ -92,9 +92,11 @@ pub fn[E] read_client_local_node_values_pending_start(
     locator: first.locator,
     submission: original.preparing,
     preparing_revision: Some(original.preparing.revision),
-    companion: match original.captured_task_materials {
-      Some(material) => CapturedTask(material)
-      None => NoCompanion
+    companion: match
+      (original.captured_task_materials, original.infer_materials) {
+      (Some(material), _) => Compiled(material.compiled)
+      (_, Some(material)) => Compiled(material.compiled)
+      _ => NoCompanion
     },
   }
   read_node_values_start_submission(
