@@ -16,6 +16,7 @@ fn bounded_global_count_fixture(
   input_name~ : String = "id",
   count_name~ : String = "n",
   output_funding~ : ((Int64, Int64) -> Result[Unit, WorkspaceGrowthIssue])? = None,
+  prepaid_operation_slots~ : Int32? = None,
 ) -> (@bounded.Control, BoundedGlobalCountExecution, CompletedOutput) raise {
   let schema = if count_if {
     "{\"flag\":{\"type\":\"boolean\",\"nullable\":true}}"
@@ -136,6 +137,7 @@ fn bounded_global_count_fixture(
         _ => Ok(()),
         meter_retained_outputs=true,
         reserve_retained=Some(reserve),
+        prepaid_operation_slots~,
       ).unwrap()
     None => generated
   }
@@ -258,6 +260,62 @@ test "bounded keyed count sorts and groups at quantum one" {
   assert_true(completed_cell(output, 1, 2) is Some(Number(2)))
   assert_true(cleanup_bounded_global_count(execution).unwrap())
   assert_true(completed_output_available(source))
+}
+
+///|
+test "bounded keyed count funds two indexes before creating either array" {
+  let rows = "[{\"id\":1},{\"id\":null},{\"id\":1}]"
+  let exact = execution_capacity_inventory_add(0L, CursorRootSlots, 3L, 2).unwrap()
+  for limit in [exact, exact - 1L] {
+    let requests = []
+    let active : Ref[BoundedGlobalCountExecution?] = Ref(None)
+    let mut constructed_before_funding = false
+    let (control, execution, source) = bounded_global_count_fixture(
+      rows,
+      keyed=true,
+      max_work=1000,
+      prepaid_operation_slots=Some(12),
+      output_funding=Some((bytes, _) => {
+        constructed_before_funding = constructed_before_funding ||
+          active.val.unwrap().state.sort_execution is Some(_)
+        requests.push(bytes)
+        if bytes <= limit {
+          Ok(())
+        } else {
+          Err(WorkspaceBudgetUnavailable)
+        }
+      }),
+    )
+    active.val = Some(execution)
+    let index_workspace = execution.state.index_workspace.unwrap()
+    let mut advanced = advance_bounded_global_count(execution, 1).unwrap()
+    for _ in 0..<1000 {
+      if !(advanced is BoundedGlobalCountContinue(..)) ||
+        execution.state.sort_execution is Some(_) {
+        break
+      }
+      advanced = advance_bounded_global_count(execution, 1).unwrap()
+    }
+    if limit == exact {
+      assert_true(advanced is BoundedGlobalCountContinue(..))
+      assert_true(execution.state.sort_execution is Some(_))
+      assert_eq(index_workspace.live, 6)
+      assert_true(@bounded.request_cancel(control))
+      assert_true(
+        advance_bounded_global_count(execution, 1).unwrap()
+        is BoundedGlobalCountStopped(_, ..),
+      )
+    } else {
+      assert_true(advanced is BoundedGlobalCountFailed(Rows(RowLimit), ..))
+      assert_true(execution.state.sort_execution is None)
+      assert_eq(index_workspace.live, 0)
+    }
+    assert_false(constructed_before_funding)
+    assert_eq(requests[requests.length() - 1], exact)
+    assert_true(cleanup_bounded_global_count(execution).unwrap())
+    assert_eq(index_workspace.live, 0)
+    assert_true(completed_output_available(source))
+  }
 }
 
 ///|
