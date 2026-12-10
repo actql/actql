@@ -169,12 +169,12 @@ async function acquiringHost(t, {readOutcome = 'delegate',
         frames: failure.stack?.split('\n').slice(1, 4)}))}));
     throw error;
   });
-  const seedHistorical = async (requestId, {runHeld} = {}) => {
+  const seedHistorical = async (requestId, {runHeld, requirementMaxRows} = {}) => {
     await closeOriginalHost();
     const original = await writeSyntheticHistoricalHeldQuery({directory: join(root, 'state'), document: program,
       requestId, authorization, sourceProfile: JSON.parse(await readFile(source.path, 'utf8')),
       runtimeRootUrl: new URL('../../', import.meta.url), runHeld,
-      hostCapacityPolicy: fixtureHostCapacityPolicy});
+      hostCapacityPolicy: fixtureHostCapacityPolicy, requirementMaxRows});
     await writeFile(join(root, 'synthetic-original.json'), JSON.stringify(original), {flag: 'wx', mode: 0o600});
     host = await openHost();
   };
@@ -399,6 +399,33 @@ test('A3: a held read survives a Host restart and resumes by itself',
     t.after(() => rm(directory, {recursive: true, force: true}));
     await assertResults(await second.as('owner-token'), 'restart-a');
     assert.equal(second.count('acquisition_started'), 1);
+  });
+
+test('A3: a Read approved for the former 100-row requirement stays held after restart',
+  async t => {
+    const directory = await mkdtemp(join(scratch, 'old-query-scope-'));
+    const first = await acquiringHost(t, {directory,
+      extra: {resumeAfterAnswer: false}});
+    const owner = await first.as('owner-token');
+    const reviewer = await first.as('reviewer-token');
+    await held(owner, 'former-scope', {requirementMaxRows: 100});
+    const {items: [summary]} = await reviewer.checkpoints();
+    await reviewer.resolveCheckpoints([{checkpoint: summary, decision: 'approved'}], {signer});
+    assert.equal(first.count('acquisition_started'), 0);
+    await first.close();
+
+    const restarted = await acquiringHost(t, {directory, profile: first.source});
+    t.after(() => rm(directory, {recursive: true, force: true}));
+    const client = await restarted.as('owner-token');
+    const observed = await waitFor(async () => {
+      const lookup = await client.lookupRequest('former-scope');
+      return lookup.state === 'ended' || lookup.kind === 'found' ? lookup : undefined;
+    }, restarted.diagnose);
+    assert.equal(observed.kind, 'held');
+    assert.equal(observed.state, 'ended');
+    assert.equal(Object.hasOwn(observed, 'ref'), false);
+    assert.equal(restarted.count('acquisition_started'), 0);
+    assert.equal(restarted.count('acquisition_completed'), 0);
   });
 
 test('A5: an expired read approval or a changed source account acquires nothing',
@@ -748,12 +775,13 @@ test('A3: an approved read binds the exact physical name, not its NFC form',
 // decides and holds the read, which then resumes to the Results.
 test('A3: a read decided past its resume lease is held by the next claim',
   async t => {
+    const leaseMs = 5_000;
     let slowReads = 1;
     const host = await acquiringHost(t, {runOutcome: 'delegate', extra: {
-      leaseMs: 1000,
+      leaseMs,
       decide: async view => {
         if (view.boundary === 'acquisition' && slowReads-- > 0) {
-          await new Promise(resolve => setTimeout(resolve, 2500));
+          await new Promise(resolve => setTimeout(resolve, leaseMs + 1_500));
         }
         return {decision: 'defer', subject: view.subject,
           authority: 'host-policy'};

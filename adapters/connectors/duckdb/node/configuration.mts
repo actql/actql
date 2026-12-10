@@ -1,6 +1,7 @@
 // Pure, lightweight Connector configuration. Importing this module never loads
 // the SDK, reads a database, or grants access to a source or runtime verifier.
 import {retainedConfiguration} from './retained-configuration.mjs';
+import {boundedTransport} from './transport-bounds.mjs';
 
 type LimitInput = Readonly<Record<string, number | undefined>>;
 type PreparedConfiguration = Readonly<{
@@ -32,6 +33,18 @@ export function validateLimits(limits: LimitInput) {
       throw new DuckDBTransportError('InvalidLimits');
     }
   }
+  if (limits.maxContainerBytes !== undefined &&
+      (!Number.isSafeInteger(limits.maxContainerBytes) || limits.maxContainerBytes < 1 ||
+        !boundedTransport(limits))) {
+    throw new DuckDBTransportError('InvalidLimits');
+  }
+  const {maxSingleRowBytes} = limits;
+  if (maxSingleRowBytes !== undefined &&
+      (!Number.isSafeInteger(maxSingleRowBytes) || limits.maxContainerBytes === undefined ||
+        !boundedTransport(limits) || maxSingleRowBytes < limits.maxChunkBytes ||
+        maxSingleRowBytes > limits.maxTransportBytes!)) {
+    throw new DuckDBTransportError('InvalidLimits');
+  }
   if (limits.maxSourceRows !== undefined &&
       (!Number.isSafeInteger(limits.maxSourceRows) || limits.maxSourceRows < 0)) {
     throw new DuckDBTransportError('InvalidLimits');
@@ -46,6 +59,7 @@ export function prepareDuckDBStrategyConfiguration({
 }: {transportLimits: LimitInput; importLimits?: {maxRows?: number; maxCells?: number};
   retainedOutput?: unknown; managedOutput?: unknown}) {
   const validated = validateLimits(transportLimits);
+  if (validated.maxContainerBytes !== undefined) throw new DuckDBTransportError('InvalidLimits');
   const transport = Object.freeze(Object.fromEntries<number | undefined>([
     'maxRows', 'maxCells', 'maxTransportBytes', 'maxSqlBytes', 'maxParameters',
     'maxColumns', 'memoryBytes', 'threads', 'cancelWaitMs', 'maxChunkRows', 'maxChunkBytes', 'maxSourceRows',

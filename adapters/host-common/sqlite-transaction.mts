@@ -23,6 +23,7 @@ type NodeSqliteScope = Readonly<{
   observeWrite(use: SqliteScopeBody, commitLost: ObserveSqliteCommitLoss): NodeSqliteWriteOutcome;
   confirmWrite(outcome: NodeSqliteWriteOutcome, observe: () => undefined): void;
   bindUnstampedWrite(invalidate: () => void): void;
+  bindBeforeCommit(check: (loan: SqliteLoan) => undefined): void;
 }>;
 declare const nodeSqliteRecordLoan: unique symbol;
 export interface NodeSqliteRecordLoan {

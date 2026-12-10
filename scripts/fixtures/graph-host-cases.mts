@@ -2,6 +2,7 @@
 // independent contracts without raising per-case or per-process time budgets.
 const profiles = {
   graph: 'keyed constructor and TRAIL reach public Named Results through',
+  'combined-graph-snapshots': 'Combined Journal Graph and Relation snapshots survive public',
   'graph-projections': 'Graph row projections preserve presence through Store and public',
   'graph-definitions': 'Graph definition selection preserves typed rows through Store and public',
   'graph-labels': 'Graph label selection preserves typed rows through Store and public',

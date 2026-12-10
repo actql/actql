@@ -42,6 +42,7 @@ type Reserved = NodeValuesPendingStart & Readonly<{
   kind: 'reserved';
   dispatch: RuntimeObject;
 }>;
+export type NodeValuesDispatchReservation = Pick<Reserved, 'ref' | 'dispatch'>;
 type PhysicalClaimRuntime = Readonly<{
   clientPrepareNodeValuesPhysicalClaim(pending: RuntimeObject, requested: object, dispatch: RuntimeObject,
     reference: string, token: string, anchorIdentity: string, anchorDevice: string, anchorInode: string,
@@ -190,6 +191,7 @@ export function bindNodeValuesDispatch(
   claim: ReturnType<typeof installNodeValuesPhysicalClaim>,
   input: Extract<Input, {accepted: AcceptedNodeValuesFirstWrite}> & Pick<PhysicalClaimInput, 'observePublication'>,
   stopCauses: (failureObserved: boolean) => Omit<StopCauses, 'failureObserved'>,
+  failPreDispatch?: (reserved: NodeValuesDispatchReservation) => void,
 ) {
   let reservation: Reserved | undefined;
   let reservationAttempted = false;
@@ -204,6 +206,11 @@ export function bindNodeValuesDispatch(
       reservationAttempted = true;
       reservation = await reserve(input);
       return reservation.ref;
+    },
+    recordPreDispatchFailure: failPreDispatch === undefined ? undefined : () => {
+      if (reservation === undefined) throw denied();
+      failPreDispatch(reservation);
+      reservation = undefined;
     },
     claim() {
       const original = reservation;

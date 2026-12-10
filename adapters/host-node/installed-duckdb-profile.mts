@@ -25,11 +25,21 @@ type InstallationOptions = InstallationIdentity & Readonly<{
   retainAuthorization?: (gate: ReturnType<typeof createAuthorizationGate>) => void;
 }>;
 
+const maxTransportBytes = 10_000_000;
+const maxCells = 100_000;
 const sourceLimits = Object.freeze({
-  maxRows: 10000, maxCells: 100000, maxTransportBytes: 10000000,
-  maxSqlBytes: 10000, maxParameters: 100, maxColumns: 100,
+  // Each result row has at least one cell and contributes to the wire charge.
+  maxRows: Math.min(maxTransportBytes, maxCells), maxCells, maxTransportBytes,
+  maxSqlBytes: 10_000, maxParameters: 100, maxColumns: 100,
+  maxChunkRows: 128, maxChunkBytes: 1_000_000,
+  maxContainerBytes: maxTransportBytes * 8,
   memoryBytes: 128 * 1024 * 1024, threads: 1,
 });
+
+// Whole Source capture has the full transport allowance. Query realizations
+// keep the separate, tighter window of their existing receipt decoder.
+const wholeSourceLimits = Object.freeze({...sourceLimits,
+  maxRows: 10_000, maxSingleRowBytes: maxTransportBytes});
 
 function cid(value: InstallationIdentity & {version: string}) {
   return `sha256:${createHash('sha256').update(JSON.stringify(value))
@@ -104,6 +114,6 @@ export async function installDuckDBSourceProfile(profile: unknown,
     sourceAccess: Object.freeze({authorization,
       connection: 'local-database', resource: checkedProfile.database,
       sourceRef: checkedProfile.sourceRef}),
-    transportLimits: sourceLimits, acquisitionPlanning,
+    transportLimits: sourceLimits, wholeSourceTransportLimits: wholeSourceLimits, acquisitionPlanning,
   });
 }

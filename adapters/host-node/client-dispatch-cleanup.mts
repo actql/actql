@@ -67,6 +67,7 @@ type CleanupEntry<Ref> = DispatchPreparationCustody & DebugCleanup & SampleClean
   observeSourceStop?: (confirmed: () => boolean) => Promise<unknown>;
   settledExecutionReceipt?: object;
   failureObservationPending?: boolean;
+  recordPreDispatchFailure?: () => void;
   finishPending?: boolean;
   releasePending?: boolean;
   physicalStarted?: boolean;
@@ -375,8 +376,13 @@ export function createClientDispatchCleanup<Ref, Frame extends BudgetFrame>({ent
       }
     }
     if (entry.failureObservationPending) {
-      if (journal === undefined) throw new Error('ClientDispatchFailureObservationUnavailable');
-      journal.markPreDispatchFailure(entry.ref);
+      if (entry.recordPreDispatchFailure !== undefined) {
+        entry.recordPreDispatchFailure();
+        entry.recordPreDispatchFailure = undefined;
+      } else {
+        if (journal === undefined) throw new Error('ClientDispatchFailureObservationUnavailable');
+        journal.markPreDispatchFailure(entry.ref);
+      }
       entry.failureObservationPending = false;
     }
     if (entry.physicalStarted && !entry.stopObserved &&

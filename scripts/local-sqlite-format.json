@@ -91,6 +91,11 @@
       "store": "journal",
       "namespace": "captured_content"
     },
+    "modelResourceCut": {
+      "store": "journal",
+      "namespace": "client_model_resource_cut",
+      "maxWireBytes": 3145728
+    },
     "adoption": {
       "store": "journal",
       "namespace": "client_local_adoption",

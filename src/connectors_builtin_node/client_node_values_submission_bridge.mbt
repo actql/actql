@@ -397,9 +397,9 @@ pub fn client_node_values_submission_originals(
     phase,
     @publication_host.client_submitted_intent_cid(retained.intent),
     retained.preparation_problem,
-    retained.preparation_problem.map(_ =>
+    retained.preparation_problem.map(_ => {
       @publication_host.client_submitted_intent_wire(retained.intent)
-    ),
+    }),
   )
 }
 

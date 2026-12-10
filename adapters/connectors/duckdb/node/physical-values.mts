@@ -116,22 +116,28 @@ export function exportPhysicalValue(value: DuckDBValue, type: PhysicalType): Phy
   }
 }
 
-// The native transport exports only JSON scalars. Most numeric encodings and
-// ordinary identifiers are printable ASCII and need no JSON escaping. Avoid
-// allocating an encoded string solely to enforce the physical frame ceiling;
-// preserve JSON.stringify's exact byte count for every other string.
+// Measure JSON spelling without allocating a second copy. An oversized
+// singleton can use the original transfer allowance only after this check.
 export function physicalJsonScalarBytes(value: unknown) {
   if (value === null) return 4;
   if (value === true) return 4;
   if (value === false) return 5;
   if (typeof value !== 'string') throw new PhysicalValueError('InvalidPhysicalValue');
-  for (let i = 0; i < value.length; i++) {
-    const unit = value.charCodeAt(i);
-    if (unit < 0x20 || unit > 0x7e || unit === 0x22 || unit === 0x5c) {
-      return Buffer.byteLength(JSON.stringify(value), 'utf8');
+  let bytes = 2;
+  for (const character of value) {
+    const scalar = character.codePointAt(0)!;
+    if (scalar < 0x20) {
+      bytes += scalar === 8 || scalar === 9 || scalar === 10 || scalar === 12 || scalar === 13 ? 2 : 6;
+    } else if (scalar === 0x22 || scalar === 0x5c) {
+      bytes += 2;
+    } else if (scalar >= 0xd800 && scalar <= 0xdfff) {
+      // JSON.stringify escapes a lone UTF-16 surrogate.
+      bytes += 6;
+    } else {
+      bytes += scalar <= 0x7f ? 1 : scalar <= 0x7ff ? 2 : scalar <= 0xffff ? 3 : 4;
     }
   }
-  return value.length + 2;
+  return bytes;
 }
 
 // Only transport-shape/range validation here. This does not certify that a

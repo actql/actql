@@ -8,7 +8,8 @@ import test from 'node:test';
 import {parse} from 'acorn';
 import {ExecutionAuthorizationError} from '../host-common/authorization-gate.mjs';
 import {localRetainedStore, localSnapshotStore} from '../local-node/retained-store.mjs';
-import {bindInstalledManagedSources, installLocalHostStore, prepareConfiguredSourceInputs,
+import {installLocalHostStore} from './client-dispatch-owner.mjs';
+import {bindInstalledManagedSources, prepareConfiguredSourceInputs,
   prepareConfiguredSourceMember} from './installed-managed-source.mjs';
 import {computePhysicalCapacity} from '../connectors/duckdb/node/physical-capacity.mjs';
 import {contentCid} from './local-account-config.mjs';
@@ -768,9 +769,10 @@ test('DuckDB readonly metadata and explicit retained capture keep original bindi
     clientProgramInstalledPendingDuckDBCaptureCapacity(value) {
       assert.equal(value, pendingCapture); return captureCapacity;
     },
-    clientProgramPrepareLocalQueryRequirement(p, stage, input, ...contracts) {
+    clientProgramPrepareLocalQueryRequirement(p, stage, input, registry, values, fragment, ordered, sourceRef) {
       assert.equal(p, program); assert.deepEqual([stage, input], [3, 1]);
-      assert.deepEqual(contracts, ['registry', 'values', 'fragment', 'ordered']); requirements++; return {$tag: 1, _0: requirement};
+      assert.deepEqual([registry, values, fragment, ordered], ['registry', 'values', 'fragment', 'ordered']);
+      assert.equal(sourceRef, profile.sourceRef); requirements++; return {$tag: 1, _0: requirement};
     },
     clientProgramQueryRequirementSourceEvidenceFacts: r => {assert.equal(r, requirement); return {$tag: 1, _0: [profile.sourceRef, 'contract', 'schema', 'policy', 'internal', 'view']};},
     clientProgramQueryRequirementCid: () => 'requirement', clientProgramQueryRequirementInputContractCid: () => 'input',

@@ -4,7 +4,7 @@ import type {TestContext} from 'node:test';
 
 // Observe the physical connection before the Host opens it. Audit statements
 // use the unwrapped prepare and cannot add a database to the observation.
-export function observeHostSqlite(t: TestContext, matches: (path: string) => boolean,
+export function observeHostSqlite(t: Pick<TestContext, 'mock'>, matches: (path: string) => boolean,
     beforeClose?: (close: () => void) => void) {
   const paths = new Set<string>();
   const connections = new WeakSet<DatabaseSync>();

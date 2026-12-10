@@ -64,9 +64,18 @@ pub fn retain_client_run_journal_row_original(
   body : Bytes,
   request : ClientRequestIdentity,
   definition : @publication.PublicationContract,
+  require_retained_identity~ : Bool = false,
+  before_construction~ : ((ClientRunJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ])? = None,
 ) -> Result[ClientRunJournalRowOriginal, ClientJournalDecodingIssue] {
   decode_client_run_journal_row_with_retained_identity(
-    body, request, definition,
+    body,
+    request,
+    definition,
+    require_retained_identity~,
+    before_construction~,
   ).map(decoded => { body, decoded, })
 }
 

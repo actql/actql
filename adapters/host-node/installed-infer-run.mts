@@ -1053,7 +1053,8 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
               ...(sourceContinuation === undefined || restoredInput !== undefined ? {}
                 : {sourceContinuation: await sourceContinuation.retainAll()})});
             captureOwner.configureModelJournal({observe: continuation.observe, entry: continuation.entry,
-              runEvidence: continuation.runEvidence, persistOriginalSettlement: continuation.persistOriginalSettlement, restored: continuation.restored});
+              runEvidence: continuation.runEvidence, persistOriginalSettlement: continuation.persistOriginalSettlement,
+              retainStoppedModelEvidence: continuation.retainStoppedModelEvidence, restored: continuation.restored});
             // Saved/unknown records first re-enter the same normal owner without
             // any fresh permission. A still-unsent slot yields Waiting again.
             if (existingModel !== undefined) continue;

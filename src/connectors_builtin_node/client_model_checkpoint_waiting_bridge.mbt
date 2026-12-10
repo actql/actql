@@ -231,7 +231,7 @@ pub fn client_commit_node_model_waiting_checkpoint(
         )
         is Ok(Some(before)) &&
         prepare_waiting(read, before) is Some((projection, binding, plan)) &&
-        reserve_node_model_evidence(
+        reserve_node_checkpoint_evidence(
           rows,
           storage,
           (continuation_extent.to_int64() + review_extent.to_int64(), 2L),
@@ -586,6 +586,7 @@ pub fn client_claim_node_model_resume(
   now : () -> String,
   providers : FixedArray[@publication_host.ClientModelProviderSelection],
   provider_invalidated : () -> Unit,
+  provider_unavailable : () -> Unit,
   access : ClientNodeEffectJournalAccess,
 ) -> Result[
   @publication_host.ClientModelResumeClaim,
@@ -670,6 +671,10 @@ pub fn client_claim_node_model_resume(
         ).map(_ => @publication_host.ModelClaimCompleted)
       @publication_host.ModelClaimProviderInvalidated => {
         provider_invalidated()
+        Ok(claim)
+      }
+      @publication_host.ModelClaimProviderUnavailable => {
+        provider_unavailable()
         Ok(claim)
       }
       _ => Ok(claim)
@@ -909,6 +914,7 @@ pub fn client_read_node_model_replay_original(
   rows : @node_journal.ReadRows,
   saved : @publication_host.ClientLocalSavedRunOriginal,
   storage : ClientNodeModelEvidenceStorage,
+  unavailable : () -> Unit,
 ) -> Result[ClientNodeModelReplayOriginal?, ClientNodeEffectResolutionIssue] {
   let (_, run) = saved.run()
   let definition_cid = @publication.publication_contract_identity(
@@ -934,16 +940,25 @@ pub fn client_read_node_model_replay_original(
           run_id,
           run_definition_cid: definition_cid,
         }
-        guard receipt.aad() is Some(aad) &&
-          read_node_model_captured_input_original(
+        guard receipt.aad() is Some(aad) else { return Err(Changed) }
+        guard read_node_model_captured_input_original(
             rows,
             receipt,
             aad,
             storage,
             storage.fund,
           )
-          is Some(body) &&
-          node_admit_captured_resume_scope(body, entry.scope_cid, receipt)
+          is Some(body) else {
+          if reader.matches(
+              model_evidence_namespace,
+              model_captured_input_key(definition_cid, entry.input_cid),
+              None,
+            ) {
+            unavailable()
+          }
+          return Err(Changed)
+        }
+        guard node_admit_captured_resume_scope(body, entry.scope_cid, receipt)
           is Some(scope) else {
           return Err(Changed)
         }

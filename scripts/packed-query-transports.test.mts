@@ -126,7 +126,7 @@ for (const [name, expression] of Object.entries({
   const view = environment.source_views[0];
   const schema = environment.connector_catalogs[0].contracts.find((contract: {cid: string;body: object}) => contract.cid === view.output.schema.cid).body.fields;
   const requirement = {filter: {expression_cid: cid(expression), occurrence: '/steps/0/filter'},
-    input_contract_cid: cid(schema), logical_guards: {max_rows: 100, max_value_bytes: 10000},
+    input_contract_cid: cid(schema), logical_guards: {max_rows: 1000, max_value_bytes: 10000},
     output_contract_cid: cid({id: schema.id}),
     owner: {input: 'remote', program_source_cid: cid(definition), stage: 'acquire'},
     parameter_values_cid: cid({values: {}, version: 'actql-parameter-values/0.1'}), request: {},

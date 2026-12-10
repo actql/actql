@@ -1818,21 +1818,12 @@ pub fn installed_managed_publication_limits(
 ) -> @publication_host.PublicationOutputExportLimits? {
   guard require_installed_managed_run(value) is Ok(_) else { return None }
   if value.captured_preparation is Some(plan) {
-    if !physical_equal(plan.prepared, prepared) {
+    guard physical_equal(plan.prepared, prepared) &&
+      plan.capacity_plan.graph is Some(graph) &&
+      physical_equal(graph, plan.graph) else {
       return None
     }
-    if !plan.whole_sources.is_empty() {
-      guard plan.capacity_plan.graph is Some(graph) &&
-        physical_equal(graph, plan.graph) else {
-        return None
-      }
-      return client_node_publication_limits_original(
-        max_payload_bytes,
-        plan.capacity_plan,
-      )
-    }
-    return client_node_publication_limits(
-      prepared,
+    return client_node_publication_limits_original(
       max_payload_bytes,
       plan.capacity_plan,
     )

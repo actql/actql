@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import {readCombinedModelEvidence} from '../../scripts/fixtures/model-custody-fixture.mjs';
+import {readCombinedModelEvidence, readCombinedModelEvidenceFile} from '../../scripts/fixtures/model-custody-fixture.mjs';
 import {providerBindingOriginals} from '../../scripts/fixtures/model-provider-binding-fixture.mjs';
 import {execFileSync} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
 import {mkdtemp, readFile, rm} from 'node:fs/promises';
+import {existsSync} from 'node:fs';
 import {createServer} from 'node:https';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
@@ -656,19 +657,15 @@ test(`ordinary public INFER dispatch and capture custody: ${boundary}`,
       const db = new DatabaseSync(join(root, 'state/state/client.sqlite3'), {readOnly: true});
       try {
         const row = db.prepare("SELECT body FROM actql_records WHERE namespace = 'model_evidence_custody' AND record_key = ?");
-        const budget = db.prepare("SELECT reserved_bytes, reserved_objects FROM actql_capacity WHERE namespace = 'publication_payload' AND reservation_key = ?");
         for (const role of ['observation_set', 'run_invocation']) {
           const key = modelRunHolding(role, run.ref.runDefinitionCid, storeCid);
           const original = row.get(key);
-          const reserved = budget.get(`model-evidence:${key}`);
           if (failedBeforeAggregate) {
             assert.equal(original, undefined);
-            assert.equal(reserved, undefined);
+            assert.equal(existsSync(join(root, 'state/results/.model-evidence', `leaf-${key.slice(7)}`)), false);
           } else {
-            assert.equal(JSON.parse(Buffer.from(original.body).toString('utf8')).version,
-              'actql-private-publication-evidence/0.1');
-            assert.equal(reserved.reserved_objects, 1);
-            assert.equal(reserved.reserved_bytes, original.body.byteLength);
+            const envelope = readCombinedModelEvidenceFile(join(root, 'state'), key, original.body);
+            assert.equal(JSON.parse(envelope.toString('utf8')).version, 'actql-private-publication-evidence/0.1');
           }
         }
       } finally { db.close(); }
