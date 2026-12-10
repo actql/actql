@@ -374,6 +374,26 @@ fn bounded_comparison_charge_text(
 }
 
 ///|
+fn bounded_comparison_read_cell(
+  read_cell : (Int32, Int32) -> Value?,
+  text_source : BoundedComparisonTextSource?,
+  row : Int32,
+  column : Int32,
+) -> Value? {
+  match text_source {
+    Some(source) => {
+      guard source.keys.get(column) is Some(columns) else { return None }
+      if row >= 0 {
+        bounded_binding_input_cell(source.left, row, columns.0)
+      } else {
+        bounded_binding_input_cell(source.right, -1 - row, columns.1)
+      }
+    }
+    None => read_cell(row, column)
+  }
+}
+
+///|
 fn bounded_row_comparison_step_with(
   cursor : BoundedRowComparison,
   orders : Array[ColumnOrder],
@@ -491,21 +511,20 @@ fn bounded_row_comparison_step_inner(
       (Text(text.left), Text(text.right))
     }
     NoRowComparison | TreeRowComparison(_) => {
-      let read = fn(row, column) {
-        match text_source {
-          Some(source) => {
-            guard source.keys.get(column) is Some(columns) else { return None }
-            if row >= 0 {
-              bounded_binding_input_cell(source.left, row, columns.0)
-            } else {
-              bounded_binding_input_cell(source.right, -1 - row, columns.1)
-            }
-          }
-          None => read_cell(row, column)
-        }
-      }
-      guard read(left_row, order.column) is Some(left) &&
-        read(right_row, order.column) is Some(right) else {
+      guard bounded_comparison_read_cell(
+          read_cell,
+          text_source,
+          left_row,
+          order.column,
+        )
+        is Some(left) &&
+        bounded_comparison_read_cell(
+          read_cell,
+          text_source,
+          right_row,
+          order.column,
+        )
+        is Some(right) else {
         return Err(InvalidInput)
       }
       if text_source is Some(source) &&
@@ -704,6 +723,108 @@ fn bounded_row_comparison_step_inner(
 }
 
 ///|
+priv struct StableSortOperand {
+  mut row : Int32
+  mut column : Int32
+  mut value : Value?
+}
+
+///|
+fn stable_binding_sort_reader(
+  input : BoundedBindingInput,
+) -> (Int32, Int32) -> Value? {
+  guard input is CompletedBindingInput(read) &&
+    !read.bound.output.completion.readmitted &&
+    read.bound.output.table
+    is Some(RowTable(_) | NumberTable(_) | AdmittedTable(_) | ColumnTable(_)) else {
+    return (row, column) => bounded_binding_input_cell(input, row, column)
+  }
+  // Hold just the two most recently loaded immutable cells for this merge.
+  // Cache hits still perform the original ProducerRead availability check for
+  // each operand, independently of the merge's before_step check.
+  let first : StableSortOperand = { row: -1, column: -1, value: None, }
+  let second : StableSortOperand = { row: -1, column: -1, value: None, }
+  let next = Ref(first)
+  fn(row, column) {
+    if first.row == row && first.column == column && first.value is Some(_) {
+      if producer_read_available(read) {
+        first.value
+      } else {
+        None
+      }
+    } else if second.row == row &&
+      second.column == column &&
+      second.value is Some(_) {
+      if producer_read_available(read) {
+        second.value
+      } else {
+        None
+      }
+    } else {
+      let value = producer_read_cell(read, row, column)
+      if value is Some(_) {
+        let operand = next.val
+        operand.row = row
+        operand.column = column
+        operand.value = value
+        next.val = if physical_equal(operand, first) { second } else { first }
+      }
+      value
+    }
+  }
+}
+
+///|
+fn bounded_binding_sort_comparator(
+  state : BoundedBindingRowsState,
+) -> (Int32, Int32) -> Result[Int32?, RowIssue] {
+  if state.sort_kernel is Some(kernel) && @lower.kernel_is_sort(kernel) {
+    let read_cell = stable_binding_sort_reader(state.input)
+    let workspace = Some(state.workspace)
+    let positional_at = term => {
+      bounded_binding_sort_positional_count(state, term)
+    }
+    fn(left, right) {
+      bounded_row_comparison_step_with(
+        state.comparison,
+        state.sort_orders,
+        state.control,
+        read_cell,
+        left,
+        right,
+        state.sort_orders.length(),
+        workspace~,
+        positional_at~,
+      ).map_err(ordering_row_issue)
+    }
+  } else {
+    fn(left, right) {
+      bounded_row_comparison_step(
+        state,
+        left,
+        right,
+        state.sort_orders.length(),
+      ).map_err(ordering_row_issue)
+    }
+  }
+}
+
+///|
+fn bounded_binding_sort_positional_count(
+  state : BoundedBindingRowsState,
+  term : Int32,
+) -> Int32 {
+  match state.sort_kernel {
+    Some(kernel) =>
+      @lower.kernel_sort_term_positional_count(
+        kernel,
+        term - state.partition_terms,
+      )
+    None => 0
+  }
+}
+
+///|
 fn bounded_row_comparison_step(
   state : BoundedBindingRowsState,
   left_row : Int32,
@@ -741,16 +862,7 @@ fn bounded_row_comparison_step(
     },
     complete_values=state.distinct && !state.dedupe,
     workspace=Some(state.workspace),
-    positional_at=term => {
-      match state.sort_kernel {
-        Some(kernel) =>
-          @lower.kernel_sort_term_positional_count(
-            kernel,
-            term - state.partition_terms,
-          )
-        None => 0
-      }
-    },
+    positional_at=term => bounded_binding_sort_positional_count(state, term),
   )
 }
 
@@ -2078,14 +2190,7 @@ fn bounded_binding_rows_step(
         state.sort_execution = start_bounded_index_sort_stepped(
           state.engine,
           count,
-          fn(left, right) {
-            bounded_row_comparison_step(
-              state,
-              left,
-              right,
-              state.sort_orders.length(),
-            ).map_err(ordering_row_issue)
-          },
+          bounded_binding_sort_comparator(state),
           before_step=Some(() => {
             if !(state.available)() {
               state.sort_input_unavailable = true
