@@ -71,7 +71,7 @@ type CommandRecord = {
 };
 type CommandOptions = {cwd: string; env: NodeJS.ProcessEnv};
 type CommandInvocation = {command: string; args: string[]; options: CommandOptions};
-type ScopedEvent = {phase: string; profile: string; pid: number; at: number};
+type ScopedEvent = {phase: string; profile: string; pid: number};
 type AttemptedDiagnosis = Extract<ReturnType<typeof diagnoseFailedCoreDriver>, {attempted: true}>;
 type ObservedDiagnosis = Extract<AttemptedDiagnosis, {launchArgumentsMatch: boolean}> & {
   launchEnvironmentMatches: Record<string, boolean | null>;
@@ -2634,9 +2634,18 @@ test('two scoped allocation loops share one preparation and join all original ca
   const probe = `
 if (process.env.ACTQL_FIXTURE_PROFILE) {
   const fs=require('node:fs'),path=${JSON.stringify(events)};
-  fs.appendFileSync(path,JSON.stringify({phase:'start',profile:process.env.ACTQL_FIXTURE_PROFILE,at:Date.now(),pid:process.pid})+'\\n');
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,200);
-  fs.appendFileSync(path,JSON.stringify({phase:'end',profile:process.env.ACTQL_FIXTURE_PROFILE,at:Date.now(),pid:process.pid})+'\\n');
+  const profile=process.env.ACTQL_FIXTURE_PROFILE;
+  fs.appendFileSync(path,JSON.stringify({phase:'start',profile,pid:process.pid})+'\\n');
+  // Keep the first process from each profile live until its sibling has started.
+  const sibling=profile==='runtime-values'?'scoped-review-values':'runtime-values';
+  const siblingStart=JSON.stringify({phase:'start',profile:sibling});
+  const delay=new Int32Array(new SharedArrayBuffer(4));
+  const deadline=Date.now()+5000;
+  while (!fs.readFileSync(path,'utf8').includes(siblingStart.slice(0,-1)+',')) {
+    if (Date.now()>=deadline) throw new Error('The other compiler profile did not start');
+    Atomics.wait(delay,0,0,20);
+  }
+  fs.appendFileSync(path,JSON.stringify({phase:'end',profile,pid:process.pid})+'\\n');
 }
 `;
   writeFileSync(f.moon, original.slice(0, boundary) + probe + original.slice(boundary));
@@ -2660,17 +2669,15 @@ if (process.env.ACTQL_FIXTURE_PROFILE) {
   assert.equal(new Set(selected.map(call => JSON.stringify(call.args))).size, 7);
   const timeline = readFileSync(events, 'utf8').trim().split('\n').map(JSON.parse as (line: string) => ScopedEvent);
   assert.equal(timeline.length, 14);
-  const first = timeline.find(event => event.phase === 'start' && event.profile === 'runtime-values');
-  const other = timeline.find(event => event.phase === 'start' && event.profile === 'scoped-review-values');
-  const firstEnd = timeline.find(event => event.phase === 'end' && event.pid === first!.pid);
-  const otherEnd = timeline.find(event => event.phase === 'end' && event.pid === other!.pid);
-  assert(first!.at < otherEnd!.at && other!.at < firstEnd!.at, 'Distinct existing compiler profiles must actually overlap');
+  assert.deepEqual(timeline.slice(0, 2).map(event => event.phase), ['start', 'start']);
+  assert.equal(new Set(timeline.slice(0, 2).map(event => event.profile)).size, 2,
+    'Distinct existing compiler profiles must actually overlap');
   for (const profile of ['runtime-values', 'scoped-review-values']) {
     const entries = timeline.filter(event => event.profile === profile);
     for (let index = 0; index < entries.length; index += 2) {
-      assert.equal(entries[index].phase, 'start'); assert.equal(entries[index + 1].phase, 'end');
+      assert.deepEqual(entries.slice(index, index + 2).map(event => event.phase),
+        ['start', 'end'], 'The same allocation profile stays serial');
       assert.equal(entries[index].pid, entries[index + 1].pid);
-      if (index) assert(entries[index].at >= entries[index - 1].at, 'The same allocation profile stays serial');
     }
   }
   for (const pid of new Set(timeline.map(event => event.pid))) assert.throws(() => process.kill(pid, 0), {code: 'ESRCH'});

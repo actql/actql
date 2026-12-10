@@ -2,7 +2,7 @@ import {installNodeValuesPlanFirstWrite, installNodeValuesPublicationBinding}
   from './client-values-first-write.mjs';
 import {bindNodeValuesDispatch, installNodeValuesDispatchReservation, installNodeValuesPhysicalClaim}
   from './client-values-dispatch-reservation.mjs';
-import type {NodeValuesPhysicalContinuation, NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
+import type {NodeValuesDispatchReservation, NodeValuesPhysicalContinuation, NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
 import {sourceFreePlanExecutionOwner, type sourceFreeValuesPlan} from './local-source-free-plan.mjs';
 import {isBoundNodeModelWaitingCheckpoint} from './model-checkpoint-waiting-journal.mjs';
 import {bindNodeModelCapturedInput, bindNodeModelRunEvidence, nodeEffectModelJournalOriginal,
@@ -126,6 +126,8 @@ type Installation = Readonly<{
       observe(ref: Reference): boolean | Promise<boolean>;
     }>;
   settle?(submission: Submission, stop: NodeValuesSettledStop): Promise<void>;
+  failModelPreDispatch?(submission: Submission, reserved: NodeValuesDispatchReservation,
+    current: () => boolean, policy: InstalledPolicy): void;
 }> & PublisherSelection;
 
 const isDispatchDefinition = (definition: BoundPlan['plan']['runDefinition']): definition is DispatchDefinition =>
@@ -208,6 +210,8 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     }
     original.observeAdmission?.(ref, prepared.request.requestId);
     const publication = original.completePublication?.(submission, accepted, {current, fundBody});
+    const selectModelJournal = modelJournal === undefined ? undefined :
+      selectModelJournalFor(prepared, nodeModelJournalOriginal(moon, accepted), ref);
     const valuesDispatch = bindNodeValuesDispatch(reserve, claim, {
       accepted, requested, facts: journal.facts, referenceWire, ref, current, selectPublicationBinding, fundBody, fundSubmission,
       fundDecode: fundRun, fundEncode,
@@ -216,9 +220,11 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       ...(original.settle === undefined ? {} : {
         settle: (stop: NodeValuesSettledStop) => original.settle!(submission, stop),
       }),
-    }, failureObserved => stopFacts(ref, failureObserved));
-    const selectModelJournal = modelJournal === undefined ? undefined :
-      selectModelJournalFor(prepared, nodeModelJournalOriginal(moon, accepted), ref);
+    }, failureObserved => {
+      const causes = stopFacts(ref, failureObserved);
+      return selectModelJournal?.unresolved() === true ? {...causes, unresolvedModelCalls: true} : causes;
+    }, bound.model !== true || original.failModelPreDispatch === undefined ? undefined :
+      reserved => original.failModelPreDispatch!(submission, reserved, current, policy));
     void start(submission, requested, {ref, runDefinition: definition},
       {plan, managedRun, valuesDispatch, ...sources, ...(selectModelJournal === undefined ? {} : {selectModelJournal}),
         ...(publication === undefined ? {} :

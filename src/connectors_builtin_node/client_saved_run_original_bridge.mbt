@@ -153,12 +153,14 @@ pub fn client_project_node_saved_run_attachment(
 }
 
 ///|
-/// The Common selector classified this admitted original in the same Read.
+/// Status can observe an authenticated Effect Run before it has a Checkpoint.
+/// Attachment and publication still require their own saved originals.
 #export_name("clientJournalSavedRunSupported")
 pub fn client_journal_saved_run_supported(
   saved : @publication_host.ClientLocalSavedRunOriginal,
 ) -> Bool {
-  saved.check_projection() is Ok(_)
+  saved.check_projection() is Ok(_) ||
+  saved.support() is Some(@publication_host.SavedEffectOwnerRequired)
 }
 
 ///|

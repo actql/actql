@@ -1,6 +1,5 @@
 ///|
 priv enum ClientLocalNodeRunCompanion {
-  NoCompanion
   Compiled(ClientCompiledRun)
   Effect(ClientEffectRunMaterials)
 }
@@ -92,12 +91,7 @@ pub fn[E] read_client_local_node_values_pending_start(
     locator: first.locator,
     submission: original.preparing,
     preparing_revision: Some(original.preparing.revision),
-    companion: match
-      (original.captured_task_materials, original.infer_materials) {
-      (Some(material), _) => Compiled(material.compiled)
-      (_, Some(material)) => Compiled(material.compiled)
-      _ => NoCompanion
-    },
+    companion: Compiled(original.compiled),
   }
   read_node_values_start_submission(
     pending,

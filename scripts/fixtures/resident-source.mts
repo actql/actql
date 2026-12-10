@@ -43,7 +43,14 @@ export const retainedChainProgram = JSON.stringify({version: 'actql/0.1',
     steps: [{derive: {answer: 'n * 2'}}, {select: ['answer'], as: 'out'}],
     results: {r: {from: 'out', fields: ['answer']}}}],
   results: {answer: {from: {stage: 'final', result: 'r'}}}});
-export const retainedChainRows = Object.freeze([{answer: 26}, {answer: 22}, {answer: 24}]);
+// The three-task transfer carries thirteen tiny rows, above the old ten-row
+// consumer default while staying within the same wire allowance.
+export const retainedChainInput = Object.freeze([3, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+export const retainedChainRows = Object.freeze([
+  {answer: 26}, {answer: 22}, {answer: 24}, {answer: 28}, {answer: 30},
+  {answer: 32}, {answer: 34}, {answer: 36}, {answer: 38}, {answer: 40},
+  {answer: 42}, {answer: 44}, {answer: 46},
+]);
 export const retainedChainSchemaCid =
   'sha256:16f34bd61c9d1eaa64caf382f53063eaa65616019119a64d9c6b70f7cc09caca';
 export const sourceRef = 'connector://crm/main/r#v';

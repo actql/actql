@@ -368,6 +368,7 @@ fn invoke_original_mock(
   prepared : PreparedModelRequest,
   request : ModelRequest,
   reader : @bounded.Reader,
+  send_gate : ModelCallSendGate?,
 ) -> Result[ModelResponse, ModelProviderFailure] {
   if original.require_original() is Err(_) ||
     !original_mock_provider_matches(original, provider, state.task) ||
@@ -387,14 +388,16 @@ fn invoke_original_mock(
     return Err(Refusal)
   }
   let observed_at = original.now.unwrap()()
-  // Observe the Host clock/current callbacks before reading the original key
-  // or selecting a fallback. No callback may mutate a request after its final
-  // nominal/key checks and still obtain an answer.
+  // Observe the clock before the final original checks and answer selection.
   if observed_at.is_empty() ||
     !original_mock_provider_matches(original, provider, state.task) {
     return Err(Refusal)
   }
-  if check_model_physical_start_current(state, reader) is Err(_) {
+  let current = match send_gate {
+    Some(gate) => check_consumed_model_call_start_current(gate, reader)
+    None => check_model_physical_start_current(state, reader)
+  }
+  if current is Err(_) {
     return Err(Refusal)
   }
   if !original_mock_provider_matches(original, provider, state.task) ||

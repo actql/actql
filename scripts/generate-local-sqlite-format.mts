@@ -46,6 +46,7 @@ type LocalFormat = {
   readonly records: Readonly<{
     effectRunExplanation: RecordRole<'journal'>;
     capturedContent: RecordRole<'journal'>;
+    modelResourceCut: RecordRole<'journal'> & {readonly maxWireBytes: number};
     adoption: RecordRole<'journal'> & {readonly key: string; readonly bodyVersion: string};
     settings: RecordRole<'journal'> & {
       readonly manifestKey: string;
@@ -115,6 +116,7 @@ const definition: LocalFormat = {
     ...format.records,
     effectRunExplanation: withNamespace(format.records.effectRunExplanation, 'EffectRunExplanation'),
     capturedContent: withNamespace(format.records.capturedContent, 'CapturedContent'),
+    modelResourceCut: withNamespace(format.records.modelResourceCut, 'ModelResourceCut'),
     adoption: withNamespace(format.records.adoption, 'LocalAdoption'),
     settings: withNamespace(format.records.settings, 'LocalSettings'),
     runIdLocator: withNamespace(format.records.runIdLocator, 'RunIdIndex'),
@@ -350,25 +352,27 @@ if (journalMode !== 'wal' || lockingMode !== 'normal' || synchronous !== 2) {
   throw new Error('Invalid Local SQLite connection profile');
 }
 const {records, stateOwnership} = definition;
-const {adoption, settings, runIdLocator, runReferenceLocator, publicationIndex, publicationContract} = records;
+const {adoption, settings, runIdLocator, runReferenceLocator, publicationIndex, publicationContract,
+  modelResourceCut} = records;
 if (stateOwnership.directory !== 'stateDirectory' ||
     stateOwnership.acquire !== 'flock-exclusive-nonblocking-before-either-sqlite-open' ||
     stateOwnership.release !== 'after-all-opened-sqlite-connections-close' ||
     adoption.store !== 'journal' || settings.store !== 'journal' || runIdLocator.store !== 'journal' ||
     runReferenceLocator.store !== 'journal' ||
-    capturedContent.store !== 'journal' ||
+    capturedContent.store !== 'journal' || modelResourceCut.store !== 'journal' ||
     publicationIndex.store !== 'publication' || publicationContract.store !== 'publication') {
   throw new Error('Invalid Local SQLite record or state directory ownership');
 }
 const names = [adoption.namespace, settings.namespace, runIdLocator.namespace,
   runReferenceLocator.namespace, publicationIndex.namespace, publicationContract.namespace,
-  resultRecordNamespace, capturedContent.namespace];
+  resultRecordNamespace, capturedContent.namespace, modelResourceCut.namespace];
 if (names.some(name => !/^[a-z][a-z0-9_]*$/u.test(name)) ||
     new Set(names).size !== names.length || !/^[a-z][a-z0-9_]*$/u.test(settings.manifestKey) ||
     !/^actql-[a-z0-9-]+\/[0-9]+\.[0-9]+$/u.test(settings.manifestBodyVersion) ||
     !/^[a-z][a-z0-9_]*:$/u.test(settings.fileKeyPrefix) || settings.initialRevision !== 0 ||
     !/^[a-z]+$/u.test(runIdLocator.ambiguous) || !/^[a-z]+$/u.test(runReferenceLocator.ambiguous) ||
-    !Number.isSafeInteger(publicationIndex.pointerBytes) || publicationIndex.pointerBytes < 1) {
+    !Number.isSafeInteger(publicationIndex.pointerBytes) || publicationIndex.pointerBytes < 1 ||
+    !Number.isSafeInteger(modelResourceCut.maxWireBytes) || modelResourceCut.maxWireBytes < 1) {
   throw new Error('Invalid Local SQLite record role');
 }
 const quoted = JSON.stringify;
@@ -490,6 +494,8 @@ generated('src/run_publication_host/client_local_journal_location_generated.mbt'
   moonConstant('CLIENT_LOCAL_JOURNAL_ADOPTION_KEY', 'String', adoption.key) +
   moonConstant('CLIENT_LOCAL_JOURNAL_CUSTODY_VERSION', 'String', adoption.bodyVersion) +
   moonConstant('CLIENT_CAPTURED_CONTENT_NAMESPACE', 'String', capturedContent.namespace, 'pub ') +
+  moonConstant('CLIENT_MODEL_RESOURCE_CUT_NAMESPACE', 'String', modelResourceCut.namespace, 'pub ') +
+  moonConstant('CLIENT_MODEL_RESOURCE_CUT_MAX_WIRE_BYTES', 'Int32', modelResourceCut.maxWireBytes, 'pub ') +
   moonConstant('CLIENT_EFFECT_RUN_EXPLANATION_NAMESPACE', 'String', effectRunExplanation.namespace) +
   moonConstant('CLIENT_LOCAL_SETTINGS_NAMESPACE', 'String', settings.namespace) +
   moonConstant('CLIENT_LOCAL_SETTINGS_MANIFEST_KEY', 'String', settings.manifestKey) +

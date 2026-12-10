@@ -995,9 +995,9 @@ pub fn client_program_effect_preparation_result_presence_field(ClientEffectProgr
 
 pub fn client_program_effect_prepare_keyed_acquisition(@run_publication_host.PreparedClientEffectComputation, Int32, Int32, Int32?) -> Result[@run_publication_host.ClientKeyedAcquisition, @run_publication_host.ClientKeyedAcquisitionIssue]
 
-pub fn client_program_effect_prepare_local_query_requirement(@run_publication_host.PreparedClientEffectComputation, Int32, Int32, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> Result[@query_planning.QueryRequirement, @client_local_host.ClientLocalQueryIssue]
+pub fn client_program_effect_prepare_local_query_requirement(@run_publication_host.PreparedClientEffectComputation, Int32, Int32, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, String?) -> Result[@query_planning.QueryRequirement, @client_local_host.ClientLocalQueryIssue]
 
-pub fn client_program_effect_prepare_local_query_requirement_at_query_time(@run_publication_host.PreparedClientEffectComputation, Int32, Int32, @run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> Result[@query_planning.QueryRequirement, @client_local_host.ClientLocalQueryIssue]
+pub fn client_program_effect_prepare_local_query_requirement_at_query_time(@run_publication_host.PreparedClientEffectComputation, Int32, Int32, @run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, String?) -> Result[@query_planning.QueryRequirement, @client_local_host.ClientLocalQueryIssue]
 
 pub fn client_program_effect_prepare_query_acquisition(@run_publication_host.PreparedClientEffectComputation, Int32, Int32) -> Result[@sourceview_resolution.QueryAcquisition, @run_publication_host.ClientAcquisitionIssue]
 
@@ -2295,9 +2295,9 @@ pub fn client_program_prepare_keyed_acquisition(@run_publication_host.PreparedCl
 
 pub fn client_program_prepare_local_preparation_admission(@physical_resources.OriginalNodeManagedRunReference, ClientLocalPreparationInputOriginal) -> Result[@physical_resources.NodePreparationAdmission[ClientLocalPreparationInputOriginal], @physical_resources.ImportedChildLedgerIssue]
 
-pub fn client_program_prepare_local_query_requirement(@run_publication_host.PreparedClientProgram, Int32, Int32, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> Result[@query_planning.QueryRequirement, @client_local_host.ClientLocalQueryIssue]
+pub fn client_program_prepare_local_query_requirement(@run_publication_host.PreparedClientProgram, Int32, Int32, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, String?) -> Result[@query_planning.QueryRequirement, @client_local_host.ClientLocalQueryIssue]
 
-pub fn client_program_prepare_local_query_requirement_at_query_time(@run_publication_host.PreparedClientProgram, Int32, Int32, @run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> Result[@query_planning.QueryRequirement, @client_local_host.ClientLocalQueryIssue]
+pub fn client_program_prepare_local_query_requirement_at_query_time(@run_publication_host.PreparedClientProgram, Int32, Int32, @run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?, String?) -> Result[@query_planning.QueryRequirement, @client_local_host.ClientLocalQueryIssue]
 
 pub fn client_program_prepare_logical_observation(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, Int32, Int32, Int32) -> Result[@client_local_host.ClientLogicalObservation, @client_local_host.ClientLogicalObservationIssue]
 

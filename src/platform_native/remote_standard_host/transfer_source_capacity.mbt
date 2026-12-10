@@ -53,8 +53,9 @@ pub fn native_remote_standard_transfer_source_capacity(
       2L * values.max_text_bytes.to_int64() +
       2L * limits.max_name_bytes.to_int64()
     )
-  // One framed row and its parsing/conversion scratch coexist with the
-  // retained output. No acquisition query, receipt scan or Broad residual runs.
+  // The current ordered chunk, one framed row and its parsing/conversion
+  // scratch coexist with retained output. The chunk cannot exceed the
+  // cumulative wire allowance.
   let execution = 256L *
     (
       3L * wire.max_nodes.to_int64() +
@@ -62,6 +63,7 @@ pub fn native_remote_standard_transfer_source_capacity(
       2L * wire.max_depth.to_int64()
     ) +
     8L * (4L * wire.max_bytes.to_int64() + 2L * wire.max_text_bytes.to_int64()) +
-    2L * limits.max_read_bytes.to_int64()
+    2L * limits.max_read_bytes.to_int64() +
+    2L * limits.max_wire_bytes.to_int64()
   Some({ retained_bytes: retained, execution_bytes: execution, })
 }

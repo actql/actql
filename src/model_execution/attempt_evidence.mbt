@@ -32,7 +32,26 @@ fn start_model_attempt(
   call : @publication.RunEvidenceValue,
   request : ModelRequest,
 ) -> Result[ModelAttemptTrace, ModelExecutionIssue] {
-  if @publication_host.check_client_infer_dispatch_current(admission)
+  if state.durable_calls {
+    guard state.prepared_call_set is Some(prepared) else {
+      return Err(CallEntryRefused)
+    }
+    match prepared.send_admission {
+      BeforeFirstEntry => {
+        // A refusal already known before the first Entry must not create a
+        // durable attempt. Recheck once after that Entry is acknowledged.
+        if @publication_host.check_client_infer_dispatch_current(admission)
+          is Err(issue) {
+          return Err(Authorization(issue))
+        }
+        prepared.send_admission = FirstEntryAdmitted(admission)
+      }
+      FirstEntryAdmitted(original) | InvocationAdmitted(original) =>
+        if !physical_equal(original, admission) {
+          return Err(CallEntryRefused)
+        }
+    }
+  } else if @publication_host.check_client_infer_dispatch_current(admission)
     is Err(issue) {
     return Err(Authorization(issue))
   }
