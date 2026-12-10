@@ -5964,9 +5964,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       let failure: unknown;
       try {
         const currentRun = () => {
-          current();
+          const connected = hostConnection(work);
           local.publisher.authorityInScope();
-          return hostConnection(work);
+          return connected;
         };
         const assertConnectionCurrent = (): undefined => {
           if (!currentRun()) throw clientOperationError('ClientConnectionDenied');
