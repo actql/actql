@@ -168,6 +168,8 @@ pub fn validate_publication_payload_allocation_write(PublicationPayloadAllocatio
 
 pub fn validate_publication_payload_sealed_generation(PublicationPayloadRecord, PublicationPayloadGeneration, String) -> Result[Unit, PublicationPayloadIssue]
 
+pub fn verify_payload_digest(PayloadDigest, PayloadDigest) -> Result[Unit, PayloadReadIssue]
+
 pub fn[W : PayloadWriter, Issue] write_payload_step(W, () -> Result[PayloadWriteFragment?, Issue], () -> Result[PayloadWriteFragment, Issue]) -> Result[PayloadWriteProgress, Issue] raise
 
 // Errors
@@ -183,6 +185,25 @@ pub fn PayloadByteCount::value(Self) -> Int64
 pub struct PayloadDigest(String)
 pub fn PayloadDigest::admit(String) -> Self?
 pub fn PayloadDigest::wire(Self) -> String
+
+pub(all) struct PayloadReadChunk {
+  bytes : Bytes
+  eof : Bool
+}
+
+pub struct PayloadReadCursor {
+  size : PayloadByteCount
+  mut offset : Int64
+}
+pub fn PayloadReadCursor::new(PayloadByteCount) -> Self
+pub fn[R : PayloadReader] PayloadReadCursor::next(Self, R, Int32) -> Result[PayloadReadChunk, PayloadReadIssue] raise
+pub fn[R : PayloadReader] PayloadReadCursor::verify_next(Self, R, Int32) -> Result[PayloadReadChunk, PayloadReadIssue] raise
+pub fn PayloadReadCursor::window(Self, Int32) -> Int32?
+
+pub(all) enum PayloadReadIssue {
+  InvalidPayloadChunk
+  PayloadDigestMismatch
+}
 
 pub(all) enum PayloadWriteFragment {
   EncodedPayloadBytes(Bytes)
@@ -248,6 +269,12 @@ pub(all) enum PublicationPayloadTransitionAcknowledgement {
 // Type aliases
 
 // Traits
+pub(open) trait PayloadReader {
+  fn read_payload(Self, PayloadByteCount, Int32) -> PayloadReadChunk raise
+  fn hash_payload(Self, Bytes) -> Unit raise
+  fn payload_digest(Self) -> PayloadDigest raise
+}
+
 pub(open) trait PayloadWriter {
   fn append_payload(Self, PayloadWriteFragment) -> Unit raise
 }
