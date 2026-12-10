@@ -824,6 +824,7 @@ test "standard Local reads the exact committed Transfer destination" {
       output_export: native_publication_export_limits(),
       max_manifest_bytes: 65536,
       max_retained_bytes: 1048576L,
+      transfer_chunk_target: 4,
     },
   ).unwrap()
   let operation_capability = native_publication_cid(

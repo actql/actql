@@ -20,8 +20,8 @@ import {inspectNativeModelCustody, withMissingNativeModelFixtureCell} from './fi
 import {requireNativeModelAccounting, requireNativeRawReceipts, splitNativeModelConfirmations}
   from './fixtures/native-model-confirmation-observation.mjs';
 import {providerBindingOriginals} from './fixtures/model-provider-binding-fixture.mjs';
-import {captureNativeMockCommand} from './native-cli-mock-scenario.mjs';
-import {nativeMockAcceptanceObservations} from '../packages/native-cli/lib/project-scaffold.mjs';
+import {captureNativeMockCommand, nativeProjectAcceptanceObservations}
+  from './native-cli-mock-scenario.mjs';
 
 type FileModelEffect = ReturnType<typeof nativeFileModelEffect>;
 type FileEffectPolicy = ReturnType<typeof nativeFileModelEffectPolicy>;
@@ -93,7 +93,7 @@ type ChatRequest = {model: string; messages?: readonly {role: unknown; content: 
 type ObservedRequest = {method: string | undefined; path: string | undefined; authorized: boolean; model: string; notesMatch: boolean};
 type Counter = {tag: number; count: number; name: string};
 type PhaseTiming = {name: string; begins: number; ends: number; active: number; unmatched_end: number};
-type NativeEvents = ReturnType<typeof nativeMockAcceptanceObservations>[number]['events'];
+type NativeEvents = ReturnType<typeof nativeProjectAcceptanceObservations>[number]['events'];
 type Phase = {
   phase: string; pid: number; firstClose: true; events: NativeEvents; physicalRequests: number;
   connections: {tcp: number; tls: number}; runWork?: {phases: string[]; counters: Counter[]}; sqliteOpenCalls?: number;
@@ -672,7 +672,7 @@ export async function observeInstalledNativeModel<Image extends {role: string}>(
       if (!confirmations) assert.deepEqual([...accounting, ...raw], []);
       const nativeTiming = expectedFailure ? requireNativeModelCommandFailure(timing, expectedFailure) : timing;
       if (expectedFailure) assert.equal(record.stdout, '');
-      const groups = nativeMockAcceptanceObservations(nativeTiming);
+      const groups = nativeProjectAcceptanceObservations(nativeTiming);
       assert.equal(groups.length, 1);
       assert.equal(groups[0].pid, record.pid);
       const phaseRows = record.stderr.split('\n').filter(line => line.startsWith('ACTQL_NATIVE_PHASE '))

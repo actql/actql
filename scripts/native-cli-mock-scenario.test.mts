@@ -9,7 +9,8 @@ import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {nativeMockAcceptanceObservations, scaffoldProject} from '../packages/native-cli/lib/project-scaffold.mjs';
-import {captureNativeMockCommand, mockTemplates, nativeLauncherEnvelope, requireNativeMockWork, runNativeCliMockScenario,
+import {captureNativeMockCommand, mockTemplates, nativeLauncherEnvelope, nativeProjectAcceptanceObservations,
+  requireNativeMockWork, runNativeCliMockScenario,
   runNativeFileNamedResults, runNativeMixedFileMockScenarios, runNativeNullableMockScenarios, runNativeSharedFileMockScenario}
   from './native-cli-mock-scenario.mjs';
 import {nativeMockInstallOptions} from './test-native-cli-mock-install.mjs';
@@ -977,7 +978,9 @@ test('Native mock command capture preserves complete diagnostics on an owned reg
   t.after(async () => { await new Promise<Error | undefined>(resolve => server.close(resolve)); });
   const events = [0,1].flatMap(ordinal => [0,1,2].map(tag =>
     ({tag,ordinal,identity:observedCid(String(ordinal + 1))})));
-  const native = observation(901, events) + observation(902), original = native + launcherTimingTrailer();
+  const native = 'ACTQL_PROFILE {"profile":"mock","mode":"MOCK"}\n' +
+    'ACTQL_PROFILE {"profile":"mock","mode":"MOCK","connection":"salesforce","connector":"salesforce"}\n' +
+    observation(901, events) + observation(902), original = native + launcherTimingTrailer();
   assert(Buffer.byteLength(original) > 16 * 1024, 'Exercise more than a small pipe window');
   const payload = join(root, 'original.txt'), stderrPath = join(root, 'command.stderr');
   await writeFile(payload, original);
@@ -1001,7 +1004,8 @@ test('Native mock command capture preserves complete diagnostics on an owned reg
   assert.equal((await stat(stderrPath)).mode & 0o777, 0o600);
   const envelope = nativeLauncherEnvelope(result.stderr, 'required');
   assert.equal(envelope.native, native);
-  assert.equal(nativeMockAcceptanceObservations(envelope.native)[0].events.length, 6);
+  assert.equal(nativeProjectAcceptanceObservations(envelope.native)[0].events.length, 6);
+  assert.throws(() => nativeMockAcceptanceObservations(envelope.native), /Unknown Native diagnostic row/u);
   await assert.rejects(captureNativeMockCommand(process.execPath, ['-e','process.exit(99)'],
     {cwd:root,env:process.env,stderrPath,timeout:5000}), {code:'EEXIST'});
   assert.equal(await readFile(stderrPath, 'utf8'), original, 'Never overwrite the original diagnostic file');
@@ -1036,6 +1040,8 @@ test('Native mock command capture cannot launder incomplete or foreign diagnosti
     native+launcherTimingTrailer()+launcherTimingTrailer(),
     native+launcherTimingTrailer()+'unknown trailing garbage\n',
     'original Native error\n'+native+launcherTimingTrailer(),
+    'ACTQL_PROFILE {"profile":"mock","mode":"MOCK","pid":902}\n'+native+launcherTimingTrailer(),
+    'ACTQL_PROFILE {"profile":"mock","mode":"MOCK","connection":"salesforce"}\n'+native+launcherTimingTrailer(),
     native,
   ].entries()) {
     const payload = join(root,index+'.txt'); await writeFile(payload,original);
@@ -1043,7 +1049,7 @@ test('Native mock command capture cannot launder incomplete or foreign diagnosti
       ['-e',"require('node:fs').writeSync(2,require('node:fs').readFileSync(process.argv[1]))",payload],
       {cwd:root,env:process.env,stderrPath:join(root,index+'.stderr'),timeout:5000});
     assert.equal(result.stderr,original);
-    assert.throws(() => nativeMockAcceptanceObservations(nativeLauncherEnvelope(result.stderr,'required').native));
+    assert.throws(() => nativeProjectAcceptanceObservations(nativeLauncherEnvelope(result.stderr,'required').native));
   }
 });
 

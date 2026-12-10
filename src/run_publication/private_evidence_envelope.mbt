@@ -50,6 +50,7 @@ pub fn private_evidence_record_bytes(
 pub(all) enum PrivateEvidenceExtent {
   EvidenceLeaf
   ModelInput
+  OriginalModelState
 }
 
 ///|
@@ -57,6 +58,8 @@ pub fn PrivateEvidenceExtent::limit(self : Self) -> Int32 {
   match self {
     EvidenceLeaf => 1048576
     ModelInput => 3 * 1048576
+    OriginalModelState =>
+      (4 * 1048576 - private_evidence_envelope_fixed) / 4 * 3
   }
 }
 
@@ -70,9 +73,21 @@ pub fn private_evidence_aad(name : String, cid : String) -> Bytes? {
       "model_slot_capture", "model_invocation_evidence", "model_capture_bundle",
       "model_attachment_admission", "model_raw_response", "captured_input", "source_evidence",
       "observation_set", "run_invocation",
-    ].contains(name) ||
-    cid.length() != 71 ||
-    !cid.has_prefix("sha256:") {
+    ].contains(name) {
+    return None
+  }
+  private_evidence_role_aad(name, cid)
+}
+
+///|
+/// The existing continuation Store role for original Model state.
+pub fn original_model_state_evidence_aad(cid : String) -> Bytes? {
+  private_evidence_role_aad("original_model_state", cid)
+}
+
+///|
+fn private_evidence_role_aad(name : String, cid : String) -> Bytes? {
+  if cid.length() != 71 || !cid.has_prefix("sha256:") {
     return None
   }
   for ch in cid[7:] {

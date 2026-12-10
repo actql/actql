@@ -74,6 +74,10 @@ pub const CLIENT_EFFECT_RUN_EXPLANATION_RECORD_BYTES : Int32 = 65677
 
 pub const CLIENT_EFFECT_SAVED_RESPONSE_BYTES : Int32 = 1048576
 
+pub const CLIENT_MODEL_RESOURCE_CUT_MAX_WIRE_BYTES : Int32 = 3145728
+
+pub const CLIENT_MODEL_RESOURCE_CUT_NAMESPACE : String = "client_model_resource_cut"
+
 pub const CLIENT_REQUEST_CANCELLATION_NAMESPACE : String = "client_request_cancellations"
 
 pub const CLIENT_RUN_JOURNAL_BODY_BYTES : Int32 = 131072
@@ -1674,6 +1678,8 @@ pub fn client_model_original_credential_reference(@run_publication.RunEvidenceVa
 
 pub fn client_model_original_origin_field(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientNodeModelPreparationLayout?, @check_environment.ModelResponseProfileInstallation, String, String, @check_environment.DecisionProbabilityProfile?, @run_publication.RunEvidenceValue, String) -> Result[String, ClientModelOriginalOriginIssue]
 
+pub fn client_model_original_origin_wire(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientNodeModelPreparationLayout?, @check_environment.ModelResponseProfileInstallation, String, String, @check_environment.DecisionProbabilityProfile?, @run_publication.RunEvidenceValue, (Int32, Int32, Int32)) -> Result[String, ClientModelOriginalOriginIssue]
+
 pub fn client_model_parked_read_capacity_available(@physical_resources.OriginalResourcePark[ClientModelReadOrigin], ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, Int64, Int64) -> Bool
 
 pub fn client_model_provider_defaults_binding(ClientModelProviderDefaults) -> @run_publication.RunEvidenceValue
@@ -1725,6 +1731,8 @@ pub fn client_model_read_state_block_matches(ClientModelReadPreparation, ClientC
 pub fn client_model_registered_sdk_structured_support(@run_publication.RunEvidenceValue, String, String, String, String, String, String) -> (Bool, Bool)?
 
 pub fn client_model_resolved_configuration_matches(@run_publication.RunEvidenceValue, String, String, String, String, String, String, String) -> Bool
+
+pub fn client_model_resource_cut_precommit_current(ClientJournalPhysicalRow, (ClientJournalPhysicalKey) -> Result[ClientJournalPhysicalRow?, Unit], (Int64) -> Bool) -> Bool
 
 pub fn client_model_resource_invalidation_current(@physical_resources.OriginalResourceInvalidationRequest[ClientModelReadOrigin], @physical_resources.OriginalResourcePark[ClientModelReadOrigin], ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph) -> @physical_resources.OriginalResourceInvalidationRequest[ClientModelReadOrigin]?
 
@@ -2141,6 +2149,10 @@ pub fn client_saved_task_materials_input(ClientSavedTaskMaterials) -> ClientTask
 pub fn client_saved_task_materials_intent(ClientSavedTaskMaterials) -> ClientSubmittedIntent
 
 pub fn client_saved_task_materials_snapshot(ClientSavedTaskMaterials) -> ClientSavedSubmissionSnapshot
+
+pub fn client_seal_model_journal_entry_identity(@run_publication.BoundModelInvocationScope, @run_publication.ModelJournalEntryIdentityFacts) -> Result[@run_publication.RunEvidenceValue, @run_publication.RunEvidenceValueIssue]
+
+pub fn client_seal_model_journal_settlement_identity(@run_publication.ModelJournalSettlementIdentityFacts) -> Result[@run_publication.RunEvidenceValue, @run_publication.RunEvidenceValueIssue]
 
 pub fn client_serialization_byte_holding_cid(ClientCompiledRun, @run_publication.PublicationContract, String) -> String?
 
@@ -3312,11 +3324,15 @@ pub fn[E] prepare_client_local_node_values_start_step(ClientLocalNodeValuesPendi
 
 pub fn prepare_client_manifest_read_use(String, String, String, String, Int64, (Int64) -> Bool) -> Result[ClientManifestReadUse, ClientManifestReadIssue]
 
+pub fn prepare_client_model_pre_dispatch_refusal(ClientLocalNodeValuesObservedStartStep, ClientLocalSavedRunOriginal, String, (Int64, Int64) -> Bool) -> Result[ClientJournalPhysicalWritePlan?, ClientSavedRunStateUpdateIssue]
+
 pub fn prepare_client_model_provider_originals(String, String, String, Int32, Int32, Int32, Int32) -> Result[(String, String, String, String, String, String), @check_environment.ModelTaskIssue]
 
 pub fn prepare_client_model_read(ClientModelReadScope, Int64, Int64) -> Result[ClientModelReadPreparation, ClientModelReadPreparationIssue]
 
 pub fn prepare_client_model_read_state(ClientModelReadScope, @encode_core.Writer, Int64, Int64, binding_work? : Int32) -> Result[ClientModelReadPreparation, @physical_resources.OriginalStateWriteIssue]
+
+pub fn prepare_client_model_resource_cut_write(ClientJournalPhysicalRow, ClientRunJournalRowOriginal, @run_publication.BoundModelInvocationScope, ClientJournalPhysicalRow?, ClientModelResourceCutTransition, (ClientModelResumeLease, Int64)?, (Int64) -> Bool, cut_originals? : FixedArray[ClientJournalPhysicalExactRow], cut_absences? : FixedArray[ClientJournalPhysicalKey]) -> Result[ClientJournalPhysicalWritePlan, ClientModelResourceCutWriteIssue]
 
 pub fn prepare_client_model_waiting_checkpoint_body(ClientRequestIdentity, ClientCompiledRun, @run_publication.PublicationContract, ClientJournalPhysicalRow, String, @run_publication.BoundModelInvocationScope, @run_publication.RunEvidenceValue, String, String, String, () -> Bool, (Int32, Int32, Int32) -> Bool, (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], () -> Bool, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], authorization? : ClientEffectCheckpointAuthorization?) -> Result[ClientModelWaitingCheckpointWrite, ClientModelWaitingCheckpointIssue]
 
@@ -3864,7 +3880,7 @@ pub fn retain_client_local_sdk_live_return(ClientSavedSubmissionSnapshot, Client
 
 pub fn retain_client_original_composed_keyed_captures(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientKeyedAcquisition, Array[@client_row_source_host.RowSourceCapture]) -> Result[(@physical_resources.Ledger, @client_row_source_host.RowCapturedInputs, Array[@execution_query.CapturedInputSource]), ClientModelReadPreparationIssue]
 
-pub fn retain_client_run_journal_row_original(Bytes, ClientRequestIdentity, @run_publication.PublicationContract) -> Result[ClientRunJournalRowOriginal, ClientJournalDecodingIssue]
+pub fn retain_client_run_journal_row_original(Bytes, ClientRequestIdentity, @run_publication.PublicationContract, require_retained_identity? : Bool, before_construction? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?) -> Result[ClientRunJournalRowOriginal, ClientJournalDecodingIssue]
 
 pub fn retain_compiled_client_source_effect_input(ClientSourceInput, PreparedClientEffectComputation) -> Result[ClientSourcePreparation, ClientSourcePreparationIssue]
 
@@ -7196,6 +7212,25 @@ pub(all) enum ClientModelReadPreparationIssue {
 
 type ClientModelReadScope
 
+pub(all) enum ClientModelResourceCutPhase {
+  CutLinked
+  CutPrepared
+  CutAttempted
+  CutConfirmed
+}
+
+pub(all) struct ClientModelResourceCutTransition {
+  phase : ClientModelResourceCutPhase
+  operation_id : String
+  linked_cut_wire : String
+  resource_state_cid : String
+}
+
+pub(all) enum ClientModelResourceCutWriteIssue {
+  InvalidCutOriginal
+  CutResumeClaimStale
+}
+
 pub(all) enum ClientModelResumeClaim {
   ModelClaimed(ClientModelResumeLease)
   ModelClaimedForStop(ClientModelResumeLease)
@@ -7203,6 +7238,7 @@ pub(all) enum ClientModelResumeClaim {
   ModelClaimCompleted
   ModelClaimInvalidated
   ModelClaimProviderInvalidated
+  ModelClaimProviderUnavailable
   ModelClaimNeedsObservation
 }
 
@@ -7212,6 +7248,7 @@ pub struct ClientModelResumeLease {
   lease_expires_ms : Int64
   // private fields
 }
+pub fn ClientModelResumeLease::entry_identity_admission(Self, ClientRunJournalEncoding, String, Int64) -> (String, String, @run_publication.ModelJournalEntryAdmissionIdentity)?
 pub fn ClientModelResumeLease::identifies(Self, @checkpoint_runtime.ResumeClaim, String, String, String) -> Bool
 pub fn ClientModelResumeLease::permits_entry(Self, ClientRunJournalEncoding, String, Int64) -> Bool
 
@@ -7461,12 +7498,14 @@ pub(all) enum ClientProjectCatalogIssue {
 
 type ClientProjectConfiguration
 pub fn ClientProjectConfiguration::connectors_file(Self) -> String?
+pub fn ClientProjectConfiguration::has_named_profiles(Self) -> Bool
 pub fn ClientProjectConfiguration::lock_file(Self) -> String?
 pub fn ClientProjectConfiguration::mock_answer_at(Self, Int32) -> (String, String)?
 pub fn ClientProjectConfiguration::mock_answer_count(Self) -> Int32
 pub fn ClientProjectConfiguration::mock_catalog_file(Self) -> String?
 pub fn ClientProjectConfiguration::mock_data_file(Self) -> String?
 pub fn ClientProjectConfiguration::model_tasks_file(Self) -> String?
+pub fn ClientProjectConfiguration::resolve_named_profile(Self, String?, Int32) -> Result[(Self, String?), ClientProjectProfileIssue]
 pub fn ClientProjectConfiguration::selected_profile(Self) -> String?
 pub fn ClientProjectConfiguration::state_directory(Self) -> String
 
@@ -8279,6 +8318,9 @@ pub struct ClientRunJournalRowOriginal {
   body : Bytes
   decoded : (ClientRunJournalEncoding, String?, String?)
 }
+pub fn ClientRunJournalRowOriginal::resource_cut_data(Self, ClientJournalPhysicalRow, @run_publication.BoundModelInvocationScope, String, FixedArray[@run_publication.ModelJournalCutSlot], (Int64) -> Bool) -> @json.Json?
+pub fn ClientRunJournalRowOriginal::resource_cut_target(Self, @run_publication.BoundModelInvocationScope) -> ClientJournalPhysicalBodyTarget?
+pub fn ClientRunJournalRowOriginal::resource_state_target(Self, @run_publication.BoundModelInvocationScope, String) -> ClientJournalPhysicalKey?
 
 pub(all) struct ClientRunMaterials {
   prepared : PreparedClientProgram

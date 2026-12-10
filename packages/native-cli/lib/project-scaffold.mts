@@ -285,7 +285,7 @@ export function requireProjectInitSupport(executable: string, environment: NodeJ
   // Names and file contents still belong to the existing template preparation.
   // No runtime supplier, grant, signer or fallback is selected by this answer.
   projectTemplateFiles(template);
-  if (!(template === undefined ? support.sourceFree : support.mock)) {
+  if (!(template === 'source-free' ? support.sourceFree : support.mock)) {
     throw Object.assign(new Error(
       'The installed Native runtime does not implement the selected project bindings; no project files were created.'), {exitCode: 69});
   }

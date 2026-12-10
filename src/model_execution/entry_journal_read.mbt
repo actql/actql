@@ -2,6 +2,7 @@
 pub struct SavedModelCallEntry {
   attempt : @publication.RunEvidenceValue
   authority : @publication.RunEvidenceValue
+  identity_cid : String
 }
 
 ///|
@@ -108,8 +109,8 @@ pub fn read_saved_model_call_entry(
     })
     is Ok(cursor) &&
     @decode.closed_object(cursor, [
-      "attempt", "authority", "call", "request_scope_cid", "run_definition_cid",
-      "slot", "version",
+      "attempt", "authority", "call", "entry_identity_cid", "request_scope_cid",
+      "run_definition_cid", "slot", "version",
     ])
     is Ok(fields) &&
     model_entry_field(fields, "version") ==
@@ -120,6 +121,8 @@ pub fn read_saved_model_call_entry(
     @decode.lookup(fields, "slot") is Some(ordinal) &&
     @decode.int32(ordinal) is Ok(saved_slot) &&
     saved_slot == slot &&
+    model_entry_field(fields, "entry_identity_cid") is Some(identity_cid) &&
+    @publication.valid_contract_cid(identity_cid) &&
     model_entry_field(fields, "call") is Some(call_wire) &&
     model_entry_field(fields, "attempt") is Some(attempt_wire) &&
     model_entry_field(fields, "authority") is Some(authority_wire) else {
@@ -148,5 +151,5 @@ pub fn read_saved_model_call_entry(
     is Ok(_) else {
     return Err(ForeignOriginal)
   }
-  Ok({ attempt, authority, })
+  Ok({ attempt, authority, identity_cid, })
 }

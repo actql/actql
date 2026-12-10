@@ -3,11 +3,11 @@ import {runtimeField} from '../../../host-common/compiler-binding.generated.mjs'
 import {createLocalRetainedStore} from '../../../store-local/files.mjs';
 import {createProcessStoreLease} from '../../../store-local/process-client.mjs';
 import {registerRetainedInput} from '../../../store-local/representations.mjs';
-import {runNativeQuery} from './native-query.mjs';
+import {runNativeQuery} from './native-acquisition.mjs';
 import {computePhysicalCapacity, sourceTransportLimits} from './physical-capacity.mjs';
 import {retainedProcessStore} from './retained-configuration.mjs';
 import {checked} from './runtime-result.mjs';
-import {DuckDBTransportError, withCurrentSourceEvidenceRead} from './session.mjs';
+import {DuckDBTransportError} from './session.mjs';
 import {sourceAcquisitionFailure} from './source-acquisition.mjs';
 import {sourceEvidenceOriginalAccess} from './source-evidence-original.mjs';
 
@@ -16,7 +16,7 @@ import type {NativeAcquisitionPort} from './native-acquisition.mjs';
 import type {retainedConfiguration} from './retained-configuration.mjs';
 import type {PrepareQuery} from './settled-query.mjs';
 import type {SourceFields, SourceLimits} from './source-acquisition.mjs';
-import type {OwnedSourceCapture, SourceEvidenceOptions} from './source-evidence-original.mjs';
+import type {EvidenceBinding, OwnedSourceCapture} from './source-evidence-original.mjs';
 
 type RetainedConfiguration = ReturnType<typeof retainedConfiguration>;
 type NativeStore = LocalRetainedStore | ReturnType<typeof createProcessStoreLease>;
@@ -43,10 +43,8 @@ export type NativeHostRuntime = Readonly<{
   nativeHostComplete(run: unknown): unknown;
   nativeHostDocument(observation: unknown): string;
   nativeHostFinish(run: unknown): unknown;
-  nativeHostIssueSourceEvidence(capture: unknown, context: unknown, identity: unknown,
-    logicalInput: unknown, authorityScopeCid: string, effectiveDataPolicyCid: string, observedAt: string): unknown;
-  nativeHostIssueSourceEvidenceOriginal(capture: unknown, context: unknown, identity: unknown,
-    logicalInput: unknown, authorityScopeCid: string, effectiveDataPolicyCid: string, observedAt: string): unknown;
+  nativeHostIssueSourceEvidence: EvidenceBinding;
+  nativeHostIssueSourceEvidenceOriginal: EvidenceBinding;
   nativeHostMeasurementUsage(observation: unknown): unknown;
   nativeHostMetadata(run: unknown, rows: number, fields: string, data: string): unknown;
   nativeHostOpen(setup: unknown, nonce: string, verify: (attempt: unknown) => boolean): unknown;
@@ -315,27 +313,12 @@ export function createNativeHostQuery(loadRuntime: () => Promise<NativeHostRunti
     const acquisitionComparison = logicalComparisonAccounting(
       moon.nativeHostComparisonUsage(captured.observation),
     );
-    const observedAt = new Date().toISOString();
-    let sourceCapture: unknown;
     let captureReleased = false;
-    const retainedSourceCapture = () => {
-      liveRun();
-      return sourceCapture ??= checked(moon.nativeHostSourceCapture(
-        capturedRun, captured.observation));
-    };
-    const evidenceOriginal = sourceEvidenceOriginalAccess(() => {
-      liveRun();
-    }, ({context, identity, logicalInput, authorityScopeCid,
-      effectiveDataPolicyCid, signal: issuanceSignal}: SourceEvidenceOptions) => {
-      const held = retainedSourceCapture();
-      const sourceRef = moon.nativeHostSourceCaptureSourceRef(held);
-      if (sourceRef === undefined) throw new DuckDBTransportError('ClosedSourceCapture');
-      return withCurrentSourceEvidenceRead(grant, sourceRef, () => {
-        retainedSourceCapture();
-        return checked(moon.nativeHostIssueSourceEvidenceOriginal(held, context, identity,
-          logicalInput, authorityScopeCid, effectiveDataPolicyCid, observedAt));
-      }, issuanceSignal);
-    });
+    const evidenceOriginal = sourceEvidenceOriginalAccess(grant, liveRun,
+      () => checked(moon.nativeHostSourceCapture(capturedRun, captured.observation)),
+      held => moon.nativeHostSourceCaptureSourceRef(held),
+      (...args) => moon.nativeHostIssueSourceEvidenceOriginal(...args),
+      (...args) => moon.nativeHostIssueSourceEvidence(...args));
     const result = Object.freeze({
       observation: captured.observation,
       takeSourceEvidenceOriginal(): unknown {
@@ -360,7 +343,7 @@ export function createNativeHostQuery(loadRuntime: () => Promise<NativeHostRunti
       storageUsage: () => store?.status(),
       cleanupHandle: retained ? retainedCleanup : undefined,
       source: () => checked(moon.nativeHostSourceCaptureSource(
-        retainedSourceCapture())),
+        evidenceOriginal.capture())),
       ...(capacity === undefined ? {
         output,
       } : {
@@ -376,33 +359,16 @@ export function createNativeHostQuery(loadRuntime: () => Promise<NativeHostRunti
         body?.close();
         store?.close();
         captured.close();
-        // Drop cached source custody only after the original issuer confirms
-        // close. Failed close retries retain that same owner; the weak entry's
-        // liveRun guard preserves the established closed-evidence failure.
-        sourceCapture = undefined;
         evidenceOriginal.retire();
         captureReleased = true;
       },
     });
     ownedSourceCaptures.set(result, Object.freeze<OwnedSourceCapture>({
-      prepare: options => evidenceOriginal.prepare(options),
-      issue: ({context, identity, logicalInput, authorityScopeCid,
-        effectiveDataPolicyCid, signal: issuanceSignal}) => {
-        const held = retainedSourceCapture();
-        const sourceRef = moon.nativeHostSourceCaptureSourceRef(held);
-        if (sourceRef === undefined) {
-          throw new DuckDBTransportError('ClosedSourceCapture');
-        }
-        return withCurrentSourceEvidenceRead(grant, sourceRef, () => {
-          liveRun();
-          return checked(moon.nativeHostIssueSourceEvidence(held, context, identity,
-            logicalInput, authorityScopeCid, effectiveDataPolicyCid,
-            observedAt)) as string;
-        }, issuanceSignal);
-      },
+      prepare: evidenceOriginal.prepare,
+      issue: evidenceOriginal.issue,
       matches: identity => !closed &&
         moon.nativeHostSourceCaptureIdentityMatches(
-          retainedSourceCapture(), identity),
+          evidenceOriginal.capture(), identity),
     }));
     return result;
   }
