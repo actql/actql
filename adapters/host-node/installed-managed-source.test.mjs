@@ -4,7 +4,8 @@ import {readFileSync} from 'node:fs';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import {parse} from 'acorn';
-import {bindInstalledManagedSources, prepareConfiguredSourceInputs} from './installed-managed-source.mjs';
+import {ExecutionAuthorizationError} from '../host-common/authorization-gate.mjs';
+import {bindInstalledManagedSources, prepareConfiguredSourceInputs, prepareConfiguredSourceMember} from './installed-managed-source.mjs';
 import {computePhysicalCapacity} from '../connectors/duckdb/node/physical-capacity.mjs';
 import {contentCid} from './local-account-config.mjs';
 import {duckDBPhysicalTarget} from './duckdb-physical-target.mjs';
@@ -13,6 +14,48 @@ import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
 import {captureSourceAliasConstruction} from './source-alias-construction.mjs';
 import {createInstalledRowSourcePreparation} from './installed-row-source-preparation.mjs';
 import {createInstalledRowSource} from './installed-row-source.mjs';
+
+const sourceOperationError = (code, cause) => Object.assign(new Error(code, {cause}), {code});
+
+test('configured Source member borrows the exact checked read scope and adapter', async () => {
+  const occurrence = {stage: 1, input: 0, task: 2}, sourceAccess = {}, originalAccess = {};
+  const original = {selection: {status: 'selected'}};
+  const decisions = [];
+  const adapter = {sourceAccess: originalAccess, async prepare(input) {
+    assert.strictEqual(this, adapter);
+    assert.strictEqual(input.occurrence, occurrence);
+    assert.equal(input.requireImmediateReadAuthorization, true);
+    assert.strictEqual(input.sourceAccess, sourceAccess);
+    return original;
+  }};
+  const result = await prepareConfiguredSourceMember(adapter,
+    {occurrence, sourceAccess, requireImmediateReadAuthorization: true},
+    (name, facts) => decisions.push([name, facts]), sourceOperationError);
+  assert.strictEqual(result.adapter, adapter);
+  assert.strictEqual(result.prepared, original);
+  assert.strictEqual(result.sourceAccess, sourceAccess);
+  assert.deepEqual(decisions, [['acquisition_selection', {task: 2, selection: original.selection}]]);
+});
+
+test('configured Source member keeps authorization and acquisition refusals distinct', async () => {
+  const occurrence = {stage: 0, input: 1, task: 1}, sourceAccess = {};
+  const denied = new ExecutionAuthorizationError({action: 'deny', basis: 'account', reason: 'denied'});
+  const deferred = Object.assign(new Error('Deferred'), {selection: {status: 'deferred'}});
+  const unsupported = Object.assign(new Error('Unsupported'), {selection: {status: 'unsupported'}});
+  for (const [cause, code] of [[denied, denied.runtimeCode], [deferred, 'ClientProgramRejected'],
+    [unsupported, 'ClientProgramUnsupported']]) {
+    const decisions = [];
+    const adapter = {sourceAccess, async prepare(input) {
+      assert.strictEqual(input.sourceAccess, sourceAccess);
+      throw cause;
+    }};
+    await assert.rejects(prepareConfiguredSourceMember(adapter, {occurrence},
+      (name, facts) => decisions.push([name, facts]), sourceOperationError),
+    error => error.code === code && error.cause === cause);
+    assert.deepEqual(decisions, cause.selection === undefined ? []
+      : [['acquisition_selection', {task: 1, selection: cause.selection}]]);
+  }
+});
 
 test('configured Source dispatch keeps the original members and authored order', async () => {
   const members = [{prepared: {}, sourceAccess: {}}, {prepared: {}, sourceAccess: {}}];

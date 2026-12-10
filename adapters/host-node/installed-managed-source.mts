@@ -1,6 +1,7 @@
 // The existing Host Run owns admission and retirement. This view associates
 // each real Source preparation with that same parent; it owns no Ledger,
 // physical reader, retry engine or replacement cleanup acknowledgement.
+import {ExecutionAuthorizationError} from '../host-common/authorization-gate.mjs';
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import {capturedDuckDBConfiguration} from './captured-duckdb-source.mjs';
 import type {installNodeClientDispatchOwner} from './client-dispatch-owner.mjs';
@@ -9,6 +10,41 @@ type Dispatch = Parameters<ReturnType<typeof installNodeClientDispatchOwner>['st
 type PreparedSourceInputs = Pick<Dispatch, 'preparedSource' | 'preparedSourceAccess' | 'preparedSources'>;
 type PreparedMember = NonNullable<Dispatch['preparedSources']>[number];
 type SelectedMember = PreparedMember & Readonly<{prepared: Readonly<{selection?: unknown}>}>;
+
+type SourceAccess = PreparedMember['sourceAccess'];
+type SourceOccurrence = PreparedMember['occurrence'];
+type SourcePreparation = SelectedMember['prepared'];
+type PreparationPort<Prepared> = Readonly<{
+  sourceAccess?: SourceAccess;
+  prepare(input: object): Prepared | PromiseLike<Prepared>;
+}>;
+
+// Selection remains with the checked occurrence. This call uses that adapter
+// and the original read scope, and projects the same outward refusal.
+export async function prepareConfiguredSourceMember<Prepared extends SourcePreparation, Adapter,
+    Input extends Readonly<{occurrence: SourceOccurrence; sourceAccess?: SourceAccess}>>(
+    adapter: Adapter & PreparationPort<Prepared>, input: Input,
+    diagnostic: (name: 'acquisition_selection', facts: {task: number; selection: unknown}) => void,
+    operationError: (code: string, cause?: unknown) => Error) {
+  const {occurrence} = input;
+  const sourceAccess = input.sourceAccess ?? adapter.sourceAccess;
+  try {
+    const prepared = await adapter.prepare({...input, sourceAccess});
+    if (prepared.selection !== undefined) diagnostic('acquisition_selection',
+      {task: occurrence.task, selection: prepared.selection});
+    return Object.freeze({occurrence, prepared, adapter, sourceAccess});
+  } catch (cause) {
+    if (cause instanceof ExecutionAuthorizationError) {
+      throw operationError(cause.runtimeCode ?? 'ACTQL_E_DELEGATION_UNAVAILABLE', cause);
+    }
+    const selection = (cause as {selection?: {status?: string}} | undefined)?.selection;
+    if (selection !== undefined) {
+      diagnostic('acquisition_selection', {task: occurrence.task, selection});
+      throw operationError(selection.status === 'deferred' ? 'ClientProgramRejected' : 'ClientProgramUnsupported', cause);
+    }
+    throw cause;
+  }
+}
 
 // The Host supplies its checked occurrence and authorized preparation for each member.
 export async function prepareConfiguredSourceInputs(count: 0 | 1 | 2,
