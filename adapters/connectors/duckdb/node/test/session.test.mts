@@ -83,6 +83,34 @@ test('native file grants permit exact files while external access remains disabl
   } finally { await rm(directory, {recursive: true, force: true}); }
 });
 
+test('a source vector and its delivered frame fit the admitted container bytes together', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-duckdb-containers-'));
+  const path = join(directory, 'source.duckdb');
+  try {
+    const database = await DuckDBInstance.create(path);
+    try {
+      const connection = await database.connect();
+      try {
+        await connection.run('CREATE TABLE source AS SELECT i, i + 10 AS j FROM range(2) t(i)');
+      } finally { connection.closeSync(); }
+    } finally { database.closeSync(); }
+    const grant = await authorizeLocalDatabase(path, fixtureSourceAccess);
+    const bounded = {...limits, maxChunkRows: 2, maxChunkBytes: 2048};
+    // Four cells in the vector, four in its delivered frame, and two fields.
+    const exact = 2_560;
+    const read = await withSourceDatabase(grant, {...bounded, maxContainerBytes: exact},
+      session => rows(session, 'SELECT i, j FROM source ORDER BY i'));
+    assert.deepEqual(read.value, [['0', '10'], ['1', '11']]);
+    let received = 0;
+    await assert.rejects(withSourceDatabase(grant, {...bounded, maxContainerBytes: exact - 1},
+      session => session.command('SELECT i, j FROM source ORDER BY i', [], () => { received++; })),
+    hasCode('ContainerCapacity'));
+    assert.equal(received, 0);
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
 test('falsy receiver and body failures cannot become successful sessions', async () => {
   for (const reason of [undefined, null, false, 0, '']) {
     for (const deadline of [false, true]) {

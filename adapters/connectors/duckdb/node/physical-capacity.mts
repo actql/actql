@@ -18,6 +18,26 @@ export function sourceTransportLimits(limits: LimitInput, maxChunkRows: number, 
     maxChunkBytes: Math.min(limits.maxChunkBytes ?? maxChunkBytes, maxChunkBytes, limits.maxTransportBytes!)});
 }
 
+// Count one pinned Neo vector and one delivered frame at the same time.
+function containerBytes(cells: bigint, columns: bigint, parameters: bigint) {
+  return (cells + columns + parameters) * 256n;
+}
+
+function boundedCells(limits: LimitInput & {maxChunkRows: number}, columns: bigint) {
+  const cumulative = BigInt(limits.maxCells!);
+  const frame = BigInt(limits.maxChunkRows) * columns;
+  return (cumulative < frame ? cumulative : frame) + BigInt(maxNativeVectorRows) * columns;
+}
+
+export function checkContainerCapacity(limits: LimitInput, columns: number, parameters: number,
+  retainedVectorRows = 0, frameRows = 0) {
+  if (limits.maxContainerBytes === undefined) return;
+  const cells = (BigInt(retainedVectorRows) + BigInt(frameRows)) * BigInt(columns);
+  if (containerBytes(cells, BigInt(columns), BigInt(parameters)) > BigInt(limits.maxContainerBytes)) {
+    throw new DuckDBTransportError('ContainerCapacity');
+  }
+}
+
 // Host capacity policy for the bounded parameter/chunk representation. These
 // allowances are not measured V8 heap bytes or an OS memory-limit guarantee.
 // Transfer limits count serialized UTF-8 framing; allow simultaneous UTF-16 and
@@ -32,11 +52,13 @@ export function computePhysicalCapacity(limits: LimitInput) {
     // UTF-8 string lengths are checked before SDK decoding; parameter and
     // metadata frames are bounded before native binding/result consumption.
     framing = BigInt(limits.maxChunkBytes) * 32n;
-    const delivered = BigInt(limits.maxChunkRows) * BigInt(limits.maxColumns!);
-    cells = (cells < delivered ? cells : delivered) +
-      BigInt(maxNativeVectorRows) * BigInt(limits.maxColumns!);
+    if (limits.maxContainerBytes === undefined) {
+      cells = boundedCells(limits, BigInt(limits.maxColumns!));
+    }
   }
-  const containers = (cells + BigInt(limits.maxColumns!) + BigInt(limits.maxParameters!)) * 256n;
+  const containers = limits.maxContainerBytes === undefined
+    ? containerBytes(cells, BigInt(limits.maxColumns!), BigInt(limits.maxParameters!))
+    : BigInt(limits.maxContainerBytes);
   const sql = BigInt(limits.maxSqlBytes!) * 4n;
   const scratchBytes = framing + containers + sql;
   const executionBytes = BigInt(limits.memoryBytes!) + scratchBytes;
