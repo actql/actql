@@ -168,6 +168,17 @@ fn verify_node_infer_first_write(
   let other = construct(false, { ..material, request: equivalent, }).unwrap()
   let paid_quotes = quotes.length()
   assert_true(select(Some(other), false) is Err(InvalidOriginal))
+  let foreign_request = prepare_source_free_client_request_identity(
+    prepared,
+    "sha256:" + "b".repeat(64),
+    "other-model-submit",
+  ).unwrap()
+  let foreign_key = client_task_material_read_keys(
+      client_request_scope_cid(foreign_request),
+    )[0]
+  assert_not_eq(foreign_key, chunk_keys[0])
+  let foreign_material = { ..paid, rows: [(foreign_key, paid.rows[0].1)], }
+  assert_true(select(Some(foreign_material), false) is Err(ForeignRun))
   assert_true(select(Some(paid), true) is Err(Observation("custody lost")))
   assert_eq(quotes.length(), paid_quotes)
   header_keys.clear()
