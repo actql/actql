@@ -64,7 +64,9 @@ async function waitForStoppedBeforeBinding(db: DatabaseSync, original: ReturnTyp
     await pause(1);
   }
   if (original.child.exitCode !== null || original.child.signalCode !== null) {
-    assert.fail('Native save ended before its unbound Run could be observed: ' + (await original.completed).stderr);
+    const {code: exitCode, signal, stderr} = await original.completed;
+    const diagnostic = JSON.stringify({exitCode, signal, stderr});
+    assert.fail(`Native save ended before its unbound Run could be observed: ${diagnostic}`);
   }
   assert.fail('Native save did not expose an admitted Run before binding its Store');
 }
