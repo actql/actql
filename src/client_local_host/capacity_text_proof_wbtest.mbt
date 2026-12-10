@@ -15,7 +15,7 @@ test "text-free capacity proof checks every typed child and original step" {
   let assets = @publication_host.client_local_product_assets()
   let environment = @publication_host.admit_client_check_environment(
     assets.environment,
-    "sha256:42e2125d9fbac72912fd67d8f619769810d5d4c606a362a4e569a89f32be54e0",
+    "sha256:9c9829b971a20a4486015c2c79ce82fd16139bbd66017d48e49ea6ccc1ec93ce",
     { text_time: true, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()
@@ -91,7 +91,7 @@ test "text-free capacity proof checks every typed child and original step" {
         Some(
           @frontend.bind_query_context(
             [],
-            "sha256:42e2125d9fbac72912fd67d8f619769810d5d4c606a362a4e569a89f32be54e0",
+            "sha256:9c9829b971a20a4486015c2c79ce82fd16139bbd66017d48e49ea6ccc1ec93ce",
           ).unwrap(),
         ),
         public_primary=true,
@@ -163,7 +163,7 @@ test "text-free capacity proof checks every typed child and original step" {
 ///|
 test "capacity plan funds checked leaf nodes separately from text and Result metadata" {
   let assets = @publication_host.client_local_product_assets()
-  let evidence = "sha256:42e2125d9fbac72912fd67d8f619769810d5d4c606a362a4e569a89f32be54e0"
+  let evidence = "sha256:9c9829b971a20a4486015c2c79ce82fd16139bbd66017d48e49ea6ccc1ec93ce"
   let environment = @publication_host.admit_client_check_environment(
     assets.environment,
     evidence,
@@ -258,7 +258,7 @@ fn client_local_inventory_names(
 ///|
 test "Decimal text proof retains unbounded and dormant child fallback" {
   let assets = @publication_host.client_local_product_assets()
-  let evidence = "sha256:42e2125d9fbac72912fd67d8f619769810d5d4c606a362a4e569a89f32be54e0"
+  let evidence = "sha256:9c9829b971a20a4486015c2c79ce82fd16139bbd66017d48e49ea6ccc1ec93ce"
   let environment = @publication_host.admit_client_check_environment(
     assets.environment,
     evidence,

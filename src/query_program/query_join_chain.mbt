@@ -387,36 +387,36 @@ fn compile_subquery_filter(
       ("from", construction.text(left_input)),
       (
         "join",
-        construction.object([
-          ("with", construction.text(right_input)),
-          ("kind", construction.text("semi")),
-          ("null_key", construction.text("no_match")),
-          (
-            "on",
-            construction.array(
-              keys.map(pair => {
-                construction.object([
-                  ("left", construction.text(pair.0)),
-                  ("right", construction.text(pair.1)),
-                ])
-              }),
+        construction.object(
+          [
+            ("with", construction.text(right_input)),
+            ("kind", construction.text("semi")),
+            ("null_key", construction.text("no_match")),
+            (
+              "on",
+              construction.array(
+                keys.map(pair => {
+                  construction.object([
+                    ("left", construction.text(pair.0)),
+                    ("right", construction.text(pair.1)),
+                  ])
+                }),
+              ),
             ),
-          ),
-          (
-            "max_output_rows",
-            construction.add(
-              Number(authored_join_bound(part, limits).to_double()),
+            (
+              "select",
+              construction.object(
+                left_fields.map(field => {
+                  (field, construction.text("left." + field))
+                }),
+              ),
             ),
+          ] +
+          join_output_row_member(
+            construction,
+            authored_join_bound(part, limits),
           ),
-          (
-            "select",
-            construction.object(
-              left_fields.map(field => {
-                (field, construction.text("left." + field))
-              }),
-            ),
-          ),
-        ]),
+        ),
       ),
       ("as", construction.text(output)),
     ]),
@@ -459,8 +459,7 @@ fn compile_join_chain_steps(
       right_scopes.length() != @query.join_part_count(query)
     ) ||
     inputs.length() < 2 ||
-    limits.max_join_output_rows < 1L ||
-    limits.max_join_output_rows > 9007199254740991L {
+    !limits.max_join_output_rows.map(query_positive_wire_count).unwrap_or(true) {
     raise Abort(UnsupportedJoin)
   }
   let left = inputs[0]
@@ -687,13 +686,10 @@ fn compile_join_chain_steps(
         })
     }
     let body = [
-      ("with", construction.text(if reversed { from } else { right.1 })),
-      (
-        "max_output_rows",
-        construction.add(Number(authored_join_bound(part, limits).to_double())),
-      ),
-      ("select", construction.object(projected)),
-    ]
+        ("with", construction.text(if reversed { from } else { right.1 })),
+        ("select", construction.object(projected)),
+      ] +
+      join_output_row_member(construction, authored_join_bound(part, limits))
     let operation = if part.kind == "cross" {
       ("cross_join", construction.object(body))
     } else {
@@ -1012,8 +1008,8 @@ fn compile_join_chain_query(
           raise Abort(UnsupportedJoin)
         }
         bound = factor * count
-        if limits.max_join_output_rows < 1L ||
-          bound > limits.max_join_output_rows {
+        if limits.max_join_output_rows is Some(maximum) &&
+          (!query_positive_wire_count(maximum) || bound > maximum) {
           raise Abort(UnsupportedJoin)
         }
       }

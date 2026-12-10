@@ -804,8 +804,8 @@ test "captured JOIN row ceiling does not prepay future operation controls on the
     additional_source=true,
     controls_per_row=Some(per_row),
   )
-  assert_eq(plan.rows, 10)
-  assert_eq(plan.held_children, 11)
+  assert_eq(plan.rows, Some(10))
+  assert_eq(plan.held_children, Some(11))
   let quote = prepared_installed_effect_managed_requirements(plan)
   // Preserve the ordinary 512 MiB policy and existing ten-byte input carrier.
   // The checked JOIN ceiling is not ten already resident control payloads.
@@ -869,7 +869,7 @@ test "captured JOIN row ceiling does not prepay future operation controls on the
   )
   assert_eq(@resources.ledger_limits(ledger).retained_bytes, 536870912L)
   assert_eq(@resources.ledger_limits(ledger).execution_bytes, 536870912L)
-  assert_eq(plan.rows, 10)
+  assert_eq(plan.rows, Some(10))
   assert_true(
     retain_installed_effect_control_row_inventory(
       owner,
@@ -2344,7 +2344,7 @@ test "original Plan metadata keeps current fences when real constructor executio
   assert_true(physical_equal(original, plan))
   assert_eq(
     prepared_installed_effect_managed_shape(original),
-    (1, 1, plan.held_children),
+    (Some(1), 1, plan.held_children),
   )
   assert_true(
     physical_equal(
@@ -2712,7 +2712,7 @@ test "managed row ceiling above a provider batch remains the same finite parent 
       fail("Original120TargetPlan: " + label)
     }
   }
-  assert_eq(prepared_installed_effect_managed_shape(plan).0, 60)
+  assert_eq(prepared_installed_effect_managed_shape(plan).0, Some(60))
   assert_eq(prepared_installed_effect_managed_shape(plan).1, 2)
   let (input, initial, ledger, capacity) = effect_parent_test_preparation(
     plan,

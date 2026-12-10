@@ -171,7 +171,7 @@ type Runtime = CaptureControls['moon'] & RecoveryControls['moon'] & CapabilityCo
   Parameters<typeof createInstalledRowEffectCaptureEntry>[0]['moon'] &
   Parameters<typeof createInstalledRowEffectPhysicalOperation<RowMember>>[0]['moon'] &
   RecoveryBackingControls['moon'] & Parameters<ReturnType<typeof createInstalledRowEffectConstruction>['installedRowEffectUnit']>[0] &
-  Readonly<{clientProgramInstalledEffectManagedPlanShape?(plan: unknown): readonly [number, number, number]}>;
+  Readonly<{clientProgramInstalledEffectManagedPlanShape?: import('./installed-effect-plan.mjs').InstalledEffectManagedShape}>;
 type CaptureOwner = ReturnType<CaptureControls['ownerOf']>;
 type TargetOwner = ReturnType<TargetControls['ownerOf']>;
 type Driver = ConstructedOwner['owned'] & CaptureOwner['owned'] & TargetOwner['owned'] &

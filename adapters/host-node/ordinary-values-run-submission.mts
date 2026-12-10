@@ -99,7 +99,7 @@ type Installation = Readonly<{
   moon: unknown;
   control: Parameters<typeof installNodeValuesPlanFirstWrite>[2] & Parameters<typeof bindNodeModelRunEvidence>[4] &
     Parameters<typeof nodeEffectModelJournalOriginal>[1] &
-    Readonly<{withEffectCheckpointReview<Value extends SynchronousRuntimeData>(review: unknown,
+    Readonly<{withCheckpointReview<Value extends SynchronousRuntimeData>(review: unknown,
       use: (review: unknown) => Value): Value}>;
   publicationOwner: object;
   namespaceId: string;
@@ -113,6 +113,9 @@ type Installation = Readonly<{
   withModelEvidenceKey: NodeModelEvidenceLoan;
   withCheckpointEvidenceKey: NodeModelEvidenceLoan;
   fundModelEvidence(prepared: NodeValuesSubmissionOriginal, bytes: bigint): boolean;
+  withCapturedInputScratch(prepared: NodeValuesSubmissionOriginal,
+    use: Parameters<Parameters<typeof bindNodeModelCapturedInput>[7]>[0]):
+    ReturnType<Parameters<typeof bindNodeModelCapturedInput>[7]>;
   bindModelJournal?(prepared: NodeValuesSubmissionOriginal, original: NodeModelJournalOriginal,
     input: Parameters<SelectModelJournal>[0]): Omit<ReturnType<SelectModelJournal>, 'retainModelInput' | 'runEvidence'>;
   completePublication?(submission: Submission, accepted: AcceptedNodeValuesFirstWrite,
@@ -158,7 +161,9 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       if (port.modelWaitingCheckpoint !== undefined &&
           !isBoundNodeModelWaitingCheckpoint(port.modelWaitingCheckpoint, journal.facts)) throw unavailable();
       const captured = bindNodeModelCapturedInput(moon, journal, modelOriginal, input.preparedCallSet, inputRun,
-        original.withCheckpointEvidenceKey, input.coversCapturedInputWorkspace);
+        original.withCheckpointEvidenceKey, input.coversCapturedInputWorkspace,
+        write => original.withCapturedInputScratch(prepared, fund =>
+          write(bytes => input.coversCapturedInputWorkspace(0n) && fund(bytes))));
       const selected = Object.freeze({...port, runEvidence, retainModelInput: captured.retainModelInput});
       ports.push(selected);
       return selected;
@@ -248,7 +253,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     let confirmed: Readonly<{cid: string; observe(): boolean}> | undefined;
     const persist: PersistEffectCheckpoint = (gate, continuation, review, capture) => original.withCheckpointEvidenceKey(evidence => {
       const {body, binding, authorities, decisionSubjectCid, requestedClaims, configurationCid} = gate;
-      const receipt = control.withEffectCheckpointReview(review, admitted => runtime.clientCommitNodeEffectWaiting(journal.scopedFacts, claim,
+      const receipt = control.withCheckpointReview(review, admitted => runtime.clientCommitNodeEffectWaiting(journal.scopedFacts, claim,
         typeof body === 'string' ? body : JSON.stringify(body), {
           authorization_context_cid: binding.authorizationContextCid,
           environment_binding_cid: binding.environmentBindingCid,

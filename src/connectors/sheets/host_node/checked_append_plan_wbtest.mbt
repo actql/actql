@@ -177,7 +177,7 @@ test "standard append keeps two equal occurrences within the existing Local prep
   let (rows, members, _) = @client_host.prepared_installed_effect_managed_shape(
     plan,
   )
-  assert_eq(rows, 2)
+  assert_eq(rows, Some(2))
   assert_eq(members, 1)
   let required = @client_host.prepared_installed_effect_managed_requirements(
     plan,

@@ -195,7 +195,7 @@ fn lower_script_join_relation(
   let right_fields = columns(right)
   let values_bound = if left.source is GeneratedValues(_) &&
     right.source is GeneratedValues(_) {
-    Some(values_join_output_bound(part, left, right, limits))
+    values_join_output_bound(part, left, right, limits)
   } else {
     None
   }

@@ -3,7 +3,10 @@
 pub fn client_node_values_publication_original(
   first : @publication_host.ClientLocalNodeValuesFirstWrite,
 ) -> ClientNodeValuesPublication {
-  { accepted: first.publication_original(), }
+  {
+    accepted: first.publication_original(),
+    prepare_terminal: (_, _) => Ok(None),
+  }
 }
 
 ///|

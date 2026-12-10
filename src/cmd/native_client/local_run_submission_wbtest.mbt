@@ -98,3 +98,39 @@ test "public run failure correlation preserves Unknown cleanup responsibility an
     assert_false(correlated.contains("succeeded"))
   }
 }
+
+///|
+test "Native Result byte refusal omits lookup guidance only with confirmed reclamation" {
+  let reference = cli_nonce_reference("original-nonce")
+  let fresh : LocalRunSubmission = {
+    reference,
+    attempt: "original-attempt",
+    fresh: true,
+  }
+  let primary : @local_publication.NativeCapturedRunPublicationPrimaryIssue = Output(
+    1,
+    ResultByteLimit({ requested: 2, available: 1, limit: 65536, }),
+  )
+  let original = "LocalResultPublicationNotReady"
+  let correlated = original +
+    " originalSubmissionRequestId=" +
+    @local_host.native_client_submission_request_id(reference) +
+    " originalOperationAttemptId=original-attempt"
+  assert_eq(
+    local_run_submission_failure(
+      fresh,
+      original,
+      publication=Some(Prepare(primary)),
+    ),
+    correlated,
+  )
+  let pending : @local_publication.NativeCapturedRunPublicationPreparationIssue = PrepareCleanup(
+    primary,
+    [{ result: 0, issue: Closed, }],
+  )
+  assert_eq(
+    local_run_submission_failure(fresh, original, publication=Some(pending)),
+    correlated +
+    " (reconcile with lookup-request; do not resend this operation)",
+  )
+}

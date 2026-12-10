@@ -788,7 +788,7 @@ be recast into one of the current bound-witness units.
 <!-- requirement-block: capacity-host-policy.machine-contract -->
 <!-- normative-code: law -->
 ```text
-../../../spec/contracts/actql-capacity-host-policy.json# sha256:bd84013ad28c4dbd2d3afac24d2f1cb587e1835a94513d3b95b5770b627f6b87
+../../../spec/contracts/actql-capacity-host-policy.json# sha256:06bf3a01df4ba3997bb8379ff9e07a2be0d340b75f888533a826456e4c91c395
 ```
 
 <a id="catalog-and-lock"></a>
@@ -2999,7 +2999,7 @@ These exact schema/law references are owned here. Their identities do not includ
 <!-- requirement-block: machine-contracts.exact-artifacts -->
 <!-- normative-code: law -->
 ```text
-../../../spec/contracts/actql-check-environment.json# sha256:4fb7888bc7458ace889c607798a2296b9e63e5ed4e5f647bb3cef06ca9bda7d5
+../../../spec/contracts/actql-check-environment.json# sha256:b1765b7143e028cfd091811c877455fb9b7280bbb5e99cf2fce1af2ac3f1978f
 ../../../spec/contracts/actql-local-relation-snapshot.json# sha256:2525cf415e21053e77b5fb4fc199ea47617c4ddf5f6d1938dd0463a7f84961e4
 ../../../spec/contracts/actql-local-source-reference.json# sha256:9be664306a6a91a8e5bfca53d579e6dac77baf4567eb241ceeedc3216ffe47d9
 ../../../spec/contracts/actql-protocol-schemas.json#/schemas/model_task sha256:380ffe3bf1833cc3080d8fe69c5c5fe9260944669817723b5ae67ce258c620b5
@@ -3046,8 +3046,8 @@ These exact schema/law references are owned here. Their identities do not includ
 ../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/normalization_journal sha256:485ccc0d3215dfc0d9f13101dbc7bc0d4a72b8eb28a346ab8122cafd635ae6f0
 ../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/plan_document sha256:acd9139ef8b35163040b2bf87ee2bb94978476f8cb98b14db45691e2e9028ea8
 ../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/plan_result sha256:30b762e781c467c305110ca83ad9b724275422380eb060b3c6654d7d6807583b
-../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/check_reason sha256:fa9d831272851c7ac22ba6e2e54005708ea3c45fe2af04226b49f3692556b453
-../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/check_outcome sha256:30c3d3ced436ec50cb4cd3c818883df516fe9f44f6827c14f58e93ecd3e6c637
+../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/check_reason sha256:b76465d38c3fdd2a24ad3c42a5ad04e9aa5fcad23dd2d834019c3d04d7d060f4
+../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/check_outcome sha256:cc69bc07407ad96d74916e2c51f74ddddda24e60a267bccd2f13fcc3d56eb463
 ../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/explanation sha256:785c6c2f4ae5ab75803f6316fee6eaf00c4010857020960633c7b40b4fb52d8c
 ../../../spec/contracts/actql-production-profile-schemas.json#/schemas/lookup_source sha256:6730fdb00f7b0f21ae796bd55f686fb984cddac5b8da5325cec2114b82a37e1c
 ../../../spec/contracts/actql-production-profile-schemas.json#/schemas/lookup_barrier sha256:866b8e34f31933d310c208b8423e7a0e9a467e078b0b73114046865873a310c9

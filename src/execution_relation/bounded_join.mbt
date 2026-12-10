@@ -682,7 +682,25 @@ pub fn start_bounded_join(
     width != @schema.field_count(output_schema) {
     return Err(Rows(RowLimit))
   }
-  let workspace = row_workspace(max_entries)
+  let (workspace, array_workspace) = if generated.working is Some(growth) &&
+    growth.retained_outputs is Some(_) {
+    // Each input supplies one NULL marker. The right side may keep one
+    // match marker, and a sort retains two index arrays for one side.
+    // Only the existing byte-metered path can fund these row-scaled arrays
+    // separately. Its shared growth owner charges them along with the
+    // ordinary workspace, whose configured entry ceiling remains exact.
+    let pair_entries = 4L * (left_count.to_int64() + right_count.to_int64())
+    (
+      working_row_workspace(generated, max_entries),
+      working_row_workspace(
+        generated,
+        Int64::min(2147483647L, pair_entries).to_int(),
+      ),
+    )
+  } else {
+    let workspace = row_workspace(max_entries)
+    (workspace, workspace)
+  }
   // Existing key/order roots plus the optional immutable source reference.
   if !reserve_slots(workspace, 3) {
     return Err(Rows(RowLimit))
@@ -723,6 +741,7 @@ pub fn start_bounded_join(
     profile,
     control,
     workspace,
+    array_workspace,
     engine,
     keys,
     orders: [],

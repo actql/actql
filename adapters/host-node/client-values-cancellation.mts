@@ -31,7 +31,7 @@ type Runtime = Readonly<{
     authenticate: AuthenticateEpoch, submission: Funding['submission'], encode: Funding['encode'],
     current: () => boolean): boolean;
   clientPrepareNodeValuesCancellation(saved: object, namespace: string, id: string, revision: number,
-    attemptId: string, maxRecords: number, terminal: boolean, at: string, point: ReadRows, scan: ReadRows,
+    attemptId: string, maxRecords: number, terminal: boolean, at: string, modelStopConfirmed: boolean, point: ReadRows, scan: ReadRows,
     decode: Funding['run'], encode: Funding['encode'], current: () => boolean): unknown;
   clientVisitNodeValuesCancellationStorage(plan: object,
     ...visit: [...StorageVisit, retire: StorageVisit[0]]): boolean;
@@ -143,7 +143,7 @@ export function installNodeValuesCancellation(moon: unknown, journal: NodeValues
       return response;
     },
     cancel(target: Lookup, attemptId: string, fund: Funding, current: () => boolean,
-      publication: Publication, at: string, stop: () => void): WireCancellationAttempt {
+      publication: Publication, at: string, modelStopConfirmed: boolean, stop: () => void): WireCancellationAttempt {
       let original: Readonly<{plan: object; stop: boolean}> | undefined;
       let rolledBack = false;
       let wire: string;
@@ -151,7 +151,7 @@ export function installNodeValuesCancellation(moon: unknown, journal: NodeValues
         ({result: wire} = journal.facts.write(rows => publication.withCurrent(() =>
           selected(rows, target, fund, current, (saved, reads) => {
             const reply = checked(runtime.clientPrepareNodeValuesCancellation(saved, target.namespaceId, target.cancelId,
-              target.expectedRevision, attemptId, maxRecords, publication.terminal, at, ...reads, fund.run, fund.encode, current));
+              target.expectedRevision, attemptId, maxRecords, publication.terminal, at, modelStopConfirmed, ...reads, fund.run, fund.encode, current));
             const wire = runtimeField(reply, 0);
             const plan = runtimeUnboxedReferenceOption(runtimeField(reply, 1));
             const stop = runtimeField(reply, 2);

@@ -275,6 +275,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     adoption_cid: "sha256:" + "b".repeat(64),
     authority_scope_cid: scope,
     account: OriginalConfiguration,
+    published_result_required: false,
   }
   let (pending, admission_wire, offer) = prepare_client_local_node_effect_first_write(
     observed,
@@ -1044,7 +1045,10 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
         at,
         cp_limits,
       ).unwrap()
-      assert_eq(verified.attestation_preimage(), previous.attestation_preimage)
+      assert_eq(
+        verified.attestation_preimage(),
+        Some(previous.attestation_preimage),
+      )
       let pending = hosted.write_plan().mutations[3]
       let retiring = verified.configured_pending_order().unwrap()
       assert_eq(retiring.namespace_name, pending.target.namespace_name)

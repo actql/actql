@@ -742,7 +742,7 @@ CheckOutcome0ReportReasonsItemFacts8 = TypedDict("CheckOutcome0ReportReasonsItem
 
 CheckOutcome0ReportReasonsItemFacts9 = TypedDict("CheckOutcome0ReportReasonsItemFacts9", {"issue": Required["Literal[\"unexpected_end\", \"unexpected_token\", \"invalid_escape\", \"invalid_scalar\", \"empty_identifier\", \"unterminated_comment\", \"invalid_number\", \"invalid_parameter\", \"unknown_reference\", \"invalid_arguments\", \"expected_boolean\", \"invalid_bounds\", \"function_lowering_unresolved\", \"missing_field\", \"wrong_type\", \"unexpected_null\", \"invalid_structure\"]"]}, total=False)
 
-CheckOutcome0ReportReasonsItemFacts10 = TypedDict("CheckOutcome0ReportReasonsItemFacts10", {"contract_cid": Required["Literal[\"sha256:bd84013ad28c4dbd2d3afac24d2f1cb587e1835a94513d3b95b5770b627f6b87\"]"], "schema_cid": Required["Literal[\"sha256:9edfe1ddae873bc5b80888fcd96c8ace89c2ac0ec4843f3bf774f7403d65cf6f\"]"], "schema_pointer": Required["Literal[\"/schema\"]"], "supplier": Required["Literal[\"checking_context_owner\"]"], "stage": Required["Literal[\"checking\"]"]}, total=False)
+CheckOutcome0ReportReasonsItemFacts10 = TypedDict("CheckOutcome0ReportReasonsItemFacts10", {"contract_cid": Required["Literal[\"sha256:06bf3a01df4ba3997bb8379ff9e07a2be0d340b75f888533a826456e4c91c395\"]"], "schema_cid": Required["Literal[\"sha256:1fcb08219e801ee9a2e78296e8e048669de86b0e479ce54069b944f9ebbf5de6\"]"], "schema_pointer": Required["Literal[\"/schema\"]"], "supplier": Required["Literal[\"checking_context_owner\"]"], "stage": Required["Literal[\"checking\"]"]}, total=False)
 
 CheckOutcome0ReportReasonsItemFacts11 = TypedDict("CheckOutcome0ReportReasonsItemFacts11", {"profile_cid": Required["Literal[\"sha256:d771391b2e4f3e52a3cf48810571a09c6c272df64fbb77c245dfabcf456be5df\"]"], "supplier": Required["Literal[\"checking_context_owner\"]"], "stage": Required["Literal[\"checking\"]"]}, total=False)
 
@@ -812,7 +812,7 @@ CheckOutcome0ReportRequirementsItemFacts8 = TypedDict("CheckOutcome0ReportRequir
 
 CheckOutcome0ReportRequirementsItemFacts9 = TypedDict("CheckOutcome0ReportRequirementsItemFacts9", {"issue": Required["Literal[\"unexpected_end\", \"unexpected_token\", \"invalid_escape\", \"invalid_scalar\", \"empty_identifier\", \"unterminated_comment\", \"invalid_number\", \"invalid_parameter\", \"unknown_reference\", \"invalid_arguments\", \"expected_boolean\", \"invalid_bounds\", \"function_lowering_unresolved\", \"missing_field\", \"wrong_type\", \"unexpected_null\", \"invalid_structure\"]"]}, total=False)
 
-CheckOutcome0ReportRequirementsItemFacts10 = TypedDict("CheckOutcome0ReportRequirementsItemFacts10", {"contract_cid": Required["Literal[\"sha256:bd84013ad28c4dbd2d3afac24d2f1cb587e1835a94513d3b95b5770b627f6b87\"]"], "schema_cid": Required["Literal[\"sha256:9edfe1ddae873bc5b80888fcd96c8ace89c2ac0ec4843f3bf774f7403d65cf6f\"]"], "schema_pointer": Required["Literal[\"/schema\"]"], "supplier": Required["Literal[\"checking_context_owner\"]"], "stage": Required["Literal[\"checking\"]"]}, total=False)
+CheckOutcome0ReportRequirementsItemFacts10 = TypedDict("CheckOutcome0ReportRequirementsItemFacts10", {"contract_cid": Required["Literal[\"sha256:06bf3a01df4ba3997bb8379ff9e07a2be0d340b75f888533a826456e4c91c395\"]"], "schema_cid": Required["Literal[\"sha256:1fcb08219e801ee9a2e78296e8e048669de86b0e479ce54069b944f9ebbf5de6\"]"], "schema_pointer": Required["Literal[\"/schema\"]"], "supplier": Required["Literal[\"checking_context_owner\"]"], "stage": Required["Literal[\"checking\"]"]}, total=False)
 
 CheckOutcome0ReportRequirementsItemFacts11 = TypedDict("CheckOutcome0ReportRequirementsItemFacts11", {"profile_cid": Required["Literal[\"sha256:d771391b2e4f3e52a3cf48810571a09c6c272df64fbb77c245dfabcf456be5df\"]"], "supplier": Required["Literal[\"checking_context_owner\"]"], "stage": Required["Literal[\"checking\"]"]}, total=False)
 
@@ -836,7 +836,7 @@ CheckOutcome0ReportScope = TypedDict("CheckOutcome0ReportScope", {"kind": Requir
 
 CheckOutcome0Report = TypedDict("CheckOutcome0Report", {"runnable": Required["CheckOutcome0ReportRunnable"], "context_ref": Required["str"], "omissions": NotRequired["CheckOutcome0ReportOmissions"], "inputs": Required["list[CheckOutcome0ReportInputsItem]"], "coverage": Required["CheckOutcome0ReportCoverage"], "reasons": Required["list[CheckOutcome0ReportReasonsItem]"], "requirements": Required["list[CheckOutcome0ReportRequirementsItem]"], "scope": Required["CheckOutcome0ReportScope"], "verdict": Required["Literal[\"invalid\", \"undetermined\", \"verified\"]"]}, total=False)
 
-CheckOutcome0 = TypedDict("CheckOutcome0", {"outcome": Required["Literal[\"completed\"]"], "report": Required["CheckOutcome0Report"], "outcome_schema_cid": Required["str"], "reason_schema_cid": Required["Literal[\"sha256:fa9d831272851c7ac22ba6e2e54005708ea3c45fe2af04226b49f3692556b453\"]"], "version": Required["Literal[\"actql-check-outcome/0.1\"]"]}, total=False)
+CheckOutcome0 = TypedDict("CheckOutcome0", {"outcome": Required["Literal[\"completed\"]"], "report": Required["CheckOutcome0Report"], "outcome_schema_cid": Required["str"], "reason_schema_cid": Required["Literal[\"sha256:b76465d38c3fdd2a24ad3c42a5ad04e9aa5fcad23dd2d834019c3d04d7d060f4\"]"], "version": Required["Literal[\"actql-check-outcome/0.1\"]"]}, total=False)
 
 CheckOutcome1PartialReportRunnableReasonsItem = TypedDict("CheckOutcome1PartialReportRunnableReasonsItem", {"code": Required["str"]}, total=False)
 
@@ -912,7 +912,7 @@ CheckOutcome1PartialReportReasonsItemFacts8 = TypedDict("CheckOutcome1PartialRep
 
 CheckOutcome1PartialReportReasonsItemFacts9 = TypedDict("CheckOutcome1PartialReportReasonsItemFacts9", {"issue": Required["Literal[\"unexpected_end\", \"unexpected_token\", \"invalid_escape\", \"invalid_scalar\", \"empty_identifier\", \"unterminated_comment\", \"invalid_number\", \"invalid_parameter\", \"unknown_reference\", \"invalid_arguments\", \"expected_boolean\", \"invalid_bounds\", \"function_lowering_unresolved\", \"missing_field\", \"wrong_type\", \"unexpected_null\", \"invalid_structure\"]"]}, total=False)
 
-CheckOutcome1PartialReportReasonsItemFacts10 = TypedDict("CheckOutcome1PartialReportReasonsItemFacts10", {"contract_cid": Required["Literal[\"sha256:bd84013ad28c4dbd2d3afac24d2f1cb587e1835a94513d3b95b5770b627f6b87\"]"], "schema_cid": Required["Literal[\"sha256:9edfe1ddae873bc5b80888fcd96c8ace89c2ac0ec4843f3bf774f7403d65cf6f\"]"], "schema_pointer": Required["Literal[\"/schema\"]"], "supplier": Required["Literal[\"checking_context_owner\"]"], "stage": Required["Literal[\"checking\"]"]}, total=False)
+CheckOutcome1PartialReportReasonsItemFacts10 = TypedDict("CheckOutcome1PartialReportReasonsItemFacts10", {"contract_cid": Required["Literal[\"sha256:06bf3a01df4ba3997bb8379ff9e07a2be0d340b75f888533a826456e4c91c395\"]"], "schema_cid": Required["Literal[\"sha256:1fcb08219e801ee9a2e78296e8e048669de86b0e479ce54069b944f9ebbf5de6\"]"], "schema_pointer": Required["Literal[\"/schema\"]"], "supplier": Required["Literal[\"checking_context_owner\"]"], "stage": Required["Literal[\"checking\"]"]}, total=False)
 
 CheckOutcome1PartialReportReasonsItemFacts11 = TypedDict("CheckOutcome1PartialReportReasonsItemFacts11", {"profile_cid": Required["Literal[\"sha256:d771391b2e4f3e52a3cf48810571a09c6c272df64fbb77c245dfabcf456be5df\"]"], "supplier": Required["Literal[\"checking_context_owner\"]"], "stage": Required["Literal[\"checking\"]"]}, total=False)
 
@@ -982,7 +982,7 @@ CheckOutcome1PartialReportRequirementsItemFacts8 = TypedDict("CheckOutcome1Parti
 
 CheckOutcome1PartialReportRequirementsItemFacts9 = TypedDict("CheckOutcome1PartialReportRequirementsItemFacts9", {"issue": Required["Literal[\"unexpected_end\", \"unexpected_token\", \"invalid_escape\", \"invalid_scalar\", \"empty_identifier\", \"unterminated_comment\", \"invalid_number\", \"invalid_parameter\", \"unknown_reference\", \"invalid_arguments\", \"expected_boolean\", \"invalid_bounds\", \"function_lowering_unresolved\", \"missing_field\", \"wrong_type\", \"unexpected_null\", \"invalid_structure\"]"]}, total=False)
 
-CheckOutcome1PartialReportRequirementsItemFacts10 = TypedDict("CheckOutcome1PartialReportRequirementsItemFacts10", {"contract_cid": Required["Literal[\"sha256:bd84013ad28c4dbd2d3afac24d2f1cb587e1835a94513d3b95b5770b627f6b87\"]"], "schema_cid": Required["Literal[\"sha256:9edfe1ddae873bc5b80888fcd96c8ace89c2ac0ec4843f3bf774f7403d65cf6f\"]"], "schema_pointer": Required["Literal[\"/schema\"]"], "supplier": Required["Literal[\"checking_context_owner\"]"], "stage": Required["Literal[\"checking\"]"]}, total=False)
+CheckOutcome1PartialReportRequirementsItemFacts10 = TypedDict("CheckOutcome1PartialReportRequirementsItemFacts10", {"contract_cid": Required["Literal[\"sha256:06bf3a01df4ba3997bb8379ff9e07a2be0d340b75f888533a826456e4c91c395\"]"], "schema_cid": Required["Literal[\"sha256:1fcb08219e801ee9a2e78296e8e048669de86b0e479ce54069b944f9ebbf5de6\"]"], "schema_pointer": Required["Literal[\"/schema\"]"], "supplier": Required["Literal[\"checking_context_owner\"]"], "stage": Required["Literal[\"checking\"]"]}, total=False)
 
 CheckOutcome1PartialReportRequirementsItemFacts11 = TypedDict("CheckOutcome1PartialReportRequirementsItemFacts11", {"profile_cid": Required["Literal[\"sha256:d771391b2e4f3e52a3cf48810571a09c6c272df64fbb77c245dfabcf456be5df\"]"], "supplier": Required["Literal[\"checking_context_owner\"]"], "stage": Required["Literal[\"checking\"]"]}, total=False)
 
@@ -1008,11 +1008,11 @@ CheckOutcome1PartialReport = TypedDict("CheckOutcome1PartialReport", {"runnable"
 
 CheckOutcome1Problem = TypedDict("CheckOutcome1Problem", {"code": Required["str"]}, total=False)
 
-CheckOutcome1 = TypedDict("CheckOutcome1", {"outcome": Required["Literal[\"failed\"]"], "partial_report": NotRequired["CheckOutcome1PartialReport"], "problem": Required["CheckOutcome1Problem"], "correlation_ref": Required["str"], "outcome_schema_cid": Required["str"], "reason_schema_cid": Required["Literal[\"sha256:fa9d831272851c7ac22ba6e2e54005708ea3c45fe2af04226b49f3692556b453\"]"], "version": Required["Literal[\"actql-check-outcome/0.1\"]"]}, total=False)
+CheckOutcome1 = TypedDict("CheckOutcome1", {"outcome": Required["Literal[\"failed\"]"], "partial_report": NotRequired["CheckOutcome1PartialReport"], "problem": Required["CheckOutcome1Problem"], "correlation_ref": Required["str"], "outcome_schema_cid": Required["str"], "reason_schema_cid": Required["Literal[\"sha256:b76465d38c3fdd2a24ad3c42a5ad04e9aa5fcad23dd2d834019c3d04d7d060f4\"]"], "version": Required["Literal[\"actql-check-outcome/0.1\"]"]}, total=False)
 
 CheckOutcome2Problem = TypedDict("CheckOutcome2Problem", {"code": Required["str"]}, total=False)
 
-CheckOutcome2 = TypedDict("CheckOutcome2", {"correlation_ref": Required["str"], "outcome": Required["Literal[\"unavailable\"]"], "problem": Required["CheckOutcome2Problem"], "outcome_schema_cid": Required["str"], "reason_schema_cid": Required["Literal[\"sha256:fa9d831272851c7ac22ba6e2e54005708ea3c45fe2af04226b49f3692556b453\"]"], "version": Required["Literal[\"actql-check-outcome/0.1\"]"]}, total=False)
+CheckOutcome2 = TypedDict("CheckOutcome2", {"correlation_ref": Required["str"], "outcome": Required["Literal[\"unavailable\"]"], "problem": Required["CheckOutcome2Problem"], "outcome_schema_cid": Required["str"], "reason_schema_cid": Required["Literal[\"sha256:b76465d38c3fdd2a24ad3c42a5ad04e9aa5fcad23dd2d834019c3d04d7d060f4\"]"], "version": Required["Literal[\"actql-check-outcome/0.1\"]"]}, total=False)
 
 CheckOutcome = CheckOutcome0 | CheckOutcome1 | CheckOutcome2
 

@@ -85,7 +85,7 @@ fn reserve_document_extent(
   let peak = w.frames.length() + depth
   value_start(w)
   if bytes > w.remaining_bytes {
-    fail(w, OutputLimit)
+    fail_output_bytes(w, bytes)
   }
   reserve_buffer(w, bytes)
   w.remaining_nodes -= nodes - 1

@@ -10,7 +10,7 @@ test "charged writer prefix remains observable after original typed refusal with
     _ => false
   }
   assert_true(failed)
-  assert_true(out.closed)
+  assert_true(out.is_closed())
   assert_eq(observed_writer_usage(out), (1, 2, 1))
   let again = observed_writer_usage(out)
   assert_eq(again, (1, 2, 1))
@@ -21,6 +21,22 @@ test "charged writer prefix remains observable after original typed refusal with
     _ => true
   }
   assert_true(finalized)
-  assert_true(out.closed)
+  assert_true(out.is_closed())
   assert_eq(observed_writer_usage(out), again)
+  cancel_writer(out)
+  assert_eq(
+    observed_writer_byte_refusal(out),
+    Some({ requested: 4, available: 0, limit: 1, }),
+  )
+  let bounded_nodes = hashing_writer(64, 1, 8)
+  begin_array(bounded_nodes)
+  let refused = try {
+    null_value(bounded_nodes)
+    false
+  } catch {
+    OutputLimit => true
+    _ => false
+  }
+  assert_true(refused)
+  assert_true(observed_writer_byte_refusal(bounded_nodes) is None)
 }

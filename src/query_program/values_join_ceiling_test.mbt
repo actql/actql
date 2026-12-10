@@ -69,7 +69,7 @@ test "authored Values JOIN ceiling is checked against admitted frontend maximum"
   assert_true(
     @query_program.compile(query, join_order_context(), {
       ..construction_limits(),
-      max_join_output_rows: 10L,
+      max_join_output_rows: Some(10L),
     })
     is Err(UnsupportedJoin),
   )
@@ -83,7 +83,7 @@ test "declared low JOIN ceiling is not replaced by a cartesian reservation" {
       syntax_limits(),
     ).unwrap(),
     join_order_context(),
-    { ..construction_limits(), max_join_output_rows: 1L, },
+    { ..construction_limits(), max_join_output_rows: Some(1L), },
   ).unwrap()
   assert_eq(semantic(actual), semantic(values_join_ceiling_control("1")))
 }
@@ -112,7 +112,7 @@ test "omitted Values bound cannot be replaced by a smaller admitted default" {
   assert_true(
     @query_program.compile(query, join_order_context(), {
       ..construction_limits(),
-      max_join_output_rows: 2L,
+      max_join_output_rows: Some(2L),
     })
     is Err(UnsupportedJoin),
   )

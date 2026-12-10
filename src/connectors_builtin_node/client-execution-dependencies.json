@@ -19,6 +19,14 @@
     {
       "path": "actql/actql/checkpoint_runtime",
       "alias": "checkpoint"
+    },
+    {
+      "path": "actql/actql/decode_scalar",
+      "alias": "scalar"
+    },
+    {
+      "path": "actql/actql/sha256",
+      "alias": "sha"
     }
   ]
 }

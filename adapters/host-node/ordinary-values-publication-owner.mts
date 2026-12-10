@@ -53,10 +53,10 @@ export async function openOrdinaryValuesPublisher(
     let closing = false, closed = false, closingFlight: Promise<true> | undefined;
     const payloadChildren = new Set<() => Promise<boolean>>();
     const rawObjects = original.store.bindPhysicalObjects!(configuration.maxObjects, configuration.maxObjectBytes);
-    let keyedRaw: ReturnType<typeof bindCombinedKeyedRawPublication> | undefined;
+    let privateEvidence: ReturnType<typeof bindCombinedKeyedRawPublication> | undefined;
     function rawUsage() {
       if (rawObjects.recoveryRequired) fail('PublicationStoreCleanupPending');
-      if (keyedRaw !== undefined) return keyedRaw.usage();
+      if (privateEvidence !== undefined) return privateEvidence.usage();
       const stored = rawObjects.inspect();
       return {bytes: BigInt(stored.bytes), objects: BigInt(stored.objects)};
     }
@@ -139,18 +139,18 @@ export async function openOrdinaryValuesPublisher(
       bindModelEvidenceKey(key: Uint8Array | undefined) {
         return key === undefined ? withCheckpointEvidenceKey : evidenceLoan(() => Uint8Array.from(key));
       },
-      keyedRawRecoveryRequired: () => rawObjects.recoveryRequired,
-      bindKeyedRawEvidence(key: Uint8Array) {
+      privateEvidenceRecoveryRequired: () => rawObjects.recoveryRequired,
+      bindPrivateEvidence(key: Uint8Array | undefined) {
         assertOwnerCurrent();
-        if (keyedRaw !== undefined) fail('PublicationStoreOwnershipLost');
+        if (privateEvidence !== undefined) fail('PublicationStoreOwnershipLost');
         const selected = validateConfiguration({...supplied as object, storeAuthorityCid: authorityCid, privateEvidenceKey: key});
         const {maxObjects, maxObjectBytes} = selected;
-        keyedRaw = bindCombinedKeyedRawPublication({directory, storeAuthorityCid: authorityCid,
-          privateEvidenceKey: selected.privateEvidenceKey!, maxObjects, maxObjectBytes, capacityBytes: selected.capacityBytes},
+        privateEvidence = bindCombinedKeyedRawPublication({directory, storeAuthorityCid: authorityCid,
+          privateEvidenceKey: selected.privateEvidenceKey, maxObjects, maxObjectBytes, capacityBytes: selected.capacityBytes},
         rawObjects, assertOwnerCurrent, prepared.directoryBootstrap?.readDirectory,
         () => original.store.read(rows => rows.namespaceUsage('publication_payload') ?? {bytes: 0n, objects: 0n}));
-        payloadChildren.add(keyedRaw.close);
-        return keyedRaw;
+        payloadChildren.add(privateEvidence.close);
+        return privateEvidence;
       },
       authorityInScope() {
         assertOwnerCurrent();

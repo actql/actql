@@ -109,6 +109,7 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     assert.equal(value.firstClose, expectedPendingClose ? 'ClientCleanupPending' : 'closed');
     assert.equal(value.scopedStateFd0, expectedPendingClose ? undefined : true);
     for (const field of ['tlsAttempts', 'peerConnections', 'posts']) assert.equal(value[field], shouldSend ? 1 : 0);
+    assert.equal(value.resourceCutBeforeSend, shouldSend);
     assert.equal(value.credentialReads, approved && caseId !== 'registered-checkpoint-changed-route' &&
       !missingBinding ? 1 : 0);
     if (missingBinding) {

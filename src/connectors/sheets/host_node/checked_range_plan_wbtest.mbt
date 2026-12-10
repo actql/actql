@@ -314,9 +314,9 @@ test "authored bounded range Program quotes the installed Sheets Source profile 
   let (rows, members, held) = @client_host.prepared_installed_effect_managed_shape(
     plan,
   )
-  assert_eq(rows, 1)
+  assert_eq(rows, Some(1))
   assert_eq(members, 1)
-  assert_true(held > 0)
+  assert_true(held is Some(count) && count > 0)
   let (original, requirement, acquisition, _) = @client_host.prepared_installed_effect_managed_source(
     plan, 0,
   ).unwrap()
@@ -683,9 +683,9 @@ test "authored clear Program quotes original empty input Command and installed S
   let (rows, members, held) = @client_host.prepared_installed_effect_managed_shape(
     plan,
   )
-  assert_eq(rows, 1)
+  assert_eq(rows, Some(1))
   assert_eq(members, 1)
-  assert_true(held > 0)
+  assert_true(held is Some(count) && count > 0)
   let (original, requirement, acquisition, _) = @client_host.prepared_installed_effect_managed_source(
     plan, 0,
   ).unwrap()

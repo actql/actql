@@ -28,7 +28,7 @@ fn closed_values_policy_map_layout(n : Int64) -> (Int64, Int64, Int64) {
 
 ///|
 /// P is read in O(1) from the exact original installed host-policy Object.
-/// The admitted capacity schema has17 required plus9 optional scalar ceilings;
+/// The admitted capacity schema has16 required plus10 optional scalar ceilings;
 /// TextTime has5 scalar ceilings; LookupExecution has6. Missing optional policy
 /// components use less. No component may add arbitrary nested data to this
 /// quote: its existing closed canonical reader remains authoritative.

@@ -1923,8 +1923,8 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
               throw new Error('InstalledInferWaitingNotCommitted');
             }
             entry.valuesStop.checkpoint = checkpoint;
-            await settleCleanup(entry);
             await step('infer_waiting_checkpoint', {ref: accepted!.ref, checkpointCid: checkpoint.checkpointCid});
+            await settleCleanup(entry);
             await finishRun(entry);
             return;
           }
@@ -2095,9 +2095,9 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
       else if (original.physicalStarted) original.debugControl?.beginDrain?.();
     },
   });
-  const drain = () => {
+  const drain: typeof drainTracked = waitForDeliveries => {
     draining = true;
-    return drainTracked();
+    return drainTracked(waitForDeliveries);
   };
   return Object.freeze({start, track, cancel, live, operation, waitForPublication, failureMessage, drain,
     credentialRefusalPending, settleCredentialRefusal, observeDebugTask, resumeDebugTask,

@@ -208,7 +208,7 @@ test "run materials rebuild exactly the dispatched source-free Values Run" {
   // rebuilds the Run, moves it. The Program definition CID has the same
   // shape and is not it.
   assert_eq(
-    issued_cid, "sha256:eba2a15750a5f3d9161957e530a942f3cd8b1b9281c900ff0c6054e51d73bd5e",
+    issued_cid, "sha256:fe26920a4c94b758731afe80e416dfb5af98ec2be2e8356a20c41fc1970b53ac",
   )
   assert_eq(
     prepared_client_identity(issuer_prepared).program_definition_cid,

@@ -115,7 +115,7 @@ test "WITH JOIN refuses invalid names and output limits without fallback" {
   assert_true(
     @query_program.compile_query_script(script, fixture_context(), {
       ..construction_limits(),
-      max_join_output_rows: 0L,
+      max_join_output_rows: Some(0L),
     })
     is Err(_),
   )

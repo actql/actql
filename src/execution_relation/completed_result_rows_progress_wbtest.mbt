@@ -109,6 +109,123 @@ fn long_result_view_limits() -> CompletedResultViewLimits {
 }
 
 ///|
+fn result_order_check_fixture(
+  input : String,
+) -> (CompletedOutput, ManagedResultOccurrence) raise {
+  let owner = bound_pipeline(
+    "[{\"values\":{\"schema\":{\"n\":{\"type\":\"number\",\"nullable\":true},\"s\":{\"type\":\"string\",\"nullable\":false}},\"rows\":" +
+    input +
+    "},\"as\":\"v\"},{\"select\":[\"s\",\"n\"],\"as\":\"selected\"}]",
+  )
+  (
+    export_fixture(owner),
+    result_export_occurrence(
+      owner, "answer", "{\"answer\":{\"from\":\"selected\",\"fields\":[\"s\",\"n\"],\"order_by\":[{\"field\":\"n\",\"dir\":\"desc\",\"nulls\":\"first\"}]}}",
+    ),
+  )
+}
+
+///|
+test "Named Result verifies adjacent rows and keeps descending nulls and stable ties" {
+  for
+    (input, expected, was_ordered) in [
+      (
+        "[{\"n\":null,\"s\":\"null\"},{\"n\":3,\"s\":\"high\"},{\"n\":2,\"s\":\"first\"},{\"n\":2,\"s\":\"second\"}]",
+        [0, 1, 2, 3],
+        true,
+      ),
+      (
+        "[{\"n\":null,\"s\":\"null\"},{\"n\":2,\"s\":\"first\"},{\"n\":2,\"s\":\"second\"},{\"n\":3,\"s\":\"high\"}]",
+        [0, 3, 1, 2],
+        false,
+      ),
+    ] {
+    let (source, occurrence) = result_order_check_fixture(input)
+    for quantum in [1, 7, 1024] {
+      let cursor = start_completed_result_rows(
+        source,
+        occurrence,
+        result_view_limits(),
+      ).unwrap()
+      let mut done = false
+      for _ in 0..<256 {
+        let (finished, spent) = advance_completed_result_rows(cursor, quantum).unwrap()
+        assert_true(spent <= quantum)
+        if finished {
+          done = true
+          break
+        }
+      }
+      assert_true(done)
+      assert_eq(cursor.scratch.is_empty(), was_ordered)
+      if was_ordered {
+        // Four identity indices and one order debit for each adjacent pair.
+        assert_eq(cursor.order_work.remaining, 993)
+      }
+      let result = finish_completed_result_rows(cursor).unwrap()
+      assert_eq(result.rows, Some(expected))
+      let payload = result.names.search("s").unwrap()
+      assert_true(IndexedRows::read_cell(result, 2, payload) is Text("first"))
+      assert_true(IndexedRows::read_cell(result, 3, payload) is Text("second"))
+    }
+  }
+}
+
+///|
+test "Named Result order check bounds the work for both Text operands" {
+  let bounded = @contract.string_contract(
+    nullable=false,
+    max_utf8_bytes=Some(8L),
+  ).unwrap()
+  let unbounded = @contract.string_contract(nullable=false).unwrap()
+  assert_eq(result_order_term_work(bounded), Some(17L))
+  assert_eq(result_order_term_work(unbounded), None)
+}
+
+///|
+test "Named Result leaves the original merge budget available for a tight unordered input" {
+  let (source, occurrence) = result_order_check_fixture(
+    "[{\"n\":1,\"s\":\"low\"},{\"n\":2,\"s\":\"high\"}]",
+  )
+  // Two identity and two scratch indices, four merge writes and one compare.
+  let limits = { ..result_view_limits(), max_order_work: 9, }
+  let result = completed_result_export_rows(source, occurrence, limits).unwrap()
+  assert_eq(result.rows, Some([1, 0]))
+  assert_true(
+    completed_result_export_rows(source, occurrence, {
+      ..limits,
+      max_order_work: 8,
+    })
+    is Err(Limit),
+  )
+}
+
+///|
+test "Named Result cancels inside the adjacent-order check" {
+  let (source, occurrence) = result_order_check_fixture(
+    "[{\"n\":2,\"s\":\"high\"},{\"n\":1,\"s\":\"low\"}]",
+  )
+  let cursor = start_completed_result_rows(
+    source,
+    occurrence,
+    result_view_limits(),
+  ).unwrap()
+  let mut checking = false
+  for _ in 0..<256 {
+    assert_eq(advance_completed_result_rows(cursor, 1).unwrap(), (false, 1))
+    if cursor.order_check_row == 1 && cursor.comparison.phase == 1 {
+      checking = true
+      break
+    }
+  }
+  assert_true(checking && cursor.scratch.is_empty())
+  assert_true(cancel_completed_result_rows(cursor))
+  assert_true(finish_completed_result_rows(cursor) is Err(Unavailable))
+  assert_true(advance_completed_result_rows(cursor, 1) is Err(Unavailable))
+  assert_true(completed_output_available(source))
+}
+
+///|
 test "Named Result row preparation splits long Text comparison without changing logical work" {
   for quantum in [1, 7, 64] {
     let (source, occurrence) = long_result_text_fixture()

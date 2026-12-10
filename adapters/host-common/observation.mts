@@ -474,6 +474,18 @@ export function installHostObservation(connection: ObservationConnection | undef
       });
     });
   };
+  const waitForDeliveries = async () => {
+    const deadline = Date.now() + config.selected.shutdownMs;
+    while ((pending.size !== 0 || queue.length !== 0) && Date.now() < deadline) {
+      for (const item of pending) if (item.deliverySettled) {
+        try {releaseQueued(item); pending.delete(item);}
+        catch {drop('logicalBoundaryReturnPending');}
+      }
+      if (pending.size !== 0 || queue.length !== 0) {
+        await new Promise(resolve => setTimeout(resolve, 5));
+      }
+    }
+  };
   const resolveRunIdentity = (context: ObservationFrame | undefined, ref: RunReference | null | undefined, terminal = false) => {
     if (ref === undefined || ref === null || typeof ref.namespaceId !== 'string' ||
         !cid(ref.authorityScopeCid) || !cid(ref.runDefinitionCid)) return undefined;
@@ -857,6 +869,7 @@ export function installHostObservation(connection: ObservationConnection | undef
       queuedBytes, active: pending.size, activeSegments, closed,
       cleanupPending: closed && (!storageClosed || pending.size !== 0),
       loss: Object.freeze({...diagnostics})}),
+    waitForDeliveries,
     async close() {
       if (closed) {
         for (const item of pending) if (item.deliverySettled) {
@@ -869,14 +882,7 @@ export function installHostObservation(connection: ObservationConnection | undef
         }
         return;
       }
-      const deadline = Date.now() + config.selected.shutdownMs;
-      while ((pending.size !== 0 || queue.length !== 0) && Date.now() < deadline) {
-        for (const item of pending) if (item.deliverySettled) {
-          try {releaseQueued(item); pending.delete(item);}
-          catch {drop('logicalBoundaryReturnPending');}
-        }
-        await new Promise(resolve => setTimeout(resolve, 5));
-      }
+      if (pending.size !== 0 || queue.length !== 0) await waitForDeliveries();
       closed = true;
       for (const context of activeContexts) {
         // Detach optional copied metadata, not the original work or its real

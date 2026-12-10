@@ -25,7 +25,7 @@ type Moon = InstalledTableEffect['moon'] & Readonly<{
   clientProgramCompileLocalEffects(prepared: unknown): unknown;
   clientPrepareInstalledSequenceContracts(registry: string, values: string,
     fragment: undefined, ordered: undefined): unknown;
-  clientProgramInstalledEffectManagedPlanShape(plan: unknown): readonly [number, number, number];
+  clientProgramInstalledEffectManagedPlanShape(plan: unknown): readonly [number | undefined, number, number | undefined];
   clientProgramInstalledEffectManagedPlanOperation(plan: unknown, memberIndex: number,
     perRow: boolean, operationIndex: number, operation: string): unknown;
   clientProgramInstalledEffectOperationExtentPhysical(extent: unknown): boolean;

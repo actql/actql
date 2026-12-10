@@ -112,7 +112,7 @@ type ModelContinuation = Omit<Evaluation, 'entry'> & Omit<CaptureJournal, 'entry
     close(): Awaitable<boolean | void>; cleanup(): Awaitable<boolean | void>; cleanupPending(): boolean;
   }>;
 type ModelController = Readonly<{
-  discover(runId: string, selected?: ContinuationOpen['selectModelJournal']): readonly RecordOriginal[];
+  discover(runId: string, selected?: ContinuationOpen['selectModelJournal'], resumed?: RecordOriginal): readonly RecordOriginal[];
   prime(record: RecordOriginal): Awaitable<SavedToken>; release(token: SavedToken): void;
   state(original: Address): Readonly<{slots: ReturnType<NonNullable<RestoredInput['sendSlots']>>}>;
   savedScope(plan: Plan, prepared: unknown, selected: Selection, token: ModelToken): unknown;
@@ -182,7 +182,7 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
     throw new Error('InstalledComposedInferInputUnavailable');
   }
   const runId = (JSON.parse(plan.runDefinition.wire) as {run_id: string}).run_id;
-  const records = modelController.discover(runId, selectModelJournal);
+  const records = modelController.discover(runId, selectModelJournal, existingModel);
   if (replay && records.length === 0 || existingModel !== undefined &&
       !records.some(record => record.inventory.scopeCid === existingModel.inventory.scopeCid)) {
     throw new Error('InstalledComposedInferOriginalInventoryMissing');

@@ -285,6 +285,7 @@ pub fn prepare_model_call_entry_journal_write(
   ],
   absent : (@publication_host.ClientJournalPhysicalKey) -> Bool,
   before_construction : (Int32) -> Bool,
+  resume_claim~ : (@publication_host.ClientModelResumeLease, Int64)? = None,
 ) -> Result[ModelCallEntryJournalWrite?, ModelCallEntryJournalIssue] {
   guard model_call_entry_current(entry, prepared) &&
     @publication_host.client_infer_dispatch_matches_run(
@@ -311,6 +312,14 @@ pub fn prepare_model_call_entry_journal_write(
     actual.dispatch_reserved &&
     actual.physical_start_claimed &&
     !actual.cancellation_requested() else {
+    return Err(ForeignOriginal)
+  }
+  if resume_claim is Some((lease, at_ms)) &&
+    !lease.permits_entry(
+      actual,
+      @publication.model_invocation_scope_cid(scope),
+      at_ms,
+    ) {
     return Err(ForeignOriginal)
   }
   let target : @publication_host.ClientJournalPhysicalKey = {

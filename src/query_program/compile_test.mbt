@@ -15,7 +15,7 @@ fn construction_limits() -> @query_program.Limits {
     source,
     program: { source: source.source, tree: source.tree, max_stages: 20, },
     max_expression_work: 10000,
-    max_join_output_rows: 1000L,
+    max_join_output_rows: Some(1000L),
     max_collection_items: 1000L,
     max_collection_bytes: 10000L,
   }
@@ -1514,7 +1514,7 @@ test "one CTE lowers to a shared checked Stage Result" {
   assert_true(
     @query_program.compile(reused, set_context(), {
       ..construction_limits(),
-      max_join_output_rows: 0L,
+      max_join_output_rows: Some(0L),
     })
     is Err(UnsupportedCte),
   )

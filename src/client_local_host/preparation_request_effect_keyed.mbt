@@ -222,7 +222,9 @@ fn grow_installed_effect_keyed_operation_inventory(
     Some(value) => value
   }
   let count = owner.effect_operations.length()
-  if count >= plan.held_children || count == 2147483647 {
+  guard installed_effect_operation_child_ceiling(owner, plan) is Some(maximum) &&
+    count < maximum &&
+    count < 2147483647 else {
     return Err(InsufficientCapacity)
   }
   let needed = count + 1

@@ -7,10 +7,14 @@ let local_explicit_cast_public_sql : String = "SELECT 4 AS id, '日本語' AS no
 fn local_explicit_cast_original(
   text~ : String = local_explicit_cast_public_sql,
   format~ : @source_frontend.Format = @source_frontend.Sql,
+  check_environment~ : (String, String) = (
+    run_materials_environment_wire, run_materials_environment_cid,
+  ),
 ) -> PreparedClientProgram {
+  let (environment_wire, environment_cid) = check_environment
   let environment = admit_client_check_environment(
-    run_materials_environment_wire,
-    run_materials_environment_cid,
+    environment_wire,
+    environment_cid,
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()

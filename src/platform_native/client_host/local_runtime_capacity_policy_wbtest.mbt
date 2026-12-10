@@ -15,21 +15,32 @@ fn runtime_operator_fixture(wire : String) -> String raise {
 }
 
 ///|
+fn runtime_with_explicit_relation_ceiling(
+  wire : String,
+  ceiling : String,
+) -> String raise {
+  let capacity = "\"capacity\":{"
+  let field = "\"max_relation_output_rows\":"
+  assert_true(wire.contains(capacity))
+  assert_false(wire.contains(field))
+  let changed = wire.replace(old=capacity, new=capacity + field + ceiling + ",")
+  assert_true(changed.contains(field + ceiling + ","))
+  changed
+}
+
+///|
 test "Runtime binding accepts explicit finite operator capacity without replacing installed policy" {
   let installed = @host.client_local_product_assets().environment
   let operator = runtime_operator_fixture(
-    installed.replace(
-      old="\"max_relation_output_rows\":1000",
-      new="\"max_relation_output_rows\":100000",
-    ),
+    runtime_with_explicit_relation_ceiling(installed, "100000"),
   )
+  assert_true(operator != installed)
   assert_true(
     local_runtime_capacity_environment_compatible(operator, installed),
   )
   assert_true(
     local_runtime_capacity_environment_compatible(installed, operator),
   )
-  assert_true(installed.contains("\"max_relation_output_rows\":1000"))
 }
 
 ///|
@@ -176,10 +187,8 @@ test "adoption inventory counts distinct Providers and rejects duplicate physica
 ///|
 test "Runtime binding rejects stale Environment self identity" {
   let installed = @host.client_local_product_assets().environment
-  let changed = installed.replace(
-    old="\"max_relation_output_rows\":1000",
-    new="\"max_relation_output_rows\":100000",
-  )
+  // Change the policy while keeping the installed Environment's self CID.
+  let changed = runtime_with_explicit_relation_ceiling(installed, "100000")
   assert_false(
     local_runtime_capacity_environment_compatible(changed, installed),
   )
@@ -189,13 +198,18 @@ test "Runtime binding rejects stale Environment self identity" {
 ///|
 test "Runtime binding rejects invalid finite capacities and unsupported capacity version" {
   let installed = @host.client_local_product_assets().environment
+  let wrong_version = installed.replace(
+    old="actql-capacity-host-policy/0.1",
+    new="actql-capacity-host-policy/other",
+  )
+  assert_true(wrong_version != installed)
   for
-    (old, new) in [
-      ("\"max_relation_output_rows\":1000", "\"max_relation_output_rows\":-1"),
-      ("\"max_relation_output_rows\":1000", "\"max_relation_output_rows\":0.5"),
-      ("actql-capacity-host-policy/0.1", "actql-capacity-host-policy/other"),
+    wire in [
+      runtime_with_explicit_relation_ceiling(installed, "-1"),
+      runtime_with_explicit_relation_ceiling(installed, "0.5"),
+      wrong_version,
     ] {
-    let changed = runtime_operator_fixture(installed.replace(old~, new~))
+    let changed = runtime_operator_fixture(wire)
     assert_false(
       local_runtime_capacity_environment_compatible(changed, installed),
     )

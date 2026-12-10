@@ -182,6 +182,7 @@ pub fn client_prepare_node_values_cancellation(
   max_records : Int32,
   terminal : Bool,
   at : String,
+  model_stop_confirmed : Bool,
   physical_point : ClientNodeSubmissionPhysicalRead,
   physical_scan : ClientNodeSubmissionPhysicalRead,
   fund_run : ClientNodeJournalDecodeFunding,
@@ -227,7 +228,9 @@ pub fn client_prepare_node_values_cancellation(
         None => Err(2)
       }
     Ok(@publication_host.AppendCancellation(append)) => {
-      guard @publication_host.client_cancel_paused_effect(append, at)
+      guard @publication_host.client_cancel_paused_checkpoint(
+          append, at, model_stop_confirmed,
+        )
         is Ok(paused) else {
         return Err(2)
       }

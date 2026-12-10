@@ -486,9 +486,9 @@ test "Model Effect plan retains exact checked binding and one provider selection
     plan.limits.planning_work - plan._observed_compute_limits.planning_work,
     17,
   )
-  // The policy retains its 100-row ceiling. Before actual rows arrive, only
-  // the one member operation and the original Model attempt budget are funded.
-  assert_eq(plan.rows, 100)
+  // The row limit is unresolved. Before actual rows arrive, only the one
+  // member operation and the original Model attempt budget are funded.
+  assert_eq(plan.rows, None)
   assert_eq(
     plan.limits.attempts - plan._observed_compute_limits.attempts,
     effect_model_plan_limits.attempts + 1,
