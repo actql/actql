@@ -335,17 +335,29 @@ pub fn client_project_journal_saved_run_explanation(
 fn client_fund_node_run_journal_decode(
   stage : @publication_host.ClientRunJournalConstruction,
   fund : ClientNodeJournalDecodeFunding,
+  require_retained_identity~ : Bool = false,
 ) -> Result[Unit, @publication_host.ClientJournalDecodingIssue] {
+  let prefix = if require_retained_identity { "retained-identity-" } else { "" }
   let funded = match stage {
     @publication_host.RunJournalParse(bytes) =>
-      fund("parse", bytes, 0.0, 0.0, 0, 0)
+      fund(prefix + "parse", bytes, 0.0, 0.0, 0, 0)
     @publication_host.RunJournalCanonical(bytes, retained, nodes, depth) =>
       client_fund_node_journal_decode(
-        "canonical", bytes, retained, nodes, depth, fund,
+        prefix + "canonical",
+        bytes,
+        retained,
+        nodes,
+        depth,
+        fund,
       )
     @publication_host.RunJournalRetained(bytes, retained, nodes, depth) =>
       client_fund_node_journal_decode(
-        "retained", bytes, retained, nodes, depth, fund,
+        prefix + "retained",
+        bytes,
+        retained,
+        nodes,
+        depth,
+        fund,
       )
   }
   if funded {

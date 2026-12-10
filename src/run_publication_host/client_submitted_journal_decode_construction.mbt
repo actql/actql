@@ -1,4 +1,11 @@
 ///|
+// Every parsed JSON value consumes at least one byte of its input. The intent
+// is carried inside the row, so its input cannot exceed the measured row.
+fn client_submitted_journal_parse_nodes(row_bytes : Int32) -> Int32 {
+  Int32::min(row_bytes, 65536)
+}
+
+///|
 /// Prices the common submitted-row decoder and returns retained and working
 /// extents plus the parser node ceiling for physical allocator quotes.
 pub fn client_submitted_journal_decode_construction(
@@ -7,7 +14,8 @@ pub fn client_submitted_journal_decode_construction(
   let outer_nodes = 16
   let outer_depth = 2
   let (bytes, text_units, nodes, depth, parsing) = match stage {
-    SubmittedJournalParse(bytes) => (bytes, 0L, 65536, 64, true)
+    SubmittedJournalParse(bytes) =>
+      (bytes, 0L, client_submitted_journal_parse_nodes(bytes), 64, true)
     SubmittedJournalCanonical(bytes, text_units, nodes, depth) =>
       (bytes, text_units, nodes, depth, false)
     SubmittedJournalRetained(bytes, text_units, nodes, depth) =>

@@ -175,6 +175,7 @@ type Start = (submission: Submission, requested: unknown, accepted: DispatchAdmi
 type FailureFields = Partial<Record<typeof dispatchFailureFields[number], unknown>>;
 type Entry = FailureFields & Parameters<typeof releaseDispatchPreparationHost>[0] & {
   ref: Ref; abort: AbortController; settled: boolean; requestId?: string;
+  acceptedForObservation?: ReturnType<typeof bindNodeValuesDispatch>['acceptedForObservation'];
   reserved?: boolean; physicalStarted?: boolean; physicalStartClaimAttempted?: boolean;
   physicalWorkMayHaveStarted?: boolean; computeStartAttempted?: boolean; stopObserved?: boolean;
   stopObservationPending?: boolean; failureObservationPending?: boolean; finishPending?: boolean;
@@ -906,6 +907,12 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
     return controlledDebugTask(ref, actor, (owner, allowed) => owner.resumeTask(commandWire, allowed, actor.reserve));
   };
   const operation = (ref: Ref) => current(ref)?.promise;
+  const acceptedForObservation = (ref: Ref) => {
+    const entry = current(ref);
+    if (entry === undefined || entry.settled || entry.ref.namespaceId !== ref.namespaceId ||
+        entry.ref.authorityScopeCid !== ref.authorityScopeCid) return undefined;
+    return entry.acceptedForObservation?.();
+  };
   const waitForPublication = (ref: Ref) => {
     const entry = current(ref);
     const running = entry?.promise;
@@ -1087,7 +1094,10 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
         preparationLease = undefined;
       };
     }
-    if (valuesDispatch !== undefined) entry.valuesStop = {};
+    if (valuesDispatch !== undefined) {
+      entry.valuesStop = {};
+      entry.acceptedForObservation = valuesDispatch.acceptedForObservation;
+    }
     entries.set(keyOf(accepted!.ref), entry);
     entry.promise = Promise.resolve().then(async () => {
       // Request preparation can already own unentered Source reads. Keep
@@ -2140,6 +2150,7 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
     }).finally(() => {
       retainedDebugEntry = undefined;
       entry.settled = true;
+      entry.acceptedForObservation = undefined;
       reached('not_started');
       try { releaseAcquisition(entry); }
       catch (failure) { entry.releaseFailure = failure; }
@@ -2169,6 +2180,7 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
     return drainTracked(waitForDeliveries);
   };
   return Object.freeze({start, track, cancel, live, operation, waitForPublication, failureMessage, drain,
+    acceptedForObservation,
     credentialRefusalPending, settleCredentialRefusal, observeDebugTask, resumeDebugTask,
     readDebugNextSample, observeDebugInspect});
 }

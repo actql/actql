@@ -6750,6 +6750,7 @@ pub(all) enum ClientLocalNodeValuesAdmissionIssue {
 type ClientLocalNodeValuesExecutionOwnerReceipt
 
 type ClientLocalNodeValuesFirstWrite
+pub fn ClientLocalNodeValuesFirstWrite::declared_result_names(Self, @run_publication.PublicationContract) -> Array[String]
 pub fn ClientLocalNodeValuesFirstWrite::model_source_retention(Self, PreparedClientProgram, ClientRequestIdentity, String) -> @run_publication.PublicationContract?
 pub fn ClientLocalNodeValuesFirstWrite::publication_original(Self) -> ClientLocalNodeValuesPublicationOriginal
 

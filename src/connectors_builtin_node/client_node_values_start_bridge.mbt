@@ -99,7 +99,14 @@ fn prepare_node_values_start_step(
       )
     },
     stage => client_fund_node_submitted_journal_decode(stage, fund_submission),
-    stage => client_fund_node_run_journal_decode(stage, fund_decode),
+    // The start step compares with the already-held request and Definition.
+    stage => {
+      client_fund_node_run_journal_decode(
+        stage,
+        fund_decode,
+        require_retained_identity=true,
+      )
+    },
     (bytes, nodes, depth) => {
       if fund_encode(bytes, nodes, depth) {
         Ok(())

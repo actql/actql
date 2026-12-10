@@ -5565,7 +5565,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               };
               const wire = checked(moon.clientObserveNodeUnpublishedRunState(savedOriginal, at,
                 dispatch.live(ref) || dispatch.credentialRefusalPending(ref), stopped, stop,
-                stopped === undefined ? undefined : dispatch.failureMessage(ref)));
+                stopped === undefined ? undefined : dispatch.failureMessage(ref),
+                dispatch.acceptedForObservation(ref)));
               if (typeof wire !== 'string') throw clientOperationError('RunStateObservationUnavailable');
               return Object.freeze({wire, withCurrent: observation.withCurrent});
             }
@@ -6675,6 +6676,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const hostOperations = {
       ...connectionPorts,
       check, plan, staticEffectExplanation,
+      discovery: sourceProfile?.discovery,
       submitIntent: request => withSubmissionWork(request, submission.submitAttempt),
       submitNamedIntent: request => withSubmissionWork(request, submission.submitNamedAttempt),
       lookupSubmission: request => withSubmissionWork(request, submission.lookupSubmission),

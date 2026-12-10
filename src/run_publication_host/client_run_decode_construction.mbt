@@ -103,16 +103,20 @@ fn client_run_decode_request_construction() -> @execution.PreparationRepresentat
 }
 
 ///|
-fn client_run_decode_definition_construction() -> @execution.PreparationRepresentationUnits? {
-  // These are the unchanged decode_client_journal_definition limits, including
-  // malformed input BEFORE the flat run_definition shape rejects it.
-  let n = 4096L
+fn client_run_decode_definition_construction(
+  row_bytes~ : Int32 = 65536,
+) -> @execution.PreparationRepresentationUnits? {
+  // An unescaped nested JSON String cannot exceed the UTF-8 of its outer row.
+  // Keep the decoder's original ceilings and cover malformed shapes as well.
+  let bytes = Int32::min(65536, row_bytes)
+  let nodes = Int32::min(4096, bytes)
+  let n = nodes.to_int64()
   let d = 65L
-  guard @source.json_source_grammar_construction_extent(65536, 4096, 64)
+  guard @source.json_source_grammar_construction_extent(bytes, nodes, 64)
     is Some(parser) &&
-    @canonical_value.nfc_lf_construction_extent(65536) is Some(keys) &&
-    @encode.hash_writer_construction_inventory(4096, 64) is Some(identity) &&
-    @encode.text_writer_construction_inventory(65536, 4096, 64) is Some(wire) &&
+    @canonical_value.nfc_lf_construction_extent(bytes) is Some(keys) &&
+    @encode.hash_writer_construction_inventory(nodes, 64) is Some(identity) &&
+    @encode.text_writer_construction_inventory(bytes, nodes, 64) is Some(wire) &&
     @shape.collection_construction_extent({
       // from_source: value/field tuple, recursive control carriers, sorted
       // FrozenArray backing and one active duplicate-key Map per object.
@@ -245,7 +249,7 @@ pub fn client_run_journal_decode_construction(
     (if require_retained_identity {
       Some(client_run_decode_units(4L, 8L, 16L, 0L, 0L))
     } else {
-      client_run_decode_definition_construction()
+      client_run_decode_definition_construction(row_bytes=bytes)
     })
     is Some(definition) else {
     return None

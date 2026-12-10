@@ -44,6 +44,19 @@ struct ClientLocalNodeValuesFirstWrite {
 }
 
 ///|
+/// Project the accepted compilation's declared Results for the same saved Run.
+pub fn ClientLocalNodeValuesFirstWrite::declared_result_names(
+  self : Self,
+  definition : @publication.PublicationContract,
+) -> Array[String] {
+  guard @publication.publication_contract_identity(self.original.definition) ==
+    @publication.publication_contract_identity(definition) else {
+    return []
+  }
+  client_compiled_run_result_names(self.original.compiled)
+}
+
+///|
 pub let client_local_run_explanation_facts_limit : Int32 = 1000000
 
 ///|

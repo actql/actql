@@ -201,6 +201,7 @@ export function bindNodeValuesDispatch(
     matchesNodeValuesFirstWritePlan(input.accepted, plan, request);
   return Object.freeze({
     matches,
+    acceptedForObservation: () => input.accepted,
     async reserve(plan: object, request: unknown, ref: Ref) {
       if (!matches(plan, request, ref)) throw denied();
       reservationAttempted = true;
