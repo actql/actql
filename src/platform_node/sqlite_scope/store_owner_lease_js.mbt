@@ -7,6 +7,25 @@ pub type NodeStoreOwnerLease
 priv type StoreOwnerReceipt
 
 ///|
+const STORE_OWNER_FILE : String = ".actql-publication-owner.sqlite3"
+
+///|
+#export_name("clientIsNodeStoreOwnerArtifact")
+pub fn client_is_node_store_owner_artifact(name : String) -> Bool {
+  let journal = STORE_OWNER_FILE + "-journal"
+  guard name.length() == STORE_OWNER_FILE.length() ||
+    name.length() == journal.length() else {
+    return false
+  }
+  let folded = name.to_lower()
+  folded == STORE_OWNER_FILE || folded == journal
+}
+
+///|
+#external
+priv type StoreOwnerRoot
+
+///|
 priv enum StoreOwnerLeaseIssue {
   Busy
   Unavailable
@@ -31,10 +50,30 @@ fn[T] refuse_store_owner_lease(
 
 ///|
 #export_name("clientOpenNodeStoreOwnerLease")
-pub fn client_open_node_store_owner_lease(path : String) -> NodeStoreOwnerLease {
-  let database = match sqlite_attempt(() => sqlite_open_owner_database(path)) {
+pub fn client_open_node_store_owner_lease(root : String) -> NodeStoreOwnerLease {
+  let original_root = match
+    sqlite_attempt(() => sqlite_store_owner_root(root)) {
+    Ok(original) => original
+    Err(cause) => return refuse_store_owner_lease(Unavailable, cause~)
+  }
+  let database = match
+    sqlite_attempt(() => sqlite_open_owner_database(root, STORE_OWNER_FILE)) {
     Ok(database) => database
     Err(cause) => return refuse_store_owner_lease(Unavailable, cause~)
+  }
+  let closing = Ref(false)
+  let closed = Ref(false)
+  let close = () => {
+    closing.val = true
+    if !closed.val {
+      match sqlite_attempt(() => sqlite_close_owner_database(database)) {
+        Ok(true) => ()
+        Ok(false) => return refuse_store_owner_lease(CleanupPending)
+        Err(cause) => return refuse_store_owner_lease(CleanupPending, cause~)
+      }
+      closed.val = true
+    }
+    true
   }
   let admitted = sqlite_attempt(() => {
     ignore(sqlite_exec(database, "PRAGMA busy_timeout = 0"))
@@ -43,6 +82,13 @@ pub fn client_open_node_store_owner_lease(path : String) -> NodeStoreOwnerLease 
         "locking_mode",
       ) !=
       "exclusive" {
+      return refuse_store_owner_lease(Unavailable)
+    }
+    if sqlite_owner_text(
+        sqlite_prepare_record(database, "PRAGMA journal_mode"),
+        "journal_mode",
+      ) !=
+      "delete" {
       return refuse_store_owner_lease(Unavailable)
     }
     ignore(sqlite_exec(database, "BEGIN EXCLUSIVE"))
@@ -65,10 +111,10 @@ pub fn client_open_node_store_owner_lease(path : String) -> NodeStoreOwnerLease 
       sqlite_store_owner_uuid(),
     )
     let lookup = sqlite_prepare_record(
-      database, "SELECT identity FROM store_owner WHERE slot = 1",
+      database, "SELECT CASE WHEN length(CAST(identity AS BLOB)) = 36 THEN identity END AS identity FROM store_owner WHERE slot = 1",
     )
     let identity = sqlite_owner_text(lookup, "identity")
-    if identity == "" {
+    if !valid_store_owner_uuid(identity) {
       return refuse_store_owner_lease(Unavailable)
     }
     let receipt = sqlite_store_owner_receipt(
@@ -77,14 +123,19 @@ pub fn client_open_node_store_owner_lease(path : String) -> NodeStoreOwnerLease 
     )
     // Exclusive locking mode retains the physical lock across COMMIT.
     ignore(sqlite_exec(database, "COMMIT"))
+    if !sqlite_store_owner_root_current(root, original_root) {
+      return refuse_store_owner_lease(Changed)
+    }
     (lookup, identity, receipt)
   })
   let (lookup, identity, receipt) = match admitted {
     Ok(original) => original
     Err(cause) => {
-      if sqlite_attempt(() => sqlite_close_owner_database(database))
-        is Err(cleanup) {
-        return refuse_store_owner_lease(CleanupPending, cause=cleanup)
+      if sqlite_attempt(close) is Err(cleanup) {
+        sqlite_throw(
+          sqlite_owner_failed_open(cause, cleanup, close, () => !closed.val),
+        )
+        abort("SQLite owner cleanup refusal did not throw")
       }
       let issue = match sqlite_owner_error_kind(cause) & 255 {
         5 | 6 => Busy
@@ -93,38 +144,76 @@ pub fn client_open_node_store_owner_lease(path : String) -> NodeStoreOwnerLease 
       return refuse_store_owner_lease(issue, cause~)
     }
   }
-  let closing = Ref(false)
-  let closed = Ref(false)
+  let current = () => {
+    guard !closing.val &&
+      sqlite_attempt(() => {
+        sqlite_store_owner_root_current(root, original_root) &&
+        sqlite_owner_text(lookup, "identity") == identity
+      })
+      is Ok(true) else {
+      return refuse_store_owner_lease(Changed)
+    }
+    receipt
+  }
   sqlite_node_owner_lease(
-    () => {
-      guard !closing.val &&
-        sqlite_attempt(() => sqlite_owner_text(lookup, "identity"))
-        is Ok(current) &&
-        current == identity else {
-        return refuse_store_owner_lease(Changed)
-      }
-      receipt
+    current,
+    (previous_identity, previous_token) => {
+      previous_identity == identity &&
+      valid_store_owner_uuid(previous_token) &&
+      previous_token != sqlite_owner_token(receipt) &&
+      sqlite_attempt(current) is Ok(_)
     },
-    () => {
-      closing.val = true
-      if !closed.val {
-        if sqlite_attempt(() => sqlite_close_owner_database(database))
-          is Err(cause) {
-          return refuse_store_owner_lease(CleanupPending, cause~)
-        }
-        closed.val = true
-      }
-      true
-    },
+    close,
   )
 }
 
 ///|
-extern "js" fn sqlite_open_owner_database(path : String) -> SqliteDatabase =
-  #| (path) => new (process.getBuiltinModule('node:sqlite').DatabaseSync)(path, {allowExtension: false})
+fn valid_store_owner_uuid(value : String) -> Bool {
+  guard value.length() == 36 else { return false }
+  for index in 0..<36 {
+    let unit = value[index].to_int()
+    if index == 8 || index == 13 || index == 18 || index == 23 {
+      if unit != 45 {
+        return false
+      }
+    } else if !((48 <= unit && unit <= 57) || (97 <= unit && unit <= 102)) {
+      return false
+    }
+  }
+  true
+}
 
 ///|
-extern "js" fn sqlite_close_owner_database(database : SqliteDatabase) -> Unit = "database => database.close()"
+extern "js" fn sqlite_open_owner_database(
+  root : String,
+  name : String,
+) -> SqliteDatabase =
+  #| (root, name) => {
+  #|   const path = process.getBuiltinModule('node:path').join(root, name);
+  #|   return new (process.getBuiltinModule('node:sqlite').DatabaseSync)(path, {allowExtension: false});
+  #| }
+
+///|
+extern "js" fn sqlite_store_owner_root(root : String) -> StoreOwnerRoot =
+  #| (root) => {
+  #|   const {lstatSync} = process.getBuiltinModule('node:fs');
+  #|   const entry = lstatSync(root, {bigint: true});
+  #|   if (!entry.isDirectory()) throw new TypeError('InvalidPublicationStoreRoot');
+  #|   return entry;
+  #| }
+
+///|
+extern "js" fn sqlite_store_owner_root_current(
+  root : String,
+  original : StoreOwnerRoot,
+) -> Bool =
+  #| (root, original) => {
+  #|   const entry = process.getBuiltinModule('node:fs').lstatSync(root, {bigint: true});
+  #|   return entry.isDirectory() && entry.dev === original.dev && entry.ino === original.ino;
+  #| }
+
+///|
+extern "js" fn sqlite_close_owner_database(database : SqliteDatabase) -> Bool = "database => database.close() === undefined"
 
 ///|
 extern "js" fn sqlite_insert_store_owner_identity(
@@ -163,8 +252,28 @@ extern "js" fn sqlite_store_owner_receipt(
 ///|
 extern "js" fn sqlite_node_owner_lease(
   current : () -> StoreOwnerReceipt,
+  prior_stopped : (String, String) -> Bool,
   close : () -> Bool,
-) -> NodeStoreOwnerLease = "(current, close) => Object.freeze({current, close})"
+) -> NodeStoreOwnerLease = "(current, priorStopped, close) => Object.freeze({current, priorStopped, close})"
+
+///|
+extern "js" fn sqlite_owner_token(receipt : StoreOwnerReceipt) -> String = "receipt => receipt.token"
+
+///|
+extern "js" fn sqlite_owner_failed_open(
+  primary : SqliteError,
+  cleanup : SqliteError,
+  close : () -> Bool,
+  pending : () -> Bool,
+) -> SqliteError =
+  #| (primary, cleanup, close, pending) => {
+  #|   const code = 'PublicationStoreLeaseCleanupPending';
+  #|   const status = () => Object.freeze({pending: pending()});
+  #|   return {cause: Object.assign(new Error(code, {cause: primary.cause}), {
+  #|     code, cleanupPending: true, primaryFailure: primary.cause, cleanupError: cleanup.cause,
+  #|     cleanupHandle: Object.freeze({status, retry() { close(); return status(); }}),
+  #|   })};
+  #| }
 
 ///|
 extern "js" fn sqlite_store_owner_error(

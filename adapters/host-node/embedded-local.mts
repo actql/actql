@@ -6251,7 +6251,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         clientReadNodeDirectModelSendMask(journal: Scoped, scope: string, count: number): unknown;
         clientCommitRecoveredNodeDirectModelFailure(journal: Scoped, saved: object, stopped: object, at: string,
           fundBody: (bytes: bigint) => boolean, assertCurrent: () => void,
-          priorStopped: (token: string, identity: string, device: string, inode: string) => boolean,
+          priorStopped: (token: string, identity: string) => boolean,
           fundState: (retained: bigint, working: bigint) => boolean): unknown;
         clientSelectNodeDirectModelPublication(saved: object, policy: object, compiled: object, binding: object,
           fund: (bytes: number, nodes: number, depth: number) => boolean): unknown;
@@ -6402,9 +6402,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 checked(runtime.clientCommitRecoveredNodeDirectModelFailure(local.journal.scopedFacts,
                   saved, stopped, now(), originalFund.body, () => {
                     if (!stopCurrent()) throw clientOperationError('ClientConnectionDenied');
-                  }, (token: string, identity: string, device: string, inode: string) =>
+                  }, (token: string, identity: string) =>
                     publicationStoreModule.originalLocalExecutionOwnerStopped(local.publisher.owner,
-                      {token, anchor: {identity, device, inode}}),
+                      {token, identity}),
                   (_retained: bigint, working: bigint) => {
                     workspace.construction(stopWork, Number(working));
                     return true;

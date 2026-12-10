@@ -254,14 +254,27 @@ async function openOriginalLocalPublicationStore(
   const storeContractBytes = Buffer.from(JSON.stringify(storeContract), 'utf8');
   const storeContractPath = resolve(root, 'store.json');
   await admitExistingStoreFormat(root, storeContractPath, storeContract, storeContractBytes,
-    prepared, readOpeningDirectory, readOpeningMetadata);
+    readOpeningDirectory, readOpeningMetadata);
   await mkdir(root, {recursive: true, mode: 0o700});
+  // Hold the same physical exclusion through bootstrap, capacity recovery,
+  // journal adoption, and the final Store cleanup acknowledgment.
+  const originalOwnership = prepared?.ownership ?? await acquireStoreOwnership(root, configuration.privateEvidenceKey);
+  const ownership: ReleaseOwnership = prepared === undefined
+    ? originalOwnership : Object.freeze({release: () => releasePreparedOwnership(prepared)});
+  if (prepared !== undefined) {
+    originalOwnership.assertCurrent();
+    if (prepared.phase !== 'adopting' || prepared.closing) fail('PublicationStoreOwnershipLost');
+    prepared.phase = 'adopted';
+  }
+  let deliveryIndex: StoreIndex | undefined;
+  const deliveryStarts = new Map<string, StoredProgress<PublicationContract>>();
+  try {
   for (const name of publicationStoreWorkDirectories) {
     await mkdir(resolve(root, name), {recursive: true, mode: 0o700});
   }
 
   const createdStore = await createStoreContract(root, storeContractPath, storeContractBytes,
-    configuration, readOpeningMetadata, syncDirectory);
+    readOpeningMetadata, syncDirectory);
 
   let assertPriorPhysicalUnborrowed: Parameters<typeof createPublicationPhysicalAccounting>[3] = () => fail('PublicationStoreCleanupPending');
   const currentDeliveryIndex = (): StoreIndex | undefined => deliveryIndex;
@@ -272,24 +285,6 @@ async function openOriginalLocalPublicationStore(
     createPublicationPhysicalAccounting(objectsDirectory, syncDirectory, currentDeliveryIndex,
       (...args) => assertPriorPhysicalUnborrowed(...args));
 
-  // One process owns the complete capacity authority for this local Store.
-  // A dead local owner can be reclaimed, but two live opens never maintain
-  // independent counters for the same physical allocation scope.
-  let ownership: ReleaseOwnership, deliveryIndex: StoreIndex | undefined;
-  // This is file-preparation progress, never cached authorization or durable
-  // ACK. A failed same-lifetime preparation remains unresolved until restart.
-  const deliveryStarts = new Map<string, StoredProgress<PublicationContract>>();
-  if (prepared === undefined) {
-    ownership = await acquireStoreOwnership(root, bootstrap, configuration.privateEvidenceKey);
-  } else {
-    await prepared.ownership!.assertCurrent();
-    if (prepared.phase !== 'adopting' || prepared.closing || prepared.ownership === undefined) {
-      fail('PublicationStoreOwnershipLost');
-    }
-    prepared.phase = 'adopted';
-    ownership = Object.freeze({release: () => releasePreparedOwnership(prepared)});
-  }
-  try {
   const openingMetadataDeletionNames = await readOpeningStoreInventory({
     stagingDirectory, custodyDirectory, preparedSchemasDirectory, metadataDeletionsDirectory,
     physicalHoldingDeletionsDirectory, clocksDirectory,
@@ -713,7 +708,7 @@ async function openOriginalLocalPublicationStore(
 
   // Qualification follows Store startup, before this Store can reach
   // any physical start. Fresh-format failures never leave a lease-only prefix.
-  await ((prepared?.ownership ?? ownership) as Awaited<ReturnType<typeof acquireStoreOwnership>>).qualifyExecutionOwner();
+  originalOwnership.assertCurrent();
   if (prepared !== undefined) prepared.recoveryReady = true;
   const {privateEvidenceWireLimit, readPublicationContract, inspectEffectfulStoredEvidence: inspectStoredEffectEvidence,
     publicationCapacitySupports, status, close} = createPublicationStoreInterface<PublicationContract>(

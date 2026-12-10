@@ -7,20 +7,24 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
+import {prepareCanonicalLocalPublicationOwnership, closePreparedLocalPublicationStoreOwnership,
+  captureOriginalLocalExecutionOwner} from './prepared-publication-store-ownership.mjs';
+import {assertStoreOwnerAvailable, assertStoreOwnerHeld} from './fixtures/publication-owner-lock.fixture.mjs';
 
 type Receipt = Readonly<{identity: string; token: string}>;
-type Lease = {current(): Receipt; close(): boolean};
+type Lease = {current(): Receipt; priorStopped(identity: string, token: string): boolean; close(): boolean};
 type Outcome = {acquired: true; receipt: Receipt} | {acquired: false; code: string};
 
 const runtime = new URL('../../_build/js/release/build/platform_node/sqlite_scope/sqlite_scope.js', import.meta.url);
 const {clientOpenNodeStoreOwnerLease: openLease} = await import(runtime.href) as {
-  clientOpenNodeStoreOwnerLease(path: string): Lease;
+  clientOpenNodeStoreOwnerLease(root: string): Lease;
 };
 
 const workerPath = process.argv[2] === '--hold-store-owner' ? process.argv[3] : undefined;
 if (workerPath !== undefined) {
   try {
     const lease = openLease(workerPath);
+    assert.throws(() => openLease(workerPath).close(), {code: 'PublicationStoreBusy'});
     process.once('disconnect', () => {lease.close();});
     process.send!({acquired: true, receipt: lease.current()} satisfies Outcome);
   } catch (error) {
@@ -31,24 +35,24 @@ if (workerPath !== undefined) {
   test('an exclusive SQLite Store owner rejects a second connection in the same process', async t => {
     const scratch = await mkdtemp(join(tmpdir(), 'actql-store-owner-'));
     t.after(() => rm(scratch, {recursive: true, force: true}));
-    const lock = join(scratch, 'owner.sqlite3');
-    const first = openLease(lock);
+    const root = scratch;
+    const first = openLease(root);
     try {
-      assert.throws(() => openLease(lock), {code: 'PublicationStoreBusy'});
+      assert.throws(() => openLease(root), {code: 'PublicationStoreBusy'});
       assert.notEqual(first.current().identity, first.current().token);
     } finally {
       assert.equal(first.close(), true);
     }
     assert.throws(() => first.current(), {code: 'PublicationStoreLeaseChanged'});
     assert.equal(first.close(), true);
-    const successor = openLease(lock);
+    const successor = openLease(root);
     assert.equal(successor.close(), true);
   });
 
   test('another process is refused while the Store owner holds SQLite and can take over after SIGKILL',
     {timeout: 30_000}, async t => {
       const scratch = await mkdtemp(join(tmpdir(), 'actql-store-owner-'));
-      const lock = join(scratch, 'owner.sqlite3');
+      const root = scratch;
       const workers: {child: ReturnType<typeof fork>; exit: Promise<unknown[]>}[] = [];
       t.after(async () => {
         for (const {child, exit} of workers) {
@@ -58,7 +62,7 @@ if (workerPath !== undefined) {
         await rm(scratch, {recursive: true, force: true});
       });
       const start = () => {
-        const child = fork(fileURLToPath(import.meta.url), ['--hold-store-owner', lock], {
+        const child = fork(fileURLToPath(import.meta.url), ['--hold-store-owner', root], {
           execArgv: ['--experimental-strip-types'], stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
         });
         const exit = once(child, 'exit');
@@ -89,15 +93,28 @@ if (workerPath !== undefined) {
   test('the Store owner leaves a different SQLite database unchanged', async t => {
     const scratch = await mkdtemp(join(tmpdir(), 'actql-store-owner-'));
     t.after(() => rm(scratch, {recursive: true, force: true}));
-    const lock = join(scratch, 'owner.sqlite3');
+    const lock = join(scratch, ['.actql-publication-owner', 'sqlite3'].join('.'));
     const original = new DatabaseSync(lock);
     try {
       original.exec('CREATE TABLE other (value TEXT); INSERT INTO other VALUES (\'unchanged\')');
-      assert.throws(() => openLease(lock), {code: 'PublicationStoreLeaseUnavailable'});
+      assert.throws(() => openLease(scratch), {code: 'PublicationStoreLeaseUnavailable'});
       assert.equal(original.prepare('SELECT value FROM other').get()?.value, 'unchanged');
       assert.deepEqual(original.prepare('SELECT name FROM sqlite_schema').all().map(row => row.name), ['other']);
     } finally {
       original.close();
     }
+  });
+
+  test('the installed Store owns only the dedicated SQLite lock path', async t => {
+    const scratch = await mkdtemp(join(tmpdir(), 'actql-store-owner-'));
+    t.after(() => rm(scratch, {recursive: true, force: true}));
+    const prepared = await prepareCanonicalLocalPublicationOwnership(scratch, undefined, undefined);
+    try {
+      assert.match(captureOriginalLocalExecutionOwner(prepared).identity, /^[0-9a-f-]{36}$/u);
+      assertStoreOwnerHeld(scratch);
+    } finally {
+      assert.equal((await closePreparedLocalPublicationStoreOwnership(prepared)).pending, false);
+    }
+    assertStoreOwnerAvailable(scratch);
   });
 }

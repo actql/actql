@@ -41,7 +41,15 @@ export type NodeSqliteRecordBindings = Readonly<{
   bindWrite(loan: SqliteLoan, insert: RecordStatement, replace: RecordStatement,
     insertIfAbsent: RecordStatement, remove: RecordStatement): NodeSqliteRecordWriteLoan;
 }>;
+export type NodeStoreOwnerReceipt = Readonly<{identity: string; token: string}>;
+type NodeStoreOwnerLease = Readonly<{
+  current(): NodeStoreOwnerReceipt;
+  priorStopped(identity: string, token: string): boolean;
+  close(): boolean;
+}>;
 type NodeSqliteRuntime = Readonly<{
+  clientOpenNodeStoreOwnerLease(root: string): NodeStoreOwnerLease;
+  clientIsNodeStoreOwnerArtifact(name: string): boolean;
   clientBindSqliteTransaction(database: TransactionDatabase, prefix: string): Readonly<{
     run(write: boolean, action: () => void, observeRollback: () => void): void;
     assertUsable(): void;
@@ -65,6 +73,17 @@ const requireRuntime = createRequire(import.meta.url);
 const runtimePath = fileURLToPath(new URL(
   '../../_build/js/release/build/platform_node/sqlite_scope/sqlite_scope.js', import.meta.url));
 const unchanged = () => undefined;
+let ownerRuntime: NodeSqliteRuntime | undefined;
+
+export function openNodeStoreOwnerLease(root: string) {
+  ownerRuntime ??= requireRuntime(runtimePath) as NodeSqliteRuntime;
+  return ownerRuntime.clientOpenNodeStoreOwnerLease(root);
+}
+
+export function isNodeStoreOwnerArtifact(name: string) {
+  ownerRuntime ??= requireRuntime(runtimePath) as NodeSqliteRuntime;
+  return ownerRuntime.clientIsNodeStoreOwnerArtifact(name);
+}
 
 export function bindNodeSqliteScope(database: StampedDatabase, current: () => undefined,
   physical: () => undefined, stamped: boolean) {

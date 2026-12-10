@@ -42,8 +42,10 @@ const directoryImageExports = Object.freeze([
   'openFileRoot', 'openFileDirectory', 'openRootFile', 'fileRootCurrent',
   'fileRootStat', 'fileRootNext', 'fileRootRead', 'fileRootClose',
   'fileRootEntryKind', 'openRootFileWriter', 'fileRootWrite', 'fileRootPublish',
-  'openStoreOwnerLease', 'storeOwnerLeaseReceipt', 'localFileWriteConstructionProfile',
-  'publishStoreOwnerDirectory', 'replaceStoreOwnerMetadata', 'openLockedFileDirectory',
+  'localFileWriteConstructionProfile',
+  'openLockedFileDirectory', 'createPayloadArea', 'syncPayloadArea', 'openPayloadAreaFile',
+  'syncPayloadAreaFile', 'stagePayloadAreaFile', 'preparePayloadFileStop', 'publishStoppedPayloadFile',
+  'openStateSourceFileWriter',
 ].sort());
 
 test('private native image entry exposes frozen selectors without loading a native image', () => {

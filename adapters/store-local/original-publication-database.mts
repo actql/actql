@@ -32,7 +32,8 @@ export function retainOriginalLocalPublisherDatabase(
       fail('PublicationStoreOwnershipLost');
     }
     if (prepared.phase !== 'adopted' || prepared.closing ||
-        prepared.ownership?.executionReceipt() === undefined) fail('PublicationStoreOwnershipLost');
+        prepared.ownership === undefined) fail('PublicationStoreOwnershipLost');
+    prepared.ownership.assertCurrent();
   }
   originals.set(view, {
     observe(owner) {
