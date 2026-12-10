@@ -142,7 +142,7 @@ type WholeSourcePlanArgs<Amount> = [prepared: object, request: unknown, capaciti
   transfer: Amount, execution: Amount, ...contracts: InstalledContractArgs, retainedOutput: boolean];
 type OriginalQueryRuntime = Parameters<typeof import('./original-query-preparation.mjs').prepareOriginalSourceQuery>[0]['moon'];
 type InstalledSequenceAdmission = Parameters<NonNullable<OriginalQueryRuntime['clientProgramPrepareLocalQueryRequirement']>>[3];
-type ManagedRequirementsRuntime = PreparationRuntime & HostStartupRuntime & OriginalQueryRuntime & Readonly<{
+type ManagedRequirementsRuntime = PreparationRuntime & HostStartupRuntime & OriginalQueryRuntime & SourceEffectRuntime & Readonly<{
   clientProgramDirectSourceCoordinates?(prepared: object): unknown;
   clientProgramInstalledEffectManagedPlanRequirements?(plan: unknown): unknown;
   clientProgramInstalledManagedRunRequirements?(prepared: object, declarations: readonly unknown[],
@@ -183,7 +183,7 @@ type HostStartupOriginals = Readonly<{
 type RequirementsInstallation = EmbeddedInstallation & Readonly<{projectRuntime: ManagedRequirementsRuntime}>;
 type RequirementsOriginals = HostStartupOriginals & Readonly<{installation: RequirementsInstallation}>;
 type SourceCapacity = Readonly<{capacity?: unknown; transferBytes?: bigint; executionBytes?: bigint; wholeInput?: boolean}>;
-type CaptureAdapter = Readonly<{
+type CaptureAdapter = SourceEffectInstallation & Readonly<{
   admitsSource(ref: string): boolean;
   managedCaptureCapacity(requirement: unknown): SourceCapacity | undefined;
   managedWholeSourceCapacity?(facts: Readonly<{preparedProgram: object; sourceSelection: unknown;
@@ -1009,6 +1009,7 @@ import {installedSourceIdentity, installedSourcePaths, loadInstalledSources,
   installedSourceFor, installedSourceReadAccesses, installedSourceReadBindings,
   prepareInstalledSourceCheckpointInventory, publishInstalledSourceProfile} from
   './installed-source.mjs';
+import {installedEffectCapturePorts, type SourceEffectInstallation, type SourceEffectRuntime} from './installed-source-inventory.mjs';
 import {createDiagnosticObserver} from
   '../host-common/diagnostic-observer.mjs';
 import {createClientHttpHandler} from './client-http.mjs';
@@ -1476,8 +1477,9 @@ function retainedManagedCaptureInventory(originals: HostStartupOriginals, run: E
       if (kind !== 'query' && kind !== 'whole-input') {
         throw clientOperationError('InstalledSourcePreparationMismatch');
       }
+      const sourceRef = moon.clientProgramSelectedSourceInputRef(selection)!;
       const adapter = installedSourceFor(run.sourceProfile as Parameters<typeof installedSourceFor<CaptureAdapter>>[0],
-        moon.clientProgramSelectedSourceInputRef(selection)!);
+        sourceRef);
       let requirement, selected;
       if (kind === 'whole-input') {
         if (typeof adapter.managedWholeSourceCapacity !== 'function') {
@@ -1488,13 +1490,15 @@ function retainedManagedCaptureInventory(originals: HostStartupOriginals, run: E
           ...(serialization === undefined ? {} : {serialization})});
         if (selected?.wholeInput !== true) throw clientOperationError('InstalledSourceCapacityUnavailable');
       } else {
+        const [nativeQuery] = installedEffectCapturePorts(moon, adapter);
+        const duckdbSourceRef = nativeQuery ? sourceRef : undefined;
         requirement = checked(run.queryTimePreparation === undefined
           ? moon.clientProgramPrepareLocalQueryRequirement!(
             checkedPrepared, stage, input, installed.admission,
-            contracts.values, contracts.expression, contracts.ordered)
+            contracts.values, contracts.expression, contracts.ordered, duckdbSourceRef)
           : moon.clientProgramPrepareLocalQueryRequirementAtQueryTime!(
             checkedPrepared, stage, input, run.queryTimePreparation, run.request,
-            installed.admission, contracts.values, contracts.expression, contracts.ordered));
+            installed.admission, contracts.values, contracts.expression, contracts.ordered, duckdbSourceRef));
         selected = adapter.managedCaptureCapacity(requirement);
       }
       if (selected?.capacity === undefined || typeof selected.transferBytes !== 'bigint' ||
