@@ -13,6 +13,8 @@ import type {observeTwoSourceProvider} from './two-source-public-query.mjs';
 import {createRequire} from 'node:module';
 import {userInfo} from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
 import {inspect} from 'node:util';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
@@ -22,7 +24,7 @@ type FixtureArguments = {
     'contextManager' | 'root', string>;
   root: string; phase: string; transport?: 'local' | 'https'; count?: number; acquired?: boolean;
   checkpointTtlMs?: number; providerRevision?: string; inputTexts?: string[]; onNonSuccess?: string;
-  permitModel?: boolean; denyInfer?: boolean; immediate?: boolean; denyEgress?: boolean;
+  combined?: boolean; composed?: boolean; permitModel?: boolean; denyInfer?: boolean; immediate?: boolean; denyEgress?: boolean;
   changeSource?: boolean; sourceDelegate?: boolean; historicalSource?: boolean; usageOverflow?: boolean;
   expectedModelUnknown?: boolean; assertModelInputReleased?: boolean; expectedPriorCalls?: number;
   providerReplyLoss?: string; commitLoss?: 'before' | 'after';
@@ -126,6 +128,19 @@ const program = {version: 'actql/0.1', id: 'public-model-resume', stages: [{id: 
       on_non_success: options.onNonSuccess ?? 'outcomes'}, as: 'captured'},
   ], results: {captured: {from: 'captured', fields: ['id', 'outcome', 'value']}}}],
   results: {answer: {from: {stage: 'main', result: 'captured'}}}};
+if (options.composed) {
+  const main = program.stages[0];
+  const rows = fixtureInputs.map((text, index) => {
+    const second = `second-${text}`;
+    fixtureRisk.set(second, fixtureRisk.get(text)!);
+    return {id: String(index + 1), text: second};
+  });
+  program.stages.push({...main, id: 'second', steps: [
+    {values: {schema: {id: {type: 'string', nullable: false}, text: {type: 'string', nullable: true}}, rows}, as: 'input'},
+    ...main.steps.slice(1),
+  ]});
+  Object.assign(program.results, {other: {from: {stage: 'second', result: 'captured'}}});
+}
 const entry = (id: string, operation: string, outcome: string) => ({entry_id: id, outcome,
   principal: {all: true}, connection: {all: true}, resource: {all: true},
   operation: {any_of: [operation]}, exclusions: []});
@@ -217,6 +232,18 @@ const crash = (boundary: string, detail: unknown) => {
   output({boundary, detail});
   process.exit(77);
 };
+if (options.combined && phase === 'immediate-crash-saved') {
+  // Use the real pre-captured SQLite call. The ordinary Host configuration
+  // has no Checkpoint hooks, so kill after its first settlement COMMIT.
+  DatabaseSync.prototype.exec = function(sql) {
+    const settlement = sql === 'COMMIT' &&
+      this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() !== undefined &&
+      this.prepare("SELECT record_key FROM actql_records WHERE namespace = 'client_model_call_settlements'").get();
+    const outcome = originalSqliteExec.call(this, sql);
+    if (settlement) crash('infer_model_settlement_committed', {attemptCid: settlement.record_key});
+    return outcome;
+  };
+}
 const authorization = {accountConfiguration, checkpointTtlMs, leaseMs: 1000,
   ...(options.permitModel ? {decide: (view: {subject: unknown; requiredClaims: readonly unknown[]}) => ({decision: 'permit', subject: view.subject,
     authority: 'model-reviewer', claims: [...view.requiredClaims]})} : {}),
@@ -252,7 +279,8 @@ const authorization = {accountConfiguration, checkpointTtlMs, leaseMs: 1000,
   }};
 let diagnosticMoon: ModelRuntime | undefined;
 const checked = <T,>(value: {$tag: number; _0: T}) => { assert.equal(value?.$tag, 1); return value._0; };
-const installation: EmbeddedHostInstallation & {directory: string; observation?: EmbeddedHostInstallation['observation']} = {directory: path('host'), modelInstallation, authorization,
+const installation: EmbeddedHostInstallation & {directory: string; observation?: EmbeddedHostInstallation['observation']} = {directory: path('host'), modelInstallation,
+  authorization: options.combined ? {accountConfiguration, observe: authorization.observe} : authorization,
   hostCapacityPolicy: base.host_policy_profile.capacity,
   ...(sourceProfilePath === undefined ? {} : {sourceProfilePath}),
   llm: {transport: (moon: ModelRuntime) => {
@@ -272,12 +300,20 @@ const installation: EmbeddedHostInstallation & {directory: string; observation?:
       () => ({_0: true, _1: checked(moon.clientProgramModelPhysicalRequestPlan(
         request, 1000n, 33n, 0n, 500n, () => {
           const text = JSON.parse(moon.clientProgramModelRequestInput(request, 'text'));
-          assert.ok(fixtureInputs.includes(text), `The fixed input changed: ${text}`);
+          assert.ok(fixtureRisk.has(text), `The fixed input changed: ${text}`);
           assert.ok(!calls().some(value => value.text === text), `Duplicate physical send: ${text}`);
           log('provider-calls.jsonl', {text, providerRevision, phase});
           if (options.providerReplyLoss === 'crash') crash('provider_response_lost', {text});
           if (['approve-crash-unknown', 'immediate-crash-unknown'].includes(phase) &&
               text === 'bravo') crash('provider_response_lost', {text});
+          if (phase === 'resume-contended' && text === 'charlie') {
+            const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], {
+              input: JSON.stringify({...options, phase: 'contending-open'}), encoding: 'utf8', timeout: 10_000,
+            });
+            assert.equal(child.error, undefined);
+            assert.equal(child.status, 1, child.stderr);
+            save('contending-process.json', {status: child.status});
+          }
           return moon.clientProgramModelResponse(request, JSON.stringify({reason: null, risk: fixtureRisk.get(text)}),
             'packed-risk-model', options.inputTexts === undefined ? `public-request-${text}` :
               `public-request-${fixtureInputs.indexOf(text)}`, 1n, options.usageOverflow ? 1000n : 2n, new Date().toISOString());

@@ -115,7 +115,7 @@ type ModelQuantityLimits = NonNullable<NonNullable<InstalledEffectModelRun['mode
 type PublicationControl = ReturnType<typeof runtimeCore>['publicationControl'];
 type ModelRecovery = NonNullable<OrdinaryModelMaterialsState['recovery']>;
 type RecoveryDefinition = ModelRecovery['definition'] & Readonly<{identity: string}>;
-type RecoveryPlan = Readonly<{compiled: object; runDefinition: RecoveryDefinition}>;
+type RecoveryPlan = Readonly<{compiled: object; runDefinition: RecoveryDefinition; requestIdentity?: unknown}>;
 type RecoverySelection = Readonly<{
   graph: object; restoredRun?: ModelRecovery['restored']; components?: readonly RecoverySelection[];
   quantityCapacity?: Readonly<{limits: ModelQuantityLimits}>;
@@ -479,6 +479,7 @@ async function prepareOrdinaryManagedInstallation<Original extends Originals>(
         selections = plural ? selected?.components : [selected];
       if (restored === undefined || state!.prepared !== prepared || restored.prepared !== prepared ||
           state!.compilationFamily !== 'model-recovery' || state!.preparing || state!.adopting ||
+          plan.requestIdentity !== undefined && plan.requestIdentity !== recovery!.request ||
           selected?.restoredRun !== restored || restored.compiled !== compiled ||
           restored.runDefinition !== definition || recovery!.definition !== definition ||
           restored.graph !== graph || model?.prepared !== prepared || model.selection !== selected ||
@@ -502,9 +503,11 @@ async function prepareOrdinaryManagedInstallation<Original extends Originals>(
       recovery!.model = model;
       const moon = state!.context.runtime, graphs = plural ? graph : [graph];
       const publication = model.publicationCapacity;
+      const originalRequest = recovery!.request;
       const assertOriginalIdentity = (retiring = false) => {
         if (closed || receipts.get(producer!.receipt) !== producer || !producers.has(producer!) ||
             producer!.finished && !retiring || producer!.preparation !== state || state!.recovery !== recovery ||
+            recovery!.request !== originalRequest ||
             recovery!.restored !== restored || recovery!.model !== model || state!.prepared !== prepared ||
             model.selection !== selected || model.graph !== graph || model.compiled !== compiled ||
             model.runDefinition !== definition || model.control !== control || model.budget !== budget ||
@@ -514,9 +517,14 @@ async function prepareOrdinaryManagedInstallation<Original extends Originals>(
       };
       const assertOriginal = () => {
         current();
+        if (state!.preparationFailed) throw state!.preparationFailure;
         assertOriginalIdentity();
         recovery!.assertCurrent();
         assertOriginalIdentity();
+      };
+      const assertLiveOriginal = () => {
+        assertOriginal();
+        if (model.closed || model.scopeFinished) fail('ForeignInstalledModelRecoveryScope');
       };
       const assertRetainedOriginal = () => {
         // Cancellation revokes new work, not the same retained Read/Scope's
@@ -555,7 +563,7 @@ async function prepareOrdinaryManagedInstallation<Original extends Originals>(
         Object.freeze(scopes);
         model.scope = scopes[0];
         for (let index = 0; index < members.length; index++) members[index].scope = scopes[index];
-        assertOriginal();
+        assertLiveOriginal();
         const componentViews = Object.freeze(members.map((member, index) => {
           const scope = scopes[index], selection = selections[index], memberGraph = graphs[index],
             memberBudget = member.budget, physical = member.originalReadInstallation;
@@ -566,7 +574,7 @@ async function prepareOrdinaryManagedInstallation<Original extends Originals>(
               fail('ForeignInstalledModelRecoveryScope');
             }
           };
-          const currentMember = () => {assertOriginal(); assertMemberIdentity();};
+          const currentMember = () => {assertLiveOriginal(); assertMemberIdentity();};
           const publicationCapacity = () => {currentMember(); return Reflect.apply(publication, model, []);};
           // Startup retains the same physical adapter grant as a fresh
           // installed read. The native allowance stays in the Model Scope for
@@ -618,7 +626,7 @@ async function prepareOrdinaryManagedInstallation<Original extends Originals>(
         }));
         const openHost = (captures: readonly RecoveryCapture[], registry: unknown, values: string,
             fragment: string | undefined, ordered: string | undefined, providers: readonly unknown[]) => {
-          assertOriginal();
+          assertLiveOriginal();
           if (!model.taken || model.hostAttempted || !Array.isArray(captures) || !Array.isArray(providers) ||
               captures.length !== moon.clientProgramAcquisitionCount(prepared)) fail('ForeignInstalledModelRecoveryScope');
           model.hostAttempted = true;
@@ -629,8 +637,7 @@ async function prepareOrdinaryManagedInstallation<Original extends Originals>(
         const hostFields = {
           prepareSource<Value extends object>(occurrence: SourceOccurrence, construct: (input: unknown) => Value): Value {
             const currentSource = () => {
-              assertOriginal();
-              if (state!.preparationFailed) throw state!.preparationFailure;
+              assertLiveOriginal();
               if (members.some(member => !member.taken || member.closed || member.scopeFinished)) {
                 fail('ForeignInstalledModelRecoveryScope');
               }
@@ -658,6 +665,7 @@ async function prepareOrdinaryManagedInstallation<Original extends Originals>(
           },
           sourceLedger() {return view.modelRecoveryLedger(prepared, request);},
           setupUsageIsolated(dag: unknown) {
+            // The same request owns setup usage after the Model read scope returns.
             assertOriginal();
             return control.checkedClientRequestModelRecoveryUsageIsolated(state!.parent, producer!.receipt,
               recovery!.request, definition, dag) === true;
@@ -680,9 +688,9 @@ async function prepareOrdinaryManagedInstallation<Original extends Originals>(
         }
         const originalsInstallation = originals.installation;
         recovery!.modelView = plural ? Object.freeze({selection: selected, control, compiled, runDefinition: definition,
-          components: componentViews, scopes, assertRuntimeCurrent: assertOriginal, ...hostFields,
+          components: componentViews, scopes, assertRuntimeCurrent: assertLiveOriginal, ...hostFields,
           get sourceCoordinates() {return view.modelSourceCoordinates(prepared, request);},
-          retain() {assertOriginal(); for (const original of componentViews) original.retain(); model.taken = true;},
+          retain() {assertLiveOriginal(); for (const original of componentViews) original.retain(); model.taken = true;},
           async retire() {
             if (model.closed && model.scopeFinished) return true;
             assertRetainedOriginal();

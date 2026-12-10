@@ -23,7 +23,7 @@ extern "js" fn wire_has(value : WireValue, field : String) -> Bool = "(value, fi
 extern "js" fn wire_object_keys(value : WireValue) -> FixedArray[String] = "value => value !== null && typeof value === 'object' && !Array.isArray(value) ? Object.keys(value) : []"
 
 ///|
-#derive(Eq, Hash)
+#derive(Eq)
 struct OwnerIdentity {
   kind : String
   scope : String
@@ -115,11 +115,11 @@ pub fn valid_owner_wire_request(
   guard cursors.length() <= 5 && cursors.iter().all(cursor_shape) else {
     return false
   }
-  let keys : Set[OwnerIdentity] = Set([])
+  let keys : Array[OwnerIdentity] = []
   for cursor in cursors {
     let owner = owner_identity(wire_field(cursor, "owner"))
     guard !keys.contains(owner) else { return false }
-    keys.insert(owner)
+    keys.push(owner)
   }
   owner_limits(
     wire_number(wire_field(body, "maxEntries")),
@@ -150,7 +150,7 @@ pub fn valid_owner_wire_reply(
   let unmatched = wire_field(value, "unmatchedCursors")
   if !wire_undefined(unmatched) {
     let cursors = wire_field(limits, "cursors")
-    let indices : Set[Double] = Set([])
+    let indices : Array[Double] = []
     for cursor in wire_array(unmatched) {
       let index = wire_number(wire_field(cursor, "index"))
       guard !indices.contains(index) &&
@@ -160,16 +160,16 @@ pub fn valid_owner_wire_reply(
         ) else {
         return false
       }
-      indices.insert(index)
+      indices.push(index)
     }
   }
-  let vectors : Map[OwnerIdentity, WireValue] = Map([])
+  let vectors : Array[(OwnerIdentity, WireValue)] = []
   for vector in wire_array(wire_field(value, "revisionVector")) {
     let key = owner_identity(wire_field(vector, "owner"))
-    guard !vectors.contains(key) else { return false }
-    vectors.set(key, vector)
+    guard !vectors.iter().any(entry => entry.0 == key) else { return false }
+    vectors.push((key, vector))
   }
-  let seen : Set[OwnerIdentity] = Set([])
+  let seen : Array[OwnerIdentity] = []
   for view in wire_array(wire_field(value, "owners")) {
     if wire_string(wire_field(view, "kind")) == "unavailable" {
       continue
@@ -177,11 +177,11 @@ pub fn valid_owner_wire_reply(
     let key = owner_identity(wire_field(view, "ownerRef"))
     guard wire_string(wire_field(view, "owner")) == key.kind &&
       !seen.contains(key) &&
-      vectors.get(key) is Some(vector) &&
+      vectors.iter().find_first(entry => entry.0 == key) is Some((_, vector)) &&
       wire_has(view, "snapshot") == wire_has(vector, "snapshotCid") else {
       return false
     }
-    seen.insert(key)
+    seen.push(key)
     guard valid_owner_view_history(
       wire_field(view, "history"),
       vector,
@@ -258,12 +258,14 @@ pub fn owner_snapshot_checks(
   value : WireValue,
   reference : WireValue,
 ) -> FixedArray[WireValue] {
-  let snapshots : Map[OwnerIdentity, WireValue] = Map([])
+  let snapshots : Array[(OwnerIdentity, WireValue)] = []
   for view in wire_array(wire_field(value, "owners")) {
     if wire_string(wire_field(view, "kind")) == "observed" {
-      snapshots.set(
-        owner_identity(wire_field(view, "ownerRef")),
-        wire_field(view, "snapshot"),
+      snapshots.push(
+        (
+          owner_identity(wire_field(view, "ownerRef")),
+          wire_field(view, "snapshot"),
+        ),
       )
     }
   }
@@ -272,7 +274,9 @@ pub fn owner_snapshot_checks(
     let expected = wire_field(vector, "snapshotCid")
     if !wire_undefined(expected) {
       let owner = wire_field(vector, "owner")
-      guard snapshots.get(owner_identity(owner)) is Some(snapshot) else {
+      let key = owner_identity(owner)
+      guard snapshots.rev_iter().find_first(entry => entry.0 == key)
+        is Some((_, snapshot)) else {
         // The caller admits a complete correlation before requesting checks.
         abort("Owner snapshot missing from the admitted projection")
       }

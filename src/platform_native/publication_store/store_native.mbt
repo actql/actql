@@ -1252,45 +1252,9 @@ pub fn open_store(
   max_objects : Int64,
   max_record_bytes : Int64,
 ) -> Result[Store, NativePublicationStoreIssue] {
-  open_store_owned(
-    library, root_path, authority_cid, capacity_bytes, max_objects, max_record_bytes,
-    false,
-  )
-}
-
-///|
-/// Restore an existing physical Store without format or database initialization.
-/// This is not evidence of original Run binding or current authority: the Host
-/// must still verify those with the retained journal and Store custody location.
-/// Missing, empty or divergent originals refuse; no fresh custody is substituted.
-pub fn open_existing_store(
-  library : @sqlite.Library,
-  root_path : String,
-  authority_cid : String,
-  capacity_bytes : Int64,
-  max_objects : Int64,
-  max_record_bytes : Int64,
-) -> Result[Store, NativePublicationStoreIssue] {
-  open_store_owned(
-    library, root_path, authority_cid, capacity_bytes, max_objects, max_record_bytes,
-    true,
-  )
-}
-
-///|
-fn open_store_owned(
-  library : @sqlite.Library,
-  root_path : String,
-  authority_cid : String,
-  capacity_bytes : Int64,
-  max_objects : Int64,
-  max_record_bytes : Int64,
-  existing_only : Bool,
-) -> Result[Store, NativePublicationStoreIssue] {
   match
-    open_store_owned_with_custody(
+    open_store_with_custody(
       library, root_path, authority_cid, capacity_bytes, max_objects, max_record_bytes,
-      existing_only,
     ) {
     Ok(value) => Ok(value)
     Err(RefusedBeforeAcquisition(issue)) => Err(issue)

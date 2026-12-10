@@ -61,7 +61,7 @@ pub fn valid_wait_wire_fields(WireValue, WireValue) -> Bool
 // Errors
 
 // Types and methods
-#derive(Eq, Hash)
+#derive(Eq)
 type OwnerIdentity
 
 type WireValue

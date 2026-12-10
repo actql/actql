@@ -8,22 +8,6 @@ function $panic(message) {
 function _M0TPB13StringBuilder(param0) {
   this.val = param0;
 }
-var _M0FPB12random__seed = () => {
-  const cryptoObj = globalThis.crypto;
-  if (cryptoObj != null && typeof cryptoObj.getRandomValues === "function") {
-    try {
-      const array = new Uint32Array(1);
-      cryptoObj.getRandomValues(array);
-      return array[0] | 0; // Convert to signed 32
-    } catch (_) {
-      // The host refuses Web Crypto here, e.g. Workers at module load
-    }
-  }
-  return Math.floor(Math.random() * 0x100000000) | 0; // Fallback to Math.random
-};
-function _M0TPB6Hasher(param0) {
-  this.acc = param0;
-}
 function _M0TPC16string10StringView(param0, param1, param2) {
   this.str = param0;
   this.start = param1;
@@ -60,64 +44,15 @@ function _M0TPB9ArrayViewGsE(param0, param1, param2) {
   this.start = param1;
   this.end = param2;
 }
+function _M0TPB9ArrayViewGURP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueEE(param0, param1, param2) {
+  this.buf = param0;
+  this.start = param1;
+  this.end = param2;
+}
 function $make_array_len_and_init(a, b) {
   const arr = new Array(a);
   arr.fill(b);
   return arr;
-}
-function _M0TPB3MapGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(param0, param1, param2, param3, param4, param5, param6) {
-  this.entries = param0;
-  this.size = param1;
-  this.capacity = param2;
-  this.capacity_mask = param3;
-  this.grow_at = param4;
-  this.head = param5;
-  this.tail = param6;
-}
-function _M0TPB5EntryGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(param0, param1, param2, param3, param4, param5) {
-  this.prev = param0;
-  this.next = param1;
-  this.psl = param2;
-  this.hash = param3;
-  this.key = param4;
-  this.value = param5;
-}
-var $reinterpret_view = new DataView(new ArrayBuffer(8));
-function $f64_reinterpret_i64(a) {
-  $reinterpret_view.setFloat64(0, a, false);
-  return BigInt.asUintN(64, $reinterpret_view.getBigUint64(0, false));
-}
-function _M0TPC13set3SetGdE(param0, param1, param2, param3, param4, param5, param6) {
-  this.entries = param0;
-  this.size = param1;
-  this.capacity = param2;
-  this.capacity_mask = param3;
-  this.grow_at = param4;
-  this.head = param5;
-  this.tail = param6;
-}
-function _M0TPC13set3SetGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(param0, param1, param2, param3, param4, param5, param6) {
-  this.entries = param0;
-  this.size = param1;
-  this.capacity = param2;
-  this.capacity_mask = param3;
-  this.grow_at = param4;
-  this.head = param5;
-  this.tail = param6;
-}
-function _M0TPC13set5EntryGdE(param0, param1, param2, param3, param4) {
-  this.prev = param0;
-  this.next = param1;
-  this.psl = param2;
-  this.hash = param3;
-  this.key = param4;
-}
-function _M0TPC13set5EntryGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(param0, param1, param2, param3, param4) {
-  this.prev = param0;
-  this.next = param1;
-  this.psl = param2;
-  this.hash = param3;
-  this.key = param4;
 }
 var _M0FP45actql5actql20client__wire__policy6export20nullable__wire__text = (input, check) => input === null || (typeof input === 'string' && check(input));
 var _M0FP45actql5actql20client__wire__policy6export22nullable__wire__number = (input, check) => input === null || (typeof input === 'number' && check(input));
@@ -140,10 +75,9 @@ var _M0FP45actql5actql20client__wire__policy6export24owner__request__defaults = 
 var _M0FP45actql5actql20client__wire__policy6export19wire__number__value = value => value;
 var _M0FP45actql5actql20client__wire__policy6export20owner__source__array = values => values;
 var _M0FP45actql5actql20client__wire__policy6export15wire__undefined = value => value === undefined;
-function _M0TPB9ArrayViewGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(param0, param1, param2) {
+function _M0TPB5ArrayGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(param0, param1) {
   this.buf = param0;
-  this.start = param1;
-  this.end = param2;
+  this.len = param1;
 }
 var _M0FP45actql5actql20client__wire__policy6export20wire__run__reference = (value, read) => read(value.namespaceId, value.authorityScopeCid, value.runDefinitionCid);
 function _M0TP35actql5actql20client__wire__policy17RunReferenceFacts(param0, param1, param2) {
@@ -159,15 +93,13 @@ function _M0DTPC16option6OptionGdE4Some(param0) {
   this._0 = param0;
 }
 _M0DTPC16option6OptionGdE4Some.prototype.$tag = 1;
-function _M0TPB9ArrayViewGdE(param0, param1, param2) {
+function _M0TPB5ArrayGdE(param0, param1) {
   this.buf = param0;
-  this.start = param1;
-  this.end = param2;
+  this.len = param1;
 }
-function _M0TPB9ArrayViewGURP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueEE(param0, param1, param2) {
+function _M0TPB5ArrayGURP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueEE(param0, param1) {
   this.buf = param0;
-  this.start = param1;
-  this.end = param2;
+  this.len = param1;
 }
 var _M0FP45actql5actql20client__wire__policy6export21make__snapshot__check = (ref, owner, snapshot, expected) => ({expected, claim: {version: 'actql-owner-snapshot/0.1', ref, owner, snapshot}});
 function _M0TPB5ArrayGRP45actql5actql20client__wire__policy6export9WireValueE(param0, param1) {
@@ -208,24 +140,12 @@ var _M0FP45actql5actql20client__wire__policy6export10wire__text = (value, read, 
 var _M0FP45actql5actql20client__wire__policy6export20rejected__attachment = kind => ({kind});
 var _M0FP45actql5actql20client__wire__policy6export20accepted__attachment = admission => ({kind: 'admitted', admission});
 var _M0FP092moonbitlang_2fcore_2fbuiltin_2fStringBuilder_24as_24_40moonbitlang_2fcore_2fbuiltin_2eLogger = { method_0: _M0IPB13StringBuilderPB6Logger13write__string, method_1: _M0IP016_24default__implPB6Logger16write__substringGRPB13StringBuilderE, method_2: _M0IPB13StringBuilderPB6Logger11write__view, method_3: _M0IPB13StringBuilderPB6Logger11write__char, method_4: _M0IP016_24default__implPB6Logger28write__string__interpolationGRPB13StringBuilderE, method_5: _M0IP016_24default__implPB6Logger5writeGRPB13StringBuilderE };
-var _M0MPB4Iter4nextN6constrS149GRP45actql5actql20client__wire__policy6export9WireValueE = 0;
-var _M0MPB4Iter4nextN6constrS150GRP45actql5actql20client__wire__policy6export9WireValueE = 0;
-var _M0MPB4Iter4nextN6constrS157GsE = 0;
-var _M0MPB4Iter4nextN6constrS158GsE = 0;
-var _M0MPB4Iter4IterN6constrS167GRP45actql5actql20client__wire__policy6export9WireValueE = 0;
-var _M0MPB4Iter4IterN6constrS173GsE = 0;
-var _M0FPB4seed = _M0FPB12random__seed();
-function _M0FPB13consume4__acc(acc, input) {
-  const _p = (acc >>> 0) + ((Math.imul(input, -1028477379) | 0) >>> 0) | 0;
-  return Math.imul(_p << 17 | (_p >>> 15 | 0), 668265263) | 0;
-}
-function _M0MPB6Hasher8consume4(self, input) {
-  self.acc = _M0FPB13consume4__acc(self.acc, input);
-}
-function _M0MPB6Hasher13combine__uint(self, value) {
-  self.acc = (self.acc >>> 0) + (4 >>> 0) | 0;
-  _M0MPB6Hasher8consume4(self, value);
-}
+var _M0MPB4Iter4nextN6constrS212GRP45actql5actql20client__wire__policy6export9WireValueE = 0;
+var _M0MPB4Iter4nextN6constrS213GRP45actql5actql20client__wire__policy6export9WireValueE = 0;
+var _M0MPB4Iter4nextN6constrS220GsE = 0;
+var _M0MPB4Iter4nextN6constrS221GsE = 0;
+var _M0MPB4Iter4IterN6constrS238GRP45actql5actql20client__wire__policy6export9WireValueE = 0;
+var _M0MPB4Iter4IterN6constrS244GsE = 0;
 function _M0MPC15array10FixedArray12unsafe__blitGRPB17UnsafeMaybeUninitGRP45actql5actql20client__wire__policy6export9WireValueEE(dst, dst_offset, src, src_offset, len) {
   if (dst === src && dst_offset < src_offset) {
     let _tmp = 0;
@@ -352,6 +272,48 @@ function _M0MPC15array10FixedArray12unsafe__blitGRPB17UnsafeMaybeUninitGsEE(dst,
     }
   }
 }
+function _M0MPC15array10FixedArray12unsafe__blitGRPB17UnsafeMaybeUninitGdEE(dst, dst_offset, src, src_offset, len) {
+  if (dst === src && dst_offset < src_offset) {
+    let _tmp = 0;
+    while (true) {
+      const i = _tmp;
+      if (i < len) {
+        const _tmp$2 = dst_offset + i | 0;
+        const _tmp$3 = src_offset + i | 0;
+        if (_tmp$2 >>> 0 < dst.length) {
+          dst[_tmp$2] = _tmp$3 >>> 0 < src.length ? src[_tmp$3] : $oob();
+        } else {
+          $oob();
+        }
+        _tmp = i + 1 | 0;
+        continue;
+      } else {
+        return;
+      }
+    }
+  } else {
+    let _tmp = len - 1 | 0;
+    let _tmp$2 = len > 0;
+    while (true) {
+      const i = _tmp;
+      const _more = _tmp$2;
+      if (_more) {
+        const _tmp$3 = dst_offset + i | 0;
+        const _tmp$4 = src_offset + i | 0;
+        if (_tmp$3 >>> 0 < dst.length) {
+          dst[_tmp$3] = _tmp$4 >>> 0 < src.length ? src[_tmp$4] : $oob();
+        } else {
+          $oob();
+        }
+        _tmp = i - 1 | 0;
+        _tmp$2 = i > 0;
+        continue;
+      } else {
+        return;
+      }
+    }
+  }
+}
 function _M0MPB18UninitializedArray12unsafe__blitGRP45actql5actql20client__wire__policy6export9WireValueE(dst, dst_offset, src, src_offset, len) {
   _M0MPC15array10FixedArray12unsafe__blitGRPB17UnsafeMaybeUninitGRP45actql5actql20client__wire__policy6export9WireValueEE(dst, dst_offset, src, src_offset, len);
 }
@@ -360,6 +322,9 @@ function _M0MPB18UninitializedArray12unsafe__blitGiE(dst, dst_offset, src, src_o
 }
 function _M0MPB18UninitializedArray12unsafe__blitGsE(dst, dst_offset, src, src_offset, len) {
   _M0MPC15array10FixedArray12unsafe__blitGRPB17UnsafeMaybeUninitGsEE(dst, dst_offset, src, src_offset, len);
+}
+function _M0MPB18UninitializedArray12unsafe__blitGdE(dst, dst_offset, src, src_offset, len) {
+  _M0MPC15array10FixedArray12unsafe__blitGRPB17UnsafeMaybeUninitGdEE(dst, dst_offset, src, src_offset, len);
 }
 function _M0MPB18UninitializedArray23unsafe__make__and__blitGRP45actql5actql20client__wire__policy6export9WireValueE(src, allocate_len, src_offset, dst_offset, blit_len) {
   const dst = new Array(allocate_len);
@@ -374,6 +339,11 @@ function _M0MPB18UninitializedArray23unsafe__make__and__blitGiE(src, allocate_le
 function _M0MPB18UninitializedArray23unsafe__make__and__blitGsE(src, allocate_len, src_offset, dst_offset, blit_len) {
   const dst = new Array(allocate_len);
   _M0MPB18UninitializedArray12unsafe__blitGsE(dst, dst_offset, src, src_offset, blit_len);
+  return dst;
+}
+function _M0MPB18UninitializedArray23unsafe__make__and__blitGdE(src, allocate_len, src_offset, dst_offset, blit_len) {
+  const dst = new Array(allocate_len);
+  _M0MPB18UninitializedArray12unsafe__blitGdE(dst, dst_offset, src, src_offset, blit_len);
   return dst;
 }
 function _M0MPB13StringBuilder13write__objectGiE(self, obj) {
@@ -505,6 +475,48 @@ function _M0MPB18UninitializedArray23make__and__blit_2einnerGsE(src, allocate_le
     return $panic(_string_builder.val);
   }
 }
+function _M0MPB18UninitializedArray23make__and__blit_2einnerGdE(src, allocate_len, len, src_offset, dst_offset) {
+  let _tmp;
+  if (allocate_len >= 0) {
+    let _tmp$2;
+    if (len >= 0) {
+      let _tmp$3;
+      const _p = src.length;
+      if (src_offset >= 0 && src_offset <= (_p - len | 0)) {
+        _tmp$3 = dst_offset >= 0 && dst_offset <= (allocate_len - len | 0);
+      } else {
+        _tmp$3 = false;
+      }
+      _tmp$2 = _tmp$3;
+    } else {
+      _tmp$2 = false;
+    }
+    _tmp = _tmp$2;
+  } else {
+    _tmp = false;
+  }
+  if (_tmp) {
+    return _M0MPB18UninitializedArray23unsafe__make__and__blitGdE(src, allocate_len, src_offset, dst_offset, len);
+  } else {
+    const _string_builder = _M0MPB13StringBuilder21StringBuilder_2einner(8);
+    const _p = "bounds check failed: allocate_len = ";
+    _string_builder.val = `${_string_builder.val}${_p}`;
+    _M0MPB13StringBuilder13write__objectGiE(_string_builder, allocate_len);
+    const _p$2 = ", src_offset = ";
+    _string_builder.val = `${_string_builder.val}${_p$2}`;
+    _M0MPB13StringBuilder13write__objectGiE(_string_builder, src_offset);
+    const _p$3 = ", dst_offset = ";
+    _string_builder.val = `${_string_builder.val}${_p$3}`;
+    _M0MPB13StringBuilder13write__objectGiE(_string_builder, dst_offset);
+    const _p$4 = ", len = ";
+    _string_builder.val = `${_string_builder.val}${_p$4}`;
+    _M0MPB13StringBuilder13write__objectGiE(_string_builder, len);
+    const _p$5 = ", src.length = ";
+    _string_builder.val = `${_string_builder.val}${_p$5}`;
+    _M0MPB13StringBuilder13write__objectGiE(_string_builder, src.length);
+    return $panic(_string_builder.val);
+  }
+}
 function _M0MPB13StringBuilder21StringBuilder_2einner(capacity) {
   return capacity >= 0 ? new _M0TPB13StringBuilder("") : $panic("capacity must be non-negative");
 }
@@ -514,52 +526,8 @@ function _M0IPB13StringBuilderPB6Logger11write__char(self, ch) {
 function _M0IPB13StringBuilderPB6Logger13write__string(self, str) {
   self.val = `${self.val}${str}`;
 }
-function _M0MPB6Hasher7combineGdE(self, value) {
-  _M0IPC16double6DoublePB4Hash13hash__combine(value, self);
-}
-function _M0MPB6Hasher7combineGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(self, value) {
-  _M0IP45actql5actql20client__wire__policy6export13OwnerIdentityPB4Hash13hash__combine(value, self);
-}
 function _M0IP016_24default__implPB2Eq10not__equalGRP35actql5actql20client__wire__policy17RunReferenceFactsE(x, y) {
   return !(x.namespace_id === y.namespace_id && x.authority_scope_cid === y.authority_scope_cid && x.run_definition_cid === y.run_definition_cid);
-}
-function _M0MPB6Hasher14Hasher_2einner(seed) {
-  return new _M0TPB6Hasher((seed >>> 0) + (374761393 >>> 0) | 0);
-}
-function _M0MPB6Hasher6Hasher(seed$46$opt) {
-  let seed;
-  if (seed$46$opt === undefined) {
-    seed = _M0FPB4seed;
-  } else {
-    const _Some = seed$46$opt;
-    seed = _Some;
-  }
-  return _M0MPB6Hasher14Hasher_2einner(seed);
-}
-function _M0FPB14avalanche__acc(acc) {
-  let acc$2 = acc;
-  acc$2 = acc$2 ^ (acc$2 >>> 15 | 0);
-  acc$2 = Math.imul(acc$2, -2048144777) | 0;
-  acc$2 = acc$2 ^ (acc$2 >>> 13 | 0);
-  acc$2 = Math.imul(acc$2, -1028477379) | 0;
-  acc$2 = acc$2 ^ (acc$2 >>> 16 | 0);
-  return acc$2;
-}
-function _M0FPB13finalize__acc(acc) {
-  return _M0FPB14avalanche__acc(acc);
-}
-function _M0MPB6Hasher8finalize(self) {
-  return _M0FPB13finalize__acc(self.acc);
-}
-function _M0IP016_24default__implPB4Hash4hashGdE(self) {
-  const h = _M0MPB6Hasher6Hasher(undefined);
-  _M0MPB6Hasher7combineGdE(h, self);
-  return _M0MPB6Hasher8finalize(h);
-}
-function _M0IP016_24default__implPB4Hash4hashGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(self) {
-  const h = _M0MPB6Hasher6Hasher(undefined);
-  _M0MPB6Hasher7combineGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(h, self);
-  return _M0MPB6Hasher8finalize(h);
 }
 function _M0IP016_24default__implPB6Logger28write__string__interpolationGRPB13StringBuilderE(self, show) {
   show.method_table.method_0(show.self, { self: self, method_table: _M0FP092moonbitlang_2fcore_2fbuiltin_2fStringBuilder_24as_24_40moonbitlang_2fcore_2fbuiltin_2eLogger });
@@ -636,10 +604,10 @@ function _M0MPB4Iter4nextGRP45actql5actql20client__wire__policy6export9WireValue
     } else {
       const _Some = _bind;
       const _n = _Some;
-      self.size_hint = _n > 0 ? _n - 1 | 0 : _M0MPB4Iter4nextN6constrS149GRP45actql5actql20client__wire__policy6export9WireValueE;
+      self.size_hint = _n > 0 ? _n - 1 | 0 : _M0MPB4Iter4nextN6constrS212GRP45actql5actql20client__wire__policy6export9WireValueE;
     }
   } else {
-    self.size_hint = _M0MPB4Iter4nextN6constrS150GRP45actql5actql20client__wire__policy6export9WireValueE;
+    self.size_hint = _M0MPB4Iter4nextN6constrS213GRP45actql5actql20client__wire__policy6export9WireValueE;
   }
   return result;
 }
@@ -648,13 +616,13 @@ function _M0MPB4Iter4nextGsE(self) {
   const result = _func();
   const _bind = self.size_hint;
   if (result === undefined) {
-    self.size_hint = _M0MPB4Iter4nextN6constrS158GsE;
+    self.size_hint = _M0MPB4Iter4nextN6constrS221GsE;
   } else {
     if (_bind === undefined) {
     } else {
       const _Some = _bind;
       const _n = _Some;
-      self.size_hint = _n > 0 ? _n - 1 | 0 : _M0MPB4Iter4nextN6constrS157GsE;
+      self.size_hint = _n > 0 ? _n - 1 | 0 : _M0MPB4Iter4nextN6constrS220GsE;
     }
   }
   return result;
@@ -669,7 +637,7 @@ function _M0MPB4Iter4IterGRP45actql5actql20client__wire__policy6export9WireValue
   } else {
     const _Some = size_hint;
     const _n = _Some;
-    size_hint$2 = _n > 0 ? _n : _M0MPB4Iter4IterN6constrS167GRP45actql5actql20client__wire__policy6export9WireValueE;
+    size_hint$2 = _n > 0 ? _n : _M0MPB4Iter4IterN6constrS238GRP45actql5actql20client__wire__policy6export9WireValueE;
   }
   return new _M0TPB4IterGRP45actql5actql20client__wire__policy6export9WireValueE(f, size_hint$2);
 }
@@ -680,7 +648,7 @@ function _M0MPB4Iter4IterGsE(f, size_hint) {
   } else {
     const _Some = size_hint;
     const _n = _Some;
-    size_hint$2 = _n > 0 ? _n : _M0MPB4Iter4IterN6constrS173GsE;
+    size_hint$2 = _n > 0 ? _n : _M0MPB4Iter4IterN6constrS244GsE;
   }
   return new _M0TPB4IterGsE(f, size_hint$2);
 }
@@ -719,6 +687,9 @@ function _M0MPC15array5Array8capacityGiE(self) {
 function _M0MPC15array5Array8capacityGsE(self) {
   return self.buf.length;
 }
+function _M0MPC15array5Array8capacityGdE(self) {
+  return self.buf.length;
+}
 function _M0MPC15array5Array14resize__bufferGRP45actql5actql20client__wire__policy6export9WireValueE(self, new_capacity) {
   const old_buf = self.buf;
   self.buf = [];
@@ -743,6 +714,14 @@ function _M0MPC15array5Array14resize__bufferGsE(self, new_capacity) {
   const new_buf = _M0MPB18UninitializedArray23make__and__blit_2einnerGsE(old_buf, new_capacity, copy_len, 0, 0);
   self.buf = new_buf;
 }
+function _M0MPC15array5Array14resize__bufferGdE(self, new_capacity) {
+  const old_buf = self.buf;
+  self.buf = [];
+  const len = self.len;
+  const copy_len = len < new_capacity ? len : new_capacity;
+  const new_buf = _M0MPB18UninitializedArray23make__and__blit_2einnerGdE(old_buf, new_capacity, copy_len, 0, 0);
+  self.buf = new_buf;
+}
 function _M0MPC15array5Array7reallocGRP45actql5actql20client__wire__policy6export9WireValueE(self, required) {
   const old_cap = _M0MPC15array5Array8capacityGRP45actql5actql20client__wire__policy6export9WireValueE(self);
   const new_cap = _M0FPB23array__growth__capacity(old_cap, self.len, required);
@@ -757,6 +736,11 @@ function _M0MPC15array5Array7reallocGsE(self, required) {
   const old_cap = _M0MPC15array5Array8capacityGsE(self);
   const new_cap = _M0FPB23array__growth__capacity(old_cap, self.len, required);
   _M0MPC15array5Array14resize__bufferGsE(self, new_cap);
+}
+function _M0MPC15array5Array7reallocGdE(self, required) {
+  const old_cap = _M0MPC15array5Array8capacityGdE(self);
+  const new_cap = _M0FPB23array__growth__capacity(old_cap, self.len, required);
+  _M0MPC15array5Array14resize__bufferGdE(self, new_cap);
 }
 function _M0MPC15array5Array4pushGRP45actql5actql20client__wire__policy6export9WireValueE(self, value) {
   if (self.len === self.buf.length) {
@@ -777,6 +761,14 @@ function _M0MPC15array5Array4pushGiE(self, value) {
 function _M0MPC15array5Array4pushGsE(self, value) {
   if (self.len === self.buf.length) {
     _M0MPC15array5Array7reallocGsE(self, self.len + 1 | 0);
+  }
+  const length = self.len;
+  self.buf[length] = value;
+  self.len = length + 1 | 0;
+}
+function _M0MPC15array5Array4pushGdE(self, value) {
+  if (self.len === self.buf.length) {
+    _M0MPC15array5Array7reallocGdE(self, self.len + 1 | 0);
   }
   const length = self.len;
   self.buf[length] = value;
@@ -816,6 +808,9 @@ function _M0MPC15array10FixedArray4iterGRP45actql5actql20client__wire__policy6ex
 }
 function _M0MPC15array10FixedArray4iterGsE(self) {
   return _M0MPC15array9ArrayView4iterGsE(new _M0TPB9ArrayViewGsE(self, 0, self.length));
+}
+function _M0MPC15array5Array4iterGURP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueEE(self) {
+  return _M0MPC15array9ArrayView4iterGsE(new _M0TPB9ArrayViewGURP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueEE(self.buf, 0, self.len));
 }
 function _M0MPC15array10FixedArray11from__arrayGRP45actql5actql20client__wire__policy6export9WireValueE(array) {
   const _p = array.end - array.start | 0;
@@ -889,6 +884,18 @@ function _M0MPC15array10FixedArray11from__arrayGsE(array) {
     return _p$2;
   }
 }
+function _M0MPC15array9ArrayView9rev__iterGURP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueEE(self) {
+  const len = self.end - self.start | 0;
+  const i = new _M0TPB8MutLocalGiE(len);
+  return _M0MPB4Iter4IterGsE(() => {
+    if (i.val > 0) {
+      i.val = i.val - 1 | 0;
+      return self.buf[self.start + i.val | 0];
+    } else {
+      return undefined;
+    }
+  }, len);
+}
 function _M0MPC15array10FixedArray3mapGRP45actql5actql20client__wire__policy6export9WireValueRP45actql5actql20client__wire__policy6export9WireValueE(self, f) {
   if (self.length === 0) {
     return [];
@@ -908,826 +915,62 @@ function _M0MPC15array10FixedArray3mapGRP45actql5actql20client__wire__policy6exp
   }
   return res;
 }
-function _M0FPB21calc__grow__threshold(capacity) {
-  return (Math.imul(capacity / 16 | 0, 13) | 0) + ((Math.imul(capacity % 16 | 0, 13) | 0) / 16 | 0) | 0;
-}
-function _M0MPC13int3Int20next__power__of__two(self) {
-  if (self >= 0) {
-    if (self <= 1) {
-      return 1;
-    }
-    if (self > 1073741824) {
-      return 1073741824;
-    }
-    return (2147483647 >> (Math.clz32(self - 1 | 0) - 1 | 0)) + 1 | 0;
-  } else {
-    return $panic();
-  }
-}
-function _M0FPB8new__mapGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(capacity) {
-  const capacity$2 = _M0MPC13int3Int20next__power__of__two(capacity);
-  const _bind = capacity$2 - 1 | 0;
-  const _bind$2 = _M0FPB21calc__grow__threshold(capacity$2);
-  const _bind$3 = $make_array_len_and_init(capacity$2, undefined);
-  const _bind$4 = undefined;
-  return new _M0TPB3MapGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(_bind$3, 0, capacity$2, _bind, _bind$2, _bind$4, -1);
-}
-function _M0FPB21capacity__for__length(length) {
-  if (length <= _M0FPB21calc__grow__threshold(1073741824)) {
-    let capacity = _M0MPC13int3Int20next__power__of__two(length);
-    if (length > _M0FPB21calc__grow__threshold(capacity)) {
-      capacity = Math.imul(capacity, 2) | 0;
-    }
-    return capacity;
-  } else {
-    return $panic("Map capacity overflow");
-  }
-}
-function _M0MPB3Map20add__entry__to__tailGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(self, idx, entry) {
-  const _bind = self.tail;
-  if (_bind === -1) {
-    self.head = entry;
-  } else {
-    const _tmp = self.entries;
-    const _p = _bind >>> 0 < _tmp.length ? _tmp[_bind] : $oob();
-    let _tmp$2;
-    if (_p === undefined) {
-      _tmp$2 = $panic();
-    } else {
-      const _p$2 = _p;
-      _tmp$2 = _p$2;
-    }
-    _tmp$2.next = entry;
-  }
-  self.tail = idx;
-  self.entries[idx] = entry;
-  self.size = self.size + 1 | 0;
-}
-function _M0MPB3Map10set__entryGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(self, entry, new_idx) {
-  const _bind = entry.next;
-  if (_bind === undefined) {
-    self.tail = new_idx;
-  } else {
-    const _Some = _bind;
-    const _next = _Some;
-    _next.prev = new_idx;
-  }
-  self.entries[new_idx] = entry;
-}
-function _M0MPB3Map10push__awayGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(self, idx, entry) {
-  let _tmp = entry.psl + 1 | 0;
-  let _tmp$2 = idx + 1 & self.capacity_mask;
-  let _tmp$3 = entry;
+function _M0MPB4Iter11find__firstGURP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueEE(self, f) {
   while (true) {
-    const psl = _tmp;
-    const idx$2 = _tmp$2;
-    const entry$2 = _tmp$3;
-    const _bind = self.entries[idx$2];
+    const _bind = _M0MPB4Iter4nextGsE(self);
     if (_bind === undefined) {
-      entry$2.psl = psl;
-      _M0MPB3Map10set__entryGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(self, entry$2, idx$2);
-      return;
-    } else {
-      const _Some = _bind;
-      const _curr_entry = _Some;
-      if (psl > _curr_entry.psl) {
-        entry$2.psl = psl;
-        _M0MPB3Map10set__entryGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(self, entry$2, idx$2);
-        _tmp = _curr_entry.psl + 1 | 0;
-        _tmp$2 = idx$2 + 1 & self.capacity_mask;
-        _tmp$3 = _curr_entry;
-        continue;
-      } else {
-        _tmp = psl + 1 | 0;
-        _tmp$2 = idx$2 + 1 & self.capacity_mask;
-        continue;
-      }
-    }
-  }
-}
-function _M0MPB3Map20rehash__place__entryGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(self, outer) {
-  const hash = outer.hash;
-  let _tmp = 0;
-  let _tmp$2 = hash & self.capacity_mask;
-  while (true) {
-    const psl = _tmp;
-    const idx = _tmp$2;
-    const _bind = self.entries[idx];
-    if (_bind === undefined) {
-      outer.psl = psl;
-      outer.prev = self.tail;
-      _M0MPB3Map20add__entry__to__tailGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(self, idx, outer);
       return undefined;
     } else {
       const _Some = _bind;
-      const _curr = _Some;
-      if (psl > _curr.psl) {
-        _M0MPB3Map10push__awayGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(self, idx, _curr);
-        outer.psl = psl;
-        outer.prev = self.tail;
-        _M0MPB3Map20add__entry__to__tailGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(self, idx, outer);
-        return undefined;
-      } else {
-        _tmp = psl + 1 | 0;
-        _tmp$2 = idx + 1 & self.capacity_mask;
-        continue;
+      const _x = _Some;
+      if (f(_x)) {
+        return _x;
       }
-    }
-  }
-}
-function _M0MPB3Map4growGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(self) {
-  const old_head = self.head;
-  const new_capacity = self.capacity << 1;
-  self.entries = $make_array_len_and_init(new_capacity, undefined);
-  self.capacity = new_capacity;
-  self.capacity_mask = new_capacity - 1 | 0;
-  self.grow_at = _M0FPB21calc__grow__threshold(self.capacity);
-  self.size = 0;
-  self.head = undefined;
-  self.tail = -1;
-  let _tmp = old_head;
-  while (true) {
-    const x = _tmp;
-    if (x === undefined) {
-      return;
-    } else {
-      const _Some = x;
-      const _e = _Some;
-      const next_in_chain = _e.next;
-      _e.next = undefined;
-      _M0MPB3Map20rehash__place__entryGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(self, _e);
-      _tmp = next_in_chain;
       continue;
     }
   }
-}
-function _M0MPB3Map15set__with__hashGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(self, key, value, hash) {
-  let _tmp = 0;
-  let _tmp$2 = hash & self.capacity_mask;
-  while (true) {
-    const psl = _tmp;
-    const idx = _tmp$2;
-    const _bind = self.entries[idx];
-    if (_bind === undefined) {
-      if (self.size >= self.grow_at) {
-        _M0MPB3Map4growGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(self);
-        _tmp = 0;
-        _tmp$2 = hash & self.capacity_mask;
-        continue;
-      }
-      const _bind$2 = self.tail;
-      const _bind$3 = undefined;
-      const entry = new _M0TPB5EntryGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(_bind$2, _bind$3, psl, hash, key, value);
-      _M0MPB3Map20add__entry__to__tailGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(self, idx, entry);
-      return undefined;
-    } else {
-      const _Some = _bind;
-      const _curr_entry = _Some;
-      let _tmp$3;
-      if (_curr_entry.hash === hash) {
-        const _p = _curr_entry.key;
-        _tmp$3 = _p.kind === key.kind && _p.scope === key.scope && _p.stream === key.stream;
-      } else {
-        _tmp$3 = false;
-      }
-      if (_tmp$3) {
-        _curr_entry.value = value;
-        return undefined;
-      }
-      if (psl > _curr_entry.psl) {
-        if (self.size >= self.grow_at) {
-          _M0MPB3Map4growGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(self);
-          _tmp = 0;
-          _tmp$2 = hash & self.capacity_mask;
-          continue;
-        }
-        _M0MPB3Map10push__awayGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(self, idx, _curr_entry);
-        const _bind$2 = self.tail;
-        const _bind$3 = undefined;
-        const entry = new _M0TPB5EntryGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(_bind$2, _bind$3, psl, hash, key, value);
-        _M0MPB3Map20add__entry__to__tailGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(self, idx, entry);
-        return undefined;
-      }
-      _tmp = psl + 1 | 0;
-      _tmp$2 = idx + 1 & self.capacity_mask;
-      continue;
-    }
-  }
-}
-function _M0MPB3Map3setGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(self, key, value) {
-  _M0MPB3Map15set__with__hashGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(self, key, value, _M0IP016_24default__implPB4Hash4hashGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(key));
-}
-function _M0MPB3Map3MapGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(arr, capacity) {
-  const length = arr.end - arr.start | 0;
-  let capacity$2;
-  if (capacity === undefined) {
-    capacity$2 = length === 0 ? 8 : _M0FPB21capacity__for__length(length);
-  } else {
-    const _Some = capacity;
-    const _capacity = _Some;
-    capacity$2 = _capacity >= 0 ? _M0FPB21capacity__for__length(_capacity > length ? _capacity : length) : $panic("capacity must be non-negative");
-  }
-  const m = _M0FPB8new__mapGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(capacity$2);
-  const _bind = arr.end - arr.start | 0;
-  let _tmp = 0;
-  while (true) {
-    const _ = _tmp;
-    if (_ < _bind) {
-      const e = arr.buf[arr.start + _ | 0];
-      _M0MPB3Map3setGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(m, e._0, e._1);
-      _tmp = _ + 1 | 0;
-      continue;
-    } else {
-      break;
-    }
-  }
-  return m;
-}
-function _M0MPB3Map3getGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(self, key) {
-  const hash = _M0IP016_24default__implPB4Hash4hashGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(key);
-  let _tmp = 0;
-  let _tmp$2 = hash & self.capacity_mask;
-  while (true) {
-    const i = _tmp;
-    const idx = _tmp$2;
-    const _bind = self.entries[idx];
-    if (_bind === undefined) {
-      return _M0DTPC16option6OptionGRP45actql5actql20client__wire__policy6export9WireValueE4None__;
-    } else {
-      const _Some = _bind;
-      const _entry = _Some;
-      let _tmp$3;
-      if (_entry.hash === hash) {
-        const _p = _entry.key;
-        _tmp$3 = _p.kind === key.kind && _p.scope === key.scope && _p.stream === key.stream;
-      } else {
-        _tmp$3 = false;
-      }
-      if (_tmp$3) {
-        return new _M0DTPC16option6OptionGRP45actql5actql20client__wire__policy6export9WireValueE4Some(_entry.value);
-      }
-      if (i > _entry.psl) {
-        return _M0DTPC16option6OptionGRP45actql5actql20client__wire__policy6export9WireValueE4None__;
-      }
-      _tmp = i + 1 | 0;
-      _tmp$2 = idx + 1 & self.capacity_mask;
-      continue;
-    }
-  }
-}
-function _M0MPB3Map8containsGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(self, key) {
-  const hash = _M0IP016_24default__implPB4Hash4hashGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(key);
-  let _tmp = 0;
-  let _tmp$2 = hash & self.capacity_mask;
-  while (true) {
-    const i = _tmp;
-    const idx = _tmp$2;
-    const _bind = self.entries[idx];
-    if (_bind === undefined) {
-      return false;
-    } else {
-      const _Some = _bind;
-      const _entry = _Some;
-      let _tmp$3;
-      if (_entry.hash === hash) {
-        const _p = _entry.key;
-        _tmp$3 = _p.kind === key.kind && _p.scope === key.scope && _p.stream === key.stream;
-      } else {
-        _tmp$3 = false;
-      }
-      if (_tmp$3) {
-        return true;
-      }
-      if (i > _entry.psl) {
-        return false;
-      }
-      _tmp = i + 1 | 0;
-      _tmp$2 = idx + 1 & self.capacity_mask;
-      continue;
-    }
-  }
-}
-function _M0MPB6Hasher14combine__int64(self, value) {
-  self.acc = (self.acc >>> 0) + (8 >>> 0) | 0;
-  _M0MPB6Hasher8consume4(self, Number(BigInt.asUintN(32, value)) | 0);
-  _M0MPB6Hasher8consume4(self, Number(BigInt.asUintN(32, BigInt.asUintN(64, BigInt.asUintN(64, value) >> BigInt(32 & 63)))) | 0);
-}
-function _M0MPB6Hasher15combine__double(self, value) {
-  const bits = $f64_reinterpret_i64(value);
-  _M0MPB6Hasher14combine__int64(self, BigInt.asUintN(64, bits) === BigInt.asUintN(64, 9223372036854775808n) ? 0n : bits);
-}
-function _M0MPB6Hasher15combine__string(self, value) {
-  const _bind = value.length;
-  let _tmp = 0;
-  while (true) {
-    const i = _tmp;
-    if (i < _bind) {
-      _M0MPB6Hasher13combine__uint(self, value.charCodeAt(i));
-      _tmp = i + 1 | 0;
-      continue;
-    } else {
-      return;
-    }
-  }
-}
-function _M0IPC16string6StringPB4Hash13hash__combine(self, hasher) {
-  _M0MPB6Hasher15combine__string(hasher, self);
 }
 function _M0MPC16double6Double5floor(_tmp) {
   return Math.floor(_tmp);
 }
-function _M0IPC16double6DoublePB4Hash13hash__combine(self, hasher) {
-  _M0MPB6Hasher15combine__double(hasher, self);
-}
-function _M0FPC13set21calc__grow__threshold(capacity) {
-  return (Math.imul(capacity / 16 | 0, 13) | 0) + ((Math.imul(capacity % 16 | 0, 13) | 0) / 16 | 0) | 0;
-}
-function _M0FPC13set8new__setGdE(capacity) {
-  const capacity$2 = _M0MPC13int3Int20next__power__of__two(capacity);
-  const _bind = capacity$2 - 1 | 0;
-  const _bind$2 = _M0FPC13set21calc__grow__threshold(capacity$2);
-  const _bind$3 = $make_array_len_and_init(capacity$2, undefined);
-  const _bind$4 = undefined;
-  return new _M0TPC13set3SetGdE(_bind$3, 0, capacity$2, _bind, _bind$2, _bind$4, -1);
-}
-function _M0FPC13set8new__setGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(capacity) {
-  const capacity$2 = _M0MPC13int3Int20next__power__of__two(capacity);
-  const _bind = capacity$2 - 1 | 0;
-  const _bind$2 = _M0FPC13set21calc__grow__threshold(capacity$2);
-  const _bind$3 = $make_array_len_and_init(capacity$2, undefined);
-  const _bind$4 = undefined;
-  return new _M0TPC13set3SetGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(_bind$3, 0, capacity$2, _bind, _bind$2, _bind$4, -1);
-}
-function _M0FPC13set21capacity__for__length(length) {
-  if (length <= _M0FPC13set21calc__grow__threshold(1073741824)) {
-    let capacity = _M0MPC13int3Int20next__power__of__two(length);
-    if (length > _M0FPC13set21calc__grow__threshold(capacity)) {
-      capacity = Math.imul(capacity, 2) | 0;
-    }
-    return capacity;
-  } else {
-    return $panic("Set capacity overflow");
-  }
-}
-function _M0MPC13set3Set20add__entry__to__tailGdE(self, idx, entry) {
-  const _bind = self.tail;
-  if (_bind === -1) {
-    self.head = entry;
-  } else {
-    const _tmp = self.entries;
-    const _p = _bind >>> 0 < _tmp.length ? _tmp[_bind] : $oob();
-    let _tmp$2;
-    if (_p === undefined) {
-      _tmp$2 = $panic();
-    } else {
-      const _p$2 = _p;
-      _tmp$2 = _p$2;
-    }
-    _tmp$2.next = entry;
-  }
-  self.tail = idx;
-  self.entries[idx] = entry;
-  self.size = self.size + 1 | 0;
-}
-function _M0MPC13set3Set20add__entry__to__tailGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(self, idx, entry) {
-  const _bind = self.tail;
-  if (_bind === -1) {
-    self.head = entry;
-  } else {
-    const _tmp = self.entries;
-    const _p = _bind >>> 0 < _tmp.length ? _tmp[_bind] : $oob();
-    let _tmp$2;
-    if (_p === undefined) {
-      _tmp$2 = $panic();
-    } else {
-      const _p$2 = _p;
-      _tmp$2 = _p$2;
-    }
-    _tmp$2.next = entry;
-  }
-  self.tail = idx;
-  self.entries[idx] = entry;
-  self.size = self.size + 1 | 0;
-}
-function _M0MPC13set3Set10set__entryGdE(self, entry, new_idx) {
-  const _bind = entry.next;
-  if (_bind === undefined) {
-    self.tail = new_idx;
-  } else {
-    const _Some = _bind;
-    const _next = _Some;
-    _next.prev = new_idx;
-  }
-  self.entries[new_idx] = entry;
-}
-function _M0MPC13set3Set10set__entryGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(self, entry, new_idx) {
-  const _bind = entry.next;
-  if (_bind === undefined) {
-    self.tail = new_idx;
-  } else {
-    const _Some = _bind;
-    const _next = _Some;
-    _next.prev = new_idx;
-  }
-  self.entries[new_idx] = entry;
-}
-function _M0MPC13set3Set10push__awayGdE(self, idx, entry) {
-  let _tmp = entry.psl + 1 | 0;
-  let _tmp$2 = idx + 1 & self.capacity_mask;
-  let _tmp$3 = entry;
-  while (true) {
-    const psl = _tmp;
-    const idx$2 = _tmp$2;
-    const entry$2 = _tmp$3;
-    const _bind = self.entries[idx$2];
-    if (_bind === undefined) {
-      entry$2.psl = psl;
-      _M0MPC13set3Set10set__entryGdE(self, entry$2, idx$2);
-      return;
-    } else {
-      const _Some = _bind;
-      const _curr_entry = _Some;
-      if (psl > _curr_entry.psl) {
-        entry$2.psl = psl;
-        _M0MPC13set3Set10set__entryGdE(self, entry$2, idx$2);
-        _tmp = _curr_entry.psl + 1 | 0;
-        _tmp$2 = idx$2 + 1 & self.capacity_mask;
-        _tmp$3 = _curr_entry;
-        continue;
-      } else {
-        _tmp = psl + 1 | 0;
-        _tmp$2 = idx$2 + 1 & self.capacity_mask;
-        continue;
-      }
-    }
-  }
-}
-function _M0MPC13set3Set10push__awayGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(self, idx, entry) {
-  let _tmp = entry.psl + 1 | 0;
-  let _tmp$2 = idx + 1 & self.capacity_mask;
-  let _tmp$3 = entry;
-  while (true) {
-    const psl = _tmp;
-    const idx$2 = _tmp$2;
-    const entry$2 = _tmp$3;
-    const _bind = self.entries[idx$2];
-    if (_bind === undefined) {
-      entry$2.psl = psl;
-      _M0MPC13set3Set10set__entryGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(self, entry$2, idx$2);
-      return;
-    } else {
-      const _Some = _bind;
-      const _curr_entry = _Some;
-      if (psl > _curr_entry.psl) {
-        entry$2.psl = psl;
-        _M0MPC13set3Set10set__entryGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(self, entry$2, idx$2);
-        _tmp = _curr_entry.psl + 1 | 0;
-        _tmp$2 = idx$2 + 1 & self.capacity_mask;
-        _tmp$3 = _curr_entry;
-        continue;
-      } else {
-        _tmp = psl + 1 | 0;
-        _tmp$2 = idx$2 + 1 & self.capacity_mask;
-        continue;
-      }
-    }
-  }
-}
-function _M0MPC13set3Set20rehash__place__entryGdE(self, outer) {
-  const hash = outer.hash;
-  let _tmp = 0;
-  let _tmp$2 = hash & self.capacity_mask;
-  while (true) {
-    const psl = _tmp;
-    const idx = _tmp$2;
-    const _bind = self.entries[idx];
-    if (_bind === undefined) {
-      outer.psl = psl;
-      outer.prev = self.tail;
-      _M0MPC13set3Set20add__entry__to__tailGdE(self, idx, outer);
-      return undefined;
-    } else {
-      const _Some = _bind;
-      const _curr = _Some;
-      if (psl > _curr.psl) {
-        _M0MPC13set3Set10push__awayGdE(self, idx, _curr);
-        outer.psl = psl;
-        outer.prev = self.tail;
-        _M0MPC13set3Set20add__entry__to__tailGdE(self, idx, outer);
-        return undefined;
-      } else {
-        _tmp = psl + 1 | 0;
-        _tmp$2 = idx + 1 & self.capacity_mask;
-        continue;
-      }
-    }
-  }
-}
-function _M0MPC13set3Set20rehash__place__entryGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(self, outer) {
-  const hash = outer.hash;
-  let _tmp = 0;
-  let _tmp$2 = hash & self.capacity_mask;
-  while (true) {
-    const psl = _tmp;
-    const idx = _tmp$2;
-    const _bind = self.entries[idx];
-    if (_bind === undefined) {
-      outer.psl = psl;
-      outer.prev = self.tail;
-      _M0MPC13set3Set20add__entry__to__tailGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(self, idx, outer);
-      return undefined;
-    } else {
-      const _Some = _bind;
-      const _curr = _Some;
-      if (psl > _curr.psl) {
-        _M0MPC13set3Set10push__awayGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(self, idx, _curr);
-        outer.psl = psl;
-        outer.prev = self.tail;
-        _M0MPC13set3Set20add__entry__to__tailGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(self, idx, outer);
-        return undefined;
-      } else {
-        _tmp = psl + 1 | 0;
-        _tmp$2 = idx + 1 & self.capacity_mask;
-        continue;
-      }
-    }
-  }
-}
-function _M0MPC13set3Set4growGdE(self) {
-  const old_head = self.head;
-  const new_capacity = self.capacity << 1;
-  self.entries = $make_array_len_and_init(new_capacity, undefined);
-  self.capacity = new_capacity;
-  self.capacity_mask = new_capacity - 1 | 0;
-  self.grow_at = _M0FPC13set21calc__grow__threshold(self.capacity);
-  self.size = 0;
-  self.head = undefined;
-  self.tail = -1;
-  let _tmp = old_head;
-  while (true) {
-    const x = _tmp;
-    if (x === undefined) {
-      return;
-    } else {
-      const _Some = x;
-      const _e = _Some;
-      const next_in_chain = _e.next;
-      _e.next = undefined;
-      _M0MPC13set3Set20rehash__place__entryGdE(self, _e);
-      _tmp = next_in_chain;
-      continue;
-    }
-  }
-}
-function _M0MPC13set3Set4growGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(self) {
-  const old_head = self.head;
-  const new_capacity = self.capacity << 1;
-  self.entries = $make_array_len_and_init(new_capacity, undefined);
-  self.capacity = new_capacity;
-  self.capacity_mask = new_capacity - 1 | 0;
-  self.grow_at = _M0FPC13set21calc__grow__threshold(self.capacity);
-  self.size = 0;
-  self.head = undefined;
-  self.tail = -1;
-  let _tmp = old_head;
-  while (true) {
-    const x = _tmp;
-    if (x === undefined) {
-      return;
-    } else {
-      const _Some = x;
-      const _e = _Some;
-      const next_in_chain = _e.next;
-      _e.next = undefined;
-      _M0MPC13set3Set20rehash__place__entryGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(self, _e);
-      _tmp = next_in_chain;
-      continue;
-    }
-  }
-}
-function _M0MPC13set3Set15add__with__hashGdE(self, key, hash) {
-  let idx;
-  let psl;
-  _L: {
-    let _tmp = 0;
-    let _tmp$2 = hash & self.capacity_mask;
-    while (true) {
-      const psl$2 = _tmp;
-      const idx$2 = _tmp$2;
-      const _bind = self.entries[idx$2];
-      if (_bind === undefined) {
-        if (self.size >= self.grow_at) {
-          _M0MPC13set3Set4growGdE(self);
-          _tmp = 0;
-          _tmp$2 = hash & self.capacity_mask;
-          continue;
-        }
-        idx = idx$2;
-        psl = psl$2;
-        break _L;
-      } else {
-        const _Some = _bind;
-        const _curr_entry = _Some;
-        if (_curr_entry.hash === hash && _curr_entry.key === key) {
-          return undefined;
-        }
-        if (psl$2 > _curr_entry.psl) {
-          if (self.size >= self.grow_at) {
-            _M0MPC13set3Set4growGdE(self);
-            _tmp = 0;
-            _tmp$2 = hash & self.capacity_mask;
-            continue;
-          }
-          _M0MPC13set3Set10push__awayGdE(self, idx$2, _curr_entry);
-          idx = idx$2;
-          psl = psl$2;
-          break _L;
-        }
-        _tmp = psl$2 + 1 | 0;
-        _tmp$2 = idx$2 + 1 & self.capacity_mask;
-        continue;
-      }
-    }
-  }
-  const _bind = self.tail;
-  const _bind$2 = undefined;
-  const entry = new _M0TPC13set5EntryGdE(_bind, _bind$2, psl, hash, key);
-  _M0MPC13set3Set20add__entry__to__tailGdE(self, idx, entry);
-}
-function _M0MPC13set3Set15add__with__hashGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(self, key, hash) {
-  let idx;
-  let psl;
-  _L: {
-    let _tmp = 0;
-    let _tmp$2 = hash & self.capacity_mask;
-    while (true) {
-      const psl$2 = _tmp;
-      const idx$2 = _tmp$2;
-      const _bind = self.entries[idx$2];
-      if (_bind === undefined) {
-        if (self.size >= self.grow_at) {
-          _M0MPC13set3Set4growGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(self);
-          _tmp = 0;
-          _tmp$2 = hash & self.capacity_mask;
-          continue;
-        }
-        idx = idx$2;
-        psl = psl$2;
-        break _L;
-      } else {
-        const _Some = _bind;
-        const _curr_entry = _Some;
-        let _tmp$3;
-        if (_curr_entry.hash === hash) {
-          const _p = _curr_entry.key;
-          _tmp$3 = _p.kind === key.kind && _p.scope === key.scope && _p.stream === key.stream;
-        } else {
-          _tmp$3 = false;
-        }
-        if (_tmp$3) {
-          return undefined;
-        }
-        if (psl$2 > _curr_entry.psl) {
-          if (self.size >= self.grow_at) {
-            _M0MPC13set3Set4growGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(self);
-            _tmp = 0;
-            _tmp$2 = hash & self.capacity_mask;
-            continue;
-          }
-          _M0MPC13set3Set10push__awayGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(self, idx$2, _curr_entry);
-          idx = idx$2;
-          psl = psl$2;
-          break _L;
-        }
-        _tmp = psl$2 + 1 | 0;
-        _tmp$2 = idx$2 + 1 & self.capacity_mask;
-        continue;
-      }
-    }
-  }
-  const _bind = self.tail;
-  const _bind$2 = undefined;
-  const entry = new _M0TPC13set5EntryGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(_bind, _bind$2, psl, hash, key);
-  _M0MPC13set3Set20add__entry__to__tailGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(self, idx, entry);
-}
-function _M0MPC13set3Set6insertGdE(self, key) {
-  _M0MPC13set3Set15add__with__hashGdE(self, key, _M0IP016_24default__implPB4Hash4hashGdE(key));
-}
-function _M0MPC13set3Set6insertGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(self, key) {
-  _M0MPC13set3Set15add__with__hashGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(self, key, _M0IP016_24default__implPB4Hash4hashGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(key));
-}
-function _M0MPC13set3Set3SetGdE(arr, capacity) {
-  const length = arr.end - arr.start | 0;
-  let capacity$2;
-  if (capacity === undefined) {
-    capacity$2 = length === 0 ? 8 : _M0FPC13set21capacity__for__length(length);
-  } else {
-    const _Some = capacity;
-    const _capacity = _Some;
-    capacity$2 = _capacity >= 0 ? _M0FPC13set21capacity__for__length(_capacity > length ? _capacity : length) : $panic("capacity must be non-negative");
-  }
-  const m = _M0FPC13set8new__setGdE(capacity$2);
-  const _bind = arr.end - arr.start | 0;
+function _M0MPC15array5Array8containsGdE(self, value) {
+  const _bind = self.len;
+  const _bind$2 = self.buf;
   let _tmp = 0;
   while (true) {
     const _ = _tmp;
     if (_ < _bind) {
-      const e = arr.buf[arr.start + _ | 0];
-      _M0MPC13set3Set6insertGdE(m, e);
+      const v = _bind$2[_];
+      if (v === value) {
+        return true;
+      }
       _tmp = _ + 1 | 0;
       continue;
     } else {
-      break;
+      return false;
     }
   }
-  return m;
 }
-function _M0MPC13set3Set3SetGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(arr, capacity) {
-  const length = arr.end - arr.start | 0;
-  let capacity$2;
-  if (capacity === undefined) {
-    capacity$2 = length === 0 ? 8 : _M0FPC13set21capacity__for__length(length);
-  } else {
-    const _Some = capacity;
-    const _capacity = _Some;
-    capacity$2 = _capacity >= 0 ? _M0FPC13set21capacity__for__length(_capacity > length ? _capacity : length) : $panic("capacity must be non-negative");
-  }
-  const m = _M0FPC13set8new__setGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(capacity$2);
-  const _bind = arr.end - arr.start | 0;
+function _M0MPC15array5Array8containsGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(self, value) {
+  const _bind = self.len;
+  const _bind$2 = self.buf;
   let _tmp = 0;
   while (true) {
     const _ = _tmp;
     if (_ < _bind) {
-      const e = arr.buf[arr.start + _ | 0];
-      _M0MPC13set3Set6insertGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(m, e);
+      const v = _bind$2[_];
+      if (v.kind === value.kind && v.scope === value.scope && v.stream === value.stream) {
+        return true;
+      }
       _tmp = _ + 1 | 0;
       continue;
     } else {
-      break;
-    }
-  }
-  return m;
-}
-function _M0MPC13set3Set20contains__with__hashGdE(self, key, hash) {
-  let _tmp = 0;
-  let _tmp$2 = hash & self.capacity_mask;
-  while (true) {
-    const i = _tmp;
-    const idx = _tmp$2;
-    const _bind = self.entries[idx];
-    if (_bind === undefined) {
       return false;
-    } else {
-      const _Some = _bind;
-      const _entry = _Some;
-      if (_entry.hash === hash && _entry.key === key) {
-        return true;
-      }
-      if (i > _entry.psl) {
-        return false;
-      }
-      _tmp = i + 1 | 0;
-      _tmp$2 = idx + 1 & self.capacity_mask;
-      continue;
     }
   }
 }
-function _M0MPC13set3Set20contains__with__hashGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(self, key, hash) {
-  let _tmp = 0;
-  let _tmp$2 = hash & self.capacity_mask;
-  while (true) {
-    const i = _tmp;
-    const idx = _tmp$2;
-    const _bind = self.entries[idx];
-    if (_bind === undefined) {
-      return false;
-    } else {
-      const _Some = _bind;
-      const _entry = _Some;
-      let _tmp$3;
-      if (_entry.hash === hash) {
-        const _p = _entry.key;
-        _tmp$3 = _p.kind === key.kind && _p.scope === key.scope && _p.stream === key.stream;
-      } else {
-        _tmp$3 = false;
-      }
-      if (_tmp$3) {
-        return true;
-      }
-      if (i > _entry.psl) {
-        return false;
-      }
-      _tmp = i + 1 | 0;
-      _tmp$2 = idx + 1 & self.capacity_mask;
-      continue;
-    }
-  }
-}
-function _M0MPC13set3Set8containsGdE(self, key) {
-  return _M0MPC13set3Set20contains__with__hashGdE(self, key, _M0IP016_24default__implPB4Hash4hashGdE(key));
-}
-function _M0MPC13set3Set8containsGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(self, key) {
-  return _M0MPC13set3Set20contains__with__hashGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(self, key, _M0IP016_24default__implPB4Hash4hashGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(key));
+function _M0MPC15array5Array9rev__iterGURP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueEE(self) {
+  return _M0MPC15array9ArrayView9rev__iterGURP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueEE(new _M0TPB9ArrayViewGURP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueEE(self.buf, 0, self.len));
 }
 function _M0FP35actql5actql20client__wire__policy28valid__wait__condition__text(value) {
   if (value.length === 0 || value.length > 128) {
@@ -1751,11 +994,6 @@ function _M0FP35actql5actql20client__wire__policy28valid__wait__condition__text(
 }
 function _M0FP35actql5actql20client__wire__policy21valid__wait__revision(value) {
   return value >= 0 && (value <= 9007199254740991 && _M0MPC16double6Double5floor(value) === value);
-}
-function _M0IP45actql5actql20client__wire__policy6export13OwnerIdentityPB4Hash13hash__combine(_x_233, _x_234) {
-  _M0IPC16string6StringPB4Hash13hash__combine(_x_233.kind, _x_234);
-  _M0IPC16string6StringPB4Hash13hash__combine(_x_233.scope, _x_234);
-  _M0IPC16string6StringPB4Hash13hash__combine(_x_233.stream, _x_234);
 }
 function _M0FP45actql5actql20client__wire__policy6export25valid__wait__wire__fields(until, since) {
   return _M0FP45actql5actql20client__wire__policy6export20nullable__wire__text(until, _M0FP35actql5actql20client__wire__policy28valid__wait__condition__text) && _M0FP45actql5actql20client__wire__policy6export22nullable__wire__number(since, _M0FP35actql5actql20client__wire__policy21valid__wait__revision);
@@ -1801,17 +1039,16 @@ function _M0FP45actql5actql20client__wire__policy6export27valid__owner__wire__re
       _tmp = false;
     }
     if (_tmp) {
-      const _bind = [];
-      const keys = _M0MPC13set3Set3SetGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(new _M0TPB9ArrayViewGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(_bind, 0, 0), undefined);
-      const _bind$2 = cursors$2.length;
+      const keys = new _M0TPB5ArrayGRP45actql5actql20client__wire__policy6export13OwnerIdentityE([], 0);
+      const _bind = cursors$2.length;
       let _tmp$2 = 0;
       while (true) {
         const _ = _tmp$2;
-        if (_ < _bind$2) {
+        if (_ < _bind) {
           const cursor = cursors$2[_];
           const owner = _M0FP45actql5actql20client__wire__policy6export15owner__identity(_M0FP45actql5actql20client__wire__policy6export11wire__field(cursor, "owner"));
-          if (!_M0MPC13set3Set8containsGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(keys, owner)) {
-            _M0MPC13set3Set6insertGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(keys, owner);
+          if (!_M0MPC15array5Array8containsGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(keys, owner)) {
+            _M0MPC15array5Array4pushGsE(keys, owner);
           } else {
             return false;
           }
@@ -1937,18 +1174,17 @@ function _M0FP45actql5actql20client__wire__policy6export25valid__owner__wire__re
       const unmatched = _M0FP45actql5actql20client__wire__policy6export11wire__field(value, "unmatchedCursors");
       if (!_M0FP45actql5actql20client__wire__policy6export15wire__undefined(unmatched)) {
         const cursors = _M0FP45actql5actql20client__wire__policy6export11wire__field(limits, "cursors");
-        const _bind = [];
-        const indices = _M0MPC13set3Set3SetGdE(new _M0TPB9ArrayViewGdE(_bind, 0, 0), undefined);
-        const _bind$2 = _M0FP45actql5actql20client__wire__policy6export11wire__array(unmatched);
-        const _bind$3 = _bind$2.length;
+        const indices = new _M0TPB5ArrayGdE([], 0);
+        const _bind = _M0FP45actql5actql20client__wire__policy6export11wire__array(unmatched);
+        const _bind$2 = _bind.length;
         let _tmp$2 = 0;
         while (true) {
           const _ = _tmp$2;
-          if (_ < _bind$3) {
-            const cursor = _bind$2[_];
+          if (_ < _bind$2) {
+            const cursor = _bind[_];
             const index = _M0FP45actql5actql20client__wire__policy6export12wire__number(_M0FP45actql5actql20client__wire__policy6export11wire__field(cursor, "index"));
-            if (!_M0MPC13set3Set8containsGdE(indices, index) && (_M0FP45actql5actql20client__wire__policy6export15wire__undefined(cursors) || index < _M0FP45actql5actql20client__wire__policy6export11wire__array(cursors).length + 0)) {
-              _M0MPC13set3Set6insertGdE(indices, index);
+            if (!_M0MPC15array5Array8containsGdE(indices, index) && (_M0FP45actql5actql20client__wire__policy6export15wire__undefined(cursors) || index < _M0FP45actql5actql20client__wire__policy6export11wire__array(cursors).length + 0)) {
+              _M0MPC15array5Array4pushGdE(indices, index);
             } else {
               return false;
             }
@@ -1959,18 +1195,35 @@ function _M0FP45actql5actql20client__wire__policy6export25valid__owner__wire__re
           }
         }
       }
-      const _bind = [];
-      const vectors = _M0MPB3Map3MapGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(new _M0TPB9ArrayViewGURP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueEE(_bind, 0, 0), undefined);
-      const _bind$2 = _M0FP45actql5actql20client__wire__policy6export11wire__array(_M0FP45actql5actql20client__wire__policy6export11wire__field(value, "revisionVector"));
-      const _bind$3 = _bind$2.length;
+      const vectors = new _M0TPB5ArrayGURP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueEE([], 0);
+      const _bind = _M0FP45actql5actql20client__wire__policy6export11wire__array(_M0FP45actql5actql20client__wire__policy6export11wire__field(value, "revisionVector"));
+      const _bind$2 = _bind.length;
       let _tmp$2 = 0;
       while (true) {
         const _ = _tmp$2;
-        if (_ < _bind$3) {
-          const vector = _bind$2[_];
+        if (_ < _bind$2) {
+          const vector = _bind[_];
           const key = _M0FP45actql5actql20client__wire__policy6export15owner__identity(_M0FP45actql5actql20client__wire__policy6export11wire__field(vector, "owner"));
-          if (!_M0MPB3Map8containsGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(vectors, key)) {
-            _M0MPB3Map3setGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(vectors, key, vector);
+          const _p = _M0MPC15array5Array4iterGURP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueEE(vectors);
+          let _tmp$3;
+          while (true) {
+            const _p$2 = _M0MPB4Iter4nextGsE(_p);
+            if (_p$2 === undefined) {
+              _tmp$3 = false;
+              break;
+            } else {
+              const _p$3 = _p$2;
+              const _p$4 = _p$3;
+              const _p$5 = _p$4._0;
+              if (_p$5.kind === key.kind && _p$5.scope === key.scope && _p$5.stream === key.stream) {
+                _tmp$3 = true;
+                break;
+              }
+              continue;
+            }
+          }
+          if (!_tmp$3) {
+            _M0MPC15array5Array4pushGsE(vectors, { _0: key, _1: vector });
           } else {
             return false;
           }
@@ -1980,15 +1233,14 @@ function _M0FP45actql5actql20client__wire__policy6export25valid__owner__wire__re
           break;
         }
       }
-      const _bind$4 = [];
-      const seen = _M0MPC13set3Set3SetGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(new _M0TPB9ArrayViewGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(_bind$4, 0, 0), undefined);
-      const _bind$5 = _M0FP45actql5actql20client__wire__policy6export11wire__array(_M0FP45actql5actql20client__wire__policy6export11wire__field(value, "owners"));
-      const _bind$6 = _bind$5.length;
+      const seen = new _M0TPB5ArrayGRP45actql5actql20client__wire__policy6export13OwnerIdentityE([], 0);
+      const _bind$3 = _M0FP45actql5actql20client__wire__policy6export11wire__array(_M0FP45actql5actql20client__wire__policy6export11wire__field(value, "owners"));
+      const _bind$4 = _bind$3.length;
       let _tmp$3 = 0;
       while (true) {
         const _ = _tmp$3;
-        if (_ < _bind$6) {
-          const view = _bind$5[_];
+        if (_ < _bind$4) {
+          const view = _bind$3[_];
           _L: {
             if (_M0FP45actql5actql20client__wire__policy6export12wire__string(_M0FP45actql5actql20client__wire__policy6export11wire__field(view, "kind")) === "unavailable") {
               break _L;
@@ -1997,13 +1249,19 @@ function _M0FP45actql5actql20client__wire__policy6export25valid__owner__wire__re
             _L$2: {
               _L$3: {
                 if (_M0FP45actql5actql20client__wire__policy6export12wire__string(_M0FP45actql5actql20client__wire__policy6export11wire__field(view, "owner")) === key.kind) {
-                  if (!_M0MPC13set3Set8containsGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(seen, key)) {
-                    const _bind$7 = _M0MPB3Map3getGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(vectors, key);
-                    if (_bind$7.$tag === 1) {
-                      const _Some = _bind$7;
-                      const _vector = _Some._0;
+                  if (!_M0MPC15array5Array8containsGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(seen, key)) {
+                    const _bind$5 = _M0MPB4Iter11find__firstGURP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueEE(_M0MPC15array5Array4iterGURP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueEE(vectors), (entry) => {
+                      const _p = entry._0;
+                      return _p.kind === key.kind && _p.scope === key.scope && _p.stream === key.stream;
+                    });
+                    if (_bind$5 === undefined) {
+                      break _L$3;
+                    } else {
+                      const _Some = _bind$5;
+                      const _x = _Some;
+                      const _vector = _x._1;
                       if (_M0FP45actql5actql20client__wire__policy6export9wire__has(view, "snapshot") === _M0FP45actql5actql20client__wire__policy6export9wire__has(_vector, "snapshotCid")) {
-                        _M0MPC13set3Set6insertGRP45actql5actql20client__wire__policy6export13OwnerIdentityE(seen, key);
+                        _M0MPC15array5Array4pushGsE(seen, key);
                         if (_M0FP45actql5actql20client__wire__policy6export27valid__owner__view__history(_M0FP45actql5actql20client__wire__policy6export11wire__field(view, "history"), _vector, key, entries)) {
                         } else {
                           return false;
@@ -2011,8 +1269,6 @@ function _M0FP45actql5actql20client__wire__policy6export25valid__owner__wire__re
                       } else {
                         break _L$3;
                       }
-                    } else {
-                      break _L$3;
                     }
                   } else {
                     break _L$3;
@@ -2032,7 +1288,7 @@ function _M0FP45actql5actql20client__wire__policy6export25valid__owner__wire__re
           break;
         }
       }
-      return seen.size === vectors.size;
+      return seen.len === vectors.len;
     } else {
       return false;
     }
@@ -2044,17 +1300,16 @@ function _M0FP45actql5actql20client__wire__policy6export24owner__snapshot__match
   return computed === expected;
 }
 function _M0FP45actql5actql20client__wire__policy6export23owner__snapshot__checks(value, reference) {
-  const _bind = [];
-  const snapshots = _M0MPB3Map3MapGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(new _M0TPB9ArrayViewGURP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueEE(_bind, 0, 0), undefined);
-  const _bind$2 = _M0FP45actql5actql20client__wire__policy6export11wire__array(_M0FP45actql5actql20client__wire__policy6export11wire__field(value, "owners"));
-  const _bind$3 = _bind$2.length;
+  const snapshots = new _M0TPB5ArrayGURP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueEE([], 0);
+  const _bind = _M0FP45actql5actql20client__wire__policy6export11wire__array(_M0FP45actql5actql20client__wire__policy6export11wire__field(value, "owners"));
+  const _bind$2 = _bind.length;
   let _tmp = 0;
   while (true) {
     const _ = _tmp;
-    if (_ < _bind$3) {
-      const view = _bind$2[_];
+    if (_ < _bind$2) {
+      const view = _bind[_];
       if (_M0FP45actql5actql20client__wire__policy6export12wire__string(_M0FP45actql5actql20client__wire__policy6export11wire__field(view, "kind")) === "observed") {
-        _M0MPB3Map3setGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(snapshots, _M0FP45actql5actql20client__wire__policy6export15owner__identity(_M0FP45actql5actql20client__wire__policy6export11wire__field(view, "ownerRef")), _M0FP45actql5actql20client__wire__policy6export11wire__field(view, "snapshot"));
+        _M0MPC15array5Array4pushGsE(snapshots, { _0: _M0FP45actql5actql20client__wire__policy6export15owner__identity(_M0FP45actql5actql20client__wire__policy6export11wire__field(view, "ownerRef")), _1: _M0FP45actql5actql20client__wire__policy6export11wire__field(view, "snapshot") });
       }
       _tmp = _ + 1 | 0;
       continue;
@@ -2063,23 +1318,28 @@ function _M0FP45actql5actql20client__wire__policy6export23owner__snapshot__check
     }
   }
   const checks = new _M0TPB5ArrayGRP45actql5actql20client__wire__policy6export9WireValueE([], 0);
-  const _bind$4 = _M0FP45actql5actql20client__wire__policy6export11wire__array(_M0FP45actql5actql20client__wire__policy6export11wire__field(value, "revisionVector"));
-  const _bind$5 = _bind$4.length;
+  const _bind$3 = _M0FP45actql5actql20client__wire__policy6export11wire__array(_M0FP45actql5actql20client__wire__policy6export11wire__field(value, "revisionVector"));
+  const _bind$4 = _bind$3.length;
   let _tmp$2 = 0;
   while (true) {
     const _ = _tmp$2;
-    if (_ < _bind$5) {
-      const vector = _bind$4[_];
+    if (_ < _bind$4) {
+      const vector = _bind$3[_];
       const expected = _M0FP45actql5actql20client__wire__policy6export11wire__field(vector, "snapshotCid");
       if (!_M0FP45actql5actql20client__wire__policy6export15wire__undefined(expected)) {
         const owner = _M0FP45actql5actql20client__wire__policy6export11wire__field(vector, "owner");
-        const _bind$6 = _M0MPB3Map3getGRP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueE(snapshots, _M0FP45actql5actql20client__wire__policy6export15owner__identity(owner));
-        if (_bind$6.$tag === 1) {
-          const _Some = _bind$6;
-          const _snapshot = _Some._0;
-          _M0MPC15array5Array4pushGRP45actql5actql20client__wire__policy6export9WireValueE(checks, _M0FP45actql5actql20client__wire__policy6export21make__snapshot__check(reference, owner, _snapshot, expected));
-        } else {
+        const key = _M0FP45actql5actql20client__wire__policy6export15owner__identity(owner);
+        const _bind$5 = _M0MPB4Iter11find__firstGURP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueEE(_M0MPC15array5Array9rev__iterGURP45actql5actql20client__wire__policy6export13OwnerIdentityRP45actql5actql20client__wire__policy6export9WireValueEE(snapshots), (entry) => {
+          const _p = entry._0;
+          return _p.kind === key.kind && _p.scope === key.scope && _p.stream === key.stream;
+        });
+        if (_bind$5 === undefined) {
           $panic("Owner snapshot missing from the admitted projection");
+        } else {
+          const _Some = _bind$5;
+          const _x = _Some;
+          const _snapshot = _x._1;
+          _M0MPC15array5Array4pushGRP45actql5actql20client__wire__policy6export9WireValueE(checks, _M0FP45actql5actql20client__wire__policy6export21make__snapshot__check(reference, owner, _snapshot, expected));
         }
       }
       _tmp$2 = _ + 1 | 0;

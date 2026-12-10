@@ -1,7 +1,15 @@
 ///|
+#export_name("clientNodeValuesPublicationOriginal")
+pub fn client_node_values_publication_original(
+  first : @publication_host.ClientLocalNodeValuesFirstWrite,
+) -> ClientNodeValuesPublication {
+  { accepted: first.publication_original(), }
+}
+
+///|
 #export_name("clientInstallNodeValuesPublisher")
 pub fn client_install_node_values_publisher(
-  first : @publication_host.ClientLocalNodeValuesFirstWrite,
+  publication : ClientNodeValuesPublication,
   store : @publication_host.ClientLocalPublicationStoreOriginal,
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
@@ -15,7 +23,7 @@ pub fn client_install_node_values_publisher(
   @publication.PublicationPublisherIssue,
 ] {
   @publication_host.install_client_local_node_values_publisher(
-    first,
+    publication.accepted,
     store,
     request,
     attempt,

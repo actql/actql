@@ -23,12 +23,12 @@
       "output": "owned_region.inc"
     },
     {
-      "root": "provider",
+      "root": "command",
       "path": "owned_capacity.h",
       "output": "owned_capacity.h"
     },
     {
-      "root": "provider",
+      "root": "command",
       "path": "owned_region.h",
       "output": "owned_region.h"
     },

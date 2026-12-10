@@ -4,13 +4,13 @@ import type {WireControlCommand, WireControlOperationLookup, WireControlOperatio
 import type * as Public from './index.js';
 import {admitAttachReference as admitWireAttachReference, admitAttachedRun as admitWireAttachedRun,
   ownerWireLimits, validRunInspectView as validInspectReply, validOwnerWireReply, validOwnerWireRequest,
-  validWaitWireFields} from './policy.generated.js';
+  validWaitWireFields} from './client-host.generated.js';
 export {validInspectHostInput, readBoundedInspectWire, validInspectLegacyState, inspectHasPark, ownerSnapshotChecks, ownerSnapshotMatches}
-  from './policy.generated.js';
+  from './client-host.generated.js';
 export {ownerHostKey, validOwnerPosition, validOwnerHostCursors, prepareOwnerSources, projectOwnerSnapshot,
   planOwnerHistory, projectOwnerHistory, ownerDisclosure, defaultOwnerWireRequest, projectObservedOwner,
   setUnmatchedOwnerCursors, fitOwnerProjection,
-  validOwnerCursorClock, ownerCursorExpiry, ownerCursorTime} from './policy.generated.js';
+  validOwnerCursorClock, ownerCursorExpiry, ownerCursorTime} from './client-host.generated.js';
 
 // Unchecked private field views derive from the existing public DTO union.
 // The original runtime validators below remain the sole structural admission.

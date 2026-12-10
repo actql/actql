@@ -158,48 +158,125 @@ pub fn client_read_node_model_call_slot(
     @model.prepared_model_call_at(prepared, slot) is Some(call) else {
     return Err(unavailable)
   }
-  journal
-  .read((rows, _) => {
-    run.require_current()
-    let reader = rows.record_reader()
-    match
-      read_node_model_call_entry_rows(run, reader, scope, slot, evidence.fund) {
-      Ok(None) => Ok(None)
-      Err(issue) => Err(issue)
-      Ok(Some((row, entry))) => {
-        let key : @publication_host.ClientJournalPhysicalKey = {
-          namespace_name: "client_model_call_settlements",
-          key: row.key,
-        }
-        match
-          run.read_row(
-            reader,
-            key,
-            @model.MODEL_CALL_SETTLEMENT_INDEX_BYTES.to_int64(),
-          ) {
-          Ok(None) => Ok(Some({ entry, settlement: None, }))
-          Err(_) => Err(unavailable)
-          Ok(Some(settlement)) => {
-            guard @model.read_model_call_settlement_locations(
-                run.request,
-                run.definition,
-                publisher,
-                scope,
-                slot,
-                row,
-                settlement,
-                evidence.fund,
-              )
-              is Ok(locations) else {
-              return Err(unavailable)
+  let mut received_bundle = None
+  let result = journal
+    .read((rows, _) => {
+      run.require_current()
+      let reader = rows.record_reader()
+      match
+        read_node_model_call_entry_rows(run, reader, scope, slot, evidence.fund) {
+        Ok(None) => Ok(None)
+        Err(issue) => Err(issue)
+        Ok(Some((row, entry))) => {
+          let key : @publication_host.ClientJournalPhysicalKey = {
+            namespace_name: "client_model_call_settlements",
+            key: row.key,
+          }
+          match
+            run.read_row(
+              reader,
+              key,
+              @model.MODEL_CALL_SETTLEMENT_INDEX_BYTES.to_int64(),
+            ) {
+            Ok(None) => Ok(Some({ entry, settlement: None, }))
+            Err(_) => Err(unavailable)
+            Ok(Some(settlement)) => {
+              guard @model.read_model_call_settlement_locations(
+                  run.request,
+                  run.definition,
+                  publisher,
+                  scope,
+                  slot,
+                  row,
+                  settlement,
+                  evidence.fund,
+                )
+                is Ok(locations) else {
+                return Err(unavailable)
+              }
+              read_node_model_saved_settlement(
+                rows, run, scope, call, entry, locations, evidence, raw,
+              ).map(value => {
+                received_bundle = Some(value.bundle)
+                Some({ entry, settlement: Some(value), })
+              })
             }
-            read_node_model_saved_settlement(
-              rows, run, scope, call, entry, locations, evidence, raw,
-            ).map(value => Some({ entry, settlement: Some(value), }))
           }
         }
       }
+    })
+    .bind(result => result)
+  if result is Err(_) && received_bundle is Some(bundle) {
+    ignore(@publication.release_model_capture_bundle_read(bundle))
+  }
+  result
+}
+
+///|
+pub(all) struct ClientNodeRestoredModelCall {
+  attempt_cid : String
+  state : String
+  bundle_cid : String?
+}
+
+///|
+/// Attach one durable original to a fresh execution. Wait for the original
+/// Journal Read to return before restoring the slot; an entered attempt
+/// without a saved settlement remains unknown.
+#export_name("clientRestoreNodeModelCall")
+pub fn client_restore_node_model_call(
+  journal : @node_journal.Journal,
+  run : ClientNodeModelJournalRun,
+  prepared : @model.ModelPreparedCallSet,
+  publisher : @publication_host.ClientLocalNodeValuesPublicationBinding,
+  slot : Int32,
+  evidence : ClientNodeModelEvidenceStorage,
+  raw : @publication.RunEvidenceValue?,
+) -> Result[ClientNodeRestoredModelCall?, @node_journal.HostError] {
+  client_read_node_model_call_slot(
+    journal, run, prepared, publisher, slot, evidence, raw,
+  ).bind(saved => {
+    match saved {
+      None => Ok(None)
+      Some({ entry, settlement: None, }) =>
+        @model.restore_prepared_model_unknown(
+          prepared,
+          slot,
+          entry.attempt,
+          entry.authority,
+        )
+        .map_err(_ => node_model_entry_unavailable())
+        .map(_ => {
+          Some({
+            attempt_cid: @publication.run_evidence_value_identity(entry.attempt),
+            state: "EnteredUnknown",
+            bundle_cid: None,
+          })
+        })
+      Some({ entry, settlement: Some(settlement), }) => {
+        let { outcome, capture, records, attachment, } = settlement.original
+        let restored = @model.restore_prepared_model_call(
+          prepared,
+          slot,
+          capture,
+          records,
+          Some(settlement.bundle),
+          attachment,
+          settlement=@model.ConfirmedSettlement,
+        )
+        ignore(
+          @publication.release_model_capture_bundle_read(settlement.bundle),
+        )
+        restored
+        .map_err(_ => node_model_entry_unavailable())
+        .map(_ => {
+          Some({
+            attempt_cid: @publication.run_evidence_value_identity(entry.attempt),
+            state: node_model_settlement_state(outcome),
+            bundle_cid: Some(settlement.bundle_cid),
+          })
+        })
+      }
     }
   })
-  .bind(result => result)
 }

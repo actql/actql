@@ -239,6 +239,7 @@ struct ModelCallEntryJournalWrite {
   meter_scope : String
   slot : Int32
   count : Int32
+  restored_unknown_prefix : Bool
   projection : ModelCallEntryJournalProjection
 }
 
@@ -249,9 +250,20 @@ pub fn model_call_entry_journal_ordinal_key(
   scope : @publication.BoundModelInvocationScope,
   slot : Int32,
 ) -> @publication_host.ClientJournalPhysicalKey {
+  model_call_entry_journal_scope_ordinal_key(
+    @publication.model_invocation_scope_cid(scope),
+    slot,
+  )
+}
+
+///|
+pub fn model_call_entry_journal_scope_ordinal_key(
+  scope_cid : String,
+  slot : Int32,
+) -> @publication_host.ClientJournalPhysicalKey {
   {
     namespace_name: "client_model_call_ordinals",
-    key: @publication.model_invocation_scope_cid(scope) + ":" + slot.to_string(),
+    key: scope_cid + ":" + slot.to_string(),
   }
 }
 
@@ -342,6 +354,7 @@ pub fn prepare_model_call_entry_journal_write(
       meter_scope: @publication.model_invocation_scope_cid(scope),
       slot,
       count,
+      restored_unknown_prefix: !prepared.owner.state.unknown_calls.is_empty(),
       projection,
     })
   })

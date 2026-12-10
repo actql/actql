@@ -32,7 +32,7 @@ STOCK_RUNTIME_RECIPE = ROOT / 'scripts/native-command-runtime.json'
 STOCK_RUNTIME_BYTES = STOCK_RUNTIME_RECIPE.read_bytes()
 STOCK_RUNTIME = json.loads(STOCK_RUNTIME_BYTES)
 COMMAND_HEADERS = {
-    'owned_capacity.h': ROOT / 'packages/python-local-runtime/native/pre-root/owned_capacity.h',
+    'owned_capacity.h': ROOT / 'src/platform_native/host_bootstrap/owned_capacity.h',
 }
 LOCAL_MEMORY_DEFINE = 'ACTQL_NATIVE_COMMAND_STANDARD_MEMORY'
 FILE_CUSTODY_DEFINE = 'ACTQL_FILE_NATIVE_READ_CUSTODY'
