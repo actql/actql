@@ -10,7 +10,7 @@ import {createPhysicalAppender} from './physical-appender.mjs';
 import { DuckDBTransportError, validateLimits } from './configuration.mjs';
 import {boundedTransport, maxNativeVectorRows} from './transport-bounds.mjs';
 import {checkContainerCapacity} from './physical-capacity.mjs';
-import {assertBoundedVectorRuntime, boundedVectorItem} from './bounded-vector.mjs';
+import {assertBoundedVectorRuntime, boundedVectorItem, boundedVectorItemFits} from './bounded-vector.mjs';
 import environmentContract from '../environment-contract.json' with {type: 'json'};
 export { DuckDBTransportError, validateLimits } from './configuration.mjs';
 import {ExecutionAuthorizationError, missingAuthorizationGate} from
@@ -491,20 +491,29 @@ async function usingSession<Value>(path: string, readonly: boolean, suppliedLimi
           let rowCount = 0;
           let batchBytes = emptyFrameBytes;
           const candidate: PhysicalScalar[] = [];
-          while (rowCount < maximumRows) {
+          const singleRowBytes = limits.maxSingleRowBytes;
+          while (rowCount < maximumRows && batchBytes <= frameLimit) {
             candidate.length = 0;
             let nextBytes = batchBytes + String(rowCount + 1).length - String(rowCount).length;
+            const rowLimit = singleRowBytes !== undefined && rowCount === 0
+              ? Math.min(singleRowBytes, limits.maxTransportBytes - usage.transportBytes) : frameLimit;
             for (let i = 0; i < fields.length; i++) {
-              const item = bounded
-                ? boundedVectorItem(vectors[i], rowCount, fields[i].type, frameLimit)
-                : vectors[i].getItem(rowCount);
+              const separator = rowCount === 0 ? 0 : 1;
+              const vector = vectors[i], type = fields[i].type;
+              if (singleRowBytes !== undefined &&
+                  !boundedVectorItemFits(vector, rowCount, type, rowLimit - nextBytes - separator)) break;
+              const item = bounded && singleRowBytes === undefined
+                ? boundedVectorItem(vector, rowCount, type, frameLimit) : vector.getItem(rowCount);
               const cell = exportPhysicalValue(item, fields[i].type);
-              nextBytes += physicalJsonScalarBytes(cell) + (rowCount === 0 ? 0 : 1);
-              if (nextBytes > frameLimit) break;
+              nextBytes += physicalJsonScalarBytes(cell) + separator;
+              if (nextBytes > rowLimit) break;
               candidate.push(cell);
             }
             if (candidate.length !== fields.length) {
-              if (rowCount === 0) throw new DuckDBTransportError('ChunkBytes');
+              if (rowCount === 0) {
+                throw new DuckDBTransportError(singleRowBytes !== undefined &&
+                  rowLimit === limits.maxTransportBytes - usage.transportBytes ? 'TransportBytes' : 'ChunkBytes');
+              }
               break;
             }
             for (let i = 0; i < fields.length; i++) columns[i].push(candidate[i]);
