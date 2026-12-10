@@ -6,13 +6,14 @@ import {clientCheckSourceEnvironment} from './fixtures/client-check-source-envir
 import './client-check-composition.test.mjs';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
+import {realpathSync} from 'node:fs';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {createRequire} from 'node:module';
 import {createHash, createHmac, generateKeyPairSync} from 'node:crypto';
 import {userInfo} from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
-import {join} from 'node:path';
+import {basename, join, relative, sep} from 'node:path';
 import test, {after} from 'node:test';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -223,9 +224,15 @@ async function localClient(t, configuration, installed = {}) {
     installed.hostCapacityPolicy, installed.hostLookupExecutionPolicy);
   const sourceInstallation = await installedConfigurations(root, configuration, hostEnvironmentWire);
   const observation = observeCheckOnly(t, root);
-  client = await connectEmbeddedLocal({mode: 'local', owner: 'local',
+  const connectInstalled = () => connectEmbeddedLocal({mode: 'local', owner: 'local',
     installation: {directory: join(root, 'state'), ...sourceInstallation, ...installed}});
+  client = await connectInstalled();
   return {check: client.check, start: client.start, startSource: client.startSource,
+    root, async reopen() {
+      await client.close();
+      client = await connectInstalled();
+      return client;
+    },
     newSubmission: client.newSubmission, lookupSubmission: client.lookupSubmission,
     executionCounts: observation.counts, permitExplicitExecution: observation.permitExplicitExecution,
     assertNoExecution: observation.assertNoExecution};
@@ -240,12 +247,13 @@ async function httpClient(t, configuration, mutateCheckReply, installed = {}) {
     installed.hostCapacityPolicy, installed.hostLookupExecutionPolicy);
   const sourceInstallation = await installedConfigurations(root, configuration, hostEnvironmentWire);
   const observation = observeCheckOnly(t, root);
-  const host = await openInstalledRemoteHttpHost({
+  const openHost = () => openInstalledRemoteHttpHost({
     directory: join(root, 'state'), beforeDispatch: observation.beforeDispatch,
     authenticate: header => header === 'Bearer owner-token' ? owner
       : undefined,
     ...sourceInstallation, ...installed,
   });
+  let host = await openHost();
   const server = createServer({key: tlsKey, cert: tlsCertificate},
     (request, response) => {
       if (mutateCheckReply && request.url.endsWith('/check')) {
@@ -263,8 +271,8 @@ async function httpClient(t, configuration, mutateCheckReply, installed = {}) {
     await rm(root, {recursive: true, force: true});
   });
   const endpoint = `https://127.0.0.1:${server.address().port}/`;
-  const client = await connect({mode: 'remote', endpoint,
-    token: 'owner-token'});
+  const connectRemote = () => connect({mode: 'remote', endpoint, token: 'owner-token'});
+  const client = await connectRemote();
   // The raw public route, for status and body shape.
   const post = body => fetch(new URL('actql/client/0.1/check', endpoint), {
     method: 'POST', headers: {authorization: 'Bearer owner-token',
@@ -272,6 +280,11 @@ async function httpClient(t, configuration, mutateCheckReply, installed = {}) {
     body: JSON.stringify({connection: {mode: 'remote', owner: 'remote',
       runners: [], consentRefs: []}, ...body})});
   return Object.freeze({check: client.check, post, start: client.start, startSource: client.startSource,
+    root, async reopen() {
+      await host.close();
+      host = await openHost();
+      return connectRemote();
+    },
     newSubmission: client.newSubmission, lookupSubmission: client.lookupSubmission,
     executionCounts: observation.counts, permitExplicitExecution: observation.permitExplicitExecution,
     assertNoExecution: observation.assertNoExecution});
@@ -304,6 +317,64 @@ async function submissionObservationClient(t, entrance, configuration) {
 }
 
 const entrances = Object.freeze({local: localClient, http: httpClient});
+
+function observeConfiguredSourceDatabases(t) {
+  const touched = new Set();
+  for (const method of ['prepare', 'exec']) {
+    const original = DatabaseSync.prototype[method];
+    t.mock.method(DatabaseSync.prototype, method, function(...args) {
+      const path = this.location();
+      if (typeof path === 'string') touched.add(path);
+      return Reflect.apply(original, this, args);
+    });
+  }
+  return root => {
+    const directory = realpathSync(root) + sep;
+    return [...touched].filter(path => path.startsWith(directory))
+      .map(path => relative(directory, path)).sort();
+  };
+}
+
+for (const entrance of ['local', 'http']) {
+  for (const profileCount of [1, 2]) {
+    test(`${entrance}: configured Source with ${profileCount} installed profile(s) uses the combined Journal`, async t => {
+      const observe = observeConfiguredSourceDatabases(t);
+      const configuration = profileCount === 1 ? {...configurations.allowed, seedAuthoringRows: true}
+        : [{...leftConfiguration, seedAuthoringRows: true},
+          {...rightConfiguration('allowed'), seedAuthoringRows: 3}];
+      const installed = {authorization: {accountConfiguration: canonicalJson({
+        version: 'actql-execution-account-config/0.1', account_id: 'configured-source-host',
+        entries: [{entry_id: 'source-and-run', outcome: 'allow',
+          principal: {any_of: [owner]}, connection: {all: true}, resource: {all: true},
+          operation: {any_of: ['read', 'write']}, exclusions: []}],
+      })}};
+      const client = entrance === 'local' ? await localClient(t, configuration, installed)
+        : await httpClient(t, configuration, undefined, installed);
+      const text = profileCount === 1 ? 'SELECT id FROM records ORDER BY id'
+        : await readFile(new URL('./fixtures/two-source/two-source-join.program.json', import.meta.url), 'utf8');
+      const format = profileCount === 1 ? 'sql' : 'json';
+      const result = profileCount === 1 ? 'main' : 'joined';
+      const expected = profileCount === 1 ? [{id: 1}, {id: 2}]
+        : [{id: 1, left_amount: 23, right_amount: 0}, {id: 2, left_amount: 5, right_amount: 0}];
+      client.permitExplicitExecution();
+      const run = await client.startSource(text, {format});
+      assert.equal((await run.wait()).status, 'succeeded');
+      assert.deepEqual(await run.result(result).all(), expected);
+      const reader = await client.reopen();
+      const saved = await reader.attach(run.ref);
+      assert.equal((await saved.status()).status, 'succeeded');
+      assert.deepEqual(await saved.result(result).all(), expected);
+      const paths = observe(client.root);
+      const obsolete = new Set(['client-requests.sqlite3', 'checkpoint-journal.sqlite3',
+        'effect-ledger.sqlite3', 'delivery-attempts.sqlite3']);
+      assert.deepEqual(paths.filter(path => obsolete.has(basename(path))), [],
+        'Configured Source must leave the old Journals unopened');
+      const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+      assert.deepEqual(paths.filter(path => basename(path) === journalDatabaseFile),
+        [join('state', stateDirectory, journalDatabaseFile)]);
+    });
+  }
+}
 
 for (const entrance of ['local', 'http']) {
   test(`${entrance}: published Source facts preserve the selected Host capacity and lookup policy`, async t => {
