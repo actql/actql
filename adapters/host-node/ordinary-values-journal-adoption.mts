@@ -91,17 +91,18 @@ export type NodeValuesPublicationDatabase = Readonly<{
   observeTransactionPhysical(): PhysicalObservation;
 }>;
 
-export function openOrdinaryValuesState(root: string, native: unknown, publicationOwner: object) {
-  return openSelectedOrdinaryValuesState(root, native, publicationOwner, 'retained');
+export function openOrdinaryValuesState(root: string, native: unknown, publicationOwner: object,
+    evidenceDirectory = join(root, 'checkpoints')) {
+  return openSelectedOrdinaryValuesState(root, native, publicationOwner, evidenceDirectory, 'retained');
 }
 
 export function openFreshOrdinaryValuesState(root: string, native: unknown, publicationOwner: object,
-    emptyState?: LocalSqliteFileIdentity) {
-  return openSelectedOrdinaryValuesState(root, native, publicationOwner, 'fresh', emptyState);
+    emptyState?: LocalSqliteFileIdentity, evidenceDirectory = join(root, 'checkpoints')) {
+  return openSelectedOrdinaryValuesState(root, native, publicationOwner, evidenceDirectory, 'fresh', emptyState);
 }
 
 function openSelectedOrdinaryValuesState(root: string, native: unknown, publicationOwner: object,
-  kind: 'fresh' | 'retained', emptyState?: LocalSqliteFileIdentity) {
+  evidenceDirectory: string, kind: 'fresh' | 'retained', emptyState?: LocalSqliteFileIdentity) {
   assertOriginalPreparedLocalPublicationStoreOwnership(publicationOwner, join(root, 'publication'));
   const directory = join(root, localSqliteFormat.storeLocation.stateDirectory);
   let identity = emptyState;
@@ -126,8 +127,15 @@ function openSelectedOrdinaryValuesState(root: string, native: unknown, publicat
     prepareContentEvidenceKey(runtime: unknown, authorityCid: string, mode = kind): Promise<Uint8Array> {
       if (journal === undefined) return fail();
       const {installation} = journal.publisherInstallation(runtime);
-      return openNodeEvidenceKey(join(root, 'checkpoints'), authorityCid, {mode},
-        () => publisher.assertOriginalStore(), runtime, installation);
+      const parent = join(root, 'checkpoints');
+      const original = evidenceDirectory === parent ? undefined : lstatSync(parent, {bigint: true});
+      if (original !== undefined && !original.isDirectory()) return fail();
+      return openNodeEvidenceKey(evidenceDirectory, authorityCid, {mode}, () => {
+        publisher.assertOriginalStore();
+        if (original === undefined) return;
+        const current = lstatSync(parent, {bigint: true, throwIfNoEntry: false});
+        if (current?.isDirectory() !== true || current.dev !== original.dev || current.ino !== original.ino) fail();
+      }, runtime, installation);
     },
     prepareFreshProjectSource(moon: unknown, original: ReturnType<typeof prepareCanonicalStandardAccount>,
         subject: NodeValuesAccountSubject, observedAt: string, standardConnection?: string, frame?: AccountFrame) {
