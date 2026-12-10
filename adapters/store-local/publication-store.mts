@@ -73,7 +73,7 @@ import {acquireStoreOwnership} from './publication-store-ownership.mjs';
 import {beginPreparedStoreAdoption, releasePreparedOwnership, retainPreparedStoreAdoptionFailure}
   from './prepared-publication-store-ownership.mjs';
 import {indexKey, validateConfiguration, validateContractControl} from './publication-store-inputs.mjs';
-import {admitExistingStoreFormat, createOriginalStoreStorageBindings, createStoreContract, publicationStoreContract} from './publication-store-format.mjs';
+import {admitExistingStoreFormat, createOriginalStoreStorageBindings, createStoreContract, publicationStoreWorkDirectories, publicationStoreContract} from './publication-store-format.mjs';
 import {createPrivatePublicationEvidence} from './publication-store-private-evidence.mjs';
 import {retainOriginalLocalPublisherDatabase} from './original-publication-database.mjs';
 export {observeOriginalLocalPublisherDatabase} from './original-publication-database.mjs';
@@ -255,15 +255,9 @@ async function openOriginalLocalPublicationStore(
   const storeContractPath = resolve(root, 'store.json');
   await admitExistingStoreFormat(root, storeContractPath, storeContract, storeContractBytes,
     prepared, readOpeningDirectory, readOpeningMetadata);
-  for (const directory of [root, objectsDirectory, contractsDirectory,
-    stagingDirectory, custodyDirectory, captureCustodyDirectory, preparedSchemasDirectory,
-    attemptsDirectory, deliveriesDirectory,
-    manifestReadsDirectory, indexesDirectory, retentionExtensionsDirectory,
-    metadataInventoriesDirectory, metadataDeletionsDirectory,
-    physicalHoldingsDirectory, physicalHoldingDeletionsDirectory,
-    deletionsDirectory,
-    clocksDirectory]) {
-    await mkdir(directory, {recursive: true, mode: 0o700});
+  await mkdir(root, {recursive: true, mode: 0o700});
+  for (const name of publicationStoreWorkDirectories) {
+    await mkdir(resolve(root, name), {recursive: true, mode: 0o700});
   }
 
   const createdStore = await createStoreContract(root, storeContractPath, storeContractBytes,
