@@ -1360,7 +1360,6 @@ stable parked/stopping phase, bind a complete current census and the actual
 Run version, full ordered Slot/Entry/settlement vector and resume-intent fence,
 and invalidate the cut in the existing journal before unpark, entry or resource
 mutation can proceed; Run version alone cannot establish unchanged resources.
-In the combined Journal, `run_version` is the observed Run row revision plus one.
 
 <!-- requirement-block: original-resource.ack-and-admission -->
 Restoration admission MUST verify the original selected namespace, key generation,
