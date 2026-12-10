@@ -4,6 +4,8 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {open} from '../../packages/node/index.mjs';
+import {groupedCountCapacityProgram, groupedCountCapacityRows}
+  from '../../scripts/fixtures/relation-count-capacity.mjs';
 
 test('public Local publishes scalar count groups within its unchanged capacity policy', async () => {
   const stateDir = await mkdtemp(join(tmpdir(), 'actql-grouped-count-capacity-'));
@@ -23,5 +25,25 @@ test('public Local publishes scalar count groups within its unchanged capacity p
   } finally {
     await db.close();
     await rm(stateDir, {recursive: true, force: true});
+  }
+});
+
+
+test('public Local counts all and non-null rows across 5,000 grouped inputs', async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'actql-grouped-count-index-'));
+  let db: Awaited<ReturnType<typeof open>> | undefined;
+  try {
+    db = await open({stateDir});
+    const run = await db.start(groupedCountCapacityProgram());
+    const state = await run.wait({signal: AbortSignal.timeout(20_000)});
+    assert.equal(state.status, 'succeeded', JSON.stringify(state));
+    const ref = run.ref;
+    await db.close(); db = undefined;
+    db = await open({stateDir});
+    const saved = await db.attach(ref);
+    assert.deepEqual(await saved.result('answer').all(), groupedCountCapacityRows);
+  } finally {
+    try {await db?.close();}
+    finally {await rm(stateDir, {recursive: true, force: true});}
   }
 });
