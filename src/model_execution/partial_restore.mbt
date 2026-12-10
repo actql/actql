@@ -122,6 +122,7 @@ pub fn restore_prepared_model_call(
       authority: records.authority,
     },
   }
+  advance_restored_model_entry_prefix(state)
   Ok(())
 }
 
@@ -159,6 +160,10 @@ pub fn restore_prepared_model_unknown(
     return Err(issue)
   }
   state.unknown_calls[slot] = { attempt, authority, }
+  if state.restored_entry_prefix is None {
+    state.restored_entry_prefix = Some({ next: 0, rows: 0L, })
+  }
+  advance_restored_model_entry_prefix(state)
   Ok(())
 }
 
@@ -192,6 +197,25 @@ fn restore_model_unknown_quantities(
     }
   }
   Ok(())
+}
+
+///|
+/// Seed the contiguous prefix from the originals the recovery already
+/// authenticated. A gap or an unconfirmed settlement ends this proof.
+fn advance_restored_model_entry_prefix(state : ModelState) -> Unit {
+  guard state.restored_entry_prefix is Some(prefix) else { return }
+  for ;; {
+    let rows = if state.unknown_calls.contains(prefix.next) {
+      1L
+    } else if state.restored_calls.get(prefix.next)
+      is Some({ settlement: ConfirmedSettlement, .. }) {
+      2L
+    } else {
+      break
+    }
+    prefix.rows += rows
+    prefix.next += 1
+  }
 }
 
 ///|
@@ -340,6 +364,12 @@ pub fn adopt_reconciled_model_response(
   state.attempt_slots.push(token.slot)
   state.reconciled_responses[token.slot] = response
   state.unknown_calls.remove(token.slot)
+  // A response observation can later settle one historical Entry. Recheck
+  // the original prefix once before a later Write can use that changed count.
+  if state.restored_entry_prefix is Some(prefix) {
+    prefix.next = 0
+    prefix.rows = 0L
+  }
   token.adopted = true
   Ok(())
 }

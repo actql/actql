@@ -126,6 +126,7 @@ priv struct BoundedGlobalCountState {
   output_schema : @schema.Schema
   control : ControlBudget
   workspace : RowWorkspace
+  index_workspace : RowWorkspace?
   input_values : ValueBudget
   admitted_limits : @admitted.Limits
   mut output : AdmittedOutput?
@@ -297,6 +298,9 @@ fn cleanup_bounded_global_count_state(state : BoundedGlobalCountState) -> Bool {
   if state.charge_measure is Some(cursor) {
     clear_stepped_measure(cursor)
     state.charge_measure = None
+  }
+  if state.index_workspace is Some(indices) {
+    release_slots(indices, indices.live)
   }
   release_slots(state.workspace, state.workspace.live)
   if !state.accepted.val {
@@ -732,8 +736,9 @@ fn bounded_global_count_step(
       }
       StartSort => {
         let count = global_count_input_count(state.input)
-        if count > (state.workspace.limit - state.workspace.live) / 2 ||
-          !reserve_slots(state.workspace, count * 2) {
+        let workspace = state.index_workspace.unwrap_or(state.workspace)
+        if count > (workspace.limit - workspace.live) / 2 ||
+          !reserve_slots(workspace, count * 2) {
           return global_count_failure(Rows(RowLimit), progress, used)
         }
         state.sort_execution = start_bounded_index_sort_stepped(
@@ -774,7 +779,10 @@ fn bounded_global_count_step(
           Ok(BoundedIndexSortComplete(indices)) => {
             cleanup_bounded_index_sort(execution) |> ignore
             state.sort_execution = None
-            release_slots(state.workspace, count)
+            release_slots(
+              state.index_workspace.unwrap_or(state.workspace),
+              count,
+            )
             state.sorted_indices = Some(indices)
             state.row = 0
             state.phase = BeginGroup
@@ -784,6 +792,10 @@ fn bounded_global_count_step(
       }
       BeginGroup => {
         if state.row == global_count_input_count(state.input) {
+          if state.index_workspace is Some(workspace) {
+            state.sorted_indices = None
+            release_slots(workspace, workspace.live)
+          }
           state.phase = FinishOutput
           continue
         }
@@ -1232,12 +1244,31 @@ fn start_bounded_global_count_with_input(
       return Err(Completion(issue))
     }
   }
+  let (workspace, index_workspace) = if @lower.count_group_key_count(group) > 0 &&
+    generated.working is Some(growth) &&
+    growth.retained_outputs is Some(_) {
+    // Only the byte-metered task can fund both overlapping index arrays.
+    // All other slots remain under the original operation workspace ceiling.
+    let count = global_count_input_count(input).to_int64()
+    (
+      working_row_workspace(generated, max_entries),
+      Some(
+        working_row_workspace(
+          generated,
+          Int64::min(2147483647L, 2L * count).to_int(),
+        ),
+      ),
+    )
+  } else {
+    (row_workspace(max_entries), None)
+  }
   let state : BoundedGlobalCountState = {
     input,
     group,
     output_schema,
     control: { remaining: max_work, max_frames, },
-    workspace: row_workspace(max_entries),
+    workspace,
+    index_workspace,
     input_values,
     admitted_limits: {
       max_nodes: output_values.max_nodes,
