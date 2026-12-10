@@ -19,8 +19,8 @@ fn ordered_transfer_source_input(
     chunks.map(chunk => "sha256:" + @sha.hex(chunk)),
     chunks.map(chunk => chunk.length().to_int64()),
     rows,
-    10,
-    4096,
+    Int32::max(10, chunks.length()),
+    262144,
     total,
   ).unwrap()
   let request = @transfer.prepare_request(
@@ -52,12 +52,60 @@ fn ordered_transfer_source_input(
 }
 
 ///|
+test "retained transfer metadata admits 1000 rows and rejects one more before opening bytes" {
+  let original = retained_source_limits()
+  let limits = { ..original, max_rows: original.max_wire_bytes, }
+  let codec_cid = @execution.ordered_rows_canonical_contract_cid()
+  let codec = register_native_remote_standard_row_codec(
+    standard_transfer_input_cid("1"),
+    standard_transfer_input_cid("2"),
+    codec_cid,
+  ).unwrap()
+  let (prepared, _, _, _) = retained_transfer_run()
+  let (sequence, program) = retained_source_sequence(prepared)
+  for rows in [1000, 1001] {
+    // At metadata admission only: decode validates the actual row framing
+    // separately, and the next test uses valid ordered-array bytes.
+    let input = ordered_transfer_source_input(
+      Array::make(rows, b"0"),
+      Array::make(rows, 1),
+    )
+    let reads = Ref(0)
+    let physical = register_native_remote_standard_physical_source(
+      input,
+      () => true,
+      (_, _) => {
+        reads.val += 1
+        Err("unexpected-read")
+      },
+      () => true,
+    )
+    let admitted = prepare_native_remote_standard_physical_admission(
+      input, physical, codec, sequence, program, limits,
+    )
+    let stopped = if rows == 1000 {
+      cancel_native_remote_standard_physical_admission(admitted.unwrap())
+    } else {
+      let failure = admitted.unwrap_err()
+      assert_eq(
+        native_remote_standard_input_failure_code(failure),
+        "transfer-input-limit",
+      )
+      failure
+    }
+    assert_true(retry_native_remote_standard_input_failure_cleanup(stopped))
+    assert_eq(reads.val, 0)
+  }
+}
+
+///|
 fn ordered_transfer_source_capture(
   chunks : Array[Bytes],
   rows : Array[Int32],
   cleanup_ready : Ref[Bool],
   releases : Ref[Int32],
   codec_cid~ : String = @execution.ordered_rows_canonical_contract_cid(),
+  limits~ : NativeRemoteStandardTransferSourceLimits = retained_source_limits(),
 ) -> Result[
   NativeRemoteStandardTransferSource,
   NativeRemoteStandardInputFailure,
@@ -97,13 +145,56 @@ fn ordered_transfer_source_capture(
   let (prepared, _, _, _) = retained_transfer_run()
   let (sequence, program) = retained_source_sequence(prepared)
   acquire_native_remote_standard_physical_source(
-    input,
-    physical,
-    codec,
-    sequence,
-    program,
-    retained_source_limits(),
+    input, physical, codec, sequence, program, limits,
   )
+}
+
+///|
+test "ordered retained transfer admits the last whole row in its original byte envelope" {
+  let original = retained_source_limits()
+  let limits = { ..original, max_rows: original.max_wire_bytes, }
+  // The shortest fixture row takes nine bytes with its opening delimiter;
+  // the final bracket makes 111 rows exactly 1,000 bytes.
+  let rows = Array::makei(111, index => {
+    if index == 0 {
+      b"[{\"id\":1}"
+    } else if index == 110 {
+      b",{\"id\":1}]"
+    } else {
+      b",{\"id\":1}"
+    }
+  })
+  let capture = ordered_transfer_source_capture(
+    rows,
+    Array::make(111, 1),
+    Ref(true),
+    Ref(0),
+    limits~,
+  ).unwrap()
+  assert_eq(
+    @query.captured_source_row_count(
+      native_remote_standard_transfer_captured_source(capture),
+    ),
+    Some(111),
+  )
+  assert_true(finish_native_remote_standard_transfer_source(capture))
+
+  rows[110] = b",{\"id\":1}"
+  rows.push(b",{\"id\":1}]")
+  let releases = Ref(0)
+  let failure = ordered_transfer_source_capture(
+    rows,
+    Array::make(112, 1),
+    Ref(true),
+    releases,
+    limits~,
+  ).unwrap_err()
+  assert_eq(
+    native_remote_standard_input_failure_code(failure),
+    "transfer-input-limit",
+  )
+  assert_true(retry_native_remote_standard_input_failure_cleanup(failure))
+  assert_eq(releases.val, 1)
 }
 
 ///|
@@ -146,6 +237,25 @@ test "ordered export Transfer admits exact fragmented first middle and last chun
   assert_eq(text.val, "[{\"id\":3},{\"id\":1},{\"id\":2}]")
   @execution.cancel_completed_export_receipt(receipt)
   assert_true(finish_native_remote_standard_transfer_source(source))
+  assert_true(finish_native_remote_standard_transfer_source(source))
+  assert_eq(releases.val, 1)
+}
+
+///|
+test "ordered export Transfer admits several rows in one fragmented chunk" {
+  let releases = Ref(0)
+  let source = ordered_transfer_source_capture(
+    [b"[{\"id\":3},{\"id\":1}", b",{\"id\":2}]"],
+    [2, 1],
+    Ref(true),
+    releases,
+  ).unwrap()
+  assert_eq(
+    @query.captured_source_row_count(
+      native_remote_standard_transfer_captured_source(source),
+    ),
+    Some(3),
+  )
   assert_true(finish_native_remote_standard_transfer_source(source))
   assert_eq(releases.val, 1)
 }
