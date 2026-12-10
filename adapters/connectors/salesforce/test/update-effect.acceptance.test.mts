@@ -6,6 +6,11 @@
 // the update path moves to the common author interface and must hold, unchanged,
 // after it.
 import assert from 'node:assert/strict';
+import {mkdir, readFile, rename, rm, symlink, writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {userInfo} from 'node:os';
+import {bytesCid} from '../../../host-node/local-account-config.mjs';
+import {prepareOrdinaryHostJournal} from '../../../host-node/ordinary-host-journal.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import test, {type TestContext} from 'node:test';
 import type {RunReference, RunState, SubmissionOutcome} from '../../../../packages/sdk/index.mjs';
@@ -86,6 +91,53 @@ async function resumed(setup: Setup, execution: Run) {
   });
   return {host, attached, state};
 }
+
+test('configured Salesforce publication admits only its unused installation shell', async t => {
+  const setup = await readComputeEffectInstallation(t);
+  const root = join(setup.root, 'state');
+  const publication = join(root, 'publication');
+  const index = join(publication, 'delivery-attempts.sqlite3');
+  const originalIndex = await readFile(index);
+  const storeAuthority = bytesCid(Buffer.from(JSON.stringify({
+    version: 'actql-local-store-owner/0.1', root, principalId: userInfo().username,
+  })));
+  const prepared = () => prepareOrdinaryHostJournal({host: {}, installation: {root}, generation: {}});
+  const roster = {kind: 'configured' as const, files: [], publicationAuthority: storeAuthority};
+  async function admit(selected?: Parameters<ReturnType<typeof prepared>['prepareCanonicalRoot']>[0]) {
+    const view = prepared();
+    try {return await view.prepareCanonicalRoot(selected);}
+    finally {assert.equal((await view.close()).pending, false);}
+  }
+  const refusal = {code: 'LocalAccountJournalOriginalUnavailable'};
+  await assert.rejects(admit(), refusal);
+  await assert.rejects(admit({...roster, publicationAuthority: 'sha256:' + 'f'.repeat(64)}), refusal);
+  const foreign = join(root, 'unselected.json');
+  await writeFile(foreign, '{}');
+  await assert.rejects(admit(roster), refusal);
+  await rm(foreign);
+  const path = join(publication, 'objects');
+  const original = join(setup.root, 'objects-original');
+  await rename(path, original);
+  await symlink(original, path, 'dir');
+  await assert.rejects(admit(roster), refusal);
+  await rm(path);
+  await rename(original, path);
+  const foreignObject = join(path, 'retained');
+  await writeFile(foreignObject, 'retained');
+  await assert.rejects(admit(roster), refusal);
+  await rm(foreignObject);
+  const requests = join(root, 'requests');
+  await mkdir(requests);
+  await assert.rejects(admit(roster), refusal);
+  await rm(requests, {recursive: true});
+  assert.equal(await admit(roster), 'fresh');
+  assert.deepEqual(await readFile(index), originalIndex);
+  const database = new DatabaseSync(index);
+  try {database.exec("INSERT INTO grant_uses VALUES ('used-grant', 1)");}
+  finally {database.close();}
+  await assert.rejects(admit(roster), refusal);
+  await assert.rejects(readFile(join(root, 'state', 'client.sqlite3')), {code: 'ENOENT'});
+});
 
 test('typed values and nulls are held, approved across restarts and written once as approved',
   async t => {

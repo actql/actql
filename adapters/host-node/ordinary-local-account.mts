@@ -3,6 +3,7 @@
 // adoption, not permits inferred from a missing file or a profile label.
 import {lstat, mkdir, open} from 'node:fs/promises';
 import {join} from 'node:path';
+import {readBounded} from '../store-local/publication-store-io.mjs';
 import {randomUUID} from 'node:crypto';
 import {readBoundedConfigurationUtf8, withOriginalFile} from './source-profile-json.mjs';
 import {readHostRootAccountAdoption, adoptHostRootAccount, type admitHostRootFormat} from './host-root-format.mjs';
@@ -106,8 +107,25 @@ function materializeStandardAccount(moon: Runtime, accountId: string, principal:
   return {identity, configuration};
 }
 
+function readInitializationIntent(value: unknown, principal: string): InitializationIntent {
+  const intent = value as InitializationIntent;
+  if (!exact(intent, ['version', 'record_id', 'account_id', 'principal']) ||
+      intent.version !== 'actql-local-account-initialization/0.1' || intent.principal !== principal ||
+      ![intent.record_id, intent.account_id].every(field => typeof field === 'string' &&
+        field.length > 0 && field.length <= 128)) fail('LocalAccountInitializationInvalid');
+  return intent;
+}
+
+export async function readUnadoptedStandardAccountId(root: string, principal: string) {
+  const bytes = await readBounded(join(root, 'account-initialization.json'), maximum, undefined, undefined, true);
+  let value: unknown;
+  try {value = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes));}
+  catch (cause) {return fail('LocalAccountInitializationInvalid', cause);}
+  return readInitializationIntent(value, principal).account_id;
+}
+
 export function prepareCanonicalStandardAccount(moon: Runtime, principal: string, subjects: Subjects,
-  construction?: Construction) {
+  construction?: Construction, accountId = 'local-' + randomUUID()) {
   if (construction !== undefined && !isAccountConstruction(construction)) fail('ForeignAccountConstruction');
   const frame = construction?.begin();
   const parse = (wire: string) => {
@@ -115,7 +133,6 @@ export function prepareCanonicalStandardAccount(moon: Runtime, principal: string
     return JSON.parse(wire);
   };
   try {
-    const accountId = 'local-' + randomUUID();
     const {configuration} = materializeStandardAccount(moon, accountId, principal, subjects, parse, frame);
     const account = frame === undefined ? moon.executionAuthorizationAdmit(configuration) : frame.admit(moon, configuration);
     const admitted = parse(moon.executionAuthorizationAccountJson(account));
@@ -195,11 +212,7 @@ async function prepareOrdinaryLocalAccountOriginal<Authorization extends object>
     await createOriginal(intentPath, intentWire, root);
   }
   // The exact key and scalar checks below establish this persisted intent shape.
-  const intent = parse(intentWire) as InitializationIntent;
-  if (!exact(intent, ['version', 'record_id', 'account_id', 'principal']) ||
-      intent.version !== 'actql-local-account-initialization/0.1' || intent.principal !== principal ||
-      ![intent.record_id, intent.account_id].every(value => typeof value === 'string' &&
-        value.length > 0 && value.length <= 128)) fail('LocalAccountInitializationInvalid');
+  const intent = readInitializationIntent(parse(intentWire), principal);
   frame?.prepare(0n, 256n + 3n * BigInt(Buffer.byteLength(intentWire, 'utf8')));
   const initializationCid = bytesCid(Buffer.from(intentWire, 'utf8'));
   if (adopted !== undefined && (adopted.initialization_cid !== initializationCid ||

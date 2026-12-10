@@ -210,7 +210,7 @@ async function contentKeyRuntime(runtime?: unknown) {
     'connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href)) as NodeKeyRuntime;
 }
 
-const bindingName = 'private-evidence-binding';
+export const PRIVATE_EVIDENCE_BINDING_FILE = 'private-evidence-binding';
 
 function sameBindingFile(observed: BigIntStats, original: MetadataOriginal) {
   return observed.isFile() && observed.dev === original.dev && observed.ino === original.ino &&
@@ -239,7 +239,7 @@ async function prepareNodeEvidenceKey(stateDirectory: string, authority: string,
     await syncPrivateEvidenceInitializationPath(stateDirectory, current);
   }
   let binding: MetadataOriginal | undefined;
-  const observesBinding = (name: string) => startup.publicationContract !== undefined && name === bindingName;
+  const observesBinding = (name: string) => startup.publicationContract !== undefined && name === PRIVATE_EVIDENCE_BINDING_FILE;
   const read: KeyRead = (name, maximum) => readPrivateEvidenceInstallationFile(join(stateDirectory, name), maximum, current,
     observesBinding(name) ? original => {binding = original;} : undefined);
   const create: KeyCreate = async (name, bytes) => {
@@ -304,7 +304,7 @@ export async function preparePrivateEvidenceKeyInstallation(stateDirectory: stri
   }, current, moon);
   if (selected === undefined) return undefined;
   const {key, reopened} = selected;
-  const bindingPath = join(stateDirectory, bindingName);
+  const bindingPath = join(stateDirectory, PRIVATE_EVIDENCE_BINDING_FILE);
   let binding = selected.binding;
   let replacement = selected.replacement;
   let storeConfirmed = false;

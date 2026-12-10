@@ -2796,8 +2796,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   function openCanonicalHost(standardRealization: string,
       projectSources?: ReturnType<typeof readInstalledProjectSourcePreparation>['sources']) {
     const options = {directory: join(root, 'publication'), ...hostResultStorePolicy};
-    const source = {moon, principal: principalId, observedAt: now()};
     const account = mockAccount?.authorization ?? configuredAccount;
+    const source = {moon, principal: principalId, observedAt: now(),
+      ...(mockSourceInstallation ? {} : {rootRoster: {kind: 'configured' as const,
+        files: [...selectedSourcePaths, ...selectedEffectPaths,
+          ...(typeof account?.accountConfig === 'string' ? [account.accountConfig] : [])],
+        ...(selectedSourcePaths.length > 0 || selectedEffectPaths.length > 0 || effectInstallation !== undefined
+          ? {publicationAuthority: storeAuthorityCid} : {})}})};
     const epoch = {submissionEpochNow: authorization?.faultInjection?.submissionEpochNow,
       submissionEpochTtlMs: authorization?.faultInjection?.submissionEpochTtlMs};
     return account === undefined
@@ -3209,7 +3214,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       if (!('prepareCanonicalRoot' in selectedJournalOwner)) {
         throw clientOperationError('HostJournalPreparationUnavailable');
       }
-      await selectedJournalOwner.prepareCanonicalRoot(mockAccountDirectory);
+      await selectedJournalOwner.prepareCanonicalRoot({accountDirectory: mockAccountDirectory});
       mockModels = await preparation.installMockModels(moon);
       mockAccount = await preparation.initializeMockAccount(moon, principalId, authorization, mockModels, 'source');
       if (mockAccount !== undefined) authorization = mockAccount.authorization;

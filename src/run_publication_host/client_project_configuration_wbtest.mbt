@@ -178,3 +178,45 @@ test "project configuration rejects invalid and duplicate catalog locators" {
     )
   }
 }
+
+///|
+test "named profile selection returns only the declared locators" {
+  let config = admit_client_project_configuration(
+    "{\"version\":\"actql-config/0.1\",\"profile\":\"mock\",\"profiles\":{\"mock\":{\"connectors\":\"mock-connections.json\",\"mock\":{\"data\":\"seed.json\"}},\"dev\":{},\"qa\":{\"connectors\":\"qa.json\",\"state_dir\":\"./qa-state\"}}}",
+  ).unwrap()
+  let (default, name) = config.resolve_named_profile(None, 100).unwrap()
+  assert_eq(name, Some("mock"))
+  assert_eq(default.mock_data_file(), Some("seed.json"))
+  let (qa, selected) = config.resolve_named_profile(Some("qa"), 100).unwrap()
+  assert_eq(selected, Some("qa"))
+  assert_eq(qa.connectors_file(), Some("qa.json"))
+  assert_eq(qa.state_directory(), "./qa-state")
+  assert_eq(qa.mock_data_file(), None)
+  assert_eq(
+    config.resolve_named_profile(Some("missing"), 100) is Err(InvalidProfile),
+    true,
+  )
+  assert_true(
+    select_client_project_profile(Some(config), Some("qa"), 100)
+    is Err(InvalidProfile),
+  )
+  let empty = admit_client_project_configuration(
+    "{\"version\":\"actql-config/0.1\",\"profiles\":{\"dev\":{},\"prod\":{}}}",
+  ).unwrap()
+  assert_true(empty.resolve_named_profile(None, 100) is Err(InvalidProfile))
+}
+
+///|
+test "named project profiles refuse ambiguous and mixed locators" {
+  for
+    wire in [
+      "{\"version\":\"actql-config/0.1\",\"profile\":\"prod\",\"profiles\":{\"dev\":{}}}",
+      "{\"version\":\"actql-config/0.1\",\"connectors\":\"shared.json\",\"profiles\":{\"dev\":{}}}",
+      "{\"version\":\"actql-config/0.1\",\"profiles\":{\"dev\":{\"mock\":{\"data\":\"seed.json\"}}}}",
+      "{\"version\":\"actql-config/0.1\",\"profiles\":{\"dev\":{},\"dev\":{}}}",
+    ] {
+    assert_true(
+      admit_client_project_configuration(wire) is Err(InvalidConfiguration),
+    )
+  }
+}
