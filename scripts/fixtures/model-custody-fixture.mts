@@ -80,9 +80,10 @@ export function readCombinedModelEvidence(root: string, run: string, store: stri
         const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(envelope.nonce, 'base64'));
         decipher.setAAD(Buffer.from(`${envelope.version}\0${role}\0${reference.cid}`));
         decipher.setAuthTag(Buffer.from(envelope.tag, 'base64'));
-        const {self_cid, ...evidence} = parse(Buffer.concat([
+        const identityField = role === 'model_capture_bundle' ? 'bundle_cid' : 'self_cid';
+        const {[identityField]: identity, ...evidence} = parse(Buffer.concat([
           decipher.update(Buffer.from(envelope.ciphertext, 'base64')), decipher.final()]));
-        assert.equal(self_cid, reference.cid);
+        assert.equal(identity, reference.cid);
         assert.equal(cid(evidence), reference.cid);
         return [role, evidence] as const;
       }));
