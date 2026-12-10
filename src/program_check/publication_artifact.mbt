@@ -103,7 +103,7 @@ fn publication_metadata(
 fn prepare_publication_row_artifact(
   unit : BuiltUnit,
   index : Int32,
-  host : @host.Witness,
+  host : @host.Witness?,
   budget : IdentityBudget,
   proofs~ : Array[ReidentifiedStep]? = None,
   on_body_preparation~ : (() -> Unit)? = None,
@@ -112,13 +112,13 @@ fn prepare_publication_row_artifact(
   guard unit.publication_rows.get(index) is Some(selected) else {
     raise ForeignOwner
   }
-  if !physical_equal(
-      @host.ceiling(host),
-      @context.publication_row_limit_host(selected),
-    ) {
+  if !publication_row_host_matches(selected, host) {
     raise ForeignOwner
   }
-  let host_wire = publication_host_wire(host, remaining)
+  let host_wire = match host {
+    Some(witness) => Some(publication_host_wire(witness, remaining))
+    None => None
+  }
   let proofs = match proofs {
     Some(v) => v
     None => publication_proofs([unit], selected, remaining)
@@ -129,16 +129,18 @@ fn prepare_publication_row_artifact(
     remaining,
     limits=input_limits,
   )
-  let mut has_host = false
-  for witness in witnesses {
-    identity_charge(remaining, @host.cid(host).length())
-    if @wire.cid(witness) == @host.cid(host) {
-      has_host = true
+  if host is Some(host) && host_wire is Some(host_wire) {
+    let mut has_host = false
+    for witness in witnesses {
+      identity_charge(remaining, @host.cid(host).length())
+      if @wire.cid(witness) == @host.cid(host) {
+        has_host = true
+      }
     }
-  }
-  if !has_host {
-    identity_charge(remaining, 1)
-    witnesses.push(host_wire)
+    if !has_host {
+      identity_charge(remaining, 1)
+      witnesses.push(host_wire)
+    }
   }
   // Cap the validation traversal before running it. The exact reference count
   // is reported by the checked arithmetic collection and charged on success.

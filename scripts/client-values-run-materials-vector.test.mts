@@ -120,9 +120,9 @@ test('current contract inputs independently determine the Values Run and consumi
   const barrier = JSON.parse(readFileSync('spec/manifests/actql-barrier-contracts-0.1.json', 'utf8'));
   const dependencies = valuesDependencyOracle();
   const identity = valuesProgramOracle();
-  assert.equal(dependencies.unit, "sha256:abae1acbe39434102e43ad414cef3b8868f36a7b3c29594d6a88e9042c2a3b27");
-  assert.equal(dependencies.proof, "sha256:2b35011e7fda4afcfa6230888cb8a17a6080725460d2133fc7b3e2ced438c2e9");
-  assert.equal(dependencies.resultPlan, "sha256:9e56bea64b491354bfa4d2d99626832f558b85a2235821adf342eb233cb3ccf9");
+  assert.equal(dependencies.unit, "sha256:51b80133f3d1fc5a404c86dea8e99c70e7b31411ab347812f65b7ddb42de1276");
+  assert.equal(dependencies.proof, "sha256:ac810fee21196aa5f35df961518cf64cdbb6ae4a274eb8d1fca2724dca9b755a");
+  assert.equal(dependencies.resultPlan, "sha256:e698af24aa73c8b7f09df69a5d4295df74653d0ac308b6732a376abd03b7a0e1");
   assert.equal(identity.programCid, "sha256:df7cd69afb575ed9b04e2fdeae1488114efb9cd1a39a77545c47415c5b247103");
   assert.equal(identity.semanticsCid, "sha256:b3e541a4c4c011de7c10b1d3a89cb526d5ee7f656e9704fa287a8754e8755661");
   const submissionSource = readFileSync('adapters/host-node/client-submission-input.test.mjs', 'utf8');
@@ -140,17 +140,17 @@ test('current contract inputs independently determine the Values Run and consumi
   const candidates = current.executable.resolved_limits[0].candidates;
   assert.deepEqual(candidates.map(candidate => candidate.role),
     ["host_ceiling", "proven_upper_bound"]);
-  assert.deepEqual(candidates.map(candidate => candidate.witness_cid), ["sha256:0be26207531164e3664cb1fa31b605f564607a01ac043f29acaa3c86e67a5568", "sha256:f263c58d88f7b9f7f263cfa7512f8cd104d2e963615b4979390d53d5f48923d6"]);
+  assert.deepEqual(candidates.map(candidate => candidate.witness_cid), ["sha256:0be26207531164e3664cb1fa31b605f564607a01ac043f29acaa3c86e67a5568", "sha256:cfd817d8f1c0276d93c7a649162a041603f9a7245db96ddd28ee14f1927c129c"]);
   assert.deepEqual(current.executable.resolved_limits, valuesPublicationOracle().limits);
   assert.deepEqual(current.executable.limit_bindings, valuesPublicationOracle().bindings);
   assert.equal(current.template.bound_invocation_template_cid,
     "sha256:d3e68e5ad2727704dc1f922ca8378a6d9b429fbfa76d5340e54f96723eef8681");
   assert.equal(current.executable.executable_plan_cid,
-    "sha256:48b6f4d0c5c3af4daeb8dd092d1fe7373de6bcb4b12cb816de13e21b7327bb52");
+    "sha256:4d2538b4014f59cf18dc21004ca831c3f745edda92955fdcfb2036cc5a300196");
   assert.equal(current.compiled.compiled_plan_cid,
-    "sha256:a564d4d1724c859ad6bd04afe377d34f89fdc615804c237773baeb2f7cbe847b");
+    "sha256:fded13b2a37df80338c27e47f6c15ef861a0d4a0b123cc0d05bcd381aa13ea7f");
   assert.equal(current.run.run_definition_cid,
-    "sha256:b9a133a19d4700f1f0b67aaf35478e59c46c6bcca317998408f0f2ca46a751d2");
+    "sha256:eba2a15750a5f3d9161957e530a942f3cd8b1b9281c900ff0c6054e51d73bd5e");
   const runSource = readFileSync('src/run_publication_host/client_values_run_materials_wbtest.mbt', 'utf8');
   assert.ok(runSource.includes(current.run.run_definition_cid));
   const consumingProgram = runSource.match(

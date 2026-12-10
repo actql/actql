@@ -159,9 +159,10 @@ fn LocalCommandConfiguration::checked_environment(
 // First-adoption default DATA only, before configuration signing or Program
 // checking. An absent selection is the explicit/retained pass-through. The
 // original packaged asset bytes and independent runtime identity stay intact.
-fn local_product_model_policy_originals(
+fn local_product_policy_originals(
   originals : Array[(String, Bytes)],
   policy : @local_values.ClientLocalResourcePolicy?,
+  ordinary~ : Bool = false,
 ) -> Array[(String, Bytes)] raise ClientStop {
   guard policy is Some(policy) else { return originals }
   guard @local_values.client_local_preparation_initial_limits(policy) is Some(_) else {
@@ -205,6 +206,9 @@ fn local_product_model_policy_originals(
     stop("LocalProductDefaultsNotAdmitted")
   }
   capacity["max_model_request_bytes_per_item"] = Json::number(bytes.to_double())
+  if ordinary {
+    ignore(capacity.remove("max_artifact_rows"))
+  }
   ignore(body.remove("evidence_bundle_cid"))
   let encode = fn(value : Json) -> String raise ClientStop {
     local_project_mock_relation_wire(value).unwrap_or_else(() => {
@@ -216,7 +220,7 @@ fn local_product_model_policy_originals(
   selection["evidence_bundle_cid"] = Json::string(cid)
   let environment = encode(Json::object(body))
   // The ordinary selected configuration consumer performs its one Environment
-  // admission. This constructor changes only a typed policy scalar and the
+  // admission. This constructor changes only the selected policy and the
   // canonical references; it does not add a second checker here.
   // New first-adoption originals, never mutation of an issued configuration
   // or the raw packaged assets. The existing initialization Owner signs and

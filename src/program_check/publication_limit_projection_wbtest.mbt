@@ -16,7 +16,7 @@ fn original_prepare_publication_row_artifact(
   }
   if !physical_equal(
       @host.ceiling(host),
-      @context.publication_row_limit_host(selected),
+      @context.publication_row_limit_host(selected).unwrap(),
     ) {
     raise ForeignOwner
   }
@@ -80,7 +80,7 @@ fn original_prepare_publication_row_artifact(
   let body = prepare_publication_row_body(
     unit,
     index,
-    host,
+    Some(host),
     remaining,
     proofs=Some(proofs),
     on_body_preparation~,
@@ -120,7 +120,7 @@ test "typed publication limit preserves canonical bytes and original logical deb
   let (_, _, _, _, units) = remote_construction_fixture(construction)
   let unit = units[0]
   let host = @host.create(
-    @context.publication_row_limit_host(unit.publication_rows[0]),
+    @context.publication_row_limit_host(unit.publication_rows[0]).unwrap(),
     { max_bytes: 10000, max_nodes: 1000, max_depth: 100, },
   ).unwrap()
   let before = IdentityBudget::{
@@ -131,7 +131,7 @@ test "typed publication limit preserves canonical bytes and original logical deb
   }
   let after = IdentityBudget::{ ..before, }
   let old = original_prepare_publication_row_artifact(unit, 0, host, before)
-  let typed = prepare_publication_row_artifact(unit, 0, host, after)
+  let typed = prepare_publication_row_artifact(unit, 0, Some(host), after)
   assert_eq(@wire.limit_cid(typed), @wire.limit_cid(old))
   assert_eq(@wire.limit_subject(typed), @wire.limit_subject(old))
   assert_true(@wire.limit_creation_usage(typed) is Some(_))

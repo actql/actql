@@ -160,14 +160,14 @@ test "publication witness construction separates retained identities from repeat
     for index in 0..<@checked.unit_publication_count(program, unit).unwrap() {
       let publication = @checked.unit_publication_at(program, unit, index).unwrap()
       expected += @capacity.claim_count(
-        @capacity.limit_claims(@checked.publication_rows(publication)),
+        @capacity.limit_claims(@checked.publication_rows(publication).unwrap()),
       ).to_int64()
       expected += @capacity.claim_count(
         @capacity.limit_claims(@checked.publication_bytes(publication)),
       ).to_int64()
       for
         claim in [
-          @checked.publication_rows(publication),
+          @checked.publication_rows(publication).unwrap(),
           @checked.publication_bytes(publication),
         ] {
         let claims = @capacity.limit_claims(claim)

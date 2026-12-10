@@ -10,11 +10,10 @@ test "one publication artifact prepares its original row candidates once" {
   let unit = units[0]
   let selected = unit.publication_rows[0]
   assert_true(@context.publication_row_limit_program_count(selected) > 0)
-  let host = @host.create(@context.publication_row_limit_host(selected), {
-    max_bytes: 10000,
-    max_nodes: 1000,
-    max_depth: 100,
-  }).unwrap()
+  let host = @host.create(
+    @context.publication_row_limit_host(selected).unwrap(),
+    { max_bytes: 10000, max_nodes: 1000, max_depth: 100, },
+  ).unwrap()
   let budget = IdentityBudget::{
     work: 1000000,
     bytes: 100000,
@@ -25,7 +24,7 @@ test "one publication artifact prepares its original row candidates once" {
   let artifact = prepare_publication_row_artifact(
     unit,
     0,
-    host,
+    Some(host),
     budget,
     on_body_preparation=Some(() => preparations[0] += 1),
   )
@@ -54,11 +53,11 @@ test "publication body reuse does not accept an equal foreign Host owner" {
   }
   let (_, _, _, _, foreign) = local_construction_fixture(other_budget)
   let host = @host.create(
-    @context.publication_row_limit_host(foreign[0].publication_rows[0]),
+    @context.publication_row_limit_host(foreign[0].publication_rows[0]).unwrap(),
     { max_bytes: 10000, max_nodes: 100, max_depth: 10, },
   ).unwrap()
   let expected = @host.create(
-    @context.publication_row_limit_host(original[0].publication_rows[0]),
+    @context.publication_row_limit_host(original[0].publication_rows[0]).unwrap(),
     { max_bytes: 10000, max_nodes: 100, max_depth: 10, },
   ).unwrap()
   assert_eq(@host.cid(host), @host.cid(expected))
@@ -73,7 +72,7 @@ test "publication body reuse does not accept an equal foreign Host owner" {
     prepare_publication_row_artifact(
       original[0],
       0,
-      host,
+      Some(host),
       budget,
       on_body_preparation=Some(() => preparations[0] += 1),
     )

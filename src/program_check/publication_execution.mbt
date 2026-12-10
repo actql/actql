@@ -14,7 +14,7 @@ pub enum PublicationFailure {
 // membership; those prerequisites do not become unconditional runtime facts.
 struct PublicationExecution {
   selection : @context.PublicationRowLimit
-  rows : @wire.LimitClaim
+  rows : @wire.LimitClaim?
   bytes : @wire.LimitClaim
   proofs : Array[ReidentifiedStep]
   source_policy : PublicationSourcePolicy?
@@ -53,23 +53,29 @@ fn prepare_publication_execution(
   }
   let remaining = IdentityBudget::{ ..budget, }
   identity_charge(remaining, 1)
-  let host = publication_host(
-    @context.publication_row_limit_host(selection),
-    remaining,
-  )
+  let host = match @context.publication_row_limit_host(selection) {
+    Some(ceiling) => Some(publication_host(ceiling, remaining))
+    None => None
+  }
   let proofs = publication_proofs(
     units.unwrap_or([unit]),
     selection,
     remaining,
     conversion~,
   )
-  let rows = prepare_publication_row_artifact(
-    unit,
-    index,
-    host,
-    remaining,
-    proofs=Some(proofs),
-  )
+  let rows = if @context.publication_row_limit_maximum(selection) is Some(_) {
+    Some(
+      prepare_publication_row_artifact(
+        unit,
+        index,
+        host,
+        remaining,
+        proofs=Some(proofs),
+      ),
+    )
+  } else {
+    None
+  }
   let bytes = prepare_publication_bytes(unit, index, remaining)
   let source_policy = prepare_publication_source_policy(
     unit,

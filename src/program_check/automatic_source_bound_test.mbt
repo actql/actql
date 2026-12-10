@@ -21,13 +21,13 @@ test "global group derives its one-row bound rather than transferring an empty i
   assert_eq(
     @context.publication_row_limit_maximum(
       @program_check.publication_selection(input),
-    ),
+    ).unwrap(),
     0L,
   )
   assert_eq(
     @context.publication_row_limit_maximum(
       @program_check.publication_selection(output),
-    ),
+    ).unwrap(),
     1L,
   )
   let proof = @program_check.publication_proof_at(output, 0).unwrap()
