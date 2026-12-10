@@ -322,7 +322,8 @@ pub fn client_bind_node_model_entry_write(
     journal,
     run,
     (_, reader) => {
-      guard run.read_row(
+      guard @model.prepared_model_scope(prepared) is Some(scope) &&
+        run.read_row(
           reader,
           run_key,
           @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
@@ -362,6 +363,9 @@ pub fn client_bind_node_model_entry_write(
               count,
               run.max_scope_bytes,
               run.max_reservations,
+              preceding_slot=Some(slot => {
+                observe_node_model_preceding_slot(run, reader, scope, slot)
+              }),
             )
           },
         ),
@@ -463,6 +467,55 @@ fn read_node_model_call_entry_rows(
     }
     Err(_) => Err(unavailable)
   }
+}
+
+///|
+fn observe_node_model_call_records(
+  reader : @node_sqlite.SqliteRecordLoan,
+  scope : @publication.BoundModelInvocationScope,
+  slot : Int32,
+  fund : (Int64) -> Bool,
+) -> Result[Bool?, @model.ModelCallEntryJournalIssue] {
+  let ordinal = @model.model_call_entry_journal_ordinal_key(scope, slot)
+  let pointer = match
+    reader.read(ordinal.namespace_name, ordinal.key, 71L, fund) {
+    Ok(None) => return Ok(None)
+    Ok(Some(pointer)) if pointer.revision == 0L => pointer
+    _ => return Err(@model.ForeignOriginal)
+  }
+  let attempt = @utf8.decode(pointer.body) catch {
+    _ => return Err(@model.ForeignOriginal)
+  }
+  guard @publication.valid_contract_cid(attempt) &&
+    reader.observe("client_model_call_originals", attempt) is Ok(Some(entry)) &&
+    entry.revision == 0L &&
+    entry.body_bytes > 0L &&
+    entry.body_bytes <= @model.MODEL_CALL_ENTRY_JOURNAL_BODY_BYTES.to_int64() else {
+    return Err(@model.ForeignOriginal)
+  }
+  match reader.observe("client_model_call_settlements", attempt) {
+    Ok(None) => Ok(Some(false))
+    Ok(Some(row)) if row.revision == 0L &&
+      row.body_bytes > 0L &&
+      row.body_bytes <= @model.MODEL_CALL_SETTLEMENT_INDEX_BYTES.to_int64() =>
+      Ok(Some(true))
+    _ => Err(@model.ForeignOriginal)
+  }
+}
+
+///|
+fn observe_node_model_preceding_slot(
+  run : ClientNodeModelJournalRun,
+  reader : @node_sqlite.SqliteRecordLoan,
+  scope : @publication.BoundModelInvocationScope,
+  slot : Int32,
+) -> Result[Bool, @model.ModelCallEntryJournalIssue] {
+  observe_node_model_call_records(reader, scope, slot, run.fund_body).bind(value => {
+    match value {
+      Some(settled) => Ok(settled)
+      None => Err(@model.ForeignOriginal)
+    }
+  })
 }
 
 ///|
@@ -591,6 +644,9 @@ pub fn client_bind_node_model_settlement_write(
               count,
               run.max_scope_bytes,
               run.max_reservations,
+              preceding_slot=Some(slot => {
+                observe_node_model_preceding_slot(run, reader, scope, slot)
+              }),
             )
           },
         ),

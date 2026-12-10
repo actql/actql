@@ -795,8 +795,18 @@ pub fn ClientEffectResolutionAttestationOriginal::configured_pending_order(
   self : Self,
 ) -> Result[ClientJournalPhysicalExactRow, ClientEffectResolutionOriginalIssue] {
   guard !(self.original is LocalReview(_)) &&
-    self.original.active() is Some((run, checkpoint, _)) &&
-    client_checkpoint_pending_run_targets(
+    self.original.active() is Some((run, checkpoint, _)) else {
+    return Err(InvalidOriginal)
+  }
+  configured_checkpoint_pending_order(run, checkpoint)
+}
+
+///|
+fn configured_checkpoint_pending_order(
+  run : ClientRunJournalEncoding,
+  checkpoint : ClientCheckpointJournalRecord,
+) -> Result[ClientJournalPhysicalExactRow, ClientEffectResolutionOriginalIssue] {
+  guard client_checkpoint_pending_run_targets(
       run.request,
       run.definition,
       checkpoint.artifact,
@@ -819,6 +829,68 @@ pub fn ClientEffectResolutionAttestationOriginal::configured_pending_order(
       body: entry.body,
     },
   })
+}
+
+///|
+/// Close a Model Review on its expiry or after the cancelled preparation
+/// stops, using the same Run and pending index as the original decision.
+pub fn ClientModelWaitingOriginal::prepare_exit(
+  self : Self,
+  at : String,
+  physical_stop_confirmed : Bool,
+  before_decode : (ClientRunJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ],
+  before_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+) -> Result[
+  (ClientJournalPhysicalWritePlan, ClientJournalPhysicalExactRow)?,
+  ClientEffectResolutionOriginalIssue,
+] {
+  let ready = if self.run.cancellation_requested() {
+    Ok(physical_stop_confirmed)
+  } else {
+    @checkpoint.checkpoint_expired_at(self.checkpoint.artifact, at)
+  }
+  match ready {
+    Ok(false) => Ok(None)
+    Err(_) => Err(InvalidOriginal)
+    Ok(true) => {
+      let limits = client_checkpoint_journal_limits()
+      let (before, body) = match
+        expire_waiting_checkpoint(
+          self.run,
+          self.checkpoint,
+          self.submission,
+          at,
+          limits,
+          before_decode,
+          before_encode,
+        ) {
+        Ok(next) => next
+        Err(issue) => return Err(issue)
+      }
+      guard checkpoint_waiting_guards(
+          self.run,
+          self.checkpoint,
+          self.submission,
+          before,
+          waiting_revision=Some(self.waiting_revision),
+        )
+        is Some(guards) else {
+        return Err(InvalidOriginal)
+      }
+      configured_checkpoint_pending_order(self.run, self.checkpoint).map(pending => {
+        let checked = FixedArray::from_array(
+          guards.iter().concat(self.cancellation_guards.iter()).collect(),
+        )
+        Some((effect_run_checkpoint_plan(before, body, checked), pending))
+      })
+    }
+  }
 }
 
 ///|
@@ -1227,6 +1299,7 @@ fn checkpoint_waiting_guards(
   checkpoint : ClientCheckpointJournalRecord,
   submission : ClientSavedSubmissionSnapshot,
   expected_run : ClientJournalPhysicalRow,
+  waiting_revision~ : Int64? = None,
 ) -> FixedArray[ClientJournalPhysicalExactRow]? {
   let submitted = client_saved_submission_row(submission)
   let artifact = checkpoint.artifact
@@ -1235,7 +1308,11 @@ fn checkpoint_waiting_guards(
     artifact.checkpoint.checkpoint_id,
   )
   guard client_saved_submission_run_row(submission) is Some(run_row) &&
-    client_checkpoint_locator_body(run.request, artifact, run_row.revision)
+    client_checkpoint_locator_body(
+      run.request,
+      artifact,
+      waiting_revision.unwrap_or(run_row.revision),
+    )
     is Ok(locator_body) else {
     return None
   }

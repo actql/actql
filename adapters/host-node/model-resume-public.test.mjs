@@ -98,13 +98,13 @@ const assertSameRun = (first, second) => {
   assert.deepEqual(second.ref, first.ref);
   if (second.runId !== undefined) assert.equal(second.runId, first.runId);
 };
-const assertInputReleased = report => {
+const assertInputReleased = (report, retainedInventoryScopes = 1) => {
   const usage = report.observations.filter(value => value.name === 'model_input_custody_changed').at(-1)?.detail;
   assert.ok(usage, 'the installed controller reports its own process-local custody');
   assert.equal(usage.retainedInputs, 0);
   assert.equal(usage.retainedInputScopes, 0);
   assert.equal(usage.retainedInputBytes, 0);
-  assert.equal(usage.retainedInventoryScopes, 1, 'waiting/unknown journal checks retain small receipt metadata');
+  assert.equal(usage.retainedInventoryScopes, retainedInventoryScopes);
 };
 const assertSends = (f, expected) => {
   assert.deepEqual(f.lines('provider-calls.jsonl').map(value => value.text), expected);
@@ -119,6 +119,93 @@ function cancellationCustody(f) {
     issued: database.prepare('SELECT issued_count FROM client_cancellation_custody').get().issued_count,
     requested: database.prepare('SELECT cancellation_requested FROM client_requests').get().cancellation_requested};
   } finally { database.close(); }
+}
+
+function readCombinedModelRun(f) {
+  const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
+  try {
+    const {body} = database.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").get();
+    return JSON.parse(Buffer.from(body));
+  } finally {database.close();}
+}
+
+function combinedWaitingClosure(f, ref) {
+  const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
+  try {
+    const runs = database.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").all();
+    assert.equal(runs.length, 1);
+    const run = JSON.parse(Buffer.from(runs[0].body).toString('utf8'));
+    const checkpoint = JSON.parse(run.checkpoint);
+    const count = name => database.prepare('SELECT count(*) AS rows FROM actql_records WHERE namespace = ?').get(name).rows;
+    return {status: JSON.parse(checkpoint.state).status, updatedAt: checkpoint.updated_at,
+      resolutionCid: checkpoint.resolution_cid, resumeIntent: checkpoint.resume_intent,
+      cancelHead: run.cancellation_head, cancellations: count('client_cancellations'),
+      acceptedCancellations: database.prepare("SELECT count(*) AS rows FROM actql_records WHERE namespace = 'client_cancellations' AND json_extract(CAST(body AS TEXT), '$.action') = 'accepted'").get().rows,
+      pending: count('client_pending_checkpoints/' + ref.authorityScopeCid), entries: count('client_model_call_ordinals')};
+  } finally {database.close();}
+}
+
+function openCombinedModelEvidence(body, key, role, cid) {
+  const envelope = JSON.parse(Buffer.from(body));
+  assert.equal(envelope.version, 'actql-private-publication-evidence/0.1');
+  const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(envelope.nonce, 'base64'));
+  decipher.setAAD(Buffer.from(`${envelope.version}\0${role}\0${cid}`));
+  decipher.setAuthTag(Buffer.from(envelope.tag, 'base64'));
+  return Buffer.concat([decipher.update(Buffer.from(envelope.ciphertext, 'base64')), decipher.final()]);
+}
+
+function combinedModelSettlementEvidence(database, key, settled, role) {
+  const location = JSON.parse(Buffer.from(settled)).evidence.find(item => item.role === role);
+  assert.ok(location);
+  const stored = database.prepare("SELECT body FROM actql_records WHERE namespace = 'model_evidence_custody' AND record_key = ?")
+    .get(location.holding_cid);
+  assert.ok(stored);
+  const clear = openCombinedModelEvidence(stored.body, key, role, location.cid);
+  try {
+    const {self_cid, ...capture} = JSON.parse(clear);
+    assert.equal(self_cid, location.cid);
+    assert.equal(`sha256:${createHash('sha256').update(JSON.stringify(capture)).digest('hex')}`, location.cid);
+    return capture;
+  } finally {clear.fill(0);}
+}
+
+function combinedModelEvidence(f, ordinal, role) {
+  const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
+  const key = readFileSync(join(f.root, 'host/checkpoints/private-evidence.key'));
+  try {
+    const row = database.prepare(`SELECT body FROM actql_records WHERE namespace = 'client_model_call_settlements'
+      AND json_extract(CAST(body AS TEXT), '$.slot') = ?`).get(ordinal);
+    assert.ok(row, 'the saved call has a settlement');
+    return combinedModelSettlementEvidence(database, key, row.body, role);
+  } finally {key.fill(0); database.close();}
+}
+
+function combinedModelCalls(f, count) {
+  const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
+  const evidenceKey = readFileSync(join(f.root, 'host/checkpoints/private-evidence.key'));
+  try {
+    const rows = database.prepare(`SELECT ordinal.record_key AS slot, original.record_key AS entered,
+      settlement.body AS settled FROM actql_records ordinal
+      LEFT JOIN actql_records original ON original.namespace = 'client_model_call_originals'
+        AND original.record_key = CAST(ordinal.body AS TEXT)
+      LEFT JOIN actql_records settlement ON settlement.namespace = 'client_model_call_settlements'
+        AND settlement.record_key = original.record_key
+      WHERE ordinal.namespace = 'client_model_call_ordinals'`).all();
+    const slots = Array(count).fill('Unsent');
+    for (const {slot, entered, settled} of rows) {
+      const ordinal = Number(slot.slice(slot.lastIndexOf(':') + 1));
+      assert.ok(Number.isInteger(ordinal) && ordinal >= 0 && ordinal < count);
+      assert.equal(slots[ordinal], 'Unsent');
+      assert.ok(entered, 'the ordinal must name a committed Entry');
+      if (settled === null) {
+        slots[ordinal] = 'EnteredUnknown';
+        continue;
+      }
+      const capture = combinedModelSettlementEvidence(database, evidenceKey, settled, 'model_slot_capture');
+      slots[ordinal] = capture.outcome === 'ok' ? 'SavedSuccess' : 'SavedFailure';
+    }
+    return slots;
+  } finally {evidenceKey.fill(0); database.close();}
 }
 
 // Verify the independently observed saved record is backed by encrypted
@@ -156,39 +243,36 @@ function savedEvidence(f, ordinal, role, expectedState = 'SavedSuccess') {
   } finally { key.fill(0); }
 }
 
-function savedModelContinuation(f) {
-  const scope = f.journal().scopes[0];
-  const checkpoint = f.journal().checkpoints.find(item => item.checkpoint_cid === scope.checkpoint_cid);
-  assert.ok(checkpoint, 'the deferred Model scope names its durable Checkpoint');
-  const body = JSON.parse(checkpoint.checkpoint_wire);
-  const ledger = f.read(`host/checkpoints/attempts/model-${scope.run_id}.json`);
-  const retained = ledger.holdings.find(item => item.name === 'continuation_record' &&
-    item.semantic_cid === body.continuation_state_cid);
-  assert.ok(retained, 'the Model continuation has a retained original');
-  assert.equal(retained.state, 'held');
-  const holding = f.read(`host/checkpoints/private-store/physical-holdings/${retained.holding_cid.slice(7)}.json`);
-  assert.equal(holding.holding_cid, retained.holding_cid);
-  assert.equal(holding.manifest_cid, body.continuation_state_cid);
-  assert.equal(holding.namespace, 'local-continuation-private');
-  assert.equal(holding.objects.length, 1);
-  const object = holding.objects[0];
-  const bytes = readFileSync(join(f.root, 'host/checkpoints/private-store/objects', object.cid.slice(7)));
-  assert.equal(bytes.byteLength, object.byte_count);
-  assert.equal(`sha256:${createHash('sha256').update(bytes).digest('hex')}`, object.cid);
-  const envelope = JSON.parse(bytes);
-  assert.equal(envelope.version, 'actql-private-publication-evidence/0.1');
+function savedCombinedModelContinuation(f, ref) {
+  const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
   const key = readFileSync(join(f.root, 'host/checkpoints/private-evidence.key'));
   try {
-    const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(envelope.nonce, 'base64'));
-    decipher.setAAD(Buffer.from(`actql-private-publication-evidence/0.1\0continuation_record\0${holding.manifest_cid}`));
-    decipher.setAuthTag(Buffer.from(envelope.tag, 'base64'));
-    const wire = Buffer.concat([decipher.update(Buffer.from(envelope.ciphertext, 'base64')), decipher.final()]);
-    assert.equal(`sha256:${createHash('sha256').update(wire).digest('hex')}`, body.continuation_state_cid);
-    const record = JSON.parse(wire);
-    assert.equal(record.version, 'actql-installed-model-checkpoint-storage/0.1');
-    assert.equal(record.run_definition_cid, JSON.parse(scope.inventory_json).runDefinitionCid);
-    return {wire: record.continuation_wire, body: JSON.parse(record.continuation_wire)};
-  } finally { key.fill(0); }
+    const runs = database.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").all();
+    assert.equal(runs.length, 1);
+    const run = JSON.parse(Buffer.from(runs[0].body));
+    assert.equal(JSON.parse(run.run_definition).run_definition_cid, ref.runDefinitionCid);
+    const {checkpoint_cid, continuation_state_cid} = JSON.parse(JSON.parse(run.checkpoint).checkpoint);
+    const scopeBody = database.prepare("SELECT body FROM actql_records WHERE namespace = 'client_model_call_scopes' AND record_key = ?")
+      .get(ref.runDefinitionCid)?.body;
+    assert.ok(scopeBody, 'the Run names its original Model scope');
+    const scope = Buffer.from(scopeBody).toString('utf8');
+    assert.equal(scope.length, 142, 'one Model scope and its input CID');
+    assert.match(scope.slice(0, 71), /^sha256:[0-9a-f]{64}$/u);
+    assert.match(scope.slice(71), /^sha256:[0-9a-f]{64}$/u);
+    const stored = database.prepare("SELECT body FROM actql_records WHERE namespace = 'model_evidence_custody' AND record_key = ?")
+      .get(checkpoint_cid + '/continuation')?.body;
+    assert.ok(stored, 'the Checkpoint names its encrypted continuation');
+    const bytes = openCombinedModelEvidence(stored, key, 'continuation_record', continuation_state_cid);
+    try {
+      assert.equal(`sha256:${createHash('sha256').update(bytes).digest('hex')}`, continuation_state_cid);
+      const record = JSON.parse(bytes);
+      assert.equal(record.version, 'actql-installed-model-checkpoint-storage/0.1');
+      assert.equal(record.run_definition_cid, ref.runDefinitionCid);
+      assert.equal(record.model_invocation_scope_cid, scope.slice(0, 71));
+      const wire = record.continuation_wire;
+      return {scope, wire, body: JSON.parse(wire)};
+    } finally {bytes.fill(0);}
+  } finally {key.fill(0); database.close();}
 }
 
 for (const transport of ['local', 'https']) {
@@ -199,14 +283,14 @@ for (const transport of ['local', 'https']) {
     test(`public Model ${transport}: exact ${name} survives saved input and process restart`, async t => {
       const f = await fixture(t, {transport, count: 3, inputTexts});
       const waiting = f.phase('wait');
-      const originals = f.journal().scopes[0].originals_json;
       assertSends(f, []);
-      const continuation = savedModelContinuation(f);
+      const continuation = savedCombinedModelContinuation(f, waiting.ref);
       assert.deepEqual(continuation.body.submission.input.stages[0].steps[0].values.rows,
         inputTexts.map((text, index) => ({id: String(index + 1), text})));
       const waitingAgain = f.phase('wait');
       assertSameRun(waiting, waitingAgain);
-      const restoredContinuation = savedModelContinuation(f);
+      const restoredContinuation = savedCombinedModelContinuation(f, waiting.ref);
+      assert.equal(restoredContinuation.scope, continuation.scope);
       assert.equal(restoredContinuation.wire, continuation.wire);
       assert.deepEqual(restoredContinuation.body.submission.input.stages[0].steps[0].values.rows,
         inputTexts.map((text, index) => ({id: String(index + 1), text})));
@@ -216,16 +300,14 @@ for (const transport of ['local', 'https']) {
       assert.equal(approved.status, 'succeeded');
       assert.deepEqual(approved.rows, expectedRows(3));
       assertSends(f, inputTexts);
-      assert.equal(f.journal().scopes[0].originals_json, originals);
-      for (const ordinal of [0, 1, 2]) {
-        assert.equal(savedEvidence(f, ordinal, 'model_slot_capture').outcome, 'ok');
-      }
+      assert.equal(savedCombinedModelContinuation(f, waiting.ref).scope, continuation.scope);
+      assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'SavedSuccess', 'SavedSuccess']);
       const resumed = f.phase('resume-again');
       assertSameRun(waiting, resumed);
       assert.equal(resumed.status, 'succeeded');
       assert.deepEqual(resumed.rows, expectedRows(3));
       assertSends(f, inputTexts);
-      assert.equal(f.journal().scopes[0].originals_json, originals);
+      assert.equal(savedCombinedModelContinuation(f, waiting.ref).scope, continuation.scope);
     });
   }
 
@@ -234,20 +316,18 @@ for (const transport of ['local', 'https']) {
     const crash = f.phase('immediate-crash-unknown', {}, 77);
     assert.equal(crash.boundary, 'provider_response_lost');
     assertSends(f, ['alpha', 'bravo']);
-    const before = f.journal();
-    assert.equal(before.checkpoints.length, 0);
-    assert.deepEqual(slotStates(before), ['SavedSuccess', 'EnteredUnknown', 'Unsent']);
-    assert.equal(before.attempts[1].state, 'EnteredUnknown',
+    const before = readCombinedModelRun(f);
+    assert.equal(before.checkpoint, null);
+    assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'EnteredUnknown', 'Unsent'],
       'the physical provider exits before returning, so its entry must already be durable');
-    const inventory = JSON.parse(before.scopes[0].inventory_json);
     const resumed = f.phase('resume');
-    assert.equal(resumed.runId, before.scopes[0].run_id);
-    assert.equal(resumed.ref.runDefinitionCid, inventory.runDefinitionCid);
+    assert.deepEqual(resumed.ref, crash.ref);
+    assert.equal(resumed.runId, JSON.parse(before.run_definition).run_id);
     assert.equal(resumed.status, 'needs_reconciliation');
     assert.equal(resumed.rows, undefined);
     assertSends(f, ['alpha', 'bravo', 'charlie']);
-    assert.deepEqual(slotStates(f.journal()), ['SavedSuccess', 'EnteredUnknown', 'SavedSuccess']);
-    assert.equal(savedEvidence(f, 0, 'model_slot_capture').outcome, 'ok');
+    assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'EnteredUnknown', 'SavedSuccess']);
+    assert.equal(combinedModelEvidence(f, 0, 'model_slot_capture').outcome, 'ok');
     const again = f.phase('resume-again');
     assertSameRun(resumed, again);
     assert.equal(again.status, 'needs_reconciliation');
@@ -257,23 +337,23 @@ for (const transport of ['local', 'https']) {
   test(`public Model ${transport}: cancellation retains a sent unknown across restart`, async t => {
     const f = await fixture(t, {transport, count: 3, assertModelInputReleased: true});
     const waiting = f.phase('wait');
-    assertInputReleased(waiting);
+    assertInputReleased(waiting, 0);
     f.phase('approve-crash-unknown', {}, 77);
     assertSends(f, ['alpha', 'bravo']);
-    assert.deepEqual(slotStates(f.journal()), ['SavedSuccess', 'EnteredUnknown', 'Unsent']);
+    assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'EnteredUnknown', 'Unsent']);
     await pause(1100);
     const cancelled = f.phase('cancel-unknown');
-    assertInputReleased(cancelled);
+    assertInputReleased(cancelled, 0);
     assertSameRun(waiting, cancelled);
     assert.equal(cancelled.status, 'needs_reconciliation');
     assertSends(f, ['alpha', 'bravo']);
-    assert.deepEqual(slotStates(f.journal()), ['SavedSuccess', 'EnteredUnknown', 'Unsent']);
-    assert.equal(savedEvidence(f, 0, 'model_slot_capture').outcome, 'ok');
+    assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'EnteredUnknown', 'Unsent']);
+    assert.equal(combinedModelEvidence(f, 0, 'model_slot_capture').outcome, 'ok');
     const replay = f.phase('resume');
     assertSameRun(waiting, replay);
     assert.equal(replay.status, 'needs_reconciliation');
     assertSends(f, ['alpha', 'bravo']);
-    assert.equal(f.journal().fences.length, 1);
+    assert.equal(combinedWaitingClosure(f, waiting.ref).acceptedCancellations, 1);
   });
 
   test(`public Model ${transport}: immediate Allow finishes once across process restart`, async t => {
@@ -282,8 +362,8 @@ for (const transport of ['local', 'https']) {
     assert.equal(finished.status, 'succeeded', JSON.stringify(finished));
     assert.deepEqual(finished.rows, expectedRows());
     assertSends(f, ['alpha']);
-    assert.equal(f.journal().checkpoints.length, 0);
-    assert.deepEqual(slotStates(f.journal()), ['SavedSuccess']);
+    assert.equal(readCombinedModelRun(f).checkpoint, null);
+    assert.deepEqual(combinedModelCalls(f, 1), ['SavedSuccess']);
     const replay = f.phase('resume');
     assertSameRun(finished, replay);
     assert.equal(replay.status, 'succeeded');
@@ -294,28 +374,25 @@ for (const transport of ['local', 'https']) {
   test(`public Model ${transport}: approval and process restart retain one Run and physical calls 0→1→1`, async t => {
     const f = await fixture(t, {transport, assertModelInputReleased: true});
     const waiting = f.phase('wait');
-    assertInputReleased(waiting);
+    assertInputReleased(waiting, 0);
     assert.equal(waiting.status, 'waiting_checkpoint');
     assertSends(f, []);
-    const before = f.journal();
-    assert.deepEqual(slotStates(before), ['Unsent']);
-    assert.equal(before.scopes.length, 1);
-    assert.equal(before.scopes[0].run_id, waiting.summary.subject.runId);
-    assert.equal(before.attempts.length, 0);
+    const original = savedCombinedModelContinuation(f, waiting.ref);
+    assert.equal(waiting.summary.subject.runId, waiting.runId);
+    assert.deepEqual(combinedModelCalls(f, 1), ['Unsent']);
     const finished = f.phase('approve');
     assertSameRun(waiting, finished);
     assert.equal(finished.status, 'succeeded', JSON.stringify(finished));
     assert.deepEqual(finished.rows, expectedRows());
     assertSends(f, ['alpha']);
-    assert.deepEqual(slotStates(f.journal()), ['SavedSuccess']);
-    assert.equal(f.journal().scopes[0].run_id, waiting.summary.subject.runId);
+    assert.deepEqual(combinedModelCalls(f, 1), ['SavedSuccess']);
+    assert.equal(savedCombinedModelContinuation(f, waiting.ref).scope, original.scope);
     const replay = f.phase('duplicate');
     assertSameRun(waiting, replay);
     assert.equal(replay.status, 'succeeded');
     assert.deepEqual(replay.rows, expectedRows());
     assertSends(f, ['alpha']);
-    assert.equal(savedEvidence(f, 0, 'model_slot_capture').outcome, 'ok');
-    const accounting = savedEvidence(f, 0, 'model_attempt_accounting');
+    const accounting = combinedModelEvidence(f, 0, 'model_attempt_accounting');
     assert.equal(accounting.input_tokens, 1);
     assert.equal(accounting.output_tokens, 2);
   });
@@ -323,36 +400,36 @@ for (const transport of ['local', 'https']) {
   test(`public Model ${transport}: saved partial process crash resumes only unsent calls`, async t => {
     const f = await fixture(t, {transport, count: 3, assertModelInputReleased: true});
     const waiting = f.phase('wait');
-    assertInputReleased(waiting);
+    assertInputReleased(waiting, 0);
     const crash = f.phase('approve-crash-saved', {}, 77);
     assertSameRun(waiting, crash);
     assert.equal(crash.boundary, 'infer_model_settlement_committed');
     assertSends(f, ['alpha']);
-    assert.deepEqual(slotStates(f.journal()), ['SavedSuccess', 'Unsent', 'Unsent']);
-    assert.equal(savedEvidence(f, 0, 'model_slot_capture').outcome, 'ok');
+    assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'Unsent', 'Unsent']);
     await pause(1100); // Let the crashed process's real one-second lease expire.
     const replay = f.phase('resume');
     assertSameRun(waiting, replay);
     assert.equal(replay.status, 'succeeded');
     assert.deepEqual(replay.rows, expectedRows(3));
     assertSends(f, ['alpha', 'bravo', 'charlie']);
-    assert.deepEqual(slotStates(f.journal()), ['SavedSuccess', 'SavedSuccess', 'SavedSuccess']);
+    assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'SavedSuccess', 'SavedSuccess']);
   });
 
-  test(`public Model ${transport}: stored response before journal acknowledgement is observed without resend`, async t => {
+  test(`public Model ${transport}: committed response before execution acknowledgement is observed without resend`, async t => {
     const f = await fixture(t, {transport, count: 3, assertModelInputReleased: true});
     const waiting = f.phase('wait');
-    assertInputReleased(waiting);
-    f.phase('approve-crash-response', {}, 77);
+    assertInputReleased(waiting, 0);
+    const lost = f.phase('approve-crash-response', {}, 77);
+    assert.equal(lost.boundary, 'infer_model_response_stored');
     assertSends(f, ['alpha']);
-    assert.deepEqual(slotStates(f.journal()), ['EnteredUnknown', 'Unsent', 'Unsent']);
+    assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'Unsent', 'Unsent']);
     await pause(1100);
     const replay = f.phase('resume');
     assertSameRun(waiting, replay);
     assert.equal(replay.status, 'succeeded');
     assert.deepEqual(replay.rows, expectedRows(3));
     assertSends(f, ['alpha', 'bravo', 'charlie']);
-    assert.deepEqual(slotStates(f.journal()), ['SavedSuccess', 'SavedSuccess', 'SavedSuccess']);
+    assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'SavedSuccess', 'SavedSuccess']);
   });
 }
 
@@ -363,14 +440,14 @@ for (const transport of ['local', 'https']) {
       const waiting = f.phase('wait');
       f.phase('approve-crash-unknown', {}, 77);
       assertSends(f, ['alpha', 'bravo']);
-      assert.deepEqual(slotStates(f.journal()), ['SavedSuccess', 'EnteredUnknown', 'Unsent']);
+      assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'EnteredUnknown', 'Unsent']);
       await pause(1100);
       const replay = f.phase('resume');
       assertSameRun(waiting, replay);
       assert.equal(replay.status, 'needs_reconciliation');
       assert.equal(replay.rows, undefined);
       assertSends(f, onNonSuccess === 'outcomes' ? ['alpha', 'bravo', 'charlie'] : ['alpha', 'bravo']);
-      assert.deepEqual(slotStates(f.journal()), ['SavedSuccess', 'EnteredUnknown',
+      assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'EnteredUnknown',
         onNonSuccess === 'outcomes' ? 'SavedSuccess' : 'Unsent']);
       const again = f.phase('resume-again');
       assertSameRun(waiting, again);
@@ -378,6 +455,17 @@ for (const transport of ['local', 'https']) {
       assertSends(f, onNonSuccess === 'outcomes' ? ['alpha', 'bravo', 'charlie'] : ['alpha', 'bravo']);
     });
   }
+
+  test(`public Model ${transport}: delegated preparation remains refused before a Run exists`, async t => {
+    const f = await fixture(t, {transport});
+    const refused = f.phase('preparation-delegate');
+    assert.equal(refused.ref, undefined);
+    assert.equal(refused.problem, 'ACTQL_E_DELEGATION_UNAVAILABLE');
+    const reopened = f.phase('preparation-delegate');
+    assert.equal(reopened.ref, undefined);
+    assert.equal(reopened.problem, refused.problem);
+    assertSends(f, []);
+  });
 
   test(`public Model ${transport}: waiting cancellation awaits the current physical stop`, async t => {
     const f = await fixture(t, {transport});
@@ -388,11 +476,35 @@ for (const transport of ['local', 'https']) {
     assert.equal(beforeStop.control.physical_stop, 'unknown');
     assert.equal(cancelled.status, 'cancelled');
     assertSends(f, []);
-    assert.equal(f.journal().fences.length, 1);
+    const closed = combinedWaitingClosure(f, cancelled.ref);
+    assert.ok(closed.cancelHead);
+    assert.equal(closed.cancellations, 2);
+    assert.equal(closed.acceptedCancellations, 1);
+    assert.equal(closed.status, 'cancelled');
+    assert.equal(closed.pending, 0);
     const replay = f.phase('resume');
     assertSameRun(cancelled, replay);
     assert.equal(replay.status, 'cancelled');
     assertSends(f, []);
+  });
+
+  test(`public Model ${transport}: cancelled preparation closes after the Host stops during cleanup`, async t => {
+    const f = await fixture(t, {transport});
+    const pending = f.phase('cancel-crash-before-stop', {}, 77);
+    assert.equal(pending.boundary, 'cancellation_saved_before_physical_stop');
+    assert.equal(pending.detail.status, 'waiting_checkpoint');
+    assert.equal(pending.detail.control.cancellation_requested, true);
+    assert.equal(pending.detail.control.physical_stop, 'unknown');
+    const stored = combinedWaitingClosure(f, pending.ref);
+    assert.equal(stored.status, 'waiting_checkpoint');
+    assert.ok(stored.cancelHead);
+    assert.equal(stored.acceptedCancellations, 1);
+    assert.equal(stored.pending, 1);
+    const restarted = f.phase('resume');
+    assertSameRun(pending, restarted);
+    assert.equal(restarted.status, 'cancelled');
+    assertSends(f, []);
+    assert.equal(combinedWaitingClosure(f, pending.ref).pending, 0);
   });
 
   test(`public Model ${transport}: cancellation of a waiting Run fences all sends across restart`, async t => {
@@ -406,11 +518,17 @@ for (const transport of ['local', 'https']) {
     assertSameRun(waiting, replay);
     assert.equal(replay.status, 'cancelled');
     assertSends(f, []);
-    assert.equal(f.journal().fences.length, 1);
+    const closed = combinedWaitingClosure(f, waiting.ref);
+    assert.equal(closed.status, 'cancelled');
+    assert.ok(closed.cancelHead);
+    assert.equal(closed.cancellations, 1);
+    assert.equal(closed.pending, 0);
+    assert.equal(closed.entries, 0);
+    assert.equal(closed.resumeIntent, null);
   });
 
   test(`public Model ${transport}: lost fence acknowledgement retains original pending cancellation across restart`, async t => {
-    const f = await fixture(t, {transport});
+    const f = await fixture(t, {transport, legacyFence: true});
     const waiting = f.phase('wait');
     const lost = f.phase('cancel-fence-loss');
     assertSameRun(waiting, lost);
@@ -455,32 +573,30 @@ for (const transport of ['local', 'https']) {
       assert.deepEqual(beforeStop.recovery.first, expected);
       assert.deepEqual(beforeStop.recovery.second, expected);
       assert.deepEqual(stopped.cancellationRecovery.first, expected);
-      const snapshot = cancellationCustody(f);
-      assert.equal(snapshot.issued, 1);
-      assert.equal(snapshot.operations.length, 1);
-      assert.equal(snapshot.requested, commitLoss === 'after' ? 1 : 0);
+      const saved = combinedWaitingClosure(f, stopped.ref);
+      assert.equal(saved.cancellations, commitLoss === 'after' ? 1 : 0);
+      assert.equal(Boolean(saved.cancelHead), commitLoss === 'after');
       if (commitLoss === 'after') {
         assert.equal(stopped.status, 'cancelled');
         assert.equal(stopped.control.physical_stop, 'confirmed');
         assert.ok(stopped.control.revision > expected.cancellation.revision,
           'physical stop advances the Run without rewriting the original operation');
-        assert.deepEqual(JSON.parse(snapshot.operations[0].outcome_wire), expected.cancellation);
+        assert.equal(saved.status, 'cancelled');
+        assert.equal(saved.pending, 0);
       } else {
         assert.equal(stopped.control.cancellation_requested, false);
-        assert.equal(snapshot.operations[0].outcome_wire, null);
+        assert.equal(saved.status, 'waiting_checkpoint');
+        assert.equal(saved.pending, 1);
       }
-      const journal = f.journal();
-      assert.equal(journal.fences.length, 1);
-      assert.deepEqual(slotStates(journal), ['Unsent']);
+      assert.deepEqual(combinedModelCalls(f, 1), ['Unsent']);
       assertSends(f, []);
-      // The first child (Host and execution owner) has exited. This child only
-      // attaches and looks up the original operation; it never resends cancel.
+      // A cold lookup uses the original operation and cannot resend cancellation.
       const restored = f.phase('lookup-cancel-commit-loss');
       assertSameRun(stopped, restored);
       assert.deepEqual(restored.cancellationRecovery.first, expected);
       assert.deepEqual(restored.cancellationRecovery.second, expected);
-      assert.deepEqual(cancellationCustody(f), snapshot);
-      assert.deepEqual(f.journal(), journal, 'exact lookup cannot advance the Model owner');
+      assert.deepEqual(combinedWaitingClosure(f, stopped.ref), saved);
+      assert.deepEqual(combinedModelCalls(f, 1), ['Unsent']);
       assertSends(f, []);
     });
 
@@ -492,11 +608,10 @@ for (const transport of ['local', 'https']) {
       assert.equal(lost.cancellationRecovery.unknownCode, 'CancellationUnknown');
       const cancelRef = f.read('cancel-ref.json');
       assert.equal(cancelRef.cancelId, 'model-commit-original-cancel');
-      const custody = () => cancellationCustody(f);
+      const custody = () => combinedWaitingClosure(f, waiting.ref);
       const snapshot = custody();
-      assert.equal(snapshot.issued, 1);
-      assert.equal(snapshot.operations.length, 1);
-      assert.equal(snapshot.requested, commitLoss === 'after' ? 1 : 0);
+      assert.equal(snapshot.cancellations, commitLoss === 'after' ? 1 : 0);
+      assert.equal(Boolean(snapshot.cancelHead), commitLoss === 'after');
       const expected = commitLoss === 'before' ? {kind: 'unknown', cancelRef}
         : {kind: 'found', cancellation: {ref: waiting.ref, cancelRef,
           kind: 'accepted', revision: cancelRef.expectedRevision + 1}};
@@ -506,21 +621,21 @@ for (const transport of ['local', 'https']) {
         assert.equal(lost.status, 'cancelled', 'committed cancellation stops the live Run without resend');
         assert.equal(lost.control.cancellation_requested, true);
         assert.equal(lost.control.physical_stop, 'confirmed');
-        assert.deepEqual(JSON.parse(snapshot.operations[0].outcome_wire), expected.cancellation);
+        assert.equal(snapshot.status, 'cancelled');
+        assert.equal(snapshot.pending, 0);
       } else {
         assert.equal(lost.control.cancellation_requested, false);
-        assert.equal(snapshot.operations[0].outcome_wire, null);
+        assert.equal(snapshot.status, 'waiting_checkpoint');
+        assert.equal(snapshot.pending, 1);
       }
-      assert.equal(f.journal().fences.length, 1);
-      assert.deepEqual(slotStates(f.journal()), ['Unsent']);
+      assert.deepEqual(combinedModelCalls(f, 1), ['Unsent']);
       assertSends(f, []);
       const lookup = f.phase('lookup-cancel-commit-loss');
       assertSameRun(waiting, lookup);
       assert.deepEqual(lookup.cancellationRecovery.first, expected);
       assert.deepEqual(lookup.cancellationRecovery.second, expected);
       assert.deepEqual(custody(), snapshot, 'exact lookup cannot finish, rewrite or resend cancellation');
-      assert.equal(f.journal().fences.length, 1);
-      assert.deepEqual(slotStates(f.journal()), ['Unsent']);
+      assert.deepEqual(combinedModelCalls(f, 1), ['Unsent']);
       assertSends(f, []);
     });
   }
@@ -580,8 +695,8 @@ for (const transport of ['local', 'https']) {
     assertSameRun(waiting, cancelled);
     assert.equal(cancelled.status, 'cancelled');
     assertSends(f, ['alpha']);
-    assert.deepEqual(slotStates(f.journal()), ['SavedSuccess', 'Unsent', 'Unsent']);
-    assert.equal(savedEvidence(f, 0, 'model_slot_capture').outcome, 'ok');
+    assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'Unsent', 'Unsent']);
+    assert.equal(combinedModelEvidence(f, 0, 'model_slot_capture').outcome, 'ok');
     assert.equal(f.phase('resume').status, 'cancelled');
     assertSends(f, ['alpha']);
   });
@@ -592,37 +707,79 @@ for (const transport of ['local', 'https']) {
     await pause(1100);
     const replay = f.phase('probe');
     assertSameRun(waiting, replay);
-    assert.notEqual(replay.status, 'succeeded');
+    assert.equal(replay.status, 'cancelled');
     assertSends(f, []);
-    assert.deepEqual(slotStates(f.journal()), ['Unsent']);
-    assert.equal(f.journal().checkpoints[0].closure, 'expired');
+    const closed = combinedWaitingClosure(f, waiting.ref);
+    assert.equal(closed.status, 'cancelled');
+    assert.ok(Date.parse(closed.updatedAt) >= Date.parse(waiting.summary.expiresAt));
+    assert.equal(closed.resolutionCid, null);
+    assert.equal(closed.cancelHead, null);
+    assert.equal(closed.cancellations, 0);
+    assert.equal(closed.pending, 0);
+    assert.equal(closed.entries, 0);
+    assert.equal(closed.resumeIntent, null);
   });
 
   test(`public Model ${transport}: approving an old provider scope never authorizes a replacement binding`, async t => {
     const f = await fixture(t, {transport});
     const waiting = f.phase('wait');
-    const original = f.journal().scopes[0];
+    const original = savedCombinedModelContinuation(f, waiting.ref);
     const replay = f.phase('approve-replacement-probe', {providerRevision: 'public-model-fixture-2'});
     assertSameRun(waiting, replay);
     assert.equal(replay.replayConflict, true);
     assert.equal(replay.resolution.results[0].status, 'committed');
     assert.equal(replay.status, 'failed');
     assertSends(f, []);
-    assert.deepEqual(slotStates(f.journal()), ['Unsent']);
-    assert.equal(f.journal().attempts.length, 0);
-    assert.equal(f.journal().scopes[0].scope_cid, original.scope_cid);
-    assert.equal(f.journal().scopes[0].originals_json, original.originals_json);
+    assert.deepEqual(combinedModelCalls(f, 1), ['Unsent']);
+    assert.deepEqual(savedCombinedModelContinuation(f, waiting.ref), original);
   });
 
 }
 
+for (const corruption of ['additional capacity row', 'missing Entry', 'settlement without Entry']) {
+  test(`public Model local: rejects a resumed predecessor with ${corruption}`, async t => {
+    const f = await fixture(t, {count: 3, onNonSuccess: 'outcomes'});
+    const waiting = f.phase('wait');
+    f.phase('approve-crash-unknown', {}, 77);
+    assertSends(f, ['alpha', 'bravo']);
+    const db = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'));
+    try {
+      if (corruption === 'additional capacity row') {
+        db.exec(`UPDATE actql_capacity SET reserved_objects = reserved_objects + 1 WHERE namespace = 'client_model_call_originals';
+          UPDATE actql_capacity_usage SET reserved_objects = reserved_objects + 1 WHERE namespace = 'client_model_call_originals';`);
+      } else {
+        const tail = corruption === 'missing Entry' ? '%:1' : '%:0';
+        const pointer = db.prepare("SELECT CAST(body AS TEXT) AS attempt FROM actql_records WHERE namespace = 'client_model_call_ordinals' AND record_key LIKE ?").get(tail);
+        assert.ok(pointer);
+        const result = db.prepare("DELETE FROM actql_records WHERE namespace = 'client_model_call_originals' AND record_key = ?").run(pointer.attempt);
+        assert.equal(result.changes, 1);
+      }
+    } finally {db.close();}
+    await pause(1100);
+    const refused = f.phase('resume-refusal');
+    assertSameRun(waiting, refused);
+    assert.ok(refused.refused);
+    assertSends(f, ['alpha', 'bravo']);
+  });
+}
+
+test('public Model local: ordinary Local refuses cancellation without run/cancel', async t => {
+  const f = await fixture(t, {immediate: true});
+  const report = f.phase('ordinary-cancel-denied');
+  assert.equal(report.refused, 'refused');
+  assertSends(f, ['alpha']);
+});
+
 test('public Model: immediate Allow partial crash uses the same journal and never repeats its saved send', async t => {
   const f = await fixture(t, {immediate: true, count: 3});
-  f.phase('immediate-crash-saved', {}, 77);
+  const lost = f.phase('immediate-crash-saved', {}, 77);
   assertSends(f, ['alpha']);
-  assert.deepEqual(slotStates(f.journal()), ['SavedSuccess', 'Unsent', 'Unsent']);
-  assert.equal(f.journal().checkpoints.length, 0);
+  const before = readCombinedModelRun(f);
+  assert.equal(before.checkpoint, null);
+  assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'Unsent', 'Unsent']);
   const replay = f.phase('resume');
+  assert.deepEqual(replay.ref, lost.ref);
+  assert.equal(replay.runId, JSON.parse(before.run_definition).run_id);
   assert.equal(replay.status, 'succeeded');
   assert.deepEqual(replay.rows, expectedRows(3));
   assertSends(f, ['alpha', 'bravo', 'charlie']);
@@ -691,13 +848,13 @@ for (const transport of ['local', 'https']) for (const refusal of ['denyInfer', 
   test(`public Model ${transport}: current ${refusal} fences an approved unsent scope on restart`, async t => {
     const f = await fixture(t, {transport});
     const waiting = f.phase('wait');
-    const before = f.journal().scopes[0];
+    const before = savedCombinedModelContinuation(f, waiting.ref);
     const replay = f.phase('approve-refused-probe', {[refusal]: true});
     assertSameRun(waiting, replay);
     assert.notEqual(replay.status, 'succeeded');
     assertSends(f, []);
-    assert.deepEqual(slotStates(f.journal()), ['Unsent']);
-    assert.equal(f.journal().scopes[0].originals_json, before.originals_json);
+    assert.deepEqual(combinedModelCalls(f, 1), ['Unsent']);
+    assert.deepEqual(savedCombinedModelContinuation(f, waiting.ref), before);
   });
 }
 
@@ -754,4 +911,55 @@ test('public Model: immediate running cancellation waits for stop and retains th
   assertSameRun(cancelled, replay);
   assert.equal(replay.status, 'cancelled');
   assertSends(f, ['alpha']);
+});
+
+for (const transport of ['local', 'https']) {
+  test(`public Model ${transport}: consecutive approvals resume distinct scopes of one combined Run`, async t => {
+    const f = await fixture(t, {transport, secondModelScope: true});
+    const first = f.phase('wait');
+    assertSends(f, []);
+    const waiting = f.phase('approve-then-wait');
+    assertSameRun(first, waiting);
+    assert.equal(waiting.status, 'waiting_checkpoint');
+    assert.notEqual(waiting.summary.checkpointId, first.summary.checkpointId);
+    assertSends(f, ['alpha']);
+    const completed = f.phase('approve');
+    assertSameRun(first, completed);
+    assert.equal(completed.status, 'succeeded');
+    assert.deepEqual(completed.rows, expectedRows());
+    assert.deepEqual(completed.otherRows, [{id: '1', outcome: 'ok', value: {reason: null, risk: 'low'}}]);
+    const retained = f.phase('resume');
+    assertSameRun(first, retained);
+    assert.deepEqual(retained.otherRows, completed.otherRows);
+    assertSends(f, ['alpha', 'delta']);
+  });
+}
+
+test('public Model: immediate Allow still runs two distinct scopes in the combined Host', async t => {
+  const f = await fixture(t, {secondModelScope: true, immediate: true});
+  const completed = f.phase('resume');
+  assert.equal(completed.status, 'succeeded');
+  assert.deepEqual(completed.rows, expectedRows());
+  assert.deepEqual(completed.otherRows, [{id: '1', outcome: 'ok', value: {reason: null, risk: 'low'}}]);
+  assertSends(f, ['alpha', 'delta']);
+});
+
+test('public Model: a long authored unit retains the installed Checkpoint limits', async t => {
+  const modelUnitId = 'x'.repeat(65_000);
+  const f = await fixture(t, {modelUnitId});
+  const waiting = f.phase('wait');
+  assert.equal(waiting.status, 'waiting_checkpoint');
+  assertSends(f, []);
+  const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
+  try {
+    const {body} = database.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").get();
+    const row = JSON.parse(Buffer.from(body));
+    const checkpoint = JSON.parse(JSON.parse(row.checkpoint).checkpoint);
+    assert.equal(checkpoint.subject.unit_id, modelUnitId);
+  } finally {database.close();}
+  const reopened = f.phase('wait');
+  assertSameRun(waiting, reopened);
+  assert.deepEqual(reopened.summary, waiting.summary);
+  assert.deepEqual(reopened.review, waiting.review);
+  assertSends(f, []);
 });

@@ -137,6 +137,7 @@ export type SelectNodeModelJournal = ((original: Readonly<{
   coversCapturedInputWorkspace(bytes: bigint): boolean;
 }>) => SelectedModelContinuationJournalPort) & Readonly<{
   readRunScopes(): ReturnType<typeof readNodeModelScopes>;
+  restoredRunScopes?(): readonly SourceInventory[];
   unresolved(): boolean;
 }>;
 type OpenOptions = Readonly<{
@@ -241,7 +242,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
     authorityScopeCid, runtime, getCheckpoints, observeDiagnostic});
   const rawStore = modelActivation?.rawStore ?? store;
   const {live, originalResourceCuts, diagnostic, retain, ownedInput, release, usage, leaseReceiptWire,
-    retireReceipt, checkpoints, installOriginalJournal, admittedInventory, readSettled, verifier, prime, retainApprovedInput, observe,
+    retireReceipt, checkpoints, installOriginalJournal, admittedInventory, readSettled, verifier, prime, retainApprovedInput, retainOtherInput, observe,
     projectObservation} = custody;
 
   async function openOwned({operation, preparedCallSet, plan, selected, principalId,
@@ -448,7 +449,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       token = ownership.token = retain(receiptWire, receipt, snapshot, Buffer.byteLength(bodyWire));
     }
     if (bound === undefined) bound = bindScope();
-    const inventory = existing?.approved?.input === token
+    const inventory = existing?.restored?.input === token
       ? existing.inventory : admittedInventory(originals as Originals, existing?.checkpointCid == null, token);
     const originalSlots = inventory.slots.map(slot => slot.slotCid);
     if (selectModelJournal !== undefined && selectedOriginal === undefined) {
@@ -564,8 +565,8 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       if (!installed) observation.noteLoss();
     }
     const unreconciled = new Map<number, UnreconciledEntry>();
-    const approved = existing?.approved;
-    const restored = approved === undefined ? undefined : await selectedOriginal!.restoreCalls!(approved.sendMask);
+    const retained = existing?.restored;
+    const restored = retained === undefined ? undefined : await selectedOriginal!.restoreCalls!(retained.sendMask);
     let view = existing === undefined || restored !== undefined ? undefined : callJournal.readModelCalls(existing.inventory);
     let registered = selectedOriginal !== undefined || view !== undefined;
     if (view !== undefined) {
@@ -1296,7 +1297,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       throw error;
     }
   }
-  return Object.freeze({verifier, open, prime, retainApprovedInput, release, usage, observe,
+  return Object.freeze({verifier, open, prime, retainApprovedInput, retainOtherInput, release, usage, observe,
     capturedContent: (token: Token, runDefinitionCid: string) =>
       ownedInput(token, runDefinitionCid).capturedContent,
     capturedContentBinding: (token: Token, runDefinitionCid: string) =>
@@ -1305,11 +1306,11 @@ export async function installNodeModelContinuation({moon, control, store, storeA
     discover(runId: string, selected?: SelectNodeModelJournal, resumed?: SourceInventory): readonly SourceInventory[] {
       if (modelActivation === undefined) return checkpoints().journal.discoverModelCallSets({runId, limit: 100}) as readonly SourceInventory[];
       if (selected === undefined) fail('InstalledModelOriginalInventoryUnavailable');
-      const scopes = selected.readRunScopes();
-      if (resumed?.approved !== undefined && resumed.inventory.runId === runId &&
-          scopes.length === 1 && scopes[0].scope_cid === resumed.scopeCid &&
-          scopes[0].input_cid === resumed.approved.input.receipt.cid) return [resumed];
-      if (scopes.length !== 0 || resumed !== undefined) fail('InstalledModelOriginalInventoryUnavailable');
+      if (resumed?.restored !== undefined && resumed.inventory.runId === runId) {
+        const records = selected.restoredRunScopes?.();
+        if (records !== undefined) return records;
+      }
+      if (selected.readRunScopes().length !== 0 || resumed !== undefined) fail('InstalledModelOriginalInventoryUnavailable');
       return [];
     },
     unresolved: (runId: string, selected?: SelectNodeModelJournal) =>

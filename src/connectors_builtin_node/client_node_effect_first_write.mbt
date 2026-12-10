@@ -422,6 +422,7 @@ pub(all) enum ClientNodeEffectResolutionIssue {
 pub(all) struct ClientNodeEffectJournalAccess {
   current : () -> Bool
   fund_body : (Int64) -> Bool
+  fund_construction : ((Int64) -> Bool)?
   fund_run : ClientNodeJournalDecodeFunding
   fund_nested : (Int32, Int32, Int32) -> Bool
 }
@@ -446,6 +447,18 @@ fn ClientNodeEffectJournalAccess::fund_output(
     Ok(())
   } else {
     Err(@publication_host.CapacityExceeded)
+  }
+}
+
+///|
+fn ClientNodeEffectJournalAccess::fund_saved_task(
+  self : Self,
+  peak : Int64,
+) -> Result[Unit, ClientNodeEffectResolutionIssue] {
+  if self.fund_construction.unwrap_or(self.fund_body)(peak) {
+    Ok(())
+  } else {
+    Err(Capacity)
   }
 }
 
@@ -485,17 +498,15 @@ fn node_checkpoint_reader(
 ] {
   let records = client_bind_node_publication_read(loan, access.fund_body, None)
   (namespace_name, key) => {
+    let run_bound = @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64()
     let bound = if namespace_name == "client_checkpoint_id_index" {
-      @publication_host.CLIENT_CHECKPOINT_LOCATOR_BYTES
-    } else if namespace_name ==
-      @publication_host.CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE {
-      @publication_host.client_effect_ledger_wire_limits().max_wire_bytes
+      @publication_host.CLIENT_CHECKPOINT_LOCATOR_BYTES.to_int64()
     } else {
-      @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES
+      @publication_host.client_saved_run_reference_point_extent(
+        namespace_name, run_bound,
+      ).unwrap_or(run_bound)
     }
-    records
-    .point(namespace_name, key, bound.to_int64())
-    .map_err(issue => Read(issue))
+    records.point(namespace_name, key, bound).map_err(issue => Read(issue))
   }
 }
 
@@ -574,9 +585,13 @@ pub fn client_read_node_checkpoint_page(
   }
   fn emit(
     count : Int32,
+    summary_bytes : Int32,
     render : (@encode.Writer) -> Result[Unit, ClientNodeEffectResolutionIssue],
   ) {
-    let max_bytes = Int32::min(1048576, count * 16384 + 1024)
+    let max_bytes = Int32::min(
+      1048576,
+      Int32::max(count * 16384, summary_bytes) + 1024,
+    )
     let max_nodes = 16 + count * 128
     fund(max_bytes, max_nodes, 8).bind(_ => {
       let writer = @encode.writer(max_bytes, max_nodes, 8) catch {
@@ -621,7 +636,7 @@ pub fn client_read_node_checkpoint_page(
         },
         Changed,
         fund,
-        peak => if (access.fund_body)(peak) { Ok(()) } else { Err(Capacity) },
+        peak => access.fund_saved_task(peak),
         observed_at~,
       )
     }
@@ -640,7 +655,11 @@ pub fn client_read_node_checkpoint_page(
             None => Ok(None)
           }
         })
-        emit(1, writer => {
+        let summary_bytes = match chosen {
+          Ok(Some(pending)) => pending.checkpoint.wire.length() * 3
+          _ => 0
+        }
+        emit(1, summary_bytes, writer => {
           try {
             @encode.begin_object(writer)
             @encode.key(writer, "items")
@@ -674,7 +693,19 @@ pub fn client_read_node_checkpoint_page(
           }
         })
         .bind(joined => {
-          emit(Int32::min(joined.length(), limit), writer => {
+          let count = Int32::min(joined.length(), limit)
+          // The same joined Run already contains its Checkpoint wire. Budget
+          // unusually long authored Unit names without another Store read.
+          let mut summary_bytes = 0
+          for index in 0..<count {
+            for exact in joined[index].originals {
+              if exact.namespace_name == "client_runs" {
+                summary_bytes += Int32::max(16384, exact.row.body.length())
+                break
+              }
+            }
+          }
+          emit(count, summary_bytes, writer => {
             page.write(
               writer,
               joined,
@@ -797,7 +828,7 @@ pub fn client_read_node_checkpoint_review(
         (bytes, nodes, depth) => {
           access.fund_output(bytes, nodes, depth).map_err(_ => Capacity)
         },
-        peak => if (access.fund_body)(peak) { Ok(()) } else { Err(Capacity) },
+        peak => access.fund_saved_task(peak),
       )
       is Ok(Some(original)) else {
       return Err(denied)
@@ -868,6 +899,7 @@ fn read_node_configured_checkpoint(
   checkpoint_id : String,
   access : ClientNodeEffectJournalAccess,
   effect_binding~ : @publication_host.ClientEffectWaitingBinding = @publication_host.ConfiguredMetadata,
+  close_cancelled_model~ : Bool = false,
 ) -> Result[
   @publication_host.ClientCheckpointReviewOriginal?,
   ClientNodeEffectResolutionIssue,
@@ -893,8 +925,9 @@ fn read_node_configured_checkpoint(
     (bytes, nodes, depth) => {
       access.fund_output(bytes, nodes, depth).map_err(_ => Capacity)
     },
-    peak => if (access.fund_body)(peak) { Ok(()) } else { Err(Capacity) },
+    peak => access.fund_saved_task(peak),
     effect_binding~,
+    close_cancelled_model~,
   )
 }
 
@@ -1816,6 +1849,7 @@ pub(all) struct ClientNodeModelResumeCandidate {
 pub(all) struct ClientNodeCheckpointResumePage {
   effects : FixedArray[ClientNodeCheckpointResumeTarget]
   models : FixedArray[ClientNodeModelResumeCandidate]
+  waiting_models : FixedArray[ClientNodeModelResumeCandidate]
   next : String
 }
 
@@ -1852,20 +1886,13 @@ pub fn client_read_node_checkpoint_resume_page(
       access.fund_body,
       None,
     )
-    fn read(name, key) {
-      let bound = if name ==
-        @publication_host.CLIENT_EFFECT_LEDGER_ENTRY_NAMESPACE {
-        @publication_host.client_effect_ledger_wire_limits().max_wire_bytes
-      } else {
-        @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES
-      }
-      records.point(name, key, bound.to_int64()).map_err(issue => Read(issue))
-    }
+    let read = node_checkpoint_reader(loan, access)
     fn fund(bytes, nodes, depth) {
       access.fund_output(bytes, nodes, depth).map_err(_ => Capacity)
     }
     let effects = []
     let models = []
+    let waiting_models = []
     for key in keys {
       let locator = match
         records.point(
@@ -1896,7 +1923,7 @@ pub fn client_read_node_checkpoint_resume_page(
         Ok(None) => return Err(Changed)
         Err(issue) => return Err(issue)
       }
-      if row.revision == original.waiting_revision {
+      if row.revision == original.waiting_revision && !include_model {
         continue
       }
       let decoded = match decode_node_effect_waiting_run(access, row) {
@@ -1922,13 +1949,8 @@ pub fn client_read_node_checkpoint_resume_page(
           _ => Ok(decoded),
           Changed,
           fund,
-          amount => {
-            if (access.fund_body)(amount) {
-              Ok(())
-            } else {
-              Err(Capacity)
-            }
-          },
+          peak => access.fund_saved_task(peak),
+          close_cancelled_model=true,
         ) {
         Ok(Some(@publication_host.EffectReview(ClosedEffect(closed)))) =>
           if closed.pending_approved_run()
@@ -1958,6 +1980,28 @@ pub fn client_read_node_checkpoint_resume_page(
             })
           }
         }
+        Ok(Some(@publication_host.ModelReview(waiting))) => {
+          let artifact = waiting.checkpoint.artifact
+          let ready_at = if waiting.run.cancellation_requested() {
+            Some(0L)
+          } else {
+            waiting.expiry_milliseconds()
+          }
+          guard ready_at is Some(expires) &&
+            artifact.checkpoint.subject
+            is @checkpoint.RunUnit(run_definition_cid~, ..) else {
+            return Err(Changed)
+          }
+          waiting_models.push({
+            target: {
+              scope,
+              checkpoint_id: artifact.checkpoint.checkpoint_id,
+              checkpoint_cid: artifact.checkpoint_cid,
+              run_definition_cid,
+            },
+            ready_at_ms: expires,
+          })
+        }
         Ok(_) => ()
         Err(issue) => return Err(issue)
       }
@@ -1970,6 +2014,7 @@ pub fn client_read_node_checkpoint_resume_page(
       },
       effects: FixedArray::from_array(effects),
       models: FixedArray::from_array(models),
+      waiting_models: FixedArray::from_array(waiting_models),
     })
   })
   .map_err(issue => Loan(issue))

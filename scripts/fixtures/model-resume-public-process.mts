@@ -21,11 +21,12 @@ type FixtureArguments = {
     'sourceObserver' | 'sourceEnvironment' | 'duckdbPackage' | 'observation' | 'contextApi' |
     'contextManager' | 'root', string>;
   root: string; phase: string; transport?: 'local' | 'https'; count?: number; acquired?: boolean;
+  secondModelScope?: boolean; modelUnitId?: string;
   checkpointTtlMs?: number; providerRevision?: string; inputTexts?: string[]; onNonSuccess?: string;
   permitModel?: boolean; denyInfer?: boolean; immediate?: boolean; denyEgress?: boolean;
   changeSource?: boolean; sourceDelegate?: boolean; historicalSource?: boolean; usageOverflow?: boolean;
   expectedModelUnknown?: boolean; assertModelInputReleased?: boolean; expectedPriorCalls?: number;
-  providerReplyLoss?: string; commitLoss?: 'before' | 'after';
+  providerReplyLoss?: string; commitLoss?: 'before' | 'after'; legacyFence?: boolean;
   observation?: {endpoint: string; parent: import('@opentelemetry/api').SpanContext};
 };
 type Run = Awaited<ReturnType<Client['attach']>>;
@@ -102,9 +103,10 @@ environment.model_task_contracts = [{...task, contract_cid: taskCid}];
 delete environment.evidence_bundle_cid;
 const {self_cid: ignoredExecution, ...execution} = JSON.parse(configured.installation.executionContracts[0].bodyWire);
 void ignoredExecution;
-Object.assign(execution, {model_task_contract_cid: taskCid, max_total_attempts: count,
-  max_total_duration_ms: 500 * count, max_total_wire_bytes: 66536 * count,
-  max_total_token_reservation: 33 * count});
+const runCalls = count + (options.secondModelScope ? 1 : 0);
+Object.assign(execution, {model_task_contract_cid: taskCid, max_total_attempts: runCalls,
+  max_total_duration_ms: 500 * runCalls, max_total_wire_bytes: 66536 * runCalls,
+  max_total_token_reservation: 33 * runCalls});
 const modelInstallation = Object.freeze({...configured.installation,
   environmentWire: canonical({...environment, evidence_bundle_cid: cid(environment)}),
   executionContracts: Object.freeze([Object.freeze({modelTaskCid: taskCid, cid: cid(execution),
@@ -114,27 +116,34 @@ assert.equal(fixtureInputs.length, count);
 assert.equal(new Set(fixtureInputs).size, count);
 const fixtureRisk = new Map(fixtureInputs.map((text, index) =>
   [text, ['high', 'low', 'medium'][index]]));
-const program = {version: 'actql/0.1', id: 'public-model-resume', stages: [{id: 'main',
+if (options.secondModelScope) fixtureRisk.set('delta', 'low');
+const modelStage = (id: string, inputs: readonly string[]) => ({id,
   inputs: acquired ? {source: {connector: 'crm/main', resource: 'r'}} : {},
   steps: [
     ...(acquired ? [{filter: 'id = id'}, {select: ['id', 'amount']}] : [
       {values: {schema: {id: {type: 'string', nullable: false}, text: {type: 'string', nullable: true}},
-        rows: fixtureInputs.map((text, index) => ({id: String(index + 1), text}))}, as: 'input'}]),
+        rows: inputs.map((text, index) => ({id: String(index + 1), text}))}, as: 'input'}]),
     {assert_rows: {unique_by: ['id']}},
     {infer: {contract: 'model-task:packed-risk.v1', key: 'id',
       input: {text: {field: acquired ? 'amount' : 'text'}},
       on_non_success: options.onNonSuccess ?? 'outcomes'}, as: 'captured'},
-  ], results: {captured: {from: 'captured', fields: ['id', 'outcome', 'value']}}}],
-  results: {answer: {from: {stage: 'main', result: 'captured'}}}};
+  ], results: {captured: {from: 'captured', fields: ['id', 'outcome', 'value']}}});
+const unitId = options.modelUnitId ?? 'main';
+const program = {version: 'actql/0.1', id: 'public-model-resume',
+  stages: [modelStage(unitId, fixtureInputs), ...(options.secondModelScope ? [modelStage('second', ['delta'])] : [])],
+  results: {answer: {from: {stage: unitId, result: 'captured'}},
+    ...(options.secondModelScope ? {other: {from: {stage: 'second', result: 'captured'}}} : {})}};
+
 const entry = (id: string, operation: string, outcome: string) => ({entry_id: id, outcome,
   principal: {all: true}, connection: {all: true}, resource: {all: true},
   operation: {any_of: [operation]}, exclusions: []});
 const accountConfiguration = canonical({version: 'actql-execution-account-config/0.1',
-  account_id: 'public-model-owner', entries: [entry('run', 'write', 'allow'),
+  account_id: 'public-model-owner', entries: [entry('run', 'write',
+    phase === 'preparation-delegate' ? 'delegate' : 'allow'),
     entry('model', 'infer', options.denyInfer ? 'deny' : options.immediate ? 'allow' : 'delegate'),
     entry('effect', 'effect', 'delegate'),
     {entry_id: 'read-original', outcome: 'allow', principal: {any_of: [owner]},
-      connection: {all: true}, resource: {any_of: ['result/answer', 'run']},
+      connection: {all: true}, resource: {any_of: ['result/answer', ...(options.secondModelScope ? ['result/other'] : []), 'run']},
       operation: {any_of: ['read']}, exclusions: []}].sort((left, right) =>
       left.entry_id < right.entry_id ? -1 : left.entry_id > right.entry_id ? 1 : 0)});
 
@@ -218,6 +227,8 @@ const crash = (boundary: string, detail: unknown) => {
   process.exit(77);
 };
 const authorization = {accountConfiguration, checkpointTtlMs, leaseMs: 1000,
+  // The old independent fence is still present for configurations on the old Journal.
+  ...(options.legacyFence ? {sweepPage: 100} : {}),
   ...(options.permitModel ? {decide: (view: {subject: unknown; requiredClaims: readonly unknown[]}) => ({decision: 'permit', subject: view.subject,
     authority: 'model-reviewer', claims: [...view.requiredClaims]})} : {}),
   hostKey: {keyId: 'model-host-key', privateKey: keys.hostPrivate},
@@ -230,9 +241,14 @@ const authorization = {accountConfiguration, checkpointTtlMs, leaseMs: 1000,
     observations.push({name, detail});
   },
   async faultInjection(name: string, detail: Observation['detail']) {
-    if (phase === 'cancel-before-stop' && name === 'infer_waiting_checkpoint') {
+    if ((phase === 'cancel-before-stop' || phase === 'cancel-crash-before-stop') && name === 'infer_waiting_checkpoint') {
       while (run === undefined) await new Promise(resolve => setImmediate(resolve));
       await run!.cancel();
+      if (phase === 'cancel-crash-before-stop') {
+        const state = await run!.status();
+        output({runId: state.run_id, boundary: 'cancellation_saved_before_physical_stop', detail: state});
+        process.exit(77);
+      }
       await run!.cancel();
       save('cancel-before-stop-observation.json', await run!.status());
     }
@@ -252,7 +268,8 @@ const authorization = {accountConfiguration, checkpointTtlMs, leaseMs: 1000,
   }};
 let diagnosticMoon: ModelRuntime | undefined;
 const checked = <T,>(value: {$tag: number; _0: T}) => { assert.equal(value?.$tag, 1); return value._0; };
-const installation: EmbeddedHostInstallation & {directory: string; observation?: EmbeddedHostInstallation['observation']} = {directory: path('host'), modelInstallation, authorization,
+const installation: EmbeddedHostInstallation & {directory: string; observation?: EmbeddedHostInstallation['observation']} = {directory: path('host'), modelInstallation,
+  authorization: phase === 'ordinary-cancel-denied' ? {accountConfiguration} : authorization,
   hostCapacityPolicy: base.host_policy_profile.capacity,
   ...(sourceProfilePath === undefined ? {} : {sourceProfilePath}),
   llm: {transport: (moon: ModelRuntime) => {
@@ -265,14 +282,14 @@ const installation: EmbeddedHostInstallation & {directory: string; observation?:
       return actual === taskCid && selector === 'packed-risk-model' &&
         JSON.parse(wire).format === 'packed-risk/0.1';
     },
-    quantityCapacity: {limits: {tokens: BigInt(33 * count), costUnits: 0n, durationMs: BigInt(500 * count)},
+    quantityCapacity: {limits: {tokens: BigInt(33 * runCalls), costUnits: 0n, durationMs: BigInt(500 * runCalls)},
       perAttempt: {tokens: 33n, costUnits: 0n, durationMs: 500n}},
     observeEgress: () => ({_0: options.denyEgress ? 'unknown' : 'public', _1: 'fixture-region', _2: false, _3: false}),
     physicalPreflight: (request: unknown) => moon.clientProgramModelRequestPreflight(
       () => ({_0: true, _1: checked(moon.clientProgramModelPhysicalRequestPlan(
         request, 1000n, 33n, 0n, 500n, () => {
           const text = JSON.parse(moon.clientProgramModelRequestInput(request, 'text'));
-          assert.ok(fixtureInputs.includes(text), `The fixed input changed: ${text}`);
+          assert.ok(fixtureRisk.has(text), `The fixed input changed: ${text}`);
           assert.ok(!calls().some(value => value.text === text), `Duplicate physical send: ${text}`);
           log('provider-calls.jsonl', {text, providerRevision, phase});
           if (options.providerReplyLoss === 'crash') crash('provider_response_lost', {text});
@@ -343,12 +360,17 @@ async function cancelWithCommitReplyLoss() {
   save('cancel-ref.json', cancelRef);
   let lost = false;
   cancellationCommitFault = function(this: DatabaseSync, sql: string) {
-    const outcome = sql === 'COMMIT' && !lost && this.prepare(
-      "SELECT name FROM sqlite_master WHERE name = 'client_cancellation_operations'").get() !== undefined
+    if (sql !== 'COMMIT' || lost) return originalSqliteExec.call(this, sql);
+    const legacy = this.prepare(
+      "SELECT name FROM sqlite_master WHERE name = 'client_cancellation_operations'").get();
+    const combined = this.prepare("SELECT name FROM sqlite_master WHERE name = 'actql_records'").get();
+    const outcome = legacy !== undefined
       ? this.prepare('SELECT outcome_wire FROM client_cancellation_operations WHERE cancel_id = ?')
-        .get(cancelRef.cancelId)?.outcome_wire : undefined;
-    // Fault the final request-journal transaction, not the earlier pending
-    // identity or the independent Model fence transaction.
+        .get(cancelRef.cancelId)?.outcome_wire
+      : combined === undefined ? undefined : this.prepare(`SELECT 1 FROM actql_records
+        WHERE namespace = 'client_cancellations' AND json_extract(CAST(body AS TEXT), '$.cancel_id') = ?`)
+        .get(cancelRef.cancelId);
+    // Fault the transaction containing the actual receipt.
     if (outcome != null) {
       lost = true;
       if (options.commitLoss === 'after') originalSqliteExec.call(this, sql);
@@ -386,6 +408,37 @@ const execute = async () => { try {
   };
   if (telemetryContext === undefined) await open();
   else await telemetryContext.context.with(telemetryContext.parent, open);
+  if (phase === 'preparation-delegate') {
+    const submissionRef = existsSync(path('delegated-submission.json'))
+      ? read<SubmissionReference>('delegated-submission.json')
+      : client!.newSubmission({nonce: 'delegated-model-preparation'});
+    save('delegated-submission.json', submissionRef);
+    await assert.rejects(client!.start(program, {submissionRef}), error => {
+      assert.equal((error as ErrorDetail).code, 'SubmissionPreparationFailed');
+      return true;
+    });
+    const receipt = await client!.lookupSubmission(submissionRef);
+    assert.equal(receipt.kind, 'preparation_failed');
+    if (receipt.kind !== 'preparation_failed') throw new Error('ExpectedPreparationRefusal');
+    await assert.rejects(client!.start(program, {requestId: 'delegated-model-name'}), error => {
+      assert.equal((error as ErrorDetail).code, 'SubmissionPreparationFailed');
+      return true;
+    });
+    assert.deepEqual((await client!.checkpoints()).items, []);
+    assert.equal(calls().length, 0);
+    output({problem: receipt.problem.code});
+    return;
+  }
+  if (phase === 'ordinary-cancel-denied') {
+    run = await client!.start(program);
+    const state = await run.wait({signal: AbortSignal.timeout(15000)});
+    assert.equal(state.status, 'succeeded');
+    const result = await run.cancel({cancelId: 'ordinary-no-grant', expectedRevision: state.control!.revision});
+    assert.equal(result.kind, 'refused');
+    if (result.kind === 'refused') assert.equal(result.reason, 'authorization');
+    output({status: state.status, refused: result.kind});
+    return;
+  }
   try {
     if (historicalSource) {
       if (phase === 'wait-source') {
@@ -516,7 +569,24 @@ const execute = async () => { try {
       assert.equal(resolution.results[0].status, 'committed');
     } else if (phase === 'duplicate') {
       resolution = await client!.resolveCheckpoints(read<ResolveItem[]>('model_invocation-signed.json'));
-    } else if (phase === 'cancel' || phase === 'cancel-unknown') await run!.cancel();
+    } else if (phase === 'cancel' || phase === 'cancel-unknown') {
+      if (phase === 'cancel' && transport === 'https') {
+        const state = await run!.status();
+        const endpoint = `https://127.0.0.1:${(server!.address() as AddressInfo).port}/actql/client/0.1/cancel`;
+        const connection = {mode: 'remote', owner: 'remote', runners: [], consentRefs: []};
+        for (const [token, context] of [['fixture-metadata-only', connection],
+          ['fixture-owner', {...connection, workspaceId: 'unbound-workspace'}]] as const) {
+          const response = await fetch(endpoint, {method: 'POST',
+            headers: {authorization: `Bearer ${token}`, 'content-type': 'application/json'},
+            body: JSON.stringify({connection: context, ref: run!.ref, cancelId: 'foreign-cancel',
+              expectedRevision: state.control!.revision, attemptRef: {operation: 'cancel', attemptId: 'foreign-attempt'}})});
+          assert.equal(response.status, 403);
+          assert.deepEqual(await response.json(), {code: 'ClientConnectionDenied'});
+        }
+        assert.equal((await run!.status()).control!.cancellation_requested, false);
+      }
+      await run!.cancel();
+    }
     else if (phase === 'cancel-fence-loss') {
       const before = await run!.status();
       const cancelRef = {...run!.ref, cancelId: 'model-fence-original-cancel',
@@ -601,6 +671,22 @@ const execute = async () => { try {
           .at(-1)?.detail.retainedInputs === 0);
       }
       output({runId: state.run_id, status: state.status});
+    } else if (phase === 'approve-then-wait') {
+      const previous = read<CheckpointSummary>('model_invocation-summary.json');
+      const state = await until(async () => {
+        const observed = await run!.status();
+        return observed.status === 'waiting_checkpoint' &&
+          observed.checkpoint?.checkpoint_id !== previous.checkpointId ? observed : undefined;
+      });
+      const {items} = await client!.checkpoints();
+      assert.equal(items.length, 1);
+      const [summary] = items;
+      assert.equal(summary.kind, 'model_invocation');
+      assert.equal(summary.checkpointId, state.checkpoint?.checkpoint_id);
+      assert.notEqual(summary.requiredArtifact.cid, previous.requiredArtifact.cid);
+      await client!.reviewCheckpoint(summary);
+      save('model_invocation-summary.json', summary);
+      output({runId: state.run_id, status: state.status, summary, resolution});
     } else if (phase === 'approve-replacement-probe') {
       const refusal = await until(() => observations.find(value => value.name === 'model_resume_failed' &&
         value.detail?.code === 'ClientModelProviderSelectionChanged'), {allowFailed: true});
@@ -608,6 +694,13 @@ const execute = async () => { try {
       assert.equal(state.status, 'failed');
       assert.equal(refusal.detail.ref!.runDefinitionCid, run!.ref.runDefinitionCid);
       output({runId: state.run_id, status: state.status, replayConflict: true, resolution});
+    } else if (phase === 'resume-refusal') {
+      const status = await until(async () => {
+        const state = await run!.status();
+        return state.status === 'needs_reconciliation' || observations.some(value => value.name === 'model_resume_failed')
+          ? state.status : undefined;
+      });
+      output({status, refused: true});
     } else if (phase === 'probe' || phase.endsWith('-probe')) {
       await new Promise(resolve => setTimeout(resolve, 250));
       const state = await run!.status();
@@ -623,7 +716,9 @@ const execute = async () => { try {
       else await assert.rejects(run!.result('answer').all());
       if (existsSync(path('model_invocation-summary.json')))
         await assertSeparateReviewDisclosure(read<CheckpointSummary>('model_invocation-summary.json'));
-      output({runId: terminal.run_id, status: terminal.status, rows, resolution});
+      const otherRows = options.secondModelScope && terminal.status === 'succeeded'
+        ? await run!.result('other').all() : undefined;
+      output({runId: terminal.run_id, status: terminal.status, rows, otherRows, resolution});
     }
   }
 } catch (error) {

@@ -17,8 +17,8 @@ pub fn model_call_entry_journal_capacity_target(
 }
 
 ///|
-/// A new slot can only follow the exact Entry and settlement for every
-/// preceding slot. No absent or insufficient reservation gives another try.
+/// Every preceding slot has its original Entry. A resumed scope may still
+/// have an unresolved Entry, which contributes one row rather than two.
 pub fn model_call_entry_journal_capacity_successor(
   plan : ModelCallEntryJournalWrite,
   previous : (Int64, Int64)?,
@@ -26,6 +26,7 @@ pub fn model_call_entry_journal_capacity_successor(
   store_reservations : Int64,
   maximum_scope_bytes : Int64,
   maximum_reservations : Int64,
+  preceding_slot~ : ((Int32) -> Result[Bool, ModelCallEntryJournalIssue])? = None,
 ) -> Result[ModelCallEntryJournalCapacity, ModelCallEntryJournalIssue] {
   model_call_journal_capacity_successor(
     plan,
@@ -37,6 +38,7 @@ pub fn model_call_entry_journal_capacity_successor(
     store_reservations,
     maximum_scope_bytes,
     maximum_reservations,
+    preceding_slot,
   )
 }
 
@@ -51,10 +53,11 @@ pub fn model_call_settlement_journal_capacity_successor(
   store_reservations : Int64,
   maximum_scope_bytes : Int64,
   maximum_reservations : Int64,
+  preceding_slot~ : ((Int32) -> Result[Bool, ModelCallEntryJournalIssue])? = None,
 ) -> Result[ModelCallEntryJournalCapacity, ModelCallEntryJournalIssue] {
   model_call_journal_capacity_successor(
     entry, settlement_bytes, 1L, previous, namespace_totals, store_reservations,
-    maximum_scope_bytes, maximum_reservations,
+    maximum_scope_bytes, maximum_reservations, preceding_slot,
   )
 }
 
@@ -68,20 +71,26 @@ fn model_call_journal_capacity_successor(
   store_reservations : Int64,
   maximum_scope_bytes : Int64,
   maximum_reservations : Int64,
+  preceding_slot : ((Int32) -> Result[Bool, ModelCallEntryJournalIssue])?,
 ) -> Result[ModelCallEntryJournalCapacity, ModelCallEntryJournalIssue] {
   let count = plan.count.to_int64()
   let slot = plan.slot.to_int64()
-  let expected_rows = slot * 2L + phase
-  guard slot >= 0L &&
-    slot < count &&
-    wire_bytes > 0L &&
-    namespace_totals.0 <= store_reservations &&
-    (previous is None) == (expected_rows == 0L) else {
+  guard slot >= 0L && slot < count && wire_bytes > 0L else {
     return Err(ForeignOriginal)
   }
-  let before = previous.unwrap_or((0L, 0L))
-  guard before.1 == expected_rows && (previous is None || before.0 > 0L) else {
+  guard namespace_totals.0 <= store_reservations else {
     return Err(ForeignOriginal)
+  }
+  let before = match
+    admit_entry_capacity_predecessor(
+      plan.slot,
+      phase,
+      previous,
+      plan.resumed,
+      preceding_slot,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let debit = (wire_bytes, 1L)
   let new_scope = if previous is None { 1L } else { 0L }
@@ -112,4 +121,31 @@ fn model_call_journal_capacity_successor(
       })
     Err(_) => Err(ForeignOriginal)
   }
+}
+
+///|
+fn admit_entry_capacity_predecessor(
+  slot : Int32,
+  phase : Int64,
+  previous : (Int64, Int64)?,
+  resumed : Bool,
+  preceding_slot : ((Int32) -> Result[Bool, ModelCallEntryJournalIssue])?,
+) -> Result[(Int64, Int64), ModelCallEntryJournalIssue] {
+  let mut expected = slot.to_int64() * 2L + phase
+  if resumed {
+    guard preceding_slot is Some(observe) else { return Err(ForeignOriginal) }
+    for prior in 0..<slot {
+      match observe(prior) {
+        Ok(true) => ()
+        Ok(false) => expected -= 1L
+        Err(issue) => return Err(issue)
+      }
+    }
+  }
+  let before = previous.unwrap_or((0L, 0L))
+  guard before.1 == expected &&
+    (if expected == 0L { previous is None } else { before.0 > 0L }) else {
+    return Err(ForeignOriginal)
+  }
+  Ok(before)
 }

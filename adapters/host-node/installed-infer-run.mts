@@ -470,9 +470,9 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
       restoredInput = token === undefined ? undefined : {token, snapshot: token.snapshot,
         capturedContent: modelController.capturedContent(token, plan.runDefinition.identity),
         capturedContentBinding: modelController.capturedContentBinding(token, plan.runDefinition.identity),
-        ...(existingModel!.approved === undefined
+        ...(existingModel!.restored === undefined
           ? {sendSlots: () => modelController.state(existingModel!.inventory).slots}
-          : {sendMask: existingModel!.approved.sendMask}),
+          : {sendMask: existingModel!.restored.sendMask}),
         savedScope: modelController.savedScope(plan, preparedProgram, selected as ModelSelection, token)};
       sources = restoredInput === undefined
         ? keyed ? [acquiredContent?.sourceEvidence!, acquiredContent?.keyedSourceEvidence!]

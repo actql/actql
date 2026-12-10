@@ -728,8 +728,8 @@ fn[E] read_closed_client_checkpoint(
   }
   guard checkpoint.artifact.checkpoint.kind == kind &&
     checkpoint.state.status != @publication.WaitingCheckpoint &&
-    !(companion &&
-    checkpoint.is_unapproved_effect_cancellation() &&
+    !((companion || (kind == @checkpoint.ModelInvocation && current is Some(_))) &&
+    checkpoint.is_unapproved_cancellation() &&
     !run.cancellation_requested()) &&
     (match waiting_binding {
       ExactResumeBinding(expected) => expected == checkpoint.binding

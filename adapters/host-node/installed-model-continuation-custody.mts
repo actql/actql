@@ -42,11 +42,11 @@ type Token = ReturnType<InputCustody['retain']>;
 type StoredInput = Parameters<InputCustody['retain']>;
 type Receipt = StoredInput[1];
 type Snapshot = StoredInput[2];
-type SourceInventory = Readonly<{originals: Originals; inventory: Inventory;
+type SourceInventory = Readonly<{originals: Originals & ModelInputOriginal; inventory: Inventory;
   scopeCid: string; checkpointCid: string | null;
-  approved?: Readonly<{input: Token; sendMask: readonly boolean[]}>}>;
+  restored?: Readonly<{input: Token; sendMask: readonly boolean[]}>}>;
 type ApprovedFixedInput = Readonly<{
-  body: Uint8Array; receipt: Receipt; checkpointWire: string; reviewWire: string; inventoryWire: string; sendMask: readonly boolean[];
+  body: Uint8Array; receipt: Receipt; checkpointWire: string; reviewWire: string; inventoryWire: string;
 }>;
 type PendingEntry = Readonly<{entry: unknown; slot: number; callWire: string; attemptWire: string; authorityWire: string}>;
 type LiveOwner = Readonly<{
@@ -330,19 +330,38 @@ export function createInstalledModelContinuationCustody<Installation extends Che
   // complete immutable scope. The installed execution borrows that same
   // inventory and retains only the decoded fixed input it consumes.
   function retainApprovedInput(input: ApprovedFixedInput) {
-    const {body, receipt, checkpointWire, reviewWire, inventoryWire, sendMask} = input;
+    const {body, receipt, checkpointWire, reviewWire, inventoryWire} = input;
     const snapshot = decodeSnapshot(body);
     const facts = JSON.parse(inventoryWire) as CallSetFacts;
     const {scopeCid, checkpointCid} = facts;
     const fixedInputReceiptWire = canonicalJson(receipt);
-    if (checkpointCid === undefined || sendMask.length !== facts.slots.length || snapshot.scopeCid !== scopeCid ||
+    if (checkpointCid === undefined || snapshot.scopeCid !== scopeCid ||
         snapshot.inputArtifactCid !== facts.inputArtifactCid || receipt.runId !== facts.runId ||
         receipt.runDefinitionCid !== facts.runDefinitionCid) fail('ModelSnapshotBindingMismatch');
     const originals = Object.freeze({...snapshot.originals, fixedInputReceiptWire, checkpointWire, reviewWire});
     const inventory = inventoryWithInput(facts, receipt);
     const retained = retainSnapshot(fixedInputReceiptWire, receipt, snapshot, body.byteLength);
-    return Object.freeze({originals, inventory, scopeCid, checkpointCid,
-      approved: Object.freeze({input: retained, sendMask: Object.freeze(sendMask)})});
+    return Object.freeze({input: retained, restore(sendMask: readonly boolean[]): SourceInventory {
+      if (sendMask.length !== inventory.slots.length) fail('ModelSnapshotBindingMismatch');
+      return Object.freeze({originals, inventory, scopeCid, checkpointCid,
+        restored: Object.freeze({input: retained, sendMask: Object.freeze(sendMask)})});
+    }});
+  }
+  function retainOtherInput({body, receipt, scopeCid, sendMask}: Pick<ApprovedFixedInput, 'body' | 'receipt'> &
+      Readonly<{scopeCid: string; sendMask: readonly boolean[]}>): SourceInventory {
+    const snapshot = decodeSnapshot(body);
+    const fixedInputReceiptWire = canonicalJson(receipt);
+    const originals = Object.freeze({...snapshot.originals, fixedInputReceiptWire});
+    const input = retainSnapshot(fixedInputReceiptWire, receipt, snapshot, body.byteLength);
+    try {
+      const inventory = admittedInventory(originals as Originals, true, input);
+      if (scopeCid !== snapshot.scopeCid || inventory.runId !== receipt.runId ||
+          inventory.runDefinitionCid !== receipt.runDefinitionCid || sendMask.length !== inventory.slots.length) {
+        fail('ModelSnapshotBindingMismatch');
+      }
+      return Object.freeze({originals, inventory, scopeCid, checkpointCid: null,
+        restored: Object.freeze({input, sendMask: Object.freeze(sendMask)})});
+    } catch (error) { release(input); throw error; }
   }
   function decodeSnapshot(body: Uint8Array<ArrayBufferLike>): Snapshot {
     const wire = new TextDecoder('utf-8', {fatal: true}).decode(body);
@@ -354,8 +373,8 @@ export function createInstalledModelContinuationCustody<Installation extends Che
     return retain(receiptWire, receipt, snapshot, bytes);
   }
   async function prime(record: SourceInventory) {
-    if (record.approved !== undefined) {
-      const {input} = record.approved;
+    if (record.restored !== undefined) {
+      const {input} = record.restored;
       ownedInput(input, record.inventory.runDefinitionCid);
       if (leaseReceiptWire(input) !== record.originals.fixedInputReceiptWire) {
         fail('ModelFixedInputCustodyUnavailable');
@@ -392,7 +411,7 @@ export function createInstalledModelContinuationCustody<Installation extends Che
     return projectObservation(entry, result);
   }
   return Object.freeze({live, originalResourceCuts, diagnostic, retain, ownedInput, release, usage, leaseReceiptWire,
-    retireReceipt, checkpoints, installOriginalJournal, admittedInventory, readSettled, verifier, prime, retainApprovedInput, observe,
+    retireReceipt, checkpoints, installOriginalJournal, admittedInventory, readSettled, verifier, prime, retainApprovedInput, retainOtherInput, observe,
     projectObservation,
     get checkpointInstallation() { return checkpointInstallation; }});
 }

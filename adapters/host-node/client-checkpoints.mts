@@ -161,10 +161,10 @@ const modelCheckpointFields = ['reviewers', 'hostKey', 'reviewReaders', 'checkpo
 const legacyCheckpointFields = ['answeringAuthorities', 'effectRequiredClaims', 'sweepPage', 'decide'];
 
 // The remaining pre-Run, Source and Target settings move with stage 4b.
-export function requiresLegacyCheckpointServices(authorization: Authorization, model: object | undefined) {
-  return legacyCheckpointFields.some(name => name in authorization) ||
-    (model === undefined || authorization.hostKey === undefined) &&
-      modelCheckpointFields.some(name => name in authorization);
+export function selectInstalledCheckpointRoute(authorization: Authorization, model: object | undefined) {
+  if (legacyCheckpointFields.some(name => name in authorization)) return 'legacy';
+  if (!modelCheckpointFields.some(name => name in authorization)) return 'combined';
+  return model !== undefined && authorization.hostKey !== undefined ? 'combined-model' : 'legacy';
 }
 
 export function installedCheckpointLimits({checkpointTtlMs = 24 * 60 * 60 * 1000,
@@ -467,7 +467,7 @@ export async function installHostRunAcceptance(options: Installation) {
   }>;
   if (authorization === null || typeof authorization !== 'object' ||
       Array.isArray(authorization) ||
-      requiresLegacyCheckpointServices(authorization, undefined)) {
+      selectInstalledCheckpointRoute(authorization, undefined) === 'legacy') {
     const checkpoints = await installRemoteCheckpoints(options);
     return Object.freeze({checkpoints, runAcceptance: checkpoints});
   }

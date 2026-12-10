@@ -228,9 +228,21 @@ pub fn client_local_node_values_allows_submission(
   current_account : @authorization.AdmittedAccountConfiguration,
   named_realization : String,
 ) -> Bool {
+  client_local_node_values_submission_decision(
+    selected, current_account, named_realization,
+  )
+  is Some(@authorization.Allow(_))
+}
+
+///|
+pub fn client_local_node_values_submission_decision(
+  selected : ClientLocalNodeValuesInstalledPolicy,
+  current_account : @authorization.AdmittedAccountConfiguration,
+  named_realization : String,
+) -> @authorization.AccountOutcome? {
   if selected.account is ConfiguredAccount(expected) &&
     current_account.account_id() != expected.account_id() {
-    return false
+    return None
   }
   let (principal, connection, named) = client_local_node_values_installed_control(
     selected,
@@ -240,13 +252,14 @@ pub fn client_local_node_values_allows_submission(
   } else {
     ("run", "submit")
   }
-  @authorization.evaluate_account(current_account, {
-    principal,
-    connection,
-    resource,
-    operation,
-  })
-  is @authorization.Allow(_)
+  Some(
+    @authorization.evaluate_account(current_account, {
+      principal,
+      connection,
+      resource,
+      operation,
+    }),
+  )
 }
 
 ///|

@@ -181,6 +181,7 @@ pub fn[E] read_client_checkpoint_review_original(
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
   fund_task_read : (Int64) -> Result[Unit, E],
   effect_binding~ : ClientEffectWaitingBinding = ConfiguredMetadata,
+  close_cancelled_model~ : Bool = false,
 ) -> Result[ClientCheckpointReviewOriginal?, E] {
   read_checkpoint_locator_run(
     authority_scope_cid, locator, read, decode_run, custody_lost, fund,
@@ -192,6 +193,36 @@ pub fn[E] read_client_checkpoint_review_original(
         namespace_id, authority_scope_cid, store_binding, locator, location, row,
         decoded, read, custody_lost, fund, effect_binding,
       ).map(original => original.map(value => EffectReview(value)))
+    }
+    if location.state is ActiveCheckpointLocator &&
+      run.cancellation_requested() &&
+      row.revision == location.waiting_revision + 1L {
+      match
+        read_active_model_waiting(
+          namespace_id,
+          authority_scope_cid,
+          store_binding,
+          locator,
+          location,
+          row,
+          run,
+          read,
+          () => true,
+          custody_lost,
+          fund,
+          fund_task_read=Some(fund_task_read),
+          cancelled=true,
+        ) {
+        Ok(waiting) =>
+          return Ok(
+            if close_cancelled_model {
+              Some(ModelReview(waiting))
+            } else {
+              None
+            },
+          )
+        Err(_) => () // The accepted cancellation may already have closed the Checkpoint in its original Write.
+      }
     }
     if location.state is ArchivedCheckpointLocator(_) ||
       row.revision != location.waiting_revision {

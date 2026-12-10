@@ -239,6 +239,7 @@ struct ModelCallEntryJournalWrite {
   meter_scope : String
   slot : Int32
   count : Int32
+  resumed : Bool
   projection : ModelCallEntryJournalProjection
 }
 
@@ -351,6 +352,7 @@ pub fn prepare_model_call_entry_journal_write(
       meter_scope: @publication.model_invocation_scope_cid(scope),
       slot,
       count,
+      resumed: resume_claim is Some(_),
       projection,
     })
   })

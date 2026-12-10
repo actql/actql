@@ -17,6 +17,7 @@ struct ClientModelWaitingCheckpointWrite {
   locator : ClientJournalPhysicalRow
   pending : ClientJournalPhysicalMutation
   checkpoint : ClientCheckpointJournalRecord
+  publication_binding : String?
 }
 
 ///|
@@ -202,7 +203,15 @@ pub fn prepare_client_model_waiting_checkpoint_write(
     locator,
     pending,
     checkpoint,
+    publication_binding: run.publication_binding,
   })
+}
+
+///|
+pub fn ClientModelWaitingCheckpointWrite::publication_binding(
+  self : Self,
+) -> String? {
+  self.publication_binding
 }
 
 ///|
@@ -361,6 +370,15 @@ pub struct ClientModelWaitingOriginal {
   run : ClientRunJournalEncoding
   checkpoint : ClientCheckpointJournalRecord
   publication_binding : String
+  waiting_revision : Int64
+  cancellation_guards : Array[ClientJournalPhysicalExactRow]
+}
+
+///|
+pub fn ClientModelWaitingOriginal::expiry_milliseconds(self : Self) -> Int64? {
+  @values.timestamp_epoch_milliseconds(
+    self.checkpoint.artifact.checkpoint.expires_at,
+  )
 }
 
 ///|
@@ -428,6 +446,7 @@ fn[E] read_active_model_waiting(
   custody_lost : E,
   fund : (Int32, Int32, Int32) -> Result[Unit, E],
   fund_task_read~ : ((Int64) -> Result[Unit, E])? = None,
+  cancelled~ : Bool = false,
 ) -> Result[ClientModelWaitingOriginal, E] {
   let { request, checkpoint_id: id, checkpoint_cid: cid, waiting_revision, .. } = location
   guard client_request_identity_relation(request, run.request) == SameRequest &&
@@ -435,7 +454,7 @@ fn[E] read_active_model_waiting(
     run.publication_binding == Some(store_binding) &&
     run.dispatch_reserved &&
     run.physical_start_claimed &&
-    !run.cancellation_requested() &&
+    run.cancellation_requested() == cancelled &&
     run.effect_material_originals is None &&
     run.checkpoint is Some(wire) &&
     !wire.is_empty() &&
@@ -473,6 +492,33 @@ fn[E] read_active_model_waiting(
     locator.body == expected else {
     return Err(custody_lost)
   }
+  let cancellation_guards = []
+  if cancelled {
+    guard run.cancellation_head is Some(head) &&
+      head.observed_revision == run_row.revision &&
+      observe_client_accepted_cancellation_head(
+        head,
+        namespace_id,
+        {
+          request: run.request,
+          definition: run.definition,
+          revision: run_row.revision,
+          cancellation_requested: true,
+          publication_binding: run.publication_binding,
+        },
+        (namespace_name, key) => {
+          let row = read(namespace_name, key)
+          if row is Ok(Some(row)) {
+            cancellation_guards.push({ namespace_name, row, })
+          }
+          row
+        },
+        custody_lost,
+      )
+      is Ok(_) else {
+      return Err(custody_lost)
+    }
+  }
   read_model_checkpoint_submission(
     namespace_id, authority_scope_cid, run_row, run, checkpoint, read, current, custody_lost,
     fund_task_read,
@@ -483,6 +529,8 @@ fn[E] read_active_model_waiting(
         run,
         checkpoint,
         publication_binding: store_binding,
+        waiting_revision,
+        cancellation_guards,
       })
     } else {
       Err(custody_lost)
@@ -507,7 +555,23 @@ fn[E] read_model_checkpoint_submission(
   let definition_cid = @publication.publication_contract_identity(
     run.definition,
   )
-  read_client_saved_run_reference(
+  let mut refusal = None
+  let before_construction = fund_task_read.map(fund => {
+    stage => {
+      guard client_submitted_journal_decode_construction(stage)
+        is Some((_, peak, _)) else {
+        return Err(ClientJournalDecodingIssue::CustodyLost)
+      }
+      match fund(peak) {
+        Ok(_) => Ok(())
+        Err(issue) => {
+          refusal = Some(issue)
+          Err(ClientJournalDecodingIssue::CustodyLost)
+        }
+      }
+    }
+  })
+  let original = read_client_saved_run_reference(
     namespace_id,
     authority_scope_cid,
     definition_cid,
@@ -536,7 +600,13 @@ fn[E] read_model_checkpoint_submission(
     },
     custody_lost,
     fund_task_read~,
+    before_construction~,
   )
+  if refusal is Some(issue) {
+    Err(issue)
+  } else {
+    original
+  }
 }
 
 ///|

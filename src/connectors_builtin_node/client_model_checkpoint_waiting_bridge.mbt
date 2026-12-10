@@ -12,6 +12,15 @@ pub(all) struct ClientNodeModelWaitingInput {
   decision_subject_cid : String
   configuration_cid : String?
   at : String
+  replaces : ClientNodeModelWaitingPredecessor?
+}
+
+///|
+pub(all) struct ClientNodeModelWaitingPredecessor {
+  previous_id : String
+  store_binding : String
+  lease : @publication_host.ClientModelResumeLease
+  clock : () -> Int64
 }
 
 ///|
@@ -39,18 +48,14 @@ pub fn client_commit_node_model_waiting_checkpoint(
   access : ClientNodeEffectJournalAccess,
   storage : ClientNodeModelEvidenceStorage,
   max_reservations : Int64,
-) -> (String, String, String, String, () -> Bool) {
+) -> (String, String, String, String, (String) -> Bool) {
   let invalid = node_effect_journal_error(
     "ClientModelWaitingCheckpointUnavailable",
   )
   let limit = @publication.private_evidence_plaintext_limit(
     storage.max_record_bytes,
   )
-  let limits : @checkpoint.WireLimits = {
-    max_wire_bytes: 65536,
-    max_nodes: 4096,
-    max_depth: 64,
-  }
+  let limits = @checkpoint.installed_checkpoint_wire_limits()
   guard (access.current)() &&
     @scalar.admit_utf8_length(input.body, limits.max_wire_bytes)
     is Ok(body_bytes) &&
@@ -58,7 +63,11 @@ pub fn client_commit_node_model_waiting_checkpoint(
     is Ok(continuation_bytes) &&
     @publication.private_evidence_record_bytes(continuation_bytes)
     is Some(continuation_extent) &&
-    (access.fund_nested)(body_bytes, limits.max_nodes, limits.max_depth) &&
+    (access.fund_nested)(
+      body_bytes,
+      Int32::min(body_bytes, limits.max_nodes),
+      limits.max_depth,
+    ) &&
     @checkpoint.seal_checkpoint_body(input.body, limits) is Ok(checkpoint) &&
     checkpoint.checkpoint.kind == @checkpoint.ModelInvocation else {
     @node_journal.abort_write(invalid)
@@ -103,6 +112,110 @@ pub fn client_commit_node_model_waiting_checkpoint(
     input.compiled,
     input.binding,
   )
+  fn prepare_waiting(
+    read : ClientNodePublicationRead,
+    before : @publication_host.ClientJournalPhysicalRow,
+  ) -> (
+    (String, String, String, String),
+    String?,
+    @publication_host.ClientJournalPhysicalWritePlan,
+  )? {
+    let decode = stage => {
+      client_fund_node_run_journal_decode(stage, access.fund_run)
+    }
+    let output = (bytes, nodes, depth) => {
+      access.fund_output(bytes, nodes, depth)
+    }
+    match input.replaces {
+      None => {
+        guard @publication_host.prepare_client_model_waiting_checkpoint_write(
+            input.request,
+            input.compiled,
+            input.definition,
+            before,
+            checkpoint,
+            input.scope,
+            input.review,
+            binding,
+            input.at,
+            access.current,
+            decode,
+            access.fund_nested,
+            () => {
+              (access.fund_nested)(
+                body_bytes,
+                Int32::min(body_bytes, limits.max_nodes),
+                limits.max_depth,
+              )
+            },
+            output,
+            authorization=Some(authorization),
+          )
+          is Ok(waiting) else {
+          return None
+        }
+        let (guarded, mutations) = @publication_host.client_model_waiting_checkpoint_storage(
+          waiting,
+        )
+        Some(
+          (
+            waiting.projection(),
+            waiting.publication_binding(),
+            {
+              guards: [guarded],
+              mutations: FixedArray::from_array(mutations),
+              exact_replacement: None,
+            },
+          ),
+        )
+      }
+      Some(replaces) => {
+        let key = @publication_host.client_checkpoint_locator_key(
+          @publication_host.client_request_authority_scope_cid(input.request),
+          replaces.previous_id,
+        )
+        guard @checkpoint.bind_model_checkpoint(
+            checkpoint,
+            input.scope,
+            input.review,
+          )
+          is Ok(_) &&
+          read.point(
+            "client_checkpoint_id_index",
+            key,
+            @publication_host.CLIENT_CHECKPOINT_LOCATOR_BYTES.to_int64(),
+          )
+          is Ok(Some(locator)) &&
+          @publication_host.prepare_client_checkpoint_replacement(
+            before,
+            locator,
+            replaces.lease.claim,
+            binding,
+            replaces.store_binding,
+            (replaces.clock)(),
+            checkpoint,
+            input.at,
+            access.fund_nested,
+            decode,
+            effect_authorization=Some(authorization),
+            model_lease=Some(replaces.lease),
+          )
+          is Ok(waiting) &&
+          waiting.write_plan((replaces.clock)()) is Ok(plan) else {
+          return None
+        }
+        Some(
+          (
+            @publication_host.client_model_waiting_checkpoint_projection(
+              waiting.next,
+            ),
+            Some(replaces.store_binding),
+            plan,
+          ),
+        )
+      }
+    }
+  }
   let mut committed = None
   let outcome = journal.commit_run_write(
     rows => {
@@ -117,26 +230,7 @@ pub fn client_commit_node_model_waiting_checkpoint(
           @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
         )
         is Ok(Some(before)) &&
-        @publication_host.prepare_client_model_waiting_checkpoint_write(
-          input.request,
-          input.compiled,
-          input.definition,
-          before,
-          checkpoint,
-          input.scope,
-          input.review,
-          binding,
-          input.at,
-          access.current,
-          stage => client_fund_node_run_journal_decode(stage, access.fund_run),
-          access.fund_nested,
-          () => {
-            (access.fund_nested)(body_bytes, limits.max_nodes, limits.max_depth)
-          },
-          (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
-          authorization=Some(authorization),
-        )
-        is Ok(waiting) &&
+        prepare_waiting(read, before) is Some((projection, binding, plan)) &&
         reserve_node_model_evidence(
           rows,
           storage,
@@ -166,15 +260,13 @@ pub fn client_commit_node_model_waiting_checkpoint(
         @node_journal.abort_write(invalid)
         return None
       }
-      let (guarded, changes) = @publication_host.client_model_waiting_checkpoint_storage(
-        waiting,
-      )
-      let write : @publication_host.ClientJournalPhysicalWritePlan = {
-        guards: [guarded],
-        mutations: FixedArray::from_array(changes + holdings),
-        exact_replacement: None,
+      let write = {
+        ..plan,
+        mutations: FixedArray::from_array(
+          Array::from_iter(plan.mutations.iter()) + holdings,
+        ),
       }
-      committed = Some((waiting, write))
+      committed = Some((projection, binding, write))
       Some(write)
     },
     () => access.assert_current(),
@@ -182,21 +274,50 @@ pub fn client_commit_node_model_waiting_checkpoint(
   require_node_effect_journal_commit(
     outcome, "ClientModelWaitingCheckpointCommitUnknown",
   )
-  let (waiting, write) = committed.unwrap()
-  let (checkpoint_cid, checkpoint_id, run_id, state) = waiting.projection()
+  let (projection, publication_binding, write) = committed.unwrap()
+  let (checkpoint_cid, checkpoint_id, run_id, state) = projection
   (
     checkpoint_cid,
     checkpoint_id,
     run_id,
     state,
-    () => {
-      journal.read((rows, _) => {
-        access.assert_current()
-        let reader = rows.record_reader()
-        write.matches_successor((namespace_name, key, revision, body) => {
-          reader.matches(namespace_name, key, Some({ revision, body, }))
+    at => {
+      if journal.read((rows, _) => {
+          access.assert_current()
+          let reader = rows.record_reader()
+          write.matches_successor((namespace_name, key, revision, body) => {
+            reader.matches(namespace_name, key, Some({ revision, body, }))
+          })
         })
-      })
+        is Ok(true) {
+        return true
+      }
+      guard publication_binding is Some(store_binding) &&
+        @publication.run_definition_namespace(input.definition)
+        is Some(namespace_id) else {
+        return false
+      }
+      let scope = {
+        namespace_id,
+        authority_scope_cid: @publication_host.client_request_authority_scope_cid(
+          input.request,
+        ),
+        store_binding,
+      }
+      client_close_node_model_waiting_checkpoint(
+        journal,
+        {
+          scope,
+          checkpoint_id,
+          checkpoint_cid,
+          run_definition_cid: @publication.publication_contract_identity(
+            input.definition,
+          ),
+        },
+        at,
+        true,
+        access,
+      )
       is Ok(true)
     },
   )
@@ -386,13 +507,7 @@ pub fn client_read_node_approved_model_input(
             target.scope.authority_scope_cid,
             node_checkpoint_reader(rows.record_reader(), access),
             Changed,
-            peak => {
-              if (access.fund_body)(peak) {
-                Ok(())
-              } else {
-                Err(Capacity)
-              }
-            },
+            peak => access.fund_saved_task(peak),
           )
           .map(preparation => {
             request: original.request,
@@ -540,6 +655,71 @@ pub fn client_node_model_resume_lease(
 }
 
 ///|
+#export_name("clientCloseNodeModelWaitingCheckpoint")
+pub fn client_close_node_model_waiting_checkpoint(
+  journal : @node_journal.Journal,
+  target : ClientNodeCheckpointResumeTarget,
+  at : String,
+  physical_stop_confirmed : Bool,
+  access : ClientNodeEffectJournalAccess,
+) -> Result[Bool, ClientNodeEffectResolutionIssue] {
+  let selected = journal
+    .read_snapshot(rows => {
+      access.assert_current()
+      read_node_configured_checkpoint(
+        rows,
+        target.scope,
+        target.checkpoint_id,
+        access,
+        close_cancelled_model=true,
+      ).bind(value => {
+        match value {
+          Some(ModelReview(waiting)) => {
+            guard waiting.checkpoint.artifact.checkpoint_cid ==
+              target.checkpoint_cid &&
+              @publication.publication_contract_identity(waiting.run.definition) ==
+              target.run_definition_cid else {
+              return Err(Changed)
+            }
+            waiting
+            .prepare_exit(
+              at,
+              physical_stop_confirmed,
+              stage => {
+                client_fund_node_run_journal_decode(stage, access.fund_run)
+              },
+              (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
+            )
+            .map_err(_ => Changed)
+          }
+          _ => Ok(None)
+        }
+      })
+    })
+    .map_err(cause => Loan(cause))
+    .bind(value => value)
+  selected.bind(expiry => {
+    guard expiry is Some((plan, pending)) else { return Ok(false) }
+    @node_journal.attempt(() => {
+      let outcome = journal.commit_run_write(
+        _ => Some(plan),
+        () => access.assert_current(),
+        retire=Some(pending),
+      )
+      match outcome {
+        Conflict(_) => false
+        _ => {
+          require_node_effect_journal_commit(
+            outcome, "CheckpointExitCommitUnknown",
+          )
+          true
+        }
+      }
+    }).map_err(cause => Commit(cause))
+  })
+}
+
+///|
 #export_name("clientRenewNodeModelResume")
 pub fn client_renew_node_model_resume(
   journal : @node_journal.Journal,
@@ -577,32 +757,117 @@ pub fn client_renew_node_model_resume(
 }
 
 ///|
-/// Prepare the original executor's send mask in one Journal snapshot. Any
-/// durable Entry suppresses send, even if there is no saved settlement.
-#export_name("clientReadNodeModelResumeSendMask")
-pub fn client_read_node_model_resume_send_mask(
+pub struct ClientNodeRestoredModelInput {
+  scope_cid : String
+  receipt : @publication_host.ClientModelCapturedInputReceipt
+  body : Bytes
+  send_mask : FixedArray[Bool]
+}
+
+///|
+pub struct ClientNodeModelResumeInputs {
+  active_send_mask : FixedArray[Bool]
+  others : FixedArray[ClientNodeRestoredModelInput]
+}
+
+///|
+/// The current approval selects the same Run's captured scopes. Other
+/// retained scopes supply input and saved calls, with no inherited grant.
+#export_name("clientReadNodeModelResumeInputs")
+pub fn client_read_node_model_resume_inputs(
   journal : @node_journal.Journal,
-  grant : @checkpoint.ModelInvocationGrant,
+  active : ClientNodeApprovedModelInput,
   access : ClientNodeEffectJournalAccess,
-) -> Result[FixedArray[Bool], ClientNodeEffectResolutionIssue] {
+  storage : ClientNodeModelEvidenceStorage,
+) -> Result[ClientNodeModelResumeInputs, ClientNodeEffectResolutionIssue] {
+  let active_scope = @checkpoint.model_invocation_grant_scope(active.grant)
+  let active_cid = @publication.model_invocation_scope_cid(active_scope)
+  let receipt = active.receipt
   journal
   .read_snapshot(rows => {
     access.assert_current()
-    let scope = @checkpoint.model_invocation_grant_scope(grant)
-    let count = @publication.model_invocation_scope_slots(scope).length()
-    access
-    .fund_output(count, count + 1, 2)
-    .map_err(_ => Capacity)
-    .map(_ => {
-      let read = rows.record_reader()
-      FixedArray::makei(count, slot => {
-        let key = @model.model_call_entry_journal_ordinal_key(scope, slot)
-        read.matches(key.namespace_name, key.key, None)
+    let reader = rows.record_reader()
+    guard node_model_scope_index_point(
+        reader,
+        receipt.run_definition_cid,
+        access.fund_body,
+      )
+      is Ok(Some(index)) &&
+      @model.read_model_scope_index(index.revision, index.body) is Some(scopes) &&
+      scopes.any(item => {
+        item.scope_cid == active_cid && item.input_cid == receipt.cid
+      }) else {
+      return Err(Changed)
+    }
+    let saved = []
+    for item in scopes {
+      if item.scope_cid == active_cid {
+        continue
+      }
+      let original = { ..receipt, cid: item.input_cid, }
+      guard original.aad() is Some(aad) &&
+        read_node_model_captured_input_original(
+          rows,
+          original,
+          aad,
+          storage,
+          storage.fund,
+        )
+        is Some(body) else {
+        return Err(Changed)
+      }
+      let scope = try {
+        let text = @utf8.decode(body)
+        @checkpoint.read_captured_model_scope(
+          @json.parse(text, reject_duplicate_keys=true),
+          item.scope_cid,
+        )
+      } catch {
+        _ => return Err(Changed)
+      }
+      let (run_id, definition_cid, _) = @publication.model_invocation_scope_run(
+        scope,
+      )
+      guard run_id == receipt.run_id &&
+        definition_cid == receipt.run_definition_cid else {
+        return Err(Changed)
+      }
+      let send_mask = match node_model_resume_send_mask(reader, scope, access) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      saved.push({
+        scope_cid: item.scope_cid,
+        receipt: original,
+        body,
+        send_mask,
       })
+    }
+    node_model_resume_send_mask(reader, active_scope, access).map(active_send_mask => {
+      active_send_mask,
+      others: FixedArray::from_array(saved),
     })
   })
   .map_err(cause => Loan(cause))
   .bind(result => result)
+}
+
+///|
+fn node_model_resume_send_mask(
+  read : @node_sqlite.SqliteRecordLoan,
+  scope : @publication.BoundModelInvocationScope,
+  access : ClientNodeEffectJournalAccess,
+) -> Result[FixedArray[Bool], ClientNodeEffectResolutionIssue] {
+  let count = @publication.model_invocation_scope_slots(scope).length()
+  access
+  .fund_output(count, count + 1, 2)
+  .map_err(_ => Capacity)
+  .map(_ => {
+    FixedArray::makei(count, slot => {
+      let key = @model.model_call_entry_journal_ordinal_key(scope, slot)
+      read.matches(key.namespace_name, key.key, None)
+    })
+  })
 }
 
 ///|
@@ -659,6 +924,81 @@ pub fn client_read_node_model_resume_authorization(
   })
   .map_err(cause => Loan(cause))
   .bind(result => result)
+}
+
+///|
+#export_name("clientFinishNodeModelResumeStop")
+pub fn client_finish_node_model_resume_stop(
+  journal : @node_journal.Journal,
+  target : ClientNodeCheckpointResumeTarget,
+  lease : @publication_host.ClientModelResumeLease,
+  grant : @checkpoint.ModelInvocationGrant,
+  at : String,
+  access : ClientNodeEffectJournalAccess,
+) -> Result[Unit, ClientNodeEffectResolutionIssue] {
+  let unavailable = node_effect_journal_error(
+    "ClientModelResumeStopUnavailable",
+  )
+  @node_journal.attempt(() => {
+    let outcome = journal.commit_run_write(
+      rows => {
+        access.assert_current()
+        guard read_node_configured_checkpoint(
+            delivery_read_loan(rows),
+            target.scope,
+            target.checkpoint_id,
+            access,
+          )
+          is Ok(Some(ClosedModelReview(original))) &&
+          original.checkpoint.artifact.checkpoint_cid == target.checkpoint_cid else {
+          @node_journal.abort_write(unavailable)
+          return None
+        }
+        let scope = @checkpoint.model_invocation_grant_scope(grant)
+        let reader = rows.record_reader()
+        guard @publication.model_invocation_scope_cid(scope) ==
+          original.checkpoint.artifact.checkpoint.required_artifact_cid else {
+          @node_journal.abort_write(unavailable)
+          return None
+        }
+        let mut unresolved = false
+        for
+          slot in 0..<@publication.model_invocation_scope_slots(scope).length() {
+          match
+            observe_node_model_call_records(
+              reader,
+              scope,
+              slot,
+              access.fund_body,
+            ) {
+            Ok(Some(false)) => unresolved = true
+            Ok(_) => ()
+            Err(_) => {
+              @node_journal.abort_write(unavailable)
+              return None
+            }
+          }
+        }
+        match
+          original.prepare_resume_stop(
+            lease,
+            at,
+            unresolved,
+            node_checkpoint_reader(reader, access),
+            Commit(unavailable),
+            (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
+          ) {
+          Ok(plan) => plan
+          Err(_) => {
+            @node_journal.abort_write(unavailable)
+            None
+          }
+        }
+      },
+      () => access.assert_current(),
+    )
+    require_node_effect_journal_commit(outcome, "ClientModelResumeStopUnknown")
+  }).map_err(cause => Commit(cause))
 }
 
 ///|

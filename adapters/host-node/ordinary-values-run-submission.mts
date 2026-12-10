@@ -113,6 +113,9 @@ type Installation = Readonly<{
   withModelEvidenceKey: NodeModelEvidenceLoan;
   withCheckpointEvidenceKey: NodeModelEvidenceLoan;
   fundModelEvidence(prepared: NodeValuesSubmissionOriginal, bytes: bigint): boolean;
+  withCapturedInputScratch(prepared: NodeValuesSubmissionOriginal,
+    use: Parameters<Parameters<typeof bindNodeModelCapturedInput>[7]>[0]):
+    ReturnType<Parameters<typeof bindNodeModelCapturedInput>[7]>;
   bindModelJournal?(prepared: NodeValuesSubmissionOriginal, original: NodeModelJournalOriginal,
     input: Parameters<SelectModelJournal>[0]): Omit<ReturnType<SelectModelJournal>, 'retainModelInput' | 'runEvidence'>;
   completePublication?(submission: Submission, accepted: AcceptedNodeValuesFirstWrite,
@@ -158,7 +161,9 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       if (port.modelWaitingCheckpoint !== undefined &&
           !isBoundNodeModelWaitingCheckpoint(port.modelWaitingCheckpoint, journal.facts)) throw unavailable();
       const captured = bindNodeModelCapturedInput(moon, journal, modelOriginal, input.preparedCallSet, inputRun,
-        original.withCheckpointEvidenceKey, input.coversCapturedInputWorkspace);
+        original.withCheckpointEvidenceKey, input.coversCapturedInputWorkspace,
+        write => original.withCapturedInputScratch(prepared, fund =>
+          write(bytes => input.coversCapturedInputWorkspace(0n) && fund(bytes))));
       const selected = Object.freeze({...port, runEvidence, retainModelInput: captured.retainModelInput});
       ports.push(selected);
       return selected;

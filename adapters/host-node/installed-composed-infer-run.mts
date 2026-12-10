@@ -398,9 +398,9 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
     child.token = await modelController.prime(child.record) as ModelToken;
     assertCurrent();
     child.restoredInput = {token: child.token, snapshot: child.token.snapshot,
-      ...(child.record.approved === undefined
+      ...(child.record.restored === undefined
         ? {sendSlots: () => modelController.state(child.record!.inventory).slots}
-        : {sendMask: child.record.approved.sendMask}),
+        : {sendMask: child.record.restored.sendMask}),
       savedScope: modelController.savedScope(plan, preparedProgram, child.selection, child.token)};
   }
   if (matched.size !== records.length) throw new Error('ModelResumeForeignInventory');

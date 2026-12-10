@@ -272,6 +272,129 @@ pub fn ClientClosedModelCheckpointOriginal::publication_original(
 }
 
 ///|
+fn client_model_resume_reconciliation_wire(
+  run_id : String,
+  at : String,
+  results : Array[String],
+  limits : @checkpoint.WireLimits,
+) -> Result[String, @publication.RunStateIssue] {
+  @publication.issue_effect_free_unpublished_run_state_wire(
+    run_id,
+    at,
+    results,
+    true,
+    false,
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+    execution_unknown=true,
+  )
+}
+
+///|
+/// Close the stopped claim with its durable cancellation or unresolved Entry.
+pub fn[E] ClientClosedModelCheckpointOriginal::prepare_resume_stop(
+  self : Self,
+  lease : ClientModelResumeLease,
+  at : String,
+  unresolved : Bool,
+  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  custody_lost : E,
+  fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
+) -> Result[
+  ClientJournalPhysicalWritePlan?,
+  ClientEffectResolutionOriginalIssue,
+] {
+  let checkpoint = self.checkpoint
+  guard self.current is Some((row, (run, policy, observation))) &&
+    self.approval is Some(approval) &&
+    checkpoint.resume_intent is Some(intent) &&
+    @values.timestamp_epoch_milliseconds(at) is Some(now_ms) else {
+    return Err(InvalidOriginal)
+  }
+  if intent.state == @checkpoint.ResumeCompleted &&
+    intent.generation == lease.claim.generation &&
+    intent.claimant == lease.claim.claimant &&
+    checkpoint.resume_intent_id == Some(lease.intent_id) &&
+    approval.verified_resolution_cid == lease.verified_resolution_cid {
+    return Ok(None)
+  }
+  guard lease.matches_resume_fence(checkpoint, approval, now_ms) else {
+    return Err(InvalidOriginal)
+  }
+  let guards = [{ namespace_name: "client_runs", row, }]
+  let cancelled = if run.cancellation_head is Some(head) {
+    guard @publication.run_definition_namespace(run.definition)
+      is Some(namespace_id) &&
+      observe_client_accepted_cancellation_head(
+        head,
+        namespace_id,
+        {
+          request: run.request,
+          definition: run.definition,
+          revision: row.revision,
+          cancellation_requested: true,
+          publication_binding: run.publication_binding,
+        },
+        (namespace_name, key) => {
+          let original = read(namespace_name, key)
+          if original is Ok(Some(row)) {
+            guards.push({ namespace_name, row, })
+          }
+          original
+        },
+        custody_lost,
+      )
+      is Ok(_) else {
+      return Err(InvalidOriginal)
+    }
+    true
+  } else {
+    false
+  }
+  let limits = client_checkpoint_journal_limits()
+  let state = if unresolved {
+    guard client_model_resume_reconciliation_wire(
+        checkpoint.state.run_id,
+        at,
+        checkpoint.declared_results,
+        limits,
+      )
+      is Ok(wire) else {
+      return Err(InvalidOriginal)
+    }
+    @checkpoint.admit_run_state_wire(wire, limits)
+  } else if cancelled {
+    guard @checkpoint.issue_waiting_exit_run_state(
+        checkpoint.state.run_id,
+        at,
+        checkpoint.declared_results,
+        [],
+        limits,
+      )
+      is Ok(wire) else {
+      return Err(InvalidOriginal)
+    }
+    @checkpoint.admit_run_state_wire(wire, limits)
+  } else {
+    return Ok(None)
+  }
+  guard state is Ok(state) else { return Err(InvalidOriginal) }
+  let next = {
+    ..checkpoint,
+    state,
+    updated_at: at,
+    resume_intent: Some({ ..intent, state: @checkpoint.ResumeCompleted, }),
+  }
+  encode_effect_checkpoint_on_run(run, policy, observation, next, Some(fund)).map(body => {
+      Some(
+        effect_run_checkpoint_plan(row, body, FixedArray::from_array(guards)),
+      )
+    },
+  )
+}
+
+///|
 /// Close the exact claimed Model Run in the same Write that publishes its
 /// result. The predecessor row prevents cancellation or a newer claim from
 /// racing publication even if the payload was staged earlier.

@@ -107,6 +107,7 @@ if (park) {
 }
 const secret = 'registered-checkpoint-synthetic-key';
 let tlsAttempts = 0, posts = 0, credentialReads = 0, peerConnections = 0;
+let resourceCutBeforeSend = false;
 let peer: Server | undefined;
 const originalEnv = process.env, originalConnect = tls.connect;
 const journalPath = '.state/checkpoints/journal/checkpoint-journal.sqlite3';
@@ -127,6 +128,17 @@ try {
     tls.setDefaultCACertificates([...tls.getCACertificates('default'), cert.toString('utf8')]);
     peer = createServer({cert, key: await readFile('project.key')}, async (request, response) => {
       posts++;
+      const journal = new DatabaseSync(journalPath, {readOnly: true});
+      try {
+        const scope = journal.prepare(
+          'SELECT current_cut_link_json, current_cut_invalidation_json FROM resume_model_scopes WHERE run_id = ?',
+        ).get(stoppedRunId!);
+        assert.equal(scope?.current_cut_link_json, null);
+        const invalidation = JSON.parse(scope?.current_cut_invalidation_json as string);
+        assert.equal(invalidation.phase, 'confirmed');
+        assert.equal(invalidation.identity.runId, stoppedRunId);
+        resourceCutBeforeSend = true;
+      } finally { journal.close(); }
       assert.equal(request.headers.host, 'api.openai.com');
       assert.equal((request.socket as tls.TLSSocket & {servername?: string}).servername, 'api.openai.com');
       assert.equal(request.headers.authorization, 'Bearer ' + secret);
@@ -344,6 +356,7 @@ try {
     assert.equal(scopedStateFd0, true);
     await assert.rejects(access('.state/publication/owner/owner.json'), {code: 'ENOENT'});
   }
+  await assert.rejects(access('.state/state/client.sqlite3'), {code: 'ENOENT'});
   const journal = new DatabaseSync(journalPath, {readOnly: true});
   let attempts, settlement;
   try {
@@ -400,6 +413,7 @@ try {
   console.log(JSON.stringify({caseId, phase, reference, pid: process.pid,
     adapter, lock, sdk, firstClose, scopedStateFd0, taskCid, terminalCause, approval,
     attempts, settlement, typedResult, usageCounts, usageEvidence, credentialReads, tlsAttempts, peerConnections, posts,
+    resourceCutBeforeSend,
     ...(missingBindingEvidence === undefined ? {} : {missingBindingEvidence})}));
 } finally {
   delete process.env.OPENAI_API_KEY;

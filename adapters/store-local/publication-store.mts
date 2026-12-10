@@ -754,7 +754,6 @@ async function openOriginalLocalPublicationStore(
     putSemantic,
     preparePrivateEvidence,
     privateEvidenceWireLimit,
-    originalModelStorageDimensions: storageBindings.originalModelStorageDimensions,
     confirmPrivateEvidence,
     prepareModelRawEvidence,
     readModelRawEvidence,

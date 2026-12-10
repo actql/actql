@@ -26,16 +26,20 @@ type Expected = Pick<Run, 'request' | 'definition'> & {facts: Journal['facts']};
 type ObserveCommitted = (checkpointCid: string, expected: Expected) => Waiting | undefined;
 type Authority = Pick<Run, 'current'> & Readonly<{
   fund_body: Run['fundBody']; fund_run: Run['fundRun']; fund_nested: Run['fundNested'];
+  fund_construction: Run['fundEvidence'];
 }>;
 type Storage = Parameters<Parameters<NodeModelEvidenceLoan>[0]>[0] & {fund: Run['fundEvidence']};
+type Predecessor = Readonly<{
+  previous_id: string; store_binding: string; lease: object; clock(): bigint;
+}>;
 type Input = Pick<Run, 'compiled' | 'request' | 'definition' | 'scope' | 'review'> &
   Pick<GateBody, 'continuation' | 'at' | 'authorities' | 'binding'> & Readonly<{
-    body: string; decision_subject_cid: string; configuration_cid?: string;
+    body: string; decision_subject_cid: string; configuration_cid?: string; replaces?: Predecessor;
   }>;
 type Runtime = Readonly<{
   clientCommitNodeModelWaitingCheckpoint(journal: Journal['scopedFacts'], input: Input,
     access: Authority, storage: Storage, reservationLimit: bigint): Readonly<{
-      _0: string; _1: string; _2: string; _3: string; _4(): boolean;
+      _0: string; _1: string; _2: string; _3: string; _4(at: string): boolean;
     }>;
 }>;
 const observers = new WeakMap<object, Readonly<{
@@ -70,20 +74,22 @@ export function observeNodeModelWaitingDecision(checkpoint: Checkpoint, expected
 }
 
 export function bindNodeModelWaitingCheckpoint(moon: unknown, {facts, scopedFacts}: Journal,
-    run: Run, withEvidence: NodeModelEvidenceLoan) {
+    run: Run, withEvidence: NodeModelEvidenceLoan, now: () => string, onWaiting?: () => void,
+    replaces?: Predecessor) {
   const runtime = moon as Runtime;
   const {compiled, request, definition, scope, review} = run;
-  const access = {current: run.current, fund_body: run.fundBody, fund_run: run.fundRun, fund_nested: run.fundNested};
+  const access = {current: run.current, fund_body: run.fundBody, fund_run: run.fundRun, fund_nested: run.fundNested, fund_construction: run.fundEvidence};
   let confirmed: Readonly<{checkpoint: Waiting; observe(): boolean}> | undefined;
   const persist = (gate: GateBody) => withEvidence(evidence => {
     const {continuation, at, binding, authorities, decisionSubjectCid, configurationCid, bodyWire} = gate;
     const result = runtime.clientCommitNodeModelWaitingCheckpoint(scopedFacts,
       {compiled, request, definition, scope, review, body: bodyWire, continuation, binding, authorities,
-        decision_subject_cid: decisionSubjectCid, configuration_cid: configurationCid, at},
+        decision_subject_cid: decisionSubjectCid, configuration_cid: configurationCid, at, replaces},
       access, {...evidence, fund: run.fundEvidence}, BigInt(localSqliteFormat.ordinaryReservationLimit));
     const checkpoint = Object.freeze({checkpointCid: result._0, checkpointId: result._1,
       runId: result._2, runState: result._3});
-    confirmed = {checkpoint, observe: result._4};
+    confirmed = {checkpoint, observe: () => result._4(now())};
+    onWaiting?.();
     return checkpoint;
   });
   const observeCommitted: ObserveCommitted = (checkpointCid, expected) => {

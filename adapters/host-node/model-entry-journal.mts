@@ -161,7 +161,8 @@ function inputOriginal(receipt: InputReceipt): InputOriginal {
 
 export function bindNodeModelCapturedInput(moon: unknown, {scopedFacts}: Journal, first: NodeModelJournalOriginal,
   prepared: object, run: CapturedInputRun,
-  withEvidence: NodeModelEvidenceLoan, fundEvidence: EvidenceStorage['fund']) {
+  withEvidence: NodeModelEvidenceLoan, fundEvidence: EvidenceStorage['fund'],
+  withCaptureScratch: (use: (fund: EvidenceStorage['fund']) => InputOriginal) => InputOriginal) {
   const runtime = moon as Runtime;
   const original = modelInputOriginal(run);
   return Object.freeze({
@@ -169,8 +170,8 @@ export function bindNodeModelCapturedInput(moon: unknown, {scopedFacts}: Journal
       runId: string; runDefinitionCid: string; bodyWire: string;
     }>): Promise<InputReceipt> {
       return withEvidence(evidence => {
-        const receipt = receive<InputOriginal>(runtime.clientRetainNodeModelCapturedInput(scopedFacts,
-          first, prepared, original, {...evidence, fund: fundEvidence}, runId, runDefinitionCid, bodyWire));
+        const receipt = withCaptureScratch(fund => receive<InputOriginal>(runtime.clientRetainNodeModelCapturedInput(
+          scopedFacts, first, prepared, original, {...evidence, fund}, runId, runDefinitionCid, bodyWire)));
         return Object.freeze({ownerId: receipt.owner_id, cid: receipt.cid,
           runId: receipt.run_id, runDefinitionCid: receipt.run_definition_cid});
       });

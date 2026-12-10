@@ -180,6 +180,10 @@ pub fn[E] read_client_saved_run_reference(
   custody_lost : E,
   read_task_slots~ : ((String, Int32) -> Result[ClientJournalPhysicalRow?, E])? = None,
   fund_task_read~ : ((Int64) -> Result[Unit, E])? = None,
+  before_construction~ : ((ClientSubmittedJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ])? = None,
 ) -> Result[ClientSavedSubmissionSnapshot, E] {
   read_client_saved_run_reference_for_original(
     namespace_id,
@@ -195,6 +199,7 @@ pub fn[E] read_client_saved_run_reference(
     custody_lost,
     read_task_slots~,
     fund_task_read~,
+    before_construction~,
   )
 }
 
