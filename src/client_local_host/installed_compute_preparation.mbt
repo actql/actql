@@ -76,6 +76,11 @@ fn prepare_installed_compute_preparation(
             max_rows,
             @row_source_host.row_acquisition_max_rows(original),
           )
+        } else if !capture.original_input {
+          max_rows = Int32::max(
+            max_rows,
+            @planning.query_requirement_guards(capture.requirement).max_rows,
+          )
         }
       }
       for source in whole_capacities {

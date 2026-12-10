@@ -31,6 +31,7 @@ pub fn prepare_local_query_requirement(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
+  duckdb_source_ref~ : String? = None,
 ) -> Result[@planning.QueryRequirement, ClientLocalQueryIssue] {
   prepare_local_query_requirement_owned(
     Pure(prepared),
@@ -40,6 +41,7 @@ pub fn prepare_local_query_requirement(
     values_body,
     fragment_body,
     ordered_body,
+    duckdb_source_ref~,
   )
 }
 
@@ -52,6 +54,7 @@ pub fn prepare_effect_local_query_requirement(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
+  duckdb_source_ref~ : String? = None,
 ) -> Result[@planning.QueryRequirement, ClientLocalQueryIssue] {
   prepare_local_query_requirement_owned(
     Effect(prepared),
@@ -61,6 +64,7 @@ pub fn prepare_effect_local_query_requirement(
     values_body,
     fragment_body,
     ordered_body,
+    duckdb_source_ref~,
   )
 }
 
@@ -77,6 +81,7 @@ pub fn prepare_local_query_requirement_at_query_time(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
+  duckdb_source_ref~ : String? = None,
 ) -> Result[@planning.QueryRequirement, ClientLocalQueryIssue] {
   prepare_local_query_requirement_owned(
     Pure(prepared),
@@ -86,6 +91,7 @@ pub fn prepare_local_query_requirement_at_query_time(
     values_body,
     fragment_body,
     ordered_body,
+    duckdb_source_ref~,
     query_time=Some((original, request)),
   )
 }
@@ -101,6 +107,7 @@ pub fn prepare_effect_local_query_requirement_at_query_time(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
+  duckdb_source_ref~ : String? = None,
 ) -> Result[@planning.QueryRequirement, ClientLocalQueryIssue] {
   prepare_local_query_requirement_owned(
     Effect(prepared),
@@ -110,6 +117,7 @@ pub fn prepare_effect_local_query_requirement_at_query_time(
     values_body,
     fragment_body,
     ordered_body,
+    duckdb_source_ref~,
     query_time=Some((original, request)),
   )
 }
@@ -123,6 +131,7 @@ fn prepare_local_query_requirement_owned(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
+  duckdb_source_ref~ : String? = None,
   query_time~ : (
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
@@ -139,6 +148,7 @@ fn prepare_local_query_requirement_owned(
       values_body,
       fragment_body,
       ordered_body,
+      duckdb_source_ref~,
       query_time~,
     )
     is Some((sequence, query)) else {
@@ -148,7 +158,7 @@ fn prepare_local_query_requirement_owned(
     Ok(value) => value
     Err(issue) => return Err(Requirement(@publication_host.Requirement(issue)))
   }
-  let rows = match installed_local_query_guard_rows(query) {
+  let rows = match installed_local_query_guard_rows(query, duckdb_source_ref) {
     Some(value) => value
     None =>
       return Err(
@@ -185,6 +195,7 @@ fn prepare_local_query_requirement_owned(
 // not observed DATA, capacity or permission. Other Sources keep their selection.
 fn installed_local_query_guard_rows(
   query : @sourceviews.QueryAcquisition,
+  duckdb_source_ref : String?,
 ) -> Int32? {
   guard @sourceviews.pipeline_request_at(
       @sourceviews.query_acquisition_owner(query),
@@ -199,9 +210,17 @@ fn installed_local_query_guard_rows(
     is Some(profile) &&
     @environment.file_listing_declared_limit(profile, "max_listing_items")
     is Some(rows) else {
-    // An absent Catalog ceiling cannot invent one. The existing physical
-    // resolver still requires its independently selected finite Host policy.
-    return Some(100)
+    // Each row of the checked DuckDB snapshot consumes a node in the same
+    // physical receiving envelope.
+    return match duckdb_source_ref {
+      None => Some(100)
+      Some(source_ref) =>
+        match @planning.query_acquisition_source_evidence_facts(query) {
+          Some(facts) if facts.source_ref == source_ref =>
+            Some(client_duckdb_receipt_nodes())
+          _ => None
+        }
+    }
   }
   if rows < 0L || rows > 2147483647L {
     None
