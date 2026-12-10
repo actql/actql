@@ -8478,6 +8478,7 @@ pub struct ClientNodeDirectModelRecoveryPage {
 
 pub(all) struct ClientNodeEffectAnswer {
   wire : String
+  committed_run_definition_cid : String?
   resume_target : ClientNodeCheckpointResumeTarget?
   model_resume_target : ClientNodeCheckpointResumeTarget?
 }

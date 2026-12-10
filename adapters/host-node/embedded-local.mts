@@ -6497,11 +6497,17 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             clientResolveNodeCheckpoint(journal: typeof local.journal.scopedFacts, namespaceId: string,
               authorityScopeCid: string, storeAuthorityCid: string, device: bigint, inode: bigint,
               resume: typeof binding, item: WireResolveItem, physical: typeof services, evidence: Storage | undefined):
-              Readonly<{wire: string; resume_target?: EffectResumeTarget; model_resume_target?: ModelResumeTarget}>;
+              Readonly<{wire: string; committed_run_definition_cid?: string;
+                resume_target?: EffectResumeTarget; model_resume_target?: ModelResumeTarget}>;
           }>;
           const resolve = (storage?: Storage) => ({results: request.items.map(item => {
             const answered = runtime.clientResolveNodeCheckpoint(local.journal.scopedFacts, scope.namespaceId,
               scope.authorityScopeCid, original.authorityCid, original.device, original.inode, binding, item, services, storage);
+            const runDefinitionCid = answered.committed_run_definition_cid;
+            if (observation !== undefined && runDefinitionCid !== undefined) {
+              try {observation.emit('approval', 'checkpoint_resolved', {ref: {...scope, runDefinitionCid}, outcome: 'committed'});}
+              catch {observation.noteLoss();}
+            }
             if (answered.resume_target !== undefined) launchApprovedEffect(answered.resume_target, request.connection);
             if (answered.model_resume_target !== undefined) launchApprovedModel(answered.model_resume_target, request.connection);
             return JSON.parse(answered.wire) as WireResolveResult;

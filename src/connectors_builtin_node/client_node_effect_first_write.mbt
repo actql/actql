@@ -2138,6 +2138,7 @@ pub fn client_open_node_effect_resume(
 ///|
 pub(all) struct ClientNodeEffectAnswer {
   wire : String
+  committed_run_definition_cid : String?
   resume_target : ClientNodeCheckpointResumeTarget?
   model_resume_target : ClientNodeCheckpointResumeTarget?
 }
@@ -2179,12 +2180,18 @@ pub fn client_resolve_node_checkpoint(
         "status": Json(status),
         "reason": Json(reason),
       } : Json).stringify()
-    { wire, resume_target: None, model_resume_target: None, }
+    {
+      wire,
+      committed_run_definition_cid: None,
+      resume_target: None,
+      model_resume_target: None,
+    }
   }
   fn answered(
     status : String,
     decision : @checkpoint.ResolutionDecision,
     cid : String,
+    committed_run_definition_cid : String?,
     resume_target : ClientNodeCheckpointResumeTarget?,
     model_resume_target : ClientNodeCheckpointResumeTarget?,
   ) -> ClientNodeEffectAnswer {
@@ -2200,7 +2207,7 @@ pub fn client_resolve_node_checkpoint(
         "decision": Json(disposition),
         "resolutionCid": Json(cid),
       } : Json).stringify()
-    { wire, resume_target, model_resume_target, }
+    { wire, committed_run_definition_cid, resume_target, model_resume_target, }
   }
   let limits = @checkpoint.installed_checkpoint_wire_limits()
   match
@@ -2219,19 +2226,21 @@ pub fn client_resolve_node_checkpoint(
       storage~,
     ) {
     Ok(ResolvedEffect(receipt)) => {
+      let run_definition_cid = @publication.publication_contract_identity(
+        receipt.definition,
+      )
       let target = receipt.verified.resume_intent_id.map(_ => {
         scope,
         checkpoint_id: receipt.checkpoint_id,
         checkpoint_cid: receipt.verified.checkpoint_cid,
-        run_definition_cid: @publication.publication_contract_identity(
-          receipt.definition,
-        ),
+        run_definition_cid,
       })
       let model = receipt.checkpoint_kind == @checkpoint.ModelInvocation
       answered(
         "committed",
         receipt.verified.decision,
         receipt.verified.resolution_cid,
+        Some(run_definition_cid),
         if model {
           None
         } else {
@@ -2245,7 +2254,7 @@ pub fn client_resolve_node_checkpoint(
       )
     }
     Ok(DuplicateEffect(decision, _, cid, effect, model)) =>
-      answered("duplicate", decision, cid, effect, model)
+      answered("duplicate", decision, cid, None, effect, model)
     Err(ConflictingAnswer) =>
       refused("conflicting", "CheckpointResolutionConflict")
     Err(ExpiredAnswer) => refused("expired", "CheckpointExpired")
