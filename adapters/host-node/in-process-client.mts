@@ -12,7 +12,7 @@ import {clientWorkspaceMatches, validCheckpointPage, validCheckpointReview, admi
   validResultDescription, validCheckOutcome, validOwnerObservations,
   validSubmissionAttempt, validNamedSubmissionAttempt, validSubmissionLookup} from
   '../../packages/client-wire/index.mjs';
-import {validWireEffectfulStaticPlanViewShape, validWirePlanViewShape, validWireRunViewShape,
+import {validWireEffectfulStaticPlanViewShape, validWirePlanViewShape, validRunInspectView,
   validWireRunPlanViewShape, validWireRunExplanationViewShape, validWireRunExplanationContextViewShape, validWireRunSampleShape, validWireStaticExplanationViewShape,
   resumeControlOperationRef, validControlOperationLookup, withinResultDescriptionLimits} from '../../packages/client-wire/index.mjs';
 import {observeClientRunState} from './client-run-state.mjs';
@@ -368,10 +368,7 @@ export function createNodeInProcessClientHost(options: HostInstallation,
                 (ref === undefined || (Object.keys(ref) as (keyof WireRunRef)[])
                   .some(key => view.source.run_ref[key] !== ref[key]))) fail('InvalidClientHostRunSample');
           } else if (inspectRead) {
-            if (!validWireRunViewShape(view) || ref === undefined ||
-                (Object.keys(ref) as (keyof WireRunRef)[]).some(key => view.run_ref[key] !== ref[key])) {
-              fail('InvalidClientHostRunView');
-            }
+            if (!validRunInspectView(view, ref)) fail('InvalidClientHostRunView');
           } else if (staticRead) {
             if (!validWireStaticExplanationViewShape(view)) fail('InvalidClientHostStaticExplanationView');
           } else if (!validateRun(view) ||
