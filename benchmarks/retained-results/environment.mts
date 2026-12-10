@@ -36,9 +36,14 @@ export function benchmarkEnvironment(fixture: EnvironmentFixture) {
   const contracts = [request, rows, facts, pushdown, policy].sort((a, b) => a.cid < b.cid ? -1 : 1);
   const catalog = signed({schema: 'actql.connector_catalog/0.1', connector_id: 'crm/main',
     connector_version: 'benchmark', commands: [], contracts, source_views: [view]}, 'catalog_cid');
-  const capacity = Object.fromEntries(capacityContract.schema.required.map(key => [key,
-    key === 'version' ? 'actql-capacity-host-policy/0.1' : key === 'max_relation_output_rows'
-      ? Math.max(fixture.limits.sourceRows, fixture.limits.intermediateRows) : 10000]));
+  const fixtureLimit = 10000;
+  const capacity = {
+    ...Object.fromEntries(capacityContract.schema.required.map(key => [key,
+      key === 'version' ? 'actql-capacity-host-policy/0.1' : fixtureLimit])),
+    // Keep the publication ceiling in the signed benchmark fixture.
+    max_artifact_rows: fixtureLimit,
+    max_relation_output_rows: Math.max(fixture.limits.sourceRows, fixture.limits.intermediateRows),
+  };
   const environment = signed({version: 'actql-check-environment/0.1',
     schema_snapshots: [], connector_capabilities: [], mapping_contracts: [],
     source_views: [view], command_contracts: [], model_task_contracts: [],

@@ -162,24 +162,15 @@ test "dynamic and fixed Effect controls fund completion DATA once before constru
     if plan.closed_rows is None {
       // Preserve the existing checked multiplicity refusal for a zero-row
       // dynamic quote; this Source change does not introduce empty-row policy.
-      assert_true(
-        installed_effect_control_capacity(None, plan, captured_rows=Some(0))
-        is None,
-      )
+      assert_true(installed_effect_control_capacity_for_rows(plan, 0) is None)
       for rows in [1] {
-        let actual = installed_effect_control_capacity(
+        let (selected, idle, _) = installed_effect_control_capacity_for_rows(
+          plan, rows,
+        ).unwrap()
+        let (actual, _) = installed_effect_control_capacity(
           None,
           plan,
-          captured_rows=Some(rows),
-        )
-        if actual is None {
-          fail(
-            "dynamic control absent rows=\{rows} ceiling=\{plan.rows} tasks=\{tasks}",
-          )
-        }
-        let (actual, _) = actual.unwrap()
-        let (selected, _) = installed_effect_control_capacity_for_rows(
-          plan, rows,
+          row_capacity=Some((selected, idle)),
         ).unwrap()
         assert_eq(
           @execution.execution_capacity_retained_bytes(actual),

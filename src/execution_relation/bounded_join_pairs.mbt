@@ -24,6 +24,7 @@ priv struct BoundedJoinPairs {
   orders : Array[ColumnOrder]
   control : ControlBudget
   workspace : RowWorkspace
+  array_workspace : RowWorkspace
   engine : @bounded.Control
   comparison : BoundedRowComparison
   mut text_source : BoundedComparisonTextSource?
@@ -101,7 +102,7 @@ fn bounded_join_requires_unique(state : BoundedJoinPairs) -> Bool {
 
 ///|
 fn bounded_join_begin_right(state : BoundedJoinPairs) -> Unit {
-  release_slots(state.workspace, state.index.length())
+  release_slots(state.array_workspace, state.index.length())
   state.index = []
   state.on_left = false
   state.row = 0
@@ -175,7 +176,7 @@ fn advance_bounded_join_pairs_inner(
             bounded_join_traversal_kind(state) == @join.Full ||
             bounded_join_traversal_kind(state) == @join.Right
           )
-        if !reserve_slots(state.workspace, if full_right { 2 } else { 1 }) {
+        if !reserve_slots(state.array_workspace, if full_right { 2 } else { 1 }) {
           return Err(RowLimit)
         }
         if state.on_left {
@@ -193,8 +194,8 @@ fn advance_bounded_join_pairs_inner(
       Ok(JoinPairContinue)
     }
     StartIndex => {
-      if count > (state.workspace.limit - state.workspace.live) / 2 ||
-        !reserve_slots(state.workspace, count * 2) {
+      if count > (state.array_workspace.limit - state.array_workspace.live) / 2 ||
+        !reserve_slots(state.array_workspace, count * 2) {
         return Err(RowLimit)
       }
       state.sorter = start_bounded_index_sort_stepped(state.engine, count, (
@@ -228,7 +229,7 @@ fn advance_bounded_join_pairs_inner(
           state.index = indices
           cleanup_bounded_index_sort(sorter) |> ignore
           state.sorter = None
-          release_slots(state.workspace, count)
+          release_slots(state.array_workspace, count)
           state.position = 0
           state.representative = None
           state.duplicate = None
@@ -425,6 +426,9 @@ fn cleanup_bounded_join_pairs(state : BoundedJoinPairs) -> Unit {
   state.left_nulls.clear()
   state.right_nulls.clear()
   state.right_matches.clear()
+  if !physical_equal(state.array_workspace, state.workspace) {
+    release_slots(state.array_workspace, state.array_workspace.live)
+  }
   state.keys.clear()
   state.orders.clear()
 }

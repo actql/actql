@@ -730,7 +730,7 @@ test "source joins retain both input policies through flat publication" {
           assert_eq(check.site.step, 2)
           assert_true(
             physical_equal(
-              @step_bounds.join_limit_pipeline(check.limit),
+              @step_bounds.join_limit_pipeline(check.limit.unwrap()),
               program.units[0].pipeline,
             ),
           )
@@ -741,7 +741,7 @@ test "source joins retain both input policies through flat publication" {
           assert_eq(check.site.step, 2)
           assert_true(
             physical_equal(
-              @step_bounds.join_limit_pipeline(check.output_limit),
+              @step_bounds.join_limit_pipeline(check.output_limit.unwrap()),
               program.units[0].pipeline,
             ),
           )

@@ -1,13 +1,13 @@
 ///|
-test "closed checked Values derive envelopes while retaining explicit Host row policy" {
+test "closed checked Values derive their row envelopes" {
   let assets = @publication_host.client_local_product_assets()
   let environment = @publication_host.admit_client_check_environment(
     assets.environment,
-    "sha256:42e2125d9fbac72912fd67d8f619769810d5d4c606a362a4e569a89f32be54e0",
+    "sha256:9c9829b971a20a4486015c2c79ce82fd16139bbd66017d48e49ea6ccc1ec93ce",
     { text_time: true, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()
-  for (width, rows) in [(101, 0), (101, 1), (1, 101), (1, 1001)] {
+  for (width, rows) in [(101, 0), (101, 1), (1, 101)] {
     let schema = []
     let cells = []
     let fields = []
@@ -33,20 +33,10 @@ test "closed checked Values derive envelopes while retaining explicit Host row p
       None,
       @publication_host.client_standard_program_preparation_limits(),
     )
-    if rows == 1001 {
-      guard result is Err(Check(issue)) else {
-        fail("Explicit installed Host row policy was bypassed")
-      }
-      assert_eq(@checked.diagnostic_category(issue), @checked.InvalidInput)
-      continue
-    }
     let prepared = result.unwrap()
     assert_eq(
       @publication_host.prepared_client_values_max_rows(prepared),
-      Int32::max(
-        @publication_host.client_standard_values_sequence_limits().max_rows,
-        rows,
-      ),
+      Int32::max(1, rows),
     )
     let sequences = prepare_client_local_sequences_owned(
         Pure(prepared),
@@ -104,6 +94,112 @@ test "closed checked Values derive envelopes while retaining explicit Host row p
     )
     println(
       "CLOSED_SHAPE width=\{width} rows=\{rows} nodes=\{plan.values.max_nodes}",
+    )
+  }
+}
+
+///|
+fn relation_row_policy_environment(
+  ceiling : Int32?,
+) -> @checked.CheckEnvironment raise {
+  let source = @json.parse(
+    @publication_host.client_local_product_assets().environment,
+  )
+  guard source is Object(fields) &&
+    fields["host_policy_profile"] is Object(profile) &&
+    profile["capacity"] is Object(capacity) else {
+    fail("Local fixture capacity")
+  }
+  fields.remove("evidence_bundle_cid")
+  capacity["max_artifact_rows"] = Json(1001)
+  match ceiling {
+    None => ignore(capacity.remove("max_relation_output_rows"))
+    Some(rows) => capacity["max_relation_output_rows"] = Json(rows)
+  }
+  let body = @identity.from_json(source, 100000, 100, 1000000)
+  let cid = @identity.cid_value(body, 1000000, 100000, 100)
+  fields["evidence_bundle_cid"] = Json(cid)
+  let wire = @identity.stringify_value(
+    @identity.from_json(source, 100000, 100, 1000000),
+    1000000,
+    100000,
+    100,
+  )
+  @publication_host.admit_local_relation_check_environment(wire, cid).unwrap()
+}
+
+///|
+fn preparation_with_relation_row_policy(
+  cross_join : Bool,
+  ceiling : Int32?,
+) -> Result[
+  @publication_host.PreparedClientProgram,
+  @publication_host.ClientProgramPreparationIssue,
+] raise {
+  fn values(name : String, field : String, count : Int32) -> String {
+    let schema = "\"" + field + "\":{\"type\":\"number\",\"nullable\":false}"
+    let row = "{\"" + field + "\":0}"
+    "{\"as\":\"" +
+    name +
+    "\",\"values\":{\"schema\":{" +
+    schema +
+    "},\"rows\":[" +
+    Array::make(count, row).join(",") +
+    "]}}"
+  }
+  let steps = if cross_join {
+    let join =
+      #|,{"as":"out","from":"a","cross_join":{"with":"b","select":{"id":"left.left_id"}}}
+    values("a", "left_id", 11) + "," + values("b", "right_id", 91) + join
+  } else {
+    values("out", "id", 1001)
+  }
+  let prefix =
+    #|{"version":"actql/0.1","id":"relation-ceiling","stages":[{"id":"s","inputs":{},"steps":[
+  let suffix =
+    #|],"results":{"r":{"from":"out","fields":["id"]}}}],"results":{"answer":{"from":{"stage":"s","result":"r"}}}}
+  @publication_host.prepare_effect_free_client_program(
+    prefix + steps + suffix,
+    Json,
+    relation_row_policy_environment(ceiling),
+    None,
+    @publication_host.client_standard_program_preparation_limits(),
+  )
+}
+
+///|
+test "explicit Host relation ceiling rejects 1001 Values and Cross JOIN rows during preparation" {
+  for cross_join in [false, true] {
+    guard preparation_with_relation_row_policy(cross_join, Some(1000))
+      is Err(Check(issue)) else {
+      fail("explicit Host relation ceiling was bypassed")
+    }
+    assert_eq(@checked.diagnostic_category(issue), @checked.InvalidInput)
+  }
+}
+
+///|
+test "Values and Cross JOIN admit 1001 small rows without a Host relation ceiling" {
+  let assets = @publication_host.client_local_product_assets()
+  let contracts = prepare_installed_sequence_contracts(
+    assets.registry,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+  ).unwrap()
+  for cross_join in [false, true] {
+    let prepared = preparation_with_relation_row_policy(cross_join, None).unwrap()
+    assert_eq(@publication_host.prepared_client_values_max_rows(prepared), 1001)
+    assert_true(
+      source_free_installed_managed_preparation_owned(
+        Pure(prepared),
+        contracts,
+        assets.values,
+        Some(assets.fragment),
+        assets.ordered,
+        false,
+      ).to_option()
+      is Some(_),
     )
   }
 }

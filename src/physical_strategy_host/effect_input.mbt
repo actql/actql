@@ -886,9 +886,11 @@ pub fn captured_effect_inputs_retained(value : CapturedEffectInputs) -> Bool {
 /// material is not zero. No export, provider read or compilation is performed.
 pub fn captured_effect_inputs_row_inventory(
   value : CapturedEffectInputs,
-  max_rows : Int32,
+  max_rows : Int32?,
 ) -> Int32? {
-  if !value.live || value.run.captured.stopped || max_rows < 0 {
+  if !value.live ||
+    value.run.captured.stopped ||
+    (max_rows is Some(limit) && limit < 0) {
     return None
   }
   let mut rows = 0
@@ -899,7 +901,8 @@ pub fn captured_effect_inputs_row_inventory(
       (None, None) => Some(1)
       _ => None
     }
-    guard count is Some(count) && count >= 0 && count <= max_rows else {
+    guard count is Some(count) && count >= 0 else { return None }
+    if max_rows is Some(limit) && count > limit {
       return None
     }
     rows = Int32::max(rows, count)

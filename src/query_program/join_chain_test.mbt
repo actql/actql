@@ -118,7 +118,7 @@ test "JOIN chain preserves shared CTE capture and rejected resource ceilings" {
   assert_true(
     @query_program.compile(query, join_order_context(), {
       ..construction_limits(),
-      max_join_output_rows: 7L,
+      max_join_output_rows: Some(7L),
     })
     is Err(UnsupportedJoin),
   )
@@ -219,7 +219,7 @@ test "comma FROM joins retain the cross-join ceiling and refuse trailing outer j
   assert_true(
     @query_program.compile(query, join_order_context(), {
       ..construction_limits(),
-      max_join_output_rows: 7L,
+      max_join_output_rows: Some(7L),
     })
     is Err(UnsupportedJoin),
   )

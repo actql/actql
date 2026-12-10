@@ -11,7 +11,7 @@ pub struct JoinCardinalitySelection {
 pub struct JoinOutputCheck {
   site : OperationRequirementSite
   capacity : @capacity.ApplicationClosure
-  limit : @step_bounds.JoinLimit
+  limit : @step_bounds.JoinLimit?
 }
 
 ///|
@@ -239,20 +239,27 @@ pub fn link_program_join_requirements(
         is Some(application) else {
         return Err(MissingCapacity(i))
       }
-      guard @capacity.consumer_coverage_joins(
-          @capacity.application_coverage_consumers(application),
-        )
-        is Some(joins) else {
-        return Err(MissingCapacity(i))
-      }
-      guard @step_bounds.join_application_at(joins, site.step) is Some(limit) else {
-        return Err(MissingCapacity(i))
-      }
-      if !physical_equal(@step_bounds.join_limit_pipeline(limit), site.pipeline) ||
-        @step_bounds.join_limit_step(limit) != site.step ||
-        @policy.cid(@step_bounds.join_limit_policy(limit)) !=
-        @policy.cid(stages.policy) {
-        return Err(ForeignOccurrence(i))
+      let limit = @capacity.consumer_coverage_joins(
+        @capacity.application_coverage_consumers(application),
+      ).bind(joins => @step_bounds.join_application_at(joins, site.step))
+      if limit is Some(limit) {
+        if !physical_equal(
+            @step_bounds.join_limit_pipeline(limit),
+            site.pipeline,
+          ) ||
+          @step_bounds.join_limit_step(limit) != site.step ||
+          @policy.cid(@step_bounds.join_limit_policy(limit)) !=
+          @policy.cid(stages.policy) {
+          return Err(ForeignOccurrence(i))
+        }
+      } else {
+        guard @pipeline.step_at(site.pipeline, site.step) is Some(step) &&
+          (
+            step.operation is @pipeline.Join(..) ||
+            step.operation is @pipeline.CrossJoin(..)
+          ) else {
+          return Err(MissingCapacity(i))
+        }
       }
       if kind == 5 {
         let check = match cross_join_execution_check(site, limit) {

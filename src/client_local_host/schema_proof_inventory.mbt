@@ -139,7 +139,9 @@ fn client_local_schema_proof_inventory(
   let mut ports = 0
   let mut bindings = 0
   let mut closed_rows : Int32? = Some(0)
-  let mut weighted_total : Int64? = if content is Some(_) && leaf_only {
+  let closed_scalar = scalar_only && graph_offset == 0 && effect_sources is None
+  let mut weighted_total : Int64? = if closed_scalar ||
+    (content is Some(_) && leaf_only) {
     Some(0L)
   } else {
     None

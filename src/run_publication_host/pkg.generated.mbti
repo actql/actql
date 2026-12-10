@@ -9410,6 +9410,7 @@ type PublicationOutputExport
 pub fn PublicationOutputExport::admit_captured_snapshot(Self, Int32, Int32, Int32) -> Result[@run_publication.CapturedResultSnapshot, PublicationOutputExportIssue]
 pub fn PublicationOutputExport::advance(Self, Int32, batch? : Bool) -> (@execution_relation.CompletedOutputExportAdvance?, Int32, PublicationOutputExportIssue?)
 pub fn PublicationOutputExport::advance_whole_rows(Self, Int32, Int32) -> (@execution_relation.CompletedOutputExportAdvance?, Int32, Int32, PublicationOutputExportIssue?)
+pub fn PublicationOutputExport::byte_refusal(Self) -> @encode_core.OutputByteRefusal?
 pub fn PublicationOutputExport::cancel(Self) -> Unit
 pub fn PublicationOutputExport::captured_effect_metadata_geometry(Self, @run_publication.PublicationContract, @run_publication.PublicationContract, (String, Array[String], String, String, String), Int32, Int32, Int32) -> Result[Array[(String, @encode_core.EncodingConstructionGeometry)], PublicationOutputExportIssue]
 pub fn PublicationOutputExport::captured_effect_metadata_retained_bytes(Self, Int32, Int32) -> Int64?

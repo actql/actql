@@ -162,7 +162,6 @@ export async function writeSyntheticHistoricalHeldTypedValues({directory, docume
     ...environmentBody.host_policy_profile.capacity,
     // Same declared Local materialization windows as the ordinary Values
     // historical fixture, independently authored before current acceptance.
-    max_relation_output_rows: 536870912 / 256,
     max_artifact_rows: 536870912 / 256,
     // The current Local factory selects this optional ceiling from the same
     // nominal row policy. It does not turn this synthetic historical-format

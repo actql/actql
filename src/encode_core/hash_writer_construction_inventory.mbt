@@ -88,7 +88,7 @@ pub fn hash_writer_next_construction_inventory(
   additional_nodes : Int32,
   additional_depth : Int32,
 ) -> HashWriterConstructionInventory? {
-  guard !writer.closed &&
+  guard !writer.is_closed() &&
     writer.output is HashOutput(_) &&
     additional_nodes >= 0 &&
     additional_depth >= 0 else {

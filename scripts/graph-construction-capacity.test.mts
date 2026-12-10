@@ -91,7 +91,7 @@ test('construction scopes count input occurrences separately from completed enti
 test('construction ceilings are optional policy selections, not input Graph witness laws',()=>{
   const contract: {schema: {required: string[]; properties: Record<string, unknown>}; host_witness_laws: object} = JSON.parse(readFileSync('spec/contracts/actql-capacity-host-policy.json','utf8'));
   const base=Object.fromEntries(contract.schema.required.map(k=>[k,k==='version'?'actql-capacity-host-policy/0.1':1]));
-  assert.equal(machineCid({...base, max_artifact_rows: 1}),'sha256:dfa8818d1752320593a6de63173a99ab23b8b17cd3786df87003aafcfbd04f63');
+  assert.equal(machineCid({...base, max_artifact_rows: 1, max_relation_output_rows: 1}),'sha256:dfa8818d1752320593a6de63173a99ab23b8b17cd3786df87003aafcfbd04f63');
   for(const name of fields) {
     assert.deepEqual(contract.schema.properties[name],{type:'integer',minimum:1,maximum:Number.MAX_SAFE_INTEGER});
     assert(!contract.schema.required.includes(name));

@@ -103,6 +103,17 @@ priv struct BufferedText {
 }
 
 ///|
+// Keep the writer's original single scalar control slot. Above zero is the
+// requested byte count from an actual refusal.
+priv struct WriterState(Int32)
+
+///|
+let writer_open : WriterState = WriterState(-1)
+
+///|
+let writer_closed : WriterState = WriterState(0)
+
+///|
 struct Writer {
   mut output : OutputSink
   mut frames : Array[Frame]
@@ -114,7 +125,7 @@ struct Writer {
   max_depth : Int32
   mut root_written : Bool
   mut string_active : Bool
-  mut closed : Bool
+  mut state : WriterState
 }
 
 ///|
@@ -179,7 +190,7 @@ fn create_writer(
     max_depth,
     root_written: false,
     string_active: false,
-    closed: false,
+    state: writer_open,
   }
 }
 
@@ -314,7 +325,9 @@ pub fn drain_hash_output(w : Writer) -> String raise EncodeFailure {
 /// Discard provisional text and frames after the physical emitter stops.
 /// Idempotent, including failed writers; cancellation cannot finalize output.
 pub fn cancel_writer(w : Writer) -> Unit {
-  w.closed = true
+  if !w.is_closed() {
+    w.state = writer_closed
+  }
   w.string_active = false
   for index in 0..<w.frames.length() {
     w.frames[index] = RetiredFrame
@@ -414,13 +427,25 @@ fn hash_scalar(
 
 ///|
 fn[T] fail(w : Writer, error : EncodeFailure) -> T raise EncodeFailure {
-  w.closed = true
+  w.state = writer_closed
   raise error
 }
 
 ///|
+fn[T] fail_output_bytes(w : Writer, requested : Int32) -> T raise EncodeFailure {
+  w.state = WriterState(requested)
+  raise OutputLimit
+}
+
+///|
+fn Writer::is_closed(self : Writer) -> Bool {
+  let WriterState(state) = self.state
+  state >= 0
+}
+
+///|
 fn active(w : Writer) -> Unit raise EncodeFailure {
-  if w.closed {
+  if w.is_closed() {
     raise ClosedWriter
   }
 }
@@ -436,7 +461,7 @@ fn idle(w : Writer) -> Unit raise EncodeFailure {
 ///|
 fn ascii(w : Writer, text : String) -> Unit raise EncodeFailure {
   if text.length() > w.remaining_bytes {
-    fail(w, OutputLimit)
+    fail_output_bytes(w, text.length())
   }
   reserve_buffer(w, text.length())
   w.remaining_bytes -= text.length()
@@ -563,7 +588,7 @@ fn quoted_contents(
           4
         }
         if bytes > w.remaining_bytes {
-          fail(w, OutputLimit)
+          fail_output_bytes(w, bytes)
         }
         if decoded_text is Some(remaining) {
           charge_decoded_text(remaining, bytes, w)
@@ -634,7 +659,7 @@ fn ascii_span(
 ) -> Unit raise EncodeFailure {
   let size = end - start
   if size > w.remaining_bytes {
-    fail(w, OutputLimit)
+    fail_output_bytes(w, size)
   }
   reserve_buffer(w, size)
   w.remaining_bytes -= size
@@ -924,7 +949,7 @@ pub fn start_ordered_key(
   // Reject the UTF-16 lower bound before touching the previous key. Exact
   // escaping and punctuation still use the existing bounded writer below.
   if name.length() > w.remaining_bytes {
-    fail(w, OutputLimit)
+    fail_output_bytes(w, name.length())
   }
   // One bounded ordering pass and one quoting pass over the borrowed name.
   // Charge before either scan, including a later duplicate/order refusal.
@@ -1058,7 +1083,7 @@ pub fn key(w : Writer, name : String) -> Unit raise EncodeFailure {
       // names before Map hashing scans caller-owned text. Exact escaping and
       // punctuation accounting still happens in quoted/ascii below.
       if name.length() > w.remaining_bytes {
-        fail(w, OutputLimit)
+        fail_output_bytes(w, name.length())
       }
       if keys.contains(name) {
         fail(w, InvalidStructure)
@@ -1236,7 +1261,7 @@ fn finish_state(w : Writer) -> Unit raise EncodeFailure {
   if !w.root_written || !w.frames.is_empty() {
     fail(w, InvalidStructure)
   }
-  w.closed = true
+  w.state = writer_closed
 }
 
 ///|

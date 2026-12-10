@@ -610,11 +610,18 @@ fn client_local_capacity_plan_matches(
   if plan.execution.rows.operation_entries != operation_entries {
     return false
   }
+  // The scalar proof still owns the full-width upper bound. A complete
+  // per-operation proof can select a tighter value budget for this same Plan.
   if plan.scalar_demand is Some(demand) &&
     !(plan.schema_inventory is Some(original) &&
     physical_equal(original, demand.original) &&
     demand.rows == plan.execution.rows.max_rows &&
-    demand.value_nodes == plan.values.max_nodes) {
+    client_local_scalar_product(original.max_node_width, demand.rows, 3) ==
+    Some(demand.value_nodes) &&
+    (
+      plan.value_node_demand is Some(_) ||
+      demand.value_nodes == plan.values.max_nodes
+    )) {
     return false
   }
   if plan.value_node_demand is Some(demand) &&
