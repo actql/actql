@@ -9,7 +9,7 @@ import { DuckDBInstance } from '@duckdb/node-api';
 import { authorizeLocalDatabase } from '../session.mjs';
 import type {NativeAcquisitionPort} from '../native-acquisition.mjs';
 import type {PrepareQuery} from '../settled-query.mjs';
-import { runNativeQuery } from '../native-query.mjs';
+import { runNativeQuery } from '../native-acquisition.mjs';
 import {fixtureSourceAccess} from '../../../../host-node/authorization-fixture.mjs';
 import {acquisitionOutcome} from '../../../../host-common/acquisition-outcome.mjs';
 import {installNodeClientDispatchOwner} from '../../../../host-node/client-dispatch-owner.mjs';

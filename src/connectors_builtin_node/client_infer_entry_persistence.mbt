@@ -217,6 +217,7 @@ fn[Plan] bind_node_model_journal_write(
     FixedArray[@publication_host.ClientJournalPhysicalMutation],
   ) -> Bool,
   after_save~ : (@node_journal.ReadRows) -> Bool = _ => true,
+  finish_files~ : (ModelEvidenceWriteDisposition) -> Unit = _ => (),
 ) -> (
   () -> Result[Plan, @node_journal.HostError],
   () -> Result[Plan?, @node_journal.HostError],
@@ -258,6 +259,7 @@ fn[Plan] bind_node_model_journal_write(
     )
     match result {
       Committed(_) => {
+        finish_files(KeepCommittedEvidenceFiles)
         guard staged is Some(original) else {
           return Err(node_model_entry_unavailable())
         }
@@ -276,11 +278,15 @@ fn[Plan] bind_node_model_journal_write(
         Err(cause)
       }
       DefinitelyNotCommitted(cause) => {
+        finish_files(DiscardUncommittedEvidenceFiles)
         retryable = staging && rolled_back
         Err(cause)
       }
-      Conflict(cause) | Unavailable(cause) | OutcomeUnknown(_, Some(cause)) =>
+      Conflict(cause) | Unavailable(cause) => {
+        finish_files(DiscardUncommittedEvidenceFiles)
         Err(cause)
+      }
+      OutcomeUnknown(_, Some(cause)) => Err(cause)
       OutcomeUnknown(_, None) => Err(node_model_entry_unavailable())
     }
   }
@@ -291,6 +297,7 @@ fn[Plan] bind_node_model_journal_write(
     // Keep the original physical uncertainty if the exact Read is refused.
     match journal.recover(attempt, rows => observe(rows, original)) {
       Ok(true) => {
+        finish_files(KeepCommittedEvidenceFiles)
         unknown = None
         original.4.acknowledge()
         Ok(Some(original.0))
@@ -617,6 +624,7 @@ pub fn client_bind_node_model_settlement_write(
   let (run_target, entry_target, _) = @model.model_call_entry_journal_write_rows(
     entry,
   )
+  let files = evidence.files.begin()
   let (save, recover, retry_after_rollback) = bind_node_model_journal_write(
     journal,
     run,
@@ -699,6 +707,7 @@ pub fn client_bind_node_model_settlement_write(
           rows,
           selected,
           evidence,
+          files,
           run.max_reservations,
           held,
         ) {
@@ -742,12 +751,17 @@ pub fn client_bind_node_model_settlement_write(
         return false
       }
       for index in 1..<changes.length() {
-        if !node_model_settlement_evidence_matches(rows, changes[index]) {
+        if !node_model_settlement_evidence_matches(
+            rows,
+            changes[index],
+            evidence,
+          ) {
           return false
         }
       }
       true
     },
+    finish_files=disposition => files.finish(disposition),
   )
   fn save_or_confirm() {
     match save() {

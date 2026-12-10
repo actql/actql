@@ -3,6 +3,7 @@
 // or row-count equality for those checks and does not issue capture evidence.
 import { DuckDBTransportError } from './session.mjs';
 import {receiveSourceMetadata, receiveSourceRows, withSourceAcquisition} from './source-acquisition.mjs';
+import {runSettledQuery, type PrepareQuery} from './settled-query.mjs';
 import type {
   SourceAccounting, SourceChunk, SourceFields, SourceLimits, SourceParameters, SourceReceiptPort,
 } from './source-acquisition.mjs';
@@ -48,4 +49,13 @@ export async function runNativeAcquisition(grant: object, port: NativeAcquisitio
         bodyMilliseconds: performance.now() - started,
       }) });
   }, accounting);
+}
+
+export function runNativeQuery<Attempt, Observation, InputArgs extends unknown[], BoundInput>(
+  grant: object, prepare: PrepareQuery<NativeAcquisitionPort, Attempt, Observation, InputArgs, BoundInput>,
+  limits: SourceLimits, signal?: AbortSignal, accounting?: SourceAccounting,
+) {
+  return runSettledQuery(grant, prepare, limits, signal, runNativeAcquisition,
+    (value, attempt) => value.validation.accepted === attempt
+      && value.native.accepted === attempt, accounting);
 }

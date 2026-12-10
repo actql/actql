@@ -92,6 +92,8 @@ pub fn client_bind_node_generated_content_store(@journal.Journal, String, String
 
 pub fn client_bind_node_model_entry_write(@journal.Journal, ClientNodeModelJournalRun, @model_execution.ModelCallEntry, @model_execution.ModelPreparedCallSet, (Int32) -> Bool, ClientNodeModelEntryResume?) -> (() -> Result[@model_execution.ModelCallEntryJournalWrite, @journal.HostError], () -> Result[Bool, @journal.HostError])
 
+pub fn client_bind_node_model_evidence_files(@journal.Journal, String, ClientNodePublicationCapacity) -> Result[ClientNodeModelEvidenceFiles, @journal.HostError]
+
 pub fn client_bind_node_model_settlement_write(@journal.Journal, ClientNodeModelJournalRun, @client_infer_host.Execution, @model_execution.ModelPreparedCallSet, @model_execution.ModelCallEntryJournalWrite, @run_publication_host.ClientLocalNodeValuesPublicationBinding, @model_execution.ModelCaptureExport?, String, (Int32) -> Bool, ClientNodeModelEvidenceStorage) -> () -> Result[(String, (() -> Unit)?), @journal.HostError]
 
 pub fn client_bind_node_publication_read(@sqlite_scope.SqliteRecordLoan, (Int64) -> Bool, @run_publication_host.ClientJournalPointSelection?) -> ClientNodePublicationRead
@@ -8689,8 +8691,11 @@ pub(all) struct ClientNodeModelEntryResume {
   clock : () -> Int64
 }
 
+type ClientNodeModelEvidenceFiles
+
 pub(all) struct ClientNodeModelEvidenceStorage {
   key : Bytes
+  files : ClientNodeModelEvidenceFiles
   max_record_bytes : Int32
   remaining_capacity : () -> ClientNodePublicationCapacity
   fund : (Int64) -> Bool

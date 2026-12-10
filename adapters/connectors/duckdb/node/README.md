@@ -333,7 +333,7 @@ is `bind_captured_duckdb_broad_input`. IDs, JSON and matching content are not
 alternative constructors. These are internal Host APIs, not untrusted plugin
 registration or a public authorization interface.
 
-`runBroadQuery(grant, prepare, limits, signal)` in `broad-query.mjs` coordinates
+`runBroadQuery(grant, prepare, limits, signal)` in `broad-acquisition.mjs` coordinates
 actual source settlement with that bridge. The trusted synchronous `prepare`
 factory receives an exact transport verifier and returns `{attempt, port,
 complete, bindInput, abort, close}`. Install the verifier on the MoonBit issuer;

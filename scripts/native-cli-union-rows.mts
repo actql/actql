@@ -50,7 +50,7 @@ function firstClose(record: CommandResult) {
 
 export async function observeNativeUnionRows({root, cli}: {root: string; cli: Cli}) {
   const project = join(root, 'ordinary-union-rows');
-  await cli(['init', project], root);
+  await cli(['init', '--template', 'source-free', project], root);
   const originalConfiguration = await readFile(join(project, 'actql.config.json'), 'utf8');
   assert.equal(JSON.parse(originalConfiguration).profile, undefined);
   const observations = [], runIds = new Set();

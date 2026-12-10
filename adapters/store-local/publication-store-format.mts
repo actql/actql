@@ -18,6 +18,13 @@ type OpeningFailureFields = {
 };
 type OpeningCause = Readonly<OpeningFailureFields> | null | undefined;
 
+// The explicit profile publisher initializes these directories before any Run.
+export const publicationStoreWorkDirectories = [
+  'objects', 'contracts', 'staging', 'prepared-custody', 'effect-capture-custody', 'prepared-schemas',
+  'attempts', 'deliveries', 'manifest-reads', 'indexes', 'retention-extensions', 'metadata-inventories',
+  'metadata-deletions', 'physical-holdings', 'physical-holding-deletions', 'deletions', 'clocks',
+] as const;
+
 export function publicationStoreContract(storeAuthorityCid: string) {
   return Object.freeze({
     version: 'actql-local-publication-store/0.1',

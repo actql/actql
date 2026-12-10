@@ -80,8 +80,23 @@ test('the SQL/AQL program and YAML instructions match the documented Quickstart 
   assert.equal(await readFile(join(result.directory, 'mock/churn-risk.v1.answers.yaml'), 'utf8'), yaml[1]);
 });
 
-test('a plain project has empty registries and no implicitly selected mock profile', async t => {
+test('default init prepares an empty Mock project and named development and production entries', async t => {
   const root = await scratch(t), result = scaffoldProject(join(root, 'project'));
+  assert.deepEqual([...result.files].sort(), ['actql.config.json', 'connectors.json',
+    'mock/catalog.json', 'mock/data.json', 'model-tasks.json']);
+  assert.deepEqual(await json(result.configuration), {
+    version: 'actql-config/0.1', profile: 'mock', profiles: {mock: {
+      connectors: './connectors.json', model_tasks: './model-tasks.json', state_dir: './.actql',
+      mock: {catalog: './mock/catalog.json', data: './mock/data.json'},
+    }, dev: {}, prod: {}},
+  });
+  assert.deepEqual(await json(join(result.directory, 'mock/catalog.json')), {connections: {}});
+  assert.deepEqual(await json(join(result.directory, 'mock/data.json')), {});
+  await assert.rejects(stat(result.stateDirectory), {code: 'ENOENT'});
+});
+
+test('the explicit source-free template keeps empty ordinary registries', async t => {
+  const root = await scratch(t), result = scaffoldProject(join(root, 'project'), 'source-free');
   assert.equal(result.files.length, 3);
   assert.equal(Object.hasOwn(await json(result.configuration), 'profile'), false);
   assert.deepEqual((await json<Pick<Registries, 'connections'>>(join(result.directory, 'connectors.json'))).connections, {});
@@ -114,7 +129,7 @@ test('an empty existing owned directory works while a linked destination is refu
   await mkdir(empty); await symlink(empty, linked);
   assert.throws(() => scaffoldProject(linked), {code: 'ACTQL_E_PROJECT_EXISTS'});
   assert.deepEqual(await readdir(empty), []);
-  assert.equal(scaffoldProject(empty).files.length, 3);
+  assert.equal(scaffoldProject(empty).files.length, 5);
 });
 
 test('a group-writable project directory is refused without chmod or file writes', async t => {

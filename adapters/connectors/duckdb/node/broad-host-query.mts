@@ -1,16 +1,16 @@
 import {randomUUID} from 'node:crypto';
 import {setImmediate as yieldToHost} from 'node:timers/promises';
 import {runtimeField} from '../../../host-common/compiler-binding.generated.mjs';
-import {runBroadQuery} from './broad-query.mjs';
+import {runBroadQuery} from './broad-acquisition.mjs';
 import {computePhysicalCapacity, sourceTransportLimits} from './physical-capacity.mjs';
-import {DuckDBTransportError, withCurrentSourceEvidenceRead} from './session.mjs';
+import {DuckDBTransportError} from './session.mjs';
 import {checked} from './runtime-result.mjs';
 import {sourceEvidenceOriginalAccess} from './source-evidence-original.mjs';
 
 import type {BroadAcquisitionPort} from './broad-acquisition.mjs';
 import type {SourceChunk, SourceFields, SourceLimits} from './source-acquisition.mjs';
 import type {PrepareQuery} from './settled-query.mjs';
-import type {OwnedSourceCapture, SourceEvidenceOptions} from './source-evidence-original.mjs';
+import type {EvidenceBinding, OwnedSourceCapture} from './source-evidence-original.mjs';
 
 export type BroadResidualRuntime = Readonly<{
   clientBroadResidualPrepare(run: unknown, maxNameBytes: number): unknown;
@@ -24,8 +24,6 @@ export type BroadResidualRuntime = Readonly<{
 type Verify = (attempt: unknown) => boolean;
 type BroadBridge = ReturnType<PrepareQuery<BroadAcquisitionPort, unknown, unknown,
   [receiver: unknown, inputIndex: number], unknown>>;
-type EvidenceBinding = (capture: unknown, context: unknown, identity: unknown,
-  logicalInput: unknown, authorityScopeCid: string, effectiveDataPolicyCid: string, observedAt: string) => unknown;
 
 export type BroadHostRuntime = Readonly<{
   broadHostTransportWindow(setup: unknown): unknown;
@@ -198,26 +196,12 @@ export function createBroadHostQuery(loadRuntime: () => Promise<BroadHostRuntime
     });
     let closed = false;
     let captureReleased = false;
-    let sourceCapture: unknown;
-    const observedAt = new Date().toISOString();
-    const retainedSourceCapture = () => {
-      if (closed) throw new DuckDBTransportError('ClosedSourceCapture');
-      return sourceCapture ??= checked(moon.broadHostSourceCapture(
-        capturedRun, captured.observation));
-    };
-    const evidenceOriginal = sourceEvidenceOriginalAccess(() => {
-      if (closed) throw new DuckDBTransportError('ClosedSourceCapture');
-    }, ({context, identity, logicalInput, authorityScopeCid,
-      effectiveDataPolicyCid, signal: issuanceSignal}: SourceEvidenceOptions) => {
-      const held = retainedSourceCapture();
-      const sourceRef = moon.broadHostSourceCaptureSourceRef(held);
-      if (sourceRef === undefined) throw new DuckDBTransportError('ClosedSourceCapture');
-      return withCurrentSourceEvidenceRead(grant, sourceRef, () => {
-        retainedSourceCapture();
-        return checked(moon.broadHostIssueSourceEvidenceOriginal(held, context, identity,
-          logicalInput, authorityScopeCid, effectiveDataPolicyCid, observedAt));
-      }, issuanceSignal);
-    });
+    const current = () => {if (closed) throw new DuckDBTransportError('ClosedSourceCapture');};
+    const evidenceOriginal = sourceEvidenceOriginalAccess(grant, current,
+      () => checked(moon.broadHostSourceCapture(capturedRun, captured.observation)),
+      held => moon.broadHostSourceCaptureSourceRef(held),
+      (...args) => moon.broadHostIssueSourceEvidenceOriginal(...args),
+      (...args) => moon.broadHostIssueSourceEvidence(...args));
     const result = Object.freeze({
       observation: captured.observation,
       takeSourceEvidenceOriginal(): unknown {
@@ -227,10 +211,10 @@ export function createBroadHostQuery(loadRuntime: () => Promise<BroadHostRuntime
       document: () => moon.broadHostDocument(captured.observation),
       bindInput: (receiver: unknown, inputIndex: number) => captured.bindInput(receiver, inputIndex),
       source: () => checked(moon.broadHostSourceCaptureSource(
-        retainedSourceCapture())),
+        evidenceOriginal.capture())),
       ...(capacity === undefined ? {} : {
         retainTask: (dag: unknown, task: number) => {
-          retainedSourceCapture();
+          evidenceOriginal.capture();
           checked(moon.broadHostRetainCapturedTask(capturedRun, dag,
             rows(task), captured.observation));
         },
@@ -246,22 +230,10 @@ export function createBroadHostQuery(loadRuntime: () => Promise<BroadHostRuntime
       },
     });
     ownedSourceCaptures.set(result, Object.freeze<OwnedSourceCapture>({
-      prepare: options => evidenceOriginal.prepare(options),
-      issue: ({context, identity, logicalInput, authorityScopeCid,
-        effectiveDataPolicyCid, signal: issuanceSignal}) => {
-        const held = retainedSourceCapture();
-        const sourceRef = moon.broadHostSourceCaptureSourceRef(held);
-        if (sourceRef === undefined) {
-          throw new DuckDBTransportError('ClosedSourceCapture');
-        }
-        return withCurrentSourceEvidenceRead(grant, sourceRef, () => {
-          retainedSourceCapture();
-          return checked(moon.broadHostIssueSourceEvidence(held, context, identity,
-            logicalInput, authorityScopeCid, effectiveDataPolicyCid, observedAt)) as string;
-        }, issuanceSignal);
-      },
+      prepare: evidenceOriginal.prepare,
+      issue: evidenceOriginal.issue,
       matches: identity => !closed &&
-        moon.broadHostSourceCaptureIdentityMatches(retainedSourceCapture(), identity),
+        moon.broadHostSourceCaptureIdentityMatches(evidenceOriginal.capture(), identity),
     }));
     return result;
   }
