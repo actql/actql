@@ -6276,6 +6276,7 @@ pub fn Store::recover(
 fn Store::recover_in_scope(
   self : Store,
   store_write : @sqlite.NativeStoreWrite,
+  recover_private_results~ : Bool = true,
 ) -> Result[NativePublicationRecovery, NativePublicationStoreIssue] {
   if self.closed {
     return Err(Closed)
@@ -6299,9 +6300,12 @@ fn Store::recover_in_scope(
     Err(issue) => return Err(issue)
   }
   let store_read = store_write.read_access()
-  let mut reclaimed = match recover_private_effect_results(self, store_write) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let mut reclaimed = 0
+  if recover_private_results {
+    match recover_private_effect_results(self, store_write) {
+      Ok(value) => reclaimed = value
+      Err(issue) => return Err(issue)
+    }
   }
   while true {
     let entry = match
@@ -6464,6 +6468,23 @@ pub fn Store::close(self : Store) -> Result[Bool, NativePublicationStoreIssue] {
   if !self.active_writers.is_empty() || !self.active_readers.is_empty() {
     return Err(CleanupPending)
   }
+  // A funded Run decode needs the ordinary original Read. The final close
+  // irreversibly switches that original to cleanup-only. Keep the Store lock
+  // across both flights, so the checkpoint and its private evidence cannot
+  // change between reconciliation and close.
+  if !self.retiring &&
+    self.payload_admission_failure is None &&
+    self.operation_original is Some(original) &&
+    original.primary_code() == 0 {
+    match
+      self.with_write(
+        write => recover_private_effect_results(self, write),
+        cleanup_work=true,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+  }
   self.with_write(
     fn(store_write) { self.close_in_scope(store_write) },
     cleanup_work=true,
@@ -6507,7 +6528,14 @@ fn Store::close_in_scope(
         }
       }
     } else {
-      match self.recover_in_scope(store_write) {
+      // A failed original retains its durable private owner for the next
+      // healthy open. Physical cleanup cannot construct a Run or infer
+      // disposability from the presence of an encrypted file.
+      match
+        self.recover_in_scope(
+          store_write,
+          recover_private_results=self.operation_original is None,
+        ) {
         Ok(_) => ()
         Err(issue) => return Err(issue)
       }
