@@ -452,12 +452,57 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_published_run(
 }
 
 ///|
+pub(all) struct ClientModelProviderSelection {
+  task_index : Int64
+  provider_cid : String
+}
+
+///|
+pub(all) enum ClientModelProviderReplay {
+  ProviderUnchanged
+  ProviderChanged
+  ProviderUnavailable
+}
+
+///|
+pub fn client_model_provider_selection(
+  scope : @publication.BoundModelInvocationScope,
+) -> ClientModelProviderSelection {
+  {
+    task_index: @publication.model_invocation_scope_boundary(scope).task_index,
+    provider_cid: @publication.model_invocation_scope_provider_cid(scope),
+  }
+}
+
+///|
+pub fn client_model_provider_replay(
+  expected : ClientModelProviderSelection,
+  selected : FixedArray[ClientModelProviderSelection],
+) -> ClientModelProviderReplay {
+  let mut provider = None
+  for candidate in selected {
+    if candidate.task_index == expected.task_index {
+      if provider is Some(_) {
+        return ProviderUnavailable
+      }
+      provider = Some(candidate.provider_cid)
+    }
+  }
+  match provider {
+    Some(cid) if cid == expected.provider_cid => ProviderUnchanged
+    Some(_) => ProviderChanged
+    None => ProviderUnavailable
+  }
+}
+
+///|
 pub(all) enum ClientModelResumeClaim {
   ModelClaimed(ClientModelResumeLease)
   ModelClaimedForStop(ClientModelResumeLease)
   ModelClaimBusy
   ModelClaimCompleted
   ModelClaimInvalidated
+  ModelClaimProviderInvalidated
   ModelClaimNeedsObservation
 }
 
@@ -479,6 +524,7 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
   at : String,
   has_entered : () -> Bool,
   has_unresolved : () -> Bool,
+  providers : FixedArray[ClientModelProviderSelection],
   fund : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
 ) -> Result[ClientModelResumeTransition, ClientEffectResolutionOriginalIssue] {
   let checkpoint = self.checkpoint
@@ -515,15 +561,26 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
       },
     )
   }
-  match
-    @checkpoint.decide_resume_claim(
-      intent,
-      claimant,
-      now_ms,
-      lease_ms,
-      checkpoint.binding,
-      current,
-    ) {
+  let scope = @checkpoint.model_invocation_grant_scope(grant)
+  let provider_changed = client_model_provider_replay(
+      client_model_provider_selection(scope),
+      providers,
+    )
+    is ProviderChanged
+  let action = @checkpoint.decide_resume_claim(
+    intent,
+    claimant,
+    now_ms,
+    lease_ms,
+    checkpoint.binding,
+    current,
+  )
+  let action = match action {
+    Ok(@checkpoint.ClaimIntent(generation, _)) if provider_changed && !cancelled =>
+      Ok(@checkpoint.ClaimInvalidated(generation))
+    _ => action
+  }
+  match action {
     Ok(@checkpoint.ClaimBusy) => Ok({ claim: ModelClaimBusy, write: None, })
     Ok(@checkpoint.ClaimCompleted) =>
       Ok({ claim: ModelClaimCompleted, write: None, })
@@ -590,7 +647,14 @@ pub fn ClientClosedModelCheckpointOriginal::prepare_resume(
           }),
         })
       })
-      .map(write => { claim: ModelClaimInvalidated, write: Some(write), })
+      .map(write => {
+        claim: if provider_changed {
+          ModelClaimProviderInvalidated
+        } else {
+          ModelClaimInvalidated
+        },
+        write: Some(write),
+      })
     }
     Ok(@checkpoint.ClaimSettlement(_, _)) => Err(InvalidOriginal)
     Err(issue) => Err(Resume(issue))

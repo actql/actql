@@ -44,7 +44,7 @@ import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 import {existsSync} from 'node:fs';
-import {validClientConnection} from '../../packages/client-wire/index.mjs';
+import {isClientSubmitRejection, validClientConnection} from '../../packages/client-wire/index.mjs';
 import {createEmbeddedHostRegistry, installedEffectSettlements, installedHostShutdown, managedPreparationRetirementContinuation,
   bindManagedComputeRunObservation, managedComputeUsageReader} from './embedded-local-lifecycle.mjs';
 import {installHttpRequestPreparation} from './http-request-preparation.mjs';
@@ -4789,6 +4789,17 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       materials_wire: string; policy_cid: string; policy_wire: string;
       prepared_wire: string; authorization_wire: string;
     }>;
+    type ModelProviderSelectionRow = Readonly<{task_index: bigint; provider_cid: string}>;
+    function modelProviderSelections(prepared: object): readonly ModelProviderSelectionRow[] {
+      return selectedModelPlanRows(moon, inferSelections.get(prepared))?.map(binding => ({
+        task_index: BigInt(binding.task), provider_cid: binding.providerBindingCid,
+      })) ?? [];
+    }
+    function selectModelReplayProgram(prepared: object) {
+      const occurrences = checked(moon.clientProgramComposedInferOccurrences(prepared)) as readonly unknown[];
+      if (occurrences.length === 1) prepareInferSelection(prepared, occurrences[0]);
+      else if (occurrences.length > 1) prepareComposedInferSelection(prepared, occurrences);
+    }
     function restoreModelPlan(submission: Pick<ModelRunSubmission, 'requestId'>, original: ModelResumePreparation,
         definition: RestoreInferArguments[1]) {
       const materials = {materialsWire: original.materials_wire,
@@ -4797,9 +4808,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const prepared = prepareSubmit.restoreInferOriginal(materials, definition, original.request, evidence, submission);
       const requested = retainRestoredSourceFreeRequest(prepared, submission.requestId, original.request);
       preparation.bindSourceRequest(submission, prepared);
-      const occurrences = checked(moon.clientProgramComposedInferOccurrences(prepared)) as readonly unknown[];
-      if (occurrences.length === 1) prepareInferSelection(prepared, occurrences[0]);
-      else prepareComposedInferSelection(prepared, occurrences);
+      selectModelReplayProgram(prepared);
       const restored = prepareSubmit.originalInferRun(prepared) as RestoredInferOriginal;
       const plan = restoreInferTaskRunAdmission({control, preparedProgram: prepared, restored, requestIdentity: requested});
       return {prepared, plan};
@@ -5146,6 +5155,39 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         return readAuthorization.run(facts, facts);
       },
       prepareSubmit, bindOwnedRequest: bindSubmissionRequest, preparationCustody: localPreparationCustody,
+      ...(checkpointRoute !== 'combined-model' ? {} : {async verifyRetainedModelReplay(request, ref, prepare) {
+        const {fund} = requireSubmissionWork(request);
+        const runtime = moon as typeof moon & Readonly<{
+          clientReadNodeModelReplayOriginal(rows: unknown, saved: object, storage: object): unknown;
+          clientCheckNodeModelReplayProviders(original: object, selected: readonly ModelProviderSelectionRow[],
+            changed: () => never, unavailable: () => never): void;
+        }>;
+        const replayCurrent = () => {
+          current();
+          local.publisher.authorityInScope();
+          return hostConnection(request);
+        };
+        const original = await withCheckpointEvidenceKey(evidence =>
+          local.journal.scopedFacts.read(rows => local.journal.withPublisherInstallation(moon, (_, policy) => {
+            if (policy === undefined) throw clientOperationError('ClientSubmissionUnresolvable');
+            const {original: saved} = readSaved(ref, rows, replayCurrent, fund, policy);
+            const value = checked(runtime.clientReadNodeModelReplayOriginal(rows, saved,
+              {...evidence, fund: fund.construction}));
+            return runtimeUnboxedReferenceOption(value) as object | undefined;
+          })));
+        if (original === undefined) return;
+        let prepared: object;
+        try {
+          prepared = await prepare();
+          selectModelReplayProgram(prepared);
+        } catch (cause) {
+          if (!isClientSubmitRejection((cause as ModelFault)?.code)) throw cause;
+          rejectModelPlanReplay(ref, 'model_provider_selection_unavailable');
+        }
+        runtime.clientCheckNodeModelReplayProviders(original, modelProviderSelections(prepared),
+          () => rejectModelPlanReplay(ref, 'model_provider_selection'),
+          () => rejectModelPlanReplay(ref, 'model_provider_selection_unavailable'));
+      }}),
       finishNamedPreparation: request => workspace.metadataFinish(requireSubmissionWork(request).request),
       submittedIntentOriginal: request => preparation.submittedIntentOriginal(request),
       async submit(request, original) {
@@ -5939,7 +5981,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           clientDescribeNodeApprovedModelPreparation(approved: Approved): ModelResumePreparation &
             Readonly<{checkpoint_wire: string; review_wire: string; inventory_wire: string}>;
           clientClaimNodeModelResume(journal: typeof local.journal.scopedFacts, target: ModelResumeTarget,
-            approved: Approved, binding: object, claimant: string, leaseMs: bigint, at: string, access: object): unknown;
+            approved: Approved, binding: object, claimant: string, leaseMs: bigint, at: string,
+            providers: readonly ModelProviderSelectionRow[], providerInvalidated: () => void, access: object): unknown;
           clientNodeModelResumeLease(claimed: unknown): ResumeLease | undefined;
           clientRenewNodeModelResume(journal: typeof local.journal.scopedFacts, target: ModelResumeTarget,
             lease: ResumeLease, clock: () => bigint, leaseMs: bigint, access: object): unknown;
@@ -5998,7 +6041,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             // Restoring the immutable Program has no send authority and
             // finishes before the original claimant starts its lease.
             const claim = checked(runtime.clientClaimNodeModelResume(local.journal.scopedFacts, target,
-              approved, resumeBinding, effectClaimant, BigInt(leaseMs), now(), access));
+              approved, resumeBinding, effectClaimant, BigInt(leaseMs), now(), modelProviderSelections(prepared),
+              () => diagnostic('model_resume_failed', {ref, code: 'ClientModelProviderSelectionChanged'}), access));
             const heldLease = runtime.clientNodeModelResumeLease(claim);
             if (heldLease === undefined) return;
             lease = heldLease;

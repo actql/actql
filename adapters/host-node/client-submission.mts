@@ -123,6 +123,7 @@ type ValuesInstallation = ValuesLookupInstallation &
   }>;
   submittedIntentOriginal(request: Actor): unknown;
   finishNamedPreparation?(request: NamedRequest): void;
+  verifyRetainedModelReplay?(request: AttemptRequest, ref: WireRunRef, prepare: () => Promise<object>): Promise<void>;
   submit(request: Submission, original: NodeValuesSubmissionOriginal): MaybePromise<WireSubmitReply>;
 }>;
 type ValuesSubmissionService = Pick<SubmissionService, 'lookupSubmission' | 'submitNamedAttempt'> & Readonly<{
@@ -131,6 +132,16 @@ type ValuesSubmissionService = Pick<SubmissionService, 'lookupSubmission' | 'sub
 }>;
 
 const fail: (code: string) => never = code => {throw Object.assign(new Error(code), {code});};
+
+function projectModelReplayRejection(value: AttemptRequest,
+    issue: NonNullable<ReturnType<typeof originalModelPlanReplayRefusal>>): RejectedAttempt {
+  const attemptRef = {operation: 'submit' as const, attemptId: value.attemptRef.attemptId};
+  const input = {attemptRef, submissionRef: value.submissionRef, intentCid: value.intentCid};
+  return issue === 'model_provider_selection'
+    ? {...input, kind: 'conflict', reason: issue}
+    : {...input, kind: 'refused', reason: issue, guarantee: 'attempt_uncommitted_unconsumed'};
+}
+
 const classification = (code?: string): ProblemOutcome['problem']['classification'] => ({
   ClientProgramInvalidInput: 'invalid_input', ClientParametersInvalid: 'invalid_input',
   ClientProgramNeedsInputs: 'requirements', ClientProgramUnsupported: 'implementation_limit',
@@ -314,7 +325,7 @@ type ValuesSubmitObservationPort = Readonly<{
 
 function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, submit, authorizeRetainedRun,
   bindOwnedRequest, admitPreparedSubmission, preparationCustody, submittedIntentOriginal,
-  finishNamedPreparation}: ValuesInstallation): ValuesSubmissionService {
+  finishNamedPreparation, verifyRetainedModelReplay}: ValuesInstallation): ValuesSubmissionService {
   if (typeof prepareSubmit.checkSubmissionJournalCapacity !== 'function') {
     fail('ClientSubmissionJournalCapacityUnavailable');
   }
@@ -351,6 +362,27 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
     if (fresh && !prepareSubmit.checkSubmissionJournalCapacity(original, JSON.stringify(value.submissionRef), intent)) return undefined;
     return {kind: 'prepared', value: prepared};
   };
+  const projectRetained = async (value: AttemptRequest, scope: Scope, requestId: string, intent: unknown,
+      kind: 'recorded' | 'already_satisfied', outcome: WireSubmissionLookup) => {
+    if (outcome.kind === 'ready' && verifyRetainedModelReplay !== undefined) {
+      const {ref} = outcome.admission;
+      try {
+        await verifyRetainedModelReplay(value, ref, async () => {
+          const prepared = await prepareOriginal(value, scope, requestId, intent, false);
+          if (prepared === undefined) fail('ClientPreparedSubmissionUnavailable');
+          if (prepared.kind === 'failed') throw prepared.error;
+          return preparedValue(prepared.value) as object;
+        });
+        await assertScope(value, scope);
+      } catch (error) {
+        const issue = originalModelPlanReplayRefusal(error, ref);
+        if (issue === undefined) throw error;
+        await assertScope(value, scope);
+        return immutable(projectModelReplayRejection(value, issue));
+      }
+    }
+    return projectAttempt(value, kind, outcome);
+  };
   const runAttempt = async (value: AttemptRequest, originalNameReturned?: true,
     selectedPreparation?: Prepared): Promise<WireSubmissionAttempt> => {
     if (!validSubmissionRef(value.submissionRef) || !validOperationAttemptRef(value.attemptRef) ||
@@ -378,7 +410,8 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
       if (current.kind !== 'checked') return current;
       if (current.retained !== undefined) {
         const original = await observeOutcome(value, scope, current.retained);
-        return projectAttempt(value, decisions.clientValuesSubmitObserved('joined', original.kind), original);
+        return projectRetained(value, scope, requestId, originalIntent,
+          decisions.clientValuesSubmitObserved('joined', original.kind), original);
       }
       if (decisions.clientValuesSubmitAfterUnusedFlight(retained !== undefined, outcome, value.intentCid)) return capacityRefusal(value);
       // The preceding flight left the reference unused. This caller can enter
@@ -390,7 +423,7 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
         if (retained.problem !== undefined) await assertScope(value, scope);
         const observed = await observeOutcome(value, scope, retained);
         const kind = decisions.clientValuesSubmitObserved('retained', observed.kind);
-        if (kind !== undefined) return projectAttempt(value, kind, observed);
+        if (kind !== undefined) return projectRetained(value, scope, requestId, originalIntent, kind, observed);
       }
       const preparation = preparationProblem === undefined ? selectedPreparation ??
         await prepareOriginal(value, scope, requestId, originalIntent, retained === undefined) : undefined;
@@ -1025,12 +1058,8 @@ function installJournalSubmission({journal, moon, authorizedScope,
           attemptKind = decisions.clientSubmitRetainedAttemptKind(retained?.observation, attemptKind, false);
         },
         rejectModelReplay(issue) {
-          const attemptRef = {operation: 'submit' as const, attemptId: value.attemptRef.attemptId};
-          const input = {attemptRef, submissionRef: value.submissionRef, intentCid: value.intentCid};
           const interruption = new Error('SubmissionAttemptRejected');
-          rejections.set(interruption, issue === 'model_provider_selection'
-            ? {...input, kind: 'conflict', reason: issue}
-            : {...input, kind: 'refused', reason: issue, guarantee: 'attempt_uncommitted_unconsumed'});
+          rejections.set(interruption, projectModelReplayRejection(value, issue));
           throw interruption;
         },
         check(ref, input, options) {

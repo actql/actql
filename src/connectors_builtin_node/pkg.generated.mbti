@@ -162,13 +162,15 @@ pub fn client_captured_content_generation_storage(@run_publication.PublicationCo
 
 pub fn client_check_node_effect_submission_journal_capacity(@run_publication_host.PreparedClientEffectComputation, String, @run_publication_host.ClientSubmittedIntent) -> String?
 
+pub fn client_check_node_model_replay_providers(ClientNodeModelReplayOriginal, FixedArray[@run_publication_host.ClientModelProviderSelection], () -> Unit, () -> Unit) -> Unit
+
 pub fn client_check_node_submission_journal_capacity(@run_publication_host.PreparedClientProgram, String, @run_publication_host.ClientSubmittedIntent) -> String?
 
 pub fn client_check_node_values_publication(@run_publication.PublicationPublisherPort, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, @run_publication.PublicationContract?) -> Result[Unit, @run_publication.PublicationPublisherIssue]
 
 pub fn client_claim_node_effect_resume(@journal.Journal, ClientNodeEffectResumeInput, ClientNodeEffectJournalAccess, () -> Int64) -> @run_publication_host.ClientConfiguredEffectResumeStep
 
-pub fn client_claim_node_model_resume(@journal.Journal, ClientNodeCheckpointResumeTarget, ClientNodeApprovedModelInput, @checkpoint_runtime.ResumeBinding, String, Int64, String, ClientNodeEffectJournalAccess) -> Result[@run_publication_host.ClientModelResumeClaim, ClientNodeEffectResolutionIssue]
+pub fn client_claim_node_model_resume(@journal.Journal, ClientNodeCheckpointResumeTarget, ClientNodeApprovedModelInput, @checkpoint_runtime.ResumeBinding, String, Int64, String, FixedArray[@run_publication_host.ClientModelProviderSelection], () -> Unit, ClientNodeEffectJournalAccess) -> Result[@run_publication_host.ClientModelResumeClaim, ClientNodeEffectResolutionIssue]
 
 pub fn client_close_node_effect_unpublished_resume(@journal.Journal, ClientNodeEffectResumeAdmissionInput, @run_publication_host.ClientEffectDispatchReceiptSet, ClientNodeEffectJournalAccess, () -> Int64) -> Result[String?, ClientNodeEffectResolutionIssue]
 
@@ -6188,6 +6190,8 @@ pub fn client_read_node_model_call_slot(@journal.Journal, ClientNodeModelJournal
 
 pub fn client_read_node_model_captured_input(@journal.Journal, @run_publication_host.ClientModelCapturedInputReceipt, ClientNodeModelEvidenceStorage) -> Result[Bytes, @journal.HostError]
 
+pub fn client_read_node_model_replay_original(@journal.ReadRows, @run_publication_host.ClientLocalSavedRunOriginal, ClientNodeModelEvidenceStorage) -> Result[ClientNodeModelReplayOriginal?, ClientNodeEffectResolutionIssue]
+
 pub fn client_read_node_model_resume_authorization(@journal.Journal, ClientNodeCheckpointResumeTarget, @run_publication_host.ClientModelResumeLease, String, Int64, ClientNodeEffectJournalAccess) -> Result[ClientNodeModelResumeAuthorization?, ClientNodeEffectResolutionIssue]
 
 pub fn client_read_node_model_resume_inputs(@journal.Journal, ClientNodeApprovedModelInput, ClientNodeEffectJournalAccess, ClientNodeModelEvidenceStorage) -> Result[ClientNodeModelResumeInputs, ClientNodeEffectResolutionIssue]
@@ -8704,6 +8708,10 @@ pub(all) struct ClientNodeModelJournalRun {
   fund_run : (String, Int32, Double, Double, Int32, Int32) -> Bool
   max_scope_bytes : Int64
   max_reservations : Int64
+}
+
+pub struct ClientNodeModelReplayOriginal {
+  providers : FixedArray[@run_publication_host.ClientModelProviderSelection]
 }
 
 pub struct ClientNodeModelResumeAuthorization {

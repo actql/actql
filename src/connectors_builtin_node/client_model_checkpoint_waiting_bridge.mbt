@@ -584,6 +584,8 @@ pub fn client_claim_node_model_resume(
   claimant : String,
   lease_ms : Int64,
   at : String,
+  providers : FixedArray[@publication_host.ClientModelProviderSelection],
+  provider_invalidated : () -> Unit,
   access : ClientNodeEffectJournalAccess,
 ) -> Result[
   @publication_host.ClientModelResumeClaim,
@@ -638,6 +640,7 @@ pub fn client_claim_node_model_resume(
             at,
             existing,
             unresolved,
+            providers,
             (bytes, nodes, depth) => access.fund_output(bytes, nodes, depth),
           )
           is Ok(transition) else {
@@ -665,6 +668,10 @@ pub fn client_claim_node_model_resume(
           access,
           RecoveryUnknown,
         ).map(_ => @publication_host.ModelClaimCompleted)
+      @publication_host.ModelClaimProviderInvalidated => {
+        provider_invalidated()
+        Ok(claim)
+      }
       _ => Ok(claim)
     }
   })
@@ -843,20 +850,8 @@ pub fn client_read_node_model_resume_inputs(
         is Some(body) else {
         return Err(Changed)
       }
-      let scope = try {
-        let text = @utf8.decode(body)
-        @checkpoint.read_captured_model_scope(
-          @json.parse(text, reject_duplicate_keys=true),
-          item.scope_cid,
-        )
-      } catch {
-        _ => return Err(Changed)
-      }
-      let (run_id, definition_cid, _) = @publication.model_invocation_scope_run(
-        scope,
-      )
-      guard run_id == receipt.run_id &&
-        definition_cid == receipt.run_definition_cid else {
+      guard node_admit_captured_resume_scope(body, item.scope_cid, receipt)
+        is Some(scope) else {
         return Err(Changed)
       }
       let send_mask = match node_model_resume_send_mask(reader, scope, access) {
@@ -877,6 +872,109 @@ pub fn client_read_node_model_resume_inputs(
   })
   .map_err(cause => Loan(cause))
   .bind(result => result)
+}
+
+///|
+fn node_admit_captured_resume_scope(
+  body : Bytes,
+  scope_cid : String,
+  receipt : @publication_host.ClientModelCapturedInputReceipt,
+) -> @publication.BoundModelInvocationScope? {
+  let scope = @checkpoint.read_captured_model_scope(
+    @json.parse(@utf8.decode(body), reject_duplicate_keys=true),
+    scope_cid,
+  ) catch {
+    _ => return None
+  }
+  let (run_id, definition_cid, _) = @publication.model_invocation_scope_run(
+    scope,
+  )
+  if run_id == receipt.run_id && definition_cid == receipt.run_definition_cid {
+    Some(scope)
+  } else {
+    None
+  }
+}
+
+///|
+pub struct ClientNodeModelReplayOriginal {
+  providers : FixedArray[@publication_host.ClientModelProviderSelection]
+}
+
+///|
+/// Reopen just the Model scopes retained by this same accepted Run. Keep the
+/// existing encrypted originals and their identity checks on this side.
+#export_name("clientReadNodeModelReplayOriginal")
+pub fn client_read_node_model_replay_original(
+  rows : @node_journal.ReadRows,
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+  storage : ClientNodeModelEvidenceStorage,
+) -> Result[ClientNodeModelReplayOriginal?, ClientNodeEffectResolutionIssue] {
+  let (_, run) = saved.run()
+  let definition_cid = @publication.publication_contract_identity(
+    run.definition,
+  )
+  guard @publication.run_definition_run_id(run.definition) is Ok(run_id) else {
+    return Err(Changed)
+  }
+  let reader = rows.record_reader()
+  match node_model_scope_index_point(reader, definition_cid, storage.fund) {
+    Ok(None) => Ok(None)
+    Err(_) => Err(Changed)
+    Ok(Some(index)) => {
+      guard @model.read_model_scope_index(index.revision, index.body)
+        is Some(entries) else {
+        return Err(Changed)
+      }
+      let providers = []
+      for entry in entries {
+        let receipt : @publication_host.ClientModelCapturedInputReceipt = {
+          owner_id: "model-" + run_id,
+          cid: entry.input_cid,
+          run_id,
+          run_definition_cid: definition_cid,
+        }
+        guard receipt.aad() is Some(aad) &&
+          read_node_model_captured_input_original(
+            rows,
+            receipt,
+            aad,
+            storage,
+            storage.fund,
+          )
+          is Some(body) &&
+          node_admit_captured_resume_scope(body, entry.scope_cid, receipt)
+          is Some(scope) else {
+          return Err(Changed)
+        }
+        providers.push(@publication_host.client_model_provider_selection(scope))
+      }
+      Ok(Some({ providers: FixedArray::from_array(providers), }))
+    }
+  }
+}
+
+///|
+#export_name("clientCheckNodeModelReplayProviders")
+pub fn client_check_node_model_replay_providers(
+  original : ClientNodeModelReplayOriginal,
+  selected : FixedArray[@publication_host.ClientModelProviderSelection],
+  changed : () -> Unit,
+  unavailable : () -> Unit,
+) -> Unit {
+  for provider in original.providers {
+    match @publication_host.client_model_provider_replay(provider, selected) {
+      @publication_host.ProviderUnchanged => ()
+      @publication_host.ProviderChanged => {
+        changed()
+        return
+      }
+      @publication_host.ProviderUnavailable => {
+        unavailable()
+        return
+      }
+    }
+  }
 }
 
 ///|

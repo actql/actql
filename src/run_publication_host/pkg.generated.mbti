@@ -1690,6 +1690,10 @@ pub fn client_model_provider_defaults_retained_extent(ClientModelProviderDefault
 
 pub fn client_model_provider_defaults_usage(ClientModelProviderDefaults) -> (Int32, Int32, Int32)
 
+pub fn client_model_provider_replay(ClientModelProviderSelection, FixedArray[ClientModelProviderSelection]) -> ClientModelProviderReplay
+
+pub fn client_model_provider_selection(@run_publication.BoundModelInvocationScope) -> ClientModelProviderSelection
+
 pub fn client_model_raw_capture_matches(ClientModelRawCaptureRegistration, ClientInferDispatchAdmission, @run_publication.BoundModelInvocationScope) -> Bool
 
 pub fn client_model_raw_capture_policy(ClientModelRawCaptureRegistration) -> @run_publication.BoundModelRawCapturePolicy
@@ -4482,7 +4486,7 @@ pub struct ClientClosedModelCheckpointOriginal {
 }
 pub fn ClientClosedModelCheckpointOriginal::observe_resume_authorization(Self, ClientModelResumeLease, String, Int64) -> (ClientEffectCheckpointAuthorization, @checkpoint_runtime.ResumedApproval)?
 pub fn ClientClosedModelCheckpointOriginal::prepare_published_run(Self, ClientModelResumeLease, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, Int64, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue]
-pub fn ClientClosedModelCheckpointOriginal::prepare_resume(Self, @checkpoint_runtime.ModelInvocationGrant, @checkpoint_runtime.ResumeBinding, String, Int64, String, () -> Bool, () -> Bool, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientModelResumeTransition, ClientEffectResolutionOriginalIssue]
+pub fn ClientClosedModelCheckpointOriginal::prepare_resume(Self, @checkpoint_runtime.ModelInvocationGrant, @checkpoint_runtime.ResumeBinding, String, Int64, String, () -> Bool, () -> Bool, FixedArray[ClientModelProviderSelection], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientModelResumeTransition, ClientEffectResolutionOriginalIssue]
 pub fn[E] ClientClosedModelCheckpointOriginal::prepare_resume_stop(Self, ClientModelResumeLease, String, Bool, (String, String) -> Result[ClientJournalPhysicalRow?, E], E, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientJournalPhysicalWritePlan?, ClientEffectResolutionOriginalIssue]
 pub fn ClientClosedModelCheckpointOriginal::publication_original(Self, ClientModelResumeLease, ClientLocalNodeValuesInstalledPolicy, ClientCompiledRun, @run_publication.PublicationContract, Int64, (Int32, Int32, Int32) -> Bool) -> (ClientLocalNodeValuesPublicationOriginal, @run_publication.PublicationContract, String)?
 pub fn[E] ClientClosedModelCheckpointOriginal::read_preparation(Self, String, String, (String, String) -> Result[ClientJournalPhysicalRow?, E], E, (Int64) -> Result[Unit, E]) -> Result[ClientModelResumePreparationOriginal, E]
@@ -7145,6 +7149,17 @@ pub(all) enum ClientModelProviderDefaultsIssue {
   InvalidDefaults(@check_environment.ModelTaskIssueKind)
 }
 
+pub(all) enum ClientModelProviderReplay {
+  ProviderUnchanged
+  ProviderChanged
+  ProviderUnavailable
+}
+
+pub(all) struct ClientModelProviderSelection {
+  task_index : Int64
+  provider_cid : String
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum ClientModelRawCaptureIssue {
   ForeignRun
@@ -7186,6 +7201,7 @@ pub(all) enum ClientModelResumeClaim {
   ModelClaimBusy
   ModelClaimCompleted
   ModelClaimInvalidated
+  ModelClaimProviderInvalidated
   ModelClaimNeedsObservation
 }
 
