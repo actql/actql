@@ -64,7 +64,6 @@ fn model_call_start_current(
     return Err(Cancelled)
   }
   guard model_call_entry_current(entry, entry.prepared) &&
-    !entry.send_started &&
     model_slot_send_eligible(state, entry.slot) &&
     state.requests.get(entry.slot) is Some(prepared) &&
     prepared.call is Some(call) &&
@@ -148,6 +147,26 @@ fn consume_model_call_send_gate(
   prepared.send_admission = InvocationAdmitted(entry.admission)
   entry.send_started = true
   Ok(())
+}
+
+///|
+// The original Mock reads its response clock before selecting an answer.
+// Recheck the consumed Entry and its resources after that callback.
+fn check_consumed_model_call_start_current(
+  gate : ModelCallSendGate,
+  reader : @bounded.Reader,
+) -> Result[Unit, ModelExecutionIssue] {
+  let entry = gate.entry
+  guard entry.send_started &&
+    entry.prepared.send_admission is InvocationAdmitted(admitted) &&
+    physical_equal(admitted, entry.admission) else {
+    return Err(CallEntryRefused)
+  }
+  if @publication_host.observe_client_infer_dispatch_time(admitted)
+    is Err(issue) {
+    return Err(Authorization(issue))
+  }
+  model_call_start_current(entry, reader)
 }
 
 ///|

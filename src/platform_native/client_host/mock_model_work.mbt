@@ -280,7 +280,10 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
     if self.closing || self.closed || self.advancing != under_advance {
       return Err(ForeignOriginal)
     }
+    // Portable HTTP steps also borrow the Account for Raw and dependent
+    // evidence. Those checks are separate from prepared send authorization.
     let observe_account = physical ||
+      self.provider_role is PortableHttp(_) ||
       !(self.prepared is Some(prepared) &&
       @model.prepared_model_send_authorized(prepared))
     let account = mock_model_require(
