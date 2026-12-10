@@ -2,7 +2,7 @@ import test from 'node:test';
 import './workspace-binding.test.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {snapshotClientRequest, snapshotCheckRequest, prepareClientHostRequest,
+import {admitAttachedRun, snapshotClientRequest, snapshotCheckRequest, prepareClientHostRequest,
   checkpointLimits, clientHostOperations, clientSourceFormats, isClientSubmitRejection,
   validCheckpointPage, validCheckOutcome,
   validCheckpointReview, validClientAdmission, validClientBody,
@@ -38,6 +38,19 @@ test('wait wire ingress preserves the shared condition and revision bounds', () 
     for (const since of [undefined, '1', -1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
       assert.equal(prepareClientHostRequest('wait', {...request, since}), undefined);
     }
+  }
+});
+
+test('attach wire admission distinguishes malformed and foreign replies', () => {
+  const admission = {ref, revision: 1, durability: 'volatile'};
+  assert.deepEqual(admitAttachedRun(admission, connection as WireConnection, ref),
+    {kind: 'admitted', admission});
+  assert.deepEqual(admitAttachedRun({...admission, revision: -1}, connection as WireConnection, ref),
+    {kind: 'invalid'});
+  for (const field of ['namespaceId', 'authorityScopeCid', 'runDefinitionCid'] as const) {
+    const replacement = field === 'namespaceId' ? 'foreign' : `sha256:${'f'.repeat(64)}`;
+    assert.deepEqual(admitAttachedRun({...admission, ref: {...ref, [field]: replacement}},
+      connection as WireConnection, ref), {kind: 'foreign'});
   }
 });
 

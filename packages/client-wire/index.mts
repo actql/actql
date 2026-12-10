@@ -2,6 +2,8 @@ import {validWireSampleSelectorShape, validWireControlCommandShape, validWireCon
   validWireControlOperationLookupShape} from './interactive-control.generated.js';
 import type {WireControlCommand, WireControlOperationLookup, WireControlOperationRef} from './interactive-control.generated.js';
 import type * as Public from './index.js';
+import {admitAttachReference as admitWireAttachReference, admitAttachedRun as admitWireAttachedRun,
+  validWaitWireFields} from './client-host.generated.js';
 
 // Unchecked private field views derive from the existing public DTO union.
 // The original runtime validators below remain the sole structural admission.
@@ -18,7 +20,7 @@ export * from './interactive-control.generated.js';
 // identities, authorization, state transitions, publication and retry.
 import {validDeliveryAttempt, validDeliveryRecord,
   validHostReleaseReceipt} from './publication.generated.js';
-import {clientHostOperations, clientHostRequestKeys, validClientRequestOptionalFields, validWaitWireFields,
+import {clientHostOperations, clientHostRequestKeys, validClientRequestOptionalFields,
   validProfileContract, validAdmissionContract, validCancellationShape,
   validCancellationRefShape, validCancellationLookupShape, validCheckpointReviewShape,
   validCheckpointSummaryShape, validConnectionShape, validHeldContract,
@@ -628,6 +630,10 @@ export function validStaticExplanationBinding(view: Public.WireStaticExplanation
 export const validClientProfile: typeof Public.validClientProfile = (value: unknown, selected: Public.WireConnection): value is Public.WireClientProfile => validProfileContract(value, selected) &&
   (value.submissionEpoch === undefined || validSubmissionEpoch(value.submissionEpoch));
 export const validClientAdmission: typeof Public.validClientAdmission = validAdmissionContract;
+export const admitAttachReference: typeof Public.admitAttachReference =
+  value => admitWireAttachReference(value, validRunRefShape);
+export const admitAttachedRun: typeof Public.admitAttachedRun =
+  (value, selected, requested) => admitWireAttachedRun(value, selected, requested, validAdmissionContract);
 
 // A request the Host holds before any Run exists: waiting on a
 // `prepare_attempt` Checkpoint, resuming after an approval, or ended without
