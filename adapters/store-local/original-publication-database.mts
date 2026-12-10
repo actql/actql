@@ -4,25 +4,44 @@ import {originalPreparedStoreOwnership} from './prepared-publication-store-owner
 type Owner = ReturnType<typeof originalPreparedStoreOwnership>;
 type Identity = Readonly<{device: bigint; inode: bigint}>;
 type PublicationDatabase = Identity & Readonly<{authorityCid: string}>;
-const originals = new WeakMap<object, (owner?: unknown) => PublicationDatabase>();
+type OriginalPublication = Readonly<{
+  observe(owner?: unknown): PublicationDatabase;
+  directory(): string;
+}>;
+const originals = new WeakMap<object, OriginalPublication>();
 
 export function observeOriginalLocalPublisherDatabase(store: object, owner?: unknown): PublicationDatabase {
-  const observe = originals.get(store);
-  if (observe === undefined) fail('PublicationStoreOwnershipLost');
-  return observe(owner);
+  const original = originals.get(store);
+  if (original === undefined) fail('PublicationStoreOwnershipLost');
+  return original.observe(owner);
+}
+
+export function requireOriginalLocalPublisherDirectory(store: object): string {
+  const original = originals.get(store);
+  if (original === undefined) fail('PublicationStoreOwnershipLost');
+  return original.directory();
 }
 
 export function retainOriginalLocalPublisherDatabase(
   view: object, prepared: Owner, authorityCid: string, assertCurrent: () => unknown, observeFile: () => Identity,
 ) {
   if (originals.has(view)) fail('PublicationStoreOwnershipLost');
-  originals.set(view, owner => {
+  function assertOwned(owner?: unknown) {
     assertCurrent();
     if (owner !== undefined && originalPreparedStoreOwnership(owner) !== prepared) {
       fail('PublicationStoreOwnershipLost');
     }
     if (prepared.phase !== 'adopted' || prepared.closing ||
         prepared.ownership?.executionReceipt() === undefined) fail('PublicationStoreOwnershipLost');
-    return {...observeFile(), authorityCid};
+  }
+  originals.set(view, {
+    observe(owner) {
+      assertOwned(owner);
+      return {...observeFile(), authorityCid};
+    },
+    directory() {
+      assertOwned();
+      return prepared.root;
+    },
   });
 }

@@ -35,6 +35,19 @@ function holdingCid(runDefinitionCid: string, storeAuthorityCid: string, scope: 
     scope_cid: scope, slot_cid: slot, attempt_cid: attempt, attempt: 1, phase: 'settled', role});
 }
 
+export function readCombinedModelEvidenceFile(root: string, holding: string, reference: Uint8Array): Buffer {
+  const encoded = Buffer.from(reference);
+  assert.equal(encoded.length, 68, 'only the file extent and digest are recorded in SQLite');
+  const input = /^captured-input:sha256:([0-9a-f]{64}):sha256:([0-9a-f]{64})$/u.exec(holding);
+  const leaf = /^sha256:([0-9a-f]{64})$/u.exec(holding);
+  assert.ok(input ?? leaf);
+  const name = input === null ? `leaf-${leaf![1]}` : `input-${input[1]}-${input[2]}`;
+  const envelope = readFileSync(join(root, 'results', '.model-evidence', name));
+  assert.equal(envelope.length, encoded.readUInt32LE(0));
+  assert.equal(createHash('sha256').update(envelope).digest('hex'), encoded.toString('ascii', 4));
+  return envelope;
+}
+
 export function readCombinedModelEvidence(root: string, run: string, store: string, roles: readonly string[]) {
   for (const path of ['requests/client-requests.sqlite3', 'checkpoints/journal/checkpoint-journal.sqlite3',
     'state/effects/ledger/effect-ledger.sqlite3', 'publication/delivery-attempts.sqlite3']) {
@@ -61,7 +74,13 @@ export function readCombinedModelEvidence(root: string, run: string, store: stri
     assert.equal(entry.slot, 0);
     assert.equal(attempt.attempt, 1);
     assert.equal(attempt.self_cid, settlement.attempt_cid);
-    const capacity = db.prepare("SELECT reserved_bytes, reserved_objects FROM actql_capacity WHERE namespace = 'publication_payload' AND reservation_key = ?");
+    const reservation = db.prepare(`SELECT reserved_bytes, reserved_objects FROM actql_capacity
+      WHERE namespace = 'model_evidence_custody' AND reservation_key = 'store'`).get();
+    const references = db.prepare(`SELECT body FROM actql_records WHERE namespace = 'model_evidence_custody'
+      AND record_key NOT LIKE '%/continuation'`).all();
+    assert.equal(reservation?.reserved_objects, references.length);
+    assert.equal(reservation?.reserved_bytes,
+      references.reduce((bytes, cell) => bytes + Buffer.from(cell.body as Uint8Array).readUInt32LE(0), 0));
     const key = readFileSync(join(root, 'checkpoints', 'private-evidence.key'));
     try {
       return new Map(roles.map(role => {
@@ -72,10 +91,7 @@ export function readCombinedModelEvidence(root: string, run: string, store: stri
         assert.equal(reference.holding_cid, holding);
         const stored = point.get('model_evidence_custody', holding)!;
         assert.equal(stored.revision, 0);
-        const reservation = capacity.get(`model-evidence:${holding}`)!;
-        assert.equal(reservation.reserved_objects, 1);
-        assert.equal(reservation.reserved_bytes, (stored.body as Uint8Array).byteLength);
-        const envelope = parse(stored.body);
+        const envelope = parse(readCombinedModelEvidenceFile(root, holding, stored.body as Uint8Array));
         assert.equal(envelope.version, 'actql-private-publication-evidence/0.1');
         const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(envelope.nonce, 'base64'));
         decipher.setAAD(Buffer.from(`${envelope.version}\0${role}\0${reference.cid}`));

@@ -26,39 +26,24 @@ pub fn prepare_call_settlement_journal_write(
   ],
   before_index : (Int32) -> Bool,
   absent : (@publication_host.ClientJournalPhysicalKey) -> Bool,
+  settle_clock : () -> Int64?,
 ) -> Result[ModelCallSettlementJournalWrite?, @model.ModelCallEntryJournalIssue] {
-  guard active.run_binding is Some(run) &&
-    run_row.key == @publication_host.client_request_scope_cid(request) &&
-    run_row.revision >= 0L &&
-    run_row.body.length() <= @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES &&
-    @publication_host.client_local_node_values_publication_binding_originals(
+  guard check_model_evidence_write_original(
+      active,
+      entry,
+      request,
       publisher,
-      run.definition,
+      run_row,
+      entry_row,
+      before_run,
+      Settlement,
     )
-    is Some((authority, binding)) else {
+    is Some((definition, authority, binding)) else {
     return Err(@model.ForeignOriginal)
   }
-  let (entry_run, original_entry, ordinal) = @model.model_call_entry_journal_write_rows(
+  let (_, original_entry, ordinal) = @model.model_call_entry_journal_write_rows(
     entry,
   )
-  guard entry_run.row.key == run_row.key &&
-    entry_row.key == original_entry.target.key &&
-    entry_row.revision == 0L &&
-    entry_row.body == original_entry.body &&
-    @publication_host.decode_client_run_journal_row_with_retained_identity(
-      run_row.body,
-      request,
-      run.definition,
-      require_retained_identity=true,
-      before_construction=Some(before_run),
-    )
-    is Ok((record, _, _)) &&
-    record.dispatch_reserved &&
-    record.physical_start_claimed &&
-    !record.cancellation_requested() &&
-    record.publication_binding == Some(binding) else {
-    return Err(@model.ForeignOriginal)
-  }
   guard matches_call_settlement_entry(entry, proof) else {
     return Err(@model.ForeignOriginal)
   }
@@ -73,12 +58,13 @@ pub fn prepare_call_settlement_journal_write(
   if !before_index(index_limit) {
     return Err(@model.Limit)
   }
-  guard matches_call_settlement_entry(entry, proof) else {
+  guard matches_call_settlement_entry(entry, proof) &&
+    settle_clock() is Some(settled_at) else {
     return Err(@model.ForeignOriginal)
   }
   @model.encode_model_call_settlement_journal(
     request,
-    run.definition,
+    definition,
     proof.slot,
     proof.scope_cid,
     proof.slot_cid,
@@ -87,6 +73,7 @@ pub fn prepare_call_settlement_journal_write(
     binding,
     "sha256:" + @sha.hex(entry_row.body),
     proof.leaves,
+    settled_at,
     index_limit,
   ).map(encoded => {
     Some({
@@ -198,4 +185,107 @@ fn matches_call_settlement_entry(
         proof.attempt_cid,
       )
   }
+}
+
+///|
+priv enum ModelEvidenceWriteKind {
+  Settlement
+  StoppedEntry
+}
+
+///|
+fn check_model_evidence_write_original(
+  active : Execution,
+  entry : @model.ModelCallEntryJournalWrite,
+  request : @publication_host.ClientRequestIdentity,
+  publisher : @publication_host.ClientLocalNodeValuesPublicationBinding,
+  run_row : @publication_host.ClientJournalPhysicalRow,
+  entry_row : @publication_host.ClientJournalPhysicalRow,
+  before_run : (@publication_host.ClientRunJournalConstruction) -> Result[
+    Unit,
+    @publication_host.ClientJournalDecodingIssue,
+  ],
+  kind : ModelEvidenceWriteKind,
+) -> (@publication.PublicationContract, String, String)? {
+  guard active.run_binding is Some(run) &&
+    run_row.key == @publication_host.client_request_scope_cid(request) &&
+    run_row.revision >= 0L &&
+    run_row.body.length() <= @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES &&
+    @publication_host.client_local_node_values_publication_binding_originals(
+      publisher,
+      run.definition,
+    )
+    is Some((authority, binding)) else {
+    return None
+  }
+  let (entry_run, original_entry, _) = @model.model_call_entry_journal_write_rows(
+    entry,
+  )
+  guard entry_run.row.key == run_row.key &&
+    entry_row.key == original_entry.target.key &&
+    entry_row.revision == 0L &&
+    entry_row.body == original_entry.body &&
+    @publication_host.decode_client_run_journal_row_with_retained_identity(
+      run_row.body,
+      request,
+      run.definition,
+      require_retained_identity=true,
+      before_construction=Some(before_run),
+    )
+    is Ok((record, _, _)) &&
+    record.dispatch_reserved &&
+    record.physical_start_claimed &&
+    (kind is StoppedEntry || !record.cancellation_requested()) &&
+    record.publication_binding == Some(binding) else {
+    return None
+  }
+  Some((run.definition, authority, binding))
+}
+
+///|
+/// Authenticate the same started Run and Entry when retaining stopped evidence.
+/// This evidence can be retained after cancellation and cannot settle the call.
+pub fn prepare_stopped_unknown_model_holdings(
+  active : Execution,
+  original : StoppedUnknownModelOriginal,
+  request : @publication_host.ClientRequestIdentity,
+  publisher : @publication_host.ClientLocalNodeValuesPublicationBinding,
+  run_row : @publication_host.ClientJournalPhysicalRow,
+  entry_row : @publication_host.ClientJournalPhysicalRow,
+  before_run : (@publication_host.ClientRunJournalConstruction) -> Result[
+    Unit,
+    @publication_host.ClientJournalDecodingIssue,
+  ],
+) -> Array[(String, @publication.RunEvidenceValue)]? {
+  guard check_model_evidence_write_original(
+      active,
+      original.entry,
+      request,
+      publisher,
+      run_row,
+      entry_row,
+      before_run,
+      StoppedEntry,
+    )
+    is Some((definition, authority, _)) else {
+    return None
+  }
+  let holdings = Array(capacity=original.leaves.length())
+  for leaf in original.leaves {
+    guard @publication.model_scoped_private_holding_cid(
+        definition,
+        authority,
+        original.scope_cid,
+        original.slot_cid,
+        original.attempt_cid,
+        1,
+        "entered",
+        @publication.run_evidence_value_name(leaf),
+      )
+      is Some(key) else {
+      return None
+    }
+    holdings.push((key, leaf))
+  }
+  Some(holdings)
 }

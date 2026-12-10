@@ -164,6 +164,62 @@ test "native publication payload streams, verifies and reclaims exactly" {
 }
 
 ///|
+extern "C" fn payload_writer_counter(tag : Int32) -> Int64 = "actql_native_timing_counter_value"
+
+///|
+test "native publication writes a fragmented Result with the existing custody checks" {
+  let measured = @env.get_env_var("ACTQL_NATIVE_TIMINGS") == Some("1")
+  guard native_payload_fixture("fragmented-result", 16L)
+    is Some((store, authority, _, _)) else {
+    if measured {
+      fail("Native Store fixture is required for the writer counters")
+    }
+    return
+  }
+  // The same SELECT 19 AS id Result bytes as the configured Node Local case.
+  let bytes = b"[{\"id\":19}]"
+  let request = native_payload_request(
+    authority,
+    "fragmented-result",
+    11L,
+    row_count=1L,
+  )
+  let writer = store.begin_payload(request).unwrap()
+  let counters = [
+    PUBLICATION_STORE_CURRENT_COUNT,
+    PUBLICATION_STORE_SCOPE_COUNT,
+    2,
+    1,
+  ]
+  let before = counters.map(payload_writer_counter)
+  let chunks = [b"[{\"id\":19}"].iter()
+  writer
+  .append_stream(() => Ok(chunks.next()), () => (Ok(b"]") : Result[Bytes, Unit]))
+  .unwrap()
+  .unwrap()
+  if measured {
+    assert_true(before.all(count => count >= 0L))
+    // A query must step even if a previous operation prepared its statement.
+    let after = counters.map(payload_writer_counter)
+    assert_eq(after.mapi((index, count) => count - before[index]), [
+      1L, 0L, 0L, 0L,
+    ])
+  }
+  let selected = writer.seal().unwrap()
+  assert_eq(selected.generation.size, 11L)
+  assert_eq(selected.row_count, 1L)
+  assert_eq(selected.physical_digest, "sha256:" + @sha.hex(bytes))
+  let reader = store
+    .open_payload_reader(selected.material_generation_cid)
+    .unwrap()
+  assert_eq(reader.next(16).unwrap().bytes, bytes)
+  assert_true(reader.next(16).unwrap().eof)
+  reader.finish().unwrap()
+  store.reclaim_payload(selected.material_generation_cid).unwrap()
+  assert_true(store.close().unwrap())
+}
+
+///|
 test "native publication payload survives restart and recovers cancellation" {
   guard native_payload_fixture("restart", 32L)
     is Some((store, authority, library, root)) else {

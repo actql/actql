@@ -999,6 +999,7 @@ test "native Remote Site executes registered Local and DuckDB tasks" {
       output_export: native_publication_export_limits(),
       max_manifest_bytes: 65536,
       max_retained_bytes: 1048576L,
+      transfer_chunk_target: 4,
     },
   ).unwrap()
   let duckdb_run_owner = [Some(duckdb_run)]
@@ -1054,6 +1055,7 @@ test "native Remote Site executes registered Local and DuckDB tasks" {
       output_export: native_publication_export_limits(),
       max_manifest_bytes: 65536,
       max_retained_bytes: 1048576L,
+      transfer_chunk_target: 4,
     },
   ).unwrap()
   // Acquisition is opened by the same exact-binding factory, after the
@@ -1173,6 +1175,7 @@ test "native Remote Site executes registered Local and DuckDB tasks" {
       output_export: native_publication_export_limits(),
       max_manifest_bytes: 65536,
       max_retained_bytes: 1048576L,
+      transfer_chunk_target: 4,
     },
   ).unwrap()
   let foreign_run_opens = [0]
@@ -1199,6 +1202,7 @@ test "native Remote Site executes registered Local and DuckDB tasks" {
       output_export: native_publication_export_limits(),
       max_manifest_bytes: 65536,
       max_retained_bytes: 1048576L,
+      transfer_chunk_target: 4,
     },
   ).unwrap()
   let input_cleanup_attempts = [0]
@@ -1225,6 +1229,7 @@ test "native Remote Site executes registered Local and DuckDB tasks" {
       output_export: native_publication_export_limits(),
       max_manifest_bytes: 65536,
       max_retained_bytes: 1048576L,
+      transfer_chunk_target: 4,
     },
   ).unwrap()
   let operation_capability = native_publication_cid(

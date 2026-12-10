@@ -1,10 +1,27 @@
 ///|
+/// Verified predecessor rows owned by this one recovered invocation.
+struct ModelRestoredEntryPrefix {
+  mut next : Int32
+  mut rows : Int64
+}
+
+///|
 /// Exact capacity successors for the selected Entry. The Host stages these
 /// against its original reservation and totals before inserting the Entry.
 pub struct ModelCallEntryJournalCapacity {
   scope : (Int64, Int64)
   namespace_totals : (Int64, Int64, Int64)
   store_reservations : Int64
+  verified_prefix : (ModelRestoredEntryPrefix, Int32, Int64)?
+}
+
+///|
+/// Advance only after the same Store Write and its capacity have been observed.
+pub fn ModelCallEntryJournalCapacity::acknowledge(self : Self) -> Unit {
+  if self.verified_prefix is Some((prefix, next, rows)) && next > prefix.next {
+    prefix.next = next
+    prefix.rows = rows
+  }
 }
 
 ///|
@@ -86,7 +103,7 @@ fn model_call_journal_capacity_successor(
       plan.slot,
       phase,
       previous,
-      plan.restored_unknown_prefix,
+      plan.restored_prefix,
       preceding_slot,
     ) {
     Ok(value) => value
@@ -118,6 +135,9 @@ fn model_call_journal_capacity_successor(
         scope,
         namespace_totals,
         store_reservations: store_reservations + new_scope,
+        verified_prefix: plan.restored_prefix.map(prefix => {
+          (prefix, plan.slot, before.1 - phase)
+        }),
       })
     Err(_) => Err(ForeignOriginal)
   }
@@ -128,17 +148,20 @@ fn admit_entry_capacity_predecessor(
   slot : Int32,
   phase : Int64,
   previous : (Int64, Int64)?,
-  restored_unknown_prefix : Bool,
+  restored_prefix : ModelRestoredEntryPrefix?,
   preceding_slot : ((Int32) -> Result[Bool, ModelCallEntryJournalIssue])?,
 ) -> Result[(Int64, Int64), ModelCallEntryJournalIssue] {
   let mut expected = slot.to_int64() * 2L + phase
   let before = previous.unwrap_or((0L, 0L))
-  if restored_unknown_prefix {
-    guard preceding_slot is Some(observe) else { return Err(ForeignOriginal) }
-    for prior in 0..<slot {
+  if restored_prefix is Some(prefix) {
+    guard preceding_slot is Some(observe) && prefix.next <= slot else {
+      return Err(ForeignOriginal)
+    }
+    expected = prefix.rows + phase
+    for prior in prefix.next..<slot {
       match observe(prior) {
-        Ok(true) => ()
-        Ok(false) => expected -= 1L
+        Ok(true) => expected += 2L
+        Ok(false) => expected += 1L
         Err(issue) => return Err(issue)
       }
     }

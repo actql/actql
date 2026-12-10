@@ -78,7 +78,7 @@ test "pending Model Entry uses the exact started Run and observes only its own s
       ordinal.expected_revision is None &&
       ordinal.body == @utf8.encode(write.target.key),
     )
-    let (_, _, attempt, _) = @model.model_call_entry_originals(entry).unwrap()
+    let (_, _, attempt, authority) = @model.model_call_entry_originals(entry).unwrap()
     let attempt = @publication.admit_run_evidence_value(
       "model_call_attempt", attempt, 16384, 1024, 20,
     ).unwrap()
@@ -135,11 +135,52 @@ test "pending Model Entry uses the exact started Run and observes only its own s
       @model.model_call_entry_journal_write_matches_saved(plan, prepared, saved),
     )
     let scope = @model.prepared_model_scope(prepared).unwrap()
+    let until = @publication.model_invocation_scope_valid_until(scope)
+    let expected_identity = @publication_host.client_seal_model_journal_entry_identity(
+      scope,
+      {
+        ordinal: 0,
+        attempt_index: 1L,
+        attempt_cid: saved.key,
+        dispatch_authority_cid: @publication.run_evidence_value_identity(
+          @publication.admit_run_evidence_value(
+            "model_dispatch_authority", authority, 16384, 1024, 20,
+          ).unwrap(),
+        ),
+        admitted_at: now.val,
+        model_grant_expires_at: until,
+        admission: @publication.Immediate(
+          Json::object({
+            "run_valid_until": Json::string(until),
+            "dispatch_valid_until": Json::string(until),
+            "parent_resume_fence": Json::null(),
+          }),
+        ),
+      },
+    ).unwrap()
+    let cid = @publication.run_evidence_value_identity(expected_identity)
     checks.push(
       @model.read_saved_model_call_entry(scope, 0, request, saved, _ => true)
       is Ok(restored) &&
       @publication.run_evidence_value_identity(restored.attempt) == saved.key &&
+      restored.identity_cid == cid &&
       @model.read_saved_model_call_entry(scope, 1, request, saved, _ => true)
+      is Err(@model.ForeignOriginal),
+    )
+    let field = "\"entry_identity_cid\":\"" + cid + "\","
+    let saved_wire = @utf8.decode(saved.body) catch {
+      _ => abort("Saved Model Entry must be UTF-8")
+    }
+    let without_identity = @utf8.encode(saved_wire.replace(old=field, new=""))
+    checks.push(
+      saved.body.length() - without_identity.length() == field.length() &&
+      @model.read_saved_model_call_entry(
+        scope,
+        0,
+        request,
+        { ..saved, body: without_identity, },
+        _ => true,
+      )
       is Err(@model.ForeignOriginal),
     )
     checks.push(
@@ -159,7 +200,7 @@ test "pending Model Entry uses the exact started Run and observes only its own s
   }).unwrap()
   assert_true(fixture_finish(active, initial_work=prefix_work) is Stopped(_))
   assert_eq(sends.val, 0)
-  assert_eq(checks.length(), 14)
+  assert_eq(checks.length(), 15)
   for check in checks {
     assert_true(check)
   }
@@ -259,7 +300,10 @@ test "settled original Model grows the same reserved scope and guards its Entry 
   }
   let scope = @model.prepared_model_scope(prepared).unwrap()
   let proof = prepare_call_settlement_original(active, prepared, scope).unwrap()
+  let settled_at = "2026-10-12T00:00:05.123Z"
+  let at = @admitted.timestamp_epoch_milliseconds(settled_at).unwrap()
   let funds = Ref(0)
+  let clock_reads = Ref(0)
   fn select(run_row, entry_row, selected_publisher, available, permitted) {
     prepare_call_settlement_journal_write(
       active,
@@ -275,6 +319,10 @@ test "settled original Model grows the same reserved scope and guards its Entry 
         size <= 4096 && permitted
       },
       _ => available,
+      () => {
+        clock_reads.val += 1
+        Some(at)
+      },
     )
   }
   assert_true(
@@ -294,7 +342,9 @@ test "settled original Model grows the same reserved scope and guards its Entry 
   assert_true(
     select(run_row, entry_row, publisher, true, false) is Err(@model.Limit),
   )
+  assert_eq(clock_reads.val, 0)
   let plan = select(run_row, entry_row, publisher, true, true).unwrap().unwrap()
+  assert_eq(clock_reads.val, 1)
   let (guards, mutation) = call_settlement_journal_write_rows(plan)
   assert_eq(guards.length(), 3)
   assert_eq(guards[0].namespace_name, "client_runs")
@@ -320,6 +370,7 @@ test "settled original Model grows the same reserved scope and guards its Entry 
       binding,
       "sha256:" + @sha.hex(entry_row.body),
       proof.leaves,
+      at,
       4096,
     ).unwrap().body,
   )
@@ -364,7 +415,7 @@ test "settled original Model grows the same reserved scope and guards its Entry 
     revision: 0L,
     body: mutation.body,
   }
-  let locations = @model.read_model_call_settlement_locations(
+  let original = @model.read_model_call_settlement_original(
     request,
     run.definition,
     publisher,
@@ -374,10 +425,56 @@ test "settled original Model grows the same reserved scope and guards its Entry 
     saved,
     _ => true,
   ).unwrap()
-  assert_eq(locations.length(), proof.leaves.length())
-  assert_eq(locations[0].cid, entry_row.key)
+  assert_eq(original.settled_at, settled_at)
+  assert_eq(original.locations.length(), proof.leaves.length())
+  assert_eq(original.locations[0].cid, entry_row.key)
+  let saved_entry = @model.read_saved_model_call_entry(
+    scope,
+    proof.slot,
+    request,
+    entry_row,
+    _ => true,
+  ).unwrap()
+  let identity_facts = original
+    .identity_facts(saved_entry, Some(proof.outcome))
+    .unwrap()
+  assert_eq(identity_facts.entry_identity_cid, saved_entry.identity_cid)
+  assert_eq(identity_facts.settled_at, settled_at)
+  let seal = @publication_host.client_seal_model_journal_settlement_identity
+  let identity = seal(identity_facts).unwrap()
+  let later_identity = seal({
+    ..identity_facts,
+    settled_at: "2026-10-12T00:00:05.124Z",
+  }).unwrap()
   assert_true(
-    @model.read_model_call_settlement_locations(
+    @publication.run_evidence_value_identity(identity) !=
+    @publication.run_evidence_value_identity(later_identity),
+  )
+  let saved_text = @utf8.decode(saved.body)
+  for replacement in ["", "\"settled_at\":\"2026-02-30T00:00:00.000Z\","] {
+    let body = @utf8.encode(
+      saved_text.replace(
+        old="\"settled_at\":\"" + settled_at + "\",",
+        new=replacement,
+      ),
+    )
+    assert_true(body != saved.body)
+    assert_true(
+      @model.read_model_call_settlement_original(
+        request,
+        run.definition,
+        publisher,
+        scope,
+        proof.slot,
+        entry_row,
+        { ..saved, body, },
+        _ => true,
+      )
+      is Err(@model.ForeignOriginal),
+    )
+  }
+  assert_true(
+    @model.read_model_call_settlement_original(
       request,
       run.definition,
       foreign_publisher,
@@ -390,7 +487,7 @@ test "settled original Model grows the same reserved scope and guards its Entry 
     is Err(@model.ForeignOriginal),
   )
   assert_true(
-    @model.read_model_call_settlement_locations(
+    @model.read_model_call_settlement_original(
       request,
       run.definition,
       publisher,

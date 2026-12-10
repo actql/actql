@@ -56,6 +56,7 @@ fn retained_compute_through_runtime(
   let limits : @output.NativeRemoteStandardTaskLimits = {
     output_export: resident_compute_limits(),
     max_manifest_bytes: 4096,
+    transfer_chunk_target: 1,
     max_retained_bytes: 1048576L,
   }
   let entries = Ref(0)

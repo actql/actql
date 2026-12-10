@@ -6,6 +6,7 @@ pub(all) struct NativeRemoteStandardTaskLimits {
   output_export : @publication_host.PublicationOutputExportLimits
   max_manifest_bytes : Int32
   max_retained_bytes : Int64
+  transfer_chunk_target : Int32
 }
 
 ///|
@@ -432,12 +433,10 @@ priv struct NativeRemoteStandardReaderState {
 }
 
 ///|
-/// Bounded replay preserving the physical manifest chunks established by the
-/// first traversal. One row is held for lookahead so only the final row chunk
-/// receives the canonical array tail.
+/// Bounded replay preserving the exact physical extents from the manifest.
 priv struct NativeRemoteStandardManifestReaderState {
   replay : @publication_host.PublicationOutputReplay
-  mut pending : String?
+  chunk_byte_lengths : Array[Int64]
   mut next_index : Int32
   mut replay_finished : Bool
   mut closed : Bool
@@ -668,45 +667,46 @@ fn native_remote_standard_manifest_reader_next(
   state : NativeRemoteStandardManifestReaderState,
   index : Int32,
 ) -> Result[Bytes, String] {
-  if state.closed || state.replay_finished || index != state.next_index {
+  if state.closed ||
+    state.replay_finished ||
+    index != state.next_index ||
+    index >= state.chunk_byte_lengths.length() {
     return Err("invalid-manifest-reader-state")
   }
-  if state.pending is None {
-    match state.replay.next() {
+  let length = state.chunk_byte_lengths[index]
+  let last = index == state.chunk_byte_lengths.length() - 1
+  let chunk : Array[Byte] = []
+  while last || chunk.length().to_int64() < length {
+    let bytes = match state.replay.next() {
       Err(_) => return Err("output-replay-read")
-      Ok(Some(text)) => state.pending = Some(text)
-      Ok(None) =>
-        match state.replay.finish() {
+      Ok(Some(text)) => @utf8.encode(text)
+      Ok(None) => {
+        if !last {
+          return Err("output-replay-extent")
+        }
+        let tail = match state.replay.finish() {
           Err(_) => return Err("output-replay-finish")
-          Ok(tail) => {
-            state.replay_finished = true
-            state.next_index += 1
-            return Ok(@utf8.encode(tail))
-          }
+          Ok(tail) => @utf8.encode(tail)
         }
-    }
-  }
-  guard state.pending is Some(current) else {
-    return Err("output-replay-state")
-  }
-  match state.replay.next() {
-    Err(_) => Err("output-replay-read")
-    Ok(Some(next)) => {
-      state.pending = Some(next)
-      state.next_index += 1
-      Ok(@utf8.encode(current))
-    }
-    Ok(None) =>
-      match state.replay.finish() {
-        Err(_) => Err("output-replay-finish")
-        Ok(tail) => {
-          state.pending = None
-          state.replay_finished = true
-          state.next_index += 1
-          Ok(@utf8.encode(current + tail))
+        if tail.length().to_int64() != length - chunk.length().to_int64() {
+          return Err("output-replay-extent")
         }
+        for byte in tail {
+          chunk.push(byte)
+        }
+        state.replay_finished = true
+        break
       }
+    }
+    if bytes.length().to_int64() > length - chunk.length().to_int64() {
+      return Err("output-replay-extent")
+    }
+    for byte in bytes {
+      chunk.push(byte)
+    }
   }
+  state.next_index += 1
+  Ok(Bytes::from_array(chunk))
 }
 
 ///|
@@ -736,7 +736,7 @@ fn NativeRemoteStandardOutputOwner::open_manifest_reader(
   }
   let state : NativeRemoteStandardManifestReaderState = {
     replay,
-    pending: None,
+    chunk_byte_lengths: self.chunk_byte_lengths,
     next_index: 0,
     replay_finished: false,
     closed: false,
@@ -747,7 +747,7 @@ fn NativeRemoteStandardOutputOwner::open_manifest_reader(
       () => {
         if state.closed {
           Ok(())
-        } else if !state.replay_finished || state.pending is Some(_) {
+        } else if !state.replay_finished {
           Err("output-manifest-reader-incomplete")
         } else {
           state.closed = true
@@ -926,6 +926,7 @@ pub fn prepare_native_remote_standard_output_from_export(
     (retired_input_cleanup is Some(_) && !retire_run_after_file_handoff) ||
     limits.max_manifest_bytes < 1 ||
     limits.max_retained_bytes < 0L ||
+    limits.transfer_chunk_target < 1 ||
     limits.output_export.max_batch_bytes < 1 ||
     limits.output_export.max_batch_bytes > 1048575 {
     output_export.cancel()
@@ -934,7 +935,17 @@ pub fn prepare_native_remote_standard_output_from_export(
   let chunk_cids : Array[String] = []
   let chunk_byte_lengths : Array[Int64] = []
   let chunk_row_counts : Array[Int32] = []
-  let mut pending_chunk : String? = None
+  let record_chunk = fn(chunk : Array[Byte], rows : Int32) {
+    let bytes = Bytes::from_array(chunk)
+    chunk_cids.push("sha256:" + @sha.hex(bytes))
+    chunk_byte_lengths.push(bytes.length().to_int64())
+    chunk_row_counts.push(rows)
+  }
+  let mut chunk : Array[Byte] = []
+  let mut chunk_rows = 0
+  // Reserve the final array bracket within the existing batch size. A row
+  // larger than the batch stays intact and keeps the existing chunk checks.
+  let batch_bytes = limits.output_export.max_batch_bytes - 1
   while true {
     match output_export.next() {
       Ok(Some(text)) => {
@@ -944,16 +955,22 @@ pub fn prepare_native_remote_standard_output_from_export(
             release_run, "output-retained-append",
           )
         }
-        match pending_chunk {
-          Some(previous) => {
-            let bytes = @utf8.encode(previous)
-            chunk_cids.push("sha256:" + @sha.hex(bytes))
-            chunk_byte_lengths.push(bytes.length().to_int64())
-            chunk_row_counts.push(1)
-          }
-          None => ()
+        let bytes = @utf8.encode(text)
+        // Keep early chunks independently resumable. Once the receiver's
+        // last object slot is reached, group rows within the same frame bound.
+        if chunk_rows > 0 &&
+          (
+            chunk_cids.length() + 1 < limits.transfer_chunk_target ||
+            bytes.length() > batch_bytes - chunk.length()
+          ) {
+          record_chunk(chunk, chunk_rows)
+          chunk = []
+          chunk_rows = 0
         }
-        pending_chunk = Some(text)
+        for byte in bytes {
+          chunk.push(byte)
+        }
+        chunk_rows += 1
         continue
       }
       Ok(None) => break
@@ -978,14 +995,10 @@ pub fn prepare_native_remote_standard_output_from_export(
     output_export.cancel()
     return remote_standard_release_failure(release_run, "output-retained-tail")
   }
-  let final_chunk = match pending_chunk {
-    Some(previous) => (previous + tail, 1)
-    None => (tail, 0)
+  for byte in @utf8.encode(tail) {
+    chunk.push(byte)
   }
-  let final_bytes = @utf8.encode(final_chunk.0)
-  chunk_cids.push("sha256:" + @sha.hex(final_bytes))
-  chunk_byte_lengths.push(final_bytes.length().to_int64())
-  chunk_row_counts.push(final_chunk.1)
+  record_chunk(chunk, chunk_rows)
   let content_cid = match output_export.content_cid() {
     Ok(value) => value
     Err(_) => {
@@ -1227,6 +1240,7 @@ fn install_native_remote_standard_task_executor(
   if expected_task < 0 ||
     limits.max_manifest_bytes < 1 ||
     limits.max_retained_bytes < 0L ||
+    limits.transfer_chunk_target < 1 ||
     limits.output_export.max_batch_bytes < 1 ||
     limits.output_export.max_batch_bytes > 1048575 {
     return Err(InvalidConfiguration)

@@ -14,7 +14,7 @@ struct ClientLocalNodeValuesAdmission {
   definition : @publication.PublicationContract
   intent : ClientSubmittedIntent
   observation : ClientRunObservationOriginals
-  result_policy : @publication.CapturedEffectDependencyBody?
+  compiled : ClientCompiledRun
   infer_materials : ClientCapturedInferRunMaterials?
   captured_task_materials : ClientCapturedTaskRunMaterials?
 }
@@ -183,7 +183,7 @@ pub fn prepare_client_local_node_values_admission(
     definition,
     intent,
     observation,
-    result_policy: compiled.source_free_result_policy,
+    compiled,
     infer_materials,
     captured_task_materials,
   })

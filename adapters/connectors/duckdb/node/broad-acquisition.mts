@@ -1,8 +1,9 @@
 // One broad row receipt; filter/select are the acquisition's Local residual.
 // The trusted MoonBit port owns catalog, value and retention validation.
-import { withSourceAcquisition } from './source-acquisition.mjs';
+import {receiveSourceMetadata, receiveSourceRows, withSourceAcquisition} from './source-acquisition.mjs';
+import {runSettledQuery, type PrepareQuery} from './settled-query.mjs';
 import type {
-  SourceAccounting, SourceChunk, SourceFields, SourceLimits, SourceParameters, SourceReceiptPort,
+  SourceAccounting, SourceChunk, SourceFields, SourceLimits, SourceReceiptPort,
 } from './source-acquisition.mjs';
 
 export type BroadAcquisitionPort = SourceReceiptPort & Readonly<{
@@ -15,22 +16,20 @@ export type BroadAcquisitionPort = SourceReceiptPort & Readonly<{
 export async function runBroadAcquisition(grant: object, port: BroadAcquisitionPort, limits: SourceLimits,
   signal?: AbortSignal, accounting?: SourceAccounting) {
   return await withSourceAcquisition(grant, port, limits, signal, async (session, readView) => {
-    const metadata = await session.command(port.metadataSql(), port.metadataParameters(),
-      chunk => port.acceptMetadata(chunk, readView));
-    await port.finishMetadata(metadata, readView);
-    const before = session.usage();
-    let begun = false;
-    const begin = async (fields: SourceFields) => { await port.beginReceipt(fields, readView); begun = true; };
-    const fields = await session.command(port.scanSql(), [], async chunk => {
-      if (!begun) await begin(chunk.fields);
-      await port.acceptChunk(chunk, readView);
+    await receiveSourceMetadata(session, port, readView);
+    const {accepted, transport} = await receiveSourceRows(session, port.scanSql(), [], {
+      begin: fields => port.beginReceipt(fields, readView),
+      accept: chunk => port.acceptChunk(chunk, readView),
+      finish: () => port.finishReceipt(readView),
     });
-    if (!begun) await begin(fields);
-    const accepted = await port.finishReceipt(readView);
-    const after = session.usage();
-    const transport = Object.freeze(Object.fromEntries(
-      Object.keys(before).map(key => [key, after[key as keyof typeof after] - before[key as keyof typeof before]]),
-    ));
-    return Object.freeze({ readView, accepted, transport });
+    return Object.freeze({readView, accepted, transport});
   }, accounting);
+}
+
+export function runBroadQuery<Attempt, Observation, InputArgs extends unknown[], BoundInput>(
+  grant: object, prepare: PrepareQuery<BroadAcquisitionPort, Attempt, Observation, InputArgs, BoundInput>,
+  limits: SourceLimits, signal?: AbortSignal, accounting?: SourceAccounting,
+) {
+  return runSettledQuery(grant, prepare, limits, signal, runBroadAcquisition,
+    (value, attempt) => value.accepted === attempt, accounting);
 }

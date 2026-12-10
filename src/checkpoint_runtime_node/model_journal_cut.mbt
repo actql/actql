@@ -60,7 +60,7 @@ pub fn model_original_journal_cut_data(facts_wire : String) -> String {
     }
     let all_slots = model_journal_array(facts, "slots")
     let all_attempts = model_journal_array(facts, "attempts")
-    let slots : Array[Json] = []
+    let slots : Array[@publication.ModelJournalCutSlot] = []
     for row in all_slots {
       if @checkpoint.model_original_text(row, "scope_cid") != scope_cid {
         continue
@@ -97,18 +97,11 @@ pub fn model_original_journal_cut_data(facts_wire : String) -> String {
           "InvalidModelJournalAttemptHistory",
         )
       }
-      let output : Map[String, Json] = {
-        "ordinal": Json::number(ordinal.to_double()),
-        "slot_cid": Json::string(slot_cid),
-        "attempt_index": Json::number(index.to_double()),
-        "state": Json::string(state),
-        "entry_identity_cid": Json::null(),
-        "settlement_identity_cid": Json::null(),
-      }
-      if index == 0L {
+      let cut_slot : @publication.ModelJournalCutSlot = if index == 0L {
         if state != "Unsent" || last is Some(_) {
           raise @checkpoint.ModelOriginalFailed("InvalidModelJournalUnsentSlot")
         }
+        CutUnsent
       } else {
         guard last is Some(attempt) else {
           raise @checkpoint.ModelOriginalFailed("MissingModelJournalAttempt")
@@ -131,20 +124,35 @@ pub fn model_original_journal_cut_data(facts_wire : String) -> String {
           model_original_journal_identity(originals, attempt.stringify()),
         )
         model_journal_match(projected, "ok", Json::boolean(true))
-        output["entry_identity_cid"] = @checkpoint.model_original_field(
-          projected, "entryCid",
-        )
-        output["settlement_identity_cid"] = @checkpoint.model_original_field(
-          projected, "settlementCid",
-        )
+        let entry_cid = @checkpoint.model_original_text(projected, "entryCid")
+        if state == "EnteredUnknown" {
+          model_journal_match(projected, "settlementCid", Json::null())
+          CutEntered(index, entry_cid)
+        } else {
+          let settlement_state : @publication.ModelJournalSettlementState = match
+            state {
+            "SavedSuccess" => SavedSuccess
+            "SavedFailure" => SavedFailure
+            _ =>
+              raise @checkpoint.ModelOriginalFailed(
+                "InvalidModelJournalSettlement",
+              )
+          }
+          CutSettled(
+            index,
+            entry_cid,
+            settlement_state,
+            @checkpoint.model_original_text(projected, "settlementCid"),
+          )
+        }
       }
-      slots.push(Json::object(output))
+      slots.push(cut_slot)
     }
     if slots.length() !=
       @publication.model_invocation_scope_slots(scope).length() {
       raise @checkpoint.ModelOriginalFailed("MissingModelJournalSlot")
     }
-    let mut continuation = Json::null()
+    let mut continuation : @publication.ModelJournalCutContinuation? = None
     let intent = @checkpoint.model_original_field(facts, "currentIntent")
     if @checkpoint.model_original_text(run, "status") == "resuming" {
       model_journal_match(
@@ -153,35 +161,34 @@ pub fn model_original_journal_cut_data(facts_wire : String) -> String {
         @checkpoint.model_original_field(identity, "runId"),
       )
       model_journal_match(intent, "state", Json::string("claimed"))
-      if @checkpoint.model_original_integer(intent, "generation") < 1L {
+      let generation = @checkpoint.model_original_integer(intent, "generation")
+      if generation < 1L {
         raise @checkpoint.ModelOriginalFailed("InvalidModelJournalGeneration")
       }
-      continuation = Json::object(
-        model_journal_project(intent, [
-          ("checkpoint_cid", "checkpoint_cid"),
-          ("intent_id", "intent_id"),
-          ("claimant", "claimant"),
-          ("generation", "generation"),
-          ("resolution_cid", "resolution_cid"),
-        ]),
-      )
+      continuation = Some({
+        checkpoint_cid: @checkpoint.model_original_text(
+          intent, "checkpoint_cid",
+        ),
+        intent_id: @checkpoint.model_original_text(intent, "intent_id"),
+        claimant: @checkpoint.model_original_text(intent, "claimant"),
+        generation,
+        resolution_cid: @checkpoint.model_original_text(
+          intent, "resolution_cid",
+        ),
+      })
     }
-    ok({
-      "cut": Json::object({
-        "scope_cid": Json::string(scope_cid),
-        "input_artifact_cid": @checkpoint.model_original_field(
-          identity, "inputArtifactCid",
-        ),
-        // This is the original held fixed-input content identity, borrowed
-        // from its selected receipt. No new generic receipt hash is invented.
-        "fixed_input_receipt_cid": @checkpoint.model_original_field(
-          fixed, "cid",
-        ),
-        "run_version": Json::number(version.to_double()),
-        "continuation": continuation,
-        "slots": Json::array(slots),
-      }),
-    })
+    // Use the original held fixed-input identity from the selected receipt.
+    guard @publication.model_journal_cut_json(
+        scope,
+        @checkpoint.model_original_text(fixed, "cid"),
+        version,
+        continuation,
+        FixedArray::from_array(slots),
+      )
+      is Some(cut) else {
+      raise @checkpoint.ModelOriginalFailed("InvalidModelJournalCutProjection")
+    }
+    ok({ "cut": cut })
   } catch {
     @checkpoint.ModelOriginalFailed(issue) =>
       fail_detail("InvalidModelJournalCut", issue)
