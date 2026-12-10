@@ -15,7 +15,10 @@ export function sourceTransportLimits(limits: LimitInput, maxChunkRows: number, 
   }
   return Object.freeze({...limits,
     maxChunkRows: Math.min(limits.maxChunkRows ?? maxChunkRows, maxChunkRows, limits.maxRows!),
-    maxChunkBytes: Math.min(limits.maxChunkBytes ?? maxChunkBytes, maxChunkBytes, limits.maxTransportBytes!)});
+    maxChunkBytes: Math.min(limits.maxChunkBytes ?? maxChunkBytes, maxChunkBytes, limits.maxTransportBytes!),
+    ...(limits.maxSingleRowBytes === undefined ? {} : {
+      maxSingleRowBytes: Math.min(limits.maxSingleRowBytes, maxChunkBytes),
+    })});
 }
 
 // Count one pinned Neo vector and one delivered frame at the same time.
@@ -52,6 +55,11 @@ export function computePhysicalCapacity(limits: LimitInput) {
     // UTF-8 string lengths are checked before SDK decoding; parameter and
     // metadata frames are bounded before native binding/result consumption.
     framing = BigInt(limits.maxChunkBytes) * 32n;
+    // Only a fresh frame may escape the batch window. A singleton uses the
+    // existing transport-byte representation allowance and never coexists
+    // with a delivered batch or an escaped string created to count bytes.
+    const singleRow = BigInt(limits.maxSingleRowBytes ?? 0) * 8n;
+    if (singleRow > framing) framing = singleRow;
     if (limits.maxContainerBytes === undefined) {
       cells = boundedCells(limits, BigInt(limits.maxColumns!));
     }

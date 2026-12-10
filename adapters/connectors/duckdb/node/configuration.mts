@@ -38,6 +38,13 @@ export function validateLimits(limits: LimitInput) {
         !boundedTransport(limits))) {
     throw new DuckDBTransportError('InvalidLimits');
   }
+  const {maxSingleRowBytes} = limits;
+  if (maxSingleRowBytes !== undefined &&
+      (!Number.isSafeInteger(maxSingleRowBytes) || limits.maxContainerBytes === undefined ||
+        !boundedTransport(limits) || maxSingleRowBytes < limits.maxChunkBytes ||
+        maxSingleRowBytes > limits.maxTransportBytes!)) {
+    throw new DuckDBTransportError('InvalidLimits');
+  }
   if (limits.maxSourceRows !== undefined &&
       (!Number.isSafeInteger(limits.maxSourceRows) || limits.maxSourceRows < 0)) {
     throw new DuckDBTransportError('InvalidLimits');
