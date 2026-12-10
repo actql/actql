@@ -10580,8 +10580,7 @@ export async function publishInstalledEffect({effectProfilePath, directory,
   if (!hasCanonicalHostDatabase(root)) return publish(await preparePublicationRoot(root, principalId));
 
   const host = {};
-  const journal = prepareOrdinaryHostJournal({host, installation: {root}, generation: host,
-    supplier: publishInstalledEffect, moduleLifetime: import.meta});
+  const journal = prepareOrdinaryHostJournal({host, installation: {root}, generation: host});
   const closeJournal = originalInitialControlClose(journal);
   try {
     const moon = await import(runtimeUrl.href);
