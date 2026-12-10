@@ -2737,11 +2737,10 @@ fn identify_installed_captured_source(
   source : @query.CapturedInputSource,
   retain_body_bytes : Int32,
   columns~ : Int32 = 100,
-  max_rows~ : Int32 = 10000,
 ) -> Result[@query.CapturedSourceRelationIdentity, @query.CapturedSourceIssue] {
   @query.identify_captured_source_relation(
     source,
-    max_rows,
+    10000,
     {
       max_nodes: 1000000,
       max_text_bytes: 10000000,

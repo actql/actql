@@ -78,7 +78,7 @@ test "planner fixture requirements retain complete original preimages" {
       assets.values,
       Some(assets.fragment),
       assets.ordered,
-      None,
+      Some("connector://crm/main/r#v"),
     ).unwrap()
     assert_eq(
       @encode.document_text(@planning.query_requirement_document(requirement)),

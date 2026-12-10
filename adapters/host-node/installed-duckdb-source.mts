@@ -57,7 +57,6 @@ type Runtime = CaptureInput['moon'] & Readonly<{
     maxRows: number, maxBytes: number, maxNodes: number, maxDepth: number, maxPageRows: number): unknown;
   clientProgramWholeSourceCapacityAcquisition(capacity: unknown): unknown;
   clientProgramDuckDBWholeSourceConnector(capacity: unknown): string;
-  clientProgramIdentifyWholeCapturedSourceRelation(source: unknown, capacity: unknown): unknown;
   clientProgramQueryRequirementSourceRef(requirement: unknown): string;
   clientProgramPrepareDuckDBCaptureCapacity: NonNullable<CaptureInput['moon']['clientProgramPrepareDuckDBCaptureCapacity']>;
   clientProgramInstalledPendingDuckDBCaptureCapacity(pending: unknown): unknown;
@@ -175,16 +174,18 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
   let wholePhysical: ReturnType<typeof computePhysicalCapacity>, wholeLimits: WholeLimits | undefined;
   const prepareWholeLimits = () => {
     if (wholeLimits !== undefined) return wholeLimits;
-    wholePhysical = computePhysicalCapacity(profile.transportLimits);
+    const bounds = profile.wholeSourceTransportLimits;
+    wholePhysical = computePhysicalCapacity(bounds);
     const maxPageDepth = moon.clientProgramDuckDBWholeSourcePageDepth();
-    // A frame's JSON node count cannot exceed its encoded byte allowance.
-    const maxPageNodes = profile.transportLimits.maxChunkBytes;
+    // Column frames are one array of column arrays with at most one scalar
+    // per row. The field header's five nodes per column also fit this shape.
+    const maxPageNodes = 1 + bounds.maxColumns * (1 + bounds.maxChunkRows);
     if (!Number.isSafeInteger(maxPageNodes) || maxPageNodes > 2147483647 ||
         !Number.isSafeInteger(maxPageDepth) || maxPageDepth < 1) {
       throw new TypeError('InstalledSourceCapacityUnavailable');
     }
-    wholeLimits = Object.freeze({maxRows: profile.transportLimits.maxRows,
-      maxBytes: maxPageNodes, maxPageRows: profile.transportLimits.maxChunkRows,
+    wholeLimits = Object.freeze({maxRows: bounds.maxRows,
+      maxBytes: bounds.maxSingleRowBytes, maxPageRows: bounds.maxChunkRows,
       maxPageNodes, maxPageDepth});
     return wholeLimits;
   };
@@ -299,7 +300,7 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
       current(); options.signal?.throwIfAborted();
       const borrow = checked(moon.clientProgramWholeSourceBorrowResponses(run, original.acquisition));
       checked(moon.clientProgramRowSourceBindResponseCleanup(borrow, () => !nativeStarted || nativeStopped));
-      await native.session.withSourceDatabase(grant, profile.transportLimits, async session => {
+      await native.session.withSourceDatabase(grant, profile.wholeSourceTransportLimits, async session => {
         const acceptFrame: Parameters<typeof session.command>[2] = async frame => {
           await verifyRead();
           if (charge === undefined) throw new TypeError('InstalledSourcePageChargeUnavailable');
@@ -328,7 +329,6 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
         providerCaptureCapacity: original.capacity}, prepared: options.preparedSource!,
       registry: options.registry, values: options.values, fragment: options.fragment, ordered: options.ordered,
       retainedRelationOutput: options.retainedRelationOutput ?? false, signal: options.signal,
-      identifySource: source => moon.clientProgramIdentifyWholeCapturedSourceRelation(source, original.capacity),
       currentRead: verifyRead, captureOnly: options.captureOnly ?? false});
       // The original dispatch caller immediately retains this same capture.
       // Keep only unreturned/pending children in the Source's fallback bag.

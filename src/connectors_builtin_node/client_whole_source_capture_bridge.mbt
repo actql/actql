@@ -1406,16 +1406,10 @@ pub fn client_program_identify_whole_captured_source_relation(
   guard @client_local_host.client_whole_source_capture_schema_columns(
       source, capacity,
     )
-    is Some(columns) &&
-    @query.captured_source_statistics(source) is Some(statistics) else {
+    is Some(columns) else {
     return Err(@query.Unavailable)
   }
-  identify_installed_captured_source(
-    source,
-    0,
-    columns~,
-    max_rows=statistics.rows,
-  )
+  identify_installed_captured_source(source, 0, columns~)
 }
 
 ///|

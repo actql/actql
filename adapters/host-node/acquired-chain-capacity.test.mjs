@@ -80,10 +80,12 @@ async function fixture(t, transport, item, cancel) {
   const instance = await DuckDBInstance.create(database);
   const connection = await instance.connect();
   try {
-    await connection.run('CREATE TABLE records(id DOUBLE, amount DOUBLE)');
+    await connection.run(item.singleColumn ? 'CREATE TABLE records(id DOUBLE)'
+      : 'CREATE TABLE records(id DOUBLE, amount DOUBLE)');
     if (item.tableRowCount !== undefined) {
-      await connection.run('INSERT INTO records SELECT range + 1, 1 FROM range(?)',
-        [item.tableRowCount]);
+      await connection.run(item.singleColumn ? 'INSERT INTO records SELECT range + ? FROM range(?)'
+        : 'INSERT INTO records SELECT range + 1, 1 FROM range(?)',
+        item.singleColumn ? [item.firstId ?? 1, item.tableRowCount] : [item.tableRowCount]);
     } else {
       for (const row of item.rows) await connection.run(
         'INSERT INTO records VALUES (?, ?)', [row.id, row.amount]);
@@ -91,6 +93,30 @@ async function fixture(t, transport, item, cancel) {
   } finally { connection.closeSync(); instance.closeSync(); }
   const environment = JSON.parse(await readFile(new URL(
     './fixtures/query-amount-environment.json', import.meta.url), 'utf8'));
+  if (item.singleColumn) {
+    // Exactly one physical cell per row lets the real receiver reach its
+    // row ceiling without first exhausting the unchanged cell allowance.
+    const catalog = environment.connector_catalogs[0];
+    const view = environment.source_views[0];
+    const schema = catalog.contracts.find(contract => contract.cid === view.output.schema.cid);
+    const registryIndex = environment.contract_registry.findIndex(contract => contract.cid === schema.cid);
+    assert.notEqual(registryIndex, -1);
+    delete schema.body.fields.amount;
+    delete schema.cid;
+    schema.cid = machineCid(schema);
+    environment.contract_registry[registryIndex] = schema;
+    view.output.schema.cid = schema.cid;
+    delete view.contract_cid;
+    view.contract_cid = machineCid(view);
+    catalog.source_views = [view];
+    delete catalog.catalog_cid;
+    catalog.catalog_cid = machineCid(catalog);
+    for (const member of [...environment.connector_capabilities, ...environment.schema_snapshots]) {
+      member.source_contract_cid = view.contract_cid;
+      member.source_view_contract_cid = view.contract_cid;
+    }
+    environment.schema_snapshots[0].carrier_schema_contract_cid = schema.cid;
+  }
   const base = JSON.parse(await readFile(join(root, 'spec/local-check-environment.json'), 'utf8'));
   const hostCapacityPolicy = base.host_policy_profile.capacity;
   environment.host_policy_profile = base.host_policy_profile;
@@ -111,7 +137,7 @@ async function fixture(t, transport, item, cancel) {
   await writeFile(sourceProfilePath, canonical({
     version: 'actql-installed-duckdb-source/0.1', database,
     schema: 'main', table: 'records', sourceRef: 'connector://crm/main/r#v',
-    acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']},
+    acquisitionPlanning: {policy: 'priority', priority: item.acquisitionPriority ?? ['nativeQuery', 'broadQuery']},
     queryAliases: [{name: 'records', sourceRef: 'connector://crm/main/r#v',
       sourceViewContractCid: view.contract_cid, schemaContractCid: view.output.schema.cid}],
     checkEnvironmentWire: canonical(environment), accountConfigurationWire: account}));
@@ -274,10 +300,7 @@ for (const transport of ['local', 'https']) {
   }
 }
 
-test('Local installed query capacity follows the selected declaration for 101 rows', {timeout: 60_000}, async t => {
-  const expected = Array.from({length: 101}, (_, index) => ({id: index + 1}));
-  const rows = expected.map(({id}) => ({id, amount: 1}));
-  const document = JSON.stringify({version: 'actql/0.1', id: 'capture-past-100', stages: [
+const installedQueryCapacityProgram = JSON.stringify({version: 'actql/0.1', id: 'capture-past-100', stages: [
     {id: 'capture', inputs: {source: {connector: 'crm/main', resource: 'r', view: 'v'}},
       steps: [{from: 'source', filter: {gt: [{field: 'id'}, {literal: 0}]}},
         {as: 'captured', select: ['id']}],
@@ -285,7 +308,11 @@ test('Local installed query capacity follows the selected declaration for 101 ro
     {id: 'compute', inputs: {source: {result: {stage: 'capture', result: 'rows'}}},
       steps: [{from: 'source', as: 'ordered', sort: [{field: 'id', dir: 'asc', nulls: 'last'}]}],
       results: {rows: {from: 'ordered', fields: ['id']}}},
-  ], results: {answer: {from: {stage: 'compute', result: 'rows'}}}});
+], results: {answer: {from: {stage: 'compute', result: 'rows'}}}});
+
+test('Local installed query capacity follows the selected declaration for 101 rows', {timeout: 60_000}, async t => {
+  const expected = Array.from({length: 101}, (_, index) => ({id: index + 1}));
+  const rows = expected.map(({id}) => ({id, amount: 1}));
   const observation = Symbol.for(observationKey);
   const sourceRef = 'connector://crm/main/r#v';
   const declared = installedConnectors.find(entry => entry.source?.profileVersion ===
@@ -317,7 +344,7 @@ test('Local installed query capacity follows the selected declaration for 101 ro
       });
       try {
         const f = await fixture(sub, 'local', {...scenario, rows}, false);
-        const start = () => f.client.startSource(document, {format: 'json',
+        const start = () => f.client.startSource(installedQueryCapacityProgram, {format: 'json',
           submissionRef: f.client.newSubmission({nonce: 'capture-past-100'})});
         if (scenario.connectorTable !== undefined) {
           // The alternate declaration shares the real query input. Stop at
@@ -350,7 +377,41 @@ test('Local installed query capacity follows the selected declaration for 101 ro
   assert.notEqual(cids.get('same-name-row'), cids.get('native'));
 });
 
-test('installed DuckDB transport reads 10,001 rows with 101 columns and bindings', {timeout: 60_000}, async t => {
+test('Local installed query admits exactly 1000 receipt rows and refuses 1001', {timeout: 60_000}, async t => {
+  for (const receiver of ['nativeQuery', 'broadQuery']) {
+    for (const extra of [0, 1]) {
+      const count = receiver === 'nativeQuery' ? 500 : 1000;
+      // Native charges both receipts. An extra id of zero appears only in
+      // the validation scan, so the same result would consume one more row.
+      const firstId = receiver === 'nativeQuery' && extra === 1 ? 0 : 1;
+      const acquisitionPriority = receiver === 'nativeQuery'
+        ? ['nativeQuery', 'broadQuery'] : ['broadQuery', 'nativeQuery'];
+      await t.test(`${receiver} with ${1000 + extra} receipt rows`, async sub => {
+        const f = await fixture(sub, 'local',
+          {name: `receipt-${receiver}-${extra}`, tableRowCount: count + extra, firstId,
+            singleColumn: true, acquisitionPriority}, false);
+        const run = await f.client.startSource(installedQueryCapacityProgram, {format: 'json',
+          submissionRef: f.client.newSubmission({nonce: `receipt-${receiver}-${extra}`})});
+        const state = await run.wait({signal: AbortSignal.timeout(30_000)});
+        if (extra === 0) {
+          assert.equal(state.status, 'succeeded', JSON.stringify(state));
+          assert.deepEqual(await run.result('answer').all(),
+            Array.from({length: count}, (_, index) => ({id: index + 1})));
+        } else {
+          assert.equal(state.status, 'failed', JSON.stringify(state));
+          assert.equal(state.control.physical_stop, 'confirmed');
+          assert.equal(state.result_available, false);
+          assert.equal(state.terminal_error?.code, 'ACTQL_E_UNPUBLISHED_RUN');
+          await assert.rejects(run.result('answer').all());
+        }
+        assert.equal(f.counts().sessions, 1);
+        assert.equal(f.counts().sourceReads, receiver === 'nativeQuery' ? 2 : 1);
+      });
+    }
+  }
+});
+
+test('installed DuckDB transport admits its exact funded row count and refuses one more', {timeout: 60_000}, async t => {
   const f = await fixture(t, 'local', {name: 'physical-counts', rows: []}, false);
   const {queryAliases, ...source} = JSON.parse(await readFile(f.sourceProfilePath, 'utf8'));
   assert.equal(queryAliases.length, 1);
@@ -358,50 +419,48 @@ test('installed DuckDB transport reads 10,001 rows with 101 columns and bindings
     {root: f.directory, principalId: userInfo().username});
   t.after(() => profile.sourceAccess.authorization.close());
   const grant = await authorizeLocalDatabase(profile.database, profile.sourceAccess);
-  const names = Array.from({length: 101}, (_, index) => `c${index}`);
-  const bindings = names.map((_, index) => ({type: {id: 'INTEGER'}, value: String(index)}));
-  const sql = 'SELECT ' + names.map(name => `CAST(? AS INTEGER) AS ${name}`).join(', ') +
-    ' FROM range(10001)';
-  let received = 0, frames = 0;
-  const {usage} = await withSourceDatabase(grant, profile.transportLimits, async session => {
-    const columns = await session.command(sql, bindings, frame => {
-      assert.ok(frame.rowCount > 0 && frame.rowCount <= 128);
-      assert.equal(frame.columns.length, names.length);
-      assert.deepEqual(frame.columns.map(column => column[0]), bindings.map(value => value.value));
-      assert.deepEqual(frame.columns.map(column => column.length), names.map(() => frame.rowCount));
-      received += frame.rowCount;
-      frames++;
-    });
-    assert.deepEqual(columns.map(column => column.name), names);
-  });
-  assert.equal(received, 10001);
-  assert.ok(frames > 1);
-  assert.equal(usage.cells, 10001 * names.length);
-  assert.ok(usage.transportBytes <= profile.transportLimits.maxTransportBytes);
+  const limits = profile.transportLimits;
+  assert.equal(limits.maxTransportBytes, 10_000_000);
+  assert.equal(limits.maxRows, 100_000);
+  assert.equal(limits.maxCells, 100_000);
+  assert.equal(limits.maxParameters, 100);
+  assert.equal(limits.maxColumns, 100);
+  let delivered = 0;
+  const {usage} = await withSourceDatabase(grant, limits, session =>
+    session.command('SELECT 1 AS id FROM range(100000)', [], ({rowCount, columns}) => {
+      assert.ok(rowCount <= 128);
+      assert.equal(columns[0].length, rowCount);
+      delivered += rowCount;
+    }));
+  assert.equal(delivered, 100_000);
+  assert.equal(usage.rows, limits.maxRows);
+  assert.equal(usage.cells, limits.maxCells);
+  assert.ok(usage.transportBytes <= limits.maxTransportBytes);
+  await assert.rejects(withSourceDatabase(grant, limits, session =>
+    session.command('SELECT 1 AS id FROM range(100001)', [], () => {})), {code: 'Rows'});
 
-  const beyondContainerBudget = 'SELECT ' +
-    Array.from({length: 200}, (_, index) => `1 AS c${index}`).join(', ') + ' FROM range(2048)';
+  const large = 'x'.repeat(1_000_001);
+  const frameRows = [];
+  await withSourceDatabase(grant, profile.wholeSourceTransportLimits, session =>
+    session.command("SELECT repeat('x', CASE WHEN i = 1 THEN 1000001 ELSE 1 END) AS body FROM range(3) t(i)",
+      [], frame => { frameRows.push(frame.columns[0]); }));
+  assert.deepEqual(frameRows, [['x'], [large], ['x']]);
   await assert.rejects(withSourceDatabase(grant, profile.transportLimits, session =>
-    session.command(beyondContainerBudget, [], () => assert.fail('unfunded vector'))),
-  {code: 'ContainerCapacity'});
-
-  const tooLarge = `SELECT repeat('x', ${profile.transportLimits.maxChunkBytes + 1}) AS body`;
-  await assert.rejects(withSourceDatabase(grant, profile.transportLimits, session =>
-    session.command(tooLarge, [], () => assert.fail('oversize transfer frame'))),
+    session.command("SELECT repeat('x', 1000001) AS body", [], () => assert.fail('Query receiver must not widen'))),
   {code: 'ChunkBytes'});
 });
 
-test('Local saves a Result derived from 10,001 installed DuckDB rows', {timeout: 60_000}, async t => {
-  const tableRowCount = 10001;
-  const f = await fixture(t, 'local', {name: 'whole-input-past-10000', tableRowCount}, false);
-  const document = JSON.stringify({version: 'actql/0.1', id: 'whole-input-past-10000', stages: [
+test('Local saves a Result derived from exactly 10,000 Whole Source rows', {timeout: 60_000}, async t => {
+  const tableRowCount = 10000;
+  const f = await fixture(t, 'local', {name: 'whole-input-at-10000', tableRowCount}, false);
+  const document = JSON.stringify({version: 'actql/0.1', id: 'whole-input-at-10000', stages: [
     {id: 'compute', inputs: {source: {connector: 'crm/main', resource: 'r', view: 'v'}},
       steps: [{from: 'source', group: {by: [], aggregates: {n: {fn: 'count'}}}},
         {as: 'summary', select: ['n']}],
       results: {rows: {from: 'summary', fields: ['n']}}},
   ], results: {answer: {from: {stage: 'compute', result: 'rows'}}}});
   const run = await f.client.startSource(document, {format: 'json',
-    submissionRef: f.client.newSubmission({nonce: 'whole-input-past-10000'})});
+    submissionRef: f.client.newSubmission({nonce: 'whole-input-at-10000'})});
   const state = await run.wait({signal: AbortSignal.timeout(30_000)});
   assert.equal(state.status, 'succeeded', JSON.stringify(state));
   const counts = f.counts();

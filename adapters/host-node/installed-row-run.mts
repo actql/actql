@@ -30,7 +30,6 @@ type CompleteOptions = ReadAuthority & Readonly<{
   prepared: Readonly<{checkedSource: unknown}>;
   registry?: unknown; values?: unknown; fragment?: unknown; ordered?: unknown;
   retainedRelationOutput?: boolean; captureOnly?: boolean;
-  identifySource?: (capturedSource: unknown) => unknown;
 }>;
 type EvidenceScope = Readonly<{authorityScopeCid: string; effectiveDataPolicyCid: string}>;
 type TransportRecovery = Readonly<{
@@ -364,7 +363,7 @@ export function startInstalledRowRun({moon, acquisition, nonce, ledger,
   }
 
   async function complete({owner, prepared, registry, values, fragment, ordered,
-    retainedRelationOutput, currentRead, signal, identifySource, captureOnly = false}: CompleteOptions) {
+    retainedRelationOutput, currentRead, signal, captureOnly = false}: CompleteOptions) {
     if (keyed) fail('InstalledSourceProgramMismatch');
     const captured = await capture({currentRead, signal});
     if (providerCapacity !== undefined &&
@@ -395,8 +394,8 @@ export function startInstalledRowRun({moon, acquisition, nonce, ledger,
         capturedSource, occurrence.task)) !== true) {
       fail('InstalledSourceProgramMismatch');
     }
-    const identity = checked(identifySource !== undefined ? identifySource(capturedSource)
-      : effectful ? moon.clientProgramIdentifyRowCaptureEffectSourceRelation(capturedSource, captured)
+    const identity = checked(effectful
+      ? moon.clientProgramIdentifyRowCaptureEffectSourceRelation(capturedSource, captured)
       : moon.clientProgramIdentifyRowCaptureSourceRelation(capturedSource, captured));
     const logicalInput = checked(wholeInput
       ? effectful
