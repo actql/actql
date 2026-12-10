@@ -1,0 +1,14 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/client_wire_policy/export"
+
+// Values
+pub fn valid_wait_wire_fields(WireValue, WireValue) -> Bool
+
+// Errors
+
+// Types and methods
+type WireValue
+
+// Type aliases
+
+// Traits
