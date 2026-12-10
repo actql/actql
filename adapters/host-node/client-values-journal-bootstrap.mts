@@ -80,6 +80,7 @@ type Runtime = Readonly<{
   clientVisitNodeLocalJournalFirstWrite(first: Extract<JournalAdoption, {kind: 'fresh'}>['first'],
     authenticationKey: Uint8Array,
     write: Parameters<VisitStorage>[1]): boolean;
+  clientCheckNodeModelResourceCutsBeforeCommit(rows: ReadRows, maxRecords: number): undefined;
 }>;
 
 // The existing owner selects one admitted fresh file or the retained file
@@ -206,6 +207,12 @@ export function openNodeValuesJournal(original: OriginalState,
                 currentEntries.every((name, index) => name === entries[index]);
             },
           }});
+    const {clientCheckNodeModelResourceCutsBeforeCommit} = moon as Runtime;
+    if (store.bindModelResourceCutCheck === undefined ||
+        typeof clientCheckNodeModelResourceCutsBeforeCommit !== 'function') {
+      fail('ClientNodeModelResourceCutCheckUnavailable');
+    }
+    store.bindModelResourceCutCheck(rows => clientCheckNodeModelResourceCutsBeforeCommit(rows, maxRecords));
     const facts = bindFacts(store);
     // Each synchronous loan uses the operation's already admitted grant.
     const scopedFacts: ScopedFacts = Object.freeze({

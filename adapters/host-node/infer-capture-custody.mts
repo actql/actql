@@ -27,8 +27,10 @@ type ReadEntry = (slot: number) => ModelEntry | undefined;
 export type PersistOriginalModelSettlement = (operation: Operation, entry: ModelEntry, capture?: Readonly<{
   settlement: unknown; exporter: unknown; wire: string;
 }>) => Promise<Readonly<{state: 'SavedSuccess' | 'SavedFailure'; reportRecoveredFailure?(): void}>>;
+export type RetainStoppedModelEvidence = (operation: Operation, entry: ModelEntry) => Promise<void>;
 type EntryJournal = Readonly<{observe: ObserveEntry; entry: ReadEntry; runEvidence?: NodeModelRunEvidence;
-  persistOriginalSettlement?: PersistOriginalModelSettlement; restored?: readonly RestoredModelCall[]}>;
+  persistOriginalSettlement?: PersistOriginalModelSettlement;
+  retainStoppedModelEvidence?: RetainStoppedModelEvidence; restored?: readonly RestoredModelCall[]}>;
 type HoldingPhase = 'entered' | 'settled';
 type Settlement = {settlement: unknown; entry: ModelEntry; wire: string; complete: boolean; exporter?: unknown};
 type FaultDetails = Readonly<{role: HoldingName; slot: number} | {complete: boolean} |
@@ -129,6 +131,7 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
   let modelEntryFor: ReadEntry | undefined;
   let runEvidence: NodeModelRunEvidence | undefined;
   let persistOriginalSettlement: PersistOriginalModelSettlement | undefined;
+  let retainStoppedModelEvidence: RetainStoppedModelEvidence | undefined;
   let durableSettlements: Map<number, string> | undefined = new Map();
   let cleanupFlight: Promise<boolean> | undefined;
   let publicationCleanupFlight: Promise<boolean> | undefined,
@@ -169,6 +172,7 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
     modelEntryFor = undefined;
     runEvidence = undefined;
     persistOriginalSettlement = undefined;
+    retainStoppedModelEvidence = undefined;
     settling = undefined;
     pendingHolding = undefined;
     sourceEvidence = undefined;
@@ -396,6 +400,10 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
           await faultInjection?.('infer_model_settlement_committed', {
             slot, scopeCid: entry.scopeCid, attemptCid: entry.attemptCid, state: saved.state,
           });
+          continue;
+        }
+        if (!terminalFailure && retainStoppedModelEvidence !== undefined) {
+          await retainStoppedModelEvidence(operation!, entry);
           continue;
         }
       }
@@ -653,7 +661,8 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
       if (evaluation !== undefined) return evaluation;
       return evaluation = Object.freeze({...inventory, wire, cid: moon!.clientProgramInferCaptureExportIdentity(exporter)});
     },
-    configureModelJournal({observe, entry, runEvidence: selectedEvidence, persistOriginalSettlement: selectedSettlement, restored}) {
+    configureModelJournal({observe, entry, runEvidence: selectedEvidence, persistOriginalSettlement: selectedSettlement,
+      retainStoppedModelEvidence: selectedStoppedEvidence, restored}) {
       if (publicationCleaned || reclaimed || !durableCalls || typeof observe !== 'function' || observeModelEntry !== undefined) {
         throw new TypeError('InvalidInferModelJournal');
       }
@@ -662,6 +671,7 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
       modelEntryFor = entry;
       runEvidence = selectedEvidence;
       persistOriginalSettlement = selectedSettlement;
+      retainStoppedModelEvidence = selectedStoppedEvidence;
       for (const call of restored ?? []) {
         if (call.state !== 'EnteredUnknown') durableSettlements!.set(call.slot, call.attemptCid);
       }

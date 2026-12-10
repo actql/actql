@@ -4,10 +4,44 @@ const MODEL_EVIDENCE_FILE_REFERENCE_BYTES = 68
 ///|
 struct ClientNodeModelEvidenceFiles {
   root : String
-  result_root : String
+  parent : String
+  layout : ModelEvidenceFileLayout
+  record_maximum : Int32
   capacity : ClientNodePublicationCapacity
   journal : @node_journal.Journal
   mut state : ModelEvidenceFileStoreState
+}
+
+///|
+priv enum ModelEvidenceFileLayout {
+  PublicationEvidenceFiles
+  OriginalModelStateFiles
+}
+
+///|
+fn ModelEvidenceFileLayout::directory(self : Self) -> String {
+  match self {
+    PublicationEvidenceFiles => ".model-evidence"
+    OriginalModelStateFiles => "private-store"
+  }
+}
+
+///|
+fn ModelEvidenceFileLayout::record_namespace(self : Self) -> String {
+  match self {
+    PublicationEvidenceFiles => model_evidence_namespace
+    OriginalModelStateFiles =>
+      @publication_host.CLIENT_MODEL_RESOURCE_CUT_NAMESPACE
+  }
+}
+
+///|
+fn ModelEvidenceFileLayout::maximum(self : Self) -> Int32 {
+  let extent = match self {
+    PublicationEvidenceFiles => @publication.ModelInput
+    OriginalModelStateFiles => @publication.OriginalModelState
+  }
+  @publication.private_evidence_record_bytes(extent.limit(), extent~).unwrap()
 }
 
 ///|
@@ -99,6 +133,37 @@ fn model_evidence_file_key(name : String) -> String? {
 }
 
 ///|
+fn ModelEvidenceFileLayout::file_name(self : Self, key : String) -> String? {
+  match self {
+    PublicationEvidenceFiles => model_evidence_file_name(key)
+    OriginalModelStateFiles => {
+      guard key.length() == 215 &&
+        key[71] == ':' &&
+        key[143] == ':' &&
+        @publication.valid_contract_cid(key[:71].to_owned()) &&
+        @publication.valid_contract_cid(key[72:143].to_owned()) &&
+        @publication.valid_contract_cid(key[144:].to_owned()) else {
+        return None
+      }
+      Some(key.replace(old=":", new="-"))
+    }
+  }
+}
+
+///|
+fn ModelEvidenceFileLayout::file_key(self : Self, name : String) -> String? {
+  match self {
+    PublicationEvidenceFiles => model_evidence_file_key(name)
+    OriginalModelStateFiles => {
+      guard name.length() == 215 else { return None }
+      let key = name.replace(old="-", new=":")
+      guard self.file_name(key) == Some(name) else { return None }
+      Some(key)
+    }
+  }
+}
+
+///|
 #module("node:fs")
 extern "js" fn node_create_model_evidence_directory(
   path : String,
@@ -179,6 +244,64 @@ fn ClientNodeModelEvidenceFiles::pending(self : Self) -> String {
 }
 
 ///|
+fn ClientNodeModelEvidenceFiles::ensure_directories(self : Self) -> Unit {
+  if self.state is EvidenceFilesUninitialized {
+    ignore(
+      ensure_model_evidence_directory(self.parent, self.layout.directory()),
+    )
+    ignore(ensure_model_evidence_directory(self.root, "pending"))
+    self.state = EvidenceFilesReady
+  }
+}
+
+///|
+fn read_model_evidence_file_exact(
+  fd : Int32,
+  bytes : Int32,
+  unavailable : @node_journal.HostError,
+) -> Bytes {
+  let mark = node_content_file_mark(fd)
+  if !mark.is_file() || mark.size() != bytes.to_int64() {
+    @node_journal.abort_write(unavailable)
+  }
+  let body = Bytes::make(bytes, b'\x00')
+  for offset = 0; offset < bytes; {
+    let received = node_read_model_evidence_bytes(
+      fd,
+      body,
+      offset,
+      bytes - offset,
+    )
+    if received <= 0 {
+      @node_journal.abort_write(unavailable)
+    }
+    continue offset + received
+  }
+  body
+}
+
+///|
+fn sync_model_evidence_file(
+  fd : Int32,
+  body : Bytes,
+  unavailable : @node_journal.HostError,
+) -> Unit {
+  for offset = 0; offset < body.length(); {
+    let written = node_write_content_block(
+      fd,
+      body,
+      offset,
+      body.length() - offset,
+    )
+    if written <= 0 {
+      @node_journal.abort_write(unavailable)
+    }
+    continue offset + written
+  }
+  node_content_sync(fd)
+}
+
+///|
 fn remove_model_evidence_file(path : String) -> Unit {
   match @node_journal.attempt(() => node_content_unlink(path)) {
     Ok(_) => ()
@@ -218,34 +341,54 @@ fn ClientNodeModelEvidenceFiles::read(
   reference : NodeModelEvidenceFileReference,
 ) -> Result[Bytes, @node_journal.HostError] {
   let unavailable = node_model_evidence_file_failure()
-  guard model_evidence_file_name(key) is Some(name) else {
+  guard self.layout.file_name(key) is Some(name) else {
     return Err(unavailable)
   }
   @node_journal.attempt(() => {
     let fd = node_open_model_evidence_file(node_content_path(self.root, name))
     defer node_content_close(fd)
-    let mark = node_content_file_mark(fd)
-    if !mark.is_file() || mark.size() != reference.bytes.to_int64() {
-      @node_journal.abort_write(unavailable)
-    }
-    let body = Bytes::make(reference.bytes, b'\x00')
-    for offset = 0; offset < reference.bytes; {
-      let received = node_read_model_evidence_bytes(
-        fd,
-        body,
-        offset,
-        reference.bytes - offset,
-      )
-      if received <= 0 {
-        @node_journal.abort_write(unavailable)
-      }
-      continue offset + received
-    }
+    let body = read_model_evidence_file_exact(fd, reference.bytes, unavailable)
     if @sha.hex(body) != reference.digest {
       @node_journal.abort_write(unavailable)
     }
     body
   })
+}
+
+///|
+fn ClientNodeModelEvidenceFiles::read_committed(
+  self : Self,
+  rows : @node_journal.ReadRows,
+  key : String,
+  maximum : Int32,
+  cover : (Int64) -> Bool,
+  observe_reference~ : ((@publication_host.ClientJournalPhysicalExactRow) -> Unit)? = None,
+) -> Bytes? {
+  let read = client_bind_node_publication_read(
+    rows.record_reader(),
+    cover,
+    None,
+  )
+  guard read.point(
+      self.layout.record_namespace(),
+      key,
+      MODEL_EVIDENCE_FILE_REFERENCE_BYTES.to_int64(),
+    )
+    is Ok(Some(row)) &&
+    row.revision == 0L &&
+    NodeModelEvidenceFileReference::decode(
+      row.body,
+      maximum.min(self.record_maximum),
+    )
+    is Some(reference) &&
+    cover(7L * reference.bytes.to_int64() + 512L) &&
+    self.read(key, reference) is Ok(body) else {
+    return None
+  }
+  if observe_reference is Some(observe) {
+    observe({ namespace_name: self.layout.record_namespace(), row, })
+  }
+  Some(body)
 }
 
 ///|
@@ -268,38 +411,19 @@ fn NodeModelEvidenceFilesWrite::stage(
   body : Bytes,
 ) -> Result[Bytes, @node_journal.HostError] {
   guard !(self.files.state is EvidenceFilesCleanupPending) &&
-    model_evidence_file_name(key) is Some(name) else {
+    body.length() > 0 &&
+    body.length() <= self.files.record_maximum &&
+    self.files.layout.file_name(key) is Some(name) else {
     return Err(node_model_evidence_file_failure())
   }
   let directory = self.files.pending()
   let staged = node_content_path(directory, name)
   @node_journal.attempt(() => {
-    if self.files.state is EvidenceFilesUninitialized {
-      ignore(
-        ensure_model_evidence_directory(
-          self.files.result_root,
-          ".model-evidence",
-        ),
-      )
-      ignore(ensure_model_evidence_directory(self.files.root, "pending"))
-      self.files.state = EvidenceFilesReady
-    }
+    self.files.ensure_directories()
     let fd = node_content_open(staged, "wx", 0o600)
     self.pending.push(name)
     defer node_content_close(fd)
-    for offset = 0; offset < body.length(); {
-      let written = node_write_content_block(
-        fd,
-        body,
-        offset,
-        body.length() - offset,
-      )
-      if written <= 0 {
-        @node_journal.abort_write(node_model_evidence_file_failure())
-      }
-      continue offset + written
-    }
-    node_content_sync(fd)
+    sync_model_evidence_file(fd, body, node_model_evidence_file_failure())
     let reference : NodeModelEvidenceFileReference = {
       bytes: body.length(),
       digest: @sha.hex(body),
@@ -358,17 +482,33 @@ fn NodeModelEvidenceFilesWrite::finish(
 }
 
 ///|
-fn ClientNodeModelEvidenceFiles::recover(self : Self) -> Unit {
+fn ClientNodeModelEvidenceFiles::recover(
+  self : Self,
+  opening~ : (Int64, Int64)? = None,
+) -> Unit {
   let pending = self.pending()
   let entries = node_open_model_evidence_directory(pending)
   defer entries.close()
+  let mut opened_bytes = 0L
   for count = 0L
       entries.next(name => Some(name)) is Some(name)
       count = count + 1L {
     guard count < self.capacity.objects &&
-      model_evidence_file_key(name) is Some(key) else {
+      self.layout.file_key(name) is Some(key) else {
       @node_journal.abort_write(node_model_evidence_file_failure())
       return
+    }
+    if opening is Some((max_wire, max_entries)) {
+      // Admitted file names are ASCII, so code units are also physical bytes.
+      opened_bytes += name.length().to_int64()
+      if count >= max_entries || opened_bytes > max_wire {
+        let issue = if count >= max_entries {
+          "PublicationStoreBootstrapEntriesLimit"
+        } else {
+          "PublicationStoreBootstrapWireLimit"
+        }
+        @node_journal.abort_write(node_publication_coded_error(issue))
+      }
     }
     let original = self.journal.read((rows, _) => {
       let read = client_bind_node_publication_read(
@@ -377,7 +517,7 @@ fn ClientNodeModelEvidenceFiles::recover(self : Self) -> Unit {
         None,
       )
       read.point(
-        model_evidence_namespace,
+        self.layout.record_namespace(),
         key,
         MODEL_EVIDENCE_FILE_REFERENCE_BYTES.to_int64(),
       )
@@ -388,13 +528,7 @@ fn ClientNodeModelEvidenceFiles::recover(self : Self) -> Unit {
         node_content_sync_directory(self.root)
       }
       Ok(Ok(Some(row))) if row.revision == 0L &&
-        NodeModelEvidenceFileReference::decode(
-          row.body,
-          @publication.private_evidence_record_bytes(
-            @publication.ModelInput.limit(),
-            extent=@publication.ModelInput,
-          ).unwrap(),
-        )
+        NodeModelEvidenceFileReference::decode(row.body, self.record_maximum)
         is Some(reference) &&
         self.read(key, reference) is Ok(_) => ()
       _ => {
@@ -414,22 +548,78 @@ pub fn client_bind_node_model_evidence_files(
   result_root : String,
   capacity : ClientNodePublicationCapacity,
 ) -> Result[ClientNodeModelEvidenceFiles, @node_journal.HostError] {
+  bind_model_evidence_files(
+    journal,
+    result_root,
+    capacity,
+    PublicationEvidenceFiles,
+  )
+}
+
+///|
+fn bind_model_evidence_files(
+  journal : @node_journal.Journal,
+  parent : String,
+  capacity : ClientNodePublicationCapacity,
+  layout : ModelEvidenceFileLayout,
+  opening~ : (Int64, Int64)? = None,
+) -> Result[ClientNodeModelEvidenceFiles, @node_journal.HostError] {
   @node_journal.attempt(() => {
-    let root = node_content_path(result_root, ".model-evidence")
+    let root = node_content_path(parent, layout.directory())
     let files : ClientNodeModelEvidenceFiles = {
       root,
-      result_root,
+      parent,
+      layout,
+      record_maximum: layout.maximum(),
       capacity,
       journal,
       state: EvidenceFilesUninitialized,
     }
     if model_evidence_directory_exists(root) {
+      if layout is OriginalModelStateFiles {
+        if !(@node_journal.attempt(() => {
+            node_content_mark_at(
+              node_content_path(root, "delivery-attempts.sqlite3"),
+            )
+          })
+          is Err(cause) &&
+          node_content_missing(cause)) {
+          @node_journal.abort_write(
+            node_publication_coded_error("LegacyHostRootFormat"),
+          )
+        }
+      }
       ignore(ensure_model_evidence_directory(root, "pending"))
-      files.recover()
+      files.recover(opening~)
       files.state = EvidenceFilesReady
     }
     files
   })
+}
+
+///|
+#export_name("clientBindNodeOriginalModelStateFiles")
+pub fn client_bind_node_original_model_state_files(
+  journal : @node_journal.Journal,
+  checkpoints : String,
+  max_wire_bytes : Int64,
+  max_entries : Int64,
+) -> Result[ClientNodeModelEvidenceFiles, @node_journal.HostError] {
+  let contract_bytes = @utf8.encode(original_model_store_contract_wire())
+    .length()
+    .to_int64()
+  guard max_wire_bytes >= contract_bytes else {
+    return Err(
+      node_publication_coded_error("PublicationStoreBootstrapWireLimit"),
+    )
+  }
+  bind_model_evidence_files(
+    journal,
+    checkpoints,
+    { bytes: 1_073_741_824L, objects: 100_000L, },
+    OriginalModelStateFiles,
+    opening=Some((max_wire_bytes - contract_bytes, max_entries)),
+  )
 }
 
 ///|
@@ -440,7 +630,7 @@ fn ClientNodeModelEvidenceFiles::reserve(
   max_reservations : Int64,
   fund~ : () -> Bool = () => true,
 ) -> Result[Unit, @model.ModelCallEntryJournalIssue] {
-  let namespace_name = model_evidence_namespace
+  let namespace_name = self.layout.record_namespace()
   let key = "store"
   let (bytes, objects) = amount
   guard read_node_journal_capacity(rows, namespace_name) is Some(usage) &&

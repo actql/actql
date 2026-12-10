@@ -49,6 +49,7 @@
   {"name":"client_lookup_page_originals","role":"Run","key":"Run Definition CID : call slot CID; reservation uses Run Definition CID : batch CID","owner":"Keyed Run Journal"},
   {"name":"client_model_call_ordinals","role":"Run","key":"Model scope CID : decimal slot ordinal","owner":"Model Entry Journal"},
   {"name":"client_model_call_scopes","role":"Run","key":"Run Definition CID","owner":"Node Model captured input writer"},
+  {"name":"client_model_resource_cut","role":"Run","key":"Logical request scope CID : Model scope CID; encrypted original state references append the holding CID","owner":"Model Resource cut journal and original state Store","formatBinding":"ModelResourceCut"},
   {"name":"client_local_signing","role":"Run","key":"Checkpoint CID","owner":"Node Checkpoint signing writer"},
   {"name":"effect_continuation_custody","role":"Run","key":"Checkpoint CID","owner":"Node Effect Checkpoint first write"},
   {"name":"effect_review_custody","role":"Run","key":"Checkpoint CID","owner":"Node Effect Checkpoint first write"},
