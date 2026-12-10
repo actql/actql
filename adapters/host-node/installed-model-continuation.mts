@@ -28,7 +28,7 @@ import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import type {installHostRunAcceptance} from './client-checkpoints.mjs';
 import type {createLocalAuthorizationGate} from './local-account-config.mjs';
 import type {openNodeInferOperation} from './infer-operation.mjs';
-import type {NodeModelRunEvidence, readNodeModelScopes} from './model-entry-journal.mjs';
+import type {NodeModelRunEvidence, readNodeModelScopes, RestoredModelCall} from './model-entry-journal.mjs';
 import type {PersistOriginalModelSettlement} from './infer-capture-custody.mjs';
 
 type Custody = ReturnType<typeof createInstalledModelContinuationCustody>;
@@ -120,6 +120,9 @@ type SelectedModelContinuationJournalPort =
     modelWaitingCheckpoint?: ReturnType<typeof bindNodeModelWaitingCheckpoint>;
     checkpoint?: ModelContinuationJournalPort;
     unresolved(): boolean;
+    restoreCalls?(sendMask: readonly boolean[]): Promise<readonly RestoredModelCall[]>;
+    readRestoredBundle?(call: Extract<RestoredModelCall, {bundleCid: string}>, beforeRead?: (bytes: number) => void):
+      Promise<Readonly<{wire: string; cid: string; count: number}>>;
     readBundle?(entry: Entry, beforeRead?: (bytes: number) => void): Promise<Readonly<{
       wire: string; cid: string; count: number;
     }> | undefined>;
@@ -133,6 +136,7 @@ export type SelectNodeModelJournal = ((original: Readonly<{
   coversCapturedInputWorkspace(bytes: bigint): boolean;
 }>) => SelectedModelContinuationJournalPort) & Readonly<{
   readRunScopes(): ReturnType<typeof readNodeModelScopes>;
+  restoredRunScopes?(): readonly SourceInventory[];
   unresolved(): boolean;
 }>;
 type OpenOptions = Readonly<{
@@ -235,7 +239,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
   const custody = createInstalledModelContinuationCustody({moon, control, store, storeAuthorityCid, namespaceId,
     authorityScopeCid, runtime, getCheckpoints, observeDiagnostic});
   const {live, originalResourceCuts, diagnostic, retain, ownedInput, release, usage, leaseReceiptWire,
-    retireReceipt, checkpoints, installOriginalJournal, admittedInventory, readSettled, verifier, prime, observe,
+    retireReceipt, checkpoints, installOriginalJournal, admittedInventory, readSettled, verifier, prime, retainDirectInput, observe,
     projectObservation} = custody;
 
   async function openOwned({operation, preparedCallSet, plan, selected, principalId,
@@ -557,7 +561,9 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       if (!installed) observation.noteLoss();
     }
     const unreconciled = new Map<number, UnreconciledEntry>();
-    let view = existing === undefined ? undefined : callJournal.readModelCalls(existing.inventory);
+    const restored = existing?.restored === undefined
+      ? undefined : await selectedOriginal!.restoreCalls!(existing.restored.sendMask);
+    let view = existing === undefined || restored !== undefined ? undefined : callJournal.readModelCalls(existing.inventory);
     let registered = selectedOriginal !== undefined || view !== undefined;
     if (view !== undefined) {
       for (const slot of view.slots) {
@@ -704,7 +710,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       ...(selectedJournal === undefined ? {} : {journalPort: selectedJournal})};
     const persistSettlement = selectedOriginal?.persistOriginalSettlement;
     const continuationView = Object.freeze({originals: originals as Originals, inventory, token, scope, preparedCallSet,
-      runEvidence: selectedOriginal?.runEvidence,
+      runEvidence: selectedOriginal?.runEvidence, restored,
       persistOriginalSettlement: persistSettlement === undefined ? undefined :
         async (...args: Parameters<PersistOriginalModelSettlement>) =>
           projectObservation(args[1], await persistSettlement(...args)),
@@ -1039,22 +1045,32 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       evaluationInventory() {
         if (!owner.available || !token.available) fail('ModelContinuationClosed');
         const current = callJournal.readModelCalls(inventory);
+        const historicalCalls = new Map(restored?.map(call => [call.slot, call]));
         const calls = current.slots.map(slot => {
           const entry = slot.attempts.at(-1);
-          const bundle = entry?.settlement?.evidence?.model_capture_bundle;
+          const saved = historicalCalls.get(slot.ordinal);
+          const state = saved?.state ?? slot.state;
+          const captureBundleCid = saved !== undefined && 'bundleCid' in saved ? saved.bundleCid :
+            entry?.settlement?.evidence?.model_capture_bundle?.cid;
           return Object.freeze({slotCid: slot.slotCid, callWire: originals.slotWires[slot.ordinal],
-            state: slot.state, outcome: slot.state === 'SavedSuccess' ? 'ok' : 'result_unknown',
-            entry, captureBundleCid: bundle?.cid});
+            state, outcome: state === 'SavedSuccess' ? 'ok' : 'result_unknown',
+            entry: saved === undefined ? entry : {slotCid: slot.slotCid, attemptCid: saved.attemptCid}, captureBundleCid});
         });
         return Object.freeze({count: calls.length, calls: Object.freeze(calls),
           async readBundle(slot: number, beforeRead?: (bytes: number) => void) {
             if (!owner.available || !token.available) fail('ModelContinuationClosed');
             const call = calls[slot];
             if (call?.state !== 'SavedSuccess' || call.entry === undefined || call.captureBundleCid === undefined) return undefined;
-            if (selectedOriginal?.readBundle !== undefined) return selectedOriginal.readBundle(call.entry, beforeRead);
-            const historical = callJournal.readModelAttemptOriginals(call.entry);
+            const saved = historicalCalls.get(slot);
+            if (saved?.state === 'SavedSuccess' && 'bundleCid' in saved) {
+              return selectedOriginal!.readRestoredBundle!(saved, beforeRead);
+            }
+            const entry = current.slots[slot]?.attempts.at(-1);
+            if (entry === undefined) return undefined;
+            if (selectedOriginal?.readBundle !== undefined) return selectedOriginal.readBundle(entry, beforeRead);
+            const historical = callJournal.readModelAttemptOriginals(entry);
             let stored: StoredSettlement | undefined;
-            await readSettled({originals: originals as Originals, entry: call.entry,
+            await readSettled({originals: originals as Originals, entry,
               ...historical as Omit<typeof historical, 'entry'>},
               value => {stored = value;}, beforeRead);
             if (!owner.available || !token.available || stored?.state !== 'SavedSuccess' ||
@@ -1274,7 +1290,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       throw error;
     }
   }
-  return Object.freeze({verifier, open, prime, release, usage, observe,
+  return Object.freeze({verifier, open, prime, retainDirectInput, release, usage, observe,
     capturedContent: (token: Token, runDefinitionCid: string) =>
       ownedInput(token, runDefinitionCid).capturedContent,
     capturedContentBinding: (token: Token, runDefinitionCid: string) =>
@@ -1282,8 +1298,14 @@ export async function installNodeModelContinuation({moon, control, store, storeA
     retire: (record: Pick<SourceInventory, 'originals'>) => retireReceipt(record.originals.fixedInputReceiptWire),
     discover(runId: string, selected?: SelectNodeModelJournal): readonly SourceInventory[] {
       if (modelActivation === undefined) return checkpoints().journal.discoverModelCallSets({runId, limit: 100}) as readonly SourceInventory[];
-      if (selected === undefined || selected.readRunScopes().length !== 0) fail('InstalledModelOriginalInventoryUnavailable');
-      return [];
+      if (selected === undefined) fail('InstalledModelOriginalInventoryUnavailable');
+      const scopes = selected.readRunScopes();
+      const restored = selected.restoredRunScopes?.() ?? [];
+      if (restored.length !== scopes.length || !scopes.every(({scope_cid, input_cid}) =>
+          restored.some(record => record.scopeCid === scope_cid && record.restored?.token.receipt.cid === input_cid))) {
+        fail('InstalledModelOriginalInventoryUnavailable');
+      }
+      return restored;
     },
     unresolved: (runId: string, selected?: SelectNodeModelJournal) =>
       selected === undefined ? checkpoints().journal.hasUnresolvedModelCalls(runId) : selected.unresolved(),

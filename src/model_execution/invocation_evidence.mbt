@@ -299,6 +299,7 @@ fn accept_model_slot(
   response : ModelObservedResponse,
   input_key_cid : String,
   checked : @admitted.CheckedValue,
+  settlement~ : ModelRestoredCallSettlement = ObserveSettlement,
 ) -> @bounded.KernelStep[ModelCaptureBundle, ModelExecutionIssue] {
   state.progress.observing_response = false
   adopt_model_outcome(state, Success(state.captures.length()))
@@ -328,7 +329,7 @@ fn accept_model_slot(
     output_tokens: observation.output_tokens,
     observed_at: observation.observed_at,
   })
-  if state.durable_calls {
+  if state.durable_calls && settlement is ObserveSettlement {
     state.progress.settlement = Some(state.progress.slot)
   }
   state.progress.slot += 1

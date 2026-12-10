@@ -3,9 +3,9 @@ import {validWireRunViewShape, validWireSampleSelectorShape, validWireControlCom
 import type {WireControlCommand, WireControlOperationLookup, WireControlOperationRef} from './interactive-control.generated.js';
 import type * as Public from './index.js';
 import {admitAttachReference as admitWireAttachReference, admitAttachedRun as admitWireAttachedRun,
-  validRunInspectView as validInspectReply, validWaitWireFields} from './policy.generated.js';
+  validRunInspectView as validInspectReply, validWaitWireFields} from './client-host.generated.js';
 export {validInspectHostInput, readBoundedInspectWire, validInspectLegacyState, inspectHasPark}
-  from './policy.generated.js';
+  from './client-host.generated.js';
 
 // Unchecked private field views derive from the existing public DTO union.
 // The original runtime validators below remain the sole structural admission.

@@ -1,6 +1,7 @@
 import {buildControlRegistry} from './interactive-run-control-contract.mjs';
 import {resolveControlSchema} from './interactive-run-control-schema.mjs';
 import {generateCheckReasonCatalog} from './generate-check-reason-catalog.mjs';
+import {readFileSync} from 'node:fs';
 import {readFile, writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {join, resolve} from 'node:path';
@@ -12,6 +13,8 @@ import {checkReportRules} from './client-check-report-rules.mjs';
 import {checkpointAnswerContract, commonCheckpointProfileSource} from './checkpoint-answer-wire.mjs';
 import {compileWireTemplates} from './wire-template-compiler.mjs';
 import {checkpointAnswerTemplate} from './checkpoint-answer-compiler.mjs';
+import {checkWorkersArtifact} from '../adapters/workers/artifact.mjs';
+import {checkPureRuntime} from '../adapters/workers/moon-runtime.mjs';
 
 type Schema = ReturnType<typeof project>;
 type OptionalFieldsInput = Readonly<{
@@ -228,9 +231,18 @@ export function buildClientHostWire(registry: Registry, protocol: Protocol) {
     {name: 'checkpoint-answer-artifacts', bindings: artifactBindings, header: artifactHeader},
     checkpointAnswerTemplate(answerConstruction),
   ]);
+  // The pinned compiler fragment has no imports. Embed it in the existing
+  // portable module so schema guards and policy form one wire dependency.
+  const policy = readFileSync(join(root, 'packages/client-wire/policy.generated.js'), 'utf8');
+  checkPureRuntime(policy);
+  checkWorkersArtifact({inputs: {}, outputs: {}}, policy, []);
+  const policyTypes = readFileSync(join(root, 'packages/client-wire/policy.generated.d.ts'), 'utf8');
   return {runWait, checkpointAnswers, checkpointAnswerTypes,
     checkpointConstructionTypes, checkpointConstruction,
-    checkpointProfile: commonCheckpointProfileSource(answerConstruction), module, types, native, nativeTests, nativeCheckOutcome};
+    checkpointProfile: commonCheckpointProfileSource(answerConstruction),
+    module: module + '\n// Linked MoonBit wire policy.\n' + policy,
+    types: types + '\n// Linked MoonBit wire policy.\n' + policyTypes,
+    native, nativeTests, nativeCheckOutcome};
 }
 
 async function main() {

@@ -366,6 +366,45 @@ test "selected launch cannot replace a lost original slot and still permits no-c
 }
 
 ///|
+test "foreign stop and borrow return leave the original selected backing FD open" {
+  let (slot, holder, _, borrowed) = duplex_test_prepare("selected-original-fd")
+  let (foreign_slot, foreign_holder) = scoped_test_ready(
+    "selected-foreign-stop",
+  )
+  let source = selected_test_backing("original-fd", "original-owner")
+  scoped_test_ok(
+    holder.prepare_duplex_child("/usr/bin/true", [], source, []),
+    "original FD capture",
+  )
+  let resource = holder.child_launch.unwrap().resource
+  let duplicate = selected_test_descriptor_ffi(resource)
+  assert_true(duplicate >= 0 && duplicate != source)
+  assert_eq(duplex_test_open_ffi(duplicate), 1)
+
+  scoped_test_ok(
+    foreign_holder.spawn_with_channel("/usr/bin/true", []),
+    "foreign spawn",
+  )
+  let foreign_stop = scoped_test_stop(foreign_holder)
+  assert_true(foreign_stop.require_current(holder) is Err(NotHeld))
+  assert_true(borrowed.return_transport(foreign_holder) is Err(NotHeld))
+  assert_true(holder.prepare_unstarted_cleanup() is Err(Busy))
+  assert_eq(selected_child_current_ffi(resource), 0)
+  assert_eq(duplex_test_open_ffi(duplicate), 1)
+
+  scoped_test_ok(borrowed.return_transport(holder), "original return")
+  scoped_test_ok(holder.prepare_unstarted_cleanup(), "original FD retirement")
+  assert_eq(duplex_test_open_ffi(duplicate), 0)
+  assert_eq(duplex_test_open_ffi(source), 1)
+  assert_true(holder.cleanup())
+  assert_true(slot.close())
+  assert_true(foreign_stop.close())
+  assert_true(foreign_holder.cleanup())
+  assert_false(foreign_slot.is_open())
+  assert_eq(slot_close_ffi(source), 0)
+}
+
+///|
 test "selected backing descriptor currentness stays on the original control thread" {
   let (slot, holder, _, borrowed) = duplex_test_prepare("selected-thread")
   let source = selected_test_backing("thread", "unused-original")

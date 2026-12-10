@@ -78,7 +78,7 @@ function includedSource(path: string, name: string) {
   if (name === 'owned_capacity.h' && [
     'src/platform_native/http_client/http_client_stub.c',
     'src/platform_native/filesystem/filesystem_stub.c',
-  ].includes(path)) return 'packages/python-local-runtime/native/pre-root/owned_capacity.h';
+  ].includes(path)) return 'src/platform_native/host_bootstrap/owned_capacity.h';
   return posix.normalize(posix.join(posix.dirname(path), name));
 }
 

@@ -41,8 +41,16 @@ fn close_local_values_tasks(
           Err(_) => ready = false
         }
       }
-      if !(task.operations.cleanup_refresh)() {
-        ready = false
+      // A stopped local provider can retire several paid slices before its
+      // cleanup acknowledges. Stop if this same owner cannot make progress.
+      let mut cursor = (task.operations.cleanup_local_continuation)()
+      while !(task.operations.cleanup_refresh)() {
+        let next = (task.operations.cleanup_local_continuation)()
+        if !task.settled || next < 0L || next <= cursor {
+          ready = false
+          break
+        }
+        cursor = next
       }
     }
   }

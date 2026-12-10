@@ -69,9 +69,10 @@ class CurrentProviderClosureTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             stage = Path(temporary)
             for item in manifest['inputs']:
-                if item['root'] == 'provider':
+                if item['root'] in ('provider', 'command'):
                     self.assertEqual(set(item), {'root', 'path', 'output'})
-                    (stage / item['output']).write_bytes(PREPARE._read(CANDIDATE, item['path']))
+                    root = CANDIDATE if item['root'] == 'provider' else PREPARE.COMMAND
+                    (stage / item['output']).write_bytes(PREPARE._read(root, item['path']))
             # Exercise the real provider hunks, including the two newly added
             # Read files, without needing a compiler or a MoonBit installation.
             result = subprocess.run(
