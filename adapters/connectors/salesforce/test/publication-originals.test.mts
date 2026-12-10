@@ -5,7 +5,7 @@ import test, {type TestContext} from 'node:test';
 import {openSqliteCredentialJournal} from '../../../site-node/sqlite-credential-journal.mjs';
 import * as commonMoon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import * as generatedSalesforce from '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
-import {describeSalesforceGeneration, restoreSalesforceGeneration,
+import {describeSalesforceGeneration, projectSalesforceMockCatalog, restoreSalesforceGeneration,
   observeSalesforcePublicationOriginals as observe,
   withSalesforcePublicationOriginals as originals} from '../host/salesforce-publication.mjs';
 import {openSalesforceEffectSiteFixture} from './salesforce-effect-site.fixture.mjs';
@@ -96,6 +96,29 @@ test('restoring exact saved generation evidence never registers another live Des
   await assert.rejects(observe(f.site, restored.declared, x.body), {code: 'SalesforcePublicationOriginalUnavailable'});
   assert.throws(() => originals(f.site, restored.declared, x.body, () => {}),
     {code: 'SalesforcePublicationOriginalUnavailable'});
+  assert.equal(f.seen.length, before);
+});
+
+test('Salesforce Mock projects the published Catalog bytes without opening a Site', async t => {
+  const f = await fixture(t), x = await f.describe();
+  const before = f.seen.length;
+  const limits = {maxBytes: 4_000_000, maxNodes: 400_000, maxDepth: 64};
+  const generation = JSON.parse(x.body) as NonNullable<typeof x.generation>;
+  f.site.close();
+  const input = {generation, connectorId: 'crm-main', resources: ['Test_Record__c']};
+  const projected = projectSalesforceMockCatalog(input, salesforceMoon, limits);
+  assert.equal(projected.catalog.catalog, x.declared.catalog);
+  assert.equal(projected.catalog.catalog_cid, x.declared.catalog_cid);
+  assert.deepEqual(projected.catalog.source_views, x.declared.source_views);
+  assert.equal(Object.hasOwn(projected.catalog, 'declaration'), false);
+  assert.throws(() => projectSalesforceMockCatalog({...input, resources: ['Other__c']}, salesforceMoon, limits),
+    {code: 'SalesforcePublicationTargetMismatch'});
+  assert.throws(() => projectSalesforceMockCatalog({
+    ...input, generation: {...generation, observation_cid: cid('0')},
+  }, salesforceMoon, limits), {code: 'ForeignSalesforceNamedEvidence'});
+  assert.throws(() => projectSalesforceMockCatalog({
+    ...input, generation: {...generation, catalog_cid: cid('0')},
+  }, salesforceMoon, limits), {code: 'ForeignSalesforceDeclaration'});
   assert.equal(f.seen.length, before);
 });
 

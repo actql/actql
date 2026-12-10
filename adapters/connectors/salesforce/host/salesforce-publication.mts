@@ -11,7 +11,8 @@ import {dirname, isAbsolute, join} from 'node:path';
 import {canonicalJson, contentCid} from
   '../../../host-node/local-account-config.mjs';
 import {readBoundedConfigurationText} from '../../../host-node/source-profile-json.mjs';
-import {observeInstalledSalesforcePublicationCurrent, withInstalledSalesforceDeclarationOriginals} from './installed-salesforce-site.mjs';
+import {observeInstalledSalesforcePublicationCurrent, recoverSalesforceCatalogData,
+  withInstalledSalesforceDeclarationOriginals} from './installed-salesforce-site.mjs';
 
 import type {recoverNamedSalesforceObservation} from '../site/salesforce-named-describe.mjs';
 import type {ObservationBinding, SalesforceDeclarationConstruction, SalesforcePublicationSite as Site,
@@ -228,6 +229,16 @@ function projectSalesforcePublication({generation, connectorId, resources}: Publ
   return {connectorId, resources: targets, evidence: generation.evidence,
     observationCid: generation.observation_cid, catalogCid: generation.catalog_cid,
     resourceStates: generation.resource_states};
+}
+
+// Restore schema DATA from the same publication used by the real connector.
+// The caller chooses the Mock connection and retains its own read authority.
+export function projectSalesforceMockCatalog(selection: PublishedTargets,
+    moon: Parameters<typeof recoverSalesforceCatalogData>[0],
+    limits: Parameters<typeof recoverSalesforceCatalogData>[2]) {
+  const {resourceStates, ...target} = projectSalesforcePublication(selection);
+  return Object.freeze({catalog: recoverSalesforceCatalogData(moon, target, limits),
+    resourceStates: Object.freeze(resourceStates.map(state => Object.freeze({...state})))});
 }
 
 // Restore one published generation without provider I/O. The Site still
