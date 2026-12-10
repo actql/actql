@@ -140,7 +140,10 @@ fn verify_node_values_first_write(
   assert_true(
     select(anchor, None, true, binding, {
       ..first,
-      result_policy: Some(foreign_policy),
+      compiled: {
+        ..first.compiled,
+        source_free_result_policy: Some(foreign_policy),
+      },
     })
     is Err(InvalidOriginal),
   )
