@@ -1296,6 +1296,7 @@ pub fn client_program_issue_infer_dispatch_admission(
       Some(value) => value.action
       None => None
     },
+    observe_clock=observe_at,
     observe_current~,
   )
 }
@@ -3073,6 +3074,7 @@ pub fn client_program_issue_scoped_infer_dispatch_admission(
       Some(value) => value.action
       None => None
     },
+    observe_clock=observe_at,
     observe_current=() => {
       guard observe_account().state is @authorization.Admitted(current) else {
         return Err(@publication_host.Authorization(@authorization.Denied))

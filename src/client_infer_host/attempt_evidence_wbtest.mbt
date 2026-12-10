@@ -32,6 +32,7 @@ fn evidence_authorize(active : Execution) -> Unit {
     configuration,
     "fixture-principal",
     "2026-10-02T00:00:00.000Z",
+    observe_clock=() => "2026-10-02T00:00:00.000Z",
     observe_current=() => Ok((configuration, "2026-10-02T00:00:00.000Z")),
   ).unwrap()
   bind_dispatch_admission(active, permit).unwrap()
@@ -134,6 +135,7 @@ test "model dispatch evidence cannot override deny or adopt late execution" {
       evidence_account(@authorization.Deny),
       "fixture-principal",
       "2026-10-02T00:00:00.000Z",
+      observe_clock=() => "2026-10-02T00:00:00.000Z",
       observe_current=() => {
         Ok((evidence_account(@authorization.Deny), "2026-10-02T00:00:00.000Z"))
       },
@@ -147,6 +149,7 @@ test "model dispatch evidence cannot override deny or adopt late execution" {
     evidence_account(@authorization.Allow),
     "fixture-principal",
     "2026-10-02T00:00:00.000Z",
+    observe_clock=() => "2026-10-02T00:00:00.000Z",
     observe_current=() => {
       Ok((evidence_account(@authorization.Allow), "2026-10-02T00:00:00.000Z"))
     },
@@ -176,6 +179,7 @@ test "model dispatch rechecks current account and lifetime after prefix progress
       configuration,
       "fixture-principal",
       at.val,
+      observe_clock=() => at.val,
       observe_current=() => Ok((current.val, at.val)),
     ).unwrap()
     bind_dispatch_admission(active, permit).unwrap()
@@ -310,6 +314,7 @@ test "stored attempt leaves replay without a provider and reject proof substitut
     evidence_account(@authorization.Allow),
     "fixture-principal",
     "2026-10-02T00:00:00.000Z",
+    observe_clock=() => "2026-10-02T00:00:00.000Z",
     observe_current=() => {
       Ok((evidence_account(@authorization.Allow), "2026-10-02T00:00:00.000Z"))
     },
