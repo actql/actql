@@ -651,7 +651,7 @@ fn advance_model(
   } else {
     None
   }
-  if state.egress_admission is Some(admission) {
+  if !state.durable_calls && state.egress_admission is Some(admission) {
     match @publication_host.check_client_infer_egress_current(admission) {
       Err(issue) => return @bounded.Failed(Egress(issue), 1, 1)
       Ok(_) => ()
@@ -803,9 +803,8 @@ fn advance_model(
     }
     Ok(_) => ()
   }
-  // No callback, await or request construction separates final consumption
-  // from the retained invocation. Entered responsibility already exists if
-  // the installed foreign invocation loses its response or throws.
+  // The retained invocation owns entered responsibility if its foreign
+  // port loses the response or throws.
   if state.physical_plans.get(state.progress.slot) is Some(plan) &&
     plan.invocation
     is (Asynchronous(_)
@@ -843,7 +842,7 @@ fn advance_model(
         SynchronousFixture(invoke) => invoke(request)
         OriginalMock(original) =>
           invoke_original_mock(
-            original, provider, state, prepared, request, reader,
+            original, provider, state, prepared, request, reader, send_gate,
           )
         AsynchronousPhysical => return @bounded.Failed(InvalidProvider, 1, 1)
       }

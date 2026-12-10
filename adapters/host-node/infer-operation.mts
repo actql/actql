@@ -1511,9 +1511,9 @@ export function openNodeInferOperation({moon, preparedProgram, step, graph,
           }
         }
         if (next !== preparations.length) throw new TypeError('ForeignInferCredentialPreparation');
+        checked(moon.clientProgramCheckInferEgressCurrent(egressAdmission));
         for (const original of preparations) {
           if (!runtimeCurrent()) throw new TypeError('InferCredentialPreparationUnavailable');
-          checked(moon.clientProgramCheckInferEgressCurrent(egressAdmission));
           assertCurrent();
           if (closing || reclaimed || rawCaptureBound ||
               moon.clientProgramInferPreparedCallSet(active) !== preparedCallSet) {

@@ -83,7 +83,7 @@ async ({root, directory, run, recordTarball}) => {
   args[1] = '--test-reporter=' + pathToFileURL(join(root, 'scripts/test-execution-reporter.mjs')).href;
   const stdout = run(process.execPath, args, {cwd: root, env: runtimeEnv, timeout: 600000});
   const checked = assertTestExecution('node', process.execPath, args, {status: 0, stdout});
-  assert.equal(checked.counts!.passed, 31, 'Direct INFER, configured Checkpoint and Raw Store cases must execute alongside the Source-backed and interrupted Run cases');
+  assert.equal(checked.counts!.passed, 33, 'Direct INFER, configured Checkpoint and Raw Store cases must execute alongside the Source-backed and interrupted Run cases');
   console.log(stdout.trimEnd());
   const receipts = [];
   for (const transport of ['local', 'https']) for (const mode of ['disabled', 'sampling-zero']) {

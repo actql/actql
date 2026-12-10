@@ -26,8 +26,12 @@ test "saved entry acknowledgement is a late observation not current permission" 
           })
         _ => now.val = "2100-01-01T00:00:00.000Z"
       }
-      // The historical immediate-current API keeps its original refusal.
-      checks.push(@model.acknowledge_model_call_entry(entry, prepared) is None)
+      // The live owner can acknowledge a save independently of the first
+      // dispatch decision. Cancellation already retired the live Entry.
+      checks.push(
+        (@model.acknowledge_model_call_entry(entry, prepared) is None) ==
+        (variant == "cancel"),
+      )
       let acknowledgement = @model.acknowledge_saved_model_call_entry(
         entry, prepared,
       ).unwrap()
@@ -38,9 +42,10 @@ test "saved entry acknowledgement is a late observation not current permission" 
         ),
       )
       checks.push(
-        !@model.model_call_entry_acknowledgement_current(
+        @model.model_call_entry_acknowledgement_current(
           acknowledgement, prepared,
-        ),
+        ) ==
+        (variant != "cancel"),
       )
       saved.push(acknowledgement)
       true
