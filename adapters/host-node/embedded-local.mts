@@ -6186,7 +6186,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       void pending.then(retire, retire);
     }
     function launchApprovedEffect(target: EffectResumeTarget, connection: WireConnection) {
-      if (authorization?.resumeAfterAnswer === false) return;
       const ref = Object.freeze({...scope, runDefinitionCid: target.run_definition_cid});
       const begin = () => dispatch.track(ref, {
         run: physical => resumeApprovedEffect(target, ref, connection, physical),
@@ -6513,7 +6512,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               try {observation.emit('approval', 'checkpoint_resolved', {ref: {...scope, runDefinitionCid}, outcome: 'committed'});}
               catch {observation.noteLoss();}
             }
-            if (answered.resume_target !== undefined) launchApprovedEffect(answered.resume_target, request.connection);
+            if (answered.resume_target !== undefined && config.resumeAfterAnswer !== false) {
+              launchApprovedEffect(answered.resume_target, request.connection);
+            }
             if (answered.model_resume_target !== undefined) launchApprovedModel(answered.model_resume_target, request.connection);
             return JSON.parse(answered.wire) as WireResolveResult;
           })});

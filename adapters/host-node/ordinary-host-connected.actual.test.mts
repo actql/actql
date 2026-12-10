@@ -7,11 +7,12 @@ import nodeFs, {renameSync, writeFileSync} from 'node:fs';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
 import {createCipheriv, createDecipheriv, createHash, createPublicKey, Hash, verify} from 'node:crypto';
-import {spawnSync} from 'node:child_process';
+import {spawn, spawnSync} from 'node:child_process';
+import {once} from 'node:events';
 import {DatabaseSync} from 'node:sqlite';
 import {readCombinedModelEvidenceFile} from '../../scripts/fixtures/model-custody-fixture.mjs';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import {ClientError, getSubmissionAttempt} from '../../packages/sdk/index.mjs';
+import {ClientError, getSubmissionAttempt, type RunReference} from '../../packages/sdk/index.mjs';
 import type {ObservationRecord} from '../../packages/local-node/observation.js';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
 import {localProjectFilesystem} from './local-files-native.mjs';
@@ -2149,10 +2150,12 @@ test('ordinary actual Mock Host preserves an uncertain Effect after reopening', 
   }
 });
 
-for (const cut of ['approval', 'dispatch'] as const) {
-  test(`ordinary actual Mock Host ${cut === 'approval'
-    ? 'resumes an approval committed before the process stops'
-    : 'does not resend a dispatch committed before the process stops'}`, async t => {
+for (const [cut, title] of [
+  ['approval', 'resumes an approval committed before the process stops'],
+  ['dispatch', 'does not resend a dispatch committed before the process stops'],
+  ['race', 'resumes an approval committed before restart with one send across two cold opens'],
+] as const) {
+  test(`ordinary actual Mock Host ${title}`, async t => {
     const directory = await mkdtemp(join(tmpdir(), 'actql-ordinary-mock-effect-approval-'));
     t.after(() => rm(directory, {recursive: true, force: true}));
     const project = scaffoldProject(join(directory, 'project'), 'churn-risk-mock');
@@ -2164,16 +2167,37 @@ for (const cut of ['approval', 'dispatch'] as const) {
       import assert from 'node:assert/strict';
       import {readFile, writeFile} from 'node:fs/promises';
       import {DatabaseSync} from 'node:sqlite';
-      import {connectEmbeddedLocal} from ${JSON.stringify(new URL('./embedded-local.mjs', import.meta.url).href)};
+      import {registerHooks} from 'node:module';
+
+      const cut = ${JSON.stringify(cut)};
+      const entrance = ${JSON.stringify(new URL('./embedded-local.mjs', import.meta.url).href)};
+      const atEffect = Promise.withResolvers();
+      const continueEffect = Promise.withResolvers();
+      if (cut === 'race') {
+        const pause = Symbol.for('actql.test.before-effect-checkpoint');
+        globalThis[pause] = async () => {
+          atEffect.resolve();
+          await continueEffect.promise;
+        };
+        registerHooks({load(url, context, next) {
+          const loaded = next(url, context);
+          if (url !== entrance) return loaded;
+          const start = 'const result = await effectInstallation.execute(';
+          const source = String(loaded.source);
+          assert.equal(source.split(start).length, 2);
+          return {...loaded, source: source.replace(start,
+            "await globalThis[Symbol.for('actql.test.before-effect-checkpoint')]();\\n" + start)};
+        }});
+      }
+      const {connectEmbeddedLocal} = await import(entrance);
 
       const exec = DatabaseSync.prototype.exec;
-      const cut = ${JSON.stringify(cut)};
       let armed = false;
       DatabaseSync.prototype.exec = function(sql) {
         const result = exec.call(this, sql);
         if (armed && sql === 'COMMIT' &&
             this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() &&
-            (cut === 'approval'
+            (cut !== 'dispatch'
               ? this.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace GLOB 'client_pending_checkpoints/*'").get().n === 0
               : this.prepare("SELECT body FROM actql_records WHERE namespace = 'client_effect_ledger_entries'")
                 .all().some(({body}) => JSON.parse(Buffer.from(body)).state === 'dispatching'))) {
@@ -2182,7 +2206,16 @@ for (const cut of ['approval', 'dispatch'] as const) {
         return result;
       };
       const client = await connectEmbeddedLocal(${JSON.stringify(options)});
-      const run = await client.startSource(await readFile('churn-risk.aql', 'utf8'), {format: 'aql', stopBefore: 'commit'});
+      let source = await readFile('churn-risk.aql', 'utf8');
+      if (cut === 'race') source = source.replace('|> RESULT updates', "|> WHERE id = '001Acme'\\n|> RESULT updates");
+      const run = await client.startSource(source, {format: 'aql', stopBefore: 'commit'});
+      if (cut === 'race') {
+        await atEffect.promise;
+        const before = await run.status();
+        assert.equal(before.status, 'running');
+        assert.equal(before.checkpoint, undefined);
+        continueEffect.resolve();
+      }
       const waiting = await run.wait();
       assert.equal(waiting.status, 'waiting_checkpoint');
       await writeFile(${JSON.stringify(reference)}, JSON.stringify(run.ref));
@@ -2196,6 +2229,10 @@ for (const cut of ['approval', 'dispatch'] as const) {
     assert.deepEqual(await readFile(data), original, 'the stopped process sent nothing');
 
     const ref = JSON.parse(await readFile(reference, 'utf8'));
+    if (cut === 'race') {
+      await raceApprovedMockRecovery(project.directory, options, ref, data);
+      return;
+    }
     const rename = fs.rename;
     const now = Date.now;
     const cwd = process.cwd();
@@ -2226,6 +2263,83 @@ for (const cut of ['approval', 'dispatch'] as const) {
       finally {Date.now = now; fs.rename = rename; syncBuiltinESMExports(); process.chdir(cwd);}
     }
   });
+}
+
+async function raceApprovedMockRecovery(directory: string, options: Parameters<typeof connectEmbeddedLocal>[0],
+  ref: RunReference, data: string) {
+  const worker = `
+    import {once} from 'node:events';
+    import fs from 'node:fs/promises';
+    import {syncBuiltinESMExports} from 'node:module';
+    import {connectEmbeddedLocal} from ${JSON.stringify(new URL('./embedded-local.mjs', import.meta.url).href)};
+    const open = once(process, 'message');
+    process.send({kind: 'ready'});
+    await open;
+    const release = once(process, 'message');
+    const rename = fs.rename;
+    let sends = 0;
+    fs.rename = (source, destination) => {
+      if (destination === ${JSON.stringify(data)}) sends++;
+      return rename(source, destination);
+    };
+    syncBuiltinESMExports();
+    let client;
+    try {
+      client = await connectEmbeddedLocal(${JSON.stringify(options)});
+    } catch (error) {
+      const code = error?.primaryFailure?.code ?? error?.code;
+      if (code !== 'PublicationStoreBusy') throw error;
+      process.send({kind: 'busy', sends});
+      await release;
+      process.disconnect();
+    }
+    if (client) {
+      try {
+        const execution = await client.attach(${JSON.stringify(ref)});
+        const state = await execution.wait({signal: AbortSignal.timeout(15000)});
+        const rows = await execution.result('updates').all();
+        process.send({kind: 'opened', status: state.status, sends, ids: rows.map(row => row.id)});
+        await release;
+      } finally {
+        await client.close();
+        process.disconnect();
+      }
+    }
+  `;
+  const start = () => {
+    const child = spawn(process.execPath, ['--input-type=module', '-e', worker],
+      {cwd: directory, stdio: ['ignore', 'inherit', 'inherit', 'ipc'], timeout: 40_000});
+    const closed = once(child, 'close');
+    const receive = () => Promise.race([
+      once(child, 'message').then(([message]) => message),
+      closed.then(exit => {throw Error(`Effect startup child exited early: ${exit}`);}),
+    ]);
+    return {child, closed, receive};
+  };
+  const recover = async (count: number) => {
+    const workers = Array.from({length: count}, start);
+    try {
+      const ready = await Promise.all(workers.map(({receive}) => receive()));
+      assert.deepEqual(ready, workers.map(() => ({kind: 'ready'})));
+      assert.equal(new Set(workers.map(({child}) => child.pid)).size, count);
+      const receipts = workers.map(({receive}) => receive());
+      for (const {child} of workers) child.send('open');
+      const completed = await Promise.all(receipts);
+      for (const {child} of workers) child.send('release');
+      for (const {closed} of workers) assert.deepEqual(await closed, [0, null]);
+      return completed;
+    } catch (error) {
+      for (const {child} of workers) child.kill();
+      await Promise.all(workers.map(({closed}) => closed));
+      throw error;
+    }
+  };
+  const receipt = {kind: 'opened', status: 'succeeded', sends: 1, ids: ['001Acme']};
+  const first = await recover(2);
+  assert.deepEqual(first.sort((left, right) =>
+    (left as {kind: string}).kind.localeCompare((right as {kind: string}).kind)),
+  [{kind: 'busy', sends: 0}, receipt]);
+  assert.deepEqual(await recover(1), [{...receipt, sends: 0}]);
 }
 
 test('ordinary actual Mock Host recovers a saved response after the process stops', async t => {
