@@ -39,7 +39,7 @@ test "buffered writer refusal closes the exact provisional sink" {
   } noraise {
     _ => assert_true(false)
   }
-  assert_true(writer.closed)
+  assert_true(writer.is_closed())
   cancel_writer(writer)
   assert_true(buffered_writer_next_construction_inventory(writer, 0, 0) is None)
 }

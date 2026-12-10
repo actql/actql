@@ -3,6 +3,7 @@
 // Model node/provider or physical Source execution in this component fixture.
 fn request_source_keyed_graph_fixture(
   generic~ : Bool = false,
+  max_output_rows~ : Int32? = None,
 ) -> (
   ClientRequestPreparation[Array[Int32]],
   Array[Int32],
@@ -65,6 +66,14 @@ fn request_source_keyed_graph_fixture(
   )
   let document =
     #|{"version":"actql/0.1","id":"source-effect-request","stages":[{"id":"read","inputs":{"contents":{"connector":"content-fixture","resource":"contents"},"files":{"connector":"content-fixture","resource":"files"}},"steps":[{"from":"files","filter":"name IS NOT NULL","as":"matched"},{"from":"matched","select":["name","resource","version"],"as":"left"},{"from":"left","join":{"with":"contents","kind":"inner","on":[{"left":"resource","right":"resource"},{"left":"version","right":"version"}],"select":{"name":"left.name","content":"right.content"}},"as":"joined"},{"derive":{"id":{"literal":1}},"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}},"effects":{"save":{"update":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"rows"},"id":"id","set":{"Name":{"field":"id"}}}}}}],"results":{"rows":{"from":{"stage":"read","result":"rows"}}}}
+  let document = match max_output_rows {
+    None => document
+    Some(rows) =>
+      document.replace(
+        old="\"join\":{",
+        new="\"join\":{\"max_output_rows\":" + rows.to_string() + ",",
+      )
+  }
   let (parent, child, _, input) = registration_parent_fixture(
     text=document,
     environment=Some(environment),
@@ -261,13 +270,16 @@ test "generic Source-only Effect Request refuses a foreign acquisition before co
 ///|
 // Actual Request, generic Graph, selected Plan and original compiled binding.
 // Empty physical ports are explicit; this is not File/STORE IO acceptance.
-fn request_generic_keyed_bound_parent_fixture() -> (
+fn request_generic_keyed_bound_parent_fixture(
+  max_output_rows~ : Int32? = None,
+) -> (
   ClientRequestPreparation[Array[Int32]],
   ClientInstalledManagedRun,
   ClientInstalledEffectManagedPlan,
 ) raise {
   let (parent, input, prepared, keyed, contracts, declaration) = request_source_keyed_graph_fixture(
     generic=true,
+    max_output_rows~,
   )
   let graph = prepare_request_effect_keyed_plan(
     parent,
@@ -373,7 +385,8 @@ test "generic keyed Request binder keeps its original capacity through Plan adop
   let (parent, owner, plan) = request_generic_keyed_bound_parent_fixture()
   let inventory = plan.keyed_inventory.unwrap()
   assert_eq(inventory.operation_children, 0)
-  assert_true(inventory.holdings < plan.held_children)
+  assert_eq(plan.held_children, None)
+  assert_eq(installed_effect_operation_child_ceiling(owner, plan), None)
   retire_installed_managed_run(owner).unwrap() |> ignore
   assert_eq(@resources.ledger_usage(parent.ledger).reserved_retention_bytes, 0L)
   assert_eq(@resources.ledger_usage(parent.ledger).reserved_execution_bytes, 0L)
@@ -383,7 +396,10 @@ test "generic keyed Request binder keeps its original capacity through Plan adop
 ///|
 #cfg(target="js")
 test "generic keyed actual census growth refuses low capacity without constructing an operation" {
-  let (parent, owner, plan) = request_generic_keyed_bound_parent_fixture()
+  let (parent, owner, plan) = request_generic_keyed_bound_parent_fixture(
+    max_output_rows=Some(100),
+  )
+  assert_eq(plan.held_children, Some(101))
   let inventory = plan.keyed_inventory.unwrap()
   let counts = (inventory.reservations, inventory.holdings)
   let usage = @resources.ledger_usage(parent.ledger)

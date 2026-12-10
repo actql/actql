@@ -25,6 +25,7 @@ fn check_limit_candidates(
   require_program : Bool,
   accepts : (StepBound) -> Bool,
   max_work : Int32,
+  require_host~ : Bool = true,
 ) -> Result[Int32, CandidateIssue] {
   let minimum = @wire.limit_minimum(limit)
   if @arithmetic.minimum_unit(minimum) != unit {
@@ -62,7 +63,7 @@ fn check_limit_candidates(
       seen[candidate.node] = true
     }
   }
-  if host_field is Some(_) && !host_present {
+  if require_host && host_field is Some(_) && !host_present {
     return Err(MissingHostCandidate)
   }
   if require_program && !program_present {

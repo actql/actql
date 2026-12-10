@@ -4,7 +4,6 @@ pub(all) enum ValuesRowLimitIssue {
   InvalidLimits
   BudgetExceeded
   InvalidOwner
-  MissingCeiling
   Encoding(@encode.EncodeFailure)
   Admission(@wire.Issue)
   Application(@step_bounds.Issue)
@@ -13,21 +12,12 @@ pub(all) enum ValuesRowLimitIssue {
 }
 
 ///|
-/// Row-count selection shares the exact operation and policy of the wire limit.
-/// This is a selected enforcement requirement, not a successful enforcement.
+/// The exact authored row count belongs to the same VALUES original as the
+/// wire limit. It describes the data supplied to resource admission.
 pub struct ValuesRowLimit {
   wire : ValuesWireLimit
   rows : @step_bounds.StepBound
-  host : @host.Witness
   limit : @wire.LimitClaim
-}
-
-///|
-fn values_rows_fit_selected_limit(rows : ValuesRowLimit) -> Bool {
-  @wire.value(
-    @wire.program_proof_witness(@step_bounds.checked_proof(rows.rows)),
-  ) <=
-  @derivation.minimum_value(@wire.limit_minimum(rows.limit))
 }
 
 ///|
@@ -51,7 +41,9 @@ fn resolve_values_row_limit_metered(
     limits.max_candidates < 0 {
     return Err(InvalidLimits)
   }
-  if limits.max_candidates < 2 {
+  let ceiling = @policy.ceiling(wire.policy, "max_relation_output_rows")
+  let candidate_count = if ceiling is Some(_) { 2 } else { 1 }
+  if limits.max_candidates < candidate_count {
     return Err(BudgetExceeded)
   }
   let pipeline = values_resource_pipeline(wire.bound.owner)
@@ -60,16 +52,7 @@ fn resolve_values_row_limit_metered(
     return Err(InvalidOwner)
   }
   guard step.operation is @pipeline.Values(_) else { return Err(InvalidOwner) }
-  guard @policy.ceiling(wire.policy, "max_relation_output_rows")
-    is Some(ceiling) else {
-    return Err(MissingCeiling)
-  }
   let subject = "checked-step:" + step_index.to_string()
-  let metadata : @wire.Limits = {
-    max_bytes: limits.max_bytes,
-    max_nodes: limits.max_nodes,
-    max_depth: limits.max_depth,
-  }
   fn writer(hash : Bool) -> @encode.Writer raise @encode.EncodeFailure {
     if hash {
       @encode.hashing_writer(
@@ -99,35 +82,41 @@ fn resolve_values_row_limit_metered(
   let witness = @wire.program_proof_witness(@step_bounds.checked_proof(rows))
   let count = @wire.value(witness)
   try {
-    let host = match
-      @host.create(ceiling, {
-        max_bytes: values_metadata_bytes(meter, limits),
-        max_nodes: values_metadata_nodes(meter, limits),
-        max_depth: limits.max_depth,
-      }) {
-      Ok(v) => v
-      Err(e) => return Err(Host(e))
-    }
-    reserve_values_metadata(meter, limits, out => @host.emit(host, out))
-    let out = writer(false)
-    @host.emit(host, out)
-    let host_wire = match
-      @wire.admit(
-        @wire_utf8.encode(@encode.finish(out)),
-        @host.cid(host),
-        metadata,
-      ) {
-      Ok(v) => v
-      Err(e) => return Err(Admission(e))
-    }
-    let candidates = if @wire.cid(witness) < @wire.cid(host_wire) {
-      [witness, host_wire]
-    } else {
-      [host_wire, witness]
+    let (candidates, maximum) = match ceiling {
+      None => ([witness], count)
+      Some(ceiling) => {
+        let host = match
+          @host.create(ceiling, {
+            max_bytes: values_metadata_bytes(meter, limits),
+            max_nodes: values_metadata_nodes(meter, limits),
+            max_depth: limits.max_depth,
+          }) {
+          Ok(v) => v
+          Err(e) => return Err(Host(e))
+        }
+        reserve_values_metadata(meter, limits, out => @host.emit(host, out))
+        let out = writer(false)
+        @host.emit(host, out)
+        let host_wire = match
+          @wire.admit(@wire_utf8.encode(@encode.finish(out)), @host.cid(host), {
+            max_bytes: limits.max_bytes,
+            max_nodes: limits.max_nodes,
+            max_depth: limits.max_depth,
+          }) {
+          Ok(v) => v
+          Err(e) => return Err(Admission(e))
+        }
+        let candidates = if @wire.cid(witness) < @wire.cid(host_wire) {
+          [witness, host_wire]
+        } else {
+          [host_wire, witness]
+        }
+        (candidates, count.min(@policy.ceiling_value(ceiling)))
+      }
     }
     let claims = match
       @wire.check_arithmetic_claims(candidates, {
-        max_witnesses: 2,
+        max_witnesses: candidate_count,
         max_references: limits.max_nodes,
       }) {
       Ok(v) => v
@@ -149,15 +138,7 @@ fn resolve_values_row_limit_metered(
       }
       @encode.end_array(out)
       @encode.key(out, "effective_max")
-      let ceiling_value = @policy.ceiling_value(ceiling)
-      @encode.number_value(
-        out,
-        if count < ceiling_value {
-          count.to_double()
-        } else {
-          ceiling_value.to_double()
-        },
-      )
+      @encode.number_value(out, maximum.to_double())
       @encode.key(out, "enforcement")
       @encode.string_value(out, "engine_atomic")
       if cid is Some(cid) {
@@ -190,8 +171,16 @@ fn resolve_values_row_limit_metered(
       Ok(v) => v
       Err(e) => return Err(Admission(e))
     }
-    Ok({ wire, rows, host, limit, })
+    Ok({ wire, rows, limit, })
   } catch {
     e => Err(Encoding(e))
   }
+}
+
+///|
+fn values_rows_fit_selected_limit(rows : ValuesRowLimit) -> Bool {
+  @wire.value(
+    @wire.program_proof_witness(@step_bounds.checked_proof(rows.rows)),
+  ) <=
+  @derivation.minimum_value(@wire.limit_minimum(rows.limit))
 }

@@ -1741,8 +1741,8 @@ export type WireCheckOutcomeShape = Readonly<{
             }> | Readonly<{
                 issue: "unexpected_end" | "unexpected_token" | "invalid_escape" | "invalid_scalar" | "empty_identifier" | "unterminated_comment" | "invalid_number" | "invalid_parameter" | "unknown_reference" | "invalid_arguments" | "expected_boolean" | "invalid_bounds" | "function_lowering_unresolved" | "missing_field" | "wrong_type" | "unexpected_null" | "invalid_structure";
             }> | Readonly<{
-                contract_cid: "sha256:bd84013ad28c4dbd2d3afac24d2f1cb587e1835a94513d3b95b5770b627f6b87";
-                schema_cid: "sha256:9edfe1ddae873bc5b80888fcd96c8ace89c2ac0ec4843f3bf774f7403d65cf6f";
+                contract_cid: "sha256:06bf3a01df4ba3997bb8379ff9e07a2be0d340b75f888533a826456e4c91c395";
+                schema_cid: "sha256:1fcb08219e801ee9a2e78296e8e048669de86b0e479ce54069b944f9ebbf5de6";
                 schema_pointer: "/schema";
                 supplier: "checking_context_owner";
                 stage: "checking";
@@ -1874,8 +1874,8 @@ export type WireCheckOutcomeShape = Readonly<{
             }> | Readonly<{
                 issue: "unexpected_end" | "unexpected_token" | "invalid_escape" | "invalid_scalar" | "empty_identifier" | "unterminated_comment" | "invalid_number" | "invalid_parameter" | "unknown_reference" | "invalid_arguments" | "expected_boolean" | "invalid_bounds" | "function_lowering_unresolved" | "missing_field" | "wrong_type" | "unexpected_null" | "invalid_structure";
             }> | Readonly<{
-                contract_cid: "sha256:bd84013ad28c4dbd2d3afac24d2f1cb587e1835a94513d3b95b5770b627f6b87";
-                schema_cid: "sha256:9edfe1ddae873bc5b80888fcd96c8ace89c2ac0ec4843f3bf774f7403d65cf6f";
+                contract_cid: "sha256:06bf3a01df4ba3997bb8379ff9e07a2be0d340b75f888533a826456e4c91c395";
+                schema_cid: "sha256:1fcb08219e801ee9a2e78296e8e048669de86b0e479ce54069b944f9ebbf5de6";
                 schema_pointer: "/schema";
                 supplier: "checking_context_owner";
                 stage: "checking";
@@ -1920,7 +1920,7 @@ export type WireCheckOutcomeShape = Readonly<{
         verdict: "invalid" | "undetermined" | "verified";
     }>;
     outcome_schema_cid: string;
-    reason_schema_cid: "sha256:fa9d831272851c7ac22ba6e2e54005708ea3c45fe2af04226b49f3692556b453";
+    reason_schema_cid: "sha256:b76465d38c3fdd2a24ad3c42a5ad04e9aa5fcad23dd2d834019c3d04d7d060f4";
     version: "actql-check-outcome/0.1";
 }> | Readonly<{
     outcome: "failed";
@@ -2064,8 +2064,8 @@ export type WireCheckOutcomeShape = Readonly<{
             }> | Readonly<{
                 issue: "unexpected_end" | "unexpected_token" | "invalid_escape" | "invalid_scalar" | "empty_identifier" | "unterminated_comment" | "invalid_number" | "invalid_parameter" | "unknown_reference" | "invalid_arguments" | "expected_boolean" | "invalid_bounds" | "function_lowering_unresolved" | "missing_field" | "wrong_type" | "unexpected_null" | "invalid_structure";
             }> | Readonly<{
-                contract_cid: "sha256:bd84013ad28c4dbd2d3afac24d2f1cb587e1835a94513d3b95b5770b627f6b87";
-                schema_cid: "sha256:9edfe1ddae873bc5b80888fcd96c8ace89c2ac0ec4843f3bf774f7403d65cf6f";
+                contract_cid: "sha256:06bf3a01df4ba3997bb8379ff9e07a2be0d340b75f888533a826456e4c91c395";
+                schema_cid: "sha256:1fcb08219e801ee9a2e78296e8e048669de86b0e479ce54069b944f9ebbf5de6";
                 schema_pointer: "/schema";
                 supplier: "checking_context_owner";
                 stage: "checking";
@@ -2197,8 +2197,8 @@ export type WireCheckOutcomeShape = Readonly<{
             }> | Readonly<{
                 issue: "unexpected_end" | "unexpected_token" | "invalid_escape" | "invalid_scalar" | "empty_identifier" | "unterminated_comment" | "invalid_number" | "invalid_parameter" | "unknown_reference" | "invalid_arguments" | "expected_boolean" | "invalid_bounds" | "function_lowering_unresolved" | "missing_field" | "wrong_type" | "unexpected_null" | "invalid_structure";
             }> | Readonly<{
-                contract_cid: "sha256:bd84013ad28c4dbd2d3afac24d2f1cb587e1835a94513d3b95b5770b627f6b87";
-                schema_cid: "sha256:9edfe1ddae873bc5b80888fcd96c8ace89c2ac0ec4843f3bf774f7403d65cf6f";
+                contract_cid: "sha256:06bf3a01df4ba3997bb8379ff9e07a2be0d340b75f888533a826456e4c91c395";
+                schema_cid: "sha256:1fcb08219e801ee9a2e78296e8e048669de86b0e479ce54069b944f9ebbf5de6";
                 schema_pointer: "/schema";
                 supplier: "checking_context_owner";
                 stage: "checking";
@@ -2247,7 +2247,7 @@ export type WireCheckOutcomeShape = Readonly<{
     }>;
     correlation_ref: string;
     outcome_schema_cid: string;
-    reason_schema_cid: "sha256:fa9d831272851c7ac22ba6e2e54005708ea3c45fe2af04226b49f3692556b453";
+    reason_schema_cid: "sha256:b76465d38c3fdd2a24ad3c42a5ad04e9aa5fcad23dd2d834019c3d04d7d060f4";
     version: "actql-check-outcome/0.1";
 }> | Readonly<{
     correlation_ref: string;
@@ -2256,7 +2256,7 @@ export type WireCheckOutcomeShape = Readonly<{
         code: string;
     }>;
     outcome_schema_cid: string;
-    reason_schema_cid: "sha256:fa9d831272851c7ac22ba6e2e54005708ea3c45fe2af04226b49f3692556b453";
+    reason_schema_cid: "sha256:b76465d38c3fdd2a24ad3c42a5ad04e9aa5fcad23dd2d834019c3d04d7d060f4";
     version: "actql-check-outcome/0.1";
 }>;
 export type WireCheckLocationShape = Readonly<{

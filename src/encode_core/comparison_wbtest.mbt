@@ -73,7 +73,7 @@ test "comparison mismatch does not bypass full byte node depth or structural che
   } noraise {
     _ => assert_true(false)
   }
-  assert_true(incomplete.closed)
+  assert_true(incomplete.is_closed())
 }
 
 ///|
@@ -104,7 +104,7 @@ test "comparison cannot expose text or digest and cancellation retires its targe
     } noraise {
       _ => assert_true(false)
     }
-    assert_true(out.closed)
+    assert_true(out.is_closed())
     cancel_writer(out)
   }
 }
@@ -127,7 +127,7 @@ test "comparison completes long spans and refuses invalid tails after mismatch" 
   } noraise {
     _ => assert_true(false)
   }
-  assert_true(invalid.closed)
+  assert_true(invalid.is_closed())
   cancel_writer(invalid)
   let duplicate = comparing_writer("different", 100, 10, 2)
   begin_object(duplicate)

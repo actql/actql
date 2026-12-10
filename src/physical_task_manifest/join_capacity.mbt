@@ -1,4 +1,10 @@
 ///|
+pub suberror ApplicationJoinCapacityFailure {
+  JoinCapacityPolicy(@environment.CapacityIssue)
+  MissingJoinOutputCeiling(String)
+}
+
+///|
 /// Host capacity material for the example's join at step zero. The selected
 /// Environment policy supplies the ceiling. Main validates the witness, resolved
 /// minimum, application and owner; constructing this input is not success proof.
@@ -7,16 +13,25 @@ fn join_capacity_material(
   stage : String,
 ) -> @context.StageCapacityInput raise {
   let policy = @environment.capacity_policy(
-    @environment.read_capacity(environment, {
-      max_bytes: 10000,
-      max_nodes: 1000,
-      max_depth: 30,
-    }).unwrap(),
+    match
+      @environment.read_capacity(environment, {
+        max_bytes: 10000,
+        max_nodes: 1000,
+        max_depth: 30,
+      }) {
+      Ok(value) => value
+      Err(issue) => raise JoinCapacityPolicy(issue)
+    },
   )
-  let host = @host.create(
-    @capacity_policy.ceiling(policy, "max_relation_output_rows").unwrap(),
-    { max_bytes: 10000, max_nodes: 1000, max_depth: 30, },
-  ).unwrap()
+  guard @capacity_policy.ceiling(policy, "max_relation_output_rows")
+    is Some(ceiling) else {
+    raise MissingJoinOutputCeiling(stage)
+  }
+  let host = @host.create(ceiling, {
+    max_bytes: 10000,
+    max_nodes: 1000,
+    max_depth: 30,
+  }).unwrap()
   let writer = @encode.writer(10000, 1000, 30)
   @host.emit(host, writer)
   let host_text = @encode.finish(writer)

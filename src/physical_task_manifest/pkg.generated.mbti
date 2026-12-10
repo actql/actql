@@ -2,6 +2,7 @@
 package "actql/actql/physical_task_manifest"
 
 import {
+  "actql/actql/check_environment",
   "actql/actql/lowering_relation",
   "actql/actql/physical_strategy",
   "actql/actql/pipeline_check_context",
@@ -19,6 +20,10 @@ pub fn prepare_application_graph_prelude(String, String, String, String, DataPro
 pub fn validate_data_profile(DataProfile) -> Bool
 
 // Errors
+pub suberror ApplicationJoinCapacityFailure {
+  JoinCapacityPolicy(@check_environment.CapacityIssue)
+  MissingJoinOutputCeiling(String)
+}
 
 // Types and methods
 pub struct ApplicationGraphPrelude {

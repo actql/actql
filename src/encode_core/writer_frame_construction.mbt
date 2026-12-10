@@ -48,7 +48,7 @@ pub fn writer_next_frame_construction_extent(
   additional_nodes : Int32,
   additional_depth : Int32,
 ) -> @shape.CollectionConstructionExtent? {
-  if writer.closed || additional_nodes < 0 || additional_depth < 0 {
+  if writer.is_closed() || additional_nodes < 0 || additional_depth < 0 {
     return None
   }
   guard writer_next_live_keys(writer, additional_nodes) is Some(nodes) else {

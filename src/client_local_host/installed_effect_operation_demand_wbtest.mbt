@@ -205,11 +205,11 @@ test "original implementation control material shares the checked row inventory 
     prepared, request, contracts, baseline, controls,
   ).unwrap()
   assert_eq(selected.rows, baseline.rows)
-  assert_true(selected.rows > 0)
+  assert_true(selected.rows is Some(count) && count > 0)
   assert_eq(selected.held_children, baseline.held_children)
   assert_eq(selected.limits.attempts, baseline.limits.attempts)
   assert_eq(selected.limits.transfer_bytes, baseline.limits.transfer_bytes)
-  let rows = selected.rows.to_int64()
+  let rows = selected.rows.unwrap().to_int64()
   assert_eq(
     @execution.execution_capacity_retained_bytes(
       selected.operation_control_capacity,
@@ -737,14 +737,14 @@ test "temporal Effect plan quotes original Source requirement and retained conte
 test "selected Effect operations add actual occurrence demand to the same Compute quote" {
   let (prepared, request, contracts) = effect_operation_plan_inputs()
   let plan = effect_operation_plan_fixture(prepared, request, contracts)
-  assert_eq(plan.rows, 1)
+  assert_eq(plan.rows, Some(1))
   assert_eq(plan.limits.attempts - plan._observed_compute_limits.attempts, 3)
   assert_eq(
     plan.limits.transfer_bytes - plan._observed_compute_limits.transfer_bytes,
     43L,
   )
   // Equal send-extent references at two occurrences remain two holdings/uses.
-  assert_eq(prepared_installed_effect_managed_capture_children(plan), 4)
+  assert_eq(prepared_installed_effect_managed_capture_children(plan), Some(4))
   assert_true(
     plan.limits.retained_bytes >=
     plan._observed_compute_limits.retained_bytes + 750L,
@@ -822,7 +822,7 @@ test "Effect plan snapshots selected arrays and never treats returned quote DATA
   quote.fill(0L)
   assert_eq(prepared_installed_effect_managed_requirements(plan), original)
   assert_eq(plan.operations.length(), 1)
-  assert_eq(prepared_installed_effect_managed_capture_children(plan), 1)
+  assert_eq(prepared_installed_effect_managed_capture_children(plan), Some(1))
 }
 
 ///|
@@ -1115,7 +1115,7 @@ test "operation demand follows checked zero or three rows and both ordered Effec
       [first, second],
       provider_factory=_ => [],
     ).unwrap()
-    assert_eq(plan.rows, count)
+    assert_eq(plan.rows, Some(count))
     assert_eq(
       plan.limits.attempts - plan._observed_compute_limits.attempts,
       2 + 2 * count,
@@ -1126,7 +1126,7 @@ test "operation demand follows checked zero or three rows and both ordered Effec
     )
     assert_eq(
       prepared_installed_effect_managed_capture_children(plan),
-      2 + 2 * count,
+      Some(2 + 2 * count),
     )
     assert_true(
       prepare_installed_effect_managed_plan(
@@ -1292,7 +1292,7 @@ test "Effect Compute keeps the same checked four-row leaf demand before operatio
       "sha256:" + "b".repeat(64),
     ).unwrap()
     let plan = effect_operation_plan_fixture(prepared, request, contracts)
-    assert_eq(plan.rows, 4)
+    assert_eq(plan.rows, Some(4))
     assert_eq(plan.capacity_plan.imports.wire.max_columns, 3)
     assert_eq(plan.capacity_plan.exports.wire.max_columns, 3)
     assert_true(
@@ -1395,10 +1395,10 @@ test "standard capture extent refuses overflow and row-slot reuse without changi
 ///|
 test "Source Effect operations use their SAME checked Result bound after unknown input" {
   let plan = effect_operation_source_plan_fixture(bounded_output=true)
-  assert_eq(plan.rows, 1)
+  assert_eq(plan.rows, Some(1))
   // Both original occurrence ceilings remain. Before captured input exists,
   // only the fixed member is funded; its row is retained on the same Run.
-  assert_eq(plan.held_children, 2)
+  assert_eq(plan.held_children, Some(2))
   assert_eq(plan.limits.attempts - plan._observed_compute_limits.attempts, 1)
   assert_eq(
     plan.limits.transfer_bytes - plan._observed_compute_limits.transfer_bytes,
@@ -1410,23 +1410,16 @@ test "Source Effect operations use their SAME checked Result bound after unknown
 ///|
 test "Effect Result bounds preserve unknown inputs instead of assuming the observed rows" {
   let plan = effect_operation_source_plan_fixture()
-  assert_eq(
-    plan.rows,
-    @publication_host.client_standard_values_sequence_limits().max_rows,
-  )
-  assert_eq(plan.held_children, 1 + plan.rows)
+  assert_eq(plan.rows, None)
+  assert_eq(plan.held_children, None)
 }
 
 ///|
 test "unknown Effect input funds fixed member work without reserving future policy-max rows" {
   let plan = effect_operation_source_plan_fixture()
   assert_true(plan.capacity_plan.demand_inventory.unwrap().closed_rows is None)
-  // The unchanged executor/coordinate ceiling remains a rejection bound.
-  assert_eq(
-    plan.rows,
-    @publication_host.client_standard_values_sequence_limits().max_rows,
-  )
-  assert_eq(plan.held_children, 1 + plan.rows)
+  assert_eq(plan.rows, None)
+  assert_eq(plan.held_children, None)
   // Only the actual fixed member is initially admitted. Unknown is not a
   // zero-row fact and cannot enter any row constructor before captured input.
   assert_eq(plan.limits.attempts - plan._observed_compute_limits.attempts, 1)
@@ -1439,10 +1432,7 @@ test "unknown Effect input funds fixed member work without reserving future poli
       plan.operation_control_capacity,
     ) <
     @execution.execution_capacity_retained_bytes(
-      installed_effect_operation_control_capacity(
-        plan.held_children,
-        recovery_members=plan.operations.length(),
-      ).unwrap(),
+      installed_effect_control_capacity_for_rows(plan, 101).unwrap().0,
     ),
   )
 }
@@ -1453,8 +1443,8 @@ test "Effect Result bounds keep multiple original member occurrences and endpoin
     bounded_output=true,
     second_result=true,
   )
-  assert_eq(plan.rows, 3)
-  assert_eq(plan.held_children, 8)
+  assert_eq(plan.rows, Some(3))
+  assert_eq(plan.held_children, Some(8))
   // The two fixed members are funded first, preserving all eight original
   // member/row coordinate ceilings for later actual captured input.
   assert_eq(plan.limits.attempts - plan._observed_compute_limits.attempts, 2)
@@ -1679,7 +1669,7 @@ test "installed Effect Plan sums retained pure outputs and takes one sequential 
   let original = effect_constructor_peak_fixture(
     prepared, request, contracts, true,
   )
-  assert_eq(original.rows, 1)
+  assert_eq(original.rows, Some(1))
   assert_eq(original.limits.retained_bytes, retained_only.limits.retained_bytes)
   assert_eq(original.limits.attempts, retained_only.limits.attempts)
   assert_eq(original.limits.transfer_bytes, retained_only.limits.transfer_bytes)
@@ -1762,7 +1752,7 @@ test "control callback and pure constructor share only actual sequential workspa
       original,
       @execution.execution_capacity(7L, 47L).unwrap(),
     ).unwrap()
-    let count = actual.rows
+    let count = actual.rows.unwrap()
     assert_eq(actual.limits.retained_bytes, without.limits.retained_bytes)
     assert_eq(actual.limits.attempts, without.limits.attempts)
     assert_eq(actual.limits.transfer_bytes, without.limits.transfer_bytes)

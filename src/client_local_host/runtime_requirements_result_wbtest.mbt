@@ -105,3 +105,43 @@ test "legacy simultaneous demand stays distinct from runtime Result selection" {
     ),
   )
 }
+
+///|
+test "runtime requirements accept the per-operation node quote for an equal join over 10000 rows" {
+  let keys = Array::makei(100, index => "{\"key\":\{index % 10}}").join(",")
+  let numbers = Array::makei(100, index => "{\"sequence\":\{index}}").join(",")
+  let field = "{\"type\":\"number\",\"nullable\":false}"
+  let extra_fields = Array::makei(8, index => "\"other\{index}\":\{field}").join(
+    ",",
+  )
+  let extra_values = Array::makei(8, index => "\"other\{index}\":0").join(",")
+  let dimension = Array::makei(10, index => {
+    "{\"lookup\":\{index},\"stamp\":100,\{extra_values}}"
+  }).join(",")
+  let document =
+    $|{"version":"actql/0.1","id":"equal-join-requirements","stages":[{"id":"main","inputs":{},"steps":[
+    $|{"as":"keys","values":{"schema":{"key":\{field}},"rows":[\{keys}]}},
+    $|{"as":"numbers","values":{"schema":{"sequence":\{field}},"rows":[\{numbers}]}},
+    $|{"as":"expanded","from":"keys","cross_join":{"with":"numbers","select":{"key":"left.key","sequence":"right.sequence"}}},
+    $|{"as":"dimension","values":{"schema":{"lookup":\{field},"stamp":\{field},\{extra_fields}},"rows":[\{dimension}]}},
+    $|{"as":"matched","from":"expanded","join":{"kind":"inner","with":"dimension","on":[{"left":"key","right":"lookup"}],"select":{"key":"left.key","sequence":"left.sequence"}}}],
+    $|"results":{"rows":{"from":"matched","fields":["key","sequence"]}}}],
+    $|"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
+  let prepared = runtime_requirements_union_prepared(source_json=Some(document))
+  let assets = @publication_host.client_local_product_assets()
+  let requirements = prepare_source_free_runtime_requirements_result(
+    prepared,
+    runtime_result_contracts(),
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+  ).unwrap()
+  let scalar = requirements.capacity_plan.scalar_demand.unwrap()
+  let observed = requirements.capacity_plan.value_node_demand.unwrap()
+  println(
+    "scalar \{scalar.value_nodes}, per-operation \{observed.nodes}, rows \{scalar.rows}",
+  )
+  assert_true(observed.nodes < scalar.value_nodes)
+  assert_eq(requirements.capacity_plan.values.max_nodes, observed.nodes)
+  assert_eq(requirements.maximum_limits().retained_bytes, 536870912L)
+}

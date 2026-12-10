@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {before,test} from 'node:test';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
+import {setTimeout as delay} from 'node:timers/promises';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {verifyLocalSourceRuntime,assertSourceRuntimeReceiptCurrent} from '../../scripts/verify-local-source-runtime.mjs';
@@ -47,3 +48,67 @@ for(const [width,count] of [[1,1],[100,99],[100,100],[101,1]]){
   }
  });
 }
+
+test('Node Local JOIN uses byte capacity and honors authored output bounds', async () => {
+ const directory = await mkdtemp(join(tmpdir(), 'actql-relation-capacity-'));
+ const {createHostObservationConnection} = await import('@actql/local-node/observation');
+ const observation = createHostObservationConnection({deliver() {}});
+ const db = await open({stateDir: directory, installation: {observation}});
+ let completed = false;
+ try {
+  const {relationCountCapacityProgram} = await import('../../scripts/fixtures/relation-count-capacity.mjs');
+  const start = (width, maximum) => db.startSource(
+   JSON.stringify(relationCountCapacityProgram(width, maximum)), {format: 'json'});
+  const small = await start(1);
+  assert.equal((await small.wait({signal: AbortSignal.timeout(60000)})).status, 'succeeded');
+  assert.deepEqual(await small.result('answer').all(), [{payload: 'x'}]);
+  const runs = [{run: small, failure: undefined}];
+  for (const [width, maximum] of [[8192, undefined], [1, 1000]]) {
+   const attempted = await start(width, maximum);
+   const state = await attempted.wait({signal: AbortSignal.timeout(60000)});
+   assert.equal(state.status, 'failed');
+   assert.equal(state.result_available, false);
+   assert.equal(state.terminal_error?.code, 'ACTQL_E_UNPUBLISHED_RUN');
+   assert.match(state.terminal_error.message, maximum === undefined
+    ? /^Budget exceeded:.*dimension=execution_bytes;.*policy=536870912; unit=logical_bytes;/u
+    : /cause=rows\.row_limit\./u);
+   runs.push({run: attempted, failure: state.terminal_error});
+  }
+  // A terminal result can be published while its physical release still runs.
+  const signal = AbortSignal.timeout(60000);
+  for (const {run, failure} of runs) {
+   let status = await run.status({signal});
+   while (status.control.physical_stop !== 'confirmed') {
+    await delay(10, undefined, {signal});
+    status = await run.status({signal});
+   }
+   assert.deepEqual(status.terminal_error, failure);
+  }
+  completed = true;
+ } finally {
+  await db.close();
+  assertSourceRuntimeReceiptCurrent(coherence);
+  if (completed) await rm(directory, {recursive: true, force: true});
+ }
+});
+
+test('Node Local equal-key JOIN publishes 10,000 rows and reaches its 50,000th match', async () => {
+ const directory = await mkdtemp(join(tmpdir(), 'actql-equality-capacity-'));
+ const {assertRelationEqualityRows, relationEqualityCapacityProgram} =
+  await import('../../scripts/fixtures/relation-count-capacity.mjs');
+ const db = await open({stateDir: directory});
+ let completed = false;
+ try {
+  for (const count of [10000, 50000]) {
+   const run = await db.startSource(JSON.stringify(relationEqualityCapacityProgram(count)), {format: 'json'});
+   const status = await run.wait({signal: AbortSignal.timeout(60000)});
+   assert.equal(status.status, 'succeeded', JSON.stringify(status));
+   assertRelationEqualityRows(await run.result('answer').all(), count);
+  }
+  completed = true;
+ } finally {
+  await db.close();
+  assertSourceRuntimeReceiptCurrent(coherence);
+  if (completed) await rm(directory, {recursive: true, force: true});
+ }
+});

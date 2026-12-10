@@ -177,6 +177,9 @@ fn local_execute_original_publish_file_source(
       )
     Err(issue) => {
       business.file_publication_failure = Some(issue)
+      if issue is CapturedPublication(original) {
+        local_captured_publication_command_diagnostic(original)
+      }
       stop(local_file_result_publication_failure_message(issue))
     }
   }

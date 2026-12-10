@@ -36,6 +36,14 @@ fn derive_join_limits(
   }
   let materials = derived.materials.copy()
   let wiring = @stage_results.local_source_wiring(prepared)
+  let relation_ceiling = @policy.ceiling(
+    selected_policy, "max_relation_output_rows",
+  )
+  let temporal_ceiling = if relation_ceiling is None {
+    @policy.ceiling(selected_policy, "max_temporal_output_rows")
+  } else {
+    relation_ceiling
+  }
   for stage in 0..<materials.length() {
     if !spend(1) {
       return Err(BudgetExceeded)
@@ -57,8 +65,8 @@ fn derive_join_limits(
         covered[step] = true
       }
     }
-    let requests : Array[@host.ResolvedLimitRequest] = []
-    let steps : Array[Int32] = []
+    let relational : Array[(Int32, @host.ResolvedLimitRequest)] = []
+    let temporal : Array[(Int32, @host.ResolvedLimitRequest)] = []
     for index in 0..<@pipeline.step_count(pipeline) {
       if !spend(1) {
         return Err(BudgetExceeded)
@@ -77,55 +85,83 @@ fn derive_join_limits(
           candidates.push(@step_bounds.checked_proof(bound))
         }
       }
+      let uses_temporal_envelope = step.operation is @pipeline.IntervalJoin(..) ||
+        step.operation is @pipeline.AsOfJoin(..)
+      if !uses_temporal_envelope &&
+        relation_ceiling is None &&
+        candidates.is_empty() {
+        // The actual-row executor prices each output before adding it. Keep
+        // unknown output evidence unknown rather than installing a Host count.
+        continue
+      }
       let subject = "join:checked-step:" + index.to_string() + ":output"
       if !spend(subject.length()) {
         return Err(BudgetExceeded)
       }
-      requests.push({ subject, candidates, })
-      steps.push(index)
+      let request : @host.ResolvedLimitRequest = { subject, candidates, }
+      if uses_temporal_envelope {
+        temporal.push((index, request))
+      } else {
+        relational.push((index, request))
+      }
     }
-    if requests.is_empty() {
+    if relational.is_empty() && temporal.is_empty() {
       continue
     }
-    guard @policy.ceiling(selected_policy, "max_relation_output_rows")
-      is Some(ceiling) else {
-      return Err(MissingJoinCeiling(stage))
-    }
-    let extended = match
-      @host.extend_resolved_limits(
-        material.sources,
-        ceiling,
-        requests,
-        @wire.EngineAtomic,
-        {
-          max_work: remaining,
-          max_bytes: metadata.max_bytes - bytes,
-          max_nodes: metadata.max_nodes - nodes,
-          max_depth: metadata.max_depth,
-        },
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(ResolvedJoinLimits(stage, issue))
-    }
-    let usage = @host.resolved_limit_usage(extended)
-    if !spend(usage.0) ||
-      usage.1 > metadata.max_bytes - bytes ||
-      usage.2 > metadata.max_nodes - nodes {
-      return Err(BudgetExceeded)
-    }
-    bytes += usage.1
-    nodes += usage.2
     let consumers = material.consumers.copy()
-    for request in 0..<requests.length() {
-      guard @host.resolved_limit_index(extended, request) is Some(index) else {
+    let mut sources = material.sources
+    for
+      (pending, ceiling) in [
+        (relational, relation_ceiling),
+        (temporal, temporal_ceiling),
+      ] {
+      if pending.is_empty() {
+        continue
+      }
+      let requests = pending.map(pair => pair.1)
+      let limits : @host.ResolvedLimitLimits = {
+        max_work: remaining,
+        max_bytes: metadata.max_bytes - bytes,
+        max_nodes: metadata.max_nodes - nodes,
+        max_depth: metadata.max_depth,
+      }
+      let issued = if ceiling is Some(ceiling) {
+        @host.extend_resolved_limits(
+          sources,
+          ceiling,
+          requests,
+          @wire.EngineAtomic,
+          limits,
+        )
+      } else {
+        @host.extend_program_resolved_limits(
+          sources,
+          requests,
+          @wire.EngineAtomic,
+          limits,
+        )
+      }
+      let extended = match issued {
+        Ok(value) => value
+        Err(issue) => return Err(ResolvedJoinLimits(stage, issue))
+      }
+      let usage = @host.resolved_limit_usage(extended)
+      if !spend(usage.0) ||
+        usage.1 > metadata.max_bytes - bytes ||
+        usage.2 > metadata.max_nodes - nodes {
         return Err(BudgetExceeded)
       }
-      consumers.push(@capacity.Join(step=steps[request], output=index))
+      bytes += usage.1
+      nodes += usage.2
+      sources = @host.resolved_limit_sources(extended)
+      for request in 0..<pending.length() {
+        guard @host.resolved_limit_index(extended, request) is Some(index) else {
+          return Err(BudgetExceeded)
+        }
+        consumers.push(@capacity.Join(step=pending[request].0, output=index))
+      }
     }
-    materials[stage] = {
-      sources: @host.resolved_limit_sources(extended),
-      consumers,
-    }
+    materials[stage] = { sources, consumers, }
   }
   Ok({
     ..derived,

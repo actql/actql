@@ -171,7 +171,7 @@ test "WITH JOIN retains the authored output guard rather than the frontend defau
   assert_true(
     @query_program.compile_query_script(script, pair_context(), {
       ..construction_limits(),
-      max_join_output_rows: 9L,
+      max_join_output_rows: Some(9L),
     })
     is Err(_),
   )

@@ -106,6 +106,29 @@ test "Values command projects only the original typed row execution limit" {
 }
 
 ///|
+test "Native Result wire byte refusal uses the established public execution limit" {
+  local_command_diagnostic_reset()
+  let refusal : @encode.OutputByteRefusal = {
+    requested: 2,
+    available: 1,
+    limit: 65536,
+  }
+  let failure : @local_publication.NativeCapturedRunPublicationPreparationIssue = PrepareCleanup(
+    Output(0, ResultByteLimit(refusal)),
+    [{ result: 0, issue: Closed, }],
+  )
+  local_captured_publication_command_diagnostic(failure)
+  let detail = local_values_publication_failure_message(Publication(failure))
+  assert_eq(
+    local_command_primary_diagnostic(detail),
+    (
+      "ACTQL_E_EXECUTION_LIMIT", "LocalResultPublicationNotReady: result_wire_bytes limit (requested 2 additional bytes, 1 bytes available, limit 65536 bytes)",
+    ),
+  )
+  local_command_diagnostic_reset()
+}
+
+///|
 test "Values command returns the byte refusal and both original lookup IDs" {
   local_command_diagnostic_reset()
   let issue : @local_host.NativeClientValuesWorkIssue = Execution(

@@ -140,8 +140,8 @@ fn installed_effect_operation_control_capacity(
   let retained : @execution.PreparationRepresentationUnits = {
     // Optional Host input tuple/Some and its retained opaque capacity. Wire
     // text remains with the already-funded original Preview producer.
-    // One same-Run optional actual-row inventory adds its field and one Some
-    // carrier at most, independently of how many operation bodies are live.
+    // Same-Run actual rows and their checked child ceiling retain one
+    // additional scalar independently of the number of operation bodies.
     // The request, footprint, Ledger-open and Ledger-family selectors each add one method/context pair
     // and a fixed original-coordinate call vector (4H14R3W each). The optional frame retains one
     // variant/Some and the existing child reference, never another body owner.
@@ -199,7 +199,7 @@ fn installed_effect_operation_control_capacity(
     recovery.reference_slots,
     // The active codec retains its separately charged original output bound.
     scalar_words: dependency_cache.scalar_words +
-    30L +
+    31L +
     receipt_preflight.scalar_words +
     2L +
     8L +
@@ -376,7 +376,11 @@ fn borrow_installed_effect_operation_original(
   guard owner.ledger is Some(ledger) else { return Err(Retired) }
   if !physical_equal(plan, expected_plan) ||
     row_index < 0 ||
-    row_index >= (if per_row { plan.rows } else { 1 }) {
+    (if per_row {
+      plan.rows is Some(maximum) && row_index >= maximum
+    } else {
+      row_index >= 1
+    }) {
     return refuse_installed_effect_operation_after_current(
       owner,
       prepared,
@@ -766,6 +770,7 @@ fn retain_installed_effect_operation_controls(
         ledger_codec_retained: 0L,
         native_output_retained: 0L,
         captured_rows: None,
+        captured_children: None,
         host_input: None,
         dependency_static: Map([]),
         dependency_group: None,
@@ -2358,8 +2363,8 @@ fn installed_effect_host_preview_input_capacity(
 fn installed_effect_control_capacity_for_rows(
   plan : ClientInstalledEffectManagedPlan,
   rows : Int32,
-) -> (@execution.ExecutionCapacity, Int64)? {
-  if rows < 0 || rows > plan.rows {
+) -> (@execution.ExecutionCapacity, Int64, Int32)? {
+  if rows < 0 || (plan.rows is Some(maximum) && rows > maximum) {
     return None
   }
   let mut children = 0L
@@ -2421,7 +2426,7 @@ fn installed_effect_control_capacity_for_rows(
     @execution.add_execution_capacity(base, implementation) is Some(capacity) else {
     return None
   }
-  Some((capacity, idle))
+  Some((capacity, idle, children.to_int()))
 }
 
 ///|
@@ -2578,7 +2583,8 @@ pub fn retain_installed_effect_recovered_input_inventory(
     }
     guard @publication.effect_preview_row_count(preview, member_index)
       is Some(count) &&
-      count <= plan.rows else {
+      count >= 0 &&
+      !(plan.rows is Some(maximum) && count > maximum) else {
       return Err(InsufficientCapacity)
     }
     rows = Int32::max(rows, count)
@@ -2609,6 +2615,26 @@ pub fn retain_installed_effect_recovered_input_inventory(
 }
 
 ///|
+/// Retain the prepared ceiling when it exists. Otherwise only the inventory
+/// already reserved on this exact Run can size the physical child vector.
+pub fn installed_effect_operation_child_ceiling(
+  owner : ClientInstalledManagedRun,
+  expected_plan : ClientInstalledEffectManagedPlan,
+) -> Int32? {
+  guard owner.original is Some(original) &&
+    physical_equal(original, owner) &&
+    owner.preparation is Some(PlannedEffectManaged(_, plan)) &&
+    physical_equal(plan, expected_plan) else {
+    return None
+  }
+  match plan.held_children {
+    Some(_) => plan.held_children
+    None =>
+      owner.effect_operation_controls.bind(control => control.captured_children)
+  }
+}
+
+///|
 // Warm capture and cold Preview use this SAME existing reservation/fold. Only
 // the original inventory witness differs; consumed work is never refunded.
 fn retain_installed_effect_control_row_inventory(
@@ -2621,7 +2647,7 @@ fn retain_installed_effect_control_row_inventory(
   rows : Int32,
   check_inventory : () -> Result[Unit, ClientInstalledManagedRunIssue],
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
-  if rows < 0 || rows > plan.rows {
+  if rows < 0 || (plan.rows is Some(maximum) && rows > maximum) {
     return Err(InsufficientCapacity)
   }
   if control.construction_active ||
@@ -2629,10 +2655,12 @@ fn retain_installed_effect_control_row_inventory(
     (control.captured_rows is Some(original) && original != rows) {
     return Err(AlreadyBound)
   }
-  guard installed_effect_control_capacity(
+  guard installed_effect_control_capacity_for_rows(plan, rows)
+    is Some((inventory_capacity, inventory_idle, children)) &&
+    installed_effect_control_capacity(
       Some(control),
       plan,
-      captured_rows=Some(rows),
+      row_capacity=Some((inventory_capacity, inventory_idle)),
     )
     is Some((capacity, idle)) else {
     return Err(Unsupported)
@@ -2663,6 +2691,7 @@ fn retain_installed_effect_control_row_inventory(
     Ok(_) => {
       if plan.closed_rows is None {
         control.captured_rows = Some(rows)
+        control.captured_children = Some(children)
       }
       Ok(())
     }
@@ -2678,7 +2707,7 @@ fn installed_effect_control_capacity(
   plan : ClientInstalledEffectManagedPlan,
   input~ : (String, @execution.ExecutionCapacity)? = None,
   codec_workspace~ : Int64? = None,
-  captured_rows~ : Int32? = None,
+  row_capacity~ : (@execution.ExecutionCapacity, Int64)? = None,
   codec_retained~ : Int64? = None,
   constructor_frame~ : ClientEffectControlConstructorFrame?? = None,
   dependency_capacity~ : @execution.ExecutionCapacity? = None,
@@ -2707,17 +2736,23 @@ fn installed_effect_control_capacity(
       None => 0L
     },
   )
-  let rows = match captured_rows {
-    Some(_) => captured_rows
-    None => control.bind(value => value.captured_rows)
-  }
-  let (base, base_idle) = if plan.closed_rows is None && rows is Some(rows) {
-    guard installed_effect_control_capacity_for_rows(plan, rows) is Some(value) else {
-      return None
-    }
-    value
-  } else {
-    (plan.operation_control_capacity, plan.operation_control_idle_execution)
+  let (base, base_idle) = match row_capacity {
+    Some(value) => value
+    None =>
+      match control.bind(value => value.captured_rows) {
+        Some(rows) => {
+          guard installed_effect_control_capacity_for_rows(plan, rows)
+            is Some((capacity, idle, _)) else {
+            return None
+          }
+          (capacity, idle)
+        }
+        None =>
+          (
+            plan.operation_control_capacity,
+            plan.operation_control_idle_execution,
+          )
+      }
   }
   let dependency = match dependency_capacity {
     Some(_) => dependency_capacity

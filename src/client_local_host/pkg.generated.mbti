@@ -773,6 +773,8 @@ pub fn installed_effect_normalized_dependency_capacity(Int32, Int32, Int32) -> @
 
 pub fn installed_effect_opaque_boundary_footprint_capacity(String, String, Int32) -> @execution_relation.ExecutionCapacity?
 
+pub fn installed_effect_operation_child_ceiling(ClientInstalledManagedRun, ClientInstalledEffectManagedPlan) -> Int32?
+
 pub fn installed_effect_operation_extent_capacity(ClientInstalledEffectOperationExtent) -> @execution_relation.ExecutionCapacity
 
 pub fn installed_effect_operation_extent_physical(ClientInstalledEffectOperationExtent) -> Bool
@@ -1503,7 +1505,7 @@ pub fn prepare_source_free_runtime_requirements(@run_publication_host.PreparedCl
 
 pub fn prepare_source_free_runtime_requirements_result(@run_publication_host.PreparedClientProgram, ClientInstalledSequenceContracts, String, String?, String?) -> Result[ClientLocalRequirements, ClientLocalRequirementsIssue]
 
-pub fn prepared_installed_effect_managed_capture_children(ClientInstalledEffectManagedPlan) -> Int32
+pub fn prepared_installed_effect_managed_capture_children(ClientInstalledEffectManagedPlan) -> Int32?
 
 pub fn prepared_installed_effect_managed_operation(ClientInstalledEffectManagedPlan, Int32, Bool, Int32, String) -> Result[ClientInstalledEffectOperationExtent, ClientInstalledManagedRunIssue]
 
@@ -1513,7 +1515,7 @@ pub fn prepared_installed_effect_managed_requirements(ClientInstalledEffectManag
 
 pub fn prepared_installed_effect_managed_requirements_fixed(ClientInstalledEffectManagedPlan) -> FixedArray[Int64]
 
-pub fn prepared_installed_effect_managed_shape(ClientInstalledEffectManagedPlan) -> (Int32, Int32, Int32)
+pub fn prepared_installed_effect_managed_shape(ClientInstalledEffectManagedPlan) -> (Int32?, Int32, Int32?)
 
 pub fn prepared_installed_effect_managed_source(ClientInstalledEffectManagedPlan, Int32) -> Result[(@client_row_source_host.RowDeclaration, @query_planning.QueryRequirement, @client_row_source_host.RowAcquisition, ClientInstalledCaptureCapacity), ClientInstalledManagedRunIssue]
 

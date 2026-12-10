@@ -1837,7 +1837,8 @@ for (const entrance of ['local', 'http']) {
     assert.deepEqual(exhausted.report.reasons, []);
     assert.deepEqual(exhausted.report.coverage.limits, [{code: 'analysis_budget_exhausted'}]);
     assert.deepEqual(exhausted.report.runnable, {verdict: 'no', reasons: [{code: 'analysis_budget_exhausted'}]});
-    const program = authoringProgram(); program.stages[0].steps.splice(2, 0, {take: 1});
+    const program = authoringProgram();
+    program.stages[0].steps.splice(2, 0, {dedupe_rows: {by: ['n'], order_by: [{n: 'asc'}]}});
     const incomplete = await client.check(program, {kind: 'program', scope: 'template_only'});
     assert.equal(incomplete.report.verdict, 'undetermined');
     assert.equal(incomplete.report.coverage.limits[0].code, 'implementation_limit');
@@ -1857,8 +1858,8 @@ for (const entrance of ['local', 'http']) {
       assert.deepEqual(outcome.report.scope, {kind: 'template_only'});
       const expected = {code: 'host_capacity_policy_required', facts: {
         // Independent current contract/schema pins, adopted by #2456.
-        contract_cid: 'sha256:bd84013ad28c4dbd2d3afac24d2f1cb587e1835a94513d3b95b5770b627f6b87',
-        schema_cid: 'sha256:9edfe1ddae873bc5b80888fcd96c8ace89c2ac0ec4843f3bf774f7403d65cf6f',
+        contract_cid: 'sha256:06bf3a01df4ba3997bb8379ff9e07a2be0d340b75f888533a826456e4c91c395',
+        schema_cid: 'sha256:1fcb08219e801ee9a2e78296e8e048669de86b0e479ce54069b944f9ebbf5de6',
         schema_pointer: '/schema', supplier: 'checking_context_owner', stage: 'checking'}};
       assert.deepEqual(getCheckContextRequirements(outcome), [expected]);
       assert.deepEqual(outcome.report.reasons, []);

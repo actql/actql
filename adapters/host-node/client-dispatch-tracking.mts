@@ -210,13 +210,16 @@ export function createClientDispatchTracking<Ref extends DispatchRef>({entries, 
   const settleCredentialRefusal = (ref: Ref) => credentialRefusalPending(ref)
     ? settleRetainedEntry(current(ref)!) : undefined;
 
-  const drain = async () => {
+  const drain = async (waitForDeliveries?: () => Promise<void>) => {
     for (;;) {
       const running = [...entries.values()].filter(entry => !entry.settled);
       if (running.length === 0) break;
       if (beforeDrain !== undefined) for (const entry of running) beforeDrain(entry);
       await Promise.allSettled(running.map(entry => entry.promise));
     }
+    // A finished dispatch can still lend logical observation records to the
+    // queue. Its deadline is no acknowledgement; retry the same owner below.
+    if (entries.size !== 0 && waitForDeliveries !== undefined) await waitForDeliveries();
     for (const entry of [...entries.values()]) {
       await settleRetainedEntry(entry);
     }

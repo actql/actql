@@ -122,6 +122,8 @@ pub fn null_value(Writer) -> Unit raise EncodeFailure
 
 pub fn number_value(Writer, Double) -> Unit raise EncodeFailure
 
+pub fn observed_writer_byte_refusal(Writer) -> OutputByteRefusal?
+
 pub fn observed_writer_usage(Writer) -> (Int32, Int32, Int32)
 
 pub fn ordered_key(Writer, String) -> Unit raise EncodeFailure
@@ -213,6 +215,13 @@ pub(all) struct MeasurementOperationConstruction {
 }
 
 type OrderedKeyEmitCursor
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OutputByteRefusal {
+  requested : Int32
+  available : Int32
+  limit : Int32
+}
 
 type StringEmitCursor
 

@@ -3,14 +3,14 @@
     {
       "unit": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "guard": null,
-      "policy_cid": "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9",
+      "policy_cid": "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4",
       "host_cids": [
-        "sha256:0c8a9c685fee92b50f5380b83cec3272f0b082091dc4543864af277992deb189",
-        "sha256:f9830b072670c8058d5ed18c6b35bc106652a895444188a6f78158d4c58455cc"
+        "sha256:48864f34c4e5203846e2a848fd7e936a35ed740fb2ca04055a22044e4ba10dcb",
+        "sha256:a5f7aebd05740027f488ce3016f01a05ae45ec90f34669db366d474197b19a88"
       ],
       "limit_cids": [
-        "sha256:8847fc22b481078f624402a63f851c6236ca8565a3e73279e87756d255b95157",
-        "sha256:16b0d0f2101ded44b0549595040dd825ca95030e84725d432569d41622ce0a07"
+        "sha256:da5ad1c0789571be28f75a427da19b849951941b1a2ca72814dac924458abe3e",
+        "sha256:b1dbe6e091fb75379b476f687ee7741157d6f07a41e2f946ae2c9f791e265ece"
       ],
       "limits": [
         {
@@ -29,17 +29,17 @@
               "role": "host_ceiling",
               "law_id": "actql.host.graph-paths",
               "dependencies": [
-                "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9"
+                "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4"
               ],
               "derivation": {
                 "op": "source"
               },
               "source": {
                 "kind": "host_policy",
-                "policy_cid": "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9",
+                "policy_cid": "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4",
                 "field": "max_graph_paths"
               },
-              "witness_cid": "sha256:0c8a9c685fee92b50f5380b83cec3272f0b082091dc4543864af277992deb189"
+              "witness_cid": "sha256:48864f34c4e5203846e2a848fd7e936a35ed740fb2ca04055a22044e4ba10dcb"
             }
           ]
         },
@@ -59,17 +59,17 @@
               "role": "host_ceiling",
               "law_id": "actql.host.graph-output",
               "dependencies": [
-                "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9"
+                "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4"
               ],
               "derivation": {
                 "op": "source"
               },
               "source": {
                 "kind": "host_policy",
-                "policy_cid": "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9",
+                "policy_cid": "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4",
                 "field": "max_graph_output_rows"
               },
-              "witness_cid": "sha256:f9830b072670c8058d5ed18c6b35bc106652a895444188a6f78158d4c58455cc"
+              "witness_cid": "sha256:a5f7aebd05740027f488ce3016f01a05ae45ec90f34669db366d474197b19a88"
             }
           ]
         }
@@ -78,14 +78,14 @@
     {
       "unit": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "guard": 1,
-      "policy_cid": "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9",
+      "policy_cid": "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4",
       "host_cids": [
-        "sha256:0c8a9c685fee92b50f5380b83cec3272f0b082091dc4543864af277992deb189",
-        "sha256:f9830b072670c8058d5ed18c6b35bc106652a895444188a6f78158d4c58455cc"
+        "sha256:48864f34c4e5203846e2a848fd7e936a35ed740fb2ca04055a22044e4ba10dcb",
+        "sha256:a5f7aebd05740027f488ce3016f01a05ae45ec90f34669db366d474197b19a88"
       ],
       "limit_cids": [
-        "sha256:8847fc22b481078f624402a63f851c6236ca8565a3e73279e87756d255b95157",
-        "sha256:e7d6afc8ac653c078ab7e6215cba3d88ecc6ec570d3ea54c28ecdcb4a2a3663c"
+        "sha256:da5ad1c0789571be28f75a427da19b849951941b1a2ca72814dac924458abe3e",
+        "sha256:c56c1d7202971dda6908ceea4df63b8662b55dfc2c412ee26bb41a9f4659a299"
       ],
       "limits": [
         {
@@ -104,17 +104,17 @@
               "role": "host_ceiling",
               "law_id": "actql.host.graph-paths",
               "dependencies": [
-                "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9"
+                "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4"
               ],
               "derivation": {
                 "op": "source"
               },
               "source": {
                 "kind": "host_policy",
-                "policy_cid": "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9",
+                "policy_cid": "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4",
                 "field": "max_graph_paths"
               },
-              "witness_cid": "sha256:0c8a9c685fee92b50f5380b83cec3272f0b082091dc4543864af277992deb189"
+              "witness_cid": "sha256:48864f34c4e5203846e2a848fd7e936a35ed740fb2ca04055a22044e4ba10dcb"
             }
           ]
         },
@@ -153,17 +153,17 @@
               "role": "host_ceiling",
               "law_id": "actql.host.graph-output",
               "dependencies": [
-                "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9"
+                "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4"
               ],
               "derivation": {
                 "op": "source"
               },
               "source": {
                 "kind": "host_policy",
-                "policy_cid": "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9",
+                "policy_cid": "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4",
                 "field": "max_graph_output_rows"
               },
-              "witness_cid": "sha256:f9830b072670c8058d5ed18c6b35bc106652a895444188a6f78158d4c58455cc"
+              "witness_cid": "sha256:a5f7aebd05740027f488ce3016f01a05ae45ec90f34669db366d474197b19a88"
             }
           ]
         }
@@ -172,14 +172,14 @@
     {
       "unit": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "guard": 1000,
-      "policy_cid": "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9",
+      "policy_cid": "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4",
       "host_cids": [
-        "sha256:0c8a9c685fee92b50f5380b83cec3272f0b082091dc4543864af277992deb189",
-        "sha256:f9830b072670c8058d5ed18c6b35bc106652a895444188a6f78158d4c58455cc"
+        "sha256:48864f34c4e5203846e2a848fd7e936a35ed740fb2ca04055a22044e4ba10dcb",
+        "sha256:a5f7aebd05740027f488ce3016f01a05ae45ec90f34669db366d474197b19a88"
       ],
       "limit_cids": [
-        "sha256:8847fc22b481078f624402a63f851c6236ca8565a3e73279e87756d255b95157",
-        "sha256:e8c0143a44c57946e666923899c161be6f671528bb4e5670b4a33ba4f73b0a95"
+        "sha256:da5ad1c0789571be28f75a427da19b849951941b1a2ca72814dac924458abe3e",
+        "sha256:9be95e29d6b275e6a671878d95b243d46cb4f5b99b22ccfd15c0195f49a04962"
       ],
       "limits": [
         {
@@ -198,17 +198,17 @@
               "role": "host_ceiling",
               "law_id": "actql.host.graph-paths",
               "dependencies": [
-                "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9"
+                "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4"
               ],
               "derivation": {
                 "op": "source"
               },
               "source": {
                 "kind": "host_policy",
-                "policy_cid": "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9",
+                "policy_cid": "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4",
                 "field": "max_graph_paths"
               },
-              "witness_cid": "sha256:0c8a9c685fee92b50f5380b83cec3272f0b082091dc4543864af277992deb189"
+              "witness_cid": "sha256:48864f34c4e5203846e2a848fd7e936a35ed740fb2ca04055a22044e4ba10dcb"
             }
           ]
         },
@@ -247,17 +247,17 @@
               "role": "host_ceiling",
               "law_id": "actql.host.graph-output",
               "dependencies": [
-                "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9"
+                "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4"
               ],
               "derivation": {
                 "op": "source"
               },
               "source": {
                 "kind": "host_policy",
-                "policy_cid": "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9",
+                "policy_cid": "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4",
                 "field": "max_graph_output_rows"
               },
-              "witness_cid": "sha256:f9830b072670c8058d5ed18c6b35bc106652a895444188a6f78158d4c58455cc"
+              "witness_cid": "sha256:a5f7aebd05740027f488ce3016f01a05ae45ec90f34669db366d474197b19a88"
             }
           ]
         }
@@ -266,14 +266,14 @@
     {
       "unit": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "guard": 2000,
-      "policy_cid": "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9",
+      "policy_cid": "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4",
       "host_cids": [
-        "sha256:0c8a9c685fee92b50f5380b83cec3272f0b082091dc4543864af277992deb189",
-        "sha256:f9830b072670c8058d5ed18c6b35bc106652a895444188a6f78158d4c58455cc"
+        "sha256:48864f34c4e5203846e2a848fd7e936a35ed740fb2ca04055a22044e4ba10dcb",
+        "sha256:a5f7aebd05740027f488ce3016f01a05ae45ec90f34669db366d474197b19a88"
       ],
       "limit_cids": [
-        "sha256:8847fc22b481078f624402a63f851c6236ca8565a3e73279e87756d255b95157",
-        "sha256:c086e012d7f9f45302075f80a760e7ec6e3e8edbcfbf37aef5561d7b95bb59db"
+        "sha256:da5ad1c0789571be28f75a427da19b849951941b1a2ca72814dac924458abe3e",
+        "sha256:4aae71fe7ba729b45a1ecf6b7d3e02023c89dbc6ff0b1cb2331e6055c22af90e"
       ],
       "limits": [
         {
@@ -292,17 +292,17 @@
               "role": "host_ceiling",
               "law_id": "actql.host.graph-paths",
               "dependencies": [
-                "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9"
+                "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4"
               ],
               "derivation": {
                 "op": "source"
               },
               "source": {
                 "kind": "host_policy",
-                "policy_cid": "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9",
+                "policy_cid": "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4",
                 "field": "max_graph_paths"
               },
-              "witness_cid": "sha256:0c8a9c685fee92b50f5380b83cec3272f0b082091dc4543864af277992deb189"
+              "witness_cid": "sha256:48864f34c4e5203846e2a848fd7e936a35ed740fb2ca04055a22044e4ba10dcb"
             }
           ]
         },
@@ -315,6 +315,25 @@
           "unit": "rows",
           "effective_max": 1000,
           "candidates": [
+            {
+              "version": "actql-bound-witness/0.1",
+              "unit": "rows",
+              "value": 1000,
+              "role": "host_ceiling",
+              "law_id": "actql.host.graph-output",
+              "dependencies": [
+                "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4"
+              ],
+              "derivation": {
+                "op": "source"
+              },
+              "source": {
+                "kind": "host_policy",
+                "policy_cid": "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4",
+                "field": "max_graph_output_rows"
+              },
+              "witness_cid": "sha256:a5f7aebd05740027f488ce3016f01a05ae45ec90f34669db366d474197b19a88"
+            },
             {
               "version": "actql-bound-witness/0.1",
               "unit": "rows",
@@ -333,25 +352,6 @@
                 "source_path": "$.steps[3].shortest_path.max_output_rows"
               },
               "witness_cid": "sha256:d6acad804b4b4cb5840425dbd9d419ba4e9f8b5abc86bcfe5409359590969e1f"
-            },
-            {
-              "version": "actql-bound-witness/0.1",
-              "unit": "rows",
-              "value": 1000,
-              "role": "host_ceiling",
-              "law_id": "actql.host.graph-output",
-              "dependencies": [
-                "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9"
-              ],
-              "derivation": {
-                "op": "source"
-              },
-              "source": {
-                "kind": "host_policy",
-                "policy_cid": "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9",
-                "field": "max_graph_output_rows"
-              },
-              "witness_cid": "sha256:f9830b072670c8058d5ed18c6b35bc106652a895444188a6f78158d4c58455cc"
             }
           ]
         }
@@ -360,14 +360,14 @@
     {
       "unit": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
       "guard": null,
-      "policy_cid": "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9",
+      "policy_cid": "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4",
       "host_cids": [
-        "sha256:0c8a9c685fee92b50f5380b83cec3272f0b082091dc4543864af277992deb189",
-        "sha256:f9830b072670c8058d5ed18c6b35bc106652a895444188a6f78158d4c58455cc"
+        "sha256:48864f34c4e5203846e2a848fd7e936a35ed740fb2ca04055a22044e4ba10dcb",
+        "sha256:a5f7aebd05740027f488ce3016f01a05ae45ec90f34669db366d474197b19a88"
       ],
       "limit_cids": [
-        "sha256:adfaeabc18900a39d65cb0d288cd35e8f4aa6c472b7557a51526023fdc82296c",
-        "sha256:67c29b9767fbeaa545a037f5bd136c27353d2548093bfa73a233284031f2aef6"
+        "sha256:f8fb092d73d57160f51bf398bc1a0da1b84f9fcf95d5758621f3d861b3cf22d9",
+        "sha256:3f6840a38bef549a0674be35a23a3ce25b96cd0ffb28298999ab29def922e733"
       ],
       "limits": [
         {
@@ -386,17 +386,17 @@
               "role": "host_ceiling",
               "law_id": "actql.host.graph-paths",
               "dependencies": [
-                "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9"
+                "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4"
               ],
               "derivation": {
                 "op": "source"
               },
               "source": {
                 "kind": "host_policy",
-                "policy_cid": "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9",
+                "policy_cid": "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4",
                 "field": "max_graph_paths"
               },
-              "witness_cid": "sha256:0c8a9c685fee92b50f5380b83cec3272f0b082091dc4543864af277992deb189"
+              "witness_cid": "sha256:48864f34c4e5203846e2a848fd7e936a35ed740fb2ca04055a22044e4ba10dcb"
             }
           ]
         },
@@ -416,17 +416,17 @@
               "role": "host_ceiling",
               "law_id": "actql.host.graph-output",
               "dependencies": [
-                "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9"
+                "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4"
               ],
               "derivation": {
                 "op": "source"
               },
               "source": {
                 "kind": "host_policy",
-                "policy_cid": "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9",
+                "policy_cid": "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4",
                 "field": "max_graph_output_rows"
               },
-              "witness_cid": "sha256:f9830b072670c8058d5ed18c6b35bc106652a895444188a6f78158d4c58455cc"
+              "witness_cid": "sha256:a5f7aebd05740027f488ce3016f01a05ae45ec90f34669db366d474197b19a88"
             }
           ]
         }
@@ -435,14 +435,14 @@
     {
       "unit": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
       "guard": 1,
-      "policy_cid": "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9",
+      "policy_cid": "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4",
       "host_cids": [
-        "sha256:0c8a9c685fee92b50f5380b83cec3272f0b082091dc4543864af277992deb189",
-        "sha256:f9830b072670c8058d5ed18c6b35bc106652a895444188a6f78158d4c58455cc"
+        "sha256:48864f34c4e5203846e2a848fd7e936a35ed740fb2ca04055a22044e4ba10dcb",
+        "sha256:a5f7aebd05740027f488ce3016f01a05ae45ec90f34669db366d474197b19a88"
       ],
       "limit_cids": [
-        "sha256:adfaeabc18900a39d65cb0d288cd35e8f4aa6c472b7557a51526023fdc82296c",
-        "sha256:6798eb17a7c4e51fc8654a2d0fdc04f2c23e4d3de7b1dd0c4c2042e405f23dd5"
+        "sha256:f8fb092d73d57160f51bf398bc1a0da1b84f9fcf95d5758621f3d861b3cf22d9",
+        "sha256:a211198b2c026742b08e5843b1818dd31d6389235b20713232b71dccd39729cd"
       ],
       "limits": [
         {
@@ -461,17 +461,17 @@
               "role": "host_ceiling",
               "law_id": "actql.host.graph-paths",
               "dependencies": [
-                "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9"
+                "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4"
               ],
               "derivation": {
                 "op": "source"
               },
               "source": {
                 "kind": "host_policy",
-                "policy_cid": "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9",
+                "policy_cid": "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4",
                 "field": "max_graph_paths"
               },
-              "witness_cid": "sha256:0c8a9c685fee92b50f5380b83cec3272f0b082091dc4543864af277992deb189"
+              "witness_cid": "sha256:48864f34c4e5203846e2a848fd7e936a35ed740fb2ca04055a22044e4ba10dcb"
             }
           ]
         },
@@ -484,6 +484,25 @@
           "unit": "rows",
           "effective_max": 1,
           "candidates": [
+            {
+              "version": "actql-bound-witness/0.1",
+              "unit": "rows",
+              "value": 1000,
+              "role": "host_ceiling",
+              "law_id": "actql.host.graph-output",
+              "dependencies": [
+                "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4"
+              ],
+              "derivation": {
+                "op": "source"
+              },
+              "source": {
+                "kind": "host_policy",
+                "policy_cid": "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4",
+                "field": "max_graph_output_rows"
+              },
+              "witness_cid": "sha256:a5f7aebd05740027f488ce3016f01a05ae45ec90f34669db366d474197b19a88"
+            },
             {
               "version": "actql-bound-witness/0.1",
               "unit": "rows",
@@ -502,25 +521,6 @@
                 "source_path": "$.steps[3].shortest_path.max_output_rows"
               },
               "witness_cid": "sha256:ce1c846de15292db6f058ace5f093876debffd108e8771e0f3d9e2b0b8a0bf8b"
-            },
-            {
-              "version": "actql-bound-witness/0.1",
-              "unit": "rows",
-              "value": 1000,
-              "role": "host_ceiling",
-              "law_id": "actql.host.graph-output",
-              "dependencies": [
-                "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9"
-              ],
-              "derivation": {
-                "op": "source"
-              },
-              "source": {
-                "kind": "host_policy",
-                "policy_cid": "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9",
-                "field": "max_graph_output_rows"
-              },
-              "witness_cid": "sha256:f9830b072670c8058d5ed18c6b35bc106652a895444188a6f78158d4c58455cc"
             }
           ]
         }
@@ -529,14 +529,14 @@
     {
       "unit": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
       "guard": 1000,
-      "policy_cid": "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9",
+      "policy_cid": "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4",
       "host_cids": [
-        "sha256:0c8a9c685fee92b50f5380b83cec3272f0b082091dc4543864af277992deb189",
-        "sha256:f9830b072670c8058d5ed18c6b35bc106652a895444188a6f78158d4c58455cc"
+        "sha256:48864f34c4e5203846e2a848fd7e936a35ed740fb2ca04055a22044e4ba10dcb",
+        "sha256:a5f7aebd05740027f488ce3016f01a05ae45ec90f34669db366d474197b19a88"
       ],
       "limit_cids": [
-        "sha256:adfaeabc18900a39d65cb0d288cd35e8f4aa6c472b7557a51526023fdc82296c",
-        "sha256:8947335cccc0785d896ebfd444abb237277d1ec6075f9cc6d060c84cdc6f92a1"
+        "sha256:f8fb092d73d57160f51bf398bc1a0da1b84f9fcf95d5758621f3d861b3cf22d9",
+        "sha256:f196f46609f818b94feca3a2b3c32c4534c0ba170a855703570143cacc8e31ad"
       ],
       "limits": [
         {
@@ -555,17 +555,17 @@
               "role": "host_ceiling",
               "law_id": "actql.host.graph-paths",
               "dependencies": [
-                "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9"
+                "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4"
               ],
               "derivation": {
                 "op": "source"
               },
               "source": {
                 "kind": "host_policy",
-                "policy_cid": "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9",
+                "policy_cid": "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4",
                 "field": "max_graph_paths"
               },
-              "witness_cid": "sha256:0c8a9c685fee92b50f5380b83cec3272f0b082091dc4543864af277992deb189"
+              "witness_cid": "sha256:48864f34c4e5203846e2a848fd7e936a35ed740fb2ca04055a22044e4ba10dcb"
             }
           ]
         },
@@ -578,6 +578,25 @@
           "unit": "rows",
           "effective_max": 1000,
           "candidates": [
+            {
+              "version": "actql-bound-witness/0.1",
+              "unit": "rows",
+              "value": 1000,
+              "role": "host_ceiling",
+              "law_id": "actql.host.graph-output",
+              "dependencies": [
+                "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4"
+              ],
+              "derivation": {
+                "op": "source"
+              },
+              "source": {
+                "kind": "host_policy",
+                "policy_cid": "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4",
+                "field": "max_graph_output_rows"
+              },
+              "witness_cid": "sha256:a5f7aebd05740027f488ce3016f01a05ae45ec90f34669db366d474197b19a88"
+            },
             {
               "version": "actql-bound-witness/0.1",
               "unit": "rows",
@@ -596,25 +615,6 @@
                 "source_path": "$.steps[3].shortest_path.max_output_rows"
               },
               "witness_cid": "sha256:b4b3338ce4f7c6a29ae770cfa481ae2fce1f2722f2e7a5b9a16b34c7e55e5c2d"
-            },
-            {
-              "version": "actql-bound-witness/0.1",
-              "unit": "rows",
-              "value": 1000,
-              "role": "host_ceiling",
-              "law_id": "actql.host.graph-output",
-              "dependencies": [
-                "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9"
-              ],
-              "derivation": {
-                "op": "source"
-              },
-              "source": {
-                "kind": "host_policy",
-                "policy_cid": "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9",
-                "field": "max_graph_output_rows"
-              },
-              "witness_cid": "sha256:f9830b072670c8058d5ed18c6b35bc106652a895444188a6f78158d4c58455cc"
             }
           ]
         }
@@ -623,14 +623,14 @@
     {
       "unit": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
       "guard": 2000,
-      "policy_cid": "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9",
+      "policy_cid": "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4",
       "host_cids": [
-        "sha256:0c8a9c685fee92b50f5380b83cec3272f0b082091dc4543864af277992deb189",
-        "sha256:f9830b072670c8058d5ed18c6b35bc106652a895444188a6f78158d4c58455cc"
+        "sha256:48864f34c4e5203846e2a848fd7e936a35ed740fb2ca04055a22044e4ba10dcb",
+        "sha256:a5f7aebd05740027f488ce3016f01a05ae45ec90f34669db366d474197b19a88"
       ],
       "limit_cids": [
-        "sha256:adfaeabc18900a39d65cb0d288cd35e8f4aa6c472b7557a51526023fdc82296c",
-        "sha256:bc36d5ae7895ff96f13ada239eda905bd4de973572806123d375c25b30c1f2b8"
+        "sha256:f8fb092d73d57160f51bf398bc1a0da1b84f9fcf95d5758621f3d861b3cf22d9",
+        "sha256:4ce2c3b710b15f86f82361233e63f6d3407411fc181e4d703546d930972bbfb6"
       ],
       "limits": [
         {
@@ -649,17 +649,17 @@
               "role": "host_ceiling",
               "law_id": "actql.host.graph-paths",
               "dependencies": [
-                "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9"
+                "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4"
               ],
               "derivation": {
                 "op": "source"
               },
               "source": {
                 "kind": "host_policy",
-                "policy_cid": "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9",
+                "policy_cid": "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4",
                 "field": "max_graph_paths"
               },
-              "witness_cid": "sha256:0c8a9c685fee92b50f5380b83cec3272f0b082091dc4543864af277992deb189"
+              "witness_cid": "sha256:48864f34c4e5203846e2a848fd7e936a35ed740fb2ca04055a22044e4ba10dcb"
             }
           ]
         },
@@ -698,17 +698,17 @@
               "role": "host_ceiling",
               "law_id": "actql.host.graph-output",
               "dependencies": [
-                "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9"
+                "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4"
               ],
               "derivation": {
                 "op": "source"
               },
               "source": {
                 "kind": "host_policy",
-                "policy_cid": "sha256:b2c843e5b5c83761dae40dc6afe9a364864c3f683a1c20e4e5ed4bd538d904a9",
+                "policy_cid": "sha256:5bc5c740efe6cdc771cec7e1182d9edeb2ebf935e2b46da775be43f4109d9ce4",
                 "field": "max_graph_output_rows"
               },
-              "witness_cid": "sha256:f9830b072670c8058d5ed18c6b35bc106652a895444188a6f78158d4c58455cc"
+              "witness_cid": "sha256:a5f7aebd05740027f488ce3016f01a05ae45ec90f34669db366d474197b19a88"
             }
           ]
         }

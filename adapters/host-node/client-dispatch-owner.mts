@@ -2095,9 +2095,9 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
       else if (original.physicalStarted) original.debugControl?.beginDrain?.();
     },
   });
-  const drain = () => {
+  const drain: typeof drainTracked = waitForDeliveries => {
     draining = true;
-    return drainTracked();
+    return drainTracked(waitForDeliveries);
   };
   return Object.freeze({start, track, cancel, live, operation, waitForPublication, failureMessage, drain,
     credentialRefusalPending, settleCredentialRefusal, observeDebugTask, resumeDebugTask,
