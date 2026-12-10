@@ -249,6 +249,7 @@ struct ModelState {
   attempt_slots : Array[Int32]
   restored_calls : Map[Int32, RestoredModelCall]
   unknown_calls : Map[Int32, UnknownModelAttempt]
+  mut restored_entry_prefix : ModelRestoredEntryPrefix?
   reconciled_responses : Map[Int32, ModelResponse]
   response_reconciliations : Map[Int32, ModelResponseReconciliation]
   ledger : @resources.Ledger
@@ -1190,6 +1191,7 @@ fn start_model_owned(
     attempt_slots: [],
     restored_calls: Map([]),
     unknown_calls: Map([]),
+    restored_entry_prefix: None,
     reconciled_responses: Map([]),
     response_reconciliations: Map([]),
     ledger,
