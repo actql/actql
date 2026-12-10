@@ -32,6 +32,7 @@ type CommandFailure = Error & {code?: string};
 async function unionRowsFixture(t: TestContext, fault?: string) {
   const root = await mkdtemp(join(tmpdir(), 'native-union-rows-oracle-'));
   t.after(() => rm(root, {recursive: true, force: true}));
+  const project = join(root, 'ordinary-union-rows');
   const runs = new Map<string, {file: string; entry: UnionRowCase; values: number[]}>();
   const calls: {args: CommandArgs; cwd: string; code: number}[] = [];
   let pid = 100;
@@ -44,10 +45,11 @@ async function unionRowsFixture(t: TestContext, fault?: string) {
     const [operation, file] = args;
     if (operation === 'init') {
       assert.equal(cwd, root);
-      await mkdir(file); await writeFile(join(file, 'actql.config.json'), '{}\n');
+      assert.deepEqual(args, ['init', '--template', 'source-free', project]);
+      await mkdir(project); await writeFile(join(project, 'actql.config.json'), '{}\n');
       return reply('');
     }
-    assert.equal(cwd, join(root, 'ordinary-union-rows'));
+    assert.equal(cwd, project);
     if (operation === 'sql') {
       if (file === 'SELECT )') {
         assert.equal(code, 1); assert(args.includes('--json'));
@@ -158,14 +160,17 @@ for (const fault of [null, 'generic', 'static', 'partial', 'saved', 'recovery', 
 async function numericFixture(t: TestContext, fault?: string) {
   const project = await mkdtemp(join(tmpdir(), 'native-default-numeric-oracle-'));
   t.after(() => rm(project, {recursive: true, force: true}));
+  const ordinary = join(project, 'numeric-cases', 'ordinary');
   const runs = new Map<string, NumericQuery>(), hosts = new Map<string, number>();
   const calls: CommandArgs[] = [], saved: string[] = [];
   const cli = async (args: CommandArgs, cwd: string) => {
     calls.push(args);
     const [operation, file] = args;
     if (operation === 'init') {
-      assert.equal(cwd, project); assert(!hosts.has(file));
-      await mkdir(file); hosts.set(file, 0); return {stdout: ''};
+      assert.equal(cwd, project);
+      assert.deepEqual(args, ['init', '--template', 'source-free', ordinary]);
+      assert(!hosts.has(ordinary));
+      await mkdir(ordinary); hosts.set(ordinary, 0); return {stdout: ''};
     }
     assert(hosts.has(cwd), 'All submissions must use the one initialized ordinary Host');
     if (operation === 'sql') {
@@ -465,7 +470,8 @@ async function unionFixture(t: TestContext, fault?: string) {
     const reply = (value: unknown) => ({stdout: typeof value === 'string' ? value : JSON.stringify(value), elapsedMs: 17});
     const [operation, id] = args;
     if (operation === 'init') {
-      assert.equal(cwd, root); assert.equal(id, project);
+      assert.equal(cwd, root);
+      assert.deepEqual(args, ['init', '--template', 'source-free', project]);
       await mkdir(project, {mode: 0o700});
       await writeFile(join(project, 'actql.config.json'), JSON.stringify(fault === 'profile' ? {profile: 'enlarged'} : {}));
       return reply('');

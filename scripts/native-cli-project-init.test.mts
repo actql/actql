@@ -89,7 +89,7 @@ async function installedFixture(t: TestContext, {runtime = false} = {}) {
   const binary = Buffer.from(`#!${process.execPath}\n` +
     'if (process.argv[2] === "project-init-support") {\n' +
     '  if (process.env.ACTQL_NATIVE_TIMINGS !== "0") process.stderr.write("query timing diagnostics must be suppressed");\n' +
-    '  process.stdout.write(process.env.ACTQL_INIT_FIXTURE_SUPPORT ?? JSON.stringify({version:"actql-project-init-support/0.1",sourceFree:true,mock:false}));\n' +
+    '  process.stdout.write(process.env.ACTQL_INIT_FIXTURE_SUPPORT ?? JSON.stringify({version:"actql-project-init-support/0.1",sourceFree:true,mock:true}));\n' +
     '  process.exit(0);\n' +
     '}\n' +
     'if (process.env.ACTQL_INIT_FIXTURE_OBSERVE_TIMINGS === "1") process.stderr.write("original adoption diagnostics\\n");\n' +
@@ -200,7 +200,7 @@ test('public init help does not need a runtime or create project files', async t
     assert.equal(result.error, undefined);
     assert.equal(result.status, 0);
     assert.equal(result.stderr, '');
-    assert.equal(result.stdout, 'Usage: actql init [--template churn-risk-mock|deal-review-mock] [--host-config <file>] [<directory>]\n');
+    assert.equal(result.stdout, 'Usage: actql init [--template source-free|churn-risk-mock|deal-review-mock] [--host-config <file>] [<directory>]\n');
   }
   assert.deepEqual(await readdir(root), []);
 });
@@ -334,7 +334,7 @@ test('missing Local runtime does not block help, version or unchanged Remote arg
 
 test('available runtime metadata preserves Native adoption dispatch and retains files on child failure', installedTest, async t => {
   const f = await installedFixture(t, {runtime: true}), project = join(f.cwd, 'project');
-  const result = f.invoke(['init', 'project'], {ACTQL_INIT_FIXTURE_EXIT: '71'});
+  const result = f.invoke(['init', 'project'], {ACTQL_INIT_FIXTURE_EXIT: '71', ACTQL_PROFILE: 'prod'});
   assert.ifError(result.error); assert.equal(result.signal, null); assert.equal(result.status, 71);
   assert.equal(result.stderr, '');
   const observed = JSON.parse(result.stdout);
@@ -343,12 +343,12 @@ test('available runtime metadata preserves Native adoption dispatch and retains 
     '--state-dir', join(canonicalProject, '.actql'), 'adopt', '--initialize-signing']);
   assert.deepEqual(JSON.parse(observed.runtime), {root: await realpath(f.native), sourceSha: f.expected.sourceSha,
     platform: installedPlatform, manifestSha256: f.expected.localRuntimeSha256});
-  assert.deepEqual(await readdir(project), ['actql.config.json', 'connectors.json', 'model-tasks.json']);
+  assert.deepEqual(await readdir(project), ['actql.config.json', 'connectors.json', 'mock', 'model-tasks.json']);
   // Retained files are not adopted state or permission to overwrite on retry.
   const retry = f.invoke(['init', 'project']);
   assert.ifError(retry.error); assert.equal(retry.status, 69); assert.equal(retry.stdout, '');
   assert.match(retry.stderr, /project directory must be an empty owned directory/u);
-  assert.deepEqual(await readdir(project), ['actql.config.json', 'connectors.json', 'model-tasks.json']);
+  assert.deepEqual(await readdir(project), ['actql.config.json', 'connectors.json', 'mock', 'model-tasks.json']);
 });
 
 // The root README and the churn Quickstart are distinct public examples.
@@ -366,7 +366,7 @@ const supportReply = (value?: Record<string, unknown>): ProbeResult => ({status:
 
 test('init implementation query uses only the admitted executable and fixed bounded arguments', () => {
   const environment = Object.freeze({ACTQL_NATIVE_LOCAL_RUNTIME: 'admitted', ACTQL_NATIVE_TIMINGS: '1'});
-  requireProjectInitSupport('/admitted/native', environment, undefined, (executable, args, options) => {
+  requireProjectInitSupport('/admitted/native', environment, 'source-free', (executable, args, options) => {
     assert.equal(executable, '/admitted/native');
     assert.deepEqual(args, ['project-init-support']);
     assert.notEqual(options.env, environment);
@@ -386,7 +386,7 @@ test('init implementation query uses only the admitted executable and fixed boun
 test('private support wire accepts the Native final LF but refuses duplicate keys and alternative encodings', async t => {
   const root = await scratch(t);
   const wire = supportReply().stdout;
-  requireProjectInitSupport('/admitted/native', {}, undefined, () => ({...supportReply(), stdout: wire + '\n'}));
+  requireProjectInitSupport('/admitted/native', {}, 'source-free', () => ({...supportReply(), stdout: wire + '\n'}));
   const invalid = [
     wire.replace('"mock":false', '"mock":false,"mock":true'),
     wire.replace('"sourceFree":true', '"sourceFree":false,"sourceFree":true'),
@@ -398,7 +398,7 @@ test('private support wire accepts the Native final LF but refuses duplicate key
   ];
   for (const stdout of invalid) {
     assert.throws(() => {
-      requireProjectInitSupport('/admitted/native', {}, undefined, () => ({...supportReply(), stdout}));
+      requireProjectInitSupport('/admitted/native', {}, 'source-free', () => ({...supportReply(), stdout}));
       scaffoldProject(join(root, 'absent'));
     }, e => (e as ExitError).exitCode === 69 && /initialization support is unavailable/.test((e as ExitError).message));
     assert.deepEqual(await readdir(root), []);
@@ -410,7 +410,7 @@ test('unavailable mock bindings preserve absent, empty and occupied project targ
   await mkdir(join(root, 'empty'));
   await mkdir(join(root, 'occupied'));
   await writeFile(join(root, 'occupied/sentinel'), 'unchanged');
-  for (const template of ['churn-risk-mock', 'deal-review-mock']) {
+  for (const template of [undefined, 'churn-risk-mock', 'deal-review-mock']) {
     for (const target of ['absent', 'empty', 'occupied']) {
       assert.throws(() => {
         requireProjectInitSupport('/admitted/native', {}, template, () => supportReply());
@@ -438,7 +438,7 @@ test('old, malformed, failed, timed out and oversized Native queries refuse befo
   ];
   for (const reply of invalid) {
     assert.throws(() => {
-      requireProjectInitSupport('/admitted/native', {}, undefined, () => reply);
+      requireProjectInitSupport('/admitted/native', {}, 'source-free', () => reply);
       scaffoldProject(join(root, 'absent'));
     }, e => (e as ExitError).exitCode === 69);
     assert.deepEqual(await readdir(root), []);
@@ -451,9 +451,10 @@ test('installed launcher refuses unavailable mock support before scaffolding or 
   await mkdir(join(f.cwd, 'empty'));
   await mkdir(join(f.cwd, 'occupied'));
   await writeFile(join(f.cwd, 'occupied/sentinel'), 'unchanged');
-  for (const template of ['churn-risk-mock', 'deal-review-mock']) {
+  for (const template of [undefined, 'churn-risk-mock', 'deal-review-mock']) {
     for (const target of ['absent', 'empty', 'occupied']) {
-      const result = f.invoke(['init', '--template', template, target]);
+      const args = ['init', ...(template === undefined ? [] : ['--template', template]), target];
+      const result = f.invoke(args, {ACTQL_INIT_FIXTURE_SUPPORT: supportReply().stdout});
       assert.ifError(result.error); assert.equal(result.status, 69);
       assert.equal(result.stdout, '');
       assert.match(result.stderr, /does not implement the selected project bindings/u);
@@ -495,7 +496,7 @@ test('installed init silences only private query timings and preserves adoption 
   assert(Number.isSafeInteger(envelope.timing!.child) && envelope.timing!.child >= 0);
   assert.equal(envelope.timing!.total, envelope.timing!.preparation + envelope.timing!.child);
   assert.doesNotMatch(result.stderr, /query timing diagnostics/u);
-  assert.deepEqual(await readdir(join(f.cwd, 'project')), ['actql.config.json', 'connectors.json', 'model-tasks.json']);
+  assert.deepEqual(await readdir(join(f.cwd, 'project')), ['actql.config.json', 'connectors.json', 'mock', 'model-tasks.json']);
 });
 
 function observation(pid: number, events: readonly AcceptanceEvent[] = []) {
@@ -514,7 +515,7 @@ test('opt-in init observations forward only complete original child metadata wit
   const program = `import assert from 'node:assert/strict';
     import {requireProjectInitSupport} from ${JSON.stringify(module)};
     const env = Object.freeze({ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS:'1',ACTQL_NATIVE_TIMINGS:'original'});
-    requireProjectInitSupport('/original/native',env,undefined,(executable,args,options)=>{
+    requireProjectInitSupport('/original/native',env,'source-free',(executable,args,options)=>{
       assert.equal(executable,'/original/native');assert.deepEqual(args,['project-init-support']);
       assert.equal(options.timeout,5000);assert.equal(options.maxBuffer,32768);
       assert.equal(options.env.ACTQL_NATIVE_TIMINGS,'1');assert.equal(env.ACTQL_NATIVE_TIMINGS,'original');
@@ -534,7 +535,7 @@ test('opt-in init keeps unknown error malformed and partial diagnostics as refus
     good.replace('"tag":0,','"tag":0,"payload":"PRIVATE",'),
     good.replace('"count":0','"count":0,"count":0'),
   ]) {
-    assert.throws(()=>requireProjectInitSupport('/original/native',{ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS:'1'},undefined,
+    assert.throws(()=>requireProjectInitSupport('/original/native',{ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS:'1'},'source-free',
       ()=>({...supportReply(),stderr})),{exitCode:69});
   }
 });
