@@ -6360,7 +6360,7 @@ fn Store::recover_in_scope(
   let store_read = store_write.read_access()
   let mut reclaimed = 0
   if recover_private_results {
-    match recover_private_effect_results(self, store_write) {
+    match recover_private_effect_results(self, store_write, None) {
       Ok(value) => reclaimed = value
       Err(issue) => return Err(issue)
     }
@@ -6448,7 +6448,14 @@ fn Store::capacity_usage_in_scope(
 }
 
 ///|
-pub fn Store::close(self : Store) -> Result[Bool, NativePublicationStoreIssue] {
+pub fn Store::close(
+  self : Store,
+  quote_run_journal~ : ((@run_host.ClientRunJournalConstruction) -> (
+    Int64,
+    Int64,
+    Int64,
+  )?)? = None,
+) -> Result[Bool, NativePublicationStoreIssue] {
   if self.pending_result_delivery is Some(_) {
     // The retained child has its own close/return ACK before parent cleanup.
     return Err(CleanupPending)
@@ -6536,7 +6543,7 @@ pub fn Store::close(self : Store) -> Result[Bool, NativePublicationStoreIssue] {
     original.primary_code() == 0 {
     match
       self.with_write(
-        write => recover_private_effect_results(self, write),
+        write => recover_private_effect_results(self, write, quote_run_journal),
         cleanup_work=true,
       ) {
       Ok(_) => ()
