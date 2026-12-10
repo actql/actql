@@ -256,7 +256,9 @@ export function bindNodeModelEntryJournal(moon: unknown, {scopedFacts}: Journal,
         const save = runtime.clientBindNodeModelSettlementWrite(
           scopedFacts, original, active, prepared, confirmedEntry, publisher, capture?.exporter, capture?.wire ?? '',
           fundIndex, evidence);
-        return receive<SavedModelSettlement>(save());
+        const saved = receive<object>(save());
+        return {state: runtimeField(saved, 0) as SavedModelSettlement,
+          reportRecoveredFailure: runtimeUnboxedReferenceOption(runtimeField(saved, 1)) as (() => void) | undefined};
       },
     });
   }
@@ -393,10 +395,11 @@ export function bindNodeModelContinuationCalls(moon: unknown, journal: Journal, 
         {exporter: capture.exporter as object, wire: capture.wire};
       const bundleCid = exported === undefined ? undefined : runtime.clientProgramInferCaptureExportIdentity(exported.exporter);
       if (exported !== undefined && bundleCid === undefined) throw unavailable();
-      const state = await withEvidence(storage =>
+      const saved = await withEvidence(storage =>
         operation.withCurrentModelSettlement(capture?.settlement, active => selected.write.settlement(
           active, publisher, exported, fundIndex, {...storage, fund: fundEvidence})));
-      return selected.settlement = {state, bundleCid};
+      selected.settlement = {state: saved.state, bundleCid};
+      return saved;
     },
     readBundle(receipt, beforeRead) {
       const known = original(receipt).settlement;

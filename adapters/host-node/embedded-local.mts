@@ -932,7 +932,7 @@ import {installNodeClientProgramPreparation, retainPreparedSubmissionFailure} fr
 import {sourceAliasPublication, sourceAliasPublicationOriginal,
   retireSourceAliasPublicationOriginal} from './source-alias-publication.mjs';
 import {installedModelEnvironment, readInstalledModelExecution, consumeInstalledModelPreparationRefusal,
-  readInstalledModelDependencies, admitInstalledModelProviderBinding} from
+  readInstalledModelDependencies, admitInstalledModelProviderBinding, installedModelDispatchReady} from
   './installed-model.mjs';
 import {loadInstalledProjectConfiguration, installedProjectOriginalsForRuntime,
   retireInstalledProjectConfiguration}
@@ -2677,8 +2677,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     llm !== undefined && project !== undefined &&
       installedProjectOriginalsForRuntime(project, projectRuntime).modelRegistry !== undefined;
   const checkpointRoute = configuredAccount === undefined ? undefined :
-    selectInstalledCheckpointRoute(configuredAccount, modelInstallation ?? llm);
-  const useCanonicalResult = mockSourceInstallation ||
+    selectInstalledCheckpointRoute(configuredAccount, modelInstallation);
+  const eligibleForCanonicalResult = mockSourceInstallation ||
     !requiresRegisteredModelResourceCut && (mode === 'local' || configuredAccount !== undefined && observationConnection === undefined) &&
       originalSourcePreparation === undefined && selectedSourcePaths.length === 0 && selectedEffectPaths.length === 0 &&
       effectInstallation === undefined && (authorization === undefined || configuredAccount !== undefined &&
@@ -2693,7 +2693,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     return admission;
   }
-  const rootCreation = useCanonicalResult ? undefined : await admitExistingStoreLayout();
+  let rootCreation = eligibleForCanonicalResult ? undefined : await admitExistingStoreLayout();
   if (!mockSourceInstallation && llm !== undefined) {
     // The normal Host trusts its supported platform and embedding application.
     // Retain the actual installation/currentness identity, not an exact patch,
@@ -2841,6 +2841,16 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     persistModelOriginals = configured.persistOriginals;
     configuredModelInstallation = configured.modelInstallationForRuntime;
   } else modelProviders = new Map();
+  // A validation-only registration uses the original preparation order.
+  // Stage 4b moves that refusal path with the rest of the Host admission.
+  const requiresLegacyModelPreparation = checkpointRoute === 'combined-model' &&
+    (modelProviders.size === 0 || [...modelProviders.values()].some(provider =>
+      (provider.taskOriginals?.() ?? [provider]).some(original => !installedModelDispatchReady(original))));
+  const useCanonicalResult = eligibleForCanonicalResult && (mockSourceInstallation || !requiresLegacyModelPreparation);
+  if (eligibleForCanonicalResult && !useCanonicalResult) {
+    rootCreation = await admitExistingStoreLayout();
+    await selectedJournalOwner.preparePublicationEvidence?.(moon, storeAuthorityCid);
+  }
   async function loadProjectTasks() {
     if (mockModels === undefined && projectTasks === undefined && project !== undefined &&
         installedProjectOriginalsForRuntime(project, moon).modelRegistry !== undefined) {
@@ -3947,10 +3957,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         : physicalBase.selectTaskOriginals(physicalTaskCid);
       // Legacy registrations only validate payloads. They cannot implicitly
       // opt into physical preparation or invent an egress observation.
-      if ((typeof physical?.physicalPreflight !== 'function' &&
-          typeof physical?.selectStructuredPreflight !== 'function') ||
-          typeof physical?.observeEgress !== 'function' ||
-          physical?.quantityCapacity === undefined) {
+      if (!installedModelDispatchReady(physical)) {
         diagnostic('infer_preparation_rejected', {boundary: 'model_dispatch',
           code: 'InstalledInferDispatchNotConnected'});
         throw clientOperationError('ClientProgramUnsupported',
@@ -6615,10 +6622,15 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           guarantee: 'attempt_uncommitted_unconsumed', reason: 'authorization'});
         return withCancellation(request, authorized, ({target, fund, current}) => {
           const observed = publication.withStoredPublicationObservation(request.ref, current, fund, () => true);
-          return cancellation.cancel(target, request.attemptRef.attemptId, fund, current,
+          const receipt = cancellation.cancel(target, request.attemptRef.attemptId, fund, current,
             {terminal: observed.stored.kind === 'found', withCurrent: observed.withCurrent}, now(),
             dispatch.operation(request.ref) === undefined,
             () => {dispatch.cancel(request.ref);});
+          if (receipt.kind === 'accepted' || receipt.kind === 'already_satisfied') {
+            const {ref, revision} = receipt.cancellation;
+            observation?.emit('run', 'cancellation_requested', {ref, revision});
+          }
+          return receipt;
         });
       },
       cancelRequest: request => {

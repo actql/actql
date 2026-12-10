@@ -216,8 +216,10 @@ fn[Plan] bind_node_model_journal_write(
 ) -> (
   () -> Result[Plan, @node_journal.HostError],
   () -> Result[Plan?, @node_journal.HostError],
+  () -> Bool,
 ) {
   let mut entered = false
+  let mut retryable = false
   let mut staged : NodeModelStaged[Plan]? = None
   let mut unknown : @node_journal.HostError? = None
   fn observe(rows : @node_journal.ReadRows, original : NodeModelStaged[Plan]) {
@@ -231,6 +233,8 @@ fn[Plan] bind_node_model_journal_write(
   let save = () => {
     guard !entered else { return Err(node_model_entry_unavailable()) }
     entered = true
+    let mut staging = false
+    let mut rolled_back = false
     let result = journal.drive_write(
       (rows, stage) => {
         run.require_current()
@@ -240,10 +244,11 @@ fn[Plan] bind_node_model_journal_write(
           @node_journal.abort_write(node_model_entry_unavailable())
           return
         }
+        staging = true
         stage({ guards, mutations: changes, exact_replacement: None, })
         staged = Some((selected, changes, key, reserved))
       },
-      () => (),
+      () => rolled_back = true,
       failure => JournalFailed(failure),
     )
     match result {
@@ -262,10 +267,12 @@ fn[Plan] bind_node_model_journal_write(
         unknown = Some(attempt)
         Err(cause)
       }
-      Conflict(cause)
-      | DefinitelyNotCommitted(cause)
-      | Unavailable(cause)
-      | OutcomeUnknown(_, Some(cause)) => Err(cause)
+      DefinitelyNotCommitted(cause) => {
+        retryable = staging && rolled_back
+        Err(cause)
+      }
+      Conflict(cause) | Unavailable(cause) | OutcomeUnknown(_, Some(cause)) =>
+        Err(cause)
       OutcomeUnknown(_, None) => Err(node_model_entry_unavailable())
     }
   }
@@ -282,7 +289,17 @@ fn[Plan] bind_node_model_journal_write(
       Ok(false) | Err(_) => Err(attempt)
     }
   }
-  (save, recover)
+  (
+    save,
+    recover,
+    () => {
+      guard retryable else { return false }
+      retryable = false
+      entered = false
+      staged = None
+      true
+    },
+  )
 }
 
 ///|
@@ -318,7 +335,7 @@ pub fn client_bind_node_model_entry_write(
     ) {
     @node_journal.abort_write(node_model_entry_unavailable())
   }
-  let (save, recover) = bind_node_model_journal_write(
+  let (save, recover, _) = bind_node_model_journal_write(
     journal,
     run,
     (_, reader) => {
@@ -587,11 +604,11 @@ pub fn client_bind_node_model_settlement_write(
   wire : String,
   fund_index : (Int32) -> Bool,
   evidence : ClientNodeModelEvidenceStorage,
-) -> () -> Result[String, @node_journal.HostError] {
+) -> () -> Result[(String, (() -> Unit)?), @node_journal.HostError] {
   let (run_target, entry_target, _) = @model.model_call_entry_journal_write_rows(
     entry,
   )
-  let (save, recover) = bind_node_model_journal_write(
+  let (save, recover, retry_after_rollback) = bind_node_model_journal_write(
     journal,
     run,
     (rows, reader) => {
@@ -723,15 +740,31 @@ pub fn client_bind_node_model_settlement_write(
       true
     },
   )
-  () => {
-    let settled = match save() {
-      Ok(saved) => saved
+  fn save_or_confirm() {
+    match save() {
+      Ok(saved) => Ok(saved)
       Err(cause) =>
         match recover() {
-          Ok(Some(saved)) => saved
-          _ => return Err(cause)
+          Ok(Some(saved)) => Ok(saved)
+          _ => Err(cause)
         }
     }
-    Ok(node_model_settlement_state(settled.outcome()))
+  }
+  () => {
+    match save_or_confirm() {
+      Ok(saved) => Ok((node_model_settlement_state(saved.outcome()), None))
+      Err(first) if retry_after_rollback() =>
+        // Close the same response under the same live Run and Entry. The
+        // caller receives the first failure even after the evidence is saved.
+        save_or_confirm()
+        .map_err(_ => first)
+        .map(saved => {
+          (
+            node_model_settlement_state(saved.outcome()),
+            Some(() => @node_journal.abort_write(first)),
+          )
+        })
+      Err(cause) => Err(cause)
+    }
   }
 }
