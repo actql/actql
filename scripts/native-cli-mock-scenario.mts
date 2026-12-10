@@ -39,10 +39,41 @@ type SourceRow = {id: string; [field: string]: unknown};
 type TargetData = {salesforce: Record<string, {rows: SourceRow[]}>};
 type PreviewRow = {state: string; value: Record<string, unknown>};
 type ResultRow = SourceRow & {review: {outcome: string; value: unknown}; risk: {outcome: string; value: unknown}};
-type ObservationGroup = Pick<ReturnType<typeof nativeMockAcceptanceObservations>[number], 'events'>;
+type ObservationGroup = Pick<ReturnType<typeof nativeProjectAcceptanceObservations>[number], 'events'>;
 type EffectWrite = {ordinal: number; key: string; dispatch: string; fileReceipt: string; rowReceipt: string};
 
 export const mockTemplates = Object.freeze(['deal-review-mock', 'churn-risk-mock'] as const);
+
+const projectProfileDiagnosticPrefix = 'ACTQL_PROFILE ';
+
+// Human profile reports share stderr with the original work observations.
+// Validate those reports separately before checking the complete work stream.
+export function nativeProjectAcceptanceObservations(stderr: string) {
+  if (!stderr.includes(projectProfileDiagnosticPrefix)) return nativeMockAcceptanceObservations(stderr);
+  assert(Buffer.byteLength(stderr) <= 65536, 'Oversized Native diagnostic stream');
+  assert(stderr.endsWith('\n'), 'Truncated Native diagnostic row');
+  const work = stderr.split('\n').filter(line => {
+    if (!line.startsWith(projectProfileDiagnosticPrefix)) return true;
+    assert(line.length <= 2048, 'Oversized project profile diagnostic');
+    const body = line.slice(projectProfileDiagnosticPrefix.length);
+    const fields = JSON.parse(body) as Record<string, unknown>;
+    assert(fields && typeof fields === 'object' && !Array.isArray(fields) && JSON.stringify(fields) === body,
+      'Invalid project profile diagnostic');
+    const {profile, mode, connection, connector} = fields;
+    const named = (value: unknown) => typeof value === 'string' && value.length > 0;
+    assert.deepEqual(Object.keys(fields).sort(), [
+      'mode', 'profile', ...(connection === undefined ? [] : ['connection']),
+      ...(connector === undefined ? [] : ['connector']),
+    ].sort(), 'Unexpected project profile field');
+    assert(profile === null ? mode === 'LOCAL' && named(connection) : named(profile), 'Invalid project profile');
+    assert(connection === undefined || named(connection), 'Invalid project profile connection');
+    assert(mode === 'MOCK'
+      ? profile === 'mock' && (connection === undefined ? connector === undefined : named(connector))
+      : mode === 'LOCAL' && connector === undefined, 'Invalid project profile mode');
+    return false;
+  });
+  return nativeMockAcceptanceObservations(work.join('\n'));
+}
 
 export const expectedChanges = Object.freeze({
   'deal-review-mock': {
@@ -346,7 +377,7 @@ function nativeMockScenarioCommands<Command extends CommandRecord>({project, run
       assert(observed.startsWith(primary), 'Rejected Run must refuse the original named Result');
       observed = observed.slice(primary.length);
     }
-    const observations = nativeMockAcceptanceObservations(observed);
+    const observations = nativeProjectAcceptanceObservations(observed);
     if (envelope.timing) { record.launcherTiming = envelope.timing; commands.at(-1)!.launcherTiming = envelope.timing; }
     assert.equal(observations.length, args[0] === 'init' ? 2 : 1, 'Native child observations missing or duplicated');
     if (processIds !== undefined) {
@@ -377,9 +408,8 @@ export async function observeDefaultNativeMockProject<Command extends CommandRec
   assert.equal(result.code, 0, result.stderr);
   assert.equal(result.signal, null);
   assert.deepEqual(JSON.parse(result.stdout), {id: 1});
-  const prefix = 'ACTQL_PROFILE ';
-  const profiles = (stderr: string) => stderr.split('\n').filter(line => line.startsWith(prefix))
-    .map(line => JSON.parse(line.slice(prefix.length)));
+  const profiles = (stderr: string) => stderr.split('\n').filter(line => line.startsWith(projectProfileDiagnosticPrefix))
+    .map(line => JSON.parse(line.slice(projectProfileDiagnosticPrefix.length)));
   assert.deepEqual(profiles(result.stderr), [{profile: 'mock', mode: 'MOCK'}]);
 
   const named = join(root, 'named-mock-connections');

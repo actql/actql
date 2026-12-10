@@ -26,8 +26,8 @@ import {assertPublicQueryRows, dateLiteralOriginal, timestampLiteralOriginal,
   jsonValueOriginals,
   regexpContainsOriginal, arrayLengthOriginal, unixSecondsOriginal,
   commaJoinOriginal} from './fixtures/public-query-input.mjs';
-import {nativeMockAcceptanceObservations} from '../packages/native-cli/lib/project-scaffold.mjs';
-import {captureNativeMockCommand, nativeLauncherEnvelope} from './native-cli-mock-scenario.mjs';
+import {captureNativeMockCommand, nativeLauncherEnvelope,
+  nativeProjectAcceptanceObservations} from './native-cli-mock-scenario.mjs';
 import {checkTerminalMockRows, terminalMockScenario} from '../adapters/host-node/fixtures/mock-project-terminal-public.mjs';
 import {observeNativeResourceOperatorShape} from './native-source-free-resource-shape.mjs';
 import {observeNativeUnionRows, observeNativeUnionRowPolicy} from './native-cli-union-rows.mjs';
@@ -153,7 +153,7 @@ export async function observeNativeSourceFreeCommand({args, cwd, cli, environmen
   }
   assert.equal(record.code, 0); assert.equal(record.signal, null);
   const envelope = nativeLauncherEnvelope(record.stderr, 'required');
-  const groups = nativeMockAcceptanceObservations(envelope.native);
+  const groups = nativeProjectAcceptanceObservations(envelope.native);
   assert.equal(groups.length, 1, 'One original Native process required');
   assert.equal(groups[0].events.length, 0, 'Source-free command repeated Model or Effect work');
   // The existing parser owns the complete schema and tag inventory. Inspect
@@ -669,7 +669,7 @@ export async function observeNativeFileTaskBoundary({root, cli, environment}: Ro
     }
     assert.equal(record.code, 0); assert.equal(record.signal, null);
     const native = nativeLauncherEnvelope(record.stderr, 'required').native;
-    const groups = nativeMockAcceptanceObservations(native);
+    const groups = nativeProjectAcceptanceObservations(native);
     assert.equal(groups.length, 1, 'One original Native process required');
     assert.equal(groups[0].events.length, 0, 'No Model or Effect work in this File fixture');
     const rows = native.trimEnd().split('\n').map(line => {
@@ -899,7 +899,7 @@ async function observeNativeTerminalContent({project, binary, environment, asset
       throw error;
     }
     assert(typeof record.pid === 'number' && typeof record.stdout === 'string' && typeof record.stderr === 'string');
-    const [observation, ...extra] = nativeMockAcceptanceObservations(record.stderr);
+    const [observation, ...extra] = nativeProjectAcceptanceObservations(record.stderr);
     assert.equal(extra.length, 0);
     assert.equal(observation.pid, record.pid);
     assert.deepEqual(observation.events, []);
@@ -1041,7 +1041,7 @@ export function requireNativeJournalCapacityRefusal(record: NativeReply) {
   // Fresh submissions keep the CLI's original reconciliation IDs and warning;
   // these are correlation data, not permission to retry or absence evidence.
   assert.match(publicLines[0], /^actql-native-client: LocalSubmissionAcceptanceUnavailable originalSubmissionRequestId=sha256:[0-9a-f]{64} originalOperationAttemptId=cli-[0-9a-f]{64} \(reconcile with lookup-request; do not resend this operation\)$/u);
-  const groups = nativeMockAcceptanceObservations(diagnostics.join('\n') + '\n');
+  const groups = nativeProjectAcceptanceObservations(diagnostics.join('\n') + '\n');
   assert.equal(groups.length, 1); assert.equal(groups[0].events.length, 0);
   const values = <Value,>(prefix: string) => diagnostics.filter(line => line.startsWith(prefix))
     .map(line => JSON.parse(line.slice(prefix.length)) as Value);

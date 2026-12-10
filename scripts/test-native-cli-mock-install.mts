@@ -25,8 +25,8 @@ import {approvalCallCounts, assertApprovalCallCounts, approvalResources, approva
 import {captureNativeMockCommand, mockTemplates, observeDefaultNativeMockProject, runNativeCliMockScenario, runNativeNullableMockScenarios,
   runNativeFileCreateMockScenarios, runNativeFileNamedResults, runNativeMixedFileMockScenarios, runNativeOrderedFileMockScenarios,
   runNativeModelDeleteMockScenarios, runNativeSameResourceMockScenarios, runNativeSharedFileMockScenario} from './native-cli-mock-scenario.mjs';
-import {expectedChanges, nativeLauncherEnvelope, requireNativeMockWork} from './native-cli-mock-scenario.mjs';
-import {nativeMockAcceptanceObservations} from '../packages/native-cli/lib/project-scaffold.mjs';
+import {expectedChanges, nativeLauncherEnvelope, nativeProjectAcceptanceObservations,
+  requireNativeMockWork} from './native-cli-mock-scenario.mjs';
 import {inventory, verifyPackageRelease} from './package-release.mjs';
 import {assertReleaseProjectCohort, prepareReleaseProjectNode, retainReleaseProjectArchives, runReleaseProjectCli} from './release-project-sequence-install.mjs';
 import {runReleaseProjectSequences, projectTargetSnapshot, requiredProjectReplacements, projectCliExpectedExit} from './release-project-sequences.mjs';
@@ -514,7 +514,7 @@ export async function runNativeCliMockInstall(input: string, {measureResources =
         let value: CommandRecord | undefined, primary: unknown, failed = false;
         try {value = await runReleaseProjectCli(run, launcher, args, cwd);
           assert.equal(value.code, projectCliExpectedExit(args, label), value.stderr); assert.equal(value.signal, null);
-          const groups = nativeMockAcceptanceObservations(nativeLauncherEnvelope(value.stderr, 'required').native);
+          const groups = nativeProjectAcceptanceObservations(nativeLauncherEnvelope(value.stderr, 'required').native);
           assert(groups.length > 0, 'Missing original Native work observation');
           value.acceptance = requireNativeMockWork(args, groups, label.readonly ? 0 : change.rows.length,
             {minimumWrites: label.readonly ? 0 : minimumWrites});
