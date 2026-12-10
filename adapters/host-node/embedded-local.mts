@@ -5076,11 +5076,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           });
           return {...captured, plan, requested, managedRun, prepareSources: prepareInputSources};
         }
-        const managedRun = preparation.prepareManagedComputeRun(moon, prepared, requested, undefined, undefined);
+        const kind = moon.clientProgramRequiresTaskCompilation(prepared) ? 'tasks' : 'values';
+        const managedRun = preparation.prepareManagedComputeRun(moon, prepared, requested, undefined,
+          (preparedProgram, requestIdentity, compilationOriginal, retainedInvocation) =>
+            prepareTimedClientInvocation({control, preparedProgram, requestIdentity, compilationOriginal,
+              kind, ...scope, now, retainedInvocation}));
         const compilation = preparation.managedComputeCompilationOriginal(moon, prepared);
         if (managedRun == null || compilation == null) throw clientOperationError('NodeManagedRunAdmissionUnavailable');
-        const planForCompilation = moon.clientProgramRequiresTaskCompilation(prepared)
-          ? sourceFreeTaskPlan : sourceFreeValuesPlan;
+        const planForCompilation = kind === 'tasks' ? sourceFreeTaskPlan : sourceFreeValuesPlan;
         const plan = planForCompilation({moon, control, preparedProgram: prepared, installedValuesPolicy,
           requestIdentity: requested, ...scope, storeAuthorityCid: authorityCid(), now, compilationOriginal: compilation,
           publicationOriginal: preparation.managedComputePublicationOriginal(moon, prepared),
