@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import {createClientDispatchCleanup} from './client-dispatch-cleanup.mjs';
 import {readFileSync} from 'node:fs';
-import {readFile} from 'node:fs/promises';
+import {mkdtemp, readFile, readdir, rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {parse} from 'acorn';
 import {ExecutionAuthorizationError} from '../host-common/authorization-gate.mjs';
+import {installLocalHostStore, localRetainedStore, localSnapshotStore} from '../local-node/retained-store.mjs';
 import {bindInstalledManagedSources, prepareConfiguredSourceInputs, prepareConfiguredSourceMember} from './installed-managed-source.mjs';
 import {computePhysicalCapacity} from '../connectors/duckdb/node/physical-capacity.mjs';
 import {contentCid} from './local-account-config.mjs';
@@ -58,7 +61,8 @@ test('configured Source member keeps authorization and acquisition refusals dist
 });
 
 test('configured Source dispatch keeps the original members and authored order', async () => {
-  const members = [{prepared: {}, sourceAccess: {}}, {prepared: {}, sourceAccess: {}}];
+  const adapter = {retirePreparedSource() {assert.fail('successful preparations transfer to dispatch');}};
+  const members = [{adapter, prepared: {}, sourceAccess: {}}, {adapter, prepared: {}, sourceAccess: {}}];
   const indexes = [];
   const prepare = async index => {
     indexes.push(index);
@@ -83,9 +87,46 @@ test('configured Source dispatch stops at a refused preparation and rejects a fo
     assert.equal(index, 0);
     throw refusal;
   }), error => error === refusal);
+  const earlier = {}, later = {selection: {}};
+  const retired = [];
+  const adapter = {retirePreparedSource(prepared) {
+    assert.strictEqual(this, adapter);
+    retired.push(prepared);
+  }};
+  await assert.rejects(prepareConfiguredSourceInputs(2, async index => {
+    if (index === 1) throw refusal;
+    return {adapter, prepared: earlier};
+  }), error => error === refusal);
+  assert.deepEqual(retired.splice(0), [earlier]);
   await assert.rejects(prepareConfiguredSourceInputs(2, async index => ({
-    prepared: index === 0 ? {selection: {}} : {},
+    adapter, prepared: index === 0 ? earlier : later,
   })), /InstalledSourcePreparationMismatch/);
+  assert.deepEqual(retired, [later, earlier]);
+});
+
+test('installed Source output uses the reserved file lease only when the driver opens it', async t => {
+  const root = await mkdtemp(fileURLToPath(new URL('../../_build/installed-source-store-', import.meta.url)));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const snapshotsOnly = installLocalHostStore(root, false);
+  const retained = installLocalHostStore(root, true);
+  const open = localRetainedStore(retained);
+  assert.equal(localRetainedStore(snapshotsOnly), undefined);
+  assert.equal(typeof localSnapshotStore(snapshotsOnly), 'function');
+  assert.strictEqual(open, localSnapshotStore(retained));
+  assert.deepEqual(await readdir(root), []);
+  const cancellation = new Error('cancelled before the original reservation');
+  await assert.rejects(open('task-2', 128, 64, AbortSignal.abort(cancellation)), error => error === cancellation);
+  assert.deepEqual(await readdir(root), []);
+  const lease = await open('task-2', 128, 64);
+  try {
+    assert.throws(() => lease.reserve(129), {code: 'StoreCapacity'});
+    lease.reserve(128);
+    assert.equal(lease.status().reservedBytes, 128);
+  } finally {
+    lease.close();
+    await lease.cleanup();
+  }
+  assert.deepEqual(await readdir(join(root, 'carrier-snapshots')), []);
 });
 
 test('managed Source Plan selection captures the original declaration method and receiver', () => {

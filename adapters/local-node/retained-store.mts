@@ -1,7 +1,9 @@
 // Installed Store wiring, separate from operator settings or completion evidence.
 // Pure factories construct a lease; I/O starts only through that lease after the
 // exact Local attempt has installed its retention-release predicate.
-import type {LocalRetainedStore} from '../store-local/files.mjs';
+import {mkdir} from 'node:fs/promises';
+import {join} from 'node:path';
+import {createLocalRetainedStore, type LocalRetainedStore} from '../store-local/files.mjs';
 import type {SynchronousMemoryAction} from '../store-local/managed-memory-representations.mjs';
 import type {registerRetainedInput} from '../store-local/representations.mjs';
 
@@ -60,6 +62,29 @@ export function installLocalSnapshotStore(createLease: LocalStoreLeaseFactory, f
   configurations.set(configuration, {snapshot:createLease,faultInjection});
   return configuration;
 }
+// Both Host routes use this lease factory after their Compute owner reserves
+// the original output or snapshot capacity. Installing it performs no I/O.
+type InstalledStoreFault = LocalFaultInjection & Readonly<{
+  localSnapshotStoreFactory?(input: Readonly<{key: string; bytes: number; frame: number;
+    parentDirectory: string; signal?: AbortSignal}>): ReturnType<LocalStoreLeaseFactory>;
+}>;
+export function installLocalHostStore(root: string, retainedRelationOutput: boolean, faultInjection?: InstalledStoreFault) {
+  const snapshotFactory = faultInjection?.localSnapshotStoreFactory;
+  if (snapshotFactory !== undefined && (typeof faultInjection !== 'function' || typeof snapshotFactory !== 'function')) {
+    throw new TypeError('InvalidLocalSnapshotStoreFactory');
+  }
+  const directory = join(root, 'carrier-snapshots');
+  const install = retainedRelationOutput ? installLocalRetainedStore : installLocalSnapshotStore;
+  return install(async (key, bytes, frame, signal) => {
+    signal?.throwIfAborted();
+    await mkdir(directory, {recursive: true, mode: 0o700});
+    signal?.throwIfAborted();
+    return snapshotFactory === undefined
+      ? createLocalRetainedStore({parentDirectory: directory, capacityBytes: bytes, maxFrameBytes: frame, maxEntries: 1})
+      : snapshotFactory(Object.freeze({key, bytes, frame, parentDirectory: directory, signal}));
+  }, faultInjection);
+}
+
 export function localRetainedStore(configuration: object | undefined) {
   if (configuration === undefined) return undefined;
   const installed = configurations.get(configuration);

@@ -54,11 +54,21 @@ export async function prepareConfiguredSourceInputs(count: 0 | 1 | 2,
   if (count === 1) {
     return {preparedSource: first.prepared, preparedSourceAccess: first.sourceAccess};
   }
-  const second = await prepare(1);
-  for (const member of [first, second]) {
-    if (member.prepared.selection !== undefined) capturedDuckDBConfiguration(member.prepared);
+  let second: SelectedMember | undefined;
+  try {
+    second = await prepare(1);
+    for (const member of [first, second]) {
+      if (member.prepared.selection !== undefined) capturedDuckDBConfiguration(member.prepared);
+    }
+    return {preparedSources: Object.freeze([first, second])};
+  } catch (cause) {
+    // First write has not admitted a Run, so dispatch cannot retire these reads.
+    for (const original of [second, first]) {
+      try { original?.adapter.retirePreparedSource?.(original.prepared); }
+      catch { /* The adapter retains its original for installation close. */ }
+    }
+    throw cause;
   }
-  return {preparedSources: Object.freeze([first, second])};
 }
 
 type RunParent = Extract<SynchronousRuntimeData, object>;
