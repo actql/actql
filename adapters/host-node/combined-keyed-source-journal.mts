@@ -2,21 +2,59 @@ import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mj
 import type {NodeKeyedRunJournalWrite} from '../host-common/runtime-core.mjs';
 import {fail} from './client-request-journal-sql.mjs';
 import type {ScopedFacts} from './client-values-journal-bootstrap.mjs';
-import type {createJournalKeyedLookupStorage} from './client-request-journal-records.mjs';
+import type {WireRunRef} from '../../packages/client-wire/index.js';
+import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
+
+type KeyedRunDefinition = Readonly<{identity: string; wire: string}>;
+type KeyedLookupSelection = Readonly<{
+  identity: unknown; preparedEffect: unknown; compilation: unknown; compiled: unknown;
+  runDefinition: KeyedRunDefinition; graph: unknown; limits: unknown; sourceOriginal?: unknown;
+}>;
+type KeyedLookupCoordinates = Readonly<{wire: string; batchCid: string; slotCid: string; batchIndex: number}>;
+type KeyedActivationRecord = KeyedLookupCoordinates & Readonly<{batchCount: number}>;
+type KeyedPageRecord = KeyedLookupCoordinates & Readonly<{activationCid: string}>;
+type KeyedActivationSelection = KeyedLookupSelection & Readonly<{activation: unknown}>;
+type KeyedPageSelection = KeyedLookupSelection & Readonly<{
+  page: unknown; keyedRequest: unknown; activationRecord: KeyedActivationRecord;
+}>;
+type KeyedRequestControl = Readonly<{
+  clientRequestAdmitRecord(scope: string, requestId: string, program: string,
+    parameters: string, input: string, logicalScope: string, intent: string): unknown;
+  clientRequestRelation(original: unknown, retained: unknown): number;
+}>;
+type KeyedLookupBinding = [identity: unknown, compiled: unknown, runDefinition: KeyedRunDefinition, graph: unknown];
+type KeyedLookupChecks = Readonly<{
+  checkClientCompiledEffectRunOwner(compiled: unknown, preparedEffect: unknown, compilation: unknown): SynchronousRuntimeData;
+  checkClientCompiledRunDefinition(compiled: unknown, definition: KeyedRunDefinition): SynchronousRuntimeData;
+}>;
+type KeyedActivationControl = KeyedLookupChecks & Readonly<{
+  keyedLookupActivationJournalRecord(activation: unknown,
+    ...binding: [...KeyedLookupBinding, limits: unknown, sourceOriginal: unknown]): KeyedActivationRecord | undefined;
+  keyedLookupActivationJournalCurrent(activation: unknown,
+    ...binding: [...KeyedLookupBinding, sourceOriginal: unknown]): unknown;
+}>;
+type KeyedPageControl = KeyedLookupChecks & Readonly<{
+  keyedLookupPageJournalRecord(page: unknown, keyedRequest: unknown,
+    ...binding: [...KeyedLookupBinding, limits: unknown, sourceOriginal: unknown]): KeyedPageRecord | undefined;
+  keyedLookupPageJournalCurrent(page: unknown, keyedRequest: unknown,
+    ...binding: [...KeyedLookupBinding, sourceOriginal: unknown]): unknown;
+}>;
+
+export type KeyedSourceJournal = Readonly<{
+  persistOriginalKeyedLookupActivation(ref: WireRunRef, selection: KeyedActivationSelection,
+    request: KeyedRequestControl, control: KeyedActivationControl): KeyedActivationRecord;
+  persistOriginalKeyedLookupPage(ref: WireRunRef, selection: KeyedPageSelection,
+    request: KeyedRequestControl, control: KeyedPageControl): KeyedPageRecord;
+}>;
 
 type Usage = Readonly<{bytes: bigint; objects: bigint}>;
-type LegacyJournal = ReturnType<typeof createJournalKeyedLookupStorage>;
-type Activation = Parameters<LegacyJournal['persistOriginalKeyedLookupActivation']>;
-type Page = Parameters<LegacyJournal['persistOriginalKeyedLookupPage']>;
-type ActivationRecord = ReturnType<LegacyJournal['persistOriginalKeyedLookupActivation']>;
-type PageRecord = ReturnType<LegacyJournal['persistOriginalKeyedLookupPage']>;
-type ActivationControl = Activation[3] & Readonly<{
+type ActivationControl = KeyedActivationControl & Readonly<{
   prepareKeyedRunJournalActivation(original: unknown, compiled: unknown, limits: unknown):
-    NodeKeyedRunJournalWrite & Omit<ActivationRecord, 'wire'>;
+    NodeKeyedRunJournalWrite & Omit<KeyedActivationRecord, 'wire'>;
 }>;
-type PageControl = Page[3] & Readonly<{
+type PageControl = KeyedPageControl & Readonly<{
   prepareKeyedRunJournalPage(page: unknown, request: unknown, identity: unknown, compiled: unknown,
-    definition: unknown, activation: object, limits: unknown): NodeKeyedRunJournalWrite & Omit<PageRecord, 'wire'>;
+    definition: unknown, activation: object, limits: unknown): NodeKeyedRunJournalWrite & Omit<KeyedPageRecord, 'wire'>;
 }>;
 type Runtime = Readonly<{
   clientNodeCheckKeyedRunJournalWrite(plan: object, runBody: Uint8Array, bytes: bigint, objects: bigint,
@@ -27,7 +65,7 @@ const empty = Object.freeze({bytes: 0n, objects: 0n});
 type WriteRows = Parameters<Parameters<ScopedFacts['write']>[0]>[0];
 type Journal = Readonly<{write(body: (rows: WriteRows) => undefined): void}>;
 
-export function bindCombinedKeyedSourceJournal(journal: Journal, moon: unknown, maxBytes: bigint): LegacyJournal {
+export function bindCombinedKeyedSourceJournal(journal: Journal, moon: unknown, maxBytes: bigint): KeyedSourceJournal {
   const runtime = moon as Runtime;
   const record = (write: NodeKeyedRunJournalWrite) => {
     journal.write(rows => {

@@ -11,7 +11,7 @@ import {preparePrivatePublicationHolding} from '../host-common/private-publicati
 import {localOutputLimits, localContractLimits} from './local-publication-limits.mjs';
 import {keyedInputRetentionSelection} from './local-values-plan.mjs';
 
-import type {createJournalKeyedLookupStorage} from './client-request-journal-records.mjs';
+import type {KeyedSourceJournal} from './combined-keyed-source-journal.mjs';
 import type {createInstalledRowSourceKeyedLookup} from './installed-row-source-keyed-lookup.mjs';
 import type {createInstalledRowSourceKeyedPreparation} from './installed-row-source-keyed-preparation.mjs';
 import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
@@ -29,7 +29,7 @@ type KeyedAdapter = Pick<Preparation, 'prepareKeyed' | 'keyedRecoveryBinding'> &
 }>;
 type SourceProfile = NonNullable<Parameters<typeof installedSourceFor<KeyedAdapter>>[0]> &
   Readonly<{fileReadDeclarations?: readonly unknown[]}>;
-type Journal = ReturnType<typeof createJournalKeyedLookupStorage>;
+type Journal = KeyedSourceJournal;
 type Activation = Parameters<Journal['persistOriginalKeyedLookupActivation']>;
 type Page = Parameters<Journal['persistOriginalKeyedLookupPage']>;
 type RawRequest = Extract<Parameters<typeof preparePrivatePublicationHolding>[1], {contentCid: string}>;

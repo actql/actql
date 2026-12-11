@@ -12,13 +12,13 @@ import {localSqliteStartupFileNames, type openLocalSqliteStateDirectory, type Lo
 import type {LocalSqliteFileIdentity} from '../store-local/local-sqlite-store.mjs';
 import {assertOriginalPreparedLocalPublicationStoreOwnership} from
   '../store-local/prepared-publication-store-ownership.mjs';
-import {journalDirectoryEntries, snapshotJournalConfiguration, syncDirectory} from './client-request-journal-format.mjs';
+import {journalDirectoryEntries, syncDirectory} from './host-journal-directory.mjs';
 import {originalClientRequestJournalFacility} from './client-request-journal-facility.mjs';
 import {createJournalObservationConnection, createJournalPrimaryConnection, fail} from './client-request-journal-sql.mjs';
 import {bindNodeSubmissionEpochCustody, installNodeSubmissionEpochIssuer} from './client-submission-epoch-store.mjs';
 import {bindCombinedKeyedSourceJournal} from './combined-keyed-source-journal.mjs';
 import {bindCombinedMockSeedStore} from './combined-mock-seed-store.mjs';
-import {originalNodeJournalAdoption, selectNodeValuesInstalledPolicy,
+import {originalNodeJournalAdoption, selectNodeValuesInstalledPolicy, snapshotJournalConfiguration,
   type NodeValuesInstalledPolicy, type NodeValuesPolicyFiles, type SelectedNodeJournalAdoption,
   type SelectedNodeJournalInstallation} from './client-values-journal-adoption.mjs';
 

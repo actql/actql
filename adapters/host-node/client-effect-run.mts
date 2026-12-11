@@ -3,7 +3,6 @@
 // never schedules Effect apply or interprets a provider's unknown outcome.
 import {randomUUID} from 'node:crypto';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
-export {openClientRequestJournal} from './client-request-journal.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {issuedEffectSetReceiptWires} from
   '../host-common/effect-receipt-custody.mjs';

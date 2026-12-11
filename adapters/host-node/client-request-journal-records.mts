@@ -1,3 +1,4 @@
+import type {snapshotJournalConfiguration} from './client-values-journal-adoption.mjs';
 // Checked correspondence of the original Request/Run records retained by this Journal.
 import {createHash} from 'node:crypto';
 import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.mjs';
@@ -16,7 +17,8 @@ import {retainedBudgetFailureMessage} from './client-dispatch-diagnostic.mjs';
 import type {clientSourceOperationStorage} from './client-source-operation.mjs';
 import type {createJournalAttempts} from './client-request-journal-attempts.mjs';
 import type {assertJournalCancellationCustody, assertJournalSubmissionCustody, readJournalExplanationOriginal,
-  snapshotJournalConfiguration, validLocalExecutionOwnerReceipt} from './client-request-journal-format.mjs';
+  validLocalExecutionOwnerReceipt} from './client-request-journal-format.mjs';
+import type {KeyedSourceJournal} from './combined-keyed-source-journal.mjs';
 import type {createJournalSubmissionRows} from './client-request-journal-submission-originals.mjs';
 
 type RawRecord = Readonly<Record<string, unknown>>;
@@ -1024,39 +1026,8 @@ export function createJournalRunRecords({select, selectRun, requestUsage, submis
   return {acceptRecord, lookupRecord, resolveOriginalDefinition};
 }
 
-type KeyedRunDefinition = Pick<RunDefinition, 'identity' | 'wire'>;
-type KeyedLookupSelection = Readonly<{
-  identity: unknown; preparedEffect: unknown; compilation: unknown; compiled: unknown;
-  runDefinition: KeyedRunDefinition; graph: unknown; limits: unknown; sourceOriginal?: unknown;
-}>;
-type KeyedLookupCoordinates = Readonly<{wire: string; batchCid: string; slotCid: string; batchIndex: number}>;
-type KeyedActivationRecord = KeyedLookupCoordinates & Readonly<{batchCount: number}>;
-type KeyedPageRecord = KeyedLookupCoordinates & Readonly<{activationCid: string}>;
-type KeyedActivationSelection = KeyedLookupSelection & Readonly<{activation: unknown}>;
-type KeyedPageSelection = KeyedLookupSelection & Readonly<{
-  page: unknown; keyedRequest: unknown; activationRecord: KeyedActivationRecord;
-}>;
-type KeyedRequestControl = RequestIdentityAdmission<unknown> & RequestRelation;
-type KeyedLookupBinding = [identity: unknown, compiled: unknown, runDefinition: KeyedRunDefinition, graph: unknown];
-type KeyedLookupChecks = Readonly<{
-  checkClientCompiledEffectRunOwner(compiled: unknown, preparedEffect: unknown, compilation: unknown): SynchronousRuntimeData;
-  checkClientCompiledRunDefinition(compiled: unknown, definition: KeyedRunDefinition): SynchronousRuntimeData;
-}>;
-type KeyedActivationControl = KeyedLookupChecks & Readonly<{
-  keyedLookupActivationJournalRecord(activation: unknown,
-    ...binding: [...KeyedLookupBinding, limits: unknown, sourceOriginal: unknown]): KeyedActivationRecord | undefined;
-  keyedLookupActivationJournalCurrent(activation: unknown,
-    ...binding: [...KeyedLookupBinding, sourceOriginal: unknown]): unknown;
-}>;
-type KeyedPageControl = KeyedLookupChecks & Readonly<{
-  keyedLookupPageJournalRecord(page: unknown, keyedRequest: unknown,
-    ...binding: [...KeyedLookupBinding, limits: unknown, sourceOriginal: unknown]): KeyedPageRecord | undefined;
-  keyedLookupPageJournalCurrent(page: unknown, keyedRequest: unknown,
-    ...binding: [...KeyedLookupBinding, sourceOriginal: unknown]): unknown;
-}>;
-
 export function createJournalKeyedLookupStorage(database: Pick<JournalSqlConnection, 'prepare'>,
-  selectRef: Pick<JournalStatement, 'get'>, ensureOpen: () => void, transact: ReturnType<typeof createJournalAttempts>['transact']) {
+  selectRef: Pick<JournalStatement, 'get'>, ensureOpen: () => void, transact: ReturnType<typeof createJournalAttempts>['transact']): KeyedSourceJournal {
   // Prepare each keyed statement only when this Journal first needs it.
   // Retain that same original for its connection lifetime, not per key.
   let keyedLookupPrior: JournalStatement | undefined, keyedLookupBatch: JournalStatement | undefined;
@@ -1065,8 +1036,8 @@ export function createJournalKeyedLookupStorage(database: Pick<JournalSqlConnect
     // Persist the original checked activation BEFORE its first physical
     // attempt. An existing/uncertain entry never authorizes another send.
     persistOriginalKeyedLookupActivation(ref: WireRunRef, {activation, identity, preparedEffect,
-      compilation, compiled, runDefinition, graph, limits, sourceOriginal}: KeyedActivationSelection,
-      requestControl: KeyedRequestControl, publicationControl: KeyedActivationControl) {
+      compilation, compiled, runDefinition, graph, limits, sourceOriginal},
+      requestControl, publicationControl) {
       ensureOpen();
       if (!text(ref?.namespaceId) || !cid(ref?.authorityScopeCid) || !cid(ref?.runDefinitionCid) ||
           runDefinition?.identity !== ref.runDefinitionCid ||
@@ -1134,8 +1105,8 @@ export function createJournalKeyedLookupStorage(database: Pick<JournalSqlConnect
     // Exact original wires and the checked nominal page are both required;
     // neither row absence nor a lost commit permits another physical read.
     persistOriginalKeyedLookupPage(ref: WireRunRef, {page, keyedRequest, identity, preparedEffect,
-      compilation, compiled, runDefinition, graph, limits, activationRecord, sourceOriginal}: KeyedPageSelection,
-      requestControl: KeyedRequestControl, publicationControl: KeyedPageControl) {
+      compilation, compiled, runDefinition, graph, limits, activationRecord, sourceOriginal},
+      requestControl, publicationControl) {
       ensureOpen();
       if (!text(ref?.namespaceId) || !cid(ref?.authorityScopeCid) || !cid(ref?.runDefinitionCid) ||
           runDefinition?.identity !== ref.runDefinitionCid ||

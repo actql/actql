@@ -6,7 +6,7 @@ import {checked, type SynchronousRuntimeData} from '../host-common/runtime-resul
 import {validOperationAttemptRef, validSubmissionRef} from '../../packages/client-wire/index.mjs';
 import type {WireOperationAttemptRef, WireSubmissionAttempt, WireSubmissionOutcome, WireSubmissionRef, WireSubmissionRestart}
   from '../../packages/client-wire/index.js';
-import {maxEpochTtlMs} from './client-request-journal-format.mjs';
+import {maxEpochTtlMs} from './client-submission-epoch-store.mjs';
 import type {openNodeValuesJournal} from './client-values-journal-bootstrap.mjs';
 import type {NodeValuesPublicationBinding} from './client-values-first-write.mjs';
 import {nodeValuesPendingStart} from './client-values-dispatch-reservation.mjs';

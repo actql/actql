@@ -12,7 +12,8 @@ import {withEffectFixturePreparationDiagnostic} from '../../../scripts/fixtures/
 import * as moon from '../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {checked} from '../../host-common/runtime-result.mjs';
 import {runtimeCore} from '../../host-common/runtime-core.mjs';
-import {installNodeClientEffectRun, openClientRequestJournal} from '../client-effect-run.mjs';
+import {installNodeClientEffectRun} from '../client-effect-run.mjs';
+import {openClientRequestJournal} from '../client-request-journal.mjs';
 import {completeCapturedEffectRun, completeRecoveredEffectRun,
   recoverAdmittedEffectRun, runCapturedEffectComputation} from '../entry.mjs';
 import {localContractLimits, localOutputLimits, sourceFreeEffectPublicationPlan} from '../local-values-plan.mjs';

@@ -1,3 +1,12 @@
+import {basename, dirname, isAbsolute, join, resolve} from 'node:path';
+import {assertOriginalPreparedLocalPublicationStoreOwnership} from '../store-local/prepared-publication-store-ownership.mjs';
+import {snapshotSqliteSchemaReadLimits, snapshotSqliteSchemaSqlSupport}
+  from '../host-common/sqlite-schema-resource-bounds.mjs';
+import {snapshotClientSourceOperationLimits} from './client-source-operation.mjs';
+import {boundedJournalWalFrames, fail as failJournalConfiguration, snapshotPrimaryExecutionLimits, snapshotPrimarySqlLimits, type boundedPrimarySql}
+  from './client-request-journal-sql.mjs';
+import {maxEpochTtlMs} from './client-submission-epoch-store.mjs';
+import {assertHostJournalDirectoryInspector} from './host-journal-directory.mjs';
 import {runtimeField, runtimeTupleFromFields, runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
 import {decodeJournalWord64, encodeJournalWord64} from '../host-common/runtime-result-delivery-control.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
@@ -227,4 +236,101 @@ export function selectNodeValuesInstalledPolicy(moon: unknown, installation: Sel
       typeof principal !== 'string' || typeof connection !== 'string' || typeof namedResultAuthority !== 'boolean' ||
       (accountFile !== undefined && typeof accountFile !== 'string')) return fail();
   return Object.freeze({original, dataPolicyCid, authorityScopeCid, principal, connection, namedResultAuthority, accountFile});
+}
+
+type JournalConfigurationInput = Readonly<{
+  maxRecords?: number; maxInspectionEntries?: number; maxInspectionBytes?: number;
+  maxDatabaseBytes?: number; maxWalFrames?: number;
+  primarySqlLimits?: unknown; primaryExecutionLimits?: unknown;
+  primarySchemaLimits?: unknown; primarySchemaSqlSupport?: unknown;
+  primaryCurrent?: Parameters<typeof boundedPrimarySql>[3]; primaryDirectoryInspection?: unknown;
+  inspectionTemporaryDirectory?: string;
+  maxRunDefinitionWireBytes?: number; submissionEpochTtlMs?: number; submissionEpochNow?: () => number;
+  updateOriginalControl?: unknown; sourceOperationLimits?: unknown;
+}>;
+
+const pathText = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
+
+// Snapshot the original Journal options once, in the caller's argument order,
+// before any selected directory or SQLite acquisition.
+export function snapshotJournalConfiguration(directory: unknown, {
+  maxRecords = 100_000,
+  maxInspectionEntries = 100_000,
+  maxInspectionBytes = 64 * 1024 * 1024,
+  maxDatabaseBytes,
+  maxWalFrames,
+  primarySqlLimits: rawPrimarySqlLimits,
+  primaryExecutionLimits: rawPrimaryExecutionLimits,
+  primarySchemaLimits: rawPrimarySchemaLimits,
+  primarySchemaSqlSupport: rawPrimarySchemaSqlSupport,
+  primaryCurrent,
+  primaryDirectoryInspection,
+  inspectionTemporaryDirectory,
+  maxRunDefinitionWireBytes = 65_536,
+  submissionEpochTtlMs = maxEpochTtlMs,
+  submissionEpochNow = Date.now,
+  updateOriginalControl,
+  sourceOperationLimits: rawSourceOperationLimits,
+}: JournalConfigurationInput = {}, ownedOriginal?: unknown) {
+  if (ownedOriginal !== undefined) {
+    if (!pathText(directory) || basename(resolve(directory)) !== 'requests') {
+      failJournalConfiguration('InvalidClientRequestJournalConfiguration');
+    }
+    assertOriginalPreparedLocalPublicationStoreOwnership(ownedOriginal,
+      join(dirname(resolve(directory)), 'publication'));
+  }
+  if (!pathText(directory) || !Number.isSafeInteger(maxRecords) ||
+      !Number.isSafeInteger(maxInspectionEntries) || maxInspectionEntries < 1 ||
+      !Number.isSafeInteger(maxInspectionBytes) || maxInspectionBytes < 1 ||
+      maxDatabaseBytes !== undefined &&
+        (!Number.isSafeInteger(maxDatabaseBytes) || maxDatabaseBytes < 1) ||
+      maxWalFrames !== undefined &&
+        (!Number.isSafeInteger(maxWalFrames) || maxWalFrames < 1) ||
+      maxRecords < 1 || !Number.isSafeInteger(maxRunDefinitionWireBytes) ||
+      maxRunDefinitionWireBytes < 1024 ||
+      !Number.isSafeInteger(submissionEpochTtlMs) || submissionEpochTtlMs < 1 ||
+      submissionEpochTtlMs > maxEpochTtlMs || typeof submissionEpochNow !== 'function') {
+    failJournalConfiguration('InvalidClientRequestJournalConfiguration');
+  }
+  const sourceOperationLimits = snapshotClientSourceOperationLimits(rawSourceOperationLimits);
+  if (primaryCurrent !== undefined && typeof primaryCurrent !== 'function') {
+    failJournalConfiguration('InvalidClientRequestJournalConfiguration');
+  }
+  if (inspectionTemporaryDirectory !== undefined &&
+      (typeof inspectionTemporaryDirectory !== 'string' ||
+        inspectionTemporaryDirectory.length === 0 || inspectionTemporaryDirectory.length > 4096 ||
+        !isAbsolute(inspectionTemporaryDirectory) || inspectionTemporaryDirectory.includes('\0'))) {
+    failJournalConfiguration('InvalidClientRequestJournalConfiguration');
+  }
+  if (primaryDirectoryInspection !== undefined) {
+    // Validate the same private view and exact selected bound BEFORE any
+    // directory/format/native acquisition. No fallback on selected refusal.
+    assertHostJournalDirectoryInspector(primaryDirectoryInspection, maxInspectionEntries);
+  }
+  const primarySqlLimits = snapshotPrimarySqlLimits(rawPrimarySqlLimits);
+  const primaryExecutionLimits = snapshotPrimaryExecutionLimits(rawPrimaryExecutionLimits);
+  const primarySchemaLimits = snapshotSqliteSchemaReadLimits(rawPrimarySchemaLimits);
+  const primarySchemaSqlSupport = snapshotSqliteSchemaSqlSupport(rawPrimarySchemaSqlSupport, primarySchemaLimits);
+  if (primaryExecutionLimits !== undefined &&
+      (primarySqlLimits === undefined || maxDatabaseBytes === undefined)) {
+    failJournalConfiguration('InvalidClientRequestJournalConfiguration');
+  }
+  if (primarySchemaLimits !== undefined && maxDatabaseBytes === undefined) {
+    failJournalConfiguration('InvalidClientRequestJournalConfiguration');
+  }
+  if (maxWalFrames !== undefined && (maxDatabaseBytes === undefined ||
+      primarySqlLimits === undefined || primaryExecutionLimits === undefined)) {
+    failJournalConfiguration('InvalidClientRequestJournalConfiguration');
+  }
+  // An optional selected-facility support bound is not a format rule or a
+  // capacity issuer. Refuse original DB/WAL extent before its copy/SQLite
+  // inspection, not after materializing rows. Unselected callers are unchanged.
+  const inspectionBytes = maxDatabaseBytes === undefined ? maxInspectionBytes :
+    Math.min(maxInspectionBytes, maxDatabaseBytes);
+  const walFrames = boundedJournalWalFrames(maxWalFrames, inspectionBytes, maxDatabaseBytes);
+  return {maxRecords, maxInspectionEntries, maxInspectionBytes, maxDatabaseBytes,
+    primarySqlLimits, primaryExecutionLimits, primarySchemaLimits, primarySchemaSqlSupport,
+    primaryCurrent, primaryDirectoryInspection, inspectionTemporaryDirectory,
+    maxRunDefinitionWireBytes, submissionEpochTtlMs, submissionEpochNow, updateOriginalControl,
+    sourceOperationLimits, inspectionBytes, walFrames};
 }

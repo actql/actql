@@ -1,3 +1,5 @@
+import {snapshotJournalConfiguration} from './client-values-journal-adoption.mjs';
+import {syncDirectory} from './host-journal-directory.mjs';
 // Physical durable storage for an owner-issued Client request and Run ref.
 // MoonBit supplies and re-admits the identity and decides intent conflicts.
 import './host-journal-facility-fields.cjs';
@@ -26,8 +28,8 @@ import {admission, admissionEvidenceShape, assertKeyedInventoryRequest, assertSo
   structuralExplanationOriginalShape, text, validateSourceInventory,
   type InteractivePhysicalStart, type SampleStartClaim} from './client-request-journal-records.mjs';
 import {explanationOriginalTable, explanationContextOriginalTable, explanationPlanOriginalTable,
-  admitJournalDirectory, syncDirectory, columns, selectColumns,
-  snapshotJournalConfiguration, initializeJournalPrimaryStorage, readJournalExplanationOriginal,
+  admitJournalDirectory, columns, selectColumns,
+  initializeJournalPrimaryStorage, readJournalExplanationOriginal,
   explanationReadSelection, probeJournalExplanation, readJournalExplanation,
   insertJournalExplanationOriginal, verifyJournalExplanationContext, verifyJournalExplanationPlan,
   validLocalExecutionOwnerReceipt, assertJournalSubmissionCustody,
