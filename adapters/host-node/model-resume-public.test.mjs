@@ -697,6 +697,12 @@ for (const transport of ['local', 'https']) {
   test(`public Model ${transport}: lost fence acknowledgement retains original pending cancellation across restart`, async t => {
     const f = await fixture(t, {transport, legacyFence: true});
     const waiting = f.phase('wait');
+    if (transport === 'https') {
+      const review = f.phase('missing-account-review');
+      assert.equal(review.checkpointCid, waiting.summary.checkpointCid);
+      assert.ok(review.reviewBytes > 0);
+      assertSends(f, []);
+    }
     const lost = f.phase('cancel-fence-loss');
     assertSameRun(waiting, lost);
     assert.equal(lost.cancellationRecovery.unknownCode, 'CancellationUnknown');
