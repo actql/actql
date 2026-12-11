@@ -1197,7 +1197,7 @@ fn read_node_configured_checkpoint_resolution(
   input : ClientNodeEffectResolutionInput,
   checkpoint_id : String,
   access : ClientNodeEffectJournalAccess,
-  storage : ClientNodeModelEvidenceStorage,
+  storage : ClientNodeModelEvidenceStorage?,
   limits : @checkpoint.WireLimits,
 ) -> Result[
   @publication_host.ClientConfiguredResolutionOriginal,
@@ -1216,17 +1216,22 @@ fn read_node_configured_checkpoint_resolution(
       Some(TargetReadReview(target)) =>
         Ok(@publication_host.TargetReadResolutionOriginal(target))
       Some(ClosedModelReview(closed)) =>
-        Ok(
-          @publication_host.ClosedModelResolutionOriginal(
-            closed.request,
-            closed.checkpoint,
-          ),
-        )
+        if storage is Some(_) {
+          Ok(
+            @publication_host.ClosedModelResolutionOriginal(
+              closed.request,
+              closed.checkpoint,
+            ),
+          )
+        } else {
+          Err(Changed)
+        }
       Some(ModelReview(waiting)) => {
         let (_, record) = @publication_host.client_model_waiting_originals(
           waiting,
         )
-        guard record.artifact.checkpoint_cid == input.checkpoint_cid &&
+        guard storage is Some(storage) &&
+          record.artifact.checkpoint_cid == input.checkpoint_cid &&
           read_node_model_checkpoint_input(
             rows,
             record.artifact,
@@ -1275,20 +1280,9 @@ pub fn client_prepare_node_checkpoint_resolution(
     id => {
       journal
       .read_snapshot(rows => {
-        match storage {
-          Some(storage) =>
-            read_node_configured_checkpoint_resolution(
-              rows, input, id, access, storage, limits,
-            )
-          None =>
-            read_node_effect_checkpoint(
-              rows.record_reader(),
-              input.scope,
-              id,
-              access,
-              Some(input.resume_binding),
-            ).map(effect => @publication_host.EffectResolutionOriginal(effect))
-        }
+        read_node_configured_checkpoint_resolution(
+          rows, input, id, access, storage, limits,
+        )
       })
       .map_err(cause => Loan(cause))
       .bind(result => result)
