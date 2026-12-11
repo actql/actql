@@ -313,6 +313,7 @@ const installation = {
     resumeAfterAnswer: process.env.RESUME_AFTER_ANSWER !== '0',
     leaseMs: Number(process.env.LEASE_MS ?? 10000),
     checkpointTtlMs: Number(process.env.TTL_MS ?? 86400000),
+    ...(process.env.HISTORICAL_SOURCE === '1' ? {sweepPage: 100} : {}),
     faultInjection: mark,
   },
 };
@@ -1027,7 +1028,7 @@ if (!recoveryOnly) {
   // answered later from another process, and resumed by a restarted Host to
   // Results computed from the real DuckDB table. The source is read once.
   // The run itself is allowed, so the only hold is the source read.
-  const readOnly = {ACQUIRED: '1', OUTCOME: 'allow'};
+  const readOnly = {ACQUIRED: '1', HISTORICAL_SOURCE: '1', OUTCOME: 'allow'};
   const readHeld = ran({acquisition_started: 1, acquisition_completed: 1});
   await approvedAndStopped('acq-held', 'acq-held', readOnly);
   assert.deepEqual(await counts('acq-held'), none);
