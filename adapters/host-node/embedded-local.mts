@@ -2699,7 +2699,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     rejectCanonicalHostState(root);
     checkpointRoute = 'legacy';
   }
-  const canonicalAccount = (mode === 'local' || configuredAccount !== undefined && observationConnection === undefined) &&
+  const canonicalAccount = (mode === 'local' || configuredAccount !== undefined) &&
     (authorization === undefined || configuredAccount !== undefined && checkpointRoute !== 'legacy');
   const eligibleForCanonicalResult = mockSourceInstallation || canonicalAccount &&
     (retainedEffectRoot || originalSourcePreparation === undefined &&
@@ -5252,10 +5252,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         return readAuthorization.run(facts, facts);
       },
       prepareSubmit, bindOwnedRequest: bindSubmissionRequest, preparationCustody: localPreparationCustody,
-      // An installed Local selector can disclose its original preparation
-      // failure before the denied admission is recorded.
-      preparationObservation: mode === 'local' && checkpointRoute === 'combined-signed' ? {
-        kind: sourceSelectorNamespace === undefined ? 'original' : 'local-selector',
+      // A signed Host can disclose the original preparation failure before
+      // the denied admission is recorded. The selector projection is Local.
+      preparationObservation: checkpointRoute === 'combined-signed' ? {
+        kind: mode === 'local' && sourceSelectorNamespace !== undefined ? 'local-selector' : 'original',
         observe: observeOriginalPreparationFailure(hostConnection, combinedCheckSource),
       } : undefined,
       ...(configuredSourceOnly ? {
