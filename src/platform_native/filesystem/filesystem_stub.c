@@ -303,19 +303,6 @@ static moonbit_bytes_t actql_copy_diagnostic(const char *text, int32_t ceiling) 
   return bytes;
 }
 
-// Ordinary output basenames are not internal object identifiers. Preserve
-// their exact bytes and let the selected filesystem enforce its actual limit.
-// Every operation remains relative to the original directory descriptor.
-static bool actql_valid_file_component(const char *name, size_t length) {
-  if (name == NULL || length == 0 ||
-      (length == 1 && name[0] == '.') ||
-      (length == 2 && name[0] == '.' && name[1] == '.')) return false;
-  for (size_t index = 0; index < length; index++) {
-    if (name[index] == '\0' || name[index] == '/') return false;
-  }
-  return true;
-}
-
 // Expected names use a private borrowed FFI frame: kind byte, ASCII name, NUL.
 // It is not a persisted wire, identity domain or permission. The existing
 // formal inventory intake bounds apply before temporary state is allocated.
@@ -2471,45 +2458,6 @@ int32_t actql_native_filesystem_verify_generation(
   return matches;
 }
 
-int32_t actql_native_filesystem_inspect_generation(
-  actql_native_filesystem_root *root,
-  moonbit_bytes_t name,
-  int32_t length
-) {
-  if (root == NULL || root->fd < 0) return -1;
-  actql_replace_bounded_error(&root->error, root->diagnostic_ceiling, NULL);
-  root->result_device = 0;
-  root->result_inode = 0;
-  root->result_size = 0;
-  char *name_text = actql_copy_text(name, length);
-  if (name_text == NULL) {
-    actql_replace_bounded_error(&root->error, root->diagnostic_ceiling, "object name allocation failed");
-    return -1;
-  }
-  if (!actql_valid_file_component(name_text, (size_t)length)) {
-    free(name_text);
-    actql_replace_bounded_error(&root->error, root->diagnostic_ceiling, "invalid object name");
-    return 2;
-  }
-  struct stat status;
-  if (fstatat(root->fd, name_text, &status, AT_SYMLINK_NOFOLLOW) != 0) {
-    int stat_error = errno;
-    free(name_text);
-    if (stat_error == ENOENT) return 1;
-    actql_replace_bounded_errno_error(&root->error, root->diagnostic_ceiling, "inspect object generation", stat_error);
-    return -1;
-  }
-  free(name_text);
-  if (!S_ISREG(status.st_mode) || status.st_size < 0) {
-    actql_replace_bounded_error(&root->error, root->diagnostic_ceiling, "object is not a regular generation");
-    return 2;
-  }
-  root->result_device = (uint64_t)status.st_dev;
-  root->result_inode = (uint64_t)status.st_ino;
-  root->result_size = (int64_t)status.st_size;
-  return 0;
-}
-
 uint64_t actql_native_filesystem_root_result_device(
   actql_native_filesystem_root *root
 ) {
@@ -2526,16 +2474,6 @@ int64_t actql_native_filesystem_root_result_size(
   actql_native_filesystem_root *root
 ) {
   return root == NULL ? 0 : root->result_size;
-}
-
-int32_t actql_native_filesystem_sync_root(
-  actql_native_filesystem_root *root
-) {
-  if (root == NULL || root->fd < 0) return -1;
-  actql_replace_bounded_error(&root->error, root->diagnostic_ceiling, NULL);
-  if (actql_sync_root(root) == 0) return 0;
-  actql_replace_bounded_errno_error(&root->error, root->diagnostic_ceiling, "sync Store root", errno);
-  return -1;
 }
 
 void actql_native_filesystem_test_fail_root_sync(
@@ -2848,43 +2786,6 @@ int32_t actql_native_filesystem_create_directory(
     actql_replace_bounded_errno_error(&root->error, root->diagnostic_ceiling, "sync Store root", errno);
     return -1;
   }
-  return 0;
-}
-
-// Reports the identity of a directory below the root: 0 with the identity,
-// 1 when absent, 2 when the name is not a directory, -1 otherwise.
-int32_t actql_native_filesystem_inspect_directory(
-  actql_native_filesystem_root *root,
-  moonbit_bytes_t name,
-  int32_t length
-) {
-  if (root == NULL || root->fd < 0) return -1;
-  actql_replace_bounded_error(&root->error, root->diagnostic_ceiling, NULL);
-  root->result_device = 0;
-  root->result_inode = 0;
-  root->result_size = 0;
-  char *name_text = actql_copy_text(name, length);
-  if (name_text == NULL) {
-    actql_replace_bounded_error(&root->error, root->diagnostic_ceiling, "directory name allocation failed");
-    return -1;
-  }
-  if (!actql_valid_name(name_text, (size_t)length)) {
-    free(name_text);
-    actql_replace_bounded_error(&root->error, root->diagnostic_ceiling, "invalid directory name");
-    return 2;
-  }
-  struct stat status;
-  if (fstatat(root->fd, name_text, &status, AT_SYMLINK_NOFOLLOW) != 0) {
-    int stat_error = errno;
-    free(name_text);
-    if (stat_error == ENOENT) return 1;
-    actql_replace_bounded_errno_error(&root->error, root->diagnostic_ceiling, "inspect directory", stat_error);
-    return -1;
-  }
-  free(name_text);
-  if (!S_ISDIR(status.st_mode)) return 2;
-  root->result_device = (uint64_t)status.st_dev;
-  root->result_inode = (uint64_t)status.st_ino;
   return 0;
 }
 

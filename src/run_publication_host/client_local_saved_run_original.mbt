@@ -13,6 +13,7 @@ struct ClientLocalSavedRunOriginal {
     @checkpoint.ResumeIntentState?,
   )?
   cancellable_checkpoint : ClientCheckpointJournalRecord?
+  effect_retirement_checkpoint : @checkpoint.SealedCheckpoint?
   published_effect_preview : String?
   owner_required : ClientLocalSavedRunSupport?
 }
@@ -237,6 +238,15 @@ pub fn[E] inspect_client_local_saved_run_reference(
       _ => None
     }
   })
+  let effect_retirement_checkpoint = checkpoint.bind(value => {
+    if value.artifact.checkpoint.kind
+      is (@checkpoint.EffectSet | @checkpoint.ReadAccess) &&
+      value.state.status is (@publication.Failed | @publication.Cancelled) {
+      Some(value.artifact)
+    } else {
+      None
+    }
+  })
   let inspection = client_saved_source_free_run_inspection(original)
   let complete = (snapshot : ClientSavedSubmissionSnapshot) => {
     if fund_captured_task is Some(fund) {
@@ -293,6 +303,7 @@ pub fn[E] inspect_client_local_saved_run_reference(
             )
           }),
           cancellable_checkpoint,
+          effect_retirement_checkpoint,
           published_effect_preview,
           owner_required,
         })
@@ -545,6 +556,27 @@ pub fn ClientLocalSavedRunOriginal::checkpoint_status(
 pub fn ClientLocalSavedRunOriginal::checkpoint_is_terminal(self : Self) -> Bool {
   self.checkpoint_status_original
   is Some({ status: Cancelled | Failed | NeedsReconciliation, .. })
+}
+
+///|
+/// The saved Run's transfer and terminal facts. A physical stop and absence
+/// of a committed publication are still required before any reclamation.
+pub(all) enum ClientEffectInputRetirementState {
+  UntransferredEffectInput
+  TerminalEffectInput(@checkpoint.SealedCheckpoint)
+}
+
+///|
+pub fn ClientLocalSavedRunOriginal::effect_input_retirement_state(
+  self : Self,
+) -> ClientEffectInputRetirementState? {
+  let (_, run) = self.run()
+  match self.effect_retirement_checkpoint {
+    Some(checkpoint) => Some(TerminalEffectInput(checkpoint))
+    None if run.checkpoint is None && run.effect_material_originals is Some(_) =>
+      Some(UntransferredEffectInput)
+    None => None
+  }
 }
 
 ///|

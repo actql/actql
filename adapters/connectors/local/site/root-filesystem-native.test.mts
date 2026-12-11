@@ -29,6 +29,7 @@ type ChunkHooks = {beforeChunk?(input: {chunk: Uint8Array; index: number; path: 
   afterRead?(input: {path: string}): unknown};
 type CloseOutcome = {outcome: 'closed' | 'pending' | 'unknown'; errno: number};
 type ReclaimReceipt = {status: number; errno: number};
+type InspectReceipt = ReclaimReceipt & {device: bigint; inode: bigint; size: bigint};
 type CleanupFailure = Error & {code: string; cause: {code: string}; cleanupHandle: {
   status(): {pending: boolean}; retry(): {pending: boolean}}};
 type NativeFilesystem = {
@@ -45,6 +46,9 @@ type NativeFilesystem = {
   fileRootWrite(original: unknown, bytes: Buffer): unknown;
   reclaimFileGeneration(original: unknown, name: string, device: bigint, inode: bigint, size: bigint): ReclaimReceipt;
   removeEmptyDirectory(original: unknown, name: string, device: bigint, inode: bigint): ReclaimReceipt;
+  inspectFileGeneration(original: unknown, name: string): InspectReceipt;
+  inspectFileDirectory(original: unknown, name: string): InspectReceipt;
+  syncFileRoot(original: unknown): ReclaimReceipt;
   syncPayloadArea(original: unknown): unknown;
   publishStoppedPayloadFile(file: unknown, root: unknown, name: string): unknown;
 };
@@ -371,6 +375,32 @@ test('allocation reclamation refuses substituted and nonempty directories', () =
   } finally {
     assert.deepEqual(native.fileRootClose(root), closed);
   }
+});
+
+test('reclamation distinguishes absent names, changed kinds, and the acquired generation', () => {
+  const path = directory('inspect-reclamation-generation');
+  const root = native.openFileRoot(path);
+  try {
+    assert.equal(native.inspectFileGeneration(root, 'absent').status, 1);
+    assert.equal(native.inspectFileDirectory(root, 'absent').status, 1);
+    const area = join(path, 'area');
+    const file = join(path, 'file');
+    mkdirSync(area);
+    writeFileSync(file, 'kept');
+    assert.equal(native.inspectFileGeneration(root, 'area').status, 2);
+    assert.equal(native.inspectFileDirectory(root, 'file').status, 2);
+    const directoryStat = lstatSync(area, {bigint: true});
+    const fileStat = lstatSync(file, {bigint: true});
+    assert.deepEqual(native.inspectFileDirectory(root, 'area'),
+      {status: 0, errno: 0, device: directoryStat.dev, inode: directoryStat.ino, size: 0n});
+    assert.deepEqual(native.inspectFileGeneration(root, 'file'),
+      {status: 0, errno: 0, device: fileStat.dev, inode: fileStat.ino, size: fileStat.size});
+    assert.deepEqual(native.syncFileRoot(root), {status: 0, errno: 0});
+  } finally {
+    assert.deepEqual(native.fileRootClose(root), closed);
+  }
+  assert.throws(() => native.inspectFileGeneration(root, 'absent'), {code: 'LocalFileOriginalChanged'});
+  assert.throws(() => native.syncFileRoot(root), {code: 'LocalFileOriginalChanged'});
 });
 
 test('original Native file reader preserves the offset above 2 GiB', () => {

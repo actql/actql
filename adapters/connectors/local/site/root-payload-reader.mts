@@ -24,6 +24,12 @@ export function prepareLocalPayloadReader(native: unknown, path: string, managed
   // openLocalFileRoot already checks the same owner on every reader check.
   const readerCurrent = () => undefined;
   return Object.freeze({
+    withReclamation(action: Parameters<ReturnType<ReturnType<typeof openLocalFileRoot>['openReader']>['withPayloadReclamation']>[0]) {
+      const reader = child.start({assertCurrent: readerCurrent,
+        limits: {maxEntries: 1, maxDepth: 1, maxPathBytes: 256, maxFiles: 1, maxFileBytes: 0, maxReadBytes: 0}});
+      if (opened?.metadata.dev !== managed.device || opened.metadata.ino !== managed.inode) return fail();
+      reader.withPayloadReclamation(action);
+    },
     observeGeneration(original: Parameters<ReturnType<ReturnType<typeof openLocalFileRoot>['openReader']>['observePayloadGeneration']>[0],
       maxFileBytes: number, signal?: AbortSignal) {
       const reader = child.start({assertCurrent: readerCurrent, signal,

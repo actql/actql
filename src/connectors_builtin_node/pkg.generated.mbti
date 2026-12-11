@@ -6218,6 +6218,8 @@ pub fn client_read_node_effect_signing_original(@journal.Journal, String, String
 
 pub fn client_read_node_effect_source_generations(@journal.Journal, ClientNodeEffectOpenedResume, FixedArray[@run_publication.CapturedEffectSourceArtifact], String, Int32, ClientNodeEffectJournalAccess) -> Result[FixedArray[ClientNodeEffectPayloadGeneration], ClientNodeEffectResolutionIssue]
 
+pub fn client_read_node_effect_source_retirement_page(@journal.Journal, String) -> Result[ClientNodeEffectSourceRetirementPage, @journal.HostError]
+
 pub fn client_read_node_model_call_entry(@journal.Journal, ClientNodeModelJournalRun, @model_execution.ModelPreparedCallSet, Int32) -> Result[@model_execution.SavedModelCallEntry?, @journal.HostError]
 
 pub fn client_read_node_model_call_slot(@journal.Journal, ClientNodeModelJournalRun, @model_execution.ModelPreparedCallSet, @run_publication_host.ClientLocalNodeValuesPublicationBinding, Int32, ClientNodeModelEvidenceStorage, @run_publication.RunEvidenceValue?) -> Result[ClientNodeReadModelCall?, @journal.HostError]
@@ -6327,6 +6329,8 @@ pub fn client_retain_node_model_source_evidence(@journal.Journal, @run_publicati
 pub fn client_retain_node_original_model_state(ClientNodeModelEvidenceFiles, ClientNodeOriginalModelStatePoint, Bytes, Bytes, Int64, (Int64) -> Bool, () -> Unit) -> @run_publication_host.ClientJournalCommitObservation[@run_publication_host.ClientJournalOriginalDataStamp, @journal.HostError, @journal.HostError, @journal.HostError]
 
 pub fn client_retain_node_stopped_unknown_model_evidence(@journal.Journal, ClientNodeModelJournalRun, @client_infer_host.Execution, @model_execution.ModelCallEntryJournalWrite, @run_publication_host.ClientLocalNodeValuesPublicationBinding, ClientNodeModelEvidenceStorage) -> Result[Unit, @journal.HostError]
+
+pub fn client_retire_node_effect_source_holding(@journal.Journal, String, ClientNodeEffectSourceRetirementScope, ClientNodeEffectJournalAccess, ClientNodeEffectSourceRetirementOriginals, NodeEffectRetirementFiles, NodeEffectRetirementDirectory) -> Result[Unit, @journal.HostError]
 
 pub fn client_retire_node_model_cut_match(ClientNodeModelCutMatch) -> Unit
 
@@ -8734,6 +8738,29 @@ pub(all) struct ClientNodeEffectSigningRecords {
   replace : (String?, String) -> String
 }
 
+pub(all) struct ClientNodeEffectSourceRetirementOriginals {
+  features : FixedArray[Bool]
+  fund_submission : (String, Int32, Double, Double, Int32, Int32) -> Bool
+  captured_sources : (Bytes, @run_publication.PublicationContract) -> FixedArray[@run_publication.CapturedEffectSourceArtifact]
+  storage : ClientNodeModelEvidenceStorage
+  live : (String) -> Bool
+  stopped : (@run_publication_host.ClientLocalExecutionOwnerOriginal) -> Bool
+  drained_owner : @run_publication_host.ClientLocalExecutionOwnerOriginal?
+}
+
+pub struct ClientNodeEffectSourceRetirementPage {
+  holdings : FixedArray[String]
+  next : String?
+}
+
+pub(all) struct ClientNodeEffectSourceRetirementScope {
+  namespace_id : String
+  authority_scope_cid : String
+  store_authority_cid : String
+  installed : @run_publication_host.ClientLocalNodeValuesInstalledPolicy
+  max_record_bytes : Int32
+}
+
 pub(all) struct ClientNodeEffectSourceShare {
   original : @run_publication.CapturedEffectSourceArtifact
   member_source : @run_publication.CapturedEffectSourceArtifact
@@ -9229,6 +9256,12 @@ type NodeControlHistoryRead
 
 #external
 pub type NodeCredentialHttpOutcome
+
+#external
+pub type NodeEffectRetirementDirectory
+
+#external
+pub type NodeEffectRetirementFiles
 
 type NodeInspectOriginal
 

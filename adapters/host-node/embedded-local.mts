@@ -6597,6 +6597,65 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       return workspace.withCaptureScratch(work, reserve => action(
         bytes => bytes > 0n && bytes <= 2147483647n && reserve(Number(bytes))));
     }
+    type EffectRetirementOwner = Readonly<{token: string; anchor_identity: string}>;
+    const effectRetirementRuntime = moon as typeof moon & {
+      clientReadNodeEffectSourceRetirementPage(journal: typeof local.journal.scopedFacts, after: string): unknown;
+      clientRetireNodeEffectSourceHolding(journal: typeof local.journal.scopedFacts, holding: string,
+        scope: object, access: object, originals: object, files: object, fileRoot: unknown): unknown;
+    };
+    const effectRetirementCurrent = (): undefined => {
+      assertProjectRuntime();
+      selectedJournalOwner.assertCurrent();
+      local.publisher.authorityInScope();
+      return undefined;
+    };
+    async function retireEffectSourcePage(after: string, drainedOwner?: EffectRetirementOwner) {
+      effectRetirementCurrent();
+      const page = checked(effectRetirementRuntime.clientReadNodeEffectSourceRetirementPage(
+        local.journal.scopedFacts, after)) as Readonly<{holdings: readonly string[]; next: unknown}>;
+      const next = runtimeUnboxedReferenceOption(page.next) as string | undefined;
+      if (page.holdings.length === 0) return next;
+      const reader = local.publisher.preparePayloadReader(effectRetirementCurrent);
+      try {
+        await withCheckpointEvidenceKey(evidence => reader.withReclamation((files, fileRoot) => {
+          for (const holding of page.holdings) {
+            withModelRetirementWork('', work => {
+              const funding = bindNodeJournalReadFunding(workspace, work);
+              const access = {current: () => {effectRetirementCurrent(); return true;},
+                fund_body: funding.body, fund_run: funding.run, fund_nested: funding.nested,
+                fund_construction: funding.construction};
+              const storeAuthority = local.publisher.authorityInScope();
+              local.journal.withPublisherInstallation(moon, (_, installed) => {
+                if (installed === undefined) throw clientOperationError('ClientJournalSavedOriginalUnavailable');
+                const originals = {
+                  features: installedEffectFeatures,
+                  fund_submission: funding.submission,
+                  captured_sources(capture: Uint8Array, original: unknown) {
+                    const definition = control.describeNodeAdmittedRunDefinition(original);
+                    return admitCompletedEffectfulRecoveryRecord(Buffer.from(capture).toString('utf8'),
+                      storeAuthority, definition, control, localContractLimits).sources.map(({source}) => source);
+                  },
+                  storage: {...evidence, fund: funding.construction},
+                  live: (runDefinitionCid: string) => dispatch.operation({...scope, runDefinitionCid}) !== undefined,
+                  stopped: ({token, anchor_identity}: EffectRetirementOwner) =>
+                    publicationStoreModule.originalLocalExecutionOwnerStopped(local.publisher.owner,
+                      {token, identity: anchor_identity}),
+                  drained_owner: drainedOwner,
+                };
+                checked(effectRetirementRuntime.clientRetireNodeEffectSourceHolding(
+                  local.journal.scopedFacts, holding, {
+                    namespace_id: scope.namespaceId, authority_scope_cid: scope.authorityScopeCid,
+                      store_authority_cid: storeAuthority, installed, max_record_bytes: localContractLimits.maxWireBytes,
+                  }, access, originals, files, fileRoot));
+              });
+            });
+          }
+        }));
+      } finally {
+        if (!await reader.close()) throw clientOperationError('EffectCaptureCleanupPending');
+      }
+      return next;
+    }
     function retireModelOriginalsPage(at: string) {
       return modelRetirementRuntime.clientAdvanceNodeOriginalModelRetirement(
         modelRetirement, local.journal.scopedFacts,
@@ -6623,6 +6682,17 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     let modelRecoveryAt = Infinity;
     let modelRetirementAt = Infinity;
     let modelRecoveryStopped = false;
+    let effectRetirementTimer: ReturnType<typeof setTimeout> | undefined;
+    let effectRetirementFlight: Promise<void> | undefined;
+    function continueEffectRetirement(after: string | undefined) {
+      if (after === undefined || modelRecoveryStopped) return;
+      effectRetirementTimer = setTimeout(() => {
+        effectRetirementFlight = retireEffectSourcePage(after).then(continueEffectRetirement)
+          .catch(cause => diagnostic('effect_capture_retirement_failed', {cause}))
+          .finally(() => {effectRetirementFlight = undefined;});
+      }, 1);
+      effectRetirementTimer.unref();
+    }
     function armModelRecoveryTimer() {
       clearTimeout(modelRecoveryTimer);
       const delay = Math.min(modelRecoveryAt - Date.parse(now()), modelRetirementAt - performance.now());
@@ -6976,14 +7046,20 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       async prepareShutdown() {
         modelRecoveryStopped = true;
         clearTimeout(modelRecoveryTimer);
+        clearTimeout(effectRetirementTimer);
         await dispatch.drain(observation?.waitForDeliveries);
         await resumeOperations.drain(pendingModelResumes);
+        await effectRetirementFlight;
+        const owner = publicationStoreModule.captureOriginalLocalExecutionOwner(local.publisher.owner);
+        await retireEffectSourcePage('', {token: owner.token, anchor_identity: owner.identity});
         modelRuntimeClosing = true;
         if ((await workspace.closeAll()).pending) throw clientOperationError('ResultReadCleanupPending');
       },
       closeRequestJournal: closeValuesJournal,
       closePublicationStore: local.publisher.view.close,
     };
+    try {continueEffectRetirement(await retireEffectSourcePage(''));}
+    catch (cause) {diagnostic('effect_capture_retirement_failed', {cause});}
     recoverApprovedContinuations(true);
     recoverDirectModels();
     modelRetirementAt = performance.now();

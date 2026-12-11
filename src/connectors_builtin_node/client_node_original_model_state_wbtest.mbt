@@ -156,6 +156,7 @@ extern "js" fn bind_original_model_state_test_journal(
 ) -> @node_journal.Journal =
   #|(db, points, fault, beforeCommit) => {
   #|  const insert = db.prepare('INSERT INTO actql_records VALUES (?, ?, 0, ?) ON CONFLICT DO NOTHING');
+  #|  const replace = db.prepare('UPDATE actql_records SET revision=revision+1, body=?4 WHERE namespace=?1 AND record_key=?2 AND revision=?3');
   #|  const remove = db.prepare('DELETE FROM actql_records WHERE namespace=? AND record_key=? AND revision=? AND body=?');
   #|  const point = db.prepare('SELECT 1 FROM actql_records WHERE namespace=? AND record_key=? AND revision=? AND body=?');
   #|  const total = db.prepare('SELECT reservations FROM totals');
@@ -167,7 +168,7 @@ extern "js" fn bind_original_model_state_test_journal(
   #|  const rows = {
   #|    matchExact: checks => checks.every(({key, revision, body}) => point.get(key.namespace, key.key, revision, body) !== undefined),
   #|    recordLoan: () => points.bind(assertCurrent),
-  #|    recordWriteLoan: () => points.bindWrite(assertCurrent, insert, insert, insert, remove),
+  #|    recordWriteLoan: () => points.bindWrite(assertCurrent, insert, replace, insert, remove),
   #|    namespaceUsage: namespace => usage.get(namespace),
   #|    reservation: ({namespace, key}) => reservation.get(namespace, key),
   #|    storeUsage: () => ({...total.get(), records: null, payloadBytes: null}),
@@ -185,6 +186,7 @@ extern "js" fn bind_original_model_state_test_journal(
   #|  const lost = new Error('reply lost');
   #|  return {
   #|    read,
+  #|    readSnapshot: consume => read((rows) => consume(rows)),
   #|    write(consume, rollback) {
   #|      db.exec('BEGIN IMMEDIATE');
   #|      try {
