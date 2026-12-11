@@ -1350,14 +1350,28 @@ test('a signed observed Host resumes the original Debug Run and reopens its rece
       return view.run_state.status === 'paused' ? view : undefined;
     });
     assert.equal(parked.run_state.stop_reason, 'entry');
-    const command = await run.prepareResume({operationId: 'resume-entry',
-      expectedRevision: parked.run_state.control_revision, until: 'terminal'});
-    const accepted = await run.resume(command);
-    assert.equal(accepted.state, 'found');
-    assert.equal((await run.wait()).status, 'succeeded');
-    assert.deepEqual(await run.result('answer').all(), [{id: 1}, {id: 2}]);
     await client.close();
     await host.close();
+
+    const reopened = await open();
+    const resumedClient = await reopened.as('owner-token');
+    const pausedRun = await resumedClient.attach(run.ref);
+    const originalPark = await pausedRun.inspect();
+    assert.equal(originalPark.run_state.status, 'paused');
+    assert.equal(originalPark.run_state.stop_reason, 'entry');
+    assert.equal(originalPark.run_state.control_revision, parked.run_state.control_revision);
+    assert.deepEqual(originalPark.run_state.boundary, parked.run_state.boundary);
+    assert.equal(originalPark.logical_map_cid, parked.logical_map_cid);
+    assert.equal(reopened.dispatches(), 0);
+
+    const command = await pausedRun.prepareResume({operationId: 'resume-entry',
+      expectedRevision: parked.run_state.control_revision, until: 'terminal'});
+    const accepted = await pausedRun.resume(command);
+    assert.equal(accepted.state, 'found');
+    assert.equal((await pausedRun.wait()).status, 'succeeded');
+    assert.deepEqual(await pausedRun.result('answer').all(), [{id: 1}, {id: 2}]);
+    await resumedClient.close();
+    await reopened.close();
 
     const restarted = await open();
     const next = await restarted.as('owner-token');

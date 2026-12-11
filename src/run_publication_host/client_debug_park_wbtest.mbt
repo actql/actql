@@ -144,6 +144,20 @@ fn verify_combined_debug_write_plan(
   assert_true(
     wire.contains("\"next_step_id\":\"" + boundary.step_id.unwrap() + "\""),
   )
+  let authorized = Ref(true)
+  assert_true(
+    inspect_client_combined_debug_park(
+      saved_park,
+      clock,
+      () => at,
+      () => authorized.val,
+      (_, _, _) => {
+        authorized.val = false
+        true
+      },
+    )
+    is Err(CombinedDebugResumeDenied),
+  )
   assert_true(
     inspect_client_combined_debug_park(
       saved_park,
@@ -181,18 +195,28 @@ fn verify_combined_debug_write_plan(
   let restored = resume_plan.exact_replacement.unwrap()
   assert_eq(restored.original.row.body, parked.body)
   assert_eq(restored.body, row.body)
+  guard resume_plan.mutations is [receipt] else {
+    fail("the accepted resume must write exactly one receipt")
+  }
+  assert_eq(receipt.target.namespace_name, "client_run_control_receipts")
+  assert_eq(receipt.target.key, row.key + "/" + parked.revision.to_string())
+  assert_true(receipt.expected_revision is None)
+  let matches_run = (table, key, revision, body) => {
+    table == "client_runs" &&
+    key == row.key &&
+    revision == restored.revision &&
+    body == restored.body
+  }
+  assert_false(resume_plan.matches_successor(matches_run))
   assert_true(
-    resume_plan.mutations is [receipt] &&
-    receipt.target.namespace_name == "client_run_control_receipts" &&
-    receipt.target.key == row.key + "/" + parked.revision.to_string() &&
-    receipt.expected_revision is None,
-  )
-  assert_true(
-    !resume_plan.matches_successor((table, key, revision, body) => {
-      table == "client_runs" &&
-      key == row.key &&
-      revision == restored.revision &&
-      body == restored.body
+    resume_plan.matches_successor((table, key, revision, body) => {
+      matches_run(table, key, revision, body) ||
+      (
+        table == receipt.target.namespace_name &&
+        key == receipt.target.key &&
+        revision == 0L &&
+        body == receipt.body
+      )
     }),
   )
 }
