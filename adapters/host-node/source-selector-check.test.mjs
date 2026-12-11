@@ -7,12 +7,12 @@ import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
-import {DatabaseSync} from 'node:sqlite';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import test, {after} from 'node:test';
 import * as sdk from '../../packages/sdk/index.mjs';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {validCheckOutcome} from '../../packages/client-wire/index.mjs';
+import {observeSourceRequestJournal} from './fixtures/source-request-journal-observation.mjs';
 import {createInstalledConnectorTable} from './installed-connectors.mjs';
 import {canonicalJson, contentCid, createLocalAuthorizationGate} from './local-account-config.mjs';
 import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from './embedded-local.mjs';
@@ -57,6 +57,8 @@ async function fixture(t, entrance, {registered = false, namespace = 'registrati
   grant = 'allow', grantNamespace = namespace, unstable = false, accountFile, omitNamespace = false,
   submissionRead = false, configuredModel = false} = {}) {
   const root = await mkdtemp(new URL(`${entrance}-`, scratch).pathname);
+  const directory = join(root, 'state');
+  const journal = observeSourceRequestJournal(t, directory);
   const counts = {sourcePages: 0, physicalTarget: 0, credentials: 0, model: 0, effect: 0, resume: 0, dispatch: 0};
   let sourceProfilePath, connectorTable, client, host, server;
   t.after(async () => {
@@ -94,7 +96,7 @@ async function fixture(t, entrance, {registered = false, namespace = 'registrati
       })}}]);
   }
   const modelEnvironment = configuredModel ? JSON.parse(baseWire) : undefined;
-  const installation = {directory: join(root, 'state'), sourceProfilePath, connectorTable,
+  const installation = {directory, sourceProfilePath, connectorTable,
     ...(omitNamespace ? {} : {sourceSelectorNamespace: namespace}),
     resolveSourceSecret() {counts.credentials++; assert.fail('Check must not resolve credentials');},
     llm: {transport: () => [{providerId: configuredModel ? 'models/packed' : 'selector-test-model', validatePrompt: () => false,
@@ -128,14 +130,10 @@ async function fixture(t, entrance, {registered = false, namespace = 'registrati
     client = await sdk.connect({mode: 'remote', endpoint: `https://127.0.0.1:${server.address().port}/`, token: 'selector-token'});
   }
   const assertCheckOnly = (submitted = 0) => {
-    const db = new DatabaseSync(join(root, 'state/requests/client-requests.sqlite3'), {readOnly: true});
-    try {
-      assert.deepEqual({...db.prepare(`SELECT COUNT(*) AS runs, COALESCE(SUM(dispatch_reserved),0) AS dispatch,
-        COALESCE(SUM(physical_start_reserved),0) AS physical FROM client_requests`).get(),
-        submissions: db.prepare('SELECT COUNT(*) AS n FROM client_submitted_intents').get().n,
-        issued: db.prepare('SELECT issued_count AS n FROM client_submitted_intent_custody').get().n},
-      {runs: 0, dispatch: 0, physical: 0, submissions: submitted, issued: submitted});
-    } finally {db.close();}
+    assert.deepEqual(journal.counts(), {
+      runs: 0, dispatchReservations: 0, physicalReservations: 0,
+      submissions: submitted, issuedSubmissions: submitted,
+    });
     assert.deepEqual(counts, {sourcePages: 0, physicalTarget: 0, credentials: 0, model: 0, effect: 0, resume: 0, dispatch: 0},
       '[check-mutation:selector-public-no-execution]');
   };
