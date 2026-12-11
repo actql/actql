@@ -126,6 +126,32 @@ test('pending Content uses the combined catalog index and ignores sealed records
   assert.deepEqual(store.snapshot(), original);
 });
 
+test('pending Effect recovery indexes only unretired holdings and rejects a missing catalog index', t => {
+  const store = fixture(t, 'PRAGMA journal_mode=WAL', combined);
+  const {database} = store;
+  const body = Buffer.from('opaque');
+  const insert = database.prepare(combined.insertRecord);
+  const namespace = 'effect_source_custody';
+  const completed = 'sha256:' + '1'.repeat(64);
+  const holding = 'sha256:' + '2'.repeat(64);
+  insert.run(namespace, completed, body);
+  database.prepare(combined.replaceRecord).run(namespace, completed, 0n, body);
+  insert.run(namespace, holding, body);
+  insert.run(namespace, holding + '/shared', body);
+  insert.run('unrelated', holding, body);
+
+  const next = database.prepare(combined.readPendingEffectHoldings);
+  assert.deepEqual(next.all('', 16).map(row => row.record_key), [holding]);
+  assert.deepEqual(next.all(holding, 16), []);
+  assert.match(String(database.prepare('EXPLAIN QUERY PLAN ' + combined.readPendingEffectHoldings)
+    .get('', 16)?.detail), /\bUSING INDEX actql_effect_source_holding_pending\b/u);
+  store.inspectCombined();
+  database.exec('DROP INDEX actql_effect_source_holding_pending');
+  const original = store.snapshot();
+  assert.throws(store.inspectCombined, {code: 'UnknownSqliteJournalFormat'});
+  assert.deepEqual(store.snapshot(), original);
+});
+
 test('inspect a retained WAL with no changes to original DB, WAL or SHM', t => {
   const {database, inspect, snapshot} = fixture(t, 'PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0');
   const current = snapshot();
