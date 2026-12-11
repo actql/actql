@@ -1,20 +1,28 @@
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import {randomBytes} from 'node:crypto';
-import {lstatSync} from 'node:fs';
+import {closeSync, constants, fstatSync, lstatSync, openSync} from 'node:fs';
+import {DatabaseSync, type DatabaseSyncOptions} from 'node:sqlite';
 import {join} from 'node:path';
 import {throwSqliteInitializationFailure} from '../host-common/sqlite-transaction.mjs';
 import {encodeJournalWord64, journalNonnegativeI64, prepareNodeJournalFactStore, stageSdkDeliveryStoragePlan, type NodeJournalFactStore}
   from '../host-common/runtime-result-delivery-control.mjs';
-import {localSqliteCombinedFormat, localSqliteFormat, localSqliteObservationFormat} from '../store-local/local-sqlite-format.generated.mjs';
-import type {LocalSqliteInstallationRow, LocalSqliteStoreProfile} from '../store-local/local-sqlite-format-inspection.mjs';
+import {localSqliteCombinedFormat, localSqliteFormat, localSqliteObservationFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
+import {assertExistingLocalSqliteFormat, captureLocalSqliteStoreFormat, localSqliteFormatErrorCode,
+  type LocalSqliteInstallationRow, type LocalSqliteStoreProfile, type LocalSqliteStoreFormatSelection}
+  from '../store-local/local-sqlite-format-inspection.mjs';
 import {localSqliteStartupFileNames, type openLocalSqliteStateDirectory, type LocalSqliteStartupFiles}
   from '../store-local/local-sqlite-state-directory.mjs';
-import type {LocalSqliteFileIdentity} from '../store-local/local-sqlite-store.mjs';
+import {bindLocalSqliteStore, type LocalSqliteFileIdentity, type LocalSqlitePhysicalOriginal}
+  from '../store-local/local-sqlite-store.mjs';
+import type {LocalSqliteConnection} from '../store-local/local-sqlite-record-rows.mjs';
+import {closeOriginalSqliteFile, type SqliteFileOriginal} from '../host-common/sqlite-format-inspection.mjs';
 import {assertOriginalPreparedLocalPublicationStoreOwnership} from
   '../store-local/prepared-publication-store-ownership.mjs';
 import {journalDirectoryEntries, syncDirectory} from './host-journal-directory.mjs';
 import {originalClientRequestJournalFacility} from './client-request-journal-facility.mjs';
-import {createJournalObservationConnection, createJournalPrimaryConnection, fail} from './client-request-journal-sql.mjs';
+import {applyOriginal, boundJournalDatabaseExtent, boundedPrimarySql, fail, journalDatabaseGeometry,
+  selectJournalTemporaryStorage, type JournalSqlConnection} from './client-request-journal-sql.mjs';
+import {createJournalObservationConnection} from './client-observation-journal.mjs';
 import {bindNodeSubmissionEpochCustody, installNodeSubmissionEpochIssuer} from './client-submission-epoch-store.mjs';
 import {bindCombinedKeyedSourceJournal} from './combined-keyed-source-journal.mjs';
 import {bindCombinedMockSeedStore} from './combined-mock-seed-store.mjs';
@@ -303,4 +311,207 @@ export function openNodeValuesJournal(original: OriginalState,
   } catch (failure) {
     throwSqliteInitializationFailure({close}, failure, 'client-request-journal');
   }
+}
+
+type Current = NonNullable<Parameters<typeof boundedPrimarySql>[3]>;
+type SqlLimits = Parameters<typeof boundedPrimarySql>[1];
+type ExecutionLimits = NonNullable<Parameters<typeof boundedPrimarySql>[2]>;
+type WalFrames = NonNullable<Parameters<typeof boundedPrimarySql>[4]>;
+
+type WithoutPhysicalOriginal<Selection> = Selection extends unknown ? Omit<Selection, 'physicalOriginal'> : never;
+type CanonicalStoreSelection = WithoutPhysicalOriginal<Parameters<typeof bindLocalSqliteStore>[2]>;
+type CanonicalInspection = Omit<Parameters<typeof assertExistingLocalSqliteFormat>[1], 'profile' | 'role'>;
+type CanonicalStoreOpen = Readonly<{
+  file: LocalSqliteFileIdentity;
+  limits: SqlLimits;
+  executionLimits: ExecutionLimits;
+  walFrames: WalFrames;
+  maxDatabaseBytes: number;
+}> & (
+  | Readonly<{selection: Extract<CanonicalStoreSelection, {kind: 'fresh'}>; inspection?: undefined}>
+  | Readonly<{selection: Extract<CanonicalStoreSelection, {kind: 'existing'}>; inspection: CanonicalInspection}>
+);
+
+// One physical primary connection. The Journal installs cleanup before the
+// fallible native open. The selected Store creates its transaction owner.
+export function createJournalPrimaryConnection(path: string, primaryCurrent?: Current) {
+  // Native option lookup includes inherited properties. The selected facility
+  // must not acquire arbitrary callbacks or configurations from that prototype.
+  // This closed internal packet is not an operational admission.
+  const connection = new DatabaseSync(path, primaryCurrent === undefined ? {
+    // Retain the actual wrapper before native open can acquire a connection
+    // and then fail. Cleanup must not depend on an unreachable constructor
+    // result or on eventual garbage collection of that native connection.
+    open: false,
+    readOnly: false,
+    enableForeignKeyConstraints: true,
+  } : {__proto__: null, open: false, readOnly: false, enableForeignKeyConstraints: true} as DatabaseSyncOptions);
+  let database: JournalSqlConnection & LocalSqliteConnection = connection;
+  let selectedSql: ReturnType<typeof boundedPrimarySql> | undefined;
+  let physicalOriginal: LocalSqlitePhysicalOriginal | undefined;
+  let freshFile: SqliteFileOriginal | undefined;
+  let closing = false;
+  const assertOriginalFile = (identity: LocalSqliteFileIdentity) => {
+    let state;
+    try { state = lstatSync(path, {bigint: true}); }
+    catch (cause) { return fail('LocalSqliteOriginalFileChanged', cause); }
+    if (!state.isFile() || state.isSymbolicLink() || state.dev !== identity.device || state.ino !== identity.inode) {
+      return fail('LocalSqliteOriginalFileChanged');
+    }
+    return state;
+  };
+  let originalDatabaseClose: DatabaseSync['close'] | undefined;
+  let originalDatabaseIsOpen: (() => unknown) | undefined;
+  const captureDatabaseCleanup = () => {
+    originalDatabaseClose ??= connection.close;
+    originalDatabaseIsOpen ??= Object.getOwnPropertyDescriptor(
+      connection, 'isOpen')?.get;
+    if (typeof originalDatabaseClose !== 'function' ||
+        typeof originalDatabaseIsOpen !== 'function') {
+      throw new TypeError('ClientRequestJournalConnectionCleanupUnavailable');
+    }
+  };
+  const closeFreshFile = (): undefined => {
+    if (freshFile !== undefined) {
+      closeOriginalSqliteFile(freshFile);
+      freshFile = undefined;
+    }
+    return undefined;
+  };
+  function open(primarySqlLimits: SqlLimits | undefined, primaryExecutionLimits: ExecutionLimits | undefined,
+    walFrames: WalFrames | undefined, selectedFile?: LocalSqliteFileIdentity, publication = false) {
+    if (freshFile !== undefined) fail('ClientRequestJournalFreshFileCleanupPending');
+    captureDatabaseCleanup();
+    if (primarySqlLimits !== undefined) {
+      selectedSql = boundedPrimarySql(connection, primarySqlLimits, primaryExecutionLimits, primaryCurrent, walFrames, publication);
+      database = selectedSql.database;
+    }
+    const file = selectedFile === undefined ? undefined :
+      Object.freeze({device: selectedFile.device, inode: selectedFile.inode});
+    primaryCurrent?.();
+    if (file !== undefined) {
+      const unsigned = (value: bigint) => typeof value === 'bigint' && BigInt.asUintN(64, value) === value;
+      if (!unsigned(file.device) || !unsigned(file.inode)) fail('LocalSqliteOriginalFileUnavailable');
+      assertOriginalFile(file);
+    }
+    const originalOpen = connection.open;
+    if (typeof originalOpen !== 'function' ||
+        applyOriginal(originalOpen, connection, []) !== undefined ||
+        applyOriginal(originalDatabaseIsOpen!, connection, []) !== true) {
+      throw new TypeError('ClientRequestJournalConnectionOpenUnavailable');
+    }
+    closing = false;
+    if (file !== undefined) {
+      assertOriginalFile(file);
+      const original = Object.freeze({database, identity: Object.freeze({...file, connection: Object.freeze({})}),
+        assertCurrent(): undefined {
+          if (closing || physicalOriginal !== original ||
+              applyOriginal(originalDatabaseIsOpen!, connection, []) !== true) {
+            fail('LocalSqlitePhysicalConnectionUnavailable');
+          }
+          primaryCurrent?.();
+          assertOriginalFile(file);
+          return undefined;
+        },
+      });
+      physicalOriginal = original;
+    }
+    return database;
+  }
+  return {
+    close() {
+      closing = true;
+      closeFreshFile();
+      captureDatabaseCleanup();
+      const opened = applyOriginal(originalDatabaseIsOpen!, connection, []);
+      if (typeof opened !== 'boolean') {
+        throw new TypeError('ClientRequestJournalConnectionCleanupPending');
+      }
+      if (opened && (applyOriginal(originalDatabaseClose!, connection, []) !== undefined ||
+          applyOriginal(originalDatabaseIsOpen!, connection, []) !== false)) {
+        throw new TypeError('ClientRequestJournalConnectionCleanupPending');
+      }
+      physicalOriginal = undefined;
+      selectedSql?.retireClosedNativeAliases();
+    },
+    open(primarySqlLimits: SqlLimits | undefined, primaryExecutionLimits: ExecutionLimits | undefined,
+      walFrames: WalFrames | undefined, selectedFile?: LocalSqliteFileIdentity) {
+      return open(primarySqlLimits, primaryExecutionLimits, walFrames, selectedFile);
+    },
+    selectFreshFile(): LocalSqliteFileIdentity {
+      captureDatabaseCleanup();
+      if (freshFile !== undefined || closing || applyOriginal(originalDatabaseIsOpen!, connection, []) !== false) {
+        fail('ClientRequestJournalFreshFileUnavailable');
+      }
+      primaryCurrent?.();
+      const fd = openSync(path, constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW | constants.O_WRONLY, 0o600);
+      freshFile = {fd, close: closeSync};
+      try {
+        const state = fstatSync(fd, {bigint: true});
+        if (!state.isFile() || state.size !== 0n) fail('UnknownSqliteJournalFormat');
+        const file = Object.freeze({device: state.dev, inode: state.ino});
+        closeFreshFile();
+        primaryCurrent?.();
+        assertOriginalFile(file);
+        return file;
+      } catch (primary) {
+        return throwSqliteInitializationFailure({close: closeFreshFile}, primary, 'ClientRequestJournalFreshFile');
+      }
+    },
+    openStore(options: CanonicalStoreOpen) {
+      if (freshFile !== undefined) fail('ClientRequestJournalFreshFileCleanupPending');
+      const {file, limits, executionLimits, walFrames, maxDatabaseBytes, selection, inspection} = options;
+      const originalFile = Object.freeze({device: file.device, inode: file.inode});
+      const role = selection.role;
+      const formatError = localSqliteFormatErrorCode(role);
+      const {profile} = captureLocalSqliteStoreFormat(role, selection.profile, () => fail(formatError));
+      const format: LocalSqliteStoreFormatSelection = role === 'publication'
+        ? {role, profile: Object.freeze({maxReservations: profile.maxReservations})}
+        : {role, profile};
+      primaryCurrent?.();
+      const before = assertOriginalFile(originalFile);
+      if (selection.kind === 'existing') {
+        if (inspection === undefined) return fail(formatError);
+        assertExistingLocalSqliteFormat(path, {...inspection, ...format,
+          assertCurrent() {
+            primaryCurrent?.();
+            return inspection.assertCurrent?.();
+          },
+          validateSource() {
+            assertOriginalFile(originalFile);
+            return inspection.validateSource();
+          }});
+      } else if (inspection !== undefined || before.size !== 0n) {
+        fail(formatError);
+      }
+      const selected = open(limits, executionLimits, walFrames, originalFile,
+        role === 'publication' || role === 'combined');
+      const original = physicalOriginal!;
+      const retainedGeometry = journalDatabaseGeometry(selected, maxDatabaseBytes, walFrames);
+      selectJournalTemporaryStorage(selected, executionLimits);
+      selectedSql!.prepareWalCheckpoint();
+      const bind = () => bindLocalSqliteStore(selected, () => undefined, selection.kind === 'fresh'
+        ? {...format, kind: 'fresh', seed: selection.seed, physicalOriginal: original}
+        : {...format, kind: 'existing', physicalOriginal: original});
+      boundJournalDatabaseExtent(selected, maxDatabaseBytes, executionLimits, walFrames, true, retainedGeometry);
+      const {journalMode, lockingMode, synchronous} =
+        (role === 'publication' ? localSqlitePublicationFormat : localSqliteFormat).connectionProfile;
+      if (selected.prepare(`PRAGMA main.locking_mode = ${lockingMode}`).get()?.locking_mode !== lockingMode) {
+        fail(formatError);
+      }
+      selected.exec(`PRAGMA main.synchronous = ${synchronous}`);
+      if (selected.prepare('PRAGMA main.synchronous').get()?.synchronous !== synchronous) {
+        fail(formatError);
+      }
+      // The admitted retained file already has a WAL header. Reading its
+      // live mode preserves the selected original and cannot convert it.
+      const journal = selection.kind === 'fresh' ? `PRAGMA main.journal_mode = ${journalMode}` : 'PRAGMA main.journal_mode';
+      if (selected.prepare(journal).get()?.journal_mode !== journalMode) fail(formatError);
+      return Object.freeze({...bind(), isRunDefinitionConflict: selectedSql!.isRunDefinitionConflict,
+        withTransactionCurrent: selectedSql!.withTransactionCurrent,
+        assertTransactionCurrent: selectedSql!.assertTransactionCurrent});
+    },
+    get physicalOriginal() { return physicalOriginal; },
+    get selectedSql() { return selectedSql; },
+  };
 }

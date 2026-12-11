@@ -1,4 +1,6 @@
 import {snapshotJournalConfiguration} from './client-values-journal-adoption.mjs';
+import {createJournalPrimaryConnection} from './client-values-journal-bootstrap.mjs';
+import {createJournalObservationConnection} from './client-observation-journal.mjs';
 import {syncDirectory} from './host-journal-directory.mjs';
 // Physical durable storage for an owner-issued Client request and Run ref.
 // MoonBit supplies and re-admits the identity and decides intent conflicts.
@@ -19,7 +21,7 @@ import {canonicalJson} from './local-account-config.mjs';
 import {canonicalJson as canonicalValueJson} from '../../packages/sdk/host-port.mjs';
 import {clientSourceOperationStorage} from './client-source-operation.mjs';
 import {fail, applyOriginal, operationDescriptors, operationKeys, guardJournalCurrentness,
-  createJournalPrimaryConnection, createJournalObservationConnection, type JournalSqlConnection} from './client-request-journal-sql.mjs';
+  type JournalSqlConnection} from './client-request-journal-sql.mjs';
 import {admission, admissionEvidenceShape, assertKeyedInventoryRequest, assertSourceInventory, checkedIdentity, checkedRunDefinition,
   cid, instant, logicalPlanOriginalShape, retainedIdentity, retainedRunDefinition, retainedRunFacts,
   createJournalKeyedLookupStorage, createJournalRunRecords, createJournalRunStart, createJournalRunObservations,

@@ -9,7 +9,8 @@ import {test} from 'node:test';
 import type {TestContext} from 'node:test';
 import {assertExistingLocalSqliteFormat} from './local-sqlite-format-inspection.mjs';
 import type {bindLocalSqliteRecordRows} from './local-sqlite-record-rows.mjs';
-import {boundJournalDatabaseExtent, boundedJournalWalFrames, createJournalPrimaryConnection} from '../host-node/client-request-journal-sql.mjs';
+import {boundJournalDatabaseExtent, boundedJournalWalFrames} from '../host-node/client-request-journal-sql.mjs';
+import {createJournalPrimaryConnection} from '../host-node/client-values-journal-bootstrap.mjs';
 import {localSqliteCombinedFormat, localSqliteFormat as format, localSqlitePhysicalObjectCatalog}
   from './local-sqlite-format.generated.mjs';
 import {bindLocalSqliteStore, localSqliteReadStampSql} from './local-sqlite-store.mjs';
