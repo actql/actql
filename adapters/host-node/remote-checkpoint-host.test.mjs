@@ -1383,7 +1383,14 @@ test('a synthetic historical held request is reviewed, answered and resumed by t
         resumeFailures.push(detail.code);
       }
     }});
-    host = await remoteHost(t, authorization, {directory});
+    let submissionPosts = 0;
+    host = await remoteHost(t, authorization, {directory, httpObserver: {
+      response(request) {
+        if (request.method === 'POST' && request.url === '/actql/client/0.1/submit-intent') {
+          submissionPosts++;
+        }
+      },
+    }});
     let client = await host.as('owner-token');
     await historicalFixtureWriters.get(client)([{requestId: 'held-a', document}]);
     const held = await client.lookupRequest('held-a');
@@ -1420,18 +1427,12 @@ test('a synthetic historical held request is reviewed, answered and resumed by t
     // Status, review and answer permissions are separate.
     await assert.rejects(host.as('stranger-token'), {code:
       'ClientConnectionDenied'});
-    // A reviewer is not the request owner: no Run operation.
+    // A reviewer has no submission epoch, even with an Owner-issued reference.
+    assert.equal(reviewer.profile.submissionEpoch, undefined);
     const reviewerRef = client.newSubmission({nonce: 'reviewer-own'});
     await assert.rejects(reviewer.startSource(document, {format: 'json',
-      submissionRef: reviewerRef}), error => {
-      assert.equal(error.code, 'SubmissionUnknown');
-      assert.equal(error.cause?.code, 'ClientConnectionDenied');
-      assert.equal(error.cause?.status, undefined);
-      assert.deepEqual(host.responses.at(-1), {
-        path: '/actql/client/0.1/submit-intent', status: 403});
-      assert.deepEqual(error.submissionRef, reviewerRef);
-      return true;
-    });
+      submissionRef: reviewerRef}), {code: 'SubmissionEpochUnavailable'});
+    assert.equal(submissionPosts, 0);
     await assert.rejects(reviewer.lookupRequest('held-a'),
       {code: 'ClientConnectionDenied'});
     await assert.rejects(reviewer.reviewCheckpoint(summary),
