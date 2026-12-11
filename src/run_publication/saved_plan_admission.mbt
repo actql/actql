@@ -50,6 +50,12 @@ pub fn saved_compiled_plan_matches_definition(
 }
 
 ///|
+pub(all) enum SavedRunPlanMapIssue {
+  InvalidSavedLogicalMap
+  ForeignSavedLogicalMap
+}
+
+///|
 /// Check the saved Plan's owner before opening its logical map. False denotes
 /// foreign Run, Plan View or Program data. Map admission and binding stay distinct.
 pub fn check_saved_run_plan_binding(
@@ -57,22 +63,27 @@ pub fn check_saved_run_plan_binding(
   definition : PublicationContract,
   view_plan_cid : String,
   program_cid : String,
-  read_map : () -> RunEvidenceValue,
+  read_map : () -> @json.CanonicalValue?,
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-) -> Result[Bool, RunEvidenceValueIssue] {
+) -> Result[Bool, SavedRunPlanMapIssue] {
   if plan.identity != view_plan_cid ||
     !saved_compiled_plan_matches_definition(plan, definition, Some(program_cid)) {
     return Ok(false)
   }
+  guard read_map() is Some(value) else { return Err(InvalidSavedLogicalMap) }
+  guard admit_interactive_run_evidence_value(
+      "logical_map", value, max_bytes, max_nodes, max_depth,
+    )
+    is Ok(map) else {
+    return Err(InvalidSavedLogicalMap)
+  }
   check_interactive_logical_map_binding(
-    read_map(),
-    plan,
-    max_bytes,
-    max_nodes,
-    max_depth,
-  ).map(_ => true)
+    map, plan, max_bytes, max_nodes, max_depth,
+  )
+  .map(_ => true)
+  .map_err(_ => ForeignSavedLogicalMap)
 }
 
 ///|

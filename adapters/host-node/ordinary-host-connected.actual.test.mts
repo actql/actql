@@ -12,6 +12,7 @@ import {spawn, spawnSync} from 'node:child_process';
 import {once} from 'node:events';
 import {DatabaseSync} from 'node:sqlite';
 import {isDeepStrictEqual} from 'node:util';
+import {submittedRequestId} from './fixtures/submitted-request-id.mjs';
 import {readCombinedModelEvidenceFile} from '../../scripts/fixtures/model-custody-fixture.mjs';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {ClientError, getSubmissionAttempt, type RunReference} from '../../packages/sdk/index.mjs';
@@ -850,7 +851,7 @@ test('retained standard Source adoption preserves its Account and refuses a fore
   const options = {directory: join(root, 'publication'), capacityBytes: 1024 * 1024,
     maxObjects: 16, maxObjectBytes: 4096, maxContractNodes: 4096, maxContractDepth: 64};
   const current = canonicalJson({version: 'actql-execution-account-config/0.1', account_id: 'effect-owner', entries: []});
-  const standard = {...common, profile: 'standard' as const, configuredSourceScope: scope,
+  const standard = {...common, profile: 'standard' as const, localSource: {scope, sourceSubmission: true},
     subjects: {controlConnection: connection, configuredConnections: [], modelTasks: [],
       requestTarget: [connection, 'salesforce-acquired'] as const}};
   const configured = {...common, profile: 'configured' as const,
@@ -1282,6 +1283,27 @@ test('ordinary configured Local refuses changed Account bytes while the Host is 
     await writeAccount('deny');
     await assert.rejects(open(), {name: 'TypeError', message: 'InstalledHostConfigurationMismatch'});
   } finally {await first.close();}
+});
+
+test('ordinary configured Local lets the submitting owner cancel and look up cancellation after Account becomes invalid', async t => {
+  const {accountConfig, open} = await configuredLocal(t);
+  const client = await open();
+  try {
+    const run = await client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+    const requestId = submittedRequestId(run);
+    assert.equal((await run.wait()).status, 'succeeded');
+    assert.deepEqual(await run.result('answer').all(), [{id: 19}]);
+    const {control} = await run.status();
+    assert.ok(control);
+    await writeFile(accountConfig, '{invalid JSON');
+    const cancellation = await run.cancel({cancelId: 'owner-cancel', expectedRevision: control.revision});
+    assert.equal(cancellation.kind, 'already_satisfied');
+    assert.deepEqual(await run.lookupCancellation(cancellation.cancellation.cancelRef),
+      {kind: 'found', cancellation: cancellation.cancellation});
+    const request = await client.cancelRequest(requestId);
+    assert.equal(request.kind, 'already_terminal');
+    assert.deepEqual(request.ref, run.ref);
+  } finally {await client.close();}
 });
 
 test('ordinary configured Local uses changed permissions to read an already saved Result', async t => {

@@ -45,6 +45,8 @@ test('public Node Mock reads a published Salesforce Catalog and reopens the seed
     runInvocationCid: cid('1'), dispatchRequestCid: cid('2')});
   const {generation} = await describeSalesforceGeneration({site: provider.site,
     connectorId: 'crm-main', resources: ['Test_Record__c']});
+  const {generation: secondGeneration} = await describeSalesforceGeneration({site: provider.site,
+    connectorId: 'crm-secondary', resources: ['Test_Record__c']});
   const providerRequests = provider.seen.length;
   provider.site.close();
 
@@ -65,9 +67,9 @@ test('public Node Mock reads a published Salesforce Catalog and reopens the seed
     const plainConfig = JSON.stringify(projectConfig);
     const plainConnectors = JSON.stringify({version: 'actql-connectors/0.1', connections: {}});
     const mockConfig = JSON.stringify({...projectConfig, profile: 'mock', mock: {data: './seed.json'}});
-    const mockConnectors = JSON.stringify({version: 'actql-connectors/0.1',
-      connections: {'crm-main': {connector: 'salesforce', publicationPath: './published.json',
-        resources: ['Test_Record__c'], query_aliases: [{name: 'crm.records', resource: 'Test_Record__c'}]}}});
+    const mockConnection = {connector: 'salesforce', publicationPath: './published.json',
+      resources: ['Test_Record__c'], query_aliases: [{name: 'crm.records', resource: 'Test_Record__c'}]};
+    const mockConnectors = JSON.stringify({version: 'actql-connectors/0.1', connections: {'crm-main': mockConnection}});
     await writeFile(configFile, mockConfig);
     await writeFile(connectorsFile, mockConnectors);
     await writeFile(publicationFile, JSON.stringify(generation));
@@ -121,6 +123,27 @@ test('public Node Mock reads a published Salesforce Catalog and reopens the seed
     client = undefined;
     const updated = seedStatus(stateDir);
     assert.deepEqual(updated, {revision: 1, status: {digest: seedCid(seedText(changed)), has_writes: false}});
+    await writeFile(join(project, 'published-secondary.json'), JSON.stringify(secondGeneration));
+    for (const [name, connections] of [
+      ['unknown field', {'crm-main': {...mockConnection, unexpected: true}}],
+      ['unpublished alias target', {'crm-main': {...mockConnection,
+        query_aliases: [{name: 'crm.records', resource: 'Unpublished__c'}]}}],
+      ['duplicate alias across publications', {'crm-main': mockConnection,
+        'crm-secondary': {...mockConnection, publicationPath: './published-secondary.json'}}],
+    ] as const) await t.test(`refuses a Salesforce Mock catalog (${name})`, async () => {
+      await writeFile(connectorsFile, JSON.stringify({version: 'actql-connectors/0.1', connections}));
+      let cleanup: InitializationRefusal['cleanupHandle'];
+      await assert.rejects(async () => {
+        client = await open({stateDir, profile: 'mock'});
+      }, (error: InitializationRefusal) => {
+        cleanup = error.cleanupHandle;
+        assert.equal(error.cause?.code ?? error.code, 'InvalidInstalledMockCatalog');
+        return true;
+      });
+      if (cleanup !== undefined) assert.equal((await cleanup.retry()).pending, false);
+      assert.deepEqual(seedStatus(stateDir), updated);
+    });
+    await writeFile(connectorsFile, mockConnectors);
     await writeFile(publicationFile, JSON.stringify({...generation, observation_cid: cid('0')}));
     let cleanup: InitializationRefusal['cleanupHandle'];
     await assert.rejects(async () => {client = await open({stateDir, profile: 'mock'});}, (error: InitializationRefusal) => {

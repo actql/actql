@@ -49,6 +49,7 @@ import {withFixtureConnector} from
 import {canonicalJson} from './local-account-config.mjs';
 import {machineCid} from '../../scripts/actql-spec-family.mjs';
 import {exercisePublicQueryInput} from '../../scripts/fixtures/public-query-input.mjs';
+import {submittedRequestId} from './fixtures/submitted-request-id.mjs';
 import {observeSourceRequestJournal} from './fixtures/source-request-journal-observation.mjs';
 import {loadTwoSourceFixtures, installTwoSourceFixtures, observeTwoSourceProvider}
   from '../../scripts/fixtures/two-source-public-query.mjs';
@@ -1028,6 +1029,65 @@ test('the installed Journal lists Checkpoints for registered reviewers without g
   await assert.rejects(host.as('stranger-token'), {code: 'ClientConnectionDenied'});
   assert.equal(host.dispatches(), 0);
   await client.close();
+});
+
+test('HTTPS owner cancellation and lookup bind the live connection and Scope independently of the Account', async t => {
+  const accountRoot = await mkdtemp(join(scratch, 'owner-cancel-account-'));
+  t.after(() => rm(accountRoot, {recursive: true, force: true}));
+  const accountConfig = join(accountRoot, 'account.json');
+  await writeFile(accountConfig, runAcceptanceConfiguration('allow'), {mode: 0o600});
+  let transactions = 0;
+  const exec = DatabaseSync.prototype.exec;
+  t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
+    if (/^BEGIN(?:\s|$)/u.test(sql)) transactions++;
+    return exec.call(this, sql);
+  });
+  const host = await remoteHost(t, protectedHost(undefined, {accountConfig}));
+  const token = 'owner-cancel-account-token';
+  tokens.set(token, owner);
+  try {
+    const client = await host.as(token);
+    try {
+      const run = await client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});
+      const requestId = submittedRequestId(run);
+      const state = await run.wait();
+      assert.equal(state.status, 'succeeded');
+      await writeFile(accountConfig, '{invalid JSON');
+      const cancelId = 'owner-cancel';
+      const expectedRevision = state.control.revision;
+      const beforeOwnerCancellation = transactions;
+      const receipt = await run.cancel({cancelId, expectedRevision});
+      assert.equal(receipt.kind, 'already_satisfied');
+      assert(transactions > beforeOwnerCancellation, 'the successful cancellation starts a real Journal transaction');
+      const {cancellation} = receipt;
+      assert.deepEqual(await run.lookupCancellation(cancellation.cancelRef), {kind: 'found', cancellation});
+      assert.equal((await client.cancelRequest(requestId)).kind, 'already_terminal');
+
+      const dispatches = host.dispatches(), beforeRefusals = transactions;
+      const connection = {mode: 'remote', owner: 'remote', durability: 'durable', consentRefs: [], runners: []};
+      async function refuse(credential, ref, code) {
+        const target = {connection, ref, cancelId, expectedRevision};
+        for (const [operation, body] of [
+          ['cancel', {...target, attemptRef: {operation: 'cancel', attemptId: 'owner-denied'}}],
+          ['lookup-cancellation', target],
+          ...(ref === run.ref ? [['cancel-request', {connection, requestId}]] : []),
+        ]) {
+          const response = await fetch(new URL('actql/client/0.1/' + operation, host.options(credential).endpoint), {
+            method: 'POST', headers: {authorization: 'Bearer ' + credential, 'content-type': 'application/json'},
+            body: JSON.stringify(body),
+          });
+          assert.equal(response.status, 403, operation);
+          assert.equal((await response.json()).code, code, operation);
+        }
+      }
+      await refuse('reviewer-token', run.ref, 'ClientConnectionDenied');
+      await refuse(token, {...run.ref, authorityScopeCid: 'sha256:' + 'f'.repeat(64)}, 'ClientConnectionDenied');
+      tokens.delete(token);
+      await refuse(token, run.ref, 'ClientAuthenticationDenied');
+      assert.equal(transactions - beforeRefusals, 0);
+      assert.equal(host.dispatches(), dispatches);
+    } finally {await client.close();}
+  } finally {tokens.delete(token);}
 });
 
 for (const route of ['legacy', 'combined']) {
@@ -3665,33 +3725,43 @@ async function succeeded(client, requestId) {
 // The first claim stalls while a second request is approved; nothing else
 // (no submit, answer, lease retry or restart) wakes the Host afterwards.
 async function stalledSweep(t, {leaseMs, stallMs}) {
-  const steps = [];
+  const started = [];
   let stall = true;
   let released;
   const stalled = new Promise(resolve => { released = resolve; });
   const host = await remoteHost(t, protectedHost('delegate', {
     leaseMs,
     async faultInjection(name) {
-      steps.push(name);
       if (name === 'resume_claimed' && stall) {
         stall = false;
         await stalled;
       }
-    }}));
+    }}), {beforeDispatch: ref => { started.push(ref.runDefinitionCid); }});
   const client = await host.as('owner-token');
   const reviewer = await host.as('reviewer-token');
   await heldRequests(client, ['race-a', 'race-b']);
   const [first, second] = await allCheckpoints(reviewer);
-  await approveAll(reviewer, [first]);
-  await waitFor(() => steps.includes('resume_claimed'));
-  await approveAll(reviewer, [second]);
-  await new Promise(resolve => setTimeout(resolve, stallMs));
-  released();
+  let startedWhileStalled;
+  try {
+    await approveAll(reviewer, [first]);
+    await waitFor(() => !stall);
+    await approveAll(reviewer, [second]);
+    await new Promise(resolve => setTimeout(resolve, stallMs));
+    startedWhileStalled = new Set(started);
+  } finally {
+    released();
+  }
+  const completed = new Map();
   for (const requestId of ['race-a', 'race-b']) {
     assert.equal(await succeeded(client, requestId), true, requestId);
+    const lookup = await client.lookupRequest(requestId);
+    assert.equal(lookup.kind, 'found');
+    completed.set(requestId, lookup.ref.runDefinitionCid);
   }
-  assert.equal(host.dispatches(), 2);
-  assert.equal(steps.filter(name => name === 'computed').length, 2);
+  const completedRuns = [...completed.values()];
+  assert.equal(new Set(completedRuns).size, 2);
+  assert.equal(startedWhileStalled.has(completed.get(first.subject.requestId)), false);
+  assert.deepEqual(started.sort(), completedRuns.sort());
 }
 
 test('an answer committed during a resume is not lost', async t => {
