@@ -5625,8 +5625,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         return await readRunState({ref, current: authorized, fund, settled, readOnly,
           observeSelectedRows: settled === undefined && observation?.canMeasureRows() ? returnedRows => {
             observation.diagnostic('selected_rows_observed', {
-              ref, rowOwner: 'request-journal', selection: 'run-definition', rowKind: 'run',
-              returnedRows, unrelatedRows: 0, coverage: 'selected-returned',
+              ref, selection: 'run-definition', rowKind: 'run',
+              returnedRows, coverage: 'selected-returned',
             });
           } : undefined,
           commonStatus: {signal: request.signal, release,
@@ -5745,9 +5745,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         return local.journal.scopedFacts.read(rows => local.journal.withPublisherInstallation(moon, (_, policy) => {
           if (policy === undefined || !actor.authorize()) throw clientOperationError('RunObservationAccessDenied');
           const {original} = readSaved(request.ref, rows, actor.authorize, fund, policy);
-          const records = moon.clientBindNodePublicationRead(rows.recordLoan(), fund.body, undefined);
           const result = moon.clientReadNodeCombinedControlHistory(original, request.ref.authorityScopeCid,
-            canonicalJson(operation), records, actor.authorize, fund.construction,
+            canonicalJson(operation), actor.authorize,
             request.maxWireBytes, request.maxNodes, request.maxDepth);
           if (runtimeIsError(result)) throw clientOperationError(runtimeField(result, 0) as string);
           return JSON.parse(checked(result) as string);

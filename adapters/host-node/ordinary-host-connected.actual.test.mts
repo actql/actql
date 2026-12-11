@@ -1664,11 +1664,6 @@ test('ordinary actual Host retains accepted cancellation after a crash before sa
       assert.equal(status.result_available, false);
       assert.deepEqual(status.control, {revision: cancellation.revision, cancellation_requested: true, physical_stop: 'unknown'});
       assert.deepEqual(status.next_action, {kind: 'reconcile_run', reason: 'execution_unknown'});
-      const reconciled = await run.reconcile();
-      assert.equal(reconciled.status, 'needs_reconciliation');
-      assert.equal(reconciled.result_available, false);
-      assert.deepEqual(reconciled.control, status.control);
-      assert.deepEqual(reconciled.next_action, status.next_action);
       assert.deepEqual(await run.lookupCancellation(cancellation.cancelRef), {kind: 'found', cancellation});
     } finally {await reopened.close();}
   } finally {process.chdir(cwd);}

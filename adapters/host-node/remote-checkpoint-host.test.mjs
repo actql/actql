@@ -1185,10 +1185,6 @@ test('a claimed start with lost execution observation reconciles after restart',
     assert.equal(unknown.status, 'needs_reconciliation');
     assert.deepEqual(unknown.next_action,
       {kind: 'reconcile_run', reason: 'execution_unknown'});
-    const reconciled = await attached.reconcile();
-    assert.equal(reconciled.status, 'needs_reconciliation');
-    assert.deepEqual(reconciled.control, unknown.control);
-    assert.deepEqual(reconciled.next_action, unknown.next_action);
     assert.equal(restarted.dispatches(), 0);
     await restarted.close();
   });

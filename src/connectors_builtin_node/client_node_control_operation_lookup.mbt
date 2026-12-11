@@ -451,41 +451,23 @@ fn read_configured_control_history(
 }
 
 ///|
-/// The saved Run and receipt point share one authorized Journal Read.
+/// The caller has already authorized and selected the original Saved Run.
 #export_name("clientReadNodeCombinedControlHistory")
 pub fn client_read_node_combined_control_history(
   saved : @publication_host.ClientLocalSavedRunOriginal,
   scope : String,
   operation_wire : String,
-  records : ClientNodePublicationRead,
   current : () -> Bool,
-  construction : (Int64) -> Bool,
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, String] {
   let (_, run) = saved.run()
-  let (_, nodes, depth) = @publication.local_debug_control_evidence_limits()
   @publication_host.read_client_combined_control_history(
     run.definition,
     scope,
     operation_wire,
     current,
-    target => {
-      records
-      .point(target.key.namespace_name, target.key.key, target.max_body_bytes)
-      .map_err(_ => "ClientRunDebugEntryCorrupt")
-    },
-    bytes => {
-      let peak = client_program_local_debug_resume_receipt_construction_bytes(
-        bytes, nodes, depth, false,
-      )
-      if peak > 0L && construction(peak) {
-        Ok(())
-      } else {
-        Err("RunControlReadLimit")
-      }
-    },
     max_wire_bytes,
     max_nodes,
     max_depth,
@@ -499,15 +481,6 @@ pub fn client_read_node_combined_control_history(
       @publication.ControlHistoryOriginalIssue(
         @publication_host.ForeignControlHistoryRun,
       ) => "RunObservationAccessDenied"
-      @publication.ControlHistoryOriginalIssue(
-        @publication_host.CombinedControlHistoryNotCurrent,
-      ) => "RunObservationAccessDenied"
-      @publication.ControlHistoryOriginalIssue(
-        @publication_host.CorruptCombinedControlHistory,
-      ) => "ClientRunDebugEntryCorrupt"
-      @publication.ControlHistoryOriginalIssue(
-        @publication_host.CombinedControlHistoryReadRefused(code),
-      ) => code
     }
   })
 }

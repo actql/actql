@@ -187,6 +187,9 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
       assert.equal(runRows(), 0,
         'a rejected structured submission creates no Run');
     }
+    const other = mode === 'row-diagnostics' ? await client.startSource(program, {format: 'json',
+      submissionRef: client.newSubmission({nonce: 'other-observed-run'})}) : undefined;
+    if (other !== undefined) assert.equal((await other.wait()).status, 'succeeded');
     const run = await client.startSource(program, {format: 'json',
       submissionRef: client.newSubmission({nonce: 'first-observed-run'})});
     if (mode === 'denied-run-read') {
@@ -196,8 +199,9 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
       assert.equal((await run.wait()).status, 'succeeded');
       assert.deepEqual(await run.result('answer').all(),
         [{id: 1, secret: sentinel}, {id: 2, secret: sentinel}]);
-      assert.equal(runRows(), 1);
-      if (mode === 'row-diagnostics') {
+      assert.equal(runRows(), other === undefined ? 1 : 2);
+      if (other !== undefined) {
+        assert.notEqual(run.ref.runDefinitionCid, other.ref.runDefinitionCid);
         diagnosticRunCid = run.ref.runDefinitionCid;
         assert.equal((await run.status()).status, 'succeeded');
       }
@@ -264,11 +268,11 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
     assert.ok(facts.some(values => values['actql.event'] === 'resources_observed' &&
       values['actql.resource.scope'] === 'managed-run-ledger'));
     assert.ok(facts.some(values => values['actql.event'] === 'selected_rows_observed' &&
-      values['actql.rows.owner'] === 'request-journal' &&
+      !Object.hasOwn(values, 'actql.rows.owner') &&
       values['actql.rows.selection'] === 'run-definition' &&
       values['actql.rows.kind'] === 'run' &&
       values['actql.rows.returned'] === 1n &&
-      values['actql.rows.unrelated'] === 0n &&
+      !Object.hasOwn(values, 'actql.rows.unrelated') &&
       values['actql.rows.coverage'] === 'selected-returned'));
   }
   assertNoMetricExemplars(sink.packets);

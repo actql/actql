@@ -6228,7 +6228,7 @@ pub fn client_read_node_checkpoint_resume_page(@journal.Journal, String, String,
 
 pub fn client_read_node_checkpoint_review(@journal.Journal, String, String, String, UInt64, UInt64, String, String, @checkpoint_runtime.WireLimits, ClientNodeEffectJournalAccess, ClientNodeModelEvidenceStorage) -> (String, String, Int32)
 
-pub fn client_read_node_combined_control_history(@run_publication_host.ClientLocalSavedRunOriginal, String, String, ClientNodePublicationRead, () -> Bool, (Int64) -> Bool, Int32, Int32, Int32) -> Result[String, String]
+pub fn client_read_node_combined_control_history(@run_publication_host.ClientLocalSavedRunOriginal, String, String, () -> Bool, Int32, Int32, Int32) -> Result[String, String]
 
 pub fn client_read_node_direct_model_recovery(@run_publication_host.ClientLocalSavedRunOriginal, ClientNodePublicationRead, (Int64) -> Bool) -> Result[ClientNodeDirectModelRecovery?, @journal.HostError]
 
