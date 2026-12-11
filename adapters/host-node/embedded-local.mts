@@ -7066,7 +7066,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       return workspace.withCaptureScratch(work, reserve => action(
         bytes => bytes > 0n && bytes <= 2147483647n && reserve(Number(bytes))));
     }
-    const sourceCaptureRetirements = new Map<string, Promise<void>>();
+    const sourceCaptureRetirements = new Map<string, Readonly<{
+      ref: WireRunRef; completion: Promise<void>; retry(): Promise<void>;
+    }>>();
     async function releaseSourceCapture(ref: WireRunRef, cold: boolean) {
       if (captureFiles === undefined || captureStorage === undefined) return;
       if (dispatch.live(ref)) return;
@@ -7092,12 +7094,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     function retireSourceCapture(ref: WireRunRef, cold = false) {
       const key = ref.runDefinitionCid;
-      let active = sourceCaptureRetirements.get(key);
-      if (active === undefined) {
-        active = releaseSourceCapture(ref, cold).finally(() => {sourceCaptureRetirements.delete(key);});
-        sourceCaptureRetirements.set(key, active);
-      }
-      return active;
+      const active = sourceCaptureRetirements.get(key);
+      if (active !== undefined) return active.completion;
+      // Keep a refused retirement registered until close can retry the
+      // same original after all physical owners have drained.
+      const retry = () => releaseSourceCapture(ref, cold);
+      const completion = retry().then(() => {sourceCaptureRetirements.delete(key);});
+      sourceCaptureRetirements.set(key, {ref, completion, retry});
+      return completion;
     }
     function queueSourceCaptureRetirement(ref: WireRunRef) {
       if (captureFiles === undefined || captureStorage === undefined) return;
@@ -7590,6 +7594,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         clearTimeout(effectRetirementTimer);
         await dispatch.drain(observation?.waitForDeliveries);
         await resumeOperations.drain(pendingModelResumes);
+        await Promise.allSettled([...sourceCaptureRetirements.values()].map(({completion}) => completion));
+        for (const [key, {ref, retry}] of sourceCaptureRetirements) {
+          try {
+            await retry();
+            sourceCaptureRetirements.delete(key);
+          } catch (cause) {diagnostic('model_original_retirement_failed', {ref, cause});}
+        }
+        if (sourceCaptureRetirements.size !== 0) throw clientOperationError('PublicationStoreCleanupPending');
         await effectRetirementFlight;
         try {
           const owner = publicationStoreModule.captureOriginalLocalExecutionOwner(local.publisher.owner);

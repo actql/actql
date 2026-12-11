@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {chmod, readFile, readdir, writeFile} from 'node:fs/promises';
+import {DatabaseSync} from 'node:sqlite';
 import {appendFileSync, closeSync, existsSync, fsyncSync, openSync, readFileSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {generateKeyPairSync, sign} from 'node:crypto';
@@ -167,8 +168,8 @@ try {
         if (name === 'acquisition_started') appendFileSync(sourcePath, JSON.stringify({pid: process.pid, detail}) + '\n');
       },
       async faultInjection(name, detail) {
-        if (phase === 'resume-cleanup-pending' && name === 'infer_private_holding_commit' &&
-            detail.role === 'model_capture_bundle' && calls.length === 4 && !cleanupRefusalInstalled) {
+        if (phase === 'resume-cleanup-pending' && name === 'infer_model_settlement_committed' &&
+            calls.length === 4 && !cleanupRefusalInstalled) {
           // Deny physical unlink in this fixture's actual continuation Store.
           // Model settlement uses the separate publication Store, and the
           // already retained inputs remain readable until terminal cleanup.
@@ -476,20 +477,40 @@ try {
       await assert.rejects(closeOwners, {code: transport === 'local'
         ? 'ClientCleanupPending' : 'PublicationStoreCleanupPending'});
     } else await closeOwners();
-    const directory = join(root, 'host/checkpoints/attempts');
-    const ledgers = [];
-    for (const name of await readdir(directory)) {
-      if (name.endsWith('.json')) ledgers.push(JSON.parse(await readFile(join(directory, name), 'utf8')));
-    }
-    const holdings = ledgers.flatMap(ledger => ledger.holdings.filter(item => item.name !== 'invocation_request'));
-    assert(holdings.length > 0);
+    const journal = new DatabaseSync(join(root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
+    let reservation, retainedRequestCount;
+    try {
+      reservation = journal.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_source_capture_reservations' AND record_key = ?")
+        .get(terminal.run_id) !== undefined;
+      retainedRequestCount = journal.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'client_runs'").get().count;
+    } finally {journal.close();}
+    const checkpointRoot = join(root, 'host', 'checkpoints');
+    const privateStore = join(checkpointRoot, 'private-store');
+    const cleanup = {
+      reservation,
+      ledgers: await readdir(join(checkpointRoot, 'attempts')),
+      holdings: await readdir(join(privateStore, 'physical-holdings')),
+      deletions: await readdir(join(privateStore, 'physical-holding-deletions')),
+      objects: await readdir(join(privateStore, 'objects')),
+      failure: observed.find(event => event.name === 'model_original_retirement_failed')?.detail?.cause?.code,
+    };
     if (phase === 'resume-cleanup-pending') {
       assert.equal(cleanupRefusalInstalled, true);
-      assert(holdings.some(item => item.state === 'retiring' && item.cleanup_error === 'EACCES'));
-    } else assert(holdings.every(item => item.state === 'retired'));
+      assert.equal(cleanup.reservation, true);
+      assert.equal(cleanup.ledgers.length, 1);
+      assert.equal(cleanup.holdings.length, 1);
+      assert.deepEqual(cleanup.deletions, cleanup.holdings);
+      assert.deepEqual(await readFile(join(privateStore, 'physical-holdings', cleanup.holdings[0])),
+        await readFile(join(privateStore, 'physical-holding-deletions', cleanup.deletions[0])));
+      assert.equal(cleanup.objects.length, 1);
+      assert.equal(cleanup.failure, 'EACCES');
+    } else {
+      assert.equal(cleanup.reservation, false);
+      assert.deepEqual([cleanup.ledgers, cleanup.holdings, cleanup.deletions, cleanup.objects], [[], [], [], []]);
+    }
+    assert.equal(retainedRequestCount, 1);
     await writeFile(join(root, `${phase}.json`), JSON.stringify({pid: process.pid,
-      ref: run.ref, sourceCalls: readLines(sourcePath).length, calls, holdings,
-      retainedRequestCount: ledgers.flatMap(ledger => ledger.holdings).filter(item => item.name === 'invocation_request').length}));
+      ref: run.ref, sourceCalls: readLines(sourcePath).length, calls, cleanup, retainedRequestCount}));
     if (phase === 'resume-cleanup-pending') process.exit(77);
   }
 } finally {

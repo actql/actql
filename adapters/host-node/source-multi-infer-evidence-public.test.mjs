@@ -211,7 +211,9 @@ for (const transport of ['local', 'https']) {
     const pendingPid = await executeHost(root, transport, 'unicode', 'disabled', 'resume-cleanup-pending', 77);
     assert.notEqual(firstPid, pendingPid);
     const pending = JSON.parse(await readFile(join(root, 'resume-cleanup-pending.json'), 'utf8'));
-    assert(pending.holdings.some(item => item.state === 'retiring' && item.cleanup_error === 'EACCES'));
+    assert.equal(pending.cleanup.failure, 'EACCES');
+    assert.equal(pending.cleanup.reservation, true);
+    assert.deepEqual(pending.cleanup.deletions, pending.cleanup.holdings);
     assert.equal(pending.sourceCalls, 1); assert.equal(pending.calls.length, 4);
     // Removing this test-owned filesystem refusal permits the durable Store
     // deletion Owner to retry after reopening, without any execution replay.
@@ -222,8 +224,9 @@ for (const transport of ['local', 'https']) {
     assert.deepEqual(recovered.ref, pending.ref);
     assert.deepEqual(recovered.calls, pending.calls);
     assert.equal(recovered.sourceCalls, 1);
-    assert(recovered.holdings.every(item => item.state === 'retired'));
-    assert.deepEqual(recovered.holdings.map(item => item.holding_cid).sort(), pending.holdings.map(item => item.holding_cid).sort());
+    assert.equal(recovered.cleanup.reservation, false);
+    assert.deepEqual([recovered.cleanup.ledgers, recovered.cleanup.holdings,
+      recovered.cleanup.deletions, recovered.cleanup.objects], [[], [], [], []]);
     assert.equal(recovered.retainedRequestCount, pending.retainedRequestCount);
     const saved = JSON.parse(await readFile(join(root, 'recovery.json'), 'utf8'));
     assert.equal(saved.terminal.status, 'succeeded');
@@ -234,7 +237,7 @@ for (const transport of ['local', 'https']) {
     if (runtime !== undefined) await writeFile(join(runtime.evidenceDirectory, `source-recovery-${transport}-cleanup.json`),
       JSON.stringify({revision: runtime.revision, transport, boundary: 'cleanup-retry', root,
         firstPid, pendingPid, retryPid, ref: recovered.ref, sourceCalls: 1, providerCalls: 4,
-        retiredHoldings: recovered.holdings, retainedRequestCount: recovered.retainedRequestCount,
+        retiredHoldings: pending.cleanup.holdings, retainedRequestCount: recovered.retainedRequestCount,
         evaluatorPids: evaluated.evaluatorPids, complete: true}, null, 2) + '\n');
   });
 
