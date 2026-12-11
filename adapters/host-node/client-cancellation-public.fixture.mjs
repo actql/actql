@@ -1,7 +1,7 @@
 // Use the installed Host without replacing its cancellation or dispatch owner.
 import assert from 'node:assert/strict';
-import {generateKeyPairSync} from 'node:crypto';
-import {readFile, writeFile} from 'node:fs/promises';
+import {createHash, generateKeyPairSync} from 'node:crypto';
+import {access, readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {join} from 'node:path';
 import {userInfo} from 'node:os';
@@ -91,6 +91,62 @@ const snapshot = () => combined ? {
     revision, cancellation_requested, physical_close_confirmed,
     observed_terminal_outcome FROM client_requests`).all().map(row => ({...row})),
 });
+function combinedRunClaim(ref) {
+  const runs = database.prepare(`SELECT CAST(body AS TEXT) AS body
+    FROM actql_records WHERE namespace = 'client_runs'`).all();
+  assert.equal(runs.length, 1);
+  const run = JSON.parse(runs[0].body);
+  assert.equal(JSON.parse(run.run_definition).run_definition_cid, ref.runDefinitionCid);
+  assert.equal(JSON.parse(run.request).authority_scope_cid, ref.authorityScopeCid);
+  assert.equal(run.dispatch_reserved, true);
+  assert.equal(run.physical_start_claimed, true);
+  return run;
+}
+
+function assertCombinedCancellationCustody(ref, stopped, expectedReceipts) {
+  const {operations, originals, issued} = snapshot();
+  const count = expectedReceipts.length;
+  assert.deepEqual({...issued}, {revision: count, body: String(count)});
+  assert.equal(operations.length, count);
+  assert.equal(originals.length, count);
+  const run = combinedRunClaim(ref);
+  let acceptedHead = null;
+  for (const expected of expectedReceipts) {
+    const {cancelId, expectedRevision} = expected.cancelRef;
+    const key = createHash('sha256')
+      .update(JSON.stringify([ref.namespaceId, ref.authorityScopeCid, cancelId])).digest('hex');
+    const operation = operations.find(row => row.key === key);
+    assert.ok(operation, `missing durable receipt for ${cancelId}`);
+    assert.equal(operation.revision, 0);
+    const receipt = JSON.parse(operation.body);
+    assert.deepEqual({
+      action: receipt.action, cancelId: receipt.cancel_id, namespaceId: receipt.namespace_id,
+      expectedRevision: receipt.expected_revision, observedRevision: receipt.observed_revision,
+      request: receipt.request, definition: receipt.run_definition,
+    }, {
+      action: expected.kind, cancelId, namespaceId: ref.namespaceId,
+      expectedRevision: String(expectedRevision), observedRevision: String(expected.revision),
+      request: run.request, definition: run.run_definition,
+    });
+    assert.deepEqual({...originals.find(row => row.key === key)}, {
+      key, revision: 0, body: createHash('sha256').update(operation.body).digest('hex'),
+    });
+    if (expected.kind === 'accepted') {
+      acceptedHead = {record_key: key, observed_revision: String(expected.revision)};
+    }
+  }
+  assert.deepEqual(run.cancellation_head, acceptedHead);
+  const submissions = database.prepare(`SELECT CAST(body AS TEXT) AS body
+    FROM actql_records WHERE namespace = 'client_submitted_intents'`).all();
+  assert.equal(submissions.length, 1);
+  const saved = JSON.parse(JSON.parse(submissions[0].body).run_state_original);
+  assert.equal(saved.run_definition_cid, ref.runDefinitionCid);
+  const state = JSON.parse(saved.state);
+  assert.equal(state.status, stopped.status);
+  assert.equal(state.control.physical_stop, 'confirmed');
+  assert.equal(state.control.cancellation_requested, stopped.control.cancellation_requested);
+}
+
 try {
   console.log('INSTALLED_CANCEL_PHASE', 'opening', phase, new Date().toISOString());
   if (entrance === 'local') client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation});
@@ -105,6 +161,9 @@ try {
   }
   database = new DatabaseSync(join(installation.directory,
     combined ? 'state/client.sqlite3' : 'requests/client-requests.sqlite3'), {readOnly: true});
+  if (combined) {
+    await assert.rejects(access(join(installation.directory, 'requests/client-requests.sqlite3')), {code: 'ENOENT'});
+  }
   console.log('INSTALLED_CANCEL_PHASE', 'connected', new Date().toISOString());
   if (phase === 'typed-initial') {
     const program = JSON.parse(await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8'));
@@ -122,6 +181,11 @@ try {
       attemptRef: {operation: 'cancel', attemptId: 'stale-invocation'},
       cancelRef: {...run.ref, cancelId: 'stale-operation', expectedRevision: revision - 1}});
     assert.deepEqual(snapshot().operations, []);
+    if (combined) {
+      const {originals, issued} = snapshot();
+      assert.deepEqual(originals, []);
+      assert.deepEqual({...issued}, {revision: 0, body: '0'});
+    }
     // These public operations overlap while the original physical task is
     // held. Submission replay must retain the original Run, and observation
     // progress cannot replace the cancellation's control revision.
@@ -139,8 +203,14 @@ try {
     assert.equal(observations.consistency, 'non_atomic');
     assert.equal(observations.revision, undefined);
     assert.equal(observations.owners[0].history.kind, 'not_provided');
-    assert.equal(database.prepare('SELECT COUNT(*) AS count FROM client_requests').get().count, 1);
-    assert.equal(database.prepare('SELECT COUNT(*) AS count FROM client_submitted_intents').get().count, 1);
+    if (combined) {
+      combinedRunClaim(run.ref);
+      assert.equal(database.prepare(`SELECT COUNT(*) AS count FROM actql_records
+        WHERE namespace = 'client_submitted_intents'`).get().count, 1);
+    } else {
+      assert.equal(database.prepare('SELECT COUNT(*) AS count FROM client_requests').get().count, 1);
+      assert.equal(database.prepare('SELECT COUNT(*) AS count FROM client_submitted_intents').get().count, 1);
+    }
     assert.deepEqual(accepted, {kind: 'accepted', attemptRef: {operation: 'cancel', attemptId: 'accepted-invocation'},
       cancellation: {kind: 'accepted', ref: run.ref, cancelRef, revision: revision + 1}});
     const already = await run.cancel({cancelId: 'already-operation', expectedRevision: revision + 1,
@@ -162,6 +232,7 @@ try {
     assert.equal(stopped.status, 'cancelled');
     assert.equal(stopped.result_available, false);
     assert.equal(computes, 0);
+    if (combined) assertCombinedCancellationCustody(run.ref, stopped, [accepted.cancellation, already.cancellation]);
     await writeFile(output, JSON.stringify({ref: run.ref, submissionRef, cancelRef,
       before, conflict, accepted, already, replayAttempt, replayedRef: replayed.ref,
       observations, originalLookup, stopped, computes, snapshot: snapshot()}));
@@ -186,8 +257,8 @@ try {
     const cancelRef = {...run.ref, cancelId, expectedRevision: status.control.revision};
     await writeFile(join(directory, 'cancel-ref.json'), JSON.stringify(cancelRef),
       {flag: 'wx', mode: 0o600});
-    // Select this operation's final transaction, not a numbered COMMIT from
-    // another journal. Pending identity custody is committed before this point.
+    // Select this operation's final transaction. The legacy owner has already
+    // reserved the operation. The combined Journal writes all three rows here.
     injectFinalCancellation = true;
     let failure, explanation;
     try { await run.cancel({cancelId, expectedRevision: cancelRef.expectedRevision}); }
@@ -238,6 +309,10 @@ try {
     assert.equal(stopped.control.cancellation_requested, cancellationCommitted);
     assert.deepEqual(await run.lookupCancellation(cancelRef), originalLookup,
       'later physical-stop observation cannot rewrite the original cancel outcome');
+    if (combined) {
+      assertCombinedCancellationCustody(run.ref, stopped,
+        originalLookup.kind === 'found' ? [originalLookup.cancellation] : []);
+    }
     await writeFile(output, JSON.stringify({ref: run.ref, submissionRef, cancelRef, status, rows,
       publishedBeforeStop, afterCancellationBeforeStop, stopped, originalLookup,
       failure, explanation, faults, computes, boundary, snapshot: snapshot()}));
