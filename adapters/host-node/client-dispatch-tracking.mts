@@ -1,7 +1,7 @@
 import {runtimeOptionalField, runtimeTag} from '../host-common/compiler-binding.generated.mjs';
 import {CapturedRunPublicationError} from './entry.mjs';
 import {CompletedRunPublicationError} from '../host-common/completed-run-publication.mjs';
-import {dispatchFailureSnapshot, dispatchFailureCodeSite} from './client-dispatch-diagnostic.mjs';
+import {dispatchCauseCodes, dispatchFailureSnapshot, dispatchFailureCodeSite} from './client-dispatch-diagnostic.mjs';
 
 type DispatchRef = Readonly<{runDefinitionCid: string}>;
 type Outcome = 'failed' | 'cancelled' | null;
@@ -101,11 +101,13 @@ export function createClientDispatchTracking<Ref extends DispatchRef>({entries, 
       stopObserved: false, stopObservationPending: false,
       cleanupOwner: undefined, cleanupHandle: undefined,
       unresolvedCleanup: false, runInvoked: false};
+    let failureStage = 'dispatch_barrier';
     entries.set(keyOf(ref), entry);
     entry.promise = Promise.resolve().then(async () => {
       if (beforeDispatch !== undefined) await beforeDispatch(ref);
       entry.abort.signal.throwIfAborted();
       entry.runInvoked = true;
+      failureStage = 'dispatch_execution';
       return run(Object.freeze({
       signal: entry.abort.signal,
       acquireSource({preparedProgram, preparedSource, sourceAccess}: SourceInput) {
@@ -149,6 +151,7 @@ export function createClientDispatchTracking<Ref extends DispatchRef>({entries, 
           (result as {status?: string} | null | undefined)?.status === 'failed_effect_set') {
         entry.terminalOutcome = 'failed';
       }
+      failureStage = 'dispatch_settlement';
       await settleCleanup(entry);
       return result;
     }).catch(async (cause: FailureData | null | undefined) => {
@@ -165,6 +168,7 @@ export function createClientDispatchTracking<Ref extends DispatchRef>({entries, 
         const leafIssue = runtimeOptionalField(nestedIssue, 0);
         const leafTag = runtimeTag(leafIssue);
         diagnostic('dispatch_failed', {ref: entry.ref,
+          failureStage, causeCodes: dispatchCauseCodes(cause),
           code: cause?.code ?? 'ClientDispatchFailed',
           primaryCode: primaryFailure?.code,
           primaryDiagnostic: dispatchFailureSnapshot(primaryFailure)?.primaryDiagnostic ??

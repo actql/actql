@@ -119,6 +119,44 @@ export function inferDispatchFailureData(detail: unknown) {
   return Object.keys(data).length === 0 ? undefined : Object.freeze(data);
 }
 
+function failureLabels(value: unknown, limit: number, admitted: (label: string) => boolean) {
+  if (!Array.isArray(value) || nodeTypes.isProxy(value) || value.length > limit) return undefined;
+  const labels: string[] = [];
+  for (let index = 0; index < value.length; index++) {
+    const label = ownData(value, index);
+    if (typeof label !== 'string' || !admitted(label)) return undefined;
+    labels.push(label);
+  }
+  return labels;
+}
+
+// These fields come from the Host's finite failure projection, not its
+// original exception or its other (potentially request-scoped) diagnostics.
+export function packedLocalApprovalFailureData(event: string, detail: unknown) {
+  if (event !== 'dispatch_failed' && event !== 'local_close_pending') return undefined;
+  const codes = failureLabels(ownData(detail, 'causeCodes'), 8,
+    code => /^[A-Za-z][A-Za-z0-9_]{0,95}$/u.test(code));
+  if (codes === undefined) return undefined;
+  if (event === 'dispatch_failed') {
+    const stage = ownData(detail, 'failureStage');
+    if (!['dispatch_barrier', 'dispatch_execution', 'dispatch_settlement', 'dispatch_resume']
+      .includes(stage as string)) return undefined;
+    const data: Diagnostic = {event, stage, causeCodes: codes};
+    for (const name of ['issueTag', 'nestedIssueTag', 'leafIssueTag']) {
+      const tag = ownData(detail, name);
+      if (typeof tag === 'number' && Number.isInteger(tag) && tag >= 0 && tag <= 65535) data[name] = tag;
+    }
+    return data;
+  }
+  const owners = failureLabels(ownData(detail, 'pending'), 14, owner =>
+    ['stop', 'drain', 'retire', 'checkpoint', 'journal', 'source', 'effect', 'store',
+      'publicationOwnership', 'diagnostic', 'observation', 'ownerViews', 'initialControl', 'finalize'].includes(owner));
+  const cleanup = failureLabels(ownData(detail, 'cleanupCodes'), 8,
+    code => /^(primary|close|cleanup|finish|release|preparation):[A-Za-z][A-Za-z0-9_]{0,95}$/u.test(code));
+  if (owners === undefined || cleanup === undefined) return undefined;
+  return {event, pending: owners, causeCodes: codes, cleanupCodes: cleanup};
+}
+
 export function inferTerminalFailureData(terminal: unknown) {
   const own = (record: unknown, key: PropertyKey): unknown => {
     if (record === null || typeof record !== 'object' || nodeTypes.isProxy(record)) return undefined;

@@ -4,7 +4,7 @@ import {installLocalRetainedStore, installLocalSnapshotStore, type LocalStoreLea
   from '../local-node/retained-store.mjs';
 import {createLocalRetainedStore} from '../store-local/files.mjs';
 import {requireOriginalLocalPublisherDirectory} from '../store-local/original-publication-database.mjs';
-import {dispatchFailureSnapshot, dispatchFailureCodeSite, publicBudgetFailureMessage} from './client-dispatch-diagnostic.mjs';
+import {dispatchCauseCodes, dispatchFailureSnapshot, dispatchFailureCodeSite, publicBudgetFailureMessage} from './client-dispatch-diagnostic.mjs';
 // One installed Host owner for an admitted Run's physical dispatch, stop
 // observation, and recoverable cleanup. The journal and MoonBit control keep
 // their existing authority; this owner does not decide whether to retry.
@@ -2106,6 +2106,7 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
         const leafIssue = runtimeOptionalField(nestedIssue, 0);
         const leafTag = runtimeTag(leafIssue);
         diagnostic('dispatch_failed', {ref: accepted!.ref,
+          failureStage: 'dispatch_resume', causeCodes: dispatchCauseCodes(cause),
           code: (cause as Failure | null | undefined)?.code ?? (cause as Failure | null | undefined)?.message ?? 'ClientDispatchFailed',
           primaryCode: (primaryFailure as Failure | null | undefined)?.code,
           primaryDiagnostic: dispatchFailureSnapshot(primaryFailure)?.primaryDiagnostic ??
