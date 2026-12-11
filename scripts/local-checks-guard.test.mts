@@ -412,6 +412,7 @@ for (const stream of ['stdout', 'stderr']) {
     for (const exitCode of [0, 7]) {
       test(`${mode} caller ${stream} has a bounded exit and preserves command status ${exitCode}`, t => {
         const f = fixture(t), result = pipedRun(f, {exitCode, [stream]: mode});
+        t.diagnostic(`Caller forwarding elapsed: ${result.elapsed.toFixed(3)} ms`);
         assert.equal(result.status, exitCode || 1, result.stderr.slice(-2000));
         assert.ok(result.elapsed < 10000, `forwarding took ${result.elapsed}ms`);
         const [evidence] = attempts(f), record = summary(evidence);
