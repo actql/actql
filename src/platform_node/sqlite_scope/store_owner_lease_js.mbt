@@ -23,7 +23,7 @@ pub fn client_is_node_store_owner_artifact(name : String) -> Bool {
 
 ///|
 #external
-pub type StoreOwnerRoot
+priv type StoreOwnerRoot
 
 ///|
 priv enum StoreOwnerLeaseIssue {
@@ -54,7 +54,7 @@ fn[T] refuse_store_owner_lease(
 #export_name("clientOpenNodeStoreOwnerLease")
 pub fn client_open_node_store_owner_lease(
   root : String,
-  lock_directory : (String, StoreOwnerRoot) -> () -> Bool,
+  lock_directory : (String) -> () -> Bool,
 ) -> NodeStoreOwnerLease {
   let original_root = match
     sqlite_attempt(() => sqlite_store_owner_root(root)) {
@@ -72,7 +72,7 @@ pub fn client_open_node_store_owner_lease(
     Ok(true) => return refuse_store_owner_lease(LegacyFormat)
     Err(cause) => return refuse_store_owner_lease(Unavailable, cause~)
   }
-  let release_directory = lock_directory(root, original_root)
+  let release_directory = lock_directory(root)
   let directory_closed = Ref(false)
   let close_directory = () => {
     if !directory_closed.val {

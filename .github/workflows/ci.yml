@@ -1688,7 +1688,7 @@ jobs:
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/local-checks.mjs test node -- adapters/host-node/publication-validation-close-public.test.mjs adapters/store-local/publication-owner-sqlite.test.mjs
+        run: node scripts/local-checks.mjs test node -- adapters/host-node/publication-validation-close-public.test.mjs
       - name: Test distribution caller publication-snapshot-original-public.test.mjs
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:

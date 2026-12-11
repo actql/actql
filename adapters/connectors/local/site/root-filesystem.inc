@@ -162,13 +162,32 @@ static napi_value local_fs_create(napi_env env, local_fs_owner *owner,
   }
   return object;
 }
-static napi_value local_fs_open_root(napi_env env, napi_callback_info info) {
+static void local_fs_lock_directory(local_fs_original *original) {
+  int locked;
+  do {locked = flock(original->descriptor, LOCK_EX | LOCK_NB);} while (locked < 0 && errno == EINTR);
+  if (locked != 0) original->failure = errno;
+}
+static napi_value local_fs_open_root_original(napi_env env, napi_callback_info info, bool lock) {
   napi_value args[1]; size_t count = 1; void *data = NULL;
   char path[LOCAL_ROOT_BYTES + 1];
   if (napi_get_cb_info(env, info, &count, args, NULL, &data) != napi_ok || count != 1 || !data ||
       !local_fs_text(env, args[0], path, LOCAL_ROOT_BYTES, true, false))
     return unavailable(env, "InvalidLocalFileRoot");
-  return local_fs_create(env, data, NULL, NULL, path, true, 0);
+  napi_value object = local_fs_create(env, data, NULL, NULL, path, true, 0);
+  if (lock && object) {
+    local_fs_original *original = local_fs_argument(env, object, data);
+    if (original && !original->failure) {
+      original->publication_lock = true;
+      local_fs_lock_directory(original);
+    }
+  }
+  return object;
+}
+static napi_value local_fs_open_root(napi_env env, napi_callback_info info) {
+  return local_fs_open_root_original(env, info, false);
+}
+static napi_value local_fs_open_locked_root(napi_env env, napi_callback_info info) {
+  return local_fs_open_root_original(env, info, true);
 }
 static napi_value local_fs_open_child(napi_env env, napi_callback_info info, bool directory) {
   napi_value args[3]; size_t count = directory ? 3 : 2; void *data = NULL;
@@ -240,35 +259,15 @@ static napi_value local_fs_sync_payload_area(napi_env env, napi_callback_info in
 static napi_value local_fs_open_directory(napi_env env, napi_callback_info info) {
   return local_fs_open_child(env, info, true);
 }
-static void local_fs_lock_directory(local_fs_original *original) {
-  int locked;
-  do {locked = flock(original->descriptor, LOCK_EX | LOCK_NB);} while (locked < 0 && errno == EINTR);
-  if (locked != 0) original->failure = errno;
-  else local_fs_current(original);
-}
 static napi_value local_fs_open_locked_directory(napi_env env, napi_callback_info info) {
-  napi_value args[6]; size_t count = 6; void *data = NULL;
+  napi_value args[4]; size_t count = 4; void *data = NULL;
   char name[LOCAL_NAME_BYTES + 1]; uint64_t device, inode; bool lossless;
   if (napi_get_cb_info(env, info, &count, args, NULL, &data) != napi_ok ||
-      (count != 4 && count != 5) || !data ||
-      !local_fs_text(env, args[1], name, LOCAL_NAME_BYTES, false, count == 5) ||
+      count != 4 || !data || !local_fs_text(env, args[1], name, LOCAL_NAME_BYTES, false, false) ||
       napi_get_value_bigint_uint64(env, args[2], &device, &lossless) != napi_ok || !lossless ||
       napi_get_value_bigint_uint64(env, args[3], &inode, &lossless) != napi_ok || !lossless)
     return unavailable(env, "InvalidLocalSqliteStateDirectory");
   local_fs_original *parent = local_fs_argument(env, args[0], data);
-  if (count == 5) {
-    char purpose[sizeof("publication-store")];
-    if (name[0] || !local_fs_text(env, args[4], purpose, sizeof(purpose) - 1, false, false) ||
-        strcmp(purpose, "publication-store"))
-      return unavailable(env, "InvalidLocalSqliteStateDirectory");
-    if (!local_fs_current(parent) || !parent->directory || parent->parent || parent->exclusive_directory ||
-        parent->publication_lock || (uint64_t)parent->identity.st_dev != device ||
-        (uint64_t)parent->identity.st_ino != inode)
-      return unavailable(env, "LocalFileOriginalChanged");
-    parent->publication_lock = true;
-    local_fs_lock_directory(parent);
-    return args[0];
-  }
   if (!local_fs_current(parent) || !parent->directory || parent->depth != 0 ||
       parent->children == UINT32_MAX) return unavailable(env, "LocalFileOriginalChanged");
   napi_value object = local_fs_allocate(env, data, parent, args[0], name, true, 0);
@@ -290,6 +289,7 @@ static napi_value local_fs_open_locked_directory(napi_env env, napi_callback_inf
     original->failure = ESTALE; return object;
   }
   local_fs_lock_directory(original);
+  if (!original->failure) local_fs_current(original);
   return object;
 }
 static napi_value local_fs_open_file(napi_env env, napi_callback_info info) {
@@ -579,7 +579,7 @@ static bool initialize_local_files(napi_env env, napi_value exports) {
   local_fs_owner *owner = calloc(1, sizeof(*owner));
   if (!owner) {unavailable(env, "LocalFileAllocationFailed"); return false;}
   owner->tag.lower = (uint64_t)(uintptr_t)owner; owner->tag.upper = UINT64_C(0x414354514c46494c);
-  const char *names[] = {"openFileRoot", "openFileDirectory", "openRootFile", "fileRootCurrent",
+  const char *names[] = {"openFileRoot", "openLockedFileRoot", "openFileDirectory", "openRootFile", "fileRootCurrent",
     "fileRootStat", "fileRootNext", "fileRootRead", "fileRootClose", "fileRootEntryKind",
     "openRootFileWriter", "fileRootWrite", "fileRootPublish",
     "localFileWriteConstructionProfile",
@@ -587,7 +587,7 @@ static bool initialize_local_files(napi_env env, napi_value exports) {
     "stagePayloadAreaFile", "preparePayloadFileStop", "publishStoppedPayloadFile", "openStateSourceFileWriter",
     "reclaimFileGeneration", "removeEmptyDirectory", "inspectFileGeneration",
     "inspectFileDirectory", "syncFileRoot"};
-  napi_callback callbacks[] = {local_fs_open_root, local_fs_open_directory, local_fs_open_file,
+  napi_callback callbacks[] = {local_fs_open_root, local_fs_open_locked_root, local_fs_open_directory, local_fs_open_file,
     local_fs_check, local_fs_stat, local_fs_next, local_fs_read, local_fs_close, local_fs_entry_kind,
     local_fs_open_writer, local_fs_write, local_fs_publish,
     local_fs_write_construction_profile,

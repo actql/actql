@@ -35,11 +35,8 @@ export function localProjectFilesystem(): unknown {
   throw Object.assign(new Error('LocalFilesNativeUnavailable'), {code: 'LocalFilesNativeUnavailable'});
 }
 
-type DirectoryIdentity = Readonly<{dev: bigint; ino: bigint}>;
 type PublicationDirectories = Readonly<{
-  openFileRoot(root: string): object;
-  openLockedFileDirectory(handle: object, name: '', device: bigint, inode: bigint,
-    purpose: 'publication-store'): object;
+  openLockedFileRoot(root: string): object;
   fileRootCurrent(handle: object): void;
   fileRootClose(handle: object): {outcome: string};
 }>;
@@ -48,12 +45,12 @@ function publicationDirectoryFailure(code: string, cause?: unknown) {
   return Object.assign(new Error(code, {cause}), {code});
 }
 
-export function lockPublicationStoreDirectory(root: string, identity: DirectoryIdentity) {
+export function lockPublicationStoreDirectory(root: string) {
   let native: PublicationDirectories;
   let directory: object;
   try {
     native = localProjectFilesystem() as PublicationDirectories;
-    directory = native.openFileRoot(root);
+    directory = native.openLockedFileRoot(root);
   } catch (cause) {
     throw publicationDirectoryFailure('PublicationStoreLeaseUnavailable', cause);
   }
@@ -69,13 +66,11 @@ export function lockPublicationStoreDirectory(root: string, identity: DirectoryI
     return true;
   };
   try {
-    native.openLockedFileDirectory(directory, '', identity.dev, identity.ino, 'publication-store');
     native.fileRootCurrent(directory);
   } catch (cause) {
     const code = (cause as {code?: unknown} | null)?.code;
     const primary = publicationDirectoryFailure(code === 'LocalSqliteStateDirectoryBusy'
-      ? 'PublicationStoreBusy' : code === 'LocalFileOriginalChanged'
-        ? 'PublicationStoreLeaseChanged' : 'PublicationStoreLeaseUnavailable', cause);
+      ? 'PublicationStoreBusy' : 'PublicationStoreLeaseUnavailable', cause);
     try {close();}
     catch (cleanupError) {
       const status = () => Object.freeze({pending: !closed});

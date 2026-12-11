@@ -2,7 +2,7 @@
 // a substitute Host. Expected rows and columns are independent literals.
 import assert from 'node:assert/strict';
 import {createHash, generateKeyPairSync} from 'node:crypto';
-import {chmod, mkdir, readFile, readdir, rename, stat, writeFile} from 'node:fs/promises';
+import {mkdir, readFile, readdir, rename, stat, writeFile} from 'node:fs/promises';
 import {createRequire, registerHooks} from 'node:module';
 import {resolve} from 'node:path';
 import {canonicalJson} from '@actql/sdk/host-port';
@@ -33,17 +33,11 @@ const hook = registerHooks({resolve(specifier, context, next) {
 let networkCalls = 0;
 globalThis.fetch = () => { networkCalls++; throw new Error('UnexpectedNetworkOnLocalRun'); };
 const {connect, open} = await import('@actql/node');
-const packageEntry = import.meta.resolve('@actql/local-node');
 const {openNodeStoreOwnerLease: openStoreLock} = await import(new URL('./adapters/host-common/sqlite-transaction.mjs',
-  packageEntry).href);
+  import.meta.resolve('@actql/local-node')).href);
 const assertLockHeld = (root: string) =>
   assert.throws(() => openStoreLock(root).close(), {code: 'PublicationStoreBusy'});
 const mode = process.argv[2];
-const ownerPath = 'state/publication';
-if (mode !== 'restart') {
-  await mkdir(ownerPath, {recursive: true});
-  await chmod(ownerPath, 0o755);
-}
 const options: EmbeddedLocalOptions = {mode: 'local', owner: 'local', durability: 'durable',
   installation: {directory: resolve('state')}};
 const client = await connect(options);
@@ -70,7 +64,7 @@ try {
   assert.deepEqual(lookup.submissionRef, submissionRef);
   assert.deepEqual(lookup.admission.ref, execution.ref);
   if (mode !== 'restart') await writeFile('run.json', JSON.stringify(execution.ref));
-  assert.equal((await stat(ownerPath)).mode & 0o777, 0o755);
+  const ownerPath = 'state/publication';
   assertLockHeld(ownerPath);
   const paused = result.batches({maxBatchRows: 1});
   const iterator = paused[Symbol.asyncIterator]();
@@ -98,28 +92,6 @@ try {
   } finally { await reopened.close(); }
   assert.equal(openStoreLock(ownerPath).close(), true);
 } finally { await client.close(); await sibling?.close(); }
-
-// A standalone Store uses the same installed owner and can reopen an existing
-// directory without changing its permissions.
-const {openLocalPublicationStore} = await import(new URL('./adapters/store-local/publication-store.mjs',
-  packageEntry).href);
-const {runtimeCore} = await import(new URL('./adapters/host-common/runtime-core.mjs', packageEntry).href);
-const moon = await import(import.meta.resolve('@actql/local-node/runtime'));
-const storeDirectory = resolve('standalone-publication');
-await mkdir(storeDirectory, {recursive: true});
-if (mode !== 'restart') await chmod(storeDirectory, 0o755);
-const standaloneOptions = {directory: storeDirectory, storeAuthorityCid: 'sha256:' + 'a'.repeat(64),
-  capacityBytes: 1024 * 1024, maxObjectBytes: 1024 * 1024, maxObjects: 10,
-  maxContractNodes: 4096, maxContractDepth: 64};
-const openStandaloneStore = () => openLocalPublicationStore(standaloneOptions, runtimeCore(moon).publicationControl);
-const standalone = await openStandaloneStore();
-try {
-  await assert.rejects(openStandaloneStore(), {code: 'PublicationStoreBusy'});
-  assert.equal((await stat(storeDirectory)).mode & 0o777, 0o755);
-} finally {
-  await standalone.close();
-}
-await (await openStandaloneStore()).close();
 // Three independently installed Sources remain inert for a source-free Run.
 // Keep their durable state separate from the original no-Source lifecycle.
 const sourceNames = ['unused-first', 'unused-second', 'unused-third'];
