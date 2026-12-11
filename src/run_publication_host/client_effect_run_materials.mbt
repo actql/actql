@@ -3,6 +3,7 @@
 /// Preview, approval or physical write occurs during this admission.
 pub(all) struct ClientEffectRunMaterials {
   normalization : ClientEffectNormalizationMaterialCustody?
+  original_materials_cid : String?
   prepared : PreparedClientEffectComputation
   compilation : ClientEffectCompilation
   allowed : ClientEffectAllowedRun
@@ -652,6 +653,7 @@ pub fn admit_client_effect_run_materials(
     }
     return Ok({
       normalization: Some(custody),
+      original_materials_cid: Some(material_cid),
       prepared,
       compilation,
       allowed,
@@ -683,5 +685,13 @@ pub fn admit_client_effect_run_materials(
       Some(custody)
     }
   }
-  Ok({ normalization, prepared, compilation, allowed, run_definition, request, })
+  Ok({
+    normalization,
+    original_materials_cid: Some("sha256:" + @sha.hex(@utf8.encode(materials))),
+    prepared,
+    compilation,
+    allowed,
+    run_definition,
+    request,
+  })
 }
