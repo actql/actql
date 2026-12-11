@@ -23,6 +23,32 @@ pub fn NativeAtomicValuesTerminal::committed(
 }
 
 ///|
+// Select current RunRead on the original Host before the Publication Write.
+// The existing fence checks the same adoption material again inside its Write.
+fn NativeAtomicValuesTerminal::read_allowed(
+  self : Self,
+  host : NativeLocalHostConnection,
+  request : @host.ClientRequestIdentity,
+  material : @host.ClientLocalAdoptedHostMaterial[
+    @sqlite.Database,
+    NativeLocalAdoptionIssue,
+  ],
+) -> Bool {
+  let publisher = self.publisher
+  guard physical_equal(host, publisher.authority.host) &&
+    @host.client_request_identity_relation(request, publisher.request) ==
+    @host.SameRequest else {
+    return false
+  }
+  let authority = {
+    ..publisher.authority,
+    purpose: ReadRunMaterials,
+    material: Some(material),
+  }
+  authority.current_for(host.journal, request)
+}
+
+///|
 fn NativeAtomicValuesTerminal::save_locked(
   self : Self,
   host : NativeLocalHostConnection,
@@ -30,10 +56,7 @@ fn NativeAtomicValuesTerminal::save_locked(
   fenced_run : NativeClientRunRecord,
   result : @native_publication.NativeRunPublicationResult,
   expected : @publication.CommittedPublicationConfirmation,
-  material : @host.ClientLocalAdoptedHostMaterial[
-    @sqlite.Database,
-    NativeLocalAdoptionIssue,
-  ],
+  current : () -> Bool,
   operations : NativeClientJournalOperationAccess,
 ) -> Result[(NativeClientSavedRunState, String), NativeClientRunJournalIssue] {
   let publisher = self.publisher
@@ -47,27 +70,13 @@ fn NativeAtomicValuesTerminal::save_locked(
     @publication.publication_contract_identity(index) ==
     result.public_index_entry_cid &&
     context.publication_request_cid == result.publication_request_cid &&
-    publisher.authorize_request(context, {
-      stage: "return_committed",
-      namespace_id: context.namespace_id,
-      authority_scope_cid: context.authority_scope_cid,
-      run_definition_cid: context.run_definition_cid,
-      publication_request_cid: context.publication_request_cid,
-      public_index_entry_cid: Some(result.public_index_entry_cid),
-    }) else {
-    return Err(AuthorizationDenied)
-  }
-  let read_authority = {
-    ..publisher.authority,
-    purpose: ReadRunMaterials,
-    material: Some(material),
-  }
-  let current = () => {
-    read_authority.current_for(journal, request) &&
-    publisher.current_in_owned_transaction()
-  }
-  if !current() {
-    return Err(AuthorizationDenied)
+    context.namespace_id == publisher.namespace_id &&
+    context.authority_scope_cid == publisher.authority.scope &&
+    context.run_definition_cid ==
+    @publication.publication_contract_identity(publisher.definition) &&
+    context.publication_policy_cid == publisher.policy_cid &&
+    context.publication_target_cid == publisher.target_cid else {
+    return Err(CustodyLost)
   }
   let (original, run) = match
     journal.saved_run_state_locked(

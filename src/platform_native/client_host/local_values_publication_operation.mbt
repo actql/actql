@@ -95,6 +95,10 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
       )
       is Ok(true)
     }
+    if terminal is Some(terminal) &&
+      !terminal.read_allowed(host, self.request, material) {
+      return Err(Journal(AuthorizationDenied))
+    }
     let operations = queries.operation_access()
     let terminal_result : Ref[(NativeClientSavedRunState, String)?] = Ref(None)
     let save_terminal : ((
@@ -110,7 +114,7 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
           run,
           result,
           staged.expected,
-          material,
+          current,
           operations,
         )
         .map(saved => terminal_result.val = Some(saved))
