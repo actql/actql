@@ -92,7 +92,7 @@ test('public Node Mock reads a published Salesforce Catalog and reopens the seed
     await writeFile(configFile, plainConfig);
     await writeFile(connectorsFile, plainConnectors);
     client = await open({stateDir: join(project, '.actql-standard')});
-    await assert.rejects(client.lookupSubmission(submission.submissionRef), {code: 'ClientHostFailure'});
+    await assert.rejects(client.lookupSubmission(submission.submissionRef), {code: 'ClientConnectionDenied'});
     const standard = await client.startSource('SELECT 9 AS healthy', {format: 'aql-text', requestId: 'initial-seed'});
     assert.equal((await standard.wait({signal: AbortSignal.timeout(10000)})).status, 'succeeded');
     assert.deepEqual(await standard.result('main').all(), [{healthy: 9}]);
@@ -108,7 +108,7 @@ test('public Node Mock reads a published Salesforce Catalog and reopens the seed
     await writeFile(join(project, 'next-seed.json'), seedText(changed), {mode: 0o444});
     await rename(join(project, 'next-seed.json'), seedFile);
     client = await open({stateDir, profile: 'mock'});
-    await assert.rejects(client.lookupSubmission(standardSubmission.submissionRef), {code: 'ClientHostFailure'});
+    await assert.rejects(client.lookupSubmission(standardSubmission.submissionRef), {code: 'ClientConnectionDenied'});
     const replay = await client.startSource(source, {format: 'aql-text', requestId: 'initial-seed'});
     assert.deepEqual(replay.ref, first.ref);
     assert.deepEqual(await replay.result('main').all(), initial);
