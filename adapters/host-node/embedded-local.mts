@@ -7172,14 +7172,24 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       } catch (cause) {failure = cause; throw cause;}
       finally {workspace.close(work, failure);}
     }
+    function reportSourceCaptureRetirementFailure(ref: WireRunRef,
+        cause: unknown) {
+      diagnostic('model_original_retirement_failed', {ref, cause:
+        cause instanceof Error && (cause as ContinuationFailure).code === 'PublicationStoreCleanupPending'
+          ? cause.cause : cause});
+    }
     function retireSourceCapture(ref: WireRunRef, cold = false) {
       const key = ref.runDefinitionCid;
       const active = sourceCaptureRetirements.get(key);
       if (active !== undefined) return active.completion;
-      // Keep a refused retirement registered until close can retry the
-      // same original after all physical owners have drained.
+      // Keep only admitted physical retirement for the original close retry.
+      // For example, a missing required roster leaves its reservation in
+      // the Journal and supplies no physical cleanup custody.
       const retry = () => releaseSourceCapture(ref, cold);
-      const completion = retry().then(() => {sourceCaptureRetirements.delete(key);});
+      const completion = retry().then(() => {sourceCaptureRetirements.delete(key);}, cause => {
+        if ((cause as ContinuationFailure)?.code !== 'PublicationStoreCleanupPending') sourceCaptureRetirements.delete(key);
+        throw cause;
+      });
       sourceCaptureRetirements.set(key, {ref, completion, retry});
       return completion;
     }
@@ -7187,7 +7197,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       if (captureFiles === undefined || captureStorage === undefined) return;
       const retire = () => retireSourceCapture(ref);
       resumeOperations.retain(Promise.resolve(dispatch.operation(ref)).then(retire, retire)
-        .catch(cause => diagnostic('model_original_retirement_failed', {ref, cause})));
+        .catch(cause => reportSourceCaptureRetirementFailure(ref, cause)));
     }
     let sourceCaptureRecoveryAfter: string | undefined = captureFiles === undefined ? undefined : '';
     let sourceCaptureRecoveryInFlight = false;
@@ -7207,7 +7217,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 runtimeUnboxedReferenceOption(checked(modelRetirementRuntime.clientSelectNodeSourceCaptureRecovery(
                   rows.recordLoan(), scope.authorityScopeCid, runId, body, submission))) as string | undefined);
             });
-            if (definition !== undefined) await retireSourceCapture({...scope, runDefinitionCid: definition}, true);
+            if (definition !== undefined) {
+              const ref = {...scope, runDefinitionCid: definition};
+              await retireSourceCapture(ref, true).catch(cause => reportSourceCaptureRetirementFailure(ref, cause));
+            }
           } catch (cause) {diagnostic('model_original_retirement_failed', {runId, cause});}
         }
         sourceCaptureRecoveryAfter = runtimeUnboxedReferenceOption(page.next) as string | undefined;
@@ -7680,7 +7693,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           try {
             await retry();
             sourceCaptureRetirements.delete(key);
-          } catch (cause) {diagnostic('model_original_retirement_failed', {ref, cause});}
+          } catch (cause) {reportSourceCaptureRetirementFailure(ref, cause);}
         }
         if (sourceCaptureRetirements.size !== 0) throw clientOperationError('PublicationStoreCleanupPending');
         await effectRetirementFlight;

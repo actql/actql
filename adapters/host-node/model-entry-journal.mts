@@ -287,14 +287,20 @@ export async function retireNodeModelSourceCaptureFiles(moon: unknown, {scopedFa
     namespaceId, cold, suffix !== undefined, original?.logical ?? [], original?.held ?? [], fund))) as object | undefined;
   if (selected === undefined) return;
   if (original === undefined) throw sourceCaptureUnavailable();
-  const removed = await files.retire(original.ledger, async (entry, recorded) => {
-    await withKey(({key}) => {
-      if (files.keyId(key) !== keyId) throw sourceCaptureUnavailable();
-      receive(runtime.clientCheckNodeSourceCaptureRetirementObject(selected, entry, files.privateStore, key, recorded, fund));
-    });
-  }, requireCurrent);
-  receive(runtime.clientFinishNodeSourceCaptureRetirement(selected, removed));
-  await files.finishRetirement(original.ledger, requireCurrent);
+  try {
+    const removed = await files.retire(original.ledger, async (entry, recorded) => {
+      await withKey(({key}) => {
+        if (files.keyId(key) !== keyId) throw sourceCaptureUnavailable();
+        receive(runtime.clientCheckNodeSourceCaptureRetirementObject(selected, entry, files.privateStore, key, recorded, fund));
+      });
+    }, requireCurrent);
+    receive(runtime.clientFinishNodeSourceCaptureRetirement(selected, removed));
+    await files.finishRetirement(original.ledger, requireCurrent);
+  } catch (cause) {
+    // Only selected physical retirement transfers cleanup to Host close.
+    throw Object.assign(new Error('PublicationStoreCleanupPending', {cause}),
+      {code: 'PublicationStoreCleanupPending'});
+  }
 }
 
 function modelInputOriginal(run: CapturedInputRun): CapturedInputOriginal {
