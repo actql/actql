@@ -46,6 +46,7 @@ type Operation = Readonly<{
   current(): boolean;
   observe(saved: object, retained: RetainedRunState | undefined, at: bigint,
     stopped: ReturnType<SavedStatusSource['claim']>): RunStateObservation | PromiseLike<RunStateObservation>;
+  observeSelectedRows?(returned: number): void;
   fund: Funding;
   settled?: NodeValuesSettledStop;
   effectStop?: object;
@@ -74,7 +75,7 @@ export function bindNodeValuesRunState(moon: unknown,
     const wire = runtimeUnboxedReferenceOption(checked(restored)) as string | undefined;
     return wire === undefined ? undefined : Object.freeze({kind: 'retained', wire});
   }
-  return async ({ref: originalRef, current, authorize, observe, fund, settled, effectStop, readOnly,
+  return async ({ref: originalRef, current, authorize, observe, observeSelectedRows, fund, settled, effectStop, readOnly,
     commonStatus}: Operation): Promise<WireRunState> => {
     if (policy === undefined) throw fail('RunStateObservationUnavailable');
     const ref = Object.freeze({...originalRef});
@@ -84,6 +85,10 @@ export function bindNodeValuesRunState(moon: unknown,
     let savedStamp: DataStamp | undefined;
     let stopped: ReturnType<SavedStatusSource['claim']>;
     let issued = false;
+    let returnedRows = 0;
+    const countRunRows = observeSelectedRows === undefined ? undefined : (returned: number) => {
+      returnedRows += returned;
+    };
     const result = await runtime.clientNodeStatusRun(originalJournal, {
       authorize: async () => {
         signal?.throwIfAborted();
@@ -107,7 +112,7 @@ export function bindNodeValuesRunState(moon: unknown,
           }
           if (savedStamp !== undefined && sameStamp(savedStamp, stamp)) return saved.snapshot;
         }
-        const selected = readSaved(ref, rows, current, fund, policy);
+        const selected = readSaved(ref, rows, current, fund, policy, undefined, countRunRows);
         const retained = selected.supported || settled !== undefined ? undefined : restoreUnpublished(selected.original);
         if (settled === undefined && !selected.supported && retained?.kind !== 'retained') {
           throw fail('ClientOperationUnavailable');
@@ -151,7 +156,11 @@ export function bindNodeValuesRunState(moon: unknown,
       try {await release();}
       finally {saved = savedStamp = stopped = undefined;}
     }, readOnly === true, confirmUnclaimedStart);
-    if ('wire' in result) return Object.freeze(JSON.parse(result.wire) as WireRunState);
+    if ('wire' in result) {
+      const state = Object.freeze(JSON.parse(result.wire) as WireRunState);
+      if (returnedRows > 0) observeSelectedRows?.(returnedRows);
+      return state;
+    }
     if (result.kind === 'cancelled') signal?.throwIfAborted();
     if (result.kind === 'state') throw Object.assign(new Error(result.code, {cause: result.cause}), {code: result.code});
     if (result.cause !== undefined) throw result.cause;

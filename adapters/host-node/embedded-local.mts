@@ -5442,10 +5442,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         return readAuthorization.run(facts, facts);
       },
       prepareSubmit, bindOwnedRequest: bindSubmissionRequest, preparationCustody: localPreparationCustody,
-      // An installed Local selector can disclose its original preparation
-      // failure before the denied admission is recorded.
-      preparationObservation: mode === 'local' && checkpointRoute === 'combined-signed' ? {
-        kind: sourceSelectorNamespace === undefined ? 'original' : 'local-selector',
+      // A signed Host can disclose the original preparation failure before
+      // the denied admission is recorded. The selector projection is Local.
+      preparationObservation: checkpointRoute === 'combined-signed' ? {
+        kind: mode === 'local' && sourceSelectorNamespace !== undefined ? 'local-selector' : 'original',
         observe: observeOriginalPreparationFailure(hostConnection, combinedCheckSource),
       } : undefined,
       ...(originalSourceAdmission ? {
@@ -5863,6 +5863,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       };
       try {
         return await readRunState({ref, current: authorized, fund, settled, effectStop, readOnly,
+          observeSelectedRows: settled === undefined && observation?.canMeasureRows() ? returnedRows => {
+            observation.diagnostic('selected_rows_observed', {
+              ref, selection: 'run-definition', rowKind: 'run',
+              returnedRows, coverage: 'selected-returned',
+            });
+          } : undefined,
           commonStatus: {signal: request.signal, release,
             fund: (_retained, working) => construction(working),
             settle(issued) {
@@ -5968,6 +5974,27 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       finally {workspace.close(request, failure);}
     }
     const readSaved = bindJournalSavedRunRead(moon);
+    const combinedControlHistory = installClientControlHistoryLookup({
+      authorize(request) {
+        const facts = Object.freeze({principalId: request.principalId, indexKey: request.ref, purpose: 'inspect'});
+        return hostConnection(request) && readAuthorization.runImmediate(facts, undefined) === true &&
+          hostConnection(request);
+      },
+      lookupHistory(operation, request, actor) {
+        if (!actor.authorize()) throw clientOperationError('RunObservationAccessDenied');
+        const fund = bindNodeJournalReadFunding(workspace, request);
+        return local.journal.scopedFacts.read(rows => local.journal.withPublisherInstallation(moon, (_, policy) => {
+          if (policy === undefined || !actor.authorize()) throw clientOperationError('RunObservationAccessDenied');
+          const {original} = readSaved(request.ref, rows, actor.authorize, fund, policy);
+          const result = moon.clientReadNodeCombinedControlHistory(original, request.ref.authorityScopeCid,
+            canonicalJson(operation), actor.authorize,
+            request.maxWireBytes, request.maxNodes, request.maxDepth);
+          if (runtimeIsError(result)) throw clientOperationError(runtimeField(result, 0) as string);
+          return JSON.parse(checked(result) as string);
+        }));
+      },
+      readWorkspace: workspace,
+    });
     async function inspectAcquisition(input: HostConnectionInput & Readonly<{requestId: string}>): Promise<AcquisitionInspection> {
       if (sourceProfile === undefined || !hostConnection(input)) throw clientOperationError('AcquisitionInspectionDenied');
       const request = input as HostRequest<'lookup-request'>;
@@ -6107,6 +6134,57 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         }});
       } catch (cause) {failure = cause; throw cause;}
       finally {workspace.close(request, failure);}
+    }
+    async function reconcileCombinedRun(request: HostRequest<'reconcile'>) {
+      const observed = await observeRun(request);
+      const facts = Object.freeze({principalId: request.principalId, indexKey: request.ref, purpose: 'inspect'});
+      const authorized = () => {
+        request.signal?.throwIfAborted();
+        return hostConnection(request) && readAuthorization.runCurrent(facts, facts) === true;
+      };
+      if (await readAuthorization.run(facts, facts) !== true || !authorized()) {
+        throw clientOperationError('RunStateAccessDenied');
+      }
+      workspace.begin(request);
+      let failure: unknown;
+      let action: 'none' | 'physical_stop' | 'recorded_effect';
+      try {
+        const fund = bindNodeJournalReadFunding(workspace, request);
+        const selected = local.journal.scopedFacts.read(rows => local.journal.withPublisherInstallation(moon, (_, policy) => {
+          if (policy === undefined || !authorized()) throw clientOperationError('RunStateAccessDenied');
+          const {original} = readSaved(request.ref, rows, authorized, fund, policy);
+          const result = moon.clientSelectNodeCombinedReconciliation(original, canonicalJson(observed),
+            authorized, fund.construction);
+          if (runtimeIsError(result)) throw clientOperationError(runtimeField(result, 0) as string);
+          const selected = checked(result);
+          if (selected !== 'none' && selected !== 'physical_stop' && selected !== 'recorded_effect') {
+            throw clientOperationError('RunStateObservationUnavailable');
+          }
+          return {action: selected, original} as const;
+        }));
+        action = selected.action;
+        if (action === 'physical_stop' && dispatch.operation(request.ref) === undefined) {
+          const originalPublication = publication.withStoredPublicationObservation(request.ref, authorized, fund,
+            () => true, local.publisher.authorityInScope);
+          if (originalPublication.stored.kind === 'not_found') {
+            const result = moon.clientReconcileNodeStoppedValues(local.journal.scopedFacts, selected.original,
+              Object.keys(observed.result_availability ?? {}), now(), fund.body, () => {
+                if (!authorized()) throw clientOperationError('RunStateAccessDenied');
+                local.publisher.authorityInScope();
+              }, (token: string, identity: string) =>
+                publicationStoreModule.originalLocalExecutionOwnerStopped(local.publisher.owner, {token, identity}),
+              (retained: bigint, working: bigint) => retained <= working && fund.construction(working));
+            if (runtimeIsError(result)) throw runtimeField(result, 0);
+            checked(result);
+          }
+        }
+      } catch (cause) {failure = cause; throw cause;}
+      finally {workspace.close(request, failure);}
+      if (action === 'none') return observed;
+      if (action === 'physical_stop') await dispatch.observeRetainedStop(request.ref, authorized);
+      // Re-observe committed facts, including any recorded Effect outcome.
+      // An unknown Effect has no continuation or send authority here.
+      return observeRun(request);
     }
     const cancellation = installNodeValuesCancellation(moon, local.journal);
     type CancellationRequest = HostRequest<'cancel' | 'lookup-cancellation'>;
@@ -7381,8 +7459,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       } catch (cause) {failure = cause; throw cause;}
       finally {workspace.close(request, failure);}
     }
+    const resultObservation = bindInstalledResultObservation(preparation, observation);
     const hostOperations = {
       ...connectionPorts,
+      captureResultObservation: resultObservation.captureResultObservation,
       check: combinedCheck, plan, staticEffectExplanation,
       submit: refuseSubmissionWithoutReference,
       discovery: sourceProfile?.discovery,
@@ -7448,12 +7528,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         finally { workspace.close(request, failure); }
       },
       observeRun: request => observeRun(request, undefined, retainedHttpsReadOnly ? true : undefined),
+      reconcile: reconcileCombinedRun,
       checkpoints,
       checkpointReview,
       resolve: resolveCheckpoints,
       observeOwners: request => withRunMetadata(request, owner => owner.observe(request)),
       runExplanation: valuesExplanation(false),
       runExplanationContext: valuesExplanation(true),
+      lookupControlOperation: combinedControlHistory,
       runPlan: request => withRunMetadata(request, owner => installClientRunPlan({control,
         authorize: owner.authorize, lookupOriginal() {
           const evidence = owner.read('plan');
@@ -7535,7 +7617,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       armModelRecoveryTimer();
     }
     return {hostOperations, lifespan, answerScopedCheckpoint, inspectAcquisition,
-      ingress: {...localConnectionPorts, ...hostOperations, ...bindInstalledResultObservation(preparation, observation)}};
+      ingress: {...localConnectionPorts, ...hostOperations, ...resultObservation}};
     }
     if (!deferPublication) {
       const {hostOperations, lifespan, answerScopedCheckpoint, inspectAcquisition, ingress} = await initializeCanonicalPublication();

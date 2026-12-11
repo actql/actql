@@ -166,17 +166,77 @@ pub fn prepare_client_recovered_direct_model_stop(
   result_names : Array[String],
   fund : (Int64, Int64) -> Bool,
 ) -> Result[ClientRunStateStorageUpdate, ClientSavedRunStateUpdateIssue] {
-  guard saved.can_stop_recovered_direct_model() is Ok(true) else {
+  guard saved.can_observe_recovered_local_stop() is Ok(true) else {
     return Err(OriginalUnavailable)
   }
-  let (row, run) = saved.run()
-  let (snapshot, _, _) = saved.originals()
-  let (point, _) = client_local_node_values_execution_owner_point(run.request)
+  let (_, run) = saved.run()
   let outcome : @publication.RunOutcomeStatus = if run.cancellation_requested() {
     Cancelled
   } else {
     Failed
   }
+  prepare_client_recovered_execution_stop(
+    saved,
+    owner,
+    prior_stopped,
+    at,
+    result_names,
+    outcome,
+    if outcome is Failed {
+      Some("The Model response violated its execution contract.")
+    } else {
+      None
+    },
+    fund,
+  )
+}
+
+///|
+/// A successor lease can confirm a stopped ordinary local computation.
+/// Model, Source, and Effect continuations require their own original owners.
+pub fn prepare_client_recovered_values_stop(
+  saved : ClientLocalSavedRunOriginal,
+  owner : ClientJournalPhysicalRow,
+  prior_stopped : (ClientLocalExecutionOwnerOriginal) -> Bool,
+  at : String,
+  result_names : Array[String],
+  fund : (Int64, Int64) -> Bool,
+) -> Result[ClientRunStateStorageUpdate, ClientSavedRunStateUpdateIssue] {
+  let (_, run) = saved.run()
+  guard run.task_materials_cid is None &&
+    run.effect_material_originals is None &&
+    saved.support() is None &&
+    saved.can_observe_recovered_local_stop() is Ok(true) else {
+    return Err(OriginalUnavailable)
+  }
+  // The old lease's end proves execution stopped. It supplies no receipt
+  // of an acknowledged cancellation.
+  prepare_client_recovered_execution_stop(
+    saved,
+    owner,
+    prior_stopped,
+    at,
+    result_names,
+    Failed,
+    None,
+    fund,
+  )
+}
+
+///|
+fn prepare_client_recovered_execution_stop(
+  saved : ClientLocalSavedRunOriginal,
+  owner : ClientJournalPhysicalRow,
+  prior_stopped : (ClientLocalExecutionOwnerOriginal) -> Bool,
+  at : String,
+  result_names : Array[String],
+  outcome : @publication.RunOutcomeStatus,
+  failure_message : String?,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[ClientRunStateStorageUpdate, ClientSavedRunStateUpdateIssue] {
+  let (row, run) = saved.run()
+  let (snapshot, _, _) = saved.originals()
+  let (point, _) = client_local_node_values_execution_owner_point(run.request)
   guard admit_client_local_node_values_execution_owner_receipt(
       run.request,
       run.definition,
@@ -195,11 +255,7 @@ pub fn prepare_client_recovered_direct_model_stop(
       8192,
       64,
       observed_terminal_outcome=Some(outcome),
-      failure_message=if outcome is Failed {
-        Some("The Model response violated its execution contract.")
-      } else {
-        None
-      },
+      failure_message~,
     )
     is Ok(wire) else {
     return Err(OriginalUnavailable)
