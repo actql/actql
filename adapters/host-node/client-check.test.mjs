@@ -328,10 +328,7 @@ const configuredSourceJoinRows = [{id: 1, left_amount: 23, right_amount: 0},
   {id: 2, left_amount: 5, right_amount: 0}];
 const configuredSourceAccount = canonicalJson({
   version: 'actql-execution-account-config/0.1', account_id: 'configured-source-host',
-  entries: [{entry_id: 'run-cancel', outcome: 'allow',
-    principal: {any_of: [owner]}, connection: {all: true}, resource: {any_of: ['run']},
-    operation: {any_of: ['cancel']}, exclusions: []},
-  {entry_id: 'source-and-run', outcome: 'allow',
+  entries: [{entry_id: 'source-and-run', outcome: 'allow',
     principal: {any_of: [owner]}, connection: {all: true}, resource: {all: true},
     operation: {any_of: ['read', 'write']}, exclusions: []}],
 });

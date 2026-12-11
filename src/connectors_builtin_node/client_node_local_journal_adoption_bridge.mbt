@@ -455,22 +455,6 @@ pub fn client_select_node_values_installed_policy(
 }
 
 ///|
-/// One current Account decision for cancellation or its observation.
-#export_name("clientAuthorizeNodeLocalCancellation")
-pub fn client_authorize_node_local_cancellation(
-  account : AuthorizationAccount,
-  principal : String,
-  connection : String,
-  observe : Bool,
-) -> Bool {
-  let operation = if observe { "read" } else { "cancel" }
-  execution_authorization_evaluate(
-    account, principal, connection, "run", operation,
-  ).outcome
-  is @authorization.Allow(_)
-}
-
-///|
 #export_name("clientAuthorizeNodeLocalSubmission")
 pub fn client_authorize_node_local_submission(
   selected : @publication_host.ClientLocalNodeValuesInstalledPolicy,

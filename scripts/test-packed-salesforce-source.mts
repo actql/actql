@@ -2217,7 +2217,7 @@ try {
         '/services/data/v62.0/sobjects/Test_Record__c/describe',
         '/services/data/v62.0/sobjects/Test_Record__c/describe',
         '/services/data/v62.0/query'], 'only an allowed submission reads Salesforce');
-      console.log('packed configured Source checks the current Account ' +
+      console.log('packed configured Source retains submission and cancellation behavior ' +
         JSON.stringify({transport, providerRequests: 3, ...evidence}));
     }
   }

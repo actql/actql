@@ -170,11 +170,7 @@ async function fixture(t, transport, item, cancel) {
   };
   const barrier = Promise.withResolvers(), release = Promise.withResolvers();
   const keys = generateKeyPairSync('ed25519');
-  const hostAccount = JSON.parse(account);
-  if (cancel) hostAccount.entries.push({entry_id: 'run-cancel', outcome: 'allow',
-    principal: {any_of: [userInfo().username]}, connection: {any_of: ['actql-remote-host']},
-    resource: {any_of: ['run']}, operation: {any_of: ['cancel']}, exclusions: []});
-  const authorization = {accountConfiguration: canonical(hostAccount),
+  const authorization = {accountConfiguration: account,
     reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: userInfo().username,
       publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
     hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})},

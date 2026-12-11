@@ -2234,11 +2234,7 @@ let failNextDispatch = false;
 // Run/Named Result reads used below; Source reads keep their own Account.
 const remoteAuthorization = {accountConfiguration: JSON.stringify({
   version: 'actql-execution-account-config/0.1', account_id: 'packed-remote-account',
-  entries: [{entry_id: 'packed-cancel', outcome: 'allow',
-    principal: {any_of: [userInfo().username]},
-    connection: {any_of: ['actql-remote-host']},
-    resource: {any_of: ['run']}, operation: {any_of: ['cancel']}, exclusions: []},
-  {entry_id: 'packed-observation', outcome: 'allow',
+  entries: [{entry_id: 'packed-observation', outcome: 'allow',
     principal: {any_of: [userInfo().username]},
     connection: {any_of: ['actql-remote-host']},
     resource: {any_of: ['result/answer', 'result/b', 'result/c', 'result/last', 'run']},

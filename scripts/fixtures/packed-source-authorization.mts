@@ -19,7 +19,6 @@ const grant = (entry_id: string, resource: string, operation: string) => ({entry
   principal: {any_of: [principal]}, connection: {any_of: [siteKey]},
   resource: {any_of: [resource]}, operation: {any_of: [operation]}});
 const read = grant('a-run-read', 'run', 'read');
-const cancel = grant('b-run-cancel', 'run', 'cancel');
 const submit = [grant('c-run-submit', 'run', 'submit'),
   grant('d-source-write', 'salesforce-acquired', 'write')];
 const result = grant('e-result-read', 'result/records', 'read');
@@ -36,9 +35,10 @@ type RemoteHost = typeof import('../../packages/local-node/http-host.js').openIn
 let client: Client | undefined;
 let host: Awaited<ReturnType<RemoteHost>> | undefined;
 let server: Server | undefined;
+let connectionPrincipal = principal;
 const submissionStatuses: number[] = [];
 try {
-  await accounts(read, cancel, ...submit, result);
+  await accounts(read, ...submit, result);
   if (transport === 'local') {
     const moduleName = '@actql/local-node' as string;
     const {connect} = await import(moduleName) as typeof import('../../packages/local-node/index.js');
@@ -50,7 +50,7 @@ try {
     const {openInstalledRemoteHttpHost} = await import(hostModule) as {openInstalledRemoteHttpHost: RemoteHost};
     const {connect} = await import(clientModule) as typeof import('../../packages/node/index.js');
     host = await openInstalledRemoteHttpHost({...installation,
-      authenticate: value => value === 'Bearer source-authorization' ? principal : undefined});
+      authenticate: value => value === 'Bearer source-authorization' ? connectionPrincipal : undefined});
     const handle = host.handler;
     server = createServer({key: await readFile('org.key'), cert: await readFile('org.crt')}, (request, response) => {
       if (request.url?.endsWith('/submit-intent') || request.url?.endsWith('/submit-named-intent')) {
@@ -64,29 +64,23 @@ try {
       endpoint: 'https://127.0.0.1:' + (listener.address() as AddressInfo).port + '/'});
   }
   journal.counts(directory, true);
-  const rejectedSubmission = client.newSubmission({nonce: 'deny-configured-source'});
   const requestName = 'configured-source-auth';
   const {getSubmissionAttempt, getSubmissionOutcome} = await import('@actql/sdk');
-  function deniedWithoutAttempt(error: unknown) {
+  const rejectedSubmission = client.newSubmission({nonce: 'invalid-configured-source'});
+  await accounts(read, result);
+  await assert.rejects(client.startSource('SELECT', {format: 'sql',
+    submissionRef: rejectedSubmission}), error => {
     assert(error instanceof Error && 'code' in error);
-    assert.equal(error.code, 'SubmissionUnknown');
-    assert(error.cause instanceof Error && 'code' in error.cause);
-    assert.equal(error.cause.code, 'ClientConnectionDenied');
-    assert.equal(getSubmissionAttempt(error), undefined);
-    assert.equal(getSubmissionOutcome(error), undefined);
+    assert.equal(error.code, 'SubmissionNotAccepted');
+    assert.equal(getSubmissionAttempt(error)?.kind, 'recorded');
+    const outcome = getSubmissionOutcome(error);
+    assert.equal(outcome?.kind, 'not_accepted');
+    assert.equal(outcome.problem.code, 'ClientProgramInvalidInput');
+    assert.deepEqual(outcome.submissionRef, rejectedSubmission);
     return true;
-  }
-  await accounts(read, cancel, result);
-  const beforeSubmit = journal.transactionCount(directory);
-  await assert.rejects(client.startSource(program, {format: 'json',
-    submissionRef: rejectedSubmission}), deniedWithoutAttempt);
-  await assert.rejects(client.startSource(program, {format: 'json',
-    requestId: requestName}), deniedWithoutAttempt);
-  if (transport === 'https') assert.deepEqual(submissionStatuses, [403, 403]);
-  const rejectedTransactions = journal.transactionCount(directory) - beforeSubmit;
-  assert.equal(rejectedTransactions, 0);
+  });
   assert.equal(journal.counts(directory, true).runs, 0);
-  await accounts(read, cancel, ...submit, result);
+  await accounts(read, ...submit, result);
   const run = await client.startSource(program, {format: 'json', requestId: requestName});
   const outcome = getSubmissionOutcome(run);
   assert.equal(outcome?.kind, 'ready');
@@ -103,32 +97,45 @@ try {
   const cancelId = 'configured-source-cancel';
   const attemptId = 'configured-source-cancel-attempt';
 
-  await accounts(read, ...submit, result);
-  const beforeCancel = journal.transactionCount(directory);
-  const denied = await run.cancel({cancelId, attemptId, expectedRevision});
-  assert.equal(denied.kind, 'refused');
-  assert.equal(denied.reason, 'authorization');
-  assert.equal(denied.guarantee, 'attempt_uncommitted_unconsumed');
-  await assert.rejects(client.cancelRequest(requestId), {code: 'ClientRequestCancellationDenied', status: 403});
-  assert.equal(journal.transactionCount(directory), beforeCancel);
-
-  await accounts(read, cancel, ...submit, result);
-  const allowed = await run.cancel({cancelId, attemptId, expectedRevision});
-  assert.equal(allowed.kind, 'already_satisfied');
-  assert.equal(allowed.cancellation.kind, 'already_terminal');
-  const cancelRef = allowed.cancellation.cancelRef;
+  const observed = await run.cancel({cancelId, attemptId, expectedRevision});
+  assert.equal(observed.kind, 'already_satisfied');
+  assert.equal(observed.cancellation.kind, 'already_terminal');
+  const cancelRef = observed.cancellation.cancelRef;
   assert.equal((await client.cancelRequest(requestId)).kind, 'already_terminal');
 
-  await accounts(cancel, ...submit, result);
-  const beforeLookup = journal.transactionCount(directory);
-  await assert.rejects(run.lookupCancellation(cancelRef), {code: 'ClientCancellationDenied', status: 403});
-  assert.equal(journal.transactionCount(directory), beforeLookup);
-  await accounts(read, cancel, ...submit, result);
+  await accounts(...submit, result);
   assert.deepEqual(await run.lookupCancellation(cancelRef),
-    {kind: 'found', cancellation: allowed.cancellation});
-  console.log(JSON.stringify({rejectedTransactions, recordedAttempt: false,
-    submit: 'ClientConnectionDenied', cancel: denied.reason, cancelRequest: 'ClientRequestCancellationDenied',
-    lookupCancellation: 'ClientCancellationDenied', restored: {status: state.status, cancel: allowed.kind}}));
+    {kind: 'found', cancellation: observed.cancellation});
+
+  if (transport === 'https') {
+    const foreignSubmission = client.newSubmission({nonce: 'foreign-configured-source'});
+    const before = journal.transactionCount(directory);
+    const beforeStatus = submissionStatuses.length;
+    connectionPrincipal += '-different';
+    await assert.rejects(client.startSource(program, {format: 'json',
+      submissionRef: foreignSubmission}), error => {
+      assert(error instanceof Error && 'code' in error);
+      assert.equal(error.code, 'SubmissionUnknown');
+      assert(error.cause instanceof Error && 'code' in error.cause);
+      assert.equal(error.cause.code, 'ClientConnectionDenied');
+      assert.equal(getSubmissionAttempt(error), undefined);
+      return true;
+    });
+    assert.deepEqual(submissionStatuses.slice(beforeStatus), [403]);
+    await assert.rejects(run.cancel({cancelId: 'foreign-cancel', expectedRevision}), error => {
+      assert(error instanceof Error && 'code' in error);
+      assert.equal(error.code, 'CancellationUnknown');
+      assert(error.cause instanceof Error && 'code' in error.cause);
+      assert.equal(error.cause.code, 'ClientConnectionDenied');
+      return true;
+    });
+    await assert.rejects(client.cancelRequest(requestId), {code: 'ClientConnectionDenied'});
+    await assert.rejects(run.lookupCancellation(cancelRef), {code: 'ClientConnectionDenied'});
+    assert.equal(journal.transactionCount(directory) - before, 0);
+  }
+  console.log(JSON.stringify({transport, submit: 'not_accepted', cancel: observed.kind,
+    cancelRequest: 'already_terminal', lookupCancellation: 'found',
+    ...(transport === 'https' ? {foreignPrincipal: 'ClientConnectionDenied', rejectedTransactions: 0} : {})}));
 } finally {
   try {
     await client?.close();
