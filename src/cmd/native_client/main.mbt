@@ -1917,27 +1917,25 @@ async fn execute(matches : @argparse.Matches) -> String raise ClientStop {
     headers,
     connect_body,
   )
-  let confirmed = match negotiation {
+  let profile = match negotiation {
     Some(value) if value.status >= 200 && value.status < 300 => {
       let text = @utf8.decode(value.body) catch {
         _ => stop("invalid Client Host profile")
       }
-      ignore(confirmed_profile(text, connection))
+      let confirmed = confirmed_profile(text, connection)
       if operation == "connect" {
         transport.finish_compatibility()
         return text
       }
-      text
+      confirmed
     }
     Some(value) => stop("ClientHostHTTP" + value.status.to_string())
     None => stop("ClientTransportUnknown")
   }
   if operation == "new-submission" || submitting {
-    let profile = @json.parse(confirmed) catch {
-      _ => stop("InvalidHostProfile")
-    }
     guard profile is Object(fields) &&
       fields.get("submissionEpoch") is Some(epoch) else {
+      transport.finish_compatibility()
       stop("SubmissionEpochUnavailable")
     }
     if operation == "new-submission" {
