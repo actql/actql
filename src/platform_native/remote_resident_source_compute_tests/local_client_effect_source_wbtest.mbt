@@ -11,6 +11,7 @@ fn local_client_effect_source_materials(
 ) -> @host.ClientEffectRunMaterials {
   {
     normalization: None,
+    original_materials_cid: None,
     prepared: @host.client_effect_compilation_owner(allowed.compilation),
     compilation: allowed.compilation,
     allowed,
