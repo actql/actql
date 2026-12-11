@@ -528,7 +528,11 @@ export async function runNativeSaveVerificationCancellationScenario({root, binar
     const verifiedBytes = Number(closed[1]);
     assert.equal(verifiedBytes, 16_384, 'the cancellation must close the reader before it reaches the end');
     assert.equal(db.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'public_index'").get()!.count, 0);
-    assert.deepEqual(db.prepare(resultMaterialKeys).all(), []);
+    assert.equal(db.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'publication_result_staging'").get()!.count, 0);
+    const retired = db.prepare("SELECT record_key, body FROM actql_records WHERE namespace = 'publication_payload'").all();
+    assert.equal(retired.length, 1);
+    assert.equal(retired[0]!.record_key, key);
+    assert.equal(JSON.parse(Buffer.from(asBody(retired[0]!.body)).toString()).state, 'reclaimed');
     assert.deepEqual(db.prepare("SELECT * FROM actql_capacity WHERE namespace = 'publication_payload' ORDER BY reservation_key").all(), initialReservations);
     await assert.rejects(stat(name), {code: 'ENOENT'});
     const result = await run(['result', found.requestId, '--result', names[0]!, '--format', 'jsonl'], project);
