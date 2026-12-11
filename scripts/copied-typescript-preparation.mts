@@ -8,7 +8,7 @@ import {join, relative, sep} from 'node:path';
 type CopiedCommand = (command: string, args: readonly string[], cwd: string,
   environment: NodeJS.ProcessEnv, timeout: number) => unknown | Promise<unknown>;
 
-export const typescriptPreparationTimeoutMs = 180_000;
+export const typescriptPreparationTimeoutMs = 360_000;
 
 export async function prepareCopiedTypeScript({source, root, environment, run}: {
   source: string;
