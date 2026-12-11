@@ -2155,7 +2155,7 @@ fn Store::admit_initial_payload(
     @publication.PublicationContract,
     @publication.PublicationContract,
   )? = None,
-  staging? : ResultStagingRecord,
+  staging? : NativeStagedResult,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   self.with_payload_admission_transaction(() => {
     match load_record(store_write.read_access(), key) {
@@ -2177,16 +2177,17 @@ fn Store::admit_initial_payload(
       Err(issue) => return Err(issue)
     }
     if staging is Some(staging) {
+      let record = staging.record
       match store_write.read_access().read(RESULT_STAGING_NAMESPACE, key) {
-        Ok(row) if row.revision == 0L && row.body == staging.encode() => ()
+        Ok(row) if row.revision == 0L && row.body == record.encode() => ()
         Ok(_) => return Err(StateCollision)
         Err(issue) => return Err(Database(issue))
       }
       match
         self.database.release_capacity_in_transaction(
           "publication_payload",
-          staging.reservation(),
-          staging.reserved,
+          record.reservation(),
+          staging.reserved_bytes,
           1L,
         ) {
         Ok(true) => ()
@@ -2338,7 +2339,7 @@ fn Store::begin_payload_in_scope(
       key,
       @utf8.encode(initial),
       original~,
-      staging?=staged.map(value => value.record),
+      staging?=staged,
     ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)

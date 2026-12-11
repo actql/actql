@@ -9,7 +9,7 @@ priv struct ResultStagingRecord {
   attempt : String
   generation : String
   index_key : String
-  reserved : Int64
+  max_bytes : Int64
 }
 
 ///|
@@ -31,7 +31,7 @@ fn ResultStagingRecord::encode(self : Self) -> Bytes {
     "|" +
     self.index_key +
     "|" +
-    self.reserved.to_string() +
+    self.max_bytes.to_string() +
     "|" +
     self.directory() +
     "/" +
@@ -62,15 +62,15 @@ fn admit_result_staging_record(
     .split("|")
     .map(part => part.to_owned())
     .collect()
-  guard parts is [run, attempt, index_key, reservation, _] &&
+  guard parts is [run, attempt, index_key, ceiling, _] &&
     staging_cid(run) &&
     staging_cid(attempt) &&
     staging_sha(index_key) &&
-    @scalar.read_decimal_int64(reservation) is Ok(reserved) &&
-    reserved > 0L else {
+    @scalar.read_decimal_int64(ceiling) is Ok(max_bytes) &&
+    max_bytes > 0L else {
     return Err(StateCollision)
   }
-  let record = { run, attempt, generation, index_key, reserved, }
+  let record = { run, attempt, generation, index_key, max_bytes, }
   guard record.encode() == body else { return Err(StateCollision) }
   Ok(record)
 }
@@ -103,6 +103,7 @@ struct NativeStagedResult {
   store : Store
   record : ResultStagingRecord
   writer : @filesystem.Writer
+  mut reserved_bytes : Int64
 }
 
 ///|
@@ -135,7 +136,7 @@ fn Store::reserve_result_staging(
       write.reserve_capacity_in_transaction(
         "publication_payload",
         record.reservation(),
-        record.reserved,
+        0L,
         1L,
         self.capacity_bytes,
         self.max_objects,
@@ -166,8 +167,8 @@ fn Store::reserve_result_staging(
 }
 
 ///|
-/// Admit the occurrence and reserve its upper byte bound before opening the
-/// private staging file. The exact Result identity is issued after emission.
+/// Admit one staging object before opening its private file. Grow its keyed
+/// byte reservation only when an append would cross the reserved extent.
 pub fn Store::begin_result_staging(
   self : Store,
   run : @publication.PublicationContract,
@@ -201,7 +202,7 @@ pub fn Store::begin_result_staging(
       attempt: @publication.publication_contract_identity(attempt),
       generation,
       index_key,
-      reserved: Int64::min(max_bytes, available),
+      max_bytes: Int64::min(max_bytes, self.capacity_bytes),
     }
     self
     .reserve_result_staging(write, record, run, attempt)
@@ -215,16 +216,67 @@ pub fn Store::begin_result_staging(
     })
     .bind(_ => filesystem(self.root.open_child(record.directory())))
     .bind(area => {
-      filesystem(area.create_writer(ALLOCATION_FILE, record.reserved))
+      filesystem(area.create_writer(ALLOCATION_FILE, record.max_bytes))
     })
     .map(writer => {
       observe(self, "result-stage-created")
-      { store: self, record, writer, }
+      { store: self, record, writer, reserved_bytes: 0L, }
     })
   })
   .map(staged => {
     self.active_writers[staged.record.reservation()] = true
     staged
+  })
+}
+
+///|
+fn Store::grow_result_staging_reservation(
+  self : Store,
+  record : ResultStagingRecord,
+  previous : Int64,
+  needed : Int64,
+) -> Result[Int64, NativePublicationStoreIssue] {
+  self.with_write(write => {
+    let next = Ref(previous)
+    self
+    .with_payload_admission_transaction(() => {
+      let key = record.reservation()
+      let usage = match self.capacity_usage_in_scope(write.read_access()) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      guard usage.reserved_bytes >= previous else { return Err(StateCollision) }
+      let available = self.capacity_bytes - (usage.reserved_bytes - previous)
+      if needed > available {
+        return Err(Database(@sqlite.CapacityExceeded))
+      }
+      let doubled = previous + Int64::min(previous, record.max_bytes - previous)
+      next.val = Int64::min(available, Int64::max(needed, doubled))
+      // Resize the exact original under the same transaction. A refusal
+      // rolls back the release and leaves every other writer's claim intact.
+      match
+        self.database.release_capacity_in_transaction(
+          "publication_payload", key, previous, 1L,
+        ) {
+        Ok(true) => ()
+        Ok(false) => return Err(RecoveryRequired)
+        Err(issue) => return Err(Database(issue))
+      }
+      match
+        write.reserve_capacity_in_transaction(
+          "publication_payload",
+          key,
+          next.val,
+          1L,
+          self.capacity_bytes,
+          self.max_objects,
+        ) {
+        Ok(true) => Ok(())
+        Ok(false) => Err(RecoveryRequired)
+        Err(issue) => Err(Database(issue))
+      }
+    })
+    .map(_ => next.val)
   })
 }
 
@@ -235,6 +287,24 @@ pub fn NativeStagedResult::append(
 ) -> Result[Unit, NativePublicationStoreIssue] {
   guard self.store.active_writers.contains(self.record.reservation()) else {
     return Err(Closed)
+  }
+  let previous = self.writer.written()
+  let size = bytes.length().to_int64()
+  if size > self.record.max_bytes - previous {
+    // Keep the physical writer's existing per-Result size refusal.
+    return filesystem(self.writer.append(bytes))
+  }
+  let needed = previous + size
+  if needed > self.reserved_bytes {
+    match
+      self.store.grow_result_staging_reservation(
+        self.record,
+        self.reserved_bytes,
+        needed,
+      ) {
+      Ok(reserved) => self.reserved_bytes = reserved
+      Err(issue) => return Err(issue)
+    }
   }
   filesystem(self.writer.append(bytes)).map(_ => {
     observe(self.store, "result-stage-written")
@@ -258,7 +328,7 @@ pub fn NativeStagedResult::seal(
     allocation_name(request, 1L) == record.directory() &&
     staging_cid(digest) &&
     bytes == self.writer.written() &&
-    bytes <= record.reserved else {
+    bytes <= self.reserved_bytes else {
     return Err(StateCollision)
   }
   let store = self.store
@@ -531,23 +601,33 @@ fn Store::recover_result_staging_row(
   }
   self
   .with_payload_admission_transaction(() => {
+    let key = record.reservation()
+    match read.read_capacity("publication_payload", key) {
+      Ok(usage) if usage.reserved_objects == 1L &&
+        usage.reserved_bytes <= record.max_bytes =>
+        match
+          self.database.release_capacity_in_transaction(
+            "publication_payload",
+            key,
+            usage.reserved_bytes,
+            1L,
+          ) {
+          Ok(true) => ()
+          Ok(false) => return Err(RecoveryRequired)
+          Err(issue) => return Err(Database(issue))
+        }
+      Ok(_) => return Err(StateCollision)
+      Err(@sqlite.NotFound) => ()
+      Err(issue) => return Err(Database(issue))
+    }
     database(
-      self.database.release_capacity_in_transaction(
-        "publication_payload",
-        record.reservation(),
-        record.reserved,
-        1L,
+      self.database.remove_exact(
+        RESULT_STAGING_NAMESPACE,
+        record.generation,
+        row.revision,
+        row.body,
       ),
-    ).bind(_ => {
-      database(
-        self.database.remove_exact(
-          RESULT_STAGING_NAMESPACE,
-          record.generation,
-          row.revision,
-          row.body,
-        ),
-      )
-    })
+    )
   })
   .map(_ => {
     ignore(self.verified_result_staging.remove(record.generation))

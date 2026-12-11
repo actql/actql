@@ -3682,6 +3682,78 @@ fn native_result_staging_test_store(
 }
 
 ///|
+test "independent staged Result writers share capacity and isolate a refused append" {
+  let label = "overlapping-staged-results"
+  let capacity = 4096L
+  let (store, database, state, authority, fixture) = native_result_staging_test_store(
+    label, capacity,
+  )
+  let other = native_commit_fixture(store, authority, label + "-other-run")
+  store.reclaim_payload(other.material_generation_cid).unwrap()
+  let generation = name => native_payload_cid(label + name)
+  let open = (owner : NativePublicationCommitFixture, name : String) => {
+    store
+    .begin_result_staging(
+      owner.run_definition,
+      owner.attempt,
+      generation(name),
+      @sha.hex(@utf8.encode(label + "-" + name + "-index")),
+      capacity,
+    )
+    .unwrap()
+  }
+  let first = open(fixture, "first")
+  first.append(b"[{").unwrap()
+  let second = open(other, "second")
+  second.append(b"[{\"value\":2}]").unwrap()
+  first.append(b"\"value\":1}]").unwrap()
+  assert_eq(store.capacity_usage().unwrap().reserved_bytes, 26L)
+  let refused = open(other, "refused")
+  refused.append(b"[").unwrap()
+  assert_true(
+    refused.append(Bytes::make(4095, 0x20))
+    is Err(Database(@sqlite.CapacityExceeded)),
+  )
+  assert_eq(refused.writer.written(), 1L)
+  assert_eq(store.capacity_usage().unwrap().reserved_bytes, 27L)
+  refused.cancel().unwrap()
+  assert_eq(store.capacity_usage().unwrap().reserved_bytes, 26L)
+  for
+    (owner, name, staged, body) in [
+      (fixture, "first", first, b"[{\"value\":1}]"),
+      (other, "second", second, b"[{\"value\":2}]"),
+    ] {
+    let request = @payload.prepare_publication_payload_request(
+      authority,
+      @publication.publication_contract_identity(owner.attempt),
+      generation(name),
+      @publication.publication_contract_identity(owner.definitions[0]),
+      native_payload_cid(label + name + "-relation"),
+      native_payload_cid(label + "-schema"),
+      @publication.publication_contract_identity(owner.orderings[0]),
+      native_payload_cid(label + "-codec"),
+      body.length().to_int64(),
+      1L,
+    ).unwrap()
+    let digest = "sha256:" + @sha.hex(body)
+    let info = staged.seal(request, digest, 1024, 8).unwrap()
+    assert_eq(info.physical_digest, digest)
+    assert_eq(info.generation.size, 13L)
+  }
+  assert_eq(store.capacity_usage().unwrap().reserved_bytes, 26L)
+  assert_eq(store.capacity_usage().unwrap().reserved_objects, 2L)
+  store.reclaim_payload(generation("first")).unwrap()
+  store.reclaim_payload(generation("second")).unwrap()
+  assert_true(store.close().unwrap())
+  assert_eq(
+    database.capacity_usage("publication_payload").unwrap().reserved_bytes,
+    0L,
+  )
+  database.close_checked().unwrap()
+  state.close().unwrap()
+}
+
+///|
 test "sealed Result verification stops at a later cancellation window and releases its staging owner" {
   let label = "wide-staged-verification"
   let capacity = 262144L
