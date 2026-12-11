@@ -994,6 +994,7 @@ import {installNodeClientCheck} from './client-check.mjs';
 import {snapshotInstalledCalendar, installedCalendarIdentityCid,
   installedCalendarSelection} from './installed-calendar.mjs';
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
+import type {NodeSqliteRecordLoan} from '../host-common/sqlite-transaction.mjs';
 import {installedRunWaitDecision, issueInstalledRunObservationKey,
   issueInstalledUnpublishedRunState} from
   '../host-common/run-state-observation.mjs';
@@ -7012,6 +7013,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     const modelRetirementRuntime = moon as typeof moon & Readonly<{
       clientStartNodeOriginalModelRetirement(): object;
+      clientListNodeSourceCaptureRecovery(journal: typeof local.journal.scopedFacts, after: string): unknown;
+      clientSelectNodeSourceCaptureRecovery(loan: NodeSqliteRecordLoan, authorityScopeCid: string, runId: string,
+        fund: ReturnType<typeof bindNodeJournalReadFunding>['body'],
+        fundSubmission: ReturnType<typeof bindNodeJournalReadFunding>['submission']): unknown;
       clientAdvanceNodeOriginalModelRetirement(sweep: object, journal: typeof local.journal.scopedFacts,
         current: () => void, prepare: () => object,
         retire: (definition: string, after: string | undefined) => string | undefined,
@@ -7034,29 +7039,66 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       return workspace.withCaptureScratch(work, reserve => action(
         bytes => bytes > 0n && bytes <= 2147483647n && reserve(Number(bytes))));
     }
+    const sourceCaptureRetirements = new Map<string, Promise<void>>();
+    async function releaseSourceCapture(ref: WireRunRef, coldRunId?: string) {
+      if (captureFiles === undefined || captureStorage === undefined) return;
+      if (dispatch.live(ref)) return;
+      const work: HostRequest<'wait'> = {ref, principalId: local.principal, connection: recoveryConnection,
+        since: null, until: null};
+      const current = () => {captureStorage.assertCurrent(); return !dispatch.live(ref);};
+      workspace.begin(work);
+      let failure: unknown;
+      try {
+        const funding = bindNodeJournalReadFunding(workspace, work);
+        const saved = local.journal.scopedFacts.read(rows =>
+          local.journal.withPublisherInstallation(moon, (_, policy) => {
+            if (policy === undefined) throw clientOperationError('ClientJournalSavedOriginalUnavailable');
+            return readSaved(ref, rows, current, funding, policy).original;
+          }));
+        await retireNodeModelSourceCaptureFiles(moon, local.journal, saved, captureFiles,
+          captureStorage.withKey, funding.construction, current, coldRunId);
+      } catch (cause) {failure = cause; throw cause;}
+      finally {workspace.close(work, failure);}
+    }
+    function retireSourceCapture(ref: WireRunRef, coldRunId?: string) {
+      const key = ref.runDefinitionCid;
+      let active = sourceCaptureRetirements.get(key);
+      if (active === undefined) {
+        active = releaseSourceCapture(ref, coldRunId).finally(() => {sourceCaptureRetirements.delete(key);});
+        sourceCaptureRetirements.set(key, active);
+      }
+      return active;
+    }
     function queueSourceCaptureRetirement(ref: WireRunRef) {
       if (captureFiles === undefined || captureStorage === undefined) return;
-      const retire = async () => {
-        if (dispatch.live(ref)) return;
-        const work: HostRequest<'wait'> = {ref, principalId: local.principal, connection: recoveryConnection,
-          since: null, until: null};
-        const current = () => {captureStorage.assertCurrent(); return !dispatch.live(ref);};
-        workspace.begin(work);
-        let failure: unknown;
-        try {
-          const funding = bindNodeJournalReadFunding(workspace, work);
-          const saved = local.journal.scopedFacts.read(rows =>
-            local.journal.withPublisherInstallation(moon, (_, policy) => {
-              if (policy === undefined) throw clientOperationError('ClientJournalSavedOriginalUnavailable');
-              return readSaved(ref, rows, current, funding, policy).original;
-            }));
-          await retireNodeModelSourceCaptureFiles(moon, local.journal, saved, captureFiles,
-            captureStorage.withKey, funding.construction, current);
-        } catch (cause) {failure = cause; throw cause;}
-        finally {workspace.close(work, failure);}
-      };
+      const retire = () => retireSourceCapture(ref);
       resumeOperations.retain(Promise.resolve(dispatch.operation(ref)).then(retire, retire)
         .catch(cause => diagnostic('model_original_retirement_failed', {ref, cause})));
+    }
+    let sourceCaptureRecoveryTimer: ReturnType<typeof setTimeout> | undefined;
+    function scheduleSourceCaptureRecovery(after: string, delay: number) {
+      if (captureFiles === undefined || modelRecoveryStopped) return;
+      sourceCaptureRecoveryTimer = setTimeout(() => {
+        const recover = async () => {
+          const page = checked(modelRetirementRuntime.clientListNodeSourceCaptureRecovery(
+            local.journal.scopedFacts, after)) as Readonly<{run_ids: readonly string[]; next: unknown; delay_ms: number}>;
+          for (const runId of page.run_ids) {
+            if (modelRecoveryStopped) return;
+            try {
+              const definition = withModelRetirementWork('', work => {
+                const {body, submission} = bindNodeJournalReadFunding(workspace, work);
+                return local.journal.scopedFacts.read(rows =>
+                  runtimeUnboxedReferenceOption(checked(modelRetirementRuntime.clientSelectNodeSourceCaptureRecovery(
+                    rows.recordLoan(), scope.authorityScopeCid, runId, body, submission))) as string | undefined);
+              });
+              if (definition !== undefined) await retireSourceCapture({...scope, runDefinitionCid: definition}, runId);
+            } catch (cause) {diagnostic('model_original_retirement_failed', {runId, cause});}
+          }
+          scheduleSourceCaptureRecovery((runtimeUnboxedReferenceOption(page.next) as string | undefined) ?? '', page.delay_ms);
+        };
+        resumeOperations.retain(recover().catch(cause => diagnostic('model_original_retirement_failed', {cause})));
+      }, delay);
+      sourceCaptureRecoveryTimer.unref();
     }
     const effectRetirementCurrent = (): undefined => {
       selectedJournalOwner.assertCurrent();
@@ -7514,6 +7556,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         modelRecoveryStopped = true;
         clearTimeout(modelRecoveryTimer);
         clearTimeout(effectRetirementTimer);
+        clearTimeout(sourceCaptureRecoveryTimer);
         await dispatch.drain(observation?.waitForDeliveries);
         await resumeOperations.drain(pendingModelResumes);
         await effectRetirementFlight;
@@ -7536,6 +7579,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     catch (cause) {reportEffectRetirementFailure(cause);}
     recoverApprovedContinuations(true);
     recoverDirectModels();
+    scheduleSourceCaptureRecovery('', 0);
     modelRetirementAt = performance.now();
     armModelRecoveryTimer();
     return {hostOperations, lifespan, answerScopedCheckpoint, inspectAcquisition,

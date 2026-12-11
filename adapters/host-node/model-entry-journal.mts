@@ -166,6 +166,7 @@ type SourceCaptureRuntime = Readonly<{
   clientPrepareNodeSourceCapture(journal: Journal['scopedFacts'], run: OriginalRun, claim: object,
     retained: readonly SourceCaptureFileHolding[], directory: string, key: Uint8Array, wire: string): unknown;
   clientNodeSourceCaptureCiphertext(prepared: object): unknown;
+  clientConfirmNodeSourceCaptureRoster(prepared: object, synced: Readonly<SourceCaptureRetirement['logical']>): unknown;
   clientConfirmNodeSourceCapture(prepared: object, retained: readonly SourceCaptureFileHolding[], directory: string): unknown;
   clientReadNodeSourceCaptureReferences(journal: Journal['scopedFacts'], run: OriginalRun,
     runId: string, definitionCid: string, retained: readonly SourceCaptureFileHolding[], directory: string,
@@ -185,6 +186,8 @@ type SourceCaptureRetirementRuntime = Readonly<{
   clientCheckNodeSourceCaptureRetirementObject(selected: object, holding: SourceCaptureFileHolding,
     directory: string, key: Uint8Array, deletionRecorded: boolean, fund: Run['fundBody']): unknown;
   clientFinishNodeSourceCaptureRetirement(selected: object, removed: SourceCaptureRetirement['logical']): unknown;
+  clientReleaseNodeEmptySourceCapture(journal: Journal['scopedFacts'], saved: object, runId: string, rosterAbsent: boolean,
+    fund: Run['fundBody'], current: () => boolean): unknown;
 }>;
 
 function sourceCaptureUnavailable() {
@@ -224,7 +227,8 @@ export function bindNodeModelSourceCaptureFiles(moon: unknown, {scopedFacts}: Jo
       if (prepared === undefined) return runtimeField(selectedCapture, 1) as string;
       const cipher = receive<object>(runtime.clientNodeSourceCaptureCiphertext(prepared));
       const selected = runtimeField(cipher, 0) as SourceCaptureFileHolding;
-      await files.publish(runId, keyId, definitionCid, ledger, selected, runtimeField(cipher, 1) as Uint8Array, current);
+      await files.publish(runId, keyId, definitionCid, ledger, selected, runtimeField(cipher, 1) as Uint8Array, current,
+        retained.length === 0 ? synced => {receive(runtime.clientConfirmNodeSourceCaptureRoster(prepared, synced));} : undefined);
       const synced = await files.read(runId, keyId, definitionCid, current);
       return receive<string>(runtime.clientConfirmNodeSourceCapture(prepared, synced.retained, files.privateStore));
     },
@@ -251,12 +255,17 @@ export function bindNodeModelSourceCaptureFiles(moon: unknown, {scopedFacts}: Jo
 
 export async function retireNodeModelSourceCaptureFiles(moon: unknown, {scopedFacts}: Journal,
   saved: object, files: SourceCaptureFiles, withKey: NodeModelEvidenceLoan,
-  fund: Run['fundBody'], current: () => boolean) {
+  fund: Run['fundBody'], current: () => boolean, coldRunId?: string) {
   const runtime = moon as SourceCaptureRetirementRuntime;
   function requireCurrent() {
     if (!current()) throw sourceCaptureUnavailable();
   }
   requireCurrent();
+  if (coldRunId !== undefined) {
+    const absent = await files.rosterAbsent(coldRunId, requireCurrent);
+    if (receive<boolean>(runtime.clientReleaseNodeEmptySourceCapture(scopedFacts, saved, coldRunId, absent, fund, current)))
+      return;
+  }
   const identity = runtimeUnboxedReferenceOption(receive(runtime.clientNodeSourceCaptureRetirementIdentity(saved)));
   if (identity === undefined) return;
   const runId = runtimeField(identity, 0) as string, definitionCid = runtimeField(identity, 1) as string;

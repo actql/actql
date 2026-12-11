@@ -111,6 +111,55 @@ test "Source capture confirmation replaces only the exact preparing row" {
 }
 
 ///|
+test "Source capture cold discovery pages only reservation keys" {
+  let namespace_name = @publication_host.CLIENT_SOURCE_CAPTURE_RESERVATION_NAMESPACE
+  for count in [0, 100, 1_000] {
+    let root = model_state_test_directory()
+    defer remove_model_state_test_directory(root)
+    let database = open_original_model_state_test_database(root, "run", b"Run")
+    defer close_original_model_state_test_database(database)
+    let points = bind_original_model_state_test_points(database)
+    let journal = original_model_state_test_journal(
+      database, points, "committed",
+    )
+    for index in 0..<count {
+      add_original_model_state_test_row(
+        database,
+        "client_runs",
+        index.to_string(),
+        b"Unrelated Run",
+      )
+    }
+    let empty = client_list_node_source_capture_recovery(journal, "").unwrap()
+    assert_true(empty.run_ids.is_empty())
+    assert_eq(empty.next, None)
+    for index in 0..<count {
+      let run_id = "d504cd47-c25c-40a4-9c1a-\{100000000000L + index.to_int64()}"
+      add_original_model_state_test_row(
+        database, namespace_name, run_id, b"Unread reservation",
+      )
+    }
+    let first = client_list_node_source_capture_recovery(journal, "").unwrap()
+    assert_eq(first.run_ids.length(), count.min(ORIGINAL_MODEL_RETIREMENT_PAGE))
+    let mut keys = first.run_ids.length()
+    let mut pages = 1
+    let mut after = first.next
+    while after is Some(cursor) {
+      let page = client_list_node_source_capture_recovery(journal, cursor).unwrap()
+      assert_true(page.run_ids.length() <= ORIGINAL_MODEL_RETIREMENT_PAGE)
+      assert_true(page.run_ids.all(key => key > cursor))
+      keys += page.run_ids.length()
+      pages += 1
+      after = page.next
+    }
+    println(
+      "Source capture recovery: \{count} Runs, \{empty.run_ids.length()} keys without reservations, \{keys} from \{pages} page reads with reservations",
+    )
+    assert_eq(keys, count)
+  }
+}
+
+///|
 extern "js" fn reopen_source_capture_test_database(
   root : String,
 ) -> OriginalModelStateTestDatabase =

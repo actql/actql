@@ -135,7 +135,7 @@ async ({root, directory, run, recordTarball}) => {
     const passedNames: string[] = [];
     if (!cancellationOnly && !approvalOnly) {
       recoveryGroups.push({name: 'Source and Model',
-        pattern: '^public Source and Model (local|https): independent approval retains one Run across restart$', count: 2});
+        pattern: '^public Source and Model (local|https):', count: 6});
     }
     for (const {name, pattern, count} of recoveryGroups) {
       const args = nodeTestArguments(['--test-name-pattern', pattern,

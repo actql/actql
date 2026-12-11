@@ -498,7 +498,8 @@ export function openSourceCaptureFiles(stateDirectory: string,
   }
 
   async function publish(runId: string, keyId: string, definitionCid: string,
-    previous: Ledger | undefined, selected: SourceCaptureFileHolding, ciphertext: Uint8Array, current: Current) {
+    previous: Ledger | undefined, selected: SourceCaptureFileHolding, ciphertext: Uint8Array, current: Current,
+    confirmRoster?: (synced: readonly SourceCaptureLogicalHolding[]) => void) {
     const {id, path} = attempt(runId);
     current();
     if (!(await lstat(stateDirectory)).isDirectory()) fail('SourceCaptureCustodyUnavailable');
@@ -518,6 +519,13 @@ export function openSourceCaptureFiles(stateDirectory: string,
     await durableOriginalWrite(path, Buffer.from(JSON.stringify({...ledger,
       holdings: [...ledger.holdings, holding]}), 'utf8'), current);
     current();
+    if (confirmRoster !== undefined) {
+      const synced = await readLedger(runId, keyId, definitionCid, current);
+      if (synced === undefined) fail('SourceCaptureCustodyUnavailable');
+      confirmRoster(synced.holdings.map(entry => ({
+        source_holding_cid: entry.holding_cid, source_semantic_cid: entry.semantic_cid})));
+      current();
+    }
     await writePhysical(holdingPath(selected.holding_cid), record, false, holdings);
     current();
     await writePhysical(join(objects, cidHex(selected.object_cid)), Buffer.from(ciphertext), false, objects);
@@ -538,6 +546,21 @@ export function openSourceCaptureFiles(stateDirectory: string,
       if (record !== undefined) held.push(captureHolding(entry, record));
     }
     return {ledger, logical, held};
+  }
+
+  async function rosterAbsent(runId: string, current: Current) {
+    current();
+    if (!(await lstat(stateDirectory)).isDirectory()) fail('SourceCaptureCustodyUnavailable');
+    try {
+      if (!(await lstat(attempts)).isDirectory()) fail('SourceCaptureCustodyUnavailable');
+      current();
+      await lstat(attempt(runId).path);
+      return false;
+    } catch (error) {
+      current();
+      if ((error as PhysicalFailure | null | undefined)?.code !== 'ENOENT') throw error;
+      return true;
+    }
   }
 
   async function retire(ledger: Ledger,
@@ -595,7 +618,7 @@ export function openSourceCaptureFiles(stateDirectory: string,
     current();
   }
 
-  return Object.freeze({privateStore, read, publish, readRetirement, retire, finishRetirement, keyId: cidOf});
+  return Object.freeze({privateStore, read, publish, readRetirement, rosterAbsent, retire, finishRetirement, keyId: cidOf});
 }
 
 // `preparation(id)` returns undefined when the journal has no preparation,

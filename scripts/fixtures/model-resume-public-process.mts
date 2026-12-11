@@ -30,6 +30,10 @@ type FixtureArguments = {
   combined?: boolean; composed?: boolean; permitModel?: boolean; denyInfer?: boolean; immediate?: boolean; denyEgress?: boolean;
   changeSource?: boolean; sourceDelegate?: boolean; sourceDeny?: boolean; historicalSource?: boolean; usageOverflow?: boolean;
   observeSourceModelBoundary?: boolean; sourceCaptureCommitLoss?: boolean;
+  sourceCaptureStop?: 'preparing' | 'roster' | 'terminal';
+  sourceCaptureReadAs?: 'foreign-principal' | 'foreign-scope';
+  expectCaptureReleased?: boolean;
+  signBeforeExpiry?: boolean;
   usageOverflowInput?: string;
   permitCancellation?: boolean;
   recoveryCommitMode?: 'lost-after' | 'unreadable';
@@ -64,7 +68,7 @@ const options = JSON.parse(readFileSync(0, 'utf8')) as FixtureArguments;
 let sourceCaptureFilesOpened = 0;
 const probeLegacySourceRead = options.phase === 'legacy-source-read';
 const undoCaptureReads: (() => void)[] = [];
-if (probeLegacySourceRead) {
+if (probeLegacySourceRead || options.sourceCaptureReadAs !== undefined) {
   const directory = join(options.root, 'host', 'checkpoints');
   const count = (file: unknown) => {
     const name = file instanceof URL ? fileURLToPath(file) : Buffer.isBuffer(file) ? file.toString() : file;
@@ -101,7 +105,28 @@ const originalSqliteExec = DatabaseSync.prototype.exec;
 const originalSqlitePrepare = DatabaseSync.prototype.prepare;
 let cancellationCommitFault: typeof originalSqliteExec | undefined;
 let sourceCaptureReplyLost = false;
-if (options.commitLoss !== undefined || options.sourceCaptureCommitLoss === true) DatabaseSync.prototype.exec = function(sql) {
+if (options.commitLoss !== undefined || options.sourceCaptureCommitLoss === true ||
+    options.sourceCaptureStop !== undefined) DatabaseSync.prototype.exec = function(sql) {
+  if (options.sourceCaptureStop !== undefined &&
+      /^COMMIT(?:\s|;|$)/iu.test(sql.trimStart()) &&
+      this.location() === join(options.root, 'host', 'state', 'client.sqlite3') &&
+      originalSqlitePrepare.call(this, "SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() !== undefined) {
+    const stage = options.sourceCaptureStop;
+    const point = originalSqlitePrepare.call(this, `SELECT record_key AS runId, revision FROM actql_records
+      WHERE namespace = 'client_source_capture_reservations' AND hex(substr(body, 9, 1)) = ?
+      AND revision = ? AND (? = 1 OR EXISTS (SELECT 1 FROM actql_records WHERE namespace = 'committed_result'))`)
+      .get(stage === 'terminal' ? '01' : '00', stage === 'preparing' ? 0 : stage === 'roster' ? 1 : 2,
+        Number(stage !== 'terminal'));
+    if (point !== undefined) {
+      const ledgerExists = existsSync(join(options.root, 'host', 'checkpoints', 'attempts', `effect-${point.runId}.json`));
+      assert.equal(ledgerExists, stage !== 'preparing');
+      originalSqliteExec.call(this, sql);
+      const boundary = {...point, ledgerExists, boundary: stage};
+      writeFileSync(join(options.root, 'source-capture-stopped.json'), JSON.stringify(boundary));
+      output(boundary);
+      process.exit(77);
+    }
+  }
   if (options.sourceCaptureCommitLoss === true && !sourceCaptureReplyLost &&
       /^COMMIT(?:\s|;|$)/iu.test(sql.trimStart()) &&
       this.location() === join(options.root, 'host', 'state', 'client.sqlite3') &&
@@ -121,7 +146,7 @@ const journal = options.observeSourceModelBoundary
   ? (await import(runtime.journalObserver) as typeof import('./packed-query-journal.mjs')).observePackedQueryJournal()
   : undefined;
 const {connect, RequestHeld} = await import(runtime.client) as typeof import('@actql/node');
-const {getSubmissionAttempt, getSubmissionOutcome} = await import('@actql/sdk');
+const {getSubmissionAttempt, getSubmissionOutcome, signCheckpointAnswer} = await import('@actql/sdk');
 const {openInstalledRemoteHttpHost} = await import(runtime.httpHost) as {openInstalledRemoteHttpHost: typeof openRemoteHost};
 const {canonical, cid, configuration} = await import(runtime.inferFixture) as typeof import('./installed-infer-fixture.mjs');
 const {providerBindingOriginals} = await import(runtime.providerFixture) as typeof import('./model-provider-binding-fixture.mjs');
@@ -290,7 +315,8 @@ const observations: Observation[] = [];
 const output = (value: object) => save(`${phase}-result.json`, {...value, calls: calls().length,
   observations, source: sourceObservation?.snapshot(),
   ...(journal === undefined ? {} : {databases: journal.databaseFiles(path('host')),
-    ...(probeLegacySourceRead ? {sourceCaptureFilesOpened} : {journal: journal.counts(path('host'))})}),
+    ...(probeLegacySourceRead ? {} : {journal: journal.counts(path('host'))}),
+    ...(probeLegacySourceRead || options.sourceCaptureReadAs !== undefined ? {sourceCaptureFilesOpened} : {})}),
   ref: run?.ref ?? (existsSync(path('run.json')) ? read<RunReference>('run.json') : undefined)});
 const crash = (boundary: string, detail: unknown, runId?: string) => {
   output({boundary, detail, runId});
@@ -621,7 +647,8 @@ const execute = async () => { try {
     server = createServer({key: readFileSync(path('host.key')), cert: readFileSync(path('host.crt'))}, host.handler);
     await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
     client = await connect({mode: 'remote', durability: 'durable',
-      endpoint: `https://127.0.0.1:${(server!.address() as AddressInfo).port}/`, token: 'fixture-owner',
+      endpoint: `https://127.0.0.1:${(server!.address() as AddressInfo).port}/`,
+      token: options.sourceCaptureReadAs === 'foreign-principal' ? 'fixture-metadata-only' : 'fixture-owner',
       ...(telemetry === undefined ? {} : {traceContext: () => options.observation!.parent})});
   } else client = await connect({mode: 'local', owner: 'local', durability: 'durable', installation});
   };
@@ -631,6 +658,48 @@ const execute = async () => { try {
     const original = read<CheckpointSummary>('model_invocation-summary.json');
     await client!.reviewCheckpoint(original);
     assert.fail('An old Checkpoint reader opened a combined Host root');
+  }
+  if (options.sourceCaptureReadAs !== undefined) {
+    assert.ok(journal);
+    if (options.sourceCaptureReadAs === 'foreign-principal') assert.equal(transport, 'https');
+    const original = read<RunReference>('run.json');
+    const submission = read<SubmissionReference>('submission-ref.json');
+    const foreignScope = 'sha256:' + '0'.repeat(64);
+    const scopeChanged = options.sourceCaptureReadAs === 'foreign-scope';
+    const runRef = scopeChanged ? {...original, authorityScopeCid: foreignScope} : original;
+    const submissionRef = scopeChanged
+      ? {...submission, epoch: {...submission.epoch, authorityScopeCid: foreignScope}} : submission;
+    const writesBefore = journal.writeCount(path('host'));
+    sourceCaptureFilesOpened = 0;
+    const attempt = async (action: () => Promise<unknown>) => {
+      try {await action(); return 'accepted';}
+      catch (cause) {return (cause as ErrorDetail).code ?? (cause as ErrorDetail).message;}
+    };
+    const codes = {
+      submission: await attempt(() => client!.lookupSubmission(submissionRef)),
+      result: await attempt(async () => (await client!.attach(runRef)).result('answer').all()),
+    };
+    const writes = journal.writeCount(path('host')) - writesBefore;
+    output({codes, writes});
+    assert.equal(sourceCaptureFilesOpened, 0);
+    assert.equal(writes, 0);
+    assert.deepEqual(codes, {
+      submission: scopeChanged && transport === 'https' ? 'ClientHostFailure' : 'ClientConnectionDenied',
+      result: 'ClientConnectionDenied',
+    });
+    return;
+  }
+  if (phase === 'probe-expired-source-model-approval') {
+    const saved = await client!.attach(read<RunReference>('run.json'));
+    const resolution = await client!.resolveCheckpoints(read<ResolveItem[]>('expired-model-signed.json'));
+    const state = await until(async () => {
+      const original = await saved.status();
+      return original.status === 'cancelled' ? original : undefined;
+    });
+    output({runId: state.run_id, status: state.status, resolution});
+    assert.equal(calls().length, 0);
+    assert.notEqual(resolution.results[0].status, 'committed');
+    return;
   }
   if (phase === 'missing-account-review') {
     assert.equal(transport, 'https');
@@ -819,6 +888,7 @@ const execute = async () => { try {
   if (phase === 'wait' || phase === 'wait-source') {
     const expectedKind = phase === 'wait-source' ? 'read_access' : 'model_invocation';
     const summary = await until(async () => (await client!.checkpoints()).items.find(item => item.kind === expectedKind));
+    if (options.signBeforeExpiry) save('expired-model-signed.json', [await signCheckpointAnswer(summary, 'approved', signer)]);
     const reviewWire = new TextDecoder().decode((await client!.reviewCheckpoint(summary)).bytes);
     if (options.legacyFence && transport === 'https' && expectedKind === 'model_invocation') {
       save('original-model-review.json', reviewWire);
@@ -1031,6 +1101,14 @@ const execute = async () => { try {
       output({status, refused: true});
     } else if (phase === 'probe' || phase.endsWith('-probe')) {
       await new Promise(resolve => setTimeout(resolve, 250));
+      if (options.expectCaptureReleased) {
+        const stopped = read<{runId: string}>('source-capture-stopped.json');
+        const audit = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
+        try {
+          const reservation = audit.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_source_capture_reservations' AND record_key = ?");
+          await until(() => reservation.get(stopped.runId) === undefined);
+        } finally {audit.close();}
+      }
       const state = await run!.status();
       output({runId: state.run_id, status: state.status});
     } else {
@@ -1066,7 +1144,8 @@ const execute = async () => { try {
     await new Promise(resolve => server!.close(resolve));
   }
   await host?.close();
-  if (options.commitLoss !== undefined || options.sourceCaptureCommitLoss === true || phase === 'cancel-recovery-commit-refused')
+  if (options.commitLoss !== undefined || options.sourceCaptureCommitLoss === true ||
+      options.sourceCaptureStop !== undefined || phase === 'cancel-recovery-commit-refused')
     DatabaseSync.prototype.exec = originalSqliteExec;
   if (phase === 'refuse-stopped-settlement' || options.recoveryCommitMode === 'unreadable')
     DatabaseSync.prototype.prepare = originalSqlitePrepare;

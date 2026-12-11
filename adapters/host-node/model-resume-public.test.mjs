@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import {spawnSync, execFileSync} from 'node:child_process';
 import {createDecipheriv, createHash} from 'node:crypto';
-import {existsSync, readFileSync, readdirSync} from 'node:fs';
+import {existsSync, readFileSync, readdirSync, renameSync} from 'node:fs';
 import {mkdtemp, realpath, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -986,12 +986,18 @@ for (const transport of ['local', 'https']) {
     assert.deepEqual(waiting.databases, combined);
     assert.deepEqual(waiting.journal, once);
     if (transport === 'local') assert.deepEqual(f.read('source-capture-commit-reply-lost.json'),
-      {runId: waiting.runId, revision: 1});
+      {runId: waiting.runId, revision: 2});
     assert.deepEqual(sourceCaptureReservation(f.root, waiting.runId), {keyBytes: 36, valueBytes: 41, state: '01'});
     if (transport === 'local') {
       const legacy = f.phase('legacy-source-read', {legacyFence: true}, 1, 'UnknownHostRootFormat');
       assert.equal(legacy.sourceCaptureFilesOpened, 0);
       assert.deepEqual(legacy.databases, {combined: 0, legacy: []});
+    }
+    const readers = ['foreign-scope', ...(transport === 'https' ? ['foreign-principal'] : [])];
+    for (const sourceCaptureReadAs of readers) {
+      const refusal = f.phase('probe-waiting', {sourceCaptureReadAs});
+      assert.equal(refusal.calls, 0);
+      assert.equal(refusal.source.sourceReadSessions, 0);
     }
     const approved = f.phase('approve', {changeSource: true});
     assertSameRun(waiting, approved);
@@ -1010,6 +1016,11 @@ for (const transport of ['local', 'https']) {
     assert.deepEqual(cold.databases, combined);
     assert.deepEqual(cold.journal, once);
     assert.equal(sourceCaptureReservation(f.root, waiting.runId), undefined);
+    for (const sourceCaptureReadAs of readers) {
+      const refusal = f.phase('probe-result', {sourceCaptureReadAs});
+      assert.equal(refusal.calls, 1);
+      assert.equal(refusal.source.sourceReadSessions, 0);
+    }
 
     const denied = await fixture(t, {transport, acquired: true, sourceDeny: true, observeSourceModelBoundary: true});
     const refusal = denied.phase('wait', {}, 1, 'SubmissionPreparationFailed');
@@ -1022,6 +1033,72 @@ for (const transport of ['local', 'https']) {
     t.diagnostic(JSON.stringify({transport, sourceAcquisitions: [1, 0, 0],
       modelSends: [waiting.calls, approved.calls, cold.calls], retainedRuns: cold.journal.runs,
       refused: refusal.error.problem, databases: [waiting.databases, approved.databases, cold.databases, refusal.databases]}));
+  });
+
+  test(`public Source and Model ${transport}: revoked and expired approval cannot send after restart`, async t => {
+    const options = {transport, acquired: true, observeSourceModelBoundary: true};
+    const revoked = await fixture(t, options);
+    const waiting = revoked.phase('wait');
+    assert.equal(waiting.status, 'waiting_checkpoint');
+    const refused = revoked.phase('approve-refused-probe', {denyInfer: true});
+    assertSameRun(waiting, refused);
+    assert.equal(refused.status, 'failed');
+    assert.equal(refused.source.sourceReadSessions, 0);
+    assertSends(revoked, []);
+    assert.deepEqual(refused.databases, {combined: 1, legacy: []});
+
+    const expired = await fixture(t, {...options, checkpointTtlMs: 3000, signBeforeExpiry: true});
+    const pending = expired.phase('wait');
+    assert.equal(pending.status, 'waiting_checkpoint');
+    await pause(Math.max(0, Date.parse(pending.summary.expiresAt) - Date.now()) + 50);
+    const late = expired.phase('probe-expired-source-model-approval');
+    assertSameRun(pending, late);
+    assert.equal(late.status, 'cancelled');
+    assert.equal(late.resolution.results[0].status, 'invalid');
+    assert.equal(late.source.sourceReadSessions, 0);
+    assertSends(expired, []);
+    assert.deepEqual(late.databases, {combined: 1, legacy: []});
+  });
+
+  test(`public Source and Model ${transport}: cold recovery releases only proven capture reservations`, async t => {
+    const options = {transport, acquired: true, observeSourceModelBoundary: true};
+    const empty = await fixture(t, options);
+    const emptyStop = empty.phase('wait', {sourceCaptureStop: 'preparing'}, 77);
+    assert.equal(emptyStop.ledgerExists, false);
+    assert.deepEqual(sourceCaptureReservation(empty.root, emptyStop.runId), {keyBytes: 36, valueBytes: 41, state: '00'});
+    const emptyCold = empty.phase('probe', {expectCaptureReleased: true});
+    assert.equal(emptyCold.runId, emptyStop.runId);
+    assert.equal(emptyCold.status, 'needs_reconciliation');
+    assert.equal(sourceCaptureReservation(empty.root, emptyStop.runId), undefined);
+    assertSends(empty, []);
+
+    const roster = await fixture(t, options);
+    const rosterStop = roster.phase('wait', {sourceCaptureStop: 'roster'}, 77);
+    assert.equal(rosterStop.ledgerExists, true);
+    assert.equal(rosterStop.revision, 1);
+    const ledger = join(roster.root, 'host', 'checkpoints', 'attempts', `effect-${rosterStop.runId}.json`);
+    renameSync(ledger, join(roster.root, 'removed-roster.json'));
+    const rosterCold = roster.phase('probe');
+    assert.equal(rosterCold.runId, rosterStop.runId);
+    assert.equal(rosterCold.status, 'needs_reconciliation');
+    assert.deepEqual(sourceCaptureReservation(roster.root, rosterStop.runId), {keyBytes: 36, valueBytes: 41, state: '00'});
+    assertSends(roster, []);
+
+    const terminal = await fixture(t, options);
+    const waiting = terminal.phase('wait');
+    const terminalStop = terminal.phase('approve', {sourceCaptureStop: 'terminal'}, 77);
+    assert.equal(terminalStop.runId, waiting.runId);
+    assert.deepEqual(sourceCaptureReservation(terminal.root, waiting.runId), {keyBytes: 36, valueBytes: 41, state: '01'});
+    const terminalCold = terminal.phase('probe', {expectCaptureReleased: true});
+    assertSameRun(waiting, terminalCold);
+    assert.equal(terminalCold.status, 'succeeded');
+    assert.deepEqual(terminal.phase('resume').rows, expectedRows(1, true));
+    assert.equal(sourceCaptureReservation(terminal.root, waiting.runId), undefined);
+    assertSends(terminal, ['alpha']);
+    for (const cold of [emptyCold, rosterCold, terminalCold]) {
+      assert.equal(cold.source.sourceReadSessions, 0);
+      assert.deepEqual(cold.databases, {combined: 1, legacy: []});
+    }
   });
 }
 
