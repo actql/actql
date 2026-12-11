@@ -307,13 +307,15 @@ fn[E] read_node_values_start_submission(
       is Ok(previous) &&
       previous.run_admission is Some((_, _, prior_admitted_revision)) &&
       admitted_revision == prior_admitted_revision &&
-      previous.run_state_observation is Some((at, _)) else {
+      previous.run_state_observation is Some((at, key)) else {
       return Err(custody_lost)
     }
-    (at, 0L)
+    (if key is Some(_) { at + 1L } else { 0L }, 0L)
   }
-  guard observed > previous &&
-    observed - previous == progress - ready_advance &&
+  // The first saved observation acquires a key at public revision zero.
+  let observations = observed + 1L
+  guard observations > previous &&
+    observations - previous == progress - ready_advance &&
     inspect_client_saved_submission_state_original(
       record,
       Some(original.definition),

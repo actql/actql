@@ -221,18 +221,18 @@ fn verify_node_values_pending_start(
     64,
   ).unwrap()
   let observed = @publication.prepare_run_state_observation(
-    running_wire, run_id, 1L, 65536, 8192, 64,
+    running_wire, run_id, 0L, 65536, 8192, 64,
   ).unwrap()
   let state = prepare_client_unpublished_run_state_original(
       definition,
-      observed.wire(1L).unwrap(),
+      observed.wire(0L).unwrap(),
     )
     .unwrap()
     .wire()
   let observed_ready = {
     ..confirmed_ready,
     revision: confirmed_ready.revision + 1L,
-    body: ready(0L, Some((1L, Some(observed.key()))), Some(state)),
+    body: ready(0L, Some((0L, Some(observed.key()))), Some(state)),
   }
   rows[3] = ("client_submitted_intents", observed_ready)
   let observed_claim = select(pending, true, Some(dispatch)).unwrap()
@@ -253,7 +253,7 @@ fn verify_node_values_pending_start(
     "client_submitted_intents",
     {
       ..observed_ready,
-      body: ready(0L, Some((1L, Some("foreign"))), Some(state)),
+      body: ready(0L, Some((0L, Some("foreign"))), Some(state)),
     },
   )
   assert_true(
