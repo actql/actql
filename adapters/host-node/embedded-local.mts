@@ -2530,7 +2530,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   let projectCanonicalPublisher: Awaited<ReturnType<NonNullable<typeof projectCanonicalHost>['openPublisher']>> | undefined;
   let mockEffectObservation: MockEffectObservation | undefined;
   let mockEffectObservationMethods: Pick<MockEffectObservation, 'limits' | 'statusFor' | 'closeFor'> | undefined;
-  let localFileEffectInstallation;
+  let localFileEffectInstallation: Awaited<ReturnType<EmbeddedHostPreparation['installProjectEffects']>> | undefined;
   const mockEffectRuns = new Map<unknown, MockEffectRun>();
   let mockEffectOriginals = new WeakMap<object, MockEffectRun>();
   const localFileEffectRuns = new Map<unknown, LocalFileEffectRun>();
@@ -3157,7 +3157,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         const saved = journal!.lookupOwnedDefinition({namespaceId, authorityScopeCid,
           requestId, runDefinitionCid: definitionCid}, moon, control);
         const evidence = saved?.runAdmissionEvidence;
-        if (saved?.runDefinition?.identity !== definitionCid || saved.runDefinition.wire !== definitionWire ||
+        if (saved?.runDefinition?.identity !== definitionCid || saved?.runDefinition?.wire !== definitionWire ||
             evidence?.prepared !== moon.strategyRunEvidenceJson(
               moon.clientProgramAllowedEffectRunPrepared(allowed)) ||
             evidence?.authorization !== moon.strategyRunEvidenceJson(
@@ -4947,7 +4947,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       resultPolicyOriginalFor: effectResultPolicy,
     });
     type LiveEffectMaterials = Readonly<{cid: string; materials: object;
-      publicationCapacity: ReturnType<typeof prepareOrdinaryEffect>['publicationCapacity']}>;
+      publicationCapacity: Awaited<ReturnType<typeof prepareOrdinaryEffect>>['publicationCapacity']}>;
     const liveEffectMaterials = new WeakMap<object, LiveEffectMaterials>();
     type ModelResumePreparation = Readonly<{
       definition: object; request: object;
@@ -5547,13 +5547,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       }},
     });
     type EffectRunFlight = Parameters<ReturnType<Parameters<typeof submit.effect>[2]>['run']>[0];
-    type EffectRunFacts = Pick<ReturnType<typeof prepareOrdinaryEffect>['facts'],
+    type PreparedOrdinaryEffect = Awaited<ReturnType<typeof prepareOrdinaryEffect>>;
+    type EffectRunFacts = Pick<PreparedOrdinaryEffect['facts'],
       'prepared' | 'compilation' | 'allowed' | 'definition' | 'identity' | 'runDefinition' |
       'queryTimePreparation' | 'queryTime' | 'resultPolicyOriginal'>;
     async function executeCombinedEffect({facts, managed, publicationCapacity, original, originalSubmission,
         captureOriginal, authority, config, connection, retainedApprovals, assertCurrent, flight}: Readonly<{
-      facts: EffectRunFacts; managed: ReturnType<typeof prepareOrdinaryEffect>['managed'];
-      publicationCapacity: ReturnType<typeof prepareOrdinaryEffect>['publicationCapacity'];
+      facts: EffectRunFacts; managed: PreparedOrdinaryEffect['managed'];
+      publicationCapacity: PreparedOrdinaryEffect['publicationCapacity'];
       original: Pick<NodeValuesSubmissionOriginal, 'intent' | 'referenceWire' | 'current' | 'fundBody'>;
       originalSubmission: EffectComputationInput['submission']; captureOriginal: object;
       authority: Parameters<Parameters<typeof withCombinedCheckpointDecision>[3]>[0];
