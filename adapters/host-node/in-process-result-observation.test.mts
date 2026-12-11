@@ -11,7 +11,7 @@ type LiveResult = {frames: AsyncIterable<{value: Record<string, unknown>}>; clos
 
 const trace={traceId:'1'.repeat(32),spanId:'2'.repeat(16),traceFlags:1};
 const ref={namespaceId:'local',authorityScopeCid:`sha256:${'a'.repeat(64)}`,runDefinitionCid:`sha256:${'b'.repeat(64)}`};
-const selected=()=>({ref,rowOwner:'request-journal',selection:'run-definition' as const,rowKind:'run',returnedRows:1,unrelatedRows:0,coverage:'selected-returned'});
+const selected=()=>({ref,rowOwner:'request-journal' as const,selection:'run-definition' as const,rowKind:'run',returnedRows:1,unrelatedRows:0,coverage:'selected-returned'});
 function observing(){
   const records: ObservationRecord[]=[];
   const observer=installHostObservation(createHostObservationConnection({deliver:((r: ObservationRecord)=>records.push(r)) as (record: ObservationRecord) => void,

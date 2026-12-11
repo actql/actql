@@ -536,13 +536,13 @@ pub fn ClientLocalSavedRunOriginal::can_recover_direct_model(
   if run.cancellation_requested() {
     return Ok(false)
   }
-  self.can_stop_recovered_direct_model()
+  self.can_observe_recovered_local_stop()
 }
 
 ///|
-/// A cancellation prevents opening a recovery, but the already-stopped
-/// recovery owner can acknowledge that same Run's cancellation.
-fn ClientLocalSavedRunOriginal::can_stop_recovered_direct_model(
+/// The original physical claim may be observed after reopening under the
+/// same Store's successor lease. Each caller proves its own stop outcome.
+fn ClientLocalSavedRunOriginal::can_observe_recovered_local_stop(
   self : Self,
 ) -> Result[Bool, ClientSavedRunStateUpdateIssue] {
   let (_, run) = self.run()

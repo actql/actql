@@ -2210,6 +2210,14 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
     return physical;
   };
 
+  function observeRetainedStop(ref: Ref, authorized: () => boolean) {
+    const entry = current(ref);
+    if (entry?.settled !== true || !entry.stopObservationPending ||
+        entry.ref.namespaceId !== ref.namespaceId || entry.ref.authorityScopeCid !== ref.authorityScopeCid) return;
+    if (!authorized()) throw Object.assign(new Error('RunStateAccessDenied'), {code: 'RunStateAccessDenied'});
+    return settleRetainedEntry(entry);
+  }
+
   const {track, settleCredentialRefusal, drain: drainTracked} = createClientDispatchTracking({
     entries, keyOf, current, beforeDispatch, acquireSource, retainDispatchPrimaryFailure,
     settleCleanup, settleRetainedEntry, retire, credentialRefusalPending, diagnostic,
@@ -2228,7 +2236,7 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
     return drainTracked(waitForDeliveries);
   };
   return Object.freeze({start, track, cancel, live, operation, waitForPublication, failureMessage, drain,
-    acceptedForObservation,
+    acceptedForObservation, observeRetainedStop,
     credentialRefusalPending, settleCredentialRefusal, observeDebugTask, resumeDebugTask,
     readDebugNextSample, observeDebugInspect});
 }
