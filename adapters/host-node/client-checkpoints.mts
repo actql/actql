@@ -160,11 +160,17 @@ const modelCheckpointFields = ['reviewers', 'hostKey', 'reviewReaders', 'checkpo
   'leaseMs', 'maxReviewBytes', 'resumeAfterAnswer', 'faultInjection'];
 const legacyCheckpointFields = ['answeringAuthorities', 'effectRequiredClaims', 'sweepPage', 'decide'];
 
+export function hasInstalledCheckpointOptions(authorization: Authorization) {
+  return modelCheckpointFields.some(name => name in authorization);
+}
+
 // The remaining pre-Run, Source and Target settings move with stage 4b.
-export function selectInstalledCheckpointRoute(authorization: Authorization, model: object | undefined) {
+export function selectInstalledCheckpointRoute(authorization: Authorization, model: object | undefined,
+    retainedCombinedEffect = false) {
   if (legacyCheckpointFields.some(name => name in authorization)) return 'legacy';
-  if (!modelCheckpointFields.some(name => name in authorization)) return 'combined';
-  return model !== undefined && authorization.hostKey !== undefined ? 'combined-model' : 'legacy';
+  if (!hasInstalledCheckpointOptions(authorization)) return 'combined';
+  if (model !== undefined && authorization.hostKey !== undefined) return 'combined-model';
+  return retainedCombinedEffect ? 'combined' : 'legacy';
 }
 
 export function installedCheckpointLimits({checkpointTtlMs = 24 * 60 * 60 * 1000,

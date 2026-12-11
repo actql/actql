@@ -103,16 +103,67 @@ fn client_run_decode_request_construction() -> @execution.PreparationRepresentat
 }
 
 ///|
-fn client_run_decode_definition_construction() -> @execution.PreparationRepresentationUnits? {
-  // These are the unchanged decode_client_journal_definition limits, including
-  // malformed input BEFORE the flat run_definition shape rejects it.
-  let n = 4096L
-  let d = 65L
-  guard @source.json_source_grammar_construction_extent(65536, 4096, 64)
+fn client_run_definition_preflight(
+  wire : String,
+) -> (Int32, Int32, Int32, Int32)? {
+  guard @source.start_json_source_preflight(wire, {
+      max_input_bytes: 65536,
+      max_nodes: 4096,
+      max_depth: 64,
+    })
+    is Ok(scan) else {
+    return None
+  }
+  defer @source.cancel_json_source_preflight(scan)
+  while true {
+    match @source.advance_json_source_preflight(scan, 256) {
+      Ok(@source.JsonSourceContinue(..)) => ()
+      Ok(@source.JsonSourceReady(shape, ..)) =>
+        return Some(
+          (
+            shape.input_bytes,
+            shape.longest_quoted_raw_utf16,
+            // The scan bounds malformed prefixes as well. Its temporary
+            // accounting of a key as a value can exceed the parser policy.
+            Int32::min(4096, Int32::max(1, shape.node_upper)),
+            Int32::min(64, Int32::max(1, shape.depth_upper)),
+          ),
+        )
+      _ => return None
+    }
+  } nobreak {
+    None
+  }
+}
+
+///|
+fn client_run_decode_definition_construction(
+  bytes~ : Int32 = 65536,
+  longest~ : Int32 = 65536,
+  nodes~ : Int32 = 4096,
+  depth~ : Int32 = 64,
+) -> @execution.PreparationRepresentationUnits? {
+  // The original parser limits still own malformed-input refusal. The
+  // lexical geometry sizes that same parser and its refusal prefix.
+  let n = nodes.to_int64()
+  let d = depth.to_int64() + 1L
+  guard @source.json_source_grammar_construction_extent(bytes, nodes, depth)
     is Some(parser) &&
-    @canonical_value.nfc_lf_construction_extent(65536) is Some(keys) &&
-    @encode.hash_writer_construction_inventory(4096, 64) is Some(identity) &&
-    @encode.text_writer_construction_inventory(65536, 4096, 64) is Some(wire) &&
+    @canonical_value.nfc_lf_retained_output_units(longest.to_int64())
+    is Some(longest_parsed) &&
+    @canonical_value.nfc_lf_retained_output_units(bytes.to_int64())
+    is Some(parsed_text) &&
+    @canonical_value.nfc_lf_construction_extent(
+      Int64::min(65536L, longest_parsed).to_int(),
+    )
+    is Some(keys) &&
+    @canonical_value.nfc_lf_retained_output_units(
+      Int64::min(65536L, parsed_text),
+    )
+    is Some(normalized_text) &&
+    @encode.hash_writer_construction_inventory(nodes, depth) is Some(identity) &&
+    @encode.text_writer_construction_inventory(65536, nodes, depth)
+    is Some(wire) &&
     @shape.collection_construction_extent({
       // from_source: value/field tuple, recursive control carriers, sorted
       // FrozenArray backing and one active duplicate-key Map per object.
@@ -165,7 +216,7 @@ fn client_run_decode_definition_construction() -> @execution.PreparationRepresen
       keys.record_headers + n,
       keys.reference_slots,
       keys.scalar_words,
-      keys.owned_utf16_units + keys.max_output_utf16_units,
+      keys.owned_utf16_units + normalized_text,
       0L,
     ),
     client_run_decode_units(
@@ -219,6 +270,8 @@ pub fn client_run_journal_decode_construction(
     RunJournalParse(bytes) => (bytes, 0L, 32, 4, true)
     RunJournalCanonical(bytes, text, nodes, depth) =>
       (bytes, text, nodes, depth, false)
+    RunJournalDefinition(bytes, _, _, _, _) =>
+      (bytes, 2L * bytes.to_int64(), 32, 4, false)
     RunJournalRetained(bytes, text, nodes, depth) =>
       (bytes, text, nodes, depth, false)
   }
@@ -242,10 +295,45 @@ pub fn client_run_journal_decode_construction(
       client_run_decode_request_construction()
     })
     is Some(request) &&
-    (if require_retained_identity {
-      Some(client_run_decode_units(4L, 8L, 16L, 0L, 0L))
-    } else {
-      client_run_decode_definition_construction()
+    (match stage {
+      RunJournalDefinition(_, definition_bytes, longest, nodes, depth) => {
+        if require_retained_identity ||
+          definition_bytes <= 0 ||
+          definition_bytes > 65536 ||
+          definition_bytes > bytes ||
+          longest < 0 ||
+          longest > definition_bytes ||
+          nodes < 1 ||
+          nodes > 4096 ||
+          depth < 1 ||
+          depth > 64 {
+          return None
+        }
+        client_run_decode_definition_construction(
+          bytes=definition_bytes,
+          longest~,
+          nodes~,
+          depth~,
+        )
+      }
+      _ => {
+        // Fund the borrowed Definition's lexical scan before it begins.
+        // The exact-identity route instead keeps its existing small carrier.
+        let scan = @source.json_source_preflight_control_extent()
+        Some(
+          if require_retained_identity {
+            client_run_decode_units(4L, 8L, 16L, 0L, 0L)
+          } else {
+            client_run_decode_units(
+              scan.record_headers,
+              scan.reference_slots,
+              scan.scalar_words,
+              0L,
+              0L,
+            )
+          },
+        )
+      }
     })
     is Some(definition) else {
     return None

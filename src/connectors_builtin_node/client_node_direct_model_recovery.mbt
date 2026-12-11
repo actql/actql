@@ -196,6 +196,45 @@ pub fn client_read_node_direct_model_send_mask(
 }
 
 ///|
+pub(all) struct ClientNodeRecoveredModelScope {
+  scope_cid : String
+  slots : Int32
+}
+
+///|
+fn recovered_node_model_originals_resolved(
+  reader : @node_sqlite.SqliteRecordLoan,
+  definition_cid : String,
+  scopes : FixedArray[ClientNodeRecoveredModelScope],
+  fund : (Int64) -> Bool,
+) -> Bool {
+  guard node_model_scope_index_point(reader, definition_cid, fund)
+    is Ok(Some(index)) &&
+    @model.read_model_scope_index(index.revision, index.body) is Some(locations) &&
+    scopes.length() == locations.length() else {
+    return false
+  }
+  for index, scope in scopes {
+    guard scope.scope_cid == locations[index].scope_cid && scope.slots >= 0 else {
+      return false
+    }
+    for slot in 0..<scope.slots {
+      match
+        observe_node_model_scope_call_records(
+          reader,
+          scope.scope_cid,
+          slot,
+          fund,
+        ) {
+        Ok(None | Some(true)) => ()
+        Ok(Some(false)) | Err(_) => return false
+      }
+    }
+  }
+  true
+}
+
+///|
 /// Commit a Run failure only from an authenticated stopped settlement and the
 /// recovered owner's completed cleanup. Reuse the ordinary terminal state
 /// Write and the exact-successor check on a lost COMMIT response.
@@ -204,28 +243,40 @@ pub fn client_commit_recovered_node_direct_model_failure(
   journal : @node_journal.Journal,
   saved : @publication_host.ClientLocalSavedRunOriginal,
   stopped : ClientNodeStoppedModelSettlement,
+  recovery : @publication_host.ClientLocalNodeModelJournalOriginal,
+  scopes : FixedArray[ClientNodeRecoveredModelScope],
   at : String,
   fund_body : (Int64) -> Bool,
   assert_current : () -> Unit,
   prior_stopped : (String, String) -> Bool,
   fund_state : (Int64, Int64) -> Bool,
-) -> Result[Unit, @node_journal.HostError] {
+) -> Result[Bool, @node_journal.HostError] {
   let unavailable = node_publication_coded_error(
     "ClientModelRecoveryOriginalUnavailable",
   )
   let (_, run) = saved.run()
+  let definition_cid = @publication.publication_contract_identity(
+    run.definition,
+  )
   guard @publication_host.client_request_identity_relation(
       run.request,
       stopped.request,
     ) ==
     @publication_host.SameRequest &&
-    @publication.publication_contract_identity(run.definition) ==
+    definition_cid ==
     @publication.publication_contract_identity(stopped.definition) &&
+    definition_cid ==
+    @publication.publication_contract_identity(recovery.definition) &&
+    @publication_host.client_request_identity_relation(
+      run.request,
+      recovery.request,
+    ) ==
+    @publication_host.SameRequest &&
     @publication.run_definition_namespace(run.definition) is Some(namespace_id) &&
     @publication.publication_index_scope_storage_key(
       namespace_id,
       @publication_host.client_request_authority_scope_cid(run.request),
-      @publication.publication_contract_identity(run.definition),
+      definition_cid,
       262144,
       65536,
       64,
@@ -236,11 +287,15 @@ pub fn client_commit_recovered_node_direct_model_failure(
   let (owner_key, owner_extent) = @publication_host.client_local_node_values_execution_owner_point(
     run.request,
   )
+  let mut unchanged = false
   let result = journal.commit_run_write(
     rows => {
       let records = rows.record_reader()
       let read = client_bind_node_publication_read(records, fund_body, None)
-      guard records.matches(
+      guard recovered_node_model_originals_resolved(
+          records, definition_cid, scopes, fund_body,
+        ) &&
+        records.matches(
           @publication.PUBLICATION_STORE_INDEX_NAMESPACE,
           storage_key,
           None,
@@ -266,6 +321,7 @@ pub fn client_commit_recovered_node_direct_model_failure(
           owner,
           prior => prior_stopped(prior.token, prior.anchor_identity),
           at,
+          @publication_host.client_compiled_run_result_names(recovery.compiled),
           fund_state,
         )
         is Ok(update) else {
@@ -275,9 +331,11 @@ pub fn client_commit_recovered_node_direct_model_failure(
       Some(@publication_host.client_run_state_storage_update_plan(update))
     },
     assert_current,
+    observe_unchanged=Some(() => unchanged = true),
   )
   match result {
-    Committed(_) => Ok(())
+    Committed(_) => Ok(true)
+    DefinitelyNotCommitted(_) if unchanged => Ok(false)
     OutcomeUnknown(_, _) =>
       Err(node_publication_coded_error("RunStateOutcomeUnknown"))
     Unavailable(cause) | Conflict(cause) | DefinitelyNotCommitted(cause) =>

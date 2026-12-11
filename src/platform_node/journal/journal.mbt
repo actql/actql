@@ -341,12 +341,14 @@ pub fn[Issue] Journal::drive_write(
 }
 
 ///|
-/// After an uncertain COMMIT, recognize only its exact saved successors.
+/// After an uncertain COMMIT, recognize its exact saved successors. A
+/// caller may also offer the complete predecessor of an update-only plan.
 pub fn Journal::commit_run_write(
   self : Self,
   prepare : (WriteRows) -> @publication_host.ClientJournalPhysicalWritePlan?,
   assert_current : () -> Unit,
   retire~ : @publication_host.ClientJournalPhysicalExactRow? = None,
+  observe_unchanged~ : (() -> Unit)? = None,
 ) -> @publication_host.ClientJournalCommitObservation[
   Stamp,
   HostError,
@@ -367,25 +369,55 @@ pub fn Journal::commit_run_write(
     cause => JournalFailed(cause),
     retire~,
   )
-  if outcome is OutcomeUnknown(Some(attempt), _) &&
-    staged is Some(change) &&
-    self.recover(attempt, rows => {
+  if outcome is OutcomeUnknown(Some(attempt), _) && staged is Some(change) {
+    let mut committed = false
+    let observed = self.recover(attempt, rows => {
       assert_current()
       let reader = rows.record_reader()
-      change.matches_successor((namespace_name, key, revision, body) => {
-        reader.matches(namespace_name, key, Some({ revision, body, }))
+      committed = change.matches_successor((namespace_name, key, revision, body) => {
+          reader.matches(namespace_name, key, Some({ revision, body, }))
+        }) &&
+        (match retire {
+          Some({ namespace_name, row, }) =>
+            reader.matches(namespace_name, row.key, None)
+          None => true
+        })
+      if committed {
+        return true
+      }
+      // Only compare complete before-images for pure updates. Never
+      // infer absence from the rollback result or a partially changed plan.
+      observe_unchanged is Some(_) &&
+      retire is None &&
+      change.exact_replacement is None &&
+      !change.mutations.is_empty() &&
+      change.mutations.all(mutation => {
+        mutation.expected_revision is Some(revision) &&
+        change.guards.any(original => {
+          original.namespace_name == mutation.target.namespace_name &&
+          original.row.key == mutation.target.key &&
+          original.row.revision == revision
+        })
       }) &&
-      (match retire {
-        Some({ namespace_name, row, }) =>
-          reader.matches(namespace_name, row.key, None)
-        None => true
+      change.guards.all(original => {
+        reader.matches(
+          original.namespace_name,
+          original.row.key,
+          Some({ revision: original.row.revision, body: original.row.body, }),
+        )
       })
     })
-    is Ok(true) {
-    Committed(None)
-  } else {
-    outcome
+    if observed is Ok(true) {
+      if committed {
+        return Committed(None)
+      }
+      if observe_unchanged is Some(observe) {
+        observe()
+      }
+      return DefinitelyNotCommitted(attempt)
+    }
   }
+  outcome
 }
 
 ///|

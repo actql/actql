@@ -54,6 +54,10 @@ test "Run decode construction refuses impossible measured geometry" {
       @host.RunJournalCanonical(1024, 1024L, 0, 1),
       @host.RunJournalRetained(0, 0L, 14, 1),
       @host.RunJournalRetained(1024, 2049L, 14, 1),
+      @host.RunJournalDefinition(1024, 1025, 71, 11, 1),
+      @host.RunJournalDefinition(1024, 676, 677, 11, 1),
+      @host.RunJournalDefinition(1024, 676, 71, 4097, 1),
+      @host.RunJournalDefinition(1024, 676, 71, 11, 65),
     ] {
     assert_true(journal_run_decode_working(stage) is None)
   }
@@ -62,4 +66,22 @@ test "Run decode construction refuses impossible measured geometry" {
     journal_run_decode_working(@host.RunJournalCanonical(1, 2L, 1, 1))
     is Some(_),
   )
+}
+
+///|
+test "Native Run Definition raw backing follows the admitted inner shape" {
+  let row = 15454
+  let scan = journal_run_decode_working(
+    @host.RunJournalCanonical(row, 30908L, 12, 1),
+  ).unwrap()
+  let shaped = journal_run_decode_working(
+    @host.RunJournalDefinition(row, 676, 71, 11, 1),
+  ).unwrap()
+  let more_key_text = journal_run_decode_working(
+    @host.RunJournalDefinition(row, 4096, 4096, 11, 1),
+  ).unwrap()
+  assert_eq(shaped.0, scan.0)
+  assert_true(shaped.1 > scan.1)
+  assert_true(shaped.2 > scan.2)
+  assert_true(more_key_text.2 > shaped.2)
 }

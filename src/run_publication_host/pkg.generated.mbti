@@ -3372,7 +3372,7 @@ pub fn prepare_client_query_requirement_at_query_time(PreparedClientProgram, @ex
 
 pub fn prepare_client_query_time(PreparedClientProgram, ClientRequestIdentity, String) -> Result[ClientQueryTimePreparation, ClientQueryTimeIssue]
 
-pub fn prepare_client_recovered_direct_model_stop(ClientLocalSavedRunOriginal, ClientJournalPhysicalRow, (ClientLocalExecutionOwnerOriginal) -> Bool, String, (Int64, Int64) -> Bool) -> Result[ClientRunStateStorageUpdate, ClientSavedRunStateUpdateIssue]
+pub fn prepare_client_recovered_direct_model_stop(ClientLocalSavedRunOriginal, ClientJournalPhysicalRow, (ClientLocalExecutionOwnerOriginal) -> Bool, String, Array[String], (Int64, Int64) -> Bool) -> Result[ClientRunStateStorageUpdate, ClientSavedRunStateUpdateIssue]
 
 pub fn prepare_client_recovered_source_content_candidate(ClientEffectKeyedOriginal, PreparedClientEffectComputation, ClientRequestIdentity, String, String, @value_admission.ReferenceLimits) -> Result[ClientCapturedContent, @run_publication.GeneratedContentReferenceIssue]
 
@@ -8285,6 +8285,7 @@ pub(all) enum ClientRunJournalAppendPlan {
 pub(all) enum ClientRunJournalConstruction {
   RunJournalParse(Int32)
   RunJournalCanonical(Int32, Int64, Int32, Int32)
+  RunJournalDefinition(Int32, Int32, Int32, Int32, Int32)
   RunJournalRetained(Int32, Int64, Int32, Int32)
 }
 

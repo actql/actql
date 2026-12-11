@@ -1021,6 +1021,7 @@ import {installNodeClientDispatchOwner, installNodeValuesClientDispatchOwner, in
   observeNodeRunCancellation, cancelNodeRunContinuation,
   observeNodeRestoredModelStop, observeNodeRestoredLocalStop, recordNodeRunPhysicalStop} from './client-dispatch-owner.mjs';
 import {prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
+import {hasCanonicalHostDatabase} from './canonical-host-root.mjs';
 import {prepareOrdinaryHostResult} from './ordinary-host-result.mjs';
 import {originalInitialControlClose, retainInstalledHostInitializationFailure, retainInstalledHostRuntimeFailure} from
   './installed-host-cleanup.mjs';
@@ -1055,7 +1056,7 @@ import {createLocalRetainedStore} from '../store-local/files.mjs';
 import {installLocalRetainedStore, installLocalSnapshotStore} from
   '../local-node/retained-store.mjs';
 import {INSTALLED_EFFECT_CHECKPOINT_LIMITS} from '../host-common/installed-checkpoint-codec-limits.mjs';
-import {checkpointSigner, installHostRunAcceptance, openInstalledEffectCheckpointAuthorization,
+import {checkpointSigner, hasInstalledCheckpointOptions, installHostRunAcceptance, openInstalledEffectCheckpointAuthorization,
   selectInstalledCheckpointRoute, installedCheckpointLimits, withCombinedCheckpointDecision} from './client-checkpoints.mjs';
 import {checkpointRoles, trustedReviewers} from './client-checkpoint-admission-inputs.mjs';
 import {createLocalCheckpointAnswer, createLocalSigningOriginalReader} from './local-checkpoint-answer.mjs';
@@ -2678,13 +2679,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const checkpointModel = modelInstallation ?? modelSdkInstallation?.verifiedSdkInstallations ??
     (llm !== undefined && project !== undefined &&
       installedProjectOriginalsForRuntime(project, projectRuntime).modelRegistry !== undefined ? project : undefined);
+  const retainedEffectRoot = selectedEffectPaths.length !== 0 && hasCanonicalHostDatabase(root);
   const checkpointRoute = configuredAccount === undefined ? undefined :
-    selectInstalledCheckpointRoute(configuredAccount, checkpointModel);
-  const eligibleForCanonicalResult = mockSourceInstallation ||
-    (mode === 'local' || configuredAccount !== undefined && observationConnection === undefined) &&
-      originalSourcePreparation === undefined && selectedSourcePaths.length === 0 && selectedEffectPaths.length === 0 &&
-      effectInstallation === undefined && (authorization === undefined || configuredAccount !== undefined &&
-        checkpointRoute !== 'legacy');
+    selectInstalledCheckpointRoute(configuredAccount, checkpointModel, retainedEffectRoot);
+  const canonicalAccount = (mode === 'local' || configuredAccount !== undefined && observationConnection === undefined) &&
+    (authorization === undefined || configuredAccount !== undefined && checkpointRoute !== 'legacy');
+  const eligibleForCanonicalResult = mockSourceInstallation || canonicalAccount &&
+    (retainedEffectRoot || originalSourcePreparation === undefined && selectedSourcePaths.length === 0 &&
+      selectedEffectPaths.length === 0 && effectInstallation === undefined);
   async function admitExistingStoreLayout() {
     const admission = await preparation.admitRootFormat(root);
     if (!mockSourceInstallation && mode === 'local') {
@@ -2854,7 +2856,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     (sourceNamespace !== undefined || sourceSelectorNamespace !== undefined ||
       modelProviders.size === 0 || [...modelProviders.values()].some(provider =>
       (provider.taskOriginals?.() ?? [provider]).some(original => !installedModelDispatchReady(original))));
-  const useCanonicalResult = eligibleForCanonicalResult && (mockSourceInstallation || !requiresLegacyModelPreparation);
+  const useCanonicalResult = eligibleForCanonicalResult &&
+    (retainedEffectRoot || mockSourceInstallation || !requiresLegacyModelPreparation);
   if (eligibleForCanonicalResult && !useCanonicalResult) {
     rootCreation = await admitExistingStoreLayout();
     await selectedJournalOwner.preparePublicationEvidence?.(moon, storeAuthorityCid);
@@ -4527,10 +4530,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     };
   }
   if (useCanonicalResult) {
-    const checkpointSigning = authorization == null ||
-        authorization.hostKey === undefined && authorization.reviewers === undefined ? undefined : {
+    const checkpointSigning = authorization != null &&
+        (authorization.hostKey !== undefined || authorization.reviewers !== undefined ||
+          retainedEffectRoot && checkpointRoute === 'combined' && hasInstalledCheckpointOptions(authorization)) ? {
         trusted: trustedReviewers(authorization.reviewers), attest: checkpointSigner(authorization.hostKey),
-      };
+      } : undefined;
     const checkpointLimits = checkpointSigning === undefined ? undefined : installedCheckpointLimits(authorization!);
     const installation = projectCanonicalHost ??= await openCanonicalHost(sourceProfile?.realizationKey ?? REALIZATION_KEY);
     const {principal, journal: canonicalJournal} = installation;
@@ -4947,7 +4951,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           maxScopeBytes: BigInt(MAX_MODEL_INPUT_BYTES),
         }, preparedCallSet, publication, modelScope.identity, withModelEvidenceKey,
         fundEvidence,
-        bytes => prepared.fundEncode(bytes, 48, 4), undefined, undefined, withModelResourceCutEvidence, publicationEvidence);
+        bytes => prepared.fundEncode(bytes, 48, 4), undefined, undefined,
+        withModelResourceCutEvidence, publicationEvidence, true);
         if (checkpointSigning === undefined) return ports;
         return control.withCheckpointReview(review, admitted => ({...ports,
           modelWaitingCheckpoint: bindNodeModelWaitingCheckpoint(moon, local.journal,
@@ -6238,6 +6243,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const execute = runModel;
       if (models === undefined || execute === undefined) return;
       type Scoped = typeof local.journal.scopedFacts;
+      type RecoveredScope = Readonly<{scope_cid: string; slots: number}>;
       type Recovery = Readonly<{
         request: object; definition: object; run_id: string;
         prepared_wire: string; authorization_wire: string; materials_wire: string;
@@ -6249,7 +6255,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           after: string, limit: number): unknown;
         clientReadNodeDirectModelRecovery(saved: object, records: unknown, fund: (bytes: bigint) => boolean): unknown;
         clientReadNodeDirectModelSendMask(journal: Scoped, scope: string, count: number): unknown;
-        clientCommitRecoveredNodeDirectModelFailure(journal: Scoped, saved: object, stopped: object, at: string,
+        clientCommitRecoveredNodeDirectModelFailure(journal: Scoped, saved: object, stopped: object,
+          recovery: NodeModelJournalOriginal,
+          scopes: readonly RecoveredScope[], at: string,
           fundBody: (bytes: bigint) => boolean, assertCurrent: () => void,
           priorStopped: (token: string, identity: string) => boolean,
           fundState: (retained: bigint, working: bigint) => boolean): unknown;
@@ -6288,9 +6296,22 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             }));
           if (selected === undefined) return;
           const {original, recovery, policy} = selected;
-          const stoppedFailure = new Error('ModelSavedTerminalFailure');
+          class SavedModelStop extends Error {
+            readonly #proof: object;
+            constructor(proof: object) {
+              super('ModelSavedTerminalFailure');
+              this.#proof = proof;
+            }
+            proof() {return this.#proof;}
+          }
+          let stoppedFailure: SavedModelStop | undefined;
+          let wrappedStop: unknown;
           let stopped: object | undefined;
+          let originalForStop: NodeModelJournalOriginal | undefined;
+          let stoppedWriteAbsent = false;
           return await runWithRestoredModelInput(async retain => dispatch.track(ref, {
+            returnsAfterConfirmedStop: cause => stopped !== undefined && cause === wrappedStop,
+            retryStopAfterCancellation: () => stoppedWriteAbsent,
             async run(physical) {
               signal = physical.signal;
               for (const {scope_cid: scopeCid, input_cid: cid} of recovery.locations) {
@@ -6327,6 +6348,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                     control.describeNodeRetainedModelResultPolicy(runtimeField(publication, 2)),
                     runtimeField(publication, 3) as string] as const;
                 });
+              originalForStop = journalOriginal;
               const runEvidence = bindNodeModelRunEvidence(moon, local.journal, journalOriginal,
                 {current: checkCurrent, fundBody: body, fundRun: run}, control, withModelEvidenceKey, construction);
               type SelectModel = NonNullable<Parameters<NonNullable<typeof execute>>[0]['selectModelJournal']>;
@@ -6337,7 +6359,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                   fundBody: body, fundRun: run, fundEntry: bytes => nested(bytes, 12, 2), maxScopeBytes: BigInt(MAX_MODEL_INPUT_BYTES)},
                 preparedCallSet, journalOriginal.publication, selectedScope.identity, withModelEvidenceKey,
                 construction, bytes => nested(bytes, 48, 4), undefined, proof => {
-                  stopped = proof;
+                  stoppedFailure = new SavedModelStop(proof);
                   throw stoppedFailure;
                 }, withModelResourceCutEvidence, publicationEvidence);
                 const input = bindNodeModelCapturedInput(moon, local.journal, journalOriginal, preparedCallSet,
@@ -6374,8 +6396,18 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 stopped = undefined;
                 return result;
               } catch (cause) {
-                if (cause !== stoppedFailure) {
-                  stopped = undefined;
+                if (stoppedFailure === undefined) throw cause;
+                let primary: unknown = cause;
+                const wrappers = new Set<Error>();
+                while (primary instanceof Error && !(primary instanceof SavedModelStop) && !wrappers.has(primary)) {
+                  wrappers.add(primary);
+                  primary = Object.getOwnPropertyDescriptor(primary, 'primaryFailure')?.value;
+                }
+                if (!(primary instanceof SavedModelStop) || primary !== stoppedFailure) throw cause;
+                stopped = primary.proof();
+                // Pending cleanup still belongs to the original failure handle.
+                if (Object.getOwnPropertyDescriptor(cause as Error, 'cleanupPending')?.value === true) {
+                  wrappedStop = cause;
                   throw cause;
                 }
               }
@@ -6385,6 +6417,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 await observeRun({ref, principalId: local.principal, connection: connect});
                 return;
               }
+              if (originalForStop === undefined) throw clientOperationError('ClientModelRecoveryOriginalUnavailable');
               const stopWork = {...work};
               const stopCurrent = () => {
                 current();
@@ -6399,16 +6432,19 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                   if (policy === undefined) throw clientOperationError('ClientModelRecoveryOriginalUnavailable');
                   return readSaved(ref, rows, stopCurrent, originalFund, policy).original;
                 }));
-                checked(runtime.clientCommitRecoveredNodeDirectModelFailure(local.journal.scopedFacts,
-                  saved, stopped, now(), originalFund.body, () => {
+                const scopes = held.map(original => ({
+                  scope_cid: original.scopeCid, slots: original.inventory.slots.length,
+                }));
+                const committed = checked(runtime.clientCommitRecoveredNodeDirectModelFailure(local.journal.scopedFacts,
+                  saved, stopped, originalForStop, scopes, now(), originalFund.body, () => {
                     if (!stopCurrent()) throw clientOperationError('ClientConnectionDenied');
                   }, (token: string, identity: string) =>
                     publicationStoreModule.originalLocalExecutionOwnerStopped(local.publisher.owner,
                       {token, identity}),
-                  (_retained: bigint, working: bigint) => {
-                    workspace.construction(stopWork, Number(working));
-                    return true;
-                  }));
+                  (retained: bigint, working: bigint) =>
+                    retained <= working && originalFund.construction(working)));
+                stoppedWriteAbsent = committed === false;
+                if (committed !== true) throw clientOperationError('ModelStopWriteNotCommitted');
               } catch (cause) {failure = cause; throw cause;}
               finally {workspace.close(stopWork, failure);}
             },
@@ -10565,14 +10601,30 @@ export async function publishInstalledEffect({effectProfilePath, directory,
   hostLookupExecutionPolicy = snapshotHostLookupExecutionPolicy(hostLookupExecutionPolicy);
   const root = directory === undefined ? localStateRoot() : resolve(directory);
   const principalId = userInfo().username;
-  const moon = await preparePublicationRoot(root, principalId);
-  const baseEnvironmentWire = selectInstalledHostEnvironment(moon, (await readFile(join(packageRoot,
-    'spec/local-check-environment.json'), 'utf8')).trimEnd(), hostCapacityPolicy,
-    hostLookupExecutionPolicy);
-  return publishInstalledEffectProfile(
-    effectProfilePath ?? process.env.ACTQL_LOCAL_EFFECT_PROFILE, {root,
-      principalId, moon, runtimeUrl,
-      baseEnvironmentWire, resolveSecret: resolveEffectSecret, signal, connectorTable});
+  async function publish(moon: Awaited<ReturnType<typeof preparePublicationRoot>>) {
+    const baseEnvironmentWire = selectInstalledHostEnvironment(moon, (await readFile(join(packageRoot,
+      'spec/local-check-environment.json'), 'utf8')).trimEnd(), hostCapacityPolicy,
+      hostLookupExecutionPolicy);
+    return publishInstalledEffectProfile(
+      effectProfilePath ?? process.env.ACTQL_LOCAL_EFFECT_PROFILE, {root,
+        principalId, moon, runtimeUrl,
+        baseEnvironmentWire, resolveSecret: resolveEffectSecret, signal, connectorTable});
+  }
+  if (!hasCanonicalHostDatabase(root)) return publish(await preparePublicationRoot(root, principalId));
+
+  const host = {};
+  const journal = prepareOrdinaryHostJournal({host, installation: {root}, generation: host});
+  const closeJournal = originalInitialControlClose(journal);
+  try {
+    const moon = await import(runtimeUrl.href);
+    await journal.openRetainedPublicationJournal(moon, principalId);
+    const published = await publish(moon);
+    journal.assertInitializationCurrent();
+    await closeJournal();
+    return published;
+  } catch (cause) {
+    throw await retainInstalledHostInitializationFailure(cause, {journal, closeJournal});
+  }
 }
 
 // Only the actual early startup captures this operation. It admits the selected

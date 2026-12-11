@@ -103,6 +103,14 @@ pub fn client_program_reserve_request_result_journal_decode(
       "parse" => @publication_host.RunJournalParse(bytes)
       "canonical" =>
         @publication_host.RunJournalCanonical(bytes, text, nodes, depth)
+      "definition" =>
+        @publication_host.RunJournalDefinition(
+          bytes,
+          text.to_int(),
+          (text >> 32).to_int(),
+          nodes,
+          depth,
+        )
       "retained" =>
         @publication_host.RunJournalRetained(bytes, text, nodes, depth)
       _ => return Err(Policy)

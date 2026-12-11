@@ -43,9 +43,13 @@ function requireEntries(path: string, required: readonly Entry[], optional: read
 const publishedHost: readonly Entry[] = [['host-format.json', 'file'], ['checkpoints', 'directory']];
 const publishedAccountIntent: Entry = ['account-initialization.json', 'file'];
 
-export function rejectCanonicalHostState(root: string): void {
+export function hasCanonicalHostDatabase(root: string): boolean {
   const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
-  if (lstatSync(join(root, stateDirectory, journalDatabaseFile), {throwIfNoEntry: false}) !== undefined) {
+  return lstatSync(join(root, stateDirectory, journalDatabaseFile), {throwIfNoEntry: false}) !== undefined;
+}
+
+export function rejectCanonicalHostState(root: string): void {
+  if (hasCanonicalHostDatabase(root)) {
     throw Object.assign(new Error('UnknownHostRootFormat'), {code: 'UnknownHostRootFormat', root});
   }
 }

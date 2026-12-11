@@ -13,6 +13,7 @@ import {parse} from 'acorn';
 import {preparePrivateEvidenceKeyInstallation, PRIVATE_EVIDENCE_KEY_FILE}
   from './local-continuation-evidence.mjs';
 import {prepareOrdinaryHostJournal, ordinaryHostJournalInstallation} from './ordinary-host-journal.mjs';
+import {hasCanonicalHostDatabase} from './canonical-host-root.mjs';
 import {withOriginalFile} from './source-profile-json.mjs';
 import {createAccountConstruction} from './account-construction.mjs';
 import {prepareOrdinaryLocalAccount} from './ordinary-local-account.mjs';
@@ -619,7 +620,7 @@ function publicEffectPublisher(publishProfile, {kind = 'Effect', resultPreparati
   return new Function('resolve', 'join', 'userInfo', 'readFile',
     'runtimeUrl', 'packageRoot', 'snapshotHostCapacityPolicy', 'snapshotHostLookupExecutionPolicy',
     'selectInstalledHostEnvironment', 'publishInstalled' + kind + 'Profile',
-    'prepareOrdinaryHostJournal', 'prepareOrdinaryHostResult', 'runtimeCore',
+    'hasCanonicalHostDatabase', 'prepareOrdinaryHostJournal', 'prepareOrdinaryHostResult', 'runtimeCore',
     'openHostInitializationPreparation', 'closeHostInitializationPreparation',
     'createAccountConstruction', 'prepareOrdinaryLocalAccount',
     'originalInitialControlClose', 'retainInstalledHostInitializationFailure',
@@ -632,7 +633,7 @@ return publishInstalled${kind};
     `)(resolve, join, userInfo, readFile, runtimeUrl,
     new URL('../../', import.meta.url).pathname, snapshotHostCapacityPolicy, snapshotHostLookupExecutionPolicy,
     selectInstalledHostEnvironment, publishProfile,
-    prepareOrdinaryHostJournal, resultPreparation, () => ({publicationControl: control}),
+    hasCanonicalHostDatabase, prepareOrdinaryHostJournal, resultPreparation, () => ({publicationControl: control}),
     openHostInitializationPreparation, closeHostInitializationPreparation,
     createAccountConstruction, prepareOrdinaryLocalAccount,
     originalInitialControlClose, retainInstalledHostInitializationFailure,
