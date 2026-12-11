@@ -3657,33 +3657,43 @@ async function succeeded(client, requestId) {
 // The first claim stalls while a second request is approved; nothing else
 // (no submit, answer, lease retry or restart) wakes the Host afterwards.
 async function stalledSweep(t, {leaseMs, stallMs}) {
-  const steps = [];
+  const started = [];
   let stall = true;
   let released;
   const stalled = new Promise(resolve => { released = resolve; });
   const host = await remoteHost(t, protectedHost('delegate', {
     leaseMs,
     async faultInjection(name) {
-      steps.push(name);
       if (name === 'resume_claimed' && stall) {
         stall = false;
         await stalled;
       }
-    }}));
+    }}), {beforeDispatch: ref => { started.push(ref.runDefinitionCid); }});
   const client = await host.as('owner-token');
   const reviewer = await host.as('reviewer-token');
   await heldRequests(client, ['race-a', 'race-b']);
   const [first, second] = await allCheckpoints(reviewer);
-  await approveAll(reviewer, [first]);
-  await waitFor(() => steps.includes('resume_claimed'));
-  await approveAll(reviewer, [second]);
-  await new Promise(resolve => setTimeout(resolve, stallMs));
-  released();
+  let startedWhileStalled;
+  try {
+    await approveAll(reviewer, [first]);
+    await waitFor(() => !stall);
+    await approveAll(reviewer, [second]);
+    await new Promise(resolve => setTimeout(resolve, stallMs));
+    startedWhileStalled = new Set(started);
+  } finally {
+    released();
+  }
+  const completed = new Map();
   for (const requestId of ['race-a', 'race-b']) {
     assert.equal(await succeeded(client, requestId), true, requestId);
+    const lookup = await client.lookupRequest(requestId);
+    assert.equal(lookup.kind, 'found');
+    completed.set(requestId, lookup.ref.runDefinitionCid);
   }
-  assert.equal(host.dispatches(), 2);
-  assert.equal(steps.filter(name => name === 'computed').length, 2);
+  const completedRuns = [...completed.values()];
+  assert.equal(new Set(completedRuns).size, 2);
+  assert.equal(startedWhileStalled.has(completed.get(first.subject.requestId)), false);
+  assert.deepEqual(started.sort(), completedRuns.sort());
 }
 
 test('an answer committed during a resume is not lost', async t => {
