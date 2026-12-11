@@ -6070,8 +6070,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const targetResumeRuntime = moon as typeof moon & Readonly<{
       clientReadNodeTargetApproval(journal: typeof local.journal.scopedFacts, target: EffectResumeTarget,
         binding: TargetResumeBinding, at: string, access: TargetResumeAccess, evidence: object): unknown;
-      clientNodeTargetApprovalCurrent(journal: typeof local.journal.scopedFacts, target: EffectResumeTarget,
-        binding: TargetResumeBinding, at: string, access: TargetResumeAccess): boolean;
+      clientNodeTargetApprovalCurrent(journal: typeof local.journal.scopedFacts, retained: TargetApproval,
+        at: string, current: TargetResumeAccess['current']): boolean;
       clientOpenNodeTargetReadResume(journal: typeof local.journal.scopedFacts, target: EffectResumeTarget,
         claimant: string, leaseMs: bigint, binding: TargetResumeBinding, access: TargetResumeAccess,
         submission: ReturnType<typeof bindNodeJournalReadFunding>['submission'], evidence: object, clock: () => bigint): unknown;
@@ -6086,7 +6086,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     function retainedTargetApprovals(target: EffectResumeTarget, binding: TargetResumeBinding,
         access: TargetResumeAccess): NonNullable<TargetReadOptions['retainedApprovals']> {
       const journal = local.journal.scopedFacts;
-      const locations = new Map<string, EffectResumeTarget>();
+      const retained = new Map<string, TargetApproval>();
       return {
         records: ids => withCheckpointEvidenceKey(evidence => {
           const records = [];
@@ -6097,14 +6097,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             if (approval === undefined) continue;
             const view = checkpointView(approval.checkpoint_wire, {closure: 'resolved', resolution_cid: approval.resolution_cid,
               decision_subject_cid: '', requested_claims_json: '[]'});
-            locations.set(view.checkpointCid, {...selected, checkpoint_cid: view.checkpointCid});
+            retained.set(view.checkpointCid, approval);
             records.push({view: {...view, closure: 'resolved'}, continuation: JSON.parse(approval.continuation)});
           }
           return records;
         }),
         current(checkpointCid) {
-          const location = locations.get(checkpointCid);
-          return location !== undefined && targetResumeRuntime.clientNodeTargetApprovalCurrent(journal, location, binding, now(), access);
+          const approval = retained.get(checkpointCid);
+          return approval !== undefined && targetResumeRuntime.clientNodeTargetApprovalCurrent(journal, approval, now(), access.current);
         },
       };
     }
@@ -6343,7 +6343,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 authorization: {scopes: stage.scopes, gate: stage.apply.authorization?.gate!,
                   resume: {claim: {action: 'claimed', claim, checkpointCid: view.checkpointCid}}}}}};
             },
-            authorize: async stage => {
+            authorize: async (stage, targetReads) => {
               const gate = await openInstalledEffectCheckpointAuthorization({
                 account: {...localAuthorization, principal: local.principal}, configurationCid: authority.configurationCid,
                 authorityScopeCid: scope.authorityScopeCid, contractControl: control, binding: authority.binding,
@@ -6363,6 +6363,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 unitId: moon.clientProgramEffectCompilationUnitId(restored.compilation),
                 declaredResults: moon.clientProgramEffectCompilationResultNames(restored.compilation),
                 reviewWire: saved.checkpoint_wire, continuationWire: saved.continuation, beforeDefer: noSecondCheckpoint,
+                targetReads,
                 requestedStop: stage.requestedStop, assertRequestedStopCurrent: stage.assertRequestedStopCurrent,
               });
               // Recovered apply authorizes acquisition here and uses resume

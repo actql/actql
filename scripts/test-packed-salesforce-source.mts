@@ -688,7 +688,7 @@ const authorization = JSON.parse(readFileSync(process.env.PACKED_TARGET_READ_APP
   ? 'target-read-authorization.json' : modelApproval
   ? 'model-approval-authorization.json' : 'authorization.json', 'utf8'));
 const foreignAdmissionActor = process.argv[2] === 'admission-foreign-actor';
-if (foreignAdmissionActor) {
+if (foreignAdmissionActor || targetReadCombined) {
   // A recognized review reader can negotiate the real Host connection but
   // has no access to the owner's Run. This is not an invalid transport token.
   authorization.reviewReaders = [...authorization.reviewReaders, 'admission-review-reader'];

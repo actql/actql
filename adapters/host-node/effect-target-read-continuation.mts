@@ -345,10 +345,10 @@ export async function effectTargetReadContinuation({checkpoints, firstTargetAuth
       if (decision.action !== 'dispatch' &&
           !(delegated && (state.checkpointCid !== undefined ||
             state.decision?.basis === 'host_permit'))) return decision;
-      return recordCheckpointApproval(Object.freeze({...decision,
+      return recordCheckpointApproval<Decision>(Object.freeze({...decision,
         action: 'dispatch', basis: state.checkpointCid === undefined
           ? state.decision?.basis ?? decision.basis : 'resumed_approval', reason: undefined,
-        boundary: 'acquisition', tuple: Object.freeze({...tuple}),
+        boundary: 'acquisition', tuple: Object.freeze({...tuple, principal: principalId}),
         subjectCid: state.gate!.scopeCid}), {
         kind: 'effect_target', principalId, runDefinitionCid,
         configurationCid: state.gate!.configurationCid,

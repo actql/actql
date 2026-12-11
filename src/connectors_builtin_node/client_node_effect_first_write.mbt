@@ -816,11 +816,16 @@ fn decode_node_effect_waiting_run(
 fn node_checkpoint_reader(
   loan : @node_sqlite.SqliteRecordLoan,
   access : ClientNodeEffectJournalAccess,
+  selected? : @publication_host.ClientJournalPointSelection,
 ) -> (String, String) -> Result[
   @publication_host.ClientJournalPhysicalRow?,
   ClientNodeEffectResolutionIssue,
 ] {
-  let records = client_bind_node_publication_read(loan, access.fund_body, None)
+  let records = client_bind_node_publication_read(
+    loan,
+    access.fund_body,
+    selected,
+  )
   (namespace_name, key) => {
     let run_bound = @publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64()
     let bound = if namespace_name == "client_checkpoint_id_index" {
@@ -1270,12 +1275,13 @@ fn read_node_configured_checkpoint_from_loan(
   access : ClientNodeEffectJournalAccess,
   effect_binding : @publication_host.ClientEffectWaitingBinding,
   close_cancelled_model : Bool,
+  selected? : @publication_host.ClientJournalPointSelection,
 ) -> Result[
   @publication_host.ClientCheckpointReviewOriginal?,
   ClientNodeEffectResolutionIssue,
 ] {
   let { namespace_id, authority_scope_cid, store_binding, } = scope
-  let read = node_checkpoint_reader(loan, access)
+  let read = node_checkpoint_reader(loan, access, selected?)
   let key = @publication_host.client_checkpoint_locator_key(
     authority_scope_cid, checkpoint_id,
   )

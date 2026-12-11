@@ -3,6 +3,8 @@ pub struct ClientNodeTargetReadResume {
   input : ClientNodeEffectResumeAdmissionInput
   original : @publication_host.ClientEffectResumeSubmission
   continuation : String
+  priv admission : @publication_host.ClientEffectResumeAdmission
+  priv points : @publication_host.ClientJournalPointSelection
 }
 
 ///|
@@ -17,6 +19,7 @@ fn read_node_closed_target_checkpoint(
   target : ClientNodeCheckpointResumeTarget,
   binding : @checkpoint.ResumeBinding,
   access : ClientNodeEffectJournalAccess,
+  selected? : @publication_host.ClientJournalPointSelection,
 ) -> Result[
   @publication_host.ClientEffectClosedOriginal?,
   ClientNodeEffectResolutionIssue,
@@ -28,6 +31,7 @@ fn read_node_closed_target_checkpoint(
     access,
     @publication_host.ExactResumeBinding(binding),
     false,
+    selected?,
   ).bind(value => {
     guard value is Some(TargetReadReview(ClosedEffect(closed))) &&
       closed.checkpoint.artifact.checkpoint.subject
@@ -135,15 +139,17 @@ pub fn client_open_node_target_read_resume(
     journal
     .read_snapshot(rows => {
       access.assert_current()
+      let points = @publication_host.new_client_journal_point_selection()
       guard read_node_closed_target_checkpoint(
           rows.record_reader(),
           target,
           binding,
           access,
+          selected=points,
         )
         is Ok(Some(closed)) &&
         closed.admit_resume(input.intent_id, input.claim, binding, clock())
-        is Ok(_) else {
+        is Ok(admission) else {
         return Err(Changed)
       }
       let records = client_bind_node_publication_read(
@@ -172,7 +178,7 @@ pub fn client_open_node_target_read_resume(
       )
       .bind(original => {
         read_node_target_continuation(rows, closed.checkpoint.artifact, storage).map(continuation => {
-            Some({ input, original, continuation, })
+            Some({ input, original, continuation, admission, points, })
           },
         )
       })
@@ -183,6 +189,8 @@ pub fn client_open_node_target_read_resume(
 }
 
 ///|
+/// The admitted claim is tied to the exact selected rows. Provider guards
+/// match them under a fresh Read and recheck the lease and approval clock.
 #export_name("clientNodeTargetReadResumeCurrent")
 pub fn client_node_target_read_resume_current(
   journal : @node_journal.Journal,
@@ -190,31 +198,13 @@ pub fn client_node_target_read_resume_current(
   access : ClientNodeEffectJournalAccess,
   clock : () -> Int64,
 ) -> Bool {
-  let input = opened.input
-  let target = {
-    scope: input.scope,
-    checkpoint_id: input.checkpoint_id,
-    checkpoint_cid: input.checkpoint_cid,
-    run_definition_cid: @publication.publication_contract_identity(
-      opened.original.definition,
-    ),
-  }
   journal.read_snapshot(rows => {
+    let sampled = clock()
     (access.current)() &&
-    read_node_closed_target_checkpoint(
-      rows.record_reader(),
-      target,
-      input.resume_binding,
-      access,
-    )
-    is Ok(Some(closed)) &&
-    closed.admit_resume(
-      input.intent_id,
-      input.claim,
-      input.resume_binding,
-      clock(),
-    )
-    is Ok(_)
+    sampled < opened.admission.lease_expires_ms &&
+    @admitted.epoch_milliseconds_timestamp(sampled) is Some(at) &&
+    @checkpoint.resumed_approval_current(opened.admission.approval, at) &&
+    client_node_journal_points_match(rows.record_reader(), opened.points)
   })
   is Ok(true)
 }
@@ -322,11 +312,13 @@ fn prepare_node_target_checkpoint_replacement(
 }
 
 ///|
-pub(all) struct ClientNodeTargetReadApproval {
+pub struct ClientNodeTargetReadApproval {
   checkpoint_wire : String
   resolution_cid : String
   verified_resolution_cid : String
   continuation : String
+  priv approval : @checkpoint.ResumedApproval
+  priv points : @publication_host.ClientJournalPointSelection
 }
 
 ///|
@@ -344,12 +336,14 @@ pub fn client_read_node_target_approval(
   journal
   .read_snapshot(rows => {
     access.assert_current()
+    let points = @publication_host.new_client_journal_point_selection()
     match
       read_node_closed_target_checkpoint(
         rows.record_reader(),
         target,
         binding,
         access,
+        selected=points,
       ) {
       Err(NotFound) => Ok(None)
       Err(issue) => Err(issue)
@@ -365,6 +359,8 @@ pub fn client_read_node_target_approval(
             resolution_cid: approval.resolution_cid,
             verified_resolution_cid: approval.verified_resolution_cid,
             continuation,
+            approval,
+            points,
           })
         })
       }
@@ -376,25 +372,18 @@ pub fn client_read_node_target_approval(
 }
 
 ///|
+/// Recheck the same authenticated approval without decoding its rows again.
 #export_name("clientNodeTargetApprovalCurrent")
 pub fn client_node_target_approval_current(
   journal : @node_journal.Journal,
-  target : ClientNodeCheckpointResumeTarget,
-  binding : @checkpoint.ResumeBinding,
+  retained : ClientNodeTargetReadApproval,
   at : String,
-  access : ClientNodeEffectJournalAccess,
+  current : () -> Bool,
 ) -> Bool {
   journal.read_snapshot(rows => {
-    (access.current)() &&
-    read_node_closed_target_checkpoint(
-      rows.record_reader(),
-      target,
-      binding,
-      access,
-    )
-    is Ok(Some(closed)) &&
-    closed.approval is Some(approval) &&
-    @checkpoint.resumed_approval_current(approval, at)
+    current() &&
+    @checkpoint.resumed_approval_current(retained.approval, at) &&
+    client_node_journal_points_match(rows.record_reader(), retained.points)
   })
   is Ok(true)
 }

@@ -536,7 +536,7 @@ pub fn client_node_status_run(@journal.Journal, NodeStatusServices, (Int64, Int6
 
 pub fn client_node_submission_epoch_clock_accepts(Double) -> Bool
 
-pub fn client_node_target_approval_current(@journal.Journal, ClientNodeCheckpointResumeTarget, @checkpoint_runtime.ResumeBinding, String, ClientNodeEffectJournalAccess) -> Bool
+pub fn client_node_target_approval_current(@journal.Journal, ClientNodeTargetReadApproval, String, () -> Bool) -> Bool
 
 pub fn client_node_target_read_resume_current(@journal.Journal, ClientNodeTargetReadResume, ClientNodeEffectJournalAccess, () -> Int64) -> Bool
 
@@ -9092,17 +9092,19 @@ pub(all) struct ClientNodeTargetCheckpointReplacement {
   capture : @run_publication_host.ClientEffectCaptureOriginal
 }
 
-pub(all) struct ClientNodeTargetReadApproval {
+pub struct ClientNodeTargetReadApproval {
   checkpoint_wire : String
   resolution_cid : String
   verified_resolution_cid : String
   continuation : String
+  // private fields
 }
 
 pub struct ClientNodeTargetReadResume {
   input : ClientNodeEffectResumeAdmissionInput
   original : @run_publication_host.ClientEffectResumeSubmission
   continuation : String
+  // private fields
 }
 
 pub(all) struct ClientNodeUnpublishedStopFacts {
