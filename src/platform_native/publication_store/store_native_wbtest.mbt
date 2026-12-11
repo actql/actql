@@ -3725,6 +3725,36 @@ fn native_result_staging_test_store(
 }
 
 ///|
+fn reopen_native_result_staging_test_store(
+  library : @sqlite.Library,
+  root : String,
+  state : @filesystem.Root,
+  output_root : @filesystem.NativeFileOwnership,
+  authority : String,
+  capacity : Int64,
+) -> (Store, @sqlite.Database) {
+  let name = @run_host.client_local_journal_database_filename()
+  let journal = state.inspect_generation(name).unwrap().unwrap()
+  let database = library
+    .open_existing_database(root + "/state/" + name, 65536L)
+    .unwrap()
+  let store = open_store_owned_with_custody(
+    library,
+    root + "/results",
+    authority,
+    capacity,
+    8L,
+    65536L,
+    true,
+    root_ownership=Some(output_root),
+    combined_journal=Some(
+      (database, state, { device: journal.device, inode: journal.inode, }),
+    ),
+  ).unwrap()
+  (store, database)
+}
+
+///|
 #borrow(path)
 extern "C" fn open_published_test_payload(path : Bytes, flags : Int32) -> Int32 = "open"
 
@@ -3830,27 +3860,10 @@ test "corrupt committed staged Result retires its receipt and leaves unrelated r
   assert_eq(overwrite_published_test_payload(fd, b"8", 1L, 10L), 1L)
   assert_eq(close_published_test_payload(fd), 0)
 
-  let name = @run_host.client_local_journal_database_filename()
-  let journal = state.inspect_generation(name).unwrap().unwrap()
-  let database = library
-    .open_existing_database(root + "/state/" + name, 65536L)
-    .unwrap()
-  let reopen = () => {
-    open_store_owned_with_custody(
-      library,
-      root + "/results",
-      authority,
-      capacity,
-      8L,
-      65536L,
-      true,
-      root_ownership=Some(output_root),
-      combined_journal=Some(
-        (database, state, { device: journal.device, inode: journal.inode, }),
-      ),
-    ).unwrap()
-  }
-  assert_true(reopen().close().unwrap())
+  let (recovery, database) = reopen_native_result_staging_test_store(
+    library, root, state, output_root, authority, capacity,
+  )
+  assert_true(recovery.close().unwrap())
 
   for
     (owner, reserved) in [
@@ -3882,7 +3895,10 @@ test "corrupt committed staged Result retires its receipt and leaves unrelated r
     database.scan_after(public_namespace, index_key) is Err(@sqlite.NotFound),
   )
 
-  let reopened = reopen()
+  database.close_checked().unwrap()
+  let (reopened, database) = reopen_native_result_staging_test_store(
+    library, root, state, output_root, authority, capacity,
+  )
   assert_true(
     reopened.root.inspect_directory(interrupted_directory).unwrap() is None,
   )
@@ -3909,6 +3925,90 @@ test "corrupt committed staged Result retires its receipt and leaves unrelated r
     .unwrap()
   assert_eq(later_info.row_count, 1L)
   reopened.reclaim_payload(later.material_generation_cid).unwrap()
+  assert_true(reopened.close().unwrap())
+  database.close_checked().unwrap()
+  state.close().unwrap()
+}
+
+///|
+test "staged Result reservation grows at most twelve times and covered appends need no SQLite" {
+  let label = "bounded-staging-growth"
+  let capacity = 32L * 1024L * 1024L
+  let (store, database, state, authority, fixture, library, root) = native_result_staging_test_store(
+    label, capacity,
+  )
+  let chunk = Bytes::make(16 * 1024, 0x20)
+  let extent = chunk.length().to_int64()
+  let batches = (capacity / extent).to_int()
+  let generation = native_payload_cid(label + "-generation")
+  let staged = store
+    .begin_result_staging(
+      fixture.run_definition,
+      fixture.attempt,
+      generation,
+      @sha.hex(@utf8.encode(label + "-index")),
+      capacity,
+    )
+    .unwrap()
+  let stage_key = staged.record.reservation()
+  // Native SQL counters observe open, prepare, step and exec when enabled.
+  let sql_counts = [0, 1, 2, 3]
+  let measured = @env.get_env_var("ACTQL_NATIVE_TIMINGS") == Some("1")
+  let mut growths = 0
+  for batch in 1..<batches {
+    let needed = batch.to_int64() * extent
+    let before = staged.reserved_bytes
+    let counters = if measured {
+      sql_counts.map(payload_writer_counter)
+    } else {
+      []
+    }
+    staged.append(chunk).unwrap()
+    assert_eq(staged.writer.written(), needed)
+    if measured {
+      assert_true(counters.all(count => count >= 0L))
+      let after = sql_counts.map(payload_writer_counter)
+      if needed <= before {
+        assert_eq(after, counters)
+      } else {
+        // Each successful extension uses one BEGIN and one COMMIT.
+        assert_eq(after[3] - counters[3], 2L)
+      }
+    }
+    if staged.reserved_bytes != before {
+      growths += 1
+      let durable = database
+        .read_capacity("publication_payload", stage_key)
+        .unwrap()
+      assert_eq(durable.reserved_bytes, staged.reserved_bytes)
+    }
+    assert_true(
+      needed <= staged.reserved_bytes && staged.reserved_bytes <= capacity,
+    )
+  }
+  assert_true(growths > 0 && growths <= 12)
+  assert_eq(staged.reserved_bytes, capacity)
+  // The last chunk fits the existing reservation even without a SQLite handle.
+  let output_root = store.root.private_ownership().unwrap()
+  database.close_checked().unwrap()
+  assert_true(
+    database.read_capacity("publication_payload", stage_key)
+    is Err(@sqlite.DatabaseClosed),
+  )
+  staged.append(chunk).unwrap()
+  assert_eq(staged.writer.written(), capacity)
+  if measured {
+    println(
+      "staged Result growth writes=\{growths} covered appends=\{batches - growths}",
+    )
+  }
+  private_result_test_crash(store)
+
+  let (reopened, database) = reopen_native_result_staging_test_store(
+    library, root, state, output_root, authority, capacity,
+  )
+  assert_eq(reopened.recover().unwrap().reclaimed, 1)
+  assert_eq(reopened.capacity_usage().unwrap().reserved_bytes, 0L)
   assert_true(reopened.close().unwrap())
   database.close_checked().unwrap()
   state.close().unwrap()
