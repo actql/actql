@@ -82,6 +82,8 @@ pub fn client_admit_node_values_original(@run_publication_host.PreparedClientPro
 
 pub fn client_advance_node_model_cut_match(ClientNodeModelCutMatch, Int32) -> Result[ClientNodeModelCutMatch?, @journal.HostError]
 
+pub fn client_advance_node_original_model_retirement(ClientNodeOriginalModelRetirementSweep, @journal.Journal, () -> Unit, () -> ClientNodeOriginalModelRetirementFileLoan, (String, String?) -> String?, (String?, @journal.HostError) -> Unit) -> Int32
+
 pub fn client_authorize_node_local_submission(@run_publication_host.ClientLocalNodeValuesInstalledPolicy, AuthorizationAccount, String) -> Bool
 
 pub fn client_begin_journal_fact_write(@run_publication_host.ClientJournalFactGeneration, @run_publication_host.ClientJournalPhysicalReadStamp) -> Result[@run_publication_host.ClientJournalStampedWrite, Unit]
@@ -114,7 +116,7 @@ pub fn client_bind_node_values_retained_read(@run_publication_host.ClientLocalNo
 
 pub fn client_bind_result_access_clock() -> (String, String?) -> Bool
 
-pub fn client_borrow_node_original_model_retirement_files(@journal.Journal, String, (Int64) -> Bool, () -> Unit) -> Result[ClientNodeOriginalModelRetirementFileLoan, @journal.HostError]
+pub fn client_borrow_node_original_model_retirement_files(@journal.Journal, String, (Int64) -> Bool, () -> Unit, ClientNodeModelEvidenceFiles?, (ClientNodeModelEvidenceFiles) -> Unit) -> Result[ClientNodeOriginalModelRetirementFileLoan, @journal.HostError]
 
 pub fn client_broad_residual_advance(@client_local_host.ClientBroadResidual, Int32) -> Bool raise ClientBroadResidualNodeIssue
 
@@ -393,8 +395,6 @@ pub fn client_journal_submit_check_retained(String?) -> Unit
 pub fn client_journal_submit_observation(String, Bool) -> String
 
 pub fn client_list_node_direct_model_recovery(@journal.Journal, String, String, String, Int32) -> Result[ClientNodeDirectModelRecoveryPage, @journal.HostError]
-
-pub fn client_list_node_original_model_retirement(@journal.Journal, String) -> Result[ClientNodeDirectModelRecoveryPage, @journal.HostError]
 
 pub fn client_local_checkpoint_proof_actor(@run_publication_host.ClientLocalCheckpointProof) -> String
 
@@ -6370,6 +6370,8 @@ pub fn client_start_effect_response_confirmation(JsEffectSettlementValue, JsEffe
 
 pub fn client_start_node_model_cut_match(@client_infer_host.Execution, @run_publication_host.ClientModelReadScope, @physical_resources.OriginalResourcePark[@run_publication_host.ClientModelReadOrigin], ClientNodeOriginalModelStateSaved, @source_value.ParseLimits, @decode_core.Limits, Int32, Int32) -> Result[ClientNodeModelCutMatch, @journal.HostError]
 
+pub fn client_start_node_original_model_retirement() -> ClientNodeOriginalModelRetirementSweep
+
 pub fn client_store_advance_original_validation(ClientStorePublicationValidation, Int32) -> Result[(Bool, Int32), ClientStorePublicationValidationIssue]
 
 pub fn client_store_begin_node_retained_commit_validation(ClientNodeValuesPublication, @run_publication.CapturedRunIssuancePreparation, @run_publication.PublicationContract, @run_publication.PublicationContract, FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], FixedArray[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract) -> Result[ClientStorePublicationValidation, ClientStorePublicationValidationIssue]
@@ -8847,6 +8849,10 @@ pub(all) enum ClientNodeOriginalModelRetirementFileLoan {
   NoOriginalModelFiles
   OriginalModelCleanupRemaining
   OriginalModelFiles(ClientNodeModelEvidenceFiles)
+}
+
+pub struct ClientNodeOriginalModelRetirementSweep {
+  // private fields
 }
 
 pub(all) struct ClientNodeOriginalModelStateOrigin {

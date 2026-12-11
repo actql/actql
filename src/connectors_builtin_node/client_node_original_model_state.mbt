@@ -415,9 +415,14 @@ pub fn client_borrow_node_original_model_retirement_files(
   checkpoints : String,
   fund : (Int64) -> Bool,
   current : () -> Unit,
+  existing : ClientNodeModelEvidenceFiles?,
+  retain : (ClientNodeModelEvidenceFiles) -> Unit,
 ) -> Result[ClientNodeOriginalModelRetirementFileLoan, @node_journal.HostError] {
   @node_journal.attempt(() => {
     current()
+    if existing is Some(files) {
+      return OriginalModelFiles(files)
+    }
     let files = model_evidence_files(
       journal,
       checkpoints,
@@ -438,6 +443,7 @@ pub fn client_borrow_node_original_model_retirement_files(
       return OriginalModelCleanupRemaining
     }
     files.state = EvidenceFilesReady
+    retain(files)
     OriginalModelFiles(files)
   })
 }
@@ -458,8 +464,7 @@ pub fn client_check_node_original_model_retirement_files(
 ///|
 /// The retained Scope index is present before a holding can be written. Its
 /// keys locate the original Run, including Runs that already have a Result.
-#export_name("clientListNodeOriginalModelRetirement")
-pub fn client_list_node_original_model_retirement(
+fn client_list_node_original_model_retirement(
   journal : @node_journal.Journal,
   after : String,
 ) -> Result[ClientNodeDirectModelRecoveryPage, @node_journal.HostError] {
@@ -481,6 +486,101 @@ pub fn client_list_node_original_model_retirement(
     }
   })
   .bind(result => result)
+}
+
+///|
+priv enum OriginalModelRetirementStep {
+  PrepareFiles
+  DiscoverRuns(String)
+  RetireRun(ClientNodeDirectModelRecoveryPage, Int32, String?)
+}
+
+///|
+pub struct ClientNodeOriginalModelRetirementSweep {
+  priv mut step : OriginalModelRetirementStep
+}
+
+///|
+#export_name("clientStartNodeOriginalModelRetirement")
+pub fn client_start_node_original_model_retirement() -> ClientNodeOriginalModelRetirementSweep {
+  { step: PrepareFiles, }
+}
+
+///|
+const ORIGINAL_MODEL_RETIREMENT_IDLE_MS : Int32 = 60_000
+
+///|
+const ORIGINAL_MODEL_RETIREMENT_YIELD_MS : Int32 = 1
+
+///|
+/// Advance at most one page under the caller's existing owner. The Host
+/// supplies only the scoped loans and arms its timer with the returned delay.
+#export_name("clientAdvanceNodeOriginalModelRetirement")
+pub fn client_advance_node_original_model_retirement(
+  sweep : ClientNodeOriginalModelRetirementSweep,
+  journal : @node_journal.Journal,
+  current : () -> Unit,
+  prepare : () -> ClientNodeOriginalModelRetirementFileLoan,
+  retire : (String, String?) -> String?,
+  report : (String?, @node_journal.HostError) -> Unit,
+) -> Int32 {
+  fn discover(after : String) -> Int32 {
+    match
+      @node_journal.attempt(current).bind(_ => {
+        client_list_node_original_model_retirement(journal, after)
+      }) {
+      Ok(page) => {
+        sweep.step = RetireRun(page, 0, None)
+        ORIGINAL_MODEL_RETIREMENT_YIELD_MS
+      }
+      Err(cause) => {
+        report(None, cause)
+        ORIGINAL_MODEL_RETIREMENT_IDLE_MS
+      }
+    }
+  }
+  match sweep.step {
+    PrepareFiles =>
+      match @node_journal.attempt(prepare) {
+        Ok(OriginalModelFiles(_)) => {
+          sweep.step = DiscoverRuns("")
+          ORIGINAL_MODEL_RETIREMENT_YIELD_MS
+        }
+        Ok(OriginalModelCleanupRemaining) => ORIGINAL_MODEL_RETIREMENT_YIELD_MS
+        Ok(NoOriginalModelFiles) => ORIGINAL_MODEL_RETIREMENT_IDLE_MS
+        Err(cause) => {
+          report(None, cause)
+          ORIGINAL_MODEL_RETIREMENT_IDLE_MS
+        }
+      }
+    DiscoverRuns(after) => discover(after)
+    RetireRun(page, index, holding_after) =>
+      if index < page.definitions.length() {
+        let definition = page.definitions[index]
+        let next = match
+          @node_journal.attempt(() => retire(definition, holding_after)) {
+          Ok(after) => after
+          Err(cause) => {
+            report(Some(definition), cause)
+            None
+          }
+        }
+        sweep.step = if next is Some(_) {
+          RetireRun(page, index, next)
+        } else {
+          RetireRun(page, index + 1, None)
+        }
+        ORIGINAL_MODEL_RETIREMENT_YIELD_MS
+      } else {
+        match page.next {
+          Some(after) => discover(after)
+          None => {
+            sweep.step = DiscoverRuns("")
+            ORIGINAL_MODEL_RETIREMENT_IDLE_MS
+          }
+        }
+      }
+  }
 }
 
 ///|

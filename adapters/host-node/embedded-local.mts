@@ -6238,9 +6238,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const previous = dispatch.operation(ref);
       resumeOperations.retain(Promise.resolve(previous).then(begin, begin));
     }
-    const recoveryConnection: WireConnection = mode === 'local'
-      ? {mode, owner: mode, consentRefs: [], runners: [], workspaceId}
-      : {mode, owner: mode, consentRefs: [], runners: [], workspaceId};
+    const recoveryConnection = {mode, owner: mode, consentRefs: [], runners: [], workspaceId} as
+      Extract<WireConnection, {mode: 'local' | 'remote'}>;
     function recoverDirectModels() {
       const models = modelController;
       const execute = runModel;
@@ -6478,62 +6477,51 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       resumeOperations.retain(Promise.resolve().then(scan)
         .catch(cause => diagnostic('model_resume_failed', {cause})));
     }
-    const modelRetirementIntervalMs = 60_000;
     const modelRetirementRuntime = moon as typeof moon & Readonly<{
-      clientListNodeOriginalModelRetirement(journal: typeof local.journal.scopedFacts, after: string): unknown;
+      clientStartNodeOriginalModelRetirement(): object;
+      clientAdvanceNodeOriginalModelRetirement(sweep: object, journal: typeof local.journal.scopedFacts,
+        current: () => void, prepare: () => object,
+        retire: (definition: string, after: string | undefined) => string | undefined,
+        report: (definition: string | undefined, cause: unknown) => void): number;
     }>;
-    let modelRetirementReady = false;
-    let retirementCursor: string | undefined = '';
-    let retirementDefinitions: readonly string[] = [];
-    let retirementDefinitionIndex = 0;
-    let retirementHoldingCursor: string | undefined;
-    function retireModelOriginalsPage(at: string) {
-      const definition = retirementDefinitions[retirementDefinitionIndex];
-      if (modelRetirementReady && definition === undefined) {
-        if (retirementCursor === undefined) {
-          retirementCursor = '';
-          return modelRetirementIntervalMs;
-        }
-        local.publisher.authorityInScope();
-        const page = checked(modelRetirementRuntime.clientListNodeOriginalModelRetirement(
-          local.journal.scopedFacts, retirementCursor)) as Readonly<{definitions: readonly string[]; next?: string}>;
-        retirementDefinitions = page.definitions;
-        retirementDefinitionIndex = 0;
-        retirementCursor = runtimeUnboxedReferenceOption(page.next) as string | undefined;
-        return 1;
-      }
-      const ref = {...scope, runDefinitionCid: definition ?? ''};
-      const work: HostRequest<'wait'> = {ref, principalId: local.principal, connection: recoveryConnection,
+    const modelRetirement = modelRetirementRuntime.clientStartNodeOriginalModelRetirement();
+    function withModelRetirementWork<Value>(runDefinitionCid: string,
+      action: (work: HostRequest<'wait'>) => Value) {
+      const work: HostRequest<'wait'> = {ref: {...scope, runDefinitionCid},
+        principalId: local.principal, connection: recoveryConnection,
         since: null, until: null};
       workspace.begin(work);
       let failure: unknown;
-      try {
-        const fund = bindNodeJournalReadFunding(workspace, work);
-        if (!modelRetirementReady) {
-          const selected = workspace.withCaptureScratch(work, reserve => local.publisher.prepareOriginalModelRetirement(
-            bytes => bytes > 0n && bytes <= 2147483647n && reserve(Number(bytes))));
-          modelRetirementReady = selected === 'ready';
-          return selected === 'absent' ? modelRetirementIntervalMs : 1;
-        }
-        const saved = local.journal.scopedFacts.read(rows =>
-          local.journal.withPublisherInstallation(moon, (_, policy) => {
-            if (policy === undefined) throw clientOperationError('ClientJournalSavedOriginalUnavailable');
-            return readSaved(ref, rows, () => {
-              local.publisher.authorityInScope();
-              return true;
-            }, fund, policy).original;
-          }));
-        retirementHoldingCursor = workspace.withCaptureScratch(work, reserve =>
-          local.publisher.retireOriginalModelStatePage(saved, at, retirementHoldingCursor,
-            bytes => bytes > 0n && bytes <= 2147483647n && reserve(Number(bytes))));
-      } catch (cause) {
-        failure = cause;
-        retirementHoldingCursor = undefined;
-        if (!modelRetirementReady) throw cause;
-        diagnostic('model_original_retirement_failed', {ref, cause});
-      } finally {workspace.close(work, failure);}
-      if (retirementHoldingCursor === undefined) retirementDefinitionIndex++;
-      return 1;
+      try {return action(work);}
+      catch (cause) {failure = cause; throw cause;}
+      finally {workspace.close(work, failure);}
+    }
+    function withModelRetirementFunding<Value extends SynchronousRuntimeData>(work: HostRequest<'wait'>,
+      action: (fund: (bytes: bigint) => boolean) => Value) {
+      return workspace.withCaptureScratch(work, reserve => action(
+        bytes => bytes > 0n && bytes <= 2147483647n && reserve(Number(bytes))));
+    }
+    function retireModelOriginalsPage(at: string) {
+      return modelRetirementRuntime.clientAdvanceNodeOriginalModelRetirement(
+        modelRetirement, local.journal.scopedFacts,
+        () => {local.publisher.authorityInScope();},
+        () => withModelRetirementWork('', work =>
+          withModelRetirementFunding(work, local.publisher.prepareOriginalModelRetirement)),
+        (definition: string, after: string | undefined) => withModelRetirementWork(definition, work => {
+          const funding = bindNodeJournalReadFunding(workspace, work);
+          const saved = local.journal.scopedFacts.read(rows =>
+            local.journal.withPublisherInstallation(moon, (_, policy) => {
+              if (policy === undefined) throw clientOperationError('ClientJournalSavedOriginalUnavailable');
+              return readSaved(work.ref, rows, () => {
+                local.publisher.authorityInScope();
+                return true;
+              }, funding, policy).original;
+            }));
+          return withModelRetirementFunding(work, fund =>
+            local.publisher.retireOriginalModelStatePage(saved, at, after, fund));
+        }),
+        (definition: string | undefined, cause: unknown) => diagnostic('model_original_retirement_failed',
+          definition === undefined ? {cause} : {ref: {...scope, runDefinitionCid: definition}, cause}));
     }
     let modelRecoveryTimer: ReturnType<typeof setTimeout> | undefined;
     let modelRecoveryAt = Infinity;
@@ -6557,9 +6545,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         }
         const maintenanceAt = performance.now();
         if (modelRetirementAt <= maintenanceAt) {
-          modelRetirementAt = maintenanceAt + modelRetirementIntervalMs;
-          try {modelRetirementAt = maintenanceAt + retireModelOriginalsPage(clock);}
-          catch (cause) {diagnostic('model_original_retirement_failed', {cause});}
+          modelRetirementAt = maintenanceAt + retireModelOriginalsPage(clock);
         }
         armModelRecoveryTimer();
       }, Math.max(1, Math.min(0x7fff_ffff, delay)));

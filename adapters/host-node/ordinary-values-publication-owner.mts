@@ -1,5 +1,5 @@
 import {join} from 'node:path';
-import {runtimeField, runtimeTag, runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
+import {runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
 import {checkNodePublicationCapacity} from '../host-common/runtime-result-delivery-control.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
 import {bindCombinedKeyedRawPublication} from '../store-local/combined-keyed-raw-publication.mjs';
@@ -24,7 +24,8 @@ type ContentRuntime = Readonly<{
   clientBindNodeOriginalModelStateFiles(journal: ScopedFacts, checkpoints: string,
     maxWireBytes: bigint, maxEntries: bigint): unknown;
   clientBorrowNodeOriginalModelRetirementFiles(journal: ScopedFacts, checkpoints: string,
-    fund: (bytes: bigint) => boolean, current: () => undefined): unknown;
+    fund: (bytes: bigint) => boolean, current: () => undefined, existing: object | undefined,
+    retain: (files: object) => void): unknown;
   clientCheckNodeOriginalModelRetirementFiles(files: object): unknown;
   clientRetireNodeOriginalModelStatePage(files: object, saved: object, observedAt: string,
     after: string | undefined, fund: (bytes: bigint) => boolean, current: () => undefined): unknown;
@@ -175,19 +176,10 @@ export async function openOrdinaryValuesPublisher(
     prepared.recoveryReady = true;
     return Object.freeze({view, database: original, owner, returnDatabase, generatedContentStorage, withCheckpointEvidenceKey,
       bindModelResourceCutEvidenceKey,
-      prepareOriginalModelRetirement(fund: (bytes: bigint) => boolean): 'absent' | 'pending' | 'ready' {
-        assertOwnerCurrent();
-        if (originalStateFiles !== undefined || retirementFiles !== undefined) return 'ready';
-        const loan = checked(runtime.clientBorrowNodeOriginalModelRetirementFiles(journal,
-          join(state.root, 'checkpoints'), fund, assertOwnerCurrent));
-        switch (runtimeTag(loan)) {
-          case 0: return 'absent';
-          case 1: return 'pending';
-          case 2:
-            retirementFiles = runtimeField(loan, 0) as object;
-            return 'ready';
-          default: return fail('ModelEvidenceFileUnavailable');
-        }
+      prepareOriginalModelRetirement(fund: (bytes: bigint) => boolean) {
+        return checked(runtime.clientBorrowNodeOriginalModelRetirementFiles(journal,
+          join(state.root, 'checkpoints'), fund, assertOwnerCurrent, originalStateFiles ?? retirementFiles,
+          files => {retirementFiles = files;})) as object;
       },
       retireOriginalModelStatePage(saved: object, observedAt: string, after: string | undefined,
         fund: (bytes: bigint) => boolean) {

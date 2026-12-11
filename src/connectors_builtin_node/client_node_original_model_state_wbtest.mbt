@@ -496,6 +496,76 @@ test "original Model state retirement discovers published Runs through the exist
   let last = client_list_node_original_model_retirement(journal, next).unwrap()
   assert_eq(last.definitions, [definitions[16]])
   assert_eq(last.next, None)
+  let sweep = client_start_node_original_model_retirement()
+  let preparations = Ref(0)
+  let discoveries = Ref(0)
+  let attempted = []
+  let failures = []
+  fn tick() {
+    client_advance_node_original_model_retirement(
+      sweep,
+      journal,
+      () => {
+        discoveries.val += 1
+        if discoveries.val == 1 {
+          @node_journal.abort_write(node_model_evidence_file_failure())
+        }
+      },
+      () => {
+        preparations.val += 1
+        match preparations.val {
+          1 => NoOriginalModelFiles
+          2 => OriginalModelCleanupRemaining
+          _ =>
+            OriginalModelFiles(
+              model_evidence_files(
+                journal,
+                root,
+                original_model_state_capacity,
+                OriginalModelStateFiles,
+              ),
+            )
+        }
+      },
+      (definition, after) => {
+        attempted.push((definition, after))
+        if definition == definitions[0] && after is None {
+          Some("next holding")
+        } else {
+          None
+        }
+      },
+      (definition, _) => failures.push(definition),
+    )
+  }
+  assert_eq(tick(), 60_000)
+  assert_eq(tick(), 1)
+  assert_eq(tick(), 1)
+  assert_eq(discoveries.val, 0)
+  assert_eq(tick(), 60_000)
+  assert_eq(failures, [None])
+  assert_eq(tick(), 1)
+  assert_eq(discoveries.val, 2)
+  assert_true(attempted.is_empty())
+  assert_eq(tick(), 1)
+  assert_eq(tick(), 1)
+  assert_eq(attempted, [
+    (definitions[0], None),
+    (definitions[0], Some("next holding")),
+  ])
+  for index in 1..<16 {
+    assert_eq(tick(), 1)
+    assert_eq(attempted[index + 1], (definitions[index], None))
+  }
+  assert_eq(discoveries.val, 2)
+  assert_eq(tick(), 1)
+  assert_eq(discoveries.val, 3)
+  assert_eq(tick(), 1)
+  assert_eq(attempted[17], (definitions[16], None))
+  assert_eq(tick(), 60_000)
+  assert_eq(tick(), 1)
+  assert_eq(discoveries.val, 4)
+  assert_eq(preparations.val, 3)
   assert_true(
     client_list_node_original_model_retirement(journal, "foreign") is Err(_),
   )
@@ -596,6 +666,8 @@ test "cold Model retirement recovers one page without the Provider's key or budg
       root,
       _ => false,
       () => (),
+      None,
+      ignore,
     )
     is Ok(NoOriginalModelFiles),
   )
@@ -638,9 +710,14 @@ test "cold Model retirement recovers one page without the Provider's key or budg
   let charges = Ref(0)
   let currents = Ref(0)
   fn cold(fund) {
-    client_borrow_node_original_model_retirement_files(journal, root, fund, () => {
-      currents.val += 1
-    })
+    client_borrow_node_original_model_retirement_files(
+      journal,
+      root,
+      fund,
+      () => currents.val += 1,
+      None,
+      ignore,
+    )
   }
   assert_true(cold(_ => false) is Err(_))
   assert_eq(original_model_state_test_footprint(database), original_usage)
