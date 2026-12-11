@@ -67,9 +67,9 @@ for(const scenario of ['checked','changed-registry','wrong-task','missing-provid
       if (await access('.state/publication').then(()=>true,cause=>{
         if(cause.code==='ENOENT')return false;throw cause;
       })) {
-        const lock = await import(new URL('../../../../../adapters/host-common/sqlite-transaction.mjs',
+        const lock = await import(new URL('../../../../../adapters/store-local/publication-store-ownership.mjs',
           ${JSON.stringify(pathToFileURL(runtime!).href)}).href);
-        assert.equal(lock.openNodeStoreOwnerLease('.state/publication').close(),true);
+        assert.equal(lock.openStoreOwnerLease('.state/publication').close(),true);
       }
       console.log(JSON.stringify({scenario:${JSON.stringify(scenario)},registrations,sends,closed:true}));
     `;

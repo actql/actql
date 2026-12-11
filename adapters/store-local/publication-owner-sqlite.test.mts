@@ -10,7 +10,7 @@ import {fileURLToPath} from 'node:url';
 import {prepareCanonicalLocalPublicationOwnership, closePreparedLocalPublicationStoreOwnership,
   captureOriginalLocalExecutionOwner} from './prepared-publication-store-ownership.mjs';
 import {assertStoreOwnerAvailable, assertStoreOwnerHeld} from './fixtures/publication-owner-lock.fixture.mjs';
-import {openNodeStoreOwnerLease as openLease} from '../host-common/sqlite-transaction.mjs';
+import {openStoreOwnerLease as openLease} from './publication-store-ownership.mjs';
 
 type Receipt = Readonly<{identity: string; token: string}>;
 type Outcome = {acquired: true; receipt: Receipt} | {acquired: false; code: string};

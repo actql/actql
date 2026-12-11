@@ -2,8 +2,6 @@
 // The selected MoonBit SQLite owner supplies the physical outcome and usability.
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
-import {resolve} from 'node:path';
-import {lockPublicationStoreDirectory} from '../host-node/local-files-native.mjs';
 import type {LocalSqliteConnection} from '../store-local/local-sqlite-record-rows.mjs';
 import type {SynchronousRuntimeData} from './runtime-result.mjs';
 
@@ -49,8 +47,9 @@ type NodeStoreOwnerLease = Readonly<{
   priorStopped(identity: string, token: string): boolean;
   close(): boolean;
 }>;
+type LockStoreDirectory = (root: string) => () => boolean;
 type NodeSqliteRuntime = Readonly<{
-  clientOpenNodeStoreOwnerLease(root: string, lockDirectory: typeof lockPublicationStoreDirectory): NodeStoreOwnerLease;
+  clientOpenNodeStoreOwnerLease(root: string, lockDirectory: LockStoreDirectory): NodeStoreOwnerLease;
   clientIsNodeStoreOwnerArtifact(name: string): boolean;
   clientBindSqliteTransaction(database: TransactionDatabase, prefix: string): Readonly<{
     run(write: boolean, action: () => void, observeRollback: () => void): void;
@@ -77,9 +76,9 @@ const runtimePath = fileURLToPath(new URL(
 const unchanged = () => undefined;
 let ownerRuntime: NodeSqliteRuntime | undefined;
 
-export function openNodeStoreOwnerLease(root: string) {
+export function openNodeStoreOwnerLease(root: string, lockDirectory: LockStoreDirectory) {
   ownerRuntime ??= requireRuntime(runtimePath) as NodeSqliteRuntime;
-  return ownerRuntime.clientOpenNodeStoreOwnerLease(resolve(root), lockPublicationStoreDirectory);
+  return ownerRuntime.clientOpenNodeStoreOwnerLease(root, lockDirectory);
 }
 
 export function isNodeStoreOwnerArtifact(name: string) {

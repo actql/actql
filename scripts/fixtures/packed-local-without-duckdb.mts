@@ -33,7 +33,7 @@ const hook = registerHooks({resolve(specifier, context, next) {
 let networkCalls = 0;
 globalThis.fetch = () => { networkCalls++; throw new Error('UnexpectedNetworkOnLocalRun'); };
 const {connect, open} = await import('@actql/node');
-const {openNodeStoreOwnerLease: openStoreLock} = await import(new URL('./adapters/host-common/sqlite-transaction.mjs',
+const {openStoreOwnerLease: openStoreLock} = await import(new URL('./adapters/store-local/publication-store-ownership.mjs',
   import.meta.resolve('@actql/local-node')).href);
 const assertLockHeld = (root: string) =>
   assert.throws(() => openStoreLock(root).close(), {code: 'PublicationStoreBusy'});
