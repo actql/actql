@@ -179,11 +179,11 @@ pub fn client_retain_node_model_captured_input(
   )
   match outcome {
     Committed(_) => {
-      files.finish(KeepCommittedEvidenceFiles)
+      files.finish(KeepPublishedEvidenceFiles)
       Ok(receipt)
     }
     Conflict(cause) | Unavailable(cause) | DefinitelyNotCommitted(cause) => {
-      files.finish(DiscardUncommittedEvidenceFiles)
+      files.finish(RemovePublishedEvidenceFiles)
       Err(cause)
     }
     OutcomeUnknown(_, Some(cause)) => Err(cause)

@@ -365,11 +365,15 @@ pub fn client_submitted_intent_journal_row_body(
   run_state_original~ : String? = None,
   run_state_observation~ : (Int64, String?)? = None,
   preparation_problem~ : (String, String)? = None,
+  restart_cid~ : String? = None,
   before_construction~ : ((Int32, Int32, Int32) -> Result[
     Unit,
     ClientJournalEncodingIssue,
   ])? = None,
 ) -> Result[Bytes, ClientJournalEncodingIssue] {
+  if restart_cid is Some(cid) && !valid_client_request_cid(cid) {
+    return Err(Encoding)
+  }
   if preparation_problem is Some((code, classification)) {
     if run_admission is Some(_) ||
       run_state_original is Some(_) ||
@@ -426,7 +430,12 @@ pub fn client_submitted_intent_journal_row_body(
       let fixed = "{\"intent\":\"\",\"phase\":\"preparation_failed\",\"preparation_problem_classification\":\"\",\"preparation_problem_code\":\"\",\"reference\":\"\",\"run_admission\":\"\",\"run_state_key\":null,\"run_state_original\":\"\",\"run_state_revision\":9007199254740991,\"version\":\"actql-native-client-submitted-intent-row/0.1\"}"
         .length()
         .to_int64()
+      let fixed = fixed +
+        restart_cid
+        .map(_ => ",\"restart_cid\":\"\"".length().to_int64())
+        .unwrap_or(0L)
       let other_units = reference_wire.length().to_int64() +
+        restart_cid.map(cid => cid.length().to_int64()).unwrap_or(0L) +
         admission_wire
         .map(value => value.map(wire => wire.length().to_int64()).unwrap_or(0L))
         .unwrap_or(0L) +
@@ -518,6 +527,7 @@ pub fn client_submitted_intent_journal_row_body(
         run_state_original,
         run_state_observation,
         preparation_problem,
+        restart_cid,
       ) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
@@ -538,6 +548,7 @@ fn write_client_submitted_row_tail(
   run_state_original : String?,
   run_state_observation : (Int64, String?)?,
   preparation_problem : (String, String)?,
+  restart_cid : String?,
 ) -> Result[Unit, ClientJournalEncodingIssue] raise @encode.EncodeFailure {
   @encode.key(writer, "phase")
   @encode.string_value(
@@ -558,6 +569,10 @@ fn write_client_submitted_row_tail(
   }
   @encode.key(writer, "reference")
   @encode.string_value(writer, reference_wire)
+  if restart_cid is Some(cid) {
+    @encode.key(writer, "restart_cid")
+    @encode.string_value(writer, cid)
+  }
   if admission_wire is Some(original) {
     // Keep the old writer-first refusal precedence for explicit finite
     // callers: an invalid admission does not mask earlier output overflow.

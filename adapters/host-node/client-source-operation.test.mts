@@ -302,7 +302,7 @@ async function localOwnerFixture(t: TestContext, {standalone = false, beforeOpen
       {namespaceId: options.namespaceId, ref, currentAuthorization: true, localExecutionOwner: value}, control, publication);},
     frame() {return journal.lookupRunDefinition(ref, control, publication)!;},
     rows() {const db = new DatabaseSync(join(directory, 'client-requests.sqlite3'));
-      try {return db.prepare('SELECT * FROM client_local_execution_owners').all();} finally {db.close();}},
+      try {return db.prepare('SELECT * FROM client_local_execution_lock_receipts').all();} finally {db.close();}},
     mutate(sql: string) {const db = new DatabaseSync(join(directory, 'client-requests.sqlite3'));
       try {db.exec(sql);} finally {db.close();}},
     async reopen(beforeReopen?: (directory: string) => void | Promise<void>) {journal.close(); await store.close();
@@ -381,51 +381,36 @@ test('local execution owner observation rejects a changed retained frame instead
 
 test('a different stored anchor cannot certify the original local execution stopped', async t => {
   const f = await localOwnerFixture(t); f.start();
-  f.mutate("UPDATE client_local_execution_owners SET anchor_identity = '00000000-0000-0000-0000-000000000000'");
+  f.mutate("UPDATE client_local_execution_lock_receipts SET anchor_identity = '00000000-0000-0000-0000-000000000000'");
   await f.reopen();
   assert.equal(f.journal.observeStoppedLocalExecutionOwner(f.ref, f.frame()), false);
   assert.equal(f.frame().physicalCloseConfirmed, false);
 });
 
 
-test('partial and malformed unqualified anchors preserve ordinary opening without issuing an owner receipt', async t => {
-  for (const contents of ['', 'partial', 'z'.repeat(36)]) {
-    await t.test(`anchor length ${contents.length}`, async t => {
-      const f = await localOwnerFixture(t);
-      // Only a genuinely initialized, cleanly released Store can exercise
-      // qualification fallback. A lease-only fresh directory is not a format.
-      await f.reopen(directory => {
-        fs.writeFileSync(join(directory, 'owner-lease'), contents, {mode: 0o600});
-      });
-      assert.equal(f.start(), true);
-      assert.equal(f.rows().length, 0);
-      assert.equal(f.journal.observeStoppedLocalExecutionOwner(f.ref, f.frame()), false);
-      await f.reopen();
-      assert.equal(f.rows().length, 0);
-      assert.equal(f.journal.observeStoppedLocalExecutionOwner(f.ref, f.frame()), false);
-      assert.equal(f.frame().physicalCloseConfirmed, false);
-    });
-  }
+test('a malformed lock database is refused without resetting its original', async t => {
+  const f = await localOwnerFixture(t);
+  const original = Buffer.from('malformed SQLite original');
+  const name = ['.actql-publication-owner', 'sqlite3'].join('.');
+  let selected!: string;
+  await assert.rejects(f.reopen(directory => {
+    selected = join(directory, name);
+    fs.writeFileSync(selected, original);
+  }), {code: 'PublicationStoreLeaseUnavailable'});
+  assert.deepEqual(fs.readFileSync(selected), original);
 });
 
-test('missing or replaced historical anchors cannot certify the original execution stopped', async t => {
-  for (const replacement of [false, true]) {
-    await t.test(replacement ? 'replaced inode with same identity' : 'missing anchor', async t => {
-      const f = await localOwnerFixture(t);
-      assert.equal(f.start(), true);
-      const [original] = f.rows();
-      assert.ok(original);
-      await f.reopen(directory => {
-        const anchor = join(directory, 'owner-lease');
-        const contents = fs.readFileSync(anchor);
-        // Retain the old inode outside the Store so replacement cannot reuse it.
-        fs.renameSync(anchor, join(f.root, 'historical-owner-lease'));
-        if (replacement) fs.writeFileSync(anchor, contents, {mode: 0o600});
-      });
-      assert.deepEqual(f.rows(), [original]);
-      assert.equal(f.journal.observeStoppedLocalExecutionOwner(f.ref, f.frame()), false);
-      assert.equal(f.frame().physicalCloseConfirmed, false);
-      assert.equal(f.frame().observedTerminalOutcome, null);
-    });
-  }
+test('a replacement SQLite lock UUID cannot certify the original local execution stopped', async t => {
+  const f = await localOwnerFixture(t);
+  assert.equal(f.start(), true);
+  const [original] = f.rows();
+  assert.ok(original);
+  await f.reopen(directory => {
+    const name = ['.actql-publication-owner', 'sqlite3'].join('.');
+    fs.renameSync(join(directory, name), join(f.root, 'historical-owner.sqlite3'));
+  });
+  assert.deepEqual(f.rows(), [original]);
+  assert.equal(f.journal.observeStoppedLocalExecutionOwner(f.ref, f.frame()), false);
+  assert.equal(f.frame().physicalCloseConfirmed, false);
+  assert.equal(f.frame().observedTerminalOutcome, null);
 });

@@ -118,6 +118,7 @@ struct NativeClientSubmittedIntentRecord {
   run_state_original : String?
   run_state_observation : (Int64, String?)?
   preparation_problem : (String, String)?
+  restart_cid : String?
   // Same immutable state already restored by the selected Common snapshot,
   // bound to its authenticated Run definition. No availability or permission.
   restored_state_original : @host.ClientRetainedRunStateOriginal?
@@ -166,6 +167,7 @@ fn submitted_intent_body(
   run_admission~ : NativeClientSubmittedRunAdmission? = None,
   run_state_original~ : String? = None,
   run_state_observation~ : (Int64, String?)? = None,
+  restart_cid~ : String? = None,
   before_construction~ : ((Int32, Int32, Int32) -> Result[
     Unit,
     @host.ClientJournalEncodingIssue,
@@ -177,6 +179,7 @@ fn submitted_intent_body(
     before_construction~,
     run_state_original~,
     run_state_observation~,
+    restart_cid~,
     run_admission=run_admission.map(admission => {
       (admission.request, admission.run_definition_cid, admission.revision)
     }),
@@ -268,6 +271,7 @@ fn NativeClientRunJournal::inspect_submitted_intent_row_with_record(
     run_state_original: original.run_state_original,
     run_state_observation: original.run_state_observation,
     preparation_problem: original.preparation_problem,
+    restart_cid: original.restart_cid,
     restored_state_original: None,
   }
   if record.reference.request_id != row.key {
@@ -408,6 +412,7 @@ fn NativeClientRunJournal::retained_submission_with_run(
           run_state_original: decoded.run_state_original,
           run_state_observation: decoded.run_state_observation,
           preparation_problem: decoded.preparation_problem,
+          restart_cid: decoded.restart_cid,
           restored_state_original: @host.client_saved_submission_retained_state_original(
             snapshot,
           ),
@@ -562,6 +567,16 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
     Err(issue) => return Err(issue)
   }
   let original_reference = reference.original
+  let retired = match
+    client_journal_read(
+      self.database,
+      "client_submitted_intent_retirement",
+      "retired",
+      reads~,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   let plan = match
     @host.prepare_client_submitted_journal_append(
       original_reference,
@@ -612,6 +627,8 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
         )
       }),
       max_retained_intent_bytes=self.max_retained_intent_bytes,
+      retired~,
+      check_restart_usage=true,
     ) {
     Ok(@host.Retained(snapshot)) => {
       let original = @host.client_saved_submission_record(snapshot)
@@ -627,6 +644,7 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
         run_state_original: original.run_state_original,
         run_state_observation: original.run_state_observation,
         preparation_problem: original.preparation_problem,
+        restart_cid: original.restart_cid,
         restored_state_original: @host.client_saved_submission_retained_state_original(
           snapshot,
         ),
@@ -689,6 +707,7 @@ fn NativeClientRunJournal::record_submitted_intent_locked(
     run_state_original: None,
     run_state_observation: None,
     preparation_problem: None,
+    restart_cid: None,
     restored_state_original: None,
   })
   .map_err(issue => Physical(issue))

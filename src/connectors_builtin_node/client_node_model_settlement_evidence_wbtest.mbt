@@ -147,7 +147,7 @@ test "original Model state shares the bounded file staging and rollback" {
   ).unwrap()
   write.seal().unwrap()
   assert_true(files.read(key, body_ref) is Ok(saved) && saved == body)
-  write.finish(DiscardUncommittedEvidenceFiles)
+  write.finish(RemovePublishedEvidenceFiles)
   assert_true(files.read(key, body_ref) is Err(_))
   assert_true(write.pending.is_empty())
 }

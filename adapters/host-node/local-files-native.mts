@@ -1,4 +1,4 @@
-// Normal shared native image selection for Files and Store-owner custody.
+// Normal shared native image selection for Files custody.
 import {createRequire} from 'node:module';
 import {existsSync} from 'node:fs';
 import packageCustody from './initial-control-package-custody.cjs';

@@ -8,6 +8,10 @@ pub fn client_bind_node_sqlite_scope(SqliteDatabase, () -> Unit, () -> Unit, Boo
 
 pub fn client_bind_sqlite_transaction(SqliteDatabase, String) -> SqliteTransaction
 
+pub fn client_is_node_store_owner_artifact(String) -> Bool
+
+pub fn client_open_node_store_owner_lease(String) -> NodeStoreOwnerLease
+
 // Errors
 
 // Types and methods
@@ -22,6 +26,9 @@ pub(all) enum NodeSqliteWriteOutcome {
   ScopeWriteRefused(SqliteError)
   ScopeCommitUnknown(SqliteError)
 }
+
+#external
+pub type NodeStoreOwnerLease
 
 #external
 pub type SqliteDatabase
@@ -56,6 +63,7 @@ pub struct SqliteRecordHeader {
 type SqliteRecordLoan
 pub fn SqliteRecordLoan::keys_after(Self, String, String, Int32, max_key_bytes? : Int32) -> FixedArray[String]
 pub fn SqliteRecordLoan::keys_after_except_initial_shape(Self, String, String, Int32, Int32, Int32, Int32) -> FixedArray[String]
+pub fn SqliteRecordLoan::keys_between(Self, String, String, String, Int32, Int32) -> FixedArray[String]
 pub fn SqliteRecordLoan::matches(Self, String, String, SqliteRecordPoint?) -> Bool
 pub fn SqliteRecordLoan::observe(Self, String, String) -> Result[SqliteRecordHeader?, SqlitePointIssue]
 pub fn SqliteRecordLoan::read(Self, String, String, Int64, (Int64) -> Bool) -> Result[SqliteRecordPoint?, SqlitePointIssue]

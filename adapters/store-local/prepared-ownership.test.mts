@@ -1,6 +1,7 @@
+import {assertStoreOwnerHeld, assertStoreOwnerAvailable} from './fixtures/publication-owner-lock.fixture.mjs';
+import {isNodeStoreOwnerArtifact} from '../host-common/sqlite-transaction.mjs';
 import assert from 'node:assert/strict';
-import {mkdir, open, readFile, readdir, writeFile} from 'node:fs/promises';
-import type {FileHandle} from 'node:fs/promises';
+import {mkdir, readFile, readdir, rename, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
@@ -116,17 +117,16 @@ test('shared prepared exclusion survives Store cleanup until the same native Jou
   }});
   const original = await prepareLocalPublicationStoreOwnership(f.directory, bounds, dependency);
   const store = await adopt(f, original);
-  const owner = await readFile(join(f.directory, 'owner', 'owner.json'));
   assert.throws(() => journal.close(), error => error === cause);
   await assert.rejects(store.close(), {code: 'PublicationStoreCleanupPending'});
-  assert.deepEqual(await readFile(join(f.directory, 'owner', 'owner.json')), owner);
+  assertStoreOwnerHeld(f.directory);
   assert.equal((await closePreparedLocalPublicationStoreOwnership(original)).pending, true);
   permitted = true;
   journal.close();
   assert.equal(observeOriginalClientRequestJournalCustody(journal).databaseClosed, true);
   assert.equal(await store.close(), true);
   assert.equal((await closePreparedLocalPublicationStoreOwnership(original)).pending, false);
-  await assert.rejects(readFile(join(f.directory, 'owner', 'owner.json')), {code: 'ENOENT'});
+  assertStoreOwnerAvailable(f.directory);
   f.scratch.passed();
 });
 
@@ -142,7 +142,6 @@ test('prepared dependency keeps its captured receiver and refuses ambiguous or f
     return observation;
   }};
   const original = await prepareLocalPublicationStoreOwnership(f.directory, bounds, dependency);
-  const owner = await readFile(join(f.directory, 'owner', 'owner.json'));
   dependency.status = () => ({pending: false});
   await assert.rejects(closePreparedLocalPublicationStoreOwnership(original), error => error === cause);
   failure = false;
@@ -153,7 +152,7 @@ test('prepared dependency keeps its captured receiver and refuses ambiguous or f
     observation = value;
     await assert.rejects(closePreparedLocalPublicationStoreOwnership(original),
       {code: 'PublicationStoreCleanupPending'});
-    assert.deepEqual(await readFile(join(f.directory, 'owner', 'owner.json')), owner);
+    assertStoreOwnerHeld(f.directory);
   }
   observation = Object.freeze({pending: false});
   assert.equal((await closePreparedLocalPublicationStoreOwnership(original)).pending, false);
@@ -163,32 +162,30 @@ test('prepared dependency keeps its captured receiver and refuses ambiguous or f
 
 // Physical ownership/format/custody only. No operational Resource issuer or
 // new Store/key/Account authority follows from this explicit fixture.
-test('fresh prepared owner remains nominal and ordinary owner-only format refusal stays unchanged', async () => {
+test('fresh prepared owner remains nominal and refuses a competing Store', async () => {
   const f = await fixture();
   const original = await prepareLocalPublicationStoreOwnership(f.directory, bounds);
   assertOriginalPreparedLocalPublicationStoreOwnership(original, f.directory);
   assert.throws(() => assertOriginalPreparedLocalPublicationStoreOwnership({...original}, f.directory),
     {code: 'PublicationStoreOwnershipLost'});
   await assert.rejects(openLocalPublicationStore(f.configuration, f.control),
-    {code: 'LegacyPublicationStoreFormat'});
-  assert.deepEqual(await readdir(f.directory), ['owner']);
+    {code: 'PublicationStoreBusy'});
+  const names = await readdir(f.directory);
+  assert(names.length > 0 && names.every(isNodeStoreOwnerArtifact));
   assert.equal((await closePreparedLocalPublicationStoreOwnership(original)).pending, false);
-  await assert.rejects(readFile(join(f.directory, 'owner', 'owner.json')), {code: 'ENOENT'});
+  assertStoreOwnerAvailable(f.directory);
   f.scratch.passed();
 });
 
 test('same original fresh owner is adopted once and only Store close releases it', async () => {
   const f = await fixture();
   const original = await prepareLocalPublicationStoreOwnership(f.directory, bounds);
-  const owner = await readFile(join(f.directory, 'owner', 'owner.json'));
-  const store = await adopt(f, original);
-  const adoptedOwner = JSON.parse(await readFile(join(f.directory, 'owner', 'owner.json'), 'utf8'));
-  assert.deepEqual({...adoptedOwner, leaseAnchor: undefined}, {...JSON.parse(owner.toString('utf8')), leaseAnchor: undefined});
   const receipt = captureOriginalLocalExecutionOwner(original);
-  assert.deepEqual(adoptedOwner.leaseAnchor, receipt?.anchor, 'unsupported delivery never invents an execution receipt');
+  const store = await adopt(f, original);
+  assert.strictEqual(captureOriginalLocalExecutionOwner(original), receipt);
   await assert.rejects(adopt(f, original), {code: 'PublicationStoreOwnershipLost'});
   assert.equal((await closePreparedLocalPublicationStoreOwnership(original)).pending, true);
-  assert.deepEqual(JSON.parse(await readFile(join(f.directory, 'owner', 'owner.json'), 'utf8')), adoptedOwner);
+  assertStoreOwnerHeld(f.directory);
   assert.equal(await store.close(), true);
   assert.equal((await closePreparedLocalPublicationStoreOwnership(original)).pending, false);
   await assert.rejects(adopt(f, original), {code: 'PublicationStoreOwnershipLost'});
@@ -227,75 +224,26 @@ test('extra material in a prepared fresh prefix is still rejected without format
   const f = await fixture();
   const original = await prepareLocalPublicationStoreOwnership(f.directory, bounds);
   await writeFile(join(f.directory, 'unclassified'), 'retained-original');
-  await assert.rejects(adopt(f, original), {code: 'LegacyPublicationStoreFormat'});
+  await assert.rejects(adopt(f, original), {code: 'UnknownPublicationStoreFormat'});
   assert.equal((await closePreparedLocalPublicationStoreOwnership(original)).pending, false);
   assert.equal(await readFile(join(f.directory, 'unclassified'), 'utf8'), 'retained-original');
   f.scratch.passed();
 });
 
-test('changed owner refuses before format construction and original cleanup alone can recover', async () => {
+test('a replaced Store root refuses adoption and the original close does not retire a successor', async () => {
   const f = await fixture();
   const original = await prepareLocalPublicationStoreOwnership(f.directory, bounds);
-  const path = join(f.directory, 'owner', 'owner.json');
-  const wire = await readFile(path);
-  await writeFile(path, JSON.stringify({...JSON.parse(wire.toString('utf8')), token: 'changed-original'}));
-  await assert.rejects(adopt(f, original), {code: 'PublicationStoreOwnershipLost'});
-  await assert.rejects(readFile(join(f.directory, 'store.json')), {code: 'ENOENT'});
-  await assert.rejects(closePreparedLocalPublicationStoreOwnership(original), {code: 'PublicationStoreOwnershipLost'});
-  // This disposable fixture restores only its own original token bytes for
-  // original cleanup; it does not revive currentness or allow another adopt.
-  await writeFile(path, wire);
-  await assert.rejects(adopt(f, original), {code: 'PublicationStoreOwnershipLost'});
-  assert.equal((await closePreparedLocalPublicationStoreOwnership(original)).pending, false);
-  f.scratch.passed();
-});
-
-test('old pending durability retry never reads or removes a successor owner', async () => {
-  const f = await fixture();
-  const original = await prepareLocalPublicationStoreOwnership(f.directory, bounds);
-  const probe = await open(f.directory, 'r');
-  const prototype: Pick<FileHandle, 'sync'> = Object.getPrototypeOf(probe);
-  const {sync} = prototype;
-  await probe.close();
-  let injected = false;
-  prototype.sync = async function(this: FileHandle, ...args: Parameters<typeof sync>) {
-    // No other operation is in flight: this first sync is the original
-    // release's root-directory durability stage after owner removal.
-    if (!injected) {
-      injected = true; throw new Error('OriginalDirectorySyncPending');
-    }
-    return Reflect.apply(sync, this, args);
-  };
-  try { await assert.rejects(closePreparedLocalPublicationStoreOwnership(original), /OriginalDirectorySyncPending/); }
-  finally { prototype.sync = sync; }
-  assert.equal(injected, true);
-  await assert.rejects(readFile(join(f.directory, 'owner', 'owner.json')), {code: 'ENOENT'});
+  const receipt = captureOriginalLocalExecutionOwner(original);
+  const parked = join(f.scratch.path, 'original-publication');
+  await rename(f.directory, parked);
   const successor = await prepareLocalPublicationStoreOwnership(f.directory, bounds);
-  const wire = await readFile(join(f.directory, 'owner', 'owner.json'));
+  const later = captureOriginalLocalExecutionOwner(successor);
+  assert.notEqual(later.identity, receipt.identity);
+  await assert.rejects(adopt(f, original), {code: 'PublicationStoreLeaseChanged'});
+  await assert.rejects(readFile(join(f.directory, 'store.json')), {code: 'ENOENT'});
   assert.equal((await closePreparedLocalPublicationStoreOwnership(original)).pending, false);
-  assert.deepEqual(await readFile(join(f.directory, 'owner', 'owner.json')), wire);
+  assert.strictEqual(captureOriginalLocalExecutionOwner(successor), later);
+  assertStoreOwnerHeld(f.directory);
   assert.equal((await closePreparedLocalPublicationStoreOwnership(successor)).pending, false);
-  f.scratch.passed();
-});
-
-test('metadata sync failure before prepare returns drains its same writer before retiring owner', async () => {
-  const f = await fixture();
-  await mkdir(f.directory, {recursive: true});
-  const probe = await open(f.directory, 'r');
-  const prototype: Pick<FileHandle, 'sync'> = Object.getPrototypeOf(probe);
-  const {sync} = prototype;
-  await probe.close();
-  const cause = new Error('OriginalOwnerMetadataSyncFailed');
-  const captured: {writer?: FileHandle} = {};
-  prototype.sync = async function(this: FileHandle, ...args: Parameters<typeof sync>) {
-    if (captured.writer === undefined) {captured.writer = this; throw cause;}
-    return Reflect.apply(sync, this, args);
-  };
-  try { await assert.rejects(prepareLocalPublicationStoreOwnership(f.directory, bounds),
-    error => error === cause); }
-  finally { prototype.sync = sync; }
-  assert.ok(captured.writer);
-  assert.equal(captured.writer.fd, -1);
-  assert.deepEqual(await readdir(f.directory), []);
   f.scratch.passed();
 });

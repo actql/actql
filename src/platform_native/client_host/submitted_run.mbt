@@ -613,6 +613,7 @@ fn NativeClientRunJournal::accept_original_submitted_run(
           ),
           original.revision,
           observation,
+          restart_cid=original.restart_cid,
           before_construction=submitted_encode_construction(
             self.database,
             operations,

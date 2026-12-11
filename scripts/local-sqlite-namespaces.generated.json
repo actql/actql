@@ -5,6 +5,8 @@
   {"name":"client_run_custody","role":"Control","key":"Literal issued","owner":"Local Run admission"},
   {"name":"client_runs","role":"Run","key":"Logical request scope CID","owner":"Local Run Journal","formatBinding":"Runs"},
   {"name":"client_submitted_intent_usage","role":"Control","key":"Literal retained","owner":"Submission Journal"},
+  {"name":"client_submitted_intent_retirement","role":"Control","key":"Literal retired","owner":"Submission retirement in the original Journal Write"},
+  {"name":"client_submission_restarts","role":"Control","key":"Literal issued, or the fresh Submission ID","owner":"Explicit Submission restart in the original Journal Write"},
   {"name":"client_checkpoint_id_index","role":"BothByRow","key":"SHA-256 hex of authority scope CID + NUL + Checkpoint ID","owner":"Checkpoint locator writer","controlRows":"Active checkpoint ID locator used for cross-Run routing","runRows":"Archived locator written by replacement for the original Run"},
   {"name":"client_run_id_index","role":"Control","key":"SHA-256 hex of authority scope CID + NUL + public Run ID","owner":"Saved Run ID locator","formatBinding":"RunIdIndex"},
   {"name":"client_task_run_materials","role":"Run","key":"Logical request scope CID, with :<zero-based chunk> for split originals","owner":"Task material Journal"},

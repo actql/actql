@@ -462,6 +462,7 @@ pub fn[E] prepare_client_effect_run_journal_append(
       (request, definition_cid, 0L),
       preparing.revision,
       InitializeSavedObservation,
+      restart_cid=record.restart_cid,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Encoding(issue))

@@ -19,6 +19,9 @@ test "record key scans prepare once per projection across SQLite Read loans" {
     pages.push(loan.keys_after("first", "a", 1, max_key_bytes=2))
     pages.push(loan.keys_after("second", "", 1, max_key_bytes=0))
     prepares.push(record_scan_test_prepares(database))
+    pages.push(loan.keys_between("first", "", "é", 2, 2))
+    pages.push(loan.keys_between("first", "a", "ê", 2, 1))
+    prepares.push(record_scan_test_prepares(database))
   })
   record_scan_test_read(scope, points, loan => {
     let prior = expired.val.unwrap()
@@ -26,12 +29,25 @@ test "record key scans prepare once per projection across SQLite Read loans" {
       is Err(_)
     pages.push(loan.keys_after("first", "é", 2))
     pages.push(loan.keys_after("second", "", 1, max_key_bytes=1))
+    pages.push(loan.keys_between("first", "a", "ê", 2, 2))
     prepares.push(record_scan_test_prepares(database))
   })
   record_scan_test_close(database)
-  assert_eq(pages, [["a"], ["é"], ["b"], [""], ["é"], [""], [], ["b"]])
+  assert_eq(pages, [
+    ["a"],
+    ["é"],
+    ["b"],
+    [""],
+    ["é"],
+    [""],
+    ["a"],
+    [""],
+    [],
+    ["b"],
+    ["é"],
+  ])
   assert_true(prior_refused.val)
-  assert_eq(prepares, [1, 2, 2])
+  assert_eq(prepares, [1, 2, 3, 3])
 }
 
 ///|
