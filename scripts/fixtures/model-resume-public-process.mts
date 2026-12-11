@@ -18,13 +18,15 @@ import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
 import {inspect} from 'node:util';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
+import {observeLegacyModelDatabaseOpens} from './model-resource-cut.fixture.mjs';
 type FixtureArguments = {
   runtime: Record<'client' | 'httpHost' | 'environment' | 'inferFixture' | 'providerFixture' |
     'sourceObserver' | 'sourceEnvironment' | 'duckdbPackage' | 'observation' | 'contextApi' |
     'contextManager' | 'root', string>;
   root: string; phase: string; batches?: number; transport?: 'local' | 'https'; count?: number; acquired?: boolean;
   secondModelScope?: boolean; modelUnitId?: string;
-  checkpointTtlMs?: number; leaseMs?: number; previousGeneration?: string; providerRevision?: string; inputTexts?: string[]; onNonSuccess?: string;
+  checkpointTtlMs?: number; leaseMs?: number; maxReviewBytes?: number; resumeAfterAnswer?: boolean;
+  previousGeneration?: string; providerRevision?: string; inputTexts?: string[]; onNonSuccess?: string;
   combined?: boolean; composed?: boolean; permitModel?: boolean; denyInfer?: boolean; immediate?: boolean; denyEgress?: boolean;
   changeSource?: boolean; sourceDelegate?: boolean; historicalSource?: boolean; usageOverflow?: boolean;
   usageOverflowInput?: string;
@@ -58,6 +60,8 @@ type TelemetryContext = {context: typeof import('@opentelemetry/api').context;
   manager: import('@opentelemetry/api').ContextManager; parent: import('@opentelemetry/api').Context};
 
 const options = JSON.parse(readFileSync(0, 'utf8')) as FixtureArguments;
+const assertJournalOpens = options.resumeAfterAnswer === false
+  ? observeLegacyModelDatabaseOpens(join(options.root, 'host', 'state', 'client.sqlite3')) : undefined;
 // Source and packed acceptance supply ordinary public entry points explicitly.
 // A missing installation is an error, never a fallback to checkout internals.
 const {runtime} = options;
@@ -381,6 +385,8 @@ if (phase === 'cancel-recovery-commit-refused') {
   };
 }
 const checkpointAuthorization = {checkpointTtlMs, leaseMs: options.leaseMs ?? 1000,
+  ...(options.maxReviewBytes === undefined ? {} : {maxReviewBytes: options.maxReviewBytes}),
+  ...(options.resumeAfterAnswer === undefined ? {} : {resumeAfterAnswer: options.resumeAfterAnswer}),
   // The old independent fence is still present for configurations on the old Journal.
   ...(options.legacyFence ? {sweepPage: 100} : {}),
   ...(options.permitModel ? {decide: (view: {subject: unknown; requiredClaims: readonly unknown[]}) => ({decision: 'permit', subject: view.subject,
@@ -920,6 +926,14 @@ const execute = async () => { try {
       await client!.reviewCheckpoint(summary);
       save('model_invocation-summary.json', summary);
       output({runId: state.run_id, status: state.status, summary, resolution});
+    } else if (phase === 'probe-small-review') {
+      const summary = read<CheckpointSummary>('model_invocation-summary.json');
+      await assert.rejects(client!.reviewCheckpoint(summary), {code: 'CheckpointReviewTooLarge'});
+      const state = await run!.status();
+      output({runId: state.run_id, status: state.status});
+    } else if (phase === 'approve-deferred') {
+      const state = await run!.status();
+      output({runId: state.run_id, status: state.status, resolution});
     } else if (phase === 'approve-replacement-probe') {
       const refusal = await until(() => observations.find(value => value.name === 'model_resume_failed' &&
         value.detail?.code === 'ClientModelProviderSelectionChanged'), {allowFailed: true});
@@ -979,6 +993,7 @@ const execute = async () => { try {
     telemetryContext!.manager.disable();
   }
   sourceObservation?.restore();
+  assertJournalOpens?.();
 } };
 if (telemetryContext === undefined) await execute();
 else await telemetryContext.context.with(telemetryContext.parent, execute);
