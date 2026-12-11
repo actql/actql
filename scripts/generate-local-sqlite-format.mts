@@ -39,6 +39,7 @@ type LocalFormat = {
   }>;
   readonly connectionProfile: Readonly<{journalMode: 'wal'; lockingMode: 'normal'; synchronous: 2}>;
   readonly stateOwnership: Readonly<{
+    platform: 'native';
     directory: 'stateDirectory';
     acquire: 'flock-exclusive-nonblocking-before-either-sqlite-open';
     release: 'after-all-opened-sqlite-connections-close';
@@ -354,7 +355,7 @@ if (journalMode !== 'wal' || lockingMode !== 'normal' || synchronous !== 2) {
 const {records, stateOwnership} = definition;
 const {adoption, settings, runIdLocator, runReferenceLocator, publicationIndex, publicationContract,
   modelResourceCut} = records;
-if (stateOwnership.directory !== 'stateDirectory' ||
+if (stateOwnership.platform !== 'native' || stateOwnership.directory !== 'stateDirectory' ||
     stateOwnership.acquire !== 'flock-exclusive-nonblocking-before-either-sqlite-open' ||
     stateOwnership.release !== 'after-all-opened-sqlite-connections-close' ||
     adoption.store !== 'journal' || settings.store !== 'journal' || runIdLocator.store !== 'journal' ||

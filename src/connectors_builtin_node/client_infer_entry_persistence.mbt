@@ -262,7 +262,7 @@ fn[Plan] bind_node_model_journal_write(
     )
     match result {
       Committed(_) => {
-        finish_files(KeepCommittedEvidenceFiles)
+        finish_files(KeepPublishedEvidenceFiles)
         guard staged is Some(original) else {
           return Err(node_model_entry_unavailable())
         }
@@ -281,13 +281,13 @@ fn[Plan] bind_node_model_journal_write(
         Err(cause)
       }
       DefinitelyNotCommitted(cause) => {
-        finish_files(DiscardUncommittedEvidenceFiles)
+        finish_files(RemovePublishedEvidenceFiles)
         write_refused = rolled_back
         retryable = staging && rolled_back
         Err(cause)
       }
       Conflict(cause) | Unavailable(cause) => {
-        finish_files(DiscardUncommittedEvidenceFiles)
+        finish_files(RemovePublishedEvidenceFiles)
         Err(cause)
       }
       OutcomeUnknown(_, Some(cause)) => Err(cause)
@@ -301,7 +301,7 @@ fn[Plan] bind_node_model_journal_write(
     // Keep the original physical uncertainty if the exact Read is refused.
     match journal.recover(attempt, rows => observe(rows, original)) {
       Ok(true) => {
-        finish_files(KeepCommittedEvidenceFiles)
+        finish_files(KeepPublishedEvidenceFiles)
         unknown = None
         original.4.acknowledge()
         Ok(Some(original.0))

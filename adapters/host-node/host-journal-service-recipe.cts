@@ -60,10 +60,10 @@ const directoryLimits = record({maxEntries: journal.maxInspectionEntries,
 // Internal allocator alternatives stay behind the same native receiver chain;
 // no live zone pointer or exclusive whole-heap reservation is asserted here.
 const phases = record({
-  ownershipLease: record({descriptors: 2, anchorBytes: 36,
+  ownershipLease: record({connections: 1, identityBytes: 36,
     lifetime: 'same Store owner before journal inspection through original child cleanup',
-    domains: freeze(['same delivered Local Files native image/loader and fixed opaque root/lease wrappers',
-      'original directory and regular-file descriptors, nonblocking flock, fixed UUID bytes and exact fstat/openat identity',
+    domains: freeze(['retained SQLite connection to the dedicated owner database',
+      'exclusive locking with immediate busy refusal, fixed UUID and current root',
       'original Store token and independently retained constructor/close failure custody'])}),
   shared: record({lifetime: 'same-selected-process-and-all-escaped-module-aliases',
     domains: freeze(['same managed runtime and lazy compiled modules',
@@ -130,7 +130,7 @@ function declareHostJournalServiceRecipe<SharedControl extends object>(sharedCon
   return record({kind: 'selected-node-host-journal-service-recipe', sharedControl,
     journal, ownershipBounds, ownershipDirectoryLimits, rootFormatDirectoryLimits,
     directoryLimits, phases, selectArguments: selectHostJournalServiceArguments,
-    installationAttempts: 1, ownershipLeaseDescriptors: 2, ownershipLeaseBytes: 36,
+    installationAttempts: 1, ownershipLeaseConnections: 1, ownershipIdentityBytes: 36,
     writableConnections: 2, isolatedCopyConnections: 1,
     coldBeforeWritable: true, refilledOnClose: false,
     numericalBackingClaim: false, allocationSuccessGuaranteed: false});

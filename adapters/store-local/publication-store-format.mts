@@ -46,6 +46,7 @@ export async function admitExistingStoreFormat(root: string, storeContractPath: 
   // The lock database can survive an interrupted first open.
   if ((existingNames?.length as number) > 0) {
     if (!existingNames!.includes('store.json')) {
+      // The legacy owner directory is evidence of an unsupported partial Store.
       const legacy = existingNames!.some(name => [
         'objects', 'contracts', 'indexes', 'staging', 'owner',
       ].includes(name));

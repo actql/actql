@@ -4062,6 +4062,66 @@ test(`owned physical quota ${phase} retains ${afterCommit?'committed':'rolled-ba
 });
 }
 
+test('an existing Store with a legacy flock anchor refuses before creating the SQLite lock', async t => {
+  const {store, configuration, directory} = await fixture(t);
+  const contract = await readFile(join(directory, 'store.json'));
+  await store.close();
+  const legacy = await mkdtemp(join(tmpdir(), 'actql-legacy-publication-store-'));
+  t.after(() => removeFixtureDirectory(legacy));
+  const anchor = Buffer.from('12345678-1234-1234-1234-123456789abc');
+  await writeFile(join(legacy, 'store.json'), contract);
+  await writeFile(join(legacy, 'owner-lease'), anchor);
+  await assert.rejects(openLocalPublicationStore({...configuration, directory: legacy}, contractControl),
+    code('LegacyPublicationStoreFormat'));
+  assert.deepEqual((await readdir(legacy)).sort(), ['owner-lease', 'store.json']);
+  assert.deepEqual(await readFile(join(legacy, 'owner-lease')), anchor);
+  assert.deepEqual(await readFile(join(legacy, 'store.json')), contract);
+});
+
+test('a dead local Store owner is reclaimed without weakening live exclusion',
+  {timeout: 30_000}, async t => {
+    const {store, configuration} = await fixture(t);
+    await store.putSemantic(resultSchemaWire, cids.schema);
+    await store.close();
+
+    const storeUrl = new URL('./publication-store.mjs', import.meta.url).href;
+    const controlUrl = new URL('../host-common/publication-contract-control.fixture.mjs', import.meta.url).href;
+    const holder = spawn(process.execPath, ['--input-type=module', '--eval', `
+      import {openLocalPublicationStore} from ${JSON.stringify(storeUrl)};
+      import {createPublicationContractControlFixture} from ${JSON.stringify(controlUrl)};
+      await openLocalPublicationStore(${JSON.stringify(configuration)}, createPublicationContractControlFixture());
+      process.once('message', () => {});
+      process.send('open');
+    `], {stdio: ['ignore', 'ignore', 'pipe', 'ipc']});
+    let stderr = '';
+    holder.stderr!.setEncoding('utf8').on('data', chunk => {stderr += chunk;});
+    const exited = once(holder, 'close');
+    t.after(async () => {
+      if (holder.exitCode === null && holder.signalCode === null) holder.kill('SIGKILL');
+      await exited;
+    });
+    const [ready] = await Promise.race([
+      once(holder, 'message', {signal: t.signal}),
+      exited.then(([exitCode, signal]) => {
+        throw new Error(`Store holder exited before open: ${exitCode}/${signal}\n${stderr}`);
+      }),
+    ]);
+    assert.equal(ready, 'open');
+    await assert.rejects(openLocalPublicationStore(configuration, contractControl), code('PublicationStoreBusy'));
+    assert.equal(holder.kill('SIGKILL'), true);
+    assert.deepEqual(await exited, [null, 'SIGKILL']);
+
+    const successor = await openLocalPublicationStore(configuration, contractControl);
+    try {
+      assert.equal((await successor.readSemanticBytes(cids.schema)).toString(), resultSchemaWire);
+      await assert.rejects(openLocalPublicationStore(configuration, contractControl), code('PublicationStoreBusy'));
+    } finally {
+      await successor.close();
+    }
+    const reopened = await openLocalPublicationStore(configuration, contractControl);
+    await reopened.close();
+  });
+
 test('restart reclaims a prepared payload abandoned by process exit',
   async t => {
     const directory = await mkdtemp(join(

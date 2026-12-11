@@ -58,6 +58,11 @@ for (const mode of ['throw', 'no-ack'] as const) {
       assert.equal(f.store.status().closed, false);
       assert.deepEqual(f.ownedKey, Buffer.alloc(32, 7));
       assertStoreOwnerHeld(f.directory);
+      // A different SQLite connection can close successfully without
+      // acknowledging the original Store connection or retiring its key.
+      const foreign = new DatabaseSync(':memory:');
+      foreign.close();
+      assert.deepEqual(f.ownedKey, Buffer.alloc(32, 7));
       await assert.rejects(openLocalPublicationStore(f.configuration, f.control), {code: 'PublicationStoreBusy'});
       await assert.rejects(f.store.observeOriginalModelStorageBinding(), {code: 'PublicationStoreClosed'});
     } finally {

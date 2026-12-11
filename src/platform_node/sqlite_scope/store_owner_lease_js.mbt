@@ -29,6 +29,7 @@ priv type StoreOwnerRoot
 priv enum StoreOwnerLeaseIssue {
   Busy
   Unavailable
+  LegacyFormat
   Changed
   CleanupPending
 }
@@ -41,6 +42,7 @@ fn[T] refuse_store_owner_lease(
   let code = match issue {
     Busy => "PublicationStoreBusy"
     Unavailable => "PublicationStoreLeaseUnavailable"
+    LegacyFormat => "LegacyPublicationStoreFormat"
     Changed => "PublicationStoreLeaseChanged"
     CleanupPending => "PublicationStoreLeaseCleanupPending"
   }
@@ -54,6 +56,17 @@ pub fn client_open_node_store_owner_lease(root : String) -> NodeStoreOwnerLease 
   let original_root = match
     sqlite_attempt(() => sqlite_store_owner_root(root)) {
     Ok(original) => original
+    Err(cause) => return refuse_store_owner_lease(Unavailable, cause~)
+  }
+  // A prior Node process can still hold the flock anchor. Never open the
+  // SQLite lock on a root carrying either original ownership marker.
+  match
+    sqlite_attempt(() => {
+      sqlite_store_owner_marker_exists(root, "owner-lease") ||
+      sqlite_store_owner_marker_exists(root, "owner")
+    }) {
+    Ok(false) => ()
+    Ok(true) => return refuse_store_owner_lease(LegacyFormat)
     Err(cause) => return refuse_store_owner_lease(Unavailable, cause~)
   }
   let database = match
@@ -200,6 +213,16 @@ extern "js" fn sqlite_store_owner_root(root : String) -> StoreOwnerRoot =
   #|   const entry = lstatSync(root, {bigint: true});
   #|   if (!entry.isDirectory()) throw new TypeError('InvalidPublicationStoreRoot');
   #|   return entry;
+  #| }
+
+///|
+extern "js" fn sqlite_store_owner_marker_exists(
+  root : String,
+  name : String,
+) -> Bool =
+  #| (root, name) => {
+  #|   const path = process.getBuiltinModule('node:path').join(root, name);
+  #|   return process.getBuiltinModule('node:fs').lstatSync(path, {throwIfNoEntry: false}) !== undefined;
   #| }
 
 ///|

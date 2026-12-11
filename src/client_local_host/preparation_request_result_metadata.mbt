@@ -327,6 +327,18 @@ pub fn[I] reserve_request_submitted_journal_decode(
     return Err(WrongPhase)
   }
   match stage {
+    @publication_host.SubmittedJournalIntent(_, _, _, _) => {
+      if measured is Some(_) {
+        return Err(WrongPhase)
+      }
+      if working <= peak {
+        return check_request_result_metadata_owner(owner, input)
+      }
+      reserve_request_result_read_metadata_peak(owner, input, working - peak).map(_ => {
+          value.submitted_decode_peak = Some((working, None))
+        },
+      )
+    }
     @publication_host.SubmittedJournalCanonical(bytes, text, nodes, depth) => {
       if measured is Some(_) {
         return Err(WrongPhase)

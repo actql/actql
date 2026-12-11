@@ -7032,6 +7032,7 @@ pub fn ClientLocalSavedRunOriginal::checkpoint_status(Self, project_control? : B
 pub fn ClientLocalSavedRunOriginal::committed_read_context(Self, ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.CommittedPublicationLimits) -> Result[CommittedReadContext, @run_publication.CommittedPublicationIssue]
 pub fn ClientLocalSavedRunOriginal::direct_model_publication(Self, ClientLocalNodeValuesInstalledPolicy, ClientCompiledRun, ClientLocalNodeValuesPublicationBinding, (Int32, Int32, Int32) -> Bool) -> (ClientLocalNodeModelJournalOriginal, ClientLocalNodeValuesPublicationOriginal, @run_publication.PublicationContract, String)?
 pub fn ClientLocalSavedRunOriginal::effect_ledger_entries(Self) -> ArrayView[@effect_application.EffectLedgerEntry]
+pub fn ClientLocalSavedRunOriginal::model_original_retirement_preimage(Self) -> ClientOriginalModelRetirementPreimage?
 pub fn ClientLocalSavedRunOriginal::originals(Self) -> (ClientSavedSubmissionSnapshot, ClientLocalRunPolicyOriginal, ClientRunObservationOriginals)
 pub fn ClientLocalSavedRunOriginal::publication_binding(Self) -> String?
 pub fn ClientLocalSavedRunOriginal::publication_policy_original(Self) -> String?
@@ -7443,6 +7444,13 @@ pub(all) struct ClientOperationJournal[Plan, Original, Mark, Evidence, Attempt, 
 }
 
 type ClientOriginalKeyedPrefixLookup
+
+pub struct ClientOriginalModelRetirementPreimage {
+  run : ClientJournalPhysicalRow
+  submission : ClientJournalPhysicalRow
+  policy : ClientLocalRunPolicyOriginal
+}
+pub fn ClientOriginalModelRetirementPreimage::deletion_due(Self, String) -> Bool
 
 pub(all) enum ClientPrivateContinuationRetentionIssue {
   InvalidLedger
@@ -8981,6 +8989,7 @@ pub(all) enum ClientSubmittedJournalAppendPlan {
 
 pub(all) enum ClientSubmittedJournalConstruction {
   SubmittedJournalParse(Int32)
+  SubmittedJournalIntent(Int32, Int32, Int32, Int32)
   SubmittedJournalCanonical(Int32, Int64, Int32, Int32)
   SubmittedJournalRetained(Int32, Int64, Int32, Int32)
 }

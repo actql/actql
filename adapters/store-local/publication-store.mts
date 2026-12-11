@@ -228,8 +228,10 @@ async function openOriginalLocalPublicationStore(
     maxDepth: configuration.maxContractDepth,
   });
   const root = configuration.directory;
-  if (prepared !== undefined && prepared.root !== root) fail('PublicationStoreOwnershipLost');
-  if (prepared !== undefined) await prepared.ownership!.assertCurrent();
+  if (prepared !== undefined) {
+    if (prepared.root !== root || prepared.ownership === undefined) fail('PublicationStoreOwnershipLost');
+    prepared.ownership.assertCurrent();
+  }
   const objectsDirectory = resolve(root, 'objects');
   const contractsDirectory = resolve(root, 'contracts');
   const stagingDirectory = resolve(root, 'staging');
@@ -258,12 +260,19 @@ async function openOriginalLocalPublicationStore(
   await mkdir(root, {recursive: true, mode: 0o700});
   // Hold the same physical exclusion through bootstrap, capacity recovery,
   // journal adoption, and the final Store cleanup acknowledgment.
-  const originalOwnership = prepared?.ownership ?? await acquireStoreOwnership(root, configuration.privateEvidenceKey);
-  const ownership: ReleaseOwnership = prepared === undefined
-    ? originalOwnership : Object.freeze({release: () => releasePreparedOwnership(prepared)});
-  if (prepared !== undefined) {
-    originalOwnership.assertCurrent();
-    if (prepared.phase !== 'adopting' || prepared.closing) fail('PublicationStoreOwnershipLost');
+  let originalOwnership: Awaited<ReturnType<typeof acquireStoreOwnership>>;
+  let ownership: ReleaseOwnership;
+  if (prepared === undefined) {
+    originalOwnership = await acquireStoreOwnership(root, configuration.privateEvidenceKey);
+    ownership = originalOwnership;
+  } else {
+    const retained = prepared.ownership;
+    if (retained === undefined || prepared.phase !== 'adopting' || prepared.closing) {
+      fail('PublicationStoreOwnershipLost');
+    }
+    retained.assertCurrent();
+    originalOwnership = retained;
+    ownership = Object.freeze({release: () => releasePreparedOwnership(prepared)});
     prepared.phase = 'adopted';
   }
   let deliveryIndex: StoreIndex | undefined;
