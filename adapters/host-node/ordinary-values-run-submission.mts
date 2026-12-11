@@ -130,7 +130,7 @@ type Installation = Readonly<{
       observe(ref: Reference): boolean | Promise<boolean>;
     }>;
   settle?(submission: Submission, stop: NodeValuesSettledStop): Promise<void>;
-  failModelPreDispatch?(submission: Submission, reserved: NodeValuesDispatchReservation,
+  failPreDispatch?(submission: Submission, reserved: NodeValuesDispatchReservation,
     current: () => boolean, policy: InstalledPolicy): void;
 }> & PublisherSelection;
 
@@ -251,8 +251,8 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     }, failureObserved => {
       const causes = stopFacts(ref, failureObserved);
       return selectModelJournal?.unresolved() === true ? {...causes, unresolvedModelCalls: true} : causes;
-    }, bound.model !== true || original.failModelPreDispatch === undefined ? undefined :
-      reserved => original.failModelPreDispatch!(submission, reserved, current, policy));
+    }, (bound.model !== true && admission.sourceOriginals === undefined) || original.failPreDispatch === undefined ? undefined :
+      reserved => original.failPreDispatch!(submission, reserved, current, policy));
     void start(submission, requested, {ref, runDefinition: definition},
       {plan, managedRun, valuesDispatch, ...dispatchSources, ...(selectModelJournal === undefined ? {} : {selectModelJournal}),
         ...(publication === undefined ? {} :
@@ -289,8 +289,18 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
 
   async function resumeSource(prepared: NodeValuesSourceSubmissionOriginal, ref: Reference, saved: object, definitionWire: string) {
     const {request} = prepared;
-    const {bound, policy} = withInstalledPolicy(request, prepared, policy =>
-      ({bound: prepare(request, policy, prepared, definitionWire), policy}));
+    let selected;
+    try {
+      selected = withInstalledPolicy(request, prepared, policy =>
+        ({bound: prepare(request, policy, prepared, definitionWire), policy}));
+    } catch (cause) {
+      if ((cause as {code?: unknown})?.code === 'RunHostTaskDefinitionRejected') {
+        // The current Source generation cannot adopt the retained Task Definition.
+        throw Object.assign(new Error('ClientRunStartDenied', {cause}), {code: 'ClientRunStartDenied'});
+      }
+      throw cause;
+    }
+    const {bound, policy} = selected;
     if (!('capturedTask' in bound)) throw unavailable();
     await admitAndStart(request, prepared, bound, policy, await bound.prepareSources(), {saved, ref});
   }

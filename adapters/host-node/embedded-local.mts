@@ -2677,12 +2677,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const checkpointModel = modelInstallation ?? modelSdkInstallation?.verifiedSdkInstallations ??
     (llm !== undefined && project !== undefined &&
       installedProjectOriginalsForRuntime(project, projectRuntime).modelRegistry !== undefined ? project : undefined);
-  // Stage 2b removes this split when the combined Journal retains the
-  // original bindings needed to resume a multi-Source Run after restart.
-  const configuredSourceOnly = selectedSourcePaths.length === 1 && selectedEffectPaths.length === 0 &&
+  const configuredSourceOnly = selectedSourcePaths.length > 0 && selectedEffectPaths.length === 0 &&
     originalSourcePreparation === undefined && effectInstallation === undefined && llm === undefined;
   const checkpointRoute = configuredAccount === undefined ? undefined :
-    selectInstalledCheckpointRoute(configuredAccount, checkpointModel, configuredSourceOnly);
+    selectInstalledCheckpointRoute(configuredAccount, checkpointModel, {configuredSourceOnly});
   const eligibleForCanonicalResult = mockSourceInstallation ||
     (mode === 'local' || configuredAccount !== undefined && observationConnection === undefined) &&
       originalSourcePreparation === undefined && (selectedSourcePaths.length === 0 || configuredSourceOnly) &&
@@ -5103,14 +5101,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         return {cancellationRequested: false, modelFenceRequired: false, modelFenced: false,
           unresolvedModelCalls: false, unresolvedEffects: false, reconciliationRequired: false, failureObserved};
       },
-      failModelPreDispatch(submission, {ref, dispatch: reserved}, current, policy) {
+      failPreDispatch(submission, {ref, dispatch: reserved}, current, policy) {
         const {principalId, connection} = requireSubmissionWork(submission).request;
         const work = Object.freeze({principalId, connection, ref});
         workspace.begin(work);
         let failure: unknown;
         try {
           const {body, run, submission: fundSubmission, construction, nested} = bindNodeJournalReadFunding(workspace, work);
-          checked(moon.clientRecordNodeModelPreDispatchRefusal(local.journal.scopedFacts, reserved,
+          checked(moon.clientRecordNodeRunPreDispatchRefusal(local.journal.scopedFacts, reserved,
             ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, policy.original, now(), current,
             body, fundSubmission, run, construction, nested));
         } catch (cause) {failure = cause; throw cause;}

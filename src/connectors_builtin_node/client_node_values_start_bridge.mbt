@@ -475,8 +475,8 @@ pub fn client_observe_node_values_physical_claim(
 }
 
 ///|
-#export_name("clientRecordNodeModelPreDispatchRefusal")
-pub fn client_record_node_model_pre_dispatch_refusal(
+#export_name("clientRecordNodeRunPreDispatchRefusal")
+pub fn client_record_node_run_pre_dispatch_refusal(
   journal : @node_journal.Journal,
   reserved : @publication_host.ClientLocalNodeValuesObservedStartStep,
   namespace_id : String,
@@ -514,7 +514,7 @@ pub fn client_record_node_model_pre_dispatch_refusal(
         record.request,
       )
       guard reader.matches(owner.namespace_name, owner.key, None) &&
-        @publication_host.prepare_client_model_pre_dispatch_refusal(
+        @publication_host.prepare_client_run_pre_dispatch_refusal(
           reserved,
           saved,
           at,

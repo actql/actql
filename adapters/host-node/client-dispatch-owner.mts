@@ -2134,9 +2134,13 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
           entry.unresolvedCleanup = true;
         }
       }
-      if (entry.valuesStop === undefined && entry.reserved && !entry.physicalStartClaimAttempted &&
-          !resumesDebug && !entry.abort.signal.aborted) {
-        entry.failureObservationPending = true;
+      if (entry.reserved && !entry.physicalStartClaimAttempted && !resumesDebug && !entry.abort.signal.aborted) {
+        if (held?.plan?.kind !== 'infer' && valuesDispatch?.recordPreDispatchFailure !== undefined) {
+          entry.recordPreDispatchFailure = valuesDispatch.recordPreDispatchFailure;
+        }
+        if (entry.valuesStop === undefined || entry.recordPreDispatchFailure !== undefined) {
+          entry.failureObservationPending = true;
+        }
       }
       if (failedExecution !== undefined) entry.cleanupOwner = failedExecution;
       if (entry.physicalStarted && entry.cleanupOwner !== undefined) {

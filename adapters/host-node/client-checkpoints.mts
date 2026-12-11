@@ -163,10 +163,10 @@ const combinedSourceCheckpointFields = ['reviewers', 'hostKey', 'reviewReaders',
 
 // The remaining pre-Run, Source and Target settings move with stage 4b.
 export function selectInstalledCheckpointRoute(authorization: Authorization, model: object | undefined,
-    configuredSource = false) {
+    {configuredSourceOnly = false}: Readonly<{configuredSourceOnly?: boolean}> = {}) {
   if (legacyCheckpointFields.some(name => name in authorization)) return 'legacy';
   if (!modelCheckpointFields.some(name => name in authorization)) return 'combined';
-  if (configuredSource && modelCheckpointFields.every(name =>
+  if (configuredSourceOnly && modelCheckpointFields.every(name =>
     !(name in authorization) || combinedSourceCheckpointFields.includes(name))) return 'combined';
   return model !== undefined && authorization.hostKey !== undefined ? 'combined-model' : 'legacy';
 }

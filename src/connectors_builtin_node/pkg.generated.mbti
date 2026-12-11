@@ -6254,7 +6254,7 @@ pub fn client_record_node_effect_dispatch_batch_response(@journal.Journal, Clien
 
 pub fn client_record_node_effect_dispatch_batch_unknown(@journal.Journal, ClientNodeEffectResumeAdmissionInput, FixedArray[@effect_application.EffectLedgerEntry], ClientNodeEffectJournalAccess) -> Result[Unit, ClientNodeEffectResolutionIssue]
 
-pub fn client_record_node_model_pre_dispatch_refusal(@journal.Journal, @run_publication_host.ClientLocalNodeValuesObservedStartStep, String, String, String, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, String, () -> Bool, (Int64) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int64) -> Bool, (Int32, Int32, Int32) -> Bool) -> Result[Unit, @journal.HostError]
+pub fn client_record_node_run_pre_dispatch_refusal(@journal.Journal, @run_publication_host.ClientLocalNodeValuesObservedStartStep, String, String, String, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, String, () -> Bool, (Int64) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (String, Int32, Double, Double, Int32, Int32) -> Bool, (Int64) -> Bool, (Int32, Int32, Int32) -> Bool) -> Result[Unit, @journal.HostError]
 
 pub fn client_recover_effect_response_projection(JsEffectSettlementValue, () -> Bool, () -> Unit, () -> JsEffectSettlementValue) -> JsEffectSettlementValue
 

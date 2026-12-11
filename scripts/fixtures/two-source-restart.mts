@@ -42,15 +42,6 @@ type ProviderFailure = Error & {code?: string};
 type SubmissionFailure = ProviderFailure & {submissionRef?: SubmissionRef; cause?: {code: string}};
 type CleanupFailure = Error & {code?: string; cleanupPending?: boolean;
   failures: {primary: ProviderFailure; cleanup: ProviderFailure}[]};
-type EvidenceAcquisition = {
-  stage: number; input: number; task: number;
-  checkedSource: {requirementCid: string; sourceRef: string};
-  physicalBinding: Record<'database' | 'schema' | 'table', string> & {
-    utf8_hex: Record<'database' | 'schema' | 'table', string>;
-  };
-  readTuple: {resource: string};
-};
-
 const [configurationPath, action, caseName = action] = process.argv.slice(2);
 const configuration: Configuration = JSON.parse(await readFile(configurationPath, 'utf8'));
 const {root, fixtureDirectory, runtime, installation, authorization: baseAuthorization} = configuration;
@@ -96,20 +87,25 @@ function zeroRetained(usage: ResourceUsage | undefined) {
   assert.ok(BigInt(usage.peakRetentionBytes) > 0n, 'the fixture exercised positive acquisition retention');
 }
 function inventory(row: Journal[number]): string {
-  const wire: string = JSON.parse(row.run_admission_evidence_json as string).sourceInventory;
-  const value: {acquisitions: EvidenceAcquisition[]} = JSON.parse(wire);
-  assert.equal(value.acquisitions.length, 2);
-  assert.deepEqual(value.acquisitions.map(item => [item.stage, item.input, item.task]), [[0, 0, 0], [1, 0, 1]]);
-  assert.notEqual(value.acquisitions[0].checkedSource.requirementCid, value.acquisitions[1].checkedSource.requirementCid);
-  assert.notEqual(value.acquisitions[0].checkedSource.sourceRef, value.acquisitions[1].checkedSource.sourceRef);
-  assert.deepEqual(value.acquisitions.map(item => item.physicalBinding.database),
-    [installation.databases.left, installation.databases.right]);
-  assert.equal(wire, canonical(value));
-  for (const item of value.acquisitions) {
-    assert.equal(item.physicalBinding.database, item.readTuple.resource);
-    for (const key of ['database', 'schema', 'table'] as const) {
-      assert.equal(Buffer.from(item.physicalBinding[key]).toString('hex'), item.physicalBinding.utf8_hex[key]);
-    }
+  const wire = row.source_acquisition_original;
+  assert.ok(wire, 'the configured Source Run retains its acquisition companion');
+  const value = JSON.parse(wire);
+  assert.equal(value.run_definition_cid, row.run_definition_cid);
+  const acquisitions = value.acquisitions;
+  assert.deepEqual(acquisitions.map((item: {coordinates: number[]}) => item.coordinates), [[0, 0, 0], [1, 0, 1]]);
+  assert.notEqual(acquisitions[0].source_ref, acquisitions[1].source_ref);
+  assert.notEqual(acquisitions[0].selection_cids[0], acquisitions[1].selection_cids[0]);
+  const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(canonical(value)).digest('hex');
+  for (const [index, database] of [installation.databases.left, installation.databases.right].entries()) {
+    const table = 'records';
+    const schema = 'main';
+    const hex = (value: string) => Buffer.from(value).toString('hex');
+    assert.equal(acquisitions[index].physical_binding_cid, cid({
+      version: 'actql-installed-duckdb-target/0.1', database, schema, table,
+      utf8_hex: {database: hex(database), schema: hex(schema), table: hex(table)},
+    }));
+    assert.equal(acquisitions[index].read_tuple_cid, cid({connection: 'local-database', resource: database, operation: 'read'}));
+    assert.ok(!wire.includes(database) && !wire.includes(hex(database)));
   }
   return wire;
 }
@@ -119,9 +115,11 @@ if (action.startsWith('combined-')) {
   const journalPath = resolve(directory, 'state/client.sqlite3');
   const mode = caseName.startsWith('local-') ? 'local' : 'https';
   const profilePath = resolve(root, `${caseName}.profile.json`);
-  const single = !caseName.includes('same-profile');
+  const sameProfile = caseName.includes('same-profile');
+  const distinctProfiles = caseName.includes('two-profiles');
+  const single = !sameProfile && !distinctProfiles;
   const program = JSON.parse(single ? fixture.leftOnly : fixture.program);
-  if (!single) {
+  if (sameProfile) {
     program.stages[1].inputs.remote.connector = program.stages[0].inputs.remote.connector;
     program.stages[1].steps[0].filter = 'id >= 1';
   }
@@ -185,7 +183,8 @@ if (action.startsWith('combined-')) {
     await new Promise(() => {});
   }};
   const running = await openTwoSourcePublicHost({connect, openInstalledRemoteHttpHost, mode, directory,
-    sourceProfilePath: profilePath, tls, authorization, hostCapacityPolicy: installation.hostCapacityPolicy});
+    ...(distinctProfiles ? {sourceProfilePaths: [profilePath, installation.profiles.right] as [string, string]} : {sourceProfilePath: profilePath}),
+    tls, authorization, hostCapacityPolicy: installation.hostCapacityPolicy});
   const client = await running.connect();
   try {
     if (action === 'combined-crash') {
@@ -224,7 +223,9 @@ if (action.startsWith('combined-')) {
         if (inspect !== undefined) assert.equal((await inspectOriginal())?.state, 'started_unknown');
       } else {
         assert.equal((await run.wait({signal: AbortSignal.timeout(30_000)})).status, 'succeeded');
-        assert.equal((await run.result(single ? 'single_source' : 'joined').all()).length, single ? 4 : 6);
+        const result = await run.result(single ? 'single_source' : 'joined').all();
+        if (sameProfile) assert.equal(result.length, 6);
+        else assert.deepEqual(result, single ? expectedTwoSourceResults(fixture, 'unused-right').single_source.rows : fixture.expected.rows);
         assert.equal(provider.snapshot().sourceReadSessions, single ? 1 : 2);
         if (inspect !== undefined) assert.equal((await inspectOriginal())?.state, 'completed_retained');
       }

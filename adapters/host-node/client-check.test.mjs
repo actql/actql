@@ -347,17 +347,17 @@ async function configuredSourceClient(t, entrance, configuration, options = {}) 
 
 for (const entrance of Object.keys(entrances)) {
   for (const profileCount of [1, 2]) {
-    const journal = profileCount === 1 ? 'combined' : 'legacy';
-    test(`${entrance}: configured Source with ${profileCount} installed profile(s) uses the ${journal} Journal`, async t => {
-      const assertJournal = observeConfiguredSourceJournal(t, journal);
+    test(`${entrance}: configured Source with ${profileCount} installed profile(s) uses the combined Journal`, async t => {
+      const assertJournal = observeConfiguredSourceJournal(t);
       const mailbox = 'support+box@example.test';
       const databaseName = `${mailbox}-records.duckdb`;
       const configuration = profileCount === 1 ? {...configurations.allowed, seedAuthoringRows: true, databaseName} : configuredSources;
       const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
       let journalPath;
       let lostFirstWriteReply = false;
+      let firstLookupDeadline;
       let restoreCommitInjection;
-      if (journal === 'combined' && entrance === 'local') {
+      if (profileCount === 1 && entrance === 'local') {
         const exec = DatabaseSync.prototype.exec;
         const injected = t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
           const result = Reflect.apply(exec, this, [sql]);
@@ -366,6 +366,9 @@ for (const entrance of Object.keys(entrances)) {
             .all('client_runs', 'client_source_acquisition_originals');
           if (rows.some(row => row.namespace === 'client_runs')) {
             assert.deepEqual(rows.map(row => row.namespace), ['client_runs', 'client_source_acquisition_originals']);
+            firstLookupDeadline = this.prepare('SELECT record_key, revision, body FROM actql_records WHERE namespace = ?')
+              .all('client_request_lookup_deadlines');
+            assert.equal(firstLookupDeadline.length, 1);
             lostFirstWriteReply = true;
             throw new Error('lost original Source admission COMMIT reply');
           }
@@ -389,7 +392,7 @@ for (const entrance of Object.keys(entrances)) {
       assert.equal((await saved.status()).status, 'succeeded');
       assert.deepEqual(await saved.result(result).all(), expected);
       assertJournal(join(client.root, 'state'));
-      if (journal === 'combined') {
+      if (profileCount === 1) {
         if (entrance === 'local') assert.equal(lostFirstWriteReply, true);
         const database = join(client.root, databaseName);
         const store = new DatabaseSync(journalPath, {readOnly: true});
@@ -397,6 +400,10 @@ for (const entrance of Object.keys(entrances)) {
           const rows = store.prepare('SELECT record_key, revision, body FROM actql_records WHERE namespace = ?')
             .all('client_source_acquisition_originals');
           assert.equal(rows.length, 1);
+          if (entrance === 'local') {
+            assert.deepEqual(store.prepare('SELECT record_key, revision, body FROM actql_records WHERE namespace = ?')
+              .all('client_request_lookup_deadlines'), firstLookupDeadline);
+          }
           const [row] = rows;
           const wire = Buffer.from(row.body).toString('utf8');
           const original = JSON.parse(wire);
@@ -435,7 +442,7 @@ function observeConfiguredJoinProviders(t, root) {
 test('configured Source JOIN retains file output on the original Journal across restart', async t => {
   for (const entrance of Object.keys(entrances)) {
     await t.test(entrance, {timeout: 60_000}, async t => {
-      const assertJournal = observeConfiguredSourceJournal(t, 'legacy');
+      const assertJournal = observeConfiguredSourceJournal(t);
       const representations = [];
       const client = await configuredSourceClient(t, entrance, configuredSources, {retainedRelationOutput: true,
         authorization: {observe(name, detail) {
@@ -463,7 +470,7 @@ test('configured Source JOIN retains file output on the original Journal across 
 test('configured Source JOIN cancellation returns the acquired physical holding on the original Journal', async t => {
   for (const entrance of Object.keys(entrances)) {
     await t.test(entrance, {timeout: 60_000}, async t => {
-      const assertJournal = observeConfiguredSourceJournal(t, 'legacy');
+      const assertJournal = observeConfiguredSourceJournal(t);
       const second = Promise.withResolvers(), release = Promise.withResolvers();
       const cleaned = Promise.withResolvers();
       const completed = [], returned = [];

@@ -269,7 +269,7 @@ pub fn client_run_state_storage_update_retained_wire(
 
 ///|
 /// Close an exact dispatch reservation that stopped before any physical claim.
-pub fn prepare_client_model_pre_dispatch_refusal(
+pub fn prepare_client_run_pre_dispatch_refusal(
   reserved : ClientLocalNodeValuesObservedStartStep,
   saved : ClientLocalSavedRunOriginal,
   at : String,
