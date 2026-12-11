@@ -1930,6 +1930,10 @@ pub fn client_query_time_preparation_invocation(ClientQueryTimePreparation, Prep
 
 pub async fn[Mark, Evidence, Attempt, Cause] client_read_saved_result(ClientSavedResultReadRequest, ClientOperationJournal[ClientSavedResultReadPlan[Mark], ClientSavedResultOriginal[Evidence], Mark, Evidence, Attempt, Cause, ClientSavedResultReadIssue[Cause]], ClientSavedResultMaterialPort[Evidence, Cause], ClientSavedResultSink[Cause], ClientSavedResultClock[Cause], () -> Bool) -> Result[@run_publication.ResultDeliveryCompletion[@run_publication.PublicationContract], ClientSavedResultReadIssue[Cause]] noraise
 
+pub async fn[Cause] client_read_saved_run_plan(String, String, String, (Int32, Int32, Int32), ClientRunPlanReadPorts[Cause]) -> Result[String, ClientRunPlanReadIssue[Cause]]
+
+pub fn client_read_stored_run_plan_wire(ClientStoredRunPlanWires, @run_publication.PublicationContract, String, (Int32, Int32, Int32)) -> Result[String, ClientStoredRunPlanIssue]
+
 pub fn client_remote_effect_task_progress_computation_complete(ClientRemoteEffectTaskProgress) -> Bool
 
 pub fn client_remote_effect_task_progress_fields(ClientRemoteEffectTaskProgress) -> Array[Array[String]]
@@ -8415,6 +8419,20 @@ pub(all) enum ClientRunOpenIssue {
   Run(@physical_strategy_host.RunIssue)
 }
 
+pub(all) enum ClientRunPlanReadIssue[Cause] {
+  RunObservationAccessDenied
+  ClientOperationUnavailable
+  InvalidClientHostRunPlanView
+  StoredPlan(ClientStoredRunPlanIssue)
+  RunPlanHostFailure(Cause)
+}
+
+pub(all) struct ClientRunPlanReadPorts[Cause] {
+  authorize : async () -> Result[Bool, Cause]
+  require_live : () -> Result[Unit, Cause]
+  read_journal : () -> Result[ClientSavedRunPlan?, Cause]
+}
+
 pub(all) struct ClientRunPolicyCollectionFunding {
   before_collection : () -> Bool
   before_measure : (Int32, Int32) -> Bool
@@ -8587,6 +8605,12 @@ pub struct ClientSavedRunOriginal {
   evidence : ClientSavedRunPolicyEvidence
 }
 pub fn ClientSavedRunOriginal::policy_evidence(Self) -> ClientSavedRunPolicyEvidence
+
+pub(all) struct ClientSavedRunPlan {
+  definition : @run_publication.PublicationContract
+  program_cid : String
+  plan : ClientStoredRunPlanWires?
+}
 
 pub struct ClientSavedRunPolicyEvidence {
   reference : ClientSubmissionReferenceRecord
@@ -8949,6 +8973,20 @@ pub(all) enum ClientStatusReadPurpose[Mark] {
   ReadStatusOriginal
   ReadStatusUpdate
   ReadStatusSuccessor(ClientJournalPhysicalExactRow?, Mark?)
+}
+
+pub(all) enum ClientStoredRunPlanIssue {
+  InvalidOriginal
+  InvalidCompiledPlan
+  ForeignPlan
+  InvalidLogicalMap
+  ForeignLogicalMap
+}
+
+pub(all) struct ClientStoredRunPlanWires {
+  fields : Int32
+  compiled : String?
+  view : String?
 }
 
 pub struct ClientStructuralExplanationOriginal {
