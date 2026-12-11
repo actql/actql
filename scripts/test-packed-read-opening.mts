@@ -107,8 +107,8 @@ for (const group of selectedGroups) {
   assert.equal(checked.counts!.passed, group.count);
   passed += checked.counts!.passed;
 }
-assert.equal(passed, cancellationOnly ? 12 : submissionCustodyOnly ? 6 : submissionRefusalOnly ? 11
-  : effectReconciliationOnly ? 3 : ownerObservationsOnly ? 5 : 57);
+assert.equal(passed, cancellationOnly ? 14 : submissionCustodyOnly ? 6 : submissionRefusalOnly ? 11
+  : effectReconciliationOnly ? 3 : ownerObservationsOnly ? 5 : 59);
 const after = checkoutState(repository);
 if (!after.clean || after.revision !== state.revision) throw new Error('Checkout changed during acceptance');
 await writeFile(join(root, 'acceptance.json'), `${JSON.stringify({sourceHead: state.revision,
@@ -118,7 +118,7 @@ await writeFile(join(root, 'acceptance.json'), `${JSON.stringify({sourceHead: st
   selection: cancellationOnly ? 'original-cancellation' : submissionCustodyOnly
     ? 'submission-custody' : submissionRefusalOnly ? 'submission-input-refusal'
     : effectReconciliationOnly ? 'effect-reconciliation' : ownerObservationsOnly ? 'scoped-owner-observations' : 'read-cancellation-submission-and-effect',
-  cases: cancellationOnly ? {originalCancellationRecovery: 4, combinedCancellationRecovery: 4, typedCancellationRecovery: 2, unknownEffectCancellationRecovery: 2}
+  cases: cancellationOnly ? {originalCancellationRecovery: 4, combinedCancellationRecovery: 4, typedCancellationRecovery: 4, unknownEffectCancellationRecovery: 2}
     : submissionCustodyOnly ? {submissionCustodyLoss: 2, explicitSubmissionRestartProcessRecovery: 2,
       typedSubmissionProcessRecovery: 2}
     : submissionRefusalOnly ? {durableSubmissionInputRefusal: 2, retiredSubmissionLookup: 2,
@@ -129,7 +129,7 @@ await writeFile(join(root, 'acceptance.json'), `${JSON.stringify({sourceHead: st
       installedCapacity: 2, installedPrefixRecovery: 2, invalidCapacity: 1,
       finitePolicyOriginals: 1, publicRowPolicyAdmission: 2, publicHttpRowPolicyInstallation: 2,
       sourceFreeTaskReopen: 1,
-      originalCancellationRecovery: 4, combinedCancellationRecovery: 4, typedCancellationRecovery: 2,
+      originalCancellationRecovery: 4, combinedCancellationRecovery: 4, typedCancellationRecovery: 4,
       unknownEffectCancellationRecovery: 2,
       submissionCustodyLoss: 2, durableSubmissionInputRefusal: 2, retiredSubmissionLookup: 2,
       explicitSubmissionRestart: 3, explicitSubmissionRestartProcessRecovery: 2,
