@@ -13,9 +13,10 @@ pub(all) enum ClientWaitIssue[Cause] {
 ///|
 pub(all) struct ClientWaitPorts[State, Cause] {
   interrupted : () -> ClientWaitIssue[Cause]?
-  authorize : async () -> Result[Bool, Cause]
+  authorize : async () -> Result[Bool, ClientWaitIssue[Cause]]
   await_publication : async () -> Result[Unit, ClientWaitIssue[Cause]]
-  observe_status : async () -> Result[State, Cause]
+  await_change : async () -> Result[Unit, ClientWaitIssue[Cause]]
+  observe_status : async () -> Result[State, ClientWaitIssue[Cause]]
   state_wire : (State) -> Result[String, Cause]
 }
 
@@ -40,28 +41,32 @@ pub async fn[State, Cause] client_wait_run(
     return Err(issue)
   }
   match (ports.authorize)() {
-    Err(cause) => return Err(WaitHostFailure(cause))
+    Err(issue) => return Err(issue)
     Ok(false) => return Err(RunStateAccessDenied)
     Ok(true) => ()
   }
   if (ports.await_publication)() is Err(issue) {
     return Err(issue)
   }
-  let state = match (ports.observe_status)() {
-    Err(cause) => return Err(WaitHostFailure(cause))
-    Ok(value) => value
-  }
-  if (ports.interrupted)() is Some(issue) {
-    return Err(issue)
-  }
-  let wire = match (ports.state_wire)(state) {
-    Err(cause) => return Err(WaitHostFailure(cause))
-    Ok(value) => value
-  }
-  match @publication.run_wait_ready(wire, since, 100000, 10000, 64) {
-    Ok(true) => Ok(state)
-    Ok(false) => Err(RunStateObservationUnavailable)
-    Err(InvalidSince) => Err(InvalidWaitRevision)
-    Err(InvalidState) => Err(InvalidRunWaitState)
+  while true {
+    let state = match (ports.observe_status)() {
+      Err(issue) => return Err(issue)
+      Ok(value) => value
+    }
+    if (ports.interrupted)() is Some(issue) {
+      return Err(issue)
+    }
+    let wire = match (ports.state_wire)(state) {
+      Err(cause) => return Err(WaitHostFailure(cause))
+      Ok(value) => value
+    }
+    match @publication.run_wait_ready(wire, since, 100000, 10000, 64) {
+      Ok(true) => break Ok(state)
+      Ok(false) => if (ports.await_change)() is Err(issue) { return Err(issue) }
+      Err(InvalidSince) => return Err(InvalidWaitRevision)
+      Err(InvalidState) => return Err(InvalidRunWaitState)
+    }
+  } nobreak {
+    Err(RunStateObservationUnavailable)
   }
 }

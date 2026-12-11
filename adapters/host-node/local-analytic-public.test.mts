@@ -3,6 +3,7 @@ import test from 'node:test';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
+import {setTimeout as delay} from 'node:timers/promises';
 import {prepareSourceNodeClient} from './fixtures/source-node-client.mjs';
 const {open} = await prepareSourceNodeClient({assemble: true, duckdb: false});
 
@@ -45,7 +46,20 @@ test('ordinary Local status keeps the same published revision after reattach', a
     assert.equal(retained.status, 'succeeded');
     assert.equal(retained.result_available, true);
     assert.equal(retained.revision, first.revision);
-    assert.deepEqual(await original.status(), retained);
+    await delay(5);
+    const before = Date.now();
+    const repeated = await original.status();
+    const observation = repeated.result_availability.main;
+    assert.ok(observation);
+    const sampledAt = Date.parse(observation.observed_at);
+    assert.ok(before <= sampledAt && sampledAt <= Date.now());
+    assert.equal(repeated.updated_at, observation.observed_at);
+    assert.deepEqual(repeated, {
+      ...retained,
+      updated_at: observation.observed_at,
+      result_availability: {...retained.result_availability,
+        main: {...retained.result_availability.main, observed_at: observation.observed_at}},
+    });
     assert.deepEqual(await original.result('main').all(), [{healthy: 9}]);
     await reopened.close();
   } finally {
