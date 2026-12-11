@@ -636,6 +636,13 @@ try {
     }
   }
 
+  await writeFile(join(root, 'packed-query-journal.mjs'), await readFile(join(repository,
+    'scripts/fixtures/packed-query-journal.mjs')));
+  await writeFile(join(root, 'signed-source-journal.mjs'), `
+import {observePackedQueryJournal} from './packed-query-journal.mjs';
+export const journal = observePackedQueryJournal();
+`);
+
   // Every step runs in a fresh process with only the installed tarballs.
   // The same public @actql/node connect() path handles submission, review,
   // recovery and the Named Result without a MoonBit toolchain.
@@ -827,6 +834,15 @@ if (process.env.PACKED_RCE_TRANSPORT === 'https') {
     token: foreignAdmissionActor ? 'admission-review-token' : 'fixture-token'};
 }
 const client = await connect(connection);
+const signedSourceJournal = process.env.PACKED_SIGNED_SOURCE_JOURNAL === '1'
+  ? (await import('./signed-source-journal.mjs')).journal : undefined;
+function recordSignedSource() {
+  if (signedSourceJournal === undefined) return;
+  writeFileSync('signed-source-observation.json', JSON.stringify({
+    work: signedSourceJournal.counts(installation.directory),
+    databases: signedSourceJournal.databaseFiles(installation.directory),
+  }));
+}
 async function terminate(boundary, ref) {
   if (graphFamily && boundary === 'capture-waiting') {
     await waitFor(() => temporaryReleaseConfirmed);
@@ -1112,6 +1128,7 @@ try {
     assert.deepEqual(lookup.admission.ref, execution.ref);
     writeFileSync('admission-original.json', JSON.stringify({document, submissionRef,
       ref: execution.ref, lookup}));
+    recordSignedSource();
     console.log('accepted');
   } else if (['admission-replay', 'admission-without-source',
     'admission-conflict', 'admission-unknown', 'admission-foreign-actor'].includes(step)) {
@@ -1147,6 +1164,15 @@ try {
       assert.deepEqual(replay.ref, original.ref);
       assert.equal(getSubmissionAttempt(replay).kind, 'already_satisfied');
       assert.deepEqual(await client.lookupSubmission(original.submissionRef), original.lookup);
+      if (signedSourceJournal !== undefined) {
+        await assert.rejects(client.attach({...original.ref, authorityScopeCid: 'sha256:' + '0'.repeat(64)}),
+          {code: 'ClientConnectionDenied'});
+        const attached = await client.attach(original.ref);
+        assert.deepEqual(attached.ref, original.ref);
+        assert.equal((await attached.status()).status, 'succeeded');
+        assert.deepEqual((await attached.result('answer').all()).map(row =>
+          [row.External_Key__c, row.Name]).sort(), [['key-1', 'record-1'], ['key-3', 'record-3']]);
+      }
     } else {
       const attemptId = step + '-invocation';
       await assert.rejects(client.startSource(unsupported.document, {
@@ -1170,6 +1196,7 @@ try {
         assert.deepEqual(lookup.submissionRef, original.submissionRef);
       }
     }
+    recordSignedSource();
     console.log(step);
   } else if (step === 'policy-refusal') {
     assert.ok(graphFamily);
@@ -1959,8 +1986,26 @@ try {
         profile: 'installed Salesforce Source; no Effect declaration or execution profile',
         positive: 'same bytes completed Read→Compute→Effect with independent rows',
         ...refusal, providerRequests: 0, journalBefore, journalAfter}));
-      assert.equal((await runChild('effect-run.mjs', unsupportedEnvironment,
+      const signedSource: ProfileEnvironment = {...unsupportedEnvironment,
+        NODE_OPTIONS: [unsupportedEnvironment.NODE_OPTIONS, '--import=./signed-source-journal.mjs'].filter(Boolean).join(' '),
+        PACKED_SIGNED_SOURCE_JOURNAL: '1'};
+      const signedSourceObservation = async (step: string) => {
+        const observed = JSON.parse(await readFile(join(root, 'signed-source-observation.json'), 'utf8'));
+        assert.deepEqual(observed.work, {runs: 1, dispatchReservations: 1, physicalReservations: 1});
+        assert.deepEqual(observed.databases, {combined: 0, legacy: [
+          'checkpoint-journal.sqlite3', 'client-requests.sqlite3', 'delivery-attempts.sqlite3',
+        ]});
+        console.log('packed signed Source ' + JSON.stringify({transport, step, ...observed}));
+      };
+      const acquisitionBefore = server.seen.length;
+      assert.equal((await runChild('effect-run.mjs', signedSource,
         ['admission-original'])).trim(), 'accepted');
+      assert.deepEqual(server.seen.slice(acquisitionBefore).map(item => item.path), [
+        '/services/data/v62.0/sobjects/Test_Record__c/describe',
+        '/services/data/v62.0/sobjects/Test_Record__c/describe',
+        '/services/data/v62.0/query',
+      ]);
+      await signedSourceObservation('acquisition');
       await assert.rejects(access(join(unsupportedEnvironment.ACTQL_LOCAL_STATE_DIR,
         'state/client.sqlite3')), {code: 'ENOENT'},
       'a configured Source with custom signed Checkpoint settings keeps its original Journal');
@@ -1986,7 +2031,8 @@ try {
             custody: readCustody()}) + '\n', {mode: 0o600});
       };
       for (const step of ['admission-replay', 'admission-conflict']) {
-        await observeOriginal(step);
+        await observeOriginal(step, signedSource);
+        await signedSourceObservation(step);
         assert.deepEqual(readCustody(), originalCustody,
           step + ' cannot replace original intent or create Run/dispatch custody');
       }
@@ -2017,7 +2063,8 @@ try {
       await observeOriginal('admission-replay');
       assert.deepEqual(readCustody(), originalCustody);
       if (transport === 'https') {
-        await observeOriginal('admission-foreign-actor');
+        await observeOriginal('admission-foreign-actor', signedSource);
+        await signedSourceObservation('admission-foreign-actor');
         assert.deepEqual(readCustody(), originalCustody,
           'current principal refusal cannot consume or replace original custody');
       }
