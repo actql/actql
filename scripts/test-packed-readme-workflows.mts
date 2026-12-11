@@ -482,7 +482,12 @@ async function runReadmeCases({prepared, root, repository, command, report, fail
     const {template, variant} = record;
     record.status = 'running'; delete record.unexecutedReason;
     try {
-      await mockWorkflowMetrics({prepared, root, repository, command,
+      const workflowCommand: Command = template === 'deal-review-mock' && variant === 'two-models'
+        ? (executable, arguments_, options) => command(executable, arguments_, {
+          ...options, env: {...(options?.env ?? process.env), ACTQL_TEST_PUBLISHED_EFFECT_INPUT: '1'},
+        })
+        : command;
+      await mockWorkflowMetrics({prepared, root, repository, command: workflowCommand,
         counts: {coldSamples: 1}, template, variant,
         async onMetric(metric) {
           record.metric = metric;

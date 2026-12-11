@@ -114,6 +114,14 @@ export function observePackedQueryJournal() {
 
   return {
     counts,
+    databaseFiles(directory: string) {
+      const root = realpathSync(directory);
+      const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+      return {
+        combined: Number(opened.has(join(root, stateDirectory, journalDatabaseFile))),
+        legacy: [...oldOpens.keys()].filter(file => file.startsWith(root + sep)).map(file => basename(file)).sort(),
+      };
+    },
     transactionCount(directory: string) {
       const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
       const root = realpathSync(directory);

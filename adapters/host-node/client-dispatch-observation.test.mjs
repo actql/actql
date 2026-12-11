@@ -766,6 +766,30 @@ test('required preparation borrow keeps exact originals and returns a foreign ho
   }
 });
 
+test('Source stop refuses a replaced dispatch without using the prework stop observer', async () => {
+  const ref = {runDefinitionCid: 'source-stop-original'};
+  const keyOf = value => value.runDefinitionCid;
+  let sourceStops = 0, preworkStops = 0;
+  const entry = {ref, stopObservationPending: true,
+    async observeSettledExecution() { assert.fail('No execution receipt was issued'); },
+    async observeSourceStop(current) {
+      assert.equal(current(), true);
+      sourceStops++;
+    },
+    async observeStoppedBeforeWork() { preworkStops++; }};
+  const entries = new Map([[keyOf(ref), {...entry}]]);
+  const {settleCleanup} = createClientDispatchCleanup({entries, keyOf});
+  await assert.rejects(settleCleanup(entry), {message: 'ClientRunStopCleanupOriginalUnavailable'});
+  assert.equal(entry.stopObservationPending, true);
+  assert.equal(sourceStops, 0);
+  assert.equal(preworkStops, 0);
+  entries.set(keyOf(ref), entry);
+  await settleCleanup(entry);
+  assert.equal(entry.stopObserved, true);
+  assert.equal(sourceStops, 1);
+  assert.equal(preworkStops, 0);
+});
+
 test('dispatch final usage observes the same ledger only after original preparation retirement', () => {
   const entries = new Map(), events = [], ledger = {retained: 7}, ref = {runDefinitionCid: 'original-retirement'};
   const keyOf = value => value.runDefinitionCid;

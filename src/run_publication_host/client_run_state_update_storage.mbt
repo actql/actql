@@ -23,6 +23,7 @@ pub fn prepare_client_run_state_storage_update(
     ClientSavedRunStateUpdateIssue,
   ])? = None,
   project_control~ : Bool = false,
+  confirm_unclaimed_start~ : Bool = false,
   observe_current_time~ : Bool = false,
 ) -> Result[ClientRunStateStorageUpdate?, ClientSavedRunStateUpdateIssue] {
   match current_client_run_state_storage_original(before, current) {
@@ -56,7 +57,12 @@ pub fn prepare_client_run_state_storage_update(
     Some({
       revision: run.revision.to_int(),
       cancellation_requested: original.cancellation_head is Some(_),
-      physically_unstarted: current.physically_unstarted,
+      physically_unstarted: current.physically_unstarted ||
+      (
+        confirm_unclaimed_start &&
+        manifest is None &&
+        current.physical_start_unclaimed
+      ),
       pre_dispatch_failure_confirmed: false,
       physical_close_confirmed: confirmed,
     })

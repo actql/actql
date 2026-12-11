@@ -643,7 +643,8 @@ fn verify_local_saved_run_original(
       inventory_row(cancellation_key, @utf8.encode(@sha.hex(cancellation))),
     ),
   )
-  assert_true(observe(settled) is Ok(_))
+  let (unclaimed, _, _) = observe(settled).unwrap().originals()
+  assert_true(unclaimed.physical_start_unclaimed)
   assert_eq(points, [
     ("client_run_reference_index", 4096L),
     ("client_submitted_intents", 262144L),
@@ -651,6 +652,22 @@ fn verify_local_saved_run_original(
     ("client_cancellations", 262144L),
     ("client_cancel_originals", 64L),
   ])
+  let claimed = client_run_journal_row_body(
+    {
+      ..record,
+      dispatch_reserved: true,
+      physical_start_claimed: true,
+      cancellation_head: Some({
+        record_key: cancellation_key,
+        observed_revision: 1L,
+      }),
+    },
+    local_run_policy_originals=policy,
+    run_observation_originals=wire,
+  ).unwrap()
+  settled[1] = (run.0, { ..run.1, revision: 1L, body: claimed, })
+  let (claimed, _, _) = observe(settled).unwrap().originals()
+  assert_false(claimed.physical_start_unclaimed)
 }
 
 ///|

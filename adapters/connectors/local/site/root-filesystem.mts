@@ -27,10 +27,16 @@ type PayloadGeneration = Readonly<{
   directory: Readonly<{name: string; device: bigint; inode: bigint}>;
   file: Readonly<{name: string; device: bigint; inode: bigint; bytes: bigint}>;
 }>;
+type ReclamationPort = Readonly<Record<typeof reclamationMethods[number], (...args: unknown[]) => unknown> & {
+  withArea(original: unknown, name: string, device: bigint, inode: bigint,
+    action: (child: unknown) => void): void;
+}>;
 const fail: (code: string, cause?: unknown) => never = (code, cause) => {throw Object.assign(new Error(code, {cause}), {code});};
 const positive = (value: number) => Number.isSafeInteger(value) && value > 0;
 const methods = ['openFileRoot', 'openFileDirectory', 'openRootFile', 'fileRootCurrent',
   'fileRootStat', 'fileRootNext', 'fileRootRead', 'fileRootClose', 'fileRootEntryKind'] as const;
+const reclamationMethods = ['inspectFileGeneration', 'inspectFileDirectory',
+  'reclaimFileGeneration', 'removeEmptyDirectory', 'syncFileRoot'] as const;
 const metadataKeys = ['dev', 'ino', 'size', 'links', 'modifiedSeconds', 'modifiedNanos',
   'changedSeconds', 'changedNanos'] as const;
 type Metadata = Readonly<Record<typeof metadataKeys[number], bigint>>;
@@ -218,6 +224,31 @@ export function openLocalFileRoot({native, path, assertCurrent}: RootInput) {
       const reader = Object.freeze({
         close,
         status: () => Object.freeze({pending: !released}),
+        withPayloadReclamation(action: (port: ReclamationPort, original: unknown) => void) {
+          check();
+          function bindOperation(name: typeof reclamationMethods[number]) {
+            const method = Object.getOwnPropertyDescriptor(native ?? {}, name)?.value;
+            if (typeof method !== 'function') return fail('LocalFilesystemUnavailable');
+            return (...args: unknown[]) => {
+              check();
+              return Reflect.apply(method, native, args);
+            };
+          }
+          action(Object.freeze({
+            inspectFileGeneration: bindOperation('inspectFileGeneration'),
+            inspectFileDirectory: bindOperation('inspectFileDirectory'),
+            reclaimFileGeneration: bindOperation('reclaimFileGeneration'),
+            removeEmptyDirectory: bindOperation('removeEmptyDirectory'),
+            syncFileRoot: bindOperation('syncFileRoot'),
+            withArea(parent: unknown, name: string, device: bigint, inode: bigint, apply: (child: unknown) => void) {
+              const slot = acquire('openFileDirectory', parent, name, 1);
+              try {
+                const actual = readMetadata(call('fileRootStat', slot.original));
+                if (actual.dev !== device || actual.ino !== inode) return fail('LocalPublicationPayloadChanged');
+                apply(slot.original);
+              } finally {finishSlot(slot);}
+            }}), root);
+        },
         list({contentVersion = false, maxExaminedBytes, maxDurationMs, onFile}: ListingInput) {
           if (typeof onFile !== 'function' || typeof contentVersion !== 'boolean' ||
               !positive(maxExaminedBytes) || !positive(maxDurationMs)) fail('InvalidLocalFileListing');

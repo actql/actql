@@ -636,13 +636,14 @@ export function installNodeValuesSubmission(moon: unknown, journal: Journal) {
       });
     },
     lookup(input: Observation) {
-      const lookup = journal.facts.read(rows =>
-        original(readSubmission(runtime.clientReadNodeValuesLookup, rows, input)));
-      const floor = optional(runtimeField(lookup, 1));
-      if (floor === undefined) {
+      const readLookup = (rows: Rows) => original(readSubmission(runtime.clientReadNodeValuesLookup, rows, input));
+      const selectedLookup = (lookup: RuntimeObject) => {
         const observed = optional(runtimeField(lookup, 0));
         return observed === undefined ? undefined : selected(observed);
-      }
+      };
+      const lookup = journal.facts.read(readLookup);
+      const floor = optional(runtimeField(lookup, 1));
+      if (floor === undefined) return selectedLookup(lookup);
       journal.facts.write(rows => {
         if (!current(rows, input)()) throw issue('ClientSubmissionEpochUnauthorized');
         stageSdkDeliveryStoragePlan(rows, (guard, mutate) =>
@@ -651,8 +652,9 @@ export function installNodeValuesSubmission(moon: unknown, journal: Journal) {
         return undefined;
       });
       return journal.facts.read(rows => {
-        const observed = read(rows, input);
-        return observed === undefined ? undefined : selected(observed);
+        const confirmed = readLookup(rows);
+        if (optional(runtimeField(confirmed, 1)) !== undefined) throw issue('ClientSubmittedIntentCustodyLost');
+        return selectedLookup(confirmed);
       });
     },
     preparationFailed(input: Observation & Pick<Preparing, 'intent' | 'fundEncode'>, expectedRevision: bigint, problem: Problem) {

@@ -12,6 +12,7 @@ import {createInstalledRowSource} from '../host-node/installed-row-source.mjs';
 import {createInstalledRowEffect} from '../host-node/installed-row-effect.mjs';
 import type {loadInstalledProjectConnections} from '../host-node/installed-project-connections.mjs';
 import {installedProjectOriginalsForRuntime} from '../host-node/installed-project-configuration.mjs';
+import {INSTALLED_SALESFORCE_SOURCE_VERSION} from '../connectors/salesforce/host/installed-salesforce-source.mjs';
 
 type Role = 'source' | 'effect';
 type ProjectOriginal = ReturnType<typeof installedProjectOriginalsForRuntime>;
@@ -105,8 +106,8 @@ const versions = Object.freeze({source: 'actql-installed-declared-file-source/0.
 const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0 &&
   value.isWellFormed() && !value.includes('\0');
 
-function checkProfile(profile: Readonly<Partial<Profile>> | undefined, role: Role): Profile {
-  if (!profile || !Object.isFrozen(profile) || profile.version !== versions[role] ||
+function checkProfile(profile: Readonly<Partial<Profile>> | undefined, version: string): Profile {
+  if (!profile || !Object.isFrozen(profile) || profile.version !== version ||
       !text(profile.connection) || profile.connectorId !== profile.connection ||
       !text(profile.providerNamespace) ||
       Object.keys(profile).sort().join('\0') !==
@@ -116,19 +117,19 @@ function checkProfile(profile: Readonly<Partial<Profile>> | undefined, role: Rol
   return profile as Profile;
 }
 
-const sourceModule = Object.freeze({
-  check: (profile: Readonly<Partial<Profile>>) => checkProfile(profile, 'source'),
-  identityParts: (profile: Readonly<Partial<Profile>>) => [checkProfile(profile, 'source')],
+const sourceModule = (version: string) => Object.freeze({
+  check: (profile: Readonly<Partial<Profile>>) => checkProfile(profile, version),
+  identityParts: (profile: Readonly<Partial<Profile>>) => [checkProfile(profile, version)],
   load: (profile: Readonly<Partial<Profile>>, options: AdapterOptions) => {
-    checkProfile(profile, 'source');
+    checkProfile(profile, version);
     return createInstalledRowSource(options as Parameters<typeof createInstalledRowSource>[0]);
   },
 });
 const effectModule = Object.freeze({
-  check: (profile: Readonly<Partial<Profile>>) => checkProfile(profile, 'effect'),
-  identityParts: (profile: Readonly<Partial<Profile>>) => [checkProfile(profile, 'effect')],
+  check: (profile: Readonly<Partial<Profile>>) => checkProfile(profile, versions.effect),
+  identityParts: (profile: Readonly<Partial<Profile>>) => [checkProfile(profile, versions.effect)],
   load: (profile: Readonly<Partial<Profile>>, options: AdapterOptions) => {
-    checkProfile(profile, 'effect');
+    checkProfile(profile, versions.effect);
     return createInstalledRowEffect(options as Parameters<typeof createInstalledRowEffect>[0]);
   },
 });
@@ -136,8 +137,12 @@ const effectModule = Object.freeze({
 // entries. Never register a copied descriptor or a profile label as a service.
 const table = createInstalledConnectorTable([{
   name: registration, registration, revision,
-  source: {profileVersion: versions.source, effectCapture: 'row', load: async () => sourceModule},
+  source: {profileVersion: versions.source, effectCapture: 'row', load: async () => sourceModule(versions.source)},
   effect: {profileVersion: versions.effect, load: async () => effectModule},
+}, {
+  name: 'salesforce', registration: 'salesforce', revision: 'salesforce/0.1',
+  source: {profileVersion: INSTALLED_SALESFORCE_SOURCE_VERSION, effectCapture: 'row',
+    load: async () => sourceModule(INSTALLED_SALESFORCE_SOURCE_VERSION)},
 }]);
 
 export function createDeclaredFileInstallationInventory({moon, project, services,
@@ -183,7 +188,8 @@ export function createDeclaredFileInstallationInventory({moon, project, services
       current();
       return value;
     },
-    begin(connectionOriginal: ConnectionOriginal | undefined, index: number, role: Role = 'source') {
+    begin(connectionOriginal: ConnectionOriginal | undefined, index: number, role: Role = 'source',
+        salesforceMock = false) {
       current();
       if (!Object.hasOwn(versions, role) || connectionOriginal?.project !== projectOriginal ||
           connectionOriginal.connections === undefined || !Number.isSafeInteger(index) || index < 0) {
@@ -191,14 +197,20 @@ export function createDeclaredFileInstallationInventory({moon, project, services
       }
       const previous = records.find(record => record.connections === connectionOriginal &&
         record.index === index && record.role === role);
-      if (previous !== undefined) return previous.flight!;
+      if (previous !== undefined) {
+        if ((previous.entry.registration === 'salesforce') !== salesforceMock) fail('ForeignDeclaredFileInstallation');
+        return previous.flight!;
+      }
       const total = Reflect.apply(count, moon, [connectionOriginal.connections]);
       if (!Number.isSafeInteger(total) || total < 1 || total > 128 || index >= total) {
         fail('InvalidDeclaredFileInstallationProfile');
       }
       const connection = Reflect.apply(name, moon, [connectionOriginal.connections, index]);
       const providerNamespace = Reflect.apply(connector, moon, [connectionOriginal.connections, index]);
-      const profile = Object.freeze({version: versions[role], connection,
+      if (salesforceMock && (role !== 'source' || providerNamespace !== 'salesforce')) {
+        fail('InvalidDeclaredFileInstallationProfile');
+      }
+      const profile = Object.freeze({version: salesforceMock ? INSTALLED_SALESFORCE_SOURCE_VERSION : versions[role], connection,
         connectorId: connection, providerNamespace});
       const entry = installedConnectorForTable(table, role, profile);
       const record: ConnectionRecord = {connections: connectionOriginal, index, role, entry, profile,
