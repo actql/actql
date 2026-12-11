@@ -799,12 +799,13 @@ type EmbeddedHostPreparation = Readonly<{
     sourceProfile: ProjectEffectInstallation['sourceProfile']) => ReturnType<typeof installPreparedProjectLocalFileEffects>;
   installMockSources: (runtime: PreparationRuntime, baseEnvironmentWire: string,
     authorizationFor: MockSourceInstallation['authorizationFor'],
-    installationServices: MockSourceInstallation['installationServices']) => Promise<InstalledMockSourceProfile>;
+    installationServices: MockSourceInstallation['installationServices'],
+    seedStoreFor: MockSourceInstallation['seedStoreFor']) => Promise<InstalledMockSourceProfile>;
   installMockEffects: (runtime: PreparationRuntime, baseEnvironmentWire: string,
     authorizationFor: MockEffectInstallation['authorizationFor'], principalId: string,
     effectResources: MockEffectInstallation['effectResources'], sourceProfile: InstalledMockSourceProfile | undefined,
     observeWrite: MockEffectInstallation['observeWrite'],
-    installationServices: MockEffectInstallation['installationServices']) => ReturnType<typeof installPreparedProjectMockEffects>;
+    installationServices: MockEffectInstallation['installationServices']) => Promise<Awaited<ReturnType<typeof installPreparedProjectMockEffects>> | undefined>;
   prepareStandardAccount: (principal: string, operatorAuthorization: StandardAccountOptions['operatorAuthorization'],
     rootCreation: StandardAccountOptions['rootCreation']) => ReturnType<typeof prepareOrdinaryLocalAccount>;
   initializeMockAccount: (runtime: PreparationRuntime, principal: string,
@@ -3265,7 +3266,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       if (mockAccount !== undefined) authorization = mockAccount.authorization;
       sourceProfile = await preparation.installMockSources(moon, baseEnvironmentWire,
         () => createLocalAuthorizationGate({...authorization, principal: principalId, accountConstruction}) as ReturnType<MockSourceInstallation['authorizationFor']>,
-        installationServices) as InstalledMockSourceProfile & InstalledHostSourceProfile;
+        installationServices, (connection, resource, bodyBytes) => {
+          selectedJournalOwner.assertCurrent();
+          const installed = projectCanonicalHost;
+          if (installed === undefined) throw clientOperationError('InstalledMockSeedStoreUnavailable');
+          return installed.journal.bindMockSeedStore({installationCid: installed.authorityScopeCid, connection, resource}, bodyBytes);
+        }) as InstalledMockSourceProfile & InstalledHostSourceProfile;
       if (preparation.sourcePreparation() !== installationSourcePreparation) {
         throw clientOperationError('InstalledSourcePreparationChanged');
       }
@@ -3354,14 +3360,16 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       installedEffect = await preparation.installMockEffects(moon, baseEnvironmentWire,
         () => createLocalAuthorizationGate({...authorization, principal: principalId, accountConstruction}) as ReturnType<MockEffectInstallation['authorizationFor']>,
         principalId, mockEffectResources, sourceProfile as InstalledMockSourceProfile & InstalledHostSourceProfile,
-        observeMockEffectWrite, installationServices) as Awaited<ReturnType<typeof installPreparedProjectMockEffects>> & EffectInventory;
-      // Retain the actual factory result before a fallible observation/current
-      // read, so the existing initialization carrier still owns its file child.
-      mockEffectObservation = observeInstalledMockEffectResources(installedEffect!);
-      mockEffectObservationMethods = Object.freeze({limits: mockEffectObservation.limits,
-        statusFor: mockEffectObservation.statusFor, closeFor: mockEffectObservation.closeFor});
-      if (!Object.values(mockEffectObservationMethods).every(value => typeof value === 'function')) {
-        throw clientOperationError('InstalledMockEffectResourcesUnavailable');
+        observeMockEffectWrite, installationServices) as (Awaited<ReturnType<typeof installPreparedProjectMockEffects>> & EffectInventory) | undefined;
+      if (installedEffect !== undefined) {
+        // Retain the actual factory result before a fallible observation/current
+        // read, so the existing initialization carrier still owns its file child.
+        mockEffectObservation = observeInstalledMockEffectResources(installedEffect);
+        mockEffectObservationMethods = Object.freeze({limits: mockEffectObservation.limits,
+          statusFor: mockEffectObservation.statusFor, closeFor: mockEffectObservation.closeFor});
+        if (!Object.values(mockEffectObservationMethods).every(value => typeof value === 'function')) {
+          throw clientOperationError('InstalledMockEffectResourcesUnavailable');
+        }
       }
       assertProjectRuntime();
     }
@@ -13068,7 +13076,8 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
         ProjectEffectInstallation & Readonly<{assertCurrent(): void}>);
     },
     async installMockSources(runtime: PreparationRuntime, baseEnvironmentWire: string,
-        authorizationFor: MockSourceInstallation['authorizationFor'], installationServices: MockSourceInstallation['installationServices']) {
+        authorizationFor: MockSourceInstallation['authorizationFor'], installationServices: MockSourceInstallation['installationServices'],
+        seedStoreFor: MockSourceInstallation['seedStoreFor']) {
       if (runtime !== moon || mockPreparation === undefined) {
         throw clientOperationError('ForeignInstalledMockPreparation');
       }
@@ -13077,7 +13086,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       if (typeof prepareSource !== 'function') throw clientOperationError('NodeManagedRunAdmissionUnavailable');
       const profile = await installPreparedProjectMockSources({moon, mockPreparation,
         sourceManaged: sourceManaged! as MockSourceInstallation['sourceManaged'], installationServices,
-        baseEnvironmentWire, authorizationFor,
+        baseEnvironmentWire, authorizationFor, seedStoreFor,
         readAsset: path => readInitialControlInstallationAsset(control, originals, path),
         effectManagedRun: (prepared, request) => preparation.effectManagedPlanRun(moon!, prepared as object, request as object),
         prepareManagedSourceRun({preparedProgram, requestIdentity, prepareInvocation, captureJournal}) {
@@ -13110,7 +13119,11 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       assertSourceManagedInstallationCurrent(sourceManaged, originals);
       const bundle = mockPreparation!.originalsForRuntime(moon);
       if (sourceProfile !== record.mockSourceProfile || !Array.isArray(sourceProfile?.sources) ||
-          sourceProfile.sources.length !== bundle.sources.length || bundle.writables.length === 0) {
+          sourceProfile.sources.length !== bundle.sources.length) {
+        throw clientOperationError('ForeignInstalledMockSourceBinding');
+      }
+      if (bundle.writables.length === 0) {
+        if (bundle.sources.every(source => source.seedRows === true)) return undefined;
         throw clientOperationError('ForeignInstalledMockSourceBinding');
       }
       return installPreparedProjectMockEffects({moon, mockPreparation, baseEnvironmentWire,

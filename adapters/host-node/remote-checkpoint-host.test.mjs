@@ -1118,6 +1118,8 @@ test('HTTPS without an Account does not issue an epoch or send a submission', as
   const issuer = await allowed.as('owner-token');
   const previousReference = issuer.newSubmission({nonce: 'issued-to-allowed-host'});
   await issuer.close();
+  const input = {kind: 'aql', input: {text: document, format: 'json'}, parameters: null};
+  const intentCid = contentCid({version: 'actql-submitted-intent/0.1', intent: input});
 
   for (const [name, authorization] of [
     ['omitted', undefined],
@@ -1150,7 +1152,22 @@ test('HTTPS without an Account does not issue an epoch or send a submission', as
         {code: 'SubmissionEpochUnavailable'});
       await assert.rejects(owner.startSource(document, {format: 'json', submissionRef: previousReference}),
         {code: 'SubmissionEpochUnavailable'});
-      assert.equal(commits, 0, 'connecting and refusing submission do not commit');
+      await assert.rejects(owner.lookupSubmission(previousReference), {code: 'ClientConnectionDenied'});
+      assert.equal(commits, 0, 'connecting, refusing submission and denying lookup do not commit');
+      assert(host.responses.every(response => !/\/submit(?:-|$)/u.test(response.path)));
+
+      const response = await fetch(new URL('actql/client/0.1/submit-intent', host.options('owner-token').endpoint), {
+        method: 'POST',
+        headers: {authorization: 'Bearer owner-token', 'content-type': 'application/json'},
+        body: JSON.stringify({
+          connection: {mode: 'remote', owner: 'remote', consentRefs: [], runners: []},
+          submissionRef: previousReference, attemptRef: {operation: 'submit', attemptId: 'missing-account-direct'},
+          ...input, intentCid,
+        }),
+      });
+      assert.equal(response.status, 403);
+      assert.deepEqual(await response.json(), {code: 'ClientConnectionDenied'});
+      assert.equal(commits, 0, 'refusing a direct submission does not commit');
       assert.ok((await owner.plan('SELECT 17 AS id', {format: 'sql'})).compiled_plan_cid);
       if (name === 'signed') {
         const reader = await host.as('reader-token');
@@ -1167,7 +1184,8 @@ test('HTTPS without an Account does not issue an epoch or send a submission', as
       assert.equal(counts.runs, 0);
       assert.equal(counts.physicalReservations, 0);
       assert.deepEqual(warnings, [name === 'omitted' ? 'authorization_omitted' : 'account_missing']);
-      assert(host.responses.every(response => !/\/submit(?:-|$)/u.test(response.path)));
+      assert.deepEqual(host.responses.filter(response => /\/submit(?:-|$)/u.test(response.path)),
+        [{path: '/actql/client/0.1/submit-intent', status: 403}]);
     });
   }
 });
