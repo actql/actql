@@ -529,6 +529,9 @@ test "original Model state retirement discovers published Runs through the exist
       },
       (definition, after) => {
         attempted.push((definition, after))
+        if definition == definitions[5] {
+          @node_journal.abort_write(node_model_evidence_file_failure())
+        }
         if definition == definitions[0] && after is None {
           Some("next holding")
         } else {
@@ -562,6 +565,7 @@ test "original Model state retirement discovers published Runs through the exist
   assert_eq(discoveries.val, 3)
   assert_eq(tick(), 1)
   assert_eq(attempted[17], (definitions[16], None))
+  assert_eq(failures, [None, Some(definitions[5])])
   assert_eq(tick(), 60_000)
   assert_eq(tick(), 1)
   assert_eq(discoveries.val, 4)
