@@ -9,10 +9,9 @@ import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
 import {mkdir, readFile, rename, rm, symlink, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {userInfo} from 'node:os';
-import {bytesCid} from '../../../host-node/local-account-config.mjs';
-import {prepareOrdinaryHostJournal} from '../../../host-node/ordinary-host-journal.mjs';
+import {publishInstalledEffect} from '../../../host-node/embedded-local.mjs';
 import {DatabaseSync} from 'node:sqlite';
+import {failFirstCombinedJournalClose} from '../../../site-node/combined-journal-close.fixture.mjs';
 import test, {type TestContext} from 'node:test';
 import type {RunReference, RunState, SubmissionOutcome} from '../../../../packages/sdk/index.mjs';
 import type {createInstalledHostShutdown} from '../../../host-node/installed-host-cleanup.mjs';
@@ -95,49 +94,46 @@ async function resumed(setup: Setup, execution: Run) {
 
 test('configured Salesforce publication admits only its unused installation shell', async t => {
   const setup = await readComputeEffectInstallation(t);
-  const root = join(setup.root, 'state');
-  const publication = join(root, 'publication');
-  const index = join(publication, 'delivery-attempts.sqlite3');
-  const originalIndex = await readFile(index);
-  const storeAuthority = bytesCid(Buffer.from(JSON.stringify({
-    version: 'actql-local-store-owner/0.1', root, principalId: userInfo().username,
-  })));
-  const prepared = () => prepareOrdinaryHostJournal({host: {}, installation: {root}, generation: {}});
-  const roster = {kind: 'configured' as const, files: [], publicationAuthority: storeAuthority};
-  async function admit(selected?: Parameters<ReturnType<typeof prepared>['prepareCanonicalRoot']>[0]) {
-    const view = prepared();
-    try {return await view.prepareCanonicalRoot(selected);}
-    finally {assert.equal((await view.close()).pending, false);}
+  const directory = join(setup.root, 'state');
+  const publication = join(directory, 'publication');
+  const declaration = join(setup.root, 'effect-publication.json');
+  const original = await readFile(declaration);
+  const initialRequests = setup.org.seen.length;
+  const publish = () => publishInstalledEffect({directory,
+    effectProfilePath: join(setup.root, 'effect-profile.json'),
+    resolveEffectSecret: async () => 'test-only-secret'});
+  async function assertRefused(primaryCode = 'LocalAccountJournalOriginalUnavailable') {
+    await assert.rejects(publish(), error => {
+      const issue = error as {code?: string; primaryFailure?: {code?: string}};
+      assert.equal(issue.code, 'InstalledHostInitializationFailed');
+      assert.equal(issue.primaryFailure?.code, primaryCode);
+      return true;
+    });
+    assert.equal(setup.org.seen.length, initialRequests);
+    assert.deepEqual(await readFile(declaration), original);
+    await assert.rejects(readFile(join(directory, 'state', 'client.sqlite3')), {code: 'ENOENT'});
   }
-  const refusal = {code: 'LocalAccountJournalOriginalUnavailable'};
-  await assert.rejects(admit(), refusal);
-  await assert.rejects(admit({...roster, publicationAuthority: 'sha256:' + 'f'.repeat(64)}), refusal);
-  const foreign = join(root, 'unselected.json');
+  const foreign = join(directory, 'unselected.json');
   await writeFile(foreign, '{}');
-  await assert.rejects(admit(roster), refusal);
+  await assertRefused();
   await rm(foreign);
-  const path = join(publication, 'objects');
-  const original = join(setup.root, 'objects-original');
-  await rename(path, original);
-  await symlink(original, path, 'dir');
-  await assert.rejects(admit(roster), refusal);
-  await rm(path);
-  await rename(original, path);
-  const foreignObject = join(path, 'retained');
+  const displaced = join(setup.root, 'publication-original');
+  await rename(publication, displaced);
+  await symlink(displaced, publication, 'dir');
+  await assertRefused('UnknownPublicationStoreFormat');
+  await rm(publication);
+  await rename(displaced, publication);
+  const foreignObject = join(publication, 'retained');
   await writeFile(foreignObject, 'retained');
-  await assert.rejects(admit(roster), refusal);
+  await assertRefused();
   await rm(foreignObject);
-  const requests = join(root, 'requests');
+  const requests = join(directory, 'requests');
   await mkdir(requests);
-  await assert.rejects(admit(roster), refusal);
+  await assertRefused('LegacyHostRootFormat');
   await rm(requests, {recursive: true});
-  assert.equal(await admit(roster), 'fresh');
-  assert.deepEqual(await readFile(index), originalIndex);
-  const database = new DatabaseSync(index);
-  try {database.exec("INSERT INTO grant_uses VALUES ('used-grant', 1)");}
-  finally {database.close();}
-  await assert.rejects(admit(roster), refusal);
-  await assert.rejects(readFile(join(root, 'state', 'client.sqlite3')), {code: 'ENOENT'});
+  const published = await publish() as {mappings: readonly {mappingRef: string}[]};
+  assert.equal(published.mappings[0].mappingRef, setup.mappingRef);
+  await assert.rejects(readFile(join(directory, 'state', 'client.sqlite3')), {code: 'ENOENT'});
 });
 
 test('typed values and nulls are held, approved across restarts and written once as approved',
@@ -318,35 +314,31 @@ test('a failed journal close at Host shutdown is retried without provider I/O',
     assert.equal(setup.writes().length, 1);
   });
 
-// The recovered Effect Ledger handle is released by the Host's recovery
-// custody after the Run settles. A close that fails there stays that owner's
-// pending cleanup and is retried by the Host, with no provider I/O and no
-// change to the Run's public state.
-test('a failed close of the recovered Ledger handle is retried by the Host',
+test('a failed close of the combined Journal after recovery is retried by the HTTPS Host',
   async t => {
     const setup = await readComputeEffectInstallation(t);
     const first = await setup.openHost();
     const {execution} = await submit(setup, first, nameProgram(setup,
       ['a00000000000001']), 'update-ledger-cleanup');
     await approveStopped(setup, first, execution);
-    const host = await setup.openHost();
-    const fault = failFirstClose(t, 'effect-ledger.mjs');
-    const attached = await (await host.as('owner-token'))
-      .attach(execution.ref);
-    const state = await waitFor(async () => {
-      const current = await attached.status();
-      return terminal.includes(current.status) ? current : undefined;
-    });
-    // Public state: settled, written once.
+    const fault = failFirstCombinedJournalClose(join(setup.root, 'state'), t.mock);
+    const {host, attached, state} = await resumed(setup, execution);
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
+    await stopped(attached);
     assert.equal(setup.writes().length, 1);
     const seen = setup.org.seen.length;
-    // Internal release: the failed first close is retried by its owner
-    // before the Host completes its shutdown.
-    await host.close();
-    assert.equal(fault.counts.failed, 1);
-    assert.ok(fault.counts.attempts >= 2);
-    fault.restore();
+    fault.arm();
+    let cleanup: ShutdownError['cleanupHandle'] | undefined;
+    await assert.rejects(host.close(), error => {
+      const shutdown = error as ShutdownError;
+      assert.equal(shutdown.code, 'InstalledHostCleanupPending');
+      cleanup = shutdown.cleanupHandle;
+      return true;
+    });
+    fault.assertPending();
+    await cleanup!.retry();
+    fault.assertClosed();
+    assert.deepEqual(cleanup!.status().pending, []);
     assert.equal(setup.org.seen.length, seen);
     const after = await setup.openHost();
     const again = await (await after.as('owner-token')).attach(execution.ref);
@@ -355,9 +347,6 @@ test('a failed close of the recovered Ledger handle is retried by the Host',
   });
 
 // --- Embedded Local: each step is its own process, so each is a restart ----
-// Embedded Local has no shutdown of its own (its Host lives with its
-// process), so the shutdown cleanup case above is HTTPS only; the recovered
-// Ledger close below is the same Host owner on both paths.
 
 test('Local: held across restarts, approved, written once and never again',
   async t => {
@@ -404,21 +393,23 @@ test('Local: a rejected write fails the Set and halts the rows after it',
     assert.equal(setup.writes().length, 1);
   });
 
-test('Local: a failed close of the recovered Ledger handle is retried by the Host',
+test('Local: a failed close of the combined Journal after recovery is retried by the client',
   async t => {
     const setup = await readComputeEffectInstallation(t);
     const steps = await setup.embedded('update-local-ledger-cleanup',
       nameProgram(setup, ['a00000000000001']),
-      {resultName: 'answer', failFirstClose: 'effect-ledger.mjs'});
+      {resultName: 'answer', failCombinedClose: true});
     assert.deepEqual(await steps('submit'), {held: true});
     assert.deepEqual(await steps('answer'), {answered: ['committed']});
     const done = await steps('resume');
     // Public state: settled, written once.
     assert.equal(done.status, 'succeeded', JSON.stringify(done));
     assert.equal(setup.writes().length, 1);
-    // Internal release: the failed first close was retried by its owner.
-    assert.equal((done.closes as CloseCounts).failed, 1);
-    assert.ok((done.closes as CloseCounts).attempts >= 2, JSON.stringify(done.closes));
+    assert.equal(done.retriedSameJournalClose, true);
+    const after = await steps('resume');
+    assert.equal(after.status, 'succeeded');
+    assert.deepEqual(after.rows, done.rows);
+    assert.equal(setup.writes().length, 1);
   });
 
 test('configured Salesforce Effect refuses a signed answer missing a required claim', async t => {

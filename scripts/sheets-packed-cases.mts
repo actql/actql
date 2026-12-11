@@ -4,6 +4,7 @@ import {compositionReleaseDirectory} from './composition-release-input.mjs';
 
 export const sheetsPackedFixturePaths = Object.freeze([
   'adapters/site-node/https-exchange-fixture.mjs',
+  'adapters/site-node/combined-journal-close.fixture.mjs',
   ...['sheets-api.fixture.mjs', 'sheets-public-acceptance.fixture.mjs',
     'sheets-range-program.fixture.mjs', 'sheets-clear-program.fixture.mjs', 'sheets-replay.fixture.mjs',
     'sheets-replay-packed.fixture.mjs', 'sheets-packed.fixture.mjs']

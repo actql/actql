@@ -5,7 +5,7 @@ import {cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/prom
 import {createServer} from 'node:https';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
-import {DatabaseSync} from 'node:sqlite';
+import {failFirstCombinedJournalClose} from '../../../site-node/combined-journal-close.fixture.mjs';
 import test, {after} from 'node:test';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
@@ -665,27 +665,27 @@ test('Sheets unrepresentable cells and missing approval refuse before physical a
   }
 });
 
-test('Sheets cleanup retry keeps the same ledger owner and never repeats append', async t => {
+test('Sheets cleanup retry keeps the same Journal owner and never repeats append', async t => {
   const setup = await installation(t);
   const execution = await approvedAppend(setup, [row]);
-  const original = DatabaseSync.prototype.close;
-  let failed = false, attempts = 0, successes = 0;
-  t.mock.method(DatabaseSync.prototype, 'close', function(this: DatabaseSync) {
-    if (new Error().stack!.includes('/effect-ledger.mjs')) {
-      attempts++;
-      if (!failed) { failed = true; throw new Error('FixtureLedgerClosePending'); }
-      const value = original.call(this);
-      successes++;
-      return value;
-    }
-    return original.call(this);
-  });
+  const fault = failFirstCombinedJournalClose(join(setup.root, 'state'), t.mock);
   const resumed = await setup.open(true);
   const attached = await (await resumed.as('owner-token')).attach(execution.ref);
-  await until(async () => failed && setup.state.appended.length === 1);
+  assert.equal((await settled(attached)).status, 'succeeded');
+  await until(async () => (await attached.status()).control?.physical_stop === 'confirmed');
+  assert.equal(setup.state.appended.length, 1);
+  fault.arm();
+  let cleanup: {retry(): Promise<unknown>} | undefined;
+  await assert.rejects(resumed.close(), error => {
+    const shutdown = error as {code?: string; cleanupHandle: {retry(): Promise<unknown>}};
+    assert.equal(shutdown.code, 'InstalledHostCleanupPending');
+    cleanup = shutdown.cleanupHandle;
+    return true;
+  });
+  fault.assertPending();
+  await cleanup!.retry();
+  fault.assertClosed();
   await resumed.close();
-  assert.equal(successes, 1);
-  assert.ok(attempts >= 2);
   const count = setup.api.seen().filter(item => item.pathname.endsWith(':batchUpdate')).length;
   const reopened = await setup.open(true);
   const replay = await (await reopened.as('owner-token')).attach(execution.ref);

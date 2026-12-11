@@ -10,6 +10,8 @@ import type {AddressInfo} from 'node:net';
 import type {EmbeddedInput} from './read-compute-effect.fixture.mjs';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
+import {mock} from 'node:test';
+import {failFirstCombinedJournalClose} from '../../../site-node/combined-journal-close.fixture.mjs';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import * as sdk from '../../../../packages/sdk/index.mjs';
 import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from '../../../host-node/embedded-local.mjs';
@@ -31,22 +33,8 @@ const [step, installationPath] = process.argv.slice(2);
 const installation: EmbeddedInput = JSON.parse(readFileSync(installationPath, 'utf8'));
 const lostFencedCloseReply = step === 'answer-fenced-lost-close';
 const fenceApproval = step === 'answer-fenced' || lostFencedCloseReply;
-// A test fault: the first close of a journal of this module fails.
-const faultModule = process.env.ACTQL_EMBEDDED_FAIL_FIRST_CLOSE;
-const closes = {attempts: 0, failed: 0};
-if (faultModule !== undefined) {
-  const original = DatabaseSync.prototype.close;
-  DatabaseSync.prototype.close = function () {
-    if (new Error().stack!.includes(faultModule)) {
-      closes.attempts++;
-      if (closes.failed === 0) {
-        closes.failed++;
-        throw new Error('InjectedJournalCloseFailure');
-      }
-    }
-    return original.call(this);
-  };
-}
+const journalCloseFault = process.env.ACTQL_EMBEDDED_FAIL_COMBINED_CLOSE === '1'
+  ? failFirstCombinedJournalClose(installation.directory, mock) : undefined;
 const secret = async () => 'test-only-secret';
 const diagnostics: {name: string; code?: string}[] = [];
 let firstEffectFailure: ReturnType<typeof effectBoundaryFailureData>;
@@ -253,8 +241,16 @@ try {
     // Wait for the Run's physical work and cleanup to be confirmed stopped.
     await waitFor(async () => (await execution.status()).control
       ?.physical_stop === 'confirmed');
+    if (journalCloseFault !== undefined) {
+      journalCloseFault.arm();
+      await assert.rejects(client.close(), {code: 'ClientCleanupPending'});
+      journalCloseFault.assertPending();
+      await client.close();
+      journalCloseFault.assertClosed();
+      mock.restoreAll();
+    }
     console.log(JSON.stringify({status: state.status, rows,
-      ...(faultModule === undefined ? {} : {closes})}));
+      ...(journalCloseFault === undefined ? {} : {retriedSameJournalClose: true})}));
   } else if (['observe-owners','replay-owners','cursor-cases','partial-owners'].includes(step)) {
     const ref=JSON.parse(readFileSync(refPath,'utf8'));
     const submissionRef=JSON.parse(readFileSync(submissionPath,'utf8'));

@@ -48,7 +48,7 @@ type SetupOptions = {org?: Partial<SiteFixtureOptions>; records?: readonly Recor
   sourceRead?: string; effect?: string; writes?: readonly unknown[]};
 type OpenOptions = {accountConfiguration?: string; authorization?: Partial<Authorization>; diagnostics?: Diagnostic[]};
 type EmbeddedOptions = {accountConfiguration?: string; resultName?: string;
-  failFirstClose?: string; transport?: 'local' | 'https'};
+  failCombinedClose?: boolean; transport?: 'local' | 'https'};
 type ChildProcessFacts = {step: string; pid?: number; exitCode: number | null; signalCode: NodeJS.Signals | null};
 type Progress = Partial<ChildProcessFacts> & {step: string; stage: string; code?: unknown};
 type HostInstallation = Readonly<{directory: string; sourceProfilePath: string; effectProfilePath: string;
@@ -339,10 +339,10 @@ export async function readComputeEffectInstallation(t: TestContext, {org: orgOpt
 
   // Run the Embedded steps of one request, each in a new process over this
   // installation: the local owner submits, reviews and resumes.
-  // `resultName` is the Named Result a resumed step reads; `failFirstClose`
-  // makes the first close of that module's journals fail in each step.
+  // `resultName` is the Named Result a resumed step reads; `failCombinedClose`
+  // makes the combined Journal's first close fail in the resume process.
   const embedded = async (requestId: string, program: ProgramInput, {accountConfiguration =
-    hostAccountConfiguration(org.orgId), resultName, failFirstClose, transport = 'local'}: EmbeddedOptions = {}) => {
+    hostAccountConfiguration(org.orgId), resultName, failCombinedClose, transport = 'local'}: EmbeddedOptions = {}) => {
     assert.ok(['local', 'https'].includes(transport));
     const path = join(root, `embedded-${requestId}.json`);
     await writeFile(path, JSON.stringify({directory: hostRoot,
@@ -363,8 +363,8 @@ export async function readComputeEffectInstallation(t: TestContext, {org: orgOpt
       const child = execFile(process.execPath, [fileURLToPath(new URL(
         './read-compute-effect.embedded-child.mjs', import.meta.url)),
       step, path], {timeout: ['observe-effect','observe-owners','replay-owners','cursor-cases','partial-owners'].includes(step) ? 30_000 : 120_000, env: {...process.env,
-        ...(failFirstClose === undefined ? {}
-          : {ACTQL_EMBEDDED_FAIL_FIRST_CLOSE: failFirstClose})}},
+        ...(failCombinedClose === true && step === 'resume'
+          ? {ACTQL_EMBEDDED_FAIL_COMBINED_CLOSE: '1'} : {})}},
       (error, stdout, stderr) => {
         if (error) {
           try { progress({step, stage: 'failed', pid: child.pid, exitCode: child.exitCode, signalCode: child.signalCode, code: error.code}); }
