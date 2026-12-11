@@ -20,7 +20,7 @@ type PlanOwner<Definition> = Readonly<{
   programDefinitionCid: string;
   runAdmissionEvidence?: Readonly<{logicalPlanOriginal?: PlanOriginal}>;
 }>;
-type NodeRunPlan = <Definition>(ref: WireRunRef, maxWireBytes: number,
+export type NodeRunPlan = <Definition>(ref: WireRunRef, maxWireBytes: number,
   authorize: () => boolean | PromiseLike<boolean>, live: () => undefined, lookup: () => PlanOwner<Definition> | undefined,
   read: (original: PlanOwner<Definition>, saved: PlanOriginal) => string, valid: (view: unknown) => view is WireRunPlanView) =>
   Promise<{view: WireRunPlanView} | {failure: unknown}>;
