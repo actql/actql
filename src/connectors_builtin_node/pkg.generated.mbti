@@ -310,6 +310,8 @@ pub fn client_host_signers_original_wire(@run_publication_host.ClientHostSignerC
 
 pub fn client_host_signers_select(@run_publication_host.ClientHostSignerConfiguration, String) -> @run_publication_host.ClientHostSignerSelection?
 
+pub fn client_inspect_node_combined_debug_park(@run_publication_host.ClientLocalSavedRunOriginal, () -> Int64, () -> Int64, () -> Bool, (Int32, Int32, Int32) -> Bool) -> Result[String?, @journal.HostError]
+
 pub fn client_inspect_node_source_physical_start(@run_publication_host.ClientLocalSavedRunOriginal, (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], (Int32, Int32, Int32) -> Bool, () -> Bool) -> Result[Bool, Int32]
 
 pub fn client_install_node_effect_capture_publisher(@run_publication_host.ClientEffectCaptureOriginal, @run_publication_host.ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, () -> AuthorizationAccount, () -> Bool, (String, String, String, String, String, String?) -> Bool) -> Result[@run_publication.PublicationPublisherPort, @run_publication.PublicationPublisherIssue]
@@ -394,7 +396,7 @@ pub fn client_installed_source_responses_retain(JsInstalledSourceResponses, JsIn
 
 pub fn client_invalidate_journal_facts(@run_publication_host.ClientJournalFactGeneration) -> Unit
 
-pub fn client_journal_saved_run_metadata(@run_publication_host.ClientLocalSavedRunOriginal, ClientNodePublicationRead?) -> Result[(String, String, String, String, (String, String)?)?, @journal.HostError]
+pub fn client_journal_saved_run_metadata(@run_publication_host.ClientLocalSavedRunOriginal, ClientNodePublicationRead?) -> Result[(String, String, String, String, (String, String)?, Bool)?, @journal.HostError]
 
 pub fn client_journal_saved_run_supported(@run_publication_host.ClientLocalSavedRunOriginal) -> Bool
 

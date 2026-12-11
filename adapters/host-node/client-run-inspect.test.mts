@@ -53,7 +53,9 @@ test('Run Inspect request owns its original ref before asynchronous authorizatio
 test('Run Inspect projects existing original evidence and rechecks access after Owner reads', async () => {
   const definition = {}, prepared = {}, authorization = {};
   const evidence = {prepared: 'original-prepared', authorization: 'original-authorization'};
-  let allowed = true, reads = 0, projections = 0;
+  let allowed = true, reads = 0, projections = 0, parkReads = 0;
+  const parkedWire = JSON.stringify(fixturePaused);
+  let projectorPark = '';
   const observations = () => ({owners: [{owner: 'run', kind: 'observed',
     snapshot: {value: legacyState}}], revisionVector: [{owner: {kind: 'run' as const,
       scopeCid: ref.authorityScopeCid, streamCid: ref.runDefinitionCid}, snapshotCid: cid('7')}]});
@@ -65,10 +67,11 @@ test('Run Inspect projects existing original evidence and rechecks access after 
     control: {admitRunEvidence(kind, wire) {
       assert.equal(wire, kind === 'prepared_invocation' ? evidence.prepared : evidence.authorization);
       return kind === 'prepared_invocation' ? prepared : authorization;
-    }, readCurrentClientRunView(run, preparation, authority, observedRef, state, snapshot) {
+    }, readCurrentClientRunView(run, preparation, authority, observedRef, state, snapshot, _limits, debugParkWire) {
       projections++; assert.equal(run, definition); assert.equal(preparation, prepared);
       assert.equal(authority, authorization); assert.deepEqual(observedRef, ref);
       assert.deepEqual(state, legacyState); assert.equal(snapshot, cid('7'));
+      projectorPark = debugParkWire ?? '';
       return JSON.stringify(view());
     }}, ...changes});
   assert.deepEqual(await install({})(request(), consumeView), view());
@@ -84,6 +87,25 @@ test('Run Inspect projects existing original evidence and rechecks access after 
   await assert.rejects(install({observeOwners: async () => {allowed = false; return observations();}})(request(), consumeView),
     {code: 'RunObservationAccessDenied'});
   assert.equal(projections, 1);
+
+  const lookupOriginal = () => ({runDefinition: definition, runAdmissionEvidence: evidence,
+    inspectPark() {parkReads++; return parkedWire;}});
+  allowed = true;
+  await assert.rejects(install({lookupOriginal,
+    observeOwners: async () => {allowed = false; return observations();}})(request(), consumeView),
+  {code: 'RunObservationAccessDenied'});
+  assert.equal(parkReads, 0);
+  allowed = true;
+  await install({lookupOriginal})(request(), consumeView);
+  assert.equal(parkReads, 2);
+  assert.equal(projectorPark, parkedWire);
+  let expired = false;
+  await assert.rejects(install({lookupOriginal: () => ({runDefinition: definition, runAdmissionEvidence: evidence,
+    inspectPark() {
+      if (expired) return;
+      expired = true;
+      return parkedWire;
+    }})})(request(), () => assert.fail('delivered an expired park')), {code: 'ClientOperationUnavailable'});
 });
 
 test('Run Inspect enters its sink under the same synchronous current decision', async () => {

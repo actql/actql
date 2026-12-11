@@ -132,9 +132,13 @@ pub fn client_local_saved_values_resume(
 ) -> (@publication.PublicationContract, @publication.PublicationContract?)? {
   let (_, run) = saved.run()
   let control = client_run_state_storage_retained_control(saved.snapshot)
+  // A retained Debug request needs the explicit control operation even if
+  // the process stopped before parking or after a resume acceptance.
   guard !run.physical_start_claimed &&
     !run.cancellation_requested() &&
     run.debug_park is None &&
+    client_submitted_intent_execution_profile(saved.snapshot.record.intent) !=
+    Debug &&
     !(saved.snapshot.state_original is Some(state) &&
     state.original.is_unpublished_terminal()) &&
     (control is Ok(None) || control is Ok(Some((_, false)))) else {

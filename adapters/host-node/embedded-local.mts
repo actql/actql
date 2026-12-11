@@ -5992,7 +5992,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       authorize(): Promise<boolean>;
       current(): boolean;
       read(selection?: 'plan'): Readonly<{definitionWire: string; programDefinitionCid: string; prepared: string; authorization: string;
+        hasDebugPark: boolean;
         logicalPlanOriginal?: Readonly<{compiledPlanWire: string; planViewWire: string}>}>;
+      inspectPark(): string | undefined;
       observe: ReturnType<typeof installClientOwnerObservations>;
     }>) => PromiseLike<Value>): Promise<Value> {
       const {ref, principalId, connection, signal} = request;
@@ -6012,8 +6014,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         if (raw === undefined) throw clientOperationError('ClientOperationUnavailable');
         const definitionWire = runtimeField(raw, 0), programDefinitionCid = runtimeField(raw, 1);
         const prepared = runtimeField(raw, 2), authorization = runtimeField(raw, 3);
+        const hasDebugPark = runtimeField(raw, 5);
         if (typeof definitionWire !== 'string' || typeof programDefinitionCid !== 'string' ||
-            typeof prepared !== 'string' || typeof authorization !== 'string') {
+            typeof prepared !== 'string' || typeof authorization !== 'string' || typeof hasDebugPark !== 'boolean') {
           throw clientOperationError('ClientOperationUnavailable');
         }
         const plan = runtimeUnboxedReferenceOption(runtimeField(raw, 4));
@@ -6022,7 +6025,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         if (plan !== undefined && (typeof compiledPlanWire !== 'string' || typeof planViewWire !== 'string')) {
           throw clientOperationError('ClientOperationUnavailable');
         }
-        return Object.freeze({definitionWire, programDefinitionCid, prepared, authorization,
+        return Object.freeze({definitionWire, programDefinitionCid, prepared, authorization, hasDebugPark,
           ...(typeof compiledPlanWire === 'string' && typeof planViewWire === 'string' ? {
             logicalPlanOriginal: Object.freeze({compiledPlanWire, planViewWire}),
           } : {})});
@@ -6059,10 +6062,28 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       workspace.begin(request);
       let failure: unknown;
       try {
-        return await use({authorize, current, observe, read(selection) {
-          if (!current()) throw clientOperationError('RunObservationAccessDenied');
-          return original ??= load(selection);
-        }});
+        return await use({authorize, current, observe,
+          read(selection) {
+            if (!current()) throw clientOperationError('RunObservationAccessDenied');
+            return original ??= load(selection);
+          },
+          inspectPark() {
+            if (!current()) throw clientOperationError('RunObservationAccessDenied');
+            return local.journal.facts.read(rows => local.journal.withPublisherInstallation(moon, (_, policy) => {
+              if (policy === undefined || !authorizedCurrent() ||
+                  !moon.clientNodeJournalPointsMatch(rows.recordLoan(), evidence)) {
+                throw clientOperationError('RunObservationAccessDenied');
+              }
+              const fund = bindNodeJournalReadFunding(workspace, request);
+              const {original: saved} = readSaved(ref, rows, authorizedCurrent, fund, policy);
+              const read = moon.clientInspectNodeCombinedDebugPark(saved, local.journal.observeSubmissionEpoch,
+                () => local.journal.epoch.withOriginal(rows, words => fund.body(journalNonnegativeI64(words)),
+                  clock => clock.observedAt),
+                authorizedCurrent, fund.nested);
+              return runtimeUnboxedReferenceOption(checked(read)) as string | undefined;
+            }));
+          },
+        });
       } catch (cause) {failure = cause; throw cause;}
       finally {workspace.close(request, failure);}
     }
@@ -7463,7 +7484,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         authorize: owner.authorize, authorizeCurrent: owner.current, observeOwners: owner.observe,
         lookupOriginal() {
           const evidence = owner.read();
-          return {runDefinition: control.admit('run_definition', evidence.definitionWire, request), runAdmissionEvidence: evidence};
+          return {runDefinition: control.admit('run_definition', evidence.definitionWire, request), runAdmissionEvidence: evidence,
+            ...(evidence.hasDebugPark ? {inspectPark: owner.inspectPark} : {})};
         }})(request, consume)),
       async wait(request) {
         const facts = Object.freeze({principalId: request.principalId, indexKey: request.ref, purpose: 'inspect'});

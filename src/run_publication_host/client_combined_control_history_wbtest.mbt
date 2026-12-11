@@ -111,7 +111,7 @@ test "combined control history observes only the authorized Saved Run" {
     definition,
     command,
     park
-    .receipt_boundary("scope", scope, definition_cid, 7L, bytes, nodes, depth)
+    .boundary_wire("scope", scope, definition_cid, 7L, bytes, nodes, depth)
     .unwrap(),
     8,
     "2026-10-11T00:01:30.000Z",

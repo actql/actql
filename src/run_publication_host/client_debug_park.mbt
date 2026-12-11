@@ -165,8 +165,9 @@ fn decode_client_debug_park(cursor : @decode.Cursor) -> ClientDebugPark? {
 }
 
 ///|
-// Rebuild the existing receipt preimage from the original parked Run.
-fn ClientDebugPark::receipt_boundary(
+// Rebuild the existing boundary from the original parked Run. Entry
+// inspection may show the first Step without changing the receipt preimage.
+fn ClientDebugPark::boundary_wire(
   self : Self,
   run_namespace : String,
   authority_scope : String,
@@ -175,10 +176,10 @@ fn ClientDebugPark::receipt_boundary(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  inspect~ : Bool = false,
 ) -> String? {
   guard self.valid() &&
-    self.logical_map_cid is Some(map) &&
-    self.step_id is Some(step) else {
+    (inspect || (self.logical_map_cid is Some(_) && self.step_id is Some(_))) else {
     return None
   }
   try {
@@ -191,7 +192,7 @@ fn ClientDebugPark::receipt_boundary(
         task.committed_generation.to_string(),
       )
       @encode.ordered_key(writer, "completed_step_id")
-      @encode.string_value(writer, step)
+      @encode.string_value(writer, self.step_id.unwrap())
       @encode.ordered_key(writer, "control_revision")
       @encode.decimal_number_value(writer, task.control_revision.to_string())
     }
@@ -207,13 +208,19 @@ fn ClientDebugPark::receipt_boundary(
       },
     )
     @encode.ordered_key(writer, "logical_map_cid")
-    @encode.string_value(writer, map)
+    match self.logical_map_cid {
+      Some(map) => @encode.string_value(writer, map)
+      None => @encode.null_value(writer)
+    }
     if self.task is Some(task) {
       @encode.ordered_key(writer, "next_step_id")
       match task.next_step_id {
         Some(next) => @encode.string_value(writer, next)
         None => @encode.null_value(writer)
       }
+    } else if inspect && self.step_id is Some(step) {
+      @encode.ordered_key(writer, "next_step_id")
+      @encode.string_value(writer, step)
     }
     @encode.ordered_key(writer, "paused_at")
     @encode.string_value(writer, self.paused_at)

@@ -166,6 +166,55 @@ pub fn read_client_combined_debug_park(
 }
 
 ///|
+/// Project the authorized park using the existing Inspect envelope. The
+/// continuation owner, not the persisted bytes, decides resume availability.
+pub fn inspect_client_combined_debug_park(
+  saved : ClientLocalSavedRunOriginal,
+  observe_clock : () -> Int64,
+  clock_floor : () -> Int64,
+  current : () -> Bool,
+  fund : (Int32, Int32, Int32) -> Bool,
+) -> Result[String?, ClientCombinedDebugResumeIssue] {
+  guard current() else { return Err(CombinedDebugResumeDenied) }
+  guard saved.original.run.debug_park is Some(_) else { return Ok(None) }
+  guard @values.epoch_milliseconds_timestamp(
+      Int64::max(observe_clock(), clock_floor()),
+    )
+    is Some(at) else {
+    return Err(CombinedDebugResumeChanged)
+  }
+  let (revision, park) = match
+    read_client_combined_debug_park(saved, at, current) {
+    Ok(Some(retained)) => retained
+    Ok(None) => return Ok(None)
+    Err(issue) => return Err(issue)
+  }
+  let (_, run) = saved.run()
+  let (bytes, nodes, depth) = @publication.local_debug_control_evidence_limits()
+  guard fund(bytes, nodes, depth) else {
+    return Err(CombinedDebugResumeEncoding(CapacityExceeded))
+  }
+  guard current() else { return Err(CombinedDebugResumeDenied) }
+  guard @publication.run_definition_namespace(run.definition)
+    is Some(run_namespace) &&
+    park.boundary_wire(
+      run_namespace,
+      client_request_authority_scope_cid(run.request),
+      @publication.publication_contract_identity(run.definition),
+      revision.to_int64(),
+      bytes,
+      nodes,
+      depth,
+      inspect=true,
+    )
+    is Some(wire) else {
+    return Err(CombinedDebugResumeChanged)
+  }
+  guard current() else { return Err(CombinedDebugResumeDenied) }
+  Ok(Some(wire))
+}
+
+///|
 /// Persist the currently owned boundary and its original lookup deadline.
 /// The exact originals are checked by the same Journal Write that parks.
 pub fn prepare_client_combined_debug_park(
@@ -263,7 +312,7 @@ pub fn prepare_client_combined_debug_resume(
   let scope = client_request_authority_scope_cid(run.request)
   guard @publication.run_definition_namespace(run.definition)
     is Some(run_namespace) &&
-    park.receipt_boundary(
+    park.boundary_wire(
       run_namespace,
       scope,
       @publication.publication_contract_identity(run.definition),

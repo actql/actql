@@ -641,6 +641,20 @@ pub fn client_read_node_combined_debug_park(
 }
 
 ///|
+#export_name("clientInspectNodeCombinedDebugPark")
+pub fn client_inspect_node_combined_debug_park(
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+  observe_clock : () -> Int64,
+  clock_floor : () -> Int64,
+  current : () -> Bool,
+  fund : (Int32, Int32, Int32) -> Bool,
+) -> Result[String?, @node_journal.HostError] {
+  @publication_host.inspect_client_combined_debug_park(
+    saved, observe_clock, clock_floor, current, fund,
+  ).map_err(node_combined_debug_resume_issue)
+}
+
+///|
 /// Reuse the installed Journal's exact guarded Write and outcome recovery.
 /// The caller holds the existing execution and Store authority through this
 /// call and separately releases or wakes the selected continuation.

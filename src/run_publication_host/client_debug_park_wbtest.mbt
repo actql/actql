@@ -43,6 +43,7 @@ fn verify_combined_debug_write_plan(
     ..reserved,
     snapshot: { ..reserved.snapshot, record, submission, },
   }
+  assert_true(client_local_saved_values_resume(saved) is None)
   let deadline = prepare_client_request_lookup_deadline(
     reference,
     run.request,
@@ -108,6 +109,51 @@ fn verify_combined_debug_write_plan(
     is None,
   )
   assert_true(client_local_saved_values_resume(saved_park) is None)
+  let clock_reads = Ref(0)
+  let at = client_debug_park_timestamp(created).unwrap()
+  let expires = client_debug_park_timestamp(original_park.expires_at).unwrap()
+  let clock = () => {
+    clock_reads.val += 1
+    at
+  }
+  let fund = (_, _, _) => true
+  assert_true(
+    inspect_client_combined_debug_park(saved, clock, clock, () => true, fund).unwrap()
+    is None,
+  )
+  assert_true(
+    inspect_client_combined_debug_park(
+      saved_park,
+      clock,
+      clock,
+      () => false,
+      fund,
+    )
+    is Err(CombinedDebugResumeDenied),
+  )
+  assert_eq(clock_reads.val, 0)
+  let wire = inspect_client_combined_debug_park(
+      saved_park,
+      clock,
+      () => at,
+      () => true,
+      fund,
+    )
+    .unwrap()
+    .unwrap()
+  assert_true(
+    wire.contains("\"next_step_id\":\"" + boundary.step_id.unwrap() + "\""),
+  )
+  assert_true(
+    inspect_client_combined_debug_park(
+      saved_park,
+      clock,
+      () => expires,
+      () => true,
+      fund,
+    ).unwrap()
+    is None,
+  )
   let namespace_name = @publication.run_definition_namespace(run.definition).unwrap()
   let scope = client_request_authority_scope_cid(run.request)
   let command = @publication.seal_run_evidence_value(
