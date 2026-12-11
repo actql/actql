@@ -13,7 +13,8 @@ import {openHostInitializationPreparation, closeHostInitializationPreparation}
 import {installLocalPreparationRegistry} from './local-preparation-registry.mjs';
 import {createLocalResultReadWorkspace} from './local-result-read-workspace.mjs';
 import {runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
-import {runtimeField, runtimeIsError, runtimeIsOk, runtimeIsOkRequired, runtimeOptionalField, runtimeTag} from '../host-common/compiler-binding.generated.mjs';
+import {runtimeField, runtimeIsBoxedSome, runtimeIsError, runtimeIsOk, runtimeIsOkRequired,
+  runtimeOptionalField, runtimeTag} from '../host-common/compiler-binding.generated.mjs';
 // Private selected-namespace DATA reader. Exporting this pure operation does
 // not expose the startup issuer or authenticate a caller-created packet.
 export {snapshotInitialControlHostInput} from './initial-control-host-input.mjs';
@@ -6113,18 +6114,20 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       fund_construction: ReturnType<typeof bindNodeJournalReadFunding>['construction']}>;
     type TargetResumeBinding = Readonly<{authorization_context_cid: string; environment_binding_cid: string}>;
     type OpenedTarget = Readonly<{original: EffectResumeOriginal; continuation: string}>;
-    type TargetApproval = Readonly<{checkpoint_wire: string; resolution_cid: string;
-      verified_resolution_cid: string; continuation: string}>;
+    type TargetApproval = Readonly<{view: Readonly<{
+      checkpoint_cid: string; scope_cid: string; unit_id: string; approved: boolean}>;
+      continuation: string}>;
     const targetResumeRuntime = moon as typeof moon & Readonly<{
-      clientReadNodeTargetApproval(journal: typeof local.journal.scopedFacts, target: EffectResumeTarget,
+      clientReadNodeTargetApproval(journal: typeof local.journal.scopedFacts, scope: EffectResumeTarget['scope'],
+        runId: string, runDefinitionCid: string, index: number,
         binding: TargetResumeBinding, at: string, access: TargetResumeAccess, evidence: object): unknown;
       clientNodeTargetApprovalCurrent(journal: typeof local.journal.scopedFacts, retained: TargetApproval,
-        at: string, current: TargetResumeAccess['current']): boolean;
+        at: string, current: TargetResumeAccess['current']): unknown;
       clientOpenNodeTargetReadResume(journal: typeof local.journal.scopedFacts, target: EffectResumeTarget,
         claimant: string, leaseMs: bigint, binding: TargetResumeBinding, access: TargetResumeAccess,
         submission: ReturnType<typeof bindNodeJournalReadFunding>['submission'], evidence: object, clock: () => bigint): unknown;
       clientNodeTargetReadResumeCurrent(journal: typeof local.journal.scopedFacts, opened: OpenedTarget,
-        access: TargetResumeAccess, clock: () => bigint): boolean;
+        access: TargetResumeAccess, clock: () => bigint): unknown;
       clientBindNodeTargetEffectCapture(journal: typeof local.journal.scopedFacts, opened: OpenedTarget,
         restored: object, selected: ReturnType<typeof submit.selectPublicationBinding>, installed: object,
         access: TargetResumeAccess, clock: () => bigint): unknown;
@@ -6136,23 +6139,24 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const journal = local.journal.scopedFacts;
       const retained = new Map<string, TargetApproval>();
       return {
-        records: ids => withCheckpointEvidenceKey(evidence => {
+        records: (runId, indices) => withCheckpointEvidenceKey(evidence => {
           const records = [];
-          for (const checkpoint_id of ids) {
-            const selected = {...target, checkpoint_id, checkpoint_cid: ''};
+          for (const index of indices) {
             const approval = runtimeUnboxedReferenceOption(checked(targetResumeRuntime.clientReadNodeTargetApproval(
-              journal, selected, binding, now(), access, {...evidence, fund: access.fund_construction}))) as TargetApproval | undefined;
+              journal, target.scope, runId, target.run_definition_cid, index,
+              binding, now(), access, {...evidence, fund: access.fund_construction}))) as TargetApproval | undefined;
             if (approval === undefined) continue;
-            const view = checkpointView(approval.checkpoint_wire, {closure: 'resolved', resolution_cid: approval.resolution_cid,
-              decision_subject_cid: '', requested_claims_json: '[]'});
-            retained.set(view.checkpointCid, approval);
-            records.push({view: {...view, closure: 'resolved'}, continuation: JSON.parse(approval.continuation)});
+            retained.set(approval.view.checkpoint_cid, approval);
+            records.push({view: approval.view, continuation: JSON.parse(approval.continuation)});
           }
           return records;
         }),
         current(checkpointCid) {
           const approval = retained.get(checkpointCid);
-          return approval !== undefined && targetResumeRuntime.clientNodeTargetApprovalCurrent(journal, approval, now(), access.current);
+          if (approval === undefined) throw clientOperationError('EffectTargetBindingChanged');
+          const issue = targetResumeRuntime.clientNodeTargetApprovalCurrent(journal, approval, now(), access.current);
+          if (runtimeIsBoxedSome(issue)) throw runtimeField(issue, 0);
+          return true;
         },
       };
     }
@@ -6208,9 +6212,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               BigInt(limits.leaseMs), binding, access, submission, {...evidence, fund: construction}, clock))) as OpenedTarget | undefined);
           if (opened === undefined) return;
           const assertCurrent = () => {
-            if (!targetResumeRuntime.clientNodeTargetReadResumeCurrent(journal, opened, access, clock)) {
-              throw clientOperationError('ResumeClaimStale');
-            }
+            const issue = targetResumeRuntime.clientNodeTargetReadResumeCurrent(journal, opened, access, clock);
+            if (runtimeIsBoxedSome(issue)) throw runtimeField(issue, 0);
             return undefined;
           };
           const restored = await restoreApprovedEffect(opened.original, assertCurrent, signal);

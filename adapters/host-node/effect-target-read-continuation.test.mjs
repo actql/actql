@@ -162,20 +162,23 @@ test('an archived Target approval cannot authorize an expired or different read 
   await first.prepare();
   first.close();
   f.approve(0);
-  const original = f.records[0];
-  const current = () => f.approvals.get(original.view.checkpointCid) === true;
+  const {view, continuation} = f.records[0];
+  const original = {view: {checkpoint_cid: view.checkpointCid, scope_cid: view.requiredArtifact.cid,
+    unit_id: view.subject.unit_id, approved: true}, continuation};
+  const current = () => f.approvals.get(original.view.checkpoint_cid) === true;
   const selected = records => effectTargetReadContinuation({...f.options,
     firstTargetAuthorization: f.options.checkpoints.effectTargetAuthorization,
-    retainedApprovals: {records(ids) {
-      assert.deepEqual(ids, ['run-target-0', 'run-target-1']);
+    retainedApprovals: {records(runId, indices) {
+      assert.equal(runId, 'run');
+      assert.deepEqual(indices, [0, 1]);
       return records;
     }, current},
   });
   await assert.rejects(selected([{...original, view: {...original.view,
-    requiredArtifact: {cid: cid('e')}}}]), {code: 'EffectTargetBindingChanged'});
+    scope_cid: cid('e')}}]), {code: 'EffectTargetBindingChanged'});
   await assert.rejects(selected([{...original, continuation: {...original.continuation,
     run_definition_cid: cid('e')}}]), {code: 'EffectTargetBindingChanged'});
-  f.approvals.set(original.view.checkpointCid, false);
+  f.approvals.set(original.view.checkpoint_cid, false);
   await assert.rejects(selected([original]), {code: 'ApprovalExpired'});
   assert.deepEqual(f.events.filter(([event]) => event === 'authorize'), [['authorize', 'Account']]);
   assert.equal(f.entered(), 0);

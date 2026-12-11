@@ -536,9 +536,9 @@ pub fn client_node_status_run(@journal.Journal, NodeStatusServices, (Int64, Int6
 
 pub fn client_node_submission_epoch_clock_accepts(Double) -> Bool
 
-pub fn client_node_target_approval_current(@journal.Journal, ClientNodeTargetReadApproval, String, () -> Bool) -> Bool
+pub fn client_node_target_approval_current(@journal.Journal, ClientNodeTargetReadApproval, String, () -> Bool) -> @journal.HostError?
 
-pub fn client_node_target_read_resume_current(@journal.Journal, ClientNodeTargetReadResume, ClientNodeEffectJournalAccess, () -> Int64) -> Bool
+pub fn client_node_target_read_resume_current(@journal.Journal, ClientNodeTargetReadResume, ClientNodeEffectJournalAccess, () -> Int64) -> @journal.HostError?
 
 pub fn client_node_target_resume_submission(ClientNodeTargetReadResume) -> Result[String, ClientNodeEffectResolutionIssue]
 
@@ -6278,7 +6278,7 @@ pub fn client_read_node_result_payload(NodeResultPayloadReader, Int64, String, I
 
 pub fn client_read_node_submission_name(String, String, String, String, @run_publication_host.ClientSubmittedIntent, Int32, (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], (String, String, Bool, (String, Double, Double) -> Result[(String, Int64)?, Int32], Result[(String, Int64)?, Int32]) -> Result[(String, Int64)?, Int32], (Bytes) -> Bytes, (String, Int32, Double, Double, Int32, Int32) -> Bool, () -> Bool) -> Result[(String, String, ClientNodeSubmissionNameVacancy?), Int32]
 
-pub fn client_read_node_target_approval(@journal.Journal, ClientNodeCheckpointResumeTarget, @checkpoint_runtime.ResumeBinding, String, ClientNodeEffectJournalAccess, ClientNodeModelEvidenceStorage) -> Result[ClientNodeTargetReadApproval?, ClientNodeEffectResolutionIssue]
+pub fn client_read_node_target_approval(@journal.Journal, ClientNodeEffectCheckpointScope, String, String, Int32, @checkpoint_runtime.ResumeBinding, String, ClientNodeEffectJournalAccess, ClientNodeModelEvidenceStorage) -> Result[ClientNodeTargetReadApproval?, ClientNodeEffectResolutionIssue]
 
 pub fn client_read_node_unsettled_effect_responses(@journal.Journal, ClientNodeEffectResumeAdmissionInput, FixedArray[FixedArray[@run_publication_host.ClientEffectDispatchClaim]], ClientNodeEffectJournalAccess) -> Result[FixedArray[ClientNodeUnsettledEffectResponse], ClientNodeEffectResolutionIssue]
 
@@ -9089,15 +9089,20 @@ type ClientNodeSubmissionNameAppend
 
 type ClientNodeSubmissionNameVacancy
 
+pub struct ClientNodeTargetApprovalView {
+  checkpoint_cid : String
+  scope_cid : String
+  unit_id : String
+  approved : Bool
+}
+
 pub(all) struct ClientNodeTargetCheckpointReplacement {
   opened : ClientNodeTargetReadResume
   capture : @run_publication_host.ClientEffectCaptureOriginal
 }
 
 pub struct ClientNodeTargetReadApproval {
-  checkpoint_wire : String
-  resolution_cid : String
-  verified_resolution_cid : String
+  view : ClientNodeTargetApprovalView
   continuation : String
   // private fields
 }

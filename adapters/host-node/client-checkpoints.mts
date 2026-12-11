@@ -541,8 +541,9 @@ export async function openEffectTargetAuthorization({
         const expires = runValidUntil === undefined ? created + checkpointTtlMs
           : Math.min(created + checkpointTtlMs, Date.parse(runValidUntil) - 1);
         if (!Number.isFinite(expires) || expires <= created) fail('RequestedEffectStopLifetimeUnavailable');
+        const checkpoint = await loadCheckpointRuntime();
         return {priorStatus: 'running', declaredResults: [...declaredResults], body: {
-          checkpoint_id: `${runId}-target-${target.index}`,
+          checkpoint_id: checkpoint.effectTargetReadCheckpointId(runId, target.index),
           run_id: runId, run_definition_cid: runDefinitionCid,
           continuation_state_cid: refs[1],
           subject: {kind: 'run_unit', run_id: runId, unit_id: unitId,

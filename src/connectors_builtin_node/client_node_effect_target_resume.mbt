@@ -24,10 +24,40 @@ fn read_node_closed_target_checkpoint(
   @publication_host.ClientEffectClosedOriginal?,
   ClientNodeEffectResolutionIssue,
 ] {
-  read_node_configured_checkpoint_from_loan(
+  read_node_closed_target_by_locator(
     loan,
     target.scope,
     target.checkpoint_id,
+    target.run_definition_cid,
+    binding,
+    access,
+    selected?,
+  ).bind(closed => {
+    if closed.checkpoint.artifact.checkpoint_cid != target.checkpoint_cid {
+      Err(Changed)
+    } else {
+      Ok(Some(closed))
+    }
+  })
+}
+
+///|
+fn read_node_closed_target_by_locator(
+  loan : @node_sqlite.SqliteRecordLoan,
+  scope : ClientNodeEffectCheckpointScope,
+  checkpoint_id : String,
+  run_definition_cid : String,
+  binding : @checkpoint.ResumeBinding,
+  access : ClientNodeEffectJournalAccess,
+  selected? : @publication_host.ClientJournalPointSelection,
+) -> Result[
+  @publication_host.ClientEffectClosedOriginal,
+  ClientNodeEffectResolutionIssue,
+] {
+  read_node_configured_checkpoint_from_loan(
+    loan,
+    scope,
+    checkpoint_id,
     access,
     @publication_host.ExactResumeBinding(binding),
     false,
@@ -35,15 +65,11 @@ fn read_node_closed_target_checkpoint(
   ).bind(value => {
     guard value is Some(TargetReadReview(ClosedEffect(closed))) &&
       closed.checkpoint.artifact.checkpoint.subject
-      is @checkpoint.RunUnit(run_definition_cid~, ..) &&
-      run_definition_cid == target.run_definition_cid &&
-      (
-        target.checkpoint_cid.is_empty() ||
-        closed.checkpoint.artifact.checkpoint_cid == target.checkpoint_cid
-      ) else {
+      is @checkpoint.RunUnit(run_definition_cid=actual, ..) &&
+      actual == run_definition_cid else {
       return Err(Changed)
     }
-    Ok(Some(closed))
+    Ok(closed)
   })
 }
 
@@ -65,8 +91,18 @@ fn read_node_target_continuation(
       storage,
       storage.fund,
     )
-    is Ok(Some(bytes)) &&
-    "sha256:" + @sha.hex(bytes) == original_cid else {
+    is Ok(Some(bytes)) else {
+    return Err(Changed)
+  }
+  decode_node_target_continuation(bytes, original_cid)
+}
+
+///|
+fn decode_node_target_continuation(
+  bytes : Bytes,
+  original_cid : String,
+) -> Result[String, ClientNodeEffectResolutionIssue] {
+  if "sha256:" + @sha.hex(bytes) != original_cid {
     return Err(Changed)
   }
   Ok(@utf8.decode(bytes)) catch {
@@ -197,16 +233,27 @@ pub fn client_node_target_read_resume_current(
   opened : ClientNodeTargetReadResume,
   access : ClientNodeEffectJournalAccess,
   clock : () -> Int64,
-) -> Bool {
-  journal.read_snapshot(rows => {
-    let sampled = clock()
-    (access.current)() &&
-    sampled < opened.admission.lease_expires_ms &&
-    @admitted.epoch_milliseconds_timestamp(sampled) is Some(at) &&
-    @checkpoint.resumed_approval_current(opened.admission.approval, at) &&
-    client_node_journal_points_match(rows.record_reader(), opened.points)
-  })
-  is Ok(true)
+) -> @node_journal.HostError? {
+  match
+    journal.read_snapshot(rows => {
+      let sampled = clock()
+      if sampled >= opened.admission.lease_expires_ms {
+        return Some(node_effect_journal_error("ResumeClaimStale"))
+      }
+      guard @admitted.epoch_milliseconds_timestamp(sampled) is Some(at) else {
+        return Some(node_effect_journal_error("ResumeClaimStale"))
+      }
+      node_target_approval_current_issue(
+        rows.record_reader(),
+        opened.points,
+        opened.admission.approval,
+        at,
+        access.current,
+      )
+    }) {
+    Ok(issue) => issue
+    Err(cause) => Some(cause)
+  }
 }
 
 ///|
@@ -312,10 +359,16 @@ fn prepare_node_target_checkpoint_replacement(
 }
 
 ///|
+pub struct ClientNodeTargetApprovalView {
+  checkpoint_cid : String
+  scope_cid : String
+  unit_id : String
+  approved : Bool
+}
+
+///|
 pub struct ClientNodeTargetReadApproval {
-  checkpoint_wire : String
-  resolution_cid : String
-  verified_resolution_cid : String
+  view : ClientNodeTargetApprovalView
   continuation : String
   priv approval : @checkpoint.ResumedApproval
   priv points : @publication_host.ClientJournalPointSelection
@@ -327,7 +380,10 @@ pub struct ClientNodeTargetReadApproval {
 #export_name("clientReadNodeTargetApproval")
 pub fn client_read_node_target_approval(
   journal : @node_journal.Journal,
-  target : ClientNodeCheckpointResumeTarget,
+  scope : ClientNodeEffectCheckpointScope,
+  run_id : String,
+  run_definition_cid : String,
+  index : Int32,
   binding : @checkpoint.ResumeBinding,
   at : String,
   access : ClientNodeEffectJournalAccess,
@@ -338,33 +394,42 @@ pub fn client_read_node_target_approval(
     access.assert_current()
     let points = @publication_host.new_client_journal_point_selection()
     match
-      read_node_closed_target_checkpoint(
+      read_node_closed_target_by_locator(
         rows.record_reader(),
-        target,
+        scope,
+        @checkpoint.effect_target_read_checkpoint_id(run_id, index),
+        run_definition_cid,
         binding,
         access,
         selected=points,
       ) {
       Err(NotFound) => Ok(None)
       Err(issue) => Err(issue)
-      Ok(Some(closed)) => {
-        guard closed.approval is Some(approval) &&
-          @checkpoint.resumed_approval_current(approval, at) else {
-          return Err(Changed)
+      Ok(closed) => {
+        guard closed.approval is Some(approval) else { return Err(Changed) }
+        if !@checkpoint.resumed_approval_current(approval, at) {
+          return Err(ExpiredAnswer)
         }
         let checkpoint = closed.checkpoint.artifact
+        guard checkpoint.checkpoint.subject
+          is @checkpoint.RunUnit(run_id=actual, unit_id~, ..) &&
+          actual == run_id else {
+          return Err(Changed)
+        }
         read_node_target_continuation(rows, checkpoint, storage).map(continuation => {
           Some({
-            checkpoint_wire: checkpoint.wire,
-            resolution_cid: approval.resolution_cid,
-            verified_resolution_cid: approval.verified_resolution_cid,
+            view: {
+              checkpoint_cid: checkpoint.checkpoint_cid,
+              scope_cid: checkpoint.checkpoint.required_artifact_cid,
+              unit_id,
+              approved: true,
+            },
             continuation,
             approval,
             points,
           })
         })
       }
-      Ok(None) => Ok(None)
     }
   })
   .map_err(cause => Loan(cause))
@@ -379,13 +444,40 @@ pub fn client_node_target_approval_current(
   retained : ClientNodeTargetReadApproval,
   at : String,
   current : () -> Bool,
-) -> Bool {
-  journal.read_snapshot(rows => {
-    current() &&
-    @checkpoint.resumed_approval_current(retained.approval, at) &&
-    client_node_journal_points_match(rows.record_reader(), retained.points)
-  })
-  is Ok(true)
+) -> @node_journal.HostError? {
+  match
+    journal.read_snapshot(rows => {
+      node_target_approval_current_issue(
+        rows.record_reader(),
+        retained.points,
+        retained.approval,
+        at,
+        current,
+      )
+    }) {
+    Ok(issue) => issue
+    Err(cause) => Some(cause)
+  }
+}
+
+///|
+fn node_target_approval_current_issue(
+  rows : @node_sqlite.SqliteRecordLoan,
+  points : @publication_host.ClientJournalPointSelection,
+  approval : @checkpoint.ResumedApproval,
+  at : String,
+  current : () -> Bool,
+) -> @node_journal.HostError? {
+  if !current() {
+    return Some(node_effect_journal_error("CheckpointAuthorityChanged"))
+  }
+  if !client_node_journal_points_match(rows, points) {
+    return Some(node_effect_journal_error("EffectTargetBindingChanged"))
+  }
+  if !@checkpoint.resumed_approval_current(approval, at) {
+    return Some(node_effect_journal_error("ApprovalExpired"))
+  }
+  None
 }
 
 ///|

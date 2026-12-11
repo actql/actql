@@ -62,7 +62,7 @@ type AttachedFailure = {
 type State = {
   target: EffectTarget;
   gate?: TargetGate; released?: boolean; closeAttempted?: boolean;
-  record?: CheckpointView; checkpointCid?: string; admission?: Admission;
+  recorded?: boolean; checkpointCid?: string; admission?: Admission;
   decision?: Pick<Decision, 'action' | 'basis'>;
 };
 type Checkpoints = Readonly<{
@@ -75,8 +75,10 @@ type Checkpoints = Readonly<{
     journalPort?: Journal; effectTargetAuthority?: TargetAuthority;
   }>): Awaitable<TargetGate>;
 }>;
+type TargetReadOriginal = Readonly<{checkpoint_cid: string; scope_cid?: string; unit_id?: string; approved: boolean}>;
 type RetainedTargetApprovals = Readonly<{
-  records(ids: readonly string[]): Awaitable<readonly Readonly<{view: CheckpointView; continuation: UncheckedSaved}>[]>;
+  records(runId: string, indices: readonly number[]):
+    Awaitable<readonly Readonly<{view: TargetReadOriginal; continuation: UncheckedSaved}>[]>;
   current(checkpointCid: string): boolean;
 }>;
 type TargetAuthority = InstalledTarget['authorization'];
@@ -127,9 +129,12 @@ export async function effectTargetReadContinuation({checkpoints, firstTargetAuth
   const states = bound.targets.map((target): State => ({target}));
   assertOriginalCurrent?.();
   const savedRecords = retainedApprovals !== undefined
-    ? await retainedApprovals.records(states.map(state => `${runId}-target-${state.target.index}`))
+    ? await retainedApprovals.records(runId, states.map(state => state.target.index))
     : firstTargetAuthorization === undefined
-      ? await checkpoints!.inspectEffectTargetApprovals(runId, runDefinitionCid) : [];
+      ? (await checkpoints!.inspectEffectTargetApprovals(runId, runDefinitionCid)).map(({view, continuation}) => ({
+        view: {checkpoint_cid: view.checkpointCid, scope_cid: view.requiredArtifact?.cid,
+          unit_id: view.subject?.unit_id, approved: view.closure === 'resolved'}, continuation,
+      })) : [];
   assertOriginalCurrent?.();
   let live = true;
   let ready = false;
@@ -227,16 +232,16 @@ export async function effectTargetReadContinuation({checkpoints, firstTargetAuth
     for (const {view, continuation: saved} of savedRecords) {
       validate(saved);
       const state = states[saved.pending_target];
-      if (view.requiredArtifact?.cid !== state.gate!.scopeCid ||
-          view.subject?.unit_id !== unitId || state.record !== undefined) {
+      if (view.scope_cid !== state.gate!.scopeCid ||
+          view.unit_id !== unitId || state.recorded === true) {
         fail('EffectTargetBindingChanged');
       }
-      state.record = view;
-      if (view.closure === 'resolved') {
+      state.recorded = true;
+      if (view.approved) {
         // Currency and committed approval are checked below. A rejection is
         // never interpreted as permission, including after process restart.
-        if (!approvalCurrent(view.checkpointCid)) fail('ApprovalExpired');
-        state.checkpointCid = view.checkpointCid;
+        if (!approvalCurrent(view.checkpoint_cid)) fail('ApprovalExpired');
+        state.checkpointCid = view.checkpoint_cid;
       }
     }
   } catch (error) {

@@ -1605,6 +1605,7 @@ try {
     ] as const;
     const targetReads = [];
     const effectWrites = [];
+    const ledgerAtDispatch = [];
     for (const [index, [step, args, expected]] of phases.entries()) {
       assert.equal((await runChild('effect-run.mjs', environment, [step, ...args])).trim(), expected);
       const calls = server.seen.slice(before);
@@ -1615,14 +1616,25 @@ try {
         'every target tuple must be approved before any provider I/O');
       assert.equal(targetReads[index], targetReadApprovalExpected.targetReadCounts[index]);
       assert.equal(effectWrites[index], targetReadApprovalExpected.effectWriteCounts[index]);
+      if (targetReadCombined && ['answer', 'resume', 'recheck'].includes(step)) {
+        const journal = new DatabaseSync(join(environment.ACTQL_LOCAL_STATE_DIR, 'state', 'client.sqlite3'),
+          {readOnly: true});
+        try {
+          ledgerAtDispatch.push(journal.prepare(
+            "SELECT count(*) AS count FROM actql_records WHERE namespace = 'client_effect_ledger_entries'"
+          ).get()!.count);
+        } finally {journal.close();}
+      }
     }
     assert.deepEqual(server.seen.slice(before).filter(item => item.method === 'PATCH')
       .map(item => ({target: item.path.split('/').slice(-2).join('/'), body: JSON.parse(item.body!)}))
       .sort((a, b) => a.target.localeCompare(b.target)), targetReadApprovalExpected.writes);
+    if (targetReadCombined) assert.deepEqual(ledgerAtDispatch, [4, 12, 12],
+      'dispatch writes its ledger entries and cold Result delivery adds none');
     console.log('packed Effect target-read approval acceptance ' + JSON.stringify({
       transport, rootKind: targetReadCombined ? 'retained-combined' : 'fresh',
       phases: phases.map(([step]) => step), targetReads, effectWrites,
-      ...(targetReadCombined ? {legacyDatabaseOpens: 0} : {}),
+      ...(targetReadCombined ? {legacyDatabaseOpens: 0, ledgerAtDispatch} : {}),
       expected: 'effect-target-read-approval.expected.json'}));
     if (targetReadCombined && transport === 'local') {
       for (const refusal of ['expired', 'tampered'] as const) {

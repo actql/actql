@@ -700,6 +700,44 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     "client_checkpoint_id_index",
     client_checkpoint_pending_namespace(scope),
   ])
+  let second_target = @checkpoint.seal_checkpoint(
+    {
+      ..target.checkpoint,
+      checkpoint_id: @checkpoint.effect_target_read_checkpoint_id(
+        "first-effect-run", 1,
+      ),
+      required_artifact_cid: "sha256:" + "7".repeat(64),
+    },
+    cp_limits,
+  ).unwrap()
+  let target_claim : @checkpoint.ResumeClaim = {
+    claimant: "target-restart",
+    generation: 1L,
+  }
+  let target_locator : ClientJournalPhysicalRow = {
+    key: target_plan.mutations[1].target.key,
+    revision: 0L,
+    body: target_plan.mutations[1].body,
+  }
+  let unauthorized_replacement = prepare_client_checkpoint_replacement(
+    inventory_row(
+      key,
+      target_plan.mutations[0].body,
+      revision=target_plan.guards[0].row.revision + 2L,
+    ),
+    target_locator,
+    target_claim,
+    resume_binding,
+    binding,
+    1600L,
+    second_target,
+    at,
+    (_, _, _) => true,
+    _ => Ok(()),
+    effect_authorization=Some(target_approval),
+    target_capture=Some((node_claim.effect_capture_original().unwrap(), [])),
+  )
+  assert_true(unauthorized_replacement is Err(ReplacementOriginalChanged))
   assert_true(
     node_claim.prepare_effect_waiting(target, resume_binding, at)
     is Err(Checkpoint(UnsupportedReview)),
