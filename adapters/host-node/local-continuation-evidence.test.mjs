@@ -96,58 +96,97 @@ test('the combined Source capture file port uses the original retention and hold
   assert.equal(await afterRestart.readRetirement(runId, keyId, request, current), undefined);
 });
 
-test('interrupted Source capture retires only its recorded object at both file sync boundaries', async t => {
+test('Source capture files preserve retained prefixes across stops and current failures', async t => {
   const control = runtimeCore(moon).publicationControl;
   const runChild = promisify(execFile);
   const child = `
-    import {existsSync} from 'node:fs';
-    const {modules, state, run, keyId, holding, stopPath} = JSON.parse(process.argv[1]);
+    import {existsSync, readFileSync, writeFileSync} from 'node:fs';
+    const {modules, state, run, keyId, holding, ledgerPath, holdingPath, objectPath, digestPath, boundary, failure, index} =
+      JSON.parse(process.argv[1]);
     const {openSourceCaptureFiles} = await import(modules.files);
     const {runtimeCore} = await import(modules.runtime);
     const moon = await import(modules.moon);
     const files = openSourceCaptureFiles(state, runtimeCore(moon).publicationControl);
-    await files.publish(run.runId, keyId, run.request, undefined, holding, Buffer.from('new'), () => {
-      if (existsSync(stopPath)) process.kill(process.pid, 'SIGKILL');
-    });
+    const before = await files.read(run.runId, keyId, run.request, () => {});
+    function current() {
+      const reached = boundary === 'ledger' ? existsSync(ledgerPath) &&
+        JSON.parse(readFileSync(ledgerPath, 'utf8')).holdings.length === index
+        : existsSync(boundary === 'holding' ? holdingPath : boundary === 'digest' ? digestPath : objectPath);
+      if (!reached) return;
+      if (failure === 'stop') process.kill(process.pid, 'SIGKILL');
+      throw new Error('FixtureSourceCurrentLost');
+    }
+    try {
+      await files.publish(run.runId, keyId, run.request, before.ledger, holding, Buffer.from('new'), current, synced => {
+        if (synced.length !== index || !existsSync(holdingPath) || existsSync(objectPath)) {
+          throw new Error('FixtureSourceWrongWriteOrder');
+        }
+        writeFileSync(digestPath, 'ready');
+      });
+    } catch (error) {
+      if (error.message !== 'FixtureSourceCurrentLost') throw error;
+      process.exit(78);
+    }
+    throw new Error('FixtureSourceBoundaryNotReached');
   `;
   const modules = {files: new URL('./local-continuation-evidence.mjs', import.meta.url).href,
     runtime: new URL('../host-common/runtime-core.mjs', import.meta.url).href,
     moon: new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href};
-  for (const boundary of ['holding', 'ciphertext']) {
-    const state = await mkdtemp(join(tmpdir(), 'actql-source-capture-interrupted-'));
-    t.after(() => rm(state, {recursive: true, force: true}));
-    const files = openSourceCaptureFiles(state, control);
-    const original = {runId: '7a4cfdde-5e80-40f9-9838-d58251998fe2', request: `sha256:${'1'.repeat(64)}`};
-    const sibling = {runId: 'b42600c9-7060-4826-80bd-05d43f00f090', request: `sha256:${'2'.repeat(64)}`};
-    const keyId = `sha256:${'3'.repeat(64)}`;
-    const holding = {holding_cid: `sha256:${'4'.repeat(64)}`, semantic_cid: `sha256:${'5'.repeat(64)}`,
-      object_cid: `sha256:${'6'.repeat(64)}`, bytes: 3};
-    const other = {holding_cid: `sha256:${'7'.repeat(64)}`, semantic_cid: `sha256:${'8'.repeat(64)}`,
-      object_cid: `sha256:${'9'.repeat(64)}`, bytes: 3};
-    const object = capture => join(files.privateStore, 'objects', capture.object_cid.slice(7));
-    const holder = capture => join(files.privateStore, 'physical-holdings', `${capture.holding_cid.slice(7)}.json`);
-    const current = () => {};
-    await files.publish(sibling.runId, keyId, sibling.request, undefined, other, Buffer.from('old'), current);
-    await assert.rejects(runChild(process.execPath, ['--input-type=module', '--eval', child,
-      JSON.stringify({modules, state, run: original, keyId, holding,
-        stopPath: boundary === 'holding' ? holder(holding) : object(holding)})]), {signal: 'SIGKILL'});
-    assert.equal(existsSync(holder(holding)), true);
-    assert.equal(existsSync(object(holding)), boundary === 'ciphertext');
-    const recovered = openSourceCaptureFiles(state, control);
-    const selection = await recovered.readRetirement(original.runId, keyId, original.request, current);
-    assert.deepEqual(selection.held, [holding]);
-    const inspections = [];
-    const removed = await recovered.retire(selection.ledger, async (candidate, recorded) => {
-      assert.deepEqual(candidate, holding);
-      assert.equal(recorded, true);
-      inspections.push(candidate.object_cid);
-    }, current);
-    assert.deepEqual(removed, selection.logical);
-    assert.deepEqual(inspections, [holding.object_cid]);
-    assert.equal(existsSync(holder(holding)), false);
-    assert.equal(existsSync(object(holding)), false);
-    assert.equal(existsSync(holder(other)), true);
-    assert.deepEqual(await readFile(object(other)), Buffer.from('old'));
+  const run = {runId: '7a4cfdde-5e80-40f9-9838-d58251998fe2', request: `sha256:${'1'.repeat(64)}`};
+  const sibling = {runId: 'b42600c9-7060-4826-80bd-05d43f00f090', request: `sha256:${'2'.repeat(64)}`};
+  const keyId = `sha256:${'3'.repeat(64)}`;
+  const holding = {holding_cid: `sha256:${'4'.repeat(64)}`, semantic_cid: `sha256:${'5'.repeat(64)}`,
+    object_cid: `sha256:${'6'.repeat(64)}`, bytes: 3};
+  const prior = {holding_cid: `sha256:${'7'.repeat(64)}`, semantic_cid: `sha256:${'8'.repeat(64)}`,
+    object_cid: `sha256:${'9'.repeat(64)}`, bytes: 3};
+  const other = {holding_cid: `sha256:${'a'.repeat(64)}`, semantic_cid: `sha256:${'b'.repeat(64)}`,
+    object_cid: `sha256:${'c'.repeat(64)}`, bytes: 3};
+  for (const index of [1, 2]) {
+    for (const boundary of ['ledger', 'holding', 'digest', 'ciphertext']) {
+      for (const failure of ['stop', 'current']) {
+        await t.test(`${index}: ${boundary}, ${failure}`, async caseTest => {
+          const state = await mkdtemp(join(tmpdir(), 'actql-source-capture-interrupted-'));
+          caseTest.after(() => rm(state, {recursive: true, force: true}));
+          const files = openSourceCaptureFiles(state, control);
+          const object = capture => join(files.privateStore, 'objects', capture.object_cid.slice(7));
+          const holder = capture => join(files.privateStore, 'physical-holdings', `${capture.holding_cid.slice(7)}.json`);
+          const ledgerPath = join(state, 'attempts', `effect-${run.runId}.json`);
+          const digestPath = join(state, 'digest-observed');
+          const current = () => {};
+          await files.publish(sibling.runId, keyId, sibling.request, undefined, other, Buffer.from('sib'), current);
+          if (index === 2) await files.publish(run.runId, keyId, run.request, undefined, prior, Buffer.from('old'), current);
+          await assert.rejects(runChild(process.execPath, ['--input-type=module', '--eval', child,
+            JSON.stringify({modules, state, run, keyId, holding, index, boundary, failure,
+              ledgerPath, digestPath, holdingPath: holder(holding), objectPath: object(holding)})]),
+          failure === 'stop' ? {signal: 'SIGKILL'} : {code: 78});
+          assert.equal(existsSync(holder(holding)), boundary !== 'ledger');
+          assert.equal(existsSync(object(holding)), boundary === 'ciphertext');
+          assert.equal(existsSync(digestPath), boundary === 'digest' || boundary === 'ciphertext');
+          const recovered = openSourceCaptureFiles(state, control);
+          const selection = await recovered.readRetirement(run.runId, keyId, run.request, current);
+          assert.equal(selection.logical.length, index);
+          if (boundary === 'ledger' || boundary === 'holding') {
+            await recovered.discardUnchargedHolding(selection.ledger, holding.holding_cid, current);
+            const selected = await recovered.read(run.runId, keyId, run.request, current);
+            assert.deepEqual(selected.retained, index === 2 ? [prior] : []);
+            if (index === 2) assert.deepEqual(await readFile(object(prior)), Buffer.from('old'));
+          } else {
+            const checked = [];
+            const removed = await recovered.retire(selection.ledger, async (candidate, recorded) => {
+              assert.equal(recorded, true);
+              checked.push(candidate);
+            }, current);
+            assert.deepEqual(checked, index === 2 ? [prior, holding] : [holding]);
+            assert.deepEqual(removed, selection.logical);
+            await recovered.finishRetirement(selection.ledger, current);
+          }
+          assert.equal(existsSync(holder(holding)), false);
+          assert.equal(existsSync(object(holding)), false);
+          assert.equal(existsSync(holder(other)), true);
+          assert.deepEqual(await readFile(object(other)), Buffer.from('sib'));
+        });
+      }
+    }
   }
 });
 

@@ -383,6 +383,9 @@ test "Source capture retirement returns the selected usage at most once" {
   ]
   let original : SourceCaptureRetirementOriginal = {
     publication: None,
+    owner_key: { namespace_name: "client_local_execution_owners", key: "run", },
+    owner: { revision: 0L, body: b"original execution owner", },
+    absent_model_scope: None,
     run: { key: "run", revision: 0L, body: b"terminal Run", },
     submission: {
       key: "submission",
@@ -421,6 +424,12 @@ test "Source capture retirement returns the selected usage at most once" {
     )
     add_original_model_state_test_row(
       db,
+      original.owner_key.namespace_name,
+      original.owner_key.key,
+      original.owner.body,
+    )
+    add_original_model_state_test_row(
+      db,
       target.namespace_name,
       target.key,
       reservation.encode(),
@@ -444,8 +453,9 @@ test "Source capture retirement returns the selected usage at most once" {
       cause => @node_journal.JournalFailed(cause),
     )
     assert_true(debit is Committed(_))
-    let untouched : FixedArray[Int32] = [41, 3, 1, 300]
-    let remainder : FixedArray[Int32] = [0, 2, 1, 200]
+    let owner_bytes = original.owner.body.length()
+    let untouched : FixedArray[Int32] = [41 + owner_bytes, 3, 1, 300]
+    let remainder : FixedArray[Int32] = [owner_bytes, 2, 1, 200]
     let selected : ClientNodeSourceCaptureRetirement = {
       journal: original_model_state_test_journal(db, points, fault),
       original,
@@ -509,4 +519,206 @@ test "Source capture retirement returns the selected usage at most once" {
     )
     assert_eq(original_model_state_test_footprint(db), remainder)
   }
+}
+
+///|
+test "Source capture recovery recognizes only the exact uncharged suffix" {
+  let run_id = "d504cd47-c25c-40a4-9c1a-c51dfdad4808"
+  let key = Bytes::make(32, b'\x11')
+  let (first, _) = seal_node_source_capture(run_id, key, "first", _ => true).unwrap()
+  let (second, _) = seal_node_source_capture(run_id, key, "second", _ => true).unwrap()
+  let captures : FixedArray[SourceCaptureHolding] = [first, second]
+  let logical : FixedArray[SourceCaptureLogicalHolding] = captures.map(holding => {
+    source_holding_cid: holding.holding_cid,
+    source_semantic_cid: holding.semantic_cid,
+  })
+  let before = source_capture_inventory(run_id, [first], _ => true).unwrap()
+  let reserved = {
+    ..before,
+    holdings_digest: empty_source_capture_roster_digest,
+  }
+  let retained = { ..before, state: SourceCaptureRetained, }
+  let advanced = source_capture_inventory(run_id, [first, second], _ => true).unwrap()
+  assert_eq(
+    source_capture_uncommitted_suffix(reserved, run_id, [], [], _ => true),
+    Ok(None),
+  )
+  let first_observations : Array[FixedArray[SourceCaptureHolding]] = [
+    [],
+    [first],
+  ]
+  for observed in first_observations {
+    assert_eq(
+      source_capture_uncommitted_suffix(
+        reserved,
+        run_id,
+        [logical[0]],
+        observed,
+        _ => true,
+      ),
+      Ok(Some(first.holding_cid)),
+    )
+  }
+  let second_observations : Array[FixedArray[SourceCaptureHolding]] = [
+    [first],
+    [first, second],
+  ]
+  for observed in second_observations {
+    assert_eq(
+      source_capture_uncommitted_suffix(retained, run_id, logical, observed, _ => {
+        true
+      }),
+      Ok(Some(second.holding_cid)),
+    )
+    assert_eq(
+      source_capture_retained_prefix(retained, run_id, logical),
+      Some(1),
+    )
+  }
+  assert_eq(
+    source_capture_retained_prefix(retained, run_id, [logical[0]]),
+    Some(1),
+  )
+  assert_eq(
+    source_capture_retained_prefix(
+      { ..advanced, state: SourceCaptureRetained, },
+      run_id,
+      logical,
+    ),
+    Some(2),
+  )
+  assert_eq(source_capture_retained_prefix(advanced, run_id, logical), None)
+  assert_eq(
+    source_capture_uncommitted_suffix(
+      advanced,
+      run_id,
+      logical,
+      [first, second],
+      _ => true,
+    ),
+    Ok(None),
+  )
+  assert_eq(
+    source_capture_uncommitted_suffix(retained, run_id, logical, [second], _ => {
+      true
+    }),
+    Err(()),
+  )
+  assert_eq(
+    source_capture_uncommitted_suffix(
+      retained,
+      run_id,
+      [logical[1], logical[0]],
+      [first, second],
+      _ => true,
+    ),
+    Err(()),
+  )
+  assert_eq(
+    source_capture_uncommitted_suffix(
+      retained,
+      run_id,
+      logical,
+      [{ ..first, bytes: first.bytes + 1, }, second],
+      _ => true,
+    ),
+    Err(()),
+  )
+}
+
+///|
+test "two Source captures charge their exact successive inventories in one reservation" {
+  let run_id = "d504cd47-c25c-40a4-9c1a-c51dfdad4808"
+  let key = Bytes::make(32, b'\x11')
+  let (first, _) = seal_node_source_capture(run_id, key, "first", _ => true).unwrap()
+  let (second, _) = seal_node_source_capture(run_id, key, "second", _ => true).unwrap()
+  let target : @publication_host.ClientJournalPhysicalKey = {
+    namespace_name: @publication_host.CLIENT_SOURCE_CAPTURE_RESERVATION_NAMESPACE,
+    key: run_id,
+  }
+  let root = model_state_test_directory()
+  defer remove_model_state_test_directory(root)
+  let db = open_original_model_state_test_database(root, "run", b"Run")
+  defer close_original_model_state_test_database(db)
+  let journal = original_model_state_test_journal(
+    db,
+    bind_original_model_state_test_points(db),
+    "",
+  )
+  fn read_point() {
+    journal
+    .read_snapshot(rows => {
+      rows
+      .record_reader()
+      .read(target.namespace_name, target.key, 41L, _ => true)
+      .unwrap()
+      .unwrap()
+    })
+    .unwrap()
+  }
+  fn charge(
+    prior : @node_sqlite.SqliteRecordPoint?,
+    held : FixedArray[SourceCaptureHolding],
+    addition : SourceCaptureHolding,
+  ) {
+    commit_source_capture_plan(journal, () => true, rows => {
+      charge_source_capture(rows, target, prior, held, addition, 100L, _ => true)
+    })
+  }
+  fn confirm(
+    point : @node_sqlite.SqliteRecordPoint,
+    inventory : SourceCaptureReservation,
+  ) {
+    commit_source_capture_plan(journal, () => true, _ => {
+      guard confirm_source_capture_plan(target, point, inventory) is Some(plan) else {
+        return Err(@model.ForeignOriginal)
+      }
+      Ok(plan)
+    })
+  }
+  assert_true(charge(None, [], first) is Ok(_))
+  let empty = read_point()
+  let single = source_capture_inventory(run_id, [first], _ => true).unwrap()
+  assert_eq(
+    SourceCaptureReservation::decode(empty.body).unwrap().holdings_digest,
+    empty_source_capture_roster_digest,
+  )
+  assert_true(
+    commit_source_capture_plan(journal, () => true, _ => {
+      guard replace_source_capture_state(target, empty, single) is Some(plan) else {
+        return Err(@model.ForeignOriginal)
+      }
+      Ok(plan)
+    })
+    is Ok(_),
+  )
+  assert_true(confirm(read_point(), single) is Ok(_))
+  let retained = read_point()
+  assert_eq(retained.revision, 2L)
+  assert_eq(original_model_state_test_footprint(db), [41, 1, 1, first.bytes])
+  assert_true(charge(Some(retained), [first], second) is Ok(_))
+  let advanced = read_point()
+  let both = source_capture_inventory(run_id, [first, second], _ => true).unwrap()
+  assert_eq(advanced.revision, 3L)
+  assert_eq(advanced.body, both.encode())
+  assert_true(charge(Some(retained), [first], second) is Err(_))
+  assert_eq(original_model_state_test_footprint(db), [
+    41,
+    2,
+    1,
+    first.bytes + second.bytes,
+  ])
+  assert_true(confirm(advanced, both) is Ok(_))
+  let complete = read_point()
+  assert_eq(complete.revision, 4L)
+  assert_true(
+    SourceCaptureReservation::decode(complete.body).unwrap().state
+    is SourceCaptureRetained,
+  )
+  assert_eq(original_model_state_test_footprint(db), [
+    41,
+    2,
+    1,
+    first.bytes + second.bytes,
+  ])
 }

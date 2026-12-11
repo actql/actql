@@ -1084,6 +1084,18 @@ for (const transport of ['local', 'https']) {
     assert.deepEqual(sourceCaptureReservation(roster.root, rosterStop.runId), {keyBytes: 36, valueBytes: 41, state: '00'});
     assertSends(roster, []);
 
+    for (const sourceCaptureStop of ['ledger', 'holding', 'roster', 'ciphertext', 'retained']) {
+      const stopped = await fixture(t, options);
+      const boundary = stopped.phase('wait', {sourceCaptureStop}, 77);
+      assert.equal(stopped.read(`host/checkpoints/attempts/effect-${boundary.runId}.json`).holdings.length, 1);
+      const cold = stopped.phase('probe', {expectCaptureReleased: true});
+      assert.equal(cold.runId, boundary.runId);
+      assert.equal(cold.source.sourceReadSessions, 0);
+      assert.deepEqual(cold.databases, {combined: 1, legacy: []});
+      assert.equal(sourceCaptureReservation(stopped.root, boundary.runId), undefined);
+      assertSends(stopped, []);
+    }
+
     const terminal = await fixture(t, options);
     const waiting = terminal.phase('wait');
     const terminalStop = terminal.phase('approve', {sourceCaptureStop: 'terminal'}, 77);

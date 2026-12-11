@@ -396,6 +396,7 @@ fn reserve_source_capture(
   claim : ClientNodeValuesPhysicalClaim,
   retained : FixedArray[SourceCaptureHolding],
   addition : SourceCaptureHolding,
+  original~ : @publication_host.ClientJournalPhysicalRow? = None,
 ) -> Result[
   (
     @publication_host.ClientJournalPhysicalWritePlan,
@@ -403,9 +404,35 @@ fn reserve_source_capture(
   ),
   @model.ModelCallEntryJournalIssue,
 ] {
-  guard read_source_capture_for_write(rows, run, claim)
-    is Ok((target, before, run_row)) &&
-    source_capture_inventory(target.key, retained + [addition], run.fund_body)
+  guard read_source_capture_for_write(rows, run, claim, original~)
+    is Ok((target, before, run_row)) else {
+    return Err(@model.ForeignOriginal)
+  }
+  charge_source_capture(
+    rows,
+    target,
+    before,
+    retained,
+    addition,
+    run.max_reservations,
+    run.fund_body,
+  ).map(plan => (plan, run_row))
+}
+
+///|
+fn charge_source_capture(
+  rows : @node_journal.WriteRows,
+  target : @publication_host.ClientJournalPhysicalKey,
+  before : @node_sqlite.SqliteRecordPoint?,
+  retained : FixedArray[SourceCaptureHolding],
+  addition : SourceCaptureHolding,
+  max_reservations : Int64,
+  fund : (Int64) -> Bool,
+) -> Result[
+  @publication_host.ClientJournalPhysicalWritePlan,
+  @model.ModelCallEntryJournalIssue,
+] {
+  guard source_capture_inventory(target.key, retained + [addition], fund)
     is Some(advance) else {
     return Err(@model.ForeignOriginal)
   }
@@ -414,8 +441,7 @@ fn reserve_source_capture(
     Some(point) if !retained.is_empty() => {
       guard SourceCaptureReservation::decode(point.body) is Some(prior) &&
         prior.state is SourceCaptureRetained &&
-        source_capture_inventory(target.key, retained, run.fund_body)
-        is Some(observed) &&
+        source_capture_inventory(target.key, retained, fund) is Some(observed) &&
         prior.same_inventory(observed) else {
         return Err(@model.ForeignOriginal)
       }
@@ -431,9 +457,9 @@ fn reserve_source_capture(
       @publication_host.CLIENT_MODEL_RESOURCE_CUT_NAMESPACE,
       original_model_state_capacity,
       (bytes.to_int64(), objects.to_int64()),
-      run.max_reservations,
+      max_reservations,
       () => {
-        (run.fund_body)(
+        fund(
           @publication_host.CLIENT_SOURCE_CAPTURE_RESERVATION_BODY_BYTES.to_int64(),
         )
       },
@@ -441,29 +467,21 @@ fn reserve_source_capture(
     is Err(issue) {
     return Err(issue)
   }
-  Ok(
-    (
+  Ok({
+    guards: [],
+    mutations: [
       {
-        guards: [],
-        mutations: [
-          {
-            target,
-            expected_revision: before.map(point => point.revision),
-            body: if before is None {
-              {
-                ..advance,
-                holdings_digest: empty_source_capture_roster_digest,
-              }.encode()
-            } else {
-              advance.encode()
-            },
-          },
-        ],
-        exact_replacement: None,
+        target,
+        expected_revision: before.map(point => point.revision),
+        body: if before is None {
+          { ..advance, holdings_digest: empty_source_capture_roster_digest, }.encode()
+        } else {
+          advance.encode()
+        },
       },
-      run_row,
-    ),
-  )
+    ],
+    exact_replacement: None,
+  })
 }
 
 ///|
@@ -578,8 +596,7 @@ pub struct ClientNodePreparedSourceCapture {
 }
 
 ///|
-#export_name("clientNodeSourceCaptureRunIdentity")
-pub fn client_node_source_capture_run_identity(
+fn client_node_source_capture_run_identity(
   run : ClientNodeModelJournalRun,
 ) -> Result[(String, String), @node_journal.HostError] {
   guard (run.current)() &&
@@ -622,28 +639,41 @@ pub fn client_prepare_node_source_capture(
     let original = @utf8.encode(wire)
     let semantic_cid = "sha256:" + @sha.hex(original)
     if retained.any(holding => holding.semantic_cid == semantic_cid) {
-      return client_read_node_source_capture(
-        journal, run, run_id, definition_cid, retained, private_store, semantic_cid,
-        size, key,
-      ).bind(bytes => {
-        if bytes == original {
-          Ok((None, semantic_cid))
-        } else {
-          Err(unavailable)
-        }
-      })
+      return client_authorize_node_source_capture_read(
+          journal, run, run_id, definition_cid,
+        )
+        .bind(admitted => {
+          client_read_node_source_capture(
+            admitted, retained, private_store, semantic_cid, size, key,
+          )
+        })
+        .bind(bytes => {
+          if bytes == original {
+            Ok((None, semantic_cid))
+          } else {
+            Err(unavailable)
+          }
+        })
     }
   }
   seal_node_source_capture(run_id, key, wire, run.fund_body).bind(encrypted => {
     let (selected, ciphertext) = encrypted
     let original = Ref(None)
-    commit_source_capture_plan(journal, run.current, rows => {
-      reserve_source_capture(rows, run, claim, retained, selected).map(prepared => {
-        let (plan, run_row) = prepared
-        original.val = Some(run_row)
-        plan
+    let prepare = if retained.is_empty() {
+      commit_source_capture_plan(journal, run.current, rows => {
+        reserve_source_capture(rows, run, claim, retained, selected).map(prepared => {
+          let (plan, run_row) = prepared
+          original.val = Some(run_row)
+          plan
+        })
       })
-    }).bind(_ => {
+    } else {
+      read_node_source_capture_original(journal, run, run_id, definition_cid).map(row => {
+          original.val = Some(row)
+        },
+      )
+    }
+    prepare.bind(_ => {
       guard (run.current)() && original.val is Some(run_row) else {
         return Err(unavailable)
       }
@@ -677,18 +707,28 @@ pub fn client_node_source_capture_ciphertext(
 }
 
 ///|
-/// The first reservation is charged before there is a durable roster. Give
-/// only that reservation a successor after the roster is synced. Later
-/// captures already have a durable roster and need no extra Write.
+/// Advance the charged roster only after both original metadata files have
+/// been synced. No ciphertext may be written before this Write is known.
 #export_name("clientConfirmNodeSourceCaptureRoster")
 pub fn client_confirm_node_source_capture_roster(
   prepared : ClientNodePreparedSourceCapture,
-  synced : FixedArray[SourceCaptureLogicalHolding],
+  synced : FixedArray[SourceCaptureHolding],
 ) -> Result[Unit, @node_journal.HostError] {
-  if !prepared.retained.is_empty() {
-    return Ok(())
+  let expected = prepared.retained + [prepared.selected]
+  guard synced == expected else {
+    return Err(node_publication_coded_error("SourceCaptureCustodyUnavailable"))
   }
   commit_source_capture_plan(prepared.journal, prepared.run.current, rows => {
+    if !prepared.retained.is_empty() {
+      return reserve_source_capture(
+        rows,
+        prepared.run,
+        prepared.claim,
+        prepared.retained,
+        prepared.selected,
+        original=Some(prepared.original),
+      ).map(prepared => prepared.0)
+    }
     guard read_source_capture_for_write(
         rows,
         prepared.run,
@@ -700,17 +740,11 @@ pub fn client_confirm_node_source_capture_roster(
       SourceCaptureReservation::decode(point.body) is Some(before) &&
       before.state is SourceCapturePreparing &&
       before.holdings_digest == empty_source_capture_roster_digest &&
-      before.objects == 1 &&
-      before.bytes == prepared.selected.bytes &&
-      synced.length() == 1 &&
-      synced[0].source_holding_cid == prepared.selected.holding_cid &&
-      synced[0].source_semantic_cid == prepared.selected.semantic_cid &&
-      source_capture_holdings_digest(target.key, [
-        (synced[0].source_holding_cid, synced[0].source_semantic_cid),
-      ])
-      is Some(holdings_digest) &&
-      replace_source_capture_state(target, point, { ..before, holdings_digest, })
-      is Some(plan) else {
+      source_capture_inventory(target.key, synced, prepared.run.fund_body)
+      is Some(observed) &&
+      before.objects == observed.objects &&
+      before.bytes == observed.bytes &&
+      replace_source_capture_state(target, point, observed) is Some(plan) else {
       return Err(@model.ForeignOriginal)
     }
     Ok(plan)
@@ -758,22 +792,18 @@ pub fn client_confirm_node_source_capture(
 }
 
 ///|
-/// Authenticate the saved Run and the complete retained roster in one Read
-/// before opening any Source capture object.
-fn read_node_source_capture_roster(
+fn source_capture_read_original(
   rows : @node_journal.ReadRows,
   run : ClientNodeModelJournalRun,
   run_id : String,
   definition_cid : String,
-  retained : FixedArray[SourceCaptureHolding],
-) -> Bool {
-  let reader = rows.record_reader()
+) -> @publication_host.ClientJournalPhysicalRow? {
   guard client_node_source_capture_run_identity(run)
     is Ok((original_id, original_cid)) &&
     original_id == run_id &&
     original_cid == definition_cid &&
     run.read_row(
-      reader,
+      rows.record_reader(),
       {
         namespace_name: "client_runs",
         key: @publication_host.client_request_scope_cid(run.request),
@@ -790,16 +820,116 @@ fn read_node_source_capture_roster(
         client_fund_node_run_journal_decode(stage, run.fund_run)
       }),
     )
-    is Ok(_) &&
-    reader.read(
-      @publication_host.CLIENT_SOURCE_CAPTURE_RESERVATION_NAMESPACE,
-      run_id,
-      @publication_host.CLIENT_SOURCE_CAPTURE_RESERVATION_BODY_BYTES.to_int64(),
-      run.fund_body,
-    )
-    is Ok(point) else {
-    return false
+    is Ok(_) else {
+    return None
   }
+  Some(original)
+}
+
+///|
+fn read_node_source_capture_original(
+  journal : @node_journal.Journal,
+  run : ClientNodeModelJournalRun,
+  run_id : String,
+  definition_cid : String,
+) -> Result[@publication_host.ClientJournalPhysicalRow, @node_journal.HostError] {
+  let unavailable = node_publication_coded_error(
+    "SourceCaptureCustodyUnavailable",
+  )
+  journal
+  .read_snapshot(rows => {
+    guard source_capture_read_original(rows, run, run_id, definition_cid)
+      is Some(original) else {
+      return Err(unavailable)
+    }
+    Ok(original)
+  })
+  .bind(result => result)
+}
+
+///|
+pub struct ClientNodeSourceCaptureRead {
+  priv journal : @node_journal.Journal
+  priv run : ClientNodeModelJournalRun
+  priv original : @publication_host.ClientJournalPhysicalRow
+  priv run_id : String
+  priv reservation : @node_sqlite.SqliteRecordPoint?
+}
+
+///|
+fn read_source_capture_point(
+  rows : @node_journal.ReadRows,
+  run_id : String,
+  fund : (Int64) -> Bool,
+) -> Result[@node_sqlite.SqliteRecordPoint?, @node_journal.HostError] {
+  rows
+  .record_reader()
+  .read(
+    @publication_host.CLIENT_SOURCE_CAPTURE_RESERVATION_NAMESPACE,
+    run_id,
+    @publication_host.CLIENT_SOURCE_CAPTURE_RESERVATION_BODY_BYTES.to_int64(),
+    fund,
+  )
+  .map_err(_ => node_publication_coded_error("SourceCaptureCustodyUnavailable"))
+}
+
+///|
+#export_name("clientAuthorizeNodeSourceCaptureRead")
+pub fn client_authorize_node_source_capture_read(
+  journal : @node_journal.Journal,
+  run : ClientNodeModelJournalRun,
+  run_id : String,
+  definition_cid : String,
+) -> Result[ClientNodeSourceCaptureRead, @node_journal.HostError] {
+  let unavailable = node_publication_coded_error(
+    "SourceCaptureCustodyUnavailable",
+  )
+  journal
+  .read_snapshot(rows => {
+    guard source_capture_read_original(rows, run, run_id, definition_cid)
+      is Some(original) else {
+      return Err(unavailable)
+    }
+    read_source_capture_point(rows, run_id, run.fund_body).map(reservation => {
+      journal,
+      run,
+      original,
+      run_id,
+      reservation,
+    })
+  })
+  .bind(result => result)
+}
+
+///|
+fn source_capture_read_is_current(
+  rows : @node_journal.ReadRows,
+  admitted : ClientNodeSourceCaptureRead,
+) -> Bool {
+  (admitted.run.current)() &&
+  rows.matches_exact(
+    "client_runs",
+    admitted.original.key,
+    admitted.original.revision,
+    admitted.original.body,
+  ) &&
+  rows
+  .record_reader()
+  .matches(
+    @publication_host.CLIENT_SOURCE_CAPTURE_RESERVATION_NAMESPACE,
+    admitted.run_id,
+    admitted.reservation,
+  )
+}
+
+///|
+fn read_node_source_capture_roster(
+  rows : @node_journal.ReadRows,
+  admitted : ClientNodeSourceCaptureRead,
+  retained : FixedArray[SourceCaptureHolding],
+) -> Bool {
+  guard source_capture_read_is_current(rows, admitted) else { return false }
+  let { reservation: point, run_id, run, .. } = admitted
   match point {
     None => retained.is_empty()
     Some(row) =>
@@ -814,10 +944,7 @@ fn read_node_source_capture_roster(
 ///|
 #export_name("clientReadNodeSourceCaptureReferences")
 pub fn client_read_node_source_capture_references(
-  journal : @node_journal.Journal,
-  run : ClientNodeModelJournalRun,
-  run_id : String,
-  definition_cid : String,
+  admitted : ClientNodeSourceCaptureRead,
   retained : FixedArray[SourceCaptureHolding],
   private_store : String,
   key : Bytes,
@@ -825,11 +952,10 @@ pub fn client_read_node_source_capture_references(
   let unavailable = node_publication_coded_error(
     "SourceCaptureCustodyUnavailable",
   )
+  let { journal, run, .. } = admitted
   journal
   .read_snapshot(rows => {
-    if read_node_source_capture_roster(
-        rows, run, run_id, definition_cid, retained,
-      ) &&
+    if read_node_source_capture_roster(rows, admitted, retained) &&
       retained.all(holding => {
         read_node_source_capture_file(
           private_store,
@@ -851,10 +977,7 @@ pub fn client_read_node_source_capture_references(
 ///|
 #export_name("clientReadNodeSourceCapture")
 pub fn client_read_node_source_capture(
-  journal : @node_journal.Journal,
-  run : ClientNodeModelJournalRun,
-  run_id : String,
-  definition_cid : String,
+  admitted : ClientNodeSourceCaptureRead,
   retained : FixedArray[SourceCaptureHolding],
   private_store : String,
   semantic_cid : String,
@@ -872,11 +995,10 @@ pub fn client_read_node_source_capture(
     is Some(max_envelope) else {
     return Err(unavailable)
   }
+  let { journal, run, .. } = admitted
   journal
   .read_snapshot(rows => {
-    guard read_node_source_capture_roster(
-        rows, run, run_id, definition_cid, retained,
-      ) &&
+    guard read_node_source_capture_roster(rows, admitted, retained) &&
       (run.current)() else {
       return Err(unavailable)
     }
@@ -917,13 +1039,15 @@ priv struct SourceCaptureRetirementOriginal {
   run : @publication_host.ClientJournalPhysicalRow
   submission : @publication_host.ClientJournalPhysicalRow
   publication : @publication_host.ClientJournalPhysicalRow?
+  owner_key : @publication_host.ClientJournalPhysicalKey
+  owner : @node_sqlite.SqliteRecordPoint
+  absent_model_scope : String?
 }
 
 ///|
 pub struct ClientNodeSourceCaptureRecoveryPage {
   run_ids : FixedArray[String]
   next : String?
-  delay_ms : Int32
 }
 
 ///|
@@ -960,7 +1084,6 @@ pub fn client_list_node_source_capture_recovery(
       } else {
         None
       },
-      delay_ms: ORIGINAL_MODEL_RETIREMENT_IDLE_MS,
     })
   })
   .bind(result => result)
@@ -1041,6 +1164,19 @@ fn source_capture_retirement_is_current(
     original.submission.revision,
     original.submission.body,
   ) &&
+  rows.matches_exact(
+    original.owner_key.namespace_name,
+    original.owner_key.key,
+    original.owner.revision,
+    original.owner.body,
+  ) &&
+  (match original.absent_model_scope {
+    None => true
+    Some(definition_cid) =>
+      rows
+      .record_reader()
+      .matches(node_model_scope_index_namespace, definition_cid, None)
+  }) &&
   (match original.publication {
     None => true
     Some(row) =>
@@ -1054,55 +1190,37 @@ fn source_capture_retirement_is_current(
 }
 
 ///|
-/// Location data for a fully observed terminal Run. The subsequent Write
-/// rechecks both saved rows before it issues any physical retirement loan.
-#export_name("clientNodeSourceCaptureRetirementIdentity")
-pub fn client_node_source_capture_retirement_identity(
-  saved : @publication_host.ClientLocalSavedRunOriginal,
-  cold : Bool,
-) -> Result[(String, String)?, @node_journal.HostError] {
-  guard saved.model_original_retirement_preimage() is Some(_) ||
-    (cold && saved.published_source_capture_retirement_preimage() is Some(_)) else {
-    return Ok(None)
-  }
-  let (_, run) = saved.run()
-  guard @publication.run_definition_run_id(run.definition) is Ok(run_id) &&
-    run_id.length() ==
-    @publication_host.CLIENT_SOURCE_CAPTURE_RESERVATION_KEY_BYTES else {
-    return Err(node_publication_coded_error("SourceCaptureCustodyUnavailable"))
-  }
-  Ok(Some((run_id, @publication.publication_contract_identity(run.definition))))
+pub struct ClientNodeSourceCaptureCleanup {
+  priv selection : ClientNodeSourceCaptureRetirement
+  priv saved : @publication_host.ClientLocalSavedRunOriginal
 }
 
 ///|
-/// This can only be called by the cold owner after probing the original
-/// roster path. An empty digest precedes the file writer's authority to
-/// create either physical file. A missing finalized roster never refunds.
-#export_name("clientReleaseNodeEmptySourceCapture")
-pub fn client_release_node_empty_source_capture(
+/// Authenticate the original physical start and observe its owner stopped
+/// before opening the old-format custody files. The physical owner can also
+/// supply its own exact receipt after draining this Run.
+#export_name("clientSelectNodeSourceCaptureCleanup")
+pub fn client_select_node_source_capture_cleanup(
   journal : @node_journal.Journal,
   saved : @publication_host.ClientLocalSavedRunOriginal,
-  run_id : String,
-  roster_absent : Bool,
   fund : (Int64) -> Bool,
   current : () -> Bool,
-) -> Result[Bool, @node_journal.HostError] {
+  stopped : (String, String) -> Bool,
+  drained : @publication_host.ClientLocalExecutionOwnerOriginal?,
+) -> Result[
+  (ClientNodeSourceCaptureCleanup, String, String)?,
+  @node_journal.HostError,
+] {
   let unavailable = node_publication_coded_error(
     "SourceCaptureCustodyUnavailable",
   )
   let (run_row, run) = saved.run()
   let (snapshot, _, _) = saved.originals()
-  guard @publication.run_definition_run_id(run.definition) == Ok(run_id) &&
+  guard @publication.run_definition_run_id(run.definition) is Ok(run_id) &&
     run_id.length() ==
     @publication_host.CLIENT_SOURCE_CAPTURE_RESERVATION_KEY_BYTES &&
     current() else {
     return Err(unavailable)
-  }
-  guard roster_absent else { return Ok(false) }
-  let original : SourceCaptureRetirementOriginal = {
-    run: run_row,
-    submission: @publication_host.client_saved_submission_row(snapshot),
-    publication: None,
   }
   let target : @publication_host.ClientJournalPhysicalKey = {
     namespace_name: @publication_host.CLIENT_SOURCE_CAPTURE_RESERVATION_NAMESPACE,
@@ -1110,40 +1228,241 @@ pub fn client_release_node_empty_source_capture(
   }
   journal
   .read_snapshot(rows => {
+    let reader = rows.record_reader()
+    guard reader.read(
+        target.namespace_name,
+        target.key,
+        @publication_host.CLIENT_SOURCE_CAPTURE_RESERVATION_BODY_BYTES.to_int64(),
+        fund,
+      )
+      is Ok(point) else {
+      return Err(unavailable)
+    }
+    guard point is Some(point) else { return Ok(None) }
+    let (owner_key, owner_extent) = @publication_host.client_local_node_values_execution_owner_point(
+      run.request,
+    )
+    guard run.physical_start_claimed &&
+      reader.read(owner_key.namespace_name, owner_key.key, owner_extent, fund)
+      is Ok(Some(owner)) &&
+      @publication_host.admit_client_local_node_values_execution_owner_receipt(
+        run.request,
+        run.definition,
+        { key: owner_key.key, revision: owner.revision, body: owner.body, },
+      )
+      is Ok(receipt) &&
+      SourceCaptureReservation::decode(point.body) is Some(reservation) else {
+      return Err(unavailable)
+    }
+    let prior = @publication_host.client_local_node_values_execution_owner_original(
+      receipt,
+    )
+    guard (
+        drained is Some(drained_owner) &&
+        drained_owner.token == prior.token &&
+        drained_owner.anchor_identity == prior.anchor_identity
+      ) ||
+      stopped(prior.token, prior.anchor_identity) else {
+      return Ok(None)
+    }
+    let original : SourceCaptureRetirementOriginal = {
+      run: run_row,
+      submission: @publication_host.client_saved_submission_row(snapshot),
+      publication: None,
+      owner_key,
+      owner,
+      absent_model_scope: None,
+    }
     guard source_capture_retirement_is_current(rows, original, current) else {
       return Err(unavailable)
     }
-    rows
-    .record_reader()
-    .read(
-      target.namespace_name,
-      target.key,
-      @publication_host.CLIENT_SOURCE_CAPTURE_RESERVATION_BODY_BYTES.to_int64(),
-      fund,
-    )
-    .map_err(_ => unavailable)
-  })
-  .bind(result => result)
-  .bind(point => {
-    guard point is Some(before) else { return Ok(false) }
-    guard before.revision == 0L &&
-      SourceCaptureReservation::decode(before.body) is Some(reservation) &&
-      reservation.state is SourceCapturePreparing &&
-      reservation.holdings_digest == empty_source_capture_roster_digest &&
-      run.physical_start_claimed &&
-      run.checkpoint is None else {
-      return Err(unavailable)
-    }
-    remove_source_capture_reservation({
+    let selection = {
       journal,
       original,
       target,
-      point: before,
+      point,
       reservation,
       ledger: [],
       current,
-    }).map(_ => true)
+    }
+    Ok(
+      Some(
+        (
+          { selection, saved, },
+          run_id,
+          @publication.publication_contract_identity(run.definition),
+        ),
+      ),
+    )
   })
+  .bind(result => result)
+}
+
+///|
+fn source_capture_logical_digest(
+  run_id : String,
+  ledger : FixedArray[SourceCaptureLogicalHolding],
+) -> Bytes? {
+  source_capture_holdings_digest(
+    run_id,
+    ledger.map(holding => {
+      (holding.source_holding_cid, holding.source_semantic_cid)
+    }),
+  )
+}
+
+///|
+fn source_capture_retained_prefix(
+  reservation : SourceCaptureReservation,
+  run_id : String,
+  ledger : FixedArray[SourceCaptureLogicalHolding],
+) -> Int32? {
+  guard reservation.state is SourceCaptureRetained &&
+    source_capture_logical_digest(run_id, ledger) is Some(digest) else {
+    return None
+  }
+  if digest == reservation.holdings_digest {
+    return Some(ledger.length())
+  }
+  let count = ledger.length() - 1
+  let prefix = FixedArray::makei(count, i => ledger[i])
+  if source_capture_logical_digest(run_id, prefix) ==
+    Some(reservation.holdings_digest) {
+    Some(count)
+  } else {
+    None
+  }
+}
+
+///|
+/// Select only the committed prefix of a roster with a staged append. A
+/// writer must wait until that append has been reconciled before staging again.
+#export_name("clientSelectNodeSourceCaptureRetainedPrefix")
+pub fn client_select_node_source_capture_retained_prefix(
+  admitted : ClientNodeSourceCaptureRead,
+  ledger : FixedArray[SourceCaptureLogicalHolding],
+  writing : Bool,
+) -> Result[Int32, @node_journal.HostError] {
+  let unavailable = node_publication_coded_error(
+    "SourceCaptureCustodyUnavailable",
+  )
+  guard (admitted.run.current)() else { return Err(unavailable) }
+  match admitted.reservation {
+    None if ledger.is_empty() => Ok(0)
+    Some(row) if SourceCaptureReservation::decode(row.body) is Some(reservation) &&
+      source_capture_retained_prefix(reservation, admitted.run_id, ledger)
+      is Some(count) &&
+      (!writing || count == ledger.length()) => Ok(count)
+    _ => Err(unavailable)
+  }
+}
+
+///|
+/// A synchronized suffix is not owned until its digest was advanced. Its
+/// metadata is removable only when the old prefix is still exact.
+fn source_capture_uncommitted_suffix(
+  reservation : SourceCaptureReservation,
+  run_id : String,
+  ledger : FixedArray[SourceCaptureLogicalHolding],
+  held : FixedArray[SourceCaptureHolding],
+  fund : (Int64) -> Bool,
+) -> Result[String?, Unit] {
+  if reservation.state is SourceCapturePreparing &&
+    reservation.holdings_digest == empty_source_capture_roster_digest {
+    if ledger.is_empty() && held.is_empty() {
+      return Ok(None)
+    }
+    guard ledger.length() == 1 &&
+      source_capture_logical_digest(run_id, ledger) is Some(_) else {
+      return Err(())
+    }
+    return Ok(Some(ledger[0].source_holding_cid))
+  }
+  if source_capture_logical_digest(run_id, ledger) ==
+    Some(reservation.holdings_digest) {
+    return Ok(None)
+  }
+  guard source_capture_retained_prefix(reservation, run_id, ledger)
+    is Some(count) &&
+    count < ledger.length() else {
+    return Err(())
+  }
+  let last = ledger[count]
+  let prefix = FixedArray::from_iter(
+    held
+    .iter()
+    .filter(holding => holding.holding_cid != last.source_holding_cid),
+  )
+  guard source_capture_inventory(run_id, prefix, fund) is Some(observed) &&
+    reservation.same_inventory(observed) else {
+    return Err(())
+  }
+  Ok(Some(last.source_holding_cid))
+}
+
+///|
+#export_name("clientInspectNodeSourceCaptureCleanup")
+pub fn client_inspect_node_source_capture_cleanup(
+  cleanup : ClientNodeSourceCaptureCleanup,
+  ledger : FixedArray[SourceCaptureLogicalHolding],
+  held : FixedArray[SourceCaptureHolding],
+  fund : (Int64) -> Bool,
+) -> Result[(String?, Bool), @node_journal.HostError] {
+  let unavailable = node_publication_coded_error(
+    "SourceCaptureCustodyUnavailable",
+  )
+  let selected = cleanup.selection
+  selected.journal
+  .read_snapshot(rows => {
+    guard source_capture_retirement_is_current(
+        rows,
+        selected.original,
+        selected.current,
+      ) &&
+      rows.matches_exact(
+        selected.target.namespace_name,
+        selected.target.key,
+        selected.point.revision,
+        selected.point.body,
+      ) else {
+      return Err(unavailable)
+    }
+    let empty = selected.reservation.state is SourceCapturePreparing &&
+      selected.reservation.holdings_digest == empty_source_capture_roster_digest
+    guard !empty ||
+      (
+        cleanup.saved.run().1.checkpoint is None &&
+        selected.point.revision == 0L &&
+        selected.reservation.objects == 1
+      ) else {
+      return Err(unavailable)
+    }
+    source_capture_uncommitted_suffix(
+      selected.reservation,
+      selected.target.key,
+      ledger,
+      held,
+      fund,
+    )
+    .map(suffix => (suffix, empty))
+    .map_err(_ => unavailable)
+  })
+  .bind(result => result)
+}
+
+///|
+#export_name("clientReleaseNodeEmptySourceCapture")
+pub fn client_release_node_empty_source_capture(
+  cleanup : ClientNodeSourceCaptureCleanup,
+) -> Result[Unit, @node_journal.HostError] {
+  let selected = cleanup.selection
+  guard cleanup.saved.run().1.checkpoint is None &&
+    selected.point.revision == 0L &&
+    selected.reservation.state is SourceCapturePreparing &&
+    selected.reservation.holdings_digest == empty_source_capture_roster_digest else {
+    return Err(node_publication_coded_error("SourceCaptureCustodyUnavailable"))
+  }
+  remove_source_capture_reservation(selected)
 }
 
 ///|
@@ -1151,47 +1470,48 @@ pub fn client_release_node_empty_source_capture(
 /// custody. A terminal Run observation alone does not authorize file removal.
 #export_name("clientBeginNodeSourceCaptureRetirement")
 pub fn client_begin_node_source_capture_retirement(
-  journal : @node_journal.Journal,
-  saved : @publication_host.ClientLocalSavedRunOriginal,
+  cleanup : ClientNodeSourceCaptureCleanup,
   namespace_id : String,
   cold : Bool,
+  pruned_suffix : Bool,
   ledger : FixedArray[SourceCaptureLogicalHolding],
   held : FixedArray[SourceCaptureHolding],
   fund : (Int64) -> Bool,
-  current : () -> Bool,
 ) -> Result[ClientNodeSourceCaptureRetirement?, @node_journal.HostError] {
   let unavailable = node_publication_coded_error(
     "SourceCaptureCustodyUnavailable",
   )
-  let (terminal, needs_publication) = match
+  let saved = cleanup.saved
+  let (_, run) = saved.run()
+  let selected = cleanup.selection
+  let { journal, original, target, point: before, reservation, current, .. } = selected
+  let (needs_publication, original) = match
     saved.model_original_retirement_preimage() {
-    Some(original) => (original, false)
-    None if cold =>
-      match saved.published_source_capture_retirement_preimage() {
-        Some(original) => (original, true)
-        None => return Ok(None)
-      }
+    Some(_) => (false, original)
+    None if cold &&
+      saved.published_source_capture_retirement_preimage() is Some(_) =>
+      (true, original)
+    None if run.checkpoint is None && !pruned_suffix =>
+      (
+        false,
+        {
+          ..original,
+          absent_model_scope: Some(
+            @publication.publication_contract_identity(run.definition),
+          ),
+        },
+      )
     None => return Ok(None)
   }
-  let (_, run) = saved.run()
-  guard @publication.run_definition_run_id(run.definition) is Ok(run_id) &&
-    run_id.length() ==
-    @publication_host.CLIENT_SOURCE_CAPTURE_RESERVATION_KEY_BYTES else {
-    return Err(unavailable)
-  }
-  let namespace_name = @publication_host.CLIENT_SOURCE_CAPTURE_RESERVATION_NAMESPACE
-  let target : @publication_host.ClientJournalPhysicalKey = {
-    namespace_name,
-    key: run_id,
-  }
-  let maximum = @publication_host.CLIENT_SOURCE_CAPTURE_RESERVATION_BODY_BYTES.to_int64()
-  let original = {
-    run: terminal.run,
-    submission: terminal.submission,
-    publication: None,
-  }
+  let run_id = target.key
   journal
   .read_snapshot(rows => {
+    if original.absent_model_scope is Some(definition_cid) &&
+      !rows
+      .record_reader()
+      .matches(node_model_scope_index_namespace, definition_cid, None) {
+      return Ok(None)
+    }
     guard source_capture_retirement_is_current(rows, original, current) else {
       return Err(unavailable)
     }
@@ -1204,25 +1524,21 @@ pub fn client_begin_node_source_capture_retirement(
     } else {
       None
     }
-    rows
-    .record_reader()
-    .read(namespace_name, run_id, maximum, fund)
-    .map(point => (point, { ..original, publication, }))
-    .map_err(_ => unavailable)
+    guard rows.matches_exact(
+      target.namespace_name,
+      target.key,
+      before.revision,
+      before.body,
+    ) else {
+      return Err(unavailable)
+    }
+    Ok(Some({ ..original, publication, }))
   })
   .bind(result => result)
-  .bind(observed => {
-    let (point, original) = observed
-    guard point is Some(before) else { return Ok(None) }
-    guard SourceCaptureReservation::decode(before.body) is Some(reservation) &&
-      source_capture_holdings_digest(
-        run_id,
-        ledger.map(holding => {
-          (holding.source_holding_cid, holding.source_semantic_cid)
-        }),
-      )
-      is Some(digest) &&
-      digest == reservation.holdings_digest else {
+  .bind(candidate => {
+    guard candidate is Some(original) else { return Ok(None) }
+    guard source_capture_logical_digest(run_id, ledger) ==
+      Some(reservation.holdings_digest) else {
       return Err(unavailable)
     }
     let selected = match reservation.state {

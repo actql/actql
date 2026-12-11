@@ -2,7 +2,7 @@
 // local fixture; authorization, Model/Core issuance, journal and Store are real.
 import assert from 'node:assert/strict';
 import {generateKeyPairSync, sign, type KeyObject} from 'node:crypto';
-import fs, {appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import fs, {appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {createServer, type Server} from 'node:https';
 import type {AddressInfo} from 'node:net';
 import type {CheckpointSummary, CheckpointSigner, Client, EmbeddedHostInstallation, RunReference}
@@ -30,7 +30,7 @@ type FixtureArguments = {
   combined?: boolean; composed?: boolean; permitModel?: boolean; denyInfer?: boolean; immediate?: boolean; denyEgress?: boolean;
   changeSource?: boolean; sourceDelegate?: boolean; sourceDeny?: boolean; historicalSource?: boolean; usageOverflow?: boolean;
   observeSourceModelBoundary?: boolean; sourceCaptureCommitLoss?: boolean;
-  sourceCaptureStop?: 'preparing' | 'roster' | 'terminal';
+  sourceCaptureStop?: 'preparing' | 'ledger' | 'holding' | 'roster' | 'ciphertext' | 'retained' | 'terminal';
   sourceCaptureReadAs?: 'foreign-principal' | 'foreign-scope';
   expectCaptureReleased?: boolean;
   signBeforeExpiry?: boolean;
@@ -98,6 +98,59 @@ const assertJournalOpens = options.resumeAfterAnswer === false
 const {runtime} = options;
 assert.ok(runtime && typeof runtime.client === 'string' &&
   typeof runtime.httpHost === 'string' && typeof runtime.environment === 'string');
+const captureStage = options.sourceCaptureStop;
+function stopSourceCapture(runId: string, revision: number, ledgerExists: boolean) {
+  const boundary = {runId, revision, ledgerExists, boundary: captureStage};
+  writeFileSync(join(options.root, 'source-capture-stopped.json'), JSON.stringify(boundary));
+  output(boundary);
+  process.exit(77);
+}
+if (captureStage === 'ledger' || captureStage === 'holding' || captureStage === 'ciphertext') {
+  const checkpoint = join(options.root, 'host', 'checkpoints');
+  const attempts = join(checkpoint, 'attempts');
+  const storage = join(checkpoint, 'private-store');
+  const held = join(storage, 'physical-holdings');
+  function lastSourceHolding() {
+    if (!existsSync(attempts)) return undefined;
+    for (const name of readdirSync(attempts)) {
+      const runId = /^effect-([a-f0-9-]{36})\.json$/u.exec(name)?.[1];
+      if (runId === undefined) continue;
+      const roster = JSON.parse(readFileSync(join(attempts, name), 'utf8'));
+      const entry = roster.holdings.at(-1);
+      if (entry?.name === 'source_capture') return {runId, entry};
+    }
+    return undefined;
+  }
+  if (captureStage === 'ciphertext') {
+    const unlink = fs.promises.unlink;
+    fs.promises.unlink = async function(file) {
+      await unlink(file);
+      if (typeof file !== 'string' || !file.startsWith(join(storage, 'staging') + '/')) return;
+      const last = lastSourceHolding();
+      if (last === undefined) return;
+      const metadata = join(held, last.entry.holding_cid.slice(7) + '.json');
+      if (!existsSync(metadata)) return;
+      const record = JSON.parse(readFileSync(metadata, 'utf8'));
+      if (existsSync(join(storage, 'objects', record.objects[0].cid.slice(7)))) stopSourceCapture(last.runId, 1, true);
+    };
+  } else {
+    const open = fs.promises.open;
+    fs.promises.open = async function(file, flags, mode) {
+      const handle = await open(file, flags, mode);
+      if (file !== (captureStage === 'ledger' ? attempts : held)) return handle;
+      const close = handle.close.bind(handle);
+      handle.close = async () => {
+        await close();
+        const last = lastSourceHolding();
+        if (last !== undefined &&
+            (captureStage === 'ledger' || existsSync(join(held, last.entry.holding_cid.slice(7) + '.json'))))
+          stopSourceCapture(last.runId, 0, true);
+      };
+      return handle;
+    };
+  }
+  syncBuiltinESMExports();
+}
 // The real request Journal retains its physical exec original when opening.
 // Install this fixture fault before that capture, then arm only the selected
 // final cancellation transaction without replacing a live connection method.
@@ -107,24 +160,21 @@ let cancellationCommitFault: typeof originalSqliteExec | undefined;
 let sourceCaptureReplyLost = false;
 if (options.commitLoss !== undefined || options.sourceCaptureCommitLoss === true ||
     options.sourceCaptureStop !== undefined) DatabaseSync.prototype.exec = function(sql) {
-  if (options.sourceCaptureStop !== undefined &&
+  if ((captureStage === 'preparing' || captureStage === 'roster' || captureStage === 'retained' || captureStage === 'terminal') &&
       /^COMMIT(?:\s|;|$)/iu.test(sql.trimStart()) &&
       this.location() === join(options.root, 'host', 'state', 'client.sqlite3') &&
       originalSqlitePrepare.call(this, "SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() !== undefined) {
-    const stage = options.sourceCaptureStop;
+    const stage = captureStage;
+    const revision = stage === 'preparing' ? 0 : stage === 'roster' ? 1 : 2;
     const point = originalSqlitePrepare.call(this, `SELECT record_key AS runId, revision FROM actql_records
       WHERE namespace = 'client_source_capture_reservations' AND hex(substr(body, 9, 1)) = ?
       AND revision = ? AND (? = 1 OR EXISTS (SELECT 1 FROM actql_records WHERE namespace = 'committed_result'))`)
-      .get(stage === 'terminal' ? '01' : '00', stage === 'preparing' ? 0 : stage === 'roster' ? 1 : 2,
-        Number(stage !== 'terminal'));
+      .get(stage === 'terminal' || stage === 'retained' ? '01' : '00', revision, Number(stage !== 'terminal'));
     if (point !== undefined) {
       const ledgerExists = existsSync(join(options.root, 'host', 'checkpoints', 'attempts', `effect-${point.runId}.json`));
       assert.equal(ledgerExists, stage !== 'preparing');
       originalSqliteExec.call(this, sql);
-      const boundary = {...point, ledgerExists, boundary: stage};
-      writeFileSync(join(options.root, 'source-capture-stopped.json'), JSON.stringify(boundary));
-      output(boundary);
-      process.exit(77);
+      stopSourceCapture(point.runId as string, point.revision as number, ledgerExists);
     }
   }
   if (options.sourceCaptureCommitLoss === true && !sourceCaptureReplyLost &&
