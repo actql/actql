@@ -789,7 +789,14 @@ pub fn prepare_client_effect_family_capture_ledger(
   )
   guard @strategy.graph_captured_prefix(graph) == 1 &&
     prepare_effect_local_query_requirement(
-      prepared, 0, 0, installed_contracts, values_body, fragment_body, ordered_body,
+      prepared,
+      0,
+      0,
+      installed_contracts,
+      values_body,
+      fragment_body,
+      ordered_body,
+      duckdb_source_ref=installed_capture_duckdb_source_ref(capacity),
     )
     is Ok(requirement) &&
     @planning.query_requirement_cid(requirement) ==
@@ -1109,6 +1116,23 @@ struct ClientInstalledCaptureCapacity {
 }
 
 ///|
+// Only the DuckDB capacity constructors produce a non-row-input capacity.
+// Requirement preparation independently checks the ref against the selected
+// Program occurrence. The caller still compares the complete requirement CID.
+fn installed_capture_duckdb_source_ref(
+  capacity : ClientInstalledCaptureCapacity,
+) -> String? {
+  if capacity.original_input {
+    None
+  } else {
+    let (source_ref, _) = @planning.query_requirement_source(
+      capacity.requirement,
+    )
+    Some(source_ref)
+  }
+}
+
+///|
 /// Retain the checked pending envelope without selecting a realization or
 /// granting a read. Restored Source custody uses this same installed budget.
 pub fn installed_pending_duckdb_capture_capacity(
@@ -1296,7 +1320,14 @@ pub fn prepare_serialization_captured_ledger(
 ) -> @resources.Ledger? {
   guard (task == 0 || task == 1) &&
     prepare_local_query_requirement(
-      prepared, 0, 0, installed_contracts, values_body, fragment_body, ordered_body,
+      prepared,
+      0,
+      0,
+      installed_contracts,
+      values_body,
+      fragment_body,
+      ordered_body,
+      duckdb_source_ref=installed_capture_duckdb_source_ref(capacity),
     )
     is Ok(requirement) &&
     @planning.query_requirement_cid(requirement) ==
@@ -1343,7 +1374,14 @@ pub fn prepare_single_captured_local_installed_ledger(
   ordered_body : String?,
 ) -> @resources.Ledger? {
   guard prepare_local_query_requirement(
-      prepared, 0, 0, installed_contracts, values_body, fragment_body, ordered_body,
+      prepared,
+      0,
+      0,
+      installed_contracts,
+      values_body,
+      fragment_body,
+      ordered_body,
+      duckdb_source_ref=installed_capture_duckdb_source_ref(capacity),
     )
     is Ok(requirement) &&
     @planning.query_requirement_cid(requirement) ==
@@ -1459,16 +1497,16 @@ fn multi_captured_installed_limits_owned(
     return None
   }
   for index in 0..<captured {
-    let requirement = match owner {
-      Pure(prepared) =>
-        prepare_local_query_requirement(
-          prepared, index, 0, installed_contracts, values_body, fragment_body, ordered_body,
-        )
-      Effect(prepared) =>
-        prepare_effect_local_query_requirement(
-          prepared, index, 0, installed_contracts, values_body, fragment_body, ordered_body,
-        )
-    }
+    let requirement = prepare_local_query_requirement_owned(
+      owner,
+      index,
+      0,
+      installed_contracts,
+      values_body,
+      fragment_body,
+      ordered_body,
+      duckdb_source_ref=installed_capture_duckdb_source_ref(capacities[index]),
+    )
     guard requirement is Ok(requirement) &&
       @planning.query_requirement_cid(requirement) ==
       @planning.query_requirement_cid(capacities[index].requirement) else {

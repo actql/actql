@@ -350,6 +350,7 @@ fn original_observation_test_attempt(
     configuration,
     "fixture-principal",
     "2026-10-12T00:00:00.000Z",
+    observe_clock=() => "2026-10-12T00:00:00.000Z",
     observe_current=() => Ok((configuration, "2026-10-12T00:00:00.000Z")),
   ).unwrap()
   bind_dispatch_admission(active, permit).unwrap()

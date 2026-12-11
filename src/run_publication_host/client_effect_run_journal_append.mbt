@@ -297,6 +297,7 @@ pub fn[E] prepare_client_effect_run_journal_append(
   custody_lost : E,
   indexed_store~ : Bool = false,
   publication_store~ : ClientLocalNodeValuesPublicationBinding? = None,
+  source_free_policy~ : @publication.CapturedEffectDependencyBody? = None,
 ) -> Result[ClientEffectRunJournalAppend, ClientRunJournalAppendIssue[E]] {
   let materials = material.originals
   let record = snapshot.record
@@ -403,6 +404,19 @@ pub fn[E] prepare_client_effect_run_journal_append(
       return Err(InvalidOriginal)
     }
     Some(wire)
+  } else if source_free_policy is Some(policy) &&
+    select_client_effect_direct_acquisition_occurrences(
+      materials.prepared,
+      1000000,
+    )
+    is Ok(sources) &&
+    client_direct_acquisition_occurrence_count(sources) == 0 {
+    guard @publication.captured_effect_dependency_body_cid(policy) ==
+      profile.result_policy_cid &&
+      encode_client_source_free_policy_originals(policy) is Ok(wire) else {
+      return Err(InvalidOriginal)
+    }
+    Some(wire)
   } else {
     None
   }
@@ -448,6 +462,7 @@ pub fn[E] prepare_client_effect_run_journal_append(
       (request, definition_cid, 0L),
       preparing.revision,
       InitializeSavedObservation,
+      restart_cid=record.restart_cid,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Encoding(issue))

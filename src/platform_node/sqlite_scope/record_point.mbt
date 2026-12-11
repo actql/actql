@@ -20,6 +20,9 @@ struct SqliteRecordLoan {
   body : SqliteStatement
   exact : SqliteStatement
   linked_page : Ref[(SqliteStatement, SqliteStatement)?]
+  key_scan : Ref[SqliteStatement?]
+  bounded_key_scan : Ref[SqliteStatement?]
+  bounded_key_range : Ref[SqliteStatement?]
   current : () -> NodeSqliteLoanIdentity
 }
 
@@ -109,18 +112,66 @@ pub fn SqliteRecordLoan::keys_after(
   max_key_bytes? : Int32,
 ) -> FixedArray[String] {
   self.require_current()
-  let projection = match max_key_bytes {
-    Some(bytes) =>
-      "CASE WHEN length(CAST(record_key AS BLOB)) <= \{bytes} THEN record_key ELSE '' END AS record_key"
-    None => "record_key"
+  let rows = match max_key_bytes {
+    None => {
+      let scan = self.key_scan_statement(self.key_scan, "record_key")
+      sqlite_linked_page_rows(scan, namespace_name, after, limit)
+    }
+    Some(bytes) => {
+      let scan = self.key_scan_statement(
+        self.bounded_key_scan,
+        BOUNDED_RECORD_KEY,
+      )
+      sqlite_bounded_key_scan_rows(scan, bytes, namespace_name, after, limit)
+    }
   }
-  let scan = sqlite_prepare_record(
-    self.database,
-    "SELECT \{projection} FROM actql_records WHERE namespace = ? AND record_key > ? ORDER BY actql_records.record_key LIMIT ?",
+  rows.map(row => sqlite_text_value(sqlite_header_key(row)))
+}
+
+///|
+const BOUNDED_RECORD_KEY = "CASE WHEN length(CAST(record_key AS BLOB)) <= ? THEN record_key ELSE '' END AS record_key"
+
+///|
+/// Read between two exclusive keys using the namespace and key index. An
+/// empty returned key reports an over-sized key, as in the forward scan.
+pub fn SqliteRecordLoan::keys_between(
+  self : Self,
+  namespace_name : String,
+  after : String,
+  before : String,
+  limit : Int32,
+  max_key_bytes : Int32,
+) -> FixedArray[String] {
+  self.require_current()
+  let scan = self.key_scan_statement(
+    self.bounded_key_range,
+    BOUNDED_RECORD_KEY,
+    upper_bound=true,
   )
-  sqlite_linked_page_rows(scan, namespace_name, after, limit).map(row => {
-    sqlite_text_value(sqlite_header_key(row))
-  })
+  sqlite_bounded_key_range_rows(
+    scan, max_key_bytes, namespace_name, after, before, limit,
+  ).map(row => sqlite_text_value(sqlite_header_key(row)))
+}
+
+///|
+fn SqliteRecordLoan::key_scan_statement(
+  self : Self,
+  cached : Ref[SqliteStatement?],
+  projection : String,
+  upper_bound~ : Bool = false,
+) -> SqliteStatement {
+  match cached.val {
+    Some(statement) => statement
+    None => {
+      let upper = if upper_bound { " AND record_key < ?" } else { "" }
+      let statement = sqlite_prepare_record(
+        self.database,
+        "SELECT \{projection} FROM actql_records WHERE namespace = ? AND record_key > ?\{upper} ORDER BY actql_records.record_key LIMIT ?",
+      )
+      cached.val = Some(statement)
+      statement
+    }
+  }
 }
 
 ///|
@@ -273,8 +324,23 @@ pub fn client_bind_node_sqlite_record_points(
   let body = sqlite_prepare_record(database, body_sql)
   let exact = sqlite_prepare_record(database, exact_sql)
   let linked_page = Ref(None)
+  // The connection owns these statements. Each loan still checks its own
+  // lifetime before using them.
+  let key_scan = Ref(None)
+  let bounded_key_scan = Ref(None)
+  let bounded_key_range = Ref(None)
   let replace_exact = Ref(None)
-  let bind = current => { database, header, body, exact, linked_page, current, }
+  let bind = current => {
+    database,
+    header,
+    body,
+    exact,
+    linked_page,
+    key_scan,
+    bounded_key_scan,
+    bounded_key_range,
+    current,
+  }
   sqlite_point_bindings(header, body, exact, bind, (
     current,
     insert,
@@ -296,6 +362,25 @@ extern "js" fn sqlite_prepare_record(
   database : SqliteDatabase,
   sql : String,
 ) -> SqliteStatement = "(database, sql) => database.prepare(sql)"
+
+///|
+extern "js" fn sqlite_bounded_key_scan_rows(
+  statement : SqliteStatement,
+  max_key_bytes : Int32,
+  namespace_name : String,
+  after : String,
+  limit : Int32,
+) -> FixedArray[SqliteRow] = "(statement, bytes, namespaceName, after, limit) => statement.all(bytes, namespaceName, after, limit)"
+
+///|
+extern "js" fn sqlite_bounded_key_range_rows(
+  statement : SqliteStatement,
+  max_key_bytes : Int32,
+  namespace_name : String,
+  after : String,
+  before : String,
+  limit : Int32,
+) -> FixedArray[SqliteRow] = "(statement, bytes, namespaceName, after, before, limit) => statement.all(bytes, namespaceName, after, before, limit)"
 
 ///|
 extern "js" fn sqlite_read_integer_columns(statement : SqliteStatement) -> Unit = "(statement) => { statement.setReadBigInts(true); }"

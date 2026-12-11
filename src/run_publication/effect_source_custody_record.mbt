@@ -43,3 +43,10 @@ pub fn native_effect_source_custody_record_json(
   let wire = @encode.finish(writer) catch { _ => return Err(Encoding) }
   Ok(wire)
 }
+
+///|
+/// This secondary key marks a physical request with shared custody.
+/// Its body stores the material CID and owns no separate allocation.
+pub fn effect_source_custody_share_index_key(material : String) -> String {
+  material + "/shared"
+}

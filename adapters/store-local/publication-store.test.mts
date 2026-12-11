@@ -1,4 +1,6 @@
-import './owner-atomic-publication.test.mjs';
+import {isNodeStoreOwnerArtifact} from '../host-common/sqlite-transaction.mjs';
+import './publication-owner-sqlite.test.mjs';
+import {assertStoreOwnerHeld, assertStoreOwnerAvailable} from './fixtures/publication-owner-lock.fixture.mjs';
 import test, {type TestContext} from 'node:test';
 import {createPublicationContractStore} from './publication-contract-store.mjs';
 import type {publishEffectFreeRun} from '../host-common/run-publication.mjs';
@@ -23,7 +25,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join, resolve, sep} from 'node:path';
+import {basename, join, resolve, sep} from 'node:path';
 import {createHash, type BinaryLike} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
@@ -198,13 +200,17 @@ async function fixture<Options extends object>(
 
 test('fresh Store coverage shares its original native schema commit', async t => {
   const exec = DatabaseSync.prototype.exec;
-  let commits = 0;
+  let commits = 0, lockCommits = 0;
   t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     const result = Reflect.apply(exec, this, [sql]);
-    if (sql === 'COMMIT') commits++;
+    if (sql === 'COMMIT') {
+      if (isNodeStoreOwnerArtifact(basename(this.location() ?? ''))) lockCommits++;
+      else commits++;
+    }
     return result;
   });
   const {directory, configuration, store} = await fixture(t);
+  assert.equal(lockCommits, 1, 'the separate lock commits once');
   assert.equal(commits, 1, 'empty coverage belongs to the actual schema creation transaction');
   const database = new DatabaseSync(join(directory, 'delivery-attempts.sqlite3'), {readOnly: true});
   try {
@@ -218,7 +224,9 @@ test('fresh Store coverage shares its original native schema commit', async t =>
     {version: 1, phase: 'ready'});
   await store.close();
   commits = 0;
+  lockCommits = 0;
   const reopened = await openLocalPublicationStore(configuration, contractControl);
+  assert.equal(lockCommits, 1, 'reopening reacquires the separate lock once');
   assert.equal(commits, 0, 'unchanged reopening neither recreates coverage nor commits a migration');
   await reopened.close();
 });
@@ -237,9 +245,7 @@ test('fresh Store coverage uses the same actual prepared owner creation', async 
     maxObjects: 100, maxContractNodes: limits.maxNodes, maxContractDepth: limits.maxDepth};
   original = await prepareLocalPublicationStoreOwnership(directory,
     {maxWireBytes: 64 * 1024, maxDirectoryEntries: 100});
-  const ownerPath = join(directory, 'owner', 'owner.json');
-  const owner = JSON.parse(await readFile(ownerPath, 'utf8'));
-  const ownerState = await stat(ownerPath);
+  const owner = captureOriginalLocalExecutionOwner(original);
   let commits = 0;
   const exec = DatabaseSync.prototype.exec;
   t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
@@ -250,14 +256,8 @@ test('fresh Store coverage uses the same actual prepared owner creation', async 
   store = await openLocalPublicationStore(configuration, contractControl,
     undefined, undefined, original);
   assert.equal(commits, 1);
-  const receipt = captureOriginalLocalExecutionOwner(original);
-  assert.notEqual(receipt, undefined, 'adoption qualifies the original native lease');
-  assert.equal(receipt!.token, owner.token);
-  assert.deepEqual(JSON.parse(await readFile(ownerPath, 'utf8')),
-    {...owner, leaseAnchor: receipt!.anchor});
-  const adoptedState = await stat(ownerPath);
-  assert.equal(adoptedState.dev, ownerState.dev);
-  assert.notEqual(adoptedState.ino, ownerState.ino, 'lease qualification atomically replaces only its own prepared owner metadata');
+  assert.strictEqual(captureOriginalLocalExecutionOwner(original), owner);
+  assertStoreOwnerHeld(directory);
   assert.equal((await closePreparedLocalPublicationStoreOwnership(original)).pending, true);
   await store.close();
   assert.equal((await closePreparedLocalPublicationStoreOwnership(original)).pending, false);
@@ -292,7 +292,7 @@ for (const afterCommit of [false, true]) {
     assert.equal(creations, 1);
     assert.deepEqual(JSON.parse(await readFile(join(directory, 'delivery-attempts-index.json'), 'utf8')),
       {version: 1, phase: 'building'});
-    await assert.rejects(stat(join(directory, 'owner')), code('ENOENT'));
+    assertStoreOwnerAvailable(directory);
     const database = new DatabaseSync(join(directory, 'delivery-attempts.sqlite3'), {readOnly: true});
     try {
       const names = database.prepare("SELECT name FROM sqlite_schema WHERE type='table'").all();
@@ -1863,8 +1863,7 @@ test(`private confirmation retains a failed original directory close (${raw ? 'r
       holding_cid: binding.holdingCid, manifest_cid: binding.semanticCid,
       objects: prepared.map(value => ({cid: value.physicalCid, byte_count: value.bytes}))}, prepared.map(value => value.prepared));
   }
-  const actualOpen = fsPromises.open, ownerPath = join(f.directory, 'owner', 'owner.json');
-  const token = await readFile(ownerPath);
+  const actualOpen = fsPromises.open;
   let allowClose = false, opens = 0, syncs = 0, closes = 0, failure!: ObservedStoreFailure;
   t.mock.method(fsPromises, 'open', async function(this: typeof fsPromises, path: Parameters<typeof fsPromises["open"]>[0], ...args: unknown[]) {
     const handle = await Reflect.apply(actualOpen, this, [path, ...args]);
@@ -1892,7 +1891,7 @@ test(`private confirmation retains a failed original directory close (${raw ? 'r
     assert.equal(opens, 1); assert.equal(syncs, 1);
     await assert.rejects(f.store.close(), code('PublicationStoreCleanupPending'));
     assert.equal(f.store.status().closed, false);
-    assert.deepEqual(await readFile(ownerPath), token);
+    assertStoreOwnerHeld(f.directory);
     const retirement = await f.store.retirePhysicalHolding(binding.holdingCid);
     assert.equal(retirement.cleanup.status().pending, true);
     const before = closes;
@@ -1931,7 +1930,6 @@ test(`holding commit retains its original failed directory close after reconcili
       holding_cid: f.holdingCid, manifest_cid: f.semanticCid,
       objects: [{cid: payload.physicalCid, byte_count: payload.bytes}]};
   }
-  const ownerPath = join(f.directory, 'owner', 'owner.json'), token = await readFile(ownerPath);
   const actualOpen = fsPromises.open;
   let original: FixtureFile | undefined, allowClose = false, opens = 0, syncs = 0, originalCloses = 0, failure!: ObservedStoreFailure;
   t.mock.method(fsPromises, 'open', async function(this: typeof fsPromises, path: Parameters<typeof fsPromises["open"]>[0], ...args: unknown[]) {
@@ -1965,7 +1963,7 @@ test(`holding commit retains its original failed directory close after reconcili
     assert.equal(prepared.every(handle => handle.status().pending === false), true);
     await assert.rejects(f.store.close(), code('PublicationStoreCleanupPending'));
     assert.equal(f.store.status().closed, false);
-    assert.deepEqual(await readFile(ownerPath), token);
+    assertStoreOwnerHeld(f.directory);
     const retirement = await f.store.retirePhysicalHolding(f.holdingCid);
     assert.equal(retirement.cleanup.status().pending, true);
     const before = {opens, syncs, closes: originalCloses};
@@ -1993,7 +1991,6 @@ test(`holding directory custody preserves shared publication boundaries (${phase
   const target = {...source, holding_cid: digest('holding directory custody ' + phase)};
   if (phase === 'share-existing') await f.store.sharePhysicalHolding(f.holdingCid, target);
   const physical = await stat(f.payloadPath), bytes = await readFile(f.payloadPath);
-  const ownerPath = join(f.directory, 'owner', 'owner.json'), token = await readFile(ownerPath);
   const actualOpen = fsPromises.open;
   let original: FixtureFile | undefined, allowClose = false, opens = 0, syncs = 0, closes = 0, failure!: ObservedStoreFailure;
   t.mock.method(fsPromises, 'open', async function(this: typeof fsPromises, path: Parameters<typeof fsPromises["open"]>[0], ...args: unknown[]) {
@@ -2027,7 +2024,7 @@ test(`holding directory custody preserves shared publication boundaries (${phase
     if (phase === 'borrowed-before-link') await assert.rejects(stat(targetPath), {code: 'ENOENT'});
     else assert.deepEqual(await f.store.inspectPhysicalHolding(target.holding_cid), target);
     await assert.rejects(f.store.close(), code('PublicationStoreCleanupPending'));
-    assert.deepEqual(await readFile(ownerPath), token);
+    assertStoreOwnerHeld(f.directory);
     assert.deepEqual(await readFile(f.payloadPath), bytes);
     const retained = await stat(f.payloadPath);
     assert.equal(retained.dev, physical.dev); assert.equal(retained.ino, physical.ino);
@@ -3201,7 +3198,7 @@ test('opening staging cleanup does not return a Store after its directory acknow
     } finally {await handle.close();}
   }}), error => error === primary);
   assert.equal(acknowledged, 1);
-  await assert.rejects(stat(join(directory, 'owner')), code('ENOENT'));
+  assertStoreOwnerAvailable(directory);
 });
 
 test('ordinary opening retains an existing holding without ACK and selected writes still require their own ACK', async t => {
@@ -4071,25 +4068,64 @@ test(`owned physical quota ${phase} retains ${afterCommit?'committed':'rolled-ba
 });
 }
 
+test('an existing Store with a legacy flock anchor refuses before creating the SQLite lock', async t => {
+  const {store, configuration, directory} = await fixture(t);
+  const contract = await readFile(join(directory, 'store.json'));
+  await store.close();
+  const legacy = await mkdtemp(join(tmpdir(), 'actql-legacy-publication-store-'));
+  t.after(() => removeFixtureDirectory(legacy));
+  const anchor = Buffer.from('12345678-1234-1234-1234-123456789abc');
+  await writeFile(join(legacy, 'store.json'), contract);
+  await writeFile(join(legacy, 'owner-lease'), anchor);
+  await assert.rejects(openLocalPublicationStore({...configuration, directory: legacy}, contractControl),
+    code('LegacyPublicationStoreFormat'));
+  assert.deepEqual((await readdir(legacy)).sort(), ['owner-lease', 'store.json']);
+  assert.deepEqual(await readFile(join(legacy, 'owner-lease')), anchor);
+  assert.deepEqual(await readFile(join(legacy, 'store.json')), contract);
+});
+
 test('a dead local Store owner is reclaimed without weakening live exclusion',
-  async t => {
-    const {store, configuration, directory} = await fixture(t);
+  {timeout: 30_000}, async t => {
+    const {store, configuration} = await fixture(t);
+    await store.putSemantic(resultSchemaWire, cids.schema);
     await store.close();
-    const owner = join(directory, 'owner');
-    await mkdir(owner, {mode: 0o700});
-    await writeFile(join(owner, 'owner.json'), JSON.stringify({
-      version: 'actql-local-publication-store-owner/0.1',
-      pid: 2_147_483_647,
-      token: 'dead-owner',
-    }));
-    const reopened = await openLocalPublicationStore(
-      configuration, contractControl,
-    );
-    t.after(async () => { await reopened.close(); });
-    await assert.rejects(
-      openLocalPublicationStore(configuration, contractControl),
-      code('PublicationStoreBusy'),
-    );
+
+    const storeUrl = new URL('./publication-store.mjs', import.meta.url).href;
+    const controlUrl = new URL('../host-common/publication-contract-control.fixture.mjs', import.meta.url).href;
+    const holder = spawn(process.execPath, ['--input-type=module', '--eval', `
+      import {openLocalPublicationStore} from ${JSON.stringify(storeUrl)};
+      import {createPublicationContractControlFixture} from ${JSON.stringify(controlUrl)};
+      await openLocalPublicationStore(${JSON.stringify(configuration)}, createPublicationContractControlFixture());
+      process.once('message', () => {});
+      process.send('open');
+    `], {stdio: ['ignore', 'ignore', 'pipe', 'ipc']});
+    let stderr = '';
+    holder.stderr!.setEncoding('utf8').on('data', chunk => {stderr += chunk;});
+    const exited = once(holder, 'close');
+    t.after(async () => {
+      if (holder.exitCode === null && holder.signalCode === null) holder.kill('SIGKILL');
+      await exited;
+    });
+    const [ready] = await Promise.race([
+      once(holder, 'message', {signal: t.signal}),
+      exited.then(([exitCode, signal]) => {
+        throw new Error(`Store holder exited before open: ${exitCode}/${signal}\n${stderr}`);
+      }),
+    ]);
+    assert.equal(ready, 'open');
+    await assert.rejects(openLocalPublicationStore(configuration, contractControl), code('PublicationStoreBusy'));
+    assert.equal(holder.kill('SIGKILL'), true);
+    assert.deepEqual(await exited, [null, 'SIGKILL']);
+
+    const successor = await openLocalPublicationStore(configuration, contractControl);
+    try {
+      assert.equal((await successor.readSemanticBytes(cids.schema)).toString(), resultSchemaWire);
+      await assert.rejects(openLocalPublicationStore(configuration, contractControl), code('PublicationStoreBusy'));
+    } finally {
+      await successor.close();
+    }
+    const reopened = await openLocalPublicationStore(configuration, contractControl);
+    await reopened.close();
   });
 
 test('restart reclaims a prepared payload abandoned by process exit',
@@ -6349,7 +6385,7 @@ test('legacy delivery coverage migrates once and missing adopted database refuse
   await unlink(join(directory,'delivery-attempts.sqlite3'));
   await assert.rejects(openLocalPublicationStore(configuration,supplied),code('DeliveryAttemptIndexUnavailable'));
   assert.equal(attemptAdmissions,0, 'missing adopted coverage never silently rebuilds from history');
-  await assert.rejects(stat(join(directory,'owner')),code('ENOENT'));
+  assertStoreOwnerAvailable(directory);
 });
 
 test('legacy delivery building refuses a missing original grant without adopting empty coverage', async t => {
@@ -6370,7 +6406,7 @@ test('legacy delivery building refuses a missing original grant without adopting
     assert.equal(native.prepare('SELECT count(*) AS n FROM grant_uses').get()!.n,0);
   }finally{native.close();}
   assert.equal(await readFile(join(directory,'deliveries',attempt.delivery_attempt_cid.slice(7),'attempt.json'),'utf8'),wire(attempt));
-  await assert.rejects(stat(join(directory,'owner')),code('ENOENT'));
+  assertStoreOwnerAvailable(directory);
 });
 
 test('pending delivery claim restores only its same originals and retains quota', async t => {
@@ -6415,15 +6451,14 @@ test('Store exclusion waits for its captured native delivery index close', async
   try { reopened = await openLocalPublicationStore(configuration,contractControl); }
   finally { DatabaseSync.prototype.close = original; }
   t.after(async () => { refuse = false; await reopened.close(); });
-  const before = await readFile(join(directory,'owner','owner.json'),'utf8');
   await assert.rejects(reopened.close(),code('DeliveryAttemptIndexCleanupPending'));
   assert.equal(acquired!.isOpen,true);
-  assert.equal(await readFile(join(directory,'owner','owner.json'),'utf8'),before);
+  assertStoreOwnerHeld(directory);
   assert.equal(reopened.status().closed,false);
   refuse = false;
   assert.equal(await reopened.close(),true);
   assert.equal(acquired!.isOpen,false);
-  await assert.rejects(stat(join(directory,'owner')),code('ENOENT'));
+  assertStoreOwnerAvailable(directory);
 });
 
 test('delivery index preserves an actual committed claim after its reply is lost', async t => {
@@ -6480,9 +6515,8 @@ test('pending delivery directory FD keeps Store ownership until original close',
   try {
     await assert.rejects(store.createDeliveryAttempt(wire(attempt),wire(root.grant)),
       error => { failure = error as ObservedStoreFailure; return (error as {cleanupHandle: TestCleanup}).cleanupHandle?.status().pending === true; });
-    const before = await readFile(join(directory,'owner','owner.json'),'utf8');
-    await assert.rejects(store.close(),code('PublicationStoreCleanupPending'));
-    assert.equal(await readFile(join(directory,'owner','owner.json'),'utf8'),before);
+      await assert.rejects(store.close(),code('PublicationStoreCleanupPending'));
+    assertStoreOwnerHeld(directory);
     assert.ok(retained!.fd >= 0);
     refuse = false;
     assert.equal(await store.close(),true);
@@ -6517,7 +6551,7 @@ test('legacy delivery migration refuses duplicate complete logical keys', async 
   assert.deepEqual(JSON.parse(await readFile(join(directory,'delivery-attempts-index.json'),'utf8')),
     {version:1,phase:'building'});
   assert.equal(await readFile(join(secondPath,'attempt.json'),'utf8'),wire(second));
-  await assert.rejects(stat(join(directory,'owner')),code('ENOENT'));
+  assertStoreOwnerAvailable(directory);
 });
 
 test('index opening cleanup retains native and failed metadata FD independently', async t => {
@@ -6571,7 +6605,7 @@ test('index opening cleanup retains native and failed metadata FD independently'
     refuseReader = false;
     assert.equal((await originalFailure.cleanupHandle.retry()).pending,false);
     assert.equal(reader!.fd,-1);
-    await assert.rejects(stat(join(directory,'owner')),code('ENOENT'));
+    assertStoreOwnerAvailable(directory);
   } finally {
     refuseNative = refuseReader = false;
     await originalFailure?.cleanupHandle.retry();
@@ -7087,21 +7121,24 @@ test(`Result cleanup ${phase} ${afterCommit ? 'committed' : 'rolled-back'} lost 
     assert.equal(lost, true);
   }
   assert.equal(store.status().closed, false, 'visible native state is not the original close ACK');
-  assert((await stat(join(directory, 'owner'))).isDirectory());
+  assertStoreOwnerHeld(directory);
   await store.close();
   assert.equal(store.status().closed, true);
 });
 }
 
 test('Result cleanup seal shares physical quota COMMIT and keeps the original native close ACK separate', async t => {
-  let armed = false, refuse = false, commits = 0, closes = 0;
+  let armed = false, refuse = false, commits = 0, closes = 0, lockCloses = 0;
   const exec = DatabaseSync.prototype.exec, close = DatabaseSync.prototype.close;
   t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     if (armed && sql === 'COMMIT') commits++;
     return Reflect.apply(exec, this, [sql]);
   });
   t.mock.method(DatabaseSync.prototype, 'close', function(this: DatabaseSync) {
-    if (armed) closes++;
+    if (armed) {
+      if (isNodeStoreOwnerArtifact(basename(this.location() ?? ''))) lockCloses++;
+      else closes++;
+    }
     return refuse ? false : Reflect.apply(close, this, []);
   });
   const {store, directory} = await fixture(t);
@@ -7115,11 +7152,13 @@ test('Result cleanup seal shares physical quota COMMIT and keeps the original na
     await assert.rejects(store.close(), code('DeliveryAttemptIndexCleanupPending'));
     assert.equal(commits, 1, 'Result seal and original physical-quota close share the real commit');
     assert.equal(store.status().closed, false);
-    assert((await stat(join(directory, 'owner'))).isDirectory());
+    assert.equal(lockCloses, 0);
     refuse = false;
     await store.close();
     assert.equal(commits, 1, 'same original native close retry does not repeat the committed seal');
     assert.equal(closes, 2);
+    assert.equal(lockCloses, 1);
+    assertStoreOwnerAvailable(directory);
   } finally {refuse = false; armed = false; await store.close();}
 });
 
@@ -8701,7 +8740,7 @@ test(`native Index Store retains both storage and payload custody after ${afterC
     assert.equal(database.prepare('SELECT ack_revision FROM native_publication_indexes').get()!.ack_revision,afterCommit ? 2 : 1);
   } finally {database.close();}
   armed = false; await store.close();
-  await assert.rejects(stat(join(directory,'owner')),code('ENOENT'));
+  assertStoreOwnerAvailable(directory);
 });
 }
 
@@ -8753,7 +8792,7 @@ test('original Host commit lookup confirms its same native Index writer before r
   assert.equal(store.status().reservedObjects, 0);
   armed = false;
   await store.close();
-  await assert.rejects(stat(join(directory, 'owner')), code('ENOENT'));
+  assertStoreOwnerAvailable(directory);
 });
 
 test('native Index rechecks the original publication record inside its commit', async t => {
@@ -8825,7 +8864,7 @@ test('concurrent native Index confirmation retains one original lost-reply write
   const db = new DatabaseSync(join(directory,'delivery-attempts.sqlite3'),{readOnly:true});
   try {assert.equal(db.prepare('SELECT ack_revision FROM native_publication_indexes').get()!.ack_revision,3);}
   finally {db.close();}
-  await assert.rejects(stat(join(directory,'owner')),code('ENOENT'));
+  assertStoreOwnerAvailable(directory);
 });
 
 test('native Index confirmation retains its same cleanup through two committed lost replies', async t => {
@@ -8867,7 +8906,7 @@ test('native Index confirmation retains its same cleanup through two committed l
   assert.equal((await reopened.lookupCommittedIndex(indexKeyFor(request), () => true)).public_index_entry_cid,
     entry.public_index_entry_cid);
   await reopened.close();
-  await assert.rejects(stat(join(directory, 'owner')), code('ENOENT'));
+  assertStoreOwnerAvailable(directory);
 });
 
 test('native Index shared Result payload keeps the same allocation until final real unlink ACK', async t => {
@@ -9715,8 +9754,7 @@ test('ordinary Store pending holding recovery still refuses a foreign deletion r
   await assert.rejects(openLocalPublicationStore(setup.configuration, contractControl),
     code('InvalidPublicationPhysicalHoldingStore'));
   assert.deepEqual(await readFile(path), original);
-  await assert.rejects(stat(join(setup.directory, 'owner')), code('ENOENT'),
-    'failed recovery closes its native database and releases the original owner');
+  assertStoreOwnerAvailable(setup.directory);
 });
 
 for (const damage of ['missing', 'corrupt']) {
@@ -11033,7 +11071,7 @@ for (const oldVersion of [5, 7, 10, 14]) {
       code('DeliveryAttemptIndexUnavailable'));
     assert.deepEqual(await readFile(path), before);
     assert.deepEqual(await readFile(selected.inventoryPath), inventory);
-    await assert.rejects(stat(join(setup.directory, 'owner')), code('ENOENT'));
+    assertStoreOwnerAvailable(setup.directory);
   });
 }
 

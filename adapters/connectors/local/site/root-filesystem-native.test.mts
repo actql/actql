@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
+import {execFileSync, spawnSync} from 'node:child_process';
 import {closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, symlinkSync, writeFileSync, writeSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {DatabaseSync, StatementSync} from 'node:sqlite';
 import test, {type TestContext} from 'node:test';
 import {createHash} from 'node:crypto';
 import {createOwnedScratch, type OwnedScratch} from '../../../../scripts/owned-scratch.mjs';
@@ -12,6 +13,7 @@ import {prepareLocalPayloadArea} from './root-payload-area.mjs';
 import {prepareLocalFileWrite} from './root-file-writer.mjs';
 import {prepareLocalStoredContentWrite} from './root-stored-content-writer.mjs';
 import {openLocalPublicationStore} from '../../../store-local/publication-store.mjs';
+import {assertStoreOwnerHeld} from '../../../store-local/fixtures/publication-owner-lock.fixture.mjs';
 import {createPublicationContractControlFixture} from '../../../host-common/publication-contract-control.fixture.mjs';
 import {consumeStoredContentOriginal, closeStoredContentReaders} from '../../../host-node/generated-content-holding.mjs';
 
@@ -39,8 +41,6 @@ type NativeFilesystem = {
   openRootFileWriter(parent: unknown, temporary: string, name: string, maximum: number): object;
   fileRootPublish(original: unknown, replace: boolean): unknown;
   fileRootWrite(original: unknown, bytes: Buffer): unknown;
-  openStoreOwnerLease(original: unknown, token: string): object;
-  storeOwnerLeaseReceipt(lease: unknown): unknown;
   syncPayloadArea(original: unknown): unknown;
   publishStoppedPayloadFile(file: unknown, root: unknown, name: string): unknown;
 };
@@ -539,51 +539,43 @@ test('actual Local consumer refuses bounds and wrong versions without losing ori
   assert.equal(fault.attempts(),attempts+1);assert.equal(fault.physicallyClosed(),physicallyClosed+1);
 });
 
-test('Store lease locks the exact retained anchor and refuses a second live owner', () => {
-  const path=join(scratch!.path,'store-lease-live');mkdirSync(path,{mode:0o700});
-  const first=native.openFileRoot(path),second=native.openFileRoot(path);
-  const lease=native.openStoreOwnerLease(first,'11111111-1111-4111-8111-111111111111');
-  const original=native.storeOwnerLeaseReceipt(lease);
-  const busy=native.openStoreOwnerLease(second,'22222222-2222-4222-8222-222222222222');
-  assert.throws(()=>native.storeOwnerLeaseReceipt(busy),{code:'PublicationStoreBusy'});
-  assert.deepEqual(native.storeOwnerLeaseReceipt(lease),original);
-  assert.deepEqual(native.fileRootClose(busy),closed);assert.deepEqual(native.fileRootClose(second),closed);
-  assert.deepEqual(native.fileRootClose(lease),closed);assert.deepEqual(native.fileRootClose(first),closed);
-  const successor=native.openFileRoot(path),next=native.openStoreOwnerLease(successor,'33333333-3333-4333-8333-333333333333');
-  assert.deepEqual(native.storeOwnerLeaseReceipt(next),original);
-  assert.deepEqual(native.fileRootClose(next),closed);assert.deepEqual(native.fileRootClose(successor),closed);
-});
-
-test('Store lease rejects replacement of its exact opened anchor without deleting either file', () => {
-  const path=join(scratch!.path,'store-lease-replacement');mkdirSync(path,{mode:0o700});
-  const root=native.openFileRoot(path),lease=native.openStoreOwnerLease(root,'11111111-1111-4111-8111-111111111111');
-  native.storeOwnerLeaseReceipt(lease);
-  renameSync(join(path,'owner-lease'),join(path,'original-anchor'));
-  writeFileSync(join(path,'owner-lease'),'22222222-2222-4222-8222-222222222222',{mode:0o600});
-  assert.throws(()=>native.storeOwnerLeaseReceipt(lease),{code:'PublicationStoreLeaseUnavailable'});
-  assert.deepEqual(native.fileRootClose(lease),closed);assert.deepEqual(native.fileRootClose(root),closed);
-  assert.equal(readFileSync(join(path,'original-anchor'),'utf8'),'11111111-1111-4111-8111-111111111111');
-  assert.equal(readFileSync(join(path,'owner-lease'),'utf8'),'22222222-2222-4222-8222-222222222222');
-});
-
-test('partial Store lease bytes never become an original execution proof or get reset', () => {
-  const path=join(scratch!.path,'store-lease-partial');mkdirSync(path,{mode:0o700});
-  writeFileSync(join(path,'owner-lease'),'partial',{mode:0o600});
-  const root=native.openFileRoot(path),lease=native.openStoreOwnerLease(root,'11111111-1111-4111-8111-111111111111');
-  assert.throws(()=>native.storeOwnerLeaseReceipt(lease),{code:'PublicationStoreLeaseUnavailable'});
-  assert.deepEqual(native.fileRootClose(lease),closed);assert.deepEqual(native.fileRootClose(root),closed);
-  assert.equal(readFileSync(join(path,'owner-lease'),'utf8'),'partial');
-});
-
-test('Store lease retains ambiguous consumed-close custody without closing a recycled descriptor', () => {
-  const path=join(scratch!.path,'store-lease-close');mkdirSync(path,{mode:0o700});
-  const operations=fault.operations,root=operations.openFileRoot(path);
-  const lease=operations.openStoreOwnerLease(root,'11111111-1111-4111-8111-111111111111');
-  operations.storeOwnerLeaseReceipt(lease);const before=fault.attempts();
-  const outcome=operations.fileRootClose(lease);assert.equal(outcome.outcome,'unknown');
-  assert.deepEqual(operations.fileRootClose(lease),outcome);assert.equal(fault.attempts(),before+1);
-  assert.equal(operations.fileRootClose(root).outcome,'pending');
-  assert.throws(()=>operations.storeOwnerLeaseReceipt(lease),{code:'PublicationStoreLeaseUnavailable'});
+test('the SQLite Store lock has no other open through the product Files path', async () => {
+  const path = directory('dedicated-store-lock');
+  const name = ['.actql-publication-owner', 'sqlite3'].join('.');
+  const sources = execFileSync('git', ['grep', '-l', '-F', name, '--', 'src', 'adapters', 'scripts'],
+    {cwd: root, encoding: 'utf8'}).trim().split('\n');
+  assert.deepEqual(sources, ['src/platform_node/sqlite_scope/store_owner_lease_js.mbt']);
+  const store = await openLocalPublicationStore({directory: path,
+    storeAuthorityCid: 'sha256:' + '4'.repeat(64), capacityBytes: 65536,
+    maxObjectBytes: 4096, maxObjects: 8, maxContractNodes: 100, maxContractDepth: 10},
+  createPublicationContractControlFixture());
+  try {
+    assertStoreOwnerHeld(path);
+    let fileOpens = 0;
+    const measured = {...native, openRootFile(...args: Parameters<NativeFilesystem['openRootFile']>) {
+      if (args[1].toLowerCase() === name) fileOpens++;
+      return native.openRootFile(...args);
+    }};
+    const files = openLocalFileRoot({native: measured, path, assertCurrent() {return undefined;}});
+    try {
+      const reader = files.openReader({limits: {maxEntries: 128, maxDepth: 4,
+        maxPathBytes: 256, maxFiles: 32, maxFileBytes: 4096, maxReadBytes: 8192},
+      assertCurrent() {return undefined;}});
+      const list: string[] = [];
+      await reader.list({maxExaminedBytes: 16384, maxDurationMs: 5000,
+        onFile(row) {list.push(row.path);}});
+      assert(list.includes('store.json'));
+      for (const target of [name, name.toUpperCase(), name + '-journal']) {
+        assert.throws(() => reader.read(target), {code: 'InvalidLocalFilePath'});
+        assert.throws(() => prepareLocalFileWrite({native, rootPath: path, path: target,
+          temporaryName: 'staging', maxBytes: 8, assertCurrent() {return undefined;}}),
+        {code: 'InvalidLocalFileWrite'});
+      }
+      assert.equal(fileOpens, 0);
+      assertStoreOwnerHeld(path);
+      assert.equal(reader.close().pending, false);
+    } finally { assert.equal(files.close().pending, false); }
+  } finally { assert.equal(await store.close(), true); }
 });
 
 test('observes exact payload content without returning bytes and fences the same name until close', async () => {
@@ -652,6 +644,47 @@ test('observes exact payload content without returning bytes and fences the same
   assert.equal(reader.close().pending, false);
   assert.throws(observation.assertCurrent, {code: 'LocalFileReadClosing'});
   assert.equal(root.close().pending, false);
+});
+
+test('reads a fragmented Result with the existing custody checks', async t => {
+  const path = directory('fragmented-result-read');
+  const name = 'result';
+  const bytes = Buffer.from('[{"id":19}]');
+  const digest = 'sha256:' + createHash('sha256').update(bytes).digest('hex');
+  writeFileSync(join(path, name), bytes);
+  const original = lstatSync(join(path, name), {bigint: true});
+  const requests: [number, number][] = [];
+  const root = openLocalFileRoot({path, assertCurrent: () => undefined, native: {...native,
+    fileRootRead(file: unknown, offset: number, length: number) {
+      requests.push([offset, length]);
+      return native.fileRootRead(file, offset, length);
+    },
+  }});
+  let current = 0;
+  const reader = root.openReader({limits: {maxEntries: 1, maxDepth: 1, maxPathBytes: 32, maxFiles: 1,
+    maxFileBytes: bytes.length, maxReadBytes: 2 * bytes.length}, assertCurrent() {current++; return undefined;}});
+  const scopes = t.mock.method(DatabaseSync.prototype, 'exec');
+  const get = t.mock.method(StatementSync.prototype, 'get');
+  const all = t.mock.method(StatementSync.prototype, 'all');
+  const run = t.mock.method(StatementSync.prototype, 'run');
+  const delivered: Buffer[] = [];
+  try {
+    const proof = await reader.observeContent(name, {
+      device: original.dev, inode: original.ino, size: original.size, digest,
+    }, {windowBytes: 4, currentWindow: () => 4, accept(chunk) {
+      assert.ok(requests.length > 3, 'delivery starts after the entire verification pass');
+      delivered.push(chunk);
+    }});
+    assert.equal(proof.digest, digest);
+    assert.deepEqual(Buffer.concat(delivered), bytes);
+    assert.deepEqual(requests, [[0, 4], [4, 4], [8, 3], [0, 4], [4, 4], [8, 3]]);
+    const counts = [current, scopes.mock.callCount(), get.mock.callCount() + all.mock.callCount() +
+      run.mock.callCount(), get.mock.callCount()];
+    assert.deepEqual(counts, [17, 0, 0, 0], 'current, SQLite scopes, steps, and point reads');
+  } finally {
+    assert.equal(reader.close().pending, false);
+    assert.equal(root.close().pending, false);
+  }
 });
 
 test('retains the exclusive payload area through sync and refuses a reused name', async () => {

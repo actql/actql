@@ -122,6 +122,7 @@ pub fn restore_prepared_model_call(
       authority: records.authority,
     },
   }
+  advance_restored_model_entry_prefix(state)
   Ok(())
 }
 
@@ -155,8 +156,66 @@ pub fn restore_prepared_model_unknown(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
+  if restore_model_unknown_quantities(state, slot) is Err(issue) {
+    return Err(issue)
+  }
   state.unknown_calls[slot] = { attempt, authority, }
+  if state.restored_entry_prefix is None {
+    state.restored_entry_prefix = Some({ next: 0, rows: 0L, })
+  }
+  advance_restored_model_entry_prefix(state)
   Ok(())
+}
+
+///|
+fn restore_model_unknown_quantities(
+  state : ModelState,
+  slot : Int32,
+) -> Result[Unit, ModelExecutionIssue] {
+  if state.quantity_capacity is Some(capacity) {
+    // A saved Entry proves the original send took place. Restore its
+    // uncertain quantity charge without inventing a historical byte charge.
+    if check_original_mock_capacity(state, 0L, 0L, reserve_quantities=true)
+      is Err(issue) {
+      return Err(issue)
+    }
+    let reservation = match
+      @resources.reserve_attempt(
+        state.ledger,
+        0L,
+        0L,
+        0L,
+        quantities=Some(capacity.per_attempt),
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(Ledger(issue))
+    }
+    state.reservations[slot] = reservation
+    if @resources.mark_quantities_uncertain(state.ledger, reservation)
+      is Err(issue) {
+      return Err(Ledger(issue))
+    }
+  }
+  Ok(())
+}
+
+///|
+/// Seed the contiguous prefix from the originals the recovery already
+/// authenticated. A gap or an unconfirmed settlement ends this proof.
+fn advance_restored_model_entry_prefix(state : ModelState) -> Unit {
+  guard state.restored_entry_prefix is Some(prefix) else { return }
+  for ;; {
+    let rows = if state.unknown_calls.contains(prefix.next) {
+      1L
+    } else if state.restored_calls.get(prefix.next)
+      is Some({ settlement: ConfirmedSettlement, .. }) {
+      2L
+    } else {
+      break
+    }
+    prefix.rows += rows
+    prefix.next += 1
+  }
 }
 
 ///|
@@ -189,7 +248,6 @@ pub fn prepare_model_response_reconciliation(
     @publication.run_evidence_value_json(attempt) &&
     @publication.run_evidence_value_json(unknown.authority) ==
     @publication.run_evidence_value_json(authority) &&
-    !state.reservations.contains(slot) &&
     !state.response_reconciliations.contains(slot) else {
     return Err(RequestIdentity)
   }
@@ -213,26 +271,40 @@ pub fn prepare_model_response_reconciliation(
   // This lookup observes the SAME already-entered Unknown attempt. Its
   // actual read/quantity custody is funded below on the same Run, but it
   // cannot require or grant another Model dispatch/retry attempt.
-  match
-    check_original_mock_capacity(
-      state,
-      state.limits.max_request_bytes + state.limits.max_response_bytes + 81920L,
-      0L,
-      reserve_quantities=true,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
+  let transfer = state.limits.max_request_bytes +
+    state.limits.max_response_bytes
+  let retention = transfer + 81920L
+  if check_original_mock_capacity(state, retention, 0L) is Err(issue) {
+    return Err(issue)
   }
   let reservation = match
-    @resources.reserve_attempt(
-      state.ledger,
-      state.limits.max_request_bytes + state.limits.max_response_bytes,
-      state.limits.max_request_bytes + state.limits.max_response_bytes + 81920L,
-      0L,
-      quantities=state.quantity_capacity.map(value => value.per_attempt),
-    ) {
-    Err(issue) => return Err(Ledger(issue))
-    Ok(value) => value
+    (state.quantity_capacity, state.reservations.get(slot)) {
+    (Some(_), Some(original)) => {
+      if @resources.ensure_transfer_reservation_capacity(
+          state.ledger,
+          original,
+          transfer,
+        )
+        is Err(issue) {
+        return Err(Ledger(issue))
+      }
+      if @resources.grow_execution_reservation_capacity(
+          state.ledger,
+          original,
+          retention,
+          0L,
+        )
+        is Err(issue) {
+        return Err(Ledger(issue))
+      }
+      original
+    }
+    (None, None) =>
+      match @resources.reserve_attempt(state.ledger, transfer, retention, 0L) {
+        Ok(value) => value
+        Err(issue) => return Err(Ledger(issue))
+      }
+    _ => return Err(RequestIdentity)
   }
   // Even missing or invalid original responses leave their sent usage unknown.
   // Cleanup owns this reservation, including any failed retrieval/adoption.
@@ -240,12 +312,6 @@ pub fn prepare_model_response_reconciliation(
   match mark_model_attempt_entered(state, reservation) {
     Err(issue) => return Err(Ledger(issue))
     Ok(_) => ()
-  }
-  if state.quantity_capacity is Some(_) {
-    match @resources.mark_quantities_uncertain(state.ledger, reservation) {
-      Err(issue) => return Err(Ledger(issue))
-      Ok(_) => ()
-    }
   }
   let token = { prepared, slot, attempt, authority, adopted: false, }
   state.response_reconciliations[slot] = token
@@ -298,6 +364,12 @@ pub fn adopt_reconciled_model_response(
   state.attempt_slots.push(token.slot)
   state.reconciled_responses[token.slot] = response
   state.unknown_calls.remove(token.slot)
+  // A response observation can later settle one historical Entry. Recheck
+  // the original prefix once before a later Write can use that changed count.
+  if state.restored_entry_prefix is Some(prefix) {
+    prefix.next = 0
+    prefix.rows = 0L
+  }
   token.adopted = true
   Ok(())
 }

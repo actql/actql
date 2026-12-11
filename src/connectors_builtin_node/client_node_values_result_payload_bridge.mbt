@@ -365,42 +365,133 @@ pub fn client_prepare_node_effect_dependency_payload(
 }
 
 ///|
-/// Drive one original replay under the Host's physical file/capacity owner.
-/// Starting and cancelling this child do not consume the parent export.
-#export_name("clientAdvanceNodeValuesResultPayload")
-pub fn client_advance_node_values_result_payload(
+#external
+pub type NodeResultPayloadWriter
+
+///|
+extern "js" fn NodeResultPayloadWriter::write_text(
+  self : Self,
+  text : String,
+) -> Unit = "(writer, text) => writer.write(text)"
+
+///|
+extern "js" fn NodeResultPayloadWriter::byte_size(self : Self) -> Int64 = "writer => writer.current().size"
+
+///|
+priv suberror NodeResultPayloadWriteFailure {
+  InvalidNodeResultPayloadFragment
+}
+
+///|
+impl @payload.PayloadWriter for NodeResultPayloadWriter with fn append_payload(
+  self,
+  fragment,
+) {
+  guard fragment is @payload.PayloadText(text) else {
+    raise InvalidNodeResultPayloadFragment
+  }
+  self.write_text(text)
+}
+
+///|
+extern "js" fn throw_node_result_payload_error(
+  cause : @node_journal.HostError,
+) -> Result[Bool, ClientNodeValuesResultPayloadIssue] = "(cause) => { throw cause; }"
+
+///|
+/// Advance one synchronous replay step on the Host's existing writer loan.
+/// The Host still owns checks before this call and the final seal/close.
+#export_name("clientCopyNodeValuesResultPayload")
+pub fn client_copy_node_values_result_payload(
   value : ClientNodeValuesResultPayload,
-  operation : String,
-) -> Result[String?, ClientNodeValuesResultPayloadIssue] {
-  match (operation, value.replay) {
-    ("begin", Pending) if @payload.publication_payload_record_ownership(
-        value.record,
-      )
+  file : NodeResultPayloadWriter,
+) -> Result[Bool, ClientNodeValuesResultPayloadIssue] {
+  match
+    @node_journal.attempt(() => {
+      copy_node_values_result_payload_step(value, file)
+    }) {
+    Ok(result) => result
+    Err(cause) => {
+      // Preserve thrown host failures from writing or from the producer.
+      value.cancel_active_replay()
+      throw_node_result_payload_error(cause)
+    }
+  }
+}
+
+///|
+fn copy_node_values_result_payload_step(
+  value : ClientNodeValuesResultPayload,
+  file : NodeResultPayloadWriter,
+) -> Result[Bool, ClientNodeValuesResultPayloadIssue] {
+  let replay = match value.replay {
+    Pending if @payload.publication_payload_record_ownership(value.record)
       is Some(_) => {
       let replay = match (value.start_replay)() {
         Ok(replay) => replay
         Err(issue) => return Err(issue)
       }
       value.replay = Active(replay)
-      Ok(None)
+      replay
     }
-    // The physical file writer appends fragments of the original payload.
-    ("next", Active(replay)) =>
-      replay.next(batch=true).map_err(issue => Replay(issue))
-    ("finish", Active(replay)) =>
-      match replay.finish() {
-        Ok(tail) => {
+    Active(replay) => replay
+    _ => return Err(ForeignOriginal)
+  }
+  try {
+    let step = @payload.write_payload_step(
+      file,
+      () => {
+        replay
+        .next(batch=true)
+        .map(chunk => chunk.map(text => @payload.PayloadText(text)))
+        .map_err(issue => Replay(issue))
+      },
+      () => {
+        replay
+        .finish()
+        .map(tail => {
           value.replay = Finished
-          Ok(Some(tail))
+          @payload.PayloadText(tail)
+        })
+        .map_err(issue => Replay(issue))
+      },
+    )
+    match step {
+      Ok(PayloadWriteMore) => Ok(false)
+      Ok(PayloadWriteComplete) => {
+        let actual = @payload.PayloadByteCount::admit(file.byte_size())
+        let expected = @payload.PayloadByteCount::admit(
+          @payload.publication_payload_request_max_bytes(value.request),
+        )
+        guard actual is Some(_) && actual == expected else {
+          return throw_node_result_payload_error(
+            node_publication_coded_error(
+              "LocalPublicationPayloadOriginalChanged",
+            ),
+          )
         }
-        Err(issue) => Err(Replay(issue))
+        Ok(true)
       }
-    ("cancel", Active(replay)) => {
-      replay.cancel()
-      value.replay = Closed
-      Ok(None)
+      Err(issue) => {
+        value.cancel_active_replay()
+        Err(issue)
+      }
     }
-    _ => Err(ForeignOriginal)
+  } catch {
+    _ => {
+      value.cancel_active_replay()
+      Err(ForeignOriginal)
+    }
+  }
+}
+
+///|
+fn ClientNodeValuesResultPayload::cancel_active_replay(self : Self) -> Unit {
+  if self.replay is Active(replay) {
+    // The failed write remains primary if releasing its replay also fails.
+    if @node_journal.attempt(() => replay.cancel()) is Ok(_) {
+      self.replay = Closed
+    }
   }
 }
 

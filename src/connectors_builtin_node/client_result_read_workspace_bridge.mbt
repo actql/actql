@@ -97,20 +97,54 @@ pub fn client_program_reserve_request_result_journal_decode(
   depth : Int32,
 ) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue] {
   if !submission {
-    let stage = match phase {
-      "parse" => @publication_host.RunJournalParse(bytes)
+    let (stage, require_retained_identity) = match phase {
+      "parse" => (@publication_host.RunJournalParse(bytes), false)
       "canonical" =>
-        @publication_host.RunJournalCanonical(bytes, text, nodes, depth)
+        (
+          @publication_host.RunJournalCanonical(bytes, text, nodes, depth),
+          false,
+        )
+      "definition" =>
+        (
+          @publication_host.RunJournalDefinition(
+            bytes,
+            text.to_int(),
+            (text >> 32).to_int(),
+            nodes,
+            depth,
+          ),
+          false,
+        )
       "retained" =>
-        @publication_host.RunJournalRetained(bytes, text, nodes, depth)
+        (@publication_host.RunJournalRetained(bytes, text, nodes, depth), false)
+      "retained-identity-parse" =>
+        (@publication_host.RunJournalParse(bytes), true)
+      "retained-identity-canonical" =>
+        (@publication_host.RunJournalCanonical(bytes, text, nodes, depth), true)
+      "retained-identity-retained" =>
+        (@publication_host.RunJournalRetained(bytes, text, nodes, depth), true)
       _ => return Err(Policy)
     }
     return @client_local_host.reserve_request_run_journal_decode(
-      parent, input, stage,
+      parent,
+      input,
+      stage,
+      require_retained_identity~,
     )
   }
   let stage = match phase {
     "parse" => @publication_host.SubmittedJournalParse(bytes)
+    "intent" => {
+      if text <= 0L || text > bytes.to_int64() {
+        return Err(Policy)
+      }
+      @publication_host.SubmittedJournalIntent(
+        bytes,
+        text.to_int(),
+        nodes,
+        depth,
+      )
+    }
     "canonical" =>
       @publication_host.SubmittedJournalCanonical(bytes, text, nodes, depth)
     "retained" =>

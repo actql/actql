@@ -63,11 +63,12 @@ struct NativeRemoteStandardPhysicalAdmission {
   framing : NativeRemoteStandardRowFraming
   output : @execution.AdmittedOutput
   expected_lengths : Array[Int64]
+  expected_rows : Array[Int32]
   row_count : Int32
   wire_bytes : Int64
   mut current : Int32
   mut current_bytes : Int64
-  mut row : Array[Byte]
+  mut chunk : Array[Byte]
   mut terminal : Bool
 }
 
@@ -353,7 +354,7 @@ fn cancel_transfer_source_admission(
 }
 
 ///|
-fn finish_transfer_source_admission_row(
+fn finish_transfer_source_admission_chunk(
   admission : NativeRemoteStandardPhysicalAdmission,
 ) -> Result[Unit, NativeRemoteStandardTransferSourceIssue] {
   if admission.current < 0 ||
@@ -361,28 +362,103 @@ fn finish_transfer_source_admission_row(
     admission.current_bytes != admission.expected_lengths[admission.current] {
     return Err(InvalidProfile)
   }
-  let bytes = match admission.framing {
-    BareRow => admission.row
+  match admission.framing {
+    BareRow =>
+      append_transfer_source_row(
+        admission.output,
+        admission.chunk,
+        admission.limits.wire,
+      )
     OrderedArray => {
       if admission.row_count == 0 {
-        if admission.row != [91, 93] {
+        if admission.chunk != [91, 93] {
           return Err(InvalidProfile)
         }
         return Ok(())
       }
-      let count = admission.row.length()
-      let prefix : Byte = if admission.current == 0 { 91 } else { 44 }
+      let count = admission.chunk.length()
       let last = admission.current == admission.expected_lengths.length() - 1
-      let suffix = if last { 1 } else { 0 }
-      if count <= 1 + suffix ||
-        admission.row[0] != prefix ||
-        (last && admission.row[count - 1] != 93) {
+      if count < 2 || (last && admission.chunk[count - 1] != b']') {
         return Err(InvalidProfile)
       }
-      Array::makei(count - 1 - suffix, index => admission.row[index + 1])
+      let end = if last { count - 1 } else { count }
+      let rows = admission.expected_rows[admission.current]
+      let mut offset = 0
+      for index in 0..<rows {
+        let prefix = if admission.current == 0 && index == 0 {
+          b'['
+        } else {
+          b','
+        }
+        if offset >= end || admission.chunk[offset] != prefix {
+          return Err(InvalidProfile)
+        }
+        let start = offset + 1
+        guard ordered_transfer_row_end(admission.chunk, start, end)
+          is Some(next) else {
+          return Err(InvalidProfile)
+        }
+        // Preserve the original per-row bound, including its delimiter and
+        // the last row's closing array bracket. Chunks share the wire budget.
+        let trailing = if last && index == rows - 1 { 1 } else { 0 }
+        if next - offset > admission.limits.wire.max_bytes - trailing {
+          return Err(InvalidProfile)
+        }
+        let bytes = Array::makei(next - start, i => admission.chunk[start + i])
+        match
+          append_transfer_source_row(
+            admission.output,
+            bytes,
+            admission.limits.wire,
+          ) {
+          Ok(_) => offset = next
+          Err(issue) => return Err(issue)
+        }
+      }
+      if offset != end {
+        return Err(InvalidProfile)
+      }
+      Ok(())
     }
   }
-  append_transfer_source_row(admission.output, bytes, admission.limits.wire)
+}
+
+///|
+/// Locate one complete row object. The existing row decoder validates JSON,
+/// UTF-8 and the declared values after this delimiter scan.
+fn ordered_transfer_row_end(
+  bytes : Array[Byte],
+  start : Int32,
+  limit : Int32,
+) -> Int32? {
+  if start >= limit || bytes[start] != b'{' {
+    return None
+  }
+  let mut depth = 0
+  let mut quoted = false
+  let mut escaped = false
+  for offset in start..<limit {
+    let byte = bytes[offset]
+    if quoted {
+      if escaped {
+        escaped = false
+      } else if byte == b'\\' {
+        escaped = true
+      } else if byte == b'"' {
+        quoted = false
+      }
+    } else if byte == b'"' {
+      quoted = true
+    } else if byte == b'{' {
+      depth += 1
+    } else if byte == b'}' {
+      depth -= 1
+      if depth == 0 {
+        return Some(offset + 1)
+      }
+    }
+  }
+  None
 }
 
 ///|
@@ -459,14 +535,15 @@ fn prepare_native_remote_standard_output_admission(
   }
   let mut wire_bytes = 0L
   for index, rows in row_counts {
-    let expected_rows = if codec.framing is OrderedArray && row_count == 0 {
-      0
-    } else {
-      1
+    let framed = match codec.framing {
+      BareRow => rows == 1
+      OrderedArray => if row_count == 0 { rows == 0 } else { rows > 0 }
     }
-    if rows != expected_rows ||
+    let row_wire_bytes = Int32::max(rows, 1).to_int64() *
+      limits.wire.max_bytes.to_int64()
+    if !framed ||
       byte_lengths[index] < 0L ||
-      byte_lengths[index] > limits.wire.max_bytes.to_int64() {
+      byte_lengths[index] > row_wire_bytes {
       return Err(transfer_source_failure(Some(token), InvalidProfile))
     }
     wire_bytes = wire_bytes + byte_lengths[index]
@@ -474,12 +551,12 @@ fn prepare_native_remote_standard_output_admission(
       return Err(transfer_source_failure(Some(token), Limit))
     }
   }
-  let expected_chunks = if codec.framing is OrderedArray && row_count == 0 {
-    1
-  } else {
-    row_count
-  }
-  if row_counts.length() != expected_chunks ||
+  if (codec.framing is BareRow && row_counts.length() != row_count) ||
+    (
+      row_count == 0 &&
+      codec.framing is OrderedArray &&
+      row_counts.length() != 1
+    ) ||
     (row_count == 0 && codec.framing is OrderedArray && byte_lengths[0] != 2L) {
     return Err(transfer_source_failure(Some(token), InvalidProfile))
   }
@@ -503,18 +580,19 @@ fn prepare_native_remote_standard_output_admission(
     framing: codec.framing,
     output,
     expected_lengths: byte_lengths,
+    expected_rows: row_counts,
     row_count,
     wire_bytes,
     current: -1,
     current_bytes: 0L,
-    row: [],
+    chunk: [],
     terminal: false,
   })
 }
 
 ///|
 /// Admits one bounded frame. Frames must preserve manifest chunk order and
-/// exact byte length; a new chunk cannot begin before the previous row is
+/// exact byte length; a new chunk cannot begin before the previous chunk is
 /// complete. The physical stream owns access-stop checks while it is active;
 /// this verifier rechecks generation availability after the stream returns.
 pub fn feed_native_remote_standard_physical_admission(
@@ -533,22 +611,21 @@ pub fn feed_native_remote_standard_physical_admission(
       return Err(InvalidProfile)
     }
     if admission.current >= 0 {
-      match finish_transfer_source_admission_row(admission) {
+      match finish_transfer_source_admission_chunk(admission) {
         Ok(_) => ()
         Err(issue) => return Err(issue)
       }
     }
     admission.current = index
     admission.current_bytes = 0L
-    admission.row = []
+    admission.chunk = []
   }
   let incoming = bytes.length().to_int64()
-  if admission.current_bytes > admission.expected_lengths[index] - incoming ||
-    admission.row.length() > admission.limits.wire.max_bytes - bytes.length() {
+  if admission.current_bytes > admission.expected_lengths[index] - incoming {
     return Err(InvalidProfile)
   }
   for byte in bytes {
-    admission.row.push(byte)
+    admission.chunk.push(byte)
   }
   admission.current_bytes = admission.current_bytes + incoming
   Ok(())
@@ -574,7 +651,7 @@ fn finish_native_remote_standard_output_admission(
     if admission.current != admission.expected_lengths.length() - 1 {
       return Err(cancel_transfer_source_admission(admission, InvalidProfile))
     }
-    match finish_transfer_source_admission_row(admission) {
+    match finish_transfer_source_admission_chunk(admission) {
       Ok(_) => ()
       Err(issue) =>
         return Err(cancel_transfer_source_admission(admission, issue))

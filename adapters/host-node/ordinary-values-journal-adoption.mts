@@ -8,7 +8,7 @@ import {prepareLocalPayloadReader} from '../connectors/local/site/root-payload-r
 import {localSqliteFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import type {LocalSqliteFileIdentity} from '../store-local/local-sqlite-store.mjs';
 import {assertOriginalPreparedLocalPublicationStoreOwnership} from '../store-local/publication-store.mjs';
-import {installNodeJournalAdoption, type NodeValuesInstalledPolicy, type SelectedNodeJournalAdoption}
+import {installNodeJournalAdoption, selectNodeRetainedStandardSourceSubject, type NodeValuesInstalledPolicy, type SelectedNodeJournalAdoption}
   from './client-values-journal-adoption.mjs';
 import {openLocalSqliteStateDirectory} from '../store-local/local-sqlite-state-directory.mjs';
 import {prepareOrdinaryValuesProjectSource, readOrdinaryValuesProjectSource, selectOrdinaryValuesStoreAuthority}
@@ -91,17 +91,18 @@ export type NodeValuesPublicationDatabase = Readonly<{
   observeTransactionPhysical(): PhysicalObservation;
 }>;
 
-export function openOrdinaryValuesState(root: string, native: unknown, publicationOwner: object) {
-  return openSelectedOrdinaryValuesState(root, native, publicationOwner, 'retained');
+export function openOrdinaryValuesState(root: string, native: unknown, publicationOwner: object,
+    evidenceDirectory = join(root, 'checkpoints')) {
+  return openSelectedOrdinaryValuesState(root, native, publicationOwner, evidenceDirectory, 'retained');
 }
 
 export function openFreshOrdinaryValuesState(root: string, native: unknown, publicationOwner: object,
-    emptyState?: LocalSqliteFileIdentity) {
-  return openSelectedOrdinaryValuesState(root, native, publicationOwner, 'fresh', emptyState);
+    emptyState?: LocalSqliteFileIdentity, evidenceDirectory = join(root, 'checkpoints')) {
+  return openSelectedOrdinaryValuesState(root, native, publicationOwner, evidenceDirectory, 'fresh', emptyState);
 }
 
 function openSelectedOrdinaryValuesState(root: string, native: unknown, publicationOwner: object,
-  kind: 'fresh' | 'retained', emptyState?: LocalSqliteFileIdentity) {
+  evidenceDirectory: string, kind: 'fresh' | 'retained', emptyState?: LocalSqliteFileIdentity) {
   assertOriginalPreparedLocalPublicationStoreOwnership(publicationOwner, join(root, 'publication'));
   const directory = join(root, localSqliteFormat.storeLocation.stateDirectory);
   let identity = emptyState;
@@ -126,8 +127,15 @@ function openSelectedOrdinaryValuesState(root: string, native: unknown, publicat
     prepareContentEvidenceKey(runtime: unknown, authorityCid: string, mode = kind): Promise<Uint8Array> {
       if (journal === undefined) return fail();
       const {installation} = journal.publisherInstallation(runtime);
-      return openNodeEvidenceKey(join(root, 'checkpoints'), authorityCid, {mode},
-        () => publisher.assertOriginalStore(), runtime, installation);
+      const parent = join(root, 'checkpoints');
+      const original = evidenceDirectory === parent ? undefined : lstatSync(parent, {bigint: true});
+      if (original !== undefined && !original.isDirectory()) return fail();
+      return openNodeEvidenceKey(evidenceDirectory, authorityCid, {mode}, () => {
+        publisher.assertOriginalStore();
+        if (original === undefined) return;
+        const current = lstatSync(parent, {bigint: true, throwIfNoEntry: false});
+        if (current?.isDirectory() !== true || current.dev !== original.dev || current.ino !== original.ino) fail();
+      }, runtime, installation);
     },
     prepareFreshProjectSource(moon: unknown, original: ReturnType<typeof prepareCanonicalStandardAccount>,
         subject: NodeValuesAccountSubject, observedAt: string, standardConnection?: string, frame?: AccountFrame) {
@@ -142,7 +150,8 @@ function openSelectedOrdinaryValuesState(root: string, native: unknown, publicat
       selectProject({account: original.account, journalStartupKind: 'fresh'}, source);
     },
     readRetainedProjectSource(moon: Readonly<{executionAuthorizationAdmit(text: string): JournalAccount['account']}>,
-        subject: NodeValuesAccountSubject, frame?: AccountFrame) {
+        subject: NodeValuesAccountSubject, frame?: AccountFrame,
+        retainedSourceAdoption?: Parameters<typeof selectNodeRetainedStandardSourceSubject>[2]) {
       if (this !== publisher || kind !== 'retained' ||
           publicationDatabase !== undefined || project !== undefined) return fail();
       assertOriginalPreparedLocalPublicationStoreOwnership(publicationOwner, join(root, 'publication'));
@@ -151,9 +160,17 @@ function openSelectedOrdinaryValuesState(root: string, native: unknown, publicat
       frame?.decodedBytes(source.account.body.length);
       const accountText = new TextDecoder('utf-8', {fatal: true}).decode(source.account.body);
       const account = frame === undefined ? moon.executionAuthorizationAdmit(accountText) : frame.admit(moon, accountText);
-      const original = Object.freeze({account,
-        journalStartupKind: 'retained' as const});
-      selectProject(original, source);
+      const original = Object.freeze({account, journalStartupKind: 'retained' as const});
+      const standard = retainedSourceAdoption === undefined ? undefined :
+        selectNodeRetainedStandardSourceSubject(moon, original.account, retainedSourceAdoption);
+      if (standard === undefined) {
+        selectProject(original, source);
+        return false;
+      }
+      if (source.account.body.byteLength > standard.fileByteLimit(accountFile)) return fail();
+      selectProject(original, Object.freeze({...source,
+        policyFiles: Object.freeze({...source.policyFiles, subject: standard})}));
+      return true;
     },
     assertOriginalStore() {
       if (this !== publisher || project === undefined) return fail();
@@ -205,7 +222,16 @@ function openSelectedOrdinaryValuesState(root: string, native: unknown, publicat
     openJournal(moon: unknown, recipe: JournalRecipe, requireInstalledPolicy?: RequireInstalledPolicy): NodeValuesJournal {
       if (journal !== undefined || project === undefined || selectedAccount?.journalStartupKind !== kind) return fail();
       journal = openOrdinaryValuesJournal(moon, root, publicationOwner, state, project, selectedAccount, recipe,
+        project.policyFiles,
         requireInstalledPolicy);
+      return journal;
+    },
+    openRetainedPublicationJournal(moon: unknown, recipe: JournalRecipe): NodeValuesJournal {
+      if (kind !== 'retained' || journal !== undefined || project === undefined ||
+          selectedAccount?.journalStartupKind !== 'retained') return fail();
+      // Connector publication verifies the physical installation and its
+      // retained Account and settings. Run policy is selected by Host startup.
+      journal = openOrdinaryValuesJournal(moon, root, publicationOwner, state, project, selectedAccount, recipe);
       return journal;
     },
     close: lease.close,
@@ -214,10 +240,11 @@ function openSelectedOrdinaryValuesState(root: string, native: unknown, publicat
 
 function openOrdinaryValuesJournal(
   moon: unknown, root: string, publicationOwner: object, state: NodeValuesStateLoan, project: ProjectSource,
-  original: JournalAccount, recipe: JournalRecipe, requireInstalledPolicy?: RequireInstalledPolicy,
+  original: JournalAccount, recipe: JournalRecipe, policyFiles?: ProjectSource['policyFiles'],
+  requireInstalledPolicy?: RequireInstalledPolicy,
 ): NodeValuesJournal {
   const kind = original.journalStartupKind;
-  const {installationRows, policyFiles} = project;
+  const {installationRows} = project;
   if (kind === 'fresh') {
     return openNodeValuesJournal({kind, root, state, installationRows, policyFiles,
       selectAdoption: (file, scope) => selectOrdinaryValuesJournalAdoption(moon, original, kind, file, scope, project)},

@@ -64,7 +64,13 @@ for(const scenario of ['checked','changed-registry','wrong-task','missing-provid
         }
       }finally{await client?.close();}
       assert.equal(registrations,1);assert.equal(sends,0);
-      await assert.rejects(access('.state/publication/owner/owner.json'),{code:'ENOENT'});
+      if (await access('.state/publication').then(()=>true,cause=>{
+        if(cause.code==='ENOENT')return false;throw cause;
+      })) {
+        const lock = await import(new URL('../platform_node/sqlite_scope/sqlite_scope.js',
+          ${JSON.stringify(pathToFileURL(runtime!).href)}).href);
+        assert.equal(lock.clientOpenNodeStoreOwnerLease('.state/publication').close(),true);
+      }
       console.log(JSON.stringify({scenario:${JSON.stringify(scenario)},registrations,sends,closed:true}));
     `;
     const child=spawnSync(process.execPath,['--input-type=module','-e',script],

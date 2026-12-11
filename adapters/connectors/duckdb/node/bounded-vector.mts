@@ -20,6 +20,11 @@ export function assertBoundedVectorRuntime() {
 // law is implemented. The 16-byte string descriptor and little-endian length
 // must be re-audited together with the SDK pin; unknown layouts fail closed.
 export function boundedVectorItem(vector: DuckDBVector, row: number, type: PhysicalType, maxBytes: number) {
+  if (!boundedVectorItemFits(vector, row, type, maxBytes)) throw new DuckDBTransportError('ChunkBytes');
+  return vector.getItem(row);
+}
+
+export function boundedVectorItemFits(vector: DuckDBVector, row: number, type: PhysicalType, maxBytes: number) {
   if (type.id === 'VARCHAR') {
     const {dataView, validity} = vector as PinnedVarCharLayout;
     if (!(vector instanceof DuckDBVarCharVector) || !(dataView instanceof DataView) ||
@@ -27,9 +32,7 @@ export function boundedVectorItem(vector: DuckDBVector, row: number, type: Physi
         row >= vector.itemCount || dataView.byteLength !== vector.itemCount * 16) {
       throw new DuckDBTransportError('UnsupportedBoundedVectorRuntime');
     }
-    if (validity.itemValid(row) && dataView.getUint32(row * 16, true) > maxBytes) {
-      throw new DuckDBTransportError('ChunkBytes');
-    }
+    return !validity.itemValid(row) || dataView.getUint32(row * 16, true) <= maxBytes;
   }
-  return vector.getItem(row);
+  return true;
 }

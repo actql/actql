@@ -70,6 +70,110 @@ fn node_values_pending_start(
 }
 
 ///|
+#export_name("clientLocalSavedValuesResume")
+pub fn client_local_saved_values_resume(
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+) -> (String, @publication.PublicationContract?)? {
+  @publication_host.client_local_saved_values_resume(saved).map(original => {
+    let (definition, retention) = original
+    (@publication.publication_contract_json(definition), retention)
+  })
+}
+
+///|
+#export_name("clientInspectNodeSourcePhysicalStart")
+pub fn client_inspect_node_source_physical_start(
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+  physical_read : ClientNodeSubmissionPhysicalRead,
+  fund : (Int32, Int32, Int32) -> Bool,
+  current : () -> Bool,
+) -> Result[Bool, Int32] {
+  if !current() {
+    return Err(1)
+  }
+  let result = @publication_host.inspect_client_saved_source_physical_start(
+    saved,
+    (namespace_name, key, limit) => {
+      client_node_submission_read_point(
+        physical_read, namespace_name, key, limit,
+      )
+    },
+    fund,
+    2,
+  )
+  if current() {
+    result
+  } else {
+    Err(1)
+  }
+}
+
+///|
+#export_name("clientRestoreNodeValuesStart")
+pub fn client_restore_node_values_start(
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+  compiled : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  request : @publication_host.ClientRequestIdentity,
+  publication : @publication_host.ClientLocalNodeValuesPublicationBinding,
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  source : @publication_host.ClientSourceAcquisitionOriginals?,
+  retention : @publication.PublicationContract?,
+  physical_read : ClientNodeSubmissionPhysicalRead,
+  fund_encode : (Int32, Int32, Int32) -> Bool,
+  current : () -> Bool,
+) -> Result[(ClientNodePendingStart, ClientNodeValuesPublication), String] {
+  if !current() {
+    return Err("ClientRunStartDenied")
+  }
+  let pending = @publication_host.restore_client_local_node_values_start(
+    saved,
+    compiled,
+    definition,
+    request,
+    publication,
+    policy,
+    source,
+    retention,
+    (namespace_name, key, limit) => {
+      client_node_submission_read_point(
+        physical_read, namespace_name, key, limit,
+      )
+    },
+    (bytes, nodes, depth) => {
+      if fund_encode(bytes, nodes, depth) {
+        Ok(())
+      } else {
+        Err(@publication_host.CapacityExceeded)
+      }
+    },
+    2,
+  )
+  if !current() {
+    return Err("ClientRunStartDenied")
+  }
+  pending
+  .map_err(issue => {
+    match issue {
+      @publication_host.ChangedOriginal | @publication_host.RequestCancelled =>
+        "ClientRunStartDenied"
+      _ => "ClientSubmissionUnresolvable"
+    }
+  })
+  .bind(value => {
+    match
+      (
+        node_values_pending_start(value),
+        value.retained_values_publication(saved),
+      ) {
+      (Some(selected), Some(accepted)) =>
+        Ok((selected, { accepted, prepare_terminal: (_, _) => Ok(None), }))
+      _ => Err("ClientSubmissionUnresolvable")
+    }
+  })
+}
+
+///|
 fn prepare_node_values_start_step(
   pending : @publication_host.ClientLocalNodeValuesPendingStart,
   requested : @publication_host.ClientRequestIdentity,
@@ -99,7 +203,14 @@ fn prepare_node_values_start_step(
       )
     },
     stage => client_fund_node_submitted_journal_decode(stage, fund_submission),
-    stage => client_fund_node_run_journal_decode(stage, fund_decode),
+    // The start step compares with the already-held request and Definition.
+    stage => {
+      client_fund_node_run_journal_decode(
+        stage,
+        fund_decode,
+        require_retained_identity=true,
+      )
+    },
     (bytes, nodes, depth) => {
       if fund_encode(bytes, nodes, depth) {
         Ok(())
@@ -164,12 +275,15 @@ fn visit_node_values_start_step_storage(
   )
   guards.push({ namespace_name: "client_runs", row: run, })
   client_visit_node_submission_exact_rows(guards, guard_row) &&
-  client_visit_node_submission_mutation(
-    "client_runs",
-    run.key,
-    Some(run.revision),
-    next,
-    mutation,
+  (
+    selected.retained_reservation() ||
+    client_visit_node_submission_mutation(
+      "client_runs",
+      run.key,
+      Some(run.revision),
+      next,
+      mutation,
+    )
   )
 }
 
@@ -253,8 +367,6 @@ pub fn client_prepare_node_values_physical_claim(
   reference_wire : String,
   token : String,
   anchor_identity : String,
-  anchor_device : String,
-  anchor_inode : String,
   publication : @publication_host.ClientLocalNodeValuesPublicationBinding,
   physical_read : ClientNodeSubmissionPhysicalRead,
   fund_submission : ClientNodeJournalDecodeFunding,
@@ -279,8 +391,6 @@ pub fn client_prepare_node_values_physical_claim(
   let owner : @publication_host.ClientLocalExecutionOwnerOriginal = {
     token,
     anchor_identity,
-    anchor_device,
-    anchor_inode,
   }
   prepare_node_values_start_step(
     pending,
@@ -358,4 +468,67 @@ pub fn client_observe_node_values_physical_claim(
       _ => Err(2)
     }
   })
+}
+
+///|
+#export_name("clientRecordNodeRunPreDispatchRefusal")
+pub fn client_record_node_run_pre_dispatch_refusal(
+  journal : @node_journal.Journal,
+  reserved : @publication_host.ClientLocalNodeValuesObservedStartStep,
+  namespace_id : String,
+  authority_scope_cid : String,
+  definition_cid : String,
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  at : String,
+  current : () -> Bool,
+  fund_body : (Int64) -> Bool,
+  fund_submission : ClientNodeJournalDecodeFunding,
+  fund_run : ClientNodeJournalDecodeFunding,
+  fund_retained : (Int64) -> Bool,
+  fund_nested : (Int32, Int32, Int32) -> Bool,
+) -> Result[Unit, @node_journal.HostError] {
+  let unavailable = node_publication_coded_error(
+    "ClientRunFailureObservationDenied",
+  )
+  let outcome = journal.commit_run_write(
+    rows => {
+      let reader = rows.record_reader()
+      let read = client_bind_node_publication_read(reader, fund_body, None)
+      let (saved, _, _, _) = match
+        client_read_journal_saved_run_original(
+          namespace_id, authority_scope_cid, definition_cid, policy, read, fund_submission,
+          fund_run, fund_retained, fund_nested, current,
+        ) {
+        Ok(value) => value
+        Err(issue) => {
+          @node_journal.abort_write(client_node_saved_run_read_error(issue))
+          return None
+        }
+      }
+      let (_, record) = saved.run()
+      let (owner, _) = @publication_host.client_local_node_values_execution_owner_point(
+        record.request,
+      )
+      guard reader.matches(owner.namespace_name, owner.key, None) &&
+        @publication_host.prepare_client_run_pre_dispatch_refusal(
+          reserved,
+          saved,
+          at,
+          (retained, working) => fund_retained(retained + working),
+        )
+        is Ok(change) else {
+        @node_journal.abort_write(unavailable)
+        return None
+      }
+      change
+    },
+    () => if !current() { @node_journal.abort_write(unavailable) },
+  )
+  match outcome {
+    Committed(_) => Ok(())
+    OutcomeUnknown(_, _) =>
+      Err(node_publication_coded_error("ClientRunFailureObservationUnknown"))
+    Unavailable(cause) | Conflict(cause) | DefinitelyNotCommitted(cause) =>
+      Err(cause)
+  }
 }

@@ -106,7 +106,7 @@ async function nativePair(root: string, evidence: Record<string, unknown>) {
   const [init,fresh,saved] = evidence.operations.map(record);
   const deliveries = [record(evidence.fresh),record(evidence.results[0])];
   const routes = [
-    ['open',['init','project']],
+    ['open',['init','--template','source-free','project']],
     ['start-wait',['run','query.sql','--format','sql','--output','fresh.jsonl','--receipt','fresh.json','--json']],
     ['saved-0',['result',run,'--result',resultName,'--format','jsonl','--output','saved-0.jsonl','--receipt','saved-0.json','--json']],
   ] as const;

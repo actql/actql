@@ -9,8 +9,7 @@ type Method = (...args: unknown[]) => unknown;
 // Currentness finishes synchronously and may return the original Host entry.
 type Current = () => void | Extract<SynchronousRuntimeData, object>;
 type Inspector = (directory: string) => readonly string[];
-type InspectorRecord = Readonly<{maxEntries: number; first: (directory: string) => Buffer | null;
-  native: unknown; assertCurrent: Current}>;
+type InspectorRecord = Readonly<{maxEntries: number; first: (directory: string) => Buffer | null}>;
 
 const apply = Reflect.apply, descriptor = Object.getOwnPropertyDescriptor;
 const hasOwn = Object.hasOwn, freeze = Object.freeze, integer = Number.isSafeInteger;
@@ -123,7 +122,7 @@ export function createHostJournalDirectoryInspector(native: unknown, limits: unk
     const entries = run(directory, true) as readonly Buffer[];
     return entries.length === 0 ? null : entries[0];
   };
-  apply(weakSet, inspectors, [inspect, freeze({maxEntries, first, native, assertCurrent})]);
+  apply(weakSet, inspectors, [inspect, freeze({maxEntries, first})]);
   return inspect;
 }
 
@@ -148,13 +147,4 @@ export function inspectHostJournalDirectoryFirstEntry(inspector: unknown, direct
   assertHostJournalDirectoryInspector(inspector, 1);
   const original: InspectorRecord | undefined = apply(weakGet, inspectors, [inspector]);
   return apply(original!.first, undefined, [directory]);
-}
-
-// Borrow only the SAME selected native image and currentness fence already
-// retained by this original inspector; never select a normal-loader substitute.
-export function hostJournalDirectoryNative(inspector: unknown) {
-  const original: InspectorRecord | undefined = apply(weakGet, inspectors, [inspector]);
-  if (original === undefined) fail('HostJournalDirectoryUnavailable');
-  original.assertCurrent();
-  return Object.freeze({native: original.native, assertCurrent: original.assertCurrent});
 }

@@ -263,6 +263,68 @@ test "Run journal handoff keeps the decoded original and releases only its compl
 }
 
 ///|
+test "Run Definition growth refuses a one-byte-short ledger before handoff" {
+  let input = [1]
+  let owner = begin_request_preparation(
+    request_parent_fixture(input),
+    input,
+    client_local_resource_policy(),
+  ).unwrap()
+  let parse = @publication_host.RunJournalParse(15454)
+  let canonical = @publication_host.RunJournalCanonical(15454, 30908L, 12, 1)
+  let definition = @publication_host.RunJournalDefinition(15454, 676, 71, 11, 1)
+  let retained = @publication_host.RunJournalRetained(15454, 30908L, 12, 1)
+  let initial = @resources.ledger_usage(owner.ledger)
+  reserve_request_run_journal_decode(owner, input, parse).unwrap()
+  reserve_request_run_journal_decode(owner, input, canonical).unwrap()
+  let before = @resources.ledger_usage(owner.ledger)
+  let (_, ready) = @publication_host.client_run_journal_decode_construction(
+    definition,
+  ).unwrap()
+  let (held, _) = @publication_host.client_run_journal_decode_construction(
+    retained,
+  ).unwrap()
+  let (_, scanning) = @publication_host.client_run_journal_decode_construction(
+    canonical,
+  ).unwrap()
+  let increase = ready - scanning
+  assert_true(increase > 0L)
+  let headroom = @resources.ledger_limits(owner.ledger).execution_bytes -
+    before.reserved_execution_bytes
+  let blocker = @resources.reserve_capacity(
+    owner.ledger,
+    0L,
+    headroom - increase + 1L,
+  ).unwrap()
+  let blocked = @resources.ledger_usage(owner.ledger)
+  assert_true(
+    reserve_request_run_journal_decode(owner, input, definition)
+    is Err(Capacity(Resource(@resources.ExecutionLimit))),
+  )
+  assert_eq(@resources.ledger_usage(owner.ledger), blocked)
+  @resources.settle_capacity(owner.ledger, blocker).unwrap()
+  let blocker = @resources.reserve_capacity(
+    owner.ledger,
+    0L,
+    headroom - increase,
+  ).unwrap()
+  reserve_request_run_journal_decode(owner, input, definition).unwrap()
+  assert_eq(
+    @resources.ledger_usage(owner.ledger).reserved_execution_bytes,
+    @resources.ledger_limits(owner.ledger).execution_bytes,
+  )
+  reserve_request_run_journal_decode(owner, input, retained).unwrap()
+  @resources.settle_capacity(owner.ledger, blocker).unwrap()
+  assert_eq(
+    @resources.ledger_usage(owner.ledger).reserved_execution_bytes,
+    initial.reserved_execution_bytes + held,
+  )
+  finish_request_result_metadata(owner, input).unwrap()
+  abort_request_preparation_after_cleanup(owner).unwrap()
+  assert_eq(@resources.ledger_usage(owner.ledger).live_reservations, 0)
+}
+
+///|
 test "Submitted journal handoff keeps the exact original and returns only its own scratch" {
   let input = [1]
   let policy = client_local_resource_policy()
@@ -337,4 +399,53 @@ test "Submitted journal handoff keeps the exact original and returns only its ow
   )
   assert_eq(@resources.ledger_usage(short.ledger), before)
   abort_request_preparation_after_cleanup(short).unwrap()
+}
+
+///|
+test "Submitted intent grammar refuses one byte short before construction" {
+  let input = [1]
+  let owner = begin_request_preparation(
+    request_parent_fixture(input),
+    input,
+    client_local_resource_policy(),
+  ).unwrap()
+  let parse = @publication_host.SubmittedJournalParse(15454)
+  let intent = @publication_host.SubmittedJournalIntent(15454, 12000, 512, 16)
+  let (_, preflight, _) = @publication_host.client_submitted_journal_decode_construction(
+    parse,
+  ).unwrap()
+  let (_, grammar, _) = @publication_host.client_submitted_journal_decode_construction(
+    intent,
+  ).unwrap()
+  let increase = grammar - preflight
+  assert_true(increase > 0L)
+  reserve_request_submitted_journal_decode(owner, input, parse).unwrap()
+  let before = @resources.ledger_usage(owner.ledger)
+  let available = @resources.ledger_limits(owner.ledger).execution_bytes -
+    before.reserved_execution_bytes
+  let blocker = @resources.reserve_capacity(
+    owner.ledger,
+    0L,
+    available - increase + 1L,
+  ).unwrap()
+  let blocked = @resources.ledger_usage(owner.ledger)
+  assert_true(
+    reserve_request_submitted_journal_decode(owner, input, intent)
+    is Err(Capacity(Resource(@resources.ExecutionLimit))),
+  )
+  assert_eq(@resources.ledger_usage(owner.ledger), blocked)
+  @resources.settle_capacity(owner.ledger, blocker).unwrap()
+  let blocker = @resources.reserve_capacity(
+    owner.ledger,
+    0L,
+    available - increase,
+  ).unwrap()
+  reserve_request_submitted_journal_decode(owner, input, intent).unwrap()
+  assert_eq(
+    @resources.ledger_usage(owner.ledger).reserved_execution_bytes,
+    @resources.ledger_limits(owner.ledger).execution_bytes,
+  )
+  @resources.settle_capacity(owner.ledger, blocker).unwrap()
+  finish_request_result_metadata(owner, input).unwrap()
+  abort_request_preparation_after_cleanup(owner).unwrap()
 }

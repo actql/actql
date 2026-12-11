@@ -1,5 +1,6 @@
 import {lstat, mkdir, readdir} from 'node:fs/promises';
 import {resolve} from 'node:path';
+import {isNodeStoreOwnerArtifact} from '../host-common/sqlite-transaction.mjs';
 import {cidPattern, exactKeys, fail, readBounded, retainStoreOpeningFailure} from './publication-store-io.mjs';
 import {storeBootstrapAcquisition} from './publication-store-bootstrap.mjs';
 import {acquireStoreOwnership} from './publication-store-ownership.mjs';
@@ -136,17 +137,21 @@ async function prepareOwnership(directory: unknown, bounds: unknown, dependency:
     await mkdir(root, {recursive: true, mode: 0o700});
   }
   let fresh = false;
+  const contractPath = resolve(root, 'store.json');
+  const readContract = async () => {
+    const contract = JSON.parse(await bootstrap.readMetadata(contractPath) as unknown as string) as unknown;
+    if (!exactKeys(contract, ['version', 'isolation', 'store_authority_cid']) ||
+        contract.version !== 'actql-local-publication-store/0.1' ||
+        contract.isolation !== 'execution-namespace' || !cidPattern.test(contract.store_authority_cid as string)) {
+      fail('UnknownPublicationStoreFormat');
+    }
+  };
   if (selection === 'legacy-format') {
-    const names = await bootstrap.readDirectory(root);
+    const names = (await bootstrap.readDirectory(root)).filter(name => !isNodeStoreOwnerArtifact(name));
     fresh = names.length === 0;
     if (!fresh) {
       if (!names.includes('store.json')) fail('UnknownPublicationStoreFormat');
-      const contract = JSON.parse(await bootstrap.readMetadata(resolve(root, 'store.json')) as unknown as string) as unknown;
-      if (!exactKeys(contract, ['version', 'isolation', 'store_authority_cid']) ||
-          contract.version !== 'actql-local-publication-store/0.1' ||
-          contract.isolation !== 'execution-namespace' || !cidPattern.test(contract.store_authority_cid as string)) {
-        fail('UnknownPublicationStoreFormat');
-      }
+      await readContract();
     }
   }
   const original: object = Object.freeze(Object.create(null));
@@ -156,15 +161,25 @@ async function prepareOwnership(directory: unknown, bounds: unknown, dependency:
     closing: false, releaseFlight: undefined, cleanupFlight: undefined,
     child: undefined, childStatus: undefined, childRetry: undefined, unknownChild: false};
   preparedStoreOwnerships.set(original, entry);
-  entry.ownership = await acquireStoreOwnership(root, bootstrap, undefined, fresh, directoryInspection);
-  try { await entry.ownership.assertCurrent(); }
-  catch (cause) {
+  entry.ownership = await acquireStoreOwnership(root);
+  try {
+    // Another opener may have initialized and closed between the scan and
+    // our acquisition. A newly visible Store cannot authorize first setup.
+    if (entry.fresh) {
+      let published = false;
+      try { await lstat(contractPath); published = true; }
+      catch (cause) {if ((cause as NodeJS.ErrnoException).code !== 'ENOENT') throw cause;}
+      if (published) {await readContract(); entry.fresh = false;}
+    }
+    entry.ownership.assertCurrent();
+  } catch (cause) {
     entry.closing = true;
     throw await retainStoreOpeningFailure(cause,
       Object.freeze({release: () => releasePreparedOwnership(entry)}), undefined);
   }
   return original;
 }
+
 export function closePreparedLocalPublicationStoreOwnership(original: unknown) {
   const entry = originalPreparedStoreOwnership(original);
   entry.closing = true;

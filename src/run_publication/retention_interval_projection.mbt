@@ -10,6 +10,13 @@ pub fn result_retention_interval_state(
 }
 
 ///|
+/// Project the payload deletion deadline from an admitted retention policy.
+pub fn result_retention_delete_by(retention : PublicationContract) -> String? {
+  guard retention.name == "result_retention_policy" else { return None }
+  contract_string(retention, "delete_by")
+}
+
+///|
 /// Borrow the four fixed deadlines of the admitted Result retention contract.
 /// The installed Portable Model profile can select a Raw interval within
 /// these same outer deadlines. This projection cannot renew the contract.

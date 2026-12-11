@@ -266,6 +266,7 @@ struct ClientNodeLocalAccountSubject {
   configured : (String, @authorization.AdmittedAccountConfiguration)?
   bootstrap : @publication_host.ClientLocalProductBootstrapProfile
   https_scope : String?
+  configured_source_scope : String?
 }
 
 ///|
@@ -275,6 +276,7 @@ pub fn client_select_node_local_account_subject(
   connection : String?,
   account : AuthorizationAccount?,
   https_scope : String?,
+  configured_source_scope : String?,
 ) -> Result[
   (ClientNodeLocalAccountSubject, (String) -> Int32),
   @publication_host.ClientLocalProductConfigurationIssue,
@@ -298,10 +300,42 @@ pub fn client_select_node_local_account_subject(
   }
   Ok(
     (
-      { principal, configured, bootstrap, https_scope, },
+      {
+        principal,
+        configured,
+        bootstrap,
+        https_scope,
+        configured_source_scope,
+      },
       bootstrap.source_file_byte_limit(),
     ),
   )
+}
+
+///|
+/// Select the original standard Source profile only from the admitted stored
+/// Account. The installed policy still binds its principal and Account CID.
+#export_name("clientSelectNodeRetainedStandardSourceSubject")
+pub fn client_select_node_retained_standard_source_subject(
+  retained : AuthorizationAccount,
+  principal : String,
+  scope : String,
+) -> (ClientNodeLocalAccountSubject, (String) -> Int32)? {
+  guard retained.state is @authorization.Admitted(account) &&
+    @publication_host.client_local_product_account_is_standard(account) else {
+    return None
+  }
+  match
+    client_select_node_local_account_subject(
+      principal,
+      None,
+      None,
+      None,
+      Some(scope),
+    ) {
+    Ok(subject) => Some(subject)
+    Err(_) => None
+  }
 }
 
 ///|
@@ -401,6 +435,7 @@ pub fn client_select_node_values_installed_policy(
     adoption,
     bootstrap=subject.bootstrap,
     https_scope=subject.https_scope,
+    configured_source_scope=subject.configured_source_scope,
     current_account~,
   ).map(value => {
     let (policy, data_policy) = value

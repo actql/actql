@@ -101,8 +101,8 @@ const expectedColumns = [{name: 'id', contract: {type: 'number', nullable: false
 // Independently reconstructed from the complete authored identity preimages,
 // then checked against the pure owner; never derived from an executed Result.
 export const plannerSelectionRequirementCids = Object.freeze({
-  normal: 'sha256:63c079c5bdcb3558112af46aa818897a2a47684ab7457ecc7b54f4cff18acabb',
-  unsupportedPredicate: 'sha256:784f57a8ae59a49dff63899fa25cde0c583cfb6dfbdc313b95fe17a6faf453f4',
+  normal: 'sha256:70d3bd7f810ae290979aefc7bd7e44e4e9648827ff343a3899ef63d87b3f9145',
+  unsupportedPredicate: 'sha256:f506ab502cd42305c8c3c856f2dea2f6cd21c4f5351df0829ad05c57e28d4c04',
 });
 const requirementCidFor = (item: PlannerCase) => item.filter === undefined
   ? plannerSelectionRequirementCids.normal : plannerSelectionRequirementCids.unsupportedPredicate;
@@ -440,8 +440,9 @@ function readAcquisition(events: HostEvent[], selection: Selection) {
 }
 
 export async function exercisePlannerSelectionPublicQuery({connect, openInstalledRemoteHttpHost,
-  root, installation, duckdb, tls}: Required<HostPorts> & {root: string; installation: Installation;
-    duckdb: DuckDB; tls: ServerOptions}): Promise<PlannerObservation[]> {
+  root, installation, duckdb, tls, acceptedRuns = directory => readTwoSourceJournal(directory).length
+}: Required<HostPorts> & {root: string; installation: Installation; duckdb: DuckDB;
+  tls: ServerOptions; acceptedRuns?: (directory: string) => number}): Promise<PlannerObservation[]> {
   const provider = observeTwoSourceProvider(duckdb, {source: installation.database});
   const observations: PlannerObservation[] = [];
   const program = plannerSelectionProgram();
@@ -477,7 +478,7 @@ export async function exercisePlannerSelectionPublicQuery({connect, openInstalle
           assert.deepEqual(provider.snapshot(), before, 'refusal performs zero provider opens and zero SQL');
           assert.deepEqual(await client.lookupSubmission(submissionRef), refusalOutcome,
             'the same original submission retains its exact preparation refusal');
-          assert.equal(readTwoSourceJournal(directory).length, 0, 'refusal accepts no Run');
+          assert.equal(acceptedRuns(directory), 0, 'refusal accepts no Run');
           assert.equal(events.filter(event => event.name === 'acquisition_started').length, 0);
           assert.equal(events.filter(event => event.name === 'acquisition_completed').length, 0);
           const selection = item.deferred ? readSelection(events) : undefined;
@@ -516,7 +517,7 @@ export async function exercisePlannerSelectionPublicQuery({connect, openInstalle
         assert.deepEqual(lookup.submissionRef, submissionRef);
         assert.deepEqual((lookup as Extract<typeof lookup, {kind: 'ready'}>).admission.ref, execution.ref);
         assert.deepEqual(provider.snapshot(), after, 'retained reads and duplicate submission do not reacquire');
-        assert.equal(readTwoSourceJournal(directory).length, 1);
+        assert.equal(acceptedRuns(directory), 1);
         observations.push({mode, name: item.name, ref: execution.ref,
           selection, acquisition, sourceReadCommands: commands, rows, columns});
         console.log(`Public planner selection passed: ${mode}/${item.name}`);

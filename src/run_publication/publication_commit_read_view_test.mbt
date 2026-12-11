@@ -7,9 +7,27 @@ priv struct CommitReadFixture {
 ///|
 /// Actual Receipt/Captured Run and full Result dependencies, rather than the
 /// deliberately incomplete reference-only commit_cursor_fixture.
-fn commit_read_fixture(row_count~ : Int32 = 1) -> CommitReadFixture {
-  let rows = "[" + "{\"value\":7},".repeat(row_count - 1) + "{\"value\":7}]"
-  let logical = if row_count == 1 {
+fn commit_read_fixture(
+  row_count~ : Int32 = 1,
+  json_value~ : String? = None,
+) -> CommitReadFixture {
+  let (row, schema, schema_cid) = match json_value {
+    None =>
+      (
+        "{\"value\":7}", "{\"value\":{\"nullable\":false,\"type\":\"integer\"}}",
+        "sha256:98fbcb0aa0d1065cf0b027b6390716452941ac4723d0b2cadfce3476280683db",
+      )
+    Some(value) => {
+      let schema = "{\"value\":{\"nullable\":false,\"type\":\"json\"}}"
+      (
+        "{\"value\":{\"$json\":" + value + "}}",
+        schema,
+        "sha256:" + @sha.hex(@utf8.encode(schema)),
+      )
+    }
+  }
+  let rows = "[" + (row + ",").repeat(row_count - 1) + row + "]"
+  let logical = if row_count == 1 && json_value is None {
     None
   } else {
     let relation = "{\"sort\":\"relation\",\"value\":" + rows + "}"
@@ -19,7 +37,7 @@ fn commit_read_fixture(row_count~ : Int32 = 1) -> CommitReadFixture {
   let chain = captured_run_test_chain(
     row_count~,
     logical_cid=logical,
-    schema_cid="sha256:98fbcb0aa0d1065cf0b027b6390716452941ac4723d0b2cadfce3476280683db",
+    schema_cid~,
   )
   let capture_extent = if row_count == 1 {
     65536
@@ -57,6 +75,7 @@ fn commit_read_fixture(row_count~ : Int32 = 1) -> CommitReadFixture {
   let ordering = @run_publication.result_ordering_evidence_contract(
     chain.evidence,
   )
+  let payload_bytes = @utf8.encode(rows)
   let binding = @run_publication.issue_durable_result_binding(
     chain.run,
     chain.definition,
@@ -66,12 +85,12 @@ fn commit_read_fixture(row_count~ : Int32 = 1) -> CommitReadFixture {
     chain.retention,
     ordering_test_cid("1"),
     ["value"],
-    "{\"value\":{\"nullable\":false,\"type\":\"integer\"}}",
+    schema,
     ordering_test_cid("2"),
     ordering_test_cid("3"),
     row_count.to_int64(),
-    rows.length().to_int64(),
-    @sha.hex(@utf8.encode(rows)),
+    payload_bytes.length().to_int64(),
+    @sha.hex(payload_bytes),
     65536,
     4096,
     32,

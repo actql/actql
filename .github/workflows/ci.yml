@@ -87,9 +87,10 @@ jobs:
       profile: ${{ steps.select.outputs.profile }}
       deep_proofs: ${{ steps.select.outputs.deep_proofs }}
       plan: ${{ steps.select.outputs.plan }}
-      python_wheels: ${{ steps.select.outputs.python_wheels }}
-      python_wheel_matrix: ${{ steps.select.outputs.python_wheel_matrix }}
-      python_native_acceptance: ${{ steps.select.outputs.python_native_acceptance }}
+      python_wheels: ${{ steps.draft-python.outputs.wheels || steps.select.outputs.python_wheels }}
+      python_wheel_matrix: ${{ steps.draft-python.outputs.matrix || steps.select.outputs.python_wheel_matrix }}
+      python_native_acceptance: ${{ !startsWith(steps.select.outputs.profile, 'draft') && steps.select.outputs.python_native_acceptance || 'false' }}
+      draft_python_native_cohorts: ${{ startsWith(steps.select.outputs.profile, 'draft') && steps.select.outputs.python_native_acceptance || 'false' }}
       moon_test_selection: ${{ steps.select.outputs.moon_test_selection }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -125,6 +126,18 @@ jobs:
         env:
           NATIVE_MACOS: ${{ inputs.native_macos }}
         run: node scripts/ci-targets.mjs
+      - name: Select Linux Python wheel acceptance for Drafts
+        id: draft-python
+        if: startsWith(steps.select.outputs.profile, 'draft')
+        env:
+          WHEEL_MATRIX: ${{ steps.select.outputs.python_wheel_matrix }}
+        run: |
+          node --input-type=module <<'JS'
+          import {appendFileSync} from 'node:fs';
+          const include = JSON.parse(process.env.WHEEL_MATRIX).include.filter(row => row.system === 'Linux');
+          const lines = [`wheels=${include.length > 0}`, `matrix=${JSON.stringify({include})}`];
+          appendFileSync(process.env.GITHUB_OUTPUT, lines.join('\n') + '\n');
+          JS
   packed-query-evidence-probe:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && (github.event_name == 'workflow_dispatch' && inputs.packed_query_evidence_probe) }}
     uses: ./.github/workflows/packed-query-evidence-probe.yml
@@ -1460,7 +1473,9 @@ jobs:
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: npm run test:installed-cancellation-restart
+        run: |
+          npm run test:installed-cancellation-restart
+          node --test adapters/host-node/client-combined-control-public.test.mjs
       - name: Test source-backed distribution contracts
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
@@ -2104,7 +2119,9 @@ jobs:
       # Recovery imports source runtime bridges previously warmed by packing.
       # Rebuild them in this runner rather than sharing another job's _build.
       - name: Build private runtime prerequisites for recovery
-        run: node scripts/build-runtime-packages.mjs local-node
+        run: |
+          node scripts/build-runtime-packages.mjs local-node
+          node --input-type=module -e "import {buildNodeDirectoryNative} from './scripts/build-node-directory-native.mjs'; buildNodeDirectoryNative()"
       - name: Test Salesforce Site Catalog and bounded query acquisition
         run: npm run check:salesforce-site
       - name: Count actual Effect Compute calls across recovery
@@ -2192,7 +2209,8 @@ jobs:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && always() && !cancelled() && !inputs.performance_matrix && !inputs.packed_query_evidence_probe &&
       ((github.event_name == 'workflow_dispatch' && inputs.native_shared_remote_linux && needs.select-targets.result == 'skipped') ||
         (!inputs.native_shared_remote_linux && needs.select-targets.result == 'success' &&
-          (needs.select-targets.outputs.profile == 'full' || needs.select-targets.outputs.python_native_acceptance == 'true'))) }}
+          (needs.select-targets.outputs.profile == 'full' || needs.select-targets.outputs.python_native_acceptance == 'true' ||
+            needs.select-targets.outputs.draft_python_native_cohorts == 'true'))) }}
     outputs:
       artifact-id: ${{ steps.local_evidence.outputs.artifact-id }}
       artifact-run-id: ${{ github.run_id }}
@@ -2369,7 +2387,7 @@ jobs:
           node scripts/test-native-cli-release-install.mjs "$output/release" "$output/node-release" --verified-remote-http
       - name: Produce the matching Node cohort for cross-client acceptance
         id: python_native_node
-        if: needs.select-targets.outputs.python_native_acceptance == 'true'
+        if: needs.select-targets.outputs.python_native_acceptance == 'true' || needs.select-targets.outputs.draft_python_native_cohorts == 'true'
         run: |
           output="$RUNNER_TEMP/native-cli-linux-local/node-release"
           node scripts/package-release.mjs prepare "$output" release/0.0.2/node-cohort.json
@@ -2822,6 +2840,7 @@ jobs:
       - name: Prepare original TypeScript gate inputs
         run: npm ci
       - name: Require every selected integration obligation
+        if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft != true }}
         env:
           RESULTS_PATH: ${{ runner.temp }}/actql-ci-results.json
           CI_PLAN_PATH: ${{ runner.temp }}/actql-ci-plan.json
@@ -2833,6 +2852,59 @@ jobs:
           ${{ toJSON(needs) }}
           ACTQL_CI_RESULTS_JSON
           node scripts/ci-targets.mjs gate
+      - name: Require Linux Draft preparation obligations
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true }}
+        env:
+          RESULTS_PATH: ${{ runner.temp }}/actql-ci-results.json
+          CI_PLAN_PATH: ${{ runner.temp }}/actql-ci-plan.json
+        run: |
+          cat > "$CI_PLAN_PATH" <<'ACTQL_CI_PLAN_JSON'
+          ${{ needs.select-targets.outputs.plan }}
+          ACTQL_CI_PLAN_JSON
+          cat > "$RESULTS_PATH" <<'ACTQL_CI_RESULTS_JSON'
+          ${{ toJSON(needs) }}
+          ACTQL_CI_RESULTS_JSON
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {appendFileSync, readFileSync} from 'node:fs';
+          import {gateJobRequired, gateJobs, pullRequestDraft, pythonWheelMatrix, validateSelection}
+            from './scripts/ci-targets.mjs';
+
+          const event = process.env.GITHUB_EVENT_NAME;
+          const payload = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
+          assert.equal(pullRequestDraft(event, payload), true, 'Draft preparation requires a Draft PR');
+          const plan = JSON.parse(readFileSync(process.env.CI_PLAN_PATH, 'utf8'));
+          const needs = JSON.parse(readFileSync(process.env.RESULTS_PATH, 'utf8'));
+          const source = process.env.GITHUB_SHA;
+          assert.match(source, /^[a-f0-9]{40}$/u);
+          assert.deepEqual(Object.keys(plan).sort(), ['selection', 'sourceRevision']);
+          assert.equal(plan.sourceRevision, source, 'Selection belongs to another checkout');
+          const selection = validateSelection(plan.selection);
+          assert.equal(selection.event, event, 'Selection belongs to another event');
+          assert(selection.profile.startsWith('draft'), 'Draft preparation requires the current Draft PR selection');
+          assert.deepEqual(Object.keys(needs).sort(), [...gateJobs].sort(), 'Incomplete gate dependency inventory');
+
+          const wheels = pythonWheelMatrix(selection).include.filter(row => row.system === 'Linux');
+          const lines = ['Draft preparation passed. Darwin wheel and paired Python SDK / Native acceptance run when selected in full CI.'];
+          for (const name of gateJobs) {
+            const required = name === 'python-wheels' ? wheels.length > 0 :
+              name !== 'python-native-linux' && gateJobRequired(selection, name);
+            const expected = required ? 'success' : 'skipped';
+            assert.equal(needs[name]?.result, expected, `${name}: expected ${expected}`);
+            lines.push(`${name}: ${expected}`);
+          }
+          const receipts = needs['python-wheels'].outputs;
+          for (const {platform} of wheels) {
+            assert.equal(receipts?.[platform], source, `python-wheels (${platform}): missing or foreign acceptance result`);
+          }
+          for (const [platform, revision] of Object.entries(receipts ?? {})) {
+            assert(revision === '' || wheels.some(row => row.platform === platform),
+              `python-wheels (${platform}): unexpected Draft acceptance result`);
+          }
+          const summary = lines.join('\n') + '\n';
+          process.stdout.write(summary);
+          if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+          JS
   spec:
     needs: [select-targets]
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe }}

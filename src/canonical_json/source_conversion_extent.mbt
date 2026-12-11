@@ -11,6 +11,8 @@ pub(all) struct SourceConversionConstructionExtent {
 }
 
 ///|
+/// A verified largest_object_width and depth for the same input bound
+/// simultaneously live duplicate-key maps. Omit the width for a generic quote.
 pub fn source_conversion_construction_extent(
   nodes : Int32,
   fields : Int32,
@@ -18,6 +20,7 @@ pub fn source_conversion_construction_extent(
   arrays : Int32,
   depth : Int32,
   input_text_units : Int32,
+  largest_object_width~ : Int32? = None,
 ) -> SourceConversionConstructionExtent? {
   if nodes < 1 ||
     fields < 0 ||
@@ -34,6 +37,20 @@ pub fn source_conversion_construction_extent(
   let f = fields.to_int64()
   let o = objects.to_int64()
   let a = arrays.to_int64()
+  let (maps, map_entries) = match largest_object_width {
+    None => (o, f)
+    Some(width) => {
+      let w = width.to_int64()
+      if width < 0 || width > fields || f > o * w {
+        return None
+      }
+      // The caller observed the maximum width in the same original wire.
+      // The recursive visitor drops each object's seen Map before its next
+      // sibling. Keep a guard frame and key on top of the lexical envelope.
+      let active = Int64::min(o, depth.to_int64() + 1L)
+      (active, Int64::min(f, active * (w + 1L)))
+    }
+  }
   guard @shape.collection_construction_extent({
       // CanonicalValue variant per node; FrozenArray wrapper per container;
       // object (key,value) tuple and separately normalized key String per field.
@@ -50,8 +67,9 @@ pub fn source_conversion_construction_extent(
     is Some(retained) &&
     @shape.collection_construction_extent({
       // Original InputBudget, map callback closure and seen Map per object.
-      // The complete map inventory and Array growth overlap coexist with the
-      // retained canonical tree. VM call frames are outside this source recipe.
+      // Active Map backing and Array growth coexist with the retained
+      // canonical tree. Unshaped callers keep the full Map inventory.
+      // VM call frames are outside this source recipe.
       records: 1L + o + a,
       record_references: o + a,
       record_words: 3L,
@@ -59,8 +77,8 @@ pub fn source_conversion_construction_extent(
       reference_items: n + f,
       scalar_arrays: 0L,
       scalar_items: 0L,
-      maps: o,
-      map_entries: f,
+      maps,
+      map_entries,
     })
     is Some(scratch) &&
     @value.nfc_lf_construction_scratch_extent(input_text_units) is Some(nfc) &&

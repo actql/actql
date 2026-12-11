@@ -121,6 +121,18 @@ fn native_bootstrap() -> Array[Namespace] {
       "Submission Journal",
     ),
     namespace_row(
+      "client_submitted_intent_retirement",
+      Control,
+      "Literal retired",
+      "Submission retirement in the original Journal Write",
+    ),
+    namespace_row(
+      "client_submission_restarts",
+      Control,
+      "Literal issued, or the fresh Submission ID",
+      "Explicit Submission restart in the original Journal Write",
+    ),
+    namespace_row(
       "client_checkpoint_id_index",
       BothByRow(
         "Active checkpoint ID locator used for cross-Run routing", "Archived locator written by replacement for the original Run",
@@ -366,6 +378,12 @@ fn other_namespaces() -> Array[Namespace] {
       "Local execution owner Journal",
     ),
     namespace_row(
+      "client_source_acquisition_originals",
+      Run,
+      "Logical request scope CID : Run Definition CID",
+      "Configured Source first write and resumed Run",
+    ),
+    namespace_row(
       "client_run_explanation_originals",
       Run,
       "Logical request scope CID",
@@ -413,6 +431,13 @@ fn other_namespaces() -> Array[Namespace] {
       Run,
       "Run Definition CID",
       "Node Model captured input writer",
+    ),
+    namespace_row(
+      "client_model_resource_cut",
+      Run,
+      "Logical request scope CID : Model scope CID; encrypted original state references append the holding CID",
+      "Model Resource cut journal and original state Store",
+      format_binding="ModelResourceCut",
     ),
     namespace_row(
       "client_local_signing",

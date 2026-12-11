@@ -10,6 +10,7 @@ pub struct ClientSavedSubmissionSnapshot {
   inspection : ClientRunJournalInspection?
   state_original : ClientRetainedRunStateOriginal?
   task_materials : String?
+  physically_unstarted : Bool
 }
 
 ///|
@@ -370,6 +371,7 @@ fn[Plan, E] read_decoded_client_saved_submission_row(
     inspection,
     state_original,
     task_materials,
+    physically_unstarted: false,
   })
 }
 

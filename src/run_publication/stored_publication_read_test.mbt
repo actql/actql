@@ -554,3 +554,79 @@ test "separately bounded stored Capture requires construction funding after its 
   }
   fixture.preparation.cancel()
 }
+
+///|
+test "deep and wide stored Capture construction refuses a one-byte short reservation" {
+  let deep = "{\"a\":0,\"z\":".repeat(18) + "null" + "}".repeat(18)
+  let fields : Array[String] = []
+  for key in 100..<148 {
+    fields.push("\"k" + key.to_string() + "\":0")
+  }
+  let wide = "{" + fields.join(",") + ",\"z\":" + deep + "}"
+  for value in [deep, wide] {
+    let fixture = commit_read_fixture(row_count=2, json_value=Some(value))
+    let rows = stored_publication_test_rows(fixture)
+    let original = fixture.originals[4]
+    let cid = @run_publication.publication_contract_identity(original)
+    let wire = @run_publication.publication_contract_json(original)
+    let body = @utf8.encode(wire)
+    let mut exact = None
+    for one_byte_short in [false, true] {
+      let mut capture_reads = 0
+      let mut reserve_calls = 0
+      let mut later_reads = 0
+      let outcome = stored_publication_test_load(
+        fixture,
+        key => {
+          if capture_reads > 0 {
+            later_reads += 1
+          }
+          Ok(rows.get(key))
+        },
+        () => Ok(()),
+        read_captured_run=Some((key, limit) => {
+          guard key == cid && limit == body.length() else {
+            abort("expected the Capture selected by the index")
+          }
+          capture_reads += 1
+          Ok(Some(body))
+        }),
+        fund_capture=Some(
+          (
+            body.length(),
+            inventory => {
+              reserve_calls += 1
+              let needed = 16L * inventory.record_headers +
+                8L * inventory.reference_slots +
+                8L * inventory.scalar_words +
+                2L * inventory.owned_utf16_units +
+                inventory.owned_wire_bytes
+              if !one_byte_short {
+                exact = Some(needed)
+              }
+              let available = exact.unwrap() -
+                (if one_byte_short { 1L } else { 0L })
+              needed <= available
+            },
+          ),
+        ),
+      )
+      assert_eq(capture_reads, 1)
+      assert_eq(reserve_calls, 1)
+      assert_true(exact.unwrap() > body.length().to_int64())
+      if one_byte_short {
+        assert_true(outcome is Err(Bounds))
+        assert_eq(later_reads, 0)
+      } else {
+        let owner = outcome.unwrap()
+        commit_read_complete(owner, 64) |> ignore
+        let view = owner.finish_view().unwrap()
+        let restored = owner.view_contract(view, 4).unwrap()
+        assert_eq(@run_publication.publication_contract_identity(restored), cid)
+        assert_eq(@run_publication.publication_contract_json(restored), wire)
+        owner.release_view(view).unwrap()
+      }
+    }
+    fixture.preparation.cancel()
+  }
+}

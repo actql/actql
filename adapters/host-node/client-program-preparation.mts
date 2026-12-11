@@ -28,8 +28,8 @@ type PreparationRuntime = Readonly<{
 type SnapshotRuntime = Readonly<{clientProgramRequestSnapshotCapacityRefusal?: CapacityProjection}>;
 type InstallationRuntime = Readonly<{
   clientProgramValuesMaxRows?(prepared: object): number;
-  clientCheckNodeSubmissionJournalCapacity?(prepared: object, reference: string, intent: unknown): string | undefined;
-  clientCheckNodeEffectSubmissionJournalCapacity?(prepared: object, reference: string, intent: unknown): string | undefined;
+  clientCheckNodeSubmissionJournalCapacity?(prepared: object, reference: string, intent: unknown, restart: boolean): string | undefined;
+  clientCheckNodeEffectSubmissionJournalCapacity?(prepared: object, reference: string, intent: unknown, restart: boolean): string | undefined;
   clientSubmittedIntentEffectCompatible?(intent: unknown, prepared: object): boolean;
 }>;
 type RestoredInfer = Readonly<{prepared?: object; compiled?: unknown; graph?: unknown; runDefinition?: unknown; then?: unknown}>;
@@ -393,7 +393,7 @@ export function installNodeClientProgramPreparation<Request extends object, Poli
         fail('ClientProgramRejected');
       }
     },
-    checkSubmissionJournalCapacity(prepared: object, reference: string, intent: unknown): boolean {
+    checkSubmissionJournalCapacity(prepared: object, reference: string, intent: unknown, restart: boolean): boolean {
       const effect = effectOwned.has(prepared);
       if (!effect && !owned.has(prepared)) throw new TypeError('Foreign Client preparation');
       const measure = effect
@@ -401,7 +401,7 @@ export function installNodeClientProgramPreparation<Request extends object, Poli
       if (typeof measure !== 'function') {
         fail('ClientProgramPreparationFailure');
       }
-      const issue = measure(prepared, reference, intent);
+      const issue = measure(prepared, reference, intent, restart);
       if (issue === 'capacity') return false;
       if (issue !== undefined) fail('ClientProgramPreparationFailure');
       return true;

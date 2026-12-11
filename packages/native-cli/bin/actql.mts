@@ -79,7 +79,7 @@ export function launch(args: readonly string[]) {
   const timingStart = process.env.ACTQL_NATIVE_TIMINGS === '1' ? process.hrtime.bigint() : null;
   const initialization = projectInitArguments(args);
   if (initialization?.help) {
-    console.log('Usage: actql init [--template churn-risk-mock|deal-review-mock] [--host-config <file>] [<directory>]');
+    console.log('Usage: actql init [--template source-free|churn-risk-mock|deal-review-mock] [--host-config <file>] [<directory>]');
     return 0;
   }
   const glibc = process.platform === 'linux' ? (process.report.getReport() as {header: {glibcVersionRuntime?: string}}).header.glibcVersionRuntime : undefined;
@@ -121,9 +121,14 @@ export function launch(args: readonly string[]) {
     // Preparation creates no state or key. Only the same admitted Native image
     // may adopt the explicit project Store through its existing installation
     // Owner. Failure leaves partial files and original cleanup responsibilities.
-    requireProjectInitSupport(executable, selectedEnvironment, initialization.template);
-    const project = scaffoldProject(initialization.directory, initialization.template);
+    const template = initialization.template ??
+      (initialization.hostConfiguration === undefined ? undefined : 'source-free');
+    requireProjectInitSupport(executable, selectedEnvironment, template);
+    const project = scaffoldProject(initialization.directory, template);
     selectedArguments = projectInitialAdoptionArguments(project, initialization.hostConfiguration);
+    // Adoption opens the project this invocation just wrote. Profile
+    // overrides select an existing project on subsequent commands.
+    selectedEnvironment = {...selectedEnvironment, ACTQL_PROFILE: undefined};
   }
   const childStart = timingStart === null ? null : process.hrtime.bigint();
   const child = spawnSync(executable, selectedArguments, {stdio: 'inherit', env: selectedEnvironment});

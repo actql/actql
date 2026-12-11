@@ -239,6 +239,13 @@ their cost:
      ON FAILURE FAIL
 ```
 
+If the Host stops before committing a Model call's settlement, the call's
+result can still be unknown on restart. With the default `outcomes` policy,
+recovery may send inputs that are known to be unsent and fit the remaining
+budget, even if the unknown call actually exceeded its usage limit. Use
+`ON FAILURE FAIL` (`on_non_success: fail`) to stop before sending further
+inputs in this case.
+
 ## Limits and cost
 
 Before the first call, ActQL counts the distinct keys it would send. If that

@@ -2177,7 +2177,7 @@ test('original Request availability omits a policy failure before all metadata w
     let selected;
     const walk = node => {
       if (!node || typeof node !== 'object') return;
-      if (node.type === 'Property' && node.key.name === 'observeOriginalPreparationFailure') selected = node.value;
+      if (node.type === 'FunctionDeclaration' && node.id?.name === 'observeOriginalPreparationFailure') selected = node;
       for (const value of Object.values(node)) {
         if (Array.isArray(value)) value.forEach(walk);
         else if (value && typeof value === 'object' && value.type) walk(value);
@@ -2185,10 +2185,12 @@ test('original Request availability omits a policy failure before all metadata w
     };
     walk(ast); assert.ok(selected);
     let connections = 0;
-    const observer = Function('preparation', 'checkSource', 'hostConnection', 'clientOperationError',
+    const installObserver = Function('preparation', 'clientOperationError',
       'return (' + source.slice(selected.start, selected.end) + ');')({
       observeOriginalCheckOutcome: (request, cause, visit) => f.view.observeOriginalCheckOutcome(request, cause, visit),
-    }, {projectOriginal() {metadataCalls++;}}, () => {connections++; return true;}, code => new Error(code));
+    }, code => new Error(code));
+    const observer = installObserver(() => {connections++; return true;},
+      {projectOriginal() {metadataCalls++;}});
     assert.equal(await observer(failure, f.request), undefined);
     assert.equal(metadataCalls, 0, 'No Source/account/namespace metadata for an unavailable original Check');
     assert.equal(connections, 2, 'Keep both existing connection-current fences');

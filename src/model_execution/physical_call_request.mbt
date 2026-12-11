@@ -81,9 +81,9 @@ fn model_physical_call_dispatch_entry(
 }
 
 ///|
-/// Recheck current authority immediately before an already registered Native
-/// transport sends from its original Read. The retained transport still owns
-/// its one-shot start; this observation does not issue or consume another gate.
+/// Check the admitted original call's Raw receipt owner before the Native
+/// transport starts from its original Read. The prepared invocation and its
+/// consumed Entry already carry the authority to send.
 pub fn check_model_physical_call_dispatch_current(
   call : ModelPhysicalCall,
   request : ModelRequest,
@@ -94,16 +94,12 @@ pub fn check_model_physical_call_dispatch_current(
     is Some(entry) else {
     return Err(Dispatch(CallEntryRefused))
   }
-  match @publication_host.check_client_infer_dispatch_current(entry.admission) {
-    Ok(_) => ()
-    Err(issue) => return Err(Dispatch(Authorization(issue)))
+  guard entry.prepared.send_admission is InvocationAdmitted(admitted) &&
+    physical_equal(admitted, entry.admission) else {
+    return Err(Dispatch(CallEntryRefused))
   }
-  guard entry.prepared.owner.state.egress_admission is Some(admission) else {
+  guard entry.prepared.owner.state.egress_admission is Some(_) else {
     return Err(Dispatch(Egress(@publication_host.MissingObservation)))
-  }
-  match @publication_host.check_client_infer_egress_current(admission) {
-    Ok(_) => ()
-    Err(issue) => return Err(Dispatch(Egress(issue)))
   }
   if @publication_host.check_client_model_raw_capture_current(raw) is Err(issue) {
     return Err(Raw(issue))
