@@ -570,6 +570,7 @@ fn other_namespaces() -> Array[Namespace] {
       ArtifactIndex,
       "Captured source material CID",
       "Effect source custody writer",
+      format_binding="EffectSourceCustody",
     ),
     namespace_row(
       "effect_preview_custody",

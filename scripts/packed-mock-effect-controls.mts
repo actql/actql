@@ -113,6 +113,8 @@ async function runControl({prepared, root, repository, command, record}: Executi
     ['scripts/fixtures/mock-project-effect-control-capture.mjs', 'capture.mjs'],
     ['scripts/fixtures/mock-project-effect-cancel-public.mjs', 'control.mjs'],
     ['scripts/fixtures/observe-effect-input-retirement.mjs', 'observe-effect-input-retirement.mjs'],
+    ['scripts/fixtures/combined-effect-input-retirement-public.mjs', 'combined-effect-input-retirement-public.mjs'],
+    ['adapters/host-node/fixtures/sqlite-open-record.fixture.mjs', 'sqlite-open-record.fixture.mjs'],
     ['scripts/fixtures/record-approval/scoped-fds.fixture.mjs', 'record-approval/scoped-fds.fixture.mjs'],
     ...(mode === 'publication-io-failure'
       ? [['scripts/fixtures/mock-project-publication-io-failure.mjs', 'publication-failure.mjs']] : []),

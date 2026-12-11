@@ -45,7 +45,7 @@ export function observeEffectInput(installation: string, key?: string) {
 }
 
 export function assertEffectInputRetired(before: ReturnType<typeof observeEffectInput>, after: typeof before) {
-  assert.equal(before.state, 'sealed');
+  assert.ok(before.state === 'sealed' || before.state === 'reclaiming');
   assert.equal(before.completed, false);
   assert.deepEqual(before.reservation, {bytes: 742, objects: 1});
   assert.equal(before.generationPresent, true);
@@ -54,7 +54,7 @@ export function assertEffectInputRetired(before: ReturnType<typeof observeEffect
     material: before.material,
     allocation: before.allocation,
     state: 'reclaimed',
-    payloadRevision: before.payloadRevision + 2,
+    payloadRevision: before.payloadRevision + (before.state === 'sealed' ? 2 : 1),
     completed: true,
     custodyRevision: before.custodyRevision + 1,
     reservation: null,

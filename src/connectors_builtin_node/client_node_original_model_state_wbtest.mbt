@@ -15,6 +15,7 @@ extern "js" fn open_original_model_state_test_database(
   #|    CREATE TABLE actql_capacity (namespace TEXT, reservation_key TEXT, bytes INTEGER, objects INTEGER, PRIMARY KEY(namespace, reservation_key)) STRICT;
   #|    CREATE TABLE usage (namespace TEXT PRIMARY KEY, bytes INTEGER, objects INTEGER, reservations INTEGER CHECK (reservations > 0)) STRICT;
   #|    CREATE INDEX actql_captured_content_pending ON actql_records(record_key) WHERE namespace = 'captured_content' AND revision = 0;
+  #|    CREATE INDEX actql_effect_source_holding_pending ON actql_records(record_key) WHERE namespace = 'effect_source_custody' AND revision = 0 AND length(CAST(record_key AS BLOB)) = 71;
   #|    CREATE TABLE totals (reservations INTEGER) STRICT;
   #|    INSERT INTO totals VALUES (0);`);
   #|  db.prepare("INSERT INTO actql_records VALUES ('client_runs', ?, 0, ?)").run(run, body);

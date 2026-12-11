@@ -1,8 +1,10 @@
 // Fresh ordinary controls on one original captured Run. The existing default
 // remains public cancellation; no internal Host, resubmit, signer or retry.
 import assert from 'node:assert/strict';
-import {readFile, writeFile, stat, unlink} from 'node:fs/promises';
-import {join, resolve} from 'node:path';
+import {execFileSync} from 'node:child_process';
+import {readFile, writeFile, stat, rm} from 'node:fs/promises';
+import {dirname, join, resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {connect, type Client, type RunReference} from '@actql/node';
 import {observeRecordApprovalDescriptors} from './record-approval/scoped-fds.fixture.mjs';
 import {assertEffectInputRetired, observeEffectInput} from './observe-effect-input-retirement.mjs';
@@ -146,10 +148,13 @@ try {
       await save('.effect-input-retirement.json', {before: effectBeforeClose, after});
     } else {
       await stat(retirementObstruction);
-      await unlink(retirementObstruction);
-      retirementObstruction = undefined;
       assert.deepEqual(after, {...effectBeforeClose, state: 'reclaiming',
         payloadRevision: effectBeforeClose.payloadRevision + 1});
+      const script = fileURLToPath(new URL('./combined-effect-input-retirement-public.mjs', import.meta.url));
+      const scanAndDrain = JSON.parse(execFileSync(process.execPath, [
+        script, process.cwd(), dirname(resolve(handoffPath)), effectBeforeClose.material, 'scan-and-drain',
+      ], {encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit']}));
+      retirementObstruction = undefined;
       const reopened = await connect({mode: 'local', installation: {directory: '.actql'}, profile: 'mock'});
       try {
         const afterReopen = observeEffectInput('.actql', effectBeforeClose.material);
@@ -158,7 +163,7 @@ try {
         assert.equal(retained.run_id, original.runId);
         assert.equal(retained.status, 'cancelled');
         actual.effectInputReopened = {close: after.state, open: afterReopen.state};
-        await save('.effect-input-retirement.json', {before: effectBeforeClose, after, afterReopen});
+        await save('.effect-input-retirement.json', {before: effectBeforeClose, after, afterReopen, scanAndDrain});
       } finally {await reopened.close();}
     }
   }
@@ -167,7 +172,7 @@ try {
 catch (error) {diagnosticFailed = true; diagnosticFailure ??= error as ErrorCode;}
 finally {
   if (retirementObstruction !== undefined) {
-    try {await unlink(retirementObstruction);}
+    try {await rm(retirementObstruction, {force: true});}
     catch (error) {diagnosticFailed = true; diagnosticFailure ??= error as ErrorCode;}
   }
 }

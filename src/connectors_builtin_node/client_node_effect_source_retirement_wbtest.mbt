@@ -8,7 +8,7 @@ extern "js" fn reset_and_count_effect_custody_key_reads(
   #|  const prepare = db.prepare.bind(db);
   #|  db.prepare = sql => {
   #|    const statement = prepare(sql);
-  #|    if (sql.includes('ORDER BY actql_records.record_key LIMIT ?')) {
+  #|    if (sql.includes('INDEXED BY actql_effect_source_holding_pending')) {
   #|      const all = statement.all.bind(statement);
   #|      statement.all = (...args) => { count++; return all(...args); };
   #|    }
@@ -51,7 +51,7 @@ test "Effect custody discovery makes one indexed read with zero candidates regar
 }
 
 ///|
-test "Effect custody discovery advances past a shared marker without listing it as a holding" {
+test "Effect custody discovery excludes shared markers and keeps the last holding as cursor" {
   let root = model_state_test_directory()
   defer remove_model_state_test_directory(root)
   let database = open_original_model_state_test_database(
@@ -82,10 +82,13 @@ test "Effect custody discovery advances past a shared marker without listing it 
     @utf8.encode(expected[14]),
   )
   let first = client_read_node_effect_source_retirement_page(journal, "").unwrap()
-  assert_eq(first.holdings, FixedArray::from_array(expected[:15].to_owned()))
-  assert_eq(first.next, Some(marker))
-  let last = client_read_node_effect_source_retirement_page(journal, marker).unwrap()
-  assert_eq(last.holdings, [expected[15]])
+  assert_eq(first.holdings, FixedArray::from_array(expected))
+  assert_eq(first.next, Some(expected[15]))
+  let last = client_read_node_effect_source_retirement_page(
+    journal,
+    expected[15],
+  ).unwrap()
+  assert_true(last.holdings.is_empty())
   assert_eq(last.next, None)
 }
 

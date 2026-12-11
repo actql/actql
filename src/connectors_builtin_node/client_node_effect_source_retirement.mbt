@@ -5,22 +5,11 @@ const NODE_EFFECT_CUSTODY_NAMESPACE : String = "effect_source_custody"
 const NODE_EFFECT_CUSTODY_PAGE_SIZE : Int32 = 16
 
 ///|
-const NODE_EFFECT_CUSTODY_KEY_LIMIT : Int32 = 78
-
-///|
-/// A maintenance cursor over the existing indexed custody namespace. A page
-/// is bounded independently of Run history. A marker advances the cursor but
-/// is checked only when a candidate points to its shared material.
+/// A maintenance cursor over pending holdings only. Shared-material links
+/// are checked only when the selected holding points to them.
 pub struct ClientNodeEffectSourceRetirementPage {
   holdings : FixedArray[String]
   next : String?
-}
-
-///|
-fn node_effect_source_custody_share_key(key : String) -> Bool {
-  key.length() == NODE_EFFECT_CUSTODY_KEY_LIMIT &&
-  key.has_suffix("/shared") &&
-  @publication.valid_contract_cid(key[:71].to_owned())
 }
 
 ///|
@@ -30,35 +19,23 @@ pub fn client_read_node_effect_source_retirement_page(
   after : String,
 ) -> Result[ClientNodeEffectSourceRetirementPage, @node_journal.HostError] {
   let unavailable = node_publication_coded_error("EffectCaptureCleanupPending")
-  guard after == "" ||
-    @publication.valid_contract_cid(after) ||
-    node_effect_source_custody_share_key(after) else {
+  guard after == "" || @publication.valid_contract_cid(after) else {
     return Err(unavailable)
   }
   journal
   .read((rows, _) => {
-    let keys = rows
+    let holdings = rows
       .record_reader()
-      .keys_after(
-        NODE_EFFECT_CUSTODY_NAMESPACE,
-        after,
-        NODE_EFFECT_CUSTODY_PAGE_SIZE,
-        max_key_bytes=NODE_EFFECT_CUSTODY_KEY_LIMIT,
-      )
-    let holdings : Array[String] = []
-    for key in keys {
-      if @publication.valid_contract_cid(key) {
-        holdings.push(key)
-      } else if !node_effect_source_custody_share_key(key) {
-        return Err(unavailable)
-      }
+      .pending_effect_holding_keys(after, NODE_EFFECT_CUSTODY_PAGE_SIZE)
+    guard holdings.all(@publication.valid_contract_cid) else {
+      return Err(unavailable)
     }
-    let next = if keys.length() == NODE_EFFECT_CUSTODY_PAGE_SIZE {
-      Some(keys[NODE_EFFECT_CUSTODY_PAGE_SIZE - 1])
+    let next = if holdings.length() == NODE_EFFECT_CUSTODY_PAGE_SIZE {
+      Some(holdings[NODE_EFFECT_CUSTODY_PAGE_SIZE - 1])
     } else {
       None
     }
-    Ok({ holdings: FixedArray::from_array(holdings), next, })
+    Ok({ holdings, next, })
   })
   .bind(result => result)
 }
