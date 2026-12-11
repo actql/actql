@@ -32,7 +32,7 @@ for (const entrance of ['local', 'https']) {
         '-keyout', 'host.key', '-out', 'host.crt', '-days', '1', '-subj', '/CN=localhost',
         '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {cwd: directory, signal});
       const initialOutput = join(directory, 'initial.json');
-      await invoke(directory, {directory, entrance, phase: 'typed-initial',
+      await invoke(directory, {directory, entrance, journal: 'combined', phase: 'typed-initial',
         boundary: 'physical-start', output: initialOutput}, 'initial', signal);
       // The first Host process has exited and its output is complete. The next child
       // only looks up the original submission and cancellation and attaches.
@@ -49,11 +49,12 @@ for (const entrance of ['local', 'https']) {
       assert.equal(initial.observations.revision, undefined);
       assert.equal(initial.stopped.status, 'cancelled');
       assert.equal(initial.stopped.control.physical_stop, 'confirmed');
-      assert.equal(initial.snapshot.issued, 2);
+      assert.deepEqual(initial.snapshot.issued, {revision: 2, body: '2'});
       assert.equal(initial.snapshot.operations.length, 2);
+      assert.equal(initial.snapshot.originals.length, 2);
       assert.equal(initial.computes, 0);
       const restoredOutput = join(directory, 'restored.json');
-      await invoke(directory, {directory, entrance, phase: 'restored', output: restoredOutput,
+      await invoke(directory, {directory, entrance, journal: 'combined', phase: 'restored', output: restoredOutput,
         cancelRef: initial.cancelRef, submissionRef: initial.submissionRef}, 'restored', signal);
       const restored = JSON.parse(await readFile(restoredOutput, 'utf8'));
       assert.deepEqual(restored.ref, initial.ref);
