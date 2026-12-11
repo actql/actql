@@ -1452,7 +1452,7 @@ export async function observeNativeResultByteRefusal({project, cli}: ProjectCli)
       const records = journal.prepare(`
         SELECT namespace, record_key, revision, hex(body) AS body FROM actql_records
         WHERE namespace IN ('public_index', 'committed_result', 'publication_payload',
-          'publication_result_staging')
+          'publication_payload_allocation', 'publication_result_staging')
         ORDER BY namespace, record_key
       `).all();
       const capacity = journal.prepare(`
@@ -1468,19 +1468,20 @@ export async function observeNativeResultByteRefusal({project, cli}: ProjectCli)
   };
   await writeFile(programPath, JSON.stringify(relationEqualityCapacityProgram(10000)));
   const before = await snapshot();
-  const refused = await cli(['run', file, '--format', 'json', '--json'], project, 1);
-  assert.equal(refused.stdout, '');
-  const {code, message} = JSON.parse(refused.stderr) as {code: string; message: string};
-  assert.equal(code, 'ACTQL_E_EXECUTION_LIMIT');
-  const limit = /result_wire_bytes limit \(requested ([0-9]+) additional bytes, ([0-9]+) bytes available, limit 65536 bytes\)/u
-    .exec(message);
-  assert(limit, refused.stderr);
-  assert(Number(limit[1]) > Number(limit[2]));
-  assert.match(message, /originalSubmissionRequestId=sha256:[a-f0-9]{64}/u);
-  assert.match(message, /originalOperationAttemptId=cli-[a-f0-9]{64}/u);
-  assert.doesNotMatch(message, /reconcile with lookup-request|do not resend/u);
-  // A private staging file may be reclaimed while its allocation history remains.
-  assert.deepEqual(await snapshot(), before);
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const refused = await cli(['run', file, '--format', 'json', '--json'], project, 1);
+    assert.equal(refused.stdout, '');
+    const {code, message} = JSON.parse(refused.stderr) as {code: string; message: string};
+    assert.equal(code, 'ACTQL_E_EXECUTION_LIMIT');
+    const limit = /result_wire_bytes limit \(requested ([0-9]+) additional bytes, ([0-9]+) bytes available, limit 65536 bytes\)/u
+      .exec(message);
+    assert(limit, refused.stderr);
+    assert(Number(limit[1]) > Number(limit[2]));
+    assert.match(message, /originalSubmissionRequestId=sha256:[a-f0-9]{64}/u);
+    assert.match(message, /originalOperationAttemptId=cli-[a-f0-9]{64}/u);
+    assert.doesNotMatch(message, /reconcile with lookup-request|do not resend/u);
+    assert.deepEqual(await snapshot(), before, `Result byte-limit refusal ${attempt} must release private staging`);
+  }
   await unlink(programPath);
 }
 

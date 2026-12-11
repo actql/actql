@@ -466,7 +466,7 @@ fn Store::reclaim_unpromoted_result_staging(
   self : Store,
   write : @sqlite.NativeStoreWrite,
   record : ResultStagingRecord,
-) -> Result[Unit, NativePublicationStoreIssue] {
+) -> Result[@sqlite.NativeJournalValue?, NativePublicationStoreIssue] {
   let name = record.directory()
   if self.pending_allocations.get(record.generation) is Some(original) {
     match
@@ -488,20 +488,26 @@ fn Store::reclaim_unpromoted_result_staging(
       record.generation,
       256L,
     ) {
-    Ok(value) => value.body
+    Ok(value) => value
     Err(issue) => return Err(Database(issue))
   }
   // A writer can only have opened after the directory identity was recorded.
   // A name without that acknowledgement gives no authority over the directory.
-  if allocation == allocation_body({ name, identity: None, }) {
-    return Ok(())
+  if allocation.body == allocation_body({ name, identity: None, }) {
+    return match self.root.inspect_directory(name) {
+      Ok(None) =>
+        filesystem(self.root.sync_directory()).map(_ => Some(allocation))
+      Ok(Some(_)) | Err(@filesystem.GenerationMismatch) => Ok(None)
+      Err(issue) => Err(Filesystem(issue))
+    }
   }
   let directory = match filesystem(self.root.inspect_directory(name)) {
     Ok(Some(identity)) => identity
-    Ok(None) => return filesystem(self.root.sync_directory())
+    Ok(None) =>
+      return filesystem(self.root.sync_directory()).map(_ => Some(allocation))
     Err(issue) => return Err(issue)
   }
-  guard allocation == allocation_body({ name, identity: Some(directory), }) else {
+  guard allocation.body == allocation_body({ name, identity: Some(directory), }) else {
     return Err(RecoveryRequired)
   }
   let area = match filesystem(self.root.open_child(name)) {
@@ -518,7 +524,8 @@ fn Store::reclaim_unpromoted_result_staging(
     Err(issue) => return Err(issue)
   }
   match filesystem(self.root.remove_directory(name, directory)) {
-    Ok(true) => filesystem(self.root.sync_directory())
+    Ok(true) =>
+      filesystem(self.root.sync_directory()).map(_ => Some(allocation))
     Ok(false) => Err(CleanupPending)
     Err(issue) => Err(issue)
   }
@@ -543,7 +550,7 @@ fn Store::recover_result_staging_row(
     Ok(_) | Err(Database(@sqlite.NotFound)) => None
     Err(issue) => return Err(issue)
   }
-  match publication {
+  let retired_allocation = match publication {
     Some(index_cid) => {
       let info = match self.inspect_payload_in_scope(read, record.generation) {
         Ok(value) => value
@@ -577,6 +584,7 @@ fn Store::recover_result_staging_row(
           Err(issue) => return Err(issue)
         }
       }
+      None
     }
     None => {
       // The receipt and public row share one Write. A receipt alone is a
@@ -590,19 +598,34 @@ fn Store::recover_result_staging_row(
             record.attempt else {
             return Err(StateCollision)
           }
-          reclaim_record(write, self, payload)
+          reclaim_record(write, self, payload).map(_ => None)
         }
         Err(Database(@sqlite.NotFound)) =>
           self.reclaim_unpromoted_result_staging(write, record)
         Err(issue) => Err(issue)
       }
-      if cleanup is Err(issue) {
-        return Err(issue)
+      match cleanup {
+        Ok(allocation) => allocation
+        Err(issue) => return Err(issue)
       }
     }
   }
   self
   .with_payload_admission_transaction(() => {
+    // Only an unpromoted stage whose private directory is durably absent
+    // relinquishes its allocation row. Keep the exact row until this commit.
+    if retired_allocation is Some(allocation) {
+      match
+        self.database.remove_exact(
+          @payload.publication_payload_allocation_namespace(),
+          record.generation,
+          allocation.revision,
+          allocation.body,
+        ) {
+        Ok(_) => ()
+        Err(issue) => return Err(Database(issue))
+      }
+    }
     let key = record.reservation()
     match read.read_capacity("publication_payload", key) {
       Ok(usage) if usage.reserved_objects == 1L &&

@@ -4041,16 +4041,37 @@ test "independent staged Result writers share capacity and isolate a refused app
   second.append(b"[{\"value\":2}]").unwrap()
   first.append(b"\"value\":1}]").unwrap()
   assert_eq(store.capacity_usage().unwrap().reserved_bytes, 26L)
-  let refused = open(other, "refused")
-  refused.append(b"[").unwrap()
-  assert_true(
-    refused.append(Bytes::make(4095, 0x20))
-    is Err(Database(@sqlite.CapacityExceeded)),
-  )
-  assert_eq(refused.writer.written(), 1L)
-  assert_eq(store.capacity_usage().unwrap().reserved_bytes, 27L)
-  refused.cancel().unwrap()
-  assert_eq(store.capacity_usage().unwrap().reserved_bytes, 26L)
+  let allocation_rows = () => {
+    let table = @payload.publication_payload_allocation_namespace()
+    let rows : Array[(String, Int64, Bytes)] = []
+    let mut cursor = ""
+    while true {
+      match database.scan_after(table, cursor) {
+        Ok(row) => {
+          rows.push((row.key, row.revision, row.body))
+          cursor = row.key
+        }
+        Err(@sqlite.NotFound) => break
+        Err(_) => abort("could not read the retained allocation rows")
+      }
+    }
+    rows
+  }
+  let retained = allocation_rows()
+  assert_true(!retained.is_empty())
+  for trial in 0..<3 {
+    let refused = open(other, "refused-\{trial}")
+    refused.append(b"[").unwrap()
+    assert_true(
+      refused.append(Bytes::make(4095, 0x20))
+      is Err(Database(@sqlite.CapacityExceeded)),
+    )
+    assert_eq(refused.writer.written(), 1L)
+    assert_eq(store.capacity_usage().unwrap().reserved_bytes, 27L)
+    refused.cancel().unwrap()
+    assert_eq(store.capacity_usage().unwrap().reserved_bytes, 26L)
+    assert_eq(allocation_rows(), retained)
+  }
   for
     (owner, name, staged, body) in [
       (fixture, "first", first, b"[{\"value\":1}]"),
