@@ -5,6 +5,8 @@ import {mkdtempSync, rmSync, readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
+import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {openClientRequestJournal} from './client-request-journal.mjs';
 import {installClientRunPlan} from './client-run-plan.mjs';
 import {controls, request, requestControl, options, definition, evidence,
@@ -41,20 +43,30 @@ test('Run metadata and nominal acceptance do not validate an unused logical map'
     'Run metadata does not consume the logical map or compile another one');
 });
 
+const planControl = runtimeCore(moon).publicationControl;
+
+function readOriginalPlan(f, read = () => {}) {
+  return () => {
+    read();
+    const original = f.journal.lookupRunPlanOriginal(f.ref, requestControl, f.owner.publication);
+    return original && {...original,
+      runDefinition: planControl.admit('run_definition', original.runDefinition.wire, planRequest(f.ref))};
+  };
+}
+
 test('actual Run plan read validates its original once across Journal lookups', async t => {
   const f = fixture(t);
   f.accept(f.owner.ticket());
-  f.owner.counts.storedReads = 0;
-  let allowed = true;
+  let allowed = true, reads = 0;
   const read = installClientRunPlan({authorize:()=>allowed,
-    lookupOriginal:()=>f.lookup(),control:f.owner.publication});
+    lookupOriginal:readOriginalPlan(f, () => { reads++; }),control:planControl});
+  f.reopen();
   const view = await read(planRequest(f.ref));
   assert.deepEqual(view.plan_view,JSON.parse(planOriginal.planViewWire));
-  assert.equal(f.owner.counts.storedReads,1,
-    'only the actual plan reader admits its used map; metadata observations do not repeat it');
+  assert.equal(reads,2,'the opening selection and the current recheck each read the actual Journal');
   allowed = false;
   await assert.rejects(read(planRequest(f.ref)),{code:'RunObservationAccessDenied'});
-  assert.equal(f.owner.counts.storedReads,1,'a later Deny refuses before another plan read');
+  assert.equal(reads,2,'a later Deny refuses before another Journal read');
 });
 
 test('unused original map still obeys retained shape and byte limits', t => {
@@ -168,21 +180,20 @@ test('original map string values retain Unicode and line endings across storage 
 });
 
 test('original reader failure belongs to plan use and cannot recapture a replacement', async t => {
-  const f = fixture(t); f.accept(f.owner.ticket());
-  const reads = f.owner.counts.captureReads;
-  const originalFailure = new Error('OriginalMapReadFailure');
-  let mapReads = 0;
-  const unavailable = {...f.owner.publication, readStoredRunPlanOriginal() {
-    mapReads++;
-    throw originalFailure;
-  }};
-  const lookupOriginal = () => f.journal.lookupRunDefinition(f.ref,requestControl,unavailable);
-  assert.equal(lookupOriginal().runDefinition.identity,definition.identity);
-  assert.equal(mapReads,0,'an unused map reader cannot block Run metadata or cleanup');
-  const read = installClientRunPlan({authorize:()=>true,lookupOriginal,control:unavailable});
-  await assert.rejects(read(planRequest(f.ref)),error=>error===originalFailure);
-  assert.equal(mapReads,1);
-  assert.deepEqual(f.lookup().runAdmissionEvidence.logicalPlanOriginal, planOriginal);
-  assert.equal(f.owner.counts.captureReads, reads);
+  const f = fixture(t);
+  const changed = JSON.parse(planOriginal.planViewWire);
+  changed.logical_map.steps[0].names = ['replaced without changing the original CID'];
+  const tampered = {...planOriginal, planViewWire: JSON.stringify(changed)};
+  f.accept(f.owner.ticket(tampered));
+  f.reopen();
+  const captures = f.owner.counts.captureReads;
+  let reads = 0;
+  assert.equal(f.lookup().runDefinition.identity,definition.identity);
+  const read = installClientRunPlan({authorize:()=>true,
+    lookupOriginal:readOriginalPlan(f, () => { reads++; }),control:planControl});
+  await assert.rejects(read(planRequest(f.ref)),{code:'MoonBitHostFailure'});
+  assert.equal(reads,1,'invalid Plan evidence stops before the current recheck');
+  assert.deepEqual(f.lookup().runAdmissionEvidence.logicalPlanOriginal, tampered);
+  assert.equal(f.owner.counts.captureReads, captures);
   assert.equal(f.lookup().revision, 0);
 });
