@@ -167,10 +167,10 @@ fn verify_node_values_pending_start(
   // Switch the exact already accepted Preparing to its canonical Ready
   // while preserving the same Run and exact locator.
   let preparing = original.preparing
-  fn ready(admitted_revision, observation, state) {
+  fn ready_for(intent, admitted_revision, observation, state) {
     client_submitted_intent_journal_row_body(
       client_submission_reference_record_wire(reference),
-      original.intent,
+      intent,
       run_admission=Some(
         (
           request,
@@ -182,12 +182,15 @@ fn verify_node_values_pending_start(
       run_state_original=state,
     ).unwrap()
   }
+  fn ready(admitted_revision, observation, state) {
+    ready_for(original.intent, admitted_revision, observation, state)
+  }
   rows[3] = (
     "client_submitted_intents",
     {
       ..preparing,
       revision: preparing.revision + 1L,
-      body: ready(2L, Some((0L, None)), None),
+      body: ready(1L, Some((0L, None)), None),
     },
   )
   assert_true(
@@ -234,6 +237,41 @@ fn verify_node_values_pending_start(
     revision: confirmed_ready.revision + 1L,
     body: ready(0L, Some((0L, Some(observed.key()))), Some(state)),
   }
+  let foreign_state = encode_client_run_state_original_body(
+    "sha256:" + "f".repeat(64),
+    None,
+    observed.wire(0L).unwrap(),
+    None,
+  ).unwrap()
+  rows[3] = (
+    "client_submitted_intents",
+    {
+      ..observed_ready,
+      body: ready(0L, Some((0L, Some(observed.key()))), Some(foreign_state)),
+    },
+  )
+  assert_true(
+    select(pending, true, Some(dispatch)) is Err(Observation("foreign")),
+  )
+  let changed_intent = prepare_client_submitted_intent(
+    "{\"kind\":\"aql\",\"input\":{\"format\":\"sql\",\"text\":\"SELECT 2 AS n\"},\"parameters\":null}",
+    65536, 8192, 64,
+  ).unwrap()
+  rows[3] = (
+    "client_submitted_intents",
+    {
+      ..observed_ready,
+      body: ready_for(
+        changed_intent,
+        0L,
+        Some((0L, Some(observed.key()))),
+        Some(state),
+      ),
+    },
+  )
+  assert_true(
+    select(pending, true, Some(dispatch)) is Err(Observation("foreign")),
+  )
   rows[3] = ("client_submitted_intents", observed_ready)
   let observed_claim = select(pending, true, Some(dispatch)).unwrap()
   let (observed_guards, _, _) = client_local_node_values_start_step_rows(

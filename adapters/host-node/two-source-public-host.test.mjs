@@ -31,7 +31,11 @@ function hostAuthorization(observe) {
         principal: {any_of: [userInfo().username]},
         connection: {any_of: ['actql-remote-host']},
         resource: {any_of: ['result/joined', 'result/single_source', 'run']},
-        operation: {any_of: ['read']}, exclusions: []}]}),
+        operation: {any_of: ['read']}, exclusions: []},
+      {entry_id: 'run-owned-test-cancel', outcome: 'allow',
+        principal: {any_of: [userInfo().username]},
+        connection: {any_of: ['actql-remote-host']},
+        resource: {any_of: ['run']}, operation: {any_of: ['cancel']}, exclusions: []}]}),
     reviewers: [{keyId: 'fixture-reviewer-key', reviewerId: 'fixture-reviewer',
       principalId: 'fixture-reviewer', publicKey: keys.publicKey.export({
         type: 'spki', format: 'pem'})}],

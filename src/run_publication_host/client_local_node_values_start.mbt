@@ -336,6 +336,9 @@ fn[E] read_node_values_start_submission(
     return Err(custody_lost)
   }
   let (_, _, admitted_revision) = admission
+  guard !preparing || admitted_revision == original.run.revision else {
+    return Err(custody_lost)
+  }
   if preparing &&
     progress == 1L &&
     record.run_state_original is None &&
@@ -347,9 +350,6 @@ fn[E] read_node_values_start_submission(
     return Err(custody_lost)
   }
   let (previous, ready_advance) = if preparing {
-    guard admitted_revision == original.run.revision else {
-      return Err(custody_lost)
-    }
     (0L, 1L)
   } else {
     guard decode_client_submitted_journal_row(

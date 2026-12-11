@@ -293,6 +293,9 @@ test('packed two-source observations retain the same scoped policy as their sour
     principal: {any_of: ['two-source-operator']}, connection: {any_of: ['actql-remote-host']},
     resource: {any_of: ['result/joined', 'result/single_source', 'run']},
     operation: {any_of: ['read']}, exclusions: []});
+  assert.deepEqual(packed.entries[2], {entry_id: 'run-owned-test-cancel', outcome: 'allow',
+    principal: {any_of: ['two-source-operator']}, connection: {any_of: ['actql-remote-host']},
+    resource: {any_of: ['run']}, operation: {any_of: ['cancel']}, exclusions: []});
 });
 
 test('documented two-source HTTPS example uses the existing exact Result observer policy', async () => {

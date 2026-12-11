@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
-import {appendFile, mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {appendFile, copyFile, mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
@@ -277,6 +277,19 @@ import {publishSource} from '@actql/local-node';
 const published = await publishSource();
 console.log(published.declared.catalog_cid);
 `);
+  const sourceProgram = JSON.stringify({version: 'actql/0.1', id: 'packed-read',
+    stages: [
+      {id: 'acquire',
+        inputs: {remote: {connector: 'crm-main', resource: 'Test_Record__c'}},
+        steps: [{filter: "Name <> 'record-2'", as: 'filtered'},
+          {select: ['Id', 'Name', 'External_Key__c'], as: 'captured'}],
+        results: {r: {from: 'captured',
+          fields: ['Id', 'Name', 'External_Key__c']}}},
+      {id: 'compute', inputs: {x: {result: {stage: 'acquire', result: 'r'}}},
+        steps: [{select: ['External_Key__c', 'Name'], as: 'out'}],
+        results: {r: {from: 'out', fields: ['External_Key__c', 'Name']}}}],
+    results: {records: {from: {stage: 'compute', result: 'r'}}}});
+  await writeFile(join(root, 'source-program.json'), sourceProgram);
   await writeFile(join(root, 'read.mjs'), `
 import assert from 'node:assert/strict';
 import {readFileSync, writeFileSync} from 'node:fs';
@@ -297,18 +310,7 @@ try {
     [{name: 'Test_Record__c', outcome: 'described'},
       {name: 'Other_Record__c', outcome: 'described'}]);
   process.stdout.write('discovered\\n');
-  const program = JSON.stringify({version: 'actql/0.1', id: 'packed-read',
-    stages: [
-      {id: 'acquire',
-        inputs: {remote: {connector: 'crm-main', resource: 'Test_Record__c'}},
-        steps: [{filter: "Name <> 'record-2'", as: 'filtered'},
-          {select: ['Id', 'Name', 'External_Key__c'], as: 'captured'}],
-        results: {r: {from: 'captured',
-          fields: ['Id', 'Name', 'External_Key__c']}}},
-      {id: 'compute', inputs: {x: {result: {stage: 'acquire', result: 'r'}}},
-        steps: [{select: ['External_Key__c', 'Name'], as: 'out'}],
-        results: {r: {from: 'out', fields: ['External_Key__c', 'Name']}}}],
-    results: {records: {from: {stage: 'compute', result: 'r'}}}});
+  const program = readFileSync('source-program.json', 'utf8');
   const execution = await client.startSource(program, {format: 'json',
     submissionRef: client.newSubmission({nonce: process.env.ACTQL_LOCAL_EFFECT_PROFILE === undefined
       ? 'packed-read-1' : 'packed-coinstalled-read'})});
@@ -2203,6 +2205,22 @@ try {
     console.log('packed composed Host + execution process termination at durable capture and approval passed');
   }
   console.log('packed public Client Read→Compute→Effect passed');
+  if (!admissionOnly && compositionCases.includes('source')) {
+    for (const name of ['packed-source-authorization.mjs', 'packed-query-journal.mjs']) {
+      await copyFile(join(repository, 'scripts', 'fixtures', name), join(root, name));
+    }
+    for (const transport of ['local', 'https']) {
+      const before = server.seen.length;
+      const evidence = JSON.parse((await runChild('packed-source-authorization.mjs',
+        {...childEnvironment, NODE_EXTRA_CA_CERTS: join(root, 'org.crt')}, [transport])).trim());
+      assert.deepEqual(server.seen.slice(before).map(item => item.path), [
+        '/services/data/v62.0/sobjects/Test_Record__c/describe',
+        '/services/data/v62.0/sobjects/Test_Record__c/describe',
+        '/services/data/v62.0/query'], 'only an allowed submission reads Salesforce');
+      console.log('packed configured Source checks the current Account ' +
+        JSON.stringify({transport, providerRequests: 3, ...evidence}));
+    }
+  }
   if (normalRelease !== undefined) {
     await normalRelease.verifyUnchanged();
     auditPackedPackages(root, normalRelease.manifest.cohort.packages);

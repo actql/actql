@@ -36,9 +36,22 @@ export function observePackedQueryJournal() {
   ]);
   const oldOpens = new Map<string, number>();
   const opened = new Set<string>();
+  const begun = new Map<string, number>();
+  const countBegin = (db: NativeDatabaseSync, sql: string) => {
+    const path = db.location();
+    if (path !== null && /^BEGIN(?:\s|;|$)/iu.test(sql.trimStart())) {
+      begun.set(path, (begun.get(path) ?? 0) + 1);
+    }
+  };
+  const execHost = NativeDatabaseSync.prototype.exec;
+  NativeDatabaseSync.prototype.exec = function(this: NativeDatabaseSync, sql: string) {
+    countBegin(this, sql);
+    return Reflect.apply(execHost, this, [sql]);
+  };
   const prepareHost = NativeDatabaseSync.prototype.prepare;
   NativeDatabaseSync.prototype.prepare = function(this: NativeDatabaseSync, sql: string) {
     // The combined journal may construct a closed handle and open it later.
+    countBegin(this, sql);
     const statement = Reflect.apply(prepareHost, this, [sql]);
     const actual = this.location();
     if (actual !== null) opened.add(actual);
@@ -101,10 +114,17 @@ export function observePackedQueryJournal() {
 
   return {
     counts,
+    transactionCount(directory: string) {
+      const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+      const root = realpathSync(directory);
+      const paths = [join(root, stateDirectory, journalDatabaseFile), join(root, 'requests', 'client-requests.sqlite3')];
+      return paths.reduce((total, path) => total + (begun.get(path) ?? 0), 0);
+    },
     restore() {
       esm.deregister();
       for (const undo of originals) undo();
       NativeDatabaseSync.prototype.prepare = prepareHost;
+      NativeDatabaseSync.prototype.exec = execHost;
       recordOpen = undefined;
     },
   };

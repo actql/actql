@@ -4595,11 +4595,18 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const withOperation = observation === undefined ? undefined :
       (operation: Parameters<BootstrapPort['perform']>[0], run: () => Promise<unknown>) =>
         observation.run(operation, undefined, run);
+    const currentAccount = () => observeInstalledAccount(moon, localAuthorization);
+    const authorizeSubmission = () => moon.clientAuthorizeNodeLocalSubmission(
+      installation.policy.original, currentAccount(), sourceProfile?.realizationKey ?? REALIZATION_KEY) === true;
     const connectionPorts = {
       workspaceForPrincipal: () => workspaceId,
       async authorizeConnection(request: Parameters<InProcessInstall['authorizeConnection']>[0]) {
         if (request.operation === 'checkpoints' || request.operation === 'checkpoint-review' || request.operation === 'resolve') {
           return checkpointConnection(request);
+        }
+        if (configuredSourceOnly && (request.operation === 'submit-intent' ||
+            request.operation === 'submit-named-intent' || request.operation === 'restart-intent')) {
+          return hostConnection(request) && authorizeSubmission();
         }
         return await authorizeReadConnection(request) || request.operation === 'connect' && checkpointConnection(request);
       },
@@ -4639,7 +4646,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const keyedJournal = local.journal.bindKeyedSourceJournal(BigInt(resultReadLimits.maxReadWireBytes));
     const workspace = preparation.resultReadWorkspace(moon);
     const authorityCid = () => observeOriginalLocalPublisherDatabase(local.publisher.view).authorityCid;
-    const currentAccount = () => observeInstalledAccount(moon, localAuthorization);
     const retainsConfiguredSource = configuredSourceOnly || local.retainedStandardSourceAdopted;
     const {maxResults} = hostResultReadPolicy;
     const publication = bindNodeValuesPublicationInstallation(moon, local.journal, local.publisher.database,
@@ -4816,8 +4822,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       if (!hostConnection(request)) return false;
       const operation = requireSubmissionWork(request).request;
       if (!('attemptRef' in operation)) return true;
-      return moon.clientAuthorizeNodeLocalSubmission(
-        local.policy.original, currentAccount(), sourceProfile?.realizationKey ?? REALIZATION_KEY) === true;
+      return authorizeSubmission();
     };
     const effectCompiler = effectInstallation === undefined ? undefined : installNodeEffectCompiler({
       moon, control, updateTargetOriginals, now,
@@ -4976,7 +4981,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       prepare(submission, installedValuesPolicy, original, retained) {
         const retainedDefinitionWire = retained?.definitionWire;
         if (typeof submission.preparedProgram !== 'object' || submission.preparedProgram === null ||
-            !(configuredSourceOnly ? hostConnection(submission) : currentSubmission(submission))) {
+            !currentSubmission(submission)) {
           throw clientOperationError('ClientNodeValuesSubmissionOriginalUnavailable');
         }
         const prepared = submission.preparedProgram;
@@ -5206,10 +5211,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       },
     });
     function submissionScope(request: HostConnectionInput) {
-      // Source diagnostics use the original authenticated preparation scope.
-      // The Account write still runs before Run admission and physical start.
-      if (configuredSourceOnly) return authorizedScope(request);
-      if (checkpointRoute !== 'combined-model') return currentSubmission(request) ? scope : undefined;
+      if (configuredSourceOnly || checkpointRoute !== 'combined-model') {
+        return currentSubmission(request) ? scope : undefined;
+      }
       if (!hostConnection(request)) return undefined;
       if (!('attemptRef' in requireSubmissionWork(request).request)) return scope;
       const access = moon.clientProjectNodeLocalModelPreparation(
@@ -5810,17 +5814,19 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     const cancellation = installNodeValuesCancellation(moon, local.journal);
     type CancellationRequest = HostRequest<'cancel' | 'lookup-cancellation'>;
-    // Configured Source and Checkpoint installations carry their connection
-    // grant onto the combined Journal. Remove this split in stage 4b.
-
-    const cancellationCurrent = (request: CancellationRequest | HostRequest<'cancel-request'>, observe: boolean) => () => {
-      request.signal?.throwIfAborted();
-      if (!hostConnection(request)) return false;
-      if (mode === 'remote' || configuredSourceOnly ||
-          !mockSourceInstallation && checkpointRoute === 'combined-model') return true;
-      const decision = moon.executionAuthorizationEvaluate(currentAccount(), local.principal, local.connection,
-        'run', observe ? 'read' : 'cancel');
-      return JSON.parse(moon.executionAuthorizationEvaluationJson(decision)).outcome === 'allow';
+    const cancellationCurrent = (request: CancellationRequest | HostRequest<'cancel-request'>, observe: boolean) => {
+      let sourceAdmission: boolean | undefined;
+      return () => {
+        request.signal?.throwIfAborted();
+        if (!hostConnection(request)) return false;
+        const authorize = () => moon.clientAuthorizeNodeLocalCancellation(
+          currentAccount(), local.principal, local.connection, observe) === true;
+        // One Account decision per Source operation. Journal callbacks
+        // still check the connection and the operation signal.
+        if (configuredSourceOnly) return sourceAdmission ??= authorize();
+        if (mode === 'remote' || !mockSourceInstallation && checkpointRoute === 'combined-model') return true;
+        return authorize();
+      };
     };
     function checkpoints(request: HostRequest<'checkpoints'>): WireCheckpointPage {
       request.signal?.throwIfAborted();
