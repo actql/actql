@@ -248,6 +248,7 @@ pub fn NativeStagedResult::seal(
   digest : String,
   row_bytes : Int32,
   depth : Int32,
+  observe_bytes? : (Int32) -> Result[Unit, NativePublicationStoreIssue],
 ) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue] {
   let record = self.record
   let bytes = @payload.publication_payload_request_max_bytes(request)
@@ -269,43 +270,52 @@ pub fn NativeStagedResult::seal(
     Err(issue) => return Err(issue)
   }
   ignore(store.active_writers.remove(record.reservation()))
-  let result = store.with_write(write => {
-    writer
-    .seal_in_scope(write, physical_digest=digest)
-    .bind(info => {
-      @publication.prepare_durable_result_row_frames(
-        bytes,
-        info.row_count,
-        row_bytes,
-        depth,
-        16384,
-      )
-      .map_err(issue => NativePublicationStoreIssue::RowFrame(issue))
-      .bind(frames => {
-        store.verify_recovered_payload_digest_in_scope(
-          info,
-          () => true,
-          frames~,
-        )
-      })
-      .map(_ => {
-        store.verified_result_staging[record.generation] = (
-          record.attempt,
-          false,
-        )
-        observe(store, "result-stage-sealed")
-        info
-      })
-    })
-  })
-  match result {
-    Ok(info) => Ok(info)
+  // Return the original Store operation before observing the Run journal.
+  // The Store root lock and this generation's reader pin cover the re-read.
+  let info = match
+    store.with_write(write => {
+      writer.seal_in_scope(write, physical_digest=digest)
+    }) {
+    Ok(info) => info
     Err(issue) =>
-      match writer.cancel() {
+      return match writer.cancel() {
         Ok(_) => Err(issue)
         Err(cleanup) => Err(OperationCleanup(Some(issue), cleanup))
       }
   }
+  let key = info.material_generation_cid
+  let readers = store.active_readers.get(key).unwrap_or(0)
+  store.active_readers[key] = readers + 1
+  defer {
+    let remaining = store.active_readers[key] - 1
+    if remaining == 0 {
+      ignore(store.active_readers.remove(key))
+    } else {
+      store.active_readers[key] = remaining
+    }
+  }
+  @publication.prepare_durable_result_row_frames(
+    bytes,
+    info.row_count,
+    row_bytes,
+    depth,
+    16384,
+  )
+  .map_err(issue => NativePublicationStoreIssue::RowFrame(issue))
+  .bind(frames => {
+    defer @publication.cancel_durable_result_row_frames(frames)
+    store.verify_recovered_payload_digest_in_scope(
+      info,
+      () => require_store_open(store) is Ok(_),
+      frames~,
+      observe_bytes?,
+    )
+  })
+  .map(_ => {
+    store.verified_result_staging[record.generation] = (record.attempt, false)
+    observe(store, "result-stage-sealed")
+    info
+  })
 }
 
 ///|
@@ -476,7 +486,21 @@ fn Store::recover_result_staging_row(
       }
       if self.verified_result_staging.get(record.generation) !=
         Some((record.attempt, true)) {
-        if self.verify_recovered_payload_digest_in_scope(info, () => true)
+        // COMMIT has already won here. Check the original recovery scope
+        // throughout the read and retain the receipt if that scope is lost.
+        let current = () => {
+          require_store_open(self) is Ok(_) &&
+          read.belongs_to(self.database) &&
+          (
+            self.operation_original is None ||
+            (
+              self.operation_original is Some(original) &&
+              read.matches_original_store_operation(original) &&
+              original.pending_scope() is Ok(true)
+            )
+          )
+        }
+        if self.verify_recovered_payload_digest_in_scope(info, current)
           is Err(issue) {
           return Err(issue)
         }

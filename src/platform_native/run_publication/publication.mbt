@@ -738,11 +738,18 @@ fn persist_native_result_rows(
       return Err(InvalidOutputConfiguration)
     }
     match
-      staged.seal(payload_request, digest, row_bytes, Int32::min(max_depth, 64)) {
+      seal_staged_result_cancellable(
+        staged,
+        payload_request,
+        digest,
+        row_bytes,
+        Int32::min(max_depth, 64),
+        cancellation,
+      ) {
       Ok(value) => value
       Err(issue) => {
         output.cancel()
-        return Err(Store(issue))
+        return Err(issue)
       }
     }
   } else {

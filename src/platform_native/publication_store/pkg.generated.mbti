@@ -305,7 +305,7 @@ pub(all) struct NativeSavedResultMaterialLease {
 type NativeStagedResult
 pub fn NativeStagedResult::append(Self, Bytes) -> Result[Unit, NativePublicationStoreIssue]
 pub fn NativeStagedResult::cancel(Self) -> Result[Unit, NativePublicationStoreIssue]
-pub fn NativeStagedResult::seal(Self, @publication_payload.PublicationPayloadRequest, String, Int32, Int32) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue]
+pub fn NativeStagedResult::seal(Self, @publication_payload.PublicationPayloadRequest, String, Int32, Int32, observe_bytes? : (Int32) -> Result[Unit, NativePublicationStoreIssue]) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue]
 
 type PayloadCleanupOwner
 pub fn PayloadCleanupOwner::pending(Self) -> Bool

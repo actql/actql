@@ -762,7 +762,7 @@ pub fn number_value(w : Writer, value : Double) -> Unit raise EncodeFailure {
       }
       let bytes = digits + (if integer < 0 { 1 } else { 0 })
       if bytes > w.remaining_bytes {
-        fail(w, OutputLimit)
+        fail_output_bytes(w, bytes)
       }
       w.remaining_bytes -= bytes
       return

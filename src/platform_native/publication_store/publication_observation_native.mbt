@@ -171,6 +171,7 @@ fn Store::verify_recovered_payload_digest_in_scope(
   info : NativePublicationPayloadInfo,
   current : () -> Bool,
   frames? : @publication.DurableResultRowFrames,
+  observe_bytes? : (Int32) -> Result[Unit, NativePublicationStoreIssue],
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let reader = match
     self.root.open_reader_with_custody(info.object_name, info.generation) {
@@ -210,6 +211,10 @@ fn Store::verify_recovered_payload_digest_in_scope(
       )
       is Err(_) {
       return self.fail_payload_verification(Reader(reader), DigestMismatch)
+    }
+    if observe_bytes is Some(observe) &&
+      observe(chunk.bytes.length()) is Err(issue) {
+      return self.fail_payload_verification(Reader(reader), issue)
     }
     if chunk.eof {
       break

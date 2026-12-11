@@ -85,6 +85,47 @@ fn append_staged_result_text(
 }
 
 ///|
+fn seal_staged_result_cancellable(
+  staged : @store.NativeStagedResult,
+  request : @payload.PublicationPayloadRequest,
+  digest : String,
+  row_bytes : Int32,
+  depth : Int32,
+  cancellation : NativeSaveCancellation,
+) -> Result[@store.NativePublicationPayloadInfo, NativePublicationOutputIssue] {
+  let refusal : Ref[NativePublicationOutputIssue?] = Ref(None)
+  let observe_bytes = cancellation.observe.map(_ => {
+    bytes => {
+      cancellation
+      .check(bytes, 0, incomplete_work=1)
+      .map_err(issue => {
+        refusal.val = Some(issue)
+        @store.RecoveryRequired
+      })
+    }
+  })
+  staged
+  .seal(request, digest, row_bytes, depth, observe_bytes?)
+  .map_err(issue => {
+    match (refusal.val, issue) {
+      (Some(original), @store.RecoveryRequired) => original
+      (
+        Some(original),
+        @store.OperationCleanup(Some(@store.RecoveryRequired), cleanup),
+      ) =>
+        SaveCancellationCleanup(
+          match original {
+            SaveCancellationObservation(observation) => Some(observation)
+            _ => None
+          },
+          cleanup,
+        )
+      _ => Store(issue)
+    }
+  })
+}
+
+///|
 // Stay at the same bounded file writer. An output batch may span multiple
 // observation intervals, so split even a single large exported row. Count
 // the previous chunk only after append_stream successfully wrote it.

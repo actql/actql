@@ -37,7 +37,9 @@ pub fn NativeStagedResult::seal(
   _ : String,
   _ : Int32,
   _ : Int32,
+  observe_bytes? : (Int32) -> Result[Unit, NativePublicationStoreIssue],
 ) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue] {
+  ignore(observe_bytes)
   Err(UnsupportedTarget)
 }
 
