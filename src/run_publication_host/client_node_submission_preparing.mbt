@@ -115,7 +115,7 @@ pub fn[E] prepare_client_node_submission_preparing(
     issued.body.length().to_int64() > issued_bound ||
     usage.key != usage_key.key ||
     usage.body.length().to_int64() > usage_bound ||
-    usage.revision < issued.revision {
+    usage.revision != issued.revision {
     return Err(Observation(custody_lost))
   }
   let retired = match
@@ -123,6 +123,7 @@ pub fn[E] prepare_client_node_submission_preparing(
     Ok(value) => value
     Err(issue) => return Err(Observation(issue))
   }
+  let mut replay_retirement = false
   let retirement = match (restart, retirement_revision) {
     (Some(decision), Some(revision)) => {
       // The internal caller authenticated the old epoch under the same scope.
@@ -148,7 +149,10 @@ pub fn[E] prepare_client_node_submission_preparing(
           custody_lost,
         ) {
         Ok(Some(plan)) => Some(plan)
-        Ok(None) => return Err(Observation(custody_lost))
+        Ok(None) => {
+          replay_retirement = true
+          None
+        }
         Err(issue) => return Err(Observation(issue))
       }
     }
@@ -188,6 +192,11 @@ pub fn[E] prepare_client_node_submission_preparing(
     usage=Some(() => Ok(Some(usage))),
     before_construction=Some(fund_construction),
     max_retained_intent_bytes~,
+    missing_observation=if replay_retirement {
+      Some(custody_lost)
+    } else {
+      None
+    },
     fresh_store_usage=true,
     check_restart_usage=true,
     retired~,
@@ -201,6 +210,21 @@ pub fn[E] prepare_client_node_submission_preparing(
       if client_submitted_intent_wire(before.intent) !=
         client_submitted_intent_wire(intent) {
         return Err(Observation(custody_lost))
+      }
+      if replay_retirement {
+        let link = match
+          read(
+            CLIENT_SUBMISSION_RESTART_NAMESPACE,
+            reference.request_id,
+            CLIENT_SUBMITTED_JOURNAL_BODY_BYTES.to_int64(),
+          ) {
+          Ok(value) => value
+          Err(issue) => return Err(Observation(issue))
+        }
+        guard verify_client_submitted_journal_restart(before, link)
+          is Ok(Some(_)) else {
+          return Err(Observation(custody_lost))
+        }
       }
       return Ok(RetainedSubmission(snapshot))
     }
@@ -240,6 +264,8 @@ pub fn[E] prepare_client_node_submission_preparing(
         None,
       )
     }
+    Err(ChangedIntent) if replay_retirement =>
+      return Err(Observation(custody_lost))
     Err(EpochRejected(validity)) => (None, Some(validity))
     Err(issue) => return Err(issue)
   }

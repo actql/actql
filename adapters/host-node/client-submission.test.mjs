@@ -1621,6 +1621,15 @@ test('combined submitted retirement refuses a different owner, a wrong revision,
   }
 });
 
+test('combined retirement and restart replays its committed binding after kill without another Write', async t => {
+  const {run, counts} = await combinedRetirementProcess(t);
+  await assert.rejects(run('after'), {signal: 'SIGKILL'});
+  const before = counts();
+  assert.deepEqual(before, {live: 1, issued: '2', retired: '1', links: 1, runs: 0});
+  await run('retry-after');
+  assert.deepEqual(counts(), before);
+});
+
 test('combined standalone retirement retains restart custody after the last live submission is retired', async t => {
   const {run, counts} = await combinedRetirementProcess(t);
   await run('retire-only');
@@ -1629,6 +1638,11 @@ test('combined standalone retirement retains restart custody after the last live
 });
 
 for (const [problem, mutate] of [
+  ['only the usage revision advances', db => {
+    const updated = db.prepare(`UPDATE actql_records SET revision=revision+1
+      WHERE namespace='client_submitted_intent_usage' AND record_key='retained'`).run();
+    assert.equal(updated.changes, 1);
+  }],
   ['the retirement tally is absent', db => db.exec("DELETE FROM actql_records WHERE namespace='client_submitted_intent_retirement'")],
   ['the restart link and its tally are absent', db => db.exec("DELETE FROM actql_records WHERE namespace='client_submission_restarts'")],
   ['the restart link differs with the same byte count', db => {

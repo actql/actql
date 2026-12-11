@@ -279,6 +279,33 @@ export function installNodeValuesPreparing(moon: unknown, journal: Journal) {
         maxRetainedIntentBytes < 0n) throw issue('ClientSubmittedIntentCapacity');
     const referenceWire = JSON.stringify(reference), epochWire = JSON.stringify(reference.epoch);
     const retainedLimit = encodeJournalWord64(maxRetainedIntentBytes, 'i64');
+    const prepare = (rows: Rows, authority: EpochOriginal, authorized: () => boolean) => {
+      const clock = journal.epoch.selectClock(authority, epochWire, authorityScopeCid, observedAt, undefined);
+      const initialProblem = input.initialProblem === undefined || attemptId === undefined ? undefined :
+        runtimeTupleFromFields({0: input.namespaceId, 1: attemptId,
+          2: input.initialProblem.code, 3: input.initialProblem.classification});
+      return runtime.clientPrepareNodeSubmissionPreparing(authority.custody, clock.original,
+        referenceWire, intent, ...encodeJournalWord64(authority.revision, 'i64'), authority.body,
+        maxRecords, ...retainedLimit, submissionPhysicalRead(rows, fundBody), fundSubmission, fundRun,
+        fundEncode, authorized, initialProblem, restartArgument(input), authority.authenticate,
+        input.retirementRevision === undefined ? undefined : runtimeTupleFromFields({
+          ...encodeJournalWord64(input.retirementRevision, 'i64'),
+        }));
+    };
+    // A committed composite request can be answered from its retained binding
+    // on the original Read, without acquiring a second Write.
+    if (input.retirementRevision !== undefined) {
+      const retained = journal.facts.read(rows => {
+        const authorized = currentLoan(rows, current);
+        if (!authorized()) throw issue('ClientSubmissionEpochUnauthorized');
+        return journal.epoch.withOriginal(rows, fundBody, authority => {
+          const decision = committedData(prepare(rows, authority, authorized));
+          if (!authorized()) throw issue('ClientSubmissionEpochUnauthorized');
+          return runtimeField(decision, 0) === 'retained';
+        });
+      });
+      if (retained) return Object.freeze({kind: 'retained'});
+    }
     let staged: Readonly<{plan: RuntimeObject; refusal?: EpochRefusal; name?: NamedObservation}> | undefined;
     let acknowledgedRollback = false;
     let semanticRefusal: Readonly<{error: Error; decision: AttemptDecision}> | undefined;
@@ -309,17 +336,7 @@ export function installNodeValuesPreparing(moon: unknown, journal: Journal) {
             if (selected.kind !== 'missing') throw issue('ClientSubmissionNameUnresolvable');
             vacancy = selected.vacancy;
           }
-          const clock = journal.epoch.selectClock(authority, epochWire, authorityScopeCid, observedAt, undefined);
-          const initialProblem = input.initialProblem === undefined || attemptId === undefined ? undefined :
-            runtimeTupleFromFields({0: input.namespaceId, 1: attemptId,
-              2: input.initialProblem.code, 3: input.initialProblem.classification});
-          const reply = runtime.clientPrepareNodeSubmissionPreparing(authority.custody, clock.original,
-            referenceWire, intent, ...encodeJournalWord64(authority.revision, 'i64'), authority.body,
-            maxRecords, ...retainedLimit, submissionPhysicalRead(rows, fundBody), fundSubmission, fundRun,
-            fundEncode, authorized, initialProblem, restartArgument(input), authority.authenticate,
-            input.retirementRevision === undefined ? undefined : runtimeTupleFromFields({
-              ...encodeJournalWord64(input.retirementRevision, 'i64'),
-            }));
+          const reply = prepare(rows, authority, authorized);
           if (runtimeIsError(reply)) {
             const code = runtimeField(reply, 0);
             if (code === 'ClientSubmittedIntentConflict' || code === 'ClientSubmittedIntentCapacity') {

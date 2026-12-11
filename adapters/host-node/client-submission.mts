@@ -120,7 +120,7 @@ type ValuesInstallation = ValuesLookupInstallation &
   Pick<Installation, 'admitPreparedSubmission'> & Readonly<{
   moon: Core;
   prepareSubmit: Prepare & Readonly<{
-    checkSubmissionJournalCapacity(prepared: object, reference: string, intent: unknown): boolean;
+    checkSubmissionJournalCapacity(prepared: object, reference: string, intent: unknown, restart: boolean): boolean;
   }>;
   submittedIntentOriginal(request: Actor): unknown;
   finishNamedPreparation?(request: NamedRequest): void;
@@ -366,7 +366,8 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
     } catch (error) {return {kind: 'failed', error};}
     await assertScope(value, scope);
     if (typeof original !== 'object' || original === null) fail('ClientPreparedSubmissionUnavailable');
-    if (fresh && !prepareSubmit.checkSubmissionJournalCapacity(original, JSON.stringify(value.submissionRef), intent)) return undefined;
+    if (fresh && !prepareSubmit.checkSubmissionJournalCapacity(original, JSON.stringify(value.submissionRef),
+      intent, value.unresolvedHistory !== undefined)) return undefined;
     return {kind: 'prepared', value: prepared};
   };
   const projectRetained = async (value: AttemptRequest, scope: Scope, requestId: string, intent: unknown,

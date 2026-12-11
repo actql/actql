@@ -658,3 +658,58 @@ test "an archived restart remains charged against the original submission byte c
     Some((4L, @utf8.encode("1:" + remaining.to_string()))),
   )
 }
+
+///|
+test "restart premeasurement and the row writer agree at the exact byte limit" {
+  let intent = append_original_record().intent
+  let cid = "sha256:" + "0".repeat(64)
+  let unmarked = client_submitted_intent_journal_row_body("", intent).unwrap()
+  let marked = client_submitted_intent_journal_row_body(
+    "",
+    intent,
+    restart_cid=Some(cid),
+  ).unwrap()
+  assert_eq(marked.length() - unmarked.length(), 88)
+  let writer = @encode.measuring_writer(
+    CLIENT_SUBMITTED_JOURNAL_BODY_BYTES,
+    2,
+    1,
+  )
+  @encode.string_value(writer, client_submitted_intent_wire(intent))
+  let (intent_bytes, _, _) = @encode.finish_measurement_usage(writer)
+  let limit = CLIENT_SUBMITTED_JOURNAL_BODY_BYTES - (intent_bytes - 2)
+  let reference = "x".repeat(
+    CLIENT_SUBMITTED_JOURNAL_BODY_BYTES - marked.length(),
+  )
+  assert_eq(
+    measure_client_submission_row(reference, limit, None, None, None, true),
+    Ok(()),
+  )
+  assert_eq(
+    client_submitted_intent_journal_row_body(
+      reference,
+      intent,
+      restart_cid=Some(cid),
+    )
+    .unwrap()
+    .length(),
+    CLIENT_SUBMITTED_JOURNAL_BODY_BYTES,
+  )
+  let over = reference + "x"
+  assert_eq(
+    measure_client_submission_row(over, limit, None, None, None, true),
+    Err(CapacityExceeded),
+  )
+  assert_eq(
+    client_submitted_intent_journal_row_body(
+      over,
+      intent,
+      restart_cid=Some(cid),
+    ),
+    Err(CapacityExceeded),
+  )
+  assert_eq(
+    measure_client_submission_row(over, limit, None, None, None, false),
+    Ok(()),
+  )
+}

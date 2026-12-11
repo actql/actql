@@ -7,6 +7,7 @@ pub fn check_client_submission_journal_capacity(
   reference : ClientSubmissionReferenceRecord,
   intent : ClientSubmittedIntent,
   node_status~ : Bool,
+  restart~ : Bool = false,
 ) -> Result[Unit, ClientJournalEncodingIssue] {
   let id = client_submission_reference_record_request_id(reference)
   guard prepare_source_free_client_request_identity(
@@ -30,6 +31,7 @@ pub fn check_client_submission_journal_capacity(
     intent,
     request,
     node_status,
+    restart,
     model_outcome~,
   )
 }
@@ -40,6 +42,7 @@ pub fn check_client_effect_submission_journal_capacity(
   reference : ClientSubmissionReferenceRecord,
   intent : ClientSubmittedIntent,
   node_status~ : Bool = false,
+  restart~ : Bool = false,
 ) -> Result[Unit, ClientJournalEncodingIssue] {
   guard prepare_client_effect_request_identity(
       prepared,
@@ -56,6 +59,7 @@ pub fn check_client_effect_submission_journal_capacity(
     intent,
     request,
     node_status,
+    restart,
     model_outcome=true,
   )
 }
@@ -67,6 +71,7 @@ fn measure_client_submission_capacity(
   intent : ClientSubmittedIntent,
   request : ClientRequestIdentity,
   node_status : Bool,
+  restart : Bool,
   model_outcome~ : Bool,
 ) -> Result[Unit, ClientJournalEncodingIssue] {
   let reference_wire = client_submission_reference_record_wire(reference)
@@ -85,7 +90,15 @@ fn measure_client_submission_capacity(
     @encode.OutputLimit => return Err(CapacityExceeded)
     _ => return Err(Encoding)
   }
-  match measure_client_submission_row(reference_wire, limit, None, None, None) {
+  match
+    measure_client_submission_row(
+      reference_wire,
+      limit,
+      None,
+      None,
+      None,
+      restart,
+    ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
@@ -139,6 +152,7 @@ fn measure_client_submission_capacity(
       admission,
       None,
       Some((0L, None)),
+      restart,
     ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -176,6 +190,7 @@ fn measure_client_submission_capacity(
       admission,
       Some(original),
       Some((max_observation_revision, Some(observation.key()))),
+      restart,
     )
   }
   for
@@ -270,6 +285,7 @@ fn measure_client_submission_row(
   admission : Result[String, ClientJournalEncodingIssue]?,
   original : String?,
   observation : (Int64, String?)?,
+  restart : Bool,
 ) -> Result[Unit, ClientJournalEncodingIssue] {
   if limit < 1 {
     return Err(CapacityExceeded)
@@ -288,7 +304,11 @@ fn measure_client_submission_row(
         original,
         observation,
         None,
-        None,
+        if restart {
+          Some("sha256:" + "0".repeat(64))
+        } else {
+          None
+        },
       ) {
       Ok(_) => ()
       Err(issue) => return Err(issue)

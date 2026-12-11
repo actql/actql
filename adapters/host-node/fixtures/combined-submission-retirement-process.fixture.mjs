@@ -13,9 +13,12 @@ let now = Date.now();
 Date.now = () => now;
 const sqlExec = DatabaseSync.prototype.exec;
 let armed = false;
+let replayWrites = 0;
+let replaying = false;
 const standalone = phase.startsWith("standalone-");
 // The product captures the original method when it opens the connection.
 DatabaseSync.prototype.exec = function (statement) {
+  if (replaying && statement === 'BEGIN IMMEDIATE') replayWrites++;
   if (armed && statement === 'COMMIT' && this.prepare(
     "SELECT count(*) AS n FROM sqlite_schema WHERE type='table' AND name='actql_records'",
   ).get().n === 1 && this.prepare(
@@ -59,6 +62,20 @@ if (phase === 'corrupt') {
       await custody.restartAndRetire(directory, {previous, fresh, acknowledgement, expectedRevision: 0n,
         actorId: userInfo().username, now});
       assert.fail('the process must stop at the real SQLite COMMIT boundary');
+    } else if (phase === 'retry-after') {
+      const same = {...refs, expectedRevision: 0n, actorId: userInfo().username, now};
+      replaying = true;
+      try {
+        assert.deepEqual(await custody.restartAndRetire(directory, same), {kind: 'retained'});
+        const fresh = client.newSubmission({nonce: 'different-fresh-after-restart'});
+        await assert.rejects(custody.restartAndRetire(directory, {...same, fresh}),
+          {code: 'ClientSubmittedIntentCustodyLost'});
+        await assert.rejects(custody.restartAndRetire(directory, {...same, sql: 'SELECT 2 AS n'}),
+          {code: 'ClientSubmittedIntentCustodyLost'});
+      } finally {
+        replaying = false;
+      }
+      assert.equal(replayWrites, 0);
     } else if (phase === 'retire-only') {
       const {previous} = refs;
       assert.equal(custody.retire(directory, previous, now, 0n), true);

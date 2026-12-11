@@ -144,12 +144,11 @@ pub fn[E] confirm_client_node_submission_preparing(
   }
   let expected_retired = prior_retired_count +
     (if value.retirement is Some(_) { 1 } else { 0 })
-  if retired_count < expected_retired {
+  if retired_count < expected_retired || issued.revision != usage.revision {
     return Err(custody_lost)
   }
   let settled = group.issued.revision + 1L
   if issued.revision == settled &&
-    usage.revision == group.usage.revision + 1L &&
     issued.body == group.append.issued_body &&
     usage.body == group.next_usage &&
     retired_count == expected_retired {
@@ -157,13 +156,14 @@ pub fn[E] confirm_client_node_submission_preparing(
   }
   // Another authentic acceptance may advance the global counters after this
   // commit. The unchanged original Preparing is still required.
-  guard issued.revision >= settled &&
-    usage.revision >= group.usage.revision + 1L &&
-    count.to_int64() - expected_count.to_int64() == issued.revision - settled &&
-    usage.revision - (group.usage.revision + 1L) >= issued.revision - settled &&
-    usage.revision - (group.usage.revision + 1L) - (issued.revision - settled) <=
-    (retired_count - expected_retired).to_int64() &&
-    (issued.revision > settled || retired_count > expected_retired) &&
+  let new_issues = count.to_int64() - expected_count.to_int64()
+  let new_revisions = issued.revision - settled
+  // Each issue advances both rows once. A standalone retirement also advances
+  // them once, without issuing a record. A composite counts as one issue.
+  guard new_revisions > 0L &&
+    new_issues >= 0L &&
+    new_revisions >= new_issues &&
+    new_revisions - new_issues <= (retired_count - expected_retired).to_int64() &&
     client_submitted_journal_usage(
       usage,
       count - retired_count,

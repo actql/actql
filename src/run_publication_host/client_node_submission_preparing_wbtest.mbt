@@ -362,6 +362,25 @@ test "the accepted Preparing transaction lends the actual first submit attempt a
   }
   let copy = rows.copy()
   assert_true(verify(copy) is Ok(Some(_)))
+  // A subsequent issue and standalone retirement each move both physical
+  // generations. Only the issue increases cumulative issued count.
+  let after_retirement = rows.map(item => {
+    let (namespace_name, row) = item
+    if namespace_name == "client_submitted_intent_custody" {
+      (namespace_name, { ..row, body: b"2", revision: 10L, })
+    } else if namespace_name == "client_submitted_intent_usage" {
+      (namespace_name, { ..row, revision: 10L, })
+    } else {
+      item
+    }
+  })
+  after_retirement.push(
+    (CLIENT_SUBMISSION_RETIREMENT_NAMESPACE, inventory_row("retired", b"1")),
+  )
+  assert_true(verify(after_retirement) is Ok(Some(_)))
+  let usage = after_retirement[2]
+  after_retirement[2] = (usage.0, { ..usage.1, revision: 11L, })
+  assert_true(verify(after_retirement) is Err("foreign"))
   assert_eq(
     read_client_submission_preparing_attempt(
       "local",

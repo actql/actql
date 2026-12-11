@@ -249,8 +249,7 @@ fn[E] prepare_client_submitted_journal_retirement(
     count < total &&
     client_submitted_journal_usage(usage, total - count, max_records)
     is Ok(bytes) &&
-    usage.revision >= issued.revision &&
-    usage.revision - issued.revision <= count.to_int64() else {
+    usage.revision == issued.revision else {
     return Err(custody_lost)
   }
   let archive = match record.restart_cid {
@@ -428,8 +427,7 @@ pub fn validate_client_submitted_journal_restart_census(
     is Ok((restarts, restart_bytes)) &&
     client_submitted_journal_usage(usage, count - retired, max_records)
     is Ok(retained_bytes) &&
-    usage.revision >= issued.revision &&
-    usage.revision - issued.revision <= retired.to_int64() &&
+    usage.revision == issued.revision &&
     restart_bytes <= max_retained_bytes &&
     retained_bytes <= max_retained_bytes - restart_bytes else {
     return false
@@ -556,7 +554,8 @@ pub fn[E] stage_client_node_submission_retirement(
     is Ok(Some(usage)) &&
     read(CLIENT_SUBMISSION_RETIREMENT_NAMESPACE, "retired", issued_bound)
     is Ok(retired) &&
-    usage.revision < 9223372036854775807L else {
+    usage.revision == issued.revision &&
+    issued.revision < 9223372036854775807L else {
     return Err(custody_lost)
   }
   let plan = match
@@ -591,7 +590,13 @@ pub fn[E] stage_client_node_submission_retirement(
   match plan {
     None => Ok(false)
     Some(plan) =>
-      if visit_client_submitted_journal_retirement(
+      if write(
+          issued_key.namespace_name,
+          issued_key.key,
+          Some(issued.revision),
+          issued.body,
+        ) &&
+        visit_client_submitted_journal_retirement(
           plan,
           write,
           remove,
