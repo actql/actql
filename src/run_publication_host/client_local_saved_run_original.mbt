@@ -270,6 +270,7 @@ pub fn[E] inspect_client_local_saved_run_reference(
         Ok({
           snapshot: {
             ..snapshot,
+            physical_start_unclaimed: !run.physical_start_claimed,
             physically_unstarted: !run.physical_start_claimed &&
             (
               owner_required is Some(SavedSourceOwnerRequired) ||

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import type {FixtureModelPorts} from './source-multi-infer-evidence.mjs';
 import {readCombinedModelEvidence} from './model-custody-fixture.mjs';
 import {providerBindingOriginals} from './model-provider-binding-fixture.mjs';
-import {inferTerminalFailureData, createInferFailureObserver} from './packed-infer-preparation-diagnostic.mjs';
+import {inferTerminalFailureData, createInferFailureObserver, packedLocalApprovalFailureData} from './packed-infer-preparation-diagnostic.mjs';
 import {execFileSync} from 'node:child_process';
 import {createHash, generateKeyPairSync, sign} from 'node:crypto';
 import {appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
@@ -54,7 +54,7 @@ const authorization: {
   hostKey: {keyId: string; privateKey: string};
   reviewers: {keyId: string; reviewerId: string; principalId: string; publicKey: string}[];
   accountConfiguration: string;
-  observe?: ReturnType<typeof createInferFailureObserver>;
+  observe?: (name: string, detail: unknown) => void;
   faultInjection?: (name: string) => Promise<void>;
   [name: string]: unknown;
 } = {
@@ -92,7 +92,13 @@ let stopBeforeAcknowledgement;
 let started!: () => void;
 const ready = new Promise<void>(resolve => { started = resolve; });
 const inferFailureObservations: unknown[] = [];
-authorization.observe = createInferFailureObserver({
+const localApproval = mode === 'approval-approve' && transport === 'local';
+const approvalFailures = new Map<string, NonNullable<ReturnType<typeof packedLocalApprovalFailureData>>>();
+authorization.observe = localApproval ? (name, detail) => {
+  if (approvalFailures.has(name)) return;
+  const evidence = packedLocalApprovalFailureData(name, detail);
+  if (evidence !== undefined) approvalFailures.set(name, evidence);
+} : createInferFailureObserver({
   record:value=>inferFailureObservations.push(value),
   emit:value=>console.error(JSON.stringify(value)), readCalls:()=>calls,
 });
@@ -181,6 +187,7 @@ if (transport === 'http') {
   client = await connect({mode: 'local', owner: 'local',
     durability: 'durable', installation: installationOptions});
 }
+let failed = false;
 try {
   const submissionPath = join(root, 'submission.json');
   const recovering = mode === 'replay' || approval && !waiting;
@@ -307,8 +314,21 @@ try {
   console.log(JSON.stringify({mode, transport, status: terminal.status, calls,
     evidenceHoldings: 4}));
   }
+} catch (cause) {
+  failed = true;
+  throw cause;
 } finally {
-  await client.close();
+  try { await client.close(); }
+  catch (cause) {failed = true; throw cause;}
+  finally {
+    if (failed) {
+      try {
+        for (const evidence of approvalFailures.values()) {
+          console.error(JSON.stringify({mode, transport, calls, ...evidence}));
+        }
+      } catch { /* Keep the original failure even if its diagnostic cannot be written. */ }
+    }
+  }
   if (server !== undefined) {
     server.closeAllConnections();
     await new Promise<Error | undefined>(resolve => server!.close(resolve));

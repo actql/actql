@@ -4,6 +4,7 @@ priv enum StatusContractCommit {
   LostReplyProven
   LostReplyUnproven
   LostReplyReadFailed
+  ConflictAfterIssue
 }
 
 ///|
@@ -95,12 +96,15 @@ async fn StatusContractFixture::status(
   commit : StatusContractCommit,
   during_observation~ : () -> Unit = () => (),
   before_commit_reply~ : async () -> Unit = () => (),
+  selected_original~ : (ClientSavedSubmissionSnapshot) -> ClientSavedSubmissionSnapshot = original =>
+    original,
   read_only~ : Bool = false,
+  retain_unpublished~ : Bool = false,
   at~ : String = "2026-10-21T00:00:02.000Z",
 ) -> Result[String, ClientStatusIssue[String]] {
   let read = () => {
     original: {
-      snapshot: self.original(),
+      snapshot: selected_original(self.original()),
       stopped: None,
       matched_owner: false,
     },
@@ -121,6 +125,9 @@ async fn StatusContractFixture::status(
     },
     compare_exchange: (plan, _) => {
       self.writes += 1
+      if commit is ConflictAfterIssue {
+        return Conflict(StatusObservationChanged)
+      }
       for guard_row in plan.guards {
         guard inventory_read(
             self.rows,
@@ -203,7 +210,8 @@ async fn StatusContractFixture::status(
         8192,
         64,
       ).unwrap()
-      Ok({ value, manifest: Some(self.manifest), evidence: (), })
+      let manifest = if retain_unpublished { None } else { Some(self.manifest) }
+      Ok({ value, manifest, evidence: (), })
     },
     current: _ => Ok(()),
     release: _ => {
@@ -218,6 +226,7 @@ async fn StatusContractFixture::status(
     (_, _) => true,
     (_, _) => false,
     read_only~,
+    retain_unpublished~,
     project_control=true,
   )
 }
@@ -300,6 +309,9 @@ async test "status resolves a lost COMMIT reply only after the original attempt 
     let saved = fixture.original().state_original.unwrap().resolve().unwrap()
     status_contract_assert(saved.state_wire(), 8L, true)
     assert_eq((fixture.writes, fixture.readbacks, fixture.releases), (1, 1, 1))
+    if commit is LostReplyUnproven {
+      assert_eq(fixture.reads, 2)
+    }
   }
 }
 
@@ -322,12 +334,64 @@ async test "status refuses a different or newer original before CAS" {
     })
     if newer {
       assert_true(reply is Err(StatusObservationChanged))
+      assert_eq((fixture.reads, fixture.writes, fixture.releases), (4, 0, 2))
     } else {
       assert_true(reply is Err(StatusStateFailure(OriginalUnavailable)))
+      assert_eq((fixture.reads, fixture.writes, fixture.releases), (2, 0, 1))
     }
-    assert_eq((fixture.reads, fixture.writes, fixture.releases), (2, 0, 1))
     assert_eq(fixture.original().submission.body, prior)
   }
+}
+
+///|
+async test "status releases the first observation before reading one advanced original" {
+  let fixture = status_contract_fixture()
+  let after_release = Ref(None)
+  let result = fixture.status(true, CommitReturned, during_observation=() => {
+    if fixture.releases == 0 {
+      for index, (table, row) in fixture.rows {
+        if table == "client_runs" {
+          fixture.rows[index] = (table, { ..row, revision: row.revision + 1L, })
+        }
+      }
+    } else {
+      after_release.val = Some((fixture.releases, fixture.reads))
+    }
+  })
+  assert_eq(after_release.val, Some((1, 3)))
+  assert_true(result is Ok(_))
+  assert_eq((fixture.reads, fixture.writes, fixture.releases), (5, 1, 2))
+}
+
+///|
+async test "status does not read again for a different owner or an issued write" {
+  let foreign = status_contract_fixture()
+  let refused = foreign.status(true, CommitReturned, retain_unpublished=true, selected_original=original => {
+    if foreign.reads == 2 &&
+      original.inspection is Some(inspection) &&
+      original.run is Some(run) {
+      {
+        ..original,
+        run: Some({ ..run, revision: run.revision + 1L, }),
+        inspection: Some({
+          ..inspection,
+          request: {
+            ..inspection.request,
+            caller_request_id: "foreign request",
+          },
+        }),
+      }
+    } else {
+      original
+    }
+  })
+  assert_true(refused is Err(StatusObservationChanged))
+  assert_eq((foreign.reads, foreign.writes, foreign.releases), (2, 0, 1))
+  let issued = status_contract_fixture()
+  assert_true(
+    issued.status(true, ConflictAfterIssue) is Err(StatusObservationChanged),
+  )
+  assert_eq((issued.reads, issued.writes, issued.releases), (2, 1, 1))
 }
 
 ///|

@@ -456,6 +456,8 @@ pub fn client_local_signing_use_wire(@remote_credential.LocalSigningCredentialUs
 
 pub fn client_new_node_journal_point_selection() -> @run_publication_host.ClientJournalPointSelection
 
+pub fn client_node_account_requires_original_preparation(AuthorizationAccount, String?, String, String) -> Bool
+
 pub fn client_node_attach_run(NodeAttachInput, () -> @js_async.Promise[NodeAttachScope], () -> NodeAttachOriginal, (NodeAttachDefinition) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[NodeAttachOutcome]
 
 pub fn client_node_check_keyed_run_journal_write(@run_publication_host.ClientKeyedRunJournalWrite, Bytes, Int64, Int64, Int64, Int64) -> NodeKeyedJournalUsage
@@ -522,9 +524,13 @@ pub fn client_node_saved_run_read_error(ClientNodeSavedRunIssue) -> @journal.Hos
 
 pub fn client_node_saved_run_status_read_error(ClientNodeSavedRunIssue) -> @journal.HostError
 
-pub fn client_node_status_run(@journal.Journal, NodeStatusServices, (Int64, Int64) -> Bool, () -> @js_async.Promise[Unit], Bool) -> @js_async.Promise[NodeStatusOutcome]
+pub fn client_node_status_run(@journal.Journal, NodeStatusServices, (Int64, Int64) -> Bool, () -> @js_async.Promise[Unit], Bool, Bool) -> @js_async.Promise[NodeStatusOutcome]
 
 pub fn client_node_submission_epoch_clock_accepts(Double) -> Bool
+
+pub fn client_node_values_cancellation_authority(String, String, Bool, Bool, () -> Bool, () -> Unit, () -> Bool) -> () -> Bool
+
+pub fn client_node_values_prework_cleanup_ready(ClientNodeValuesPreworkStopFacts, Bool) -> Bool
 
 pub fn client_node_values_publication_original(@run_publication_host.ClientLocalNodeValuesFirstWrite) -> ClientNodeValuesPublication
 
@@ -6164,6 +6170,8 @@ pub fn client_project_node_local_model_preparation(@run_publication_host.ClientL
 
 pub fn client_project_node_local_settings(FixedArray[(String, Bytes, FixedArray[Double])], String, FixedArray[Double], (Bytes) -> String, ((String, String, Bytes) -> Bool)?) -> Result[@run_publication_host.ClientLocalJournalSettingsOriginal, @run_publication_host.ClientLocalOriginalCodecIssue]
 
+pub fn client_project_node_local_signed_preparation(@run_publication_host.ClientLocalNodeValuesInstalledPolicy, AuthorizationAccount, String) -> Result[Bool, String]
+
 pub fn client_project_node_saved_run_attachment(Result[(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication.PublicationContract, Int64), ClientNodeSavedRunIssue]) -> Result[(@run_publication.PublicationContract, Double, Bool)?, @journal.HostError]
 
 pub fn client_project_profile_matches(@run_publication_host.ClientProjectProfileSelection, @run_publication_host.ClientProjectConfiguration?, String?) -> Bool
@@ -8666,7 +8674,8 @@ pub(all) enum ClientNodeEffectResolutionReply {
 
 pub(all) struct ClientNodeEffectResolutionServices {
   access : ClientNodeEffectJournalAccess
-  select_reviewer : (String, String) -> @run_publication_host.ClientEffectResolutionReviewer?
+  select_reviewer : (String) -> @run_publication_host.ClientEffectResolutionReviewer?
+  actor_after_original : Bool
   verify : (String, String, String) -> Bool
   attest : (String) -> ClientNodeEffectHostAttestation
   clock : () -> String
@@ -9021,6 +9030,7 @@ type ClientNodeSubmissionNameVacancy
 pub(all) struct ClientNodeUnpublishedStopFacts {
   failure_observed : Bool
   unresolved_model_calls : Bool
+  prework_cancellation : Bool
 }
 
 pub(all) struct ClientNodeUnsettledEffectResponse {
@@ -9041,6 +9051,16 @@ type ClientNodeValuesLookupFloor
 type ClientNodeValuesPayloadAllocationWrite
 
 type ClientNodeValuesPhysicalClaim
+
+pub(all) struct ClientNodeValuesPreworkStopFacts {
+  aborted : Bool
+  source_or_compute_entered : Bool
+  compute_attempted : Bool
+  setup_returned : Bool
+  source_returned : Bool
+  cleanup_returned : Bool
+  execution_bound : Bool
+}
 
 pub struct ClientNodeValuesPublication {
   accepted : @run_publication_host.ClientLocalNodeValuesPublicationOriginal

@@ -17,6 +17,7 @@ import {connect as localConnect} from '../local-node/index.mjs';
 import {openInstalledRemoteHttpHost} from '../local-node/http-host.mjs';
 import {connect as remoteConnect, getSubmissionCheckObservation, getSubmissionOutcome,
   getCheckInput, resolveCheckLocation} from '../sdk/index.mjs';
+import {localSqliteCombinedFormat} from '../../adapters/store-local/local-sqlite-format.generated.mjs';
 import {records, attributes, field, assertNoMetricExemplars} from './test/otlp-fixture.mjs';
 
 import type {AddressInfo} from 'node:net';
@@ -56,9 +57,9 @@ async function collect(t: TestContext, failure = false) {
   t.after(() => new Promise<Error | undefined>(resolve => server!.close(resolve)));
   return {packets, endpoint: `http://127.0.0.1:${(server.address() as AddressInfo).port}`};
 }
-function requestRows(path: string) {
+function journalCount(path: string, sql: string) {
   const database = new DatabaseSync(path, {readOnly: true});
-  try { return database.prepare('SELECT count(*) AS n FROM client_requests').get()!.n; }
+  try { return database.prepare(sql).get()!.n; }
   finally { database.close(); }
 }
 
@@ -87,6 +88,13 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
     reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: owner,
       publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}]},
   };
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const combined = transport === 'local';
+  const journal = combined ? join(installation.directory, stateDirectory, journalDatabaseFile)
+    : join(installation.directory, 'requests/client-requests.sqlite3');
+  const runRows = () => journalCount(journal, combined
+    ? "SELECT count(*) AS n FROM actql_records WHERE namespace = 'client_runs'"
+    : 'SELECT count(*) AS n FROM client_requests');
   let client: Client | undefined, host: Host | undefined, server: Server | undefined;
   const manager = new AsyncLocalStorageContextManager().enable();
   assert.equal(context.setGlobalContextManager(manager), true);
@@ -118,16 +126,15 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
         traceContext: adapter.currentContext});
     } else client = await localConnect({mode: 'local', owner: 'local',
       durability: 'durable', installation});
-    const journal = join(installation.directory, 'requests/client-requests.sqlite3');
     const check = await client.check(`SELECT ${sentinel} FROM`, {kind: 'text', scope: 'bound_input', format: 'sql'});
     assert.equal((check as ReportedCheck).report.verdict, 'invalid');
-    assert.equal(requestRows(journal), 0, 'checking creates no Run');
+    assert.equal(runRows(), 0, 'checking creates no Run');
     if (mode === 'normal') {
       const typed = await client.check('SELECT @id AS id', {kind: 'text', scope: 'bound_input', format: 'sql',
         parameterDeclarations: {id: {type: 'number'}},
         parameters: {id: 'not-a-number'}});
       assert.equal((typed as ReportedCheck).report.verdict, 'invalid');
-      assert.equal(requestRows(journal), 0, 'a value/schema mismatch creates no Run');
+      assert.equal(runRows(), 0, 'a value/schema mismatch creates no Run');
       const original = {version: 'actql/0.1', id: sentinel};
       let rejected;
       try { await client.start(original); }
@@ -142,7 +149,7 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
       assert.equal(reason!.location.pointer, '');
       assert.deepEqual((getCheckInput(checked!, 'program') as {value: unknown}).value, original);
       assert.equal((resolveCheckLocation(checked!, reason!.location) as {pointer: string}).pointer, '');
-      assert.equal(requestRows(journal), 0,
+      assert.equal(runRows(), 0,
         'a rejected structured submission creates no Run');
     }
     const run = await client.startSource(program, {format: 'json',
@@ -154,7 +161,7 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
       assert.equal((await run.wait()).status, 'succeeded');
       assert.deepEqual(await run.result('answer').all(),
         [{id: 1, secret: sentinel}, {id: 2, secret: sentinel}]);
-      assert.equal(requestRows(journal), 1);
+      assert.equal(runRows(), 1);
       if (mode === 'normal') {
         assert.equal((await run.status()).status, 'succeeded');
         const before = adapter.status().projection!.repeated;
@@ -173,12 +180,9 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
   if (mode === 'disabled') {
     assert.equal(sink.packets.length, 0);
     assert.equal(adapter.status().projection!.dropped, 0);
-    const database = new DatabaseSync(join(installation.directory,
-      'requests/client-requests.sqlite3'), {readOnly: true});
-    try {
-      assert.equal(database.prepare("SELECT name FROM sqlite_master WHERE name = 'client_observation_runs'")
-        .get(), undefined, 'disabled observation does not allocate custody');
-    } finally { database.close(); }
+    // The combined schema includes this table without allocating any observation custody.
+    assert.equal(journalCount(journal, 'SELECT count(*) AS n FROM client_observation_runs'), 0,
+      'disabled observation does not allocate custody');
     return;
   }
   if (mode === 'overflow') {

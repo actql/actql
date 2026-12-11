@@ -10,6 +10,7 @@ pub(all) struct ClientEffectResolutionReviewer {
 pub(all) enum ClientEffectResolutionOriginalIssue {
   InvalidOriginal
   ReviewerRefused
+  ReviewerActorMismatch
   Resolution(@checkpoint.ResolutionIssue)
   State(@checkpoint.RunStateWireIssue)
   Resume(@checkpoint.ResumeIssue)
@@ -184,35 +185,6 @@ pub fn prepare_client_effect_resolution_proof_challenge(
 }
 
 ///|
-/// The configured gate selects the exact original Checkpoint named by
-/// the signed answer using the caller's single physical Read.
-pub fn[E] prepare_client_configured_effect_resolution(
-  checkpoint_cid : String,
-  resolution_wire : String,
-  approval_evidence_wire : String?,
-  at : String,
-  current : () -> Bool,
-  limits : @checkpoint.WireLimits,
-  fund_input : (Int32, Int32, Int32) -> Bool,
-  select_reviewer : (String, String) -> ClientEffectResolutionReviewer?,
-  read_original : (String) -> Result[ClientEffectCheckpointOriginal, E],
-  refuse : (ClientEffectResolutionOriginalIssue) -> E,
-) -> Result[ClientEffectResolutionProofChallenge, E] {
-  prepare_client_configured_checkpoint_resolution(
-    checkpoint_cid,
-    resolution_wire,
-    approval_evidence_wire,
-    at,
-    current,
-    limits,
-    fund_input,
-    select_reviewer,
-    id => read_original(id).map(value => EffectResolutionOriginal(value)),
-    refuse,
-  )
-}
-
-///|
 pub(all) enum ClientConfiguredResolutionOriginal {
   EffectResolutionOriginal(ClientEffectCheckpointOriginal)
   ClosedModelResolutionOriginal(
@@ -236,9 +208,10 @@ pub fn[E] prepare_client_configured_checkpoint_resolution(
   current : () -> Bool,
   limits : @checkpoint.WireLimits,
   fund_input : (Int32, Int32, Int32) -> Bool,
-  select_reviewer : (String, String) -> ClientEffectResolutionReviewer?,
+  select_reviewer : (String) -> ClientEffectResolutionReviewer?,
   read_original : (String) -> Result[ClientConfiguredResolutionOriginal, E],
   refuse : (ClientEffectResolutionOriginalIssue) -> E,
+  actor_after_original~ : Bool = false,
 ) -> Result[ClientEffectResolutionProofChallenge, E] {
   if !current() {
     return Err(refuse(ReviewerRefused))
@@ -270,7 +243,12 @@ pub fn[E] prepare_client_configured_checkpoint_resolution(
       ),
     )
   }
-  guard select_reviewer(signed.actor, signed.key_id) is Some(selected) else {
+  guard select_reviewer(signed.key_id) is Some(selected) else {
+    return Err(refuse(ReviewerRefused))
+  }
+  // The installed legacy signed entry matches the key's transport principal
+  // before its read and the signed actor during proof authentication.
+  if !actor_after_original && signed.actor != selected.registration.reviewer_id {
     return Err(refuse(ReviewerRefused))
   }
   read_original(checkpoint_id).bind(selected_original => {
@@ -329,9 +307,13 @@ fn prepare_waiting_effect_resolution_proof(
     can_authenticate &&
     valid_client_request_cid(selected.policy_cid) &&
     load_proof() is Ok(signed) &&
-    signed.actor == authority.reviewer_id &&
-    signed.key_id == authority.key_id &&
-    current() else {
+    signed.key_id == authority.key_id else {
+    return Err(ReviewerRefused)
+  }
+  if signed.actor != authority.reviewer_id {
+    return Err(ReviewerActorMismatch)
+  }
+  if !current() {
     return Err(ReviewerRefused)
   }
   let authentication : @checkpoint.HostAuthentication = {
