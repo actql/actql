@@ -55,7 +55,7 @@ pub fn prepare_client_run_state_storage_update(
     Some({
       revision: run.revision.to_int(),
       cancellation_requested: original.cancellation_head is Some(_),
-      physically_unstarted: current.source_physically_unstarted,
+      physically_unstarted: current.physically_unstarted,
       pre_dispatch_failure_confirmed: false,
       physical_close_confirmed: confirmed,
     })

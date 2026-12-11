@@ -82,7 +82,7 @@ pub fn[E] read_client_local_node_values_submission(
     inspection: None,
     state_original: None,
     task_materials: None,
-    source_physically_unstarted: false,
+    physically_unstarted: false,
   }
   if record.preparation_problem is Some(_) {
     return confirm_client_saved_initial_problem_attempt(

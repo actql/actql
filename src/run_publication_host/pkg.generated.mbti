@@ -8622,7 +8622,7 @@ pub struct ClientSavedSubmissionSnapshot {
   inspection : ClientRunJournalInspection?
   state_original : ClientRetainedRunStateOriginal?
   task_materials : String?
-  source_physically_unstarted : Bool
+  physically_unstarted : Bool
 }
 pub fn ClientSavedSubmissionSnapshot::cancellation_requested(Self) -> Bool
 
