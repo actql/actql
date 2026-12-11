@@ -6216,6 +6216,8 @@ pub fn client_read_node_checkpoint_resume_page(@journal.Journal, String, String,
 
 pub fn client_read_node_checkpoint_review(@journal.Journal, String, String, String, UInt64, UInt64, String, String, @checkpoint_runtime.WireLimits, ClientNodeEffectJournalAccess, ClientNodeModelEvidenceStorage) -> (String, String, Int32)
 
+pub fn client_read_node_combined_control_history(@run_publication_host.ClientLocalSavedRunOriginal, String, String, ClientNodePublicationRead, () -> Bool, (Int64) -> Bool, Int32, Int32, Int32) -> Result[String, String]
+
 pub fn client_read_node_direct_model_recovery(@run_publication_host.ClientLocalSavedRunOriginal, ClientNodePublicationRead, (Int64) -> Bool) -> Result[ClientNodeDirectModelRecovery?, @journal.HostError]
 
 pub fn client_read_node_direct_model_send_mask(@journal.Journal, String, Int32) -> Result[FixedArray[Bool], @journal.HostError]
@@ -6359,6 +6361,8 @@ pub fn client_select_authenticated_node_submission_epoch_clock(@run_publication_
 pub fn client_select_local_node_publication_clock(String, String?) -> Result[(@run_publication_host.ClientLocalNodePublicationClock, String, String, String, String), Unit]
 
 pub fn client_select_local_node_read_clock(String) -> Result[(@run_publication_host.ClientLocalNodeReadClock, String), Unit]
+
+pub fn client_select_node_combined_reconciliation(@run_publication_host.ClientLocalSavedRunOriginal, String, () -> Bool, (Int64) -> Bool) -> Result[String, String]
 
 pub fn client_select_node_direct_model_publication(@run_publication_host.ClientLocalSavedRunOriginal, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientLocalNodeValuesPublicationBinding, (Int32, Int32, Int32) -> Bool) -> Result[(@run_publication_host.ClientLocalNodeModelJournalOriginal, ClientNodeValuesPublication, @run_publication.PublicationContract, String), @journal.HostError]
 

@@ -449,3 +449,99 @@ fn read_configured_control_history(
   }
   Ok(@publication.ControlOperationReceiptRetained(receipt))
 }
+
+///|
+/// The saved Run and receipt point share one authorized Journal Read.
+#export_name("clientReadNodeCombinedControlHistory")
+pub fn client_read_node_combined_control_history(
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+  scope : String,
+  operation_wire : String,
+  records : ClientNodePublicationRead,
+  current : () -> Bool,
+  construction : (Int64) -> Bool,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, String] {
+  let (_, run) = saved.run()
+  let (_, nodes, depth) = @publication.local_debug_control_evidence_limits()
+  @publication_host.read_client_combined_control_history(
+    run.definition,
+    scope,
+    operation_wire,
+    current,
+    target => {
+      records
+      .point(target.key.namespace_name, target.key.key, target.max_body_bytes)
+      .map_err(_ => "ClientRunDebugEntryCorrupt")
+    },
+    bytes => {
+      let peak = client_program_local_debug_resume_receipt_construction_bytes(
+        bytes, nodes, depth, false,
+      )
+      if peak > 0L && construction(peak) {
+        Ok(())
+      } else {
+        Err("RunControlReadLimit")
+      }
+    },
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+  ).map_err(issue => {
+    match issue {
+      @publication.ControlHistoryReadDenied => "RunObservationAccessDenied"
+      @publication.InvalidControlHistoryLookup =>
+        "InvalidClientHostControlOperationLookup"
+      @publication.ControlHistoryReadLimit => "RunControlReadLimit"
+      @publication.CorruptControlHistoryReceipt => "ClientRunDebugEntryCorrupt"
+      @publication.ControlHistoryOriginalIssue(
+        @publication_host.ForeignControlHistoryRun,
+      ) => "RunObservationAccessDenied"
+      @publication.ControlHistoryOriginalIssue(
+        @publication_host.CombinedControlHistoryNotCurrent,
+      ) => "RunObservationAccessDenied"
+      @publication.ControlHistoryOriginalIssue(
+        @publication_host.CorruptCombinedControlHistory,
+      ) => "ClientRunDebugEntryCorrupt"
+      @publication.ControlHistoryOriginalIssue(
+        @publication_host.CombinedControlHistoryReadRefused(code),
+      ) => code
+    }
+  })
+}
+
+///|
+#export_name("clientSelectNodeCombinedReconciliation")
+pub fn client_select_node_combined_reconciliation(
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+  wire : String,
+  current : () -> Bool,
+  construction : (Int64) -> Bool,
+) -> Result[String, String] {
+  guard current() else { return Err("RunStateAccessDenied") }
+  guard @publication_host.client_saved_run_state_update_construction_capacity()
+    is Some((retained, working)) &&
+    construction(retained + working) else {
+    return Err("RunStateObservationUnavailable")
+  }
+  let value = @json.parse(wire, reject_duplicate_keys=true) catch {
+    _ => return Err("RunStateObservationUnavailable")
+  }
+  guard @publication.decode_run_state_wire(value) is Ok(state) else {
+    return Err("RunStateObservationUnavailable")
+  }
+  match
+    @publication_host.select_client_combined_reconciliation(
+      saved, state, current,
+    ) {
+    Ok(@publication.NoReconciliationObservation) => Ok("none")
+    Ok(@publication.ObserveOriginalPhysicalStop) => Ok("physical_stop")
+    Ok(@publication.ObserveRecordedEffectOutcome) => Ok("recorded_effect")
+    Err(@publication_host.CombinedReconciliationNotCurrent) =>
+      Err("RunStateAccessDenied")
+    Err(@publication_host.CombinedReconciliationRunState(_)) =>
+      Err("RunStateObservationUnavailable")
+  }
+}

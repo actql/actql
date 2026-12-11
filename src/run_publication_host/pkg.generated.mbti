@@ -608,6 +608,8 @@ pub fn client_checkpoint_resume_row_body(@checkpoint_runtime.ResumeIntentView) -
 
 pub fn client_checkpoint_review_body(@checkpoint_runtime.SealedCheckpoint, @run_publication.RunEvidenceValue, Int32, (Int32) -> Bool) -> Result[Bytes, ClientCheckpointJournalIssue]
 
+pub fn client_combined_control_receipt_point(String, Int64) -> ClientJournalPhysicalBodyTarget
+
 pub fn client_compilation_barrier_manifest_cid(ClientCompilationManifests) -> String
 
 pub fn client_compilation_grammar_manifest_cid(ClientCompilationManifests) -> String
@@ -3682,6 +3684,8 @@ pub fn[E] read_client_captured_result_retention(ClientJournalPhysicalKey?, (Clie
 
 pub fn[E] read_client_checkpoint_review_original(String, String, String, ClientJournalPhysicalRow, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[(ClientRunJournalEncoding, String?, String?, Bool), E], E, (Int32, Int32, Int32) -> Result[Unit, E], (Int64) -> Result[Unit, E], effect_binding? : ClientEffectWaitingBinding, close_cancelled_model? : Bool) -> Result[ClientCheckpointReviewOriginal?, E]
 
+pub fn[E] read_client_combined_control_history(@run_publication.PublicationContract, String, String, () -> Bool, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (Int32) -> Result[Unit, E], Int32, Int32, Int32) -> Result[String, @run_publication.ControlHistoryReadIssue[ClientCombinedControlHistoryIssue[E]]]
+
 pub fn[E] read_client_committed_result_in_original(ClientLocalPublicationStoreOriginal, LocalSDKDeliveryDeletionFence, String, @run_publication.CommittedPublicationLimits, ClientLocalRunPolicyOriginal, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (@run_publication.PublicationContract) -> Result[CommittedReadContext, E], (@run_publication.CommittedPublicationIssue) -> E, E, E, ClientCommittedResultReadShape, captured_retention_key? : ClientJournalPhysicalKey?, select_policy? : (String) -> Result[@run_publication.CapturedEffectDependencyBody, E]) -> Result[ClientCommittedResultRead, E]
 
 pub fn[E] read_client_effect_checkpoint_original(String, String, String, ClientJournalPhysicalRow, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[(ClientRunJournalEncoding, String?, String?, Bool), E], E, (Int32, Int32, Int32) -> Result[Unit, E], ClientEffectWaitingBinding) -> Result[ClientEffectCheckpointOriginal?, E]
@@ -3931,6 +3935,8 @@ pub fn seal_client_static_effect_explanation_facts(ClientStaticEffectExplanation
 pub fn seal_client_static_pure_explanation_facts(ClientStaticPureExplanationOriginal, Int32, Int32, Int32) -> Result[@run_publication.RunEvidenceValue, ClientExplanationFactsIssue]
 
 pub fn seal_client_structural_explanation_facts(ClientStructuralExplanationOriginal, ClientCompiledRun, PreparedClientProgram, Int32, Int32, Int32) -> Result[@run_publication.RunEvidenceValue, ClientExplanationFactsIssue]
+
+pub fn select_client_combined_reconciliation(ClientLocalSavedRunOriginal, @run_publication.RunStateWire, () -> Bool) -> Result[@run_publication.RunReconciliationObservation, ClientCombinedReconciliationIssue]
 
 pub fn[E] select_client_content_evidence_key(ClientPublicationLogicalStoreBinding, ClientContentKeySource, ClientContentKeyFiles[E]) -> Result[Bytes, ClientContentKeyIssue[E]]
 
@@ -4525,6 +4531,18 @@ pub fn[E] ClientClosedModelCheckpointOriginal::prepare_resume_stop(Self, ClientM
 pub fn ClientClosedModelCheckpointOriginal::publication_original(Self, ClientModelResumeLease, ClientLocalNodeValuesInstalledPolicy, ClientCompiledRun, @run_publication.PublicationContract, Int64, (Int32, Int32, Int32) -> Bool) -> (ClientLocalNodeValuesPublicationOriginal, @run_publication.PublicationContract, String)?
 pub fn[E] ClientClosedModelCheckpointOriginal::read_preparation(Self, String, String, (String, String) -> Result[ClientJournalPhysicalRow?, E], E, (Int64) -> Result[Unit, E]) -> Result[ClientModelResumePreparationOriginal, E]
 pub fn ClientClosedModelCheckpointOriginal::renew_resume(Self, ClientModelResumeLease, Int64, Int64, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientJournalPhysicalWritePlan, ClientEffectResolutionOriginalIssue]
+
+pub(all) enum ClientCombinedControlHistoryIssue[E] {
+  ForeignControlHistoryRun
+  CombinedControlHistoryNotCurrent
+  CorruptCombinedControlHistory
+  CombinedControlHistoryReadRefused(E)
+}
+
+pub(all) enum ClientCombinedReconciliationIssue {
+  CombinedReconciliationNotCurrent
+  CombinedReconciliationRunState(@run_publication.RunStateWireIssue)
+}
 
 pub struct ClientCommittedResultRead {
   selected : AdmittedCommittedResult
