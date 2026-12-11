@@ -1025,7 +1025,7 @@ import {installLocalHostStore, installNodeClientDispatchOwner, installNodeValues
   observeNodeRestoredModelStop, observeNodeRestoredLocalStop, recordNodeRunPhysicalStop} from './client-dispatch-owner.mjs';
 import {prepareOrdinaryHostJournal} from './ordinary-host-journal.mjs';
 import {hasCanonicalHostDatabase, rejectCanonicalHostState} from './canonical-host-root.mjs';
-import {prepareOrdinaryHostResult} from './ordinary-host-result.mjs';
+import type {prepareOrdinaryHostResult} from './ordinary-host-result.mjs';
 import {originalInitialControlClose, retainInstalledHostInitializationFailure, retainInstalledHostRuntimeFailure} from
   './installed-host-cleanup.mjs';
 import {issueInferTrustedRuntimeView, checkInferTrustedRuntimeView,
@@ -2844,9 +2844,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       localSource: {scope: configuredScope, sourceSubmission: configuredSourceOnly},
       ...(mockSourceInstallation ? {} : {rootRoster: {kind: 'configured' as const,
         files: [...selectedSourcePaths, ...selectedEffectPaths,
-          ...(typeof account?.accountConfig === 'string' ? [account.accountConfig] : [])],
-        ...(selectedSourcePaths.length > 0 || selectedEffectPaths.length > 0 || effectInstallation !== undefined
-          ? {publicationAuthority: storeAuthorityCid} : {})}})};
+          ...(typeof account?.accountConfig === 'string' ? [account.accountConfig] : [])]}})};
     const epoch = {submissionEpochNow: authorization?.faultInjection?.submissionEpochNow,
       submissionEpochTtlMs: authorization?.faultInjection?.submissionEpochTtlMs};
     return account === undefined
@@ -11112,56 +11110,22 @@ function localPublicationStoreOptions(root: string, storeAuthorityCid: string, p
   };
 }
 
-// Publishing is an explicit pre-start operation. Keep its actual first Root
-// admission through key creation and Store adoption, instead of leaving a
-// marker that makes the later Host look like an existing, keyless installation.
-// These existing owners grant no Run, Site, request or provider operation.
-async function preparePublicationRoot(root: string, principalId: string) {
+// Connector publication prepares the canonical root. Host startup adopts the
+// Account and private evidence key when it opens the Run Journal.
+async function preparePublicationRoot(root: string, profilePath: unknown) {
   const host = {};
-  const originals = {host, installation: {root}, generation: host,
-    supplier: preparePublicationRoot, moduleLifetime: import.meta};
-  const journal = prepareOrdinaryHostJournal(originals);
+  const journal = prepareOrdinaryHostJournal({host, installation: {root}, generation: host});
   const closeJournal = originalInitialControlClose(journal);
-  let result: ReturnType<typeof prepareOrdinaryHostResult> | undefined;
-  let closeResult: InitialClose | undefined;
-  let accountConstruction: ReturnType<typeof createAccountConstruction> | undefined;
-  let hostInitialization: Parameters<typeof openHostInitializationPreparation>[0] | undefined;
-  async function closeServices() {
-    if (accountConstruction !== undefined && await accountConstruction.close() !== true) {
-      throw clientOperationError('AccountReadCleanupPending');
-    }
-    if (hostInitialization !== undefined) {
-      closeHostInitializationPreparation(hostInitialization);
-      hostInitialization = undefined;
-    }
-    if (closeResult !== undefined) await closeResult();
-    await closeJournal();
-  }
   try {
-    const rootCreation = await journal.admitRootFormat(root);
-    const moon = await import(runtimeUrl.href);
-    hostInitialization = {};
-    const parent = openHostInitializationPreparation(hostInitialization, moon, originals.installation,
-      () => journal.assertInitializationCurrent(),
-      () => accountConstruction?.pending() ?? false);
-    accountConstruction = createAccountConstruction({moon, current: () => journal.assertInitializationCurrent(),
-      prepareRead: () => moon.clientProgramPrepareHostAccountRead(parent)});
-    if (rootCreation === 'new') {
-      await prepareOrdinaryLocalAccount({root, principal: principalId,
-        preparedOriginal: journal.privateEvidenceInitializationOwnership(), rootCreation, accountConstruction});
+    const files = typeof profilePath === 'string' ? [profilePath] : [];
+    if (await journal.prepareCanonicalRoot({kind: 'configured', files}) !== 'fresh') {
+      throw clientOperationError('UnknownHostRootFormat');
     }
     journal.assertInitializationCurrent();
-    const control = runtimeCore(moon).publicationControl;
-    const storeAuthorityCid = localPublicationStoreAuthorityCid(root, principalId);
-    result = prepareOrdinaryHostResult(originals, Object.freeze({root, storeAuthorityCid, control}),
-      readHostResultPublicationRunRequirements, readHostEffectResultPublicationRunRequirements);
-    closeResult = originalInitialControlClose(result);
-    await result.initialize();
-    await result.openStore(localPublicationStoreOptions(root, storeAuthorityCid), control);
-    await closeServices();
-    return moon;
+    await closeJournal();
+    return await import(runtimeUrl.href);
   } catch (cause) {
-    throw await retainInstalledHostInitializationFailure(cause, {journal, closeJournal: closeServices});
+    throw await retainInstalledHostInitializationFailure(cause, {journal, closeJournal});
   }
 }
 
@@ -11174,9 +11138,10 @@ export async function publishInstalledSource({sourceProfilePath, directory,
   if (connectorTable !== undefined) assertInstalledConnectorTable(connectorTable);
   const root = directory === undefined ? localStateRoot() : resolve(directory);
   const principalId = userInfo().username;
-  const moon = await preparePublicationRoot(root, principalId);
+  const profilePath = sourceProfilePath ?? process.env.ACTQL_LOCAL_SOURCE_PROFILE;
+  const moon = await preparePublicationRoot(root, profilePath);
   return publishInstalledSourceProfile(
-    sourceProfilePath ?? process.env.ACTQL_LOCAL_SOURCE_PROFILE, {root,
+    profilePath, {root,
       principalId, moon, runtimeUrl,
       resolveSecret: resolveSourceSecret, signal, connectorTable});
 }
@@ -11193,16 +11158,17 @@ export async function publishInstalledEffect({effectProfilePath, directory,
   hostLookupExecutionPolicy = snapshotHostLookupExecutionPolicy(hostLookupExecutionPolicy);
   const root = directory === undefined ? localStateRoot() : resolve(directory);
   const principalId = userInfo().username;
+  const profilePath = effectProfilePath ?? process.env.ACTQL_LOCAL_EFFECT_PROFILE;
   async function publish(moon: Awaited<ReturnType<typeof preparePublicationRoot>>) {
     const baseEnvironmentWire = selectInstalledHostEnvironment(moon, (await readFile(join(packageRoot,
       'spec/local-check-environment.json'), 'utf8')).trimEnd(), hostCapacityPolicy,
       hostLookupExecutionPolicy);
     return publishInstalledEffectProfile(
-      effectProfilePath ?? process.env.ACTQL_LOCAL_EFFECT_PROFILE, {root,
+      profilePath, {root,
         principalId, moon, runtimeUrl,
         baseEnvironmentWire, resolveSecret: resolveEffectSecret, signal, connectorTable});
   }
-  if (!hasCanonicalHostDatabase(root)) return publish(await preparePublicationRoot(root, principalId));
+  if (!hasCanonicalHostDatabase(root)) return publish(await preparePublicationRoot(root, profilePath));
 
   const host = {};
   const journal = prepareOrdinaryHostJournal({host, installation: {root}, generation: host});
