@@ -400,3 +400,52 @@ test "Submitted journal handoff keeps the exact original and returns only its ow
   assert_eq(@resources.ledger_usage(short.ledger), before)
   abort_request_preparation_after_cleanup(short).unwrap()
 }
+
+///|
+test "Submitted intent grammar refuses one byte short before construction" {
+  let input = [1]
+  let owner = begin_request_preparation(
+    request_parent_fixture(input),
+    input,
+    client_local_resource_policy(),
+  ).unwrap()
+  let parse = @publication_host.SubmittedJournalParse(15454)
+  let intent = @publication_host.SubmittedJournalIntent(15454, 12000, 512, 16)
+  let (_, preflight, _) = @publication_host.client_submitted_journal_decode_construction(
+    parse,
+  ).unwrap()
+  let (_, grammar, _) = @publication_host.client_submitted_journal_decode_construction(
+    intent,
+  ).unwrap()
+  let increase = grammar - preflight
+  assert_true(increase > 0L)
+  reserve_request_submitted_journal_decode(owner, input, parse).unwrap()
+  let before = @resources.ledger_usage(owner.ledger)
+  let available = @resources.ledger_limits(owner.ledger).execution_bytes -
+    before.reserved_execution_bytes
+  let blocker = @resources.reserve_capacity(
+    owner.ledger,
+    0L,
+    available - increase + 1L,
+  ).unwrap()
+  let blocked = @resources.ledger_usage(owner.ledger)
+  assert_true(
+    reserve_request_submitted_journal_decode(owner, input, intent)
+    is Err(Capacity(Resource(@resources.ExecutionLimit))),
+  )
+  assert_eq(@resources.ledger_usage(owner.ledger), blocked)
+  @resources.settle_capacity(owner.ledger, blocker).unwrap()
+  let blocker = @resources.reserve_capacity(
+    owner.ledger,
+    0L,
+    available - increase,
+  ).unwrap()
+  reserve_request_submitted_journal_decode(owner, input, intent).unwrap()
+  assert_eq(
+    @resources.ledger_usage(owner.ledger).reserved_execution_bytes,
+    @resources.ledger_limits(owner.ledger).execution_bytes,
+  )
+  @resources.settle_capacity(owner.ledger, blocker).unwrap()
+  finish_request_result_metadata(owner, input).unwrap()
+  abort_request_preparation_after_cleanup(owner).unwrap()
+}

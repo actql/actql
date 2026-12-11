@@ -103,14 +103,18 @@ fn client_run_decode_request_construction() -> @execution.PreparationRepresentat
 }
 
 ///|
-fn client_run_definition_preflight(
+fn client_journal_nested_json_preflight(
   wire : String,
+  max_input_bytes~ : Int32,
+  max_nodes~ : Int32,
+  max_depth~ : Int32,
+  data_keys~ : Bool = false,
 ) -> (Int32, Int32, Int32, Int32)? {
-  guard @source.start_json_source_preflight(wire, {
-      max_input_bytes: 65536,
-      max_nodes: 4096,
-      max_depth: 64,
-    })
+  guard @source.start_json_source_preflight(
+      wire,
+      { max_input_bytes, max_nodes, max_depth, },
+      data_keys~,
+    )
     is Ok(scan) else {
     return None
   }
@@ -125,8 +129,8 @@ fn client_run_definition_preflight(
             shape.longest_quoted_raw_utf16,
             // The scan bounds malformed prefixes as well. Its temporary
             // accounting of a key as a value can exceed the parser policy.
-            Int32::min(4096, Int32::max(1, shape.node_upper)),
-            Int32::min(64, Int32::max(1, shape.depth_upper)),
+            Int32::min(max_nodes, Int32::max(1, shape.node_upper)),
+            Int32::min(max_depth, Int32::max(1, shape.depth_upper)),
           ),
         )
       _ => return None
