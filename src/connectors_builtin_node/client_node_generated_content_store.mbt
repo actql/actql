@@ -599,26 +599,41 @@ fn release_node_content_reservation(
       used_bytes >= bytes &&
       objects >= 1L &&
       count >= 1L &&
-      total >= 1L else {
+      total >= 1L &&
+      (count != 1L || (used_bytes == bytes && objects == 1L)) else {
       node_content_abort()
       return
     }
     node_content_remove_reservation(
       rows, node_content_quota_namespace, key, bytes,
     )
-    node_content_replace_usage(
-      rows,
-      node_content_quota_namespace,
-      used_bytes,
-      objects,
-      count,
-      used_bytes - bytes,
-      objects - 1L,
-      count - 1L,
-    )
+    if count == 1L {
+      node_content_remove_usage(
+        rows, node_content_quota_namespace, used_bytes, objects,
+      )
+    } else {
+      node_content_replace_usage(
+        rows,
+        node_content_quota_namespace,
+        used_bytes,
+        objects,
+        count,
+        used_bytes - bytes,
+        objects - 1L,
+        count - 1L,
+      )
+    }
     node_content_replace_total(rows, total, total - 1L)
   })
 }
+
+///|
+extern "js" fn node_content_remove_usage(
+  rows : @node_journal.WriteRows,
+  namespace_name : String,
+  bytes : Int64,
+  objects : Int64,
+) -> Unit = "(rows, namespace, bytes, objects) => rows.removeNamespaceUsage(namespace, {bytes, objects, reservations: 1n})"
 
 ///|
 // The Write loan already exposes the same reservation reader within its original transaction.

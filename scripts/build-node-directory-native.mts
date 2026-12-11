@@ -35,6 +35,7 @@ const helperPath = 'adapters/host-node/native/napi-filesystem-helpers.inc';
 const platformPath = 'adapters/connectors/local/site/root-filesystem-platform.inc';
 const localFilesPath = 'adapters/connectors/local/site/root-filesystem.inc';
 const localWriterPath = 'adapters/connectors/local/site/root-file-writer.inc';
+const filesystemReclaimPath = 'src/platform_native/filesystem/filesystem_reclaim.inc';
 export const directoryNativeDescriptor = '_build/native/directory-original.json';
 const sha = (bytes: BinaryLike) => createHash('sha256').update(bytes).digest('hex');
 const fail: (code: string) => never = code => { throw new Error(code); };
@@ -58,8 +59,8 @@ const hashPattern = /^[a-f0-9]{64}$/u;
 const nativeTargets = new Map([['darwin-arm64', '_build/native/directory-darwin-arm64.node'],
   ['linux-x64', '_build/native/local-files-linux-x64.node']]);
 export const ordinaryCompatibilityNode = '24.21.0';
-const recipePaths = [darwinSourcePath, linuxSourcePath, helperPath, platformPath, localFilesPath,
-  localWriterPath, 'scripts/build-node-directory-native.mjs', 'scripts/build-local-node-adapters.mjs',
+const nativeHeaders = [helperPath, platformPath, localFilesPath, localWriterPath, filesystemReclaimPath];
+const recipePaths = [darwinSourcePath, linuxSourcePath, ...nativeHeaders, 'scripts/build-node-directory-native.mjs', 'scripts/build-local-node-adapters.mjs',
   'scripts/initial-control-package-images.mjs', 'toolchain.json', 'release/client-cohort.json',
   'packages/local-node/package.json'];
 const exactKeys = (value: unknown, keys: readonly string[]) => {
@@ -117,7 +118,7 @@ function validateOriginal(original: OriginalNative, bytes: Buffer, target: strin
   // Compiler dependency output includes the selected C translation unit and
   // these exact shared Source includes as well as toolchain headers. Keep
   // their original paths and verify them against this same source checkout.
-  const sourceFiles = new Set([sourcePath, helperPath, platformPath, localFilesPath, localWriterPath]);
+  const sourceFiles = new Set([sourcePath, ...nativeHeaders]);
   const names = new Set<string>();
   for (const fact of original.headers) {
     exactKeys(fact, ['path', 'bytes', 'sha256']);
@@ -356,7 +357,7 @@ export function buildNodeDirectoryNative({root = repository,
       }
     }
   }
-  const sourceFiles = [sourcePath, helperPath, platformPath, localFilesPath, localWriterPath];
+  const sourceFiles = [sourcePath, ...nativeHeaders];
   const sourceNames = new Map(sourceFiles.map(path => [realpathSync(join(root, path)), path]));
   const parent = join(root, '_build'); mkdirSync(parent, {recursive: true});
   const scratch = mkdtempSync(join(parent, 'directory-native-build-'));

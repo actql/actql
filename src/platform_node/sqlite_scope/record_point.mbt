@@ -23,8 +23,40 @@ struct SqliteRecordLoan {
   key_scan : Ref[SqliteStatement?]
   bounded_key_scan : Ref[SqliteStatement?]
   bounded_key_range : Ref[SqliteStatement?]
+  pending_effect_holdings : Ref[SqliteStatement?]
   current : () -> NodeSqliteLoanIdentity
 }
+
+///|
+/// Select pending holding keys through the combined catalog's partial index.
+pub fn SqliteRecordLoan::pending_effect_holding_keys(
+  self : Self,
+  after : String,
+  limit : Int32,
+) -> FixedArray[String] {
+  self.require_current()
+  let statement = match self.pending_effect_holdings.val {
+    Some(value) => value
+    None => {
+      let value = sqlite_prepare_record(
+        self.database,
+        READ_PENDING_EFFECT_HOLDINGS,
+      )
+      self.pending_effect_holdings.val = Some(value)
+      value
+    }
+  }
+  sqlite_pending_effect_holding_rows(statement, after, limit).map(row => {
+    sqlite_text_value(sqlite_header_key(row))
+  })
+}
+
+///|
+extern "js" fn sqlite_pending_effect_holding_rows(
+  statement : SqliteStatement,
+  after : String,
+  limit : Int32,
+) -> FixedArray[SqliteRow] = "(statement, after, limit) => statement.all(after, limit)"
 
 ///|
 struct SqliteRecordWriteLoan {
@@ -329,6 +361,7 @@ pub fn client_bind_node_sqlite_record_points(
   let key_scan = Ref(None)
   let bounded_key_scan = Ref(None)
   let bounded_key_range = Ref(None)
+  let pending_effect_holdings = Ref(None)
   let replace_exact = Ref(None)
   let bind = current => {
     database,
@@ -339,6 +372,7 @@ pub fn client_bind_node_sqlite_record_points(
     key_scan,
     bounded_key_scan,
     bounded_key_range,
+    pending_effect_holdings,
     current,
   }
   sqlite_point_bindings(header, body, exact, bind, (

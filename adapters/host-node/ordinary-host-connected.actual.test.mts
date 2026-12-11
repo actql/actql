@@ -6,7 +6,7 @@ import fs from 'node:fs/promises';
 import {createRequire, syncBuiltinESMExports} from 'node:module';
 import nodeFs, {renameSync, writeFileSync} from 'node:fs';
 import {tmpdir, userInfo} from 'node:os';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
 import {createCipheriv, createDecipheriv, createHash, createPublicKey, Hash, verify} from 'node:crypto';
 import {spawn, spawnSync} from 'node:child_process';
 import {once} from 'node:events';
@@ -32,6 +32,8 @@ import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {preparePrivatePublicationHolding} from '../host-common/private-publication-holding.mjs';
 import {scaffoldProject} from '../../packages/native-cli/lib/project-scaffold.mjs';
 import {checkStoredResultRetentionVariants} from '../../scripts/fixtures/saved-result-retention-variants.mjs';
+import {observeEffectInput} from '../../scripts/fixtures/observe-effect-input-retirement.mjs';
+import {multipleTargetMockProjectFiles} from './fixtures/mock-multiple-targets.fixture.mjs';
 
 type MockAccountOptions = Parameters<typeof initializeOrdinaryMockAccount>[0];
 type MockAccount = NonNullable<Awaited<ReturnType<typeof initializeOrdinaryMockAccount>>>;
@@ -2578,4 +2580,81 @@ test('ordinary actual Mock Host closes a refused Effect before dispatch', async 
     t.diagnostic(JSON.stringify(describeFailure(cause)));
     throw cause;
   } finally {try {await client?.close();} finally {process.chdir(cwd);}}
+});
+
+test('ordinary actual Mock Host releases a shared Effect input only after the last holding', async t => {
+  const directory = await mkdtemp(join(process.cwd(), '_build', 'actql-shared-effect-retirement-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  for (const [file, body] of Object.entries(multipleTargetMockProjectFiles())) {
+    const destination = join(directory, file);
+    await mkdir(dirname(destination), {recursive: true});
+    await writeFile(destination, body);
+  }
+  const installation = join(directory, '.actql');
+  const path = join(installation, 'state', 'client.sqlite3');
+  const cwd = process.cwd();
+  const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local',
+    installation: {directory: installation}, profile: 'mock'});
+  let client, material: string | undefined, sharedRelease: ReturnType<typeof observeEffectInput> | undefined;
+  const exec = DatabaseSync.prototype.exec;
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
+    const result = exec.call(this, sql);
+    if (sql === 'COMMIT' && material !== undefined && sharedRelease === undefined &&
+        this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get()) {
+      const retired = this.prepare(`SELECT COUNT(*) AS n FROM actql_records
+        WHERE namespace = 'effect_source_custody' AND revision = 1 AND length(record_key) = 71`).get();
+      if (retired?.n === 1) sharedRelease = observeEffectInput(installation, material);
+    }
+    return result;
+  });
+  process.chdir(directory);
+  try {
+    client = await open();
+    const program = await readFile('multiple-targets.program.json', 'utf8');
+    const original = await client.startSource(program, {format: 'json', stopBefore: 'commit'});
+    assert.equal((await original.wait()).status, 'waiting_checkpoint');
+    await client.close();
+    client = undefined;
+
+    const database = new DatabaseSync(path, {readOnly: true});
+    let originalMaterial: string;
+    try {
+      const rows = database.prepare("SELECT record_key, revision, body FROM actql_records WHERE namespace = 'effect_source_custody'").all();
+      const holdings = rows.filter(({record_key}) => String(record_key).length === 71);
+      assert.deepEqual(holdings.map(({revision}) => revision), [0, 0]);
+      const markers = rows.filter(({record_key}) => String(record_key).endsWith('/shared'));
+      assert.equal(markers.length, 1);
+      originalMaterial = Buffer.from(markers[0]!.body as Uint8Array).toString('utf8');
+      assert.ok(holdings.some(({record_key}) => record_key === originalMaterial));
+    } finally {database.close();}
+    const before = observeEffectInput(installation, originalMaterial);
+    assert.equal(before.state, 'sealed');
+    assert.ok(before.reservation && before.generationPresent && before.allocationPresent);
+    material = originalMaterial;
+
+    client = await open();
+    const retained = await client.attach(original.ref);
+    assert.equal((await retained.cancel()).kind, 'accepted');
+    assert.equal((await retained.status()).status, 'cancelled');
+    await client.close();
+    client = undefined;
+    assert.ok(sharedRelease, 'the first holding was committed separately before reclaiming the shared file');
+    assert.equal(sharedRelease.state, 'sealed');
+    assert.equal(sharedRelease.generationPresent, true);
+    assert.equal(sharedRelease.allocationPresent, true);
+    assert.deepEqual(sharedRelease.reservation, before.reservation);
+    assert.deepEqual(sharedRelease.capacity, before.capacity);
+    const after = observeEffectInput(installation, material);
+    assert.equal(after.state, 'reclaimed');
+    assert.equal(after.generationPresent, false);
+    assert.equal(after.allocationPresent, false);
+    assert.equal(after.reservation, null);
+    assert.deepEqual(after.capacity, {
+      bytes: before.capacity.bytes - before.reservation.bytes,
+      objects: before.capacity.objects - before.reservation.objects,
+    });
+    t.diagnostic(`Shared reservation: ${before.reservation.bytes} B / ${before.reservation.objects} at release one, 0 / 0 at release two`);
+  } finally {
+    try {await client?.close();} finally {process.chdir(cwd);}
+  }
 });

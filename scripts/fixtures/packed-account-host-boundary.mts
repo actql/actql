@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {generateKeyPairSync} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import type {AddressInfo} from 'node:net';
@@ -25,10 +26,22 @@ const accountConfiguration = JSON.stringify({
   version: 'actql-execution-account-config/0.1',
 });
 
+const signing = generateKeyPairSync('ed25519');
+const signingOnly = {reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: principal,
+  publicKey: signing.publicKey.export({type: 'spki', format: 'pem'})}],
+  hostKey: {keyId: 'host', privateKey: signing.privateKey.export({type: 'pkcs8', format: 'pem'})}};
+const authorizationSettings = [
+  ['omitted', undefined],
+  ['empty', {}],
+  ['signing-only', signingOnly],
+  ['allow', {...signingOnly, accountConfiguration}],
+] as const;
+
 const none = {runs: 0, dispatchReservations: 0, physicalReservations: 0};
 const once = {runs: 1, dispatchReservations: 1, physicalReservations: 1};
 const combined = {combined: 1, legacy: []};
 const legacy = {combined: 0, legacy: ['client-requests.sqlite3', 'delivery-attempts.sqlite3']};
+const legacySigned = {combined: 0, legacy: ['checkpoint-journal.sqlite3', ...legacy.legacy]};
 const options = {format: 'json'} as const;
 
 function assertObservation(directory: string, work: typeof none,
@@ -41,7 +54,8 @@ function assertObservation(directory: string, work: typeof none,
 }
 
 async function rejectMissingAccount(client: Client) {
-  await assert.rejects(client.startSource(program, {...options, submissionRef: client.newSubmission()}), error => {
+  const submissionRef = client.newSubmission();
+  await assert.rejects(client.startSource(program, {...options, submissionRef}), error => {
     assert(error instanceof Error && 'code' in error);
     assert.equal(error.code, 'SubmissionPreparationFailed');
     const outcome = getSubmissionOutcome(error);
@@ -49,6 +63,7 @@ async function rejectMissingAccount(client: Client) {
     assert.equal(outcome.problem.code, 'ACTQL_E_ACCOUNT_CONFIG_INVALID');
     return true;
   });
+  await assert.rejects(client.lookupSubmission(submissionRef), {code: 'ClientConnectionDenied'});
 }
 
 async function completeOneRun(client: Client) {
@@ -60,31 +75,24 @@ async function completeOneRun(client: Client) {
   assert.deepEqual((await client.startSource(program, {...options, submissionRef})).ref, run.ref);
 }
 
-test('packed Account boundary Local: omitted authorization grants the standard Account', async () => {
-  const stateDir = resolve('account-boundary-local-standard');
-  const client = await open({stateDir, durability: 'durable'});
-  try {
-    await completeOneRun(client);
-    assertObservation(stateDir, once, combined);
-  } finally {await client.close();}
-});
+for (const [setting, authorization] of authorizationSettings) {
+  const databases = setting === 'empty' ? legacy : setting === 'signing-only' ? legacySigned : combined;
+  test(`packed Account boundary Local: ${setting}`, async () => {
+    const stateDir = resolve(`account-boundary-local-${setting}`);
+    const client = await open({stateDir, durability: 'durable',
+      ...(authorization === undefined ? {} : {installation: {authorization}})});
+    try {
+      await completeOneRun(client);
+      assertObservation(stateDir, once, setting === 'allow' ? legacySigned : databases);
+    } finally {await client.close();}
+  });
 
-test('packed Account boundary Local: explicit options without an Account still grant the standard Account', async () => {
-  const stateDir = resolve('account-boundary-local-missing');
-  const client = await open({stateDir, durability: 'durable', installation: {authorization: {}}});
-  try {
-    await completeOneRun(client);
-    assertObservation(stateDir, once, legacy);
-  } finally {await client.close();}
-});
-
-for (const hasAccount of [false, true]) {
-  test(`packed Account boundary HTTPS: authenticated principal with ${hasAccount ? 'an' : 'no'} Account`, async () => {
-    const directory = resolve(`account-boundary-https-${hasAccount ? 'explicit' : 'missing'}`);
+  test(`packed Account boundary HTTPS: ${setting}`, async () => {
+    const directory = resolve(`account-boundary-https-${setting}`);
     let authenticated: string | undefined = principal;
     let dispatches = 0;
     const host = await openInstalledRemoteHttpHost({directory,
-      authorization: hasAccount ? {accountConfiguration} : {},
+      ...(authorization === undefined ? {} : {authorization}),
       authenticate: header => header === 'Bearer account-boundary' ? authenticated : undefined,
       beforeDispatch: () => {dispatches++;}});
     const server = createServer(tls, host.handler);
@@ -93,7 +101,12 @@ for (const hasAccount of [false, true]) {
       await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
       client = await connect({mode: 'remote', durability: 'durable', token: 'account-boundary',
         endpoint: 'https://127.0.0.1:' + (server.address() as AddressInfo).port});
-      if (!hasAccount) {
+      if (setting === 'omitted') {
+        const submissionRef = client.newSubmission();
+        const run = await client.startSource(program, {...options, submissionRef});
+        await assert.rejects(run.wait(), {code: 'ClientConnectionDenied'});
+        await assert.rejects(client.lookupSubmission(submissionRef), {code: 'ClientConnectionDenied'});
+      } else if (setting !== 'allow') {
         await rejectMissingAccount(client);
       } else {
         await completeOneRun(client);
@@ -114,8 +127,9 @@ for (const hasAccount of [false, true]) {
           assert.equal(journal.transactionCount(directory) - before, 0);
         }
       }
-      assert.equal(dispatches, hasAccount ? 1 : 0);
-      assertObservation(directory, hasAccount ? once : none, hasAccount ? combined : legacy);
+      const physicallyStarted = setting === 'omitted' || setting === 'allow';
+      assert.equal(dispatches, physicallyStarted ? 1 : 0);
+      assertObservation(directory, physicallyStarted ? once : none, setting === 'omitted' ? legacy : databases);
     } finally {
       try {await client?.close();}
       finally {
