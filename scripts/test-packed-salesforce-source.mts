@@ -1142,11 +1142,12 @@ try {
       await assert.rejects(client.attach(original.ref), {code: 'ClientConnectionDenied'});
       await assert.rejects(client.attach({...original.ref,
         runDefinitionCid: 'sha256:' + '0'.repeat(64)}), {code: 'ClientConnectionDenied'});
+      assert.throws(() => client.newSubmission(), {code: 'SubmissionEpochUnavailable'});
       await assert.rejects(client.startSource(original.document, {format: 'json',
         submissionRef: original.submissionRef}), error => {
         assert.equal(getSubmissionOutcome(error), undefined);
-        assert.equal(error.code, 'SubmissionUnknown');
-        assert.equal(error.cause?.code, 'ClientConnectionDenied');
+        assert.equal(error.code, 'SubmissionEpochUnavailable');
+        assert.equal(error.cause, undefined);
         assert.equal(getSubmissionAttempt(error), undefined);
         return true;
       });
