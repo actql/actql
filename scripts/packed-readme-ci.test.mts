@@ -1450,8 +1450,10 @@ const explicitEffectControl = (mode: typeof packedEffectControlCases[number], pi
       fault: {armed: true, restored: true, failed: false, probeCode: 'EACCES'}, observationComplete: true,
       observationStatus: {closed: true, cleanupPending: false, repeated: 31, dropped: 0, budgetUnavailable: 0,
         queueOverflow: 0, deliveryFailed: 0, limited: 0, queued: 0, active: 0, activeSegments: 0, loss: {}}}
-    : mode === 'paused-cancel' ? {cancellationKind: 'accepted', runStatus: 'cancelled', physicalStop: 'confirmed', resultAvailable: false}
+    : mode === 'paused-cancel' ? {cancellationKind: 'accepted', runStatus: 'cancelled', physicalStop: 'confirmed',
+        resultAvailable: false, effectInputReopened: {close: 'reclaiming', open: 'reclaimed'}}
       : {currentChanged: true, staleApprovalRefused: true, runStatus: 'failed',
+        effectInputRetirement: {bytes: 742, objects: 1, firstClose: true},
         refusal: {available: true, code: 'EffectTargetVersionMismatch',
           kind: 'target_version_mismatch', phase: 'effect_apply_preflight'}})});
 

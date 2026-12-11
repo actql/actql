@@ -539,6 +539,32 @@ for (const transport of ['local', 'https']) {
     assert.equal(accounting.output_tokens, 2);
   });
 
+  test(`public Model ${transport}: deferred approval resumes the same Run on cold start`, async t => {
+    const checkpointTtlMs = 90_000;
+    const f = await fixture(t, {transport, resumeAfterAnswer: false, checkpointTtlMs, maxReviewBytes: 128 * 1024});
+    const waiting = f.phase('wait');
+    assert.equal(waiting.status, 'waiting_checkpoint');
+    assert.equal(Date.parse(waiting.summary.expiresAt) - Date.parse(waiting.summary.createdAt), checkpointTtlMs);
+    const limited = f.phase('probe-small-review', {maxReviewBytes: 16});
+    assertSameRun(waiting, limited);
+    assert.equal(limited.status, 'waiting_checkpoint');
+    assertSends(f, []);
+    const approved = f.phase('approve-deferred');
+    assertSameRun(waiting, approved);
+    assert.equal(approved.resolution.results[0].status, 'committed');
+    assertSends(f, []);
+    const recovered = f.phase('resume');
+    assertSameRun(waiting, recovered);
+    assert.equal(recovered.status, 'succeeded');
+    assert.deepEqual(recovered.rows, expectedRows());
+    assertSends(f, ['alpha']);
+    const replay = f.phase('resume-again');
+    assertSameRun(waiting, replay);
+    assert.equal(replay.status, 'succeeded');
+    assert.deepEqual(replay.rows, expectedRows());
+    assertSends(f, ['alpha']);
+  });
+
   test(`public Model ${transport}: saved partial process crash resumes only unsent calls`, async t => {
     const f = await fixture(t, {transport, count: 3, assertModelInputReleased: true});
     const waiting = f.phase('wait');
