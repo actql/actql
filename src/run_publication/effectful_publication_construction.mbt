@@ -297,9 +297,19 @@ pub fn effectful_publication_construction_inventory(
     // Preserve their total; only sequential stream/text/hash writers use MAX.
     checks = next_checks
     if issue && contract.name == "effect_source_artifact" {
-      guard publication_adoption_inventory(contract.wire, bytes, nodes, depth)
+      guard publication_adoption_inventory(
+          publication_contract_json(contract),
+          bytes,
+          nodes,
+          depth,
+        )
         is Some(value) &&
-        review_original_wire_geometry(contract.wire, bytes, nodes, depth)
+        review_original_wire_geometry(
+          publication_contract_json(contract),
+          bytes,
+          nodes,
+          depth,
+        )
         is Some(geometry) &&
         publication_returned_contract_inventory(
           bytes,

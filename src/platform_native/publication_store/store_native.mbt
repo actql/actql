@@ -6,6 +6,7 @@ struct Store {
   operation_original : @sqlite.NativeStoreOperationOriginal?
   mut operation_body_active : Bool
   mut borrowed_publication_read : Bool
+  mut capture_wire_rows : @sqlite.NativeStoreRead?
   mut operation_return_pending : Bool
   mut operation_return_primary : NativePublicationStoreIssue?
   // The exact acquired child stays here until the original return and that
@@ -1177,6 +1178,7 @@ struct PayloadDelivery {
   reader : PayloadReader
   frames : @publication.DurableResultRowFrames
   serializer : NativePayloadSerialization
+  read_workspace : PayloadDeliveryReadWorkspace?
   rows : @publication.ResultDeliveryRows
   input_chunk_bytes : Int32
   expected_rows : Int64
@@ -1194,6 +1196,12 @@ struct PayloadDelivery {
   mut chunk_construction : ((Int32) -> Result[Unit, NativePublicationStoreIssue])?
   mut funded_chunk_bytes : Int32
   mut closed : Bool
+}
+
+///|
+priv struct PayloadDeliveryReadWorkspace {
+  nodes : Int32
+  mut row_bytes : Int32
 }
 
 ///|
@@ -1523,6 +1531,7 @@ fn open_store_owned_with_custody(
     operation_original,
     operation_body_active: false,
     borrowed_publication_read: false,
+    capture_wire_rows: None,
     operation_return_pending: false,
     operation_return_primary: None,
     pending_result_delivery: None,
@@ -2854,12 +2863,39 @@ fn Store::reconcile_payload_in_scope(
 }
 
 ///|
+pub fn Store::supports_capture_wire_replay(self : Store) -> Bool {
+  !self.closed && !self.retiring
+}
+
+///|
+/// The bounded wire writer is already inside the original publication fence
+/// and borrows its same Store rows. It must not enter a new cancellation Read.
+pub fn Store::capture_wire_replay_in_write(self : Store) -> Bool {
+  self.capture_wire_rows is Some(_)
+}
+
+///|
+/// When an original seal is supplied, compare the Store record in the same
+/// read scope that acquires the physical generation.
 pub fn Store::open_payload_reader(
   self : Store,
   material_generation_cid : String,
+  expected_seal? : NativePublicationPayloadInfo,
 ) -> Result[PayloadReader, NativePublicationStoreIssue] {
+  if self.capture_wire_rows is Some(read) {
+    guard expected_seal is Some(_) else { return Err(InvalidConfiguration) }
+    return self.open_payload_reader_in_scope(
+      read,
+      material_generation_cid,
+      expected_seal?,
+    )
+  }
   self.with_read(fn(store_read) {
-    self.open_payload_reader_in_scope(store_read, material_generation_cid)
+    self.open_payload_reader_in_scope(
+      store_read,
+      material_generation_cid,
+      expected_seal?,
+    )
   })
 }
 
@@ -2868,6 +2904,7 @@ fn Store::open_payload_reader_in_scope(
   self : Store,
   store_read : @sqlite.NativeStoreRead,
   material_generation_cid : String,
+  expected_seal? : NativePublicationPayloadInfo,
 ) -> Result[PayloadReader, NativePublicationStoreIssue] {
   match require_store_open(self) {
     Ok(_) => ()
@@ -2878,7 +2915,28 @@ fn Store::open_payload_reader_in_scope(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  if expected_seal is Some(original) && !payload_seal_matches(info, original) {
+    return Err(StateCollision)
+  }
   self.open_inspected_payload_reader(info)
+}
+
+///|
+fn payload_seal_matches(
+  actual : NativePublicationPayloadInfo,
+  original : NativePublicationPayloadInfo,
+) -> Bool {
+  actual.material_generation_cid == original.material_generation_cid &&
+  actual.publication_attempt_cid == original.publication_attempt_cid &&
+  actual.result_definition_cid == original.result_definition_cid &&
+  actual.logical_relation_cid == original.logical_relation_cid &&
+  actual.result_schema_cid == original.result_schema_cid &&
+  actual.ordering_evidence_cid == original.ordering_evidence_cid &&
+  actual.durable_codec_cid == original.durable_codec_cid &&
+  actual.row_count == original.row_count &&
+  actual.physical_digest == original.physical_digest &&
+  actual.object_name == original.object_name &&
+  actual.generation == original.generation
 }
 
 ///|
@@ -2916,6 +2974,9 @@ pub fn PayloadReader::next(
   self : PayloadReader,
   max_bytes : Int32,
 ) -> Result[@filesystem.NativeFileChunk, NativePublicationStoreIssue] {
+  if self.store.capture_wire_rows is Some(_) {
+    return self.next_in_scope(max_bytes)
+  }
   self.store.with_read(fn(_) { self.next_in_scope(max_bytes) })
 }
 
@@ -2986,6 +3047,9 @@ fn PayloadReader::release_pin(self : PayloadReader) -> Unit {
 pub fn PayloadReader::finish(
   self : PayloadReader,
 ) -> Result[Unit, NativePublicationStoreIssue] {
+  if self.store.capture_wire_rows is Some(_) {
+    return self.finish_in_scope()
+  }
   self.store.with_read(fn(_) { self.finish_in_scope() })
 }
 
@@ -3013,6 +3077,9 @@ fn PayloadReader::finish_in_scope(
 pub fn PayloadReader::close(
   self : PayloadReader,
 ) -> Result[Unit, NativePublicationStoreIssue] {
+  if self.store.capture_wire_rows is Some(_) {
+    return self.close_in_scope()
+  }
   self.store.with_write(
     fn(_) { self.close_in_scope() },
     physical_cleanup=true,
@@ -3075,6 +3142,65 @@ fn put_publication_contract(
   retain_exact_publication_body(
     store_write, "publication_contract", identity, body,
   )
+}
+
+///|
+fn retain_replayed_captured_run(
+  write : @sqlite.NativeStoreWrite,
+  contract : @publication.PublicationContract,
+  max_body_bytes~ : Int64? = None,
+  replay_store~ : Store? = None,
+) -> Result[Bool, NativePublicationStoreIssue] {
+  guard @publication.publication_contract_name(contract) == "captured_run" &&
+    @publication.publication_contract_wire_usage(contract)
+    is Some((bytes, _, _)) else {
+    return Ok(false)
+  }
+  guard @publication.start_publication_contract_wire_replay(contract)
+    is Some(replay) else {
+    return Ok(false)
+  }
+  defer replay.cancel()
+  guard replay_store is Some(store) &&
+    store.capture_wire_rows is None &&
+    write.read_access().belongs_to(store.database) else {
+    return Err(InvalidConfiguration)
+  }
+  let maximum = max_body_bytes.unwrap_or(store.max_record_bytes.to_int64())
+  if bytes < 0 || bytes.to_int64() > maximum {
+    return Err(Database(@sqlite.BodyTooLarge))
+  }
+  store.capture_wire_rows = Some(write.read_access())
+  defer {
+    store.capture_wire_rows = None
+  }
+  // This wire contains the descriptors. The Result rows stay in the
+  // separately sealed files, and the existing indexed SQLite write is kept.
+  let body = StringBuilder()
+  let mut available = bytes
+  while true {
+    match replay.next() {
+      Ok(Some(part)) =>
+        match @scalar.admit_utf8_length(part, available) {
+          Ok(size) => {
+            available -= size
+            body.write_string(part)
+          }
+          Err(_) => return Err(StateCollision)
+        }
+      Ok(None) => break
+      Err(_) => return Err(StateCollision)
+    }
+  }
+  if available != 0 {
+    return Err(StateCollision)
+  }
+  retain_exact_publication_body(
+    write,
+    "publication_contract",
+    @publication.publication_contract_identity(contract),
+    @utf8.encode(body.to_string()),
+  ).map(_ => true)
 }
 
 ///|
@@ -3179,6 +3305,14 @@ fn Store::apply_committed_publication_rows(
         }
       },
       existing,
+      retain_contract=contract => {
+        retain_replayed_captured_run(
+          write,
+          contract,
+          max_body_bytes=Some(self.max_record_bytes.to_int64()),
+          replay_store=Some(self),
+        )
+      },
     ) {
     Ok(_) => Ok(true)
     Err(PublicationCommitConflict) => {
@@ -3801,6 +3935,13 @@ pub fn NativePublicationWrite::commit_publication(
           kind.namespace_name(),
           cid,
           bytes,
+        )
+      },
+      retain_contract=contract => {
+        retain_replayed_captured_run(
+          store_write,
+          contract,
+          replay_store=Some(self),
         )
       },
     )
@@ -4607,14 +4748,21 @@ fn Store::open_payload_delivery_in_scope(
   if schema_units > 2147483647L {
     return Err(InvalidConfiguration)
   }
-  // Verified immutable payload bounds the eager backing and every decoded
-  // row. Admit the complete coheld serializer/row/output peak BEFORE either
-  // constructor. No payload byte read, grant or new Read is manufactured.
+  // Text delivery grows on actual input frames. The entire payload bounds a
+  // single row only for the eager paths, including Arrow's IPC window.
+  let arrow = format == "arrow" && selected is Some(_)
+  let incremental = !arrow && self.operation_original is Some(_)
   let row_bound = Int64::max(
     1L,
-    Int64::min(max_row_bytes.to_int64(), info.generation.size),
+    Int64::min(
+      (if incremental {
+        Int32::min(input_chunk_bytes, max_row_bytes)
+      } else {
+        max_row_bytes
+      }).to_int64(),
+      info.generation.size,
+    ),
   )
-  let arrow = format == "arrow" && selected is Some(_)
   // Include the decoded row and the IPC column/framing window in the same
   // installed Read reservation. The physical input and sink chunk stay fixed.
   let workspace_frame = if arrow {
@@ -4659,8 +4807,13 @@ fn Store::open_payload_delivery_in_scope(
       Err(issue) => return Err(issue)
     }
   }
+  let frame_constructor = if incremental {
+    @publication.prepare_growing_durable_result_row_frames
+  } else {
+    @publication.prepare_durable_result_row_frames
+  }
   let frames = match
-    @publication.prepare_durable_result_row_frames(
+    frame_constructor(
       info.generation.size,
       info.row_count,
       max_row_bytes,
@@ -4681,6 +4834,11 @@ fn Store::open_payload_delivery_in_scope(
     reader,
     frames,
     serializer,
+    read_workspace: if incremental {
+      Some({ nodes: max_nodes, row_bytes: row_bound.to_int(), })
+    } else {
+      None
+    },
     rows: @publication.result_delivery_rows(prefix_bytes),
     input_chunk_bytes,
     expected_rows: info.row_count,
@@ -4932,6 +5090,10 @@ fn fill_delivery_pending(
           Ok(value) => value
           Err(issue) => return Err(issue)
         }
+        if stream.grow_delivery_row_in_scope(physical.bytes.length())
+          is Err(issue) {
+          return Err(issue)
+        }
         let batch = match
           @publication.feed_durable_result_row_frames(
             stream.frames,
@@ -4948,6 +5110,45 @@ fn fill_delivery_pending(
     }
   }
   Ok(())
+}
+
+///|
+fn PayloadDelivery::grow_delivery_row_in_scope(
+  self : PayloadDelivery,
+  chunk_bytes : Int32,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  guard self.read_workspace is Some(workspace) else { return Ok(()) }
+  let desired = match
+    @publication.durable_result_row_frame_growth(self.frames, chunk_bytes) {
+    Ok(value) => value
+    Err(issue) => return Err(RowFrame(issue))
+  }
+  if desired > workspace.row_bytes {
+    let store = self.reader.store
+    guard store.operation_original is Some(_) else {
+      return Err(InvalidConfiguration)
+    }
+    // The existing Read charges this constructor additively. Its previous
+    // loan still covers the old backing through the copy. The fixed schema
+    // was funded at open and its outstanding bytes stay on the same Read.
+    if store.prepare_result_read_workspace_in_scope(
+        desired,
+        self.input_chunk_bytes,
+        0,
+        workspace.nodes,
+      )
+      is Err(issue) {
+      return Err(issue)
+    }
+    if self.closed || self.reader.closed {
+      return Err(Closed)
+    }
+    workspace.row_bytes = desired
+  }
+  @publication.grow_durable_result_row_frame_buffer(self.frames, desired).map_err(issue => {
+      RowFrame(issue)
+    },
+  )
 }
 
 ///|
@@ -6214,6 +6415,7 @@ pub fn Store::recover(
 fn Store::recover_in_scope(
   self : Store,
   store_write : @sqlite.NativeStoreWrite,
+  recover_private_results~ : Bool = true,
 ) -> Result[NativePublicationRecovery, NativePublicationStoreIssue] {
   if self.closed {
     return Err(Closed)
@@ -6238,6 +6440,12 @@ fn Store::recover_in_scope(
   }
   let store_read = store_write.read_access()
   let mut reclaimed = 0
+  if recover_private_results {
+    match recover_private_effect_results(self, store_write, None) {
+      Ok(value) => reclaimed = value
+      Err(issue) => return Err(issue)
+    }
+  }
   while true {
     let entry = match
       store_read.scan_after(@payload.PUBLICATION_PAYLOAD_NAMESPACE, cursor) {
@@ -6321,7 +6529,10 @@ fn Store::capacity_usage_in_scope(
 }
 
 ///|
-pub fn Store::close(self : Store) -> Result[Bool, NativePublicationStoreIssue] {
+pub fn Store::close(
+  self : Store,
+  recover_private_results~ : Bool = true,
+) -> Result[Bool, NativePublicationStoreIssue] {
   if self.pending_result_delivery is Some(_) {
     // The retained child has its own close/return ACK before parent cleanup.
     return Err(CleanupPending)
@@ -6400,7 +6611,9 @@ pub fn Store::close(self : Store) -> Result[Bool, NativePublicationStoreIssue] {
     return Err(CleanupPending)
   }
   self.with_write(
-    fn(store_write) { self.close_in_scope(store_write) },
+    fn(store_write) {
+      self.close_in_scope(store_write, recover_private_results~)
+    },
     cleanup_work=true,
     final_close=true,
     physical_cleanup=true,
@@ -6411,6 +6624,7 @@ pub fn Store::close(self : Store) -> Result[Bool, NativePublicationStoreIssue] {
 fn Store::close_in_scope(
   self : Store,
   store_write : @sqlite.NativeStoreWrite,
+  recover_private_results~ : Bool = true,
 ) -> Result[Bool, NativePublicationStoreIssue] {
   if self.closed {
     return Ok(false)
@@ -6442,7 +6656,7 @@ fn Store::close_in_scope(
         }
       }
     } else {
-      match self.recover_in_scope(store_write) {
+      match self.recover_in_scope(store_write, recover_private_results~) {
         Ok(_) => ()
         Err(issue) => return Err(issue)
       }

@@ -75,6 +75,7 @@ fn commit_read_fixture(
   let ordering = @run_publication.result_ordering_evidence_contract(
     chain.evidence,
   )
+  let payload_bytes = @utf8.encode(rows)
   let binding = @run_publication.issue_durable_result_binding(
     chain.run,
     chain.definition,
@@ -88,14 +89,8 @@ fn commit_read_fixture(
     ordering_test_cid("2"),
     ordering_test_cid("3"),
     row_count.to_int64(),
-    if json_value is Some(_) {
-      rows.length().to_int64()
-    } else if row_count == 1 {
-      13L
-    } else {
-      12L * row_count.to_int64()
-    },
-    "4".repeat(64),
+    payload_bytes.length().to_int64(),
+    @sha.hex(payload_bytes),
     65536,
     4096,
     32,

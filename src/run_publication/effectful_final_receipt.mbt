@@ -247,6 +247,7 @@ pub fn validate_retained_effectful_publication_commit(
       value.retentions,
       bindings,
       index_entry,
+      captured=Some(value.captured_run),
     ) {
     Err(issue) => return Err(DurableBinding(issue))
     Ok(_) => ()
@@ -444,8 +445,15 @@ pub fn validate_effectful_publication_commit_with_result_evidence_view(
   }
   match
     validate_durable_result_bindings(
-      run_definition, invocation, definitions, artifacts, orderings, retentions,
-      bindings, index_entry,
+      run_definition,
+      invocation,
+      definitions,
+      artifacts,
+      orderings,
+      retentions,
+      bindings,
+      index_entry,
+      captured=Some(captured_run),
     ) {
     Ok(_) => ()
     Err(issue) => return Err(DurableBinding(issue))
@@ -913,7 +921,7 @@ pub fn issue_effectful_final_run_receipt_view(
       preview,
       set_receipt_wire,
       member_receipt_wires,
-      issued.wire,
+      publication_contract_json(issued),
       max_wire_bytes,
       max_nodes,
       max_depth,

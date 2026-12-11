@@ -37,13 +37,19 @@ test "acquisition scope preserves the checked static request identity" {
     "sha256:d0a87caff4a0a962b64be466199c6c3d9dc2de5cc6696bab85e907b9fa1ba920",
   )
   assert_true(
-    admit_publication_contract("acquisition_scope", scope.wire, 10000, 1000, 32)
+    admit_publication_contract(
+      "acquisition_scope",
+      publication_contract_json(scope),
+      10000,
+      1000,
+      32,
+    )
     is Ok(_),
   )
   assert_true(
     admit_publication_contract(
       "acquisition_scope",
-      " " + scope.wire,
+      " " + publication_contract_json(scope),
       10000,
       1000,
       32,
@@ -135,7 +141,7 @@ test "derived input Relation preserves Artifact witnesses and completeness" {
   assert_true(
     admit_publication_contract(
       "acquisition_relation",
-      relation.wire,
+      publication_contract_json(relation),
       10000,
       1000,
       32,
@@ -145,7 +151,7 @@ test "derived input Relation preserves Artifact witnesses and completeness" {
   assert_true(
     admit_publication_contract(
       "acquisition_relation",
-      relation.wire + "\n",
+      publication_contract_json(relation) + "\n",
       10000,
       1000,
       32,
@@ -461,7 +467,7 @@ test "computed input Relation preserves original derivation and completeness" {
     assert_true(
       admit_publication_contract(
         "acquisition_relation",
-        relation.wire,
+        publication_contract_json(relation),
         10000,
         1000,
         32,

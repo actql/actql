@@ -210,7 +210,7 @@ test "recovery import correspondence rejects independently valid substitutions" 
         } else {
           "result_artifact"
         },
-        artifact.wire,
+        publication_contract_json(artifact),
         10000,
         1000,
         32,

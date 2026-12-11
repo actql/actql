@@ -46,7 +46,7 @@ pub fn prepare_effect_free_run_publication_native(NativeRunPublicationService, @
 
 pub fn prepare_effectful_run_publication_native(NativeRunPublicationService, NativeEffectfulPublicationEvidence, NativeRunPublicationIntent, NativeRunPublicationOccurrence, Array[String]) -> Result[NativeEffectfulRunPublicationPreparation, NativeRunPublicationIssue]
 
-pub fn prepare_exported_effect_free_run_publication_native(NativeRunPublicationService, @physical_strategy_host.CapturedDAG, NativeEffectFreeRunContext, Array[@run_publication_host.PublicationOutputExport], Array[NativeCapturedResultPublicationContext], NativeRunPublicationIntent, NativeRunPublicationOccurrence, publication? : @client_local_host.ClientProgramPublication?) -> Result[NativePreparedCapturedRunPublication, NativeCapturedRunPublicationPreparationIssue]
+pub fn prepare_exported_effect_free_run_publication_native(NativeRunPublicationService, @physical_strategy_host.CapturedDAG, NativeEffectFreeRunContext, Array[@run_publication_host.PublicationOutputExport], Array[NativeCapturedResultPublicationContext], NativeRunPublicationIntent, NativeRunPublicationOccurrence, publication? : @client_local_host.ClientProgramPublication?, after_all_results_sealed? : (() -> Unit)?) -> Result[NativePreparedCapturedRunPublication, NativeCapturedRunPublicationPreparationIssue]
 
 pub fn prepare_native_terminal_serialization_publication(NativeRunPublicationService, @client_local_host.ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientSerializationGeneration, NativeTerminalSerializationRunContext, Array[NativeCapturedResultPublicationContext], NativeRunPublicationIntent, NativeRunPublicationOccurrence, @client_local_host.ClientSerializationOutputDemand, Int32) -> Result[NativePreparedCapturedRunPublication, NativeCapturedRunPublicationPreparationIssue]
 
@@ -290,6 +290,7 @@ pub(all) struct NativeRunPublicationResult {
 }
 
 type NativeRunPublicationService
+pub fn NativeRunPublicationService::uses_sealed_result_replay(Self) -> Bool
 
 type NativeRunStateCandidate
 pub fn NativeRunStateCandidate::matches_original_publisher(Self, @publication_store.Store, String, String, String, String, String) -> Bool

@@ -142,6 +142,58 @@ pub fn[T] managed_publication_bridge_fixed_entries(
 }
 
 ///|
+/// Check the original one-row ingress limits from its sealed schema and
+/// column measurements. The receipt's total scan nodes describe all rows,
+/// whereas a decoder could only ever inspect one encoded row at a time.
+pub fn[T] managed_publication_original_fits_row_limits(
+  output : ManagedCompletedOutput[T],
+  material : ManagedRetainedOutput[T],
+  limits : RetainedRowDecodeLimits,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+) -> Bool {
+  guard managed_completed_output_available(output) &&
+    managed_completed_output_matches_material(output, material) &&
+    limits.max_depth >= 0 &&
+    limits.max_depth <= 64 &&
+    output.bindings.length() <= max_entries else {
+    return false
+  }
+  let receipt = material.receipt
+  guard managed_output_value_row_wire_bound(
+      receipt,
+      None,
+      max_entries,
+      limits.max_bytes,
+    )
+    is Some(bytes) &&
+    bytes <= limits.max_text_bytes &&
+    bytes <= max_name_bytes else {
+    return false
+  }
+  let fields = @schema.field_count(receipt.schema)
+  let flat = for index in 0..<fields {
+    let field = @schema.field_at(receipt.schema, index).unwrap()
+    if !json_leaf_representation_contract(@schema.field_contract(field)) {
+      break false
+    }
+  } nobreak {
+    true
+  }
+  if flat {
+    // One enclosing object, with at most one key and one JSON leaf per field.
+    // A flat member is at depth one in the original decoder.
+    limits.max_depth >= 1 &&
+    1L + 2L * fields.to_int64() <= limits.max_nodes.to_int64()
+  } else {
+    // Each lexical node consumes at least one wire byte. Reserve two outer
+    // levels over the measurement's admitted value-depth bound.
+    bytes <= limits.max_nodes &&
+    receipt.measured_depth.to_int64() + 2L <= limits.max_depth.to_int64()
+  }
+}
+
+///|
 pub fn[T] prepare_managed_publication_bridge(
   output : ManagedCompletedOutput[T],
   material : ManagedRetainedOutput[T],

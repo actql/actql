@@ -299,6 +299,7 @@ pub struct LocalManagedDispatchOperations[T] {
     Unit,
     LocalDispatchIssue,
   ]
+  publication_output : (@execution.ManagedCompletedOutput[T]) -> @execution.CompletedOutput?
   visit_continuation_relation : ((
     (
       @execution.ManagedCompletedOutput[T],
@@ -3547,6 +3548,27 @@ pub fn[T] start_local_managed_dispatch(
         }
         (transfer.append_original)(action)
       })
+    },
+    publication_output: fn(completed) {
+      guard live.val &&
+        !disposed.val &&
+        finalization_ready.val &&
+        finalization_completed.val is Some(actual) &&
+        @execution.managed_completed_same_occurrence(actual, completed) &&
+        ordinary.val is Some(original) &&
+        @execution.managed_completed_output_original_occurrence(completed)
+        is Some(occurrence) &&
+        @execution.completed_output_occurrence_matches_original(
+          occurrence, original,
+        ) &&
+        @execution.managed_completed_output_available(completed) &&
+        live.val &&
+        !disposed.val &&
+        ordinary.val is Some(current) &&
+        physical_equal(current, original) else {
+        return None
+      }
+      Some(original)
     },
     visit_continuation_relation: if @strategy.captured_relation_sample_start_selected(
         setup.run,

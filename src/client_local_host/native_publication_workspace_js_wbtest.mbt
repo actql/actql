@@ -614,6 +614,14 @@ fn native_publication_workspace_component(
       }
       let recorded = finish_program_capture(capture).unwrap()
       if read_validation == 0 {
+        // The Capture now carries Result references and its entire context
+        // can be revalidated within the original metadata budget.
+        assert_eq(@publication.captured_run_payload_count(recorded), Some(1))
+        assert_true(
+          @publication.captured_run_snapshot_reference_matches(
+            recorded, captured,
+          ),
+        )
         let check = @publication.start_effect_free_run_evidence_check(
           definition,
           invocation,
@@ -627,18 +635,10 @@ fn native_publication_workspace_component(
           64,
           @publication.publication_evidence_workspace(8192),
         )
-        let mut refused = false
-        while !refused {
-          match check.advance(256) {
-            Ok((true, _)) =>
-              fail("Metadata bounds unexpectedly covered full Effect context")
-            Ok((false, _)) => ()
-            Err(EvidenceEmbeddedIdentity("effect_context_cid")) =>
-              refused = true
-            Err(_) => fail("Unrelated legacy full-context refusal")
-          }
+        while !check.advance(256).unwrap().0 {
+          ()
         }
-        check.cancel()
+        check.finish().unwrap()
       }
       // Independently recheck the actual complete contract through the existing
       // measured Core plan, without reusing the capture issuer's completed fact.
@@ -682,6 +682,8 @@ fn native_publication_workspace_component(
       // physical payload/COMMIT/cleanup acknowledgement or a publication grant.
       let ordering = stream.ordering().unwrap()
       let derivation = stream.derivation().unwrap()
+      let physical_cid = stream.content_cid().unwrap()
+      assert_true(physical_cid.has_prefix("sha256:"))
       let binding = @publication.issue_durable_result_binding(
         definition,
         result_definition,
@@ -696,7 +698,7 @@ fn native_publication_workspace_component(
         "sha256:" + "7".repeat(64),
         rows.to_int64(),
         stream.content_bytes().unwrap().to_int64(),
-        "0".repeat(64),
+        physical_cid[7:].to_owned(),
         65536,
         8192,
         64,

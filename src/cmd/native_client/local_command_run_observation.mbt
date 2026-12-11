@@ -17,6 +17,7 @@ priv struct LocalCommandRunObservationOriginal {
   mut effect_resume : @local_host.NativeLocalEffectResumeOriginal?
   mut selected_namespace : String?
   mut attempted : Bool
+  mut private_results_recovered : Bool
   // Retain the exact failed Store receipt with this original across cleanup.
   mut _retained_store_issue : @local_store.NativePublicationStoreIssue?
 }
@@ -63,6 +64,7 @@ fn LocalCommandPreparationOriginal::prepare_run_observation_operation(
     effect_resume: None,
     selected_namespace: None,
     attempted: false,
+    private_results_recovered: false,
     _retained_store_issue: None,
   }
   self.run_observation = Some(retained)
@@ -243,7 +245,8 @@ fn LocalCommandPreparationOriginal::close_run_observation(
     }
   }
   if original.store is Some(store) {
-    match store.close() {
+    match
+      store.close(recover_private_results=!original.private_results_recovered) {
       Err(issue) => return Err(CommandRunObservationStore(issue))
       Ok(first) => {
         original.store = None

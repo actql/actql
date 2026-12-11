@@ -5,6 +5,27 @@
 // waiting, Host restart, approval and physical writes are not claimed.
 
 ///|
+fn assert_retained_effect_capture_payload(
+  captured : @publication.PublicationContract,
+  snapshot : @publication.CapturedResultSnapshot,
+  provider : Bool,
+) -> Unit raise {
+  let rows = retained_effect_expected_rows(provider)
+  let expected = @publication.admit_captured_result_payload(
+    snapshot, rows, 65536, 10000, 64,
+  ).unwrap()
+  assert_eq(@publication.captured_run_payload_count(captured), Some(1))
+  assert_true(
+    @publication.captured_run_snapshot_reference_matches(captured, expected),
+  )
+  assert_false(
+    @publication.publication_contract_json(captured).contains(
+      "\"answer\":" + rows,
+    ),
+  )
+}
+
+///|
 fn retained_effect_complete_capture(
   consumer : @resident.ResidentSourceCompute,
   materials : @host.ClientEffectRunMaterials,
@@ -83,9 +104,7 @@ fn retained_effect_complete_capture(
   assert_true(
     wire.contains(@publication.publication_contract_identity(invocation)),
   )
-  assert_true(
-    wire.contains("\"answer\":" + retained_effect_expected_rows(provider)),
-  )
+  assert_retained_effect_capture_payload(restored, result.snapshot, provider)
   // Captured Run contains computation and source custody, not target Preview
   // before/after. The independently admitted Preview is checked by its caller.
   assert_true(

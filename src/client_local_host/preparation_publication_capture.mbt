@@ -244,11 +244,25 @@ fn[D, S, M] prepare_program_capture_observing(
       fields,
       max_fields,
       model_count,
-      row_key_nodes=if value.snapshot_prequoted { 0 } else { all_nodes - nodes },
+      row_key_nodes=if value.sealed_replay {
+        // Canonical emitters hold only the current replayed object. Every
+        // member key consumes at least one byte in that same admitted row.
+        value.replay_row_bytes
+      } else if value.snapshot_prequoted {
+        0
+      } else {
+        all_nodes - nodes
+      },
     )
     is Some(layout) &&
     @execution.preparation_representation_cost(layout.retained) is Some(r) &&
-    @execution.preparation_representation_cost(layout.temporary) is Some(e) else {
+    @execution.preparation_representation_cost(layout.temporary) is Some(quoted) &&
+    @execution.checked_preparation_add_product(
+      quoted,
+      value.replay_workspace,
+      2L,
+    )
+    is Some(e) else {
     return Err(Policy)
   }
   if r > 9223372036854775807L - array_retained ||

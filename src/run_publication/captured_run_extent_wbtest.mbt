@@ -5,8 +5,9 @@ fn extent_metadata_fixture() -> PublicationContract {
   {
     name: "fixture",
     identity_field: "cid",
+    replay_wire_digest: None,
     identity: "fixture",
-    wire,
+    wire: Some(wire),
     value: parse_contract_wire(wire, 100, 10, 4).unwrap(),
     wire_usage: Some((7, 2, 1)),
   }
@@ -18,18 +19,33 @@ test "captured context extent counts repeated snapshot occurrences and row-shape
   let authoring : RunEvidenceValue = {
     name: "authoring_context",
     identity: "fixture",
-    wire: metadata.wire,
+    wire: publication_contract_json(metadata),
     wire_usage: None, // This private fixture is not an admitted bound witness.
     value: metadata.value,
   }
+  let mut prior_nodes = None
   for count in [0, 10001, 100000] {
     let wire = "[" + Array::make(count, "{\"n\":1}").join(",") + "]"
     let value = parse_contract_wire(wire, 2000000, 300001, 4).unwrap()
+    let logical = @sha.text_hex(
+      "{\"sort\":\"relation\",\"value\":" + wire + "}",
+    ).unwrap()
+    let artifact_wire = "{\"actual_row_count\":\{count},\"logical_result_cid\":\"sha256:\{logical}\"}"
+    let artifact = {
+      ..metadata,
+      name: "result_artifact",
+      wire: Some(artifact_wire),
+      value: parse_contract_wire(artifact_wire, 256, 4, 2).unwrap(),
+      wire_usage: Some((artifact_wire.length(), 3, 1)),
+    }
     let snapshot : CapturedResultSnapshot = {
       name: "answer",
       definition: metadata,
-      artifact: metadata,
-      rows: value,
+      artifact,
+      physical_sha256: Some(@sha.text_hex(wire).unwrap()),
+      rows: Some(value),
+      replay: None,
+      row_count: count,
       fields: ["n"],
       row_wire_bytes: wire.length(),
       row_nodes: 1 + 2 * count,
@@ -48,15 +64,6 @@ test "captured context extent counts repeated snapshot occurrences and row-shape
       )
       is None,
     )
-    assert_true(
-      captured_plain_run_extent(
-        metadata,
-        [{ ..snapshot, row_wire_bytes: 2147483647, }],
-        authoring,
-        [],
-      )
-      is None,
-    )
     let one = captured_plain_run_extent(metadata, [snapshot], authoring, []).unwrap()
     let repeated = { ..snapshot, name: "other", }
     let twice = captured_plain_run_extent(
@@ -65,8 +72,8 @@ test "captured context extent counts repeated snapshot occurrences and row-shape
       authoring,
       [],
     ).unwrap()
-    assert_true(twice.0 >= one.0 + wire.length())
-    assert_true(twice.1 >= one.1 + snapshot.row_nodes)
+    assert_true(twice.0 >= one.0 + captured_result_payload_wire_bound.to_int())
+    assert_true(twice.1 >= one.1 + 5)
     let context = start_effect_context_preparation(
       [snapshot],
       [],
@@ -101,35 +108,9 @@ test "captured context extent counts repeated snapshot occurrences and row-shape
       _ => abort("measurement failed")
     }
     assert_true(bytes <= one.0 && nodes <= one.1 && depth <= one.2)
-    if count == 100000 {
-      assert_true(nodes > 100000)
-      let old = start_effect_context_preparation(
-        [snapshot],
-        [],
-        [],
-        { bodies: [], roots: [], wire: "[]", },
-        [],
-        authoring,
-        [],
-        None,
-        [],
-        1000000,
-        100000,
-        64,
-        publication_evidence_workspace(100000),
-      ).unwrap()
-      let mut refused = false
-      for _ in 0..<100000 {
-        match old.advance(256) {
-          Err(CaptureIssuanceEncoding) => {
-            refused = true
-            break
-          }
-          Ok((false, _)) => ()
-          _ => break
-        }
-      }
-      assert_true(refused)
+    if prior_nodes is Some(prior) {
+      assert_eq(nodes, prior)
     }
+    prior_nodes = Some(nodes)
   }
 }

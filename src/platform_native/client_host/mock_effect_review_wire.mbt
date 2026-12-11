@@ -26,6 +26,7 @@ pub fn NativeClientMockModelWork::save_effect_review_in_original_read(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  snapshots~ : Array[@publication.CapturedResultSnapshot] = [],
 ) -> Result[Unit, NativeClientMockModelIssue] {
   guard !self.closing &&
     !self.closed &&
@@ -69,6 +70,7 @@ pub fn NativeClientMockModelWork::save_effect_review_in_original_read(
     max_bytes,
     max_nodes,
     max_depth,
+    snapshots~,
   )
 }
 
@@ -104,6 +106,7 @@ pub fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
+  snapshots~ : Array[@publication.CapturedResultSnapshot] = [],
 ) -> Result[Unit, NativeClientMockModelIssue] {
   try {
     let definition = materials.run_definition
@@ -138,7 +141,8 @@ pub fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
       definitions.length() != orderings.length() ||
       definitions.length() != retentions.length() ||
       definitions.length() != schema_wires.length() ||
-      definitions.length() != codec_cids.length() {
+      definitions.length() != codec_cids.length() ||
+      definitions.length() != snapshots.length() {
       return Err(ForeignOriginal)
     }
     let binding = mock_model_require(
@@ -283,6 +287,9 @@ pub fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
       max_nodes,
       max_depth,
       metadata,
+      snapshots.mapi((index, snapshot) => {
+        (snapshot, orderings[index], codec_cids[index])
+      }),
     )
   } catch {
     NativeMockModelStop(issue) => Err(issue)

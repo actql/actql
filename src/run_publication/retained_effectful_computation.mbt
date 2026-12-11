@@ -88,6 +88,29 @@ pub fn retained_effectful_computation_result_at(
 }
 
 ///|
+/// Install the exact, separately admitted Result payloads under the same
+/// computation. The caller owns their physical pins and construction quota.
+pub fn RetainedEffectfulComputation::with_result_payloads(
+  self : RetainedEffectfulComputation,
+  payloads : Array[CapturedResultSnapshot],
+) -> Result[RetainedEffectfulComputation, RunEvidenceChainIssue] {
+  if payloads.length() != self.snapshots.length() {
+    return Err(EvidenceInventoryMismatch("captured_result_payloads"))
+  }
+  for index, payload in payloads {
+    guard self.snapshots[index] is Some(original) &&
+      payload.rows is Some(_) &&
+      physical_equal(payload.definition, original.definition) &&
+      physical_equal(payload.artifact, original.artifact) &&
+      captured_result_snapshot_reference(payload) ==
+      captured_result_snapshot_reference(original) else {
+      return Err(EvidenceReferenceMismatch("captured_result_payloads"))
+    }
+  }
+  Ok({ inputs: self.inputs, snapshots: payloads.map(payload => Some(payload)), })
+}
+
+///|
 fn publication_contract_data_equal(
   a : PublicationContract,
   b : PublicationContract,
