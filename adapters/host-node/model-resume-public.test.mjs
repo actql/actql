@@ -24,6 +24,7 @@ const acceptance = packedInputs === undefined ? {
     providerFixture: new URL('../../scripts/fixtures/model-provider-binding-fixture.mjs', import.meta.url).href,
     environment: fileURLToPath(new URL('../../spec/local-check-environment.json', import.meta.url)),
     sourceObserver: new URL('../../scripts/fixtures/two-source-public-query.mjs', import.meta.url).href,
+    journalObserver: new URL('../../scripts/fixtures/packed-query-journal.mjs', import.meta.url).href,
     sourceEnvironment: fileURLToPath(new URL('./fixtures/query-amount-environment.json', import.meta.url)),
     duckdbPackage: new URL('../connectors/duckdb/node/package.json', import.meta.url).href,
   },
@@ -926,6 +927,52 @@ test('public Model: immediate Allow partial crash uses the same journal and neve
   assert.deepEqual(replay.rows, expectedRows(3));
   assertSends(f, ['alpha', 'bravo', 'charlie']);
 });
+
+for (const transport of ['local', 'https']) {
+  test(`public Source and Model ${transport}: independent approval retains one Run across restart`, async t => {
+    const f = await fixture(t, {transport, acquired: true, observeSourceModelBoundary: true});
+    const legacy = {combined: 0, legacy: ['checkpoint-journal.sqlite3',
+      'client-requests.sqlite3', 'delivery-attempts.sqlite3']};
+    // Waiting and approval also open a delivery database for private evidence.
+    const withPrivateEvidence = {...legacy, legacy: [...legacy.legacy, 'delivery-attempts.sqlite3']};
+    const once = {runs: 1, dispatchReservations: 1, physicalReservations: 1};
+    const waiting = f.phase('wait');
+    assert.equal(waiting.status, 'waiting_checkpoint');
+    assert.equal(waiting.summary.kind, 'model_invocation');
+    assert.equal(waiting.source.sourceReadSessions, 1);
+    assertSends(f, []);
+    assert.deepEqual(waiting.databases, withPrivateEvidence);
+    assert.deepEqual(waiting.journal, once);
+    const approved = f.phase('approve', {changeSource: true});
+    assertSameRun(waiting, approved);
+    assert.equal(approved.status, 'succeeded');
+    assert.deepEqual(approved.rows, expectedRows(1, true));
+    assert.equal(approved.source.sourceReadSessions, 0);
+    assertSends(f, ['alpha']);
+    assert.deepEqual(approved.databases, withPrivateEvidence);
+    assert.deepEqual(approved.journal, once);
+    const cold = f.phase('resume');
+    assertSameRun(waiting, cold);
+    assert.equal(cold.status, 'succeeded');
+    assert.deepEqual(cold.rows, expectedRows(1, true));
+    assert.equal(cold.source.sourceReadSessions, 0);
+    assertSends(f, ['alpha']);
+    assert.deepEqual(cold.databases, legacy);
+    assert.deepEqual(cold.journal, once);
+
+    const denied = await fixture(t, {transport, acquired: true, sourceDeny: true, observeSourceModelBoundary: true});
+    const refusal = denied.phase('wait', {}, 1, 'SubmissionPreparationFailed');
+    assert.equal(refusal.error.problem, 'ACTQL_E_ACCOUNT_DENIED');
+    assert.equal(refusal.source.sourceReadSessions, 0);
+    assert.equal(refusal.source.sourceReads, 0);
+    assertSends(denied, []);
+    assert.deepEqual(refusal.journal, {runs: 0, dispatchReservations: 0, physicalReservations: 0});
+    assert.deepEqual(refusal.databases, legacy);
+    t.diagnostic(JSON.stringify({transport, sourceAcquisitions: [1, 0, 0],
+      modelSends: [waiting.calls, approved.calls, cold.calls], retainedRuns: cold.journal.runs,
+      refused: refusal.error.problem, databases: [waiting.databases, approved.databases, cold.databases, refusal.databases]}));
+  });
+}
 
 test('public acquired Model: historical Source approval and frozen input remain separate from Model approval', async t => {
   const f = await fixture(t, {acquired: true, sourceDelegate: true, historicalSource: true, transport: 'https'});

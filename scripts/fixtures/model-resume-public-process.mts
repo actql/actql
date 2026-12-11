@@ -21,12 +21,13 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 type FixtureArguments = {
   runtime: Record<'client' | 'httpHost' | 'environment' | 'inferFixture' | 'providerFixture' |
     'sourceObserver' | 'sourceEnvironment' | 'duckdbPackage' | 'observation' | 'contextApi' |
-    'contextManager' | 'root', string>;
+    'contextManager' | 'journalObserver' | 'root', string>;
   root: string; phase: string; batches?: number; transport?: 'local' | 'https'; count?: number; acquired?: boolean;
   secondModelScope?: boolean; modelUnitId?: string;
   checkpointTtlMs?: number; leaseMs?: number; previousGeneration?: string; providerRevision?: string; inputTexts?: string[]; onNonSuccess?: string;
   combined?: boolean; composed?: boolean; permitModel?: boolean; denyInfer?: boolean; immediate?: boolean; denyEgress?: boolean;
-  changeSource?: boolean; sourceDelegate?: boolean; historicalSource?: boolean; usageOverflow?: boolean;
+  changeSource?: boolean; sourceDelegate?: boolean; sourceDeny?: boolean; historicalSource?: boolean; usageOverflow?: boolean;
+  observeSourceModelBoundary?: boolean;
   usageOverflowInput?: string;
   permitCancellation?: boolean;
   recoveryCommitMode?: 'lost-after' | 'unreadable';
@@ -72,8 +73,11 @@ let cancellationCommitFault: typeof originalSqliteExec | undefined;
 if (options.commitLoss !== undefined) DatabaseSync.prototype.exec = function(sql) {
   return (cancellationCommitFault ?? originalSqliteExec).call(this, sql);
 };
+const journal = options.observeSourceModelBoundary
+  ? (await import(runtime.journalObserver) as typeof import('./packed-query-journal.mjs')).observePackedQueryJournal()
+  : undefined;
 const {connect, RequestHeld} = await import(runtime.client) as typeof import('@actql/node');
-const {getSubmissionAttempt} = await import('@actql/sdk');
+const {getSubmissionAttempt, getSubmissionOutcome} = await import('@actql/sdk');
 const {openInstalledRemoteHttpHost} = await import(runtime.httpHost) as {openInstalledRemoteHttpHost: typeof openRemoteHost};
 const {canonical, cid, configuration} = await import(runtime.inferFixture) as typeof import('./installed-infer-fixture.mjs');
 const {providerBindingOriginals} = await import(runtime.providerFixture) as typeof import('./model-provider-binding-fixture.mjs');
@@ -228,7 +232,7 @@ if (acquired) {
     acquisitionPlanning: {policy: 'priority', priority: ['nativeQuery', 'broadQuery']},
     checkEnvironmentWire: canonical(source), accountConfigurationWire: canonical({
       version: 'actql-execution-account-config/0.1', account_id: 'public-model-source',
-      entries: [entry('read-source', 'read', options.sourceDelegate ? 'delegate' : 'allow')]}),
+      entries: [entry('read-source', 'read', options.sourceDelegate ? 'delegate' : options.sourceDeny ? 'deny' : 'allow')]}),
   }));
 }
 
@@ -240,7 +244,9 @@ let host: Awaited<ReturnType<typeof openRemoteHost>> | undefined;
 let server: Server | undefined;
 const observations: Observation[] = [];
 const output = (value: object) => save(`${phase}-result.json`, {...value, calls: calls().length,
-  observations, source: sourceObservation?.snapshot(), ref: run?.ref ?? (existsSync(path('run.json')) ? read<RunReference>('run.json') : undefined)});
+  observations, source: sourceObservation?.snapshot(),
+  ...(journal === undefined ? {} : {journal: journal.counts(path('host')), databases: journal.databaseFiles(path('host'))}),
+  ref: run?.ref ?? (existsSync(path('run.json')) ? read<RunReference>('run.json') : undefined)});
 const crash = (boundary: string, detail: unknown, runId?: string) => {
   output({boundary, detail, runId});
   process.exit(77);
@@ -958,8 +964,11 @@ const execute = async () => { try {
   const state = phase === 'cancel-recovery-commit-refused' ? await run?.status().catch(statusError => ({
     error: (statusError as ErrorDetail).code ?? (statusError as ErrorDetail).message,
   })) : await run?.status();
+  const submission = options.observeSourceModelBoundary ? getSubmissionOutcome(error) : undefined;
   output({state, error: {name: (error as ErrorDetail).name, code: (error as ErrorDetail).code, message: (error as ErrorDetail).message,
-    cause: String((error as ErrorDetail).cause?.message ?? (error as ErrorDetail).cause ?? '')}});
+    cause: String((error as ErrorDetail).cause?.message ?? (error as ErrorDetail).cause ?? ''),
+    ...(submission?.kind === 'preparation_failed' || submission?.kind === 'not_accepted'
+      ? {problem: submission.problem.code} : {})}});
   throw error;
 } finally {
   await client?.close();
@@ -978,6 +987,7 @@ const execute = async () => { try {
     telemetryContext!.context.disable();
     telemetryContext!.manager.disable();
   }
+  journal?.restore();
   sourceObservation?.restore();
 } };
 if (telemetryContext === undefined) await execute();
