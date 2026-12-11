@@ -33,10 +33,13 @@ pub fn client_submitted_journal_retained_inventory(
 
 ///|
 /// Construction observations only, not admission, a decoded value or authority.
-/// Parse covers the existing full parser limits. Canonical uses measurements
-/// from that SAME completed preserving parse, without another sizing traversal.
+/// Parse covers the outer row and the borrowed intent's lexical scan. Intent
+/// funds the original grammar from that scan before building the nested tree.
+/// Canonical uses observations from the completed preserving parse.
 pub(all) enum ClientSubmittedJournalConstruction {
   SubmittedJournalParse(Int32)
+  // Outer bytes, intent bytes, node upper bound and depth upper bound.
+  SubmittedJournalIntent(Int32, Int32, Int32, Int32)
   SubmittedJournalCanonical(Int32, Int64, Int32, Int32)
   SubmittedJournalRetained(Int32, Int64, Int32, Int32)
 }
@@ -360,14 +363,24 @@ fn restore_observed_client_submitted_intent(
   (ClientSubmittedIntent, ClientSubmittedJournalConstruction),
   ClientJournalDecodingIssue,
 ] {
+  guard client_journal_nested_json_preflight(
+      wire,
+      max_input_bytes=row_bytes,
+      max_nodes=65536,
+      max_depth=64,
+      data_keys=true,
+    )
+    is Some((intent_bytes, _, nodes, depth)) else {
+    return Err(CustodyLost)
+  }
+  match reserve(SubmittedJournalIntent(row_bytes, intent_bytes, nodes, depth)) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
   let parser = match
     @source.start_json_parse(
       wire,
-      {
-        max_input_bytes: row_bytes,
-        max_nodes: client_submitted_journal_parse_nodes(row_bytes),
-        max_depth: 64,
-      },
+      { max_input_bytes: row_bytes, max_nodes: 65536, max_depth: 64, },
       data_keys=true,
     ) {
     Ok(value) => value

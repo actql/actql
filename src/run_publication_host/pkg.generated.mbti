@@ -9017,6 +9017,7 @@ pub(all) enum ClientSubmittedJournalAppendPlan {
 
 pub(all) enum ClientSubmittedJournalConstruction {
   SubmittedJournalParse(Int32)
+  SubmittedJournalIntent(Int32, Int32, Int32, Int32)
   SubmittedJournalCanonical(Int32, Int64, Int32, Int32)
   SubmittedJournalRetained(Int32, Int64, Int32, Int32)
 }
