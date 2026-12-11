@@ -6334,6 +6334,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const previous = dispatch.operation(ref);
       resumeOperations.retain(Promise.resolve(previous).then(begin, begin));
     }
+    const recoveryConnection = {mode, owner: mode, consentRefs: [], runners: [], workspaceId} as
+      Extract<WireConnection, {mode: 'local' | 'remote'}>;
     function recoverDirectModels() {
       const models = modelController;
       const execute = runModel;
@@ -6360,7 +6362,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         clientSelectNodeDirectModelPublication(saved: object, policy: object, compiled: object, binding: object,
           fund: (bytes: number, nodes: number, depth: number) => boolean): unknown;
       }>;
-      const connect = {mode, owner: mode, consentRefs: [], runners: [], workspaceId} as WireConnection;
+      const connect = recoveryConnection;
       const publisherBinding = installNodeValuesPublicationBinding(moon, local.publisher.view, namespaceId);
       async function open(ref: WireRunRef) {
         const work: HostRequest<'wait'> = {ref, principalId: local.principal, connection: connect,
@@ -6571,31 +6573,89 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       resumeOperations.retain(Promise.resolve().then(scan)
         .catch(cause => diagnostic('model_resume_failed', {cause})));
     }
+    const modelRetirementRuntime = moon as typeof moon & Readonly<{
+      clientStartNodeOriginalModelRetirement(): object;
+      clientAdvanceNodeOriginalModelRetirement(sweep: object, journal: typeof local.journal.scopedFacts,
+        current: () => void, prepare: () => object,
+        retire: (definition: string, after: string | undefined) => string | undefined,
+        report: (definition: string | undefined, cause: unknown) => void): number;
+    }>;
+    const modelRetirement = modelRetirementRuntime.clientStartNodeOriginalModelRetirement();
+    function withModelRetirementWork<Value>(runDefinitionCid: string,
+      action: (work: HostRequest<'wait'>) => Value) {
+      const work: HostRequest<'wait'> = {ref: {...scope, runDefinitionCid},
+        principalId: local.principal, connection: recoveryConnection,
+        since: null, until: null};
+      workspace.begin(work);
+      let failure: unknown;
+      try {return action(work);}
+      catch (cause) {failure = cause; throw cause;}
+      finally {workspace.close(work, failure);}
+    }
+    function withModelRetirementFunding<Value extends SynchronousRuntimeData>(work: HostRequest<'wait'>,
+      action: (fund: (bytes: bigint) => boolean) => Value) {
+      return workspace.withCaptureScratch(work, reserve => action(
+        bytes => bytes > 0n && bytes <= 2147483647n && reserve(Number(bytes))));
+    }
+    function retireModelOriginalsPage(at: string) {
+      return modelRetirementRuntime.clientAdvanceNodeOriginalModelRetirement(
+        modelRetirement, local.journal.scopedFacts,
+        () => {local.publisher.authorityInScope();},
+        () => withModelRetirementWork('', work =>
+          withModelRetirementFunding(work, local.publisher.prepareOriginalModelRetirement)),
+        (definition: string, after: string | undefined) => withModelRetirementWork(definition, work => {
+          const funding = bindNodeJournalReadFunding(workspace, work);
+          const saved = local.journal.scopedFacts.read(rows =>
+            local.journal.withPublisherInstallation(moon, (_, policy) => {
+              if (policy === undefined) throw clientOperationError('ClientJournalSavedOriginalUnavailable');
+              return readSaved(work.ref, rows, () => {
+                local.publisher.authorityInScope();
+                return true;
+              }, funding, policy).original;
+            }));
+          return withModelRetirementFunding(work, fund =>
+            local.publisher.retireOriginalModelStatePage(saved, at, after, fund));
+        }),
+        (definition: string | undefined, cause: unknown) => diagnostic('model_original_retirement_failed',
+          definition === undefined ? {cause} : {ref: {...scope, runDefinitionCid: definition}, cause}));
+    }
     let modelRecoveryTimer: ReturnType<typeof setTimeout> | undefined;
     let modelRecoveryAt = Infinity;
+    let modelRetirementAt = Infinity;
     let modelRecoveryStopped = false;
-    function scheduleModelRecovery(at: number) {
-      if (modelRecoveryStopped || at >= modelRecoveryAt) return;
+    function armModelRecoveryTimer() {
       clearTimeout(modelRecoveryTimer);
-      modelRecoveryAt = at;
+      const delay = Math.min(modelRecoveryAt - Date.parse(now()), modelRetirementAt - performance.now());
+      if (modelRecoveryStopped || !Number.isFinite(delay)) return;
       modelRecoveryTimer = setTimeout(() => {
         modelRecoveryTimer = undefined;
-        modelRecoveryAt = Infinity;
-        try {recoverApprovedContinuations(false);}
-        catch (cause) {
-          diagnostic('model_recovery_failed', {cause});
-          scheduleModelRecovery(Date.parse(now()) + checkpointLimits!.leaseMs + 100);
+        const clock = now();
+        const observedAt = Date.parse(clock);
+        if (modelRecoveryAt <= observedAt) {
+          modelRecoveryAt = Infinity;
+          try {recoverApprovedContinuations(false);}
+          catch (cause) {
+            diagnostic('model_recovery_failed', {cause});
+            modelRecoveryAt = observedAt + checkpointLimits!.leaseMs + 100;
+          }
         }
-      }, Math.max(1, Math.min(0x7fff_ffff, at - Date.parse(now()))));
+        const maintenanceAt = performance.now();
+        if (modelRetirementAt <= maintenanceAt) {
+          modelRetirementAt = maintenanceAt + retireModelOriginalsPage(clock);
+        }
+        armModelRecoveryTimer();
+      }, Math.max(1, Math.min(0x7fff_ffff, delay)));
       modelRecoveryTimer.unref();
+    }
+    function scheduleModelRecovery(at: number) {
+      if (modelRecoveryStopped || at >= modelRecoveryAt) return;
+      modelRecoveryAt = at;
+      armModelRecoveryTimer();
     }
     function recoverApprovedContinuations(recoverEffects: boolean) {
       if (authorization == null || checkpointSigning === undefined) return;
       const physical = observeOriginalLocalPublisherDatabase(local.publisher.view);
-      const connectionFields = {consentRefs: [], runners: [], workspaceId};
-      const connection: WireConnection = mode === 'local'
-        ? {...connectionFields, mode, owner: mode}
-        : {...connectionFields, mode, owner: mode};
+      const connection = recoveryConnection;
       const runtime = moon as typeof moon & Readonly<{
         clientCloseNodeModelWaitingCheckpoint(journal: typeof local.journal.scopedFacts, target: ModelResumeTarget,
           at: string, physicalStopConfirmed: boolean, access: object): unknown;
@@ -6926,6 +6986,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     };
     recoverApprovedContinuations(true);
     recoverDirectModels();
+    modelRetirementAt = performance.now();
+    armModelRecoveryTimer();
     return {hostOperations, lifespan, answerScopedCheckpoint, inspectAcquisition,
       ingress: {...localConnectionPorts, ...hostOperations, ...bindInstalledResultObservation(preparation, observation)}};
     }

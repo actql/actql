@@ -1492,6 +1492,8 @@ pub fn result_retention_capture_bounds(PublicationContract, String, String, Stri
 
 pub fn result_retention_clock_contract_cid(PublicationContract) -> Result[String, DeliveryIssuanceIssue]
 
+pub fn result_retention_delete_by(PublicationContract) -> String?
+
 pub fn result_retention_interval_state(PublicationContract, String) -> Result[String, DeliveryIssuanceIssue]
 
 pub fn result_retention_intervals_valid(PublicationContract) -> Bool
