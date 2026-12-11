@@ -766,7 +766,7 @@ const execute = async () => { try {
         const connection = {mode: 'remote', owner: 'remote', runners: [], consentRefs: []};
         for (const [token, context] of [['fixture-metadata-only', connection],
           ['fixture-owner', {...connection, workspaceId: 'unbound-workspace'}]] as const) {
-          const response = await fetch(endpoint, {method: 'POST',
+          const response: Response = await fetch(endpoint, {method: 'POST',
             headers: {authorization: `Bearer ${token}`, 'content-type': 'application/json'},
             body: JSON.stringify({connection: context, ref: run!.ref, cancelId: 'foreign-cancel',
               expectedRevision: state.control!.revision, attemptRef: {operation: 'cancel', attemptId: 'foreign-attempt'}})});
