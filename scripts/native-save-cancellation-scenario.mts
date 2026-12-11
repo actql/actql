@@ -487,7 +487,7 @@ export async function runNativeSaveVerificationCancellationScenario({root, binar
   const installation = await run(['init', '--template', 'deal-review-mock', project], root);
   assert.equal(installation.signal, null, installation.stderr);
   assert.equal(installation.code, 0, installation.stderr);
-  const {names, program} = cancellationProgram(240, 1);
+  const {names, program} = cancellationProgram(160, 1);
   await writeFile(join(project, 'cancel-sealed.json'), JSON.stringify(program), {mode: 0o600, flag: 'wx'});
   const observe = await observeNativeSave(project, environment, root);
   const db = new DatabaseSync(join(project, '.actql', 'state', 'client.sqlite3'), {readOnly: true});
@@ -504,7 +504,7 @@ export async function runNativeSaveVerificationCancellationScenario({root, binar
     const key = String(resultRows[0]!.record_key);
     const name = join(project, '.actql', 'results', 'payload-' + key.slice(7));
     const sealedSize = (await stat(name)).size;
-    assert(sealedSize > 65_536);
+    assert(sealedSize > 16_384);
     assert.equal(JSON.parse(Buffer.from(asBody(db.prepare(
       "SELECT body FROM actql_records WHERE namespace = 'publication_payload' AND record_key = ?",
     ).get(key)!.body)).toString()).state, 'sealed');
@@ -526,7 +526,7 @@ export async function runNativeSaveVerificationCancellationScenario({root, binar
     const closed = /ACTQL_TEST_SEALED_RESULT_READER_CLOSED (\d+)/u.exec(stopped.stderr);
     assert(closed, stopped.stderr);
     const verifiedBytes = Number(closed[1]);
-    assert.equal(verifiedBytes, 65_536, 'the original save cadence must stop the physical reader during verification');
+    assert.equal(verifiedBytes, 16_384, 'the cancellation must close the reader before it reaches the end');
     assert.equal(db.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'public_index'").get()!.count, 0);
     assert.deepEqual(db.prepare(resultMaterialKeys).all(), []);
     assert.deepEqual(db.prepare("SELECT * FROM actql_capacity WHERE namespace = 'publication_payload' ORDER BY reservation_key").all(), initialReservations);

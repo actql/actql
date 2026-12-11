@@ -95,10 +95,17 @@ fn seal_staged_result_cancellable(
 ) -> Result[@store.NativePublicationPayloadInfo, NativePublicationOutputIssue] {
   let refusal : Ref[NativePublicationOutputIssue?] = Ref(None)
   let observe_bytes = cancellation.observe.map(_ => {
+    let first = Ref(true)
     bytes => {
-      cancellation
-      .check(bytes, 0, incomplete_work=1)
-      .map_err(issue => {
+      // Observe once after sealing and entering the new reader. Subsequent
+      // chunks use the same cancellation cadence as the save writer.
+      let permitted = if first.val {
+        first.val = false
+        cancellation.observe_now()
+      } else {
+        cancellation.check(bytes, 0, incomplete_work=1)
+      }
+      permitted.map_err(issue => {
         refusal.val = Some(issue)
         @store.RecoveryRequired
       })
