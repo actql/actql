@@ -8,6 +8,7 @@ struct ClientLocalSavedRunOriginal {
   run_policy_wire : String
   run_observation_wire : String
   checkpoint_status_original : @checkpoint.RunStateView?
+  completed_effect_checkpoint : Bool
   checkpoint_outcome : (
     @publication.RunOutcomeStatus,
     @checkpoint.ResumeIntentState?,
@@ -309,6 +310,11 @@ pub fn[E] inspect_client_local_saved_run_reference(
           run_policy_wire,
           run_observation_wire,
           checkpoint_status_original,
+          completed_effect_checkpoint: companion &&
+          checkpoint is Some(value) &&
+          value.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+          value.resume_intent.map(intent => intent.state) ==
+          Some(@checkpoint.ResumeCompleted),
           checkpoint_outcome: checkpoint.map(value => {
             (
               value.state.status,
@@ -543,21 +549,51 @@ pub fn ClientLocalSavedRunOriginal::checkpoint_status(
   match self.checkpoint_status_original {
     Some(state) => {
       let (row, run) = self.run()
-      let control : @publication.RunControlFacts? = if project_control {
-        guard row.revision <= 2147483647L else { return Err(InvalidMaterial) }
-        Some({
-          revision: row.revision.to_int(),
-          cancellation_requested: run.cancellation_requested(),
-          physically_unstarted: false,
-          pre_dispatch_failure_confirmed: false,
-          physical_close_confirmed: state.status == @publication.Cancelled &&
-          run.cancellation_requested(),
+      if !project_control {
+        return checkpoint_journal_status_wire(state, row.revision).map(wire => {
+          Some(wire)
         })
-      } else {
-        None
       }
-      checkpoint_journal_status_wire(state, row.revision, control~).map(wire => {
-        Some(wire)
+      let invalid = ClientCheckpointJournalIssue::InvalidMaterial
+      guard row.revision <= 2147483647L else { return Err(invalid) }
+      let stopped = if self.completed_effect_checkpoint {
+        match client_run_state_storage_retained_control(self.snapshot) {
+          Ok(value) => value == Some((row.revision, true))
+          Err(_) => return Err(invalid)
+        }
+      } else {
+        false
+      }
+      let control : @publication.RunControlFacts = {
+        revision: row.revision.to_int(),
+        cancellation_requested: run.cancellation_requested(),
+        physically_unstarted: false,
+        pre_dispatch_failure_confirmed: false,
+        physical_close_confirmed: stopped ||
+        (state.status == @publication.Cancelled && run.cancellation_requested()),
+      }
+      @publication.prepare_run_state_observation(
+        state.wire,
+        state.run_id,
+        row.revision,
+        65536,
+        8192,
+        64,
+        control=Some(control),
+      )
+      .map_err(_ => invalid)
+      .bind(observed => {
+        if stopped {
+          guard self.snapshot.record.run_state_observation
+            is Some((_, Some(key))) &&
+            observed.key() == key else {
+            return Err(invalid)
+          }
+        }
+        observed
+        .wire(row.revision)
+        .map(wire => Some(wire))
+        .map_err(_ => invalid)
       })
     }
     None => Ok(None)

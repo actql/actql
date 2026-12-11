@@ -1041,6 +1041,56 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   assert_false(active.owns_resume_claim("original-intent", previous))
   assert_false(active.owns_resume_claim("another-intent", current))
   assert_true(active.owns_resume_claim("original-intent", current))
+  let snapshot = { ..hosted_waiting.submission, run: Some(waiting), }
+  let stop_binding = active.checkpoint.binding
+  assert_true(
+    prepare_client_resumed_effect_stop(
+      active, snapshot, "original-intent", current, stop_binding,
+    )
+    is Ok(None),
+  )
+  let failed = @checkpoint.issue_lifecycle_run_state(
+      resumed.run_id,
+      @publication.Failed,
+      at,
+      active.checkpoint.declared_results,
+      cp_limits,
+    )
+    .bind(wire => @checkpoint.admit_run_state_wire(wire, cp_limits))
+    .unwrap()
+  let completed : ClientEffectClosedOriginal = {
+    ..active,
+    checkpoint: {
+      ..active.checkpoint,
+      state: failed,
+      resume_intent: active.checkpoint.resume_intent.map(intent => {
+        ..intent,
+        state: @checkpoint.ResumeCompleted,
+      }),
+    },
+  }
+  assert_true(
+    prepare_client_resumed_effect_stop(
+      completed, snapshot, "original-intent", previous, stop_binding,
+    )
+    is Err(OriginalUnavailable),
+  )
+  assert_true(
+    prepare_client_resumed_effect_stop(
+      completed,
+      { ..snapshot, run: Some({ ..waiting, key: "foreign", }), },
+      "original-intent",
+      current,
+      stop_binding,
+    )
+    is Err(OriginalUnavailable),
+  )
+  assert_true(
+    prepare_client_resumed_effect_stop(
+      completed, snapshot, "original-intent", current, stop_binding,
+    )
+    is Ok(Some({ advance: true, .. })),
+  )
   let mut reserved = 0
   for (claim, now) in [(previous, 1999L), (current, 2000L)] {
     assert_true(

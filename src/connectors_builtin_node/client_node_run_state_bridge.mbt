@@ -4,6 +4,11 @@ extern "js" fn NodeStatusServices::claim(
 ) -> ClientNodeValuesPhysicalClaim? = "(services) => services.claim()"
 
 ///|
+extern "js" fn NodeStatusServices::effect_stop(
+  self : Self,
+) -> ClientNodeEffectResumeAdmissionInput? = "(services) => services.effectStop"
+
+///|
 extern "js" fn NodeStatusServices::fund_body(self : Self) -> (Int64) -> Bool = "(services) => services.fundBody"
 
 ///|
@@ -33,6 +38,31 @@ fn read_node_saved_status_original(
     rows, stamp, @node_journal.same_stamp, acknowledged,
   )
   let stopped = match purpose {
+    ReadStatusUpdate if services.effect_stop() is Some(input) => {
+      let access : ClientNodeEffectJournalAccess = {
+        current: () => true,
+        fund_body: services.fund_body(),
+        fund_run: services.fund_decode(),
+        fund_nested: services.fund_encode(),
+        fund_construction: None,
+      }
+      match
+        read_node_effect_resume_original(rows.record_reader(), input, access) {
+        Ok(original) =>
+          match
+            @publication_host.prepare_client_resumed_effect_stop(
+              original,
+              snapshot,
+              input.intent_id,
+              input.claim,
+              input.resume_binding,
+            ) {
+            Ok(proof) => proof.map(value => Ok(value))
+            Err(issue) => Some(Err(issue))
+          }
+        Err(_) => Some(Err(OriginalUnavailable))
+      }
+    }
     ReadStatusUpdate =>
       services
       .claim()

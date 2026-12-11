@@ -3396,6 +3396,8 @@ pub fn prepare_client_request_identity(PreparedClientProgram, String, String, St
 
 pub fn prepare_client_result_transformation(PreparedClientProgram, Int32, Int32, Int32, Int32) -> Result[ClientResultTransformation, ClientResultTransformationIssue]
 
+pub fn prepare_client_resumed_effect_stop(ClientEffectClosedOriginal, ClientSavedSubmissionSnapshot, String, @checkpoint_runtime.ResumeClaim, @checkpoint_runtime.ResumeBinding) -> Result[ClientLocalNodeValuesSettledOwner?, ClientSavedRunStateUpdateIssue]
+
 pub fn prepare_client_retained_cancellation_write(ClientCancellationIdentity, @run_publication.PublicationContract, Int32, Bool, Bool, Bool) -> Result[ClientRetainedCancellationWrite, ClientCancellationOperationIssue]
 
 pub fn prepare_client_retained_input_cleanup(@remote_site_protocol.RemoteInputBinding, @remote_site_protocol.DispatchRecord, @remote_site_protocol.RemoteExecutionEvidence, @remote_site_protocol.RemoteManagedOutputSubject, @remote_site_protocol.RemoteManagedOutputMeasurement, @remote_site_protocol.DispatchRecord, @remote_site_protocol.RemoteExecutionEvidence, @remote_site_protocol.RemoteManagedOutputSubject, @remote_site_protocol.RemoteManagedOutputMeasurement, Int32, Int32, Int32, Int64) -> Result[ClientRetainedInputCleanup, ClientRetainedTaskInputIssue]

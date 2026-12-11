@@ -227,7 +227,7 @@ test('a server error after the send is unknown and never resent',
     await second.close();
     const third = await setup.openHost();
     const again = await (await third.as('owner-token')).attach(execution.ref);
-    await waitFor(async () => terminal.includes((await again.status()).status));
+    assert.equal((await stopped(again)).status, 'needs_reconciliation');
     assert.equal(setup.writes().length, 1);
   });
 

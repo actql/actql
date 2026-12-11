@@ -66,6 +66,7 @@ import {bindNodeValuesPublicationInstallation, RunObservationRefusal,
   type CompleteNodeValuesPublication} from './client-values-publication-installation.mjs';
 import {prepareCompletedEffectFreeRunPublication} from '../host-common/run-publication-preflight.mjs';
 import {bindNodeValuesRunState} from './client-values-run-state.mjs';
+import {matchesSettledDispatchExecution} from './client-dispatch-cleanup.mjs';
 import {bindJournalSavedRunExplanation, bindJournalSavedRunRead} from './client-saved-run-original.mjs';
 import {installNodeValuesCancellation} from './client-values-cancellation.mjs';
 import {installOrdinaryValuesRunSubmission} from './ordinary-values-run-submission.mjs';
@@ -5801,15 +5802,18 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       return undefined;
     }
     async function observeSelectedRun(ref: WireRunRef,
-        request: HostRequest<'status' | 'wait'>, settled?: NodeValuesSettledStop, readOnly?: true) {
+        request: HostRequest<'status' | 'wait'>, settled?: NodeValuesSettledStop, readOnly?: true,
+        effectStop?: OpenedEffect['input']) {
       const facts = Object.freeze({principalId: request.principalId, indexKey: ref, purpose: 'inspect'});
       // The shared status driver checks the internal dispatch receipt against
       // the original Run. The dispatch owner consumes the write without a public reply.
-      const recordDispatchStop = settled !== undefined && (mode === 'remote' || checkpointRoute === 'combined-signed');
+      const recordDispatchStop = (settled !== undefined || effectStop !== undefined) &&
+        (mode === 'remote' || checkpointRoute === 'combined-signed');
       let settling = false;
       const checkCurrent = () => {
         if (!settling) request.signal?.throwIfAborted();
-        const connected = (settled === undefined ? readConnection : hostConnection)({...request, ref});
+        const connected = (settled === undefined && effectStop === undefined
+          ? readConnection : hostConnection)({...request, ref});
         return connected && (recordDispatchStop || readAuthorization.runCurrent(facts, facts) === true);
       };
       let admitted = false;
@@ -5852,7 +5856,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         }
       };
       try {
-        return await readRunState({ref, current: authorized, fund, settled, readOnly,
+        return await readRunState({ref, current: authorized, fund, settled, effectStop, readOnly,
           commonStatus: {signal: request.signal, release,
             fund: (_retained, working) => construction(working),
             settle(issued) {
@@ -5934,12 +5938,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         if (!releaseStarted) await release();
       }
     }
-    async function observeRun(request: HostRequest<'status' | 'wait'>, settled?: NodeValuesSettledStop, readOnly?: true) {
+    async function observeRun(request: HostRequest<'status' | 'wait'>, settled?: NodeValuesSettledStop, readOnly?: true,
+        effectStop?: OpenedEffect['input']) {
       request.signal?.throwIfAborted();
       workspace.begin(request);
       let failure: unknown;
       try {
-        const result = await observeSelectedRun(request.ref, request, settled, readOnly);
+        const result = await observeSelectedRun(request.ref, request, settled, readOnly, effectStop);
         if (observation !== undefined && result.control !== undefined) {
           observeInstalledRunFact(moon, observation, request.ref, {outcome: result.status,
             revision: result.control.revision, physicalCloseConfirmed: result.control.physical_stop === 'confirmed'});
@@ -6417,7 +6422,15 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           return runRecoveredJournalEffect<Unpublished | Readonly<{status: 'published'}>>({
             facts: selection as unknown as Parameters<typeof runRecoveredJournalEffect>[0]['facts'],
             release,
-            retainExecution(owner) {physical.retainExecution(owner); owned = true;},
+            retainExecution(owner) {
+              physical.retainExecution(owner, receipt => {
+                if (!matchesSettledDispatchExecution(receipt, owner)) {
+                  throw clientOperationError('ClientRunStopCleanupOriginalUnavailable');
+                }
+                return observeRun({ref, principalId: local.principal, connection}, undefined, undefined, opened.input);
+              });
+              owned = true;
+            },
             beginPhysicalWork: physical.beginPhysicalWork,
             async prepare(ports) {
               injected?.validate(recoverySelection);

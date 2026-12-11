@@ -18,6 +18,7 @@ type SavedStatusSource = Readonly<{
   authorize(): Promise<boolean>;
   refusal<T>(cause: unknown, cancelled: () => T, denied: () => T, changed: () => T, failed: () => T): T;
   claim(): ReturnType<typeof borrowNodeValuesSettledStop> | undefined;
+  effectStop?: object;
   read(rows: Rows, stamp: DataStamp | undefined, sameStamp: (before: DataStamp, after: DataStamp) => boolean,
     acknowledged?: DataStamp): object;
   observe(snapshot: object, at: bigint): Promise<AvailableObservation>;
@@ -47,6 +48,7 @@ type Operation = Readonly<{
     stopped: ReturnType<SavedStatusSource['claim']>): RunStateObservation | PromiseLike<RunStateObservation>;
   fund: Funding;
   settled?: NodeValuesSettledStop;
+  effectStop?: object;
   readOnly?: true;
   commonStatus: Readonly<{signal?: AbortSignal; release(): Promise<void>; settle(issued: boolean): void;
     confirm(): void; fund(retained: bigint, working: bigint): boolean}>;
@@ -72,7 +74,8 @@ export function bindNodeValuesRunState(moon: unknown,
     const wire = runtimeUnboxedReferenceOption(checked(restored)) as string | undefined;
     return wire === undefined ? undefined : Object.freeze({kind: 'retained', wire});
   }
-  return async ({ref: originalRef, current, authorize, observe, fund, settled, readOnly, commonStatus}: Operation): Promise<WireRunState> => {
+  return async ({ref: originalRef, current, authorize, observe, fund, settled, effectStop, readOnly,
+    commonStatus}: Operation): Promise<WireRunState> => {
     if (policy === undefined) throw fail('RunStateObservationUnavailable');
     const ref = Object.freeze({...originalRef});
     const claim = () => settled === undefined ? undefined : borrowNodeValuesSettledStop(settled, ref);
@@ -93,6 +96,7 @@ export function bindNodeValuesRunState(moon: unknown,
         return cause instanceof RunObservationRefusal ? {denied, changed}[cause.kind]() : failed();
       },
       claim,
+      effectStop,
       read: (rows, stamp, sameStamp, acknowledged) => {
         if (saved !== undefined && stamp !== undefined) {
           // Common confirms this known COMMIT from the successor's stamp.
