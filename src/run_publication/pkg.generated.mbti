@@ -446,6 +446,8 @@ pub fn decode_committed_publication_head(Bytes, CommittedPublicationLimits) -> R
 
 pub fn decode_committed_result_record(Bytes, CommittedPublicationLimits) -> Result[CommittedResultRecord, CommittedPublicationIssue]
 
+pub fn decode_effect_source_custody_wire(String, Int32) -> Result[EffectSourceCustodyWire, PublicationContractIssue]
+
 pub fn decode_private_evidence_envelope(Bytes, extent? : PrivateEvidenceExtent) -> Bytes?
 
 pub fn decode_run_state_wire(@json.Json) -> Result[RunStateWire, RunStateWireIssue]
@@ -2531,6 +2533,18 @@ pub(all) enum EffectSourceArtifactIssue {
   EffectSourceEncoding
   EffectSourceContract(PublicationContractIssue)
 }
+
+pub struct EffectSourceCustodyWire {
+  cleanup_complete : Bool
+  holding_cid : String
+  request_wire : String
+  physical_bytes : Int64
+  physical_digest : String
+  run_wire : String
+  source_wire : String
+  store_authority_cid : String
+}
+pub fn EffectSourceCustodyWire::completed_wire(Self, Int32) -> Result[String, PublicationContractIssue]
 
 #derive(@debug.Debug)
 pub(all) enum EffectfulFinalChainIssue {

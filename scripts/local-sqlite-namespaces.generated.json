@@ -74,7 +74,7 @@
   {"name":"model_evidence_custody","role":"ArtifactIndex","key":"Evidence holding; captured input uses captured-input:<Run Definition CID>:<input CID>","owner":"Node Model evidence writer"},
   {"name":"effect_capture_custody","role":"ArtifactIndex","key":"Capture holding CID","owner":"Native publication Store","unifyFormats":true},
   {"name":"effect_capture_custody","role":"Run","key":"Checkpoint CID","owner":"Node Effect Checkpoint first write","unifyFormats":true},
-  {"name":"effect_source_custody","role":"ArtifactIndex","key":"Captured source material CID","owner":"Effect source custody writer"},
+  {"name":"effect_source_custody","role":"ArtifactIndex","key":"Captured source material CID","owner":"Effect source custody writer","formatBinding":"EffectSourceCustody"},
   {"name":"effect_preview_custody","role":"ArtifactIndex","key":"Effect preview private holding CID","owner":"Native Effect preview Store"},
   {"name":"effect_catalog_custody","role":"ArtifactIndex","key":"Effect catalog holding CID","owner":"Native Effect catalog Store"},
   {"name":"credential_raw_preparation","role":"ArtifactIndex","key":"Credential Raw holding","owner":"Native Credential Raw Store"},

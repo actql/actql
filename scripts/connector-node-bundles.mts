@@ -413,6 +413,9 @@ if (existsSync(join(sourceRoot, bridgePackage,
   dependencies.set('actql/actql/decode_core', 'decode');
   dependencies.set('moonbitlang/core/encoding/utf8', 'utf8');
 }
+if (existsSync(join(sourceRoot, bridgePackage, 'client_node_effect_source_retirement_files.mbt'))) {
+  dependencies.set('moonbitlang/core/string', 'string');
+}
 // Request construction and its shared typed-failure projection borrow the
 // existing Source DATA. Other bridge packages do not gain an unused import.
 if (existsSync(join(sourceRoot, bridgePackage,

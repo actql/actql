@@ -23,6 +23,100 @@ const twoModels = variant !== 'readme' && !multipleTargets, joinedWholeProducer 
 const wholeProducer = variant === 'two-models-whole' || joinedWholeProducer;
 const C = /^sha256:[0-9a-f]{64}$/u;
 const {expected, checkRows, checkReview, expectedBytes} = await mockProjectWorkflowChecks({template, variant});
+const verifyPublishedInput = process.env.ACTQL_TEST_PUBLISHED_EFFECT_INPUT === '1';
+const sqlite = verifyPublishedInput && phase !== 'capture' ? await import('node:sqlite') : undefined;
+
+function effectInputCustody(ref) {
+  const db = new sqlite.DatabaseSync('.actql/state/client.sqlite3', {readOnly: true});
+  try {
+    const rows = db.prepare(`SELECT h.record_key, h.revision, h.body, p.revision AS payload_revision,
+        p.body AS payload_body, c.reserved_bytes, c.reserved_objects
+      FROM actql_records h
+      JOIN actql_records p ON p.namespace = 'publication_payload' AND p.record_key = h.record_key
+      JOIN actql_capacity c ON c.namespace = p.namespace AND c.reservation_key = p.record_key
+      WHERE h.namespace = 'effect_source_custody' AND length(h.record_key) = 71
+      ORDER BY h.record_key`).all();
+    const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+    return rows.flatMap(row => {
+      const custody = JSON.parse(Buffer.from(row.body).toString('utf8'));
+      if (JSON.parse(custody.run_definition).run_definition_cid !== ref.runDefinitionCid) return [];
+      assert.equal(custody.cleanup_complete, false);
+      assert.equal(JSON.parse(Buffer.from(row.payload_body).toString('utf8')).state, 'sealed');
+      return [{key: row.record_key, revision: row.revision, bodySha: digest(row.body),
+        payloadRevision: row.payload_revision, payloadSha: digest(row.payload_body),
+        bytes: row.reserved_bytes, objects: row.reserved_objects}];
+    });
+  } finally {db.close();}
+}
+
+function loseEffectPublicationReply() {
+  const {DatabaseSync, StatementSync} = sqlite;
+  const {exec} = DatabaseSync.prototype, {get, run} = StatementSync.prototype;
+  const marked = new Set(), reread = new Set();
+  let target = new Set();
+  let repliesLost = 0;
+  const bindings = args => (args[0] !== null && typeof args[0] === 'object' ? Object.values(args[0]) : args);
+  StatementSync.prototype.run = function(...args) {
+    const outcome = run.apply(this, args);
+    const [namespace, key, before, , after] = bindings(args);
+    if (namespace === 'effect_source_custody' && target.has(key) && before === 0n && after === 2n &&
+        this.sourceSQL.startsWith('UPDATE main.actql_records SET revision =') && outcome.changes === 1) {
+      marked.add(key);
+    }
+    return outcome;
+  };
+  DatabaseSync.prototype.exec = function(sql) {
+    if (sql === 'COMMIT' && marked.size && repliesLost === 0) {
+      assert.equal(this.isTransaction, true);
+      assert.equal(this.prepare("SELECT COUNT(*) AS n FROM actql_records WHERE namespace = 'public_index'").get().n, 1);
+      const point = this.prepare("SELECT revision FROM actql_records WHERE namespace = 'effect_source_custody' AND record_key = ?");
+      for (const key of marked) assert.equal(point.get(key)?.revision, 2);
+      exec.call(this, sql);
+      assert.equal(this.isTransaction, false);
+      repliesLost++;
+      throw Error('Fixture lost the committed Effect publication reply');
+    }
+    return exec.call(this, sql);
+  };
+  StatementSync.prototype.get = function(...args) {
+    const row = get.apply(this, args);
+    const [namespace, key, revision, body] = bindings(args);
+    if (repliesLost === 1 && namespace === 'effect_source_custody' && revision === 2n &&
+        marked.has(key) && body instanceof Uint8Array && row !== undefined) reread.add(key);
+    return row;
+  };
+  return {
+    arm(originals) {
+      target = new Set(originals.map(row => row.key));
+    },
+    check(originals) {
+      const keys = originals.map(row => row.key);
+      assert.equal(repliesLost, 1);
+      assert.deepEqual([...marked].sort(), keys);
+      assert.deepEqual([...reread].sort(), keys);
+    },
+    close() {
+      DatabaseSync.prototype.exec = exec;
+      StatementSync.prototype.run = run;
+      StatementSync.prototype.get = get;
+    },
+  };
+}
+
+async function effectHistory(execution) {
+  const {owners} = await execution.observeOwners({maxEntries: 10});
+  const effects = owners.filter(owner => owner.owner === 'effect');
+  assert.equal(effects.length, 2);
+  return effects.map(owner => {
+    assert.equal(owner.kind, 'observed');
+    assert.equal(owner.snapshot.value.state, 'applied');
+    assert.equal(owner.history.kind, 'page');
+    const entries = owner.history.entries.map(entry => [entry.revision, entry.state]);
+    assert.deepEqual(entries, [[1, 'prepared'], [2, 'dispatching'], [3, 'applied']]);
+    return entries;
+  });
+}
+
 // A bounded typed-input consumer of the existing optional Evidence handoff. It neither
 // invokes a Model nor reads the Journal. Raw input stays inside this fixture;
 // only the completed comparison/count is reported after the first public close.
@@ -280,6 +374,9 @@ const targetState = async () => ({bytes: await readFile(dataPath, 'utf8'),
 const save = (path, value) => writeFile(path, JSON.stringify(value) + '\n',
   {encoding: 'utf8', mode: 0o600, flag: 'wx'});
 
+// Install the fixture hooks before the real Host captures its SQLite facility.
+const publicationFault = verifyPublishedInput && phase === 'approve' ? loseEffectPublicationReply() : undefined;
+let publicationInputBefore, publicationInputAfter, retainedEffectHistory;
 
 try {
   client = await step('connect', () => connect({mode: 'local',
@@ -342,6 +439,14 @@ try {
       await step('still no write before approval', async () =>
         assert.deepEqual(await targetState(), captured.before));
       await step('explicit default-Local approval', async () => {
+        if (verifyPublishedInput) {
+          publicationInputBefore = effectInputCustody(execution.ref);
+          assert.equal(publicationInputBefore.length, 1);
+          assert.equal(publicationInputBefore[0].revision, 0);
+          assert.deepEqual(publicationInputBefore.map(({bytes, objects}) => ({bytes, objects})),
+            [{bytes: 742, objects: 1}]);
+          publicationFault.arm(publicationInputBefore);
+        }
         const answer = await client.approve(captured.checkpointId);
         assert.equal(answer.results.length, 1);
         assert.equal(answer.results[0].status, 'committed');
@@ -357,12 +462,18 @@ try {
         const state = await execution.wait();
         assert.equal(state.status, 'succeeded');
         assert.equal(state.run_id, captured.runId);
+        if (publicationFault) {
+          publicationFault.check(publicationInputBefore);
+          publicationInputAfter = effectInputCustody(execution.ref);
+          assert.deepEqual(publicationInputAfter, publicationInputBefore.map(row => ({...row, revision: 2})));
+        }
         return state;
       });
       let allResults;
       const rows = await step('original Named Result', async () => {
         const rows = await execution.result('updates').all();
         checkRows(rows);
+        if (verifyPublishedInput) retainedEffectHistory = await effectHistory(execution);
         if (wholeProducer) allResults = await (joinedWholeProducer ? readJoinedWholeResults : readWholeResults)(execution, rows);
         return rows;
       });
@@ -372,6 +483,7 @@ try {
       });
       await step('retain approved recovery reference', () => save(handoffPath + '.approved.json',
         {ref: execution.ref, runId: terminal.run_id, rows, after,
+          ...(verifyPublishedInput ? {publicationInputAfter, retainedEffectHistory} : {}),
           ...(wholeProducer ? {allResults} : {}),
           ...(dealReview ? {template} : {}), ...(twoModels || variant === 'multiple-targets' ? {variant} : {})}));
     } else {
@@ -386,6 +498,10 @@ try {
       await step('recover original Named Result', async () => {
         const rows = await execution.result('updates').all();
         checkRows(rows); assert.deepEqual(rows, approved.rows);
+        if (verifyPublishedInput) {
+          assert.deepEqual(effectInputCustody(execution.ref), approved.publicationInputAfter);
+          assert.deepEqual(await effectHistory(execution), approved.retainedEffectHistory);
+        }
         if (wholeProducer) assert.deepEqual(await (joinedWholeProducer ? readJoinedWholeResults : readWholeResults)(execution, rows), approved.allResults);
       });
       await step('recover completed same Run', async () => {
@@ -428,6 +544,7 @@ if (client !== undefined) {
   try {await client.close(); closeReturned = true;}
   catch (cause) {closeFailure = cause; closeFailed = true; firstFailedStep ??= 'close';}
 }
+publicationFault?.close();
 pending.firstClose = {attempted: client !== undefined, returned: closeReturned,
   state: closeReturned ? 'returned' : closeFailed ? 'threw' : 'not-attempted'};
 pending.firstFailedStep = firstFailedStep ?? null;
