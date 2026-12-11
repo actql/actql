@@ -36,6 +36,7 @@ if (packedInputs === undefined) {
 }
 
 const processFixture = fileURLToPath(new URL('../../scripts/fixtures/model-resume-public-process.mjs', import.meta.url));
+const modelResumeLeaseMs = 8_000;
 const expectedRows = (count = 1, acquired = false) => [
   {id: acquired ? 1 : '1', outcome: 'ok', value: {reason: null, risk: 'high'}},
   {id: acquired ? 2 : '2', outcome: 'ok', value: {reason: null, risk: 'low'}},
@@ -476,13 +477,13 @@ for (const transport of ['local', 'https']) {
   });
 
   test(`public Model ${transport}: cancellation retains a sent unknown across restart`, async t => {
-    const f = await fixture(t, {transport, count: 3, assertModelInputReleased: true});
+    const f = await fixture(t, {transport, count: 3, leaseMs: modelResumeLeaseMs, assertModelInputReleased: true});
     const waiting = f.phase('wait');
     assertInputReleased(waiting, 0);
     f.phase('approve-crash-unknown', {}, 77);
     assertSends(f, ['alpha', 'bravo']);
     assert.deepEqual(combinedModelCalls(f, 3), ['SavedSuccess', 'EnteredUnknown', 'Unsent']);
-    await pause(1100);
+    // Submit the cancellation on reopen and wait for the public reconciliation state.
     const cancelled = f.phase('cancel-unknown');
     assertInputReleased(cancelled, 0);
     assertSameRun(waiting, cancelled);
@@ -937,10 +938,11 @@ for (const corruption of ['additional capacity row', 'missing Entry', 'settlemen
   });
 }
 
-test('public Model local: ordinary Local refuses cancellation without run/cancel', async t => {
+test('public Model local: ordinary Local lets the owner cancel without run/cancel', async t => {
   const f = await fixture(t, {immediate: true});
-  const report = f.phase('ordinary-cancel-denied');
-  assert.equal(report.refused, 'refused');
+  const report = f.phase('ordinary-owner-cancel');
+  assert.equal(report.status, 'succeeded');
+  assert.equal(report.cancellation, 'already_terminal');
   assertSends(f, ['alpha']);
 });
 
@@ -1295,7 +1297,7 @@ test('public Model: cancellation cannot take over an unexpired Model resume leas
 });
 
 test('public Model: exactly one expired Model cancellation takeover can record reconciliation', async t => {
-  const f = await fixture(t, {count: 3, leaseMs: 8000});
+  const f = await fixture(t, {count: 3, leaseMs: modelResumeLeaseMs});
   const waiting = f.phase('wait');
   f.phase('approve-crash-unknown', {}, 77);
   const former = JSON.parse(combinedWaitingClosure(f, waiting.ref).resumeIntent);

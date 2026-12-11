@@ -478,6 +478,8 @@ pub fn client_node_effect_model_journal_original(ClientNodeValuesPhysicalClaim, 
 
 pub fn client_node_effect_projection_is_terminal(String, () -> String) -> Bool
 
+pub fn client_node_host_connection_matches(String, String, String, String, String, String, String, Bool, String, String) -> Bool
+
 pub fn client_node_inspect_projection() -> NodeInspectProjection
 
 pub fn client_node_inspect_run(String, String, () -> @js_async.Promise[NodeInspectValue], () -> Unit, () -> NodeInspectOriginal, () -> @js_async.Promise[NodeInspectValue]) -> @js_async.Promise[NodeInspectOutcome]
@@ -518,6 +520,10 @@ pub fn client_node_project_debug_resume_reply(String, Double, () -> NodeLocalDeb
 
 pub fn client_node_publication_write_error(ClientNodePublicationWriteIssue) -> @journal.HostError
 
+pub fn client_node_read_run_plan(String, String, String, Int32, Int32, Int32, () -> @js_async.Promise[Bool], () -> Unit, () -> NodeRunPlanOriginal) -> @js_async.Promise[NodeRunPlanOutcome]
+
+pub fn client_node_read_stored_run_plan(NodeRunPlanWires, @run_publication.PublicationContract, String, Int32, Int32, Int32) -> NodeRunPlanOutcome
+
 pub fn client_node_resumed_model_journal_original(ClientNodeValuesPublication, @run_publication_host.ClientLocalNodeValuesPublicationBinding) -> @run_publication_host.ClientLocalNodeModelJournalOriginal?
 
 pub fn client_node_saved_effect_history(NodeSavedEffectStream, NodeSavedEffectPosition?, Int32, Int32) -> NodeSavedEffectHistoryReply
@@ -542,7 +548,7 @@ pub fn client_node_target_read_resume_current(@journal.Journal, ClientNodeTarget
 
 pub fn client_node_target_resume_submission(ClientNodeTargetReadResume) -> Result[String, ClientNodeEffectResolutionIssue]
 
-pub fn client_node_values_cancellation_authority(String, String, Bool, Bool, () -> Bool, () -> Unit, () -> Bool) -> () -> Bool
+pub fn client_node_values_cancellation_authority(() -> Bool, () -> Unit) -> () -> Bool
 
 pub fn client_node_values_prework_cleanup_ready(ClientNodeValuesPreworkStopFacts, Bool) -> Bool
 
@@ -1217,8 +1223,6 @@ pub fn client_program_check_report_input_binding(String, String, String, String,
 pub fn client_program_check_resource_aliases(@program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, FixedArray[CheckPublishedResourceSource], FixedArray[CheckAuthorizedResourceRead], FixedArray[CheckPublishedResourceAlias]) -> FixedArray[Int32]?
 
 pub fn client_program_check_run_binding(@run_publication_host.PreparedClientProgram, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract) -> Bool
-
-pub fn client_program_check_saved_run_plan_binding(@run_publication.PublicationContract, @run_publication.PublicationContract, String, String, () -> @run_publication.RunEvidenceValue, Int32, Int32, Int32) -> Result[Bool, @run_publication.RunEvidenceValueIssue]
 
 pub fn client_program_check_source(String, String, @program_check.CheckEnvironment, String, String?, String?, String, String, String?, String?, String, String, @client_local_preparation.ClientCheckSourceNamespace?) -> String
 
@@ -6192,6 +6196,8 @@ pub fn client_project_model_registry_task_file(@run_publication_host.ClientProje
 
 pub fn client_project_model_registry_task_name(@run_publication_host.ClientProjectModelRegistry, Int32) -> String?
 
+pub fn client_project_new_salesforce_mock_aliases(@run_publication_host.ClientProjectConnections) -> Result[@run_publication_host.ClientProjectSalesforceMockAliases, Unit]
+
 pub fn client_project_node_local_model_preparation(@run_publication_host.ClientLocalNodeValuesInstalledPolicy, AuthorizationAccount, String) -> Result[Bool, String]
 
 pub fn client_project_node_local_settings(FixedArray[(String, Bytes, FixedArray[Double])], String, FixedArray[Double], (Bytes) -> String, ((String, String, Bytes) -> Bool)?) -> Result[@run_publication_host.ClientLocalJournalSettingsOriginal, @run_publication_host.ClientLocalOriginalCodecIssue]
@@ -6221,6 +6227,10 @@ pub fn client_project_profile_selected_name(@run_publication_host.ClientProjectP
 pub fn client_project_recorded_effect_response(JsEffectSendValue, JsEffectSendValue, JsEffectSendValue) -> JsEffectSendValue
 
 pub fn client_project_request_lookup(String, String, String, () -> NodeRequestLookupRow) -> NodeRequestLookupReply
+
+pub fn client_project_salesforce_mock_input(@run_publication_host.ClientProjectConnections, Int32) -> Result[ClientNodeSalesforceMockInput, Unit]
+
+pub fn client_project_salesforce_mock_query_aliases(@run_publication_host.ClientProjectSalesforceMockAliases, @run_publication_host.ClientProjectSalesforceMockEntry, @client_row_source_host.RowDeclaration) -> Result[FixedArray[ClientNodeSalesforceMockQueryAlias], Unit]
 
 pub fn client_project_submission_lookup_miss(NodeSubmissionLookupData, String?) -> NodeSubmissionLookupData
 
@@ -9066,6 +9076,12 @@ pub struct ClientNodeResumedEffectPublication {
   sources : FixedArray[@run_publication.CapturedEffectSourceArtifact]
 }
 
+#external
+pub type ClientNodeSalesforceMockInput
+
+#external
+pub type ClientNodeSalesforceMockQueryAlias
+
 pub struct ClientNodeSavedModelSettlement {
   state : String
   original : @model_execution.SavedModelCallSettlement
@@ -9383,6 +9399,12 @@ pub type NodeResultPayloadReader
 
 #external
 pub type NodeResultPayloadWriter
+
+type NodeRunPlanOriginal
+
+type NodeRunPlanOutcome
+
+type NodeRunPlanWires
 
 type NodeSavedDeliveryReply
 

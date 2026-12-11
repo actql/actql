@@ -2,16 +2,16 @@
 // tests prove the adapter's nominal binding, not MoonBit compiler execution.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createHash} from 'node:crypto';
+import * as builtin from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {checked} from '../host-common/runtime-result.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {canonicalText} from '../../scripts/check-canonical-json.mjs';
 import {request, definition, evidence, planOriginal} from './fixtures/original-plan-journal.mjs';
 
 const limits = {maxWireBytes: 65536, maxNodes: 4096, maxDepth: 64};
 const ok = _0 => ({$tag: 1, _0});
 function fixture(changes = {}) {
   const owner = {}, compilation = {}, value = {};
-  const counts = {compiles: 0, projects: 0, bindings: 0, planAdmissions: 0, mapAdmissions: 0};
+  const counts = {compiles: 0, projects: 0, storedReads: 0};
   const plan = {name: 'compiled_plan', identity: JSON.parse(planOriginal.planViewWire).compiled_plan_cid,
     wire: planOriginal.compiledPlanWire};
   const prepared = {name: 'prepared_invocation', identity: 'prepared-id', wire: evidence.prepared};
@@ -39,23 +39,12 @@ function fixture(changes = {}) {
     strategyRunEvidenceIdentity: token => token.identity,
     strategyRunEvidenceJson: token => token.wire,
     strategyPublicationAdmit(name, wire) {
-      if (name === 'compiled_plan') counts.planAdmissions++;
       return ok({name, wire, identity: JSON.parse(wire)[name + '_cid']});
     },
-    strategyRunEvidenceAdmit(name, wire) {
-      if (name === 'logical_map') counts.mapAdmissions++;
-      const body = JSON.parse(wire), {self_cid, ...preimage} = body;
-      const expected = `sha256:${createHash('sha256').update(canonicalText(preimage)).digest('hex')}`;
-      return expected !== self_cid ? {$tag: 0, _0: 'independent CID mismatch'} :
-        ok({name, wire, identity: self_cid});
-    },
-    clientProgramCheckSavedRunPlanBinding(compiled, run, viewPlanCid, programCid, readMap) {
-      assert.equal(compiled.name, 'compiled_plan'); assert.equal(run.name, 'run_definition');
-      if (compiled.identity !== JSON.parse(run.wire).compiled_plan_cid || viewPlanCid !== compiled.identity ||
-          JSON.parse(compiled.wire).program_definition_cid !== programCid) return ok(false);
-      const map = readMap();
-      counts.bindings++; assert.equal(map.name, 'logical_map');
-      assert.equal(JSON.parse(map.wire).compiled_plan_cid, compiled.identity); return ok(true);
+    clientNodeReadStoredRunPlan(original, run, programCid, bytes, nodes, depth) {
+      counts.storedReads++;
+      const admitted = checked(builtin.strategyPublicationAdmit('run_definition', run.wire, bytes, nodes, depth));
+      return builtin.clientNodeReadStoredRunPlan(original, admitted, programCid, bytes, nodes, depth);
     },
     ...changes,
   };
@@ -70,13 +59,11 @@ test('compiler-issued plan capture does not admit its own output as stored input
   const selected = f.control.captureOriginalClientRunPlan(f.compiled, f.owner, f.run, limits);
   assert.deepEqual(f.control.originalRunPlanAdmissionEvidence(selected, f.run,
     request.programDefinitionCid, evidence), planOriginal);
-  assert.deepEqual({plan: f.counts.planAdmissions, map: f.counts.mapAdmissions,
-    bindings: f.counts.bindings}, {plan: 0, map: 0, bindings: 0});
+  assert.equal(f.counts.storedReads, 0);
   assert.equal(f.counts.compiles, 1);
   assert.equal(f.counts.projects, 1);
   f.control.readStoredRunPlanOriginal(planOriginal, f.run, request.programDefinitionCid, limits);
-  assert.deepEqual({plan: f.counts.planAdmissions, map: f.counts.mapAdmissions,
-    bindings: f.counts.bindings}, {plan: 1, map: 1, bindings: 1});
+  assert.equal(f.counts.storedReads, 1);
 });
 
 test('original map selection retains the actual compiler owner and performs no recompile on read', () => {
@@ -86,7 +73,7 @@ test('original map selection retains the actual compiler owner and performs no r
   const original = f.control.originalRunPlanAdmissionEvidence(selected, f.run, request.programDefinitionCid, evidence);
   assert.deepEqual(original, planOriginal); assert.equal(Object.isFrozen(original), true);
   assert.equal(f.control.readStoredRunPlanOriginal(original, f.run, request.programDefinitionCid, limits), planOriginal.planViewWire);
-  assert.equal(f.counts.compiles, 1); assert.equal(f.counts.projects, 1); assert.equal(f.counts.bindings, 1);
+  assert.equal(f.counts.compiles, 1); assert.equal(f.counts.projects, 1); assert.equal(f.counts.storedReads, 1);
 });
 
 test('copied selections and foreign original Run or preparation are refused', () => {
@@ -112,7 +99,7 @@ test('restored map checks original Plan Program and self CID without another com
     planViewWire: JSON.stringify(changed)}, f.run, request.programDefinitionCid, limits), TypeError);
   assert.throws(() => f.control.readStoredRunPlanOriginal(planOriginal, f.run,
     'sha256:' + 'f'.repeat(64), limits), TypeError);
-  assert.equal(f.counts.mapAdmissions, 0);
+  assert.equal(f.counts.storedReads, 2);
   const tampered = JSON.parse(planOriginal.planViewWire);
   tampered.logical_map.steps[0].names = ['changed'];
   assert.throws(() => f.control.readStoredRunPlanOriginal({...planOriginal,
@@ -141,9 +128,7 @@ test('compiler-original capture preserves independent stored wire byte ceilings'
   for (const f of [plan, view]) {
     assert.throws(() => f.control.captureOriginalClientRunPlan(f.compiled,
       f.owner, f.run, limits), TypeError);
-    assert.equal(f.counts.planAdmissions, 0);
-    assert.equal(f.counts.mapAdmissions, 0);
-    assert.equal(f.counts.bindings, 0);
+    assert.equal(f.counts.storedReads, 0);
   }
 });
 
