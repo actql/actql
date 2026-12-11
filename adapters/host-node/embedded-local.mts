@@ -5928,7 +5928,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           if (selected !== 'none' && selected !== 'physical_stop' && selected !== 'recorded_effect') {
             throw clientOperationError('RunStateObservationUnavailable');
           }
-          return {action: selected, original};
+          return {action: selected, original} as const;
         }));
         action = selected.action;
         if (action === 'physical_stop' && dispatch.operation(request.ref) === undefined) {

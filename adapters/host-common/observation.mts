@@ -28,7 +28,8 @@ type SelectedRowDetail = Readonly<{
   returnedRows: number; unrelatedRows?: number; coverage: string;
   requestSelection?: RequestSelection; selectedRowRef?: RunReference; runSelectionCid?: string;
 }>;
-type SelectedRows = Omit<SelectedRowDetail, 'ref' | 'selection' | 'returnedRows' | 'unrelatedRows'> & {
+type SelectedRows = Omit<SelectedRowDetail, 'ref' | 'rowOwner' | 'selection' | 'returnedRows' | 'unrelatedRows'> & {
+  rowOwner?: SelectedRowDetail['rowOwner'];
   ref?: RunReference; selection: SelectedRowDetail['selection'] | 'mixed-selected';
   returnedRows: number; unrelatedRows?: number; unavailable?: boolean;
 };
