@@ -1064,7 +1064,7 @@ import type {installLocalSnapshotStore} from
 import {INSTALLED_EFFECT_CHECKPOINT_LIMITS} from '../host-common/installed-checkpoint-codec-limits.mjs';
 import {checkpointSigner, hasInstalledCheckpointOptions, installHostRunAcceptance, openInstalledEffectCheckpointAuthorization,
   selectInstalledCheckpointRoute, installedCheckpointLimits, withCombinedCheckpointDecision} from './client-checkpoints.mjs';
-import {checkpointRoles, trustedReviewers} from './client-checkpoint-admission-inputs.mjs';
+import {checkpointRoles, installedEffectApprovalClaims, trustedReviewers} from './client-checkpoint-admission-inputs.mjs';
 import {createLocalCheckpointAnswer, createLocalSigningOriginalReader} from './local-checkpoint-answer.mjs';
 import {installClientOwnerObservations} from './client-owner-observations.mjs';
 import {installClientStaticEffectExplanation, installClientStaticPlan} from './client-interactive-plan.mjs';
@@ -4620,7 +4620,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         (checkpointRoute === 'combined-signed' || checkpointRoute === 'combined-model' ||
           authorization.hostKey !== undefined || authorization.reviewers !== undefined ||
           usesCombinedEffectSite && checkpointRoute === 'combined' && hasInstalledCheckpointOptions(authorization)) ? {
-        trusted: trustedReviewers(authorization.reviewers), attest: checkpointSigner(authorization.hostKey),
+        trusted: trustedReviewers(authorization.reviewers),
+        effectClaims: installedEffectApprovalClaims(authorization.effectRequiredClaims),
+        attest: checkpointSigner(authorization.hostKey),
       } : undefined;
     const signedSource = configuredSourceOnly && checkpointSigning !== undefined;
     let delivery: DiagnosticDelivery;
@@ -5640,7 +5642,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             account: {...localAuthorization, principal: local.principal,
               answeringAuthorities: config.answeringAuthorities ?? authorities.map(authority => authority.reviewerId)},
             configurationCid, authorityScopeCid: scope.authorityScopeCid, contractControl: control,
-            binding, authorities, effectClaims: config.effectRequiredClaims ?? [],
+            binding, authorities, effectClaims: checkpointSigning!.effectClaims,
             checkpointTtlMs: checkpointLimits!.checkpointTtlMs,
             maxReviewBytes: checkpointLimits!.maxReviewBytes,
             now: Date.now,
@@ -6483,7 +6485,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 account: {...localAuthorization, principal: local.principal}, configurationCid: authority.configurationCid,
                 authorityScopeCid: scope.authorityScopeCid, contractControl: control, binding: authority.binding,
                 authorities: [...checkpointSigning!.trusted.values()].map(({keyId, reviewerId}) => ({keyId, reviewerId})),
-                effectClaims: config.effectRequiredClaims ?? [], checkpointTtlMs: checkpointLimits.checkpointTtlMs,
+                effectClaims: checkpointSigning!.effectClaims, checkpointTtlMs: checkpointLimits.checkpointTtlMs,
                 maxReviewBytes: checkpointLimits.maxReviewBytes, now: Date.now,
                 holdEffectEvidence: noSecondCheckpoint,
                 journalPort: {submitResolution: resolveCheckpoints, persistCheckpoint: noSecondCheckpoint,

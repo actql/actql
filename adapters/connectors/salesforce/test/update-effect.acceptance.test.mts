@@ -6,6 +6,7 @@
 // the update path moves to the common author interface and must hold, unchanged,
 // after it.
 import assert from 'node:assert/strict';
+import {existsSync} from 'node:fs';
 import {mkdir, readFile, rename, rm, symlink, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {userInfo} from 'node:os';
@@ -15,10 +16,10 @@ import {DatabaseSync} from 'node:sqlite';
 import test, {type TestContext} from 'node:test';
 import type {RunReference, RunState, SubmissionOutcome} from '../../../../packages/sdk/index.mjs';
 import type {createInstalledHostShutdown} from '../../../host-node/installed-host-cleanup.mjs';
-import {getSubmissionOutcome} from '../../../../packages/sdk/index.mjs';
+import {getSubmissionOutcome, signCheckpointAnswer} from '../../../../packages/sdk/index.mjs';
 import {effectProgram} from './installed-salesforce-effect.fixture.mjs';
 import {numberText} from './salesforce-effect-site.fixture.mjs';
-import {approveHeldSet, readComputeEffectInstallation, waitFor} from
+import {approveHeldSet, readComputeEffectInstallation, signer, waitFor} from
   './read-compute-effect.fixture.mjs';
 
 type Setup = Awaited<ReturnType<typeof readComputeEffectInstallation>>;
@@ -419,3 +420,62 @@ test('Local: a failed close of the recovered Ledger handle is retried by the Hos
     assert.equal((done.closes as CloseCounts).failed, 1);
     assert.ok((done.closes as CloseCounts).attempts >= 2, JSON.stringify(done.closes));
   });
+
+test('configured Salesforce Effect refuses a signed answer missing a required claim', async t => {
+  const setup = await readComputeEffectInstallation(t);
+  const requirements = ['effect_scope_approved', 'partial_application_accepted'];
+  const open = () => setup.openHost({authorization: {effectRequiredClaims: requirements}});
+  const first = await open();
+  const {execution, state} = await submit(setup, first, nameProgram(setup,
+    ['a00000000000001']), 'update-required-claims');
+  assert.equal(state.status, 'waiting_checkpoint');
+  assert.equal(setup.writes().length, 0);
+  await first.close();
+
+  const answers = await open();
+  const reviewer = await answers.as('reviewer-token');
+  const [checkpoint] = (await reviewer.checkpoints()).items;
+  assert.equal(checkpoint?.kind, 'effect_set');
+  assert.deepEqual(checkpoint.requirements, requirements);
+  const signed = await signCheckpointAnswer({...checkpoint, requirements: ['effect_scope_approved']},
+    'approved', {...signer, authorityScopeCid: execution.ref.authorityScopeCid});
+  const refused = (await reviewer.resolveCheckpoints([signed])).results[0];
+  t.diagnostic(JSON.stringify({answered: refused.status,
+    reason: 'reason' in refused ? refused.reason : undefined, sendsBeforeApproval: setup.writes().length}));
+  assert.equal(refused.status, 'invalid');
+  assert.equal(refused.reason, 'InvalidResolution');
+  assert.equal(setup.writes().length, 0);
+  assert.equal((await reviewer.checkpoints()).items[0].checkpointCid, checkpoint.checkpointCid);
+  await approveHeldSet(answers, execution);
+  assert.equal(setup.writes().length, 0);
+  await answers.close();
+
+  const cold = await open();
+  const attached = await (await cold.as('owner-token')).attach(execution.ref);
+  const done = await waitFor(async () => {
+    const observed = await attached.status();
+    return terminal.includes(observed.status) ? observed : undefined;
+  });
+  assert.equal(done.status, 'succeeded', JSON.stringify(done));
+  assert.equal(setup.writes().length, 1);
+  const root = join(setup.root, 'state');
+  const combined = existsSync(join(root, 'state', 'client.sqlite3'));
+  const legacy = existsSync(join(root, 'checkpoints', 'journal', 'checkpoint-journal.sqlite3'));
+  t.diagnostic(JSON.stringify({run: done.status, sendsAfterApproval: setup.writes().length,
+    combined, legacy}));
+  assert.equal(combined, true);
+  assert.equal(legacy, false);
+});
+
+test('installed Salesforce Host refuses unknown Effect claims before opening a Run journal', async t => {
+  const setup = await readComputeEffectInstallation(t);
+  const seen = setup.org.seen.length;
+  await assert.rejects(setup.openHost({authorization: {effectRequiredClaims: ['unknown_claim']}}), error => {
+    const issue = error as {code?: string; primaryFailure?: {code?: string}};
+    assert.equal(issue.code, 'InstalledHostInitializationFailed');
+    assert.equal(issue.primaryFailure?.code, 'InvalidEffectApprovalClaims');
+    return true;
+  });
+  assert.equal(setup.org.seen.length, seen);
+  assert.equal(existsSync(join(setup.root, 'state', 'state', 'client.sqlite3')), false);
+});
