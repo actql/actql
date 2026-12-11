@@ -1253,7 +1253,6 @@ test('HTTPS without an Account does not issue an epoch or send a submission', as
 
 test('a claimed start with lost execution observation reconciles after restart',
   async t => {
-    const observation = createHostObservationConnection({deliver() {}});
     const childDirectory = process.env.ACTQL_TEST_CLAIMED_START_CRASH_DIRECTORY;
     const directory = childDirectory ?? await mkdtemp(join(scratch, 'unknown-run-'));
     if (childDirectory !== undefined) {
@@ -1266,7 +1265,7 @@ test('a claimed start with lost execution observation reconciles after restart',
             process.exit(77);
           }
         },
-      }), {directory, observation});
+      }), {directory});
       const client = await first.as('owner-token');
       const submissionRef = client.newSubmission({nonce: 'unknown-start'});
       writeFileSync(join(directory, 'original-submission.json'), JSON.stringify(submissionRef));
@@ -1304,7 +1303,7 @@ test('a claimed start with lost execution observation reconciles after restart',
       assert.equal(run.physical_start_claimed, true);
       assert.equal(Object.hasOwn(submitted, 'run_state_original'), false, 'the combined Journal has no confirmed close');
     } finally {db.close();}
-    const restarted = await remoteHost(t, protectedHost('allow'), {directory, observation});
+    const restarted = await remoteHost(t, protectedHost('allow'), {directory});
     const client = await restarted.as('owner-token');
     const original = await client.lookupSubmission(submissionRef);
     assert.equal(original.kind, 'ready');

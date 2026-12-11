@@ -99,6 +99,7 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
       : `public ${transport} named INFER hands complete Evidence to an independent evaluator with OTel ${observationMode}${configuredCheckpoints ? ' and configured Checkpoints' : ''}`;
   test(title, {timeout: 120000}, async t => {
     const root = await mkdtemp(join(tmpdir(), 'actql-o3-public-'));
+    const combined = transport === 'local' || observationMode === 'disabled';
     const firstOpen = sqliteOpens.length;
     let complete = false;
     const resources = new Set();
@@ -482,21 +483,24 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
     assert.equal(limitReceipt.manifest.status, 'incomplete');
     assert.equal(limitReceipt.manifest.reason, 'EvaluationBudgetExceeded');
     assert.equal(physicalCalls, 4);
-    let settlements = 0, publications = 0;
-    for (const {hostDirectory} of contexts.values()) {
-      const journal = new DatabaseSync(join(hostDirectory, 'state', 'client.sqlite3'), {readOnly: true});
-      try {
-        const count = journal.prepare('SELECT count(*) AS rows FROM actql_records WHERE namespace = ?');
-        settlements += count.get('client_model_call_settlements').rows;
-        publications += count.get('public_index').rows;
-      } finally {journal.close();}
+    if (combined) {
+      let settlements = 0, publications = 0;
+      for (const {hostDirectory} of contexts.values()) {
+        const journal = new DatabaseSync(join(hostDirectory, 'state', 'client.sqlite3'), {readOnly: true});
+        try {
+          const count = journal.prepare('SELECT count(*) AS rows FROM actql_records WHERE namespace = ?');
+          settlements += count.get('client_model_call_settlements').rows;
+          publications += count.get('public_index').rows;
+        } finally {journal.close();}
+      }
+      assert.equal(settlements, physicalCalls);
+      assert.equal(publications, physicalCalls);
     }
-    assert.equal(settlements, physicalCalls);
-    assert.equal(publications, physicalCalls);
     let observedRecords = 0;
     for (const context of contexts.values()) {
       if (context.telemetry === undefined) continue;
-      const database = new DatabaseSync(join(context.hostDirectory, 'state', 'client.sqlite3'), {readOnly: true});
+      const database = new DatabaseSync(join(context.hostDirectory,
+        ...(combined ? ['state', 'client.sqlite3'] : ['requests', 'client-requests.sqlite3'])), {readOnly: true});
       try {observedRecords += database.prepare('SELECT COALESCE(SUM(records), 0) AS n FROM client_observation_runs').get().n;}
       finally {database.close();}
       const drainDeadline = Date.now() + 5000;
@@ -546,14 +550,17 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
       () => assert.fail('expired capture cannot be sent')), {code: 'EvidenceExpired'});
     assert.equal((await item.run.status()).status, 'succeeded');
     assert.equal(physicalCalls, 4);
-    const savedRows = await item.run.result('answer').all();
-    await closeConnection(item.context.connection);
-    const reopened = await item.context.openCandidate();
-    const retained = await reopened.client.attach(item.run.ref);
-    assert.equal((await retained.status()).status, 'succeeded');
-    assert.deepEqual(await retained.result('answer').all(), savedRows);
-    assert.equal(physicalCalls, 4);
-    assertCombinedStoreOpens(t, firstOpen);
+    if (combined) {
+      const result = await item.run.result('answer').all();
+      await closeConnection(item.context.connection);
+      const reopened = await item.context.openCandidate();
+      const retained = await reopened.client.attach(item.run.ref);
+      assert.equal((await retained.status()).status, 'succeeded');
+      assert.deepEqual(await retained.result('answer').all(), result);
+      assert.equal(physicalCalls, 4);
+
+      assertCombinedStoreOpens(t, firstOpen);
+    }
     if (runtime?.evidenceDirectory) await writeFile(join(runtime.evidenceDirectory, `evaluation-${transport}-${observationMode}${configuredCheckpoints ? '-checkpoints' : ''}.json`),
       JSON.stringify({revision: runtime.revision, transport, observationMode, result, physicalCalls,
         evaluatorProcessIds: pids, observationRecords: observedRecords, otlpRequests,

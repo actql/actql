@@ -460,8 +460,6 @@ pub fn client_local_signing_use_wire(@remote_credential.LocalSigningCredentialUs
 
 pub fn client_new_node_journal_point_selection() -> @run_publication_host.ClientJournalPointSelection
 
-pub fn client_node_account_allows_debug_entry(AuthorizationAccount, String, String, String) -> Bool
-
 pub fn client_node_account_requires_original_preparation(AuthorizationAccount, String?, String, String) -> Bool
 
 pub fn client_node_attach_run(NodeAttachInput, () -> @js_async.Promise[NodeAttachScope], () -> NodeAttachOriginal, (NodeAttachDefinition) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[NodeAttachOutcome]

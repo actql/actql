@@ -2723,17 +2723,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     rejectCanonicalHostState(root);
     checkpointRoute = 'legacy';
   }
-  // The existing Debug owner still handles entry, resume, and receipts for
-  // Accounts that can start Debug. Observation never selects that owner.
-  let requiresDebugOwner = false;
-  if (!mockSourceInstallation && configuredAccount !== undefined && checkpointRoute !== 'legacy') {
-    const runtime = await import(runtimeUrl.href);
-    const account = observeInstalledAccount(runtime, configuredAccount);
-    requiresDebugOwner = runtime.clientNodeAccountAllowsDebugEntry(account, principalId,
-      configuredAccount.siteKey ?? 'actql-remote-host', REALIZATION_KEY) === true;
-  }
-  const canonicalAccount = !requiresDebugOwner && (standardLocal || configuredAccount !== undefined) &&
-    checkpointRoute !== 'legacy';
+  const canonicalAccount = (standardLocal || configuredAccount !== undefined &&
+    (mode === 'local' || observationConnection === undefined)) && checkpointRoute !== 'legacy';
   const eligibleForCanonicalResult = mockSourceInstallation || canonicalAccount &&
     (retainedEffectRoot || originalSourcePreparation === undefined &&
       (selectedSourcePaths.length === 0 || configuredSourceOnly) &&
