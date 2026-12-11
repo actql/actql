@@ -1575,48 +1575,76 @@ test('compatible work code cannot be issued by copied errors or opaque Host500',
   assert.equal(foreign.journal.lookupSubmittedIntent(foreign.ref,fields,moon),undefined);
 });
 
-for (const phase of ['before', 'after', 'retire-only']) {
-  const name = phase === 'retire-only'
-    ? 'combined standalone retirement retains restart custody after the last live submission is retired'
-    : `combined submitted retirement and restart are atomic if the Host stops ${phase} COMMIT`;
-  test(name, async t => {
-    const {execFile} = await import('node:child_process');
-    const {promisify} = await import('node:util');
-    const {fileURLToPath} = await import('node:url');
-    const location = fileURLToPath(new URL('./fixtures/combined-submission-retirement-process.fixture.mjs', import.meta.url));
-    const root = await mkdtemp(join(tmpdir(), 'actql-combined-submitted-retirement-'));
-    t.after(() => rm(root, {recursive: true, force: true}));
-    const run = phase => promisify(execFile)(process.execPath, [location, root, phase]);
-    await run('prepare');
-    if (phase === 'retire-only') {
-      await run(phase);
-      await run('inspect-archived');
-    } else {
-      await run('wrong-revision');
-      await assert.rejects(run(phase), {signal: 'SIGKILL'});
-      await run(`inspect-${phase}`);
-    }
-
+async function combinedRetirementProcess(t) {
+  const {execFile} = await import('node:child_process');
+  const {promisify} = await import('node:util');
+  const {fileURLToPath} = await import('node:url');
+  const location = fileURLToPath(new URL('./fixtures/combined-submission-retirement-process.fixture.mjs', import.meta.url));
+  const root = await mkdtemp(join(tmpdir(), 'actql-combined-submitted-retirement-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const run = phase => promisify(execFile)(process.execPath, [location, root, phase]);
+  const withRows = observe => {
     const db = new DatabaseSync(join(root, 'state', 'client.sqlite3'));
-    try {
-      const counts = db.prepare(`SELECT
-        (SELECT count(*) FROM actql_records WHERE namespace='client_submitted_intents') AS live,
-        (SELECT CAST(body AS TEXT) FROM actql_records WHERE namespace='client_submitted_intent_custody') AS issued,
-        (SELECT CAST(body AS TEXT) FROM actql_records WHERE namespace='client_submitted_intent_retirement') AS retired,
-        (SELECT count(*) FROM actql_records WHERE namespace='client_submission_restarts' AND record_key<>'issued') AS links,
-        (SELECT count(*) FROM actql_records WHERE namespace='client_runs') AS runs`).get();
-      const expected = {
-        before: {live: 1, issued: '1', retired: null, links: 0, runs: 0},
-        after: {live: 1, issued: '2', retired: '1', links: 1, runs: 0},
-        'retire-only': {live: 0, issued: '2', retired: '2', links: 1, runs: 0},
-      };
-      assert.deepEqual({...counts}, expected[phase]);
-      if (phase === 'after') {
-        db.exec("DELETE FROM actql_records WHERE namespace='client_submitted_intent_retirement'");
-      }
-    } finally {db.close();}
-    if (phase === 'after') {
-      await run('corrupt');
-    }
+    try {return observe(db);}
+    finally {db.close();}
+  };
+  const counts = () => withRows(db => ({...db.prepare(`SELECT
+    (SELECT count(*) FROM actql_records WHERE namespace='client_submitted_intents') AS live,
+    (SELECT CAST(body AS TEXT) FROM actql_records WHERE namespace='client_submitted_intent_custody') AS issued,
+    (SELECT CAST(body AS TEXT) FROM actql_records WHERE namespace='client_submitted_intent_retirement') AS retired,
+    (SELECT count(*) FROM actql_records WHERE namespace='client_submission_restarts' AND record_key<>'issued') AS links,
+    (SELECT count(*) FROM actql_records WHERE namespace='client_runs') AS runs`).get()}));
+  await run('prepare');
+  return {run, withRows, counts};
+}
+
+const originalCombinedCounts = {live: 1, issued: '1', retired: null, links: 0, runs: 0};
+for (const [phase, expected] of [
+  ['before', originalCombinedCounts],
+  ['after', {live: 1, issued: '2', retired: '1', links: 1, runs: 0}],
+  ['standalone-before', originalCombinedCounts],
+  ['standalone-after', {live: 0, issued: '1', retired: '1', links: 0, runs: 0}],
+]) {
+  test(`combined submitted ${phase.startsWith('standalone') ? 'retirement alone' : 'retirement and restart'} is atomic if the Host stops ${phase.split('-').at(-1)} COMMIT`, async t => {
+    const {run, counts} = await combinedRetirementProcess(t);
+    await assert.rejects(run(phase), {signal: 'SIGKILL'});
+    await run(`inspect-${phase}`);
+    assert.deepEqual(counts(), expected);
+  });
+}
+
+test('combined submitted retirement refuses a different owner, a wrong revision, and a public acknowledgement alone', async t => {
+  const {run, counts} = await combinedRetirementProcess(t);
+  for (const probe of ['wrong-owner', 'wrong-revision']) {
+    await run(probe);
+    assert.deepEqual(counts(), originalCombinedCounts);
+  }
+});
+
+test('combined standalone retirement retains restart custody after the last live submission is retired', async t => {
+  const {run, counts} = await combinedRetirementProcess(t);
+  await run('retire-only');
+  await run('inspect-archived');
+  assert.deepEqual(counts(), {live: 0, issued: '2', retired: '2', links: 1, runs: 0});
+});
+
+for (const [problem, mutate] of [
+  ['the retirement tally is absent', db => db.exec("DELETE FROM actql_records WHERE namespace='client_submitted_intent_retirement'")],
+  ['the restart link and its tally are absent', db => db.exec("DELETE FROM actql_records WHERE namespace='client_submission_restarts'")],
+  ['the restart link differs with the same byte count', db => {
+    const {key, body} = db.prepare("SELECT record_key AS key, body FROM actql_records WHERE namespace='client_submission_restarts' AND record_key <> 'issued'").get();
+    const previous = JSON.parse(Buffer.from(body).toString('utf8'));
+    const alternative = previous.actor.startsWith('x') ? 'y' : 'x';
+    const changed = Buffer.from(JSON.stringify({...previous, actor: alternative.repeat(Buffer.byteLength(previous.actor))}));
+    assert.equal(changed.byteLength, body.byteLength);
+    db.prepare("UPDATE actql_records SET body=? WHERE namespace='client_submission_restarts' AND record_key=?").run(changed, key);
+  }],
+]) {
+  test(`combined Host refuses to open when ${problem}`, async t => {
+    const {run, withRows} = await combinedRetirementProcess(t);
+    await assert.rejects(run('after'), {signal: 'SIGKILL'});
+    await run('inspect-after');
+    withRows(mutate);
+    await run('corrupt');
   });
 }

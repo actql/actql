@@ -13,22 +13,23 @@ let now = Date.now();
 Date.now = () => now;
 const sqlExec = DatabaseSync.prototype.exec;
 let armed = false;
+const standalone = phase.startsWith("standalone-");
 // The product captures the original method when it opens the connection.
 DatabaseSync.prototype.exec = function (statement) {
   if (armed && statement === 'COMMIT' && this.prepare(
     "SELECT count(*) AS n FROM sqlite_schema WHERE type='table' AND name='actql_records'",
   ).get().n === 1 && this.prepare(
     "SELECT count(*) AS n FROM actql_records WHERE namespace='client_submitted_intent_retirement'",
-  ).get().n === 1 && this.prepare(
+  ).get().n === 1 && (standalone || this.prepare(
     "SELECT count(*) AS n FROM actql_records WHERE namespace='client_submission_restarts' AND record_key<>'issued'",
-  ).get().n === 1) {
-    if (phase === 'after') Reflect.apply(sqlExec, this, [statement]);
+  ).get().n === 1)) {
+    if (phase.endsWith('after')) Reflect.apply(sqlExec, this, [statement]);
     process.kill(process.pid, 'SIGKILL');
   }
   return Reflect.apply(sqlExec, this, [statement]);
 };
 const {connectEmbeddedLocal} = await import('../embedded-local.mjs');
-const open = () => connectEmbeddedLocal({mode: 'local', durability: 'durable', owner: 'local', installation: {directory}});
+const open = (root = directory) => connectEmbeddedLocal({mode: 'local', durability: 'durable', owner: 'local', installation: {directory: root}});
 if (phase === 'corrupt') {
   await assert.rejects(open(), error => error.primaryFailure?.code === 'ClientSubmittedIntentCustodyLost');
   custody.close();
@@ -44,6 +45,10 @@ if (phase === 'corrupt') {
         {code: 'SubmissionNotAccepted'});
       assert.equal((await client.lookupSubmission(previous)).kind, 'not_accepted');
       await writeFile(proof, JSON.stringify({previous}), {flag: 'wx', mode: 0o600});
+    } else if (phase === 'standalone-before' || phase === 'standalone-after') {
+      armed = true;
+      custody.retire(directory, refs.previous, now, 0n);
+      assert.fail('the process must stop at the standalone SQLite COMMIT boundary');
     } else if (phase === 'before' || phase === 'after') {
       const {previous} = refs;
       const acknowledgement = 'possible_prior_execution_and_effects';
@@ -81,9 +86,16 @@ if (phase === 'corrupt') {
         unresolvedHistory: {submissionRef: previous, acknowledgement: 'possible_prior_execution_and_effects'},
       }), {code: 'SubmissionUnknown'});
       assert.equal((await client.lookupSubmission(previous)).kind, 'not_accepted');
+    } else if (phase === 'wrong-owner') {
+      const other = join(directory, 'foreign-host');
+      const foreignClient = await open(other);
+      try {
+        assert.throws(() => custody.retire(other, refs.previous, now, 0n), {code: 'ClientSubmissionEpochUnverifiable'});
+        assert.equal((await client.lookupSubmission(refs.previous)).kind, 'not_accepted');
+      } finally {await foreignClient.close();}
     } else {
       const {previous, fresh, acknowledgement} = refs;
-      assert.equal((await client.lookupSubmission(previous)).kind, phase === 'inspect-before' ? 'not_accepted' : 'unresolvable');
+      assert.equal((await client.lookupSubmission(previous)).kind, phase.endsWith('before') ? 'not_accepted' : 'unresolvable');
       if (phase === 'inspect-after') {
         const retained = await client.lookupSubmission(fresh);
         assert.equal(retained.kind, 'preparing');

@@ -91,34 +91,15 @@ fn decode_client_submitted_journal_row_profile(
   (ClientSubmittedJournalEncoding, ClientSubmittedJournalConstruction?),
   ClientJournalDecodingIssue,
 ] {
-  let row_bytes = if observed { body.length() } else { 262144 }
-  if row_bytes <= 0 || row_bytes >= 2147483519 {
-    return Err(CustodyLost)
+  let row_bytes = if observed {
+    body.length()
+  } else {
+    CLIENT_SUBMITTED_JOURNAL_BODY_BYTES
   }
-  let source = @source.parse_json_bytes_preserving(body, {
-    max_input_bytes: row_bytes,
-    max_nodes: 16,
-    max_depth: 2,
-  }).to_option()
-  guard source is Some(source) &&
-    @decode.admit(source, {
-      max_nodes: 16,
-      max_depth: 2,
-      max_string_bytes: if observed {
-        row_bytes
-      } else {
-        131072
-      },
-      max_total_string_bytes: row_bytes,
-    })
-    is Ok(cursor) &&
-    @decode.closed_object(cursor, [
-      "intent", "phase", "preparation_problem_classification", "preparation_problem_code",
-      "reference", "restart_cid", "run_admission", "run_state_key", "run_state_original",
-      "run_state_revision", "version",
-    ])
-    is Ok(object) else {
-    return Err(CustodyLost)
+  let object = match
+    open_client_submitted_journal_row(body, observed, row_bytes) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   // Only the original intent's bound changes in the observed profile. Keep
   // every other original field's finite string obligation; a larger intent
@@ -236,14 +217,9 @@ fn decode_client_submitted_journal_row_profile(
     }
     _ => return Err(CustodyLost)
   }
-  let restart_cid = match @decode.lookup(object, "restart_cid") {
-    None => None
-    Some(value) => {
-      guard @decode.text(value) is Ok(cid) && valid_client_request_cid(cid) else {
-        return Err(CustodyLost)
-      }
-      Some(cid)
-    }
+  let restart_cid = match client_submitted_journal_marker(object) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let expected_phase = if run_admission is Some(_) {
     "ready"
@@ -434,4 +410,55 @@ fn restore_observed_client_submitted_intent(
     (intent, SubmittedJournalRetained(row_bytes, text_units, nodes, depth))
   })
   .map_err(_ => CustodyLost)
+}
+
+///|
+fn open_client_submitted_journal_row(
+  body : Bytes,
+  observed : Bool,
+  row_bytes : Int32,
+) -> Result[@decode.ObjectView, ClientJournalDecodingIssue] {
+  if row_bytes <= 0 || row_bytes >= 2147483519 {
+    return Err(CustodyLost)
+  }
+  let source = @source.parse_json_bytes_preserving(body, {
+    max_input_bytes: row_bytes,
+    max_nodes: 16,
+    max_depth: 2,
+  }).to_option()
+  guard source is Some(source) &&
+    @decode.admit(source, {
+      max_nodes: 16,
+      max_depth: 2,
+      max_string_bytes: if observed {
+        row_bytes
+      } else {
+        131072
+      },
+      max_total_string_bytes: row_bytes,
+    })
+    is Ok(cursor) &&
+    @decode.closed_object(cursor, [
+      "intent", "phase", "preparation_problem_classification", "preparation_problem_code",
+      "reference", "restart_cid", "run_admission", "run_state_key", "run_state_original",
+      "run_state_revision", "version",
+    ])
+    is Ok(object) else {
+    return Err(CustodyLost)
+  }
+  Ok(object)
+}
+
+///|
+fn client_submitted_journal_marker(
+  object : @decode.ObjectView,
+) -> Result[String?, ClientJournalDecodingIssue] {
+  match @decode.lookup(object, "restart_cid") {
+    None => Ok(None)
+    Some(value) =>
+      match @decode.text(value) {
+        Ok(cid) if valid_client_request_cid(cid) => Ok(Some(cid))
+        _ => Err(CustodyLost)
+      }
+  }
 }

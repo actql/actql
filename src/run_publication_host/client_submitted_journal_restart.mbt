@@ -399,8 +399,8 @@ fn visit_client_submitted_journal_retirement(
 }
 
 ///|
-/// Validate the two durable tallies in one startup snapshot. Enumerating
-/// submission keys does not read or decode anyone's saved input values.
+/// Validate the durable tallies and the original restart markers in one
+/// startup snapshot. The outer metadata view does not construct saved intent values.
 pub fn validate_client_submitted_journal_restart_census(
   max_records : Int32,
   max_retained_bytes : Int64,
@@ -442,14 +442,35 @@ pub fn validate_client_submitted_journal_restart_census(
   let live = count - retired
   let mut after = ""
   let mut seen = 0
+  let linked : Map[String, String] = Map([])
   while true {
     let page = keys("client_submitted_intents", after, 16)
     if page.length() == 0 {
       break
     }
     for key in page {
-      if seen >= live || key <= after {
+      guard seen < live &&
+        key > after &&
+        read(
+          "client_submitted_intents",
+          key,
+          CLIENT_SUBMITTED_JOURNAL_BODY_BYTES.to_int64(),
+        )
+        is Ok(Some(submission)) &&
+        submission.key == key &&
+        open_client_submitted_journal_row(
+          submission.body,
+          true,
+          submission.body.length(),
+        ).bind(client_submitted_journal_marker)
+        is Ok(marker) else {
         return false
+      }
+      if marker is Some(cid) {
+        if linked.length() >= restarts {
+          return false
+        }
+        linked[key] = cid
       }
       seen += 1
       after = key
@@ -490,7 +511,8 @@ pub fn validate_client_submitted_journal_restart_census(
         return false
       }
       match (row.revision, present) {
-        (0L, true) => ()
+        (0L, true) if linked.get(key) ==
+          Some(client_submitted_journal_restart_cid(row.body)) => ()
         (1L, false) if archived < retired => archived += 1
         _ => return false
       }
@@ -498,7 +520,9 @@ pub fn validate_client_submitted_journal_restart_census(
       seen += 1
     }
   }
-  seen == restarts && link_bytes == restart_bytes
+  seen == restarts &&
+  seen - archived == linked.length() &&
+  link_bytes == restart_bytes
 }
 
 ///|
