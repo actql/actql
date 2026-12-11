@@ -3068,6 +3068,8 @@ pub fn mock_project_check_retained_inventory(@program_check.CheckEnvironment, St
 
 pub fn new_client_journal_point_selection() -> ClientJournalPointSelection
 
+pub fn new_client_project_salesforce_mock_aliases(ClientProjectConnections) -> Result[ClientProjectSalesforceMockAliases, Unit]
+
 pub fn normalize_client_project_model_task(ClientProjectModelTaskSelection, ClientProjectModelRegistry, @check_environment.PublicModelTaskDeclaration, ClientModelProviderDefaults, @check_environment.ModelTaskLimits) -> Result[@check_environment.NormalizedPublicModelTask, @check_environment.ModelTaskIssue]
 
 pub fn[E] observe_client_accepted_cancellation_head(ClientAcceptedCancellationHead, String, ClientCancellationRunOperationFacts, (String, String) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[ClientCancellationJournalEncoding, E]
@@ -7557,6 +7559,7 @@ pub fn ClientProjectConnections::count(Self) -> Int32
 pub fn[E] ClientProjectConnections::funded_local_files(Self, Int32, Int32, Int32, (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E], (ClientProjectLocalFilesIssue) -> E) -> Result[ClientProjectLocalFiles, E]
 pub fn ClientProjectConnections::local_files(Self, Int32, Int32, Int32) -> Result[ClientProjectLocalFiles, ClientProjectLocalFilesIssue]
 pub fn ClientProjectConnections::original_wire(Self) -> String
+pub fn ClientProjectConnections::salesforce_mock(Self, Int32) -> Result[ClientProjectSalesforceMockEntry, Unit]
 
 pub struct ClientProjectLocalCsvSelection {
   // private fields
@@ -7679,6 +7682,16 @@ pub fn ClientProjectProfileSelection::mock_answer_count(Self) -> Result[Int32, C
 pub fn ClientProjectProfileSelection::mock_catalog_file(Self) -> Result[String?, ClientProjectProfileIssue]
 pub fn ClientProjectProfileSelection::mock_data_file(Self) -> Result[String?, ClientProjectProfileIssue]
 pub fn ClientProjectProfileSelection::selected_profile(Self) -> Result[String?, ClientProjectProfileIssue]
+
+type ClientProjectSalesforceMockAliases
+pub fn ClientProjectSalesforceMockAliases::select(Self, ClientProjectSalesforceMockEntry, @client_row_source_host.RowDeclaration) -> Result[Array[(String, String)], Unit]
+
+pub struct ClientProjectSalesforceMockEntry {
+  connection : String
+  publication_path : String
+  resources : Array[String]
+  // private fields
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ClientPublicationBindingAdmissionIssue {
