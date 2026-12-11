@@ -1004,7 +1004,7 @@ import {runUpdateSelectionCid, createUpdateTargetOriginalShapeControl}
   from './update-target-original-shape.mjs';
 import {assertInstalledConnectorTable} from './installed-connectors.mjs';
 import {refusedEffectPreparation} from '../host-common/effect-preparation-result.mjs';
-import {createInstalledEffectSite, isEffectPreSendRefusal, runRecoveredJournalEffect,
+import {createInstalledEffectSite, installedEffectRecovery, isEffectPreSendRefusal, runRecoveredJournalEffect,
   type JournalRecoveredStage} from './installed-effect-site.mjs';
 import {bindRunJournalEffectRecovery} from './installed-row-effect-physical-route.mjs';
 import {checkpointView} from './sqlite-checkpoint-journal-wire.mjs';
@@ -2704,11 +2704,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       installedProjectOriginalsForRuntime(project, projectRuntime).modelRegistry !== undefined ? project : undefined);
   const configuredSourceOnly = selectedSourcePaths.length > 0 && selectedEffectPaths.length === 0 &&
     originalSourcePreparation === undefined && effectInstallation === undefined && llm === undefined;
+  const injectedEffectRecovery = installedEffectRecovery(effectInstallation);
   const configuredEffectProfile = selectedEffectPaths.length !== 0;
+  const usesCombinedEffectSite = configuredEffectProfile || injectedEffectRecovery !== undefined;
   const retainedEffectRoot = configuredEffectProfile && hasCanonicalHostDatabase(root);
   let checkpointRoute = checkpointAuthorization == null ? undefined :
     await selectInstalledCheckpointRoute(checkpointAuthorization, checkpointModel, {
-      configuredSourceOnly, configuredEffectProfile, standardLocal,
+      configuredSourceOnly, configuredEffectProfile: usesCombinedEffectSite, standardLocal,
       async requiresOriginalPreparation(wire) {
         const runtime = await import(runtimeUrl.href);
         return runtime.clientNodeAccountRequiresOriginalPreparation(runtime.executionAuthorizationAdmit(wire),
@@ -2723,7 +2725,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const canonicalAccount = (standardLocal || configuredAccount !== undefined &&
     (mode === 'local' || observationConnection === undefined)) && checkpointRoute !== 'legacy';
   const eligibleForCanonicalResult = mockSourceInstallation || canonicalAccount &&
-    (configuredEffectProfile || originalSourcePreparation === undefined &&
+    (usesCombinedEffectSite || originalSourcePreparation === undefined &&
       (selectedSourcePaths.length === 0 || configuredSourceOnly) &&
       effectInstallation === undefined);
   async function admitExistingStoreLayout() {
@@ -4582,7 +4584,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const checkpointSigning = authorization != null &&
         (checkpointRoute === 'combined-signed' || checkpointRoute === 'combined-model' ||
           authorization.hostKey !== undefined || authorization.reviewers !== undefined ||
-          configuredEffectProfile && checkpointRoute === 'combined' && hasInstalledCheckpointOptions(authorization)) ? {
+          usesCombinedEffectSite && checkpointRoute === 'combined' && hasInstalledCheckpointOptions(authorization)) ? {
         trusted: trustedReviewers(authorization.reviewers), attest: checkpointSigner(authorization.hostKey),
       } : undefined;
     const signedSource = configuredSourceOnly && checkpointSigning !== undefined;
@@ -6004,7 +6006,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       }
       const authorize = async () => readConnection(request) && await readAuthorization.run(facts, facts) === true && current();
       const effectSources = (maxWireBytes: number): ReturnType<typeof savedEffectObservations> => {
-        if (installedEffect === undefined) return [];
+        if (installedEffect === undefined && injectedEffectRecovery === undefined) return [];
         try {
           return loadSaved(saved => savedEffectObservations(saved.original, maxWireBytes, authorize,
             savedOwnerCursorCodec !== undefined));
@@ -6331,6 +6333,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const noSecondCheckpoint = (): never => {throw clientOperationError('InstalledEffectRepeatDeferralUnsupported');};
           let openReader: (() => ReturnType<typeof local.publisher.preparePayloadReader>) | undefined;
           const selection = {...selected, recovered, view};
+          const injected = installedEffect === undefined ? injectedEffectRecovery : undefined;
+          const recoverySelection = selection as unknown as Parameters<NonNullable<typeof injected>['validate']>[0];
           const readReceipts = ({apply}: JournalRecoveredStage) => {
             const {preview, requestScope, programId, nodeId, maxRows, maxRecoveryWork, ledger} = apply;
             const original = control.effectComputationPreviewLedgerIdentity(preview);
@@ -6351,6 +6355,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             retainExecution(owner) {physical.retainExecution(owner); owned = true;},
             beginPhysicalWork: physical.beginPhysicalWork,
             async prepare(ports) {
+              injected?.validate(recoverySelection);
               const capturedSubmission = runtimeUnboxedReferenceOption(checked(
                 targetResumeRuntime.clientNodeCapturedTargetSubmission(opened, undefined))) as string | undefined;
               let targetReads: Awaited<ReturnType<typeof combinedEffectTargetReads>>;
@@ -6386,9 +6391,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                     {maxFileBytes: size, maxReadBytes: size, windowBytes: 16384}, undefined, signal);
                   }
                 });
-              const provider = recoveredInstalledEffect(selection as unknown as Parameters<typeof recoveredInstalledEffect>[0]);
-              const stage = await (provider as Pick<EffectRoute, 'prepareRecovered'>)
-                .prepareRecovered({...selection, ...ports, journalRecovery, targetReads} as unknown as Parameters<EffectRoute['prepareRecovered']>[0]);
+              const recoveryFacts = {...recoverySelection, ...ports, journalRecovery, targetReads};
+              const stage = injected === undefined
+                ? await (recoveredInstalledEffect(recoverySelection) as Pick<EffectRoute, 'prepareRecovered'>)
+                  .prepareRecovered(recoveryFacts)
+                : await injected.prepare(recoveryFacts);
               return {targetReads, stage: {...stage, apply: {...stage.apply,
                 authorization: {scopes: stage.scopes, gate: stage.apply.authorization?.gate!,
                   resume: {claim: {action: 'claimed', claim, checkpointCid: view.checkpointCid}}}}}};

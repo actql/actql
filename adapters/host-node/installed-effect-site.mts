@@ -36,6 +36,7 @@ import type {openSqliteCheckpointJournal} from './sqlite-checkpoint-journal.mjs'
 import type {ControlWork} from './installed-effect-plan.mjs';
 import type {createInstalledRowEffect} from './installed-row-effect.mjs';
 import type {JournalEffectCapture} from './installed-row-effect-capture-stage.mjs';
+import type {RunJournalEffectRecovery} from './installed-row-effect-recovery.mjs';
 import type {EffectDispatchClaim} from './effect-physical-dispatch.mjs';
 
 type Awaitable<Value> = Value | PromiseLike<Value>;
@@ -166,6 +167,17 @@ type SiteOptions = Readonly<{
   targetReadAuthorization?: EffectTarget['authorization'];
   claimant?: string; leaseMs?: number;
 }>;
+
+type InstalledEffectRecovery = Readonly<{
+  validate(facts: RecoverySelection): unknown;
+  prepare(facts: Parameters<SiteOptions['prepareRecovered']>[0] &
+    Readonly<{journalRecovery: RunJournalEffectRecovery}>): Awaitable<RecoveredStage>;
+}>;
+const installedEffectRecoveries = new WeakMap<object, InstalledEffectRecovery>();
+
+export function installedEffectRecovery(site: object | undefined) {
+  return site === undefined ? undefined : installedEffectRecoveries.get(site);
+}
 
 const fail: (code: string) => never = code => {
   throw Object.assign(new Error(code), {code});
@@ -656,7 +668,7 @@ export function createInstalledEffectSite({environmentWire,
       !Number.isSafeInteger(leaseMs) || leaseMs < 1) {
     fail('InvalidInstalledEffectSiteFactory');
   }
-  return Object.freeze({
+  const site = Object.freeze({
     environmentWire,
     // Retain the SAME installed implementation callback. Selection and its
     // nominal Plan/current/capacity checks stay with the original Run owner.
@@ -1109,4 +1121,9 @@ export function createInstalledEffectSite({environmentWire,
       }
     },
   });
+  installedEffectRecoveries.set(site, Object.freeze({
+    validate: facts => validateRecoveredInstallation?.(facts),
+    prepare: prepareRecovered,
+  }));
+  return site;
 }

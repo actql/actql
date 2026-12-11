@@ -7,6 +7,8 @@ import {localContractLimits} from '../../../host-node/local-values-plan.mjs';
 import {salesforceEffectUnit} from './installed-salesforce-effect.mjs';
 
 import type {loadInstalledSalesforceEffect} from './installed-salesforce-effect.mjs';
+import type {createInstalledEffectSite} from '../../../host-node/installed-effect-site.mjs';
+import type {RunJournalEffectRecovery} from '../../../host-node/installed-row-effect-recovery.mjs';
 
 type Installed = Awaited<ReturnType<typeof loadInstalledSalesforceEffect>>;
 type Effect = Pick<Installed, 'environmentWire' | 'prepareManagedPlan' | 'targetReadAuthorization' |
@@ -22,12 +24,14 @@ type Continuation = Readonly<{assertContinuationCurrent?: () => unknown; signal?
 type Selection = Pick<Inventory, 'updateTargetSelections' | 'assertUpdateSelectionCurrent'>;
 type TargetFacts = Selection & Readonly<{moon: Parameters<typeof salesforceEffectUnit>[0];
   prepared: unknown; compilation: unknown}>;
-type CaptureFacts = Omit<TargetFacts, 'moon'> & Continuation & Readonly<{moon: Moon;
+type CaptureRetention = Pick<Parameters<Parameters<typeof createInstalledEffectSite>[0]['prepareCaptured']>[0],
+  'retainEffectResults' | 'retainEffectDependency' | 'retainEffectSource' | 'retainEffectCapture' | 'contentOwner'>;
+type CaptureFacts = Omit<TargetFacts, 'moon'> & Continuation & CaptureRetention & Readonly<{moon: Moon;
   publicationPlan: Readonly<{invocationOwner: unknown; contractLimits: Readonly<{
     maxWireBytes: number; maxNodes: number; maxDepth: number}>}>;
   execution: unknown; checkedHost: unknown; identity: unknown; definition: unknown}>;
 type RecoveryFacts = Continuation & Readonly<{moon: unknown; recovered: Selection;
-  continuation: unknown; retainRecoveryOwner?: unknown}>;
+  continuation: unknown; retainRecoveryOwner?: unknown; journalRecovery?: RunJournalEffectRecovery}>;
 
 export function salesforceEffectSiteHooks(effect: Effect) {
   if (typeof effect?.prepareCaptured !== 'function' ||
@@ -45,10 +49,10 @@ export function salesforceEffectSiteHooks(effect: Effect) {
       updateTargetSelections: facts.updateTargetSelections,
       assertUpdateSelectionCurrent: facts.assertUpdateSelectionCurrent,
       unit: salesforceEffectUnit(facts.moon, facts.compilation)}),
-    prepareCaptured: (facts: CaptureFacts) => {
+    prepareCaptured: async (facts: CaptureFacts) => {
       const {moon, publicationPlan: plan, compilation} = facts;
       const current = facts.assertContinuationCurrent;
-      return effect.prepareCaptured({moon, control: facts.control,
+      const capture = {moon, control: facts.control,
         store: facts.store, execution: facts.execution,
         managedEffect: facts.managedEffect,
         checkedHost: facts.checkedHost, prepared: facts.prepared,
@@ -61,10 +65,16 @@ export function salesforceEffectSiteHooks(effect: Effect) {
             plan.contractLimits.maxDepth))},
         unit: salesforceEffectUnit(moon, compilation), signal: facts.signal,
         targetReads: facts.targetReads,
+        retainEffectResults: facts.retainEffectResults,
+        retainEffectDependency: facts.retainEffectDependency,
+        retainEffectSource: facts.retainEffectSource,
+        contentOwner: facts.contentOwner,
         assertContinuationCurrent: current === undefined ? undefined
           : () => Reflect.apply(current, facts, []),
         updateTargetSelections: facts.updateTargetSelections,
-        assertUpdateSelectionCurrent: facts.assertUpdateSelectionCurrent});
+        assertUpdateSelectionCurrent: facts.assertUpdateSelectionCurrent};
+      return facts.retainEffectCapture === undefined ? effect.prepareCaptured(capture)
+        : effect.prepareCaptured({...capture, retainEffectCapture: facts.retainEffectCapture});
     },
     prepareRecovered: (facts: RecoveryFacts) => {
       const current = facts.assertContinuationCurrent;
@@ -72,7 +82,7 @@ export function salesforceEffectSiteHooks(effect: Effect) {
       control: facts.control, store: facts.store, recovered: facts.recovered,
       managedEffect: facts.managedEffect,
       continuation: facts.continuation, contractLimits: localContractLimits,
-      signal: facts.signal, retainRecoveryOwner: facts.retainRecoveryOwner,
+      signal: facts.signal, retainRecoveryOwner: facts.retainRecoveryOwner, journalRecovery: facts.journalRecovery,
       targetReads: facts.targetReads,
       assertContinuationCurrent: current === undefined ? undefined
         : () => Reflect.apply(current, facts, []),
