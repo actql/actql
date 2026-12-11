@@ -1,7 +1,7 @@
 import {createHash, randomBytes} from 'node:crypto';
 import {mkdir, open as openFile, stat} from 'node:fs/promises';
 import {join} from 'node:path';
-import {readBoundedLocalMetadata} from '../../store-local/publication-store.mjs';
+import {readBounded as readBoundedLocalMetadata} from '../../store-local/publication-store-io.mjs';
 import {PRIVATE_EVIDENCE_KEY_FILE} from '../local-continuation-evidence.mjs';
 
 type PhysicalFailure = {code?: string; cleanupHandle?: unknown};

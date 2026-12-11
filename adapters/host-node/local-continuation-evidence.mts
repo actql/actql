@@ -24,7 +24,8 @@ import {mkdir, open as openFile, readFile, readdir, rename, lstat, link, unlink}
 import {dirname, join, resolve} from 'node:path';
 import {checked} from '../host-common/runtime-result.mjs';
 import {publicationStoreContract} from '../store-local/publication-store-format.mjs';
-import {openLocalPublicationStore, readBoundedLocalMetadata,
+import {readBounded as readBoundedLocalMetadata} from '../store-local/publication-store-io.mjs';
+import {openLocalPublicationStore,
   assertOriginalPreparedLocalPublicationStoreOwnership,
   assertOriginalPreparedLocalPublicationStoreFirstInitialization} from '../store-local/publication-store.mjs';
 import {withOriginalFile} from './source-profile-json.mjs';

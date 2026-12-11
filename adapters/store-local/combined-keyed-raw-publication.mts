@@ -8,18 +8,18 @@ import {createPhysicalHoldingObjectVerifier, createPhysicalHoldingReaders, creat
 import {createPhysicalHoldingLifecycle, createPhysicalHoldingRecordWriter,
   type ActivePhysicalRecordWriter} from './physical-holding-record-writer.mjs';
 import {createPublicationCustodyRecords} from './publication-custody-records.mjs';
-import {recoverPublicationPhysicalUsage} from './publication-index-startup.mjs';
 import {createPublicationObjectConsumer} from './publication-object-consumer.mjs';
 import {createPublicationObjectVerifier, type SemanticReader} from './publication-object-verifier.mjs';
 import {createPublicationObjectWrites} from './publication-object-writes.mjs';
-import {createPublicationPhysicalAccounting} from './publication-physical-accounting.mjs';
+import {createPublicationPhysicalAccounting, recoverPublicationPhysicalUsage}
+  from './publication-physical-accounting.mjs';
 import type {bindPublicationPhysicalObjects} from './publication-physical-objects.mjs';
 import {createPhysicalPublicationSemanticReader} from './publication-semantic-reader.mjs';
 import {createPublicationSemanticWrites} from './publication-semantic-writes.mjs';
 import {recoverPublicationObjectStaging} from './publication-store-bootstrap.mjs';
-import {cidHex, exactUtf8WireMatches, fail, syncDirectoryPath} from './publication-store-io.mjs';
+import {cidHex, exactUtf8WireMatches, fail, physicalContentReadWindowBytes, syncDirectoryPath}
+  from './publication-store-io.mjs';
 import {createPrivatePublicationEvidence, type ReadModelRawResponseDescriptor} from './publication-store-private-evidence.mjs';
-import {physicalContentReadWindowBytes} from './publication-store.mjs';
 
 type PhysicalObjects = ReturnType<typeof bindPublicationPhysicalObjects>;
 type Removal = NonNullable<Awaited<ReturnType<ReturnType<typeof createPublicationPhysicalAccounting>['rememberPhysicalRemoval']>>>;

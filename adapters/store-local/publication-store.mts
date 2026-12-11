@@ -1,9 +1,6 @@
 // Durable local publication storage. Prepared objects are content-addressed
 // but remain invisible to ordinary Result lookup until an authority-scoped
 // public index entry is installed with an exclusive atomic link.
-// Existing bounded physical Content reader implementation DATA, not a caller
-// allowance or proof of the separate Store metadata/read preparation.
-export const physicalContentReadWindowBytes = 65536;
 import {
   constants,
 } from 'node:fs';
@@ -67,7 +64,8 @@ import {createPublicationIndexCommit} from './publication-index-commit.mjs';
 import {retainFirstAndLatestCleanupError} from '../host-common/managed-failure.mjs';
 import {openDeliveryAttemptIndex} from './delivery-attempt-index.mjs';
 import {cidHex, cidPattern, exactKeys, exactUtf8WireMatches, fail, localDurability, PublicationStoreError, quantity, readBounded,
-  retainStoreOpeningFailure, syncDirectoryPath, writeExclusive} from './publication-store-io.mjs';
+  physicalContentReadWindowBytes, retainStoreOpeningFailure, syncDirectoryPath, writeExclusive}
+  from './publication-store-io.mjs';
 import {readOpeningStoreInventory, recoverPublicationStoreOnOpen, storeBootstrapAcquisition} from './publication-store-bootstrap.mjs';
 import {acquireStoreOwnership} from './publication-store-ownership.mjs';
 import {beginPreparedStoreAdoption, releasePreparedOwnership, retainPreparedStoreAdoptionFailure}
@@ -76,7 +74,6 @@ import {indexKey, validateConfiguration, validateContractControl} from './public
 import {admitExistingStoreFormat, createOriginalStoreStorageBindings, createStoreContract, publicationStoreWorkDirectories, publicationStoreContract} from './publication-store-format.mjs';
 import {createPrivatePublicationEvidence} from './publication-store-private-evidence.mjs';
 import {retainOriginalLocalPublisherDatabase} from './original-publication-database.mjs';
-export {observeOriginalLocalPublisherDatabase} from './original-publication-database.mjs';
 import {createPublicationStoreInterface} from './publication-store-interface.mjs';
 import type {StoredProgress} from './delivery-attempt-store.mjs';
 import type {ActivePhysicalRecordWriter} from './physical-holding-record-writer.mjs';
@@ -114,12 +111,6 @@ export {assertOriginalPreparedLocalPublicationStoreFirstInitialization,
   prepareLocalPublicationStoreOwnership} from './prepared-publication-store-ownership.mjs';
 
 export {PublicationStoreError};
-
-// Internal physical adapter primitive, not a Client read/authority entry. Its
-// caller funds the complete metadata/decode lifetime before I/O and retains
-// any existing failed-close cleanupHandle until confirmed physical close.
-// Keep the actual implementation shared with ordinary Store metadata reads.
-export {readBounded as readBoundedLocalMetadata};
 
 const originalByteLength = OriginalBuffer.byteLength;
 const originalApply = Reflect.apply;

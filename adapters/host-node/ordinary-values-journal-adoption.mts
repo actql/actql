@@ -7,7 +7,8 @@ import {prepareLocalPayloadArea} from '../connectors/local/site/root-payload-are
 import {prepareLocalPayloadReader} from '../connectors/local/site/root-payload-reader.mjs';
 import {localSqliteFormat, localSqlitePublicationFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import type {LocalSqliteFileIdentity} from '../store-local/local-sqlite-store.mjs';
-import {assertOriginalPreparedLocalPublicationStoreOwnership} from '../store-local/publication-store.mjs';
+import {assertOriginalPreparedLocalPublicationStoreOwnership}
+  from '../store-local/prepared-publication-store-ownership.mjs';
 import {installNodeJournalAdoption, selectNodeRetainedStandardSourceSubject, type NodeValuesInstalledPolicy, type SelectedNodeJournalAdoption}
   from './client-values-journal-adoption.mjs';
 import {openLocalSqliteStateDirectory} from '../store-local/local-sqlite-state-directory.mjs';

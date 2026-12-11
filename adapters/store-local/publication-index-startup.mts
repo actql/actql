@@ -9,12 +9,13 @@ import type {createPublicationMetadataDeletionMarkers} from './publication-metad
 import type {createPublicationMetadataInventory, InventoryOriginal} from './publication-metadata-inventory.mjs';
 import type {createPublicationSemanticReader} from './publication-semantic-reader.mjs';
 import {removeOpeningTree} from './publication-store-bootstrap.mjs';
-import {exactKeys, fail, quantity, readBounded} from './publication-store-io.mjs';
+import {exactKeys, fail, readBounded} from './publication-store-io.mjs';
+import {recoverPublicationPhysicalUsage, type PhysicalOriginal, type PhysicalRecoveryIndex}
+  from './publication-physical-accounting.mjs';
 
 type CodedCause = Readonly<{code?: unknown}> | null | undefined;
 type CoveragePhase = 'building' | 'ready';
 type Coverage = Readonly<{version: 1; phase: CoveragePhase}>;
-type PhysicalOriginal = Readonly<{cid: string; byte_count: number; device: string; inode: string}>;
 type IndexUsage = Readonly<{bytes: number; objects: number}>;
 type FenceRow = Readonly<{metadata_key: string; run_cid: unknown; retired: 0 | 1}>;
 type DeliveryPorts<Contract extends PublicationContract> = ReturnType<typeof createDeliveryAttemptStore<Contract>>;
@@ -22,13 +23,7 @@ type DeliveryGroup<Contract extends PublicationContract> = Readonly<{
   value: Parameters<DeliveryPorts<Contract>['deliveryIndexRow']>[1];
   contract: Contract;
 }>;
-type PhysicalIndex = Readonly<{
-  physicalObjectUsage(): IndexUsage & Readonly<{complete: 0 | 1}>;
-  physicalObjectRecoveryRequired(): boolean;
-  migratePhysicalObjects(originals: readonly PhysicalOriginal[]): IndexUsage;
-  recoverPhysicalObjects(originals: readonly PhysicalOriginal[]): IndexUsage;
-}>;
-type StartupIndex<Contract extends PublicationContract> = PhysicalIndex & Readonly<{
+type StartupIndex<Contract extends PublicationContract> = PhysicalRecoveryIndex & Readonly<{
   needsMigration(): boolean;
   migrate(rows: readonly ReturnType<DeliveryPorts<Contract>['deliveryIndexRow']>[]): unknown;
   publicationUsage(): IndexUsage;
@@ -69,37 +64,6 @@ type StartupPorts<Contract extends PublicationContract, Index extends StartupInd
       Promise<Readonly<{public_index_entry_cid: unknown}> | undefined>;
     metadataDeletionPath(keyHash: string): string;
   }>;
-
-export async function recoverPublicationPhysicalUsage(
-  index: PhysicalIndex,
-  configuration: Readonly<{maxObjects: number; maxObjectBytes: number; capacityBytes: number}>,
-  objectsDirectory: string,
-  readOpeningDirectory: (path: string) => Promise<readonly string[]>,
-  syncDirectory: (path: string) => unknown,
-  physicalOriginal: (cid: string, bytes: number, state: Stats) => PhysicalOriginal,
-): Promise<IndexUsage> {
-  const usage = index.physicalObjectUsage();
-  const migrate = usage.complete === 0;
-  const recover = index.physicalObjectRecoveryRequired();
-  if (migrate && recover) fail('DeliveryAttemptIndexUnavailable');
-  if (!migrate && !recover) return usage;
-
-  // Only first adoption or an unsealed prior lifetime scans the objects.
-  const originals: PhysicalOriginal[] = [];
-  let bytes = 0;
-  for (const name of await readOpeningDirectory(objectsDirectory)) {
-    if (!/^[0-9a-f]{64}$/u.test(name)) fail('InvalidPublicationStoreObject');
-    const state = await lstat(resolve(objectsDirectory, name));
-    if (!state.isFile() || !quantity(state.size) || state.size > configuration.maxObjectBytes ||
-        bytes + state.size > configuration.capacityBytes) fail('InvalidPublicationStoreObject');
-    if (originals.length === configuration.maxObjects) fail('PublicationStoreObjectLimit');
-    bytes += state.size;
-    originals.push(physicalOriginal(`sha256:${name}`, state.size, state));
-  }
-  if (migrate) return index.migratePhysicalObjects(originals);
-  await syncDirectory(objectsDirectory);
-  return index.recoverPhysicalObjects(originals);
-}
 
 export function createPublicationIndexStartup<Contract extends PublicationContract, Index extends StartupIndex<Contract>>(
   configuration: Readonly<{maxObjects: number; maxObjectBytes: number; capacityBytes: number}>,

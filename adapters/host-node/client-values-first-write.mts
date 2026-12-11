@@ -1,5 +1,5 @@
 import type {bindLocalSqliteStore} from '../store-local/local-sqlite-store.mjs';
-import {observeOriginalLocalPublisherDatabase} from '../store-local/publication-store.mjs';
+import {observeOriginalLocalPublisherDatabase} from '../store-local/original-publication-database.mjs';
 import {
   bindDeliveryStorageRead, encodeJournalWord64, stageSdkDeliveryStoragePlan,
 } from '../host-common/runtime-result-delivery-control.mjs';
