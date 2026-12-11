@@ -25,9 +25,9 @@ async function assertPublicationOwnerAvailable() {
   const root = resolve('.state/publication');
   try { await access(root); }
   catch (cause) { if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return; throw cause; }
-  const runtime = await import(new URL('../platform_node/sqlite_scope/sqlite_scope.js',
-    import.meta.resolve('@actql/local-node/runtime')).href);
-  assert.equal(runtime.clientOpenNodeStoreOwnerLease(root).close(), true);
+  const {openNodeStoreOwnerLease} = await import(new URL('./adapters/host-common/sqlite-transaction.mjs',
+    import.meta.resolve('@actql/local-node')).href);
+  assert.equal(openNodeStoreOwnerLease(root).close(), true);
 }
 
 type NodeEntry = typeof import('../../packages/node/index.mjs');

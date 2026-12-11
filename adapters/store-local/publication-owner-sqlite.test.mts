@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {fork} from 'node:child_process';
 import {once} from 'node:events';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {chmod, lstat, mkdtemp, rm, stat} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -10,15 +10,11 @@ import {fileURLToPath} from 'node:url';
 import {prepareCanonicalLocalPublicationOwnership, closePreparedLocalPublicationStoreOwnership,
   captureOriginalLocalExecutionOwner} from './prepared-publication-store-ownership.mjs';
 import {assertStoreOwnerAvailable, assertStoreOwnerHeld} from './fixtures/publication-owner-lock.fixture.mjs';
+import {openNodeStoreOwnerLease as openLease} from '../host-common/sqlite-transaction.mjs';
+import {lockPublicationStoreDirectory} from '../host-node/local-files-native.mjs';
 
 type Receipt = Readonly<{identity: string; token: string}>;
-type Lease = {current(): Receipt; priorStopped(identity: string, token: string): boolean; close(): boolean};
 type Outcome = {acquired: true; receipt: Receipt} | {acquired: false; code: string};
-
-const runtime = new URL('../../_build/js/release/build/platform_node/sqlite_scope/sqlite_scope.js', import.meta.url);
-const {clientOpenNodeStoreOwnerLease: openLease} = await import(runtime.href) as {
-  clientOpenNodeStoreOwnerLease(root: string): Lease;
-};
 
 const workerPath = process.argv[2] === '--hold-store-owner' ? process.argv[3] : undefined;
 if (workerPath !== undefined) {
@@ -32,6 +28,47 @@ if (workerPath !== undefined) {
       undefined, undefined, () => {process.disconnect();});
   }
 } else {
+  test('a 0755 Store directory blocks a competing owner before SQLite creates the database', async t => {
+    const root = await mkdtemp(join(tmpdir(), 'actql-store-owner-'));
+    t.after(() => rm(root, {recursive: true, force: true}));
+    await chmod(root, 0o755);
+    const close = lockPublicationStoreDirectory(root, await lstat(root, {bigint: true}));
+    try {
+      assert.throws(() => openLease(root), {code: 'PublicationStoreBusy'});
+      await assert.rejects(stat(join(root, '.actql-publication-owner.sqlite3')), {code: 'ENOENT'});
+    } finally {
+      assert.equal(close(), true);
+    }
+    assert.equal(openLease(root).close(), true);
+    assert.equal((await stat(root)).mode & 0o777, 0o755);
+  });
+
+  test('a refused SQLite owner keeps the directory locked until its connection closes', async t => {
+    const root = await mkdtemp(join(tmpdir(), 'actql-store-owner-'));
+    t.after(() => rm(root, {recursive: true, force: true}));
+    const database = new DatabaseSync(join(root, '.actql-publication-owner.sqlite3'));
+    database.exec('CREATE TABLE foreign_table (value TEXT)');
+    database.close();
+    const originalClose = DatabaseSync.prototype.close;
+    let cleanup: {status(): {pending: boolean}; retry(): {pending: boolean}} | undefined;
+    DatabaseSync.prototype.close = function () {throw new Error('SQLite owner close refused');};
+    try {
+      assert.throws(() => openLease(root), (error: Error & {code: string; cleanupHandle?: typeof cleanup}) => {
+        assert.equal(error.code, 'PublicationStoreLeaseCleanupPending');
+        cleanup = error.cleanupHandle;
+        assert(cleanup?.status().pending);
+        return true;
+      });
+      assert.throws(() => openLease(root), {code: 'PublicationStoreBusy'});
+    } finally {
+      DatabaseSync.prototype.close = originalClose;
+      if (cleanup !== undefined) assert.equal(cleanup.retry().pending, false);
+    }
+    const close = lockPublicationStoreDirectory(root, await lstat(root, {bigint: true}));
+    assert.equal(close(), true);
+    assert.throws(() => openLease(root), {code: 'PublicationStoreLeaseUnavailable'});
+  });
+
   test('an exclusive SQLite Store owner rejects a second connection in the same process', async t => {
     const scratch = await mkdtemp(join(tmpdir(), 'actql-store-owner-'));
     t.after(() => rm(scratch, {recursive: true, force: true}));

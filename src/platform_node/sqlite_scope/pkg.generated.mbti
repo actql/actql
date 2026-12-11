@@ -10,7 +10,7 @@ pub fn client_bind_sqlite_transaction(SqliteDatabase, String) -> SqliteTransacti
 
 pub fn client_is_node_store_owner_artifact(String) -> Bool
 
-pub fn client_open_node_store_owner_lease(String) -> NodeStoreOwnerLease
+pub fn client_open_node_store_owner_lease(String, (String, StoreOwnerRoot) -> () -> Bool) -> NodeStoreOwnerLease
 
 // Errors
 
@@ -85,6 +85,9 @@ pub fn SqliteRecordWriteLoan::stage(Self, String, String, Int64?, Bytes) -> Bool
 
 #external
 pub type SqliteTransaction
+
+#external
+pub type StoreOwnerRoot
 
 // Type aliases
 

@@ -20,7 +20,7 @@ typedef struct local_fs_original {
   napi_ref retained, parent_reference;
   int descriptor, failure, close_error;
   bool consumed, closed, stopping, directory, writable, published, unlinked;
-  bool write_active, write_lock, write_peer, exclusive_directory, payload_area, payload_file;
+  bool write_active, write_lock, write_peer, exclusive_directory, publication_lock, payload_area, payload_file;
   bool payload_stage_entered, payload_staged, payload_stop_prepared, payload_final_entered;
   dev_t payload_root_device;
   ino_t payload_root_inode;
@@ -240,15 +240,35 @@ static napi_value local_fs_sync_payload_area(napi_env env, napi_callback_info in
 static napi_value local_fs_open_directory(napi_env env, napi_callback_info info) {
   return local_fs_open_child(env, info, true);
 }
+static void local_fs_lock_directory(local_fs_original *original) {
+  int locked;
+  do {locked = flock(original->descriptor, LOCK_EX | LOCK_NB);} while (locked < 0 && errno == EINTR);
+  if (locked != 0) original->failure = errno;
+  else local_fs_current(original);
+}
 static napi_value local_fs_open_locked_directory(napi_env env, napi_callback_info info) {
-  napi_value args[4]; size_t count = 4; void *data = NULL;
+  napi_value args[6]; size_t count = 6; void *data = NULL;
   char name[LOCAL_NAME_BYTES + 1]; uint64_t device, inode; bool lossless;
   if (napi_get_cb_info(env, info, &count, args, NULL, &data) != napi_ok ||
-      count != 4 || !data || !local_fs_text(env, args[1], name, LOCAL_NAME_BYTES, false, false) ||
+      (count != 4 && count != 5) || !data ||
+      !local_fs_text(env, args[1], name, LOCAL_NAME_BYTES, false, count == 5) ||
       napi_get_value_bigint_uint64(env, args[2], &device, &lossless) != napi_ok || !lossless ||
       napi_get_value_bigint_uint64(env, args[3], &inode, &lossless) != napi_ok || !lossless)
     return unavailable(env, "InvalidLocalSqliteStateDirectory");
   local_fs_original *parent = local_fs_argument(env, args[0], data);
+  if (count == 5) {
+    char purpose[sizeof("publication-store")];
+    if (name[0] || !local_fs_text(env, args[4], purpose, sizeof(purpose) - 1, false, false) ||
+        strcmp(purpose, "publication-store"))
+      return unavailable(env, "InvalidLocalSqliteStateDirectory");
+    if (!local_fs_current(parent) || !parent->directory || parent->parent || parent->exclusive_directory ||
+        parent->publication_lock || (uint64_t)parent->identity.st_dev != device ||
+        (uint64_t)parent->identity.st_ino != inode)
+      return unavailable(env, "LocalFileOriginalChanged");
+    parent->publication_lock = true;
+    local_fs_lock_directory(parent);
+    return args[0];
+  }
   if (!local_fs_current(parent) || !parent->directory || parent->depth != 0 ||
       parent->children == UINT32_MAX) return unavailable(env, "LocalFileOriginalChanged");
   napi_value object = local_fs_allocate(env, data, parent, args[0], name, true, 0);
@@ -269,10 +289,7 @@ static napi_value local_fs_open_locked_directory(napi_env env, napi_callback_inf
       !local_fs_same(&named, &original->identity) || !local_fs_current(original)) {
     original->failure = ESTALE; return object;
   }
-  int locked;
-  do {locked = flock(original->descriptor, LOCK_EX | LOCK_NB);} while (locked < 0 && errno == EINTR);
-  if (locked != 0) original->failure = errno;
-  else local_fs_current(original);
+  local_fs_lock_directory(original);
   return object;
 }
 static napi_value local_fs_open_file(napi_env env, napi_callback_info info) {
@@ -285,7 +302,7 @@ static local_fs_original *local_fs_one(napi_env env, napi_callback_info info) {
 }
 static napi_value local_fs_check(napi_env env, napi_callback_info info) {
   local_fs_original *original = local_fs_one(env, info);
-  if (original && original->exclusive_directory &&
+  if (original && (original->exclusive_directory || original->publication_lock) &&
       (original->failure == EWOULDBLOCK || original->failure == EAGAIN))
     return unavailable(env, "LocalSqliteStateDirectoryBusy");
   if (!local_fs_current(original)) return unavailable(env, "LocalFileOriginalChanged");

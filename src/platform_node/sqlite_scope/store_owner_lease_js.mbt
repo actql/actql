@@ -23,7 +23,7 @@ pub fn client_is_node_store_owner_artifact(name : String) -> Bool {
 
 ///|
 #external
-priv type StoreOwnerRoot
+pub type StoreOwnerRoot
 
 ///|
 priv enum StoreOwnerLeaseIssue {
@@ -52,7 +52,10 @@ fn[T] refuse_store_owner_lease(
 
 ///|
 #export_name("clientOpenNodeStoreOwnerLease")
-pub fn client_open_node_store_owner_lease(root : String) -> NodeStoreOwnerLease {
+pub fn client_open_node_store_owner_lease(
+  root : String,
+  lock_directory : (String, StoreOwnerRoot) -> () -> Bool,
+) -> NodeStoreOwnerLease {
   let original_root = match
     sqlite_attempt(() => sqlite_store_owner_root(root)) {
     Ok(original) => original
@@ -69,10 +72,26 @@ pub fn client_open_node_store_owner_lease(root : String) -> NodeStoreOwnerLease 
     Ok(true) => return refuse_store_owner_lease(LegacyFormat)
     Err(cause) => return refuse_store_owner_lease(Unavailable, cause~)
   }
+  let release_directory = lock_directory(root, original_root)
+  let directory_closed = Ref(false)
+  let close_directory = () => {
+    if !directory_closed.val {
+      guard release_directory() else {
+        return refuse_store_owner_lease(CleanupPending)
+      }
+      directory_closed.val = true
+    }
+    true
+  }
   let database = match
     sqlite_attempt(() => sqlite_open_owner_database(root, STORE_OWNER_FILE)) {
     Ok(database) => database
-    Err(cause) => return refuse_store_owner_lease(Unavailable, cause~)
+    Err(cause) => {
+      store_owner_close_failed_open(cause, close_directory, () => {
+        !directory_closed.val
+      })
+      return refuse_store_owner_lease(Unavailable, cause~)
+    }
   }
   let closing = Ref(false)
   let closed = Ref(false)
@@ -86,7 +105,7 @@ pub fn client_open_node_store_owner_lease(root : String) -> NodeStoreOwnerLease 
       }
       closed.val = true
     }
-    true
+    close_directory()
   }
   let admitted = sqlite_attempt(() => {
     ignore(sqlite_exec(database, "PRAGMA busy_timeout = 0"))
@@ -139,17 +158,15 @@ pub fn client_open_node_store_owner_lease(root : String) -> NodeStoreOwnerLease 
     if !sqlite_store_owner_root_current(root, original_root) {
       return refuse_store_owner_lease(Changed)
     }
+    ignore(close_directory())
     (lookup, identity, receipt)
   })
   let (lookup, identity, receipt) = match admitted {
     Ok(original) => original
     Err(cause) => {
-      if sqlite_attempt(close) is Err(cleanup) {
-        sqlite_throw(
-          sqlite_owner_failed_open(cause, cleanup, close, () => !closed.val),
-        )
-        abort("SQLite owner cleanup refusal did not throw")
-      }
+      store_owner_close_failed_open(cause, close, () => {
+        !closed.val || !directory_closed.val
+      })
       let issue = match sqlite_owner_error_kind(cause) & 255 {
         5 | 6 => Busy
         _ => Unavailable
@@ -178,6 +195,18 @@ pub fn client_open_node_store_owner_lease(root : String) -> NodeStoreOwnerLease 
     },
     close,
   )
+}
+
+///|
+fn store_owner_close_failed_open(
+  cause : SqliteError,
+  close : () -> Bool,
+  pending : () -> Bool,
+) -> Unit {
+  if sqlite_attempt(close) is Err(cleanup) {
+    sqlite_throw(sqlite_owner_failed_open(cause, cleanup, close, pending))
+    abort("SQLite owner cleanup refusal did not throw")
+  }
 }
 
 ///|

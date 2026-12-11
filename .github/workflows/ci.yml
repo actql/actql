@@ -917,6 +917,7 @@ jobs:
         run: |
           moon build --target js --release src/connectors_builtin_node src/checkpoint_runtime_node src/platform_node/sqlite_scope
           node scripts/build-sdk-package.mjs --prepare
+          node scripts/build-node-directory-native.mjs
       - name: Test the Local SQLite catalog and pending Content index
         if: ${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' && matrix.part == 'runtime' }}
         run: node --test adapters/store-local/local-sqlite-format-inspection.test.mjs
@@ -1687,7 +1688,7 @@ jobs:
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
           TMPDIR: ${{ github.workspace }}/_build
-        run: node scripts/local-checks.mjs test node -- adapters/host-node/publication-validation-close-public.test.mjs
+        run: node scripts/local-checks.mjs test node -- adapters/host-node/publication-validation-close-public.test.mjs adapters/store-local/publication-owner-sqlite.test.mjs
       - name: Test distribution caller publication-snapshot-original-public.test.mjs
         if: ${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}
         env:
