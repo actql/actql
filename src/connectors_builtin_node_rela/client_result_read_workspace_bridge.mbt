@@ -121,6 +121,17 @@ pub fn client_program_reserve_request_result_journal_decode(
   }
   let stage = match phase {
     "parse" => @publication_host.SubmittedJournalParse(bytes)
+    "intent" => {
+      if text <= 0L || text > bytes.to_int64() {
+        return Err(Policy)
+      }
+      @publication_host.SubmittedJournalIntent(
+        bytes,
+        text.to_int(),
+        nodes,
+        depth,
+      )
+    }
     "canonical" =>
       @publication_host.SubmittedJournalCanonical(bytes, text, nodes, depth)
     "retained" =>

@@ -399,7 +399,12 @@ fn decode_client_run_journal_row_originals(
     return Err(CustodyLost)
   }
   if !require_retained_identity && before_construction is Some(reserve) {
-    guard client_run_definition_preflight(definition_wire)
+    guard client_journal_nested_json_preflight(
+        definition_wire,
+        max_input_bytes=65536,
+        max_nodes=4096,
+        max_depth=64,
+      )
       is Some((bytes, longest, nodes, depth)) else {
       return Err(CustodyLost)
     }

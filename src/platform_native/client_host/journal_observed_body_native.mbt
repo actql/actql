@@ -10,6 +10,7 @@ fn journal_submitted_decode_working(
   }
   let bytes = match stage {
     @host.SubmittedJournalParse(bytes) => bytes
+    @host.SubmittedJournalIntent(bytes, _, _, _) => bytes
     @host.SubmittedJournalCanonical(bytes, _, _, _) => bytes
     @host.SubmittedJournalRetained(_, _, _, _) => return None
   }
@@ -20,12 +21,13 @@ fn journal_submitted_decode_working(
     return None
   }
   let mut capacity = 1L
-  while capacity < bytes.to_int64() {
+  // The nested request, reference and admission keep their fixed codecs.
+  while capacity < Int64::max(8192L, bytes.to_int64()) {
     capacity *= 2L
   }
   let raw = Int64::max(
     header + (capacity + 1L) * unit,
-    array_header + (12L + 3L * nodes.to_int64()) * pointer,
+    array_header + (12L + 3L * Int32::max(nodes, 32).to_int64()) * pointer,
   )
   Some((retained, execution, raw))
 }
