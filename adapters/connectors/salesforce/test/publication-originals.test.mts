@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import {createHash, type BinaryLike} from 'node:crypto';
 import {readFile, writeFile} from 'node:fs/promises';
+import {dirname, join} from 'node:path';
 import test, {type TestContext} from 'node:test';
 import {openSqliteCredentialJournal} from '../../../site-node/sqlite-credential-journal.mjs';
+import {readBoundedConfigurationText} from '../../../host-node/source-profile-json.mjs';
 import * as commonMoon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import * as generatedSalesforce from '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
-import {describeSalesforceGeneration, restoreSalesforceGeneration,
+import {describeSalesforceGeneration, projectSalesforceMockCatalog, readSalesforcePublicationGeneration, restoreSalesforceGeneration,
   observeSalesforcePublicationOriginals as observe,
   withSalesforcePublicationOriginals as originals} from '../host/salesforce-publication.mjs';
 import {openSalesforceEffectSiteFixture} from './salesforce-effect-site.fixture.mjs';
@@ -82,12 +84,50 @@ test('copies mixed Sites and modified generation text cannot acquire original pu
 test('restoring exact saved generation evidence never registers another live Describe result', async t => {
   const f = await fixture(t), x = await f.describe();
   const before = f.seen.length;
-  const restored = restoreSalesforceGeneration({site: f.site,
-    generation: JSON.parse(x.body), connectorId: 'crm-main', resources: ['Test_Record__c']});
+  const original = {site: f.site, generation: JSON.parse(x.body) as typeof x.generation,
+    connectorId: 'crm-main', resources: ['Test_Record__c']};
+  const restored = restoreSalesforceGeneration(original);
   assert.equal(restored.declared.catalog_cid, x.declared.catalog_cid);
+  assert.equal(restored.declared.catalog, x.declared.catalog);
+  assert.deepEqual(restored.resourceStates, x.generation!.resource_states);
+  assert.throws(() => restoreSalesforceGeneration({...original, resources: ['Other__c']}),
+    {code: 'SalesforcePublicationTargetMismatch'});
+  assert.throws(() => restoreSalesforceGeneration({
+    ...original, generation: {...original.generation!, catalog_cid: cid('0')},
+  }), {code: 'ForeignSalesforceDeclaration'});
   await assert.rejects(observe(f.site, restored.declared, x.body), {code: 'SalesforcePublicationOriginalUnavailable'});
   assert.throws(() => originals(f.site, restored.declared, x.body, () => {}),
     {code: 'SalesforcePublicationOriginalUnavailable'});
+  assert.equal(f.seen.length, before);
+});
+
+test('Salesforce Mock projects the published Catalog bytes without opening a Site', async t => {
+  const f = await fixture(t), x = await f.describe();
+  const before = f.seen.length;
+  const limits = {maxBytes: 4_000_000, maxNodes: 400_000, maxDepth: 64};
+  const path = join(dirname(f.profilePath), 'published-catalog.json');
+  await writeFile(path, x.body);
+  f.site.close();
+  const published = await readSalesforcePublicationGeneration(path, readBoundedConfigurationText, JSON.parse);
+  const generation = published.generation!;
+  assert.equal(published.generationCid, 'sha256:' + digest(Buffer.from(x.body)));
+  const input = {generation, connectorId: 'crm-main', resources: ['Test_Record__c']};
+  const projected = projectSalesforceMockCatalog(input, salesforceMoon, limits);
+  assert.equal(projected.catalog.catalog, x.declared.catalog);
+  assert.equal(projected.catalog.catalog_cid, x.declared.catalog_cid);
+  assert.deepEqual(projected.catalog.source_views, x.declared.source_views);
+  assert.equal(Object.hasOwn(projected.catalog, 'declaration'), false);
+  assert.throws(() => projectSalesforceMockCatalog({...input, resources: ['Other__c']}, salesforceMoon, limits),
+    {code: 'SalesforcePublicationTargetMismatch'});
+  assert.throws(() => projectSalesforceMockCatalog({
+    ...input, generation: {...generation, observation_cid: cid('0')},
+  }, salesforceMoon, limits), {code: 'ForeignSalesforceNamedEvidence'});
+  assert.throws(() => projectSalesforceMockCatalog({
+    ...input, generation: {...generation, catalog_cid: cid('0')},
+  }, salesforceMoon, limits), {code: 'ForeignSalesforceDeclaration'});
+  await writeFile(path, x.body + '\n');
+  await assert.rejects(readSalesforcePublicationGeneration(path, readBoundedConfigurationText, JSON.parse),
+    {code: 'InvalidSalesforcePublication'});
   assert.equal(f.seen.length, before);
 });
 

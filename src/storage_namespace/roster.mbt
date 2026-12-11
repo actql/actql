@@ -338,6 +338,12 @@ fn native_bootstrap() -> Array[Namespace] {
 fn other_namespaces() -> Array[Namespace] {
   [
     namespace_row(
+      "client_mock_seed_revisions",
+      Control,
+      "CID of the Mock installation, connection, and resource",
+      "Mock seed revision writer",
+    ),
+    namespace_row(
       "client_submission_preparing_attempt",
       Control,
       "Logical request scope CID",
@@ -570,6 +576,7 @@ fn other_namespaces() -> Array[Namespace] {
       ArtifactIndex,
       "Captured source material CID",
       "Effect source custody writer",
+      format_binding="EffectSourceCustody",
     ),
     namespace_row(
       "effect_preview_custody",

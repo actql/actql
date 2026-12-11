@@ -4659,7 +4659,22 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       }
       mockAccount?.evidenceKey.key.fill(0);
     }
-    async function initializeCanonicalPublication() {
+    type EffectRetirementPage = Readonly<{holdings: readonly string[]; next: string | undefined}>;
+    type EffectRetirementOwner = Readonly<{token: string; anchor_identity: string}>;
+    const effectRetirementRuntime = moon as typeof moon & {
+      clientReadNodeEffectSourceRetirementPage(journal: typeof canonicalJournal.scopedFacts, after: string): unknown;
+      clientRunNodeEffectSourceRetirementPage(holdings: readonly string[],
+        retire: (holding: string) => void, report: (cause: unknown) => void): void;
+      clientRetireNodeEffectSourceHolding(journal: typeof canonicalJournal.scopedFacts, holding: string,
+        scope: object, access: object, originals: object, files: object, fileRoot: unknown): unknown;
+    };
+    function readEffectRetirementPage(after: string): EffectRetirementPage {
+      selectedJournalOwner.assertCurrent();
+      const page = checked(effectRetirementRuntime.clientReadNodeEffectSourceRetirementPage(
+        canonicalJournal.scopedFacts, after)) as Readonly<{holdings: readonly string[]; next: unknown}>;
+      return {holdings: page.holdings, next: runtimeUnboxedReferenceOption(page.next) as string | undefined};
+    }
+    async function initializeCanonicalPublication(coldEffectPage?: EffectRetirementPage) {
     const local = {...installation, publisher: publisher ?? await openCanonicalPublisher()};
     if (mockAccount !== undefined) await mockAccount.adoptStore(local.publisher.view);
     const privateEvidenceKey = installedResultEvidenceKey({effectInstallation, mockAccount});
@@ -5996,7 +6011,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             definitionCid: string, services: typeof record,
             sampleTime: typeof clock): unknown;
           clientPrepareNodeResumedEffectPublication(opened: OpenedEffect, receipts: object, capture: object,
-            preview: unknown, request: object, attempt: object, clock: bigint, limits: object, maxWorkspace: number): unknown;
+            preview: unknown, request: object, attempt: object, clock: bigint, limits: object, maxWorkspace: number,
+            sources: readonly unknown[]): unknown;
         }>;
         return await withCombinedCheckpointDecision(checkpointInstallation(config), checkpointSigning!, local.principal, async authority => {
           const binding = {authorization_context_cid: authority.binding.authorizationContextCid,
@@ -6132,11 +6148,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               const request = control.issuePublicationRequest(restored.runDefinition, admitted.definitions, provider.request, localContractLimits);
               const attempt = control.issuePublicationAttempt(request, restored.runDefinition, provider.attempt, localContractLimits);
               assertResumeCurrent();
-              const draft = control.withNodeEffectRecoveryOriginals(admitted, [], (preview, capture) =>
+              const draft = control.withNodeEffectRecoveryOriginals(admitted, sources.map(({source}) => source), (preview, capture, originals) =>
                 control.withNodeValuesPublisherOriginals(request, attempt, undefined, (request, attempt) =>
                   checked(runtime.clientPrepareNodeResumedEffectPublication(opened, receipts, capture, preview, request,
                     attempt, clock(), {wire_bytes: localContractLimits.maxWireBytes, nodes: localContractLimits.maxNodes,
-                      depth: localContractLimits.maxDepth}, localContractLimits.maxNodes)) as object & Readonly<{then?: never}>));
+                      depth: localContractLimits.maxDepth}, localContractLimits.maxNodes, originals)) as object & Readonly<{then?: never}>));
               publication.commitResumedEffect(draft, opened, receipts, retained.resultSchemas.map(value => value.wire),
                 ({binding, row, physical: original}) => {
                   const opened = openReader!().observeGeneration({directory: {...original.directory, name: original.directory_name},
@@ -6656,6 +6672,65 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       return workspace.withCaptureScratch(work, reserve => action(
         bytes => bytes > 0n && bytes <= 2147483647n && reserve(Number(bytes))));
     }
+    const effectRetirementCurrent = (): undefined => {
+      selectedJournalOwner.assertCurrent();
+      local.publisher.authorityInScope();
+      return undefined;
+    };
+    function reportEffectRetirementFailure(cause: unknown) {
+      try {diagnostic('effect_capture_retirement_failed', {cause});}
+      catch { /* Diagnostic delivery cannot prevent reclamation or closing the Store. */ }
+    }
+    async function retireEffectSourcePage(after: string, drainedOwner?: EffectRetirementOwner,
+        initialPage?: EffectRetirementPage) {
+      effectRetirementCurrent();
+      const {holdings, next} = initialPage ?? readEffectRetirementPage(after);
+      if (holdings.length === 0) return next;
+      const reader = local.publisher.preparePayloadReader(effectRetirementCurrent);
+      try {
+        await withCheckpointEvidenceKey(evidence => reader.withReclamation((files, fileRoot) => {
+          effectRetirementRuntime.clientRunNodeEffectSourceRetirementPage(holdings, (holding: string) => {
+            withModelRetirementWork('', work => {
+              const funding = bindNodeJournalReadFunding(workspace, work);
+              const access = {current: () => {effectRetirementCurrent(); return true;},
+                fund_body: funding.body, fund_run: funding.run, fund_nested: funding.nested,
+                fund_construction: funding.construction};
+              const storeAuthority = local.publisher.authorityInScope();
+              local.journal.withPublisherInstallation(moon, (_, installed) => {
+                if (installed === undefined) throw clientOperationError('ClientJournalSavedOriginalUnavailable');
+                const originals = {
+                  features: installedEffectFeatures,
+                  fund_submission: funding.submission,
+                  with_captured_sources(capture: Uint8Array, original: unknown,
+                    apply: (sources: readonly unknown[]) => void) {
+                    const definition = control.describeNodeAdmittedRunDefinition(original);
+                    const retained = admitCompletedEffectfulRecoveryRecord(Buffer.from(capture).toString('utf8'),
+                      storeAuthority, definition, control, localContractLimits);
+                    return control.withNodeEffectRecoveryOriginals(retained.admitted, retained.sources.map(({source}) => source),
+                      (_preview, _capture, sourceOriginals) => apply(sourceOriginals));
+                  },
+                  storage: {...evidence, fund: funding.construction},
+                  live: (runDefinitionCid: string) => dispatch.operation({...scope, runDefinitionCid}) !== undefined,
+                  stopped: ({token, anchor_identity}: EffectRetirementOwner) =>
+                    publicationStoreModule.originalLocalExecutionOwnerStopped(local.publisher.owner,
+                      {token, identity: anchor_identity}),
+                  drained_owner: drainedOwner,
+                };
+                checked(effectRetirementRuntime.clientRetireNodeEffectSourceHolding(
+                  local.journal.scopedFacts, holding, {
+                    namespace_id: scope.namespaceId, authority_scope_cid: scope.authorityScopeCid,
+                    store_authority_cid: storeAuthority, installed: installed.original,
+                    max_record_bytes: localContractLimits.maxWireBytes,
+                  }, access, originals, files, fileRoot));
+              });
+            });
+          }, reportEffectRetirementFailure);
+        }));
+      } finally {
+        if (!await reader.close()) throw clientOperationError('EffectCaptureCleanupPending');
+      }
+      return next;
+    }
     function retireModelOriginalsPage(at: string) {
       return modelRetirementRuntime.clientAdvanceNodeOriginalModelRetirement(
         modelRetirement, local.journal.scopedFacts,
@@ -6682,6 +6757,19 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     let modelRecoveryAt = Infinity;
     let modelRetirementAt = Infinity;
     let modelRecoveryStopped = false;
+    let effectRetirementTimer: ReturnType<typeof setTimeout> | undefined;
+    let effectRetirementFlight: Promise<void> | undefined;
+    let effectRetirementAfter: string | undefined;
+    function continueEffectRetirement(after: string | undefined) {
+      effectRetirementAfter = after;
+      if (after === undefined || modelRecoveryStopped) return;
+      effectRetirementTimer = setTimeout(() => {
+        effectRetirementFlight = retireEffectSourcePage(after).then(continueEffectRetirement)
+          .catch(reportEffectRetirementFailure)
+          .finally(() => {effectRetirementFlight = undefined;});
+      }, 1);
+      effectRetirementTimer.unref();
+    }
     function armModelRecoveryTimer() {
       clearTimeout(modelRecoveryTimer);
       const delay = Math.min(modelRecoveryAt - Date.parse(now()), modelRetirementAt - performance.now());
@@ -7037,14 +7125,27 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       async prepareShutdown() {
         modelRecoveryStopped = true;
         clearTimeout(modelRecoveryTimer);
+        clearTimeout(effectRetirementTimer);
         await dispatch.drain(observation?.waitForDeliveries);
         await resumeOperations.drain(pendingModelResumes);
+        await effectRetirementFlight;
+        try {
+          const owner = publicationStoreModule.captureOriginalLocalExecutionOwner(local.publisher.owner);
+          const drainedOwner = {token: owner.token, anchor_identity: owner.identity};
+          // Retry the first page after draining local Runs, then spend one
+          // more page at the live sweep's cursor (or at the next fresh page).
+          const next = await retireEffectSourcePage('', drainedOwner);
+          const after = effectRetirementAfter ?? next;
+          if (after !== undefined) await retireEffectSourcePage(after, drainedOwner);
+        } catch (cause) {reportEffectRetirementFailure(cause);}
         modelRuntimeClosing = true;
         if ((await workspace.closeAll()).pending) throw clientOperationError('ResultReadCleanupPending');
       },
       closeRequestJournal: closeValuesJournal,
       closePublicationStore: local.publisher.view.close,
     };
+    try {continueEffectRetirement(await retireEffectSourcePage('', undefined, coldEffectPage));}
+    catch (cause) {reportEffectRetirementFailure(cause);}
     recoverApprovedContinuations(true);
     recoverDirectModels();
     modelRetirementAt = performance.now();
@@ -7065,12 +7166,18 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     let publicationFlight: ReturnType<typeof initializeCanonicalPublication> | undefined;
     let active: Awaited<ReturnType<typeof initializeCanonicalPublication>> | undefined;
+    let coldEffectPage: EffectRetirementPage | undefined;
+    try {coldEffectPage = readEffectRetirementPage('');}
+    catch (cause) {diagnostic('effect_capture_retirement_failed', {cause});}
     function activatePublication() {
       current();
-      return publicationFlight ??= initializeCanonicalPublication().then(result => {
+      return publicationFlight ??= initializeCanonicalPublication(coldEffectPage).then(result => {
         active = result;
         return result;
       });
+    }
+    if (coldEffectPage !== undefined && (coldEffectPage.holdings.length !== 0 || coldEffectPage.next !== undefined)) {
+      await activatePublication();
     }
     const port = bindInstalledLocalPort(requestPreparation, [localConnectionPorts,
       async (_, perform) => perform((await activatePublication()).ingress), () => active?.ingress], {
