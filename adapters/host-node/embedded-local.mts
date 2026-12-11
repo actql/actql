@@ -2730,10 +2730,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     rejectCanonicalHostState(root);
     checkpointRoute = 'legacy';
   }
+  const ordinaryProjectSource = mode === 'local' && originalSourcePreparation !== undefined &&
+    !mockSourceInstallation && checkpointModel === undefined && llm === undefined &&
+    (checkpointRoute === undefined || checkpointRoute === 'combined');
   const canonicalAccount = (standardLocal || configuredAccount !== undefined &&
     (mode === 'local' || observationConnection === undefined)) && checkpointRoute !== 'legacy';
   const eligibleForCanonicalResult = mockSourceInstallation || canonicalAccount &&
-    (retainedEffectRoot || originalSourcePreparation === undefined &&
+    (retainedEffectRoot || (originalSourcePreparation === undefined || ordinaryProjectSource) &&
       (selectedSourcePaths.length === 0 || combinedSource) &&
       selectedEffectPaths.length === 0 && effectInstallation === undefined);
   async function admitExistingStoreLayout() {
@@ -2903,8 +2906,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     persistModelOriginals = configured.persistOriginals;
     configuredModelInstallation = configured.modelInstallationForRuntime;
   } else modelProviders = new Map();
-  // Stage 2 moves the original Source disclosure receipt. Stage 4b moves
-  // the preparation refusal for a registration without physical dispatch.
+  // Model preparation still needs its original owner when a Source or a
+  // Provider without an admitted physical dispatch can refuse preparation.
   const requiresLegacyModelPreparation = checkpointRoute === 'combined-model' &&
     (!configuredSourceModel && (sourceNamespace !== undefined || sourceSelectorNamespace !== undefined) ||
       modelProviders.size === 0 || [...modelProviders.values()].some(provider =>
@@ -4781,7 +4784,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const workspace = preparation.resultReadWorkspace(moon);
     const authorityCid = () => observeOriginalLocalPublisherDatabase(local.publisher.view).authorityCid;
     const currentAccount = () => observeInstalledAccount(moon, localAuthorization);
-    const retainsConfiguredSource = combinedSource || local.retainedStandardSourceAdopted;
+    const originalSourceAdmission = combinedSource || ordinaryProjectSource;
+    const retainsOrdinarySource = originalSourceAdmission || local.retainedStandardSourceAdopted;
     const {maxResults} = hostResultReadPolicy;
     const publication = bindNodeValuesPublicationInstallation(moon, local.journal, local.publisher.database,
       scope.namespaceId, authorityCid(), authorityCid, maxResults, resultReadLimits.maxReadWireBytes,
@@ -5169,7 +5173,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       prepare(submission, installedValuesPolicy, original, retained) {
         const retainedDefinitionWire = retained?.definitionWire;
         if (typeof submission.preparedProgram !== 'object' || submission.preparedProgram === null ||
-            !(combinedSource ? hostConnection(submission) : currentSubmission(submission))) {
+            !(originalSourceAdmission ? hostConnection(submission) : currentSubmission(submission))) {
           throw clientOperationError('ClientNodeValuesSubmissionOriginalUnavailable');
         }
         const prepared = submission.preparedProgram;
@@ -5178,7 +5182,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         const requested = moon.clientProgramRequestIdentity(prepared, scope.authorityScopeCid, submission.requestId,
           acquisitionCount === 0 ? moon.clientProgramSourceFreeInputIntentCid() : moon.clientSubmittedIntentCid(original.intent));
         if (requested === undefined) throw clientOperationError('ClientProgramNeedsInputs');
-        async function prepareInputSources(retainOriginals = combinedSource) {
+        async function prepareInputSources(retainOriginals = originalSourceAdmission) {
           if (acquisitionCount !== 0 && acquisitionCount !== 1 && acquisitionCount !== 2) {
             throw clientOperationError('InstalledSourcePreparationMismatch');
           }
@@ -5283,7 +5287,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             authoringContextOriginal: preparation.managedComputePublicationOriginal(moon, prepared)?.authoringContext,
           });
           return {...captured, plan, requested, managedRun,
-            prepareSources: () => prepareInputSources(retainsConfiguredSource)};
+            prepareSources: () => prepareInputSources(retainsOrdinarySource)};
         }
         const kind = moon.clientProgramRequiresTaskCompilation(prepared) ? 'tasks' : 'values';
         const managedRun = preparation.prepareManagedComputeRun(moon, prepared, requested, undefined,
@@ -5304,7 +5308,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           originalExplanationPreparation: preparation.managedComputeExplanationPreparation(moon, prepared)});
         return {plan, requested, managedRun, compilation};
       },
-      ...(combinedSource ? {authorizeAdmission(submission) {
+      ...(originalSourceAdmission ? {authorizeAdmission(submission) {
         if (!currentSubmission(submission)) throw clientOperationError('ACTQL_E_ACCOUNT_DENIED');
       }} : {}),
       authorizeStart(submission) {return currentSubmission(submission);},
@@ -5402,7 +5406,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     function submissionScope(request: HostConnectionInput) {
       // Source diagnostics use the original authenticated preparation scope.
       // The Account write still runs before Run admission and physical start.
-      if (configuredSourceOnly) return authorizedScope(request);
+      if (configuredSourceOnly || ordinaryProjectSource) return authorizedScope(request);
       if (checkpointRoute !== 'combined-model' && checkpointRoute !== 'combined-signed') {
         return currentSubmission(request) ? scope : undefined;
       }
@@ -5447,11 +5451,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         kind: sourceSelectorNamespace === undefined ? 'original' : 'local-selector',
         observe: observeOriginalPreparationFailure(hostConnection, combinedCheckSource),
       } : undefined,
-      ...(combinedSource ? {
+      ...(originalSourceAdmission ? {
         checkSubmissionInput: combinedCheck as NonNullable<SubmissionPort['checkSubmissionInput']>,
         observeOriginalPreparationFailure: observeOriginalPreparationFailure(hostConnection, combinedCheckSource),
       } : {}),
-      ...(retainsConfiguredSource ? {async resumeRetainedRun(request, ref, prepare) {
+      ...(retainsOrdinarySource ? {async resumeRetainedRun(request, ref, prepare) {
           if (dispatch.live(ref)) return;
           const active = runResumeFlights.get(ref.runDefinitionCid);
           if (active !== undefined) return active;
