@@ -74,7 +74,7 @@ const groups = [
   {name: 'interrupted-121-run', file: 'client-read-run-capacity.test.mjs', count: 4},
   {name: 'installed-capacity', file: 'client-values-row-limit.test.mjs', count: 11},
   {name: 'original-cancellation', file: 'client-cancellation-public.test.mjs', count: 8},
-  {name: 'typed-cancellation', file: 'client-cancellation-attempt-installed.test.mjs', count: 2},
+  {name: 'typed-cancellation', file: 'client-cancellation-attempt-installed.test.mjs', count: 4},
   {name: 'effect-cancellation', file: 'client-effect-cancellation-public.test.mjs', count: 2},
   {name: 'submission-custody', file: 'client-submission-custody-public.test.mjs', count: 6},
   {name: 'submission-input-refusal', file: 'submission-epoch-public.test.mjs',

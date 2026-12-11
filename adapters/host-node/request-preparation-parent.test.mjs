@@ -2174,19 +2174,21 @@ test('original Request availability omits a policy failure before all metadata w
     const {parse} = await import('acorn');
     const source = readFileSync(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
     const ast = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
-    let selected;
+    let selected, bindObserver;
     const walk = node => {
       if (!node || typeof node !== 'object') return;
       if (node.type === 'Property' && node.key.name === 'observeOriginalPreparationFailure') selected = node.value;
+      if (node.type === 'FunctionDeclaration' && node.id.name === 'bindOriginalPreparationObserver') bindObserver = node;
       for (const value of Object.values(node)) {
         if (Array.isArray(value)) value.forEach(walk);
         else if (value && typeof value === 'object' && value.type) walk(value);
       }
     };
-    walk(ast); assert.ok(selected);
+    walk(ast); assert.ok(selected); assert.ok(bindObserver);
     let connections = 0;
     const observer = Function('preparation', 'checkSource', 'hostConnection', 'clientOperationError',
-      'return (' + source.slice(selected.start, selected.end) + ');')({
+      `${source.slice(bindObserver.start, bindObserver.end)}
+return (${source.slice(selected.start, selected.end)});`)({
       observeOriginalCheckOutcome: (request, cause, visit) => f.view.observeOriginalCheckOutcome(request, cause, visit),
     }, {projectOriginal() {metadataCalls++;}}, () => {connections++; return true;}, code => new Error(code));
     assert.equal(await observer(failure, f.request), undefined);

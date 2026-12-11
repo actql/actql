@@ -1651,10 +1651,17 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
             entry.observeSettledExecution = async () => {
               throw new Error('ClientRunStopCleanupOriginalUnavailable');
             };
-            entry.observeStoppedBeforeWork = () => physical.output.observeStopBeforeWork(
-              !entry.abort.signal.aborted && Object.hasOwn(entry, 'primaryFailure'),
-              () => !entry.physicalWorkMayHaveStarted && !entry.computeStartAttempted,
-            );
+            const observeStopBeforeWork = physical.output.observeStopBeforeWork;
+            if (observeStopBeforeWork !== undefined) {
+              entry.observeStoppedBeforeWork = () => observeStopBeforeWork(() => ({
+                aborted: entry.abort.signal.aborted,
+                source_or_compute_entered: entry.physicalWorkMayHaveStarted === true,
+                compute_attempted: entry.computeStartAttempted === true,
+                setup_returned: entry.pendingSetup === undefined,
+                source_returned: entry.sourceCapture === undefined,
+                cleanup_returned: entry.cleanupHandle === undefined && entry.unresolvedCleanup !== true,
+              }));
+            }
             valuesStop.retainExecution = execution => {
               const observe = physical.output.bindExecution(execution);
               entry.observeStoppedBeforeWork = undefined;

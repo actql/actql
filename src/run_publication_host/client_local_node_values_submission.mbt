@@ -44,6 +44,7 @@ pub fn[E] read_client_local_node_values_submission(
     ClientJournalDecodingIssue,
   ],
   custody_lost : E,
+  lookup_only~ : Bool = false,
   retained~ : (
     ClientLocalNodeValuesInstalledPolicy,
     (Int32, Int32, Int32) -> Result[Unit, E],
@@ -98,6 +99,7 @@ pub fn[E] read_client_local_node_values_submission(
     submission,
     run: None,
     inspection: None,
+    physical_start_unclaimed: false,
     state_original: None,
     task_materials: None,
   }
@@ -120,6 +122,11 @@ pub fn[E] read_client_local_node_values_submission(
       return Ok(
         Some({ snapshot: empty, locator: None, authority, clock, restart, }),
       )
+    // A public history lookup is passive when the exact accepted Run row
+    // disappeared. Submit and mutation paths must still refuse the lost original.
+    Ok(None) if lookup_only &&
+      record.run_admission is Some((scope, _, _)) &&
+      client_request_scope_cid(scope) == run_key => return Ok(None)
     Ok(Some(row)) if row.key == run_key => row
     Err(issue) => return Err(issue)
     _ => return Err(custody_lost)

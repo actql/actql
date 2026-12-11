@@ -121,6 +121,7 @@ fn observe_node_values_submission(
   fund_run : ClientNodeJournalDecodeFunding,
   current : () -> Bool,
   retained : ClientNodeValuesRetainedRead,
+  lookup_only~ : Bool = false,
 ) -> ClientNodeValuesSubmissionReply {
   let custody_lost = "ClientSubmittedIntentCustodyLost"
   @publication_host.read_client_local_node_values_submission(
@@ -142,6 +143,7 @@ fn observe_node_values_submission(
     },
     stage => client_fund_node_run_journal_decode(stage, fund_run),
     custody_lost,
+    lookup_only~,
     retained=Some(
       (
         retained.policy,
@@ -360,7 +362,14 @@ pub fn client_read_node_values_lookup(
         ) {
         Ok(None) =>
           observe_node_values_submission(
-            original, namespace_id, read, fund_submission, fund_run, current, retained,
+            original,
+            namespace_id,
+            read,
+            fund_submission,
+            fund_run,
+            current,
+            retained,
+            lookup_only=true,
           ).map(value => (value, None))
         Ok(Some(next)) =>
           Ok((None, Some({ authority: original.authority, next, })))

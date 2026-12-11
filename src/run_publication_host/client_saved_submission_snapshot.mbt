@@ -8,6 +8,7 @@ pub struct ClientSavedSubmissionSnapshot {
   submission : ClientJournalPhysicalRow
   run : ClientJournalPhysicalRow?
   inspection : ClientRunJournalInspection?
+  physical_start_unclaimed : Bool
   state_original : ClientRetainedRunStateOriginal?
   task_materials : String?
 }
@@ -368,6 +369,7 @@ fn[Plan, E] read_decoded_client_saved_submission_row(
     submission: row,
     run,
     inspection,
+    physical_start_unclaimed: false,
     state_original,
     task_materials,
   })

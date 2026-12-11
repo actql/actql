@@ -64,7 +64,7 @@ pub async fn[Mark, Evidence, Attempt, Cause] client_status_saved_run(
   retain_unpublished~ : Bool = false,
 ) -> Result[String, ClientStatusIssue[Cause]] noraise {
   @async.handle_cancellation(() => {
-    for pass in 0..<2 {
+    for pass = 0; ; pass = pass + 1 {
       if (observer.authorize)() is Err(issue) {
         return Err(issue)
       }
@@ -109,7 +109,6 @@ pub async fn[Mark, Evidence, Attempt, Cause] client_status_saved_run(
       }
       return result
     }
-    Err(StatusObservationChanged)
   }).unwrap_or(Err(StatusCancelled)) catch {
     cause => Err(StatusExecutionFailure(cause))
   }

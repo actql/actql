@@ -19,7 +19,7 @@ fn verify_node_values_submission_completion(
     ),
   )
   let points : Array[(String, String, Int64)] = []
-  fn read_original(data, requested_namespace, read_issue) {
+  fn read_with_mode(data, requested_namespace, read_issue, lookup_only) {
     points.clear()
     let authority = current_authority.val
     let clock = select_client_node_submission_epoch_clock(
@@ -44,8 +44,12 @@ fn verify_node_values_submission_completion(
       _ => Ok(()),
       _ => Ok(()),
       "custody",
+      lookup_only~,
       retained=Some((installed, (_, _, _) => Ok(()), _ => Ok(()))),
     )
+  }
+  fn read_original(data, requested_namespace, read_issue) {
+    read_with_mode(data, requested_namespace, read_issue, false)
   }
   let only_preparing = read_original([rows[3]], namespace_id, false)
     .unwrap()
@@ -200,6 +204,12 @@ fn verify_node_values_submission_completion(
     revision: 6L,
     body: writes[0].3,
   }
+  let absent_run = [advanced[3], advanced[2]]
+  assert_true(read_original(absent_run, namespace_id, false) is Err("custody"))
+  assert_true(read_with_mode(absent_run, namespace_id, false, true) is Ok(None))
+  assert_true(
+    read_with_mode(absent_run, namespace_id, true, true) is Err("physical"),
+  )
   let stored = read_original(advanced, namespace_id, false).unwrap().unwrap()
   let confirmed = confirm_client_local_node_values_ready_write(ready, stored).unwrap()
   assert_eq(client_saved_submission_admission_wire(confirmed), Ok(ready_wire))

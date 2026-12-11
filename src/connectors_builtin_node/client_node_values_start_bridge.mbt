@@ -357,6 +357,50 @@ pub fn client_observe_node_values_physical_claim(
 }
 
 ///|
+pub(all) struct ClientNodeValuesPreworkStopFacts {
+  aborted : Bool
+  source_or_compute_entered : Bool
+  compute_attempted : Bool
+  setup_returned : Bool
+  source_returned : Bool
+  cleanup_returned : Bool
+  execution_bound : Bool
+}
+
+///|
+fn[Claim] node_values_prework_stop_matches(
+  claim : Claim,
+  original : Claim,
+  facts : ClientNodeValuesPreworkStopFacts,
+  publication_committed : Bool,
+) -> Bool {
+  physical_equal(claim, original) &&
+  facts.aborted &&
+  !facts.source_or_compute_entered &&
+  !facts.compute_attempted &&
+  facts.setup_returned &&
+  facts.source_returned &&
+  facts.cleanup_returned &&
+  !facts.execution_bound &&
+  !publication_committed
+}
+
+///|
+/// The live physical entry supplies custody observations for this exact
+/// acknowledged claim. The saved Run still has to confirm cancellation.
+#export_name("clientConfirmNodeValuesPreworkStop")
+pub fn client_confirm_node_values_prework_stop(
+  claim : ClientNodeValuesPhysicalClaim,
+  original : ClientNodeValuesPhysicalClaim,
+  facts : ClientNodeValuesPreworkStopFacts,
+  publication_committed : Bool,
+) -> Bool {
+  node_values_prework_stop_matches(
+    claim, original, facts, publication_committed,
+  )
+}
+
+///|
 #export_name("clientRecordNodeModelPreDispatchRefusal")
 pub fn client_record_node_model_pre_dispatch_refusal(
   journal : @node_journal.Journal,

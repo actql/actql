@@ -1035,8 +1035,9 @@ test('the installed Journal lists Checkpoints for registered reviewers without g
   await client.close();
 });
 
-test('HTTPS review and answers require the original Checkpoint and their own roles', async t => {
-  const host = await remoteHost(t, protectedHost('allow'));
+for (const route of ['legacy', 'combined']) {
+test(`HTTPS review and answers require the original Checkpoint and their own roles (${route})`, async t => {
+  const host = await remoteHost(t, protectedHost('allow', route === 'legacy' ? {sweepPage: 100} : {}));
   const reviewer = await host.as('reviewer-token');
   const reader = await host.as('reader-token');
   const sampleTime = Date.now();
@@ -1066,6 +1067,7 @@ test('HTTPS review and answers require the original Checkpoint and their own rol
   await reviewer.close();
   await reader.close();
 });
+}
 
 // A bounded wait for a Host-driven outcome (lease retries and restarts take
 // real time on a loaded machine). This bounds waiting, never a count.

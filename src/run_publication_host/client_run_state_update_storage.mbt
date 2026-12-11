@@ -56,7 +56,8 @@ pub fn prepare_client_run_state_storage_update(
     Some({
       revision: run.revision.to_int(),
       cancellation_requested: original.cancellation_head is Some(_),
-      physically_unstarted: false,
+      // The selected original proves that cancellation excluded a start.
+      physically_unstarted: manifest is None && current.physical_start_unclaimed,
       pre_dispatch_failure_confirmed: false,
       physical_close_confirmed: confirmed,
     })

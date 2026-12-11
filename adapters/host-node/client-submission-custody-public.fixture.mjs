@@ -5,14 +5,14 @@ import {createServer} from 'node:https';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
-import {openClientRequestJournal} from './client-request-journal.mjs';
-import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {observeCombinedSubmissionMaintenance} from './fixtures/combined-submission-retirement.fixture.mjs';
 const options = JSON.parse(await new Promise(resolve => {
   let input = ''; process.stdin.setEncoding('utf8');
   process.stdin.on('data', chunk => {input += chunk;});
   process.stdin.on('end', () => resolve(input));
 }));
 const {root, runtime, entrance, phase, program, scenario} = options;
+const maintenance = scenario === 'explicit_restart' ? observeCombinedSubmissionMaintenance() : undefined;
 const {connect} = await import(runtime.client);
 const {getSubmissionInput, getSubmissionAttempt, getSubmissionOutcome} = await import(runtime.sdk);
 const {openInstalledRemoteHttpHost} = await import(runtime.httpHost);
@@ -129,17 +129,9 @@ try {
         throw new Error('FixtureOriginalShouldBeRejected');
       } catch (error) {if (error.code !== 'SubmissionNotAccepted') throw error;}
       await close(); epochNow += 1000;
-      const journal = openClientRequestJournal(join(root, 'host/requests'), {
-        submissionEpochTtlMs: 1000, submissionEpochNow: () => epochNow,
-      });
-      try {
-        const retired = journal.retireSubmittedIntent(originalRef, {
-          authorityScopeCid: originalRef.epoch.authorityScopeCid,
-          currentAuthorization: true, expectedRevision: 0,
-        }, moon);
-        if (!retired.retired) throw new Error('FixtureOriginalRetirementMissing');
-      } finally {journal.close();}
       await open();
+      assert.equal((await client.lookupSubmission(originalRef)).kind, 'not_accepted');
+      assert.equal(maintenance.retire(join(root, 'host'), originalRef, epochNow, 0n), true);
       decision = {submissionRef: client.newSubmission({nonce: 'deliberately-new-work'}),
         unresolvedHistory: {submissionRef: originalRef,
           acknowledgement: 'possible_prior_execution_and_effects'}};
@@ -198,6 +190,7 @@ try {
 finally {
   await close();
   await progress('client_closed');
+  maintenance?.close();
 }
 await writeFile(join(root, `${phase}.json`), JSON.stringify(report));
 process.exit(report.error === undefined ? 0 : 1);

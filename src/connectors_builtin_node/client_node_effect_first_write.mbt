@@ -1032,6 +1032,7 @@ pub fn client_prepare_node_checkpoint_resolution(
       .bind(result => result)
     },
     issue => Resolution(issue),
+    actor_after_original=services.actor_after_original,
   ).bind(proof => {
     proof.verified(access.current, verify).map_err(_ => InvalidProof)
   })
@@ -1103,6 +1104,7 @@ fn client_commit_node_effect_resolution(
 pub(all) struct ClientNodeEffectResolutionServices {
   access : ClientNodeEffectJournalAccess
   select_reviewer : (String) -> @publication_host.ClientEffectResolutionReviewer?
+  actor_after_original : Bool
   verify : (String, String, String) -> Bool
   attest : (String) -> ClientNodeEffectHostAttestation
   clock : () -> String

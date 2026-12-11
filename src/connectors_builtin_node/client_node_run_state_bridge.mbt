@@ -111,6 +111,7 @@ pub fn client_restore_journal_saved_run_state(
 pub(all) struct ClientNodeUnpublishedStopFacts {
   failure_observed : Bool
   unresolved_model_calls : Bool
+  prework_cancellation : Bool
 }
 
 ///|
@@ -133,6 +134,16 @@ pub fn client_observe_node_unpublished_run_state(
   let settled = claim is Some(_)
   guard settled == (stop is Some(_)) else { return Err(2) }
   let cancelled = record.cancellation_requested()
+  if stop is Some(facts) &&
+    facts.prework_cancellation &&
+    (
+      !cancelled ||
+      !record.physical_start_claimed ||
+      facts.failure_observed ||
+      facts.unresolved_model_calls
+    ) {
+    return Err(2)
+  }
   let unresolved = stop
     .map(facts => facts.unresolved_model_calls)
     .unwrap_or(false)

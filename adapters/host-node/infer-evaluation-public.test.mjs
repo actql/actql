@@ -313,7 +313,7 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
           [{checkpoint: missing, decision: 'approved'}], {signer: wrongActor},
         ));
         assert.deepEqual(missingAnswer.results, [{checkpointCid: missing.checkpointCid,
-          status: 'invalid', reason: 'CheckpointNotFound'}]);
+          status: 'invalid', reason: 'AnswerPrincipalMismatch'}]);
         assert.equal(missingWrites, 0);
         assert.equal(physicalCalls, 0);
 
@@ -321,7 +321,7 @@ for (const [transport, observationMode, checkpointServices, deferred] of [
           [{checkpoint, decision: 'approved'}], {signer: wrongActor},
         ));
         assert.deepEqual(wrongReviewer.results, [{checkpointCid: checkpoint.checkpointCid,
-          status: 'invalid', reason: 'ResolutionAuthenticationFailed'}]);
+          status: 'invalid', reason: 'AnswerPrincipalMismatch'}]);
         assert.equal(writes, 0);
         assert.equal(physicalCalls, 0);
         assert.equal((await attached.status()).status, 'waiting_checkpoint');

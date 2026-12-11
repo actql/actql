@@ -240,6 +240,7 @@ pub fn[E] prepare_client_configured_checkpoint_resolution(
   select_reviewer : (String) -> ClientEffectResolutionReviewer?,
   read_original : (String) -> Result[ClientConfiguredResolutionOriginal, E],
   refuse : (ClientEffectResolutionOriginalIssue) -> E,
+  actor_after_original~ : Bool = false,
 ) -> Result[ClientEffectResolutionProofChallenge, E] {
   if !current() {
     return Err(refuse(ReviewerRefused))
@@ -272,6 +273,11 @@ pub fn[E] prepare_client_configured_checkpoint_resolution(
     )
   }
   guard select_reviewer(signed.key_id) is Some(selected) else {
+    return Err(refuse(ReviewerRefused))
+  }
+  // The installed legacy signed entry matches the key's transport principal
+  // before its read and the signed actor during proof authentication.
+  if !actor_after_original && signed.actor != selected.registration.reviewer_id {
     return Err(refuse(ReviewerRefused))
   }
   read_original(checkpoint_id).bind(selected_original => {

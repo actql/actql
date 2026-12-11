@@ -4962,6 +4962,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     const submit = installOrdinaryValuesRunSubmission({journal: local.journal, moon, control,
       publisher: local.publisher.view, publicationOwner: local.publisher.owner, namespaceId: scope.namespaceId,
+      allowPreworkCancellation: checkpointRoute === 'combined-signed' ? true : undefined,
       observeAdmission: observation === undefined ? undefined : (ref, requestId) => {
         observation.accepted({ref, inserted: true}, requestId);
         observation.emit('run', 'definition_admitted', {ref, revision: 0});
@@ -5605,6 +5606,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               const stop = settled === undefined ? undefined : {
                 failure_observed: settled.causes.failureObserved,
                 unresolved_model_calls: settled.causes.unresolvedModelCalls,
+                prework_cancellation: settled.preworkCancellation,
               };
               const wire = checked(moon.clientObserveNodeUnpublishedRunState(savedOriginal, at,
                 dispatch.live(ref) || dispatch.credentialRefusalPending(ref), stopped, stop,
@@ -6677,6 +6679,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               return true;
             }, fund_body: body, fund_run: run, fund_nested: nested, fund_construction: construction},
             select_reviewer: authority.selectReviewer, verify: authority.verify, attest: authority.attest, clock: now,
+            actor_after_original: checkpointRoute === 'combined-signed',
           };
           type Storage = Parameters<Parameters<typeof withCheckpointEvidenceKey>[0]>[0] &
             Readonly<{fund: typeof construction}>;

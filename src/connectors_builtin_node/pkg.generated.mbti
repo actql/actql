@@ -226,6 +226,8 @@ pub fn client_confirm_node_values_payload_allocation(ClientNodeValuesPayloadAllo
 
 pub fn client_confirm_node_values_payload_record_write(ClientNodeValuesResultPayloadWrite, Int32, Bytes) -> Result[Unit, ClientNodeValuesResultPayloadIssue]
 
+pub fn client_confirm_node_values_prework_stop(ClientNodeValuesPhysicalClaim, ClientNodeValuesPhysicalClaim, ClientNodeValuesPreworkStopFacts, Bool) -> Bool
+
 pub fn client_confirm_node_values_ready_write(@run_publication_host.ClientLocalNodeValuesReadyWrite, @run_publication_host.ClientLocalNodeValuesSubmission, (String, String, Double, Double, (String, Double, Double, Bytes) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32], Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> Result[@run_publication_host.ClientJournalPhysicalRow?, Int32]) -> @run_publication_host.ClientSavedSubmissionSnapshot?
 
 pub fn client_continue_effect_response_recovery(JsEffectSettlementValue, (JsEffectSettlementValue) -> JsEffectSettlementValue) -> JsEffectSettlementValue
@@ -8663,6 +8665,7 @@ pub(all) enum ClientNodeEffectResolutionReply {
 pub(all) struct ClientNodeEffectResolutionServices {
   access : ClientNodeEffectJournalAccess
   select_reviewer : (String) -> @run_publication_host.ClientEffectResolutionReviewer?
+  actor_after_original : Bool
   verify : (String, String, String) -> Bool
   attest : (String) -> ClientNodeEffectHostAttestation
   clock : () -> String
@@ -9012,6 +9015,7 @@ type ClientNodeSubmissionNameVacancy
 pub(all) struct ClientNodeUnpublishedStopFacts {
   failure_observed : Bool
   unresolved_model_calls : Bool
+  prework_cancellation : Bool
 }
 
 pub(all) struct ClientNodeUnsettledEffectResponse {
@@ -9032,6 +9036,16 @@ type ClientNodeValuesLookupFloor
 type ClientNodeValuesPayloadAllocationWrite
 
 type ClientNodeValuesPhysicalClaim
+
+pub(all) struct ClientNodeValuesPreworkStopFacts {
+  aborted : Bool
+  source_or_compute_entered : Bool
+  compute_attempted : Bool
+  setup_returned : Bool
+  source_returned : Bool
+  cleanup_returned : Bool
+  execution_bound : Bool
+}
 
 pub struct ClientNodeValuesPublication {
   accepted : @run_publication_host.ClientLocalNodeValuesPublicationOriginal

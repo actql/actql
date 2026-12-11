@@ -125,6 +125,7 @@ type Installation = Readonly<{
       runTerminalContent?: NonNullable<Parameters<Start>[3]['runTerminalContent']>;
       observe(ref: Reference): boolean | Promise<boolean>;
     }>;
+  allowPreworkCancellation?: true;
   settle?(submission: Submission, stop: NodeValuesSettledStop): Promise<void>;
   failModelPreDispatch?(submission: Submission, reserved: NodeValuesDispatchReservation,
     current: () => boolean, policy: InstalledPolicy): void;
@@ -217,6 +218,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       fundDecode: fundRun, fundEncode,
       authorizeRunStart: selected => authorizeStart(submission, selected),
       ...(publication === undefined ? {} : {observePublication: publication.observe}),
+      allowPreworkCancellation: original.allowPreworkCancellation,
       ...(original.settle === undefined ? {} : {
         settle: (stop: NodeValuesSettledStop) => original.settle!(submission, stop),
       }),

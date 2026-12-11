@@ -51,6 +51,8 @@ type PhysicalClaimRuntime = Readonly<{
     ...callbacks: Parameters<VisitStorage>): boolean;
   clientObserveNodeValuesPhysicalClaim(claim: RuntimeObject, reference: string,
     read: ReadBody, fundSubmission: FundDecode, current: () => boolean): unknown;
+  clientConfirmNodeValuesPreworkStop(claim: RuntimeObject, original: RuntimeObject,
+    facts: PreworkCustody & Readonly<{execution_bound: boolean}>, publicationCommitted: boolean): boolean;
 }>;
 type StopCauses = Omit<RunCancellationFacts, 'publicationCommitted' |
   'physicalStopConfirmed' | 'cleanupConfirmed' | 'revisionUnchanged'> &
@@ -62,7 +64,15 @@ type StopStatus = 'observed';
 type StopExecutionBinding = (execution: PhysicalExecution, observeWaiting?: ObserveWaitingCheckpoint) =>
   (settled: object, outcome: Readonly<{causes: StopCauses}> |
     Readonly<{checkpoint: WaitingCheckpoint}>) => Promise<StopStatus>;
-type ObserveStopBeforeWork = (causes: StopCauses, stillBeforeWork: () => boolean) => Promise<StopStatus>;
+type PreworkCustody = Readonly<{
+  aborted: boolean;
+  source_or_compute_entered: boolean;
+  compute_attempted: boolean;
+  setup_returned: boolean;
+  source_returned: boolean;
+  cleanup_returned: boolean;
+}>;
+type ObserveStopBeforeWork = (causes: StopCauses, observe: () => PreworkCustody) => Promise<StopStatus>;
 type Publisher = Pick<Awaited<ReturnType<typeof openLocalPublicationStore>>, 'confirmCommittedIndex'>;
 type ObservePublication = (ref: Ref) => boolean | Promise<boolean>;
 declare const settledStopBrand: unique symbol;
@@ -70,6 +80,7 @@ export type NodeValuesSettledStop = Readonly<{
   ref: Ref;
   publicationCommitted: boolean;
   causes: StopCauses;
+  preworkCancellation: boolean;
   [settledStopBrand]: true;
 }>;
 const settledStops = new WeakMap<NodeValuesSettledStop, () => RuntimeObject>();
@@ -187,7 +198,7 @@ export type NodeValuesPhysicalContinuation<Output> = (bindStop: StopExecutionBin
 export function bindNodeValuesDispatch(
   reserve: ReturnType<typeof installNodeValuesDispatchReservation>,
   claim: ReturnType<typeof installNodeValuesPhysicalClaim>,
-  input: Extract<Input, {accepted: AcceptedNodeValuesFirstWrite}> & Pick<PhysicalClaimInput, 'observePublication'>,
+  input: Extract<Input, {accepted: AcceptedNodeValuesFirstWrite}> & Pick<PhysicalClaimInput, 'observePublication'> & Readonly<{allowPreworkCancellation?: true}>,
   stopCauses: (failureObserved: boolean) => Omit<StopCauses, 'failureObserved'>,
   failPreDispatch?: (reserved: NodeValuesDispatchReservation) => void,
 ) {
@@ -214,7 +225,7 @@ export function bindNodeValuesDispatch(
       const original = reservation;
       if (original === undefined) throw denied();
       reservation = undefined;
-      return claim(original, input, (bindStop, _committed, _assertSameOwner, observeStopBeforeWork) => ({
+      return claim(original, input, (...[bindStop, , , observeStopBeforeWork]: Parameters<NodeValuesPhysicalContinuation<unknown>>) => ({
         bindExecution(execution: PhysicalExecution) {
           const observe = bindStop(execution);
           return (receipt: object, failureObserved: boolean, checkpoint?: WaitingCheckpoint) =>
@@ -222,9 +233,9 @@ export function bindNodeValuesDispatch(
               ? {causes: Object.freeze({...stopCauses(failureObserved), failureObserved})}
               : {checkpoint});
         },
-        observeStopBeforeWork(failureObserved: boolean, stillBeforeWork: () => boolean) {
-          return observeStopBeforeWork(Object.freeze({...stopCauses(failureObserved), failureObserved}), stillBeforeWork);
-        },
+        observeStopBeforeWork: input.allowPreworkCancellation !== true ? undefined
+          : (observe: () => PreworkCustody) =>
+            observeStopBeforeWork(Object.freeze({...stopCauses(false), failureObserved: false}), observe),
       }));
     },
   });
@@ -236,7 +247,8 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
   const runtime = moon as PhysicalClaimRuntime;
   if (typeof runtime?.clientPrepareNodeValuesPhysicalClaim !== 'function' ||
       typeof runtime.clientVisitNodeValuesPhysicalClaimStorage !== 'function' ||
-      typeof runtime.clientObserveNodeValuesPhysicalClaim !== 'function') {
+      typeof runtime.clientObserveNodeValuesPhysicalClaim !== 'function' ||
+      typeof runtime.clientConfirmNodeValuesPreworkStop !== 'function') {
     throw new TypeError('ClientNodeValuesPhysicalClaimUnavailable');
   }
 
@@ -286,20 +298,22 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
     assertSameOwner();
     let bound = false;
     let observing = false;
-    const settle = async (causes: StopCauses, confirmsStop: () => boolean): Promise<StopStatus> => {
+    const settle = async (causes: StopCauses,
+        confirmsStop: (claim: RuntimeObject, publicationCommitted: boolean) => boolean,
+        preworkCancellation = false): Promise<StopStatus> => {
       if (observing) throw new Error('ClientRunStopObservationPending');
       observing = true;
       try {
-        if (!confirmsStop()) throw new Error('ClientRunStopCleanupOriginalUnavailable');
+        if (!confirmsStop(committed, false)) throw new Error('ClientRunStopCleanupOriginalUnavailable');
         assertSameOwner();
         observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
         const publicationCommitted = await (input.observePublication ?? confirmPublication)(reservation.ref);
         observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
         if (input.settle === undefined) observeClaim();
         else {
-          const stop = Object.freeze({ref: reservation.ref, publicationCommitted, causes}) as NodeValuesSettledStop;
+          const stop = Object.freeze({ref: reservation.ref, publicationCommitted, causes, preworkCancellation}) as NodeValuesSettledStop;
           settledStops.set(stop, () => {
-            if (current() !== true || !confirmsStop()) throw denied();
+            if (current() !== true || !confirmsStop(committed, publicationCommitted)) throw denied();
             assertSameOwner();
             observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
             return committed;
@@ -342,6 +356,8 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
       };
     };
     return Object.freeze({kind: 'entered', output: enter(bindStop, committed, assertSameOwner,
-      (causes, stillBeforeWork) => settle(causes, () => !bound && stillBeforeWork()))});
+      (causes, observe) => settle(causes, (selected, publicationCommitted) =>
+        runtime.clientConfirmNodeValuesPreworkStop(selected, committed,
+          {...observe(), execution_bound: bound}, publicationCommitted), true))});
   };
 }

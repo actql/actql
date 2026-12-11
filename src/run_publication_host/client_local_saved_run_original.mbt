@@ -268,7 +268,10 @@ pub fn[E] inspect_client_local_saved_run_reference(
       confirm_client_saved_submission_cancellation(snapshot, read, custody_lost) {
       Ok(true) =>
         Ok({
-          snapshot,
+          snapshot: {
+            ..snapshot,
+            physical_start_unclaimed: !run.physical_start_claimed,
+          },
           policy,
           original,
           run_policy_wire,
