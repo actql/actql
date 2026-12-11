@@ -163,6 +163,9 @@ fn local_execute_original_publish_values(
       8192,
       64,
       model_leader~,
+      // A fresh ordinary CLI Run commits or reconciles the sealed publication.
+      // Its response paths never resume from the Compute outputs.
+      retire_terminal_execution=model_leader is None,
     ) {
     Ok(value) => value
     Err(Publication(Prepare(Output(_, SaveCancelled)))) =>

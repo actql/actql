@@ -62,13 +62,12 @@ async function phase(root: string, transport: Transport, endpoint: string,
   else assert.equal(status.projection.budgetUnavailable, 0);
   return report;
 }
-function custody<Value>(root: string, transport: Transport, action: (database: DatabaseSync) => Value): Value {
+function custody<Value>(root: string, action: (database: DatabaseSync) => Value): Value {
   const combined = join(root, 'host/state/client.sqlite3');
   const legacy = join(root, 'host/requests/client-requests.sqlite3');
-  const usesCombined = transport === 'local';
-  assert.equal(existsSync(usesCombined ? legacy : combined), false,
-    'exactly one Journal owns the observation budget');
-  const database = new DatabaseSync(usesCombined ? combined : legacy);
+  assert.equal(existsSync(legacy), false, 'the combined Journal alone owns the observation budget');
+  assert.equal(existsSync(combined), true, 'the Host already created the combined Journal');
+  const database = new DatabaseSync(combined);
   try { return action(database); } finally { database.close(); }
 }
 const transportRecords = (packets: readonly CollectorPacket[]) => records(packets, 'logs').filter(record =>
@@ -156,7 +155,7 @@ test(`public ${transport}: ${sampled ? 'sampled' : 'unsampled'} approval restart
     assert.equal(waiting.status, 'waiting_checkpoint');
     assert.equal(waiting.calls, 0);
     const waitingPackets = packets.splice(0);
-    const waitingBudget = custody(root, transport, db => db.prepare('SELECT records, bytes FROM client_observation_runs').get() as ObservationBudgetRow);
+    const waitingBudget = custody(root, db => db.prepare('SELECT records, bytes FROM client_observation_runs').get() as ObservationBudgetRow);
     assert.ok(waitingPackets.some(packet => packet.body.includes(Buffer.from('waiting_checkpoint'))));
     const approved = await phase(root, transport, endpoint, 'approve', flags);
     assert.deepEqual(approved.ref, waiting.ref);
@@ -174,7 +173,7 @@ test(`public ${transport}: ${sampled ? 'sampled' : 'unsampled'} approval restart
       assert.equal(attributes(calls[0], 6)['actql.run.definition_cid'], approved.ref.runDefinitionCid);
       assertNoInventedModelInterval(packets);
     }
-    const approvedBudget = custody(root, transport, db => db.prepare('SELECT records, bytes FROM client_observation_runs').get() as ObservationBudgetRow);
+    const approvedBudget = custody(root, db => db.prepare('SELECT records, bytes FROM client_observation_runs').get() as ObservationBudgetRow);
     assert.ok(approvedBudget.records > waitingBudget.records);
     assert.ok(approvedBudget.bytes > waitingBudget.bytes);
     assert.ok(packets.some(packet => packet.body.includes(Buffer.from('checkpoint_resolved'))));
@@ -192,12 +191,12 @@ test(`public ${transport}: ${sampled ? 'sampled' : 'unsampled'} approval restart
       assertNoInventedModelInterval(packets);
     }
     if (transport === 'local') {
-      custody(root, transport, db => db.exec('DELETE FROM client_observation_runs'));
+      custody(root, db => db.exec('DELETE FROM client_observation_runs'));
       const withoutBudget = await phase(root, transport, endpoint, 'resume-again',
         {...flags, expectBudgetLoss: true});
       assert.deepEqual(withoutBudget.rows, expectedRows);
       assert.equal(withoutBudget.calls, 1);
-      assert.equal(custody(root, transport, db => db.prepare('SELECT count(*) AS n FROM client_observation_runs').get()!.n), 0,
+      assert.equal(custody(root, db => db.prepare('SELECT count(*) AS n FROM client_observation_runs').get()!.n), 0,
         'lost consumption never mints a fresh observation budget');
     }
     if (!sampled) assert.equal([...waitingPackets, ...packets]

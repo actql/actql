@@ -23,12 +23,12 @@ test "Native transport retains measured static DATA and its independent original
     transport.identity,
     "sha256:da5687c140aeadef2f836335f62bf3e3d986d293d88156230c7c04ecd8e84bc7",
   )
-  assert_true(transport.wire.contains("e\u0301"))
-  assert_false(transport.wire.contains("é"))
+  assert_true(publication_contract_json(transport).contains("e\u0301"))
+  assert_false(publication_contract_json(transport).contains("é"))
   assert_eq(
     admit_publication_contract(
       "native_file_lookup_transport",
-      transport.wire,
+      publication_contract_json(transport),
       16384,
       1024,
       20,
@@ -38,7 +38,7 @@ test "Native transport retains measured static DATA and its independent original
   assert_true(
     admit_publication_contract(
       "native_file_lookup_transport",
-      transport.wire.replace(old="kept", new="changed"),
+      publication_contract_json(transport).replace(old="kept", new="changed"),
       16384,
       1024,
       20,

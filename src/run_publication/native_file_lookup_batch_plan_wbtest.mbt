@@ -42,14 +42,14 @@ test "Native singleton batch Plan binds exact original key set transport and can
     "sha256:54c1c0073c963e7ffea60b2b3da5e7cc357ca760dce30ba53149e120dcd4f5dd",
   )
   assert_true(
-    plan.wire.contains(
+    publication_contract_json(plan).contains(
       "\"batches\":[{\"batch_index\":0,\"key_indices\":[0]},{\"batch_index\":1,\"key_indices\":[1]}]",
     ),
   )
   assert_eq(
     admit_publication_contract(
       "native_file_lookup_batch_plan",
-      plan.wire,
+      publication_contract_json(plan),
       16384,
       1024,
       20,
@@ -96,7 +96,7 @@ test "Native singleton batch Plan refuses reordered missing repeated and noncano
   assert_true(
     admit_publication_contract(
       "native_file_lookup_batch_plan",
-      " " + plan.wire,
+      " " + publication_contract_json(plan),
       16384,
       1024,
       20,
@@ -117,7 +117,7 @@ test "Native zero-key batch Plan retains originals with no physical call and ref
     1024,
     20,
   ).unwrap()
-  assert_true(plan.wire.contains("\"batches\":[]"))
+  assert_true(publication_contract_json(plan).contains("\"batches\":[]"))
   assert_true(
     issue_native_file_lookup_batch_plan(
       "sha256:" + "e".repeat(64),

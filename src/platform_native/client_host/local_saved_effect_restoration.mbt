@@ -10,6 +10,7 @@ priv struct NativeLocalSavedEffectRestoration {
   mut capture_wire : String?
   schema_cursors : Array[@decode.Cursor]
   mut phase : NativeLocalSavedEffectRestorationPhase
+  mut publication_required : Bool
   mut candidate : Result[
     NativeLocalSavedEffectApprovalOriginal,
     NativeLocalAdoptionIssue,
@@ -108,6 +109,7 @@ pub fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_re
     capture_wire: None,
     schema_cursors: [],
     phase: Prepared,
+    publication_required: false,
     candidate: None,
     materials: None,
     material_issue: None,
@@ -657,6 +659,7 @@ pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(
   }
   let capture_ready = restoration.phase is CaptureReady
   restoration.phase = ConstructorAttempted
+  restoration.publication_required = publication_required
   let result = (fn() -> Result[
     NativeLocalSavedEffectApprovalOriginal,
     NativeLocalAdoptionIssue,
@@ -763,6 +766,7 @@ pub fn NativeLocalSavedEffectReview::restored_material_issue(
 pub fn NativeLocalSavedEffectReview::complete_approval_restoration_in_original_read(
   self : NativeLocalSavedEffectReview,
   now : Double,
+  approval_read : @sqlite.NativeStoreRead,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   native_timing_begin(32)
   defer native_timing_end(32)
@@ -800,6 +804,14 @@ pub fn NativeLocalSavedEffectReview::complete_approval_restoration_in_original_r
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  let original = if restoration.publication_required {
+    match self.restore_saved_result_payloads(original, now, approval_read) {
+      Ok(computation) => { ..original, computation, }
+      Err(issue) => return Err(issue)
+    }
+  } else {
+    original
+  }
   self.approval_original = Some(original)
   if self.saved_approval_current_for(
       self.selected.request,
@@ -812,6 +824,103 @@ pub fn NativeLocalSavedEffectReview::complete_approval_restoration_in_original_r
     return Err(Journal(CustodyLost))
   }
   Ok(())
+}
+
+///|
+fn NativeLocalSavedEffectReview::restore_saved_result_payloads(
+  self : NativeLocalSavedEffectReview,
+  original : NativeLocalSavedEffectApprovalOriginal,
+  now : Double,
+  approval_read : @sqlite.NativeStoreRead,
+) -> Result[@publication.RetainedEffectfulComputation, NativeLocalAdoptionIssue] {
+  let computation = original.computation
+  let count = @publication.retained_effectful_computation_result_count(
+    computation,
+  )
+  if count != original.orderings.length() ||
+    count != original.codec_cids.length() {
+    return Err(Journal(CustodyLost))
+  }
+  if count == 0 {
+    return Ok(computation)
+  }
+  let store = self.store
+  let construction = self.capture.prepare_private_store_layouts_construction(
+    count,
+    index => {
+      let snapshot = @publication.retained_effectful_computation_result_at(
+        computation, index,
+      )
+      snapshot
+      .bind(value => store.effect_result_payload_construction(value))
+      .map(layout => {
+        // The recovered row tree survives its authenticated input and the
+        // sequential decrypt/validation workspace on this same Read.
+        ..layout,
+        retained: layout.workspace,
+      })
+    },
+    additional_retained=self._retained_constructor_bytes,
+  )
+  match construction {
+    Ok(value) => self._retained_constructor_bytes = value
+    Err(Original(issue)) => return Err(issue)
+    Err(_) => return Err(Encoding)
+  }
+  self.capture.with_current_adoption_material_in_original_read((
+    host,
+    material,
+    operations,
+  ) => {
+    match self.require_saved_capture_current(host, material, operations, now) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+    let key = match native_content_evidence_key(host, operations.reads) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    // The outer checkpoint command already entered this Journal Read. Lend
+    // its rows to the combined Store without entering a second operation.
+    let entry = if store.uses_combined_publication() {
+      @publication_store.journal_publication_read_entry(
+        host.database,
+        approval_read,
+      )
+    } else {
+      operations.publication_read
+    }
+    let payloads = entry.with_read(store, read => {
+      let payloads = Array(capacity=count)
+      for index in 0..<count {
+        let snapshot = @publication.retained_effectful_computation_result_at(
+          computation, index,
+        ).unwrap()
+        match
+          read.read_effect_result_payload(
+            original.materials.run_definition,
+            original.captured,
+            snapshot,
+            original.orderings[index],
+            original.codec_cids[index],
+            self.capture.crypto,
+            key,
+            original.wire_limits,
+          ) {
+          Ok(value) => payloads.push(value)
+          Err(issue) => return Err(issue)
+        }
+      }
+      Ok(payloads)
+    })
+    match payloads {
+      Ok(values) =>
+        computation
+        .with_result_payloads(values)
+        .map_err(_ => NativeLocalAdoptionIssue::Journal(CustodyLost))
+      Err(issue) => Err(Journal(PublicationObservation(issue)))
+    }
+  })
 }
 
 ///|

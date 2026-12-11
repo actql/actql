@@ -188,7 +188,7 @@ pub fn publication_store_terminal_proposal(
 pub fn PublicationStoreTerminalProposal::streaming_head(
   self : PublicationStoreTerminalProposal,
 ) -> (String, Int64, Bytes) {
-  (self.head_key, 0L, @utf8.encode(self.streaming.wire))
+  (self.head_key, 0L, @utf8.encode(publication_contract_json(self.streaming)))
 }
 
 ///|
@@ -198,7 +198,7 @@ pub fn PublicationStoreTerminalProposal::streaming_head_bytes(
 ) -> Int32 {
   match self.streaming.wire_usage {
     Some((bytes, _, _)) => bytes
-    None => @utf8.encode(self.streaming.wire).length()
+    None => @utf8.encode(publication_contract_json(self.streaming)).length()
   }
 }
 
@@ -255,7 +255,7 @@ pub fn PublicationStoreTerminalProposal::mutations(
         PUBLICATION_STORE_CONTRACT_NAMESPACE,
         contract.identity,
         (None : Int64?),
-        @utf8.encode(contract.wire),
+        @utf8.encode(publication_contract_json(contract)),
       )
     })
   let (_, _, _, body) = rows[rows.length() - 1]
@@ -390,7 +390,11 @@ pub fn PublicationCommitPreparation::view_store_contract_window(
       Ok(entry) => entry
       Err(issue) => return Err(issue)
     }
-    guard publication_store_window_row(ContractWire, entry.identity, entry.wire)
+    guard publication_store_window_row(
+        ContractWire,
+        entry.identity,
+        publication_contract_json(entry),
+      )
       is Some(row) else {
       if rows.is_empty() {
         return Err(CommitEncoding)

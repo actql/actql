@@ -1234,7 +1234,30 @@ fn LocalCommandPreparationOriginal::read_command(
     return Err(CommandUnavailable)
   }
   let executed = self.with_command_journal_read(journal, (host, capture) => {
-    self.reply_outcome = Some(operation(host, capture))
+    let outcome = operation(host, capture)
+    // Business and final Store cleanup cannot enter a new normal Read.
+    // Reconcile before this exact command returns its selected observation.
+    self.reply_outcome = Some(
+      if outcome is Ok(_) &&
+        self.run_observation is Some(observation) &&
+        observation.store is Some(store) {
+        match
+          store.recover_private_results_in_original_read(
+            @local_host.journal_run_decode_working,
+          ) {
+          Ok(_) => {
+            observation.private_results_recovered = true
+            outcome
+          }
+          Err(issue) => {
+            self.retain_primary(CommandRunObservationStore(issue))
+            Err("LocalPrivateResultRecoveryUnavailable")
+          }
+        }
+      } else {
+        outcome
+      },
+    )
   })
   match executed {
     Err(issue) => {

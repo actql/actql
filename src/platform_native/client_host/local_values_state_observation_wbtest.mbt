@@ -76,9 +76,44 @@ test "Native Values commits a separate Store independently even when its Journal
 }
 
 ///|
+priv enum ObservedValuesRetirement {
+  CancelAfterSeal
+  LoseCommitReply
+  ResumeFromOriginal
+}
+
+///|
+test "terminal Native Values cancellation after output retirement reclaims its invisible payload" {
+  observed_state_publication_case(
+    "values-retirement-cancel",
+    false,
+    retirement=Some(CancelAfterSeal),
+  )
+}
+
+///|
+test "terminal Native Values reconciles a lost commit response after output retirement" {
+  observed_state_publication_case(
+    "values-retirement-lost-reply",
+    false,
+    retirement=Some(LoseCommitReply),
+  )
+}
+
+///|
+test "Native Values publication retains the original output when its caller can resume" {
+  observed_state_publication_case(
+    "values-retirement-resume",
+    false,
+    retirement=Some(ResumeFromOriginal),
+  )
+}
+
+///|
 fn observed_state_publication_case(
   host_name : String,
   lend_write : Bool,
+  retirement~ : ObservedValuesRetirement? = None,
 ) -> Unit raise {
   let host = observed_state_host_fixture(host_name, true)
   let journal = host.journal
@@ -228,7 +263,9 @@ fn observed_state_publication_case(
     64,
   ).unwrap()
   let loan_commits = Ref(0)
-  let service = if lend_write {
+  let commit_reply_lost = Ref(false)
+  let cancel_requested = Ref(false)
+  let service = if lend_write || retirement is Some(LoseCommitReply) {
     assert_false(store.uses_combined_publication())
     let (_, device, inode) = store.custody_location().unwrap()
     let journal_file = host.observe_database_file_original().unwrap()
@@ -277,22 +314,43 @@ fn observed_state_publication_case(
             commit,
             standalone_journal_access(journal.database),
           ) {
+          Ok(Ok(result)) if retirement is Some(LoseCommitReply) &&
+            result.committed &&
+            !commit_reply_lost.val => {
+            commit_reply_lost.val = true
+            Err(@native_publication.CommitFenceUnavailable)
+          }
           Ok(result) => result
           Err(_) => Err(@native_publication.CommitFenceUnavailable)
         }
       }),
     ).unwrap()
   } else {
-    work
-    .install_publication_service(
-      store,
-      "local-test",
-      _ => true,
-      65536,
-      8192,
-      64,
-    )
-    .unwrap()
+    let bound = work
+      .install_publication_service(
+        store,
+        "local-test",
+        _ => true,
+        65536,
+        8192,
+        64,
+      )
+      .unwrap()
+    if retirement is Some(CancelAfterSeal) {
+      @native_publication.install_native_run_publication_service(
+        store,
+        @native_publication.install_native_run_publication_authority(_ => {
+          work.require_current() is Ok(_)
+        }),
+        65536,
+        8192,
+        64,
+        client_request=Some(request),
+        save_cancellation=Some(() => Ok(cancel_requested.val)),
+      ).unwrap()
+    } else {
+      bound
+    }
   }
   let publisher = host
     .bind_run_publisher_with_operations(
@@ -381,10 +439,77 @@ fn observed_state_publication_case(
   }
   let pending = work
     .prepare_local_publication(
-      service, results, authoring, publication_intent, occurrence, row_limits, bridge_entries,
-      65536, limits, 65536, 8192, 64,
+      service,
+      results,
+      authoring,
+      publication_intent,
+      occurrence,
+      row_limits,
+      bridge_entries,
+      65536,
+      limits,
+      65536,
+      8192,
+      64,
+      retire_terminal_execution=retirement
+        is Some(CancelAfterSeal | LoseCommitReply),
     )
     .unwrap()
+  if retirement is Some(scenario) {
+    let observe = () => {
+      store
+      .with_publication_read(read => {
+        read.inspect_committed_result_manifest(
+          "local-test",
+          scope,
+          @publication.publication_contract_identity(definition),
+          { wire_bytes: 65536, nodes: 8192, depth: 64, },
+        )
+      })
+      .unwrap()
+    }
+    assert_true(observe() is None)
+    match scenario {
+      CancelAfterSeal => {
+        assert_true(work.execution is None)
+        assert_false(@strategy.captured_task_retirement_pending(work.run))
+        let generation = results[0].material_generation_cid
+        assert_true(
+          store.open_payload_reader(generation).unwrap().close() is Ok(_),
+        )
+        cancel_requested.val = true
+        assert_true(pending.commit() is Err(@native_publication.SaveCancelled))
+        assert_true(pending.cancel().unwrap())
+        assert_true(observe() is None)
+        assert_true(store.open_payload_reader(generation) is Err(_))
+      }
+      LoseCommitReply => {
+        assert_true(work.execution is None)
+        assert_false(@strategy.captured_task_retirement_pending(work.run))
+        assert_true(
+          pending.commit() is Err(@native_publication.CommitFenceUnavailable),
+        )
+        assert_true(commit_reply_lost.val)
+        assert_true(observe() is Some(_))
+        let recovered = pending.commit().unwrap()
+        assert_true(recovered.idempotent)
+        assert_false(recovered.committed)
+        assert_true(work.execution is None)
+      }
+      ResumeFromOriginal => {
+        let bridge = work
+          .prepare_result_export(0, row_limits, bridge_entries, 65536, limits)
+          .unwrap()
+        assert_true(bridge.output_export().definition() is Ok(_))
+        bridge.close()
+        assert_true(pending.cancel().unwrap())
+      }
+    }
+    assert_true(work.close())
+    assert_true(store.close().unwrap())
+    host.close().unwrap() |> ignore
+    return
+  }
   assert_true(
     host.observe_publication_run_state(
       publisher, pending, "2026-10-15T00:00:02.000Z", evidence_entries, 16, 1000,

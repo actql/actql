@@ -2627,6 +2627,19 @@ pub fn captured_task_retirement_pending(run : CapturedDAG) -> Bool {
 }
 
 ///|
+/// Observe terminal source-free task custody before revoking output ports.
+/// The caller still owns the proof that it will never resume from these ports.
+pub fn captured_source_free_outputs_can_retire(run : CapturedDAG) -> Bool {
+  !run.stopped &&
+  run.failure is None &&
+  run.running is None &&
+  graph_source_free_inputs_complete(run.graph) &&
+  !graph_program_has_effects(run.graph) &&
+  run.done.all(done => done) &&
+  run.lifetimes.all(lifetime => lifetime.pins == 0)
+}
+
+///|
 // Shared nominal input binding for Pure and Effect. Matching DATA cannot
 // replace the checked owner, live original read or exact Source input slot.
 fn source_inputs_original_reads(

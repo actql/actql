@@ -16,7 +16,10 @@ test "continuation-issued contracts retain complete writer usage and no absent u
     let (contract, _) = seal_preparation_test_finish(preparation, 7).unwrap()
     // The original independent receipt vector has thirteen nodes and depth one.
     let bytes = seal_preparation_test_complete().length()
-    assert_eq(contract.wire, seal_preparation_test_complete())
+    assert_eq(
+      publication_contract_json(contract),
+      seal_preparation_test_complete(),
+    )
     assert_eq(publication_contract_wire_usage(contract), Some((bytes, 13, 1)))
     assert_eq(publication_contract_check_limits(contract, bytes, 13, 1), Ok(()))
     assert_eq(

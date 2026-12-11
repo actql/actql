@@ -352,16 +352,16 @@ fn LocalCommandPreparationOriginal::resolve_checkpoint_review(
   })
   local_host_result(review.observe_checkpoint_before_approval_read(journal))
   |> ignore
-  command_preparation_result(
+  let approval_read = command_preparation_result(
     journal
     .begin_captured_journal_read()
     .map_err(issue => CommandStoreOperation(issue)),
   )
-  |> ignore
   let answer = try {
     match
       review.complete_approval_restoration_in_original_read(
         @env.now().to_double(),
+        approval_read.read_access(),
       ) {
       Ok(_) => ()
       Err(issue) => {

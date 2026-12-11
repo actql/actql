@@ -217,6 +217,9 @@ for (const entrance of ['local', 'https']) {
     assert.deepEqual(await run.plan(), originalPlan);
     const attached = await client.attach(run.ref);
     assert.deepEqual(await attached.plan(), originalPlan);
+    const planBytes = Buffer.byteLength(JSON.stringify(originalPlan));
+    assert.deepEqual(await attached.plan({maxWireBytes: planBytes}), originalPlan);
+    await assert.rejects(attached.plan({maxWireBytes: planBytes - 1}));
     await assert.rejects(run.plan({maxNodes: 0}), {code: 'InvalidRunPlanRequest'});
 
     assert(state.control);

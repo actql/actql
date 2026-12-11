@@ -9,7 +9,7 @@ test "dependency reader derives scope edges and rejects missing bodies" {
   ).unwrap()
   let admitted = admit_publication_effect_dependency_body(
     "acquisition_scope",
-    scope.wire,
+    publication_contract_json(scope),
     10000,
     1000,
     32,
@@ -40,7 +40,7 @@ test "dependency reader derives scope edges and rejects missing bodies" {
   assert_true(
     admit_publication_effect_dependency_body(
       "acquisition_scope",
-      " " + scope.wire,
+      " " + publication_contract_json(scope),
       10000,
       1000,
       32,
@@ -50,7 +50,7 @@ test "dependency reader derives scope edges and rejects missing bodies" {
   assert_true(
     admit_publication_effect_dependency_body(
       "caller_edges",
-      scope.wire,
+      publication_contract_json(scope),
       10000,
       1000,
       32,
@@ -63,7 +63,7 @@ test "dependency reader derives scope edges and rejects missing bodies" {
   ).unwrap()
   let empty = admit_publication_effect_dependency_body(
     "acquisition_scope",
-    empty.wire,
+    publication_contract_json(empty),
     10000,
     1000,
     32,
@@ -319,28 +319,28 @@ test "private Table dependency roles preserve bodies and reject Result substitut
   ).unwrap()
   let private_artifact = admit_publication_effect_dependency_body(
     "table_input_artifact",
-    artifact.wire,
+    publication_contract_json(artifact),
     10000,
     1000,
     32,
   ).unwrap()
   let private_derivation = admit_publication_effect_dependency_body(
     "table_input_derivation",
-    derivation.wire,
+    publication_contract_json(derivation),
     10000,
     1000,
     32,
   ).unwrap()
   let private_ordering = admit_publication_effect_dependency_body(
     "table_input_ordering",
-    ordering.wire,
+    publication_contract_json(ordering),
     10000,
     1000,
     32,
   ).unwrap()
-  assert_eq(private_artifact.wire, artifact.wire)
-  assert_eq(private_derivation.wire, derivation.wire)
-  assert_eq(private_ordering.wire, ordering.wire)
+  assert_eq(private_artifact.wire, publication_contract_json(artifact))
+  assert_eq(private_derivation.wire, publication_contract_json(derivation))
+  assert_eq(private_ordering.wire, publication_contract_json(ordering))
   assert_eq(private_artifact.node.identity, artifact.identity)
   assert_eq(
     private_artifact.node.references.map(dependency => {
@@ -375,7 +375,7 @@ test "private Table dependency roles preserve bodies and reject Result substitut
   )
   let ordinary_artifact = admit_publication_effect_dependency_body(
     "result_artifact",
-    artifact.wire,
+    publication_contract_json(artifact),
     10000,
     1000,
     32,

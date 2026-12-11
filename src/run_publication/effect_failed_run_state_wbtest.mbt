@@ -12,8 +12,8 @@ fn failed_state_test_outcomes(state : String) -> EffectSetApplyReceiptEvidence {
   ).unwrap()
   admit_effect_set_apply_receipt_evidence(
     preview,
-    set.wire,
-    [receipt.wire],
+    publication_contract_json(set),
+    [publication_contract_json(receipt)],
     16384,
     512,
     16,

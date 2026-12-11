@@ -413,10 +413,10 @@ fn retained_holder_provider_review(
     ),
     Some("{\"state\":\"present\",\"value\":{\"Count__c\":3}}"),
   )
-  assert_true(
-    @publication.publication_contract_json(complete.captured).contains(
-      "\"answer\":" + retained_effect_expected_rows(true),
-    ),
+  assert_retained_effect_capture_payload(
+    complete.captured,
+    owned_result.snapshot,
+    true,
   )
   assert_eq(
     @publication.publication_contract_identity(

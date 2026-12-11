@@ -8,9 +8,10 @@ fn native_custody_record_contract(
   {
     name,
     identity_field: "fixture_cid",
+    replay_wire_digest: None,
     wire_usage: None,
     identity: "fixture",
-    wire,
+    wire: Some(wire),
     value: @json.from_json(Json::null(), 1, 1, 1),
   }
 }

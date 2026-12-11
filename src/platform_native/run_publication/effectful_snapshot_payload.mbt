@@ -179,6 +179,10 @@ pub fn bind_sealed_effectful_result_snapshot_native(
   let (definition, logical, schema, rows, bytes) = @publication.captured_result_snapshot_payload_identity(
     snapshot,
   )
+  guard @publication.captured_result_snapshot_reference(snapshot)
+    is Some(reference) else {
+    return Err(@publication.DurableBindingInvalidPhysicalIdentity)
+  }
   if payload.material_generation_cid != context.material_generation_cid ||
     payload.publication_attempt_cid !=
     @publication.publication_contract_identity(context.publication_attempt) ||
@@ -190,7 +194,7 @@ pub fn bind_sealed_effectful_result_snapshot_native(
     payload.durable_codec_cid != codec_contract_cid ||
     payload.row_count != rows.to_int64() ||
     payload.generation.size != bytes.to_int64() ||
-    !payload.physical_digest.has_prefix("sha256:") {
+    payload.physical_digest != "sha256:" + reference.physical_sha256 {
     return Err(@publication.DurableBindingInvalidPhysicalIdentity)
   }
   @publication.issue_durable_result_binding_from_snapshot(

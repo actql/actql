@@ -436,6 +436,8 @@ pub fn captured_result_output_set_pin_at(CapturedResultOutputSet, Int32) -> Capt
 
 pub fn captured_root_statistics(CapturedDAG) -> @execution_query.CapturedSourceStatistics?
 
+pub fn captured_source_free_outputs_can_retire(CapturedDAG) -> Bool
+
 pub fn captured_source_input_original_matches(CapturedDAG, Int32, Int32, @execution_query.CapturedInputSource, after_completion? : Bool) -> Bool
 
 pub fn captured_supplied_task_input(CapturedDAG, Int32, input_index? : Int32) -> Result[@execution_relation.SuppliedRelationRead, RunIssue]
