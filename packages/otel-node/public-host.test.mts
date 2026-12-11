@@ -72,9 +72,10 @@ for (const [transport, mode] of [['local', 'normal'], ['https', 'normal'],
   ['local', 'export-failure'], ['local', 'overflow'], ['local', 'disabled'],
   ['https', 'unsampled-parent'], ['local', 'denied-run-read'],
   ['https', 'export-failure'], ['https', 'denied-run-read'],
-  ['https', 'observation-commit-lost']]) {
+  ['https', 'observation-commit-lost'], ['https', 'row-diagnostics']]) {
 test(`public ${transport} Host: ${mode} observations preserve execution`, async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-otel-public-'));
+  let diagnosticRunCid: string | undefined;
   let observationCommitLosses = 0;
   if (mode === 'observation-commit-lost') {
     const writesObservation = new WeakSet<DatabaseSync>();
@@ -105,6 +106,8 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
   const adapter = createNodeHostObservability(mode === 'disabled' ? {} : {endpoint: sink.endpoint,
     metrics: {endpoint: `${sink.endpoint}/v1/metrics`},
     logs: {endpoint: `${sink.endpoint}/v1/logs`},
+    ...(mode === 'row-diagnostics' ? {events: {level: 'diagnostic'},
+      measurements: {include: ['duration', 'resources', 'rows']}} : {}),
     ...(mode === 'overflow' ? {projectionLimits: {queueRecords: 1}} : {})});
   const keys = generateKeyPairSync('ed25519');
   const owner = userInfo().username;
@@ -194,6 +197,10 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
       assert.deepEqual(await run.result('answer').all(),
         [{id: 1, secret: sentinel}, {id: 2, secret: sentinel}]);
       assert.equal(runRows(), 1);
+      if (mode === 'row-diagnostics') {
+        diagnosticRunCid = run.ref.runDefinitionCid;
+        assert.equal((await run.status()).status, 'succeeded');
+      }
       if (mode === 'normal') {
         assert.equal((await run.status()).status, 'succeeded');
         const before = adapter.status().projection!.repeated;
@@ -248,6 +255,22 @@ test(`public ${transport} Host: ${mode} observations preserve execution`, async 
     .filter(values => values['actql.event'] === 'owner_observed');
   assert.ok(ownerRecords.some(values => values['actql.outcome'] === 'succeeded' &&
     /^sha256:[a-f0-9]{64}$/u.test(values['actql.run.definition_cid'] as string)));
+  if (mode === 'row-diagnostics') {
+    assert.ok(diagnosticRunCid);
+    const facts = logRecords.map(record => attributes(record, 6))
+      .filter(values => values['actql.run.definition_cid'] === diagnosticRunCid);
+    assert.ok(facts.some(values => values['actql.event'] === 'owner_observed' &&
+      values['actql.outcome'] === 'succeeded'));
+    assert.ok(facts.some(values => values['actql.event'] === 'resources_observed' &&
+      values['actql.resource.scope'] === 'managed-run-ledger'));
+    assert.ok(facts.some(values => values['actql.event'] === 'selected_rows_observed' &&
+      values['actql.rows.owner'] === 'request-journal' &&
+      values['actql.rows.selection'] === 'run-definition' &&
+      values['actql.rows.kind'] === 'run' &&
+      values['actql.rows.returned'] === 1n &&
+      values['actql.rows.unrelated'] === 0n &&
+      values['actql.rows.coverage'] === 'selected-returned'));
+  }
   assertNoMetricExemplars(sink.packets);
   assert.equal(logs.includes(Buffer.from('actql.check.verdict')), true);
   assert.equal(logs.includes(Buffer.from('invalid')), true);

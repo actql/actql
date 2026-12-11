@@ -5598,6 +5598,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       };
       try {
         return await readRunState({ref, current: authorized, fund, settled, readOnly,
+          observeSelectedRows: settled === undefined && observation?.canMeasureRows() ? returnedRows => {
+            observation.diagnostic('selected_rows_observed', {
+              ref, rowOwner: 'request-journal', selection: 'run-definition', rowKind: 'run',
+              returnedRows, unrelatedRows: 0, coverage: 'selected-returned',
+            });
+          } : undefined,
           commonStatus: {signal: request.signal, release,
             fund: (_retained, working) => construction(working),
             settle(issued) {
@@ -6946,8 +6952,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       } catch (cause) {failure = cause; throw cause;}
       finally {workspace.close(request, failure);}
     }
+    const resultObservation = bindInstalledResultObservation(preparation, observation);
     const hostOperations = {
       ...connectionPorts,
+      captureResultObservation: resultObservation.captureResultObservation,
       check: combinedCheck, plan, staticEffectExplanation,
       submit: refuseSubmissionWithoutReference,
       discovery: sourceProfile?.discovery,
@@ -7084,7 +7092,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     modelRetirementAt = performance.now();
     armModelRecoveryTimer();
     return {hostOperations, lifespan, answerScopedCheckpoint, inspectAcquisition,
-      ingress: {...localConnectionPorts, ...hostOperations, ...bindInstalledResultObservation(preparation, observation)}};
+      ingress: {...localConnectionPorts, ...hostOperations, ...resultObservation}};
     }
     if (!deferPublication) {
       const {hostOperations, lifespan, answerScopedCheckpoint, inspectAcquisition, ingress} = await initializeCanonicalPublication();

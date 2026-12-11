@@ -813,6 +813,7 @@ export function installHostObservation(connection: ObservationConnection | undef
     // copied state is not authorization or an observation-delivery ACK.
     applicationCallbackState: () => callbackState,
     canMeasureResources: () => !closed && config.allowed.has('compute') && config.measurements.has('resources'),
+    canMeasureRows: () => !closed && observeRows,
     captureManagedRun(ref: RunReference, readUsage?: ManagedUsageReader) {
       if (closed || !config.allowed.has('compute') || !config.measurements.has('resources')) return undefined;
       if (!cid(ref?.runDefinitionCid) || typeof readUsage !== 'function') {
@@ -840,8 +841,7 @@ export function installHostObservation(connection: ObservationConnection | undef
     noteLoss: () => drop('budgetUnavailable'),
     diagnostic(name: string, detail?: ObservationFacts & Partial<SelectedRowDetail>) {
       if (name === 'selected_rows_observed') {
-        if (closed || config.eventLevel !== 'diagnostic' || !config.allowed.has('run') ||
-            !config.measurements.has('rows')) return;
+        if (closed || !observeRows) return;
         let captured = false;
         try {
           const context = contexts.getStore();
