@@ -3471,6 +3471,7 @@ pub(all) enum ResultOrderingEvidenceIssue {
 }
 
 type RetainedEffectfulComputation
+pub fn RetainedEffectfulComputation::matches_source_holdings(Self, FixedArray[CapturedEffectSourceArtifact]) -> Bool
 pub fn RetainedEffectfulComputation::with_result_payloads(Self, Array[CapturedResultSnapshot]) -> Result[Self, RunEvidenceChainIssue]
 
 pub(all) struct RunControlFacts {

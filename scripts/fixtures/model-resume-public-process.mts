@@ -430,7 +430,8 @@ const authorization = {...checkpointAuthorization, accountConfiguration};
 let diagnosticMoon: ModelRuntime | undefined;
 const checked = <T,>(value: {$tag: number; _0: T}) => { assert.equal(value?.$tag, 1); return value._0; };
 const installation: EmbeddedHostInstallation & {directory: string; observation?: EmbeddedHostInstallation['observation']} = {directory: path('host'), modelInstallation,
-  authorization: phase === 'ordinary-owner-cancel' ? {accountConfiguration}
+  authorization: phase === 'missing-account-review' ? checkpointAuthorization
+    : phase === 'ordinary-owner-cancel' ? {accountConfiguration}
     : options.combined ? {accountConfiguration, observe: authorization.observe}
     : changePreparationAuthority ? {...checkpointAuthorization, accountConfig} : authorization,
   hostCapacityPolicy: base.host_policy_profile.capacity,
@@ -579,6 +580,23 @@ const execute = async () => { try {
   };
   if (telemetryContext === undefined) await open();
   else await telemetryContext.context.with(telemetryContext.parent, open);
+  if (phase === 'missing-account-review') {
+    assert.equal(transport, 'https');
+    const original = read<CheckpointSummary>('model_invocation-summary.json');
+    const {items} = await client!.checkpoints();
+    const summary = items.find(item => item.checkpointCid === original.checkpointCid);
+    assert.ok(summary);
+    assert.deepEqual(summary, original);
+    const review = await client!.reviewCheckpoint(summary);
+    assert.equal(new TextDecoder().decode(review.bytes), read<string>('original-model-review.json'));
+    assert.throws(() => client!.newSubmission(), {code: 'SubmissionEpochUnavailable'});
+    await assert.rejects(client!.start(program, {submissionRef: read<SubmissionReference>('submission-ref.json')}),
+      {code: 'SubmissionEpochUnavailable'});
+    assert.deepEqual(observations.filter(event => event.name === 'submission_epoch_unavailable')
+      .map(event => event.detail), [{reason: 'account_missing'}]);
+    output({checkpointCid: summary.checkpointCid, reviewBytes: review.bytes.byteLength});
+    return;
+  }
   if (phase === 'evidence-capacity') {
     const {batches} = options;
     assert.ok(batches !== undefined && Number.isSafeInteger(batches) && batches > 0);
@@ -750,6 +768,9 @@ const execute = async () => { try {
     const expectedKind = phase === 'wait-source' ? 'read_access' : 'model_invocation';
     const summary = await until(async () => (await client!.checkpoints()).items.find(item => item.kind === expectedKind));
     const reviewWire = new TextDecoder().decode((await client!.reviewCheckpoint(summary)).bytes);
+    if (options.legacyFence && transport === 'https' && expectedKind === 'model_invocation') {
+      save('original-model-review.json', reviewWire);
+    }
     if (historicalSource && expectedKind === 'read_access') {
       assert.equal(reviewWire, read<{kind: string; requestId: string; checkpointCid: string; reviewWire: string}>('historical-source.json').reviewWire);
     }

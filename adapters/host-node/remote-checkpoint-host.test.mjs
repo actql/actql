@@ -1135,7 +1135,7 @@ async function waitFor(check) {
   throw new Error('Timeout');
 }
 
-async function assertPreparationRefused(client, text, submissionRef, code, options = {}, lookupDenied = false) {
+async function assertPreparationRefused(client, text, submissionRef, code, options = {}) {
   let outcome;
   await assert.rejects(client.startSource(text, {format: 'json', ...options, submissionRef}), error => {
     assert.equal(error.code, 'SubmissionPreparationFailed');
@@ -1146,14 +1146,10 @@ async function assertPreparationRefused(client, text, submissionRef, code, optio
     assert.equal(Object.hasOwn(outcome, 'admission'), false);
     return true;
   });
-  if (lookupDenied) {
-    // Without a valid Account the current Host must deny Journal observation,
-    // even when this Client already knows its original preparation refusal.
-    await assert.rejects(client.lookupSubmission(submissionRef), {code: 'ClientConnectionDenied'});
-  } else assert.deepEqual(await client.lookupSubmission(submissionRef), outcome);
+  assert.deepEqual(await client.lookupSubmission(submissionRef), outcome);
 }
 
-test('allow runs without a Checkpoint; deny and missing configuration start nothing',
+test('allow runs without a Checkpoint; an explicit Account denial starts nothing',
   async t => {
     const allowed = await remoteHost(t, protectedHost('allow'));
     const client = await allowed.as('owner-token');
@@ -1164,24 +1160,95 @@ test('allow runs without a Checkpoint; deny and missing configuration start noth
       [{id: 1}, {id: 2}]);
     assert.deepEqual((await (await allowed.as('reviewer-token'))
       .checkpoints()).items, []);
-    for (const [label, authorization, code, lookupDenied = false] of [
-      ['deny', protectedHost('deny'), 'ACTQL_E_ACCOUNT_DENIED'],
-      ['missing', protectedHost(undefined), 'ACTQL_E_ACCOUNT_CONFIG_INVALID', true],
-    ]) {
-      const host = await remoteHost(t, authorization);
-      const denied = await host.as('owner-token');
-      const submissionRef = denied.newSubmission({nonce: `${label}-a`});
-      await assertPreparationRefused(denied, document, submissionRef, code, {}, lookupDenied);
-      assert.equal(host.dispatches(), 0, label);
-      if (label === 'deny') {
-        const original = await denied.lookupSubmission(submissionRef);
-        assert.deepEqual(original.problem, {code, classification: 'operation_failed'});
-        const reviewer = await host.as('reviewer-token');
-        await assert.rejects(reviewer.lookupSubmission(submissionRef), {code: 'ClientConnectionDenied'});
-        await reviewer.close();
-      }
-    }
+    const host = await remoteHost(t, protectedHost('deny'));
+    const denied = await host.as('owner-token');
+    const submissionRef = denied.newSubmission({nonce: 'deny-a'});
+    const code = 'ACTQL_E_ACCOUNT_DENIED';
+    await assertPreparationRefused(denied, document, submissionRef, code);
+    assert.equal(host.dispatches(), 0);
+    const original = await denied.lookupSubmission(submissionRef);
+    assert.deepEqual(original.problem, {code, classification: 'operation_failed'});
+    const reviewer = await host.as('reviewer-token');
+    await assert.rejects(reviewer.lookupSubmission(submissionRef), {code: 'ClientConnectionDenied'});
+    await reviewer.close();
   });
+
+test('HTTPS without an Account does not issue an epoch or send a submission', async t => {
+  const allowed = await remoteHost(t, protectedHost('allow'));
+  const issuer = await allowed.as('owner-token');
+  const previousReference = issuer.newSubmission({nonce: 'issued-to-allowed-host'});
+  await issuer.close();
+  const input = {kind: 'aql', input: {text: document, format: 'json'}, parameters: null};
+  const intentCid = contentCid({version: 'actql-submitted-intent/0.1', intent: input});
+
+  for (const [name, authorization] of [
+    ['omitted', undefined],
+    ['empty', {}],
+    ['signed', protectedHost(undefined)],
+  ]) {
+    await t.test(name, async t => {
+      const directory = await mkdtemp(join(scratch, 'no-account-'));
+      const journal = observeSourceRequestJournal(t, join(directory, 'state'));
+      const warnings = [];
+      const emitWarning = process.emitWarning;
+      t.mock.method(process, 'emitWarning', function(warning, type, ...args) {
+        if (type === 'SubmissionEpochUnavailable') warnings.push(warning);
+        else emitWarning.call(this, warning, type, ...args);
+      });
+      const host = await remoteHost(t, authorization, {directory});
+      t.after(async () => { await host.close(); await rm(directory, {recursive: true, force: true}); });
+      const before = journal.counts();
+      let commits = 0;
+      const exec = DatabaseSync.prototype.exec;
+      t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+        const result = exec.call(this, sql);
+        if (sql === 'COMMIT') commits++;
+        return result;
+      });
+      const owner = await host.as('owner-token');
+      assert.equal(owner.profile.submissionEpoch, undefined);
+      assert.throws(() => owner.newSubmission(), {code: 'SubmissionEpochUnavailable'});
+      await assert.rejects(owner.startSource(document, {format: 'json'}),
+        {code: 'SubmissionEpochUnavailable'});
+      await assert.rejects(owner.startSource(document, {format: 'json', submissionRef: previousReference}),
+        {code: 'SubmissionEpochUnavailable'});
+      await assert.rejects(owner.lookupSubmission(previousReference), {code: 'ClientConnectionDenied'});
+      assert.equal(commits, 0, 'connecting, refusing submission and denying lookup do not commit');
+      assert(host.responses.every(response => !/\/submit(?:-|$)/u.test(response.path)));
+
+      const response = await fetch(new URL('actql/client/0.1/submit-intent', host.options('owner-token').endpoint), {
+        method: 'POST',
+        headers: {authorization: 'Bearer owner-token', 'content-type': 'application/json'},
+        body: JSON.stringify({
+          connection: {mode: 'remote', owner: 'remote', consentRefs: [], runners: []},
+          submissionRef: previousReference, attemptRef: {operation: 'submit', attemptId: 'missing-account-direct'},
+          ...input, intentCid,
+        }),
+      });
+      assert.equal(response.status, 403);
+      assert.deepEqual(await response.json(), {code: 'ClientConnectionDenied'});
+      assert.equal(commits, 0, 'refusing a direct submission does not commit');
+      assert.ok((await owner.plan('SELECT 17 AS id', {format: 'sql'})).compiled_plan_cid);
+      if (name === 'signed') {
+        const reader = await host.as('reader-token');
+        assert.deepEqual((await reader.checkpoints()).items, []);
+        await assert.rejects(reader.reviewCheckpoint(`sha256:${'0'.repeat(64)}`), {code: 'CheckpointReviewDenied'});
+        await reader.close();
+      } else {
+        await assert.rejects(owner.checkpoints(), {code: 'ClientConnectionDenied'});
+      }
+      await owner.close();
+      assert.equal(host.dispatches(), 0);
+      const counts = journal.counts();
+      assert.deepEqual(counts, before);
+      assert.equal(counts.runs, 0);
+      assert.equal(counts.physicalReservations, 0);
+      assert.deepEqual(warnings, [name === 'omitted' ? 'authorization_omitted' : 'account_missing']);
+      assert.deepEqual(host.responses.filter(response => /\/submit(?:-|$)/u.test(response.path)),
+        [{path: '/actql/client/0.1/submit-intent', status: 403}]);
+    });
+  }
+});
 
 test('a claimed start with lost execution observation reconciles after restart',
   async t => {
@@ -1376,7 +1443,14 @@ test('a synthetic historical held request is reviewed, answered and resumed by t
         resumeFailures.push(detail.code);
       }
     }});
-    host = await remoteHost(t, authorization, {directory});
+    let submissionPosts = 0;
+    host = await remoteHost(t, authorization, {directory, httpObserver: {
+      response(request) {
+        if (request.method === 'POST' && request.url === '/actql/client/0.1/submit-intent') {
+          submissionPosts++;
+        }
+      },
+    }});
     let client = await host.as('owner-token');
     await historicalFixtureWriters.get(client)([{requestId: 'held-a', document}]);
     const held = await client.lookupRequest('held-a');
@@ -1413,18 +1487,12 @@ test('a synthetic historical held request is reviewed, answered and resumed by t
     // Status, review and answer permissions are separate.
     await assert.rejects(host.as('stranger-token'), {code:
       'ClientConnectionDenied'});
-    // A reviewer is not the request owner: no Run operation.
+    // A reviewer has no submission epoch, even with an Owner-issued reference.
+    assert.equal(reviewer.profile.submissionEpoch, undefined);
     const reviewerRef = client.newSubmission({nonce: 'reviewer-own'});
     await assert.rejects(reviewer.startSource(document, {format: 'json',
-      submissionRef: reviewerRef}), error => {
-      assert.equal(error.code, 'SubmissionUnknown');
-      assert.equal(error.cause?.code, 'ClientConnectionDenied');
-      assert.equal(error.cause?.status, undefined);
-      assert.deepEqual(host.responses.at(-1), {
-        path: '/actql/client/0.1/submit-intent', status: 403});
-      assert.deepEqual(error.submissionRef, reviewerRef);
-      return true;
-    });
+      submissionRef: reviewerRef}), {code: 'SubmissionEpochUnavailable'});
+    assert.equal(submissionPosts, 0);
     await assert.rejects(reviewer.lookupRequest('held-a'),
       {code: 'ClientConnectionDenied'});
     await assert.rejects(reviewer.reviewCheckpoint(summary),

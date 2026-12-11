@@ -6,7 +6,7 @@ import {build} from 'esbuild';
 import {adapterModuleGraph} from './adapter-module-graph.mjs';
 import {rewriteLocalNodePackageImports} from './local-node-package-imports.mjs';
 import {localNodeModelHttpCopySources, localNodePackageInputs} from './local-node-package-inputs.mjs';
-import {assembleNodeDirectoryNative, buildNodeDirectoryNative, observeOrdinaryCompatibilityEngine}
+import {assembleNodeDirectoryNative, buildNodeDirectoryNative, directoryNativeDescriptor, observeOrdinaryCompatibilityEngine}
   from './build-node-directory-native.mjs';
 import {initialControlPackageOriginal, renderInitialControlPackageOriginal}
   from './initial-control-package-images.mjs';
@@ -219,6 +219,7 @@ for (const entry of sourcePaths) {
 }
 if (external !== undefined) {
   for (const entry of inputs.dataInputs!) external.outputPath(relative(external.host.root, join(destination, entry.destination)));
+  external.outputPath(relative(external.host.root, join(destination, directoryNativeDescriptor)));
 }
 if (stat('adapters') !== undefined) walk(join(destination, 'adapters'));
 const outputs = new Map<string, Buffer>();
@@ -234,8 +235,8 @@ for (const {path, source} of sourcePaths) {
 const dataInputs = external === undefined
   ? inputs.dataFiles.map(path => ({source: join(root, path), destination: path})) : inputs.dataInputs!;
 for (const entry of dataInputs) outputs.set(entry.destination, readFileSync(entry.source));
-const nativeOutputs = external !== undefined ? new Map<string, Buffer>()
-  : nativeInputs === undefined ? buildNodeDirectoryNative({root, destination, check})
+const nativeOutputs = nativeInputs === undefined
+  ? buildNodeDirectoryNative({root: inputs.coreRoot ?? root, destination, check})
   : assembleNodeDirectoryNative({root, destination, check, selection: nativeInputs,
     expectedSha256: nativeInputsSha256});
 if (outputs.has(initialControlPackageOriginal)) {

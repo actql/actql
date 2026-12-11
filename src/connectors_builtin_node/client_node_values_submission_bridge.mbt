@@ -234,6 +234,9 @@ pub fn client_preflight_node_values_submission(
   retained : ClientNodeValuesRetainedRead,
   restart_input : (String, String, String)?,
 ) -> Result[ClientNodeValuesSubmitPreflight, String] {
+  guard retained.policy.referenced_scope(authority_scope_cid) == "current" else {
+    return Err("ClientSubmissionEpochScopeMismatch")
+  }
   with_node_values_submission_original(
     authority_scope_cid,
     reference_wire,
