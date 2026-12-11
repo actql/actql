@@ -264,9 +264,7 @@ pub fn client_cancellation_append_saved_physical_mutations(
     Some(saved.run_policy_wire),
     Some(saved.run_observation_wire),
     fund_encode,
-    companion=checkpoint is Some(_) &&
-      saved.cancellable_checkpoint is Some(original) &&
-      original.artifact.checkpoint.kind == @checkpoint.EffectSet,
+    companion=saved.checkpoint_companion,
   )
 }
 

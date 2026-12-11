@@ -9,6 +9,7 @@ struct ClientLocalSavedRunOriginal {
   run_observation_wire : String
   checkpoint_status_original : @checkpoint.RunStateView?
   completed_effect_checkpoint : Bool
+  checkpoint_companion : Bool
   checkpoint_outcome : (
     @publication.RunOutcomeStatus,
     @checkpoint.ResumeIntentState?,
@@ -213,8 +214,7 @@ pub fn[E] inspect_client_local_saved_run_reference(
       @checkpoint.ModelInvocation => !companion
       _ => false
     }
-    if !companion &&
-      value.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+    if cancellable_kind &&
       value.effect_authorization is Some(_) &&
       (
         (
@@ -224,7 +224,8 @@ pub fn[E] inspect_client_local_saved_run_reference(
         (
           (
             value.state.status == @publication.Cancelled ||
-            value.state.status == @publication.NeedsReconciliation
+            value.state.status == @publication.NeedsReconciliation ||
+            (companion && value.state.status == @publication.Failed)
           ) &&
           value.resume_intent.map(intent => intent.state) ==
           Some(@checkpoint.ResumeCompleted) &&
@@ -310,6 +311,7 @@ pub fn[E] inspect_client_local_saved_run_reference(
           run_policy_wire,
           run_observation_wire,
           checkpoint_status_original,
+          checkpoint_companion: companion,
           completed_effect_checkpoint: companion &&
           checkpoint is Some(value) &&
           value.artifact.checkpoint.kind == @checkpoint.EffectSet &&
