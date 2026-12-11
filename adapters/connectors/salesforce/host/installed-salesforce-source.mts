@@ -19,7 +19,8 @@ import {installSalesforceAuthorization, installedSalesforceSiteBinding,
   loadInstalledSalesforceSite, releaseSalesforceSite,
   retainSalesforceSiteCleanup, DEFAULT_SALESFORCE_CATALOG_LIMITS} from
   './installed-salesforce-site.mjs';
-import {restoreSalesforceGeneration, publishSalesforceGeneration, readPublicationFile} from './salesforce-publication.mjs';
+import {restoreSalesforceGeneration, publishSalesforceGeneration, readPublicationFile,
+  readSalesforcePublicationGeneration} from './salesforce-publication.mjs';
 import {prepareSalesforceSourceReadSequence} from '../site/salesforce-query-read.mjs';
 
 import type {bindInstalledSourceConstruction} from '../../../host-node/installed-host-services.mjs';
@@ -253,9 +254,8 @@ export async function loadInstalledSalesforceSource(profile: ProfileInput, {moon
     siteOptions: {salesforceMoon, resolveSecret, openCredentialJournal, runAcquisitionLimits},
   }) as SiteSelection;
   const readers = construction.configurationReader as Required<ConfigReaders>;
-  const {body, generationCid} = await readPublicationFile(checkedProfile.publicationPath, readers.readText);
-  const generation = readers.parseJsonText(body) as Parameters<typeof restoreSalesforceGeneration>[0]['generation'];
-  if (JSON.stringify(generation) !== body) fail('InvalidSalesforcePublication');
+  const {generation, generationCid} = await readSalesforcePublicationGeneration(
+    checkedProfile.publicationPath, readers.readText, body => readers.parseJsonText(body));
   const loaded = restoreSalesforceGeneration({site, generation,
     connectorId: checkedProfile.connectorId, resources: checkedProfile.resources, construction});
   let declaration: unknown, recover: SequenceOptions['recover'] | undefined, siteHandle: unknown;

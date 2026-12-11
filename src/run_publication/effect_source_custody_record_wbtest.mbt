@@ -58,6 +58,21 @@ test "Native Source custody record retains independent intent and terminal bytes
     assert_eq(result, Ok(expected))
     assert_eq(@utf8.encode(result.unwrap()), @utf8.encode(expected))
     assert_eq(@utf8.encode(expected).length(), size)
+    let decoded = decode_effect_source_custody_wire(expected, size).unwrap()
+    assert_eq(decoded.cleanup_complete, complete)
+    assert_eq(decoded.physical_bytes, 9007199254740993L)
+    assert_eq(decoded.holding_cid, "holding-original")
+    assert_eq(
+      decoded.completed_wire(size).unwrap(),
+      expected.replace(
+        old="\"cleanup_complete\":false",
+        new="\"cleanup_complete\":true",
+      ),
+    )
+    assert_true(decode_effect_source_custody_wire(expected, size - 1) is Err(_))
+    assert_true(
+      decode_effect_source_custody_wire(" " + expected, size + 1) is Err(_),
+    )
     assert_eq(
       native_effect_source_custody_record_json(
         run,
@@ -86,6 +101,8 @@ test "Native Source custody record preserves nested wire escaping and UTF8 bound
   )
   assert_eq(result, Ok(expected))
   assert_eq(@utf8.encode(result.unwrap()), @utf8.encode(expected))
+  let decoded = decode_effect_source_custody_wire(expected, 365).unwrap()
+  assert_eq(decoded.request_wire, request)
   assert_eq(@utf8.encode(expected).length(), 365)
   assert_eq(
     native_effect_source_custody_record_json(

@@ -5029,6 +5029,11 @@ pub(all) enum ClientEffectImportedEvidenceIssue {
   Relation(@run_publication.AcquisitionRelationIssue)
 }
 
+pub(all) enum ClientEffectInputRetirementState {
+  UntransferredEffectInput
+  TerminalEffectInput(@checkpoint_runtime.SealedCheckpoint)
+}
+
 type ClientEffectIssuedNormalizationMaterials
 
 type ClientEffectJournalMaterials
@@ -7054,6 +7059,7 @@ pub fn ClientLocalSavedRunOriginal::checkpoint_is_terminal(Self) -> Bool
 pub fn ClientLocalSavedRunOriginal::checkpoint_status(Self, project_control? : Bool) -> Result[String?, ClientCheckpointJournalIssue]
 pub fn ClientLocalSavedRunOriginal::committed_read_context(Self, ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.CommittedPublicationLimits) -> Result[CommittedReadContext, @run_publication.CommittedPublicationIssue]
 pub fn ClientLocalSavedRunOriginal::direct_model_publication(Self, ClientLocalNodeValuesInstalledPolicy, ClientCompiledRun, ClientLocalNodeValuesPublicationBinding, (Int32, Int32, Int32) -> Bool) -> (ClientLocalNodeModelJournalOriginal, ClientLocalNodeValuesPublicationOriginal, @run_publication.PublicationContract, String)?
+pub fn ClientLocalSavedRunOriginal::effect_input_retirement_state(Self) -> ClientEffectInputRetirementState?
 pub fn ClientLocalSavedRunOriginal::effect_ledger_entries(Self) -> ArrayView[@effect_application.EffectLedgerEntry]
 pub fn ClientLocalSavedRunOriginal::model_original_retirement_preimage(Self) -> ClientOriginalModelRetirementPreimage?
 pub fn ClientLocalSavedRunOriginal::originals(Self) -> (ClientSavedSubmissionSnapshot, ClientLocalRunPolicyOriginal, ClientRunObservationOriginals)

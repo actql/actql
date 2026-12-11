@@ -38,7 +38,7 @@ function fixture(t: TestContext) {
     'adapters/host-node/native/local-files-linux.c', 'adapters/host-node/native/napi-filesystem-helpers.inc',
     'adapters/connectors/local/site/root-filesystem-platform.inc',
     'adapters/connectors/local/site/root-filesystem.inc', 'adapters/connectors/local/site/root-file-writer.inc',
-    'scripts/build-node-directory-native.mjs', 'scripts/build-local-node-adapters.mjs',
+    'src/platform_native/filesystem/filesystem_reclaim.inc', 'scripts/build-node-directory-native.mjs', 'scripts/build-local-node-adapters.mjs',
     'scripts/initial-control-package-images.mjs', 'toolchain.json', 'packages/local-node/package.json',
     'release/client-cohort.json']) {
     mkdirSync(dirname(join(root, path)), {recursive: true});
@@ -59,7 +59,8 @@ function fixture(t: TestContext) {
       ...(platform === 'darwin' ? {sdkSettingsSha256: 'd'.repeat(64)} : {}),
       headers: [sourcePath, 'adapters/host-node/native/napi-filesystem-helpers.inc',
         'adapters/connectors/local/site/root-filesystem-platform.inc',
-        'adapters/connectors/local/site/root-filesystem.inc', 'adapters/connectors/local/site/root-file-writer.inc']
+        'adapters/connectors/local/site/root-filesystem.inc', 'adapters/connectors/local/site/root-file-writer.inc',
+        'src/platform_native/filesystem/filesystem_reclaim.inc']
         .map(path => {const bytes = readFileSync(join(root, path)); return {path, bytes: bytes.length, sha256: sha(bytes)};})
         .concat([{path: 'node/node_api.h', bytes: 17, sha256: 'e'.repeat(64)},
           {path: 'node/empty-header.h', bytes: 0, sha256: sha(Buffer.alloc(0))}]),

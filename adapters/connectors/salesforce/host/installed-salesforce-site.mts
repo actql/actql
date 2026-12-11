@@ -110,13 +110,16 @@ export type ObservationBinding = Readonly<Record<'namespace_id' | 'principal' | 
 type ObservationScope = [observation: unknown, namespace: string, principal: string, environment: string,
   revision: string, org: string, site: string, generation: number, registration: string,
   connectorRevision: string, origin: string, invocation: string, dispatch: string, occurrence: string];
+type StaticDeclarationRuntime = Readonly<{
+  salesforceCatalogObservationJson(observation: unknown): string;
+  salesforceGenerateStaticDeclaration(...args: [...scope: ObservationScope, implementation: unknown,
+    connector: string, resources: readonly string[], bytes: number, nodes: number, depth: number]): unknown;
+  salesforceImplementation(revision: string): unknown;
+  salesforceStaticDeclarationJson(declaration: object, bytes: number, nodes: number, depth: number): unknown;
+}>;
 type Runtime = CatalogRequest['moon'] & Describe['moon'] &
   Parameters<typeof recoverNamedSalesforceObservation>[0]['moon'] &
-  Parameters<typeof readSalesforceQuery>[0]['moon'] & Readonly<{
-    salesforceGenerateStaticDeclaration(...args: [...scope: ObservationScope, implementation: unknown,
-      connector: string, resources: readonly string[], bytes: number, nodes: number, depth: number]): unknown;
-    salesforceImplementation(revision: string): unknown;
-    salesforceStaticDeclarationJson(declaration: object, bytes: number, nodes: number, depth: number): unknown;
+  Parameters<typeof readSalesforceQuery>[0]['moon'] & StaticDeclarationRuntime & Readonly<{
     salesforceObservationConstructionDimensions(observation: unknown): readonly unknown[];
     salesforcePrepareExecutionMapping(declaration: object, resource: string, kind: number,
       fields: readonly string[], key: string, targets: readonly string[], sources: readonly string[],
@@ -181,6 +184,42 @@ const text = (value: unknown): value is string => typeof value === 'string' && v
 const cid = (value: unknown) => `sha256:${createHash('sha256')
   .update(JSON.stringify(value)).digest('hex')}`;
 const cidPattern = /^sha256:[0-9a-f]{64}$/u;
+
+// A scope that describes the retained evidence is enough to reproduce DATA.
+// The installed Site separately retains membership and checks live authority.
+function projectStaticDeclaration(moon: StaticDeclarationRuntime, observation: unknown,
+    connectorId: string, resources: readonly string[], limits: DeclarationLimits) {
+  const binding = JSON.parse(moon.salesforceCatalogObservationJson(observation)).binding as ObservationBinding;
+  return checked(moon.salesforceGenerateStaticDeclaration(observation,
+    binding.namespace_id, binding.principal, binding.environment, binding.connection_revision,
+    binding.org_id, binding.site_key, binding.site_generation, binding.connector_registration,
+    binding.connector_revision, binding.resource_origin, binding.run_invocation_cid,
+    binding.dispatch_request_cid, binding.sync_occurrence,
+    checked(moon.salesforceImplementation('salesforce/0.1')), connectorId, [...resources],
+    limits.maxBytes, limits.maxNodes, limits.maxDepth)) as object;
+}
+
+function staticDeclarationSummary(moon: StaticDeclarationRuntime, declaration: object, limits: DeclarationLimits) {
+  return JSON.parse(checked(moon.salesforceStaticDeclarationJson(declaration,
+    limits.maxBytes, limits.maxNodes, limits.maxDepth)) as string) as DeclarationSummary;
+}
+
+function describedTargets(resources: readonly string[], evidence: Evidence) {
+  const described = resources.filter(name => evidence.outcomes[evidence.names.indexOf(name)] === 1);
+  if (described.length === 0) fail('SalesforceDeclarationUnavailable');
+  return described;
+}
+
+export function recoverSalesforceCatalogData(
+    moon: StaticDeclarationRuntime & Parameters<typeof recoverNamedSalesforceObservation>[0]['moon'],
+    {connectorId, resources, evidence, observationCid, catalogCid}: RestoreDeclarationOptions,
+    limits: DeclarationLimits) {
+  const observation = recoverNamedSalesforceObservation({moon, evidence, expectedObservationCid: observationCid});
+  const declaration = projectStaticDeclaration(moon, observation, connectorId, describedTargets(resources, evidence), limits);
+  const summary = staticDeclarationSummary(moon, declaration, limits);
+  if (summary.catalog_cid !== catalogCid) fail('ForeignSalesforceDeclaration');
+  return Object.freeze(summary);
+}
 
 // Equal static Catalogs are not enough to co-install two roles for one
 // connector. The Host compares this non-secret Site binding before it admits
@@ -796,31 +835,10 @@ export async function loadInstalledSalesforceSite(path: string, {commonMoon,
     connector_revision: 'salesforce/0.1'});
   // The declaration covers the targets the describe observed; a target the
   // org did not find or did not answer stays in the observation only.
-  const describedTargets = (resources: readonly string[], evidence: Evidence) => {
-    const described = resources.filter(name =>
-      evidence.outcomes[evidence.names.indexOf(name)] === 1);
-    if (described.length === 0) fail('SalesforceDeclarationUnavailable');
-    return described;
-  };
   const generate = (observation: unknown, connectorId: string, resources: readonly string[], limits: DeclarationLimits) => {
-    const binding = JSON.parse(
-      salesforceMoon.salesforceCatalogObservationJson(observation)).binding as ObservationBinding;
-    const declaration = checked(
-      salesforceMoon.salesforceGenerateStaticDeclaration(observation,
-        binding.namespace_id, binding.principal, binding.environment,
-        binding.connection_revision, binding.org_id, binding.site_key,
-        binding.site_generation, binding.connector_registration,
-        binding.connector_revision, binding.resource_origin,
-        binding.run_invocation_cid, binding.dispatch_request_cid,
-        binding.sync_occurrence,
-        checked(salesforceMoon.salesforceImplementation(
-          'salesforce/0.1')), connectorId, [...resources],
-        limits.maxBytes, limits.maxNodes, limits.maxDepth)) as object;
+    const declaration = projectStaticDeclaration(salesforceMoon, observation, connectorId, resources, limits);
     declarations.add(declaration);
-    const summary = JSON.parse(checked(
-      salesforceMoon.salesforceStaticDeclarationJson(declaration,
-        limits.maxBytes, limits.maxNodes, limits.maxDepth)) as string) as DeclarationSummary;
-    return {...summary, declaration};
+    return {...staticDeclarationSummary(salesforceMoon, declaration, limits), declaration};
   };
   // Generate the static declaration (Catalog and Mappings) for the selected
   // Resources from a describe of exactly those Resources, each under its own
