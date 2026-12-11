@@ -1215,6 +1215,11 @@ pub fn client_select_node_source_capture_cleanup(
     "SourceCaptureCustodyUnavailable",
   )
   let (run_row, run) = saved.run()
+  let definition_cid = @publication.publication_contract_identity(
+    run.definition,
+  )
+  let terminal = saved.model_original_retirement_preimage() is Some(_) ||
+    saved.published_source_capture_retirement_preimage() is Some(_)
   let (snapshot, _, _) = saved.originals()
   guard @publication.run_definition_run_id(run.definition) is Ok(run_id) &&
     run_id.length() ==
@@ -1239,6 +1244,19 @@ pub fn client_select_node_source_capture_cleanup(
       return Err(unavailable)
     }
     guard point is Some(point) else { return Ok(None) }
+    // Model admission follows retention of every Source input. A saved
+    // Checkpoint or Model scope can still consume this roster after restart.
+    // Only an unadmitted or terminal Run needs physical custody recovery.
+    let absent_model_scope = if terminal {
+      None
+    } else {
+      guard run.checkpoint is None &&
+        reader.matches(node_model_scope_index_namespace, definition_cid, None) else {
+        return Ok(None)
+      }
+      Some(definition_cid)
+    }
+
     let (owner_key, owner_extent) = @publication_host.client_local_node_values_execution_owner_point(
       run.request,
     )
@@ -1271,7 +1289,7 @@ pub fn client_select_node_source_capture_cleanup(
       publication: None,
       owner_key,
       owner,
-      absent_model_scope: None,
+      absent_model_scope,
     }
     guard source_capture_retirement_is_current(rows, original, current) else {
       return Err(unavailable)
@@ -1285,15 +1303,7 @@ pub fn client_select_node_source_capture_cleanup(
       ledger: [],
       current,
     }
-    Ok(
-      Some(
-        (
-          { selection, saved, },
-          run_id,
-          @publication.publication_contract_identity(run.definition),
-        ),
-      ),
-    )
+    Ok(Some(({ selection, saved, }, run_id, definition_cid)))
   })
   .bind(result => result)
 }
