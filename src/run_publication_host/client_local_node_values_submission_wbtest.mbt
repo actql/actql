@@ -210,6 +210,29 @@ fn verify_node_values_submission_completion(
   assert_true(
     read_with_mode(absent_run, namespace_id, true, true) is Err("physical"),
   )
+  let original_row = advanced[1].1
+  let (record, policy, observation) = decode_client_run_journal_row_with_observation_originals(
+    original_row.body,
+  ).unwrap()
+  let foreign_request = derive_client_request_identity(
+    {
+      program_definition_cid: client_request_program_cid(record.request),
+      parameter_values_cid: client_request_parameters_cid(record.request),
+    },
+    client_request_authority_scope_cid(record.request),
+    "another-submission",
+    client_request_input_cid(record.request),
+  ).unwrap()
+  let foreign_body = client_run_journal_row_body(
+    { ..record, request: foreign_request, },
+    local_run_policy_originals=policy,
+    run_observation_originals=observation,
+  ).unwrap()
+  let foreign_run = advanced.copy()
+  foreign_run[1] = (advanced[1].0, { ..original_row, body: foreign_body, })
+  assert_true(
+    read_with_mode(foreign_run, namespace_id, false, true) is Err("custody"),
+  )
   let stored = read_original(advanced, namespace_id, false).unwrap().unwrap()
   let confirmed = confirm_client_local_node_values_ready_write(ready, stored).unwrap()
   assert_eq(client_saved_submission_admission_wire(confirmed), Ok(ready_wire))

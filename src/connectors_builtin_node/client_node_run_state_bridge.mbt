@@ -121,19 +121,12 @@ pub(all) struct ClientNodeUnpublishedStopFacts {
 }
 
 ///|
-fn node_values_prework_stop_storage_matches(
-  stop : ClientNodeUnpublishedStopFacts?,
-  cancellation_requested : Bool,
-  physical_start_claimed : Bool,
-) -> Bool {
-  match stop {
-    Some(facts) if facts.prework_cancellation =>
-      cancellation_requested &&
-      physical_start_claimed &&
-      !facts.failure_observed &&
-      !facts.unresolved_model_calls
-    _ => true
-  }
+priv struct ClientNodeUnpublishedRunOriginal {
+  run_id : String
+  cancelled : Bool
+  dispatch_reserved : Bool
+  physical_start_claimed : Bool
+  effect_owner_required : Bool
 }
 
 ///|
@@ -154,14 +147,50 @@ pub fn client_observe_node_unpublished_run_state(
   guard @publication.run_definition_run_id(record.definition) is Ok(run_id) else {
     return Err(2)
   }
-  let settled = claim is Some(_)
-  guard settled == (stop is Some(_)) else { return Err(2) }
-  let cancelled = record.cancellation_requested()
-  guard node_values_prework_stop_storage_matches(
+  issue_node_unpublished_run_state(
+    {
+      run_id,
+      cancelled: record.cancellation_requested(),
+      dispatch_reserved: record.dispatch_reserved,
+      physical_start_claimed: record.physical_start_claimed,
+      effect_owner_required: saved.support()
+      is Some(@publication_host.SavedEffectOwnerRequired),
+    },
+    at,
+    live,
+    claim.map(value => () => value.step.captured_result_names(record.definition)),
     stop,
+    failure_message,
+    running.map(value => () => value.declared_result_names(record.definition)),
+  )
+}
+
+///|
+fn issue_node_unpublished_run_state(
+  original : ClientNodeUnpublishedRunOriginal,
+  at : String,
+  live : Bool,
+  claim_results : (() -> Array[String])?,
+  stop : ClientNodeUnpublishedStopFacts?,
+  failure_message : String?,
+  running_results : (() -> Array[String])?,
+) -> Result[String, Int32] {
+  guard (claim_results is Some(_)) == (stop is Some(_)) else { return Err(2) }
+  let {
+    run_id,
     cancelled,
-    record.physical_start_claimed,
-  ) else {
+    dispatch_reserved,
+    physical_start_claimed,
+    effect_owner_required,
+  } = original
+  if stop is Some(facts) &&
+    facts.prework_cancellation &&
+    (
+      !cancelled ||
+      !physical_start_claimed ||
+      facts.failure_observed ||
+      facts.unresolved_model_calls
+    ) {
     return Err(2)
   }
   let unresolved = stop
@@ -175,21 +204,20 @@ pub fn client_observe_node_unpublished_run_state(
       Some(@publication.RunOutcomeStatus::Failed)
     _ => None
   }
-  let results = match (claim, running) {
-    (Some(value), _) => value.step.captured_result_names(record.definition)
-    (None, Some(value)) if live =>
-      value.declared_result_names(record.definition)
+  let results = match (claim_results, running_results) {
+    (Some(value), _) => value()
+    (None, Some(value)) if live => value()
     _ => []
   }
-  let cancelled_before_start = cancelled && !record.physical_start_claimed
-  let execution_unknown = record.physical_start_claimed &&
+  let cancelled_before_start = cancelled && !physical_start_claimed
+  let execution_unknown = physical_start_claimed &&
     (unresolved || (!live && outcome is None))
-  if saved.support() is Some(@publication_host.SavedEffectOwnerRequired) {
+  if effect_owner_required {
     return @publication.issue_pre_checkpoint_unpublished_run_state_wire(
       run_id,
       at,
       results,
-      record.dispatch_reserved,
+      dispatch_reserved,
       false,
       65536,
       8192,
@@ -203,7 +231,7 @@ pub fn client_observe_node_unpublished_run_state(
     run_id,
     at,
     results,
-    record.dispatch_reserved,
+    dispatch_reserved,
     false,
     65536,
     8192,
