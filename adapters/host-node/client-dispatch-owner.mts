@@ -185,6 +185,7 @@ type Entry = FailureFields & Parameters<typeof releaseDispatchPreparationHost>[0
   retryStopAfterCancellation?: () => boolean;
   observeSettledExecution?: (receipt: object) => Promise<unknown>;
   valuesStop?: {retainExecution?: (execution: Execution) => void; checkpoint?: InferResult['checkpoint']};
+  observeStoppedBeforeWork?: () => Promise<unknown>;
   cleanupOwner?: Execution; cleanupHandle?: FailureHandle;
   acquisitionLedger?: unknown; pendingSetup?: unknown; sourceCapture?: Readonly<{close(): unknown}> | Capture;
   sampleProfileObservation?: unknown;
@@ -1650,8 +1651,13 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
             entry.observeSettledExecution = async () => {
               throw new Error('ClientRunStopCleanupOriginalUnavailable');
             };
+            entry.observeStoppedBeforeWork = () => physical.output.observeStopBeforeWork(
+              !entry.abort.signal.aborted && Object.hasOwn(entry, 'primaryFailure'),
+              () => !entry.physicalWorkMayHaveStarted && !entry.computeStartAttempted,
+            );
             valuesStop.retainExecution = execution => {
-              const observe = physical.output(execution);
+              const observe = physical.output.bindExecution(execution);
+              entry.observeStoppedBeforeWork = undefined;
               entry.observeSettledExecution = receipt => {
                 const failureObserved = !entry.abort.signal.aborted && Object.hasOwn(entry, 'primaryFailure');
                 return observe(receipt, failureObserved, valuesStop.checkpoint);

@@ -124,7 +124,8 @@ type ValuesInstallation = ValuesLookupInstallation &
   }>;
   submittedIntentOriginal(request: Actor): unknown;
   finishNamedPreparation?(request: NamedRequest): void;
-  observeLocalSelectorRefusal?: Installation['observeOriginalPreparationFailure'];
+  preparationObservation?: Readonly<{kind: 'original' | 'local-selector';
+    observe: NonNullable<Installation['observeOriginalPreparationFailure']>}>;
   verifyRetainedModelReplay?(request: AttemptRequest, ref: WireRunRef, prepare: () => Promise<object>): Promise<void>;
   submit(request: Submission, original: NodeValuesSubmissionOriginal): MaybePromise<WireSubmitReply>;
 }>;
@@ -346,7 +347,7 @@ type ValuesSubmitObservationPort = Readonly<{
 
 function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, submit, authorizeRetainedRun,
   bindOwnedRequest, admitPreparedSubmission, preparationCustody, submittedIntentOriginal,
-  finishNamedPreparation, verifyRetainedModelReplay, observeLocalSelectorRefusal}: ValuesInstallation): ValuesSubmissionService {
+  finishNamedPreparation, verifyRetainedModelReplay, preparationObservation}: ValuesInstallation): ValuesSubmissionService {
   if (typeof prepareSubmit.checkSubmissionJournalCapacity !== 'function') {
     fail('ClientSubmissionJournalCapacityUnavailable');
   }
@@ -358,7 +359,7 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
     installValuesSubmissionObservation({values, moon, authorizedScope, authorizeRetainedRun, preparationCustody, bindOwnedRequest});
   const decisions = moon as Core & ValuesSubmitObservationPort;
   const flights = new Map<string, Promise<WireSubmissionAttempt>>();
-  const projectAttempt = (value: AttemptRequest, kind: 'recorded' | 'already_satisfied', outcome: WireSubmissionLookup) => {
+  const projectAttempt = (value: AttemptRequest, kind: 'recorded' | 'already_satisfied', outcome: Disclosed) => {
     const result = immutable({kind, attemptRef: value.attemptRef, outcome});
     if (!validSubmissionAttempt(result, value.connection, value.submissionRef, value.intentCid, value.attemptRef)) {
       fail('InvalidClientHostSubmissionOutcome');
@@ -446,7 +447,7 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
         const kind = decisions.clientValuesSubmitObserved('retained', observed.kind);
         if (kind !== undefined) return projectRetained(value, scope, requestId, originalIntent, kind, observed);
       }
-      const preparation = preparationProblem === undefined || observeLocalSelectorRefusal !== undefined ? selectedPreparation ??
+      const preparation = preparationProblem === undefined || preparationObservation?.kind === 'local-selector' ? selectedPreparation ??
         await prepareOriginal(value, scope, requestId, originalIntent, retained === undefined) : undefined;
       if (preparationProblem === undefined && preparation === undefined) return capacityRefusal(value);
       let problem = preparationProblem;
@@ -454,7 +455,7 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
       let originalObservation: WireCheckOutcome | null = null;
       if (preparation?.kind === 'failed') {
         const {error} = preparation;
-        originalObservation = await originalPreparationObservation(observeLocalSelectorRefusal, error, value);
+        originalObservation = await originalPreparationObservation(preparationObservation?.observe, error, value);
         if (preparationProblem === undefined || originalObservation !== null) {
           const refusal = requestProgramPreparationRefusalCode(error);
           if (refusal === undefined || !isClientSubmitRejection(refusal) ||
@@ -490,7 +491,7 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
         if (finished === undefined) fail('ClientSubmittedIntentCustodyLost');
         const outcome = await observeOutcome(value, scope, finished);
         if (originalObservation !== null && preparation?.kind === 'failed') {
-          const checkObservation = await originalPreparationObservation(observeLocalSelectorRefusal, preparation.error, value);
+          const checkObservation = await originalPreparationObservation(preparationObservation?.observe, preparation.error, value);
           await assertScope(value, scope);
           if (checkObservation !== null) return projectAttempt(value, 'recorded', {...outcome, checkObservation});
         }

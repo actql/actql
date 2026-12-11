@@ -4607,7 +4607,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         ? canonicalJournal.observationStorage().runId?.(ref) : undefined});
     const readAuthorization = createLocalReadAuthorizations({moon, authorization: localAuthorization,
       principalId: principal, ...scope, observation});
-    const authorizeReadConnection = createLocalReadConnectionAuthorization({profile: mode === 'remote' ? 'remote-values' : 'values', hostConnection,
+    const authorizeReadConnection = createLocalReadConnectionAuthorization({
+      profile: mode === 'remote' || checkpointRoute === 'combined-signed' ? 'protected-values' : 'values', hostConnection,
       authorizeLocalRun: readAuthorization.run, ...scope});
     const delivery = createDiagnosticObserver(authorization?.observe);
     diagnostic = Object.assign((event: unknown, detail: unknown) => {
@@ -5233,17 +5234,19 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       }
       return runtimeField(access, 0) === true ? scope : undefined;
     }
-    const {check: combinedCheck, checkSource: combinedCheckSource} = checkForConnection(hostConnection, local.authorization);
+    const {check: combinedCheck, checkSource: combinedCheckSource} = checkForConnection(hostConnection, local.authorization, observation);
     const submission = installNodeClientSubmission({moon, authorizedScope: submissionScope,
       authorizeRetainedRun: input => {
         const facts = Object.freeze({principalId: input.principalId, indexKey: input.ref});
         return readAuthorization.run(facts, facts);
       },
       prepareSubmit, bindOwnedRequest: bindSubmissionRequest, preparationCustody: localPreparationCustody,
-      // Installed Local selector diagnostics come from the original failed
-      // preparation, before the submission can run. HTTPS keeps its receipt.
-      observeLocalSelectorRefusal: mode === 'local' && checkpointRoute === 'combined-signed' && sourceSelectorNamespace !== undefined
-        ? bindOriginalPreparationObserver(hostConnection, combinedCheckSource) : undefined,
+      // An installed Local selector can disclose its original preparation
+      // failure before the denied admission is recorded.
+      preparationObservation: mode === 'local' && checkpointRoute === 'combined-signed' ? {
+        kind: sourceSelectorNamespace === undefined ? 'original' : 'local-selector',
+        observe: bindOriginalPreparationObserver(hostConnection, combinedCheckSource),
+      } : undefined,
       ...(checkpointRoute !== 'combined-model' ? {} : {async verifyRetainedModelReplay(request, ref, prepare) {
         const {fund} = requireSubmissionWork(request);
         const runtime = moon as typeof moon & Readonly<{
@@ -5494,12 +5497,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     async function observeSelectedRun(ref: WireRunRef,
         request: HostRequest<'status' | 'wait'>, settled?: NodeValuesSettledStop, readOnly?: true) {
       const facts = Object.freeze({principalId: request.principalId, indexKey: ref, purpose: 'inspect'});
-      // The shared status driver checks this dispatch receipt against the original Run.
-      const recordRemoteStop = mode === 'remote' && settled !== undefined;
+      // The shared status driver checks the internal dispatch receipt against
+      // the original Run. The dispatch owner consumes the write without a public reply.
+      const recordDispatchStop = settled !== undefined && (mode === 'remote' || checkpointRoute === 'combined-signed');
       let settling = false;
       const checkCurrent = () => {
         if (!settling) request.signal?.throwIfAborted();
-        return hostConnection({...request, ref}) && (recordRemoteStop || readAuthorization.runCurrent(facts, facts) === true);
+        return hostConnection({...request, ref}) && (recordDispatchStop || readAuthorization.runCurrent(facts, facts) === true);
       };
       let admitted = false;
       // Status refreshes the live grant at its async and
@@ -5509,7 +5513,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         return admitted;
       };
       const authorize = async () => {
-        const allowed = recordRemoteStop || await readAuthorization.run(facts, facts);
+        const allowed = recordDispatchStop || await readAuthorization.run(facts, facts);
         return admitted = allowed === true && checkCurrent();
       };
       const construction = (peak: bigint): boolean => {
@@ -5535,6 +5539,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         finally {
           if (cleanup.status().pending) throw Object.assign(clientOperationError('ResultReadCleanupPending', failure),
             {cleanupPending: true, cleanupHandle: cleanup});
+          physicalReaders.length = 0;
+          physicalCurrent.length = 0;
+          workspace.metadataFinish(request);
         }
       };
       try {
@@ -5549,6 +5556,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             }},
           authorize,
           observe(savedOriginal, retainedState, sample, stopped) {
+            releaseStarted = false;
             if (!(admitted = checkCurrent())) {
               throw new RunObservationRefusal('denied');
             }

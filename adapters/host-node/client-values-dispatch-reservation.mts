@@ -62,6 +62,7 @@ type StopStatus = 'observed';
 type StopExecutionBinding = (execution: PhysicalExecution, observeWaiting?: ObserveWaitingCheckpoint) =>
   (settled: object, outcome: Readonly<{causes: StopCauses}> |
     Readonly<{checkpoint: WaitingCheckpoint}>) => Promise<StopStatus>;
+type ObserveStopBeforeWork = (causes: StopCauses, stillBeforeWork: () => boolean) => Promise<StopStatus>;
 type Publisher = Pick<Awaited<ReturnType<typeof openLocalPublicationStore>>, 'confirmCommittedIndex'>;
 type ObservePublication = (ref: Ref) => boolean | Promise<boolean>;
 declare const settledStopBrand: unique symbol;
@@ -179,7 +180,7 @@ type PhysicalEntry<Output> = Readonly<{kind: 'entered'; output: Output}> |
   Readonly<{kind: 'not_entered'}>;
 
 export type NodeValuesPhysicalContinuation<Output> = (bindStop: StopExecutionBinding,
-  committed: RuntimeObject, assertSameOwner: () => void) => Output;
+  committed: RuntimeObject, assertSameOwner: () => void, observeStopBeforeWork: ObserveStopBeforeWork) => Output;
 
 // The installed dispatch supervisor owns scheduling and settlement. This
 // continuation supplies the two exact Journal boundaries for one live call.
@@ -213,13 +214,18 @@ export function bindNodeValuesDispatch(
       const original = reservation;
       if (original === undefined) throw denied();
       reservation = undefined;
-      return claim(original, input, bindStop => (execution: PhysicalExecution) => {
-        const observe = bindStop(execution);
-        return (receipt: object, failureObserved: boolean, checkpoint?: WaitingCheckpoint) =>
-          observe(receipt, checkpoint === undefined
-            ? {causes: Object.freeze({...stopCauses(failureObserved), failureObserved})}
-            : {checkpoint});
-      });
+      return claim(original, input, (bindStop, _committed, _assertSameOwner, observeStopBeforeWork) => ({
+        bindExecution(execution: PhysicalExecution) {
+          const observe = bindStop(execution);
+          return (receipt: object, failureObserved: boolean, checkpoint?: WaitingCheckpoint) =>
+            observe(receipt, checkpoint === undefined
+              ? {causes: Object.freeze({...stopCauses(failureObserved), failureObserved})}
+              : {checkpoint});
+        },
+        observeStopBeforeWork(failureObserved: boolean, stillBeforeWork: () => boolean) {
+          return observeStopBeforeWork(Object.freeze({...stopCauses(failureObserved), failureObserved}), stillBeforeWork);
+        },
+      }));
     },
   });
 }
@@ -280,12 +286,38 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
     if (current() !== true) throw denied();
     assertSameOwner();
     let bound = false;
+    let observing = false;
+    const settle = async (causes: StopCauses, confirmsStop: () => boolean): Promise<StopStatus> => {
+      if (observing) throw new Error('ClientRunStopObservationPending');
+      observing = true;
+      try {
+        if (!confirmsStop()) throw new Error('ClientRunStopCleanupOriginalUnavailable');
+        assertSameOwner();
+        observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
+        const publicationCommitted = await (input.observePublication ?? confirmPublication)(reservation.ref);
+        observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
+        if (input.settle === undefined) observeClaim();
+        else {
+          const stop = Object.freeze({ref: reservation.ref, publicationCommitted, causes}) as NodeValuesSettledStop;
+          settledStops.set(stop, () => {
+            if (current() !== true || !confirmsStop()) throw denied();
+            assertSameOwner();
+            observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
+            return committed;
+          });
+          try {await input.settle(stop);}
+          finally {settledStops.delete(stop);}
+        }
+        return 'observed';
+      } finally {observing = false;}
+    };
     const bindStop: StopExecutionBinding = (execution, observeWaiting) => {
       if (bound) throw new Error('ClientRunStopOriginalAlreadyBound');
       bound = true;
-      let observing = false;
       return async (settled, outcome) => {
-        if (!matchesSettledDispatchExecution(settled, execution)) {
+        const confirmsStop = () => matchesSettledDispatchExecution(settled, execution);
+        if ('causes' in outcome) return settle(outcome.causes, confirmsStop);
+        if (!confirmsStop()) {
           throw new Error('ClientRunStopCleanupOriginalUnavailable');
         }
         if (observing) throw new Error('ClientRunStopObservationPending');
@@ -293,48 +325,24 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
         try {
           assertSameOwner();
           observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
-          if ('checkpoint' in outcome) {
-            // Confirm the original waiting state after physical cleanup.
-            if (current() !== true) throw denied();
-            const waiting = observeWaiting?.(outcome.checkpoint.checkpointCid) ??
-              (observeNodeModelWaitingDecision(outcome.checkpoint, {
-                facts: input.facts, request: requested, definition: reservation.definition,
-              }) !== undefined);
-            if (!waiting || current() !== true) {
-              throw new Error('InstalledInferWaitingNotCommitted');
-            }
-            assertSameOwner();
-            observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
-            return 'observed';
+          // Confirm the original waiting state after physical cleanup.
+          if (current() !== true) throw denied();
+          const waiting = observeWaiting?.(outcome.checkpoint.checkpointCid) ??
+            (observeNodeModelWaitingDecision(outcome.checkpoint, {
+              facts: input.facts, request: requested, definition: reservation.definition,
+            }) !== undefined);
+          if (!waiting || current() !== true) {
+            throw new Error('InstalledInferWaitingNotCommitted');
           }
-          const {causes} = outcome;
-          const publicationCommitted = await (input.observePublication ?? confirmPublication)(reservation.ref);
+          assertSameOwner();
           observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
-          // A physical stop is settled independently of publication. The
-          // state observer still checks the actual committed Result or its
-          // absence before disclosing the corresponding outcome.
-          if (input.settle === undefined) {
-            observeClaim();
-          } else {
-            const stop = Object.freeze({ref: reservation.ref, publicationCommitted, causes}) as NodeValuesSettledStop;
-            settledStops.set(stop, () => {
-              if (current() !== true || !matchesSettledDispatchExecution(settled, execution)) throw denied();
-              assertSameOwner();
-              observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
-              return committed;
-            });
-            try {
-              await input.settle(stop);
-            } finally {
-              settledStops.delete(stop);
-            }
-          }
           return 'observed';
         } finally {
           observing = false;
         }
       };
     };
-    return Object.freeze({kind: 'entered', output: enter(bindStop, committed, assertSameOwner)});
+    return Object.freeze({kind: 'entered', output: enter(bindStop, committed, assertSameOwner,
+      (causes, stillBeforeWork) => settle(causes, () => !bound && stillBeforeWork()))});
   };
 }

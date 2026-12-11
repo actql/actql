@@ -64,6 +64,7 @@ type CleanupEntry<Ref> = DispatchPreparationCustody & DebugCleanup & SampleClean
   sampleProfileObservation?: unknown;
   stopObservationPending?: boolean;
   observeSettledExecution?: (receipt: object) => Promise<unknown>;
+  observeStoppedBeforeWork?: () => Promise<unknown>;
   settledExecutionReceipt?: object;
   failureObservationPending?: boolean;
   recordPreDispatchFailure?: () => void;
@@ -350,12 +351,14 @@ export function createClientDispatchCleanup<Ref, Frame extends BudgetFrame>({ent
       if (entry.observeSettledExecution === undefined) await observeStop(entry);
       else {
         const receipt = entry.settledExecutionReceipt;
-        if (receipt === undefined) throw new Error('ClientRunStopCleanupOriginalUnavailable');
         // A failed durable observation retains the exact acknowledged
         // execution receipt for the next cleanup, with no second close.
-        await entry.observeSettledExecution(receipt);
+        if (receipt !== undefined) await entry.observeSettledExecution(receipt);
+        else if (entry.observeStoppedBeforeWork !== undefined) await entry.observeStoppedBeforeWork();
+        else throw new Error('ClientRunStopCleanupOriginalUnavailable');
         entry.settledExecutionReceipt = undefined;
         entry.observeSettledExecution = undefined;
+        entry.observeStoppedBeforeWork = undefined;
         entry.stopObservationPending = false;
         entry.stopObserved = true;
       }
