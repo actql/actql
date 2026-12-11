@@ -531,6 +531,87 @@ test "Model waiting requires the exact original Run and commits the scoped index
   assert_true(remaining.contains("effect-original"))
   assert_false(remaining.contains("model-original"))
   model_row.val = waiting_row
+  let namespace_id = @publication.run_definition_namespace(run.definition).unwrap()
+  guard @publication_host.prepare_client_cancellation_journal_append(
+      request,
+      namespace_id,
+      "cancel-model-review",
+      3,
+      16,
+      Some(store_binding),
+      () => Ok((0, 0L)),
+      () => Ok(Some(waiting_row)),
+      row => {
+        request,
+        definition: run.definition,
+        revision: row.revision,
+        cancellation_requested: false,
+        publication_binding: Some(store_binding),
+      },
+      (_ : String) => Ok(None),
+      _ => (Ok(false) : Result[Bool, Int32]),
+      () => true,
+    )
+    is Ok(@publication_host.AppendCancellation(cancellation)) else {
+    abort("The waiting Model Run must accept the cancellation")
+  }
+  let (cancel_key, cancel_body, witness, _, _) = @publication_host.client_cancellation_append_rows(
+    cancellation,
+  ).unwrap()
+  let cancellation_head = @publication_host.client_cancellation_append_accepted_head(
+    cancellation,
+  )
+  model_row.val = {
+    ..waiting_row,
+    revision: 4L,
+    body: @publication_host.client_run_journal_row_body(
+      { ..restored, cancellation_head, },
+      local_run_policy_originals=policy,
+      run_observation_originals=observation,
+    ).unwrap(),
+  }
+  let select_cancelled = close_cancelled_model => {
+    @publication_host.read_client_checkpoint_review_original(
+      namespace_id,
+      field_cid,
+      store_binding,
+      locator,
+      (namespace_name, key) => {
+        if key == cancel_key && namespace_name == "client_cancellations" {
+          Ok(Some({ key, revision: 0L, body: cancel_body, }))
+        } else if key == cancel_key &&
+          namespace_name == "client_cancel_originals" {
+          Ok(Some({ key, revision: 0L, body: witness, }))
+        } else {
+          read(namespace_name, key)
+        }
+      },
+      row => {
+        @publication_host.decode_native_client_run_journal_row_with_checkpoint_companion(
+          row.body,
+          None,
+        )
+        .map(decoded => (decoded.0, decoded.1, decoded.2, decoded.3))
+        .map_err(_ => 8)
+      },
+      9,
+      (_, _, _) => Ok(()),
+      _ => Ok(()),
+      close_cancelled_model~,
+    )
+  }
+  assert_true(select_cancelled(false) is Ok(None))
+  guard select_cancelled(true)
+    is Ok(Some(@publication_host.ModelReview(cancelled))) else {
+    abort(
+      "An answer-only Host must distinguish the cancelled Model from a missing checkpoint",
+    )
+  }
+  let (_, cancelled_record) = @publication_host.client_model_waiting_originals(
+    cancelled,
+  )
+  assert_eq(cancelled_record.artifact.checkpoint_cid, checkpoint.checkpoint_cid)
+  model_row.val = waiting_row
   let other_review = seal_review(
     review_body.replace(
       old="2026-10-04T00:00:00.000Z",
