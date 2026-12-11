@@ -152,6 +152,19 @@ fn read_node_effect_source_retirement_run(
     access.fund_body,
     Some(selection),
   )
+  let mut funded_task_peak = 0L
+  fn fund_task_growth(peak : Int64) -> Bool {
+    if peak <= funded_task_peak {
+      return true
+    }
+    guard access.fund_construction.unwrap_or(access.fund_body)(
+      peak - funded_task_peak,
+    ) else {
+      return false
+    }
+    funded_task_peak = peak
+    true
+  }
   let saved = match
     client_read_journal_saved_run_original(
       namespace_id,
@@ -161,7 +174,7 @@ fn read_node_effect_source_retirement_run(
       read,
       fund_submission,
       access.fund_run,
-      access.fund_body,
+      fund_task_growth,
       access.fund_nested,
       access.current,
     ) {
@@ -440,9 +453,11 @@ pub(all) struct ClientNodeEffectSourceRetirementScope {
 pub(all) struct ClientNodeEffectSourceRetirementOriginals {
   features : FixedArray[Bool]
   fund_submission : ClientNodeJournalDecodeFunding
-  captured_sources : (Bytes, @publication.PublicationContract) -> FixedArray[
-    @publication.CapturedEffectSourceArtifact,
-  ]
+  with_captured_sources : (
+    Bytes,
+    @publication.PublicationContract,
+    (FixedArray[@publication.CapturedEffectSourceArtifact]) -> Unit,
+  ) -> Unit
   storage : ClientNodeModelEvidenceStorage
   live : (String) -> Bool
   stopped : (@publication_host.ClientLocalExecutionOwnerOriginal) -> Bool
@@ -600,79 +615,86 @@ fn node_effect_source_retirement_group(
         is Ok(artifact) else {
         return Err(pending)
       }
-      let sources = (originals.captured_sources)(
-        capture,
-        admitted_run.definition,
-      )
-      let artifact_cid = @publication.publication_contract_identity(artifact)
-      let mut seen_candidate = false
-      let mut seen_primary = false
-      let mut remaining = 0
-      let members : Set[String] = Set([])
-      for source in sources {
-        guard @publication.captured_effect_source_artifact_cid(source) ==
-          artifact_cid else {
-          continue
-        }
-        let key = @publication.captured_effect_source_holding_cid(source)
-        guard !members.contains(key) &&
-          @publication.captured_effect_source_payload_facts(
-            source,
-            admitted_run.definition,
-          )
-          is Some(_) &&
-          @publication.captured_effect_source_store_authority_cid(source) ==
-          scope.store_authority_cid else {
-          return Err(pending)
-        }
-        members.insert(key)
-        seen_primary = seen_primary || key == material
-        let original = if key == candidate.row.key {
-          seen_candidate = true
-          candidate
-        } else {
-          match
-            read_node_effect_source_custody_original(
-              read,
-              key,
+      fn select(
+        sources : FixedArray[@publication.CapturedEffectSourceArtifact],
+      ) {
+        let artifact_cid = @publication.publication_contract_identity(artifact)
+        let mut seen_candidate = false
+        let mut seen_primary = false
+        let mut remaining = 0
+        let members : Set[String] = Set([])
+        for source in sources {
+          guard @publication.captured_effect_source_artifact_cid(source) ==
+            artifact_cid else {
+            continue
+          }
+          let key = @publication.captured_effect_source_holding_cid(source)
+          guard !members.contains(key) &&
+            @publication.captured_effect_source_payload_facts(
+              source,
+              admitted_run.definition,
+            )
+            is Some(_) &&
+            @publication.captured_effect_source_store_authority_cid(source) ==
+            scope.store_authority_cid else {
+            return Err(pending)
+          }
+          members.insert(key)
+          seen_primary = seen_primary || key == material
+          let original = if key == candidate.row.key {
+            seen_candidate = true
+            candidate
+          } else {
+            match
+              read_node_effect_source_custody_original(
+                read,
+                key,
+                scope.store_authority_cid,
+                scope.max_record_bytes,
+              ) {
+              Ok(value) => value
+              Err(cause) => return Err(cause)
+            }
+          }
+          guard @publication.native_effect_source_custody_record_json(
+              admitted_run.definition,
+              source,
+              custody.request_wire,
               scope.store_authority_cid,
+              custody.physical_digest,
+              custody.physical_bytes,
+              original.custody.cleanup_complete,
               scope.max_record_bytes,
-            ) {
-            Ok(value) => value
-            Err(cause) => return Err(cause)
+            )
+            is Ok(exact) &&
+            @utf8.encode(exact) == original.row.body else {
+            return Err(pending)
+          }
+          if !original.custody.cleanup_complete {
+            remaining += 1
+          }
+          if key != candidate.row.key {
+            peers.push({
+              namespace_name: NODE_EFFECT_CUSTODY_NAMESPACE,
+              row: original.row,
+            })
           }
         }
-        guard @publication.native_effect_source_custody_record_json(
-            admitted_run.definition,
-            source,
-            custody.request_wire,
-            scope.store_authority_cid,
-            custody.physical_digest,
-            custody.physical_bytes,
-            original.custody.cleanup_complete,
-            scope.max_record_bytes,
-          )
-          is Ok(exact) &&
-          @utf8.encode(exact) == original.row.body else {
+        guard seen_candidate &&
+          seen_primary &&
+          remaining > 0 &&
+          (members.length() > 1) == (found is Some(_)) else {
           return Err(pending)
         }
-        if !original.custody.cleanup_complete {
-          remaining += 1
-        }
-        if key != candidate.row.key {
-          peers.push({
-            namespace_name: NODE_EFFECT_CUSTODY_NAMESPACE,
-            row: original.row,
-          })
-        }
+        Ok({ peers: FixedArray::from_array(peers), last: remaining == 1, })
       }
-      guard seen_candidate &&
-        seen_primary &&
-        remaining > 0 &&
-        (members.length() > 1) == (found is Some(_)) else {
-        return Err(pending)
-      }
-      Ok({ peers: FixedArray::from_array(peers), last: remaining == 1, })
+      let group : Ref[
+        Result[EffectSourceRetirementGroup, @node_journal.HostError],
+      ] = Ref(Err(pending))
+      (originals.with_captured_sources)(capture, admitted_run.definition, sources => {
+        group.val = select(sources)
+      })
+      group.val
     }
   }
 }

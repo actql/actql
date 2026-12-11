@@ -6635,10 +6635,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 const originals = {
                   features: installedEffectFeatures,
                   fund_submission: funding.submission,
-                  captured_sources(capture: Uint8Array, original: unknown) {
+                  with_captured_sources(capture: Uint8Array, original: unknown,
+                    apply: (sources: readonly unknown[]) => void) {
                     const definition = control.describeNodeAdmittedRunDefinition(original);
-                    return admitCompletedEffectfulRecoveryRecord(Buffer.from(capture).toString('utf8'),
-                      storeAuthority, definition, control, localContractLimits).sources.map(({source}) => source);
+                    const retained = admitCompletedEffectfulRecoveryRecord(Buffer.from(capture).toString('utf8'),
+                      storeAuthority, definition, control, localContractLimits);
+                    return control.withNodeEffectRecoveryOriginals(retained.admitted, retained.sources.map(({source}) => source),
+                      (_preview, _capture, sourceOriginals) => apply(sourceOriginals));
                   },
                   storage: {...evidence, fund: funding.construction},
                   live: (runDefinitionCid: string) => dispatch.operation({...scope, runDefinitionCid}) !== undefined,
@@ -6650,7 +6653,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 checked(effectRetirementRuntime.clientRetireNodeEffectSourceHolding(
                   local.journal.scopedFacts, holding, {
                     namespace_id: scope.namespaceId, authority_scope_cid: scope.authorityScopeCid,
-                      store_authority_cid: storeAuthority, installed, max_record_bytes: localContractLimits.maxWireBytes,
+                    store_authority_cid: storeAuthority, installed: installed.original,
+                    max_record_bytes: localContractLimits.maxWireBytes,
                   }, access, originals, files, fileRoot));
               });
             });
