@@ -14,6 +14,8 @@ import type {NodeValuesJournal} from './client-values-journal-bootstrap.mjs';
 import type {NodeValuesInstalledPolicy} from './client-values-journal-adoption.mjs';
 import type {inferTaskRunAdmission, serializationTaskRunAdmission} from './local-model-content-publication.mjs';
 import {localContractLimits} from './local-publication-limits.mjs';
+import {runtimeField, runtimeIsError} from '../host-common/compiler-binding.generated.mjs';
+import type {SourceAcquisitionOriginals} from './ordinary-source-binding.mjs';
 
 type Store = Pick<ReturnType<typeof bindLocalSqliteStore>, 'read' | 'writeStamped'>;
 type Epoch = ReturnType<typeof bindNodeSubmissionEpochCustody>;
@@ -57,11 +59,17 @@ type Runtime = Readonly<{
   clientPrepareNodeValuesFirstWrite(admitted: object, installedPolicy: object, retention: object,
     publication: NodeValuesPublicationBinding, maxRecords: number,
     read: ReadBody, header: ReadHeader, fundConstruction: FundConstruction, current: () => boolean,
-    inferMaterials?: object, capturedTaskMaterials?: object, explanationFacts?: string): unknown;
+    inferMaterials?: object, capturedTaskMaterials?: object, explanationFacts?: string,
+    sourceOriginals?: SourceAcquisitionOriginals['originals'], legacySourceInventory?: string): unknown;
   clientVisitNodeValuesFirstWriteStorage(plan: object, ...callbacks: Parameters<VisitStorage>): boolean;
   clientConfirmNodeValuesFirstWrite(plan: object, referenceWire: string, scope: string,
     withAuthentication: (use: (authenticate: Authenticate) => Result) => Result,
     read: ReadBody, current: () => boolean): unknown;
+  clientRestoreNodeValuesStart(saved: object, compiled: object, definition: object,
+    request: object, publication: NodeValuesPublicationBinding, installed: object,
+    sources: SourceAcquisitionOriginals['originals'] | undefined, retention: object | undefined,
+    read: ReadBody, fund: FundConstruction, current: () => boolean): unknown;
+  clientInspectNodeSourcePhysicalStart(saved: object, read: ReadBody, fund: FundConstruction, current: () => boolean): unknown;
 }>;
 type Originals = Readonly<{
   prepared: object;
@@ -88,6 +96,7 @@ type Admission = Originals & Readonly<{
   capturedTask?: Readonly<{original: object; material: object}>;
   compiledPlanView?: string;
   explanationFacts?: string;
+  sourceOriginals?: SourceAcquisitionOriginals;
   terminalRun?: object;
 }>;
 
@@ -126,6 +135,38 @@ const currentHeader = (rows: Rows): ReadHeader => (namespace, key, present, abse
     ...encodeJournalWord64(header.revision, 'i64'), ...encodeJournalWord64(header.bodyBytes, 'i64'));
 };
 
+export function restoreNodeValuesStart(moon: unknown, store: Store,
+    saved: object, compiled: object, definition: object, request: object, publication: NodeValuesPublicationBinding,
+    installed: object, sources: SourceAcquisitionOriginals['originals'] | undefined, retention: object | undefined,
+    fundBody: FundBody, fundConstruction: FundConstruction, current: () => boolean) {
+  const runtime = moon as Pick<Runtime, 'clientRestoreNodeValuesStart'>;
+  return store.read(rows => {
+    const outcome = runtime.clientRestoreNodeValuesStart(saved, compiled,
+      definition, request, publication, installed, sources, retention, currentBody(rows, fundBody), fundConstruction, () => {
+        rows.matchExact([]);
+        return current() === true;
+      });
+    if (runtimeIsError(outcome)) {
+      const code = runtimeField(outcome, 0);
+      if (code === 'ClientRunStartDenied' || code === 'ClientSubmissionUnresolvable') throw Object.assign(new Error(code), {code});
+    }
+    const restored = rawOriginal(outcome);
+    const pending = runtimeField(restored, 0), acceptedPublication = runtimeField(restored, 1);
+    if (typeof pending !== 'object' || pending === null || typeof acceptedPublication !== 'object' || acceptedPublication === null) {
+      throw new TypeError('ClientNodeValuesSourceStartUnavailable');
+    }
+    return Object.freeze({pending, acceptedPublication});
+  });
+}
+
+export function inspectNodeSourcePhysicalStart(moon: unknown, saved: object, rows: Rows,
+    fundBody: FundBody, fund: FundConstruction, current: () => boolean) {
+  const runtime = moon as Pick<Runtime, 'clientInspectNodeSourcePhysicalStart'>;
+  const observed = checked(runtime.clientInspectNodeSourcePhysicalStart(saved, currentBody(rows, fundBody), fund, current));
+  if (typeof observed !== 'boolean') throw new TypeError('ClientNodeValuesSourceStartUnavailable');
+  return observed;
+}
+
 // Installs one physical acceptance operation for a still-held Values caller.
 // Returning authority to start a Run is the caller's existing dispatch step.
 export function installNodeValuesFirstWrite(moon: unknown, store: Store, epoch: Epoch) {
@@ -161,7 +202,8 @@ export function installNodeValuesFirstWrite(moon: unknown, store: Store, epoch: 
           capturedTask?.original));
         const plan = rawOriginal(runtime.clientPrepareNodeValuesFirstWrite(admitted, input.installedPolicy.original, input.retention,
           input.selectPublicationBinding(input.definition), maxRecords, read, currentHeader(rows), fundConstruction, authorized,
-          infer?.material, capturedTask?.material, input.explanationFacts));
+          infer?.material, capturedTask?.material, input.explanationFacts, input.sourceOriginals?.originals,
+          input.sourceOriginals?.legacyInventory));
         stageSdkDeliveryStoragePlan(rows, (guard, mutation) =>
           runtime.clientVisitNodeValuesFirstWriteStorage(plan, guard, mutation));
         if (!authorized()) throw new Error('ClientNodeValuesCurrentRefused');

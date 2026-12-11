@@ -2,6 +2,7 @@ supported_targets = "+js+wasm+native"
 
 import {
   "actql/actql/client_local_host" @local,
+  "actql/actql/encode_core" @encode,
   "actql/actql/execution_relation" @execution,
   "actql/actql/platform_native/publication_store" @store,
   "actql/actql/publication_payload" @payload,
@@ -15,7 +16,6 @@ import {
 
 import {
   "actql/actql/canonical_json" @json,
-  "actql/actql/encode_core" @encode,
   "actql/actql/platform_native/filesystem",
   "actql/actql/publication_payload" @payload,
   "actql/actql/sha256" @sha,

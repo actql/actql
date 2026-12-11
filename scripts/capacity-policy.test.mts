@@ -14,7 +14,7 @@ type WitnessCorpus = {version: string; policy: Record<string, string | number>;
 type AggregateCorpus = {value: number; policy_cid: string; witness_cid: string;
   payloads: {value: string | null; bytes: number; within_ceiling: boolean}[]};
 const contract: Contract = JSON.parse(readFileSync(new URL('../spec/contracts/actql-capacity-host-policy.json', import.meta.url), 'utf8'));
-const optional = ['max_aggregate_string_bytes','max_analytic_frame_memberships','max_analytic_input_wire_bytes','max_analytic_output_wire_bytes','max_analytic_partition_wire_bytes','max_file_listing_items','max_graph_construction_edges','max_graph_construction_input_rows','max_graph_construction_nodes'];
+const optional = ['max_aggregate_string_bytes','max_analytic_frame_memberships','max_analytic_input_wire_bytes','max_analytic_output_wire_bytes','max_analytic_partition_wire_bytes','max_artifact_rows','max_file_listing_items','max_graph_construction_edges','max_graph_construction_input_rows','max_graph_construction_nodes','max_relation_output_rows'];
 
 test('capacity policy schema and admitted field set are identical and closed', () => {
   assert.equal(contract.version, 'actql-capacity-host-policy-contract/0.1');
@@ -23,7 +23,7 @@ test('capacity policy schema and admitted field set are identical and closed', (
   assert.equal(schema.additionalProperties, false);
   assert.deepEqual([...schema.required, ...optional].sort(), Object.keys(schema.properties).sort());
   const fields = schema.required.filter(k => k !== 'version');
-  assert.equal(fields.length, 17);
+  assert.equal(fields.length, 15);
   assert.equal(new Set(fields).size, fields.length);
   assert.deepEqual(schema.properties.version, { const: 'actql-capacity-host-policy/0.1' });
   for (const field of [...fields, ...optional]) assert.deepEqual(schema.properties[field], {
@@ -31,19 +31,21 @@ test('capacity policy schema and admitted field set are identical and closed', (
   });
   // The MoonBit construction-inventory test checks the same fixed preimage.
   assert.equal(machineCid([fields.toSorted(), optional]),
-    'sha256:8a77a1f9054adbf7ba7acd9a5141ac85a676fa0b1308d392e2261cbce4899c66');
+    'sha256:dd50ad58a4a6c32f663627f7ea9981edfd2fa5d7010fefebac30bb8662993f7b');
 });
 
-test('synthetic all-one policy has a fixed independent canonical identity', () => {
+test('minimal policy and explicit row ceilings have separate fixed identities', () => {
   const policy = Object.fromEntries(contract.schema.required.map(field => [field,
     field === 'version' ? 'actql-capacity-host-policy/0.1' : 1]));
-  assert.equal(machineCid(policy), 'sha256:dfa8818d1752320593a6de63173a99ab23b8b17cd3786df87003aafcfbd04f63');
+  assert.equal(machineCid(policy), 'sha256:8b857d7ac08c51157853aebb9359e489a36a54e296f77f3a3c66d046649691a4');
+  assert.equal(machineCid({...policy, max_artifact_rows: 1, max_relation_output_rows: 1}), 'sha256:dfa8818d1752320593a6de63173a99ab23b8b17cd3786df87003aafcfbd04f63');
 });
 
 test('fixed host witness wire bytes and identities match an independent canonical oracle', () => {
   const corpus: WitnessCorpus = JSON.parse(readFileSync(new URL('../portability/corpus/host-capacity-witnesses.json', import.meta.url), 'utf8'));
   assert.equal(corpus.version, 'actql-host-capacity-witness-vectors/0.1');
-  assert.deepEqual(corpus.cases.map(c => c.field).sort(), Object.keys(contract.host_witness_laws).filter(k => contract.schema.required.includes(k)).sort());
+  assert.deepEqual(corpus.cases.map(c => c.field).sort(), Object.keys(contract.host_witness_laws)
+    .filter(field => Object.hasOwn(corpus.policy, field)).sort());
   const policy_cid = machineCid(corpus.policy);
   assert.equal(new Set(corpus.cases.map(c => c.cid)).size, corpus.cases.length);
   for (const c of corpus.cases) {
@@ -68,6 +70,8 @@ test('optional string ceiling and witness have independent fixed identities', ()
   const corpus: AggregateCorpus = JSON.parse(readFileSync(new URL('../portability/corpus/aggregate-string-ceiling.json', import.meta.url), 'utf8'));
   const policy = Object.fromEntries(contract.schema.required.map(field => [field,
     field === 'version' ? 'actql-capacity-host-policy/0.1' : 1]));
+  policy.max_artifact_rows = 1;
+  policy.max_relation_output_rows = 1; // This fixture supplies both original explicit row ceilings.
   policy.max_aggregate_string_bytes = corpus.value;
   assert.equal(machineCid(policy), corpus.policy_cid);
   const body = {dependencies:[corpus.policy_cid], derivation:{op:'source'},

@@ -72,7 +72,10 @@ fn verify_node_values_publisher(
     selected, saved, accepted, request, limits,
   ).unwrap()
   let write_context = bind_client_committed_node_write_context(
-    selected, first, request, limits,
+    selected,
+    first.publication_original(),
+    request,
+    limits,
   ).unwrap()
   assert_eq(write_context.identity, read_context.identity)
   let policy_wire = @utf8.decode(accepted.body)
@@ -164,7 +167,7 @@ fn verify_node_values_publisher(
   let live = Ref(true)
   fn install(candidate) {
     install_client_local_node_values_publisher(
-      first,
+      first.publication_original(),
       selected,
       candidate,
       attempt,

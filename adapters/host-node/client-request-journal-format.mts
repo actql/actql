@@ -23,7 +23,7 @@ type Row = Record<string, SQLOutputValue>;
 type JournalStatement = ReturnType<JournalSqlConnection['prepare']>;
 type IsSafeInteger = (value: unknown) => value is number;
 type Usage = Readonly<{n: number; bytes: number; revision: number}>;
-type OwnerReceipt = Readonly<{token?: unknown; anchor?: Readonly<{identity?: unknown; device?: unknown; inode?: unknown}>}>;
+type OwnerReceipt = Readonly<{token?: unknown; identity?: unknown}>;
 type SnapshotOptions = NonNullable<Parameters<typeof inspectSqliteSnapshot>[2]>;
 type InspectionSql = ReturnType<typeof boundedPrimarySql>;
 type CleanupCarrier = {cleanupHandle?: unknown};
@@ -187,17 +187,15 @@ export const journalMarker = Buffer.from(JSON.stringify({
 // One bounded receipt per already admitted Run, committed with its first
 // physical-start claim. This is private observation data, not a start/retry
 // permission. Old journals/rows without it retain their unknown outcome.
-export const localExecutionOwnerTable = `CREATE TABLE client_local_execution_owners (
+export const localExecutionOwnerTable = `CREATE TABLE client_local_execution_lock_receipts (
   namespace_id TEXT NOT NULL,
   authority_scope_cid TEXT NOT NULL,
   run_definition_cid TEXT PRIMARY KEY REFERENCES client_requests(run_definition_cid) ON DELETE CASCADE,
   owner_token TEXT NOT NULL CHECK (length(owner_token) = 36),
-  anchor_identity TEXT NOT NULL CHECK (length(anchor_identity) = 36),
-  anchor_device TEXT NOT NULL CHECK (length(anchor_device) BETWEEN 1 AND 32),
-  anchor_inode TEXT NOT NULL CHECK (length(anchor_inode) BETWEEN 1 AND 32)
+  anchor_identity TEXT NOT NULL CHECK (length(anchor_identity) = 36)
 ) STRICT`;
 export function inspectLocalExecutionOwnerStorage(database: JournalSqlConnection) {
-  const row = database.prepare("SELECT substr(sql, 1, ?) AS sql FROM sqlite_master WHERE type = 'table' AND name = 'client_local_execution_owners'")
+  const row = database.prepare("SELECT substr(sql, 1, ?) AS sql FROM sqlite_master WHERE type = 'table' AND name = 'client_local_execution_lock_receipts'")
     .get(localExecutionOwnerTable.length + 1);
   if (row !== undefined && row.sql !== localExecutionOwnerTable) {
     fail('UnknownClientRequestJournalFormat');
@@ -207,9 +205,7 @@ export function inspectLocalExecutionOwnerStorage(database: JournalSqlConnection
 export function validLocalExecutionOwnerReceipt(value: OwnerReceipt | null | undefined) {
   const uuid = (value: unknown) => typeof value === 'string' &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(value);
-  const coordinate = (value: unknown) => typeof value === 'string' && /^[0-9]{1,32}$/u.test(value);
-  return uuid(value?.token) && uuid(value?.anchor?.identity) &&
-    coordinate(value?.anchor?.device) && coordinate(value?.anchor?.inode);
+  return uuid(value?.token) && uuid(value?.identity);
 }
 
 // Additive custody in the existing request journal. The original format marker

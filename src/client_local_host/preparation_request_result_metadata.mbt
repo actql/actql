@@ -11,7 +11,7 @@ priv struct ClientRequestResultMetadataBudget {
   mut before_execution : Int64
   mut before_held : Int64
   mut peak : Int64
-  mut run_decode_peak : Int64?
+  mut run_decode_peak : (Int64, Bool)?
   mut capture_scratch : Int64
   mut submitted_decode_peak : (Int64, (Int32, Int64, Int32, Int32)?)?
 }
@@ -262,8 +262,12 @@ pub fn[I] reserve_request_run_journal_decode(
   owner : ClientRequestPreparation[I],
   input : I,
   stage : @publication_host.ClientRunJournalConstruction,
+  require_retained_identity~ : Bool = false,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
-  guard @publication_host.client_run_journal_decode_construction(stage)
+  guard @publication_host.client_run_journal_decode_construction(
+      stage,
+      require_retained_identity~,
+    )
     is Some((retained, working)) &&
     working > 0L &&
     working <= 2147483647L else {
@@ -271,16 +275,20 @@ pub fn[I] reserve_request_run_journal_decode(
   }
   if stage is @publication_host.RunJournalParse(_) {
     return reserve_request_result_read_metadata_peak(owner, input, working).map(_ => {
-        owner.result_read_metadata.unwrap().run_decode_peak = Some(working)
+        owner.result_read_metadata.unwrap().run_decode_peak = Some(
+          (working, require_retained_identity),
+        )
       },
     )
   }
   guard owner.result_read_metadata is Some(value) &&
     value.active &&
-    value.run_decode_peak is Some(peak) else {
+    value.run_decode_peak is Some((peak, retained_identity)) &&
+    retained_identity == require_retained_identity else {
     return Err(WrongPhase)
   }
-  if stage is @publication_host.RunJournalCanonical(_, _, _, _) {
+  if stage is @publication_host.RunJournalCanonical(_, _, _, _) ||
+    stage is @publication_host.RunJournalDefinition(_, _, _, _, _) {
     // The exact decoder quote includes the parsed original that is still
     // live. Grow the same peak by the excess needed for canonical work.
     if working <= peak {
@@ -290,7 +298,9 @@ pub fn[I] reserve_request_run_journal_decode(
       owner,
       input,
       working - peak,
-    ).map(_ => value.run_decode_peak = Some(working))
+    ).map(_ => {
+      value.run_decode_peak = Some((working, require_retained_identity))
+    })
   }
   reconcile_request_journal_decode_scratch(owner, input, value, peak - retained).map(_ => {
       value.run_decode_peak = None
@@ -326,6 +336,18 @@ pub fn[I] reserve_request_submitted_journal_decode(
     return Err(WrongPhase)
   }
   match stage {
+    @publication_host.SubmittedJournalIntent(_, _, _, _) => {
+      if measured is Some(_) {
+        return Err(WrongPhase)
+      }
+      if working <= peak {
+        return check_request_result_metadata_owner(owner, input)
+      }
+      reserve_request_result_read_metadata_peak(owner, input, working - peak).map(_ => {
+          value.submitted_decode_peak = Some((working, None))
+        },
+      )
+    }
     @publication_host.SubmittedJournalCanonical(bytes, text, nodes, depth) => {
       if measured is Some(_) {
         return Err(WrongPhase)

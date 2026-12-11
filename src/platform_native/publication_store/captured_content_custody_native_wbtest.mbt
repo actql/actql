@@ -327,13 +327,14 @@ test "Native generated Content issues and reopens only under its verified Store 
     store.close().captured_content_stage("close original generated Store"),
   )
   assert_false(custody.matches_generated_confirmed(candidate))
-  let reopened = open_existing_store_with_custody(
+  let reopened = open_store_owned_with_custody(
     library,
     store_path,
     authority,
     18L,
     8L,
     65536L,
+    true,
     diagnostic_ceiling=Some(512),
   ).captured_content_stage("reopen only the existing generated Store")
   let binding = native_content_binding(authority)
@@ -448,9 +449,9 @@ fn native_content_physical_case_1(library : @sqlite.Library) -> Unit raise {
   assert_true(custody.matches_confirmed(original))
   assert_true(store.close().captured_content_stage("Content stage 10"))
   assert_false(custody.matches_confirmed(original))
-  let reopened = open_existing_store(library, path, authority, 64L, 8L, 65536L).captured_content_stage(
-    "Content stage 11",
-  )
+  let reopened = open_store_owned_with_custody(
+    library, path, authority, 64L, 8L, 65536L, true,
+  ).captured_content_stage("Content stage 11")
   let restored = reopened
     .prepare_captured_content_custody(equal_candidate, holding)
     .captured_content_stage("Content stage 12")
@@ -914,13 +915,14 @@ test "Native unpublished generated Content retires its exact sealed file and quo
   assert_eq(store.capacity_usage().unwrap().reserved_objects, 0L)
   assert_eq(store.capacity_usage().unwrap().reserved_bytes, 0L)
   assert_true(store.close().unwrap())
-  let reopened = open_existing_store_with_custody(
+  let reopened = open_store_owned_with_custody(
     library,
     store_path,
     authority,
     18L,
     8L,
     65536L,
+    true,
     diagnostic_ceiling=Some(512),
   ).captured_content_stage("reopen after retirement")
   assert_eq(reopened.capacity_usage().unwrap().reserved_objects, 0L)

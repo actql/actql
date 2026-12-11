@@ -95,7 +95,7 @@ test "formal rename retains producer bounds without erasing authored no-op ident
     }
     let publication = unit_publication_at(program, 1, 0).unwrap()
     assert_eq(
-      @context.publication_row_limit_maximum(publication_selection(publication)),
+      @context.publication_row_limit_maximum(publication_selection(publication)).unwrap(),
       1L,
     )
     assert_true(publication_proof_count(publication) > 0)

@@ -144,18 +144,31 @@ pub fn[E] read_client_request_lookup_deadline(
   let definition_cid = @publication.publication_contract_identity(
     run.definition,
   )
-  let body = @utf8.decode(row.body) catch { _ => return Err(custody_lost) }
+  guard client_request_lookup_deadline_expiry(
+      saved.reference,
+      definition_cid,
+      row,
+    )
+    is Some(expires_at) else {
+    return Err(custody_lost)
+  }
+  Ok(Some((definition_cid, expires_at)))
+}
+
+///|
+fn client_request_lookup_deadline_expiry(
+  reference : ClientSubmissionReferenceRecord,
+  definition_cid : String,
+  row : ClientJournalPhysicalRow,
+) -> String? {
+  let body = @utf8.decode(row.body) catch { _ => return None }
   let fields = body.split("\n").collect()
   guard fields is [_, _, expiry] &&
     @values.timestamp_epoch_milliseconds(expiry.to_owned()) is Some(at) &&
     @values.epoch_milliseconds_timestamp(at) is Some(expires_at) &&
     row.body ==
-    client_request_lookup_deadline_body(
-      saved.reference,
-      definition_cid,
-      expires_at,
-    ) else {
-    return Err(custody_lost)
+    client_request_lookup_deadline_body(reference, definition_cid, expires_at) else {
+    return None
   }
-  Ok(Some((definition_cid, expires_at)))
+  Some(expires_at)
 }

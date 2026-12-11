@@ -84,6 +84,9 @@ pub fn client_prepare_node_submission_preparing(
   fund_construction : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
   initial_problem : (String, String, String, String)?,
+  restart_input : (String, String, String)?,
+  authenticate : (String, Bytes) -> Bool,
+  retirement_revision : (Double, Double)?,
 ) -> Result[
   (
     String,
@@ -129,6 +132,24 @@ pub fn client_prepare_node_submission_preparing(
     Ok(Some(row)) => row
     _ => return Err("ClientSubmittedIntentCustodyLost")
   }
+  let scope = @publication_host.client_submission_epoch_token_authority_scope_cid(
+    @publication_host.client_submission_reference_record_epoch(reference),
+  )
+  let restart = match
+    select_client_node_submitted_restart(
+      restart_input, reference, intent, scope, authenticate,
+    ) {
+    Ok(restart) => restart
+    Err(issue) => return Err(issue)
+  }
+  let retirement_revision = match retirement_revision {
+    None => None
+    Some((low, high)) =>
+      match client_node_submission_nonnegative_word64(low, high) {
+        Some(value) => Some(value)
+        None => return Err("ClientSubmittedIntentRetirementConflict")
+      }
+  }
   let prepared = @publication_host.prepare_client_node_submission_preparing(
     custody,
     clock,
@@ -154,6 +175,8 @@ pub fn client_prepare_node_submission_preparing(
       let (namespace_id, attempt_id, code, classification) = value
       { namespace_id, attempt_id, problem: (code, classification), }
     }),
+    restart~,
+    retirement_revision~,
   )
   if !current() {
     return Err("ClientSubmissionEpochUnauthorized")
@@ -222,21 +245,26 @@ pub fn client_visit_node_submission_preparing_storage(
   plan : @publication_host.ClientNodeSubmissionPreparing,
   guard_row : (String, String, Double, Double, Bytes) -> Bool,
   mutation : (String, String, Bool, Double, Double, Bytes) -> Bool,
+  remove : (String, String, Double, Double, Bytes) -> Bool,
 ) -> Bool {
   let guards = @publication_host.client_node_submission_preparing_guards(plan)
   if !client_visit_node_submission_exact_rows(guards, guard_row) {
     return false
   }
-  @publication_host.visit_client_node_submission_preparing_writes(plan, (
-    namespace_name,
-    key,
-    revision,
-    body,
-  ) => {
-    client_visit_node_submission_mutation(
-      namespace_name, key, revision, body, mutation,
-    )
-  })
+  @publication_host.visit_client_node_submission_preparing_writes(
+    plan,
+    (namespace_name, key, revision, body) => {
+      client_visit_node_submission_mutation(
+        namespace_name, key, revision, body, mutation,
+      )
+    },
+    remove=Some((namespace_name, key, revision, body) => {
+      client_visit_node_journal_exact_row(
+        { namespace_name, row: { key, revision, body, }, },
+        remove,
+      )
+    }),
+  )
 }
 
 ///|
@@ -361,4 +389,135 @@ pub fn client_confirm_node_submission_preparing(
     }
     observed
   })
+}
+
+///|
+/// The same current epoch authority authenticates both public references.
+fn select_client_node_submitted_restart(
+  input : (String, String, String)?,
+  fresh : @publication_host.ClientSubmissionReferenceRecord,
+  intent : @publication_host.ClientSubmittedIntent,
+  scope : String,
+  authenticate : (String, Bytes) -> Bool,
+) -> Result[@publication_host.ClientSubmittedJournalRestart?, String] {
+  guard input is Some((prior, actor, acknowledgement)) else { return Ok(None) }
+  guard @publication_host.admit_client_submission_reference_record(prior)
+    is Ok(previous) else {
+    return Err("InvalidClientSubmissionRestart")
+  }
+  let epoch = @publication_host.client_submission_reference_record_epoch(
+    previous,
+  )
+  client_authenticate_node_submission_epoch(epoch, scope, authenticate).bind(_ => {
+    @publication_host.prepare_client_submitted_journal_restart(
+      previous,
+      fresh,
+      actor,
+      @publication_host.client_submitted_intent_cid(intent),
+      acknowledgement,
+    )
+    .map(value => Some(value))
+    .map_err(_ => "InvalidClientSubmissionRestart")
+  })
+}
+
+///|
+#export_name("clientCheckNodeSubmittedRestartCensus")
+pub fn client_check_node_submitted_restart_census(
+  rows : @node_journal.ReadRows,
+  max_records : Int32,
+  low : Double,
+  high : Double,
+) -> Bool {
+  guard client_node_submission_nonnegative_word64(low, high) is Some(max_bytes) else {
+    return false
+  }
+  let reader = rows.record_reader()
+  @publication_host.validate_client_submitted_journal_restart_census(
+    max_records,
+    max_bytes,
+    (namespace_name, after, count) => {
+      reader.keys_after(namespace_name, after, count, max_key_bytes=128)
+    },
+    (namespace_name, key, extent) => {
+      reader
+      .read(namespace_name, key, extent, _ => true)
+      .map(row => {
+        row.map(point => {
+          let original : @publication_host.ClientJournalPhysicalRow = {
+            key,
+            revision: point.revision,
+            body: point.body,
+          }
+          original
+        })
+      })
+      .map_err(_ => ())
+    },
+    (namespace_name, key) => {
+      reader
+      .observe(namespace_name, key)
+      .map(row => row is Some(_))
+      .map_err(_ => ())
+    },
+  )
+}
+
+///|
+#export_name("clientStageNodeSubmittedRetirement")
+pub fn client_stage_node_submitted_retirement(
+  clock : @publication_host.ClientNodeSubmissionEpochClock,
+  reference_wire : String,
+  expected_low : Double,
+  expected_high : Double,
+  authority_low : Double,
+  authority_high : Double,
+  authority_body : Bytes,
+  max_records : Int32,
+  physical_read : ClientNodeSubmissionPhysicalRead,
+  fund : ClientNodeJournalDecodeFunding,
+  current : () -> Bool,
+  mutation : (String, String, Bool, Double, Double, Bytes) -> Bool,
+  remove : (String, String, Double, Double, Bytes) -> Bool,
+) -> Result[Bool, String] {
+  let custody_lost = "ClientSubmittedIntentRetirementConflict"
+  guard current() &&
+    @publication_host.admit_client_submission_reference_record(reference_wire)
+    is Ok(reference) &&
+    client_node_submission_nonnegative_word64(expected_low, expected_high)
+    is Some(expected_revision) &&
+    client_node_submission_nonnegative_word64(authority_low, authority_high)
+    is Some(authority_revision) else {
+    return Err(custody_lost)
+  }
+  let (target, _, _) = @publication_host.client_node_submission_preparing_points()
+  let result = @publication_host.stage_client_node_submission_retirement(
+    clock,
+    reference,
+    expected_revision,
+    { key: target.key, revision: authority_revision, body: authority_body, },
+    max_records,
+    (namespace_name, key, extent) => {
+      client_node_submission_read_point(
+        physical_read, namespace_name, key, extent,
+      ).map_err(_ => custody_lost)
+    },
+    stage => client_fund_node_submitted_journal_decode(stage, fund),
+    (namespace_name, key, revision, body) => {
+      client_visit_node_submission_mutation(
+        namespace_name, key, revision, body, mutation,
+      )
+    },
+    (namespace_name, key, revision, body) => {
+      client_visit_node_journal_exact_row(
+        { namespace_name, row: { key, revision, body, }, },
+        remove,
+      )
+    },
+    custody_lost,
+  )
+  if !current() {
+    return Err("ClientSubmissionEpochUnauthorized")
+  }
+  result
 }

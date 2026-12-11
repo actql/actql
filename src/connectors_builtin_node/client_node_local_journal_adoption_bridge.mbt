@@ -266,6 +266,7 @@ struct ClientNodeLocalAccountSubject {
   configured : (String, @authorization.AdmittedAccountConfiguration)?
   bootstrap : @publication_host.ClientLocalProductBootstrapProfile
   https_scope : String?
+  configured_source_scope : String?
 }
 
 ///|
@@ -275,6 +276,7 @@ pub fn client_select_node_local_account_subject(
   connection : String?,
   account : AuthorizationAccount?,
   https_scope : String?,
+  configured_source_scope : String?,
 ) -> Result[
   (ClientNodeLocalAccountSubject, (String) -> Int32),
   @publication_host.ClientLocalProductConfigurationIssue,
@@ -298,10 +300,42 @@ pub fn client_select_node_local_account_subject(
   }
   Ok(
     (
-      { principal, configured, bootstrap, https_scope, },
+      {
+        principal,
+        configured,
+        bootstrap,
+        https_scope,
+        configured_source_scope,
+      },
       bootstrap.source_file_byte_limit(),
     ),
   )
+}
+
+///|
+/// Select the original standard Source profile only from the admitted stored
+/// Account. The installed policy still binds its principal and Account CID.
+#export_name("clientSelectNodeRetainedStandardSourceSubject")
+pub fn client_select_node_retained_standard_source_subject(
+  retained : AuthorizationAccount,
+  principal : String,
+  scope : String,
+) -> (ClientNodeLocalAccountSubject, (String) -> Int32)? {
+  guard retained.state is @authorization.Admitted(account) &&
+    @publication_host.client_local_product_account_is_standard(account) else {
+    return None
+  }
+  match
+    client_select_node_local_account_subject(
+      principal,
+      None,
+      None,
+      None,
+      Some(scope),
+    ) {
+    Ok(subject) => Some(subject)
+    Err(_) => None
+  }
 }
 
 ///|
@@ -401,6 +435,7 @@ pub fn client_select_node_values_installed_policy(
     adoption,
     bootstrap=subject.bootstrap,
     https_scope=subject.https_scope,
+    configured_source_scope=subject.configured_source_scope,
     current_account~,
   ).map(value => {
     let (policy, data_policy) = value
@@ -430,4 +465,93 @@ pub fn client_authorize_node_local_submission(
   @publication_host.client_local_node_values_allows_submission(
     selected, account, named_realization,
   )
+}
+
+///|
+#export_name("clientRequireNodePublishedResult")
+pub fn client_require_node_published_result(
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+) -> @publication_host.ClientLocalNodeValuesInstalledPolicy {
+  policy.require_published_result()
+}
+
+///|
+/// Keep pre-Run holds and installed Local Debug on their original service
+/// until the combined Journal owns them. The actual operation still admits
+/// the Account and checks Current at each original boundary.
+#export_name("clientNodeAccountRequiresOriginalPreparation")
+pub fn client_node_account_requires_original_preparation(
+  account : AuthorizationAccount,
+  principal : String?,
+  connection : String,
+  resource : String,
+) -> Bool {
+  guard account.state is Admitted(configuration) else { return true }
+  if configuration.may_delegate_preparation(principal, connection, resource) {
+    return true
+  }
+  guard principal is Some(principal) else { return false }
+  @authorization.evaluate_account(configuration, {
+    principal,
+    connection,
+    resource: "run",
+    operation: "pause",
+  })
+  is Allow(_) &&
+  @authorization.evaluate_account(configuration, {
+    principal,
+    connection,
+    resource,
+    operation: "write",
+  })
+  is Allow(_)
+}
+
+///|
+/// Delegate is a durable refusal at preparation, never permission to start.
+#export_name("clientProjectNodeLocalModelPreparation")
+pub fn client_project_node_local_model_preparation(
+  selected : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  current : AuthorizationAccount,
+  named_realization : String,
+) -> Result[Bool, String] {
+  project_node_local_preparation(selected, current, named_realization, _ => {
+    Ok(false)
+  })
+}
+
+///|
+/// The signed Host retains the original preparation refusal for a denied
+/// submission so the same failure can be observed after the response.
+#export_name("clientProjectNodeLocalSignedPreparation")
+pub fn client_project_node_local_signed_preparation(
+  selected : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  current : AuthorizationAccount,
+  named_realization : String,
+) -> Result[Bool, String] {
+  project_node_local_preparation(selected, current, named_realization, reason => {
+    Err(@authorization.deny_reason_error_code(reason))
+  })
+}
+
+///|
+fn project_node_local_preparation(
+  selected : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  current : AuthorizationAccount,
+  named_realization : String,
+  denied : (@authorization.DenyReason) -> Result[Bool, String],
+) -> Result[Bool, String] {
+  guard current.state is @authorization.Admitted(account) else {
+    return Ok(false)
+  }
+  match
+    @publication_host.client_local_node_values_submission_decision(
+      selected, account, named_realization,
+    ) {
+    Some(@authorization.Allow(_)) => Ok(true)
+    Some(@authorization.Delegate(_)) =>
+      Err(@authorization.DELEGATION_UNAVAILABLE_CODE)
+    Some(@authorization.Deny(reason)) => denied(reason)
+    None => Ok(false)
+  }
 }

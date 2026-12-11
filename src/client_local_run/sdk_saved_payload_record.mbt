@@ -145,6 +145,56 @@ pub fn[E] observe_local_sdk_effect_source_payload(
 }
 
 ///|
+/// The member has its own custody row and names the original physical
+/// request. The same verified allocation and sealed generation serve both.
+pub fn local_sdk_effect_source_share_body(
+  run : @publication.PublicationContract,
+  original : @publication.CapturedEffectSourceArtifact,
+  member_source : @publication.CapturedEffectSourceArtifact,
+  payload : LocalSDKObservedPayload[String],
+  authority : String,
+  max_record_bytes : Int32,
+) -> Bytes? {
+  let original_key = @publication.captured_effect_source_holding_cid(original)
+  let member_key = @publication.captured_effect_source_holding_cid(
+    member_source,
+  )
+  guard original_key != member_key &&
+    payload.sealed_row.key == original_key &&
+    @publication.captured_effect_source_artifact_cid(original) ==
+    @publication.captured_effect_source_artifact_cid(member_source) &&
+    @publication.captured_effect_source_store_authority_cid(original) ==
+    authority &&
+    @publication.captured_effect_source_store_authority_cid(member_source) ==
+    authority &&
+    @publication.captured_effect_source_payload_facts(original, run)
+    is Some(original_facts) &&
+    @publication.captured_effect_source_payload_facts(member_source, run) ==
+    Some(original_facts) else {
+    return None
+  }
+  let request = @payload.publication_payload_record_request(payload.record)
+  guard @payload.publication_payload_material_identity(request) == original_key &&
+    @payload.publication_payload_request_json(request) is Ok(wire) else {
+    return None
+  }
+  match
+    @publication.native_effect_source_custody_record_json(
+      run,
+      member_source,
+      wire,
+      authority,
+      payload.binding,
+      payload.generation.size,
+      false,
+      max_record_bytes,
+    ) {
+    Ok(body) => Some(@utf8.encode(body))
+    Err(_) => None
+  }
+}
+
+///|
 fn[E, Binding] observe_local_sdk_payload_original(
   key : String,
   extent : Int32,

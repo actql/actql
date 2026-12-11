@@ -1,4 +1,7 @@
+import {execFileSync} from 'node:child_process';
 import {readFileSync, writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 
 type CatalogEntry = {
   readonly kind: 'table' | 'index' | 'trigger';
@@ -36,6 +39,7 @@ type LocalFormat = {
   }>;
   readonly connectionProfile: Readonly<{journalMode: 'wal'; lockingMode: 'normal'; synchronous: 2}>;
   readonly stateOwnership: Readonly<{
+    platform: 'native';
     directory: 'stateDirectory';
     acquire: 'flock-exclusive-nonblocking-before-either-sqlite-open';
     release: 'after-all-opened-sqlite-connections-close';
@@ -43,6 +47,7 @@ type LocalFormat = {
   readonly records: Readonly<{
     effectRunExplanation: RecordRole<'journal'>;
     capturedContent: RecordRole<'journal'>;
+    modelResourceCut: RecordRole<'journal'> & {readonly maxWireBytes: number};
     adoption: RecordRole<'journal'> & {readonly key: string; readonly bodyVersion: string};
     settings: RecordRole<'journal'> & {
       readonly manifestKey: string;
@@ -74,7 +79,6 @@ if (process.argv.length !== 3 || (mode !== '--write' && mode !== '--check')) {
   throw new Error('Usage: generate-local-sqlite-format.mjs --write|--check');
 }
 const root = new URL('../', import.meta.url);
-const source = new URL('scripts/local-sqlite-format.json', root);
 function generated(path: string, output: string) {
   const target = new URL(path, root);
   let actual: string | undefined;
@@ -84,7 +88,51 @@ function generated(path: string, output: string) {
   if (mode === '--check') throw new Error('Local SQLite format drift: ' + path);
   writeFileSync(target, output);
 }
-const definition: LocalFormat = JSON.parse(readFileSync(source, 'utf8'));
+const moon = process.env.ACTQL_MOON ?? (process.env.MOON_HOME ? join(process.env.MOON_HOME, 'bin/moon') : 'moon');
+const roster: {
+  readonly namespaces: readonly {readonly name: string; readonly formatBinding?: string}[];
+  readonly nativeBootstrap: readonly string[];
+} = JSON.parse(execFileSync(moon, ['run', '--target', 'js', '--frozen', 'src/cmd/local_sqlite_format'], {
+  cwd: fileURLToPath(root), encoding: 'utf8',
+}));
+const formatNamespaces = new Map<string, string>();
+for (const {name, formatBinding} of roster.namespaces) {
+  if (formatBinding === undefined) continue;
+  if (formatNamespaces.has(formatBinding)) throw new Error('Duplicate SQLite namespace binding ' + formatBinding);
+  formatNamespaces.set(formatBinding, name);
+}
+function formatNamespace(binding: string) {
+  const name = formatNamespaces.get(binding);
+  if (name === undefined) throw new Error('Unknown SQLite namespace binding ' + binding);
+  return name;
+}
+const source = new URL('scripts/local-sqlite-format.json', root);
+const format: LocalFormat = JSON.parse(readFileSync(source, 'utf8'));
+const withNamespace = <T extends {readonly namespace: string}>(record: T, binding: string): T =>
+  ({...record, namespace: formatNamespace(binding)});
+const definition: LocalFormat = {
+  ...format,
+  combinedStore: {...format.combinedStore, resultRecordNamespace: formatNamespace('CommittedResult')},
+  records: {
+    ...format.records,
+    effectRunExplanation: withNamespace(format.records.effectRunExplanation, 'EffectRunExplanation'),
+    capturedContent: withNamespace(format.records.capturedContent, 'CapturedContent'),
+    modelResourceCut: withNamespace(format.records.modelResourceCut, 'ModelResourceCut'),
+    adoption: withNamespace(format.records.adoption, 'LocalAdoption'),
+    settings: withNamespace(format.records.settings, 'LocalSettings'),
+    runIdLocator: withNamespace(format.records.runIdLocator, 'RunIdIndex'),
+    runReferenceLocator: withNamespace(format.records.runReferenceLocator, 'RunReferenceIndex'),
+    publicationIndex: withNamespace(format.records.publicationIndex, 'PublicationIndex'),
+    publicationContract: withNamespace(format.records.publicationContract, 'PublicationContract'),
+  },
+  selector: {
+    ...format.selector,
+    runDefinition: withNamespace(format.selector.runDefinition, 'Runs'),
+    readEvidenceRequest: withNamespace(format.selector.readEvidenceRequest, 'LocalReadEvidence'),
+    retainedNames: withNamespace(format.selector.retainedNames, 'SubmissionNameCustody'),
+    submittedNames: withNamespace(format.selector.submittedNames, 'SubmissionNames'),
+  },
+};
 const replacements = new Map<string, string>([['maximumRevision', definition.maximumRevision]]);
 for (const [name, selector] of Object.entries(definition.selector)) {
   for (const [field, value] of Object.entries(selector)) {
@@ -286,10 +334,10 @@ LEFT JOIN main.${pendingContentIndex.table} AS o
   SELECT p.record_key, p.revision, NULL, 5,
     e.namespace, e.record_key, e.revision, e.body
   FROM checkpoint_links AS p
-  JOIN main.${pendingContentIndex.table} AS e ON e.namespace = 'client_effect_ledger_entries'
+  JOIN main.${pendingContentIndex.table} AS e ON e.namespace = '${formatNamespace('EffectLedgerEntries')}'
     AND e.record_key >= p.owner_key || '/' || substr(p.record_key, -71) || '/'
     AND e.record_key < p.owner_key || '/' || substr(p.record_key, -71) || '0'
-  WHERE p.position = 0 AND p.owner_namespace = 'client_runs'
+  WHERE p.position = 0 AND p.owner_namespace = '${runDefinition.namespace}'
 )`;
 const pendingCheckpointExtent = `${pendingCheckpointPage}
 SELECT count(*) AS rows, count(owner_key) AS owners,
@@ -305,30 +353,42 @@ if (journalMode !== 'wal' || lockingMode !== 'normal' || synchronous !== 2) {
   throw new Error('Invalid Local SQLite connection profile');
 }
 const {records, stateOwnership} = definition;
-const {adoption, settings, runIdLocator, runReferenceLocator, publicationIndex, publicationContract} = records;
-if (stateOwnership.directory !== 'stateDirectory' ||
+const {adoption, settings, runIdLocator, runReferenceLocator, publicationIndex, publicationContract,
+  modelResourceCut} = records;
+if (stateOwnership.platform !== 'native' || stateOwnership.directory !== 'stateDirectory' ||
     stateOwnership.acquire !== 'flock-exclusive-nonblocking-before-either-sqlite-open' ||
     stateOwnership.release !== 'after-all-opened-sqlite-connections-close' ||
     adoption.store !== 'journal' || settings.store !== 'journal' || runIdLocator.store !== 'journal' ||
     runReferenceLocator.store !== 'journal' ||
-    capturedContent.store !== 'journal' ||
+    capturedContent.store !== 'journal' || modelResourceCut.store !== 'journal' ||
     publicationIndex.store !== 'publication' || publicationContract.store !== 'publication') {
   throw new Error('Invalid Local SQLite record or state directory ownership');
 }
 const names = [adoption.namespace, settings.namespace, runIdLocator.namespace,
   runReferenceLocator.namespace, publicationIndex.namespace, publicationContract.namespace,
-  resultRecordNamespace, capturedContent.namespace];
+  resultRecordNamespace, capturedContent.namespace, modelResourceCut.namespace];
 if (names.some(name => !/^[a-z][a-z0-9_]*$/u.test(name)) ||
     new Set(names).size !== names.length || !/^[a-z][a-z0-9_]*$/u.test(settings.manifestKey) ||
     !/^actql-[a-z0-9-]+\/[0-9]+\.[0-9]+$/u.test(settings.manifestBodyVersion) ||
     !/^[a-z][a-z0-9_]*:$/u.test(settings.fileKeyPrefix) || settings.initialRevision !== 0 ||
     !/^[a-z]+$/u.test(runIdLocator.ambiguous) || !/^[a-z]+$/u.test(runReferenceLocator.ambiguous) ||
-    !Number.isSafeInteger(publicationIndex.pointerBytes) || publicationIndex.pointerBytes < 1) {
+    !Number.isSafeInteger(publicationIndex.pointerBytes) || publicationIndex.pointerBytes < 1 ||
+    !Number.isSafeInteger(modelResourceCut.maxWireBytes) || modelResourceCut.maxWireBytes < 1) {
   throw new Error('Invalid Local SQLite record role');
 }
 const quoted = JSON.stringify;
 const moonConstant = (name: string, type: 'String' | 'Int32', value: string | number,
   visibility: '' | 'pub ' = '') => `///|\n${visibility}const ${name} : ${type} = ${quoted(value)}\n\n`;
+generated('scripts/local-sqlite-format.json', JSON.stringify(definition, null, 2) + '\n');
+generated('scripts/local-sqlite-namespaces.generated.json',
+  '[\n' + roster.namespaces.map(row => '  ' + JSON.stringify(row)).join(',\n') + '\n]\n');
+const bootstrapMoon = '// Generated from src/storage_namespace/roster.mbt.\n\n' +
+  '///|\nfn native_bootstrap_namespace_names() -> Array[String] {\n  [\n' +
+  roster.nativeBootstrap.map(name => '    ' + quoted(name) + ',\n').join('') +
+  '  ]\n}\n';
+const moonfmt = process.env.MOON_HOME ? join(process.env.MOON_HOME, 'bin/moonfmt') : 'moonfmt';
+generated('src/platform_native/client_host/storage_namespace_bootstrap_generated.mbt',
+  execFileSync(moonfmt, ['-'], {input: bootstrapMoon, encoding: 'utf8'}));
 generated('src/platform_node/sqlite_scope/content_recovery_sql_generated.mbt',
   ('// Generated by scripts/generate-local-sqlite-format.mts.\n\n' +
     moonConstant('READ_PENDING_CONTENT', 'String', readPendingContent) +
@@ -370,9 +430,18 @@ const cRows = (rows: readonly CatalogEntry[]) => rows.map(({kind, name, table, d
   return `  {${quoted(kind)}, ${trigger ? trigger.macro + '_NAME' : quoted(name)}, ` +
     `${quoted(table)}, ${trigger ? trigger.macro + '_DDL' : quoted(ddl)}},`;
 }).join('\n');
+const cNamespaces = {
+  RUNS: runDefinition.namespace,
+  LOCAL_READ_EVIDENCE: readEvidenceRequest.namespace,
+  SUBMISSION_NAMES: definition.selector.submittedNames.namespace,
+  SUBMISSION_NAME_CUSTODY: definition.selector.retainedNames.namespace,
+  PUBLICATION_INDEX: publicationIndex.namespace,
+};
 generated('src/platform_native/sqlite/local_sqlite_format_generated.h',
   '/* Generated from scripts/local-sqlite-format.json. */\n' +
   '#ifndef ACTQL_LOCAL_SQLITE_FORMAT_GENERATED_H\n#define ACTQL_LOCAL_SQLITE_FORMAT_GENERATED_H\n' +
+  Object.entries(cNamespaces).map(([name, value]) =>
+    `#define ACTQL_LOCAL_SQLITE_NAMESPACE_${name} ${quoted(value)}\n`).join('') +
   `#define ACTQL_LOCAL_SQLITE_APPLICATION_ID ${applicationId}\n` +
   `#define ACTQL_LOCAL_SQLITE_ORDINARY_RESERVATION_LIMIT ${ordinaryReservationLimit}\n` +
   `#define ACTQL_LOCAL_SQLITE_STATE_DIRECTORY ${quoted(stateDirectory)}\n` +
@@ -426,6 +495,8 @@ generated('src/run_publication_host/client_local_journal_location_generated.mbt'
   moonConstant('CLIENT_LOCAL_JOURNAL_ADOPTION_KEY', 'String', adoption.key) +
   moonConstant('CLIENT_LOCAL_JOURNAL_CUSTODY_VERSION', 'String', adoption.bodyVersion) +
   moonConstant('CLIENT_CAPTURED_CONTENT_NAMESPACE', 'String', capturedContent.namespace, 'pub ') +
+  moonConstant('CLIENT_MODEL_RESOURCE_CUT_NAMESPACE', 'String', modelResourceCut.namespace, 'pub ') +
+  moonConstant('CLIENT_MODEL_RESOURCE_CUT_MAX_WIRE_BYTES', 'Int32', modelResourceCut.maxWireBytes, 'pub ') +
   moonConstant('CLIENT_EFFECT_RUN_EXPLANATION_NAMESPACE', 'String', effectRunExplanation.namespace) +
   moonConstant('CLIENT_LOCAL_SETTINGS_NAMESPACE', 'String', settings.namespace) +
   moonConstant('CLIENT_LOCAL_SETTINGS_MANIFEST_KEY', 'String', settings.manifestKey) +

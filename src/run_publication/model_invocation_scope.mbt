@@ -231,10 +231,25 @@ pub fn model_invocation_scope_run(
 }
 
 ///|
+pub fn model_invocation_scope_execution_context(
+  value : BoundModelInvocationScope,
+) -> String {
+  run_publication_execution_context(value.admission)
+}
+
+///|
 pub fn model_invocation_scope_prepared_cid(
   value : BoundModelInvocationScope,
 ) -> String {
   value.admission.prepared.identity
+}
+
+///|
+/// The exact Run evidence carried by the admitted Model scope.
+pub fn BoundModelInvocationScope::run_evidence(
+  self : BoundModelInvocationScope,
+) -> (RunEvidenceValue, RunEvidenceValue) {
+  (self.admission.prepared, self.admission.authorization)
 }
 
 ///|

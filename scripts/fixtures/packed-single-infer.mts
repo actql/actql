@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import type {FixtureModelPorts} from './source-multi-infer-evidence.mjs';
-import {scopedModelHolding} from './model-custody-fixture.mjs';
+import {readCombinedModelEvidence} from './model-custody-fixture.mjs';
 import {providerBindingOriginals} from './model-provider-binding-fixture.mjs';
-import {inferTerminalFailureData, createInferFailureObserver} from './packed-infer-preparation-diagnostic.mjs';
+import {inferTerminalFailureData, createInferFailureObserver, packedLocalApprovalFailureData} from './packed-infer-preparation-diagnostic.mjs';
 import {execFileSync} from 'node:child_process';
-import {createDecipheriv, createHash, generateKeyPairSync, sign} from 'node:crypto';
+import {createHash, generateKeyPairSync, sign} from 'node:crypto';
 import {appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {createServer, type Server} from 'node:https';
 import type {AddressInfo} from 'node:net';
@@ -54,7 +54,7 @@ const authorization: {
   hostKey: {keyId: string; privateKey: string};
   reviewers: {keyId: string; reviewerId: string; principalId: string; publicKey: string}[];
   accountConfiguration: string;
-  observe?: ReturnType<typeof createInferFailureObserver>;
+  observe?: (name: string, detail: unknown) => void;
   faultInjection?: (name: string) => Promise<void>;
   [name: string]: unknown;
 } = {
@@ -92,7 +92,13 @@ let stopBeforeAcknowledgement;
 let started!: () => void;
 const ready = new Promise<void>(resolve => { started = resolve; });
 const inferFailureObservations: unknown[] = [];
-authorization.observe = createInferFailureObserver({
+const localApproval = mode === 'approval-approve' && transport === 'local';
+const approvalFailures = new Map<string, NonNullable<ReturnType<typeof packedLocalApprovalFailureData>>>();
+authorization.observe = localApproval ? (name, detail) => {
+  if (approvalFailures.has(name)) return;
+  const evidence = packedLocalApprovalFailureData(name, detail);
+  if (evidence !== undefined) approvalFailures.set(name, evidence);
+} : createInferFailureObserver({
   record:value=>inferFailureObservations.push(value),
   emit:value=>console.error(JSON.stringify(value)), readCalls:()=>calls,
 });
@@ -181,6 +187,7 @@ if (transport === 'http') {
   client = await connect({mode: 'local', owner: 'local',
     durability: 'durable', installation: installationOptions});
 }
+let failed = false;
 try {
   const submissionPath = join(root, 'submission.json');
   const recovering = mode === 'replay' || approval && !waiting;
@@ -284,36 +291,11 @@ try {
   assert.equal(cancelled, mode === 'cancel');
   // Inspect durable evidence retention independently of Store helper APIs.
   const storeCid = `sha256:${createHash('sha256').update(JSON.stringify({
-    version: 'actql-local-store-owner/0.1', root,
+    version: 'actql-local-store-owner/0.1', root: join(root, 'source', 'results'),
     principalId: userInfo().username})).digest('hex')}`;
-  for (const role of ['model_call_attempt', 'model_attempt_accounting',
-    'model_attempt_outcome', 'model_dispatch_authority']) {
-    const holding: string = scopedModelHolding(root, run.ref.runDefinitionCid, storeCid, role);
-    const record = JSON.parse(readFileSync(join(root, 'publication',
-      'physical-holdings', `${holding.slice(7)}.json`), 'utf8'));
-    assert.equal(record.holding_cid, holding);
-    assert.equal(record.namespace, 'publication-private');
-    assert.equal(record.objects.length, 1);
-    const object = record.objects[0];
-    const bytes = readFileSync(join(root, 'publication', 'objects',
-      object.cid.slice(7)));
-    assert.equal(bytes.byteLength, object.byte_count);
-    assert.equal(`sha256:${createHash('sha256').update(bytes).digest('hex')}`,
-      object.cid);
-    const envelope = JSON.parse(bytes.toString());
-    assert.equal(envelope.version, 'actql-private-publication-evidence/0.1');
-    const key = readFileSync(join(root, 'checkpoints', 'private-evidence.key'));
-    let evidence;
-    try {
-      const decipher = createDecipheriv('aes-256-gcm', key,
-        Buffer.from(envelope.nonce, 'base64'));
-      decipher.setAAD(Buffer.from(
-        `actql-private-publication-evidence/0.1\0${role}\0${record.manifest_cid}`));
-      decipher.setAuthTag(Buffer.from(envelope.tag, 'base64'));
-      evidence = JSON.parse(Buffer.concat([
-        decipher.update(Buffer.from(envelope.ciphertext, 'base64')),
-        decipher.final()]).toString());
-    } finally { key.fill(0); }
+  for (const [role, evidence] of readCombinedModelEvidence(root, run.ref.runDefinitionCid, storeCid, [
+    'model_call_attempt', 'model_attempt_accounting', 'model_attempt_outcome', 'model_dispatch_authority',
+  ])) {
     if (role === 'model_attempt_accounting') {
       assert.equal(evidence.input_tokens, 1);
       assert.equal(evidence.output_tokens, mode === 'failure' ? 1000 : 2);
@@ -332,8 +314,21 @@ try {
   console.log(JSON.stringify({mode, transport, status: terminal.status, calls,
     evidenceHoldings: 4}));
   }
+} catch (cause) {
+  failed = true;
+  throw cause;
 } finally {
-  await client.close();
+  try { await client.close(); }
+  catch (cause) {failed = true; throw cause;}
+  finally {
+    if (failed) {
+      try {
+        for (const evidence of approvalFailures.values()) {
+          console.error(JSON.stringify({mode, transport, calls, ...evidence}));
+        }
+      } catch { /* Keep the original failure even if its diagnostic cannot be written. */ }
+    }
+  }
   if (server !== undefined) {
     server.closeAllConnections();
     await new Promise<Error | undefined>(resolve => server!.close(resolve));

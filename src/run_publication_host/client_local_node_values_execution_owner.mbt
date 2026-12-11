@@ -2,12 +2,10 @@
 const CLIENT_LOCAL_EXECUTION_OWNER_BODY_BYTES : Int32 = 4096
 
 ///|
-/// The original token and physical anchor selected by the active Node owner.
+/// The stable SQLite lock UUID and the token of this acquisition.
 pub(all) struct ClientLocalExecutionOwnerOriginal {
   token : String
   anchor_identity : String
-  anchor_device : String
-  anchor_inode : String
 }
 
 ///|
@@ -36,33 +34,18 @@ fn local_execution_owner_uuid(text : String) -> Bool {
 }
 
 ///|
-fn local_execution_owner_coordinate(text : String) -> Bool {
-  if text.length() < 1 || text.length() > 32 {
-    return false
-  }
-  for unit in text {
-    if unit < '0' || unit > '9' {
-      return false
-    }
-  }
-  true
-}
-
-///|
 fn valid_local_execution_owner(
   owner : ClientLocalExecutionOwnerOriginal,
 ) -> Bool {
   local_execution_owner_uuid(owner.token) &&
-  local_execution_owner_uuid(owner.anchor_identity) &&
-  local_execution_owner_coordinate(owner.anchor_device) &&
-  local_execution_owner_coordinate(owner.anchor_inode)
+  local_execution_owner_uuid(owner.anchor_identity)
 }
 
 ///|
 fn local_execution_owner_record_keys() -> Array[String] {
   [
-    "anchor_device", "anchor_identity", "anchor_inode", "authority_scope_cid", "namespace_id",
-    "run_definition_cid", "run_key", "token", "version",
+    "anchor_identity", "authority_scope_cid", "namespace_id", "run_definition_cid",
+    "run_key", "token", "version",
   ]
 }
 
@@ -94,9 +77,7 @@ fn encode_node_values_execution_owner(
   }
   let (key, _) = client_local_node_values_execution_owner_point(request)
   let fields = [
-    owner.anchor_device,
     owner.anchor_identity,
-    owner.anchor_inode,
     client_request_authority_scope_cid(request),
     namespace_id,
     @publication.publication_contract_identity(definition),
@@ -163,10 +144,8 @@ pub fn admit_client_local_node_values_execution_owner_receipt(
     return Err(InvalidOriginal)
   }
   let owner : ClientLocalExecutionOwnerOriginal = {
-    token: fields[7],
-    anchor_identity: fields[1],
-    anchor_device: fields[0],
-    anchor_inode: fields[2],
+    token: fields[5],
+    anchor_identity: fields[0],
   }
   encode_node_values_execution_owner(request, definition, owner).bind(original => {
     if original.body == row.body {

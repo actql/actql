@@ -450,6 +450,7 @@ pub(all) enum JoinLimitIssue {
   UnsupportedCandidate(Int32)
   CandidateScopeMismatch(Int32)
   MissingHostCandidate
+  HostRowsExceeded
   MissingProgramCandidate(Int32)
 }
 

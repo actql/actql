@@ -128,7 +128,7 @@ test "window bound reuse requires an applicable transfer through the checked ope
       assert_eq(
         @context.publication_row_limit_maximum(
           @program_check.publication_selection(publication),
-        ),
+        ).unwrap(),
         2L * factor,
       )
       let root = @program_check.publication_proof_at(publication, 0).unwrap()

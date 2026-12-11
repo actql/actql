@@ -38,6 +38,7 @@ priv struct ClientNodeValuesSubmissionOriginal {
   reference : @publication_host.ClientSubmissionReferenceRecord
   clock : @publication_host.ClientNodeSubmissionEpochClock
   authority : @publication_host.ClientJournalPhysicalRow
+  authenticate : (String, Bytes) -> Bool
 }
 
 ///|
@@ -103,7 +104,7 @@ fn[A] with_node_values_submission_original(
       Err(@publication_host.InvalidClock) =>
         return Err("ClientSubmissionEpochClockInvalid")
     }
-    let result = select({ reference, clock, authority, })
+    let result = select({ reference, clock, authority, authenticate, })
     if !current() {
       return Err("ClientSubmissionEpochUnauthorized")
     }
@@ -120,6 +121,7 @@ fn observe_node_values_submission(
   fund_run : ClientNodeJournalDecodeFunding,
   current : () -> Bool,
   retained : ClientNodeValuesRetainedRead,
+  lookup_only~ : Bool = false,
 ) -> ClientNodeValuesSubmissionReply {
   let custody_lost = "ClientSubmittedIntentCustodyLost"
   @publication_host.read_client_local_node_values_submission(
@@ -141,6 +143,7 @@ fn observe_node_values_submission(
     },
     stage => client_fund_node_run_journal_decode(stage, fund_run),
     custody_lost,
+    lookup_only~,
     retained=Some(
       (
         retained.policy,
@@ -229,6 +232,7 @@ pub fn client_preflight_node_values_submission(
   intent : @publication_host.ClientSubmittedIntent,
   current : () -> Bool,
   retained : ClientNodeValuesRetainedRead,
+  restart_input : (String, String, String)?,
 ) -> Result[ClientNodeValuesSubmitPreflight, String] {
   with_node_values_submission_original(
     authority_scope_cid,
@@ -248,6 +252,17 @@ pub fn client_preflight_node_values_submission(
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
+      let restart = match
+        select_client_node_submitted_restart(
+          restart_input,
+          original.reference,
+          intent,
+          authority_scope_cid,
+          original.authenticate,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
       let decision = match retained {
         Some(value) => {
           let (snapshot, _) = @publication_host.client_local_node_values_submission_originals(
@@ -256,7 +271,10 @@ pub fn client_preflight_node_values_submission(
           let stored = @publication_host.client_saved_submission_record(
             snapshot,
           )
-          if @publication_host.client_submitted_intent_cid(stored.intent) !=
+          if !@publication_host.client_local_node_values_submission_restart_matches(
+              value, restart,
+            ) ||
+            @publication_host.client_submitted_intent_cid(stored.intent) !=
             @publication_host.client_submitted_intent_cid(intent) {
             return Ok((request_id, "conflict", None, None))
           }
@@ -267,7 +285,27 @@ pub fn client_preflight_node_values_submission(
             original.clock,
           )
           match validity {
-            Admissible => "unused"
+            Admissible => {
+              if restart is Some(candidate) {
+                match
+                  @publication_host.validate_client_submitted_journal_restart(
+                    candidate,
+                    original.clock,
+                    (namespace_name, key, bound) => {
+                      client_node_submission_read_point(
+                        read, namespace_name, key, bound,
+                      ).map_err(_ => "ClientSubmittedIntentCustodyLost")
+                    },
+                    "ClientSubmittedIntentCustodyLost",
+                  ) {
+                  Ok(true) => ()
+                  Ok(false) =>
+                    return Err("ClientSubmissionRestartOriginalResolvable")
+                  Err(issue) => return Err(issue)
+                }
+              }
+              "unused"
+            }
             Expired => "expired"
             NotYetValid => "not_yet_valid"
           }
@@ -324,7 +362,14 @@ pub fn client_read_node_values_lookup(
         ) {
         Ok(None) =>
           observe_node_values_submission(
-            original, namespace_id, read, fund_submission, fund_run, current, retained,
+            original,
+            namespace_id,
+            read,
+            fund_submission,
+            fund_run,
+            current,
+            retained,
+            lookup_only=true,
           ).map(value => (value, None))
         Ok(Some(next)) =>
           Ok((None, Some({ authority: original.authority, next, })))
@@ -373,6 +418,8 @@ pub fn client_node_values_submission_originals(
   String,
   String,
   (String, String)?,
+  (String, String)?,
+  String?,
 ) {
   let (snapshot, run) = @publication_host.client_local_node_values_submission_originals(
     original,
@@ -396,6 +443,10 @@ pub fn client_node_values_submission_originals(
     phase,
     @publication_host.client_submitted_intent_cid(retained.intent),
     retained.preparation_problem,
+    @publication_host.client_local_node_values_submission_restart(original),
+    retained.preparation_problem.map(_ => {
+      @publication_host.client_submitted_intent_wire(retained.intent)
+    }),
   )
 }
 
@@ -457,6 +508,7 @@ pub fn client_prepare_node_values_ready_write(
   admitted_high : Double,
   fund : (Int32, Int32, Int32) -> Bool,
   request_observed_at : String,
+  read : ClientNodeSubmissionPhysicalRead,
 ) -> Result[@publication_host.ClientLocalNodeValuesReadyWrite?, String] {
   guard client_node_submission_nonnegative_word64(admitted_low, admitted_high)
     is Some(admitted) else {
@@ -475,6 +527,12 @@ pub fn client_prepare_node_values_ready_write(
         Err(@publication_host.CapacityExceeded)
       }
     },
+    read_deadline=Some((namespace_name, key, extent) => {
+      client_node_submission_read_point(read, namespace_name, key, extent).map_err(_ => {
+          ()
+        },
+      )
+    }),
     request_observed_at=if request_observed_at == "" {
       None
     } else {

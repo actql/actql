@@ -105,8 +105,10 @@ fn text_rank_execution_check(
     return Err(ForeignOccurrence(site.step))
   }
   let host_output_rows = if rule is ResolveStatisticsScoringAndOutputResources {
+    // Local lowering has no text-ranking executor with a byte or workspace
+    // reservation. Refuse before publishing a scoring execution obligation.
     guard @policy.ceiling(policy, "max_relation_output_rows") is Some(limit) else {
-      return Ok(None)
+      return Err(MissingTextRankOutputCeiling(site.step))
     }
     Some(limit)
   } else {

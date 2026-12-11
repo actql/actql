@@ -6,7 +6,7 @@ fn sequence_demand_fixture(
 ) -> @publication_host.PreparedClientProgram raise {
   let assets = @publication_host.client_local_product_assets()
   // Same installed Local selector as installed-host-policy.mjs, not a new
-  // fixture-only row grant: derive both ceilings from the original policy.
+  // fixture-only row grant: derive the artifact ceiling from the original policy.
   let selected_rows = client_local_materialized_row_ceiling(
       client_local_resource_policy(),
     )
@@ -15,21 +15,17 @@ fn sequence_demand_fixture(
   assert_eq(selected_rows, "2097152")
   let environment_wire = assets.environment
     .replace(
-      old="\"max_relation_output_rows\":1000",
-      new="\"max_relation_output_rows\":" + selected_rows,
-    )
-    .replace(
       old="\"max_artifact_rows\":1000",
       new="\"max_artifact_rows\":" + selected_rows,
     )
     .replace(
-      old="sha256:42e2125d9fbac72912fd67d8f619769810d5d4c606a362a4e569a89f32be54e0",
-      new="sha256:5bb1836f262e68497d8aa17c963ae51b0f69e669114f127bf93c634211eb8258",
+      old="sha256:9c9829b971a20a4486015c2c79ce82fd16139bbd66017d48e49ea6ccc1ec93ce",
+      new="sha256:58ff65fb998c04049ccf8e6b825747c5b243c2c9dd8fe5f12d00c665fc14bb69",
     )
   assert_true(environment_wire != assets.environment)
   let environment = @publication_host.admit_client_check_environment(
     environment_wire,
-    "sha256:5bb1836f262e68497d8aa17c963ae51b0f69e669114f127bf93c634211eb8258",
+    "sha256:58ff65fb998c04049ccf8e6b825747c5b243c2c9dd8fe5f12d00c665fc14bb69",
     { text_time: true, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()

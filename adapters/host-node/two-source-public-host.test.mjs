@@ -162,3 +162,38 @@ test('public two-source join retains its output across Local and HTTPS restart',
     assert.equal(replay.provider.sourceIo, 0);
     scratch.passed();
   });
+
+test('combined Journal resumes and inspects the original configured Source without repeating a physical start',
+  {timeout: 180_000}, async t => {
+    const scratch = await createOwnedScratch({parent: resolve(repository, '_build'),
+      prefix: 'configured-source-restart-', label: 'cold configured Source', digests: () => []});
+    const root = scratch.path;
+    const fixture = await loadTwoSourceFixtures(fixtureDirectory);
+    const installation = await installTwoSourceFixtures({root, fixture, duckdb});
+    execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048',
+      '-keyout', 'remote.key', '-out', 'remote.crt', '-days', '1',
+      '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'],
+    {cwd: root, stdio: 'ignore'});
+    const configuration = resolve(root, 'configuration.json');
+    await writeFile(configuration, JSON.stringify({root, fixtureDirectory, installation,
+      authorization: hostAuthorization(), runtime: {
+        sdk: new URL('../../packages/sdk/index.mjs', import.meta.url).href,
+        local: new URL('./embedded-local.mjs', import.meta.url).href,
+        embeddedLocal: true, duckdbPackage,
+      }}), {mode: 0o600});
+    for (const [name, action] of [
+      ['local-one-source', 'combined-resume'],
+      ['https-same-profile', 'combined-resume'],
+      ['https-two-profiles', 'combined-resume'],
+      ['local-changed-tuple', 'combined-refuse-tuple'],
+      ['https-changed-tuple', 'combined-refuse-tuple'],
+      ['https-same-profile-started', 'combined-resume'],
+      ['local-cancel', 'combined-cancel'],
+    ]) {
+      await t.test(name, async () => {
+        await runChild(configuration, 'combined-crash', name, 'SIGKILL');
+        await runChild(configuration, action, name);
+      });
+    }
+    scratch.passed();
+  });

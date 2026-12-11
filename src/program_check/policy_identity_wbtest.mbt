@@ -47,7 +47,7 @@ test "concrete Host ceilings do not enter static Unit or import identities" {
     )
     assert_false(
       @wire.limit_cid(byte_claim) ==
-      @wire.limit_cid(first[i].publications[0].rows),
+      @wire.limit_cid(first[i].publications[0].rows.unwrap()),
     )
     assert_false(
       @wire.limit_cid(byte_claim) ==
@@ -75,23 +75,23 @@ test "concrete Host ceilings do not enter static Unit or import identities" {
       "bytes",
     )
     assert_eq(
-      @wire.limit_subject(first[i].publications[0].rows),
+      @wire.limit_subject(first[i].publications[0].rows.unwrap()),
       publication_result_subject(first[i].definition_cid, "out"),
     )
     assert_eq(
-      @wire.limit_subject(changed[i].publications[0].rows),
-      @wire.limit_subject(first[i].publications[0].rows),
+      @wire.limit_subject(changed[i].publications[0].rows.unwrap()),
+      @wire.limit_subject(first[i].publications[0].rows.unwrap()),
     )
     assert_false(
-      @wire.limit_cid(first[i].publications[0].rows) ==
-      @wire.limit_cid(changed[i].publications[0].rows),
+      @wire.limit_cid(first[i].publications[0].rows.unwrap()) ==
+      @wire.limit_cid(changed[i].publications[0].rows.unwrap()),
     )
     assert_eq(
-      @context.publication_row_limit_maximum(first[i].publication_rows[0]),
+      @context.publication_row_limit_maximum(first[i].publication_rows[0]).unwrap(),
       1000L,
     )
     assert_eq(
-      @context.publication_row_limit_maximum(changed[i].publication_rows[0]),
+      @context.publication_row_limit_maximum(changed[i].publication_rows[0]).unwrap(),
       2000L,
     )
     assert_eq(first[i].contracts_cid, changed[i].contracts_cid)

@@ -20,12 +20,11 @@ typedef struct local_fs_original {
   napi_ref retained, parent_reference;
   int descriptor, failure, close_error;
   bool consumed, closed, stopping, directory, writable, published, unlinked;
-  bool write_active, write_lock, write_peer, owner_lease, exclusive_directory, payload_area, payload_file;
+  bool write_active, write_lock, write_peer, exclusive_directory, payload_area, payload_file;
   bool payload_stage_entered, payload_staged, payload_stop_prepared, payload_final_entered;
   dev_t payload_root_device;
   ino_t payload_root_inode;
   struct stat payload_stop;
-  char lease_identity[37];
   struct local_fs_original *write_root;
   uint32_t children, depth;
   uint64_t entries, max_entries;
@@ -316,156 +315,6 @@ static napi_value local_fs_stat(napi_env env, napi_callback_info info) {
       napi_object_freeze(env, result) != napi_ok) return NULL;
   return result;
 }
-/* A single stable anchor extends the SAME Store exclusion. Opaque original
- * custody and child-before-parent close use the existing Files handles. */
-static bool local_fs_lease_identity(const char *value) {
-  for (size_t i = 0; i < 36; i++) {
-    if (i == 8 || i == 13 || i == 18 || i == 23) {if (value[i] != '-') return false;}
-    else if (!((value[i] >= '0' && value[i] <= '9') || (value[i] >= 'a' && value[i] <= 'f'))) return false;
-  }
-  return value[36] == 0;
-}
-static napi_value local_fs_open_lease(napi_env env, napi_callback_info info) {
-  napi_value args[2]; size_t count = 2; void *data = NULL; char identity[LOCAL_ROOT_BYTES + 1];
-  if (napi_get_cb_info(env, info, &count, args, NULL, &data) != napi_ok || count != 2 || !data ||
-      !local_fs_text(env, args[1], identity, 36, false, false) || !local_fs_lease_identity(identity))
-    return unavailable(env, "InvalidPublicationOwnerLease");
-  local_fs_original *parent = local_fs_argument(env, args[0], data);
-  if (!local_fs_current(parent) || !parent->directory || parent->depth != 0 ||
-      parent->identity.st_uid != geteuid() || (parent->identity.st_mode & 077) != 0)
-    return unavailable(env, "ForeignPublicationOwnerRoot");
-  napi_value object = local_fs_allocate(env, data, parent, args[0], "owner-lease", false, 0);
-  if (!object) return NULL;
-  local_fs_original *original = local_fs_argument(env, object, data);
-  if (!original || original->failure) return object;
-  int flags = O_RDWR | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK;
-  original->descriptor = openat(parent->descriptor, original->name, flags | O_CREAT | O_EXCL, 0600);
-  bool created = original->descriptor >= 0;
-  if (!created && errno == EEXIST) original->descriptor = openat(parent->descriptor, original->name, flags);
-  if (original->descriptor < 0) {original->failure = errno; return object;}
-  if (fstat(original->descriptor, &original->identity) != 0) {original->failure = errno; return object;}
-  if (!S_ISREG(original->identity.st_mode) || original->identity.st_uid != geteuid() ||
-      (original->identity.st_mode & 077) != 0 || !local_fs_current(original)) {
-    original->failure = ESTALE; return object;
-  }
-  if (flock(original->descriptor, LOCK_EX | LOCK_NB) != 0) {original->failure = errno; return object;}
-  if (created) {
-    size_t offset = 0;
-    while (offset < 36) {
-      ssize_t wrote = pwrite(original->descriptor, identity + offset, 36 - offset, (off_t)offset);
-      if (wrote < 0 && errno == EINTR) continue;
-      if (wrote <= 0) {original->failure = wrote < 0 ? errno : EIO; return object;}
-      offset += (size_t)wrote;
-    }
-    if (fsync(original->descriptor) != 0 || fsync(parent->descriptor) != 0) {
-      original->failure = errno; return object;
-    }
-  }
-  struct stat status;
-  if (fstat(original->descriptor, &status) != 0 || status.st_size != 36) {
-    original->failure = EINVAL; return object;
-  }
-  size_t offset = 0;
-  while (offset < 36) {
-    ssize_t read = pread(original->descriptor, original->lease_identity + offset, 36 - offset, (off_t)offset);
-    if (read < 0 && errno == EINTR) continue;
-    if (read <= 0) {original->failure = read < 0 ? errno : EIO; return object;}
-    offset += (size_t)read;
-  }
-  original->lease_identity[36] = 0;
-  if (!local_fs_lease_identity(original->lease_identity) || !local_fs_current(original)) {
-    original->failure = ESTALE; return object;
-  }
-  original->owner_lease = true;
-  return object;
-}
-static napi_value local_fs_lease_receipt(napi_env env, napi_callback_info info) {
-  local_fs_original *original = local_fs_one(env, info); napi_value result, identity;
-  if (original && (original->failure == EWOULDBLOCK || original->failure == EAGAIN))
-    return unavailable(env, "PublicationStoreBusy");
-  struct stat status, root_status; char identity_bytes[36];
-  if (!original || !original->owner_lease || !local_fs_current(original) ||
-      fstat(original->descriptor, &status) != 0 || status.st_uid != geteuid() ||
-      (status.st_mode & 077) != 0 || status.st_size != 36 || !original->parent ||
-      fstat(original->parent->descriptor, &root_status) != 0 || root_status.st_uid != geteuid() ||
-      (root_status.st_mode & 077) != 0)
-    return unavailable(env, "PublicationStoreLeaseUnavailable");
-  size_t offset = 0;
-  while (offset < sizeof(identity_bytes)) {
-    ssize_t read = pread(original->descriptor, identity_bytes + offset, sizeof(identity_bytes) - offset, (off_t)offset);
-    if (read < 0 && errno == EINTR) continue;
-    if (read <= 0) return unavailable(env, "PublicationStoreLeaseUnavailable");
-    offset += (size_t)read;
-  }
-  if (memcmp(identity_bytes, original->lease_identity, sizeof(identity_bytes)) || !local_fs_current(original))
-    return unavailable(env, "PublicationStoreLeaseUnavailable");
-  if (napi_create_object(env, &result) != napi_ok ||
-      napi_create_string_utf8(env, original->lease_identity, 36, &identity) != napi_ok ||
-      napi_set_named_property(env, result, "identity", identity) != napi_ok ||
-      !local_fs_bigint(env, result, "device", status.st_dev) ||
-      !local_fs_bigint(env, result, "inode", status.st_ino) || napi_object_freeze(env, result) != napi_ok) return NULL;
-  return result;
-}
-/* Private Store metadata entry. The destination is fixed, and no public Files
- * publish/overwrite semantics are widened. JS owns the already-synced closed
- * record and both directory durability acknowledgements. */
-static napi_value local_fs_publish_store_owner(napi_env env, napi_callback_info info) {
-  napi_value args[4]; size_t count = 4; void *data = NULL;
-  char name[LOCAL_NAME_BYTES + 1]; uint64_t device, inode; bool lossless;
-  if (napi_get_cb_info(env, info, &count, args, NULL, &data) != napi_ok || count != 4 || !data ||
-      !local_fs_text(env, args[1], name, LOCAL_NAME_BYTES, false, false) ||
-      strncmp(name, ".owner-opening-", 15) || strlen(name) != 51 ||
-      !local_fs_lease_identity(name + 15) ||
-      napi_get_value_bigint_uint64(env, args[2], &device, &lossless) != napi_ok || !lossless ||
-      napi_get_value_bigint_uint64(env, args[3], &inode, &lossless) != napi_ok || !lossless)
-    return unavailable(env, "InvalidPublicationStoreOwner");
-  local_fs_original *root = local_fs_argument(env, args[0], data);
-  struct stat staged;
-  if (!local_fs_current(root) || !root->directory || root->depth != 0 ||
-      fstatat(root->descriptor, name, &staged, AT_SYMLINK_NOFOLLOW) != 0 ||
-      !S_ISDIR(staged.st_mode) || staged.st_uid != geteuid() || (staged.st_mode & 077) ||
-      (uint64_t)staged.st_dev != device || (uint64_t)staged.st_ino != inode)
-    return unavailable(env, "PublicationStoreOwnershipLost");
-  if (local_fs_rename(root->descriptor, name, "owner", false) != 0)
-    return unavailable(env, errno == EEXIST || errno == ENOTEMPTY ?
-      "PublicationStoreBusy" : "PublicationStoreOwnerPublishFailed");
-  return undefined(env);
-}
-/* Replace only this Store's complete lease metadata under the original owner
- * directory descriptor. Compare the old physical original immediately before
- * rename; a copied token or callback substitution is never the original. */
-static napi_value local_fs_replace_store_owner(napi_env env, napi_callback_info info) {
-  napi_value args[11]; size_t count = 11; void *data = NULL;
-  char name[LOCAL_NAME_BYTES + 1]; int64_t expected[9]; bool lossless;
-  if (napi_get_cb_info(env, info, &count, args, NULL, &data) != napi_ok || count != 11 || !data ||
-      !local_fs_text(env, args[1], name, LOCAL_NAME_BYTES, false, false) ||
-      strncmp(name, ".lease-", 7) || strlen(name) != 48 || strcmp(name + 43, ".json"))
-    return unavailable(env, "InvalidPublicationStoreOwner");
-  for (size_t index = 0; index < 9; index++) {
-    if (napi_get_value_bigint_int64(env, args[index + 2], &expected[index], &lossless) != napi_ok || !lossless)
-      return unavailable(env, "InvalidPublicationStoreOwner");
-  }
-  local_fs_original *directory = local_fs_argument(env, args[0], data);
-  struct stat before, staged; int64_t ms, mn, cs, cn;
-  if (!local_fs_current(directory) || !directory->directory || directory->depth != 1 ||
-      strcmp(directory->name, "owner") ||
-      (int64_t)directory->identity.st_dev != expected[7] ||
-      (int64_t)directory->identity.st_ino != expected[8] ||
-      fstatat(directory->descriptor, "owner.json", &before, AT_SYMLINK_NOFOLLOW) != 0 ||
-      fstatat(directory->descriptor, name, &staged, AT_SYMLINK_NOFOLLOW) != 0 ||
-      !S_ISREG(before.st_mode) || !S_ISREG(staged.st_mode) ||
-      (int64_t)before.st_dev != expected[0] || (int64_t)before.st_ino != expected[1] ||
-      before.st_size != expected[2] || (int64_t)staged.st_dev != expected[5] ||
-      (int64_t)staged.st_ino != expected[6])
-    return unavailable(env, "PublicationStoreOwnershipLost");
-  local_fs_times(&before, &ms, &mn, &cs, &cn);
-  if (ms * INT64_C(1000000000) + mn != expected[3] ||
-      cs * INT64_C(1000000000) + cn != expected[4])
-    return unavailable(env, "PublicationStoreOwnershipLost");
-  if (local_fs_rename(directory->descriptor, name, "owner.json", true) != 0)
-    return unavailable(env, "PublicationStoreOwnerPublishFailed");
-  return undefined(env);
-}
 static napi_value local_fs_entry_kind(napi_env env, napi_callback_info info) {
   napi_value args[2], result; size_t count = 2; void *data = NULL;
   char name[LOCAL_NAME_BYTES + 1]; struct stat status;
@@ -607,14 +456,14 @@ static bool initialize_local_files(napi_env env, napi_value exports) {
   owner->tag.lower = (uint64_t)(uintptr_t)owner; owner->tag.upper = UINT64_C(0x414354514c46494c);
   const char *names[] = {"openFileRoot", "openFileDirectory", "openRootFile", "fileRootCurrent",
     "fileRootStat", "fileRootNext", "fileRootRead", "fileRootClose", "fileRootEntryKind",
-    "openRootFileWriter", "fileRootWrite", "fileRootPublish", "openStoreOwnerLease", "storeOwnerLeaseReceipt",
-    "localFileWriteConstructionProfile", "publishStoreOwnerDirectory", "replaceStoreOwnerMetadata",
+    "openRootFileWriter", "fileRootWrite", "fileRootPublish",
+    "localFileWriteConstructionProfile",
     "openLockedFileDirectory", "createPayloadArea", "syncPayloadArea", "openPayloadAreaFile", "syncPayloadAreaFile",
     "stagePayloadAreaFile", "preparePayloadFileStop", "publishStoppedPayloadFile", "openStateSourceFileWriter"};
   napi_callback callbacks[] = {local_fs_open_root, local_fs_open_directory, local_fs_open_file,
     local_fs_check, local_fs_stat, local_fs_next, local_fs_read, local_fs_close, local_fs_entry_kind,
-    local_fs_open_writer, local_fs_write, local_fs_publish, local_fs_open_lease, local_fs_lease_receipt,
-    local_fs_write_construction_profile, local_fs_publish_store_owner, local_fs_replace_store_owner,
+    local_fs_open_writer, local_fs_write, local_fs_publish,
+    local_fs_write_construction_profile,
     local_fs_open_locked_directory, local_fs_create_payload_area, local_fs_sync_payload_area, local_fs_open_payload_area_file, local_fs_sync_payload_area_file,
     local_fs_stage_payload_area_file, local_fs_prepare_payload_file_stop, local_fs_publish_stopped_payload_file, local_fs_open_source_writer};
   for (size_t index = 0; index < sizeof(callbacks) / sizeof(callbacks[0]); index++) {

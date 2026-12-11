@@ -281,6 +281,15 @@ pub fn validate_client_local_run_policy_original_run(
   request : ClientRequestIdentity,
   definition : @publication.PublicationContract,
 ) -> Result[Unit, ClientLocalRunPolicyProfileIssue] {
+  client_saved_run_retention(body, request, definition).map(_ => ())
+}
+
+///|
+fn client_saved_run_retention(
+  body : Bytes,
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+) -> Result[@publication.PublicationContract, ClientLocalRunPolicyProfileIssue] {
   let fields = match
     client_local_original_record_fields(body, local_run_policy_original_keys()) {
     Ok(value) => value
@@ -311,13 +320,27 @@ pub fn validate_client_local_run_policy_original_run(
     is Ok(retention) else {
     return Err(InvalidOriginal)
   }
-  let bootstrap = match
-    @canonical.object_field(profile_value, "available_for_ms") {
-    Some(@canonical.Number(3600000.0)) => ConfiguredHttpsHost
-    Some(@canonical.Number(86400000.0)) => StandardLocal
+  let (bootstrap, effect) = match
+    (
+      @canonical.object_field(profile_value, "available_for_ms"),
+      @canonical.object_field(profile_value, "delete_after_ms"),
+    ) {
+    (Some(@canonical.Number(3600000.0)), Some(@canonical.Number(7200000.0))) =>
+      (ConfiguredHttpsHost, false)
+    (Some(@canonical.Number(86400000.0)), Some(@canonical.Number(172800000.0))) =>
+      (StandardLocal, false)
+    (Some(@canonical.Number(86400000.0)), Some(@canonical.Number(90000000.0))) =>
+      (StandardLocal, true)
     _ => return Err(InvalidOriginal)
   }
-  guard run_profile_wire(policy, retention_cid, metadata, clock, bootstrap) ==
+  guard run_profile_wire(
+      policy,
+      retention_cid,
+      metadata,
+      clock,
+      bootstrap,
+      effect~,
+    ) ==
     Ok(fields[2]) else {
     return Err(InvalidOriginal)
   }
@@ -330,6 +353,7 @@ pub fn validate_client_local_run_policy_original_run(
     metadata_retention_policy_cid: metadata,
     clock_contract_cid: clock,
     bootstrap,
+    effect,
   }
   if local_run_policy_original_intervals(
       profile,
@@ -337,7 +361,7 @@ pub fn validate_client_local_run_policy_original_run(
       definition,
       fields[1],
     ) {
-    Ok(())
+    Ok(retention)
   } else {
     Err(InvalidOriginal)
   }

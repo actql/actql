@@ -149,3 +149,41 @@ test "shared representation counts retain positive factors and checked full Int6
   assert_true(checked_preparation_add_product(0L, 0L, 0L) is None)
   assert_true(checked_preparation_add_product(0L, 0L, -1L) is None)
 }
+
+///|
+test "execution input capacity reserves the measured overlap or the original upper bound" {
+  let retained : Array[ExecutionCapacityItem] = [
+    { unit: ValueNodeSlots, count: 4L, copies: 1, },
+  ]
+  let workspace : Array[ExecutionCapacityItem] = [
+    { unit: CanonicalWireBytes, count: 50L, copies: 1, },
+  ]
+  let original = estimate_execution_input_capacity(
+    retained,
+    workspace,
+    RetainedAlongsideExecution,
+  ).unwrap()
+  let known = estimate_execution_input_capacity(
+    retained,
+    workspace,
+    RetainedAlongsideExecution,
+    observed=Some(
+      (retained, [{ unit: CanonicalWireBytes, count: 25L, copies: 1, }]),
+    ),
+  ).unwrap()
+  assert_eq(original.for_reservation().execution_bytes, 1424L)
+  assert_eq(known.upper_bound.execution_bytes, 1424L)
+  assert_eq(known.for_reservation().retained_bytes, 1024L)
+  assert_eq(known.for_reservation().execution_bytes, 1224L)
+  assert_true(
+    estimate_execution_input_capacity(
+      retained,
+      workspace,
+      RetainedAlongsideExecution,
+      observed=Some(
+        (retained, [{ unit: CanonicalWireBytes, count: -1L, copies: 1, }]),
+      ),
+    )
+    is None,
+  )
+}

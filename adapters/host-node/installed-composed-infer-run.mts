@@ -112,7 +112,7 @@ type ModelContinuation = Omit<Evaluation, 'entry'> & Omit<CaptureJournal, 'entry
     close(): Awaitable<boolean | void>; cleanup(): Awaitable<boolean | void>; cleanupPending(): boolean;
   }>;
 type ModelController = Readonly<{
-  discover(runId: string, selected?: ContinuationOpen['selectModelJournal']): readonly RecordOriginal[];
+  discover(runId: string, selected?: ContinuationOpen['selectModelJournal'], resumed?: RecordOriginal): readonly RecordOriginal[];
   prime(record: RecordOriginal): Awaitable<SavedToken>; release(token: SavedToken): void;
   state(original: Address): Readonly<{slots: ReturnType<NonNullable<RestoredInput['sendSlots']>>}>;
   savedScope(plan: Plan, prepared: unknown, selected: Selection, token: ModelToken): unknown;
@@ -168,6 +168,7 @@ type Options = Pick<ContinuationOpen, 'selectModelJournal'> & Readonly<{
   computeConfigurations: Readonly<Record<string, unknown>> & Readonly<{local?: object}>;
   originalPreparation?: Original; managedPublication?: PublicationInputs['managedPublication'];
   acceptedRetention?: PublicationInputs['acceptedRetention'];
+  restoredRetention?: PublicationInputs['restoredRetention'];
   completeModelPublication?: CompleteNodeValuesPublication;
 }>;
 
@@ -176,12 +177,12 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
   submission, existingModel, modelClaim, selectModelJournal, assertCurrent = () => {},
   modelController, inferEvidence, checkpoints, prepareAcquisition, prepareRetainedCaptureAcquisition, sourceAccessFor, sourceAdapterFor, namespaceId, authorityScopeCid,
   storeAuthorityCid, now, faultInjection, registry, values, fragment, ordered, computeConfigurations,
-  originalPreparation, managedPublication, acceptedRetention, completeModelPublication}: Options) {
+  originalPreparation, managedPublication, acceptedRetention, restoredRetention, completeModelPublication}: Options) {
   if (modelController === undefined) {
     throw new Error('InstalledComposedInferInputUnavailable');
   }
   const runId = (JSON.parse(plan.runDefinition.wire) as {run_id: string}).run_id;
-  const records = modelController.discover(runId, selectModelJournal);
+  const records = modelController.discover(runId, selectModelJournal, existingModel);
   if (replay && records.length === 0 || existingModel !== undefined &&
       !records.some(record => record.inventory.scopeCid === existingModel.inventory.scopeCid)) {
     throw new Error('InstalledComposedInferOriginalInventoryMissing');
@@ -398,7 +399,9 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
     child.token = await modelController.prime(child.record) as ModelToken;
     assertCurrent();
     child.restoredInput = {token: child.token, snapshot: child.token.snapshot,
-      sendSlots: () => modelController.state(child.record!.inventory).slots,
+      ...(child.record.restored === undefined
+        ? {sendSlots: () => modelController.state(child.record!.inventory).slots}
+        : {sendMask: child.record.restored.sendMask}),
       savedScope: modelController.savedScope(plan, preparedProgram, child.selection, child.token)};
   }
   if (matched.size !== records.length) throw new Error('ModelResumeForeignInventory');
@@ -614,7 +617,8 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
         ...(sourceContinuation === undefined ? {} : {sourceContinuation: await sourceContinuation.retainAll()})});
       child.capture.configureModelJournal({observe: child.continuation.observe, entry: child.continuation.entry,
         runEvidence: child.continuation.runEvidence,
-        persistOriginalSettlement: child.continuation.persistOriginalSettlement});
+        persistOriginalSettlement: child.continuation.persistOriginalSettlement,
+        retainStoppedModelEvidence: child.continuation.retainStoppedModelEvidence, restored: child.continuation.restored});
       // Restore saved/unknown slots through Core before considering new send
       // permission. The Local component pauses again for any unsent work.
       if (child.record !== undefined && !child.continuation.hasResponseReconciliation) return {action: 'resume'};
@@ -702,7 +706,7 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
     throw new Error('InstalledComposedInferOriginalObservationUnavailable');
   }
   publication = inferTaskPublicationPlan<Retention, Issued>({moon, control, preparedProgram, admitted: plan,
-    managedPublication, acceptedRetention,
+    managedPublication, acceptedRetention, restoredRetention,
     assertCurrent() {
       assertCurrent();
       // Every actual component keeps its own Scope. Equal profile or Graph

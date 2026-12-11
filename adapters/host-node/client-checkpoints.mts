@@ -156,13 +156,57 @@ type SavedTarget = Readonly<Record<string, unknown> & {
 const MAX_REVIEW_BYTES = INSTALLED_EFFECT_CHECKPOINT_LIMITS.maxWireBytes;
 const PAGE = 100;
 
-const checkpointFields = ['reviewers', 'hostKey', 'reviewReaders',
-  'answeringAuthorities', 'effectRequiredClaims', 'checkpointTtlMs',
-  'leaseMs', 'maxReviewBytes', 'resumeAfterAnswer', 'faultInjection',
-  'sweepPage', 'decide'];
+const checkpointServiceFields = ['reviewers', 'hostKey', 'reviewReaders', 'checkpointTtlMs',
+  'leaseMs', 'maxReviewBytes', 'resumeAfterAnswer', 'faultInjection'];
+const legacyCheckpointFields = ['answeringAuthorities', 'effectRequiredClaims', 'sweepPage', 'decide'];
+const combinedSourceCheckpointFields = ['reviewers', 'hostKey', 'reviewReaders', 'faultInjection'];
 
-export function selectsInstalledCheckpointServices(authorization: object) {
-  return checkpointFields.some(name => name in authorization);
+export function hasInstalledCheckpointOptions(authorization: Authorization) {
+  return checkpointServiceFields.some(name => name in authorization);
+}
+
+function installedCheckpointServices(authorization: Authorization) {
+  if (legacyCheckpointFields.some(name => name in authorization)) return 'legacy';
+  return hasInstalledCheckpointOptions(authorization) ? 'signed' : 'none';
+}
+
+// The remaining pre-Run, Source and Target settings move with stage 4b.
+export async function selectInstalledCheckpointRoute(authorization: Authorization, model: object | undefined,
+    {configuredSourceOnly, retainedCombinedEffect, requiresOriginalPreparation}: Readonly<{
+      configuredSourceOnly: boolean; retainedCombinedEffect: boolean;
+      requiresOriginalPreparation(wire: string): Promise<boolean>;
+    }>) {
+  const services = installedCheckpointServices(authorization);
+  if (services === 'none') return 'combined';
+  if (services === 'legacy') return 'legacy';
+  if (configuredSourceOnly && checkpointServiceFields.every(name =>
+    !(name in authorization) || combinedSourceCheckpointFields.includes(name))) return 'combined';
+  if (authorization.hostKey === undefined) return retainedCombinedEffect ? 'combined' : 'legacy';
+  if (model !== undefined) return 'combined-model';
+  if (retainedCombinedEffect) return 'combined';
+  // The configured Source route keeps the original Checkpoint service for
+  // custom settings until stage 4b can restore its preparation owner.
+  if (configuredSourceOnly) return 'legacy';
+  // Stage 4b moves pre-Run holds. A file-backed Account can change while open.
+  const {accountConfig, accountConfiguration} = authorization;
+  return accountConfig != null || typeof accountConfiguration !== 'string' ||
+    await requiresOriginalPreparation(accountConfiguration) ? 'legacy' : 'combined-signed';
+}
+
+export function installedCheckpointLimits({checkpointTtlMs = 24 * 60 * 60 * 1000,
+    leaseMs = 60_000, maxReviewBytes = MAX_REVIEW_BYTES, decisionTimeoutMs = 30_000,
+    resumeAfterAnswer = true, observe, faultInjection}: Authorization) {
+  if (!Number.isSafeInteger(checkpointTtlMs) || checkpointTtlMs < 1000 ||
+      !Number.isSafeInteger(leaseMs) || leaseMs < 1000 ||
+      !Number.isSafeInteger(maxReviewBytes) || maxReviewBytes < 1 ||
+      maxReviewBytes > 1024 * 1024 ||
+      !Number.isSafeInteger(decisionTimeoutMs) || decisionTimeoutMs < 1 ||
+      typeof resumeAfterAnswer !== 'boolean' ||
+      observe !== undefined && typeof observe !== 'function' ||
+      faultInjection !== undefined && typeof faultInjection !== 'function') {
+    fail('InvalidRemoteHostAuthorization');
+  }
+  return {checkpointTtlMs, leaseMs, maxReviewBytes, decisionTimeoutMs, resumeAfterAnswer};
 }
 
 type EffectAuthorizationOriginal = Readonly<{
@@ -449,7 +493,7 @@ export async function installHostRunAcceptance(options: Installation) {
   }>;
   if (authorization === null || typeof authorization !== 'object' ||
       Array.isArray(authorization) ||
-      selectsInstalledCheckpointServices(authorization)) {
+      installedCheckpointServices(authorization) !== 'none') {
     const checkpoints = await installRemoteCheckpoints(options);
     return Object.freeze({checkpoints, runAcceptance: checkpoints});
   }
@@ -683,7 +727,7 @@ export async function withCombinedCheckpointDecision<Value extends SynchronousRu
       configurationCid: Gate['configurationCid'];
       assertCurrent(): unknown;
       authorizeLocalSigning(resource: string, subjectCid: string, signal?: AbortSignal): Promise<() => void>;
-      selectReviewer(actor: string, keyId: string): Readonly<{
+      selectReviewer(keyId: string): Readonly<{
         registration: Readonly<{key_id: string; reviewer_id: string}>; policy_cid: string;
       }> | undefined;
       verify(keyId: string, preimage: string, signature: string): boolean;
@@ -707,10 +751,10 @@ export async function withCombinedCheckpointDecision<Value extends SynchronousRu
     return await use({binding, configurationCid: gate.configurationCid, assertCurrent: gate.assertConfigurationCurrent, attest,
       authorizeLocalSigning: (resource, subjectCid, signal) =>
         authorizeLocalCheckpointSigning(gate, options.siteKey, resource, subjectCid, signal),
-      selectReviewer(actor, keyId) {
+      selectReviewer(keyId) {
         const reviewer = trusted.get(keyId);
-        if (reviewer?.reviewerId !== actor || reviewer.principalId !== principal) return undefined;
-        return {registration: {key_id: keyId, reviewer_id: actor}, policy_cid};
+        if (reviewer?.principalId !== principal) return undefined;
+        return {registration: {key_id: keyId, reviewer_id: reviewer.reviewerId}, policy_cid};
       },
       verify(keyId, preimage, signature) {
         const reviewer = trusted.get(keyId);
@@ -743,11 +787,8 @@ export async function installRemoteCheckpoints({root, namespaceId,
   });
   const {accountConfig, accountConfiguration, accountConstruction, reviewers, reviewReaders,
     hostKey, decide, answeringAuthorities, effectRequiredClaims = [],
-    checkpointTtlMs = 24 * 60 * 60 * 1000,
-    leaseMs = 60_000, maxReviewBytes = MAX_REVIEW_BYTES,
-    decisionTimeoutMs = 30_000, maxInFlightDecisions = 16,
-    maxRetainedDecisions = 1024,
-    resumeAfterAnswer = true, observe, faultInjection,
+    maxInFlightDecisions = 16, maxRetainedDecisions = 1024,
+    observe, faultInjection,
     sweepPage = PAGE} = authorization;
   const trusted = trustedReviewers(reviewers);
   if (!Array.isArray(effectRequiredClaims) ||
@@ -759,15 +800,9 @@ export async function installRemoteCheckpoints({root, namespaceId,
   const effectClaims = Object.freeze([...effectRequiredClaims]);
   const roles = checkpointRoles(ownerPrincipal, trusted, reviewReaders);
   const attestResolution = checkpointSigner(hostKey);
-  if (!Number.isSafeInteger(checkpointTtlMs) || checkpointTtlMs < 1000 ||
-      !Number.isSafeInteger(leaseMs) || leaseMs < 1000 ||
-      !Number.isSafeInteger(maxReviewBytes) || maxReviewBytes < 1 ||
-      maxReviewBytes > 1024 * 1024 ||
-      !Number.isSafeInteger(decisionTimeoutMs) || decisionTimeoutMs < 1 ||
-      typeof resumeAfterAnswer !== 'boolean' ||
-      observe !== undefined && typeof observe !== 'function' ||
-      faultInjection !== undefined && typeof faultInjection !== 'function' ||
-      !Number.isSafeInteger(sweepPage) || sweepPage < 1 || sweepPage > 1000) {
+  const {checkpointTtlMs, leaseMs, maxReviewBytes, decisionTimeoutMs, resumeAfterAnswer} =
+    installedCheckpointLimits(authorization);
+  if (!Number.isSafeInteger(sweepPage) || sweepPage < 1 || sweepPage > 1000) {
     fail('InvalidRemoteHostAuthorization');
   }
   const decisionBudget = createAuthorizationDecisionBudget({

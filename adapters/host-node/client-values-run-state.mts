@@ -18,7 +18,8 @@ type SavedStatusSource = Readonly<{
   authorize(): Promise<boolean>;
   refusal<T>(cause: unknown, cancelled: () => T, denied: () => T, changed: () => T, failed: () => T): T;
   claim(): ReturnType<typeof borrowNodeValuesSettledStop> | undefined;
-  read(rows: Rows, stamp: DataStamp | undefined, sameStamp: (before: DataStamp, after: DataStamp) => boolean): object;
+  read(rows: Rows, stamp: DataStamp | undefined, sameStamp: (before: DataStamp, after: DataStamp) => boolean,
+    acknowledged?: DataStamp): object;
   observe(snapshot: object, at: bigint): Promise<AvailableObservation>;
   current(evidence: RunStateObservation): void;
   stage(evidence: RunStateObservation, write: () => void): void;
@@ -30,8 +31,10 @@ type SavedStatusSource = Readonly<{
 type StatusResult = Readonly<{wire: string}> | Readonly<{kind: 'refused' | 'cancelled' | 'state'; code: string; cause: unknown}>;
 type Runtime = Readonly<{
   clientRestoreJournalSavedRunState(saved: object): unknown;
+  clientNodeSavedRunStatusReadError(issue: unknown): unknown;
   clientNodeStatusRun(journal: ScopedFacts, source: SavedStatusSource,
-    fund: Operation['commonStatus']['fund'], release: () => Promise<void>, readOnly: boolean): Promise<StatusResult>;
+    fund: Operation['commonStatus']['fund'], release: () => Promise<void>, readOnly: boolean,
+    confirmUnclaimedStart: boolean): Promise<StatusResult>;
 }>;
 type RetainedRunState =
   | Readonly<{kind: 'retained'; wire: string}>
@@ -52,12 +55,13 @@ type Operation = Readonly<{
 const fail = (code: string) => Object.assign(new Error(code), {code});
 
 export function bindNodeValuesRunState(moon: unknown,
-  journal: Pick<NodeValuesJournal, 'scopedFacts' | 'publisherInstallation'>) {
+  journal: Pick<NodeValuesJournal, 'scopedFacts' | 'publisherInstallation'>,
+  confirmUnclaimedStart = false) {
   const runtime = moon as Runtime;
   if (typeof runtime?.clientRestoreJournalSavedRunState !== 'function' || typeof runtime.clientNodeStatusRun !== 'function') {
     throw fail('RunStateObservationUnavailable');
   }
-  const readSaved = bindJournalSavedRunRead(moon);
+  const readSaved = bindJournalSavedRunRead(moon, runtime.clientNodeSavedRunStatusReadError);
   const originalJournal = journal.scopedFacts;
   const {policy} = journal.publisherInstallation(moon);
   function restoreUnpublished(saved: object): RetainedRunState | undefined {
@@ -89,9 +93,16 @@ export function bindNodeValuesRunState(moon: unknown,
         return cause instanceof RunObservationRefusal ? {denied, changed}[cause.kind]() : failed();
       },
       claim,
-      read: (rows, stamp, sameStamp) => {
-        if (saved !== undefined && savedStamp !== undefined && stamp !== undefined &&
-            sameStamp(savedStamp, stamp)) return saved.snapshot;
+      read: (rows, stamp, sameStamp, acknowledged) => {
+        if (saved !== undefined && stamp !== undefined) {
+          // Common confirms this known COMMIT from the successor's stamp.
+          // An absent or changed stamp still needs the complete row decode.
+          if (acknowledged !== undefined && sameStamp(acknowledged, stamp)) {
+            if (!current()) throw new RunObservationRefusal('denied');
+            return saved.snapshot;
+          }
+          if (savedStamp !== undefined && sameStamp(savedStamp, stamp)) return saved.snapshot;
+        }
         const selected = readSaved(ref, rows, current, fund, policy);
         const retained = selected.supported || settled !== undefined ? undefined : restoreUnpublished(selected.original);
         if (settled === undefined && !selected.supported && retained?.kind !== 'retained') {
@@ -132,7 +143,10 @@ export function bindNodeValuesRunState(moon: unknown,
       fundBody: fund.body,
       fundDecode: fund.run,
       fundEncode: fund.nested,
-    }, fundStatus, release, readOnly === true);
+    }, fundStatus, async () => {
+      try {await release();}
+      finally {saved = savedStamp = stopped = undefined;}
+    }, readOnly === true, confirmUnclaimedStart);
     if ('wire' in result) return Object.freeze(JSON.parse(result.wire) as WireRunState);
     if (result.kind === 'cancelled') signal?.throwIfAborted();
     if (result.kind === 'state') throw Object.assign(new Error(result.code, {cause: result.cause}), {code: result.code});

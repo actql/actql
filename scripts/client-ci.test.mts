@@ -37,7 +37,7 @@ import {selectInstalledHostEnvironment, selectInstalledLocalMaterializationEnvir
 import {composeInstalledCheckEnvironment} from '../adapters/host-node/installed-check-environment.mjs';
 import {contentCid} from '../adapters/host-node/local-account-config.mjs';
 import {clientCheckSourceEnvironment} from '../adapters/host-node/fixtures/client-check-source-environment.mjs';
-import {inferPreparationFailureData, inferDispatchFailureData, inferTerminalFailureData,
+import {inferPreparationFailureData, inferDispatchFailureData, inferTerminalFailureData, packedLocalApprovalFailureData,
   createInferFailureObserver, withEffectFixturePreparationDiagnostic, waitForPackedCompositionCheckpoint}
   from './fixtures/packed-infer-preparation-diagnostic.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
@@ -340,6 +340,27 @@ test('packed INFER dispatch evidence preserves an existing original component is
   }
 });
 
+test('packed INFER Local approval retains only bounded dispatch and close evidence', () => {
+  let reads = 0;
+  const secret = {ref: 'private-ref', message: 'secret', cleanupHandle: {}};
+  const causeCodes = ['ClientDispatchCleanupPending', 'EIO'];
+  assert.deepEqual(packedLocalApprovalFailureData('dispatch_failed', {...secret, causeCodes,
+    failureStage: 'dispatch_settlement', leafIssueTag: 9}), {
+    event: 'dispatch_failed', stage: 'dispatch_settlement', causeCodes, leafIssueTag: 9,
+  });
+  assert.deepEqual(packedLocalApprovalFailureData('local_close_pending', {...secret, causeCodes,
+    pending: ['drain', 'checkpoint'], cleanupCodes: ['cleanup:EIO']}), {
+    event: 'local_close_pending', pending: ['drain', 'checkpoint'], causeCodes, cleanupCodes: ['cleanup:EIO'],
+  });
+  assert.equal(packedLocalApprovalFailureData('local_close_pending',
+    {...secret, causeCodes, pending: ['private_path']}), undefined);
+  const opaque: unknown[] = [];
+  Object.defineProperty(opaque, 0, {get() {reads++; throw new Error('private');}});
+  assert.equal(packedLocalApprovalFailureData('local_close_pending',
+    {pending: [], causeCodes: opaque}), undefined);
+  assert.equal(reads, 0);
+});
+
 test('packed INFER terminal failure context excludes Run references rows and opaque values', () => {
   const project = inferTerminalFailureData;
   let reads = 0;
@@ -543,7 +564,7 @@ test('packed composition Source publications retain the authored Host policy bef
       error => (error as HookFault).code === 'InstalledCheckEnvironmentConflict' && (error as HookFault).cause === 'EnvironmentBase');
     const {evidence_bundle_cid: ignored, ...differentHost} = structuredClone(base);
     void ignored;
-    differentHost.host_policy_profile.capacity.max_relation_output_rows++;
+    differentHost.host_policy_profile.capacity.max_relation_output_rows = 1001;
     const differentHostWire = canonicalText({...differentHost,
       evidence_bundle_cid: contentCid(differentHost)});
     assert.throws(() => composeInstalledCheckEnvironment(moon, differentHostWire, canonicalText(unbound)),
@@ -605,7 +626,7 @@ test('public check Source fixture retains independently supplied Remote Effect p
   const original = structuredClone(source);
   const body = JSON.parse(readFileSync(new URL('../spec/local-check-environment.json', import.meta.url), 'utf8'));
   delete body.evidence_bundle_cid;
-  body.host_policy_profile.capacity.max_relation_output_rows += 1;
+  body.host_policy_profile.capacity.max_relation_output_rows = 1001;
   const selected = canonicalText({...body, evidence_bundle_cid:contentCid(body)});
   const document = clientCheckSourceEnvironment(source, selected);
   const moon = {clientProgramCheckEnvironment(wire: string, cid: string) {
@@ -734,8 +755,8 @@ test('packed Source approval preserves the credential Site account identity', ()
       principal: {all: true}, connection: {any_of: ['unused-model']},
       resource: {any_of: ['unused-task']}, operation: {any_of: ['infer']}, exclusions: []}],
   });
-  const setup = script.slice(script.indexOf('const authorization = JSON.parse(readFileSync'),
-    script.indexOf('const pendingScratch ='));
+  const end = script.indexOf('const pendingScratch =');
+  const setup = script.slice(script.lastIndexOf('const authorization = JSON.parse(readFileSync', end), end);
   const actual = JSON.parse(runInNewContext(setup + '\nJSON.stringify(authorization)', {
     readFileSync: () => JSON.stringify({accountConfiguration}),
     sourceReadApproval: true, modelApproval: false,
@@ -789,7 +810,7 @@ test('normal distribution executes all original Explanation consumers once after
   assert(prerequisite && job.steps.indexOf(prerequisite) < job.steps.indexOf(consumer!));
   assert.equal(consumer!.if!, "${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}");
   assert.equal(consumer!['continue-on-error'], undefined);
-  assert.deepEqual(consumer!.env!, prerequisite.env);
+  assert.deepEqual(consumer!.env!, {...prerequisite.env, ACTQL_TEST_LOCAL_NODE_PREBUILT: '1'});
   const directory = mkdtempSync(join(tmpdir(), 'actql-explanation-ci-command-'));
   t.after(() => rmSync(directory, {recursive: true, force: true}));
   writeFileSync(join(directory, 'node'),

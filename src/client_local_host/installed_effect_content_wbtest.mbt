@@ -316,7 +316,7 @@ test "one checked serialized row quotes Local STORE without bypassing the parent
     content=Some(content),
     provider_factory=_ => [],
   ).unwrap()
-  assert_eq(plan.rows, 1)
+  assert_eq(plan.rows, Some(1))
   assert_true(plan.limits.retained_bytes <= 536870912L)
   assert_true(plan.limits.execution_bytes <= 536870912L)
   assert_true(

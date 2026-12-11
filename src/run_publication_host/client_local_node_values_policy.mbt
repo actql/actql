@@ -7,6 +7,7 @@ struct ClientLocalNodeValuesInstalledPolicy {
   adoption_cid : String
   authority_scope_cid : String
   account : ClientLocalNodePolicyAccount
+  published_result_required : Bool
 }
 
 ///|
@@ -55,6 +56,7 @@ pub fn select_client_local_node_values_installed_policy(
   adoption : Bytes,
   bootstrap~ : ClientLocalProductBootstrapProfile = StandardLocal,
   https_scope~ : String? = None,
+  configured_source_scope~ : String? = None,
   current_account~ : @authorization.AdmittedAccountConfiguration? = None,
 ) -> Result[
   (ClientLocalNodeValuesInstalledPolicy, String),
@@ -136,10 +138,13 @@ pub fn select_client_local_node_values_installed_policy(
     }
   }
   let adoption_cid = "sha256:" + @sha.hex(adoption)
-  let authority_scope_cid = match (bootstrap, https_scope) {
-    (ConfiguredHttpsHost, Some(scope)) if local_run_policy_original_cid(scope) =>
-      scope
-    (StandardLocal | ConfiguredHost, None) =>
+  let authority_scope_cid = match
+    (bootstrap, https_scope, configured_source_scope) {
+    (ConfiguredHttpsHost, Some(scope), None)
+    | (StandardLocal | ConfiguredHost, None, Some(scope)) if local_run_policy_original_cid(
+        scope,
+      ) => scope
+    (StandardLocal | ConfiguredHost, None, None) =>
       match
         client_local_authority_scope_body(
           installation.account,
@@ -166,6 +171,7 @@ pub fn select_client_local_node_values_installed_policy(
         adoption_cid,
         authority_scope_cid,
         account,
+        published_result_required: false,
       },
       profile.result_policy_cid,
     ),
@@ -194,11 +200,20 @@ pub fn ClientLocalNodeValuesInstalledPolicy::matches_configured_run_scope(
 }
 
 ///|
+pub fn ClientLocalNodeValuesInstalledPolicy::require_published_result(
+  self : Self,
+) -> Self {
+  { ..self, published_result_required: true, }
+}
+
+///|
 pub fn[Cause] ClientLocalNodeValuesInstalledPolicy::unpublished_result_read_issue(
   self : ClientLocalNodeValuesInstalledPolicy,
 ) -> ClientSavedResultReadIssue[Cause] {
   match self.profile.bootstrap {
     ConfiguredHttpsHost => SavedResultAccessDenied
+    StandardLocal | ConfiguredHost if self.published_result_required =>
+      SavedResultAccessDenied
     StandardLocal | ConfiguredHost => SavedResultUnavailable
   }
 }
@@ -228,9 +243,21 @@ pub fn client_local_node_values_allows_submission(
   current_account : @authorization.AdmittedAccountConfiguration,
   named_realization : String,
 ) -> Bool {
+  client_local_node_values_submission_decision(
+    selected, current_account, named_realization,
+  )
+  is Some(@authorization.Allow(_))
+}
+
+///|
+pub fn client_local_node_values_submission_decision(
+  selected : ClientLocalNodeValuesInstalledPolicy,
+  current_account : @authorization.AdmittedAccountConfiguration,
+  named_realization : String,
+) -> @authorization.AccountOutcome? {
   if selected.account is ConfiguredAccount(expected) &&
     current_account.account_id() != expected.account_id() {
-    return false
+    return None
   }
   let (principal, connection, named) = client_local_node_values_installed_control(
     selected,
@@ -240,13 +267,14 @@ pub fn client_local_node_values_allows_submission(
   } else {
     ("run", "submit")
   }
-  @authorization.evaluate_account(current_account, {
-    principal,
-    connection,
-    resource,
-    operation,
-  })
-  is @authorization.Allow(_)
+  Some(
+    @authorization.evaluate_account(current_account, {
+      principal,
+      connection,
+      resource,
+      operation,
+    }),
+  )
 }
 
 ///|

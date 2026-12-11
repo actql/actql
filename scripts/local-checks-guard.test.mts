@@ -28,7 +28,7 @@ type EvidenceSummary = {
     exitedAt: string; error?: string; streamErrors: {stream: string; code: string}[]}[];
   errors: {stage: string; code: string}[];
 };
-type PipeTrace = {event: string; pid: number; parentPid: number};
+type PipeTrace = {event: string; pid: number; parentPid: number; stream?: 'stdout' | 'stderr'; code?: number};
 type Processes = {status: number | null; error?: string; rows: string};
 
 const tinyResources = {memoryBytes: 16 * 1024 * 1024, diskBytes: 1024 * 1024, cpuThreads: 1};
@@ -122,7 +122,8 @@ const locateEvidence = `const fs = require('fs'), path = require('path');
 // both supervisor streams actual pipes, checked by each receiver with fstat.
 function pipedRun(f: Fixture, {exitCode = 0, failEvidence = false, stdout = 'drain',
   stderr = 'drain', cancellation, outputBytes = 200000, failFinalEvidence = false,
-  cancelBeforeReady = false, delayGroupInspection = false, failExitEvidence = false}: PipeOptions = {}) {
+  cancelBeforeReady = false, delayGroupInspection = false, failExitEvidence = false}: PipeOptions = {},
+  forwardingTest?: TestOutcome) {
   const caller = join(f.directory, 'caller.mjs'), receiver = join(f.directory, 'receiver.cjs');
   const ready = join(f.directory, 'output-ready'), done = join(f.directory, 'caller-done');
   const release = join(f.directory, 'release-handler'), handlerReady = join(f.directory, 'handler-ready');
@@ -272,13 +273,32 @@ function pipedRun(f: Fixture, {exitCode = 0, failEvidence = false, stdout = 'dra
     '{ "$1" "$2" 2>&1 1>&3 | "$1" "$3" "$5" "$9" "$6" "$7"; } 3>&1 | "$1" "$3" "$4" "$8" "$6" "$7"',
     'pipe-fixture', process.execPath, caller, receiver, out, err, ready, done, stdout, stderr],
   {env, encoding: 'utf8', timeout: 15000});
-  if (result.error || result.signal) {
-    // The shell's kill bound alone cannot identify which descendant stayed
-    // alive. Preserve its captured streams and report fixed-fixture lifecycle
-    // metadata even when spawnSync did not return a normal pipeline status.
+  const elapsed = performance.now() - started;
+  const error = (result.error as NodeJS.ErrnoException | undefined)?.code;
+  let trace: PipeTrace[] = [];
+  let traceError: string | undefined;
+  try {
+    if (existsSync(lifecycle)) {
+      trace = readFileSync(lifecycle, 'utf8').trim().split('\n').filter(Boolean)
+        .map(line => JSON.parse(line) as PipeTrace);
+    }
+  } catch (cause) {
+    traceError = (cause as NodeJS.ErrnoException).code ?? (cause as Error).name;
+  }
+  const receiverTimeouts = trace.filter(item => item.event === 'receiver-bound').map(item => item.stream);
+  const callerCompleted = !result.error && !result.signal &&
+    trace.some(item => item.event === 'caller-done' && item.code === result.status) &&
+    ['stdout', 'stderr'].every(stream =>
+      trace.some(item => item.event === 'receiver-exit' && item.stream === stream && item.code === 0));
+  const termination = error === 'ETIMEDOUT' ? 'parent-timeout'
+    : receiverTimeouts.length > 0 ? 'receiver-timeout'
+    : callerCompleted ? 'caller-completed' : 'unknown';
+  const finish = {termination, receiverTimeouts, status: result.status, signal: result.signal, error, traceError};
+  const reportFailure = () => {
+    // Preserve the owned children and exit records for both external kills
+    // and assertion failures after a normal pipeline return.
     writeFileSync(join(f.directory, 'pipe-shell.stdout'), result.stdout ?? '');
     writeFileSync(join(f.directory, 'pipe-shell.stderr'), result.stderr ?? '');
-    const trace: PipeTrace[] = existsSync(lifecycle) ? readFileSync(lifecycle, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse as (input: string) => PipeTrace) : [];
     const records = attempts(f).map(directory => {
       try {
         const record = summary(directory);
@@ -290,8 +310,8 @@ function pipedRun(f: Fixture, {exitCode = 0, failEvidence = false, stdout = 'dra
             ({status, code, signal, streamsComplete})), errors: record.errors};
       } catch (error) { return {unreadable: (error as NodeJS.ErrnoException).code ?? (error as Error).name}; }
     });
-    const state: {processes?: Processes; [name: string]: unknown} = {shellPid: result.pid, error: (result.error as NodeJS.ErrnoException | undefined)?.code, status: result.status, signal: result.signal,
-      elapsed: performance.now() - started, outputReady: existsSync(ready),
+    const state: {processes?: Processes; [name: string]: unknown} = {shellPid: result.pid, ...finish,
+      elapsed, outputReady: existsSync(ready),
       callerDone: existsSync(done) ? readFileSync(done, 'utf8') : null,
       capturedBytes: {shellStdout: Buffer.byteLength(result.stdout ?? ''),
         shellStderr: Buffer.byteLength(result.stderr ?? ''),
@@ -307,10 +327,18 @@ function pipedRun(f: Fixture, {exitCode = 0, failEvidence = false, stdout = 'dra
       rows: processes.stdout ?? ''};
     writeFileSync(join(f.directory, 'pipe-failure.json'), JSON.stringify(state, null, 2) + '\n');
     f.diagnostic(`Pipe fixture failure: ${JSON.stringify(state)}`);
+  };
+  if (forwardingTest) {
+    forwardingTest.diagnostic(`Caller forwarding elapsed: ${elapsed.toFixed(3)} ms ${JSON.stringify(finish)}`);
+    forwardingTest.after(() => {
+      if (!forwardingTest.passed) reportFailure();
+    });
+  } else if (result.error || result.signal) {
+    reportFailure();
   }
   assert.equal(result.error, undefined, 'caller delivery must not need the external kill bound');
   assert.equal(result.signal, null);
-  return {...result, elapsed: performance.now() - started,
+  return {...result, elapsed,
     stdout: readFileSync(out), stderr: readFileSync(err, 'utf8'),
     events: existsSync(events) ? readFileSync(events, 'utf8').trim().split('\n').map(JSON.parse as (input: string) => unknown) : []};
 }
@@ -411,7 +439,7 @@ for (const stream of ['stdout', 'stderr']) {
   for (const mode of ['stall', 'closed'] as const) {
     for (const exitCode of [0, 7]) {
       test(`${mode} caller ${stream} has a bounded exit and preserves command status ${exitCode}`, t => {
-        const f = fixture(t), result = pipedRun(f, {exitCode, [stream]: mode});
+        const f = fixture(t), result = pipedRun(f, {exitCode, [stream]: mode}, t);
         assert.equal(result.status, exitCode || 1, result.stderr.slice(-2000));
         assert.ok(result.elapsed < 10000, `forwarding took ${result.elapsed}ms`);
         const [evidence] = attempts(f), record = summary(evidence);

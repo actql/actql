@@ -143,14 +143,14 @@ import {createServer} from 'node:https';
 import {createRequire} from 'node:module';
 import {userInfo} from 'node:os';
 import {resolve} from 'node:path';
-import {DatabaseSync} from 'node:sqlite';
-import {connect} from '@actql/node';
-import * as publicCheckSdk from '@actql/sdk';
+import {observePackedQueryJournal} from './packed-query-journal.mjs';
 import {exerciseUnaliasedColumnOrigins} from './unaliased-column-origin.mjs';
 import {exerciseGraphArgumentChecks, graphArgumentCheckInventory, graphArgumentNoExecution,
   requireGraphArgumentCheckReport} from './graph-argument-check.mjs';
-import {openInstalledRemoteHttpHost} from
-  '@actql/local-node/http-host';
+const journal = observePackedQueryJournal();
+const [{connect}, publicCheckSdk, {openInstalledRemoteHttpHost}] = await Promise.all([
+  import('@actql/node'), import('@actql/sdk'), import('@actql/local-node/http-host'),
+]);
 const {createLocalRetainedStore} = await import(new URL(
   './adapters/store-local/files.mjs', import.meta.resolve('@actql/local-node')) as unknown as string) as typeof import('../../adapters/store-local/files.mjs');
 import {exercisePublicQueryInput, publicQueryResultOracles, querySuccesses, queryRefusals, inferRefusals, sourceRows, sourceFreeSuccesses, sourceFreeRefusals, queryCompositionSuccesses, queryCompositionRefusals, pipeResultSuccesses, pipeResultRefusals, pipeResultExecutionFailures, relationDataSuccesses, relationDataRefusals}
@@ -267,7 +267,7 @@ type DuckDb = {
 type SnapshotRequest = {key: string; bytes: number; frame: number; parentDirectory: string};
 type FixtureIssue = Error & {evidenceError?: unknown};
 
-async function executePackedQueryFixture() {
+async function executePackedQueryFixture(journal: ReturnType<typeof observePackedQueryJournal>) {
 const prepareNativeGraph = process.argv.includes('--prepare-native-graph-fixture');
 if (prepareNativeGraph) assert.equal(process.argv.length, 3, 'Native fixture preparation cannot select cases');
 const transport = process.env.ACTQL_TEST_QUERY_TRANSPORT as Transport | undefined;
@@ -1116,14 +1116,8 @@ DuckDBPreparedStatement.prototype.stream = function(...args: unknown[]) {
   }
   return Reflect.apply(stream, this, args);
 };
-const observe = (directory: string) => () => {
-  const journal = new DatabaseSync(resolve(directory, 'requests',
-    'client-requests.sqlite3'), {readOnly: true});
-  try {
-    return {sourceIo, sourceReads, sourceReadSessions, sourceReadCommands, acceptedRuns: journal.prepare(
-      'SELECT COUNT(*) AS count FROM client_requests').get()!.count as number};
-  } finally { journal.close(); }
-};
+const observe = (directory: string) => () => ({sourceIo, sourceReads, sourceReadSessions,
+  sourceReadCommands, acceptedRuns: journal.counts(directory, true).runs});
 // Current Graph acceptance runs in the driver's shared public Host regression:
 // constructor/MATCH/TRAIL, physical snapshot roundtrip and inventory-derived
 // pre-admission refusals. Retired SGA fixtures are not execution coverage.
@@ -1152,15 +1146,8 @@ async function exercisePackedGraphArgumentChecks(mode: Mode) {
       sourceOpens, sourceIo: sourceIo - before.sourceIo, sourceReads: sourceReads - before.sourceReads,
       sourceReadSessions: sourceReadSessions - before.sourceReadSessions};
     for (const directory of directories) {
-      const journal = new DatabaseSync(resolve(directory, 'requests',
-        'client-requests.sqlite3'), {readOnly: true});
-      try {
-        const row = journal.prepare(`SELECT COUNT(*) AS runs,
-          COALESCE(SUM(dispatch_reserved), 0) AS dispatchReservations,
-          COALESCE(SUM(physical_start_reserved), 0) AS physicalReservations
-          FROM client_requests`).get();
-        for (const key of ['runs', 'dispatchReservations', 'physicalReservations'] as const) value[key] += row![key] as number;
-      } finally { journal.close(); }
+      const row = journal.counts(directory);
+      for (const key of ['runs', 'dispatchReservations', 'physicalReservations'] as const) value[key] += row[key];
     }
     return value;
   };
@@ -1442,7 +1429,9 @@ for (const [index, cohort] of cohorts.entries()) {
     ? createRetainedGraphAuthorization() : undefined;
   const physicalDispatches: string[] = [];
   const retainedLeases: RetainedLease[] = [];
-  const observedAuthorization = hostFailures.authorization(authorization === undefined ? undefined :
+  // Keep the standard Local installation identical to exercisePublicCheck.
+  // An observe-only authorization object would select the separate Journal.
+  const observedAuthorization = authorization === undefined ? undefined : hostFailures.authorization(
     observeInputStageStore(observeRetainedGraphDispatch(authorization, physicalDispatches), retainedLeases));
   await exercisePublicQueryInput(connect, {mode: 'local', owner: 'local',
     durability: 'durable', installation: {directory,
@@ -1571,4 +1560,5 @@ if (!scopeOnly && (transport === undefined || transport === 'tail'))
 }
 
 }
-await executePackedQueryFixture();
+try {await executePackedQueryFixture(journal);}
+finally {journal.restore();}

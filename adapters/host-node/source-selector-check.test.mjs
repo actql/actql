@@ -7,15 +7,17 @@ import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
-import {DatabaseSync} from 'node:sqlite';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import test, {after} from 'node:test';
 import * as sdk from '../../packages/sdk/index.mjs';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {validCheckOutcome} from '../../packages/client-wire/index.mjs';
 import {createInstalledConnectorTable} from './installed-connectors.mjs';
+import {observeSourceRequestJournal} from './fixtures/source-request-journal-observation.mjs';
 import {canonicalJson, contentCid, createLocalAuthorizationGate} from './local-account-config.mjs';
 import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from './embedded-local.mjs';
+import {configuration as modelConfiguration} from '../../scripts/fixtures/installed-infer-fixture.mjs';
+import {providerBindingOriginals} from '../../scripts/fixtures/model-provider-binding-fixture.mjs';
 
 const scratch = new URL('../../_build/source-selector-check/', import.meta.url);
 await mkdir(scratch, {recursive: true});
@@ -53,8 +55,9 @@ const absentReason = (result, selector, pointer = '/stages/0/inputs/rows/view', 
 
 async function fixture(t, entrance, {registered = false, namespace = 'registrations',
   grant = 'allow', grantNamespace = namespace, unstable = false, accountFile, omitNamespace = false,
-  submissionRead = false} = {}) {
+  submissionRead = false, configuredModel = false, standaloneSigned = false, legacyJournal = false} = {}) {
   const root = await mkdtemp(new URL(`${entrance}-`, scratch).pathname);
+  const directory = join(root, 'state');
   const counts = {sourcePages: 0, physicalTarget: 0, credentials: 0, model: 0, effect: 0, resume: 0, dispatch: 0};
   let sourceProfilePath, connectorTable, client, host, server;
   t.after(async () => {
@@ -91,19 +94,31 @@ async function fixture(t, entrance, {registered = false, namespace = 'registrati
         },
       })}}]);
   }
-  const installation = {directory: join(root, 'state'), sourceProfilePath, connectorTable,
+  const modelEnvironment = configuredModel ? JSON.parse(baseWire) : undefined;
+  const installation = {directory, sourceProfilePath, connectorTable,
     ...(omitNamespace ? {} : {sourceSelectorNamespace: namespace}),
     resolveSourceSecret() {counts.credentials++; assert.fail('Check must not resolve credentials');},
-    llm: {transport: () => [{providerId: 'selector-test-model', validatePrompt: () => false,
-      invoke() {counts.model++; assert.fail('Check must not invoke Model');}}]},
-    effectInstallation: {environmentWire: baseWire,
+    ...(!standaloneSigned ? {llm: {transport: () => [{providerId: configuredModel ? 'models/packed' : 'selector-test-model', validatePrompt: () => false,
+      ...(configuredModel ? {
+        bindingOriginals: providerBindingOriginals('models/packed', {selector: 'packed-risk-model'}),
+        physicalPreflight() {assert.fail('Check must not prepare Model dispatch');},
+        observeEgress() {assert.fail('Check must not observe Model I/O');},
+        quantityCapacity: {limits: {tokens: 1n, costUnits: 0n, durationMs: 1n},
+          perAttempt: {tokens: 1n, costUnits: 0n, durationMs: 1n}},
+      } : {}),
+      invoke() {counts.model++; assert.fail('Check must not invoke Model');}}]}} : {}),
+    ...(standaloneSigned ? {} : configuredModel ? {modelInstallation: modelConfiguration(modelEnvironment).installation,
+      hostCapacityPolicy: modelEnvironment.host_policy_profile.capacity} :
+      {effectInstallation: {environmentWire: baseWire,
       execute() {counts.effect++; assert.fail('Check must not execute Effect');},
-      resume() {counts.resume++; assert.fail('Check must not resume Effect');}},
+      resume() {counts.resume++; assert.fail('Check must not resume Effect');}}}),
     authorization: {...(accountFile ? {accountConfig: accountFile} : {accountConfiguration: account(grant, grantNamespace, submissionRead)}),
+      ...(legacyJournal ? {sweepPage: 1} : {}),
       hostKey: {keyId: 'selector-host', privateKey: keys.privateKey.export({format: 'pem', type: 'pkcs8'})},
       reviewers: [{keyId: 'selector-reviewer', reviewerId: 'selector-reviewer', principalId: principal,
         publicKey: keys.publicKey.export({format: 'pem', type: 'spki'})}]},
   };
+  const journal = observeSourceRequestJournal(t, installation.directory);
   if (entrance === 'local') {
     client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation});
   }
@@ -116,14 +131,10 @@ async function fixture(t, entrance, {registered = false, namespace = 'registrati
     client = await sdk.connect({mode: 'remote', endpoint: `https://127.0.0.1:${server.address().port}/`, token: 'selector-token'});
   }
   const assertCheckOnly = (submitted = 0) => {
-    const db = new DatabaseSync(join(root, 'state/requests/client-requests.sqlite3'), {readOnly: true});
-    try {
-      assert.deepEqual({...db.prepare(`SELECT COUNT(*) AS runs, COALESCE(SUM(dispatch_reserved),0) AS dispatch,
-        COALESCE(SUM(physical_start_reserved),0) AS physical FROM client_requests`).get(),
-        submissions: db.prepare('SELECT COUNT(*) AS n FROM client_submitted_intents').get().n,
-        issued: db.prepare('SELECT issued_count AS n FROM client_submitted_intent_custody').get().n},
-      {runs: 0, dispatch: 0, physical: 0, submissions: submitted, issued: submitted});
-    } finally {db.close();}
+    assert.deepEqual(journal.counts(), {
+      runs: 0, dispatchReservations: 0, physicalReservations: 0,
+      submissions: submitted, issuedSubmissions: submitted,
+    });
     assert.deepEqual(counts, {sourcePages: 0, physicalTarget: 0, credentials: 0, model: 0, effect: 0, resume: 0, dispatch: 0},
       '[check-mutation:selector-public-no-execution]');
   };
@@ -131,10 +142,12 @@ async function fixture(t, entrance, {registered = false, namespace = 'registrati
 }
 
 for (const entrance of ['local', 'https']) {
-  test(`${entrance}: original Program refusal exposes passive selector diagnostics without Run admission`, async t => {
+  for (const configuredModel of [false, true]) test(
+    `${entrance}: original Program refusal exposes passive selector diagnostics without Run admission${configuredModel ? ' with Model installed' : ''}`,
+    async t => {
     // Same-intent lookup needs its own Host read permission; this grants no
     // Source read, Model call, physical start or Run acceptance.
-    const f = await fixture(t, entrance, {submissionRead: true}), input = program();
+    const f = await fixture(t, entrance, {submissionRead: true, configuredModel}), input = program();
     let rejection;
     try {await f.client.start(input);} catch (error) {rejection = error;}
     assert.equal(rejection?.code, 'SubmissionNotAccepted');
@@ -288,3 +301,18 @@ for (const entrance of ['local', 'https']) {
     f.assertCheckOnly();
   });
 }
+
+for (const legacyJournal of [false, true]) test(
+  `signed Local selector refusals return each successful preparation while the Host stays open (${legacyJournal ? 'legacy' : 'combined'})`, async t => {
+  const f = await fixture(t, 'local', {standaloneSigned: true, submissionRead: true, legacyJournal});
+  const valid = JSON.parse(await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8'));
+  // More than the 32 live producers that the same Host supports.
+  for (let i = 0; i < 33; i++) {
+    await assert.rejects(f.client.start(valid), error => {
+      assert.equal(error.code, 'SubmissionPreparationFailed', `attempt ${i + 1}: ${error.cause?.code ?? ''}`);
+      assert.equal(sdk.getSubmissionOutcome(error).problem.code, 'ACTQL_E_ACCOUNT_NO_MATCH');
+      return true;
+    });
+  }
+  f.assertCheckOnly(33);
+});

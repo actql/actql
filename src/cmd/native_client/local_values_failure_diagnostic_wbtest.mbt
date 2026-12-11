@@ -106,6 +106,64 @@ test "Values command projects only the original typed row execution limit" {
 }
 
 ///|
+test "Native Result wire byte refusal uses the established public execution limit" {
+  local_command_diagnostic_reset()
+  let refusal : @encode.OutputByteRefusal = {
+    requested: 2,
+    available: 1,
+    limit: 65536,
+  }
+  let failure : @local_publication.NativeCapturedRunPublicationPreparationIssue = PrepareCleanup(
+    Output(0, ResultByteLimit(refusal)),
+    [{ result: 0, issue: Closed, }],
+  )
+  local_captured_publication_command_diagnostic(failure)
+  let detail = local_values_publication_failure_message(Publication(failure))
+  assert_eq(
+    local_command_primary_diagnostic(detail),
+    (
+      "ACTQL_E_EXECUTION_LIMIT", "LocalResultPublicationNotReady: result_wire_bytes limit (requested 2 additional bytes, 1 bytes available, limit 65536 bytes)",
+    ),
+  )
+  local_command_diagnostic_reset()
+}
+
+///|
+test "Values command returns the byte refusal and both original lookup IDs" {
+  local_command_diagnostic_reset()
+  let issue : @local_host.NativeClientValuesWorkIssue = Execution(
+    Driver(
+      ExecutionCapacityRefusal(ExecutionLimit, 2157376L, 1841643L, 536870912L),
+    ),
+  )
+  local_values_command_diagnostic(issue)
+  let detail = local_values_capacity_message(
+    "LocalOriginalValuesWorkUnavailable", issue,
+  )
+  let request = "sha256:" + "a".repeat(64)
+  let attempt = "cli-" + "b".repeat(64)
+  let message = detail +
+    " originalSubmissionRequestId=" +
+    request +
+    " originalOperationAttemptId=" +
+    attempt +
+    " (reconcile with lookup-request; do not resend this operation)"
+  let expected = ("ACTQL_E_EXECUTION_LIMIT", message)
+  assert_eq(local_command_primary_diagnostic(message), expected)
+  let wire = local_command_failure_text(message, true)
+  assert_true(wire.contains(expected.0))
+  assert_true(
+    wire.contains(
+      "2157376 additional bytes, 1841643 bytes available, limit 536870912 bytes",
+    ),
+  )
+  assert_true(wire.contains(attempt))
+  assert_true(wire.contains(request))
+  assert_true(wire.contains("do not resend this operation"))
+  local_command_diagnostic_reset()
+}
+
+///|
 test "Values failure diagnostics distinguish normalization budget from graph and current" {
   let fields : Map[Int32, Int64] = Map([])
   let emit = (tag, value) => fields[tag] = value

@@ -1,0 +1,53 @@
+import type {WireRunView} from './interactive-control.generated.js';
+import type {WireAttachedRun, WireConnection, WireOwnerCursor, WireOwnerObservations, WireOwnerRef, WireRunRef} from './index.js';
+export declare function validWaitWireFields(until: unknown, since: unknown): boolean;
+export declare function admitAttachReference(ref: unknown, check: (ref: unknown) => boolean): WireRunRef | undefined;
+export declare function admitAttachedRun(value: unknown, selected: WireConnection, requested: WireRunRef,
+  check: (value: unknown, selected: WireConnection) => boolean): WireAttachedRun;
+export declare function validInspectHostInput(validRef: boolean, validLimits: () => boolean): boolean;
+export declare function readBoundedInspectWire(wire: unknown, maxBytes: number,
+  measure: (text: string) => number, parse: (text: string) => unknown): unknown;
+export declare function validRunInspectView(view: unknown, expected: WireRunRef | undefined,
+  shape: (view: unknown) => boolean): view is WireRunView;
+export declare function validInspectLegacyState(view: WireRunView): boolean;
+export declare function inspectHasPark<T>(pause: T | undefined): pause is T;
+export declare function validOwnerWireRequest(body: unknown, cursorShape: (value: unknown) => boolean): boolean;
+export declare function ownerWireLimits(): Readonly<{maxEntries:number;maxWireBytes:number}>;
+export declare function validOwnerWireReply(value: unknown, ref: WireRunRef,
+  limits: {maxEntries:number;maxWireBytes:number;cursors?:readonly WireOwnerCursor[]},
+  refShape: (value:unknown) => boolean, measure: (value:unknown, maxBytes:number) => boolean,
+  shape: (value:unknown) => boolean): value is WireOwnerObservations;
+export declare function ownerSnapshotChecks(value: WireOwnerObservations, ref: WireRunRef):
+  readonly {expected:string; claim:unknown}[];
+export declare function ownerSnapshotMatches(computed: string, expected: string): boolean;
+export declare function defaultOwnerWireRequest(cursors?: readonly WireOwnerCursor[], maxEntries?: number, maxWireBytes?: number):
+  {cursors:readonly WireOwnerCursor[];maxEntries:number;maxWireBytes:number};
+type Position = {generation:string;revision:number;entryCid:string};
+type Observed = Extract<WireOwnerObservations['owners'][number], {kind:'observed'}>;
+export declare function ownerHostKey(value: unknown, admit: (value:unknown) => string): string;
+export declare function validOwnerPosition(value: unknown, admit: (value:unknown) => boolean): value is Position;
+export declare function validOwnerHostCursors(cursors: unknown, ownerKey: (value:unknown) => string): boolean;
+export declare function prepareOwnerSources<T>(supplied: readonly T[], codecAvailable:boolean,
+  capture: (source:T, isProblem:boolean) => T, ownerKey: (value:unknown) => string,
+  validate: (kinds:readonly string[],keys:readonly string[],problems:readonly string[]) => boolean): readonly T[] | undefined;
+export declare function projectOwnerSnapshot<T>(value: T, limit: number,
+  validate: (fields:readonly string[],revision:()=>number,limit:number,measure:()=>number) => '' | 'acquisition_failed' | 'limit_exceeded',
+  measure: () => number, capture: () => T): {snapshot?:T; snapshotProblem?: {kind:'limit_exceeded'|'acquisition_failed'}};
+export declare function planOwnerHistory(formal: boolean, index: number, decode: () => unknown):
+  {history:Observed['history'];read:boolean;after:Position|null};
+export declare function projectOwnerHistory(page: unknown, owner: WireOwnerRef,
+  problem: (kind:string) => boolean, project: () => unknown, sign: (position:Position) => string):
+  {history:Observed['history'];head:Position|null|undefined};
+export declare function ownerDisclosure<T>(collected: readonly unknown[], cursorKeys:readonly string[],
+  ownerKey:(value:unknown) => string,
+  select:(kinds:readonly WireOwnerRef['kind'][],dispositions:readonly number[],keys:readonly string[],cursors:readonly string[]) => T): T;
+export declare function projectObservedOwner(owner: WireOwnerRef, snapshot: unknown, problem: unknown,
+  history: Observed['history'], head: Position | null | undefined, digest: () => string):
+  {view:Observed;vector:{owner:WireOwnerRef;snapshotCid?:string;historyHead?:Position|null}};
+export declare function setUnmatchedOwnerCursors(envelope: unknown, indices: readonly number[]): void;
+export declare function fitOwnerProjection(view: unknown, vector: unknown, slotBytes: number,
+  fit: (slotBytes:number, history:boolean, snapshot:boolean, measure:(step:'full'|'drop_history'|'drop_snapshot')=>number)=>boolean,
+  measure:()=>number, appendView:()=>void, appendVector:()=>void): boolean;
+export declare function validOwnerCursorClock(value: unknown): value is number;
+export declare function ownerCursorExpiry(now: number, maxAge: number): number;
+export declare function ownerCursorTime(expiry: number, now: () => number): 'cursor_mismatch' | 'cursor_expired' | 'matched';

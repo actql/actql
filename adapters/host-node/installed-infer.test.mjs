@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
-import {scopedModelHolding} from '../../scripts/fixtures/model-custody-fixture.mjs';
+import {readCombinedModelEvidence, readCombinedModelEvidenceFile} from '../../scripts/fixtures/model-custody-fixture.mjs';
 import {providerBindingOriginals} from '../../scripts/fixtures/model-provider-binding-fixture.mjs';
 import {execFileSync} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
 import {mkdtemp, readFile, rm} from 'node:fs/promises';
+import {existsSync} from 'node:fs';
 import {createServer} from 'node:https';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
-import {DatabaseSync} from 'node:sqlite';
+import {DatabaseSync, StatementSync} from 'node:sqlite';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import test from 'node:test';
 import {inspect} from 'node:util';
@@ -15,10 +16,6 @@ import {connect, getSubmissionInput, getSubmissionOutcome} from '../../packages/
 import {openInstalledRemoteHttpHost} from './embedded-local.mjs';
 import {canonicalJson, contentCid} from './local-account-config.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
-import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
-import {createPublicationContractControlFixture} from
-  '../host-common/publication-contract-control.fixture.mjs';
-import {loadPrivateEvidenceKey} from './fixtures/raw-private-evidence-key.fixture.mjs';
 
 // Publish Model declarations under the SAME explicit operator policy as the
 // Host. The ordinary Local default now selects its own nominal row ceiling;
@@ -364,6 +361,79 @@ async function installedDependencyConfiguration(variant) {
   return {installation, taskCid};
 }
 
+function modelRunHolding(role, run, store) {
+  return contentCid({role, slot: -1, run_definition_cid: run, store_authority_cid: store,
+    version: 'actql-model-private-holding/0.1'});
+}
+
+// Match the exact evidence INSERT on the real SQLite loan, using the admitted
+// Entry's identity rather than a TypeScript callback name or write count.
+function observeCombinedEvidenceWrites(failRole) {
+  const prepare = DatabaseSync.prototype.prepare;
+  const exec = DatabaseSync.prototype.exec;
+  const run = StatementSync.prototype.run;
+  const writers = new WeakMap();
+  const pending = new WeakMap();
+  const completion = [];
+  let failedRole;
+  const scoped = (role, entry, store) => {
+    const attempt = JSON.parse(entry.attempt);
+    return contentCid({version: 'actql-model-scoped-private-holding/0.1',
+      run_definition_cid: entry.run_definition_cid, store_authority_cid: store,
+      scope_cid: JSON.parse(entry.authority).model_invocation_scope_cid,
+      slot_cid: attempt.slot_cid, attempt_cid: attempt.self_cid,
+      attempt: 1, phase: 'settled', role});
+  };
+  DatabaseSync.prototype.prepare = function (sql) {
+    const statement = prepare.call(this, sql);
+    if (/^INSERT INTO main\.actql_records\(/u.test(sql)) writers.set(statement, this);
+    return statement;
+  };
+  DatabaseSync.prototype.exec = function (sql) {
+    const result = exec.call(this, sql);
+    if (sql === 'COMMIT') {
+      const roles = pending.get(this);
+      if (roles !== undefined) completion.push(roles);
+    }
+    if (sql === 'COMMIT' || sql === 'ROLLBACK') pending.delete(this);
+    return result;
+  };
+  StatementSync.prototype.run = function (...args) {
+    const [bindings] = args;
+    const namespace = bindings?.['?1'], key = bindings?.['?2'];
+    const db = writers.get(this);
+    if (db !== undefined && namespace === 'model_evidence_custody' && key.startsWith('sha256:')) {
+      const entryRow = prepare.call(db, "SELECT body FROM actql_records WHERE namespace = 'client_model_call_originals'").get();
+      if (entryRow !== undefined) {
+        const entry = JSON.parse(Buffer.from(entryRow.body).toString('utf8'));
+        const runRow = prepare.call(db, "SELECT body FROM actql_records WHERE namespace = 'client_runs' AND record_key = ?")
+          .get(entry.request_scope_cid);
+        const saved = JSON.parse(Buffer.from(runRow.body).toString('utf8'));
+        const store = JSON.parse(saved.publication_binding)[1];
+        const roles = ['observation_set', 'run_invocation'];
+        const aggregate = roles.find(role => key === modelRunHolding(role, entry.run_definition_cid, store));
+        if (failedRole === undefined && failRole !== undefined &&
+            (aggregate === failRole || key === scoped(failRole, entry, store))) {
+          assert.equal(db.isTransaction, true);
+          failedRole = failRole;
+          throw new Error('InjectedPrivateCaptureWriteFailure');
+        }
+        if (aggregate !== undefined) {
+          const touched = pending.get(db) ?? [];
+          touched.push(aggregate);
+          pending.set(db, touched);
+        }
+      }
+    }
+    return run.apply(this, args);
+  };
+  return {completion, failure: () => failedRole, restore() {
+    DatabaseSync.prototype.prepare = prepare;
+    DatabaseSync.prototype.exec = exec;
+    StatementSync.prototype.run = run;
+  }};
+}
+
 for (const boundary of ['success', 'object-projection', 'keep-projection', 'private-write-failure',
   'usage-overflow', 'usage-overflow-write-failure', 'cancel-after-dispatch',
   'observation-step-failure', 'observation-complete-failure',
@@ -373,10 +443,15 @@ for (const boundary of ['success', 'object-projection', 'keep-projection', 'priv
 test(`ordinary public INFER dispatch and capture custody: ${boundary}`,
   {timeout: 60000}, async t => {
     const {installation, taskCid} = await installedDependencyConfiguration('valid');
+    const failRole = new Map([
+      ['private-write-failure', 'model_slot_capture'],
+      ['usage-overflow-write-failure', 'model_attempt_accounting'],
+      ['observation-step-failure', 'observation_set'],
+      ['observation-complete-failure', 'run_invocation'],
+    ]).get(boundary);
+    const writes = observeCombinedEvidenceWrites(failRole);
+    t.after(writes.restore);
     let calls = 0;
-    let failedWrite = false;
-    let failedObservation = false;
-    let publicationWrites = 0;
     let cancelledDuringExecution = false;
     const injectedFailure = boundary.endsWith('-failure');
     const restarting = boundary.startsWith('restart-');
@@ -397,30 +472,12 @@ test(`ordinary public INFER dispatch and capture custody: ${boundary}`,
         principal: {all: true}, connection: {all: true}, resource: {all: true},
         operation: {all: true}, exclusions: []}],
     })};
-    authorization.faultInjection = async (name, detail) => {
+    authorization.faultInjection = async name => {
       if (cancelledBeforeCapture && !cancelledDuringExecution && calls === 1 &&
           name === 'infer_execution_advanced') {
         cancelledDuringExecution = true;
         await startedRun;
         await run.cancel();
-      }
-      if (name === 'infer_private_holding_commit' &&
-          ['observation_set', 'run_invocation'].includes(detail.role)) {
-        publicationWrites++;
-        if (!failedObservation &&
-            ((boundary === 'observation-step-failure' && detail.role === 'observation_set') ||
-             (boundary === 'observation-complete-failure' && detail.role === 'run_invocation'))) {
-          failedObservation = true;
-          throw new Error('InjectedObservationBoundaryFailure');
-        }
-      }
-      if ((boundary === 'private-write-failure' ||
-          boundary === 'usage-overflow-write-failure') && !failedWrite &&
-          name === 'infer_private_holding_commit' &&
-          detail.role === (failedBeforeCapture ? 'model_attempt_accounting' :
-            'model_slot_capture')) {
-        failedWrite = true;
-        throw new Error('InjectedPrivateCaptureWriteFailure');
       }
       if (boundary === 'cancel-before-publication' &&
           name === 'infer_capture_committed') {
@@ -466,6 +523,7 @@ test(`ordinary public INFER dispatch and capture custody: ${boundary}`,
           import {createServer} from 'node:https';
           import {dirname, join} from 'node:path';
           import {userInfo} from 'node:os';
+          import {DatabaseSync} from 'node:sqlite';
           import {setDefaultCACertificates} from 'node:tls';
           import {connect} from ${JSON.stringify(new URL('../../packages/sdk/index.mjs', import.meta.url).href)};
           import {openInstalledRemoteHttpHost} from ${JSON.stringify(new URL('./embedded-local.mjs', import.meta.url).href)};
@@ -478,9 +536,22 @@ test(`ordinary public INFER dispatch and capture custody: ${boundary}`,
           const oneRowInfer = ${oneRowInfer.toString()};
           let calls = 0;
           const modelTransport = ${modelTransport.toString()};
+          if (boundary === 'restart-before-capture') {
+            const exec = DatabaseSync.prototype.exec;
+            DatabaseSync.prototype.exec = function (sql) {
+              if (sql === 'COMMIT' &&
+                  this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() &&
+                  this.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_model_call_settlements'").get()) {
+                assert.equal(calls, 1);
+                assert.equal(this.isTransaction, true);
+                writeFileSync(1, 'capture-stop before-settlement-commit\\n');
+                process.exit(0);
+              }
+              return exec.call(this, sql);
+            };
+          }
           authorization.faultInjection = name => {
-            if (name === (boundary.startsWith('restart-after-capture')
-              ? 'infer_capture_committed' : 'infer_private_holding_commit')) {
+            if (boundary.startsWith('restart-after-capture') && name === 'infer_capture_committed') {
               assert.equal(calls, 1);
               process.stdout.write('capture-stop\\n', () => process.exit(0));
               return new Promise(() => {});
@@ -529,7 +600,14 @@ test(`ordinary public INFER dispatch and capture custody: ${boundary}`,
         assert.equal(terminal.status, 'needs_reconciliation');
         await assert.rejects(run.result('answer').all());
         assert.equal(calls, 0, 'unknown response custody cannot redispatch');
-        assert.equal(publicationWrites, 0);
+        assert.deepEqual(writes.completion, []);
+        const db = new DatabaseSync(join(root, 'state/state/client.sqlite3'), {readOnly: true});
+        try {
+          const count = db.prepare('SELECT count(*) AS n FROM actql_records WHERE namespace = ?');
+          assert.equal(count.get('client_model_call_originals').n, 1);
+          assert.equal(count.get('client_model_call_settlements').n, 0);
+        } finally { db.close(); }
+        t.diagnostic(JSON.stringify({status: terminal.status, calls, stoppedBeforeSettlementCommit: true}));
         return;
       }
       // A failed private write can be observed before retained cleanup has
@@ -542,20 +620,17 @@ test(`ordinary public INFER dispatch and capture custody: ${boundary}`,
       }
       const successful = boundary === 'success' ||
         boundary.startsWith('restart-after-capture') || objectProjection || keepProjection;
+      t.diagnostic(JSON.stringify({status: terminal.status, calls,
+        failedRole: writes.failure(), completion: writes.completion}));
       assert.equal(terminal.status, successful
         ? 'succeeded' : cancelledBeforeCapture ? 'cancelled' :
           injectedFailure || failedBeforeCapture ? 'failed' : 'cancelled');
       assert.equal(cancelledDuringExecution, cancelledBeforeCapture);
-      assert.equal(failedWrite, boundary === 'private-write-failure' ||
-        boundary === 'usage-overflow-write-failure');
-      assert.equal(failedObservation, boundary.startsWith('observation-'));
-      // The composed owner seals its original Observation synchronously before
-      // Local transfers completed output. Its two real async Store writers,
-      // rather than the retired single-operation codec's three steps, expose
-      // the partial/complete publication failures and SAME-writer retry.
+      assert.equal(writes.failure(), failRole);
+      // Observation and Invocation are committed by the same SQLite Write.
       const failedBeforeAggregate = failedBeforeCapture || boundary === 'private-write-failure';
-      assert.equal(publicationWrites, failedBeforeAggregate ? 0 :
-        boundary === 'observation-step-failure' ? 1 : 2);
+      if (!restarting) assert.deepEqual(writes.completion, failedBeforeAggregate ? [] :
+        [['observation_set', 'run_invocation']]);
       if (successful) {
         assert.deepEqual(await run.result('answer').all(),
           keepProjection
@@ -573,70 +648,41 @@ test(`ordinary public INFER dispatch and capture custody: ${boundary}`,
       // discover the expected cells. Successful response and all slot proofs
       // remain retained even when publication is cancelled or a write retries.
       const storeCid = `sha256:${createHash('sha256').update(JSON.stringify({
-        version: 'actql-local-store-owner/0.1', root: join(root, 'state'),
+        version: 'actql-local-store-owner/0.1', root: join(root, 'state', 'source', 'results'),
         principalId: userInfo().username})).digest('hex')}`;
-      for (const [role, slot] of [
-        ...(!failedBeforeAggregate ? [['model_capture_bundle', 0], ['observation_set', -1],
-          ...(boundary === 'observation-step-failure' ? [] : [['run_invocation', -1]]),
-          ['model_slot_capture', 0]] : []),
-        ...(boundary === 'private-write-failure' ? [['model_slot_capture', 0], ['model_capture_bundle', 0]] : []),
-        ['model_call_attempt', 0], ['model_attempt_accounting', 0],
-        ['model_attempt_outcome', 0], ['model_dispatch_authority', 0],
-      ]) {
-        const identity = role.startsWith('model_')
-          ? scopedModelHolding(join(root, 'state'), run.ref.runDefinitionCid, storeCid, role, slot)
-          : contentCid({role, slot,
-          run_definition_cid: run.ref.runDefinitionCid,
-          store_authority_cid: storeCid,
-          version: 'actql-model-private-holding/0.1'});
-        const record = JSON.parse(await readFile(join(root, 'state', 'publication',
-          'physical-holdings', `${identity.slice(7)}.json`), 'utf8'));
-        assert.equal(record.holding_cid, identity);
-        assert.equal(record.namespace, 'publication-private');
-        assert.equal(record.objects.length, 1);
-      }
+      const evidence = readCombinedModelEvidence(join(root, 'state'), run.ref.runDefinitionCid, storeCid, [
+        ...(!failedBeforeCapture ? ['model_capture_bundle', 'model_slot_capture'] : []),
+        'model_call_attempt', 'model_attempt_accounting', 'model_attempt_outcome', 'model_dispatch_authority',
+      ]);
+      const db = new DatabaseSync(join(root, 'state/state/client.sqlite3'), {readOnly: true});
+      try {
+        const row = db.prepare("SELECT body FROM actql_records WHERE namespace = 'model_evidence_custody' AND record_key = ?");
+        for (const role of ['observation_set', 'run_invocation']) {
+          const key = modelRunHolding(role, run.ref.runDefinitionCid, storeCid);
+          const original = row.get(key);
+          if (failedBeforeAggregate) {
+            assert.equal(original, undefined);
+            assert.equal(existsSync(join(root, 'state/results/.model-evidence', `leaf-${key.slice(7)}`)), false);
+          } else {
+            const envelope = readCombinedModelEvidenceFile(join(root, 'state'), key, original.body);
+            assert.equal(JSON.parse(envelope.toString('utf8')).version, 'actql-private-publication-evidence/0.1');
+          }
+        }
+      } finally { db.close(); }
       if (failedBeforeCapture) {
         await closeHost();
-        const key = await loadPrivateEvidenceKey(join(root, 'state', 'checkpoints'));
-        const evidenceStore = await openLocalPublicationStore({
-          directory: join(root, 'state', 'publication'), storeAuthorityCid: storeCid,
-          capacityBytes: 512 * 1024 * 1024, maxObjectBytes: 1048576,
-          maxObjects: 10000, maxContractNodes: 10000, maxContractDepth: 64,
-          privateEvidenceKey: key.key,
-        }, createPublicationContractControlFixture());
-        key.key.fill(0);
-        try {
-          for (const role of ['model_attempt_accounting', 'model_attempt_outcome']) {
-            const holdingCid = scopedModelHolding(join(root, 'state'),
-              run.ref.runDefinitionCid, storeCid, role);
-            const record = await evidenceStore.inspectPhysicalHolding(holdingCid);
-            const body = JSON.parse(new TextDecoder().decode(
-              await evidenceStore.readPrivateEvidence(role, record.manifest_cid,
-                holdingCid)));
-            if (role === 'model_attempt_accounting') {
-              assert.equal(body.input_tokens, 1);
-              assert.equal(body.output_tokens, cancelledBeforeCapture ? 2 : 1000);
-              assert.equal(body.cost_units, null);
-              assert.equal(body.duration_ms, null);
-              assert.ok(body.cumulative_work > 0);
-            } else {
-              assert.equal(body.category, cancelledBeforeCapture ? 'ok' :
-                'contract_violation');
-              assert.equal(body.failure, cancelledBeforeCapture ? null :
-                'budget_exceeded');
-            }
-          }
-        } finally { await evidenceStore.close(); }
+        const accounting = evidence.get('model_attempt_accounting');
+        assert.equal(accounting.input_tokens, 1);
+        assert.equal(accounting.output_tokens, cancelledBeforeCapture ? 2 : 1000);
+        assert.equal(accounting.cost_units, null);
+        assert.equal(accounting.duration_ms, null);
+        assert.ok(accounting.cumulative_work > 0);
+        const outcome = evidence.get('model_attempt_outcome');
+        assert.equal(outcome.category, cancelledBeforeCapture ? 'ok' : 'contract_violation');
+        assert.equal(outcome.failure, cancelledBeforeCapture ? null : 'budget_exceeded');
         assert.equal(calls, 1, 'failed custody retries must not invoke the model');
       }
     } catch (error) {
-      const journal = new DatabaseSync(join(root, 'state', 'requests',
-        'client-requests.sqlite3'), {readOnly: true});
-      try {
-        t.diagnostic(inspect(journal.prepare('SELECT physical_start_reserved, ' +
-          'physical_close_confirmed, observed_terminal_outcome FROM client_requests')
-          .all()));
-      } finally { journal.close(); }
       t.diagnostic(inspect(observations, {depth: 6}));
       throw error;
     }

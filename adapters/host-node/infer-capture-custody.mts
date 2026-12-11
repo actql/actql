@@ -8,7 +8,7 @@ import {fundInferCaptureInventory, fundedInferCaptureInventoryCount, fundedInfer
 import type {openNodeComposedInferProvider} from './infer-operation.mjs';
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import type {ModelCallObservationJournal} from './installed-model-continuation-custody.mjs';
-import type {NodeModelRunEvidence} from './model-entry-journal.mjs';
+import type {NodeModelRunEvidence, RestoredModelCall} from './model-entry-journal.mjs';
 import {preparePrivatePublicationHolding} from
   '../host-common/private-publication-holding.mjs';
 
@@ -21,14 +21,16 @@ type Evidence = Readonly<{wire: string; identity: string}>;
 type HoldingControl = ReturnType<typeof runtimeCore>['publicationControl'];
 type ModelEntry = Parameters<HoldingControl['modelScopedPrivateHoldingCid']>[2] &
   Parameters<ModelCallObservationJournal['observeImmediateModelCall']>[0];
-type EntryObservation = Readonly<{state: string}>;
+type EntryObservation = Readonly<{state: string; reportRecoveredFailure?(): void}>;
 type ObserveEntry = (entry: ModelEntry) => Awaitable<EntryObservation | undefined>;
 type ReadEntry = (slot: number) => ModelEntry | undefined;
-export type PersistOriginalModelSettlement = (operation: Operation, entry: ModelEntry, capture: Readonly<{
+export type PersistOriginalModelSettlement = (operation: Operation, entry: ModelEntry, capture?: Readonly<{
   settlement: unknown; exporter: unknown; wire: string;
-}>) => Promise<Readonly<{state: 'SavedSuccess' | 'SavedFailure'}>>;
+}>) => Promise<Readonly<{state: 'SavedSuccess' | 'SavedFailure' | 'StoppedWriteRefused'; reportRecoveredFailure?(): void}>>;
+export type RetainStoppedModelEvidence = (operation: Operation, entry: ModelEntry) => Promise<void>;
 type EntryJournal = Readonly<{observe: ObserveEntry; entry: ReadEntry; runEvidence?: NodeModelRunEvidence;
-  persistOriginalSettlement?: PersistOriginalModelSettlement}>;
+  persistOriginalSettlement?: PersistOriginalModelSettlement;
+  retainStoppedModelEvidence?: RetainStoppedModelEvidence; restored?: readonly RestoredModelCall[]}>;
 type HoldingPhase = 'entered' | 'settled';
 type Settlement = {settlement: unknown; entry: ModelEntry; wire: string; complete: boolean; exporter?: unknown};
 type FaultDetails = Readonly<{role: HoldingName; slot: number} | {complete: boolean} |
@@ -129,7 +131,9 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
   let modelEntryFor: ReadEntry | undefined;
   let runEvidence: NodeModelRunEvidence | undefined;
   let persistOriginalSettlement: PersistOriginalModelSettlement | undefined;
+  let retainStoppedModelEvidence: RetainStoppedModelEvidence | undefined;
   let durableSettlements: Map<number, string> | undefined = new Map();
+  let refusedStoppedAttempts: Map<number, string> | undefined;
   let cleanupFlight: Promise<boolean> | undefined;
   let publicationCleanupFlight: Promise<boolean> | undefined,
     publicationRetirementFlight: Promise<boolean> | undefined;
@@ -165,10 +169,12 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
     wire = '';
     modelEvidence = undefined;
     durableSettlements = undefined;
+    refusedStoppedAttempts = undefined;
     observeModelEntry = undefined;
     modelEntryFor = undefined;
     runEvidence = undefined;
     persistOriginalSettlement = undefined;
+    retainStoppedModelEvidence = undefined;
     settling = undefined;
     pendingHolding = undefined;
     sourceEvidence = undefined;
@@ -363,10 +369,10 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
       // attempt. A completed Model refuses the stopped-only usage reader;
       // do not reopen it merely because publication was never acquired.
       // Other/unknown attempts still retire their original reader below.
-      if (entry !== undefined) {
-        const acknowledgedAttempt = durableSettlements!.get(slot);
-        if (acknowledgedAttempt !== undefined && acknowledgedAttempt === entry.attemptCid) continue;
-      }
+      const acknowledgedAttempt = durableSettlements!.get(slot);
+      if (acknowledgedAttempt !== undefined && (entry === undefined || acknowledgedAttempt === entry.attemptCid)) continue;
+      const refusedAttempt = refusedStoppedAttempts?.get(slot);
+      if (refusedAttempt !== undefined && refusedAttempt === entry?.attemptCid) continue;
       if (typeof operation!.advanceStoppedAttemptUsage !== 'function') {
         throw new Error('InstalledInferRawUsageUnavailable');
       }
@@ -391,6 +397,25 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
         if (['ok', 'provider_failure'].includes(outcome.category)) continue;
         terminalFailure = outcome.category === 'contract_violation';
         if (entry === undefined) throw new Error('InferStoppedAttemptEntryMissing');
+        if (terminalFailure && persistOriginalSettlement !== undefined) {
+          const saved = await persistOriginalSettlement(operation!, entry);
+          if (saved.state !== 'SavedFailure' && saved.state !== 'StoppedWriteRefused') {
+            throw new Error('InferSettlementNotDurable');
+          }
+          if (saved.state === 'SavedFailure') {
+            durableSettlements!.set(slot, entry.attemptCid);
+            await faultInjection?.('infer_model_settlement_committed', {
+              slot, scopeCid: entry.scopeCid, attemptCid: entry.attemptCid, state: saved.state,
+            });
+          } else {
+            (refusedStoppedAttempts ??= new Map()).set(slot, entry.attemptCid);
+          }
+          continue;
+        }
+        if (!terminalFailure && retainStoppedModelEvidence !== undefined) {
+          await retainStoppedModelEvidence(operation!, entry);
+          continue;
+        }
       }
       for (const [kind, name] of [
         ['attempt', 'model_call_attempt'],
@@ -478,6 +503,7 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
     current.exporter = undefined;
     current.wire = '';
     settling = undefined;
+    observed?.reportRecoveredFailure?.();
     return observed!;
   }
   let modelEvidence: Evidence[] | undefined = [];
@@ -492,7 +518,8 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
       for (let slot = 0; slot < count!; slot++) {
         if (captureOnly || !replay && originalSlotsStored) {
           const entry = modelEntryFor?.(slot);
-          if (entry === undefined || durableSettlements!.get(slot) !== entry.attemptCid) {
+          const acknowledgedAttempt = durableSettlements!.get(slot);
+          if (acknowledgedAttempt === undefined || entry !== undefined && acknowledgedAttempt !== entry.attemptCid) {
             throw new Error('InferSettlementNotDurable');
           }
         }
@@ -644,7 +671,8 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
       if (evaluation !== undefined) return evaluation;
       return evaluation = Object.freeze({...inventory, wire, cid: moon!.clientProgramInferCaptureExportIdentity(exporter)});
     },
-    configureModelJournal({observe, entry, runEvidence: selectedEvidence, persistOriginalSettlement: selectedSettlement}) {
+    configureModelJournal({observe, entry, runEvidence: selectedEvidence, persistOriginalSettlement: selectedSettlement,
+      retainStoppedModelEvidence: selectedStoppedEvidence, restored}) {
       if (publicationCleaned || reclaimed || !durableCalls || typeof observe !== 'function' || observeModelEntry !== undefined) {
         throw new TypeError('InvalidInferModelJournal');
       }
@@ -653,6 +681,10 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
       modelEntryFor = entry;
       runEvidence = selectedEvidence;
       persistOriginalSettlement = selectedSettlement;
+      retainStoppedModelEvidence = selectedStoppedEvidence;
+      for (const call of restored ?? []) {
+        if (call.state !== 'EnteredUnknown') durableSettlements!.set(call.slot, call.attemptCid);
+      }
       operation!.installSettlementCleanup(async settlement => {
         if (publicationCleaned || reclaimed) throw new Error('ForeignInferSettlement');
         const receipt = entry(operation!.settlementSlot(settlement)!);

@@ -13,6 +13,8 @@ import type {observeTwoSourceProvider} from './two-source-public-query.mjs';
 import {createRequire} from 'node:module';
 import {userInfo} from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
 import {inspect} from 'node:util';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
@@ -20,16 +22,20 @@ type FixtureArguments = {
   runtime: Record<'client' | 'httpHost' | 'environment' | 'inferFixture' | 'providerFixture' |
     'sourceObserver' | 'sourceEnvironment' | 'duckdbPackage' | 'observation' | 'contextApi' |
     'contextManager' | 'root', string>;
-  root: string; phase: string; transport?: 'local' | 'https'; count?: number; acquired?: boolean;
-  checkpointTtlMs?: number; providerRevision?: string; inputTexts?: string[]; onNonSuccess?: string;
-  permitModel?: boolean; denyInfer?: boolean; immediate?: boolean; denyEgress?: boolean;
+  root: string; phase: string; batches?: number; transport?: 'local' | 'https'; count?: number; acquired?: boolean;
+  secondModelScope?: boolean; modelUnitId?: string;
+  checkpointTtlMs?: number; leaseMs?: number; previousGeneration?: string; providerRevision?: string; inputTexts?: string[]; onNonSuccess?: string;
+  combined?: boolean; composed?: boolean; permitModel?: boolean; denyInfer?: boolean; immediate?: boolean; denyEgress?: boolean;
   changeSource?: boolean; sourceDelegate?: boolean; historicalSource?: boolean; usageOverflow?: boolean;
+  usageOverflowInput?: string;
+  permitCancellation?: boolean;
+  recoveryCommitMode?: 'lost-after' | 'unreadable';
   expectedModelUnknown?: boolean; assertModelInputReleased?: boolean; expectedPriorCalls?: number;
-  providerReplyLoss?: string; commitLoss?: 'before' | 'after';
+  providerReplyLoss?: string; commitLoss?: 'before' | 'after'; legacyFence?: boolean;
   observation?: {endpoint: string; parent: import('@opentelemetry/api').SpanContext};
 };
 type Run = Awaited<ReturnType<Client['attach']>>;
-type ErrorDetail = Error & {code?: string; cancelRef?: object; cause?: {message?: string}};
+type ErrorDetail = Error & {code?: string; cancelRef?: object; cause?: {message?: string; code?: string}};
 type Observation = {name: string; detail: {slot?: number; retainedInputs?: number; code?: string; issue?: string;
   message?: string; ref?: RunReference}};
 type SubmissionReference = ReturnType<Client['newSubmission']>;
@@ -61,6 +67,7 @@ assert.ok(runtime && typeof runtime.client === 'string' &&
 // Install this fixture fault before that capture, then arm only the selected
 // final cancellation transaction without replacing a live connection method.
 const originalSqliteExec = DatabaseSync.prototype.exec;
+const originalSqlitePrepare = DatabaseSync.prototype.prepare;
 let cancellationCommitFault: typeof originalSqliteExec | undefined;
 if (options.commitLoss !== undefined) DatabaseSync.prototype.exec = function(sql) {
   return (cancellationCommitFault ?? originalSqliteExec).call(this, sql);
@@ -77,7 +84,8 @@ const owner = userInfo().username;
 const path = (name: string) => join(root, name);
 mkdirSync(root, {recursive: true});
 const read = <Value,>(name: string): Value => JSON.parse(readFileSync(path(name), 'utf8')) as Value;
-const save = (name: string, value: unknown) => writeFileSync(path(name), JSON.stringify(value));
+const save = (name: string, value: unknown) => writeFileSync(path(name),
+  JSON.stringify(value, (_, member) => typeof member === 'bigint' ? member.toString() : member));
 const calls = () => existsSync(path('provider-calls.jsonl'))
   ? readFileSync(path('provider-calls.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse as (line: string) => {text: string}) : [];
 const log = (name: string, value: unknown) => appendFileSync(path(name), `${JSON.stringify(value)}\n`);
@@ -102,9 +110,10 @@ environment.model_task_contracts = [{...task, contract_cid: taskCid}];
 delete environment.evidence_bundle_cid;
 const {self_cid: ignoredExecution, ...execution} = JSON.parse(configured.installation.executionContracts[0].bodyWire);
 void ignoredExecution;
-Object.assign(execution, {model_task_contract_cid: taskCid, max_total_attempts: count,
-  max_total_duration_ms: 500 * count, max_total_wire_bytes: 66536 * count,
-  max_total_token_reservation: 33 * count});
+const runCalls = count + (options.composed ? count : options.secondModelScope ? 1 : 0);
+Object.assign(execution, {model_task_contract_cid: taskCid, max_total_attempts: runCalls,
+  max_total_duration_ms: 500 * runCalls, max_total_wire_bytes: 66536 * runCalls,
+  max_total_token_reservation: 33 * runCalls});
 const modelInstallation = Object.freeze({...configured.installation,
   environmentWire: canonical({...environment, evidence_bundle_cid: cid(environment)}),
   executionContracts: Object.freeze([Object.freeze({modelTaskCid: taskCid, cid: cid(execution),
@@ -113,28 +122,45 @@ const fixtureInputs = options.inputTexts ?? ['alpha', 'bravo', 'charlie'].slice(
 assert.equal(fixtureInputs.length, count);
 assert.equal(new Set(fixtureInputs).size, count);
 const fixtureRisk = new Map(fixtureInputs.map((text, index) =>
-  [text, ['high', 'low', 'medium'][index]]));
-const program = {version: 'actql/0.1', id: 'public-model-resume', stages: [{id: 'main',
+  [text, ['high', 'low', 'medium'][index % 3]]));
+if (options.secondModelScope) fixtureRisk.set('delta', 'low');
+const modelStage = (id: string, inputs: readonly string[]) => ({id,
   inputs: acquired ? {source: {connector: 'crm/main', resource: 'r'}} : {},
   steps: [
     ...(acquired ? [{filter: 'id = id'}, {select: ['id', 'amount']}] : [
       {values: {schema: {id: {type: 'string', nullable: false}, text: {type: 'string', nullable: true}},
-        rows: fixtureInputs.map((text, index) => ({id: String(index + 1), text}))}, as: 'input'}]),
+        rows: inputs.map((text, index) => ({id: String(index + 1), text}))}, as: 'input'}]),
     {assert_rows: {unique_by: ['id']}},
     {infer: {contract: 'model-task:packed-risk.v1', key: 'id',
       input: {text: {field: acquired ? 'amount' : 'text'}},
       on_non_success: options.onNonSuccess ?? 'outcomes'}, as: 'captured'},
-  ], results: {captured: {from: 'captured', fields: ['id', 'outcome', 'value']}}}],
-  results: {answer: {from: {stage: 'main', result: 'captured'}}}};
+  ], results: {captured: {from: 'captured', fields: ['id', 'outcome', 'value']}}});
+const unitId = options.modelUnitId ?? 'main';
+const program = {version: 'actql/0.1', id: 'public-model-resume',
+  stages: [modelStage(unitId, fixtureInputs), ...(options.secondModelScope ? [modelStage('second', ['delta'])] : [])],
+  results: {answer: {from: {stage: unitId, result: 'captured'}},
+    ...(options.secondModelScope ? {other: {from: {stage: 'second', result: 'captured'}}} : {})}};
+if (options.composed) {
+  const inputs = fixtureInputs.map(text => {
+    const second = `second-${text}`;
+    fixtureRisk.set(second, fixtureRisk.get(text)!);
+    return second;
+  });
+  program.stages.push(modelStage('second', inputs));
+  Object.assign(program.results, {other: {from: {stage: 'second', result: 'captured'}}});
+}
 const entry = (id: string, operation: string, outcome: string) => ({entry_id: id, outcome,
   principal: {all: true}, connection: {all: true}, resource: {all: true},
   operation: {any_of: [operation]}, exclusions: []});
 const accountConfiguration = canonical({version: 'actql-execution-account-config/0.1',
-  account_id: 'public-model-owner', entries: [entry('run', 'write', 'allow'),
+  account_id: 'public-model-owner', entries: [entry('run', 'write',
+    phase === 'preparation-delegate' ? 'delegate' : 'allow'),
     entry('model', 'infer', options.denyInfer ? 'deny' : options.immediate ? 'allow' : 'delegate'),
     entry('effect', 'effect', 'delegate'),
+    ...(options.permitCancellation ? [{...entry('cancel-run', 'cancel', 'allow'),
+      principal: {any_of: [owner]}, resource: {any_of: ['run']}}] : []),
     {entry_id: 'read-original', outcome: 'allow', principal: {any_of: [owner]},
-      connection: {all: true}, resource: {any_of: ['result/answer', 'run']},
+      connection: {all: true}, resource: {any_of: ['result/answer', ...(options.secondModelScope ? ['result/other'] : []), 'run']},
       operation: {any_of: ['read']}, exclusions: []}].sort((left, right) =>
       left.entry_id < right.entry_id ? -1 : left.entry_id > right.entry_id ? 1 : 0)});
 
@@ -206,6 +232,8 @@ if (acquired) {
   }));
 }
 
+let capacityBatch: number | undefined;
+const sentDuringCapacityTest = new Set<string>();
 let run: Run | undefined;
 let client: Client | undefined;
 let host: Awaited<ReturnType<typeof openRemoteHost>> | undefined;
@@ -213,11 +241,148 @@ let server: Server | undefined;
 const observations: Observation[] = [];
 const output = (value: object) => save(`${phase}-result.json`, {...value, calls: calls().length,
   observations, source: sourceObservation?.snapshot(), ref: run?.ref ?? (existsSync(path('run.json')) ? read<RunReference>('run.json') : undefined)});
-const crash = (boundary: string, detail: unknown) => {
-  output({boundary, detail});
+const crash = (boundary: string, detail: unknown, runId?: string) => {
+  output({boundary, detail, runId});
   process.exit(77);
 };
-const authorization = {accountConfiguration, checkpointTtlMs, leaseMs: 1000,
+let recoveryCommitRefusals = 0;
+const namespaceOperand = (value: unknown) =>
+  typeof value === 'object' && value !== null && '?1' in value ? value['?1'] : value;
+if (phase === 'refuse-stopped-settlement') {
+  DatabaseSync.prototype.prepare = function(sql) {
+    const statement = originalSqlitePrepare.call(this, sql);
+    if (!sql.startsWith('INSERT INTO main.actql_records(')) return statement;
+    const run = statement.run;
+    statement.run = function(...args: unknown[]) {
+      if (namespaceOperand(args[0]) === 'client_model_call_settlements') {
+        log('recovery-order.jsonl', {event: 'stopped_settlement_write_refused'});
+        throw new Error('FixtureStoppedModelSettlementWriteRefused');
+      }
+      return Reflect.apply(run, this, args);
+    };
+    return statement;
+  };
+}
+if (options.combined && phase === 'immediate-crash-saved') {
+  // Use the real pre-captured SQLite call. The ordinary Host configuration
+  // has no Checkpoint hooks. A composed Run only stops after its overrun
+  // settlement, allowing the other scope to establish its durable originals.
+  const settledAttempts = new Set<unknown>();
+  DatabaseSync.prototype.exec = function(sql) {
+    const settlements = sql === 'COMMIT' &&
+      this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() !== undefined
+      ? this.prepare("SELECT record_key, body FROM actql_records WHERE namespace = 'client_model_call_settlements'").all()
+      : [];
+    const settlement = settlements.find(row => !settledAttempts.has(row.record_key));
+    const outcome = originalSqliteExec.call(this, sql);
+    for (const row of settlements) settledAttempts.add(row.record_key);
+    if (settlement && (options.usageOverflowInput === undefined || calls().at(-1)?.text === options.usageOverflowInput)) {
+      const evidence = JSON.parse(Buffer.from(settlement.body as Uint8Array).toString('utf8'));
+      const storedRun = this.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs' AND record_key = ?")
+        .get(evidence.request_scope_cid);
+      assert.ok(storedRun);
+      const definition = JSON.parse(JSON.parse(Buffer.from(storedRun.body as Uint8Array).toString('utf8')).run_definition);
+      assert.equal(definition.run_definition_cid, evidence.run_definition_cid);
+      assert.equal(typeof definition.run_id, 'string');
+      crash('infer_model_settlement_committed', {attemptCid: settlement.record_key}, definition.run_id);
+    }
+    return outcome;
+  };
+}
+function checkContendingProcess() {
+  const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], {
+    input: JSON.stringify({...options, phase: 'contending-open'}), encoding: 'utf8', timeout: 10_000,
+  });
+  assert.equal(child.error, undefined);
+  assert.equal(child.status, 1, child.stderr);
+  save('contending-process.json', {status: child.status});
+}
+if (phase === 'resume-cancelled-contended') {
+  assert.match(options.previousGeneration ?? '', /^\d+$/u);
+  const generation = BigInt(options.previousGeneration!) + 1n;
+  let checkedContender = false;
+  DatabaseSync.prototype.exec = function(sql) {
+    const candidate = sql === 'COMMIT' && !checkedContender &&
+      this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() !== undefined &&
+      this.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").get();
+    const result = originalSqliteExec.call(this, sql);
+    if (candidate) {
+      const run = JSON.parse(Buffer.from(candidate.body as Uint8Array).toString('utf8'));
+      const wire = run.checkpoint === null ? null : JSON.parse(run.checkpoint).resume_intent;
+      if (run.cancellation_head != null && typeof wire === 'string' && BigInt(JSON.parse(wire).generation) === generation) {
+        checkedContender = true;
+        checkContendingProcess();
+      }
+    }
+    return result;
+  };
+}
+const changePreparationAuthority = phase === 'preparation-switch-to-delegate';
+const accountConfig = path('live-account.json');
+let changePreparationOnCommit = false;
+let preparationAuthorityChanged = false;
+if (changePreparationAuthority) {
+  const account = JSON.parse(accountConfiguration);
+  const delegated = canonical({...account, entries: account.entries.map((rule: {entry_id: string}) =>
+    rule.entry_id === 'run' ? {...rule, outcome: 'delegate'} : rule)});
+  writeFileSync(accountConfig, accountConfiguration, {mode: 0o600});
+  DatabaseSync.prototype.exec = function(sql) {
+    const result = originalSqliteExec.call(this, sql);
+    if (sql === 'COMMIT' && changePreparationOnCommit && !preparationAuthorityChanged &&
+        this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() !== undefined &&
+        this.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_submitted_intents'").get() !== undefined) {
+      writeFileSync(accountConfig, delegated);
+      preparationAuthorityChanged = true;
+    }
+    return result;
+  };
+}
+if (phase === 'cancel-recovery-commit-refused') {
+  let pendingRead = false;
+  let readingRecovery = false;
+  if (options.recoveryCommitMode === 'unreadable') {
+    DatabaseSync.prototype.prepare = function(sql) {
+      const statement = originalSqlitePrepare.call(this, sql);
+      if (!sql.includes('revision = ?3') || !sql.endsWith('AND body = ?4')) return statement;
+      const get = statement.get;
+      statement.get = function(...args: unknown[]) {
+        if (readingRecovery && namespaceOperand(args[0]) === 'client_runs') {
+          log('recovery-order.jsonl', {event: 'recovery_read_refused'});
+          throw new Error('FixtureRecoveredModelFailureReadRefused');
+        }
+        return Reflect.apply(get, this, args);
+      };
+      return statement;
+    };
+  }
+  DatabaseSync.prototype.exec = function(sql) {
+    if (sql === 'BEGIN' && pendingRead) {
+      pendingRead = false;
+      readingRecovery = true;
+    } else if (sql === 'ROLLBACK' || sql === 'COMMIT') {
+      readingRecovery = false;
+    }
+    // Fail only the recovered failure's physical COMMIT, after Core has
+    // checked the stopped settlement and prepared its failed Run update.
+    // Leave the real public cancellation and its possible stop write alone.
+    if (sql === 'COMMIT' &&
+        (options.recoveryCommitMode !== 'lost-after' || recoveryCommitRefusals === 0) &&
+        this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get() !== undefined &&
+        this.prepare(`SELECT 1 FROM actql_records WHERE namespace = 'client_submitted_intents'
+          AND json_extract(json_extract(CAST(body AS TEXT), '$.run_state_key'), '$.status') = 'failed'`).get() !== undefined) {
+      const committed = options.recoveryCommitMode === 'lost-after';
+      if (committed) originalSqliteExec.call(this, sql);
+      if (options.recoveryCommitMode === 'unreadable') pendingRead = true;
+      log('recovery-order.jsonl', {event: committed ? 'recovery_commit_reply_lost' : 'recovery_commit_refused',
+        attempt: ++recoveryCommitRefusals});
+      throw new Error('FixtureRecoveredModelFailureCommitRefused');
+    }
+    return originalSqliteExec.call(this, sql);
+  };
+}
+const checkpointAuthorization = {checkpointTtlMs, leaseMs: options.leaseMs ?? 1000,
+  // The old independent fence is still present for configurations on the old Journal.
+  ...(options.legacyFence ? {sweepPage: 100} : {}),
   ...(options.permitModel ? {decide: (view: {subject: unknown; requiredClaims: readonly unknown[]}) => ({decision: 'permit', subject: view.subject,
     authority: 'model-reviewer', claims: [...view.requiredClaims]})} : {}),
   hostKey: {keyId: 'model-host-key', privateKey: keys.hostPrivate},
@@ -230,9 +395,14 @@ const authorization = {accountConfiguration, checkpointTtlMs, leaseMs: 1000,
     observations.push({name, detail});
   },
   async faultInjection(name: string, detail: Observation['detail']) {
-    if (phase === 'cancel-before-stop' && name === 'infer_waiting_checkpoint') {
+    if ((phase === 'cancel-before-stop' || phase === 'cancel-crash-before-stop') && name === 'infer_waiting_checkpoint') {
       while (run === undefined) await new Promise(resolve => setImmediate(resolve));
       await run!.cancel();
+      if (phase === 'cancel-crash-before-stop') {
+        const state = await run!.status();
+        output({runId: state.run_id, boundary: 'cancellation_saved_before_physical_stop', detail: state});
+        process.exit(77);
+      }
       await run!.cancel();
       save('cancel-before-stop-observation.json', await run!.status());
     }
@@ -250,9 +420,13 @@ const authorization = {accountConfiguration, checkpointTtlMs, leaseMs: 1000,
     if (['approve-cancel-saved', 'immediate-cancel-saved'].includes(phase) && name === 'infer_model_settlement_committed' &&
         detail.slot === 0) await run!.cancel();
   }};
+const authorization = {...checkpointAuthorization, accountConfiguration};
 let diagnosticMoon: ModelRuntime | undefined;
 const checked = <T,>(value: {$tag: number; _0: T}) => { assert.equal(value?.$tag, 1); return value._0; };
-const installation: EmbeddedHostInstallation & {directory: string; observation?: EmbeddedHostInstallation['observation']} = {directory: path('host'), modelInstallation, authorization,
+const installation: EmbeddedHostInstallation & {directory: string; observation?: EmbeddedHostInstallation['observation']} = {directory: path('host'), modelInstallation,
+  authorization: phase === 'ordinary-cancel-denied' ? {accountConfiguration}
+    : options.combined ? {accountConfiguration, observe: authorization.observe}
+    : changePreparationAuthority ? {...checkpointAuthorization, accountConfig} : authorization,
   hostCapacityPolicy: base.host_policy_profile.capacity,
   ...(sourceProfilePath === undefined ? {} : {sourceProfilePath}),
   llm: {transport: (moon: ModelRuntime) => {
@@ -265,22 +439,30 @@ const installation: EmbeddedHostInstallation & {directory: string; observation?:
       return actual === taskCid && selector === 'packed-risk-model' &&
         JSON.parse(wire).format === 'packed-risk/0.1';
     },
-    quantityCapacity: {limits: {tokens: BigInt(33 * count), costUnits: 0n, durationMs: BigInt(500 * count)},
+    quantityCapacity: {limits: {tokens: BigInt(33 * runCalls), costUnits: 0n, durationMs: BigInt(500 * runCalls)},
       perAttempt: {tokens: 33n, costUnits: 0n, durationMs: 500n}},
     observeEgress: () => ({_0: options.denyEgress ? 'unknown' : 'public', _1: 'fixture-region', _2: false, _3: false}),
     physicalPreflight: (request: unknown) => moon.clientProgramModelRequestPreflight(
       () => ({_0: true, _1: checked(moon.clientProgramModelPhysicalRequestPlan(
         request, 1000n, 33n, 0n, 500n, () => {
           const text = JSON.parse(moon.clientProgramModelRequestInput(request, 'text'));
-          assert.ok(fixtureInputs.includes(text), `The fixed input changed: ${text}`);
-          assert.ok(!calls().some(value => value.text === text), `Duplicate physical send: ${text}`);
-          log('provider-calls.jsonl', {text, providerRevision, phase});
+          assert.ok(fixtureRisk.has(text), `The fixed input changed: ${text}`);
+          if (capacityBatch === undefined) {
+            assert.ok(!calls().some(value => value.text === text), `Duplicate physical send: ${text}`);
+          } else {
+            const sent = `${capacityBatch}:${text}`;
+            assert.ok(!sentDuringCapacityTest.has(sent), `Duplicate physical send: ${sent}`);
+            sentDuringCapacityTest.add(sent);
+          }
+          log('provider-calls.jsonl', {text, providerRevision, phase, capacityBatch});
           if (options.providerReplyLoss === 'crash') crash('provider_response_lost', {text});
           if (['approve-crash-unknown', 'immediate-crash-unknown'].includes(phase) &&
               text === 'bravo') crash('provider_response_lost', {text});
+          if (phase === 'resume-contended' && text === 'charlie') checkContendingProcess();
           return moon.clientProgramModelResponse(request, JSON.stringify({reason: null, risk: fixtureRisk.get(text)}),
             'packed-risk-model', options.inputTexts === undefined ? `public-request-${text}` :
-              `public-request-${fixtureInputs.indexOf(text)}`, 1n, options.usageOverflow ? 1000n : 2n, new Date().toISOString());
+              `public-request-${capacityBatch === undefined ? '' : capacityBatch + '-'}${fixtureInputs.indexOf(text)}`, 1n,
+            options.usageOverflow || options.usageOverflowInput === text ? 1000n : 2n, new Date().toISOString());
         }))}), () => true),
   }];
   }}};
@@ -343,12 +525,17 @@ async function cancelWithCommitReplyLoss() {
   save('cancel-ref.json', cancelRef);
   let lost = false;
   cancellationCommitFault = function(this: DatabaseSync, sql: string) {
-    const outcome = sql === 'COMMIT' && !lost && this.prepare(
-      "SELECT name FROM sqlite_master WHERE name = 'client_cancellation_operations'").get() !== undefined
+    if (sql !== 'COMMIT' || lost) return originalSqliteExec.call(this, sql);
+    const legacy = this.prepare(
+      "SELECT name FROM sqlite_master WHERE name = 'client_cancellation_operations'").get();
+    const combined = this.prepare("SELECT name FROM sqlite_master WHERE name = 'actql_records'").get();
+    const outcome = legacy !== undefined
       ? this.prepare('SELECT outcome_wire FROM client_cancellation_operations WHERE cancel_id = ?')
-        .get(cancelRef.cancelId)?.outcome_wire : undefined;
-    // Fault the final request-journal transaction, not the earlier pending
-    // identity or the independent Model fence transaction.
+        .get(cancelRef.cancelId)?.outcome_wire
+      : combined === undefined ? undefined : this.prepare(`SELECT 1 FROM actql_records
+        WHERE namespace = 'client_cancellations' AND json_extract(CAST(body AS TEXT), '$.cancel_id') = ?`)
+        .get(cancelRef.cancelId);
+    // Fault the transaction containing the actual receipt.
     if (outcome != null) {
       lost = true;
       if (options.commitLoss === 'after') originalSqliteExec.call(this, sql);
@@ -386,6 +573,74 @@ const execute = async () => { try {
   };
   if (telemetryContext === undefined) await open();
   else await telemetryContext.context.with(telemetryContext.parent, open);
+  if (phase === 'evidence-capacity') {
+    const {batches} = options;
+    assert.ok(batches !== undefined && Number.isSafeInteger(batches) && batches > 0);
+    for (let batch = 1; batch <= batches; batch++) {
+      capacityBatch = batch;
+      const submissionRef = client!.newSubmission({nonce: `evidence-capacity-${batch}`});
+      run = await client!.start(program, {submissionRef});
+      const state = await run.wait({until: 'terminal', signal: AbortSignal.timeout(20_000)});
+      assert.equal(state.status, 'succeeded', `Run ${batch} of ${batches}`);
+      const rows = await run.result('answer').all();
+      assert.equal(rows.length, count);
+    }
+    output({status: 'succeeded', batches});
+    return;
+  }
+  if (changePreparationAuthority) {
+    changePreparationOnCommit = true;
+    try {
+      const submissionRef = client!.newSubmission({nonce: 'switch-to-delegate'});
+      await assert.rejects(client!.start(program, {submissionRef}), error => {
+        assert.equal((error as ErrorDetail).code, 'SubmissionUnknown');
+        assert.equal((error as ErrorDetail).cause?.code, 'ClientRequestLookupDenied');
+        return true;
+      });
+      assert.equal(preparationAuthorityChanged, true);
+    } finally {
+      changePreparationOnCommit = false;
+      DatabaseSync.prototype.exec = originalSqliteExec;
+    }
+    const journal = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
+    try {
+      assert.equal(journal.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_runs'").get(), undefined);
+    } finally {journal.close();}
+    assert.equal(calls().length, 0);
+    output({preparationRefused: true});
+    return;
+  }
+  if (phase === 'preparation-delegate') {
+    const submissionRef = existsSync(path('delegated-submission.json'))
+      ? read<SubmissionReference>('delegated-submission.json')
+      : client!.newSubmission({nonce: 'delegated-model-preparation'});
+    save('delegated-submission.json', submissionRef);
+    await assert.rejects(client!.start(program, {submissionRef}), error => {
+      assert.equal((error as ErrorDetail).code, 'SubmissionPreparationFailed');
+      return true;
+    });
+    const receipt = await client!.lookupSubmission(submissionRef);
+    assert.equal(receipt.kind, 'preparation_failed');
+    if (receipt.kind !== 'preparation_failed') throw new Error('ExpectedPreparationRefusal');
+    await assert.rejects(client!.start(program, {requestId: 'delegated-model-name'}), error => {
+      assert.equal((error as ErrorDetail).code, 'SubmissionPreparationFailed');
+      return true;
+    });
+    assert.deepEqual((await client!.checkpoints()).items, []);
+    assert.equal(calls().length, 0);
+    output({problem: receipt.problem.code});
+    return;
+  }
+  if (phase === 'ordinary-cancel-denied') {
+    run = await client!.start(program);
+    const state = await run.wait({signal: AbortSignal.timeout(15000)});
+    assert.equal(state.status, 'succeeded');
+    const result = await run.cancel({cancelId: 'ordinary-no-grant', expectedRevision: state.control!.revision});
+    assert.equal(result.kind, 'refused');
+    if (result.kind === 'refused') assert.equal(result.reason, 'authorization');
+    output({status: state.status, refused: result.kind});
+    return;
+  }
   try {
     if (historicalSource) {
       if (phase === 'wait-source') {
@@ -424,7 +679,8 @@ const execute = async () => { try {
         else save('run.json', run!.ref);
       }
     } else {
-      const lookupOnly = phase === 'lookup-cancel-fence-loss' || phase === 'lookup-cancel-commit-loss';
+      const lookupOnly = phase === 'lookup-cancel-fence-loss' || phase === 'lookup-cancel-commit-loss' ||
+        phase === 'resume-cancelled-contended';
       if (!existsSync(path('submission-ref.json'))) {
         assert.equal(lookupOnly, false, 'original cancellation lookup must retain submission custody');
         save('submission-ref.json', client!.newSubmission({nonce: 'public-model-resume'}));
@@ -516,7 +772,24 @@ const execute = async () => { try {
       assert.equal(resolution.results[0].status, 'committed');
     } else if (phase === 'duplicate') {
       resolution = await client!.resolveCheckpoints(read<ResolveItem[]>('model_invocation-signed.json'));
-    } else if (phase === 'cancel' || phase === 'cancel-unknown') await run!.cancel();
+    } else if (phase === 'cancel' || phase.startsWith('cancel-unknown')) {
+      if (phase === 'cancel' && transport === 'https') {
+        const state = await run!.status();
+        const endpoint = `https://127.0.0.1:${(server!.address() as AddressInfo).port}/actql/client/0.1/cancel`;
+        const connection = {mode: 'remote', owner: 'remote', runners: [], consentRefs: []};
+        for (const [token, context] of [['fixture-metadata-only', connection],
+          ['fixture-owner', {...connection, workspaceId: 'unbound-workspace'}]] as const) {
+          const response = await fetch(endpoint, {method: 'POST',
+            headers: {authorization: `Bearer ${token}`, 'content-type': 'application/json'},
+            body: JSON.stringify({connection: context, ref: run!.ref, cancelId: 'foreign-cancel',
+              expectedRevision: state.control!.revision, attemptRef: {operation: 'cancel', attemptId: 'foreign-attempt'}})});
+          assert.equal(response.status, 403);
+          assert.deepEqual(await response.json(), {code: 'ClientConnectionDenied'});
+        }
+        assert.equal((await run!.status()).control!.cancellation_requested, false);
+      }
+      await run!.cancel();
+    }
     else if (phase === 'cancel-fence-loss') {
       const before = await run!.status();
       const cancelRef = {...run!.ref, cancelId: 'model-fence-original-cancel',
@@ -572,7 +845,34 @@ const execute = async () => { try {
       assert.deepEqual(second, first);
       cancellationRecovery = {cancelRef, first, second};
     }
-    if (cancellationRecovery !== undefined) {
+    if (phase === 'cancel-recovery-commit-refused') {
+      await until(() => recoveryCommitRefusals > 0, {allowFailed: true});
+      // Use the durable revision to submit the public control even if a
+      // status request would first retry the faulted recovery cleanup.
+      const database = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
+      let expectedRevision;
+      try {
+        const row = database.prepare("SELECT revision, body FROM actql_records WHERE namespace = 'client_runs'").get();
+        assert.ok(row);
+        assert.equal(JSON.parse(Buffer.from(row.body as Uint8Array).toString('utf8')).cancellation_head, null);
+        expectedRevision = Number(row.revision);
+      } finally { database.close(); }
+      log('recovery-order.jsonl', {event: 'cancellation_requested', expectedRevision});
+      if (options.recoveryCommitMode === 'unreadable') {
+        await assert.rejects(run!.cancel({expectedRevision}), cause => {
+          assert.equal((cause as ErrorDetail).code, 'CancellationUnknown');
+          return true;
+        });
+        await assert.rejects(run!.status(), {code: 'ClientHostFailure'});
+        output({cancellationRefused: true, statusRefused: true});
+      } else {
+        const cancellation = await run!.cancel({expectedRevision});
+        log('recovery-order.jsonl', {event: 'cancellation_returned', cancellation});
+        if (options.recoveryCommitMode === undefined) assert.equal(cancellation.kind, 'accepted');
+        const terminal = await run!.wait({until: 'terminal', signal: AbortSignal.timeout(20_000)});
+        output({runId: terminal.run_id, status: terminal.status, control: terminal.control, cancellation});
+      }
+    } else if (cancellationRecovery !== undefined) {
       const state = await run!.status();
       output({runId: state.run_id, status: state.status, control: state.control, cancellationRecovery});
     } else if (phase === 'approve-source') {
@@ -591,7 +891,10 @@ const execute = async () => { try {
       const state = await run!.status();
       assert.equal(state.run_id, (summary.subject as RunSubject).runId);
       output({summary, runId: state.run_id, status: state.status, resolution});
-    } else if (phase === 'cancel-unknown') {
+    } else if (phase === 'cancel-unknown-during-lease') {
+      const state = await run!.status();
+      output({runId: state.run_id, status: state.status, control: state.control});
+    } else if (phase === 'cancel-unknown' || phase === 'resume-cancelled-contended') {
       const state = await until(async () => {
         const current = await run!.status();
         return current.status === 'needs_reconciliation' ? current : undefined;
@@ -601,6 +904,22 @@ const execute = async () => { try {
           .at(-1)?.detail.retainedInputs === 0);
       }
       output({runId: state.run_id, status: state.status});
+    } else if (phase === 'approve-then-wait') {
+      const previous = read<CheckpointSummary>('model_invocation-summary.json');
+      const state = await until(async () => {
+        const observed = await run!.status();
+        return observed.status === 'waiting_checkpoint' &&
+          observed.checkpoint?.checkpoint_id !== previous.checkpointId ? observed : undefined;
+      });
+      const {items} = await client!.checkpoints();
+      assert.equal(items.length, 1);
+      const [summary] = items;
+      assert.equal(summary.kind, 'model_invocation');
+      assert.equal(summary.checkpointId, state.checkpoint?.checkpoint_id);
+      assert.notEqual(summary.requiredArtifact.cid, previous.requiredArtifact.cid);
+      await client!.reviewCheckpoint(summary);
+      save('model_invocation-summary.json', summary);
+      output({runId: state.run_id, status: state.status, summary, resolution});
     } else if (phase === 'approve-replacement-probe') {
       const refusal = await until(() => observations.find(value => value.name === 'model_resume_failed' &&
         value.detail?.code === 'ClientModelProviderSelectionChanged'), {allowFailed: true});
@@ -608,6 +927,13 @@ const execute = async () => { try {
       assert.equal(state.status, 'failed');
       assert.equal(refusal.detail.ref!.runDefinitionCid, run!.ref.runDefinitionCid);
       output({runId: state.run_id, status: state.status, replayConflict: true, resolution});
+    } else if (phase === 'resume-refusal') {
+      const status = await until(async () => {
+        const state = await run!.status();
+        return state.status === 'needs_reconciliation' || observations.some(value => value.name === 'model_resume_failed')
+          ? state.status : undefined;
+      });
+      output({status, refused: true});
     } else if (phase === 'probe' || phase.endsWith('-probe')) {
       await new Promise(resolve => setTimeout(resolve, 250));
       const state = await run!.status();
@@ -623,11 +949,16 @@ const execute = async () => { try {
       else await assert.rejects(run!.result('answer').all());
       if (existsSync(path('model_invocation-summary.json')))
         await assertSeparateReviewDisclosure(read<CheckpointSummary>('model_invocation-summary.json'));
-      output({runId: terminal.run_id, status: terminal.status, rows, resolution});
+      const otherRows = options.secondModelScope && terminal.status === 'succeeded'
+        ? await run!.result('other').all() : undefined;
+      output({runId: terminal.run_id, status: terminal.status, rows, otherRows, resolution});
     }
   }
 } catch (error) {
-  output({state: await run?.status(), error: {name: (error as ErrorDetail).name, code: (error as ErrorDetail).code, message: (error as ErrorDetail).message,
+  const state = phase === 'cancel-recovery-commit-refused' ? await run?.status().catch(statusError => ({
+    error: (statusError as ErrorDetail).code ?? (statusError as ErrorDetail).message,
+  })) : await run?.status();
+  output({state, error: {name: (error as ErrorDetail).name, code: (error as ErrorDetail).code, message: (error as ErrorDetail).message,
     cause: String((error as ErrorDetail).cause?.message ?? (error as ErrorDetail).cause ?? '')}});
   throw error;
 } finally {
@@ -637,7 +968,10 @@ const execute = async () => { try {
     await new Promise(resolve => server!.close(resolve));
   }
   await host?.close();
-  if (options.commitLoss !== undefined) DatabaseSync.prototype.exec = originalSqliteExec;
+  if (options.commitLoss !== undefined || phase === 'cancel-recovery-commit-refused')
+    DatabaseSync.prototype.exec = originalSqliteExec;
+  if (phase === 'refuse-stopped-settlement' || options.recoveryCommitMode === 'unreadable')
+    DatabaseSync.prototype.prepare = originalSqlitePrepare;
   if (telemetry !== undefined) {
     save(`${phase}-telemetry.json`, telemetry.status());
     await telemetry.close();

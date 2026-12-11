@@ -84,6 +84,7 @@ fn request_capture_bridge_fixture() -> (
     assets.values,
     Some(assets.fragment),
     None,
+    None,
   ).unwrap()
   let facts = @planning.query_requirement_source_evidence_facts(requirement).unwrap()
   let view = @client_row_source_host.declared_row_view(

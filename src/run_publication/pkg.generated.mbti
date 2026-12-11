@@ -390,6 +390,10 @@ pub fn check_source_free_model_invocation_binding(RunEvidenceValue, RunEvidenceV
 
 pub fn check_source_free_model_observation_binding(RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, String) -> Result[Unit, RunEvidenceValueIssue]
 
+pub fn check_stopped_model_attempt(BoundModelInvocationScope, Int32, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, attachment? : RunEvidenceValue?) -> Result[Unit, StoppedModelAttemptIssue]
+
+pub fn check_stopped_unknown_model_attempt(BoundModelInvocationScope, Int32, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue?) -> Result[Unit, StoppedModelAttemptIssue]
+
 pub fn checked_publication_inventory_count(CheckedPublicationInventory) -> Int32
 
 pub fn checked_publication_inventory_definition(CheckedPublicationInventory, Int32) -> Result[PublicationContract, PublicationInventoryIssue]
@@ -655,6 +659,8 @@ pub fn effect_set_receipt_run_disposition(EffectPreviewIdentity, String, Array[S
 pub fn effect_source_artifact_holding_cid(PublicationContract, String, String, String) -> String?
 
 pub fn effect_source_artifact_preview_binding(PublicationContract, String, String, String) -> Result[(String, String), EffectSourceArtifactIssue]
+
+pub fn effect_source_custody_share_index_key(String) -> String
 
 pub fn effect_table_input_artifact_preview_binding(PublicationContract, String, String, String) -> Result[(String, String), EffectSourceArtifactIssue]
 
@@ -962,6 +968,8 @@ pub fn measure_model_http_failed_run_state_wire(String, String, Array[String]) -
 
 pub fn measure_run_definition_body(RunPublicationAdmission, String, String, String, String, String, Int32, Int32, Int32) -> Result[@encode_core.EncodingConstructionGeometry, RunPublicationAdmissionIssue]
 
+pub fn model_attempt_outcome_reported_raw_cid(RunEvidenceValue) -> String?
+
 pub fn model_capture_bundle_count(ModelCaptureBundleRead) -> Int32
 
 pub fn model_capture_bundle_identity(ModelCaptureBundleRead) -> String?
@@ -1000,6 +1008,8 @@ pub fn model_invocation_scope_boundary(BoundModelInvocationScope) -> ModelInvoca
 
 pub fn model_invocation_scope_cid(BoundModelInvocationScope) -> String
 
+pub fn model_invocation_scope_execution_context(BoundModelInvocationScope) -> String
+
 pub fn model_invocation_scope_input_cid(BoundModelInvocationScope) -> String
 
 pub fn model_invocation_scope_prepared_cid(BoundModelInvocationScope) -> String
@@ -1014,11 +1024,17 @@ pub fn model_invocation_scope_slots(BoundModelInvocationScope) -> Array[String]
 
 pub fn model_invocation_scope_valid_until(BoundModelInvocationScope) -> String
 
+pub fn model_journal_cut_json(BoundModelInvocationScope, String, Int64, ModelJournalCutContinuation?, FixedArray[ModelJournalCutSlot]) -> @json.Json?
+
 pub fn model_observation_slot_at(RunEvidenceValue, Int32) -> String?
 
 pub fn model_observation_slot_count(RunEvidenceValue) -> Int32?
 
+pub fn model_original_resource_document_identity_for_cut(ModelOriginalResourceDocument, String, Int32, Int32, Int32) -> ModelOriginalResourceDocumentIdentity?
+
 pub fn model_original_resource_origin_field(ModelOriginalResourceDocument, String) -> String?
+
+pub fn model_original_storage_contract_wire(String) -> String?
 
 pub fn model_private_holding_cid(PublicationContract, String, String, Int32) -> String?
 
@@ -1077,6 +1093,10 @@ pub fn ordinary_publication_frontier_byte_bounds(PublicationContract, Int32, Int
 pub fn ordinary_publication_manifest_byte_bound(PublicationContract, Int32, Int32, Int32) -> Int32
 
 pub fn ordinary_publication_receipt_byte_bound(RunPublicationAdmission, PublicationContract, PublicationContract, RunEvidenceValue, RunEvidenceValue, Array[String], Array[String], Array[RunEvidenceValue], Array[RunEvidenceValue], Array[String], Int32, Int32, Int32) -> Int32
+
+pub fn original_model_state_evidence_aad(String) -> Bytes?
+
+pub fn original_model_state_holding_cid(String, String) -> String?
 
 pub fn parse_content_reference_binding(String, @value_admission.ReferenceLimits) -> Result[GeneratedContentBinding, GeneratedContentReferenceIssue]
 
@@ -1472,6 +1492,8 @@ pub fn result_retention_capture_bounds(PublicationContract, String, String, Stri
 
 pub fn result_retention_clock_contract_cid(PublicationContract) -> Result[String, DeliveryIssuanceIssue]
 
+pub fn result_retention_delete_by(PublicationContract) -> String?
+
 pub fn result_retention_interval_state(PublicationContract, String) -> Result[String, DeliveryIssuanceIssue]
 
 pub fn result_retention_intervals_valid(PublicationContract) -> Bool
@@ -1553,6 +1575,12 @@ pub fn saved_run_template_environment(RunEvidenceValue, PublicationContract, Str
 pub fn seal_completed_file_listing_observation(CompletedSourceObservationBody, Int32, Array[CompletedFileListingReportRow]) -> Result[RunEvidenceValue, RunEvidenceValueIssue]
 
 pub fn seal_completed_source_observation(CompletedSourceObservationBody) -> Result[RunEvidenceValue, RunEvidenceValueIssue]
+
+pub fn seal_model_journal_entry_identity(BoundModelInvocationScope, ModelJournalEntryIdentityFacts, Int32, Int32, Int32) -> Result[RunEvidenceValue, RunEvidenceValueIssue]
+
+pub fn seal_model_journal_settlement_identity(ModelJournalSettlementIdentityFacts, Int32, Int32, Int32) -> Result[RunEvidenceValue, RunEvidenceValueIssue]
+
+pub fn seal_model_original_storage_binding(String, String, String) -> Result[RunEvidenceValue, RunEvidenceValueIssue]
 
 pub fn seal_publication_contract(String, String, Int32, Int32, Int32) -> Result[PublicationContract, PublicationContractIssue]
 
@@ -1746,6 +1774,7 @@ pub struct BoundModelHttpFailure {
 pub struct BoundModelInvocationScope {
   // private fields
 }
+pub fn BoundModelInvocationScope::run_evidence(Self) -> (RunEvidenceValue, RunEvidenceValue)
 
 pub struct BoundModelRawCapturePolicy {
   // private fields
@@ -2720,7 +2749,54 @@ pub(all) struct ModelInvocationBoundary {
   provider_configuration_cid : String
 }
 
+pub(all) struct ModelJournalCutContinuation {
+  checkpoint_cid : String
+  intent_id : String
+  claimant : String
+  generation : Int64
+  resolution_cid : String
+}
+
+pub(all) enum ModelJournalCutSlot {
+  CutUnsent
+  CutEntered(Int64, String)
+  CutSettled(Int64, String, ModelJournalSettlementState, String)
+}
+
+pub(all) enum ModelJournalEntryAdmissionIdentity {
+  Immediate(@json.Json)
+  Deferred(@json.Json)
+}
+
+pub(all) struct ModelJournalEntryIdentityFacts {
+  ordinal : Int32
+  attempt_index : Int64
+  attempt_cid : String
+  dispatch_authority_cid : String
+  admitted_at : String
+  model_grant_expires_at : String
+  admission : ModelJournalEntryAdmissionIdentity
+}
+
+pub(all) struct ModelJournalSettlementIdentityFacts {
+  entry_identity_cid : String
+  state : ModelJournalSettlementState
+  retry_allowed : Bool
+  settled_at : String
+  evidence : @json.Json
+}
+
+pub(all) enum ModelJournalSettlementState {
+  SavedSuccess
+  SavedFailure
+}
+
 type ModelOriginalResourceDocument
+
+pub struct ModelOriginalResourceDocumentIdentity {
+  document_cid : String
+  resource_state_cid : String
+}
 
 pub struct ModelSourceObservation {
   source : RunEvidenceValue
@@ -2761,6 +2837,7 @@ type PreparedEffectPreviewDispatch
 pub(all) enum PrivateEvidenceExtent {
   EvidenceLeaf
   ModelInput
+  OriginalModelState
 }
 pub fn PrivateEvidenceExtent::limit(Self) -> Int32
 
@@ -3613,6 +3690,12 @@ pub(all) struct StaticPlanValidationConstruction {
   unique_item_bytes : Int32
   unique_item_nodes : Int32
   unique_item_depth : Int32
+}
+
+pub(all) enum StoppedModelAttemptIssue {
+  InvalidAttempt
+  InvalidProof
+  StillUnknown
 }
 
 pub(all) struct StoredCommittedResult {

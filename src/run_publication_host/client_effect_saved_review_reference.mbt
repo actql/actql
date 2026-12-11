@@ -175,10 +175,24 @@ pub fn ClientLocalNodeValuesStartStep::effect_checkpoint_review_body(
   maximum : Int32,
   fund : (Int32) -> Bool,
 ) -> Result[Bytes, ClientCheckpointJournalIssue] {
+  guard effect_checkpoint_review_matches(artifact, self.pending.request, review) else {
+    return Err(InvalidMaterial)
+  }
+  client_checkpoint_review_body(artifact, review, maximum, fund)
+}
+
+///|
+/// Prefix the already matched Review with its exact Checkpoint locator.
+/// The prefix belongs to private custody and is not part of the Review.
+pub fn client_checkpoint_review_body(
+  artifact : @checkpoint.SealedCheckpoint,
+  review : @publication.RunEvidenceValue,
+  maximum : Int32,
+  fund : (Int32) -> Bool,
+) -> Result[Bytes, ClientCheckpointJournalIssue] {
   let wire = @publication.run_evidence_value_json(review)
   let prefix = artifact.checkpoint.checkpoint_id + "\n"
-  guard effect_checkpoint_review_matches(artifact, self.pending.request, review) &&
-    @scalar.admit_utf8_length(wire, maximum - prefix.length()) is Ok(bytes) &&
+  guard @scalar.admit_utf8_length(wire, maximum - prefix.length()) is Ok(bytes) &&
     fund(bytes + prefix.length()) else {
     return Err(InvalidMaterial)
   }

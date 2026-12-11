@@ -63,6 +63,21 @@ test('source-free existing work counters distinguish actual SQL work from Saved 
   }
 });
 
+test('source-free structured Programs check and compile once without entering the SQL frontend', () => {
+  const rows = sourceFreeCounterRows().map(row => row.tag === 66 || row.tag === 67 ? {...row, count: 0} : row);
+  const {measured} = requireNativeSourceFreeWorkCounts('run', rows, 'program');
+  assert.deepEqual([measured.requestQueryParseCalls, measured.requestQueryLowerCalls,
+    measured.requestSemanticCheckCalls, measured.requestProgramCompileCalls], [0, 0, 1, 1]);
+  assert.throws(() => requireNativeSourceFreeWorkCounts('run', rows), /requestQueryParseCalls/u);
+  for (const [tag, count, name] of [
+    [66, 1, 'requestQueryParseCalls'], [67, 1, 'requestQueryLowerCalls'],
+    [68, 0, 'requestSemanticCheckCalls'], [69, 2, 'requestProgramCompileCalls'],
+  ] as const) {
+    assert.throws(() => requireNativeSourceFreeWorkCounts('run',
+      rows.map(row => row.tag === tag ? {...row, count} : row), 'program'), new RegExp(`Repeated or missing ${name}`, 'u'));
+  }
+});
+
 test('source-free existing work counters refuse doubled missing and duplicate actual admission work', () => {
   for (const tag of [21, 31, 59, 66, 67, 68, 69]) {
     for (const count of [0, 2]) {
@@ -122,7 +137,7 @@ test('fresh submission diagnostic uses one independent project and restores its 
       assert.equal(environment.ACTQL_NATIVE_TIMINGS, '1');
       return {stdout: args[0] === 'sql' ? '{"id":2}\n' : ''};
     }});
-  assert.deepEqual(calls, [['init', 'project'], ['sql', 'SELECT 2 AS id', '--format', 'jsonl']]);
+  assert.deepEqual(calls, [['init', '--template', 'source-free', 'project'], ['sql', 'SELECT 2 AS id', '--format', 'jsonl']]);
   assert.deepEqual(environment, original);
   assert.equal(result.newRequests, 1); assert.equal(result.ordinaryAcceptance, false);
 });
@@ -418,7 +433,10 @@ test('named Result harness distinguishes original stdout reads from unknown and 
     result_availability: {before_change: 'available', after_change: 'available'}};
   const report = await (observeNativeNamedResults as WithFixturePort<typeof observeNativeNamedResults>)({root, cli: async (args, cwd, code = 0) => {
     calls.push([args[0], cwd, code]);
-    if (args[0] === 'init') return mkdir(args[1]);
+    if (args[0] === 'init') {
+      assert.deepEqual(args.slice(1, 3), ['--template', 'source-free']);
+      return mkdir(args[3]);
+    }
     if (args[0] === 'run') {
       assert.equal(cwd, project);
       assert.equal(await readFile(input, 'utf8'), fixture.aql);
@@ -541,7 +559,7 @@ test('plain init harness selects timings only for init and restores the caller e
     const environment = initial === undefined ? {} : {ACTQL_NATIVE_TIMINGS: initial};
     const report = await observeTimingEnabledPlainInitialization({root: '/synthetic-root', environment,
       cli: async (args, cwd) => {
-        assert.deepEqual(args, ['init', 'project']); assert.equal(cwd, '/synthetic-root');
+        assert.deepEqual(args, ['init', '--template', 'source-free', 'project']); assert.equal(cwd, '/synthetic-root');
         assert.equal(environment.ACTQL_NATIVE_TIMINGS, '1'); return timingReply;
       }});
     assert.deepEqual(environment, initial === undefined ? {} : {ACTQL_NATIVE_TIMINGS: initial});
@@ -683,7 +701,8 @@ test('Native numeric operator retains low defaults and authors an explicit finit
   const before = structuredClone(inputs);
   const selected = await prepareNativeNumericOperator({project, ...inputs, maxRows: 100000});
   assert.deepEqual(inputs, before, 'Installed assets and libraries must not be changed');
-  assert.equal(JSON.parse(inputs.assets.environment).host_policy_profile.capacity.max_relation_output_rows, 1000);
+  assert.equal(Object.hasOwn(JSON.parse(inputs.assets.environment).host_policy_profile.capacity,
+    'max_relation_output_rows'), false);
   const environment = JSON.parse(await readFile(join(project, 'environment.json'), 'utf8'));
   const {evidence_bundle_cid: identity, ...body} = environment;
   verifyIdentity(body, identity);

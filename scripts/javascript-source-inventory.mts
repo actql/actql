@@ -23,6 +23,7 @@ const allowedPaths = new Set([
   'adapters/host-node/update-target-data.generated.mjs',
   'packages/client-wire/client-host.generated.js',
   'packages/client-wire/interactive-control.generated.js',
+  'packages/client-wire/policy.generated.js',
   'packages/client-wire/publication.generated.js',
   'packages/coordinator-core/compiler-binding.generated.mjs',
   'packages/provider-ai-sdk/_internal/bounded-response.mjs',

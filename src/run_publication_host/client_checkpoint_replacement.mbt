@@ -33,6 +33,7 @@ pub fn prepare_client_checkpoint_replacement(
     ClientJournalDecodingIssue,
   ],
   effect_authorization~ : ClientEffectCheckpointAuthorization? = None,
+  model_lease~ : ClientModelResumeLease? = None,
 ) -> Result[ClientCheckpointReplacement, ClientCheckpointReplacementIssue] {
   let (run, policy, observation) = match
     decode_client_run_journal_row_with_observation_originals(
@@ -69,12 +70,12 @@ pub fn prepare_client_checkpoint_replacement(
   if !fund(wire.length() * 3, 4096, 64) {
     return Err(ReplacementCapacityExceeded)
   }
-  guard decode_client_checkpoint_journal_row(
+  guard decode_client_checkpoint_journal_row_and_approval(
       wire,
       run.definition,
       client_effect_ledger_wire_limits(),
     )
-    is Ok(previous) &&
+    is Ok((previous, approval)) &&
     previous.artifact.checkpoint.checkpoint_id == checkpoint_id &&
     previous.artifact.checkpoint_cid == checkpoint_cid &&
     client_checkpoint_locator_body(
@@ -90,8 +91,22 @@ pub fn prepare_client_checkpoint_replacement(
     previous.resume_intent is Some(intent) else {
     return Err(ReplacementOriginalChanged)
   }
-  if @checkpoint.decide_resume_fence(intent, claim, now_ms) !=
-    @checkpoint.FenceCurrent {
+  let authorized = match model_lease {
+    None =>
+      @checkpoint.decide_resume_fence(intent, claim, now_ms) ==
+      @checkpoint.FenceCurrent
+    Some(lease) =>
+      claim == lease.claim &&
+      next.checkpoint.kind == @checkpoint.ModelInvocation &&
+      approval is Some(approval) &&
+      lease.matches_current_claim(
+        previous,
+        approval,
+        previous.artifact.checkpoint.required_artifact_cid,
+        now_ms,
+      )
+  }
+  if !authorized {
     return Err(ReplacementLeaseEnded)
   }
   let archive = match

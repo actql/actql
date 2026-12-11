@@ -36,7 +36,7 @@ type Runtime = Readonly<{
     previousRevision: number, previousBody: Uint8Array | undefined, identity: number[],
     stage: (namespace: string, material: string, name: string, revision: number, body: Uint8Array) => boolean): unknown;
   clientConfirmNodeValuesPayloadAllocation(plan: object, revision: number, body: Uint8Array): unknown;
-  clientAdvanceNodeValuesResultPayload(original: object, operation: 'begin' | 'next' | 'finish' | 'cancel'): unknown;
+  clientCopyNodeValuesResultPayload(original: object, file: Pick<File, 'write' | 'current'>): unknown;
   clientVisitNodeValuesOwnedPayloadNames(original: object, revision: number, body: Uint8Array,
     visit: (stage: string, object: string) => boolean): unknown;
   clientBindNodeValuesResultPayload(original: object, body: Uint8Array, revision: number, words: number[],
@@ -67,7 +67,7 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
       typeof runtime.clientConfirmNodeValuesPayloadRecordWrite !== 'function' ||
       typeof runtime.clientPrepareNodeValuesPayloadAllocation !== 'function' ||
       typeof runtime.clientConfirmNodeValuesPayloadAllocation !== 'function' ||
-      typeof runtime.clientAdvanceNodeValuesResultPayload !== 'function' ||
+      typeof runtime.clientCopyNodeValuesResultPayload !== 'function' ||
       typeof runtime.clientVisitNodeValuesOwnedPayloadNames !== 'function' ||
       typeof runtime.clientBindNodeValuesResultPayload !== 'function') return fail();
   const physical = database.observePhysical();
@@ -227,7 +227,7 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
         return selected;
       });
       const identity = file.stage(names.stage);
-      let copying = false, done = false, failed = false, finalizing = false;
+      let started = false, done = false, failed = false, finalizing = false;
       async function seal<Binding>(confirm: (row: Row, physical: SealedFile) => Binding) {
         if (!done || failed || finalizing) return fail();
         current();
@@ -256,36 +256,22 @@ export function bindNodeValuesPayloadStorage(moon: unknown, database: Database, 
           if (done || failed) return fail();
           current();
           try {
-            if (!copying) {
+            if (!started) {
               store.read(rows => {
                 current();
                 if (!rows.matchExact([{key, ...owned}, {key: allocation, ...ownedArea}])) return fail();
                 file.current();
                 return undefined;
               });
-              checked(runtime.clientAdvanceNodeValuesResultPayload(original, 'begin'));
-              copying = true;
+              started = true;
             }
-            const part = checked(runtime.clientAdvanceNodeValuesResultPayload(original, 'next'));
-            if (part !== undefined) {
-              if (typeof part !== 'string') return fail();
-              file.write(part);
-              return false;
-            }
-            const tail = checked(runtime.clientAdvanceNodeValuesResultPayload(original, 'finish'));
-            copying = false;
-            if (typeof tail !== 'string') return fail();
-            file.write(tail);
-            if (file.current().size !== BigInt(bytes)) return fail();
-            current();
-            done = true;
-            return true;
+            const doneWriting = checked(runtime.clientCopyNodeValuesResultPayload(original, file));
+            if (typeof doneWriting !== 'boolean') return fail();
+            if (doneWriting) current();
+            done = doneWriting;
+            return done;
           } catch (primary) {
             failed = true;
-            if (copying) {
-              try { checked(runtime.clientAdvanceNodeValuesResultPayload(original, 'cancel')); }
-              catch { /* Store/File custody retains the original failure. */ }
-            }
             throw primary;
           }
         },

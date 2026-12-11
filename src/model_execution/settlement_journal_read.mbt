@@ -9,6 +9,57 @@ pub struct ModelCallSettlementEvidenceLocation {
 }
 
 ///|
+pub struct ModelCallSettlementJournalOriginal {
+  settled_at : String
+  locations : FixedArray[ModelCallSettlementEvidenceLocation]
+}
+
+///|
+/// Project the identity after the installed reader has verified the Entry and
+/// authenticated the referenced evidence. The one-attempt journal never
+/// authorizes a retry from this projection.
+pub fn ModelCallSettlementJournalOriginal::identity_facts(
+  self : Self,
+  entry : SavedModelCallEntry,
+  verified_outcome : ModelCallSettlementOutcome?,
+) -> @publication.ModelJournalSettlementIdentityFacts? {
+  let evidence : Map[String, Json] = Map([])
+  for location in self.locations {
+    // The verified observation is part of the capture bundle in the public
+    // settlement schema. The combined journal also retains it as a leaf.
+    if location.role == "model_invocation_evidence" {
+      continue
+    }
+    guard !evidence.contains(location.role) else { return None }
+    evidence[location.role] = Json::object({
+      "cid": Json::string(location.cid),
+      "holding_cid": Json::string(location.holding_cid),
+    })
+  }
+  for role in ["model_slot_capture", "model_capture_bundle"] {
+    if !evidence.contains(role) {
+      evidence[role] = Json::null()
+    }
+  }
+  let (state, terminal_failure) : (
+    @publication.ModelJournalSettlementState,
+    Json,
+  ) = match verified_outcome {
+    Some(Succeeded) => (SavedSuccess, Json::null())
+    Some(Failed) => (SavedFailure, Json::null())
+    None => (SavedFailure, Json::boolean(true))
+  }
+  evidence["terminal_failure"] = terminal_failure
+  Some({
+    entry_identity_cid: entry.identity_cid,
+    state,
+    retry_allowed: false,
+    settled_at: self.settled_at,
+    evidence: Json::object(evidence),
+  })
+}
+
+///|
 pub(all) enum ModelCallSettlementOutcome {
   Succeeded
   Failed
@@ -25,7 +76,7 @@ pub struct SavedModelCallSettlement {
 ///|
 /// The index selects holdings bound to this Entry and its original Publisher.
 /// The caller authenticates the referenced bodies before using them.
-pub fn read_model_call_settlement_locations(
+pub fn read_model_call_settlement_original(
   request : @publication_host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
   publisher : @publication_host.ClientLocalNodeValuesPublicationBinding,
@@ -34,10 +85,7 @@ pub fn read_model_call_settlement_locations(
   entry : @publication_host.ClientJournalPhysicalRow,
   row : @publication_host.ClientJournalPhysicalRow,
   fund : (Int64) -> Bool,
-) -> Result[
-  FixedArray[ModelCallSettlementEvidenceLocation],
-  ModelCallEntryJournalIssue,
-] {
+) -> Result[ModelCallSettlementJournalOriginal, ModelCallEntryJournalIssue] {
   let bytes = row.body.length()
   guard row.key == entry.key &&
     row.revision == 0L &&
@@ -80,14 +128,16 @@ pub fn read_model_call_settlement_locations(
     is Ok(cursor) &&
     @decode.closed_object(cursor, [
       "attempt_cid", "entry_digest", "evidence", "request_scope_cid", "run_definition_cid",
-      "scope_cid", "slot", "store_binding", "version",
+      "scope_cid", "settled_at", "slot", "store_binding", "version",
     ])
     is Ok(fields) &&
+    model_entry_field(fields, "settled_at") is Some(settled_at) &&
+    @admitted.timestamp_epoch_milliseconds(settled_at) is Some(_) &&
     @decode.lookup(fields, "slot") is Some(ordinal) &&
     @decode.int32(ordinal) == Ok(slot) &&
     @decode.lookup(fields, "evidence") is Some(evidence) &&
     @decode.array_length(evidence) is Some(count) &&
-    count >= 6 &&
+    count >= 4 &&
     count <= 8 else {
     return Err(ForeignOriginal)
   }
@@ -132,7 +182,7 @@ pub fn read_model_call_settlement_locations(
     }
     locations.push({ role, cid, holding_cid, })
   }
-  Ok(FixedArray::from_array(locations))
+  Ok({ settled_at, locations: FixedArray::from_array(locations), })
 }
 
 ///|

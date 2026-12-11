@@ -46,14 +46,18 @@ fn capacity_profile(
   analytic~ : Bool = false,
   nest~ : Bool = false,
   graph~ : Bool = false,
+  relation_rows~ : Bool = true,
 ) -> String {
   let names = [
     "max_aggregate_array_items", "max_artifact_bytes", "max_artifact_rows", "max_effect_items",
     "max_graph_input_edges", "max_graph_input_nodes", "max_graph_output_rows", "max_graph_paths",
     "max_infer_items", "max_model_input_tokens_per_item", "max_model_request_bytes_per_item",
     "max_model_total_duration_ms", "max_nested_value_bytes", "max_nested_value_depth",
-    "max_relation_output_rows", "max_temporal_matches_per_key", "max_temporal_output_rows",
+    "max_temporal_matches_per_key", "max_temporal_output_rows",
   ]
+  if relation_rows {
+    names.push("max_relation_output_rows")
+  }
   if analytic {
     for
       name in [
@@ -99,11 +103,18 @@ fn remote_environment_fixture(
   text_rank~ : Bool = false,
   graph~ : Bool = false,
   calendar~ : Bool = false,
+  relation_rows~ : Bool = true,
 ) -> @environment.WireEnvironment raise {
   let original = keyed_sourceview_environment()
   let writer = @encode.writer(1000000, 100000, 100)
   @environment.emit(original, writer)
-  let profile = capacity_profile(false, analytic~, nest~, graph~)
+  let profile = capacity_profile(
+    false,
+    analytic~,
+    nest~,
+    graph~,
+    relation_rows~,
+  )
   let body = @encode.finish(writer)
     .replace(
       old="\"evidence_bundle_cid\":\"" + @environment.cid(original) + "\",",

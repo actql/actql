@@ -6,6 +6,7 @@ fn client_run_decode_invocation(
     Unit,
     ClientJournalDecodingIssue,
   ],
+  definition_required~ : Bool = false,
 ) -> (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue] {
   let phase = Ref(0)
   let poisoned = Ref(false)
@@ -25,8 +26,13 @@ fn client_run_decode_invocation(
         pending.val = Some((bytes, text, nodes, depth))
         2
       }
-      RunJournalRetained(bytes, text, nodes, depth) if phase.val == 2 &&
-        pending.val == Some((bytes, text, nodes, depth)) => 3
+      RunJournalDefinition(bytes, _, _, _, _) if phase.val == 2 &&
+        definition_required &&
+        bytes == input.val => 3
+      RunJournalRetained(bytes, text, nodes, depth) if (
+          phase.val == 3 || (phase.val == 2 && !definition_required)
+        ) &&
+        pending.val == Some((bytes, text, nodes, depth)) => 4
       _ => {
         phase.val = -1
         poisoned.val = true

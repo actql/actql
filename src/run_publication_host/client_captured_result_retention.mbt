@@ -29,29 +29,20 @@ pub fn ClientLocalNodeValuesFirstWrite::model_source_retention(
 ///|
 /// The accepted Run supplies its contributing Source policy. The
 /// validated publication already holds the exact retention body to publish.
-pub fn ClientLocalNodeValuesFirstWrite::captured_result_retention(
+pub fn ClientLocalNodeValuesPublicationOriginal::captured_result_retention(
   self : Self,
   rows : @publication.PublicationCommitStoreRows,
 ) -> Result[
   ClientJournalPhysicalMutation?,
   @publication.CommittedPublicationIssue,
 ] {
-  let prepared = match
-    (self.original.captured_task_materials, self.original.infer_materials) {
-    (Some(task), _) => task.compiled.owner
-    (_, Some(model)) if prepared_client_has_checked_sources(
-        model.compiled.owner,
-      ) => model.compiled.owner
-    _ => return Ok(None)
-  }
+  guard self.retained_source is Some(prepared) else { return Ok(None) }
   guard prepared_client_publication_data_policy_cid(prepared) is Some(policy) else {
     return Err(CommittedPublicationRetention)
   }
   rows
   .captured_result_retention(selected => selected == policy)
-  .map(retention => {
-    captured_result_retention_write(self.original.request, retention)
-  })
+  .map(retention => captured_result_retention_write(self.request, retention))
 }
 
 ///|
@@ -65,11 +56,18 @@ pub fn ClientEffectDispatchReceiptSet::captured_result_retention(
   ClientJournalPhysicalMutation?,
   @publication.CommittedPublicationIssue,
 ] {
-  guard self.original.current is Some((_, (run, _, _))) else {
+  guard self.original.current is Some((_, (run, policy, _))) else {
     return Err(CommittedPublicationOriginal)
   }
   guard run.publication_policy_originals is Some(wire) else { return Ok(None) }
-  guard read_client_run_policy_originals(wire, fund=Some(fund)) is Ok(bodies) else {
+  guard policy is Some(original) &&
+    client_saved_run_retention(
+      @utf8.encode(original),
+      run.request,
+      run.definition,
+    )
+    is Ok(accepted) &&
+    read_client_run_policy_originals(wire, fund=Some(fund)) is Ok(bodies) else {
     return Err(CommittedPublicationRetention)
   }
   rows
@@ -81,7 +79,13 @@ pub fn ClientEffectDispatchReceiptSet::captured_result_retention(
       @publication.captured_effect_dependency_body_cid(body) == selected
     })
   })
-  .map(retention => captured_result_retention_write(run.request, retention))
+  .bind(retention => {
+    if @publication.result_retention_bounds_equal(accepted, retention) {
+      Ok(captured_result_retention_write(run.request, retention))
+    } else {
+      Err(CommittedPublicationRetention)
+    }
+  })
 }
 
 ///|

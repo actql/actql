@@ -23,6 +23,8 @@ pub fn prepare_client_run_state_storage_update(
     ClientSavedRunStateUpdateIssue,
   ])? = None,
   project_control~ : Bool = false,
+  confirm_unclaimed_start~ : Bool = false,
+  observe_current_time~ : Bool = false,
 ) -> Result[ClientRunStateStorageUpdate?, ClientSavedRunStateUpdateIssue] {
   match current_client_run_state_storage_original(before, current) {
     Err(issue) => return Err(issue)
@@ -55,7 +57,12 @@ pub fn prepare_client_run_state_storage_update(
     Some({
       revision: run.revision.to_int(),
       cancellation_requested: original.cancellation_head is Some(_),
-      physically_unstarted: false,
+      physically_unstarted: current.physically_unstarted ||
+      (
+        confirm_unclaimed_start &&
+        manifest is None &&
+        current.physical_start_unclaimed
+      ),
       pre_dispatch_failure_confirmed: false,
       physical_close_confirmed: confirmed,
     })
@@ -69,6 +76,7 @@ pub fn prepare_client_run_state_storage_update(
     manifest,
     state_wire,
     row_construction_funded=true,
+    observe_current_time~,
     control~,
   ).map(update => {
     Some({ update, run, run_revision: run.revision, owner: None, })
@@ -265,4 +273,107 @@ pub fn client_run_state_storage_update_retained_wire(
   } else {
     None
   }
+}
+
+///|
+/// Close an exact dispatch reservation that stopped before any physical claim.
+pub fn prepare_client_run_pre_dispatch_refusal(
+  reserved : ClientLocalNodeValuesObservedStartStep,
+  saved : ClientLocalSavedRunOriginal,
+  at : String,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[ClientJournalPhysicalWritePlan?, ClientSavedRunStateUpdateIssue] {
+  let pending = reserved.selected.pending
+  let (row, run) = saved.run()
+  let (snapshot, _, _) = saved.originals()
+  guard !reserved.selected.physical &&
+    pending.companion is Compiled(compiled) &&
+    run.dispatch_reserved &&
+    !run.physical_start_claimed &&
+    !run.cancellation_requested() &&
+    run.checkpoint is None &&
+    row.key == reserved.row.key &&
+    row.body == reserved.row.body &&
+    snapshot.submission.key == reserved.submission.key &&
+    client_submission_reference_record_wire(snapshot.record.reference) ==
+    client_submission_reference_record_wire(pending.reference) &&
+    client_submitted_intent_wire(snapshot.record.intent) ==
+    client_submitted_intent_wire(pending.intent) &&
+    reserved.row.revision < 2147483647L &&
+    client_request_identity_relation(run.request, pending.request) ==
+    SameRequest &&
+    @publication.publication_contract_identity(run.definition) ==
+    @publication.publication_contract_identity(pending.definition) else {
+    return Err(OriginalUnavailable)
+  }
+  let revision = reserved.row.revision + 1L
+  let repeat = row.revision == revision
+  // Dispatch can be reserved against Preparing before the outer Ready
+  // write. Status can subsequently record Running. The saved reader
+  // authenticated the same Ready admission and Run. This write guards the
+  // currently observed row, including its exact mutable state bytes.
+  guard (row.revision == reserved.row.revision || repeat) &&
+    (
+      snapshot.submission.revision > reserved.submission.revision ||
+      (
+        !repeat &&
+        snapshot.submission.revision == reserved.submission.revision &&
+        snapshot.submission.body == reserved.submission.body
+      )
+    ) else {
+    return Err(OriginalUnavailable)
+  }
+  guard client_saved_run_state_update_construction_capacity()
+    is Some((retained, working)) &&
+    fund(retained, working) else {
+    return Err(Encoding(CapacityExceeded))
+  }
+  guard @publication.run_definition_run_id(run.definition) is Ok(run_id) &&
+    @publication.issue_effect_free_unpublished_run_state_wire(
+      run_id,
+      at,
+      client_compiled_run_result_names(compiled),
+      true,
+      true,
+      65536,
+      8192,
+      64,
+    )
+    is Ok(wire) else {
+    return Err(OriginalUnavailable)
+  }
+  let control : @publication.RunControlFacts = {
+    revision: revision.to_int(),
+    cancellation_requested: false,
+    physically_unstarted: true,
+    pre_dispatch_failure_confirmed: true,
+    physical_close_confirmed: false,
+  }
+  prepare_client_run_state_update_body(
+    snapshot,
+    run.request,
+    run.definition,
+    None,
+    wire,
+    row_construction_funded=true,
+    control=Some(control),
+  ).bind(update => {
+    let already_saved = update.revision == update.prior_revision
+    if repeat != already_saved {
+      Err(OriginalUnavailable)
+    } else if repeat {
+      Ok(None)
+    } else {
+      Ok(
+        Some(
+          client_run_state_storage_update_plan({
+            update,
+            run: row,
+            run_revision: revision,
+            owner: None,
+          }),
+        ),
+      )
+    }
+  })
 }

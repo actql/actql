@@ -31,6 +31,7 @@ pub(all) enum OperationResolutionIndexIssue {
   ForeignOccurrence(Int32)
   DuplicateResolution(Int32)
   MissingAnalyticCeiling(Int32, String)
+  MissingTextRankOutputCeiling(Int32)
 }
 
 ///|
@@ -391,6 +392,8 @@ pub fn index_program_operation_resolutions(
     }
     match candidate {
       Err(BudgetExceeded) => return Err(BudgetExceeded)
+      Err(MissingTextRankOutputCeiling(step)) =>
+        return Err(MissingTextRankOutputCeiling(step))
       Err(_) => return Err(ForeignOccurrence(i))
       Ok(None) => ()
       Ok(Some(check)) => {

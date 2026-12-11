@@ -10,6 +10,7 @@ import * as moon from '../../_build/js/release/build/connectors_builtin_node/con
 import {runtimeCore} from '../host-common/runtime-core.mjs';
 import {currentResourceFixture} from './model-current-resource.fixture.mjs';
 import {openContinuationEvidence} from './local-continuation-evidence.mjs';
+import {openNodeStoreOwnerLease} from '../host-common/sqlite-transaction.mjs';
 
 const version = 'actql-local-continuation-retention/0.1';
 const unavailable = {code: 'InferOriginalMetadataAcquisitionUnavailable'};
@@ -218,7 +219,9 @@ test('selected initial storage binding preserves the Store ceiling and rejects a
   assert.ok(await f.evidence.observeOriginalModelStorageBinding());
   f.done();
 
-  const g = await fixture(t), path = join(g.state, 'private-store', 'objects');
+  // The existing Store scans its format root on every open. Its objects
+  // directory is only scanned when physical usage needs migration or recovery.
+  const g = await fixture(t), path = join(g.state, 'private-store');
   // Use the actual current Store initializer, not a hand-built old layout.
   // Holding fixture bytes does not observe or issue its Model binding.
   await g.evidence.hold('model-meta', g.runDefinition.identity,
@@ -239,7 +242,7 @@ test('selected initial storage binding preserves the Store ceiling and rejects a
       'model-meta', g.runDefinition.identity, g.acquisition), unavailable);
     assert.ok(observations > 0, 'the original operation changes during actual directory acquisition');
     await closing;
-    await assert.rejects(lstat(join(g.state, 'private-store', 'owner')), {code: 'ENOENT'});
+    assert.equal(openNodeStoreOwnerLease(join(g.state, 'private-store')).close(), true);
     assert.deepEqual(await readFile(g.path), before);
     g.done();
   } finally { prototype.read = read; }

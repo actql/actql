@@ -34,7 +34,7 @@ test "observed Run row keeps canonical bytes while admitting large observation o
     }),
   ).unwrap()
   assert_eq(restored.2, Some(raw))
-  assert_eq(stages.length(), 3)
+  assert_eq(stages.length(), 4)
   assert_true(stages[0] is RunJournalParse(bytes) && bytes == body.length())
   assert_true(
     stages[1] is RunJournalCanonical(bytes, units, nodes, depth) &&
@@ -45,7 +45,16 @@ test "observed Run row keeps canonical bytes while admitting large observation o
     depth <= 4,
   )
   assert_true(
-    stages[2] is RunJournalRetained(bytes, units, nodes, depth) &&
+    stages[2] is RunJournalDefinition(bytes, definition, longest, nodes, depth) &&
+    bytes == body.length() &&
+    definition ==
+    @publication.publication_contract_json(record.definition).length() &&
+    longest > 0 &&
+    nodes <= 12 &&
+    depth == 1,
+  )
+  assert_true(
+    stages[3] is RunJournalRetained(bytes, units, nodes, depth) &&
     bytes == body.length() &&
     units == 2L * bytes.to_int64() &&
     nodes > 0 &&
@@ -68,6 +77,68 @@ test "observed Run row keeps canonical bytes while admitting large observation o
     )
     is Ok(_),
   )
+}
+
+///|
+test "observed Definition funds both stages before validating canonical wire and identity" {
+  let record = journal_encoding_original()
+  let request = client_request_identity_record_wire(record.request).unwrap()
+  let definition = @publication.publication_contract_json(record.definition)
+  let run = client_run_journal_row_body(record).unwrap()
+  let last_stage : Ref[ClientRunJournalConstruction?] = Ref(None)
+  let admit = fn(body, short) {
+    last_stage.val = None
+    decode_client_run_journal_row_with_observation_originals(
+      body,
+      before_construction=Some(stage => {
+        last_stage.val = Some(stage)
+        let (_, needed) = client_run_journal_decode_construction(stage).unwrap()
+        if stage is RunJournalDefinition(_, _, _, _, _) && needed > short {
+          return Err(CustodyLost)
+        }
+        Ok(())
+      }),
+    )
+  }
+  // First observe the exact Definition boundary on this same row.
+  let amount = Ref(0L)
+  decode_client_run_journal_row_with_observation_originals(
+    run,
+    before_construction=Some(stage => {
+      if stage is RunJournalDefinition(_, _, _, _, _) {
+        amount.val = client_run_journal_decode_construction(stage).unwrap().1
+      }
+      Ok(())
+    }),
+  ).unwrap()
+  |> ignore
+  assert_true(amount.val > 0L)
+  assert_true(admit(run, amount.val - 1L) is Err(CustodyLost))
+  assert_true(last_stage.val is Some(RunJournalDefinition(_, _, _, _, _)))
+  let restored = admit(run, amount.val).unwrap()
+  assert_true(last_stage.val is Some(RunJournalRetained(_, _, _, _)))
+  assert_eq(
+    @publication.publication_contract_identity(restored.0.definition),
+    @publication.publication_contract_identity(record.definition),
+  )
+  assert_eq(client_run_journal_row_body(restored.0).unwrap(), run)
+  let cid = @publication.publication_contract_identity(record.definition)
+  for
+    altered in [
+      " " + definition,
+      definition.replace(old=cid, new="sha256:" + "0".repeat(64)),
+      definition.replace(
+        old="\"scope_id\":",
+        new="\"scope_id\":\"other\",\"\\u0073cope_id\":",
+      ),
+    ] {
+    assert_true(altered != definition)
+    let candidate = client_run_journal_row_body_from_wires(
+      record, request, altered,
+    ).unwrap()
+    assert_true(admit(candidate, 2147483647L) is Err(CustodyLost))
+    assert_true(last_stage.val is Some(RunJournalDefinition(_, _, _, _, _)))
+  }
 }
 
 ///|

@@ -5,22 +5,26 @@
 // product output.
 import assert from 'node:assert/strict';
 import {execFileSync, fork} from 'node:child_process';
-import {generateKeyPairSync, sign, type KeyObject} from 'node:crypto';
+import {generateKeyPairSync, sign, verify, type KeyObject} from 'node:crypto';
 import {once} from 'node:events';
 import {mkdir, mkdtemp, readdir, readFile, rm, writeFile} from
   'node:fs/promises';
 import {createServer} from 'node:https';
+import {realpathSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {userInfo} from 'node:os';
-import {join} from 'node:path';
+import {basename, isAbsolute, join, relative, sep} from 'node:path';
 import test, {after, type TestContext} from 'node:test';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import type {AddressInfo} from 'node:net';
+import type {FixtureModelPorts} from '../../../../scripts/fixtures/source-multi-infer-evidence.mjs';
+import {providerBindingOriginals} from '../../../../scripts/fixtures/model-provider-binding-fixture.mjs';
+import {configuration as modelConfiguration, expected as expectedModelRows, program as modelProgram} from
+  '../../../../scripts/fixtures/installed-infer-fixture.mjs';
 import {connect, type RunReference} from '../../../../packages/sdk/index.mjs';
 import type {ColdSavedInput, ColdSavedReceipt} from './github-comment-saved-child.fixture.mjs';
-import {openInstalledRemoteHttpHost, publishInstalledEffect} from
-  '../../../host-node/embedded-local.mjs';
+import {observeHostSqlite} from '../../../host-node/fixtures/host-sqlite-observation.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {assertOneCommentAfterLostReply, githubCommentProgram, logicalCommentBody, loseCommentReply,
   openGithubCommentExchange, requireGithubCommentPreview, requireUnresolvedGithubComment,
@@ -28,6 +32,11 @@ import {assertOneCommentAfterLostReply, githubCommentProgram, logicalCommentBody
 import {commentSends} from './github-graphql.fixture.mjs';
 import {INSTALLED_GITHUB_SITE_VERSION} from
   '../host/installed-github-source.mjs';
+const observer = new URL('../../../host-node/fixtures/sqlite-open-record.fixture.mjs', import.meta.url);
+const {observeCombinedRunJournal, registerSqliteOpenRecorder, sqliteOpens} = await import(observer.href);
+const sqliteRecorder = registerSqliteOpenRecorder();
+after(() => sqliteRecorder.deregister());
+const {openInstalledRemoteHttpHost, publishInstalledEffect} = await import('../../../host-node/embedded-local.mjs');
 const INSTALLED_GITHUB_EFFECT_VERSION = 'actql-installed-github-effect/0.1';
 
 type Client = Awaited<ReturnType<typeof connect>>;
@@ -76,7 +85,7 @@ const entry = (entry_id: string, outcome: string, connection: string, resource: 
 // The Effect installation's account: the common apply reads each member's
 // Resource and the subject checks read Issues; the comment commit is
 // delegated to the reviewer unless `commit` says otherwise.
-const accountConfiguration = (connection: string, {commit = 'delegate'} = {}) =>
+const accountConfiguration = (connection: string, {commit = 'delegate', model = false} = {}) =>
   canonicalJson({version: 'actql-execution-account-config/0.1',
     account_id: 'github-comment-host', entries: [
       entry('comment-commit', commit, connection, 'issue_comments', 'effect'),
@@ -88,6 +97,9 @@ const accountConfiguration = (connection: string, {commit = 'delegate'} = {}) =>
         resource: {all: true}, operation: {any_of: ['write']}},
       // The controller Run read does not grant any named Result read.
       entry('host-run-read', 'allow', 'actql-remote-host', 'run', 'read'),
+      ...(model ? [{entry_id: 'model-infer', outcome: 'allow', exclusions: [],
+        principal: {any_of: [owner]}, connection: {all: true}, resource: {all: true},
+        operation: {any_of: ['infer']}}] : []),
       {...entry('target-read', 'allow', connection, 'issues', 'read'),
         resource: {any_of: ['issue_comments', 'issues']}}]});
 
@@ -99,7 +111,37 @@ const checkpointAuthorization = (accountConfiguration: string) => ({
   hostKey: {keyId: 'host-key', privateKey: pem(hostKeys.privateKey)},
   leaseMs: 10_000, resumeAfterAnswer: false});
 
-async function installation(t: TestContext, {faults = [], commit}: {faults?: Faults; commit?: string} = {}) {
+async function savedModelHost(onCall: () => void) {
+  const base = JSON.parse(await readFile(new URL('../../../../spec/local-check-environment.json', import.meta.url), 'utf8'));
+  const {installation: modelInstallation, taskCid} = modelConfiguration(base);
+  const checked = (value: {$tag: number; _0: unknown}) => {
+    assert.equal(value.$tag, 1, 'the Model request has common physical admission');
+    return value._0;
+  };
+  return {modelInstallation, hostCapacityPolicy: base.host_policy_profile.capacity, llm: {transport: (moon: FixtureModelPorts) => [{
+    providerId: 'models/packed',
+    bindingOriginals: providerBindingOriginals('models/packed', {selector: 'packed-risk-model'}),
+    invoke() { throw new Error('UnpreparedModelCall'); },
+    validatePrompt(actual: string, selector: string, wire: string) {
+      return actual === taskCid && selector === 'packed-risk-model' &&
+        JSON.parse(wire).format === 'packed-risk/0.1';
+    },
+    quantityCapacity: {limits: {tokens: 33n, costUnits: 0n, durationMs: 500n},
+      perAttempt: {tokens: 33n, costUnits: 0n, durationMs: 500n}},
+    observeEgress: () => ({_0: 'public', _1: 'fixture-region', _2: false, _3: false}),
+    physicalPreflight: (request: unknown) => moon.clientProgramModelRequestPreflight(
+      () => ({_0: true, _1: checked(moon.clientProgramModelPhysicalRequestPlan(request, 1000n, 33n, 0n,
+        500n, () => {
+          onCall();
+          assert.equal(moon.clientProgramModelRequestInput(request, 'text'), '"urgent"');
+          return moon.clientProgramModelResponse(request, '{"reason":null,"risk":"high"}',
+            'packed-risk-model', 'packed-request', 1n, 2n, new Date().toISOString());
+        }))}), () => true),
+  }]}};
+}
+
+async function installation(t: TestContext, {faults = [], commit, existingCombined = false}:
+  {faults?: Faults; commit?: string; existingCombined?: boolean} = {}) {
   const {state, api} = await openGithubCommentExchange(t, faults);
   const root = await mkdtemp(join(scratch, 'host-'));
   const closers: Array<() => unknown> = [];
@@ -123,7 +165,7 @@ async function installation(t: TestContext, {faults = [], commit}: {faults?: Fau
     journalRoot: join(root, 'credential-journal'),
     tokenEnvironment: 'ACTQL_TEST_GITHUB_TOKEN', caPath: api.caPath}));
   const connection = `github:${new URL(api.origin).host}/octocat/hello`;
-  const configuration = accountConfiguration(connection, {commit});
+  const configuration = accountConfiguration(connection, {commit, model: existingCombined});
   const effectProfilePath = join(root, 'effect-profile.json');
   await writeFile(effectProfilePath, JSON.stringify({
     version: INSTALLED_GITHUB_EFFECT_VERSION, siteProfilePath: sitePath,
@@ -133,14 +175,14 @@ async function installation(t: TestContext, {faults = [], commit}: {faults?: Fau
       {target: 'subject_id', field: 'node_id', null_behavior: 'reject'},
       {target: 'body', field: 'comment', null_behavior: 'reject'}]}]}));
   const hostRoot = join(root, 'state');
-  const published = await publishInstalledEffect({effectProfilePath,
-    directory: hostRoot, resolveEffectSecret: secret}) as Published;
-  const [mapping] = published.mappings;
-  const openHost = async () => {
+  let modelCalls = 0;
+  const model = existingCombined ? await savedModelHost(() => modelCalls++) : undefined;
+  const openHost = async (enableEffect = true, selectAuthorization?: (accountConfiguration: string) =>
+      Parameters<typeof openInstalledRemoteHttpHost>[0]['authorization']) => {
     const host = await openInstalledRemoteHttpHost({directory: hostRoot,
       authenticate: header => tokens.get(header?.replace(/^Bearer /u, '') as string),
-      effectProfilePath, resolveEffectSecret: secret,
-      authorization: checkpointAuthorization(configuration)});
+      ...(enableEffect ? {effectProfilePath, resolveEffectSecret: secret} : {}),
+      ...model, authorization: (selectAuthorization ?? checkpointAuthorization)(configuration)});
     const server = createServer({key: tlsKey, cert: tlsCertificate},
       host.handler);
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -162,6 +204,25 @@ async function installation(t: TestContext, {faults = [], commit}: {faults?: Fau
     };
     return {as, close};
   };
+  let original: RunReference | undefined;
+  let observeJournal: ReturnType<typeof observeCombinedRunJournal> | undefined;
+  if (existingCombined) {
+    await mkdir(hostRoot);
+    observeJournal = observeCombinedRunJournal(hostRoot);
+    const priorHost = await openHost(false);
+    const client = await priorHost.as('owner-token');
+    const execution = await client.start(modelProgram, {submissionRef: client.newSubmission({nonce: 'existing-combined-result'})});
+    const saved = await execution.wait();
+    assert.equal(saved.status, 'succeeded', JSON.stringify(saved));
+    assert.equal(modelCalls, 1);
+    assert.deepEqual(await execution.result('answer').all(), expectedModelRows);
+    original = execution.ref;
+    await client.close();
+    await priorHost.close();
+  }
+  const published = await publishInstalledEffect({effectProfilePath,
+    directory: hostRoot, resolveEffectSecret: secret, hostCapacityPolicy: model?.hostCapacityPolicy}) as Published;
+  const [mapping] = published.mappings;
   // Alter the one durable Effect input body (named by the Store's
   // `effect-source` holding manifest) while the Host is stopped.
   const alterEffectInput = async () => {
@@ -188,11 +249,11 @@ async function installation(t: TestContext, {faults = [], commit}: {faults?: Fau
     bytes[bytes.length - 1] ^= 0x01;
     await writeFile(objects[0], bytes);
   };
-  const coldSaved = (ref: RunReference, readResult: boolean) => readColdSaved({directory: hostRoot,
+  const coldSaved = (ref: RunReference, readResult: boolean, observeOwners = false) => readColdSaved({directory: hostRoot,
     effectProfilePath, authorization: checkpointAuthorization(configuration),
     key: tlsKey.toString('utf8'), cert: tlsCertificate.toString('utf8'),
-    owner, ref, readResult});
-  return {api, state, mapping, openHost, coldSaved, alterEffectInput,
+    owner, ref, readResult, observeOwners, hostCapacityPolicy: model?.hostCapacityPolicy});
+  return {api, state, mapping, hostRoot, openHost, coldSaved, alterEffectInput, original, observeJournal,
     program: (rows: readonly GithubCommentRow[]) => githubCommentProgram(mapping, rows)};
 }
 
@@ -285,6 +346,96 @@ const confirmationReads = (api: Api) => api.seen().filter(entry => entry.pathnam
   .map(entry => JSON.parse(entry.body) as Recorded)
   .filter(request => request.query.startsWith('query ActqlConfirmComment('));
 
+function assertAppliedCommentHistory(saved: ColdSavedReceipt, ref: RunReference) {
+  assert.ok(saved.observations);
+  const {first, next, changed} = saved.observations;
+  const observedEffect = (views: typeof first) => {
+    assert.deepEqual(views.ref, ref);
+    assert.ok(views.owners.some(view => view.owner === 'run' && view.kind === 'observed'));
+    const effects = views.owners.filter(view => view.owner === 'effect');
+    assert.equal(effects.length, 1);
+    const effect = effects[0]!;
+    assert.equal(effect.kind, 'observed');
+    assert.ok('snapshot' in effect);
+    assert.deepEqual(effect.snapshot, {revision: 3, value: {state: 'applied'}});
+    return effect;
+  };
+  const page = observedEffect(first);
+  assert.equal(page.history.kind, 'page');
+  assert.deepEqual(page.history.entries.map(({revision, state}) => [revision, state]), [[1, 'prepared']]);
+  const cursor = page.history.cursor;
+  assert.ok(cursor);
+  assert.deepEqual(cursor.owner, page.ownerRef);
+  const fields = cursor.value.split('.');
+  assert.equal(fields.length, 2);
+  const [claim, signature] = fields;
+  assert.ok(claim && signature);
+  const preimage = Buffer.from(claim, 'base64url');
+  assert.equal(verify(null, preimage, hostKeys.publicKey,
+    Buffer.from(signature, 'base64url')), true);
+  const signed = JSON.parse(preimage.toString('utf8'));
+  assert.deepEqual(signed.ref, ref);
+  assert.deepEqual(signed.owner, page.ownerRef);
+  const continuation = observedEffect(next);
+  assert.deepEqual(continuation.ownerRef, page.ownerRef);
+  assert.equal(continuation.history.kind, 'page');
+  assert.deepEqual(continuation.history.entries.map(({revision, state}) => [revision, state]),
+    [[2, 'dispatching'], [3, 'applied']]);
+  const refused = observedEffect(changed);
+  assert.deepEqual(refused.ownerRef, page.ownerRef);
+  assert.deepEqual(refused.history, {kind: 'cursor_mismatch'});
+}
+
+test('an existing combined Host publishes and observes a GitHub Effect with zero legacy SQLite opens', async t => {
+  const setup = await installation(t, {existingCombined: true});
+  assert.ok(setup.original);
+  const host = await setup.openHost();
+  const prior = await (await host.as('owner-token')).attach(setup.original);
+  assert.deepEqual(prior.ref, setup.original);
+  assert.equal((await prior.status()).status, 'succeeded');
+  assert.deepEqual(await prior.result('answer').all(), expectedModelRows);
+  t.diagnostic(`Retained Model Run attached after Effect publication: SQLite open/create attempts ${JSON.stringify(setup.observeJournal!())}`);
+  const {execution, state} = await submitted(setup, host, 'comment-on-combined-root',
+    [{node_id: 'I_7', comment: 'hello from actql'}]);
+  assert.equal(state.status, 'waiting_checkpoint', JSON.stringify(state));
+  await approvedAndStopped(setup, host, execution);
+  const {host: recovered, state: done} = await resumed(setup, execution);
+  assert.equal(done.status, 'succeeded', JSON.stringify(done));
+  await recovered.close();
+  const priorRequests = setup.api.seen().length;
+  const saved = await setup.coldSaved(execution.ref, true, true);
+  assert.equal(saved.runId, done.run_id);
+  assert.equal(saved.status, 'succeeded');
+  assert.deepEqual(saved.rows, [{node_id: 'I_7', comment: 'hello from actql'}]);
+  assertAppliedCommentHistory(saved, execution.ref);
+  assert.equal(saved.journal?.legacy, 0);
+  assert.ok(saved.journal.combined > 0);
+  assert.equal(setup.api.seen().length, priorRequests);
+  assert.deepEqual(commentSends(setup.api).map(request =>
+    ({...request.variables, body: logicalCommentBody(request.variables.body)})),
+  [{subjectId: 'I_7', body: 'hello from actql'}]);
+  t.diagnostic(`SQLite open/create attempts: publisher and Hosts ${JSON.stringify(setup.observeJournal!())}, cold Host ${JSON.stringify(saved.journal)}`);
+});
+
+for (const existingCombined of [false, true]) {
+  const rootKind = existingCombined ? 'a retained combined root' : 'a new Effect root';
+  test(`${rootKind} rejects incomplete checkpoint options before opening the combined journal`, async t => {
+    const setup = await installation(t, {existingCombined});
+    const before = sqliteOpens.length;
+    await assert.rejects(setup.openHost(true, accountConfiguration => ({
+      accountConfiguration, reviewReaders: ['reviewer-principal'], leaseMs: 10_000, resumeAfterAnswer: false,
+    })), (failure: unknown) => {
+      const issue = failure as {code?: string; primaryFailure?: {code?: string}};
+      assert.equal(issue.code, 'InstalledHostInitializationFailed');
+      assert.equal(issue.primaryFailure?.code, 'InvalidCheckpointReviewers');
+      return true;
+    });
+    assert.deepEqual(sqliteOpens.slice(before).filter((path: string) => basename(path) === 'client.sqlite3'), []);
+    assert.deepEqual(commentSends(setup.api), []);
+    t.diagnostic('InvalidCheckpointReviewers; combined SQLite opens=0; GitHub sends=0');
+  });
+}
+
 for (const fullDatabaseId of ['7362838366', '9007199254740993']) {
   test(`an approved comment with ID ${fullDatabaseId} is sent once and survives a process restart`,
     async t => {
@@ -363,6 +514,32 @@ test('signed rejection cancels the original comment without a provider mutation'
   assert.equal(commentSends(setup.api).length, 0);
 });
 
+test('the SQLite observer faults only the used ledger and its original close can be retried', async t => {
+  const directory = await mkdtemp(join(scratch, 'ledger-observer-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const ledgerPath = join(realpathSync(directory), 'effect-ledger.sqlite3');
+  const stalePath = join(realpathSync(directory), 'stale.sqlite3');
+  const stale = new DatabaseSync(stalePath);
+  const injected = new Error('InjectedLedgerCloseFailure');
+  let attempts = 0;
+  const read = observeHostSqlite(t, path => path === ledgerPath, close => {
+    if (++attempts === 1) throw injected;
+    close();
+  });
+  stale.prepare('SELECT 0').get();
+  stale.close();
+  assert.throws(() => read(prepare => prepare('SELECT 0').get()), /found none/);
+  const ledger = new DatabaseSync(ledgerPath);
+  ledger.exec("CREATE TABLE effect_ledger_entries(body TEXT); INSERT INTO effect_ledger_entries VALUES ('original')");
+  ledger.prepare('SELECT 1').get();
+  assert.equal(read(prepare => prepare('SELECT body FROM effect_ledger_entries').get()?.body), 'original');
+  assert.throws(() => ledger.close(), error => error === injected);
+  assert.equal(ledger.isOpen, true);
+  ledger.close();
+  assert.equal(attempts, 2);
+  assert.equal(ledger.isOpen, false);
+});
+
 test('a recovered Ledger whose first close fails is retried by its Host owner, once',
   async t => {
     const setup = await installation(t);
@@ -370,24 +547,19 @@ test('a recovered Ledger whose first close fails is retried by its Host owner, o
     const {execution} = await submitted(setup, first, 'comment-close-retry',
       [{node_id: 'I_7', comment: 'hello from actql'}]);
     await approvedAndStopped(setup, first, execution);
-    // The resumed Host's first Effect Ledger close fails.
-    const original = DatabaseSync.prototype.close;
+    // Interrupt the physical close of the ledger the resumed Host used.
+    const root = realpathSync(setup.hostRoot);
     const counts = {attempts: 0, closes: 0};
-    let failures = 1;
-    DatabaseSync.prototype.close = function () {
-      if (!new Error().stack!.includes('effect-ledger.mjs')) {
-        return original.call(this);
-      }
+    observeHostSqlite(t, path => {
+      const fromRoot = relative(root, path);
+      return !isAbsolute(fromRoot) && !fromRoot.split(sep).includes('..') &&
+        basename(path) === 'effect-ledger.sqlite3';
+    }, close => {
       counts.attempts++;
-      if (failures > 0) {
-        failures--;
-        throw new Error('InjectedLedgerCloseFailure');
-      }
-      const closed = original.call(this);
+      if (counts.attempts === 1) throw new Error('InjectedLedgerCloseFailure');
+      close();
       counts.closes++;
-      return closed;
-    };
-    t.after(() => { DatabaseSync.prototype.close = original; });
+    });
     const {host, state} = await resumed(setup, execution);
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
     await waitFor(async () => counts.closes === 1);

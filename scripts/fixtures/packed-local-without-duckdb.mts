@@ -33,6 +33,11 @@ const hook = registerHooks({resolve(specifier, context, next) {
 let networkCalls = 0;
 globalThis.fetch = () => { networkCalls++; throw new Error('UnexpectedNetworkOnLocalRun'); };
 const {connect, open} = await import('@actql/node');
+const lockRuntime = await import(new URL('../platform_node/sqlite_scope/sqlite_scope.js',
+  import.meta.resolve('@actql/local-node/runtime')).href);
+const openStoreLock = (root: string) => lockRuntime.clientOpenNodeStoreOwnerLease(resolve(root));
+const assertLockHeld = (root: string) =>
+  assert.throws(() => openStoreLock(root).close(), {code: 'PublicationStoreBusy'});
 const mode = process.argv[2];
 const options: EmbeddedLocalOptions = {mode: 'local', owner: 'local', durability: 'durable',
   installation: {directory: resolve('state')}};
@@ -60,22 +65,22 @@ try {
   assert.deepEqual(lookup.submissionRef, submissionRef);
   assert.deepEqual(lookup.admission.ref, execution.ref);
   if (mode !== 'restart') await writeFile('run.json', JSON.stringify(execution.ref));
-  const ownerPath = resolve('state/publication/owner/owner.json');
-  const originalOwner = await readFile(ownerPath, 'utf8');
+  const ownerPath = 'state/publication';
+  assertLockHeld(ownerPath);
   const paused = result.batches({maxBatchRows: 1});
   const iterator = paused[Symbol.asyncIterator]();
   assert.deepEqual((await iterator.next()).value, [{id: 1}]);
   await client.close();
   assert.deepEqual(await iterator.next(), {done: true, value: undefined});
   assert.equal(paused.rowsYielded(), 1);
-  assert.equal(await readFile(ownerPath, 'utf8'), originalOwner);
+  assertLockHeld(ownerPath);
   assert.deepEqual(await (await sibling.attach(execution.ref)).result('answer').all(),
     [{id: 1}, {id: 2}]);
   await sibling.close();
-  await assert.rejects(readFile(ownerPath), {code: 'ENOENT'});
+  assert.equal(openStoreLock(ownerPath).close(), true);
   const reopened = await connect(options);
   try {
-    assert.notEqual(await readFile(ownerPath, 'utf8'), originalOwner);
+    assertLockHeld(ownerPath);
     const found = await reopened.lookupSubmission(submissionRef);
     assert.equal(found.kind, 'ready');
     assert.deepEqual(found.submissionRef, submissionRef);
@@ -86,7 +91,7 @@ try {
       {format: 'json', submissionRef});
     assert.deepEqual(repeated.ref, execution.ref);
   } finally { await reopened.close(); }
-  await assert.rejects(readFile(ownerPath), {code: 'ENOENT'});
+  assert.equal(openStoreLock(ownerPath).close(), true);
 } finally { await client.close(); await sibling?.close(); }
 // Three independently installed Sources remain inert for a source-free Run.
 // Keep their durable state separate from the original no-Source lifecycle.
@@ -302,7 +307,11 @@ if (mode === 'initial') {
           }
         }
       } finally { await project.close(); }
-      await assert.rejects(stat(resolve('.actql/publication/owner/owner.json')), {code: 'ENOENT'});
+      const publication = await stat(resolve('.actql/publication')).catch(cause => {
+        if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+        throw cause;
+      });
+      if (publication !== undefined) assert.equal(openStoreLock('.actql/publication').close(), true);
       for (const resource of selection) {
         assert.equal(await readFile(resolve('data', resource + '.csv'), 'utf8'), data[resource]);
       }

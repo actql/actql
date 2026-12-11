@@ -616,3 +616,100 @@ test "fresh adopted usage and issuance must share a generation, including after 
   )
   assert_true(decide(None) is Err(Observation("custody")))
 }
+
+///|
+test "an archived restart remains charged against the original submission byte ceiling" {
+  let original = append_original_record()
+  let archived_bytes = 512L
+  let remaining = original.intent.wire_bytes.to_int64()
+  let rows = [
+    (
+      "client_submitted_intent_custody",
+      inventory_row("issued", b"2", revision=2L),
+    ),
+    (
+      CLIENT_SUBMISSION_RESTART_NAMESPACE,
+      inventory_row("issued", b"1:512", revision=0L),
+    ),
+  ]
+  let decide = ceiling => {
+    prepare_client_submitted_journal_append(
+      original.reference,
+      original.intent,
+      @request_scope.Admissible,
+      1024,
+      (_, _) => Err("indexed append must not scan"),
+      (namespace_name, key) => inventory_read(rows, namespace_name, key),
+      _ => Err("unrelated intent"),
+      _ => Err("unrelated Run"),
+      "custody",
+      usage=Some(() => Ok(Some(inventory_row("retained", b"0:0", revision=4L)))),
+      retired=Some(inventory_row("retired", b"2", revision=1L)),
+      check_restart_usage=true,
+      max_retained_intent_bytes=ceiling,
+    )
+  }
+  assert_true(decide(remaining + archived_bytes - 1L) is Err(CapacityExceeded))
+  guard decide(remaining + archived_bytes) is Ok(Append(plan)) else {
+    fail("the exact existing shared ceiling must admit the new submission")
+  }
+  assert_eq(
+    client_submitted_journal_append_usage(plan),
+    Some((4L, @utf8.encode("1:" + remaining.to_string()))),
+  )
+}
+
+///|
+test "restart premeasurement and the row writer agree at the exact byte limit" {
+  let intent = append_original_record().intent
+  let cid = "sha256:" + "0".repeat(64)
+  let unmarked = client_submitted_intent_journal_row_body("", intent).unwrap()
+  let marked = client_submitted_intent_journal_row_body(
+    "",
+    intent,
+    restart_cid=Some(cid),
+  ).unwrap()
+  assert_eq(marked.length() - unmarked.length(), 88)
+  let writer = @encode.measuring_writer(
+    CLIENT_SUBMITTED_JOURNAL_BODY_BYTES,
+    2,
+    1,
+  )
+  @encode.string_value(writer, client_submitted_intent_wire(intent))
+  let (intent_bytes, _, _) = @encode.finish_measurement_usage(writer)
+  let limit = CLIENT_SUBMITTED_JOURNAL_BODY_BYTES - (intent_bytes - 2)
+  let reference = "x".repeat(
+    CLIENT_SUBMITTED_JOURNAL_BODY_BYTES - marked.length(),
+  )
+  assert_eq(
+    measure_client_submission_row(reference, limit, None, None, None, true),
+    Ok(()),
+  )
+  assert_eq(
+    client_submitted_intent_journal_row_body(
+      reference,
+      intent,
+      restart_cid=Some(cid),
+    )
+    .unwrap()
+    .length(),
+    CLIENT_SUBMITTED_JOURNAL_BODY_BYTES,
+  )
+  let over = reference + "x"
+  assert_eq(
+    measure_client_submission_row(over, limit, None, None, None, true),
+    Err(CapacityExceeded),
+  )
+  assert_eq(
+    client_submitted_intent_journal_row_body(
+      over,
+      intent,
+      restart_cid=Some(cid),
+    ),
+    Err(CapacityExceeded),
+  )
+  assert_eq(
+    measure_client_submission_row(over, limit, None, None, None, false),
+    Ok(()),
+  )
+}

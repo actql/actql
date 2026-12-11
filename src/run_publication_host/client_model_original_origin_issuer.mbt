@@ -20,6 +20,32 @@ pub fn client_model_original_origin_field(
   storage : @publication.RunEvidenceValue,
   field : String,
 ) -> Result[String, ClientModelOriginalOriginIssue] {
+  match
+    check_client_model_original_origin_issuer(
+      scope, compiled, definition, plan, layout, installation, runtime_artifact_cid,
+      layout_artifact_cid, probability, storage,
+    ) {
+    Ok(layout) =>
+      client_model_original_origin_value(
+        scope, compiled, definition, plan, layout, storage, field,
+      )
+    Err(issue) => Err(issue)
+  }
+}
+
+///|
+fn check_client_model_original_origin_issuer(
+  scope : ClientModelReadScope,
+  compiled : ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  plan : ClientInferPlanGraph,
+  layout : ClientNodeModelPreparationLayout?,
+  installation : @environment.ModelResponseProfileInstallation,
+  runtime_artifact_cid : String,
+  layout_artifact_cid : String,
+  probability : @environment.DecisionProbabilityProfile?,
+  storage : @publication.RunEvidenceValue,
+) -> Result[ClientNodeModelPreparationLayout, ClientModelOriginalOriginIssue] {
   if !@resources.original_ledger_inventory_available(scope.identity) {
     return Err(Unavailable)
   }
@@ -38,6 +64,19 @@ pub fn client_model_original_origin_field(
     "model_original_storage_binding" {
     return Err(OriginMismatch("storage_binding_cid"))
   }
+  Ok(layout)
+}
+
+///|
+fn client_model_original_origin_value(
+  scope : ClientModelReadScope,
+  compiled : ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  plan : ClientInferPlanGraph,
+  layout : ClientNodeModelPreparationLayout,
+  storage : @publication.RunEvidenceValue,
+  field : String,
+) -> Result[String, ClientModelOriginalOriginIssue] {
   // Closed field selection, preserving raw Run ID and existing identity bytes.
   // This does not normalize user data or derive identities from current config.
   match field {
@@ -64,5 +103,57 @@ pub fn client_model_original_origin_field(
     "storage_binding_cid" =>
       Ok(@publication.run_evidence_value_identity(storage))
     _ => Err(OriginMismatch("origin_field"))
+  }
+}
+
+///|
+/// Observe and project all origin fields under the same pre-park selection.
+pub fn client_model_original_origin_wire(
+  scope : ClientModelReadScope,
+  compiled : ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  plan : ClientInferPlanGraph,
+  layout : ClientNodeModelPreparationLayout?,
+  installation : @environment.ModelResponseProfileInstallation,
+  runtime_artifact_cid : String,
+  layout_artifact_cid : String,
+  probability : @environment.DecisionProbabilityProfile?,
+  storage : @publication.RunEvidenceValue,
+  bounds : (Int32, Int32, Int32),
+) -> Result[String, ClientModelOriginalOriginIssue] {
+  let layout = match
+    check_client_model_original_origin_issuer(
+      scope, compiled, definition, plan, layout, installation, runtime_artifact_cid,
+      layout_artifact_cid, probability, storage,
+    ) {
+    Ok(layout) => layout
+    Err(issue) => return Err(issue)
+  }
+  let (max_bytes, max_nodes, max_depth) = bounds
+  try {
+    let writer = @encode.writer(max_bytes, max_nodes, max_depth)
+    @encode.begin_ordered_object(writer)
+    for
+      field in [
+        "barrier_cid", "execution_context_cid", "host_policy_cid", "layout_artifact_cid",
+        "parameter_values_cid", "prepared_invocation_cid", "program_definition_cid",
+        "response_profile_cid", "run_definition_cid", "run_id", "runtime_artifact_cid",
+        "storage_binding_cid",
+      ] {
+      match
+        client_model_original_origin_value(
+          scope, compiled, definition, plan, layout, storage, field,
+        ) {
+        Err(issue) => return Err(issue)
+        Ok(value) => {
+          @encode.ordered_key(writer, field)
+          @encode.string_value(writer, value)
+        }
+      }
+    }
+    @encode.end_object(writer)
+    Ok(@encode.finish(writer))
+  } catch {
+    _ => Err(Unavailable)
   }
 }

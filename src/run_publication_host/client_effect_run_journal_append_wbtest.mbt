@@ -13,7 +13,8 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
   let now = 1500.0
   let at = @values.epoch_milliseconds_timestamp(now.to_int64()).unwrap()
   let profile = client_local_run_policy_profile(product_common_test_originals()).unwrap()
-  let retention = issue_client_local_run_retention_policy(profile, at).unwrap()
+  let effect_profile = profile.for_effect().unwrap()
+  let retention = issue_client_local_run_retention_policy(effect_profile, at).unwrap()
   let until = @publication.result_retention_available_until(retention).unwrap()
   let reference = saved_snapshot_reference()
   let (prepared, base, _) = original_effect_materials_fixture(normalized~)
@@ -113,7 +114,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       snapshot,
       intent,
       material,
-      profile,
+      effect_profile,
       retention,
       "sha256:" + "b".repeat(64),
       "sha256:" + "c".repeat(64),
@@ -260,7 +261,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     now.to_int64(),
     None,
   ).unwrap()
-  let observed = { snapshot, locator: None, authority, clock, }
+  let observed = { snapshot, locator: None, authority, clock, restart: None, }
   let configured = client_local_product_sdk_bootstrap_originals(
     "/private/effect-capture-source-fixture", at,
   ).unwrap()
@@ -275,6 +276,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     adoption_cid: "sha256:" + "b".repeat(64),
     authority_scope_cid: scope,
     account: OriginalConfiguration,
+    published_result_required: false,
   }
   let (pending, admission_wire, offer) = prepare_client_local_node_effect_first_write(
     observed,
@@ -975,14 +977,16 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       policy_cid: gate.configuration_cid.unwrap(),
     }
     let mut reads = 0
-    fn prepare(
+    fn prepare_actor(
       original : ClientEffectCheckpointOriginal,
       cid : String,
+      actor_mismatch : Bool,
+      actor_after_original : Bool,
     ) -> Result[
       ClientEffectResolutionProofChallenge,
       ClientEffectResolutionOriginalIssue,
     ] {
-      prepare_client_configured_effect_resolution(
+      prepare_client_configured_checkpoint_resolution(
         cid,
         signed,
         None,
@@ -990,16 +994,29 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
         () => true,
         cp_limits,
         (_, _, _) => true,
-        (_, _) => Some(selected),
+        _ => {
+          if actor_mismatch {
+            Some({
+              ..selected,
+              registration: { key_id: key, reviewer_id: "other-reviewer", },
+            })
+          } else {
+            Some(selected)
+          }
+        },
         id => {
           guard id == partial_review.checkpoint.checkpoint_id else {
             return Err(ClientEffectResolutionOriginalIssue::InvalidOriginal)
           }
           reads += 1
-          Ok(original)
+          Ok(EffectResolutionOriginal(original))
         },
         issue => issue,
+        actor_after_original~,
       )
+    }
+    fn prepare(original : ClientEffectCheckpointOriginal, cid : String) {
+      prepare_actor(original, cid, false, false)
     }
     let candidate = prepare(
       PendingEffect(hosted_waiting),
@@ -1016,6 +1033,26 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
         is Err(Resolution(CheckpointBindingMismatch("checkpoint_cid"))),
       )
       assert_eq(reads, 2)
+      assert_true(
+        prepare_actor(
+          PendingEffect(hosted_waiting),
+          partial_review.checkpoint_cid,
+          true,
+          false,
+        )
+        is Err(ReviewerRefused),
+      )
+      assert_eq(reads, 2)
+      assert_true(
+        prepare_actor(
+          PendingEffect(hosted_waiting),
+          partial_review.checkpoint_cid,
+          true,
+          true,
+        )
+        is Err(ReviewerActorMismatch),
+      )
+      assert_eq(reads, 3)
       let challenge = candidate.unwrap()
       assert_eq(
         challenge.proofs(),
@@ -1044,7 +1081,10 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
         at,
         cp_limits,
       ).unwrap()
-      assert_eq(verified.attestation_preimage(), previous.attestation_preimage)
+      assert_eq(
+        verified.attestation_preimage(),
+        Some(previous.attestation_preimage),
+      )
       let pending = hosted.write_plan().mutations[3]
       let retiring = verified.configured_pending_order().unwrap()
       assert_eq(retiring.namespace_name, pending.target.namespace_name)
@@ -1593,32 +1633,37 @@ test "waiting Effect quotes the whole Prepared cohort within the Run limit" {
     "sha256:" + digit.repeat(64)
   }
   let preview = cid("1")
-  let claims : FixedArray[ClientEffectDispatchClaim] = FixedArray::makei(
-    CLIENT_EFFECT_DISPATCH_RUN_ROWS + 1,
-    index => {
-      let correlation = "\"" + index.to_string() + "\""
-      let key = @effect.prepare_effect_dispatch_key(
-        scope, preview, correlation, 128, 16, 4,
-      ).unwrap()
-      let locator = @effect.prepare_logical_item_locator(
-        scope, "program", "unit", "save", correlation, 64, 128, 16, 4,
-      ).unwrap()
-      let basis = @effect.prepare_effect_ledger_basis(
-        scope,
-        locator,
-        key,
-        cid("2"),
-        cid("3"),
-        cid("4"),
-        cid("5"),
-        cid("6"),
-        "unavailable",
-        cid("7"),
-        cid("8"),
-      ).unwrap()
-      { locator, key, basis, }
-    },
-  )
+  fn claim_for(
+    index : Int32,
+    effect_id : String,
+    original_scope,
+    original_preview,
+  ) -> ClientEffectDispatchClaim {
+    let correlation = "\"" + index.to_string() + "\""
+    let key = @effect.prepare_effect_dispatch_key(
+      original_scope, original_preview, correlation, 128, 16, 4,
+    ).unwrap()
+    let locator = @effect.prepare_logical_item_locator(
+      original_scope, "program", "unit", effect_id, correlation, 64, 128, 16, 4,
+    ).unwrap()
+    let basis = @effect.prepare_effect_ledger_basis(
+      original_scope,
+      locator,
+      key,
+      cid("2"),
+      cid("3"),
+      cid("4"),
+      cid("5"),
+      cid("6"),
+      "unavailable",
+      cid("7"),
+      cid("8"),
+    ).unwrap()
+    { locator, key, basis, }
+  }
+  let claims = FixedArray::makei(CLIENT_EFFECT_DISPATCH_RUN_ROWS + 1, index => {
+    claim_for(index, "save", scope, preview)
+  })
   let quoted : Array[Int32] = []
   let fund = Some((bytes, _, _, held) => {
     if held != 0 {
@@ -1648,6 +1693,43 @@ test "waiting Effect quotes the whole Prepared cohort within the Run limit" {
     is Err(ForeignOriginal),
   )
   assert_eq(quoted, [])
+  let key = claims[0].key
+  let other_scope = @effect.prepare_logical_request_scope(
+    client_request_authority_scope_cid(request),
+    "foreign-request",
+    128,
+  ).unwrap()
+  for
+    altered in [
+      claim_for(0, "archive", other_scope, preview),
+      claim_for(0, "archive", scope, cid("9")),
+      claim_for(1, "archive", scope, preview),
+    ] {
+    assert_true(
+      prepare_waiting_effect_entries(
+        scope_cid,
+        preview,
+        [claims[0], { ..altered, key, }],
+        None,
+      )
+      is Err(ForeignOriginal),
+    )
+  }
+  let (different_members, _) = prepare_waiting_effect_entries(
+    scope_cid,
+    preview,
+    [claims[0], claim_for(0, "archive", scope, preview)],
+    None,
+  ).unwrap()
+  assert_eq(different_members.length(), 2)
+  assert_eq(
+    different_members[0].dispatch_key_cid,
+    different_members[1].dispatch_key_cid,
+  )
+  assert_not_eq(
+    different_members[0].logical_item_locator_cid,
+    different_members[1].logical_item_locator_cid,
+  )
   let (entries, extent) = prepare_waiting_effect_entries(
     scope_cid, preview, bounded, fund,
   ).unwrap()

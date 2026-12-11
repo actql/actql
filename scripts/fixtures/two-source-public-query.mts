@@ -2,6 +2,7 @@
 // consumer. Callers supply ordinary public entry points, never a replacement
 // compiler, source provider, acquisition implementation or expected output.
 import assert from 'node:assert/strict';
+import {existsSync} from 'node:fs';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {userInfo} from 'node:os';
@@ -60,10 +61,12 @@ type FixtureLocalOptions = EmbeddedLocalOptions & {
   installation: NonNullable<EmbeddedLocalOptions['installation']> & {retainedRelationOutput: boolean};
 };
 type OpenInput = HostInputs & {
-  mode: Mode; directory: string; sourceProfilePaths: NonNullable<HostInstallation['sourceProfilePaths']>;
+  mode: Mode; directory: string;
   hostCapacityPolicy: Installation['hostCapacityPolicy']; retainedRelationOutput?: boolean;
-};
-type Retained = Pick<OpenInput, 'mode' | 'directory' | 'sourceProfilePaths' | 'hostCapacityPolicy'> & {
+} & ({sourceProfilePaths: NonNullable<HostInstallation['sourceProfilePaths']>; sourceProfilePath?: undefined} |
+  {sourceProfilePath: string; sourceProfilePaths?: undefined});
+type Retained = Pick<OpenInput, 'mode' | 'directory' | 'hostCapacityPolicy'> & {
+  sourceProfilePaths: NonNullable<OpenInput['sourceProfilePaths']>;
   variant: string; ref: RunReference; submissionRef: ReturnType<Client['newSubmission']>;
   submission: {document: string; format: 'json' | 'aql-text'};
 };
@@ -212,14 +215,57 @@ export function observeTwoSourceProvider(duckdb: NativeDuckDB, databases: Databa
   }};
 }
 
-export function readTwoSourceJournal(directory: string) {
-  const journal = new DatabaseSync(resolve(directory, 'requests/client-requests.sqlite3'), {readOnly: true});
+type ObservedRun = {
+  caller_request_id: string;
+  run_definition_cid: string;
+  dispatch_reserved: number;
+  physical_start_reserved: number;
+  physical_close_confirmed: number;
+  observed_terminal_outcome: string | null;
+  run_admission_evidence_json?: string;
+  source_acquisition_original?: string;
+};
+
+export function readTwoSourceJournal(directory: string): ObservedRun[] {
+  const combinedPath = resolve(directory, 'state/client.sqlite3');
+  if (existsSync(combinedPath)) {
+    const journal = new DatabaseSync(combinedPath, {readOnly: true});
+    try {
+      const read = journal.prepare('SELECT body FROM actql_records WHERE namespace = ? AND record_key = ?');
+      const wire = (row: {body: unknown} | undefined) => row === undefined
+        ? undefined : Buffer.from(row.body as Uint8Array).toString('utf8');
+      return journal.prepare('SELECT record_key, body FROM actql_records WHERE namespace = ? ORDER BY record_key')
+        .all('client_runs').map(row => {
+          const run = JSON.parse(wire(row as {body: unknown})!);
+          const request = JSON.parse(run.request);
+          const definition = JSON.parse(run.run_definition);
+          const submissionWire = wire(read.get('client_submitted_intents', request.caller_request_id) as {body: unknown} | undefined);
+          assert.ok(submissionWire, 'the accepted Run retains its Submission');
+          const submission = JSON.parse(submissionWire);
+          const state = typeof submission.run_state_key === 'string' ? JSON.parse(submission.run_state_key) : null;
+          const original = wire(read.get('client_source_acquisition_originals',
+            `${row.record_key}:${definition.run_definition_cid}`) as {body: unknown} | undefined);
+          return {
+            caller_request_id: request.caller_request_id,
+            run_definition_cid: definition.run_definition_cid,
+            dispatch_reserved: Number(run.dispatch_reserved),
+            physical_start_reserved: Number(run.physical_start_claimed),
+            physical_close_confirmed: Number(state?.control?.physical_stop === 'confirmed'),
+            observed_terminal_outcome: ['succeeded', 'failed', 'cancelled'].includes(state?.status) ? state.status : null,
+            ...(original === undefined ? {} : {source_acquisition_original: original}),
+          };
+        }).sort((left, right) => left.caller_request_id.localeCompare(right.caller_request_id));
+    } finally {journal.close();}
+  }
+  const legacyPath = resolve(directory, 'requests/client-requests.sqlite3');
+  if (!existsSync(legacyPath)) return [];
+  const journal = new DatabaseSync(legacyPath, {readOnly: true});
   try {
     return journal.prepare(`SELECT caller_request_id, namespace_id, authority_scope_cid,
       run_definition_cid, run_admission_evidence_json, dispatch_reserved,
       physical_start_reserved, physical_close_confirmed, pre_dispatch_failure_confirmed,
       cancellation_requested, observed_terminal_outcome FROM client_requests
-      ORDER BY caller_request_id`).all().map(row => ({...row}));
+      ORDER BY caller_request_id`).all().map(row => ({...row})) as ObservedRun[];
   } finally { journal.close(); }
 }
 
@@ -235,14 +281,15 @@ export function expectedTwoSourceResults(fixture: Pick<TwoSourceFixture, 'expect
 }
 
 export async function openTwoSourcePublicHost({connect, openInstalledRemoteHttpHost,
-  mode, directory, sourceProfilePaths, tls, authorization,
+  mode, directory, sourceProfilePath, sourceProfilePaths, tls, authorization,
   hostCapacityPolicy, retainedRelationOutput = false}: OpenInput) {
   let host: Awaited<ReturnType<typeof openRemote>> | undefined, server: Server | undefined;
+  const profiles = sourceProfilePath === undefined ? {sourceProfilePaths} : {sourceProfilePath};
   let options: NodeConnectionOptions = {mode: 'local', owner: 'local', durability: 'durable',
-    installation: {directory, sourceProfilePaths, retainedRelationOutput, hostCapacityPolicy,
+    installation: {directory, ...profiles, retainedRelationOutput, hostCapacityPolicy,
       ...(authorization === undefined ? {} : {authorization})}} as FixtureLocalOptions;
   if (mode === 'https') {
-    host = await openInstalledRemoteHttpHost({directory, sourceProfilePaths, authorization, hostCapacityPolicy,
+    host = await openInstalledRemoteHttpHost({directory, ...profiles, authorization, hostCapacityPolicy,
       retainedRelationOutput,
       authenticate: header => header === 'Bearer fixture-token' ? userInfo().username : undefined});
     server = createServer(tls, host.handler);
@@ -299,8 +346,8 @@ export async function exerciseTwoSourcePublicQuery({connect, openInstalledRemote
       assert.deepEqual({...check, report: {...check.report, context_ref: '<ctx>',
         inputs: check.report.inputs.map(input => ({...input, revision: '<revision>'}))}},
         {version: 'actql-check-outcome/0.1', outcome: 'completed',
-          reason_schema_cid: 'sha256:a2bf0f2824052a62a9b501094edd89888c8a5b1ce9530c5d28a6dcee33ce816f',
-          outcome_schema_cid: 'sha256:12497b50d1f2a20ef355b6a3a59ae497bd8dd86ebaca33797ed47af4e2f08423',
+          reason_schema_cid: 'sha256:b76465d38c3fdd2a24ad3c42a5ad04e9aa5fcad23dd2d834019c3d04d7d060f4',
+          outcome_schema_cid: 'sha256:cc69bc07407ad96d74916e2c51f74ddddda24e60a267bccd2f13fcc3d56eb463',
           report: {context_ref: '<ctx>', scope: {kind: 'bound_input'},
             inputs: [{document_id: 'source', kind: 'text', revision: '<revision>', byte_length: 17}],
             verdict: 'verified', runnable: {verdict: 'yes', reasons: []},

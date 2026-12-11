@@ -8,14 +8,14 @@ import {observeClientAuthorizationFailure} from
   './client-authentication-observation.mjs';
 import type {describeAuthorizedResult, deliverAuthorizedResult} from './result-access.mjs';
 import {clientHostOperations, clientWorkspaceMatches, validCheckpointPage, validCheckpointLookup, validCheckpointReview,
-  validClientAdmission, prepareClientHostRequest, validClientProfile, validCancellationAttempt, validCancellationLookup,
+  admitAttachedRun, prepareClientHostRequest, validClientProfile, validCancellationAttempt, validCancellationLookup,
   validDeliveryAttemptLookup, validRequestLookup, validResolveResults,
   validRequestCancellation, validResourceInspection, validResourceListing,
   validResourcePeek, validResultDescription, validOwnerObservations,
   validCheckOutcome,
   validSubmissionAttempt, validNamedSubmissionAttempt, validSubmissionLookup} from
   '../../packages/client-wire/index.mjs';
-import {validWireEffectfulStaticPlanViewShape, validWirePlanViewShape, validWireRunViewShape,
+import {validWireEffectfulStaticPlanViewShape, validWirePlanViewShape, validRunInspectView,
   validWireRunPlanViewShape, validWireRunExplanationViewShape, validWireRunExplanationContextViewShape, validWireRunSampleShape, validWireStaticExplanationViewShape,
   resumeControlOperationRef, validControlOperationLookup, withinResultDescriptionLimits} from '../../packages/client-wire/index.mjs';
 
@@ -243,30 +243,43 @@ function sendError(response: ServerResponse, error: unknown) {
   }));
 }
 
-function write(response: ServerResponse, bytes: Uint8Array) {
-  return new Promise<Readonly<{confirmedBytes: number}>>((resolve, reject) => {
-    if (response.destroyed) {
-      reject(new Error('ClientDisconnected'));
-      return;
-    }
-    response.write(bytes, error => error ? reject(error) :
-      resolve({confirmedBytes: bytes.byteLength}));
+// Node can close a response without calling its pending write callback.
+// Close and error retire the transport attempt without acknowledging bytes.
+function acknowledgeResponse(response: ServerResponse, submit: (ack: (error?: Error | null) => void) => void) {
+  return new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const complete = (failed: boolean, error?: unknown) => {
+      if (settled) return;
+      settled = true;
+      response.off('close', disconnected);
+      response.off('error', failedWrite);
+      if (failed) reject(error);
+      else resolve();
+    };
+    const failedWrite = (error: unknown) => complete(true, error);
+    const disconnected = () => failedWrite(new Error('ClientDisconnected'));
+    response.once('close', disconnected);
+    response.once('error', failedWrite);
+    if (response.destroyed || response.closed) { disconnected(); return; }
+    try { submit(error => complete(error != null, error)); }
+    catch (error) { failedWrite(error); }
   });
 }
 
-function finish(response: ServerResponse, format: DeliveryFormat) {
-  return new Promise<Readonly<{confirmed: true}>>((resolve, reject) => {
-    if (response.destroyed) {
-      reject(new Error('ClientDisconnected'));
-      return;
-    }
-    // Confirm the explicit payload end without closing HTTP. A raw record
-    // separator cannot occur unescaped in JSON and is outside the payload
-    // digest. EOF is withheld until the owner durably commits its receipt.
-    response.write(format === 'jsonl' ? Buffer.from([0x1e]) : Buffer.alloc(0),
-      error => error ? reject(error) :
-      resolve({confirmed: true}));
+async function write(response: ServerResponse, bytes: Uint8Array) {
+  const confirmedBytes = bytes.byteLength;
+  await acknowledgeResponse(response, ack => { response.write(bytes, ack); });
+  return {confirmedBytes};
+}
+
+async function finish(response: ServerResponse, format: DeliveryFormat) {
+  // Confirm the explicit payload end without closing HTTP. A raw record
+  // separator cannot occur unescaped in JSON and is outside the payload
+  // digest. EOF is withheld until the owner durably commits its receipt.
+  await acknowledgeResponse(response, ack => {
+    response.write(format === 'jsonl' ? Buffer.from([0x1e]) : Buffer.alloc(0), ack);
   });
+  return {confirmed: true as const};
 }
 
 function observationAttempt(response: ServerResponse) {
@@ -448,14 +461,9 @@ export function createClientHttpHandler({
           sendJson(answer);
         } finally { observation.release(); }
       } else if (operation === 'attach') {
-        const admission = await invoke(attach);
-        if (!validClientAdmission(admission, connection) ||
-            admission.ref.namespaceId !== ref!.namespaceId ||
-            admission.ref.authorityScopeCid !== ref!.authorityScopeCid ||
-            admission.ref.runDefinitionCid !== ref!.runDefinitionCid) {
-          invalid('InvalidClientHostAdmission');
-        }
-        sendJson(admission);
+        const attached = admitAttachedRun(await invoke(attach), connection, ref!);
+        if (attached.kind !== 'admitted') invalid('InvalidClientHostAdmission');
+        sendJson(attached.admission);
       } else if (operation === 'lookup-request') {
         const lookup = await invoke(lookupRequest);
         if (!validRequestLookup(lookup, body.requestId)) {
@@ -518,10 +526,7 @@ export function createClientHttpHandler({
                   (ref === undefined || (Object.keys(ref) as (keyof WireRunRef)[])
                     .some(key => view.source.run_ref[key] !== ref[key]))) invalid('InvalidClientHostRunSample');
             } else if (inspectRead) {
-              if (!validWireRunViewShape(view) || ref === undefined ||
-                  (Object.keys(ref) as (keyof WireRunRef)[]).some(key => view.run_ref[key] !== ref[key])) {
-                invalid('InvalidClientHostRunView');
-              }
+              if (!validRunInspectView(view, ref)) invalid('InvalidClientHostRunView');
             } else if (staticRead) {
               if (!validWireStaticExplanationViewShape(view)) invalid('InvalidClientHostStaticExplanationView');
             } else if (!validateRun(view) ||
@@ -701,24 +706,7 @@ export function createClientHttpHandler({
           requestLifetime?.beforeReply();
           // A closed response cannot acknowledge the original native end.
           // Settle its transport failure so the same Request can finish.
-          await new Promise<void>((resolve, reject) => {
-            let settled = false;
-            const complete = (failure: boolean, error: unknown) => {
-              if (settled) return;
-              settled = true;
-              response.off('close', disconnected);
-              response.off('error', failed);
-              if (failure) reject(error);
-              else resolve();
-            };
-            const disconnected = () => complete(true, new Error('ClientDisconnected'));
-            const failed = (error: unknown) => complete(true, error);
-            response.once('close', disconnected);
-            response.once('error', failed);
-            if (response.destroyed) { disconnected(); return; }
-            try { response.end((error?: Error) => complete(Boolean(error), error)); }
-            catch (error) { complete(true, error); }
-          });
+          await acknowledgeResponse(response, ack => { response.end(ack); });
         } finally { observer.release(); }
       }
       terminal = 'returned';

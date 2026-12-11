@@ -249,6 +249,7 @@ struct ModelState {
   attempt_slots : Array[Int32]
   restored_calls : Map[Int32, RestoredModelCall]
   unknown_calls : Map[Int32, UnknownModelAttempt]
+  mut restored_entry_prefix : ModelRestoredEntryPrefix?
   reconciled_responses : Map[Int32, ModelResponse]
   response_reconciliations : Map[Int32, ModelResponseReconciliation]
   ledger : @resources.Ledger
@@ -527,11 +528,10 @@ fn advance_model(
       Err(issue) => return @bounded.Failed(issue, 1, 1)
       Ok(None) => return @bounded.Continue(1, 1)
       Ok(Some(evidence)) => {
-        if (
-            state.source is Restored(_) ||
-            state.source is RestoredSlots(_) ||
-            state.restored_calls.contains(state.progress.slot)
-          ) &&
+        let restored_slot = state.source is RestoredSlots(_) ||
+          state.restored_calls.contains(state.progress.slot)
+        let restored = state.source is Restored(_) || restored_slot
+        if restored &&
           (
             state.restored_evidence is None ||
             @publication.run_evidence_value_identity(
@@ -541,8 +541,7 @@ fn advance_model(
           ) {
           return @bounded.Failed(OutputIdentity, 1, 1)
         }
-        if state.source is RestoredSlots(_) ||
-          state.restored_calls.contains(state.progress.slot) {
+        if restored_slot {
           guard state.restored_binding is Some(binding) else {
             return @bounded.Failed(OutputIdentity, 1, 1)
           }
@@ -562,12 +561,19 @@ fn advance_model(
           trace.response_cid = preparation.response_cid
           trace.output_cid = preparation.output_cid
         }
+        // The combined Journal confirms the original settlement during restore.
+        // External Checkpoint custody still observes it on resume.
+        let settlement = match state.restored_calls.get(state.progress.slot) {
+          Some(call) => call.settlement
+          None => ObserveSettlement
+        }
         return accept_model_slot(
           state,
           preparation.request,
           preparation.response,
           preparation.key_cid,
           preparation.checked,
+          settlement~,
         )
       }
     }
@@ -645,7 +651,7 @@ fn advance_model(
   } else {
     None
   }
-  if state.egress_admission is Some(admission) {
+  if !state.durable_calls && state.egress_admission is Some(admission) {
     match @publication_host.check_client_infer_egress_current(admission) {
       Err(issue) => return @bounded.Failed(Egress(issue), 1, 1)
       Ok(_) => ()
@@ -797,9 +803,8 @@ fn advance_model(
     }
     Ok(_) => ()
   }
-  // No callback, await or request construction separates final consumption
-  // from the retained invocation. Entered responsibility already exists if
-  // the installed foreign invocation loses its response or throws.
+  // The retained invocation owns entered responsibility if its foreign
+  // port loses the response or throws.
   if state.physical_plans.get(state.progress.slot) is Some(plan) &&
     plan.invocation
     is (Asynchronous(_)
@@ -837,7 +842,7 @@ fn advance_model(
         SynchronousFixture(invoke) => invoke(request)
         OriginalMock(original) =>
           invoke_original_mock(
-            original, provider, state, prepared, request, reader,
+            original, provider, state, prepared, request, reader, send_gate,
           )
         AsynchronousPhysical => return @bounded.Failed(InvalidProvider, 1, 1)
       }
@@ -1185,6 +1190,7 @@ fn start_model_owned(
     attempt_slots: [],
     restored_calls: Map([]),
     unknown_calls: Map([]),
+    restored_entry_prefix: None,
     reconciled_responses: Map([]),
     response_reconciliations: Map([]),
     ledger,

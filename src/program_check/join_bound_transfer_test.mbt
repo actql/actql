@@ -65,7 +65,7 @@ test "join composition falls back to admitted non-expanding input transfer" {
       assert_eq(
         @context.publication_row_limit_maximum(
           @program_check.publication_selection(publication),
-        ),
+        ).unwrap(),
         if can_forward {
           2L
         } else {

@@ -196,11 +196,10 @@ export async function writeSyntheticHistoricalHeldValues({directory, document,
   environmentBody.host_policy_profile.capacity = {max_graph_construction_edges: 1000,
     max_graph_construction_input_rows: 1000, max_graph_construction_nodes: 1000,
     ...environmentBody.host_policy_profile.capacity,
-    // Ordinary Local materialization selects these declared 512MiB/256-byte
-    // row and 64KiB Model windows. An independently published Remote Effect
-    // keeps its generic policy identity instead of borrowing that profile.
+    // Ordinary Local materialization selects the listing budgets and the
+    // 64KiB Model window. A separately published Remote Effect keeps its
+    // own declared policy.
     ...(effectEnvironmentWire === undefined ? effectiveHostCapacityPolicy ?? {
-      max_relation_output_rows: 536870912 / 256,
       max_artifact_rows: 536870912 / 256,
       max_file_listing_items: 536870912 / 256,
       max_model_request_bytes_per_item: 65536} : {})};

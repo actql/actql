@@ -138,7 +138,7 @@ pub fn authoring_publication_candidate_count(AuthoringPublicationSelection) -> I
 
 pub fn authoring_publication_count(AuthoringPublicationChecks) -> Int32
 
-pub fn authoring_publication_maximum_rows(AuthoringPublicationSelection) -> Int64
+pub fn authoring_publication_maximum_rows(AuthoringPublicationSelection) -> Int64?
 
 pub fn authoring_publication_owner(AuthoringPublicationChecks) -> PipelineAuthoringContext
 
@@ -146,7 +146,7 @@ pub fn authoring_publication_port(AuthoringPublicationSelection) -> @relation_re
 
 pub fn authoring_publication_ports(AuthoringPublicationChecks) -> @relation_results.ResultPorts
 
-pub fn authoring_publication_row_host(AuthoringPublicationSelection) -> @capacity_policy.Ceiling
+pub fn authoring_publication_row_host(AuthoringPublicationSelection) -> @capacity_policy.Ceiling?
 
 pub fn authoring_publication_work(AuthoringPublicationChecks) -> Int32
 
@@ -1002,9 +1002,9 @@ pub fn publication_row_candidate_at(ProgramPublicationClosure, Int32) -> Publica
 
 pub fn publication_row_candidate_count(ProgramPublicationClosure) -> Int32
 
-pub fn publication_row_limit_host(PublicationRowLimit) -> @capacity_policy.Ceiling
+pub fn publication_row_limit_host(PublicationRowLimit) -> @capacity_policy.Ceiling?
 
-pub fn publication_row_limit_maximum(PublicationRowLimit) -> Int64
+pub fn publication_row_limit_maximum(PublicationRowLimit) -> Int64?
 
 pub fn publication_row_limit_owner(PublicationRowLimit) -> ProgramPublicationClosure
 
@@ -1719,7 +1719,6 @@ pub enum CapacityStageIssue {
   Values(Int32, ValuesCapacityIssue)
   RowCapacity(RowCapacityIssue)
   ResolvedJoinLimits(Int32, @capacity_host_witness.ResolvedLimitIssue)
-  MissingJoinCeiling(Int32)
   ResolvedTraversalLimits(Int32, Int32, @capacity_host_witness.ResolvedLimitIssue)
   MissingTraversalCeiling(Int32, String)
   ResolvedSequenceLimits(Int32, Int32, @capacity_host_witness.ResolvedLimitIssue)
@@ -1881,7 +1880,7 @@ pub struct CrossJoinRowsCheck {
   right : @pipeline_typing.Target
   operation : @relation_join_shape.CheckedCrossJoin
   rule : CrossJoinRowsRule
-  output_limit : @capacity_program_step.JoinLimit
+  output_limit : @capacity_program_step.JoinLimit?
   left_count : @pipeline_typing.RowCount?
   right_count : @pipeline_typing.RowCount?
   output_count : @pipeline_typing.RowCount?
@@ -2431,7 +2430,7 @@ pub(all) enum JoinInputValidationRule {
 pub struct JoinOutputCheck {
   site : OperationRequirementSite
   capacity : @capacity_graph_preflight.ApplicationClosure
-  limit : @capacity_program_step.JoinLimit
+  limit : @capacity_program_step.JoinLimit?
 }
 
 #derive(Eq, @debug.Debug)
@@ -2960,6 +2959,7 @@ pub(all) enum OperationResolutionIndexIssue {
   ForeignOccurrence(Int32)
   DuplicateResolution(Int32)
   MissingAnalyticCeiling(Int32, String)
+  MissingTextRankOutputCeiling(Int32)
 }
 
 #derive(Eq, @debug.Debug)
@@ -4135,7 +4135,6 @@ pub struct ValuesRowBound {
 pub struct ValuesRowLimit {
   wire : ValuesWireLimit
   rows : @capacity_program_step.StepBound
-  host : @capacity_host_witness.Witness
   limit : @capacity_witness.LimitClaim
 }
 
@@ -4144,7 +4143,6 @@ pub(all) enum ValuesRowLimitIssue {
   InvalidLimits
   BudgetExceeded
   InvalidOwner
-  MissingCeiling
   Encoding(@encode_core.EncodeFailure)
   Admission(@capacity_witness.Issue)
   Application(@capacity_program_step.Issue)

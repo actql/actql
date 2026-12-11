@@ -44,13 +44,19 @@ export const registeredSafetyAcceptanceCases = Object.freeze([
 ]);
 const registeredCapabilityCase = 'registered-capabilities';
 const registeredCheckpointCase = 'registered-checkpoint';
+const missingCheckpointOriginal = 'registered-checkpoint-missing-binding';
+const unavailableCheckpointProvider = 'registered-checkpoint-provider-unavailable';
+const registeredReportedRecovery = 'registered-checkpoint-reported-response-recovery';
 const registeredCheckpointFailures: Readonly<Record<string, string>> = Object.freeze({
   'registered-checkpoint-raw-denied': 'MoonBitHostFailure',
   'registered-checkpoint-changed-route': 'ClientModelProviderSelectionChanged',
-  'registered-checkpoint-missing-binding': 'ClientModelProviderSelectionUnavailable',
+  [missingCheckpointOriginal]: 'InvalidResolution',
+  [unavailableCheckpointProvider]: 'ClientModelProviderSelectionUnavailable',
   'registered-checkpoint-stale-lease': 'ResumeClaimStale',
+  'registered-checkpoint-link-ack-lost': 'ModelOriginalCurrentCutOutcomeUnknown',
+  'registered-checkpoint-invalidation-ack-lost': 'ModelOriginalCurrentCutOutcomeUnknown',
 });
-const registeredCheckpointCases = [registeredCheckpointCase, ...Object.keys(registeredCheckpointFailures)];
+const registeredCheckpointCases = [registeredCheckpointCase, ...Object.keys(registeredCheckpointFailures), registeredReportedRecovery];
 const registeredInterruptionCases: readonly string[] = ['registered-response-loss', 'registered-entered-cancel'];
 const registeredHttpFailures: Readonly<Record<string, number>> = Object.freeze({
   'registered-http-401': 401, 'rate-limit': 429, 'registered-http-503': 503,
@@ -89,6 +95,25 @@ export const registeredProviderAcceptanceCases = Object.freeze([
 export function checkPackedProviderObservation({caseId, phase, pid, originalPid, observation: value}: ObservationInput) {
   assert.equal(value.phase, phase);
   assert(Number.isSafeInteger(pid) && pid > 0);
+  if (caseId === registeredReportedRecovery && phase !== caseId) {
+    assert.equal(value.caseId, caseId);
+    assert.equal(value.pid, pid);
+    assert.notEqual(pid, originalPid);
+    assert.equal(value.legacyDatabaseOpens, 0);
+    const journal = value.journal as {state: string; attemptCid: string; slotCid: string; scopeCid: string};
+    assert.equal(journal.state, 'SavedFailure');
+    for (const cid of [journal.attemptCid, journal.slotCid, journal.scopeCid]) assert.match(cid, /^sha256:[0-9a-f]{64}$/u);
+    for (const field of ['tlsAttempts', 'peerConnections', 'posts']) assert.equal(value[field], phase === 'approve' ? 1 : 0);
+    if (phase === 'approve') assert.equal(value.stoppedAfterSettlement, true);
+    else {
+      assert.equal(phase, 'cold');
+      assert.equal(value.firstClose, 'closed');
+      assert.equal(value.scopedStateFd0, true);
+      assert.equal(value.credentialReads, 0);
+      assert.deepEqual(value.typedResult, [{id: 'original-text', outcome: 'failed:truncated', value: null}]);
+    }
+    return;
+  }
   if (registeredCheckpointCases.includes(caseId)) {
     assert.equal(value.caseId, caseId);
     assert.equal(value.pid, pid);
@@ -96,11 +121,14 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     const approved = phase === 'approve';
     const original = value.reference as {runDefinitionCid: string; authorityScopeCid: string};
     const cid = /^sha256:[0-9a-f]{64}$/u;
-    const expectedFailure = first ? undefined : registeredCheckpointFailures[caseId];
-    const expectedPendingClose = approved && caseId === 'registered-checkpoint-stale-lease';
+    const expired = phase === 'expire';
+    const missingOriginal = caseId === missingCheckpointOriginal;
+    const providerUnavailable = caseId === unavailableCheckpointProvider;
+    const expectedFailure = approved ? registeredCheckpointFailures[caseId] : undefined;
+    const expectedPendingClose = approved && (expectedFailure === 'ResumeClaimStale' ||
+      expectedFailure === 'ModelOriginalCurrentCutOutcomeUnknown');
     const shouldSend = approved && caseId === registeredCheckpointCase;
-    const missingBinding = approved && caseId === 'registered-checkpoint-missing-binding';
-    assert(first || approved || phase === 'cold' && caseId === registeredCheckpointCase);
+    assert(first || approved || expired && missingOriginal || phase === 'cold' && caseId === registeredCheckpointCase);
     if (!first) assert.notEqual(pid, originalPid);
     assert.match(original.runDefinitionCid, cid);
     assert.match(original.authorityScopeCid, cid);
@@ -109,17 +137,40 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     assert.equal(value.firstClose, expectedPendingClose ? 'ClientCleanupPending' : 'closed');
     assert.equal(value.scopedStateFd0, expectedPendingClose ? undefined : true);
     for (const field of ['tlsAttempts', 'peerConnections', 'posts']) assert.equal(value[field], shouldSend ? 1 : 0);
+    assert.equal(value.legacyDatabaseOpens, 0);
+    assert.equal(value.resourceCutBeforeSend, shouldSend);
+    if (approved && expectedFailure === 'ModelOriginalCurrentCutOutcomeUnknown') {
+      const loss = value.lostCutCommit as {phase: string; revision: number; operationId: string};
+      const expectedPhase = caseId === 'registered-checkpoint-link-ack-lost' ? ['ready', 0] : ['confirmed', 3];
+      assert.deepEqual([loss?.phase, loss?.revision], expectedPhase);
+      assert.match(loss.operationId, /^[0-9a-f-]{36}$/u);
+    } else assert.equal(value.lostCutCommit, undefined);
     assert.equal(value.credentialReads, approved && caseId !== 'registered-checkpoint-changed-route' &&
-      !missingBinding ? 1 : 0);
-    if (missingBinding) {
+      !missingOriginal && !providerUnavailable ? 1 : 0);
+    if (providerUnavailable) {
+      assert.match(value.originalInputFingerprint as string, cid);
+      assert.equal(value.activeSelector, approved ? 'replacement-selector' : 'fixture-selector');
+      assert.equal(value.unavailableProviderTerminal, approved ? 'failed' : undefined);
+    } else {
+      assert.equal(value.originalInputFingerprint, undefined);
+      assert.equal(value.activeSelector, undefined);
+    }
+    assert.equal(value.invalidSignatureReason, approved && missingOriginal ? 'ResolutionAuthenticationFailed' : undefined);
+    if (missingOriginal && !first) {
       const evidence = value.missingBindingEvidence as {originalSha256: string; admittedSha256: string} | undefined;
       assert(evidence !== undefined);
       assert.match(evidence.originalSha256, cid);
       assert.match(evidence.admittedSha256, cid);
       assert.notEqual(evidence.originalSha256, evidence.admittedSha256);
-    } else assert.equal(value.missingBindingEvidence, undefined);
+      assert.deepEqual(value.missingOriginalExit, {
+        trigger: expired ? 'expire' : 'cancel', status: 'cancelled', checkpointListed: false,
+      });
+    } else {
+      assert.equal(value.missingBindingEvidence, undefined);
+      assert.equal(value.missingOriginalExit, undefined);
+    }
     const approval = value.approval as {runDefinitionCid: string} | undefined;
-    assert.equal(approval?.runDefinitionCid, approved ? original.runDefinitionCid : undefined);
+    assert.equal(approval?.runDefinitionCid, approved && !missingOriginal ? original.runDefinitionCid : undefined);
     assert.deepEqual(value.usageCounts, {authorize: Number(shouldSend),
       capture: Number(shouldSend), record: Number(shouldSend)});
     if (shouldSend || phase === 'cold') {
@@ -179,9 +230,15 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     assert.match(value.originalRunDefinitionCid as string, cid);
     const journal = value.unknownJournal as {
       state: string; settled: boolean; scopeCid: string; slotCid: string; attemptCid: string; providerBindingCid: string;
+      evidence: Record<string, string>;
     };
     assert.equal(journal.state, 'EnteredUnknown');
     assert.equal(journal.settled, false);
+    assert(journal.evidence !== undefined);
+    assert.deepEqual(Object.keys(journal.evidence).sort(), [
+      'model_attempt_accounting', 'model_attempt_outcome', 'model_call_attempt', 'model_dispatch_authority',
+    ]);
+    for (const id of Object.values(journal.evidence)) assert.match(id, cid);
     for (const id of [journal.scopeCid, journal.slotCid, journal.attemptCid, journal.providerBindingCid]) assert.match(id, cid);
     const control = value.unknownControl as {revision: number; cancellation_requested: boolean; physical_stop: string};
     assert(Number.isSafeInteger(control.revision) && control.revision >= 0);
@@ -544,8 +601,9 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
     ...Object.keys(registeredHttpFailures).filter(id => id !== 'rate-limit').map(id => [id, 'cold']),
     [registeredResponsesLimitCase],
     [registeredCapabilityCase, 'cold', 'changed-route', 'retained-unbound'],
-    [registeredCheckpointCase, 'approve', 'cold'],
-    ...Object.keys(registeredCheckpointFailures).map(id => [id, 'approve']),
+    [registeredCheckpointCase, 'approve', 'cold'], [registeredReportedRecovery, 'approve', 'cold'],
+    ...Object.keys(registeredCheckpointFailures).map(id =>
+      id === missingCheckpointOriginal ? [id, 'approve', 'expire'] : [id, 'approve']),
     ...directProviderCases.map(id => [id, 'cold']),
     ...Object.keys(registeredTerminalFailures).map(id => [id, 'cold']),
     ...registeredRefusalCases.map(id => [id])].filter(([id]) => cases.includes(id));
@@ -613,6 +671,8 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
         join(prepared.consumer, 'conformance.mjs'));
       await copyFile(join(repository, 'scripts/fixtures/normal-provider-diagnostics.fixture.mjs'),
         join(prepared.consumer, 'normal-provider-diagnostics.fixture.mjs'));
+      await copyFile(join(repository, 'scripts/fixtures/model-resource-cut.fixture.mjs'),
+        join(prepared.consumer, 'model-resource-cut.fixture.mjs'));
       await copyFile(join(repository, 'adapters/host-node/fixtures/work-observation.fixture.mjs'),
         join(prepared.consumer, 'work-observation.fixture.mjs'));
       let originalPid: number | undefined, originalRunDefinitionCid: unknown, deniedRunDefinitionCid: unknown;
@@ -621,7 +681,7 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
       let interruptionOriginal: Observation | undefined;
       let httpFailureOriginal: Observation | undefined;
       let checkpointOriginal: Observation | undefined;
-      let checkpointApproval: {pid: number; settlement: unknown; usageEvidence: unknown} | undefined;
+      let checkpointApproval: {pid: number; settlement: unknown; usageEvidence: unknown; journal: unknown} | undefined;
       for (const phase of phases) {
         const record = report.phases.find(value => value.case === id && value.phase === phase);
         assert(record, 'Missing original phase');
@@ -637,16 +697,20 @@ export async function runPackedProviderAI(root: string, {repository = fileURLToP
             if (phase === id) checkpointOriginal = value;
             else {
               assert(checkpointOriginal);
-              for (const field of ['reference', 'adapter', 'lock', 'sdk', 'taskCid']) {
+              const expectedReference = phase === 'expire' ? checkpointOriginal.expiryReference : checkpointOriginal.reference;
+              assert.deepEqual(value.reference, expectedReference);
+              assert.equal(value.originalInputFingerprint, checkpointOriginal.originalInputFingerprint);
+              for (const field of ['adapter', 'lock', 'sdk', 'taskCid']) {
                 assert.deepEqual(value[field], checkpointOriginal[field]);
               }
               if (phase === 'approve') checkpointApproval = {pid: actual.pid,
-                settlement: value.settlement, usageEvidence: value.usageEvidence};
+                settlement: value.settlement, usageEvidence: value.usageEvidence, journal: value.journal};
               if (phase === 'cold') {
                 assert(checkpointApproval);
                 assert.notEqual(actual.pid, checkpointApproval.pid);
                 assert.deepEqual(value.settlement, checkpointApproval.settlement);
                 assert.deepEqual(value.usageEvidence, checkpointApproval.usageEvidence);
+                assert.deepEqual(value.journal, checkpointApproval.journal);
               }
             }
           }

@@ -39,8 +39,17 @@ cannot change.
 | `model_tasks` | path | The [model tasks file](#model-tasks-file), the registry of tasks and providers. | none; `INFER` needs it |
 | `lock` | path | The [lock file](#lock-file) that pins Connector and model task contracts. | none |
 | `state_dir` | path | The Store: Runs, observations, Results, Checkpoints, keys. Keep it out of version control. | `./.actql` |
-| `profile` | string | A named profile such as `mock`, applied unless `--profile` says otherwise. | none |
+| `profile` | string | Default profile name. Native CLI precedence is `--profile`, then `ACTQL_PROFILE`, then this field. | none |
+| `profiles` | object | Named project locators. Each entry supplies its own `connectors`, `model_tasks`, `lock`, `state_dir`, and, for `mock`, the `mock` inputs. | none |
 | `mock` | object | Inputs for the mock profile: `catalog`, the explicit Connector declarations; `data`, the records each mock Connector serves (with each source's `key`); and `answers`, one answer file per model task. Nothing is discovered by file name. | none; no declaration, record or answer file is selected |
+
+A project with `profiles` keeps its locators in the named entries. For example,
+`"profile": "mock", "profiles": {"mock": {…}, "dev": {}, "prod": {}}` selects
+the Mock entry from that file. `dev` and `prod` are conventional names and
+projects can declare additional names. The CLI rejects a missing selection or
+an undeclared name in a named project. Selecting an empty entry supplies no
+installed connections or authority. Native CLI profile and connection
+diagnostics use stderr so result output stays on stdout.
 
 `mock.catalog` is an optional nonempty path, resolved relative to the project
 file like `mock.data`. It selects declarations using the existing Relation,

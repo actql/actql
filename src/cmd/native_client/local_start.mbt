@@ -571,7 +571,15 @@ fn local_submission_start(
       )
     }
   } catch {
-    ClientStop(message) =>
-      stop(local_run_submission_failure(selection, message))
+    ClientStop(message) => {
+      let publication = business.original.business.bind(owner => {
+        match (owner.publication_failure, owner.file_publication_failure) {
+          (Some(Publication(issue)), _)
+          | (_, Some(CapturedPublication(issue))) => Some(issue)
+          _ => None
+        }
+      })
+      stop(local_run_submission_failure(selection, message, publication~))
+    }
   }
 }

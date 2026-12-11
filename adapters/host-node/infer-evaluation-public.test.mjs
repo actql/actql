@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import test, {after} from 'node:test';
 import {mkdtemp, readFile, rm, unlink, writeFile} from 'node:fs/promises';
 import {DatabaseSync} from 'node:sqlite';
-import {registerHooks} from 'node:module';
-import {sqliteOpens} from './fixtures/sqlite-open-record.fixture.mjs';
+import {createRequire, registerHooks} from 'node:module';
+import {DatabaseSync as ObservedDatabaseSync, sqliteOpens} from './fixtures/sqlite-open-record.fixture.mjs';
 import {createServer as httpServer} from 'node:http';
 import {createServer as httpsServer} from 'node:https';
 import {execFileSync} from 'node:child_process';
 import {once} from 'node:events';
-import {generateKeyPairSync} from 'node:crypto';
+import {generateKeyPairSync, sign} from 'node:crypto';
 import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
@@ -20,14 +20,27 @@ import {checkResolvedEvidence, checkModelCaptureCorrespondence} from '../../exam
 const sqliteFixture = new URL('./fixtures/sqlite-open-record.fixture.mjs', import.meta.url).href;
 const sqliteHook = registerHooks({
   resolve(specifier, context, next) {
-    // Intercept ESM construction before the Host loads. The built-in's ESM
-    // bindings do not follow assignments to require('node:sqlite').
+    // ESM bindings come from the fixture, while require and getBuiltinModule
+    // share the built-in exports object patched below.
     if (specifier === 'node:sqlite' && context.parentURL !== sqliteFixture &&
         context.conditions.includes('import')) return {url: sqliteFixture, shortCircuit: true};
     return next(specifier, context);
   },
 });
-after(() => sqliteHook.deregister());
+const sqliteBuiltin = process.getBuiltinModule('node:sqlite');
+const sqliteBuiltinDatabase = sqliteBuiltin.DatabaseSync;
+sqliteBuiltin.DatabaseSync = ObservedDatabaseSync;
+let sqliteWriteStarts = 0;
+const sqliteExec = DatabaseSync.prototype.exec;
+DatabaseSync.prototype.exec = function (sql) {
+  if (/^BEGIN\s+IMMEDIATE\b/iu.test(sql)) sqliteWriteStarts++;
+  return sqliteExec.call(this, sql);
+};
+after(() => {
+  DatabaseSync.prototype.exec = sqliteExec;
+  sqliteBuiltin.DatabaseSync = sqliteBuiltinDatabase;
+  sqliteHook.deregister();
+});
 
 const runtime = process.env.ACTQL_INFER_EVIDENCE_ACCEPTANCE_INPUTS === undefined ? undefined :
   JSON.parse(await readFile(process.env.ACTQL_INFER_EVIDENCE_ACCEPTANCE_INPUTS, 'utf8'));
@@ -36,7 +49,7 @@ const {connect} = runtime === undefined
   : await import(runtime.client);
 const {openInstalledRemoteHttpHost} = await import(runtime?.httpHost ?? '../../packages/local-node/http-host.mjs');
 const {createNodeHostObservability} = await import(runtime?.observation ?? '../../packages/otel-node/index.mjs');
-const {program, configuration, canonical, cid} = await import(runtime?.inferFixture ?? '../../scripts/fixtures/installed-infer-fixture.mjs');
+const {program, expected, configuration, canonical, cid} = await import(runtime?.inferFixture ?? '../../scripts/fixtures/installed-infer-fixture.mjs');
 const {providerBindingOriginals} = await import(runtime?.providerFixture ?? '../../scripts/fixtures/model-provider-binding-fixture.mjs');
 const base = JSON.parse(await readFile(runtime?.environment ?? new URL('../../spec/local-check-environment.json', import.meta.url), 'utf8'));
 const target = 'captured';
@@ -55,12 +68,38 @@ const initialized = async action => {
 const checked = result => {assert.equal(result.$tag, 1); return result._0;};
 const legacyDatabase = /(?:^|\/)(?:client-requests|checkpoint-journal|effect-ledger|delivery-attempts)\.sqlite3$/u;
 
-for (const [transport, observationMode, checkpointServices] of [['local', 'disabled', false], ['local', 'disabled', true],
-  ['https', 'disabled', false], ['https', 'disabled', true], ['local', 'sampling-zero', true], ['https', 'sampling-zero', true]]) {
+async function countAnswerWrites(answer) {
+  const before = sqliteWriteStarts;
+  const result = await answer();
+  return {result, writes: sqliteWriteStarts - before};
+}
+
+function assertCombinedStoreOpens(t, firstOpen) {
+  const opens = sqliteOpens.slice(firstOpen);
+  const combined = opens.filter(path => path.endsWith('/state/client.sqlite3'));
+  const legacy = opens.filter(path => legacyDatabase.test(path));
+  t.diagnostic(`SQLite open/create attempts through cold read: combined ${combined.length}, legacy ${legacy.length}`);
+  assert.ok(combined.length > 0);
+  assert.deepEqual(legacy, []);
+}
+
+for (const [transport, observationMode, checkpointServices, deferred] of [
+  ['local', 'disabled', false], ['local', 'disabled', true],
+  ['https', 'disabled', false], ['https', 'disabled', true],
+  ['local', 'sampling-zero', true], ['https', 'sampling-zero', true],
+  ['local', 'disabled', true, 'resume'], ['local', 'disabled', true, 'retry'],
+  ['local', 'disabled', true, 'settlement'], ['https', 'disabled', true, 'resume'],
+  ['local', 'disabled', true, 'multi'], ['https', 'disabled', true, 'multi'],
+]) {
   const configuredCheckpoints = checkpointServices && observationMode === 'disabled';
-  test(`public ${transport} named INFER hands complete Evidence to an independent evaluator with OTel ${observationMode}${configuredCheckpoints ? ' and configured Checkpoints' : ''}`, {timeout: 120000}, async t => {
+  const title = deferred === 'settlement' ? 'public Local reclaims an expired Model lease and recovers its settlement without another send'
+    : deferred === 'retry' ? 'public Local retries a stored Model approval before the first dispatch'
+    : deferred === 'resume' ? `public ${transport === 'https' ? 'HTTPS' : 'Local'} restores a Model Checkpoint after restart and publishes the same Run once`
+    : deferred === 'multi' ? `public ${transport === 'https' ? 'HTTPS' : 'Local'} resumes two fixed Model calls from one Checkpoint without re-observing egress between calls`
+      : `public ${transport} named INFER hands complete Evidence to an independent evaluator with OTel ${observationMode}${configuredCheckpoints ? ' and configured Checkpoints' : ''}`;
+  test(title, {timeout: 120000}, async t => {
     const root = await mkdtemp(join(tmpdir(), 'actql-o3-public-'));
-    const combined = !checkpointServices && observationMode === 'disabled';
+    const combined = transport === 'local' || observationMode === 'disabled';
     const firstOpen = sqliteOpens.length;
     let complete = false;
     const resources = new Set();
@@ -90,6 +129,10 @@ for (const [transport, observationMode, checkpointServices] of [['local', 'disab
     const privateKey = keys.privateKey.export({type: 'pkcs8', format: 'pem'});
     const publicKey = keys.publicKey.export({type: 'spki', format: 'pem'});
     let physicalCalls = 0;
+    let egressAfterFirstCall = 0;
+    const callCount = deferred === 'multi' ? 2 : 1;
+    const interruptedSettlement = deferred === 'settlement' ? Promise.withResolvers() : undefined;
+    let settlementResponseLost = false;
     let certificate;
     if (transport === 'https') {
       execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', 'host.key',
@@ -104,8 +147,15 @@ for (const [transport, observationMode, checkpointServices] of [['local', 'disab
       }).listen(0, '127.0.0.1');
       await once(collector, 'listening');
     }
-    for (const candidate of [...candidates, {id: 'limited', target, instructions: candidates[0].instructions}]) {
-      const installed = configuration(base, {instructions: candidate.instructions});
+    const ordinaryGrants = {entry_id: 'allow', outcome: 'allow', principal: {all: true},
+      connection: {all: true}, resource: {all: true}, operation: {all: true}, exclusions: []};
+    const model = {principal: {all: true}, connection: {any_of: ['models/packed']},
+      resource: {all: true}, operation: {any_of: ['infer']}};
+    const grants = deferred ? [{entry_id: 'a-review-model', outcome: 'delegate', ...model, exclusions: []},
+      {...ordinaryGrants, exclusions: [model]}] : [ordinaryGrants];
+    for (const candidate of deferred ? [candidates[0]]
+      : [...candidates, {id: 'limited', target, instructions: candidates[0].instructions}]) {
+      const installed = configuration(base, {instructions: candidate.instructions, callCount});
       let readAllowed = true, sendAllowed = true, at = Date.now();
       const sink = await createCaptureSink({directory: join(root, candidate.id, 'evidence'),
         destination: 'local:independent-evaluator', maxBytes: 65536,
@@ -123,13 +173,19 @@ for (const [transport, observationMode, checkpointServices] of [['local', 'disab
         // Publish and run under this same finite authored policy. The Local
         // default row profile is a different Check Environment identity.
         hostCapacityPolicy: base.host_policy_profile.capacity,
-        authorization: {...(checkpointServices ? {leaseMs: 1000, reviewReaders: [owner],
+        authorization: {...(checkpointServices ? {leaseMs: deferred === 'settlement' ? 1000 : deferred ? 15000 : 1000,
+          ...(interruptedSettlement ? {faultInjection(step) {
+            if (step !== 'infer_model_settlement_committed' || settlementResponseLost) return;
+            settlementResponseLost = true;
+            interruptedSettlement.resolve();
+            throw new Error('ModelSettlementResponseLost');
+          }} : {}),
+          reviewReaders: [owner],
           hostKey: {keyId: 'evidence-fixture-host', privateKey},
           reviewers: [{keyId: 'evidence-fixture-reviewer', reviewerId: 'evidence-fixture-reviewer',
             principalId: owner, publicKey}]} : {}), accountConfiguration: canonical({
           version: 'actql-execution-account-config/0.1', account_id: 'evidence-fixture-owner',
-          entries: [{entry_id: 'allow', outcome: 'allow', principal: {all: true},
-            connection: {all: true}, resource: {all: true}, operation: {all: true}, exclusions: []}],
+          entries: grants,
         })}, modelInstallation: installed.installation,
         inferEvidence: {target, destination: 'local:independent-evaluator', maxBytes: candidate.id === 'limited' ? 1 : 65536,
           authorizeCapture(scope) {
@@ -144,9 +200,13 @@ for (const [transport, observationMode, checkpointServices] of [['local', 'disab
             return taskCid === installed.taskCid && selector === 'packed-risk-model' &&
               JSON.parse(wire).instructions === candidate.instructions;
           },
-          quantityCapacity: {limits: {tokens: 33n, costUnits: 0n, durationMs: 500n},
+          quantityCapacity: {limits: {tokens: 33n * BigInt(callCount), costUnits: 0n, durationMs: 500n * BigInt(callCount)},
             perAttempt: {tokens: 33n, costUnits: 0n, durationMs: 500n}},
-          observeEgress: () => ({_0: 'public', _1: 'fixture-region', _2: false, _3: false}),
+          observeEgress: () => {
+            const afterFirst = deferred === 'multi' && physicalCalls > 0;
+            if (afterFirst) egressAfterFirstCall++;
+            return {_0: 'public', _1: afterFirst ? 'outside-approved-region' : 'fixture-region', _2: false, _3: false};
+          },
           physicalPreflight: request => {
             const text = JSON.parse(moon.clientProgramModelRequestInput(request, 'text'));
             const renderedInput = canonical({instructions: candidate.instructions, text});
@@ -166,17 +226,17 @@ for (const [transport, observationMode, checkpointServices] of [['local', 'disab
                 }))}), () => true);
           },
         }]}};
-      async function openCandidate() {
+      async function openCandidate(options = installation) {
         let host, server, client;
         if (transport === 'https') {
-          host = await initialized(() => openInstalledRemoteHttpHost({...installation,
+          host = await initialized(() => openInstalledRemoteHttpHost({...options,
             authenticate: header => header === 'Bearer synthetic-evaluator-fixture' ? owner : undefined}));
           server = httpsServer({key: await readFile(join(root, 'host.key')), cert: certificate}, host.handler).listen(0, '127.0.0.1');
           await once(server, 'listening');
           client = await connect({mode: 'remote', endpoint: `https://127.0.0.1:${server.address().port}/`,
             token: 'synthetic-evaluator-fixture', durability: 'durable'});
-        } else client = await initialized(() => connect({mode: 'local', owner: 'local', durability: 'durable', installation}));
-        const resource = {client, server, host, telemetry};
+        } else client = await initialized(() => connect({mode: 'local', owner: 'local', durability: 'durable', installation: options}));
+        const resource = {client, server, host, telemetry, installation};
         resources.add(resource);
         return resource;
       }
@@ -186,6 +246,150 @@ for (const [transport, observationMode, checkpointServices] of [['local', 'disab
         captureScopes, telemetry, hostDirectory: installation.directory,
         denyRead() {readAllowed = false;}, allowRead() {readAllowed = true;},
         denySend() {sendAllowed = false;}, allowSend() {sendAllowed = true;}, expire() {at += 300000;}});
+    }
+    if (deferred) {
+      const {openCandidate} = contexts.values().next().value;
+      let resource = resources.values().next().value;
+      const {client, installation} = resource;
+      async function reopen(options) {
+        await closeConnection(resource);
+        resource = await openCandidate(options);
+        return resource.client;
+      }
+      function readModelResume() {
+        const journal = new DatabaseSync(join(installation.directory, 'state', 'client.sqlite3'), {readOnly: true});
+        try {
+          const stored = journal.prepare("SELECT count(*) AS rows FROM actql_records WHERE namespace = 'client_model_call_settlements'").get();
+          const row = journal.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").get();
+          const run = JSON.parse(Buffer.from(row.body).toString('utf8'));
+          const checkpoint = JSON.parse(run.checkpoint);
+          return {settlements: stored.rows, intent: JSON.parse(checkpoint.resume_intent)};
+        } finally {journal.close();}
+      }
+      const authored = structuredClone(program);
+      const resultRows = structuredClone(expected);
+      if (deferred === 'multi') {
+        const stage = authored.stages[0];
+        stage.steps[0].values.rows.push({id: 'b', text: 'urgent'});
+        stage.steps = stage.steps.filter(step => !Object.hasOwn(step, 'filter'));
+        resultRows.push({assessment: {...expected[0].assessment, input_key: {id: 'b'}}});
+      }
+      const run = await client.start(authored, {submissionRef: client.newSubmission({nonce: 'deferred-model'})});
+      assert.equal((await run.wait({signal: AbortSignal.timeout(10000)})).status, 'waiting_checkpoint');
+      const {items} = await client.checkpoints();
+      assert.equal(items.length, 1);
+      const [checkpoint] = items;
+      assert.equal(checkpoint.kind, 'model_invocation');
+      const review = await client.reviewCheckpoint(checkpoint, {maxBytes: 65536});
+      assert.equal(review.checkpointCid, checkpoint.checkpointCid);
+      assert.ok(review.bytes.byteLength > 0);
+      let reopened = await reopen(deferred === 'retry' ? {
+        ...installation, authorization: {...installation.authorization, resumeAfterAnswer: false},
+      } : installation);
+      let attached = await reopened.attach(run.ref);
+      const waiting = await attached.status();
+      assert.equal(waiting.status, 'waiting_checkpoint');
+      assert.deepEqual((await reopened.checkpoints()).items, items);
+      assert.deepEqual(await reopened.reviewCheckpoint(checkpoint, {maxBytes: 65536}), review);
+      assert.equal(physicalCalls, 0);
+
+      const signer = {keyId: 'evidence-fixture-reviewer', reviewerId: 'evidence-fixture-reviewer',
+        sign: bytes => sign(null, bytes, keys.privateKey)};
+      if (deferred === 'resume') {
+        const [modelStage] = program.stages;
+        const values = {...program, id: 'mixed-model-checkpoint-values', stages: [{
+          ...modelStage, steps: [modelStage.steps[0]], results: {answer: {from: 'input', fields: ['id', 'text']}},
+        }]};
+        const nonModel = await reopened.start(values, {submissionRef: reopened.newSubmission({nonce: 'non-model'})});
+        assert.equal((await nonModel.wait()).status, 'succeeded');
+        assert.deepEqual(await nonModel.result('answer').all(), [{id: 'a', text: 'urgent'}]);
+        assert.notEqual(nonModel.ref.runDefinitionCid, run.ref.runDefinitionCid);
+        assert.equal((await attached.status()).status, 'waiting_checkpoint');
+        assert.deepEqual((await reopened.checkpoints()).items, items);
+
+        const wrongActor = {...signer, reviewerId: 'foreign-reviewer'};
+        const missing = {...checkpoint, checkpointId: 'missing-model-invocation', checkpointCid: cid('missing-model-invocation')};
+        const {result: missingAnswer, writes: missingWrites} = await countAnswerWrites(() => reopened.resolveCheckpoints(
+          [{checkpoint: missing, decision: 'approved'}], {signer: wrongActor},
+        ));
+        assert.deepEqual(missingAnswer.results, [{checkpointCid: missing.checkpointCid,
+          status: 'invalid', reason: 'AnswerPrincipalMismatch'}]);
+        assert.equal(missingWrites, 0);
+        assert.equal(physicalCalls, 0);
+
+        const {result: wrongReviewer, writes} = await countAnswerWrites(() => reopened.resolveCheckpoints(
+          [{checkpoint, decision: 'approved'}], {signer: wrongActor},
+        ));
+        assert.deepEqual(wrongReviewer.results, [{checkpointCid: checkpoint.checkpointCid,
+          status: 'invalid', reason: 'AnswerPrincipalMismatch'}]);
+        assert.equal(writes, 0);
+        assert.equal(physicalCalls, 0);
+        assert.equal((await attached.status()).status, 'waiting_checkpoint');
+        t.diagnostic(`Wrong reviewer rejected with ${writes} SQLite Writes and ${physicalCalls} provider sends`);
+
+        const foreignKey = generateKeyPairSync('ed25519').privateKey;
+        const rejected = await reopened.resolveCheckpoints([{checkpoint, decision: 'approved'}], {
+          signer: {...signer, sign: bytes => sign(null, bytes, foreignKey)},
+        });
+        assert.equal(rejected.results[0].status, 'invalid');
+        assert.equal(physicalCalls, 0);
+        assert.deepEqual((await reopened.checkpoints()).items, items);
+        assert.deepEqual(await reopened.reviewCheckpoint(checkpoint, {maxBytes: 65536}), review);
+      }
+      const {result: receipt, writes: acceptedWrites} = await countAnswerWrites(() =>
+        reopened.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer}));
+      assert.equal(receipt.results[0].status, 'committed');
+      assert.ok(acceptedWrites > 0);
+      let detachedLease;
+      if (deferred === 'retry') {
+        assert.equal((await attached.status()).status, 'resuming');
+        assert.equal(physicalCalls, 0);
+        reopened = await reopen();
+        attached = await reopened.attach(run.ref);
+      }
+      if (interruptedSettlement) {
+        await interruptedSettlement.promise;
+        assert.equal(physicalCalls, 1);
+        assert.equal((await attached.status()).status, 'resuming');
+        await closeConnection(resource);
+        const {settlements, intent} = readModelResume();
+        assert.equal(settlements, 1);
+        assert.equal(intent.state, 'claimed');
+        detachedLease = intent;
+        resource = await openCandidate();
+        reopened = resource.client;
+        attached = await reopened.attach(run.ref);
+      }
+      const deadline = Date.now() + 10000;
+      let terminal = await attached.status();
+      while (['resuming', 'running'].includes(terminal.status) && Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 20));
+        terminal = await attached.status();
+      }
+      assert.equal(terminal.status, 'succeeded');
+      assert.ok(terminal.revision > waiting.revision);
+      assert.deepEqual(await attached.result('answer').all(), resultRows);
+      assert.equal(physicalCalls, callCount);
+      if (detachedLease !== undefined) {
+        const {settlements, intent} = readModelResume();
+        assert.equal(settlements, 1);
+        assert.equal(intent.state, 'completed');
+        assert.notEqual(intent.claimant, detachedLease.claimant);
+        assert.equal(BigInt(intent.generation), BigInt(detachedLease.generation) + 1n);
+        assert.ok(BigInt(intent.lease_expires_ms) >= BigInt(detachedLease.lease_expires_ms) + BigInt(installation.authorization.leaseMs));
+      }
+
+      const duplicate = await reopened.resolveCheckpoints(receipt.signed);
+      assert.equal(duplicate.results[0].status, 'duplicate');
+      const retained = await reopen();
+      const restored = await retained.attach(run.ref);
+      assert.equal((await restored.status()).revision, terminal.revision);
+      assert.deepEqual(await restored.result('answer').all(), resultRows);
+      assert.equal(physicalCalls, callCount);
+      assert.equal(egressAfterFirstCall, 0);
+      assertCombinedStoreOpens(t, firstOpen);
+      complete = true;
+      return;
     }
     const experiment = {target, candidates, selectionCases, finalCases, limits,
       async executeTrial(trial) {
@@ -291,19 +495,12 @@ for (const [transport, observationMode, checkpointServices] of [['local', 'disab
       }
       assert.equal(settlements, physicalCalls);
       assert.equal(publications, physicalCalls);
-    } else if (configuredCheckpoints) {
-      let runs = 0;
-      for (const {hostDirectory} of contexts.values()) {
-        const journal = new DatabaseSync(join(hostDirectory, 'requests', 'client-requests.sqlite3'), {readOnly: true});
-        try {runs += journal.prepare('SELECT count(*) AS rows FROM client_requests WHERE run_definition_cid IS NOT NULL').get().rows;}
-        finally {journal.close();}
-      }
-      assert.equal(runs, physicalCalls);
     }
     let observedRecords = 0;
     for (const context of contexts.values()) {
       if (context.telemetry === undefined) continue;
-      const database = new DatabaseSync(join(context.hostDirectory, 'requests', 'client-requests.sqlite3'), {readOnly: true});
+      const database = new DatabaseSync(join(context.hostDirectory,
+        ...(combined ? ['state', 'client.sqlite3'] : ['requests', 'client-requests.sqlite3'])), {readOnly: true});
       try {observedRecords += database.prepare('SELECT COALESCE(SUM(records), 0) AS n FROM client_observation_runs').get().n;}
       finally {database.close();}
       const drainDeadline = Date.now() + 5000;
@@ -362,12 +559,7 @@ for (const [transport, observationMode, checkpointServices] of [['local', 'disab
       assert.deepEqual(await retained.result('answer').all(), result);
       assert.equal(physicalCalls, 4);
 
-      const databaseOpens = sqliteOpens.slice(firstOpen);
-      const combinedOpens = databaseOpens.filter(path => path.endsWith('/state/client.sqlite3'));
-      const legacyOpens = databaseOpens.filter(path => legacyDatabase.test(path));
-      t.diagnostic(`SQLite open/create attempts through cold read: combined ${combinedOpens.length}, legacy ${legacyOpens.length}`);
-      assert.ok(combinedOpens.length > 0);
-      assert.deepEqual(legacyOpens, []);
+      assertCombinedStoreOpens(t, firstOpen);
     }
     if (runtime?.evidenceDirectory) await writeFile(join(runtime.evidenceDirectory, `evaluation-${transport}-${observationMode}${configuredCheckpoints ? '-checkpoints' : ''}.json`),
       JSON.stringify({revision: runtime.revision, transport, observationMode, result, physicalCalls,
@@ -379,7 +571,93 @@ for (const [transport, observationMode, checkpointServices] of [['local', 'disab
   });
 }
 
-test('public Local opens the existing Raw Model Store during provider installation', async () => {
+test('public HTTPS with configured signing and no Model reopens the same Run without any legacy database', async t => {
+  const sqliteImports = [await import('node:sqlite'), createRequire(import.meta.url)('node:sqlite'),
+    process.getBuiltinModule('node:sqlite')];
+  for (const [index, sqlite] of sqliteImports.entries()) {
+    const before = sqliteOpens.length;
+    new sqlite.DatabaseSync(':memory:').close();
+    assert.deepEqual(sqliteOpens.slice(before), [':memory:'], `SQLite open probe ${index + 1}`);
+  }
+  const directory = await mkdtemp(join(tmpdir(), 'actql-signed-checkpoint-host-'));
+  const originalCertificates = getCACertificates('default');
+  const resources = new Set();
+  async function close({host, server, clients}) {
+    for (const client of clients) await client.close();
+    if (server !== undefined) {
+      server.closeAllConnections();
+      await new Promise(resolve => server.close(resolve));
+    }
+    await host.close();
+  }
+  t.after(async () => {
+    try {
+      for (const resource of resources) await close(resource);
+    } finally {
+      setDefaultCACertificates(originalCertificates);
+      await rm(directory, {recursive: true, force: true});
+    }
+  });
+  execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', 'host.key',
+    '-out', 'host.crt', '-days', '1', '-subj', '/CN=localhost',
+    '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {cwd: directory, stdio: 'ignore'});
+  const key = await readFile(join(directory, 'host.key'));
+  const cert = await readFile(join(directory, 'host.crt'));
+  setDefaultCACertificates([...originalCertificates, cert.toString()]);
+  const {privateKey: signingKey} = generateKeyPairSync('ed25519');
+  const {publicKey: reviewerKey} = generateKeyPairSync('ed25519');
+  const principals = new Map([['Bearer owner', userInfo().username],
+    ['Bearer reader', 'checkpoint-reader'], ['Bearer reviewer', 'checkpoint-reviewer']]);
+  const installation = {
+    directory: join(directory, 'host'), hostCapacityPolicy: base.host_policy_profile.capacity,
+    authenticate: header => principals.get(header),
+    authorization: {
+      accountConfiguration: canonical({version: 'actql-execution-account-config/0.1', account_id: 'signed-https-owner',
+        entries: [{entry_id: 'owner', outcome: 'allow', principal: {all: true}, connection: {all: true},
+          resource: {all: true}, operation: {all: true}, exclusions: []}]}),
+      hostKey: {keyId: 'host', privateKey: signingKey.export({type: 'pkcs8', format: 'pem'})},
+      reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: 'checkpoint-reviewer',
+        publicKey: reviewerKey.export({type: 'spki', format: 'pem'})}],
+      reviewReaders: ['checkpoint-reader'],
+    },
+  };
+  async function open() {
+    const host = await openInstalledRemoteHttpHost(installation);
+    const resource = {host, server: undefined, clients: []};
+    resources.add(resource);
+    const server = httpsServer({key, cert}, host.handler).listen(0, '127.0.0.1');
+    resource.server = server;
+    await once(server, 'listening');
+    return {resource, async as(token) {
+      const client = await connect({mode: 'remote', endpoint: `https://127.0.0.1:${server.address().port}/`,
+        token, durability: 'durable'});
+      resource.clients.push(client);
+      return client;
+    }};
+  }
+  const firstOpen = sqliteOpens.length;
+  const original = await open();
+  const client = await original.as('owner');
+  const run = await client.startSource('SELECT 17 AS id |> RESULT answer;', {format: 'aql'});
+  assert.equal((await run.wait()).status, 'succeeded');
+  assert.deepEqual(await run.result('answer').all(), [{id: 17}]);
+  await close(original.resource);
+  resources.delete(original.resource);
+
+  const reopened = await open();
+  const retained = await (await reopened.as('owner')).attach(run.ref);
+  assert.equal((await retained.status()).status, 'succeeded');
+  assert.deepEqual(await retained.result('answer').all(), [{id: 17}]);
+  for (const role of ['reader', 'reviewer']) {
+    const participant = await reopened.as(role);
+    assert.deepEqual((await participant.checkpoints()).items, []);
+    assert.throws(() => participant.newSubmission({nonce: role}), {code: 'SubmissionEpochUnavailable'});
+  }
+  assertCombinedStoreOpens(t, firstOpen);
+});
+
+test('public Local installs a Raw Model provider on the combined Store', async () => {
+  const firstOpen = sqliteOpens.length;
   const directory = await mkdtemp(join(tmpdir(), 'actql-raw-model-store-'));
   let client;
   let registrations = 0;
@@ -407,8 +685,9 @@ test('public Local opens the existing Raw Model Store during provider installati
         }},
       }});
     assert.equal(registrations, 1);
-    const journal = new DatabaseSync(join(directory, 'requests', 'client-requests.sqlite3'), {readOnly: true});
-    journal.close();
+    const opens = sqliteOpens.slice(firstOpen);
+    assert.ok(opens.some(path => path.endsWith('/state/client.sqlite3')));
+    assert.deepEqual(opens.filter(path => legacyDatabase.test(path)), []);
   } finally {
     await client?.close();
     await rm(directory, {recursive: true, force: true});

@@ -137,7 +137,8 @@ async function fixture(t: TestContext) {
     await cp(pkg, join(stage, 'package'), {recursive: true});
     execFileSync('tar', ['-czf', join(archives, 'actql-' + name + '-0.0.0-development.tgz'), '-C', stage, 'package']);
   }
-  for (const file of ['normal-openai-installed.fixture.mjs', 'normal-provider-diagnostics.fixture.mjs', 'external-rest/conformance.mjs']) {
+  for (const file of ['normal-openai-installed.fixture.mjs', 'normal-provider-diagnostics.fixture.mjs',
+    'model-resource-cut.fixture.mjs', 'external-rest/conformance.mjs']) {
     await mkdir(join(repository, 'scripts/fixtures', file, '..'), {recursive: true});
     await copyFile(new URL('./fixtures/' + file, import.meta.url), join(repository, 'scripts/fixtures', file));
   }
@@ -673,8 +674,10 @@ test('required Node Model consumers share one producer and retain the original a
   ]);
   assert.deepEqual(registeredAuthorityAcceptanceCases, [
     'registered-capabilities', 'registered-openai-responses-over-limit', 'registered-checkpoint',
-    'registered-checkpoint-raw-denied', 'registered-checkpoint-changed-route',
-    'registered-checkpoint-missing-binding', 'registered-checkpoint-stale-lease',
+    'registered-checkpoint-raw-denied', 'registered-checkpoint-changed-route', 'registered-checkpoint-missing-binding',
+    'registered-checkpoint-provider-unavailable', 'registered-checkpoint-stale-lease',
+    'registered-checkpoint-link-ack-lost', 'registered-checkpoint-invalidation-ack-lost',
+    'registered-checkpoint-reported-response-recovery',
     'registered-response-loss', 'registered-entered-cancel', 'registered-http-401', 'registered-http-503',
   ]);
   const ci = parse(await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')) as Workflow;
@@ -718,17 +721,18 @@ test('registered Checkpoint acceptance binds one approval send and requires a fr
   const approved = {caseId, phase: 'approve', pid: 42, reference, settlement, taskCid, usageEvidence,
     usageCounts: {authorize: 1, capture: 1, record: 1},
     approval: {runDefinitionCid: reference.runDefinitionCid}, firstClose: 'closed', scopedStateFd0: true,
-    tlsAttempts: 1, peerConnections: 1, posts: 1, credentialReads: 1,
+    tlsAttempts: 1, peerConnections: 1, posts: 1, credentialReads: 1, resourceCutBeforeSend: true, legacyDatabaseOpens: 0,
     attempts: [{attempt_cid: settlement.attemptCid, state: 'SavedSuccess'}],
     typedResult: [{id: 'original-text', outcome: 'ok', value: {answer: true}}]};
   const check = (phase: string, pid: number, observation: Observation) =>
     checkPackedProviderObservation({caseId, phase, pid, originalPid: 41, observation});
   check('approve', 42, approved);
-  const saved = {...approved, phase: 'cold', pid: 43, approval: undefined,
+  assert.throws(() => check('approve', 42, {...approved, resourceCutBeforeSend: false}), {code: 'ERR_ASSERTION'});
+  const saved = {...approved, phase: 'cold', pid: 43, approval: undefined, resourceCutBeforeSend: false,
     usageCounts: {authorize: 0, capture: 0, record: 0},
     tlsAttempts: 0, peerConnections: 0, posts: 0, credentialReads: 0};
   check('cold', 43, saved);
-  for (const wrong of [{posts: 1}, {credentialReads: 1}, {firstClose: 'ClientCleanupPending'},
+  for (const wrong of [{posts: 1}, {credentialReads: 1}, {resourceCutBeforeSend: true}, {legacyDatabaseOpens: 1}, {firstClose: 'ClientCleanupPending'},
     {settlement: {...settlement, attemptCid: cid('4')}}, {typedResult: []},
     {usageCounts: approved.usageCounts}, {usageEvidence: {...usageEvidence, raw: {...raw, manifest_cid: cid('a')}}},
     {usageEvidence: {...usageEvidence, receipt: {...receipt, subject: {...reference, authorityScopeCid: cid('a')}}}}]) {
@@ -743,8 +747,10 @@ test('registered interruptions distinguish response loss from accepted cancellat
     ['registered-entered-cancel', 'entered-cancel']]) {
     const cancelled = interruption === 'entered-cancel';
     const originalRunDefinitionCid = cid('1');
+    const evidence = {model_attempt_accounting: cid('6'), model_attempt_outcome: cid('7'),
+      model_call_attempt: cid('8'), model_dispatch_authority: cid('9')};
     const unknownJournal = {scopeCid: cid('2'), slotCid: cid('3'), attemptCid: cid('4'),
-      providerBindingCid: cid('5'), state: 'EnteredUnknown', settled: false};
+      providerBindingCid: cid('5'), state: 'EnteredUnknown', settled: false, evidence};
     const unknownControl = {revision: 4, cancellation_requested: cancelled, physical_stop: 'confirmed'};
     const cancellation = cancelled ? {kind: 'accepted', revision: 3,
       cancelRef: {runDefinitionCid: originalRunDefinitionCid, expectedRevision: 2}} : undefined;
@@ -761,6 +767,8 @@ test('registered interruptions distinguish response loss from accepted cancellat
     checkCold(cold);
     for (const altered of [{projectTlsConnects: 1}, {interruptionCredentialReads: 1}, {originalSavedFirst: true},
       {unknownJournal: {...unknownJournal, settled: true}},
+      {unknownJournal: {...unknownJournal, evidence: undefined}},
+      {unknownJournal: {...unknownJournal, evidence: {...evidence, model_call_attempt: 'missing'}}},
       {unknownControl: {...unknownControl, physical_stop: 'unconfirmed'}},
       {unknownControl: {...unknownControl, cancellation_requested: !cancelled}}]) {
       assert.throws(() => checkCold({...cold, ...altered}), {code: 'ERR_ASSERTION'});
@@ -786,24 +794,47 @@ test('registered binding startup refuses before credentials, original entry or t
   }
 });
 
-test('registered checkpoint without a selected binding cannot resume the original attempt', () => {
+test('a registered checkpoint without its original rejects approval and can exit by cancellation or expiry', () => {
   const cid = (digit: string) => 'sha256:' + digit.repeat(64);
   const caseId = 'registered-checkpoint-missing-binding';
   const reference = {runDefinitionCid: cid('1'), authorityScopeCid: cid('2')};
-  const approval = {runDefinitionCid: reference.runDefinitionCid};
   const missingBindingEvidence = {originalSha256: cid('3'), admittedSha256: cid('4')};
-  const observation = {caseId, phase: 'approve', pid: 22, firstClose: 'closed', scopedStateFd0: true,
-    reference, approval, taskCid: cid('5'), terminalCause: 'ClientModelProviderSelectionUnavailable',
-    tlsAttempts: 0, peerConnections: 0, posts: 0, credentialReads: 0, attempts: [],
+  const shared = {caseId, pid: 22, firstClose: 'closed', scopedStateFd0: true, reference, taskCid: cid('5'),
+    resourceCutBeforeSend: false, tlsAttempts: 0, peerConnections: 0, posts: 0, credentialReads: 0, attempts: [], legacyDatabaseOpens: 0,
     usageCounts: {authorize: 0, capture: 0, record: 0}, missingBindingEvidence};
+  for (const [phase, trigger, terminalCause] of [['approve', 'cancel', 'InvalidResolution'],
+    ['expire', 'expire', undefined]] as const) {
+    const missingOriginalExit = {trigger, status: 'cancelled', checkpointListed: false};
+    const observation = {...shared, phase, terminalCause, missingOriginalExit,
+      invalidSignatureReason: phase === 'approve' ? 'ResolutionAuthenticationFailed' : undefined};
+    const check = (value: Observation) => checkPackedProviderObservation({caseId, phase, pid: 22, originalPid: 21, observation: value});
+    check(observation);
+    for (const wrong of [{missingBindingEvidence: undefined}, {resourceCutBeforeSend: true},
+      {missingBindingEvidence: {...missingBindingEvidence, admittedSha256: missingBindingEvidence.originalSha256}},
+      {terminalCause: 'ClientModelProviderSelectionChanged'}, {invalidSignatureReason: 'InvalidResolution'},
+      {posts: 1}, {credentialReads: 1}, {attempts: [{state: 'EnteredUnknown'}]}, {approval: {runDefinitionCid: reference.runDefinitionCid}},
+      {missingOriginalExit: {...missingOriginalExit, checkpointListed: true}},
+      {missingOriginalExit: {...missingOriginalExit, trigger: phase === 'approve' ? 'expire' : 'cancel'}}]) {
+      assert.throws(() => check({...observation, ...wrong}), {code: 'ERR_ASSERTION'});
+    }
+  }
+});
+
+test('approval commits with an intact original before an unavailable registered route fails the Run', () => {
+  const cid = (digit: string) => 'sha256:' + digit.repeat(64);
+  const caseId = 'registered-checkpoint-provider-unavailable';
+  const reference = {runDefinitionCid: cid('1'), authorityScopeCid: cid('2')};
+  const observation = {caseId, phase: 'approve', pid: 22, firstClose: 'closed', scopedStateFd0: true, reference,
+    taskCid: cid('3'), terminalCause: 'ClientModelProviderSelectionUnavailable', originalInputFingerprint: cid('4'),
+    activeSelector: 'replacement-selector', unavailableProviderTerminal: 'failed', approval: {runDefinitionCid: reference.runDefinitionCid},
+    resourceCutBeforeSend: false, tlsAttempts: 0, peerConnections: 0, posts: 0, credentialReads: 0, attempts: [],
+    legacyDatabaseOpens: 0, usageCounts: {authorize: 0, capture: 0, record: 0}};
   const check = (value: Observation) => checkPackedProviderObservation({
     caseId, phase: 'approve', pid: 22, originalPid: 21, observation: value,
   });
   check(observation);
-  for (const wrong of [{missingBindingEvidence: undefined},
-    {missingBindingEvidence: {...missingBindingEvidence, admittedSha256: missingBindingEvidence.originalSha256}},
-    {terminalCause: 'ClientModelProviderSelectionChanged'}, {posts: 1}, {credentialReads: 1},
-    {attempts: [{state: 'EnteredUnknown'}]}, {approval: {runDefinitionCid: cid('6')}}]) {
+  for (const wrong of [{approval: undefined}, {originalInputFingerprint: undefined}, {activeSelector: 'fixture-selector'},
+    {terminalCause: 'InvalidResolution'}, {unavailableProviderTerminal: 'resuming'}, {posts: 1}, {credentialReads: 1}]) {
     assert.throws(() => check({...observation, ...wrong}), {code: 'ERR_ASSERTION'});
   }
 });

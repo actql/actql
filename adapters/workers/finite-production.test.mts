@@ -2,13 +2,16 @@ import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 import test from 'node:test';
 import {buildFiniteRuntime} from './build.mjs';
-import {checkWorkersArtifact} from './artifact.mjs';
+import {checkWorkersArtifact, finiteRuntimeEntry, finiteRuntimeModules} from './artifact.mjs';
 import {createTestRuntime} from './runtime.mjs';
 import {finiteOriginalMaterials} from './finite-runtime-fixture.mjs';
 import type {createWorkersFiniteRuntime} from './finite-runtime.mjs';
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import {finiteExpressionConfiguration, finiteExpressionInput, finiteCountDocument,
   finiteNumericProfileCid} from '../../packages/run-host-core/fixtures/finite-expression.mjs';
+import {admitEnvironment, compileTasks, issueAllowedTaskRun, issueTaskRunDefinition,
+  issueTaskRunMaterials, prepare, privateRunDefinition, taskExecutionShape} from '../../packages/run-host-core/index.mjs';
+import {crossJoinDocument, crossJoinLogicalResultCid, crossJoinRows} from '../../scripts/fixtures/native-workerd-cross-join.mjs';
 
 type RuntimeFactory = typeof createWorkersFiniteRuntime;
 type OriginalMaterials = ReturnType<typeof finiteOriginalMaterials>;
@@ -126,5 +129,65 @@ test('production finite artifact executes the explicitly selected numeric expres
       {region: 'west', order_count: 1, total: 60}]);
     assert.equal(result.measurement.rowCount, 2);
     assert.equal(runtime.outboundAttempts, 0);
+  } finally { await runtime.dispose(); }
+});
+
+test('Native and workerd multi-task CROSS JOIN parity (expected Workers refusal until the shared Host migration)', async t => {
+  const configuration = finiteExpressionConfiguration();
+  const {wire: environmentWire, cid} = configuration.environment;
+  const environment = admitEnvironment(environmentWire, cid, {rela: true});
+  const prepared = prepare(crossJoinDocument, 'json', environment);
+  const compilation = compileTasks(prepared);
+  assert.deepEqual(taskExecutionShape(prepared, compilation), {taskCount: 4, acquisitionCount: 0});
+  const {admission} = issueAllowedTaskRun(prepared, compilation, {
+    executionContextCid: 'sha256:' + 'a'.repeat(64), hostPolicyCid: 'sha256:' + 'b'.repeat(64),
+    expiresAt: '2099-01-01T00:00:00.000Z',
+  });
+  const definition = issueTaskRunDefinition(prepared, compilation, admission,
+    'cross-join', 'original', '2026-10-01T00:00:00.000Z', '2098-01-01T00:00:00.000Z');
+  const input = {configuration, document: crossJoinDocument, runDefinitionCid: privateRunDefinition(definition).cid,
+    wire: issueTaskRunMaterials(prepared, compilation, admission, definition,
+      {document: crossJoinDocument, format: 'json', environment, environmentWire})};
+  const root = new URL('../../', import.meta.url).pathname;
+  const sourcefile = 'production-cross-join.mjs';
+  // Bundle the production entry without minification to inspect its error variant.
+  const wrapper = await build({stdin: {contents: `
+    import {createWorkersFiniteRuntime} from './${finiteRuntimeEntry}';
+    const consume = ${consumeOriginal.toString()};
+    export default { async fetch(request) {
+      const input = JSON.parse(await request.text(), (_, value) =>
+        value && typeof value === 'object' && Object.keys(value).length === 1 && typeof value.bigint === 'string'
+          ? BigInt(value.bigint) : value);
+      const runtime = createWorkersFiniteRuntime(19, input.configuration);
+      try {
+        runtime.host.prepare(input.document);
+      } catch (failure) {
+        if (failure.code !== 'MoonBitHostFailure' ||
+            !failure.cause?.constructor.name.endsWith('WorkersFiniteFailure_2eUnsupportedProfile')) throw failure;
+        return Response.json({kind: 'refused', reason: 'UnsupportedProfile'});
+      }
+      const result = await consume(() => runtime, input, ${JSON.stringify(limits)});
+      return Response.json({kind: 'completed', rows: result.rows, logicalResultCid: result.identity.logicalRelationCid});
+    }};
+  `, resolveDir: root, sourcefile},
+    absWorkingDir: root, bundle: true, platform: 'browser', format: 'esm',
+    target: 'es2022', write: false, metafile: true});
+  const source = wrapper.outputFiles[0].text;
+  checkWorkersArtifact(wrapper.metafile, source, [...finiteRuntimeModules, sourcefile]);
+  const runtime = createTestRuntime(source);
+  try {
+    const response = await runtime.dispatchFetch('http://worker.test/', {method: 'POST',
+      body: JSON.stringify(input, (_, value) => typeof value === 'bigint' ? {bigint: String(value)} : value)});
+    assert.equal(response.status, 200, await response.clone().text());
+    const result = await response.json() as {kind: 'refused'; reason: string} |
+      {kind: 'completed'; rows: unknown; logicalResultCid: string};
+    assert.equal(runtime.outboundAttempts, 0);
+    if (result.kind === 'completed') {
+      assert.deepEqual(result.rows, crossJoinRows);
+      assert.equal(result.logicalResultCid, crossJoinLogicalResultCid);
+      assert.fail('CROSS JOIN works on workerd. Remove the expected refusal when the shared Host migration lands.');
+    }
+    assert.deepEqual(result, {kind: 'refused', reason: 'UnsupportedProfile'});
+    t.diagnostic('Expected Workers refusal: UnsupportedProfile');
   } finally { await runtime.dispose(); }
 });

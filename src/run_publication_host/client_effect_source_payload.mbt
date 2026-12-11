@@ -217,6 +217,17 @@ pub fn ClientLocalNodeValuesStartStep::prepare_effect_source_payload(
 }
 
 ///|
+/// The admitted physical Effect's own Run and publication authority.
+pub fn ClientLocalNodeValuesStartStep::effect_source_original(
+  self : Self,
+) -> (@publication.PublicationContract, String)? {
+  guard self.physical && self.pending.companion is Effect(materials) else {
+    return None
+  }
+  Some((materials.run_definition, self.pending.publication.authority_cid))
+}
+
+///|
 /// Retain a private upstream Result from this Run without publishing it.
 pub fn ClientLocalNodeValuesStartStep::prepare_effect_dependency_payload(
   self : Self,

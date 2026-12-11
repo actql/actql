@@ -164,6 +164,120 @@ test "native publication payload streams, verifies and reclaims exactly" {
 }
 
 ///|
+extern "C" fn payload_writer_counter(tag : Int32) -> Int64 = "actql_native_timing_counter_value"
+
+///|
+test "native publication writes a fragmented Result with the existing custody checks" {
+  let measured = @env.get_env_var("ACTQL_NATIVE_TIMINGS") == Some("1")
+  guard native_payload_fixture("fragmented-result", 16L)
+    is Some((store, authority, _, _)) else {
+    if measured {
+      fail("Native Store fixture is required for the writer counters")
+    }
+    return
+  }
+  // The same SELECT 19 AS id Result bytes as the configured Node Local case.
+  let bytes = b"[{\"id\":19}]"
+  let request = native_payload_request(
+    authority,
+    "fragmented-result",
+    11L,
+    row_count=1L,
+  )
+  let writer = store.begin_payload(request).unwrap()
+  let counters = [
+    PUBLICATION_STORE_CURRENT_COUNT,
+    PUBLICATION_STORE_SCOPE_COUNT,
+    2,
+    1,
+  ]
+  let before = counters.map(payload_writer_counter)
+  let chunks = [b"[{\"id\":19}"].iter()
+  writer
+  .append_stream(() => Ok(chunks.next()), () => (Ok(b"]") : Result[Bytes, Unit]))
+  .unwrap()
+  .unwrap()
+  if measured {
+    assert_true(before.all(count => count >= 0L))
+    // A query must step even if a previous operation prepared its statement.
+    let after = counters.map(payload_writer_counter)
+    assert_eq(after.mapi((index, count) => count - before[index]), [
+      1L, 0L, 0L, 0L,
+    ])
+  }
+  let selected = writer.seal().unwrap()
+  assert_eq(selected.generation.size, 11L)
+  assert_eq(selected.row_count, 1L)
+  assert_eq(selected.physical_digest, "sha256:" + @sha.hex(bytes))
+  let reader = store
+    .open_payload_reader(selected.material_generation_cid)
+    .unwrap()
+  assert_eq(reader.next(16).unwrap().bytes, bytes)
+  assert_true(reader.next(16).unwrap().eof)
+  reader.finish().unwrap()
+  store.reclaim_payload(selected.material_generation_cid).unwrap()
+  assert_true(store.close().unwrap())
+}
+
+///|
+test "reads a fragmented Result with the existing custody checks" {
+  let measured = @env.get_env_var("ACTQL_NATIVE_TIMINGS") == Some("1")
+  guard native_payload_fixture("fragmented-result-read", 16L)
+    is Some((store, authority, _, _)) else {
+    if measured {
+      fail("Native Store fixture is required for the reader counters")
+    }
+    return
+  }
+  let bytes = b"[{\"id\":19}]"
+  let writer = store
+    .begin_payload(
+      native_payload_request(
+        authority,
+        "fragmented-result-read",
+        11L,
+        row_count=1L,
+      ),
+    )
+    .unwrap()
+  writer.append(bytes).unwrap()
+  let selected = writer.seal().unwrap()
+  let reader = store
+    .open_payload_reader(selected.material_generation_cid)
+    .unwrap()
+  let counters = [
+    PUBLICATION_STORE_CURRENT_COUNT,
+    PUBLICATION_STORE_SCOPE_COUNT,
+    2,
+    1,
+  ]
+  let before = counters.map(payload_writer_counter)
+  assert_eq(reader.next(4).unwrap().bytes, b"[{\"i")
+  assert_eq(reader.next(4).unwrap().bytes, b"d\":1")
+  assert_eq(reader.next(4).unwrap().bytes, b"9}]")
+  assert_true(reader.next(4).unwrap().eof)
+  reader.finish().unwrap()
+  if measured {
+    let after = counters.map(payload_writer_counter)
+    assert_eq(after.mapi((index, count) => count - before[index]), [
+      0L, 5L, 0L, 0L,
+    ])
+  }
+  assert_eq(selected.physical_digest, "sha256:" + @sha.hex(bytes))
+  let corrupt = store
+    .open_inspected_payload_reader({
+      ..selected,
+      physical_digest: native_payload_cid("different-bytes"),
+    })
+    .unwrap()
+  assert_eq(corrupt.next(16).unwrap().bytes, bytes)
+  assert_true(corrupt.next(16).unwrap().eof)
+  assert_true(corrupt.finish() is Err(DigestMismatch))
+  store.reclaim_payload(selected.material_generation_cid).unwrap()
+  assert_true(store.close().unwrap())
+}
+
+///|
 test "native publication payload survives restart and recovers cancellation" {
   guard native_payload_fixture("restart", 32L)
     is Some((store, authority, library, root)) else {
@@ -1401,8 +1515,8 @@ test "native visibility insert reconciles a reply lost before or after the write
       is @sqlite.NoActiveSqliteTransaction,
     )
     assert_true(store.close().unwrap())
-    let reopened = open_existing_store(
-      library, root, authority, 512L, 8L, 65536L,
+    let reopened = open_store_owned_with_custody(
+      library, root, authority, 512L, 8L, 65536L, true,
     ).unwrap()
     assert_eq(read(reopened) is Some(_), after)
     let recovered = commit_native_fixture(reopened, fixture).unwrap()
@@ -3167,10 +3281,14 @@ test "Native original Store restoration refuses missing marker and database with
   let selected = root_path + "/" + name
   let child = root.open_child(name).unwrap()
   let authority = native_payload_cid("existing-store-authority")
-  assert_true(
-    open_existing_store(library, selected, authority, 64L, 8L, 65536L)
-    is Err(UnknownStoreFormat(_)),
-  )
+  guard open_store_owned_with_custody(
+      library, selected, authority, 64L, 8L, 65536L, true,
+    )
+    is Err(CleanupRequired(failure)) else {
+    fail("missing Store format marker must retain its open failure")
+  }
+  assert_true(failure.issue() is UnknownStoreFormat(_))
+  failure.retry_cleanup().unwrap()
   assert_true(
     child.inspect_generation("publication-format.json").unwrap() is None,
   )
@@ -3188,10 +3306,14 @@ test "Native original Store restoration refuses missing marker and database with
     .inspect_generation("publication-format.json")
     .unwrap()
     .unwrap()
-  assert_true(
-    open_existing_store(library, selected, authority, 64L, 8L, 65536L)
-    is Err(Database(_)),
-  )
+  guard open_store_owned_with_custody(
+      library, selected, authority, 64L, 8L, 65536L, true,
+    )
+    is Err(CleanupRequired(failure)) else {
+    fail("missing Store database must retain its open failure")
+  }
+  assert_true(failure.issue() is Database(_))
+  failure.retry_cleanup().unwrap()
   assert_eq(
     child.inspect_generation("publication-format.json").unwrap(),
     Some(marker),
@@ -3221,8 +3343,8 @@ test "Native original Store restoration reuses durable payload and exact databas
   let info = writer.seal().unwrap()
   let custody = original.custody_location().unwrap()
   assert_true(original.close().unwrap())
-  let restored = open_existing_store(
-    library, selected, authority, 16L, 8L, 65536L,
+  let restored = open_store_owned_with_custody(
+    library, selected, authority, 16L, 8L, 65536L, true,
   ).unwrap()
   assert_eq(restored.custody_location().unwrap(), custody)
   assert_eq(

@@ -156,7 +156,7 @@ test('selected Local lifecycle cannot omit its same own preparation receiver bef
   }
 });
 
-function fixture({perform, sourceClose, drain, open, observationClose,
+function fixture({perform, sourceClose, drain, open, observationClose, observe,
   stopModelRuntime, retireModelRuntime, answerCheckpoint} = {}) {
   const calls = [];
   let opens = 0;
@@ -180,7 +180,7 @@ function fixture({perform, sourceClose, drain, open, observationClose,
         sourceProfile: {async close() {calls.push('source'); await sourceClose?.();}},
         installedEffect: {close() {calls.push('effect');}},
         store: {close() {calls.push('store');}},
-        diagnostic: {close() {calls.push('diagnostic');}},
+        diagnostic: Object.assign(observe ?? (() => {}), {close() {calls.push('diagnostic');}}),
         ...(stopModelRuntime===undefined?{}:{stopModelRuntime}),
         ...(retireModelRuntime===undefined?{}:{retireModelRuntime}),
         ...(observationClose === undefined ? {} : {observation: {close: observationClose}}),
@@ -358,9 +358,44 @@ test('failed observation close retains the Host and retries only unfinished fina
   await reopened.close();
 });
 
+test('incomplete dispatch drain reports retained cleanup stages before SDK close wraps it', async () => {
+  let pending = true;
+  const diagnostics = [];
+  const f = fixture({
+    drain() {
+      if (pending) throw Object.assign(new Error('ClientDispatchCleanupPending'), {
+        code: 'ClientDispatchCleanupPending',
+        failures: [{ref: 'secret-ref', primary: {message: 'secret-body'},
+          cleanup: {message: 'ClientDispatchCleanupPending'}, release: {code: 'EIO'}}],
+      });
+    },
+    observe(name, detail) { diagnostics.push({name, detail}); },
+  });
+  const client = await f.acquire();
+  await assert.rejects(client.close(), {code: 'ClientCleanupPending'});
+  assert.equal(diagnostics.length, 1);
+  const [{name, detail}] = diagnostics;
+  assert.equal(name, 'local_close_pending');
+  assert.equal(detail.pending[0], 'drain');
+  assert.deepEqual(detail.causeCodes, ['ClientDispatchCleanupPending']);
+  assert.deepEqual(detail.cleanupCodes, ['primary:UnknownCause', 'cleanup:ClientDispatchCleanupPending', 'release:EIO']);
+  pending = false;
+  await client.close();
+  assert.equal(diagnostics.length, 1);
+});
+
 test('failed shutdown retains its generation and retries only the failed owner', async () => {
   let ready = false;
-  const f = fixture({sourceClose() { if (!ready) throw new Error('SourcePending'); }});
+  const diagnostics = [];
+  const f = fixture({
+    sourceClose() {
+      if (!ready) throw Object.assign(new Error('private source value'), {code: 'EIO'});
+    },
+    observe(name, detail) {
+      diagnostics.push({name, detail});
+      throw new Error('observer rejected its delivery');
+    },
+  });
   const client = await f.acquire();
   await assert.rejects(client.close(), error => {
     assert.equal(error.cleanupPending, true);
@@ -369,12 +404,16 @@ test('failed shutdown retains its generation and retries only the failed owner',
     assert.equal(error.cleanupHandle, undefined);
     return true;
   });
+  assert.deepEqual(diagnostics, [{name: 'local_close_pending', detail: {
+    pending: ['source', 'diagnostic'], causeCodes: ['InstalledHostCleanupPending', 'EIO'], cleanupCodes: [],
+  }}]);
   await assert.rejects(f.acquire(), {code: 'ClientHostClosing'});
   assert.equal(f.opens(), 1);
   ready = true;
   await client.close();
   assert.equal(f.calls.filter(call => call === 'source').length, 2);
   assert.equal(f.calls.filter(call => call === 'store').length, 1);
+  assert.equal(diagnostics.length, 1);
   const second = await f.acquire();
   assert.equal(f.opens(), 2);
   await second.close();

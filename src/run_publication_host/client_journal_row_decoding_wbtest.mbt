@@ -477,16 +477,24 @@ test "exact pure Run row original reuses only its own decoder result" {
   ).unwrap()
   assert_true(physical_equal(one, two))
   assert_true(client_run_journal_row_original_matches(original, body))
-  let observed = Ref(0)
+  let observed : Array[ClientRunJournalConstruction] = []
   let (constructed, _, _) = decode_client_run_journal_row_with_observation_originals(
     body,
     original=Some(original),
-    before_construction=Some(_ => {
-      observed.val += 1
+    before_construction=Some(stage => {
+      observed.push(stage)
       Ok(())
     }),
   ).unwrap()
-  assert_eq(observed.val, 3)
+  assert_true(
+    observed
+    is [
+      RunJournalParse(_),
+      RunJournalCanonical(_, _, _, _),
+      RunJournalDefinition(_, _, _, _, _),
+      RunJournalRetained(_, _, _, _),
+    ],
+  )
   assert_false(physical_equal(one, constructed))
 }
 

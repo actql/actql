@@ -1,3 +1,4 @@
+import {assertStoreOwnerHeld, assertStoreOwnerAvailable} from './fixtures/publication-owner-lock.fixture.mjs';
 // Physical opening clamps only, not a normal original Run envelope, StoreACK,
 // restored Ledger or Model permission. Expectations are independent constants.
 import assert from 'node:assert/strict';
@@ -9,7 +10,7 @@ import test, {type TestContext} from 'node:test';
 import {openLocalPublicationStore} from './publication-store.mjs';
 import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
 
-// Fixed current format, with an optional stable lease only on supported native runtimes.
+// The sidecar is one real name in the same bounded opening inventory.
 const rootEntries = Object.freeze([
   'attempts', 'clocks', 'contracts', 'deletions', 'deliveries',
   'delivery-attempts-index.json', 'delivery-attempts.sqlite3', 'effect-capture-custody',
@@ -17,7 +18,7 @@ const rootEntries = Object.freeze([
   'physical-holding-deletions', 'physical-holdings', 'prepared-custody', 'prepared-schemas',
   'retention-extensions', 'staging', 'store.json',
 ]);
-const nativeLease = 'owner-lease';
+const sqliteLease = ['.actql-publication-owner', 'sqlite3'].join('.');
 const migrationFiles = ['delivery-attempts-index.json', 'delivery-attempts.sqlite3'];
 type PendingBootstrap = Error & {
   code?: string;
@@ -34,7 +35,7 @@ async function fixture(t: TestContext) {
   const store = await openLocalPublicationStore(configuration, control);
   await store.close();
   const actualNames = await readdir(directory);
-  const expectedNames = actualNames.includes(nativeLease) ? [...rootEntries, nativeLease] : [...rootEntries];
+  const expectedNames = [...rootEntries, sqliteLease];
   assert.deepEqual(actualNames.sort(), expectedNames.sort());
   const independentContract = JSON.stringify({version: 'actql-local-publication-store/0.1',
     isolation: 'execution-namespace', store_authority_cid: configuration.storeAuthorityCid});
@@ -56,7 +57,7 @@ test('Store bootstrap exact raw footprint and one-short are independent of maxOb
   await assert.rejects(f.open({...f.bounds, maxWireBytes: f.bounds.maxWireBytes - 1}),
     error => typeof error === 'object' && error !== null && 'code' in error &&
       (error.code === 'InvalidPublicationStoreObject' || error.code === 'UnknownPublicationStoreFormat'));
-  await assert.rejects(lstat(join(f.directory, 'owner')), {code: 'ENOENT'});
+  assertStoreOwnerAvailable(f.directory);
   // Neither role mutates the persisted Store contract or object quota.
   assert.equal(JSON.parse(await readFile(join(f.directory, 'store.json'), 'utf8')).version,
     'actql-local-publication-store/0.1');
@@ -76,7 +77,7 @@ test('Store bootstrap nested scans share the cumulative ceiling instead of one l
   // independent ceiling, and must refuse before removing the clock staging file.
   await assert.rejects(lstat(staging), {code: 'ENOENT'});
   assert.equal((await lstat(clock)).isFile(), true);
-  await assert.rejects(lstat(join(f.directory, 'owner')), {code: 'ENOENT'});
+  assertStoreOwnerAvailable(f.directory);
   await writeFile(staging, '');
   const store = await f.open(bounds);
   await store.close();
@@ -182,8 +183,7 @@ test('Store bootstrap post-owner failed Dir close retains the same Dir and origi
     failure = error as PendingBootstrap;
     return failure.cause === blocked;
   });
-  const owner = await readFile(join(f.directory, 'owner', 'owner.json'));
-  assert.equal(JSON.parse(owner.toString('utf8')).pid, process.pid);
+  assertStoreOwnerHeld(f.directory);
   assert(failure);
   assert.equal(failure.cleanupHandle.status().pending, true);
   assert.equal(reads, 1);
@@ -191,12 +191,12 @@ test('Store bootstrap post-owner failed Dir close retains the same Dir and origi
   const flight = failure.cleanupHandle.retry();
   assert.strictEqual(failure.cleanupHandle.retry(), flight);
   await assert.rejects(flight, error => error === blocked);
-  assert.deepEqual(await readFile(join(f.directory, 'owner', 'owner.json')), owner);
+  assertStoreOwnerHeld(f.directory);
   rejectClose = false;
   assert.equal((await failure.cleanupHandle.retry()).pending, false);
   assert.equal(reads, 1);
   assert.equal(closes, 4);
-  await assert.rejects(lstat(join(f.directory, 'owner')), {code: 'ENOENT'});
+  assertStoreOwnerAvailable(f.directory);
   await failure.cleanupHandle.retry();
   assert.equal(closes, 4);
 });
