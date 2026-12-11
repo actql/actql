@@ -299,7 +299,8 @@ test "settled original Model grows the same reserved scope and guards its Entry 
     body: entry_write.body,
   }
   let scope = @model.prepared_model_scope(prepared).unwrap()
-  let proof = prepare_call_settlement_original(active, prepared, scope).unwrap()
+  let proof = prepare_call_settlement_original(active, prepared).unwrap()
+  assert_true(physical_equal(proof.scope, scope))
   let settled_at = "2026-10-12T00:00:05.123Z"
   let at = @admitted.timestamp_epoch_milliseconds(settled_at).unwrap()
   let funds = Ref(0)

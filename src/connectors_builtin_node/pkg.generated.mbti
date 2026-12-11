@@ -104,7 +104,7 @@ pub fn client_bind_node_model_entry_write(@journal.Journal, ClientNodeModelJourn
 
 pub fn client_bind_node_model_evidence_files(@journal.Journal, String, ClientNodePublicationCapacity) -> Result[ClientNodeModelEvidenceFiles, @journal.HostError]
 
-pub fn client_bind_node_model_settlement_write(@journal.Journal, ClientNodeModelJournalRun, @client_infer_host.Execution, @model_execution.ModelPreparedCallSet, @model_execution.ModelCallEntryJournalWrite, @run_publication_host.ClientLocalNodeValuesPublicationBinding, @model_execution.ModelCaptureExport?, String, (Int32) -> Bool, ClientNodeModelEvidenceStorage, ((ClientNodeRefusedModelStop) -> Unit)?) -> () -> Result[(String, (() -> Unit)?), @journal.HostError]
+pub fn client_bind_node_model_settlement_write(@journal.Journal, ClientNodeModelJournalRun, @client_infer_host.Execution, @model_execution.ModelPreparedCallSet, @model_execution.ModelCallEntryJournalWrite?, @run_publication_host.ClientLocalNodeValuesPublicationBinding, @model_execution.ModelCaptureExport?, String, (Int32) -> Bool, ClientNodeModelEvidenceStorage, ((ClientNodeRefusedModelStop) -> Unit)?, Int32?) -> () -> Result[(String, (() -> Unit)?), @journal.HostError]
 
 pub fn client_bind_node_original_model_state_files(@journal.Journal, String, Int64, Int64) -> Result[ClientNodeModelEvidenceFiles, @journal.HostError]
 
@@ -6284,7 +6284,7 @@ pub fn client_read_node_checkpoint_resume_page(@journal.Journal, String, String,
 
 pub fn client_read_node_checkpoint_review(@journal.Journal, String, String, String, UInt64, UInt64, String, String, @checkpoint_runtime.WireLimits, ClientNodeEffectJournalAccess, ClientNodeModelEvidenceStorage) -> (String, String, Int32)
 
-pub fn client_read_node_direct_model_recovery(@run_publication_host.ClientLocalSavedRunOriginal, ClientNodePublicationRead, (Int64) -> Bool) -> Result[ClientNodeDirectModelRecovery?, @journal.HostError]
+pub fn client_read_node_direct_model_recovery(@run_publication_host.ClientLocalSavedRunOriginal, ClientNodePublicationRead, (Int64) -> Bool, (Int32, Int32, Int32) -> Bool) -> Result[ClientNodeDirectModelRecovery?, @journal.HostError]
 
 pub fn client_read_node_direct_model_send_mask(@journal.Journal, String, Int32) -> Result[FixedArray[Bool], @journal.HostError]
 
@@ -8633,6 +8633,7 @@ pub struct ClientNodeDirectModelRecovery {
   policy_wire : String
   policy_cid : String
   run_id : String
+  source_backed : Bool
   locations : FixedArray[@model_execution.ModelScopeIndexLocation]
 }
 
@@ -9104,11 +9105,18 @@ pub struct ClientNodeRefusedModelStop {
 
 pub struct ClientNodeReply[T, E](Result[T, E])
 
+pub(all) struct ClientNodeRestoredModelAttempt {
+  attempt_wire : String
+  authority_wire : String
+  authority_cid : String
+}
+
 pub(all) struct ClientNodeRestoredModelCall {
   attempt_cid : String
   state : String
   bundle_cid : String?
   stopped : ClientNodeStoppedModelSettlement?
+  original : ClientNodeRestoredModelAttempt?
 }
 
 pub struct ClientNodeRestoredModelInput {

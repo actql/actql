@@ -570,10 +570,10 @@ test('Local wait refuses a pre-start retained Source Run when the Source is abse
   assert.equal(child.signal, 'SIGKILL', child.stderr);
   const ref = JSON.parse(await readFile(receipt, 'utf8'));
   const execution = observeCheckOnly(t, root);
-  const dispatchPoints = [];
+  const acquisitionPoints = [];
   withoutSource = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation: {
-    directory, authorization: {accountConfig, faultInjection(point) {
-      if (point === 'dispatch_reserved' || point === 'physical_start_reserved') dispatchPoints.push(point);
+    directory, authorization: {accountConfig, observe(point) {
+      if (point === 'acquisition_started') acquisitionPoints.push(point);
     }},
   }});
   const run = await withoutSource.attach(ref);
@@ -598,7 +598,7 @@ test('Local wait refuses a pre-start retained Source Run when the Source is abse
   assert.equal(commits, 0);
   assert.deepEqual(execution.counts(), counts);
   assert.equal(counts.sourceOpens, 0);
-  assert.deepEqual(dispatchPoints, []);
+  assert.deepEqual(acquisitionPoints, []);
 });
 
 test('HTTPS gives a different principal the same denial for retained and absent Source references', async t => {

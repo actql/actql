@@ -342,6 +342,7 @@ fn ClientNodeModelEvidenceFiles::read(
   self : Self,
   key : String,
   reference : NodeModelEvidenceFileReference,
+  on_corrupt~ : () -> Unit = () => (),
 ) -> Result[Bytes, @node_journal.HostError] {
   let unavailable = node_model_evidence_file_failure()
   guard self.layout.file_name(key) is Some(name) else {
@@ -350,11 +351,14 @@ fn ClientNodeModelEvidenceFiles::read(
   @node_journal.attempt(() => {
     let fd = node_open_model_evidence_file(node_content_path(self.root, name))
     defer node_content_close(fd)
-    let body = read_model_evidence_file_exact(fd, reference.bytes, unavailable)
-    if @sha.hex(body) != reference.digest {
-      @node_journal.abort_write(unavailable)
+    read_model_evidence_file_exact(fd, reference.bytes, unavailable)
+  }).bind(body => {
+    if @sha.hex(body) == reference.digest {
+      Ok(body)
+    } else {
+      on_corrupt()
+      Err(unavailable)
     }
-    body
   })
 }
 
@@ -366,6 +370,7 @@ fn ClientNodeModelEvidenceFiles::read_committed(
   maximum : Int32,
   cover : (Int64) -> Bool,
   observe_reference~ : ((@publication_host.ClientJournalPhysicalExactRow) -> Unit)? = None,
+  on_corrupt~ : () -> Unit = () => (),
 ) -> Bytes? {
   let read = client_bind_node_publication_read(
     rows.record_reader(),
@@ -385,7 +390,7 @@ fn ClientNodeModelEvidenceFiles::read_committed(
     )
     is Some(reference) &&
     cover(7L * reference.bytes.to_int64() + 512L) &&
-    self.read(key, reference) is Ok(body) else {
+    self.read(key, reference, on_corrupt~) is Ok(body) else {
     return None
   }
   if observe_reference is Some(observe) {

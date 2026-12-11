@@ -56,12 +56,13 @@ type SavedModelCall = Readonly<{
     bundle_cid: string;
   }>;
 }>;
+type RestoredModelAttempt = Readonly<{attempt_wire: string; authority_wire: string; authority_cid: string}>;
 export type RestoredModelCall = Readonly<{
   slot: number;
   attemptCid: string;
-}> & (Readonly<{state: 'EnteredUnknown'}> | Readonly<{state: SavedModelSettlement; bundleCid: string}>);
+}> & (Readonly<{state: 'EnteredUnknown'; original?: RestoredModelAttempt}> | Readonly<{state: SavedModelSettlement; bundleCid: string}>);
 type RestoredModelCallData = Readonly<{attempt_cid: string; state: RestoredModelCall['state'];
-  bundle_cid?: string; stopped?: object}>;
+  bundle_cid?: string; stopped?: object; original?: RestoredModelAttempt}>;
 type SettlementCapture = Readonly<{exporter: object; wire: string}>;
 type ModelRawStore = Pick<ReturnType<typeof bindCombinedKeyedRawPublication>, 'readModelRawResponseDescriptor'>;
 type ModelRawHolding = Readonly<{semantic_cid: string; holding_cid: string}>;
@@ -123,9 +124,9 @@ type Runtime = Readonly<{
   clientRestoreNodeModelCall(journal: Journal['scopedFacts'], run: OriginalRun, prepared: object,
     publisher: object, slot: number, evidence: EvidenceStorage, raw: object | undefined): object;
   clientBindNodeModelSettlementWrite(journal: Journal['scopedFacts'], run: OriginalRun,
-    active: object, prepared: object, entry: object, publisher: object,
+    active: object, prepared: object, entry: object | undefined, publisher: object,
     exporter: object | undefined, wire: string, fund: Run['fundEntry'], evidence: EvidenceStorage,
-    retainRefusedStop: ((proof: object) => undefined) | undefined): () => unknown;
+    retainRefusedStop: ((proof: object) => undefined) | undefined, restoredSlot?: number): () => unknown;
   clientRetainNodeStoppedUnknownModelEvidence(journal: Journal['scopedFacts'], run: OriginalRun, active: object,
     entry: object, publisher: object, evidence: EvidenceStorage): unknown;
   clientRetainNodeModelCapturedInput(journal: Journal['scopedFacts'], first: NodeModelJournalOriginal, prepared: object,
@@ -403,6 +404,16 @@ export function bindNodeModelResumeAuthorization(moon: unknown, {scopedFacts}: J
 export function bindNodeModelEntryJournal(moon: unknown, {scopedFacts}: Journal, run: Run) {
   const runtime = moon as Runtime;
   const original = modelRunOriginal(run);
+  function saveSettlement(active: object, prepared: object, entry: object | undefined, publisher: object,
+      capture: SettlementCapture | undefined, fund: Run['fundEntry'], evidence: EvidenceStorage,
+      retainRefusedStop?: (proof: object) => undefined, restoredSlot?: number) {
+    const save = runtime.clientBindNodeModelSettlementWrite(
+      scopedFacts, original, active, prepared, entry, publisher, capture?.exporter, capture?.wire ?? '',
+      fund, evidence, retainRefusedStop, restoredSlot);
+    const saved = receive<object>(save());
+    return {state: runtimeField(saved, 0) as SavedModelSettlement | 'StoppedWriteRefused',
+      reportRecoveredFailure: runtimeUnboxedReferenceOption(runtimeField(saved, 1)) as (() => void) | undefined};
+  }
   function entryWrite(entry: object, prepared: object, resume?: ModelEntryResume) {
     const write = bindWrite<object>(runtime.clientBindNodeModelEntryWrite(
       scopedFacts, original, entry, prepared, run.fundEntry, resume));
@@ -426,17 +437,16 @@ export function bindNodeModelEntryJournal(moon: unknown, {scopedFacts}: Journal,
           throw new Error('ModelCallEntryJournalOriginalUnavailable');
         }
         settlementSelected = true;
-        const save = runtime.clientBindNodeModelSettlementWrite(
-          scopedFacts, original, active, prepared, confirmedEntry, publisher, capture?.exporter, capture?.wire ?? '',
-          fundIndex, evidence, retainRefusedStop);
-        const saved = receive<object>(save());
-        return {state: runtimeField(saved, 0) as SavedModelSettlement | 'StoppedWriteRefused',
-          reportRecoveredFailure: runtimeUnboxedReferenceOption(runtimeField(saved, 1)) as (() => void) | undefined};
+        return saveSettlement(active, prepared, confirmedEntry, publisher, capture, fundIndex, evidence, retainRefusedStop);
       },
     });
   }
   return Object.freeze({
     entryWrite,
+    settleRestoredResponse(active: object, prepared: object, slot: number, publisher: object,
+        capture: SettlementCapture, fund: Run['fundEntry'], evidence: EvidenceStorage) {
+      return saveSettlement(active, prepared, undefined, publisher, capture, fund, evidence, undefined, slot);
+    },
     readEntry(preparedCallSet: object, slot: number): SavedModelCallEntry | undefined {
       return runtimeUnboxedReferenceOption(receive(
         runtime.clientReadNodeModelCallEntry(scopedFacts, original, preparedCallSet, slot),
@@ -505,7 +515,7 @@ export function bindNodeModelContinuationCalls(moon: unknown, journal: Journal, 
   const runtime = moon as Runtime;
   const bound = bindNodeModelEntryJournal(moon, journal, run);
   const runOriginal = modelRunOriginal(run);
-  let restoredUnknown = false;
+  const restoredUnknown = new Map<number, string>();
   let retainedRaw = 0n;
   const rawBySlot = new Map<number, object>();
   const fundRead: EvidenceStorage['fund'] = bytes => fundEvidence(retainedRaw + bytes);
@@ -605,8 +615,9 @@ export function bindNodeModelContinuationCalls(moon: unknown, journal: Journal, 
           }
           const {state, attempt_cid: attemptCid, bundle_cid: bundleCid} = saved;
           if (state === 'EnteredUnknown') {
-            restoredUnknown = true;
-            restored.push({slot, attemptCid, state});
+            restoredUnknown.set(slot, attemptCid);
+            const original = runtimeUnboxedReferenceOption(saved.original) as RestoredModelAttempt | undefined;
+            restored.push({slot, attemptCid, state, original});
           } else {
             restored.push({slot, attemptCid, state, bundleCid: bundleCid!});
           }
@@ -649,12 +660,24 @@ export function bindNodeModelContinuationCalls(moon: unknown, journal: Journal, 
           active, publisher, {...storage, fund: fundEvidence})));
     },
     async persistOriginalSettlement(operation, receipt, capture) {
-      const selected = original(receipt);
-      if (selected.settlement !== undefined) return selected.settlement;
+      const restored = restoredUnknown.get(receipt.ordinal);
+      const selected = restored === undefined ? original(receipt) : undefined;
+      if (selected?.settlement !== undefined) return selected.settlement;
       const exported = capture === undefined ? undefined :
         {exporter: capture.exporter as object, wire: capture.wire};
       const bundleCid = exported === undefined ? undefined : runtime.clientProgramInferCaptureExportIdentity(exported.exporter);
       if (exported !== undefined && bundleCid === undefined) throw unavailable();
+      if (selected === undefined) {
+        if (restored !== receipt.attemptCid || receipt.scopeCid !== scopeCid ||
+            capture === undefined || exported === undefined) throw unavailable();
+        const saved = await withEvidence(storage =>
+          operation.withCurrentModelSettlement(capture.settlement, active =>
+            bound.settleRestoredResponse(active, preparedCallSet, receipt.ordinal, publisher,
+              exported, fundIndex, {...storage, fund: fundEvidence})));
+        if (saved.state === 'StoppedWriteRefused') throw unavailable();
+        restoredUnknown.delete(receipt.ordinal);
+        return {...saved, bundleCid};
+      }
       const saved = await withEvidence(storage =>
         operation.withCurrentModelSettlement(capture?.settlement, active => selected.write.settlement(
           active, publisher, exported, fundIndex, {...storage, fund: fundEvidence},
@@ -676,7 +699,7 @@ export function bindNodeModelContinuationCalls(moon: unknown, journal: Journal, 
       return readBundle(receipt.ordinal, {state: known.state, bundleCid: known.bundleCid}, beforeRead);
     },
     unresolved() {
-      if (restoredUnknown) return true;
+      if (restoredUnknown.size !== 0) return true;
       for (const [ordinal, entry] of entries) {
         if (entry.settlement !== undefined || entry.refusedStop !== undefined) continue;
         if (entry.admitted) return true;

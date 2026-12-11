@@ -622,6 +622,26 @@ export async function installNodeModelContinuation({moon, control, store, storeA
     const unreconciled = new Map<number, UnreconciledEntry>();
     const restored = existing?.restored === undefined
       ? undefined : await selectedOriginal!.restoreCalls!(existing.restored.sendMask);
+    const historicalCalls = new Map(restored?.map(call => [call.slot, call]));
+    function evidenceEntry(slot: number) {
+      const live = owner.entries.get(slot);
+      if (live !== undefined) return live;
+      const saved = historicalCalls.get(slot);
+      const original = inventory.slots[slot];
+      return saved === undefined || original === undefined ? undefined :
+        {slotCid: original.slotCid, attemptCid: saved.attemptCid};
+    }
+    if (selected.reconcileResponse !== undefined) {
+      for (const saved of restored ?? []) {
+        if (saved.state !== 'EnteredUnknown' || saved.original === undefined) continue;
+        const {attempt_wire: attemptWire, authority_wire: authorityWire, authority_cid: authorityCid} = saved.original;
+        const entry: Entry = {
+          ...select(inventory, scopeKeys), provenance: 'immediate', ordinal: saved.slot,
+          slotCid: inventory.slots[saved.slot].slotCid, attemptIndex: 1, attemptCid: saved.attemptCid, authorityCid,
+        };
+        unreconciled.set(saved.slot, {entry, historical: {entry, attemptWire, authorityWire}});
+      }
+    }
     let view = existing === undefined || restored !== undefined ? undefined : callJournal.readModelCalls(existing.inventory);
     let registered = selectedOriginal !== undefined || view !== undefined;
     if (view !== undefined) {
@@ -773,8 +793,16 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       runEvidence: selectedOriginal?.runEvidence, restored,
       retainStoppedModelEvidence: selectedOriginal?.retainStoppedModelEvidence,
       persistOriginalSettlement: persistSettlement === undefined ? undefined :
-        async (...args: Parameters<PersistOriginalModelSettlement>) =>
-          projectObservation(args[1], await persistSettlement(...args)),
+        async (...args: Parameters<PersistOriginalModelSettlement>) => {
+          const [, entry] = args;
+          const saved = await persistSettlement(...args);
+          if (historicalCalls.get(entry.ordinal)?.state === 'EnteredUnknown' &&
+              saved.state !== 'StoppedWriteRefused' && saved.bundleCid !== undefined) {
+            historicalCalls.set(entry.ordinal, {slot: entry.ordinal,
+              attemptCid: entry.attemptCid, state: saved.state, bundleCid: saved.bundleCid});
+          }
+          return projectObservation(entry, saved);
+        },
       originalJournalInstallation,
       prepareOriginalResourcesForDispatch() {
         assertActivationCurrent();
@@ -1098,11 +1126,10 @@ export async function installNodeModelContinuation({moon, control, store, storeA
         return receipt;
       },
       hasResponseReconciliation: unreconciled.size > 0,
-      evidenceRunId: run.run_id, preparedEvidenceDecision,
+      evidenceRunId: run.run_id, evidenceEntry, preparedEvidenceDecision,
       evaluationInventory() {
         if (!owner.available || !token.available) fail('ModelContinuationClosed');
         const current = callJournal.readModelCalls(inventory);
-        const historicalCalls = new Map(restored?.map(call => [call.slot, call]));
         const calls = current.slots.map(slot => {
           const entry = slot.attempts.at(-1);
           const saved = historicalCalls.get(slot.ordinal);
@@ -1321,6 +1348,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
                 reply.providerBindingCid !== inventory.providerBindingCid ||
                 reply.response === undefined) fail('ModelReconciliationIdentityMismatch');
             operation.adoptReconciledResponse(responseCustody, reply.response);
+            owner.entries.set(slot, entry);
           }
           unreconciled.delete(slot);
         }

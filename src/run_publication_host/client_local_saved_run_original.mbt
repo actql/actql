@@ -546,9 +546,7 @@ fn ClientLocalSavedRunOriginal::can_stop_recovered_direct_model(
   self : Self,
 ) -> Result[Bool, ClientSavedRunStateUpdateIssue] {
   let (_, run) = self.run()
-  if client_request_input_cid(run.request) !=
-    source_free_caller_input_intent_cid() ||
-    !run.dispatch_reserved ||
+  if !run.dispatch_reserved ||
     !run.physical_start_claimed ||
     (
       self.snapshot.state_original is Some(state) &&

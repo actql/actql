@@ -439,6 +439,34 @@ pub(all) struct ClientNodeRestoredModelCall {
   state : String
   bundle_cid : String?
   stopped : ClientNodeStoppedModelSettlement?
+  original : ClientNodeRestoredModelAttempt?
+}
+
+///|
+pub(all) struct ClientNodeRestoredModelAttempt {
+  attempt_wire : String
+  authority_wire : String
+  authority_cid : String
+}
+
+///|
+fn restorable_node_model_response(
+  entry : @model.SavedModelCallEntry,
+) -> ClientNodeRestoredModelAttempt? {
+  // An Account allow needs no saved reviewer/lease identity. Without the
+  // original approved fence an unknown delegated attempt stays unresolved.
+  guard @identity.object_field(
+      @publication.run_evidence_value_data(entry.authority),
+      "basis",
+    )
+    is Some(@identity.String("account_allow")) else {
+    return None
+  }
+  Some({
+    attempt_wire: @publication.run_evidence_value_json(entry.attempt),
+    authority_wire: @publication.run_evidence_value_json(entry.authority),
+    authority_cid: @publication.run_evidence_value_identity(entry.authority),
+  })
 }
 
 ///|
@@ -467,6 +495,7 @@ pub fn client_restore_node_model_call(
             state: "SavedFailure",
             bundle_cid: None,
             stopped: Some(stopped),
+            original: None,
           }),
         )
       Some({ entry, settlement: None, .. }) =>
@@ -483,6 +512,7 @@ pub fn client_restore_node_model_call(
             state: "EnteredUnknown",
             bundle_cid: None,
             stopped: None,
+            original: restorable_node_model_response(entry),
           })
         })
       Some({ entry, settlement: Some(settlement), .. }) => {
@@ -507,6 +537,7 @@ pub fn client_restore_node_model_call(
             state: node_model_settlement_state(outcome),
             bundle_cid: Some(settlement.bundle_cid),
             stopped: None,
+            original: None,
           })
         })
       }

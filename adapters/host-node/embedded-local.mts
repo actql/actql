@@ -2740,6 +2740,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       (selectedSourcePaths.length === 0 || combinedSource) &&
       selectedEffectPaths.length === 0 && effectInstallation === undefined);
   async function admitExistingStoreLayout() {
+    if (configuredSourceModel) rejectCanonicalHostState(root);
     const admission = await preparation.admitRootFormat(root);
     if (!mockSourceInstallation && mode === 'local') {
       // Save the actual first initialization before later Source/Model/Store
@@ -6754,17 +6755,22 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       } catch (cause) {failure = cause; throw cause;}
       finally {workspace.close(work, failure);}
     }
+    function retainModelResume(ref: WireRunRef, begin: () => Promise<unknown>) {
+      const key = ref.runDefinitionCid;
+      const current = pendingModelResumes.get(key);
+      if (current !== undefined) return current;
+      const pending = Promise.resolve(dispatch.operation(ref)).then(begin, begin).then(() => undefined);
+      pendingModelResumes.set(key, pending);
+      const retire = () => {pendingModelResumes.delete(key);};
+      void pending.then(retire, retire);
+      return pending;
+    }
     function launchApprovedModel(target: ModelResumeTarget, connection: WireConnection) {
       const ref = Object.freeze({...scope, runDefinitionCid: target.run_definition_cid});
-      if (pendingModelResumes.has(ref.runDefinitionCid)) return;
-      const begin = () => resumeApprovedModel(target, ref, connection).catch(cause => {
+      retainModelResume(ref, () => resumeApprovedModel(target, ref, connection).catch(cause => {
         diagnostic('model_resume_failed', {ref, cause});
         scheduleModelRecovery(Date.parse(now()) + checkpointLimits!.leaseMs + 100);
-      });
-      const pending = Promise.resolve(dispatch.operation(ref)).then(begin, begin).then(() => undefined);
-      pendingModelResumes.set(ref.runDefinitionCid, pending);
-      const retire = () => {pendingModelResumes.delete(ref.runDefinitionCid);};
-      void pending.then(retire, retire);
+      }));
     }
     function launchApprovedEffect(target: EffectResumeTarget, connection: WireConnection,
         resume: typeof resumeApprovedEffect | typeof resumeApprovedTargetRead = resumeApprovedEffect) {
@@ -6785,7 +6791,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       type Scoped = typeof local.journal.scopedFacts;
       type RecoveredScope = Readonly<{scope_cid: string; slots: number}>;
       type Recovery = Readonly<{
-        request: object; definition: object; run_id: string;
+        request: object; definition: object; run_id: string; source_backed: boolean;
         prepared_wire: string; authorization_wire: string; materials_wire: string;
         policy_wire: string; policy_cid: string;
         locations: readonly Readonly<{scope_cid: string; input_cid: string}>[];
@@ -6793,7 +6799,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const runtime = moon as typeof moon & Readonly<{
         clientListNodeDirectModelRecovery(journal: Scoped, namespaceId: string, authorityScopeCid: string,
           after: string, limit: number): unknown;
-        clientReadNodeDirectModelRecovery(saved: object, records: unknown, fund: (bytes: bigint) => boolean): unknown;
+        clientReadNodeDirectModelRecovery(saved: object, records: unknown, fund: (bytes: bigint) => boolean,
+          fundSource: (bytes: number, nodes: number, depth: number) => boolean): unknown;
         clientReadNodeDirectModelSendMask(journal: Scoped, scope: string, count: number): unknown;
         clientCommitRecoveredNodeDirectModelFailure(journal: Scoped, saved: object, stopped: object,
           recovery: NodeModelJournalOriginal,
@@ -6831,7 +6838,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               const {original} = readSaved(ref, rows, checkCurrent, fund, policy);
               const records = moon.clientBindNodePublicationRead(rows.recordLoan(), body, undefined);
               const recovery = runtimeUnboxedReferenceOption(checked(runtime.clientReadNodeDirectModelRecovery(original,
-                records, construction))) as Recovery | undefined;
+                records, construction, nested))) as Recovery | undefined;
               return recovery === undefined ? undefined : {original, recovery, policy: policy.original};
             }));
           if (selected === undefined) return;
@@ -6849,37 +6856,38 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           let stopped: object | undefined;
           let originalForStop: NodeModelJournalOriginal | undefined;
           let stoppedWriteAbsent = false;
+          // Authenticate retained input before registering active dispatch.
+          // A refused file read leaves the saved Run available for observation.
+          try {
+            for (const {scope_cid: scopeCid, input_cid: cid} of recovery.locations) {
+              const receipt = {ownerId: 'model-' + recovery.run_id, cid, runId: recovery.run_id,
+                runDefinitionCid: ref.runDefinitionCid};
+              const bytes = await readNodeModelCapturedInput(moon, local.journal, receipt,
+                withCheckpointEvidenceKey, construction);
+              try {
+                held.push(models!.retainDirectInput(scopeCid, receipt, bytes, count => checked(
+                  runtime.clientReadNodeDirectModelSendMask(local.journal.scopedFacts, scopeCid, count)) as readonly boolean[]));
+              } finally {bytes.fill(0);}
+            }
+          } catch (cause) {
+            failure = cause;
+            diagnostic('model_recovery_failed', {ref, code: (cause as ContinuationFailure)?.code ??
+              (cause as ContinuationFailure)?.message});
+            return;
+          }
           return await runWithRestoredModelInput(async retain => dispatch.track(ref, {
             returnsAfterConfirmedStop: cause => stopped !== undefined && cause === wrappedStop,
             retryStopAfterCancellation: () => stoppedWriteAbsent,
             async run(physical) {
               signal = physical.signal;
-              for (const {scope_cid: scopeCid, input_cid: cid} of recovery.locations) {
-                const receipt = {ownerId: 'model-' + recovery.run_id, cid, runId: recovery.run_id,
-                  runDefinitionCid: ref.runDefinitionCid};
-                const bytes = await readNodeModelCapturedInput(moon, local.journal, receipt,
-                  withCheckpointEvidenceKey, construction);
-                try {held.push(models!.retainDirectInput(scopeCid, receipt, bytes, count => checked(
-                  runtime.clientReadNodeDirectModelSendMask(local.journal.scopedFacts, scopeCid, count)) as readonly boolean[]));}
-                finally {bytes.fill(0);}
-              }
               const first = held[0]!;
               const submission = JSON.parse(canonicalValueJson(first.restored.input.snapshot!.submission));
               const definition = control.describeNodeAdmittedRunDefinition(recovery.definition);
-              const materials = {materialsWire: recovery.materials_wire,
-                resultPolicyOriginal: {kind: 'data_policy', cid: recovery.policy_cid, wire: recovery.policy_wire}};
-              const evidence = {prepared: recovery.prepared_wire, authorization: recovery.authorization_wire};
               retain(preparation.retainModelRecoveryInput(moon, submission,
                 recovery.request as ModelRecoveryInputArgs[1], definition, assertCurrent, () => false));
-              const prepared = prepareSubmit.restoreInferOriginal(materials, definition, recovery.request, evidence, submission);
-              const requested = retainRestoredSourceFreeRequest(prepared, submission.requestId, recovery.request);
-              if (moon.clientProgramAcquisitionCount(prepared) !== 0) throw clientOperationError('ClientModelRecoveryOriginalUnavailable');
-              preparation.bindSourceRequest(submission, prepared);
-              const occurrences = checked(moon.clientProgramComposedInferOccurrences(prepared)) as readonly unknown[];
-              if (occurrences.length === 1) prepareInferSelection(prepared, occurrences[0]);
-              else prepareComposedInferSelection(prepared, occurrences);
-              const restored = prepareSubmit.originalInferRun(prepared) as RestoredInferOriginal;
-              const plan = restoreInferTaskRunAdmission({control, preparedProgram: prepared, restored, requestIdentity: requested});
+              const restored = restoreModelPlan(submission, recovery, definition);
+              if (restored.kind !== 'ready') throw clientOperationError('ClientModelProviderSelectionUnavailable');
+              const {prepared, plan} = restored;
               const binding = publisherBinding(recovery.definition);
               const [journalOriginal, accepted, retention, dataPolicyCid] =
                 control.withNodeEffectCompiledRun(plan.compiled, compiled => {
@@ -6889,12 +6897,21 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                     runtimeField(publication, 3) as string] as const;
                 });
               originalForStop = journalOriginal;
+              const sourceCaptures = recovery.source_backed ? (() => {
+                if (captureFiles === undefined || captureStorage === undefined) {
+                  throw clientOperationError('SourceCaptureCustodyUnavailable');
+                }
+                const input = {...journalOriginal, current: checkCurrent, fundBody: body, fundRun: run,
+                  maxScopeBytes: BigInt(MAX_MODEL_INPUT_BYTES)};
+                return {...bindNodeModelSourceCaptureFiles(moon, local.journal, input, captureFiles,
+                  captureStorage.withKey, assertCurrent), retireComputationSources: () => queueSourceCaptureRetirement(ref)};
+              })() : undefined;
               const runEvidence = bindNodeModelRunEvidence(moon, local.journal, journalOriginal,
                 {current: checkCurrent, fundBody: body, fundRun: run}, control, withModelEvidenceKey, construction);
               type SelectModel = NonNullable<Parameters<NonNullable<typeof execute>>[0]['selectModelJournal']>;
               const ports: ReturnType<SelectModel>[] = [];
-              const selectModelJournal: SelectModel = Object.assign(({preparedCallSet, scope: selectedScope,
-                coversCapturedInputWorkspace}: Parameters<SelectModel>[0]) => {
+              const selectModelJournal: SelectModel = Object.assign(({preparedCallSet, boundScope, scope: selectedScope,
+                review, coversCapturedInputWorkspace}: Parameters<SelectModel>[0]) => {
                 const calls = bindNodeModelContinuationCalls(moon, local.journal, {...journalOriginal, current: checkCurrent,
                   fundBody: body, fundRun: run, fundEntry: bytes => nested(bytes, 12, 2), maxScopeBytes: BigInt(MAX_MODEL_INPUT_BYTES)},
                 preparedCallSet, journalOriginal.publication, selectedScope.identity, withModelEvidenceKey,
@@ -6909,8 +6926,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                       use(bytes => bytes > 0n && bytes <= 2147483647n && reserve(Number(bytes))));
                   });
                 const port = {...calls, runEvidence, retainModelInput: input.retainModelInput};
-                ports.push(port);
-                return port;
+                const selected = checkpointSigning === undefined ? port : control.withCheckpointReview(review, admitted => ({...port,
+                  modelWaitingCheckpoint: bindNodeModelWaitingCheckpoint(moon, local.journal,
+                    {compiled: journalOriginal.compiled, request: journalOriginal.request, definition: journalOriginal.definition,
+                      scope: boundScope, review: admitted as object, current: checkCurrent, fundBody: body, fundRun: run,
+                      fundNested: nested, fundEvidence: construction}, withCheckpointEvidenceKey, now,
+                    () => scheduleModelRecovery(Date.parse(now())))}));
+                ports.push(selected);
+                return selected;
               }, {readRunScopes: () => recovery.locations, restoredRunScopes: () => held,
                 unresolved: () => ports.some(port => port.unresolved())});
               const publicationCurrent = () => checkCurrent() && moon.clientAuthorizeNodeLocalSubmission(local.policy.original,
@@ -6931,7 +6954,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               try {
                 const result = await execute!({store: local.publisher.view, preparedProgram: prepared, plan: plan as InstalledInferPlan, principalId: local.principal,
                   signal: physical.signal, retainExecution: physical.retainExecution, beginPhysicalWork: physical.beginPhysicalWork,
-                  submission, existingModel: first, selectModelJournal, assertCurrent, completeModelPublication,
+                  submission, existingModel: first, selectModelJournal, sourceCaptures, assertCurrent, completeModelPublication,
                   acceptedRetention: {dataPolicyCid, forPublication: () => retention}});
                 stopped = undefined;
                 return result;
@@ -7003,7 +7026,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             scope.namespaceId, scope.authorityScopeCid, after, pageSize)) as Readonly<{definitions: readonly string[]; next?: string}>;
           await Promise.all(page.definitions.map(runDefinitionCid => {
             const ref = {...scope, runDefinitionCid};
-            return open(ref).catch(cause => diagnostic('model_resume_failed', {ref, cause}));
+            return retainModelResume(ref, () => open(ref).catch(cause => diagnostic('model_resume_failed', {ref, cause})));
           }));
           const next = runtimeUnboxedReferenceOption(page.next) as string | undefined;
           if (next === undefined) return;

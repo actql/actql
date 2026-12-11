@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {chmod, mkdtemp, mkdir, readFile, readdir, rm, unlink, writeFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {DatabaseSync} from 'node:sqlite';
+import {chmod, mkdtemp, mkdir, readFile, rm, unlink, writeFile} from 'node:fs/promises';
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {tmpdir} from 'node:os';
@@ -156,17 +158,28 @@ for (const transport of ['local', 'https']) {
     const firstPid = await executeHost(root, transport, 'unicode', 'disabled', 'stop-first-saved', 77);
     const stopped = JSON.parse(await readFile(join(root, 'stop.json'), 'utf8'));
     assert.equal(stopped.calls.length, 2);
-    const directory = join(root, 'host/checkpoints/attempts');
-    const names = (await readdir(directory)).filter(name => name.startsWith('model-') && name.endsWith('.json'));
-    assert.equal(names.length, 1);
-    const ledger = JSON.parse(await readFile(join(directory, names[0]), 'utf8'));
-    const inputs = ledger.holdings.filter(item => item.name === 'captured_input' && item.state === 'held');
+    const {runDefinitionCid} = JSON.parse(await readFile(join(root, 'run-ref.json'), 'utf8'));
+    const journal = new DatabaseSync(join(root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
+    const prefix = `captured-input:${runDefinitionCid}:`;
+    let inputs;
+    try {
+      inputs = journal.prepare(`SELECT record_key, revision, body FROM actql_records
+        WHERE namespace = 'model_evidence_custody' AND substr(record_key, 1, ?) = ?`)
+        .all(prefix.length, prefix);
+    } finally {journal.close();}
     assert.equal(inputs.length, 1);
-    const store = join(root, 'host/checkpoints/private-store');
-    const holding = JSON.parse(await readFile(join(store, 'physical-holdings', `${inputs[0].holding_cid.slice(7)}.json`), 'utf8'));
-    assert.equal(holding.objects.length, 1);
-    const object = join(store, 'objects', holding.objects[0].cid.slice(7));
+    const [input] = inputs;
+    assert.equal(input.revision, 0);
+    const inputCid = input.record_key.slice(prefix.length);
+    assert.match(inputCid, /^sha256:[a-f0-9]{64}$/u);
+    const object = join(root, 'host', 'results', '.model-evidence',
+      `input-${runDefinitionCid.slice(7)}-${inputCid.slice(7)}`);
     const original = await readFile(object);
+    const reference = Buffer.from(input.body);
+    assert.equal(reference.length, 68);
+    assert.equal(original.length, reference.readUInt32LE(0));
+    const originalPhysicalCid = `sha256:${reference.toString('ascii', 4)}`;
+    assert.equal(originalPhysicalCid, `sha256:${createHash('sha256').update(original).digest('hex')}`);
     // Preserve the authentic fixture bytes outside the Store inventory. Do
     // not change any receipt, identity, holding or declared object digest.
     await writeFile(join(root, 'original-model-input-custody.bin'), original, {mode: 0o600});
@@ -183,7 +196,7 @@ for (const transport of ['local', 'https']) {
     if (runtime !== undefined) await writeFile(join(runtime.evidenceDirectory, `source-recovery-${transport}-corrupt.json`),
       JSON.stringify({revision: runtime.revision, transport, boundary: 'modified-custody', root,
         firstPid, restoredPid, ref: saved.ref, status: saved.terminal.status,
-        originalPhysicalCid: holding.objects[0].cid, sourceCalls: 1, providerCalls: 2,
+        originalPhysicalCid, sourceCalls: 1, providerCalls: 2,
         refusalCode: 'PublicationObjectCorrupt', complete: true}, null, 2) + '\n');
   });
 

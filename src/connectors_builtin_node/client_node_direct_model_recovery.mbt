@@ -53,6 +53,7 @@ pub struct ClientNodeDirectModelRecovery {
   policy_wire : String
   policy_cid : String
   run_id : String
+  source_backed : Bool
   locations : FixedArray[@model.ModelScopeIndexLocation]
 }
 
@@ -62,6 +63,7 @@ pub fn client_read_node_direct_model_recovery(
   saved : @publication_host.ClientLocalSavedRunOriginal,
   read : ClientNodePublicationRead,
   fund : (Int64) -> Bool,
+  fund_source : (Int32, Int32, Int32) -> Bool,
 ) -> Result[ClientNodeDirectModelRecovery?, @node_journal.HostError] {
   let unavailable = node_publication_coded_error(
     "ClientModelRecoveryOriginalUnavailable",
@@ -72,6 +74,18 @@ pub fn client_read_node_direct_model_recovery(
     Ok(true) => ()
     Ok(false) => return Ok(None)
     Err(_) => return Err(unavailable)
+  }
+  let source_backed = match
+    @publication_host.inspect_client_saved_source_physical_start(
+      saved,
+      (namespace_name, key, limit) => {
+        read.point(namespace_name, key, limit).map_err(_ => unavailable)
+      },
+      fund_source,
+      unavailable,
+    ) {
+    Ok(source_backed) => source_backed
+    Err(issue) => return Err(issue)
   }
   guard @publication_host.client_saved_submission_task_materials_original(
       snapshot,
@@ -114,6 +128,7 @@ pub fn client_read_node_direct_model_recovery(
         result_policy,
       ),
       run_id,
+      source_backed,
       prepared_wire: @publication.run_evidence_value_json(
         observation.prepared(),
       ),
