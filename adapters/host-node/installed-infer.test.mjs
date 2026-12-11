@@ -16,6 +16,7 @@ import {connect, getSubmissionInput, getSubmissionOutcome} from '../../packages/
 import {openInstalledRemoteHttpHost} from './embedded-local.mjs';
 import {canonicalJson, contentCid} from './local-account-config.mjs';
 import {checked} from '../host-common/runtime-result.mjs';
+import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {observeSourceRequestJournal} from './fixtures/source-request-journal-observation.mjs';
 
 // Publish Model declarations under the SAME explicit operator policy as the
@@ -869,8 +870,8 @@ for (const reason of ['timeout', 'abort']) {
       const {client, root, physicalStarts, closeHost} = await installedHost(t, {
         modelInstallation: installation, authorization, llm: {transport: modelTransport},
       });
-      const run = await client.start(oneRowInfer(),
-        {submissionRef: client.newSubmission({nonce: `model-gate-${reason}`})});
+      const nonce = `model-gate-${reason}`;
+      const run = await client.start(oneRowInfer(), {submissionRef: client.newSubmission({nonce})});
       await started;
       if (reason === 'abort') await run.cancel();
       for (let poll = 0; poll < 1000 &&
@@ -881,21 +882,32 @@ for (const reason of ['timeout', 'abort']) {
       assert.ok(failure, 'the actual authorization wait must end');
       assert.equal(failure.detail.code, 'ExecutionAuthorizationDecisionFailed');
       assert.equal(decisionSignal.aborted, true);
-      const physical = () => {
-        const database = new DatabaseSync(join(root, 'state', 'requests',
-          'client-requests.sqlite3'), {readOnly: true});
-        try { return {...database.prepare('SELECT physical_start_reserved, physical_close_confirmed, ' +
-          'observed_terminal_outcome FROM client_requests').get()}; }
-        finally { database.close(); }
+      const observedPhysicalStop = () => {
+        const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+        const database = new DatabaseSync(join(root, 'state', stateDirectory, journalDatabaseFile),
+          {readOnly: true});
+        try {
+          const submissions = database.prepare(
+            'SELECT CAST(body AS TEXT) AS body FROM actql_records WHERE namespace = ?')
+            .all('client_submitted_intents');
+          const submission = submissions.map(row => JSON.parse(row.body))
+            .find(row => JSON.parse(row.reference).nonce === nonce);
+          assert.equal(submission?.phase, 'ready');
+          if (submission.run_state_original === undefined) return 'unknown';
+          const {state} = JSON.parse(submission.run_state_original);
+          return JSON.parse(state).control.physical_stop;
+        } finally {
+          database.close();
+        }
       };
-      assert.equal(physical().physical_close_confirmed, 0,
+      assert.equal(observedPhysicalStop(), 'unknown',
         'the INFER parent must retain the original callback through dispatch cleanup');
       await assert.rejects(closeHost(), error => {
         assert.equal(error.code, 'ClientDispatchCleanupPending');
         assert.equal(error.failures[0].primary.code, 'ExecutionAuthorizationDecisionFailed');
         return true;
       });
-      assert.equal(physical().physical_close_confirmed, 0);
+      assert.equal(observedPhysicalStop(), 'unknown');
       assert.equal(decisionCalls, 1);
       assert.equal(modelCalls, 0);
       assert.ok(observations.filter(value => value.name === 'model_input_custody_changed')
@@ -903,7 +915,7 @@ for (const reason of ['timeout', 'abort']) {
       settle({decision: 'unavailable'});
       await new Promise(setImmediate);
       await closeHost();
-      assert.equal(physical().physical_close_confirmed, 1);
+      assert.equal(observedPhysicalStop(), 'confirmed');
       await new Promise(setImmediate);
       assert.equal(observations.filter(value => value.name === 'model_input_custody_changed')
         .at(-1).detail.retainedInputs, 0);

@@ -1245,7 +1245,8 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
               connectorId: installedSource.connectorBindings[0].connectorId,
               connectorRegistration: installedSource.connectorRegistration,
               connectorRevision: installedSource.connectorRevision,
-              bindingCid: installedSource.connectorBindings[0].bindingCid}})}) ?? installedSource!.sourceAccess;
+              bindingCid: installedSource.connectorBindings[0].bindingCid}})}) ??
+          held!.preparedSourceAccess ?? installedSource!.sourceAccess;
         const preparedSource = directAccess === held!.preparedSourceAccess ? held!.preparedSource! :
           await requireInstalledJournal().prepareAcquisition(preparedProgram, directAccess, directOccurrence,
             held!.managedRun === undefined ? undefined : held!.preparedSource!);
@@ -1403,7 +1404,7 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
           throw new Error('InstalledContentAcquiredDispatchUnavailable');
         }
         const access = checkpoints?.acquisitionAccess(submission!.requestId,
-          installedSource!.sourceAccess) ?? installedSource!.sourceAccess;
+          installedSource!.sourceAccess) ?? held!.preparedSourceAccess ?? installedSource!.sourceAccess;
         if (held!.preparedSourceAccess !== access) {
           held!.preparedSource = await requireInstalledJournal().prepareAcquisition(preparedProgram, access, undefined,
             held!.managedRun === undefined ? undefined : held!.preparedSource!);
@@ -1427,7 +1428,7 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
         !inferring && !serializing;
       if (singleAccounted) {
         const access = checkpoints?.acquisitionAccess(submission!.requestId,
-          installedSource!.sourceAccess) ?? installedSource!.sourceAccess;
+          installedSource!.sourceAccess) ?? held!.preparedSourceAccess ?? installedSource!.sourceAccess;
         if (held!.preparedSourceAccess !== access) {
           held!.preparedSource = await requireInstalledJournal().prepareAcquisition(preparedProgram, access, undefined,
             held!.managedRun === undefined ? undefined : held!.preparedSource!);
@@ -1783,7 +1784,7 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
       await step('physical_start_reserved', {ref: accepted!.ref});
       const sourceAccess = checkpoints?.acquisitionAccess(
         submission!.requestId, installedSource?.sourceAccess) ??
-        installedSource?.sourceAccess;
+        held!.preparedSourceAccess ?? installedSource?.sourceAccess;
       if (keyedSelection !== undefined) {
         if (acquireKeyedSources === undefined) throw new Error('ClientNodeValuesDispatchOriginalUnavailable');
         const keyed = await acquireKeyedSources(entry, preparedProgram, keyedSelection, held!.plan as PreparedPlan, actual);

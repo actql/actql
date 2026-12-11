@@ -157,9 +157,19 @@ const MAX_REVIEW_BYTES = INSTALLED_EFFECT_CHECKPOINT_LIMITS.maxWireBytes;
 const PAGE = 100;
 
 const checkpointServiceFields = ['reviewers', 'hostKey', 'reviewReaders', 'checkpointTtlMs',
-  'leaseMs', 'maxReviewBytes', 'resumeAfterAnswer', 'faultInjection'];
-const legacyCheckpointFields = ['answeringAuthorities', 'effectRequiredClaims', 'sweepPage', 'decide'];
-const combinedSourceCheckpointFields = ['reviewers', 'hostKey', 'reviewReaders', 'faultInjection'];
+  'leaseMs', 'maxReviewBytes', 'resumeAfterAnswer', 'faultInjection', 'decide', 'answeringAuthorities'];
+const legacyCheckpointFields = ['effectRequiredClaims', 'sweepPage'];
+const combinedSourceCheckpointFields = ['reviewers', 'hostKey', 'reviewReaders', 'faultInjection', 'decide', 'answeringAuthorities'];
+
+export function hasInstalledHostDecider(authorization: Authorization) {
+  return 'decide' in authorization || 'answeringAuthorities' in authorization;
+}
+
+export function installedHostDeciderOptions(authorization: Authorization, reviewers: readonly string[]) {
+  const {decide, answeringAuthorities, decisionTimeoutMs, maxInFlightDecisions, maxRetainedDecisions} = authorization;
+  return Object.freeze({decide, answeringAuthorities: answeringAuthorities ?? reviewers,
+    decisionTimeoutMs, decisionBudget: createAuthorizationDecisionBudget({maxInFlightDecisions, maxRetainedDecisions})});
+}
 
 export function hasInstalledCheckpointOptions(authorization: Authorization) {
   return checkpointServiceFields.some(name => name in authorization);
@@ -191,9 +201,11 @@ export async function selectInstalledCheckpointRoute(authorization: Authorizatio
   if (authorization.hostKey === undefined) return retainedCombinedEffect ? 'combined' : 'legacy';
   if (model !== undefined) return 'combined-model';
   if (retainedCombinedEffect) return 'combined';
-  // Stage 4b moves pre-Run holds. A file-backed Account can change while open.
+  // A configured decider owns immediate preparation on the combined Host.
+  // Other file-backed configurations keep their existing selection here.
   const {accountConfig, accountConfiguration} = authorization;
-  return accountConfig != null || typeof accountConfiguration !== 'string' ||
+  if (accountConfig != null) return hasInstalledHostDecider(authorization) ? 'combined-signed' : 'legacy';
+  return typeof accountConfiguration !== 'string' ||
     await requiresOriginalPreparation(accountConfiguration) ? 'legacy' : 'combined-signed';
 }
 
@@ -814,7 +826,8 @@ function verifyCheckpointSignature(key: ReviewerKey, preimage: string, signature
 // Use the installed authority and physical keys to answer a Checkpoint in the
 // combined Run Journal. No Checkpoint database or evidence directory is opened.
 export async function withCombinedCheckpointDecision<Value extends SynchronousRuntimeData>(
-    options: CheckpointSubject & CheckpointSourceOptions & Readonly<{authorization: Authorization}>,
+    options: CheckpointSubject & CheckpointSourceOptions & Readonly<{authorization: Authorization;
+      decider?: ReturnType<typeof installedHostDeciderOptions>}>,
     signing: Readonly<{trusted: TrustedReviewers; attest: ReturnType<typeof checkpointSigner>}>, principal: string,
     use: (authority: Readonly<{
       binding: EffectCheckpointBinding;
@@ -836,7 +849,8 @@ export async function withCombinedCheckpointDecision<Value extends SynchronousRu
   const installedSources: SourceSlot[] = [];
   // Keep the adopted Source custody untouched. An answer only needs the
   // same immutable configurations used to derive the original binding.
-  const decisionBudget = createAuthorizationDecisionBudget({maxInFlightDecisions, maxRetainedDecisions});
+  const decisionBudget = options.decider?.decisionBudget ??
+    createAuthorizationDecisionBudget({maxInFlightDecisions, maxRetainedDecisions});
   let authority: Awaited<ReturnType<typeof observeCheckpointBindings>> | undefined;
   try {
     authority = await observeCheckpointBindings({...options, sourceInventory: undefined,
@@ -859,7 +873,9 @@ export async function withCombinedCheckpointDecision<Value extends SynchronousRu
         return openEffectTargetAuthorization({authorityScopeCid: options.authorityScopeCid,
           ownerPrincipal: options.ownerPrincipal, accountConstruction,
           authorization: selected.configuration, currentGate: selected.gate, decisionOptions: {decisionBudget, decisionTimeoutMs},
-          decide, answeringAuthorities, authorities, binding, journalPort,
+          decide: options.decider?.decide ?? decide,
+          answeringAuthorities: options.decider?.answeringAuthorities ?? answeringAuthorities,
+          authorities, binding, journalPort,
           checkpointTtlMs, maxReviewBytes, now: Date.now, runValidUntil, hold}, input);
       },
       selectReviewer(keyId) {
@@ -876,7 +892,7 @@ export async function withCombinedCheckpointDecision<Value extends SynchronousRu
     authority?.effectTargetGate?.close();
     for (const source of installedSources) source.gate?.close();
     for (const target of installedEffectTargets) target.gate?.close();
-    decisionBudget.close();
+    if (options.decider === undefined) decisionBudget.close();
   }
 }
 

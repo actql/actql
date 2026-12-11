@@ -476,13 +476,15 @@ pub fn client_local_signing_use_wire(@remote_credential.LocalSigningCredentialUs
 
 pub fn client_new_node_journal_point_selection() -> @run_publication_host.ClientJournalPointSelection
 
-pub fn client_node_account_requires_original_preparation(AuthorizationAccount, String?, String, String) -> Bool
+pub fn client_node_account_requires_original_preparation(AuthorizationAccount, String?, String, String, Bool) -> Bool
 
 pub fn client_node_attach_run(NodeAttachInput, () -> @js_async.Promise[NodeAttachScope], () -> NodeAttachOriginal, (NodeAttachDefinition) -> @js_async.Promise[Bool], () -> Bool) -> @js_async.Promise[NodeAttachOutcome]
 
 pub fn client_node_captured_target_submission(ClientNodeEffectOpenedResume, String?) -> Result[String?, ClientNodeEffectResolutionIssue]
 
 pub fn client_node_check_keyed_run_journal_write(@run_publication_host.ClientKeyedRunJournalWrite, Bytes, Int64, Int64, Int64, Int64) -> NodeKeyedJournalUsage
+
+pub fn client_node_decider_request(@run_publication_host.PreparedClientProgram, String, String, @run_publication_host.ClientSubmittedIntent) -> @run_publication_host.ClientRequestIdentity?
 
 pub fn client_node_effect_capture_original(ClientNodeValuesPhysicalClaim) -> @run_publication_host.ClientEffectCaptureOriginal?
 
@@ -544,6 +546,8 @@ pub fn client_node_resumed_model_journal_original(ClientNodeValuesPublication, @
 
 pub fn client_node_retained_submission_attempt_action(Bool, () -> Bool) -> String
 
+pub fn client_node_run_decider_subject(@run_publication_host.ClientRequestIdentity, String, String, String) -> String raise @encode_core.EncodeFailure
+
 pub fn client_node_saved_effect_history(NodeSavedEffectStream, NodeSavedEffectPosition?, Int32, Int32) -> NodeSavedEffectHistoryReply
 
 pub fn client_node_saved_effect_inventory(@run_publication_host.ClientLocalSavedRunOriginal, Int32) -> NodeSavedEffectInventory
@@ -557,6 +561,8 @@ pub fn client_node_saved_run_read_error(ClientNodeSavedRunIssue) -> @journal.Hos
 pub fn client_node_saved_run_status_read_error(ClientNodeSavedRunIssue) -> @journal.HostError
 
 pub fn client_node_source_capture_ciphertext(ClientNodePreparedSourceCapture) -> Result[(SourceCaptureHolding, Bytes), @journal.HostError]
+
+pub fn client_node_source_decider_subject(@run_publication_host.ClientRequestIdentity, Int32, Int32, Int32, String, String) -> String raise @encode_core.EncodeFailure
 
 pub fn client_node_status_run(@journal.Journal, NodeStatusServices, (Int64, Int64) -> Bool, () -> @js_async.Promise[Unit], Bool, Bool) -> @js_async.Promise[NodeStatusOutcome]
 

@@ -543,9 +543,11 @@ pub fn client_node_account_requires_original_preparation(
   principal : String?,
   connection : String,
   resource : String,
+  combined_decider : Bool,
 ) -> Bool {
   guard account.state is Admitted(configuration) else { return true }
-  if configuration.may_delegate_preparation(principal, connection, resource) {
+  if !combined_decider &&
+    configuration.may_delegate_preparation(principal, connection, resource) {
     return true
   }
   guard principal is Some(principal) else { return false }
@@ -563,6 +565,103 @@ pub fn client_node_account_requires_original_preparation(
     operation: "write",
   })
   is Allow(_)
+}
+
+///|
+#export_name("clientNodeDeciderRequest")
+pub fn client_node_decider_request(
+  prepared : @publication_host.PreparedClientProgram,
+  authority_scope_cid : String,
+  request_id : String,
+  intent : @publication_host.ClientSubmittedIntent,
+) -> @publication_host.ClientRequestIdentity? {
+  let input_intent = if @publication_host.prepared_client_acquisition_count(
+      prepared,
+    ) ==
+    0 {
+    @publication_host.source_free_caller_input_intent_cid()
+  } else {
+    @publication_host.client_submitted_intent_cid(intent)
+  }
+  client_program_request_identity(
+    prepared, authority_scope_cid, request_id, input_intent,
+  )
+}
+
+///|
+/// Use the existing Run-acceptance subject for a callback. The original
+/// checked request supplies the intent and scope, never the callback result.
+#export_name("clientNodeRunDeciderSubject")
+pub fn client_node_run_decider_subject(
+  request : @publication_host.ClientRequestIdentity,
+  namespace_id : String,
+  site_key : String,
+  realization_key : String,
+) -> String raise @encode.EncodeFailure {
+  let writer = @encode.writer(8192, 64, 4)
+  @encode.begin_object(writer)
+  for
+    (key, value) in [
+      (
+        "authority_scope_cid",
+        @publication_host.client_request_authority_scope_cid(request),
+      ),
+      (
+        "intent_fingerprint_cid",
+        @publication_host.client_request_intent_cid(request),
+      ),
+      (
+        "logical_request_scope_cid",
+        @publication_host.client_request_scope_cid(request),
+      ),
+      ("namespace_id", namespace_id),
+      ("realization_key", realization_key),
+      ("site_key", site_key),
+      ("version", "actql-remote-run-acceptance-request/0.1"),
+    ] {
+    @encode.key(writer, key)
+    @encode.string_value(writer, value)
+  }
+  @encode.end_object(writer)
+  "sha256:" + @sha.hex(@utf8.encode(@encode.finish(writer)))
+}
+
+///|
+/// Bind the installed read subject to the exact request and occurrence,
+/// including the DuckDB profile whose read gate supplies no preimage CID.
+#export_name("clientNodeSourceDeciderSubject")
+pub fn client_node_source_decider_subject(
+  request : @publication_host.ClientRequestIdentity,
+  stage : Int32,
+  input : Int32,
+  task : Int32,
+  source_ref : String,
+  subject : String,
+) -> String raise @encode.EncodeFailure {
+  let writer = @encode.writer(8192, 64, 4)
+  @encode.begin_object(writer)
+  for
+    (key, value) in [
+      ("input", input.to_string()),
+      (
+        "intent_fingerprint_cid",
+        @publication_host.client_request_intent_cid(request),
+      ),
+      (
+        "logical_request_scope_cid",
+        @publication_host.client_request_scope_cid(request),
+      ),
+      ("read_subject_cid", subject),
+      ("source_ref", source_ref),
+      ("stage", stage.to_string()),
+      ("task", task.to_string()),
+      ("version", "actql-installed-source-decision-subject/0.1"),
+    ] {
+    @encode.key(writer, key)
+    @encode.string_value(writer, value)
+  }
+  @encode.end_object(writer)
+  "sha256:" + @sha.hex(@utf8.encode(@encode.finish(writer)))
 }
 
 ///|

@@ -130,6 +130,8 @@ type ValuesInstallation = ValuesLookupInstallation &
   finishNamedPreparation?(request: NamedRequest): void;
   preparationObservation?: Readonly<{kind: 'original' | 'local-selector';
     observe: NonNullable<Installation['observeOriginalPreparationFailure']>}>;
+  authorizePreparedSubmission?(request: AttemptRequest, requestId: string,
+    prepared: unknown, intent: ValuesPreparing['intent']): Promise<ProblemOutcome['problem'] | undefined>;
   verifyRetainedModelReplay?(request: AttemptRequest, ref: WireRunRef, prepare: () => Promise<object>): Promise<void>;
   resumeRetainedRun?(request: AttemptRequest, ref: WireRunRef,
     prepare: () => Promise<NodeValuesSourceSubmissionOriginal>): Promise<void>;
@@ -454,7 +456,7 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
   authorizeReferencedScope,
   bindOwnedRequest, admitPreparedSubmission, preparationCustody, submittedIntentOriginal,
   finishNamedPreparation, verifyRetainedModelReplay, resumeRetainedRun, checkSubmissionInput,
-  observeOriginalPreparationFailure, preparationObservation}: ValuesInstallation): ValuesSubmissionService {
+  observeOriginalPreparationFailure, preparationObservation, authorizePreparedSubmission}: ValuesInstallation): ValuesSubmissionService {
   if (typeof prepareSubmit.checkSubmissionJournalCapacity !== 'function') {
     fail('ClientSubmissionJournalCapacityUnavailable');
   }
@@ -591,6 +593,16 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
       if (preparationProblem === undefined && preparation === undefined) return capacityRefusal(value);
       let problem = preparationProblem;
       let firstPreparationProblem: ProblemOutcome['problem'] | undefined;
+      if (problem === undefined && preparation?.kind === 'prepared' && authorizePreparedSubmission !== undefined) {
+        try {
+          problem = await authorizePreparedSubmission(value, requestId, preparedValue(preparation.value), originalIntent);
+        } catch (error) {
+          const code = (error as Failure)?.code;
+          if (code === undefined || !isClientSubmitRejection(code) ||
+              (error as Failure)?.cleanupPending === true || (error as Failure)?.cleanupHandle !== undefined) throw error;
+          problem = {code, classification: classification(code)};
+        }
+      }
       let originalObservation: WireCheckOutcome | null = null;
       let observeCheck: (() => Promise<WireCheckOutcome | null>) | undefined;
       if (preparation?.kind === 'failed') {

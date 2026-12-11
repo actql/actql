@@ -54,6 +54,8 @@ type HostOriginal = Omit<ContextRecord['original'], 'moon'> & {
   moon: Runtime; root: string; principalId: string; selected: WeakMap<object, string>;
   siteInstallations: WeakMap<object, object>; accountCurrent?: () => undefined;
   accountConstruction?: ReturnType<typeof createAccountConstruction>;
+  decider?: ReturnType<typeof import('./client-checkpoints.mjs').installedHostDeciderOptions> &
+    Readonly<{decideInChildScope: true}>;
   admitAcquisitionContracts?: unknown; acquisitionContractsCapacity?: unknown;
   sites: WeakMap<object, EffectSelection | undefined>; implementations: WeakMap<object, EffectSelection>;
   sourceImplementations: WeakMap<object, ImplementationSelection>; sourceProfiles: WeakMap<object, ProfileSelection>;
@@ -268,7 +270,8 @@ export function bindInstalledSourceConstruction(services: HostServices, context:
       const input = domain(siteOptions, ['authorization','commonMoon','runtimeBundleCid','configurationReader','ownAuthorization']);
       owned.siteAttempted = true;
       const authorization = await Reflect.apply(authorizationConstructor, undefined, [{accountConfiguration,
-        root: original.root, principalId: original.principalId, gateOptions: {runtime: original.moon, accountConstruction: installedAccountConstruction(services)}}]);
+        root: original.root, principalId: original.principalId,
+        gateOptions: {...original.decider, runtime: original.moon, accountConstruction: installedAccountConstruction(services)}}]);
       owned.authorization = authorization;
       current();
       const site = await Reflect.apply(siteConstructor, undefined, [siteArgument, {...input, authorization,
@@ -323,6 +326,7 @@ export function bindInstalledSourceConstruction(services: HostServices, context:
         current();
         const profile = await installDuckDBSourceProfile(checkedProfile, {
           root: original.root, principalId: original.principalId, runtime: original.moon,
+          decider: original.decider,
           retainAuthorization(authorization) {
             // Retain before the installed profile can return or fail.
             owned.authorization = authorization;
@@ -376,7 +380,8 @@ export function bindInstalledSourceConstruction(services: HostServices, context:
         current();
         const authorization = await (installRowSourceAuthorization as typeof installAuthorization)({accountConfiguration,
           root: original.root, principalId: original.principalId,
-          connectorRegistration: scope.installation.registration, gateOptions: {runtime: original.moon, accountConstruction: installedAccountConstruction(services)}});
+          connectorRegistration: scope.installation.registration,
+          gateOptions: {...original.decider, runtime: original.moon, accountConstruction: installedAccountConstruction(services)}});
         owned.authorization = authorization;
         current();
         const site = installedTableReadSite({connection: input.connection as TableSiteInputs['connection'], authorization,
@@ -449,7 +454,8 @@ export function bindInstalledSourceConstruction(services: HostServices, context:
         current();
         const authorization = await (installRowSourceAuthorization as typeof installAuthorization)({accountConfiguration,
           root: original.root, principalId: original.principalId,
-          connectorRegistration: scope.installation.registration, gateOptions: {runtime: original.moon, accountConstruction: installedAccountConstruction(services)}});
+          connectorRegistration: scope.installation.registration,
+          gateOptions: {...original.decider, runtime: original.moon, accountConstruction: installedAccountConstruction(services)}});
         owned.authorization = authorization;
         current();
         const adapter = await createInstalledTableEffect({
@@ -784,6 +790,7 @@ export function createInstalledHostServices({root, principalId, moon, assertCurr
       return openInstalledRowSite({...options as object,
         ...(effectCredentialLimits === undefined ? {} : {runAcquisitionLimits: effectCredentialLimits}),
         root, principalId, commonMoon: moon, runtimeBundleCid, assertCurrent: current,
+        decider: installations.get(services)?.decider,
         accountConstruction: installedAccountConstruction(services),
         configurationReader: installedSourceConfigurationReader(services)} as
           Parameters<typeof openInstalledRowSite>[0]).then((original: SiteSelection) => {
@@ -813,6 +820,13 @@ export function createInstalledHostServices({root, principalId, moon, assertCurr
 // Private Account facet on the SAME initial/continued Host material. A
 // nominal/control scope is insufficient; this entrance requires the actual
 // selected Core capacity retained by this installed service.
+export function bindInstalledHostDecider(services: object,
+    decider: Omit<NonNullable<HostOriginal['decider']>, 'decideInChildScope'>) {
+  const original = installations.get(services);
+  if (original === undefined || original.decider !== undefined) fail('ForeignInstalledHostServices');
+  original.decider = Object.freeze({...decider, decideInChildScope: true});
+}
+
 export function installedAccountConstruction(services: object) {
   const original = installations.get(services);
   // Standalone legacy installers have no original numeric carrier. Ordinary

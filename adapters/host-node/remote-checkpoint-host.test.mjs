@@ -1360,12 +1360,16 @@ test('installed Host bounds unfinished decisions across distinct requests',
 
 test('delegate immediate permit runs and immediate reject records nothing',
   async t => {
-    const decide = view => ({decision: view.subject.subject_cid ===
-      undefined ? 'reject' : 'permit', subject: view.subject,
-    authority: 'host-policy'});
     let answer = 'permit';
+    let authority = 'host-policy';
+    let calls = 0;
     const host = await remoteHost(t, protectedHost('delegate', {
-      decide: view => ({...decide(view), decision: answer}),
+      decide(view) {
+        calls++;
+        assert.equal(view.boundary, 'preparation');
+        assert.deepEqual(view.answeringAuthorities, ['host-policy']);
+        return {decision: answer, subject: view.subject, authority};
+      },
       answeringAuthorities: ['host-policy']}));
     const client = await host.as('owner-token');
     const permitted = await client.startSource(document, {format: 'json',
@@ -1374,9 +1378,105 @@ test('delegate immediate permit runs and immediate reject records nothing',
     answer = 'reject';
     await assertPreparationRefused(client, document,
       client.newSubmission({nonce: 'reject-a'}), 'ACTQL_E_DELEGATION_REJECTED');
+    answer = 'defer';
+    await assertPreparationRefused(client, document,
+      client.newSubmission({nonce: 'defer-a'}), 'ACTQL_E_DELEGATION_UNAVAILABLE');
+    answer = 'permit';
+    authority = 'other-policy';
+    await assertPreparationRefused(client, document,
+      client.newSubmission({nonce: 'foreign-permit-a'}), 'ACTQL_E_DELEGATION_UNAVAILABLE');
+    assert.equal(calls, 4);
+    assert.equal(host.dispatches(), 1);
     assert.deepEqual((await (await host.as('reviewer-token'))
       .checkpoints()).items, []);
   });
+
+test('an accepted Host permit starts only on explicit cold resubmission, at most once', {timeout: 60000}, async t => {
+  const childDirectory = process.env.ACTQL_TEST_STOP_ACCEPTED_PERMIT;
+  if (childDirectory !== undefined) {
+    let calls = 0;
+    const exec = DatabaseSync.prototype.exec;
+    t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
+      const result = exec.call(this, sql);
+      if (sql !== 'COMMIT') return result;
+      let rows;
+      try {
+        rows = this.prepare("SELECT CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = 'client_runs'").all();
+      } catch (cause) {
+        if (!/no such table: actql_records/u.test(cause.message)) throw cause;
+      }
+      if (rows?.length !== 1) return result;
+      const run = JSON.parse(rows[0].wire);
+      assert.equal(calls, 1);
+      assert.equal(run.dispatch_reserved, false);
+      assert.equal(run.physical_start_claimed, false);
+      writeFileSync(join(childDirectory, 'accepted-permit.json'), run.run_definition);
+      // The acceptance Write has committed, but dispatch has no reservation.
+      process.exit(77);
+    });
+    const host = await remoteHost(t, protectedHost('delegate', {
+      answeringAuthorities: ['host-policy'],
+      decide(view) {
+        calls++;
+        return {decision: 'permit', subject: view.subject, authority: 'host-policy'};
+      },
+    }), {directory: childDirectory});
+    const owner = await host.as('owner-token');
+    const submissionRef = owner.newSubmission({nonce: 'cold-permit'});
+    writeFileSync(join(childDirectory, 'original-submission.json'), JSON.stringify(submissionRef));
+    await owner.startSource(document, {format: 'json', submissionRef});
+    assert.fail('The child must stop after the Run admission COMMIT');
+  }
+  const directory = await mkdtemp(join(scratch, 'accepted-permit-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const file = fileURLToPath(import.meta.url);
+  const keyFile = join(directory, 'host-crash-keys.json');
+  await writeFile(keyFile, JSON.stringify({host: pem(hostKeys.privateKey),
+    reviewer: pem(reviewerKeys.privateKey)}), {mode: 0o600});
+  const {NODE_TEST_CONTEXT: _outerContext, ...environment} = process.env;
+  const crashed = spawnSync(process.execPath, nodeTestArguments([
+    '--test-name-pattern', '^an accepted Host permit starts only on explicit cold resubmission, at most once$', file]),
+  {cwd: repository, encoding: 'utf8', timeout: 30000, killSignal: 'SIGKILL',
+    maxBuffer: 4 * 1024 * 1024,
+    env: {...environment, ACTQL_TEST_STOP_ACCEPTED_PERMIT: directory, ACTQL_TEST_HOST_CRASH_KEYS: keyFile}});
+  assertPartialEffectSeedExit(crashed, file);
+  const definition = JSON.parse(await readFile(join(directory, 'accepted-permit.json'), 'utf8'));
+  const submissionRef = JSON.parse(await readFile(join(directory, 'original-submission.json'), 'utf8'));
+  let calls = 0;
+  const authorization = protectedHost('delegate', {
+    answeringAuthorities: ['host-policy'],
+    decide(view) {
+      calls++;
+      return {decision: 'reject', subject: view.subject, authority: 'host-policy'};
+    },
+  });
+  const host = await remoteHost(t, authorization, {directory});
+  const owner = await host.as('owner-token');
+  const ready = await owner.lookupSubmission(submissionRef);
+  assert.equal(ready.kind, 'ready');
+  assert.equal(ready.admission.ref.runDefinitionCid, definition.run_definition_cid);
+  await (await owner.attach(ready.admission.ref)).status();
+  assert.equal(calls, 0);
+  assert.equal(host.dispatches(), 0);
+  const replay = () => owner.startSource(document, {format: 'json', submissionRef});
+  const executions = await Promise.all([replay(), replay()]);
+  for (const execution of executions) {
+    assert.deepEqual(execution.ref, ready.admission.ref);
+    assert.equal((await execution.wait()).status, 'succeeded');
+    assert.deepEqual(await execution.result('answer').all(), [{id: 1}, {id: 2}]);
+  }
+  assert.equal(calls, 0);
+  assert.equal(host.dispatches(), 1);
+  await host.close();
+  const startedHost = await remoteHost(t, authorization, {directory});
+  const startedOwner = await startedHost.as('owner-token');
+  const reused = await startedOwner.startSource(document, {format: 'json', submissionRef});
+  assert.deepEqual(reused.ref, ready.admission.ref);
+  assert.equal((await reused.wait()).status, 'succeeded');
+  assert.equal(calls, 0);
+  assert.equal(startedHost.dispatches(), 0);
+  await startedHost.close();
+});
 
 for (const liveFile of [false, true]) {
   test(`signed HTTPS preserves preparation refusal for ${liveFile ? 'a live Account file' : 'inline Delegate'}`,
@@ -1883,7 +1983,9 @@ test('installed Effect retries a transient capture read without recompute',
     await resumed.close();
   });
 
-test('installed Effect allow publishes without a commit Checkpoint',
+for (const commit of ['allow', 'delegate']) {
+test(commit === 'allow' ? 'installed Effect allow publishes without a commit Checkpoint'
+    : 'installed Effect decider permits an exact commit without a Checkpoint',
   async t => {
     const fixture = await effectFixture({twoMembers: true});
     const directory = await mkdtemp(join(scratch, 'effect-direct-allow-'));
@@ -1901,10 +2003,17 @@ test('installed Effect allow publishes without a commit Checkpoint',
     });
     const sourceProfilePaths = await Promise.all(['unused-first', 'unused-second', 'unused-third']
       .map(name => unusedNotionFixture(directory, name)));
-    const configuration = JSON.parse(effectCommitConfiguration('allow', 'allow'));
+    let decisions = 0;
+    const configuration = JSON.parse(effectCommitConfiguration('allow', commit));
     configuration.entries[1].resource = {any_of: ['installed-multi-acquired']};
     const account = () => protectedHost(undefined,
-      {accountConfiguration: canonicalJson(configuration)});
+      {accountConfiguration: canonicalJson(configuration),
+        ...(commit === 'allow' ? {} : {answeringAuthorities: ['host-policy'], decide(view) {
+          assert.equal(view.boundary, 'effect_commit');
+          assert.equal(view.tuple.operation, 'effect');
+          decisions++;
+          return {decision: 'permit', subject: view.subject, authority: 'host-policy'};
+        }})});
     const options = {directory, effectInstallation, sourceProfilePaths,
       resolveSourceSecret() { assert.fail('SourceFreeEffectMustNotResolveSourceSecret'); }};
     const first = await remoteHost(t, account(), options);
@@ -1938,8 +2047,10 @@ test('installed Effect allow publishes without a commit Checkpoint',
     assert.deepEqual(await sameRun.result('answer').all(),
       [{id: 1}, {id: 2}]);
     assert.deepEqual(sends, [[0, 0], [0, 1], [1, 0], [1, 1]]);
+    assert.equal(decisions, commit === 'allow' ? 0 : 1);
     await restarted.close();
   });
+}
 
 for (const readDecision of ['deny']) {
   test(`acquired Effect read ${readDecision} ends without Preview or write`,
