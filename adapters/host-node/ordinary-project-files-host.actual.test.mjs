@@ -16,10 +16,10 @@ import {assertNoLegacyModelDatabases} from '../../scripts/fixtures/model-resourc
 // Real source-checkout SDK/Host/Common/Store/SQLite and normal native module.
 // The explicit Account below is a test operator's admitted configuration, not
 // product Mock initialization or permission supplied by a Source service.
-const accountConfiguration = JSON.stringify({version: 'actql-execution-account-config/0.1',
+const accountConfiguration = operation => JSON.stringify({version: 'actql-execution-account-config/0.1',
   account_id: 'actual-local-files-test', entries: [{entry_id: 'explicit-test-operator',
     outcome: 'allow', principal: {all: true}, connection: {all: true},
-    resource: {all: true}, operation: {all: true}, exclusions: []}]});
+    resource: {all: true}, operation, exclusions: []}]});
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
 test('ordinary Project Local files use one actual managed Run and preserve independent Host close/reopen', async t => {
@@ -37,8 +37,8 @@ test('ordinary Project Local files use one actual managed Run and preserve indep
   await writeFile(join(directory, 'connectors.json'), connections);
   const input = await stat(join(data, 'one.txt'), {bigint: true});
   const cwd = process.cwd(); let first, second, withModel, active, primary, joinedRun;
-  const options = name => ({mode: 'local', owner: 'local', installation: {
-    directory: join(directory, name), authorization: {accountConfiguration}}});
+  const options = (name, operation = {any_of: ['read', 'write']}) => ({mode: 'local', owner: 'local', installation: {
+    directory: join(directory, name), authorization: {accountConfiguration: accountConfiguration(operation)}}});
   const step = async (name, operation) => {
     active = name; const result = await operation();
     t.diagnostic(JSON.stringify({step: name, status: 'passed'})); return result;
@@ -75,6 +75,9 @@ test('ordinary Project Local files use one actual managed Run and preserve indep
     const saved = structuredClone(full.ref);
     const savedState = await full.execution.status();
     assert.equal(savedState.status, 'succeeded');
+    const cancellation = await step('the owner cancels without an Account cancel grant', () => full.execution.cancel());
+    assert.equal(cancellation.kind, 'already_satisfied');
+    assert.equal(cancellation.cancellation.kind, 'already_terminal');
     const empty = await step('typed empty listing selection', () => first.sql(
       'SELECT * FROM LIST_FILES(local, paths => ARRAY<STRING>[])'));
     assert.deepEqual(await empty.all(), []);
@@ -87,7 +90,7 @@ test('ordinary Project Local files use one actual managed Run and preserve indep
     second = await step('connect independent Host with the installed project Account', () => connectEmbeddedLocal({
       mode: 'local', owner: 'local', installation: {directory: join(directory, 'second')},
     }));
-    const modelOptions = options('with-model');
+    const modelOptions = options('with-model', {all: true});
     const runtime = await import('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
     const hostLookupExecutionPolicy = localResourceLookupExecutionPolicy(runtime, runtime.clientLocalResourcePolicyOriginal(),
       localFilesLookupExecutionPolicy([LOCAL_FILES_DEFAULT_LIMITS]));
@@ -115,6 +118,9 @@ test('ordinary Project Local files use one actual managed Run and preserve indep
     const restoredState = await restored.status();
     assert.equal(restoredState.status, 'succeeded');
     assert.equal(restoredState.run_id, savedState.run_id);
+    assert.deepEqual(await step('find the same terminal cancellation after Host reopen',
+      () => restored.lookupCancellation(cancellation.cancellation.cancelRef)),
+    {kind: 'found', cancellation: cancellation.cancellation});
     assert.deepEqual(await step('restore all nine typed listing Result fields', () =>
       restored.result(saved.resultName).all()), fullRows);
     assert.deepEqual((await restored.result(saved.resultName).describe()).columns, description.columns);
