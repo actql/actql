@@ -10,8 +10,8 @@ struct ClientNodeValuesCancellationWrite {
 }
 
 ///|
-/// Cancellation uses the owner of the admitted request. The same loan keeps
-/// checking connection liveness during observation and the original write.
+/// Cancellation admits the principal installed on the Host for this Scope.
+/// The same loan checks connection liveness during observation and the write.
 #export_name("clientNodeValuesCancellationAuthority")
 pub fn client_node_values_cancellation_authority(
   connection : () -> Bool,

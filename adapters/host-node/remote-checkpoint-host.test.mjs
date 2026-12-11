@@ -1036,6 +1036,12 @@ test('HTTPS owner cancellation and lookup bind the live connection and Scope ind
   t.after(() => rm(accountRoot, {recursive: true, force: true}));
   const accountConfig = join(accountRoot, 'account.json');
   await writeFile(accountConfig, runAcceptanceConfiguration('allow'), {mode: 0o600});
+  let transactions = 0;
+  const exec = DatabaseSync.prototype.exec;
+  t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
+    if (/^BEGIN(?:\s|$)/u.test(sql)) transactions++;
+    return exec.call(this, sql);
+  });
   const host = await remoteHost(t, protectedHost(undefined, {accountConfig}));
   const token = 'owner-cancel-account-token';
   tokens.set(token, owner);
@@ -1049,19 +1055,15 @@ test('HTTPS owner cancellation and lookup bind the live connection and Scope ind
       await writeFile(accountConfig, '{invalid JSON');
       const cancelId = 'owner-cancel';
       const expectedRevision = state.control.revision;
+      const beforeOwnerCancellation = transactions;
       const receipt = await run.cancel({cancelId, expectedRevision});
       assert.equal(receipt.kind, 'already_satisfied');
+      assert(transactions > beforeOwnerCancellation, 'the successful cancellation starts a real Journal transaction');
       const {cancellation} = receipt;
       assert.deepEqual(await run.lookupCancellation(cancellation.cancelRef), {kind: 'found', cancellation});
       assert.equal((await client.cancelRequest(requestId)).kind, 'already_terminal');
 
-      const dispatches = host.dispatches();
-      let transactions = 0;
-      const exec = DatabaseSync.prototype.exec;
-      t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
-        if (/^BEGIN(?:\s|$)/u.test(sql)) transactions++;
-        return exec.call(this, sql);
-      });
+      const dispatches = host.dispatches(), beforeRefusals = transactions;
       const connection = {mode: 'remote', owner: 'remote', durability: 'durable', consentRefs: [], runners: []};
       async function refuse(credential, ref, code) {
         const target = {connection, ref, cancelId, expectedRevision};
@@ -1082,7 +1084,7 @@ test('HTTPS owner cancellation and lookup bind the live connection and Scope ind
       await refuse(token, {...run.ref, authorityScopeCid: 'sha256:' + 'f'.repeat(64)}, 'ClientConnectionDenied');
       tokens.delete(token);
       await refuse(token, run.ref, 'ClientAuthenticationDenied');
-      assert.equal(transactions, 0);
+      assert.equal(transactions - beforeRefusals, 0);
       assert.equal(host.dispatches(), dispatches);
     } finally {await client.close();}
   } finally {tokens.delete(token);}
