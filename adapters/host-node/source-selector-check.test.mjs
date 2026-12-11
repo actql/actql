@@ -55,7 +55,7 @@ const absentReason = (result, selector, pointer = '/stages/0/inputs/rows/view', 
 
 async function fixture(t, entrance, {registered = false, namespace = 'registrations',
   grant = 'allow', grantNamespace = namespace, unstable = false, accountFile, omitNamespace = false,
-  submissionRead = false, configuredModel = false, standaloneSigned = false} = {}) {
+  submissionRead = false, configuredModel = false, standaloneSigned = false, legacyJournal = false} = {}) {
   const root = await mkdtemp(new URL(`${entrance}-`, scratch).pathname);
   const directory = join(root, 'state');
   const journal = observeSourceRequestJournal(t, directory);
@@ -114,6 +114,7 @@ async function fixture(t, entrance, {registered = false, namespace = 'registrati
       execute() {counts.effect++; assert.fail('Check must not execute Effect');},
       resume() {counts.resume++; assert.fail('Check must not resume Effect');}}}),
     authorization: {...(accountFile ? {accountConfig: accountFile} : {accountConfiguration: account(grant, grantNamespace, submissionRead)}),
+      ...(legacyJournal ? {sweepPage: 1} : {}),
       hostKey: {keyId: 'selector-host', privateKey: keys.privateKey.export({format: 'pem', type: 'pkcs8'})},
       reviewers: [{keyId: 'selector-reviewer', reviewerId: 'selector-reviewer', principalId: principal,
         publicKey: keys.publicKey.export({format: 'pem', type: 'spki'})}]},
@@ -301,8 +302,9 @@ for (const entrance of ['local', 'https']) {
   });
 }
 
-test('signed Local selector refusals return each successful preparation while the Host stays open', async t => {
-  const f = await fixture(t, 'local', {standaloneSigned: true, submissionRead: true});
+for (const legacyJournal of [false, true]) test(
+  `signed Local selector refusals return each successful preparation while the Host stays open (${legacyJournal ? 'legacy' : 'combined'})`, async t => {
+  const f = await fixture(t, 'local', {standaloneSigned: true, submissionRead: true, legacyJournal});
   const valid = JSON.parse(await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8'));
   // More than the 32 live producers that the same Host supports.
   for (let i = 0; i < 33; i++) {

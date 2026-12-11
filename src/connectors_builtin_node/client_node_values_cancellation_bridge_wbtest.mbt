@@ -8,6 +8,7 @@ test "signed Local cancellation borrows one admitted connection and refuses a fo
       "local",
       "combined-signed",
       false,
+      false,
       () => {
         connections.val += 1
         available

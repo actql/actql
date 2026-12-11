@@ -5,7 +5,7 @@ import {DatabaseSync} from 'node:sqlite';
 import type {TestContext} from 'node:test';
 import {localSqliteCombinedFormat} from '../../store-local/local-sqlite-format.generated.mjs';
 
-export function observeSourceRequestJournal(t: TestContext, installationDirectory: string) {
+export function observeSourceRequestJournal(t: Pick<TestContext, 'mock'>, installationDirectory: string) {
   const root = join(realpathSync(dirname(installationDirectory)), basename(installationDirectory));
   const {stateDirectory: combinedDirectory, journalDatabaseFile} =
     localSqliteCombinedFormat.storeLocation;
@@ -61,7 +61,8 @@ function combinedCounts(prepare: DatabaseSync['prepare']) {
     COALESCE(SUM(json_extract(CAST(body AS TEXT), '$.dispatch_reserved')), 0) AS dispatchReservations,
     COALESCE(SUM(json_extract(CAST(body AS TEXT), '$.physical_start_claimed')), 0) AS physicalReservations
     FROM actql_records WHERE namespace = 'client_runs'`).get();
-  return {...runs, submissions: prepare(`SELECT COUNT(*) AS count FROM actql_records
+  return {runs: Number(runs!.runs), dispatchReservations: Number(runs!.dispatchReservations),
+    physicalReservations: Number(runs!.physicalReservations), submissions: prepare(`SELECT COUNT(*) AS count FROM actql_records
     WHERE namespace = 'client_submitted_intents'`).get()!.count,
     issuedSubmissions: Number(prepare(`SELECT CAST(body AS TEXT) AS issued FROM actql_records
       WHERE namespace = 'client_submitted_intent_custody' AND record_key = 'issued'`).get()!.issued)};
@@ -72,6 +73,7 @@ function separateCounts(prepare: DatabaseSync['prepare']) {
     COALESCE(SUM(dispatch_reserved), 0) AS dispatchReservations,
     COALESCE(SUM(physical_start_reserved), 0) AS physicalReservations
     FROM client_requests`).get();
-  return {...runs, submissions: prepare('SELECT COUNT(*) AS count FROM client_submitted_intents').get()!.count,
+  return {runs: Number(runs!.runs), dispatchReservations: Number(runs!.dispatchReservations),
+    physicalReservations: Number(runs!.physicalReservations), submissions: prepare('SELECT COUNT(*) AS count FROM client_submitted_intents').get()!.count,
     issuedSubmissions: prepare('SELECT issued_count FROM client_submitted_intent_custody').get()!.issued_count};
 }

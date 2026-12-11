@@ -11,6 +11,7 @@ pub struct ClientSavedSubmissionSnapshot {
   physical_start_unclaimed : Bool
   state_original : ClientRetainedRunStateOriginal?
   task_materials : String?
+  physically_unstarted : Bool
 }
 
 ///|
@@ -372,6 +373,7 @@ fn[Plan, E] read_decoded_client_saved_submission_row(
     physical_start_unclaimed: false,
     state_original,
     task_materials,
+    physically_unstarted: false,
   })
 }
 

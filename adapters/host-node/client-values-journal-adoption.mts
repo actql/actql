@@ -181,13 +181,29 @@ export function projectNodeLocalSettings(moon: unknown,
 }
 
 export function selectNodeValuesAccountSubject(moon: unknown, principal: string,
-  configured?: Readonly<{connection: string; account: object; httpsScope: string | undefined}>): NodeValuesAccountSubject {
+  configured?: Readonly<{connection: string; account: object; httpsScope: string | undefined}>,
+  configuredSourceScope?: string): NodeValuesAccountSubject {
   const runtime = moon as Readonly<{
-    clientSelectNodeLocalAccountSubject(principal: string, connection: string | undefined, account: object | undefined, httpsScope: string | undefined): unknown;
+    clientSelectNodeLocalAccountSubject(principal: string, connection: string | undefined, account: object | undefined,
+      httpsScope: string | undefined, configuredSourceScope: string | undefined): unknown;
   }>;
-  const selected = checked(runtime.clientSelectNodeLocalAccountSubject(principal, configured?.connection, configured?.account, configured?.httpsScope));
+  const selected = checked(runtime.clientSelectNodeLocalAccountSubject(principal, configured?.connection,
+    configured?.account, configured?.httpsScope, configuredSourceScope));
   return Object.freeze({original: runtimeField(selected, 0) as AccountSubject,
     fileByteLimit: runtimeField(selected, 1) as NodeValuesAccountSubject['fileByteLimit']});
+}
+
+export function selectNodeRetainedStandardSourceSubject(moon: unknown, account: object,
+  original: Readonly<{principal: string; authorityScopeCid: string}>): NodeValuesAccountSubject | undefined {
+  const runtime = moon as Readonly<{
+    clientSelectNodeRetainedStandardSourceSubject(account: object, principal: string, scope: string): unknown;
+  }>;
+  const selected = runtimeUnboxedReferenceOption(runtime.clientSelectNodeRetainedStandardSourceSubject(
+    account, original.principal, original.authorityScopeCid));
+  return selected === undefined ? undefined : Object.freeze({
+    original: runtimeField(selected, 0) as AccountSubject,
+    fileByteLimit: runtimeField(selected, 1) as NodeValuesAccountSubject['fileByteLimit'],
+  });
 }
 
 export function selectNodeValuesInstalledPolicy(moon: unknown, installation: SelectedNodeJournalInstallation,

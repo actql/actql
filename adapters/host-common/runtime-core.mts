@@ -948,6 +948,9 @@ function publicationControl(moon: RuntimeBindings) {
     describeNodeAdmittedRunDefinition(original: unknown) {
       return inspect(original);
     },
+    describeNodeSavedValuesRetention(original: object) {
+      return inspect(original);
+    },
     describeNodeRetainedModelResultPolicy(original: unknown) {
       return inspect(original, {maxWireBytes: 8192, maxNodes: 512, maxDepth: 8});
     },

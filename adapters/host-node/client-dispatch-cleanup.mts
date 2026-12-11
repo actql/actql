@@ -65,6 +65,7 @@ type CleanupEntry<Ref> = DispatchPreparationCustody & DebugCleanup & SampleClean
   stopObservationPending?: boolean;
   observeSettledExecution?: (receipt: object) => Promise<unknown>;
   observeStoppedBeforeWork?: () => Promise<unknown>;
+  observeSourceStop?: (confirmed: () => boolean) => Promise<unknown>;
   settledExecutionReceipt?: object;
   failureObservationPending?: boolean;
   recordPreDispatchFailure?: () => void;
@@ -351,11 +352,24 @@ export function createClientDispatchCleanup<Ref, Frame extends BudgetFrame>({ent
       if (entry.observeSettledExecution === undefined) await observeStop(entry);
       else {
         const receipt = entry.settledExecutionReceipt;
-        // A failed durable observation retains the exact acknowledged
-        // execution receipt for the next cleanup, with no second close.
-        if (receipt !== undefined) await entry.observeSettledExecution(receipt);
-        else if (entry.observeStoppedBeforeWork !== undefined) await entry.observeStoppedBeforeWork();
-        else throw new Error('ClientRunStopCleanupOriginalUnavailable');
+        if (receipt !== undefined) {
+          // Keep the exact acknowledged receipt if the durable observation
+          // fails. A retry must not close the execution a second time.
+          await entry.observeSettledExecution(receipt);
+        } else {
+          // The original claim may cover a Source read before any Compute
+          // entered. Only the same dispatch's confirmed cleanup can settle it.
+          const confirmed = () => entries.get(keyOf(entry.ref)) === entry &&
+            entry.stopObservationPending === true && entry.computeStartAttempted !== true &&
+            entry.sourceCapture === undefined && entry.sourcePreparations === undefined &&
+            entry.pendingSetup === undefined && entry.cleanupOwner === undefined &&
+            entry.cleanupHandle === undefined && !entry.unresolvedCleanup;
+          if (entry.observeSourceStop !== undefined && confirmed()) {
+            await entry.observeSourceStop(confirmed);
+            entry.observeSourceStop = undefined;
+          } else if (entry.observeStoppedBeforeWork !== undefined) await entry.observeStoppedBeforeWork();
+          else throw new Error('ClientRunStopCleanupOriginalUnavailable');
+        }
         entry.settledExecutionReceipt = undefined;
         entry.observeSettledExecution = undefined;
         entry.observeStoppedBeforeWork = undefined;

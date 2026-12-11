@@ -159,6 +159,7 @@ const PAGE = 100;
 const checkpointServiceFields = ['reviewers', 'hostKey', 'reviewReaders', 'checkpointTtlMs',
   'leaseMs', 'maxReviewBytes', 'resumeAfterAnswer', 'faultInjection'];
 const legacyCheckpointFields = ['answeringAuthorities', 'effectRequiredClaims', 'sweepPage', 'decide'];
+const combinedSourceCheckpointFields = ['reviewers', 'hostKey', 'reviewReaders', 'faultInjection'];
 
 export function hasInstalledCheckpointOptions(authorization: Authorization) {
   return checkpointServiceFields.some(name => name in authorization);
@@ -171,12 +172,15 @@ function installedCheckpointServices(authorization: Authorization) {
 
 // The remaining pre-Run, Source and Target settings move with stage 4b.
 export async function selectInstalledCheckpointRoute(authorization: Authorization, model: object | undefined,
-    {retainedCombinedEffect, requiresOriginalPreparation}: Readonly<{
-      retainedCombinedEffect: boolean; requiresOriginalPreparation(wire: string): Promise<boolean>;
+    {configuredSourceOnly, retainedCombinedEffect, requiresOriginalPreparation}: Readonly<{
+      configuredSourceOnly: boolean; retainedCombinedEffect: boolean;
+      requiresOriginalPreparation(wire: string): Promise<boolean>;
     }>) {
   const services = installedCheckpointServices(authorization);
   if (services === 'none') return 'combined';
   if (services === 'legacy') return 'legacy';
+  if (configuredSourceOnly && checkpointServiceFields.every(name =>
+    !(name in authorization) || combinedSourceCheckpointFields.includes(name))) return 'combined';
   if (authorization.hostKey === undefined) return retainedCombinedEffect ? 'combined' : 'legacy';
   if (model !== undefined) return 'combined-model';
   if (retainedCombinedEffect) return 'combined';

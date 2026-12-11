@@ -13,6 +13,7 @@ struct ClientLocalNodeValuesAdmission {
   request : ClientRequestIdentity
   definition : @publication.PublicationContract
   intent : ClientSubmittedIntent
+  submission_observed_at : Double
   observation : ClientRunObservationOriginals
   compiled : ClientCompiledRun
   infer_materials : ClientCapturedInferRunMaterials?
@@ -182,6 +183,7 @@ pub fn prepare_client_local_node_values_admission(
     request,
     definition,
     intent,
+    submission_observed_at,
     observation,
     compiled,
     infer_materials,

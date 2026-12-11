@@ -89,6 +89,8 @@ pub fn client_prepare_node_values_first_write(
   infer_materials : @publication_host.ClientLocalNodeInferFirstWriteMaterials?,
   captured_task_materials : @publication_host.ClientLocalNodeCapturedTaskFirstWriteMaterials?,
   explanation_facts : String?,
+  source_originals : @publication_host.ClientSourceAcquisitionOriginals?,
+  legacy_source_inventory : String?,
 ) -> Result[
   @publication_host.ClientLocalNodeValuesFirstWrite,
   @publication_host.ClientRunJournalAppendIssue[Int32],
@@ -144,6 +146,8 @@ pub fn client_prepare_node_values_first_write(
     infer_materials~,
     captured_task_materials~,
     explanation_facts~,
+    source_originals~,
+    legacy_source_inventory~,
   )
   if !current() {
     return Err(@publication_host.Observation(1))

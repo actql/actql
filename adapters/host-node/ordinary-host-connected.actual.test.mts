@@ -753,14 +753,16 @@ test('ordinary configured Account adoption reopens its combined Journal and reje
   const options = {directory: join(root, 'publication'), capacityBytes: 1024 * 1024,
     maxObjects: 16, maxObjectBytes: 4096, maxContractNodes: 4096, maxContractDepth: 64};
   async function open(owner: ReturnType<typeof newJournal>,
-    configuration: {accountConfiguration?: string; accountConfig?: string}, siteKey = connection, observedPrincipal = principal) {
+    configuration: {accountConfiguration?: string; accountConfig?: string}, siteKey = connection, observedPrincipal = principal,
+    retainedSourceScope?: string) {
     const authorization = {...configuration, siteKey};
     return owner.openCanonicalValuesInstallation(options, {profile: 'configured', moon: accountMoon,
-      principal: observedPrincipal, observedAt: '2026-10-13T00:00:04.000Z', authorization});
+      principal: observedPrincipal, observedAt: '2026-10-13T00:00:04.000Z', currentAuthorization: authorization,
+      ...(retainedSourceScope === undefined ? {} : {retainedSourceAdoption: {authorityScopeCid: retainedSourceScope}})});
   }
   const allowsSubmit = (opened: Awaited<ReturnType<typeof open>>) => {
     const policy = opened.journal.publisherInstallation(moon).policy;
-    const account = observeInstalledAccountBinding(accountMoon, opened.authorization);
+    const account = observeInstalledAccountBinding(accountMoon, opened.currentAuthorization);
     assert(policy && account);
     return accountMoon.clientAuthorizeNodeLocalSubmission(policy.original, account.account, 'source-free-values');
   };
@@ -795,9 +797,10 @@ test('ordinary configured Account adoption reopens its combined Journal and reje
   try {
     assert.equal(await retained.prepareCanonicalRoot(), 'retained');
     const live = wire('installed-account', true);
-    const reopened = await open(retained, {accountConfiguration: live});
+    const reopened = await open(retained, {accountConfiguration: live}, connection, principal, scope);
+    assert.equal(reopened.retainedStandardSourceAdopted, false);
     assert.equal(reopened.authorityScopeCid, scope);
-    assert.equal(reopened.authorization.accountConfiguration, live);
+    assert.equal(reopened.currentAuthorization.accountConfiguration, live);
     assert.equal(allowsSubmit(reopened), true);
     assert.equal(await readFile(join(root, 'source', 'account.json'), 'utf8'), initial);
   } finally {assert.equal((await retained.close()).pending, false);}
@@ -806,7 +809,7 @@ test('ordinary configured Account adoption reopens its combined Journal and reje
     [initial, 'different-site', principal], [initial, connection, 'different-principal']] as const) {
     const foreign = newJournal();
     try {
-      await assert.rejects(open(foreign, {accountConfiguration: account}, site, caller), originalRefused('MoonBitHostFailure'));
+      await assert.rejects(open(foreign, {accountConfiguration: account}, site, caller, scope), originalRefused('MoonBitHostFailure'));
     } finally {assert.equal((await foreign.close()).pending, false);}
   }
   for (const [configuration, code] of [[{}, 'LocalAccountJournalOriginalUnavailable'],
@@ -831,6 +834,58 @@ test('ordinary configured Account adoption reopens its combined Journal and reje
       await writeFile(path, original);
     }
   }
+});
+
+test('retained standard Source adoption preserves its Account and refuses a foreign or concurrent owner', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'actql-standard-source-account-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const newJournal = () => prepareOrdinaryHostJournal({host: {}, installation: {root}, generation: {}});
+  const accountMoon = moon as unknown as Parameters<ReturnType<typeof newJournal>['openCanonicalValuesInstallation']>[1]['moon'];
+  const principal = 'source-owner', connection = 'actql-remote-host';
+  const common = {moon: accountMoon, principal, observedAt: '2026-10-13T00:00:04.000Z'};
+  const scope = 'sha256:' + '1'.repeat(64);
+  const options = {directory: join(root, 'publication'), capacityBytes: 1024 * 1024,
+    maxObjects: 16, maxObjectBytes: 4096, maxContractNodes: 4096, maxContractDepth: 64};
+  const current = canonicalJson({version: 'actql-execution-account-config/0.1', account_id: 'effect-owner', entries: []});
+  const standard = {...common, profile: 'standard' as const, configuredSourceScope: scope,
+    subjects: {controlConnection: connection, configuredConnections: [], modelTasks: [],
+      requestTarget: [connection, 'salesforce-acquired'] as const}};
+  const configured = {...common, profile: 'configured' as const,
+    currentAuthorization: {accountConfiguration: current, siteKey: connection},
+    retainedSourceAdoption: {authorityScopeCid: scope}};
+  const original = newJournal();
+  let saved: string;
+  try {
+    const opened = await original.openCanonicalValuesInstallation(options, standard);
+    assert.equal(opened.authorityScopeCid, scope);
+    assert.ok(opened.adoptedAuthorization.accountConfig);
+    saved = await readFile(opened.adoptedAuthorization.accountConfig, 'utf8');
+  } finally {assert.equal((await original.close()).pending, false);}
+
+  const retained = newJournal();
+  try {
+    const opened = await retained.openCanonicalValuesInstallation(options, configured);
+    assert.equal(opened.retainedStandardSourceAdopted, true);
+    assert.equal(opened.authorityScopeCid, scope);
+    assert.equal(opened.currentAuthorization.accountConfiguration, current);
+    assert.ok(opened.adoptedAuthorization.accountConfig);
+    assert.equal(await readFile(opened.adoptedAuthorization.accountConfig, 'utf8'), saved);
+    assert.notEqual(JSON.parse(saved).account_id, 'effect-owner');
+    const concurrent = newJournal();
+    try {
+      await assert.rejects(concurrent.openCanonicalValuesInstallation(options, configured), {code: 'PublicationStoreBusy'});
+    } finally {assert.equal((await concurrent.close()).pending, false);}
+  } finally {assert.equal((await retained.close()).pending, false);}
+
+  const foreign = newJournal();
+  try {
+    await assert.rejects(foreign.openCanonicalValuesInstallation(options, {...configured, principal: 'foreign-owner'}), cause => {
+      const failure = describeFailure(cause);
+      assert.equal(failure?.code, 'InstalledHostJournalCleanupPending');
+      assert.equal(failure?.cause?.code, 'MoonBitHostFailure');
+      return true;
+    });
+  } finally {assert.equal((await foreign.close()).pending, false);}
 });
 
 async function configuredLocal(t: TestContext, accountInHostRoot = false) {

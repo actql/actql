@@ -185,35 +185,6 @@ pub fn prepare_client_effect_resolution_proof_challenge(
 }
 
 ///|
-/// The configured gate selects the exact original Checkpoint named by
-/// the signed answer using the caller's single physical Read.
-pub fn[E] prepare_client_configured_effect_resolution(
-  checkpoint_cid : String,
-  resolution_wire : String,
-  approval_evidence_wire : String?,
-  at : String,
-  current : () -> Bool,
-  limits : @checkpoint.WireLimits,
-  fund_input : (Int32, Int32, Int32) -> Bool,
-  select_reviewer : (String) -> ClientEffectResolutionReviewer?,
-  read_original : (String) -> Result[ClientEffectCheckpointOriginal, E],
-  refuse : (ClientEffectResolutionOriginalIssue) -> E,
-) -> Result[ClientEffectResolutionProofChallenge, E] {
-  prepare_client_configured_checkpoint_resolution(
-    checkpoint_cid,
-    resolution_wire,
-    approval_evidence_wire,
-    at,
-    current,
-    limits,
-    fund_input,
-    select_reviewer,
-    id => read_original(id).map(value => EffectResolutionOriginal(value)),
-    refuse,
-  )
-}
-
-///|
 pub(all) enum ClientConfiguredResolutionOriginal {
   EffectResolutionOriginal(ClientEffectCheckpointOriginal)
   ClosedModelResolutionOriginal(

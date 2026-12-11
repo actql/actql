@@ -175,6 +175,7 @@ type Start = (submission: Submission, requested: unknown, accepted: DispatchAdmi
 type FailureFields = Partial<Record<typeof dispatchFailureFields[number], unknown>>;
 type Entry = FailureFields & Parameters<typeof releaseDispatchPreparationHost>[0] & {
   ref: Ref; abort: AbortController; settled: boolean; requestId?: string;
+  acceptedForObservation?: ReturnType<typeof bindNodeValuesDispatch>['acceptedForObservation'];
   reserved?: boolean; physicalStarted?: boolean; physicalStartClaimAttempted?: boolean;
   physicalWorkMayHaveStarted?: boolean; computeStartAttempted?: boolean; stopObserved?: boolean;
   stopObservationPending?: boolean; failureObservationPending?: boolean; finishPending?: boolean;
@@ -184,6 +185,7 @@ type Entry = FailureFields & Parameters<typeof releaseDispatchPreparationHost>[0
   observeStopped?: (outcome: Terminal) => unknown; terminalOutcome?: Terminal;
   retryStopAfterCancellation?: () => boolean;
   observeSettledExecution?: (receipt: object) => Promise<unknown>;
+  observeSourceStop?: (confirmed: () => boolean) => Promise<unknown>;
   valuesStop?: {retainExecution?: (execution: Execution) => void; checkpoint?: InferResult['checkpoint']};
   observeStoppedBeforeWork?: () => Promise<unknown>;
   cleanupOwner?: Execution; cleanupHandle?: FailureHandle;
@@ -917,6 +919,12 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
     return controlledDebugTask(ref, actor, (owner, allowed) => owner.resumeTask(commandWire, allowed, actor.reserve));
   };
   const operation = (ref: Ref) => current(ref)?.promise;
+  const acceptedForObservation = (ref: Ref): import('./client-values-first-write.mjs').AcceptedNodeValuesFirstWrite | undefined => {
+    const entry = current(ref);
+    if (entry === undefined || entry.settled || entry.ref.namespaceId !== ref.namespaceId ||
+        entry.ref.authorityScopeCid !== ref.authorityScopeCid) return undefined;
+    return entry.acceptedForObservation?.();
+  };
   const waitForPublication = (ref: Ref) => {
     const entry = current(ref);
     const running = entry?.promise;
@@ -1098,7 +1106,10 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
         preparationLease = undefined;
       };
     }
-    if (valuesDispatch !== undefined) entry.valuesStop = {};
+    if (valuesDispatch !== undefined) {
+      entry.valuesStop = {};
+      entry.acceptedForObservation = valuesDispatch.acceptedForObservation;
+    }
     entries.set(keyOf(accepted!.ref), entry);
     entry.promise = Promise.resolve().then(async () => {
       // Request preparation can already own unentered Source reads. Keep
@@ -1130,8 +1141,22 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
             !accepted!.preDispatchFailureConfirmed)) return;
       entry.reserved = true;
       await step('dispatch_reserved', {ref: claim.ref});
-      if (beforeDispatch !== undefined) await beforeDispatch(claim.ref);
-      if (entry.abort.signal.aborted) return;
+      const signal = entry.abort.signal;
+      if (beforeDispatch !== undefined) {
+        if (valuesDispatch === undefined) await beforeDispatch(claim.ref);
+        else if (!signal.aborted) {
+          // Cancellation can retire the prepared inputs while this barrier is
+          // held. Its late completion cannot enter the physical claim.
+          const cancelled = Promise.withResolvers<void>();
+          const listener = addAbortListener(signal, () => cancelled.resolve());
+          try { await Promise.race([beforeDispatch(claim.ref), cancelled.promise]); }
+          finally { listener[Symbol.dispose](); }
+        }
+      }
+      if (signal.aborted) {
+        if (valuesDispatch !== undefined) await settleCleanup(entry);
+        return;
+      }
       if (held!.plan === undefined) {
         held!.plan = requireInstalledJournal().planFor(submission!, accepted!.runDefinition!.wire, requested);
       }
@@ -1651,7 +1676,7 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
             entry.observeSettledExecution = async () => {
               throw new Error('ClientRunStopCleanupOriginalUnavailable');
             };
-            const observeStopBeforeWork = physical.output.observeStopBeforeWork;
+            const observeStopBeforeWork = physical.observeStopBeforeWork;
             if (observeStopBeforeWork !== undefined) {
               entry.observeStoppedBeforeWork = () => observeStopBeforeWork(() => ({
                 aborted: entry.abort.signal.aborted,
@@ -1662,9 +1687,14 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
                 cleanup_returned: entry.cleanupHandle === undefined && entry.unresolvedCleanup !== true,
               }));
             }
+            if (acquiring && !inferring && !generatingContent && !serializing) {
+              entry.observeSourceStop = confirmed => physical.observeSourceStop(confirmed,
+                !entry.abort.signal.aborted && Object.hasOwn(entry, 'primaryFailure'));
+            }
             valuesStop.retainExecution = execution => {
-              const observe = physical.output.bindExecution(execution);
+              entry.observeSourceStop = undefined;
               entry.observeStoppedBeforeWork = undefined;
+              const observe = physical.output(execution);
               entry.observeSettledExecution = receipt => {
                 const failureObserved = !entry.abort.signal.aborted && Object.hasOwn(entry, 'primaryFailure');
                 return observe(receipt, failureObserved, valuesStop.checkpoint);
@@ -2142,9 +2172,13 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
           entry.unresolvedCleanup = true;
         }
       }
-      if (entry.valuesStop === undefined && entry.reserved && !entry.physicalStartClaimAttempted &&
-          !resumesDebug && !entry.abort.signal.aborted) {
-        entry.failureObservationPending = true;
+      if (entry.reserved && !entry.physicalStartClaimAttempted && !resumesDebug && !entry.abort.signal.aborted) {
+        if (held?.plan?.kind !== 'infer' && valuesDispatch?.recordPreDispatchFailure !== undefined) {
+          entry.recordPreDispatchFailure = valuesDispatch.recordPreDispatchFailure;
+        }
+        if (entry.valuesStop === undefined || entry.recordPreDispatchFailure !== undefined) {
+          entry.failureObservationPending = true;
+        }
       }
       if (failedExecution !== undefined) entry.cleanupOwner = failedExecution;
       if (entry.physicalStarted && entry.cleanupOwner !== undefined) {
@@ -2158,6 +2192,7 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
     }).finally(() => {
       retainedDebugEntry = undefined;
       entry.settled = true;
+      entry.acceptedForObservation = undefined;
       reached('not_started');
       try { releaseAcquisition(entry); }
       catch (failure) { entry.releaseFailure = failure; }
@@ -2187,6 +2222,7 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
     return drainTracked(waitForDeliveries);
   };
   return Object.freeze({start, track, cancel, live, operation, waitForPublication, failureMessage, drain,
+    acceptedForObservation,
     credentialRefusalPending, settleCredentialRefusal, observeDebugTask, resumeDebugTask,
     readDebugNextSample, observeDebugInspect});
 }

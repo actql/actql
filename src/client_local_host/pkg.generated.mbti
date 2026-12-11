@@ -1797,7 +1797,7 @@ pub fn[I] reserve_request_retained_intent_source(ClientRequestPreparation[I], I)
 
 pub fn[I] reserve_request_retained_program_material(ClientRequestPreparation[I], I, String) -> Result[Unit, ClientRequestPreparationIssue]
 
-pub fn[I] reserve_request_run_journal_decode(ClientRequestPreparation[I], I, @run_publication_host.ClientRunJournalConstruction) -> Result[Unit, ClientRequestPreparationIssue]
+pub fn[I] reserve_request_run_journal_decode(ClientRequestPreparation[I], I, @run_publication_host.ClientRunJournalConstruction, require_retained_identity? : Bool) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn[I] reserve_request_snapshot(ClientRequestPreparation[I], I, Int64, Int64) -> Result[Unit, ClientRequestPreparationIssue]
 

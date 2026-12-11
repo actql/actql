@@ -1,6 +1,5 @@
 ///|
-test "a pre-work stop is limited to the original claim after custody returns" {
-  let claim = Ref(0)
+test "a pre-work stop requires cancellation and returned live custody" {
   let observed : ClientNodeValuesPreworkStopFacts = {
     aborted: true,
     source_or_compute_entered: false,
@@ -10,7 +9,7 @@ test "a pre-work stop is limited to the original claim after custody returns" {
     cleanup_returned: true,
     execution_bound: false,
   }
-  assert_true(node_values_prework_stop_matches(claim, claim, observed, false))
+  assert_true(client_node_values_prework_cleanup_ready(observed, false))
   for
     facts in [
       { ..observed, aborted: false, },
@@ -21,8 +20,7 @@ test "a pre-work stop is limited to the original claim after custody returns" {
       { ..observed, cleanup_returned: false, },
       { ..observed, execution_bound: true, },
     ] {
-    assert_false(node_values_prework_stop_matches(claim, claim, facts, false))
+    assert_false(client_node_values_prework_cleanup_ready(facts, false))
   }
-  assert_false(node_values_prework_stop_matches(claim, Ref(0), observed, false))
-  assert_false(node_values_prework_stop_matches(claim, claim, observed, true))
+  assert_false(client_node_values_prework_cleanup_ready(observed, true))
 }

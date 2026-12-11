@@ -43,6 +43,7 @@
   {"name":"trusted_clock","role":"Control","key":"Clock contract CID","owner":"Trusted publication clock"},
   {"name":"client_pending_checkpoints/","role":"Control","key":"Hex of the UTF-8 persisted timestamp + ! + Checkpoint CID; namespace suffix is authority scope CID","owner":"Pending Checkpoint ordered index","prefix":true},
   {"name":"client_local_execution_owners","role":"Run","key":"Logical request scope CID","owner":"Local execution owner Journal"},
+  {"name":"client_source_acquisition_originals","role":"Run","key":"Logical request scope CID : Run Definition CID","owner":"Configured Source first write and resumed Run"},
   {"name":"client_run_explanation_originals","role":"Run","key":"Logical request scope CID","owner":"Values first write"},
   {"name":"client_effect_run_explanation","role":"Run","key":"Logical request scope CID","owner":"Effect explanation writer","formatBinding":"EffectRunExplanation"},
   {"name":"client_effect_publication","role":"Run","key":"Logical request scope CID","owner":"Effect publication state writer"},

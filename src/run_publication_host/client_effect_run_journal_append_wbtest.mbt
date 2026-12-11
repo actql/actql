@@ -1633,32 +1633,37 @@ test "waiting Effect quotes the whole Prepared cohort within the Run limit" {
     "sha256:" + digit.repeat(64)
   }
   let preview = cid("1")
-  let claims : FixedArray[ClientEffectDispatchClaim] = FixedArray::makei(
-    CLIENT_EFFECT_DISPATCH_RUN_ROWS + 1,
-    index => {
-      let correlation = "\"" + index.to_string() + "\""
-      let key = @effect.prepare_effect_dispatch_key(
-        scope, preview, correlation, 128, 16, 4,
-      ).unwrap()
-      let locator = @effect.prepare_logical_item_locator(
-        scope, "program", "unit", "save", correlation, 64, 128, 16, 4,
-      ).unwrap()
-      let basis = @effect.prepare_effect_ledger_basis(
-        scope,
-        locator,
-        key,
-        cid("2"),
-        cid("3"),
-        cid("4"),
-        cid("5"),
-        cid("6"),
-        "unavailable",
-        cid("7"),
-        cid("8"),
-      ).unwrap()
-      { locator, key, basis, }
-    },
-  )
+  fn claim_for(
+    index : Int32,
+    effect_id : String,
+    original_scope,
+    original_preview,
+  ) -> ClientEffectDispatchClaim {
+    let correlation = "\"" + index.to_string() + "\""
+    let key = @effect.prepare_effect_dispatch_key(
+      original_scope, original_preview, correlation, 128, 16, 4,
+    ).unwrap()
+    let locator = @effect.prepare_logical_item_locator(
+      original_scope, "program", "unit", effect_id, correlation, 64, 128, 16, 4,
+    ).unwrap()
+    let basis = @effect.prepare_effect_ledger_basis(
+      original_scope,
+      locator,
+      key,
+      cid("2"),
+      cid("3"),
+      cid("4"),
+      cid("5"),
+      cid("6"),
+      "unavailable",
+      cid("7"),
+      cid("8"),
+    ).unwrap()
+    { locator, key, basis, }
+  }
+  let claims = FixedArray::makei(CLIENT_EFFECT_DISPATCH_RUN_ROWS + 1, index => {
+    claim_for(index, "save", scope, preview)
+  })
   let quoted : Array[Int32] = []
   let fund = Some((bytes, _, _, held) => {
     if held != 0 {
@@ -1688,6 +1693,43 @@ test "waiting Effect quotes the whole Prepared cohort within the Run limit" {
     is Err(ForeignOriginal),
   )
   assert_eq(quoted, [])
+  let key = claims[0].key
+  let other_scope = @effect.prepare_logical_request_scope(
+    client_request_authority_scope_cid(request),
+    "foreign-request",
+    128,
+  ).unwrap()
+  for
+    altered in [
+      claim_for(0, "archive", other_scope, preview),
+      claim_for(0, "archive", scope, cid("9")),
+      claim_for(1, "archive", scope, preview),
+    ] {
+    assert_true(
+      prepare_waiting_effect_entries(
+        scope_cid,
+        preview,
+        [claims[0], { ..altered, key, }],
+        None,
+      )
+      is Err(ForeignOriginal),
+    )
+  }
+  let (different_members, _) = prepare_waiting_effect_entries(
+    scope_cid,
+    preview,
+    [claims[0], claim_for(0, "archive", scope, preview)],
+    None,
+  ).unwrap()
+  assert_eq(different_members.length(), 2)
+  assert_eq(
+    different_members[0].dispatch_key_cid,
+    different_members[1].dispatch_key_cid,
+  )
+  assert_not_eq(
+    different_members[0].logical_item_locator_cid,
+    different_members[1].logical_item_locator_cid,
+  )
   let (entries, extent) = prepare_waiting_effect_entries(
     scope_cid, preview, bounded, fund,
   ).unwrap()

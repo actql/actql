@@ -271,6 +271,16 @@ pub fn[E] inspect_client_local_saved_run_reference(
           snapshot: {
             ..snapshot,
             physical_start_unclaimed: !run.physical_start_claimed,
+            physically_unstarted: !run.physical_start_claimed &&
+            (
+              owner_required is Some(SavedSourceOwnerRequired) ||
+              (
+                checkpoint is None &&
+                materials is None &&
+                client_request_input_cid(run.request) ==
+                source_free_caller_input_intent_cid()
+              )
+            ),
           },
           policy,
           original,
