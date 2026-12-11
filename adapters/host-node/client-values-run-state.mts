@@ -133,7 +133,10 @@ export function bindNodeValuesRunState(moon: unknown,
       fundBody: fund.body,
       fundDecode: fund.run,
       fundEncode: fund.nested,
-    }, fundStatus, release, readOnly === true);
+    }, fundStatus, async () => {
+      try {await release();}
+      finally {saved = savedStamp = stopped = undefined;}
+    }, readOnly === true);
     if ('wire' in result) return Object.freeze(JSON.parse(result.wire) as WireRunState);
     if (result.kind === 'cancelled') signal?.throwIfAborted();
     if (result.kind === 'state') throw Object.assign(new Error(result.code, {cause: result.cause}), {code: result.code});
