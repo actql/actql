@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { readFile, realpath, stat, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { createHostObservationConnection } from '../host-common/observation.mjs';
+import { isNodeStoreOwnerArtifact, openNodeStoreOwnerLease } from '../host-common/sqlite-transaction.mjs';
+import { assertStoreOwnerHeld } from '../store-local/fixtures/publication-owner-lock.fixture.mjs';
 import { localSqliteCombinedFormat } from '../store-local/local-sqlite-format.generated.mjs';
 import { scaffoldProject } from '../../packages/native-cli/lib/project-scaffold.mjs';
 import { createOwnedScratch } from '../../scripts/owned-scratch.mjs';
@@ -183,10 +185,20 @@ test('Local startup failure holds the same physical Store until its close is con
   const directory = await scratch('original Publication Store cleanup');
   const state = join(await realpath(directory.path), 'host');
   const publication = join(state, 'publication');
-  const owner = join(publication, 'owner', 'owner.json');
   const receipt = join(state, 'mock-account', 'adopted.json');
   const originalClose = DatabaseSync.prototype.close;
+  const originalExec = DatabaseSync.prototype.exec;
   const opened = observeStores(t, state);
+  const acquired = [];
+  t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
+    const result = Reflect.apply(originalExec, this, [sql]);
+    // Only a successful acquisition commits. A refused contender never
+    // becomes the original Store owner.
+    if (sql === 'COMMIT' && isNodeStoreOwnerArtifact(basename(this.location() ?? ''))) {
+      acquired.push(this);
+    }
+    return result;
+  });
   let canClose = false, client;
   t.mock.method(DatabaseSync.prototype, 'close', function () {
     // A physical close call can return without confirmation. Keep the
@@ -205,19 +217,35 @@ test('Local startup failure holds the same physical Store until its close is con
     await assert.rejects(start(client), { code: 'SubmissionUnknown' });
     assert.equal(opened.length, 1);
     assert.equal(opened[0].isOpen, true);
-    const ownership = await readFile(owner, 'utf8');
+    assert.equal(acquired.length, 1);
+    const originalOwner = acquired[0];
+    assert.equal(originalOwner.isOpen, true);
+    assertStoreOwnerHeld(publication);
     await unlink(receipt);
     await assert.rejects(start(client), { code: 'SubmissionUnknown' });
     await assert.rejects(client.close(), { code: 'ClientCleanupPending' });
     assert.equal(opened.length, 1);
     assert.equal(opened[0].isOpen, true);
-    assert.equal(await readFile(owner, 'utf8'), ownership);
+    assert.equal(acquired.length, 1);
+    assert.strictEqual(acquired[0], originalOwner);
+    assert.equal(originalOwner.isOpen, true);
+    assertStoreOwnerHeld(publication);
 
     canClose = true;
     await client.close();
     assert.equal(opened.length, 1);
     assert.equal(opened[0].isOpen, false);
-    await assert.rejects(stat(owner), { code: 'ENOENT' });
+    assert.equal(acquired.length, 1);
+    assert.strictEqual(acquired[0], originalOwner);
+    assert.equal(originalOwner.isOpen, false);
+    const successor = openNodeStoreOwnerLease(publication);
+    try {
+      assert.equal(acquired.length, 2);
+      assert.notStrictEqual(acquired[1], originalOwner);
+      assert.equal(acquired[1].isOpen, true);
+    } finally {
+      assert.equal(successor.close(), true);
+    }
   } finally {
     canClose = true;
     try { await client?.close(); } finally { process.chdir(cwd); }
