@@ -508,7 +508,7 @@ test "an existing standalone Store recovers private Result owners after reopenin
 }
 
 ///|
-test "private Effect Result recovery visits live owners and reads their shared Run once" {
+test "private Effect Result recovery visits live owners regardless of retired history" {
   for retired in [0, 100, 1000] {
     let label = "private-result-recovery-index-\{retired}"
     guard native_payload_fixture(label, 65536L)
@@ -569,13 +569,12 @@ test "private Effect Result recovery visits live owners and reads their shared R
       .with_write(write => {
         let read = write.read_access()
         let before_scan = effect_recovery_sql_steps(2)
-        let first = read.scan_private_effect_result_recovery("")
+        let first = read.scan_after(EFFECT_RESULT_OWNER_NAMESPACE, "")
         let (ordered, exhausted) = if first is Ok(first) &&
-          read.scan_private_effect_result_recovery(run_key + ":" + first.key)
-          is Ok(next) {
+          read.scan_after(EFFECT_RESULT_OWNER_NAMESPACE, first.key) is Ok(next) {
           (
             first.key < next.key,
-            read.scan_private_effect_result_recovery(run_key + ":" + next.key)
+            read.scan_after(EFFECT_RESULT_OWNER_NAMESPACE, next.key)
             is Err(@sqlite.NotFound),
           )
         } else {
@@ -593,7 +592,7 @@ test "private Effect Result recovery visits live owners and reads their shared R
     assert_true(recovered is Ok(0))
     if measure {
       assert_eq(owner_steps, 3L)
-      assert_eq(total_steps - owner_steps, 1L)
+      assert_eq(total_steps - owner_steps, 2L)
       println(
         "private_result_recovery retired=\{retired} fetched=2 run_reads=\{total_steps - owner_steps}",
       )

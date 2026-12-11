@@ -61,7 +61,7 @@
     "kind": "index",
     "name": "actql_private_effect_result_recovery",
     "table": "actql_records",
-    "ddl": "CREATE INDEX {{privateEffectResultRecovery.name}} ON {{privateEffectResultRecovery.table}}({{privateEffectResultRecovery.cursor}}) WHERE {{privateEffectResultRecovery.predicate}}"
+    "ddl": "CREATE INDEX {{privateEffectResultRecovery.name}} ON {{privateEffectResultRecovery.table}}(record_key) WHERE {{privateEffectResultRecovery.predicate}}"
   },
   "publicationStore": {
     "applicationId": 1095846992,

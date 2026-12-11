@@ -291,7 +291,6 @@ pub fn NativeStoreRead::read_exact_body_extent(Self, String, String, NativeJourn
 pub fn NativeStoreRead::read_header(Self, String, String) -> Result[NativeJournalHeader, NativeSqliteIssue]
 pub fn NativeStoreRead::read_with_body_limit(Self, String, String, Int64) -> Result[NativeJournalValue, NativeSqliteIssue]
 pub fn NativeStoreRead::scan_after(Self, String, String) -> Result[NativeJournalEntry, NativeSqliteIssue]
-pub fn NativeStoreRead::scan_private_effect_result_recovery(Self, String) -> Result[NativeJournalEntry, NativeSqliteIssue]
 
 type NativeStoreWrite
 pub fn NativeStoreWrite::compare_exchange(Self, String, String, Int64, Bytes) -> Result[Int64, NativeSqliteIssue]

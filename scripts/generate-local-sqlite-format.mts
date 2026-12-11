@@ -270,18 +270,10 @@ if (scopeIndex.kind !== 'index' || catalogNames.has(scopeIndex.name) ||
 const publicationScopeIndex = {...scopeIndex, ddl: expandFormatReferences(scopeIndex.ddl)};
 const privateEffectResultNamespace = 'effect_result_payload_owner';
 const privateEffectResultPredicate = `namespace = '${privateEffectResultNamespace}' AND NOT (revision = 1 AND body = X'72657469726564')`;
-// Valid owners all have a 71-byte Run key. Keep malformed owners in the
-// same index so Native recovery still reports their state collision.
-const privateEffectResultBody = 'CAST(body AS TEXT)';
-const privateEffectResultRun = `json_extract(${privateEffectResultBody}, '$[2]')`;
-const privateEffectResultCursor = `(CASE WHEN json_valid(${privateEffectResultBody}) THEN CASE ` +
-  `WHEN json_type(${privateEffectResultBody}, '$[2]') = 'text' AND length(CAST(${privateEffectResultRun} AS BLOB)) = 71 ` +
-  `THEN ${privateEffectResultRun} ELSE '' END ELSE '' END || ':' || record_key)`;
 const privateEffectResultIndexOriginal = definition.privateEffectResultRecoveryIndex;
 replacements.set('privateEffectResultRecovery.name', privateEffectResultIndexOriginal.name);
 replacements.set('privateEffectResultRecovery.table', privateEffectResultIndexOriginal.table);
 replacements.set('privateEffectResultRecovery.predicate', privateEffectResultPredicate);
-replacements.set('privateEffectResultRecovery.cursor', privateEffectResultCursor);
 const privateEffectResultRecoveryIndex = {...privateEffectResultIndexOriginal,
   ddl: expandFormatReferences(privateEffectResultIndexOriginal.ddl)};
 const ensurePrivateEffectResultRecoveryIndex =
@@ -289,8 +281,8 @@ const ensurePrivateEffectResultRecoveryIndex =
 publicationEntries.push(publicationScopeIndex, privateEffectResultRecoveryIndex);
 const readPrivateEffectResultRecovery = 'SELECT record_key, revision, body, typeof(body) = \'blob\' ' +
   `FROM main.${privateEffectResultRecoveryIndex.table} INDEXED BY ${privateEffectResultRecoveryIndex.name} ` +
-  `WHERE ${privateEffectResultPredicate} AND namespace = ?1 AND ${privateEffectResultCursor} > ?2 ` +
-  `ORDER BY ${privateEffectResultCursor} LIMIT 1`;
+  `WHERE ${privateEffectResultPredicate} AND namespace = ?1 AND record_key > ?2 ` +
+  'ORDER BY record_key LIMIT 1';
 const publication = {
   applicationId: publicationId,
   storeLocation: {resultsDirectory, publicationDatabaseFile},

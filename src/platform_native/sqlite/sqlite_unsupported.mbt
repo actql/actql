@@ -307,14 +307,6 @@ pub fn Database::scan_after(
 }
 
 ///|
-fn Database::scan_private_effect_result_recovery(
-  _self : Database,
-  _after_key : String,
-) -> Result[NativeJournalEntry, NativeSqliteIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
 pub fn Database::insert(
   _self : Database,
   scope : String,

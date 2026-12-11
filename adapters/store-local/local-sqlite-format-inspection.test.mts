@@ -168,7 +168,7 @@ test('private Effect Result recovery seeks the partial index for unretired owner
   assert.equal(database.prepare(query).get(namespace, '')?.record_key, 'live');
   const plan = database.prepare('EXPLAIN QUERY PLAN ' + query)
     .all(namespace, '').map(row => row.detail).join('\n');
-  assert.match(plan, /\bSEARCH\b.*\bUSING INDEX actql_private_effect_result_recovery\b/u);
+  assert.match(plan, /\bSEARCH\b.*\bUSING INDEX actql_private_effect_result_recovery \(record_key>\?\)/u);
   assert.doesNotMatch(plan, /TEMP B-TREE/u);
 });
 
