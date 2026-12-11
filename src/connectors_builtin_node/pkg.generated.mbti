@@ -6178,6 +6178,8 @@ pub fn client_project_model_registry_task_file(@run_publication_host.ClientProje
 
 pub fn client_project_model_registry_task_name(@run_publication_host.ClientProjectModelRegistry, Int32) -> String?
 
+pub fn client_project_new_salesforce_mock_aliases(@run_publication_host.ClientProjectConnections) -> Result[@run_publication_host.ClientProjectSalesforceMockAliases, Unit]
+
 pub fn client_project_node_local_model_preparation(@run_publication_host.ClientLocalNodeValuesInstalledPolicy, AuthorizationAccount, String) -> Result[Bool, String]
 
 pub fn client_project_node_local_settings(FixedArray[(String, Bytes, FixedArray[Double])], String, FixedArray[Double], (Bytes) -> String, ((String, String, Bytes) -> Bool)?) -> Result[@run_publication_host.ClientLocalJournalSettingsOriginal, @run_publication_host.ClientLocalOriginalCodecIssue]
@@ -6207,6 +6209,10 @@ pub fn client_project_profile_selected_name(@run_publication_host.ClientProjectP
 pub fn client_project_recorded_effect_response(JsEffectSendValue, JsEffectSendValue, JsEffectSendValue) -> JsEffectSendValue
 
 pub fn client_project_request_lookup(String, String, String, () -> NodeRequestLookupRow) -> NodeRequestLookupReply
+
+pub fn client_project_salesforce_mock_input(@run_publication_host.ClientProjectConnections, Int32) -> Result[ClientNodeSalesforceMockInput, Unit]
+
+pub fn client_project_salesforce_mock_query_aliases(@run_publication_host.ClientProjectSalesforceMockAliases, @run_publication_host.ClientProjectSalesforceMockEntry, @client_row_source_host.RowDeclaration) -> Result[FixedArray[ClientNodeSalesforceMockQueryAlias], Unit]
 
 pub fn client_project_submission_lookup_miss(NodeSubmissionLookupData, String?) -> NodeSubmissionLookupData
 
@@ -9045,6 +9051,12 @@ pub struct ClientNodeResumedEffectPublication {
   evidence : @run_publication.EffectfulFinalRunEvidence
   sources : FixedArray[@run_publication.CapturedEffectSourceArtifact]
 }
+
+#external
+pub type ClientNodeSalesforceMockInput
+
+#external
+pub type ClientNodeSalesforceMockQueryAlias
 
 pub struct ClientNodeSavedModelSettlement {
   state : String
