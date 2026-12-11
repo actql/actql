@@ -5350,7 +5350,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             prepareSubmit.kindOf(request.preparedProgram) !== 'effectful') return submit(request, original);
         if (effectInstallation === undefined) throw clientOperationError('ClientProgramUnsupported');
         const config = authorization;
-        if (config == null || checkpointSigning === undefined) throw clientOperationError('InstalledEffectAuthorizationRequired');
+        if (config == null || checkpointSigning === undefined || checkpointLimits === undefined) {
+          throw clientOperationError('InstalledEffectAuthorizationRequired');
+        }
         const {binding, configurationCid} = await withCombinedCheckpointDecision(checkpointInstallation(config),
           checkpointSigning, local.principal, ({binding, configurationCid}) => ({binding, configurationCid}));
         const authorities = [...checkpointSigning.trusted.values()].map(({keyId, reviewerId}) => ({keyId, reviewerId}));
@@ -5413,8 +5415,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                     answeringAuthorities: config.answeringAuthorities ?? authorities.map(authority => authority.reviewerId)},
                   configurationCid, authorityScopeCid: scope.authorityScopeCid, contractControl: control,
                   binding, authorities, effectClaims: config.effectRequiredClaims ?? [],
-                  checkpointTtlMs: config.checkpointTtlMs ?? 24 * 60 * 60 * 1000,
-                  maxReviewBytes: config.maxReviewBytes ?? INSTALLED_EFFECT_CHECKPOINT_LIMITS.maxWireBytes,
+                  checkpointTtlMs: checkpointLimits.checkpointTtlMs,
+                  maxReviewBytes: checkpointLimits.maxReviewBytes,
                   now: Date.now,
                   async holdEffectEvidence(_attemptId, runDefinitionCid, review, continuation) {
                     if (runDefinitionCid !== ref.runDefinitionCid) throw clientOperationError('EffectContinuationRunMismatch');
@@ -5901,7 +5903,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         request.signal?.throwIfAborted();
         return checkpointConnection(request) && checkpointActors?.readers.has(request.principalId) === true;
       }
-      if (!authorized()) throw clientOperationError('CheckpointReviewDenied');
+      if (checkpointLimits === undefined || !authorized()) throw clientOperationError('CheckpointReviewDenied');
       workspace.begin(request);
       let failure: unknown;
       try {
@@ -5911,7 +5913,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const storage = {...evidence, fund: construction};
           const access = {current: authorized, fund_body: body, fund_run: run, fund_nested: nested, fund_construction: construction};
           const codec = INSTALLED_EFFECT_CHECKPOINT_LIMITS;
-          const limits = {max_wire_bytes: Math.min(request.maxBytes, authorization?.maxReviewBytes ?? codec.maxWireBytes),
+          const limits = {max_wire_bytes: Math.min(request.maxBytes, checkpointLimits.maxReviewBytes),
             max_nodes: codec.maxNodes, max_depth: codec.maxDepth};
           const runtime = moon as typeof moon & Readonly<{
             clientReadNodeCheckpointReview(journal: typeof local.journal.scopedFacts,
@@ -5949,6 +5951,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     type ResumePhysical = Parameters<Parameters<typeof dispatch.track>[1]['run']>[0];
     async function resumeApprovedEffect(target: EffectResumeTarget, ref: WireRunRef, connection: WireConnection, physical: ResumePhysical) {
       const config = authorization!;
+      if (checkpointLimits === undefined) throw clientOperationError('InstalledEffectAuthorizationRequired');
       const {signal} = physical;
       const work: HostRequest<'wait'> = {ref, signal, connection, principalId: local.principal, until: null, since: null};
       workspace.begin(work);
@@ -5993,7 +5996,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const binding = {authorization_context_cid: authority.binding.authorizationContextCid,
             environment_binding_cid: authority.binding.environmentBindingCid};
           const opened = await withCheckpointEvidenceKey(evidence => checked(runtime.clientOpenNodeEffectResume(
-            local.journal.scopedFacts, target, effectClaimant, BigInt(config.leaseMs ?? 60_000), binding, access,
+            local.journal.scopedFacts, target, effectClaimant, BigInt(checkpointLimits.leaseMs), binding, access,
             submission, {...evidence, fund: construction}, clock)) as OpenedEffect | undefined);
           if (opened === undefined) return;
           const saved = checked(runtime.clientDescribeNodeEffectResume(opened)) as EffectResumeDescription;
@@ -6085,8 +6088,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 account: {...localAuthorization, principal: local.principal}, configurationCid: authority.configurationCid,
                 authorityScopeCid: scope.authorityScopeCid, contractControl: control, binding: authority.binding,
                 authorities: [...checkpointSigning!.trusted.values()].map(({keyId, reviewerId}) => ({keyId, reviewerId})),
-                effectClaims: config.effectRequiredClaims ?? [], checkpointTtlMs: config.checkpointTtlMs ?? 24 * 60 * 60 * 1000,
-                maxReviewBytes: config.maxReviewBytes ?? INSTALLED_EFFECT_CHECKPOINT_LIMITS.maxWireBytes, now: Date.now,
+                effectClaims: config.effectRequiredClaims ?? [], checkpointTtlMs: checkpointLimits.checkpointTtlMs,
+                maxReviewBytes: checkpointLimits.maxReviewBytes, now: Date.now,
                 holdEffectEvidence: noSecondCheckpoint,
                 journalPort: {submitResolution: resolveCheckpoints, persistCheckpoint: noSecondCheckpoint,
                   inspect: cid => cid === view.checkpointCid ? view : undefined,
@@ -6153,7 +6156,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       checkpoint_cid: string;
     }>;
     async function resumeApprovedModel(target: ModelResumeTarget, ref: WireRunRef, connection: WireConnection) {
-      if (checkpointLimits?.resumeAfterAnswer !== true || modelController === undefined || runModel === undefined) return;
+      if (checkpointLimits === undefined || modelController === undefined || runModel === undefined) return;
       const {leaseMs} = checkpointLimits;
       const models = modelController;
       const runInfer = runModel;
@@ -6814,19 +6817,18 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           }
         } finally {workspace.close(work, undefined);}
         if (recoverEffects) for (const target of page.effects) launchApprovedEffect(target, connection);
-        if (authorization.resumeAfterAnswer !== false) {
-          for (const {target, ready_at_ms} of page.models) {
-            const leaseEnd = Number(ready_at_ms);
-            if (leaseEnd <= observedAt) launchApprovedModel(target, connection);
-            else scheduleModelRecovery(leaseEnd);
-          }
+        // The answer setting only controls launch by the request that resolves the Checkpoint.
+        for (const {target, ready_at_ms} of page.models) {
+          const leaseEnd = Number(ready_at_ms);
+          if (leaseEnd <= observedAt) launchApprovedModel(target, connection);
+          else scheduleModelRecovery(leaseEnd);
         }
         after = page.next;
       } while (after !== '');
     }
     async function resolveCheckpoints(request: HostRequest<'resolve'>) {
       const config = authorization;
-      if (config == null || checkpointSigning === undefined ||
+      if (config == null || checkpointSigning === undefined || checkpointLimits === undefined ||
           !checkpointActors?.answerers.has(request.principalId)) {
         throw clientOperationError('CheckpointAnswerDenied');
       }
@@ -6866,10 +6868,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               try {observation.emit('approval', 'checkpoint_resolved', {ref: {...scope, runDefinitionCid}, outcome: 'committed'});}
               catch {observation.noteLoss();}
             }
-            if (answered.resume_target !== undefined && config.resumeAfterAnswer !== false) {
-              launchApprovedEffect(answered.resume_target, request.connection);
+            if (checkpointLimits.resumeAfterAnswer) {
+              if (answered.resume_target !== undefined) launchApprovedEffect(answered.resume_target, request.connection);
+              if (answered.model_resume_target !== undefined) launchApprovedModel(answered.model_resume_target, request.connection);
             }
-            if (answered.model_resume_target !== undefined) launchApprovedModel(answered.model_resume_target, request.connection);
             return JSON.parse(answered.wire) as WireResolveResult;
           })});
           return modelController === undefined
@@ -6887,14 +6889,15 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           metadata: localSigningMetadata, assertCurrent: current,
           async withSigningOriginal({principalId, summary, signingResource, signal}, consume) {
             const config = authorization;
-            if (config == null || checkpointSigning === undefined || principalId !== local.principal || signingResource === undefined ||
+            if (config == null || checkpointSigning === undefined || checkpointLimits === undefined ||
+                principalId !== local.principal || signingResource === undefined ||
                 !checkpointActors?.readers.has(principalId) || !checkpointActors.answerers.has(principalId)) {
               throw clientOperationError('CheckpointAnswerDenied');
             }
             const work: HostRequest<'checkpoint-review'> = Object.freeze({
               connection: {mode: 'local' as const, owner: 'local' as const, consentRefs: [], runners: [], workspaceId},
               principalId, checkpointCid: summary.checkpointCid,
-              maxBytes: config.maxReviewBytes ?? INSTALLED_EFFECT_CHECKPOINT_LIMITS.maxWireBytes, signal,
+              maxBytes: checkpointLimits.maxReviewBytes, signal,
             });
             workspace.begin(work);
             let failure: unknown;
