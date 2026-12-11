@@ -24,20 +24,26 @@ function failureData(value: unknown, key: PropertyKey): unknown {
   return Object.getOwnPropertyDescriptor(value, key)?.value;
 }
 
+function knownFailureCode(failure: unknown): string | undefined {
+  return [failureData(failure, 'code'), failureData(failure, 'message')].find(
+    (value): value is string => typeof value === 'string' && failureCodes.has(value));
+}
+
 export function dispatchCauseCodes(failure: unknown): readonly string[] {
   const codes: string[] = [];
   const seen = new Set<object>();
   for (let depth = 0; depth < 8 && failure !== null && typeof failure === 'object'; depth++) {
     if (nodeTypes.isProxy(failure) || seen.has(failure)) break;
+    if (!nodeTypes.isNativeError(failure)) {
+      codes.push('UnknownCause');
+      break;
+    }
     seen.add(failure);
-    const code = failureData(failure, 'code');
-    const message = failureData(failure, 'message');
-    const known = [code, message].find((value): value is string => typeof value === 'string' && failureCodes.has(value));
+    const known = knownFailureCode(failure);
     const prototype = Object.getPrototypeOf(failure);
     codes.push(known ?? (prototype === TypeError.prototype ? 'TypeError'
       : prototype === RangeError.prototype ? 'RangeError'
-      : prototype === AggregateError.prototype ? 'AggregateError'
-      : nodeTypes.isNativeError(failure) ? 'Error' : 'UnknownCause'));
+      : prototype === AggregateError.prototype ? 'AggregateError' : 'Error'));
     const errors = failureData(failure, 'errors');
     failure = failureData(failure, 'cause') ?? failureData(failure, 'primaryFailure') ??
       (Array.isArray(errors) && !nodeTypes.isProxy(errors) ? failureData(errors, 0) : undefined);
@@ -52,7 +58,10 @@ export function dispatchPendingCleanupCodes(failure: unknown): readonly string[]
   for (let index = 0; index < Math.min(entries.length, 8); index++) {
     const entry = failureData(entries, index);
     for (const stage of ['primary', 'close', 'cleanup', 'finish', 'release', 'preparation']) {
-      for (const code of dispatchCauseCodes(failureData(entry, stage))) {
+      const original = failureData(entry, stage);
+      // Drain retains plain failure snapshots. Use their allowlisted code without classifying their type.
+      const retainedCode = nodeTypes.isNativeError(original) ? undefined : knownFailureCode(original);
+      for (const code of retainedCode === undefined ? dispatchCauseCodes(original) : [retainedCode]) {
         codes.add(`${stage}:${code}`);
         if (codes.size === 8) return Object.freeze([...codes]);
       }

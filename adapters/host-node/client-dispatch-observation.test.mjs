@@ -267,6 +267,14 @@ test('dispatch code-site diagnostic rejects proxy and Error-prototype DATA befor
   assert.equal(stackReads, 0);
 });
 
+test('dispatch cause codes classify native errors and treat an imitation as unknown', async () => {
+  const fake = Object.assign(Object.create(TypeError.prototype), {
+    code: 'ERR_SQLITE_ERROR', cause: new RangeError('nested imitation data'),
+  });
+  const detail = await observeActualDispatchFailure(new TypeError('native error', {cause: fake}));
+  assert.deepEqual(detail.causeCodes, ['TypeError', 'UnknownCause']);
+});
+
 const commonRuntimePath=process.env.ACTQL_TEST_PROJECT_COMMON_RUNTIME ??
   fileURLToPath(new URL(
     '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',
