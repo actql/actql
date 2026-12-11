@@ -571,8 +571,9 @@ export async function runNativeAtomicPublicationCrashScenario({root, binary, env
     const submitted = db.prepare("SELECT revision, body FROM actql_records WHERE namespace = 'client_submitted_intents'");
     const pending = submitted.all();
     assert.equal(pending.length, 1);
-    const terminal = JSON.parse(Buffer.from(asBody(pending[0]!.body)).toString());
-    assert.equal(JSON.parse(JSON.parse(terminal.run_state_original).state).status, 'succeeded');
+    const original = JSON.parse(Buffer.from(asBody(pending[0]!.body)).toString());
+    const terminal = JSON.parse(original.run_state_original);
+    assert.equal(JSON.parse(terminal.state).status, 'succeeded');
     const indexes = db.prepare("SELECT body FROM actql_records WHERE namespace = 'client_run_id_index'").all();
     assert.equal(indexes.length, 1);
     await writeFile(join(project, 'committed-submission.json'), asBody(indexes[0]!.body));
@@ -596,8 +597,17 @@ export async function runNativeAtomicPublicationCrashScenario({root, binary, env
     for (const [index, line] of lines.entries()) {
       assert.deepEqual(JSON.parse(line), {x: index.toString() + 'q'.repeat(280)});
     }
+    assert.deepEqual(submitted.all(), pending, 'repeated result reads must leave the terminal revision unchanged');
     const status = json(await run(['status', found.requestId, '--json'], project));
     assert.equal(status.status, 'succeeded');
+    // Status can refresh availability. It must preserve the committed identity and manifest.
+    const refreshed = submitted.all();
+    assert.equal(refreshed.length, 1);
+    const refreshedOriginal = JSON.parse(Buffer.from(asBody(refreshed[0]!.body)).toString());
+    const refreshedTerminal = JSON.parse(refreshedOriginal.run_state_original);
+    assert.equal(refreshedTerminal.run_definition_cid, terminal.run_definition_cid);
+    assert.equal(refreshedTerminal.manifest, terminal.manifest);
+    assert.equal(JSON.parse(refreshedTerminal.state).status, 'succeeded');
     assert.equal(db.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'public_index'").get()!.count, 1);
     return {rows, published: 1};
   } finally {
