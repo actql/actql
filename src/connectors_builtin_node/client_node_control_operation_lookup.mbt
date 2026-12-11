@@ -542,6 +542,105 @@ fn node_combined_debug_resume_issue(
 }
 
 ///|
+/// The installed Host passes the already authorized Saved Run and the live
+/// boundary selected by its driver. The deadline is read from this Write.
+#export_name("clientCommitNodeCombinedDebugPark")
+pub fn client_commit_node_combined_debug_park(
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+  journal : @node_journal.Journal,
+  boundary : @publication_host.ClientCombinedDebugBoundary,
+  expected_revision : Int32,
+  observe_current_time : () -> String,
+  current : () -> Bool,
+  fund_body : (Int64) -> Bool,
+  fund_run : (Int32, Int32, Int32) -> Bool,
+) -> Result[(Int32, @publication_host.ClientDebugPark), @node_journal.HostError] {
+  let denied = node_combined_debug_resume_error("ClientRunDebugEntryDenied")
+  let unavailable = node_combined_debug_resume_error(
+    "ClientRunDebugEntryOriginalUnavailable",
+  )
+  guard current() else { return Err(denied) }
+  let target = @publication_host.client_combined_debug_deadline_point(saved)
+  let mut committed = None
+  let outcome = journal.commit_run_write(
+    rows => {
+      let read = client_bind_node_publication_read(
+        rows.record_reader(),
+        fund_body,
+        None,
+      )
+      guard read.point(
+          target.key.namespace_name,
+          target.key.key,
+          target.max_body_bytes,
+        )
+        is Ok(Some(deadline)) else {
+        @node_journal.abort_write(unavailable)
+        return None
+      }
+      match
+        @publication_host.prepare_client_combined_debug_park(
+          saved,
+          deadline,
+          boundary,
+          observe_current_time(),
+          expected_revision,
+          current,
+          (size, nodes, depth) => {
+            if fund_run(size, nodes, depth) {
+              Ok(())
+            } else {
+              Err(@publication_host.CapacityExceeded)
+            }
+          },
+        ) {
+        Ok((plan, park)) => {
+          committed = plan.exact_replacement.map(row => {
+            (row.revision.to_int(), park)
+          })
+          Some(plan)
+        }
+        Err(issue) => {
+          @node_journal.abort_write(node_combined_debug_resume_issue(issue))
+          None
+        }
+      }
+    },
+    () => if !current() { @node_journal.abort_write(denied) },
+  )
+  match outcome {
+    @publication_host.Committed(_) if committed is Some(park) => Ok(park)
+    @publication_host.Committed(_) | @publication_host.OutcomeUnknown(_, _) =>
+      Err(
+        node_combined_debug_resume_error(
+          "ClientRunDebugEntryReconciliationRequired",
+        ),
+      )
+    @publication_host.Conflict(_) =>
+      Err(
+        node_combined_debug_resume_error("ClientRunDebugEntryRevisionConflict"),
+      )
+    @publication_host.Unavailable(cause)
+    | @publication_host.DefinitelyNotCommitted(cause) => Err(cause)
+  }
+}
+
+///|
+#export_name("clientReadNodeCombinedDebugPark")
+pub fn client_read_node_combined_debug_park(
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+  observed_at : String,
+  current : () -> Bool,
+) -> Result[
+  (Int32, @publication_host.ClientDebugPark)?,
+  @node_journal.HostError,
+] {
+  @publication_host.read_client_combined_debug_park(saved, observed_at, current).map_err(
+    node_combined_debug_resume_issue,
+  )
+}
+
+///|
 /// Reuse the installed Journal's exact guarded Write and outcome recovery.
 /// The caller holds the existing execution and Store authority through this
 /// call and separately releases or wakes the selected continuation.

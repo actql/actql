@@ -610,6 +610,8 @@ pub fn client_checkpoint_resume_row_body(@checkpoint_runtime.ResumeIntentView) -
 
 pub fn client_checkpoint_review_body(@checkpoint_runtime.SealedCheckpoint, @run_publication.RunEvidenceValue, Int32, (Int32) -> Bool) -> Result[Bytes, ClientCheckpointJournalIssue]
 
+pub fn client_combined_debug_deadline_point(ClientLocalSavedRunOriginal) -> ClientJournalPhysicalBodyTarget
+
 pub fn client_compilation_barrier_manifest_cid(ClientCompilationManifests) -> String
 
 pub fn client_compilation_grammar_manifest_cid(ClientCompilationManifests) -> String
@@ -3190,7 +3192,7 @@ pub fn[E] prepare_client_captured_task_first_run_rows(ClientSavedSubmissionSnaps
 
 pub fn prepare_client_checkpoint_replacement(ClientJournalPhysicalRow, ClientJournalPhysicalRow, @checkpoint_runtime.ResumeClaim, @checkpoint_runtime.ResumeBinding, String, Int64, @checkpoint_runtime.SealedCheckpoint, String, (Int32, Int32, Int32) -> Bool, (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], effect_authorization? : ClientEffectCheckpointAuthorization?, model_lease? : ClientModelResumeLease?, target_capture? : (ClientEffectCaptureOriginal, FixedArray[ClientEffectDispatchClaim])?) -> Result[ClientCheckpointReplacement, ClientCheckpointReplacementIssue]
 
-pub fn prepare_client_combined_debug_park(ClientLocalSavedRunOriginal, ClientDebugPark, ClientJournalPhysicalRow, Int32, () -> Bool, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientJournalPhysicalWritePlan, ClientCombinedDebugResumeIssue]
+pub fn prepare_client_combined_debug_park(ClientLocalSavedRunOriginal, ClientJournalPhysicalRow, ClientCombinedDebugBoundary, String, Int32, () -> Bool, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[(ClientJournalPhysicalWritePlan, ClientDebugPark), ClientCombinedDebugResumeIssue]
 
 pub fn prepare_client_combined_debug_resume(ClientLocalSavedRunOriginal, @run_publication.RunEvidenceValue, String, () -> Bool, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientJournalPhysicalWritePlan, ClientCombinedDebugResumeIssue]
 
@@ -3701,6 +3703,8 @@ pub fn[E] read_client_captured_result_retention(ClientJournalPhysicalKey?, (Clie
 pub fn[E] read_client_checkpoint_review_original(String, String, String, ClientJournalPhysicalRow, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[(ClientRunJournalEncoding, String?, String?, Bool), E], E, (Int32, Int32, Int32) -> Result[Unit, E], (Int64) -> Result[Unit, E], effect_binding? : ClientEffectWaitingBinding, close_cancelled_model? : Bool) -> Result[ClientCheckpointReviewOriginal?, E]
 
 pub fn read_client_combined_control_history(String, @run_publication.PublicationContract, String, String, () -> Bool, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, ClientCombinedControlHistoryIssue], (Int32, Int32, Int32) -> Bool, Int32, Int32, Int32) -> Result[String, @run_publication.ControlHistoryReadIssue[ClientCombinedControlHistoryIssue]]
+
+pub fn read_client_combined_debug_park(ClientLocalSavedRunOriginal, String, () -> Bool) -> Result[(Int32, ClientDebugPark)?, ClientCombinedDebugResumeIssue]
 
 pub fn[E] read_client_committed_result_in_original(ClientLocalPublicationStoreOriginal, LocalSDKDeliveryDeletionFence, String, @run_publication.CommittedPublicationLimits, ClientLocalRunPolicyOriginal, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (@run_publication.PublicationContract) -> Result[CommittedReadContext, E], (@run_publication.CommittedPublicationIssue) -> E, E, E, ClientCommittedResultReadShape, captured_retention_key? : ClientJournalPhysicalKey?, select_policy? : (String) -> Result[@run_publication.CapturedEffectDependencyBody, E]) -> Result[ClientCommittedResultRead, E]
 
@@ -4558,6 +4562,12 @@ pub(all) enum ClientCombinedControlHistoryIssue {
   CombinedControlHistoryReceiptCorrupt
 }
 
+pub(all) struct ClientCombinedDebugBoundary {
+  step_id : String?
+  logical_map_cid : String?
+  task : ClientDebugTaskPark?
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum ClientCombinedDebugResumeIssue {
   CombinedDebugResumeDenied
@@ -4718,7 +4728,7 @@ pub struct ClientDebugPark {
 }
 
 #derive(Eq)
-pub struct ClientDebugTaskPark {
+pub(all) struct ClientDebugTaskPark {
   start_revision : Int32
   control_revision : Int32
   committed_generation : Int32

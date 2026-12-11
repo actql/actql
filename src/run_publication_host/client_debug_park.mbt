@@ -1,7 +1,7 @@
 ///|
 /// Original task coordinates at a committed Debug boundary.
 #derive(Eq)
-pub struct ClientDebugTaskPark {
+pub(all) struct ClientDebugTaskPark {
   start_revision : Int32
   control_revision : Int32
   committed_generation : Int32

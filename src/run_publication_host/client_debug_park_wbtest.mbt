@@ -15,6 +15,143 @@ fn debug_park_from_wire(wire : String) -> ClientDebugPark? {
 }
 
 ///|
+// Exercise the storage plan with the reserved Run from the existing Saved
+// Read fixture. The public fixture separately admits and owns its Debug Run.
+fn verify_combined_debug_write_plan(
+  reserved : ClientLocalSavedRunOriginal,
+) -> Unit raise {
+  let (row, run) = reserved.run()
+  let reference = reserved.snapshot.record.reference
+  let definition_cid = @publication.publication_contract_identity(
+    run.definition,
+  )
+  let (created, _) = @publication.run_definition_lifetime(run.definition).unwrap()
+  let intent = prepare_client_submitted_intent(
+    "{\"executionProfile\":\"debug\",\"input\":{\"text\":\"SELECT 1\"},\"kind\":\"aql\",\"parameters\":null}",
+    4096, 64, 8,
+  ).unwrap()
+  let record = { ..reserved.snapshot.record, intent, }
+  let submission = {
+    ..reserved.snapshot.submission,
+    body: client_submitted_intent_journal_row_body(
+      client_submission_reference_record_wire(reference),
+      intent,
+      run_admission=record.run_admission,
+    ).unwrap(),
+  }
+  let saved = {
+    ..reserved,
+    snapshot: { ..reserved.snapshot, record, submission, },
+  }
+  let deadline = prepare_client_request_lookup_deadline(
+    reference,
+    run.request,
+    definition_cid,
+    created,
+    (_, _, _) => Ok(()),
+  ).unwrap()
+  let deadline = {
+    key: deadline.target.key,
+    revision: 0L,
+    body: deadline.body,
+  }
+  let boundary : ClientCombinedDebugBoundary = {
+    step_id: Some("sha256:" + "a".repeat(64)),
+    logical_map_cid: Some("sha256:" + "b".repeat(64)),
+    task: None,
+  }
+  fn park(current, original) {
+    prepare_client_combined_debug_park(
+      saved,
+      original,
+      boundary,
+      created,
+      row.revision.to_int(),
+      current,
+      (_, _, _) => Ok(()),
+    )
+  }
+  assert_true(park(() => false, deadline) is Err(CombinedDebugResumeDenied))
+  assert_true(
+    park(() => true, { ..deadline, body: b"foreign", })
+    is Err(CombinedDebugResumeChanged),
+  )
+  let (write, original_park) = park(() => true, deadline).unwrap()
+  let parked = write.exact_replacement.unwrap()
+  assert_eq(parked.revision, row.revision + 1L)
+  assert_eq(parked.body.length() - row.body.length(), 270)
+  assert_eq(write.guards.map(guarded => guarded.row.body), [
+    row.body,
+    submission.body,
+    deadline.body,
+  ])
+  assert_true(write.mutations.is_empty())
+  let decoded = decode_client_run_journal_row_with_observation_originals(
+      parked.body,
+    ).unwrap().0
+  let saved_park = {
+    ..saved,
+    original: { ..saved.original, run: decoded, },
+    snapshot: {
+      ..saved.snapshot,
+      run: Some({ ..row, revision: parked.revision, body: parked.body, }),
+    },
+  }
+  assert_true(
+    read_client_combined_debug_park(saved_park, created, () => true).unwrap() ==
+    Some((parked.revision.to_int(), original_park)),
+  )
+  assert_true(
+    read_client_combined_debug_park(saved_park, original_park.expires_at, () => {
+      true
+    }).unwrap()
+    is None,
+  )
+  assert_true(client_local_saved_values_resume(saved_park) is None)
+  let namespace_name = @publication.run_definition_namespace(run.definition).unwrap()
+  let scope = client_request_authority_scope_cid(run.request)
+  let command = @publication.seal_run_evidence_value(
+    "control_command",
+    "{\"version\":\"actql-control-command/0.1\",\"operation\":\"resume\",\"operation_id\":\"one\",\"run_ref\":{\"namespaceId\":\"" +
+    namespace_name +
+    "\",\"authorityScopeCid\":\"" +
+    scope +
+    "\",\"runDefinitionCid\":\"" +
+    definition_cid +
+    "\"},\"expected_control_revision\":" +
+    parked.revision.to_string() +
+    ",\"interval\":{\"until\":\"terminal\",\"guards\":null}}",
+    4096,
+    64,
+    8,
+  ).unwrap()
+  let resume_plan = prepare_client_combined_debug_resume(
+    saved_park,
+    command,
+    created,
+    () => true,
+    (_, _, _) => Ok(()),
+  ).unwrap()
+  let restored = resume_plan.exact_replacement.unwrap()
+  assert_eq(restored.original.row.body, parked.body)
+  assert_eq(restored.body, row.body)
+  assert_true(
+    resume_plan.mutations is [receipt] &&
+    receipt.target.namespace_name == "client_run_control_receipts" &&
+    receipt.target.key == row.key + "/" + parked.revision.to_string() &&
+    receipt.expected_revision is None,
+  )
+  assert_true(
+    !resume_plan.matches_successor((table, key, revision, body) => {
+      table == "client_runs" &&
+      key == row.key &&
+      revision == restored.revision &&
+      body == restored.body
+    }),
+  )
+}
+
+///|
 test "Debug park has the approved entry and task byte sizes under the existing row limits" {
   let entry : ClientDebugPark = {
     paused_at: "2099-12-31T23:59:59.998Z",

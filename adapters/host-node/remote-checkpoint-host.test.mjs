@@ -1325,16 +1325,24 @@ test('a claimed start with lost execution observation reconciles after restart',
     await restarted.close();
   });
 
-test('a signed observed Host can resume an authorized Debug Run',
+test('a signed observed Host resumes the original Debug Run and reopens its receipt',
   async t => {
     const account = JSON.parse(runAcceptanceConfiguration('allow'));
     account.entries.unshift({entry_id: 'debug-control', outcome: 'allow',
       principal: {any_of: [owner]}, connection: {any_of: ['actql-remote-host']},
       resource: {any_of: ['run']}, operation: {any_of: ['pause', 'resume']}, exclusions: []});
-    const observation = createHostObservationConnection({deliver() {}});
-    const host = await remoteHost(t, protectedHost('allow', {
+    const directory = await mkdtemp(join(scratch, 'observed-debug-'));
+    let activeHost;
+    t.after(async () => {
+      await activeHost?.close();
+      await rm(directory, {recursive: true, force: true});
+    });
+    const authorization = protectedHost('allow', {
       accountConfiguration: canonicalJson(account),
-    }), {observation});
+    });
+    const open = async () => activeHost = await remoteHost(t, authorization, {directory,
+      observation: createHostObservationConnection({deliver() {}})});
+    const host = await open();
     const client = await host.as('owner-token');
     const run = await client.start(JSON.parse(document), {executionProfile: 'debug'});
     const parked = await waitFor(async () => {
@@ -1349,6 +1357,19 @@ test('a signed observed Host can resume an authorized Debug Run',
     assert.equal((await run.wait()).status, 'succeeded');
     assert.deepEqual(await run.result('answer').all(), [{id: 1}, {id: 2}]);
     await client.close();
+    await host.close();
+
+    const restarted = await open();
+    const next = await restarted.as('owner-token');
+    try {
+      const restored = await next.attach(run.ref);
+      assert.deepEqual(await restored.lookupControlOperation(accepted.receipt.operation_ref), accepted);
+      assert.deepEqual(await restored.result('answer').all(), [{id: 1}, {id: 2}]);
+      assert.equal(restarted.dispatches(), 0);
+    } finally {
+      await next.close();
+      await restarted.close();
+    }
   });
 
 test('a late Host observation failure does not overwrite publication',

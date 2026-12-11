@@ -140,7 +140,9 @@ fn verify_local_saved_run_original(
   let (_, before, body) = client_local_node_values_start_step_rows(reservation)
   let reserved_row = { ..before, revision: before.revision + 1L, body, }
   restored_rows[1] = ("client_runs", reserved_row)
-  let cold = restore(observe(restored_rows).unwrap()).unwrap()
+  let cold_original = observe(restored_rows).unwrap()
+  verify_combined_debug_write_plan(cold_original)
+  let cold = restore(cold_original).unwrap()
   let same_reservation = reserve(cold)
   assert_true(same_reservation.retained_reservation())
   let (_, unchanged_row, unchanged_body) = client_local_node_values_start_step_rows(

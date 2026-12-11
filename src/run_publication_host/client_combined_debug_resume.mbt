@@ -70,26 +70,42 @@ fn combined_debug_submission_guard(
 }
 
 ///|
-/// Persist the currently owned boundary and its original lookup deadline.
-/// The exact originals are checked by the same Journal Write that parks.
-pub fn prepare_client_combined_debug_park(
+/// The Run's existing lookup deadline point. Its exact body is part of the
+/// guarded park Write.
+pub fn client_combined_debug_deadline_point(
   saved : ClientLocalSavedRunOriginal,
-  park : ClientDebugPark,
+) -> ClientJournalPhysicalBodyTarget {
+  let (row, _) = saved.run()
+  {
+    key: {
+      namespace_name: CLIENT_REQUEST_LOOKUP_DEADLINE_NAMESPACE,
+      key: row.key,
+    },
+    max_body_bytes: CLIENT_REQUEST_LOOKUP_DEADLINE_BODY_BYTES.to_int64(),
+  }
+}
+
+///|
+/// The driver supplies the checked boundary it currently owns.
+pub(all) struct ClientCombinedDebugBoundary {
+  step_id : String?
+  logical_map_cid : String?
+  task : ClientDebugTaskPark?
+}
+
+///|
+/// Quote the same lifetime as the admitted Run and Submission. This supplies
+/// the proposed park only, not authority to write or continue the Run.
+fn select_client_combined_debug_park(
+  saved : ClientLocalSavedRunOriginal,
   deadline : ClientJournalPhysicalRow,
-  expected_revision : Int32,
-  current : () -> Bool,
-  fund_run : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
-) -> Result[ClientJournalPhysicalWritePlan, ClientCombinedDebugResumeIssue] {
-  guard current() else { return Err(CombinedDebugResumeDenied) }
-  let during_task = park.task is Some(_)
-  guard combined_debug_run(saved, during_task) is Some((row, run)) &&
-    row.revision == expected_revision.to_int64() &&
-    row.revision < (if during_task { 2147483646L } else { 2147483645L }) &&
-    run.debug_park is None &&
-    deadline.key == row.key &&
+  boundary : ClientCombinedDebugBoundary,
+  observed_at : String,
+) -> Result[ClientDebugPark, ClientCombinedDebugResumeIssue] {
+  let (row, run) = saved.run()
+  guard deadline.key == row.key &&
     deadline.revision == 0L &&
     deadline.body.length() == CLIENT_REQUEST_LOOKUP_DEADLINE_BODY_BYTES &&
-    park.valid() &&
     client_request_lookup_deadline_expiry(
       saved.snapshot.record.reference,
       @publication.publication_contract_identity(run.definition),
@@ -98,9 +114,84 @@ pub fn prepare_client_combined_debug_park(
     is Some(lookup_expires) &&
     @publication.run_definition_lifetime(run.definition)
     is Some((_, valid_until)) &&
-    park.expires_at <= lookup_expires &&
-    park.expires_at <= valid_until else {
+    client_debug_park_timestamp(observed_at) is Some(at) else {
     return Err(CombinedDebugResumeChanged)
+  }
+  let expires_at = if lookup_expires <= valid_until {
+    lookup_expires
+  } else {
+    valid_until
+  }
+  guard client_debug_park_timestamp(expires_at) is Some(expires) else {
+    return Err(CombinedDebugResumeChanged)
+  }
+  if at >= expires {
+    return Err(CombinedDebugResumeExpired)
+  }
+  let park : ClientDebugPark = {
+    paused_at: observed_at,
+    expires_at,
+    step_id: boundary.step_id,
+    logical_map_cid: boundary.logical_map_cid,
+    task: boundary.task,
+  }
+  if park.valid() {
+    Ok(park)
+  } else {
+    Err(CombinedDebugResumeChanged)
+  }
+}
+
+///|
+/// Observe only a current and unexpired park on the exact authorized Run.
+pub fn read_client_combined_debug_park(
+  saved : ClientLocalSavedRunOriginal,
+  observed_at : String,
+  current : () -> Bool,
+) -> Result[(Int32, ClientDebugPark)?, ClientCombinedDebugResumeIssue] {
+  guard current() else { return Err(CombinedDebugResumeDenied) }
+  guard saved.original.run.debug_park is Some(park) else { return Ok(None) }
+  guard combined_debug_run(saved, park.task is Some(_)) is Some((row, _)) &&
+    row.revision > 0L &&
+    client_debug_park_timestamp(observed_at) is Some(at) &&
+    client_debug_park_timestamp(park.expires_at) is Some(expires) else {
+    return Err(CombinedDebugResumeChanged)
+  }
+  guard current() else { return Err(CombinedDebugResumeDenied) }
+  if at < expires {
+    Ok(Some((row.revision.to_int(), park)))
+  } else {
+    Ok(None)
+  }
+}
+
+///|
+/// Persist the currently owned boundary and its original lookup deadline.
+/// The exact originals are checked by the same Journal Write that parks.
+pub fn prepare_client_combined_debug_park(
+  saved : ClientLocalSavedRunOriginal,
+  deadline : ClientJournalPhysicalRow,
+  boundary : ClientCombinedDebugBoundary,
+  observed_at : String,
+  expected_revision : Int32,
+  current : () -> Bool,
+  fund_run : (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue],
+) -> Result[
+  (ClientJournalPhysicalWritePlan, ClientDebugPark),
+  ClientCombinedDebugResumeIssue,
+] {
+  guard current() else { return Err(CombinedDebugResumeDenied) }
+  let during_task = boundary.task is Some(_)
+  guard combined_debug_run(saved, during_task) is Some((row, run)) &&
+    row.revision == expected_revision.to_int64() &&
+    row.revision < (if during_task { 2147483646L } else { 2147483645L }) &&
+    run.debug_park is None else {
+    return Err(CombinedDebugResumeChanged)
+  }
+  let park = match
+    select_client_combined_debug_park(saved, deadline, boundary, observed_at) {
+    Ok(park) => park
+    Err(issue) => return Err(issue)
   }
   if park.task is Some(task) {
     guard task.start_revision.to_int64() <= row.revision &&
@@ -120,7 +211,7 @@ pub fn prepare_client_combined_debug_park(
     Err(issue) => return Err(issue)
   }
   guard current() else { return Err(CombinedDebugResumeDenied) }
-  Ok({
+  let plan = {
     guards: [
       replacement.original,
       combined_debug_submission_guard(saved),
@@ -131,7 +222,8 @@ pub fn prepare_client_combined_debug_park(
     ],
     mutations: [],
     exact_replacement: Some(replacement),
-  })
+  }
+  Ok((plan, park))
 }
 
 ///|
@@ -149,7 +241,12 @@ pub fn prepare_client_combined_debug_resume(
   guard current() else { return Err(CombinedDebugResumeDenied) }
   guard saved.original.run.debug_park is Some(park) &&
     combined_debug_run(saved, park.task is Some(_)) is Some((row, run)) &&
-    row.revision > 0L else {
+    row.revision > 0L &&
+    combined_control_revision(
+      @publication.run_evidence_value_data(command),
+      "expected_control_revision",
+    ) ==
+    Some(row.revision) else {
     return Err(CombinedDebugResumeChanged)
   }
   guard client_debug_park_timestamp(accepted_at) is Some(at) &&
