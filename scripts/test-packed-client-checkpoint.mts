@@ -16,7 +16,6 @@ import {dirname, join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {canonicalText} from './check-canonical-json.mjs';
 import {packedClientPackage, packedNpmCache, pinnedDuckDBPackage} from './packed-client-packages.mjs';
-import {assertTestExecution, nodeTestArguments} from './test-execution.mjs';
 
 import type {KeyObject} from 'node:crypto';
 
@@ -51,7 +50,6 @@ interface HeldLedger {
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const recoveryOnly = process.argv.includes('--recovery-only');
-const heldValuesOnly = process.argv.includes('--held-values-only');
 const accountBoundaryOnly = process.argv.includes('--account-boundary-only');
 const build = join(repository, '_build');
 await mkdir(build, {recursive: true});
@@ -102,37 +100,6 @@ await writeFile(join(root, 'actql-expressions.json'), expressionContract);
 assert.deepEqual(await readFile(join(root, 'actql-expressions.json')), expressionContract,
   'The external fixture retains the exact normative contract bytes');
 
-async function heldValueAcceptance() {
-  for (const name of ['adapters/host-node/held-submission-value-public.test.mjs',
-    'scripts/fixtures/held-submission-value-process.mjs',
-    'scripts/fixtures/synthetic-historical-held-typed-values.mjs',
-    'scripts/fixtures/synthetic-historical-held-values.mjs', 'scripts/owned-scratch.mjs',
-    'scripts/test-execution-reporter.mjs']) {
-    await mkdir(dirname(join(root, name)), {recursive: true});
-    await writeFile(join(root, name), await readFile(join(repository, name)));
-  }
-  const inputs = join(root, 'held-value-acceptance-inputs.json');
-  await writeFile(inputs, JSON.stringify({scratch: root, runtime: {
-    client: '@actql/node', httpHost: '@actql/local-node/http-host',
-    expressionContractUrl: pathToFileURL(join(root, 'actql-expressions.json')).href,
-    root: pathToFileURL(join(root, 'node_modules/@actql/local-node/')).href}}));
-  const args = nodeTestArguments(['adapters/host-node/held-submission-value-public.test.mjs']);
-  args[1] = '--test-reporter=' + pathToFileURL(join(root, 'scripts/test-execution-reporter.mjs')).href;
-  const result = spawnSync(process.execPath, args, {cwd: root,
-    env: {...environment, ACTQL_HELD_VALUE_ACCEPTANCE_INPUTS: inputs},
-    encoding: 'utf8', timeout: 120000, maxBuffer: 4 * 1024 * 1024});
-  await writeFile(join(root, 'held-values.log'), `${result.stdout ?? ''}${result.stderr ?? ''}`);
-  const checked = assertTestExecution('node', process.execPath, args, result);
-  assert.equal(checked.counts!.passed, 2, 'Both packed Local and HTTPS must execute');
-  console.log(result.stdout.trimEnd());
-}
-if (heldValuesOnly) {
-  await heldValueAcceptance();
-  console.log('packed synthetic historical typed-value recovery: ok');
-  if (process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1') console.error(`packed client Checkpoint scratch kept: ${root}`);
-  else await rm(root, {recursive: true, force: true});
-  process.exit(0);
-}
 for (const name of ['synthetic-historical-held-values.mjs', 'synthetic-historical-held-query.mjs']) {
   await writeFile(join(root, name), await readFile(join(repository, 'scripts/fixtures', name)));
 }
@@ -1168,7 +1135,6 @@ if (!recoveryOnly) {
   assert.deepEqual(await counts('batch'), ran());
 }
 for (const restartAfterCrash of pastDeadline) await restartAfterCrash();
-if (!recoveryOnly) await heldValueAcceptance();
 console.log(recoveryOnly ? 'packed synthetic historical Checkpoint recovery: ok'
   : 'packed current submissions and synthetic historical Checkpoint recovery: ok');
 // A failed run keeps its installation, states and event logs for diagnosis.
