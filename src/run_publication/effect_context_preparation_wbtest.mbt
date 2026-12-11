@@ -358,7 +358,7 @@ test "Effect context streams the exact admitted dependency subtree with independ
 }
 
 ///|
-test "Sealed row replay preserves the original context bytes and identity" {
+test "Effect context preserves bytes and identity with a sealed Result reference" {
   let row = "{\"s\":\"é😀\"}"
   let snapshot = snapshot_admission_finish(
     snapshot_admission_fixture("[" + row + "]", ["s"], 1),
@@ -383,7 +383,7 @@ test "Sealed row replay preserves the original context bytes and identity" {
 }
 
 ///|
-test "Inexact sealed row bytes stop capture and close the replay" {
+test "Effect context accepts the reference and payload admission rejects noncanonical rows" {
   let snapshot = snapshot_admission_finish(
     snapshot_admission_fixture("[{\"s\":\"x\"}]", ["s"], 1),
     1,
