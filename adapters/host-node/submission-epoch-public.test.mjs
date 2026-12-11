@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {generateKeyPairSync} from 'node:crypto';
-import {mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {createServer} from 'node:https';
@@ -16,21 +16,42 @@ import {observeHostSqlite} from './fixtures/host-sqlite-observation.mjs';
 import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {connect as connectRemote, getSubmissionInput, getSubmissionOutcome,
   getSubmissionAttempt, explainSubmission, formatSubmission} from '../../packages/sdk/index.mjs';
-import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from './embedded-local.mjs';
 import {fixtureCertificates} from '../site-node/https-exchange-fixture.mjs';
-import {openClientRequestJournal} from './client-request-journal.mjs';
-import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {observeCombinedSubmissionMaintenance} from './fixtures/combined-submission-retirement.fixture.mjs';
+import {configuration as modelConfiguration} from '../../scripts/fixtures/installed-infer-fixture.mjs';
+import {providerBindingOriginals} from '../../scripts/fixtures/model-provider-binding-fixture.mjs';
+
+const maintenance = observeCombinedSubmissionMaintenance();
+test.after(() => maintenance.close());
+const {connectEmbeddedLocal, openInstalledRemoteHttpHost} = await import('./embedded-local.mjs');
+
+// Keep the signed Account configuration on the installed combined-model route.
+async function retirementModelInstallation() {
+  const environment = JSON.parse(await readFile(new URL('../../spec/local-check-environment.json', import.meta.url), 'utf8'));
+  const unexpectedModelWork = () => assert.fail('Submission retirement must not run a Model');
+  return {
+    modelInstallation: modelConfiguration(environment).installation,
+    hostCapacityPolicy: environment.host_policy_profile.capacity,
+    llm: {transport: () => [{providerId: 'models/packed', validatePrompt: () => false,
+      bindingOriginals: providerBindingOriginals('models/packed', {selector: 'packed-risk-model'}),
+      physicalPreflight: unexpectedModelWork, observeEgress: unexpectedModelWork, invoke: unexpectedModelWork,
+      quantityCapacity: {limits: {tokens: 1n, costUnits: 0n, durationMs: 1n},
+        perAttempt: {tokens: 1n, costUnits: 0n, durationMs: 1n}},
+    }]},
+  };
+}
 
 // These public SQL inputs omit RESULT. The ordinary Source frontend selects
 // its public_primary Result `main` (source_frontend/lower.mbt), while the
 // internal stage keeps `rows`; no structured `answer` export is authored here.
 const invocationHint = 'Keep the original submission reference and use a currently authorized lookup. This invocation outcome does not establish another invocation\'s acceptance, grant permission to resubmit, or authorize changed input or a new restart decision.';
-function observeAdmissionCounts(t, directory) {
+function observeAdmissionCounts(t, directory, combinedRetirement = false) {
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const combined = join(directory, stateDirectory, journalDatabaseFile);
   const separate = join(directory, 'requests', 'client-requests.sqlite3');
   const read = observeHostSqlite(t, path => path === combined || path === separate);
   return () => read((prepare, path) => {
+    if (combinedRetirement) assert.equal(path, combined);
     if (path === combined) {
       assert.equal(prepare('PRAGMA application_id').get().application_id, localSqliteCombinedFormat.applicationId);
       const {intents, issued, requests} = prepare(`SELECT
@@ -40,7 +61,16 @@ function observeAdmissionCounts(t, directory) {
         (SELECT COUNT(*) FROM actql_records WHERE namespace = 'client_runs') AS requests`).get();
       assert.match(issued, /^(0|[1-9][0-9]*)$/u);
       assert(Number.isSafeInteger(Number(issued)));
-      return {intents, issued: Number(issued), requests};
+      const counts = {intents, issued: Number(issued), requests};
+      if (combinedRetirement) {
+        const mark = prepare(`SELECT CAST(body AS TEXT) AS count FROM actql_records
+          WHERE namespace = 'client_submitted_intent_retirement' AND record_key = 'retired'`).get();
+        const count = mark?.count ?? '0';
+        assert.match(count, /^(0|[1-9][0-9]*)$/u);
+        assert(Number.isSafeInteger(Number(count)));
+        return {...counts, retired: Number(count)};
+      }
+      return counts;
     }
     return {...prepare(`SELECT
       (SELECT COUNT(*) FROM client_submitted_intents) AS intents,
@@ -49,10 +79,17 @@ function observeAdmissionCounts(t, directory) {
   });
 }
 
-async function installedFixture(t, entrance, {loseSubmissionReply = false, outcome = 'allow', epochClock, observeAdmission = false} = {}) {
+async function installedFixture(t, entrance, {loseSubmissionReply = false, outcome = 'allow', epochClock,
+  observeAdmission = false, combinedRetirement = false} = {}) {
   const root = await mkdtemp(join(tmpdir(), 'actql-d-submission-public-'));
   const directory = join(root, 'host');
-  const storedAdmissionCounts = observeAdmission ? observeAdmissionCounts(t, join(realpathSync(root), 'host')) : undefined;
+  if (combinedRetirement) {
+    // The combined Host uses Date.now at admission and the injected clock at issuance.
+    // Give both sides the same deterministic expiry and rewind.
+    t.mock.method(Date, 'now', epochClock);
+  }
+  const storedAdmissionCounts = observeAdmission || combinedRetirement
+    ? observeAdmissionCounts(t, join(realpathSync(root), 'host'), combinedRetirement) : undefined;
   const principalId = userInfo().username;
   const keys = generateKeyPairSync('ed25519');
   let computes = 0, client, host, server, port = 0, loseReply = loseSubmissionReply;
@@ -90,11 +127,13 @@ async function installedFixture(t, entrance, {loseSubmissionReply = false, outco
       await rm(root, {recursive: true, force: true});
     }
   });
+  const installation = {directory, authorization,
+    ...(combinedRetirement ? await retirementModelInstallation() : {})};
   const open = async () => {
     if (entrance === 'local') client = await connectEmbeddedLocal({mode: 'local', owner: 'local',
-      durability: 'durable', installation: {directory, authorization}});
+      durability: 'durable', installation});
     else {
-      host = await openInstalledRemoteHttpHost({directory, authorization, authenticate: () => principalId});
+      host = await openInstalledRemoteHttpHost({...installation, authenticate: () => principalId});
       server = createServer({key: certificates.key, cert: certificates.cert}, (request, response) => {
         if (loseReply && ['/submit-intent', '/restart-intent'].some(route => request.url.endsWith(route))) {
           loseReply = false;
@@ -111,10 +150,15 @@ async function installedFixture(t, entrance, {loseSubmissionReply = false, outco
     }
   };
   await open();
+  const retire = (reference, now) => {
+    assert.deepEqual(storedAdmissionCounts(), {intents: 1, issued: 1, retired: 0, requests: 0});
+    assert.equal(maintenance.retire(directory, reference, now, 0n), true);
+    assert.deepEqual(storedAdmissionCounts(), {intents: 0, issued: 1, retired: 1, requests: 0});
+  };
   return {get client() {return client;}, get computes() {return computes;},
     get root() {return root;}, get certificates() {return certificates;},
     get endpoint() {return server && `https://127.0.0.1:${server.address().port}/`;},
-    loseNextReply() {loseReply = true;}, close, open, storedAdmissionCounts};
+    loseNextReply() {loseReply = true;}, close, open, storedAdmissionCounts, retire};
 }
 
 for (const entrance of ['local', 'https']) {
@@ -365,21 +409,15 @@ for (const entrance of ['local', 'https']) {
 for (const [entrance, lostReply] of [['local', false], ['https', false], ['https', true]]) {
   test(`${entrance}${lostReply ? ' lost reply' : ''}: explicit unresolved-history restart retains both identities at the public Host`, async t => {
     let now = 1_800_000_000_000;
-    const f = await installedFixture(t, entrance, {epochClock: () => now});
+    const f = await installedFixture(t, entrance, {epochClock: () => now, combinedRetirement: true});
     const originalRef = f.client.newSubmission({nonce: 'original-retired-refusal'});
     await assert.rejects(f.client.startSource('SELECT missing AS n', {format: 'sql', submissionRef: originalRef}),
       {code: 'SubmissionNotAccepted'});
     assert.equal(f.computes, 0);
     await f.close(); now += 1000;
-    const journal = openClientRequestJournal(join(f.root, 'host/requests'), {
-      submissionEpochTtlMs: 1000, submissionEpochNow: () => now,
-    });
-    try {
-      assert.deepEqual(journal.retireSubmittedIntent(originalRef, {
-        authorityScopeCid: originalRef.epoch.authorityScopeCid,
-        currentAuthorization: true, expectedRevision: 0,
-      }, moon), {retired: true});
-    } finally {journal.close();}
+    await f.open();
+    f.retire(originalRef, now);
+    await f.close();
     await f.open();
     assert.equal((await f.client.lookupSubmission(originalRef)).kind, 'unresolvable');
     const freshRef = f.client.newSubmission({nonce: 'deliberately-new-work'});
@@ -459,7 +497,7 @@ for (const entrance of ['local', 'https']) {
 for (const entrance of ['local', 'https']) {
   test(`${entrance}: retired pre-Run history stays unresolvable at the public original lookup`, async t => {
     let now = 1_800_000_000_000;
-    const f = await installedFixture(t, entrance, {epochClock: () => now});
+    const f = await installedFixture(t, entrance, {epochClock: () => now, combinedRetirement: true});
     const submissionRef = f.client.newSubmission({nonce: 'retired-original-refusal'});
     await writeFile(join(f.root, 'retired-original-submission.json'),
       JSON.stringify({submissionRef, text: 'SELECT missing AS n', format: 'sql'}),
@@ -473,15 +511,9 @@ for (const entrance of ['local', 'https']) {
     now += 1000;
     // Trusted Host retention maintenance uses the same existing request
     // journal. Client observation below never invokes this maintenance API.
-    const journal = openClientRequestJournal(join(f.root, 'host/requests'), {
-      submissionEpochTtlMs: 1000, submissionEpochNow: () => now,
-    });
-    try {
-      assert.deepEqual(journal.retireSubmittedIntent(submissionRef, {
-        authorityScopeCid: submissionRef.epoch.authorityScopeCid,
-        currentAuthorization: true, expectedRevision: 0,
-      }, moon), {retired: true});
-    } finally {journal.close();}
+    await f.open();
+    f.retire(submissionRef, now);
+    await f.close();
     await f.open();
     const expected = {kind: 'unresolvable', submissionRef,
       problem: {code: 'submission_history_unresolvable'}};
@@ -551,34 +583,17 @@ for (const entrance of ['local', 'https']) {
 for (const entrance of ['local', 'https']) {
   test(`${entrance}: expired retired submission cannot regain admission custody or create a Run`, async t => {
     let now = 1_800_000_000_000;
-    const f = await installedFixture(t, entrance, {epochClock: () => now});
+    const f = await installedFixture(t, entrance, {epochClock: () => now, combinedRetirement: true});
     const originalRef = f.client.newSubmission({nonce: 'expired-retired-admission'});
     await assert.rejects(f.client.startSource('SELECT missing AS n',
       {format: 'sql', submissionRef: originalRef}), {code: 'SubmissionNotAccepted'});
     assert.equal(f.computes, 0);
     await f.close(); now = originalRef.epoch.expiresAt;
-    const journal = openClientRequestJournal(join(f.root, 'host/requests'), {
-      submissionEpochTtlMs: 1000, submissionEpochNow: () => now,
-    });
-    try {
-      assert.deepEqual(journal.retireSubmittedIntent(originalRef, {
-        authorityScopeCid: originalRef.epoch.authorityScopeCid,
-        currentAuthorization: true, expectedRevision: 0,
-      }, moon), {retired: true});
-    } finally {journal.close();}
     await f.open();
-    const counts = () => {
-      const database = new DatabaseSync(join(f.root, 'host/requests/client-requests.sqlite3'),
-        {readOnly: true});
-      try {
-        const row = database.prepare(`SELECT
-          (SELECT COUNT(*) FROM client_submitted_intents) AS intents,
-          (SELECT issued_count FROM client_submitted_intent_custody WHERE singleton = 1) AS issued,
-          (SELECT retired_count FROM client_submitted_intent_retirement WHERE singleton = 1) AS retired,
-          (SELECT COUNT(*) FROM client_requests) AS requests`).get();
-        return Object.fromEntries(Object.entries(row).map(([key, value]) => [key, Number(value)]));
-      } finally {database.close();}
-    };
+    f.retire(originalRef, now);
+    await f.close();
+    await f.open();
+    const counts = f.storedAdmissionCounts;
     const expectedCounts = {intents: 0, issued: 1, retired: 1, requests: 0};
     assert.deepEqual(counts(), expectedCounts);
     // Corrected text cannot reactivate an expired original identity, even
