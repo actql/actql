@@ -2681,7 +2681,21 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const standardLocal = mode === 'local' && configuredAccount === undefined &&
     (authorization === undefined || authorization !== null && typeof authorization === 'object' && !Array.isArray(authorization));
   const checkpointAuthorization = configuredAccount ?? (standardLocal ? authorization : undefined);
-  const remoteWithoutAuthorization = mode === 'remote' && authorization === undefined;
+  const missingRemoteSubmissionAccount = mode === 'remote' && configuredAccount === undefined
+    ? authorization === undefined ? 'authorization_omitted' : 'account_missing'
+    : undefined;
+  const reportSubmissionEpochAvailability = (report: DiagnosticDelivery) => {
+    if (missingRemoteSubmissionAccount !== undefined) {
+      if (authorization?.observe === undefined) {
+        process.emitWarning(missingRemoteSubmissionAccount, 'SubmissionEpochUnavailable');
+      } else {
+        report('submission_epoch_unavailable', {reason: missingRemoteSubmissionAccount});
+      }
+    }
+  };
+  const authorizesSubmissionOperation = (operation: string) =>
+    missingRemoteSubmissionAccount === undefined ||
+    operation !== 'submit-intent' && operation !== 'submit-named-intent' && operation !== 'restart-intent';
   const modelSdkInstallation = llm === undefined ? undefined : preparation.modelSdkInstallation();
   const checkpointModel = modelInstallation ?? modelSdkInstallation?.verifiedSdkInstallations ??
     (llm !== undefined && project !== undefined &&
@@ -4614,19 +4628,21 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         detail as Parameters<NonNullable<typeof observation>['diagnostic']>[1]);
       delivery(event, detail);
     }, {close: delivery.close, status: delivery.status});
+    reportSubmissionEpochAvailability(diagnostic);
     const withOperation = observation === undefined ? undefined :
       (operation: Parameters<BootstrapPort['perform']>[0], run: () => Promise<unknown>) =>
         observation.run(operation, undefined, run);
     const connectionPorts = {
       workspaceForPrincipal: () => workspaceId,
       async authorizeConnection(request: Parameters<InProcessInstall['authorizeConnection']>[0]) {
+        if (!authorizesSubmissionOperation(request.operation)) return false;
         if (request.operation === 'checkpoints' || request.operation === 'checkpoint-review' || request.operation === 'resolve') {
           return checkpointConnection(request);
         }
         return await authorizeReadConnection(request) || request.operation === 'connect' && checkpointConnection(request);
       },
       negotiate: bindNodeHostNegotiation(moon, scope.authorityScopeCid, mode, false, resultReadLimits,
-        request => request.principalId === principal
+        request => missingRemoteSubmissionAccount === undefined && request.principalId === principal
           ? issueNodeClientSubmissionEpoch({journal: canonicalJournal, moon, authorizedScope}, request)
           : Promise.resolve(undefined)),
     };
@@ -7162,9 +7178,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const {resultReadLimits, limits: resultDeliveryLimits, frameLimits} = resultReadSettings();
     const negotiate = bindNodeHostNegotiation(moon, authorityScopeCid, mode,
       typeof moon.clientSubmittedIntentRequestsDebug === 'function', resultReadLimits,
-      request => hostConnection(request) ? issueNodeClientSubmissionEpoch({
+      request => missingRemoteSubmissionAccount === undefined && hostConnection(request) ? issueNodeClientSubmissionEpoch({
         journal: journal!, moon, authorizedScope: actor => hostConnection(actor) ? authorizedScope(actor) : undefined,
       }, request) : Promise.resolve(undefined));
+    reportSubmissionEpochAvailability(diagnostic);
     const initializePublicationServices = async (): Promise<ActivatedEmbeddedHost> => {
     try {
     if (preparation !== undefined) {
@@ -9399,10 +9416,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         [error, original.prepared, original.requested]);
     }}));
   const submissionService = installNodeClientSubmission({journal: journal!, moon,
-    authorizedScope(value) {
-      if (remoteWithoutAuthorization) throw clientOperationError('ClientConnectionDenied');
-      return hostConnection(value) ? authorizedScope(value) : undefined;
-    },
+    authorizedScope: value => hostConnection(value) ? authorizedScope(value) : undefined,
     prepareSubmit, submit: submit as SubmissionPort['submit'], lookupRequest: lookupHeld,
     retainedModelReplay,
     checkSubmissionInput: check as NonNullable<SubmissionPort['checkSubmissionInput']>,
@@ -10406,13 +10420,15 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       readWorkspace,
     }),
   });
+  const authorizeRetainedConnection = createLocalReadConnectionAuthorization({profile: 'retained', checkpointOperation,
+    checkpointConnection, hostConnection, authorizeLocalRun, namespaceId, authorityScopeCid});
   const hostOperations = {
     observe: observed,
     // A service Workspace is an installed network target label. It does not
     // replace the Local namespace, root-derived authority scope or policy.
     workspaceForPrincipal: () => workspaceId,
-    authorizeConnection: createLocalReadConnectionAuthorization({profile: 'retained', checkpointOperation, checkpointConnection,
-      hostConnection, authorizeLocalRun, namespaceId, authorityScopeCid}),
+    authorizeConnection: (request: Parameters<typeof authorizeRetainedConnection>[0]) =>
+      authorizesSubmissionOperation(request.operation) && authorizeRetainedConnection(request),
     // Inspect and Explanation check the Account on their own selected reads,
     // before even the scalar Journal probe. Other read entry rules stay intact.
     negotiate, prepareSubmit, check, plan, staticEffectExplanation, inspectRun, runPlan, runExplanation,
@@ -10632,8 +10648,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
 // handles at most `sweepPage` items and continues until none remain.
 // `observe(step, detail)` is bounded best-effort diagnostics and cannot stop
 // execution. `faultInjection(step, detail)` is an explicit awaited test hook;
-// `beforeDispatch` remains a required execution barrier. Without a
-// configuration the Missing account denies every request; nothing allows it.
+// `beforeDispatch` remains a required execution barrier. A Host without an
+// Account publishes no submission epoch. Static operations and registered
+// Checkpoint readers keep their existing entry authorization.
 export function openInstalledRemoteHttpHost(options: InstalledRemoteHostOptions) {
   return openPreparedInstalledHost(options, 'remote');
 }

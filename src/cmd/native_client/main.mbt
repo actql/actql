@@ -1932,7 +1932,7 @@ async fn execute(matches : @argparse.Matches) -> String raise ClientStop {
     Some(value) => stop("ClientHostHTTP" + value.status.to_string())
     None => stop("ClientTransportUnknown")
   }
-  if operation == "new-submission" {
+  if operation == "new-submission" || submitting {
     let profile = @json.parse(confirmed) catch {
       _ => stop("InvalidHostProfile")
     }
@@ -1940,17 +1940,19 @@ async fn execute(matches : @argparse.Matches) -> String raise ClientStop {
       fields.get("submissionEpoch") is Some(epoch) else {
       stop("SubmissionEpochUnavailable")
     }
-    let reference = Json::object(
-      Map([
-        ("epoch", epoch),
-        ("nonce", Json::string(required(child, "request-id"))),
-      ]),
-    )
-    if !valid_submission_ref(reference) {
-      stop("InvalidSubmissionRef")
+    if operation == "new-submission" {
+      let reference = Json::object(
+        Map([
+          ("epoch", epoch),
+          ("nonce", Json::string(required(child, "request-id"))),
+        ]),
+      )
+      if !valid_submission_ref(reference) {
+        stop("InvalidSubmissionRef")
+      }
+      transport.finish_compatibility()
+      return encode_request_json(reference, response_max)
     }
-    transport.finish_compatibility()
-    return encode_request_json(reference, response_max)
   }
   let response = transport.post(
     endpoint + "actql/client/0.1/" + route,
