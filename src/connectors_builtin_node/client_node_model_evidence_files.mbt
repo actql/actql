@@ -371,6 +371,7 @@ fn ClientNodeModelEvidenceFiles::read_committed(
   cover : (Int64) -> Bool,
   observe_reference~ : ((@publication_host.ClientJournalPhysicalExactRow) -> Unit)? = None,
   on_corrupt~ : () -> Unit = () => (),
+  before_read~ : (Int32) -> Unit = _ => (),
 ) -> Bytes? {
   let read = client_bind_node_publication_read(
     rows.record_reader(),
@@ -389,10 +390,11 @@ fn ClientNodeModelEvidenceFiles::read_committed(
       maximum.min(self.record_maximum),
     )
     is Some(reference) &&
-    cover(7L * reference.bytes.to_int64() + 512L) &&
-    self.read(key, reference, on_corrupt~) is Ok(body) else {
+    cover(7L * reference.bytes.to_int64() + 512L) else {
     return None
   }
+  before_read(reference.bytes)
+  guard self.read(key, reference, on_corrupt~) is Ok(body) else { return None }
   if observe_reference is Some(observe) {
     observe({ namespace_name: self.layout.record_namespace(), row, })
   }

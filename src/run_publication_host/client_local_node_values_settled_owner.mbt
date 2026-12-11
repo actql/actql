@@ -122,6 +122,7 @@ pub fn prepare_client_recovered_direct_model_stop(
   at : String,
   result_names : Array[String],
   fund : (Int64, Int64) -> Bool,
+  unresolved~ : Bool = false,
 ) -> Result[ClientRunStateStorageUpdate, ClientSavedRunStateUpdateIssue] {
   guard saved.can_stop_recovered_direct_model() is Ok(true) else {
     return Err(OriginalUnavailable)
@@ -129,10 +130,12 @@ pub fn prepare_client_recovered_direct_model_stop(
   let (row, run) = saved.run()
   let (snapshot, _, _) = saved.originals()
   let (point, _) = client_local_node_values_execution_owner_point(run.request)
-  let outcome : @publication.RunOutcomeStatus = if run.cancellation_requested() {
-    Cancelled
+  let outcome : @publication.RunOutcomeStatus? = if unresolved {
+    None
+  } else if run.cancellation_requested() {
+    Some(Cancelled)
   } else {
-    Failed
+    Some(Failed)
   }
   guard admit_client_local_node_values_execution_owner_receipt(
       run.request,
@@ -151,8 +154,9 @@ pub fn prepare_client_recovered_direct_model_stop(
       65536,
       8192,
       64,
-      observed_terminal_outcome=Some(outcome),
-      failure_message=if outcome is Failed {
+      observed_terminal_outcome=outcome,
+      execution_unknown=unresolved,
+      failure_message=if outcome is Some(Failed) {
         Some("The Model response violated its execution contract.")
       } else {
         None

@@ -39,6 +39,7 @@ fn read_node_model_settlement_wire(
   location : @model.ModelCallSettlementEvidenceLocation,
   held : Int64,
   observe_reference~ : ((@publication_host.ClientJournalPhysicalExactRow) -> Unit)? = None,
+  before_read~ : (Int32) -> Unit = _ => (),
 ) -> (String, Int32)? {
   guard @publication.private_evidence_aad(location.role, location.cid)
     is Some(aad) &&
@@ -49,6 +50,7 @@ fn read_node_model_settlement_wire(
       storage,
       needed => (storage.fund)(held + needed),
       observe_reference~,
+      before_read~,
     )
     is Some(body) else {
     return None
@@ -91,6 +93,7 @@ fn read_node_model_saved_settlement(
   evidence : ClientNodeModelEvidenceStorage,
   raw : @publication.RunEvidenceValue?,
   observe_reference~ : ((@publication_host.ClientJournalPhysicalExactRow) -> Unit)? = None,
+  before_read~ : (Int32) -> Unit = _ => (),
 ) -> Result[ClientNodeSavedModelSettlement?, @node_journal.HostError] {
   let unavailable = node_publication_coded_error("ModelSettlementCustodyLost")
   let terminal_failure = locations.length() < 6
@@ -105,6 +108,7 @@ fn read_node_model_saved_settlement(
         location,
         held,
         observe_reference~,
+        before_read~,
       )
       is Some((wire, bytes)) else {
       return Err(unavailable)
@@ -155,6 +159,7 @@ fn read_node_model_saved_settlement(
       location,
       held,
       observe_reference~,
+      before_read~,
     )
     is Some((bundle_wire, bytes)) else {
     return Err(unavailable)
@@ -355,6 +360,7 @@ pub fn client_read_node_model_call_slot(
   slot : Int32,
   evidence : ClientNodeModelEvidenceStorage,
   raw : @publication.RunEvidenceValue?,
+  before_read : (Int32) -> Unit,
 ) -> Result[ClientNodeReadModelCall?, @node_journal.HostError] {
   let unavailable = node_model_entry_unavailable()
   guard @model.prepared_model_scope(prepared) is Some(scope) &&
@@ -407,6 +413,7 @@ pub fn client_read_node_model_call_slot(
                 original.locations,
                 evidence,
                 raw,
+                before_read~,
               ).map(value => {
                 received_bundle = value.map(saved => saved.bundle)
                 let stopped = if value is None {
@@ -484,7 +491,14 @@ pub fn client_restore_node_model_call(
   raw : @publication.RunEvidenceValue?,
 ) -> Result[ClientNodeRestoredModelCall?, @node_journal.HostError] {
   client_read_node_model_call_slot(
-    journal, run, prepared, publisher, slot, evidence, raw,
+    journal,
+    run,
+    prepared,
+    publisher,
+    slot,
+    evidence,
+    raw,
+    _ => (),
   ).bind(saved => {
     match saved {
       None => Ok(None)

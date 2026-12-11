@@ -117,7 +117,8 @@ type Runtime = Readonly<{
   clientReadNodeModelCallEntry(journal: Journal['scopedFacts'], run: OriginalRun,
     prepared: object, slot: number): object;
   clientReadNodeModelCallSlot(journal: Journal['scopedFacts'], run: OriginalRun, prepared: object,
-    publisher: object, slot: number, evidence: EvidenceStorage, raw: object | undefined): object;
+    publisher: object, slot: number, evidence: EvidenceStorage, raw: object | undefined,
+    beforeRead: (bytes: number) => void): object;
   clientReadNodeModelSettlementRawHolding(journal: Journal['scopedFacts'], run: OriginalRun, prepared: object,
     publisher: object, slot: number, evidence: EvidenceStorage): unknown;
   clientAdmitNodeModelRawHolding(wire: string, semanticCid: string, fund: EvidenceStorage['fund']): unknown;
@@ -453,9 +454,9 @@ export function bindNodeModelEntryJournal(moon: unknown, {scopedFacts}: Journal,
       )) as SavedModelCallEntry | undefined;
     },
     readSlot(preparedCallSet: object, publisher: object, slot: number, evidence: EvidenceStorage,
-        raw?: object): SavedModelCall | undefined {
+        raw?: object, beforeRead: (bytes: number) => void = () => {}): SavedModelCall | undefined {
       return runtimeUnboxedReferenceOption(receive(runtime.clientReadNodeModelCallSlot(
-        scopedFacts, original, preparedCallSet, publisher, slot, evidence, raw))) as SavedModelCall | undefined;
+        scopedFacts, original, preparedCallSet, publisher, slot, evidence, raw, beforeRead))) as SavedModelCall | undefined;
     },
   });
 }
@@ -575,11 +576,7 @@ export function bindNodeModelContinuationCalls(moon: unknown, journal: Journal, 
       await withEvidence(storage => rawHolding(slot, {...storage, fund: fundRead}));
     const raw = await savedRaw(slot, holding, beforeRead);
     return withEvidence(storage => {
-      const read = bound.readSlot(preparedCallSet, publisher, slot, {...storage,
-        fund(bytes) {
-          beforeRead?.(Number(bytes));
-          return fundRead(bytes);
-        }}, raw);
+      const read = bound.readSlot(preparedCallSet, publisher, slot, {...storage, fund: fundRead}, raw, beforeRead);
       const settlement = read?.settlement;
       if (settlement === undefined) throw unavailable();
       try {

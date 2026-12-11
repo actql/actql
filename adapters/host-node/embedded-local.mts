@@ -6876,7 +6876,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         clientReadNodeDirectModelRecovery(saved: object, records: unknown, fund: (bytes: bigint) => boolean,
           fundSource: (bytes: number, nodes: number, depth: number) => boolean): unknown;
         clientReadNodeDirectModelSendMask(journal: Scoped, scope: string, count: number): unknown;
-        clientCommitRecoveredNodeDirectModelFailure(journal: Scoped, saved: object, stopped: object,
+        clientCommitRecoveredNodeDirectModelStop(journal: Scoped, saved: object, stopped: object | undefined,
           recovery: NodeModelJournalOriginal,
           scopes: readonly RecoveredScope[], at: string,
           fundBody: (bytes: bigint) => boolean, assertCurrent: () => void,
@@ -6930,6 +6930,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           let stopped: object | undefined;
           let originalForStop: NodeModelJournalOriginal | undefined;
           let stoppedWriteAbsent = false;
+          let unresolved = false;
           // Authenticate retained input before registering active dispatch.
           // A refused file read leaves the saved Run available for observation.
           try {
@@ -7047,10 +7048,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                   wrappedStop = cause;
                   throw cause;
                 }
+              } finally {
+                unresolved = selectModelJournal.unresolved();
               }
             },
             async observeStopped() {
-              if (stopped === undefined) {
+              if (stopped === undefined && !unresolved) {
                 await observeRun({ref, principalId: local.principal, connection: connect});
                 return;
               }
@@ -7072,7 +7075,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 const scopes = held.map(original => ({
                   scope_cid: original.scopeCid, slots: original.inventory.slots.length,
                 }));
-                const committed = checked(runtime.clientCommitRecoveredNodeDirectModelFailure(local.journal.scopedFacts,
+                const committed = checked(runtime.clientCommitRecoveredNodeDirectModelStop(local.journal.scopedFacts,
                   saved, stopped, originalForStop, scopes, now(), originalFund.body, () => {
                     if (!stopCurrent()) throw clientOperationError('ClientConnectionDenied');
                   }, (token: string, identity: string) =>

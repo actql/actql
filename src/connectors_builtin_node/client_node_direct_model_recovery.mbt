@@ -205,21 +205,22 @@ pub(all) struct ClientNodeRecoveredModelScope {
 }
 
 ///|
-fn recovered_node_model_originals_resolved(
+fn recovered_node_model_has_unresolved_original(
   reader : @node_sqlite.SqliteRecordLoan,
   definition_cid : String,
   scopes : FixedArray[ClientNodeRecoveredModelScope],
   fund : (Int64) -> Bool,
-) -> Bool {
+) -> Bool? {
   guard node_model_scope_index_point(reader, definition_cid, fund)
     is Ok(Some(index)) &&
     @model.read_model_scope_index(index.revision, index.body) is Some(locations) &&
     scopes.length() == locations.length() else {
-    return false
+    return None
   }
+  let mut unresolved = false
   for index, scope in scopes {
     guard scope.scope_cid == locations[index].scope_cid && scope.slots >= 0 else {
-      return false
+      return None
     }
     for slot in 0..<scope.slots {
       match
@@ -230,22 +231,22 @@ fn recovered_node_model_originals_resolved(
           fund,
         ) {
         Ok(None | Some(true)) => ()
-        Ok(Some(false)) | Err(_) => return false
+        Ok(Some(false)) => unresolved = true
+        Err(_) => return None
       }
     }
   }
-  true
+  Some(unresolved)
 }
 
 ///|
-/// Commit a Run failure only from an authenticated stopped settlement and the
-/// recovered owner's completed cleanup. Reuse the ordinary terminal state
-/// Write and the exact-successor check on a lost COMMIT response.
-#export_name("clientCommitRecoveredNodeDirectModelFailure")
-pub fn client_commit_recovered_node_direct_model_failure(
+/// Confirm the recovered owner's stop using its original settlement or an
+/// entered call with no response. Neither observation permits another send.
+#export_name("clientCommitRecoveredNodeDirectModelStop")
+pub fn client_commit_recovered_node_direct_model_stop(
   journal : @node_journal.Journal,
   saved : @publication_host.ClientLocalSavedRunOriginal,
-  stopped : ClientNodeStoppedModelSettlement,
+  stopped : ClientNodeStoppedModelSettlement?,
   recovery : @publication_host.ClientLocalNodeModelJournalOriginal,
   scopes : FixedArray[ClientNodeRecoveredModelScope],
   at : String,
@@ -261,14 +262,18 @@ pub fn client_commit_recovered_node_direct_model_failure(
   let definition_cid = @publication.publication_contract_identity(
     run.definition,
   )
-  guard @publication_host.client_request_identity_relation(
-      run.request,
-      stopped.request,
-    ) ==
-    @publication_host.SameRequest &&
-    definition_cid ==
-    @publication.publication_contract_identity(stopped.definition) &&
-    definition_cid ==
+  if stopped is Some(failure) {
+    guard @publication_host.client_request_identity_relation(
+        run.request,
+        failure.request,
+      ) ==
+      @publication_host.SameRequest &&
+      definition_cid ==
+      @publication.publication_contract_identity(failure.definition) else {
+      return Err(unavailable)
+    }
+  }
+  guard definition_cid ==
     @publication.publication_contract_identity(recovery.definition) &&
     @publication_host.client_request_identity_relation(
       run.request,
@@ -295,28 +300,35 @@ pub fn client_commit_recovered_node_direct_model_failure(
     rows => {
       let records = rows.record_reader()
       let read = client_bind_node_publication_read(records, fund_body, None)
-      guard recovered_node_model_originals_resolved(
+      let unresolved = stopped is None
+      let same_settlement = match stopped {
+        None => true
+        Some(failure) =>
+          records.matches(
+            "client_model_call_originals",
+            failure.entry.key,
+            Some({ revision: failure.entry.revision, body: failure.entry.body, }),
+          ) &&
+          records.matches(
+            "client_model_call_settlements",
+            failure.settlement.key,
+            Some({
+              revision: failure.settlement.revision,
+              body: failure.settlement.body,
+            }),
+          )
+      }
+      guard recovered_node_model_has_unresolved_original(
           records, definition_cid, scopes, fund_body,
-        ) &&
+        ) ==
+        Some(unresolved) &&
+        same_settlement &&
         records.matches(
           @publication.PUBLICATION_STORE_INDEX_NAMESPACE,
           storage_key,
           None,
         ) &&
         records.matches("metadata_deletion_fences", storage_key, None) &&
-        records.matches(
-          "client_model_call_originals",
-          stopped.entry.key,
-          Some({ revision: stopped.entry.revision, body: stopped.entry.body, }),
-        ) &&
-        records.matches(
-          "client_model_call_settlements",
-          stopped.settlement.key,
-          Some({
-            revision: stopped.settlement.revision,
-            body: stopped.settlement.body,
-          }),
-        ) &&
         read.point(owner_key.namespace_name, owner_key.key, owner_extent)
         is Ok(Some(owner)) &&
         @publication_host.prepare_client_recovered_direct_model_stop(
@@ -326,6 +338,7 @@ pub fn client_commit_recovered_node_direct_model_failure(
           at,
           @publication_host.client_compiled_run_result_names(recovery.compiled),
           fund_state,
+          unresolved~,
         )
         is Ok(update) else {
         @node_journal.abort_write(unavailable)
