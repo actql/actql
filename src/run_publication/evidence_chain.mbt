@@ -43,6 +43,7 @@ fn validate_durable_result_bindings(
   retentions : Array[PublicationContract],
   bindings : Array[PublicationContract],
   index_entry : PublicationContract,
+  captured~ : PublicationContract? = None,
 ) -> Result[Unit, PublicationCommitIssue] {
   let check = start_durable_binding_preparation(
     {
@@ -56,6 +57,7 @@ fn validate_durable_result_bindings(
       index_entry,
     },
     None,
+    captured~,
   )
   while true {
     match check.advance(256) {
@@ -145,7 +147,7 @@ fn evidence_contract_equal(
   max_depth : Int32,
 ) -> Bool {
   canonical_value_wire(value, max_wire_bytes, max_nodes, max_depth) ==
-  Some(contract.wire)
+  contract.wire
 }
 
 ///|

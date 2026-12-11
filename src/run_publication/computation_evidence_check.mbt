@@ -42,16 +42,14 @@ priv enum ComputationEvidencePhase {
     @json.FrozenArray[@json.CanonicalValue],
     Int32,
   )
-  Rows(Int32, CapturedResultSnapshotPreparation)
   Suffix
   SuffixCheck(ComputationSuffixPreparation)
   Done
 }
 
 ///|
-/// The existing chain validator's context hash and Result-row checks. Metadata
-/// leaf checks still use their original validators; no CID-only shortcut grants
-/// validity to a row inventory. Borrowed contracts remain with the caller.
+/// Validate the capture context and its exact Result references. The Store
+/// validates the referenced bytes under the original generation and binding.
 struct ComputationEvidenceCheck {
   mut inputs : ComputationEvidenceInputs?
   mut retained_capture : CapturedRunIssuancePreparation?
@@ -275,7 +273,7 @@ fn ComputationEvidenceCheck::step(
     ResultLookup(artifact, definition, name, index, offset) => {
       guard self.values.unwrap() is @json.Object(values) &&
         self.field_inventory.unwrap() is @json.Object(field_inventory) &&
-        @json.array_at(values, index) is Some((current, rows)) else {
+        @json.array_at(values, index) is Some((current, payload)) else {
         return Err(EvidenceInventoryMismatch("captured_results"))
       }
       let (compared, next, _) = @canonical.compare_utf16_fragment(
@@ -285,40 +283,57 @@ fn ComputationEvidenceCheck::step(
         None =>
           self.phase = ResultLookup(artifact, definition, name, index, next)
         Some(0) => {
-          guard rows is @json.Array(_) &&
-            @json.array_at(field_inventory, index)
+          guard @json.array_at(field_inventory, index)
             is Some((_, @json.Array(fields))) else {
             return Err(EvidenceInventoryMismatch("captured_results"))
           }
           // Both borrowed objects were admitted with exactly the same sorted
           // keys. Reuse this index; never repeat a synchronous name lookup.
-          self.phase = Fields(artifact, definition, rows, fields, 0)
+          self.phase = Fields(artifact, definition, payload, fields, 0)
         }
         Some(_) =>
           self.phase = ResultLookup(artifact, definition, name, index + 1, 0)
       }
     }
-    Fields(artifact, definition, rows, fields, index) =>
+    Fields(artifact, definition, payload, fields, index) =>
       if index == @json.array_count(fields) {
-        let child = match
-          start_captured_snapshot_value_check(
-            definition,
-            inputs.artifacts[artifact],
-            rows,
-            self.fields,
-            inputs.max_wire_bytes,
-            inputs.max_nodes,
-            inputs.max_depth,
-            self.max_workspace - self.live,
-          ) {
-          Ok(child) => child
-          Err(_) =>
-            return Err(EvidenceReferenceMismatch("captured_result_values"))
+        let original = inputs.artifacts[artifact]
+        guard read_captured_result_payload_reference(payload, original)
+          is Some(reference) else {
+          return Err(EvidenceReferenceMismatch("captured_result_payloads"))
         }
-        self.peak = Int32::max(self.peak, self.live + child.live)
-        self.phase = Rows(artifact, child)
+        if self.retained_snapshots is Some(snapshots) {
+          guard contract_string(definition, "result_name") is Some(name) &&
+            reference.byte_length <= 2147483647L &&
+            reference.row_count <= 2147483647L else {
+            return Err(EvidenceReferenceMismatch("captured_result_payloads"))
+          }
+          if self.reserve(12 + self.fields.length()) is Err(issue) {
+            return Err(issue)
+          }
+          snapshots[artifact] = Some({
+            name,
+            definition,
+            artifact: original,
+            physical_sha256: Some(reference.physical_sha256),
+            rows: None,
+            replay: None,
+            row_count: reference.row_count.to_int(),
+            fields: self.fields.copy(),
+            row_wire_bytes: reference.byte_length.to_int(),
+            row_nodes: 0,
+            row_depth: 0,
+          })
+        }
+        self.live -= self.fields.length()
+        self.fields.clear()
+        self.phase = Artifact(artifact + 1)
       } else {
-        guard @json.array_at(fields, index).unwrap() is @json.String(field) else {
+        guard @json.array_at(fields, index).unwrap() is @json.String(field) &&
+          !field.is_empty() &&
+          !self.fields.contains(field) &&
+          @canonical.normalize_nfc_lf(field) is Ok(normalized) &&
+          normalized == field else {
           return Err(EvidenceInventoryMismatch("captured_results"))
         }
         match self.reserve(1) {
@@ -326,40 +341,7 @@ fn ComputationEvidenceCheck::step(
           Ok(_) => ()
         }
         self.fields.push(field)
-        self.phase = Fields(artifact, definition, rows, fields, index + 1)
-      }
-    Rows(index, child) =>
-      match child.advance(1) {
-        Err(_) =>
-          return Err(EvidenceReferenceMismatch("captured_result_values"))
-        Ok((done, _)) => {
-          self.peak = Int32::max(self.peak, self.live + child.peak)
-          if done {
-            match self.retained_snapshots {
-              None => child.cancel()
-              Some(snapshots) => {
-                // SAME checked rows are borrowed from the original captured
-                // contract. Fund the transferred snapshot/field inventory
-                // before finish; no second parse or Result execution occurs.
-                match self.reserve(12 + child.fields.length()) {
-                  Err(issue) => return Err(issue)
-                  Ok(_) => ()
-                }
-                let snapshot = match child.finish() {
-                  Ok(value) => value
-                  Err(_) =>
-                    return Err(
-                      EvidenceReferenceMismatch("captured_result_values"),
-                    )
-                }
-                snapshots[index] = Some(snapshot)
-              }
-            }
-            self.live -= self.fields.length()
-            self.fields.clear()
-            self.phase = Artifact(index + 1)
-          }
-        }
+        self.phase = Fields(artifact, definition, payload, fields, index + 1)
       }
     Suffix => {
       if self.max_workspace - self.live < 16 {
@@ -449,7 +431,6 @@ pub fn ComputationEvidenceCheck::cancel(
     SuffixCheck(child) => child.cancel()
     ContentCheck(child) => child.cancel()
     ContextHash(cursor, _) => @json.cancel_emit(cursor)
-    Rows(_, child) => child.cancel()
     _ => ()
   }
   if self.writer is Some(writer) {

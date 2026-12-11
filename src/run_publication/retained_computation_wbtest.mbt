@@ -9,7 +9,7 @@ test "retained inventories preserve order and actual contract identity" {
   )
   let copy = admit_publication_contract(
     "result_definition",
-    a.wire,
+    publication_contract_json(a),
     65536,
     4096,
     32,

@@ -25,7 +25,7 @@ pub fn publication_contract_representation_extent(
   let text = contract.name.length().to_int64() +
     contract.identity_field.length().to_int64() +
     contract.identity.length().to_int64() +
-    contract.wire.length().to_int64()
+    contract.wire.map(wire => wire.length().to_int64()).unwrap_or(0L)
   if text > max_utf16_units.to_int64() {
     return Err(Encoding)
   }

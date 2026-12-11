@@ -301,6 +301,8 @@ fn local_values_publication_context_matches(
 /// occurrence. The checked bridge owns row/type/order validation; the existing
 /// Native publication Owner owns payload custody, commit and cleanup retries.
 /// No Run success, delivery grant or read permission is issued by preparation.
+/// A terminal caller can relinquish its ability to resume from the Compute
+/// outputs once every exact Result is sealed. Other callers keep their Work.
 pub fn NativeClientValuesWork::prepare_local_publication(
   self : NativeClientValuesWork,
   service : @native_publication.NativeRunPublicationService,
@@ -316,6 +318,7 @@ pub fn NativeClientValuesWork::prepare_local_publication(
   max_nodes : Int32,
   max_depth : Int32,
   model_leader~ : NativeClientMockModelWork? = None,
+  retire_terminal_execution~ : Bool = false,
 ) -> Result[
   @native_publication.NativePreparedCapturedRunPublication,
   NativeClientValuesPublicationIssue,
@@ -363,7 +366,12 @@ pub fn NativeClientValuesWork::prepare_local_publication(
     Err(issue) => return Err(issue)
   }
   if self.managed is Some(owner) && self.publication is None {
-    match @local.reserve_program_publication(owner, self.prepared) {
+    match
+      @local.reserve_program_publication(
+        owner,
+        self.prepared,
+        sealed_replay=service.uses_sealed_result_replay(),
+      ) {
       Ok(value) => self.publication = Some(value)
       Err(issue) => return Err(Preparation(issue))
     }
@@ -376,7 +384,12 @@ pub fn NativeClientValuesWork::prepare_local_publication(
   for index in 0..<results.length() {
     match
       self.prepare_result_export(
-        index, row_limits, max_entries, max_name_bytes, limits,
+        index,
+        row_limits,
+        max_entries,
+        max_name_bytes,
+        limits,
+        borrow_original=model_leader is None,
       ) {
       Ok(value) => bridges.push(value)
       Err(issue) => {
@@ -418,6 +431,12 @@ pub fn NativeClientValuesWork::prepare_local_publication(
     intent,
     occurrence,
     publication=self.publication,
+    after_all_results_sealed=if retire_terminal_execution &&
+      model_leader is None {
+      Some(() => self.retire_sealed_terminal_execution())
+    } else {
+      None
+    },
   ).map_err(issue => NativeClientValuesPublicationIssue::Publication(issue))
   // The synchronous persistence traversal and its receipt replay have ended.
   // Pending Store cleanup remains inside the original preparation result.

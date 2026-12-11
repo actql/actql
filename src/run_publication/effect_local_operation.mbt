@@ -347,7 +347,7 @@ pub fn admit_effect_local_operation_receipt(
 pub fn effect_local_operation_receipt_wire(
   receipt : EffectLocalOperationReceipt,
 ) -> String {
-  receipt.contract.wire
+  publication_contract_json(receipt.contract)
 }
 
 ///|
@@ -419,7 +419,7 @@ fn seal_effect_local_row_outcome(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[PublicationContract, EffectRowOutcomeIssue] {
-  let bytes = @utf8.encode(response.wire)
+  let bytes = @utf8.encode(publication_contract_json(response))
   let body = try {
     let writer = @encode.writer(max_wire_bytes, max_nodes, max_depth)
     @encode.begin_object(writer)

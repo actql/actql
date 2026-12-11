@@ -11,9 +11,10 @@ fn ordered_inventory_contract(
   {
     name,
     identity_field: "self_cid",
+    replay_wire_digest: None,
     wire_usage: None,
     identity: ordered_inventory_cid(digit),
-    wire: "{}",
+    wire: Some("{}"),
     value: stream_fixture_value("{}"),
   }
 }
@@ -43,7 +44,10 @@ fn ordered_inventory_snapshot_fixture(
       name,
       definition,
       artifact,
-      rows,
+      physical_sha256: None,
+      rows: Some(rows),
+      replay: None,
+      row_count: 1,
       fields: ["value"],
       row_wire_bytes,
       row_nodes,
@@ -131,7 +135,10 @@ test "capture input inventories use independent control and private slot limits"
       match check.finish().unwrap() {
         OrderedSnapshots(output) => {
           assert_eq(output.map(snapshot => snapshot.name), ["alpha", "beta"])
-          assert_eq(stream_fixture_wire(output[0].rows), "[{\"value\":7}]")
+          assert_eq(
+            stream_fixture_wire(output[0].rows.unwrap()),
+            "[{\"value\":7}]",
+          )
           guard input is Snapshots(_, _, borrowed) else { abort("wrong input") }
           assert_eq(borrowed.map(snapshot => snapshot.name), ["beta", "alpha"])
         }

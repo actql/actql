@@ -3,6 +3,8 @@ priv enum ProtocolValidationFrame {
   Visit(@json.CanonicalValue, Int32)
   ArrayNext(@json.FrozenArray[@json.CanonicalValue], Int32, Int32)
   ArrayResult(@json.FrozenArray[@json.CanonicalValue], Int32, Int32)
+  ReplayArrayNext(@json.CanonicalArrayReader, Int32, Int32)
+  ReplayArrayResult(@json.CanonicalArrayReader, Int32, Int32)
   ContainsNext(@json.FrozenArray[@json.CanonicalValue], Int32, Int32)
   ContainsResult(@json.FrozenArray[@json.CanonicalValue], Int32, Int32)
   TupleNext(@json.FrozenArray[@json.CanonicalValue], Array[Int32], Int32)
@@ -145,6 +147,16 @@ fn ProtocolValidationCursor::step(self : ProtocolValidationCursor) -> Unit {
                 pending.push(ArrayNext(values, items, 0))
               }
             }
+            @json.ReplayedArray(replay) => {
+              let count = replay.count
+              if unique ||
+                count < min_items ||
+                (max_items >= 0 && count > max_items) {
+                self.result = false
+              } else {
+                pending.push(ReplayArrayNext((replay.open)(), items, count))
+              }
+            }
             _ => self.result = false
           }
         ContainsRule(item) =>
@@ -202,6 +214,32 @@ fn ProtocolValidationCursor::step(self : ProtocolValidationCursor) -> Unit {
     ArrayResult(values, items, index) =>
       if self.result {
         pending.push(ArrayNext(values, items, index + 1))
+      }
+    ReplayArrayNext(reader, items, remaining) =>
+      try {
+        match (reader.poll)() {
+          @json.ArrayReplayProgress =>
+            pending.push(ReplayArrayNext(reader, items, remaining))
+          @json.ArrayReplayItem(value) if remaining > 0 => {
+            pending.push(ReplayArrayResult(reader, items, remaining - 1))
+            pending.push(Visit(value, items))
+          }
+          step => {
+            (reader.close)()
+            self.result = remaining == 0 && step is @json.ArrayReplayEnd
+          }
+        }
+      } catch {
+        _ => {
+          (reader.close)()
+          self.result = false
+        }
+      }
+    ReplayArrayResult(reader, items, remaining) =>
+      if self.result {
+        pending.push(ReplayArrayNext(reader, items, remaining))
+      } else {
+        (reader.close)()
       }
     ContainsNext(values, item, index) =>
       if index == @json.array_count(values) || self.budget.remaining < 1 {
@@ -337,6 +375,13 @@ fn ProtocolValidationCursor::advance(
 ///|
 fn ProtocolValidationCursor::cancel(self : ProtocolValidationCursor) -> Unit {
   self.closed = true
+  for frame in self.pending {
+    match frame {
+      ReplayArrayNext(reader, _, _) | ReplayArrayResult(reader, _, _) =>
+        (reader.close)()
+      _ => ()
+    }
+  }
   self.pending.clear()
   self.historical_run_state_root = None
   self.result = false

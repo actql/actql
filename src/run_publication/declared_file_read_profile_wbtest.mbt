@@ -23,10 +23,14 @@ test "declared-file read profile retains its independent identity and refuses th
   let transport = issue_file_lookup_transport(
     profile, static_request, 16384, 1024, 20,
   ).unwrap()
-  assert_true(transport.wire.contains(publication_contract_identity(profile)))
+  assert_true(
+    publication_contract_json(transport).contains(
+      publication_contract_identity(profile),
+    ),
+  )
   let restored = admit_publication_contract(
     "declared_file_content_read",
-    profile.wire,
+    publication_contract_json(profile),
     16384,
     1024,
     20,
@@ -35,7 +39,7 @@ test "declared-file read profile retains its independent identity and refuses th
   assert_true(
     admit_publication_contract(
       "native_file_content_read",
-      profile.wire,
+      publication_contract_json(profile),
       16384,
       1024,
       20,
@@ -45,7 +49,7 @@ test "declared-file read profile retains its independent identity and refuses th
   assert_true(
     admit_publication_contract(
       "declared_file_content_read",
-      profile.wire.replace(old="notes", new="other"),
+      publication_contract_json(profile).replace(old="notes", new="other"),
       16384,
       1024,
       20,

@@ -278,6 +278,7 @@ fn control_lookup_remaining_nodes(
           max_depth - 1,
         )
       }
+    @json.ReplayedArray(_) => raise @encode.InvalidStructure
     @json.Null | @json.Bool(_) | @json.Number(_) | @json.String(_) => ()
   }
   remaining

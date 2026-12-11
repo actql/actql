@@ -62,6 +62,7 @@ struct CapturedRunIssuancePreparation {
   mut peak : Int32
   mut closed : Bool
   mut source_work : Int64
+  mut wire_utf16_units : Int32
 }
 
 ///|
@@ -85,6 +86,7 @@ fn start_captured_computation_preparation(
     peak: 16,
     closed: false,
     source_work: 0L,
+    wire_utf16_units: 0,
   }
 }
 
@@ -436,6 +438,9 @@ fn CapturedRunIssuancePreparation::step(
               inputs.max_nodes,
               inputs.max_depth,
               self.max_workspace - self.live,
+              stream_wire=inputs.snapshots.any(snapshot => {
+                snapshot.replay is Some({ stream_wire: true, .. })
+              }),
             ) {
             Ok(child) => child
             Err(issue) => return Err(CaptureIssuanceContract(issue))
@@ -513,6 +518,7 @@ fn CapturedRunIssuancePreparation::step(
               Err(issue) => return Err(CaptureIssuanceContract(issue))
             }
             self.contract = Some(contract)
+            self.wire_utf16_units = child.wire_utf16_units
             let check = start_computation_evidence_check(
               {
                 run_definition: inputs.run_definition,
@@ -542,10 +548,7 @@ fn CapturedRunIssuancePreparation::step(
       // One synchronous canonical dependency/root preflight. Incremental
       // hash/parse/row steps are charged separately by this same continuation.
       if child.phase is Inventory {
-        if !captured_issuance_work(
-            work,
-            8L * child.inputs.unwrap().captured_run.wire.length().to_int64(),
-          ) {
+        if !captured_issuance_work(work, 8L * self.wire_utf16_units.to_int64()) {
           return Err(CaptureIssuanceEncoding)
         }
       }

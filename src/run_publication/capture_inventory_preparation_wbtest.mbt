@@ -11,7 +11,7 @@ fn capture_inventory_fixture(
       artifacts +
       ",\"result_fields\":" +
       fields +
-      ",\"result_values\":" +
+      ",\"result_payloads\":" +
       values +
       "}",
     ),
@@ -104,7 +104,7 @@ test "capture inventories yield on long keys and preserve typed refusal order" {
       ),
       (
         capture_inventory_fixture(expected, "{}", "{}"),
-        EvidenceInventoryMismatch("result_values"),
+        EvidenceInventoryMismatch("result_payloads"),
       ),
       (
         capture_inventory_fixture(expected, expected, "{}"),
@@ -112,11 +112,11 @@ test "capture inventories yield on long keys and preserve typed refusal order" {
       ),
       (
         capture_inventory_fixture(expected, "null", expected),
-        EvidenceInventoryMismatch("result_values"),
+        EvidenceInventoryMismatch("result_payloads"),
       ),
       (
         capture_inventory_fixture(expected, "{\"foreign\":null}", expected),
-        EvidenceInventoryMismatch("result_values"),
+        EvidenceInventoryMismatch("result_payloads"),
       ),
     ] {
     let check = start_capture_inventory(bad, 8192)
@@ -134,12 +134,12 @@ test "capture inventories yield on long keys and preserve typed refusal order" {
     assert_true(observed == Some(expected_issue))
     assert_eq(check.live, 0)
   }
-  let missing = @json.object_without_field(inputs.context, "result_values").unwrap()
+  let missing = @json.object_without_field(inputs.context, "result_payloads").unwrap()
   let check = start_capture_inventory({ ..inputs, context: missing, }, 8192)
   let mut refused = false
   for _ in 0..<200 {
     match check.advance(1) {
-      Err(EvidenceMissingField("result_values")) => {
+      Err(EvidenceMissingField("result_payloads")) => {
         refused = true
         break
       }

@@ -278,7 +278,7 @@ test "Captured Run issuer binds exact Result values and field order" {
   )
   assert_true(
     @run_publication.publication_contract_json(captured).contains(
-      "\"result_values\":{\"answer\":[{\"value\":7}]}",
+      "\"result_payloads\":{\"answer\":{\"byte_length\":13,",
     ),
   )
 }
@@ -367,7 +367,7 @@ test "captured evidence validation preserves quantum-independent work and exact 
     }
   }
   let altered = final_test_reseal_captured_context(
-    captured, "\"value\":7", "\"value\":8",
+    captured, ",\"row_count\":1}}", ",\"row_count\":2}}",
   )
   let check = captured_validation_test_start(chain, altered)
   let mut failure = None
@@ -380,7 +380,10 @@ test "captured evidence validation preserves quantum-independent work and exact 
       Ok((done, _)) => assert_true(!done)
     }
   }
-  assert_eq(failure, Some(EvidenceReferenceMismatch("captured_result_values")))
+  assert_eq(
+    failure,
+    Some(EvidenceReferenceMismatch("captured_result_payloads")),
+  )
 }
 
 ///|
@@ -593,7 +596,9 @@ test "Captured Run preparation keeps final evidence checking and quantum-indepen
     }
     let contract = preparation.finish().unwrap()
     let wire = @run_publication.publication_contract_json(contract)
-    assert_true(wire.contains("\"result_values\":{\"answer\":[{\"value\":7}]}"))
+    assert_true(
+      wire.contains("\"result_payloads\":{\"answer\":{\"byte_length\":13,"),
+    )
     assert_true(wire.contains("\"result_fields\":{\"answer\":[\"value\"]}"))
     if identity is Some(previous) {
       assert_eq(
@@ -1124,23 +1129,20 @@ test "Captured Run sealing and restoration retain typed JSON data keys" {
     @run_publication.publication_contract_identity(restored),
     @run_publication.publication_contract_identity(captured),
   )
-  let source = @source.parse_json_bytes_preserving(
-    @utf8.encode(@run_publication.publication_contract_json(restored)),
-    { max_input_bytes: 65536, max_nodes: 4096, max_depth: 32, },
+  let captured_wire = @run_publication.publication_contract_json(restored)
+  assert_true(
+    captured_wire.contains(
+      "d9f686887d420aaa5b7fc1d64dd7cb8a5f95bff29d25859b21596e48f58e2d64",
+    ),
+  )
+  let replay = @run_publication.start_captured_result_snapshot_payload(
+    snapshot, 128,
   ).unwrap()
-  let value = @json.from_source(source, 4096, 32, 65536, data_keys=true) catch {
-    _ => abort("Invalid retained JSON value")
+  let bytes = StringBuilder()
+  while replay.next().unwrap() is Some(chunk) {
+    bytes.write_string(chunk)
   }
-  let context = @json.object_field(value, "effect_context").unwrap()
-  let values = @json.object_field(context, "result_values").unwrap()
-  guard @json.object_field(values, "answer") is Some(@json.Array(rows)) else {
-    fail("Missing retained Result")
-  }
-  let row = @json.array_at(rows, 0).unwrap()
-  let cell = @json.object_field(row, "value").unwrap()
-  let payload = @json.object_field(cell, "$json").unwrap()
-  assert_true(@json.object_field(payload, "é") is Some(@json.Null))
-  assert_true(@json.object_field(payload, "é") is None)
+  assert_eq(bytes.to_string(), "[{\"value\":{\"$json\":{\"é\":null}}}]")
 }
 
 ///|
@@ -1190,4 +1192,91 @@ test "Captured Run issuance checks its unchanged publication root once" {
   assert_true(finished)
   independent.finish().unwrap()
   assert_eq(independent_roots, 1)
+}
+
+///|
+test "sealed-row replay preserves the canonical Captured Run and CID" {
+  check_captured_replay_wire(false)
+}
+
+///|
+test "bounded Captured Run wire preserves every byte and the logical CID" {
+  check_captured_replay_wire(true)
+}
+
+///|
+fn check_captured_replay_wire(reopen : Bool) -> Unit raise {
+  let chain = captured_run_test_chain()
+  let control = captured_preparation_test_start()
+  while !control.advance(64).unwrap().0 {
+    ()
+  }
+  let expected = control.finish().unwrap()
+  let original = @run_publication.admit_captured_result_snapshot(
+    chain.definition,
+    chain.artifact,
+    "[{\"value\":7}]",
+    ["value"],
+    65536,
+    4096,
+    32,
+  ).unwrap()
+  let (bytes, nodes, depth) = @run_publication.captured_result_snapshot_payload_extent(
+    original,
+  )
+  let closes = Ref(0)
+  let replay = @run_publication.captured_result_replay(
+    () => closes.val += 1,
+    stream_wire=reopen,
+  )
+  let snapshot = @run_publication.prepare_captured_result_replay_snapshot(
+    chain.definition,
+    chain.artifact,
+    ["value"],
+    (bytes, nodes, 1, depth),
+    replay,
+    physical_sha256=Some(
+      "38bb51237ceb74f19819bdc8394e1a6bfc3b7478498ea454c9f6e29fa6f7e7ea",
+    ),
+  ).unwrap()
+  let candidate = @run_publication.start_effect_free_captured_run(
+    chain.run,
+    chain.invocation,
+    [chain.definition],
+    [chain.artifact],
+    chain.manifest,
+    chain.receipt,
+    [snapshot],
+    [],
+    chain.authoring,
+    chain.models,
+    65536,
+    4096,
+    32,
+    32768,
+  )
+  while !candidate.advance(64).unwrap().0 {
+    ()
+  }
+  let actual = candidate.finish().unwrap()
+  if reopen {
+    let wire = @run_publication.start_publication_contract_wire_replay(actual).unwrap()
+    let chunks = StringBuilder()
+    while wire.next().unwrap() is Some(chunk) {
+      chunks.write_string(chunk)
+    }
+    assert_eq(
+      chunks.to_string(),
+      @run_publication.publication_contract_json(expected),
+    )
+  }
+  assert_eq(closes.val, 1)
+  assert_eq(
+    @run_publication.publication_contract_json(actual),
+    @run_publication.publication_contract_json(expected),
+  )
+  assert_eq(
+    @run_publication.publication_contract_identity(actual),
+    @run_publication.publication_contract_identity(expected),
+  )
 }

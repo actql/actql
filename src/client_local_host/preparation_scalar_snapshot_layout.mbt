@@ -70,6 +70,7 @@ fn scalar_snapshot_layout_from_facts(
   fields : Int32,
   name_bytes : Int32,
   facts : ClosedValuesLexicalFacts,
+  sealed_replay~ : Bool = false,
 ) -> ScalarSnapshotLayout? {
   let f = fields.to_int64()
   let r = facts.objects.to_int64()
@@ -110,13 +111,17 @@ fn scalar_snapshot_layout_from_facts(
     owned_wire_bytes: 0L,
   }
   let final_fields = closed_values_program_arrays(1L, f, false)
-  guard @execution.compose_preparation_representation([
+  let retention = if sealed_replay {
+    sealed_snapshot_descriptor_layout(f)
+  } else {
+    @execution.compose_preparation_representation([
       canonical.tree,
       strings,
       snapshot,
       final_fields,
     ])
-    is Some(retained) &&
+  }
+  guard retention is Some(retained) &&
     closed_values_units_subtract(source.source_retained, strings)
     is Some(private_source) else {
     return None
@@ -124,16 +129,25 @@ fn scalar_snapshot_layout_from_facts(
   // Parsing -> indexed admission -> canonical admission may overlap at transfer.
   // Sum their private inventories conservatively. Strings above remain R even
   // after those owners are cleared; no GC or RSS release claim is made.
-  guard @execution.compose_preparation_representation([
+  let whole_source = if sealed_replay {
+    []
+  } else {
+    [
       private_source,
       source.source_growth_peak,
       source.indexed_additional,
       source.key_admission_peak,
-      source.parser_ancestry_peak,
-      source.decoder_ancestry_peak,
-      source.parser_controls_peak,
-      source.decoder_controls_peak,
-    ])
+    ]
+  }
+  guard @execution.compose_preparation_representation(
+      [
+        ..whole_source,
+        source.parser_ancestry_peak,
+        source.decoder_ancestry_peak,
+        source.parser_controls_peak,
+        source.decoder_controls_peak,
+      ],
+    )
     is Some(source_peak) else {
     return None
   }

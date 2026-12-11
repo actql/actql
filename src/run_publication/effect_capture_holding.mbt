@@ -6,6 +6,7 @@ struct EffectCaptureHoldingBinding {
   authority : String
   holding : String
   capture : PublicationContract
+  run_definition_cid : String
 }
 
 ///|
@@ -32,9 +33,22 @@ pub fn prepare_effect_capture_holding_binding(
       run, invocation, definitions, artifacts, manifest, receipt, captured, preview,
       max_bytes, max_nodes, max_depth,
     ) {
-    Ok(_) => Ok({ authority: store_authority, holding, capture: captured, })
+    Ok(_) =>
+      Ok({
+        authority: store_authority,
+        holding,
+        capture: captured,
+        run_definition_cid: run.identity,
+      })
     Err(issue) => Err(issue)
   }
+}
+
+///|
+pub fn effect_capture_holding_run_definition_cid(
+  binding : EffectCaptureHoldingBinding,
+) -> String {
+  binding.run_definition_cid
 }
 
 ///|
