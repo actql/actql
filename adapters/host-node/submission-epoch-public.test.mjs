@@ -83,11 +83,6 @@ async function installedFixture(t, entrance, {loseSubmissionReply = false, outco
   observeAdmission = false, combinedRetirement = false} = {}) {
   const root = await mkdtemp(join(tmpdir(), 'actql-d-submission-public-'));
   const directory = join(root, 'host');
-  if (combinedRetirement) {
-    // The combined Host uses Date.now at admission and the injected clock at issuance.
-    // Give both sides the same deterministic expiry and rewind.
-    t.mock.method(Date, 'now', epochClock);
-  }
   const storedAdmissionCounts = observeAdmission || combinedRetirement
     ? observeAdmissionCounts(t, join(realpathSync(root), 'host'), combinedRetirement) : undefined;
   const principalId = userInfo().username;

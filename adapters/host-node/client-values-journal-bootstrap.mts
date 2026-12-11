@@ -17,6 +17,7 @@ import {originalClientRequestJournalFacility} from './client-request-journal-fac
 import {createJournalObservationConnection, createJournalPrimaryConnection, fail} from './client-request-journal-sql.mjs';
 import {bindNodeSubmissionEpochCustody, installNodeSubmissionEpochIssuer} from './client-submission-epoch-store.mjs';
 import {bindCombinedKeyedSourceJournal} from './combined-keyed-source-journal.mjs';
+import {bindCombinedMockSeedStore} from './combined-mock-seed-store.mjs';
 import {originalNodeJournalAdoption, selectNodeValuesInstalledPolicy,
   type NodeValuesInstalledPolicy, type NodeValuesPolicyFiles, type SelectedNodeJournalAdoption,
   type SelectedNodeJournalInstallation} from './client-values-journal-adoption.mjs';
@@ -41,8 +42,11 @@ export type NodeValuesJournal = Readonly<{
   facts: NodeJournalFactStore<ReadRows, Rows>;
   scopedFacts: ScopedFacts;
   bindKeyedSourceJournal(maxBytes: bigint): ReturnType<typeof bindCombinedKeyedSourceJournal>;
+  bindMockSeedStore(scope: Parameters<typeof bindCombinedMockSeedStore>[1], bodyBytes: number):
+    ReturnType<typeof bindCombinedMockSeedStore>;
   epoch: ReturnType<typeof bindNodeSubmissionEpochCustody>;
   submissionLimits: Readonly<{maxRecords: number; maxRetainedIntentBytes: bigint}>;
+  observeSubmissionEpoch(): bigint;
   close(): undefined;
   databaseClosed(): boolean;
   observePhysical(): LocalSqliteFileIdentity;
@@ -267,6 +271,8 @@ export function openNodeValuesJournal(original: OriginalState,
     return Object.freeze({store, facts, scopedFacts, epoch, close,
       observationStorage: observation.observationStorage, closeObservationStorage: observation.closeObservationStorage,
       bindKeyedSourceJournal: (maxBytes: bigint) => bindCombinedKeyedSourceJournal(scopedFacts, moon, maxBytes),
+      bindMockSeedStore: (scope: Parameters<typeof bindCombinedMockSeedStore>[1], bodyBytes: number) =>
+        bindCombinedMockSeedStore(scopedFacts, scope, bodyBytes),
       databaseClosed: () => primary === undefined,
       observePhysical() {
         physical.assertCurrent();
@@ -277,6 +283,7 @@ export function openNodeValuesJournal(original: OriginalState,
         return publisher;
       },
       submissionLimits: Object.freeze({maxRecords, maxRetainedIntentBytes: BigInt(maxDatabaseBytes)}),
+      observeSubmissionEpoch: epochIssuer.observeClock,
       withPublisherInstallation<Data extends SynchronousRuntimeData>(
         runtime: unknown, use: (installation: SelectedNodeJournalInstallation, policy: NodeValuesInstalledPolicy | undefined) => Data,
       ): Data {

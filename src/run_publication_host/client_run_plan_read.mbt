@@ -54,28 +54,25 @@ fn read_saved_run_plan_view(
       "plan_view", view, bytes, bytes, bytes,
     ) &&
     @canonical.object_field(view, "compiled_plan_cid")
-    is Some(@canonical.String(view_plan_cid)) &&
-    view_plan_cid == @publication.publication_contract_identity(plan) &&
-    @publication.saved_compiled_plan_matches_definition(
-      plan,
-      definition,
-      Some(program_cid),
-    ) &&
-    @canonical.object_field(view, "logical_map") is Some(map) else {
+    is Some(@canonical.String(view_plan_cid)) else {
     return Err(ForeignPlan)
   }
-  let map = match
-    @publication.admit_interactive_run_evidence_value(
-      "logical_map", map, bytes, nodes, depth,
+  match
+    @publication.check_saved_run_plan_binding(
+      plan,
+      definition,
+      view_plan_cid,
+      program_cid,
+      () => @canonical.object_field(view, "logical_map"),
+      bytes,
+      nodes,
+      depth,
     ) {
-    Ok(map) => map
-    Err(_) => return Err(InvalidLogicalMap)
+    Ok(true) => Ok(view)
+    Ok(false) => Err(ForeignPlan)
+    Err(InvalidSavedLogicalMap) => Err(InvalidLogicalMap)
+    Err(ForeignSavedLogicalMap) => Err(ForeignLogicalMap)
   }
-  @publication.check_interactive_logical_map_binding(
-    map, plan, bytes, nodes, depth,
-  )
-  .map(_ => view)
-  .map_err(_ => ForeignLogicalMap)
 }
 
 ///|

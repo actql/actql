@@ -1117,6 +1117,7 @@ pub fn client_prepare_node_checkpoint_resolution(
       .bind(result => result)
     },
     issue => Resolution(issue),
+    actor_after_original=services.actor_after_original,
   ).bind(proof => {
     proof.verified(access.current, verify).map_err(_ => InvalidProof)
   })
@@ -1187,7 +1188,8 @@ fn client_commit_node_effect_resolution(
 ///|
 pub(all) struct ClientNodeEffectResolutionServices {
   access : ClientNodeEffectJournalAccess
-  select_reviewer : (String, String) -> @publication_host.ClientEffectResolutionReviewer?
+  select_reviewer : (String) -> @publication_host.ClientEffectResolutionReviewer?
+  actor_after_original : Bool
   verify : (String, String, String) -> Bool
   attest : (String) -> ClientNodeEffectHostAttestation
   clock : () -> String
@@ -2344,7 +2346,8 @@ pub fn client_resolve_node_checkpoint(
       refused("conflicting", "CheckpointResolutionConflict")
     Err(ExpiredAnswer) => refused("expired", "CheckpointExpired")
     Err(NotFound) => refused("invalid", "CheckpointNotFound")
-    Err(InvalidProof) => refused("invalid", "ResolutionAuthenticationFailed")
+    Err(InvalidProof | Resolution(@publication_host.ReviewerActorMismatch)) =>
+      refused("invalid", "ResolutionAuthenticationFailed")
     Err(Resolution(@publication_host.ReviewerRefused)) =>
       refused("invalid", "AnswerPrincipalMismatch")
     Err(

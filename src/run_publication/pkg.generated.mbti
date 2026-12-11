@@ -382,7 +382,7 @@ pub fn check_run_publication_program_binding(RunPublicationAdmission, Publicatio
 
 pub fn check_saved_model_observation(RunPublicationAdmission, PublicationContract, RunEvidenceValue, RunEvidenceValue, String, String, String, String, source? : ModelSourceObservation?, sources? : Array[ModelSourceObservation]) -> Result[Unit, RunEvidenceValueIssue]
 
-pub fn check_saved_run_plan_binding(PublicationContract, PublicationContract, String, String, () -> RunEvidenceValue, Int32, Int32, Int32) -> Result[Bool, RunEvidenceValueIssue]
+pub fn check_saved_run_plan_binding(PublicationContract, PublicationContract, String, String, () -> @canonical_json.CanonicalValue?, Int32, Int32, Int32) -> Result[Bool, SavedRunPlanMapIssue]
 
 pub fn check_saved_source_free_model_observation(RunPublicationAdmission, PublicationContract, RunEvidenceValue, RunEvidenceValue, String, String, String, String) -> Result[Unit, RunEvidenceValueIssue]
 
@@ -445,6 +445,8 @@ pub fn content_serialization_profile_work(ContentSerializationProfile) -> Int32
 pub fn decode_committed_publication_head(Bytes, CommittedPublicationLimits) -> Result[CommittedPublicationHead, CommittedPublicationIssue]
 
 pub fn decode_committed_result_record(Bytes, CommittedPublicationLimits) -> Result[CommittedResultRecord, CommittedPublicationIssue]
+
+pub fn decode_effect_source_custody_wire(String, Int32) -> Result[EffectSourceCustodyWire, PublicationContractIssue]
 
 pub fn decode_private_evidence_envelope(Bytes, extent? : PrivateEvidenceExtent) -> Bytes?
 
@@ -2532,6 +2534,18 @@ pub(all) enum EffectSourceArtifactIssue {
   EffectSourceContract(PublicationContractIssue)
 }
 
+pub struct EffectSourceCustodyWire {
+  cleanup_complete : Bool
+  holding_cid : String
+  request_wire : String
+  physical_bytes : Int64
+  physical_digest : String
+  run_wire : String
+  source_wire : String
+  store_authority_cid : String
+}
+pub fn EffectSourceCustodyWire::completed_wire(Self, Int32) -> Result[String, PublicationContractIssue]
+
 #derive(@debug.Debug)
 pub(all) enum EffectfulFinalChainIssue {
   Computation(RunEvidenceChainIssue)
@@ -3662,6 +3676,11 @@ pub(all) enum RunWaitIssue {
 pub(all) enum RunWaitUntil {
   Stable
   Final
+}
+
+pub(all) enum SavedRunPlanMapIssue {
+  InvalidSavedLogicalMap
+  ForeignSavedLogicalMap
 }
 
 #derive(Eq, @debug.Debug)

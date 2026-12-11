@@ -3,23 +3,6 @@
 type StaticExplanationJsValue
 
 ///|
-extern "js" fn static_explanation_await(
-  action : () -> StaticExplanationJsValue,
-  done : (StaticExplanationJsValue) -> Unit,
-  refuse : (@node_journal.HostError) -> Unit,
-) -> @js_async.Promise[Unit] =
-  #|async (action, done, refuse) => {
-  #|  let value;
-  #|  try { value = await action(); } catch (cause) { refuse(cause); return; }
-  #|  done(value);
-  #|}
-
-///|
-extern "js" fn static_explanation_true(
-  value : StaticExplanationJsValue,
-) -> Bool = "(value) => value === true"
-
-///|
 extern "js" fn static_explanation_function(
   value : StaticExplanationJsValue,
 ) -> Bool = "(value) => typeof value === 'function'"
@@ -52,24 +35,14 @@ extern "js" fn static_explanation_read_facets(
   #|}
 
 ///|
-extern "js" fn static_explanation_error(
-  code : String,
-) -> @node_journal.HostError = "(code) => Object.assign(new Error(code), {code})"
-
-///|
 extern "js" fn static_explanation_outcome_value(
   value : StaticExplanationJsValue,
-) -> StaticExplanationJsValue = "(value) => ({value})"
-
-///|
-extern "js" fn static_explanation_outcome_error(
-  failure : @node_journal.HostError,
-) -> StaticExplanationJsValue = "(failure) => ({failure})"
+) -> @node_journal.HostOperationOutcome = "(value) => ({value})"
 
 ///|
 extern "js" fn unwrap_static_explanation_visit(
   visit : (StaticExplanationJsValue, StaticExplanationJsValue) -> @js_async.Promise[
-    StaticExplanationJsValue,
+    @node_journal.HostOperationOutcome,
   ],
 ) -> StaticExplanationJsValue =
   #|(visit) => (facets, current) => {
@@ -83,12 +56,12 @@ extern "js" fn unwrap_static_explanation_visit(
 
 ///|
 async fn static_explanation_host_result(
-  action : () -> StaticExplanationJsValue,
+  action : () -> @js_async.Promise[StaticExplanationJsValue],
 ) -> Result[StaticExplanationJsValue, @node_journal.HostError] {
-  @node_journal.await_host(
-    (done, refuse) => static_explanation_await(action, done, refuse),
+  @node_journal.await_value(
+    action,
     cause => cause,
-    static_explanation_error("StaticExplanationOriginalUnavailable"),
+    @node_journal.coded_error("StaticExplanationOriginalUnavailable"),
   )
 }
 
@@ -98,27 +71,19 @@ fn static_explanation_outcome(
     StaticExplanationJsValue,
     @publication_host.ClientStaticExplanationIssue[@node_journal.HostError],
   ],
-) -> StaticExplanationJsValue {
+) -> @node_journal.HostOperationOutcome {
   match result {
     Ok(value) => static_explanation_outcome_value(value)
     Err(StaticExplanationHostFailure(cause)) =>
-      static_explanation_outcome_error(cause)
+      @node_journal.operation_failure(cause)
     Err(StaticExplanationReadLimit) =>
-      static_explanation_outcome_error(
-        static_explanation_error("StaticExplanationReadLimit"),
-      )
+      @node_journal.operation_refusal("StaticExplanationReadLimit")
     Err(StaticExplanationOriginalUnavailable) =>
-      static_explanation_outcome_error(
-        static_explanation_error("StaticExplanationOriginalUnavailable"),
-      )
+      @node_journal.operation_refusal("StaticExplanationOriginalUnavailable")
     Err(StaticExplanationAccessDenied) =>
-      static_explanation_outcome_error(
-        static_explanation_error("StaticExplanationAccessDenied"),
-      )
+      @node_journal.operation_refusal("StaticExplanationAccessDenied")
     Err(StaticExplanationEncodingRejected) =>
-      static_explanation_outcome_error(
-        static_explanation_error("StaticExplanationEncodingRejected"),
-      )
+      @node_journal.operation_refusal("StaticExplanationEncodingRejected")
   }
 }
 
@@ -128,20 +93,22 @@ pub fn client_node_read_static_explanation(
   max_bytes : Double,
   max_nodes : Double,
   max_depth : Double,
-  authorize : () -> StaticExplanationJsValue,
+  authorize : () -> @js_async.Promise[StaticExplanationJsValue],
   live : () -> Unit,
   authorize_egress : StaticExplanationJsValue,
   authorize_debug : () -> Bool,
-  with_original : (StaticExplanationJsValue) -> StaticExplanationJsValue,
-  deliver : (String) -> StaticExplanationJsValue,
-) -> @js_async.Promise[StaticExplanationJsValue] {
+  with_original : (StaticExplanationJsValue) -> @js_async.Promise[
+    StaticExplanationJsValue,
+  ],
+  deliver : (String) -> @js_async.Promise[StaticExplanationJsValue],
+) -> @js_async.Promise[@node_journal.HostOperationOutcome] {
   @js_async.Promise::from_async(() => {
     let ports : @publication_host.ClientStaticExplanationPorts[
       StaticExplanationJsValue,
       @node_journal.HostError,
     ] = {
       authorize: () => {
-        static_explanation_host_result(authorize).map(static_explanation_true)
+        static_explanation_host_result(authorize).map(@node_journal.is_true)
       },
       require_live: () => @node_journal.attempt(live),
       authorize_egress: () => {

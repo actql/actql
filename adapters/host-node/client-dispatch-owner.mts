@@ -187,6 +187,7 @@ type Entry = FailureFields & Parameters<typeof releaseDispatchPreparationHost>[0
   observeSettledExecution?: (receipt: object) => Promise<unknown>;
   observeSourceStop?: (confirmed: () => boolean) => Promise<unknown>;
   valuesStop?: {retainExecution?: (execution: Execution) => void; checkpoint?: InferResult['checkpoint']};
+  observeStoppedBeforeWork?: () => Promise<unknown>;
   cleanupOwner?: Execution; cleanupHandle?: FailureHandle;
   acquisitionLedger?: unknown; pendingSetup?: unknown; sourceCapture?: Readonly<{close(): unknown}> | Capture;
   sampleProfileObservation?: unknown;
@@ -1675,12 +1676,24 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
             entry.observeSettledExecution = async () => {
               throw new Error('ClientRunStopCleanupOriginalUnavailable');
             };
+            const observeStopBeforeWork = physical.observeStopBeforeWork;
+            if (observeStopBeforeWork !== undefined) {
+              entry.observeStoppedBeforeWork = () => observeStopBeforeWork(() => ({
+                aborted: entry.abort.signal.aborted,
+                source_or_compute_entered: entry.physicalWorkMayHaveStarted === true,
+                compute_attempted: entry.computeStartAttempted === true,
+                setup_returned: entry.pendingSetup === undefined,
+                source_returned: entry.sourceCapture === undefined,
+                cleanup_returned: entry.cleanupHandle === undefined && entry.unresolvedCleanup !== true,
+              }));
+            }
             if (acquiring && !inferring && !generatingContent && !serializing) {
               entry.observeSourceStop = confirmed => physical.observeSourceStop(confirmed,
                 !entry.abort.signal.aborted && Object.hasOwn(entry, 'primaryFailure'));
             }
             valuesStop.retainExecution = execution => {
               entry.observeSourceStop = undefined;
+              entry.observeStoppedBeforeWork = undefined;
               const observe = physical.output(execution);
               entry.observeSettledExecution = receipt => {
                 const failureObserved = !entry.abort.signal.aborted && Object.hasOwn(entry, 'primaryFailure');

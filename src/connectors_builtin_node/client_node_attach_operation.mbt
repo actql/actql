@@ -15,10 +15,6 @@ type NodeAttachOriginal
 type NodeAttachDefinition
 
 ///|
-#external
-type NodeAttachOutcome
-
-///|
 extern "js" fn node_attach_request(
   input : NodeAttachInput,
   make : (String, String, String, String) -> @publication_host.ClientAttachRequest,
@@ -41,29 +37,9 @@ extern "js" fn node_attach_scope(
   #|}
 
 ///|
-extern "js" fn await_node_attach_scope(
-  select : () -> @js_async.Promise[NodeAttachScope],
-  done : (NodeAttachScope) -> Unit,
-  refused : (@node_journal.HostError) -> Unit,
-) -> @js_async.Promise[Unit] =
-  #|async (select, done, refused) => {
-  #|  let scope;
-  #|  try { scope = await select(); } catch (cause) { refused(cause); return; }
-  #|  done(scope);
-  #|}
-
-///|
-extern "js" fn await_node_attach_authorization(
-  authorize : (NodeAttachDefinition) -> @js_async.Promise[Bool],
+extern "js" fn node_attach_definition(
   original : NodeAttachOriginal,
-  done : (Bool) -> Unit,
-  refused : (@node_journal.HostError) -> Unit,
-) -> @js_async.Promise[Unit] =
-  #|async (authorize, original, done, refused) => {
-  #|  let allowed;
-  #|  try { allowed = await authorize(original.runDefinition); } catch (cause) { refused(cause); return; }
-  #|  done(allowed === true);
-  #|}
+) -> NodeAttachDefinition = "(original) => original.runDefinition"
 
 ///|
 extern "js" fn node_attach_lookup(
@@ -81,18 +57,7 @@ extern "js" fn node_attach_unavailable(original : NodeAttachOriginal) -> Bool = 
 ///|
 extern "js" fn node_attach_success(
   original : NodeAttachOriginal,
-) -> NodeAttachOutcome = "(original) => ({attachment: Object.freeze({ref: original.ref, durability: original.durability, revision: original.revision})})"
-
-///|
-extern "js" fn node_attach_failure(
-  cause : @node_journal.HostError,
-) -> NodeAttachOutcome = "(cause) => ({failure: cause})"
-
-///|
-extern "js" fn node_attach_type_error() -> @node_journal.HostError = "() => new TypeError('InvalidClientRunAttach')"
-
-///|
-extern "js" fn node_attach_error(code : String) -> @node_journal.HostError = "(code) => Object.assign(new Error(code), {code})"
+) -> @node_journal.HostOperationOutcome = "(original) => ({attachment: Object.freeze({ref: original.ref, durability: original.durability, revision: original.revision})})"
 
 ///|
 #export_name("clientNodeAttachRun")
@@ -102,7 +67,7 @@ pub fn client_node_attach_run(
   lookup : () -> NodeAttachOriginal,
   authorize : (NodeAttachDefinition) -> @js_async.Promise[Bool],
   current : () -> Bool,
-) -> @js_async.Promise[NodeAttachOutcome] {
+) -> @js_async.Promise[@node_journal.HostOperationOutcome] {
   @js_async.Promise::from_async(() => {
     let request = node_attach_request(input, (
       principal_id,
@@ -119,12 +84,7 @@ pub fn client_node_attach_run(
       @node_journal.HostError,
     ] = {
       authorized_scope: () => {
-        match
-          @node_journal.await_host(
-            (done, refused) => await_node_attach_scope(select, done, refused),
-            _ => (),
-            (),
-          ) {
+        match @node_journal.await_value(select, _ => (), ()) {
           Err(_) => Ok(None)
           Ok(raw) =>
             @node_journal.attempt(() => {
@@ -143,13 +103,13 @@ pub fn client_node_attach_run(
         })
       },
       authorize: original => {
-        @node_journal.await_host(
-          (done, refused) => {
-            await_node_attach_authorization(authorize, original, done, refused)
-          },
+        @node_journal.await_value(
+          () => authorize(node_attach_definition(original)),
           _ => (),
           (),
-        ).unwrap_or(false)
+        )
+        .map(@node_journal.is_true)
+        .unwrap_or(false)
       },
       is_current: () => {
         @node_journal.attempt(() => node_attach_current(current)).unwrap_or(
@@ -161,12 +121,14 @@ pub fn client_node_attach_run(
     match @publication_host.client_attach_run(request, ports) {
       Ok(original) => node_attach_success(original)
       Err(InvalidClientRunAttach) =>
-        node_attach_failure(node_attach_type_error())
+        @node_journal.operation_failure(
+          @node_journal.type_error("InvalidClientRunAttach"),
+        )
       Err(ClientRunAttachDenied) =>
-        node_attach_failure(node_attach_error("ClientRunAttachDenied"))
+        @node_journal.operation_refusal("ClientRunAttachDenied")
       Err(ClientOperationUnavailable) =>
-        node_attach_failure(node_attach_error("ClientOperationUnavailable"))
-      Err(AttachHostFailure(cause)) => node_attach_failure(cause)
+        @node_journal.operation_refusal("ClientOperationUnavailable")
+      Err(AttachHostFailure(cause)) => @node_journal.operation_failure(cause)
     }
   })
 }

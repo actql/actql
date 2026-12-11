@@ -51,6 +51,8 @@ type PhysicalClaimRuntime = Readonly<{
     ...callbacks: Parameters<VisitStorage>): boolean;
   clientObserveNodeValuesPhysicalClaim(claim: RuntimeObject, reference: string,
     read: ReadBody, fundSubmission: FundDecode, current: () => boolean): unknown;
+  clientNodeValuesPreworkCleanupReady(facts: PreworkCustody & Readonly<{execution_bound: boolean}>,
+    publicationCommitted: boolean): boolean;
 }>;
 type StopCauses = Omit<RunCancellationFacts, 'publicationCommitted' |
   'physicalStopConfirmed' | 'cleanupConfirmed' | 'revisionUnchanged'> &
@@ -62,6 +64,15 @@ type StopStatus = 'observed';
 type StopExecutionBinding = (execution: PhysicalExecution, observeWaiting?: ObserveWaitingCheckpoint) =>
   (settled: object, outcome: Readonly<{causes: StopCauses}> |
     Readonly<{checkpoint: WaitingCheckpoint}>) => Promise<StopStatus>;
+type PreworkCustody = Readonly<{
+  aborted: boolean;
+  source_or_compute_entered: boolean;
+  compute_attempted: boolean;
+  setup_returned: boolean;
+  source_returned: boolean;
+  cleanup_returned: boolean;
+}>;
+type ObserveStopBeforeWork = (causes: StopCauses, observe: () => PreworkCustody) => Promise<StopStatus>;
 type Publisher = Pick<Awaited<ReturnType<typeof openLocalPublicationStore>>, 'confirmCommittedIndex'>;
 type ObservePublication = (ref: Ref) => boolean | Promise<boolean>;
 declare const settledStopBrand: unique symbol;
@@ -69,6 +80,7 @@ export type NodeValuesSettledStop = Readonly<{
   ref: Ref;
   publicationCommitted: boolean;
   causes: StopCauses;
+  preworkCancellation: boolean;
   [settledStopBrand]: true;
 }>;
 const settledStops = new WeakMap<NodeValuesSettledStop, () => RuntimeObject>();
@@ -178,6 +190,7 @@ type PhysicalClaimInput = Pick<Input, 'requested' | 'facts' | 'referenceWire' | 
 type PhysicalEntry<Output> = Readonly<{
   kind: 'entered';
   output: Output;
+  observeStopBeforeWork: ObserveStopBeforeWork;
   observeUnenteredCompute(confirmed: () => boolean, causes: StopCauses): Promise<'observed'>;
 }> | Readonly<{kind: 'not_entered'}>;
 
@@ -189,7 +202,7 @@ export type NodeValuesPhysicalContinuation<Output> = (bindStop: StopExecutionBin
 export function bindNodeValuesDispatch(
   reserve: ReturnType<typeof installNodeValuesDispatchReservation>,
   claim: ReturnType<typeof installNodeValuesPhysicalClaim>,
-  input: Input & Pick<PhysicalClaimInput, 'observePublication'> & Readonly<{plan: object}>,
+  input: Input & Pick<PhysicalClaimInput, 'observePublication'> & Readonly<{plan: object; allowPreworkCancellation?: true}>,
   stopCauses: (failureObserved: boolean) => Omit<StopCauses, 'failureObserved'>,
   failPreDispatch?: (reserved: NodeValuesDispatchReservation) => void,
 ) {
@@ -226,6 +239,9 @@ export function bindNodeValuesDispatch(
       });
       if (entered.kind !== 'entered') return entered;
       return Object.freeze({kind: entered.kind, output: entered.output,
+        observeStopBeforeWork: input.allowPreworkCancellation !== true ? undefined
+          : (observe: () => PreworkCustody) =>
+            entered.observeStopBeforeWork(Object.freeze({...stopCauses(false), failureObserved: false}), observe),
         observeSourceStop: (confirmed: () => boolean, failureObserved: boolean) =>
           entered.observeUnenteredCompute(confirmed, {...stopCauses(failureObserved), failureObserved}),
       });
@@ -239,7 +255,8 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
   const runtime = moon as PhysicalClaimRuntime;
   if (typeof runtime?.clientPrepareNodeValuesPhysicalClaim !== 'function' ||
       typeof runtime.clientVisitNodeValuesPhysicalClaimStorage !== 'function' ||
-      typeof runtime.clientObserveNodeValuesPhysicalClaim !== 'function') {
+      typeof runtime.clientObserveNodeValuesPhysicalClaim !== 'function' ||
+      typeof runtime.clientNodeValuesPreworkCleanupReady !== 'function') {
     throw new TypeError('ClientNodeValuesPhysicalClaimUnavailable');
   }
 
@@ -289,71 +306,74 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
     assertSameOwner();
     let bound = false;
     let observing = false;
-    async function observeOrdinaryStop(causes: StopCauses, confirmed: () => boolean) {
-      if (!confirmed()) throw new Error('ClientRunStopCleanupOriginalUnavailable');
-      assertSameOwner();
-      observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
-      const publicationCommitted = await (input.observePublication ?? confirmPublication)(reservation.ref);
-      observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
-      if (input.settle === undefined) {
-        observeClaim();
-      } else {
-        const stop = Object.freeze({ref: reservation.ref, publicationCommitted, causes}) as NodeValuesSettledStop;
-        settledStops.set(stop, () => {
-          if (current() !== true || !confirmed()) throw denied();
-          assertSameOwner();
-          observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
-          return committed;
-        });
-        try {
-          await input.settle(stop);
-        } finally {
-          settledStops.delete(stop);
+    const settle = async (causes: StopCauses, proof: Readonly<
+        {preworkCancellation: false; confirm(): boolean} |
+        {preworkCancellation: true; confirm(publicationCommitted: boolean): boolean}>): Promise<StopStatus> => {
+      if (observing) throw new Error('ClientRunStopObservationPending');
+      observing = true;
+      try {
+        if (!proof.preworkCancellation && !proof.confirm()) throw new Error('ClientRunStopCleanupOriginalUnavailable');
+        assertSameOwner();
+        observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
+        const publicationCommitted = await (input.observePublication ?? confirmPublication)(reservation.ref);
+        observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
+        const confirmsStop = proof.preworkCancellation ? () => proof.confirm(publicationCommitted) : proof.confirm;
+        if (proof.preworkCancellation && !confirmsStop()) throw new Error('ClientRunStopCleanupOriginalUnavailable');
+        if (input.settle === undefined) observeClaim();
+        else {
+          const stop = Object.freeze({ref: reservation.ref, publicationCommitted, causes,
+            preworkCancellation: proof.preworkCancellation}) as NodeValuesSettledStop;
+          settledStops.set(stop, () => {
+            if (current() !== true || !confirmsStop()) throw denied();
+            assertSameOwner();
+            observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
+            return committed;
+          });
+          try {await input.settle(stop);}
+          finally {settledStops.delete(stop);}
         }
-      }
-      return 'observed' as const;
-    }
+        return 'observed';
+      } finally {observing = false;}
+    };
     const bindStop: StopExecutionBinding = (execution, observeWaiting) => {
       if (bound) throw new Error('ClientRunStopOriginalAlreadyBound');
       bound = true;
       return async (settled, outcome) => {
-        if (!matchesSettledDispatchExecution(settled, execution)) {
+        const confirmsStop = () => matchesSettledDispatchExecution(settled, execution);
+        if ('causes' in outcome) return settle(outcome.causes, {preworkCancellation: false, confirm: confirmsStop});
+        if (!confirmsStop()) {
           throw new Error('ClientRunStopCleanupOriginalUnavailable');
         }
         if (observing) throw new Error('ClientRunStopObservationPending');
         observing = true;
         try {
-          if ('checkpoint' in outcome) {
-            assertSameOwner();
-            observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
-            // Confirm the original waiting state after physical cleanup.
-            if (current() !== true) throw denied();
-            const waiting = observeWaiting?.(outcome.checkpoint.checkpointCid) ??
-              (observeNodeModelWaitingDecision(outcome.checkpoint, {
-                facts: input.facts, request: requested, definition: reservation.definition,
-              }) !== undefined);
-            if (!waiting || current() !== true) {
-              throw new Error('InstalledInferWaitingNotCommitted');
-            }
-            assertSameOwner();
-            observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
-            return 'observed';
+          assertSameOwner();
+          observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
+          // Confirm the original waiting state after physical cleanup.
+          if (current() !== true) throw denied();
+          const waiting = observeWaiting?.(outcome.checkpoint.checkpointCid) ??
+            (observeNodeModelWaitingDecision(outcome.checkpoint, {
+              facts: input.facts, request: requested, definition: reservation.definition,
+            }) !== undefined);
+          if (!waiting || current() !== true) {
+            throw new Error('InstalledInferWaitingNotCommitted');
           }
-          return await observeOrdinaryStop(outcome.causes, () => matchesSettledDispatchExecution(settled, execution));
+          assertSameOwner();
+          observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
+          return 'observed';
         } finally {
           observing = false;
         }
       };
     };
     return Object.freeze({kind: 'entered', output: enter(bindStop, committed, assertSameOwner),
-      async observeUnenteredCompute(confirmed: () => boolean, causes: StopCauses) {
+      observeStopBeforeWork: (causes: StopCauses, observe: () => PreworkCustody) =>
+        // The saved Run validates the borrowed claim and live cancellation head.
+        settle(causes, {preworkCancellation: true, confirm: publicationCommitted =>
+          runtime.clientNodeValuesPreworkCleanupReady({...observe(), execution_bound: bound}, publicationCommitted)}),
+      observeUnenteredCompute(confirmed: () => boolean, causes: StopCauses) {
         if (bound || observing) throw new Error('ClientRunStopObservationPending');
-        observing = true;
-        try {
-          return await observeOrdinaryStop(causes, confirmed);
-        } finally {
-          observing = false;
-        }
+        return settle(causes, {preworkCancellation: false, confirm: () => !bound && confirmed()});
       },
     });
   };

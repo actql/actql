@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { exampleAccountConfiguration } from '../examples/physical-strategy.mjs';
-import { exactApprovedSubject, openLocalHost, readSigner } from '../examples/local-host.mjs';
+import { exactApprovedSubject, openLocalHost, readSigner } from './legacy-local-host.fixture.mjs';
 import { decisionSubjectCid } from '../../../../host-common/authorization-gate.mjs';
 import {localHostAccountContext} from '../examples/local-account-context.mjs';
 import {loadExecutionAuthorizationRuntime} from '../../../../host-node/authorization.mjs';
@@ -25,7 +25,7 @@ import {openContinuationEvidence} from '../../../../host-node/local-continuation
 import {loadPrivateEvidenceKey} from '../../../../host-node/fixtures/raw-private-evidence-key.fixture.mjs';
 
 const root = fileURLToPath(new URL('../../../../..', import.meta.url));
-const cliPath = fileURLToPath(new URL('../examples/local-host-cli.mjs', import.meta.url));
+const cliPath = fileURLToPath(new URL('./legacy-local-host-cli.fixture.mjs', import.meta.url));
 const exec = promisify(execFile);
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 type CliPayload = {

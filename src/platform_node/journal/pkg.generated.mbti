@@ -16,7 +16,17 @@ pub async fn[Issue] await_action(() -> @js_async.Promise[Unit], (HostError) -> I
 
 pub async fn[T, Issue] await_host(((T) -> Unit, (HostError) -> Unit) -> @js_async.Promise[Unit], (HostError) -> Issue, Issue) -> Result[T, Issue]
 
+pub async fn[T, Issue] await_value(() -> @js_async.Promise[T], (HostError) -> Issue, Issue) -> Result[T, Issue]
+
+pub fn coded_error(String) -> HostError
+
 pub fn host_clock() -> @run_publication_host.ClientStatusClock[HostError]
+
+pub fn[T] is_true(T) -> Bool
+
+pub fn operation_failure(HostError) -> HostOperationOutcome
+
+pub fn operation_refusal(String) -> HostOperationOutcome
 
 pub fn same_stamp(@run_publication_host.ClientJournalOriginalDataStamp, @run_publication_host.ClientJournalOriginalDataStamp) -> Bool
 
@@ -24,11 +34,16 @@ pub fn stage_publication_run_write(@sqlite_scope.SqliteRecordWriteLoan, @run_pub
 
 pub fn[Cause] status_journal_failure(@run_publication_host.ClientStatusIssue[Cause]) -> JournalFailure[@run_publication_host.ClientStatusIssue[Cause]]
 
+pub fn type_error(String) -> HostError
+
 // Errors
 
 // Types and methods
 #external
 pub type HostError
+
+#external
+pub type HostOperationOutcome
 
 #external
 pub type Journal

@@ -64,6 +64,7 @@ type CleanupEntry<Ref> = DispatchPreparationCustody & DebugCleanup & SampleClean
   sampleProfileObservation?: unknown;
   stopObservationPending?: boolean;
   observeSettledExecution?: (receipt: object) => Promise<unknown>;
+  observeStoppedBeforeWork?: () => Promise<unknown>;
   observeSourceStop?: (confirmed: () => boolean) => Promise<unknown>;
   settledExecutionReceipt?: object;
   failureObservationPending?: boolean;
@@ -363,14 +364,16 @@ export function createClientDispatchCleanup<Ref, Frame extends BudgetFrame>({ent
             entry.sourceCapture === undefined && entry.sourcePreparations === undefined &&
             entry.pendingSetup === undefined && entry.cleanupOwner === undefined &&
             entry.cleanupHandle === undefined && !entry.unresolvedCleanup;
-          if (entry.observeSourceStop === undefined || !confirmed()) {
-            throw new Error('ClientRunStopCleanupOriginalUnavailable');
-          }
-          await entry.observeSourceStop(confirmed);
-          entry.observeSourceStop = undefined;
+          if (entry.observeSourceStop !== undefined) {
+            if (!confirmed()) throw new Error('ClientRunStopCleanupOriginalUnavailable');
+            await entry.observeSourceStop(confirmed);
+            entry.observeSourceStop = undefined;
+          } else if (entry.observeStoppedBeforeWork !== undefined) await entry.observeStoppedBeforeWork();
+          else throw new Error('ClientRunStopCleanupOriginalUnavailable');
         }
         entry.settledExecutionReceipt = undefined;
         entry.observeSettledExecution = undefined;
+        entry.observeStoppedBeforeWork = undefined;
         entry.stopObservationPending = false;
         entry.stopObserved = true;
       }
