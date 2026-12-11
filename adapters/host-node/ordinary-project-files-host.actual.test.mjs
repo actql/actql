@@ -6,7 +6,12 @@ import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
 import {inspect} from 'node:util';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
+import {localFilesLookupExecutionPolicy, localResourceLookupExecutionPolicy, selectInstalledLocalMaterializationEnvironment}
+  from './installed-host-policy.mjs';
+import {LOCAL_FILES_DEFAULT_LIMITS} from '../connectors/local/host/installed-project-files.mjs';
 import {assertStoreOwnerAvailable} from '../store-local/fixtures/publication-owner-lock.fixture.mjs';
+import {configuration as configureModel, program as modelProgram} from '../../scripts/fixtures/installed-infer-fixture.mjs';
+import {assertNoLegacyModelDatabases} from '../../scripts/fixtures/model-resource-cut.fixture.mjs';
 
 // Real source-checkout SDK/Host/Common/Store/SQLite and normal native module.
 // The explicit Account below is a test operator's admitted configuration, not
@@ -31,7 +36,7 @@ test('ordinary Project Local files use one actual managed Run and preserve indep
       other: {connector: 'local', root: './other', tables: {}}}});
   await writeFile(join(directory, 'connectors.json'), connections);
   const input = await stat(join(data, 'one.txt'), {bigint: true});
-  const cwd = process.cwd(); let first, second, active, primary, joinedRun;
+  const cwd = process.cwd(); let first, second, withModel, active, primary, joinedRun;
   const options = name => ({mode: 'local', owner: 'local', installation: {
     directory: join(directory, name), authorization: {accountConfiguration}}});
   const step = async (name, operation) => {
@@ -82,10 +87,30 @@ test('ordinary Project Local files use one actual managed Run and preserve indep
     second = await step('connect independent Host with the installed project Account', () => connectEmbeddedLocal({
       mode: 'local', owner: 'local', installation: {directory: join(directory, 'second')},
     }));
+    const modelOptions = options('with-model');
+    const runtime = await import('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js');
+    const hostLookupExecutionPolicy = localResourceLookupExecutionPolicy(runtime, runtime.clientLocalResourcePolicyOriginal(),
+      localFilesLookupExecutionPolicy([LOCAL_FILES_DEFAULT_LIMITS]));
+    const environmentSource = await readFile(new URL('../../spec/local-check-environment.json', import.meta.url), 'utf8');
+    const environment = selectInstalledLocalMaterializationEnvironment(runtime, environmentSource.trimEnd(),
+      undefined, hostLookupExecutionPolicy);
+    const {installation: modelInstallation} = configureModel(JSON.parse(environment));
+    withModel = await step('open the same Project with an explicit Model installation', () =>
+      connectEmbeddedLocal({...modelOptions, installation: {
+        ...modelOptions.installation, hostLookupExecutionPolicy, modelInstallation}}));
+    assert.deepEqual((await step('read the Project Source with a Model installation', () =>
+      withModel.sql(listing).all())).map(row => row.path).sort(), ['nested/two.txt', 'one.txt']);
+    const modelCheck = await step('check the installed Model through the same Project', () =>
+      withModel.check(modelProgram, {kind: 'program', scope: 'bound_input'}));
+    assert.equal(modelCheck.outcome, 'completed');
+    assert.equal(modelCheck.report.verdict, 'verified', inspect(modelCheck.report, {depth: 5}));
     await step('close original Source Host', () => first.close()); first = undefined;
     assert.deepEqual((await step('other Host remains usable', () => second.sql(listing).all())).map(row => row.path).sort(),
       ['nested/two.txt', 'one.txt']);
     first = await step('reopen original Host with current connection bytes', () => connectEmbeddedLocal(options('first')));
+    const foreignScope = {...saved.run, authorityScopeCid: `sha256:${'0'.repeat(64)}`};
+    await step('refuse the saved Run with a different Scope', () =>
+      assert.rejects(first.attach(foreignScope), {code: 'ClientConnectionDenied'}));
     const restored = await step('attach the same saved listing Run after Host reopen', () => first.attach(saved.run));
     const restoredState = await restored.status();
     assert.equal(restoredState.status, 'succeeded');
@@ -106,7 +131,7 @@ test('ordinary Project Local files use one actual managed Run and preserve indep
     primary = cause; t.diagnostic(JSON.stringify({firstFailedStep: active, code: cause.code,
       message: cause.message, stack: cause.stack, cause: inspect(cause.cause, {depth: 6})}));
   } finally {
-    for (const client of [first, second]) try {await client?.close();}
+    for (const client of [first, second, withModel]) try {await client?.close();}
     catch (cause) {primary = primary === undefined ? cause : new AggregateError([primary, cause],
       'Original Local Source and Host cleanup failed');
       t.diagnostic(JSON.stringify({cleanup: cause.code, message: cause.message,
@@ -138,10 +163,7 @@ test('ordinary Project Local files use one actual managed Run and preserve indep
     } finally {
       journal.close();
     }
-    for (const legacy of ['requests/client-requests.sqlite3', 'checkpoints/journal/checkpoint-journal.sqlite3',
-      'publication/delivery-attempts.sqlite3']) {
-      await assert.rejects(access(join(state, legacy)), {code: 'ENOENT'});
-    }
+    await assertNoLegacyModelDatabases(state);
     assertStoreOwnerAvailable(join(directory, name, 'publication'));
   }
 });
