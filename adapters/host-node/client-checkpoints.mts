@@ -172,8 +172,8 @@ function installedCheckpointServices(authorization: Authorization) {
 
 // The remaining pre-Run, Source and Target settings move with stage 4b.
 export async function selectInstalledCheckpointRoute(authorization: Authorization, model: object | undefined,
-    {configuredSourceOnly, retainedCombinedEffect, standardLocal, requiresOriginalPreparation}: Readonly<{
-      configuredSourceOnly: boolean; retainedCombinedEffect: boolean;
+    {configuredSourceOnly, configuredEffectProfile, standardLocal, requiresOriginalPreparation}: Readonly<{
+      configuredSourceOnly: boolean; configuredEffectProfile: boolean;
       standardLocal: boolean;
       requiresOriginalPreparation(wire: string): Promise<boolean>;
     }>) {
@@ -188,9 +188,9 @@ export async function selectInstalledCheckpointRoute(authorization: Authorizatio
   if (standardLocal) {
     return model === undefined ? 'combined-signed' : 'combined-model';
   }
-  if (authorization.hostKey === undefined) return retainedCombinedEffect ? 'combined' : 'legacy';
+  if (authorization.hostKey === undefined) return configuredEffectProfile ? 'combined' : 'legacy';
   if (model !== undefined) return 'combined-model';
-  if (retainedCombinedEffect) return 'combined';
+  if (configuredEffectProfile) return 'combined';
   // Stage 4b moves pre-Run holds. A file-backed Account can change while open.
   const {accountConfig, accountConfiguration} = authorization;
   return accountConfig != null || typeof accountConfiguration !== 'string' ||

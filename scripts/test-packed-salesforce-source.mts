@@ -68,8 +68,10 @@ const twoSourceEffect = process.argv.includes('--two-source-effect');
 const twoSourceReadApproval = process.argv.includes('--two-source-read-approval');
 const targetReadCombinedOnly = process.argv.includes('--target-read-combined');
 const targetReadLegacyOnly = process.argv.includes('--target-read-approval');
-const targetReadOnly = targetReadCombinedOnly || targetReadLegacyOnly;
-const targetReadModes = targetReadCombinedOnly ? ['combined']
+const targetReadFreshOnly = process.argv.includes('--target-read-fresh-roots');
+const targetReadOnly = targetReadCombinedOnly || targetReadLegacyOnly || targetReadFreshOnly;
+const targetReadModes = targetReadFreshOnly ? ['published-effect', 'published-source-effect']
+  : targetReadCombinedOnly ? ['combined']
   : targetReadLegacyOnly ? ['legacy'] : ['legacy', 'combined'];
 const modelApprovalOnly = process.argv.includes('--model-approval-only');
 const targetReadApprovalEnabled = !admissionOnly && (targetReadOnly || !(twoSourceEffect || twoSourceReadApproval ||
@@ -936,6 +938,16 @@ try {
     });
     writeFileSync('effect-ref.json', JSON.stringify(execution.ref));
     console.log('held');
+  } else if (step === 'target-source-read') {
+    const program = readFileSync('source-program.json', 'utf8');
+    const execution = await client.startSource(program, {format: 'json',
+      submissionRef: client.newSubmission({nonce: 'published-source-before-effect'})});
+    assert.equal((await execution.wait()).status, 'succeeded');
+    assert.deepEqual(await execution.result('records').all(), [
+      {External_Key__c: 'key-1', Name: 'record-1'},
+      {External_Key__c: 'key-3', Name: 'record-3'},
+    ]);
+    console.log('source-read');
   } else if (expiredTargetRecovery || tamperedTargetRecovery) {
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
     const execution = await client.attach(ref);
@@ -1578,8 +1590,29 @@ try {
   // and its packed public driver, but every phase owns a fresh Host process.
   const targetReadCases = targetReadModes.flatMap(mode =>
     ['local', 'https'].map(transport => ({mode, transport})));
+  if (targetReadFreshOnly) {
+    await writeFile(join(root, 'publish-fresh-connectors.mjs'), `
+import assert from 'node:assert/strict';
+import {access} from 'node:fs/promises';
+import {join} from 'node:path';
+import {publishEffect, publishSource} from '@actql/local-node';
+import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from './model-resource-cut.fixture.mjs';
+const root = process.env.ACTQL_LOCAL_STATE_DIR;
+const verifyOpens = observeLegacyModelDatabaseOpens();
+try {
+  if (process.env.ACTQL_LOCAL_SOURCE_PROFILE !== undefined) {
+    assert.match((await publishSource()).declared.catalog_cid, /^sha256:[0-9a-f]{64}$/u);
+  }
+  const published = await publishEffect();
+  assert.equal(published.mappings.length, 2);
+  await assertNoLegacyModelDatabases(root);
+  await assert.rejects(access(join(root, 'state', 'client.sqlite3')), {code: 'ENOENT'});
+  console.log('published-before-open');
+} finally {verifyOpens();}
+`);
+  }
   if (targetReadApprovalEnabled) for (const {mode, transport} of targetReadCases) {
-    const targetReadCombined = mode === 'combined';
+    const targetReadCombined = mode !== 'legacy';
     childBoundary = {source: 'target-read', protocol: transport};
     server.target.name = 'prior-name';
     const environment: ProfileEnvironment = {...effectEnvironment, PACKED_RCE_TRANSPORT: transport,
@@ -1588,7 +1621,14 @@ try {
       ACTQL_LOCAL_EFFECT_PROFILE: join(root, 'target-read-effect.json'),
       ACTQL_LOCAL_STATE_DIR: join(root, 'target-read-' + mode + '-' + transport)};
     delete environment.ACTQL_LOCAL_SOURCE_PROFILE;
-    if (targetReadCombined) {
+    if (targetReadFreshOnly) {
+      if (mode === 'published-source-effect') environment.ACTQL_LOCAL_SOURCE_PROFILE = join(root, 'source.json');
+      const publishing = {...environment, ACTQL_LOCAL_EFFECT_PROFILE: join(root, 'effect.json')};
+      assert.equal((await runChild('publish-fresh-connectors.mjs', publishing)).trim(), 'published-before-open');
+      if (mode === 'published-source-effect') {
+        assert.equal((await runChild('effect-run.mjs', environment, ['target-source-read'])).trim(), 'source-read');
+      }
+    } else if (targetReadCombined) {
       const seed = {...environment};
       delete seed.ACTQL_LOCAL_EFFECT_PROFILE;
       const beforeSeed = server.seen.length;
@@ -1632,11 +1672,11 @@ try {
     if (targetReadCombined) assert.deepEqual(ledgerAtDispatch, [4, 12, 12],
       'dispatch writes its ledger entries and cold Result delivery adds none');
     console.log('packed Effect target-read approval acceptance ' + JSON.stringify({
-      transport, rootKind: targetReadCombined ? 'retained-combined' : 'fresh',
+      transport, rootKind: targetReadFreshOnly ? mode : targetReadCombined ? 'retained-combined' : 'fresh',
       phases: phases.map(([step]) => step), targetReads, effectWrites,
       ...(targetReadCombined ? {legacyDatabaseOpens: 0, ledgerAtDispatch} : {}),
       expected: 'effect-target-read-approval.expected.json'}));
-    if (targetReadCombined && transport === 'local') {
+    if (mode === 'combined' && transport === 'local') {
       for (const refusal of ['expired', 'tampered'] as const) {
         const isolated: ProfileEnvironment = {...environment, PACKED_CHECKPOINT_TTL_MS: '30000',
           ACTQL_LOCAL_STATE_DIR: environment.ACTQL_LOCAL_STATE_DIR + '-' + refusal};

@@ -2704,10 +2704,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       installedProjectOriginalsForRuntime(project, projectRuntime).modelRegistry !== undefined ? project : undefined);
   const configuredSourceOnly = selectedSourcePaths.length > 0 && selectedEffectPaths.length === 0 &&
     originalSourcePreparation === undefined && effectInstallation === undefined && llm === undefined;
-  const retainedEffectRoot = selectedEffectPaths.length !== 0 && hasCanonicalHostDatabase(root);
+  const configuredEffectProfile = selectedEffectPaths.length !== 0;
+  const retainedEffectRoot = configuredEffectProfile && hasCanonicalHostDatabase(root);
   let checkpointRoute = checkpointAuthorization == null ? undefined :
     await selectInstalledCheckpointRoute(checkpointAuthorization, checkpointModel, {
-      configuredSourceOnly, retainedCombinedEffect: retainedEffectRoot, standardLocal,
+      configuredSourceOnly, configuredEffectProfile, standardLocal,
       async requiresOriginalPreparation(wire) {
         const runtime = await import(runtimeUrl.href);
         return runtime.clientNodeAccountRequiresOriginalPreparation(runtime.executionAuthorizationAdmit(wire),
@@ -2722,9 +2723,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const canonicalAccount = (standardLocal || configuredAccount !== undefined &&
     (mode === 'local' || observationConnection === undefined)) && checkpointRoute !== 'legacy';
   const eligibleForCanonicalResult = mockSourceInstallation || canonicalAccount &&
-    (retainedEffectRoot || originalSourcePreparation === undefined &&
+    (configuredEffectProfile || originalSourcePreparation === undefined &&
       (selectedSourcePaths.length === 0 || configuredSourceOnly) &&
-      selectedEffectPaths.length === 0 && effectInstallation === undefined);
+      effectInstallation === undefined);
   async function admitExistingStoreLayout() {
     const admission = await preparation.admitRootFormat(root);
     if (!mockSourceInstallation && mode === 'local') {
@@ -4581,7 +4582,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const checkpointSigning = authorization != null &&
         (checkpointRoute === 'combined-signed' || checkpointRoute === 'combined-model' ||
           authorization.hostKey !== undefined || authorization.reviewers !== undefined ||
-          retainedEffectRoot && checkpointRoute === 'combined' && hasInstalledCheckpointOptions(authorization)) ? {
+          configuredEffectProfile && checkpointRoute === 'combined' && hasInstalledCheckpointOptions(authorization)) ? {
         trusted: trustedReviewers(authorization.reviewers), attest: checkpointSigner(authorization.hostKey),
       } : undefined;
     const signedSource = configuredSourceOnly && checkpointSigning !== undefined;
