@@ -1,11 +1,10 @@
 import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
-import type {ControlWork} from './installed-effect-plan.mjs';
+import type {ControlWork, InstalledEffectManagedShape} from './installed-effect-plan.mjs';
 import type {createInstalledRowEffectDriverControls} from './installed-row-effect-driver.mjs';
 import type {assertUpdateTargetSelectionMembersCurrent, retainUpdateTargetSelection} from './update-target-original-shape.mjs';
 
 type DriverControls = ReturnType<typeof createInstalledRowEffectDriverControls>;
 type TargetSelections = ReturnType<typeof retainUpdateTargetSelection>;
-type ManagedShape = (plan: unknown) => readonly [number, number, number];
 type ManagedRun = Readonly<{
   runtime: object; closed?: boolean; operationPlan: unknown; controlConstruction?: ControlWork;
 }>;
@@ -29,7 +28,7 @@ type CurrentFacts = Readonly<{
   assertUpdateSelectionCurrent?: () => unknown;
 }>;
 type LimitControls<Limits> = Readonly<{
-  moon: object; readManagedShape?: ManagedShape; limits: Limits;
+  moon: object; readManagedShape?: InstalledEffectManagedShape; limits: Limits;
   owners: readonly Pick<StageOwner, 'configuredMaxRows' | 'configuredMaxMembers'>[];
   fail(code: string): never;
 }>;
@@ -55,17 +54,17 @@ export function createInstalledRowEffectRunLimits<Limits extends StageLimits>({
     // already funded rows. retainInputs/retainRecoveredInputs still debit the
     // actual inventory before any row-dependent constructor or provider call.
     const shape = managed.controlConstruction(moon, readManagedShape, [managed.operationPlan]);
-    const rows = runtimeField(shape, 0) as number, members = runtimeField(shape, 1) as number;
-    if (!Number.isSafeInteger(rows) || rows < 0 || !Number.isSafeInteger(members) || members < 1 ||
-        rows > 2147483647 || members > 2147483647) reject('InvalidInstalledEffectManagedShape');
+    const rows = runtimeField(shape, 0) as number | undefined, members = runtimeField(shape, 1) as number;
+    if ((rows !== undefined && (!Number.isSafeInteger(rows) || rows < 0 || rows > 2147483647)) ||
+        !Number.isSafeInteger(members) || members < 1 || members > 2147483647) reject('InvalidInstalledEffectManagedShape');
     // Core preview/ledger counters are Int. Saturate only this conservative
     // stage ceiling; an overlarge product must not refuse a small valid stage.
-    const total = Math.min(2147483647, rows * members);
+    const total = rows === undefined ? 2147483647 : Math.min(2147483647, rows * members);
     const maxRows = owners.reduce((bound, owner) => owner.configuredMaxRows === undefined
       ? bound : Math.min(bound, owner.configuredMaxRows), total);
     const maxMembers = owners.reduce((bound, owner) => owner.configuredMaxMembers === undefined
       ? bound : Math.min(bound, owner.configuredMaxMembers), members);
-    return Object.freeze({...limits, maxMembers, maxRows, maxRowsPerMember: Math.min(rows, maxRows)});
+    return Object.freeze({...limits, maxMembers, maxRows, maxRowsPerMember: Math.min(rows ?? maxRows, maxRows)});
   };
   return runLimits;
 }

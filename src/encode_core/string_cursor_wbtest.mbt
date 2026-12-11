@@ -125,7 +125,7 @@ test "cancelled string cannot publish and completed cursor cannot replay" {
   assert_false(advance_string_value(cursor))
   cancel_string_value(cursor)
   cancel_string_value(cursor)
-  assert_true(w.closed)
+  assert_true(w.is_closed())
   assert_true(w.frames.is_empty())
   let done = writer(100, 3, 1)
   begin_array(done)

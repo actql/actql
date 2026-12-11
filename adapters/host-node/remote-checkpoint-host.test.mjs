@@ -49,6 +49,7 @@ import {withFixtureConnector} from
 import {canonicalJson} from './local-account-config.mjs';
 import {machineCid} from '../../scripts/actql-spec-family.mjs';
 import {exercisePublicQueryInput} from '../../scripts/fixtures/public-query-input.mjs';
+import {observeSourceRequestJournal} from './fixtures/source-request-journal-observation.mjs';
 import {loadTwoSourceFixtures, installTwoSourceFixtures, observeTwoSourceProvider}
   from '../../scripts/fixtures/two-source-public-query.mjs';
 
@@ -171,6 +172,7 @@ test('public HTTP source text uses the installed alias and existing Run owner', 
   account.entries.find(entry => entry.entry_id === 'owner-read')
     .resource.any_of = ['result/main', 'run'];
   authorization.accountConfiguration = canonicalJson(account);
+  const journal = observeSourceRequestJournal(t, join(directory, 'state'));
   const host = await remoteHost(t, authorization,
     {directory, sourceProfilePath: profilePath,
       hostCapacityPolicy: environment.host_policy_profile.capacity}).catch(error => {
@@ -186,18 +188,11 @@ test('public HTTP source text uses the installed alias and existing Run owner', 
     sourceIo++;
     return Reflect.apply(stream, this, args);
   });
-  const journal = new DatabaseSync(join(directory, 'state', 'requests',
-    'client-requests.sqlite3'), {readOnly: true});
-  try {
-    const observe = () => ({sourceIo, acceptedRuns:
-      journal.prepare('SELECT COUNT(*) AS count FROM client_requests').get().count});
-    await exercisePublicQueryInput(connect, host.options('owner-token'),
-      {requestPrefix: 'source', observe, primaryResultName: 'main'});
-    assert.equal(observe().acceptedRuns, 5);
-    assert.ok(sourceIo >= 5, 'successful queries must exercise the I/O probe');
-  } finally {
-    journal.close();
-  }
+  const observe = () => ({sourceIo, acceptedRuns: journal.counts().runs});
+  await exercisePublicQueryInput(connect, host.options('owner-token'),
+    {requestPrefix: 'source', observe, primaryResultName: 'main'});
+  assert.equal(observe().acceptedRuns, 5);
+  assert.ok(sourceIo >= 5, 'successful queries must exercise the I/O probe');
 });
 async function effectFixture({twoMembers = false} = {}) {
   const environment = JSON.parse(await readFile(join(repository,
@@ -1240,12 +1235,19 @@ test('delegate immediate permit runs and immediate reject records nothing',
 test('a synthetic historical held request is reviewed, answered and resumed by the Host',
   async t => {
     const resumeFailures = [];
-    const host = await remoteHost(t, protectedHost('delegate', {faultInjection(name, detail) {
+    const directory = await mkdtemp(join(scratch, 'held-reviewer-restart-'));
+    let host;
+    t.after(async () => {
+      await host?.close();
+      await rm(directory, {recursive: true, force: true});
+    });
+    const authorization = protectedHost('delegate', {faultInjection(name, detail) {
       if (name === 'resume_failed' && /^[A-Za-z][A-Za-z0-9_]{0,100}$/u.test(detail?.code ?? '')) {
         resumeFailures.push(detail.code);
       }
-    }}));
-    const client = await host.as('owner-token');
+    }});
+    host = await remoteHost(t, authorization, {directory});
+    let client = await host.as('owner-token');
     await historicalFixtureWriters.get(client)([{requestId: 'held-a', document}]);
     const held = await client.lookupRequest('held-a');
     assert.equal(held.kind, 'held');
@@ -1272,7 +1274,7 @@ test('a synthetic historical held request is reviewed, answered and resumed by t
       lookupContext: {endpoint: host.options('owner-token').endpoint, scopeRef: client.profile.scopeRef}});
     assert.equal(explainRequestLookup({...waitingLookup}), undefined);
 
-    const reviewer = await host.as('reviewer-token');
+    let reviewer = await host.as('reviewer-token');
     const reader = await host.as('reader-token');
     const {items: [summary]} = await reviewer.checkpoints();
     assert.equal(summary.checkpointCid, held.checkpoint.checkpointCid);
@@ -1313,7 +1315,18 @@ test('a synthetic historical held request is reviewed, answered and resumed by t
     // Still nothing ran.
     assert.equal(host.dispatches(), 0);
 
-    const answered = await reviewer.resolveCheckpoints([{checkpoint: summary,
+    await Promise.all([client.close(), reviewer.close(), reader.close()]);
+    await host.close();
+    host = await remoteHost(t, authorization, {directory});
+    client = await host.as('owner-token');
+    reviewer = await host.as('reviewer-token');
+    const {items: [retained]} = await reviewer.checkpoints();
+    assert.deepEqual(retained, summary);
+    const reopenedReader = await host.as('reader-token');
+    assert.deepEqual((await reopenedReader.reviewCheckpoint(retained)).bytes, review.bytes);
+    await reopenedReader.close();
+
+    const answered = await reviewer.resolveCheckpoints([{checkpoint: retained,
       decision: 'approved'}], {signer});
     assert.deepEqual(answered.results.map(item => item.status),
       ['committed']);

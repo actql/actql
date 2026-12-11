@@ -74,29 +74,113 @@ pub fn[E] confirm_client_node_submission_preparing(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  for
+    mutation in [
+      group.append.restart,
+      value.retirement.bind(plan => plan.archive),
+    ] {
+    if mutation is Some(expected) {
+      match original_point(expected.target, expected.body.length().to_int64()) {
+        Ok(row) if row.revision ==
+          expected.expected_revision.unwrap_or(-1L) + 1L &&
+          row.body == expected.body => ()
+        Err(issue) => return Err(issue)
+        _ => return Err(custody_lost)
+      }
+    }
+  }
+  if group.append.restart_custody is Some(expected) {
+    guard original_point(expected.target, usage_bound) is Ok(actual) &&
+      client_submitted_journal_restart_usage(
+        Some(actual),
+        value.max_records,
+        value.max_records,
+      )
+      is Ok((actual_count, actual_bytes)) &&
+      client_submitted_journal_restart_usage(
+        Some({
+          key: expected.target.key,
+          revision: expected.expected_revision.unwrap_or(-1L) + 1L,
+          body: expected.body,
+        }),
+        value.max_records,
+        value.max_records,
+      )
+      is Ok((expected_count, expected_bytes)) &&
+      actual_count >= expected_count &&
+      actual_bytes >= expected_bytes &&
+      (actual_count > expected_count || actual.body == expected.body) else {
+      return Err(custody_lost)
+    }
+  }
+  if value.retirement is Some(plan) {
+    match
+      read(
+        "client_submitted_intents",
+        plan.original.key,
+        CLIENT_SUBMITTED_JOURNAL_BODY_BYTES.to_int64(),
+      ) {
+      Ok(None) => ()
+      Err(issue) => return Err(issue)
+      _ => return Err(custody_lost)
+    }
+  }
+  let observed_retirement = match
+    read(CLIENT_SUBMISSION_RETIREMENT_NAMESPACE, "retired", issued_bound) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard client_journal_issuance_count(
+      group.append.issued_body,
+      value.max_records,
+    )
+    is Ok(expected_count) &&
+    client_journal_issuance_count(issued.body, value.max_records) is Ok(count) &&
+    client_submitted_journal_counter(value.retired, "retired", expected_count)
+    is Ok(prior_retired_count) &&
+    client_submitted_journal_counter(observed_retirement, "retired", count)
+    is Ok(retired_count) else {
+    return Err(custody_lost)
+  }
+  let expected_retired = prior_retired_count +
+    (if value.retirement is Some(_) { 1 } else { 0 })
+  if retired_count < expected_retired || issued.revision != usage.revision {
+    return Err(custody_lost)
+  }
   let settled = group.issued.revision + 1L
   if issued.revision == settled &&
-    usage.revision == group.usage.revision + 1L &&
     issued.body == group.append.issued_body &&
-    usage.body == group.next_usage {
+    usage.body == group.next_usage &&
+    retired_count == expected_retired {
     return Ok(Some(original))
   }
   // Another authentic acceptance may advance the global counters after this
   // commit. The unchanged original Preparing is still required.
-  guard issued.revision > settled &&
-    issued.revision == usage.revision &&
-    client_journal_issuance_count(group.append.issued_body, value.max_records)
-    is Ok(expected_count) &&
-    client_journal_issuance_count(issued.body, value.max_records) is Ok(count) &&
-    count.to_int64() - expected_count.to_int64() == issued.revision - settled &&
-    client_submitted_journal_usage(usage, count, value.max_records) is Ok(bytes) &&
+  let new_issues = count.to_int64() - expected_count.to_int64()
+  let new_revisions = issued.revision - settled
+  // Each issue advances both rows once. A standalone retirement also advances
+  // them once, without issuing a record. A composite counts as one issue.
+  guard new_revisions > 0L &&
+    new_issues >= 0L &&
+    new_revisions >= new_issues &&
+    new_revisions - new_issues <= (retired_count - expected_retired).to_int64() &&
     client_submitted_journal_usage(
-      { key: usage_key.key, revision: settled, body: group.next_usage, },
-      expected_count,
+      usage,
+      count - retired_count,
+      value.max_records,
+    )
+    is Ok(bytes) &&
+    client_submitted_journal_usage(
+      {
+        key: usage_key.key,
+        revision: group.usage.revision + 1L,
+        body: group.next_usage,
+      },
+      expected_count - expected_retired,
       value.max_records,
     )
     is Ok(expected_bytes) &&
-    bytes >= expected_bytes else {
+    (retired_count > expected_retired || bytes >= expected_bytes) else {
     return Err(custody_lost)
   }
   Ok(Some(original))

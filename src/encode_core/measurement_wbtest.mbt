@@ -95,7 +95,7 @@ test "measured small integers use the emitted decimal length and byte limit" {
     assert_eq(finish_measurement_usage(exact), (bytes, 1, 0))
     let short = measuring_writer(bytes - 1, 1, 0)
     try number_value(short, value) catch {
-      OutputLimit => assert_true(short.closed)
+      OutputLimit => assert_true(short.is_closed())
       _ => abort("unexpected measurement error")
     } noraise {
       _ => abort("measured value exceeded its byte limit")

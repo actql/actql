@@ -120,3 +120,25 @@ test "lexical publication cannot substitute a profile pin for admitted profile m
     _ => fail("profile CID alone cannot complete lexical publication")
   }
 }
+
+///|
+test "Text Rank preparation refuses a policy without an output ceiling" {
+  let environment = remote_environment_fixture(
+    nest=true,
+    text_rank=true,
+    relation_rows=false,
+  )
+  let lexical_steps =
+    #|{"filter":"TRUE","as":"queries"},{"from":"docs","text_rank":{"queries":"queries","candidate_id":"doc_id","candidate_text":"text","query_id":"doc_id","query_text":"text","tokenizer":"unicode_words","scoring":{"bm25":{"k1":1.2,"b":0.75}},"k":2},"as":"ranked"}
+  try
+    checked_direct_program_fixture(
+      lexical_steps~,
+      selected_environment=Some(environment),
+    )
+  catch {
+    Closure(Operations(Index(MissingTextRankOutputCeiling(_)))) => ()
+    error => raise error
+  } noraise {
+    _ => fail("unfunded Text Rank scoring was admitted")
+  }
+}

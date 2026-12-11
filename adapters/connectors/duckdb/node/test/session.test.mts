@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { fork, type ChildProcess } from 'node:child_process';
 import { DuckDBInstance, DuckDBPreparedStatement, type DuckDBConnection } from '@duckdb/node-api';
 import { authorizeLocalDatabase, withSourceDatabase, withComputeDatabase, DuckDBTransportError } from '../session.mjs';
+import {computePhysicalCapacity} from '../physical-capacity.mjs';
+import {physicalJsonScalarBytes} from '../physical-values.mjs';
 import {fixtureSourceAccess} from '../../../../host-node/authorization-fixture.mjs';
 
 import type {PhysicalScalar} from '../physical-values.mjs';
@@ -81,6 +83,73 @@ test('native file grants permit exact files while external access remains disabl
         undefined, undefined, grants), {code: 'InvalidInputFileGrant'});
     }
   } finally { await rm(directory, {recursive: true, force: true}); }
+});
+
+test('a source vector and its delivered frame fit the admitted container bytes together', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-duckdb-containers-'));
+  const path = join(directory, 'source.duckdb');
+  try {
+    const database = await DuckDBInstance.create(path);
+    try {
+      const connection = await database.connect();
+      try {
+        await connection.run('CREATE TABLE source AS SELECT i, i + 10 AS j FROM range(2) t(i)');
+      } finally { connection.closeSync(); }
+    } finally { database.closeSync(); }
+    const grant = await authorizeLocalDatabase(path, fixtureSourceAccess);
+    const bounded = {...limits, maxChunkRows: 2, maxChunkBytes: 2048};
+    // Four cells in the vector, four in its delivered frame, and two fields.
+    const exact = 2_560;
+    const read = await withSourceDatabase(grant, {...bounded, maxContainerBytes: exact},
+      session => rows(session, 'SELECT i, j FROM source ORDER BY i'));
+    assert.deepEqual(read.value, [['0', '10'], ['1', '11']]);
+    let received = 0;
+    await assert.rejects(withSourceDatabase(grant, {...bounded, maxContainerBytes: exact - 1},
+      session => session.command('SELECT i, j FROM source ORDER BY i', [], () => { received++; })),
+    hasCode('ContainerCapacity'));
+    assert.equal(received, 0);
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
+test('a large source row travels alone within the original cumulative transport bytes', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'actql-duckdb-large-source-row-'));
+  const path = join(directory, 'source.duckdb');
+  try {
+    (await DuckDBInstance.create(path)).closeSync();
+    const grant = await authorizeLocalDatabase(path, fixtureSourceAccess);
+    const fields = [{name: 'body', type: {id: 'VARCHAR'}}];
+    const large = 'x'.repeat(1_000_001);
+    const wireBytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value) + '\n', 'utf8');
+    const exact = wireBytes({parameters: []}) + wireBytes({fields}) +
+      wireBytes({rowCount: 1, columns: [[large]]});
+    const bounded = {...limits, maxChunkRows: 128, maxChunkBytes: 1_000_000,
+      maxTransportBytes: exact, maxSingleRowBytes: exact, maxContainerBytes: 256_000};
+    const sql = "SELECT repeat('x', 1000001) AS body";
+    const accepted = await withSourceDatabase(grant, bounded, session => rows(session, sql));
+    assert.equal(accepted.usage.transportBytes, exact);
+    assert.deepEqual(accepted.value, [[large]]);
+    let delivered = 0;
+    await assert.rejects(withSourceDatabase(grant, {...bounded, maxTransportBytes: exact - 1, maxSingleRowBytes: exact - 1},
+      session => session.command(sql, [], () => {delivered++;})), hasCode('TransportBytes'));
+    assert.equal(delivered, 0);
+
+    const frameRows: number[] = [];
+    await withSourceDatabase(grant, {...bounded, maxTransportBytes: limits.maxTransportBytes, maxSingleRowBytes: limits.maxTransportBytes},
+      session => session.command("SELECT repeat('x', CASE WHEN i = 2 THEN 1000001 ELSE 1 END) AS body FROM range(5) t(i)",
+        [], frame => {frameRows.push(frame.rowCount);}));
+    assert.deepEqual(frameRows, [2, 1, 2]);
+    const scratch = computePhysicalCapacity({...bounded, maxTransportBytes: 10_000_000, maxSingleRowBytes: 10_000_000});
+    assert.equal(scratch.scratchBytes, 80_000_000n + 256_000n + 40_000n);
+  } finally { await rm(directory, {recursive: true, force: true}); }
+});
+
+test('physical JSON scalar measurement matches the independent serializer', () => {
+  for (const value of [null, true, false, '', 'ascii', '"\\', '\0\b\t\n\f\r\u001f',
+    'á𐐷漢', '\ud800a\udc00', 'non ASCII\0"\\é'.repeat(1024)]) {
+    assert.equal(physicalJsonScalarBytes(value), Buffer.byteLength(JSON.stringify(value), 'utf8'));
+  }
 });
 
 test('falsy receiver and body failures cannot become successful sessions', async () => {

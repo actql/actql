@@ -53,12 +53,13 @@ async function verify(mode: DocumentedMode, options: NodeConnectionOptions, dire
   const before = readTwoSourceJournal(directory);
   assert.equal(before.length, 1);
   assert.equal(before[0].physical_start_reserved, 1);
-  const inventory = JSON.parse(JSON.parse(before[0]!.run_admission_evidence_json as string).sourceInventory);
-  assert.equal(inventory.acquisitions.length, 2);
-  assert.notEqual(inventory.acquisitions[0].checkedSource.sourceRef,
-    inventory.acquisitions[1].checkedSource.sourceRef);
-  assert.notEqual(inventory.acquisitions[0].physicalBinding.database,
-    inventory.acquisitions[1].physicalBinding.database);
+  const original = before[0].source_acquisition_original;
+  assert.ok(original, 'the configured Source Run retains its acquisition companion');
+  const inventory = JSON.parse(original);
+  const {acquisitions} = inventory;
+  assert.equal(acquisitions.length, 2);
+  assert.notEqual(acquisitions[0].source_ref, acquisitions[1].source_ref);
+  assert.notEqual(acquisitions[0].physical_binding_cid, acquisitions[1].physical_binding_cid);
   const client = await connect(options);
   try {
     const lookup = await client.lookupSubmission(submissionRef);

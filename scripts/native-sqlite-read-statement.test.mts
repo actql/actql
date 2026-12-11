@@ -105,3 +105,29 @@ test('prepared selected SQLite table and original-Database statement keep actual
     throw error;
   }
 });
+
+test('stock SQLite confirms COMMIT when the original SQL scope return fails', async () => {
+  assert.equal(process.platform, 'darwin');
+  assert.equal(process.arch, 'arm64');
+  const root = process.cwd(), moon = process.env.MOON_HOME;
+  const preparation = process.env.ACTQL_TEST_NATIVE_RUNTIME_BUNDLE_PREPARATION;
+  assert(moon && preparation, 'Existing exact-source Native component preparation is required');
+  const scratch = await createOwnedScratch({parent: join(root, '_build'),
+    prefix: 'sqlite-commit-scope-', label: 'stock SQLite COMMIT scope return'});
+  const {sqliteLibrary} = prepareNativeRuntimeBundleLibraries(root, join(scratch.path, 'unused-producer'),
+    {moonHome: moon, preparation});
+  const fixture = join(root, 'scripts/fixtures/native-sqlite-commit-scope');
+  const clang = execFileSync('xcrun', ['--find', 'clang'], {encoding: 'utf8'}).trim();
+  const sdk = execFileSync('xcrun', ['--show-sdk-path'], {encoding: 'utf8'}).trim();
+  const output = execFileSync(join(moon, 'bin/moon'), ['test', '--frozen', '--target', 'native',
+    '--deny-warn', '--target-dir', join(scratch.path, 'target'), 'commit_scope_wbtest.mbt'], {
+    cwd: fixture, encoding: 'utf8', timeout: 120000, maxBuffer: 2 * 1024 * 1024,
+    env: {...process.env, MOONBIT_NEW_NATIVE: '0', SDKROOT: sdk,
+      MOON_CC: join(fixture, 'stock-sqlite-cc.py'), ACTQL_TEST_STOCK_SQLITE_CC: clang,
+      ACTQL_TEST_STOCK_SQLITE_COMPONENT: sqliteLibrary,
+      ACTQL_TEST_STOCK_SQLITE_DATABASE: join(scratch.path, 'committed.sqlite3')},
+  });
+  process.stdout.write(output);
+  assert.match(output, /^Total tests: 1, passed: 1, failed: 0\.$/mu);
+  scratch.passed();
+});

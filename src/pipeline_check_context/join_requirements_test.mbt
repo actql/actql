@@ -109,9 +109,12 @@ test "join requirements retain exact owners without inventing total order" {
         seen += 1
         assert_true(physical_equal(v.site, site))
         assert_true(
-          physical_equal(@program.join_limit_pipeline(v.limit), site.pipeline),
+          physical_equal(
+            @program.join_limit_pipeline(v.limit.unwrap()),
+            site.pipeline,
+          ),
         )
-        assert_eq(@program.join_limit_step(v.limit), site.step)
+        assert_eq(@program.join_limit_step(v.limit.unwrap()), site.step)
         assert_true(
           @pipeline_check_context.operation_resolution_at(index, i)
           is Some(Unresolved),

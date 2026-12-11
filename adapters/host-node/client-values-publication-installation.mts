@@ -86,15 +86,14 @@ type PublisherContext = Readonly<{
   principal: string;
   connection: string;
   control: PublicationControl;
-  account(): unknown;
   current(): boolean;
   authorize(facts: PublisherFacts): boolean;
 }>;
-type PublisherOperation = PublisherContext & Readonly<{first: AcceptedNodeValuesFirstWrite}>;
+type PublisherOperation = PublisherContext & Readonly<{accepted: object}>;
 type ResumedEffectPublicationAccess = Readonly<{
   journal: Readonly<{current(): boolean; fund_body: SavedFunding['body']; fund_run: SavedFunding['run']; fund_nested: SavedFunding['nested']}>;
   fund_construction: SavedFunding['construction'];
-  principal: string; connection: string; account(): unknown;
+  principal: string; connection: string;
 }>;
 type ResumedEffectPayload = Pick<SealedNodeValuesPayload, 'binding' | 'point' | 'row'> &
   Readonly<{physical: Pick<SealedNodeValuesPayload['physical'], 'size' | 'assertCurrent'>}>;
@@ -178,7 +177,7 @@ type Runtime = Readonly<{
   clientCommitNodeResumedEffectPublication(draft: object, opened: object, receipts: object, store: object,
     schemas: readonly string[], scoped: ScopedFacts, bindPayload: BindResumedEffectPayload, clock: () => bigint,
     limits: Readonly<{wire_bytes: number; nodes: number; depth: number}>,
-    physical: Database['store'], access: ResumedEffectPublicationAccess & Readonly<{policy: object}>): unknown;
+    physical: Database['store'], access: ResumedEffectPublicationAccess & Readonly<{policy: object; account(): unknown}>): unknown;
   clientNodePublicationWriteError(issue: unknown): unknown;
   clientSelectNodeStoredPublicationObservation(unscoped: boolean, current: () => boolean,
     denied: () => RunObservationRefusal, changed: () => RunObservationRefusal): unknown;
@@ -189,7 +188,8 @@ type Runtime = Readonly<{
   clientNodeLocalPublicationStoreMatchesRun(original: object, installation: SelectedNodeJournalInstallation,
     request: object, retainedRequestCid: string, retainedBinding: string, observedAuthority: string,
     words: readonly number[]): boolean;
-  clientInstallNodeValuesPublisher: PublisherAdmission<AcceptedNodeValuesFirstWrite>;
+  clientNodeValuesPublicationOriginal(first: AcceptedNodeValuesFirstWrite): object;
+  clientInstallNodeValuesPublisher: PublisherAdmission<object>;
   clientInstallNodeEffectCapturePublisher: PublisherAdmission<EffectPhysicalClaim>;
   clientCheckNodeValuesPublication(publisher: object, request: object, attempt: object, authority: string,
     stage: Stage, index?: object): unknown;
@@ -249,14 +249,19 @@ function physicalWords(database: Database) {
 export function bindNodeValuesPublicationInstallation(
   moon: unknown, journal: Journal, database: Database,
   namespace: string, authority: string, observeAuthority: () => string, maxResults: number, maxCaptureBytes: number,
-  observeAccount: () => unknown, savedAuthorityInScope: () => string,
+  accounts: Readonly<{adopted(): unknown; current(): unknown}>, savedAuthorityInScope: () => string,
+  selectResultReadPolicy?: (policy: object) => object,
 ) {
   const runtime = moon as Runtime;
+  const {adopted: publisherAccount, current: observeAccount} = accounts;
   if (typeof runtime?.clientSelectNodeLocalPublicationStore !== 'function' ||
       typeof runtime.clientNodeLocalPublicationStoreMatchesRun !== 'function') {
     throw new TypeError('ClientNodeValuesPublicationInstallationUnavailable');
   }
   const journalInstallation = journal.publisherInstallation(moon);
+  const installedReadPolicy = journalInstallation.policy?.original;
+  const deliveryReadPolicy = installedReadPolicy === undefined ? undefined
+    : selectResultReadPolicy === undefined ? installedReadPolicy : selectResultReadPolicy(installedReadPolicy);
   const scopedJournal = journal.scopedFacts;
   const originalPhysicalWords = physicalWords(database);
   const {original, usesInstalledResultAuthority} = journal.withPublisherInstallation(moon, (installation, policy) => {
@@ -357,12 +362,12 @@ export function bindNodeValuesPublicationInstallation(
   function bindPublisher<Original>(operation: PublisherContext, admitted: Original,
       admit: PublisherAdmission<Original>) {
     if (typeof admit !== 'function') throw new TypeError('ClientNodeValuesPublisherUnavailable');
-    const {request, attempt, principal, connection, control, account, current, authorize} = operation;
+    const {request, attempt, principal, connection, control, current, authorize} = operation;
     const physical = database.observePhysical();
     const requireCurrent = () => journal.withPublisherInstallation(moon, () =>
       current() === true && observeAuthority() === authority && database.observePhysical() === physical);
     const port = control.withNodeValuesPublisherOriginals(request, attempt, undefined, (request, attempt) => {
-      const value = checked(admit.call(runtime, admitted, original, request, attempt, principal, connection, account, requireCurrent,
+      const value = checked(admit.call(runtime, admitted, original, request, attempt, principal, connection, publisherAccount, requireCurrent,
         (stage, namespaceId, authorityScopeCid, runDefinitionCid, requestCid, indexCid) => authorize(
           Object.freeze({stage, namespaceId, authorityScopeCid, runDefinitionCid, requestCid, indexCid})) === true));
       if (typeof value !== 'object' || value === null || Reflect.has(value, 'then')) {
@@ -468,6 +473,9 @@ export function bindNodeValuesPublicationInstallation(
   }
 
   const installation = Object.freeze({
+    accepted(first: AcceptedNodeValuesFirstWrite): object {
+      return runtime.clientNodeValuesPublicationOriginal(first);
+    },
     async publishCompleted<Original extends object>(operation: Omit<PublisherOperation, 'request' | 'attempt' | 'control'> &
       CompletedPayloadOptions<Original> & Readonly<{
         control: FullPublicationControl; now(): string;
@@ -585,7 +593,7 @@ export function bindNodeValuesPublicationInstallation(
       const result = runtime.clientCommitNodeResumedEffectPublication(draft, opened, receipts, original,
         schemas, journal.scopedFacts, bindPayload, clock,
         {wire_bytes: limits.maxWireBytes, nodes: limits.maxNodes, depth: limits.maxDepth},
-        database.store, {...access, policy});
+        database.store, {...access, policy, account: publisherAccount});
       if (runtimeIsError(result)) throw runtime.clientNodePublicationWriteError(runtimeField(result, 0));
       return checked(result);
     },
@@ -593,8 +601,8 @@ export function bindNodeValuesPublicationInstallation(
       if (typeof runtime.clientCheckNodeValuesPublication !== 'function') {
         throw new TypeError('ClientNodeValuesPublisherUnavailable');
       }
-      const {first, request, attempt, control} = operation;
-      const {port, assertCurrent} = bindPublisher(operation, first, runtime.clientInstallNodeValuesPublisher);
+      const {accepted, request, attempt, control} = operation;
+      const {port, assertCurrent} = bindPublisher(operation, accepted, runtime.clientInstallNodeValuesPublisher);
       function check(stage: Stage, index?: object): undefined {
         return control.withNodeValuesPublisherOriginals(request, attempt, index, (request, attempt, index) => {
           if (checked(runtime.clientCheckNodeValuesPublication(port, request, attempt, authority, stage, index)) !== undefined) {
@@ -621,11 +629,11 @@ export function bindNodeValuesPublicationInstallation(
           if (commitEntered) throw new TypeError('Original Node publication commit already attempted');
           assertCurrent();
           commitEntered = true;
-          const same = bindNodeValuesPublicationCommit(moon, database, first, original, assertCurrent,
+          const same = bindNodeValuesPublicationCommit(moon, database, accepted, original, assertCurrent,
             stage => check(stage, index));
           const originals = sealed.slice();
           const schemaWires = schemas.slice();
-          return control.withNodeValuesCommitValidation(first, evidence, request, attempt, index, assertCurrent,
+          return control.withNodeValuesCommitValidation(accepted, evidence, request, attempt, index, assertCurrent,
             validation => same.commit(validation, schemaWires, originals, limits)).then(observed => {
               returned = same;
               return observed;
@@ -694,12 +702,11 @@ export function bindNodeValuesPublicationInstallation(
       if (ref.namespaceId !== namespace || savedAuthorityInScope() !== authority) {
         throw new TypeError('ClientNodeValuesDeliveryOriginalUnavailable');
       }
-      const policy = journalInstallation.policy?.original;
-      if (policy === undefined) throw new TypeError('ClientNodeValuesDeliveryOriginalUnavailable');
+      if (deliveryReadPolicy === undefined) throw new TypeError('ClientNodeValuesDeliveryOriginalUnavailable');
       const {resultName, principal, purpose, attemptId, format, maxRowBytes, maxChunkBytes, maxBytes} = operation;
       const reply = await runtime.clientDriveNodeSavedResult(original, scopedJournal,
         ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, resultName, principal, purpose, attemptId,
-        format, policy, observeAccount, maxRowBytes, maxChunkBytes,
+        format, deliveryReadPolicy, observeAccount, maxRowBytes, maxChunkBytes,
         BigInt(maxBytes), BigInt(localSqliteFormat.ordinaryReservationLimit), fund.body, fund.submission,
         fund.run, fund.construction, fund.nested, io, now);
       if ('cause' in reply) throw reply.cause;

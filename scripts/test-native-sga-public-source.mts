@@ -6,7 +6,8 @@ import {readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {createRequire} from 'node:module';
 import {join} from 'node:path';
-import {DatabaseSync} from 'node:sqlite';
+import {mock} from 'node:test';
+import {observeSourceRequestJournal} from '../adapters/host-node/fixtures/source-request-journal-observation.mjs';
 import {pathToFileURL} from 'node:url';
 import type {AddressInfo} from 'node:net';
 import type {Client} from '@actql/node';
@@ -58,6 +59,7 @@ DuckDBPreparedStatement.prototype.stream = function(this: NativeStatement, ...ar
 const {openInstalledRemoteHttpHost} = await import(pathToFileURL(
   requireInstalled.resolve('@actql/local-node/http-host')).href) as
   {openInstalledRemoteHttpHost: typeof OpenInstalledRemote};
+const journal = observeSourceRequestJournal({mock}, join(installation, 'sga-native-state'));
 const host = await openNativeGraphSourceHost({
   sourceOnly, installation, cases, beforeDispatch: () => { dispatches++; },
 }, openInstalledRemoteHttpHost);
@@ -68,14 +70,7 @@ const server = createServer({
 await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
 const endpoint = `https://127.0.0.1:${(server.address() as AddressInfo).port}/`;
 let client: Client | undefined;
-const observe = () => {
-  const journal = new DatabaseSync(join(installation, 'sga-native-state',
-    'requests/client-requests.sqlite3'), {readOnly: true});
-  try {
-    return {providerIo, dispatches, acceptedRuns: journal.prepare(
-      'SELECT COUNT(*) AS count FROM client_requests').get()!.count as number};
-  } finally { journal.close(); }
-};
+const observe = () => ({providerIo, dispatches, acceptedRuns: journal.counts().runs});
 const executableCid = 'sha256:' + createHash('sha256')
   .update(await readFile(executable)).digest('hex');
 const binaryCid = installedBinary === undefined ? executableCid

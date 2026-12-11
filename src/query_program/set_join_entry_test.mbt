@@ -103,7 +103,7 @@ test "JOIN set entry retains declared output ceilings and final output scope" {
   let query = @query.parse_query(text, syntax_limits()).unwrap()
   let program = @query_program.compile(query, join_order_context(), {
     ..construction_limits(),
-    max_join_output_rows: 7L,
+    max_join_output_rows: Some(7L),
   }).unwrap()
   let wire = semantic(program)
   // Two independent two-row Values inputs imply at most four pairs.
@@ -113,7 +113,7 @@ test "JOIN set entry retains declared output ceilings and final output scope" {
   let explicit_program = @query_program.compile(
     @query.parse_query(explicit, syntax_limits()).unwrap(),
     join_order_context(),
-    { ..construction_limits(), max_join_output_rows: 7L, },
+    { ..construction_limits(), max_join_output_rows: Some(7L), },
   ).unwrap()
   assert_eq(set_join_checked_ceilings(explicit_program), [7L, 7L])
   assert_true(wire.contains("\"take\":{\"count\":2,\"offset\":1}"))

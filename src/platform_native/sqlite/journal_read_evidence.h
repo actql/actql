@@ -24,7 +24,7 @@
 #define ACTQL_READ_EVIDENCE_INDEX \
   "CREATE INDEX actql_client_read_evidence_request ON actql_records(" \
   ACTQL_READ_EVIDENCE_REQUEST ") " \
-  "WHERE namespace='client_local_read_evidence'"
+  "WHERE namespace='" ACTQL_LOCAL_SQLITE_NAMESPACE_LOCAL_READ_EVIDENCE "'"
 
 static bool actql_read_evidence_database_current(
     actql_native_sqlite_database *database) {
@@ -80,7 +80,7 @@ int32_t actql_native_client_read_evidence_install(
   sqlite3_stmt *statement = NULL;
   int code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, database->library->prepare_v2)(
     database->database,
-    "SELECT CASE WHEN namespace='client_local_read_evidence' THEN "
+    "SELECT CASE WHEN namespace='" ACTQL_LOCAL_SQLITE_NAMESPACE_LOCAL_READ_EVIDENCE "' THEN "
     "length(" ACTQL_READ_EVIDENCE_REQUEST ")>0 ELSE 1 END FROM actql_records",
     -1, &statement, NULL);
   if (code != SQLITE_OK) {
@@ -161,7 +161,7 @@ int32_t actql_native_client_read_evidence_usage(
   return actql_read_evidence_usage_in_transaction(database,
     "SELECT length(body) FROM actql_records "
     "INDEXED BY actql_client_read_evidence_request "
-    "WHERE namespace='client_local_read_evidence' "
+    "WHERE namespace='" ACTQL_LOCAL_SQLITE_NAMESPACE_LOCAL_READ_EVIDENCE "' "
     "AND (" ACTQL_READ_EVIDENCE_REQUEST ")=?1 COLLATE BINARY LIMIT ?2",
     request_wire, request_length, max_entries, max_body_bytes);
 }

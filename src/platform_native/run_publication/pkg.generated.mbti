@@ -3,6 +3,7 @@ package "actql/actql/platform_native/run_publication"
 
 import {
   "actql/actql/client_local_host",
+  "actql/actql/encode_core",
   "actql/actql/execution_relation",
   "actql/actql/physical_strategy_host",
   "actql/actql/platform_native/publication_store",
@@ -191,6 +192,7 @@ pub(all) struct NativePublicationOutputContext {
 
 pub(all) enum NativePublicationOutputIssue {
   InvalidOutputConfiguration
+  ResultByteLimit(@encode_core.OutputByteRefusal)
   Snapshot(@actql/actql/run_publication.CapturedRunIssuanceIssue)
   SnapshotCleanup(@actql/actql/run_publication.CapturedRunIssuanceIssue, @publication_store.NativePublicationStoreIssue)
   Preparation(@client_local_host.ClientClosedValuesPreparationIssue)

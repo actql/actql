@@ -13,9 +13,9 @@ pub enum AuthoringPublicationIssue {
 struct AuthoringPublicationSelection {
   port : @results.ResultPort
   candidates : Array[@capacity.TargetMembership]
-  row_host : @policy.Ceiling
+  row_host : @policy.Ceiling?
   byte_host : @policy.Ceiling
-  maximum_rows : Int64
+  maximum_rows : Int64?
 }
 
 ///|
@@ -55,9 +55,8 @@ pub fn prepare_authoring_publications(
   let mut work = owner.work + port_work + count + 1
   let mut requirements = count
   let policy = @capacity.application_closure_policy(context.capacity)
-  guard @policy.ceiling(policy, "max_artifact_rows") is Some(row_host) else {
-    return Err(MissingHostCeiling("max_artifact_rows"))
-  }
+  let row_host = @policy.ceiling(policy, "max_artifact_rows")
+  let host_count = if row_host is Some(_) { 2 } else { 1 }
   guard @policy.ceiling(policy, "max_artifact_bytes") is Some(byte_host) else {
     return Err(MissingHostCeiling("max_artifact_bytes"))
   }
@@ -107,13 +106,13 @@ pub fn prepare_authoring_publications(
     work += used
     requirements += candidates.length()
     // Host row and byte restrictions are distinct candidates and quantities.
-    if max_requirements - requirements < 2 ||
-      max_work - work < 2 ||
-      candidates.length() > max_work - work - 2 {
+    if max_requirements - requirements < host_count ||
+      max_work - work < host_count ||
+      candidates.length() > max_work - work - host_count {
       return Err(BudgetExceeded)
     }
-    work += candidates.length() + 2
-    requirements += 2
+    work += candidates.length() + host_count
+    requirements += host_count
     let maximum_rows = publication_row_candidate_minimum(
       row_host,
       candidates.length(),
@@ -161,7 +160,7 @@ pub fn authoring_publication_port(
 ///|
 pub fn authoring_publication_row_host(
   value : AuthoringPublicationSelection,
-) -> @policy.Ceiling {
+) -> @policy.Ceiling? {
   value.row_host
 }
 
@@ -175,7 +174,7 @@ pub fn authoring_publication_byte_host(
 ///|
 pub fn authoring_publication_maximum_rows(
   value : AuthoringPublicationSelection,
-) -> Int64 {
+) -> Int64? {
   value.maximum_rows
 }
 

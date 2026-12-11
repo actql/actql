@@ -20,3 +20,29 @@ test "private evidence retains exact nonce ciphertext and tag wire" {
     )
   }
 }
+
+///|
+test "original Model state keeps the continuation Store envelope limit and AAD" {
+  let extent = OriginalModelState
+  let maximum = 4 * 1048576
+  let cid = "sha256:" + "a".repeat(64)
+  let expected_aad = "actql-private-publication-evidence/0.1\u0000original_model_state\u0000" +
+    cid
+  assert_eq(
+    original_model_state_evidence_aad(cid),
+    Some(@utf8.encode(expected_aad)),
+  )
+  assert_eq(extent.limit(), (maximum - 128) / 4 * 3)
+  assert_eq(
+    private_evidence_record_bytes(extent.limit(), extent~),
+    Some(maximum),
+  )
+  assert_eq(private_evidence_record_bytes(extent.limit() + 1, extent~), None)
+  let cipher = Bytes::make(extent.limit() + 28, b'\x00')
+  let envelope = encode_private_evidence_envelope(cipher, extent~).unwrap()
+  assert_eq(envelope.length(), maximum)
+  assert_eq(decode_private_evidence_envelope(envelope, extent~), Some(cipher))
+  assert_true(
+    decode_private_evidence_envelope(envelope + b" ", extent~) is None,
+  )
+}

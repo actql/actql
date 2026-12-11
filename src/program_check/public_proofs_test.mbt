@@ -33,7 +33,7 @@ test "external consumer retains repeated imported operands and rejects an exhaus
   assert_eq(
     @context.publication_row_limit_maximum(
       @program_check.publication_selection(publication),
-    ),
+    ).unwrap(),
     2L,
   )
   let root = @program_check.publication_proof_at(publication, 0).unwrap()
@@ -75,10 +75,10 @@ test "external consumer reads persistent imported proof limits and runtime owner
     assert_eq(
       @context.publication_row_limit_maximum(
         @program_check.publication_selection(publication),
-      ),
+      ).unwrap(),
       1L,
     )
-    let rows = @program_check.publication_rows(publication)
+    let rows = @program_check.publication_rows(publication).unwrap()
     assert_eq(
       @wire.limit_subject(rows),
       "unit:" + unit_cid + "#/results/out/rows",
@@ -187,8 +187,8 @@ test "compilation work does not select a different runtime capacity or identity"
     let a = @program_check.unit_publication_at(first, stage, 0).unwrap()
     let b = @program_check.unit_publication_at(second, stage, 0).unwrap()
     assert_eq(
-      @wire.limit_cid(@program_check.publication_rows(a)),
-      @wire.limit_cid(@program_check.publication_rows(b)),
+      @wire.limit_cid(@program_check.publication_rows(a).unwrap()),
+      @wire.limit_cid(@program_check.publication_rows(b).unwrap()),
     )
     assert_eq(
       @wire.limit_cid(@program_check.publication_bytes(a)),

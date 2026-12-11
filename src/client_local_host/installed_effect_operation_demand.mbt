@@ -488,9 +488,9 @@ struct ClientInstalledEffectManagedPlan {
   compute_sequences : Array[@execution.GeneratedSequence]
   capacity_plan : ClientLocalCapacityPlan
   configuration : ClientPreparedLocalConfiguration
-  rows : Int32
+  rows : Int32?
   closed_rows : Int32?
-  held_children : Int32
+  held_children : Int32?
   operation_control_capacity : @execution.ExecutionCapacity
   operation_control_idle_execution : Int64
   _observed_compute_limits : @resources.LedgerLimits
@@ -966,17 +966,14 @@ fn prepare_installed_effect_managed_plan_owned(
       ),
     )
   }
-  let row_bound = proof.bind(value => value.closed_rows)
-  let rows = row_bound.unwrap_or(
-    @publication_host.client_standard_values_sequence_limits().max_rows,
-  )
+  let rows = proof.bind(value => value.closed_rows)
   // A checked JOIN/TAKE ceiling after external capture is still a rejection
   // bound, not already owned input rows. Keep that SAME bound above; only
   // source-free closed material can prepay row controls before input exists.
   // Captured input uses the existing same-Run inventory/grow entrance before
   // any row-dependent callback, including a bounded captured Result.
   let closed_rows = if captures.is_empty() && whole_sources.is_empty() {
-    row_bound
+    rows
   } else {
     None
   }
@@ -993,7 +990,7 @@ fn prepare_installed_effect_managed_plan_owned(
       demand.member_extents.any(extent => extent.checked_row_capacity is Some(_)) {
       let member_extents = demand.member_extents.copy()
       for slot, original in demand.member_extents {
-        guard resolve_installed_effect_capture_extent(original, rows)
+        guard resolve_installed_effect_capture_extent(original, funded_rows)
           is Some(extent) else {
           return Err(Unsupported)
         }
@@ -1045,7 +1042,7 @@ fn prepare_installed_effect_managed_plan_owned(
     }
     for
       (extents, multiplicity, ceiling) in [
-        (demand.member_extents, 1, 1),
+        (demand.member_extents, 1, Some(1)),
         (demand.row_extents, funded_rows, rows),
       ] {
       if extents.length() > remaining {
@@ -1067,11 +1064,13 @@ fn prepare_installed_effect_managed_plan_owned(
           return Err(Unsupported)
         }
         held_children += count
-        let ceiling = ceiling.to_int64()
-        if child_limit > 2147483647L - ceiling {
-          return Err(Unsupported)
+        if ceiling is Some(value) {
+          let ceiling = value.to_int64()
+          if child_limit > 2147483647L - ceiling {
+            return Err(Unsupported)
+          }
+          child_limit += ceiling
         }
-        child_limit += ceiling
         if extent.physical_attempt {
           if attempts > 2147483647L - count {
             return Err(Unsupported)
@@ -1472,7 +1471,7 @@ fn prepare_installed_effect_managed_plan_owned(
     configuration,
     rows,
     closed_rows,
-    held_children: child_limit.to_int(),
+    held_children: rows.map(_ => child_limit.to_int()),
     operation_control_capacity,
     operation_control_idle_execution,
     _observed_compute_limits: original_compute_limits,
@@ -1499,7 +1498,7 @@ pub fn prepared_installed_effect_managed_requirements_fixed(
 /// row count, consumed send or authority. Unknown rows grow the SAME Run token.
 pub fn prepared_installed_effect_managed_capture_children(
   plan : ClientInstalledEffectManagedPlan,
-) -> Int32 {
+) -> Int32? {
   plan.held_children
 }
 
@@ -1508,7 +1507,7 @@ pub fn prepared_installed_effect_managed_capture_children(
 /// This cannot be used as installation-time catalogue admission or authority.
 pub fn prepared_installed_effect_managed_shape(
   plan : ClientInstalledEffectManagedPlan,
-) -> (Int32, Int32, Int32) {
+) -> (Int32?, Int32, Int32?) {
   (plan.rows, plan.operations.length(), plan.held_children)
 }
 

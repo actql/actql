@@ -410,6 +410,32 @@ test "Model approval requires original binding and exact persisted grant readbac
     limits(),
     model_binding=binding,
   ).unwrap()
+  let parsed = read_checkpoint_resolution_proof_input(resolution, limits()).unwrap()
+  let at = "2026-09-25T12:00:01.000Z"
+  assert_eq(
+    issue_of(
+      parsed.admit(
+        checkpoint,
+        Some(evidence),
+        authentication(resolution),
+        authorities(),
+        at,
+      ),
+    ),
+    Some(EvidenceMismatch("model_checkpoint_binding")),
+  )
+  let same = parsed
+    .admit(
+      checkpoint,
+      Some(evidence),
+      authentication(resolution),
+      authorities(),
+      at,
+      model_binding=binding,
+    )
+    .unwrap()
+  assert_eq(same.attestation_preimage, admitted.attestation_preimage)
+  assert_eq(same.resolution_cid, admitted.resolution_cid)
   let verified = seal_verified_resolution(
     admitted,
     "host-key",

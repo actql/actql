@@ -536,6 +536,17 @@ pub fn start_completed_output_hash_only(
 }
 
 ///|
+/// Keep the original byte refusal after the export's normal cancellation.
+pub fn completed_output_export_byte_refusal(
+  stream : CompletedOutputExport,
+) -> @encode.OutputByteRefusal? {
+  match @encode.observed_writer_byte_refusal(stream.writer) {
+    Some(refusal) => Some(refusal)
+    None => stream.logical_writer.bind(@encode.observed_writer_byte_refusal)
+  }
+}
+
+///|
 /// Observe bytes already admitted by the original payload writer.
 pub fn completed_output_export_emitted_bytes(
   stream : CompletedOutputExport,

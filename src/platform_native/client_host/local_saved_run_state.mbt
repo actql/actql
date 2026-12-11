@@ -286,6 +286,7 @@ fn NativeClientRunJournal::retain_run_state_locked(
       original.reference,
       original.intent,
       run_admission=original.run_admission,
+      restart_cid=original.restart_cid,
       run_state_original=Some(wire),
       run_state_observation=Some((revision, Some(observation.key()))),
     ) {

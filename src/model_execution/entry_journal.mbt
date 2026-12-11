@@ -21,7 +21,7 @@ pub fn model_call_entry_journal_bound(
 ) -> Int32? {
   // Fixed syntax and the longest slot spelling. Every escaped UTF-16 unit
   // of a borrowed field occupies at most six bytes in the existing writer.
-  let fixed = "{\"attempt\":\"\",\"authority\":\"\",\"call\":\"\",\"request_scope_cid\":\"\",\"run_definition_cid\":\"\",\"slot\":2147483647,\"version\":\"actql-native-model-call-original/0.1\"}"
+  let fixed = "{\"attempt\":\"\",\"authority\":\"\",\"call\":\"\",\"entry_identity_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"request_scope_cid\":\"\",\"run_definition_cid\":\"\",\"slot\":2147483647,\"version\":\"actql-native-model-call-original/0.1\"}"
     .length()
     .to_int64()
   let units = @publication.run_evidence_value_json(call).length().to_int64() +
@@ -49,6 +49,7 @@ pub fn encode_model_call_entry_journal(
   call : @publication.RunEvidenceValue,
   attempt : @publication.RunEvidenceValue,
   authority : @publication.RunEvidenceValue,
+  entry_identity : @publication.RunEvidenceValue,
   maximum : Int32,
 ) -> Result[Bytes, ModelCallEntryJournalIssue] {
   try {
@@ -63,6 +64,11 @@ pub fn encode_model_call_entry_journal(
     )
     @encode.key(writer, "call")
     @encode.string_value(writer, @publication.run_evidence_value_json(call))
+    @encode.key(writer, "entry_identity_cid")
+    @encode.string_value(
+      writer,
+      @publication.run_evidence_value_identity(entry_identity),
+    )
     @encode.key(writer, "request_scope_cid")
     @encode.string_value(
       writer,
@@ -103,6 +109,7 @@ pub fn project_model_call_entry_journal(
   admission : @publication_host.ClientInferDispatchAdmission,
   request : @publication_host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
+  entry_identity : @publication.RunEvidenceValue,
   maximum : Int32,
 ) -> Result[ModelCallEntryJournalProjection, ModelCallEntryJournalIssue] {
   guard model_call_entry_persistence_owned(entry, prepared) &&
@@ -121,6 +128,7 @@ pub fn project_model_call_entry_journal(
       entry.trace.call,
       entry.trace.attempt,
       entry.trace.authority,
+      entry_identity,
       maximum,
     ) {
     Ok(body) => Ok({ entry, body, })
@@ -166,8 +174,12 @@ pub fn encode_model_call_settlement_journal(
   binding : String,
   entry_digest : String,
   leaves : Array[@publication.RunEvidenceValue],
+  settled_at : Int64,
   maximum : Int32,
 ) -> Result[ModelCallSettlementJournalRecord, ModelCallEntryJournalIssue] {
+  guard @admitted.epoch_milliseconds_timestamp(settled_at) is Some(at) else {
+    return Err(ForeignOriginal)
+  }
   try {
     let holdings = Array(capacity=leaves.length())
     let writer = @encode.writer(maximum, 48, 4)
@@ -188,6 +200,8 @@ pub fn encode_model_call_settlement_journal(
     )
     @encode.key(writer, "scope_cid")
     @encode.string_value(writer, scope_cid)
+    @encode.key(writer, "settled_at")
+    @encode.string_value(writer, at)
     @encode.key(writer, "store_binding")
     @encode.string_value(writer, binding)
     @encode.key(writer, "version")
@@ -239,6 +253,7 @@ struct ModelCallEntryJournalWrite {
   meter_scope : String
   slot : Int32
   count : Int32
+  restored_prefix : ModelRestoredEntryPrefix?
   projection : ModelCallEntryJournalProjection
 }
 
@@ -249,9 +264,20 @@ pub fn model_call_entry_journal_ordinal_key(
   scope : @publication.BoundModelInvocationScope,
   slot : Int32,
 ) -> @publication_host.ClientJournalPhysicalKey {
+  model_call_entry_journal_scope_ordinal_key(
+    @publication.model_invocation_scope_cid(scope),
+    slot,
+  )
+}
+
+///|
+pub fn model_call_entry_journal_scope_ordinal_key(
+  scope_cid : String,
+  slot : Int32,
+) -> @publication_host.ClientJournalPhysicalKey {
   {
     namespace_name: "client_model_call_ordinals",
-    key: @publication.model_invocation_scope_cid(scope) + ":" + slot.to_string(),
+    key: scope_cid + ":" + slot.to_string(),
   }
 }
 
@@ -273,6 +299,7 @@ pub fn prepare_model_call_entry_journal_write(
   ],
   absent : (@publication_host.ClientJournalPhysicalKey) -> Bool,
   before_construction : (Int32) -> Bool,
+  resume_claim~ : (@publication_host.ClientModelResumeLease, Int64)? = None,
 ) -> Result[ModelCallEntryJournalWrite?, ModelCallEntryJournalIssue] {
   guard model_call_entry_current(entry, prepared) &&
     @publication_host.client_infer_dispatch_matches_run(
@@ -301,6 +328,20 @@ pub fn prepare_model_call_entry_journal_write(
     !actual.cancellation_requested() else {
     return Err(ForeignOriginal)
   }
+  let deferred = match resume_claim {
+    Some((lease, at_ms)) => {
+      guard lease.entry_identity_admission(
+          actual,
+          @publication.model_invocation_scope_cid(scope),
+          at_ms,
+        )
+        is Some(facts) else {
+        return Err(ForeignOriginal)
+      }
+      Some(facts)
+    }
+    None => None
+  }
   let target : @publication_host.ClientJournalPhysicalKey = {
     namespace_name: "client_model_call_originals",
     key: @publication.run_evidence_value_identity(attempt),
@@ -320,7 +361,42 @@ pub fn prepare_model_call_entry_journal_write(
     before_construction(bound + target.key.length()) else {
     return Err(Limit)
   }
-  guard model_call_entry_current(entry, prepared) else {
+  // The Entry has its own timestamp and Run deadline inside this Write.
+  // Account and egress send authorization belong to the invocation's gate.
+  guard @publication_host.observe_client_infer_dispatch_time(entry.admission)
+    is Ok(observed_at) &&
+    model_call_entry_current(entry, prepared) else {
+    return Err(ForeignOriginal)
+  }
+  let (admitted_at, model_grant_expires_at, admission) = match deferred {
+    Some(facts) => facts
+    None => {
+      let until = @publication.model_invocation_scope_valid_until(scope)
+      (
+        observed_at,
+        until,
+        @publication.Immediate(
+          Json::object({
+            "run_valid_until": Json::string(until),
+            "dispatch_valid_until": Json::string(until),
+            "parent_resume_fence": Json::null(),
+          }),
+        ),
+      )
+    }
+  }
+  guard @publication_host.client_seal_model_journal_entry_identity(scope, {
+      ordinal: slot,
+      attempt_index: 1L,
+      attempt_cid: target.key,
+      dispatch_authority_cid: @publication.run_evidence_value_identity(
+        authority,
+      ),
+      admitted_at,
+      model_grant_expires_at,
+      admission,
+    })
+    is Ok(entry_identity) else {
     return Err(ForeignOriginal)
   }
   project_model_call_entry_journal(
@@ -329,6 +405,7 @@ pub fn prepare_model_call_entry_journal_write(
     entry.admission,
     request,
     definition,
+    entry_identity,
     bound,
   ).map(projection => {
     Some({
@@ -342,6 +419,7 @@ pub fn prepare_model_call_entry_journal_write(
       meter_scope: @publication.model_invocation_scope_cid(scope),
       slot,
       count,
+      restored_prefix: prepared.owner.state.restored_entry_prefix,
       projection,
     })
   })
@@ -385,6 +463,11 @@ pub fn model_call_entry_journal_write_matches_saved(
 }
 
 ///|
+pub fn ModelCallEntryJournalWrite::ordinal(self : Self) -> Int32 {
+  self.slot
+}
+
+///|
 /// The settled Call must still own the exact Entry saved by this Write.
 /// This checks lineage only and acknowledges neither record.
 pub fn model_call_entry_journal_matches_settlement(
@@ -393,10 +476,65 @@ pub fn model_call_entry_journal_matches_settlement(
   scope_cid : String,
   attempt_cid : String,
 ) -> Bool {
-  let entry = selected.projection.entry
   model_call_settlement_slot(settlement) == Some(selected.slot) &&
-  physical_equal(settlement.owner, entry.prepared.owner) &&
-  settlement.owner.state.attempts.get(entry.slot) is Some(trace) &&
+  matches_issued_model_call_entry(
+    selected,
+    settlement.owner,
+    scope_cid,
+    attempt_cid,
+  )
+}
+
+///|
+pub fn model_call_entry_journal_matches_stopped_attempt(
+  selected : ModelCallEntryJournalWrite,
+  prepared : ModelPreparedCallSet,
+  slot : Int32,
+  scope_cid : String,
+  attempt_cid : String,
+) -> Bool {
+  slot == selected.slot &&
+  @bounded.session_stopped(prepared.owner.session) &&
+  matches_issued_model_call_entry(
+    selected,
+    prepared.owner,
+    scope_cid,
+    attempt_cid,
+  )
+}
+
+///|
+/// Borrow the scope of this exact entered call after its execution has stopped.
+/// The retained scope does not make the prepared inventory current again.
+pub fn stopped_model_call_entry_scope(
+  execution : ModelExecution,
+  selected : ModelCallEntryJournalWrite,
+) -> @publication.BoundModelInvocationScope? {
+  let entry = selected.projection.entry
+  guard !execution.state.reclaimed &&
+    @bounded.session_stopped(execution.session) &&
+    entry.prepared.scope is Some(scope) &&
+    matches_issued_model_call_entry(
+      selected,
+      execution,
+      @publication.model_invocation_scope_cid(scope),
+      selected.target.key,
+    ) else {
+    return None
+  }
+  Some(scope)
+}
+
+///|
+fn matches_issued_model_call_entry(
+  selected : ModelCallEntryJournalWrite,
+  execution : ModelExecution,
+  scope_cid : String,
+  attempt_cid : String,
+) -> Bool {
+  let entry = selected.projection.entry
+  physical_equal(execution, entry.prepared.owner) &&
+  execution.state.attempts.get(entry.slot) is Some(trace) &&
   physical_equal(trace, entry.trace) &&
   entry.gate_issued &&
   entry.send_started &&

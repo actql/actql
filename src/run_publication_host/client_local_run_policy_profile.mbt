@@ -9,6 +9,7 @@ struct ClientLocalRunPolicyProfile {
   metadata_retention_policy_cid : String
   clock_contract_cid : String
   bootstrap : ClientLocalProductBootstrapProfile
+  effect : Bool
 }
 
 ///|
@@ -69,10 +70,12 @@ fn run_profile_wire(
   metadata : String,
   clock : String,
   bootstrap : ClientLocalProductBootstrapProfile,
+  effect~ : Bool = false,
 ) -> Result[String, ClientLocalRunPolicyProfileIssue] {
-  let (available, deletion) = match bootstrap {
-    ConfiguredHttpsHost => (3600000.0, 7200000.0)
-    StandardLocal | ConfiguredHost => (86400000.0, 172800000.0)
+  let (available, deletion) = match (effect, bootstrap) {
+    (true, _) => (86400000.0, 90000000.0)
+    (false, ConfiguredHttpsHost) => (3600000.0, 7200000.0)
+    (false, StandardLocal | ConfiguredHost) => (86400000.0, 172800000.0)
   }
   product_wire(
     product_object([
@@ -134,6 +137,7 @@ fn client_local_run_policy_profile_with_result(
       metadata_retention_policy_cid: metadata,
       clock_contract_cid: clock,
       bootstrap,
+      effect: false,
     },
   )
   profile.bind(value => {
@@ -240,19 +244,42 @@ pub fn client_local_run_policy_profile_cid(
 }
 
 ///|
+/// Keep the adopted dependencies and select the existing Effect availability
+/// and deletion window at the original Run clock.
+pub fn ClientLocalRunPolicyProfile::for_effect(
+  self : Self,
+) -> Result[Self, ClientLocalRunPolicyProfileIssue] {
+  run_profile_wire(
+    self.result_policy_cid,
+    self.retention_contract_cid,
+    self.metadata_retention_policy_cid,
+    self.clock_contract_cid,
+    self.bootstrap,
+    effect=true,
+  ).map(wire => { ..self, wire, effect: true, })
+}
+
+///|
 /// Compute the deadlines of the existing finite profile at its Run clock.
 fn client_local_run_policy_retention_deadlines(
   profile : ClientLocalRunPolicyProfile,
   observed_at : String,
 ) -> (String, String, String, String)? {
-  if profile.bootstrap is ConfiguredHttpsHost {
-    return select_client_local_node_publication_clock(observed_at, None).map(clock => {
-      clock.bounds()
-    })
-  }
   guard @values.timestamp_epoch_milliseconds(observed_at) is Some(now) &&
-    @values.epoch_milliseconds_timestamp(now + 86400000L) is Some(available) &&
-    @values.epoch_milliseconds_timestamp(now + 172800000L) is Some(deletion) &&
+    @values.epoch_milliseconds_timestamp(now + 86400000L) is Some(available) else {
+    return None
+  }
+  if profile.effect || profile.bootstrap is ConfiguredHttpsHost {
+    return select_client_local_node_publication_clock(
+      observed_at,
+      if profile.effect {
+        Some(available)
+      } else {
+        None
+      },
+    ).map(clock => clock.bounds())
+  }
+  guard @values.epoch_milliseconds_timestamp(now + 172800000L) is Some(deletion) &&
     @values.epoch_milliseconds_timestamp(now + 604800000L) is Some(metadata) else {
     return None
   }

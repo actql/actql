@@ -209,7 +209,7 @@ static actql_heap_wal_fn actql_original_journal_wal_port(
   actql_native_sqlite_library *, const char *);
 
 #ifdef ACTQL_SCOPED_READ_ALLOCATOR
-#include "../../../packages/python-local-runtime/native/pre-root/owned_capacity.h"
+#include "../host_bootstrap/owned_capacity.h"
 #if !defined(ACTQL_SQLITE_NATIVE_READ_CUSTODY)
 extern actql_read_context *actql_bootstrap_current_read_context(void);
 extern void *actql_native_file_scoped_allocate(size_t);
@@ -1911,8 +1911,10 @@ static int32_t actql_database_scan_after(
   int64_t expected_revision, int64_t expected_bytes
 ) {
   if (database == NULL || !database->opened || !actql_database_library_available(database->library)) return 5;
-  if (database->test_name_scan_refusal && namespace_length == 23 &&
-      memcmp(namespace_bytes, "client_submission_names", 23) == 0) return -1;
+  if (database->test_name_scan_refusal &&
+      namespace_length == sizeof(ACTQL_LOCAL_SQLITE_NAMESPACE_SUBMISSION_NAMES) - 1 &&
+      memcmp(namespace_bytes, ACTQL_LOCAL_SQLITE_NAMESPACE_SUBMISSION_NAMES,
+             sizeof(ACTQL_LOCAL_SQLITE_NAMESPACE_SUBMISSION_NAMES) - 1) == 0) return -1;
   bool reusable = extent_mode == 0 && database->library->reset != NULL &&
     database->library->clear_bindings != NULL;
   if (reusable && database->record_read_in_use) {
@@ -2155,8 +2157,8 @@ static int32_t actql_database_insert(
   }
   int fault = 0;
   if (result == 0 && database->test_index_insert_reply != 0 &&
-      namespace_length == sizeof("public_index") - 1 &&
-      memcmp(namespace_bytes, "public_index", sizeof("public_index") - 1) == 0) {
+      namespace_length == sizeof(ACTQL_LOCAL_SQLITE_NAMESPACE_PUBLICATION_INDEX) - 1 &&
+      memcmp(namespace_bytes, ACTQL_LOCAL_SQLITE_NAMESPACE_PUBLICATION_INDEX, sizeof(ACTQL_LOCAL_SQLITE_NAMESPACE_PUBLICATION_INDEX) - 1) == 0) {
     fault = database->test_index_insert_reply;
     database->test_index_insert_reply = 0;
   }
@@ -3365,7 +3367,7 @@ MOONBIT_FFI_EXPORT int32_t actql_native_client_run_definition_key(
   int code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY,
     database->library->prepare_v2)(database->database,
     "SELECT record_key FROM actql_records INDEXED BY actql_client_run_definition_unique "
-    "WHERE namespace='client_runs' AND "
+    "WHERE namespace='" ACTQL_LOCAL_SQLITE_NAMESPACE_RUNS "' AND "
     "json_extract(json_extract(CAST(body AS TEXT),'$.run_definition'),"
     "'$.run_definition_cid')=?1 LIMIT 2", -1, &statement, NULL);
   if (code != SQLITE_OK) {

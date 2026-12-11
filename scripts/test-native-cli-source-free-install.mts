@@ -26,14 +26,19 @@ import {assertPublicQueryRows, dateLiteralOriginal, timestampLiteralOriginal,
   jsonValueOriginals,
   regexpContainsOriginal, arrayLengthOriginal, unixSecondsOriginal,
   commaJoinOriginal} from './fixtures/public-query-input.mjs';
-import {nativeMockAcceptanceObservations} from '../packages/native-cli/lib/project-scaffold.mjs';
-import {captureNativeMockCommand, nativeLauncherEnvelope} from './native-cli-mock-scenario.mjs';
+import {captureNativeMockCommand, nativeLauncherEnvelope,
+  nativeProjectAcceptanceObservations} from './native-cli-mock-scenario.mjs';
 import {checkTerminalMockRows, terminalMockScenario} from '../adapters/host-node/fixtures/mock-project-terminal-public.mjs';
 import {observeNativeResourceOperatorShape} from './native-source-free-resource-shape.mjs';
 import {observeNativeUnionRows, observeNativeUnionRowPolicy} from './native-cli-union-rows.mjs';
 import {nativeModelTerminalCases, observeInstalledNativeModel} from './native-cli-model-scenario.mjs';
+import {assertRelationEqualityRows, groupedCountCapacityProgram, groupedCountCapacityRows,
+  relationCountCapacityProgram, relationEqualityCapacityProgram}
+  from './fixtures/relation-count-capacity.mjs';
+import {crossJoinDocument, crossJoinLogicalResultCid, crossJoinRows} from './fixtures/native-workerd-cross-join.mjs';
 
 type WorkCounter = {tag: number; count: number};
+type SourceFreeInput = 'query-text' | 'program';
 type NativePhase = {tag: number; name: string; begins: number; ends: number; active: number; unmatched_end: number};
 type WorkReceipt = ReturnType<typeof requireNativeSourceFreeWorkCounts> & {pid: number};
 type NativeReply = {
@@ -49,6 +54,7 @@ type OperatorLibraries = {sqlite: string; crypto: string};
 type OperatorMaterials = {project: string; assets: OperatorAssets; libraries: OperatorLibraries; runtimeWire: string};
 type OperatorOptions = OperatorMaterials & {
   maxRows: number; journalRecordLimit?: number; includeSqlResult?: boolean; additionalResultNames?: readonly string[];
+  maxArtifactRows?: number | null;
   stdoutFormats?: readonly string[];
 };
 type ExpectedNumeric = {name: string; sql: string; rows: readonly unknown[] | undefined; unordered?: boolean; parameters?: boolean};
@@ -104,8 +110,10 @@ const repository = fileURLToPath(new URL('../', import.meta.url));
 // Existing process counters measure these actual call sites, not SQL compiler
 // internals. In particular tag 17 counts a legacy JSON/submitted-intent helper;
 // zero there does not establish zero SQL parse, check or compilation work.
-export function requireNativeSourceFreeWorkCounts(operation: string, counters: readonly WorkCounter[]) {
+export function requireNativeSourceFreeWorkCounts(operation: string, counters: readonly WorkCounter[],
+    input: SourceFreeInput = 'query-text') {
   assert(['check', 'run', 'sql', 'result'].includes(operation));
+  assert(input === 'query-text' || operation === 'check' || operation === 'run');
   const selected = (tag: number) => {
     const rows = counters.filter(row => row.tag === tag);
     assert.equal(rows.length, 1, `Missing or duplicate Native work counter ${tag}`);
@@ -126,8 +134,13 @@ export function requireNativeSourceFreeWorkCounts(operation: string, counters: r
     'Repeated or missing checking Environment admission');
   for (const name of ['runInstallationAdmissions',
     'packagedRuntimeOriginalChecks'] as const) assert.equal(measured[name], 1, `Repeated or missing ${name}`);
-  for (const name of ['requestQueryParseCalls', 'requestQueryLowerCalls', 'requestSemanticCheckCalls'] as const)
-    assert.equal(measured[name], operation === 'result' ? 0 : 1, `Repeated or missing ${name}`);
+  // A structured Program still requires a check and compilation. Only query
+  // text has a query parse and lower step.
+  const expectedQueryCalls = operation === 'result' || input === 'program' ? 0 : 1;
+  for (const name of ['requestQueryParseCalls', 'requestQueryLowerCalls'] as const)
+    assert.equal(measured[name], expectedQueryCalls, `Repeated or missing ${name}`);
+  assert.equal(measured.requestSemanticCheckCalls, operation === 'result' ? 0 : 1,
+    'Repeated or missing requestSemanticCheckCalls');
   assert.equal(measured.requestProgramCompileCalls, operation === 'run' || operation === 'sql' ? 1 : 0,
     'Repeated or missing requestProgramCompileCalls');
   return {operation, measured, unmeasured: {
@@ -135,7 +148,8 @@ export function requireNativeSourceFreeWorkCounts(operation: string, counters: r
   }};
 }
 
-export async function observeNativeSourceFreeCommand({args, cwd, cli, environment}: WithEnvironment & {args: readonly string[]; cwd: string; cli: Cli}) {
+export async function observeNativeSourceFreeCommand({args, cwd, cli, environment, input = 'query-text'}:
+    WithEnvironment & {args: readonly string[]; cwd: string; cli: Cli; input?: SourceFreeInput}) {
   assert(['check', 'run', 'sql', 'result'].includes(args[0]));
   const flags = ['ACTQL_NATIVE_TIMINGS', 'ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS'];
   const previous = flags.map(key => [key, environment[key]] as const);
@@ -151,7 +165,7 @@ export async function observeNativeSourceFreeCommand({args, cwd, cli, environmen
   }
   assert.equal(record.code, 0); assert.equal(record.signal, null);
   const envelope = nativeLauncherEnvelope(record.stderr, 'required');
-  const groups = nativeMockAcceptanceObservations(envelope.native);
+  const groups = nativeProjectAcceptanceObservations(envelope.native);
   assert.equal(groups.length, 1, 'One original Native process required');
   assert.equal(groups[0].events.length, 0, 'Source-free command repeated Model or Effect work');
   // The existing parser owns the complete schema and tag inventory. Inspect
@@ -166,13 +180,14 @@ export async function observeNativeSourceFreeCommand({args, cwd, cli, environmen
     'stack_overflows']) assert.equal(meta[key], 0, `Incomplete Native counter recording: ${key}`);
   assert.equal(meta.overflow, false, 'Overflowed Native work counters');
   record.sourceFreeWork = {pid: groups[0].pid,
-    ...requireNativeSourceFreeWorkCounts(args[0], rows.filter(row => row.marker === 'ACTQL_NATIVE_COUNTER').map(row => row.value as WorkCounter))};
+    ...requireNativeSourceFreeWorkCounts(args[0], rows.filter(row => row.marker === 'ACTQL_NATIVE_COUNTER')
+      .map(row => row.value as WorkCounter), input)};
   return record;
 }
 
 export async function observeNativeNamedResults({root, cli}: RootCli) {
   const project = join(root, 'named-results');
-  await cli(['init', project], root);
+  await cli(['init', '--template', 'source-free', project], root);
   const file = 'named-results.aql';
   const input = join(project, file);
   const fixture = await readFile(new URL('./fixtures/named-result-publication.json', import.meta.url), 'utf8');
@@ -190,7 +205,7 @@ export async function observeNativeNamedResults({root, cli}: RootCli) {
   assert.equal(absent.stdout, '');
   assert.match(absent.stderr, /\bLocalResultNotDeclared\b/u);
   const foreignProject = join(root, 'foreign-named-results');
-  await cli(['init', foreignProject], root);
+  await cli(['init', '--template', 'source-free', foreignProject], root);
   const foreign = await cli(['result', state.run_id, '--result', names[0], '--format', 'jsonl'],
     foreignProject, 1);
   assert.equal(foreign.stdout, '');
@@ -300,7 +315,7 @@ export async function observeNativeSavedFileGroup({project, cli, runId, results}
 
 export async function observeNativeRunAndQueryFileOutputs({root, cli}: RootCli) {
   const project = join(root, 'run-file-presentation');
-  await cli(['init', project], root);
+  await cli(['init', '--template', 'source-free', project], root);
   const input = 'named-results.aql';
   const {aql, results} = JSON.parse(await readFile(new URL('./fixtures/named-result-publication.json', import.meta.url), 'utf8')) as
     {aql: string; results: Record<string, readonly unknown[]>};
@@ -390,6 +405,24 @@ export async function observeNativeRunAndQueryFileOutputs({root, cli}: RootCli) 
   }
 }
 
+export async function observeNativeWorkerdCrossJoin({root, cli}: RootCli) {
+  const project = join(root, 'native-workerd-cross-join');
+  await cli(['init', project], root);
+  const input = 'cross-join.json';
+  await writeFile(join(project, input), crossJoinDocument, {flag: 'wx', mode: 0o600});
+  const report = JSON.parse((await cli(['run', input, '--format', 'json', '--json',
+    '--deliver', 'answer=jsonl:answer.jsonl', '--receipt', 'receipt.json'], project)).stdout) as NativeNamedFileReport;
+  assert.equal(report.run.status, 'succeeded');
+  assert.equal(report.delivery_status, 'delivered');
+  assert.deepEqual(report.deliveries.map(entry => [entry.request.result, entry.status]), [['answer', 'delivered']]);
+  const receipt = JSON.parse(await readFile(join(project, 'receipt.json'), 'utf8'));
+  assert.equal(receipt.version, 'actql-run-receipt/0.1');
+  assert.equal(receipt.result_artifacts.answer.result_artifact_cid, report.deliveries[0]!.request.result_cid);
+  assert.equal(receipt.result_artifacts.answer.logical_result_cid, crossJoinLogicalResultCid);
+  const jsonl = await readFile(join(project, 'answer.jsonl'), 'utf8');
+  assert.deepEqual(jsonl.trimEnd().split('\n').map(line => JSON.parse(line) as unknown), crossJoinRows);
+}
+
 // Independent scalar, aggregate and window expectations under the ordinary
 // init profile.
 export const nativeDefaultNumericQueries: readonly ExpectedNumeric[] = Object.freeze([
@@ -434,7 +467,7 @@ export async function observeNativeDefaultNumericQueries({project, cli, queries 
   const currentProject = join(cases, 'ordinary');
   // Repeated admitted intents share one ordinary installation and its finite
   // Journal policy. A fresh Host per query would conceal cumulative refusal.
-  await cli(['init', currentProject], project);
+  await cli(['init', '--template', 'source-free', currentProject], project);
   for (const entry of queries) {
     const file = `numeric-${entry.name}.sql`;
     await writeFile(join(currentProject, file), entry.sql, {flag: 'wx', mode: 0o600});
@@ -562,7 +595,7 @@ function assertNativeUnionPlan(value: SavedPlan, originalRef: OriginalRef, branc
 
 export async function observeNativeDefaultUnionMetadata({root, cli}: RootCli) {
   const project = join(root, 'ordinary-union-metadata');
-  await cli(['init', project], root);
+  await cli(['init', '--template', 'source-free', project], root);
   const configuration = await readFile(join(project, 'actql.config.json'), 'utf8');
   assert.equal((JSON.parse(configuration) as {profile?: unknown}).profile, undefined, 'Ordinary default profile required');
   const rows = (text: string) => text.trim().split('\n').filter(Boolean).map(line => JSON.parse(line) as unknown);
@@ -667,7 +700,7 @@ export async function observeNativeFileTaskBoundary({root, cli, environment}: Ro
     }
     assert.equal(record.code, 0); assert.equal(record.signal, null);
     const native = nativeLauncherEnvelope(record.stderr, 'required').native;
-    const groups = nativeMockAcceptanceObservations(native);
+    const groups = nativeProjectAcceptanceObservations(native);
     assert.equal(groups.length, 1, 'One original Native process required');
     assert.equal(groups[0].events.length, 0, 'No Model or Effect work in this File fixture');
     const rows = native.trimEnd().split('\n').map(line => {
@@ -774,7 +807,7 @@ export async function observeNativeNumericScale({project, cli, outputDirectory =
 // Explicit operator configuration through the existing Native adopt path. The
 // same installed assets/libraries remain originals; no product default changes
 // and no accepted Host is reconfigured. The actual Owners still decide admission.
-export async function prepareNativeNumericOperator({project, assets, libraries, runtimeWire, maxRows,
+export async function prepareNativeNumericOperator({project, assets, libraries, runtimeWire, maxRows, maxArtifactRows = maxRows,
   journalRecordLimit = 8, includeSqlResult = false, additionalResultNames = [],
   stdoutFormats = ['jsonl']}: OperatorOptions) {
   assert(Number.isSafeInteger(maxRows) && maxRows > 0 && maxRows <= 100000);
@@ -790,9 +823,10 @@ export async function prepareNativeNumericOperator({project, assets, libraries, 
   const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(canonicalText(value)).digest('hex');
   const environment = JSON.parse(assets.environment) as ConfigurationEnvironment;
   delete environment.evidence_bundle_cid;
-  Object.assign(environment.host_policy_profile.capacity, {
-    max_relation_output_rows: maxRows, max_artifact_rows: maxRows, max_artifact_bytes: 16777216,
+  const capacity = Object.assign(environment.host_policy_profile.capacity, {
+    max_relation_output_rows: maxRows, max_artifact_rows: maxArtifactRows, max_artifact_bytes: 16777216,
   });
+  if (maxArtifactRows === null) Reflect.deleteProperty(capacity, 'max_artifact_rows');
   environment.evidence_bundle_cid = cid(environment);
   const policy: unknown = JSON.parse(assets['result-policy']), policyCid = cid(policy);
   const dependencies = [['retention_contract', 'local-result-retention'],
@@ -896,7 +930,7 @@ async function observeNativeTerminalContent({project, binary, environment, asset
       throw error;
     }
     assert(typeof record.pid === 'number' && typeof record.stdout === 'string' && typeof record.stderr === 'string');
-    const [observation, ...extra] = nativeMockAcceptanceObservations(record.stderr);
+    const [observation, ...extra] = nativeProjectAcceptanceObservations(record.stderr);
     assert.equal(extra.length, 0);
     assert.equal(observation.pid, record.pid);
     assert.deepEqual(observation.events, []);
@@ -1038,7 +1072,7 @@ export function requireNativeJournalCapacityRefusal(record: NativeReply) {
   // Fresh submissions keep the CLI's original reconciliation IDs and warning;
   // these are correlation data, not permission to retry or absence evidence.
   assert.match(publicLines[0], /^actql-native-client: LocalSubmissionAcceptanceUnavailable originalSubmissionRequestId=sha256:[0-9a-f]{64} originalOperationAttemptId=cli-[0-9a-f]{64} \(reconcile with lookup-request; do not resend this operation\)$/u);
-  const groups = nativeMockAcceptanceObservations(diagnostics.join('\n') + '\n');
+  const groups = nativeProjectAcceptanceObservations(diagnostics.join('\n') + '\n');
   assert.equal(groups.length, 1); assert.equal(groups[0].events.length, 0);
   const values = <Value,>(prefix: string) => diagnostics.filter(line => line.startsWith(prefix))
     .map(line => JSON.parse(line.slice(prefix.length)) as Value);
@@ -1479,7 +1513,7 @@ export async function observeTimingEnabledPlainInitialization({root, cli, enviro
   let result;
   try {
     environment.ACTQL_NATIVE_TIMINGS = '1';
-    result = await cli(['init', 'project'], root);
+    result = await cli(['init', '--template', 'source-free', 'project'], root);
   } finally {
     if (original === undefined) delete environment.ACTQL_NATIVE_TIMINGS;
     else environment.ACTQL_NATIVE_TIMINGS = original;
@@ -1516,7 +1550,7 @@ export async function observeFreshSubmissionFailureDiagnostic({root, cli, enviro
     for (const name of ['home', 'tmp']) await mkdir(join(root, name), {mode: 0o700});
     environment.HOME = join(root, 'home'); environment.TMPDIR = join(root, 'tmp');
     environment.ACTQL_NATIVE_TIMINGS = '1';
-    await cli(['init', 'project'], root);
+    await cli(['init', '--template', 'source-free', 'project'], root);
     const result = await cli(['sql', 'SELECT 2 AS id', '--format', 'jsonl'], root);
     assert.deepEqual(result.stdout.trim().split('\n').map(line => JSON.parse(line) as unknown), [{id: 2}]);
     return {scope: 'fresh-submission-failure-diagnostic-only', newRequests: 1,
@@ -1656,6 +1690,9 @@ async function observeInstalledSourceFree(input: string, observationPath: string
     // to count work. Invalid-input controls retain their original failure path.
     const sourceFreeCli = (args: readonly string[], cwd = project, code = 0) => code === 0 && ['check', 'run', 'sql', 'result'].includes(args[0])
       ? observeNativeSourceFreeCommand({args, cwd, cli, environment: env}) : cli(args, cwd, code);
+    const sourceFreeProgramRun = (file: string) => observeNativeSourceFreeCommand({
+      args: ['run', file, '--format', 'json', '--json'], cwd: project, cli, environment: env, input: 'program',
+    });
     // Bounded phase progress survives in the parent's captured output if its
     // enclosing watchdog expires. It is not a success or cleanup receipt.
     const phase = async <Value,>(name: string, observe: () => Value | Promise<Value>): Promise<Value> => {
@@ -1679,7 +1716,23 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       runId: namedResults.runId, results: namedResults.results,
     }));
     await phase('run-and-query-files', () => observeNativeRunAndQueryFileOutputs({root, cli}));
+    await phase('Native and workerd multi-task CROSS JOIN parity', () => observeNativeWorkerdCrossJoin({root, cli}));
     const defaultNumeric = await phase('default-numeric', () => observeNativeDefaultNumericQueries({project, cli: sourceFreeCli}));
+    await phase('Native byte refusal finishes cleanup before returning the original error', async () => {
+      const file = 'capacity-cleanup.json';
+      // At 990 rows this fits the standard relation row policy. The expanded
+      // text exhausts the run's original byte allowance before the final TAKE.
+      await writeFile(join(project, file), JSON.stringify(relationCountCapacityProgram(8192, undefined, 90)));
+      const refused = await cli(['run', file, '--format', 'json', '--json'], project, 1);
+      assert.equal(refused.stdout, '');
+      const {code, message} = JSON.parse(refused.stderr) as {code: string; message: string};
+      assert.equal(code, 'ACTQL_E_EXECUTION_LIMIT');
+      assert.match(message, /execution_bytes limit \(requested [0-9]+ additional bytes, [0-9]+ bytes available, limit 536870912 bytes\)/u);
+      assert.match(message, /originalSubmissionRequestId=sha256:[a-f0-9]{64}/u);
+      assert.match(message, /originalOperationAttemptId=cli-[a-f0-9]{64}/u);
+      assert.match(message, /reconcile with lookup-request; do not resend this operation/u);
+      await unlink(join(project, file));
+    });
     const defaultUnionMetadata = await phase('union-metadata', () => observeNativeDefaultUnionMetadata({root, cli: sourceFreeCli}));
     const defaultUnionRows = await phase('union-rows', () => observeNativeUnionRows({root, cli: sourceFreeCli}));
     const fileSourceNumeric = await phase('file-numeric', () => observeNativeFileSourceNumeric({root, cli}));
@@ -1720,6 +1773,53 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       assert(counters.find(row => row.tag === 28)!.count > 0);
       assert.equal(counters.find(row => row.tag === 29)!.count, 0);
     });
+    await phase('Native Local counts all and non-null rows across 5,000 grouped inputs', async () => {
+      const file = 'grouped-count-index-capacity.json';
+      const path = join(project, file);
+      await writeFile(path, JSON.stringify(groupedCountCapacityProgram()));
+      const accepted = JSON.parse((await sourceFreeProgramRun(file)).stdout) as NativeRunState;
+      assert.equal(accepted.status, 'succeeded');
+      await unlink(path);
+      assert.deepEqual(rows((await sourceFreeCli(['result', accepted.run_id, '--format', 'jsonl'])).stdout),
+        groupedCountCapacityRows);
+    });
+    await phase('Native JOIN uses byte capacity and honors authored output bounds', async () => {
+      const programPath = join(project, 'relation-count-capacity.json');
+      const writeProgram = (width: number, maximum?: number) =>
+        writeFile(programPath, JSON.stringify(relationCountCapacityProgram(width, maximum)));
+      const runArgs = ['run', 'relation-count-capacity.json', '--format', 'json', '--json'];
+      await writeProgram(1);
+      const accepted = JSON.parse((await sourceFreeProgramRun('relation-count-capacity.json')).stdout) as NativeRunState;
+      assert.equal(accepted.status, 'succeeded');
+      assert.deepEqual(rows((await sourceFreeCli(['result', accepted.run_id, '--format', 'jsonl'])).stdout),
+        [{payload: 'x'}]);
+      for (const [width, maximum] of [[8192, undefined], [1, 1000]] as const) {
+        await writeProgram(width, maximum);
+        const refused = await cli(runArgs, project, 1);
+        assert.equal(refused.stdout, '');
+        assert.equal(JSON.parse(refused.stderr).code, 'ACTQL_E_EXECUTION_LIMIT');
+      }
+      await unlink(programPath);
+    });
+    await phase('Native Local equal-key JOIN reports the default Result byte limit and leaves no partial payload', async () => {
+      const programPath = join(project, 'relation-equality-capacity.json');
+      await writeFile(programPath, JSON.stringify(relationEqualityCapacityProgram(10000)));
+      const store = join(project, '.actql', 'results');
+      const before = await unchangedDirectory(store);
+      const refused = await cli(['run', 'relation-equality-capacity.json', '--format', 'json', '--json'], project, 1);
+      assert.equal(refused.stdout, '');
+      const {code, message} = JSON.parse(refused.stderr) as {code: string; message: string};
+      assert.equal(code, 'ACTQL_E_EXECUTION_LIMIT');
+      const limit = /result_wire_bytes limit \(requested ([0-9]+) additional bytes, ([0-9]+) bytes available, limit 65536 bytes\)/u
+        .exec(message);
+      assert(limit, refused.stderr);
+      assert(Number(limit[1]) > Number(limit[2]));
+      assert.match(message, /originalSubmissionRequestId=sha256:[a-f0-9]{64}/u);
+      assert.match(message, /originalOperationAttemptId=cli-[a-f0-9]{64}/u);
+      assert.doesNotMatch(message, /reconcile with lookup-request|do not resend/u);
+      assert.deepEqual(await unchangedDirectory(store), before);
+      await unlink(programPath);
+    });
     const state = JSON.parse((await sourceFreeCli(['run', 'query.sql', '--format', 'sql', '--json'])).stdout) as NativeRunState;
     assert.equal(state.version, 'actql-run-state/0.1');
     assert.equal(state.status, 'succeeded');
@@ -1759,6 +1859,45 @@ async function observeInstalledSourceFree(input: string, observationPath: string
       [item.role, join(platformRoot, item.path)]));
     const numericLibraries = installedLibraries as Record<string, string> & {sqlite: string; crypto: string};
     const runtimeWire = await readFile(join(platformRoot, artifact.localRuntime!.path), 'utf8');
+    await phase('Native Local equal-key JOIN publishes 10,000 rows and reaches its 50,000th match with a 16 MiB Result limit',
+      async () => {
+        const project = join(root, 'relation-equality-capacity');
+        const {configuration} = await prepareNativeNumericOperator({project, assets: numericAssets,
+          libraries: numericLibraries, runtimeWire, maxRows: 50000, maxArtifactRows: null, includeSqlResult: true});
+        const configuredCli: Cli = (args, cwd) => cli([...configuration, ...args], cwd);
+        await configuredCli(['adopt', '--initialize-signing', '--json'], project);
+        const file = 'relation-equality-capacity.json';
+        const programPath = join(project, file);
+        for (const count of [10000, 50000] as const) {
+          await writeFile(programPath, JSON.stringify(relationEqualityCapacityProgram(count)));
+          const run = await observeNativeSourceFreeCommand({args: ['run', file, '--format', 'json', '--json'],
+            cwd: project, cli: configuredCli, environment: env, input: 'program'});
+          const accepted = JSON.parse(run.stdout) as NativeRunState;
+          assert.equal(accepted.status, 'succeeded');
+          await unlink(programPath);
+          const result = await observeNativeSourceFreeCommand({args: ['result', accepted.run_id, '--format', 'jsonl'],
+            cwd: project, cli: configuredCli, environment: env});
+          assertRelationEqualityRows(rows(result.stdout), count);
+        }
+      });
+    await phase('Native Named Result publishes all 1001 rows without an artifact row policy', async () => {
+      const project = join(root, 'named-result-with-byte-policy');
+      const {configuration} = await prepareNativeNumericOperator({project, assets: numericAssets,
+        libraries: numericLibraries, runtimeWire, maxRows: 1001, maxArtifactRows: null});
+      const command = (args: readonly string[]) => cli([...configuration, ...args], project);
+      await command(['adopt', '--initialize-signing', '--json']);
+      const expected = Array.from({length: 1001}, (_, n) => ({n}));
+      const source = {version: 'actql/0.1', id: 'named-result-with-byte-policy',
+        stages: [{id: 'main', inputs: {}, steps: [{as: 'v', values: {
+          schema: {n: {type: 'number', nullable: false}}, rows: expected,
+        }}], results: {rows: {from: 'v', fields: ['n']}}}],
+        results: {answer0: {from: {stage: 'main', result: 'rows'}}}};
+      await writeFile(join(project, 'values.json'), JSON.stringify(source));
+      const runState = JSON.parse((await command(['run', 'values.json', '--format', 'json', '--json'])).stdout) as NativeRunState;
+      assert.equal(runState.status, 'succeeded');
+      const result = await command(['result', runState.run_id, '--format', 'jsonl']);
+      assert.deepEqual(rows(result.stdout), expected);
+    });
     const platformFacts = platform === 'darwin-arm64'
       ? {macOS: (await execute('/usr/bin/sw_vers', ['-productVersion'], {timeout: 5000})).stdout.trim()}
       : {glibc};

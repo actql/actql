@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {createHash, type BinaryLike} from 'node:crypto';
 import {EventEmitter} from 'node:events';
-import {mkdtemp, open, readFile, rm, type FileHandle} from 'node:fs/promises';
+import fs, {mkdtemp, readFile, rm, type FileHandle} from 'node:fs/promises';
+import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Readable} from 'node:stream';
@@ -50,36 +51,39 @@ async function fixture(t: TestContext, {failures = 1, primary, holdClose = false
   const stored = await store.putPublicationContract('run_invocation', contract.wire);
   const path = join(directory, 'contracts', stored.semanticCid.slice(7) + '.json');
   const originalBytes = await readFile(path);
-  const probe = await open(path, 'r'), prototype = Object.getPrototypeOf(probe), stat = prototype.stat;
-  await probe.close();
-  const records: RetainedFd[] = [], native = new Map<FileHandle, RetainedFd>(),
-    closeEntered = Promise.withResolvers<void>(), proceed = Promise.withResolvers<void>();
+  const originalOpen = fs.open;
+  const records: RetainedFd[] = [];
+  const closeEntered = Promise.withResolvers<void>(), proceed = Promise.withResolvers<void>();
   if (!holdClose) proceed.resolve();
   let passed = false, allowClose = false, reads = 0, failureFacts: {wrapped: boolean; originalCause: boolean; hasCleanup: boolean} | undefined;
   const secret = 'private-semantic-close-secret';
   const closeFailure = Object.assign(new Error(secret), {code: 'EIO'});
-  prototype.stat = function (this: FileHandle, ...args: unknown[]) {
-    let record = native.get(this);
-    if (record === undefined && new Error().stack!.split('\n')[2]?.includes('at readSemanticBytes')) {
-      record = {handle: this, close: this.close, attempts: 0, stats: 0, streams: 0};
-      records.push(record); native.set(this, record);
-      const stream = this.createReadStream;
-      this.createReadStream = options => { record!.streams++; return Reflect.apply(stream, this, [options]); };
-      this.close = (...closeArgs: unknown[]) => {
-        if (new Error().stack!.split('\n')[2]?.includes('node:internal/fs/streams:')) {
-          return Reflect.apply(record!.close, this, closeArgs);
-        }
-        record!.attempts++;
-        if (!allowClose && record!.attempts <= failures) return Promise.reject(closeFailure);
+  fs.open = async (...args) => {
+    const handle = await originalOpen(...args);
+    if (args[0] !== path) return handle;
+    const record = {handle, close: handle.close, attempts: 0, stats: 0, streams: 0};
+    records.push(record);
+    // The stream keeps its real FileHandle. Only the Store's close is faulted.
+    return Object.create(handle, {
+      stat: {value: (...statArgs: unknown[]) => {
+        record.stats++;
+        if (primary !== undefined) return Promise.reject(primary);
+        return Reflect.apply(handle.stat, handle, statArgs);
+      }},
+      createReadStream: {value: (options: Parameters<FileHandle['createReadStream']>[0]) => {
+        record.streams++;
+        return handle.createReadStream(options);
+      }},
+      close: {value: () => {
+        record.attempts++;
+        if (!allowClose && record.attempts <= failures) return Promise.reject(closeFailure);
         closeEntered.resolve();
-        return proceed.promise.then(() => Reflect.apply(record!.close, this, closeArgs));
-      };
-    }
-    if (record === undefined) return Reflect.apply(stat, this, args);
-    record.stats++;
-    if (primary !== undefined) return Promise.reject(primary);
-    return Reflect.apply(stat, this, args);
+        return proceed.promise.then(() => Reflect.apply(record.close, handle, []));
+      }},
+    }) as FileHandle;
   };
+  syncBuiltinESMExports();
+  t.after(() => {fs.open = originalOpen; syncBuiltinESMExports();});
   const control = Object.fromEntries(['issueResultReadGrant', 'resultReadAvailability',
     'resultReadExtendedAvailability', 'resultReadGrantValidAt', 'beginResultAccessProgress',
     'resultAccessProgressAction', 'recordResultAccessRequestAuthorization', 'recordResultAccessResolution',
@@ -125,7 +129,7 @@ async function fixture(t: TestContext, {failures = 1, primary, holdClose = false
   const client = await connectInProcess({mode: 'local', owner: 'local'},
     {perform: ingress.perform, close: (() => shutdown.close()) as unknown as NonNullable<Parameters<typeof connectInProcess>[1]>['close']});
   t.after(async () => {
-    prototype.stat = stat; proceed.resolve(); allowClose = true;
+    proceed.resolve(); allowClose = true;
     // Failure fixtures preserve bytes; physical safety teardown uses the same
     // Store. No test-only read Error is retained to rescue the public caller.
     try { await client.close(); } catch {}

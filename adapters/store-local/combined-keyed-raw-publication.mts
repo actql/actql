@@ -14,15 +14,17 @@ import {createPublicationObjectVerifier, type SemanticReader} from './publicatio
 import {createPublicationObjectWrites} from './publication-object-writes.mjs';
 import {createPublicationPhysicalAccounting} from './publication-physical-accounting.mjs';
 import type {bindPublicationPhysicalObjects} from './publication-physical-objects.mjs';
+import {createPhysicalPublicationSemanticReader} from './publication-semantic-reader.mjs';
+import {createPublicationSemanticWrites} from './publication-semantic-writes.mjs';
 import {recoverPublicationObjectStaging} from './publication-store-bootstrap.mjs';
 import {cidHex, exactUtf8WireMatches, fail, syncDirectoryPath} from './publication-store-io.mjs';
-import {createPrivatePublicationEvidence} from './publication-store-private-evidence.mjs';
+import {createPrivatePublicationEvidence, type ReadModelRawResponseDescriptor} from './publication-store-private-evidence.mjs';
 import {physicalContentReadWindowBytes} from './publication-store.mjs';
 
 type PhysicalObjects = ReturnType<typeof bindPublicationPhysicalObjects>;
 type Removal = NonNullable<Awaited<ReturnType<ReturnType<typeof createPublicationPhysicalAccounting>['rememberPhysicalRemoval']>>>;
 type PreparedOriginal = Parameters<Parameters<typeof createPreparedObjectOwnership<Removal>>[1]['register']>[1];
-type Configuration = Readonly<{directory: string; storeAuthorityCid: string; privateEvidenceKey: Uint8Array;
+type Configuration = Readonly<{directory: string; storeAuthorityCid: string; privateEvidenceKey?: Uint8Array;
   capacityBytes: number; maxObjects: number; maxObjectBytes: number}>;
 
 // This child borrows the Publisher's original SQLite transaction owner. Its
@@ -37,6 +39,7 @@ export function bindCombinedKeyedRawPublication(
   const custodies = join(root, 'prepared-custody'), contracts = join(root, 'contracts');
   const holdings = join(root, 'physical-holdings'), deletions = join(root, 'physical-holding-deletions');
   const objectPath = (cid: unknown) => join(objects, cidHex(cid));
+  const contractPath = (cid: unknown) => join(contracts, `${cidHex(cid)}.json`);
   const physicalHoldingPath = (cid: unknown) => join(holdings, `${cidHex(cid)}.json`);
   const physicalHoldingDeletionPath = (cid: unknown) => join(deletions, `${cidHex(cid)}.json`);
   const syncDirectory = syncDirectoryPath;
@@ -48,6 +51,7 @@ export function bindCombinedKeyedRawPublication(
   const activePhysicalHoldingReaders = new Map<string, number>();
   const activePhysicalRecordWriters = new Set<ActivePhysicalRecordWriter>();
   const activeSemanticReaders = new Set<SemanticReader>();
+  const reclaimingMaterialCids = new Set<unknown>();
   let closed = false, capacityReady = false, closeFlight: Promise<true> | undefined, opening: Promise<void> | undefined;
   const active = () => {
     assertCurrent();
@@ -86,11 +90,11 @@ export function bindCombinedKeyedRawPublication(
   const custody = createPublicationCustodyRecords(configuration, custodies, objects, contracts,
     /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/u, reclaimableCustodies, {
       objectPath, currentDeliveryIndex, materialRetentionCurrent, retainMaterialOperation,
-      custodyPath: token => join(custodies, `${token}.json`), contractPath: cid => join(contracts, `${cidHex(cid)}.json`),
+      custodyPath: token => join(custodies, `${token}.json`), contractPath,
       syncDirectory, writePhysicalHoldingRecord, ...accounting, materialHasLiveReference, verifyObject,
     });
-  const {createObjectWriter} = createPublicationObjectWrites(configuration, staging, objects, writeState,
-    new Set(), accounting.physicalRetirementFences, {
+  const {createObjectWriter, reserveObjectCapacity} = createPublicationObjectWrites(configuration, staging, objects, writeState,
+    reclaimingMaterialCids, accounting.physicalRetirementFences, {
       active, syncDirectory, objectPath, currentDeliveryIndex, ...accounting, verifyObject, ...custody,
     });
   const prepared = createPreparedObjectOwnership<Removal>(preparedObjects, preparedObjectOwners,
@@ -109,7 +113,16 @@ export function bindCombinedKeyedRawPublication(
     activePhysicalRecordWriters, activePhysicalHoldingReaders, ...holdingReaders, pendingPhysicalHoldingDeletions,
     materialRetentionCurrent, retainMaterialOperation, materialHasLiveReference, ...accounting,
   });
-  const {prepareLookupRawEvidence, confirmLookupRawEvidence} = createPrivatePublicationEvidence(configuration, [], {
+  const {putSemantic} = createPublicationSemanticWrites(configuration,
+    {stagingDirectory: staging, objectsDirectory: objects, contractsDirectory: contracts}, activePhysicalRecordWriters,
+    reclaimingMaterialCids, accounting.physicalRetirementFences, {
+      active, cidHex, currentDeliveryIndex, objectPath, contractPath, ...accounting, syncDirectory,
+      reserveObjectCapacity, verifyObject, exactUtf8WireMatches, reclaimNativePreparation: custody.reclaimNativePreparation,
+    });
+  const readPhysicalSemantic = createPhysicalPublicationSemanticReader(configuration, activeSemanticReaders,
+    physicalContentReadWindowBytes, {contractPath, objectPath});
+  const {prepareLookupRawEvidence, confirmLookupRawEvidence, prepareModelRawEvidence,
+    confirmModelRawEvidence, confirmModelRawCaptureOriginals, readModelRawResponseDescriptor} = createPrivatePublicationEvidence(configuration, [], {
     active, cidHex, readPhysicalHolding, readPhysicalHoldingDeletion, ...holdingReaders, ...holding,
     materialRetentionCurrent, retainMaterialOperation, ...prepared, exactUtf8WireMatches,
   });
@@ -131,7 +144,12 @@ export function bindCombinedKeyedRawPublication(
       }
     })();
   }
+  const readModelRawDescriptor: ReadModelRawResponseDescriptor = async (semanticCid, holdingCid, consume, beforeRead) => {
+    await initialize();
+    return readModelRawResponseDescriptor(semanticCid, holdingCid, consume, beforeRead);
+  };
   return Object.freeze({
+    storeAuthorityCid: configuration.storeAuthorityCid,
     initialize,
     usage() {
       if (!capacityReady) {
@@ -146,6 +164,26 @@ export function bindCombinedKeyedRawPublication(
       return {createPreparedObjectWriter: prepared.createPreparedObjectWriter,
         inspectPhysicalHolding: holdingReaders.inspectPhysicalHolding, consumePhysicalHolding: holdingReaders.consumePhysicalHolding,
         commitPhysicalHolding: holding.commitPhysicalHolding};
+    },
+    async putSemantic(...args: Parameters<typeof putSemantic>) {
+      await initialize();
+      return putSemantic(...args);
+    },
+    async prepareModelRawEvidence(...args: Parameters<typeof prepareModelRawEvidence>) {
+      await initialize();
+      return prepareModelRawEvidence(...args);
+    },
+    async confirmModelRawEvidence(...args: Parameters<typeof confirmModelRawEvidence>) {
+      await initialize();
+      return confirmModelRawEvidence(...args);
+    },
+    readModelRawResponseDescriptor: readModelRawDescriptor,
+    async confirmModelRawCaptureOriginals(originals: unknown, authority: string | undefined) {
+      await initialize();
+      return confirmModelRawCaptureOriginals(async cid => {
+        active();
+        return (await readPhysicalSemantic(cid)).bytes;
+      }, originals, authority);
     },
     async prepareLookupRawEvidence(...args: Parameters<typeof prepareLookupRawEvidence>) {
       await initialize();
@@ -175,7 +213,7 @@ export function bindCombinedKeyedRawPublication(
         for (const reader of activeSemanticReaders) await reader.cleanup?.retry();
         if (activeSemanticReaders.size !== 0 || activePhysicalRecordWriters.size !== 0) fail('PublicationStoreCleanupPending');
         physical.seal();
-        configuration.privateEvidenceKey.fill(0);
+        configuration.privateEvidenceKey?.fill(0);
         closed = true;
         return true as const;
       }).finally(() => { closeFlight = undefined; });

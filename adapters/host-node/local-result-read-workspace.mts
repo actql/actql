@@ -368,7 +368,7 @@ export function createLocalResultReadWorkspace({runtime, requestMemory, assertCu
       entry.metadataActive = true;
     },
     withCaptureScratch<Value extends SynchronousRuntimeData>(
-      request: ResultRequest, use: (reserve: ReserveCaptureScratch) => Value,
+      request: ResultMetadataRequest, use: (reserve: ReserveCaptureScratch) => Value,
     ): Value {
       const entry = original(request);
       if (!entry.active || typeof captureScratch !== 'function') return unavailable();

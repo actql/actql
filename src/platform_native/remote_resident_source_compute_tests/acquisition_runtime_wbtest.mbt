@@ -168,6 +168,7 @@ fn acquisition_runtime_case(
         output_export: resident_compute_limits(),
         max_manifest_bytes: 4096,
         max_retained_bytes: 1048576L,
+        transfer_chunk_target: 4,
       },
     },
     source: Some(source),

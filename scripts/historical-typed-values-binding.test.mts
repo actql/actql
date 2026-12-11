@@ -20,7 +20,7 @@ const {evidence_bundle_cid: ignored, ...base} = JSON.parse(baseWire) as FixtureE
 const genericCapacity: Capacity = {max_graph_construction_edges: 1000,
   max_graph_construction_input_rows: 1000, max_graph_construction_nodes: 1000,
   ...base.host_policy_profile.capacity};
-const localCapacity = {...genericCapacity, max_relation_output_rows: 536870912 / 256,
+const localCapacity = {...genericCapacity,
   max_artifact_rows: 536870912 / 256, max_file_listing_items: 536870912 / 256,
   max_model_request_bytes_per_item: 65536};
 const wire = (value: unknown): string => value === null || typeof value !== 'object' ? JSON.stringify(value)
@@ -50,8 +50,10 @@ test('source-free Local selection retains the independent historical typed-value
   const actual = checkedEnvironment(selectInstalledLocalMaterializationEnvironment(
     localMoon(), baseWire, undefined, undefined, undefined, true));
   assert.deepEqual(actual, expected);
-  assert.equal(cid(expected), 'sha256:738a87cd0899ff9a3d27dee04de8ebb955d9d9c46b6eeba50c84697e8e1169bc');
-  const beforeAnalyticCeilings = structuredClone(expected);
+  assert.equal(cid(expected), 'sha256:6a7dbf038296923902d0243a8f31fe0a7bd3dbc7fc9f7462729f38a6b9512ca9');
+  const previous = environment({...localCapacity, max_relation_output_rows: 2097152});
+  assert.equal(cid(previous), 'sha256:738a87cd0899ff9a3d27dee04de8ebb955d9d9c46b6eeba50c84697e8e1169bc');
+  const beforeAnalyticCeilings = structuredClone(previous);
   for (const field of ['max_analytic_frame_memberships', 'max_analytic_input_wire_bytes',
     'max_analytic_output_wire_bytes', 'max_analytic_partition_wire_bytes']) {
     assert.equal(beforeAnalyticCeilings.host_policy_profile.capacity[field], 1000);
@@ -59,8 +61,8 @@ test('source-free Local selection retains the independent historical typed-value
   }
   assert.equal(cid(beforeAnalyticCeilings), 'sha256:cd9f929c74c3b55f40e94b9edf46e248f6c30e4fa970683e762e768fd5cc7470',
     'the previous policy retains its original identity rather than being relabeled');
-  const previous = structuredClone(expected);
-  delete previous.host_policy_profile.capacity.max_file_listing_items;
+  const beforeListingCeiling = structuredClone(previous);
+  delete beforeListingCeiling.host_policy_profile.capacity.max_file_listing_items;
   const changed = structuredClone(expected);
   changed.host_policy_profile.capacity.max_artifact_rows!--;
   const scope = 'sha256:' + 'b'.repeat(64);
@@ -69,7 +71,7 @@ test('source-free Local selection retains the independent historical typed-value
     realization_key: 'source-free-values', environment_cid: environmentCid,
     authority_scope_cid: authorityScopeCid});
   assert.equal(contentCid(binding(contentCid(actual))), cid(binding(cid(expected))));
-  for (const other of [previous, changed]) {
+  for (const other of [previous, beforeListingCeiling, changed]) {
     assert.notEqual(contentCid(binding(contentCid(other))), cid(binding(cid(expected))),
       'a different original policy cannot be relabeled as the selected binding');
   }

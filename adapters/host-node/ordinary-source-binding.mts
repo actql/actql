@@ -1,6 +1,7 @@
 // Host-private retention of ordinary installed reads. Target semantics remain
 // with the installed preparation owner, not a provider dispatcher here.
 import {canonicalJson} from '../../packages/sdk/host-port.mjs';
+import {valueCid} from './installed-row-source-environment.mjs';
 
 export const BOUND_SOURCE_INVENTORY = 'actql-client-bound-source-inventory/0.1';
 export const BOUND_SOURCE_SUBMISSION = 'actql-remote-bound-source-submission/0.1';
@@ -67,6 +68,40 @@ export function ordinarySourceDescriptors<Occurrence extends object, Prepared ex
   }) as Occurrence & Pick<Prepared, 'checkedSource' | 'readTuple' | 'physicalBinding'> &
     Readonly<{installationBinding?: unknown}>);
 }
+
+export function captureOrdinarySourceOriginals<Prepared extends PreparedSource>(sources: readonly Source<Readonly<{
+  stage: number; input: number; task: number; computeTask?: number;
+}>, Prepared>[], environmentCid: string) {
+  const descriptors = ordinarySourceDescriptors(sources);
+  const acquisitions = descriptors.map((item, index) => {
+    if (!validBoundSourceOccurrence(item as unknown as CandidateOccurrence, index) ||
+        !validInstallationBinding(item.installationBinding)) fail();
+    const source = item.checkedSource as Readonly<{
+      sourceRef: string; sourceContractCid: string; carrierSchemaContractCid: string;
+      sourceDataPolicyCid: string; dataClassification: string; sourceViewContractCid: string;
+    }> & (Readonly<{sourceInput: readonly string[]}> |
+      Readonly<{requirementCid: string; inputContractCid: string; outputContractCid: string}>);
+    const installed = item.installationBinding;
+    return Object.freeze({
+      coordinates: Object.freeze(item.computeTask === undefined ? [item.stage, item.input, item.task] :
+        [item.stage, item.input, item.task, item.computeTask]),
+      source_ref: source.sourceRef, source_contract_cid: source.sourceContractCid,
+      carrier_schema_contract_cid: source.carrierSchemaContractCid,
+      source_data_policy_cid: source.sourceDataPolicyCid, data_classification: source.dataClassification,
+      source_view_contract_cid: source.sourceViewContractCid, whole_input: 'sourceInput' in source,
+      selection_cids: 'sourceInput' in source ? Object.freeze([...source.sourceInput]) :
+        Object.freeze([source.requirementCid, source.inputContractCid, source.outputContractCid]),
+      read_tuple_cid: valueCid(item.readTuple), physical_binding_cid: valueCid(item.physicalBinding),
+      connector_id: installed.connectorId, connector_registration: installed.connectorRegistration,
+      connector_revision: installed.connectorRevision, binding_cid: installed.bindingCid,
+    });
+  });
+  return Object.freeze({originals: Object.freeze({environment_cid: environmentCid, acquisitions: Object.freeze(acquisitions)}),
+    legacyInventory: canonicalJson({version: BOUND_SOURCE_INVENTORY, environmentCid, acquisitions: descriptors},
+      {dataKeys: true})});
+}
+
+export type SourceAcquisitionOriginals = ReturnType<typeof captureOrdinarySourceOriginals>;
 
 // Compare against the original captured binding. Missing owner capability is
 // not permission to reinterpret a saved bound read as a legacy or keyed read.

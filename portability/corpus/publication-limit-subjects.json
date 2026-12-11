@@ -3,31 +3,31 @@
   "description": "Synthetic Unit namespaces for canonical metadata vectors; not admitted Unit definitions or runtime receipts.",
   "unit_definition_cid": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
   "host_policy_all_limits": 1000,
-  "expected_policy_cid": "sha256:38a92017de0e3e13901d328ab622696708aab0563dd980b04bfc9a2b6c451853",
-  "expected_host_witness_cid": "sha256:0be26207531164e3664cb1fa31b605f564607a01ac043f29acaa3c86e67a5568",
-  "expected_byte_host_witness_cid": "sha256:3a07652ee33146c7b02a65f3166fba9eb657b9f7e53fc043e10a382cd45a1d2c",
+  "expected_policy_cid": "sha256:2f73b71b8044c203d5171bfb14d5d36363c1efed270e4239de27bd1b57b40d0e",
+  "expected_host_witness_cid": "sha256:744d76cb3c44c1046870eca98eae5d4c6c06785805afb2e76271634598303d7d",
+  "expected_byte_host_witness_cid": "sha256:d5d20d0ed0d896cb02fca9b57944b6bdd6b5d7912358285301f79893ee4312e4",
   "cases": [
     {
       "result_name": "out",
       "token": "out",
-      "expected_limit_cid": "sha256:c785ac84b1c38e53fb7607dd9eb3ec3781c2662f9e32a4c03c4f9bcfc4eb763e"
+      "expected_limit_cid": "sha256:82a52c7faf4bd78f947788385b6e9607e6189db9211748c805aed9db1decc7b4"
     },
     {
       "result_name": "a~/b",
       "token": "a~0~1b",
-      "expected_limit_cid": "sha256:796daafbb5a95c7481d4814edc29f6175405a2d0a3c094a337cf236e868bf5e6"
+      "expected_limit_cid": "sha256:1544b4c84dd54e77a1d15c137c700af87a6582683f7de336b10619b1a9ac2d52"
     }
   ],
   "byte_cases": [
     {
       "result_name": "out",
       "token": "out",
-      "expected_limit_cid": "sha256:e4357512393c07e59a621fc789d223a820f3fdb11de224b41d4cbfec1de9a444"
+      "expected_limit_cid": "sha256:1fee83c0a36eff2eb49a039b0d62d51026e36c787b8c9ba13574d43be47900bd"
     },
     {
       "result_name": "a~/b",
       "token": "a~0~1b",
-      "expected_limit_cid": "sha256:6315846f9e38c4133aa3c00f265bcc9bb0a13028316f6461e6c727a06d063d95"
+      "expected_limit_cid": "sha256:770339835d88cf06001e151ebf1c45ab829657e777eed692d59a9d262504ca08"
     }
   ]
 }

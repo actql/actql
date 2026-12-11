@@ -322,6 +322,13 @@ fn[T] Store::with_borrowed_journal_write(
 }
 
 ///|
+// Existing Native diagnostic slots, private to the Store.
+const PUBLICATION_STORE_CURRENT_COUNT = 14
+
+///|
+const PUBLICATION_STORE_SCOPE_COUNT = 15
+
+///|
 /// Admit the operation before handing its row access to the body.
 fn Store::enter_operation(
   self : Store,
@@ -329,6 +336,7 @@ fn Store::enter_operation(
   final_close : Bool,
   physical_cleanup : Bool,
 ) -> Result[@sqlite.NativeStoreWrite, NativePublicationStoreIssue] {
+  native_publication_result_timing_count(PUBLICATION_STORE_SCOPE_COUNT)
   match self.require_operation_ready(cleanup_work, physical_cleanup) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -1132,8 +1140,10 @@ struct PayloadWriter {
   record : @payload.PublicationPayloadRecord
   physical : @filesystem.Writer
   hash : @sha.Hasher
-  mut sealed_generation : @payload.PublicationPayloadGeneration?
-  mut sealed_digest : String
+  mut sealed_original : (
+    @payload.PublicationPayloadGeneration,
+    @payload.PayloadDigest,
+  )?
   mut closed : Bool
 }
 
@@ -1153,7 +1163,8 @@ struct PayloadReader {
   material_generation_cid : String
   physical : @filesystem.Reader
   hash : @sha.Hasher
-  expected_digest : String
+  proof : @payload.PayloadReadCursor
+  expected_digest : @payload.PayloadDigest
   mut closed : Bool
 }
 
@@ -1261,45 +1272,9 @@ pub fn open_store(
   max_objects : Int64,
   max_record_bytes : Int64,
 ) -> Result[Store, NativePublicationStoreIssue] {
-  open_store_owned(
-    library, root_path, authority_cid, capacity_bytes, max_objects, max_record_bytes,
-    false,
-  )
-}
-
-///|
-/// Restore an existing physical Store without format or database initialization.
-/// This is not evidence of original Run binding or current authority: the Host
-/// must still verify those with the retained journal and Store custody location.
-/// Missing, empty or divergent originals refuse; no fresh custody is substituted.
-pub fn open_existing_store(
-  library : @sqlite.Library,
-  root_path : String,
-  authority_cid : String,
-  capacity_bytes : Int64,
-  max_objects : Int64,
-  max_record_bytes : Int64,
-) -> Result[Store, NativePublicationStoreIssue] {
-  open_store_owned(
-    library, root_path, authority_cid, capacity_bytes, max_objects, max_record_bytes,
-    true,
-  )
-}
-
-///|
-fn open_store_owned(
-  library : @sqlite.Library,
-  root_path : String,
-  authority_cid : String,
-  capacity_bytes : Int64,
-  max_objects : Int64,
-  max_record_bytes : Int64,
-  existing_only : Bool,
-) -> Result[Store, NativePublicationStoreIssue] {
   match
-    open_store_owned_with_custody(
+    open_store_with_custody(
       library, root_path, authority_cid, capacity_bytes, max_objects, max_record_bytes,
-      existing_only,
     ) {
     Ok(value) => Ok(value)
     Err(RefusedBeforeAcquisition(issue)) => Err(issue)
@@ -1330,28 +1305,6 @@ pub fn open_store_with_custody(
     max_objects,
     max_record_bytes,
     false,
-    diagnostic_ceiling~,
-  )
-}
-
-///|
-pub fn open_existing_store_with_custody(
-  library : @sqlite.Library,
-  root_path : String,
-  authority_cid : String,
-  capacity_bytes : Int64,
-  max_objects : Int64,
-  max_record_bytes : Int64,
-  diagnostic_ceiling~ : Int32? = None,
-) -> Result[Store, NativePublicationStoreOpenError] {
-  open_store_owned_with_custody(
-    library,
-    root_path,
-    authority_cid,
-    capacity_bytes,
-    max_objects,
-    max_record_bytes,
-    true,
     diagnostic_ceiling~,
   )
 }
@@ -2604,8 +2557,7 @@ fn Store::finish_payload_allocation(
     record: owned,
     physical,
     hash: @sha.hasher(),
-    sealed_generation: None,
-    sealed_digest: "",
+    sealed_original: None,
     closed: false,
   })
 }
@@ -2637,19 +2589,43 @@ pub fn[E] PayloadWriter::append_stream(
   if self.store.retained_data_current() is Err(issue) {
     return Err(issue)
   }
-  while true {
-    match next() {
-      Ok(Some(chunk)) =>
-        if self.append_file(chunk) is Err(issue) {
-          return Err(issue)
-        }
-      Ok(None) => break
-      Err(issue) => return Ok(Err(issue))
-    }
+  let next_fragment = () => {
+    next().map(chunk => chunk.map(bytes => @payload.EncodedPayloadBytes(bytes)))
   }
-  match finish() {
-    Ok(tail) => self.append_file(tail).map(_ => Ok(()))
-    Err(issue) => Ok(Err(issue))
+  let finish_fragment = () => {
+    finish().map(bytes => @payload.EncodedPayloadBytes(bytes))
+  }
+  try {
+    while true {
+      match @payload.write_payload_step(self, next_fragment, finish_fragment) {
+        Ok(PayloadWriteMore) => ()
+        Ok(PayloadWriteComplete) => return Ok(Ok(()))
+        Err(issue) => return Ok(Err(issue))
+      }
+    }
+    Ok(Ok(()))
+  } catch {
+    NativePayloadAppendRefused(issue) => Err(issue)
+    _ => Err(StateCollision)
+  }
+}
+
+///|
+priv suberror NativePayloadAppendFailure {
+  NativePayloadAppendRefused(NativePublicationStoreIssue)
+}
+
+///|
+impl @payload.PayloadWriter for PayloadWriter with fn append_payload(
+  self,
+  fragment,
+) {
+  guard fragment is @payload.EncodedPayloadBytes(chunk) else {
+    raise NativePayloadAppendRefused(StateCollision)
+  }
+  match self.append_file(chunk) {
+    Ok(_) => ()
+    Err(issue) => raise NativePayloadAppendRefused(issue)
   }
 }
 
@@ -2722,7 +2698,7 @@ fn PayloadWriter::seal_in_scope(
   if self.closed {
     return Err(Closed)
   }
-  if self.sealed_generation is None {
+  if self.sealed_original is None {
     let request = @payload.publication_payload_record_request(self.record)
     let physical = match
       filesystem(
@@ -2740,16 +2716,18 @@ fn PayloadWriter::seal_in_scope(
         "sha256:" + hex
       }
     }
-    self.sealed_generation = Some(payload_generation(physical))
-    self.sealed_digest = digest
+    guard @payload.PayloadDigest::admit(digest) is Some(digest) else {
+      return Err(StateCollision)
+    }
+    self.sealed_original = Some((payload_generation(physical), digest))
   }
-  let generation = self.sealed_generation.unwrap()
+  let (generation, digest) = self.sealed_original.unwrap()
   let transition = match
     protocol(
       @payload.prepare_publication_payload_sealed(
         self.record,
         generation,
-        self.sealed_digest,
+        digest.wire(),
       ),
     ) {
     Ok(value) => value
@@ -3016,6 +2994,10 @@ fn Store::open_inspected_payload_reader(
   self : Store,
   info : NativePublicationPayloadInfo,
 ) -> Result[PayloadReader, NativePublicationStoreIssue] {
+  guard @payload.PayloadByteCount::admit(info.generation.size) is Some(size) &&
+    @payload.PayloadDigest::admit(info.physical_digest) is Some(digest) else {
+    return Err(StateCollision)
+  }
   let physical = match
     filesystem(self.root.open_reader(info.object_name, info.generation)) {
     Ok(value) => value
@@ -3031,7 +3013,8 @@ fn Store::open_inspected_payload_reader(
     material_generation_cid,
     physical,
     hash: @sha.hasher(),
-    expected_digest: info.physical_digest,
+    proof: @payload.PayloadReadCursor::new(size),
+    expected_digest: digest,
     closed: false,
   })
 }
@@ -3055,14 +3038,46 @@ fn PayloadReader::next_in_scope(
   if self.closed {
     return Err(Closed)
   }
-  let chunk = match filesystem(self.physical.next(max_bytes)) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  @sha.update(self.hash, chunk.bytes) catch {
+  let result = self.proof.verify_next(self, max_bytes) catch {
+    PayloadReadPhysicalFailure(issue) => return Err(issue)
     _ => return Err(StateCollision)
   }
-  Ok(chunk)
+  match result {
+    Ok(chunk) => Ok({ bytes: chunk.bytes, eof: chunk.eof, })
+    Err(InvalidPayloadChunk) => Err(Filesystem(@filesystem.GenerationMismatch))
+    Err(PayloadDigestMismatch) => Err(DigestMismatch)
+  }
+}
+
+///|
+priv suberror NativePayloadReadFailure {
+  PayloadReadPhysicalFailure(NativePublicationStoreIssue)
+}
+
+///|
+impl @payload.PayloadReader for PayloadReader with fn read_payload(
+  self,
+  _offset,
+  window,
+) {
+  match filesystem(self.physical.next(window)) {
+    Ok(chunk) => { bytes: chunk.bytes, eof: chunk.eof, }
+    Err(issue) => raise PayloadReadPhysicalFailure(issue)
+  }
+}
+
+///|
+impl @payload.PayloadReader for PayloadReader with fn hash_payload(self, bytes) {
+  @sha.update(self.hash, bytes)
+}
+
+///|
+impl @payload.PayloadReader for PayloadReader with fn payload_digest(self) {
+  let wire = "sha256:" + @sha.finish_hex(self.hash)
+  guard @payload.PayloadDigest::admit(wire) is Some(digest) else {
+    raise PayloadReadPhysicalFailure(StateCollision)
+  }
+  digest
 }
 
 ///|
@@ -3099,14 +3114,13 @@ fn PayloadReader::finish_in_scope(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let actual = "sha256:" +
-    (@sha.finish_hex(self.hash) catch { _ => return Err(StateCollision) })
-  self.release_pin()
-  if actual != self.expected_digest {
-    Err(DigestMismatch)
-  } else {
-    Ok(())
+  let actual = @payload.PayloadReader::payload_digest(self) catch {
+    _ => return Err(StateCollision)
   }
+  self.release_pin()
+  @payload.verify_payload_digest(actual, self.expected_digest).map_err(_ => {
+    DigestMismatch
+  })
 }
 
 ///|
@@ -6802,6 +6816,7 @@ pub fn Store::custody_location(
 pub fn Store::retained_data_current(
   self : Store,
 ) -> Result[Unit, NativePublicationStoreIssue] {
+  native_publication_result_timing_count(PUBLICATION_STORE_CURRENT_COUNT)
   self
   .require_retained_data_owner()
   .bind(_ => {

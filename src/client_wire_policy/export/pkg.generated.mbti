@@ -1,0 +1,71 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/client_wire_policy/export"
+
+// Values
+pub fn admit_attach_reference(WireValue, (WireValue) -> Bool) -> WireValue
+
+pub fn admit_attached_run(WireValue, WireValue, WireValue, (WireValue, WireValue) -> Bool) -> WireValue
+
+pub fn default_owner_wire_request(WireValue, WireValue, WireValue) -> WireValue
+
+pub fn fit_owner_projection(WireValue, WireValue, Int32, (Int32, Bool, Bool, (String) -> Double) -> Bool, () -> Double, () -> Unit, () -> Unit) -> Bool
+
+pub fn inspect_has_park(WireValue) -> Bool
+
+pub fn owner_cursor_expiry(Double, Double) -> Double
+
+pub fn owner_cursor_time(Double, () -> Double) -> String
+
+pub fn owner_disclosure(WireValue, FixedArray[String], (WireValue) -> String, (FixedArray[String], FixedArray[Int32], FixedArray[String], FixedArray[String]) -> WireValue) -> WireValue
+
+pub fn owner_host_key(WireValue, (WireValue) -> String) -> String
+
+pub fn owner_snapshot_checks(WireValue, WireValue) -> FixedArray[WireValue]
+
+pub fn owner_snapshot_matches(String, String) -> Bool
+
+pub fn owner_wire_limits() -> WireValue
+
+pub fn plan_owner_history(Bool, Int32, () -> WireValue) -> WireValue
+
+pub fn prepare_owner_sources(WireValue, Bool, (WireValue, Bool) -> WireValue, (WireValue) -> String, (FixedArray[String], FixedArray[String], FixedArray[String]) -> Bool) -> WireValue
+
+pub fn project_observed_owner(WireValue, WireValue, WireValue, WireValue, WireValue, () -> WireValue) -> WireValue
+
+pub fn project_owner_history(WireValue, WireValue, (String) -> Bool, () -> WireValue, (WireValue) -> WireValue) -> WireValue
+
+pub fn project_owner_snapshot(WireValue, Int32, (FixedArray[String], () -> Double, Int32, () -> Double) -> String, () -> Double, () -> WireValue) -> WireValue
+
+pub fn read_bounded_inspect_wire(WireValue, Double, (String) -> Double, (String) -> WireValue) -> WireValue
+
+pub fn set_unmatched_owner_cursors(WireValue, FixedArray[Int32]) -> Unit
+
+pub fn valid_inspect_host_input(Bool, () -> Bool) -> Bool
+
+pub fn valid_inspect_legacy_state(WireValue) -> Bool
+
+pub fn valid_owner_cursor_clock(WireValue) -> Bool
+
+pub fn valid_owner_host_cursors(WireValue, (WireValue) -> String) -> Bool
+
+pub fn valid_owner_position(WireValue, (WireValue) -> Bool) -> Bool
+
+pub fn valid_owner_wire_reply(WireValue, WireValue, WireValue, (WireValue) -> Bool, (WireValue, Double) -> Bool, (WireValue) -> Bool) -> Bool
+
+pub fn valid_owner_wire_request(WireValue, (WireValue) -> Bool) -> Bool
+
+pub fn valid_run_inspect_view(WireValue, WireValue, (WireValue) -> Bool) -> Bool
+
+pub fn valid_wait_wire_fields(WireValue, WireValue) -> Bool
+
+// Errors
+
+// Types and methods
+#derive(Eq)
+type OwnerIdentity
+
+type WireValue
+
+// Type aliases
+
+// Traits

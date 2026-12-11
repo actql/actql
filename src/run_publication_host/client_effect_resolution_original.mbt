@@ -22,6 +22,11 @@ priv enum ClientEffectResolutionSource {
   LocalReview(ClientEffectSavedReviewConfirmation)
   ConfiguredWaiting(ClientEffectWaitingOriginal)
   ConfiguredClosed(ClientEffectClosedOriginal)
+  ConfiguredClosedModel(ClientRequestIdentity, ClientCheckpointJournalRecord)
+  ConfiguredModel(
+    ClientModelWaitingOriginal,
+    @checkpoint.ModelCheckpointBinding,
+  )
 }
 
 ///|
@@ -31,7 +36,26 @@ fn ClientEffectResolutionSource::waiting(
   match self {
     LocalReview(review) => Some(review.reference.waiting)
     ConfiguredWaiting(waiting) => Some(waiting)
-    ConfiguredClosed(_) => None
+    ConfiguredClosed(_) | ConfiguredClosedModel(_, _) | ConfiguredModel(_, _) =>
+      None
+  }
+}
+
+///|
+fn ClientEffectResolutionSource::active(
+  self : Self,
+) -> (
+  ClientRunJournalEncoding,
+  ClientCheckpointJournalRecord,
+  ClientSavedSubmissionSnapshot,
+)? {
+  match self {
+    LocalReview({ reference: { waiting, .. }, .. })
+    | ConfiguredWaiting(waiting) =>
+      Some((waiting.run, waiting.checkpoint, waiting.submission))
+    ConfiguredModel(waiting, _) =>
+      Some((waiting.run, waiting.checkpoint, waiting.submission))
+    ConfiguredClosed(_) | ConfiguredClosedModel(_, _) => None
   }
 }
 
@@ -43,7 +67,15 @@ fn ClientEffectResolutionSource::subject(
     LocalReview({ reference: { waiting, .. }, .. })
     | ConfiguredWaiting(waiting) => (waiting.run.request, waiting.checkpoint)
     ConfiguredClosed(closed) => (closed.request, closed.checkpoint)
+    ConfiguredClosedModel(request, checkpoint) => (request, checkpoint)
+    ConfiguredModel(model, _) => (model.run.request, model.checkpoint)
   }
+}
+
+///|
+priv enum ClientEffectResolutionCandidate {
+  AdmittedAnswer(@checkpoint.AdmittedResolution)
+  AnswerToClosedModel(ClientEffectClosedAnswer)
 }
 
 ///|
@@ -51,7 +83,7 @@ fn ClientEffectResolutionSource::subject(
 /// trusted Host's exact physical verifier can advance this original.
 pub struct ClientEffectResolutionProofChallenge {
   priv original : ClientEffectResolutionSource
-  admitted : @checkpoint.AdmittedResolution
+  priv candidate : ClientEffectResolutionCandidate
   at : String
   actor : String
   resolution_proof : (String, String, String)
@@ -63,7 +95,7 @@ pub struct ClientEffectResolutionProofChallenge {
 /// independent Host attestation role acquires its key.
 pub struct ClientEffectResolutionAttestationOriginal {
   priv original : ClientEffectResolutionSource
-  admitted : @checkpoint.AdmittedResolution
+  priv candidate : ClientEffectResolutionCandidate
   at : String
 }
 
@@ -76,6 +108,7 @@ pub struct ClientEffectResolutionJournalDecision {
   request : ClientRequestIdentity
   definition : @publication.PublicationContract
   checkpoint_id : String
+  checkpoint_kind : @checkpoint.CheckpointKind
 }
 
 ///|
@@ -92,12 +125,13 @@ pub(all) enum ClientEffectClosedAnswer {
 }
 
 ///|
-fn admit_waiting_effect_resolution(
+fn admit_waiting_checkpoint_resolution(
   original : ClientCheckpointJournalRecord,
   signed : @checkpoint.CheckpointResolutionProofInput,
   approval_evidence_wire : String?,
   authentication : @checkpoint.HostAuthentication,
   at : String,
+  model_binding? : @checkpoint.ModelCheckpointBinding,
 ) -> Result[@checkpoint.AdmittedResolution, @checkpoint.ResolutionIssue] {
   let authorities = match original.effect_authorization {
     Some(gate) => gate.authorities
@@ -115,6 +149,7 @@ fn admit_waiting_effect_resolution(
     authentication,
     authorities,
     at,
+    model_binding?,
   )
 }
 
@@ -163,6 +198,48 @@ pub fn[E] prepare_client_configured_effect_resolution(
   read_original : (String) -> Result[ClientEffectCheckpointOriginal, E],
   refuse : (ClientEffectResolutionOriginalIssue) -> E,
 ) -> Result[ClientEffectResolutionProofChallenge, E] {
+  prepare_client_configured_checkpoint_resolution(
+    checkpoint_cid,
+    resolution_wire,
+    approval_evidence_wire,
+    at,
+    current,
+    limits,
+    fund_input,
+    select_reviewer,
+    id => read_original(id).map(value => EffectResolutionOriginal(value)),
+    refuse,
+  )
+}
+
+///|
+pub(all) enum ClientConfiguredResolutionOriginal {
+  EffectResolutionOriginal(ClientEffectCheckpointOriginal)
+  ClosedModelResolutionOriginal(
+    ClientRequestIdentity,
+    ClientCheckpointJournalRecord,
+  )
+  ModelResolutionOriginal(
+    ClientModelWaitingOriginal,
+    @checkpoint.ModelCheckpointBinding,
+  )
+}
+
+///|
+/// The configured gate selects the exact original Checkpoint named by
+/// the signed answer using the caller's single physical Read.
+pub fn[E] prepare_client_configured_checkpoint_resolution(
+  checkpoint_cid : String,
+  resolution_wire : String,
+  approval_evidence_wire : String?,
+  at : String,
+  current : () -> Bool,
+  limits : @checkpoint.WireLimits,
+  fund_input : (Int32, Int32, Int32) -> Bool,
+  select_reviewer : (String, String) -> ClientEffectResolutionReviewer?,
+  read_original : (String) -> Result[ClientConfiguredResolutionOriginal, E],
+  refuse : (ClientEffectResolutionOriginalIssue) -> E,
+) -> Result[ClientEffectResolutionProofChallenge, E] {
   if !current() {
     return Err(refuse(ReviewerRefused))
   }
@@ -198,8 +275,13 @@ pub fn[E] prepare_client_configured_effect_resolution(
   }
   read_original(checkpoint_id).bind(selected_original => {
     let source = match selected_original {
-      PendingEffect(waiting) => ConfiguredWaiting(waiting)
-      ClosedEffect(closed) => ConfiguredClosed(closed)
+      EffectResolutionOriginal(PendingEffect(waiting)) =>
+        ConfiguredWaiting(waiting)
+      EffectResolutionOriginal(ClosedEffect(closed)) => ConfiguredClosed(closed)
+      ClosedModelResolutionOriginal(request, checkpoint) =>
+        ConfiguredClosedModel(request, checkpoint)
+      ModelResolutionOriginal(waiting, binding) =>
+        ConfiguredModel(waiting, binding)
     }
     let (_, checkpoint) = source.subject()
     guard checkpoint.artifact.checkpoint_cid == checkpoint_cid &&
@@ -260,25 +342,65 @@ fn prepare_waiting_effect_resolution_proof(
     policy_cid: selected.policy_cid,
     proof_preimage: signed.preimage,
   }
-  let admitted = match
-    admit_waiting_effect_resolution(
-      record, signed, approval_evidence_wire, authentication, at,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Resolution(issue))
+  let (candidate, approval_proof) = match original {
+    ConfiguredClosedModel(_, _) => {
+      guard record.effect_authorization is Some(gate) else {
+        return Err(InvalidOriginal)
+      }
+      let proof = match
+        signed.closed_model_proof(
+          checkpoint,
+          approval_evidence_wire,
+          authentication,
+          gate.authorities,
+          at,
+          record.verified_wire,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(Resolution(issue))
+      }
+      let reply = classify_closed_checkpoint_answer(
+        record,
+        proof.decision,
+        checkpoint.checkpoint_cid,
+        proof.resolution_cid,
+      )
+      (AnswerToClosedModel(reply), proof.approval_proof)
+    }
+    _ => {
+      let model_binding = match original {
+        ConfiguredModel(_, binding) => Some(binding)
+        _ => None
+      }
+      let admitted = match
+        admit_waiting_checkpoint_resolution(
+          record,
+          signed,
+          approval_evidence_wire,
+          authentication,
+          at,
+          model_binding?,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(Resolution(issue))
+      }
+      let approval_proof = match admitted.approval_proof_materials(limits) {
+        Err(issue) => return Err(Resolution(issue))
+        Ok(value) => value
+      }
+      (AdmittedAnswer(admitted), approval_proof)
+    }
   }
-  let approval_proof = match admitted.approval_proof_materials(limits) {
-    Err(issue) => return Err(Resolution(issue))
-    Ok(Some((approval_key, _, _))) if signed.key_id != approval_key =>
-      return Err(ReviewerRefused)
-    Ok(value) => value
+  if approval_proof is Some((approval_key, _, _)) &&
+    signed.key_id != approval_key {
+    return Err(ReviewerRefused)
   }
   if !current() {
     return Err(ReviewerRefused)
   }
   Ok({
     original,
-    admitted,
+    candidate,
     at,
     actor: signed.actor,
     resolution_proof: (signed.key_id, signed.preimage, signed.signature),
@@ -315,15 +437,25 @@ pub fn ClientEffectResolutionProofChallenge::verified(
       return Err(ReviewerRefused)
     }
   }
-  Ok({ original: self.original, admitted: self.admitted, at: self.at, })
+  Ok({ original: self.original, candidate: self.candidate, at: self.at, })
 }
 
 ///|
 /// The only CID text the independent Host attestation role may sign here.
 pub fn ClientEffectResolutionAttestationOriginal::attestation_preimage(
   self : ClientEffectResolutionAttestationOriginal,
-) -> String {
-  self.admitted.attestation_preimage
+) -> String? {
+  self.admitted_answer().map(answer => answer.attestation_preimage)
+}
+
+///|
+fn ClientEffectResolutionAttestationOriginal::admitted_answer(
+  self : Self,
+) -> @checkpoint.AdmittedResolution? {
+  match self.candidate {
+    AdmittedAnswer(answer) => Some(answer)
+    AnswerToClosedModel(_) => None
+  }
 }
 
 ///|
@@ -332,14 +464,48 @@ pub fn ClientEffectResolutionAttestationOriginal::attestation_preimage(
 pub fn ClientEffectResolutionAttestationOriginal::closed_answer(
   self : Self,
 ) -> ClientEffectClosedAnswer? {
-  guard self.original is ConfiguredClosed(closed) else { return None }
-  match closed.checkpoint.resolution_cid {
-    Some(cid) if cid == self.admitted.resolution_cid =>
+  match (self.original, self.candidate) {
+    (_, AnswerToClosedModel(answer)) => Some(answer)
+    (ConfiguredClosed(closed), AdmittedAnswer(answer)) =>
       Some(
-        RepeatAnswer(self.admitted.decision, self.admitted.checkpoint_cid, cid),
+        classify_closed_checkpoint_answer(
+          closed.checkpoint,
+          answer.decision,
+          answer.checkpoint_cid,
+          answer.resolution_cid,
+        ),
       )
-    Some(_) => Some(ConflictingAnswer)
-    None => Some(ExpiredAnswer)
+    _ => None
+  }
+}
+
+///|
+/// The proof was checked on this closed Model checkpoint. The caller still
+/// claims its durable intent before preparing or issuing any provider call.
+pub fn ClientEffectResolutionAttestationOriginal::pending_model_resume(
+  self : Self,
+) -> (String, String)? {
+  guard self.original is ConfiguredClosedModel(_, checkpoint) &&
+    checkpoint.state.status == @publication.Resuming &&
+    checkpoint.artifact.checkpoint.subject
+    is @checkpoint.RunUnit(run_definition_cid~, ..) else {
+    return None
+  }
+  Some((checkpoint.artifact.checkpoint.checkpoint_id, run_definition_cid))
+}
+
+///|
+fn classify_closed_checkpoint_answer(
+  original : ClientCheckpointJournalRecord,
+  decision : @checkpoint.ResolutionDecision,
+  checkpoint_cid : String,
+  resolution_cid : String,
+) -> ClientEffectClosedAnswer {
+  match original.resolution_cid {
+    Some(cid) if cid == resolution_cid =>
+      RepeatAnswer(decision, checkpoint_cid, cid)
+    Some(_) => ConflictingAnswer
+    None => ExpiredAnswer
   }
 }
 
@@ -350,8 +516,9 @@ pub fn ClientEffectResolutionAttestationOriginal::pending_approved_resume(
   self : Self,
 ) -> (String, String)? {
   guard self.original is ConfiguredClosed(closed) &&
-    self.admitted.decision == @checkpoint.Approved &&
-    closed.checkpoint.resolution_cid == Some(self.admitted.resolution_cid) else {
+    self.candidate is AdmittedAnswer(answer) &&
+    answer.decision == @checkpoint.Approved &&
+    closed.checkpoint.resolution_cid == Some(answer.resolution_cid) else {
     return None
   }
   closed.pending_approved_run().map(value => (value.0, value.2))
@@ -432,17 +599,12 @@ fn ClientEffectResolutionAttestationOriginal::build_journal_decision(
   ClientEffectResolutionJournalDecision,
   ClientEffectResolutionOriginalIssue,
 ] {
-  guard self.original.waiting() is Some(original) else {
+  guard self.original.active() is Some((run, checkpoint, submission)) &&
+    self.admitted_answer() is Some(admitted) else {
     return Err(InvalidOriginal)
   }
-  let checkpoint = original.checkpoint
   let verified = match
-    @checkpoint.seal_verified_resolution(
-      self.admitted,
-      host_key,
-      signature,
-      limits,
-    ) {
+    @checkpoint.seal_verified_resolution(admitted, host_key, signature, limits) {
     Ok(value) => value
     Err(issue) => return Err(Resolution(issue))
   }
@@ -497,16 +659,28 @@ fn ClientEffectResolutionAttestationOriginal::build_journal_decision(
       lease_expires_ms: 0L,
     }),
   }
-  original
-  .rewrite_checkpoint(successor, before_decode, before_encode)
-  .map(row => {
+  let encoded = match self.original.waiting() {
+    Some(effect) =>
+      effect.rewrite_checkpoint(successor, before_decode, before_encode)
+    None =>
+      rewrite_waiting_run_checkpoint(
+        run,
+        submission,
+        successor,
+        before_decode,
+        before_encode,
+        companion=false,
+      )
+  }
+  encoded.map(row => {
     before: row.0,
     body: row.1,
     verified,
     state,
-    request: original.run.request,
-    definition: original.run.definition,
+    request: run.request,
+    definition: run.definition,
     checkpoint_id: checkpoint.artifact.checkpoint.checkpoint_id,
+    checkpoint_kind: checkpoint.artifact.checkpoint.kind,
   })
 }
 
@@ -526,15 +700,42 @@ fn ClientEffectWaitingOriginal::rewrite_checkpoint(
   (ClientJournalPhysicalRow, Bytes),
   ClientEffectResolutionOriginalIssue,
 ] {
-  guard client_saved_submission_run_row(self.submission) is Some(before) else {
+  rewrite_waiting_run_checkpoint(
+    self.run,
+    self.submission,
+    successor,
+    before_decode,
+    before_encode,
+    companion=!self.checkpoint.effect_ledger.is_empty(),
+  )
+}
+
+///|
+fn rewrite_waiting_run_checkpoint(
+  run : ClientRunJournalEncoding,
+  submission : ClientSavedSubmissionSnapshot,
+  successor : ClientCheckpointJournalRecord,
+  before_decode : ((ClientRunJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ])?,
+  before_encode : ((Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ])?,
+  companion~ : Bool,
+) -> Result[
+  (ClientJournalPhysicalRow, Bytes),
+  ClientEffectResolutionOriginalIssue,
+] {
+  guard client_saved_submission_run_row(submission) is Some(before) else {
     return Err(InvalidOriginal)
   }
-  let companion = !self.checkpoint.effect_ledger.is_empty()
   guard decode_client_run_journal_row_originals(
       before.body,
       true,
       true,
-      retained_identity=Some((self.run.request, self.run.definition)),
+      retained_identity=Some((run.request, run.definition)),
       require_retained_identity=true,
       checkpoint_companion=if companion { Some(Ref(false)) } else { None },
       before_construction=before_decode,
@@ -593,17 +794,28 @@ fn encode_effect_checkpoint_on_run(
 pub fn ClientEffectResolutionAttestationOriginal::configured_pending_order(
   self : Self,
 ) -> Result[ClientJournalPhysicalExactRow, ClientEffectResolutionOriginalIssue] {
-  guard self.original is ConfiguredWaiting(waiting) &&
-    client_checkpoint_pending_run_targets(
-      waiting.run.request,
-      waiting.run.definition,
-      waiting.checkpoint.artifact,
+  guard !(self.original is LocalReview(_)) &&
+    self.original.active() is Some((run, checkpoint, _)) else {
+    return Err(InvalidOriginal)
+  }
+  configured_checkpoint_pending_order(run, checkpoint)
+}
+
+///|
+fn configured_checkpoint_pending_order(
+  run : ClientRunJournalEncoding,
+  checkpoint : ClientCheckpointJournalRecord,
+) -> Result[ClientJournalPhysicalExactRow, ClientEffectResolutionOriginalIssue] {
+  guard client_checkpoint_pending_run_targets(
+      run.request,
+      run.definition,
+      checkpoint.artifact,
     )
     is Some(targets) &&
     client_checkpoint_pending_insert(
-      client_request_authority_scope_cid(waiting.run.request),
-      waiting.checkpoint.updated_at,
-      waiting.checkpoint.artifact,
+      client_request_authority_scope_cid(run.request),
+      checkpoint.updated_at,
+      checkpoint.artifact,
       targets,
     )
     is Ok(entry) else {
@@ -617,6 +829,68 @@ pub fn ClientEffectResolutionAttestationOriginal::configured_pending_order(
       body: entry.body,
     },
   })
+}
+
+///|
+/// Close a Model Review on its expiry or after the cancelled preparation
+/// stops, using the same Run and pending index as the original decision.
+pub fn ClientModelWaitingOriginal::prepare_exit(
+  self : Self,
+  at : String,
+  physical_stop_confirmed : Bool,
+  before_decode : (ClientRunJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ],
+  before_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
+) -> Result[
+  (ClientJournalPhysicalWritePlan, ClientJournalPhysicalExactRow)?,
+  ClientEffectResolutionOriginalIssue,
+] {
+  let ready = if self.run.cancellation_requested() {
+    Ok(physical_stop_confirmed)
+  } else {
+    @checkpoint.checkpoint_expired_at(self.checkpoint.artifact, at)
+  }
+  match ready {
+    Ok(false) => Ok(None)
+    Err(_) => Err(InvalidOriginal)
+    Ok(true) => {
+      let limits = client_checkpoint_journal_limits()
+      let (before, body) = match
+        expire_waiting_checkpoint(
+          self.run,
+          self.checkpoint,
+          self.submission,
+          at,
+          limits,
+          before_decode,
+          before_encode,
+        ) {
+        Ok(next) => next
+        Err(issue) => return Err(issue)
+      }
+      guard checkpoint_waiting_guards(
+          self.run,
+          self.checkpoint,
+          self.submission,
+          before,
+          waiting_revision=Some(self.waiting_revision),
+        )
+        is Some(guards) else {
+        return Err(InvalidOriginal)
+      }
+      configured_checkpoint_pending_order(self.run, self.checkpoint).map(pending => {
+        let checked = FixedArray::from_array(
+          guards.iter().concat(self.cancellation_guards.iter()).collect(),
+        )
+        Some((effect_run_checkpoint_plan(before, body, checked), pending))
+      })
+    }
+  }
 }
 
 ///|
@@ -639,11 +913,12 @@ pub fn ClientEffectResolutionAttestationOriginal::prepare_configured_journal_dec
   (ClientConfiguredEffectAnswer, ClientJournalPhysicalWritePlan),
   ClientEffectResolutionOriginalIssue,
 ] {
-  guard self.original is ConfiguredWaiting(waiting) else {
+  guard !(self.original is LocalReview(_)) &&
+    self.original.active() is Some((run, checkpoint, submission)) else {
     return Err(InvalidOriginal)
   }
   let next = match
-    @checkpoint.checkpoint_expired_at(waiting.checkpoint.artifact, commit_at) {
+    @checkpoint.checkpoint_expired_at(checkpoint.artifact, commit_at) {
     Ok(false) =>
       self
       .build_journal_decision(
@@ -657,16 +932,25 @@ pub fn ClientEffectResolutionAttestationOriginal::prepare_configured_journal_dec
         (AnswerDecision(decision), decision.before, decision.body)
       })
     Ok(true) =>
-      waiting
-      .expire_checkpoint(commit_at, limits, before_decode, before_encode)
-      .map(row => (CloseExpiredCheckpoint, row.0, row.1))
+      expire_waiting_checkpoint(
+        run, checkpoint, submission, commit_at, limits, before_decode, before_encode,
+      ).map(row => (CloseExpiredCheckpoint, row.0, row.1))
     Err(_) => Err(InvalidOriginal)
   }
   next.bind(next => {
     let (answer, before, body) = next
-    guard effect_waiting_guards(waiting, before) is Some(guards) else {
-      return Err(InvalidOriginal)
+    let guards = match self.original {
+      ConfiguredWaiting(waiting) => effect_waiting_guards(waiting, before)
+      ConfiguredModel(waiting, _) =>
+        checkpoint_waiting_guards(
+          waiting.run,
+          waiting.checkpoint,
+          waiting.submission,
+          before,
+        )
+      _ => None
     }
+    guard guards is Some(guards) else { return Err(InvalidOriginal) }
     Ok((answer, effect_run_checkpoint_plan(before, body, guards)))
   })
 }
@@ -691,8 +975,10 @@ fn effect_run_checkpoint_plan(
 }
 
 ///|
-fn ClientEffectWaitingOriginal::expire_checkpoint(
-  self : Self,
+fn expire_waiting_checkpoint(
+  run : ClientRunJournalEncoding,
+  checkpoint : ClientCheckpointJournalRecord,
+  submission : ClientSavedSubmissionSnapshot,
   at : String,
   limits : @checkpoint.WireLimits,
   before_decode : (ClientRunJournalConstruction) -> Result[
@@ -707,7 +993,6 @@ fn ClientEffectWaitingOriginal::expire_checkpoint(
   (ClientJournalPhysicalRow, Bytes),
   ClientEffectResolutionOriginalIssue,
 ] {
-  let checkpoint = self.checkpoint
   @checkpoint.issue_waiting_exit_run_state(
     checkpoint.state.run_id,
     at,
@@ -718,10 +1003,13 @@ fn ClientEffectWaitingOriginal::expire_checkpoint(
   .bind(wire => @checkpoint.admit_run_state_wire(wire, limits))
   .map_err(issue => ClientEffectResolutionOriginalIssue::State(issue))
   .bind(state => {
-    self.rewrite_checkpoint(
+    rewrite_waiting_run_checkpoint(
+      run,
+      submission,
       { ..checkpoint, state, updated_at: at, },
       Some(before_decode),
       Some(before_encode),
+      companion=!checkpoint.effect_ledger.is_empty(),
     )
   })
 }
@@ -1006,31 +1294,26 @@ pub fn ClientEffectResolutionResumeClaim::confirmed(
 }
 
 ///|
-fn effect_waiting_guards(
-  waiting : ClientEffectWaitingOriginal,
+fn checkpoint_waiting_guards(
+  run : ClientRunJournalEncoding,
+  checkpoint : ClientCheckpointJournalRecord,
+  submission : ClientSavedSubmissionSnapshot,
   expected_run : ClientJournalPhysicalRow,
+  waiting_revision~ : Int64? = None,
 ) -> FixedArray[ClientJournalPhysicalExactRow]? {
-  let submitted = client_saved_submission_row(waiting.submission)
-  let artifact = waiting.checkpoint.artifact
-  let checkpoint = artifact.checkpoint
-  let scope = client_request_scope_cid(waiting.run.request)
+  let submitted = client_saved_submission_row(submission)
+  let artifact = checkpoint.artifact
   let locator = client_checkpoint_locator_key(
-    client_request_authority_scope_cid(waiting.run.request),
-    checkpoint.checkpoint_id,
+    client_request_authority_scope_cid(run.request),
+    artifact.checkpoint.checkpoint_id,
   )
-  guard client_saved_submission_run_row(waiting.submission) is Some(run_row) &&
+  guard client_saved_submission_run_row(submission) is Some(run_row) &&
     client_checkpoint_locator_body(
-      waiting.run.request,
+      run.request,
       artifact,
-      run_row.revision,
+      waiting_revision.unwrap_or(run_row.revision),
     )
-    is Ok(locator_body) &&
-    client_effect_ledger_base_witness(
-      waiting.run.request,
-      waiting.run.definition,
-      waiting.checkpoint,
-    )
-    is Some(witness) else {
+    is Ok(locator_body) else {
     return None
   }
   Some([
@@ -1040,9 +1323,40 @@ fn effect_waiting_guards(
       namespace_name: "client_checkpoint_id_index",
       row: { key: locator, revision: 0L, body: locator_body, },
     },
+  ])
+}
+
+///|
+fn effect_waiting_guards(
+  waiting : ClientEffectWaitingOriginal,
+  expected_run : ClientJournalPhysicalRow,
+) -> FixedArray[ClientJournalPhysicalExactRow]? {
+  guard checkpoint_waiting_guards(
+      waiting.run,
+      waiting.checkpoint,
+      waiting.submission,
+      expected_run,
+    )
+    is Some(guards) &&
+    client_effect_ledger_base_witness(
+      waiting.run.request,
+      waiting.run.definition,
+      waiting.checkpoint,
+    )
+    is Some(witness) else {
+    return None
+  }
+  Some([
+    guards[0],
+    guards[1],
+    guards[2],
     {
       namespace_name: "client_effect_custody",
-      row: { key: scope, revision: 0L, body: witness, },
+      row: {
+        key: client_request_scope_cid(waiting.run.request),
+        revision: 0L,
+        body: witness,
+      },
     },
   ])
 }

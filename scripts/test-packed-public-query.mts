@@ -253,6 +253,7 @@ for (const [source, destination] of [
   ['scripts/fixtures/infer-source-expectation.mjs', 'infer-source-expectation.mjs'],
   ['scripts/fixtures/packed-infer-source.mjs', 'packed-infer-source.mjs'],
   ['scripts/fixtures/packed-public-query.mjs', 'acceptance.mjs'],
+  ['scripts/fixtures/packed-query-journal.mjs', 'packed-query-journal.mjs'],
   ['scripts/fixtures/packed-query-transports.mjs', 'packed-query-transports.mjs'],
   ['scripts/fixtures/public-query-portable-parts.json', 'public-query-portable-parts.json'],
   ['scripts/fixtures/packed-query-worker.mjs', 'packed-query-worker.mjs'],

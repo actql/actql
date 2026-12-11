@@ -111,6 +111,19 @@ pub fn client_node_saved_run_read_error(
 }
 
 ///|
+#export_name("clientNodeSavedRunStatusReadError")
+pub fn client_node_saved_run_status_read_error(
+  issue : ClientNodeSavedRunIssue,
+) -> @node_journal.HostError {
+  match issue {
+    SavedRunNotCurrent | SavedRunMissing =>
+      node_publication_coded_error("RunStateAccessDenied")
+    SavedRunCustodyLost | SavedRunPointReadFailed(_) =>
+      client_node_saved_run_read_error(issue)
+  }
+}
+
+///|
 extern "js" fn node_saved_run_host_error(
   issue : ClientNodeSavedRunIssue,
 ) -> @node_journal.HostError = "(cause) => Object.assign(new Error('MoonBitHostFailure', {cause}), {code: 'MoonBitHostFailure'})"
@@ -153,12 +166,14 @@ pub fn client_project_node_saved_run_attachment(
 }
 
 ///|
-/// The Common selector classified this admitted original in the same Read.
+/// Status can observe an authenticated Effect Run before it has a Checkpoint.
+/// Attachment and publication still require their own saved originals.
 #export_name("clientJournalSavedRunSupported")
 pub fn client_journal_saved_run_supported(
   saved : @publication_host.ClientLocalSavedRunOriginal,
 ) -> Bool {
-  saved.check_projection() is Ok(_)
+  saved.check_projection() is Ok(_) ||
+  saved.support() is Some(@publication_host.SavedEffectOwnerRequired)
 }
 
 ///|
@@ -333,17 +348,46 @@ pub fn client_project_journal_saved_run_explanation(
 fn client_fund_node_run_journal_decode(
   stage : @publication_host.ClientRunJournalConstruction,
   fund : ClientNodeJournalDecodeFunding,
+  require_retained_identity~ : Bool = false,
 ) -> Result[Unit, @publication_host.ClientJournalDecodingIssue] {
+  let prefix = if require_retained_identity { "retained-identity-" } else { "" }
   let funded = match stage {
     @publication_host.RunJournalParse(bytes) =>
-      fund("parse", bytes, 0.0, 0.0, 0, 0)
+      fund(prefix + "parse", bytes, 0.0, 0.0, 0, 0)
     @publication_host.RunJournalCanonical(bytes, retained, nodes, depth) =>
       client_fund_node_journal_decode(
-        "canonical", bytes, retained, nodes, depth, fund,
+        prefix + "canonical",
+        bytes,
+        retained,
+        nodes,
+        depth,
+        fund,
+      )
+    @publication_host.RunJournalDefinition(
+      bytes,
+      definition,
+      longest,
+      nodes,
+      depth,
+    ) =>
+      // This phase uses the existing low/high words for the two Definition
+      // widths. The receiving shared owner prices the resulting geometry.
+      fund(
+        "definition",
+        bytes,
+        definition.to_double(),
+        longest.to_double(),
+        nodes,
+        depth,
       )
     @publication_host.RunJournalRetained(bytes, retained, nodes, depth) =>
       client_fund_node_journal_decode(
-        "retained", bytes, retained, nodes, depth, fund,
+        prefix + "retained",
+        bytes,
+        retained,
+        nodes,
+        depth,
+        fund,
       )
   }
   if funded {

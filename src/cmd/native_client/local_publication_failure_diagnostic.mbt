@@ -30,14 +30,37 @@ fn local_publication_byte_message(
 }
 
 ///|
+fn local_captured_publication_primary(
+  issue : @local_publication.NativeCapturedRunPublicationPreparationIssue,
+) -> @local_publication.NativeCapturedRunPublicationPrimaryIssue {
+  match issue {
+    Prepare(original) | PrepareCleanup(original, _) => original
+  }
+}
+
+///|
+fn local_captured_publication_command_diagnostic(
+  issue : @local_publication.NativeCapturedRunPublicationPreparationIssue,
+) -> Unit {
+  if local_captured_publication_primary(issue) is Output(_, ResultByteLimit(_)) {
+    command_preparation_diagnostic.val = RuntimeExecutionByteLimit
+  }
+}
+
+///|
 fn local_captured_publication_failure_message(
   message : String,
   issue : @local_publication.NativeCapturedRunPublicationPreparationIssue,
 ) -> String {
-  let primary = match issue {
-    Prepare(original) | PrepareCleanup(original, _) => original
-  }
-  match primary {
+  match local_captured_publication_primary(issue) {
+    Output(_, ResultByteLimit(refusal)) =>
+      local_byte_limit_message(
+        message,
+        "result_wire_bytes",
+        refusal.requested.to_int64(),
+        refusal.available.to_int64(),
+        refusal.limit.to_int64(),
+      )
     TerminalInvocation(issue)
     | Output(_, Preparation(issue))
     | Assembly(Preparation(issue))
@@ -138,6 +161,7 @@ fn local_publication_primary_tags(
         13,
         match original {
           InvalidOutputConfiguration => 1L
+          ResultByteLimit(_) => 8L
           TerminalWorkLimit => 6L
           SaveCancelled => 7L
           SaveCancellationObservation(cause) =>

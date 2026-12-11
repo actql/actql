@@ -110,10 +110,8 @@ pub fn start_captured_result_publication_export(
     Err(issue) => return Err(issue)
   }
   let graph = @strategy.captured_dag_graph(run)
-  let row_ceiling = captured_result_publication_row_ceiling(
-    graph, result, occurrence,
-  )
-  if row_ceiling < 0L {
+  guard captured_result_publication_row_ceiling(graph, result, occurrence)
+    is Ok(row_ceiling) else {
     return Err(ForeignSelection)
   }
   let ceiling = if max_pins == 0 {
@@ -136,7 +134,7 @@ pub fn start_captured_result_publication_export(
       @strategy.release_captured_any_result_borrow(borrow) |> ignore
       return Err(Transform(Output(Unavailable)))
     }
-    if rows.to_int64() > row_ceiling {
+    if row_ceiling is Some(maximum) && rows.to_int64() > maximum {
       @strategy.release_captured_any_result_borrow(borrow) |> ignore
       return Err(Transform(Output(Admission(CaptureLimit))))
     }
@@ -176,7 +174,8 @@ pub fn start_captured_result_publication_export(
       Err(issue) => return Err(Retain(issue))
     }
     let materialized = @strategy.captured_result_borrow_output(borrow)
-    if @execution.completed_row_count(materialized).to_int64() > row_ceiling {
+    if row_ceiling is Some(maximum) &&
+      @execution.completed_row_count(materialized).to_int64() > maximum {
       @strategy.release_captured_result_borrow(borrow) |> ignore
       return Err(Transform(Output(Admission(CaptureLimit))))
     }
@@ -308,10 +307,8 @@ fn[T] start_captured_managed_result_export(
     Err(issue) => return Err(issue)
   }
   let graph = @strategy.captured_dag_graph(run)
-  let row_ceiling = captured_result_publication_row_ceiling(
-    graph, result, occurrence,
-  )
-  if row_ceiling < 0L {
+  guard captured_result_publication_row_ceiling(graph, result, occurrence)
+    is Ok(row_ceiling) else {
     return Err(ForeignSelection)
   }
   let ceiling = if max_pins == 0 {
@@ -332,7 +329,7 @@ fn[T] start_captured_managed_result_export(
     @strategy.release_captured_any_result_borrow(borrow) |> ignore
     return Err(Transform(Output(Unavailable)))
   }
-  if rows.to_int64() > row_ceiling {
+  if row_ceiling is Some(maximum) && rows.to_int64() > maximum {
     @strategy.release_captured_any_result_borrow(borrow) |> ignore
     return Err(Transform(Output(Admission(CaptureLimit))))
   }

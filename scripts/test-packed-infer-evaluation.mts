@@ -38,6 +38,7 @@ async ({root, directory, run, recordTarball}) => {
   {cwd: root, env, timeout: 60000});
   const files = [
     'adapters/host-node/infer-evaluation-public.test.mjs',
+    'adapters/host-node/fixtures/sqlite-open-record.fixture.mjs',
     'adapters/host-node/source-multi-infer-evidence-public.test.mjs',
     'adapters/host-node/source-multi-infer-evidence-worker.fixture.mjs',
     'scripts/fixtures/installed-infer-fixture.mjs',
@@ -82,7 +83,7 @@ async ({root, directory, run, recordTarball}) => {
   args[1] = '--test-reporter=' + pathToFileURL(join(root, 'scripts/test-execution-reporter.mjs')).href;
   const stdout = run(process.execPath, args, {cwd: root, env: runtimeEnv, timeout: 600000});
   const checked = assertTestExecution('node', process.execPath, args, {status: 0, stdout});
-  assert.equal(checked.counts!.passed, 24, 'Single, Source-backed and interrupted original-Run INFER cases must execute through the declared public boundaries');
+  assert.equal(checked.counts!.passed, 33, 'Direct INFER, configured Checkpoint and Raw Store cases must execute alongside the Source-backed and interrupted Run cases');
   console.log(stdout.trimEnd());
   const receipts = [];
   for (const transport of ['local', 'https']) for (const mode of ['disabled', 'sampling-zero']) {

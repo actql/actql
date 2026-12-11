@@ -40,6 +40,18 @@ The Host must use the common MoonBit owners and current authorization after
 structural validation. A JSON Run reference is an identifier for an authorized
 lookup, never a capability by itself.
 
+The SDK and both Node Host ingress paths use the MoonBit wire policy for
+wait fields. To refresh its standalone JavaScript with the pinned toolchain:
+
+```sh
+moon build --target js --release --frozen src/client_wire_policy/export
+cp _build/js/release/build/client_wire_policy/export/export.js packages/client-wire/policy.generated.js
+node scripts/generate-client-host-wire.mjs --write
+```
+
+The generator checks that the fragment has no dependencies or runtime I/O
+and embeds it in the existing Client–Host wire module.
+
 A local-owned Hybrid connection names an existing registered Cloud assistance
 connection with `cloudConnectionRef` and a separate `movementPolicyRef`.
 A Cloud-owned Hybrid connection names at least one selected Runner and its

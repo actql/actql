@@ -118,10 +118,10 @@ test "CLI supported SELECT text reaches the original Local Values Owner without 
 }
 
 ///|
-fn publication_row_policy_prepared(
-  artifact_rows : Int32,
-  relation_rows~ : Int32 = 1000,
-) -> @publication_host.PreparedClientProgram raise {
+fn publication_row_policy_environment(
+  artifact_rows : Int32?,
+  relation_rows : Int32,
+) -> @program_check.CheckEnvironment raise {
   let assets = @publication_host.client_local_product_assets()
   guard @json.parse(assets.environment) is Object(body) &&
     body["host_policy_profile"] is Object(profile) &&
@@ -129,7 +129,10 @@ fn publication_row_policy_prepared(
     fail("fixture original Host capacity")
   }
   body.remove("evidence_bundle_cid")
-  capacity["max_artifact_rows"] = Json::number(artifact_rows.to_double())
+  match artifact_rows {
+    Some(rows) => capacity["max_artifact_rows"] = Json::number(rows.to_double())
+    None => capacity.remove("max_artifact_rows") |> ignore
+  }
   capacity["max_relation_output_rows"] = Json::number(relation_rows.to_double())
   let evidence = @identity.from_json(Json::object(body), 10000, 100, 100000)
   let cid = @identity.cid_value(evidence, 100000, 10000, 100)
@@ -140,12 +143,23 @@ fn publication_row_policy_prepared(
     10000,
     100,
   )
-  let environment = @publication_host.admit_client_check_environment(
+  @publication_host.admit_client_check_environment(
     wire,
     cid,
     { text_time: false, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   ).unwrap()
+}
+
+///|
+fn publication_row_policy_prepared(
+  artifact_rows : Int32,
+  relation_rows~ : Int32 = 1000,
+) -> @publication_host.PreparedClientProgram raise {
+  let environment = publication_row_policy_environment(
+    Some(artifact_rows),
+    relation_rows,
+  )
   let context = @frontend.bind_query_context(
     [],
     @program_check.checking_environment_cid(environment),
@@ -162,6 +176,76 @@ fn publication_row_policy_prepared(
     None,
     @publication_host.client_standard_program_preparation_limits(),
   ).unwrap()
+}
+
+///|
+test "Local Values publishes 1001 rows when the Host omits the Named Result row policy" {
+  let records = Array::makei(1001, index => "{\"n\":\{index}}").join(",")
+  let source =
+    $|{"version":"actql/0.1","id":"named-result-rows","stages":[{"id":"main","inputs":{},"steps":[
+    $|{"as":"selected","values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[\{records}]}}],
+    $|"results":{"rows":{"from":"selected","fields":["n"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
+  let prepared = @publication_host.prepare_effect_free_client_program(
+    source,
+    Json,
+    publication_row_policy_environment(None, 1001),
+    None,
+    @publication_host.client_standard_program_preparation_limits(),
+  ).unwrap()
+  let assets = @publication_host.client_local_product_assets()
+  let registry = @client_local_host.prepare_installed_sequence_contracts(
+    assets.registry,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+  ).unwrap()
+  let requirements = @client_local_host.prepare_source_free_runtime_requirements(
+    prepared,
+    registry,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+  ).unwrap()
+  let setup = @client_local_host.open_source_free_local_retained_host(
+    prepared,
+    registry,
+    assets.values,
+    1L,
+    0L,
+    0L,
+    0L,
+    requirements=Some(requirements),
+    fragment_body=Some(assets.fragment),
+    ordered_body=assets.ordered,
+  ).unwrap()
+  let run = @host_driver.dispatch_driver_run(
+    @builtin.configured_host_driver(setup),
+  )
+  let execution = @client_local_host.execute_source_free_local_tasks_guarded(
+    setup,
+    64,
+    10000,
+    () => true,
+  ).unwrap()
+  let (row, limits) = requirements
+    .publication_limits(prepared, 1000000)
+    .unwrap()
+  let retained = execution
+    .prepare_captured_result_export(run, 0, row, 10000, 10000, limits)
+    .unwrap()
+  let stream = retained.output_export()
+  let output = StringBuilder()
+  while stream.next().unwrap() is Some(chunk) {
+    output.write_string(chunk)
+  }
+  output.write_string(stream.finish().unwrap())
+  assert_eq(output.to_string(), "[" + records + "]")
+  retained.close()
+  assert_true(execution.close())
+  assert_eq(
+    @resources.ledger_usage(@strategy.captured_dag_ledger(run)).live_reservations,
+    0,
+  )
 }
 
 ///|

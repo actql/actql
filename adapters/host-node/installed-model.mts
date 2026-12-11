@@ -57,6 +57,12 @@ type InstalledProvider = Readonly<{
   selectTaskOriginals?(taskCid: string): InstalledProvider;
   taskOriginals?(): readonly InstalledProvider[] | undefined;
 }>;
+export function installedModelDispatchReady(provider: InstalledProvider | undefined):
+    provider is InstalledProvider & Readonly<{observeEgress: () => unknown; quantityCapacity: QuantityCapacity}> {
+  return (typeof provider?.physicalPreflight === 'function' ||
+    typeof provider?.selectStructuredPreflight === 'function') &&
+    typeof provider.observeEgress === 'function' && provider.quantityCapacity !== undefined;
+}
 type PreparedDefaults = Readonly<{
   bindingOriginals: BindingOriginals;
   resolveTaskDefaults: ResolveDefaults;

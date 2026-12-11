@@ -37,6 +37,7 @@ priv enum LocalCommandDiagnosticKind {
   RuntimeRequirementsPorts
   RuntimeRequirementsCapacity
   RuntimeRowExecutionLimit
+  RuntimeExecutionByteLimit
   RuntimeModelTerminalFailure(@publication.BoundModelHttpFailure)
 }
 
@@ -350,6 +351,7 @@ fn local_command_primary_diagnostic(message : String) -> (String, String) {
       (
         "ACTQL_E_EXECUTION_LIMIT", "Local row execution exceeded its admitted row or workspace limit.",
       )
+    RuntimeExecutionByteLimit => ("ACTQL_E_EXECUTION_LIMIT", message)
     RuntimeModelTerminalFailure(proof) =>
       @publication.model_http_failure_diagnostic(proof)
   }
@@ -420,7 +422,20 @@ fn local_command_failure_text(
     return "actql-native-client: " + message
   }
   let (code, original_message) = local_command_primary_diagnostic(message)
-  local_command_diagnostic_text(code, original_message, json)
+  // This closed byte refusal includes only measured quantities and the
+  // original submission's public lookup IDs. Keep both IDs in the reply.
+  let max_message_scalars = if command_preparation_diagnostic.val
+    is RuntimeExecutionByteLimit {
+    4096
+  } else {
+    256
+  }
+  local_command_diagnostic_text(
+    code,
+    original_message,
+    json,
+    max_message_scalars~,
+  )
 }
 
 ///|
@@ -428,11 +443,12 @@ fn local_command_diagnostic_text(
   code : String,
   message : String,
   json : Bool,
+  max_message_scalars~ : Int32 = 256,
 ) -> String {
   let bounded = StringBuilder()
   let mut count = 0
   for scalar in message.iter() {
-    if count == 256 {
+    if count == max_message_scalars {
       bounded.write_string("…")
       break
     }

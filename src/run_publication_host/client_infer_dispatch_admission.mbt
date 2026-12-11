@@ -9,6 +9,7 @@ pub struct ClientInferDispatchAdmission {
   subject_cid : String
   activation_context_cid : String
   plan : ClientInferPlanGraph
+  priv clock : () -> String
   current : () -> Result[
     (@authorization.AdmittedAccountConfiguration, String),
     ClientInferDispatchIssue,
@@ -37,6 +38,7 @@ pub fn issue_client_infer_dispatch_admission(
   evidence_bytes~ : Int32 = 16384,
   evidence_nodes~ : Int32 = 256,
   evidence_depth~ : Int32 = 8,
+  observe_clock~ : () -> String,
   observe_current~ : () -> Result[
     (@authorization.AdmittedAccountConfiguration, String),
     ClientInferDispatchIssue,
@@ -160,6 +162,7 @@ pub fn issue_client_infer_dispatch_admission(
       subject_cid,
       activation_context_cid,
       plan,
+      clock: observe_clock,
       current: observe_current,
     })
   } catch {
@@ -284,7 +287,6 @@ pub fn measure_client_infer_account_dispatch_authority(
 /// bounded input preparation. Changed account policy cannot reuse a permit.
 pub fn check_client_infer_dispatch_current(
   value : ClientInferDispatchAdmission,
-  observed_at~ : Ref[String]? = None,
 ) -> Result[Unit, ClientInferDispatchIssue] {
   let (configuration, at) = match (value.current)() {
     Ok(observation) => observation
@@ -310,10 +312,24 @@ pub fn check_client_infer_dispatch_current(
     ) {
     return Err(Authorization(@authorization.ForeignDecision))
   }
-  if observed_at is Some(output) {
-    output.val = at
-  }
   Ok(())
+}
+
+///|
+/// A later Entry still needs the live Run deadline and its own timestamp.
+/// The prepared invocation owns Account and egress authorization.
+pub fn observe_client_infer_dispatch_time(
+  value : ClientInferDispatchAdmission,
+) -> Result[String, ClientInferDispatchIssue] {
+  let at = (value.clock)()
+  if !@publication.run_publication_start_current(
+      value.compiled.admission,
+      value.definition,
+      at,
+    ) {
+    return Err(Expired)
+  }
+  Ok(at)
 }
 
 ///|

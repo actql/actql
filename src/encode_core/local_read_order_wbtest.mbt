@@ -57,5 +57,5 @@ test "Local read canonical original refuses an insufficient exact capacity" {
       _ => false
     },
   )
-  assert_true(w.closed)
+  assert_true(w.is_closed())
 }

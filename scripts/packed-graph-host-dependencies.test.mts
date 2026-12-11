@@ -65,14 +65,14 @@ test('packed Graph exit zero with zero discovered cases still fails and retains 
 });
 
 test('packed Graph Host families have disjoint complete Local and HTTPS selections', () => {
-  const profiles = ['graph','graph-projections','graph-definitions','graph-labels',
+  const profiles = ['graph','combined-graph-snapshots','graph-projections','graph-definitions','graph-labels',
     'graph-traversal-modes','graph-traversal-selectors','presence-filter',
     'presence-selection','selector-derive','relation-subgraph','presence-keyed-distinct',
     'presence-whole-distinct','presence-group','delta-application',
     'delta-relation-composition','delta-diff','graph-union','graph-graft','graph-reach',
     'graph-shortest','graph-mean','graph-subtraction'];
-  assert.equal(graphPublicHostCases.length, 46);
-  assert.equal(new Set(graphPublicHostCases.map(item => item.name)).size, 46);
+  assert.equal(graphPublicHostCases.length, 2 * (profiles.length + 1));
+  assert.equal(new Set(graphPublicHostCases.map(item => item.name)).size, graphPublicHostCases.length);
   for (const mode of ['local','remote']) {
     assert.deepEqual(graphPublicHostCases.filter(item => item.mode === mode)
       .map(item => item.profile).sort(), [...profiles, 'graph-mean'].sort());

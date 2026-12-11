@@ -924,12 +924,10 @@ fn open_checked_dag(
     // Accept owned tasks, not operation-name templates. Implementations reject
     // unsupported execution obligations before offering work.
     for requirement in graph.operations_iter_at(index).unwrap() {
-      if requirement.disposition is ExecutionCheck(JoinOutputLimit(check)) {
+      if requirement.disposition is ExecutionCheck(JoinOutputLimit(check)) &&
+        check.limit is Some(limit) {
         join_limits[index].push(
-          (
-            check.site.step,
-            @step_bounds.join_limit_effective_maximum(check.limit),
-          ),
+          (check.site.step, @step_bounds.join_limit_effective_maximum(limit)),
         )
       }
       if requirement.disposition is ExecutionCheck(IntervalSearch(check)) {

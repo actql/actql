@@ -618,6 +618,7 @@ test "generated Content and Infer share checked Plan components without syntheti
     configuration,
     "fixture-principal",
     "2026-10-02T00:00:00.000Z",
+    observe_clock=() => "2026-10-02T00:00:00.000Z",
     observe_current=() => Ok((configuration, "2026-10-02T00:00:00.000Z")),
   ).unwrap()
   bind_dispatch_admission(consumer, permit).unwrap()
@@ -1682,6 +1683,7 @@ test "generated Model consumes its original physical allowance through Content p
       account,
       "fixture-principal",
       "2026-10-12T00:00:00.000Z",
+      observe_clock=() => "2026-10-12T00:00:00.000Z",
       observe_current=() => Ok((account, "2026-10-12T00:00:00.000Z")),
     ).unwrap()
     bind_dispatch_admission(active, permit).unwrap()

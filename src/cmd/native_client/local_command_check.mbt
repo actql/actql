@@ -539,9 +539,10 @@ async fn LocalCommandPreparationOriginal::execute_product_command(
       mock_preparation~,
       host_configuration~,
     ).unwrap_or_else(() => stop("LocalProductDefaultsNotAdmitted"))
-    let selected = local_product_model_policy_originals(
+    let selected = local_product_policy_originals(
       selected,
       Some(@local_values.client_local_resource_policy()),
+      ordinary=mock is None,
     )
     if !(parent.bootstrap_parent_ownership() is Ok(current) &&
       current == ownership) {

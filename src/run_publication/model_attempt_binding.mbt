@@ -1,4 +1,121 @@
 ///|
+pub(all) enum StoppedModelAttemptIssue {
+  InvalidAttempt
+  InvalidProof
+  StillUnknown
+}
+
+///|
+/// A stopped contract violation can prove terminal failure without a slot
+/// capture. It carries no send permission.
+pub fn check_stopped_model_attempt(
+  scope : BoundModelInvocationScope,
+  ordinal : Int32,
+  attempt : RunEvidenceValue,
+  accounting : RunEvidenceValue,
+  outcome : RunEvidenceValue,
+  authority : RunEvidenceValue,
+  attachment~ : RunEvidenceValue? = None,
+) -> Result[Unit, StoppedModelAttemptIssue] {
+  check_stopped_model_attempt_kind(
+    scope,
+    ordinal,
+    attempt,
+    accounting,
+    outcome,
+    authority,
+    attachment,
+    SettledFailure,
+  )
+}
+
+///|
+priv enum StoppedModelAttemptKind {
+  SettledFailure
+  EnteredUnknown
+}
+
+///|
+/// Stopped evidence for an entered call preserves the unknown response.
+pub fn check_stopped_unknown_model_attempt(
+  scope : BoundModelInvocationScope,
+  ordinal : Int32,
+  attempt : RunEvidenceValue,
+  accounting : RunEvidenceValue,
+  outcome : RunEvidenceValue,
+  authority : RunEvidenceValue,
+  attachment : RunEvidenceValue?,
+) -> Result[Unit, StoppedModelAttemptIssue] {
+  check_stopped_model_attempt_kind(
+    scope,
+    ordinal,
+    attempt,
+    accounting,
+    outcome,
+    authority,
+    attachment,
+    EnteredUnknown,
+  )
+}
+
+///|
+fn check_stopped_model_attempt_kind(
+  scope : BoundModelInvocationScope,
+  ordinal : Int32,
+  attempt : RunEvidenceValue,
+  accounting : RunEvidenceValue,
+  outcome : RunEvidenceValue,
+  authority : RunEvidenceValue,
+  attachment : RunEvidenceValue?,
+  kind : StoppedModelAttemptKind,
+) -> Result[Unit, StoppedModelAttemptIssue] {
+  guard check_model_invocation_attempt(scope, ordinal, attempt, authority, 1L)
+    is Ok(_) else {
+    return Err(InvalidAttempt)
+  }
+  guard accounting.name == "model_attempt_accounting" &&
+    outcome.name == "model_attempt_outcome" &&
+    contract_string_from_value(attempt.value, "slot_cid") is Some(slot_cid) else {
+    return Err(InvalidProof)
+  }
+  for evidence in [accounting, outcome] {
+    guard contract_string_from_value(evidence.value, "attempt_cid") ==
+      Some(attempt.identity) &&
+      contract_string_from_value(evidence.value, "slot_cid") == Some(slot_cid) else {
+      return Err(InvalidProof)
+    }
+  }
+  let category = contract_string_from_value(outcome.value, "category")
+  let failure = contract_string_from_value(outcome.value, "failure")
+  let matches = match (kind, category, failure) {
+    (
+      SettledFailure,
+      Some("contract_violation"),
+      Some("budget_exceeded" | "output_identity" | "output_value"),
+    )
+    | (EnteredUnknown, Some("result_unknown"), Some("result_unknown"))
+    | (EnteredUnknown, Some("cancelled"), Some("cancelled" | "deadline")) =>
+      true
+    _ => false
+  }
+  guard matches else { return Err(StillUnknown) }
+  if attachment is Some(record) {
+    guard record.name == "model_attachment_admission" &&
+      contract_string_from_value(record.value, "authority_evidence_cid") ==
+      Some(authority.identity) else {
+      return Err(InvalidProof)
+    }
+    for field in ["slot_cid", "model_task_cid", "fixed_request_cid"] {
+      if contract_string_from_value(record.value, field) !=
+        contract_string_from_value(attempt.value, field) {
+        return Err(InvalidProof)
+      }
+    }
+  }
+  Ok(())
+}
+
+///|
 /// Integrity of original, Store-authenticated attempt leaves. This is neither
 /// a new dispatch grant nor permission to retry a lost response.
 pub struct BoundModelAttemptEvidence {
@@ -161,6 +278,19 @@ pub fn verify_model_attempt_reported_raw(
     scope.scope.identity,
     raw,
   )
+}
+
+///|
+/// Select the response named by an admitted outcome before opening its Store
+/// holding. The subsequent settlement read still checks the descriptor.
+pub fn model_attempt_outcome_reported_raw_cid(
+  outcome : RunEvidenceValue,
+) -> String? {
+  guard outcome.name == "model_attempt_outcome" &&
+    @json.object_field(outcome.value, "reported_response") is Some(report) else {
+    return None
+  }
+  contract_string_from_value(report, "raw_response_artifact_cid")
 }
 
 ///|

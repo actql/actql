@@ -42,9 +42,10 @@ type Reserved = NodeValuesPendingStart & Readonly<{
   kind: 'reserved';
   dispatch: RuntimeObject;
 }>;
+export type NodeValuesDispatchReservation = Pick<Reserved, 'ref' | 'dispatch'>;
 type PhysicalClaimRuntime = Readonly<{
   clientPrepareNodeValuesPhysicalClaim(pending: RuntimeObject, requested: object, dispatch: RuntimeObject,
-    reference: string, token: string, anchorIdentity: string, anchorDevice: string, anchorInode: string,
+    reference: string, token: string, anchorIdentity: string,
     publication: NodeValuesPublicationBinding, read: ReadBody, fundSubmission: FundDecode, fundDecode: FundDecode, fundEncode: FundEncode, current: () => boolean): unknown;
   clientVisitNodeValuesPhysicalClaimStorage(claim: RuntimeObject,
     ...callbacks: Parameters<VisitStorage>): boolean;
@@ -174,8 +175,11 @@ type PhysicalClaimInput = Pick<Input, 'requested' | 'facts' | 'referenceWire' | 
   'selectPublicationBinding' | 'fundBody' | 'fundSubmission' | 'fundDecode' | 'fundEncode' | 'settle'> &
   Readonly<{observePublication?: (ref: Ref) => boolean | Promise<boolean>}>;
 
-type PhysicalEntry<Output> = Readonly<{kind: 'entered'; output: Output}> |
-  Readonly<{kind: 'not_entered'}>;
+type PhysicalEntry<Output> = Readonly<{
+  kind: 'entered';
+  output: Output;
+  observeUnenteredCompute(confirmed: () => boolean, causes: StopCauses): Promise<'observed'>;
+}> | Readonly<{kind: 'not_entered'}>;
 
 export type NodeValuesPhysicalContinuation<Output> = (bindStop: StopExecutionBinding,
   committed: RuntimeObject, assertSameOwner: () => void) => Output;
@@ -185,33 +189,45 @@ export type NodeValuesPhysicalContinuation<Output> = (bindStop: StopExecutionBin
 export function bindNodeValuesDispatch(
   reserve: ReturnType<typeof installNodeValuesDispatchReservation>,
   claim: ReturnType<typeof installNodeValuesPhysicalClaim>,
-  input: Extract<Input, {accepted: AcceptedNodeValuesFirstWrite}> & Pick<PhysicalClaimInput, 'observePublication'>,
+  input: Input & Pick<PhysicalClaimInput, 'observePublication'> & Readonly<{plan: object}>,
   stopCauses: (failureObserved: boolean) => Omit<StopCauses, 'failureObserved'>,
+  failPreDispatch?: (reserved: NodeValuesDispatchReservation) => void,
 ) {
   let reservation: Reserved | undefined;
   let reservationAttempted = false;
   const matches = (plan: object, request: unknown, ref: Ref) => !reservationAttempted &&
     request === input.requested && ref.namespaceId === input.ref.namespaceId &&
     ref.authorityScopeCid === input.ref.authorityScopeCid && ref.runDefinitionCid === input.ref.runDefinitionCid &&
-    matchesNodeValuesFirstWritePlan(input.accepted, plan, request);
+    ('accepted' in input ? matchesNodeValuesFirstWritePlan(input.accepted, plan, request) : input.plan === plan);
   return Object.freeze({
     matches,
+    acceptedForObservation: (): AcceptedNodeValuesFirstWrite | undefined => 'accepted' in input ? input.accepted : undefined,
     async reserve(plan: object, request: unknown, ref: Ref) {
       if (!matches(plan, request, ref)) throw denied();
       reservationAttempted = true;
       reservation = await reserve(input);
       return reservation.ref;
     },
+    recordPreDispatchFailure: failPreDispatch === undefined ? undefined : () => {
+      if (reservation === undefined) throw denied();
+      failPreDispatch(reservation);
+      reservation = undefined;
+    },
     claim() {
       const original = reservation;
       if (original === undefined) throw denied();
       reservation = undefined;
-      return claim(original, input, bindStop => (execution: PhysicalExecution) => {
+      const entered = claim(original, input, bindStop => (execution: PhysicalExecution) => {
         const observe = bindStop(execution);
         return (receipt: object, failureObserved: boolean, checkpoint?: WaitingCheckpoint) =>
           observe(receipt, checkpoint === undefined
             ? {causes: Object.freeze({...stopCauses(failureObserved), failureObserved})}
             : {checkpoint});
+      });
+      if (entered.kind !== 'entered') return entered;
+      return Object.freeze({kind: entered.kind, output: entered.output,
+        observeSourceStop: (confirmed: () => boolean, failureObserved: boolean) =>
+          entered.observeUnenteredCompute(confirmed, {...stopCauses(failureObserved), failureObserved}),
       });
     },
   });
@@ -239,17 +255,16 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
     const {requested, referenceWire, current, fundBody, fundSubmission, fundDecode, fundEncode} = input;
     if (current() !== true) throw denied();
     const owner = captureOriginalLocalExecutionOwner(publicationOwner);
-    if (owner === undefined) return Object.freeze({kind: 'not_entered'});
-    const {token, anchor} = owner;
+    const {token, identity} = owner;
     const assertSameOwner = () => {
       const active = captureOriginalLocalExecutionOwner(publicationOwner);
-      if (active?.token !== token || active.anchor !== anchor) throw denied();
+      if (active !== owner) throw denied();
     };
     const committed = store.writeStamped(rows => {
       const isCurrent = currentLoan(rows, current);
       if (!isCurrent()) throw denied();
       const claim = original(checked(runtime.clientPrepareNodeValuesPhysicalClaim(reservation.pending, requested,
-        reservation.dispatch, referenceWire, token, anchor.identity, anchor.device, anchor.inode,
+        reservation.dispatch, referenceWire, token, identity,
         input.selectPublicationBinding(reservation.definition),
         createRead(rows, fundBody), fundSubmission, fundDecode, fundEncode, isCurrent)));
       stageSdkDeliveryStoragePlan(rows, (guard, mutation) =>
@@ -273,10 +288,34 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
     if (current() !== true) throw denied();
     assertSameOwner();
     let bound = false;
+    let observing = false;
+    async function observeOrdinaryStop(causes: StopCauses, confirmed: () => boolean) {
+      if (!confirmed()) throw new Error('ClientRunStopCleanupOriginalUnavailable');
+      assertSameOwner();
+      observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
+      const publicationCommitted = await (input.observePublication ?? confirmPublication)(reservation.ref);
+      observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
+      if (input.settle === undefined) {
+        observeClaim();
+      } else {
+        const stop = Object.freeze({ref: reservation.ref, publicationCommitted, causes}) as NodeValuesSettledStop;
+        settledStops.set(stop, () => {
+          if (current() !== true || !confirmed()) throw denied();
+          assertSameOwner();
+          observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
+          return committed;
+        });
+        try {
+          await input.settle(stop);
+        } finally {
+          settledStops.delete(stop);
+        }
+      }
+      return 'observed' as const;
+    }
     const bindStop: StopExecutionBinding = (execution, observeWaiting) => {
       if (bound) throw new Error('ClientRunStopOriginalAlreadyBound');
       bound = true;
-      let observing = false;
       return async (settled, outcome) => {
         if (!matchesSettledDispatchExecution(settled, execution)) {
           throw new Error('ClientRunStopCleanupOriginalUnavailable');
@@ -284,9 +323,9 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
         if (observing) throw new Error('ClientRunStopObservationPending');
         observing = true;
         try {
-          assertSameOwner();
-          observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
           if ('checkpoint' in outcome) {
+            assertSameOwner();
+            observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
             // Confirm the original waiting state after physical cleanup.
             if (current() !== true) throw denied();
             const waiting = observeWaiting?.(outcome.checkpoint.checkpointCid) ??
@@ -300,34 +339,22 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
             observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
             return 'observed';
           }
-          const {causes} = outcome;
-          const publicationCommitted = await (input.observePublication ?? confirmPublication)(reservation.ref);
-          observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
-          // A physical stop is settled independently of publication. The
-          // state observer still checks the actual committed Result or its
-          // absence before disclosing the corresponding outcome.
-          if (input.settle === undefined) {
-            observeClaim();
-          } else {
-            const stop = Object.freeze({ref: reservation.ref, publicationCommitted, causes}) as NodeValuesSettledStop;
-            settledStops.set(stop, () => {
-              if (current() !== true || !matchesSettledDispatchExecution(settled, execution)) throw denied();
-              assertSameOwner();
-              observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
-              return committed;
-            });
-            try {
-              await input.settle(stop);
-            } finally {
-              settledStops.delete(stop);
-            }
-          }
-          return 'observed';
+          return await observeOrdinaryStop(outcome.causes, () => matchesSettledDispatchExecution(settled, execution));
         } finally {
           observing = false;
         }
       };
     };
-    return Object.freeze({kind: 'entered', output: enter(bindStop, committed, assertSameOwner)});
+    return Object.freeze({kind: 'entered', output: enter(bindStop, committed, assertSameOwner),
+      async observeUnenteredCompute(confirmed: () => boolean, causes: StopCauses) {
+        if (bound || observing) throw new Error('ClientRunStopObservationPending');
+        observing = true;
+        try {
+          return await observeOrdinaryStop(causes, confirmed);
+        } finally {
+          observing = false;
+        }
+      },
+    });
   };
 }

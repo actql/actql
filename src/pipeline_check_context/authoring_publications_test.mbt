@@ -58,7 +58,7 @@ test "authoring publication selects exact Result order and all real row candidat
     1L,
   )
   assert_eq(
-    @pipeline_check_context.authoring_publication_maximum_rows(selected),
+    @pipeline_check_context.authoring_publication_maximum_rows(selected).unwrap(),
     1L,
   )
   let context = @pipeline_check_context.pipeline_authoring_context_pipeline(
@@ -70,7 +70,7 @@ test "authoring publication selects exact Result order and all real row candidat
   assert_true(
     physical_equal(
       @policy.ceiling_policy(
-        @pipeline_check_context.authoring_publication_row_host(selected),
+        @pipeline_check_context.authoring_publication_row_host(selected).unwrap(),
       ),
       policy,
     ),
@@ -85,7 +85,7 @@ test "authoring publication selects exact Result order and all real row candidat
   )
   assert_eq(
     @policy.ceiling_field(
-      @pipeline_check_context.authoring_publication_row_host(selected),
+      @pipeline_check_context.authoring_publication_row_host(selected).unwrap(),
     ),
     "max_artifact_rows",
   )

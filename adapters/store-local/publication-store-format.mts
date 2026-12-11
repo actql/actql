@@ -1,14 +1,11 @@
 import {createHash} from 'node:crypto';
 import {lstat} from 'node:fs/promises';
-import {exactKeys, fail, readBounded, retainStoreOpeningFailure, writeExclusive} from './publication-store-io.mjs';
-import type {originalPreparedStoreOwnership} from './prepared-publication-store-ownership.mjs';
-import type {validateConfiguration} from './publication-store-inputs.mjs';
+import {exactKeys, fail, readBounded, writeExclusive} from './publication-store-io.mjs';
+import {isNodeStoreOwnerArtifact} from '../host-common/sqlite-transaction.mjs';
 
-type PreparedOwnership = ReturnType<typeof originalPreparedStoreOwnership>;
 type OpeningDirectory = (path: string) => Promise<readonly string[]>;
 type OpeningMetadata = (path: string) => Promise<Buffer>;
 type OpeningStoreFormat = Readonly<{version: string; isolation: string}>;
-type KeyConfiguration = Pick<ReturnType<typeof validateConfiguration>, 'privateEvidenceKey'>;
 type OpeningFailureFields = {
   code?: unknown;
   cleanupHandle?: unknown;
@@ -17,6 +14,13 @@ type OpeningFailureFields = {
   primaryFailure?: unknown;
 };
 type OpeningCause = Readonly<OpeningFailureFields> | null | undefined;
+
+// The explicit profile publisher initializes these directories before any Run.
+export const publicationStoreWorkDirectories = [
+  'objects', 'contracts', 'staging', 'prepared-custody', 'effect-capture-custody', 'prepared-schemas',
+  'attempts', 'deliveries', 'manifest-reads', 'indexes', 'retention-extensions', 'metadata-inventories',
+  'metadata-deletions', 'physical-holdings', 'physical-holding-deletions', 'deletions', 'clocks',
+] as const;
 
 export function publicationStoreContract(storeAuthorityCid: string) {
   return Object.freeze({
@@ -27,7 +31,7 @@ export function publicationStoreContract(storeAuthorityCid: string) {
 }
 
 export async function admitExistingStoreFormat(root: string, storeContractPath: string,
-  storeContract: OpeningStoreFormat, storeContractBytes: Buffer, prepared: PreparedOwnership | undefined,
+  storeContract: OpeningStoreFormat, storeContractBytes: Buffer,
   readOpeningDirectory: OpeningDirectory, readOpeningMetadata: OpeningMetadata) {
   let existingNames: readonly string[] | undefined;
   try {
@@ -35,17 +39,14 @@ export async function admitExistingStoreFormat(root: string, storeContractPath: 
     if (!state.isDirectory() || state.isSymbolicLink()) {
       fail('UnknownPublicationStoreFormat');
     }
-    existingNames = await readOpeningDirectory(root);
+    existingNames = (await readOpeningDirectory(root)).filter(name => !isNodeStoreOwnerArtifact(name));
   } catch (error) {
     if ((error as OpeningCause)?.code !== 'ENOENT') throw error;
   }
-  // Only the same still-held original may explain this exact fresh prefix.
-  // Ordinary opens and cold owner-only directories retain their old refusal.
-  const preparedFreshPrefix = prepared !== undefined && prepared.fresh &&
-    prepared.phase === 'adopting' && prepared.ownership !== undefined &&
-    existingNames?.length === 1 && existingNames[0] === 'owner';
-  if ((existingNames?.length as number) > 0 && !preparedFreshPrefix) {
+  // The lock database can survive an interrupted first open.
+  if ((existingNames?.length as number) > 0) {
     if (!existingNames!.includes('store.json')) {
+      // The legacy owner directory is evidence of an unsupported partial Store.
       const legacy = existingNames!.some(name => [
         'objects', 'contracts', 'indexes', 'staging', 'owner',
       ].includes(name));
@@ -95,17 +96,15 @@ export async function admitExistingStoreFormat(root: string, storeContractPath: 
 }
 
 export async function createStoreContract(root: string, storeContractPath: string, storeContractBytes: Buffer,
-  configuration: KeyConfiguration, readOpeningMetadata: OpeningMetadata, syncDirectory: (path: string) => unknown) {
+  readOpeningMetadata: OpeningMetadata, syncDirectory: (path: string) => unknown) {
   let createdStore = false;
   try {
     await writeExclusive(storeContractPath, storeContractBytes);
     await syncDirectory(root);
     createdStore = true;
   } catch (error) {
-    if ((error as OpeningCause)?.cleanupHandle !== undefined) {
-      throw await retainStoreOpeningFailure(error, undefined, configuration.privateEvidenceKey);
-    }
-    if ((error as OpeningCause)?.code !== 'EEXIST') throw error;
+    if ((error as OpeningCause)?.cleanupHandle !== undefined ||
+        (error as OpeningCause)?.code !== 'EEXIST') throw error;
     const existing = await readOpeningMetadata(storeContractPath);
     if (!existing.equals(storeContractBytes)) {
       fail('PublicationStoreAuthorityMismatch');
@@ -221,23 +220,6 @@ export function createOriginalStoreStorageBindings<Evidence extends ModelEvidenc
         fail('ForeignOriginalModelStorageBinding');
       }
       return originalModelStorageBinding.evidence;
-    },
-    // Private Host DATA from this exact Store, not caller-supplied profile
-    // dimensions or authenticated storage evidence. The original installation
-    // must bind the receiver and fund this record, UTF-8 scan workspace and
-    // all derived paths/encodings before using it in an envelope. No path or
-    // key bytes escape, and no I/O, reservation, ACK or permission is issued.
-    originalModelStorageDimensions() {
-      active();
-      const key = privateEvidenceKey();
-      const namespace = 'local-continuation-private';
-      return Object.freeze({
-        directoryCodeUnits: configuration.directory.length,
-        directoryUtf8Bytes: Buffer.byteLength(configuration.directory, 'utf8'),
-        privateNamespaceCodeUnits: namespace.length,
-        privateNamespaceUtf8Bytes: Buffer.byteLength(namespace, 'utf8'),
-        privateKeyBytes: key.byteLength,
-      });
     },
     get modelStorageBindingReaders() { return originalModelStorageBindingReaders; },
     get installationPublicationStorageBindingReaders() { return originalInstallationPublicationStorageBindingReaders; },

@@ -59,7 +59,7 @@ test "ordered key cursor uses existing sinks escaping and exact output limits" {
       _ => false
     },
   )
-  assert_true(short.closed)
+  assert_true(short.is_closed())
 }
 
 ///|
@@ -103,7 +103,7 @@ test "ordered keys reject duplicate reversed and prefix keys across resumes" {
       end_object(w)
       assert_eq(finish(w), "{\"" + first + "\":null,\"" + second + "\":null}")
     } else {
-      assert_true(w.closed)
+      assert_true(w.is_closed())
     }
   }
 }
@@ -227,6 +227,6 @@ test "ordered key keeps malformed Unicode and output failure priority" {
       _ => 2
     }
     assert_eq(result, expected)
-    assert_true(w.closed)
+    assert_true(w.is_closed())
   }
 }

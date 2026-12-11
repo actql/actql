@@ -99,8 +99,7 @@ export function rewritePackedFixtureSource(text: string, {repository, path, supp
     if (path === 'adapters/host-node/client-owner-observations-public.test.mjs' ||
         path === 'adapters/host-node/client-values-row-limit.test.mjs' ||
         path === 'adapters/host-node/client-values-row-limit.fixture.mjs' ||
-        path === 'adapters/host-node/client-cancellation-public.fixture.mjs' ||
-        path === 'adapters/host-node/submission-epoch-public.test.mjs') {
+        path === 'adapters/host-node/client-cancellation-public.fixture.mjs') {
       text = text.replace(
         "import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from './embedded-local.mjs';",
         "import {connect as connectEmbeddedLocal} from '@actql/local-node';\n" +
@@ -109,6 +108,12 @@ export function rewritePackedFixtureSource(text: string, {repository, path, supp
         "import {connectEmbeddedLocal,openInstalledRemoteHttpHost} from './embedded-local.mjs';",
         "import {connect as connectEmbeddedLocal} from '@actql/local-node';\n" +
         "import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';");
+    }
+    if (path === 'adapters/host-node/submission-epoch-public.test.mjs') {
+      text = text.replace(
+        "const {connectEmbeddedLocal, openInstalledRemoteHttpHost} = await import('./embedded-local.mjs');",
+        "const {connect: connectEmbeddedLocal} = await import('@actql/local-node');\n" +
+        "const {openInstalledRemoteHttpHost} = await import('@actql/local-node/http-host');");
     }
     text = text.replace(/from\s+(['"])([^'"]+)\1/gu, (original: string, quote: string, specifier: string) => {
       if (specifier.startsWith('node:') || specifier.startsWith('@actql/')) return original;

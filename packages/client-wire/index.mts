@@ -1,7 +1,16 @@
-import {validWireSampleSelectorShape, validWireControlCommandShape, validWireControlOperationRefShape,
+import {validWireRunViewShape, validWireSampleSelectorShape, validWireControlCommandShape, validWireControlOperationRefShape,
   validWireControlOperationLookupShape} from './interactive-control.generated.js';
 import type {WireControlCommand, WireControlOperationLookup, WireControlOperationRef} from './interactive-control.generated.js';
 import type * as Public from './index.js';
+import {admitAttachReference as admitWireAttachReference, admitAttachedRun as admitWireAttachedRun,
+  ownerWireLimits, validRunInspectView as validInspectReply, validOwnerWireReply, validOwnerWireRequest,
+  validWaitWireFields} from './client-host.generated.js';
+export {validInspectHostInput, readBoundedInspectWire, validInspectLegacyState, inspectHasPark, ownerSnapshotChecks, ownerSnapshotMatches}
+  from './client-host.generated.js';
+export {ownerHostKey, validOwnerPosition, validOwnerHostCursors, prepareOwnerSources, projectOwnerSnapshot,
+  planOwnerHistory, projectOwnerHistory, ownerDisclosure, defaultOwnerWireRequest, projectObservedOwner,
+  setUnmatchedOwnerCursors, fitOwnerProjection,
+  validOwnerCursorClock, ownerCursorExpiry, ownerCursorTime} from './client-host.generated.js';
 
 // Unchecked private field views derive from the existing public DTO union.
 // The original runtime validators below remain the sole structural admission.
@@ -237,55 +246,13 @@ export function validNamedSubmissionAttempt(value: unknown, selected: Public.Wir
 
 // This is one existing Engine-owned Run-state component. The public Client
 // snapshot must also carry publication, cancellation and physical stop facts.
-export const ownerObservationLimits: typeof Public.ownerObservationLimits = Object.freeze({maxEntries:1000,maxWireBytes:65536});
+export const ownerObservationLimits: typeof Public.ownerObservationLimits = ownerWireLimits();
 export const validOwnerRef: typeof Public.validOwnerRef = validOwnerRefShape;
 export const validOwnerCursor: typeof Public.validOwnerCursor = validOwnerCursorShape;
-const ownerIdentity = (owner: Public.WireOwnerRef) => JSON.stringify([owner.kind,owner.scopeCid,owner.streamCid]);
-export function validOwnerObservations(value: unknown, ref: Public.WireRunRef, limits: typeof ownerObservationLimits & Readonly<{cursors?:readonly Public.WireOwnerCursor[]}> = ownerObservationLimits): value is Public.WireOwnerObservations {
-  if (!validRunRef(ref) || !Number.isSafeInteger(limits.maxEntries) || limits.maxEntries < 1 ||
-      limits.maxEntries > ownerObservationLimits.maxEntries || !Number.isSafeInteger(limits.maxWireBytes) ||
-      limits.maxWireBytes < 1024 || limits.maxWireBytes > ownerObservationLimits.maxWireBytes ||
-      !withinResultDescriptionLimits(value,{maxWireBytes:limits.maxWireBytes,maxNodes:10000,maxDepth:64}) ||
-      !validOwnerObservationsShape(value) ||
-      !(['namespaceId','authorityScopeCid','runDefinitionCid'] as const).every(key => value.ref[key] === ref[key])) return false;
-  if(value.unmatchedCursors !== undefined &&
-      (new Set(value.unmatchedCursors.map(item=>item.index)).size !== value.unmatchedCursors.length ||
-       limits.cursors !== undefined && value.unmatchedCursors.some(item=>item.index >= limits.cursors!.length)))return false;
-  const vectors = new Map();
-  for (const vector of value.revisionVector) {
-    const key = ownerIdentity(vector.owner);
-    if (vectors.has(key)) return false;
-    vectors.set(key,vector);
-  }
-  const seen = new Set();
-  for (const view of value.owners) {
-    if (view.kind === 'unavailable') continue;
-    const key = ownerIdentity(view.ownerRef), vector = vectors.get(key);
-    if (view.owner !== view.ownerRef.kind || seen.has(key) || vector === undefined ||
-        Object.hasOwn(view,'snapshot') !== Object.hasOwn(vector,'snapshotCid')) return false;
-    seen.add(key);
-    const history = view.history;
-    if (history.kind !== 'page') {
-      if (Object.hasOwn(vector,'historyHead')) return false;
-      continue;
-    }
-    if (!Object.hasOwn(vector,'historyHead') || history.entries.length > limits.maxEntries ||
-        history.cursor !== undefined && ownerIdentity(history.cursor.owner) !== key) return false;
-    const head = vector.historyHead;
-    if (head === null) {
-      if (history.entries.length || history.cursor !== undefined) return false;
-      continue;
-    }
-    if (history.cursor === undefined) return false;
-    for (let index=0;index<history.entries.length;index++) {
-      const entry = history.entries[index], previous = history.entries[index-1];
-      if (previous !== undefined && entry.revision !== previous.revision+1 ||
-          entry.revision > head.revision || entry.revision === head.revision && entry.entryCid !== head.entryCid ||
-          entry.revision === 1 && entry.entryCid !== head.generation) return false;
-    }
-  }
-  return seen.size === vectors.size;
-}
+export const validOwnerObservations: typeof Public.validOwnerObservations = (value, ref, limits = ownerObservationLimits) =>
+  validOwnerWireReply(value, ref, limits, validRunRef,
+    (data, maxWireBytes) => withinResultDescriptionLimits(data,{maxWireBytes,maxNodes:10000,maxDepth:64}),
+    validOwnerObservationsShape);
 
 // The registered contract and generated validator enforce verdict/coverage
 // consistency as well as shape, without enumerating reason codes.
@@ -580,11 +547,7 @@ export function validClientBody<O extends Public.ClientHostOperation>(operation:
         (body as RequestFields).items.length;
   }
   if (!validRunRef((body as RequestFields).ref)) return false;
-  if (operation === 'owner-observations') return Array.isArray((body as RequestFields).cursors) && (body as RequestFields).cursors.length <= 5 &&
-    (body as RequestFields).cursors.every(validOwnerCursor) &&
-    new Set((body as RequestFields).cursors.map(cursor => ownerIdentity(cursor.owner))).size === (body as RequestFields).cursors.length &&
-    Number.isSafeInteger((body as RequestFields).maxEntries) && (body as RequestFields).maxEntries > 0 && (body as RequestFields).maxEntries <= ownerObservationLimits.maxEntries &&
-    Number.isSafeInteger((body as RequestFields).maxWireBytes) && (body as RequestFields).maxWireBytes >= 1024 && (body as RequestFields).maxWireBytes <= ownerObservationLimits.maxWireBytes;
+  if (operation === 'owner-observations') return validOwnerWireRequest(body, validOwnerCursor);
   if (operation === 'cancel' || operation === 'lookup-cancellation') {
     if (operation === 'cancel' && (!validOperationAttemptRef((body as RequestFields).attemptRef) ||
         (body as RequestFields).attemptRef.operation !== 'cancel')) return false;
@@ -601,8 +564,7 @@ export function validClientBody<O extends Public.ClientHostOperation>(operation:
     ['json', 'jsonl', 'csv'].includes((body as RequestFields).format);
   if (operation === 'delivery-attempt') return boundedText((body as RequestFields).resultName) &&
     boundedText((body as RequestFields).attemptId);
-  if (operation === 'wait') return ((body as RequestFields).until === null || boundedText((body as RequestFields).until, 128)) &&
-    ((body as RequestFields).since === null || Number.isSafeInteger((body as RequestFields).since) && ((body as RequestFields).since as number) >= 0);
+  if (operation === 'wait') return validWaitWireFields((body as RequestFields).until, (body as RequestFields).since);
   return true;
 }
 
@@ -629,6 +591,12 @@ export function validStaticExplanationBinding(view: Public.WireStaticExplanation
 export const validClientProfile: typeof Public.validClientProfile = (value: unknown, selected: Public.WireConnection): value is Public.WireClientProfile => validProfileContract(value, selected) &&
   (value.submissionEpoch === undefined || validSubmissionEpoch(value.submissionEpoch));
 export const validClientAdmission: typeof Public.validClientAdmission = validAdmissionContract;
+export const admitAttachReference: typeof Public.admitAttachReference =
+  value => admitWireAttachReference(value, validRunRefShape);
+export const admitAttachedRun: typeof Public.admitAttachedRun =
+  (value, selected, requested) => admitWireAttachedRun(value, selected, requested, validAdmissionContract);
+export const validRunInspectView: typeof Public.validRunInspectView =
+  (view, expected) => validInspectReply(view, expected, validWireRunViewShape);
 
 // A request the Host holds before any Run exists: waiting on a
 // `prepare_attempt` Checkpoint, resuming after an approval, or ended without

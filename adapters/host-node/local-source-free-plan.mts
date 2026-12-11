@@ -89,6 +89,7 @@ type PublicationBindings = {
 type PublicationOptions<Retention> = AdmissionOptions<PublicationControl<Retention>> & {
   moon: PublicationBindings; storeAuthorityCid: string;
   installedValuesPolicy?: NodeValuesInstalledPolicy;
+  retainedOriginalRetention?: Retention;
 };
 type ProjectOutputLimits = (moon: PublicationBindings, prepared: unknown,
   original: PublicationOriginal | undefined) => ReturnType<typeof checkedLocalOutputLimits>;
@@ -135,10 +136,19 @@ export function sourceFreeValuesAdmissionEvidence(plan: object) {
 }
 function selectSourceFreeRetention<Retention>({
   control, requestIdentity, preparedProgram, publicationOriginal, publicationPreparation,
-  retainedDefinitionWire, installedValuesPolicy, now,
+  retainedDefinitionWire, installedValuesPolicy, retainedOriginalRetention, now,
 }: Pick<PublicationOptions<Retention>, 'control' | 'requestIdentity' | 'preparedProgram' |
-  'publicationOriginal' | 'publicationPreparation' | 'retainedDefinitionWire' | 'installedValuesPolicy' | 'now'>,
+  'publicationOriginal' | 'publicationPreparation' | 'retainedDefinitionWire' | 'installedValuesPolicy' |
+  'retainedOriginalRetention' | 'now'>,
   createdAt: string, dataPolicyCid: string) {
+  if (retainedOriginalRetention !== undefined) {
+    if (installedValuesPolicy === undefined || publicationOriginal?.kind !== 'installed_run' ||
+        retainedDefinitionWire === undefined) {
+      throw new TypeError('OriginalProgramRetentionOwnerRequired');
+    }
+    return {originalRetention: retainedOriginalRetention,
+      valuesPolicy: Object.freeze({createdAt, retention: retainedOriginalRetention, installedPolicy: installedValuesPolicy})};
+  }
   if (installedValuesPolicy !== undefined) {
     if (publicationOriginal?.kind !== 'installed_run' || retainedDefinitionWire !== undefined ||
         typeof control.issueNodeValuesInstalledRetention !== 'function') {
@@ -159,7 +169,7 @@ function selectSourceFreeRetention<Retention>({
 export function sourceFreeValuesPlan<Retention>({moon, control, preparedProgram,
   authorityScopeCid, namespaceId, storeAuthorityCid, now,
   retainedDefinitionWire, requestIdentity, publicationOriginal, compilationOriginal, publicationPreparation,
-  invocationOriginal, originalExplanationPreparation, installedValuesPolicy}: PublicationOptions<Retention>) {
+  invocationOriginal, originalExplanationPreparation, installedValuesPolicy, retainedOriginalRetention}: PublicationOptions<Retention>) {
   const original = invocationOriginal === undefined ? undefined : checkedOriginalQueryInvocation(
     invocationOriginal, control, preparedProgram, requestIdentity, 'values', retainedDefinitionWire);
   const at = original === undefined ? Date.parse(now()) : undefined;
@@ -196,7 +206,7 @@ export function sourceFreeValuesPlan<Retention>({moon, control, preparedProgram,
   }
   const {originalRetention, valuesPolicy} = selectSourceFreeRetention({
     control, requestIdentity, preparedProgram, publicationOriginal, publicationPreparation,
-    retainedDefinitionWire, installedValuesPolicy, now,
+    retainedDefinitionWire, installedValuesPolicy, retainedOriginalRetention, now,
   }, createdAt, dataPolicyCid);
   const plan = localPublicationPlan({control, originalRetention,
     preparedSourceFreeRetention: publicationOriginal?.kind === 'preparation' ? true : undefined,

@@ -33,6 +33,12 @@ test "Node Preparing keeps the admitted clock floor and visits one guarded appen
         if namespace_name == "client_submitted_intents" &&
           key == append_request_id {
           Ok(retained)
+        } else if (
+            namespace_name == "client_submitted_intent_retirement" &&
+            key == "retired"
+          ) ||
+          (namespace_name == "client_submission_restarts" && key == "issued") {
+          Ok(None)
         } else {
           Err("unexpected read")
         }
@@ -100,7 +106,11 @@ test "Node Preparing keeps the admitted clock floor and visits one guarded appen
     client_node_submission_preparing_point_bounds(1024),
     Some((4096L, 4L, 24L)),
   )
-  assert_eq(reads, [("client_submitted_intents", append_request_id, 262144L)])
+  assert_eq(reads, [
+    ("client_submitted_intent_retirement", "retired", 4L),
+    ("client_submitted_intents", append_request_id, 262144L),
+    ("client_submission_restarts", "issued", 24L),
+  ])
   let successor = writes.map(item => {
     let next_revision = item.2.map(revision => revision + 1L).unwrap_or(0L)
     (item.0, inventory_row(item.1, item.3, revision=next_revision))
@@ -352,6 +362,25 @@ test "the accepted Preparing transaction lends the actual first submit attempt a
   }
   let copy = rows.copy()
   assert_true(verify(copy) is Ok(Some(_)))
+  // A subsequent issue and standalone retirement each move both physical
+  // generations. Only the issue increases cumulative issued count.
+  let after_retirement = rows.map(item => {
+    let (namespace_name, row) = item
+    if namespace_name == "client_submitted_intent_custody" {
+      (namespace_name, { ..row, body: b"2", revision: 10L, })
+    } else if namespace_name == "client_submitted_intent_usage" {
+      (namespace_name, { ..row, revision: 10L, })
+    } else {
+      item
+    }
+  })
+  after_retirement.push(
+    (CLIENT_SUBMISSION_RETIREMENT_NAMESPACE, inventory_row("retired", b"1")),
+  )
+  assert_true(verify(after_retirement) is Ok(Some(_)))
+  let usage = after_retirement[2]
+  after_retirement[2] = (usage.0, { ..usage.1, revision: 11L, })
+  assert_true(verify(after_retirement) is Err("foreign"))
   assert_eq(
     read_client_submission_preparing_attempt(
       "local",

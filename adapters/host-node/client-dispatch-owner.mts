@@ -1,3 +1,9 @@
+import {mkdir} from 'node:fs/promises';
+import {dirname, join} from 'node:path';
+import {installLocalRetainedStore, installLocalSnapshotStore, type LocalStoreLeaseFactory}
+  from '../local-node/retained-store.mjs';
+import {createLocalRetainedStore} from '../store-local/files.mjs';
+import {requireOriginalLocalPublisherDirectory} from '../store-local/original-publication-database.mjs';
 import {dispatchFailureSnapshot, dispatchFailureCodeSite, publicBudgetFailureMessage} from './client-dispatch-diagnostic.mjs';
 // One installed Host owner for an admitted Run's physical dispatch, stop
 // observation, and recoverable cleanup. The journal and MoonBit control keep
@@ -169,13 +175,17 @@ type Start = (submission: Submission, requested: unknown, accepted: DispatchAdmi
 type FailureFields = Partial<Record<typeof dispatchFailureFields[number], unknown>>;
 type Entry = FailureFields & Parameters<typeof releaseDispatchPreparationHost>[0] & {
   ref: Ref; abort: AbortController; settled: boolean; requestId?: string;
+  acceptedForObservation?: ReturnType<typeof bindNodeValuesDispatch>['acceptedForObservation'];
   reserved?: boolean; physicalStarted?: boolean; physicalStartClaimAttempted?: boolean;
   physicalWorkMayHaveStarted?: boolean; computeStartAttempted?: boolean; stopObserved?: boolean;
   stopObservationPending?: boolean; failureObservationPending?: boolean; finishPending?: boolean;
+  recordPreDispatchFailure?: () => void;
   releasePending?: boolean; unresolvedCleanup?: boolean; borrowedSources?: boolean; publicationCommitted?: boolean;
   promise?: Promise<unknown>; publicationWait?: Promise<void>; finished?: () => unknown; retirePreparation?: () => void;
   observeStopped?: (outcome: Terminal) => unknown; terminalOutcome?: Terminal;
+  retryStopAfterCancellation?: () => boolean;
   observeSettledExecution?: (receipt: object) => Promise<unknown>;
+  observeSourceStop?: (confirmed: () => boolean) => Promise<unknown>;
   valuesStop?: {retainExecution?: (execution: Execution) => void; checkpoint?: InferResult['checkpoint']};
   cleanupOwner?: Execution; cleanupHandle?: FailureHandle;
   acquisitionLedger?: unknown; pendingSetup?: unknown; sourceCapture?: Readonly<{close(): unknown}> | Capture;
@@ -785,10 +795,39 @@ function selectedSampleAdoption(entry: Entry | undefined, visit: SampleProfile['
   return scope;
 }
 
+type InstalledStoreFault = NonNullable<Parameters<typeof installLocalSnapshotStore>[1]> & Readonly<{
+  localSnapshotStoreFactory?(input: Readonly<{key: string; bytes: number; frame: number;
+    parentDirectory: string; signal?: AbortSignal}>): ReturnType<LocalStoreLeaseFactory>;
+}>;
+
+// The Compute owner has reserved the original snapshot before invoking this
+// lease. The publication owner supplies its installation directory and guard.
+export function installLocalHostStore(root: string, retainedRelationOutput: boolean,
+    faultInjection?: InstalledStoreFault, assertCurrent?: () => void) {
+  const snapshotFactory = faultInjection?.localSnapshotStoreFactory;
+  if (snapshotFactory !== undefined &&
+      (typeof faultInjection !== 'function' || typeof snapshotFactory !== 'function')) {
+    throw new TypeError('InvalidLocalSnapshotStoreFactory');
+  }
+  const directory = join(root, 'carrier-snapshots');
+  const install = retainedRelationOutput ? installLocalRetainedStore : installLocalSnapshotStore;
+  return install(async (key, bytes, frame, signal) => {
+    signal?.throwIfAborted();
+    assertCurrent?.();
+    await mkdir(directory, {recursive: true, mode: 0o700});
+    signal?.throwIfAborted();
+    assertCurrent?.();
+    return snapshotFactory === undefined
+      ? createLocalRetainedStore({parentDirectory: directory, capacityBytes: bytes, maxFrameBytes: frame, maxEntries: 1})
+      : snapshotFactory(Object.freeze({key, bytes, frame, parentDirectory: directory, signal}));
+  }, faultInjection);
+}
+
 type ValuesDispatchOptions = Pick<Options, 'moon' | 'control' | 'hostConnection' | 'beforeDispatch' |
   'observed' | 'observation' | 'registry' | 'values' | 'fragment' | 'ordered' | 'namespaceId' | 'authorityScopeCid' |
   'storeAuthorityCid' | 'now' | 'preparationCustody' | 'beforePublication' |
-  'retainedRelationOutput' | 'computeConfigurations' | 'sourceProfile' | 'faultInjection' | 'authorizeLogicalObservation'> &
+  'retainedRelationOutput' | 'sourceProfile' | 'faultInjection' | 'authorizeLogicalObservation' |
+  'assertInstalledModelPreflight'> &
   Readonly<{store: object; runInfer?: RunInfer<object>; prepareOrdinaryAcquiredContentLedger?: PrepareLedger}>;
 
 export function installNodeClientDispatchOwner(options: Options) {
@@ -796,18 +835,21 @@ export function installNodeClientDispatchOwner(options: Options) {
 }
 
 export function installNodeValuesClientDispatchOwner(options: ValuesDispatchOptions) {
-  return installClientDispatchOwner(options, undefined, options.runInfer);
+  const requireDirectory = () => requireOriginalLocalPublisherDirectory(options.store);
+  const local = installLocalHostStore(dirname(requireDirectory()),
+    options.retainedRelationOutput ?? false, options.faultInjection, requireDirectory);
+  return installClientDispatchOwner({...options, computeConfigurations: {local}}, undefined, options.runInfer);
 }
 
-function installClientDispatchOwner(options: Options | ValuesDispatchOptions, installedJournal: Options | undefined,
-    runValuesInfer?: ValuesDispatchOptions['runInfer']) {
+function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & Pick<Options, 'computeConfigurations'>),
+    installedJournal: Options | undefined, runValuesInfer?: ValuesDispatchOptions['runInfer']) {
   const {moon, control, store, hostConnection, beforeDispatch, observed, registry, values, fragment,
     ordered, namespaceId, authorityScopeCid, storeAuthorityCid, now, preparationCustody, beforePublication,
     computeConfigurations = {}, retainedRelationOutput = false, sourceProfile, faultInjection,
-    observation, authorizeLogicalObservation} = options;
+    observation, authorizeLogicalObservation, assertInstalledModelPreflight} = options;
   const {checkpoints, runInfer: runInstalledInfer, runContent,
     authorizeSampleCapture, prepareSampleStart, prepareDebugEntryResume,
-    assertInstalledModelPreflight, managedComputeRequired = installedJournal === undefined,
+    managedComputeRequired = installedJournal === undefined,
     runPublished = runPublishedCapturedStrategy} = installedJournal ?? {};
   const runInfer = runValuesInfer ?? runInstalledInfer;
   const prepareOrdinaryAcquiredContentLedger = 'prepareOrdinaryAcquiredContentLedger' in options
@@ -832,8 +874,18 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
     const usage = moon.clientProgramMultiCapturedLedgerUsage(ledger);
     return ledgerUsageDiagnostic(usage);
   };
-  const cancel = (ref: Ref) => current(ref)?.abort.abort(
-    new Error('ClientRunCancellationRequested'));
+  const cancel = (ref: Ref) => {
+    const entry = current(ref);
+    if (entry === undefined) return;
+    entry.abort.abort(new Error('ClientRunCancellationRequested'));
+    if (entry.retryStopAfterCancellation?.() === true) {
+      // The original owner proved that its failed stop Write never committed.
+      // After cancellation, retry only that retained stop observation.
+      const done = () => settleRetainedEntry(entry);
+      entry.promise = Promise.resolve(entry.promise).then(done, done);
+      entry.promise.catch(() => {});
+    }
+  };
   const live = (ref: Ref) => current(ref)?.settled === false;
 
   function controlledDebugTask<Result>(ref: Ref, {principalId, connection, authorize}: DebugActor,
@@ -866,6 +918,12 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
     return controlledDebugTask(ref, actor, (owner, allowed) => owner.resumeTask(commandWire, allowed, actor.reserve));
   };
   const operation = (ref: Ref) => current(ref)?.promise;
+  const acceptedForObservation = (ref: Ref): import('./client-values-first-write.mjs').AcceptedNodeValuesFirstWrite | undefined => {
+    const entry = current(ref);
+    if (entry === undefined || entry.settled || entry.ref.namespaceId !== ref.namespaceId ||
+        entry.ref.authorityScopeCid !== ref.authorityScopeCid) return undefined;
+    return entry.acceptedForObservation?.();
+  };
   const waitForPublication = (ref: Ref) => {
     const entry = current(ref);
     const running = entry?.promise;
@@ -1047,7 +1105,10 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
         preparationLease = undefined;
       };
     }
-    if (valuesDispatch !== undefined) entry.valuesStop = {};
+    if (valuesDispatch !== undefined) {
+      entry.valuesStop = {};
+      entry.acceptedForObservation = valuesDispatch.acceptedForObservation;
+    }
     entries.set(keyOf(accepted!.ref), entry);
     entry.promise = Promise.resolve().then(async () => {
       // Request preparation can already own unentered Source reads. Keep
@@ -1079,8 +1140,22 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
             !accepted!.preDispatchFailureConfirmed)) return;
       entry.reserved = true;
       await step('dispatch_reserved', {ref: claim.ref});
-      if (beforeDispatch !== undefined) await beforeDispatch(claim.ref);
-      if (entry.abort.signal.aborted) return;
+      const signal = entry.abort.signal;
+      if (beforeDispatch !== undefined) {
+        if (valuesDispatch === undefined) await beforeDispatch(claim.ref);
+        else if (!signal.aborted) {
+          // Cancellation can retire the prepared inputs while this barrier is
+          // held. Its late completion cannot enter the physical claim.
+          const cancelled = Promise.withResolvers<void>();
+          const listener = addAbortListener(signal, () => cancelled.resolve());
+          try { await Promise.race([beforeDispatch(claim.ref), cancelled.promise]); }
+          finally { listener[Symbol.dispose](); }
+        }
+      }
+      if (signal.aborted) {
+        if (valuesDispatch !== undefined) await settleCleanup(entry);
+        return;
+      }
       if (held!.plan === undefined) {
         held!.plan = requireInstalledJournal().planFor(submission!, accepted!.runDefinition!.wire, requested);
       }
@@ -1108,7 +1183,20 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
       // connection must consume this exact plan and transfer physical custody
       // before advancing; this supervisor still owns the one Run-start claim.
       if (inferring) {
-        assertInstalledModelPreflight?.(preparedProgram);
+        try {
+          assertInstalledModelPreflight?.(preparedProgram);
+        } catch (cause) {
+          const record = valuesDispatch?.recordPreDispatchFailure;
+          if (record !== undefined) {
+            try {record();}
+            catch (failure) {
+              entry.cleanupFailure = failure;
+              entry.recordPreDispatchFailure = record;
+              entry.failureObservationPending = true;
+            }
+          }
+          throw cause;
+        }
         if (typeof runInfer !== 'function') throw new Error('InstalledInferDispatchUnavailable');
       }
       if ((serializing || generatingContent) && runTerminalContent === undefined && typeof runContent !== 'function') {
@@ -1587,7 +1675,12 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
             entry.observeSettledExecution = async () => {
               throw new Error('ClientRunStopCleanupOriginalUnavailable');
             };
+            if (acquiring && !inferring && !generatingContent && !serializing) {
+              entry.observeSourceStop = confirmed => physical.observeSourceStop(confirmed,
+                !entry.abort.signal.aborted && Object.hasOwn(entry, 'primaryFailure'));
+            }
             valuesStop.retainExecution = execution => {
+              entry.observeSourceStop = undefined;
               const observe = physical.output(execution);
               entry.observeSettledExecution = receipt => {
                 const failureObserved = !entry.abort.signal.aborted && Object.hasOwn(entry, 'primaryFailure');
@@ -1923,8 +2016,8 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
               throw new Error('InstalledInferWaitingNotCommitted');
             }
             entry.valuesStop.checkpoint = checkpoint;
-            await settleCleanup(entry);
             await step('infer_waiting_checkpoint', {ref: accepted!.ref, checkpointCid: checkpoint.checkpointCid});
+            await settleCleanup(entry);
             await finishRun(entry);
             return;
           }
@@ -1947,6 +2040,17 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
           return;
         }
         if (result?.status === 'needs_reconciliation') {
+          if (entry.valuesStop !== undefined) {
+            if (entry.cleanupOwner === undefined || held!.selectModelJournal?.unresolved() !== true) {
+              throw new Error('InstalledInferUnknownNotRecorded');
+            }
+            retainDispatchPrimaryFailure(entry, result);
+            entry.stopObservationPending = true;
+            await step('infer_needs_reconciliation', {ref: accepted!.ref});
+            await settleCleanup(entry);
+            await finishRun(entry);
+            return;
+          }
           const runId = control.runDefinitionRunId(accepted!.runDefinition!);
           if (entry.cleanupOwner === undefined ||
               checkpoints?.journal.hasUnresolvedModelCalls(runId) !== true) {
@@ -2055,9 +2159,13 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
           entry.unresolvedCleanup = true;
         }
       }
-      if (entry.valuesStop === undefined && entry.reserved && !entry.physicalStartClaimAttempted &&
-          !resumesDebug && !entry.abort.signal.aborted) {
-        entry.failureObservationPending = true;
+      if (entry.reserved && !entry.physicalStartClaimAttempted && !resumesDebug && !entry.abort.signal.aborted) {
+        if (held?.plan?.kind !== 'infer' && valuesDispatch?.recordPreDispatchFailure !== undefined) {
+          entry.recordPreDispatchFailure = valuesDispatch.recordPreDispatchFailure;
+        }
+        if (entry.valuesStop === undefined || entry.recordPreDispatchFailure !== undefined) {
+          entry.failureObservationPending = true;
+        }
       }
       if (failedExecution !== undefined) entry.cleanupOwner = failedExecution;
       if (entry.physicalStarted && entry.cleanupOwner !== undefined) {
@@ -2071,6 +2179,7 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
     }).finally(() => {
       retainedDebugEntry = undefined;
       entry.settled = true;
+      entry.acceptedForObservation = undefined;
       reached('not_started');
       try { releaseAcquisition(entry); }
       catch (failure) { entry.releaseFailure = failure; }
@@ -2095,11 +2204,12 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
       else if (original.physicalStarted) original.debugControl?.beginDrain?.();
     },
   });
-  const drain = () => {
+  const drain: typeof drainTracked = waitForDeliveries => {
     draining = true;
-    return drainTracked();
+    return drainTracked(waitForDeliveries);
   };
   return Object.freeze({start, track, cancel, live, operation, waitForPublication, failureMessage, drain,
+    acceptedForObservation,
     credentialRefusalPending, settleCredentialRefusal, observeDebugTask, resumeDebugTask,
     readDebugNextSample, observeDebugInspect});
 }

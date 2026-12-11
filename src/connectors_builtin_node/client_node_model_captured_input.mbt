@@ -10,8 +10,11 @@ pub(all) struct ClientNodeModelInputRun {
 }
 
 ///|
-fn model_captured_input_key(receipt : NodeModelInputReceipt) -> String {
-  "captured-input:" + receipt.run_definition_cid + ":" + receipt.cid
+fn model_captured_input_key(
+  definition_cid : String,
+  input_cid : String,
+) -> String {
+  "captured-input:" + definition_cid + ":" + input_cid
 }
 
 ///|
@@ -21,14 +24,16 @@ fn read_node_model_captured_input_original(
   aad : Bytes,
   storage : ClientNodeModelEvidenceStorage,
   cover : (Int64) -> Bool,
+  observe_reference~ : ((@publication_host.ClientJournalPhysicalExactRow) -> Unit)? = None,
 ) -> Bytes? {
   guard read_node_model_evidence_bytes(
       rows,
-      model_captured_input_key(receipt),
+      model_captured_input_key(receipt.run_definition_cid, receipt.cid),
       aad,
       storage,
       cover,
       extent=@publication.ModelInput,
+      observe_reference~,
     )
     is Some(body) else {
     return None
@@ -87,11 +92,12 @@ pub fn client_retain_node_model_captured_input(
     run_id, run_definition_cid, body,
   )
   guard receipt.aad() is Some(aad) else { return Err(invalid) }
-  let key = model_captured_input_key(receipt)
+  let key = model_captured_input_key(receipt.run_definition_cid, receipt.cid)
   let target : NodeModelQuota = {
     namespace_name: model_evidence_namespace,
     key,
   }
+  let files = storage.files.begin()
   let outcome = journal.commit_run_write(
     rows => {
       let reader = rows.record_reader()
@@ -140,34 +146,23 @@ pub fn client_retain_node_model_captured_input(
         }
       }
       guard reader.matches(model_evidence_namespace, key, None) &&
-        reserve_node_model_evidence(
-          rows,
-          storage,
-          (extent, 1L),
-          run.max_reservations,
-        )
-        is Ok(_) &&
+        storage.files.reserve(rows, (extent, 1L), run.max_reservations) is Ok(_) &&
         seal_node_private_evidence_bytes(
           storage.key,
           aad,
           body,
           extent=@publication.ModelInput,
         )
-        is Some(encrypted) else {
+        is Some(encrypted) &&
+        files.stage(key, encrypted) is Ok(reference) &&
+        files.seal() is Ok(_) else {
         @node_journal.abort_write(invalid)
         return None
       }
-      insert_node_delivery_reservation(
-        rows,
-        model_evidence_quota,
-        model_evidence_reservation_key(key),
-        extent,
-        1L,
-      )
       Some({
         guards: [],
         mutations: [
-          { target, expected_revision: None, body: encrypted, },
+          { target, expected_revision: None, body: reference, },
           {
             target: {
               namespace_name: node_model_scope_index_namespace,
@@ -183,11 +178,15 @@ pub fn client_retain_node_model_captured_input(
     () => if !(run.current)() { @node_journal.abort_write(invalid) },
   )
   match outcome {
-    Committed(_) => Ok(receipt)
-    Conflict(cause)
-    | Unavailable(cause)
-    | DefinitelyNotCommitted(cause)
-    | OutcomeUnknown(_, Some(cause)) => Err(cause)
+    Committed(_) => {
+      files.finish(KeepPublishedEvidenceFiles)
+      Ok(receipt)
+    }
+    Conflict(cause) | Unavailable(cause) | DefinitelyNotCommitted(cause) => {
+      files.finish(RemovePublishedEvidenceFiles)
+      Err(cause)
+    }
+    OutcomeUnknown(_, Some(cause)) => Err(cause)
     OutcomeUnknown(_, None) => Err(invalid)
   }
 }

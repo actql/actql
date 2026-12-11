@@ -1,6 +1,11 @@
 /* Generated from scripts/local-sqlite-format.json. */
 #ifndef ACTQL_LOCAL_SQLITE_FORMAT_GENERATED_H
 #define ACTQL_LOCAL_SQLITE_FORMAT_GENERATED_H
+#define ACTQL_LOCAL_SQLITE_NAMESPACE_RUNS "client_runs"
+#define ACTQL_LOCAL_SQLITE_NAMESPACE_LOCAL_READ_EVIDENCE "client_local_read_evidence"
+#define ACTQL_LOCAL_SQLITE_NAMESPACE_SUBMISSION_NAMES "client_submission_names"
+#define ACTQL_LOCAL_SQLITE_NAMESPACE_SUBMISSION_NAME_CUSTODY "client_submission_name_custody"
+#define ACTQL_LOCAL_SQLITE_NAMESPACE_PUBLICATION_INDEX "public_index"
 #define ACTQL_LOCAL_SQLITE_APPLICATION_ID 1095846978
 #define ACTQL_LOCAL_SQLITE_ORDINARY_RESERVATION_LIMIT 4096
 #define ACTQL_LOCAL_SQLITE_STATE_DIRECTORY "state"
@@ -10,6 +15,10 @@
 #define ACTQL_LOCAL_SQLITE_SYNCHRONOUS 2
 #define ACTQL_LOCAL_SQLITE_CATALOG_COUNT 9
 typedef struct { const char *kind, *name, *table, *ddl; } actql_local_sqlite_catalog_entry;
+#define ACTQL_LOCAL_SQLITE_SUBMISSION_NAME_INSERT_TRIGGER_NAME "actql_submission_names_insert"
+#define ACTQL_LOCAL_SQLITE_SUBMISSION_NAME_INSERT_TRIGGER_DDL "CREATE TRIGGER actql_submission_names_insert AFTER INSERT ON actql_records WHEN NEW.namespace='client_submission_names' BEGIN UPDATE actql_records SET revision=revision+1,body=CAST(CAST(body AS INTEGER)+1 AS BLOB) WHERE namespace='client_submission_name_custody' AND record_key='retained' AND revision<9223372036854775807 AND CAST(body AS INTEGER)>=0 AND CAST(body AS INTEGER)<1024 AND CAST(CAST(body AS INTEGER) AS TEXT)=CAST(body AS TEXT);SELECT CASE WHEN changes()=1 THEN 1 ELSE RAISE(ABORT,'name retained custody unavailable') END;END"
+#define ACTQL_LOCAL_SQLITE_SUBMISSION_NAME_DELETE_TRIGGER_NAME "actql_submission_names_delete"
+#define ACTQL_LOCAL_SQLITE_SUBMISSION_NAME_DELETE_TRIGGER_DDL "CREATE TRIGGER actql_submission_names_delete AFTER DELETE ON actql_records WHEN OLD.namespace='client_submission_names' BEGIN UPDATE actql_records SET revision=revision+1,body=CAST(CAST(body AS INTEGER)-1 AS BLOB) WHERE namespace='client_submission_name_custody' AND record_key='retained' AND revision<9223372036854775807 AND CAST(body AS INTEGER)>0 AND CAST(body AS INTEGER)<=1024 AND CAST(CAST(body AS INTEGER) AS TEXT)=CAST(body AS TEXT);SELECT CASE WHEN changes()=1 THEN 1 ELSE RAISE(ABORT,'name retained custody unavailable') END;END"
 #define ACTQL_LOCAL_SQLITE_JOURNAL_CATALOG_ENTRIES \
   {"table", "actql_records", "actql_records", "CREATE TABLE actql_records(namespace TEXT NOT NULL,record_key TEXT NOT NULL,revision INTEGER NOT NULL CHECK(revision >= 0),body BLOB NOT NULL,PRIMARY KEY(namespace, record_key)) STRICT"}, \
   {"table", "actql_capacity", "actql_capacity", "CREATE TABLE actql_capacity(namespace TEXT NOT NULL,reservation_key TEXT NOT NULL,reserved_bytes INTEGER NOT NULL CHECK(reserved_bytes >= 0),reserved_objects INTEGER NOT NULL CHECK(reserved_objects >= 0),PRIMARY KEY(namespace, reservation_key)) STRICT"}, \
@@ -18,8 +27,8 @@ typedef struct { const char *kind, *name, *table, *ddl; } actql_local_sqlite_cat
   {"table", "actql_store_usage", "actql_store_usage", "CREATE TABLE actql_store_usage (\n    singleton INTEGER PRIMARY KEY CHECK(singleton = 1),\n    reservations INTEGER NOT NULL CHECK(reservations >= 0),\n    records INTEGER CHECK(records >= 0),\n    payload_bytes INTEGER CHECK(payload_bytes >= 0),\n    CHECK((records IS NULL) = (payload_bytes IS NULL))\n) STRICT"}, \
   {"index", "actql_client_run_definition_unique", "actql_records", "CREATE UNIQUE INDEX actql_client_run_definition_unique ON actql_records(json_extract(json_extract(CAST(body AS TEXT),'$.run_definition'),'$.run_definition_cid')) WHERE namespace='client_runs'"}, \
   {"index", "actql_client_read_evidence_request", "actql_records", "CREATE INDEX actql_client_read_evidence_request ON actql_records(CASE WHEN json_valid(CAST(body AS TEXT)) THEN CASE WHEN revision=0 AND typeof(revision)='integer' AND typeof(body)='blob' AND length(body)>0 AND length(body)<=65536 AND json_type(CAST(body AS TEXT))='object' AND json_type(CAST(body AS TEXT),'$.authorization_context')='text' AND json_type(CAST(body AS TEXT),'$.data_ceiling')='text' AND json_type(CAST(body AS TEXT),'$.egress_admission')='text' AND json_type(CAST(body AS TEXT),'$.request')='text' AND length(CAST(json_extract(CAST(body AS TEXT),'$.request') AS BLOB)) BETWEEN 1 AND 4096 AND json_remove(CAST(body AS TEXT),'$.authorization_context','$.data_ceiling','$.egress_admission','$.request')='{}' THEN json_extract(CAST(body AS TEXT),'$.request') ELSE json('invalid read evidence') END ELSE json('invalid read evidence') END) WHERE namespace='client_local_read_evidence'"}, \
-  {"trigger", "actql_submission_names_insert", "actql_records", "CREATE TRIGGER actql_submission_names_insert AFTER INSERT ON actql_records WHEN NEW.namespace='client_submission_names' BEGIN UPDATE actql_records SET revision=revision+1,body=CAST(CAST(body AS INTEGER)+1 AS BLOB) WHERE namespace='client_submission_name_custody' AND record_key='retained' AND revision<9223372036854775807 AND CAST(body AS INTEGER)>=0 AND CAST(body AS INTEGER)<1024 AND CAST(CAST(body AS INTEGER) AS TEXT)=CAST(body AS TEXT);SELECT CASE WHEN changes()=1 THEN 1 ELSE RAISE(ABORT,'name retained custody unavailable') END;END"}, \
-  {"trigger", "actql_submission_names_delete", "actql_records", "CREATE TRIGGER actql_submission_names_delete AFTER DELETE ON actql_records WHEN OLD.namespace='client_submission_names' BEGIN UPDATE actql_records SET revision=revision+1,body=CAST(CAST(body AS INTEGER)-1 AS BLOB) WHERE namespace='client_submission_name_custody' AND record_key='retained' AND revision<9223372036854775807 AND CAST(body AS INTEGER)>0 AND CAST(body AS INTEGER)<=1024 AND CAST(CAST(body AS INTEGER) AS TEXT)=CAST(body AS TEXT);SELECT CASE WHEN changes()=1 THEN 1 ELSE RAISE(ABORT,'name retained custody unavailable') END;END"},
+  {"trigger", ACTQL_LOCAL_SQLITE_SUBMISSION_NAME_INSERT_TRIGGER_NAME, "actql_records", ACTQL_LOCAL_SQLITE_SUBMISSION_NAME_INSERT_TRIGGER_DDL}, \
+  {"trigger", ACTQL_LOCAL_SQLITE_SUBMISSION_NAME_DELETE_TRIGGER_NAME, "actql_records", ACTQL_LOCAL_SQLITE_SUBMISSION_NAME_DELETE_TRIGGER_DDL},
 static const actql_local_sqlite_catalog_entry actql_local_sqlite_catalog[] = {
   ACTQL_LOCAL_SQLITE_JOURNAL_CATALOG_ENTRIES
 };

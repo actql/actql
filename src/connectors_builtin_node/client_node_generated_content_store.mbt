@@ -23,12 +23,17 @@ extern "js" fn node_content_sync(fd : Int32) -> Unit = "fsyncSync"
 extern "js" fn node_content_unlink(path : String) -> Unit = "unlinkSync"
 
 ///|
+pub(all) struct ClientNodePublicationCapacity {
+  bytes : Int64
+  objects : Int64
+}
+
+///|
 struct ClientNodeGeneratedContentStore {
   journal : @node_journal.Journal
   root : String
   authority : String
-  max_bytes : Int64
-  max_objects : Int64
+  remaining_capacity : () -> ClientNodePublicationCapacity
   max_reservations : Int64
   current : () -> Unit
 }
@@ -39,20 +44,11 @@ pub fn client_bind_node_generated_content_store(
   journal : @node_journal.Journal,
   root : String,
   authority : String,
-  max_bytes : Int64,
-  max_objects : Int64,
+  remaining_capacity : () -> ClientNodePublicationCapacity,
   max_reservations : Int64,
   current : () -> Unit,
 ) -> ClientNodeGeneratedContentStore {
-  {
-    journal,
-    root,
-    authority,
-    max_bytes,
-    max_objects,
-    max_reservations,
-    current,
-  }
+  { journal, root, authority, remaining_capacity, max_reservations, current, }
 }
 
 ///|
@@ -299,10 +295,11 @@ fn ClientNodeGeneratedContentHolding::reserve(
         count,
         total,
       ) => {
+        let capacity = (self.store.remaining_capacity)()
         guard @capacity_arithmetic.journal_reservation_fits(
           (used, objects),
           (required - before, if self.reserved is None { 1L } else { 0L }),
-          (self.store.max_bytes, self.store.max_objects),
+          (capacity.bytes, capacity.objects),
         ) else {
           @node_journal.abort_write(
             node_publication_coded_error("PublicationStoreCapacity"),
@@ -311,8 +308,7 @@ fn ClientNodeGeneratedContentHolding::reserve(
         }
         // Allocate spare room when available without refusing a smaller write
         // that still fits. Return any unused bytes at seal.
-        reserved = before +
-          Int64::min(wanted - before, self.store.max_bytes - used)
+        reserved = before + Int64::min(wanted - before, capacity.bytes - used)
         if self.reserved is Some(_) {
           self.resize(rows, used, objects, count, before, reserved)
           return

@@ -10,6 +10,8 @@ pub(all) enum ClientJournalDecodingIssue {
 pub(all) enum ClientRunJournalConstruction {
   RunJournalParse(Int32)
   RunJournalCanonical(Int32, Int64, Int32, Int32)
+  // Outer bytes, Definition bytes, longest quoted token, nodes and depth.
+  RunJournalDefinition(Int32, Int32, Int32, Int32, Int32)
   // Successful exact-row output handoff, not another construction grant.
   RunJournalRetained(Int32, Int64, Int32, Int32)
 }
@@ -64,9 +66,18 @@ pub fn retain_client_run_journal_row_original(
   body : Bytes,
   request : ClientRequestIdentity,
   definition : @publication.PublicationContract,
+  require_retained_identity~ : Bool = false,
+  before_construction~ : ((ClientRunJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ])? = None,
 ) -> Result[ClientRunJournalRowOriginal, ClientJournalDecodingIssue] {
   decode_client_run_journal_row_with_retained_identity(
-    body, request, definition,
+    body,
+    request,
+    definition,
+    require_retained_identity~,
+    before_construction~,
   ).map(decoded => { body, decoded, })
 }
 
@@ -282,9 +293,12 @@ fn decode_client_run_journal_row_originals(
   (ClientRunJournalEncoding, String?, String?),
   ClientJournalDecodingIssue,
 ] {
-  let before_construction = before_construction.map(
-    client_run_decode_invocation,
-  )
+  let before_construction = before_construction.map(callback => {
+    client_run_decode_invocation(
+      callback,
+      definition_required=!require_retained_identity,
+    )
+  })
   let keys = [
     "version", "request", "run_definition", "dispatch_reserved", "physical_start_claimed",
     "cancellation_head", "checkpoint", "publication_binding", "publication_policy_originals",
@@ -383,6 +397,22 @@ fn decode_client_run_journal_row_originals(
     flag("dispatch_reserved") is Some(dispatch_reserved) &&
     flag("physical_start_claimed") is Some(physical_start_claimed) else {
     return Err(CustodyLost)
+  }
+  if !require_retained_identity && before_construction is Some(reserve) {
+    guard client_journal_nested_json_preflight(
+        definition_wire,
+        max_input_bytes=65536,
+        max_nodes=4096,
+        max_depth=64,
+      )
+      is Some((bytes, longest, nodes, depth)) else {
+      return Err(CustodyLost)
+    }
+    match
+      reserve(RunJournalDefinition(row_bytes, bytes, longest, nodes, depth)) {
+      Err(issue) => return Err(issue)
+      Ok(_) => ()
+    }
   }
   let (cancellation_head, legacy_request) = match
     (

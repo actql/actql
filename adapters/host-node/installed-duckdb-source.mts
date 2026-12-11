@@ -24,11 +24,7 @@ export {INSTALLED_DUCKDB_SOURCE_VERSION, checkInstalledDuckDBSourceProfile,
 
 import type {installDuckDBSourceProfile} from './installed-duckdb-profile.mjs';
 
-type InstalledProfile = Awaited<ReturnType<typeof installDuckDBSourceProfile>>;
-type Profile = Omit<InstalledProfile, 'transportLimits'> & Readonly<{
-  transportLimits: InstalledProfile['transportLimits'] &
-    Readonly<{maxChunkBytes?: number; maxChunkRows?: number}>;
-}>;
+type Profile = Awaited<ReturnType<typeof installDuckDBSourceProfile>>;
 type CaptureInput = Parameters<typeof prepareCapturedDuckDBSource>[0];
 type CaptureOpen = Parameters<typeof openCapturedDuckDBSource>[0];
 type RetainedInput = Parameters<typeof prepareRetainedCapturedDuckDBSource>[0];
@@ -178,17 +174,18 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
   let wholePhysical: ReturnType<typeof computePhysicalCapacity>, wholeLimits: WholeLimits | undefined;
   const prepareWholeLimits = () => {
     if (wholeLimits !== undefined) return wholeLimits;
-    wholePhysical = computePhysicalCapacity(profile.transportLimits);
+    const bounds = profile.wholeSourceTransportLimits;
+    wholePhysical = computePhysicalCapacity(bounds);
     const maxPageDepth = moon.clientProgramDuckDBWholeSourcePageDepth();
-    const maxPageNodes = profile.transportLimits.maxCells + profile.transportLimits.maxRows +
-      profile.transportLimits.maxColumns + 1;
+    // Column frames are one array of column arrays with at most one scalar
+    // per row. The field header's five nodes per column also fit this shape.
+    const maxPageNodes = 1 + bounds.maxColumns * (1 + bounds.maxChunkRows);
     if (!Number.isSafeInteger(maxPageNodes) || maxPageNodes > 2147483647 ||
         !Number.isSafeInteger(maxPageDepth) || maxPageDepth < 1) {
       throw new TypeError('InstalledSourceCapacityUnavailable');
     }
-    wholeLimits = Object.freeze({maxRows: profile.transportLimits.maxRows,
-      maxBytes: profile.transportLimits.maxChunkBytes ?? profile.transportLimits.maxTransportBytes,
-      maxPageRows: profile.transportLimits.maxChunkRows ?? profile.transportLimits.maxRows,
+    wholeLimits = Object.freeze({maxRows: bounds.maxRows,
+      maxBytes: bounds.maxSingleRowBytes, maxPageRows: bounds.maxChunkRows,
       maxPageNodes, maxPageDepth});
     return wholeLimits;
   };
@@ -303,7 +300,7 @@ export async function createInstalledDuckDBSource(profile: Profile, moon: Runtim
       current(); options.signal?.throwIfAborted();
       const borrow = checked(moon.clientProgramWholeSourceBorrowResponses(run, original.acquisition));
       checked(moon.clientProgramRowSourceBindResponseCleanup(borrow, () => !nativeStarted || nativeStopped));
-      await native.session.withSourceDatabase(grant, profile.transportLimits, async session => {
+      await native.session.withSourceDatabase(grant, profile.wholeSourceTransportLimits, async session => {
         const acceptFrame: Parameters<typeof session.command>[2] = async frame => {
           await verifyRead();
           if (charge === undefined) throw new TypeError('InstalledSourcePageChargeUnavailable');

@@ -41,10 +41,11 @@ pub fn ClientEffectHostAttestationUse::restore_saved_application(
   let selected = @credential.local_signing_credential_grant_scope(self.grant)
   let verified = claim.verified
   let verified_limits = client_checkpoint_journal_limits()
-  guard self.attestation.admitted.decision == @checkpoint.Approved &&
+  guard self.attestation.admitted_answer() is Some(admitted) &&
+    admitted.decision == @checkpoint.Approved &&
     claim.confirmed(actual) is Some(_) &&
     verified.checkpoint_cid == checkpoint.checkpoint_cid &&
-    verified.resolution_cid == self.attestation.admitted.resolution_cid &&
+    verified.resolution_cid == admitted.resolution_cid &&
     @scalar.admit_utf8_length(verified.wire, verified_limits.max_wire_bytes)
     is Ok(verified_bytes) &&
     fund(

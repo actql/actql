@@ -224,7 +224,7 @@ pub fn captured_effect_inputs_match_run(CapturedEffectInputs, CapturedEffectRunD
 
 pub fn captured_effect_inputs_retained(CapturedEffectInputs) -> Bool
 
-pub fn captured_effect_inputs_row_inventory(CapturedEffectInputs, Int32) -> Int32?
+pub fn captured_effect_inputs_row_inventory(CapturedEffectInputs, Int32?) -> Int32?
 
 pub fn captured_effect_inputs_run_definition_cid(CapturedEffectInputs) -> String?
 

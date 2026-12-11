@@ -1,10 +1,11 @@
 // Physical stepping and custody for the existing MoonBit inference owner.
 // Run admission, model policy and private Store confirmation precede opening;
 // this adapter does not authorize dispatch or issue a public Run outcome.
-import {runtimeFailure, runtimeField, runtimeTriple} from '../host-common/compiler-binding.generated.mjs';
+import {runtimeFailure, runtimeField, runtimeTriple, runtimeUnboxedReferenceOption}
+  from '../host-common/compiler-binding.generated.mjs';
 import {setImmediate as yieldEventLoop} from 'node:timers/promises';
 import {types as utilTypes} from 'node:util';
-import {checked} from '../host-common/runtime-result.mjs';
+import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import {claimInferIoNotification, createInferIoNotification} from './infer-io-notification.mjs';
 import {selectedInferOriginalMetadataLimits, selectedInferOriginalStoreBootstrapLimits,
   selectedInferOriginalPublicationCapacity, selectedInferOriginalCurrentStateCodec} from './infer-original-installation.mjs';
@@ -110,6 +111,10 @@ type Runtime = Readonly<{
   clientProgramInferOriginalCurrentStateMatchCurrent(active: unknown, scope: unknown, park: unknown,
     value: unknown): unknown;
   clientProgramRetireInferOriginalCurrentStateMatch(value: unknown): void;
+  clientStartNodeModelCutMatch(active: unknown, scope: unknown, park: unknown, saved: object,
+    parse: unknown, tree: unknown, decodeWork: number, comparisonWork: number): unknown;
+  clientAdvanceNodeModelCutMatch(value: object, quantum: number): unknown;
+  clientRetireNodeModelCutMatch(value: object): void;
   clientProgramInferOriginalModelResourceParkCurrent(active: unknown, scope: unknown, park: unknown): unknown;
   clientProgramInferOriginalParkedReadCapacityAvailable(active: unknown, scope: unknown, park: unknown,
     retainedBytes: bigint, executionBytes: bigint): boolean;
@@ -470,7 +475,9 @@ export function selectOriginalInferMetadataAcquisition(handle: unknown, ownerId?
 export function selectOriginalInferStoreBootstrapAcquisition(handle: unknown, ownerId?: string, requestCid?: string) {
   const original = originalMetadataSources.get(handle as object)?.deref();
   if (original === undefined) metadataUnavailable();
-  return original.current(ownerId, requestCid, 'store-bootstrap');
+  const bounds = original.current(ownerId, requestCid, 'store-bootstrap');
+  if (bounds === undefined || !('maxDirectoryEntries' in bounds)) metadataUnavailable();
+  return bounds;
 }
 
 // Same original installation's existing Writer/decoder bound. Metadata wire
@@ -1291,6 +1298,21 @@ export function openNodeInferOperation({moon, preparedProgram, step, graph,
       return moon.clientProgramInferOriginalCurrentStateMatchCurrent(active, originalScope, park, matched);
     },
     retireOriginalCurrentStateMatch: (matched: unknown) => moon.clientProgramRetireInferOriginalCurrentStateMatch(matched),
+    withMatchedSavedOriginalState<Value extends SynchronousRuntimeData>(park: unknown, saved: object,
+        {decode, comparisonWork, quantum}: Readonly<{decode: DecodeLimits; comparisonWork: number; quantum: number}>,
+        use: (matched: object) => Value): Value {
+      if (closing || reclaimed || originalScope === undefined) throw new Error('InferOriginalCurrentMatchUnavailable');
+      const match = checked(moon.clientStartNodeModelCutMatch(active, originalScope, park, saved,
+        decode.parse, decode.tree, decode.maxWork, comparisonWork)) as object;
+      try {
+        for (;;) {
+          const advanced = runtimeUnboxedReferenceOption(checked(moon.clientAdvanceNodeModelCutMatch(match, quantum)));
+          if (advanced !== undefined) return use(advanced as object);
+        }
+      } finally {
+        moon.clientRetireNodeModelCutMatch(match);
+      }
+    },
     originalResourceParkCurrent(park: unknown) {
       // A pending close is not a physical stop or invalidation. Preserve the
       // original observation while Core still owns this same parked scope.
@@ -1489,9 +1511,9 @@ export function openNodeInferOperation({moon, preparedProgram, step, graph,
           }
         }
         if (next !== preparations.length) throw new TypeError('ForeignInferCredentialPreparation');
+        checked(moon.clientProgramCheckInferEgressCurrent(egressAdmission));
         for (const original of preparations) {
           if (!runtimeCurrent()) throw new TypeError('InferCredentialPreparationUnavailable');
-          checked(moon.clientProgramCheckInferEgressCurrent(egressAdmission));
           assertCurrent();
           if (closing || reclaimed || rawCaptureBound ||
               moon.clientProgramInferPreparedCallSet(active) !== preparedCallSet) {
@@ -1579,7 +1601,8 @@ export function openNodeInferOperation({moon, preparedProgram, step, graph,
     settlementSlot: (settlement: unknown) => moon.clientProgramInferCallSettlementSlot(settlement),
     withCurrentModelSettlement<Value>(settlement: unknown, use: (execution: object) => Value): Value {
       if (reclaimed || typeof active !== 'object' || active === null ||
-          moon.clientProgramInferCallSettlementSlot(settlement) === undefined) {
+          (settlement === undefined ? moon.clientProgramInferStoppedAttemptCount(active) === undefined
+            : moon.clientProgramInferCallSettlementSlot(settlement) === undefined)) {
         throw new Error('InferSettlementOwnerUnavailable');
       }
       return use(active);

@@ -19,7 +19,7 @@ import {inspect} from 'node:util';
 import * as moon from
   '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {openClientRequestJournal} from './client-request-journal.mjs';
-import {installNodeClientSubmission} from './client-submission.mjs';
+import {installNodeClientSubmission, issueNodeClientSubmissionEpoch} from './client-submission.mjs';
 import {composeInstalledCheckEnvironment} from
   './installed-check-environment.mjs';
 import {installNodeClientRequestLookup} from './client-request-lookup.mjs';
@@ -332,7 +332,8 @@ test('checked acquired source and downstream task emit their input ports',
         registry, JSON.stringify(aoa.execution_contracts['REL.values']),
         JSON.stringify(aoa.execution_contracts[
           'ACTQL.expression_fragment/0.1']),
-        JSON.stringify(aoa.execution_contracts['REL.derive.ordered'])));
+        JSON.stringify(aoa.execution_contracts['REL.derive.ordered']),
+        sourceSelector.source_ref));
     assert.match(moon.clientProgramQueryRequirementCid(requirement),
       /^sha256:[0-9a-f]{64}$/u);
     assert.equal(moon.clientProgramQueryRequirementSourceRef(requirement),
@@ -1742,10 +1743,11 @@ test('public submit rejects checker failures before Run admission', async t => {
     }, moon, control);
     return {ref: accepted.ref, durability: accepted.durability, revision: accepted.revision};
   };
+  const authorizedScope = ({principalId}) => principalId === 'principal-a'
+    ? {namespaceId: 'namespace-a', authorityScopeCid: cid('a')} : undefined;
+  const epochOptions = {journal, moon, authorizedScope};
   const submission = installNodeClientSubmission({journal, moon, prepareSubmit,
-    ...preparation.submission,
-    submit: submitProgram, lookupRequest, authorizedScope: ({principalId}) =>
-      principalId === 'principal-a' ? {namespaceId: 'namespace-a', authorityScopeCid: cid('a')} : undefined});
+    ...preparation.submission, submit: submitProgram, lookupRequest, authorizedScope});
   const server = createServer(createClientHttpHandler({
     authenticate: header => header === 'Bearer scoped-token'
       ? 'principal-a' : undefined,
@@ -1753,7 +1755,7 @@ test('public submit rejects checker failures before Run admission', async t => {
     negotiate: async request => ({
       version: 'actql-client-host/0.1', mode: 'local', owner: 'local',
       durability: 'durable', scopeRef: 'principal-a', capabilities: [],
-      submissionEpoch: await submission.issueEpoch(request),
+      submissionEpoch: await issueNodeClientSubmissionEpoch(epochOptions, request),
       limits: {maxReadWireBytes: 4096, maxRowWireBytes: 1024,
         maxRowRetainedValueBytes: 1024, maxRetainedValueBytes: 4096,
         maxRows: 100, maxBatchRows: 10,
@@ -1768,7 +1770,7 @@ test('public submit rejects checker failures before Run admission', async t => {
   try {
     const origin = `http://127.0.0.1:${server.address().port}/`;
     const connection = {mode: 'local', owner: 'local', runners: [], consentRefs: []};
-    const epoch = await submission.issueEpoch({principalId: 'principal-a', connection});
+    const epoch = await issueNodeClientSubmissionEpoch(epochOptions, {principalId: 'principal-a', connection});
     let nonce = 0;
     const submit = parameters => {
       const source = {kind: 'aql', input: {text: document, format: 'json'}, parameters};
@@ -2245,12 +2247,10 @@ test('public Values submit computes and reads its real Local Result',
     let published;
     try {
       const journal = openClientRequestJournal(journalDirectory);
-      const lookupRequest = installNodeClientRequestLookup({
-        journal, control: moon,
-        authorizedScope: ({principalId}) => principalId ===
-          'principal-before-restart' ? {namespaceId: 'namespace-a',
-            authorityScopeCid: cid('a')} : undefined,
-      });
+      const authorizedScope = ({principalId}) => principalId === 'principal-before-restart'
+        ? {namespaceId: 'namespace-a', authorityScopeCid: cid('a')} : undefined;
+      const epochOptions = {journal, moon, authorizedScope};
+      const lookupRequest = installNodeClientRequestLookup({journal, control: moon, authorizedScope});
       const startRun = installNodeClientRunStart({
         journal, requestControl: moon, publicationControl: control,
         authorizeRunStart: ({namespaceId, principalId, connection, ref}) =>
@@ -2261,12 +2261,11 @@ test('public Values submit computes and reads its real Local Result',
       });
       let issues = 0;
       let computes = 0;
-      let submission;
       const negotiate = async request => ({
         version: 'actql-client-host/0.1', mode: 'local', owner: 'local',
         durability: 'durable', scopeRef: 'principal-before-restart',
         capabilities: ['result-jsonl'],
-        submissionEpoch: await submission.issueEpoch(request),
+        submissionEpoch: await issueNodeClientSubmissionEpoch(epochOptions, request),
         limits: {maxReadWireBytes: 4096, maxRowWireBytes: 1024,
           maxRowRetainedValueBytes: 1024,
           maxRetainedValueBytes: 4096, maxRows: 100,
@@ -2304,10 +2303,8 @@ test('public Values submit computes and reads its real Local Result',
         return {ref: start.ref, durability: start.durability,
           revision: start.revision};
       };
-      const submissionOptions = {journal, moon, submit, lookupRequest,
-        authorizedScope: ({principalId}) => principalId === 'principal-before-restart'
-          ? {namespaceId: 'namespace-a', authorityScopeCid: cid('a')} : undefined};
-      submission = installNodeClientSubmission({...submissionOptions, prepareSubmit,
+      const submissionOptions = {journal, moon, submit, lookupRequest, authorizedScope};
+      const submission = installNodeClientSubmission({...submissionOptions, prepareSubmit,
         bindOwnedRequest: preparation.submission.bindOwnedRequest,
         submittedIntentOriginal: preparation.submission.submittedIntentOriginal});
       // Both ingresses share this Journal and actual preparation manager.

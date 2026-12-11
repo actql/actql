@@ -81,7 +81,7 @@ test "declined or expired controlled work closes the writer before further trave
     _ =>
       assert_true(false, msg="work refusal must close before another emission")
   }
-  assert_true(writer.closed)
+  assert_true(writer.is_closed())
   try {
     finish_construction_measurement(writer) |> ignore
     assert_true(false, msg="partial geometry must remain unavailable")
@@ -128,6 +128,6 @@ test "prepaid String and ordered-key cursors cannot scan after work view expiry"
       }
       assert_eq(cursor.position, position)
     }
-    assert_true(writer.closed)
+    assert_true(writer.is_closed())
   }
 }

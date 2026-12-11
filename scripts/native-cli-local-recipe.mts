@@ -145,8 +145,7 @@ export function assembleNativeLocalRecipe({sourceSha, platform, sqliteDirectory,
       'scripts/produce-python-sqlite-component.py', `${componentRoot}/sqlite-component/prepare.py`,
     ] : ['scripts/produce-native-crypto-component.py'];
     const darwinCommandCrypto = !linux && role === 'crypto';
-    const header = darwinCommandCrypto ? 'src/platform_native/host_bootstrap/read_lifetime.h'
-      : `${componentRoot}/pre-root/owned_capacity.h`;
+    const header = 'src/platform_native/host_bootstrap/read_lifetime.h';
     for (const input of [...producerInputs, ...(linux ? ['scripts/linux_component_headers.py'] : []), header]) {
       const expected = identity(capture(sourcePath(input), 1024 * 1024));
       // Darwin's original component producer records transitive headers in its

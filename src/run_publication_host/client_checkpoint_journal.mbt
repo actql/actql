@@ -35,7 +35,7 @@ pub(all) enum ClientCheckpointJournalIssue {
 }
 
 ///|
-fn ClientCheckpointJournalRecord::is_unapproved_effect_cancellation(
+fn ClientCheckpointJournalRecord::is_unapproved_cancellation(
   self : Self,
 ) -> Bool {
   self.state.status == Cancelled &&
@@ -155,11 +155,25 @@ fn encode_client_effect_checkpoint_authorization(
 }
 
 ///|
-fn decode_client_effect_checkpoint_authorization(
+fn checkpoint_authorization_key(
+  checkpoint : @checkpoint.SealedCheckpoint,
+) -> String {
+  match checkpoint.checkpoint.kind {
+    @checkpoint.ModelInvocation => "model_authorization"
+    _ => "effect_authorization"
+  }
+}
+
+///|
+fn decode_client_checkpoint_authorization(
   cursor : @decode.Cursor,
   checkpoint : @checkpoint.SealedCheckpoint,
 ) -> ClientEffectCheckpointAuthorization? {
-  guard checkpoint.checkpoint.kind == @checkpoint.EffectSet &&
+  let has_reviewer = match checkpoint.checkpoint.kind {
+    @checkpoint.EffectSet | @checkpoint.ModelInvocation => true
+    _ => false
+  }
+  guard has_reviewer &&
     @decode.closed_object(cursor, [
       "authorities", "configuration_cid", "decision_subject_cid", "requested_claims",
     ])
@@ -232,9 +246,9 @@ pub fn admit_client_effect_checkpoint_gate(
     return Err(Encoding(CapacityExceeded))
   }
   guard @checkpoint.seal_checkpoint_body(body, limits) is Ok(checkpoint) &&
+    checkpoint.checkpoint.kind == @checkpoint.EffectSet &&
     client_checkpoint_cursor(authorization) is Some(cursor) &&
-    decode_client_effect_checkpoint_authorization(cursor, checkpoint)
-    is Some(gate) else {
+    decode_client_checkpoint_authorization(cursor, checkpoint) is Some(gate) else {
     return Err(Waiting(InvalidMaterial))
   }
   guard @scalar.admit_utf8_length(continuation, continuation_limit)
@@ -340,7 +354,7 @@ fn write_client_checkpoint_journal(
   }
   @encode.end_array(writer)
   if record.effect_authorization is Some(value) {
-    @encode.key(writer, "effect_authorization")
+    @encode.key(writer, checkpoint_authorization_key(record.artifact))
     encode_client_effect_checkpoint_authorization(writer, value)
   }
   @encode.key(writer, "environment_binding_cid")
@@ -495,6 +509,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
       "version", "checkpoint", "declared_results", "unknown_effects", "state", "updated_at",
       "authorization_context_cid", "environment_binding_cid", "resolution_cid", "verified_wire",
       "resume_intent_id", "resume_intent", "settlement_only", "effect_ledger", "effect_authorization",
+      "model_authorization",
     ])
     is Ok(object) &&
     client_checkpoint_text(object, "version") ==
@@ -519,21 +534,28 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     is Some(ledger_wires) else {
     return Err(invalid)
   }
-  let limits = client_checkpoint_journal_limits()
+  let configured_model = @decode.lookup(object, "model_authorization")
+    is Some(_)
+  let limits = if configured_model {
+    @checkpoint.installed_checkpoint_wire_limits()
+  } else {
+    client_checkpoint_journal_limits()
+  }
   let artifact = match
     @checkpoint.admit_checkpoint_wire(checkpoint_wire, limits) {
-    Ok(value) => value
-    Err(_) => return Err(invalid)
+    Ok(value) if !configured_model ||
+      value.checkpoint.kind == @checkpoint.ModelInvocation => value
+    _ => return Err(invalid)
   }
   let state = match @checkpoint.admit_run_state_wire(state_wire, limits) {
     Ok(value) => value
     Err(_) => return Err(invalid)
   }
   let effect_authorization = match
-    @decode.lookup(object, "effect_authorization") {
+    @decode.lookup(object, checkpoint_authorization_key(artifact)) {
     None => None
     Some(value) => {
-      guard decode_client_effect_checkpoint_authorization(value, artifact)
+      guard decode_client_checkpoint_authorization(value, artifact)
         is Some(authorization) else {
         return Err(invalid)
       }
@@ -574,7 +596,17 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
             effect_authorization is Some(_) &&
             (
               state.status == Failed ||
-              (companion && state.status == NeedsReconciliation)
+              (
+                artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+                state.status == Cancelled
+              ) ||
+              (
+                (
+                  companion ||
+                  artifact.checkpoint.kind == @checkpoint.ModelInvocation
+                ) &&
+                state.status == NeedsReconciliation
+              )
             )
           ),
         ) {
@@ -601,7 +633,13 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
   }
   let mut approval = None
   let expected = match (resolution_cid, verified_wire) {
-    (None, None) if companion &&
+    (None, None) if (
+        companion ||
+        (
+          artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+          ledger_wires.is_empty()
+        )
+      ) &&
       state.status == Cancelled &&
       resume_intent_id is None &&
       effect_authorization is Some(_) &&
@@ -645,6 +683,31 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
               declared_results,
               limits,
             )
+          } else if state.status == Cancelled &&
+            artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+            effect_authorization is Some(_) &&
+            !settlement_only &&
+            ledger_wires.is_empty() &&
+            unknown_effects.is_empty() {
+            @checkpoint.issue_waiting_exit_run_state(
+              run_id,
+              updated_at,
+              declared_results,
+              [],
+              limits,
+            )
+          } else if state.status == NeedsReconciliation &&
+            artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+            !settlement_only &&
+            ledger_wires.is_empty() &&
+            unknown_effects.is_empty() {
+            guard client_model_resume_reconciliation_wire(
+                run_id, updated_at, declared_results, limits,
+              ) ==
+              Ok(state_wire) else {
+              return Err(invalid)
+            }
+            Ok(state_wire)
           } else if state.status == NeedsReconciliation &&
             companion &&
             effect_authorization is Some(_) &&
@@ -657,13 +720,25 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
             !settlement_only &&
             unknown_effects.is_empty() &&
             (companion || ledger_wires.is_empty()) {
-            @checkpoint.issue_lifecycle_run_state(
-              run_id,
-              Failed,
-              updated_at,
-              declared_results,
-              limits,
-            )
+            if artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+              @checkpoint.issue_revalidation_failed_run_state(
+                run_id,
+                updated_at,
+                declared_results,
+                [],
+                limits,
+              ) ==
+              Ok(state_wire) {
+              Ok(state_wire)
+            } else {
+              @checkpoint.issue_lifecycle_run_state(
+                run_id,
+                Failed,
+                updated_at,
+                declared_results,
+                limits,
+              )
+            }
           } else {
             // A completed claim is decoded only with its paired terminal
             // state. This admits durable data and grants no publication,
@@ -747,7 +822,9 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
         }
       })
     match state.status {
-      NeedsReconciliation if !uncertain => return Err(invalid)
+      NeedsReconciliation if artifact.checkpoint.kind !=
+        @checkpoint.ModelInvocation &&
+        !uncertain => return Err(invalid)
       Failed if !effect_ledger.all(entry => entry.state is @effect.Prepared) &&
         (!companion || uncertain) => return Err(invalid)
       _ => ()

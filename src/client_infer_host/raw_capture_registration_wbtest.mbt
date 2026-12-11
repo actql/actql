@@ -244,7 +244,13 @@ test "raw capture registration retains fixed selection and rechecks current fact
 }
 
 ///|
-test "raw save requires its original compiled Run even when public identity agrees" {
+priv enum RawPhysicalCheck {
+  CapturePermission
+  SendAdmission
+}
+
+///|
+fn check_original_raw_call(scenario : RawPhysicalCheck) -> Unit raise {
   let calls = Ref(0)
   let current = Ref(
     evidence_account(@authorization.Allow, operations=[
@@ -319,23 +325,27 @@ test "raw save requires its original compiled Run even when public identity agre
     )
     is Err(Dispatch(CallEntryRefused)),
   )
-  current.val = evidence_account(@authorization.Deny, operations=[
-    "infer", "model_raw_capture",
-  ])
-  assert_true(
-    @model.check_model_physical_call_dispatch_current(
-      call, request, profile, registration,
-    )
-    is Err(Dispatch(Authorization(_))),
-  )
+  match scenario {
+    CapturePermission => {
+      current.val = evidence_account(@authorization.Allow, operations=["infer"])
+      assert_true(
+        @model.check_model_physical_call_dispatch_current(
+          call, request, profile, registration,
+        )
+        is Err(Raw(Authorization(_))),
+      )
+    }
+    SendAdmission => {
+      egress.val = None
+      assert_true(
+        @model.check_model_physical_call_dispatch_current(
+          call, request, profile, registration,
+        )
+        is Ok(_),
+      )
+    }
+  }
   current.val = allowed
-  egress.val = None
-  assert_true(
-    @model.check_model_physical_call_dispatch_current(
-      call, request, profile, registration,
-    )
-    is Err(Dispatch(Egress(MissingObservation))),
-  )
   egress.val = Some(original_egress)
   let original = active.run_binding.unwrap()
   let (copy, copied_definition) = invocation_fixture_compiled(active)
@@ -385,6 +395,16 @@ test "raw save requires its original compiled Run even when public identity agre
     ),
   )
   assert_eq(calls.val, 1)
+}
+
+///|
+test "raw save still checks its distinct Raw permission and original compiled Run" {
+  check_original_raw_call(CapturePermission)
+}
+
+///|
+test "raw Native dispatch uses the admitted call set and refuses copied or cancelled Entries" {
+  check_original_raw_call(SendAdmission)
 }
 
 ///|

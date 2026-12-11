@@ -13,8 +13,8 @@ test "document and parsed public entries retain the same decisions and evidence 
       let x = @program_check.unit_publication_at(a, unit, 0).unwrap()
       let y = @program_check.unit_publication_at(b, unit, 0).unwrap()
       assert_eq(
-        @wire.limit_cid(@program_check.publication_rows(x)),
-        @wire.limit_cid(@program_check.publication_rows(y)),
+        @wire.limit_cid(@program_check.publication_rows(x).unwrap()),
+        @wire.limit_cid(@program_check.publication_rows(y).unwrap()),
       )
       assert_eq(
         @program_check.publication_proof_count(x),

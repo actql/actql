@@ -1,7 +1,7 @@
 /* The stock command keeps these original scope and capacity records inside
  * existing Native receivers. No managed payload or component allocation is
  * serviced here. */
-#include "../../../packages/python-local-runtime/native/pre-root/owned_region.h"
+#include "owned_region.h"
 #include <pthread.h>
 #include <stdlib.h>
 

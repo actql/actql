@@ -160,9 +160,11 @@ fn retained_consumer_configuration(
 
 ///|
 fn retained_consumer_input_limits() -> @output.NativeRemoteStandardTransferSourceLimits {
+  let max_wire_bytes = 1000
   {
-    max_rows: 10,
-    max_wire_bytes: 1000,
+    // Every retained row consumes at least one byte of the original transfer.
+    max_rows: max_wire_bytes,
+    max_wire_bytes,
     max_read_bytes: 65536,
     max_entries: 100,
     max_name_bytes: 10000,

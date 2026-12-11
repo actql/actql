@@ -40,6 +40,254 @@ pub(all) struct ClientCheckpointPendingOriginal {
 }
 
 ///|
+fn[E] read_pending_model_metadata(
+  waiting : ClientModelWaitingOriginal,
+  run : ClientRunJournalEncoding,
+  observation : String?,
+  observed_at : String?,
+  read_model_scope : (String, String) -> Result[Bool, E],
+  custody_lost : E,
+  fund : (Int32, Int32, Int32) -> Result[Unit, E],
+) -> Result[ClientCheckpointPendingOriginal?, E] {
+  let artifact = waiting.checkpoint.artifact
+  if observed_at is Some(at) &&
+    !(@checkpoint.checkpoint_expired_at(artifact, at) is Ok(false)) {
+    return Ok(None)
+  }
+  guard observation is Some(wire) else { return Err(custody_lost) }
+  let maximum = CLIENT_RUN_JOURNAL_BODY_BYTES
+  match fund(wire.length() * 3, 8192, 64) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  guard restore_client_run_observation_originals_wire(
+      run.definition,
+      wire,
+      maximum,
+      8192,
+      64,
+      program=Some(client_request_program_cid(run.request)),
+    )
+    is Ok(original) else {
+    return Err(custody_lost)
+  }
+  let definition = @publication.publication_contract_identity(run.definition)
+  read_model_scope(definition, artifact.checkpoint.required_artifact_cid).bind(found => {
+    guard found else { return Err(custody_lost) }
+    Ok(
+      waiting.pending_metadata(
+        @publication.run_evidence_value_identity(original.prepared),
+      ),
+    )
+  })
+}
+
+///|
+/// Select the waiting original by its Run, not by a prefix in a public ID.
+/// The same borrowed Read supplies the locator, Run, and retained originals.
+pub fn[E] read_client_pending_run_checkpoint(
+  namespace_id : String,
+  authority_scope_cid : String,
+  store_binding : String,
+  locator : ClientJournalPhysicalRow,
+  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  decode_run : (ClientJournalPhysicalRow) -> Result[
+    (ClientRunJournalEncoding, String?, String?, Bool),
+    E,
+  ],
+  read_model_scope : (String, String) -> Result[Bool, E],
+  custody_lost : E,
+  fund : (Int32, Int32, Int32) -> Result[Unit, E],
+  fund_task_read : (Int64) -> Result[Unit, E],
+  observed_at~ : String? = None,
+) -> Result[ClientCheckpointPendingOriginal?, E] {
+  let (location, row, decoded) = match
+    read_checkpoint_locator_run(
+      authority_scope_cid, locator, read, decode_run, custody_lost, fund,
+    ) {
+    Ok(Some(selected)) => selected
+    Ok(None) => return Ok(None)
+    Err(issue) => return Err(issue)
+  }
+  let (run, _, observation, _) = decoded
+  if run.effect_material_originals is Some(_) {
+    return read_selected_effect_checkpoint(
+      namespace_id,
+      authority_scope_cid,
+      store_binding,
+      locator,
+      location,
+      row,
+      decoded,
+      read,
+      custody_lost,
+      fund,
+      ConfiguredMetadata,
+    ).map(original => {
+      match original {
+        Some(PendingEffect(waiting)) =>
+          match observed_at {
+            Some(at) => waiting.pending_page_original(at)
+            None => waiting.pending_index_original()
+          }
+        _ => None
+      }
+    })
+  }
+  if location.state is ArchivedCheckpointLocator(_) ||
+    row.revision != location.waiting_revision {
+    return Ok(None)
+  }
+  read_active_model_waiting(
+    namespace_id,
+    authority_scope_cid,
+    store_binding,
+    locator,
+    location,
+    row,
+    run,
+    read,
+    () => true,
+    custody_lost,
+    fund,
+    fund_task_read=Some(fund_task_read),
+  ).bind(waiting => {
+    read_pending_model_metadata(
+      waiting, run, observation, observed_at, read_model_scope, custody_lost, fund,
+    )
+  })
+}
+
+///|
+pub(all) enum ClientCheckpointReviewOriginal {
+  EffectReview(ClientEffectCheckpointOriginal)
+  ModelReview(ClientModelWaitingOriginal)
+  ClosedModelReview(ClientClosedModelCheckpointOriginal)
+}
+
+///|
+/// Select the Review's original Run from the same borrowed Journal state.
+pub fn[E] read_client_checkpoint_review_original(
+  namespace_id : String,
+  authority_scope_cid : String,
+  store_binding : String,
+  locator : ClientJournalPhysicalRow,
+  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  decode_run : (ClientJournalPhysicalRow) -> Result[
+    (ClientRunJournalEncoding, String?, String?, Bool),
+    E,
+  ],
+  custody_lost : E,
+  fund : (Int32, Int32, Int32) -> Result[Unit, E],
+  fund_task_read : (Int64) -> Result[Unit, E],
+  effect_binding~ : ClientEffectWaitingBinding = ConfiguredMetadata,
+  close_cancelled_model~ : Bool = false,
+) -> Result[ClientCheckpointReviewOriginal?, E] {
+  read_checkpoint_locator_run(
+    authority_scope_cid, locator, read, decode_run, custody_lost, fund,
+  ).bind(selected => {
+    guard selected is Some((location, row, decoded)) else { return Ok(None) }
+    let (run, _, _, _) = decoded
+    if run.effect_material_originals is Some(_) {
+      return read_selected_effect_checkpoint(
+        namespace_id, authority_scope_cid, store_binding, locator, location, row,
+        decoded, read, custody_lost, fund, effect_binding,
+      ).map(original => original.map(value => EffectReview(value)))
+    }
+    if location.state is ActiveCheckpointLocator &&
+      run.cancellation_requested() &&
+      row.revision == location.waiting_revision + 1L {
+      match
+        read_active_model_waiting(
+          namespace_id,
+          authority_scope_cid,
+          store_binding,
+          locator,
+          location,
+          row,
+          run,
+          read,
+          () => true,
+          custody_lost,
+          fund,
+          fund_task_read=Some(fund_task_read),
+          cancelled=true,
+        ) {
+        Ok(waiting) =>
+          return Ok(
+            if close_cancelled_model {
+              Some(ModelReview(waiting))
+            } else {
+              None
+            },
+          )
+        Err(_) => () // The accepted cancellation may already have closed the Checkpoint in its original Write.
+      }
+    }
+    if location.state is ArchivedCheckpointLocator(_) ||
+      row.revision != location.waiting_revision {
+      guard client_request_identity_relation(location.request, run.request) ==
+        SameRequest &&
+        @publication.run_definition_namespace(run.definition) ==
+        Some(namespace_id) &&
+        run.publication_binding == Some(store_binding) &&
+        run.dispatch_reserved &&
+        run.physical_start_claimed else {
+        return Err(custody_lost)
+      }
+      return read_closed_client_checkpoint(
+        locator,
+        location,
+        row,
+        decoded,
+        read,
+        custody_lost,
+        fund,
+        ConfiguredMetadata,
+        @checkpoint.ModelInvocation,
+      ).map(closed => {
+        let (checkpoint, approval, current, _) = closed
+        Some(
+          ClosedModelReview({
+            request: location.request,
+            checkpoint,
+            approval,
+            current,
+          }),
+        )
+      })
+    }
+    read_active_model_waiting(
+      namespace_id,
+      authority_scope_cid,
+      store_binding,
+      locator,
+      location,
+      row,
+      run,
+      read,
+      () => true,
+      custody_lost,
+      fund,
+      fund_task_read=Some(fund_task_read),
+    ).map(original => Some(ModelReview(original)))
+  })
+}
+
+///|
+pub fn ClientCheckpointPendingOriginal::write_summary(
+  self : Self,
+  writer : @encode.Writer,
+) -> Bool raise {
+  write_client_checkpoint_summary(
+    self.checkpoint,
+    writer,
+    self.request_id,
+    self.prepared_invocation_cid,
+  )
+}
+
+///|
 fn client_checkpoint_pending_namespace(authority_scope_cid : String) -> String {
   "client_pending_checkpoints/" + authority_scope_cid
 }
@@ -236,13 +484,7 @@ pub fn[E] ClientCheckpointPendingPage::write(
               Err(_) => return Err(custody_lost)
             }
         }
-        if visible &&
-          !write_client_checkpoint_summary(
-            original.checkpoint,
-            writer,
-            original.request_id,
-            original.prepared_invocation_cid,
-          ) {
+        if visible && !original.write_summary(writer) {
           return Err(custody_lost)
         }
         after_key = row.order.key

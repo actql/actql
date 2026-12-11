@@ -80,7 +80,11 @@ fn stage_client_waiting_checkpoint_record(
     @checkpoint.checkpoint_expired_at(artifact, updated_at) != Ok(false) {
     return Err(Expired)
   }
-  let limits = client_checkpoint_journal_limits()
+  let limits = match artifact.checkpoint.kind {
+    @checkpoint.ModelInvocation =>
+      @checkpoint.installed_checkpoint_wire_limits()
+    _ => client_checkpoint_journal_limits()
+  }
   let wire = match
     @checkpoint.prepare_waiting_run_state_body(
       artifact, updated_at, declared_results, limits,

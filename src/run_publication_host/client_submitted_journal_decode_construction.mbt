@@ -6,12 +6,13 @@ pub fn client_submitted_journal_decode_construction(
 ) -> (Int64, Int64, Int32)? {
   let outer_nodes = 16
   let outer_depth = 2
-  let (bytes, text_units, nodes, depth, parsing) = match stage {
-    SubmittedJournalParse(bytes) => (bytes, 0L, 65536, 64, true)
+  let (bytes, text_units, nodes, depth) = match stage {
+    SubmittedJournalParse(bytes) => (bytes, 0L, outer_nodes, outer_depth)
+    SubmittedJournalIntent(bytes, _, nodes, depth) => (bytes, 0L, nodes, depth)
     SubmittedJournalCanonical(bytes, text_units, nodes, depth) =>
-      (bytes, text_units, nodes, depth, false)
+      (bytes, text_units, nodes, depth)
     SubmittedJournalRetained(bytes, text_units, nodes, depth) =>
-      (bytes, text_units, nodes, depth, false)
+      (bytes, text_units, nodes, depth)
   }
   if bytes <= 0 ||
     bytes >= 2147483519 ||
@@ -44,12 +45,7 @@ pub fn client_submitted_journal_decode_construction(
       bytes.to_int64(),
     )
     is Some(outer_tree) &&
-    @decode.preserving_json_parser_construction_inventory(
-      bytes,
-      nodes,
-      Int32::max(1, depth),
-    )
-    is Some(inner_parser) else {
+    submitted_journal_fixed_nested_construction(bytes) is Some(nested) else {
     return None
   }
   let outer : @execution.PreparationRepresentationUnits = {
@@ -59,13 +55,6 @@ pub fn client_submitted_journal_decode_construction(
     owned_utf16_units: outer_tree.owned_utf16_units,
     owned_wire_bytes: 0L,
   }
-  let parser : @execution.PreparationRepresentationUnits = {
-    record_headers: inner_parser.record_headers,
-    reference_slots: inner_parser.reference_slots,
-    scalar_words: inner_parser.scalar_words,
-    owned_utf16_units: inner_parser.owned_utf16_units,
-    owned_wire_bytes: 0L,
-  }
   let first : @execution.PreparationRepresentationUnits = {
     record_headers: outer_parser.record_headers,
     reference_slots: outer_parser.reference_slots,
@@ -73,16 +62,41 @@ pub fn client_submitted_journal_decode_construction(
     owned_utf16_units: outer_parser.owned_utf16_units,
     owned_wire_bytes: 0L,
   }
-  let scratch = if parsing {
-    // Outer parser scratch has returned before the intent parser starts.
-    // Its tree/index and original intent text remain beside that parser.
-    guard @execution.compose_preparation_representation([outer, parser])
-      is Some(inner) &&
-      @execution.preparation_representation_cost(first) is Some(first_cost) &&
-      @execution.preparation_representation_cost(inner) is Some(inner_cost) else {
+  let scratch = if stage is SubmittedJournalParse(_) {
+    let scan = @source.json_source_preflight_control_extent()
+    // The outer parser backs the admitted row and the borrowed intent String.
+    // Only the preflight controls are new before the grammar reservation.
+    @execution.compose_preparation_representation([
+      first,
+      client_run_decode_units(
+        scan.record_headers,
+        scan.reference_slots,
+        scan.scalar_words,
+        0L,
+        0L,
+      ),
+    ])
+  } else if stage is SubmittedJournalIntent(_, intent_bytes, _, _) {
+    guard intent_bytes > 0 &&
+      intent_bytes <= bytes &&
+      depth > 0 &&
+      @decode.preserving_json_parser_construction_inventory(
+        intent_bytes, nodes, depth,
+      )
+      is Some(parser) else {
       return None
     }
-    Int64::max(first_cost, inner_cost)
+    // The outer tree and previously admitted reference remain live here.
+    @execution.compose_preparation_representation([
+      outer,
+      client_run_decode_units(
+        parser.record_headers,
+        parser.reference_slots,
+        parser.scalar_words,
+        parser.owned_utf16_units,
+        0L,
+      ),
+    ])
   } else {
     let n = nodes.to_int64()
     let d = depth.to_int64() + 1L
@@ -90,18 +104,7 @@ pub fn client_submitted_journal_decode_construction(
     // output/FrozenArray collections, active duplicate-key Maps and recursive
     // map/sort controls. Strings borrow the SAME parsed Source text. Whole-tree
     // array/map endpoints deliberately overbound the actual disjoint shapes.
-    guard @shape.collection_construction_extent({
-        records: 2L * n + 8L * d + 1L,
-        record_references: 4L * n + 16L * d,
-        record_words: 3L * n + 12L * d,
-        reference_arrays: 2L * n + 1L,
-        reference_items: 3L * n,
-        scalar_arrays: 0L,
-        scalar_items: 0L,
-        maps: Int64::min(n, d),
-        map_entries: n,
-      })
-      is Some(canonical) &&
+    guard submitted_journal_canonical_conversion(n, d) is Some(canonical) &&
       @source.json_tree_retained_construction_extent(
         nodes,
         nodes - 1,
@@ -148,16 +151,85 @@ pub fn client_submitted_journal_decode_construction(
       comparison.owned_utf16_units,
       owned_wire_bytes: hash.owned_wire_bytes + bytes.to_int64(),
     }
-    guard @execution.compose_preparation_representation([outer, rest])
-      is Some(total) &&
-      @execution.preparation_representation_cost(total) is Some(cost) else {
-      return None
-    }
-    cost
+    @execution.compose_preparation_representation([outer, rest])
   }
-  guard @execution.checked_preparation_add_product(retained, scratch, 1L)
+  guard scratch is Some(scratch) &&
+    @execution.compose_preparation_representation([scratch, nested])
+    is Some(total) &&
+    @execution.preparation_representation_cost(total) is Some(cost) &&
+    @execution.checked_preparation_add_product(retained, cost, 1L)
     is Some(execution) else {
     return None
   }
   Some((retained, execution, nodes))
+}
+
+///|
+fn submitted_journal_canonical_conversion(
+  n : Int64,
+  depth_with_root : Int64,
+) -> @shape.CollectionConstructionExtent? {
+  let d = depth_with_root
+  @shape.collection_construction_extent({
+    records: 2L * n + 8L * d + 1L,
+    record_references: 4L * n + 16L * d,
+    record_words: 3L * n + 12L * d,
+    reference_arrays: 2L * n + 1L,
+    reference_items: 3L * n,
+    scalar_arrays: 0L,
+    scalar_items: 0L,
+    maps: Int64::min(n, d),
+    map_entries: n,
+  })
+}
+
+///|
+// The reference decodes its epoch, and the admission decodes its request.
+// Keep those small fixed codec envelopes when sizing the variable intent.
+fn submitted_journal_fixed_nested_construction(
+  row_bytes : Int32,
+) -> @execution.PreparationRepresentationUnits? {
+  let reference_bytes = CLIENT_SUBMISSION_REFERENCE_RECORD_BYTES
+  guard @decode.preserving_json_admission_construction_inventory(
+      reference_bytes, 32, 4,
+    )
+    is Some(reference) &&
+    submitted_journal_canonical_conversion(32L, 5L) is Some(canonical) &&
+    @encode.text_writer_construction_inventory(reference_bytes, 32, 4)
+    is Some(reference_writer) &&
+    @decode.preserving_json_admission_construction_inventory(8192, 8, 2)
+    is Some(admission) &&
+    @encode.text_writer_construction_inventory(8192, 8, 2)
+    is Some(admission_writer) &&
+    client_run_decode_request_construction() is Some(request) else {
+    return None
+  }
+  @execution.compose_preparation_representation([
+    client_run_decode_units(
+      3L * reference.record_headers +
+      canonical.record_headers +
+      3L * reference_writer.record_headers +
+      32L,
+      3L * reference.reference_slots +
+      canonical.reference_slots +
+      3L * reference_writer.reference_slots +
+      64L,
+      3L * reference.scalar_words +
+      canonical.scalar_words +
+      3L * reference_writer.scalar_words +
+      32L,
+      3L * (reference.owned_utf16_units + reference_writer.owned_utf16_units),
+      // UTF8 encoding occurs before the nested parsers check their own byte
+      // limits. Its source still belongs to the already bounded outer row.
+      3L * reference_bytes.to_int64() + row_bytes.to_int64(),
+    ),
+    client_run_decode_units(
+      admission.record_headers + admission_writer.record_headers,
+      admission.reference_slots + admission_writer.reference_slots,
+      admission.scalar_words + admission_writer.scalar_words,
+      admission.owned_utf16_units + admission_writer.owned_utf16_units,
+      8192L,
+    ),
+    request,
+  ])
 }

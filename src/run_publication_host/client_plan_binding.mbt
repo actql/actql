@@ -162,10 +162,12 @@ fn client_publication_binding_arguments(
     return Err(MissingPublication)
   }
   let result_name = @checked.publication_result_name(publication)
-  let (claim, measure, expected_unit) = match scope {
-    Rows => (@checked.publication_rows(publication), "rows", @arithmetic.Rows)
-    Bytes =>
-      (@checked.publication_bytes(publication), "bytes", @arithmetic.Bytes)
+  guard client_publication_limit_claim(publication, scope) is Some(claim) else {
+    return Err(MissingPublication)
+  }
+  let (measure, expected_unit) = match scope {
+    Rows => ("rows", @arithmetic.Rows)
+    Bytes => ("bytes", @arithmetic.Bytes)
   }
   let token = result_name.replace(old="~", new="~0").replace(old="/", new="~1")
   let subject = "unit:" +

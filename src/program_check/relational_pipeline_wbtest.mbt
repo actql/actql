@@ -94,11 +94,11 @@ test "formal check closes distinct representative selection append and join" {
         assert_true(physical_equal(check.site.pipeline, pipeline))
         assert_true(
           physical_equal(
-            @step_bounds.join_limit_pipeline(check.limit),
+            @step_bounds.join_limit_pipeline(check.limit.unwrap()),
             pipeline,
           ),
         )
-        assert_eq(@step_bounds.join_limit_step(check.limit), 0)
+        assert_eq(@step_bounds.join_limit_step(check.limit.unwrap()), 0)
         join_limits += 1
       }
       if @context.operation_closure_at(closure, i)

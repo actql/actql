@@ -35,7 +35,14 @@ pub fn admit_prepared_client_publication_limit_set(
       return Err(CheckedLimit(MissingPublication))
     }
     for index in 0..<count {
+      guard @checked.unit_publication_at(program, unit, index)
+        is Some(publication) else {
+        return Err(CheckedLimit(MissingPublication))
+      }
       for scope in [Rows, Bytes] {
+        if client_publication_limit_claim(publication, scope) is None {
+          continue
+        }
         if expected.length() >= max_limits {
           return Err(BudgetExceeded)
         }
@@ -132,7 +139,14 @@ pub fn issue_prepared_client_publication_plan_facts(
       return Err(Limits(CheckedLimit(MissingPublication)))
     }
     for index in 0..<count {
+      guard @checked.unit_publication_at(program, unit, index)
+        is Some(publication) else {
+        return Err(Limits(CheckedLimit(MissingPublication)))
+      }
       for scope in [Rows, Bytes] {
+        if client_publication_limit_claim(publication, scope) is None {
+          continue
+        }
         if limits.length() >= max_facts {
           return Err(Limits(BudgetExceeded))
         }

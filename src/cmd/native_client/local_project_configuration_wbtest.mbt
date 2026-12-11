@@ -1374,28 +1374,41 @@ test "Native default Model policy retains original assets and explicit lower env
       _ => abort("invalid original policy bytes")
     }
   }
-  let ceiling = fn(value : String) -> Json {
+  let capacity_field = fn(value : String, field : String) -> Json? {
     guard (@json.parse(value) catch { _ => abort("invalid policy JSON") })
       is Object(body) &&
       body.get("host_policy_profile") is Some(Object(host)) &&
       host.get("capacity") is Some(Object(capacity)) else {
       abort("missing original capacity")
     }
-    capacity["max_model_request_bytes_per_item"]
+    capacity.get(field)
+  }
+  let ceiling = value => {
+    capacity_field(value, "max_model_request_bytes_per_item").unwrap()
   }
   let environment = text(originals, "environment.json")
   let config = text(originals, "config.json")
   assert_eq(ceiling(environment), Json::number(1000))
-  let explicit = local_product_model_policy_originals(originals, None)
+  let explicit = local_product_policy_originals(originals, None)
   assert_true(physical_equal(explicit, originals))
   assert_eq(text(explicit, "environment.json"), environment)
   assert_eq(text(explicit, "config.json"), config)
-  let selected = local_product_model_policy_originals(
+  let selected = local_product_policy_originals(
     originals,
     Some(@local_values.client_local_resource_policy()),
+    ordinary=true,
   )
   let selected_environment = text(selected, "environment.json")
   assert_eq(ceiling(selected_environment), Json::number(65536))
+  assert_eq(capacity_field(selected_environment, "max_artifact_rows"), None)
+  assert_eq(
+    capacity_field(environment, "max_artifact_rows"),
+    Some(Json::number(1000)),
+  )
+  assert_eq(
+    capacity_field(selected_environment, "max_artifact_bytes"),
+    capacity_field(environment, "max_artifact_bytes"),
+  )
   assert_eq(ceiling(assets.environment), Json::number(1000))
   assert_eq(text(originals, "environment.json"), environment)
   assert_eq(text(originals, "config.json"), config)
@@ -1414,7 +1427,7 @@ test "Native default Model policy retains original assets and explicit lower env
   )
   // A retained installation restores its exact selected tuple; it does not
   // regenerate a default under the current Resource/Model policy.
-  let retained = local_product_model_policy_originals(selected, None)
+  let retained = local_product_policy_originals(selected, None)
   assert_true(physical_equal(retained, selected))
   assert_eq(text(retained, "environment.json"), selected_environment)
 }
@@ -1654,4 +1667,50 @@ test "Native Mock readonly JOIN has a record source and a typed listing source" 
   let listings = original.file_sources
   listings.unwrap()[0].retire()
   assert_true(local_command_file_listing(listings, "drive", "files") is None)
+}
+
+///|
+test "project command selects flag then environment then named default" {
+  let previous = @env.get_env_var("ACTQL_PROFILE")
+  defer (match previous {
+    Some(value) => @env.set_env_var("ACTQL_PROFILE", value)
+    None => @env.unset_env_var("ACTQL_PROFILE")
+  })
+  let wire = "{\"version\":\"actql-config/0.1\",\"profile\":\"mock\",\"profiles\":{\"mock\":{\"state_dir\":\"./mock-state\"},\"dev\":{\"state_dir\":\"./dev-state\"},\"prod\":{\"state_dir\":\"./prod-state\"}}}"
+  let project = command().parse(argv=[
+    "--mode", "local", "--config", "actql.config.json", "connect",
+  ])
+  let explicit = command().parse(argv=[
+    "--mode", "local", "--config", "actql.config.json", "--profile", "dev", "connect",
+  ])
+  @env.set_env_var("ACTQL_PROFILE", "prod")
+  let selected = local_project_select_loaded(explicit, "/project", wire)
+  assert_eq(selected.profile, Some("dev"))
+  assert_eq(selected.state_directory, "/project/dev-state")
+  let selected = local_project_select_loaded(project, "/project", wire)
+  assert_eq(selected.profile, Some("prod"))
+  assert_eq(selected.state_directory, "/project/prod-state")
+  for operation in ["status", "result", "adopt", "run"] {
+    let refused = try {
+      ignore(local_project_read_execution_bindings(Some(selected), operation))
+      false
+    } catch {
+      ClientStop(issue) => issue == "LocalProjectBindingsUnavailable"
+    }
+    assert_true(refused)
+  }
+  let unrelated_remote = command().parse(argv=["--mode", "remote", "connect"])
+  assert_true(local_project_read(unrelated_remote) is Ok(None))
+  @env.unset_env_var("ACTQL_PROFILE")
+  let selected = local_project_select_loaded(project, "/project", wire)
+  assert_eq(selected.profile, Some("mock"))
+  assert_eq(selected.state_directory, "/project/mock-state")
+  @env.set_env_var("ACTQL_PROFILE", "missing")
+  let rejected = try {
+    ignore(local_project_select_loaded(project, "/project", wire))
+    false
+  } catch {
+    ClientStop(issue) => issue == "InvalidProjectProfile"
+  }
+  assert_true(rejected)
 }

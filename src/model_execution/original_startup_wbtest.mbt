@@ -99,6 +99,47 @@ test "original Model startup uses same Ledger once and keeps pending output cust
 }
 
 ///|
+test "restoring one unknown Model attempt leaves only the remaining quantity budget" {
+  let rows = prepared_capacity_test_rows()
+  let limits = prepared_capacity_test_limits(100L)
+  let amounts : @resources.QuantityAmounts = {
+    tokens: 99L,
+    cost_units: 0L,
+    duration_ms: 1500L,
+  }
+  let attempt : @resources.QuantityAmounts = {
+    tokens: 33L,
+    cost_units: 0L,
+    duration_ms: 500L,
+  }
+  let capacity : ModelQuantityCapacity = {
+    limits: amounts,
+    per_attempt: attempt,
+  }
+  let grant = original_startup_test_grant(rows, limits, Some(amounts))
+  let execution = original_startup_test_start(
+    rows,
+    grant,
+    limits,
+    Some(capacity),
+  ).unwrap()
+  let state = execution.state
+  restore_model_unknown_quantities(state, 0).unwrap()
+  let used = @resources.quantity_usage(state.ledger)
+  assert_eq(used.uncertain, attempt)
+  assert_eq(amounts.tokens - used.uncertain.tokens, 66L)
+  let historical = state.reservations[0]
+  @resources.ensure_transfer_reservation_capacity(state.ledger, historical, 1L).unwrap()
+  assert_eq(@resources.quantity_usage(state.ledger), used)
+  @resources.settle_reservation(state.ledger, historical).unwrap()
+  assert_eq(@resources.quantity_usage(state.ledger), used)
+  assert_true(request_model_cancel(execution))
+  ignore(advance_model_execution(execution, 1).unwrap())
+  assert_true(cleanup_model_execution(execution).unwrap())
+  assert_true(@relation.cleanup_prepared_infer_rows(rows))
+}
+
+///|
 test "original Model startup unconsumed cleanup checks original row retirement without caller proof" {
   let rows = prepared_capacity_test_rows()
   let limits = prepared_capacity_test_limits(100L)
