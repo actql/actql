@@ -251,7 +251,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     }, failureObserved => {
       const causes = stopFacts(ref, failureObserved);
       return selectModelJournal?.unresolved() === true ? {...causes, unresolvedModelCalls: true} : causes;
-    }, (bound.model !== true && admission.sourceOriginals === undefined) || original.failPreDispatch === undefined ? undefined :
+    }, original.failPreDispatch === undefined ? undefined :
       reserved => original.failPreDispatch!(submission, reserved, current, policy));
     void start(submission, requested, {ref, runDefinition: definition},
       {plan, managedRun, valuesDispatch, ...dispatchSources, ...(selectModelJournal === undefined ? {} : {selectModelJournal}),
