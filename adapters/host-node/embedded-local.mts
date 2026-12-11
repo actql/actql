@@ -5258,7 +5258,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           : undefined;
         const publicationAdmission = {moon, control, prepared, compilation,
           allowed, definition, ...scope, storeAuthorityCid: authorityCid(), now, resultDataPolicy,
-          queryTimePreparation, queryTime, identity};
+          acceptedPolicyCid: local.policy.dataPolicyCid, queryTimePreparation, queryTime, identity};
         const requestIdentity = {principalId: request.principalId, connection: request.connection};
         const {requestId, kind, input, parameters} = request;
         const originalSubmission = JSON.parse(canonicalValueJson({requestId, ...requestIdentity, kind, input, parameters,
