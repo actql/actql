@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
-import {access, appendFile, copyFile, mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {access, appendFile, copyFile, mkdir, mkdtemp, readFile, rm, writeFile, stat} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
@@ -66,7 +66,8 @@ const admissionHttpsOnly = process.argv.includes('--admission-https-only');
 const admissionOnly = admissionHttpsOnly || process.argv.includes('--admission-only');
 const twoSourceEffect = process.argv.includes('--two-source-effect');
 const twoSourceReadApproval = process.argv.includes('--two-source-read-approval');
-const targetReadOnly = process.argv.includes('--target-read-approval');
+const targetReadCombined = process.argv.includes('--target-read-combined');
+const targetReadOnly = targetReadCombined || process.argv.includes('--target-read-approval');
 const modelApprovalOnly = process.argv.includes('--model-approval-only');
 const targetReadApprovalEnabled = !admissionOnly && (targetReadOnly || !(twoSourceEffect || twoSourceReadApproval ||
   modelApprovalOnly || ['--optional-effect-only', '--composed-text', '--composed-infer'].some(flag => process.argv.includes(flag))));
@@ -525,6 +526,7 @@ try {
   for (const name of ['composed-infer-effect-input.mjs',
     'composed-infer-effect.program.template.json', 'composed-infer-effect.expected.json',
     'two-source-read-approval.expected.json', 'effect-target-read-approval.expected.json',
+    'model-resource-cut.fixture.mjs',
     'composed-infer-effect.aql.template',
     'composed-infer-effect-null-assert.aql.template',
     'graph-infer-effect-input.mjs',
@@ -642,6 +644,7 @@ import {resolve} from 'node:path';
 import {createServer} from 'node:https';
 import {createRequire} from 'node:module';
 import {observeTwoSourceProvider} from './two-source-public-query.mjs';
+import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from './model-resource-cut.fixture.mjs';
 import {createInferFailureObserver, waitForPackedCompositionCheckpoint, effectBoundaryFailureData,
   effectCheckpointTerminalData} from './packed-infer-preparation-diagnostic.mjs';
 import {userInfo} from 'node:os';
@@ -657,6 +660,7 @@ const composed = process.env.PACKED_COMPOSED_INFER === '1';
 const twoSourceEffect = process.env.PACKED_TWO_SOURCE_EFFECT === '1';
 const sourceReadApproval = process.env.PACKED_SOURCE_READ_APPROVAL === '1';
 const targetReadApproval = process.env.PACKED_TARGET_READ_APPROVAL === '1';
+const targetReadCombined = process.env.PACKED_TARGET_READ_COMBINED === '1';
 const modelApproval = process.env.PACKED_MODEL_APPROVAL === '1';
 const targetReadApprovalExpected = JSON.parse(readFileSync(
   'effect-target-read-approval.expected.json', 'utf8'));
@@ -781,6 +785,9 @@ if (composed) {
 }
 let remoteHost;
 let remoteServer;
+const assertCombinedJournal = targetReadCombined
+  ? observeLegacyModelDatabaseOpens(resolve(installation.directory, 'state', 'client.sqlite3'))
+  : undefined;
 let connection = {mode: 'local', owner: 'local',
   durability: 'durable', installation};
 if (process.env.PACKED_RCE_TRANSPORT === 'https') {
@@ -826,7 +833,12 @@ async function waitFor(check) {
 }
 try {
   const step = process.argv[2];
-  if (step === 'identity') {
+  if (step === 'target-seed-root') {
+    assert.ok(targetReadApproval);
+    assert.equal(installation.sourceProfilePath, undefined);
+    assert.equal(installation.effectProfilePath, undefined);
+    console.log('combined-root-ready');
+  } else if (step === 'identity') {
     const installation = {
       directory: process.env.ACTQL_LOCAL_STATE_DIR,
       sourceProfilePath: process.env.ACTQL_LOCAL_SOURCE_PROFILE,
@@ -903,6 +915,10 @@ try {
     if (index < 2) {
       assert.equal(checkpoint.requiredArtifact.type, 'read_scope');
       assert.ok(checkpoint.checkpointId.endsWith('-target-' + index));
+      if (targetReadCombined) {
+        const review = await client.reviewCheckpoint(checkpoint);
+        assert.equal('sha256:' + createHash('sha256').update(review.bytes).digest('hex'), checkpoint.reviewProjectionCid);
+      }
     }
     if (step === 'target-answer') {
       assert.ok(index < 2);
@@ -911,6 +927,7 @@ try {
         signer: {keyId: 'reviewer-key', reviewerId: 'reviewer',
           authorityScopeCid: ref.authorityScopeCid, sign: bytes => sign(null, bytes, key)}});
       assert.deepEqual(answered.results.map(item => item.status), ['committed']);
+      if (targetReadCombined) assert.equal((await execution.status()).status, 'resuming');
       console.log('approved');
     } else console.log('held');
   } else if (step === 'source-answer' || step === 'source-resume') {
@@ -1366,6 +1383,10 @@ try {
     await new Promise(resolve => remoteServer.close(resolve));
     await remoteHost.close();
   }
+  if (assertCombinedJournal) {
+    assertCombinedJournal();
+    await assertNoLegacyModelDatabases(installation.directory);
+  }
   if (sourceObservation) {
     appendFileSync('source-calls.jsonl', JSON.stringify(
       sourceObservation.snapshot()) + '\\n');
@@ -1445,10 +1466,19 @@ try {
     childBoundary = {source: 'target-read', protocol: transport};
     server.target.name = 'prior-name';
     const environment: ProfileEnvironment = {...effectEnvironment, PACKED_RCE_TRANSPORT: transport,
-      PACKED_TARGET_READ_APPROVAL: '1', NODE_EXTRA_CA_CERTS: join(root, 'org.crt'),
+      PACKED_TARGET_READ_APPROVAL: '1', PACKED_TARGET_READ_COMBINED: targetReadCombined ? '1' : '0',
+      NODE_EXTRA_CA_CERTS: join(root, 'org.crt'),
       ACTQL_LOCAL_EFFECT_PROFILE: join(root, 'target-read-effect.json'),
       ACTQL_LOCAL_STATE_DIR: join(root, 'target-read-' + transport)};
     delete environment.ACTQL_LOCAL_SOURCE_PROFILE;
+    if (targetReadCombined) {
+      const seed = {...environment};
+      delete seed.ACTQL_LOCAL_EFFECT_PROFILE;
+      const beforeSeed = server.seen.length;
+      assert.equal((await runChild('effect-run.mjs', seed, ['target-seed-root'])).trim(), 'combined-root-ready');
+      assert.equal(server.seen.length, beforeSeed, 'opening without an Effect performs no provider I/O');
+      assert.equal((await stat(join(environment.ACTQL_LOCAL_STATE_DIR, 'state', 'client.sqlite3'))).isFile(), true);
+    }
     const before = server.seen.length;
     const phases = [
       ['submit', [], 'held'], ['target-answer', ['0'], 'approved'],
@@ -1458,7 +1488,8 @@ try {
     ] as const;
     const targetReads = [];
     const effectWrites = [];
-    for (const [index, [step, args, expected]] of phases.entries()) {
+    const selectedPhases = targetReadCombined ? phases.slice(0, 2) : phases;
+    for (const [index, [step, args, expected]] of selectedPhases.entries()) {
       assert.equal((await runChild('effect-run.mjs', environment, [step, ...args])).trim(), expected);
       const calls = server.seen.slice(before);
       targetReads.push(calls.filter(item => item.method === 'GET' &&
@@ -1469,11 +1500,17 @@ try {
       assert.equal(targetReads[index], targetReadApprovalExpected.targetReadCounts[index]);
       assert.equal(effectWrites[index], targetReadApprovalExpected.effectWriteCounts[index]);
     }
+    if (targetReadCombined) {
+      console.log('packed combined Effect target wait and signed answer ' +
+        JSON.stringify({transport, targetReads, effectWrites, legacyDatabaseOpens: 0}));
+      continue;
+    }
     assert.deepEqual(server.seen.slice(before).filter(item => item.method === 'PATCH')
       .map(item => ({target: item.path.split('/').slice(-2).join('/'), body: JSON.parse(item.body!)}))
       .sort((a, b) => a.target.localeCompare(b.target)), targetReadApprovalExpected.writes);
     console.log('packed Effect target-read approval acceptance ' + JSON.stringify({
-      transport, phases: phases.map(([step]) => step), targetReads, effectWrites,
+      transport, rootKind: targetReadCombined ? 'retained-combined' : 'fresh',
+      phases: phases.map(([step]) => step), targetReads, effectWrites,
       expected: 'effect-target-read-approval.expected.json'}));
   }
 

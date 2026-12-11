@@ -77,7 +77,8 @@ type Checkpoints = Readonly<{
 }>;
 type TargetAuthority = InstalledTarget['authorization'];
 type Options = Readonly<{
-  checkpoints?: Checkpoints; runId: string; runDefinitionCid: string; unitId: string;
+  checkpoints?: Checkpoints; firstTargetAuthorization?: Checkpoints['effectTargetAuthorization'];
+  runId: string; runDefinitionCid: string; unitId: string;
   declaredResults: readonly string[]; submission: unknown; inventory: unknown; principalId: string;
   resume?: ClaimContext; signal?: AbortSignal; journalPort?: Journal; effectTargetAuthority?: TargetAuthority;
   allowDefer?: boolean; assertCurrent?(): SynchronousRuntimeData; assertOriginalCurrent?(): SynchronousRuntimeData;
@@ -108,16 +109,20 @@ export function assertEffectTargetReadBinding(binding: unknown, expected?: unkno
   }
 }
 
-export async function effectTargetReadContinuation({checkpoints, runId,
+export async function effectTargetReadContinuation({checkpoints, firstTargetAuthorization, runId,
   runDefinitionCid, unitId, declaredResults, submission, inventory,
   principalId, resume, signal, journalPort, effectTargetAuthority,
   allowDefer = true, assertCurrent = () => {}, assertOriginalCurrent}: Options) {
-  if (checkpoints === undefined) fail('EffectTargetCheckpointUnavailable');
+  const openTargetAuthorization = firstTargetAuthorization ?? checkpoints?.effectTargetAuthorization;
+  if (openTargetAuthorization === undefined || (resume !== undefined && checkpoints === undefined)) {
+    fail('EffectTargetCheckpointUnavailable');
+  }
   submission = JSON.parse(canonicalValueJson(submission, {dataKeys: true}));
   const bound = effectTargetReadInventory(inventory);
   const states = bound.targets.map((target): State => ({target}));
   assertOriginalCurrent?.();
-  const savedRecords = await checkpoints.inspectEffectTargetApprovals(runId, runDefinitionCid);
+  const savedRecords = firstTargetAuthorization === undefined
+    ? await checkpoints!.inspectEffectTargetApprovals(runId, runDefinitionCid) : [];
   assertOriginalCurrent?.();
   let live = true;
   let ready = false;
@@ -191,15 +196,15 @@ export async function effectTargetReadContinuation({checkpoints, runId,
         states[saved.pending_target as number] === undefined) fail('EffectTargetBindingChanged');
   };
   if (resume !== undefined) validate(resume.continuation);
-  const port = resume === undefined ? journalPort : {...checkpoints.journal,
-    persistCheckpoint: (checkpoint: CheckpointInput) => checkpoints.journal.completeResume(
+  const port = resume === undefined ? journalPort : {...checkpoints!.journal,
+    persistCheckpoint: (checkpoint: CheckpointInput) => checkpoints!.journal.completeResume(
       resume.claim as Parameters<InstalledJournal['completeResume']>[0],
       {checkpoint}) as ReturnType<Journal['persistCheckpoint']>,
   };
   try {
     for (const state of states) {
       assertOriginalCurrent?.();
-      state.gate = await checkpoints.effectTargetAuthorization({runId,
+      state.gate = await openTargetAuthorization({runId,
         runDefinitionCid, unitId, declaredResults, inventoryCid: bound.inventoryCid,
         target: state.target, continuation,
         ...(effectTargetAuthority === undefined ? {} : {effectTargetAuthority}),

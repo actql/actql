@@ -65,8 +65,17 @@ type EffectCheckpointCapture = Readonly<{body: Uint8Array; claims: readonly Effe
 }>[]; source_shares: readonly Readonly<{original: object; member_source: object}>[]; source_record_bytes: number}>;
 type PersistEffectCheckpoint = (input: EffectCheckpointGate, continuation: string, review: unknown,
   capture: EffectCheckpointCapture) => Promise<EffectCheckpointReceipt>;
+type PersistEffectTargetCheckpoint = (input: EffectCheckpointGate, continuation: string,
+  review: string) => Promise<EffectCheckpointReceipt>;
 type PhysicalEffect = Parameters<NodeValuesPhysicalContinuation<unknown>>;
 type EffectWaitingRuntime = Readonly<{
+  clientCommitNodeEffectTargetWaiting(journal: Journal['scopedFacts'], claim: PhysicalEffect[1],
+    body: string, binding: Readonly<{authorization_context_cid: string; environment_binding_cid: string}>,
+    at: string, access: Readonly<{current(): boolean; fund_body(bytes: bigint): boolean;
+      fund_run: NodeValuesSubmissionOriginal['fundRun']; fund_nested: NodeValuesSubmissionOriginal['fundEncode']}>,
+    approval: string, continuation: string, review: string,
+    storage: Parameters<Parameters<NodeModelEvidenceLoan>[0]>[0] & {fund(bytes: bigint): boolean},
+    maxReservations: bigint): SynchronousRuntimeData;
   clientCommitNodeEffectWaiting(journal: Journal['scopedFacts'], claim: PhysicalEffect[1],
     body: string, binding: Readonly<{authorization_context_cid: string; environment_binding_cid: string}>,
     at: string, fundRun: NodeValuesSubmissionOriginal['fundRun'],
@@ -85,6 +94,7 @@ type EffectStart = Readonly<{
     ref: Reference;
     claim: PhysicalEffect[1];
     persistCheckpoint: PersistEffectCheckpoint;
+    persistTargetCheckpoint: PersistEffectTargetCheckpoint;
     selectModelJournal?: SelectModelJournal;
     retainExecution(execution: Parameters<PhysicalEffect[0]>[0]): void;
   }>): Promise<Readonly<{checkpoint?: Readonly<{checkpointCid: string}>; status?: string}> | undefined>;
@@ -318,34 +328,53 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
 
   function bindEffectCheckpoint(prepared: NodeValuesSubmissionOriginal, claim: PhysicalEffect[1],
       assertSameOwner: PhysicalEffect[2]) {
-    const {current, fundRun, fundEncode} = prepared;
+    const {current, fundBody, fundRun, fundEncode} = prepared;
     const runtime = moon as EffectWaitingRuntime;
     let confirmed: Readonly<{cid: string; observe(): boolean}> | undefined;
-    const persist: PersistEffectCheckpoint = (gate, continuation, review, capture) => original.withCheckpointEvidenceKey(evidence => {
+    const checkpointInput = (gate: EffectCheckpointGate) => {
       const {body, binding, authorities, decisionSubjectCid, requestedClaims, configurationCid} = gate;
-      const receipt = control.withCheckpointReview(review, admitted => runtime.clientCommitNodeEffectWaiting(journal.scopedFacts, claim,
-        typeof body === 'string' ? body : JSON.stringify(body), {
+      return {
+        body: typeof body === 'string' ? body : JSON.stringify(body),
+        binding: {
           authorization_context_cid: binding.authorizationContextCid,
           environment_binding_cid: binding.environmentBindingCid,
-        }, now(), fundRun, fundEncode, (bytes, nodes, depth, held) => fundEncode(bytes + held, nodes, depth),
-        () => {
-          if (current() !== true) throw unavailable();
-          assertSameOwner();
-        }, JSON.stringify({
+        },
+        approval: JSON.stringify({
           authorities: authorities.map(({keyId, reviewerId}) => ({key_id: keyId, reviewer_id: reviewerId})),
           configuration_cid: configurationCid ?? null,
           decision_subject_cid: decisionSubjectCid,
           requested_claims: [...requestedClaims].sort(),
-        }), continuation, admitted, {...evidence, fund: bytes => original.fundModelEvidence(prepared, bytes)},
-        BigInt(localSqliteFormat.ordinaryReservationLimit), capture));
+        }),
+      };
+    };
+    const assertCurrent = () => {
+      if (current() !== true) throw unavailable();
+      assertSameOwner();
+    };
+    const evidenceLimit = BigInt(localSqliteFormat.ordinaryReservationLimit);
+    const receiptOf = (receipt: SynchronousRuntimeData) => {
       const runStateWire = runtimeField(receipt, 3) as string;
       const checkpointCid = runtimeField(receipt, 0) as string;
       confirmed = {cid: checkpointCid, observe: runtimeField(receipt, 4) as () => boolean};
       return Object.freeze({checkpointCid,
         checkpointId: runtimeField(receipt, 1) as string, runId: runtimeField(receipt, 2) as string,
         runState: JSON.parse(runStateWire) as WireRunState, runStateWire});
+    };
+    const persist: PersistEffectCheckpoint = (gate, continuation, review, capture) => original.withCheckpointEvidenceKey(evidence => {
+      const {body, binding, approval} = checkpointInput(gate);
+      return receiptOf(control.withCheckpointReview(review, admitted => runtime.clientCommitNodeEffectWaiting(journal.scopedFacts, claim,
+        body, binding, now(), fundRun, fundEncode, (bytes, nodes, depth, held) => fundEncode(bytes + held, nodes, depth),
+        assertCurrent, approval, continuation, admitted, {...evidence, fund: bytes => original.fundModelEvidence(prepared, bytes)},
+        evidenceLimit, capture)));
     });
-    return {persist, observe(checkpointCid: string) {
+    const persistTarget: PersistEffectTargetCheckpoint = (gate, continuation, review) => original.withCheckpointEvidenceKey(evidence => {
+      const {body, binding, approval} = checkpointInput(gate);
+      return receiptOf(runtime.clientCommitNodeEffectTargetWaiting(journal.scopedFacts, claim, body, binding, now(),
+        {current() {assertCurrent(); return true;},
+          fund_body: bytes => fundBody(encodeJournalWord64(bytes, 'i64')), fund_run: fundRun, fund_nested: fundEncode},
+        approval, continuation, review, {...evidence, fund: bytes => original.fundModelEvidence(prepared, bytes)}, evidenceLimit));
+    });
+    return {persist, persistTarget, observe(checkpointCid: string) {
       return confirmed?.cid === checkpointCid ? confirmed.observe() : undefined;
     }};
   }
@@ -382,7 +411,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
             const waiting = bindEffectCheckpoint(prepared, original, assertSameOwner);
             let checkpoint: Readonly<{checkpointCid: string}> | undefined;
             const result = await effect.run({...scope, ref, claim: original, selectModelJournal: modelJournal,
-              persistCheckpoint: waiting.persist, retainExecution(execution) {
+              persistCheckpoint: waiting.persist, persistTargetCheckpoint: waiting.persistTarget, retainExecution(execution) {
                 const observe = bindStop(execution, waiting.observe);
                 scope.retainExecution(execution, (receipt, outcome) => {
                   if (checkpoint !== undefined) return observe(receipt, {checkpoint});

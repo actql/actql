@@ -522,7 +522,9 @@ pub fn client_commit_node_effect_target_waiting(
           resume_binding,
           at,
           stage => client_fund_node_run_journal_decode(stage, access.fund_run),
-          (bytes, nodes, depth, _) => access.fund_output(bytes, nodes, depth),
+          (bytes, nodes, depth, held) => {
+            access.fund_output(bytes + held, nodes, depth)
+          },
         )
         is Ok((plan, record)) &&
         @publication.private_evidence_record_bytes(continuation.length())
@@ -1084,6 +1086,30 @@ pub fn client_read_node_checkpoint_review(
         }
         artifact
       }
+      TargetReadReview(selected) => {
+        let checkpoint = match selected {
+          PendingEffect(waiting) => waiting.checkpoint
+          ClosedEffect(closed) if closed.checkpoint.resolution_cid is Some(_) =>
+            closed.checkpoint
+          ClosedEffect(_) => return Err(denied)
+        }
+        guard checkpoint.artifact.checkpoint_cid == checkpoint_cid &&
+          access.fund_output(
+            3 * bytes.length(),
+            bytes.length().min(limits.max_nodes),
+            limits.max_depth,
+          )
+          is Ok(_) else {
+          return Err(unavailable)
+        }
+        let wire = @utf8.decode(bytes) catch { _ => return Err(unavailable) }
+        guard @sha.text_hex(wire) is Ok(digest) &&
+          "sha256:" + digest ==
+          checkpoint.artifact.checkpoint.review_projection_cid else {
+          return Err(unavailable)
+        }
+        checkpoint.artifact.checkpoint.review_projection_cid
+      }
       ClosedModelReview(_) => return Err(unavailable)
       ModelReview(model) => {
         let (_, record) = @publication_host.client_model_waiting_originals(
@@ -1187,6 +1213,8 @@ fn read_node_configured_checkpoint_resolution(
     match original {
       Some(EffectReview(effect)) =>
         Ok(@publication_host.EffectResolutionOriginal(effect))
+      Some(TargetReadReview(target)) =>
+        Ok(@publication_host.TargetReadResolutionOriginal(target))
       Some(ClosedModelReview(closed)) =>
         Ok(
           @publication_host.ClosedModelResolutionOriginal(
@@ -2471,18 +2499,17 @@ pub fn client_resolve_node_checkpoint(
         checkpoint_cid: receipt.verified.checkpoint_cid,
         run_definition_cid,
       })
-      let model = receipt.checkpoint_kind == @checkpoint.ModelInvocation
       answered(
         "committed",
         receipt.verified.decision,
         receipt.verified.resolution_cid,
         Some(run_definition_cid),
-        if model {
-          None
-        } else {
+        if receipt.checkpoint_kind == @checkpoint.EffectSet {
           target
+        } else {
+          None
         },
-        if model {
+        if receipt.checkpoint_kind == @checkpoint.ModelInvocation {
           target
         } else {
           None

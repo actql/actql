@@ -5407,7 +5407,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           observePublication: ref => publication.withStoredPublicationObservation(ref, original.current,
             requireSubmissionWork(request).fund, () => true, local.publisher.authorityInScope).stored.kind === 'found',
           observeBeforeStart: () => undefined,
-          async run({ref, signal, claim, persistCheckpoint, retainExecution, beginPhysicalWork, observePreEffectFailure, selectModelJournal}) {
+          async run({ref, signal, claim, persistCheckpoint, persistTargetCheckpoint,
+              retainExecution, beginPhysicalWork, observePreEffectFailure, selectModelJournal}) {
             type Capture = ReturnType<typeof publication.captureEffectResult>;
             type CapturePayload = Awaited<ReturnType<Capture['source']>>;
             type WaitingCapture = NonNullable<Parameters<typeof persistCheckpoint>[3]>;
@@ -5425,7 +5426,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             };
             const bindStorage = local.publisher.bindPayloadStorage(moon, assertCurrent,
               bytes => original.fundBody(encodeJournalWord64(bytes, 'i64')));
-            const result = await effectInstallation!.execute({...facts, ref, signal, moon, control, store: runStore,
+            const execute = (targetReads?: Awaited<ReturnType<typeof effectTargetReadContinuation>>) =>
+              effectInstallation!.execute({...facts, ref, signal, moon, control, store: runStore, targetReads,
               beginPhysicalWork, observePreEffectFailure, retainExecution, managedEffect: managed,
               originalSubmittedIntent: {intent: original.intent, referenceWire: original.referenceWire, assertCurrent},
               assertContinuationCurrent: assertCurrent,
@@ -5567,6 +5569,52 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 });
               },
             });
+            const selectedTarget = selectedInstalledEffect(facts);
+            const result = selectedTarget?.targetReadInventory === undefined
+              ? await execute()
+              : await withCombinedCheckpointDecision(checkpointInstallation(config),
+                checkpointSigning!, local.principal, async authority => {
+                  if (authority.binding.authorizationContextCid !== binding.authorizationContextCid ||
+                      authority.binding.environmentBindingCid !== binding.environmentBindingCid) {
+                    throw clientOperationError('EffectTargetCheckpointConfigurationChanged');
+                  }
+                  const targetCurrent = () => {
+                    signal?.throwIfAborted();
+                    assertCurrent();
+                    if (updateTargetOriginals?.selectionsOf(prepared) !== undefined) selectedInstalledEffect(facts);
+                    return undefined;
+                  };
+                  targetCurrent();
+                  const {validUntil} = control.runDefinitionLifetime(definition, ref.runDefinitionCid);
+                  const targetReads = await effectTargetReadContinuation({
+                    runId: control.runDefinitionRunId(definition),
+                    runDefinitionCid: ref.runDefinitionCid,
+                    unitId: moon.clientProgramEffectCompilationUnitId(compilation),
+                    declaredResults: moon.clientProgramEffectCompilationResultNames(compilation),
+                    submission: originalSubmission, principalId: local.principal, signal,
+                    inventory: selectedTarget.targetReadInventory!({...facts, moon}),
+                    effectTargetAuthority: installedEffect?.effects === undefined ? undefined : selectedTarget.targetReadAuthorization,
+                    assertCurrent: targetCurrent, assertOriginalCurrent: targetCurrent,
+                    firstTargetAuthorization(input) {
+                      let held: Readonly<{review: string; continuation: string}> | undefined;
+                      return authority.openTargetRead(input, {
+                        submitResolution: resolveCheckpoints,
+                        async persistCheckpoint(gate) {
+                          if (held === undefined) throw clientOperationError('OriginalEffectReviewUnavailable');
+                          const {review, continuation} = held;
+                          held = undefined;
+                          waiting = await persistTargetCheckpoint(gate, continuation, review);
+                          return waiting;
+                        },
+                      }, async (_id, runDefinitionCid, review, continuation) => {
+                        if (runDefinitionCid !== ref.runDefinitionCid) throw clientOperationError('EffectContinuationRunMismatch');
+                        held = {review, continuation};
+                        return [bytesCid(review), bytesCid(continuation)];
+                      }, validUntil);
+                    },
+                  });
+                  return execute(targetReads);
+                });
             if (result?.status === 'waiting_checkpoint') {
               if (waiting !== undefined) return {...result, checkpoint: waiting};
               if ('checkpoint' in result) return {...result, checkpoint: result.checkpoint as Readonly<{checkpointCid: string}>};
