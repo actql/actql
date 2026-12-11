@@ -71,6 +71,20 @@ test('original failure site survives actual managed and publication wrappers', a
   assert.deepEqual(Object.keys(detail.primaryDiagnostic).sort(), ['kind', 'message', 'phase']);
 });
 
+test('dispatch exposes a bounded cause chain and stage without error values', async () => {
+  let reads = 0;
+  const leaf = Object.assign(new TypeError('private payload'), {code: 'PrivateTokenLikeACode'});
+  Object.defineProperty(leaf, 'cause', {get() {reads++; throw new Error('private getter');}});
+  const primary = Object.assign(new Error('private request', {cause: leaf}), {code: 'ERR_SQLITE_ERROR'});
+  const detail = await observe(new CapturedRunPublicationError(primary, undefined));
+  assert.equal(detail.failureStage, 'dispatch_execution');
+  assert.deepEqual(detail.causeCodes, ['CapturedRunPublicationFailed', 'ERR_SQLITE_ERROR', 'TypeError']);
+  assert.equal(reads, 0);
+  const loop = new Error('private loop');
+  loop.cause = loop;
+  assert.deepEqual((await observe(loop)).causeCodes, ['Error']);
+});
+
 test('original typed diagnostic stays ahead of optional original code site', async () => {
   const primary = Object.assign(failure(), {primaryDiagnostic: Object.freeze({
     code: 'MoonBitHostFailure', phase: 'local_managed_advance', kind: 'control_work',

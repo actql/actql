@@ -1,8 +1,74 @@
 // Inert diagnostics of the existing dispatch Owner and SAME Journal frame.
-// No product module is re-executed, error chain followed, input checked,
+// No product module is re-executed, arbitrary Error text inspected, input checked,
 // execution state changed or cleanup/current authority issued here.
 import {originalDispatchFailureSnapshot} from '../host-common/dispatch-failure-observation.mjs';
 import {types as nodeTypes} from 'node:util';
+
+// Only fixed internal and system codes may appear in retained CI evidence.
+const failureCodes = new Set([
+  'CapturedRunExecutionFailed', 'CapturedRunPublicationFailed',
+  'ClientDispatchFailed', 'ClientDispatchCleanupPending', 'ClientDispatchCleanupOwnerInvalid',
+  'ClientDispatchCleanupOwnerAlreadyRetained', 'ClientDispatchOriginalUnavailable',
+  'ClientDispatchFailureObservationUnavailable', 'ClientOperationUnavailable',
+  'ClientRunStopCleanupOriginalUnavailable', 'ClientSourceCleanupPending',
+  'ClientCleanupPending', 'InstalledHostCleanupPending', 'InstalledHostInitialControlCleanupPending',
+  'InstalledLocalConnectionCleanupPending', 'InstalledSourceProducerCleanupPending',
+  'InstalledInferAuthorityUnavailable', 'InstalledInferDispatchUnavailable',
+  'ModelOriginalCurrentCutUnavailable', 'ModelReconciliationRequestUnavailable',
+  'PublicationStoreCleanupPending', 'MoonBitHostFailure',
+  'ERR_SQLITE_ERROR', 'ERR_SQLITE_BUSY', 'SQLITE_BUSY', 'SQLITE_LOCKED', 'EIO', 'ENOSPC',
+]);
+
+function failureData(value: unknown, key: PropertyKey): unknown {
+  if (value === null || typeof value !== 'object' || nodeTypes.isProxy(value)) return undefined;
+  return Object.getOwnPropertyDescriptor(value, key)?.value;
+}
+
+function knownFailureCode(failure: unknown): string | undefined {
+  return [failureData(failure, 'code'), failureData(failure, 'message')].find(
+    (value): value is string => typeof value === 'string' && failureCodes.has(value));
+}
+
+export function dispatchCauseCodes(failure: unknown): readonly string[] {
+  const codes: string[] = [];
+  const seen = new Set<object>();
+  for (let depth = 0; depth < 8 && failure !== null && typeof failure === 'object'; depth++) {
+    if (nodeTypes.isProxy(failure) || seen.has(failure)) break;
+    if (!nodeTypes.isNativeError(failure)) {
+      codes.push('UnknownCause');
+      break;
+    }
+    seen.add(failure);
+    const known = knownFailureCode(failure);
+    const prototype = Object.getPrototypeOf(failure);
+    codes.push(known ?? (prototype === TypeError.prototype ? 'TypeError'
+      : prototype === RangeError.prototype ? 'RangeError'
+      : prototype === AggregateError.prototype ? 'AggregateError' : 'Error'));
+    const errors = failureData(failure, 'errors');
+    failure = failureData(failure, 'cause') ?? failureData(failure, 'primaryFailure') ??
+      (Array.isArray(errors) && !nodeTypes.isProxy(errors) ? failureData(errors, 0) : undefined);
+  }
+  return Object.freeze(codes);
+}
+
+export function dispatchPendingCleanupCodes(failure: unknown): readonly string[] {
+  const entries = failureData(failure, 'failures');
+  if (!Array.isArray(entries) || nodeTypes.isProxy(entries)) return [];
+  const codes = new Set<string>();
+  for (let index = 0; index < Math.min(entries.length, 8); index++) {
+    const entry = failureData(entries, index);
+    for (const stage of ['primary', 'close', 'cleanup', 'finish', 'release', 'preparation']) {
+      const original = failureData(entry, stage);
+      // Drain retains plain failure snapshots. Use their allowlisted code without classifying their type.
+      const retainedCode = nodeTypes.isNativeError(original) ? undefined : knownFailureCode(original);
+      for (const code of retainedCode === undefined ? dispatchCauseCodes(original) : [retainedCode]) {
+        codes.add(`${stage}:${code}`);
+        if (codes.size === 8) return Object.freeze([...codes]);
+      }
+    }
+  }
+  return Object.freeze([...codes]);
+}
 
 type DescribeCause = (cause: string) => string | undefined;
 type Diagnostic = Readonly<Record<string, unknown>>;
