@@ -1142,6 +1142,8 @@ pub fn client_first_effect_saved_admission_wire(ClientSavedSubmissionSnapshot, C
 
 pub fn client_first_file_effect_compilation_measurement(PreparedClientEffectComputation, ClientEffectNormalization) -> ClientEffectCompilationConstructionInput?
 
+pub fn client_host_connection_matches(String, String, (String, String), String, String, String, (String, String)?) -> Bool
+
 pub fn client_infer_call_scope_artifact(ClientInferCallScope) -> @run_publication.RunEvidenceValue
 
 pub fn client_infer_call_scope_input(ClientInferCallScope) -> @execution_relation.CompletedOutput?
