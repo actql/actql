@@ -5,7 +5,7 @@ import {captureSourceAliasConstruction} from './source-alias-construction.mjs';
 import {localProjectFilesystem} from './local-files-native.mjs';
 import {createInstalledHostServices, installedSourceConfigurationReader,
   completeInstalledSourceInitialization, borrowInstalledSourceInitialization,
-  retireInstalledSourceInitialization, installedAccountConstruction,
+  retireInstalledSourceInitialization, bindInstalledHostDecider, installedAccountConstruction,
   closeInstalledAccountConstruction} from './installed-host-services.mjs';
 import {createAccountConstruction, readAccountOriginal} from './account-construction.mjs';
 import {openHostInitializationPreparation, closeHostInitializationPreparation}
@@ -1065,7 +1065,9 @@ import type {installLocalSnapshotStore} from
   '../local-node/retained-store.mjs';
 import {INSTALLED_EFFECT_CHECKPOINT_LIMITS} from '../host-common/installed-checkpoint-codec-limits.mjs';
 import {checkpointSigner, hasInstalledCheckpointOptions, installHostRunAcceptance, openInstalledEffectCheckpointAuthorization,
-  selectInstalledCheckpointRoute, installedCheckpointLimits, withCombinedCheckpointDecision} from './client-checkpoints.mjs';
+  selectInstalledCheckpointRoute, installedCheckpointLimits, withCombinedCheckpointDecision,
+  hasInstalledHostDecider, installedHostDeciderOptions} from './client-checkpoints.mjs';
+import {ExecutionAuthorizationError, requireAuthorizedDispatch} from '../host-common/authorization-gate.mjs';
 import {checkpointRoles, trustedReviewers} from './client-checkpoint-admission-inputs.mjs';
 import {createLocalCheckpointAnswer, createLocalSigningOriginalReader} from './local-checkpoint-answer.mjs';
 import {installClientOwnerObservations} from './client-owner-observations.mjs';
@@ -2722,7 +2724,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       async requiresOriginalPreparation(wire) {
         const runtime = await import(runtimeUrl.href);
         return runtime.clientNodeAccountRequiresOriginalPreparation(runtime.executionAuthorizationAdmit(wire),
-          mode === 'local' ? principalId : undefined, checkpointAuthorization.siteKey ?? 'actql-remote-host', REALIZATION_KEY);
+          mode === 'local' ? principalId : undefined, checkpointAuthorization.siteKey ?? 'actql-remote-host', REALIZATION_KEY,
+          hasInstalledHostDecider(checkpointAuthorization));
       },
     });
   // Stage 4b moves the pre-Run holds of an already installed legacy Host.
@@ -2914,6 +2917,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       (provider.taskOriginals?.() ?? [provider]).some(original => !installedModelDispatchReady(original))));
   const useCanonicalResult = eligibleForCanonicalResult &&
     (retainedEffectRoot || mockSourceInstallation || !requiresLegacyModelPreparation);
+  const installedDecider = useCanonicalResult && authorization != null && hasInstalledHostDecider(authorization)
+    ? installedHostDeciderOptions(authorization,
+      [...trustedReviewers(authorization.reviewers).values()].map(reviewer => reviewer.reviewerId)) : undefined;
+  if (installedDecider !== undefined) bindInstalledHostDecider(installationServices, installedDecider);
+  const sourceDecider = installedDecider === undefined ? undefined : {...installedDecider, decideInChildScope: true};
   if (eligibleForCanonicalResult && !useCanonicalResult) {
     rootCreation = await admitExistingStoreLayout();
     await selectedJournalOwner.preparePublicationEvidence?.(moon, storeAuthorityCid);
@@ -3281,7 +3289,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       mockAccount = await preparation.initializeMockAccount(moon, principalId, authorization, mockModels, 'source');
       if (mockAccount !== undefined) authorization = mockAccount.authorization;
       sourceProfile = await preparation.installMockSources(moon, baseEnvironmentWire,
-        () => createLocalAuthorizationGate({...authorization, principal: principalId, accountConstruction}) as ReturnType<MockSourceInstallation['authorizationFor']>,
+        () => createLocalAuthorizationGate({...authorization, ...sourceDecider,
+          principal: principalId, accountConstruction}) as ReturnType<MockSourceInstallation['authorizationFor']>,
         installationServices, (connection, resource, bodyBytes) => {
           selectedJournalOwner.assertCurrent();
           const installed = projectCanonicalHost;
@@ -3321,7 +3330,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         }
       }
       sourceProfile = await preparation.installProjectSources(moon, baseEnvironmentWire,
-        () => createLocalAuthorizationGate({...authorization, principal: principalId, accountConstruction}) as ReturnType<ProjectSourceInstallation['authorizationFor']>) as ProjectContentSource & InstalledHostSourceProfile;
+        () => createLocalAuthorizationGate({...authorization, ...sourceDecider,
+          principal: principalId, accountConstruction}) as ReturnType<ProjectSourceInstallation['authorizationFor']>) as ProjectContentSource & InstalledHostSourceProfile;
       if (preparation.sourcePreparation() !== installationSourcePreparation) {
         throw clientOperationError('InstalledSourcePreparationChanged');
       }
@@ -3794,6 +3804,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   async function prepareInstalledAcquisition(input: Pick<DispatchInstallation, 'registry' | 'values' | 'fragment' | 'ordered'> &
       Readonly<{preparedProgram: unknown; requestIdentity: unknown; occurrence: AcquisitionOccurrence;
       sourceAccess?: SourceAccess; preparedSource?: Parameters<AcquireSource>[3]; requireImmediateReadAuthorization: boolean;
+      decisionAccess?(access: SourceAccess, sourceRef: string): SourceAccess;
       requireSourceReadBeforeAdmission?: boolean}>,
       diagnostic: ReturnType<typeof createDiagnosticObserver>) {
     const {preparedProgram, requestIdentity, occurrence} = input;
@@ -3801,8 +3812,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       preparedProgram, requestIdentity, occurrence.stage, occurrence.input));
     const kind = moon.clientProgramSelectedSourceInputKind(selected);
     if (kind !== 'query' && kind !== 'whole-input') throw clientOperationError('InstalledSourcePreparationMismatch');
-    const adapter = installedSourceFor(sourceProfile, moon.clientProgramSelectedSourceInputRef(selected));
-    return prepareConfiguredSourceMember(adapter, input, diagnostic, clientOperationError);
+    const sourceRef = moon.clientProgramSelectedSourceInputRef(selected);
+    const adapter = installedSourceFor(sourceProfile, sourceRef);
+    return prepareConfiguredSourceMember(adapter, {...input,
+      sourceAccess: input.decisionAccess?.(adapter.sourceAccess, sourceRef) ?? input.sourceAccess},
+    diagnostic, clientOperationError);
   }
   const installedEffectFeatures = [textTimeEnabled, true, true, true, true, calendarArtifact !== undefined, false] as const;
   updateTargetOriginals = installUpdateTargetOriginals({moon, control, installedEffect,
@@ -4617,7 +4631,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   }
   if (useCanonicalResult) {
     const checkpointSigning = authorization != null &&
-        (checkpointRoute === 'combined-signed' || checkpointRoute === 'combined-model' ||
+        (installedDecider !== undefined || checkpointRoute === 'combined-signed' || checkpointRoute === 'combined-model' ||
           authorization.hostKey !== undefined || authorization.reviewers !== undefined ||
           retainedEffectRoot && checkpointRoute === 'combined' && hasInstalledCheckpointOptions(authorization)) ? {
         trusted: trustedReviewers(authorization.reviewers), attest: checkpointSigner(authorization.hostKey),
@@ -4666,6 +4680,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       actor => checkpointActors?.canList(actor) ?? actor === principal);
     const checkpointInstallation = (config: NonNullable<typeof authorization>) => ({
       ...scope, ...checkpointSourceOptions(), authorization: standardLocal ? {...config, ...localAuthorization} : config,
+      decider: installedDecider,
       ownerPrincipal: principal,
       siteKey: config.siteKey ?? 'actql-remote-host',
       realizationKey: sourceProfile?.realizationKey ?? REALIZATION_KEY, environmentCid: evidenceCid,
@@ -4799,7 +4814,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     type JournalRequest = HostRequest<'submit-intent' | 'submit-named-intent' | 'lookup-submission' | 'lookup-request'>;
     type SubmissionWork = {readonly request: JournalRequest; readonly returned: Promise<void>;
       readonly fund: ReturnType<typeof bindNodeJournalReadFunding>; readonly retainedRead: object;
-      readonly releaseFunding: () => void; operation?: Promise<unknown>};
+      readonly releaseFunding: () => void; operation?: Promise<unknown>;
+      decisionClosures: (() => unknown)[]; assertPreparationCurrent?(): void};
     const submissionWork = new WeakMap<object, SubmissionWork>();
     const requireSubmissionWork = (request: object) => {
       const original = submissionWork.get(request);
@@ -4822,13 +4838,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const releaseFunding = () => {
         if (!funded) return;
         funded = false;
-        workspace.close(request, failure);
+        try {for (const close of original?.decisionClosures ?? []) close();}
+        finally {workspace.close(request, failure);}
       };
       let original: SubmissionWork | undefined;
       try {
         const fund = bindNodeJournalReadFunding(workspace, request);
         const retainedRead = moon.clientBindNodeValuesRetainedRead(local.policy.original, fund.nested, fund.construction);
-        original = {request, fund, retainedRead, releaseFunding,
+        original = {request, fund, retainedRead, releaseFunding, decisionClosures: [],
           returned: new Promise<void>(resolve => {returned = resolve;})};
         submissionWork.set(request, original);
         return await use(request);
@@ -4876,7 +4893,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     let runValuesInfer: Parameters<typeof installNodeValuesClientDispatchOwner>[0]['runInfer'];
     let runModel: ReturnType<typeof installNodeInferRun> | undefined;
     if (modelInstallation !== undefined) {
-      const gate = await createLocalAuthorizationGate({...localAuthorization, principal: local.principal});
+      const gate = await createLocalAuthorizationGate({...localAuthorization, decide: undefined, principal: local.principal});
       const modelContext = {accountId: gate.accountId, configurationCid: gate.configurationCid, contextCid: gate.contextCid};
       gate.close();
       const originalStoreAuthorityCid = authorityCid();
@@ -4897,7 +4914,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             }
             const authorities = [...checkpointSigning.trusted.values()].map(({keyId, reviewerId}) => ({keyId, reviewerId}));
             const configuredGate = {...gate, account: {...localAuthorization,
-              answeringAuthorities: configuration.answeringAuthorities ?? authorities.map(item => item.reviewerId)}};
+              answeringAuthorities: configuration.answeringAuthorities ?? authorities.map(item => item.reviewerId),
+              ...installedDecider}};
             if (modelWaitingCheckpoint === undefined) return openInstalledModelAuthorization(configuredGate, inputs);
             const {binding} = await withCombinedCheckpointDecision(checkpointInstallation(configuration),
               checkpointSigning, local.principal, ({binding}) => ({binding}));
@@ -4962,11 +4980,35 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       beforePublication: prepared => preparation.managedComputeReservePublication(moon, prepared as object)});
     const currentSubmission = (request: HostConnectionInput) => {
       if (!hostConnection(request)) return false;
-      const operation = requireSubmissionWork(request).request;
+      const work = requireSubmissionWork(request);
+      if (work.assertPreparationCurrent !== undefined) {
+        work.assertPreparationCurrent();
+        return true;
+      }
+      const operation = work.request;
       if (!('attemptRef' in operation)) return true;
       return moon.clientAuthorizeNodeLocalSubmission(
         local.policy.original, currentAccount(), sourceProfile?.realizationKey ?? REALIZATION_KEY) === true;
     };
+    function sourceDecisionAccess(request: HostConnectionInput, requested: unknown, occurrence: AcquisitionOccurrence,
+        access: SourceAccess, sourceRef: string): SourceAccess {
+      const original = access?.authorization as Awaited<ReturnType<typeof createLocalAuthorizationGate>> | undefined;
+      if (original === undefined || typeof original.withDecisionContext !== 'function') {
+        throw clientOperationError('InstalledSourceDecisionUnavailable');
+      }
+      const scope = original.withDecisionContext({principal: original.principal, contextCid: original.contextCid});
+      const work = requireSubmissionWork(request);
+      work.decisionClosures.push(scope.close);
+      return Object.freeze({...access, authorization: {...scope,
+        authorize(boundary: Parameters<typeof scope.authorize>[0], tuple: Parameters<typeof scope.authorize>[1],
+            options?: Parameters<typeof scope.authorize>[2]) {
+          const subjectCid = checked(moon.clientNodeSourceDeciderSubject(requested, occurrence.stage, occurrence.input,
+            occurrence.task, sourceRef, options?.subjectCid ?? '')) as string;
+          return requireAuthorizedDispatch(scope, boundary, tuple, {...options, subjectCid,
+            signal: options?.signal ?? work.request.signal, allowDeferral: false});
+        },
+      }}) as SourceAccess;
+    }
     const effectCompiler = effectInstallation === undefined ? undefined : installNodeEffectCompiler({
       moon, control, updateTargetOriginals, now,
       validateInstallation: facts => {selectedInstalledEffect(facts);},
@@ -5189,12 +5231,15 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const coordinates = inferSelections.get(prepared)?.sourceCoordinates;
           const prepareSource = (index: number) => {
             const position = coordinates?.[index];
+            const occurrence = position === undefined ? directSourceOccurrence(prepared, index)
+              : {stage: position[0], input: position[1], task: position[2]};
             return prepareInstalledAcquisition({
               preparedProgram: prepared, requestIdentity: requested,
-              occurrence: position === undefined ? directSourceOccurrence(prepared, index)
-                : {stage: position[0], input: position[1], task: position[2]},
+              occurrence,
               ...sequences, requireImmediateReadAuthorization: true,
               requireSourceReadBeforeAdmission: signedSource,
+              decisionAccess: installedDecider === undefined || retained !== undefined ? undefined
+                : (access, sourceRef) => sourceDecisionAccess(submission, requested, occurrence, access, sourceRef),
             }, diagnostic);
           };
           return prepareConfiguredSourceInputs(acquisitionCount, prepareSource,
@@ -5404,6 +5449,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       },
     });
     function submissionScope(request: HostConnectionInput) {
+      if (installedDecider !== undefined) return authorizedScope(request);
       // Source diagnostics use the original authenticated preparation scope.
       // The Account write still runs before Run admission and physical start.
       if (configuredSourceOnly || ordinaryProjectSource) return authorizedScope(request);
@@ -5428,6 +5474,26 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const {check: combinedCheck, checkSource: combinedCheckSource} = checkForConnection(hostConnection, localAuthorization, observation);
     const runResumeFlights = new Map<string, Promise<void>>();
     const submission = installNodeClientSubmission({moon, authorizedScope: submissionScope,
+      authorizePreparedSubmission: installedDecider === undefined ? undefined : async (request, requestId, prepared, intent) => {
+        const work = requireSubmissionWork(request);
+        const realization = sourceProfile?.realizationKey ?? REALIZATION_KEY;
+        const siteKey = authorization?.siteKey ?? 'actql-remote-host';
+        const original = prepareSubmit.kindOf(prepared as object) === 'effectful'
+          ? moon.clientProgramEffectRequestIdentity(prepared, scope.authorityScopeCid, requestId,
+            moon.clientProgramSourceFreeInputIntentCid())
+          : moon.clientNodeDeciderRequest(prepared, scope.authorityScopeCid, requestId, intent);
+        if (original === undefined) throw clientOperationError('ClientProgramNeedsInputs');
+        const gate = await createLocalAuthorizationGate({...localAuthorization, ...installedDecider, principal});
+        work.decisionClosures.push(gate.close);
+        const subjectCid = checked(moon.clientNodeRunDeciderSubject(original, namespaceId, siteKey, realization)) as string;
+        const decision = await gate.authorize('preparation', {connection: siteKey, resource: realization, operation: 'write'},
+          {subjectCid, signal: work.request.signal, allowDeferral: false});
+        if (decision.action !== 'dispatch') {
+          const refusal = new ExecutionAuthorizationError(decision);
+          return {code: refusal.runtimeCode ?? 'ACTQL_E_DELEGATION_UNAVAILABLE', classification: 'operation_failed'};
+        }
+        work.assertPreparationCurrent = () => {gate.assertAccountCurrent(decision);};
+      },
       async authorizeReferencedScope(request) {
         const authorityScopeCid = request.submissionRef.epoch.authorityScopeCid;
         switch (scopeRuntime.clientNodeValuesReferenceSubmissionAction(
@@ -5455,7 +5521,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         checkSubmissionInput: combinedCheck as NonNullable<SubmissionPort['checkSubmissionInput']>,
         observeOriginalPreparationFailure: observeOriginalPreparationFailure(hostConnection, combinedCheckSource),
       } : {}),
-      ...(retainsOrdinarySource ? {async resumeRetainedRun(request, ref, prepare) {
+      ...(retainsOrdinarySource || installedDecider !== undefined ? {async resumeRetainedRun(request, ref, prepare) {
           if (dispatch.live(ref)) return;
           const active = runResumeFlights.get(ref.runDefinitionCid);
           if (active !== undefined) return active;
@@ -5479,6 +5545,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           }));
           if (selected === undefined) return;
           const flight = Promise.resolve().then(async () => {
+            // The exact saved Run selected above owns the accepted preparation.
+            // Only explicit replay reaches this continuation.
+            if (installedDecider !== undefined) {
+              requireSubmissionWork(request).assertPreparationCurrent = () => {
+                if (!replayCurrent()) throw clientOperationError('ClientConnectionDenied');
+              };
+            }
             const prepared = await prepare();
             if (!dispatch.live(ref)) await submit.resumeRetainedRun(prepared, ref, selected);
           });
@@ -5636,7 +5709,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           let held: Readonly<{review: unknown; continuation: string}> | undefined;
           return openInstalledEffectCheckpointAuthorization({
             account: {...localAuthorization, principal: local.principal,
-              answeringAuthorities: config.answeringAuthorities ?? authorities.map(authority => authority.reviewerId)},
+              answeringAuthorities: config.answeringAuthorities ?? authorities.map(authority => authority.reviewerId),
+              ...installedDecider},
             configurationCid, authorityScopeCid: scope.authorityScopeCid, contractControl: control,
             binding, authorities, effectClaims: config.effectRequiredClaims ?? [],
             checkpointTtlMs: checkpointLimits!.checkpointTtlMs,
@@ -7557,6 +7631,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       sourceProfile, installedEffect,
       initialControl: preparation.initialControl, retireModelRuntime,
       async prepareShutdown() {
+        installedDecider?.decisionBudget.close();
         modelRecoveryStopped = true;
         clearTimeout(modelRecoveryTimer);
         clearTimeout(effectRetirementTimer);
@@ -7574,6 +7649,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           if (after !== undefined) await retireEffectSourcePage(after, drainedOwner);
         } catch (cause) {reportEffectRetirementFailure(cause);}
         modelRuntimeClosing = true;
+        if (installedDecider?.decisionBudget.cleanupPending()) {
+          throw clientOperationError('ExecutionAuthorizationCleanupPending');
+        }
         if ((await workspace.closeAll()).pending) throw clientOperationError('ResultReadCleanupPending');
       },
       closeRequestJournal: closeValuesJournal,

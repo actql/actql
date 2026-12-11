@@ -174,6 +174,7 @@ type GateOptions = AccountPorts & Readonly<{
   context?: Context; decide?: Decide; answeringAuthorities?: readonly string[]; requiredClaims?: readonly string[];
   decisionTimeoutMs?: number; maxInFlightDecisions?: number; maxRetainedDecisions?: number;
   decisionBudget?: Budget; deferral?: Deferral; protectedSites?: readonly string[];
+  decideInChildScope?: boolean;
 }>;
 type Core = AccountPorts & Readonly<{
   moon: Runtime | undefined; account: RuntimeOriginal | undefined; configuration?: string | null;
@@ -191,6 +192,7 @@ type Gate = Readonly<{
   resume(boundary: Boundary, scope: Scope, options?: ResumeOptions): Promise<Decision>;
   cover(boundary: Boundary, scope: Scope): Decision; isProtectedSite(key: string): boolean;
   assertAccountCurrent(decision: Decision): undefined; assertConfigurationCurrent(): undefined; withContext(next: Context): Gate;
+  withDecisionContext(next: Context): Gate;
   counters(): Readonly<Record<Counter, number>>;
   resourceUsage(): Readonly<{retainedDecisions: number; scopeDecisions: number;
     inFlightDecisions: number; scopeInFlightDecisions: number}>;
@@ -442,6 +444,7 @@ export function createAuthorizationGate({
   maxInFlightDecisions = 16,
   maxRetainedDecisions = 1024,
   decisionBudget,
+  decideInChildScope,
   deferral,
   protectedSites = [],
 }: GateOptions = {}): Gate {
@@ -539,10 +542,10 @@ export function createAuthorizationGate({
   return gateFor(core, Object.freeze({
     principal: context.principal,
     contextCid: context.contextCid,
-  }));
+  }), decideInChildScope ? undefined : decide);
 }
 
-function gateFor(core: Core, context: Context): Gate {
+function gateFor(core: Core, context: Context, decide: Decide | undefined): Gate {
   const gateScope = Object.freeze({
     assertAccountCurrent: (decision: Decision) => assertCurrentAccount(decision),
   });
@@ -551,6 +554,14 @@ function gateFor(core: Core, context: Context): Gate {
   let closed = false;
   const ensureOpen = () => {
     if (closed) fail('AuthorizationDecisionScopeClosed');
+  };
+  const childScope = (next: Context, childDecider: Decide | undefined) => {
+    ensureOpen();
+    if (next === null || typeof next !== 'object' ||
+        !text(next.principal) || !cid(next.contextCid)) {
+      fail('InvalidAuthorizationContext');
+    }
+    return gateFor(core, Object.freeze({principal: next.principal, contextCid: next.contextCid}), childDecider);
   };
   const release = (key: string, entry: PendingDecision) => {
     if (cache.get(key) !== entry) return;
@@ -693,7 +704,7 @@ function gateFor(core: Core, context: Context): Gate {
     const operation = Promise.resolve().then(() => {
       if (controller.signal.aborted) return {decision: 'unavailable'};
       count('hostDecisionCalls');
-      return core.decide!(view, {signal: controller.signal});
+      return decide!(view, {signal: controller.signal});
     }).then(
         answerOf,
         (error): Answer => ({kind: 'failure', failure: 'adapter_error', error}),
@@ -1028,7 +1039,7 @@ function gateFor(core: Core, context: Context): Gate {
     // Checkpoint only when durable storage and a later answer path exist;
     // otherwise stop before the protected operation as not configured. This
     // is neither a rejection nor a non-durable wait.
-    if (core.decide === undefined && core.deferral === undefined) {
+    if (decide === undefined && core.deferral === undefined) {
       return frozenDecision({...withEntry, action: 'unsupported',
         reason: 'decision_function_not_configured'});
     }
@@ -1058,7 +1069,7 @@ function gateFor(core: Core, context: Context): Gate {
     // No decision function: the durable journal and its answer path are the
     // Host's decision route, so the bound subject is deferred as is.
     ensureOpen();
-    const answer: Answer = core.decide === undefined
+    const answer: Answer = decide === undefined
       ? {kind: 'defer', subject: SUBJECT_FIELDS.map(name => view.subject[name])}
       : immediateBinding(await askHost(view, signal), view);
     const runtimeDecision = moon.executionAuthorizationAnswer(
@@ -1277,15 +1288,10 @@ function gateFor(core: Core, context: Context): Gate {
     // and shared capacity. Reuse this returned scope within that execution;
     // close it at the end. No installation-wide Map retains old contexts.
     withContext(next) {
-      ensureOpen();
-      if (next === null || typeof next !== 'object' ||
-          !text(next.principal) || !cid(next.contextCid)) {
-        fail('InvalidAuthorizationContext');
-      }
-      return gateFor(core, Object.freeze({
-        principal: next.principal,
-        contextCid: next.contextCid,
-      }));
+      return childScope(next, decide);
+    },
+    withDecisionContext(next) {
+      return childScope(next, core.decide);
     },
 
     counters() { return Object.freeze({...core.counts}); },
