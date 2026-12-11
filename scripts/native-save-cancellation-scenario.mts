@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
-import {once} from 'node:events';
+import {on, once} from 'node:events';
 import {readFile, readdir, realpath, stat, writeFile} from 'node:fs/promises';
 import {basename, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -46,33 +46,46 @@ function refusal(result: CommandResult) {
   assert.match(result.stderr, /LocalPublicationStoreLockUnavailable/u);
 }
 
-// The Run's admitted row is visible before its Store binding. This point
-// checks the real CLI exclusion before any Result work or payload can start.
-async function waitForStoppedBeforeBinding(db: DatabaseSync, original: ReturnType<typeof stoppedNative>,
+const beforeBindingMarker = 'ACTQL_TEST_BEFORE_PUBLICATION_BINDING\n';
+
+async function waitForUnboundRun(db: DatabaseSync, original: ReturnType<typeof stoppedNative>,
   existing: ReadonlySet<string>, deadline: number) {
-  const candidates = db.prepare("SELECT record_key, body FROM actql_records WHERE namespace = 'client_runs'");
-  const current = db.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs' AND record_key = ?");
-  const unbound = (body: unknown) => JSON.parse(Buffer.from(asBody(body)).toString()).publication_binding === null;
-  while (Date.now() < deadline && original.child.exitCode === null && original.child.signalCode === null) {
-    for (const row of candidates.all()) {
-      if (typeof row.record_key !== 'string' || existing.has(row.record_key) || !unbound(row.body)) continue;
-      if (!original.child.kill('SIGSTOP')) break;
-      const retained = current.get(row.record_key);
-      if (retained && unbound(retained.body)) return row.record_key;
-      original.child.kill('SIGCONT');
+  const stop = new AbortController();
+  const marker = async () => {
+    if (!original.stderrText().includes(beforeBindingMarker)) {
+      for await (const _ of on(original.child.stderr!, 'data', {signal: stop.signal})) {
+        if (original.stderrText().includes(beforeBindingMarker)) break;
+      }
     }
-    await pause(1);
+    return 'marker' as const;
+  };
+  try {
+    const observed = await Promise.race([marker(), original.completed,
+      pause(Math.max(0, deadline - Date.now()), 'deadline' as const, {ref: false, signal: stop.signal})]);
+    if (observed === 'deadline') {
+      assert.fail('Native save did not reach its pre-binding rendezvous: ' + original.stderrText());
+    }
+    if (observed !== 'marker') {
+      const {code, signal, stderr} = observed;
+      assert.fail('Native save exited before its pre-binding rendezvous: ' + JSON.stringify({code, signal, stderr}));
+    }
+    assert.equal(original.child.exitCode, null);
+    assert.equal(original.child.signalCode, null);
+  } finally {
+    stop.abort();
   }
-  if (original.child.exitCode !== null || original.child.signalCode !== null) {
-    assert.fail('Native save ended before its unbound Run could be observed: ' + (await original.completed).stderr);
-  }
-  assert.fail('Native save did not expose an admitted Run before binding its Store');
+
+  const rows = db.prepare("SELECT record_key, body FROM actql_records WHERE namespace = 'client_runs'")
+    .all().filter(row => typeof row.record_key === 'string' && !existing.has(row.record_key));
+  assert.equal(rows.length, 1, 'pre-binding rendezvous must retain exactly one new admitted Run');
+  const row = rows[0]!;
+  assert.equal(JSON.parse(Buffer.from(asBody(row.body)).toString()).publication_binding, null);
+  return row.record_key as string;
 }
 
-// The installed binary remains byte-for-byte original. Only the child under
-// test loads this observer. It waits on stdin after the first successful write
-// of the selected staging file, before the writer can append again or seal.
-const stagingWriteObserver = String.raw`
+// Only the child under test loads this observer. Both rendezvous hold the
+// byte-for-byte original executable until the parent writes one byte to stdin.
+const saveObserver = String.raw`
 #include <dlfcn.h>
 #include <dirent.h>
 #include <errno.h>
@@ -84,6 +97,39 @@ const stagingWriteObserver = String.raw`
 #include <unistd.h>
 
 typedef ssize_t (*write_fn)(int, const void *, size_t);
+typedef int (*fstatat_fn)(int, const char *, struct stat *, int);
+
+static void rendezvous(const char *marker) {
+  int saved_errno = errno;
+  (void)write(STDERR_FILENO, marker, strlen(marker));
+  char ack;
+  while (read(STDIN_FILENO, &ack, 1) < 0 && errno == EINTR) {}
+  errno = saved_errno;
+}
+
+static int observe_fstatat(int fd, const char *name, struct stat *result, int flags) {
+#ifdef __APPLE__
+  fstatat_fn original = fstatat;
+#else
+  fstatat_fn original = (fstatat_fn)dlsym(RTLD_NEXT, "fstatat");
+  if (!original) { errno = ENOSYS; return -1; }
+#endif
+  const char *directory = getenv("ACTQL_TEST_BEFORE_BINDING_DIRECTORY");
+  // This split database check belongs to combined Store opening, after the
+  // admission commit and before the Run's publication binding is written.
+  if (directory && flags == AT_SYMLINK_NOFOLLOW && strcmp(name, ".actql-publication.sqlite3") == 0) {
+    int saved_errno = errno;
+    struct stat actual, expected;
+    static _Atomic unsigned entered;
+    if (fstat(fd, &actual) == 0 && stat(directory, &expected) == 0 &&
+        actual.st_dev == expected.st_dev && actual.st_ino == expected.st_ino &&
+        atomic_exchange(&entered, 1) == 0) {
+      rendezvous("ACTQL_TEST_BEFORE_PUBLICATION_BINDING\n");
+    }
+    errno = saved_errno;
+  }
+  return original(fd, name, result, flags);
+}
 
 static int staging_file(int fd, const char *directory) {
   struct stat writer;
@@ -125,12 +171,7 @@ static ssize_t observe_write(int fd, const void *bytes, size_t size) {
   errno = saved_errno;
   ssize_t written = original(fd, bytes, size);
   if (watch && written > 0 && atomic_fetch_add(&stages, 1) + 1 == target) {
-    saved_errno = errno;
-    static const char marker[] = "ACTQL_TEST_STAGING_WRITTEN\n";
-    (void)original(STDERR_FILENO, marker, sizeof(marker) - 1);
-    char ack;
-    while (read(STDIN_FILENO, &ack, 1) < 0 && errno == EINTR) {}
-    errno = saved_errno;
+    rendezvous("ACTQL_TEST_STAGING_WRITTEN\n");
   }
   return written;
 }
@@ -138,25 +179,31 @@ static ssize_t observe_write(int fd, const void *bytes, size_t size) {
 #ifdef __APPLE__
 __attribute__((used, section("__DATA,__interpose")))
 static const struct { write_fn replacement, original; } write_interpose = {observe_write, write};
+__attribute__((used, section("__DATA,__interpose")))
+static const struct { fstatat_fn replacement, original; } stat_interpose = {observe_fstatat, fstatat};
 #else
+int fstatat(int fd, const char *name, struct stat *result, int flags) {
+  return observe_fstatat(fd, name, result, flags);
+}
 ssize_t write(int fd, const void *bytes, size_t size) {
   return observe_write(fd, bytes, size);
 }
 #endif
 `;
 
-async function stagingNative(project: string, environment: NodeJS.ProcessEnv, root: string) {
+async function observeNativeSave(project: string, environment: NodeJS.ProcessEnv, root: string) {
   const apple = process.platform === 'darwin';
   const library = join(root, basename(project) + '-staging' + (apple ? '.dylib' : '.so'));
   const compile = spawnSync('cc', ['-Wall', '-Wextra', '-Werror', ...(apple ? ['-dynamiclib'] : ['-shared', '-fPIC']),
     '-x', 'c', '-', '-o', library, ...(apple ? [] : ['-ldl'])],
-  {input: stagingWriteObserver, encoding: 'utf8', timeout: 20_000});
+  {input: saveObserver, encoding: 'utf8', timeout: 20_000});
   assert.equal(compile.error, undefined, compile.stderr);
   assert.equal(compile.status, 0, compile.stderr);
   const directory = await realpath(join(project, '.actql', 'results'));
-  return (binary: string, args: readonly string[], afterSeal: boolean) => stoppedNative(binary, args, project, {
+  return (binary: string, args: readonly string[], afterSeal: boolean, beforeBinding = false) => stoppedNative(binary, args, project, {
     ...environment, [apple ? 'DYLD_INSERT_LIBRARIES' : 'LD_PRELOAD']: library,
     ACTQL_TEST_STAGING_DIRECTORY: directory,
+    ACTQL_TEST_BEFORE_BINDING_DIRECTORY: beforeBinding ? directory : undefined,
     ACTQL_TEST_STAGING_ORDINAL: afterSeal ? '2' : '1',
   }, true);
 }
@@ -307,7 +354,7 @@ async function physicalResultFiles(project: string, selected?: readonly string[]
 
 // Leave another genuine Run of the very same Program without a public index.
 async function leaveUnpublishedSibling(project: string, database: string, binary: string,
-  runArgs: readonly string[], observeNative: Awaited<ReturnType<typeof stagingNative>>) {
+  runArgs: readonly string[], observeNative: Awaited<ReturnType<typeof observeNativeSave>>) {
   const db = new DatabaseSync(database, {readOnly: true});
   const known = db.prepare("SELECT record_key FROM actql_records WHERE namespace = 'publication_payload'");
   const existing = new Set(known.all().map(row => String(row.record_key)));
@@ -460,7 +507,7 @@ export async function runNativeSaveCancellationScenario({root, binary, environme
   }
   const retainedFiles = retainedResult ? await physicalResultFiles(project) : undefined;
   const database = join(project, '.actql', 'state', 'client.sqlite3');
-  const observeNative = await stagingNative(project, environment, root);
+  const observeNative = await observeNativeSave(project, environment, root);
   const sibling = crash ? await leaveUnpublishedSibling(project, database, binary, runArgs, observeNative) : undefined;
   const db = new DatabaseSync(database, {readOnly: true});
   const initial = db.prepare("SELECT record_key FROM actql_records WHERE namespace = 'publication_payload'").all();
@@ -470,15 +517,16 @@ export async function runNativeSaveCancellationScenario({root, binary, environme
   const initialRuns = db.prepare("SELECT record_key, revision FROM actql_records WHERE namespace = 'client_runs'").all();
   const initialRunKeys = new Set(initialRuns.map(row => String(row.record_key)));
   const checkpointRow = waiting ? initialRuns[0] : undefined;
-  const original = observeNative(binary, runArgs, crash);
+  const original = observeNative(binary, runArgs, crash, !crash);
   const deadline = Date.now() + 120_000;
   try {
     if (!crash) {
-      await waitForStoppedBeforeBinding(db, original, initialRunKeys, deadline);
+      await waitForUnboundRun(db, original, initialRunKeys, deadline);
       const pending = runRows(db);
       refusal(await command(runArgs));
       assert.deepEqual(runRows(db), pending, 'racing CLI admitted a Run before the owning Store was bound');
-      assert(original.child.kill('SIGCONT'));
+      assert(original.child.stdin);
+      original.child.stdin.write('\n');
     }
     const payload = await waitForStagedSave(db, project, original, existing, deadline, crash);
     const rows = indexes.all().filter(row => !existingIndexes.has(row.record_key));
@@ -656,9 +704,9 @@ export async function runNativeSaveCancellationScenario({root, binary, environme
         .all().map(row => String(row.record_key)));
       const lockPath = join(project, '.actql', 'results', '.actql-publication.lock');
       const lockBefore = await stat(lockPath, {bigint: true});
-      const unbound = stoppedNative(binary, runArgs, project, environment);
+      const unbound = observeNative(binary, runArgs, false, true);
       try {
-        const key = await waitForStoppedBeforeBinding(db, unbound, beforeLost, Date.now() + 120_000);
+        const key = await waitForUnboundRun(db, unbound, beforeLost, Date.now() + 120_000);
         const original = db.prepare("SELECT revision, body FROM actql_records WHERE namespace = 'client_runs' AND record_key = ?");
         const admission = original.get(key);
         assert(admission);
