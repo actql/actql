@@ -70,16 +70,14 @@ fn node_values_pending_start(
 }
 
 ///|
-#export_name("clientLocalSavedSourceResumeDefinition")
-pub fn client_local_saved_source_resume_definition(
+#export_name("clientLocalSavedValuesResume")
+pub fn client_local_saved_values_resume(
   saved : @publication_host.ClientLocalSavedRunOriginal,
-) -> String? {
-  if @publication_host.client_local_saved_source_resume_available(saved) {
-    let (_, run) = saved.run()
-    Some(@publication.publication_contract_json(run.definition))
-  } else {
-    None
-  }
+) -> (String, @publication.PublicationContract?)? {
+  @publication_host.client_local_saved_values_resume(saved).map(original => {
+    let (definition, retention) = original
+    (@publication.publication_contract_json(definition), retention)
+  })
 }
 
 ///|
@@ -111,15 +109,16 @@ pub fn client_inspect_node_source_physical_start(
 }
 
 ///|
-#export_name("clientRestoreNodeValuesSourceStart")
-pub fn client_restore_node_values_source_start(
+#export_name("clientRestoreNodeValuesStart")
+pub fn client_restore_node_values_start(
   saved : @publication_host.ClientLocalSavedRunOriginal,
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   request : @publication_host.ClientRequestIdentity,
   publication : @publication_host.ClientLocalNodeValuesPublicationBinding,
   policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
-  source : @publication_host.ClientSourceAcquisitionOriginals,
+  source : @publication_host.ClientSourceAcquisitionOriginals?,
+  retention : @publication.PublicationContract?,
   physical_read : ClientNodeSubmissionPhysicalRead,
   fund_encode : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
@@ -127,7 +126,7 @@ pub fn client_restore_node_values_source_start(
   if !current() {
     return Err("ClientRunStartDenied")
   }
-  let pending = @publication_host.restore_client_local_node_values_source_start(
+  let pending = @publication_host.restore_client_local_node_values_start(
     saved,
     compiled,
     definition,
@@ -135,6 +134,7 @@ pub fn client_restore_node_values_source_start(
     publication,
     policy,
     source,
+    retention,
     (namespace_name, key, limit) => {
       client_node_submission_read_point(
         physical_read, namespace_name, key, limit,
@@ -164,7 +164,7 @@ pub fn client_restore_node_values_source_start(
     match
       (
         node_values_pending_start(value),
-        value.retained_source_publication(saved),
+        value.retained_values_publication(saved),
       ) {
       (Some(selected), Some(accepted)) =>
         Ok((selected, { accepted, prepare_terminal: (_, _) => Ok(None), }))

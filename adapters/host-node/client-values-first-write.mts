@@ -65,9 +65,10 @@ type Runtime = Readonly<{
   clientConfirmNodeValuesFirstWrite(plan: object, referenceWire: string, scope: string,
     withAuthentication: (use: (authenticate: Authenticate) => Result) => Result,
     read: ReadBody, current: () => boolean): unknown;
-  clientRestoreNodeValuesSourceStart(saved: object, compiled: object, definition: object,
+  clientRestoreNodeValuesStart(saved: object, compiled: object, definition: object,
     request: object, publication: NodeValuesPublicationBinding, installed: object,
-    sources: SourceAcquisitionOriginals['originals'], read: ReadBody, fund: FundConstruction, current: () => boolean): unknown;
+    sources: SourceAcquisitionOriginals['originals'] | undefined, retention: object | undefined,
+    read: ReadBody, fund: FundConstruction, current: () => boolean): unknown;
   clientInspectNodeSourcePhysicalStart(saved: object, read: ReadBody, fund: FundConstruction, current: () => boolean): unknown;
 }>;
 type Originals = Readonly<{
@@ -134,14 +135,14 @@ const currentHeader = (rows: Rows): ReadHeader => (namespace, key, present, abse
     ...encodeJournalWord64(header.revision, 'i64'), ...encodeJournalWord64(header.bodyBytes, 'i64'));
 };
 
-export function restoreNodeValuesSourceStart(moon: unknown, store: Store,
+export function restoreNodeValuesStart(moon: unknown, store: Store,
     saved: object, compiled: object, definition: object, request: object, publication: NodeValuesPublicationBinding,
-    installed: object, sources: SourceAcquisitionOriginals['originals'], fundBody: FundBody,
-    fundConstruction: FundConstruction, current: () => boolean) {
-  const runtime = moon as Pick<Runtime, 'clientRestoreNodeValuesSourceStart'>;
+    installed: object, sources: SourceAcquisitionOriginals['originals'] | undefined, retention: object | undefined,
+    fundBody: FundBody, fundConstruction: FundConstruction, current: () => boolean) {
+  const runtime = moon as Pick<Runtime, 'clientRestoreNodeValuesStart'>;
   return store.read(rows => {
-    const outcome = runtime.clientRestoreNodeValuesSourceStart(saved, compiled,
-      definition, request, publication, installed, sources, currentBody(rows, fundBody), fundConstruction, () => {
+    const outcome = runtime.clientRestoreNodeValuesStart(saved, compiled,
+      definition, request, publication, installed, sources, retention, currentBody(rows, fundBody), fundConstruction, () => {
         rows.matchExact([]);
         return current() === true;
       });

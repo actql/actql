@@ -1,9 +1,9 @@
-import {installNodeValuesPlanFirstWrite, installNodeValuesPublicationBinding, restoreNodeValuesSourceStart}
+import {installNodeValuesPlanFirstWrite, installNodeValuesPublicationBinding, restoreNodeValuesStart}
   from './client-values-first-write.mjs';
 import {bindNodeValuesDispatch, installNodeValuesDispatchReservation, installNodeValuesPhysicalClaim, nodeValuesPendingStart}
   from './client-values-dispatch-reservation.mjs';
 import type {NodeValuesDispatchReservation, NodeValuesPhysicalContinuation, NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
-import {sourceFreePlanExecutionOwner, type sourceFreeValuesPlan} from './local-source-free-plan.mjs';
+import {sourceFreePlanExecutionOwner, sourceFreeValuesPolicyOriginal, type sourceFreeValuesPlan} from './local-source-free-plan.mjs';
 import {isBoundNodeModelWaitingCheckpoint} from './model-checkpoint-waiting-journal.mjs';
 import {bindNodeModelCapturedInput, bindNodeModelRunEvidence, nodeEffectModelJournalOriginal,
   nodeModelJournalOriginal, readNodeModelScopes,
@@ -48,6 +48,7 @@ type BoundPlan = Readonly<{requested: object; managedRun: object}> & (
       prepareSources(): Promise<PreparedSources>}>
 );
 type InstalledPolicy = NonNullable<Parameters<typeof sourceFreeValuesPlan>[0]['installedValuesPolicy']>;
+type RetainedRun = Readonly<{saved: object; definitionWire: string; valuesRetention?: object}>;
 type EffectFirstWrite = Parameters<NodeValuesSubmissionOriginal['effectFirstWrite']>[0];
 type EffectCheckpointGate = Readonly<{
   body: object | string;
@@ -109,7 +110,7 @@ type Installation = Readonly<{
   observeAdmission?(ref: Reference, requestId: string): void;
   authorizeAdmission?(submission: Submission): void;
   prepare(submission: Submission, installedPolicy: InstalledPolicy, original: NodeValuesSourceSubmissionOriginal,
-    retainedDefinitionWire?: string): BoundPlan;
+    retained?: Omit<RetainedRun, 'saved'>): BoundPlan;
   authorizeStart(submission: Submission, run: AuthorizeStart): unknown;
   stopFacts(ref: Reference, failureObserved: boolean): ReturnType<StopFacts>;
   start: Start;
@@ -210,13 +211,20 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     const originalProgram = submission.preparedProgram;
     const modelJournal = bound.model === true ? original.bindModelJournal : undefined;
     let accepted: ReturnType<FirstWrite> | undefined;
-    let restored: ReturnType<typeof restoreNodeValuesSourceStart> | undefined;
+    let restored: ReturnType<typeof restoreNodeValuesStart> | undefined;
     if (retained !== undefined) {
-      if (!('capturedTask' in bound) || admission.sourceOriginals === undefined) throw unavailable();
-      const source = admission.sourceOriginals.originals;
-      restored = control.withNodeCapturedTaskJournalOriginals(bound.plan.compiled, definition,
-        (compiled, original) => restoreNodeValuesSourceStart(moon, journal.store, retained.saved, compiled, original,
-          requested, selectPublicationBinding(original), policy.original, source, fundBody, fundEncode, current));
+      const restore = (compiled: object, original: object, retention?: object) =>
+        restoreNodeValuesStart(moon, journal.store, retained.saved, compiled, original,
+          requested, selectPublicationBinding(original), policy.original, admission.sourceOriginals?.originals,
+          retention, fundBody, fundEncode, current);
+      if ('capturedTask' in bound) {
+        restored = control.withNodeCapturedTaskJournalOriginals(bound.plan.compiled, definition, restore);
+      } else {
+        const owner = sourceFreePlanExecutionOwner(bound.plan);
+        const originalPolicy = sourceFreeValuesPolicyOriginal(bound.plan);
+        if (owner === undefined || owner.program !== originalProgram || originalPolicy === undefined) throw unavailable();
+        restored = control.withNodeValuesFirstWriteOriginals(owner.compiled, definition, originalPolicy.retention, restore);
+      }
     } else if (bound.model === true) {
       if (typeof originalProgram !== 'object' || originalProgram === null ||
           modelJournal === undefined) throw unavailable();
@@ -287,12 +295,12 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       : admitAndStart(submission, prepared, bound, policy);
   }
 
-  async function resumeSource(prepared: NodeValuesSourceSubmissionOriginal, ref: Reference, saved: object, definitionWire: string) {
+  async function resumeRetainedRun(prepared: NodeValuesSourceSubmissionOriginal, ref: Reference, retained: RetainedRun) {
     const {request} = prepared;
     let selected;
     try {
       selected = withInstalledPolicy(request, prepared, policy =>
-        ({bound: prepare(request, policy, prepared, definitionWire), policy}));
+        ({bound: prepare(request, policy, prepared, retained), policy}));
     } catch (cause) {
       if ((cause as {code?: unknown})?.code === 'RunHostTaskDefinitionRejected') {
         // The current Source generation cannot adopt the retained Task Definition.
@@ -301,8 +309,9 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       throw cause;
     }
     const {bound, policy} = selected;
-    if (!('capturedTask' in bound)) throw unavailable();
-    await admitAndStart(request, prepared, bound, policy, await bound.prepareSources(), {saved, ref});
+    if (bound.model === true || bound.terminal === true) throw unavailable();
+    const sources = 'capturedTask' in bound ? await bound.prepareSources() : undefined;
+    await admitAndStart(request, prepared, bound, policy, sources, {saved: retained.saved, ref});
   }
 
   function bindEffectCheckpoint(prepared: NodeValuesSubmissionOriginal, claim: PhysicalEffect[1],
@@ -340,7 +349,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
   }
 
   return Object.freeze(Object.assign(submit, {
-    resumeSource,
+    resumeRetainedRun,
     effect(submission: Submission, prepared: NodeValuesSubmissionOriginal,
         prepare: (policy: InstalledPolicy) => EffectStart) {
       const {effect, committed} = withInstalledPolicy(submission, prepared, policy => {

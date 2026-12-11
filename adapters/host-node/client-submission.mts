@@ -128,7 +128,7 @@ type ValuesInstallation = ValuesLookupInstallation &
   submittedIntentOriginal(request: Actor): unknown;
   finishNamedPreparation?(request: NamedRequest): void;
   verifyRetainedModelReplay?(request: AttemptRequest, ref: WireRunRef, prepare: () => Promise<object>): Promise<void>;
-  resumeRetainedSource?(request: AttemptRequest, ref: WireRunRef,
+  resumeRetainedRun?(request: AttemptRequest, ref: WireRunRef,
     prepare: () => Promise<NodeValuesSourceSubmissionOriginal>): Promise<void>;
   submit(request: Submission, original: NodeValuesSubmissionOriginal): MaybePromise<WireSubmitReply>;
 }>;
@@ -432,7 +432,7 @@ type ValuesSubmitObservationPort = Readonly<{
 
 function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, submit, authorizeRetainedRun,
   bindOwnedRequest, admitPreparedSubmission, preparationCustody, submittedIntentOriginal,
-  finishNamedPreparation, verifyRetainedModelReplay, resumeRetainedSource, checkSubmissionInput,
+  finishNamedPreparation, verifyRetainedModelReplay, resumeRetainedRun, checkSubmissionInput,
   observeOriginalPreparationFailure}: ValuesInstallation): ValuesSubmissionService {
   if (typeof prepareSubmit.checkSubmissionJournalCapacity !== 'function') {
     fail('ClientSubmissionJournalCapacityUnavailable');
@@ -473,8 +473,8 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
   };
   const projectRetained = async (value: AttemptRequest, scope: Scope, requestId: string, intent: unknown,
       kind: 'recorded' | 'already_satisfied', outcome: WireSubmissionLookup) => {
-    if (outcome.kind === 'ready' && resumeRetainedSource !== undefined) {
-      await resumeRetainedSource(value, outcome.admission.ref, async () => {
+    if (outcome.kind === 'ready' && resumeRetainedRun !== undefined) {
+      await resumeRetainedRun(value, outcome.admission.ref, async () => {
         const prepared = await prepareOriginal(value, scope, requestId, intent, false);
         if (prepared === undefined) fail('ClientPreparedSubmissionUnavailable');
         if (prepared.kind === 'failed') throw prepared.error;

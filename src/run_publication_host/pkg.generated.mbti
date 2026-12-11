@@ -1634,7 +1634,7 @@ pub fn client_local_runtime_successor_metadata_cid(ClientLocalRuntimeSuccessorMe
 
 pub fn client_local_runtime_successor_metadata_field(ClientLocalRuntimeSuccessorMetadata, String) -> String?
 
-pub fn client_local_saved_source_resume_available(ClientLocalSavedRunOriginal) -> Bool
+pub fn client_local_saved_values_resume(ClientLocalSavedRunOriginal) -> (@run_publication.PublicationContract, @run_publication.PublicationContract?)?
 
 pub fn[Store, E] client_local_worker_run_journal_coordinates(ClientLocalWorkerRunJournalKey[Store, E], Store, ClientRetainedRunJournalRow) -> Result[(String, String), ClientLocalWorkerRunKeyIssue[E]]
 
@@ -3848,7 +3848,7 @@ pub fn restore_client_infer_call_scope(ClientInferSavedCallScope, @execution_rel
 
 pub fn restore_client_infer_captured_input(ClientInferCapturedInput, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue) -> Result[ClientInferCapturedInput, ClientInferCallScopeIssue]
 
-pub fn[E] restore_client_local_node_values_source_start(ClientLocalSavedRunOriginal, ClientCompiledRun, @run_publication.PublicationContract, ClientRequestIdentity, ClientLocalNodeValuesPublicationBinding, ClientLocalNodeValuesInstalledPolicy, ClientSourceAcquisitionOriginals, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], E) -> Result[ClientLocalNodeValuesPendingStart, ClientLocalNodeValuesStartIssue[E]]
+pub fn[E] restore_client_local_node_values_start(ClientLocalSavedRunOriginal, ClientCompiledRun, @run_publication.PublicationContract, ClientRequestIdentity, ClientLocalNodeValuesPublicationBinding, ClientLocalNodeValuesInstalledPolicy, ClientSourceAcquisitionOriginals?, @run_publication.PublicationContract?, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], E) -> Result[ClientLocalNodeValuesPendingStart, ClientLocalNodeValuesStartIssue[E]]
 
 pub fn restore_client_native_local_historical_scalar_runtime_pair_metadata(Bytes, ClientNativeLocalRuntime, ClientNativeLocalRuntime) -> Result[ClientNativeLocalScalarRuntimePair, ClientNativeLocalScalarRuntimePairIssue]
 
@@ -6770,7 +6770,7 @@ pub fn[Cause] ClientLocalNodeValuesInstalledPolicy::unpublished_result_read_issu
 type ClientLocalNodeValuesObservedStartStep
 
 type ClientLocalNodeValuesPendingStart
-pub fn ClientLocalNodeValuesPendingStart::retained_source_publication(Self, ClientLocalSavedRunOriginal) -> ClientLocalNodeValuesPublicationOriginal?
+pub fn ClientLocalNodeValuesPendingStart::retained_values_publication(Self, ClientLocalSavedRunOriginal) -> ClientLocalNodeValuesPublicationOriginal?
 
 type ClientLocalNodeValuesPublicationBinding
 

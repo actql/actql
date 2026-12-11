@@ -4973,7 +4973,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       now, observePublication() {
         throw clientOperationError('ClientNodeValuesPublicationOriginalUnavailable');
       },
-      prepare(submission, installedValuesPolicy, original, retainedDefinitionWire) {
+      prepare(submission, installedValuesPolicy, original, retained) {
+        const retainedDefinitionWire = retained?.definitionWire;
         if (typeof submission.preparedProgram !== 'object' || submission.preparedProgram === null ||
             !(configuredSourceOnly ? hostConnection(submission) : currentSubmission(submission))) {
           throw clientOperationError('ClientNodeValuesSubmissionOriginalUnavailable');
@@ -5094,11 +5095,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         const managedRun = preparation.prepareManagedComputeRun(moon, prepared, requested, undefined,
           (preparedProgram, requestIdentity, compilationOriginal, retainedInvocation) =>
             prepareTimedClientInvocation({control, preparedProgram, requestIdentity, compilationOriginal,
-              kind, ...scope, now, retainedInvocation}));
+              kind, ...scope, now, retainedInvocation, retainedDefinitionWire}));
         const compilation = preparation.managedComputeCompilationOriginal(moon, prepared);
         if (managedRun == null || compilation == null) throw clientOperationError('NodeManagedRunAdmissionUnavailable');
         const planForCompilation = kind === 'tasks' ? sourceFreeTaskPlan : sourceFreeValuesPlan;
+        const retainedOriginalRetention = retained?.valuesRetention === undefined ? undefined :
+          control.describeNodeSavedValuesRetention(retained.valuesRetention);
         const plan = planForCompilation({moon, control, preparedProgram: prepared, installedValuesPolicy,
+          retainedDefinitionWire, retainedOriginalRetention,
           requestIdentity: requested, ...scope, storeAuthorityCid: authorityCid(), now, compilationOriginal: compilation,
           publicationOriginal: preparation.managedComputePublicationOriginal(moon, prepared),
           publicationPreparation: preparation.managedComputePublicationPreparation(moon, prepared),
@@ -5219,7 +5223,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       return runtimeField(access, 0) === true ? scope : undefined;
     }
     const {check, checkSource} = checkForConnection(hostConnection, localAuthorization);
-    const sourceResumeFlights = new Map<string, Promise<void>>();
+    const runResumeFlights = new Map<string, Promise<void>>();
     const submission = installNodeClientSubmission({moon, authorizedScope: submissionScope,
       authorizeRetainedRun: input => {
         const facts = Object.freeze({principalId: input.principalId, indexKey: input.ref});
@@ -5230,9 +5234,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         checkSubmissionInput: check as NonNullable<SubmissionPort['checkSubmissionInput']>,
         observeOriginalPreparationFailure: observeOriginalPreparationFailure(hostConnection, checkSource),
       } : {}),
-      ...(retainsConfiguredSource ? {async resumeRetainedSource(request, ref, prepare) {
+      ...(retainsConfiguredSource ? {async resumeRetainedRun(request, ref, prepare) {
           if (dispatch.live(ref)) return;
-          const active = sourceResumeFlights.get(ref.runDefinitionCid);
+          const active = runResumeFlights.get(ref.runDefinitionCid);
           if (active !== undefined) return active;
           const {fund} = requireSubmissionWork(request);
           const replayCurrent = () => {
@@ -5243,18 +5247,23 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const selected = local.journal.scopedFacts.read(rows => local.journal.withPublisherInstallation(moon, (_, policy) => {
             if (policy === undefined) throw clientOperationError('ClientSubmissionUnresolvable');
             const {original: saved} = readSaved(ref, rows, replayCurrent, fund, policy);
-            const runtime = moon as typeof moon & Readonly<{clientLocalSavedSourceResumeDefinition(saved: object): string | undefined}>;
-            const definitionWire = runtime.clientLocalSavedSourceResumeDefinition(saved);
-            return definitionWire === undefined ? undefined : {saved, definitionWire};
+            const runtime = moon as typeof moon & Readonly<{clientLocalSavedValuesResume(saved: object): object | undefined}>;
+            const resume = runtime.clientLocalSavedValuesResume(saved);
+            if (resume === undefined) return undefined;
+            const definitionWire = runtimeField(resume, 0), valuesRetention = runtimeField(resume, 1);
+            if (typeof definitionWire !== 'string' || (valuesRetention != null && typeof valuesRetention !== 'object')) {
+              throw clientOperationError('ClientSubmissionUnresolvable');
+            }
+            return {saved, definitionWire, valuesRetention: valuesRetention ?? undefined};
           }));
           if (selected === undefined) return;
           const flight = Promise.resolve().then(async () => {
             const prepared = await prepare();
-            if (!dispatch.live(ref)) await submit.resumeSource(prepared, ref, selected.saved, selected.definitionWire);
+            if (!dispatch.live(ref)) await submit.resumeRetainedRun(prepared, ref, selected);
           });
-          sourceResumeFlights.set(ref.runDefinitionCid, flight);
+          runResumeFlights.set(ref.runDefinitionCid, flight);
           try { await flight; }
-          finally { sourceResumeFlights.delete(ref.runDefinitionCid); }
+          finally { runResumeFlights.delete(ref.runDefinitionCid); }
         },
       } : {}),
       ...(checkpointRoute !== 'combined-model' ? {} : {async verifyRetainedModelReplay(request, ref, prepare) {

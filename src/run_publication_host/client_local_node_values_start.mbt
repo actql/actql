@@ -126,29 +126,66 @@ pub fn client_local_node_values_pending_start_originals(
 }
 
 ///|
-/// Only the exact retained unstarted Source Run can re-enter dispatch.
-pub fn client_local_saved_source_resume_available(
+/// Re-enter dispatch only with the retained unstarted Values or Source Run.
+pub fn client_local_saved_values_resume(
   saved : ClientLocalSavedRunOriginal,
-) -> Bool {
+) -> (@publication.PublicationContract, @publication.PublicationContract?)? {
   let (_, run) = saved.run()
   let control = client_run_state_storage_retained_control(saved.snapshot)
-  saved.owner_required is Some(SavedSourceOwnerRequired) &&
-  !run.physical_start_claimed &&
-  !run.cancellation_requested() &&
-  !(saved.snapshot.state_original is Some(state) &&
-  state.original.is_unpublished_terminal()) &&
-  (control is Ok(None) || control is Ok(Some((_, false))))
+  guard !run.physical_start_claimed &&
+    !run.cancellation_requested() &&
+    !(saved.snapshot.state_original is Some(state) &&
+    state.original.is_unpublished_terminal()) &&
+    (control is Ok(None) || control is Ok(Some((_, false)))) else {
+    return None
+  }
+  match saved.support() {
+    Some(SavedSourceOwnerRequired) => Some((run.definition, None))
+    None if run.checkpoint is None &&
+      run.effect_material_originals is None &&
+      run.task_materials_cid is None &&
+      client_request_input_cid(run.request) ==
+      source_free_caller_input_intent_cid() =>
+      Some((run.definition, Some(saved.policy.retention)))
+    _ => None
+  }
 }
 
 ///|
-pub fn[E] restore_client_local_node_values_source_start(
+fn[E] confirm_no_saved_source_original(
+  request : ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
+  custody_lost : E,
+) -> Result[Unit, E] {
+  let point = client_source_acquisition_original_point(request, definition)
+  match
+    read(
+      point.namespace_name,
+      point.key,
+      CLIENT_SOURCE_ADMISSION_EVIDENCE_BYTES.to_int64(),
+    ) {
+    Ok(None) => Ok(())
+    Ok(Some(_)) => Err(custody_lost)
+    Err(issue) => Err(issue)
+  }
+}
+
+///|
+fn ClientLocalNodeValuesPendingStart::is_restored_values(self : Self) -> Bool {
+  self.preparing_revision is None && self.companion is Compiled(_)
+}
+
+///|
+pub fn[E] restore_client_local_node_values_start(
   saved : ClientLocalSavedRunOriginal,
   compiled : ClientCompiledRun,
   definition : @publication.PublicationContract,
   request : ClientRequestIdentity,
   publication : ClientLocalNodeValuesPublicationBinding,
   selected : ClientLocalNodeValuesInstalledPolicy,
-  proposed : ClientSourceAcquisitionOriginals,
+  proposed : ClientSourceAcquisitionOriginals?,
+  retained : @publication.PublicationContract?,
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
   before_construction : (Int32, Int32, Int32) -> Result[
     Unit,
@@ -160,7 +197,7 @@ pub fn[E] restore_client_local_node_values_source_start(
   ClientLocalNodeValuesStartIssue[E],
 ] {
   let (row, original) = saved.run()
-  guard client_local_saved_source_resume_available(saved) &&
+  guard client_local_saved_values_resume(saved) is Some((_, saved_retention)) &&
     client_request_identity_relation(request, original.request) is SameRequest &&
     @publication.publication_contract_identity(definition) ==
     @publication.publication_contract_identity(original.definition) &&
@@ -168,8 +205,6 @@ pub fn[E] restore_client_local_node_values_source_start(
     selected.authority_scope_cid == client_request_authority_scope_cid(request) &&
     physical_equal(publication.definition, definition) &&
     original.publication_binding == Some(publication.body) &&
-    prepared_client_acquisition_count(compiled.owner) ==
-    proposed.acquisitions.length() &&
     capture_client_run_observation_originals(compiled, definition)
     is Ok(observation) else {
     return Err(ChangedOriginal)
@@ -181,18 +216,35 @@ pub fn[E] restore_client_local_node_values_source_start(
     @publication.run_evidence_value_json(saved_observation.authorization()) {
     return Err(ChangedOriginal)
   }
-  let original_source = match
-    read_client_saved_source_acquisition_original(saved, read, custody_lost) {
-    Ok(value) => value
-    Err(issue) => return Err(Observation(issue))
-  }
-  match
-    encode_client_source_acquisition_originals(
-      request, definition, proposed, before_construction,
-    ) {
-    Ok(body) if body == original_source.row.body => ()
-    Ok(_) => return Err(ChangedOriginal)
-    Err(issue) => return Err(Encoding(issue))
+  let acquisition_count = prepared_client_acquisition_count(compiled.owner)
+  let original_source = match (saved_retention, proposed, retained) {
+    (None, Some(source), None) if acquisition_count ==
+      source.acquisitions.length() => {
+      let saved_source = match
+        read_client_saved_source_acquisition_original(saved, read, custody_lost) {
+        Ok(value) => value
+        Err(issue) => return Err(Observation(issue))
+      }
+      match
+        encode_client_source_acquisition_originals(
+          request, definition, source, before_construction,
+        ) {
+        Ok(body) if body == saved_source.row.body => Some(saved_source)
+        Ok(_) => return Err(ChangedOriginal)
+        Err(issue) => return Err(Encoding(issue))
+      }
+    }
+    (Some(policy), None, Some(retention)) if acquisition_count == 0 &&
+      @publication.publication_contract_identity(retention) ==
+      @publication.publication_contract_identity(policy) =>
+      match
+        confirm_no_saved_source_original(
+          request, definition, read, custody_lost,
+        ) {
+        Ok(_) => None
+        Err(issue) => return Err(Observation(issue))
+      }
+    _ => return Err(ChangedOriginal)
   }
   let snapshot = saved.snapshot
   let reference = snapshot.record.reference
@@ -216,7 +268,7 @@ pub fn[E] restore_client_local_node_values_source_start(
       expected_revision: None,
       body,
     },
-    source_original: Some(original_source),
+    source_original: original_source,
     submission: snapshot.submission,
     preparing_revision: None,
     companion: Compiled(compiled),
@@ -356,6 +408,17 @@ fn[E] read_node_values_start_original(
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
+  } else if first.is_restored_values() {
+    match
+      confirm_no_saved_source_original(
+        first.request,
+        first.definition,
+        read,
+        custody_lost,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
   }
   read_node_values_start_submission(
     first,
@@ -488,8 +551,7 @@ pub fn[E] prepare_client_local_node_values_start_step(
         current_authorization,
       ) {
       Ok(ReserveDispatch) => { ..record, dispatch_reserved: true, }
-      Ok(ReconcileReservedDispatch) if pending.preparing_revision is None &&
-        pending.source_original is Some(_) =>
+      Ok(ReconcileReservedDispatch) if pending.is_restored_values() =>
         return Ok({
           pending,
           physical: false,

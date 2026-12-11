@@ -43,12 +43,12 @@ pub fn ClientLocalNodeValuesFirstWrite::publication_original(
 }
 
 ///|
-pub fn ClientLocalNodeValuesPendingStart::retained_source_publication(
+pub fn ClientLocalNodeValuesPendingStart::retained_values_publication(
   self : Self,
   saved : ClientLocalSavedRunOriginal,
 ) -> ClientLocalNodeValuesPublicationOriginal? {
   let (row, _) = saved.run()
-  guard self.source_original is Some(_) &&
+  guard self.is_restored_values() &&
     self.companion is Compiled(compiled) &&
     row.key == self.run.key &&
     row.revision == self.run.revision &&
@@ -61,7 +61,7 @@ pub fn ClientLocalNodeValuesPendingStart::retained_source_publication(
     binding: self.publication.body,
     account: self.account,
     policy_digest: @sha.hex_bytes(saved.policy.body_digest),
-    retained_source: Some(compiled.owner),
+    retained_source: self.source_original.map(_ => compiled.owner),
     model_compiled: None,
   })
 }
