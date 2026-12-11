@@ -599,7 +599,7 @@ test('corrected schemas have independently fixed canonical identities', () => {
       run_state:
         'sha256:3fbfc2cc5a79449fd05fce58e0fad25f6eef0ecde8314a222417a2e233db28c2',
       captured_run:
-        'sha256:aa479d8c10e61bd10667a81df180bdf17a58c474b09ab3fa298fef6b96afe4b5',
+        'sha256:87532723dcbb7c4a545288d9d1ca37bb4ae31ca4edd33262271b63cdf1979a94',
     },
   );
 });

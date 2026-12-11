@@ -27,7 +27,7 @@ fn admit_lookup_effect_dependency_body(
     Ok(value) => value
     Err(_) => return Err(InvalidBody)
   }
-  if contract.wire != wire {
+  if contract.wire != Some(wire) {
     return Err(InvalidBody)
   }
   let value = contract.value

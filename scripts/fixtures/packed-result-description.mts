@@ -181,7 +181,8 @@ for (const mode of ['local', 'remote'] as const) {
         `).get(streamed.ref.runDefinitionCid);
         assert(capture?.body instanceof Uint8Array && typeof capture.record_key === 'string');
         const wire = Buffer.from(capture.body).toString('utf8');
-        const changed = wire.replace('"result_values":{"answer":[{"a":1', '"result_values":{"answer":[{"a":9');
+        const changed = wire.replace(/("result_payloads":\{"answer":\{[^}]*"physical_sha256":")[0-9a-f]/u,
+          (original, prefix) => prefix + (original.endsWith('0') ? '1' : '0'));
         assert.notEqual(changed, wire);
         assert.equal(Buffer.byteLength(changed), capture.body.byteLength);
         const replace = database.prepare(

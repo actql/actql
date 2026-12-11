@@ -1,0 +1,464 @@
+///|
+let private_result_test_limits : @checkpoint.WireLimits = {
+  max_wire_bytes: 65536,
+  max_nodes: 4096,
+  max_depth: 64,
+}
+
+///|
+fn store_private_result_test_crypto() -> @signature.Library? {
+  guard @env.get_env_var("ACTQL_TEST_NATIVE_CRYPTO_LIBRARY") is Some(path) else {
+    return None
+  }
+  Some(@signature.load_library(path).unwrap())
+}
+
+///|
+test "awaiting Effect Result files contain only the existing authenticated ciphertext" {
+  guard native_payload_fixture("effect-private-file", 65536L)
+    is Some((store, authority, _, _)) else {
+    return
+  }
+  let crypto = store_private_result_test_crypto().unwrap()
+  let key = Bytes::makei(32, index => index.to_byte())
+  let rows = b"[{\"value\":7}]"
+  let request = native_payload_request(
+    authority,
+    "effect-private-file",
+    raw_cipher_envelope_bytes(rows.length().to_int64()),
+  )
+  let generation = @payload.publication_payload_material_identity(request)
+  store
+  .with_write(write => {
+    register_private_result_intent(
+      write,
+      request,
+      native_payload_cid("effect-private-run"),
+      (
+        native_payload_cid("effect-private-request"),
+        native_payload_cid("effect-private-checkpoint"),
+      ),
+    ).bind(_ => {
+      persist_private_result_payload(store, write, request, crypto, key, rows)
+    })
+  })
+  .unwrap()
+  let seal = store.inspect_payload(generation).unwrap()
+  let reader = store
+    .open_payload_reader(generation, expected_seal=seal)
+    .unwrap()
+  let chunk = reader.next(65536).unwrap()
+  assert_true(!chunk.eof)
+  let end = reader.next(65536).unwrap()
+  assert_true(end.eof)
+  assert_true(end.bytes.is_empty())
+  reader.finish().unwrap()
+  assert_true(chunk.bytes != rows)
+  assert_eq(
+    crypto
+    .open_private_evidence(key, "effect_capture", generation, chunk.bytes)
+    .unwrap(),
+    rows,
+  )
+  assert_true(
+    crypto.open_private_evidence(key, "effect_preview", generation, chunk.bytes)
+    is Err(_),
+  )
+  assert_true(
+    crypto.open_private_evidence(
+      key,
+      "effect_capture",
+      native_payload_cid("foreign-generation"),
+      chunk.bytes,
+    )
+    is Err(_),
+  )
+  assert_true(
+    crypto.open_private_evidence(
+      Bytes::make(32, 0),
+      "effect_capture",
+      generation,
+      chunk.bytes,
+    )
+    is Err(_),
+  )
+  assert_true(
+    store.database.scan_after("publication_payload", generation)
+    is Err(@sqlite.NotFound),
+  )
+  assert_true(store.close().unwrap())
+  crypto.close_checked().unwrap()
+}
+
+///|
+test "saved Effect Result reopens only through its exact Captured Run reference" {
+  guard native_payload_fixture("effect-exact-reference", 65536L)
+    is Some((store, authority, _, _)) else {
+    return
+  }
+  let fixture = native_commit_fixture(
+    store, authority, "effect-exact-reference",
+  )
+  let crypto = store_private_result_test_crypto().unwrap()
+  let key = Bytes::makei(32, index => index.to_byte())
+  let wire = "[{\"value\":7}]"
+  let snapshot = @publication.admit_captured_result_snapshot(
+    fixture.definitions[0],
+    fixture.artifacts[0],
+    wire,
+    ["value"],
+    65536,
+    4096,
+    64,
+  ).unwrap()
+  let holding = @publication.effect_computation_record_holding_cid(
+    fixture.run_definition,
+    authority,
+  ).unwrap()
+  let codec = native_payload_cid("effect-exact-reference-codec")
+  let request = effect_result_payload_request(
+    store,
+    holding,
+    fixture.captured_run,
+    snapshot,
+    fixture.orderings[0],
+    codec,
+  ).unwrap()
+  store
+  .with_write(write => {
+    register_private_result_intent(
+      write,
+      request,
+      @publication.publication_contract_identity(fixture.run_definition),
+      (
+        native_payload_cid("effect-exact-request"),
+        native_payload_cid("effect-exact-checkpoint"),
+      ),
+    ).bind(_ => {
+      persist_private_result_payload(
+        store,
+        write,
+        request,
+        crypto,
+        key,
+        @utf8.encode(wire),
+      )
+    })
+  })
+  .unwrap()
+  assert_true(
+    store.with_publication_read(read => {
+      read.read_effect_result_payload(
+        fixture.run_definition,
+        fixture.captured_run,
+        snapshot,
+        fixture.orderings[0],
+        codec,
+        crypto,
+        key,
+        private_result_test_limits,
+      )
+    })
+    is Err(StateCollision),
+  )
+  let plaintext = store
+    .with_read(read => {
+      read_effect_result_payload_bytes(store, read, request, crypto, key)
+    })
+    .unwrap()
+  let restored = @publication.admit_captured_result_payload(
+    snapshot,
+    @utf8.decode(plaintext),
+    65536,
+    4096,
+    64,
+  ).unwrap()
+  assert_eq(
+    @publication.captured_result_snapshot_reference(restored),
+    @publication.captured_result_snapshot_reference(snapshot),
+  )
+  let wrong = effect_result_payload_request(
+    store,
+    holding,
+    fixture.captured_run,
+    snapshot,
+    fixture.orderings[0],
+    native_payload_cid("foreign-codec"),
+  ).unwrap()
+  assert_true(
+    store.with_read(read => {
+      read_effect_result_payload_bytes(store, read, wrong, crypto, key)
+    })
+    is Err(StateCollision),
+  )
+  assert_true(store.close().unwrap())
+  crypto.close_checked().unwrap()
+}
+
+///|
+fn private_result_test_request(
+  fixture : NativePublicationCommitFixture,
+  label : String,
+) -> @run_host.ClientRequestIdentity {
+  let authority = fixture.authority_scope_cid
+  let program = native_payload_cid(label + "-program")
+  let parameters = native_payload_cid(label + "-parameters")
+  let input = @run_host.source_free_caller_input_intent_cid()
+  let scope = native_payload_cid(
+    "{\"authority_scope_cid\":\"\{authority}\",\"caller_request_id\":\"\{label}\",\"version\":\"actql-logical-request/0.1\"}",
+  )
+  let intent = native_payload_cid(
+    "{\"caller_input_intent_cid\":\"\{input}\",\"parameter_values_cid\":\"\{parameters}\",\"program_definition_cid\":\"\{program}\",\"version\":\"actql-logical-request-intent/0.1\"}",
+  )
+  @run_host.admit_source_free_client_request_identity_record(
+    authority, label, program, parameters, input, scope, intent,
+  ).unwrap()
+}
+
+///|
+fn private_result_test_checkpoint(
+  run : @publication.PublicationContract,
+  run_id : String,
+) -> @checkpoint.SealedCheckpoint {
+  @checkpoint.seal_checkpoint(
+    {
+      checkpoint_id: "private-result-review",
+      continuation_state_cid: native_payload_cid("private-result-continuation"),
+      subject: @checkpoint.RunUnit(
+        run_id~,
+        unit_id="private-unit",
+        run_definition_cid=@publication.publication_contract_identity(run),
+      ),
+      phase: @checkpoint.Commit,
+      kind: @checkpoint.EffectSet,
+      required_artifact_cid: native_payload_cid("private-result-effect"),
+      review_projection_cid: native_payload_cid("private-result-preview"),
+      requirements: [@checkpoint.EffectScopeApproved],
+      reason_code: "effect_review",
+      human_summary: "Approve the Effect",
+      created_at: "2026-09-20T00:00:01.000Z",
+      expires_at: "2026-09-20T01:00:00.000Z",
+    },
+    private_result_test_limits,
+  ).unwrap()
+}
+
+///|
+fn private_result_test_run_wire(
+  request : @run_host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  checkpoint : @checkpoint.SealedCheckpoint,
+  state : String?,
+) -> Bytes {
+  let checkpoint = state.map(wire => {
+    let view = @checkpoint.admit_run_state_wire(
+      wire, private_result_test_limits,
+    ).unwrap()
+    @run_host.client_checkpoint_journal_row_body({
+      artifact: checkpoint,
+      updated_at: "2026-09-20T00:00:02.000Z",
+      declared_results: ["answer"],
+      unknown_effects: [],
+      state: view,
+      resolution_cid: None,
+      verified_wire: None,
+      resume_intent_id: None,
+      resume_intent: None,
+      settlement_only: false,
+      effect_ledger: [],
+      effect_authorization: Some({
+        authorities: [{ key_id: "review-key", reviewer_id: "reviewer", }],
+        decision_subject_cid: native_payload_cid("private-result-decision"),
+        requested_claims: [PartialApplicationAccepted],
+        configuration_cid: None,
+      }),
+      binding: {
+        authorization_context_cid: native_payload_cid(
+          "private-result-authorization",
+        ),
+        environment_binding_cid: native_payload_cid(
+          "private-result-environment",
+        ),
+      },
+    }).unwrap()
+  })
+  @run_host.client_run_journal_row_body({
+    request,
+    definition,
+    dispatch_reserved: true,
+    physical_start_claimed: true,
+    cancellation_head: None,
+    publication_binding: None,
+    publication_policy_originals: None,
+    effect_material_originals: None,
+    task_materials_cid: None,
+    checkpoint,
+  }).unwrap()
+}
+
+///|
+// Drop the exact OS handles without entering Store::close's recovery pass.
+// This leaves the durable database and file at the selected crash boundary.
+fn private_result_test_crash(store : Store) -> Unit {
+  store.database.close_checked().unwrap()
+  store.lock.close_checked().unwrap()
+  store.root.close().unwrap()
+}
+
+///|
+test "private Effect Result recovery distinguishes preapproval death, pending publication, lost COMMIT reply and reclaimed Run" {
+  for
+    mode in [
+      "preapproval", "pending-publication", "lost-commit", "reclaimed-run",
+    ] {
+    let label = "effect-private-" + mode
+    guard native_payload_fixture(label, 65536L)
+      is Some((store, authority, library, root)) else {
+      return
+    }
+    let fixture = native_commit_fixture(store, authority, label)
+    let request = private_result_test_request(fixture, label)
+    let run_key = @run_host.client_request_scope_cid(request)
+    let run_cid = @publication.publication_contract_identity(
+      fixture.run_definition,
+    )
+    let run_id = @publication.run_definition_run_id(fixture.run_definition).unwrap()
+    let checkpoint = private_result_test_checkpoint(
+      fixture.run_definition,
+      run_id,
+    )
+    let crypto = store_private_result_test_crypto().unwrap()
+    let key = Bytes::makei(32, index => index.to_byte())
+    let body = b"[{\"value\":7}]"
+    let private_request = native_payload_request(
+      authority,
+      label + "-ciphertext",
+      raw_cipher_envelope_bytes(body.length().to_int64()),
+    )
+    let generation = @payload.publication_payload_material_identity(
+      private_request,
+    )
+    let waiting = @checkpoint.prepare_waiting_run_state_body(
+      checkpoint,
+      "2026-09-20T00:00:02.000Z",
+      ["answer"],
+      private_result_test_limits,
+    ).unwrap()
+    let resuming = @checkpoint.issue_lifecycle_run_state(
+      run_id,
+      Resuming,
+      "2026-09-20T00:00:02.000Z",
+      ["answer"],
+      private_result_test_limits,
+    ).unwrap()
+    let succeeded = @publication.issue_succeeded_run_state_wire(
+      run_id,
+      "2026-09-20T00:00:03.000Z",
+      ["answer"],
+      ["answer"],
+      ["available"],
+      ["confirmed_present"],
+      ["2026-09-20T00:00:03.000Z"],
+      65536,
+      4096,
+      64,
+    ).unwrap()
+    let initial = private_result_test_run_wire(
+      request,
+      fixture.run_definition,
+      checkpoint,
+      if mode == "preapproval" {
+        None
+      } else if mode == "pending-publication" {
+        Some(resuming)
+      } else {
+        Some(waiting)
+      },
+    )
+    assert_eq(
+      store.database.insert("client_runs", run_key, initial).unwrap(),
+      0L,
+    )
+    store
+    .with_write(write => {
+      register_private_result_intent(
+        write,
+        private_request,
+        run_cid,
+        (run_key, checkpoint.checkpoint_cid),
+      ).bind(_ => {
+        persist_private_result_payload(
+          store, write, private_request, crypto, key, body,
+        )
+      })
+    })
+    .unwrap()
+    let seal = store.inspect_payload(generation).unwrap()
+    if mode == "lost-commit" {
+      store.database.begin_immediate().unwrap()
+      let terminal = private_result_test_run_wire(
+        request,
+        fixture.run_definition,
+        checkpoint,
+        Some(succeeded),
+      )
+      assert_eq(
+        store.database
+        .compare_exchange("client_runs", run_key, 0L, terminal)
+        .unwrap(),
+        1L,
+      )
+      test_payload_admission_lose_commit_reply(store.database, 1)
+      assert_true(store.database.commit() is Err(_))
+      assert_true(
+        store.database.transaction_state()
+        is Ok(@sqlite.NoActiveSqliteTransaction),
+      )
+    } else if mode == "reclaimed-run" {
+      store.database.begin_immediate().unwrap()
+      store.database.remove_exact("client_runs", run_key, 0L, initial).unwrap()
+      store.database.commit().unwrap()
+    }
+    private_result_test_crash(store)
+    let reopened = open_store(library, root, authority, 65536L, 8L, 65536L).unwrap()
+    let recovered = reopened.recover().unwrap()
+    if mode == "pending-publication" {
+      assert_eq(recovered.reclaimed, 0)
+      assert_eq(
+        reopened
+        .with_read(read => {
+          read_effect_result_payload_bytes(
+            reopened, read, private_request, crypto, key,
+          )
+        })
+        .unwrap(),
+        body,
+      )
+      // Reconcile this same checkpoint, then retire the exact private file.
+      let terminal = private_result_test_run_wire(
+        request,
+        fixture.run_definition,
+        checkpoint,
+        Some(succeeded),
+      )
+      assert_eq(
+        reopened.database
+        .compare_exchange("client_runs", run_key, 0L, terminal)
+        .unwrap(),
+        1L,
+      )
+      assert_eq(reopened.recover().unwrap().reclaimed, 1)
+    } else {
+      assert_eq(recovered.reclaimed, 1)
+    }
+    assert_true(
+      reopened.root.inspect_generation(seal.object_name).unwrap() is None,
+    )
+    assert_true(
+      reopened.inspect_payload(fixture.material_generation_cid) is Ok(_),
+    )
+    assert_eq(reopened.recover().unwrap().reclaimed, 0)
+    assert_true(reopened.close().unwrap())
+    crypto.close_checked().unwrap()
+  }
+}

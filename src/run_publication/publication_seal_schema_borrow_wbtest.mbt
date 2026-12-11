@@ -47,7 +47,10 @@ test "publication seal borrows the same immutable schema across independent curs
   assert_eq(second_shape.budget.remaining, untouched)
   assert_eq(protocol_schema_nodes().length(), length)
   let (contract, _) = seal_preparation_test_finish(second, 1).unwrap()
-  assert_eq(contract.wire, seal_preparation_test_complete())
+  assert_eq(
+    publication_contract_json(contract),
+    seal_preparation_test_complete(),
+  )
   assert_eq(
     contract.identity,
     "sha256:1b672f923a8f34e603d8246a3541922ccb1eedb4be8d1691f9a290d14fe1e2ea",

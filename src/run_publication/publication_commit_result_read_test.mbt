@@ -35,7 +35,10 @@ test "observed Result read selects original complete stored chain without replac
   assert_eq(selected.read.result_fields, ["value"])
   assert_eq(selected.read.row_count, 1L)
   assert_eq(selected.read.byte_count, 13L)
-  assert_eq(selected.read.physical_sha256, "4".repeat(64))
+  assert_eq(
+    selected.read.physical_sha256,
+    @sha.hex(@utf8.encode("[{\"value\":7}]")),
+  )
   assert_eq(
     @run_publication.publication_contract_identity(selected.retention),
     selected.read.effective_retention_policy_cid,

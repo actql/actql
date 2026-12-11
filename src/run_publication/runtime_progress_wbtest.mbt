@@ -16,9 +16,10 @@ fn runtime_record(state : String, sequence : Int64) -> PublicationContract {
   {
     name: "publication_record",
     identity_field: "publication_record_cid",
+    replay_wire_digest: None,
     wire_usage: None,
     identity: "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
-    wire,
+    wire: Some(wire),
     value,
   }
 }

@@ -26,6 +26,7 @@ fn to_json(value : @json.CanonicalValue) -> Json {
     Number(number) => Json::number(number)
     String(text) => Json::string(text)
     Array(items) => Json::array(@json.array_values(items).map(to_json))
+    ReplayedArray(_) => abort("Checkpoint resolution requires admitted input")
     Object(fields) => {
       let map : Map[String, Json] = Map([])
       for field in @json.array_values(fields) {

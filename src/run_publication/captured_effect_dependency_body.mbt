@@ -173,7 +173,7 @@ pub fn admit_publication_effect_dependency_body(
     Ok(value) => value
     Err(_) => return Err(InvalidBody)
   }
-  if contract.wire != wire {
+  if contract.wire != Some(wire) {
     return Err(InvalidBody)
   }
   publication_dependency_body_from_original(
@@ -233,7 +233,7 @@ fn publication_dependency_body_from_original(
   bytes : Int32,
   usage : (Int32, Int32, Int32)?,
 ) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue] {
-  let wire = contract.wire
+  let wire = publication_contract_json(contract)
   let value = contract.value
   if kind == "request_key_set" {
     guard dependency_single_reference(

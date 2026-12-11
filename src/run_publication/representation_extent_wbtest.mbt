@@ -93,7 +93,7 @@ test "dependency retained extent includes reference backing and measured option 
   ).unwrap()
   let strict = admit_publication_effect_dependency_body(
     "acquisition_scope",
-    original.wire,
+    publication_contract_json(original),
     bytes,
     nodes,
     depth,
@@ -120,7 +120,7 @@ test "dependency retained extent includes reference backing and measured option 
     controls.reference_slots >=
     strict.node.references.capacity().to_int64() + 11L,
   )
-  assert_eq(strict.wire, original.wire)
+  assert_eq(strict.wire, publication_contract_json(original))
   assert_eq(strict.node.identity, original.identity)
   assert_true(
     captured_effect_dependency_body_representation_extent(strict, 1, 32, 10000)

@@ -47,7 +47,10 @@ test "issued publication seal preserves fixed identity without text readmission"
     ).unwrap()
     assert_true(issued.phase is Issued)
     let (contract, used) = seal_preparation_test_finish(issued, quantum).unwrap()
-    assert_eq(contract.wire, seal_preparation_test_complete())
+    assert_eq(
+      publication_contract_json(contract),
+      seal_preparation_test_complete(),
+    )
     let legacy = start_publication_seal_preparation(
       "result_delivery_receipt",
       seal_preparation_test_body(),
@@ -68,7 +71,7 @@ test "issued publication seal preserves fixed identity without text readmission"
     assert_true(
       admit_publication_contract(
         "result_delivery_receipt",
-        contract.wire,
+        publication_contract_json(contract),
         4096,
         32,
         4,

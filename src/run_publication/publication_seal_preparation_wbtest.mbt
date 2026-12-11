@@ -45,7 +45,10 @@ test "publication seal cursor preserves the independently fixed identity" {
     ).unwrap()
     assert_true(preparation.finish() is Err(Encoding))
     let (contract, used) = seal_preparation_test_finish(preparation, quantum).unwrap()
-    assert_eq(contract.wire, seal_preparation_test_complete())
+    assert_eq(
+      publication_contract_json(contract),
+      seal_preparation_test_complete(),
+    )
     assert_eq(
       contract.identity,
       "sha256:1b672f923a8f34e603d8246a3541922ccb1eedb4be8d1691f9a290d14fe1e2ea",
@@ -60,7 +63,7 @@ test "publication seal cursor preserves the independently fixed identity" {
     assert_true(
       admit_publication_contract(
         "result_delivery_receipt",
-        contract.wire,
+        publication_contract_json(contract),
         4096,
         32,
         4,
