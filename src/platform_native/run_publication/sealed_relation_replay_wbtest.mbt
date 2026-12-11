@@ -244,9 +244,9 @@ test "capture replay releases its Store pin after cancellation with partial rows
     depth: 16,
   }
   let pass = capture.open()
-  assert_true(pass.poll() is Ok(@publication.ReplayProgress))
+  assert_true(pass.poll() is Ok(ReplayProgress))
   match pass.poll().unwrap() {
-    @publication.ReplayRow(row) => assert_eq(row, first)
+    ReplayRow(row) => assert_eq(row, first)
     _ => fail("Expected the first sealed row")
   }
   stop.val = true
@@ -254,9 +254,9 @@ test "capture replay releases its Store pin after cancellation with partial rows
   pass.close()
   stop.val = false
   let later = capture.open()
-  assert_true(later.poll() is Ok(@publication.ReplayProgress))
+  assert_true(later.poll() is Ok(ReplayProgress))
   match later.poll().unwrap() {
-    @publication.ReplayRow(row) => assert_eq(row, first)
+    ReplayRow(row) => assert_eq(row, first)
     _ => fail("Expected the same first sealed row on the next pass")
   }
   later.close()

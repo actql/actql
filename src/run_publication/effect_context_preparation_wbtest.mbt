@@ -364,19 +364,8 @@ test "Sealed row replay preserves the original context bytes and identity" {
     snapshot_admission_fixture("[" + row + "]", ["s"], 1),
     1,
   ).unwrap()
-  let pending = Ref(true)
   let closed = Ref(false)
-  let replay = captured_result_replay(
-    () => {
-      if pending.val {
-        pending.val = false
-        Ok(ReplayRow(row))
-      } else {
-        Ok(ReplayComplete)
-      }
-    },
-    () => closed.val = true,
-  )
+  let replay = captured_result_replay(() => closed.val = true)
   let replayed = { ..snapshot, rows: None, replay: Some(replay), }
   let (actual, _) = context_test_finish(
     context_test_start(snapshots=[replayed]),
@@ -401,9 +390,7 @@ test "Inexact sealed row bytes stop capture and close the replay" {
   ).unwrap()
   let closed = Ref(false)
   let physical = "[{ \"s\":\"x\"}]"
-  let replay = captured_result_replay(() => Ok(ReplayRow("{ \"s\":\"x\"}")), () => {
-    closed.val = true
-  })
+  let replay = captured_result_replay(() => closed.val = true)
   let replayed = { ..snapshot, rows: None, replay: Some(replay), }
   ignore(
     context_test_finish(context_test_start(snapshots=[replayed]), 1).unwrap(),

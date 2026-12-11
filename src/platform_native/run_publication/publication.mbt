@@ -581,7 +581,6 @@ pub fn persist_publication_output_native(
     output.cancel()
     return Err(InvalidOutputConfiguration)
   }
-  let sealed_result : Ref[@store.NativePublicationPayloadInfo?] = Ref(None)
   let snapshot_result = match publication {
     None =>
       output
@@ -594,19 +593,13 @@ pub fn persist_publication_output_native(
         output.cancel()
         return Err(InvalidOutputConfiguration)
       }
-      let replay : SealedResultCapture = {
-        store,
-        seal: sealed_result,
-        cancellation,
-        row_bytes,
-        depth: Int32::min(max_depth, 64),
-      }
+      let stream_wire = store.supports_capture_wire_replay()
       @local.register_program_replayed_snapshot(
         original,
         output,
         artifact,
-        replay.replay(),
-        replay_window=if store.supports_capture_wire_replay() {
+        @publication.captured_result_replay(() => (), stream_wire~),
+        replay_window=if stream_wire {
           Some((row_bytes, CAPTURE_REPLAY_CHUNK_BYTES))
         } else {
           None
@@ -769,7 +762,6 @@ pub fn persist_publication_output_native(
       )
     }
   }
-  sealed_result.val = Some(payload)
   output.cancel()
   Ok({
     definition,

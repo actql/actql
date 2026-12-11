@@ -1,26 +1,16 @@
 ///|
-/// A provisional replay of one sealed Result. The producer distinguishes
-/// bounded progress with no complete row from verified end of input.
-pub(all) enum CapturedResultReplayStep {
-  ReplayProgress
-  ReplayRow(String)
-  ReplayComplete
-}
-
-///|
+/// Capture carries the sealed Result reference and only replays its own wire.
 struct CapturedResultReplay {
-  poll : () -> Result[CapturedResultReplayStep, CapturedRunIssuanceIssue]
   close : () -> Unit
-  reopen : (() -> CapturedResultReplay)?
+  stream_wire : Bool
 }
 
 ///|
 pub fn captured_result_replay(
-  poll : () -> Result[CapturedResultReplayStep, CapturedRunIssuanceIssue],
   close : () -> Unit,
-  reopen~ : (() -> CapturedResultReplay)? = None,
+  stream_wire~ : Bool = false,
 ) -> CapturedResultReplay {
-  { poll, close, reopen, }
+  { close, stream_wire, }
 }
 
 ///|

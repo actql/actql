@@ -330,7 +330,7 @@ pub fn captured_effective_data_policy_classification(CapturedEffectDependencyBod
 
 pub fn captured_local_effect_source_json(CapturedLocalEffectSourceEvidence, Int32, Int32, Int32) -> String?
 
-pub fn captured_result_replay(() -> Result[CapturedResultReplayStep, CapturedRunIssuanceIssue], () -> Unit, reopen? : (() -> CapturedResultReplay)?) -> CapturedResultReplay
+pub fn captured_result_replay(() -> Unit, stream_wire? : Bool) -> CapturedResultReplay
 
 pub fn captured_result_snapshot_artifact(CapturedResultSnapshot) -> PublicationContract
 
@@ -1856,12 +1856,6 @@ pub struct CapturedResultPayloadReference {
 }
 
 type CapturedResultReplay
-
-pub(all) enum CapturedResultReplayStep {
-  ReplayProgress
-  ReplayRow(String)
-  ReplayComplete
-}
 
 type CapturedResultSnapshot
 

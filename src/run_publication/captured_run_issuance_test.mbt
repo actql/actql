@@ -1224,31 +1224,11 @@ fn check_captured_replay_wire(reopen : Bool) -> Unit raise {
   let (bytes, nodes, depth) = @run_publication.captured_result_snapshot_payload_extent(
     original,
   )
-  let readers = Ref(0)
   let closes = Ref(0)
-  fn open() -> @run_publication.CapturedResultReplay {
-    readers.val += 1
-    let pending = Ref(true)
-    let closed = Ref(false)
-    @run_publication.captured_result_replay(
-      () => {
-        if pending.val {
-          pending.val = false
-          Ok(@run_publication.ReplayRow("{\"value\":7}"))
-        } else {
-          Ok(@run_publication.ReplayComplete)
-        }
-      },
-      () => {
-        if !closed.val {
-          closed.val = true
-          closes.val += 1
-        }
-      },
-      reopen=if reopen { Some(open) } else { None },
-    )
-  }
-  let replay = open()
+  let replay = @run_publication.captured_result_replay(
+    () => closes.val += 1,
+    stream_wire=reopen,
+  )
   let snapshot = @run_publication.prepare_captured_result_replay_snapshot(
     chain.definition,
     chain.artifact,
@@ -1289,9 +1269,8 @@ fn check_captured_replay_wire(reopen : Bool) -> Unit raise {
       chunks.to_string(),
       @run_publication.publication_contract_json(expected),
     )
-    assert_eq(readers.val, 1)
-    assert_eq(readers.val, closes.val)
   }
+  assert_eq(closes.val, 1)
   assert_eq(
     @run_publication.publication_contract_json(actual),
     @run_publication.publication_contract_json(expected),
