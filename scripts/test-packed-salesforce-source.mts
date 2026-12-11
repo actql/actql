@@ -648,12 +648,13 @@ export const journal = observePackedQueryJournal();
   // recovery and the Named Result without a MoonBit toolchain.
   await writeFile(join(root, 'effect-run.mjs'), `
 import assert from 'node:assert/strict';
-import {createHash, createPrivateKey, sign} from 'node:crypto';
+import {createHash, createPrivateKey, generateKeyPairSync, sign} from 'node:crypto';
 import {appendFileSync, readFileSync, writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {createServer} from 'node:https';
 import {createRequire} from 'node:module';
 import {DatabaseSync} from 'node:sqlite';
+import {mock} from 'node:test';
 import {observeTwoSourceProvider} from './two-source-public-query.mjs';
 import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from './model-resource-cut.fixture.mjs';
 import {createInferFailureObserver, waitForPackedCompositionCheckpoint, effectBoundaryFailureData,
@@ -672,6 +673,13 @@ const twoSourceEffect = process.env.PACKED_TWO_SOURCE_EFFECT === '1';
 const sourceReadApproval = process.env.PACKED_SOURCE_READ_APPROVAL === '1';
 const targetReadApproval = process.env.PACKED_TARGET_READ_APPROVAL === '1';
 const targetReadCombined = process.env.PACKED_TARGET_READ_COMBINED === '1';
+const expiredTargetRecovery = process.argv[2] === 'target-resume-expired';
+const tamperedTargetRecovery = process.argv[2] === 'target-resume-tampered';
+if (expiredTargetRecovery) {
+  const expiry = Number(readFileSync('target-approval-expiry', 'utf8'));
+  assert.ok(Number.isSafeInteger(expiry) && expiry > Date.now());
+  mock.timers.enable({apis: ['Date'], now: expiry});
+}
 const modelApproval = process.env.PACKED_MODEL_APPROVAL === '1';
 const targetReadApprovalExpected = JSON.parse(readFileSync(
   'effect-target-read-approval.expected.json', 'utf8'));
@@ -709,9 +717,11 @@ const pendingScratch = process.argv[2] === 'rce-submit-pending';
 let scratchReleased = !pendingScratch;
 let temporaryReleaseConfirmed = false;
 const resumeFailures = [];
+let targetRecoveryRefused = false;
 const inferFailureObserver = createInferFailureObserver({emit:value=>console.error(JSON.stringify(value))});
 let firstEffectFailure;
 authorization.observe = (name, detail) => {
+  if (tamperedTargetRecovery && name === 'dispatch_failed') targetRecoveryRefused = true;
   // The packed command uploader retains stderr, not arbitrary scratch files.
   // Keep the same bounded Model DATA projection as the standalone consumer;
   // no Error, Run reference, input or current/acceptance decision is exported.
@@ -926,6 +936,13 @@ try {
     });
     writeFileSync('effect-ref.json', JSON.stringify(execution.ref));
     console.log('held');
+  } else if (expiredTargetRecovery || tamperedTargetRecovery) {
+    const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
+    const execution = await client.attach(ref);
+    if (tamperedTargetRecovery) await waitFor(() => targetRecoveryRefused);
+    assert.equal((await execution.status()).status, 'resuming');
+    assert.deepEqual((await client.checkpoints()).items, []);
+    console.log(expiredTargetRecovery ? 'expired-approval-refused' : 'changed-continuation-refused');
   } else if (step === 'target-answer' || step === 'target-resume') {
     assert.ok(targetReadApproval);
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
@@ -966,6 +983,14 @@ try {
         const wrongActor = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {
           signer: {...signer, reviewerId: 'foreign-reviewer'}});
         assert.deepEqual(wrongActor.results.map(item => item.status), ['invalid']);
+        const wrongScope = {...checkpoint, requiredArtifact: {...checkpoint.requiredArtifact,
+          cid: 'sha256:' + 'f'.repeat(64)}};
+        const scoped = await client.resolveCheckpoints([{checkpoint: wrongScope, decision: 'approved'}], {signer});
+        assert.deepEqual(scoped.results.map(item => item.status), ['invalid']);
+        const foreignKey = generateKeyPairSync('ed25519').privateKey;
+        const untrusted = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {
+          signer: {...signer, sign: bytes => sign(null, bytes, foreignKey)}});
+        assert.deepEqual(untrusted.results.map(item => item.status), ['invalid']);
         assert.deepEqual((await client.checkpoints()).items, [checkpoint]);
       }
       const answered = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer});
@@ -973,6 +998,7 @@ try {
       if (targetReadCombined) {
         assert.equal((await execution.status()).status, 'resuming');
         writeFileSync('target-answer-' + index + '.json', JSON.stringify(answered.signed));
+        if (index === 0) writeFileSync('target-approval-expiry', String(Date.parse(checkpoint.expiresAt)));
         const repeated = await client.resolveCheckpoints(answered.signed);
         assert.deepEqual(repeated.results.map(item => item.status), ['duplicate']);
         if (index === 0 && connection.mode === 'remote') {
@@ -1471,6 +1497,7 @@ try {
       sourceObservation.snapshot()) + '\\n');
     sourceObservation.restore();
   }
+  if (expiredTargetRecovery) mock.timers.reset();
 }
 `);
   const beforeIdentity = server.seen.length;
@@ -1597,6 +1624,44 @@ try {
       phases: phases.map(([step]) => step), targetReads, effectWrites,
       ...(targetReadCombined ? {legacyDatabaseOpens: 0} : {}),
       expected: 'effect-target-read-approval.expected.json'}));
+    if (targetReadCombined && transport === 'local') {
+      for (const refusal of ['expired', 'tampered'] as const) {
+        const isolated: ProfileEnvironment = {...environment, PACKED_CHECKPOINT_TTL_MS: '30000',
+          ACTQL_LOCAL_STATE_DIR: environment.ACTQL_LOCAL_STATE_DIR + '-' + refusal};
+        const seed = {...isolated};
+        delete seed.ACTQL_LOCAL_EFFECT_PROFILE;
+        const start = server.seen.length;
+        assert.equal((await runChild('effect-run.mjs', seed, ['target-seed-root'])).trim(), 'combined-root-ready');
+        assert.equal((await runChild('effect-run.mjs', isolated, ['submit'])).trim(), 'held');
+        assert.equal((await runChild('effect-run.mjs', isolated, ['target-answer', '0'])).trim(), 'approved');
+        const databasePath = join(isolated.ACTQL_LOCAL_STATE_DIR, 'state', 'client.sqlite3');
+        function countRunRevisions() {
+          const reader = new DatabaseSync(databasePath, {readOnly: true});
+          try { return reader.prepare("SELECT revision FROM actql_records WHERE namespace = 'client_runs' ORDER BY record_key").all(); }
+          finally { reader.close(); }
+        }
+        const approved = countRunRevisions();
+        assert.ok(approved.length > 0);
+        if (refusal === 'tampered') {
+          const database = new DatabaseSync(databasePath);
+          try {
+            const continuation = database.prepare("SELECT record_key, body FROM actql_records WHERE namespace = 'effect_continuation_custody'").all();
+            assert.equal(continuation.length, 1);
+            const [row] = continuation;
+            assert.ok(row.body instanceof Uint8Array);
+            row.body[row.body.length - 1] ^= 1;
+            const result = database.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'effect_continuation_custody' AND record_key = ? AND revision = 0").run(row.body, row.record_key as string);
+            assert.equal(result.changes, 1);
+          } finally { database.close(); }
+        }
+        assert.equal((await runChild('effect-run.mjs', isolated, ['target-resume-' + refusal])).trim(),
+          refusal === 'expired' ? 'expired-approval-refused' : 'changed-continuation-refused');
+        if (refusal === 'expired') assert.deepEqual(countRunRevisions(), approved,
+          'an expired approval cannot reserve a resume claim');
+        assert.equal(server.seen.length, start, 'a refused cold resume performs no provider I/O');
+      }
+      console.log('packed cold Target read refuses expiry, a changed continuation, a different signed scope and a foreign signing key');
+    }
   }
 
   // Read→Compute→Effect from the installed tarballs: acquire, compute and
