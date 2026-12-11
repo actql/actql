@@ -11,7 +11,8 @@ import {dirname, isAbsolute, join} from 'node:path';
 import {canonicalJson, contentCid} from
   '../../../host-node/local-account-config.mjs';
 import {readBoundedConfigurationText} from '../../../host-node/source-profile-json.mjs';
-import {observeInstalledSalesforcePublicationCurrent, withInstalledSalesforceDeclarationOriginals} from './installed-salesforce-site.mjs';
+import {observeInstalledSalesforcePublicationCurrent, recoverSalesforceCatalogData,
+  withInstalledSalesforceDeclarationOriginals} from './installed-salesforce-site.mjs';
 
 import type {recoverNamedSalesforceObservation} from '../site/salesforce-named-describe.mjs';
 import type {ObservationBinding, SalesforceDeclarationConstruction, SalesforcePublicationSite as Site,
@@ -22,8 +23,9 @@ type PublishedFacts = SiteFacts & Readonly<{generationText: string; generationCi
 type Targets = Readonly<{connectorId: string; resources: readonly string[]; signal?: AbortSignal}>;
 type Observe = Targets & Readonly<{site: Site; retainPublicationOriginals?: boolean}>;
 type Publish = Targets & Readonly<{site: Site; path: string}>;
-type Restore = Pick<Targets, 'connectorId' | 'resources'> & Readonly<{site: Site;
-  generation: PublicationGeneration | null; construction?: SalesforceDeclarationConstruction}>;
+type PublishedTargets = Pick<Targets, 'connectorId' | 'resources'> &
+  Readonly<{generation: PublicationGeneration | null}>;
+type Restore = PublishedTargets & Readonly<{site: Site; construction?: SalesforceDeclarationConstruction}>;
 type PublicationGeneration = Readonly<{
   version: typeof SALESFORCE_PUBLICATION_VERSION; binding: ObservationBinding; catalog_cid: string;
   complete: false; connector_id: string; evidence: NamedEvidence; observation_cid: string;
@@ -123,6 +125,14 @@ export async function readPublicationFile(path: string, readText: ReadText = rea
   return Object.freeze({body, generationCid: bytesCid(body)});
 }
 
+export async function readSalesforcePublicationGeneration(path: string, readText: ReadText,
+    parse: (body: string) => unknown) {
+  const {body, generationCid} = await readPublicationFile(path, readText);
+  const generation = parse(body) as PublicationGeneration | null;
+  if (JSON.stringify(generation) !== body) fail('InvalidSalesforcePublication');
+  return Object.freeze({generation, generationCid});
+}
+
 // Describe the target Resources as the Site's generation, without
 // publishing it. A denied Resource refuses the whole generation before any
 // provider I/O; an interrupted describe yields nothing.
@@ -203,15 +213,10 @@ export async function publishSalesforceGeneration({site, path, connectorId,
   return Object.freeze({generationCid: bytesCid(body), declared});
 }
 
-// Restore one published generation (its parsed exact text) into `site`
-// without provider I/O. The generation must name the Host profile's
-// connector and target Resources and must be bound to the Site as installed
-// now.
-export function restoreSalesforceGeneration({site, generation, connectorId,
-  resources, construction}: Restore) {
-  if (typeof site?.restoreDeclaration !== 'function') {
-    fail('InvalidSalesforcePublication');
-  }
+// Select the evidence and identity assertions from a saved publication. The
+// returned fields are inputs to declaration construction; they grant no Read
+// authority and carry no assertion that a Site is current.
+function projectSalesforcePublication({generation, connectorId, resources}: PublishedTargets) {
   const targets = targetSet(connectorId, resources);
   if (generation === null || typeof generation !== 'object' ||
       Array.isArray(generation) ||
@@ -229,13 +234,33 @@ export function restoreSalesforceGeneration({site, generation, connectorId,
         canonicalJson(targets)) {
     fail('SalesforcePublicationTargetMismatch');
   }
-  const restored = site.restoreDeclaration({connectorId,
-    resources: targets, evidence: generation.evidence,
-    observationCid: generation.observation_cid,
-    catalogCid: generation.catalog_cid, construction});
+  return {connectorId, resources: targets, evidence: generation.evidence,
+    observationCid: generation.observation_cid, catalogCid: generation.catalog_cid,
+    resourceStates: generation.resource_states};
+}
+
+// Restore schema DATA from the same publication used by the real connector.
+// The caller chooses the Mock connection and retains its own read authority.
+export function projectSalesforceMockCatalog(selection: PublishedTargets,
+    moon: Parameters<typeof recoverSalesforceCatalogData>[0],
+    limits: Parameters<typeof recoverSalesforceCatalogData>[2]) {
+  const {resourceStates, ...target} = projectSalesforcePublication(selection);
+  return Object.freeze({catalog: recoverSalesforceCatalogData(moon, target, limits),
+    resourceStates: Object.freeze(resourceStates.map(state => Object.freeze({...state})))});
+}
+
+// Restore one published generation without provider I/O. The Site still
+// checks its current binding, recovers the exact evidence and rebuilds the
+// asserted Catalog. Each subsequent Read has its own authorization.
+export function restoreSalesforceGeneration({site, generation, connectorId, resources, construction}: Restore) {
+  if (typeof site?.restoreDeclaration !== 'function') {
+    fail('InvalidSalesforcePublication');
+  }
+  const {resourceStates, ...target} = projectSalesforcePublication({generation, connectorId, resources});
+  const declared = site.restoreDeclaration({...target, construction});
   return Object.freeze({
-    resourceStates: Object.freeze(generation.resource_states.map(
-      state => Object.freeze({...state}))), declared: restored});
+    resourceStates: Object.freeze(resourceStates.map(state => Object.freeze({...state}))),
+    declared});
 }
 
 // Restore the published generation at `path` into `site` without provider
