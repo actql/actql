@@ -18,6 +18,7 @@ type Options = Readonly<{
   principalId: string;
   namespaceId: string;
   authorityScopeCid: string;
+  matchesReadScope?(scope: string): boolean;
   observation?: unknown;
 }>;
 type ReadFacts = Readonly<{
@@ -85,7 +86,7 @@ export function createLocalResultAuthorization({moon, authorization,
 // Two existing permissions share the installed Account identity, not an
 // outcome: run/read never substitutes for result/<actual name>/read.
 export function createLocalReadAuthorizations({moon, authorization,
-  principalId, namespaceId, authorityScopeCid, observation}: Options) {
+  principalId, namespaceId, authorityScopeCid, matchesReadScope = scope => scope === authorityScopeCid, observation}: Options) {
   if (observation !== undefined && !isHostObservationProjection(observation)) {
     throw new TypeError('ForeignHostObservationProjection');
   }
@@ -101,7 +102,7 @@ export function createLocalReadAuthorizations({moon, authorization,
   const authorize = ((facts: ReadFacts, operation: Operation, resource: string | undefined,
     interactive: boolean = true, reobserve: boolean = false, accessOperation: Scope['operation'] = 'read') => {
     if (facts.principalId !== principalId || facts.indexKey?.namespaceId !== namespaceId ||
-        facts.indexKey?.authorityScopeCid !== authorityScopeCid ||
+        !matchesReadScope(facts.indexKey.authorityScopeCid) ||
         resource === undefined) return false;
     const scope: Scope = {connection, resource, operation: accessOperation};
     // Immediate metadata never consumes or installs an async read's allowed

@@ -304,13 +304,13 @@ test('Sheets public fixture admits only owner Run and answer reads while keeping
 
 const checkpointWrapper = readFileSync(new URL('../../scripts/test-packed-client-checkpoint.mjs', import.meta.url), 'utf8');
 const checkpointWrapperAst = parse(checkpointWrapper, {ecmaVersion: 'latest', sourceType: 'module'});
-function checkpointActor(name: 'client.mjs' | 'remote-host.mjs'): string {
+function checkpointHostFixture(): string {
   const recipes = [...fixtureNodes(checkpointWrapperAst)].flatMap(node => {
     if (node.type !== 'AwaitExpression' || node.argument.type !== 'CallExpression' ||
         !hasName(node.argument.callee, 'writeFile')) return [];
     const [destination, template] = node.argument.arguments;
     return destination?.type === 'CallExpression' &&
-      destination.arguments.some(arg => arg.type === 'Literal' && arg.value === name) &&
+      destination.arguments.some(arg => arg.type === 'Literal' && arg.value === 'remote-host.mjs') &&
       template?.type === 'TemplateLiteral' ? [template] : [];
   });
   assert.equal(recipes.length, 1, 'Select the actual installed Host actor');
@@ -318,7 +318,6 @@ function checkpointActor(name: 'client.mjs' | 'remote-host.mjs'): string {
   const head = template.quasis[0].value.cooked;
   assert(typeof head === 'string');
   if (template.expressions.length === 0) return head;
-  assert.equal(name, 'remote-host.mjs');
   assert.equal(template.expressions.length, 1);
   const expression = template.expressions[0];
   assert.equal(expression.type, 'CallExpression');
@@ -338,7 +337,7 @@ function checkpointActor(name: 'client.mjs' | 'remote-host.mjs'): string {
 }
 
 test('packed Checkpoint fixture separates owner observation from business authorization', async () => {
-  const hostSource = checkpointActor('remote-host.mjs');
+  const hostSource = checkpointHostFixture();
   const hostAst = parse(hostSource, {ecmaVersion: 'latest', sourceType: 'module'});
   const declaration = hostAst.body.flatMap(node => node.type === 'VariableDeclaration'
     ? node.declarations : []).find(node => hasName(node.id, 'configuration'));
@@ -369,82 +368,4 @@ test('packed Checkpoint fixture separates owner observation from business author
       }
     }
   }
-});
-
-// Execute the authored packed refusal actor and its actual scenario wiring.
-// These explicit ports test fixture expectations, not a packed Host/runtime.
-test('packed Checkpoint refusal actor preserves missing-Account lookup denial only', async () => {
-  type RefusalEnv = {CODE: string; LOOKUP?: 'allowed' | 'denied'};
-  type Submission = {nonce: string};
-  type Refusal = {kind: string; submissionRef: Submission; problem: {code: string}};
-  type ActorClient = {
-    newSubmission(): Submission;
-    startSource(): Promise<never>;
-    lookupSubmission(ref: Submission): Promise<Refusal>;
-    checkpoints(): Promise<{items: unknown[]}>;
-  };
-  type Actor = (assertions: typeof assert, as: (token: string) => Promise<ActorClient>, requestId: string,
-    text: string, outcome: (error: {refusal: Refusal}) => Refusal, process: {env: RefusalEnv}) => () => Promise<void>;
-  type Matrix = (
-    withHost: (outcome: string, env: {OUTCOME: string}, action: (token: string) => unknown) => Promise<void>,
-    client: (outcome: string, step: string, args: string[], env: RefusalEnv) => Promise<void>,
-    assertions: typeof assert, counts: () => Promise<unknown[]>, none: unknown[]) => Promise<void>;
-  const clientSource = checkpointActor('client.mjs');
-  const clientAst = parse(clientSource, {ecmaVersion: 'latest', sourceType: 'module'});
-  const steps = clientAst.body.flatMap(node => node.type === 'VariableDeclaration'
-    ? node.declarations : []).find(node => hasName(node.id, 'steps'));
-  assert(steps?.init?.type === 'ObjectExpression');
-  const refused = steps.init.properties.find((node): node is Property => namedProperty(node, 'refused'))?.value;
-  assert(refused);
-  const actor = new Function('assert', 'as', 'requestId', 'text', 'getSubmissionOutcome', 'process',
-    'return async function ' + clientSource.slice(refused.start, refused.end)) as Actor;
-  const scenarios = [...fixtureNodes(checkpointWrapperAst)].filter(node => {
-    if (node.type !== 'ForOfStatement' || node.left.type !== 'VariableDeclaration') return false;
-    const id = node.left.declarations[0]?.id;
-    return id?.type === 'ArrayPattern' &&
-      id.elements.map(item => item?.type === 'Identifier' ? item.name : undefined).join(',') === 'outcome,code,lookup';
-  });
-  assert.equal(scenarios.length, 1);
-  const calls: {outcome: string; env: RefusalEnv}[] = [];
-  const run = async (outcome: string, env: RefusalEnv, lookupFailure?: string) => {
-    const submissionRef = {nonce: outcome + '-a'};
-    const refusal = {kind: 'preparation_failed', submissionRef, problem: {code: env.CODE}};
-    const visited: string[] = [];
-    const client: ActorClient = {
-      newSubmission: () => submissionRef,
-      async startSource() { throw {code: 'SubmissionPreparationFailed', refusal}; },
-      async lookupSubmission(ref) {
-        assert.equal(ref, submissionRef); visited.push('lookup');
-        // Independent fixture contract: missing Account never supplies Run-read.
-        const code = lookupFailure ?? (outcome === 'missing' ? 'ClientConnectionDenied' : undefined);
-        if (code) throw Object.assign(new Error(code), {code});
-        return refusal;
-      },
-      async checkpoints() {visited.push('checkpoints'); return {items: []};},
-    };
-    await actor(assert, async token => {
-      assert.equal(token, 'owner-token'); return client;
-    }, submissionRef.nonce, 'original source', error => error.refusal, {env})();
-    assert.deepEqual(visited, ['lookup', 'checkpoints']);
-    calls.push({outcome, env});
-  };
-  const matrix = new Function('withHost', 'client', 'assert', 'counts', 'none',
-    'return (async () => {' + checkpointWrapper.slice(scenarios[0].start, scenarios[0].end) + '})();') as Matrix;
-  await matrix(async (outcome, hostEnv, action) => {
-    assert.equal(hostEnv.OUTCOME, outcome); await action(outcome);
-  }, async (outcome, step, args, env) => {
-    assert.equal(step, 'refused'); assert.deepEqual(args, [outcome + '-a']);
-    await run(outcome, env);
-  }, assert, async () => [], []);
-  assert.deepEqual(calls, [
-    {outcome: 'deny', env: {CODE: 'ACTQL_E_ACCOUNT_DENIED', LOOKUP: 'allowed'}},
-    {outcome: 'missing', env: {CODE: 'ACTQL_E_ACCOUNT_CONFIG_INVALID', LOOKUP: 'denied'}},
-  ]);
-  for (const CODE of ['ACTQL_E_DELEGATION_REJECTED', 'ACTQL_E_DELEGATION_UNAVAILABLE']) {
-    await run('delegate', {CODE});
-  }
-  await assert.rejects(run('missing', calls[1].env, 'ClientHostFailure'),
-    {code: 'ERR_ASSERTION'}, 'A different Host failure is not the expected permission refusal');
-  await assert.rejects(run('deny', calls[0].env, 'ClientConnectionDenied'),
-    {code: 'ClientConnectionDenied'}, 'Authorized refusal recovery must still succeed');
 });

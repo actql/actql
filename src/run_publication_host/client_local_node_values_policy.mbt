@@ -6,6 +6,7 @@ struct ClientLocalNodeValuesInstalledPolicy {
   read : @publication.LocalSDKResultReadSelection
   adoption_cid : String
   authority_scope_cid : String
+  local_source_scope : String?
   account : ClientLocalNodePolicyAccount
   published_result_required : Bool
 }
@@ -56,7 +57,8 @@ pub fn select_client_local_node_values_installed_policy(
   adoption : Bytes,
   bootstrap~ : ClientLocalProductBootstrapProfile = StandardLocal,
   https_scope~ : String? = None,
-  configured_source_scope~ : String? = None,
+  local_source_scope~ : String? = None,
+  source_submission~ : Bool = false,
   current_account~ : @authorization.AdmittedAccountConfiguration? = None,
 ) -> Result[
   (ClientLocalNodeValuesInstalledPolicy, String),
@@ -138,13 +140,21 @@ pub fn select_client_local_node_values_installed_policy(
     }
   }
   let adoption_cid = "sha256:" + @sha.hex(adoption)
+  let local_source_scope = if bootstrap is ConfiguredHttpsHost {
+    None
+  } else {
+    local_source_scope
+  }
+  if local_source_scope is Some(scope) && !local_run_policy_original_cid(scope) {
+    return Err(InvalidOriginal)
+  }
   let authority_scope_cid = match
-    (bootstrap, https_scope, configured_source_scope) {
-    (ConfiguredHttpsHost, Some(scope), None)
-    | (StandardLocal | ConfiguredHost, None, Some(scope)) if local_run_policy_original_cid(
+    (bootstrap, https_scope, local_source_scope, source_submission) {
+    (ConfiguredHttpsHost, Some(scope), None, _) if local_run_policy_original_cid(
         scope,
       ) => scope
-    (StandardLocal | ConfiguredHost, None, None) =>
+    (StandardLocal | ConfiguredHost, None, Some(scope), true) => scope
+    (StandardLocal | ConfiguredHost, None, _, false) =>
       match
         client_local_authority_scope_body(
           installation.account,
@@ -170,6 +180,7 @@ pub fn select_client_local_node_values_installed_policy(
         read,
         adoption_cid,
         authority_scope_cid,
+        local_source_scope,
         account,
         published_result_required: false,
       },
@@ -187,6 +198,22 @@ pub fn client_local_node_values_installed_scope_cid(
 }
 
 ///|
+/// Select exactly the Scope in a reference. Only the current Scope can issue
+/// a new admission. A Local Source Scope can also name an existing admission.
+pub fn ClientLocalNodeValuesInstalledPolicy::referenced_scope(
+  self : Self,
+  scope : String,
+) -> String {
+  if scope == self.authority_scope_cid {
+    "current"
+  } else if self.local_source_scope == Some(scope) {
+    "retained_source"
+  } else {
+    "foreign"
+  }
+}
+
+///|
 /// The named Result gate evaluates the live Account. The Run scope uses the
 /// adopted Account original, so editing grants cannot change the saved scope.
 pub fn ClientLocalNodeValuesInstalledPolicy::matches_configured_run_scope(
@@ -194,7 +221,7 @@ pub fn ClientLocalNodeValuesInstalledPolicy::matches_configured_run_scope(
   scope : String,
 ) -> Bool {
   match self.account {
-    ConfiguredAccount(_) => scope == self.authority_scope_cid
+    ConfiguredAccount(_) => self.referenced_scope(scope) != "foreign"
     OriginalConfiguration => true
   }
 }

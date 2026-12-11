@@ -266,7 +266,8 @@ struct ClientNodeLocalAccountSubject {
   configured : (String, @authorization.AdmittedAccountConfiguration)?
   bootstrap : @publication_host.ClientLocalProductBootstrapProfile
   https_scope : String?
-  configured_source_scope : String?
+  local_source_scope : String?
+  source_submission : Bool
 }
 
 ///|
@@ -276,7 +277,8 @@ pub fn client_select_node_local_account_subject(
   connection : String?,
   account : AuthorizationAccount?,
   https_scope : String?,
-  configured_source_scope : String?,
+  local_source_scope : String?,
+  source_submission : Bool,
 ) -> Result[
   (ClientNodeLocalAccountSubject, (String) -> Int32),
   @publication_host.ClientLocalProductConfigurationIssue,
@@ -305,7 +307,8 @@ pub fn client_select_node_local_account_subject(
         configured,
         bootstrap,
         https_scope,
-        configured_source_scope,
+        local_source_scope,
+        source_submission,
       },
       bootstrap.source_file_byte_limit(),
     ),
@@ -332,6 +335,7 @@ pub fn client_select_node_retained_standard_source_subject(
       None,
       None,
       Some(scope),
+      true,
     ) {
     Ok(subject) => Some(subject)
     Err(_) => None
@@ -435,7 +439,8 @@ pub fn client_select_node_values_installed_policy(
     adoption,
     bootstrap=subject.bootstrap,
     https_scope=subject.https_scope,
-    configured_source_scope=subject.configured_source_scope,
+    local_source_scope=subject.local_source_scope,
+    source_submission=subject.source_submission,
     current_account~,
   ).map(value => {
     let (policy, data_policy) = value
@@ -452,6 +457,15 @@ pub fn client_select_node_values_installed_policy(
       policy.account_file(),
     )
   })
+}
+
+///|
+#export_name("clientSelectNodeValuesReferencedScope")
+pub fn client_select_node_values_referenced_scope(
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  scope : String,
+) -> String {
+  policy.referenced_scope(scope)
 }
 
 ///|
