@@ -79,6 +79,26 @@ async function readRawHolding(manifestCid: string) {
   }
   return raw;
 }
+
+function observeModelOriginals(ref: RunReference) {
+  const database = new DatabaseSync(modelJournalPath, {readOnly: true});
+  try {
+    const run = database.prepare(`SELECT record_key, body FROM actql_records WHERE namespace = 'client_runs'
+      AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`).get(ref.runDefinitionCid);
+    assert.equal(typeof run?.record_key, 'string');
+    assert(run?.body instanceof Uint8Array);
+    const original = JSON.parse(Buffer.from(run.body).toString('utf8'));
+    const {delete_by: deleteBy} = JSON.parse(JSON.parse(original.local_run_policy_originals).retention_policy_wire);
+    assert(Number.isFinite(Date.parse(deleteBy)));
+    const keys = database.prepare(`SELECT record_key FROM actql_records WHERE namespace = 'client_model_resource_cut'
+      AND record_key > ? AND record_key < ? AND length(record_key) = 215 ORDER BY record_key`)
+      .all(run.record_key + ':', run.record_key + ';').map(({record_key}) => {
+        assert(typeof record_key === 'string');
+        return record_key;
+      });
+    return {deleteBy, run: sha256(Buffer.from(run.body)), keys};
+  } finally {database.close();}
+}
 const providerId = 'models/http', task = 'model-task:first', selector = 'fixture-selector';
 const endpoint = 'https://api.openai.com/v1/chat/completions';
 const taskCid = 'sha256:35c61f54ca9853031befb1adb0e5230c14d616d6ba776bdab78a1bd9432177a1';
@@ -267,7 +287,7 @@ try {
     version: '1', kind: 'request_data_handling', body: {accepted_classifications: ['public'], allowed_regions: ['global'],
       retention: 'provider_contract', training_use: 'forbidden'},
     cid: 'sha256:2c582952a0c9a6de0dc7fd58b1411207a0eac0c02fe75c2c61a39bf2e6942c54'});
-  const modelTransport = createRegisteredSdkProvider({providerId, dataHandlingContractWire,
+  const modelTransport = () => createRegisteredSdkProvider({providerId, dataHandlingContractWire,
     generation: {temperature: 0, topP: 1, maxOutputTokens: 100},
     transportTimeouts: {connectMs: 1000, headersMs: 1000, bodyMs: 1000, callMs: 1000},
     budget: {maxCalls: 2n, maxRows: 2, maxTokens: 1000n, maxCostUnits: 100000n, maxDurationMs: 1000n},
@@ -328,9 +348,10 @@ try {
         await put('usage-receipt.json', receipt);
       },
     }};
-  const client = await open({stateDir: '.state', installation: {
-    modelSdkRegistrations, llm: {transport: modelTransport}, authorization, resultDataPolicy, inferEvidence,
+  const openClient = () => open({stateDir: '.state', installation: {
+    modelSdkRegistrations, llm: {transport: modelTransport()}, authorization, resultDataPolicy, inferEvidence,
   }});
+  const client = await openClient();
   try {
     assert.equal(credentialReads, 0);
     if (park) {
@@ -563,6 +584,32 @@ try {
       assert.deepEqual({revision: row.revision, phase: cut.phase, operationId: cut.operation_id}, lostCutCommit);
     }
   } finally { journal.close(); }
+  if (phase === 'cold' && caseId === 'registered-checkpoint') {
+    const saved = observeModelOriginals(reference!);
+    assert(saved.keys.length > 0);
+    const paths = saved.keys.map(key =>
+      '.state/checkpoints/private-store/' + key.replace(':', '-'));
+    for (const path of paths) await access(path);
+    installFixtureClock();
+    try {
+      for (const offset of [-1, 0]) {
+        advancedTime = Date.parse(saved.deleteBy) + offset;
+        const reopened = await openClient();
+        try {
+          if (offset < 0) {
+            await pause(50);
+            assert.deepEqual(observeModelOriginals(reference!), saved);
+          } else {
+            const timeout = realNow() + 10_000;
+            while (observeModelOriginals(reference!).keys.length !== 0 && realNow() < timeout) await pause(20);
+            assert.deepEqual(observeModelOriginals(reference!), {...saved, keys: []}, JSON.stringify(events));
+            for (const path of paths) await assert.rejects(access(path), {code: 'ENOENT'});
+          }
+        } finally {await reopened.close();}
+      }
+    } finally {globalThis.Date = RealDate;}
+    assert.equal(observeOwnScopedStateFds([resolve('.state')]).scopedStateFd0, true);
+  }
   assert.deepEqual([tlsAttempts, peerConnections, posts], positiveSend ? [1, 1, 1] : [0, 0, 0]);
   assert.equal(credentialReads, approve && !changedRoute && !providerUnavailable && !missingBinding ? 1 : 0);
   if (providerUnavailable) {

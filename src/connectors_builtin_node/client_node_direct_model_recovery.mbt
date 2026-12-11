@@ -18,12 +18,7 @@ pub fn client_list_node_direct_model_recovery(
   journal
   .read((rows, _) => {
     let reader = rows.record_reader()
-    let keys = reader.keys_after(
-      node_model_scope_index_namespace,
-      after,
-      limit,
-      max_key_bytes=@model.MODEL_SCOPE_INDEX_CID_BYTES,
-    )
+    let (keys, next) = read_node_model_scope_index_page(reader, after, limit)
     let definitions = []
     for key in keys {
       guard @publication.publication_index_scope_storage_key(
@@ -43,14 +38,7 @@ pub fn client_list_node_direct_model_recovery(
         definitions.push(key)
       }
     }
-    Ok({
-      definitions: FixedArray::from_array(definitions),
-      next: if keys.length() == limit {
-        Some(keys[limit - 1])
-      } else {
-        None
-      },
-    })
+    Ok({ definitions: FixedArray::from_array(definitions), next, })
   })
   .bind(result => result)
 }

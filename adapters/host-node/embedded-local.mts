@@ -6238,6 +6238,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const previous = dispatch.operation(ref);
       resumeOperations.retain(Promise.resolve(previous).then(begin, begin));
     }
+    const recoveryConnection: WireConnection = mode === 'local'
+      ? {mode, owner: mode, consentRefs: [], runners: [], workspaceId}
+      : {mode, owner: mode, consentRefs: [], runners: [], workspaceId};
     function recoverDirectModels() {
       const models = modelController;
       const execute = runModel;
@@ -6264,7 +6267,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         clientSelectNodeDirectModelPublication(saved: object, policy: object, compiled: object, binding: object,
           fund: (bytes: number, nodes: number, depth: number) => boolean): unknown;
       }>;
-      const connect = {mode, owner: mode, consentRefs: [], runners: [], workspaceId} as WireConnection;
+      const connect = recoveryConnection;
       const publisherBinding = installNodeValuesPublicationBinding(moon, local.publisher.view, namespaceId);
       async function open(ref: WireRunRef) {
         const work: HostRequest<'wait'> = {ref, principalId: local.principal, connection: connect,
@@ -6475,31 +6478,102 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       resumeOperations.retain(Promise.resolve().then(scan)
         .catch(cause => diagnostic('model_resume_failed', {cause})));
     }
+    const modelRetirementIntervalMs = 60_000;
+    const modelRetirementRuntime = moon as typeof moon & Readonly<{
+      clientListNodeOriginalModelRetirement(journal: typeof local.journal.scopedFacts, after: string): unknown;
+    }>;
+    let modelRetirementReady = false;
+    let retirementCursor: string | undefined = '';
+    let retirementDefinitions: readonly string[] = [];
+    let retirementDefinitionIndex = 0;
+    let retirementHoldingCursor: string | undefined;
+    function retireModelOriginalsPage(at: string) {
+      const definition = retirementDefinitions[retirementDefinitionIndex];
+      if (modelRetirementReady && definition === undefined) {
+        if (retirementCursor === undefined) {
+          retirementCursor = '';
+          return modelRetirementIntervalMs;
+        }
+        local.publisher.authorityInScope();
+        const page = checked(modelRetirementRuntime.clientListNodeOriginalModelRetirement(
+          local.journal.scopedFacts, retirementCursor)) as Readonly<{definitions: readonly string[]; next?: string}>;
+        retirementDefinitions = page.definitions;
+        retirementDefinitionIndex = 0;
+        retirementCursor = runtimeUnboxedReferenceOption(page.next) as string | undefined;
+        return 1;
+      }
+      const ref = {...scope, runDefinitionCid: definition ?? ''};
+      const work: HostRequest<'wait'> = {ref, principalId: local.principal, connection: recoveryConnection,
+        since: null, until: null};
+      workspace.begin(work);
+      let failure: unknown;
+      try {
+        const fund = bindNodeJournalReadFunding(workspace, work);
+        if (!modelRetirementReady) {
+          const selected = workspace.withCaptureScratch(work, reserve => local.publisher.prepareOriginalModelRetirement(
+            bytes => bytes > 0n && bytes <= 2147483647n && reserve(Number(bytes))));
+          modelRetirementReady = selected === 'ready';
+          return selected === 'absent' ? modelRetirementIntervalMs : 1;
+        }
+        const saved = local.journal.scopedFacts.read(rows =>
+          local.journal.withPublisherInstallation(moon, (_, policy) => {
+            if (policy === undefined) throw clientOperationError('ClientJournalSavedOriginalUnavailable');
+            return readSaved(ref, rows, () => {
+              local.publisher.authorityInScope();
+              return true;
+            }, fund, policy).original;
+          }));
+        retirementHoldingCursor = workspace.withCaptureScratch(work, reserve =>
+          local.publisher.retireOriginalModelStatePage(saved, at, retirementHoldingCursor,
+            bytes => bytes > 0n && bytes <= 2147483647n && reserve(Number(bytes))));
+      } catch (cause) {
+        failure = cause;
+        retirementHoldingCursor = undefined;
+        if (!modelRetirementReady) throw cause;
+        diagnostic('model_original_retirement_failed', {ref, cause});
+      } finally {workspace.close(work, failure);}
+      if (retirementHoldingCursor === undefined) retirementDefinitionIndex++;
+      return 1;
+    }
     let modelRecoveryTimer: ReturnType<typeof setTimeout> | undefined;
     let modelRecoveryAt = Infinity;
+    let modelRetirementAt = Infinity;
     let modelRecoveryStopped = false;
-    function scheduleModelRecovery(at: number) {
-      if (modelRecoveryStopped || at >= modelRecoveryAt) return;
+    function armModelRecoveryTimer() {
       clearTimeout(modelRecoveryTimer);
-      modelRecoveryAt = at;
+      const delay = Math.min(modelRecoveryAt - Date.parse(now()), modelRetirementAt - performance.now());
+      if (modelRecoveryStopped || !Number.isFinite(delay)) return;
       modelRecoveryTimer = setTimeout(() => {
         modelRecoveryTimer = undefined;
-        modelRecoveryAt = Infinity;
-        try {recoverApprovedContinuations(false);}
-        catch (cause) {
-          diagnostic('model_recovery_failed', {cause});
-          scheduleModelRecovery(Date.parse(now()) + checkpointLimits!.leaseMs + 100);
+        const clock = now();
+        const observedAt = Date.parse(clock);
+        if (modelRecoveryAt <= observedAt) {
+          modelRecoveryAt = Infinity;
+          try {recoverApprovedContinuations(false);}
+          catch (cause) {
+            diagnostic('model_recovery_failed', {cause});
+            modelRecoveryAt = observedAt + checkpointLimits!.leaseMs + 100;
+          }
         }
-      }, Math.max(1, Math.min(0x7fff_ffff, at - Date.parse(now()))));
+        const maintenanceAt = performance.now();
+        if (modelRetirementAt <= maintenanceAt) {
+          modelRetirementAt = maintenanceAt + modelRetirementIntervalMs;
+          try {modelRetirementAt = maintenanceAt + retireModelOriginalsPage(clock);}
+          catch (cause) {diagnostic('model_original_retirement_failed', {cause});}
+        }
+        armModelRecoveryTimer();
+      }, Math.max(1, Math.min(0x7fff_ffff, delay)));
       modelRecoveryTimer.unref();
+    }
+    function scheduleModelRecovery(at: number) {
+      if (modelRecoveryStopped || at >= modelRecoveryAt) return;
+      modelRecoveryAt = at;
+      armModelRecoveryTimer();
     }
     function recoverApprovedContinuations(recoverEffects: boolean) {
       if (authorization == null || checkpointSigning === undefined) return;
       const physical = observeOriginalLocalPublisherDatabase(local.publisher.view);
-      const connectionFields = {consentRefs: [], runners: [], workspaceId};
-      const connection: WireConnection = mode === 'local'
-        ? {...connectionFields, mode, owner: mode}
-        : {...connectionFields, mode, owner: mode};
+      const connection = recoveryConnection;
       const runtime = moon as typeof moon & Readonly<{
         clientCloseNodeModelWaitingCheckpoint(journal: typeof local.journal.scopedFacts, target: ModelResumeTarget,
           at: string, physicalStopConfirmed: boolean, access: object): unknown;
@@ -6823,6 +6897,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     };
     recoverApprovedContinuations(true);
     recoverDirectModels();
+    modelRetirementAt = performance.now();
+    armModelRecoveryTimer();
     return {hostOperations, lifespan, answerScopedCheckpoint,
       ingress: {...localConnectionPorts, ...hostOperations, ...bindInstalledResultObservation(preparation, observation)}};
     }

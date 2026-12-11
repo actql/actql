@@ -52,6 +52,16 @@ extern "js" fn add_original_model_state_test_row(
   #|(db, namespace, key, body) => { db.prepare('INSERT INTO actql_records VALUES (?, ?, 0, ?)').run(namespace, key, body); }
 
 ///|
+extern "js" fn replace_original_model_state_test_row(
+  database : OriginalModelStateTestDatabase,
+  namespace_name : String,
+  key : String,
+  revision : Int64,
+  body : Bytes,
+) -> Unit =
+  #|(db, namespace, key, revision, body) => { db.prepare('UPDATE actql_records SET revision=?, body=? WHERE namespace=? AND record_key=?').run(revision, body, namespace, key); }
+
+///|
 extern "js" fn advance_original_model_state_test_revision(
   database : OriginalModelStateTestDatabase,
   namespace_name : String,
@@ -128,28 +138,45 @@ test "Model cut Write checks that an unentered slot or unsettled Entry is still 
 }
 
 ///|
-extern "js" fn original_model_state_test_journal(
+fn original_model_state_test_journal(
   database : OriginalModelStateTestDatabase,
   points : @node_sqlite.SqlitePointBindings,
   fault : String,
+  before_commit~ : (@node_journal.ReadRows) -> Unit = _ => (),
+) -> @node_journal.Journal {
+  bind_original_model_state_test_journal(database, points, fault, before_commit)
+}
+
+///|
+extern "js" fn bind_original_model_state_test_journal(
+  database : OriginalModelStateTestDatabase,
+  points : @node_sqlite.SqlitePointBindings,
+  fault : String,
+  before_commit : (@node_journal.ReadRows) -> Unit,
 ) -> @node_journal.Journal =
-  #|(db, points, fault) => {
+  #|(db, points, fault, beforeCommit) => {
   #|  const insert = db.prepare('INSERT INTO actql_records VALUES (?, ?, 0, ?) ON CONFLICT DO NOTHING');
+  #|  const remove = db.prepare('DELETE FROM actql_records WHERE namespace=? AND record_key=? AND revision=? AND body=?');
   #|  const point = db.prepare('SELECT 1 FROM actql_records WHERE namespace=? AND record_key=? AND revision=? AND body=?');
   #|  const total = db.prepare('SELECT reservations FROM totals');
   #|  const usage = db.prepare('SELECT bytes, objects, reservations FROM usage WHERE namespace=?');
   #|  const reservation = db.prepare('SELECT bytes, objects FROM actql_capacity WHERE namespace=? AND reservation_key=?');
   #|  for (const statement of [total, usage, reservation]) statement.setReadBigInts(true);
   #|  const assertCurrent = () => { if (!db.isTransaction) throw new Error('outside Write/Read'); };
+  #|  const exact = result => { if (result.changes !== 1) throw new Error('foreign capacity'); };
   #|  const rows = {
   #|    matchExact: checks => checks.every(({key, revision, body}) => point.get(key.namespace, key.key, revision, body) !== undefined),
   #|    recordLoan: () => points.bind(assertCurrent),
-  #|    recordWriteLoan: () => points.bindWrite(assertCurrent, insert, insert, insert, insert),
+  #|    recordWriteLoan: () => points.bindWrite(assertCurrent, insert, insert, insert, remove),
   #|    namespaceUsage: namespace => usage.get(namespace),
   #|    reservation: ({namespace, key}) => reservation.get(namespace, key),
   #|    storeUsage: () => ({...total.get(), records: null, payloadBytes: null}),
   #|    insertReservation: ({namespace, key}, {bytes, objects}) => db.prepare('INSERT INTO actql_capacity VALUES (?, ?, ?, ?)').run(namespace, key, bytes, objects),
   #|    insertNamespaceUsage: (namespace, {bytes, objects, reservations}) => db.prepare('INSERT INTO usage VALUES (?, ?, ?, ?)').run(namespace, bytes, objects, reservations),
+  #|    replaceReservation: ({namespace, key}, before, after) => exact(db.prepare('UPDATE actql_capacity SET bytes=?, objects=? WHERE namespace=? AND reservation_key=? AND bytes=? AND objects=?').run(after.bytes, after.objects, namespace, key, before.bytes, before.objects)),
+  #|    removeReservation: ({namespace, key}, before) => exact(db.prepare('DELETE FROM actql_capacity WHERE namespace=? AND reservation_key=? AND bytes=? AND objects=?').run(namespace, key, before.bytes, before.objects)),
+  #|    replaceNamespaceUsage: (namespace, before, after) => exact(db.prepare('UPDATE usage SET bytes=?, objects=?, reservations=? WHERE namespace=? AND bytes=? AND objects=? AND reservations=?').run(after.bytes, after.objects, after.reservations, namespace, before.bytes, before.objects, before.reservations)),
+  #|    removeNamespaceUsage: (namespace, before) => exact(db.prepare('DELETE FROM usage WHERE namespace=? AND bytes=? AND objects=? AND reservations=?').run(namespace, before.bytes, before.objects, before.reservations)),
   #|    replaceStoreUsage: (_, before, after) => {
   #|      if (db.prepare('UPDATE totals SET reservations=? WHERE reservations=?').run(after.reservations, before.reservations).changes !== 1) throw new Error('foreign usage');
   #|    },
@@ -162,6 +189,7 @@ extern "js" fn original_model_state_test_journal(
   #|      db.exec('BEGIN IMMEDIATE');
   #|      try {
   #|        consume(rows, {});
+  #|        beforeCommit(rows);
   #|        if (fault === 'rollback') throw new Error('rollback before COMMIT');
   #|        db.exec('COMMIT');
   #|      } catch (error) { db.exec('ROLLBACK'); rollback(); throw error; }
@@ -177,7 +205,7 @@ extern "js" fn original_model_state_test_footprint(
   database : OriginalModelStateTestDatabase,
 ) -> FixedArray[Int32] =
   #|db => [
-  #|  db.prepare("SELECT coalesce(sum(length(body)), 0) AS n FROM actql_records WHERE namespace<>'client_runs'").get().n,
+  #|  db.prepare("SELECT coalesce(sum(length(body)), 0) AS n FROM actql_records WHERE namespace NOT IN ('client_runs', 'client_submitted_intents')").get().n,
   #|  db.prepare('SELECT coalesce(sum(objects), 0) AS n FROM actql_capacity').get().n,
   #|  db.prepare('SELECT reservations FROM totals').get().reservations,
   #|  db.prepare('SELECT coalesce(sum(bytes), 0) AS n FROM actql_capacity').get().n,
@@ -414,4 +442,580 @@ test "the combined original Model Store observes the same legacy evidence" {
     is Err(cause) &&
     node_content_missing(cause),
   )
+}
+
+///|
+test "original Model state retirement discovers published Runs through the existing Scope index" {
+  let root = model_state_test_directory()
+  defer remove_model_state_test_directory(root)
+  let database = open_original_model_state_test_database(root, "run", b"run")
+  defer close_original_model_state_test_database(database)
+  let points = bind_original_model_state_test_points(database)
+  let journal = original_model_state_test_journal(database, points, "")
+  let definitions = []
+  for index in 0..<17 {
+    let number = index.to_string()
+    let key = "sha256:" +
+      (if index < 10 { "0" + number } else { number }) +
+      "a".repeat(62)
+    add_original_model_state_test_row(
+      database, node_model_scope_index_namespace, key, b"unread index body",
+    )
+    definitions.push(key)
+  }
+  let scope = "sha256:" + "f".repeat(64)
+  let published = @publication.publication_index_scope_storage_key(
+    "test-namespace",
+    scope,
+    definitions[0],
+    262144,
+    65536,
+    64,
+  ).unwrap()
+  add_original_model_state_test_row(
+    database,
+    @publication.PUBLICATION_STORE_INDEX_NAMESPACE,
+    published,
+    b"present",
+  )
+  let recovered = client_list_node_direct_model_recovery(
+    journal, "test-namespace", scope, "", 16,
+  ).unwrap()
+  assert_eq(
+    recovered.definitions,
+    FixedArray::from_array(definitions[1:16].to_owned()),
+  )
+  assert_eq(recovered.next, Some(definitions[15]))
+  let first = client_list_node_original_model_retirement(journal, "").unwrap()
+  assert_eq(
+    first.definitions,
+    FixedArray::from_array(definitions[:16].to_owned()),
+  )
+  assert_eq(first.next, recovered.next)
+  let next = first.next.unwrap()
+  let last = client_list_node_original_model_retirement(journal, next).unwrap()
+  assert_eq(last.definitions, [definitions[16]])
+  assert_eq(last.next, None)
+  assert_true(
+    client_list_node_original_model_retirement(journal, "foreign") is Err(_),
+  )
+  add_original_model_state_test_row(
+    database,
+    node_model_scope_index_namespace,
+    "z".repeat(72),
+    b"bad key",
+  )
+  assert_true(
+    client_list_node_original_model_retirement(journal, next) is Err(_),
+  )
+}
+
+///|
+test "original Model state retirement pages only holdings of the selected Run" {
+  let root = model_state_test_directory()
+  defer remove_model_state_test_directory(root)
+  let run : @publication_host.ClientJournalPhysicalRow = {
+    key: "sha256:" + "b".repeat(64),
+    revision: 0L,
+    body: b"current Run",
+  }
+  let database = open_original_model_state_test_database(
+    root,
+    run.key,
+    run.body,
+  )
+  defer close_original_model_state_test_database(database)
+  let points = bind_original_model_state_test_points(database)
+  let journal = original_model_state_test_journal(database, points, "")
+  let namespace_name = @publication_host.CLIENT_MODEL_RESOURCE_CUT_NAMESPACE
+  fn holding(link) {
+    link + ":sha256:" + "f".repeat(64)
+  }
+  let expected = []
+  for digit in "012345678" {
+    let link = run.key + ":sha256:" + digit.to_string().repeat(64)
+    let key = holding(link)
+    if digit != '8' {
+      add_original_model_state_test_row(database, namespace_name, link, b"Link")
+    }
+    add_original_model_state_test_row(database, namespace_name, key, b"Holding")
+    expected.push(key)
+  }
+  for digit in ['a', 'c'] {
+    let sibling = "sha256:" +
+      digit.to_string().repeat(64) +
+      ":sha256:" +
+      "a".repeat(64)
+    add_original_model_state_test_row(
+      database,
+      namespace_name,
+      holding(sibling),
+      b"Sibling",
+    )
+  }
+  fn page(after) {
+    journal
+    .read((rows, _) => {
+      read_node_original_model_state_retirement_page(rows, run, after)
+    })
+    .unwrap()
+  }
+  let (first, next) = page(None).unwrap()
+  let (last, end) = page(next).unwrap()
+  assert_eq(first, expected[:8].to_owned())
+  assert_eq(next, Some(expected[7]))
+  assert_eq(last, [expected[8]])
+  assert_eq(end, None)
+  let malformed = run.key + ":" + "z".repeat(ORIGINAL_MODEL_STATE_KEY_BYTES)
+  add_original_model_state_test_row(
+    database, namespace_name, malformed, b"Oversize",
+  )
+  assert_true(page(next) is Err(_))
+}
+
+///|
+test "cold Model retirement recovers one page without the Provider's key or budget" {
+  let root = model_state_test_directory()
+  defer remove_model_state_test_directory(root)
+  let run : @publication_host.ClientJournalPhysicalRow = {
+    key: "sha256:" + "a".repeat(64),
+    revision: 0L,
+    body: b"current Run",
+  }
+  let database = open_original_model_state_test_database(
+    root,
+    run.key,
+    run.body,
+  )
+  defer close_original_model_state_test_database(database)
+  let points = bind_original_model_state_test_points(database)
+  let journal = original_model_state_test_journal(database, points, "")
+  assert_true(
+    client_borrow_node_original_model_retirement_files(
+      journal,
+      root,
+      _ => false,
+      () => (),
+    )
+    is Ok(NoOriginalModelFiles),
+  )
+  let provider = client_bind_node_original_model_state_files(
+    journal, root, 4096L, 21L,
+  ).unwrap()
+  let body = b"original Model state"
+  let cid = "sha256:" + @sha.hex(body)
+  let key = Bytes::make(32, b'\x31')
+  let names = []
+  for ordinal in 0..<17 {
+    let prefix = if ordinal < 10 { "0".repeat(63) } else { "0".repeat(62) }
+    let suffix = prefix + ordinal.to_string()
+    let holding : @publication_host.ClientJournalPhysicalKey = {
+      namespace_name: @publication_host.CLIENT_MODEL_RESOURCE_CUT_NAMESPACE,
+      key: run.key + ":sha256:" + "b".repeat(64) + ":sha256:" + suffix,
+    }
+    assert_true(
+      retain_node_original_model_state_at(
+        provider,
+        run,
+        holding,
+        cid,
+        key,
+        body,
+        4096L,
+        _ => true,
+        () => (),
+      )
+      is Committed(_),
+    )
+    let name = provider.layout.file_name(holding.key).unwrap()
+    node_content_link(
+      node_content_path(provider.root, name),
+      node_content_path(provider.pending(), name),
+    )
+    names.push(name)
+  }
+  let original_usage = original_model_state_test_footprint(database)
+  let charges = Ref(0)
+  let currents = Ref(0)
+  fn cold(fund) {
+    client_borrow_node_original_model_retirement_files(journal, root, fund, () => {
+      currents.val += 1
+    })
+  }
+  assert_true(cold(_ => false) is Err(_))
+  assert_eq(original_model_state_test_footprint(database), original_usage)
+  assert_true(
+    cold(_ => {
+      charges.val += 1
+      true
+    })
+    is Ok(OriginalModelCleanupRemaining),
+  )
+  assert_eq(charges.val, 16)
+  let still_pending = names.filter(name => {
+    @node_journal.attempt(() => {
+      node_content_mark_at(node_content_path(provider.pending(), name))
+    })
+    is Ok(_)
+  })
+  assert_eq(still_pending.length(), 1)
+  assert_true(
+    client_bind_node_original_model_state_files(journal, root, 4096L, 0L)
+    is Err(_),
+  )
+  assert_true(
+    cold(_ => {
+      charges.val += 1
+      true
+    })
+    is Ok(OriginalModelFiles(_)),
+  )
+  assert_eq(charges.val, 17)
+  assert_eq(currents.val, 3)
+  assert_eq(original_model_state_test_footprint(database), original_usage)
+  assert_true(
+    client_bind_node_original_model_state_files(journal, root, 4096L, 0L)
+    is Ok(_),
+  )
+}
+
+///|
+fn add_original_model_state_retirement_test_cut(
+  database : OriginalModelStateTestDatabase,
+  run : @publication_host.ClientJournalPhysicalRow,
+  holding : @publication_host.ClientJournalPhysicalRow,
+  confirmed : Bool,
+) -> Int32 {
+  let namespace_name = @publication_host.CLIENT_MODEL_RESOURCE_CUT_NAMESPACE
+  let scope_cid = holding.key[72:143].to_owned()
+  let state_cid = holding.key[144:].to_owned()
+  let definition_cid = "sha256:" + "3".repeat(64)
+  let scope : @publication_host.ClientJournalPhysicalRow = {
+    key: definition_cid,
+    revision: 0L,
+    body: b"exact Model scope",
+  }
+  add_original_model_state_test_row(
+    database,
+    node_model_scope_index_namespace,
+    scope.key,
+    scope.body,
+  )
+  fn exact(
+    namespace_name : String,
+    row : @publication_host.ClientJournalPhysicalRow,
+  ) -> Json {
+    [
+      Json::string(namespace_name),
+      Json::string(row.key),
+      Json::number(row.revision.to_double()),
+      Json::string("sha256:" + @sha.hex(row.body)),
+    ]
+  }
+  let link : Json = {
+    "link": "resource cut",
+    "resourceStateCid": state_cid,
+    "originalFacts": [
+      exact("client_runs", run),
+      exact(node_model_scope_index_namespace, scope),
+      exact(namespace_name, holding),
+    ],
+  }
+  let operation_id = "recorded cut operation"
+  let wire : Json = {
+    "operation_id": operation_id,
+    "identity": {
+      "runId": "retained run",
+      "runDefinitionCid": definition_cid,
+      "preparedInvocationCid": definition_cid,
+      "scopeCid": scope_cid,
+      "providerBindingCid": definition_cid,
+      "inputArtifactCid": definition_cid,
+      "taskIndex": 0,
+      "strategyRevision": 0,
+    },
+    "linked_cut_wire": link.stringify(),
+    "request_binding": if confirmed {
+      { "operation_id": operation_id, "resource_state_cid": state_cid }
+    } else {
+      Json::null()
+    },
+    "phase": if confirmed {
+      "confirmed"
+    } else {
+      "ready"
+    },
+  }
+  let body = @utf8.encode(wire.stringify())
+  let key = holding.key[:143].to_owned()
+  add_original_model_state_test_row(database, namespace_name, key, body)
+  if confirmed {
+    replace_original_model_state_test_row(
+      database, namespace_name, key, 3L, body,
+    )
+  }
+  scope.body.length() + body.length()
+}
+
+///|
+test "original Model state retirement keeps accounting and unlink recoverable as one decision" {
+  let namespace_name = @publication_host.CLIENT_MODEL_RESOURCE_CUT_NAMESPACE
+  let key = Bytes::make(32, b'\x31')
+  let body = b"original Model state"
+  let cid = "sha256:" + @sha.hex(body)
+  let quoted = @publication.private_evidence_record_bytes(
+    body.length(),
+    extent=@publication.OriginalModelState,
+  ).unwrap()
+  fn original(digit : String) -> @publication_host.ClientJournalPhysicalRow {
+    { key: "sha256:" + digit.repeat(64), revision: 0L, body: b"current Run", }
+  }
+  fn holding(
+    run : @publication_host.ClientJournalPhysicalRow,
+    suffix : String,
+  ) -> String {
+    run.key + ":sha256:" + "b".repeat(64) + ":sha256:" + suffix.repeat(64)
+  }
+  fn submission(
+    run : @publication_host.ClientJournalPhysicalRow,
+  ) -> @publication_host.ClientJournalPhysicalRow {
+    { key: run.key, revision: 0L, body: b"terminal Submission", }
+  }
+  let selected = original("a")
+  let other = original("d")
+  for
+    fault in [
+      "changed-run", "changed-submission", "missing-holding", "rollback", "unknown",
+      "active-cut", "confirmed-cut", "",
+    ] {
+    let root = model_state_test_directory()
+    defer remove_model_state_test_directory(root)
+    let database = open_original_model_state_test_database(
+      root,
+      selected.key,
+      selected.body,
+    )
+    defer close_original_model_state_test_database(database)
+    add_original_model_state_test_row(
+      database,
+      "client_runs",
+      other.key,
+      other.body,
+    )
+    for run in [selected, other] {
+      let row = submission(run)
+      add_original_model_state_test_row(
+        database,
+        "client_submitted_intents",
+        row.key,
+        row.body,
+      )
+    }
+    let points = bind_original_model_state_test_points(database)
+    let journal = original_model_state_test_journal(database, points, "")
+    let initial = client_bind_node_original_model_state_files(
+      journal, root, 4096L, 21L,
+    ).unwrap()
+    let extra = holding(selected, "d")
+    for
+      (run, key_name) in [
+        (selected, holding(selected, "c")),
+        (selected, extra),
+        (other, holding(other, "c")),
+      ] {
+      assert_true(
+        retain_node_original_model_state_at(
+          initial,
+          run,
+          { namespace_name, key: key_name, },
+          cid,
+          key,
+          body,
+          4096L,
+          _ => true,
+          () => (),
+        )
+        is Committed(_),
+      )
+    }
+    fn read_reference(run : @publication_host.ClientJournalPhysicalRow) {
+      journal
+      .read((rows, _) => {
+        let reader = client_bind_node_publication_read(
+          rows.record_reader(),
+          _ => true,
+          None,
+        )
+        reader.point(namespace_name, holding(run, "c"), 68L).unwrap().unwrap()
+      })
+      .unwrap()
+    }
+    let reference = read_reference(selected)
+    let foreign_reference = read_reference(other)
+    let check_cut = (rows : @node_journal.ReadRows) => {
+      client_check_node_model_resource_cuts_before_commit(rows, 32)
+    }
+    let retained_cut_bytes = if fault == "active-cut" ||
+      fault == "confirmed-cut" {
+      let bytes = add_original_model_state_retirement_test_cut(
+        database,
+        selected,
+        reference,
+        fault == "confirmed-cut",
+      )
+      assert_true(journal.read((rows, _) => check_cut(rows)) is Ok(_))
+      bytes
+    } else {
+      0
+    }
+    let target_name = initial.layout.file_name(reference.key).unwrap()
+    let other_name = initial.layout.file_name(foreign_reference.key).unwrap()
+    let target_file = node_content_path(initial.root, target_name)
+    let pending = node_content_path(initial.pending(), target_name)
+    let extra_name = initial.layout.file_name(extra).unwrap()
+    let extra_file = node_content_path(initial.root, extra_name)
+    let extra_pending = node_content_path(initial.pending(), extra_name)
+    let other_file = node_content_path(initial.root, other_name)
+    let original_mark = node_content_mark_at(other_file)
+    let removal_journal = original_model_state_test_journal(
+      database,
+      points,
+      fault,
+      before_commit=check_cut,
+    )
+    let files = client_bind_node_original_model_state_files(
+      removal_journal, root, 4096L, 21L,
+    ).unwrap()
+    let saved = submission(selected)
+    let keys = [
+      reference.key,
+      if fault == "missing-holding" {
+        holding(selected, "e")
+      } else {
+        extra
+      },
+    ]
+    let writes = Ref(0)
+    let result = retire_node_original_model_state_page(
+      files,
+      if fault == "changed-run" {
+        { ..selected, revision: 1L, }
+      } else {
+        selected
+      },
+      if fault == "changed-submission" {
+        { ..saved, body: b"prior Submission", }
+      } else {
+        saved
+      },
+      keys[:],
+      _ => true,
+      () => writes.val += 1,
+    )
+    assert_eq(writes.val, 1)
+    if fault == "changed-run" ||
+      fault == "changed-submission" ||
+      fault == "missing-holding" ||
+      fault == "rollback" ||
+      fault == "active-cut" {
+      assert_true(result is DefinitelyNotCommitted(_))
+      assert_eq(original_model_state_test_footprint(database), [
+        204 + retained_cut_bytes,
+        3,
+        1,
+        3 * quoted,
+      ])
+      assert_true(node_content_mark_at(target_file).is_file())
+      assert_true(node_content_mark_at(extra_file).is_file())
+      for path in [pending, extra_pending] {
+        assert_true(
+          @node_journal.attempt(() => node_content_mark_at(path)) is Err(cause) &&
+          node_content_missing(cause),
+        )
+      }
+      continue
+    }
+    assert_eq(original_model_state_test_footprint(database), [
+      68 + retained_cut_bytes,
+      1,
+      1,
+      quoted,
+    ])
+    if fault == "unknown" {
+      assert_true(result is OutcomeUnknown(_, _))
+      assert_true(node_content_mark_at(target_file).is_file())
+      assert_true(node_content_mark_at(pending).is_file())
+      assert_true(node_content_mark_at(extra_file).is_file())
+      assert_true(node_content_mark_at(extra_pending).is_file())
+      assert_true(
+        drive_node_original_model_state_retirement_page(
+          files,
+          other,
+          submission(other),
+          None,
+          _ => true,
+          () => abort("pending page cannot borrow the Journal"),
+        )
+        is Err(_),
+      )
+      assert_true(
+        retain_node_original_model_state_at(
+          files,
+          other,
+          { namespace_name, key: holding(other, "f"), },
+          cid,
+          key,
+          body,
+          4096L,
+          _ => true,
+          () => abort("pending files cannot stage a write"),
+        )
+        is Unavailable(_),
+      )
+    } else {
+      assert_true(result is Committed(_))
+    }
+    let reopening_journal = original_model_state_test_journal(
+      database,
+      points,
+      "",
+      before_commit=check_cut,
+    )
+    let reopened = client_bind_node_original_model_state_files(
+      reopening_journal, root, 4096L, 21L,
+    ).unwrap()
+    for path in [target_file, pending, extra_file, extra_pending] {
+      assert_true(
+        @node_journal.attempt(() => node_content_mark_at(path)) is Err(cause) &&
+        node_content_missing(cause),
+      )
+    }
+    let retained = node_content_mark_at(other_file)
+    assert_eq(retained.inode(), original_mark.inode())
+    assert_true(
+      retire_node_original_model_state_page(
+        reopened,
+        selected,
+        submission(selected),
+        [foreign_reference.key][:],
+        _ => true,
+        () => (),
+      )
+      is Unavailable(_),
+    )
+    assert_true(
+      drive_node_original_model_state_retirement_page(
+        reopened,
+        other,
+        submission(other),
+        None,
+        _ => true,
+        () => (),
+      )
+      is Ok(None),
+    )
+    assert_eq(original_model_state_test_footprint(database), [
+      retained_cut_bytes, 0, 0, 0,
+    ])
+  }
 }

@@ -114,6 +114,8 @@ pub fn client_bind_node_values_retained_read(@run_publication_host.ClientLocalNo
 
 pub fn client_bind_result_access_clock() -> (String, String?) -> Bool
 
+pub fn client_borrow_node_original_model_retirement_files(@journal.Journal, String, (Int64) -> Bool, () -> Unit) -> Result[ClientNodeOriginalModelRetirementFileLoan, @journal.HostError]
+
 pub fn client_broad_residual_advance(@client_local_host.ClientBroadResidual, Int32) -> Bool raise ClientBroadResidualNodeIssue
 
 pub fn client_broad_residual_cancel(@client_local_host.ClientBroadResidual) -> Bool
@@ -175,6 +177,8 @@ pub fn client_check_node_effect_submission_journal_capacity(@run_publication_hos
 pub fn client_check_node_model_replay_providers(ClientNodeModelReplayOriginal, FixedArray[@run_publication_host.ClientModelProviderSelection], () -> Unit, () -> Unit) -> Unit
 
 pub fn client_check_node_model_resource_cuts_before_commit(@journal.ReadRows, Int32) -> Unit
+
+pub fn client_check_node_original_model_retirement_files(ClientNodeModelEvidenceFiles) -> Result[Unit, @journal.HostError]
 
 pub fn client_check_node_submission_journal_capacity(@run_publication_host.PreparedClientProgram, String, @run_publication_host.ClientSubmittedIntent) -> String?
 
@@ -389,6 +393,8 @@ pub fn client_journal_submit_check_retained(String?) -> Unit
 pub fn client_journal_submit_observation(String, Bool) -> String
 
 pub fn client_list_node_direct_model_recovery(@journal.Journal, String, String, String, Int32) -> Result[ClientNodeDirectModelRecoveryPage, @journal.HostError]
+
+pub fn client_list_node_original_model_retirement(@journal.Journal, String) -> Result[ClientNodeDirectModelRecoveryPage, @journal.HostError]
 
 pub fn client_local_checkpoint_proof_actor(@run_publication_host.ClientLocalCheckpointProof) -> String
 
@@ -6314,6 +6320,8 @@ pub fn client_retain_node_stopped_unknown_model_evidence(@journal.Journal, Clien
 
 pub fn client_retire_node_model_cut_match(ClientNodeModelCutMatch) -> Unit
 
+pub fn client_retire_node_original_model_state_page(ClientNodeModelEvidenceFiles, @run_publication_host.ClientLocalSavedRunOriginal, String, String?, (Int64) -> Bool, () -> Unit) -> Result[String?, @journal.HostError]
+
 pub fn client_run_cancellation_action(@run_publication.PublicationContract, String, Bool, Bool, Bool) -> Int32
 
 pub fn client_run_cancellation_confirmed(Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool) -> Bool
@@ -8833,6 +8841,12 @@ pub(all) struct ClientNodeModelWaitingPredecessor {
   store_binding : String
   lease : @run_publication_host.ClientModelResumeLease
   clock : () -> Int64
+}
+
+pub(all) enum ClientNodeOriginalModelRetirementFileLoan {
+  NoOriginalModelFiles
+  OriginalModelCleanupRemaining
+  OriginalModelFiles(ClientNodeModelEvidenceFiles)
 }
 
 pub(all) struct ClientNodeOriginalModelStateOrigin {
