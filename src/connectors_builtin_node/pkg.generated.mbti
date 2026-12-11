@@ -516,6 +516,8 @@ pub fn client_node_status_run(@journal.Journal, NodeStatusServices, (Int64, Int6
 
 pub fn client_node_submission_epoch_clock_accepts(Double) -> Bool
 
+pub fn client_node_values_cancellation_authority(String, String, Bool, () -> Bool, () -> Unit, () -> Bool) -> () -> Bool
+
 pub fn client_node_values_publication_original(@run_publication_host.ClientLocalNodeValuesFirstWrite) -> ClientNodeValuesPublication
 
 pub fn client_node_values_ready_admission_wire(@run_publication_host.ClientSavedSubmissionSnapshot) -> Result[String, String]
@@ -526,7 +528,7 @@ pub fn client_node_values_ready_successor(@run_publication_host.ClientLocalNodeV
 
 pub fn client_node_values_submission_originals(@run_publication_host.ClientLocalNodeValuesSubmission) -> (@run_publication_host.ClientSavedSubmissionSnapshot, Double, Double, (String, Double, Double)?, String, String, (String, String)?)
 
-pub fn client_node_wait_run(NodeWaitRequest, () -> @js_async.Promise[Bool], () -> NodeWaitPublication, () -> @js_async.Promise[NodeWaitState]) -> @js_async.Promise[NodeWaitOutcome]
+pub fn client_node_wait_run(NodeWaitRequest, () -> @js_async.Promise[Bool], () -> @js_async.Promise[Unit], () -> @js_async.Promise[NodeWaitState]) -> @js_async.Promise[NodeWaitOutcome]
 
 pub fn client_observe_journal_physical_read_stamp(@run_publication_host.ClientJournalPhysicalConnection, Double, Double, Double, Double, Double) -> Result[@run_publication_host.ClientJournalPhysicalReadStamp, Unit]
 
@@ -9281,8 +9283,6 @@ pub type NodeSubmissionLookupData
 pub type NodeValuesSubmitData
 
 type NodeWaitOutcome
-
-type NodeWaitPublication
 
 type NodeWaitRequest
 

@@ -5732,17 +5732,18 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     const cancellation = installNodeValuesCancellation(moon, local.journal);
     type CancellationRequest = HostRequest<'cancel' | 'lookup-cancellation'>;
-    // The configured Checkpoint installation used the connection grant before
-    // its move onto the combined Journal. Remove this split in stage 4b.
-
-    const cancellationCurrent = (request: CancellationRequest | HostRequest<'cancel-request'>, observe: boolean) => () => {
-      request.signal?.throwIfAborted();
-      if (!hostConnection(request)) return false;
-      if (mode === 'remote' || !mockSourceInstallation && checkpointRoute === 'combined-model') return true;
-      const decision = moon.executionAuthorizationEvaluate(currentAccount(), local.principal, local.connection,
-        'run', observe ? 'read' : 'cancel');
-      return JSON.parse(moon.executionAuthorizationEvaluationJson(decision)).outcome === 'allow';
-    };
+    const cancellationCurrent = (request: CancellationRequest | HostRequest<'cancel-request'>, observe: boolean) =>
+      moon.clientNodeValuesCancellationAuthority(mode, checkpointRoute ?? '', mockSourceInstallation, () => {
+        request.signal?.throwIfAborted();
+        return hostConnection(request);
+      }, () => {
+        request.signal?.throwIfAborted();
+        current();
+      }, () => {
+        const decision = moon.executionAuthorizationEvaluate(currentAccount(), local.principal, local.connection,
+          'run', observe ? 'read' : 'cancel');
+        return JSON.parse(moon.executionAuthorizationEvaluationJson(decision)).outcome === 'allow';
+      });
     function checkpoints(request: HostRequest<'checkpoints'>): WireCheckpointPage {
       request.signal?.throwIfAborted();
       current();

@@ -13,7 +13,8 @@ import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from './embedded-loca
 import {canonicalJson} from './local-account-config.mjs';
 
 const {directory, entrance, phase, loss, output, cancelRef: originalRef,
-  submissionRef: originalSubmission, boundary = 'publication'} = JSON.parse(process.argv[2]);
+  submissionRef: originalSubmission, boundary = 'publication', journal = 'legacy'} = JSON.parse(process.argv[2]);
+const combined = journal === 'combined';
 const requestId = 'original-cancel-successful-run';
 const cancelId = 'original-cancel-operation';
 const keys = generateKeyPairSync('ed25519');
@@ -22,6 +23,8 @@ let publicationReached, releasePublication;
 const publicationReady = new Promise(resolve => { publicationReached = resolve; });
 const publicationHeld = new Promise(resolve => { releasePublication = resolve; });
 const authorization = {
+  // Keep the old fault assertions on the legacy owner until stage 4b.
+  ...(combined ? {} : {sweepPage: 100}),
   accountConfiguration: canonicalJson({version: 'actql-execution-account-config/0.1',
     account_id: 'cancel-operation-fixture', entries: [{entry_id: 'owner-read', outcome: 'allow',
       principal: {any_of: [userInfo().username]}, connection: {any_of: ['actql-remote-host']},
@@ -57,8 +60,11 @@ DatabaseSync.prototype.exec = function(sql) {
   let finalOperation = false;
   if (injectFinalCancellation && sql === 'COMMIT' && faults === 0) {
     try {
-      finalOperation = this.prepare(`SELECT outcome_wire FROM client_cancellation_operations
-        WHERE cancel_id = ?`).get(cancelId)?.outcome_wire != null;
+      finalOperation = combined
+        ? this.prepare(`SELECT 1 FROM actql_records WHERE namespace = 'client_cancellations'
+            AND json_extract(CAST(body AS TEXT), '$.cancel_id') = ?`).get(cancelId) !== undefined
+        : this.prepare(`SELECT outcome_wire FROM client_cancellation_operations
+            WHERE cancel_id = ?`).get(cancelId)?.outcome_wire != null;
     } catch { /* Other existing Owner databases have no such table. */ }
   }
   if (finalOperation) {
@@ -68,7 +74,15 @@ DatabaseSync.prototype.exec = function(sql) {
   }
   return originalExec.call(this, sql);
 };
-const snapshot = () => ({
+const snapshot = () => combined ? {
+  journal,
+  operations: database.prepare(`SELECT record_key AS key, revision, CAST(body AS TEXT) AS body
+    FROM actql_records WHERE namespace = 'client_cancellations' ORDER BY record_key`).all(),
+  originals: database.prepare(`SELECT record_key AS key, revision, CAST(body AS TEXT) AS body
+    FROM actql_records WHERE namespace = 'client_cancel_originals' ORDER BY record_key`).all(),
+  issued: database.prepare(`SELECT revision, CAST(body AS TEXT) AS body FROM actql_records
+    WHERE namespace = 'client_cancel_custody' AND record_key = 'issued'`).get(),
+} : ({
   operations: database.prepare(`SELECT namespace_id, authority_scope_cid, cancel_id,
     run_definition_cid, expected_revision, intent_fingerprint_cid, outcome_wire,
     outcome_cid FROM client_cancellation_operations ORDER BY cancel_id`).all().map(row => ({...row})),
@@ -89,7 +103,8 @@ try {
     client = await connect({mode: 'remote', token: 'fixture-token',
       endpoint: `https://127.0.0.1:${server.address().port}/`});
   }
-  database = new DatabaseSync(join(installation.directory, 'requests/client-requests.sqlite3'), {readOnly: true});
+  database = new DatabaseSync(join(installation.directory,
+    combined ? 'state/client.sqlite3' : 'requests/client-requests.sqlite3'), {readOnly: true});
   console.log('INSTALLED_CANCEL_PHASE', 'connected', new Date().toISOString());
   if (phase === 'typed-initial') {
     const program = JSON.parse(await readFile(new URL('../../packages/sdk/fixtures/values.json', import.meta.url), 'utf8'));

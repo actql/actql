@@ -9,6 +9,39 @@ struct ClientNodeValuesCancellationWrite {
 }
 
 ///|
+/// A newly combined signed Local Host retains the previous connection
+/// admission for this synchronous cancellation operation. The loan still
+/// checks its current owner while observing and committing the original.
+#export_name("clientNodeValuesCancellationAuthority")
+pub fn client_node_values_cancellation_authority(
+  mode : String,
+  checkpoint_route : String,
+  mock : Bool,
+  connection : () -> Bool,
+  current : () -> Unit,
+  authorize_run : () -> Bool,
+) -> () -> Bool {
+  if mode == "local" && !mock && checkpoint_route == "combined-signed" {
+    let admitted = connection()
+    () => {
+      if admitted {
+        current()
+      }
+      admitted
+    }
+  } else {
+    () => {
+      connection() &&
+      (
+        mode == "remote" ||
+        (!mock && checkpoint_route == "combined-model") ||
+        authorize_run()
+      )
+    }
+  }
+}
+
+///|
 fn node_values_cancellation_bound(
   table : String,
   max_records : Int32,

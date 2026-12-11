@@ -85,7 +85,20 @@ for (const mode of ['local', 'remote'] as const) {
     assert.equal(lookup.kind, 'ready');
     assert.deepEqual(lookup.submissionRef, submissionRef);
     const execution = await client.attach(lookup.admission.ref);
-    assert.equal((await execution.status()).status, 'running');
+    const running = await execution.status();
+    assert.equal(running.status, 'running');
+    if (mode === 'remote') {
+      const foreign = {...execution.ref, authorityScopeCid: `sha256:${'0'.repeat(64)}`};
+      const refused = await fetch(new URL('actql/client/0.1/cancel', options.endpoint), {
+        method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer sga-cancel-token'},
+        body: JSON.stringify({connection: {mode: 'remote', owner: 'remote', runners: [], consentRefs: []},
+          ref: foreign, cancelId: 'foreign-run-cancellation', expectedRevision: running.control!.revision,
+          attemptRef: {operation: 'cancel', attemptId: 'foreign-invocation'}}),
+      });
+      assert.equal(refused.status, 403);
+      assert.deepEqual(await refused.json(), {code: 'ClientConnectionDenied'});
+      assert.deepEqual((await execution.status()).control, running.control);
+    }
     const cancelled = await execution.cancel();
     assert.equal(cancelled.kind, 'accepted');
     assert.equal((await execution.status()).control!.cancellation_requested, true);

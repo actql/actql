@@ -9482,9 +9482,10 @@ pub(all) enum ClientWaitIssue[Cause] {
 
 pub(all) struct ClientWaitPorts[State, Cause] {
   interrupted : () -> ClientWaitIssue[Cause]?
-  authorize : async () -> Result[Bool, Cause]
+  authorize : async () -> Result[Bool, ClientWaitIssue[Cause]]
   await_publication : async () -> Result[Unit, ClientWaitIssue[Cause]]
-  observe_status : async () -> Result[State, Cause]
+  await_change : async () -> Result[Unit, ClientWaitIssue[Cause]]
+  observe_status : async () -> Result[State, ClientWaitIssue[Cause]]
   state_wire : (State) -> Result[String, Cause]
 }
 
