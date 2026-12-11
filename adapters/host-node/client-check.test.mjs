@@ -321,6 +321,21 @@ async function submissionObservationClient(t, entrance, configuration) {
   })}});
 }
 
+// These submissions need an epoch, but the Host must still deny a separate
+// Run read and let the installed Source decide its own read authorization.
+const submissionFixtureAccount = canonicalJson({
+  version: 'actql-execution-account-config/0.1', account_id: 'client-check-submission',
+  entries: [{entry_id: 'submit-run', outcome: 'allow',
+    principal: {any_of: [owner]}, connection: {any_of: ['actql-remote-host']},
+    resource: {any_of: ['run']}, operation: {any_of: ['write']}, exclusions: []}],
+});
+
+function submissionFixtureClient(t, entrance, configuration, installed = {}) {
+  if (entrance === 'local') return localClient(t, configuration, installed);
+  return httpClient(t, configuration, undefined, {...installed,
+    authorization: {accountConfiguration: submissionFixtureAccount}});
+}
+
 const entrances = Object.freeze({local: localClient, http: httpClient});
 const configuredSources = [{...leftConfiguration, seedAuthoringRows: true},
   {...rightConfiguration('allowed'), seedAuthoringRows: 3}];
@@ -750,7 +765,8 @@ for (const [entrance, open] of Object.entries(entrances)) {
 
   test(`${entrance}: original submission explanations hide private resolution and preserve independent input violations`, async t => {
     const clients = await Promise.all([
-      open(t, configurations.absent), open(t, configurations.denied),
+      submissionFixtureClient(t, entrance, configurations.absent),
+      submissionFixtureClient(t, entrance, configurations.denied),
     ]);
     for (const parameters of [null, {minimum: 'twenty'}]) {
       const expected = parameters === null
@@ -1580,7 +1596,7 @@ for (const [entrance, open] of Object.entries(entrances)) {
     const parameters = {minimum: 'e\u0301\r\n日本語'};
     const projections = [];
     for (const configuration of [configurations.allowed, configurations.absent, configurations.denied]) {
-      const client = await open(t, configuration);
+      const client = await submissionFixtureClient(t, entrance, configuration);
       let error;
       try {await client.startSource(query, {format: 'sql', parameterDeclarations: declarations,
         parameters});}
@@ -1653,7 +1669,7 @@ for (const [entrance, open] of Object.entries(entrances)) {
     for (const [missing, wrong] of [['a', 'b'], ['b', 'a']]) {
       const projections = [];
       for (const configuration of [configurations.allowed, configurations.absent, configurations.denied]) {
-        const client = await open(t, configuration);
+        const client = await submissionFixtureClient(t, entrance, configuration);
         let error;
         try {await client.startSource(text, {format: 'sql', parameterDeclarations: declared,
           parameters: {[wrong]: 'private-mixed-value'}});}
@@ -2025,7 +2041,7 @@ for (const [entrance, open] of Object.entries(entrances)) {
     const text = unsupportedSourceQuery;
     const problems = [];
     for (const configuration of [configurations.absent, configurations.denied]) {
-      const client = await open(t, configuration);
+      const client = await submissionFixtureClient(t, entrance, configuration);
       const checked = await client.check(text, {kind: 'text', scope: 'bound_input', format: 'sql'});
       assert.equal(checked.report.verdict, 'undetermined');
       assert.deepEqual(checked.report.coverage, {limits: [],
@@ -6398,9 +6414,7 @@ for (const entrance of ['local', 'http']) {
     effectInstallation: {environmentWire: canonicalText(effectEnvironment),
       execute() {effectCalls++; throw new Error('UnexpectedDiagnosticEffectExecution');},
       resume() {resumes++; throw new Error('UnexpectedDiagnosticEffectResume');}}};
-    const client = entrance === 'local'
-      ? await localClient(t, configurations.denied, installed)
-      : await httpClient(t, configurations.denied, undefined, installed);
+    const client = await submissionFixtureClient(t, entrance, configurations.denied, installed);
     const program = {version: 'actql/0.1', id: 'installed-rejection',
       params: {n: {type: 'number'}},
       stages: [{id: 'main', inputs: {rows: {connector: 'crm/main', resource: 'r', view: 'v'}},
@@ -6763,7 +6777,7 @@ for (const [entrance, open] of Object.entries(entrances)) {
   });
 
   test(`${entrance}: a delegated Source without a later authorization owner refuses before Run admission`, async t => {
-    const client = await open(t, configurations.undecidable);
+    const client = await submissionFixtureClient(t, entrance, configurations.undecidable);
     const text = 'SELECT id FROM records';
     const checked = await client.check(text, {kind: 'text', scope: 'bound_input', format: 'sql'});
     assert.equal(checked.outcome, 'completed');
@@ -6805,7 +6819,7 @@ for (const [entrance, open] of Object.entries(entrances)) {
     };
     const protectedOutcomes = new Map();
     for (const visibility of ['allowed', 'denied', 'absent', 'undecidable']) {
-      const client = await open(t, configurations[visibility]);
+      const client = await submissionFixtureClient(t, entrance, configurations[visibility]);
       for (const text of texts) {
         const label = `${visibility}: ${text}`;
         const checked = await client.check(text, {kind: 'text', scope: 'bound_input', format: 'sql'});
