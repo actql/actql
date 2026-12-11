@@ -237,7 +237,7 @@ for (const transport of ['local', 'https']) {
     if (runtime !== undefined) await writeFile(join(runtime.evidenceDirectory, `source-recovery-${transport}-cleanup.json`),
       JSON.stringify({revision: runtime.revision, transport, boundary: 'cleanup-retry', root,
         firstPid, pendingPid, retryPid, ref: recovered.ref, sourceCalls: 1, providerCalls: 4,
-        retiredHoldings: pending.cleanup.holdings, retainedRequestCount: recovered.retainedRequestCount,
+        pendingCleanup: pending.cleanup, recoveredCleanup: recovered.cleanup, retainedRequestCount: recovered.retainedRequestCount,
         evaluatorPids: evaluated.evaluatorPids, complete: true}, null, 2) + '\n');
   });
 

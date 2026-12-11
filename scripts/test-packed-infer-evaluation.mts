@@ -152,7 +152,11 @@ async ({root, directory, run, recordTarball}) => {
     assert.equal(cleanup.transport, transport); assert.equal(cleanup.boundary, 'cleanup-retry');
     assert.equal(new Set([cleanup.firstPid, cleanup.pendingPid, cleanup.retryPid]).size, 3);
     assert.equal(cleanup.sourceCalls, 1); assert.equal(cleanup.providerCalls, 4);
-    assert(cleanup.retiredHoldings.length > 0 && cleanup.retiredHoldings.every((item: {state: string}) => item.state === 'retired'));
+    assert.equal(cleanup.pendingCleanup.failure, 'EACCES');
+    assert.equal(cleanup.pendingCleanup.reservation, true);
+    assert.equal(cleanup.pendingCleanup.holdings.length, 1);
+    assert.deepEqual(cleanup.pendingCleanup.deletions, cleanup.pendingCleanup.holdings);
+    assert.deepEqual(cleanup.recoveredCleanup, {reservation: false, ledgers: [], holdings: [], deletions: [], objects: []});
     assert.equal(new Set(cleanup.evaluatorPids).size, 4);
     cleanupReceipts.push(cleanup);
     const corrupt = JSON.parse(await readFile(join(directory, `source-recovery-${transport}-corrupt.json`), 'utf8'));
