@@ -851,7 +851,7 @@ test('retained standard Source adoption preserves its Account and refuses a fore
   const options = {directory: join(root, 'publication'), capacityBytes: 1024 * 1024,
     maxObjects: 16, maxObjectBytes: 4096, maxContractNodes: 4096, maxContractDepth: 64};
   const current = canonicalJson({version: 'actql-execution-account-config/0.1', account_id: 'effect-owner', entries: []});
-  const standard = {...common, profile: 'standard' as const, configuredSourceScope: scope,
+  const standard = {...common, profile: 'standard' as const, localSource: {scope, sourceSubmission: true},
     subjects: {controlConnection: connection, configuredConnections: [], modelTasks: [],
       requestTarget: [connection, 'salesforce-acquired'] as const}};
   const configured = {...common, profile: 'configured' as const,
