@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {clientNodeReadRunPlan} from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {installClientRunPlan} from './client-run-plan.mjs';
 import {ref, cid} from '../../scripts/fixtures/interactive-run-control-vectors.mjs';
 import {planOriginal, request as originalRequest} from './fixtures/original-plan-journal.mjs';
@@ -14,7 +15,7 @@ function fixture(changes: Partial<Parameters<typeof installClientRunPlan<object>
   } = {runDefinition:definition,
     programDefinitionCid:originalRequest.programDefinitionCid,
     runAdmissionEvidence:{logicalPlanOriginal:planOriginal}};
-  const service=installClientRunPlan({authorize:()=> allowed,lookupOriginal:()=> original,
+  const service=installClientRunPlan({readRunPlan:clientNodeReadRunPlan,authorize:()=> allowed,lookupOriginal:()=> original,
     control:{readStoredRunPlanOriginal(saved,run,program,limits) {
       reads++;assert.equal(saved,planOriginal);assert.equal(run,definition);
       assert.equal(program,originalRequest.programDefinitionCid);assert.equal(limits.maxWireBytes,65536);

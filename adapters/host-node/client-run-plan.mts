@@ -7,7 +7,7 @@ import {canonicalJson} from '../../packages/sdk/host-port.mjs';
 import type {WireClientBodyByOperation, WireRunRef} from '../../packages/client-wire/index.js';
 import type {SavedRunPlanOriginal} from '../host-common/runtime-run-plan-control.mjs';
 import type {WireControlOperationLookup, WireControlOperationRef, WireLogicalMap, WirePlanView,
-  WireRunSample, WireSampleCapture, WireSampleSelector, WireSampleSource} from
+  WireRunSample, WireSampleCapture, WireSampleSelector, WireSampleSource, WireRunPlanView} from
   '../../packages/client-wire/interactive-control.generated.js';
 
 type PlanRequest = WireClientBodyByOperation['run-plan'] & Readonly<{
@@ -15,13 +15,19 @@ type PlanRequest = WireClientBodyByOperation['run-plan'] & Readonly<{
   signal?: AbortSignal;
 }>;
 type PlanOriginal = Readonly<{compiledPlanWire: string; planViewWire: string}>;
+type PlanOwner<Definition> = Readonly<{
+  runDefinition: Definition;
+  programDefinitionCid: string;
+  runAdmissionEvidence?: Readonly<{logicalPlanOriginal?: PlanOriginal}>;
+}>;
+type NodeRunPlan = <Definition>(ref: WireRunRef, maxWireBytes: number,
+  authorize: () => boolean | PromiseLike<boolean>, live: () => undefined, lookup: () => PlanOwner<Definition> | undefined,
+  read: (original: PlanOwner<Definition>, saved: PlanOriginal) => string, valid: (view: unknown) => view is WireRunPlanView) =>
+  Promise<{view: WireRunPlanView} | {failure: unknown}>;
 type PlanInstallation<Definition> = Readonly<{
+  readRunPlan: NodeRunPlan;
   authorize(request: PlanRequest): boolean | PromiseLike<boolean>;
-  lookupOriginal(ref: WireRunRef): Readonly<{
-    runDefinition: Definition;
-    programDefinitionCid: string;
-    runAdmissionEvidence?: Readonly<{logicalPlanOriginal?: PlanOriginal}>;
-  }> | undefined;
+  lookupOriginal(ref: WireRunRef): PlanOwner<Definition> | undefined;
   control: Readonly<{
     readStoredRunPlanOriginal(original: PlanOriginal, definition: Definition,
       programDefinitionCid: string, limits: PlanRequest): string;
@@ -29,9 +35,8 @@ type PlanInstallation<Definition> = Readonly<{
 }>;
 
 const failure = (code: string) => Object.assign(new Error(code), {code});
-export function installClientRunPlan<Definition>({authorize, lookupOriginal, control}: PlanInstallation<Definition>) {
-  if (typeof authorize !== 'function' || typeof lookupOriginal !== 'function' ||
-      typeof control?.readStoredRunPlanOriginal !== 'function') {
+export function installClientRunPlan<Definition>({readRunPlan, authorize, lookupOriginal, control}: PlanInstallation<Definition>) {
+  if (![readRunPlan, authorize, lookupOriginal, control?.readStoredRunPlanOriginal].every(method => typeof method === 'function')) {
     throw new TypeError('InvalidClientRunPlanInstallation');
   }
   return async (request: PlanRequest) => {
@@ -42,28 +47,14 @@ export function installClientRunPlan<Definition>({authorize, lookupOriginal, con
     if (!validClientBody('run-plan', {connection, ref, maxWireBytes, maxNodes, maxDepth})) {
       throw new TypeError('InvalidRunPlanRequest');
     }
-    if (await authorize(selected) !== true) throw failure('RunObservationAccessDenied');
-    signal?.throwIfAborted();
-    const original = lookupOriginal(ref);
-    if (original === undefined) throw failure('RunObservationAccessDenied');
-    const saved = original.runAdmissionEvidence?.logicalPlanOriginal;
-    if (saved === undefined) throw failure('ClientOperationUnavailable');
-    const wire = control.readStoredRunPlanOriginal(saved, original.runDefinition,
-      original.programDefinitionCid, selected);
-    if (wire !== saved.planViewWire) throw failure('InvalidClientHostRunPlanView');
-    const view = {version: 'actql-run-plan-view/0.1', run_ref: {...ref},
-      plan_view: JSON.parse(wire) as unknown};
-    if (!validWireRunPlanViewShape(view) ||
-        Buffer.byteLength(JSON.stringify(view)) > maxWireBytes) {
-      throw failure('InvalidClientHostRunPlanView');
-    }
-    if (await authorize(selected) !== true) throw failure('RunObservationAccessDenied');
-    signal?.throwIfAborted();
-    // Recheck the exact original after the awaited current-authority callback.
-    const current = lookupOriginal(ref)?.runAdmissionEvidence?.logicalPlanOriginal;
-    if (current?.compiledPlanWire !== saved.compiledPlanWire ||
-        current?.planViewWire !== saved.planViewWire) throw failure('InvalidClientHostRunPlanView');
-    return view;
+    const outcome = await readRunPlan(ref, maxWireBytes, () => authorize(selected), () => {
+      signal?.throwIfAborted();
+      return undefined;
+    }, () => lookupOriginal(ref), (original, saved) => control.readStoredRunPlanOriginal(
+        saved, original.runDefinition, original.programDefinitionCid, selected),
+      validWireRunPlanViewShape);
+    if ('failure' in outcome) throw outcome.failure;
+    return outcome.view;
   };
 }
 

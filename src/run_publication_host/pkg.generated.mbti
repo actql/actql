@@ -1930,6 +1930,8 @@ pub fn client_query_time_preparation_invocation(ClientQueryTimePreparation, Prep
 
 pub async fn[Mark, Evidence, Attempt, Cause] client_read_saved_result(ClientSavedResultReadRequest, ClientOperationJournal[ClientSavedResultReadPlan[Mark], ClientSavedResultOriginal[Evidence], Mark, Evidence, Attempt, Cause, ClientSavedResultReadIssue[Cause]], ClientSavedResultMaterialPort[Evidence, Cause], ClientSavedResultSink[Cause], ClientSavedResultClock[Cause], () -> Bool) -> Result[@run_publication.ResultDeliveryCompletion[@run_publication.PublicationContract], ClientSavedResultReadIssue[Cause]] noraise
 
+pub async fn[Original, Evidence, View, Cause] client_read_saved_run_plan(Int32, ClientRunPlanReadPorts[Original, Evidence, View, Cause]) -> Result[View, ClientRunPlanReadIssue[Cause]]
+
 pub fn client_remote_effect_task_progress_computation_complete(ClientRemoteEffectTaskProgress) -> Bool
 
 pub fn client_remote_effect_task_progress_fields(ClientRemoteEffectTaskProgress) -> Array[Array[String]]
@@ -8408,6 +8410,24 @@ pub(all) enum ClientRunOpenIssue {
   Run(@physical_strategy_host.RunIssue)
 }
 
+pub(all) enum ClientRunPlanReadIssue[Cause] {
+  RunObservationAccessDenied
+  ClientOperationUnavailable
+  InvalidClientHostRunPlanView
+  RunPlanHostFailure(Cause)
+}
+
+pub(all) struct ClientRunPlanReadPorts[Original, Evidence, View, Cause] {
+  authorize : async () -> Result[Bool, Cause]
+  require_live : () -> Result[Unit, Cause]
+  lookup : () -> Result[Original?, Cause]
+  evidence : (Original) -> Result[ClientSavedRunPlan[Evidence]?, Cause]
+  read : (Original, Evidence) -> Result[String, Cause]
+  project : (String, String) -> Result[View, Cause]
+  valid : (View) -> Result[Bool, Cause]
+  serialize : (View) -> Result[String, Cause]
+}
+
 pub(all) struct ClientRunPolicyCollectionFunding {
   before_collection : () -> Bool
   before_measure : (Int32, Int32) -> Bool
@@ -8580,6 +8600,12 @@ pub struct ClientSavedRunOriginal {
   evidence : ClientSavedRunPolicyEvidence
 }
 pub fn ClientSavedRunOriginal::policy_evidence(Self) -> ClientSavedRunPolicyEvidence
+
+pub(all) struct ClientSavedRunPlan[Evidence] {
+  original : Evidence
+  compiled_plan_wire : String
+  plan_view_wire : String
+}
 
 pub struct ClientSavedRunPolicyEvidence {
   reference : ClientSubmissionReferenceRecord
