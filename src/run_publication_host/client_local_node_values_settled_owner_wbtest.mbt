@@ -10,8 +10,6 @@ fn verify_node_values_settled_control(
     {
       token: "00000000-0000-0000-0000-000000000001",
       anchor_identity: "00000000-0000-0000-0000-000000000002",
-      anchor_device: "1",
-      anchor_inode: "2",
     },
   ).unwrap()
   let (owner_key, owner_body) = client_local_node_values_execution_owner_row(

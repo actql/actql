@@ -279,11 +279,11 @@ export function installNodeValuesPreparing(moon: unknown, journal: Journal) {
         maxRetainedIntentBytes < 0n) throw issue('ClientSubmittedIntentCapacity');
     const referenceWire = JSON.stringify(reference), epochWire = JSON.stringify(reference.epoch);
     const retainedLimit = encodeJournalWord64(maxRetainedIntentBytes, 'i64');
+    const initialProblem = input.initialProblem === undefined || attemptId === undefined ? undefined :
+      runtimeTupleFromFields({0: input.namespaceId, 1: attemptId,
+        2: input.initialProblem.code, 3: input.initialProblem.classification});
     const prepare = (rows: Rows, authority: EpochOriginal, authorized: () => boolean) => {
       const clock = journal.epoch.selectClock(authority, epochWire, authorityScopeCid, observedAt, undefined);
-      const initialProblem = input.initialProblem === undefined || attemptId === undefined ? undefined :
-        runtimeTupleFromFields({0: input.namespaceId, 1: attemptId,
-          2: input.initialProblem.code, 3: input.initialProblem.classification});
       return runtime.clientPrepareNodeSubmissionPreparing(authority.custody, clock.original,
         referenceWire, intent, ...encodeJournalWord64(authority.revision, 'i64'), authority.body,
         maxRecords, ...retainedLimit, submissionPhysicalRead(rows, fundBody), fundSubmission, fundRun,

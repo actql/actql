@@ -385,13 +385,11 @@ export function openClientRequestJournal(directory: string, options: JournalOpti
   // The FK and unique Run key bound this table by the existing admitted
   // request rows. SQL substr bounds materialization of corrupt old records.
   const localExecutionOwnerInsert = ownedOriginal === undefined ? undefined : database.prepare(`
-    INSERT INTO client_local_execution_owners VALUES (?, ?, ?, ?, ?, ?, ?)`);
+    INSERT INTO client_local_execution_lock_receipts VALUES (?, ?, ?, ?, ?)`);
   const localExecutionOwnerLookup = ownedOriginal === undefined ? undefined : database.prepare(`
     SELECT substr(owner_token, 1, 37) AS owner_token,
-      substr(anchor_identity, 1, 37) AS anchor_identity,
-      substr(anchor_device, 1, 33) AS anchor_device,
-      substr(anchor_inode, 1, 33) AS anchor_inode
-    FROM client_local_execution_owners
+      substr(anchor_identity, 1, 37) AS anchor_identity
+    FROM client_local_execution_lock_receipts
     WHERE namespace_id = ? AND authority_scope_cid = ? AND run_definition_cid = ?`);
   // These observation frames belong to this exact journal instance. They are
   // not authority and cannot be reconstituted from a copied DATA response.

@@ -1,7 +1,10 @@
+import {DatabaseSync} from 'node:sqlite';
+import {isNodeStoreOwnerArtifact} from '../host-common/sqlite-transaction.mjs';
+import {assertStoreOwnerHeld, assertStoreOwnerAvailable} from './fixtures/publication-owner-lock.fixture.mjs';
 import assert from 'node:assert/strict';
-import {chmod, lstat, mkdtemp, open, readFile, rm, writeFile} from 'node:fs/promises';
+import {mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {basename, join} from 'node:path';
 import test, {type TestContext} from 'node:test';
 import {retainStoreOpeningFailure as retain} from './publication-store-io.mjs';
 import {openLocalPublicationStore} from './publication-store.mjs';
@@ -32,7 +35,7 @@ test('actual Store opening failure releases its same ownership before reporting 
   const f = await fixture(t);
   await assert.rejects(openLocalPublicationStore(f.configuration, f.control),
     {code: 'InvalidPublicationStagingObject'});
-  await assert.rejects(readFile(join(f.directory, 'owner', 'owner.json')), {code: 'ENOENT'});
+  assertStoreOwnerAvailable(f.directory);
   await rm(join(f.directory, 'staging', 'not-an-object'));
   const reopened = await openLocalPublicationStore(f.configuration, f.control);
   await reopened.close();
@@ -40,45 +43,31 @@ test('actual Store opening failure releases its same ownership before reporting 
 
 test('actual Store failed opening cleanup retains exact ownership for same-handle retry', async t => {
   const f = await fixture(t);
-  const ownershipDirectory = join(f.directory, 'owner');
-  const probe = await open(f.directory, 'r');
-  const prototype = Object.getPrototypeOf(probe), sync = prototype.sync;
-  await probe.close();
-  let blocked = false, failure!: OpeningFailure;
-  t.after(async () => {
-    prototype.sync = sync;
-    await chmod(ownershipDirectory, 0o700).catch(() => {});
-    if (failure?.cleanupHandle?.status().pending) await failure.cleanupHandle.retry();
-  });
-  prototype.sync = async function(this: Awaited<ReturnType<typeof open>>, ...args: unknown[]) {
-    const result = await Reflect.apply(sync, this, args);
-    if (!blocked && new Error().stack!.includes('at async acquireStoreOwnership ')) {
-      // Stage durability precedes final visibility; block the published Owner only.
-      try {await lstat(ownershipDirectory);} catch (cause) {if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return result; throw cause;}
-      blocked = true;
-      await chmod(ownershipDirectory, 0o500);
+  const close = DatabaseSync.prototype.close;
+  let allowed = false, original: DatabaseSync | undefined, failure!: OpeningFailure;
+  t.mock.method(DatabaseSync.prototype, 'close', function(this: DatabaseSync) {
+    if (isNodeStoreOwnerArtifact(basename(this.location() ?? ''))) {
+      if (original === undefined) original = this;
+      if (this === original && !allowed) throw new Error('OriginalLockClosePending');
     }
-    return result;
-  };
+    return Reflect.apply(close, this, []);
+  });
   await assert.rejects(openLocalPublicationStore(f.configuration, f.control), error => {
     failure = error as OpeningFailure;
-    return (error as OpeningFailure).code === 'InvalidPublicationStagingObject';
+    return failure.code === 'InvalidPublicationStagingObject';
   });
-  prototype.sync = sync;
-  assert(blocked);
+  assert(original);
   assert.equal(failure.cause.code, 'InvalidPublicationStagingObject');
-  assert.equal(failure.cleanupError.code, 'EACCES');
+  assert.equal(failure.cleanupError.code, 'PublicationStoreLeaseCleanupPending');
   assert.equal(failure.cleanupHandle.status().pending, true);
-  const owner = await readFile(join(ownershipDirectory, 'owner.json'));
-  assert.equal(JSON.parse(owner.toString('utf8')).pid, process.pid);
+  assertStoreOwnerHeld(f.directory);
   const first = failure.cleanupHandle.retry();
   assert.strictEqual(failure.cleanupHandle.retry(), first);
-  await assert.rejects(first, {code: 'EACCES'});
-  assert.deepEqual(await readFile(join(ownershipDirectory, 'owner.json')), owner);
+  await assert.rejects(first, {code: 'PublicationStoreLeaseCleanupPending'});
   await assert.rejects(openLocalPublicationStore(f.configuration, f.control), {code: 'PublicationStoreBusy'});
-  await chmod(ownershipDirectory, 0o700);
+  allowed = true;
   assert.equal((await failure.cleanupHandle.retry()).pending, false);
-  await assert.rejects(readFile(join(ownershipDirectory, 'owner.json')), {code: 'ENOENT'});
+  assertStoreOwnerAvailable(f.directory);
   assert.equal((await failure.cleanupHandle.retry()).pending, false);
   await rm(join(f.directory, 'staging', 'not-an-object'));
   const reopened = await openLocalPublicationStore(f.configuration, f.control);

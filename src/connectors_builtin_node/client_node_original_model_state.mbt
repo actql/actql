@@ -251,6 +251,9 @@ fn retain_node_original_model_state_at(
   @node_journal.HostError,
   @node_journal.HostError,
 ] {
+  if files.state is EvidenceFilesCleanupPending {
+    return Unavailable(node_model_evidence_file_failure())
+  }
   let unavailable = node_publication_coded_error(
     "OriginalModelStateBindingMismatch",
   )
@@ -312,12 +315,484 @@ fn retain_node_original_model_state_at(
     current,
   )
   match outcome {
-    Committed(_) => write.finish(KeepCommittedEvidenceFiles)
+    Committed(_) => write.finish(KeepPublishedEvidenceFiles)
     Conflict(_) | DefinitelyNotCommitted(_) | Unavailable(_) =>
-      write.finish(DiscardUncommittedEvidenceFiles)
+      write.finish(RemovePublishedEvidenceFiles)
     OutcomeUnknown(_, _) => ()
   }
   outcome
+}
+
+///|
+extern "js" fn remove_empty_model_state_reservation(
+  rows : @node_journal.WriteRows,
+  namespace_name : String,
+  bytes : Int64,
+  objects : Int64,
+) -> Unit =
+  #|(rows, namespace, bytes, objects) => {
+  #|  rows.removeReservation({namespace, key: 'store'}, {bytes, objects});
+  #|  rows.removeNamespaceUsage(namespace, {bytes, objects, reservations: 1n});
+  #|}
+
+///|
+fn release_original_model_state_capacity(
+  rows : @node_journal.WriteRows,
+  namespace_name : String,
+  bytes : Int64,
+  objects : Int64,
+) -> Bool {
+  guard read_node_journal_capacity(rows, namespace_name) is Some(usage) &&
+    !usage.records_present &&
+    !usage.payload_bytes_present &&
+    usage.total > 0L &&
+    usage.in_namespace is Some(previous) &&
+    previous.count == 1L &&
+    previous.objects >= objects &&
+    previous.bytes >= bytes &&
+    observe_node_model_scope(delivery_read_loan(rows), {
+      namespace_name,
+      key: "store",
+    })
+    is Some(reservation) &&
+    reservation.bytes == previous.bytes &&
+    reservation.objects == previous.objects else {
+    return false
+  }
+  let remaining_bytes = previous.bytes - bytes
+  let remaining_objects = previous.objects - objects
+  guard (remaining_bytes == 0L) == (remaining_objects == 0L) else {
+    return false
+  }
+  if remaining_objects == 0L {
+    remove_empty_model_state_reservation(
+      rows,
+      namespace_name,
+      previous.bytes,
+      previous.objects,
+    )
+    advance_node_delivery_total(rows, usage.total, usage.total - 1L)
+  } else {
+    replace_node_journal_reservation(
+      rows,
+      namespace_name,
+      "store",
+      previous.bytes,
+      previous.objects,
+      remaining_bytes,
+      remaining_objects,
+    )
+    advance_node_delivery_namespace_usage(
+      rows,
+      namespace_name,
+      previous.bytes,
+      previous.objects,
+      1L,
+      remaining_bytes,
+      remaining_objects,
+      1L,
+    )
+  }
+  true
+}
+
+///|
+const ORIGINAL_MODEL_RETIREMENT_PAGE = 16
+
+///|
+pub(all) enum ClientNodeOriginalModelRetirementFileLoan {
+  NoOriginalModelFiles
+  OriginalModelCleanupRemaining
+  OriginalModelFiles(ClientNodeModelEvidenceFiles)
+}
+
+///|
+/// Resume only the existing physical cleanup witnesses under the current
+/// Publisher owner. The Provider still has to admit its own Store bootstrap.
+#export_name("clientBorrowNodeOriginalModelRetirementFiles")
+pub fn client_borrow_node_original_model_retirement_files(
+  journal : @node_journal.Journal,
+  checkpoints : String,
+  fund : (Int64) -> Bool,
+  current : () -> Unit,
+  existing : ClientNodeModelEvidenceFiles?,
+  retain : (ClientNodeModelEvidenceFiles) -> Unit,
+) -> Result[ClientNodeOriginalModelRetirementFileLoan, @node_journal.HostError] {
+  @node_journal.attempt(() => {
+    current()
+    if existing is Some(files) {
+      return OriginalModelFiles(files)
+    }
+    let files = model_evidence_files(
+      journal,
+      checkpoints,
+      original_model_state_capacity,
+      OriginalModelStateFiles,
+    )
+    if !model_evidence_directory_exists(files.root) {
+      return NoOriginalModelFiles
+    }
+    assert_original_model_state_file_layout(files.root)
+    if !model_evidence_directory_exists(files.pending()) {
+      return NoOriginalModelFiles
+    }
+    if !files.recover(
+        page=Some(ORIGINAL_MODEL_RETIREMENT_PAGE.to_int64()),
+        fund~,
+      ) {
+      return OriginalModelCleanupRemaining
+    }
+    files.state = EvidenceFilesReady
+    retain(files)
+    OriginalModelFiles(files)
+  })
+}
+
+///|
+/// Keep a failed physical cut fenced when the Provider later takes its loan.
+#export_name("clientCheckNodeOriginalModelRetirementFiles")
+pub fn client_check_node_original_model_retirement_files(
+  files : ClientNodeModelEvidenceFiles,
+) -> Result[Unit, @node_journal.HostError] {
+  if files.state is EvidenceFilesReady {
+    Ok(())
+  } else {
+    Err(node_model_evidence_file_failure())
+  }
+}
+
+///|
+/// The retained Scope index is present before a holding can be written. Its
+/// keys locate the original Run, including Runs that already have a Result.
+fn client_list_node_original_model_retirement(
+  journal : @node_journal.Journal,
+  after : String,
+) -> Result[ClientNodeDirectModelRecoveryPage, @node_journal.HostError] {
+  let unavailable = node_publication_coded_error("ModelScopeJournalUnavailable")
+  guard after == "" || @publication.valid_contract_cid(after) else {
+    return Err(unavailable)
+  }
+  journal
+  .read((rows, _) => {
+    let (definitions, next) = read_node_model_scope_index_page(
+      rows.record_reader(),
+      after,
+      ORIGINAL_MODEL_RETIREMENT_PAGE,
+    )
+    if definitions.all(@publication.valid_contract_cid) {
+      Ok({ definitions, next, })
+    } else {
+      Err(unavailable)
+    }
+  })
+  .bind(result => result)
+}
+
+///|
+priv enum OriginalModelRetirementStep {
+  PrepareFiles
+  DiscoverRuns(String)
+  RetireRun(ClientNodeDirectModelRecoveryPage, Int32, String?)
+}
+
+///|
+pub struct ClientNodeOriginalModelRetirementSweep {
+  priv mut step : OriginalModelRetirementStep
+}
+
+///|
+#export_name("clientStartNodeOriginalModelRetirement")
+pub fn client_start_node_original_model_retirement() -> ClientNodeOriginalModelRetirementSweep {
+  { step: PrepareFiles, }
+}
+
+///|
+const ORIGINAL_MODEL_RETIREMENT_IDLE_MS : Int32 = 60_000
+
+///|
+const ORIGINAL_MODEL_RETIREMENT_YIELD_MS : Int32 = 1
+
+///|
+/// Advance at most one page under the caller's existing owner. The Host
+/// supplies only the scoped loans and arms its timer with the returned delay.
+#export_name("clientAdvanceNodeOriginalModelRetirement")
+pub fn client_advance_node_original_model_retirement(
+  sweep : ClientNodeOriginalModelRetirementSweep,
+  journal : @node_journal.Journal,
+  current : () -> Unit,
+  prepare : () -> ClientNodeOriginalModelRetirementFileLoan,
+  retire : (String, String?) -> String?,
+  report : (String?, @node_journal.HostError) -> Unit,
+) -> Int32 {
+  fn discover(after : String) -> Int32 {
+    match
+      @node_journal.attempt(current).bind(_ => {
+        client_list_node_original_model_retirement(journal, after)
+      }) {
+      Ok(page) => {
+        sweep.step = RetireRun(page, 0, None)
+        ORIGINAL_MODEL_RETIREMENT_YIELD_MS
+      }
+      Err(cause) => {
+        report(None, cause)
+        ORIGINAL_MODEL_RETIREMENT_IDLE_MS
+      }
+    }
+  }
+  match sweep.step {
+    PrepareFiles =>
+      match @node_journal.attempt(prepare) {
+        Ok(OriginalModelFiles(_)) => {
+          sweep.step = DiscoverRuns("")
+          ORIGINAL_MODEL_RETIREMENT_YIELD_MS
+        }
+        Ok(OriginalModelCleanupRemaining) => ORIGINAL_MODEL_RETIREMENT_YIELD_MS
+        Ok(NoOriginalModelFiles) => ORIGINAL_MODEL_RETIREMENT_IDLE_MS
+        Err(cause) => {
+          report(None, cause)
+          ORIGINAL_MODEL_RETIREMENT_IDLE_MS
+        }
+      }
+    DiscoverRuns(after) => discover(after)
+    RetireRun(page, index, holding_after) =>
+      if index < page.definitions.length() {
+        let definition = page.definitions[index]
+        let next = match
+          @node_journal.attempt(() => retire(definition, holding_after)) {
+          Ok(after) => after
+          Err(cause) => {
+            report(Some(definition), cause)
+            None
+          }
+        }
+        sweep.step = if next is Some(_) {
+          RetireRun(page, index, next)
+        } else {
+          RetireRun(page, index + 1, None)
+        }
+        ORIGINAL_MODEL_RETIREMENT_YIELD_MS
+      } else {
+        match page.next {
+          Some(after) => discover(after)
+          None => {
+            sweep.step = DiscoverRuns("")
+            ORIGINAL_MODEL_RETIREMENT_IDLE_MS
+          }
+        }
+      }
+  }
+}
+
+///|
+/// Page through the selected Run's Link and holding keys without opening any
+/// body. An unlinked holding uses the same key range and is eligible too.
+fn read_node_original_model_state_retirement_page(
+  rows : @node_journal.ReadRows,
+  run : @publication_host.ClientJournalPhysicalRow,
+  after : String?,
+) -> Result[(Array[String], String?), @node_journal.HostError] {
+  let unavailable = node_publication_coded_error(
+    "OriginalModelStateBindingMismatch",
+  )
+  let prefix = run.key + ":"
+  let cursor = after.unwrap_or(prefix)
+  guard @publication.valid_contract_cid(run.key) && cursor.has_prefix(prefix) else {
+    return Err(unavailable)
+  }
+  let count = ORIGINAL_MODEL_RETIREMENT_PAGE
+  let keys = rows
+    .record_reader()
+    .keys_between(
+      @publication_host.CLIENT_MODEL_RESOURCE_CUT_NAMESPACE,
+      cursor,
+      run.key + ";",
+      count,
+      ORIGINAL_MODEL_STATE_KEY_BYTES,
+    )
+  let holdings = []
+  for key in keys {
+    if key.has_prefix(prefix) &&
+      key.length() == 2 * @model.MODEL_SCOPE_INDEX_CID_BYTES + 1 &&
+      @publication.valid_contract_cid(key[prefix.length():].to_owned()) {
+      continue
+    }
+    guard key.has_prefix(prefix) &&
+      OriginalModelStateFiles.file_name(key) is Some(_) else {
+      return Err(unavailable)
+    }
+    holdings.push(key)
+  }
+  let next = if keys.length() == count { Some(keys[count - 1]) } else { None }
+  Ok((holdings, next))
+}
+
+///|
+fn retire_node_original_model_state_page(
+  files : ClientNodeModelEvidenceFiles,
+  run : @publication_host.ClientJournalPhysicalRow,
+  submission : @publication_host.ClientJournalPhysicalRow,
+  keys : ArrayView[String],
+  fund : (Int64) -> Bool,
+  current : () -> Unit,
+) -> @publication_host.ClientJournalCommitObservation[
+  @publication_host.ClientJournalOriginalDataStamp,
+  @node_journal.HostError,
+  @node_journal.HostError,
+  @node_journal.HostError,
+] {
+  let unavailable = node_publication_coded_error(
+    "OriginalModelStateBindingMismatch",
+  )
+  let prefix = run.key + ":"
+  guard files.layout is OriginalModelStateFiles &&
+    files.state is EvidenceFilesReady &&
+    !keys.is_empty() &&
+    keys.length() <= ORIGINAL_MODEL_RETIREMENT_PAGE &&
+    keys.all(key => {
+      key.has_prefix(prefix) && files.layout.file_name(key) is Some(_)
+    }) else {
+    return Unavailable(unavailable)
+  }
+  let namespace_name = files.layout.record_namespace()
+  let retirement = files.begin()
+  let result = files.journal.drive_write(
+    (rows, _) => {
+      current()
+      let read = delivery_read_loan(rows)
+      guard read.matches_exact("client_runs", run.key, run.revision, run.body) &&
+        read.matches_exact(
+          "client_submitted_intents",
+          submission.key,
+          submission.revision,
+          submission.body,
+        ) else {
+        @node_journal.abort_write(unavailable)
+        return
+      }
+      let records = rows.record_writer()
+      let reader = read.record_reader()
+      let mut charged_bytes = 0L
+      for key in keys {
+        guard reader.read(
+            namespace_name,
+            key,
+            MODEL_EVIDENCE_FILE_REFERENCE_BYTES.to_int64(),
+            fund,
+          )
+          is Ok(Some(reference)) &&
+          reference.revision == 0L &&
+          NodeModelEvidenceFileReference::decode(
+            reference.body,
+            files.record_maximum,
+          )
+          is Some(file) &&
+          fund(file.bytes.to_int64()) &&
+          records.remove_exact(namespace_name, key, reference) else {
+          @node_journal.abort_write(unavailable)
+          return
+        }
+        match retirement.stage_removal(key, file) {
+          Ok(_) => charged_bytes += file.bytes.to_int64()
+          Err(cause) => {
+            @node_journal.abort_write(cause)
+            return
+          }
+        }
+      }
+      guard release_original_model_state_capacity(
+        rows,
+        namespace_name,
+        charged_bytes,
+        keys.length().to_int64(),
+      ) else {
+        @node_journal.abort_write(unavailable)
+        return
+      }
+      // Keep all cleanup witnesses durable before the one Write may commit.
+      node_content_sync_directory(files.pending())
+    },
+    () => (),
+    cause => @node_journal.JournalFailed(cause),
+  )
+  match result {
+    Committed(_) => retirement.finish(RemovePublishedEvidenceFiles)
+    Conflict(_) | DefinitelyNotCommitted(_) | Unavailable(_) =>
+      retirement.finish(KeepPublishedEvidenceFiles)
+    OutcomeUnknown(_, _) => files.state = EvidenceFilesCleanupPending
+  }
+  result
+}
+
+///|
+/// Advance one page after the saved Run and its retention deadline have been
+/// admitted. An ambiguous COMMIT stops the scan until physical recovery.
+fn drive_node_original_model_state_retirement_page(
+  files : ClientNodeModelEvidenceFiles,
+  run : @publication_host.ClientJournalPhysicalRow,
+  submission : @publication_host.ClientJournalPhysicalRow,
+  after : String?,
+  fund : (Int64) -> Bool,
+  current : () -> Unit,
+) -> Result[String?, @node_journal.HostError] {
+  guard files.layout is OriginalModelStateFiles &&
+    !(files.state is EvidenceFilesCleanupPending) else {
+    return Err(node_model_evidence_file_failure())
+  }
+  let (keys, next) = match
+    files.journal
+    .read((rows, _) => {
+      current()
+      read_node_original_model_state_retirement_page(rows, run, after)
+    })
+    .bind(result => result) {
+    Ok(page) => page
+    Err(issue) => return Err(issue)
+  }
+  if keys.is_empty() {
+    return Ok(next)
+  }
+  match
+    retire_node_original_model_state_page(
+      files,
+      run,
+      submission,
+      keys[:],
+      fund,
+      current,
+    ) {
+    Committed(_) if files.state is EvidenceFilesReady => Ok(next)
+    Conflict(issue) | DefinitelyNotCommitted(issue) | Unavailable(issue) =>
+      Err(issue)
+    OutcomeUnknown(_, Some(cause)) => Err(cause)
+    Committed(_) | OutcomeUnknown(_, None) =>
+      Err(node_model_evidence_file_failure())
+  }
+}
+
+///|
+/// Work on a single retained Run. The original terminal outcome and accepted
+/// deadline must agree before borrowing even the keys of its Model holdings.
+#export_name("clientRetireNodeOriginalModelStatePage")
+pub fn client_retire_node_original_model_state_page(
+  files : ClientNodeModelEvidenceFiles,
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+  observed_at : String,
+  after : String?,
+  fund : (Int64) -> Bool,
+  current : () -> Unit,
+) -> Result[String?, @node_journal.HostError] {
+  guard saved.model_original_retirement_preimage() is Some(original) &&
+    original.deletion_due(observed_at) else {
+    return Ok(None)
+  }
+  drive_node_original_model_state_retirement_page(
+    files,
+    original.run,
+    original.submission,
+    after,
+    fund,
+    current,
+  )
 }
 
 ///|

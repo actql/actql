@@ -1,3 +1,4 @@
+import {assertStoreOwnerHeld, assertStoreOwnerAvailable} from '../store-local/fixtures/publication-owner-lock.fixture.mjs';
 import assert from 'node:assert/strict';
 import test, {type TestContext} from 'node:test';
 import {chmod, mkdir, mkdtemp, readdir, readFile, writeFile, rename, rm, stat, symlink} from 'node:fs/promises';
@@ -1828,8 +1829,8 @@ for (const configured of [false, true]) test(
       assert.deepEqual(await second.result('answer').all(), [{id: 19}]);
     } finally {database.close();}
     await client.close();
-    assert.deepEqual((await readdir(state, {recursive: true})).filter(name => name.endsWith('.sqlite3')),
-      [join('state', 'client.sqlite3')]);
+    assert.deepEqual((await readdir(state, {recursive: true})).filter(name => name.endsWith('.sqlite3')).sort(),
+      [join('publication', ['.actql-publication-owner', 'sqlite3'].join('.')), join('state', 'client.sqlite3')]);
     const firstRecords = records.filter(record => record.attributes['actql.run.definition_cid'] === first.ref.runDefinitionCid);
     const events = firstRecords.map(record => record.event);
     for (const event of ['definition_admitted', 'task_started', 'task_completed', 'owner_observed', 'resources_observed']) {
@@ -2462,21 +2463,21 @@ test('ordinary actual Mock Host closes a refused publication startup and reopens
   const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local',
     installation: {directory: '.actql'}, profile: 'mock'});
   const receipt = '.actql/mock-account/adopted.json';
-  const ownership = '.actql/publication/owner/owner.json';
+  const ownership = '.actql/publication';
   let client;
   process.chdir(project.directory);
   try {
     client = await open();
-    const original = await readFile(ownership);
+    assertStoreOwnerHeld(ownership);
     await mkdir(receipt);
     try {
       await assert.rejects(client.startSource('SELECT 1 AS id |> RESULT answer;', {format: 'aql'}),
         cause => cause instanceof ClientError && cause.code === 'SubmissionUnknown' &&
           cause.cause instanceof ClientError && cause.cause.code === 'ClientHostFailure');
-      assert.deepEqual(await readFile(ownership), original);
+      assertStoreOwnerHeld(ownership);
       await client.close();
       client = undefined;
-      await assert.rejects(stat(ownership), {code: 'ENOENT'});
+      assertStoreOwnerAvailable(ownership);
     } finally { await fs.rmdir(receipt); }
     client = await open();
     const run = await client.startSource('SELECT 19 AS id |> RESULT answer;', {format: 'aql'});

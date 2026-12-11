@@ -7,10 +7,6 @@ type NodeWaitRequest
 type NodeWaitState
 
 ///|
-#external
-type NodeWaitPublication
-
-///|
 extern "js" fn node_wait_until(
   request : NodeWaitRequest,
   none : () -> Result[String?, Unit],
@@ -44,51 +40,90 @@ extern "js" fn node_wait_interruption(
 ) -> @publication_host.ClientWaitIssue[@node_journal.HostError]? = "(request, stopped, live) => request.signal?.aborted ? stopped(request.signal.reason?.name ?? '') : live()"
 
 ///|
-extern "js" fn await_node_wait_authority(
-  authorize : () -> @js_async.Promise[Bool],
-  done : (Bool) -> Unit,
-  refused : (@node_journal.HostError) -> Unit,
-) -> @js_async.Promise[Unit] = "(authorize, done, refused) => Promise.resolve().then(authorize).then(done, refused)"
 
 ///|
-extern "js" fn await_node_wait_publication(
+#external
+priv type NodeWaitBoundary
+
+///|
+extern "js" fn node_wait_boundary(
   request : NodeWaitRequest,
-  publication : () -> NodeWaitPublication,
-  done : (Unit) -> Unit,
   stopped : (String) -> Unit,
-  refused : (@node_journal.HostError) -> Unit,
-) -> @js_async.Promise[Unit] =
-  #|async (request, publication, done, stopped, refused) => {
-  #|  let unsubscribe;
+) -> NodeWaitBoundary =
+  #|(request, stopped) => async (action, delayMs, done, refused) => {
+  #|  const signal = request.signal;
+  #|  if (signal?.aborted) { stopped(signal.reason?.name ?? ''); return; }
   #|  const interruption = {};
+  #|  let timer, abort, value;
   #|  try {
-  #|    const active = publication();
-  #|    if (active !== undefined) {
-  #|      const signal = request.signal;
-  #|      const cancellation = new Promise((_, reject) => {
-  #|        const abort = () => reject(interruption);
-  #|        signal?.addEventListener('abort', abort, {once: true});
-  #|        unsubscribe = () => signal?.removeEventListener('abort', abort);
-  #|        if (signal?.aborted) abort();
-  #|      });
-  #|      await Promise.race([active, cancellation]);
-  #|    }
+  #|    const cancelled = new Promise((_, reject) => {
+  #|      abort = () => reject(interruption);
+  #|      signal?.addEventListener('abort', abort, {once: true});
+  #|    });
+  #|    const work = action === undefined
+  #|      ? new Promise(resolve => { timer = setTimeout(resolve, delayMs); })
+  #|      : Promise.resolve().then(action);
+  #|    value = await Promise.race([work, cancelled]);
   #|  } catch (cause) {
-  #|    if (cause === interruption) stopped(request.signal.reason?.name ?? '');
+  #|    if (cause === interruption) stopped(signal.reason?.name ?? '');
   #|    else refused(cause);
   #|    return;
   #|  } finally {
-  #|    unsubscribe?.();
+  #|    signal?.removeEventListener('abort', abort);
+  #|    clearTimeout(timer);
   #|  }
-  #|  done(undefined);
+  #|  done(value);
   #|}
 
 ///|
+extern "js" fn await_node_wait_authority(
+  boundary : NodeWaitBoundary,
+  authorize : () -> @js_async.Promise[Bool],
+  done : (Bool) -> Unit,
+  refused : (@node_journal.HostError) -> Unit,
+) -> @js_async.Promise[Unit] = "(boundary, authorize, done, refused) => boundary(authorize, 0, done, refused)"
+
+///|
 extern "js" fn await_node_wait_status(
+  boundary : NodeWaitBoundary,
   observe : () -> @js_async.Promise[NodeWaitState],
   done : (NodeWaitState) -> Unit,
   refused : (@node_journal.HostError) -> Unit,
-) -> @js_async.Promise[Unit] = "(observe, done, refused) => Promise.resolve().then(observe).then(done, refused)"
+) -> @js_async.Promise[Unit] = "(boundary, observe, done, refused) => boundary(observe, 0, done, refused)"
+
+///|
+extern "js" fn await_node_wait_step(
+  boundary : NodeWaitBoundary,
+  action : (() -> @js_async.Promise[Unit])?,
+  delay_ms : Int32,
+  done : (Unit) -> Unit,
+  refused : (@node_journal.HostError) -> Unit,
+) -> @js_async.Promise[Unit] = "(boundary, action, delayMs, done, refused) => boundary(action, delayMs, done, refused)"
+
+///|
+async fn[Value] wait_for_node_action(
+  request : NodeWaitRequest,
+  action : (
+    NodeWaitBoundary,
+    (Value) -> Unit,
+    (@node_journal.HostError) -> Unit,
+  ) -> @js_async.Promise[Unit],
+) -> Result[Value, @publication_host.ClientWaitIssue[@node_journal.HostError]] {
+  @node_journal.await_host(
+    (done, refused) => {
+      let boundary = node_wait_boundary(request, name => {
+        done(Err(node_wait_stopped(name)))
+      })
+      action(boundary, value => done(Ok(value)), refused)
+    },
+    cause => @publication_host.WaitHostFailure(cause),
+    @publication_host.RunStateObservationUnavailable,
+  ).bind(value => value)
+}
+
+///|
+// Existing Local wait's fallback interval for work in another process.
+const NODE_WAIT_OBSERVATION_INTERVAL_MS : Int32 = 100
 
 ///|
 extern "js" fn node_wait_state_wire(state : NodeWaitState) -> String = "(state) => JSON.stringify(state)"
@@ -124,7 +159,7 @@ fn node_wait_stopped(
 pub fn client_node_wait_run(
   request : NodeWaitRequest,
   authorize : () -> @js_async.Promise[Bool],
-  publication : () -> NodeWaitPublication,
+  publication : () -> @js_async.Promise[Unit],
   observe : () -> @js_async.Promise[NodeWaitState],
 ) -> @js_async.Promise[NodeWaitOutcome] {
   @js_async.Promise::from_async(() => {
@@ -138,33 +173,30 @@ pub fn client_node_wait_run(
         })
       },
       authorize: () => {
-        @node_journal.await_host(
-          (done, refused) => await_node_wait_authority(authorize, done, refused),
-          cause => cause,
-          node_wait_error("RunStateAccessDenied"),
-        )
+        wait_for_node_action(request, (boundary, done, refused) => {
+          await_node_wait_authority(boundary, authorize, done, refused)
+        })
       },
       await_publication: () => {
-        @node_journal.await_host(
-          (done, refused) => {
-            await_node_wait_publication(
-              request,
-              publication,
-              _ => done(Ok(())),
-              name => done(Err(node_wait_stopped(name))),
-              refused,
-            )
-          },
-          cause => @publication_host.WaitHostFailure(cause),
-          @publication_host.RunStateObservationUnavailable,
-        ).bind(value => value)
+        wait_for_node_action(request, (boundary, done, refused) => {
+          await_node_wait_step(boundary, Some(publication), 0, done, refused)
+        })
+      },
+      await_change: () => {
+        wait_for_node_action(request, (boundary, done, refused) => {
+          await_node_wait_step(
+            boundary,
+            None,
+            NODE_WAIT_OBSERVATION_INTERVAL_MS,
+            done,
+            refused,
+          )
+        })
       },
       observe_status: () => {
-        @node_journal.await_host(
-          (done, refused) => await_node_wait_status(observe, done, refused),
-          cause => cause,
-          node_wait_error("RunStateObservationUnavailable"),
-        )
+        wait_for_node_action(request, (boundary, done, refused) => {
+          await_node_wait_status(boundary, observe, done, refused)
+        })
       },
       state_wire: state => {
         @node_journal.attempt(() => node_wait_state_wire(state))

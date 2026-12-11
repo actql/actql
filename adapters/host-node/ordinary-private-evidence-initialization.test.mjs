@@ -4,7 +4,7 @@ import {once} from 'node:events';
 import fs from 'node:fs';
 import {syncBuiltinESMExports} from 'node:module';
 import test from 'node:test';
-import {mkdtemp, readFile, readdir, writeFile, rename, rm, stat, open} from 'node:fs/promises';
+import {mkdtemp, readFile, readdir, writeFile, rename, rm, lstat, stat, open} from 'node:fs/promises';
 import {readFileSync, existsSync} from 'node:fs';
 import {tmpdir, userInfo} from 'node:os';
 import {join, dirname, resolve} from 'node:path';
@@ -26,6 +26,9 @@ import {prepareOrdinaryHostResult} from './ordinary-host-result.mjs';
 import {publishInstalledEffect, publishInstalledSource} from './embedded-local.mjs';
 import {openLocalPublicationStore} from '../store-local/publication-store.mjs';
 import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
+import {openNodeStoreOwnerLease} from '../host-common/sqlite-transaction.mjs';
+import {assertStoreOwnerHeld, observeStoreOwnerAcquisitions}
+  from '../store-local/fixtures/publication-owner-lock.fixture.mjs';
 
 const authority = 'sha256:' + 'a'.repeat(64);
 const hash = bytes => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
@@ -300,18 +303,37 @@ test('ordinary key first setup refuses another Owner or directory before key cre
 
 test('ordinary concurrent setup cannot pass the same Store exclusion or replace its key', async () => {
   const first = await fixture();
-  try {
-    await first.prepare();
-    const before = await readFile(join(first.directory, PRIVATE_EVIDENCE_KEY_FILE));
-    // Another Owner cannot explain the first Owner's fresh, owner-only
-    // prefix as a valid existing Store. Keep that earlier format refusal.
-    await assert.rejects(fixture(first.root), {code: 'UnknownPublicationStoreFormat'});
-    assert.deepEqual(await readFile(join(first.directory, PRIVATE_EVIDENCE_KEY_FILE)), before);
-    await first.adopt();
+  const keyPath = join(first.directory, PRIVATE_EVIDENCE_KEY_FILE);
+  const snapshot = async () => {
+    const names = (await readdir(first.root, {recursive: true})).sort();
+    return Promise.all(['', ...names].map(async name => {
+      // Inspect the lock file's metadata without opening it outside SQLite.
+      const {dev, ino, mode, size, mtimeNs, ctimeNs} = await lstat(join(first.root, name), {bigint: true});
+      return {name, dev, ino, mode, size, mtimeNs, ctimeNs};
+    }));
+  };
+  const assertUnchangedRejection = async () => {
+    const before = await snapshot();
     await assert.rejects(fixture(first.root), {code: 'PublicationStoreBusy'});
-    assert.deepEqual(await readFile(join(first.directory, PRIVATE_EVIDENCE_KEY_FILE)), before);
-    before.fill(0);
-  } finally {await first.close();}
+    assert.deepEqual(await snapshot(), before, 'the refused opener left the Store root unchanged');
+  };
+  let saved;
+  try {
+    try {
+      await first.prepare();
+      saved = await readFile(keyPath);
+      await assertUnchangedRejection();
+      assert.deepEqual(await readFile(keyPath), saved);
+      await first.adopt();
+      await assertUnchangedRejection();
+      assert.deepEqual(await readFile(keyPath), saved);
+    } finally {await first.close();}
+    const successor = await fixture(first.root);
+    try {
+      assert.deepEqual((await successor.prepare()).key, saved);
+      assert.deepEqual(await readFile(keyPath), saved);
+    } finally {await successor.close();}
+  } finally {saved?.fill(0);}
 });
 
 test('ordinary concurrent first setup across processes admits only one key generation', {timeout: 15000}, async t => {
@@ -475,9 +497,10 @@ test('ordinary key sync failure retains its original FD without repeating sync o
   assert.deepEqual(await readFile(path), Buffer.from('original-key-intent'));
 });
 
-test('ordinary Journal retains the same exclusion until a partial key FD closes independently', async () => {
+test('ordinary Journal retains the same exclusion until a partial key FD closes independently', async t => {
+  const acquired = observeStoreOwnerAcquisitions(t.mock);
   const f = await fixture(undefined, false), path = join(f.root, 'partial-key-intent');
-  const ownerPath = join(f.root, 'publication', 'owner', 'owner.json');
+  const publication = join(f.root, 'publication');
   let handle, allowClose = false, closeCalls = 0, writes = 0, keyAttempts = 0;
   const writer = originalWriter(async (name, flags, mode) => {
     handle = await open(name, flags, mode); const close = handle.close;
@@ -500,17 +523,23 @@ test('ordinary Journal retains the same exclusion until a partial key FD closes 
   try {
     await assert.rejects(view.initialize(),
       error => {held = error; return error.code === 'HostResultPublicationCleanupPending';});
-    const owner = await readFile(ownerPath);
+    assert.equal(acquired.length, 1);
+    const owner = acquired[0];
+    assert.equal(owner.isOpen, true);
+    assertStoreOwnerHeld(publication);
     const afterJournal = await f.journal.close();
     assert.equal(afterJournal.journalPending, false);
     assert.equal(afterJournal.privateEvidencePending, true);
     assert.equal(afterJournal.pending, true);
-    assert.deepEqual(await readFile(ownerPath), owner);
+    assert.equal(owner.isOpen, true);
+    assertStoreOwnerHeld(publication);
+    assert.equal(acquired.length, 1);
     assert.equal((await handle.stat()).isFile(), true);
     allowClose = true;
     assert.equal((await held.cleanupHandle.retry()).pending, false);
     assert.equal((await f.journal.close()).pending, false);
-    await assert.rejects(stat(ownerPath), {code: 'ENOENT'});
+    assert.equal(owner.isOpen, false);
+    assert.equal(openNodeStoreOwnerLease(publication).close(), true);
     assert.equal(keyAttempts, 1); assert.equal(writes, 1); assert.equal(closeCalls, 2);
   } finally {
     allowClose = true;
