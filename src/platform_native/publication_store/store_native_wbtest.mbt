@@ -3640,3 +3640,140 @@ test "Native cancelled save proof survives reopen and loses preallocation status
   database.close_checked().unwrap()
   state.close().unwrap()
 }
+
+///|
+fn native_result_staging_test_store(
+  label : String,
+  capacity : Int64,
+) -> (
+  Store,
+  @sqlite.Database,
+  @filesystem.Root,
+  String,
+  NativePublicationCommitFixture,
+) raise {
+  let (fixture_store, authority, library, root) = native_payload_fixture(
+    label, capacity,
+  ).unwrap()
+  let fixture = native_commit_fixture(fixture_store, authority, label)
+  assert_true(fixture_store.close().unwrap())
+  let parent = @filesystem.open_root(root).unwrap()
+  parent.create_directory("state").unwrap() |> ignore
+  let output_root = parent.create_directory("results").unwrap()
+  parent.close().unwrap()
+  let state = @filesystem.open_root(root + "/state").unwrap()
+  let name = @run_host.client_local_journal_database_filename()
+  let database = library.open_database(root + "/state/" + name, 65536L).unwrap()
+  let original = state.inspect_generation(name).unwrap().unwrap()
+  let store = open_store_owned_with_custody(
+    library,
+    root + "/results",
+    authority,
+    capacity,
+    8L,
+    65536L,
+    false,
+    root_ownership=Some(output_root),
+    combined_journal=Some(
+      (database, state, { device: original.device, inode: original.inode, }),
+    ),
+  ).unwrap()
+  (store, database, state, authority, fixture)
+}
+
+///|
+test "sealed Result verification stops at a later cancellation window and releases its staging owner" {
+  let label = "wide-staged-verification"
+  let capacity = 262144L
+  let (store, database, state, authority, fixture) = native_result_staging_test_store(
+    label, capacity,
+  )
+  let row = "{\"value\":\"" + "q".repeat(280) + "\"}"
+  let text = StringBuilder()
+  text.write_char('[')
+  for i in 0..<550 {
+    if i > 0 {
+      text.write_char(',')
+    }
+    text.write_string(row)
+  }
+  text.write_char(']')
+  let bytes = @utf8.encode(text.to_string())
+  assert_true(bytes.length() > 131072)
+  let generation = native_payload_cid(label + "-generation")
+  let index_key = @sha.hex(@utf8.encode(label + "-index"))
+  let request = @payload.prepare_publication_payload_request(
+    authority,
+    @publication.publication_contract_identity(fixture.attempt),
+    generation,
+    @publication.publication_contract_identity(fixture.definitions[0]),
+    native_payload_cid(label + "-relation"),
+    native_payload_cid(label + "-schema"),
+    @publication.publication_contract_identity(fixture.orderings[0]),
+    native_payload_cid(label + "-codec"),
+    bytes.length().to_int64(),
+    550L,
+  ).unwrap()
+  let original_capacity = store.capacity_usage().unwrap()
+  let staged = store
+    .begin_result_staging(
+      fixture.run_definition,
+      fixture.attempt,
+      generation,
+      index_key,
+      capacity,
+    )
+    .unwrap()
+  staged.append(bytes).unwrap()
+  let cadence = @run_host.client_save_cancellation_cadence(advance_limit=1024)
+  let mutable_bytes = Ref(0)
+  let initial_observation = Ref(true)
+  let observe = chunk => {
+    mutable_bytes.val += chunk
+    if initial_observation.val {
+      initial_observation.val = false
+      cadence.observed()
+      return Ok(())
+    }
+    let due = cadence.record(chunk, 0, incomplete_work=1)
+    if due && mutable_bytes.val >= 65536 {
+      Err(RecoveryRequired)
+    } else {
+      Ok(())
+    }
+  }
+  assert_true(
+    staged.seal(
+      request,
+      "sha256:" + @sha.hex(bytes),
+      1024,
+      8,
+      observe_bytes=observe,
+    )
+    is Err(RecoveryRequired),
+  )
+  assert_true(mutable_bytes.val >= 65536 && mutable_bytes.val <= 131072)
+  assert_true(mutable_bytes.val < bytes.length())
+  println(
+    "sealed verification bytes=\{bytes.length()} stopped=\{mutable_bytes.val}",
+  )
+  assert_true(store.active_readers.is_empty())
+  assert_true(store.pending_payload_verification is None)
+  staged.cancel().unwrap()
+  assert_true(database.read("public_index", index_key) is Err(@sqlite.NotFound))
+  assert_true(
+    database.read(RESULT_STAGING_NAMESPACE, generation) is Err(@sqlite.NotFound),
+  )
+  assert_true(
+    store.root
+    .inspect_generation("payload-" + generation[7:].to_owned())
+    .unwrap()
+    is None,
+  )
+  let capacity_after = store.capacity_usage().unwrap()
+  assert_eq(capacity_after.reserved_bytes, original_capacity.reserved_bytes)
+  assert_eq(capacity_after.reserved_objects, original_capacity.reserved_objects)
+  assert_true(store.close().unwrap())
+  database.close_checked().unwrap()
+  state.close().unwrap()
+}

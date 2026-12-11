@@ -516,6 +516,12 @@ fn other_namespaces() -> Array[Namespace] {
       "Node payload allocation writer",
     ),
     namespace_row(
+      "publication_result_staging",
+      ArtifactIndex,
+      "Result material generation CID",
+      "Native Result staging and publication recovery",
+    ),
+    namespace_row(
       "metadata_deletion_fences",
       Run,
       "Scoped publication key",
