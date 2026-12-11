@@ -2254,7 +2254,7 @@ test('portable control validates Receipt and Captured Run references',
   delete wrongInventoryValue.captured_run_cid;
   const wrongEffect = wrongInventoryValue.effect_context;
   delete wrongEffect.effect_context_cid;
-  wrongEffect.result_payloads = {foreign: null};
+  wrongEffect.result_payloads = {foreign: wrongEffect.result_payloads.answer};
   wrongEffect.effect_context_cid = canonicalCid(wrongEffect);
   const wrongInventoryCapture = control.seal(
     'captured_run', JSON.stringify(wrongInventoryValue), limits,
