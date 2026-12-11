@@ -1140,8 +1140,22 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
             !accepted!.preDispatchFailureConfirmed)) return;
       entry.reserved = true;
       await step('dispatch_reserved', {ref: claim.ref});
-      if (beforeDispatch !== undefined) await beforeDispatch(claim.ref);
-      if (entry.abort.signal.aborted) return;
+      const signal = entry.abort.signal;
+      if (beforeDispatch !== undefined) {
+        if (valuesDispatch === undefined) await beforeDispatch(claim.ref);
+        else if (!signal.aborted) {
+          // Cancellation can retire the prepared inputs while this barrier is
+          // held. Its late completion cannot enter the physical claim.
+          const cancelled = Promise.withResolvers<void>();
+          const listener = addAbortListener(signal, () => cancelled.resolve());
+          try { await Promise.race([beforeDispatch(claim.ref), cancelled.promise]); }
+          finally { listener[Symbol.dispose](); }
+        }
+      }
+      if (signal.aborted) {
+        if (valuesDispatch !== undefined) await settleCleanup(entry);
+        return;
+      }
       if (held!.plan === undefined) {
         held!.plan = requireInstalledJournal().planFor(submission!, accepted!.runDefinition!.wire, requested);
       }
