@@ -709,7 +709,8 @@ type EmbeddedHostPreparation = Readonly<{
     failure: unknown,
     visit: (read: (metadata: readonly unknown[]) => string | undefined) => Value) => Value | undefined;
   borrowManagedPreparation: (prepared: object, request: object) => unknown;
-  bindManagedSources: (runtime: PreparationRuntime, profile: InstalledHostSourceProfile | undefined) => InstalledHostSourceProfile | undefined;
+  bindManagedSources: (runtime: PreparationRuntime, profile: InstalledHostSourceProfile | undefined,
+    diagnostic: DiagnosticDelivery) => InstalledHostSourceProfile | undefined;
   managesInstalledSources: () => boolean;
   prepareManagedSourceRun(runtime: PreparationRuntime, prepared: object, request: object,
     profile: ManagedProfile | undefined, prepareInvocation: ManagedRunInvocation | undefined,
@@ -3278,7 +3279,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       // retain execution custody but do not carry the loader's metadata proof.
       sourcePublicationSources = sourceProfile?.sources ??
         (sourceProfile === undefined ? [] : [sourceProfile]);
-      if (preparation !== undefined) sourceProfile = preparation.bindManagedSources(moon, sourceProfile);
+      if (preparation !== undefined) sourceProfile = preparation.bindManagedSources(moon, sourceProfile, diagnostic);
     }
     if (!mockSourceInstallation) {
       installedEffect = await loadInstalledEffects(selectedEffectPaths, {root, principalId, moon,
@@ -5000,7 +5001,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             }, diagnostic);
           };
           return prepareConfiguredSourceInputs(acquisitionCount, prepareSource,
-            retainOriginals ? evidenceCid : undefined);
+            retainOriginals ? evidenceCid : undefined, diagnostic);
         }
         if (runValuesInfer !== undefined) {
           const occurrences = checked(moon.clientProgramComposedInferOccurrences(prepared)) as readonly unknown[];
@@ -6994,7 +6995,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const {hostOperations, lifespan, answerScopedCheckpoint, inspectAcquisition, ingress} = await initializeCanonicalPublication();
       if (mode === 'remote') return Object.assign(host, lifespan, {
         hostOperations,
-        inspectAcquisition,
+        inspectAcquisition: configuredSourceOnly ? inspectAcquisition : async () => {
+          throw new Error('AcquisitionInspectionDenied');
+        },
       });
       const port = bindInstalledLocalPort(requestPreparation, [ingress], {answerCheckpoint: answerScopedCheckpoint, withOperation});
       return Object.assign(host, lifespan, {port});
@@ -11536,7 +11539,8 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
         : assertSourceManagedInstallationCurrent)(manager, originals);
       return manager.borrowPreparation?.(prepared, originalSourceManagedHostRequest(originals, request));
     },
-    bindManagedSources(runtime: PreparationRuntime, profile: InstalledHostSourceProfile | undefined): InstalledHostSourceProfile | undefined {
+    bindManagedSources(runtime: PreparationRuntime, profile: InstalledHostSourceProfile | undefined,
+        diagnostic: DiagnosticDelivery): InstalledHostSourceProfile | undefined {
       if (runtime !== moon || record.managedSourceProfile !== undefined) {
         throw clientOperationError('ForeignInstalledSourcePreparation');
       }
@@ -11573,7 +11577,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
         }
         if (Object.hasOwn(run, 'failure')) throw run.failure;
         return parent as ReturnType<Parameters<typeof bindInstalledManagedSources>[1]>;
-      }) as InstalledHostSourceProfile | undefined;
+      }, diagnostic) as InstalledHostSourceProfile | undefined;
       record.managedSourceProfile = originalInstallation!.managedSourceProfile = selected;
       return selected;
     },

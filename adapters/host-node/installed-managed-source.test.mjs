@@ -83,6 +83,26 @@ test('configured Source dispatch keeps the original members and authored order',
   assert.strictEqual(preparedSources[1], members[1]);
 });
 
+test('configured Source keeps the primary preparation error and reports failed retirement', async () => {
+  const primary = new Error('source preparation refused');
+  const cleanup = new Error('prepared member could not retire');
+  const diagnostic = [];
+  const prepared = {};
+  const adapter = {retirePreparedSource(value) {
+    assert.strictEqual(value, prepared);
+    throw cleanup;
+  }};
+  const prepare = async index => {
+    if (index === 0) return {adapter, prepared};
+    throw primary;
+  };
+  await assert.rejects(prepareConfiguredSourceInputs(2, prepare, undefined,
+    (name, detail) => diagnostic.push([name, detail])), error => error === primary);
+  assert.deepEqual(diagnostic, [
+    ['source_preparation_retirement_failed', {stage: 'member_preparation', cause: cleanup}],
+  ]);
+});
+
 test('configured Source dispatch stops at a refused preparation and rejects a foreign selection', async () => {
   const refusal = new Error('SourceReadRefused');
   await assert.rejects(prepareConfiguredSourceInputs(2, async index => {
@@ -175,6 +195,7 @@ async function publishLoadedSources(profile) {
       const root='/host', principalId='reader', environment={};
       const runtimeUrl=undefined, baseEnvironmentWire=undefined, resolveSourceSecret=undefined;
       const connectorTable=undefined, installationServices=undefined;
+      const diagnostic=()=>assert.fail('Successful publication must not report cleanup failure');
       const installedEffect=undefined, effectInstallation=undefined, environmentWire=undefined;
       const sourceNamespace='queries', sourceSelectorNamespace=undefined;
       ${source.slice(loading.start, loading.end)}
@@ -273,6 +294,8 @@ test('Source preparation cannot install a parent association after cancellation 
   for (const retirement of ['returned', 'pending', 'borrowed']) {
     const checked = {}, parent = {}, prepared = {};
     const cancellation = new Error('CancelledOriginal');
+    const pending = new Error('OriginalRetirementPending');
+    const notices = [];
     let current = true, capacities = 0;
     const retired = [];
     const source = {managedCaptureCapacity() {},
@@ -281,18 +304,20 @@ test('Source preparation cannot install a parent association after cancellation 
       retirePreparedSource(value) {
         assert.strictEqual(this, source);
         retired.push(value);
-        if (retirement === 'pending') throw new Error('OriginalRetirementPending');
+        if (retirement === 'pending') throw pending;
       },
     };
     const profile = bindInstalledManagedSources(source, value => {
       assert.strictEqual(value, checked);
       if (!current) throw cancellation;
       return parent;
-    });
+    }, (name, detail) => notices.push([name, detail]));
     const facts = {preparedProgram: checked,
       ...(retirement === 'borrowed' ? {preparedSource: prepared} : {})};
     await assert.rejects(profile.prepare(facts), error => error === cancellation);
     assert.deepEqual(retired, retirement === 'borrowed' ? [] : [prepared], retirement);
+    assert.deepEqual(notices, retirement === 'pending' ?
+      [['source_preparation_retirement_failed', {stage: 'parent_recheck', cause: pending}]] : []);
     assert.throws(() => profile.ledgerCapacity(prepared), /ForeignInstalledManagedSource/);
     assert.equal(capacities, 0);
   }

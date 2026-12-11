@@ -366,6 +366,12 @@ fn other_namespaces() -> Array[Namespace] {
       "Local execution owner Journal",
     ),
     namespace_row(
+      "client_source_acquisition_originals",
+      Run,
+      "Logical request scope CID : Run Definition CID",
+      "Configured Source first write and resumed Run",
+    ),
+    namespace_row(
       "client_run_explanation_originals",
       Run,
       "Logical request scope CID",

@@ -136,7 +136,9 @@ if (action.startsWith('combined-')) {
   if (action === 'combined-crash') {
     const profile = JSON.parse(await readFile(installation.profiles.left, 'utf8'));
     const account = JSON.parse(profile.accountConfigurationWire);
-    account.entries[0].resource = {all: true};
+    // Keep authorization independent of the tuple CID comparison.
+    const database = installation.databases.left;
+    account.entries[0].resource = {any_of: [database, database + '-alternate-resource']};
     profile.accountConfigurationWire = canonical(account);
     await writeFile(profilePath, canonical(profile));
   } else if (action === 'combined-refuse-tuple') {
@@ -158,11 +160,7 @@ if (action.startsWith('combined-')) {
         .run(Buffer.from(JSON.stringify(saved)), original.namespace, original.record_key).changes, 1);
     } finally {db.close();}
   }
-  const accountConfiguration = baseAuthorization?.accountConfiguration;
-  assert.ok(typeof accountConfiguration === 'string');
-  const configuredAccount = JSON.parse(accountConfiguration);
-  configuredAccount.entries.find((entry: {entry_id: string}) => entry.entry_id === 'read-owned-test-run-results').connection = {all: true};
-  const authorization = {...baseAuthorization, accountConfiguration: canonical(configuredAccount),
+  const authorization = {...baseAuthorization,
     async faultInjection(name: string, detail: ObservationDetail) {
     if (action !== 'combined-crash' || (crashFirst
       ? name !== 'acquisition_completed' || detail.task !== 0 : name !== 'dispatch_reserved')) return;

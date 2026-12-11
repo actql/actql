@@ -306,7 +306,8 @@ fn[E] read_node_values_start_submission(
   if actual.revision == prior.revision && actual.body == prior.body {
     return Ok(actual)
   }
-  guard actual.revision > prior.revision &&
+  guard prior.revision >= 0L &&
+    actual.revision > prior.revision &&
     (preparing || allow_observation_progress) else {
     return Err(custody_lost)
   }
@@ -346,7 +347,9 @@ fn[E] read_node_values_start_submission(
     return Ok(actual)
   }
   guard allow_observation_progress &&
-    record.run_state_observation is Some((observed, Some(_))) else {
+    record.run_state_observation is Some((observed, Some(_))) &&
+    observed >= 0L &&
+    observed < 9223372036854775807L else {
     return Err(custody_lost)
   }
   let (previous, ready_advance) = if preparing {
@@ -359,7 +362,9 @@ fn[E] read_node_values_start_submission(
       is Ok(previous) &&
       previous.run_admission is Some((_, _, prior_admitted_revision)) &&
       admitted_revision == prior_admitted_revision &&
-      previous.run_state_observation is Some((at, key)) else {
+      previous.run_state_observation is Some((at, key)) &&
+      at >= 0L &&
+      at < 9223372036854775807L else {
       return Err(custody_lost)
     }
     (if key is Some(_) { at + 1L } else { 0L }, 0L)

@@ -16,6 +16,9 @@ type SelectedMember = PreparedMember & Readonly<{prepared: Readonly<{selection?:
 type SourceAccess = PreparedMember['sourceAccess'];
 type SourceOccurrence = PreparedMember['occurrence'];
 type SourcePreparation = SelectedMember['prepared'];
+type RetirementDiagnostic = (name: 'source_preparation_retirement_failed',
+  detail: {stage: 'member_preparation' | 'parent_recheck'; cause: unknown}) => void;
+
 type PreparationPort<Prepared> = Readonly<{
   sourceAccess?: SourceAccess;
   prepare(input: object): Prepared | PromiseLike<Prepared>;
@@ -50,7 +53,8 @@ export async function prepareConfiguredSourceMember<Prepared extends SourcePrepa
 
 // The Host supplies its checked occurrence and authorized preparation for each member.
 export async function prepareConfiguredSourceInputs(count: 0 | 1 | 2,
-    prepare: (index: 0 | 1) => Promise<SelectedMember>, environmentCid?: string): Promise<PreparedSourceInputs> {
+    prepare: (index: 0 | 1) => Promise<SelectedMember>, environmentCid?: string,
+    diagnostic?: RetirementDiagnostic): Promise<PreparedSourceInputs> {
   if (count === 0) return {};
   const first = await prepare(0);
   if (count === 1) {
@@ -70,7 +74,10 @@ export async function prepareConfiguredSourceInputs(count: 0 | 1 | 2,
     // First write has not admitted a Run, so dispatch cannot retire these reads.
     for (const original of [second, first]) {
       try { original?.adapter.retirePreparedSource?.(original.prepared); }
-      catch { /* The adapter retains its original for installation close. */ }
+      catch (retirementFailure) {
+        // Installation close still owns the prepared member.
+        diagnostic?.('source_preparation_retirement_failed', {stage: 'member_preparation', cause: retirementFailure});
+      }
     }
     throw cause;
   }
@@ -88,7 +95,8 @@ type ManagedSource = Readonly<{
 type ManagedProfile = ManagedSource & Readonly<{sources?: readonly ManagedSource[]}>;
 type PreparationOwner = Readonly<{prepared: unknown; parent: RunParent}>;
 
-export function bindInstalledManagedSources(profile: ManagedProfile | undefined, runFor: (prepared: unknown) => RunParent) {
+export function bindInstalledManagedSources(profile: ManagedProfile | undefined, runFor: (prepared: unknown) => RunParent,
+    diagnostic?: RetirementDiagnostic) {
   if (profile === undefined || typeof profile.prepareManagedRun === 'function') return profile;
   const originals = profile.sources ?? [profile];
   if (!originals.every(source => typeof source.managedCaptureCapacity === 'function')) return profile;
@@ -147,7 +155,10 @@ export function bindInstalledManagedSources(profile: ManagedProfile | undefined,
           if (retire !== undefined && forwardedFacts.preparedSource !== prepared &&
               !preparations.has(prepared)) {
             try { Reflect.apply(retire, source, [prepared]); }
-            catch { /* The original adapter retains it for installation close. */ }
+            catch (retirementFailure) {
+              // The adapter retains the member until installation close.
+              diagnostic?.('source_preparation_retirement_failed', {stage: 'parent_recheck', cause: retirementFailure});
+            }
           }
           throw cause;
         }
