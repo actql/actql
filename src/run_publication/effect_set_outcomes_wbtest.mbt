@@ -77,8 +77,8 @@ test "retained admitted Effect partition uses the existing Unknown writer withou
     ).unwrap()
     let original = admit_effect_set_apply_receipt_evidence(
       preview,
-      set.wire,
-      [member_receipt.wire],
+      publication_contract_json(set),
+      [publication_contract_json(member_receipt)],
       16384,
       512,
       16,
@@ -142,16 +142,16 @@ test "existing raw Effect reconciliation retains complete member validation and 
   ).unwrap()
   let admitted = admit_effect_set_apply_receipt_evidence(
     preview,
-    set.wire,
-    [member_receipt.wire],
+    publication_contract_json(set),
+    [publication_contract_json(member_receipt)],
     16384,
     512,
     16,
   ).unwrap()
   let raw = issue_effect_reconciliation_run_state_wire(
     preview,
-    set.wire,
-    [member_receipt.wire],
+    publication_contract_json(set),
+    [publication_contract_json(member_receipt)],
     "original-run",
     "2026-09-18T00:00:00.000Z",
     ["answer"],
@@ -172,7 +172,7 @@ test "existing raw Effect reconciliation retains complete member validation and 
   assert_true(
     issue_effect_reconciliation_run_state_wire(
       preview,
-      set.wire,
+      publication_contract_json(set),
       [],
       "original-run",
       "2026-09-18T00:00:00.000Z",
@@ -186,7 +186,7 @@ test "existing raw Effect reconciliation retains complete member validation and 
   assert_true(
     issue_effect_reconciliation_run_state_wire(
       preview,
-      set.wire,
+      publication_contract_json(set),
       [],
       "",
       "invalid-time",
@@ -222,8 +222,8 @@ test "admitted Set outcomes distinguish unattempted from every entered state" {
     ).unwrap()
     let original = admit_effect_set_apply_receipt_evidence(
       preview,
-      set.wire,
-      [member_receipt.wire],
+      publication_contract_json(set),
+      [publication_contract_json(member_receipt)],
       16384,
       512,
       16,
@@ -250,8 +250,8 @@ test "admitted Set outcomes inspect every member and preserve full reference che
   ).unwrap()
   let evidence = admit_effect_set_apply_receipt_evidence(
     preview,
-    set.wire,
-    [first.wire, second.wire],
+    publication_contract_json(set),
+    [publication_contract_json(first), publication_contract_json(second)],
     16384,
     512,
     16,
@@ -261,8 +261,8 @@ test "admitted Set outcomes inspect every member and preserve full reference che
   assert_true(
     admit_effect_set_apply_receipt_evidence(
       preview,
-      set.wire,
-      [first.wire],
+      publication_contract_json(set),
+      [publication_contract_json(first)],
       16384,
       512,
       16,
@@ -272,8 +272,8 @@ test "admitted Set outcomes inspect every member and preserve full reference che
   assert_true(
     admit_effect_set_apply_receipt_evidence(
       preview,
-      set.wire,
-      [second.wire, first.wire],
+      publication_contract_json(set),
+      [publication_contract_json(second), publication_contract_json(first)],
       16384,
       512,
       16,
@@ -282,8 +282,8 @@ test "admitted Set outcomes inspect every member and preserve full reference che
   )
   let legacy = admit_effect_set_apply_receipt_references(
     preview,
-    set.wire,
-    [first.wire, second.wire],
+    publication_contract_json(set),
+    [publication_contract_json(first), publication_contract_json(second)],
     16384,
     512,
     16,

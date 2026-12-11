@@ -433,7 +433,7 @@ pub fn admit_effect_file_operation_receipt(
 pub fn effect_file_operation_receipt_wire(
   receipt : EffectFileOperationReceipt,
 ) -> String {
-  receipt.contract.wire
+  publication_contract_json(receipt.contract)
 }
 
 ///|
@@ -674,7 +674,7 @@ pub fn confirm_saved_effect_file_outcome(
     ) {
     Ok(expected) =>
       expected.identity == identity &&
-      expected.wire == wire &&
+      expected.wire == Some(wire) &&
       effect_row_outcome_receipt_terminal_state(expected) == Some("applied")
     Err(_) => false
   }

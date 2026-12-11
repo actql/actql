@@ -7,6 +7,7 @@ priv enum EmitFrame {
   TextNext(@encode.StringEmitCursor)
   KeyNext(@encode.OrderedKeyEmitCursor)
   ArrayRest(EmitArrayCursor)
+  ReplayRest(CanonicalArrayReader, Int32)
   ObjectRest(EmitObjectCursor)
   ObjectValueRest(EmitObjectCursor)
 }
@@ -33,6 +34,7 @@ pub fn cancel_emit(cursor : CanonicalEmit) -> Unit {
     match frame {
       TextNext(text) => @encode.cancel_string_value(text)
       KeyNext(key) => @encode.cancel_ordered_key(key)
+      ReplayRest(reader, _) => (reader.close)()
       _ => ()
     }
     cursor.pending[index] = EmitRetired
@@ -79,6 +81,11 @@ pub fn advance_emit(cursor : CanonicalEmit) -> Bool raise @encode.EncodeFailure 
           @encode.begin_array(output)
           pending.push(ArrayRest({ values: frozen, index: 0, }))
         }
+        ReplayedArray(replay) => {
+          guard replay.count >= 0 else { raise @encode.InvalidStructure }
+          @encode.begin_array(output)
+          pending.push(ReplayRest((replay.open)(), replay.count))
+        }
         Object(frozen) => {
           @encode.begin_ordered_object(output)
           pending.push(ObjectRest({ values: frozen, index: 0, }))
@@ -93,6 +100,22 @@ pub fn advance_emit(cursor : CanonicalEmit) -> Bool raise @encode.EncodeFailure 
       } else {
         @encode.end_array(output)
       }
+    ReplayRest(reader, remaining) => {
+      errdefer (reader.close)()
+      match (reader.poll)() {
+        ArrayReplayProgress => pending.push(ReplayRest(reader, remaining))
+        ArrayReplayItem(value) => {
+          guard remaining > 0 else { raise @encode.InvalidStructure }
+          pending.push(ReplayRest(reader, remaining - 1))
+          pending.push(Visit(value))
+        }
+        ArrayReplayEnd => {
+          guard remaining == 0 else { raise @encode.InvalidStructure }
+          @encode.end_array(output)
+          (reader.close)()
+        }
+      }
+    }
     ObjectRest(rest) =>
       if rest.index < rest.values.values.length() {
         let (key, child) = rest.values.values[rest.index]
@@ -175,6 +198,13 @@ pub fn emit_value(
         Array(values) => {
           @encode.begin_array(output)
           parents.push(Elements({ values, index: 0, }))
+        }
+        ReplayedArray(_) => {
+          let replay = start_emit(current, output)
+          errdefer cancel_emit(replay)
+          while !advance_emit(replay) {
+            @encode.construction_work_step(output, 1)
+          }
         }
         Object(values) => {
           @encode.begin_ordered_object(output)

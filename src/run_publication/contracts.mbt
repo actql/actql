@@ -6,7 +6,8 @@ struct PublicationContract {
   name : String
   identity_field : String
   identity : String
-  wire : String
+  wire : String?
+  replay_wire_digest : String?
   value : @json.CanonicalValue
   wire_usage : (Int32, Int32, Int32)?
 }
@@ -1370,8 +1371,9 @@ fn seal_publication_material(
   Ok({
     name: spec.name,
     identity_field: spec.identity,
+    replay_wire_digest: None,
     identity,
-    wire,
+    wire: Some(wire),
     value: complete,
     wire_usage: Some((bytes, nodes, depth)),
   })
@@ -1461,8 +1463,9 @@ fn admit_publication_contract_material(
   Ok({
     name,
     identity_field: spec.identity,
+    replay_wire_digest: None,
     identity,
-    wire,
+    wire: Some(wire),
     value: complete,
     wire_usage: Some((bytes, nodes, depth)),
   })
@@ -1728,7 +1731,25 @@ pub fn publication_contract_identity(contract : PublicationContract) -> String {
 
 ///|
 pub fn publication_contract_json(contract : PublicationContract) -> String {
-  contract.wire
+  match contract.wire {
+    Some(wire) => wire
+    None => {
+      let replay = start_publication_contract_wire_replay(contract).unwrap_or_else(() => {
+          abort("Unavailable captured publication wire")
+        },
+      )
+      defer replay.cancel()
+      let text = StringBuilder()
+      while true {
+        match replay.next() {
+          Ok(Some(part)) => text.write_string(part)
+          Ok(None) => return text.to_string()
+          Err(_) => abort("Unavailable captured publication wire")
+        }
+      }
+      abort("Unavailable captured publication wire")
+    }
+  }
 }
 
 ///|

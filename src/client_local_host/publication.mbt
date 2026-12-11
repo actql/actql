@@ -1,7 +1,6 @@
 ///|
-/// Retains the re-admitted Local output until its exact checked Named Result
-/// export and any replay are finished. The physical Store remains a caller
-/// responsibility; this owner neither publishes nor grants Result access.
+/// Retains the checked Named Result export until replay finishes, along with
+/// its bridge when the producer needs re-admission. The caller owns the Store.
 pub struct LocalValuesResultExport {
   stream : @publication_host.PublicationOutputExport
   bridge : @execution.ManagedPublicationBridge[Int32]?
@@ -32,6 +31,7 @@ pub fn LocalValuesExecution::prepare_result_export(
   limits : @publication_host.PublicationOutputExportLimits,
   publication~ : ClientProgramPublication? = None,
   fund_additional_bridge~ : Bool = false,
+  borrow_original~ : Bool = false,
 ) -> Result[LocalValuesResultExport, LocalValuesResultExportIssue] {
   if !self.available.val {
     return Err(MissingOutput)
@@ -48,6 +48,33 @@ pub fn LocalValuesExecution::prepare_result_export(
   }
   guard self.publication_original_for_task(task) is Some((operations, managed)) else {
     return Err(MissingOutput)
+  }
+  if borrow_original &&
+    publication is Some(_) &&
+    (operations.material)() is Some(material) &&
+    @execution.managed_publication_original_fits_row_limits(
+      managed, material, row_limits, bridge_max_entries, bridge_max_name_bytes,
+    ) &&
+    (operations.publication_output)(managed) is Some(output) {
+    if !self.available.val {
+      return Err(MissingOutput)
+    }
+    let transformation = match
+      @publication_host.start_captured_original_managed_result_publication_export(
+        self.run,
+        result_index,
+        managed,
+        output,
+        limits,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(local_values_transformation_issue(issue))
+    }
+    return finish_local_captured_result_export(transformation).map(stream => {
+      stream,
+      bridge: None,
+      closed: false,
+    })
   }
   let copy_quote : (
     ClientProgramPublication,

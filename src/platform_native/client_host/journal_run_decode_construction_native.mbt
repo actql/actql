@@ -1,7 +1,7 @@
 ///|
 // Native raw allocations remain target-specific. The Run/request/Definition
-// logical constructor recipe has one shared owner for Native and Wasm reads.
-fn journal_run_decode_working(
+// logical constructor recipe is shared by the Run reader and Effect recovery.
+pub fn journal_run_decode_working(
   stage : @host.ClientRunJournalConstruction,
 ) -> (Int64, Int64, Int64)? {
   guard @host.client_run_journal_decode_construction(stage)

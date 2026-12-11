@@ -8,8 +8,9 @@ fn snapshot_contract(
     name,
     identity,
     identity_field: "fixture_identity",
+    replay_wire_digest: None,
     wire_usage: None,
-    wire,
+    wire: Some(wire),
     value: parse_contract_wire(wire, 10000, 1000, 16).unwrap(),
   }
 }
@@ -61,6 +62,22 @@ fn snapshot_admission_finish(
 }
 
 ///|
+test "snapshot computes both payload identities across a split surrogate pair" {
+  let wire = "[{\"s\":\"" + "x".repeat(248) + "\u{1f642}\"}]"
+  let preparation = snapshot_admission_fixture(wire, ["s"], 1)
+  let snapshot = snapshot_admission_finish(preparation, 1).unwrap()
+  let reference = captured_result_snapshot_reference(snapshot).unwrap()
+  let bytes = @utf8.encode(wire)
+  assert_eq(reference.byte_length, bytes.length().to_int64())
+  assert_eq(reference.physical_sha256, @sha.hex(bytes))
+  assert_eq(
+    reference.logical_relation_cid,
+    "sha256:" +
+    @sha.hex(@utf8.encode("{\"sort\":\"relation\",\"value\":" + wire + "}")),
+  )
+}
+
+///|
 test "snapshot admission preserves canonical Text and exact authored field order" {
   let text = String::make(129, 'é') + "e\u0301\r\n😀"
   let wire = "[{\"n\":7,\"s\":\"" +
@@ -71,8 +88,11 @@ test "snapshot admission preserves canonical Text and exact authored field order
     assert_true(preparation.finish() is Err(CaptureIssuanceEncoding))
     let snapshot = snapshot_admission_finish(preparation, quantum).unwrap()
     assert_eq(snapshot.fields, ["s", "n"])
-    assert_eq(@json.stringify_value(snapshot.rows, 10000, 1000, 16), wire)
-    guard snapshot.rows is @json.Array(rows) else { fail("rows") }
+    assert_eq(
+      @json.stringify_value(snapshot.rows.unwrap(), 10000, 1000, 16),
+      wire,
+    )
+    guard snapshot.rows is Some(@json.Array(rows)) else { fail("rows") }
     guard @json.object_field(@json.array_at(rows, 0).unwrap(), "s")
       is Some(@json.String(actual)) else {
       fail("text")
