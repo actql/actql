@@ -90,7 +90,13 @@ fn stored_capture_estimate(
     )
     is Some(parser) &&
     @json.source_conversion_construction_extent(
-      nodes, fields, objects, arrays, depth, 0,
+      nodes,
+      fields,
+      objects,
+      arrays,
+      depth,
+      0,
+      largest_object_width=Some(largest_object),
     )
     is Some(conversion) &&
     @encode.hash_writer_live_key_inventory(0, depth) is Some(hash) &&
