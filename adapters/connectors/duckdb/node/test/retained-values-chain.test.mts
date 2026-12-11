@@ -611,9 +611,11 @@ async function retainedRun(document: string, use: FixtureUse, mode = 'success',
             property === 'strategyCapturedRunAdvance') {
           return (preparation: Cursor) => {
             const before = target.strategyCapturedRunFixturePhase(preparation);
-            const result = target[property](preparation,
-              ['snapshot-inventory', 'root-check', 'rows-check'].includes(route.cancelCapturePhase!) &&
-                before === route.cancelCapturePhase ? 1 : 32);
+            // Reference validation can enter and leave rows-check within one poll.
+            // Observe every step when the fixture must assert or cancel that phase.
+            const singleStep = route.cancelCapturePhase === 'success' || route.cancelCapturePhase === 'rows-check' ||
+              (['snapshot-inventory', 'root-check'].includes(before) && before === route.cancelCapturePhase);
+            const result = target[property](preparation, singleStep ? 1 : 32);
             const complete = checked(result);
             const phase = target.strategyCapturedRunFixturePhase(preparation);
             route.capturePolls = (route.capturePolls ?? 0) + 1;

@@ -309,6 +309,14 @@ pub fn Store::effect_result_payload_construction(
 }
 
 ///|
+pub fn Store::recover_private_results_in_original_read(
+  _self : Store,
+  _quote : (@run_host.ClientRunJournalConstruction) -> (Int64, Int64, Int64)?,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn NativePublicationRead::read_effect_result_payload(
   _self : NativePublicationRead,
   _run : @publication.PublicationContract,

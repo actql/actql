@@ -4,7 +4,7 @@ import {installLocalRetainedStore, installLocalSnapshotStore, type LocalStoreLea
   from '../local-node/retained-store.mjs';
 import {createLocalRetainedStore} from '../store-local/files.mjs';
 import {requireOriginalLocalPublisherDirectory} from '../store-local/original-publication-database.mjs';
-import {dispatchFailureSnapshot, dispatchFailureCodeSite, publicBudgetFailureMessage} from './client-dispatch-diagnostic.mjs';
+import {dispatchCauseCodes, dispatchFailureSnapshot, dispatchFailureCodeSite, publicBudgetFailureMessage} from './client-dispatch-diagnostic.mjs';
 // One installed Host owner for an admitted Run's physical dispatch, stop
 // observation, and recoverable cleanup. The journal and MoonBit control keep
 // their existing authority; this owner does not decide whether to retry.
@@ -187,6 +187,7 @@ type Entry = FailureFields & Parameters<typeof releaseDispatchPreparationHost>[0
   observeSettledExecution?: (receipt: object) => Promise<unknown>;
   observeSourceStop?: (confirmed: () => boolean) => Promise<unknown>;
   valuesStop?: {retainExecution?: (execution: Execution) => void; checkpoint?: InferResult['checkpoint']};
+  observeStoppedBeforeWork?: () => Promise<unknown>;
   cleanupOwner?: Execution; cleanupHandle?: FailureHandle;
   acquisitionLedger?: unknown; pendingSetup?: unknown; sourceCapture?: Readonly<{close(): unknown}> | Capture;
   sampleProfileObservation?: unknown;
@@ -1675,12 +1676,24 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
             entry.observeSettledExecution = async () => {
               throw new Error('ClientRunStopCleanupOriginalUnavailable');
             };
+            const observeStopBeforeWork = physical.observeStopBeforeWork;
+            if (observeStopBeforeWork !== undefined) {
+              entry.observeStoppedBeforeWork = () => observeStopBeforeWork(() => ({
+                aborted: entry.abort.signal.aborted,
+                source_or_compute_entered: entry.physicalWorkMayHaveStarted === true,
+                compute_attempted: entry.computeStartAttempted === true,
+                setup_returned: entry.pendingSetup === undefined,
+                source_returned: entry.sourceCapture === undefined,
+                cleanup_returned: entry.cleanupHandle === undefined && entry.unresolvedCleanup !== true,
+              }));
+            }
             if (acquiring && !inferring && !generatingContent && !serializing) {
               entry.observeSourceStop = confirmed => physical.observeSourceStop(confirmed,
                 !entry.abort.signal.aborted && Object.hasOwn(entry, 'primaryFailure'));
             }
             valuesStop.retainExecution = execution => {
               entry.observeSourceStop = undefined;
+              entry.observeStoppedBeforeWork = undefined;
               const observe = physical.output(execution);
               entry.observeSettledExecution = receipt => {
                 const failureObserved = !entry.abort.signal.aborted && Object.hasOwn(entry, 'primaryFailure');
@@ -2136,6 +2149,7 @@ function installClientDispatchOwner(options: Options | (ValuesDispatchOptions & 
         const leafIssue = runtimeOptionalField(nestedIssue, 0);
         const leafTag = runtimeTag(leafIssue);
         diagnostic('dispatch_failed', {ref: accepted!.ref,
+          failureStage: 'dispatch_resume', causeCodes: dispatchCauseCodes(cause),
           code: (cause as Failure | null | undefined)?.code ?? (cause as Failure | null | undefined)?.message ?? 'ClientDispatchFailed',
           primaryCode: (primaryFailure as Failure | null | undefined)?.code,
           primaryDiagnostic: dispatchFailureSnapshot(primaryFailure)?.primaryDiagnostic ??

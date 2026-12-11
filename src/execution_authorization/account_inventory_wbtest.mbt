@@ -80,6 +80,46 @@ fn account_inventory_at(resource : String) -> AccessTuple {
 }
 
 ///|
+test "preparation Delegate reach respects the target, principal and exclusions" {
+  let target : SelectorBox = {
+    principal: AnyOf(["alice", "bob"]),
+    connection: AnyOf(["site"]),
+    resource: AnyOf(["values"]),
+    operation: AnyOf(["write"]),
+  }
+  let alice = { ..target, principal: AnyOf(["alice"]), }
+  let bob = { ..target, principal: AnyOf(["bob"]), }
+  let delegation : RawAccountEntry = {
+    entry_id: "preparation",
+    outcome: Delegate,
+    scope: target,
+    exclusions: [alice],
+  }
+  let account = admit_account_configuration(account_inventory_raw([delegation])).unwrap()
+  assert_false(
+    account.may_delegate_preparation(Some("alice"), "site", "values"),
+  )
+  assert_true(account.may_delegate_preparation(Some("bob"), "site", "values"))
+  assert_true(account.may_delegate_preparation(None, "site", "values"))
+  assert_false(account.may_delegate_preparation(None, "other-site", "values"))
+  assert_false(account.may_delegate_preparation(None, "site", "other-resource"))
+  let excluded = admit_account_configuration(
+    account_inventory_raw([{ ..delegation, exclusions: [alice, bob], }]),
+  ).unwrap()
+  assert_false(excluded.may_delegate_preparation(None, "site", "values"))
+  let effect = admit_account_configuration(
+    account_inventory_raw([
+      {
+        ..delegation,
+        scope: { ..target, operation: AnyOf(["effect"]), },
+        exclusions: [],
+      },
+    ]),
+  ).unwrap()
+  assert_false(effect.may_delegate_preparation(None, "site", "values"))
+}
+
+///|
 test "Account observed inventory admits 1025 original entries and rejects a late duplicate" {
   let entries = Array::makei(1025, account_inventory_entry)
   let raw = admit_account_configuration(account_inventory_raw(entries)).unwrap()

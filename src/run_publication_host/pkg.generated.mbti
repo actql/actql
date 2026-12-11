@@ -1930,6 +1930,10 @@ pub fn client_query_time_preparation_invocation(ClientQueryTimePreparation, Prep
 
 pub async fn[Mark, Evidence, Attempt, Cause] client_read_saved_result(ClientSavedResultReadRequest, ClientOperationJournal[ClientSavedResultReadPlan[Mark], ClientSavedResultOriginal[Evidence], Mark, Evidence, Attempt, Cause, ClientSavedResultReadIssue[Cause]], ClientSavedResultMaterialPort[Evidence, Cause], ClientSavedResultSink[Cause], ClientSavedResultClock[Cause], () -> Bool) -> Result[@run_publication.ResultDeliveryCompletion[@run_publication.PublicationContract], ClientSavedResultReadIssue[Cause]] noraise
 
+pub async fn[Cause] client_read_saved_run_plan(String, String, String, (Int32, Int32, Int32), ClientRunPlanReadPorts[Cause]) -> Result[String, ClientRunPlanReadIssue[Cause]]
+
+pub fn client_read_stored_run_plan_wire(ClientStoredRunPlanWires, @run_publication.PublicationContract, String, (Int32, Int32, Int32)) -> Result[String, ClientStoredRunPlanIssue]
+
 pub fn client_remote_effect_task_progress_computation_complete(ClientRemoteEffectTaskProgress) -> Bool
 
 pub fn client_remote_effect_task_progress_fields(ClientRemoteEffectTaskProgress) -> Array[Array[String]]
@@ -2232,7 +2236,7 @@ pub fn client_static_effect_explanation_logical_map(ClientStaticEffectExplanatio
 
 pub fn client_static_plan_measurement_writers_extent() -> @decode_shape.CollectionConstructionExtent?
 
-pub async fn[Mark, Evidence, Attempt, Cause] client_status_saved_run(ClientOperationJournal[ClientStatusReadPurpose[Mark], ClientSavedStatusOriginal, Mark, Evidence, Attempt, Cause, ClientStatusIssue[Cause]], ClientStatusObservationPort[ClientSavedSubmissionSnapshot, Evidence, Cause], ClientStatusClock[Cause], (Int64, Int64) -> Bool, (Mark, Mark) -> Bool, read_only? : Bool, project_control? : Bool, observe_current_time? : Bool, retain_unpublished? : Bool) -> Result[String, ClientStatusIssue[Cause]] noraise
+pub async fn[Mark, Evidence, Attempt, Cause] client_status_saved_run(ClientOperationJournal[ClientStatusReadPurpose[Mark], ClientSavedStatusOriginal, Mark, Evidence, Attempt, Cause, ClientStatusIssue[Cause]], ClientStatusObservationPort[ClientSavedSubmissionSnapshot, Evidence, Cause], ClientStatusClock[Cause], (Int64, Int64) -> Bool, (Mark, Mark) -> Bool, read_only? : Bool, project_control? : Bool, confirm_unclaimed_start? : Bool, observe_current_time? : Bool, retain_unpublished? : Bool) -> Result[String, ClientStatusIssue[Cause]] noraise
 
 pub fn client_structural_explanation_map_matches(ClientStructuralExplanationOriginal, ClientCompiledRun, PreparedClientProgram, @run_publication.RunEvidenceValue) -> Bool
 
@@ -3182,9 +3186,7 @@ pub fn prepare_client_compiled_result_transformation(ClientCompiledRun, Int32, I
 
 pub fn prepare_client_composed_keyed_producer_inputs(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientKeyedAcquisition, Array[@execution_query.CapturedInputSource], @client_row_source_host.RowCapturedInputs, Int32, @execution_relation.GeneratedSequence, Int32, Int32) -> Result[Array[(Int32, Int32, @execution_relation.ProducerRead)], ClientKeyedRequestIssue]
 
-pub fn[E] prepare_client_configured_checkpoint_resolution(String, String, String?, String, () -> Bool, @checkpoint_runtime.WireLimits, (Int32, Int32, Int32) -> Bool, (String, String) -> ClientEffectResolutionReviewer?, (String) -> Result[ClientConfiguredResolutionOriginal, E], (ClientEffectResolutionOriginalIssue) -> E) -> Result[ClientEffectResolutionProofChallenge, E]
-
-pub fn[E] prepare_client_configured_effect_resolution(String, String, String?, String, () -> Bool, @checkpoint_runtime.WireLimits, (Int32, Int32, Int32) -> Bool, (String, String) -> ClientEffectResolutionReviewer?, (String) -> Result[ClientEffectCheckpointOriginal, E], (ClientEffectResolutionOriginalIssue) -> E) -> Result[ClientEffectResolutionProofChallenge, E]
+pub fn[E] prepare_client_configured_checkpoint_resolution(String, String, String?, String, () -> Bool, @checkpoint_runtime.WireLimits, (Int32, Int32, Int32) -> Bool, (String) -> ClientEffectResolutionReviewer?, (String) -> Result[ClientConfiguredResolutionOriginal, E], (ClientEffectResolutionOriginalIssue) -> E, actor_after_original? : Bool) -> Result[ClientEffectResolutionProofChallenge, E]
 
 pub fn prepare_client_coordinator_retained_input_producer(ClientRetainedInputEdge, @remote_site_protocol.DispatchRequest, @remote_site_protocol.RemoteExecutionEvidence, @remote_site_protocol.RemoteManagedOutputSubject, @remote_site_protocol.RemoteManagedOutputMeasurement, () -> @remote_site_protocol.CoordinatorDispatchIntentRecord?) -> Result[ClientRetainedInputProducer, ClientRetainedInputIssue]
 
@@ -3436,7 +3438,7 @@ pub fn prepare_client_run_state_original(@run_publication.PublicationContract, @
 
 pub fn prepare_client_run_state_storage_stop(ClientSavedSubmissionSnapshot, ClientLocalNodeValuesSettledOwner, @run_publication.PublicationContract?, String, (Int64, Int64) -> Bool) -> Result[ClientRunStateStorageUpdate, ClientSavedRunStateUpdateIssue]
 
-pub fn prepare_client_run_state_storage_update(ClientSavedSubmissionSnapshot, ClientSavedSubmissionSnapshot, @run_publication.PublicationContract, @run_publication.PublicationContract?, String, (Int64, Int64) -> Bool, settle? : ((ClientSavedSubmissionSnapshot) -> Result[ClientLocalNodeValuesSettledOwner, ClientSavedRunStateUpdateIssue])?, project_control? : Bool, observe_current_time? : Bool) -> Result[ClientRunStateStorageUpdate?, ClientSavedRunStateUpdateIssue]
+pub fn prepare_client_run_state_storage_update(ClientSavedSubmissionSnapshot, ClientSavedSubmissionSnapshot, @run_publication.PublicationContract, @run_publication.PublicationContract?, String, (Int64, Int64) -> Bool, settle? : ((ClientSavedSubmissionSnapshot) -> Result[ClientLocalNodeValuesSettledOwner, ClientSavedRunStateUpdateIssue])?, project_control? : Bool, confirm_unclaimed_start? : Bool, observe_current_time? : Bool) -> Result[ClientRunStateStorageUpdate?, ClientSavedRunStateUpdateIssue]
 
 pub fn prepare_client_save_cancellation_observation(ClientRunCancellationFacts, @run_publication.PublicationContract, String, Array[String]) -> Result[String?, @run_publication.RunStateIssue]
 
@@ -3708,7 +3710,7 @@ pub fn[E] read_client_local_node_values_pending_start(ClientLocalNodeValuesFirst
 
 pub fn[E] read_client_local_node_values_settled_owner(ClientLocalNodeValuesStartStep, ClientLocalNodeValuesExecutionOwnerReceipt, ClientSavedSubmissionSnapshot, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E, fund_run? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, fund_encode? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientLocalNodeValuesSettledOwner, E]
 
-pub fn[E] read_client_local_node_values_submission(String, ClientSubmissionReferenceRecord, ClientNodeSubmissionEpochClock, ClientJournalPhysicalRow, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], E, retained? : (ClientLocalNodeValuesInstalledPolicy, (Int32, Int32, Int32) -> Result[Unit, E], (Int64) -> Result[Unit, E])?) -> Result[ClientLocalNodeValuesSubmission?, E]
+pub fn[E] read_client_local_node_values_submission(String, ClientSubmissionReferenceRecord, ClientNodeSubmissionEpochClock, ClientJournalPhysicalRow, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], E, lookup_only? : Bool, retained? : (ClientLocalNodeValuesInstalledPolicy, (Int32, Int32, Int32) -> Result[Unit, E], (Int64) -> Result[Unit, E])?) -> Result[ClientLocalNodeValuesSubmission?, E]
 
 pub fn read_client_local_runtime_successor_metadata(Bytes) -> Result[ClientLocalRuntimeSuccessorMetadata, ClientLocalRuntimeSuccessorIssue]
 
@@ -5031,6 +5033,11 @@ pub(all) enum ClientEffectImportedEvidenceIssue {
   Relation(@run_publication.AcquisitionRelationIssue)
 }
 
+pub(all) enum ClientEffectInputRetirementState {
+  UntransferredEffectInput
+  TerminalEffectInput(@checkpoint_runtime.SealedCheckpoint)
+}
+
 type ClientEffectIssuedNormalizationMaterials
 
 type ClientEffectJournalMaterials
@@ -5214,6 +5221,7 @@ pub fn ClientEffectResolutionJournalDecision::rows(Self) -> (ClientJournalPhysic
 pub(all) enum ClientEffectResolutionOriginalIssue {
   InvalidOriginal
   ReviewerRefused
+  ReviewerActorMismatch
   Resolution(@checkpoint_runtime.ResolutionIssue)
   State(@checkpoint_runtime.RunStateWireIssue)
   Resume(@checkpoint_runtime.ResumeIssue)
@@ -7055,6 +7063,7 @@ pub fn ClientLocalSavedRunOriginal::checkpoint_is_terminal(Self) -> Bool
 pub fn ClientLocalSavedRunOriginal::checkpoint_status(Self, project_control? : Bool) -> Result[String?, ClientCheckpointJournalIssue]
 pub fn ClientLocalSavedRunOriginal::committed_read_context(Self, ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.CommittedPublicationLimits) -> Result[CommittedReadContext, @run_publication.CommittedPublicationIssue]
 pub fn ClientLocalSavedRunOriginal::direct_model_publication(Self, ClientLocalNodeValuesInstalledPolicy, ClientCompiledRun, ClientLocalNodeValuesPublicationBinding, (Int32, Int32, Int32) -> Bool) -> (ClientLocalNodeModelJournalOriginal, ClientLocalNodeValuesPublicationOriginal, @run_publication.PublicationContract, String)?
+pub fn ClientLocalSavedRunOriginal::effect_input_retirement_state(Self) -> ClientEffectInputRetirementState?
 pub fn ClientLocalSavedRunOriginal::effect_ledger_entries(Self) -> ArrayView[@effect_application.EffectLedgerEntry]
 pub fn ClientLocalSavedRunOriginal::model_original_retirement_preimage(Self) -> ClientOriginalModelRetirementPreimage?
 pub fn ClientLocalSavedRunOriginal::originals(Self) -> (ClientSavedSubmissionSnapshot, ClientLocalRunPolicyOriginal, ClientRunObservationOriginals)
@@ -8410,6 +8419,20 @@ pub(all) enum ClientRunOpenIssue {
   Run(@physical_strategy_host.RunIssue)
 }
 
+pub(all) enum ClientRunPlanReadIssue[Cause] {
+  RunObservationAccessDenied
+  ClientOperationUnavailable
+  InvalidClientHostRunPlanView
+  StoredPlan(ClientStoredRunPlanIssue)
+  RunPlanHostFailure(Cause)
+}
+
+pub(all) struct ClientRunPlanReadPorts[Cause] {
+  authorize : async () -> Result[Bool, Cause]
+  require_live : () -> Result[Unit, Cause]
+  read_journal : () -> Result[ClientSavedRunPlan?, Cause]
+}
+
 pub(all) struct ClientRunPolicyCollectionFunding {
   before_collection : () -> Bool
   before_measure : (Int32, Int32) -> Bool
@@ -8583,6 +8606,12 @@ pub struct ClientSavedRunOriginal {
 }
 pub fn ClientSavedRunOriginal::policy_evidence(Self) -> ClientSavedRunPolicyEvidence
 
+pub(all) struct ClientSavedRunPlan {
+  definition : @run_publication.PublicationContract
+  program_cid : String
+  plan : ClientStoredRunPlanWires?
+}
+
 pub struct ClientSavedRunPolicyEvidence {
   reference : ClientSubmissionReferenceRecord
   request : ClientRequestIdentity
@@ -8640,6 +8669,7 @@ pub struct ClientSavedSubmissionSnapshot {
   submission : ClientJournalPhysicalRow
   run : ClientJournalPhysicalRow?
   inspection : ClientRunJournalInspection?
+  physical_start_unclaimed : Bool
   state_original : ClientRetainedRunStateOriginal?
   task_materials : String?
   physically_unstarted : Bool
@@ -8943,6 +8973,20 @@ pub(all) enum ClientStatusReadPurpose[Mark] {
   ReadStatusOriginal
   ReadStatusUpdate
   ReadStatusSuccessor(ClientJournalPhysicalExactRow?, Mark?)
+}
+
+pub(all) enum ClientStoredRunPlanIssue {
+  InvalidOriginal
+  InvalidCompiledPlan
+  ForeignPlan
+  InvalidLogicalMap
+  ForeignLogicalMap
+}
+
+pub(all) struct ClientStoredRunPlanWires {
+  fields : Int32
+  compiled : String?
+  view : String?
 }
 
 pub struct ClientStructuralExplanationOriginal {

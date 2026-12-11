@@ -403,6 +403,7 @@ pub fn Store::reclaim_payload(Self, String) -> Result[Unit, NativePublicationSto
 pub fn Store::reconcile_original_return(Self) -> Result[Bool, NativePublicationStoreIssue]
 pub fn Store::reconcile_payload(Self, @publication_payload.PublicationPayloadRequest) -> Result[NativePublicationPayloadInfo?, NativePublicationStoreIssue]
 pub fn Store::recover(Self) -> Result[NativePublicationRecovery, NativePublicationStoreIssue]
+pub fn Store::recover_private_results_in_original_read(Self, (@run_publication_host.ClientRunJournalConstruction) -> (Int64, Int64, Int64)?) -> Result[Unit, NativePublicationStoreIssue]
 pub fn Store::require_borrowed_journal_write(Self, @sqlite.NativeStoreWrite) -> Result[Unit, NativePublicationStoreIssue]
 pub fn Store::require_first_delivery_evidence_reservation(Self, @sqlite.NativeStoreRead, @run_publication_host.ClientRequestIdentity) -> Result[Unit, NativePublicationStoreIssue]
 pub fn Store::restore_confirmed_effect_checkpoint_custody(Self, @checkpoint_runtime.SealedCheckpoint, String, @signature.Library, Bytes, continuation_extent? : @sqlite.NativeJournalHeader?) -> Result[EffectCheckpointCustody, NativePublicationStoreIssue]

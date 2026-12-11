@@ -227,7 +227,8 @@ export async function openOrdinaryValuesPublisher(
           }).finally(() => { closingReader = undefined; });
         };
         payloadChildren.add(close);
-        return Object.freeze({start: child.start, observeGeneration: child.observeGeneration, close, status: () => Object.freeze({pending: !closed})});
+        return Object.freeze({start: child.start, observeGeneration: child.observeGeneration,
+          withReclamation: child.withReclamation, close, status: () => Object.freeze({pending: !closed})});
       },
       bindPayloadStorage(moon: unknown, requireCurrent: () => undefined, fundBody: (bytes: bigint) => boolean) {
         assertOwnerCurrent();

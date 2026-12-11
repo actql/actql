@@ -439,7 +439,7 @@ fn CapturedRunIssuancePreparation::step(
               inputs.max_depth,
               self.max_workspace - self.live,
               stream_wire=inputs.snapshots.any(snapshot => {
-                snapshot.replay is Some({ reopen: Some(_), .. })
+                snapshot.replay is Some({ stream_wire: true, .. })
               }),
             ) {
             Ok(child) => child

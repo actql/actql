@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
 import {generateKeyPairSync} from 'node:crypto';
-import {readFile, writeFile} from 'node:fs/promises';
+import {access, readFile, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
+import {localSqliteCombinedFormat} from '../store-local/local-sqlite-format.generated.mjs';
 
 const input = process.env.ACTQL_SUBMISSION_CUSTODY_ACCEPTANCE_INPUTS;
 const acceptance = input === undefined ? {runtime: {
@@ -25,6 +26,27 @@ const program = {version: 'actql/0.1', id: 'original-submission', stages: [{id: 
   inputs: {}, steps: [{as: 'rows', values: {schema: {id: {type: 'number', nullable: false}},
     rows: [{id: 1}]}}], results: {out: {from: 'rows', fields: ['id']}}}],
 results: {answer: {from: {stage: 's', result: 'out'}}}};
+
+async function combinedPath(scratch) {
+  const root = join(scratch, 'host');
+  for (const old of ['requests/client-requests.sqlite3', 'checkpoints/journal/checkpoint-journal.sqlite3',
+    'effect-ledger/effect-ledger.sqlite3', 'publication/delivery-attempts.sqlite3']) {
+    await assert.rejects(access(join(root, old)), {code: 'ENOENT'});
+  }
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  return join(root, stateDirectory, journalDatabaseFile);
+}
+
+function records(database, namespace, exclude = '') {
+  return database.prepare(`SELECT record_key, CAST(body AS TEXT) AS body FROM actql_records
+    WHERE namespace = ? AND record_key <> ? ORDER BY record_key`)
+    .all(namespace, exclude).map(({record_key: key, body}) => ({key, value: JSON.parse(body)}));
+}
+
+function runIdentity({value}) {
+  return {run_definition_cid: JSON.parse(value.run_definition).run_definition_cid,
+    caller_request_id: JSON.parse(value.request).caller_request_id};
+}
 
 for (const entrance of ['local', 'https']) {
   test(`${entrance}: typed submission lookup restores the original Run in another process without redispatch`, async t => {
@@ -73,8 +95,10 @@ for (const entrance of ['local', 'https']) {
   });
 }
 
-for (const entrance of ['local', 'https']) {
-  test(`${entrance}: lost submission custody cannot create another Run for the original identity`, async t => {
+const journalCases = [['local', 'combined'], ['https', 'combined'], ['local', 'legacy'], ['https', 'legacy']];
+
+for (const [entrance, journal] of journalCases) {
+  test(`${entrance}${journal === 'legacy' ? ' legacy Journal' : ''}: lost submission custody cannot create another Run for the original identity`, async t => {
     const scratch = await createOwnedScratch({parent: acceptance.scratch ?? tmpdir(),
       prefix: 'actql-submit-custody-', label: `submission custody ${entrance}`});
     t.diagnostic(`Submission custody evidence: ${scratch.path}`);
@@ -86,7 +110,7 @@ for (const entrance of ['local', 'https']) {
       '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {cwd: scratch.path, stdio: 'ignore'});
     const phase = async phase => {
       const child = spawnSync(process.execPath, [fixture], {input: JSON.stringify({phase, entrance,
-        root: scratch.path, runtime: acceptance.runtime, program}), encoding: 'utf8',
+        root: scratch.path, runtime: acceptance.runtime, program, journal}), encoding: 'utf8',
       timeout: 30000, maxBuffer: 4 * 1024 * 1024});
       const report = JSON.parse(await readFile(join(scratch.path, `${phase}.json`), 'utf8'));
       assert.equal(child.error, undefined, String(child.error));
@@ -98,17 +122,34 @@ for (const entrance of ['local', 'https']) {
     assert.equal(initial.state.status, 'succeeded');
     assert.deepEqual(initial.rows, [{id: 1}]);
     assert.equal(initial.computes, 1);
-    // The first process is stopped. Lose only its test-owned request row,
-    // preserving the original and independent publication/Run evidence.
-    const database = new DatabaseSync(join(scratch.path, 'host/requests/client-requests.sqlite3'));
+    // Lose the test-owned Run row after the first process exits. Keep the
+    // admitted Submission and its independent publication evidence.
+    const database = new DatabaseSync(journal === 'legacy'
+      ? join(scratch.path, 'host/requests/client-requests.sqlite3') : await combinedPath(scratch.path));
     try {
-      const row = database.prepare(`SELECT * FROM client_requests
-        WHERE namespace_id = ? AND authority_scope_cid = ? AND run_definition_cid = ?`)
-        .get(initial.ref.namespaceId, initial.ref.authorityScopeCid, initial.ref.runDefinitionCid);
-      assert.equal(row.run_definition_cid, initial.ref.runDefinitionCid);
-      await writeFile(join(scratch.path, 'original-request-record.json'), JSON.stringify(row));
-      assert.equal(Number(database.prepare('DELETE FROM client_requests WHERE caller_request_id = ?')
-        .run(row.caller_request_id).changes), 1);
+      if (journal === 'legacy') {
+        const row = database.prepare(`SELECT * FROM client_requests
+          WHERE namespace_id = ? AND authority_scope_cid = ? AND run_definition_cid = ?`)
+          .get(initial.ref.namespaceId, initial.ref.authorityScopeCid, initial.ref.runDefinitionCid);
+        assert.equal(row.run_definition_cid, initial.ref.runDefinitionCid);
+        await writeFile(join(scratch.path, 'original-request-record.json'), JSON.stringify(row));
+        assert.equal(Number(database.prepare('DELETE FROM client_requests WHERE caller_request_id = ?')
+          .run(row.caller_request_id).changes), 1);
+      } else {
+        const originals = records(database, 'client_runs');
+        assert.equal(originals.length, 1);
+        const [row] = originals;
+        const definition = JSON.parse(row.value.run_definition);
+        assert.equal(definition.run_definition_cid, initial.ref.runDefinitionCid);
+        assert.equal(definition.scope_id, initial.ref.namespaceId);
+        assert.equal(JSON.parse(row.value.request).authority_scope_cid, initial.ref.authorityScopeCid);
+        await writeFile(join(scratch.path, 'original-request-record.json'), JSON.stringify(row));
+        const publication = records(database, 'public_index');
+        assert.equal(publication.length, 1);
+        assert.equal(Number(database.prepare("DELETE FROM actql_records WHERE namespace = 'client_runs' AND record_key = ?")
+          .run(row.key).changes), 1);
+        assert.deepEqual(records(database, 'public_index'), publication);
+      }
     } finally {database.close();}
     const resumed = await phase('resubmit');
     assert.equal(resumed.outcome, 'unknown', JSON.stringify(resumed));
@@ -122,8 +163,8 @@ for (const entrance of ['local', 'https']) {
   });
 }
 
-for (const entrance of ['local', 'https']) {
-  test(`${entrance}: explicit restart lookup restores the same linked Run after original processes exit`, async t => {
+for (const [entrance, journal] of journalCases) {
+  test(`${entrance}${journal === 'legacy' ? ' legacy Journal' : ''}: explicit restart lookup restores the same linked Run after original processes exit`, async t => {
     const scratch = await createOwnedScratch({parent: acceptance.scratch ?? tmpdir(),
       prefix: 'actql-submit-restart-', label: `submission restart ${entrance}`});
     console.error(`Submission restart evidence: ${scratch.path}`);
@@ -136,7 +177,7 @@ for (const entrance of ['local', 'https']) {
     let initialCompletion;
     const phase = async phase => {
       const child = spawnSync(process.execPath, [fixture], {input: JSON.stringify({phase, entrance,
-        root: scratch.path, runtime: acceptance.runtime, program, scenario: 'explicit_restart'}),
+        root: scratch.path, runtime: acceptance.runtime, program, journal, scenario: 'explicit_restart'}),
       encoding: 'utf8', timeout: 30000, maxBuffer: 4 * 1024 * 1024});
       const report = JSON.parse(await readFile(join(scratch.path, `${phase}.json`), 'utf8'));
       assert.equal(child.error, undefined, String(child.error));
@@ -149,16 +190,23 @@ for (const entrance of ['local', 'https']) {
       return report;
     };
     const initial = await phase('restart-initial');
-    const database = new DatabaseSync(join(scratch.path, 'host/requests/client-requests.sqlite3'),
-      {readOnly: true});
+    const database = new DatabaseSync(journal === 'legacy'
+      ? join(scratch.path, 'host/requests/client-requests.sqlite3') : await combinedPath(scratch.path), {readOnly: true});
     let requests, intents, links;
     try {
-      requests = database.prepare('SELECT run_definition_cid, caller_request_id FROM client_requests ORDER BY caller_request_id')
-        .all().map(value => ({...value}));
-      intents = database.prepare('SELECT nonce, phase FROM client_submitted_intents ORDER BY nonce')
-        .all().map(value => ({...value}));
-      links = database.prepare('SELECT fresh_submission_id, original_submission_id, link_wire FROM client_submission_restarts ORDER BY fresh_submission_id')
-        .all().map(value => ({...value}));
+      if (journal === 'legacy') {
+        requests = database.prepare('SELECT run_definition_cid, caller_request_id FROM client_requests ORDER BY caller_request_id')
+          .all().map(value => ({...value}));
+        intents = database.prepare('SELECT nonce, phase FROM client_submitted_intents ORDER BY nonce')
+          .all().map(value => ({...value}));
+        links = database.prepare('SELECT fresh_submission_id, original_submission_id, link_wire FROM client_submission_restarts ORDER BY fresh_submission_id')
+          .all().map(value => ({...value}));
+      } else {
+        requests = records(database, 'client_runs').map(runIdentity);
+        intents = records(database, 'client_submitted_intents')
+          .map(({value}) => ({nonce: JSON.parse(value.reference).nonce, phase: value.phase}));
+        links = records(database, 'client_submission_restarts', 'issued').map(({value}) => value);
+      }
     } finally {database.close();}
     // An unresolved lookup is passive even when a valid replacement Program
     // has already been explicitly submitted. Inspect real durable births.

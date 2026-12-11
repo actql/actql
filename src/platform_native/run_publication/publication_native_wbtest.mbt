@@ -287,22 +287,15 @@ fn publication_test_fixture(
     let (bytes, nodes, depth) = @publication.captured_result_snapshot_payload_extent(
       snapshot,
     )
-    let original_payload : SealedResultCapture = {
-      store,
-      seal: Ref(Some(payload)),
-      cancellation: {
-        observe: None,
-        cadence: @publication_host.client_save_cancellation_cadence(),
-      },
-      row_bytes: bytes,
-      depth: 32,
-    }
     let replayed = @publication.prepare_captured_result_replay_snapshot(
       definition,
       artifact,
       ["value"],
       (bytes, nodes, 1, depth),
-      original_payload.replay(),
+      @publication.captured_result_replay(
+        () => (),
+        stream_wire=store.supports_capture_wire_replay(),
+      ),
       physical_sha256=Some(payload.physical_digest[7:].to_owned()),
     ).unwrap()
     let streamed = @publication.issue_effect_free_captured_run(

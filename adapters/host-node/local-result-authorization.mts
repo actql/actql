@@ -51,7 +51,7 @@ type ConnectionAuthorization = Readonly<{
   authorizeLocalRun(facts: ReadFacts): boolean | Promise<boolean>;
   namespaceId: string;
   authorityScopeCid: string;
-}> & (Readonly<{profile: 'values' | 'remote-values'}> | Readonly<{
+}> & (Readonly<{profile: 'values' | 'protected-values'}> | Readonly<{
   profile: 'retained';
   checkpointOperation: ReadonlySet<string>;
   checkpointConnection(value: ConnectionInput): boolean;

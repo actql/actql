@@ -44,29 +44,93 @@ function starts(records: readonly ObservationRecord[], physicalStarts: number) {
   effect: records.filter(r => r.operation === 'effect' && r.event === 'application_observed').length};
 }
 
+function signedReadAuthorization(principalId: string, faultInjection: (name: string) => void | Promise<void>) {
+  const keys = generateKeyPairSync('ed25519');
+  return {
+    accountConfiguration: JSON.stringify({version: 'actql-execution-account-config/0.1',
+      account_id: 'interactive-read', entries: [
+        {entry_id: 'execution', outcome: 'allow',
+          principal: {all: true}, connection: {all: true}, resource: {all: true},
+          operation: {any_of: ['write']}, exclusions: []},
+        {entry_id: 'original-read', outcome: 'allow',
+          principal: {any_of: [principalId]}, connection: {any_of: ['actql-remote-host']},
+          resource: {any_of: ['result/main', 'run']}, operation: {any_of: ['read']}, exclusions: []},
+      ]}),
+    reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId,
+      publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
+    hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})},
+    faultInjection,
+  };
+}
+
+test('signed Local wait distinguishes a pending Run from published success', {timeout: 15000}, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'actql-signed-wait-publication-'));
+  const reserved = Promise.withResolvers<void>();
+  const start = Promise.withResolvers<void>();
+  const published = Promise.withResolvers<void>();
+  const stop = Promise.withResolvers<void>();
+  let client: Client | undefined;
+  let physicalStarts = 0;
+  t.after(async () => {
+    start.resolve();
+    stop.resolve();
+    try {await client?.close();}
+    finally {await rm(root, {recursive: true, force: true});}
+  });
+  const authorization = signedReadAuthorization(userInfo().username, async name => {
+    if (name === 'physical_start_reserved') {
+      physicalStarts++;
+      reserved.resolve();
+      await start.promise;
+    } else if (name === 'computed') {
+      published.resolve();
+      await stop.promise;
+    }
+  });
+  client = await connect({mode: 'local', owner: 'local', durability: 'durable',
+    installation: {directory: join(root, 'host'), authorization}});
+  const run = await client.startSource(runSql, {format: 'sql',
+    submissionRef: client.newSubmission({nonce: 'signed-wait-before-publication'})});
+  await reserved.promise;
+  assert.equal((await run.status()).status, 'running');
+  // A paused local dispatch may leave only this deadline on the event loop.
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(new DOMException('Timed out', 'TimeoutError')), 250);
+  try {await assert.rejects(run.wait({signal: deadline.signal}), {code: 'WaitTimeout'});}
+  finally {clearTimeout(timer);}
+
+  const controller = new AbortController();
+  const interrupted = assert.rejects(run.wait({signal: controller.signal}), {code: 'WaitAborted'});
+  await new Promise<void>(resolve => setImmediate(resolve));
+  controller.abort();
+  await interrupted;
+
+  start.resolve();
+  await published.promise;
+  const available = await run.wait({signal: AbortSignal.timeout(5000)});
+  assert.equal(available.status, 'succeeded');
+  assert.equal(available.control?.physical_stop, 'unknown');
+
+  stop.resolve();
+  const completed = await run.wait({since: available.revision, signal: AbortSignal.timeout(5000)});
+  assert.equal(completed.status, 'succeeded');
+  assert.equal(completed.control?.physical_stop, 'confirmed');
+  assert.ok(completed.revision > available.revision);
+  assert.deepEqual(await run.result('main').all(), expectedRows);
+  assert.equal(physicalStarts, 1);
+});
+
 for (const entrance of ['local', 'https']) {
   test(`${entrance}: compiler Plan and original Run Inspect are read-only`, async t => {
     const root = await mkdtemp(join(tmpdir(), 'actql-interactive-read-public-'));
-    const principalId = userInfo().username, keys = generateKeyPairSync('ed25519');
+    const principalId = userInfo().username;
     const records: ObservationRecord[] = [];
     const observation = createHostObservationConnection({deliver: record => {records.push(record);}});
     let physicalStarts = 0, completed = false;
     let client: Client | undefined, host: RemoteHost | undefined, server: Server | undefined;
-    const authorization = {
-      accountConfiguration: JSON.stringify({version: 'actql-execution-account-config/0.1',
-        account_id: 'interactive-read', entries: [
-          {entry_id: 'execution', outcome: 'allow',
-            principal: {all: true}, connection: {all: true}, resource: {all: true},
-            operation: {any_of: ['write']}, exclusions: []},
-          {entry_id: 'original-read', outcome: 'allow',
-            principal: {any_of: [principalId]}, connection: {any_of: ['actql-remote-host']},
-            resource: {any_of: ['result/main', 'run']}, operation: {any_of: ['read']}, exclusions: []},
-        ]}),
-      reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId,
-        publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
-      hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})},
-      faultInjection(name: string) {if (name === 'physical_start_reserved') physicalStarts++;},
-    };
+    const authorization = signedReadAuthorization(principalId, name => {
+      if (name === 'physical_start_reserved') physicalStarts++;
+    });
     const installation = {directory: join(root, 'host'), authorization, observation};
     const trust = getCACertificates('default');
     t.after(async () => {
@@ -128,8 +192,14 @@ for (const entrance of ['local', 'https']) {
     // their zero counts do not claim acceptance of those other profiles.
     const run = await client.startSource(runSql, {format: 'sql',
       submissionRef: client.newSubmission({nonce: 'interactive-original'})});
-    const state = await run.wait({signal: AbortSignal.timeout(15000)});
+    const published = await run.wait({signal: AbortSignal.timeout(15000)});
+    assert.equal(published.status, 'succeeded');
+    // Compare Observe and Inspect after the dispatch has recorded its physical stop.
+    const state = published.control?.physical_stop === 'unknown'
+      ? await run.wait({since: published.revision, signal: AbortSignal.timeout(15000)})
+      : published;
     assert.equal(state.status, 'succeeded');
+    assert.equal(state.control?.physical_stop, 'confirmed');
     assert.deepEqual(await run.result('main').all(), expectedRows);
     await drain(observation);
     const before = starts(records, physicalStarts);
@@ -147,6 +217,9 @@ for (const entrance of ['local', 'https']) {
     assert.deepEqual(await run.plan(), originalPlan);
     const attached = await client.attach(run.ref);
     assert.deepEqual(await attached.plan(), originalPlan);
+    const planBytes = Buffer.byteLength(JSON.stringify(originalPlan));
+    assert.deepEqual(await attached.plan({maxWireBytes: planBytes}), originalPlan);
+    await assert.rejects(attached.plan({maxWireBytes: planBytes - 1}));
     await assert.rejects(run.plan({maxNodes: 0}), {code: 'InvalidRunPlanRequest'});
 
     assert(state.control);

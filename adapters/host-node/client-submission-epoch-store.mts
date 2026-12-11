@@ -157,7 +157,15 @@ export function installNodeSubmissionEpochIssuer(moon: unknown, journal: Journal
       !Number.isSafeInteger(issuer.submissionEpochTtlMs) || issuer.submissionEpochTtlMs < 1 ||
       issuer.submissionEpochTtlMs > maxEpochTtlMs) throw epochIssue('InvalidClientSubmissionEpochOperation');
   const {fundBody, submissionEpochNow, submissionEpochTtlMs} = issuer;
+  const observeClock = () => {
+    const observed = submissionEpochNow();
+    if (typeof observed !== 'number' || !runtime.clientNodeSubmissionEpochClockAccepts(observed)) {
+      throw epochIssue('ClientSubmissionEpochClockInvalid');
+    }
+    return BigInt(observed);
+  };
   return Object.freeze({
+    observeClock,
     issueSubmissionEpoch({authorityScopeCid: scope, currentAuthorization}: EpochScope): WireSubmissionEpoch {
       const scopeProblem = runtime.clientSubmissionEpochIssueScopeProblem(scope, currentAuthorization);
       if (scopeProblem !== undefined) throw epochIssue(scopeProblem);
@@ -165,13 +173,10 @@ export function installNodeSubmissionEpochIssuer(moon: unknown, journal: Journal
       // The returned token stays inside the original Write until COMMIT has
       // returned. A missing return never issues a second token or retries SQL.
       return journal.store.write(rows => journal.epoch.withOriginal(rows, fundBody, authority => {
-        const now = submissionEpochNow();
-        if (typeof now !== 'number' || !runtime.clientNodeSubmissionEpochClockAccepts(now)) {
-          throw epochIssue('ClientSubmissionEpochClockInvalid');
-        }
+        const now = observeClock();
         const epochNonce = randomBytes(32).toString('hex');
         const prepared = runtime.clientPrepareNodeSubmissionEpochIssue(authority.custody,
-          authorityScopeCid, epochNonce, ...encodeJournalWord64(BigInt(now), 'i64'), submissionEpochTtlMs,
+          authorityScopeCid, epochNonce, ...encodeJournalWord64(now, 'i64'), submissionEpochTtlMs,
           ...encodeJournalWord64(authority.revision, 'i64'));
         if (runtimeIsError(prepared)) {
           const code = runtimeField(prepared, 0);
