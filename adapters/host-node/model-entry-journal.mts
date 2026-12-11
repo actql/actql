@@ -179,8 +179,9 @@ type SourceCaptureRuntime = Readonly<{
 type SourceCaptureFiles = ReturnType<typeof openSourceCaptureFiles>;
 type SourceCaptureRetirement = NonNullable<Awaited<ReturnType<SourceCaptureFiles['readRetirement']>>>;
 type SourceCaptureRetirementRuntime = Readonly<{
-  clientNodeSourceCaptureRetirementIdentity(saved: object): unknown;
+  clientNodeSourceCaptureRetirementIdentity(saved: object, cold: boolean): unknown;
   clientBeginNodeSourceCaptureRetirement(journal: Journal['scopedFacts'], saved: object,
+    namespaceId: string, cold: boolean,
     logical: SourceCaptureRetirement['logical'], held: SourceCaptureRetirement['held'],
     fund: Run['fundBody'], current: () => boolean): unknown;
   clientCheckNodeSourceCaptureRetirementObject(selected: object, holding: SourceCaptureFileHolding,
@@ -255,7 +256,7 @@ export function bindNodeModelSourceCaptureFiles(moon: unknown, {scopedFacts}: Jo
 
 export async function retireNodeModelSourceCaptureFiles(moon: unknown, {scopedFacts}: Journal,
   saved: object, files: SourceCaptureFiles, withKey: NodeModelEvidenceLoan,
-  fund: Run['fundBody'], current: () => boolean, coldRunId?: string) {
+  fund: Run['fundBody'], current: () => boolean, namespaceId: string, coldRunId?: string) {
   const runtime = moon as SourceCaptureRetirementRuntime;
   function requireCurrent() {
     if (!current()) throw sourceCaptureUnavailable();
@@ -266,13 +267,14 @@ export async function retireNodeModelSourceCaptureFiles(moon: unknown, {scopedFa
     if (receive<boolean>(runtime.clientReleaseNodeEmptySourceCapture(scopedFacts, saved, coldRunId, absent, fund, current)))
       return;
   }
-  const identity = runtimeUnboxedReferenceOption(receive(runtime.clientNodeSourceCaptureRetirementIdentity(saved)));
+  const cold = coldRunId !== undefined;
+  const identity = runtimeUnboxedReferenceOption(receive(runtime.clientNodeSourceCaptureRetirementIdentity(saved, cold)));
   if (identity === undefined) return;
   const runId = runtimeField(identity, 0) as string, definitionCid = runtimeField(identity, 1) as string;
   const keyId = await withKey(({key}) => files.keyId(key));
   const original = await files.readRetirement(runId, keyId, definitionCid, requireCurrent);
   const selected = runtimeUnboxedReferenceOption(receive(runtime.clientBeginNodeSourceCaptureRetirement(scopedFacts, saved,
-    original?.logical ?? [], original?.held ?? [], fund, current))) as object | undefined;
+    namespaceId, cold, original?.logical ?? [], original?.held ?? [], fund, current))) as object | undefined;
   if (original === undefined) return;
   if (selected !== undefined) {
     const removed = await files.retire(original.ledger, async (entry, recorded) => {

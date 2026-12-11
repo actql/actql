@@ -7056,7 +7056,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             return readSaved(ref, rows, current, funding, policy).original;
           }));
         await retireNodeModelSourceCaptureFiles(moon, local.journal, saved, captureFiles,
-          captureStorage.withKey, funding.construction, current, coldRunId);
+          captureStorage.withKey, funding.construction, current, ref.namespaceId, coldRunId);
       } catch (cause) {failure = cause; throw cause;}
       finally {workspace.close(work, failure);}
     }

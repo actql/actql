@@ -219,7 +219,7 @@ pub fn[E] restore_client_local_node_values_start(
   let acquisition_count = prepared_client_acquisition_count(compiled.owner)
   let original_source = match (saved_retention, proposed, retained) {
     (None, Some(source), None) if acquisition_count ==
-      source.acquisitions.length() => {
+      source.acquisitions.length() =>
       match
         confirm_client_saved_source_acquisition_original(
           saved, source, read, before_construction, custody_lost,
@@ -227,7 +227,6 @@ pub fn[E] restore_client_local_node_values_start(
         Ok(row) => Some(row)
         Err(issue) => return Err(issue)
       }
-    }
     (Some(policy), None, Some(retention)) if acquisition_count == 0 &&
       @publication.publication_contract_identity(retention) ==
       @publication.publication_contract_identity(policy) =>

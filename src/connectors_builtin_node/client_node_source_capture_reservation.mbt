@@ -916,6 +916,7 @@ pub struct ClientNodeSourceCaptureRetirement {
 priv struct SourceCaptureRetirementOriginal {
   run : @publication_host.ClientJournalPhysicalRow
   submission : @publication_host.ClientJournalPhysicalRow
+  publication : @publication_host.ClientJournalPhysicalRow?
 }
 
 ///|
@@ -1039,7 +1040,17 @@ fn source_capture_retirement_is_current(
     original.submission.key,
     original.submission.revision,
     original.submission.body,
-  )
+  ) &&
+  (match original.publication {
+    None => true
+    Some(row) =>
+      rows.matches_exact(
+        @publication.PUBLICATION_STORE_INDEX_NAMESPACE,
+        row.key,
+        row.revision,
+        row.body,
+      )
+  })
 }
 
 ///|
@@ -1048,8 +1059,10 @@ fn source_capture_retirement_is_current(
 #export_name("clientNodeSourceCaptureRetirementIdentity")
 pub fn client_node_source_capture_retirement_identity(
   saved : @publication_host.ClientLocalSavedRunOriginal,
+  cold : Bool,
 ) -> Result[(String, String)?, @node_journal.HostError] {
-  guard saved.model_original_retirement_preimage() is Some(_) else {
+  guard saved.model_original_retirement_preimage() is Some(_) ||
+    (cold && saved.published_source_capture_retirement_preimage() is Some(_)) else {
     return Ok(None)
   }
   let (_, run) = saved.run()
@@ -1085,12 +1098,11 @@ pub fn client_release_node_empty_source_capture(
     current() else {
     return Err(unavailable)
   }
-  guard roster_absent else {
-    return Ok(false)
-  }
+  guard roster_absent else { return Ok(false) }
   let original : SourceCaptureRetirementOriginal = {
     run: run_row,
     submission: @publication_host.client_saved_submission_row(snapshot),
+    publication: None,
   }
   let target : @publication_host.ClientJournalPhysicalKey = {
     namespace_name: @publication_host.CLIENT_SOURCE_CAPTURE_RESERVATION_NAMESPACE,
@@ -1141,6 +1153,8 @@ pub fn client_release_node_empty_source_capture(
 pub fn client_begin_node_source_capture_retirement(
   journal : @node_journal.Journal,
   saved : @publication_host.ClientLocalSavedRunOriginal,
+  namespace_id : String,
+  cold : Bool,
   ledger : FixedArray[SourceCaptureLogicalHolding],
   held : FixedArray[SourceCaptureHolding],
   fund : (Int64) -> Bool,
@@ -1149,8 +1163,15 @@ pub fn client_begin_node_source_capture_retirement(
   let unavailable = node_publication_coded_error(
     "SourceCaptureCustodyUnavailable",
   )
-  guard saved.model_original_retirement_preimage() is Some(terminal) else {
-    return Ok(None)
+  let (terminal, needs_publication) = match
+    saved.model_original_retirement_preimage() {
+    Some(original) => (original, false)
+    None if cold =>
+      match saved.published_source_capture_retirement_preimage() {
+        Some(original) => (original, true)
+        None => return Ok(None)
+      }
+    None => return Ok(None)
   }
   let (_, run) = saved.run()
   guard @publication.run_definition_run_id(run.definition) is Ok(run_id) &&
@@ -1164,19 +1185,34 @@ pub fn client_begin_node_source_capture_retirement(
     key: run_id,
   }
   let maximum = @publication_host.CLIENT_SOURCE_CAPTURE_RESERVATION_BODY_BYTES.to_int64()
-  let original = { run: terminal.run, submission: terminal.submission, }
+  let original = {
+    run: terminal.run,
+    submission: terminal.submission,
+    publication: None,
+  }
   journal
   .read_snapshot(rows => {
     guard source_capture_retirement_is_current(rows, original, current) else {
       return Err(unavailable)
     }
+    let publication = if needs_publication {
+      guard source_capture_terminal_publication(rows, namespace_id, run, fund)
+        is Some(point) else {
+        return Err(unavailable)
+      }
+      Some(point)
+    } else {
+      None
+    }
     rows
     .record_reader()
     .read(namespace_name, run_id, maximum, fund)
+    .map(point => (point, { ..original, publication, }))
     .map_err(_ => unavailable)
   })
   .bind(result => result)
-  .bind(point => {
+  .bind(observed => {
+    let (point, original) = observed
     guard point is Some(before) else { return Ok(None) }
     guard SourceCaptureReservation::decode(before.body) is Some(reservation) &&
       source_capture_holdings_digest(
@@ -1219,6 +1255,53 @@ pub fn client_begin_node_source_capture_retirement(
       Some({ journal, target, original, point, reservation, ledger, current, })
     })
   })
+}
+
+///|
+fn source_capture_terminal_publication(
+  rows : @node_journal.ReadRows,
+  namespace_id : String,
+  run : @publication_host.ClientRunJournalEncoding,
+  fund : (Int64) -> Bool,
+) -> @publication_host.ClientJournalPhysicalRow? {
+  let limits = node_committed_result_limits()
+  let scope = @publication_host.client_request_authority_scope_cid(run.request)
+  let definition = @publication.publication_contract_identity(run.definition)
+  let physical = client_bind_node_publication_read(
+    rows.record_reader(),
+    fund,
+    None,
+  )
+  guard @publication.publication_index_scope_storage_key(
+      namespace_id,
+      scope,
+      definition,
+      limits.wire_bytes,
+      limits.nodes,
+      limits.depth,
+    )
+    is Ok(key) &&
+    physical.point(
+      @publication.PUBLICATION_STORE_INDEX_NAMESPACE,
+      key,
+      limits.wire_bytes.to_int64(),
+    )
+    is Ok(Some(point)) &&
+    @publication.decode_committed_publication_head(point.body, limits)
+    is Ok(head) &&
+    @publication.read_committed_publication_request(
+      head,
+      (name, key) => node_values_stored_publication_row(physical, name, key),
+      limits,
+    )
+    is Ok(request) &&
+    @publication.project_publication_request_context(request) is Ok(context) &&
+    context.namespace_id == namespace_id &&
+    context.authority_scope_cid == scope &&
+    context.run_definition_cid == definition else {
+    return None
+  }
+  Some(point)
 }
 
 ///|

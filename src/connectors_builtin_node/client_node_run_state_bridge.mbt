@@ -183,7 +183,8 @@ pub fn client_node_wait_source_unavailable(
   let (_, run) = saved.run()
   policy.referenced_scope(
     @publication_host.client_request_authority_scope_cid(run.request),
-  ) is @publication_host.RetainedSourceScope &&
+  )
+  is @publication_host.RetainedSourceScope &&
   !run.physical_start_claimed &&
   !run.cancellation_requested()
 }

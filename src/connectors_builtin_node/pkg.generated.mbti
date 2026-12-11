@@ -88,7 +88,7 @@ pub fn client_authorize_node_local_submission(@run_publication_host.ClientLocalN
 
 pub fn client_begin_journal_fact_write(@run_publication_host.ClientJournalFactGeneration, @run_publication_host.ClientJournalPhysicalReadStamp) -> Result[@run_publication_host.ClientJournalStampedWrite, Unit]
 
-pub fn client_begin_node_source_capture_retirement(@journal.Journal, @run_publication_host.ClientLocalSavedRunOriginal, FixedArray[SourceCaptureLogicalHolding], FixedArray[SourceCaptureHolding], (Int64) -> Bool, () -> Bool) -> Result[ClientNodeSourceCaptureRetirement?, @journal.HostError]
+pub fn client_begin_node_source_capture_retirement(@journal.Journal, @run_publication_host.ClientLocalSavedRunOriginal, String, Bool, FixedArray[SourceCaptureLogicalHolding], FixedArray[SourceCaptureHolding], (Int64) -> Bool, () -> Bool) -> Result[ClientNodeSourceCaptureRetirement?, @journal.HostError]
 
 pub fn client_bind_journal_fact_generation(@run_publication_host.ClientJournalPhysicalConnection) -> @run_publication_host.ClientJournalFactGeneration
 
@@ -554,7 +554,7 @@ pub fn client_node_saved_run_status_read_error(ClientNodeSavedRunIssue) -> @jour
 
 pub fn client_node_source_capture_ciphertext(ClientNodePreparedSourceCapture) -> Result[(SourceCaptureHolding, Bytes), @journal.HostError]
 
-pub fn client_node_source_capture_retirement_identity(@run_publication_host.ClientLocalSavedRunOriginal) -> Result[(String, String)?, @journal.HostError]
+pub fn client_node_source_capture_retirement_identity(@run_publication_host.ClientLocalSavedRunOriginal, Bool) -> Result[(String, String)?, @journal.HostError]
 
 pub fn client_node_source_capture_run_identity(ClientNodeModelJournalRun) -> Result[(String, String), @journal.HostError]
 

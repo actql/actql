@@ -65,13 +65,20 @@ pub fn original_model_state_holding_cid(
   run_id : String,
   semantic_cid : String,
 ) -> String? {
-  continuation_run_holding_cid(run_id, semantic_cid, "model-", "original_model_state")
+  continuation_run_holding_cid(
+    run_id, semantic_cid, "model-", "original_model_state",
+  )
 }
 
 ///|
 /// A Source capture uses its original holding name under the Effect Run.
-pub fn source_capture_holding_cid(run_id : String, semantic_cid : String) -> String? {
-  continuation_run_holding_cid(run_id, semantic_cid, "effect-", "source_capture")
+pub fn source_capture_holding_cid(
+  run_id : String,
+  semantic_cid : String,
+) -> String? {
+  continuation_run_holding_cid(
+    run_id, semantic_cid, "effect-", "source_capture",
+  )
 }
 
 ///|

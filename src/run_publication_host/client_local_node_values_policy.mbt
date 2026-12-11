@@ -238,9 +238,14 @@ pub fn ClientNodeReferenceScope::read_action(
     return CheckInstalledRead
   }
   match operation {
-    "attach" | "status" | "wait" | "inspect-run" | "owner-observations"
-    | "run-plan" | "run-explanation" | "run-explanation-context" =>
-      CheckRetainedRunRead
+    "attach"
+    | "status"
+    | "wait"
+    | "inspect-run"
+    | "owner-observations"
+    | "run-plan"
+    | "run-explanation"
+    | "run-explanation-context" => CheckRetainedRunRead
     "read" | "result-describe" | "delivery-attempt" =>
       CheckRetainedResultConnection
     _ => DenyRetainedRead
@@ -277,7 +282,8 @@ pub fn ClientLocalNodeValuesInstalledPolicy::matches_configured_run_scope(
   scope : String,
 ) -> Bool {
   match self.account {
-    ConfiguredAccount(_) => self.referenced_scope(scope) is (CurrentScope | RetainedSourceScope)
+    ConfiguredAccount(_) =>
+      self.referenced_scope(scope) is (CurrentScope | RetainedSourceScope)
     OriginalConfiguration => true
   }
 }

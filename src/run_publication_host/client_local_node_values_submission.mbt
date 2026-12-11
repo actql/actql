@@ -301,7 +301,8 @@ pub fn client_local_node_values_replay_admission(
   guard snapshot.record.run_admission is Some(_) &&
     snapshot.run is Some(_) &&
     snapshot.inspection is Some(original) &&
-    @publication.run_definition_namespace(original.definition) == Some(namespace_id) &&
+    @publication.run_definition_namespace(original.definition) ==
+    Some(namespace_id) &&
     client_request_authority_scope_cid(original.request) == authority_scope_cid else {
     return Ok(None)
   }

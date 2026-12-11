@@ -465,8 +465,8 @@ pub fn client_node_values_matches_reference_read_scope(
   policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
   scope : String,
 ) -> Bool {
-  policy.referenced_scope(scope) is
-  (@publication_host.CurrentScope | @publication_host.RetainedSourceScope)
+  policy.referenced_scope(scope)
+  is (@publication_host.CurrentScope | @publication_host.RetainedSourceScope)
 }
 
 ///|

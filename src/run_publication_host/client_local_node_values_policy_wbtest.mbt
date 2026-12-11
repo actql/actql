@@ -169,7 +169,10 @@ fn verify_node_values_original_finite_policy(
     configured_policy.referenced_scope("sha256:" + @sha.hex(installed_scope)),
     CurrentScope,
   )
-  assert_eq(configured_policy.referenced_scope(source_scope), RetainedSourceScope)
+  assert_eq(
+    configured_policy.referenced_scope(source_scope),
+    RetainedSourceScope,
+  )
   assert_false(
     configured_policy.matches_configured_run_scope(
       "sha256:" + @sha.hex(different_scope),

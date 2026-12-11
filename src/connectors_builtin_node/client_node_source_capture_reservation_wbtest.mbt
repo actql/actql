@@ -382,6 +382,7 @@ test "Source capture retirement returns the selected usage at most once" {
     { source_holding_cid: holding, source_semantic_cid: semantic, },
   ]
   let original : SourceCaptureRetirementOriginal = {
+    publication: None,
     run: { key: "run", revision: 0L, body: b"terminal Run", },
     submission: {
       key: "submission",

@@ -218,8 +218,8 @@ pub fn client_read_node_retained_submission_replay(
 ) -> Result[(String, String, (String, String)?)?, String] {
   match
     client_read_node_values_submission(
-      namespace_id, authority_scope_cid, reference_wire, now_low, now_high,
-      with_authority, read, fund_submission, fund_run, current, retained,
+      namespace_id, authority_scope_cid, reference_wire, now_low, now_high, with_authority,
+      read, fund_submission, fund_run, current, retained,
     ) {
     Ok(Some(original)) =>
       match
@@ -227,8 +227,17 @@ pub fn client_read_node_retained_submission_replay(
           original, namespace_id, authority_scope_cid,
         ) {
         Ok(Some((intent_cid, wire))) =>
-          Ok(Some((intent_cid, wire,
-            @publication_host.client_local_node_values_submission_restart(original))))
+          Ok(
+            Some(
+              (
+                intent_cid,
+                wire,
+                @publication_host.client_local_node_values_submission_restart(
+                  original,
+                ),
+              ),
+            ),
+          )
         Ok(None) | Err(_) => Ok(None)
       }
     Ok(None) | Err("ClientSubmittedIntentCustodyLost") => Ok(None)
@@ -291,7 +300,8 @@ pub fn client_preflight_node_values_submission(
   retained : ClientNodeValuesRetainedRead,
   restart_input : (String, String, String)?,
 ) -> Result[ClientNodeValuesSubmitPreflight, String] {
-  guard retained.policy.referenced_scope(authority_scope_cid) is @publication_host.CurrentScope else {
+  guard retained.policy.referenced_scope(authority_scope_cid)
+    is @publication_host.CurrentScope else {
     return Err("ClientSubmissionEpochScopeMismatch")
   }
   with_node_values_submission_original(

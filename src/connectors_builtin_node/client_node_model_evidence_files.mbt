@@ -693,7 +693,11 @@ fn ClientNodeModelEvidenceFiles::reserve(
   fund~ : () -> Bool = () => true,
 ) -> Result[Unit, @model.ModelCallEntryJournalIssue] {
   reserve_node_model_file_capacity(
-    rows, self.layout.record_namespace(), self.capacity, amount, max_reservations,
+    rows,
+    self.layout.record_namespace(),
+    self.capacity,
+    amount,
+    max_reservations,
     fund,
   )
 }

@@ -654,6 +654,14 @@ const execute = async () => { try {
   };
   if (telemetryContext === undefined) await open();
   else await telemetryContext.context.with(telemetryContext.parent, open);
+  if (options.expectCaptureReleased) {
+    const stopped = read<{runId: string}>('source-capture-stopped.json');
+    const audit = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
+    try {
+      const reservation = audit.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_source_capture_reservations' AND record_key = ?");
+      await until(() => reservation.get(stopped.runId) === undefined);
+    } finally {audit.close();}
+  }
   if (probeLegacySourceRead) {
     const original = read<CheckpointSummary>('model_invocation-summary.json');
     await client!.reviewCheckpoint(original);
@@ -1101,14 +1109,6 @@ const execute = async () => { try {
       output({status, refused: true});
     } else if (phase === 'probe' || phase.endsWith('-probe')) {
       await new Promise(resolve => setTimeout(resolve, 250));
-      if (options.expectCaptureReleased) {
-        const stopped = read<{runId: string}>('source-capture-stopped.json');
-        const audit = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
-        try {
-          const reservation = audit.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_source_capture_reservations' AND record_key = ?");
-          await until(() => reservation.get(stopped.runId) === undefined);
-        } finally {audit.close();}
-      }
       const state = await run!.status();
       output({runId: state.run_id, status: state.status});
     } else {

@@ -456,6 +456,26 @@ pub fn ClientLocalSavedRunOriginal::publication_binding(
 }
 
 ///|
+/// A completed Model Checkpoint and its captured Result are published in one
+/// Write. The submission observation can still be from execution. Source
+/// capture retirement must confirm the published head before using these rows.
+pub fn ClientLocalSavedRunOriginal::published_source_capture_retirement_preimage(
+  self : Self,
+) -> ClientOriginalModelRetirementPreimage? {
+  guard self.published_captured_model &&
+    self.snapshot.state_original is Some(state) &&
+    state.original.status is (@publication.Running | @publication.Resuming) &&
+    client_saved_submission_run_row(self.snapshot) is Some(run) else {
+    return None
+  }
+  Some({
+    run,
+    submission: client_saved_submission_row(self.snapshot),
+    policy: self.policy,
+  })
+}
+
+///|
 pub fn ClientLocalSavedRunOriginal::published_effect_preview(
   self : Self,
 ) -> String? {

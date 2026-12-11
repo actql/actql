@@ -258,7 +258,10 @@ fn[E] confirm_client_saved_source_acquisition_original(
   }
   match
     encode_client_source_acquisition_originals(
-      run.request, run.definition, source, before_construction,
+      run.request,
+      run.definition,
+      source,
+      before_construction,
     ) {
     Ok(body) if body == original.row.body => Ok(original)
     Ok(_) => Err(ChangedOriginal)
