@@ -1006,7 +1006,7 @@ import {refusedEffectPreparation} from '../host-common/effect-preparation-result
 import {createInstalledEffectSite, isEffectPreSendRefusal, runRecoveredJournalEffect,
   type JournalRecoveredStage} from './installed-effect-site.mjs';
 import {bindRunJournalEffectRecovery} from './installed-row-effect-physical-route.mjs';
-import {checkpointView} from './sqlite-checkpoint-journal-wire.mjs';
+import {checkpointView} from './checkpoint-runtime.mjs';
 import {installedSourceIdentity, installedSourcePaths, loadInstalledSources,
   installedSourceFor, installedSourceReadAccesses, installedSourceReadBindings,
   prepareInstalledSourceCheckpointInventory, publishInstalledSourceProfile} from
