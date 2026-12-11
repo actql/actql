@@ -527,12 +527,46 @@ pub fn ClientEffectResolutionAttestationOriginal::pending_approved_resume(
 }
 
 ///|
+pub fn ClientEffectResolutionAttestationOriginal::pending_target_resume(
+  self : Self,
+) -> (String, String)? {
+  guard self.original is ConfiguredTargetClosed(closed) &&
+    self.candidate is AdmittedAnswer(answer) &&
+    answer.decision == @checkpoint.Approved &&
+    closed.checkpoint.resolution_cid == Some(answer.resolution_cid) else {
+    return None
+  }
+  closed.pending_approved_target_run().map(value => (value.0, value.2))
+}
+
+///|
 /// Discovery grants no execution authority. The claimant must reopen the
 /// same approval and acquire its original resume intent before dispatch.
 pub fn ClientEffectClosedOriginal::pending_approved_run(
   self : Self,
 ) -> (String, String, String)? {
-  guard self.checkpoint.artifact.checkpoint.kind == @checkpoint.EffectSet &&
+  self.pending_approved_checkpoint_run(@checkpoint.EffectSet)
+}
+
+///|
+/// Discovery cannot authorize a Target read or reserve an Effect send.
+pub fn ClientEffectClosedOriginal::pending_approved_target_run(
+  self : Self,
+) -> (String, String, String)? {
+  guard self.current is Some((_, (run, _, _))) &&
+    !run.cancellation_requested() &&
+    !self.checkpoint.settlement_only else {
+    return None
+  }
+  self.pending_approved_checkpoint_run(@checkpoint.ReadAccess)
+}
+
+///|
+fn ClientEffectClosedOriginal::pending_approved_checkpoint_run(
+  self : Self,
+  kind : @checkpoint.CheckpointKind,
+) -> (String, String, String)? {
+  guard self.checkpoint.artifact.checkpoint.kind == kind &&
     self.approval is Some(_) &&
     self.checkpoint.state.status == @publication.Resuming &&
     self.checkpoint.resume_intent is Some(intent) &&

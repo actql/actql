@@ -448,6 +448,7 @@ fn native_local_effect_capture_acceptance(
   ).unwrap()
   let original_materials : @host.ClientEffectRunMaterials = {
     normalization: None,
+    original_materials_cid: None,
     prepared,
     compilation: allowed.compilation,
     allowed,
@@ -627,6 +628,7 @@ fn native_local_effect_capture_acceptance(
     owner.prepare_local_effect_capture_context(
       {
         normalization: None,
+        original_materials_cid: None,
         prepared: @host.client_effect_compilation_owner(allowed.compilation),
         compilation: allowed.compilation,
         allowed,

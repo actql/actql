@@ -942,13 +942,42 @@ try {
     if (step === 'target-answer') {
       assert.ok(index < 2);
       const key = createPrivateKey(readFileSync('reviewer.key', 'utf8'));
-      const answered = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {
-        signer: {keyId: 'reviewer-key', reviewerId: 'reviewer',
-          authorityScopeCid: ref.authorityScopeCid, sign: bytes => sign(null, bytes, key)}});
+      const signer = {keyId: 'reviewer-key', reviewerId: 'reviewer',
+        authorityScopeCid: ref.authorityScopeCid, sign: bytes => sign(null, bytes, key)};
+      if (targetReadCombined && index === 0) {
+        const foreign = JSON.parse(readFileSync('ordinary-effect-answer.json', 'utf8'));
+        assert.deepEqual((await client.resolveCheckpoints(foreign)).results.map(item => item.status), ['invalid']);
+        const wrongActor = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {
+          signer: {...signer, reviewerId: 'foreign-reviewer'}});
+        assert.deepEqual(wrongActor.results.map(item => item.status), ['invalid']);
+        assert.deepEqual((await client.checkpoints()).items, [checkpoint]);
+      }
+      const answered = await client.resolveCheckpoints([{checkpoint, decision: 'approved'}], {signer});
       assert.deepEqual(answered.results.map(item => item.status), ['committed']);
-      if (targetReadCombined) assert.equal((await execution.status()).status, 'resuming');
+      if (targetReadCombined) {
+        assert.equal((await execution.status()).status, 'resuming');
+        writeFileSync('target-answer-' + index + '.json', JSON.stringify(answered.signed));
+        const repeated = await client.resolveCheckpoints(answered.signed);
+        assert.deepEqual(repeated.results.map(item => item.status), ['duplicate']);
+        if (index === 0 && connection.mode === 'remote') {
+          const foreign = await connect({...connection, token: 'admission-review-token'});
+          try {
+            await assert.rejects(foreign.resolveCheckpoints(answered.signed), {code: 'CheckpointAnswerDenied'});
+          } finally {await foreign.close();}
+        }
+      }
       console.log('approved');
-    } else console.log('held');
+    } else {
+      if (targetReadCombined && index === 2) {
+        for (const approved of [0, 1]) {
+          const signed = JSON.parse(readFileSync('target-answer-' + approved + '.json', 'utf8'));
+          const repeated = await client.resolveCheckpoints(signed);
+          assert.deepEqual(repeated.results.map(item => item.status), ['duplicate']);
+        }
+        assert.deepEqual((await client.checkpoints()).items, [checkpoint]);
+      }
+      console.log('held');
+    }
   } else if (step === 'source-answer' || step === 'source-resume') {
     assert.ok(sourceReadApproval);
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
@@ -1056,6 +1085,9 @@ try {
     const answer = await client.resolveCheckpoints([
       {checkpoint, decision: 'approved'}], {signer});
     assert.deepEqual(answer.results.map(item => item.status), ['committed']);
+    if (!targetReadApproval && !composed) {
+      writeFileSync('ordinary-effect-answer.json', JSON.stringify(answer.signed));
+    }
     if (composed) await terminate('approval-committed', ref);
     console.log('approved');
   } else if (step === 'rce-empty') {
@@ -1518,8 +1550,7 @@ try {
     ] as const;
     const targetReads = [];
     const effectWrites = [];
-    const selectedPhases = targetReadCombined ? phases.slice(0, 2) : phases;
-    for (const [index, [step, args, expected]] of selectedPhases.entries()) {
+    for (const [index, [step, args, expected]] of phases.entries()) {
       assert.equal((await runChild('effect-run.mjs', environment, [step, ...args])).trim(), expected);
       const calls = server.seen.slice(before);
       targetReads.push(calls.filter(item => item.method === 'GET' &&
@@ -1530,17 +1561,13 @@ try {
       assert.equal(targetReads[index], targetReadApprovalExpected.targetReadCounts[index]);
       assert.equal(effectWrites[index], targetReadApprovalExpected.effectWriteCounts[index]);
     }
-    if (targetReadCombined) {
-      console.log('packed combined Effect target wait and signed answer ' +
-        JSON.stringify({transport, targetReads, effectWrites, legacyDatabaseOpens: 0}));
-      continue;
-    }
     assert.deepEqual(server.seen.slice(before).filter(item => item.method === 'PATCH')
       .map(item => ({target: item.path.split('/').slice(-2).join('/'), body: JSON.parse(item.body!)}))
       .sort((a, b) => a.target.localeCompare(b.target)), targetReadApprovalExpected.writes);
     console.log('packed Effect target-read approval acceptance ' + JSON.stringify({
       transport, rootKind: targetReadCombined ? 'retained-combined' : 'fresh',
       phases: phases.map(([step]) => step), targetReads, effectWrites,
+      ...(targetReadCombined ? {legacyDatabaseOpens: 0} : {}),
       expected: 'effect-target-read-approval.expected.json'}));
   }
 

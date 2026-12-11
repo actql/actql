@@ -75,13 +75,18 @@ type Checkpoints = Readonly<{
     journalPort?: Journal; effectTargetAuthority?: TargetAuthority;
   }>): Awaitable<TargetGate>;
 }>;
+type RetainedTargetApprovals = Readonly<{
+  records(ids: readonly string[]): Awaitable<readonly Readonly<{view: CheckpointView; continuation: UncheckedSaved}>[]>;
+  current(checkpointCid: string): boolean;
+}>;
 type TargetAuthority = InstalledTarget['authorization'];
 type Options = Readonly<{
   checkpoints?: Checkpoints; firstTargetAuthorization?: Checkpoints['effectTargetAuthorization'];
   runId: string; runDefinitionCid: string; unitId: string;
   declaredResults: readonly string[]; submission: unknown; inventory: unknown; principalId: string;
   resume?: ClaimContext; signal?: AbortSignal; journalPort?: Journal; effectTargetAuthority?: TargetAuthority;
-  allowDefer?: boolean; assertCurrent?(): SynchronousRuntimeData; assertOriginalCurrent?(): SynchronousRuntimeData;
+  allowDefer?: boolean; retainedApprovals?: RetainedTargetApprovals;
+  assertCurrent?(): SynchronousRuntimeData; assertOriginalCurrent?(): SynchronousRuntimeData;
 }>;
 
 
@@ -112,7 +117,7 @@ export function assertEffectTargetReadBinding(binding: unknown, expected?: unkno
 export async function effectTargetReadContinuation({checkpoints, firstTargetAuthorization, runId,
   runDefinitionCid, unitId, declaredResults, submission, inventory,
   principalId, resume, signal, journalPort, effectTargetAuthority,
-  allowDefer = true, assertCurrent = () => {}, assertOriginalCurrent}: Options) {
+  allowDefer = true, retainedApprovals, assertCurrent = () => {}, assertOriginalCurrent}: Options) {
   const openTargetAuthorization = firstTargetAuthorization ?? checkpoints?.effectTargetAuthorization;
   if (openTargetAuthorization === undefined || (resume !== undefined && checkpoints === undefined)) {
     fail('EffectTargetCheckpointUnavailable');
@@ -121,8 +126,10 @@ export async function effectTargetReadContinuation({checkpoints, firstTargetAuth
   const bound = effectTargetReadInventory(inventory);
   const states = bound.targets.map((target): State => ({target}));
   assertOriginalCurrent?.();
-  const savedRecords = firstTargetAuthorization === undefined
-    ? await checkpoints!.inspectEffectTargetApprovals(runId, runDefinitionCid) : [];
+  const savedRecords = retainedApprovals !== undefined
+    ? await retainedApprovals.records(states.map(state => `${runId}-target-${state.target.index}`))
+    : firstTargetAuthorization === undefined
+      ? await checkpoints!.inspectEffectTargetApprovals(runId, runDefinitionCid) : [];
   assertOriginalCurrent?.();
   let live = true;
   let ready = false;
@@ -151,8 +158,9 @@ export async function effectTargetReadContinuation({checkpoints, firstTargetAuth
     if (failure !== undefined) throw failure;
     return !cleanupPending();
   };
-  const approvalAt = (checkpointCid: string) => {
-    try { return checkpoints!.journal.committedApprovalAt(checkpointCid); }
+  const approvalCurrent = (checkpointCid: string) => {
+    if (retainedApprovals !== undefined) return retainedApprovals.current(checkpointCid);
+    try { return checkpoints!.journal.committedApprovalAt(checkpointCid).current === true; }
     catch (error) {
       if ((error as AttachedFailure | null | undefined)?.code === 'ResolutionNotCommitted') fail('ResolutionNotCommitted');
       throw error;
@@ -179,8 +187,7 @@ export async function effectTargetReadContinuation({checkpoints, firstTargetAuth
   };
   const scopeCurrent = (state: State) => {
     current();
-    if (state.checkpointCid !== undefined &&
-        approvalAt(state.checkpointCid).current !== true) {
+    if (state.checkpointCid !== undefined && !approvalCurrent(state.checkpointCid)) {
       fail('ApprovalExpired');
     }
   };
@@ -228,8 +235,7 @@ export async function effectTargetReadContinuation({checkpoints, firstTargetAuth
       if (view.closure === 'resolved') {
         // Currency and committed approval are checked below. A rejection is
         // never interpreted as permission, including after process restart.
-        const approval = approvalAt(view.checkpointCid);
-        if (approval.current !== true) fail('ApprovalExpired');
+        if (!approvalCurrent(view.checkpointCid)) fail('ApprovalExpired');
         state.checkpointCid = view.checkpointCid;
       }
     }
@@ -313,8 +319,10 @@ export async function effectTargetReadContinuation({checkpoints, firstTargetAuth
         } else {
           decision = await state.gate!.authorize({signal});
         }
-        if (decision.action === 'waiting') return {status: 'waiting_checkpoint' as const,
-          checkpoint: decision.checkpoint};
+        if (decision.action === 'waiting') {
+          if (!allowDefer) fail('EffectTargetReadRepeatDeferralUnsupported');
+          return {status: 'waiting_checkpoint' as const, checkpoint: decision.checkpoint};
+        }
         current();
         if (isEffectTargetReadRefusal(decision.error)) throw decision.error;
         if (decision.action !== 'dispatch') throw new ExecutionAuthorizationError(decision);

@@ -17,7 +17,7 @@ pub struct ClientEffectWaitingStep {
   locator : ClientJournalPhysicalRow
   pending : ClientJournalPhysicalMutation
   prepared : Array[@effect.EffectLedgerEntry]
-  receipt : (String, String, @checkpoint.RunStateView)
+  record : ClientCheckpointJournalRecord
 }
 
 ///|
@@ -375,6 +375,34 @@ fn prepare_claimed_effect_waiting(
     is Ok((run, policy, observation)) else {
     return Err(ForeignOriginal)
   }
+  stage_claimed_effect_waiting(
+    request, materials, before, run, policy, observation, original_checkpoint, binding,
+    resume_binding, updated_at, effect_authorization, claims, before_checkpoint,
+    before_encode,
+  )
+}
+
+///|
+fn stage_claimed_effect_waiting(
+  request : ClientRequestIdentity,
+  materials : ClientEffectRunMaterials,
+  before : ClientJournalPhysicalRow,
+  run : ClientRunJournalEncoding,
+  policy : String?,
+  observation : String?,
+  original_checkpoint : @checkpoint.SealedCheckpoint,
+  binding : String,
+  resume_binding : @checkpoint.ResumeBinding,
+  updated_at : String,
+  effect_authorization : ClientEffectCheckpointAuthorization?,
+  claims : FixedArray[ClientEffectDispatchClaim],
+  before_checkpoint : (() -> Bool)?,
+  before_encode : ((Int32, Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ])?,
+) -> Result[ClientEffectWaitingStep, ClientEffectWaitingStepIssue] {
+  let definition = materials.run_definition
   let requirements = [@checkpoint.EffectScopeApproved]
   if effect_authorization is Some(gate) &&
     gate.requested_claims.contains(@checkpoint.PartialApplicationAccepted) {
@@ -450,11 +478,7 @@ fn prepare_claimed_effect_waiting(
     locator,
     pending,
     prepared: entries,
-    receipt: (
-      original_checkpoint.checkpoint_cid,
-      original_checkpoint.checkpoint.checkpoint_id,
-      checkpoint.state,
-    ),
+    record: checkpoint,
   })
 }
 
@@ -538,7 +562,12 @@ fn prepare_waiting_effect_entries(
 pub fn ClientEffectWaitingStep::receipt(
   self : Self,
 ) -> (String, String, @checkpoint.RunStateView) {
-  self.receipt
+  let artifact = self.record.artifact
+  (
+    artifact.checkpoint_cid,
+    artifact.checkpoint.checkpoint_id,
+    self.record.state,
+  )
 }
 
 ///|
@@ -547,7 +576,7 @@ pub fn ClientEffectWaitingStep::receipt(
 pub fn ClientEffectWaitingStep::write_plan(
   self : Self,
 ) -> ClientJournalPhysicalWritePlan {
-  let (checkpoint, _, _) = self.receipt
+  let checkpoint = self.record.artifact.checkpoint_cid
   client_waiting_checkpoint_write_plan(
     self.before,
     self.body,

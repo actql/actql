@@ -168,14 +168,14 @@ fn effect_checkpoint_review_matches(
 ///|
 /// Reuse the gate's admitted Review. Its storage name can locate the
 /// original Checkpoint without enumerating pending runs.
-pub fn ClientLocalNodeValuesStartStep::effect_checkpoint_review_body(
+pub fn ClientEffectCaptureOriginal::effect_checkpoint_review_body(
   self : Self,
   artifact : @checkpoint.SealedCheckpoint,
   review : @publication.RunEvidenceValue,
   maximum : Int32,
   fund : (Int32) -> Bool,
 ) -> Result[Bytes, ClientCheckpointJournalIssue] {
-  guard effect_checkpoint_review_matches(artifact, self.pending.request, review) else {
+  guard effect_checkpoint_review_matches(artifact, self.request, review) else {
     return Err(InvalidMaterial)
   }
   client_checkpoint_review_body(artifact, review, maximum, fund)
