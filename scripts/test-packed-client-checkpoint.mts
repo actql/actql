@@ -52,6 +52,7 @@ interface HeldLedger {
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const recoveryOnly = process.argv.includes('--recovery-only');
 const heldValuesOnly = process.argv.includes('--held-values-only');
+const accountBoundaryOnly = process.argv.includes('--account-boundary-only');
 const build = join(repository, '_build');
 await mkdir(build, {recursive: true});
 // The installed application must not resolve files from the source checkout.
@@ -159,6 +160,18 @@ await writeFile(join(root, 'values.json'), document);
 // independently of the Host.
 const expected = JSON.parse(document).stages[0].steps[0].values.rows;
 await writeFile(join(root, 'expected.json'), JSON.stringify(expected));
+
+if (!recoveryOnly || accountBoundaryOnly) {
+  for (const name of ['packed-account-host-boundary.mjs', 'packed-query-journal.mjs']) {
+    await writeFile(join(root, name), await readFile(join(repository, 'scripts/fixtures', name)));
+  }
+  console.log(run(process.execPath, ['--test', 'packed-account-host-boundary.mjs']).trimEnd());
+  if (accountBoundaryOnly) {
+    if (process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1') console.error(`packed Account boundary scratch kept: ${root}`);
+    else await rm(root, {recursive: true, force: true});
+    process.exit(0);
+  }
+}
 
 // Retain one explicit policy from this exact installed package for both the
 // published Source environment and every restarted Host installation.
