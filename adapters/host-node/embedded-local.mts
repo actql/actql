@@ -1062,6 +1062,7 @@ import {checkpointRoles, trustedReviewers} from './client-checkpoint-admission-i
 import {createLocalCheckpointAnswer, createLocalSigningOriginalReader} from './local-checkpoint-answer.mjs';
 import {installClientOwnerObservations} from './client-owner-observations.mjs';
 import {installClientStaticEffectExplanation, installClientStaticPlan} from './client-interactive-plan.mjs';
+import type {ReadStaticExplanation} from './client-interactive-plan.mjs';
 import {installClientRunInspect} from './client-run-inspect.mjs';
 import {createClientOwnerCursorCodec} from './client-owner-cursor.mjs';
 import {bindSavedEffectObservations, installClientEffectObservations} from './client-effect-observations.mjs';
@@ -3684,6 +3685,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         'clientProgramStaticEffectExplanationContextWire'].every(name =>
         typeof Object.getOwnPropertyDescriptor(moon, name)?.value === 'function');
     const staticEffectExplanation = canExplain ? installClientStaticEffectExplanation<HostRequest<'static-explanation'>>({
+      read: moon.clientNodeReadStaticExplanation as ReadStaticExplanation,
       authorize: connection, authorizeDebugEntry,
       authorizeEgress(request) {
         if (configured && !connection(request)) return false;

@@ -510,6 +510,8 @@ pub fn client_node_publication_write_error(ClientNodePublicationWriteIssue) -> @
 
 pub fn client_node_read_run_plan(String, String, String, Int32, Int32, Int32, () -> @js_async.Promise[Bool], () -> Unit, () -> NodeRunPlanOriginal) -> @js_async.Promise[NodeRunPlanOutcome]
 
+pub fn client_node_read_static_explanation(Double, Double, Double, () -> StaticExplanationJsValue, () -> Unit, StaticExplanationJsValue, () -> Bool, (StaticExplanationJsValue) -> StaticExplanationJsValue, (String) -> StaticExplanationJsValue) -> @js_async.Promise[StaticExplanationJsValue]
+
 pub fn client_node_read_stored_run_plan(NodeRunPlanWires, @run_publication.PublicationContract, String, Int32, Int32, Int32) -> NodeRunPlanOutcome
 
 pub fn client_node_resumed_model_journal_original(ClientNodeValuesPublication, @run_publication_host.ClientLocalNodeValuesPublicationBinding) -> @run_publication_host.ClientLocalNodeModelJournalOriginal?
@@ -9348,6 +9350,8 @@ pub type SalesforcePeekOutput
 
 #external
 pub type SalesforceResourceInstallation
+
+type StaticExplanationJsValue
 
 type StrategyHostManagedResultImport
 
