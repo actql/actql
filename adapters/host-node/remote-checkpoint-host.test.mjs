@@ -1426,6 +1426,73 @@ test('delegate immediate permit runs and immediate reject records nothing',
       .checkpoints()).items, []);
   });
 
+for (const sourceBacked of [false, true]) {
+test(`a completed Host decision returns its capacity while its ${sourceBacked ? 'Source' : 'Values'} Run is still active`, async t => {
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  let calls = 0;
+  let starts = 0;
+  let input = document, installation = {}, accountConfiguration;
+  if (sourceBacked) {
+    const directory = await mkdtemp(join(scratch, 'source-decision-capacity-'));
+    t.after(() => rm(directory, {recursive: true, force: true}));
+    const fixture = await loadTwoSourceFixtures(join(repository, 'adapters/host-node/fixtures/two-source'));
+    const {profiles, hostCapacityPolicy} = await installTwoSourceFixtures({root: directory, fixture, duckdb});
+    const profile = JSON.parse(await readFile(profiles.left, 'utf8'));
+    const sourceAccount = JSON.parse(profile.accountConfigurationWire);
+    sourceAccount.entries[0].outcome = 'delegate';
+    profile.accountConfigurationWire = canonicalJson(sourceAccount);
+    await writeFile(profiles.left, canonicalJson(profile));
+    const hostAccount = JSON.parse(runAcceptanceConfiguration('allow'));
+    hostAccount.entries[0].resource.any_of = ['result/single_source', 'run'];
+    hostAccount.entries[1].resource = {all: true};
+    hostAccount.entries[1].connection = {all: true};
+    accountConfiguration = canonicalJson(hostAccount);
+    installation = {directory, sourceProfilePath: profiles.left, hostCapacityPolicy};
+    input = fixture.leftOnly;
+  }
+  const host = await remoteHost(t, protectedHost('delegate', {
+    ...(accountConfiguration === undefined ? {} : {accountConfiguration}),
+    maxRetainedDecisions: 1,
+    answeringAuthorities: ['host-policy'],
+    decide(view) {
+      calls++;
+      return {decision: 'permit', subject: view.subject, authority: 'host-policy'};
+    },
+  }), {...installation, async beforeDispatch() {
+    if (++starts === 1) {
+      entered.resolve();
+      await release.promise;
+    }
+  }});
+  const client = await host.as('owner-token');
+  const signal = AbortSignal.timeout(10000);
+  const submit = nonce => client.startSource(input, {format: 'json',
+    submissionRef: client.newSubmission({nonce}), signal});
+  const first = submit('held-dispatch');
+  void first.catch(entered.reject);
+  const didEnter = await Promise.race([entered.promise.then(() => true),
+    new Promise(resolve => signal.addEventListener('abort', () => resolve(false), {once: true}))]);
+  let second;
+  try {
+    assert.equal(didEnter, true);
+    second = await submit('independent-dispatch');
+    assert.equal(calls, 2);
+  } finally {
+    release.resolve();
+  }
+  const original = await first;
+  for (const run of [original, second]) {
+    assert.equal((await run.wait({signal})).status, 'succeeded');
+  }
+  assert.notDeepEqual(original.ref, second.ref);
+  assert.equal(host.dispatches(), 2);
+  assert.equal(calls, 2);
+  await client.close();
+  await host.close();
+});
+}
+
 test('an accepted Host permit starts only on explicit cold resubmission, at most once', {timeout: 60000}, async t => {
   const childDirectory = process.env.ACTQL_TEST_STOP_ACCEPTED_PERMIT;
   if (childDirectory !== undefined) {

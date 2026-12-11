@@ -196,6 +196,7 @@ type Gate = Readonly<{
   counters(): Readonly<Record<Counter, number>>;
   resourceUsage(): Readonly<{retainedDecisions: number; scopeDecisions: number;
     inFlightDecisions: number; scopeInFlightDecisions: number}>;
+  releaseSettledDecisions(): void;
   close(): boolean; cleanupPending(): boolean; cleanup(): boolean;
 }>;
 type PendingDecision = {operation?: Promise<Decision>; settled?: boolean};
@@ -568,12 +569,15 @@ function gateFor(core: Core, context: Context, decide: Decide | undefined): Gate
     cache.delete(key);
     core.retention.entries--;
   };
-  const closeScope = () => {
-    closed = true;
-    core.capacity.scopes.delete(closeScope);
+  const releaseSettledDecisions = () => {
     for (const [key, entry] of cache) {
       if (entry.settled) release(key, entry);
     }
+  };
+  const closeScope = () => {
+    closed = true;
+    core.capacity.scopes.delete(closeScope);
+    releaseSettledDecisions();
     for (const entry of pending) entry.abort();
     return cache.size === 0 && pending.size === 0;
   };
@@ -1300,6 +1304,7 @@ function gateFor(core: Core, context: Context, decide: Decide | undefined): Gate
         scopeDecisions: cache.size, inFlightDecisions: core.pending.size,
         scopeInFlightDecisions: pending.size});
     },
+    releaseSettledDecisions,
     close: closeScope,
     cleanupPending() { return cache.size !== 0 || pending.size !== 0; },
     cleanup: closeScope,

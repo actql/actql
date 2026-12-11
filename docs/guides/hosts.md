@@ -255,10 +255,10 @@ const client = await connect({
 });
 ```
 
-Whatever the decider is, it can only decide. It cannot change what is written,
-and an unanswered or failing decider means nothing is dispatched. See
-[Effects and approvals](effects-and-approvals.md) for the Checkpoint that a
-deferred decision creates.
+The decider authorizes the operation with its prepared content. An unanswered
+or failing decider stops dispatch. A `defer` answer can create a Checkpoint at the
+`activation` and `effect_commit` boundaries. See
+[Effects and approvals](effects-and-approvals.md).
 
 ### Signers
 

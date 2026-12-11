@@ -5000,13 +5000,29 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       const scope = original.withDecisionContext({principal: original.principal, contextCid: original.contextCid});
       const work = requireSubmissionWork(request);
       work.decisionClosures.push(scope.close);
+      // The prepared Source occurrence owns its exact read decision. Return
+      // the callback's cache slot while retaining the live Account check.
+      let preparedDecision: Awaited<ReturnType<typeof scope.authorize>> | undefined;
       return Object.freeze({...access, authorization: {...scope,
-        authorize(boundary: Parameters<typeof scope.authorize>[0], tuple: Parameters<typeof scope.authorize>[1],
+        async authorize(boundary: Parameters<typeof scope.authorize>[0], tuple: Parameters<typeof scope.authorize>[1],
             options?: Parameters<typeof scope.authorize>[2]) {
           const subjectCid = checked(moon.clientNodeSourceDeciderSubject(requested, occurrence.stage, occurrence.input,
             occurrence.task, sourceRef, options?.subjectCid ?? '')) as string;
-          return requireAuthorizedDispatch(scope, boundary, tuple, {...options, subjectCid,
-            signal: options?.signal ?? work.request.signal, allowDeferral: false});
+          const signal = options?.signal ?? work.request.signal;
+          signal?.throwIfAborted();
+          if (preparedDecision?.boundary === boundary && preparedDecision.subjectCid === subjectCid &&
+              preparedDecision.tuple.connection === tuple.connection && preparedDecision.tuple.resource === tuple.resource &&
+              preparedDecision.tuple.operation === tuple.operation) {
+            scope.assertAccountCurrent(preparedDecision);
+            return preparedDecision;
+          }
+          try {
+            preparedDecision = await requireAuthorizedDispatch(scope, boundary, tuple, {...options, subjectCid,
+              signal, allowDeferral: false});
+            return preparedDecision;
+          } finally {
+            scope.releaseSettledDecisions();
+          }
         },
       }}) as SourceAccess;
     }
@@ -5237,8 +5253,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             return prepareInstalledAcquisition({
               preparedProgram: prepared, requestIdentity: requested,
               occurrence,
-              ...sequences, requireImmediateReadAuthorization: true,
-              requireSourceReadBeforeAdmission: signedSource,
+              // Replay already owns an immutable admission. Execution still
+              // checks the current Source read grant before acquisition.
+              ...sequences, requireImmediateReadAuthorization: retained === undefined,
+              requireSourceReadBeforeAdmission: signedSource && retained === undefined,
               decisionAccess: installedDecider === undefined || retained !== undefined ? undefined
                 : (access, sourceRef) => sourceDecisionAccess(submission, requested, occurrence, access, sourceRef),
             }, diagnostic);
@@ -5487,8 +5505,15 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         const gate = await createLocalAuthorizationGate({...localAuthorization, ...installedDecider, principal});
         work.decisionClosures.push(gate.close);
         const subjectCid = checked(moon.clientNodeRunDeciderSubject(original, namespaceId, siteKey, realization)) as string;
-        const decision = await gate.authorize('preparation', {connection: siteKey, resource: realization, operation: 'write'},
-          {subjectCid, signal: work.request.signal, allowDeferral: false});
+        let decision: Awaited<ReturnType<typeof gate.authorize>>;
+        try {
+          decision = await gate.authorize('preparation', {connection: siteKey, resource: realization, operation: 'write'},
+            {subjectCid, signal: work.request.signal, allowDeferral: false});
+        } finally {
+          // This scope decides once. Retain the original decision for live
+          // Account checks without charging its completed cache for the Run.
+          gate.releaseSettledDecisions();
+        }
         if (decision.action !== 'dispatch') {
           const refusal = new ExecutionAuthorizationError(decision);
           return {code: refusal.runtimeCode ?? 'ACTQL_E_DELEGATION_UNAVAILABLE', classification: 'operation_failed'};
@@ -7181,10 +7206,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             scope.namespaceId, scope.authorityScopeCid, after, pageSize)) as Readonly<{definitions: readonly string[]; next?: string}>;
           await Promise.all(page.definitions.map(runDefinitionCid => {
             const ref = {...scope, runDefinitionCid};
-            return retainModelResume(ref, () => open(ref).catch(cause => {
+            return retainModelResume(ref, () => open(ref)).catch(cause => {
               const failure = cause as ContinuationFailure;
               diagnostic('model_resume_failed', {ref, cause, code: failure?.code ?? failure?.message});
-            }));
+            });
           }));
           const next = runtimeUnboxedReferenceOption(page.next) as string | undefined;
           if (next === undefined) return;
