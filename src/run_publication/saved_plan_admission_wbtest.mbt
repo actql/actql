@@ -29,7 +29,7 @@ test "saved compiled Plan value admission preserves full identity and wire check
 }
 
 ///|
-test "saved Run Plan refuses foreign CID bindings before reading its map" {
+test "saved Run Plan opens its map only after the Run, view and Program identities match" {
   let plan = binding_construction_plan_fixture()
   let (foreign_run, _, _, _, _) = inspect_fixture()
   let definition_body = @json.object_without_field(
@@ -52,7 +52,7 @@ test "saved Run Plan refuses foreign CID bindings before reading its map" {
   let mut reads = 0
   let read_map = () => {
     reads += 1
-    binding_construction_map_fixture()
+    Some(binding_construction_map_fixture().value)
   }
   for
     (run, view_cid, program_cid) in [
@@ -80,4 +80,17 @@ test "saved Run Plan refuses foreign CID bindings before reading its map" {
     ).unwrap(),
   )
   assert_eq(reads, 1)
+  assert_true(
+    check_saved_run_plan_binding(
+      plan,
+      definition,
+      plan.identity,
+      program,
+      () => None,
+      65536,
+      8192,
+      64,
+    )
+    is Err(InvalidSavedLogicalMap),
+  )
 }
