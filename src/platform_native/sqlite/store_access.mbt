@@ -77,6 +77,15 @@ pub fn NativeStoreRead::scan_after(
 }
 
 ///|
+/// Seek the next private Effect Result recovery candidate in Run and key order.
+pub fn NativeStoreRead::scan_private_effect_result_recovery(
+  self : NativeStoreRead,
+  after_key : String,
+) -> Result[NativeJournalEntry, NativeSqliteIssue] {
+  self.0.scan_private_effect_result_recovery(after_key)
+}
+
+///|
 pub fn NativeStoreRead::observe_body_extent(
   self : NativeStoreRead,
   scope : String,

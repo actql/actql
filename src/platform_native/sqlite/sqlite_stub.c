@@ -915,10 +915,10 @@ static bool actql_initialize_schema(
     ") STRICT;"
     "CREATE TABLE IF NOT EXISTS actql_claims("
     ACTQL_CLAIMS_FIELDS
-    ") STRICT;"
-    "PRAGMA user_version=3;"
-    "COMMIT;";
-  if (actql_exec(database, schema) != SQLITE_OK) {
+    ") STRICT;";
+  if (actql_exec(database, schema) != SQLITE_OK ||
+      (version == 0 && actql_exec(database, ACTQL_LOCAL_SQLITE_PRIVATE_EFFECT_RESULT_RECOVERY_INDEX) != SQLITE_OK) ||
+      actql_exec(database, "PRAGMA user_version=3;COMMIT;") != SQLITE_OK) {
     ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_EXEC, database->library->exec)(database->database, "ROLLBACK", NULL, NULL, NULL);
     return false;
   }
@@ -1908,14 +1908,15 @@ static int32_t actql_database_scan_after(
   int32_t after_key_length,
   int64_t caller_body_limit, int extent_mode,
   const unsigned char *expected_key, int32_t expected_key_length,
-  int64_t expected_revision, int64_t expected_bytes
+  int64_t expected_revision, int64_t expected_bytes,
+  bool private_effect_recovery
 ) {
   if (database == NULL || !database->opened || !actql_database_library_available(database->library)) return 5;
   if (database->test_name_scan_refusal &&
       namespace_length == sizeof(ACTQL_LOCAL_SQLITE_NAMESPACE_SUBMISSION_NAMES) - 1 &&
       memcmp(namespace_bytes, ACTQL_LOCAL_SQLITE_NAMESPACE_SUBMISSION_NAMES,
              sizeof(ACTQL_LOCAL_SQLITE_NAMESPACE_SUBMISSION_NAMES) - 1) == 0) return -1;
-  bool reusable = extent_mode == 0 && database->library->reset != NULL &&
+  bool reusable = extent_mode == 0 && !private_effect_recovery && database->library->reset != NULL &&
     database->library->clear_bindings != NULL;
   if (reusable && database->record_read_in_use) {
     actql_replace_error_for(database->library, &database->error,
@@ -1928,6 +1929,7 @@ static int32_t actql_database_scan_after(
   if (statement == NULL) {
     code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, database->library->prepare_v2)(
       database->database,
+      private_effect_recovery ? ACTQL_LOCAL_SQLITE_PRIVATE_EFFECT_RESULT_RECOVERY :
       extent_mode == 1 ?
         "SELECT record_key, revision, length(body), typeof(body) = 'blob' FROM actql_records "
         "WHERE namespace = ?1 AND record_key > ?2 ORDER BY record_key COLLATE BINARY LIMIT 1" :
@@ -2050,7 +2052,17 @@ int32_t actql_native_sqlite_database_scan_after(
   int32_t after_key_length
 ) {
   return actql_database_scan_after(database, namespace_bytes, namespace_length,
-    after_key, after_key_length, -1, 0, NULL, 0, 0, 0);
+    after_key, after_key_length, -1, 0, NULL, 0, 0, 0, false);
+}
+
+int32_t actql_native_sqlite_database_scan_private_effect_result_recovery(
+  actql_native_sqlite_database *database,
+  moonbit_bytes_t after_key,
+  int32_t after_key_length
+) {
+  static const char owner[] = ACTQL_LOCAL_SQLITE_PRIVATE_EFFECT_RESULT_NAMESPACE;
+  return actql_database_scan_after(database, (moonbit_bytes_t)owner, sizeof(owner) - 1,
+    after_key, after_key_length, -1, 0, NULL, 0, 0, 0, true);
 }
 
 // A caller ceiling is only a physical copy bound, never a reservation or permit.
@@ -2064,7 +2076,7 @@ int32_t actql_native_sqlite_database_scan_after_with_body_limit(
 ) {
   if (max_body_bytes < 0) return 4;
   return actql_database_scan_after(database, namespace_bytes, namespace_length,
-    after_key, after_key_length, max_body_bytes, 0, NULL, 0, 0, 0);
+    after_key, after_key_length, max_body_bytes, 0, NULL, 0, 0, 0, false);
 }
 
 // A metadata-only first-row observation. The bounded key/control constructor
@@ -2075,7 +2087,7 @@ int32_t actql_native_sqlite_database_observe_scan_body_extent(
   moonbit_bytes_t after_key, int32_t after_key_length
 ) {
   return actql_database_scan_after(database, namespace_bytes, namespace_length,
-    after_key, after_key_length, -1, 1, NULL, 0, 0, 0);
+    after_key, after_key_length, -1, 1, NULL, 0, 0, 0, false);
 }
 
 // The caller has backed the observed extent before either body copy. Preserve
@@ -2091,7 +2103,7 @@ int32_t actql_native_sqlite_database_scan_exact_body_extent(
       expected_revision < 0 || expected_bytes < 0 || expected_bytes > INT32_MAX) return 4;
   return actql_database_scan_after(database, namespace_bytes, namespace_length,
     after_key, after_key_length, -1, 2, expected_key, expected_key_length,
-    expected_revision, expected_bytes);
+    expected_revision, expected_bytes, false);
 }
 
 /* This physical observation covers DML through routed transactions and

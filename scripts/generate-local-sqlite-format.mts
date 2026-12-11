@@ -31,6 +31,7 @@ type LocalFormat = {
       owner: 'node-keyed-raw'; nativeOpen: 'preserve'}>;
     physicalObjectTables: Readonly<Record<'physical_objects' | 'physical_object_preparations' | 'physical_object_usage', string>>;
   }>;
+  readonly privateEffectResultRecoveryIndex: CatalogEntry;
   readonly publicationStore: Readonly<{
     applicationId: number;
     resultsDirectory: string;
@@ -267,7 +268,27 @@ if (scopeIndex.kind !== 'index' || catalogNames.has(scopeIndex.name) ||
   throw new Error('Invalid Publication SQLite evidence scope index');
 }
 const publicationScopeIndex = {...scopeIndex, ddl: expandFormatReferences(scopeIndex.ddl)};
-publicationEntries.push(publicationScopeIndex);
+const privateEffectResultNamespace = 'effect_result_payload_owner';
+const privateEffectResultPredicate = `namespace = '${privateEffectResultNamespace}' AND NOT (revision = 1 AND body = X'72657469726564')`;
+// Valid owners all have a 71-byte Run key. Keep malformed owners in the
+// same index so Native recovery still reports their state collision.
+const privateEffectResultBody = 'CAST(body AS TEXT)';
+const privateEffectResultRun = `json_extract(${privateEffectResultBody}, '$[2]')`;
+const privateEffectResultCursor = `(CASE WHEN json_valid(${privateEffectResultBody}) THEN CASE ` +
+  `WHEN json_type(${privateEffectResultBody}, '$[2]') = 'text' AND length(CAST(${privateEffectResultRun} AS BLOB)) = 71 ` +
+  `THEN ${privateEffectResultRun} ELSE '' END ELSE '' END || ':' || record_key)`;
+const privateEffectResultIndexOriginal = definition.privateEffectResultRecoveryIndex;
+replacements.set('privateEffectResultRecovery.name', privateEffectResultIndexOriginal.name);
+replacements.set('privateEffectResultRecovery.table', privateEffectResultIndexOriginal.table);
+replacements.set('privateEffectResultRecovery.predicate', privateEffectResultPredicate);
+replacements.set('privateEffectResultRecovery.cursor', privateEffectResultCursor);
+const privateEffectResultRecoveryIndex = {...privateEffectResultIndexOriginal,
+  ddl: expandFormatReferences(privateEffectResultIndexOriginal.ddl)};
+publicationEntries.push(publicationScopeIndex, privateEffectResultRecoveryIndex);
+const readPrivateEffectResultRecovery = 'SELECT record_key, revision, body, typeof(body) = \'blob\' ' +
+  `FROM main.${privateEffectResultRecoveryIndex.table} INDEXED BY ${privateEffectResultRecoveryIndex.name} ` +
+  `WHERE ${privateEffectResultPredicate} AND namespace = ?1 AND ${privateEffectResultCursor} > ?2 ` +
+  `ORDER BY ${privateEffectResultCursor} LIMIT 1`;
 const publication = {
   applicationId: publicationId,
   storeLocation: {resultsDirectory, publicationDatabaseFile},
@@ -291,7 +312,7 @@ replacements.set('pendingEffectHolding.name', pendingEffectHoldingOriginal.name)
 replacements.set('pendingEffectHolding.table', pendingEffectHoldingOriginal.table);
 replacements.set('pendingEffectHolding.predicate', pendingEffectHolding);
 const pendingEffectHoldingIndex = {...pendingEffectHoldingOriginal, ddl: expandFormatReferences(pendingEffectHoldingOriginal.ddl)};
-const combinedIndexes = [publicationScopeIndex, pendingContentIndex, pendingEffectHoldingIndex];
+const combinedIndexes = [publicationScopeIndex, pendingContentIndex, pendingEffectHoldingIndex, privateEffectResultRecoveryIndex];
 const physicalObjectCatalog = Object.fromEntries(
   Object.entries(definition.combinedStore.physicalObjectTables).map(([name, ddl]) => [name, {
     kind: 'table' as const, name, table: name, ddl,
@@ -472,6 +493,9 @@ generated('src/platform_native/sqlite/local_sqlite_format_generated.h',
   '  ACTQL_LOCAL_SQLITE_JOURNAL_CATALOG_ENTRIES\n};\n' +
   Object.entries(statements).map(([name, sql]) =>
     `#define ACTQL_LOCAL_SQLITE_${name.replace(/[A-Z]/gu, letter => '_' + letter).toUpperCase()} ${quoted(sql)}\n`).join('') +
+  `#define ACTQL_LOCAL_SQLITE_PRIVATE_EFFECT_RESULT_RECOVERY_INDEX ${quoted(privateEffectResultRecoveryIndex.ddl)}\n` +
+  `#define ACTQL_LOCAL_SQLITE_PRIVATE_EFFECT_RESULT_NAMESPACE ${quoted(privateEffectResultNamespace)}\n` +
+  `#define ACTQL_LOCAL_SQLITE_PRIVATE_EFFECT_RESULT_RECOVERY ${quoted(readPrivateEffectResultRecovery)}\n` +
   `#define ACTQL_LOCAL_SQLITE_PUBLICATION_APPLICATION_ID ${publicationId}\n` +
   `#define ACTQL_LOCAL_SQLITE_PUBLICATION_RESULTS_DIRECTORY ${quoted(resultsDirectory)}\n` +
   `#define ACTQL_LOCAL_SQLITE_PUBLICATION_DATABASE_FILE ${quoted(publicationDatabaseFile)}\n` +

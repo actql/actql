@@ -462,3 +462,122 @@ test "private Effect Result recovery distinguishes preapproval death, pending pu
     crypto.close_checked().unwrap()
   }
 }
+
+///|
+extern "C" fn effect_recovery_sql_steps(tag : Int32) -> Int64 = "actql_native_timing_counter_value"
+
+///|
+test "private Effect Result recovery visits live owners and reads their shared Run once" {
+  for retired in [0, 100, 1000] {
+    let label = "private-result-recovery-index-\{retired}"
+    guard native_payload_fixture(label, 65536L)
+      is Some((store, authority, _, _)) else {
+      return
+    }
+    let fixture = native_commit_fixture(store, authority, label)
+    let request = private_result_test_request(fixture, label)
+    let run_key = @run_host.client_request_scope_cid(request)
+    let run_definition_cid = @publication.publication_contract_identity(
+      fixture.run_definition,
+    )
+    let run_id = @publication.run_definition_run_id(fixture.run_definition).unwrap()
+    let checkpoint = private_result_test_checkpoint(
+      fixture.run_definition,
+      run_id,
+    )
+    let waiting = @checkpoint.prepare_waiting_run_state_body(
+      checkpoint,
+      "2026-09-20T00:00:02.000Z",
+      ["answer"],
+      private_result_test_limits,
+    ).unwrap()
+    let body = private_result_test_run_wire(
+      request,
+      fixture.run_definition,
+      checkpoint,
+      Some(waiting),
+    )
+    store.database.insert("client_runs", run_key, body).unwrap() |> ignore
+    for i in 0..<retired {
+      let key = native_payload_cid("retired-private-result-\{i}")
+      store.database
+      .insert(EFFECT_RESULT_OWNER_NAMESPACE, key, b"staged")
+      .unwrap()
+      |> ignore
+      store.database
+      .compare_exchange(EFFECT_RESULT_OWNER_NAMESPACE, key, 0L, b"retired")
+      .unwrap()
+      |> ignore
+    }
+    for i in 0..<2 {
+      let label = label + "-owner-\{i}"
+      let private_request = native_payload_request(authority, label, 1024L)
+      store
+      .with_write(write => {
+        register_private_result_intent(
+          write,
+          private_request,
+          run_definition_cid,
+          (run_key, checkpoint.checkpoint_cid),
+        )
+      })
+      .unwrap()
+    }
+    let measure = @env.get_env_var("ACTQL_NATIVE_TIMINGS") == Some("1")
+    let scan_and_recover = store
+      .with_write(write => {
+        let read = write.read_access()
+        let before_scan = effect_recovery_sql_steps(2)
+        let first = read.scan_private_effect_result_recovery("")
+        let (ordered, exhausted) = if first is Ok(first) &&
+          read.scan_private_effect_result_recovery(run_key + ":" + first.key)
+          is Ok(next) {
+          (
+            first.key < next.key,
+            read.scan_private_effect_result_recovery(run_key + ":" + next.key)
+            is Err(@sqlite.NotFound),
+          )
+        } else {
+          (false, false)
+        }
+        let owner_steps = effect_recovery_sql_steps(2) - before_scan
+        let before_recovery = effect_recovery_sql_steps(2)
+        let recovered = recover_private_effect_results(store, write, None)
+        let total_steps = effect_recovery_sql_steps(2) - before_recovery
+        Ok((ordered, exhausted, owner_steps, total_steps, recovered))
+      })
+      .unwrap()
+    let (ordered, exhausted, owner_steps, total_steps, recovered) = scan_and_recover
+    assert_true(ordered && exhausted)
+    assert_true(recovered is Ok(0))
+    if measure {
+      assert_eq(owner_steps, 3L)
+      assert_eq(total_steps - owner_steps, 1L)
+      println(
+        "private_result_recovery retired=\{retired} fetched=2 run_reads=\{total_steps - owner_steps}",
+      )
+    }
+
+    // Only an exact, revision-one tombstone is a valid exclusion.
+    store.database
+    .insert(EFFECT_RESULT_OWNER_NAMESPACE, "invalid-owner", b"staged")
+    .unwrap()
+    |> ignore
+    store.database
+    .compare_exchange(
+      EFFECT_RESULT_OWNER_NAMESPACE,
+      "invalid-owner",
+      0L,
+      b"invalid",
+    )
+    .unwrap()
+    |> ignore
+    assert_true(
+      store.with_write(write => {
+        recover_private_effect_results(store, write, None)
+      })
+      is Err(StateCollision),
+    )
+    private_result_test_crash(store)
+  }
+}

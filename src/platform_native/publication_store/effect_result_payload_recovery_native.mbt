@@ -137,12 +137,19 @@ fn decode_private_effect_run(
 }
 
 ///|
-fn private_result_checkpoint_visible(
+priv enum EffectResultRecoveryRun {
+  MissingRun
+  DeferredRun
+  ObservedRun(String, String?, Bool)
+}
+
+///|
+fn read_private_result_recovery_run(
   store : Store,
   read : @sqlite.NativeStoreRead,
-  owner : EffectResultPayloadOwner,
+  run_key : String,
   quote : ((@run_host.ClientRunJournalConstruction) -> (Int64, Int64, Int64)?)?,
-) -> Result[Bool, NativePublicationStoreIssue] {
+) -> Result[EffectResultRecoveryRun, NativePublicationStoreIssue] {
   // The exact Native Run row can include the publication and effect
   // originals in addition to the ordinary Journal body. Use the Store's
   // existing bounded extent read and preserve revision and BLOB checks.
@@ -152,7 +159,7 @@ fn private_result_checkpoint_visible(
     read_publication_bounded_row(
       read,
       "client_runs",
-      owner.run_key,
+      run_key,
       if quote is None {
         maximum.min(ordinary)
       } else {
@@ -160,24 +167,27 @@ fn private_result_checkpoint_visible(
       },
     ) {
     Ok(value) => value
-    Err(@sqlite.NotFound) => return Ok(false)
+    Err(@sqlite.NotFound) => return Ok(MissingRun)
     // Cleanup-only Store access cannot fund a larger decode. Keep the
     // exact durable owner for the observation original; absence of a
     // decoded checkpoint is no evidence that retirement is safe.
     Err(@sqlite.BodyTooLarge) if quote is None && maximum > ordinary =>
-      return Ok(true)
+      return Ok(DeferredRun)
     Err(issue) => return Err(Database(issue))
   }
   let run = match decode_private_effect_run(store, read, row, quote) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  guard @run_host.client_request_scope_cid(run.request) == owner.run_key &&
-    @publication.publication_contract_identity(run.definition) ==
-    owner.run_definition_cid else {
+  guard @run_host.client_request_scope_cid(run.request) == run_key else {
     return Err(StateCollision)
   }
-  guard run.checkpoint is Some(wire) else { return Ok(false) }
+  let definition_cid = @publication.publication_contract_identity(
+    run.definition,
+  )
+  guard run.checkpoint is Some(wire) else {
+    return Ok(ObservedRun(definition_cid, None, false))
+  }
   let limits : @checkpoint.WireLimits = {
     max_wire_bytes: 65536,
     max_nodes: 4096,
@@ -205,18 +215,36 @@ fn private_result_checkpoint_visible(
     @decode.lookup(checkpoint_record, "checkpoint") is Some(checkpoint) &&
     @decode.text(checkpoint) is Ok(checkpoint_wire) &&
     @checkpoint.admit_checkpoint_wire(checkpoint_wire, limits) is Ok(artifact) &&
-    artifact.checkpoint_cid == owner.checkpoint_cid &&
-    artifact.checkpoint.run_definition_cid() == Some(owner.run_definition_cid) &&
+    artifact.checkpoint.run_definition_cid() == Some(definition_cid) &&
     @decode.lookup(checkpoint_record, "state") is Some(state) &&
     @decode.text(state) is Ok(state_wire) &&
     @checkpoint.admit_run_state_wire(state_wire, limits) is Ok(observed) &&
     @publication.run_definition_run_id(run.definition) == Ok(observed.run_id) else {
     return Err(StateCollision)
   }
-  match observed.status {
-    Succeeded | Failed | Cancelled => Ok(false)
+  let visible = match observed.status {
+    Succeeded | Failed | Cancelled => false
     Preparing | Running | WaitingCheckpoint | Resuming | NeedsReconciliation =>
-      Ok(true)
+      true
+  }
+  Ok(ObservedRun(definition_cid, Some(artifact.checkpoint_cid), visible))
+}
+
+///|
+fn EffectResultRecoveryRun::visible(
+  self : Self,
+  owner : EffectResultPayloadOwner,
+) -> Result[Bool, NativePublicationStoreIssue] {
+  match self {
+    MissingRun => Ok(false)
+    DeferredRun => Ok(true)
+    ObservedRun(definition, checkpoint, visible) =>
+      if definition != owner.run_definition_cid ||
+        (checkpoint is Some(value) && value != owner.checkpoint_cid) {
+        Err(StateCollision)
+      } else {
+        Ok(visible)
+      }
   }
 }
 
@@ -275,21 +303,30 @@ fn recover_private_effect_results(
   let read = write.read_access()
   let mut cursor = ""
   let mut reclaimed = 0
+  let mut current_run_key = ""
+  let mut current_run = MissingRun
   while true {
-    let row = match read.scan_after(EFFECT_RESULT_OWNER_NAMESPACE, cursor) {
+    let row = match read.scan_private_effect_result_recovery(cursor) {
       Ok(value) => value
       Err(@sqlite.NotFound) => break
       Err(issue) => return Err(Database(issue))
-    }
-    cursor = row.key
-    if row.revision == 1L && row.body == b"retired" {
-      continue
     }
     guard row.revision == 0L &&
       decode_effect_result_payload_owner(row.body) is Some(owner) else {
       return Err(StateCollision)
     }
-    match private_result_checkpoint_visible(store, read, owner, quote) {
+    // The index groups owners by Run. Keep only this Run's checked identity
+    // and status; the decoded journal and checkpoint can be released here.
+    cursor = owner.run_key + ":" + row.key
+    if owner.run_key != current_run_key {
+      current_run = match
+        read_private_result_recovery_run(store, read, owner.run_key, quote) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      current_run_key = owner.run_key
+    }
+    match current_run.visible(owner) {
       Ok(true) => ()
       Err(issue) => return Err(issue)
       Ok(false) =>
