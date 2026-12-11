@@ -643,6 +643,7 @@ import {appendFileSync, readFileSync, writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {createServer} from 'node:https';
 import {createRequire} from 'node:module';
+import {DatabaseSync} from 'node:sqlite';
 import {observeTwoSourceProvider} from './two-source-public-query.mjs';
 import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from './model-resource-cut.fixture.mjs';
 import {createInferFailureObserver, waitForPackedCompositionCheckpoint, effectBoundaryFailureData,
@@ -788,6 +789,21 @@ let remoteServer;
 const assertCombinedJournal = targetReadCombined
   ? observeLegacyModelDatabaseOpens(resolve(installation.directory, 'state', 'client.sqlite3'))
   : undefined;
+const watchedJournal = process.env.PACKED_CHECK_EFFECT_HOLDINGS === '1'
+  ? resolve(installation.directory, 'state', 'client.sqlite3') : undefined;
+const originalExec = DatabaseSync.prototype.exec;
+if (watchedJournal) DatabaseSync.prototype.exec = function(sql) {
+  if (sql === 'COMMIT' && this.location() === watchedJournal) {
+    const revisions = this.prepare(
+      "SELECT revision FROM actql_records WHERE namespace = 'effect_source_custody' " +
+      "AND instr(record_key, '/') = 0 ORDER BY record_key",
+    ).all().map(row => row.revision);
+    originalExec.call(this, sql);
+    appendFileSync('effect-holding-commits.jsonl', JSON.stringify(revisions) + '\\n');
+    return;
+  }
+  originalExec.call(this, sql);
+};
 let connection = {mode: 'local', owner: 'local',
   durability: 'durable', installation};
 if (process.env.PACKED_RCE_TRANSPORT === 'https') {
@@ -1406,12 +1422,13 @@ try {
   const sourceCustody = new DatabaseSync(join(effectDirectory, 'state', 'client.sqlite3'), {readOnly: true});
   try {
     const members = sourceCustody.prepare(
-      "SELECT record_key, CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = 'effect_source_custody' AND instr(record_key, '/') = 0",
+      "SELECT record_key, revision, CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = 'effect_source_custody' AND instr(record_key, '/') = 0",
     ).all().map(row => {
       assert.equal(typeof row.wire, 'string');
       assert.doesNotMatch(row.wire as string, /record-[13]|key-[13]/u);
       const body = JSON.parse(row.wire as string);
       assert.equal(row.record_key, body.holding_cid);
+      assert.equal(row.revision, 0, 'both original holdings are pending before publication');
       return body;
     });
     assert.equal(members.length, 2);
@@ -1447,8 +1464,15 @@ try {
   assert.equal((await runChild('effect-run.mjs', effectEnvironment,
     ['answer'])).trim(), 'approved');
   assert.equal(server.seen.filter(item => item.method === 'PATCH').length, 0);
-  assert.equal((await runChild('effect-run.mjs', effectEnvironment,
+  assert.equal((await runChild('effect-run.mjs', {...effectEnvironment, PACKED_CHECK_EFFECT_HOLDINGS: '1'},
     ['resume'])).trim(), 'published');
+  const publicationCommits = (await readFile(join(root, 'effect-holding-commits.jsonl'), 'utf8'))
+    .trim().split('\n').map(line => JSON.parse(line) as number[]);
+  const firstPublished = publicationCommits.findIndex(revisions => revisions.includes(2));
+  assert.ok(firstPublished >= 0, 'observe the original publication COMMIT');
+  assert.deepEqual(publicationCommits[firstPublished], [2, 2],
+    'both original holdings leave the pending index in that same COMMIT');
+  console.log('packed Effect publication retires both holdings in one COMMIT');
   // Each row of each Resource once.
   assert.deepEqual(server.seen.filter(item => item.method === 'PATCH')
     .map(item => item.path.split('/').slice(-2).join('/')).sort(),

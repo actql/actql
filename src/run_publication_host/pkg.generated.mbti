@@ -122,6 +122,8 @@ pub fn admit_client_effect_serialization_captured_input(ClientCompiledRun, Prepa
 
 pub fn admit_client_effect_serialization_whole_captured_input(ClientCompiledRun, PreparedClientEffectComputation, @execution_query.CapturedInputSource, @execution_query.CapturedSourceRelationIdentity, @sourceview_resolution.SourceAcquisition, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, String, String, String) -> Result[ClientSerializationCapturedInput, @run_publication.RunEvidenceValueIssue]
 
+pub fn admit_client_effect_target_checkpoint_gate(String, String, String, Int32, (Int32) -> Bool, (Int32, Int32, Int32) -> Bool) -> Result[(@checkpoint_runtime.SealedCheckpoint, ClientEffectCheckpointAuthorization, Bytes), ClientEffectWaitingStepIssue]
+
 pub fn admit_client_host_signer_configuration(String, ClientHostSignerReadLimits) -> Result[ClientHostSignerConfiguration, ClientHostSignerConfigurationIssue]
 
 pub fn admit_client_infer_captured_input(PreparedClientProgram, Int32, @execution_query.CapturedInputSource, @execution_query.CapturedSourceRelationIdentity, @query_planning.QueryRequirement, @run_publication.RunEvidenceValue, @run_publication.ModelSourceObservation) -> Result[ClientInferCapturedInput, ClientInferCallScopeIssue]
@@ -1087,6 +1089,8 @@ pub fn client_effect_static_computation_plan_view(PreparedClientEffectComputatio
 pub fn client_effect_static_declarations(PreparedClientEffectComputation, ClientEffectCompilation, Int32, Int32) -> Result[ClientEffectStaticDeclarationSet, ClientEffectStaticDeclarationIssue]
 
 pub fn client_effect_table_write_binding(PreparedClientEffectComputation, Int32, String, Int32) -> Result[(String, String, String?, String?, String, String)?, ClientEffectMemberDescriptorIssue]
+
+pub fn client_effect_target_checkpoint_review_body(@checkpoint_runtime.SealedCheckpoint, String, Int32, (Int32) -> Bool) -> Result[Bytes, ClientCheckpointJournalIssue]
 
 pub fn client_effect_target_installations_data_equal(Array[String], Array[String]) -> Bool
 
@@ -4509,6 +4513,7 @@ pub(all) enum ClientCheckpointReplacementIssue {
 
 pub(all) enum ClientCheckpointReviewOriginal {
   EffectReview(ClientEffectCheckpointOriginal)
+  TargetReadReview(ClientEffectCheckpointOriginal)
   ModelReview(ClientModelWaitingOriginal)
   ClosedModelReview(ClientClosedModelCheckpointOriginal)
 }
@@ -4612,6 +4617,7 @@ pub(all) enum ClientConfiguredEffectResumeStep {
 
 pub(all) enum ClientConfiguredResolutionOriginal {
   EffectResolutionOriginal(ClientEffectCheckpointOriginal)
+  TargetReadResolutionOriginal(ClientEffectCheckpointOriginal)
   ClosedModelResolutionOriginal(ClientRequestIdentity, ClientCheckpointJournalRecord)
   ModelResolutionOriginal(ClientModelWaitingOriginal, @checkpoint_runtime.ModelCheckpointBinding)
 }
@@ -6821,6 +6827,7 @@ pub fn ClientLocalNodeValuesStartStep::effect_source_original(Self) -> (@run_pub
 pub fn ClientLocalNodeValuesStartStep::install_effect_capture_publisher(Self, ClientLocalPublicationStoreOriginal, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, () -> @execution_authorization.AdmittedAccountConfiguration?, () -> Bool, (@run_publication.PublicationPublisherAuthorization) -> Bool) -> Result[@run_publication.PublicationPublisherPort, @run_publication.PublicationPublisherIssue]
 pub fn ClientLocalNodeValuesStartStep::prepare_effect_dependency_payload(Self, @physical_strategy_host.CapturedEffectInputs, Int32, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], @execution_relation.CompletedOutputExport, @execution_relation.CompletedRelationExportReceipt, PublicationOutputExportLimits, String, Int32) -> Result[(@publication_payload.PublicationPayloadRequest, String, () -> Result[PublicationOutputReplay, PublicationOutputExportIssue]), ClientEffectSourcePayloadIssue]
 pub fn ClientLocalNodeValuesStartStep::prepare_effect_source_payload(Self, @physical_strategy_host.CapturedEffectInputs, Int32, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], @run_publication.CapturedEffectSourceArtifact, @execution_relation.CompletedOutputExport, @execution_relation.CompletedRelationExportReceipt, PublicationOutputExportLimits, String, Int32, Int32) -> Result[ClientEffectSourcePayload, ClientEffectSourcePayloadIssue]
+pub fn ClientLocalNodeValuesStartStep::prepare_effect_target_waiting(Self, @checkpoint_runtime.SealedCheckpoint, ClientEffectCheckpointAuthorization, @checkpoint_runtime.ResumeBinding, String, (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int32, Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[(ClientJournalPhysicalWritePlan, ClientCheckpointJournalRecord), ClientEffectWaitingStepIssue]
 pub fn ClientLocalNodeValuesStartStep::prepare_effect_waiting(Self, @checkpoint_runtime.SealedCheckpoint, @checkpoint_runtime.ResumeBinding, String, effect_authorization? : ClientEffectCheckpointAuthorization?, claims? : FixedArray[ClientEffectDispatchClaim], before_decode? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, before_checkpoint? : (() -> Bool)?, before_encode? : ((Int32, Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientEffectWaitingStep, ClientEffectWaitingStepIssue]
 pub fn ClientLocalNodeValuesStartStep::retained_reservation(Self) -> Bool
 
