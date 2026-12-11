@@ -26,7 +26,7 @@ type ObserveEntry = (entry: ModelEntry) => Awaitable<EntryObservation | undefine
 type ReadEntry = (slot: number) => ModelEntry | undefined;
 export type PersistOriginalModelSettlement = (operation: Operation, entry: ModelEntry, capture?: Readonly<{
   settlement: unknown; exporter: unknown; wire: string;
-}>) => Promise<Readonly<{state: 'SavedSuccess' | 'SavedFailure'; reportRecoveredFailure?(): void}>>;
+}>) => Promise<Readonly<{state: 'SavedSuccess' | 'SavedFailure' | 'StoppedWriteRefused'; reportRecoveredFailure?(): void}>>;
 export type RetainStoppedModelEvidence = (operation: Operation, entry: ModelEntry) => Promise<void>;
 type EntryJournal = Readonly<{observe: ObserveEntry; entry: ReadEntry; runEvidence?: NodeModelRunEvidence;
   persistOriginalSettlement?: PersistOriginalModelSettlement;
@@ -133,6 +133,7 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
   let persistOriginalSettlement: PersistOriginalModelSettlement | undefined;
   let retainStoppedModelEvidence: RetainStoppedModelEvidence | undefined;
   let durableSettlements: Map<number, string> | undefined = new Map();
+  let refusedStoppedAttempts: Map<number, string> | undefined;
   let cleanupFlight: Promise<boolean> | undefined;
   let publicationCleanupFlight: Promise<boolean> | undefined,
     publicationRetirementFlight: Promise<boolean> | undefined;
@@ -168,6 +169,7 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
     wire = '';
     modelEvidence = undefined;
     durableSettlements = undefined;
+    refusedStoppedAttempts = undefined;
     observeModelEntry = undefined;
     modelEntryFor = undefined;
     runEvidence = undefined;
@@ -369,6 +371,8 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
       // Other/unknown attempts still retire their original reader below.
       const acknowledgedAttempt = durableSettlements!.get(slot);
       if (acknowledgedAttempt !== undefined && (entry === undefined || acknowledgedAttempt === entry.attemptCid)) continue;
+      const refusedAttempt = refusedStoppedAttempts?.get(slot);
+      if (refusedAttempt !== undefined && refusedAttempt === entry?.attemptCid) continue;
       if (typeof operation!.advanceStoppedAttemptUsage !== 'function') {
         throw new Error('InstalledInferRawUsageUnavailable');
       }
@@ -395,11 +399,17 @@ export function openNodeInferCaptureCustody<Value extends Publication>({moon, co
         if (entry === undefined) throw new Error('InferStoppedAttemptEntryMissing');
         if (terminalFailure && persistOriginalSettlement !== undefined) {
           const saved = await persistOriginalSettlement(operation!, entry);
-          if (saved.state !== 'SavedFailure') throw new Error('InferSettlementNotDurable');
-          durableSettlements!.set(slot, entry.attemptCid);
-          await faultInjection?.('infer_model_settlement_committed', {
-            slot, scopeCid: entry.scopeCid, attemptCid: entry.attemptCid, state: saved.state,
-          });
+          if (saved.state !== 'SavedFailure' && saved.state !== 'StoppedWriteRefused') {
+            throw new Error('InferSettlementNotDurable');
+          }
+          if (saved.state === 'SavedFailure') {
+            durableSettlements!.set(slot, entry.attemptCid);
+            await faultInjection?.('infer_model_settlement_committed', {
+              slot, scopeCid: entry.scopeCid, attemptCid: entry.attemptCid, state: saved.state,
+            });
+          } else {
+            (refusedStoppedAttempts ??= new Map()).set(slot, entry.attemptCid);
+          }
           continue;
         }
         if (!terminalFailure && retainStoppedModelEvidence !== undefined) {

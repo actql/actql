@@ -317,7 +317,11 @@ fn check_original_mock_attempt_capacity(
       purpose.limits.ledger,
       state.reservations.length(),
       state.restored_calls.length(),
-      state.unknown_calls.length(),
+      if state.quantity_capacity is Some(_) {
+        0
+      } else {
+        state.unknown_calls.length()
+      },
       transfer,
     ) {
     Err(issue) => return Err(issue)
@@ -332,9 +336,9 @@ fn check_original_mock_attempt_capacity(
 }
 
 ///|
-// An authenticated saved attempt is spent, including Unknown. Reconciliation
-// may additionally own a read reservation for that slot; count both duties,
-// not their union by row/slot. This restriction issues no resource allowance.
+// An authenticated saved attempt is spent, including Unknown. Unknown
+// attempts with quantity accounting are already counted as reservations.
+// A separate read reservation, when needed, still counts separately.
 fn check_original_mock_attempt_budget(
   bound : @resources.LedgerLimits,
   reservations : Int32,
@@ -386,7 +390,11 @@ fn check_original_mock_saved_attempt(
     purpose.limits.ledger,
     state.reservations.length(),
     state.restored_calls.length(),
-    state.unknown_calls.length(),
+    if state.quantity_capacity is Some(_) {
+      0
+    } else {
+      state.unknown_calls.length()
+    },
     state.limits.max_request_bytes + state.limits.max_response_bytes,
   )
 }
