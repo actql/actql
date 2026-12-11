@@ -45,7 +45,46 @@ pub fn PublicationCommitPreparation::prepare_committed_run_state_wire(
     Ok(inputs) => inputs
     Err(issue) => return Err(Commit(issue))
   }
-  let computation = inputs.computation
+  committed_run_state_wire_from_original(
+    inputs.computation,
+    observed_at,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+/// The same checked publication supplies the terminal state and the rows held
+/// by the current Store Write. Nothing here acknowledges that Write.
+pub fn CommittedPublicationConfirmation::prepare_run_state(
+  self : Self,
+  observed_at : String,
+) -> Result[
+  (PublicationContract, PublicationContract, String),
+  ObservedPublicationRunStateIssue,
+] {
+  let computation = self.inputs.computation
+  committed_run_state_wire_from_original(
+    computation, observed_at, 65536, 8192, 64,
+  ).map(wire => (computation.run_definition, computation.manifest, wire))
+}
+
+///|
+pub fn CommittedPublicationConfirmation::request_and_index(
+  self : Self,
+) -> (PublicationContract, PublicationContract) {
+  (self.inputs.request, self.inputs.index_entry)
+}
+
+///|
+fn committed_run_state_wire_from_original(
+  computation : ComputationEvidenceInputs,
+  observed_at : String,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, ObservedPublicationRunStateIssue] {
   let run_id = match run_definition_run_id(computation.run_definition) {
     Ok(value) => value
     Err(issue) => return Err(Projection(issue))

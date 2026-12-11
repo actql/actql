@@ -546,6 +546,56 @@ export async function runNativeSaveVerificationCancellationScenario({root, binar
   }
 }
 
+export async function runNativeAtomicPublicationCrashScenario({root, binary, environment, run}: {
+  root: string; binary: string; environment: NodeJS.ProcessEnv;
+  run: (args: readonly string[], cwd: string) => Promise<CommandResult>;
+}) {
+  const project = join(root, 'native-publication-commit-reopen');
+  const installation = await run(['init', '--template', 'deal-review-mock', project], root);
+  assert.equal(installation.signal, null, installation.stderr);
+  assert.equal(installation.code, 0, installation.stderr);
+  const rows = 16;
+  const {names, program} = cancellationProgram(rows, 1);
+  await writeFile(join(project, 'atomic-publication.json'), JSON.stringify(program), {mode: 0o600, flag: 'wx'});
+  const db = new DatabaseSync(join(project, '.actql', 'state', 'client.sqlite3'), {readOnly: true});
+  const owner = stoppedNative(binary, ['run', 'atomic-publication.json', '--format', 'json', '--json'], project, {
+    ...environment, ACTQL_NATIVE_TIMINGS: '1', ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS: 'publication-commit-race',
+  });
+  try {
+    const marker = 'ACTQL_NATIVE_PUBLICATION_COMMITTED\n';
+    const deadline = Date.now() + 120_000;
+    while (!owner.stderrText().includes(marker) && owner.child.exitCode === null &&
+        owner.child.signalCode === null && Date.now() < deadline) await pause(2);
+    assert(owner.stderrText().includes(marker), owner.stderrText());
+    assert.equal(db.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'public_index'").get()!.count, 1);
+    const indexes = db.prepare("SELECT body FROM actql_records WHERE namespace = 'client_run_id_index'").all();
+    assert.equal(indexes.length, 1);
+    await writeFile(join(project, 'committed-submission.json'), asBody(indexes[0]!.body));
+    assert(owner.child.kill('SIGKILL'));
+    const stopped = await owner.completed;
+    assert.equal(stopped.signal, 'SIGKILL');
+    assert.equal(stopped.stdout, '', 'the publishing command died before acknowledgement');
+    const found = json(await run(['--mode', 'local', 'lookup-submission',
+      '--submission-ref-file', 'committed-submission.json'], project)) as Lookup;
+    const result = await run(['result', found.requestId, '--result', names[0]!, '--format', 'jsonl'], project);
+    assert.equal(result.signal, null, result.stderr);
+    assert.equal(result.code, 0, result.stderr);
+    const lines = result.stdout.trimEnd().split('\n');
+    assert.equal(lines.length, rows);
+    for (const [index, line] of lines.entries()) {
+      assert.deepEqual(JSON.parse(line), {x: index.toString() + 'q'.repeat(280)});
+    }
+    const status = json(await run(['status', found.requestId, '--json'], project));
+    assert.equal(status.status, 'succeeded');
+    assert.equal(db.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'public_index'").get()!.count, 1);
+    return {rows, published: 1};
+  } finally {
+    db.close();
+    if (owner.child.exitCode === null && owner.child.signalCode === null) owner.child.kill('SIGKILL');
+    await owner.completed;
+  }
+}
+
 export async function runNativeSaveBeforeAllocationCancellationScenario({root, binary, environment, run, headerRace = false}: {
   root: string; binary: string; environment: NodeJS.ProcessEnv;
   run: (args: readonly string[], cwd: string) => Promise<CommandResult>; headerRace?: boolean;

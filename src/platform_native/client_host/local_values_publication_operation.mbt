@@ -35,6 +35,7 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
   independent : () -> NativeClientPublicationFenceResult,
   borrowed : (NativeClientBorrowedJournalWrite) -> NativeClientPublicationFenceResult,
   atomic_publication~ : Bool = false,
+  terminal~ : NativeAtomicValuesTerminal? = None,
 ) -> NativeClientPublicationFenceResult {
   let receiver = self.operation.receiver
   guard receiver.domain is StoreBusinessDomain(execution) &&
@@ -94,6 +95,27 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
       )
       is Ok(true)
     }
+    let operations = queries.operation_access()
+    let terminal_result : Ref[(NativeClientSavedRunState, String)?] = Ref(None)
+    let save_terminal : ((
+      NativeClientRunRecord,
+      @native_publication.NativeRunPublicationResult,
+    ) -> Result[Unit, NativeClientRunJournalIssue])? = terminal.map(terminal => {
+      (run, result) => {
+        guard confirmation.val is Some(staged) else { return Err(CustodyLost) }
+        terminal
+        .save_locked(
+          host,
+          self.request,
+          run,
+          result,
+          staged.expected,
+          material,
+          operations,
+        )
+        .map(saved => terminal_result.val = Some(saved))
+      }
+    })
     match
       host.journal.fence_publication_outcome(
         self.request,
@@ -101,10 +123,14 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
         binding,
         current,
         commit,
-        queries.operation_access(),
+        operations,
         atomic_publication~,
+        save_terminal~,
       ) {
       Ok(result) => {
+        if result is Ok(_) && terminal is Some(terminal) {
+          terminal.saved = terminal_result.val
+        }
         output.val = Some(result)
         Ok(())
       }
@@ -116,8 +142,8 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
             physical.state is Some(Ok(@sqlite.NoActiveSqliteTransaction)) &&
             confirmation.val is Some(observe) =>
             // The original connection is fenced. Exact rows confirm only the
-            // publication, never the later Run state Write or command success.
-            match observe() {
+            // publication. The original command still returns its SQL failure.
+            match (observe.verify)() {
               Ok(_) => issue
               Err(cause) =>
                 JournalStepFailed(step, Some(PublicationObservation(cause)))
