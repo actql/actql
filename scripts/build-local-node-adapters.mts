@@ -6,7 +6,7 @@ import {build} from 'esbuild';
 import {adapterModuleGraph} from './adapter-module-graph.mjs';
 import {rewriteLocalNodePackageImports} from './local-node-package-imports.mjs';
 import {localNodeModelHttpCopySources, localNodePackageInputs} from './local-node-package-inputs.mjs';
-import {assembleNodeDirectoryNative, buildNodeDirectoryNative, observeOrdinaryCompatibilityEngine}
+import {assembleNodeDirectoryNative, buildNodeDirectoryNative, directoryNativeDescriptor, observeOrdinaryCompatibilityEngine}
   from './build-node-directory-native.mjs';
 import {initialControlPackageOriginal, renderInitialControlPackageOriginal}
   from './initial-control-package-images.mjs';
@@ -219,7 +219,7 @@ for (const entry of sourcePaths) {
 }
 if (external !== undefined) {
   for (const entry of inputs.dataInputs!) external.outputPath(relative(external.host.root, join(destination, entry.destination)));
-  external.outputPath(relative(external.host.root, join(destination, '_build/native')));
+  external.outputPath(relative(external.host.root, join(destination, directoryNativeDescriptor)));
 }
 if (stat('adapters') !== undefined) walk(join(destination, 'adapters'));
 const outputs = new Map<string, Buffer>();
