@@ -7,11 +7,12 @@ import assert from 'node:assert/strict';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {execFileSync} from 'node:child_process';
 import {createHash, generateKeyPairSync, sign, type KeyObject} from 'node:crypto';
-import {access, mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
+import {access, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
+import {syncBuiltinESMExports} from 'node:module';
 import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
-import {join} from 'node:path';
+import {basename, join, sep} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {localSqliteCombinedFormat} from '../../../store-local/local-sqlite-format.generated.mjs';
 import test, {after, type TestContext} from 'node:test';
@@ -41,6 +42,9 @@ import {effectProgram} from './installed-salesforce-effect.fixture.mjs';
 import {writeSyntheticHistoricalHeldSalesforce}
   from '../../../../scripts/fixtures/synthetic-historical-held-salesforce.mjs';
 import {syntheticHeldSnapshot} from '../../../../scripts/fixtures/synthetic-historical-held-values.mjs';
+
+const sqliteRecorderUrl = new URL('../../../host-node/fixtures/sqlite-open-record.fixture.mjs', import.meta.url);
+const {registerSqliteOpenRecorder, sqliteOpens} = await import(sqliteRecorderUrl.href);
 
 type Client = Awaited<ReturnType<typeof connect>>;
 type CompletedCheck = Extract<Awaited<ReturnType<Client['check']>>, {outcome: 'completed'}>;
@@ -439,18 +443,53 @@ test('public Client reads a published Salesforce source to a Named Result',
 test('public HTTPS first Salesforce Source submission retains its original in the combined Journal', async t => {
   const setup = await installation(t);
   await setup.publish();
+  const recorder = registerSqliteOpenRecorder();
+  syncBuiltinESMExports();
+  t.after(() => {
+    recorder.deregister();
+    syncBuiltinESMExports();
+  });
+  const hostRoot = join(await realpath(setup.root), 'state');
+  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const legacyNames = new Set(['client-requests.sqlite3', 'checkpoint-journal.sqlite3',
+    'effect-ledger.sqlite3', 'delivery-attempts.sqlite3']);
+  const observe = (phase: string, queries: number, from: number) => {
+    const opened: string[] = sqliteOpens.slice(from);
+    const local = opened.filter(path => path.startsWith(hostRoot + sep));
+    const legacy = local.filter(path => legacyNames.has(basename(path)));
+    const combined = local.filter(path => path === join(hostRoot, stateDirectory, journalDatabaseFile));
+    assert.deepEqual(legacy, []);
+    assert.ok(combined.length > 0);
+    t.diagnostic(JSON.stringify({phase, queries, legacy: legacy.length, combined: combined.length}));
+  };
+  const initialOpens = sqliteOpens.length;
   const {client, close} = await setup.open();
   assert.equal(setup.queries().length, 0);
 
+  const submissionRef = client.newSubmission({nonce: 'first-combined-salesforce-source'});
   const execution = await client.startSource(program, {format: 'json',
-    submissionRef: client.newSubmission({nonce: 'first-combined-salesforce-source'})});
+    submissionRef});
   assert.equal((await execution.wait()).status, 'succeeded');
-  assert.deepEqual((await execution.result('records').all()).map(row => [row.External_Key__c, row.Name]).sort(),
+  const rows = await execution.result('records').all();
+  assert.deepEqual(rows.map(row => [row.External_Key__c, row.Name]).sort(),
     [['key-1', 'record-1'], ['key-3', 'record-3']]);
   assert.equal(setup.queries().length, 1);
   await close();
+  observe('initial', 1, initialOpens);
 
-  const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
+  const reopenOpens = sqliteOpens.length;
+  const seenBefore = setup.org.seen.length;
+  const reopened = await setup.open();
+  try {
+    assert.equal((await reopened.client.lookupSubmission(submissionRef)).kind, 'ready');
+    const saved = await reopened.client.attach(execution.ref);
+    assert.deepEqual(saved.ref, execution.ref);
+    assert.equal((await saved.status()).status, 'succeeded');
+    assert.deepEqual(await saved.result('records').all(), rows);
+    assert.equal(setup.org.seen.length, seenBefore);
+  } finally {await reopened.close();}
+  observe('reopen', 0, reopenOpens);
+
   const store = new DatabaseSync(join(setup.root, 'state', stateDirectory, journalDatabaseFile), {readOnly: true});
   try {
     const originals = store.prepare('SELECT record_key, revision, body FROM actql_records WHERE namespace = ?')
