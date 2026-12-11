@@ -12,8 +12,8 @@ import test, {after} from 'node:test';
 import * as sdk from '../../packages/sdk/index.mjs';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {validCheckOutcome} from '../../packages/client-wire/index.mjs';
-import {observeSourceRequestJournal} from './fixtures/source-request-journal-observation.mjs';
 import {createInstalledConnectorTable} from './installed-connectors.mjs';
+import {observeSourceRequestJournal} from './fixtures/source-request-journal-observation.mjs';
 import {canonicalJson, contentCid, createLocalAuthorizationGate} from './local-account-config.mjs';
 import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from './embedded-local.mjs';
 import {configuration as modelConfiguration} from '../../scripts/fixtures/installed-infer-fixture.mjs';
@@ -58,7 +58,6 @@ async function fixture(t, entrance, {registered = false, namespace = 'registrati
   submissionRead = false, configuredModel = false, standaloneSigned = false, legacyJournal = false} = {}) {
   const root = await mkdtemp(new URL(`${entrance}-`, scratch).pathname);
   const directory = join(root, 'state');
-  const journal = observeSourceRequestJournal(t, directory);
   const counts = {sourcePages: 0, physicalTarget: 0, credentials: 0, model: 0, effect: 0, resume: 0, dispatch: 0};
   let sourceProfilePath, connectorTable, client, host, server;
   t.after(async () => {
@@ -119,6 +118,7 @@ async function fixture(t, entrance, {registered = false, namespace = 'registrati
       reviewers: [{keyId: 'selector-reviewer', reviewerId: 'selector-reviewer', principalId: principal,
         publicKey: keys.publicKey.export({format: 'pem', type: 'spki'})}]},
   };
+  const journal = observeSourceRequestJournal(t, installation.directory);
   if (entrance === 'local') {
     client = await connectEmbeddedLocal({mode: 'local', owner: 'local', installation});
   }
