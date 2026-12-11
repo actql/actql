@@ -54,5 +54,11 @@ export async function prepareCopiedTypeScript({source, root, environment, run}: 
   if (existsSync(join(root, provider, 'package.json')) && existsSync(providerDependencies)) {
     await symlink(providerDependencies, join(root, provider, 'node_modules'), 'dir');
   }
-  await run('npm', ['run', 'build:typescript'], root, environment, typescriptPreparationTimeoutMs);
+  const started = performance.now();
+  try {
+    await run('npm', ['run', 'build:typescript'], root, environment, typescriptPreparationTimeoutMs);
+  } finally {
+    const elapsedSeconds = (performance.now() - started) / 1_000;
+    console.log(`Copied build:typescript elapsed: ${elapsedSeconds.toFixed(3)} s`);
+  }
 }
