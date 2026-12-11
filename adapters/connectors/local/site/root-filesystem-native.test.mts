@@ -27,6 +27,7 @@ type StoredWrite = ReturnType<typeof prepareLocalStoredContentWrite>;
 type ChunkHooks = {beforeChunk?(input: {chunk: Uint8Array; index: number; path: string}): unknown;
   afterRead?(input: {path: string}): unknown};
 type CloseOutcome = {outcome: 'closed' | 'pending' | 'unknown'; errno: number};
+type ReclaimReceipt = {status: number; errno: number};
 type CleanupFailure = Error & {code: string; cause: {code: string}; cleanupHandle: {
   status(): {pending: boolean}; retry(): {pending: boolean}}};
 type NativeFilesystem = {
@@ -41,6 +42,8 @@ type NativeFilesystem = {
   openRootFileWriter(parent: unknown, temporary: string, name: string, maximum: number): object;
   fileRootPublish(original: unknown, replace: boolean): unknown;
   fileRootWrite(original: unknown, bytes: Buffer): unknown;
+  reclaimFileGeneration(original: unknown, name: string, device: bigint, inode: bigint, size: bigint): ReclaimReceipt;
+  removeEmptyDirectory(original: unknown, name: string, device: bigint, inode: bigint): ReclaimReceipt;
   syncPayloadArea(original: unknown): unknown;
   publishStoppedPayloadFile(file: unknown, root: unknown, name: string): unknown;
 };
@@ -313,6 +316,59 @@ test('actual root opens nested file by original directory FDs, returns exact met
   assert.deepEqual(native.fileRootClose(dir),closed);
   assert.deepEqual(native.fileRootClose(original),closed);
   assert.throws(()=>native.fileRootRead(file,0,1),{code:'LocalFileOriginalChanged'});
+});
+
+test('sealed payload reclamation refuses a substituted file with the same size', () => {
+  const path = directory('reclaim-file-generation');
+  const object = join(path, 'sealed');
+  writeFileSync(object, 'original');
+  const saved = lstatSync(object, {bigint: true});
+  const root = native.openFileRoot(path);
+  try {
+    renameSync(object, join(path, 'retained-original'));
+    writeFileSync(object, 'replaced');
+    assert.equal(native.reclaimFileGeneration(root, 'sealed', saved.dev, saved.ino, saved.size).status, 1);
+    assert.equal(readFileSync(object, 'utf8'), 'replaced');
+    assert.equal(readFileSync(join(path, 'retained-original'), 'utf8'), 'original');
+
+    const current = lstatSync(object, {bigint: true});
+    assert.deepEqual(native.reclaimFileGeneration(root, 'sealed', current.dev, current.ino, current.size),
+      {status: 0, errno: 0});
+    assert.equal(existsSync(object), false);
+    assert.deepEqual(native.reclaimFileGeneration(root, 'sealed', current.dev, current.ino, current.size),
+      {status: 0, errno: 0});
+  } finally {
+    assert.deepEqual(native.fileRootClose(root), closed);
+  }
+});
+
+test('allocation reclamation refuses substituted and nonempty directories', () => {
+  const path = directory('reclaim-allocation-generation');
+  const allocation = join(path, 'allocation');
+  mkdirSync(allocation);
+  const saved = lstatSync(allocation, {bigint: true});
+  const root = native.openFileRoot(path);
+  try {
+    const moved = join(path, 'retained-original');
+    renameSync(allocation, moved);
+    mkdirSync(allocation);
+    assert.equal(native.removeEmptyDirectory(root, 'allocation', saved.dev, saved.ino).status, 1);
+    assert.equal(existsSync(allocation), true);
+    assert.equal(existsSync(moved), true);
+
+    const current = lstatSync(allocation, {bigint: true});
+    const file = join(allocation, 'kept');
+    writeFileSync(file, 'keep');
+    const refused = native.removeEmptyDirectory(root, 'allocation', current.dev, current.ino);
+    assert.equal(refused.status, 3);
+    assert.equal(readFileSync(file, 'utf8'), 'keep');
+    assert.deepEqual(native.removeEmptyDirectory(root, 'retained-original', saved.dev, saved.ino),
+      {status: 0, errno: 0});
+    assert.equal(existsSync(moved), false);
+    assert.equal(existsSync(allocation), true);
+  } finally {
+    assert.deepEqual(native.fileRootClose(root), closed);
+  }
 });
 
 test('original Native file reader preserves the offset above 2 GiB', () => {
