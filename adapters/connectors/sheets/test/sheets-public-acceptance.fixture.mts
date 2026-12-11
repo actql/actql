@@ -559,7 +559,7 @@ test('Sheets partial success retains the successful prefix and stops after an un
   await attached.reconcile();
   assert.equal(sends(), 2);
   await resumed.close();
-  await setup.replayInNewProcess(execution.ref, 'needs_reconciliation');
+  await setup.replayInNewProcess(execution.ref, 'needs_reconciliation', undefined, true);
   assert.equal(sends(), 2, 'neither saved success nor unknown is resent; last row remains unsent');
 });
 
@@ -632,7 +632,7 @@ for (const [name, faults, cancel, applied] of [
     assert.equal(setup.state.appended.length, applied);
     if (cancel) assert.equal((await replay.status()).control!.cancellation_requested, true);
     await reopened.close();
-    await setup.replayInNewProcess(execution.ref, 'needs_reconciliation');
+    await setup.replayInNewProcess(execution.ref, 'needs_reconciliation', undefined, true);
     assert.equal(sends(), 1, 'a new process does not resend an unknown row');
   });
 }

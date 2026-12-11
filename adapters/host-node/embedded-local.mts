@@ -6136,6 +6136,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       finally {workspace.close(request, failure);}
     }
     async function reconcileCombinedRun(request: HostRequest<'reconcile'>) {
+      if (retainedHttpsReadOnly) return observeRun(request, undefined, true);
       const observed = await observeRun(request);
       const facts = Object.freeze({principalId: request.principalId, indexKey: request.ref, purpose: 'inspect'});
       const authorized = () => {

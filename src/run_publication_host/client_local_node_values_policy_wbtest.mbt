@@ -206,6 +206,7 @@ fn verify_node_values_original_finite_policy(
   assert_eq(read_only.saved_policy().0, retained_https.profile)
   assert_eq(read_only.referenced_scope(source_scope), "current")
   assert_true(read_only.allows_operation("read"))
+  assert_true(read_only.allows_operation("reconcile"))
   for
     operation in [
       "submit-intent", "submit-named-intent", "restart-intent", "resolve", "cancel",

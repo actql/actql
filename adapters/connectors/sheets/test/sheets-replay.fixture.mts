@@ -62,7 +62,9 @@ export async function replaySavedAppend(connectLocal: ConnectLocal, configPath: 
         expectedRows ?? [{text: '=literal e\u0301\r\n', number: 0, flag: false}]);
     } else {
       assert.equal((await execution.status()).result_available, false);
-      await execution.reconcile();
+      const reconciled = await execution.reconcile();
+      assert.equal(reconciled.status, 'needs_reconciliation');
+      assert.equal(reconciled.result_available, false);
       assert.equal((await execution.status()).status, 'needs_reconciliation');
     }
     if (observeReadOnly) assert.equal(resolvedSecrets, 0);

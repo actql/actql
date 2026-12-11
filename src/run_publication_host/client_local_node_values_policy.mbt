@@ -234,8 +234,8 @@ pub fn ClientLocalNodeValuesInstalledPolicy::retained_https_read_only(
 }
 
 ///|
-/// This Local connection can observe the same saved HTTPS Run. It cannot use
-/// that retained authority to submit, resume or perform a control operation.
+/// The Local connection can reconcile by observing the saved HTTPS Run.
+/// Submission, recovery and other control operations require their own authority.
 pub fn ClientLocalNodeValuesInstalledPolicy::allows_operation(
   self : Self,
   operation : String,
@@ -248,6 +248,7 @@ pub fn ClientLocalNodeValuesInstalledPolicy::allows_operation(
     | "attach"
     | "status"
     | "wait"
+    | "reconcile"
     | "result-describe"
     | "delivery-attempt"
     | "read" => true
