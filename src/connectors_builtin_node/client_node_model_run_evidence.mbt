@@ -164,11 +164,11 @@ fn retain_node_model_evidence_files(
   )
   match outcome {
     Committed(_) => {
-      files.finish(KeepCommittedEvidenceFiles)
+      files.finish(KeepPublishedEvidenceFiles)
       Ok(())
     }
     Conflict(cause) | Unavailable(cause) | DefinitelyNotCommitted(cause) => {
-      files.finish(DiscardUncommittedEvidenceFiles)
+      files.finish(RemovePublishedEvidenceFiles)
       Err(cause)
     }
     OutcomeUnknown(_, Some(cause)) => Err(cause)

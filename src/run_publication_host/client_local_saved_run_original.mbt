@@ -8,6 +8,10 @@ struct ClientLocalSavedRunOriginal {
   run_policy_wire : String
   run_observation_wire : String
   checkpoint_status_original : @checkpoint.RunStateView?
+  checkpoint_outcome : (
+    @publication.RunOutcomeStatus,
+    @checkpoint.ResumeIntentState?,
+  )?
   cancellable_checkpoint : ClientCheckpointJournalRecord?
   published_effect_preview : String?
   owner_required : ClientLocalSavedRunSupport?
@@ -270,6 +274,12 @@ pub fn[E] inspect_client_local_saved_run_reference(
           run_policy_wire,
           run_observation_wire,
           checkpoint_status_original,
+          checkpoint_outcome: checkpoint.map(value => {
+            (
+              value.state.status,
+              value.resume_intent.map(intent => intent.state),
+            )
+          }),
           cancellable_checkpoint,
           published_effect_preview,
           owner_required,
@@ -329,6 +339,66 @@ pub fn ClientLocalSavedRunOriginal::originals(
   ClientRunObservationOriginals,
 ) {
   (self.snapshot, self.policy, self.original.evidence.observation)
+}
+
+///|
+pub struct ClientOriginalModelRetirementPreimage {
+  run : ClientJournalPhysicalRow
+  submission : ClientJournalPhysicalRow
+  policy : ClientLocalRunPolicyOriginal
+}
+
+///|
+/// Compare the trusted clock observation with the admitted payload deadline.
+pub fn ClientOriginalModelRetirementPreimage::deletion_due(
+  self : Self,
+  observed_at : String,
+) -> Bool {
+  let retention = client_local_run_policy_original_retention(self.policy)
+  guard @publication.result_retention_delete_by(retention) is Some(delete_by) &&
+    @values.timestamp_epoch_milliseconds(delete_by) is Some(deadline) &&
+    @values.timestamp_epoch_milliseconds(observed_at) is Some(now) else {
+    return false
+  }
+  now >= deadline
+}
+
+///|
+/// Borrow the finite retention policy and both original rows for a terminal
+/// Run. The Write must still establish that neither row changed since this
+/// observation. The caller separately checks the approved deletion deadline.
+pub fn ClientLocalSavedRunOriginal::model_original_retirement_preimage(
+  self : Self,
+) -> ClientOriginalModelRetirementPreimage? {
+  let outcome = match self.checkpoint_outcome {
+    Some((status, None | Some(@checkpoint.ResumeCompleted))) => {
+      // A still-pending Checkpoint takes priority over an earlier RunState
+      // that belonged to a previous phase of the same Run.
+      if self.snapshot.state_original is Some(state) &&
+        state.original.status != status {
+        return None
+      }
+      status
+    }
+    Some((_, Some(@checkpoint.ResumePending | @checkpoint.ResumeClaimed))) =>
+      return None
+    None => {
+      guard self.snapshot.state_original is Some(state) &&
+        state.resolve() is Ok(original) else {
+        return None
+      }
+      original.status
+    }
+  }
+  guard @checkpoint.run_outcome_terminal(outcome) &&
+    client_saved_submission_run_row(self.snapshot) is Some(run) else {
+    return None
+  }
+  Some({
+    run,
+    submission: client_saved_submission_row(self.snapshot),
+    policy: self.policy,
+  })
 }
 
 ///|

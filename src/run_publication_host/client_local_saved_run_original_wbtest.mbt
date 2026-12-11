@@ -86,6 +86,7 @@ fn verify_local_saved_run_original(
   )
   let observed = observe(settled).unwrap()
   assert_true(observed.support() is None)
+  assert_true(observed.model_original_retirement_preimage() is None)
   assert_true(task_funding.is_empty())
   assert_eq(points, [
     ("client_run_reference_index", 4096L),
@@ -136,6 +137,65 @@ fn verify_local_saved_run_original(
     "client_submitted_intents",
     { ..settled[3].1, body: state_row, },
   )
+  let terminal = observe(state_rows).unwrap()
+  let retiring = terminal.model_original_retirement_preimage().unwrap()
+  assert_eq(retiring.run.key, held_row.key)
+  assert_eq(retiring.run.body, held_row.body)
+  assert_eq(retiring.run.revision, 9L)
+  assert_eq(retiring.submission.body, state_row)
+  assert_eq(
+    client_local_run_policy_original_body(retiring.policy),
+    client_local_run_policy_original_body(policy),
+  )
+  assert_false(retiring.deletion_due("2026-10-13T23:59:59.999Z"))
+  assert_true(retiring.deletion_due("2026-10-14T00:00:00.000Z"))
+  assert_true(retiring.deletion_due("2026-10-14T00:00:00.001Z"))
+  assert_false(retiring.deletion_due("2026-99-01T00:00:00.000Z"))
+
+  // Exercise the retirement decision with a zero payload interval. The
+  // installed profile still issues its existing finite defaults.
+  let start = policy.issued_at
+  let profile = client_local_run_policy_profile(product_common_test_originals()).unwrap()
+  let zero_policy_wire = product_wire(
+    product_object([
+      ("version", Json::string("actql-result-retention-policy/0.1")),
+      ("retention_contract_cid", Json::string(profile.retention_contract_cid)),
+      ("effective_data_policy_cid", Json::string(profile.result_policy_cid)),
+      ("available_until", Json::string(start)),
+      ("delete_by", Json::string(start)),
+      ("extension_ceiling_at", Json::string(start)),
+      (
+        "metadata_retention_policy_cid",
+        Json::string(profile.metadata_retention_policy_cid),
+      ),
+      ("metadata_delete_by", Json::string("2026-10-19T00:00:00.000Z")),
+      ("clock_contract_cid", Json::string(profile.clock_contract_cid)),
+    ]),
+  ).unwrap()
+  let zero_policy = @publication.seal_publication_contract(
+    "result_retention_policy", zero_policy_wire, 8192, 512, 8,
+  ).unwrap()
+  let zero_retirement = {
+    ..retiring,
+    policy: { ..policy, retention: zero_policy, },
+  }
+  assert_false(zero_retirement.deletion_due("2026-10-11T23:59:59.999Z"))
+  assert_true(zero_retirement.deletion_due(start))
+  for
+    outcome in [
+      (@publication.WaitingCheckpoint, None),
+      (@publication.NeedsReconciliation, None),
+      (@publication.Failed, Some(@checkpoint.ResumePending)),
+      (@publication.Failed, Some(@checkpoint.ResumeClaimed)),
+    ] {
+    let unresolved = { ..terminal, checkpoint_outcome: Some(outcome), }
+    assert_true(unresolved.model_original_retirement_preimage() is None)
+  }
+  let closed = {
+    ..terminal,
+    checkpoint_outcome: Some((Failed, Some(@checkpoint.ResumeCompleted))),
+  }
+  assert_true(closed.model_original_retirement_preimage() is Some(_))
   let state : Result[
     ClientSavedRunState?,
     ClientSavedRunStateRestoreIssue[Unit],
@@ -177,6 +237,7 @@ fn verify_local_saved_run_original(
   )
   let model = observe(state_rows).unwrap()
   assert_true(model.support() is Some(SavedModelOwnerRequired))
+  assert_true(model.model_original_retirement_preimage() is None)
   let deferred : Result[
     ClientSavedRunState?,
     ClientSavedRunStateRestoreIssue[Unit],
