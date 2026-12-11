@@ -49,6 +49,12 @@
       "name": "actql_captured_content_pending",
       "table": "actql_records",
       "ddl": "CREATE INDEX {{pendingContent.name}} ON {{pendingContent.table}}(record_key) WHERE {{pendingContent.predicate}}"
+    },
+    "pendingEffectHoldingIndex": {
+      "kind": "index",
+      "name": "actql_effect_source_holding_pending",
+      "table": "actql_records",
+      "ddl": "CREATE INDEX {{pendingEffectHolding.name}} ON {{pendingEffectHolding.table}}(record_key) WHERE {{pendingEffectHolding.predicate}}"
     }
   },
   "publicationStore": {

@@ -33,16 +33,25 @@ test "runtime lookup barrier retains original policy and static instance identit
     assert_eq(
       admit_publication_contract(
         "lookup_barrier",
-        barrier.wire,
+        publication_contract_json(barrier),
         16384,
         2048,
         32,
       ).unwrap().identity,
       expected,
     )
-    assert_eq(barrier.wire.contains("lookup_execution_cid"), runtime)
-    assert_eq(barrier.wire.contains("capacity_proof_cid"), !runtime)
-    assert_eq(barrier.wire.contains("max_distinct_keys"), !runtime)
+    assert_eq(
+      publication_contract_json(barrier).contains("lookup_execution_cid"),
+      runtime,
+    )
+    assert_eq(
+      publication_contract_json(barrier).contains("capacity_proof_cid"),
+      !runtime,
+    )
+    assert_eq(
+      publication_contract_json(barrier).contains("max_distinct_keys"),
+      !runtime,
+    )
   }
 }
 
@@ -107,11 +116,19 @@ test "runtime lookup barrier preserves unknown policy DATA without changing stat
     "sha256:69317ca2211933e0acd501d64039b7965feef2e18b63b70a8eaa625f0258f9fb",
   )
   assert_eq(
-    admit_publication_contract("lookup_barrier", data.wire, 16384, 2048, 32).unwrap().identity,
+    admit_publication_contract(
+      "lookup_barrier",
+      publication_contract_json(data),
+      16384,
+      2048,
+      32,
+    ).unwrap().identity,
     data.identity,
   )
   assert_true(
-    data.wire.contains("\"effective_request_classification\":\"unknown\""),
+    publication_contract_json(data).contains(
+      "\"effective_request_classification\":\"unknown\"",
+    ),
   )
   // Unknown is preserved, not replaced by a default or a static count proof.
   assert_true(

@@ -802,12 +802,13 @@ type EmbeddedHostPreparation = Readonly<{
     sourceProfile: ProjectEffectInstallation['sourceProfile']) => ReturnType<typeof installPreparedProjectLocalFileEffects>;
   installMockSources: (runtime: PreparationRuntime, baseEnvironmentWire: string,
     authorizationFor: MockSourceInstallation['authorizationFor'],
-    installationServices: MockSourceInstallation['installationServices']) => Promise<InstalledMockSourceProfile>;
+    installationServices: MockSourceInstallation['installationServices'],
+    seedStoreFor: MockSourceInstallation['seedStoreFor']) => Promise<InstalledMockSourceProfile>;
   installMockEffects: (runtime: PreparationRuntime, baseEnvironmentWire: string,
     authorizationFor: MockEffectInstallation['authorizationFor'], principalId: string,
     effectResources: MockEffectInstallation['effectResources'], sourceProfile: InstalledMockSourceProfile | undefined,
     observeWrite: MockEffectInstallation['observeWrite'],
-    installationServices: MockEffectInstallation['installationServices']) => ReturnType<typeof installPreparedProjectMockEffects>;
+    installationServices: MockEffectInstallation['installationServices']) => Promise<Awaited<ReturnType<typeof installPreparedProjectMockEffects>> | undefined>;
   prepareStandardAccount: (principal: string, operatorAuthorization: StandardAccountOptions['operatorAuthorization'],
     rootCreation: StandardAccountOptions['rootCreation']) => ReturnType<typeof prepareOrdinaryLocalAccount>;
   initializeMockAccount: (runtime: PreparationRuntime, principal: string,
@@ -3251,7 +3252,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       if (mockAccount !== undefined) authorization = mockAccount.authorization;
       sourceProfile = await preparation.installMockSources(moon, baseEnvironmentWire,
         () => createLocalAuthorizationGate({...authorization, principal: principalId, accountConstruction}) as ReturnType<MockSourceInstallation['authorizationFor']>,
-        installationServices) as InstalledMockSourceProfile & InstalledHostSourceProfile;
+        installationServices, (connection, resource, bodyBytes) => {
+          selectedJournalOwner.assertCurrent();
+          const installed = projectCanonicalHost;
+          if (installed === undefined) throw clientOperationError('InstalledMockSeedStoreUnavailable');
+          return installed.journal.bindMockSeedStore({installationCid: installed.authorityScopeCid, connection, resource}, bodyBytes);
+        }) as InstalledMockSourceProfile & InstalledHostSourceProfile;
       if (preparation.sourcePreparation() !== installationSourcePreparation) {
         throw clientOperationError('InstalledSourcePreparationChanged');
       }
@@ -3340,14 +3346,16 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       installedEffect = await preparation.installMockEffects(moon, baseEnvironmentWire,
         () => createLocalAuthorizationGate({...authorization, principal: principalId, accountConstruction}) as ReturnType<MockEffectInstallation['authorizationFor']>,
         principalId, mockEffectResources, sourceProfile as InstalledMockSourceProfile & InstalledHostSourceProfile,
-        observeMockEffectWrite, installationServices) as Awaited<ReturnType<typeof installPreparedProjectMockEffects>> & EffectInventory;
-      // Retain the actual factory result before a fallible observation/current
-      // read, so the existing initialization carrier still owns its file child.
-      mockEffectObservation = observeInstalledMockEffectResources(installedEffect!);
-      mockEffectObservationMethods = Object.freeze({limits: mockEffectObservation.limits,
-        statusFor: mockEffectObservation.statusFor, closeFor: mockEffectObservation.closeFor});
-      if (!Object.values(mockEffectObservationMethods).every(value => typeof value === 'function')) {
-        throw clientOperationError('InstalledMockEffectResourcesUnavailable');
+        observeMockEffectWrite, installationServices) as (Awaited<ReturnType<typeof installPreparedProjectMockEffects>> & EffectInventory) | undefined;
+      if (installedEffect !== undefined) {
+        // Retain the actual factory result before a fallible observation/current
+        // read, so the existing initialization carrier still owns its file child.
+        mockEffectObservation = observeInstalledMockEffectResources(installedEffect);
+        mockEffectObservationMethods = Object.freeze({limits: mockEffectObservation.limits,
+          statusFor: mockEffectObservation.statusFor, closeFor: mockEffectObservation.closeFor});
+        if (!Object.values(mockEffectObservationMethods).every(value => typeof value === 'function')) {
+          throw clientOperationError('InstalledMockEffectResourcesUnavailable');
+        }
       }
       assertProjectRuntime();
     }
@@ -4641,7 +4649,22 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       }
       mockAccount?.evidenceKey.key.fill(0);
     }
-    async function initializeCanonicalPublication() {
+    type EffectRetirementPage = Readonly<{holdings: readonly string[]; next: string | undefined}>;
+    type EffectRetirementOwner = Readonly<{token: string; anchor_identity: string}>;
+    const effectRetirementRuntime = moon as typeof moon & {
+      clientReadNodeEffectSourceRetirementPage(journal: typeof canonicalJournal.scopedFacts, after: string): unknown;
+      clientRunNodeEffectSourceRetirementPage(holdings: readonly string[],
+        retire: (holding: string) => void, report: (cause: unknown) => void): void;
+      clientRetireNodeEffectSourceHolding(journal: typeof canonicalJournal.scopedFacts, holding: string,
+        scope: object, access: object, originals: object, files: object, fileRoot: unknown): unknown;
+    };
+    function readEffectRetirementPage(after: string): EffectRetirementPage {
+      selectedJournalOwner.assertCurrent();
+      const page = checked(effectRetirementRuntime.clientReadNodeEffectSourceRetirementPage(
+        canonicalJournal.scopedFacts, after)) as Readonly<{holdings: readonly string[]; next: unknown}>;
+      return {holdings: page.holdings, next: runtimeUnboxedReferenceOption(page.next) as string | undefined};
+    }
+    async function initializeCanonicalPublication(coldEffectPage?: EffectRetirementPage) {
     const local = {...installation, publisher: publisher ?? await openCanonicalPublisher()};
     if (mockAccount !== undefined) await mockAccount.adoptStore(local.publisher.view);
     const privateEvidenceKey = installedResultEvidenceKey({effectInstallation, mockAccount});
@@ -5339,7 +5362,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             prepareSubmit.kindOf(request.preparedProgram) !== 'effectful') return submit(request, original);
         if (effectInstallation === undefined) throw clientOperationError('ClientProgramUnsupported');
         const config = authorization;
-        if (config == null || checkpointSigning === undefined) throw clientOperationError('InstalledEffectAuthorizationRequired');
+        if (config == null || checkpointSigning === undefined || checkpointLimits === undefined) {
+          throw clientOperationError('InstalledEffectAuthorizationRequired');
+        }
         const {binding, configurationCid} = await withCombinedCheckpointDecision(checkpointInstallation(config),
           checkpointSigning, local.principal, ({binding, configurationCid}) => ({binding, configurationCid}));
         const authorities = [...checkpointSigning.trusted.values()].map(({keyId, reviewerId}) => ({keyId, reviewerId}));
@@ -5402,8 +5427,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                     answeringAuthorities: config.answeringAuthorities ?? authorities.map(authority => authority.reviewerId)},
                   configurationCid, authorityScopeCid: scope.authorityScopeCid, contractControl: control,
                   binding, authorities, effectClaims: config.effectRequiredClaims ?? [],
-                  checkpointTtlMs: config.checkpointTtlMs ?? 24 * 60 * 60 * 1000,
-                  maxReviewBytes: config.maxReviewBytes ?? INSTALLED_EFFECT_CHECKPOINT_LIMITS.maxWireBytes,
+                  checkpointTtlMs: checkpointLimits.checkpointTtlMs,
+                  maxReviewBytes: checkpointLimits.maxReviewBytes,
                   now: Date.now,
                   async holdEffectEvidence(_attemptId, runDefinitionCid, review, continuation) {
                     if (runDefinitionCid !== ref.runDefinitionCid) throw clientOperationError('EffectContinuationRunMismatch');
@@ -5886,7 +5911,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         request.signal?.throwIfAborted();
         return checkpointConnection(request) && checkpointActors?.readers.has(request.principalId) === true;
       }
-      if (!authorized()) throw clientOperationError('CheckpointReviewDenied');
+      if (checkpointLimits === undefined || !authorized()) throw clientOperationError('CheckpointReviewDenied');
       workspace.begin(request);
       let failure: unknown;
       try {
@@ -5896,7 +5921,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const storage = {...evidence, fund: construction};
           const access = {current: authorized, fund_body: body, fund_run: run, fund_nested: nested, fund_construction: construction};
           const codec = INSTALLED_EFFECT_CHECKPOINT_LIMITS;
-          const limits = {max_wire_bytes: Math.min(request.maxBytes, authorization?.maxReviewBytes ?? codec.maxWireBytes),
+          const limits = {max_wire_bytes: Math.min(request.maxBytes, checkpointLimits.maxReviewBytes),
             max_nodes: codec.maxNodes, max_depth: codec.maxDepth};
           const runtime = moon as typeof moon & Readonly<{
             clientReadNodeCheckpointReview(journal: typeof local.journal.scopedFacts,
@@ -5934,6 +5959,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     type ResumePhysical = Parameters<Parameters<typeof dispatch.track>[1]['run']>[0];
     async function resumeApprovedEffect(target: EffectResumeTarget, ref: WireRunRef, connection: WireConnection, physical: ResumePhysical) {
       const config = authorization!;
+      if (checkpointLimits === undefined) throw clientOperationError('InstalledEffectAuthorizationRequired');
       const {signal} = physical;
       const work: HostRequest<'wait'> = {ref, signal, connection, principalId: local.principal, until: null, since: null};
       workspace.begin(work);
@@ -5971,13 +5997,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             definitionCid: string, services: typeof record,
             sampleTime: typeof clock): unknown;
           clientPrepareNodeResumedEffectPublication(opened: OpenedEffect, receipts: object, capture: object,
-            preview: unknown, request: object, attempt: object, clock: bigint, limits: object, maxWorkspace: number): unknown;
+            preview: unknown, request: object, attempt: object, clock: bigint, limits: object, maxWorkspace: number,
+            sources: readonly unknown[]): unknown;
         }>;
         return await withCombinedCheckpointDecision(checkpointInstallation(config), checkpointSigning!, local.principal, async authority => {
           const binding = {authorization_context_cid: authority.binding.authorizationContextCid,
             environment_binding_cid: authority.binding.environmentBindingCid};
           const opened = await withCheckpointEvidenceKey(evidence => checked(runtime.clientOpenNodeEffectResume(
-            local.journal.scopedFacts, target, effectClaimant, BigInt(config.leaseMs ?? 60_000), binding, access,
+            local.journal.scopedFacts, target, effectClaimant, BigInt(checkpointLimits.leaseMs), binding, access,
             submission, {...evidence, fund: construction}, clock)) as OpenedEffect | undefined);
           if (opened === undefined) return;
           const saved = checked(runtime.clientDescribeNodeEffectResume(opened)) as EffectResumeDescription;
@@ -6069,8 +6096,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
                 account: {...localAuthorization, principal: local.principal}, configurationCid: authority.configurationCid,
                 authorityScopeCid: scope.authorityScopeCid, contractControl: control, binding: authority.binding,
                 authorities: [...checkpointSigning!.trusted.values()].map(({keyId, reviewerId}) => ({keyId, reviewerId})),
-                effectClaims: config.effectRequiredClaims ?? [], checkpointTtlMs: config.checkpointTtlMs ?? 24 * 60 * 60 * 1000,
-                maxReviewBytes: config.maxReviewBytes ?? INSTALLED_EFFECT_CHECKPOINT_LIMITS.maxWireBytes, now: Date.now,
+                effectClaims: config.effectRequiredClaims ?? [], checkpointTtlMs: checkpointLimits.checkpointTtlMs,
+                maxReviewBytes: checkpointLimits.maxReviewBytes, now: Date.now,
                 holdEffectEvidence: noSecondCheckpoint,
                 journalPort: {submitResolution: resolveCheckpoints, persistCheckpoint: noSecondCheckpoint,
                   inspect: cid => cid === view.checkpointCid ? view : undefined,
@@ -6107,11 +6134,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               const request = control.issuePublicationRequest(restored.runDefinition, admitted.definitions, provider.request, localContractLimits);
               const attempt = control.issuePublicationAttempt(request, restored.runDefinition, provider.attempt, localContractLimits);
               assertResumeCurrent();
-              const draft = control.withNodeEffectRecoveryOriginals(admitted, [], (preview, capture) =>
+              const draft = control.withNodeEffectRecoveryOriginals(admitted, sources.map(({source}) => source), (preview, capture, originals) =>
                 control.withNodeValuesPublisherOriginals(request, attempt, undefined, (request, attempt) =>
                   checked(runtime.clientPrepareNodeResumedEffectPublication(opened, receipts, capture, preview, request,
                     attempt, clock(), {wire_bytes: localContractLimits.maxWireBytes, nodes: localContractLimits.maxNodes,
-                      depth: localContractLimits.maxDepth}, localContractLimits.maxNodes)) as object & Readonly<{then?: never}>));
+                      depth: localContractLimits.maxDepth}, localContractLimits.maxNodes, originals)) as object & Readonly<{then?: never}>));
               publication.commitResumedEffect(draft, opened, receipts, retained.resultSchemas.map(value => value.wire),
                 ({binding, row, physical: original}) => {
                   const opened = openReader!().observeGeneration({directory: {...original.directory, name: original.directory_name},
@@ -6137,7 +6164,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       checkpoint_cid: string;
     }>;
     async function resumeApprovedModel(target: ModelResumeTarget, ref: WireRunRef, connection: WireConnection) {
-      if (checkpointLimits?.resumeAfterAnswer !== true || modelController === undefined || runModel === undefined) return;
+      if (checkpointLimits === undefined || modelController === undefined || runModel === undefined) return;
       const {leaseMs} = checkpointLimits;
       const models = modelController;
       const runInfer = runModel;
@@ -6631,6 +6658,65 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       return workspace.withCaptureScratch(work, reserve => action(
         bytes => bytes > 0n && bytes <= 2147483647n && reserve(Number(bytes))));
     }
+    const effectRetirementCurrent = (): undefined => {
+      selectedJournalOwner.assertCurrent();
+      local.publisher.authorityInScope();
+      return undefined;
+    };
+    function reportEffectRetirementFailure(cause: unknown) {
+      try {diagnostic('effect_capture_retirement_failed', {cause});}
+      catch { /* Diagnostic delivery cannot prevent reclamation or closing the Store. */ }
+    }
+    async function retireEffectSourcePage(after: string, drainedOwner?: EffectRetirementOwner,
+        initialPage?: EffectRetirementPage) {
+      effectRetirementCurrent();
+      const {holdings, next} = initialPage ?? readEffectRetirementPage(after);
+      if (holdings.length === 0) return next;
+      const reader = local.publisher.preparePayloadReader(effectRetirementCurrent);
+      try {
+        await withCheckpointEvidenceKey(evidence => reader.withReclamation((files, fileRoot) => {
+          effectRetirementRuntime.clientRunNodeEffectSourceRetirementPage(holdings, (holding: string) => {
+            withModelRetirementWork('', work => {
+              const funding = bindNodeJournalReadFunding(workspace, work);
+              const access = {current: () => {effectRetirementCurrent(); return true;},
+                fund_body: funding.body, fund_run: funding.run, fund_nested: funding.nested,
+                fund_construction: funding.construction};
+              const storeAuthority = local.publisher.authorityInScope();
+              local.journal.withPublisherInstallation(moon, (_, installed) => {
+                if (installed === undefined) throw clientOperationError('ClientJournalSavedOriginalUnavailable');
+                const originals = {
+                  features: installedEffectFeatures,
+                  fund_submission: funding.submission,
+                  with_captured_sources(capture: Uint8Array, original: unknown,
+                    apply: (sources: readonly unknown[]) => void) {
+                    const definition = control.describeNodeAdmittedRunDefinition(original);
+                    const retained = admitCompletedEffectfulRecoveryRecord(Buffer.from(capture).toString('utf8'),
+                      storeAuthority, definition, control, localContractLimits);
+                    return control.withNodeEffectRecoveryOriginals(retained.admitted, retained.sources.map(({source}) => source),
+                      (_preview, _capture, sourceOriginals) => apply(sourceOriginals));
+                  },
+                  storage: {...evidence, fund: funding.construction},
+                  live: (runDefinitionCid: string) => dispatch.operation({...scope, runDefinitionCid}) !== undefined,
+                  stopped: ({token, anchor_identity}: EffectRetirementOwner) =>
+                    publicationStoreModule.originalLocalExecutionOwnerStopped(local.publisher.owner,
+                      {token, identity: anchor_identity}),
+                  drained_owner: drainedOwner,
+                };
+                checked(effectRetirementRuntime.clientRetireNodeEffectSourceHolding(
+                  local.journal.scopedFacts, holding, {
+                    namespace_id: scope.namespaceId, authority_scope_cid: scope.authorityScopeCid,
+                    store_authority_cid: storeAuthority, installed: installed.original,
+                    max_record_bytes: localContractLimits.maxWireBytes,
+                  }, access, originals, files, fileRoot));
+              });
+            });
+          }, reportEffectRetirementFailure);
+        }));
+      } finally {
+        if (!await reader.close()) throw clientOperationError('EffectCaptureCleanupPending');
+      }
+      return next;
+    }
     function retireModelOriginalsPage(at: string) {
       return modelRetirementRuntime.clientAdvanceNodeOriginalModelRetirement(
         modelRetirement, local.journal.scopedFacts,
@@ -6657,6 +6743,19 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     let modelRecoveryAt = Infinity;
     let modelRetirementAt = Infinity;
     let modelRecoveryStopped = false;
+    let effectRetirementTimer: ReturnType<typeof setTimeout> | undefined;
+    let effectRetirementFlight: Promise<void> | undefined;
+    let effectRetirementAfter: string | undefined;
+    function continueEffectRetirement(after: string | undefined) {
+      effectRetirementAfter = after;
+      if (after === undefined || modelRecoveryStopped) return;
+      effectRetirementTimer = setTimeout(() => {
+        effectRetirementFlight = retireEffectSourcePage(after).then(continueEffectRetirement)
+          .catch(reportEffectRetirementFailure)
+          .finally(() => {effectRetirementFlight = undefined;});
+      }, 1);
+      effectRetirementTimer.unref();
+    }
     function armModelRecoveryTimer() {
       clearTimeout(modelRecoveryTimer);
       const delay = Math.min(modelRecoveryAt - Date.parse(now()), modelRetirementAt - performance.now());
@@ -6726,19 +6825,18 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           }
         } finally {workspace.close(work, undefined);}
         if (recoverEffects) for (const target of page.effects) launchApprovedEffect(target, connection);
-        if (authorization.resumeAfterAnswer !== false) {
-          for (const {target, ready_at_ms} of page.models) {
-            const leaseEnd = Number(ready_at_ms);
-            if (leaseEnd <= observedAt) launchApprovedModel(target, connection);
-            else scheduleModelRecovery(leaseEnd);
-          }
+        // The answer setting only controls launch by the request that resolves the Checkpoint.
+        for (const {target, ready_at_ms} of page.models) {
+          const leaseEnd = Number(ready_at_ms);
+          if (leaseEnd <= observedAt) launchApprovedModel(target, connection);
+          else scheduleModelRecovery(leaseEnd);
         }
         after = page.next;
       } while (after !== '');
     }
     async function resolveCheckpoints(request: HostRequest<'resolve'>) {
       const config = authorization;
-      if (config == null || checkpointSigning === undefined ||
+      if (config == null || checkpointSigning === undefined || checkpointLimits === undefined ||
           !checkpointActors?.answerers.has(request.principalId)) {
         throw clientOperationError('CheckpointAnswerDenied');
       }
@@ -6778,10 +6876,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               try {observation.emit('approval', 'checkpoint_resolved', {ref: {...scope, runDefinitionCid}, outcome: 'committed'});}
               catch {observation.noteLoss();}
             }
-            if (answered.resume_target !== undefined && config.resumeAfterAnswer !== false) {
-              launchApprovedEffect(answered.resume_target, request.connection);
+            if (checkpointLimits.resumeAfterAnswer) {
+              if (answered.resume_target !== undefined) launchApprovedEffect(answered.resume_target, request.connection);
+              if (answered.model_resume_target !== undefined) launchApprovedModel(answered.model_resume_target, request.connection);
             }
-            if (answered.model_resume_target !== undefined) launchApprovedModel(answered.model_resume_target, request.connection);
             return JSON.parse(answered.wire) as WireResolveResult;
           })});
           return modelController === undefined
@@ -6799,14 +6897,15 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           metadata: localSigningMetadata, assertCurrent: current,
           async withSigningOriginal({principalId, summary, signingResource, signal}, consume) {
             const config = authorization;
-            if (config == null || checkpointSigning === undefined || principalId !== local.principal || signingResource === undefined ||
+            if (config == null || checkpointSigning === undefined || checkpointLimits === undefined ||
+                principalId !== local.principal || signingResource === undefined ||
                 !checkpointActors?.readers.has(principalId) || !checkpointActors.answerers.has(principalId)) {
               throw clientOperationError('CheckpointAnswerDenied');
             }
             const work: HostRequest<'checkpoint-review'> = Object.freeze({
               connection: {mode: 'local' as const, owner: 'local' as const, consentRefs: [], runners: [], workspaceId},
               principalId, checkpointCid: summary.checkpointCid,
-              maxBytes: config.maxReviewBytes ?? INSTALLED_EFFECT_CHECKPOINT_LIMITS.maxWireBytes, signal,
+              maxBytes: checkpointLimits.maxReviewBytes, signal,
             });
             workspace.begin(work);
             let failure: unknown;
@@ -7012,14 +7111,27 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       async prepareShutdown() {
         modelRecoveryStopped = true;
         clearTimeout(modelRecoveryTimer);
+        clearTimeout(effectRetirementTimer);
         await dispatch.drain(observation?.waitForDeliveries);
         await resumeOperations.drain(pendingModelResumes);
+        await effectRetirementFlight;
+        try {
+          const owner = publicationStoreModule.captureOriginalLocalExecutionOwner(local.publisher.owner);
+          const drainedOwner = {token: owner.token, anchor_identity: owner.identity};
+          // Retry the first page after draining local Runs, then spend one
+          // more page at the live sweep's cursor (or at the next fresh page).
+          const next = await retireEffectSourcePage('', drainedOwner);
+          const after = effectRetirementAfter ?? next;
+          if (after !== undefined) await retireEffectSourcePage(after, drainedOwner);
+        } catch (cause) {reportEffectRetirementFailure(cause);}
         modelRuntimeClosing = true;
         if ((await workspace.closeAll()).pending) throw clientOperationError('ResultReadCleanupPending');
       },
       closeRequestJournal: closeValuesJournal,
       closePublicationStore: local.publisher.view.close,
     };
+    try {continueEffectRetirement(await retireEffectSourcePage('', undefined, coldEffectPage));}
+    catch (cause) {reportEffectRetirementFailure(cause);}
     recoverApprovedContinuations(true);
     recoverDirectModels();
     modelRetirementAt = performance.now();
@@ -7040,12 +7152,18 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     let publicationFlight: ReturnType<typeof initializeCanonicalPublication> | undefined;
     let active: Awaited<ReturnType<typeof initializeCanonicalPublication>> | undefined;
+    let coldEffectPage: EffectRetirementPage | undefined;
+    try {coldEffectPage = readEffectRetirementPage('');}
+    catch (cause) {diagnostic('effect_capture_retirement_failed', {cause});}
     function activatePublication() {
       current();
-      return publicationFlight ??= initializeCanonicalPublication().then(result => {
+      return publicationFlight ??= initializeCanonicalPublication(coldEffectPage).then(result => {
         active = result;
         return result;
       });
+    }
+    if (coldEffectPage !== undefined && (coldEffectPage.holdings.length !== 0 || coldEffectPage.next !== undefined)) {
+      await activatePublication();
     }
     const port = bindInstalledLocalPort(requestPreparation, [localConnectionPorts,
       async (_, perform) => perform((await activatePublication()).ingress), () => active?.ingress], {
@@ -12702,7 +12820,8 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
         ProjectEffectInstallation & Readonly<{assertCurrent(): void}>);
     },
     async installMockSources(runtime: PreparationRuntime, baseEnvironmentWire: string,
-        authorizationFor: MockSourceInstallation['authorizationFor'], installationServices: MockSourceInstallation['installationServices']) {
+        authorizationFor: MockSourceInstallation['authorizationFor'], installationServices: MockSourceInstallation['installationServices'],
+        seedStoreFor: MockSourceInstallation['seedStoreFor']) {
       if (runtime !== moon || mockPreparation === undefined) {
         throw clientOperationError('ForeignInstalledMockPreparation');
       }
@@ -12711,7 +12830,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       if (typeof prepareSource !== 'function') throw clientOperationError('NodeManagedRunAdmissionUnavailable');
       const profile = await installPreparedProjectMockSources({moon, mockPreparation,
         sourceManaged: sourceManaged! as MockSourceInstallation['sourceManaged'], installationServices,
-        baseEnvironmentWire, authorizationFor,
+        baseEnvironmentWire, authorizationFor, seedStoreFor,
         readAsset: path => readInitialControlInstallationAsset(control, originals, path),
         effectManagedRun: (prepared, request) => preparation.effectManagedPlanRun(moon!, prepared as object, request as object),
         prepareManagedSourceRun({preparedProgram, requestIdentity, prepareInvocation, captureJournal}) {
@@ -12744,7 +12863,11 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       assertSourceManagedInstallationCurrent(sourceManaged, originals);
       const bundle = mockPreparation!.originalsForRuntime(moon);
       if (sourceProfile !== record.mockSourceProfile || !Array.isArray(sourceProfile?.sources) ||
-          sourceProfile.sources.length !== bundle.sources.length || bundle.writables.length === 0) {
+          sourceProfile.sources.length !== bundle.sources.length) {
+        throw clientOperationError('ForeignInstalledMockSourceBinding');
+      }
+      if (bundle.writables.length === 0) {
+        if (bundle.sources.every(source => source.seedRows === true)) return undefined;
         throw clientOperationError('ForeignInstalledMockSourceBinding');
       }
       return installPreparedProjectMockEffects({moon, mockPreparation, baseEnvironmentWire,

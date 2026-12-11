@@ -19,7 +19,8 @@ import {installSalesforceAuthorization, installedSalesforceSiteBinding,
   loadInstalledSalesforceSite, releaseSalesforceSite,
   retainSalesforceSiteCleanup, DEFAULT_SALESFORCE_CATALOG_LIMITS} from
   './installed-salesforce-site.mjs';
-import {restoreSalesforceGeneration, publishSalesforceGeneration, readPublicationFile} from './salesforce-publication.mjs';
+import {restoreSalesforceGeneration, publishSalesforceGeneration, readPublicationFile,
+  readSalesforcePublicationGeneration, projectSalesforcePublication} from './salesforce-publication.mjs';
 import {prepareSalesforceSourceReadSequence} from '../site/salesforce-query-read.mjs';
 
 import type {bindInstalledSourceConstruction} from '../../../host-node/installed-host-services.mjs';
@@ -203,6 +204,48 @@ function recoveryArguments(evidence: Evidence): RecoveryArgs {
     limits.maxNameUnits, evidence.maxObservationBytes];
 }
 
+type MockCatalogRuntime = Pick<Runtime, 'clientProgramSalesforceSite' | 'clientProgramSalesforceRecoverObservation' |
+  'clientProgramSalesforceObservationConstructionDimensions' | 'clientProgramRestoreSalesforceResourceInstallation' |
+  'clientProgramSalesforceRowDeclaration'> & Readonly<{
+    clientProgramSalesforceMockObservationMatches(observation: unknown, expected: string): boolean;
+  }>;
+
+export function preparePublishedSalesforceMockDeclaration(moon: MockCatalogRuntime,
+    selection: Parameters<typeof projectSalesforcePublication>[0],
+    construction: Readonly<{
+      prepareNativeInput: OmitThisParameter<Host['prepareNativeInput']>;
+      prepareNativeDeclaration: OmitThisParameter<Host['prepareNativeDeclaration']>;
+    }>) {
+  const target = projectSalesforcePublication(selection), generation = selection.generation!;
+  const binding = generation.binding;
+  const observed = construction.prepareNativeInput(Object.freeze({
+    capacity: () => salesforceObservationConstructionCapacity(moon, {generation, siteBinding: binding, declarationLimits}),
+    project() {
+      const site = checked(moon.clientProgramSalesforceSite(binding.namespace_id, binding.principal,
+        binding.environment, binding.connection_revision, binding.org_id, binding.site_key,
+        binding.site_generation, binding.resource_origin));
+      const observation = checked(moon.clientProgramSalesforceRecoverObservation(
+        site, ...recoveryArguments(target.evidence), undefined));
+      if (!moon.clientProgramSalesforceMockObservationMatches(observation, target.observationCid)) {
+        fail('ForeignSalesforceNamedEvidence');
+      }
+      const dimensions = Object.freeze([...moon.clientProgramSalesforceObservationConstructionDimensions(observation)]);
+      return Object.freeze({site, observation, dimensions});
+    },
+  })) as Readonly<{site: unknown; observation: unknown; dimensions: readonly unknown[]}>;
+  return construction.prepareNativeDeclaration(Object.freeze({
+    capacity: () => salesforceDeclarationConstructionCapacity(moon,
+      {generation, siteBinding: binding, declarationLimits, dimensions: observed.dimensions, resourceCatalog: true}),
+    project() {
+      const installed = checked(moon.clientProgramRestoreSalesforceResourceInstallation(
+        observed.site, observed.observation, target.connectorId, target.catalogCid,
+        declarationLimits.maxBytes, declarationLimits.maxNodes, declarationLimits.maxDepth)) as
+        Readonly<{declaration: object}>;
+      return Object.freeze({declaration: checked(moon.clientProgramSalesforceRowDeclaration(installed.declaration))});
+    },
+  }));
+}
+
 // Provider codecs run in the checked Program's runtime. Only their typed
 // page values are handed to the neutral row owner; no provider execution
 // or capture state crosses runtimes.
@@ -253,9 +296,8 @@ export async function loadInstalledSalesforceSource(profile: ProfileInput, {moon
     siteOptions: {salesforceMoon, resolveSecret, openCredentialJournal, runAcquisitionLimits},
   }) as SiteSelection;
   const readers = construction.configurationReader as Required<ConfigReaders>;
-  const {body, generationCid} = await readPublicationFile(checkedProfile.publicationPath, readers.readText);
-  const generation = readers.parseJsonText(body) as Parameters<typeof restoreSalesforceGeneration>[0]['generation'];
-  if (JSON.stringify(generation) !== body) fail('InvalidSalesforcePublication');
+  const {generation, generationCid} = await readSalesforcePublicationGeneration(
+    checkedProfile.publicationPath, readers.readText, body => readers.parseJsonText(body));
   const loaded = restoreSalesforceGeneration({site, generation,
     connectorId: checkedProfile.connectorId, resources: checkedProfile.resources, construction});
   let declaration: unknown, recover: SequenceOptions['recover'] | undefined, siteHandle: unknown;

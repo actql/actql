@@ -124,6 +124,70 @@ fn checkpoint_journal_test_original() -> (
 }
 
 ///|
+test "Effect input retirement requires a terminal Run checkpoint with no unknown Effects or active settlement or resume" {
+  let (waiting, _) = checkpoint_journal_test_original()
+  assert_true(eligible_effect_retirement_checkpoint(waiting) is None)
+  let limits = client_checkpoint_journal_limits()
+  let failed = @checkpoint.issue_lifecycle_run_state(
+      waiting.state.run_id,
+      Failed,
+      waiting.updated_at,
+      waiting.declared_results,
+      limits,
+    )
+    .bind(wire => @checkpoint.admit_run_state_wire(wire, limits))
+    .unwrap()
+  let original = { ..waiting, state: failed, }
+  assert_true(eligible_effect_retirement_checkpoint(original) is Some(_))
+  let prepared = @checkpoint.seal_checkpoint(
+    {
+      ..original.artifact.checkpoint,
+      subject: PrepareAttempt(prepare_attempt_id="prepared"),
+      phase: Preflight,
+      kind: ReadAccess,
+      requirements: [InvocationScopeApproved],
+    },
+    limits,
+  ).unwrap()
+  assert_true(
+    eligible_effect_retirement_checkpoint({ ..original, artifact: prepared, })
+    is None,
+  )
+  assert_true(
+    eligible_effect_retirement_checkpoint({
+      ..original,
+      unknown_effects: ["unknown"],
+    })
+    is None,
+  )
+  let claiming : @checkpoint.ResumeIntentView = {
+    state: ResumeClaimed,
+    generation: 1L,
+    claimant: "owner",
+    lease_expires_ms: 1000L,
+  }
+  assert_true(
+    eligible_effect_retirement_checkpoint({
+      ..original,
+      resume_intent: Some(claiming),
+    })
+    is None,
+  )
+  let completed = {
+    ..original,
+    resume_intent: Some({ ..claiming, state: ResumeCompleted, }),
+  }
+  assert_true(eligible_effect_retirement_checkpoint(completed) is Some(_))
+  assert_true(
+    eligible_effect_retirement_checkpoint({
+      ..completed,
+      settlement_only: true,
+    })
+    is None,
+  )
+}
+
+///|
 async test "Effect reservation plans all 200 rows or leaves every row untouched" {
   let (checkpoint, _) = checkpoint_journal_test_original()
   let request = journal_encoding_original().request

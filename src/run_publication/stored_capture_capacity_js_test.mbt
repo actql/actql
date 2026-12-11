@@ -26,19 +26,29 @@ test "100000-row stored capture reservation covers both live trees under the Loc
     max_nodes: body.length(),
     max_depth: 32,
   }
+  // A reference-only Capture has a small fixed tree. Hold independent pairs
+  // and average their retained bytes so V8's GC noise is not larger than the
+  // footprint that the exact reservation must cover.
+  let copies = 64
+  let pairs = Array(capacity=copies)
   let baseline = capture_heap_used_after_gc()
-  let source_tree = @source.parse_json_bytes_preserving(body, limits).unwrap()
-  let canonical_tree = @json.from_source(
-    source_tree,
-    limits.max_nodes,
-    limits.max_depth,
-    body.length(),
-    data_keys=true,
-  )
-  let coheld = capture_heap_used_after_gc() - baseline
+  for _ in 0..<copies {
+    let source_tree = @source.parse_json_bytes_preserving(body, limits).unwrap()
+    let canonical_tree = @json.from_source(
+      source_tree,
+      limits.max_nodes,
+      limits.max_depth,
+      body.length(),
+      data_keys=true,
+    )
+    pairs.push((source_tree, canonical_tree))
+  }
+  let coheld = (capture_heap_used_after_gc() - baseline) / copies.to_double()
   // Both observed trees must still be reachable at the sample.
-  assert_true(source_tree.value is @source.Object(_))
-  assert_true(@json.object_field(canonical_tree, "effect_context") is Some(_))
+  for (source_tree, canonical_tree) in pairs {
+    assert_true(source_tree.value is @source.Object(_))
+    assert_true(@json.object_field(canonical_tree, "effect_context") is Some(_))
+  }
 
   let mut reserved = 0L
   let local_bytes = 512L * 1024L * 1024L

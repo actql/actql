@@ -4,11 +4,11 @@ priv enum CapturedSnapshotPhase {
   Decode(@decode.Admission)
   Canonical(@json.CursorAdmission)
   Emit(@json.CanonicalEmit)
+  HashCanonical(Int32, @sha.Hasher, @sha.Hasher)
   Fields
   Sort(@sort.Sort)
   Unique(Int32, Int32)
   Rows(Int32, Int32, Int32)
-  Hash(@json.CanonicalEmit)
   Done
 }
 
@@ -25,6 +25,7 @@ struct CapturedResultSnapshotPreparation {
   max_depth : Int32
   max_workspace : Int32
   mut wire : String?
+  mut payload_digests : (String, String)?
   mut source_fields : SnapshotFieldOriginal?
   mut rows : @json.CanonicalValue?
   fields : Array[String]
@@ -136,6 +137,7 @@ fn start_captured_result_snapshot_selected(
     max_depth,
     max_workspace,
     wire: Some(rows_wire),
+    payload_digests: None,
     source_fields: Some(fields),
     rows: None,
     fields: [],
@@ -143,62 +145,6 @@ fn start_captured_result_snapshot_selected(
     sorted: None,
     writer: None,
     phase: Parse(parser),
-    field: 0,
-    live: 8,
-    peak: 8,
-    closed: false,
-    row_wire_bytes: 0,
-    row_nodes: 0,
-    row_depth: 0,
-  })
-}
-
-///|
-/// Recheck already admitted canonical rows with the same field, ordering,
-/// count and logical-CID phases. The enclosing evidence owner keeps custody.
-fn start_captured_snapshot_value_check(
-  definition : PublicationContract,
-  artifact : PublicationContract,
-  rows : @json.CanonicalValue,
-  fields : Array[String],
-  max_wire_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-  max_workspace : Int32,
-) -> Result[CapturedResultSnapshotPreparation, CapturedRunIssuanceIssue] {
-  if definition.name != "result_definition" ||
-    artifact.name != "result_artifact" {
-    return Err(CaptureIssuanceWrongContract("result"))
-  }
-  guard contract_string(definition, "result_name") is Some(name) else {
-    return Err(CaptureIssuanceInvalidFields("result_name"))
-  }
-  if contract_string(artifact, "result_definition_cid") !=
-    Some(definition.identity) {
-    return Err(CaptureIssuanceReferenceMismatch("result_definition_cid"))
-  }
-  guard rows is @json.Array(_) else {
-    return Err(CaptureIssuanceInvalidRows(name))
-  }
-  if max_wire_bytes < 1 || max_nodes < 1 || max_depth < 1 || max_workspace < 8 {
-    return Err(CaptureIssuanceEncoding)
-  }
-  Ok({
-    name,
-    definition,
-    artifact,
-    max_wire_bytes,
-    max_nodes,
-    max_depth,
-    max_workspace,
-    wire: None,
-    source_fields: Some(FieldArray(fields)),
-    rows: Some(rows),
-    fields: [],
-    keys: [],
-    sorted: None,
-    writer: None,
-    phase: Fields,
     field: 0,
     live: 8,
     peak: 8,
@@ -286,16 +232,44 @@ fn CapturedResultSnapshotPreparation::step(
         }
       Emit(cursor) =>
         if @json.advance_emit(cursor) {
-          let (equal, _, _, _) = @encode.finish_comparison_usage(
+          let (equal, bytes, nodes, depth) = @encode.finish_comparison_usage(
             self.writer.unwrap(),
           )
           self.writer = None
           if !equal {
             return Err(CaptureIssuanceInvalidRows(self.name))
           }
+          self.row_wire_bytes = bytes
+          self.row_nodes = nodes
+          self.row_depth = depth
+          let logical = @sha.hasher()
+          let prefix = "{\"sort\":\"relation\",\"value\":"
+          @sha.update_ascii_range(logical, prefix, 0, prefix.length())
+          self.phase = HashCanonical(0, logical, @sha.hasher())
+        }
+      HashCanonical(offset, logical, physical) => {
+        let wire = self.wire.unwrap()
+        if offset == wire.length() {
+          @sha.update_byte(logical, 0x7D)
+          self.payload_digests = Some(
+            (@sha.finish_hex(logical), @sha.finish_hex(physical)),
+          )
           self.wire = None
           self.phase = Fields
+        } else {
+          let mut end = offset + Int32::min(256, wire.length() - offset)
+          // The comparison admitted Unicode scalar values. Keep a surrogate
+          // pair together when the bounded UTF-16 span ends between its units.
+          let last = wire[end - 1].to_int()
+          if end < wire.length() && last >= 0xD800 && last <= 0xDBFF {
+            end -= 1
+          }
+          let bytes = @utf8.encode(wire[offset:end])
+          @sha.update(logical, bytes)
+          @sha.update(physical, bytes)
+          self.phase = HashCanonical(end, logical, physical)
         }
+      }
       Fields => {
         let fields = self.source_fields.unwrap()
         if self.field == fields.length() {
@@ -360,21 +334,9 @@ fn CapturedResultSnapshotPreparation::step(
           return Err(CaptureIssuanceInvalidRows(self.name))
         }
         if row == @json.array_count(rows) {
-          if contract_count(self.artifact, "actual_row_count") !=
-            Some(row.to_int64()) {
-            return Err(CaptureIssuanceReferenceMismatch("actual_row_count"))
+          if self.finish_rows(row) is Err(issue) {
+            return Err(issue)
           }
-          let writer = @encode.hashing_writer(
-            self.max_wire_bytes,
-            self.max_nodes,
-            self.max_depth,
-          )
-          self.writer = Some(writer)
-          @encode.begin_object(writer)
-          @encode.key(writer, "sort")
-          @encode.string_value(writer, "relation")
-          @encode.key(writer, "value")
-          self.phase = Hash(@json.start_emit(self.rows.unwrap(), writer))
         } else {
           guard @json.array_at(rows, row).unwrap() is @json.Object(entries) else {
             return Err(CaptureIssuanceInvalidFields(self.name))
@@ -401,31 +363,35 @@ fn CapturedResultSnapshotPreparation::step(
           }
         }
       }
-      Hash(cursor) =>
-        if @json.advance_emit(cursor) {
-          let writer = self.writer.unwrap()
-          @encode.end_object(writer)
-          let (digest, bytes, nodes, depth) = @encode.finish_hash_metrics(
-            writer,
-          )
-          self.writer = None
-          if contract_string(self.artifact, "logical_result_cid") !=
-            Some("sha256:" + digest) {
-            return Err(CaptureIssuanceReferenceMismatch("logical_result_cid"))
-          }
-          // The same hash emits {"sort":"relation","value":rows}.
-          // Remove exactly its 28 UTF-8 bytes, two values and one container.
-          self.row_wire_bytes = bytes - 28
-          self.row_nodes = nodes - 2
-          self.row_depth = depth - 1
-          self.phase = Done
-        }
       Done => ()
     }
     Ok(())
   } catch {
     _ => Err(CaptureIssuanceEncoding)
   }
+}
+
+///|
+fn CapturedResultSnapshotPreparation::finish_rows(
+  self : CapturedResultSnapshotPreparation,
+  count : Int32,
+) -> Result[Unit, CapturedRunIssuanceIssue] {
+  if contract_count(self.artifact, "actual_row_count") != Some(count.to_int64()) {
+    return Err(CaptureIssuanceReferenceMismatch("actual_row_count"))
+  }
+  // The logical preimage adds 28 bytes, two values, and one container.
+  if self.row_wire_bytes > self.max_wire_bytes - 28 ||
+    self.row_nodes > self.max_nodes - 2 ||
+    self.row_depth >= self.max_depth {
+    return Err(CaptureIssuanceEncoding)
+  }
+  let (digest, _) = self.payload_digests.unwrap()
+  if contract_string(self.artifact, "logical_result_cid") !=
+    Some("sha256:" + digest) {
+    return Err(CaptureIssuanceReferenceMismatch("logical_result_cid"))
+  }
+  self.phase = Done
+  Ok(())
 }
 
 ///|
@@ -451,12 +417,16 @@ pub fn CapturedResultSnapshotPreparation::advance(
 pub fn CapturedResultSnapshotPreparation::finish(
   self : CapturedResultSnapshotPreparation,
 ) -> Result[CapturedResultSnapshot, CapturedRunIssuanceIssue] {
-  guard !self.closed && self.phase is Done && self.rows is Some(rows) else {
+  guard !self.closed &&
+    self.phase is Done &&
+    self.rows is Some(rows) &&
+    self.payload_digests is Some((_, physical_sha256)) else {
     return Err(CaptureIssuanceEncoding)
   }
   // Transfer the final field inventory, not a synchronous whole-array copy.
   let fields = self.fields
   self.rows = None
+  self.payload_digests = None
   self.closed = true
   if self.sorted is Some(sort) {
     ignore(@sort.cleanup(sort))
@@ -468,7 +438,13 @@ pub fn CapturedResultSnapshotPreparation::finish(
     name: self.name,
     definition: self.definition,
     artifact: self.artifact,
-    rows,
+    physical_sha256: Some(physical_sha256),
+    rows: Some(rows),
+    replay: None,
+    row_count: match rows {
+      @json.Array(items) => @json.array_count(items)
+      _ => abort("invalid original rows")
+    },
     fields,
     row_wire_bytes: self.row_wire_bytes,
     row_nodes: self.row_nodes,
@@ -488,7 +464,7 @@ pub fn CapturedResultSnapshotPreparation::cancel(
     Parse(parser) => @source.cancel_json_parse(parser)
     Decode(admission) => @decode.cancel_admission(admission)
     Canonical(admission) => @json.cancel_cursor_admission(admission)
-    Emit(cursor) | Hash(cursor) => @json.cancel_emit(cursor)
+    Emit(cursor) => @json.cancel_emit(cursor)
     _ => ()
   }
   if self.writer is Some(writer) {
@@ -500,6 +476,7 @@ pub fn CapturedResultSnapshotPreparation::cancel(
   self.writer = None
   self.sorted = None
   self.wire = None
+  self.payload_digests = None
   self.source_fields = None
   self.rows = None
   self.fields.clear()

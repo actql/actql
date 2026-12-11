@@ -92,6 +92,7 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
   export const clientProgramCheckEnvironment: CheckEnvironment['clientProgramCheckEnvironment'];
   export function clientNodeOwnerObservationControl(): import('../../adapters/host-node/client-owner-observations.mjs').OwnerObservationControl;
   export const clientNodeInspectRun: import('../../adapters/host-node/client-run-inspect.mjs').NodeInspectRun;
+  export const clientNodeReadRunPlan: import('../../adapters/host-common/runtime-run-plan-control.mjs').NodeRunPlan;
   export const clientNodeAttachRun: import('../../adapters/host-node/client-run-attach.mjs').NodeRunAttach;
   export function clientNodeInspectProjection(): import('../../adapters/host-node/client-run-inspect.mjs').InspectProjection;
   export function clientNodeWaitRun<State extends import('@actql/client-wire').WireRunState>(

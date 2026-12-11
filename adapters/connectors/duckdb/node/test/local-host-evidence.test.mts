@@ -12,13 +12,13 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { exampleAccountConfiguration } from '../examples/physical-strategy.mjs';
-import { openLocalHost } from '../examples/local-host.mjs';
+import { openLocalHost } from './legacy-local-host.fixture.mjs';
 import { runtimeCore } from '../../../../host-common/runtime-core.mjs';
 import {openContinuationEvidence} from '../../../../host-node/local-continuation-evidence.mjs';
 import {loadPrivateEvidenceKey} from '../../../../host-node/fixtures/raw-private-evidence-key.fixture.mjs';
 
 const root = fileURLToPath(new URL('../../../../..', import.meta.url));
-const cliPath = fileURLToPath(new URL('../examples/local-host-cli.mjs', import.meta.url));
+const cliPath = fileURLToPath(new URL('./legacy-local-host-cli.fixture.mjs', import.meta.url));
 const exec = promisify(execFile);
 // A private parameter value; `.` never occurs in base64 ciphertext.
 const SECRET = '1.000731';

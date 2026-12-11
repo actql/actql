@@ -222,6 +222,81 @@ pub fn client_program_row_source_project_typed_json_page(
 }
 
 ///|
+#export_name("clientProgramMockSeedRevisionBytes")
+pub fn client_program_mock_seed_revision_bytes() -> Int32 {
+  @client_row_source_host.MOCK_SEED_REVISION_BYTES
+}
+
+///|
+#export_name("clientProgramMockSeedRevisionStatus")
+pub fn client_program_mock_seed_revision_status(
+  body : Bytes,
+) -> Result[String, String] {
+  guard @client_row_source_host.decode_mock_seed_revision(body)
+    is Some(revision) else {
+    return Err("InvalidMockSeedRevision")
+  }
+  let status : Json = {
+    "digest": Json::string(revision.digest),
+    "has_writes": Json::boolean(revision.has_writes),
+  }
+  Ok(status.stringify())
+}
+
+///|
+/// Some bytes propose an import. An unchanged original keeps its revision.
+#export_name("clientProgramMockSeedRevisionForSnapshot")
+pub fn client_program_mock_seed_revision_for_snapshot(
+  snapshot : Bytes,
+  prior : Bytes?,
+  max_bytes : Int32,
+) -> Result[Bytes?, String] {
+  if max_bytes <= 0 || snapshot.length() > max_bytes {
+    return Err("InvalidMockSeedRows")
+  }
+  let revision = match prior {
+    None => None
+    Some(body) => {
+      guard @client_row_source_host.decode_mock_seed_revision(body)
+        is Some(revision) else {
+        return Err("InvalidMockSeedRevision")
+      }
+      Some(revision)
+    }
+  }
+  match @client_row_source_host.select_mock_seed_revision(snapshot, revision) {
+    UseCurrent => Ok(None)
+    Import(next) => {
+      guard @client_row_source_host.encode_mock_seed_revision(next)
+        is Some(body) else {
+        return Err("InvalidMockSeedRevision")
+      }
+      Ok(Some(body))
+    }
+    ResetRequired => Err("MockSeedResetRequired")
+  }
+}
+
+///|
+#export_name("clientProgramProjectMockSeedRows")
+pub fn client_program_project_mock_seed_rows(
+  snapshot : Bytes,
+  connection : String,
+  resource : String,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
+) -> Result[@client_row_source_host.RowSourceProjectedJsonPage, String] {
+  @client_row_source_host.project_mock_seed_rows(
+    snapshot,
+    connection,
+    resource,
+    { max_bytes, max_nodes, max_depth, max_rows, },
+  ).map_err(_ => "InvalidMockSeedRows")
+}
+
+///|
 #export_name("clientProgramRowSourceJsonPageOriginal")
 pub fn client_program_row_source_json_page_original(
   page : @client_row_source_host.RowSourceJsonPage,

@@ -310,7 +310,11 @@ fn[List : PublicationContractList] PublicationRootPreparation::step(
             name,
             start_evidence_stream(
               nested,
-              Wire(inputs.artifacts.publication_at(artifact).wire),
+              Wire(
+                publication_contract_json(
+                  inputs.artifacts.publication_at(artifact),
+                ),
+              ),
               inputs.max_wire_bytes,
               inputs.max_nodes,
               inputs.max_depth,

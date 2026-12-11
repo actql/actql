@@ -101,6 +101,7 @@ async ({root, directory, run, recordTarball}) => {
       'adapters/host-node/model-resume-public.test.mjs',
       'scripts/fixtures/model-resume-public-process.mjs',
       'scripts/fixtures/model-custody-fixture.mjs',
+      'scripts/fixtures/model-resource-cut.fixture.mjs',
       'scripts/fixtures/installed-infer-fixture.mjs',
       'scripts/test-execution-reporter.mjs',
     ];
@@ -118,8 +119,8 @@ async ({root, directory, run, recordTarball}) => {
       pattern: '^(?:public Model (local|https): (?:ordinary Local lets the owner cancel without run/cancel|cancelled preparation closes after the Host stops during cleanup|cancellation of a waiting Run fences all sends across restart|lost fence acknowledgement retains original pending cancellation across restart|(?:before|after) COMMIT reply loss separates original cancellation from physical stop|original cancellation survives (?:before|after) final COMMIT reply loss|sent unknown retains original cancellation after (?:before|after) final COMMIT reply loss|cancellation retains a sent unknown across restart|cancellation after one saved response retains it and prevents later sends)|public Model: (?:cancellation cannot take over an unexpired Model resume lease|exactly one expired Model cancellation takeover can record reconciliation))$', count: 25}]
       : approvalOnly ? [{name: 'approval',
         pattern: '^public Model (local|https): cancellation retains a sent unknown across restart$', count: 2}]
-      : [{name: 'Local and shared', pattern: '^public Model(?: local)?:', count: 55},
-        {name: 'HTTPS', pattern: '^public Model https:', count: 31}];
+      : [{name: 'Local and shared', pattern: '^public Model(?: local)?:', count: 56},
+        {name: 'HTTPS', pattern: '^public Model https:', count: 32}];
     const passedNames: string[] = [];
     for (const {name, pattern, count} of recoveryGroups) {
       const args = nodeTestArguments(['--test-name-pattern', pattern,

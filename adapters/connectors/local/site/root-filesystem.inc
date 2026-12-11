@@ -432,6 +432,114 @@ observed:;
   return result;
 }
 #include "root-file-writer.inc"
+
+/* Borrow only the original directory descriptor. The shared implementation
+ * reports the same status and supplies errno without Native diagnostic text. */
+typedef struct {
+  int fd;
+  int32_t diagnostic_ceiling, test_sync_failures;
+  char *error;
+  uint64_t result_device, result_inode;
+  int64_t result_size;
+} actql_native_filesystem_root;
+typedef uint8_t *moonbit_bytes_t;
+
+static void actql_replace_bounded_error(char **target, int32_t ceiling, const char *text) {
+  (void)target; (void)ceiling; (void)text;
+}
+static void actql_replace_bounded_errno_error(
+  char **target, int32_t ceiling, const char *operation, int number
+) {
+  (void)target; (void)ceiling; (void)operation;
+  errno = number;
+}
+
+#define ACTQL_FILESYSTEM_RECLAIM_LINKAGE static
+#include "../../../../src/platform_native/filesystem/filesystem_reclaim.inc"
+
+typedef struct {
+  actql_native_filesystem_root root;
+  char name[LOCAL_NAME_BYTES + 1];
+  uint64_t device, inode;
+  int64_t size;
+} local_fs_reclaim_argument;
+
+static bool local_fs_reclaim_arguments(napi_env env, napi_callback_info info,
+    size_t expected, local_fs_reclaim_argument *input) {
+  napi_value args[5]; size_t count = expected; void *data = NULL; bool lossless;
+  if (napi_get_cb_info(env, info, &count, args, NULL, &data) != napi_ok ||
+      count != expected || !data ||
+      (expected >= 2 && !local_fs_text(env, args[1], input->name, LOCAL_NAME_BYTES, false, false)) ||
+      (expected >= 4 &&
+        (napi_get_value_bigint_uint64(env, args[2], &input->device, &lossless) != napi_ok || !lossless ||
+         napi_get_value_bigint_uint64(env, args[3], &input->inode, &lossless) != napi_ok || !lossless)) ||
+      (expected == 5 &&
+        (napi_get_value_bigint_int64(env, args[4], &input->size, &lossless) != napi_ok || !lossless))) return false;
+  local_fs_original *directory = local_fs_argument(env, args[0], data);
+  if (!directory || !directory->directory || !local_fs_current(directory)) return false;
+  input->root.fd = directory->descriptor;
+  return true;
+}
+static napi_value local_fs_reclaim_receipt(napi_env env, int32_t status, int system_error,
+    const actql_native_filesystem_root *observed) {
+  napi_value receipt, code, error;
+  if (napi_create_object(env, &receipt) != napi_ok ||
+      napi_create_int32(env, status, &code) != napi_ok ||
+      napi_create_int32(env, system_error, &error) != napi_ok ||
+      napi_set_named_property(env, receipt, "status", code) != napi_ok ||
+      napi_set_named_property(env, receipt, "errno", error) != napi_ok) return NULL;
+  if (observed) {
+    napi_value device, inode, size;
+    if (napi_create_bigint_uint64(env, observed->result_device, &device) != napi_ok ||
+        napi_create_bigint_uint64(env, observed->result_inode, &inode) != napi_ok ||
+        napi_create_bigint_int64(env, observed->result_size, &size) != napi_ok ||
+        napi_set_named_property(env, receipt, "device", device) != napi_ok ||
+        napi_set_named_property(env, receipt, "inode", inode) != napi_ok ||
+        napi_set_named_property(env, receipt, "size", size) != napi_ok) return NULL;
+  }
+  return napi_object_freeze(env, receipt) == napi_ok ? receipt : NULL;
+}
+static napi_value local_fs_reclaim_generation(napi_env env, napi_callback_info info) {
+  local_fs_reclaim_argument input = {0};
+  if (!local_fs_reclaim_arguments(env, info, 5, &input))
+    return unavailable(env, "LocalFileOriginalChanged");
+  errno = 0;
+  int32_t status = actql_native_filesystem_reclaim_generation(&input.root,
+    (uint8_t *)input.name, (int32_t)strlen(input.name), input.device, input.inode, input.size);
+  return local_fs_reclaim_receipt(env, status, status == 0 ? 0 : errno, NULL);
+}
+static napi_value local_fs_remove_directory(napi_env env, napi_callback_info info) {
+  local_fs_reclaim_argument input = {0};
+  if (!local_fs_reclaim_arguments(env, info, 4, &input))
+    return unavailable(env, "LocalFileOriginalChanged");
+  errno = 0;
+  int32_t status = actql_native_filesystem_remove_directory(&input.root,
+    (uint8_t *)input.name, (int32_t)strlen(input.name), input.device, input.inode);
+  return local_fs_reclaim_receipt(env, status, status == 0 ? 0 : errno, NULL);
+}
+static napi_value local_fs_inspect_for_reclamation(napi_env env, napi_callback_info info,
+    int32_t (*inspect)(actql_native_filesystem_root *, moonbit_bytes_t, int32_t)) {
+  local_fs_reclaim_argument input = {0};
+  if (!local_fs_reclaim_arguments(env, info, 2, &input))
+    return unavailable(env, "LocalFileOriginalChanged");
+  errno = 0;
+  int32_t status = inspect(&input.root, (uint8_t *)input.name, (int32_t)strlen(input.name));
+  return local_fs_reclaim_receipt(env, status, errno, &input.root);
+}
+static napi_value local_fs_inspect_generation(napi_env env, napi_callback_info info) {
+  return local_fs_inspect_for_reclamation(env, info, actql_native_filesystem_inspect_generation);
+}
+static napi_value local_fs_inspect_directory(napi_env env, napi_callback_info info) {
+  return local_fs_inspect_for_reclamation(env, info, actql_native_filesystem_inspect_directory);
+}
+static napi_value local_fs_sync_root(napi_env env, napi_callback_info info) {
+  local_fs_reclaim_argument input = {0};
+  if (!local_fs_reclaim_arguments(env, info, 1, &input))
+    return unavailable(env, "LocalFileOriginalChanged");
+  errno = 0;
+  int32_t status = actql_native_filesystem_sync_root(&input.root);
+  return local_fs_reclaim_receipt(env, status, errno, NULL);
+}
 /* Inert implementation DATA from this same image, not a Resource or allowance.
  * Each retained path descriptor owns one real allocation, including its name
  * arrays. Fixed N-API/call-stack overhead is not a second per-wrapper quote. */
@@ -459,13 +567,17 @@ static bool initialize_local_files(napi_env env, napi_value exports) {
     "openRootFileWriter", "fileRootWrite", "fileRootPublish",
     "localFileWriteConstructionProfile",
     "openLockedFileDirectory", "createPayloadArea", "syncPayloadArea", "openPayloadAreaFile", "syncPayloadAreaFile",
-    "stagePayloadAreaFile", "preparePayloadFileStop", "publishStoppedPayloadFile", "openStateSourceFileWriter"};
+    "stagePayloadAreaFile", "preparePayloadFileStop", "publishStoppedPayloadFile", "openStateSourceFileWriter",
+    "reclaimFileGeneration", "removeEmptyDirectory", "inspectFileGeneration",
+    "inspectFileDirectory", "syncFileRoot"};
   napi_callback callbacks[] = {local_fs_open_root, local_fs_open_directory, local_fs_open_file,
     local_fs_check, local_fs_stat, local_fs_next, local_fs_read, local_fs_close, local_fs_entry_kind,
     local_fs_open_writer, local_fs_write, local_fs_publish,
     local_fs_write_construction_profile,
     local_fs_open_locked_directory, local_fs_create_payload_area, local_fs_sync_payload_area, local_fs_open_payload_area_file, local_fs_sync_payload_area_file,
-    local_fs_stage_payload_area_file, local_fs_prepare_payload_file_stop, local_fs_publish_stopped_payload_file, local_fs_open_source_writer};
+    local_fs_stage_payload_area_file, local_fs_prepare_payload_file_stop, local_fs_publish_stopped_payload_file, local_fs_open_source_writer,
+    local_fs_reclaim_generation, local_fs_remove_directory, local_fs_inspect_generation,
+    local_fs_inspect_directory, local_fs_sync_root};
   for (size_t index = 0; index < sizeof(callbacks) / sizeof(callbacks[0]); index++) {
     napi_value function;
     if (napi_create_function(env, names[index], NAPI_AUTO_LENGTH, callbacks[index], owner, &function) != napi_ok ||
