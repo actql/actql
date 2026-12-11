@@ -2859,6 +2859,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           epoch, accountConstruction))
       : preparation.openCanonicalValuesInstallation(options, {...source, profile: 'configured',
         httpsScope: mode === 'remote' ? configuredScope : undefined,
+        ...(mode === 'local' && retainedEffectRoot ? {retainedHttpsReadScope: configuredScope} : {}),
         ...(mode === 'local' && retainedEffectRoot && selectedSourcePaths.length !== 0
           ? {retainedSourceAdoption: {authorityScopeCid: configuredScope}} : {}),
         currentAuthorization: {...account, siteKey: account.siteKey ?? 'actql-remote-host'}}, epoch, accountConstruction);
@@ -3279,6 +3280,12 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   }
   try {
     const installationSourcePreparation = preparation?.sourcePreparation();
+    if (useCanonicalResult && mode === 'local' && retainedEffectRoot && configuredAccount !== undefined &&
+        installationSourcePreparation === undefined) {
+      // Adopt and compare the original Account before loading any provider
+      // for a Local connection to an already published HTTPS installation.
+      projectCanonicalHost = await openCanonicalHost(REALIZATION_KEY);
+    }
     if (mockSourceInstallation) {
       // Consume the SAME selected physical Source preparation. An explicit
       // Mock installation must not load configured live Source profiles, and
@@ -3335,7 +3342,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       if (preparation.sourcePreparation() !== installationSourcePreparation) {
         throw clientOperationError('InstalledSourcePreparationChanged');
       }
-    } else {
+    } else if (projectCanonicalHost?.policy.retainedHttpsReadOnly !== true) {
       sourceProfile = await loadInstalledSources(selectedSourcePaths,
         {root, principalId, moon, runtimeUrl, baseEnvironmentWire,
           resolveSecret: resolveSourceSecret, connectorTable, installationServices}) as InstalledHostSourceProfile | undefined;
@@ -3345,7 +3352,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         (sourceProfile === undefined ? [] : [sourceProfile]);
       if (preparation !== undefined) sourceProfile = preparation.bindManagedSources(moon, sourceProfile, diagnostic);
     }
-    if (!mockSourceInstallation) {
+    if (!mockSourceInstallation && projectCanonicalHost?.policy.retainedHttpsReadOnly !== true) {
       installedEffect = await loadInstalledEffects(selectedEffectPaths, {root, principalId, moon,
         runtimeUrl, baseEnvironmentWire, resolveSecret: resolveEffectSecret, connectorTable, installationServices});
       if (installationSourcePreparation !== undefined) {
@@ -3368,7 +3375,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             inventories.flatMap(effect => effect.queryStoreTargets ?? []))});
         }
       }
-    } else {
+    } else if (mockSourceInstallation) {
       if (selectedEffectPaths.length !== 0 || effectInstallation !== undefined) {
         throw clientOperationError('InstalledMockEffectProfileConflict');
       }
@@ -4621,6 +4628,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     const installation = projectCanonicalHost ??= await openCanonicalHost(sourceProfile?.realizationKey ?? REALIZATION_KEY);
     const {principal, journal: canonicalJournal} = installation;
+    const {retainedHttpsReadOnly} = installation.policy;
     authorityScopeCid = installation.authorityScopeCid;
     const scope = Object.freeze({namespaceId, authorityScopeCid});
     const current = () => {
@@ -4632,6 +4640,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const hostConnection = bindInstalledHostConnection(mode, principal, scope, current);
     const scopeRuntime = moon as typeof moon & {
       clientSelectNodeValuesReferencedScope(policy: object, requested: string): 'current' | 'retained_source' | 'foreign';
+      clientNodeValuesPolicyAllowsOperation(policy: object, operation: string): boolean;
     };
     const referencedScope = (requested: string) =>
       scopeRuntime.clientSelectNodeValuesReferencedScope(installation.policy.original, requested);
@@ -4675,7 +4684,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       principalId: principal, ...scope, observation,
       matchesReadScope: requested => referencedScope(requested) !== 'foreign'});
     const authorizeReadConnection = createLocalReadConnectionAuthorization({
-      profile: mode === 'remote' || checkpointRoute === 'combined-signed' || signedSource ? 'protected-values' : 'values',
+      profile: mode === 'remote' || checkpointRoute === 'combined-signed' || signedSource || retainedHttpsReadOnly
+        ? 'protected-values' : 'values',
       hostConnection,
       authorizeLocalRun: readAuthorization.run, ...scope});
     diagnostic = Object.assign((event: unknown, detail: unknown) => {
@@ -4690,6 +4700,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const connectionPorts = {
       workspaceForPrincipal: () => workspaceId,
       async authorizeConnection(request: Parameters<InProcessInstall['authorizeConnection']>[0]) {
+        if (retainedHttpsReadOnly) {
+          return scopeRuntime.clientNodeValuesPolicyAllowsOperation(installation.policy.original, request.operation) === true &&
+            await authorizeReadConnection(request);
+        }
         if (!authorizesSubmissionOperation(request.operation)) return false;
         if (request.operation === 'checkpoints' || request.operation === 'checkpoint-review' || request.operation === 'resolve') {
           return checkpointConnection(request);
@@ -4709,7 +4723,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         return await authorizeReadConnection(request) || request.operation === 'connect' && checkpointConnection(request);
       },
       negotiate: bindNodeHostNegotiation(moon, scope.authorityScopeCid, mode, false, resultReadLimits,
-        request => missingRemoteSubmissionAccount === undefined && request.principalId === principal
+        request => !retainedHttpsReadOnly && missingRemoteSubmissionAccount === undefined && request.principalId === principal
           ? issueNodeClientSubmissionEpoch({journal: canonicalJournal, moon, authorizedScope}, request)
           : Promise.resolve(undefined)),
     };
@@ -7418,7 +7432,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         } catch (cause) { failure = cause; throw cause; }
         finally { workspace.close(request, failure); }
       },
-      observeRun: request => observeRun(request),
+      observeRun: request => observeRun(request, undefined, retainedHttpsReadOnly ? true : undefined),
       checkpoints,
       checkpointReview,
       resolve: resolveCheckpoints,
@@ -7440,6 +7454,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           return {runDefinition: control.admit('run_definition', evidence.definitionWire, request), runAdmissionEvidence: evidence};
         }})(request, consume)),
       async wait(request) {
+        if (retainedHttpsReadOnly) return observeRun(request, undefined, true);
         const facts = Object.freeze({principalId: request.principalId, indexKey: request.ref, purpose: 'inspect'});
         const outcome = await moon.clientNodeWaitRun(request, async () =>
           readConnection(request) && await readAuthorization.run(facts, facts) === true,
@@ -7479,27 +7494,31 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         await dispatch.drain(observation?.waitForDeliveries);
         await resumeOperations.drain(pendingModelResumes);
         await effectRetirementFlight;
-        try {
-          const owner = publicationStoreModule.captureOriginalLocalExecutionOwner(local.publisher.owner);
-          const drainedOwner = {token: owner.token, anchor_identity: owner.identity};
-          // Retry the first page after draining local Runs, then spend one
-          // more page at the live sweep's cursor (or at the next fresh page).
-          const next = await retireEffectSourcePage('', drainedOwner);
-          const after = effectRetirementAfter ?? next;
-          if (after !== undefined) await retireEffectSourcePage(after, drainedOwner);
-        } catch (cause) {reportEffectRetirementFailure(cause);}
+        if (!retainedHttpsReadOnly) {
+          try {
+            const owner = publicationStoreModule.captureOriginalLocalExecutionOwner(local.publisher.owner);
+            const drainedOwner = {token: owner.token, anchor_identity: owner.identity};
+            // Retry the first page after draining local Runs, then spend one
+            // more page at the live sweep's cursor (or at the next fresh page).
+            const next = await retireEffectSourcePage('', drainedOwner);
+            const after = effectRetirementAfter ?? next;
+            if (after !== undefined) await retireEffectSourcePage(after, drainedOwner);
+          } catch (cause) {reportEffectRetirementFailure(cause);}
+        }
         modelRuntimeClosing = true;
         if ((await workspace.closeAll()).pending) throw clientOperationError('ResultReadCleanupPending');
       },
       closeRequestJournal: closeValuesJournal,
       closePublicationStore: local.publisher.view.close,
     };
-    try {continueEffectRetirement(await retireEffectSourcePage('', undefined, coldEffectPage));}
-    catch (cause) {reportEffectRetirementFailure(cause);}
-    recoverApprovedContinuations(true);
-    recoverDirectModels();
-    modelRetirementAt = performance.now();
-    armModelRecoveryTimer();
+    if (!retainedHttpsReadOnly) {
+      try {continueEffectRetirement(await retireEffectSourcePage('', undefined, coldEffectPage));}
+      catch (cause) {reportEffectRetirementFailure(cause);}
+      recoverApprovedContinuations(true);
+      recoverDirectModels();
+      modelRetirementAt = performance.now();
+      armModelRecoveryTimer();
+    }
     return {hostOperations, lifespan, answerScopedCheckpoint, inspectAcquisition,
       ingress: {...localConnectionPorts, ...hostOperations, ...bindInstalledResultObservation(preparation, observation)}};
     }
@@ -7511,7 +7530,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           throw new Error('AcquisitionInspectionDenied');
         },
       });
-      const port = bindInstalledLocalPort(requestPreparation, [ingress], {answerCheckpoint: answerScopedCheckpoint, withOperation});
+      const port = bindInstalledLocalPort(requestPreparation, [ingress],
+        {answerCheckpoint: retainedHttpsReadOnly ? undefined : answerScopedCheckpoint, withOperation});
       return Object.assign(host, lifespan, {port});
     }
     let publicationFlight: ReturnType<typeof initializeCanonicalPublication> | undefined;

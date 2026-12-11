@@ -8,6 +8,7 @@ struct ClientLocalNodeValuesInstalledPolicy {
   authority_scope_cid : String
   local_source_scope : String?
   account : ClientLocalNodePolicyAccount
+  retained_https_read_only : Bool
   published_result_required : Bool
 }
 
@@ -57,6 +58,7 @@ pub fn select_client_local_node_values_installed_policy(
   adoption : Bytes,
   bootstrap~ : ClientLocalProductBootstrapProfile = StandardLocal,
   https_scope~ : String? = None,
+  retained_https_read_scope~ : String? = None,
   local_source_scope~ : String? = None,
   source_submission~ : Bool = false,
   current_account~ : @authorization.AdmittedAccountConfiguration? = None,
@@ -78,6 +80,16 @@ pub fn select_client_local_node_values_installed_policy(
   }
   let read_text = @utf8.decode(sdk_read_wire) catch {
     _ => return Err(InvalidOriginal)
+  }
+  // Choose one retained profile before admission. The window identifies its
+  // family only; the exact body and the installed Account are checked below.
+  let retained_https_read_only = bootstrap is ConfiguredHost &&
+    retained_https_read_scope is Some(_) &&
+    retained_run_profile_is_https(profile_text)
+  let (bootstrap, https_scope) = if retained_https_read_only {
+    (ConfiguredHttpsHost, retained_https_read_scope)
+  } else {
+    (bootstrap, https_scope)
   }
   let (profile, result_policy) = match
     admit_client_local_run_policy_profile_with_result(
@@ -182,6 +194,7 @@ pub fn select_client_local_node_values_installed_policy(
         authority_scope_cid,
         local_source_scope,
         account,
+        retained_https_read_only,
         published_result_required: false,
       },
       profile.result_policy_cid,
@@ -210,6 +223,35 @@ pub fn ClientLocalNodeValuesInstalledPolicy::referenced_scope(
     "retained_source"
   } else {
     "foreign"
+  }
+}
+
+///|
+pub fn ClientLocalNodeValuesInstalledPolicy::retained_https_read_only(
+  self : Self,
+) -> Bool {
+  self.retained_https_read_only
+}
+
+///|
+/// This Local connection can observe the same saved HTTPS Run. It cannot use
+/// that retained authority to submit, resume or perform a control operation.
+pub fn ClientLocalNodeValuesInstalledPolicy::allows_operation(
+  self : Self,
+  operation : String,
+) -> Bool {
+  if !self.retained_https_read_only {
+    return true
+  }
+  match operation {
+    "connect"
+    | "attach"
+    | "status"
+    | "wait"
+    | "result-describe"
+    | "delivery-attempt"
+    | "read" => true
+    _ => false
   }
 }
 
@@ -282,6 +324,9 @@ pub fn client_local_node_values_submission_decision(
   current_account : @authorization.AdmittedAccountConfiguration,
   named_realization : String,
 ) -> @authorization.AccountOutcome? {
+  if selected.retained_https_read_only {
+    return None
+  }
   if selected.account is ConfiguredAccount(expected) &&
     current_account.account_id() != expected.account_id() {
     return None

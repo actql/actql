@@ -25,7 +25,7 @@ export function sheetsPackedSelection(argv: readonly string[]) {
   const directory = compositionReleaseDirectory(argv);
   assert(!rangeOnly || directory !== undefined,
     'Range-only acceptance reuses an existing normal release; it never starts a producer');
-  return Object.freeze({directory, rangeOnly, expectedTests: rangeOnly ? 2 : 18,
+  return Object.freeze({directory, rangeOnly, expectedTests: rangeOnly ? 2 : 22,
     testArguments: Object.freeze([
       ...(rangeOnly ? ['--test-name-pattern=^Sheets range Command'] : []),
       'adapters/connectors/sheets/test/sheets-packed.fixture.mjs',

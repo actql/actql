@@ -266,6 +266,7 @@ struct ClientNodeLocalAccountSubject {
   configured : (String, @authorization.AdmittedAccountConfiguration)?
   bootstrap : @publication_host.ClientLocalProductBootstrapProfile
   https_scope : String?
+  retained_https_read_scope : String?
   local_source_scope : String?
   source_submission : Bool
 }
@@ -279,6 +280,7 @@ pub fn client_select_node_local_account_subject(
   https_scope : String?,
   local_source_scope : String?,
   source_submission : Bool,
+  retained_https_read_scope : String?,
 ) -> Result[
   (ClientNodeLocalAccountSubject, (String) -> Int32),
   @publication_host.ClientLocalProductConfigurationIssue,
@@ -307,6 +309,7 @@ pub fn client_select_node_local_account_subject(
         configured,
         bootstrap,
         https_scope,
+        retained_https_read_scope,
         local_source_scope,
         source_submission,
       },
@@ -336,6 +339,7 @@ pub fn client_select_node_retained_standard_source_subject(
       None,
       Some(scope),
       true,
+      None,
     ) {
     Ok(subject) => Some(subject)
     Err(_) => None
@@ -406,6 +410,7 @@ pub type ClientNodeValuesPolicySelection = Result[
     String,
     Bool,
     String?,
+    Bool,
   ),
   @publication_host.ClientLocalRunPolicyProfileIssue,
 ]
@@ -439,6 +444,7 @@ pub fn client_select_node_values_installed_policy(
     adoption,
     bootstrap=subject.bootstrap,
     https_scope=subject.https_scope,
+    retained_https_read_scope=subject.retained_https_read_scope,
     local_source_scope=subject.local_source_scope,
     source_submission=subject.source_submission,
     current_account~,
@@ -455,8 +461,18 @@ pub fn client_select_node_values_installed_policy(
       connection,
       named_result,
       policy.account_file(),
+      policy.retained_https_read_only(),
     )
   })
+}
+
+///|
+#export_name("clientNodeValuesPolicyAllowsOperation")
+pub fn client_node_values_policy_allows_operation(
+  policy : @publication_host.ClientLocalNodeValuesInstalledPolicy,
+  operation : String,
+) -> Bool {
+  policy.allows_operation(operation)
 }
 
 ///|

@@ -39,6 +39,7 @@ type ValuesSource = Readonly<{
 }> & (
   | Readonly<{profile: 'standard'; subjects: Parameters<typeof prepareCanonicalStandardAccount>[2]}>
   | Readonly<{profile: 'configured'; currentAuthorization: ValuesAuthorization; httpsScope?: string | undefined;
+      retainedHttpsReadScope?: string;
       retainedSourceAdoption?: Readonly<{authorityScopeCid: string}>}>
 );
 type ValuesState = ReturnType<typeof openOrdinaryValuesState>;
@@ -353,10 +354,10 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
     });
   }
   async function openValuesPublisherDatabase(state: ValuesState, prepared: object, options: unknown, moon: unknown,
-      selectedAuthority: string, journal: ValuesJournal) {
+      selectedAuthority: string, journal: ValuesJournal, retainedHttpsReadOnly: boolean) {
     const selectedOptions = Object.freeze({...options as object, storeAuthorityCid: selectedAuthority});
     const publisher = await openOrdinaryValuesPublisher(state.publisher, prepared, selectedOptions,
-      selectedAuthority, current, moon, journal.scopedFacts);
+      selectedAuthority, current, moon, journal.scopedFacts, retainedHttpsReadOnly);
     valuesPublisher = publisher;
     return publisher;
   }
@@ -420,7 +421,8 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
         observeInstalledAccountBinding(moon, configured, construction) ?? noAccountOriginal();
       const subject = selectNodeValuesAccountSubject(moon, observedPrincipal, configured === undefined ? undefined :
         {connection: configured.siteKey, account: observed!.account,
-          httpsScope: source.profile === 'configured' ? source.httpsScope : undefined}, source.localSource);
+          httpsScope: source.profile === 'configured' ? source.httpsScope : undefined}, source.localSource,
+        admission === 'retained' && source.profile === 'configured' ? source.retainedHttpsReadScope : undefined);
       const previousAccount = admission === 'fresh' && prepublishedRoot && configured === undefined
         ? await readUnadoptedStandardAccountId(root, observedPrincipal) : undefined;
       current();
@@ -475,7 +477,7 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
       function openPublisher() {
         current();
         return valuesPublisherFlight ??= openValuesPublisherDatabase(
-          state, prepared, options, moon, selectedAuthority, journal);
+          state, prepared, options, moon, selectedAuthority, journal, policy.retainedHttpsReadOnly);
       }
       return Object.freeze({openPublisher, journal, policy, authorityScopeCid, principal, connection,
         currentAuthorization: configured ?? adoptedAuthorization ?? noAccountOriginal(),
