@@ -6398,7 +6398,7 @@ pub fn client_select_node_direct_model_publication(@run_publication_host.ClientL
 
 pub fn client_select_node_evidence_key(ClientNodeLocalJournalInstallation?, String, Bool, (String, Int32) -> @js_async.Promise[Bytes], (String, Bytes) -> @js_async.Promise[Bytes], Bytes?, Bool) -> @js_async.Promise[Result[NodeContentKeySelection, @journal.HostError]]
 
-pub fn client_select_node_local_account_subject(String, String?, AuthorizationAccount?, String?, String?) -> Result[(ClientNodeLocalAccountSubject, (String) -> Int32), @run_publication_host.ClientLocalProductConfigurationIssue]
+pub fn client_select_node_local_account_subject(String, String?, AuthorizationAccount?, String?, String?, Bool) -> Result[(ClientNodeLocalAccountSubject, (String) -> Int32), @run_publication_host.ClientLocalProductConfigurationIssue]
 
 pub fn client_select_node_local_journal_adoption(ClientNodeLocalJournalInstallation, String, FixedArray[Double], (Bytes, Bytes) -> (String, Bytes, Bytes, Bytes), (String, String, Double, Double, Bytes) -> Bool) -> Result[@run_publication_host.ClientLocalJournalFirstAdoption?, @run_publication_host.ClientLocalJournalAdoptionIssue]
 
@@ -6417,6 +6417,8 @@ pub fn client_select_node_stored_publication_observation(Bool, () -> Bool, () ->
 pub fn client_select_node_values_installed_policy(ClientNodeLocalJournalInstallation, FixedArray[Bytes], ClientNodeLocalAccountSubject, Bytes) -> Result[(@run_publication_host.ClientLocalNodeValuesInstalledPolicy, String, String, String, String, Bool, String?), @run_publication_host.ClientLocalRunPolicyProfileIssue]
 
 pub fn client_select_node_values_publication_binding(@run_publication.PublicationContract, String, String, Double, Double, Double, Double) -> Result[@run_publication_host.ClientLocalNodeValuesPublicationBinding, Unit]
+
+pub fn client_select_node_values_referenced_scope(@run_publication_host.ClientLocalNodeValuesInstalledPolicy, String) -> String
 
 pub fn client_settle_effect_response(String, JsEffectSettlementPorts) -> JsEffectSettlementValue
 

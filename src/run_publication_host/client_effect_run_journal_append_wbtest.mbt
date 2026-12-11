@@ -275,6 +275,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     read: configured.read,
     adoption_cid: "sha256:" + "b".repeat(64),
     authority_scope_cid: scope,
+    local_source_scope: None,
     account: OriginalConfiguration,
     published_result_required: false,
   }

@@ -2838,8 +2838,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       projectSources?: ReturnType<typeof readInstalledProjectSourcePreparation>['sources']) {
     const options = {directory: join(root, 'publication'), ...hostResultStorePolicy};
     const account = mockAccount?.authorization ?? configuredAccount;
+    const configuredScope = configuredHostScope();
     const source = {moon, principal: principalId, observedAt: now(),
-      ...(mode === 'local' && configuredSourceOnly ? {configuredSourceScope: configuredHostScope()} : {}),
+      localSource: {scope: configuredScope, sourceSubmission: configuredSourceOnly},
       ...(mockSourceInstallation ? {} : {rootRoster: {kind: 'configured' as const,
         files: [...selectedSourcePaths, ...selectedEffectPaths,
           ...(typeof account?.accountConfig === 'string' ? [account.accountConfig] : [])],
@@ -2852,9 +2853,9 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         preparation.openCanonicalValuesInstallation(options, {...source, profile: 'standard', subjects},
           epoch, accountConstruction))
       : preparation.openCanonicalValuesInstallation(options, {...source, profile: 'configured',
-        httpsScope: mode === 'remote' ? configuredHostScope() : undefined,
+        httpsScope: mode === 'remote' ? configuredScope : undefined,
         ...(mode === 'local' && retainedEffectRoot && selectedSourcePaths.length !== 0
-          ? {retainedSourceAdoption: {authorityScopeCid: configuredHostScope()}} : {}),
+          ? {retainedSourceAdoption: {authorityScopeCid: configuredScope}} : {}),
         currentAuthorization: {...account, siteKey: account.siteKey ?? 'actql-remote-host'}}, epoch, accountConstruction);
   }
   async function releaseLocalSigningRecovery(recovered: RecoveredEffect | undefined) {
@@ -3777,7 +3778,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   }
   async function prepareInstalledAcquisition(input: Pick<DispatchInstallation, 'registry' | 'values' | 'fragment' | 'ordered'> &
       Readonly<{preparedProgram: unknown; requestIdentity: unknown; occurrence: AcquisitionOccurrence;
-      sourceAccess?: SourceAccess; preparedSource?: Parameters<AcquireSource>[3]; requireImmediateReadAuthorization: boolean}>,
+      sourceAccess?: SourceAccess; preparedSource?: Parameters<AcquireSource>[3]; requireImmediateReadAuthorization: boolean;
+      requireSourceReadBeforeAdmission?: boolean}>,
       diagnostic: ReturnType<typeof createDiagnosticObserver>) {
     const {preparedProgram, requestIdentity, occurrence} = input;
     const selected = checked(moon.clientProgramSelectInstalledSourceInput(
@@ -4583,7 +4585,15 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           retainedEffectRoot && checkpointRoute === 'combined' && hasInstalledCheckpointOptions(authorization)) ? {
         trusted: trustedReviewers(authorization.reviewers), attest: checkpointSigner(authorization.hostKey),
       } : undefined;
-    const checkpointLimits = checkpointSigning === undefined ? undefined : installedCheckpointLimits(authorization!);
+    const signedSource = configuredSourceOnly && checkpointSigning !== undefined;
+    let delivery: DiagnosticDelivery;
+    let checkpointLimits: ReturnType<typeof installedCheckpointLimits> | undefined;
+    try {
+      delivery = createDiagnosticObserver(authorization?.observe);
+      checkpointLimits = checkpointSigning === undefined ? undefined : installedCheckpointLimits(authorization!);
+    } catch (cause) {
+      throw await retainInstalledHostInitializationFailure(cause, {sourceProfile, installedEffect});
+    }
     const installation = projectCanonicalHost ??= await openCanonicalHost(sourceProfile?.realizationKey ?? REALIZATION_KEY);
     const {principal, journal: canonicalJournal} = installation;
     authorityScopeCid = installation.authorityScopeCid;
@@ -4595,6 +4605,17 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       return undefined;
     };
     const hostConnection = bindInstalledHostConnection(mode, principal, scope, current);
+    const scopeRuntime = moon as typeof moon & {
+      clientSelectNodeValuesReferencedScope(policy: object, requested: string): 'current' | 'retained_source' | 'foreign';
+    };
+    const referencedScope = (requested: string) =>
+      scopeRuntime.clientSelectNodeValuesReferencedScope(installation.policy.original, requested);
+    const readScope = ({principalId, connection, ref}: HostConnectionInput) => {
+      if (!hostConnection({principalId, connection})) return undefined;
+      if (ref === undefined) return scope;
+      return ref.namespaceId === namespaceId && referencedScope(ref.authorityScopeCid) !== 'foreign' ? ref : undefined;
+    };
+    const readConnection = (request: HostConnectionInput) => readScope(request) !== undefined;
     const checkpointActors = checkpointSigning === undefined ? undefined
       : checkpointRoles(principal, checkpointSigning.trusted, authorization?.reviewReaders);
     const checkpointConnection = bindInstalledCheckpointConnection(mode,
@@ -4623,14 +4644,15 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const requestPreparation = preparation.requestPreparation();
     const sequenceContracts = preparation.readSequenceContracts();
     const observation = installHostObservation(observationConnection, {journal: canonicalJournal,
-      runId: ref => ref.namespaceId === scope.namespaceId && ref.authorityScopeCid === scope.authorityScopeCid
+      runId: ref => ref.namespaceId === scope.namespaceId && referencedScope(ref.authorityScopeCid) !== 'foreign'
         ? canonicalJournal.observationStorage().runId?.(ref) : undefined});
     const readAuthorization = createLocalReadAuthorizations({moon, authorization: localAuthorization,
-      principalId: principal, ...scope, observation});
+      principalId: principal, ...scope, observation,
+      matchesReadScope: requested => referencedScope(requested) !== 'foreign'});
     const authorizeReadConnection = createLocalReadConnectionAuthorization({
-      profile: mode === 'remote' || checkpointRoute === 'combined-signed' ? 'protected-values' : 'values', hostConnection,
+      profile: mode === 'remote' || checkpointRoute === 'combined-signed' || signedSource ? 'protected-values' : 'values',
+      hostConnection,
       authorizeLocalRun: readAuthorization.run, ...scope});
-    const delivery = createDiagnosticObserver(authorization?.observe);
     diagnostic = Object.assign((event: unknown, detail: unknown) => {
       observation?.diagnostic(event as Parameters<NonNullable<typeof observation>['diagnostic']>[0],
         detail as Parameters<NonNullable<typeof observation>['diagnostic']>[1]);
@@ -4646,6 +4668,18 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         if (!authorizesSubmissionOperation(request.operation)) return false;
         if (request.operation === 'checkpoints' || request.operation === 'checkpoint-review' || request.operation === 'resolve') {
           return checkpointConnection(request);
+        }
+        const {ref} = request;
+        if (ref !== undefined && referencedScope(ref.authorityScopeCid) === 'retained_source') {
+          switch (request.operation) {
+            case 'attach': case 'status': case 'wait': case 'inspect-run': case 'owner-observations':
+            case 'run-plan': case 'run-explanation': case 'run-explanation-context':
+              return readConnection(request) && await readAuthorization.run({
+                principalId: request.principalId, indexKey: ref, purpose: 'inspect'});
+            case 'read': case 'result-describe': case 'delivery-attempt':
+              return readConnection(request);
+            default: return false;
+          }
         }
         return await authorizeReadConnection(request) || request.operation === 'connect' && checkpointConnection(request);
       },
@@ -5095,6 +5129,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               occurrence: position === undefined ? directSourceOccurrence(prepared, index)
                 : {stage: position[0], input: position[1], task: position[2]},
               ...sequences, requireImmediateReadAuthorization: true,
+              requireSourceReadBeforeAdmission: signedSource,
             }, diagnostic);
           };
           return prepareConfiguredSourceInputs(acquisitionCount, prepareSource,
@@ -5328,6 +5363,17 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const {check: combinedCheck, checkSource: combinedCheckSource} = checkForConnection(hostConnection, localAuthorization, observation);
     const runResumeFlights = new Map<string, Promise<void>>();
     const submission = installNodeClientSubmission({moon, authorizedScope: submissionScope,
+      async authorizeReferencedScope(request) {
+        const authorityScopeCid = request.submissionRef.epoch.authorityScopeCid;
+        switch (referencedScope(authorityScopeCid)) {
+          case 'current': return undefined;
+          case 'foreign': return mode === 'local' ? null : undefined;
+          case 'retained_source': break;
+        }
+        const ref = Object.freeze({namespaceId, authorityScopeCid});
+        return readConnection({...request, ref}) && await readAuthorization.run({
+          principalId: request.principalId, indexKey: ref, purpose: 'inspect'}) === true ? ref : null;
+      },
       authorizeRetainedRun: input => {
         const facts = Object.freeze({principalId: input.principalId, indexKey: input.ref});
         return readAuthorization.run(facts, facts);
@@ -5452,7 +5498,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         const {fund, retainedRead} = requireSubmissionWork(request);
         return {namespaceId: selected.namespaceId, authorityScopeCid: selected.authorityScopeCid,
           ...local.journal.submissionLimits, observedAt: local.journal.observeSubmissionEpoch(),
-          current: () => nodeSubmissionScopeCurrent(selected, submissionScope(request)),
+          current: selected.retainedReference ? () => readConnection({...request, ref: selected}) :
+            () => nodeSubmissionScopeCurrent(selected, submissionScope(request)),
           fundBody: words => fund.body(journalNonnegativeI64(words)), fundSubmission: fund.submission, fundRun: fund.run,
           fundEncode: fund.nested, retainedRead};
       }},
@@ -5698,7 +5745,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       let settling = false;
       const checkCurrent = () => {
         if (!settling) request.signal?.throwIfAborted();
-        return hostConnection({...request, ref}) && (recordDispatchStop || readAuthorization.runCurrent(facts, facts) === true);
+        const connected = (settled === undefined ? readConnection : hostConnection)({...request, ref});
+        return connected && (recordDispatchStop || readAuthorization.runCurrent(facts, facts) === true);
       };
       let admitted = false;
       // Status refreshes the live grant at its async and
@@ -5884,7 +5932,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             bindNodeJournalReadFunding(workspace, request), policy, evidence, context);
           return original === undefined ? undefined : {original, evidence};
         }));
-      return installClientRunExplanation({context, readWorkspace: workspace, authorize: hostConnection,
+      return installClientRunExplanation({context, readWorkspace: workspace, authorize: readConnection,
         authorizeEgress: (_request, operation) => readAuthorization.run(operation, operation),
         authorizeCurrent: (_request, operation) => readAuthorization.runCurrent(operation, operation),
         probeOriginal(ref, request) {
@@ -5948,13 +5996,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       });
       function authorizedCurrent() {
         signal?.throwIfAborted();
-        return hostConnection(request) && readAuthorization.runCurrent(facts, facts) === true;
+        return readConnection(request) && readAuthorization.runCurrent(facts, facts) === true;
       }
       function current() {
         return authorizedCurrent() && (original === undefined || local.journal.facts.read(rows =>
           moon.clientNodeJournalPointsMatch(rows.recordLoan(), evidence)));
       }
-      const authorize = async () => hostConnection(request) && await readAuthorization.run(facts, facts) === true && current();
+      const authorize = async () => readConnection(request) && await readAuthorization.run(facts, facts) === true && current();
       const effectSources = (maxWireBytes: number): ReturnType<typeof savedEffectObservations> => {
         if (installedEffect === undefined) return [];
         try {
@@ -7299,10 +7347,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         try {
           const attach = installNodeValuesRunAttach<WireConnection>({
             moon, journal: local.journal, fund: bindNodeJournalReadFunding(workspace, request),
-            authorizedScope,
+            authorizedScope: readScope,
             current(input) {
               request.signal?.throwIfAborted();
-              return hostConnection(input) && readAuthorization.runCurrent(operation, originalOperation) === true;
+              return readConnection(input) && readAuthorization.runCurrent(operation, originalOperation) === true;
             },
             authorizeRun: () => readAuthorization.run(operation, originalOperation),
           });
@@ -7334,7 +7382,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       async wait(request) {
         const facts = Object.freeze({principalId: request.principalId, indexKey: request.ref, purpose: 'inspect'});
         const outcome = await moon.clientNodeWaitRun(request, async () =>
-          hostConnection(request) && await readAuthorization.run(facts, facts) === true,
+          readConnection(request) && await readAuthorization.run(facts, facts) === true,
         async () => {
           // A configured Source wait also observes the provider's physical stop.
           await (pendingModelResumes.get(request.ref.runDefinitionCid) ??

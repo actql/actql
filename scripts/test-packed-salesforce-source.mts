@@ -2020,9 +2020,7 @@ try {
       const signedSourceObservation = async (step: string) => {
         const observed = JSON.parse(await readFile(join(root, 'signed-source-observation.json'), 'utf8'));
         assert.deepEqual(observed.work, {runs: 1, dispatchReservations: 1, physicalReservations: 1});
-        assert.deepEqual(observed.databases, {combined: 0, legacy: [
-          'checkpoint-journal.sqlite3', 'client-requests.sqlite3', 'delivery-attempts.sqlite3',
-        ]});
+        assert.deepEqual(observed.databases, {combined: 1, legacy: []});
         console.log('packed signed Source ' + JSON.stringify({transport, step, ...observed}));
       };
       const acquisitionBefore = server.seen.length;
@@ -2034,71 +2032,87 @@ try {
         '/services/data/v62.0/query',
       ]);
       await signedSourceObservation('acquisition');
-      await assert.rejects(access(join(unsupportedEnvironment.ACTQL_LOCAL_STATE_DIR,
-        'state/client.sqlite3')), {code: 'ENOENT'},
-      'a configured Source with custom signed Checkpoint settings keeps its original Journal');
+      const state = unsupportedEnvironment.ACTQL_LOCAL_STATE_DIR;
+      const signedSourceDatabase = join(state, 'state/client.sqlite3');
+      for (const file of ['requests/client-requests.sqlite3', 'checkpoints/journal/checkpoint-journal.sqlite3',
+        'state/effects/ledger/effect-ledger.sqlite3', 'publication/delivery-attempts.sqlite3',
+        'checkpoints/private-store/delivery-attempts.sqlite3']) {
+        await assert.rejects(access(join(state, file)), {code: 'ENOENT'});
+      }
       const readCustody = () => {
-        const database = new DatabaseSync(join(unsupportedEnvironment.ACTQL_LOCAL_STATE_DIR,
-          'requests/client-requests.sqlite3'), {readOnly: true});
+        const database = new DatabaseSync(signedSourceDatabase, {readOnly: true});
         try {
-          return {requests: database.prepare('SELECT * FROM client_requests ORDER BY caller_request_id').all(),
-            intents: database.prepare('SELECT * FROM client_submitted_intents ORDER BY submission_id').all(),
-            issued: database.prepare('SELECT * FROM client_submitted_intent_custody').all()};
+          const read = database.prepare(`SELECT record_key, revision, CAST(body AS TEXT) AS wire
+            FROM actql_records WHERE namespace = ? ORDER BY record_key`);
+          return {requests: read.all('client_runs'), intents: read.all('client_submitted_intents'),
+            issued: read.all('client_submitted_intent_custody')};
         } finally { database.close(); }
       };
       const originalCustody = readCustody();
       const providerAtAcceptance = server.seen.slice();
-      const observeOriginal = async (step: string, environment = unsupportedEnvironment) => {
+      const observeOriginal = async (step: string, environment = signedSource) => {
         assert.equal((await runChild('effect-run.mjs', environment,
           [step, programSha256])).trim(), step);
         assert.deepEqual(server.seen, providerAtAcceptance,
           step + ' cannot reacquire Source rows, refresh targets or dispatch an Effect');
+        await signedSourceObservation(step);
         await appendFile(join(root, 'admission-precedence-' + transport + '.jsonl'),
           JSON.stringify({step, transport, sourceRevision, programSha256,
             providerRequests: server.seen.length - providerAtAcceptance.length,
             custody: readCustody()}) + '\n', {mode: 0o600});
       };
       for (const step of ['admission-replay', 'admission-conflict']) {
-        await observeOriginal(step, signedSource);
-        await signedSourceObservation(step);
+        await observeOriginal(step);
         assert.deepEqual(readCustody(), originalCustody,
           step + ' cannot replace original intent or create Run/dispatch custody');
       }
       // Corrupt exactly one test-owned retained intent after the Host process
       // has exited. Preserve the original before mutation and restore it even
       // if the public assertion fails. Do not replace the journal Owner.
-      const originalIntent = originalCustody.intents.find(row => row.nonce === 'admission-original');
+      const originalIntent = originalCustody.intents.find(row =>
+        JSON.parse(JSON.parse(String(row.wire)).reference).nonce === 'admission-original');
       assert.ok(originalIntent);
       const evidence = join(root, 'admission-custody-' + transport + '.json');
       await writeFile(evidence, JSON.stringify(originalCustody), {mode: 0o600});
-      const replaceIntentCid = (value: string) => {
-        const database = new DatabaseSync(join(unsupportedEnvironment.ACTQL_LOCAL_STATE_DIR,
-          'requests/client-requests.sqlite3'));
+      const replaceIntent = (wire: string) => {
+        const database = new DatabaseSync(signedSourceDatabase);
         try {
-          assert.equal(Number(database.prepare('UPDATE client_submitted_intents SET intent_cid = ? WHERE submission_id = ?')
-            .run(value, originalIntent.submission_id).changes), 1);
+          assert.equal(Number(database.prepare(`UPDATE actql_records SET body = ?
+            WHERE namespace = 'client_submitted_intents' AND record_key = ?`)
+            .run(Buffer.from(wire, 'utf8'), originalIntent.record_key).changes), 1);
         } finally { database.close(); }
       };
-      assert.notEqual(originalIntent.intent_cid, 'sha256:' + '0'.repeat(64));
-      replaceIntentCid('sha256:' + '0'.repeat(64));
+      const originalWire = String(originalIntent.wire);
+      const originalRecord = JSON.parse(originalWire);
+      const admission = JSON.parse(originalRecord.run_admission);
+      const request = JSON.parse(admission.request);
+      const originalCid = request.intent_fingerprint_cid;
+      const wrongCid = 'sha256:' + '0'.repeat(64);
+      assert.match(originalCid, /^sha256:[0-9a-f]{64}$/);
+      assert.notEqual(originalCid, wrongCid);
+      request.intent_fingerprint_cid = wrongCid;
+      const damagedWire = JSON.stringify({...originalRecord, run_admission: JSON.stringify({
+        ...admission, request: JSON.stringify(request),
+      })});
+      assert.notEqual(damagedWire, originalWire);
+      replaceIntent(damagedWire);
       try {
         const damagedCustody = readCustody();
         await observeOriginal('admission-unknown');
         assert.deepEqual(readCustody(), damagedCustody,
           'unknown custody cannot be repaired or recorded as a fresh unsupported rejection');
-      } finally { replaceIntentCid(originalIntent.intent_cid as string); }
+      } finally { replaceIntent(originalWire); }
       assert.deepEqual(readCustody(), originalCustody);
       await observeOriginal('admission-replay');
       assert.deepEqual(readCustody(), originalCustody);
       if (transport === 'https') {
-        await observeOriginal('admission-foreign-actor', signedSource);
-        await signedSourceObservation('admission-foreign-actor');
+        await observeOriginal('admission-foreign-actor');
         assert.deepEqual(readCustody(), originalCustody,
           'current principal refusal cannot consume or replace original custody');
       }
       // The earlier Host has exited; this is a fresh ordinary installation,
       // not a second client bypassing the open-root configuration guard.
-      const withoutSource = {...unsupportedEnvironment};
+      const withoutSource = {...signedSource};
       delete withoutSource.ACTQL_LOCAL_SOURCE_PROFILE;
       await observeOriginal('admission-without-source', withoutSource);
       assert.deepEqual(readCustody(), originalCustody,
@@ -2110,7 +2124,7 @@ try {
           'restored original replay', ...(transport === 'https' ? ['current recognized principal refusal'] : []),
           'same intent without current Source execution profile'],
         providerRequests: 0, originalRuns: originalCustody.requests.length,
-        preservedIntent: originalIntent.submission_id}));
+        preservedIntent: originalIntent.record_key}));
     }
     await rce(async () => {
       server.target.name = 'changed-after-preview';

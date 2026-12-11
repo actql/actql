@@ -180,18 +180,17 @@ export async function selectInstalledCheckpointRoute(authorization: Authorizatio
   const services = installedCheckpointServices(authorization);
   if (services === 'none') return 'combined';
   if (services === 'legacy') return 'legacy';
+  if (configuredSourceOnly) {
+    const usesExistingSourceRoute = !standardLocal && checkpointServiceFields.every(name =>
+      !(name in authorization) || combinedSourceCheckpointFields.includes(name));
+    return authorization.hostKey !== undefined || usesExistingSourceRoute ? 'combined' : 'legacy';
+  }
   if (standardLocal) {
-    if (configuredSourceOnly) return 'legacy';
     return model === undefined ? 'combined-signed' : 'combined-model';
   }
-  if (configuredSourceOnly && checkpointServiceFields.every(name =>
-    !(name in authorization) || combinedSourceCheckpointFields.includes(name))) return 'combined';
   if (authorization.hostKey === undefined) return retainedCombinedEffect ? 'combined' : 'legacy';
   if (model !== undefined) return 'combined-model';
   if (retainedCombinedEffect) return 'combined';
-  // The configured Source route keeps the original Checkpoint service for
-  // custom settings until stage 4b can restore its preparation owner.
-  if (configuredSourceOnly) return 'legacy';
   // Stage 4b moves pre-Run holds. A file-backed Account can change while open.
   const {accountConfig, accountConfiguration} = authorization;
   return accountConfig != null || typeof accountConfiguration !== 'string' ||
