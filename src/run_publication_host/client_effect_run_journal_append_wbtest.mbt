@@ -977,14 +977,16 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
       policy_cid: gate.configuration_cid.unwrap(),
     }
     let mut reads = 0
-    fn prepare(
+    fn prepare_actor(
       original : ClientEffectCheckpointOriginal,
       cid : String,
+      actor_mismatch : Bool,
+      actor_after_original : Bool,
     ) -> Result[
       ClientEffectResolutionProofChallenge,
       ClientEffectResolutionOriginalIssue,
     ] {
-      prepare_client_configured_effect_resolution(
+      prepare_client_configured_checkpoint_resolution(
         cid,
         signed,
         None,
@@ -992,16 +994,29 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
         () => true,
         cp_limits,
         (_, _, _) => true,
-        (_, _) => Some(selected),
+        _ => {
+          if actor_mismatch {
+            Some({
+              ..selected,
+              registration: { key_id: key, reviewer_id: "other-reviewer", },
+            })
+          } else {
+            Some(selected)
+          }
+        },
         id => {
           guard id == partial_review.checkpoint.checkpoint_id else {
             return Err(ClientEffectResolutionOriginalIssue::InvalidOriginal)
           }
           reads += 1
-          Ok(original)
+          Ok(EffectResolutionOriginal(original))
         },
         issue => issue,
+        actor_after_original~,
       )
+    }
+    fn prepare(original : ClientEffectCheckpointOriginal, cid : String) {
+      prepare_actor(original, cid, false, false)
     }
     let candidate = prepare(
       PendingEffect(hosted_waiting),
@@ -1018,6 +1033,26 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
         is Err(Resolution(CheckpointBindingMismatch("checkpoint_cid"))),
       )
       assert_eq(reads, 2)
+      assert_true(
+        prepare_actor(
+          PendingEffect(hosted_waiting),
+          partial_review.checkpoint_cid,
+          true,
+          false,
+        )
+        is Err(ReviewerRefused),
+      )
+      assert_eq(reads, 2)
+      assert_true(
+        prepare_actor(
+          PendingEffect(hosted_waiting),
+          partial_review.checkpoint_cid,
+          true,
+          true,
+        )
+        is Err(ReviewerActorMismatch),
+      )
+      assert_eq(reads, 3)
       let challenge = candidate.unwrap()
       assert_eq(
         challenge.proofs(),

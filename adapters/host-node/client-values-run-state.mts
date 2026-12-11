@@ -33,7 +33,8 @@ type Runtime = Readonly<{
   clientRestoreJournalSavedRunState(saved: object): unknown;
   clientNodeSavedRunStatusReadError(issue: unknown): unknown;
   clientNodeStatusRun(journal: ScopedFacts, source: SavedStatusSource,
-    fund: Operation['commonStatus']['fund'], release: () => Promise<void>, readOnly: boolean): Promise<StatusResult>;
+    fund: Operation['commonStatus']['fund'], release: () => Promise<void>, readOnly: boolean,
+    confirmUnclaimedStart: boolean): Promise<StatusResult>;
 }>;
 type RetainedRunState =
   | Readonly<{kind: 'retained'; wire: string}>
@@ -54,7 +55,8 @@ type Operation = Readonly<{
 const fail = (code: string) => Object.assign(new Error(code), {code});
 
 export function bindNodeValuesRunState(moon: unknown,
-  journal: Pick<NodeValuesJournal, 'scopedFacts' | 'publisherInstallation'>) {
+  journal: Pick<NodeValuesJournal, 'scopedFacts' | 'publisherInstallation'>,
+  confirmUnclaimedStart = false) {
   const runtime = moon as Runtime;
   if (typeof runtime?.clientRestoreJournalSavedRunState !== 'function' || typeof runtime.clientNodeStatusRun !== 'function') {
     throw fail('RunStateObservationUnavailable');
@@ -141,7 +143,10 @@ export function bindNodeValuesRunState(moon: unknown,
       fundBody: fund.body,
       fundDecode: fund.run,
       fundEncode: fund.nested,
-    }, fundStatus, release, readOnly === true);
+    }, fundStatus, async () => {
+      try {await release();}
+      finally {saved = savedStamp = stopped = undefined;}
+    }, readOnly === true, confirmUnclaimedStart);
     if ('wire' in result) return Object.freeze(JSON.parse(result.wire) as WireRunState);
     if (result.kind === 'cancelled') signal?.throwIfAborted();
     if (result.kind === 'state') throw Object.assign(new Error(result.code, {cause: result.cause}), {code: result.code});

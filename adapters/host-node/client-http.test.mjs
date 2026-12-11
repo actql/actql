@@ -3,6 +3,7 @@ import {readFile} from 'node:fs/promises';
 import {parse} from 'acorn';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
+import {setTimeout as delay} from 'node:timers/promises';
 import {createClientHttpHandler} from './client-http.mjs';
 import {createNodeInProcessClientHost} from './in-process-client.mjs';
 import {installHttpRequestPreparation} from './http-request-preparation.mjs';
@@ -1064,11 +1065,12 @@ test('HTTP read response close releases its original Request when end callback i
 
 // The same whole-handler component, with real ServerResponse callback/close
 // events and explicit delivery/preparation ports; no Result authority is issued.
-async function httpReadEndSettlement(mode) {
+async function httpReadSettlement(mode, edge = 'end') {
   const primary = new Error('OriginalResponseFailure');
   const late = new Error('LateNativeCallbackFailure');
   const finishes = [], destroys = [], physicalErrors = [];
-  let originalCallback, nativeCallbacks = 0, responseObject;
+  let originalCallback, nativeCallbacks = 0, writes = 0, responseObject;
+  const acknowledgements = [];
   let ended;
   const handlerEnded = new Promise(resolve => { ended = resolve; });
   const handler = createClientHttpHandler({
@@ -1079,7 +1081,9 @@ async function httpReadEndSettlement(mode) {
     },
     async deliverResult(_request, sink) {
       await sink.write(Buffer.from('{"value":1}\n'));
+      acknowledgements.push('body');
       await sink.finish();
+      acknowledgements.push('finish');
     },
   });
   await withServer((request, response) => {
@@ -1091,7 +1095,7 @@ async function httpReadEndSettlement(mode) {
       destroys.push(error);
       return Reflect.apply(destroy, this, [error]);
     };
-    response.end = function(...args) {
+    if (edge === 'end') response.end = function(...args) {
       originalCallback = args.at(-1);
       assert.equal(typeof originalCallback, 'function');
       if (mode === 'native-ack') {
@@ -1105,6 +1109,18 @@ async function httpReadEndSettlement(mode) {
       if (mode === 'error-first') response.emit('error', primary);
       return answer;
     };
+    else {
+      const write = response.write;
+      response.write = function(...args) {
+        writes++;
+        if (writes !== (edge === 'body' ? 1 : 2)) return Reflect.apply(write, this, args);
+        originalCallback = args.at(-1);
+        assert.equal(typeof originalCallback, 'function');
+        const answer = Reflect.apply(write, this, args.slice(0, -1));
+        response.destroy();
+        return answer;
+      };
+    }
     handler(request, response).then(ended);
   }, async base => {
     // Transport failure is not classified as a known refusal or successful
@@ -1119,10 +1135,16 @@ async function httpReadEndSettlement(mode) {
       });
       await response.arrayBuffer();
     } catch {}
-    await handlerEnded;
+    const handlerDeadline = new AbortController();
+    try {
+      await Promise.race([handlerEnded, delay(2000, undefined, {signal: handlerDeadline.signal}).then(() => {
+        assert.fail('The original Request did not return after the HTTP response closed');
+      })]);
+    } finally {handlerDeadline.abort();}
     await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(finishes, [mode === 'native-ack' ? 'returned' : 'failed']);
     assert.equal(nativeCallbacks, mode === 'native-ack' ? 1 : 0);
+    assert.deepEqual(acknowledgements, edge === 'body' ? [] : edge === 'finish' ? ['body'] : ['body', 'finish']);
     assert.equal(responseObject.listenerCount('close'), 0);
     assert.equal(responseObject.listenerCount('error'), 1); // Only fixture owner.
     if (mode === 'error-first') assert.strictEqual(destroys[0], primary);
@@ -1141,13 +1163,18 @@ async function httpReadEndSettlement(mode) {
 }
 
 test('HTTP read native end callback ACK releases its Request and listeners',
-  {timeout: 10000}, () => httpReadEndSettlement('native-ack'));
+  {timeout: 10000}, () => httpReadSettlement('native-ack'));
 
 test('HTTP read close rejects once and ignores late duplicate end callbacks',
-  {timeout: 10000}, () => httpReadEndSettlement('close-first'));
+  {timeout: 10000}, () => httpReadSettlement('close-first'));
 
 test('HTTP read response error retains its primary through close and late callbacks',
-  {timeout: 10000}, () => httpReadEndSettlement('error-first'));
+  {timeout: 10000}, () => httpReadSettlement('error-first'));
+
+for (const edge of ['body', 'finish']) {
+  test(`HTTP read closes with an unacknowledged ${edge} write and releases the Request`,
+    {timeout: 10000}, () => httpReadSettlement('close-first', edge));
+}
 
 for (const operation of ['read', 'result-describe', 'delivery-attempt']) {
   test(`HTTP Result ${operation} binds its prepared Request before service entry`,

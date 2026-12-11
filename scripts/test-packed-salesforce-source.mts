@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
-import {appendFile, copyFile, mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {access, appendFile, copyFile, mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
@@ -1894,6 +1894,9 @@ try {
         ...refusal, providerRequests: 0, journalBefore, journalAfter}));
       assert.equal((await runChild('effect-run.mjs', unsupportedEnvironment,
         ['admission-original'])).trim(), 'accepted');
+      await assert.rejects(access(join(unsupportedEnvironment.ACTQL_LOCAL_STATE_DIR,
+        'state/client.sqlite3')), {code: 'ENOENT'},
+      'a configured Source with custom signed Checkpoint settings keeps its original Journal');
       const readCustody = () => {
         const database = new DatabaseSync(join(unsupportedEnvironment.ACTQL_LOCAL_STATE_DIR,
           'requests/client-requests.sqlite3'), {readOnly: true});

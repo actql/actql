@@ -127,6 +127,8 @@ type ValuesInstallation = ValuesLookupInstallation &
   }>;
   submittedIntentOriginal(request: Actor): unknown;
   finishNamedPreparation?(request: NamedRequest): void;
+  preparationObservation?: Readonly<{kind: 'original' | 'local-selector';
+    observe: NonNullable<Installation['observeOriginalPreparationFailure']>}>;
   verifyRetainedModelReplay?(request: AttemptRequest, ref: WireRunRef, prepare: () => Promise<object>): Promise<void>;
   resumeRetainedRun?(request: AttemptRequest, ref: WireRunRef,
     prepare: () => Promise<NodeValuesSourceSubmissionOriginal>): Promise<void>;
@@ -436,7 +438,7 @@ type ValuesSubmitObservationPort = Readonly<{
 function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, submit, authorizeRetainedRun,
   bindOwnedRequest, admitPreparedSubmission, preparationCustody, submittedIntentOriginal,
   finishNamedPreparation, verifyRetainedModelReplay, resumeRetainedRun, checkSubmissionInput,
-  observeOriginalPreparationFailure}: ValuesInstallation): ValuesSubmissionService {
+  observeOriginalPreparationFailure, preparationObservation}: ValuesInstallation): ValuesSubmissionService {
   if (typeof prepareSubmit.checkSubmissionJournalCapacity !== 'function') {
     fail('ClientSubmissionJournalCapacityUnavailable');
   }
@@ -449,7 +451,7 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
       bindOwnedRequest, checkSubmissionInput});
   const decisions = moon as Core & ValuesSubmitObservationPort;
   const flights = new Map<string, Promise<WireSubmissionAttempt>>();
-  const projectAttempt = (value: AttemptRequest, kind: 'recorded' | 'already_satisfied', outcome: WireSubmissionLookup) => {
+  const projectAttempt = (value: AttemptRequest, kind: 'recorded' | 'already_satisfied', outcome: Disclosed) => {
     const result = immutable({kind, attemptRef: value.attemptRef, outcome});
     if (!validSubmissionAttempt(result, value.connection, value.submissionRef, value.intentCid, value.attemptRef, value.unresolvedHistory)) {
       fail('InvalidClientHostSubmissionOutcome');
@@ -552,21 +554,31 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
         const kind = decisions.clientValuesSubmitObserved('retained', observed.kind);
         if (kind !== undefined) return projectRetained(value, scope, requestId, originalIntent, kind, observed);
       }
-      const preparation = preparationProblem === undefined ? selectedPreparation ??
+      const preparation = preparationProblem === undefined || preparationObservation?.kind === 'local-selector' ? selectedPreparation ??
         await prepareOriginal(value, scope, requestId, originalIntent, retained === undefined) : undefined;
       if (preparationProblem === undefined && preparation === undefined) return capacityRefusal(value);
       let problem = preparationProblem;
+      let firstPreparationProblem: ProblemOutcome['problem'] | undefined;
+      let originalObservation: WireCheckOutcome | null = null;
       let observeCheck: (() => Promise<WireCheckOutcome | null>) | undefined;
       if (preparation?.kind === 'failed') {
         const {error} = preparation;
-        const refusal = requestProgramPreparationRefusalCode(error) ??
-          (observeOriginalPreparationFailure === undefined ? undefined : (error as Failure)?.code);
-        if (refusal === undefined || !isClientSubmitRejection(refusal) ||
-            (error as Failure)?.cleanupPending === true || (error as Failure)?.cleanupHandle !== undefined) throw error;
-        if (observeOriginalPreparationFailure === undefined) {
-          problem = {code: requestProgramPreparationProblemCode(error) ?? refusal,
-            classification: classification(refusal)};
+        if (preparationObservation !== undefined || observeOriginalPreparationFailure === undefined) {
+          originalObservation = await observeSubmittedCheck(preparationObservation?.observe, error, value);
+          if (preparationProblem === undefined || originalObservation !== null) {
+            const refusal = requestProgramPreparationRefusalCode(error);
+            if (refusal === undefined || !isClientSubmitRejection(refusal) ||
+                (error as Failure)?.cleanupPending === true || (error as Failure)?.cleanupHandle !== undefined) throw error;
+            firstPreparationProblem = {code: requestProgramPreparationProblemCode(error) ?? refusal,
+              classification: classification(refusal)};
+            problem = firstPreparationProblem;
+          } else if ((error as Failure)?.cleanupPending === true || (error as Failure)?.cleanupHandle !== undefined) {
+            throw error;
+          }
         } else {
+          const refusal = requestProgramPreparationRefusalCode(error) ?? (error as Failure)?.code;
+          if (refusal === undefined || !isClientSubmitRejection(refusal) ||
+              (error as Failure)?.cleanupPending === true || (error as Failure)?.cleanupHandle !== undefined) throw error;
           observeCheck = () => observeSubmittedCheck(observeOriginalPreparationFailure, error, value);
           const checkObservation = await observeCheck();
           const candidate: ProblemOutcome = {kind: retained === undefined ? 'not_accepted' : 'preparation_failed',
@@ -576,6 +588,7 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
             {intentWire: moon.clientSubmittedIntentWire(originalIntent)}, checkObservation);
           if (disclosed.kind !== 'not_accepted' && disclosed.kind !== 'preparation_failed') fail('InvalidClientHostSubmissionOutcome');
           problem = disclosed.problem;
+          if (preparationProblem === undefined) firstPreparationProblem = problem;
         }
       }
       if (problem !== undefined) {
@@ -586,12 +599,12 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
           const physical = operation(value, scope);
           const accepted = await record.recordAttempt({...physical, reference: value.submissionRef,
             intent: originalIntent, ...restart, reauthorize: () => reauthorize(value, scope),
-            initialProblem: preparationProblem === undefined ? problem : undefined},
+            initialProblem: firstPreparationProblem},
           value.attemptRef, value.intentCid);
           if (accepted.kind !== 'prepared') return accepted;
           // Delegation is a refusal of an accepted preparation. Preserve its
           // original attempt and the later-failure projection on lookup.
-          if (preparationProblem !== undefined) acceptedOriginal = submission.observe(original);
+          if (firstPreparationProblem === undefined) acceptedOriginal = submission.observe(original);
         }
         if (acceptedOriginal?.phase === 'preparing') {
           submission.preparationFailed({...original, intent: originalIntent},
@@ -600,7 +613,13 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
         await assertScope(value, scope);
         const finished = submission.observe(original);
         if (finished === undefined) fail('ClientSubmittedIntentCustodyLost');
-        return projectAttempt(value, 'recorded', await observeOutcome(value, scope, finished, await observeCheck?.()));
+        const outcome = await observeOutcome(value, scope, finished, await observeCheck?.());
+        if (originalObservation !== null && preparation?.kind === 'failed') {
+          const checkObservation = await observeSubmittedCheck(preparationObservation?.observe, preparation.error, value);
+          await assertScope(value, scope);
+          if (checkObservation !== null) return projectAttempt(value, 'recorded', {...outcome, checkObservation});
+        }
+        return projectAttempt(value, 'recorded', outcome);
       }
       if (preparation?.kind !== 'prepared') fail('ClientPreparedSubmissionUnavailable');
       const prepared = preparation.value;

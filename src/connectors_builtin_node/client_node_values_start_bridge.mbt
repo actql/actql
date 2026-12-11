@@ -471,6 +471,35 @@ pub fn client_observe_node_values_physical_claim(
 }
 
 ///|
+pub(all) struct ClientNodeValuesPreworkStopFacts {
+  aborted : Bool
+  source_or_compute_entered : Bool
+  compute_attempted : Bool
+  setup_returned : Bool
+  source_returned : Bool
+  cleanup_returned : Bool
+  execution_bound : Bool
+}
+
+///|
+/// This tests the live entry's returned custody. The saved Run and the
+/// settled owner validator check the claim, cancellation head and revision.
+#export_name("clientNodeValuesPreworkCleanupReady")
+pub fn client_node_values_prework_cleanup_ready(
+  facts : ClientNodeValuesPreworkStopFacts,
+  publication_committed : Bool,
+) -> Bool {
+  facts.aborted &&
+  !facts.source_or_compute_entered &&
+  !facts.compute_attempted &&
+  facts.setup_returned &&
+  facts.source_returned &&
+  facts.cleanup_returned &&
+  !facts.execution_bound &&
+  !publication_committed
+}
+
+///|
 #export_name("clientRecordNodeRunPreDispatchRefusal")
 pub fn client_record_node_run_pre_dispatch_refusal(
   journal : @node_journal.Journal,
