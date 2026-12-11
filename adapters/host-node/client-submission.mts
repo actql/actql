@@ -252,9 +252,10 @@ function installValuesSubmissionObservation({values, moon, authorizedScope, auth
   const sameRun = (left: WireRunRef, right: WireRunRef) =>
     left.namespaceId === right.namespaceId && left.authorityScopeCid === right.authorityScopeCid &&
     left.runDefinitionCid === right.runDefinitionCid;
-  const ready = (value: LookupRequest, intentCid: string, wire: string): Ready => {
+  const ready = (value: LookupRequest, intentCid: string, wire: string, unresolvedHistory?: WireSubmissionRestart): Ready => {
     const outcome = immutable({kind: 'ready' as const, submissionRef: value.submissionRef,
-      intentCid, admission: JSON.parse(wire) as Ready['admission']});
+      intentCid, admission: JSON.parse(wire) as Ready['admission'],
+      ...(unresolvedHistory === undefined ? {} : {unresolvedHistory})});
     if (!validSubmissionOutcome(outcome, value.connection, value.submissionRef, intentCid)) {
       fail('InvalidClientHostSubmissionOutcome');
     }
@@ -264,7 +265,8 @@ function installValuesSubmissionObservation({values, moon, authorizedScope, auth
       Promise<WireSubmissionLookup> {
     if (retained.phase === 'not_accepted' || retained.phase === 'preparation_failed') {
       const outcome = {kind: retained.phase, submissionRef: value.submissionRef,
-        intentCid: retained.intentCid, problem: retained.problem};
+        intentCid: retained.intentCid, problem: retained.problem,
+        ...(retained.unresolvedHistory === undefined ? {} : {unresolvedHistory: retained.unresolvedHistory})};
       if (!validSubmissionOutcome(outcome, value.connection, value.submissionRef, retained.intentCid)) {
         fail('InvalidClientHostSubmissionOutcome');
       }
@@ -272,7 +274,8 @@ function installValuesSubmissionObservation({values, moon, authorizedScope, auth
     }
     const original = retained.internallyAccepted;
     if (retained.phase === 'preparing' && original === undefined) {
-      return immutable({kind: 'preparing', submissionRef: value.submissionRef, intentCid: retained.intentCid});
+      return immutable({kind: 'preparing', submissionRef: value.submissionRef, intentCid: retained.intentCid,
+        ...(retained.unresolvedHistory === undefined ? {} : {unresolvedHistory: retained.unresolvedHistory})});
     }
     if (original === undefined) return unresolved(value.submissionRef);
     const ref = Object.freeze({namespaceId: scope.namespaceId, authorityScopeCid: scope.authorityScopeCid,
@@ -285,7 +288,7 @@ function installValuesSubmissionObservation({values, moon, authorizedScope, auth
     if (current === undefined || current.intentCid !== retained.intentCid ||
         current.internallyAccepted?.definitionCid !== ref.runDefinitionCid) return unresolved(value.submissionRef);
     if (current.admissionWire !== undefined) {
-      const outcome = ready(value, current.intentCid, current.admissionWire);
+      const outcome = ready(value, current.intentCid, current.admissionWire, current.unresolvedHistory);
       return sameRun(outcome.admission.ref, ref) ? outcome : unresolved(value.submissionRef);
     }
     if (current.phase !== 'preparing' || retained.phase !== 'preparing') return unresolved(value.submissionRef);
@@ -295,7 +298,7 @@ function installValuesSubmissionObservation({values, moon, authorizedScope, auth
     const completed = submission.ready({...observation(value, scope), expectedPreparing: retained.snapshot,
       intentCid: retained.intentCid, definitionCid: ref.runDefinitionCid, admissionRevision: original.revision,
       requestObservedAt});
-    return ready(value, retained.intentCid, completed.admissionWire);
+    return ready(value, retained.intentCid, completed.admissionWire, retained.unresolvedHistory);
   }
   async function lookupSubmission(request: LookupRequest): Promise<WireSubmissionLookup> {
     const raw = snapshot(request);
@@ -343,7 +346,7 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
   const flights = new Map<string, Promise<WireSubmissionAttempt>>();
   const projectAttempt = (value: AttemptRequest, kind: 'recorded' | 'already_satisfied', outcome: WireSubmissionLookup) => {
     const result = immutable({kind, attemptRef: value.attemptRef, outcome});
-    if (!validSubmissionAttempt(result, value.connection, value.submissionRef, value.intentCid, value.attemptRef)) {
+    if (!validSubmissionAttempt(result, value.connection, value.submissionRef, value.intentCid, value.attemptRef, value.unresolvedHistory)) {
       fail('InvalidClientHostSubmissionOutcome');
     }
     return result;
@@ -390,7 +393,7 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
   const runAttempt = async (value: AttemptRequest, originalNameReturned?: true,
     selectedPreparation?: Prepared): Promise<WireSubmissionAttempt> => {
     if (!validSubmissionRef(value.submissionRef) || !validOperationAttemptRef(value.attemptRef) ||
-        value.attemptRef.operation !== 'submit' || value.unresolvedHistory !== undefined) {
+        value.attemptRef.operation !== 'submit') {
       fail('InvalidClientSubmissionAttempt');
     }
     const authorized = await authorizedScope(value);
@@ -402,8 +405,9 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
     if (typeof intent !== 'object' || intent === null || Reflect.has(intent, 'then') ||
         moon.clientSubmittedIntentCid(intent) !== value.intentCid) fail('InvalidClientSubmittedIntent');
     const originalIntent = intent as ValuesPreparing['intent'];
+    const restart = {actorId: value.principalId, unresolvedHistory: value.unresolvedHistory};
     const check = () => submission.checkAttempt({...observation(value, scope), reference: value.submissionRef,
-      intent: originalIntent}, value.attemptRef, value.intentCid);
+      intent: originalIntent, ...restart}, value.attemptRef, value.intentCid);
     const selected = check();
     if (selected.kind !== 'checked') return selected;
     const {requestId, retained} = selected;
@@ -448,7 +452,7 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
         if (acceptedOriginal === undefined) {
           const physical = operation(value, scope);
           const accepted = await record.recordAttempt({...physical, reference: value.submissionRef,
-            intent: originalIntent, reauthorize: () => reauthorize(value, scope),
+            intent: originalIntent, ...restart, reauthorize: () => reauthorize(value, scope),
             initialProblem: preparationProblem === undefined ? problem : undefined},
           value.attemptRef, value.intentCid);
           if (accepted.kind !== 'prepared') return accepted;
@@ -475,7 +479,7 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
       if (originalNameReturned !== true) {
         const physical = operation(value, scope);
         const accepted = await record.recordAttempt({...physical, reference: value.submissionRef,
-          intent: originalIntent, reauthorize: () => reauthorize(value, scope)}, value.attemptRef, value.intentCid);
+          intent: originalIntent, ...restart, reauthorize: () => reauthorize(value, scope)}, value.attemptRef, value.intentCid);
         if (accepted.kind !== 'prepared') return accepted;
       }
       await assertScope(value, scope);
@@ -515,7 +519,7 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
       await assertScope(value, scope);
       const admission = decisions.clientValuesSubmitAdmission(reply, scope.namespaceId, scope.authorityScopeCid);
       if (effectAdmission !== undefined) {
-        const outcome = ready(value, expected.intentCid, effectAdmission);
+        const outcome = ready(value, expected.intentCid, effectAdmission, expected.unresolvedHistory);
         if (outcome.admission.ref.runDefinitionCid !== admission.ref.runDefinitionCid ||
             outcome.admission.revision !== admission.revision) fail('InvalidClientHostSubmissionOutcome');
         return projectAttempt(value, 'recorded', outcome);
@@ -523,7 +527,7 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
       const completed = submission.ready({...observation(value, scope), expectedPreparing: expected.snapshot,
         intentCid: expected.intentCid, definitionCid: admission.ref.runDefinitionCid,
         admissionRevision: BigInt(admission.revision), requestObservedAt: clock.observedAt});
-      return projectAttempt(value, 'recorded', ready(value, expected.intentCid, completed.admissionWire));
+      return projectAttempt(value, 'recorded', ready(value, expected.intentCid, completed.admissionWire, expected.unresolvedHistory));
     });
     flights.set(requestId, flight);
     try {return await flight;}

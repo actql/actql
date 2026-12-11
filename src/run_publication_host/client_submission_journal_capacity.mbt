@@ -288,6 +288,7 @@ fn measure_client_submission_row(
         original,
         observation,
         None,
+        None,
       ) {
       Ok(_) => ()
       Err(issue) => return Err(issue)

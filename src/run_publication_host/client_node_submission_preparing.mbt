@@ -6,6 +6,8 @@ struct ClientNodeSubmissionPreparing {
   preparing : ClientNodePreparingRows?
   reference : ClientSubmissionReferenceRecord
   max_records : Int32
+  retirement : ClientSubmittedJournalRetirement?
+  retired : ClientJournalPhysicalRow?
 }
 
 ///|
@@ -92,6 +94,8 @@ pub fn[E] prepare_client_node_submission_preparing(
   ],
   custody_lost : E,
   initial_problem~ : ClientNodeSubmissionInitialProblem? = None,
+  restart~ : ClientSubmittedJournalRestart? = None,
+  retirement_revision~ : Int64? = None,
 ) -> Result[
   ClientNodeSubmissionPreparingDecision,
   ClientSubmittedJournalAppendIssue[E],
@@ -111,8 +115,45 @@ pub fn[E] prepare_client_node_submission_preparing(
     issued.body.length().to_int64() > issued_bound ||
     usage.key != usage_key.key ||
     usage.body.length().to_int64() > usage_bound ||
-    usage.revision != issued.revision {
+    usage.revision < issued.revision {
     return Err(Observation(custody_lost))
+  }
+  let retired = match
+    read(CLIENT_SUBMISSION_RETIREMENT_NAMESPACE, "retired", issued_bound) {
+    Ok(value) => value
+    Err(issue) => return Err(Observation(issue))
+  }
+  let retirement = match (restart, retirement_revision) {
+    (Some(decision), Some(revision)) => {
+      // The internal caller authenticated the old epoch under the same scope.
+      let validity = match
+        submission_epoch_validity(
+          decision.previous.epoch.body,
+          clock.observed_at.to_double(),
+        ) {
+        Ok(validity) => validity
+        Err(_) => return Err(Observation(custody_lost))
+      }
+      match
+        prepare_client_submitted_journal_retirement(
+          decision.previous,
+          revision,
+          validity,
+          issued,
+          usage,
+          retired,
+          max_records,
+          read,
+          fund_submission,
+          custody_lost,
+        ) {
+        Ok(Some(plan)) => Some(plan)
+        Ok(None) => return Err(Observation(custody_lost))
+        Err(issue) => return Err(Observation(issue))
+      }
+    }
+    (_, None) => None
+    _ => return Err(Observation(custody_lost))
   }
   let task_original : ClientTaskMaterialsOriginal[Unit]? = None
   let result = prepare_client_submitted_journal_append_with_task_original(
@@ -129,6 +170,7 @@ pub fn[E] prepare_client_node_submission_preparing(
           "client_submitted_intents" => CLIENT_SUBMITTED_JOURNAL_BODY_BYTES
           "client_runs" => CLIENT_RUN_JOURNAL_BODY_BYTES
           "client_task_run_materials" => CLIENT_TASK_MATERIAL_SLOT_BYTES
+          CLIENT_SUBMISSION_RESTART_NAMESPACE => usage_bound.to_int()
           _ => return Err(custody_lost)
         }
         read(namespace_name, key, bound.to_int64())
@@ -147,6 +189,10 @@ pub fn[E] prepare_client_node_submission_preparing(
     before_construction=Some(fund_construction),
     max_retained_intent_bytes~,
     fresh_store_usage=true,
+    check_restart_usage=true,
+    retired~,
+    restart~,
+    retired_intent_bytes=retirement.map(plan => plan.freed_bytes),
     preparation_problem=initial_problem.map(original => original.problem),
   )
   let (preparing, refusal) = match result {
@@ -159,6 +205,25 @@ pub fn[E] prepare_client_node_submission_preparing(
       return Ok(RetainedSubmission(snapshot))
     }
     Ok(Append(append)) => {
+      if restart is Some(decision) {
+        guard submission_epoch_validity(
+            decision.previous.epoch.body,
+            clock.observed_at.to_double(),
+          )
+          is Ok(@request_scope.Expired) else {
+          return Err(Observation(custody_lost))
+        }
+        if retirement is None {
+          match
+            validate_client_submitted_journal_restart(
+              decision, clock, read, custody_lost,
+            ) {
+            Ok(true) => ()
+            Ok(false) => return Err(Observation(custody_lost))
+            Err(issue) => return Err(Observation(issue))
+          }
+        }
+      }
       guard client_submitted_journal_append_usage(append)
         is Some((revision, next_usage)) &&
         revision == usage.revision else {
@@ -193,6 +258,12 @@ pub fn[E] prepare_client_node_submission_preparing(
     preparing,
     reference,
     max_records,
+    retirement: if preparing is Some(_) {
+      retirement
+    } else {
+      None
+    },
+    retired,
   }
   match refusal {
     Some(validity) => Ok(RefuseEpoch(validity, plan))
@@ -261,6 +332,7 @@ pub fn client_node_submission_preparing_guards(
 pub fn visit_client_node_submission_preparing_writes(
   value : ClientNodeSubmissionPreparing,
   write : (String, String, Int64?, Bytes) -> Bool,
+  remove~ : ((String, String, Int64, Bytes) -> Bool)? = None,
 ) -> Bool {
   let (authority_key, issued_key, usage_key) = client_node_submission_preparing_points()
   if value.next_authority is Some(body) &&
@@ -278,6 +350,28 @@ pub fn visit_client_node_submission_preparing_writes(
   let (key, preparing, _, next_issued) = client_submitted_journal_append_rows(
     append,
   )
+  if value.retirement is Some(retirement) {
+    guard remove is Some(remove) &&
+      visit_client_submitted_journal_retirement(
+        retirement,
+        write,
+        remove,
+        update_usage=false,
+      ) else {
+      return false
+    }
+  }
+  for mutation in [append.restart_custody, append.restart] {
+    if mutation is Some(row) &&
+      !write(
+        row.target.namespace_name,
+        row.target.key,
+        row.expected_revision,
+        row.body,
+      ) {
+      return false
+    }
+  }
   write(
     issued_key.namespace_name,
     issued_key.key,

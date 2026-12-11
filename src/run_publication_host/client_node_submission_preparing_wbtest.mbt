@@ -33,6 +33,12 @@ test "Node Preparing keeps the admitted clock floor and visits one guarded appen
         if namespace_name == "client_submitted_intents" &&
           key == append_request_id {
           Ok(retained)
+        } else if (
+            namespace_name == "client_submitted_intent_retirement" &&
+            key == "retired"
+          ) ||
+          (namespace_name == "client_submission_restarts" && key == "issued") {
+          Ok(None)
         } else {
           Err("unexpected read")
         }
@@ -100,7 +106,11 @@ test "Node Preparing keeps the admitted clock floor and visits one guarded appen
     client_node_submission_preparing_point_bounds(1024),
     Some((4096L, 4L, 24L)),
   )
-  assert_eq(reads, [("client_submitted_intents", append_request_id, 262144L)])
+  assert_eq(reads, [
+    ("client_submitted_intent_retirement", "retired", 4L),
+    ("client_submitted_intents", append_request_id, 262144L),
+    ("client_submission_restarts", "issued", 24L),
+  ])
   let successor = writes.map(item => {
     let next_revision = item.2.map(revision => revision + 1L).unwrap_or(0L)
     (item.0, inventory_row(item.1, item.3, revision=next_revision))

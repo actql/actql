@@ -12,6 +12,7 @@ pub(all) struct ClientSubmittedJournalEncoding {
   run_state_observation : (Int64, String?)?
   // An existing accepted preparation terminal; never a Run admission.
   preparation_problem : (String, String)?
+  restart_cid : String?
 }
 
 ///|
@@ -113,8 +114,8 @@ fn decode_client_submitted_journal_row_profile(
     is Ok(cursor) &&
     @decode.closed_object(cursor, [
       "intent", "phase", "preparation_problem_classification", "preparation_problem_code",
-      "reference", "run_admission", "run_state_key", "run_state_original", "run_state_revision",
-      "version",
+      "reference", "restart_cid", "run_admission", "run_state_key", "run_state_original",
+      "run_state_revision", "version",
     ])
     is Ok(object) else {
     return Err(CustodyLost)
@@ -127,7 +128,8 @@ fn decode_client_submitted_journal_row_profile(
     for
       key in [
         "phase", "preparation_problem_classification", "preparation_problem_code",
-        "reference", "run_admission", "run_state_key", "run_state_original", "version",
+        "reference", "restart_cid", "run_admission", "run_state_key", "run_state_original",
+        "version",
       ] {
       if @decode.lookup(object, key) is Some(value) &&
         @decode.text(value) is Ok(text) {
@@ -234,6 +236,15 @@ fn decode_client_submitted_journal_row_profile(
     }
     _ => return Err(CustodyLost)
   }
+  let restart_cid = match @decode.lookup(object, "restart_cid") {
+    None => None
+    Some(value) => {
+      guard @decode.text(value) is Ok(cid) && valid_client_request_cid(cid) else {
+        return Err(CustodyLost)
+      }
+      Some(cid)
+    }
+  }
   let expected_phase = if run_admission is Some(_) {
     "ready"
   } else if preparation_problem is Some(_) {
@@ -253,6 +264,7 @@ fn decode_client_submitted_journal_row_profile(
       run_state_original~,
       run_state_observation~,
       preparation_problem~,
+      restart_cid~,
       // Canonical comparison belongs to the SAME enclosing codec lifetime,
       // not a second independently admitted construction or current callback.
       before_construction=if observed {
@@ -271,6 +283,7 @@ fn decode_client_submitted_journal_row_profile(
             run_state_original,
             run_state_observation,
             preparation_problem,
+            restart_cid,
           },
           retained,
         ),
@@ -323,6 +336,7 @@ pub fn prepare_client_first_run_ready_mutation(
   admission : (ClientRequestIdentity, String, Int64),
   preparing_revision : Int64,
   observation : ClientFirstRunReadyObservation,
+  restart_cid~ : String? = None,
   before_construction~ : ((Int32, Int32, Int32) -> Result[
     Unit,
     ClientJournalEncodingIssue,
@@ -337,6 +351,7 @@ pub fn prepare_client_first_run_ready_mutation(
     intent,
     run_admission=Some(admission),
     run_state_observation=initial,
+    restart_cid~,
     before_construction~,
   ).map(body => {
     target: {

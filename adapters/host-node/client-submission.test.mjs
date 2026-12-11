@@ -1574,3 +1574,49 @@ test('compatible work code cannot be issued by copied errors or opaque Host500',
   await assert.rejects(()=>foreign.service.submitIntent(foreign.body()),error=>error===opaque);
   assert.equal(foreign.journal.lookupSubmittedIntent(foreign.ref,fields,moon),undefined);
 });
+
+for (const phase of ['before', 'after', 'retire-only']) {
+  const name = phase === 'retire-only'
+    ? 'combined standalone retirement retains restart custody after the last live submission is retired'
+    : `combined submitted retirement and restart are atomic if the Host stops ${phase} COMMIT`;
+  test(name, async t => {
+    const {execFile} = await import('node:child_process');
+    const {promisify} = await import('node:util');
+    const {fileURLToPath} = await import('node:url');
+    const location = fileURLToPath(new URL('./fixtures/combined-submission-retirement-process.fixture.mjs', import.meta.url));
+    const root = await mkdtemp(join(tmpdir(), 'actql-combined-submitted-retirement-'));
+    t.after(() => rm(root, {recursive: true, force: true}));
+    const run = phase => promisify(execFile)(process.execPath, [location, root, phase]);
+    await run('prepare');
+    if (phase === 'retire-only') {
+      await run(phase);
+      await run('inspect-archived');
+    } else {
+      await run('wrong-revision');
+      await assert.rejects(run(phase), {signal: 'SIGKILL'});
+      await run(`inspect-${phase}`);
+    }
+
+    const db = new DatabaseSync(join(root, 'state', 'client.sqlite3'));
+    try {
+      const counts = db.prepare(`SELECT
+        (SELECT count(*) FROM actql_records WHERE namespace='client_submitted_intents') AS live,
+        (SELECT CAST(body AS TEXT) FROM actql_records WHERE namespace='client_submitted_intent_custody') AS issued,
+        (SELECT CAST(body AS TEXT) FROM actql_records WHERE namespace='client_submitted_intent_retirement') AS retired,
+        (SELECT count(*) FROM actql_records WHERE namespace='client_submission_restarts' AND record_key<>'issued') AS links,
+        (SELECT count(*) FROM actql_records WHERE namespace='client_runs') AS runs`).get();
+      const expected = {
+        before: {live: 1, issued: '1', retired: null, links: 0, runs: 0},
+        after: {live: 1, issued: '2', retired: '1', links: 1, runs: 0},
+        'retire-only': {live: 0, issued: '2', retired: '2', links: 1, runs: 0},
+      };
+      assert.deepEqual({...counts}, expected[phase]);
+      if (phase === 'after') {
+        db.exec("DELETE FROM actql_records WHERE namespace='client_submitted_intent_retirement'");
+      }
+    } finally {db.close();}
+    if (phase === 'after') {
+      await run('corrupt');
+    }
+  });
+}

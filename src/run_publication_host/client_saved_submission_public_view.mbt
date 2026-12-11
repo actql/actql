@@ -149,6 +149,7 @@ pub fn client_saved_submission_preparation_failure_body(
     client_submission_reference_record_wire(original.reference),
     original.intent,
     preparation_problem=Some(problem),
+    restart_cid=original.restart_cid,
     before_construction~,
   )
   .bind(body => {

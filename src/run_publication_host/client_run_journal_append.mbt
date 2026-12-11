@@ -688,6 +688,7 @@ pub fn[E] prepare_client_captured_task_first_run_rows(
       (request, @publication.publication_contract_identity(definition), 0L),
       preparing.revision,
       InitializeSavedObservation,
+      restart_cid=record.restart_cid,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Encoding(issue))
