@@ -184,6 +184,9 @@ export async function selectInstalledCheckpointRoute(authorization: Authorizatio
   if (authorization.hostKey === undefined) return retainedCombinedEffect ? 'combined' : 'legacy';
   if (model !== undefined) return 'combined-model';
   if (retainedCombinedEffect) return 'combined';
+  // The configured Source route keeps the original Checkpoint service for
+  // custom settings until stage 4b can restore its preparation owner.
+  if (configuredSourceOnly) return 'legacy';
   // Stage 4b moves pre-Run holds. A file-backed Account can change while open.
   const {accountConfig, accountConfiguration} = authorization;
   return accountConfig != null || typeof accountConfiguration !== 'string' ||

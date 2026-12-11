@@ -364,7 +364,8 @@ export function createClientDispatchCleanup<Ref, Frame extends BudgetFrame>({ent
             entry.sourceCapture === undefined && entry.sourcePreparations === undefined &&
             entry.pendingSetup === undefined && entry.cleanupOwner === undefined &&
             entry.cleanupHandle === undefined && !entry.unresolvedCleanup;
-          if (entry.observeSourceStop !== undefined && confirmed()) {
+          if (entry.observeSourceStop !== undefined) {
+            if (!confirmed()) throw new Error('ClientRunStopCleanupOriginalUnavailable');
             await entry.observeSourceStop(confirmed);
             entry.observeSourceStop = undefined;
           } else if (entry.observeStoppedBeforeWork !== undefined) await entry.observeStoppedBeforeWork();
