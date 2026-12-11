@@ -200,6 +200,27 @@ pub fn client_checkpoint_review_body(
 }
 
 ///|
+/// Target Review evidence has the existing raw-wire SHA, unlike the sealed
+/// Effect preview Review. The private Checkpoint locator prefix is identical.
+pub fn client_effect_target_checkpoint_review_body(
+  artifact : @checkpoint.SealedCheckpoint,
+  wire : String,
+  maximum : Int32,
+  fund : (Int32) -> Bool,
+) -> Result[Bytes, ClientCheckpointJournalIssue] {
+  let prefix = artifact.checkpoint.checkpoint_id + "\n"
+  guard artifact.checkpoint.kind == @checkpoint.ReadAccess &&
+    artifact.checkpoint.subject is @checkpoint.RunUnit(..) &&
+    @scalar.admit_utf8_length(wire, maximum - prefix.length()) is Ok(bytes) &&
+    fund(bytes + prefix.length()) &&
+    @sha.text_hex(wire) is Ok(digest) &&
+    "sha256:" + digest == artifact.checkpoint.review_projection_cid else {
+    return Err(InvalidMaterial)
+  }
+  Ok(@utf8.encode(prefix + wire))
+}
+
+///|
 fn confirm_effect_checkpoint_review(
   artifact : @checkpoint.SealedCheckpoint,
   request : ClientRequestIdentity,

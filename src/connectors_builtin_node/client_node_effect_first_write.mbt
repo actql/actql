@@ -466,6 +466,155 @@ pub fn client_commit_node_effect_waiting(
 }
 
 ///|
+/// A Target read can suspend the claimed Run before it has any Effect
+/// capture or ledger entries. Only its review and continuation are retained.
+#export_name("clientCommitNodeEffectTargetWaiting")
+pub fn client_commit_node_effect_target_waiting(
+  journal : @node_journal.Journal,
+  claim : ClientNodeValuesPhysicalClaim,
+  checkpoint_body : String,
+  resume_binding : @checkpoint.ResumeBinding,
+  at : String,
+  access : ClientNodeEffectJournalAccess,
+  authorization : String,
+  continuation_wire : String,
+  review_wire : String,
+  storage : ClientNodeModelEvidenceStorage,
+  max_reservations : Int64,
+) -> (String, String, String, String, () -> Bool) {
+  let invalid = node_effect_journal_error(
+    "ClientEffectTargetCheckpointUnavailable",
+  )
+  let (key, body) = @publication_host.client_local_node_values_execution_owner_row(
+    claim.receipt,
+  )
+  let execution : @publication_host.ClientJournalPhysicalExactRow = {
+    namespace_name: key.namespace_name,
+    row: { key: key.key, revision: 0L, body, },
+  }
+  let limit = @publication.private_evidence_plaintext_limit(
+    storage.max_record_bytes,
+  )
+  let mut saved = None
+  let outcome = journal.commit_run_write(
+    rows => {
+      guard (access.current)() &&
+        @publication_host.admit_client_effect_target_checkpoint_gate(
+          checkpoint_body,
+          authorization,
+          continuation_wire,
+          limit,
+          extent => {
+            guard @publication.private_evidence_record_bytes(extent)
+              is Some(envelope) else {
+              return false
+            }
+            (storage.fund)(
+              4L * extent.to_int64() + 3L * envelope.to_int64() + 512L,
+            )
+          },
+          access.fund_nested,
+        )
+        is Ok((checkpoint, approval, continuation)) &&
+        claim.step.prepare_effect_target_waiting(
+          checkpoint,
+          approval,
+          resume_binding,
+          at,
+          stage => client_fund_node_run_journal_decode(stage, access.fund_run),
+          (bytes, nodes, depth, _) => access.fund_output(bytes, nodes, depth),
+        )
+        is Ok((plan, record)) &&
+        @publication.private_evidence_record_bytes(continuation.length())
+        is Some(continuation_extent) &&
+        @publication_host.client_effect_target_checkpoint_review_body(
+          checkpoint,
+          review_wire,
+          limit,
+          extent => {
+            guard @publication.private_evidence_record_bytes(extent)
+              is Some(envelope) else {
+              return false
+            }
+            (storage.fund)(
+              4L * (continuation.length().to_int64() + extent.to_int64()) +
+              3L * (continuation_extent.to_int64() + envelope.to_int64()) +
+              512L,
+            )
+          },
+        )
+        is Ok(review_body) &&
+        @publication.private_evidence_record_bytes(review_body.length())
+        is Some(review_extent) &&
+        reserve_node_checkpoint_evidence(
+          rows,
+          storage,
+          (continuation_extent.to_int64() + review_extent.to_int64(), 2L),
+          max_reservations,
+        )
+        is Ok(_) else {
+        @node_journal.abort_write(invalid)
+        return None
+      }
+      let cid = checkpoint.checkpoint_cid
+      guard stage_node_checkpoint_evidence(rows, storage.key, [
+          (
+            effect_checkpoint_continuation_key(cid),
+            effect_checkpoint_continuation_reservation(cid),
+            "continuation_record",
+            checkpoint.checkpoint.continuation_state_cid,
+            continuation,
+            continuation_extent,
+          ),
+          (
+            checkpoint_review_key(cid),
+            checkpoint_review_reservation(cid),
+            "review_projection",
+            cid,
+            review_body,
+            review_extent,
+          ),
+        ])
+        is Some(holdings) else {
+        @node_journal.abort_write(invalid)
+        return None
+      }
+      let write = {
+        ..plan,
+        guards: [plan.guards[0], execution],
+        mutations: FixedArray::from_array(
+          Array::from_iter(plan.mutations.iter()) + holdings,
+        ),
+      }
+      saved = Some((record, write))
+      Some(write)
+    },
+    () => access.assert_current(),
+  )
+  require_node_effect_journal_commit(
+    outcome, "ClientEffectTargetCheckpointCommitUnknown",
+  )
+  let (record, write) = saved.unwrap()
+  let observe = () => {
+    journal.read((rows, _) => {
+      access.assert_current()
+      let reader = rows.record_reader()
+      write.matches_successor((namespace_name, key, revision, body) => {
+        reader.matches(namespace_name, key, Some({ revision, body, }))
+      })
+    })
+    is Ok(true)
+  }
+  (
+    record.artifact.checkpoint_cid,
+    record.artifact.checkpoint.checkpoint_id,
+    record.state.run_id,
+    record.state.wire,
+    observe,
+  )
+}
+
+///|
 pub(all) struct ClientNodeEffectCheckpointScope {
   namespace_id : String
   authority_scope_cid : String
