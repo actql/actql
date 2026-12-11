@@ -467,21 +467,59 @@ test "private Effect Result recovery distinguishes preapproval death, pending pu
 extern "C" fn effect_recovery_sql_steps(tag : Int32) -> Int64 = "actql_native_timing_counter_value"
 
 ///|
-#borrow(database)
-extern "C" fn drop_private_effect_result_recovery_index(
-  database : @sqlite.Database,
-) -> Bool = "actql_native_sqlite_test_drop_private_effect_result_recovery_index"
+async fn assert_private_result_index_fixture(
+  path : String,
+  count : String,
+) -> Unit {
+  let inspect =
+    #| import assert from 'node:assert/strict';
+    #| import {DatabaseSync} from 'node:sqlite';
+    #| const db = new DatabaseSync(process.argv[1], {readOnly: true});
+    #| assert.equal(db.prepare('PRAGMA user_version').get().user_version, 3);
+    #| const index = db.prepare("SELECT count(*) AS n FROM sqlite_schema WHERE type='index' AND name='actql_private_effect_result_recovery'");
+    #| assert.equal(index.get().n, Number(process.argv[2]));
+    #| db.close();
+  let result = @process.run("node", [
+    "--input-type=module", "-e", inspect, path, count,
+  ])
+  assert_eq(result.exit_code, 0)
+}
 
 ///|
-test "an existing standalone Store recovers private Result owners after reopening" {
+async test "opening an index-free version 3 standalone Store enables private Result recovery" {
   let label = "private-result-recovery-existing-store"
-  guard native_payload_fixture(label, 65536L)
-    is Some((store, authority, library, root)) else {
+  guard native_payload_test_location(label) is Some((authority, library, root)) else {
     return
   }
+  let directory = @filesystem.open_root(root).unwrap()
+  admit_store_format(directory, root, true).unwrap()
+  directory.close().unwrap()
+  let path = root + "/.actql-publication.sqlite3"
+  let create =
+    #| import {DatabaseSync} from 'node:sqlite';
+    #| const db = new DatabaseSync(process.argv[1]);
+    #| // Existing-only open compares the retained table DDL byte for byte.
+    #| db.exec('PRAGMA journal_mode=WAL;'
+    #|   + 'CREATE TABLE actql_records(namespace TEXT NOT NULL,record_key TEXT NOT NULL,'
+    #|   + 'revision INTEGER NOT NULL CHECK(revision >= 0),body BLOB NOT NULL,'
+    #|   + 'PRIMARY KEY(namespace, record_key)) STRICT;'
+    #|   + 'CREATE TABLE actql_capacity(namespace TEXT NOT NULL,reservation_key TEXT NOT NULL,'
+    #|   + 'reserved_bytes INTEGER NOT NULL CHECK(reserved_bytes >= 0),'
+    #|   + 'reserved_objects INTEGER NOT NULL CHECK(reserved_objects >= 0),'
+    #|   + 'PRIMARY KEY(namespace, reservation_key)) STRICT;'
+    #|   + 'CREATE TABLE actql_claims(namespace TEXT NOT NULL,claim_key TEXT NOT NULL,'
+    #|   + 'ordinal INTEGER NOT NULL CHECK(ordinal > 0),PRIMARY KEY(namespace, claim_key),'
+    #|   + 'UNIQUE(namespace, ordinal)) STRICT;'
+    #|   + 'PRAGMA user_version=3;');
+    #| db.close();
+  let created = @process.run("node", ["--input-type=module", "-e", create, path])
+  assert_eq(created.exit_code, 0)
   let request = native_payload_request(authority, label, 1024L)
   let generation = @payload.publication_payload_material_identity(request)
-  store
+  let existing = open_store_owned_with_custody(
+    library, root, authority, 65536L, 8L, 65536L, true,
+  ).unwrap()
+  existing
   .with_write(write => {
     register_private_result_intent(
       write,
@@ -494,8 +532,8 @@ test "an existing standalone Store recovers private Result owners after reopenin
     )
   })
   .unwrap()
-  assert_true(drop_private_effect_result_recovery_index(store.database))
-  private_result_test_crash(store)
+  private_result_test_crash(existing)
+  assert_private_result_index_fixture(path, "0")
 
   let reopened = open_store(library, root, authority, 65536L, 8L, 65536L).unwrap()
   assert_eq(reopened.recover().unwrap().reclaimed, 1)
@@ -505,6 +543,7 @@ test "an existing standalone Store recovers private Result owners after reopenin
   )
   assert_eq(reopened.recover().unwrap().reclaimed, 0)
   assert_true(reopened.close().unwrap())
+  assert_private_result_index_fixture(path, "1")
 }
 
 ///|

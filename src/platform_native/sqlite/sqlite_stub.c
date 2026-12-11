@@ -1608,13 +1608,6 @@ int32_t actql_native_sqlite_test_drop_capacity(
     actql_exec(database, "DROP TABLE actql_capacity") == SQLITE_OK;
 }
 
-int32_t actql_native_sqlite_test_drop_private_effect_result_recovery_index(
-  actql_native_sqlite_database *database
-) {
-  return database != NULL && database->opened &&
-    actql_exec(database, "DROP INDEX actql_private_effect_result_recovery") == SQLITE_OK;
-}
-
 // Whitebox-only type corruption preserves key, revision and byte extent.
 int32_t actql_native_sqlite_test_body_text(
   actql_native_sqlite_database *database
