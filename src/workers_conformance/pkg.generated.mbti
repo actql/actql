@@ -724,6 +724,8 @@ pub fn async_strategy_publication_snapshot_state(@run_publication.PublicationCon
 
 pub fn async_strategy_publication_unknown_retry_action(Bool, Bool, Bool, Bool) -> Int32
 
+pub fn async_strategy_publication_work_quantum() -> Int32
+
 pub fn async_strategy_record_result_access_grant(@run_publication.ResultAccessProgress, Bool) -> Bool
 
 pub fn async_strategy_record_result_access_initial_availability(@run_publication.ResultAccessProgress, Bool) -> Bool
@@ -2477,6 +2479,8 @@ pub fn strategy_publication_setup_action(Bool, Bool, Bool, Bool, Bool, Bool, Boo
 pub fn strategy_publication_snapshot_state(@run_publication.PublicationContract?, @run_publication.PublicationContract) -> String raise NodeHostFailure
 
 pub fn strategy_publication_unknown_retry_action(Bool, Bool, Bool, Bool) -> Int32
+
+pub fn strategy_publication_work_quantum() -> Int32
 
 pub fn strategy_record_result_access_grant(@run_publication.ResultAccessProgress, Bool) -> Bool
 
