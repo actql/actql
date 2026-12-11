@@ -20,7 +20,7 @@ import {installSalesforceAuthorization, installedSalesforceSiteBinding,
   retainSalesforceSiteCleanup, DEFAULT_SALESFORCE_CATALOG_LIMITS} from
   './installed-salesforce-site.mjs';
 import {restoreSalesforceGeneration, publishSalesforceGeneration, readPublicationFile,
-  readSalesforcePublicationGeneration} from './salesforce-publication.mjs';
+  readSalesforcePublicationGeneration, projectSalesforcePublication} from './salesforce-publication.mjs';
 import {prepareSalesforceSourceReadSequence} from '../site/salesforce-query-read.mjs';
 
 import type {bindInstalledSourceConstruction} from '../../../host-node/installed-host-services.mjs';
@@ -202,6 +202,48 @@ function recoveryArguments(evidence: Evidence): RecoveryArgs {
     evidence.describeResponseSha256.map(value => value ?? undefined),
     limits.maxBytes, limits.maxNodes, limits.maxDepth, limits.maxFields,
     limits.maxNameUnits, evidence.maxObservationBytes];
+}
+
+type MockCatalogRuntime = Pick<Runtime, 'clientProgramSalesforceSite' | 'clientProgramSalesforceRecoverObservation' |
+  'clientProgramSalesforceObservationConstructionDimensions' | 'clientProgramRestoreSalesforceResourceInstallation' |
+  'clientProgramSalesforceRowDeclaration'> & Readonly<{
+    clientProgramSalesforceMockObservationMatches(observation: unknown, expected: string): boolean;
+  }>;
+
+export function preparePublishedSalesforceMockDeclaration(moon: MockCatalogRuntime,
+    selection: Parameters<typeof projectSalesforcePublication>[0],
+    construction: Readonly<{
+      prepareNativeInput: OmitThisParameter<Host['prepareNativeInput']>;
+      prepareNativeDeclaration: OmitThisParameter<Host['prepareNativeDeclaration']>;
+    }>) {
+  const target = projectSalesforcePublication(selection), generation = selection.generation!;
+  const binding = generation.binding;
+  const observed = construction.prepareNativeInput(Object.freeze({
+    capacity: () => salesforceObservationConstructionCapacity(moon, {generation, siteBinding: binding, declarationLimits}),
+    project() {
+      const site = checked(moon.clientProgramSalesforceSite(binding.namespace_id, binding.principal,
+        binding.environment, binding.connection_revision, binding.org_id, binding.site_key,
+        binding.site_generation, binding.resource_origin));
+      const observation = checked(moon.clientProgramSalesforceRecoverObservation(
+        site, ...recoveryArguments(target.evidence), undefined));
+      if (!moon.clientProgramSalesforceMockObservationMatches(observation, target.observationCid)) {
+        fail('ForeignSalesforceNamedEvidence');
+      }
+      const dimensions = Object.freeze([...moon.clientProgramSalesforceObservationConstructionDimensions(observation)]);
+      return Object.freeze({site, observation, dimensions});
+    },
+  })) as Readonly<{site: unknown; observation: unknown; dimensions: readonly unknown[]}>;
+  return construction.prepareNativeDeclaration(Object.freeze({
+    capacity: () => salesforceDeclarationConstructionCapacity(moon,
+      {generation, siteBinding: binding, declarationLimits, dimensions: observed.dimensions, resourceCatalog: true}),
+    project() {
+      const installed = checked(moon.clientProgramRestoreSalesforceResourceInstallation(
+        observed.site, observed.observation, target.connectorId, target.catalogCid,
+        declarationLimits.maxBytes, declarationLimits.maxNodes, declarationLimits.maxDepth)) as
+        Readonly<{declaration: object}>;
+      return Object.freeze({declaration: checked(moon.clientProgramSalesforceRowDeclaration(installed.declaration))});
+    },
+  }));
 }
 
 // Provider codecs run in the checked Program's runtime. Only their typed
