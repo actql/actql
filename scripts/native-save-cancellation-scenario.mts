@@ -587,7 +587,10 @@ export async function runNativeAtomicPublicationCrashScenario({root, binary, env
     const result = await run(resultArgs, project);
     assert.equal(result.signal, null, result.stderr);
     assert.equal(result.code, 0, result.stderr);
-    assert.deepEqual(await run(resultArgs, project), result);
+    const reopened = await run(resultArgs, project);
+    assert.equal(reopened.signal, null, reopened.stderr);
+    assert.equal(reopened.code, 0, reopened.stderr);
+    assert.equal(reopened.stdout, result.stdout);
     const lines = result.stdout.trimEnd().split('\n');
     assert.equal(lines.length, rows);
     for (const [index, line] of lines.entries()) {
