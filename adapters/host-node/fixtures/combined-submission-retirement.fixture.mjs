@@ -17,8 +17,9 @@ export function observeCombinedSubmissionMaintenance() {
       if (!url.endsWith('/adapters/host-node/client-values-journal-bootstrap.mjs')) return result;
       const source = Buffer.from(result.source).toString('utf8');
       assert.match(source, /export function openNodeValuesJournal\(/u);
+      const submissionModule = new URL('./client-values-submission.mjs', url).href;
       return {...result, source: source.replace('export function openNodeValuesJournal(', 'function originalOpenNodeValuesJournal(') + `
-        import {installNodeValuesPreparing as installObservedMaintenance} from './client-values-submission.mjs';
+        import {installNodeValuesPreparing as installObservedMaintenance} from ${JSON.stringify(submissionModule)};
         export function openNodeValuesJournal(original, recipe, owner, moon) {
           const journal = originalOpenNodeValuesJournal(original, recipe, owner, moon);
           globalThis[Symbol.for('actql.test.combined-submission-maintenance')]?.(
