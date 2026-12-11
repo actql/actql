@@ -261,7 +261,7 @@ fn verify_first_effect_run_journal_append(normalized~ : Bool) -> Unit raise {
     now.to_int64(),
     None,
   ).unwrap()
-  let observed = { snapshot, locator: None, authority, clock, }
+  let observed = { snapshot, locator: None, authority, clock, restart: None, }
   let configured = client_local_product_sdk_bootstrap_originals(
     "/private/effect-capture-source-fixture", at,
   ).unwrap()

@@ -11046,6 +11046,7 @@ pub fn client_check_node_submission_journal_capacity(
   prepared : @publication_host.PreparedClientProgram,
   reference_wire : String,
   intent : @publication_host.ClientSubmittedIntent,
+  restart : Bool,
 ) -> String? {
   check_node_submission_journal_capacity(reference_wire, reference => {
     @publication_host.check_client_submission_journal_capacity(
@@ -11053,6 +11054,7 @@ pub fn client_check_node_submission_journal_capacity(
       reference,
       intent,
       node_status=true,
+      restart~,
     )
   })
 }
@@ -11063,6 +11065,7 @@ pub fn client_check_node_effect_submission_journal_capacity(
   prepared : @publication_host.PreparedClientEffectComputation,
   reference_wire : String,
   intent : @publication_host.ClientSubmittedIntent,
+  restart : Bool,
 ) -> String? {
   check_node_submission_journal_capacity(reference_wire, reference => {
     @publication_host.check_client_effect_submission_journal_capacity(
@@ -11070,6 +11073,7 @@ pub fn client_check_node_effect_submission_journal_capacity(
       reference,
       intent,
       node_status=true,
+      restart~,
     )
   })
 }

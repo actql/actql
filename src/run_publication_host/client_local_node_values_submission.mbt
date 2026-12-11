@@ -6,6 +6,7 @@ struct ClientLocalNodeValuesSubmission {
   locator : ClientJournalPhysicalRow?
   authority : ClientJournalPhysicalRow
   clock : ClientNodeSubmissionEpochClock
+  restart : ClientSubmittedJournalRestart?
 }
 
 ///|
@@ -74,6 +75,24 @@ pub fn[E] read_client_local_node_values_submission(
     client_submission_reference_record_wire(reference) else {
     return Err(custody_lost)
   }
+  let restart = match record.restart_cid {
+    None => None
+    Some(_) => {
+      let binding = match
+        read(
+          CLIENT_SUBMISSION_RESTART_NAMESPACE,
+          target.key,
+          CLIENT_SUBMITTED_JOURNAL_BODY_BYTES.to_int64(),
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      match verify_client_submitted_journal_restart(record, binding) {
+        Ok(value) => value
+        Err(_) => return Err(custody_lost)
+      }
+    }
+  }
   let empty : ClientSavedSubmissionSnapshot = {
     record,
     submission,
@@ -85,7 +104,9 @@ pub fn[E] read_client_local_node_values_submission(
   if record.preparation_problem is Some(_) {
     return confirm_client_saved_initial_problem_attempt(
       empty, namespace_id, read, custody_lost,
-    ).map(_ => Some({ snapshot: empty, locator: None, authority, clock, }))
+    ).map(_ => {
+      Some({ snapshot: empty, locator: None, authority, clock, restart, })
+    })
   }
   let scope_cid = client_submission_epoch_token_authority_scope_cid(epoch)
   guard @request_scope.prepare_logical_request_scope(scope_cid, target.key, 256)
@@ -96,7 +117,9 @@ pub fn[E] read_client_local_node_values_submission(
   let run = match
     read("client_runs", run_key, CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64()) {
     Ok(None) if record.run_admission is None =>
-      return Ok(Some({ snapshot: empty, locator: None, authority, clock, }))
+      return Ok(
+        Some({ snapshot: empty, locator: None, authority, clock, restart, }),
+      )
     Ok(Some(row)) if row.key == run_key => row
     Err(issue) => return Err(issue)
     _ => return Err(custody_lost)
@@ -114,6 +137,7 @@ pub fn[E] read_client_local_node_values_submission(
       locator: Some(locator),
       authority,
       clock,
+      restart,
     })
   })
 }
@@ -303,6 +327,7 @@ pub fn prepare_client_local_node_values_ready_write(
       admission,
       expected_preparing.revision,
       InitializeSavedObservation,
+      restart_cid=record.restart_cid,
       before_construction=Some(before_construction),
     ) {
     Ok(row) if row.body.length() <= CLIENT_SUBMITTED_JOURNAL_BODY_BYTES => row
@@ -558,5 +583,29 @@ pub fn confirm_client_local_node_values_ready_write(
     Some(actual)
   } else {
     None
+  }
+}
+
+///|
+pub fn client_local_node_values_submission_restart(
+  value : ClientLocalNodeValuesSubmission,
+) -> (String, String)? {
+  value.restart.map(restart => (restart.previous.wire, restart.acknowledgement))
+}
+
+///|
+pub fn client_local_node_values_submission_restart_matches(
+  value : ClientLocalNodeValuesSubmission,
+  expected : ClientSubmittedJournalRestart?,
+) -> Bool {
+  match (value.restart, expected) {
+    (None, None) => true
+    (Some(retained), Some(expected)) =>
+      retained.previous.wire == expected.previous.wire &&
+      retained.fresh.wire == expected.fresh.wire &&
+      retained.actor == expected.actor &&
+      retained.intent_cid == expected.intent_cid &&
+      retained.acknowledgement == expected.acknowledgement
+    _ => false
   }
 }

@@ -462,7 +462,7 @@ pub fn[E] check_client_captured_task_first_run_rows_current(ClientCapturedTaskFi
 
 pub fn check_client_compiled_run_definition(ClientCompiledRun, @run_publication.PublicationContract) -> Result[Unit, ClientCompiledRunIssue]
 
-pub fn check_client_effect_submission_journal_capacity(PreparedClientEffectComputation, ClientSubmissionReferenceRecord, ClientSubmittedIntent, node_status? : Bool) -> Result[Unit, ClientJournalEncodingIssue]
+pub fn check_client_effect_submission_journal_capacity(PreparedClientEffectComputation, ClientSubmissionReferenceRecord, ClientSubmittedIntent, node_status? : Bool, restart? : Bool) -> Result[Unit, ClientJournalEncodingIssue]
 
 pub fn check_client_effect_unit_artifact_export(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], @physical_strategy_host.CapturedEffectLocalResultExport, @execution_relation.CompletedRelationExportReceipt) -> Result[Unit, ClientEffectLocalResultArtifactIssue]
 
@@ -504,7 +504,7 @@ pub fn check_client_private_continuation_retention(Bytes, String, Int32, Int32) 
 
 pub fn check_client_source_array_profile(@program_check.CheckedProgram) -> Result[Unit, ClientSourcePreparationIssue]
 
-pub fn check_client_submission_journal_capacity(PreparedClientProgram, ClientSubmissionReferenceRecord, ClientSubmittedIntent, node_status~ : Bool) -> Result[Unit, ClientJournalEncodingIssue]
+pub fn check_client_submission_journal_capacity(PreparedClientProgram, ClientSubmissionReferenceRecord, ClientSubmittedIntent, node_status~ : Bool, restart? : Bool) -> Result[Unit, ClientJournalEncodingIssue]
 
 pub fn check_plan_fact_manifest_identity(String, String, Int32, Int32, Int32) -> Result[String, PlanFactManifestIdentityIssue]
 
@@ -1532,6 +1532,10 @@ pub fn client_local_node_values_submission_decision(ClientLocalNodeValuesInstall
 
 pub fn client_local_node_values_submission_originals(ClientLocalNodeValuesSubmission) -> (ClientSavedSubmissionSnapshot, (String, Int64)?)
 
+pub fn client_local_node_values_submission_restart(ClientLocalNodeValuesSubmission) -> (String, String)?
+
+pub fn client_local_node_values_submission_restart_matches(ClientLocalNodeValuesSubmission, ClientSubmittedJournalRestart?) -> Bool
+
 pub fn client_local_normalization_preparation_work(ClientLocalNormalizationPreparation) -> Int32
 
 pub fn client_local_normalization_retained_extent(ClientLocalNormalizationPreparation) -> (@decode_shape.CollectionConstructionExtent, Int64, Int64)?
@@ -2272,7 +2276,7 @@ pub fn client_submitted_intent_entry_breakpoint_count(ClientSubmittedIntent) -> 
 
 pub fn client_submitted_intent_execution_profile(ClientSubmittedIntent) -> ClientExecutionProfile
 
-pub fn client_submitted_intent_journal_row_body(String, ClientSubmittedIntent, run_admission? : (ClientRequestIdentity, String, Int64)?, run_state_original? : String?, run_state_observation? : (Int64, String?)?, preparation_problem? : (String, String)?, before_construction? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[Bytes, ClientJournalEncodingIssue]
+pub fn client_submitted_intent_journal_row_body(String, ClientSubmittedIntent, run_admission? : (ClientRequestIdentity, String, Int64)?, run_state_original? : String?, run_state_observation? : (Int64, String?)?, preparation_problem? : (String, String)?, restart_cid? : String?, before_construction? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[Bytes, ClientJournalEncodingIssue]
 
 pub fn client_submitted_intent_observation_action(ClientSubmittedIntentObservation, Bool) -> String
 
@@ -3248,7 +3252,7 @@ pub fn prepare_client_effect_task_sequence(PreparedClientEffectComputation, Int3
 
 pub fn prepare_client_effect_waiting_step(ClientEffectRunMaterials, ClientEffectRunJournalAppend, ClientEffectFirstStartStep, ClientJournalPhysicalRow, @checkpoint_runtime.SealedCheckpoint, @checkpoint_runtime.PersistedCheckpoint, (String, String, UInt64, UInt64), String, Bool, before_decode? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, before_checkpoint? : (() -> Bool)?, before_encode? : ((Int32, Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientEffectWaitingStep, ClientEffectWaitingStepIssue]
 
-pub fn prepare_client_first_run_ready_mutation(ClientSubmissionReferenceRecord, ClientSubmittedIntent, (ClientRequestIdentity, String, Int64), Int64, ClientFirstRunReadyObservation, before_construction? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientJournalPhysicalMutation, ClientJournalEncodingIssue]
+pub fn prepare_client_first_run_ready_mutation(ClientSubmissionReferenceRecord, ClientSubmittedIntent, (ClientRequestIdentity, String, Int64), Int64, ClientFirstRunReadyObservation, restart_cid? : String?, before_construction? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientJournalPhysicalMutation, ClientJournalEncodingIssue]
 
 pub fn prepare_client_infer_fixed_result_artifact_input(ClientInferOccurrence, ClientInferPlanGraph, Int32, @execution_relation.CompletedOutput, @execution_relation.GeneratedSequence, Array[(Int32, Int32, @execution_relation.FixedRelationRead)], @execution_relation.CompletedSegmentInputs, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalManifest) -> Result[ClientInferResultArtifactInput, ClientInferCallScopeIssue]
 
@@ -3350,7 +3354,7 @@ pub fn prepare_client_node_submission_epoch_floor(ClientNodeSubmissionEpochClock
 
 pub fn prepare_client_node_submission_epoch_issue(ClientSubmissionEpochCustody, String, String, Int64, Int64, Int64) -> Result[(String, Double, Double, Bytes?), @logical_request_scope.SubmissionIdentityIssue]
 
-pub fn[E] prepare_client_node_submission_preparing(ClientSubmissionEpochCustody, ClientNodeSubmissionEpochClock, ClientSubmissionReferenceRecord, ClientSubmittedIntent, ClientJournalPhysicalRow, ClientJournalPhysicalRow, ClientJournalPhysicalRow, Int32, Int64, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], E, initial_problem? : ClientNodeSubmissionInitialProblem?) -> Result[ClientNodeSubmissionPreparingDecision, ClientSubmittedJournalAppendIssue[E]]
+pub fn[E] prepare_client_node_submission_preparing(ClientSubmissionEpochCustody, ClientNodeSubmissionEpochClock, ClientSubmissionReferenceRecord, ClientSubmittedIntent, ClientJournalPhysicalRow, ClientJournalPhysicalRow, ClientJournalPhysicalRow, Int32, Int64, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue], E, initial_problem? : ClientNodeSubmissionInitialProblem?, restart? : ClientSubmittedJournalRestart?, retirement_revision? : Int64?) -> Result[ClientNodeSubmissionPreparingDecision, ClientSubmittedJournalAppendIssue[E]]
 
 pub fn prepare_client_original_composed_keyed_host_input_left(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientKeyedAcquisition, Array[@client_row_source_host.RowCapturedInput], @physical_strategy_host.CapturedEffectRunDAG, @execution_relation.GeneratedSequence, Int32, Int32) -> Result[ClientKeyedLeftRead?, ClientKeyedRequestIssue]
 
@@ -3464,9 +3468,11 @@ pub fn prepare_client_submitted_input_parts(String, Int32, Int32, Int32, @decode
 
 pub fn prepare_client_submitted_intent(String, Int32, Int32, Int32) -> Result[ClientSubmittedIntent, ClientSubmittedIntentIssue]
 
-pub fn[E] prepare_client_submitted_journal_append(ClientSubmissionReferenceRecord, ClientSubmittedIntent, @logical_request_scope.SubmissionEpochValidity, Int32, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientSubmittedJournalEncoding, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], E, before_decode_construction? : ((ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, usage? : (() -> Result[ClientJournalPhysicalRow?, E])?, before_construction? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?, max_retained_intent_bytes? : Int64) -> Result[ClientSubmittedJournalAppendPlan, ClientSubmittedJournalAppendIssue[E]]
+pub fn[E] prepare_client_submitted_journal_append(ClientSubmissionReferenceRecord, ClientSubmittedIntent, @logical_request_scope.SubmissionEpochValidity, Int32, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientSubmittedJournalEncoding, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], E, before_decode_construction? : ((ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, usage? : (() -> Result[ClientJournalPhysicalRow?, E])?, before_construction? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?, max_retained_intent_bytes? : Int64, retired? : ClientJournalPhysicalRow?, check_restart_usage? : Bool) -> Result[ClientSubmittedJournalAppendPlan, ClientSubmittedJournalAppendIssue[E]]
 
-pub fn[Plan, E] prepare_client_submitted_journal_append_with_task_original(ClientSubmissionReferenceRecord, ClientSubmittedIntent, @logical_request_scope.SubmissionEpochValidity, Int32, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientSubmittedJournalEncoding, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], E, ClientTaskMaterialsOriginal[Plan]?, before_decode_construction? : ((ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, usage? : (() -> Result[ClientJournalPhysicalRow?, E])?, before_construction? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?, max_retained_intent_bytes? : Int64, missing_observation? : E?, fresh_store_usage? : Bool, preparation_problem? : (String, String)?) -> Result[ClientSubmittedJournalAppendPlan, ClientSubmittedJournalAppendIssue[E]]
+pub fn[Plan, E] prepare_client_submitted_journal_append_with_task_original(ClientSubmissionReferenceRecord, ClientSubmittedIntent, @logical_request_scope.SubmissionEpochValidity, Int32, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientSubmittedJournalEncoding, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], E, ClientTaskMaterialsOriginal[Plan]?, before_decode_construction? : ((ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, usage? : (() -> Result[ClientJournalPhysicalRow?, E])?, before_construction? : ((Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue])?, max_retained_intent_bytes? : Int64, missing_observation? : E?, fresh_store_usage? : Bool, retired? : ClientJournalPhysicalRow?, check_restart_usage? : Bool, restart? : ClientSubmittedJournalRestart?, retired_intent_bytes? : Int64?, preparation_problem? : (String, String)?) -> Result[ClientSubmittedJournalAppendPlan, ClientSubmittedJournalAppendIssue[E]]
+
+pub fn prepare_client_submitted_journal_restart(ClientSubmissionReferenceRecord, ClientSubmissionReferenceRecord, String, String, String) -> Result[ClientSubmittedJournalRestart, ClientJournalEncodingIssue]
 
 pub fn prepare_client_submitted_name_binding(ClientSubmittedNameKey, String, String, String) -> Result[ClientSubmittedNameBinding, ClientSubmittedNameIssue]
 
@@ -3978,6 +3984,8 @@ pub fn settle_client_node_model_read_state(ClientNodeModelStateWriter, ClientCom
 
 pub fn source_free_caller_input_intent_cid() -> String
 
+pub fn[E] stage_client_node_submission_retirement(ClientNodeSubmissionEpochClock, ClientSubmissionReferenceRecord, Int64, ClientJournalPhysicalRow, Int32, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (String, String, Int64?, Bytes) -> Bool, (String, String, Int64, Bytes) -> Bool, E) -> Result[Bool, E]
+
 pub fn start_captured_client_result_transformation(ClientResultTransformation, @physical_strategy_host.CapturedDAG, Int32, PublicationOutputExportLimits, converted_output? : @execution_relation.CompletedOutput, max_pins? : Int32) -> Result[CapturedClientResultTransformation, CapturedClientResultTransformationIssue]
 
 pub fn[T] start_captured_managed_result_publication_export(@physical_strategy_host.CapturedDAG, Int32, @execution_relation.ManagedCompletedOutput[T], @execution_relation.ManagedPublicationBridge[T], @execution_relation.CompletedOutput, PublicationOutputExportLimits, max_pins? : Int32, definition? : @run_publication.PublicationContract) -> Result[CapturedClientResultTransformation, CapturedClientResultTransformationIssue]
@@ -4074,6 +4082,10 @@ pub fn validate_client_saved_run_state_update_original(ClientSavedRunStateUpdate
 
 pub fn validate_client_saved_run_state_update_predecessor(ClientSavedRunStateUpdate, ClientJournalPhysicalRow) -> Result[Unit, ClientSavedRunStateUpdateIssue]
 
+pub fn[E] validate_client_submitted_journal_restart(ClientSubmittedJournalRestart, ClientNodeSubmissionEpochClock, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[Bool, E]
+
+pub fn validate_client_submitted_journal_restart_census(Int32, Int64, (String, String, Int32) -> FixedArray[String], (String, String, Int64) -> Result[ClientJournalPhysicalRow?, Unit], (String, String) -> Result[Bool, Unit]) -> Bool
+
 pub fn validate_client_submitted_retained_run(ClientSubmissionReferenceRecord, (ClientRequestIdentity, String, Int64), ClientRequestIdentity, @run_publication.PublicationContract, Int64) -> Result[Unit, ClientJournalDecodingIssue]
 
 pub fn verify_client_retained_source_cleanup_observation(ClientRetainedSourceCleanup, @remote_site_protocol.DispatchRecord, @remote_site_protocol.RemoteExecutionEvidence, @remote_site_protocol.RemoteManagedOutputSubject, @remote_site_protocol.RemoteManagedOutputMeasurement, @remote_site_protocol.DispatchRecord, @remote_site_protocol.RemoteExecutionEvidence, @remote_site_protocol.RemoteManagedOutputSubject, @remote_site_protocol.RemoteManagedOutputMeasurement, Int32, Int32, Int32, Int64) -> Result[Unit, ClientRetainedTaskInputIssue]
@@ -4086,7 +4098,7 @@ pub fn visit_client_local_node_values_first_writes(ClientLocalNodeValuesFirstWri
 
 pub fn visit_client_local_node_values_ready_writes(ClientLocalNodeValuesReadyWrite, (String, String, Int64?, Bytes) -> Bool) -> Bool
 
-pub fn visit_client_node_submission_preparing_writes(ClientNodeSubmissionPreparing, (String, String, Int64?, Bytes) -> Bool) -> Bool
+pub fn visit_client_node_submission_preparing_writes(ClientNodeSubmissionPreparing, (String, String, Int64?, Bytes) -> Bool, remove? : ((String, String, Int64, Bytes) -> Bool)?) -> Bool
 
 pub fn with_client_infer_result_policy(ClientCompiledRun, String, String, Int32, Int32, Int32) -> Result[ClientCompiledRun, ClientCompiledRunIssue]
 
@@ -8972,6 +8984,8 @@ pub struct ClientSubmittedJournalAppend {
   issued_revision : Int64
   issued_body : Bytes
   usage : (Int64, Bytes)?
+  restart : ClientJournalPhysicalMutation?
+  restart_custody : ClientJournalPhysicalMutation?
 }
 
 pub(all) enum ClientSubmittedJournalAppendIssue[E] {
@@ -9001,6 +9015,15 @@ pub(all) struct ClientSubmittedJournalEncoding {
   run_state_original : String?
   run_state_observation : (Int64, String?)?
   preparation_problem : (String, String)?
+  restart_cid : String?
+}
+
+pub struct ClientSubmittedJournalRestart {
+  previous : ClientSubmissionReferenceRecord
+  fresh : ClientSubmissionReferenceRecord
+  actor : String
+  intent_cid : String
+  acknowledgement : String
 }
 
 #derive(Eq, @debug.Debug)

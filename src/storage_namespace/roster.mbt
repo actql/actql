@@ -121,6 +121,18 @@ fn native_bootstrap() -> Array[Namespace] {
       "Submission Journal",
     ),
     namespace_row(
+      "client_submitted_intent_retirement",
+      Control,
+      "Literal retired",
+      "Submission retirement in the original Journal Write",
+    ),
+    namespace_row(
+      "client_submission_restarts",
+      Control,
+      "Literal issued, or the fresh Submission ID",
+      "Explicit Submission restart in the original Journal Write",
+    ),
+    namespace_row(
       "client_checkpoint_id_index",
       BothByRow(
         "Active checkpoint ID locator used for cross-Run routing", "Archived locator written by replacement for the original Run",
