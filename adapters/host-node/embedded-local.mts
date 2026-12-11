@@ -1094,6 +1094,9 @@ const plus = (date: string, milliseconds: number) => new Date(Date.parse(date) +
   milliseconds).toISOString();
 const clientOperationError = (code: string, cause?: unknown) => Object.assign(
   new Error(code, cause === undefined ? undefined : {cause}), {code});
+async function refuseSubmissionWithoutReference(): Promise<never> {
+  throw clientOperationError('ClientSubmissionReferenceRequired');
+}
 // The installed source-free Debug policy is canonical configuration. Common
 // admits it again alongside the original Run's compiled map and intent.
 const sourceFreeDebugProfile = '{"execution":{"breakpoints":[],"default_until":"terminal","guards":null,' +
@@ -3589,6 +3592,20 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     Object.defineProperty(check, 'unavailable', {value: checkSource.unavailable});
     return Object.freeze({check: Object.freeze(check), checkSource});
   };
+  function bindOriginalPreparationObserver(hostConnection: (request: HostConnectionInput) => boolean,
+      checkSource: ReturnType<typeof installNodeClientCheck>): NonNullable<SubmissionPort['observeOriginalPreparationFailure']> {
+    return async (failure, value) => {
+      if (!hostConnection(value)) throw clientOperationError('ClientConnectionDenied');
+      const outcome = await preparation.observeOriginalCheckOutcome(value, failure, (project: Parameters<typeof checkSource.projectOriginal>[1]) =>
+        checkSource.projectOriginal({principalId: value.principalId,
+          connection: value.connection, kind: value.kind === 'program' ? 'program' : 'text',
+          scope: 'bound_input', input: value.input, parameters: value.parameters,
+          signal: (value as typeof value & Readonly<{signal?: AbortSignal}>).signal} as
+          Parameters<typeof checkSource.projectOriginal>[0], project));
+      if (!hostConnection(value)) throw clientOperationError('ClientConnectionDenied');
+      return outcome;
+    };
+  }
   function installContentRunner(scope: Pick<ContentRunOptions, 'registry' | 'values' | 'fragment' | 'ordered' |
     'namespaceId' | 'authorityScopeCid' | 'storeAuthorityCid' | 'authorize' | 'assertRunCurrent'>) {
     return installNodeContentRun({...scope, moon, core: runtimeCore(moon),
@@ -4649,7 +4666,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const {maxResults} = hostResultReadPolicy;
     const publication = bindNodeValuesPublicationInstallation(moon, local.journal, local.publisher.database,
       scope.namespaceId, authorityCid(), authorityCid, maxResults, resultReadLimits.maxReadWireBytes, currentAccount,
-      local.publisher.authorityInScope, checkpointRoute === 'combined-model'
+      local.publisher.authorityInScope, checkpointRoute === 'combined-model' || checkpointRoute === 'combined-signed'
         ? policy => moon.clientRequireNodePublishedResult(policy) : undefined);
     const selectedAuthorization = publication.resultAuthorization(readAuthorization);
     const readRunState = bindNodeValuesRunState(moon, local.journal);
@@ -5216,12 +5233,17 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       }
       return runtimeField(access, 0) === true ? scope : undefined;
     }
+    const {check: combinedCheck, checkSource: combinedCheckSource} = checkForConnection(hostConnection, local.authorization);
     const submission = installNodeClientSubmission({moon, authorizedScope: submissionScope,
       authorizeRetainedRun: input => {
         const facts = Object.freeze({principalId: input.principalId, indexKey: input.ref});
         return readAuthorization.run(facts, facts);
       },
       prepareSubmit, bindOwnedRequest: bindSubmissionRequest, preparationCustody: localPreparationCustody,
+      // Installed Local selector diagnostics come from the original failed
+      // preparation, before the submission can run. HTTPS keeps its receipt.
+      observeLocalSelectorRefusal: mode === 'local' && checkpointRoute === 'combined-signed' && sourceSelectorNamespace !== undefined
+        ? bindOriginalPreparationObserver(hostConnection, combinedCheckSource) : undefined,
       ...(checkpointRoute !== 'combined-model' ? {} : {async verifyRetainedModelReplay(request, ref, prepare) {
         const {fund} = requireSubmissionWork(request);
         const runtime = moon as typeof moon & Readonly<{
@@ -5463,7 +5485,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       values: {journal: local.journal, operation(request, selected) {
         const {fund, retainedRead} = requireSubmissionWork(request);
         return {namespaceId: selected.namespaceId, authorityScopeCid: selected.authorityScopeCid,
-          ...local.journal.submissionLimits, observedAt: BigInt(Date.now()),
+          ...local.journal.submissionLimits, observedAt: local.journal.observeSubmissionEpoch(),
           current: () => nodeSubmissionScopeCurrent(selected, submissionScope(request)),
           fundBody: words => fund.body(journalNonnegativeI64(words)), fundSubmission: fund.submission, fundRun: fund.run,
           fundEncode: fund.nested, retainedRead};
@@ -6718,7 +6740,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     const hostOperations = {
       ...connectionPorts,
-      check: checkForConnection(hostConnection, local.authorization).check, plan, staticEffectExplanation,
+      check: combinedCheck, plan, staticEffectExplanation,
+      submit: refuseSubmissionWithoutReference,
       submitIntent: request => withSubmissionWork(request, submission.submitAttempt),
       submitNamedIntent: request => withSubmissionWork(request, submission.submitNamedAttempt),
       lookupSubmission: request => withSubmissionWork(request, submission.lookupSubmission),
@@ -9240,17 +9263,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     prepareSubmit, submit: submit as SubmissionPort['submit'], lookupRequest: lookupHeld,
     retainedModelReplay,
     checkSubmissionInput: check as NonNullable<SubmissionPort['checkSubmissionInput']>,
-    observeOriginalPreparationFailure: preparation === undefined ? undefined : async (failure, value) => {
-      if (!hostConnection(value)) throw clientOperationError('ClientConnectionDenied');
-      const outcome = await preparation.observeOriginalCheckOutcome(value, failure, (project: Parameters<typeof checkSource.projectOriginal>[1]) =>
-        checkSource.projectOriginal({principalId: value.principalId,
-          connection: value.connection, kind: value.kind === 'program' ? 'program' : 'text',
-          scope: 'bound_input', input: value.input, parameters: value.parameters,
-          signal: (value as typeof value & Readonly<{signal?: AbortSignal}>).signal} as
-          Parameters<typeof checkSource.projectOriginal>[0], project));
-      if (!hostConnection(value)) throw clientOperationError('ClientConnectionDenied');
-      return outcome;
-    },
+    observeOriginalPreparationFailure: preparation === undefined ? undefined
+      : bindOriginalPreparationObserver(hostConnection, checkSource),
     bindOwnedRequest,
     preparationCustody: localPreparationCustody,
     submittedIntentOriginal: value => preparation?.submittedIntentOriginal?.(value),
@@ -10262,7 +10276,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     runExplanationContext, runSample, ...controlOperations, attach,
     // New execution requires the authenticated original intent. Historical
     // request/Run observation remains available without relabeling its identity.
-    submit: async () => {throw clientOperationError('ClientSubmissionReferenceRequired');},
+    submit: refuseSubmissionWithoutReference,
     submitIntent: submissionService.submitAttempt,
     submitNamedIntent: submissionService.submitNamedAttempt,
     lookupSubmission: submissionService.lookupSubmission,

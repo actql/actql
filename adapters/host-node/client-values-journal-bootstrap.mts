@@ -43,6 +43,7 @@ export type NodeValuesJournal = Readonly<{
   bindKeyedSourceJournal(maxBytes: bigint): ReturnType<typeof bindCombinedKeyedSourceJournal>;
   epoch: ReturnType<typeof bindNodeSubmissionEpochCustody>;
   submissionLimits: Readonly<{maxRecords: number; maxRetainedIntentBytes: bigint}>;
+  observeSubmissionEpoch(): bigint;
   close(): undefined;
   databaseClosed(): boolean;
   observePhysical(): LocalSqliteFileIdentity;
@@ -269,6 +270,7 @@ export function openNodeValuesJournal(original: OriginalState,
         return publisher;
       },
       submissionLimits: Object.freeze({maxRecords, maxRetainedIntentBytes: BigInt(maxDatabaseBytes)}),
+      observeSubmissionEpoch: epochIssuer.observeClock,
       withPublisherInstallation<Data extends SynchronousRuntimeData>(
         runtime: unknown, use: (installation: SelectedNodeJournalInstallation, policy: NodeValuesInstalledPolicy | undefined) => Data,
       ): Data {

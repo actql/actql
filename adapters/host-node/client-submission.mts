@@ -124,6 +124,7 @@ type ValuesInstallation = ValuesLookupInstallation &
   }>;
   submittedIntentOriginal(request: Actor): unknown;
   finishNamedPreparation?(request: NamedRequest): void;
+  observeLocalSelectorRefusal?: Installation['observeOriginalPreparationFailure'];
   verifyRetainedModelReplay?(request: AttemptRequest, ref: WireRunRef, prepare: () => Promise<object>): Promise<void>;
   submit(request: Submission, original: NodeValuesSubmissionOriginal): MaybePromise<WireSubmitReply>;
 }>;
@@ -133,6 +134,22 @@ type ValuesSubmissionService = Pick<SubmissionService, 'lookupSubmission' | 'sub
 }>;
 
 const fail: (code: string) => never = code => {throw Object.assign(new Error(code), {code});};
+
+// Match the SDK's observation input contract for both Journals.
+const supportsCheckObservation = (intent: Pick<SubmitRequest, 'kind' | 'input'>) => intent.kind === 'program' ||
+  intent.kind === 'aql' && ['sql', 'aql', 'aql-text'].includes((intent.input as Extract<WireClientBodyByOperation['submit'], {kind: 'aql'}>['input']).format);
+
+async function originalPreparationObservation(observe: Installation['observeOriginalPreparationFailure'],
+    failure: unknown, value: SubmitRequest): Promise<WireCheckOutcome | null> {
+  if (observe === undefined) return null;
+  try {
+    const report = await observe(failure, value);
+    return validCheckOutcome(report) && supportsCheckObservation(value) ? report : null;
+  } catch {
+    // Reporting cannot replace the original failure or acknowledge cleanup.
+    return null;
+  }
+}
 
 function projectModelReplayRejection(value: AttemptRequest,
     issue: NonNullable<ReturnType<typeof originalModelPlanReplayRefusal>>): RejectedAttempt {
@@ -329,7 +346,7 @@ type ValuesSubmitObservationPort = Readonly<{
 
 function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, submit, authorizeRetainedRun,
   bindOwnedRequest, admitPreparedSubmission, preparationCustody, submittedIntentOriginal,
-  finishNamedPreparation, verifyRetainedModelReplay}: ValuesInstallation): ValuesSubmissionService {
+  finishNamedPreparation, verifyRetainedModelReplay, observeLocalSelectorRefusal}: ValuesInstallation): ValuesSubmissionService {
   if (typeof prepareSubmit.checkSubmissionJournalCapacity !== 'function') {
     fail('ClientSubmissionJournalCapacityUnavailable');
   }
@@ -429,17 +446,25 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
         const kind = decisions.clientValuesSubmitObserved('retained', observed.kind);
         if (kind !== undefined) return projectRetained(value, scope, requestId, originalIntent, kind, observed);
       }
-      const preparation = preparationProblem === undefined ? selectedPreparation ??
+      const preparation = preparationProblem === undefined || observeLocalSelectorRefusal !== undefined ? selectedPreparation ??
         await prepareOriginal(value, scope, requestId, originalIntent, retained === undefined) : undefined;
       if (preparationProblem === undefined && preparation === undefined) return capacityRefusal(value);
       let problem = preparationProblem;
+      let firstPreparationProblem: ProblemOutcome['problem'] | undefined;
+      let originalObservation: WireCheckOutcome | null = null;
       if (preparation?.kind === 'failed') {
         const {error} = preparation;
-        const refusal = requestProgramPreparationRefusalCode(error);
-        if (refusal === undefined || !isClientSubmitRejection(refusal) ||
-            (error as Failure)?.cleanupPending === true || (error as Failure)?.cleanupHandle !== undefined) throw error;
-        problem = {code: requestProgramPreparationProblemCode(error) ?? refusal,
-          classification: classification(refusal)};
+        originalObservation = await originalPreparationObservation(observeLocalSelectorRefusal, error, value);
+        if (preparationProblem === undefined || originalObservation !== null) {
+          const refusal = requestProgramPreparationRefusalCode(error);
+          if (refusal === undefined || !isClientSubmitRejection(refusal) ||
+              (error as Failure)?.cleanupPending === true || (error as Failure)?.cleanupHandle !== undefined) throw error;
+          firstPreparationProblem = {code: requestProgramPreparationProblemCode(error) ?? refusal,
+            classification: classification(refusal)};
+          problem = firstPreparationProblem;
+        } else if ((error as Failure)?.cleanupPending === true || (error as Failure)?.cleanupHandle !== undefined) {
+          throw error;
+        }
       }
       if (problem !== undefined) {
         await assertScope(value, scope);
@@ -449,12 +474,12 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
           const physical = operation(value, scope);
           const accepted = await record.recordAttempt({...physical, reference: value.submissionRef,
             intent: originalIntent, reauthorize: () => reauthorize(value, scope),
-            initialProblem: preparationProblem === undefined ? problem : undefined},
+            initialProblem: firstPreparationProblem},
           value.attemptRef, value.intentCid);
           if (accepted.kind !== 'prepared') return accepted;
           // Delegation is a refusal of an accepted preparation. Preserve its
           // original attempt and the later-failure projection on lookup.
-          if (preparationProblem !== undefined) acceptedOriginal = submission.observe(original);
+          if (firstPreparationProblem === undefined) acceptedOriginal = submission.observe(original);
         }
         if (acceptedOriginal?.phase === 'preparing') {
           submission.preparationFailed({...original, intent: originalIntent},
@@ -463,7 +488,13 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
         await assertScope(value, scope);
         const finished = submission.observe(original);
         if (finished === undefined) fail('ClientSubmittedIntentCustodyLost');
-        return projectAttempt(value, 'recorded', await observeOutcome(value, scope, finished));
+        const outcome = await observeOutcome(value, scope, finished);
+        if (originalObservation !== null && preparation?.kind === 'failed') {
+          const checkObservation = await originalPreparationObservation(observeLocalSelectorRefusal, preparation.error, value);
+          await assertScope(value, scope);
+          if (checkObservation !== null) return projectAttempt(value, 'recorded', {...outcome, checkObservation});
+        }
+        return projectAttempt(value, 'recorded', outcome);
       }
       if (preparation?.kind !== 'prepared') fail('ClientPreparedSubmissionUnavailable');
       const prepared = preparation.value;
@@ -666,10 +697,6 @@ function installJournalSubmission({journal, moon, authorizedScope,
       acknowledgement: retained.unresolvedHistory.acknowledgement}});
   const storedOutcome = (retained: Retained): WireSubmissionLookup => withRestart(retained.outcome ?? immutable({kind: 'preparing' as const,
     submissionRef: retained.submissionRef, intentCid: retained.intentCid}), retained);
-  // Match the existing SDK observation input contract. Other Source formats
-  // retain their actual preparation outcome without an unsupported report.
-  const supportsCheckObservation = (intent: Pick<SubmitRequest, 'kind' | 'input'>) => intent.kind === 'program' ||
-    intent.kind === 'aql' && ['sql', 'aql', 'aql-text'].includes((intent.input as Extract<WireClientBodyByOperation['submit'], {kind: 'aql'}>['input']).format);
   const discloseOutcome = async (value: Actor, outcome: Disclosed & {problem?: Readonly<{code: string}>},
     fields: Scope, retained: Pick<Retained, 'intentWire'>, originalObservation?: WireCheckOutcome | null): Promise<Disclosed> => {
     if (!['not_accepted', 'preparation_failed'].includes(outcome.kind)) return outcome;
@@ -929,20 +956,7 @@ function installJournalSubmission({journal, moon, authorizedScope,
       // supply a completed audience-bound Source violation before this first
       // durable outcome; neither a later check nor a Source marker supplies it.
       const code = issuedCode ?? originalRefusalCode;
-      const originalObservation = async () => {
-        if (observeOriginalPreparationFailure !== undefined) {
-          try {
-            const report = await observeOriginalPreparationFailure(error, value);
-            // Keep the same original callback and its current/lifetime fences
-            // even when this input format has no public observation binding.
-            if (validCheckOutcome(report) && supportsCheckObservation(value)) return report;
-          } catch {
-            // Reporting cannot replace the primary failure or acknowledge its
-            // original Request/physical cleanup. Missing is not a recheck port.
-          }
-        }
-        return null;
-      };
+      const originalObservation = () => originalPreparationObservation(observeOriginalPreparationFailure, error, value);
       let checkObservation = await originalObservation();
       const problemCode = issuedCode === undefined && code === 'ClientProgramRejected' &&
           value.kind === 'aql' && checkObservation?.outcome === 'completed' &&
