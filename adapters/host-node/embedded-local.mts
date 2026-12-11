@@ -5986,7 +5986,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             definitionCid: string, services: typeof record,
             sampleTime: typeof clock): unknown;
           clientPrepareNodeResumedEffectPublication(opened: OpenedEffect, receipts: object, capture: object,
-            preview: unknown, request: object, attempt: object, clock: bigint, limits: object, maxWorkspace: number): unknown;
+            preview: unknown, request: object, attempt: object, clock: bigint, limits: object, maxWorkspace: number,
+            sources: readonly unknown[]): unknown;
         }>;
         return await withCombinedCheckpointDecision(checkpointInstallation(config), checkpointSigning!, local.principal, async authority => {
           const binding = {authorization_context_cid: authority.binding.authorizationContextCid,
@@ -6122,11 +6123,11 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               const request = control.issuePublicationRequest(restored.runDefinition, admitted.definitions, provider.request, localContractLimits);
               const attempt = control.issuePublicationAttempt(request, restored.runDefinition, provider.attempt, localContractLimits);
               assertResumeCurrent();
-              const draft = control.withNodeEffectRecoveryOriginals(admitted, [], (preview, capture) =>
+              const draft = control.withNodeEffectRecoveryOriginals(admitted, sources.map(({source}) => source), (preview, capture, originals) =>
                 control.withNodeValuesPublisherOriginals(request, attempt, undefined, (request, attempt) =>
                   checked(runtime.clientPrepareNodeResumedEffectPublication(opened, receipts, capture, preview, request,
                     attempt, clock(), {wire_bytes: localContractLimits.maxWireBytes, nodes: localContractLimits.maxNodes,
-                      depth: localContractLimits.maxDepth}, localContractLimits.maxNodes)) as object & Readonly<{then?: never}>));
+                      depth: localContractLimits.maxDepth}, localContractLimits.maxNodes, originals)) as object & Readonly<{then?: never}>));
               publication.commitResumedEffect(draft, opened, receipts, retained.resultSchemas.map(value => value.wire),
                 ({binding, row, physical: original}) => {
                   const opened = openReader!().observeGeneration({directory: {...original.directory, name: original.directory_name},

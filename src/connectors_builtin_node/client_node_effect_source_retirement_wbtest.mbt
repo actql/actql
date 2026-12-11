@@ -182,10 +182,11 @@ test "the Effect holding entry skips published and fenced originals before loadi
     128,
     4,
   )
-  set_pending_effect_retirement_test_custody(
+  set_effect_retirement_test_custody(
     database,
     saved.custody.key,
     @utf8.encode(wire),
+    0,
   )
   let publication = @publication.publication_index_scope_storage_key(
     "source-free-policy-scope",
@@ -261,15 +262,64 @@ test "the Effect holding entry skips published and fenced originals before loadi
       1, 1, 742,
     ])
   }
+  // At expiry the public pointer can be gone while its deletion fence remains.
+  // The publication mark still excludes custody from both recovery scans.
+  set_effect_retirement_test_custody(
+    database,
+    saved.custody.key,
+    @utf8.encode(wire),
+    2,
+  )
+  add_original_model_state_test_row(
+    database, "metadata_deletion_fences", publication, b"physical retained marker",
+  )
+  let page = client_read_node_effect_source_retirement_page(journal, "").unwrap()
+  assert_true(page.holdings.is_empty())
+  assert_true(
+    client_retire_node_effect_source_holding(
+      journal,
+      saved.custody.key,
+      scope,
+      access,
+      originals,
+      effect_retirement_test_files(false),
+      effect_retirement_test_root(root),
+    )
+    is Ok(_),
+  )
+  assert_true(
+    journal
+    .read_snapshot(rows => {
+      rows
+      .record_reader()
+      .matches(
+        NODE_EFFECT_CUSTODY_NAMESPACE,
+        saved.custody.key,
+        Some({ revision: 2L, body: @utf8.encode(wire), }),
+      ) &&
+      rows
+      .record_reader()
+      .matches(
+        @publication.PUBLICATION_STORE_INDEX_NAMESPACE,
+        publication,
+        None,
+      )
+    })
+    .unwrap(),
+  )
+  assert_eq(original_model_state_test_footprint(database)[1:].to_owned(), [
+    1, 1, 742,
+  ])
 }
 
 ///|
-extern "js" fn set_pending_effect_retirement_test_custody(
+extern "js" fn set_effect_retirement_test_custody(
   database : OriginalModelStateTestDatabase,
   key : String,
   body : Bytes,
+  revision : Int32,
 ) -> Unit =
-  #|(db, key, body) => db.prepare("UPDATE actql_records SET body=? WHERE namespace='effect_source_custody' AND record_key=?").run(body, key)
+  #|(db, key, body, revision) => db.prepare("UPDATE actql_records SET body=?, revision=? WHERE namespace='effect_source_custody' AND record_key=?").run(body, revision, key)
 
 ///|
 extern "js" fn clear_effect_retirement_test_marker(

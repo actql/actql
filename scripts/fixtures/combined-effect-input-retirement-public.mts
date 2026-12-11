@@ -142,7 +142,7 @@ try {
         const originalDefinition = JSON.parse(custody.run_definition);
         const {run_definition_cid: originalCid, ...definition} = originalDefinition;
         assert.equal(originalCid, 'sha256:' + sha(definition));
-        const insert = history.prepare("INSERT INTO actql_records VALUES (?, ?, 0, ?)");
+        const insert = history.prepare("INSERT INTO actql_records VALUES (?, ?, ?, ?)");
         history.exec('BEGIN IMMEDIATE');
         for (let index = publishedKeys.length; index < count; index++) {
           const holding = pending(index);
@@ -150,10 +150,10 @@ try {
           const named = {...definition, run_id: 'published-fixture-' + index};
           const cid = 'sha256:' + sha(named);
           const runDefinition = Object.fromEntries(Object.entries({...named, run_definition_cid: cid}).sort(([a], [b]) => a < b ? -1 : 1));
-          insert.run('effect_source_custody', holding, Buffer.from(JSON.stringify({...custody, holding_cid: holding,
+          insert.run('effect_source_custody', holding, 2, Buffer.from(JSON.stringify({...custody, holding_cid: holding,
             run_definition: JSON.stringify(runDefinition)})));
           const key = publicKey(cid);
-          insert.run('public_index', key, Buffer.from('sha256:' + '3'.repeat(64)));
+          insert.run('public_index', key, 0, Buffer.from('sha256:' + '3'.repeat(64)));
           publishedKeys.push(key);
         }
         history.exec('COMMIT');
@@ -164,17 +164,7 @@ try {
       closing('close');
       await client.close();
     });
-    assert.equal(counts.cold.pages, 1);
-    assert.equal(counts.close.pages, count === 0 ? 1 : 2);
-    assert.equal(counts.cold.keys, count === 0 ? 1 : 16);
-    assert.equal(counts.close.keys, count === 0 ? 1 : 32);
-    const baseline = publishedReads[0]?.counts ?? counts;
-    assert.equal(counts.cold.savedRuns, baseline.cold.savedRuns);
-    assert.equal(counts.close.savedRuns, baseline.close.savedRuns);
-    if (count !== 0) {
-      assert.equal(counts.cold.published - baseline.cold.published, 15);
-      assert.equal(counts.close.published - baseline.close.published, 31);
-    }
+    assert.deepEqual(counts, reads[0]!.counts);
     publishedReads.push({published: count, counts});
     assert.deepEqual(observeEffectInput(installation, material), before);
   }

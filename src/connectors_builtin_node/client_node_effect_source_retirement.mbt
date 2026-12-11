@@ -2,6 +2,11 @@
 const NODE_EFFECT_CUSTODY_NAMESPACE : String = "effect_source_custody"
 
 ///|
+// Revision 1 is physically reclaimed. Publication keeps the exact custody
+// body, including cleanup_complete=false, without keeping the holding pending.
+const NODE_EFFECT_CUSTODY_PUBLISHED : Int64 = 2L
+
+///|
 const NODE_EFFECT_CUSTODY_PAGE_SIZE : Int32 = 16
 
 ///|
@@ -97,7 +102,11 @@ fn read_node_effect_source_custody_original(
     custody.holding_cid == holding &&
     custody.store_authority_cid == store_authority_cid &&
     @publication.valid_contract_cid(custody.physical_digest) &&
-    row.revision == (if custody.cleanup_complete { 1L } else { 0L }) &&
+    (if custody.cleanup_complete {
+      row.revision == 1L
+    } else {
+      row.revision == 0L || row.revision == NODE_EFFECT_CUSTODY_PUBLISHED
+    }) &&
     @payload.admit_publication_payload_request_json(
       custody.request_wire,
       "sha256:" + @sha.hex(@utf8.encode(custody.request_wire)),
@@ -826,6 +835,9 @@ pub fn client_retire_node_effect_source_holding(
       scope.store_authority_cid,
       scope.max_record_bytes,
     ).bind(candidate => {
+      if candidate.row.revision == NODE_EFFECT_CUSTODY_PUBLISHED {
+        return Ok(None)
+      }
       read_node_effect_source_retirement_run(
         loan,
         candidate.custody,
