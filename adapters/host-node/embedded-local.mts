@@ -2678,6 +2678,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     projectProfile?.originalsForRuntime(projectRuntime).selected === 'mock';
   const configuredAccount = authorization?.accountConfig !== undefined || authorization?.accountConfiguration !== undefined
     ? authorization : undefined;
+  const standardLocal = mode === 'local' && configuredAccount === undefined &&
+    (authorization === undefined || authorization !== null && typeof authorization === 'object' && !Array.isArray(authorization));
+  const checkpointAuthorization = configuredAccount ?? (standardLocal ? authorization : undefined);
+  const remoteWithoutAuthorization = mode === 'remote' && authorization === undefined;
   const modelSdkInstallation = llm === undefined ? undefined : preparation.modelSdkInstallation();
   const checkpointModel = modelInstallation ?? modelSdkInstallation?.verifiedSdkInstallations ??
     (llm !== undefined && project !== undefined &&
@@ -2685,22 +2689,22 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   const configuredSourceOnly = selectedSourcePaths.length > 0 && selectedEffectPaths.length === 0 &&
     originalSourcePreparation === undefined && effectInstallation === undefined && llm === undefined;
   const retainedEffectRoot = selectedEffectPaths.length !== 0 && hasCanonicalHostDatabase(root);
-  let checkpointRoute = configuredAccount === undefined ? undefined :
-    await selectInstalledCheckpointRoute(configuredAccount, checkpointModel, {
-      configuredSourceOnly, retainedCombinedEffect: retainedEffectRoot,
+  let checkpointRoute = checkpointAuthorization == null ? undefined :
+    await selectInstalledCheckpointRoute(checkpointAuthorization, checkpointModel, {
+      configuredSourceOnly, retainedCombinedEffect: retainedEffectRoot, standardLocal,
       async requiresOriginalPreparation(wire) {
         const runtime = await import(runtimeUrl.href);
         return runtime.clientNodeAccountRequiresOriginalPreparation(runtime.executionAuthorizationAdmit(wire),
-          mode === 'local' ? principalId : undefined, configuredAccount.siteKey ?? 'actql-remote-host', REALIZATION_KEY);
+          mode === 'local' ? principalId : undefined, checkpointAuthorization.siteKey ?? 'actql-remote-host', REALIZATION_KEY);
       },
     });
   // Stage 4b moves the pre-Run holds of an already installed legacy Host.
-  if (checkpointRoute === 'combined-signed' && await hasRetainedLegacyCheckpointJournal(root)) {
+  if (!standardLocal && checkpointRoute === 'combined-signed' && await hasRetainedLegacyCheckpointJournal(root)) {
     rejectCanonicalHostState(root);
     checkpointRoute = 'legacy';
   }
-  const canonicalAccount = (mode === 'local' || configuredAccount !== undefined && observationConnection === undefined) &&
-    (authorization === undefined || configuredAccount !== undefined && checkpointRoute !== 'legacy');
+  const canonicalAccount = (standardLocal || configuredAccount !== undefined &&
+    (mode === 'local' || observationConnection === undefined)) && checkpointRoute !== 'legacy';
   const eligibleForCanonicalResult = mockSourceInstallation || canonicalAccount &&
     (retainedEffectRoot || originalSourcePreparation === undefined &&
       (selectedSourcePaths.length === 0 || configuredSourceOnly) &&
@@ -4552,7 +4556,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
   }
   if (useCanonicalResult) {
     const checkpointSigning = authorization != null &&
-        (authorization.hostKey !== undefined || authorization.reviewers !== undefined ||
+        (checkpointRoute === 'combined-signed' || checkpointRoute === 'combined-model' ||
+          authorization.hostKey !== undefined || authorization.reviewers !== undefined ||
           retainedEffectRoot && checkpointRoute === 'combined' && hasInstalledCheckpointOptions(authorization)) ? {
         trusted: trustedReviewers(authorization.reviewers), attest: checkpointSigner(authorization.hostKey),
       } : undefined;
@@ -4573,7 +4578,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const checkpointConnection = bindInstalledCheckpointConnection(mode,
       actor => checkpointActors?.canList(actor) ?? actor === principal);
     const checkpointInstallation = (config: NonNullable<typeof authorization>) => ({
-      ...scope, ...checkpointSourceOptions(), authorization: config, ownerPrincipal: principal,
+      ...scope, ...checkpointSourceOptions(), authorization: standardLocal ? {...config, ...localAuthorization} : config,
+      ownerPrincipal: principal,
       siteKey: config.siteKey ?? 'actql-remote-host',
       realizationKey: sourceProfile?.realizationKey ?? REALIZATION_KEY, environmentCid: evidenceCid,
     });
@@ -7303,7 +7309,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         observation, inferEvidence: evidenceConfiguration,
         getCheckpoints: () => checkpoints});
     }
-    ({checkpoints, runAcceptance} = await installHostRunAcceptance({root, namespaceId,
+    const hostAcceptance = await installHostRunAcceptance({root, namespaceId,
       authorityScopeCid, ownerPrincipal: principalId,
       siteKey: authorization?.siteKey ?? 'actql-remote-host',
       realizationKey: sourceProfile?.realizationKey ?? REALIZATION_KEY,
@@ -7322,7 +7328,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       modelResumeVerifier: modelController?.verifier,
       ...checkpointSourceOptions(),
       authorization: authorization == null ? authorization :
-        {...authorization, observe: diagnostic}}));
+        {...authorization, observe: diagnostic}});
+    ({checkpoints, runAcceptance} = hostAcceptance);
   const projectRunObservation = (ref: WireRunRef, state: Readonly<{status: string; cleanupPending?: boolean}>,
       retained: NonNullable<JournalObservationFrame>) => {
     if (observation !== undefined) observeInstalledRunFact(moon, observation, ref,
@@ -8637,10 +8644,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           revision: existing.revision};
       }
     }
-    if (runAcceptance !== undefined &&
-        (checkpoints?.heldOrigin(requestId) ||
-         journal!.lookup({namespaceId, authorityScopeCid, requestId}, moon) ===
-           undefined)) {
+    if (checkpoints?.heldOrigin(requestId) ||
+        journal!.lookup({namespaceId, authorityScopeCid, requestId}, moon) === undefined) {
       const requestedFacts = {
         logicalRequestScopeCid: moon.clientRequestScopeCid(requested),
         intentFingerprintCid: moon.clientRequestIntentCid(requested),
@@ -8650,7 +8655,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         parameters, resultNames,
         ...capturedUpdateOriginal(submission),
         ...(submission.submission === undefined ? {} : {submission: submission.submission})};
-      const decided = await runAcceptance.acceptRun({requested: requestedFacts,
+      const decided = await hostAcceptance.runAcceptance.acceptRun({requested: requestedFacts,
         captured: captured as Parameters<NonNullable<RunAcceptance['runAcceptance']>['acceptRun']>[0]['captured']});
       if (decided.kind !== 'dispatch') {
         const existing = journal!.lookupDefinition({namespaceId,
@@ -8833,16 +8838,14 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           revision: existing.revision};
       }
     }
-    if (runAcceptance !== undefined &&
-        (checkpoints?.heldOrigin(requestId) ||
-         journal!.lookup({namespaceId, authorityScopeCid, requestId}, moon) ===
-           undefined)) {
+    if (checkpoints?.heldOrigin(requestId) ||
+        journal!.lookup({namespaceId, authorityScopeCid, requestId}, moon) === undefined) {
       const requestedFacts = {
         logicalRequestScopeCid: moon.clientRequestScopeCid(requested),
         intentFingerprintCid: moon.clientRequestIntentCid(requested),
       };
       const captured = captureSubmission(submission, resultNames, preparedSource, preparedSources, keyedSource);
-      let decided = await runAcceptance.acceptRun({requested: requestedFacts,
+      let decided = await hostAcceptance.runAcceptance.acceptRun({requested: requestedFacts,
         captured});
       // Run acceptance allowed or permitted: a Program that reads the
       // installed source has its read decided before any Run exists.
@@ -9396,7 +9399,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         [error, original.prepared, original.requested]);
     }}));
   const submissionService = installNodeClientSubmission({journal: journal!, moon,
-    authorizedScope: value => hostConnection(value) ? authorizedScope(value) : undefined,
+    authorizedScope(value) {
+      if (remoteWithoutAuthorization) throw clientOperationError('ClientConnectionDenied');
+      return hostConnection(value) ? authorizedScope(value) : undefined;
+    },
     prepareSubmit, submit: submit as SubmissionPort['submit'], lookupRequest: lookupHeld,
     retainedModelReplay,
     checkSubmissionInput: check as NonNullable<SubmissionPort['checkSubmissionInput']>,

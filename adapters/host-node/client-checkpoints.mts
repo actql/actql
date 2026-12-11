@@ -172,13 +172,18 @@ function installedCheckpointServices(authorization: Authorization) {
 
 // The remaining pre-Run, Source and Target settings move with stage 4b.
 export async function selectInstalledCheckpointRoute(authorization: Authorization, model: object | undefined,
-    {configuredSourceOnly, retainedCombinedEffect, requiresOriginalPreparation}: Readonly<{
+    {configuredSourceOnly, retainedCombinedEffect, standardLocal, requiresOriginalPreparation}: Readonly<{
       configuredSourceOnly: boolean; retainedCombinedEffect: boolean;
+      standardLocal: boolean;
       requiresOriginalPreparation(wire: string): Promise<boolean>;
     }>) {
   const services = installedCheckpointServices(authorization);
   if (services === 'none') return 'combined';
   if (services === 'legacy') return 'legacy';
+  if (standardLocal) {
+    if (configuredSourceOnly) return 'legacy';
+    return model === undefined ? 'combined-signed' : 'combined-model';
+  }
   if (configuredSourceOnly && checkpointServiceFields.every(name =>
     !(name in authorization) || combinedSourceCheckpointFields.includes(name))) return 'combined';
   if (authorization.hostKey === undefined) return retainedCombinedEffect ? 'combined' : 'legacy';
@@ -486,15 +491,13 @@ export async function openInstalledEffectCheckpointAuthorization({
 // Account invalid; any explicitly selected Checkpoint option still takes the
 // existing complete validation/installation path below.
 export async function installHostRunAcceptance(options: Installation) {
-  const {authorization, ownerPrincipal, authorityScopeCid, namespaceId,
+  const {authorization = {}, ownerPrincipal, authorityScopeCid, namespaceId,
     siteKey, realizationKey} = options;
-  if (authorization === undefined) return Object.freeze({}) as Readonly<{
-    checkpoints?: undefined; runAcceptance?: undefined;
-  }>;
   if (authorization === null || typeof authorization !== 'object' ||
       Array.isArray(authorization) ||
       installedCheckpointServices(authorization) !== 'none') {
-    const checkpoints = await installRemoteCheckpoints(options);
+    const checkpoints = await installRemoteCheckpoints({...options, authorization});
+    if (checkpoints === undefined) fail('InvalidRemoteHostAuthorization');
     return Object.freeze({checkpoints, runAcceptance: checkpoints});
   }
   // Diagnostics are shared with ordinary Host dispatch. A valid observer is
