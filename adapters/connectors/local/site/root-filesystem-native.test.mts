@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
 import {closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, symlinkSync, writeFileSync, writeSync} from 'node:fs';
 import {createRequire} from 'node:module';
+import {constants as osConstants} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {DatabaseSync, StatementSync} from 'node:sqlite';
@@ -361,6 +362,7 @@ test('allocation reclamation refuses substituted and nonempty directories', () =
     writeFileSync(file, 'keep');
     const refused = native.removeEmptyDirectory(root, 'allocation', current.dev, current.ino);
     assert.equal(refused.status, 3);
+    assert.ok([osConstants.errno.ENOTEMPTY, osConstants.errno.EEXIST].includes(refused.errno));
     assert.equal(readFileSync(file, 'utf8'), 'keep');
     assert.deepEqual(native.removeEmptyDirectory(root, 'retained-original', saved.dev, saved.ino),
       {status: 0, errno: 0});
