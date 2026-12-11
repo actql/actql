@@ -21,6 +21,7 @@ fn journal_encoding_original() -> ClientRunJournalEncoding {
     effect_material_originals: None,
     task_materials_cid: None,
     checkpoint: None,
+    debug_park: None,
   }
 }
 

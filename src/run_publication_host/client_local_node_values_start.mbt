@@ -134,6 +134,7 @@ pub fn client_local_saved_values_resume(
   let control = client_run_state_storage_retained_control(saved.snapshot)
   guard !run.physical_start_claimed &&
     !run.cancellation_requested() &&
+    run.debug_park is None &&
     !(saved.snapshot.state_original is Some(state) &&
     state.original.is_unpublished_terminal()) &&
     (control is Ok(None) || control is Ok(Some((_, false)))) else {
@@ -538,6 +539,7 @@ pub fn[E] prepare_client_local_node_values_start_step(
     is Ok((record, Some(policy), Some(observation))) &&
     record.publication_binding == Some(publication.body) &&
     record.checkpoint is None &&
+    record.debug_park is None &&
     !record.cancellation_requested() &&
     !record.physical_start_claimed else {
     return Err(ChangedOriginal)

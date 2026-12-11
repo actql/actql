@@ -4,6 +4,7 @@
   {"name":"client_submission_epoch","role":"Control","key":"Literal authority","owner":"Local Journal genesis and submission epoch"},
   {"name":"client_run_custody","role":"Control","key":"Literal issued","owner":"Local Run admission"},
   {"name":"client_runs","role":"Run","key":"Logical request scope CID","owner":"Local Run Journal","formatBinding":"Runs"},
+  {"name":"client_run_control_receipts","role":"Run","key":"Original Run record key and accepted-from control revision","owner":"Local Debug resume acceptance in the original Journal Write"},
   {"name":"client_submitted_intent_usage","role":"Control","key":"Literal retained","owner":"Submission Journal"},
   {"name":"client_submitted_intent_retirement","role":"Control","key":"Literal retired","owner":"Submission retirement in the original Journal Write"},
   {"name":"client_submission_restarts","role":"Control","key":"Literal issued, or the fresh Submission ID","owner":"Explicit Submission restart in the original Journal Write"},

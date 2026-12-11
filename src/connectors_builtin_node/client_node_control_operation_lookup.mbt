@@ -458,16 +458,38 @@ pub fn client_read_node_combined_control_history(
   scope : String,
   operation_wire : String,
   current : () -> Bool,
+  physical_read : ClientNodePublicationRead,
+  fund : (Int64) -> Bool,
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, String] {
-  let (_, run) = saved.run()
+  let (row, run) = saved.run()
   @publication_host.read_client_combined_control_history(
+    row.key,
     run.definition,
     scope,
     operation_wire,
     current,
+    (namespace_name, key, maximum) => {
+      physical_read
+      .point(namespace_name, key, maximum)
+      .map_err(issue => {
+        match issue {
+          ReadRefused(
+            @node_sqlite.PointHeaderInvalid
+            | @node_sqlite.PointChanged,
+          ) => @publication_host.CombinedControlHistoryReceiptCorrupt
+          _ => @publication_host.CombinedControlHistoryReadUnavailable
+        }
+      })
+    },
+    (size, nodes, depth) => {
+      let charge = client_program_local_debug_resume_receipt_construction_bytes(
+        size, nodes, depth, false,
+      )
+      charge > 0L && fund(charge)
+    },
     max_wire_bytes,
     max_nodes,
     max_depth,
@@ -481,8 +503,142 @@ pub fn client_read_node_combined_control_history(
       @publication.ControlHistoryOriginalIssue(
         @publication_host.ForeignControlHistoryRun,
       ) => "RunObservationAccessDenied"
+      @publication.ControlHistoryOriginalIssue(
+        @publication_host.CombinedControlHistoryReceiptCorrupt,
+      ) => "ClientRunDebugEntryCorrupt"
+      @publication.ControlHistoryOriginalIssue(
+        @publication_host.CombinedControlHistoryReadUnavailable,
+      ) => "RunControlReadLimit"
     }
   })
+}
+
+///|
+extern "js" fn node_combined_debug_resume_error(
+  code : String,
+) -> @node_journal.HostError = "(code) => Object.assign(new Error(code), {code})"
+
+///|
+extern "js" fn node_combined_debug_resume_committed(
+  command_cid : String,
+  revision : Int32,
+) -> NodeLocalDebugResumeDispatch =
+  #|(commandCid, revision) => Object.freeze({kind: 'resume_accepted', commandCid, revision})
+
+///|
+fn node_combined_debug_resume_issue(
+  issue : @publication_host.ClientCombinedDebugResumeIssue,
+) -> @node_journal.HostError {
+  let code = match issue {
+    @publication_host.CombinedDebugResumeDenied => "ClientRunDebugEntryDenied"
+    @publication_host.CombinedDebugResumeExpired => "ClientRunDebugEntryExpired"
+    @publication_host.CombinedDebugResumeChanged =>
+      "ClientRunDebugEntryRevisionConflict"
+    @publication_host.CombinedDebugResumeReceipt(_) =>
+      "ClientRunDebugEntryReceiptRejected"
+    @publication_host.CombinedDebugResumeEncoding(_) => "RunControlReadLimit"
+  }
+  node_combined_debug_resume_error(code)
+}
+
+///|
+/// Reuse the installed Journal's exact guarded Write and outcome recovery.
+/// The caller holds the existing execution and Store authority through this
+/// call and separately releases or wakes the selected continuation.
+#export_name("clientCommitNodeCombinedDebugResume")
+pub fn client_commit_node_combined_debug_resume(
+  saved : @publication_host.ClientLocalSavedRunOriginal,
+  journal : @node_journal.Journal,
+  command_wire : String,
+  observe_current_time : () -> String,
+  current : () -> Bool,
+  fund_receipt : (Int64) -> Bool,
+  fund_run : (Int32, Int32, Int32) -> Bool,
+) -> Result[NodeLocalDebugResumeDispatch, @node_journal.HostError] {
+  let denied = node_combined_debug_resume_error("ClientRunDebugEntryDenied")
+  guard current() else { return Err(denied) }
+  let (bytes, nodes, depth) = @publication.local_debug_control_evidence_limits()
+  guard @scalar.admit_utf8_length(command_wire, bytes) is Ok(command_bytes) &&
+    command_bytes > 0 else {
+    return Err(
+      node_combined_debug_resume_error("ClientRunDebugEntryInvalidSelection"),
+    )
+  }
+  let charge = client_program_local_debug_resume_receipt_construction_bytes(
+    bytes, nodes, depth, true,
+  )
+  guard charge > 0L && fund_receipt(charge) else {
+    return Err(node_combined_debug_resume_error("RunControlReadLimit"))
+  }
+  guard current() else { return Err(denied) }
+  guard @publication.admit_run_evidence_value(
+      "control_command", command_wire, bytes, nodes, depth,
+    )
+    is Ok(command) else {
+    return Err(
+      node_combined_debug_resume_error("ClientRunDebugEntryInvalidSelection"),
+    )
+  }
+  let mut accepted_revision = None
+  let result = journal.commit_run_write(
+    _ => {
+      match
+        @publication_host.prepare_client_combined_debug_resume(
+          saved,
+          command,
+          observe_current_time(),
+          current,
+          (size, nodes, depth) => {
+            if fund_run(size, nodes, depth) {
+              Ok(())
+            } else {
+              Err(@publication_host.CapacityExceeded)
+            }
+          },
+        ) {
+        Ok(write) => {
+          accepted_revision = write.exact_replacement.map(row => {
+            row.revision.to_int()
+          })
+          Some(write)
+        }
+        Err(issue) => {
+          @node_journal.abort_write(node_combined_debug_resume_issue(issue))
+          None
+        }
+      }
+    },
+    () => if !current() { @node_journal.abort_write(denied) },
+  )
+  match result {
+    @publication_host.Committed(_) => {
+      guard accepted_revision is Some(revision) else {
+        return Err(
+          node_combined_debug_resume_error(
+            "ClientRunDebugEntryReconciliationRequired",
+          ),
+        )
+      }
+      Ok(
+        node_combined_debug_resume_committed(
+          @publication.run_evidence_value_identity(command),
+          revision,
+        ),
+      )
+    }
+    @publication_host.OutcomeUnknown(_, _) =>
+      Err(
+        node_combined_debug_resume_error(
+          "ClientRunDebugEntryReconciliationRequired",
+        ),
+      )
+    @publication_host.Conflict(_) =>
+      Err(
+        node_combined_debug_resume_error("ClientRunDebugEntryRevisionConflict"),
+      )
+    @publication_host.Unavailable(cause)
+    | @publication_host.DefinitelyNotCommitted(cause) => Err(cause)
+  }
 }
 
 ///|

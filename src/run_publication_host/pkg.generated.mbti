@@ -3190,6 +3190,10 @@ pub fn[E] prepare_client_captured_task_first_run_rows(ClientSavedSubmissionSnaps
 
 pub fn prepare_client_checkpoint_replacement(ClientJournalPhysicalRow, ClientJournalPhysicalRow, @checkpoint_runtime.ResumeClaim, @checkpoint_runtime.ResumeBinding, String, Int64, @checkpoint_runtime.SealedCheckpoint, String, (Int32, Int32, Int32) -> Bool, (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], effect_authorization? : ClientEffectCheckpointAuthorization?, model_lease? : ClientModelResumeLease?, target_capture? : (ClientEffectCaptureOriginal, FixedArray[ClientEffectDispatchClaim])?) -> Result[ClientCheckpointReplacement, ClientCheckpointReplacementIssue]
 
+pub fn prepare_client_combined_debug_park(ClientLocalSavedRunOriginal, ClientDebugPark, ClientJournalPhysicalRow, Int32, () -> Bool, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientJournalPhysicalWritePlan, ClientCombinedDebugResumeIssue]
+
+pub fn prepare_client_combined_debug_resume(ClientLocalSavedRunOriginal, @run_publication.RunEvidenceValue, String, () -> Bool, (Int32, Int32, Int32) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientJournalPhysicalWritePlan, ClientCombinedDebugResumeIssue]
+
 pub fn prepare_client_compiled_result_transformation(ClientCompiledRun, Int32, Int32, Int32, Int32) -> Result[ClientResultTransformation, ClientResultTransformationIssue]
 
 pub fn prepare_client_composed_keyed_producer_inputs(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientKeyedAcquisition, Array[@execution_query.CapturedInputSource], @client_row_source_host.RowCapturedInputs, Int32, @execution_relation.GeneratedSequence, Int32, Int32) -> Result[Array[(Int32, Int32, @execution_relation.ProducerRead)], ClientKeyedRequestIssue]
@@ -3696,7 +3700,7 @@ pub fn[E] read_client_captured_result_retention(ClientJournalPhysicalKey?, (Clie
 
 pub fn[E] read_client_checkpoint_review_original(String, String, String, ClientJournalPhysicalRow, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[(ClientRunJournalEncoding, String?, String?, Bool), E], E, (Int32, Int32, Int32) -> Result[Unit, E], (Int64) -> Result[Unit, E], effect_binding? : ClientEffectWaitingBinding, close_cancelled_model? : Bool) -> Result[ClientCheckpointReviewOriginal?, E]
 
-pub fn read_client_combined_control_history(@run_publication.PublicationContract, String, String, () -> Bool, Int32, Int32, Int32) -> Result[String, @run_publication.ControlHistoryReadIssue[ClientCombinedControlHistoryIssue]]
+pub fn read_client_combined_control_history(String, @run_publication.PublicationContract, String, String, () -> Bool, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, ClientCombinedControlHistoryIssue], (Int32, Int32, Int32) -> Bool, Int32, Int32, Int32) -> Result[String, @run_publication.ControlHistoryReadIssue[ClientCombinedControlHistoryIssue]]
 
 pub fn[E] read_client_committed_result_in_original(ClientLocalPublicationStoreOriginal, LocalSDKDeliveryDeletionFence, String, @run_publication.CommittedPublicationLimits, ClientLocalRunPolicyOriginal, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (@run_publication.PublicationContract) -> Result[CommittedReadContext, E], (@run_publication.CommittedPublicationIssue) -> E, E, E, ClientCommittedResultReadShape, captured_retention_key? : ClientJournalPhysicalKey?, select_policy? : (String) -> Result[@run_publication.CapturedEffectDependencyBody, E]) -> Result[ClientCommittedResultRead, E]
 
@@ -4550,6 +4554,17 @@ pub fn ClientClosedModelCheckpointOriginal::renew_resume(Self, ClientModelResume
 
 pub(all) enum ClientCombinedControlHistoryIssue {
   ForeignControlHistoryRun
+  CombinedControlHistoryReadUnavailable
+  CombinedControlHistoryReceiptCorrupt
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ClientCombinedDebugResumeIssue {
+  CombinedDebugResumeDenied
+  CombinedDebugResumeChanged
+  CombinedDebugResumeExpired
+  CombinedDebugResumeReceipt(@run_publication.RunControlReadIssue)
+  CombinedDebugResumeEncoding(ClientJournalEncodingIssue)
 }
 
 pub(all) enum ClientCombinedReconciliationIssue {
@@ -4691,6 +4706,23 @@ pub(all) enum ClientContentKeyStep[E] {
   ContentKeyRandom((Result[Bytes, E]) -> ClientContentKeyStep[E])
   ContentKeyRead(ClientContentKeyFile, Int32, (Result[Bytes, E]) -> ClientContentKeyStep[E])
   ContentKeyCreate(ClientContentKeyFile, Bytes, (Result[Unit, E]) -> ClientContentKeyStep[E])
+}
+
+#derive(Eq)
+pub struct ClientDebugPark {
+  paused_at : String
+  expires_at : String
+  step_id : String?
+  logical_map_cid : String?
+  task : ClientDebugTaskPark?
+}
+
+#derive(Eq)
+pub struct ClientDebugTaskPark {
+  start_revision : Int32
+  control_revision : Int32
+  committed_generation : Int32
+  next_step_id : String?
 }
 
 pub(all) enum ClientDirectAcquisitionOccurrenceIssue {
@@ -8390,6 +8422,7 @@ pub(all) struct ClientRunJournalEncoding {
   effect_material_originals : String?
   task_materials_cid : String?
   checkpoint : String?
+  debug_park : ClientDebugPark?
 }
 pub fn ClientRunJournalEncoding::cancellation_requested(Self) -> Bool
 

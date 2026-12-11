@@ -115,6 +115,12 @@ fn native_bootstrap() -> Array[Namespace] {
       format_binding="Runs",
     ),
     namespace_row(
+      "client_run_control_receipts",
+      Run,
+      "Original Run record key and accepted-from control revision",
+      "Local Debug resume acceptance in the original Journal Write",
+    ),
+    namespace_row(
       "client_submitted_intent_usage",
       Control,
       "Literal retained",

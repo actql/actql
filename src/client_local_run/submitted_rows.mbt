@@ -200,6 +200,7 @@ fn prepare_local_submitted_run_rows_original(
           @host.client_task_materials_original_cid(value)
         }),
         checkpoint: None,
+        debug_park: None,
       },
       local_run_policy_originals=local_policy_original,
       run_observation_originals=observation_originals,

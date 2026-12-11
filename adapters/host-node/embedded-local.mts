@@ -5918,6 +5918,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
           const {original} = readSaved(request.ref, rows, actor.authorize, fund, policy);
           const result = moon.clientReadNodeCombinedControlHistory(original, request.ref.authorityScopeCid,
             canonicalJson(operation), actor.authorize,
+            moon.clientBindNodePublicationRead(rows.recordLoan(), fund.body, undefined), fund.construction,
             request.maxWireBytes, request.maxNodes, request.maxDepth);
           if (runtimeIsError(result)) throw clientOperationError(runtimeField(result, 0) as string);
           return JSON.parse(checked(result) as string);

@@ -1,7 +1,12 @@
 ///|
 pub(all) enum ClientCombinedControlHistoryIssue {
   ForeignControlHistoryRun
+  CombinedControlHistoryReadUnavailable
+  CombinedControlHistoryReceiptCorrupt
 }
+
+///|
+const CLIENT_RUN_CONTROL_RECEIPTS_NAMESPACE = "client_run_control_receipts"
 
 ///|
 fn combined_control_text(
@@ -15,13 +20,116 @@ fn combined_control_text(
 }
 
 ///|
-/// Validate the reference against the authorized Saved Run. The combined
-/// Journal has no original control operation receipt to return.
+fn combined_control_revision(
+  value : @canonical.CanonicalValue,
+  field : String,
+) -> Int64? {
+  match @canonical.object_field(value, field) {
+    Some(@canonical.Number(number)) => Some(number.to_int64())
+    _ => None
+  }
+}
+
+///|
+fn combined_control_receipt_key(run_key : String, revision : Int64) -> String {
+  run_key + "/" + revision.to_string()
+}
+
+///|
+fn combined_control_reference_matches(
+  reference : @canonical.CanonicalValue,
+  definition : @publication.PublicationContract,
+  authority_scope_cid : String,
+) -> Bool {
+  guard @canonical.object_field(reference, "run_ref") is Some(run) else {
+    return false
+  }
+  combined_control_text(run, "namespaceId") ==
+  @publication.run_definition_namespace(definition) &&
+  combined_control_text(run, "authorityScopeCid") == Some(authority_scope_cid) &&
+  combined_control_text(run, "runDefinitionCid") ==
+  Some(@publication.publication_contract_identity(definition))
+}
+
+///|
+fn combined_control_receipt_reference(
+  receipt : @publication.RunEvidenceValue,
+  definition : @publication.PublicationContract,
+  authority_scope_cid : String,
+  accepted_from : Int64,
+) -> @canonical.CanonicalValue? {
+  let value = @publication.run_evidence_value_data(receipt)
+  guard @publication.run_evidence_value_name(receipt) ==
+    "control_operation_receipt" &&
+    @canonical.object_field(value, "operation_ref") is Some(reference) &&
+    combined_control_reference_matches(
+      reference, definition, authority_scope_cid,
+    ) &&
+    combined_control_revision(reference, "accepted_from_revision") ==
+    Some(accepted_from) &&
+    combined_control_text(value, "outcome") == Some("accepted") &&
+    @canonical.object_field(value, "observed_state") is Some(state) &&
+    @publication.run_definition_run_id(definition) is Ok(run_id) &&
+    combined_control_text(state, "run_id") == Some(run_id) &&
+    combined_control_text(state, "status") == Some("resuming") &&
+    combined_control_revision(state, "control_revision") ==
+    Some(accepted_from + 1L) &&
+    @canonical.object_field(state, "resume_origin") is Some(origin) &&
+    combined_control_text(origin, "kind") == Some("manual") &&
+    combined_control_text(origin, "command_cid") ==
+    combined_control_text(reference, "command_cid") else {
+    return None
+  }
+  Some(reference)
+}
+
+///|
+/// Prepare the unchanged original for inclusion in the winning acceptance Write.
+fn client_combined_control_receipt_mutation(
+  run_key : String,
+  definition : @publication.PublicationContract,
+  authority_scope_cid : String,
+  accepted_from : Int32,
+  receipt : @publication.RunEvidenceValue,
+) -> Result[ClientJournalPhysicalMutation, ClientJournalEncodingIssue] {
+  let (bytes, nodes, depth) = @publication.local_debug_control_evidence_limits()
+  guard valid_client_request_cid(run_key) &&
+    accepted_from > 0 &&
+    combined_control_receipt_reference(
+      receipt,
+      definition,
+      authority_scope_cid,
+      accepted_from.to_int64(),
+    )
+    is Some(_) else {
+    return Err(Encoding)
+  }
+  guard @publication.run_evidence_value_fits(receipt, bytes, nodes, depth) else {
+    return Err(CapacityExceeded)
+  }
+  Ok({
+    target: {
+      namespace_name: CLIENT_RUN_CONTROL_RECEIPTS_NAMESPACE,
+      key: combined_control_receipt_key(run_key, accepted_from.to_int64()),
+    },
+    expected_revision: None,
+    body: @utf8.encode(@publication.run_evidence_value_json(receipt)),
+  })
+}
+
+///|
+/// Select one receipt only after the current Saved Run and Scope match.
 pub fn read_client_combined_control_history(
+  run_key : String,
   definition : @publication.PublicationContract,
   authority_scope_cid : String,
   operation_wire : String,
   current : () -> Bool,
+  read : (String, String, Int64) -> Result[
+    ClientJournalPhysicalRow?,
+    ClientCombinedControlHistoryIssue,
+  ],
+  fund : (Int32, Int32, Int32) -> Bool,
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
@@ -29,21 +137,58 @@ pub fn read_client_combined_control_history(
   String,
   @publication.ControlHistoryReadIssue[ClientCombinedControlHistoryIssue],
 ] {
-  let definition_cid = @publication.publication_contract_identity(definition)
   let observed = @publication.read_control_operation_history(
     operation_wire,
     current,
     expected => {
-      guard @canonical.object_field(expected, "run_ref") is Some(expected_run) &&
-        combined_control_text(expected_run, "namespaceId") ==
-        @publication.run_definition_namespace(definition) &&
-        combined_control_text(expected_run, "authorityScopeCid") ==
-        Some(authority_scope_cid) &&
-        combined_control_text(expected_run, "runDefinitionCid") ==
-        Some(definition_cid) else {
+      guard valid_client_request_cid(run_key) &&
+        combined_control_reference_matches(
+          expected, definition, authority_scope_cid,
+        ) else {
         return Err(ForeignControlHistoryRun)
       }
-      Ok(@publication.ControlOperationUnobserved)
+      guard combined_control_revision(expected, "accepted_from_revision")
+        is Some(revision) &&
+        revision > 0L &&
+        revision < 2147483647L else {
+        return Ok(@publication.ControlOperationUnobserved)
+      }
+      let key = combined_control_receipt_key(run_key, revision)
+      let (bytes, nodes, depth) = @publication.local_debug_control_evidence_limits()
+      let row = match
+        read(CLIENT_RUN_CONTROL_RECEIPTS_NAMESPACE, key, bytes.to_int64()) {
+        Err(issue) => return Err(issue)
+        Ok(None) => return Ok(@publication.ControlOperationUnobserved)
+        Ok(Some(row)) => row
+      }
+      let corrupt = CombinedControlHistoryReceiptCorrupt
+      guard row.key == key &&
+        row.revision == 0L &&
+        row.body.length() > 0 &&
+        row.body.length() <= bytes else {
+        return Err(corrupt)
+      }
+      guard fund(row.body.length(), nodes, depth) && current() else {
+        return Err(CombinedControlHistoryReadUnavailable)
+      }
+      let wire = @utf8.decode(row.body) catch { _ => return Err(corrupt) }
+      guard @publication.admit_run_evidence_value(
+          "control_operation_receipt", wire, bytes, nodes, depth,
+        )
+        is Ok(receipt) &&
+        combined_control_receipt_reference(
+          receipt, definition, authority_scope_cid, revision,
+        )
+        is Some(original) else {
+        return Err(corrupt)
+      }
+      for field in ["operation_id", "command_cid"] {
+        if combined_control_text(original, field) !=
+          combined_control_text(expected, field) {
+          return Ok(@publication.ControlOperationUnobserved)
+        }
+      }
+      Ok(@publication.ControlOperationReceiptRetained(receipt))
     },
     max_bytes,
     max_nodes,

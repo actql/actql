@@ -25,6 +25,7 @@ test "pending Model Entry uses the exact started Run and observes only its own s
     effect_material_originals: None,
     task_materials_cid: None,
     checkpoint: None,
+    debug_park: None,
   }
   let body = @publication_host.client_run_journal_row_body(original).unwrap()
   let waiting_body = @publication_host.client_run_journal_row_body({
@@ -253,6 +254,7 @@ test "settled original Model grows the same reserved scope and guards its Entry 
     effect_material_originals: None,
     task_materials_cid: None,
     checkpoint: None,
+    debug_park: None,
   }
   let run_row : @publication_host.ClientJournalPhysicalRow = {
     key: @publication_host.client_request_scope_cid(request),

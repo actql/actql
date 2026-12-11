@@ -200,6 +200,8 @@ pub fn client_close_node_model_waiting_checkpoint(@journal.Journal, ClientNodeCh
 
 pub fn client_commit_node_checkpoint_replacement(@journal.Journal, ClientNodeCheckpointReplacementInput, String, @run_publication_host.ClientEffectCheckpointAuthorization?, ClientNodeEffectJournalAccess, () -> Int64) -> Result[@run_publication_host.ClientCheckpointJournalRecord, ClientNodeEffectResolutionIssue]
 
+pub fn client_commit_node_combined_debug_resume(@run_publication_host.ClientLocalSavedRunOriginal, @journal.Journal, String, () -> String, () -> Bool, (Int64) -> Bool, (Int32, Int32, Int32) -> Bool) -> Result[NodeLocalDebugResumeDispatch, @journal.HostError]
+
 pub fn client_commit_node_effect_dispatch_batch(@journal.Journal, ClientNodeEffectResumeAdmissionInput, FixedArray[@run_publication_host.ClientEffectDispatchClaim], ClientNodeEffectJournalAccess, () -> Int64) -> Result[ClientNodeEffectDispatchBatch, ClientNodeEffectResolutionIssue]
 
 pub fn client_commit_node_effect_first_write(@journal.Journal, @client_local_host.ClientInstalledManagedRun, @run_publication_host.ClientEffectJournalMaterials, @run_publication_host.ClientSubmittedIntent, (@journal.WriteRows) -> @run_publication_host.ClientLocalNodeValuesSubmission, @run_publication_host.ClientLocalNodeValuesInstalledPolicy, @run_publication_host.ClientLocalNodeValuesPublicationBinding, Double, String, Int32, (Int64) -> Bool, (Int64, Int64) -> Bool, (Int32, Int32, Int32) -> Bool, () -> Unit) -> ((@run_publication_host.ClientLocalNodeValuesPendingStart, @run_publication.PublicationContract, String, String, String), String)
@@ -6252,7 +6254,7 @@ pub fn client_read_node_checkpoint_resume_page(@journal.Journal, String, String,
 
 pub fn client_read_node_checkpoint_review(@journal.Journal, String, String, String, UInt64, UInt64, String, String, @checkpoint_runtime.WireLimits, ClientNodeEffectJournalAccess, ClientNodeModelEvidenceStorage) -> (String, String, Int32)
 
-pub fn client_read_node_combined_control_history(@run_publication_host.ClientLocalSavedRunOriginal, String, String, () -> Bool, Int32, Int32, Int32) -> Result[String, String]
+pub fn client_read_node_combined_control_history(@run_publication_host.ClientLocalSavedRunOriginal, String, String, () -> Bool, ClientNodePublicationRead, (Int64) -> Bool, Int32, Int32, Int32) -> Result[String, String]
 
 pub fn client_read_node_direct_model_recovery(@run_publication_host.ClientLocalSavedRunOriginal, ClientNodePublicationRead, (Int64) -> Bool) -> Result[ClientNodeDirectModelRecovery?, @journal.HostError]
 
