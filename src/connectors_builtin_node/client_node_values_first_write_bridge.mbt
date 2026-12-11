@@ -405,6 +405,15 @@ fn client_fund_node_submitted_journal_decode(
   let funded = match value {
     @publication_host.SubmittedJournalParse(bytes) =>
       fund("parse", bytes, 0.0, 0.0, 0, 0)
+    @publication_host.SubmittedJournalIntent(bytes, intent_bytes, nodes, depth) =>
+      client_fund_node_journal_decode(
+        "intent",
+        bytes,
+        intent_bytes.to_int64(),
+        nodes,
+        depth,
+        fund,
+      )
     @publication_host.SubmittedJournalCanonical(bytes, retained, nodes, depth) =>
       client_fund_node_journal_decode(
         "canonical", bytes, retained, nodes, depth, fund,

@@ -12,28 +12,26 @@ test "observed cold row retains exact original identity and same-parse geometry"
     intent,
     before_construction=Some((_, _, _) => Ok(())),
   ).unwrap()
-  let observed : Array[(Int32, Int64, Int32, Int32)] = []
+  let observed : Array[ClientSubmittedJournalConstruction] = []
   let restored = decode_client_submitted_journal_row(
     body,
     before_construction=Some(stage => {
-      match stage {
-        SubmittedJournalParse(bytes) => observed.push((bytes, 0L, 0, 0))
-        SubmittedJournalCanonical(bytes, text, nodes, depth) =>
-          observed.push((bytes, text, nodes, depth))
-        SubmittedJournalRetained(bytes, text, nodes, depth) =>
-          observed.push((bytes, text, nodes, depth))
-      }
+      observed.push(stage)
       Ok(())
     }),
   ).unwrap()
   assert_eq(restored.intent, intent)
   assert_true(body.length() > 262144)
   assert_true(decode_client_submitted_journal_row(body) is Err(CustodyLost))
-  assert_eq(observed.length(), 3)
-  assert_eq(observed[0], (body.length(), 0L, 0, 0))
-  assert_true(observed[1].2 > 0 && observed[1].2 < 64)
-  assert_true(observed[1].3 > 0 && observed[1].3 < 8)
-  assert_eq(observed[2], observed[1])
+  assert_submitted_decode_handoffs(observed, 1)
+  guard observed[1]
+    is SubmittedJournalIntent(row_bytes, intent_bytes, nodes, depth) else {
+    fail("Expected measured intent grammar")
+  }
+  assert_eq(row_bytes, body.length())
+  assert_true(intent_bytes > 0 && intent_bytes < row_bytes)
+  assert_true(nodes > 0 && nodes < 64)
+  assert_true(depth > 0 && depth < 8)
   let snapshot = read_client_saved_submission(
       original.reference,
       (table, key) => {
@@ -74,7 +72,8 @@ test "observed cold row resource refusal cannot replace canonical admission" {
       bytes,
       before_construction=Some(stage => {
         match stage {
-          SubmittedJournalParse(_) => Ok(())
+          SubmittedJournalParse(_) | SubmittedJournalIntent(_, _, _, _) =>
+            Ok(())
           SubmittedJournalCanonical(_, _, _, _) => {
             canonical_calls += 1
             Err(CustodyLost)
@@ -87,6 +86,26 @@ test "observed cold row resource refusal cannot replace canonical admission" {
     is Err(CustodyLost),
   )
   assert_eq(canonical_calls, 1)
+  let mut intent_calls = 0
+  assert_true(
+    decode_client_submitted_journal_row(
+      bytes,
+      before_construction=Some(stage => {
+        match stage {
+          SubmittedJournalParse(_) => Ok(())
+          SubmittedJournalIntent(_, _, _, _) => {
+            intent_calls += 1
+            Err(CustodyLost)
+          }
+          SubmittedJournalCanonical(_, _, _, _)
+          | SubmittedJournalRetained(_, _, _, _) =>
+            abort("refused intent grammar cannot reach canonical admission")
+        }
+      }),
+    )
+    is Err(CustodyLost),
+  )
+  assert_eq(intent_calls, 1)
   for
     invalid in [
       b" " + bytes,
@@ -110,27 +129,33 @@ test "observed cold row resource refusal cannot replace canonical admission" {
 }
 
 ///|
-/// Every complete observed Submitted decode quotes Parse, then Canonical from
-/// that same parse, and after the row compared equal hands the identical
+/// Every complete observed Submitted decode quotes outer Parse and then the
+/// observed intent grammar. After canonical comparison it hands the identical
 /// Canonical geometry back as Retained so its owner keeps only the retained
 /// representation and returns the decode scratch.
 fn assert_submitted_decode_handoffs(
   stages : Array[ClientSubmittedJournalConstruction],
   decodes : Int32,
 ) -> Unit raise {
-  assert_eq(stages.length(), decodes * 3)
+  assert_eq(stages.length(), decodes * 4)
   for index in 0..<decodes {
-    guard stages[index * 3] is SubmittedJournalParse(row) &&
-      stages[index * 3 + 1]
+    guard stages[index * 4] is SubmittedJournalParse(row) &&
+      stages[index * 4 + 1]
+      is SubmittedJournalIntent(outer, inner, upper_nodes, upper_depth) &&
+      stages[index * 4 + 2]
       is SubmittedJournalCanonical(bytes, text, nodes, depth) &&
-      stages[index * 3 + 2] is SubmittedJournalRetained(b, t, n, d) else {
-      fail("Submitted decode stages are not Parse, Canonical, Retained")
+      stages[index * 4 + 3] is SubmittedJournalRetained(b, t, n, d) else {
+      fail("Submitted decode stages are not Parse, Intent, Canonical, Retained")
     }
+    assert_eq(outer, row)
     assert_eq(bytes, row)
+    assert_true(inner > 0 && inner <= row)
+    assert_true(upper_nodes >= nodes)
+    assert_true(upper_depth >= depth)
     assert_eq((b, t, n, d), (bytes, text, nodes, depth))
-    guard client_submitted_journal_decode_construction(stages[index * 3 + 1])
+    guard client_submitted_journal_decode_construction(stages[index * 4 + 2])
       is Some((retained, working, _)) &&
-      client_submitted_journal_decode_construction(stages[index * 3 + 2])
+      client_submitted_journal_decode_construction(stages[index * 4 + 3])
       is Some((held, handoff, _)) else {
       fail("Submitted decode stage has no construction inventory")
     }
